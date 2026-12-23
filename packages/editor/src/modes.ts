@@ -1,6 +1,6 @@
 import { Compartment, EditorState, type Extension, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, Direction, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
-import { language as currentLanguage, syntaxTree } from '@codemirror/language'
+import { syntaxTree } from '@codemirror/language'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { quoteEnd } from '@orden/markdown/lead'
 import { taskAt } from '@orden/markdown/tasks'
@@ -16,7 +16,7 @@ import { ordenMarkdownExtensions } from './markdown/extensions'
 import { flushTableEdits } from './table/widget'
 import { smartPunctuation } from './typography'
 import { once } from './once'
-import { completionEffect } from './completion'
+import { lazyPart } from './lazy-part'
 import { wrapSelection } from './wrap'
 import { vimEffect, vimExtensions } from './vim'
 
@@ -31,6 +31,20 @@ const readOnly = new Compartment()
 const headingNumbers = new Compartment()
 const codeLineNumbers = new Compartment()
 const direction = new Compartment()
+let pairs = true
+const completions = lazyPart(
+  () => import('./completing'),
+  (module) => module.completing(pairs),
+)
+export const loadCompletion = completions.load
+export function completionExtensions(): Extension {
+  void loadCompletion()
+  return completions.extension()
+}
+function completionEffect(closeBrackets: boolean): StateEffect<unknown> {
+  pairs = closeBrackets
+  return completions.again()
+}
 const editorClass = (name: string): Extension => EditorView.editorAttributes.of({ class: name })
 let markdownSupport: Extension | undefined
 const markdownLanguageSupport = (): Extension =>
@@ -89,7 +103,7 @@ const bracketsFor = once((on: boolean): Extension => (on ? wrapSelection() : [])
 const RIGHT_TO_LEFT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u
 const STRONG = /\p{L}/u
 const OWN_DIRECTION = new Set(['FencedCode', 'CodeBlock', 'Table', 'FrontMatter', 'BlockMath'])
-export function firstStrong(text: string): Direction | null {
+function firstStrong(text: string): Direction | null {
   for (const char of text) {
     if (RIGHT_TO_LEFT.test(char)) return Direction.RTL
     if (STRONG.test(char)) return Direction.LTR
@@ -147,10 +161,9 @@ function lineDirections(base: Direction): Extension {
   ]
 }
 export const leftToRightLines = lineDirections(Direction.LTR)
-export const rightToLeftLines = lineDirections(Direction.RTL)
 const directionFor = once((rtl: boolean): Extension =>
   rtl
-    ? [EditorView.contentAttributes.of({ dir: 'rtl' }), editorClass('orden-rtl'), rightToLeftLines]
+    ? [EditorView.contentAttributes.of({ dir: 'rtl' }), editorClass('orden-rtl'), lineDirections(Direction.RTL)]
     : [EditorView.contentAttributes.of({ dir: 'ltr' }), leftToRightLines],
 )
 const spellings = once((setting: string): Extension => {
@@ -192,7 +205,6 @@ export function modeEffects(settings: ModeSettings): StateEffect<unknown>[] {
     vimEffect(settings.vim),
   ]
 }
-export const parsedFully = (state: EditorState): boolean => state.facet(currentLanguage) !== null
 export function setEquationNumbers(view: EditorView, on: boolean) {
   view.dispatch({ effects: equations.reconfigure(numberEquations.of(on)) })
 }

@@ -1,11 +1,11 @@
 import { syntaxTree } from '@codemirror/language'
-import type { SyntaxNode } from '@lezer/common'
 import type { EditorState, Line } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { DOCUMENT, PLANE } from '@orden/markdown/icons'
 import { embedKind, embedSize, isTabFile, pageFragment, parseWikilink, sectionOf } from '@orden/markdown/links'
 import { iconElement } from '../icon'
 import { followAnchors } from '../links'
+import { enclosing } from '../nodes'
 import { pressedByKey } from '../press'
 import { BaseWidget } from '../live-preview/render'
 import { OrdenWidget, roomFor } from '../live-preview/widget'
@@ -34,7 +34,7 @@ function standsApart(state: EditorState, line: Line, below: boolean): boolean {
   const start = wordsFrom(line)
   const text = state.doc.sliceString(start, line.to).trim()
   if (text === '' || LONE_EMBED.test(text) || (!below && CALLOUT_HEAD.test(text))) return true
-  for (let node: SyntaxNode | null = syntaxTree(state).resolve(start, 1); node; node = node.parent) {
+  for (const node of enclosing(syntaxTree(state).resolve(start, 1))) {
     if (OWN_BLOCK.test(node.name) || (below && OPENS_BELOW.test(node.name))) {
       return node.from <= start && node.to >= line.to
     }

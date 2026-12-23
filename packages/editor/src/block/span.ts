@@ -4,7 +4,7 @@ import type { SyntaxNode } from '@lezer/common'
 import { leadOf } from '@orden/markdown/lead'
 import { ownLine } from '@orden/markdown/links'
 import { headingLevel } from '../headings'
-import { enclosing } from '../nodes'
+import { enclosing, LISTS, topBlockAt } from '../nodes'
 
 export type BlockKind =
   'heading' | 'paragraph' | 'list' | 'quote' | 'code' | 'table' | 'math' | 'front-matter' | 'rule' | 'block'
@@ -89,11 +89,7 @@ function withinQuote(state: EditorState, node: SyntaxNode): BlockSpan | null {
 function namedAbove(state: EditorState, line: Line): BlockSpan | null {
   const above = writtenLine(state, line.number - 1, -1)
   if (!above) return null
-  let top: SyntaxNode | null = null
-  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(above.to, -1); node;) {
-    if (node.parent?.name === 'Document') top = node
-    node = node.parent
-  }
+  const top = topBlockAt(state, above.to, -1)
   if (!top) return null
   if (LISTS.has(top.name)) {
     const doc = state.doc
@@ -105,16 +101,11 @@ function namedAbove(state: EditorState, line: Line): BlockSpan | null {
   const span = spanOf(state, top, kind)
   return span.to >= line.to ? span : null
 }
-const LISTS = new Set(['BulletList', 'OrderedList'])
 export function withListIds(state: EditorState, spans: readonly BlockSpan[]): BlockSpan[] {
   const last = spans.at(-1)
   if (last?.kind !== 'list') return [...spans]
   const doc = state.doc
-  let list: SyntaxNode | null = null
-  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(last.from, 1); node;) {
-    if (node.parent?.name === 'Document') list = node
-    node = node.parent
-  }
+  const list = topBlockAt(state, last.from, 1)
   if (!list || !LISTS.has(list.name)) return [...spans]
   const start = doc.lineAt(list.from).from
   const end = doc.lineAt(Math.min(list.to, doc.length)).to

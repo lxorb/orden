@@ -43,7 +43,7 @@ function step(state: EditorState, tree: Tree, pos: number): number {
     if (pos > closing.from && runEnd(state, after, true) === closing.to) return closing.to
   return pos
 }
-export function snapOutward(state: EditorState, pos: number): number {
+function snapOutward(state: EditorState, pos: number): number {
   const tree = syntaxTree(state)
   for (;;) {
     const next = step(state, tree, pos)

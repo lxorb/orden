@@ -55,7 +55,7 @@ import {
 import { pastePlain } from './paste'
 import { runFenceAtCursor } from './run/door'
 import { redoEdit, undoEdit } from './shared'
-import { bindings, type BindingSpec } from './shortcuts'
+import type { BindingSpec } from './shortcuts'
 import { insertTableToEdit } from './table/keymap'
 import { followNoteAtCaret } from './wikilink/follow'
 
@@ -284,4 +284,3 @@ export const unclaimedKeymap: KeyBinding[] = [
   ...historyKeymap,
   { key: 'Tab', run: indentItems, shift: outdentItems },
 ].filter((binding) => !adopted.has(binding))
-export const ordenKeymap: KeyBinding[] = bindings(ordenBindings, {})

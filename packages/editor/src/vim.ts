@@ -1,7 +1,6 @@
-import { Compartment, type StateEffect } from '@codemirror/state'
+import type { StateEffect } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import { door } from '@orden/markdown/door'
-import { enrolled, openViews } from './open-views'
+import { lazyPart } from './lazy-part'
 import { flushTableEdits } from './table/widget'
 
 export type VimMode = 'normal' | 'insert' | 'visual' | 'replace'
@@ -26,19 +25,17 @@ export function modeOf(mode: string | undefined): VimMode {
   if (first === 'insert' || first === 'visual' || first === 'replace') return first
   return 'normal'
 }
-const modal = new Compartment()
-let loaded: typeof import('./vim-mode') | null = null
 let wanted = false
-export const loadVim: () => Promise<void> = door(async () => {
-  loaded = await import('./vim-mode')
-  if (!wanted) return
-  for (const view of openViews()) view.dispatch({ effects: vimEffect(true) })
-})
-export const vimExtensions = () => [modal.of([]), enrolled]
+const modal = lazyPart(
+  () => import('./vim-mode'),
+  (module) => (wanted ? module.modalEditing : []),
+)
+export const loadVim = modal.load
+export const vimExtensions = () => modal.extension([])
 export function vimEffect(on: boolean): StateEffect<unknown> {
   wanted = on
-  if (on && !loaded) void loadVim()
-  return modal.reconfigure(on && loaded ? loaded.modalEditing(true) : [])
+  if (on && !modal.loaded()) void loadVim()
+  return modal.again()
 }
 export function setVim(view: EditorView, on: boolean) {
   flushTableEdits()

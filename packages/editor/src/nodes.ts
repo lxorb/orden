@@ -1,8 +1,17 @@
+import { syntaxTree } from '@codemirror/language'
+import type { EditorState } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 
+export const LISTS: ReadonlySet<string> = new Set(['BulletList', 'OrderedList'])
 export function* enclosing(node: SyntaxNode): Generator<SyntaxNode> {
   for (let found: SyntaxNode | null = node; found; found = found.parent) yield found
 }
+export const nodesAt = (state: EditorState, pos: number, side: -1 | 0 | 1 = 0): Generator<SyntaxNode> =>
+  enclosing(syntaxTree(state).resolveInner(pos, side))
+export const topBlockAt = (state: EditorState, pos: number, side: -1 | 1): SyntaxNode | null =>
+  [...nodesAt(state, pos, side)].at(-2) ?? null
+export const depthIn = (name: string, node: SyntaxNode): number =>
+  [...enclosing(node)].filter((found) => found.name === name).length
 export function enclosingNamed(node: SyntaxNode, wanted: ReadonlySet<string> | string): SyntaxNode | null {
   for (const found of enclosing(node)) {
     const hit = typeof wanted === 'string' ? found.name === wanted : wanted.has(found.name)

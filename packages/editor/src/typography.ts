@@ -17,7 +17,6 @@ export interface Replacement {
   consumed: number
   insert: string
 }
-export const typingBreak = (before: string): boolean => BREAK.test(before)
 const DIVIDER_ROW = /^[ \t]*(?:>[ \t]*)*\|?[ \t:|-]*$/
 const COMMENT_OPENING = /<!-?-?$/
 const TAG_OPEN =
@@ -47,7 +46,7 @@ function writingMarkup(before: string): boolean {
 }
 export function smartReplacement(before: string): Replacement | null {
   if (writingMarkup(before)) return null
-  const markup = typingBreak(before) || (before.includes('|') && DIVIDER_ROW.test(before))
+  const markup = BREAK.test(before) || (before.includes('|') && DIVIDER_ROW.test(before))
   for (const rule of RULES) {
     if (markup && rule.dash) continue
     const [, replaced = ''] = rule.pattern.exec(before) ?? []

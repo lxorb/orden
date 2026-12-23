@@ -16,6 +16,7 @@ import { deleteMarkupBackward } from '@codemirror/lang-markdown'
 import type { SyntaxNode } from '@lezer/common'
 import { Direction, EditorView } from '@codemirror/view'
 import { isExternal } from '../external'
+import { nodesAt } from '../nodes'
 import { type BindingSpec, boundKeymap } from '../shortcuts'
 import { readHighlight } from '@orden/markdown/highlights'
 import { leadOf, quoteEnd, quoteOf } from '@orden/markdown/lead'
@@ -151,11 +152,10 @@ function pastMarks(state: EditorState, pos: number, side: -1 | 1): number {
   return at
 }
 function soleLetterOfRun(state: EditorState, from: number, to: number): boolean {
-  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(from, 1); node; node = node.parent) {
+  return [...nodesAt(state, from, 1)].some((node) => {
     const inner = innerOf(node)
-    if (inner?.from === from && inner.to === to) return true
-  }
-  return false
+    return inner?.from === from && inner.to === to
+  })
 }
 function besideMarks(view: EditorView, near: number, side: -1 | 1): boolean {
   view.dispatch({ selection: EditorSelection.cursor(near) })
@@ -239,7 +239,7 @@ function innerOf(node: SyntaxNode): Run | null {
 }
 function runAt(state: EditorState, pos: number, side: -1 | 1): MarkedRun | null {
   let run: MarkedRun | null = null
-  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, side); node; node = node.parent) {
+  for (const node of nodesAt(state, pos, side)) {
     if ((side < 0 ? node.to : node.from) !== pos) break
     if (INLINE_RUNS.has(node.name)) {
       run = {
@@ -300,7 +300,7 @@ function wordIn(state: EditorState, run: MarkedRun, side: -1 | 1): ChangeSpec[] 
 }
 const HELD_RUNS = new Set([...WORDY_RUNS, 'InlineCode'])
 function runHolding(state: EditorState, pos: number): MarkedRun | null {
-  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos); node; node = node.parent) {
+  for (const node of nodesAt(state, pos)) {
     if (!HELD_RUNS.has(node.name)) continue
     const inner = innerOf(node)
     if (inner && inner.from <= pos && pos <= inner.to) return { from: node.from, to: node.to, inner }

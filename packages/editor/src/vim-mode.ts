@@ -4,7 +4,6 @@ import { backtracksWildly } from '@orden/markdown/pattern-cost'
 import { CodeMirror, getCM, Vim, vim } from '@replit/codemirror-vim'
 import { tickTaskAtCaret } from './commands'
 import { cycleAllFolds, foldAtCaret, foldHeadings, toggleFold, unfoldAtCaret, unfoldEverything } from './fold'
-import { once } from './once'
 import { redoEdit, undoEdit } from './shared'
 import { modeOf, vimCommands, vimReport } from './vim'
 
@@ -149,8 +148,10 @@ const vimTheme = EditorView.theme({
     caretColor: 'var(--accent)',
   },
 })
-export const modalEditing = once((on: boolean): Extension =>
-  on
-    ? Prec.high([vim(), normalKeys, modeReporter, vimTheme, EditorView.editorAttributes.of({ class: 'orden-vim' })])
-    : [],
-)
+export const modalEditing: Extension = Prec.high([
+  vim(),
+  normalKeys,
+  modeReporter,
+  vimTheme,
+  EditorView.editorAttributes.of({ class: 'orden-vim' }),
+])
