@@ -6,7 +6,7 @@ import { holdsSql, rotated, vaultFor } from './access'
 import { sealedIn } from './item-body'
 import { CURRENT_KEY, itemOf, LIVE, restGone } from './items'
 import { NOT_AN_ITEM, NOT_YOUR_ROLE, STALE, TAKEN, TOO_MANY_ITEMS } from './refusals'
-import { itemRowOf, type VaultDb } from './rows'
+import type { VaultDb } from './rows'
 import { bump, SEQ } from './seq'
 import { membersOf, tell } from './tell'
 
@@ -75,11 +75,11 @@ moves.post('/items/:vault/:id/move', async (context) => {
     const after = await targetFor(context, vault, to)
     if (after instanceof Response) return after
     const current = await itemOf(context.env, vault, id)
-    if (current?.deleted_at !== null || current.rev !== sent.rev) {
-      return context.json({ error: STALE, current: current && itemRowOf(current) }, 409)
+    if (current?.deleted !== false || current.rev !== sent.rev) {
+      return context.json({ error: STALE, current }, 409)
     }
     const there = await itemOf(context.env, to, id)
-    if (there?.deleted_at === null) return context.json({ error: TAKEN }, 409)
+    if (there?.deleted === false) return context.json({ error: TAKEN }, 409)
     if (sent.keyVersion !== after.key_version) return rotated(context, after)
     return context.json({ error: TOO_MANY_ITEMS }, 409)
   }
