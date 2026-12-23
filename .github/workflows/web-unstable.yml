@@ -16,6 +16,11 @@ on:
       - 'apps/desktop/src-tauri/gen/**'
       - 'apps/desktop/src-tauri/linux/**'
   workflow_dispatch:
+    inputs:
+      server:
+        description: The full commit whose server goes live, after its migrations; empty keeps the server that is live
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -37,7 +42,7 @@ jobs:
 
       - uses: ./.github/actions/node
 
-      - name: Which main is live
+      - name: Which main and which server are live
         id: live
         working-directory: services/sync
         run: |
@@ -46,11 +51,19 @@ jobs:
             .versions | sort_by(-.percentage) | .[0].version_id' <<<"$deployments")
           live=$(head -1 <<<"$versions")
           main=""
+          server=""
           for version in $versions; do
             annotations=$(pnpm exec wrangler versions view "$version" --json | jq -c '.annotations // {}')
-            main=$(jq -r '.["workers/message"] // ""' <<<"$annotations" |
-              grep -oE '^main [0-9a-f]{40}' | cut -d' ' -f2 || true)
-            [ -n "$main" ] && break
+            message=$(jq -r '.["workers/message"] // ""' <<<"$annotations")
+            main=$(grep -oE '^main [0-9a-f]{40}' <<<"$message" | cut -d' ' -f2 || true)
+            server=$(grep -oE ' server [0-9a-f]{40}$' <<<"$message" | cut -d' ' -f3 || true)
+            if [ -n "$main" ]; then
+              if [ -z "$server" ] && grep -q ' server ' <<<"$message"; then
+                echo "::error::The live Worker ($live) names a server that does not read: '$message'. Nothing deployed."
+                exit 1
+              fi
+              break
+            fi
             by=$(jq -r '.["workers/triggered_by"] // ""' <<<"$annotations")
             if [ "$by" != secret ]; then
               echo "::error::The live Worker ($live) is $version's code, which does not say which main it is (made by '$by'). Deploy main to put a known one live; nothing deployed."
@@ -62,19 +75,27 @@ jobs:
             echo "::error::No deployment of the Worker says which main it is. Deploy main; nothing deployed."
             exit 1
           fi
-          echo "Live: main $main, from version $live"
-          echo "main=$main" >> "$GITHUB_OUTPUT"
+          server=${WANTED:-${server:-$main}}
+          if ! grep -qxE '[0-9a-f]{40}' <<<"$server"; then
+            echo "::error::'$server' is no full commit; nothing deployed."
+            exit 1
+          fi
+          echo "Live: main $main, from version $live. The server to deploy: $server"
+          { echo "main=$main"; echo "server=$server"; } >> "$GITHUB_OUTPUT"
         env:
+          WANTED: ${{ inputs.server }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
-      - name: Check out that main
+      - name: Check out that main and that server
         run: |
-          git fetch --no-tags --depth=1 origin "$MAIN"
-          git worktree add --detach "$RUNNER_TEMP/main" FETCH_HEAD
-          cd "$RUNNER_TEMP/main"
+          git fetch --no-tags --depth=1 origin "$MAIN" "$SERVER"
+          git worktree add --detach "$RUNNER_TEMP/main" "$MAIN"
+          git worktree add --detach "$RUNNER_TEMP/server" "$SERVER"
+          cd "$RUNNER_TEMP/server"
           pnpm install --frozen-lockfile
         env:
           MAIN: ${{ steps.live.outputs.main }}
+          SERVER: ${{ steps.live.outputs.server }}
 
       - name: Build the unstable web app
         run: |
@@ -99,6 +120,7 @@ jobs:
             rm -rf apps/desktop/dist
             cp -R "$RUNNER_TEMP/release-dist" apps/desktop/dist
           else
+            pnpm install --frozen-lockfile
             latest=$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/v||' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
             ORDEN_RELEASE=true ORDEN_VERSION="$latest" pnpm --filter ./apps/desktop build --mode web
             rm -rf "$RUNNER_TEMP/release-dist"
@@ -118,22 +140,36 @@ jobs:
           MAIN: ${{ steps.live.outputs.main }}
         run: node scripts/web-keep.mjs "$RUNNER_TEMP/main/apps/desktop/dist" https://app.orden.so 7 "$MAIN"
 
+      - name: Put the web apps beside the server
+        if: steps.keep.outputs.same != 'true' || inputs.server != ''
+        run: |
+          rm -rf "$RUNNER_TEMP/server/apps/desktop/dist"
+          mv "$RUNNER_TEMP/main/apps/desktop/dist" "$RUNNER_TEMP/server/apps/desktop/dist"
+
       - name: Build ordend for the Worker's bundle
-        if: steps.keep.outputs.same != 'true'
-        working-directory: ${{ runner.temp }}/main
+        if: steps.keep.outputs.same != 'true' || inputs.server != ''
+        working-directory: ${{ runner.temp }}/server
         run: pnpm --filter ./services/machine build
 
+      - name: Migrate the database for the server asked for
+        if: inputs.server != ''
+        working-directory: ${{ runner.temp }}/server
+        run: pnpm --filter ./services/sync run migrate:remote
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
       - name: Deploy the Worker with the edge's pages
-        if: steps.keep.outputs.same != 'true'
-        working-directory: ${{ runner.temp }}/main
+        if: steps.keep.outputs.same != 'true' || inputs.server != ''
+        working-directory: ${{ runner.temp }}/server
         run: |
           pnpm --filter ./services/sync run deploy \
             --containers-rollout none \
-            --tag "main-${MAIN::12}" \
-            --message "main $MAIN unstable ${GITHUB_SHA::12}"
+            --tag "unstable-${GITHUB_SHA::12}" \
+            --message "main $MAIN server $SERVER"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           MAIN: ${{ steps.live.outputs.main }}
+          SERVER: ${{ steps.live.outputs.server }}
 
       - name: Put back a main deploy this queue pushed out
         if: always()
