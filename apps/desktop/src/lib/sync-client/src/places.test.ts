@@ -180,13 +180,10 @@ describe('a file waiting aside', () => {
       const holder = row(id, 'note', 'F', 'b.md', 'a.md')
       const mover = row('E', 'note', null, 'a.md', 'c.md')
       const folder = row('F', 'folder', null, 'a:b', '')
-      const space = new SpaceState(
-        spaceRow('s', '/spaces/Shared', 9, 'write'),
-        [mover, holder, folder],
-        [],
-        'd',
-        { platform: 'other', foldsCase: false } as never,
-      )
+      const space = new SpaceState(spaceRow('s', '/spaces/Shared', 9, 'write'), [mover, holder, folder], [], 'd', {
+        platform: 'other',
+        foldsCase: false,
+      } as never)
       await settle(space, {
         disk,
         join: (a: string, b: string) => `${a}/${b}`,
