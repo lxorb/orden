@@ -138,15 +138,17 @@ export function loadEmbed(card: HTMLElement): boolean {
   const own = card.dataset.srcdoc
   if (own !== undefined) {
     card.dataset.loaded = ''
-    void ownFrame(own, title).then((frame) => {
-      if (frame === null) {
-        delete card.dataset.loaded
-        return
-      }
-      card.textContent = ''
-      card.append(frame)
-      sizeWith(card, frame)
-    })
+    void ownFrame(own, title)
+      .catch(() => null)
+      .then((frame) => {
+        if (frame === null) {
+          delete card.dataset.loaded
+          return
+        }
+        card.textContent = ''
+        card.append(frame)
+        sizeWith(card, frame)
+      })
     return true
   }
   const frame = pageFrame(card, title)
