@@ -24,16 +24,12 @@ export async function complete(ask: Ask): Promise<string> {
   const apiKey = await keyFor(provider)
   if (!reachable(provider, !!apiKey)) throw new Error('That provider is not set up yet.')
   const streaming = !!ask.stream || provider.kind === 'chatgpt' || provider.kind === 'gemini'
-  const response = await providerFetch(askUrl(provider), {
+  const response = await answered(provider, askUrl(provider), {
     method: 'POST',
     headers: headersFor(provider, apiKey),
     body: bodyFor(provider, ask.messages, streaming),
     ...(ask.signal ? { signal: ask.signal } : {}),
-  }).catch((error: unknown) => {
-    if (wasStopped(error)) throw error
-    throw new Error(`Could not reach ${askUrl(provider)}`)
   })
-  if (!response.ok) throw new Error(await refusal(response, provider))
   ask.named?.(provider.model)
   if (!streaming || !response.body) return whole(await response.text(), provider)
   return await streamed(response.body, provider, ask.stream)
@@ -51,14 +47,18 @@ export async function keyFor(provider: SignedIn): Promise<string> {
 export function wasStopped(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError'
 }
-async function refusal(response: Response, provider: SignedIn): Promise<string> {
-  const body = sseJson(await response.text().catch(() => ''))
-  const plan = await planSaid(provider, response.status, body)
-  if (plan) return plan
-  const said = troubleIn(body)
+async function answered(provider: SignedIn, url: string, init: RequestInit): Promise<Response> {
+  const response = await providerFetch(url, init).catch((error: unknown) => {
+    if (wasStopped(error)) throw error
+    throw new Error(`Could not reach ${url}`)
+  })
+  if (response.ok) return response
+  throw new Error(await refusal(sseJson(await response.text().catch(() => '')), response.status, provider))
+}
+export async function refusal(body: unknown, status: number, provider: SignedIn): Promise<string> {
+  const said = (await planSaid(provider, status, body)) ?? troubleIn(body)
   if (said) return said
-  if (response.status === 401 || response.status === 403) return 'That key was refused.'
-  return `The provider answered ${response.status}.`
+  return status === 401 || status === 403 ? 'That key was refused.' : `The provider answered ${status}.`
 }
 async function planSaid(provider: SignedIn, status: number, body: unknown): Promise<string | null> {
   if (provider.kind !== 'chatgpt') return null
@@ -96,13 +96,9 @@ export async function listModels(account: Provider, signal?: AbortSignal): Promi
   const provider = await signedIn(account)
   const apiKey = await keyFor(provider)
   if (!reachable(provider, !!apiKey)) throw new Error('That provider is not set up yet.')
-  const response = await providerFetch(modelsUrl(provider), {
+  const response = await answered(provider, modelsUrl(provider), {
     headers: headersFor(provider, apiKey),
     ...(signal ? { signal } : {}),
-  }).catch((error: unknown) => {
-    if (wasStopped(error)) throw error
-    throw new Error(`Could not reach ${modelsUrl(provider)}`)
   })
-  if (!response.ok) throw new Error(await refusal(response, provider))
   return talkable(provider.kind, modelsIn(sseJson(await response.text())))
 }

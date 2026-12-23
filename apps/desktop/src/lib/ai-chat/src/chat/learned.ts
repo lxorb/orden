@@ -1,4 +1,3 @@
-import { untrack } from 'svelte'
 import { isBoolean, isNumber, isRecord, Kept, recordOf } from '../../../platform/src/api'
 import { isEffort } from './effort'
 import { lastMove, movedKeys, movesAfter, type Effort } from '../../../ai-providers/src/api'
@@ -34,7 +33,7 @@ function of(models: Models, key: string): Learnt {
   return typeof one === 'object' ? one : {}
 }
 export function learnt(provider: string, model: string): Learnt {
-  return of(caughtUp(untrack(() => kept.value)), `${provider}/${model}`)
+  return of(caughtUp(kept.now), `${provider}/${model}`)
 }
 export function learn(provider: string, model: string, change: Learnt): void {
   const key = `${provider}/${model}`

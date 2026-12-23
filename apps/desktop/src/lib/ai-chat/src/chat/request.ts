@@ -1,11 +1,10 @@
 import {
-  chatgptPlan,
   keyFor,
   headersFor,
   providerFetch,
   reachable,
+  refusal,
   type SignedIn,
-  troubleIn,
   usable,
   sseJson,
   record,
@@ -104,17 +103,6 @@ async function refusalOf(response: Response, provider: SignedIn): Promise<Refuse
 }
 export async function refusalIn(body: unknown, status: number, provider: SignedIn): Promise<Refused> {
   const error = record(record(body).error)
-  const param = text(error.param)
   const code = typeof error.code === 'string' ? error.code : text(error.type)
-  if (provider.kind === 'chatgpt') {
-    const { planRefusal } = await chatgptPlan()
-    const plan = planRefusal(provider, status, body)
-    if (plan) return new Refused(plan, status, param, code)
-  }
-  const said = troubleIn(body)
-  if (said) return new Refused(said, status, param, code)
-  if (status === 401 || status === 403) {
-    return new Refused('That key was refused.', status, param, code)
-  }
-  return new Refused(`The provider answered ${status}.`, status, param, code)
+  return new Refused(await refusal(body, status, provider), status, text(error.param), code)
 }
