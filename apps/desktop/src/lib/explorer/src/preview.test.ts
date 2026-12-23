@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { MOST_MEDIA, shownAs, textOf } from './preview'
+import { mediaBlob, MOST_MEDIA, shownAs, textOf } from './preview'
 
 describe("a file explorer's preview", () => {
   test('knows a picture, a sound and a film by their names, and reads the rest as text', () => {
@@ -8,6 +8,7 @@ describe("a file explorer's preview", () => {
     expect(shownAs('clip.webm', 10)).toBe('film')
     expect(shownAs('notes.txt', 10)).toBe('text')
     expect(shownAs('huge.mp4', MOST_MEDIA + 1)).toBeNull()
+    expect(mediaBlob('v1.0#2.svg', { bytes: new Uint8Array(1), cut: false })?.type).toBe('image/svg+xml')
   })
   test('shows words only where the bytes are words', () => {
     expect(textOf(new TextEncoder().encode('Grüße'))).toBe('Grüße')

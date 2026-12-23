@@ -15,7 +15,8 @@ export function shownAs(name: string, size: number): Media | 'text' | null {
   return !known ? 'text' : size <= MOST_MEDIA ? known : null
 }
 export function mediaBlob(name: string, read: { bytes: Uint8Array; cut: boolean }): Blob | null {
-  return read.cut ? null : new Blob([read.bytes.slice().buffer], { type: mimeOfPath(name) ?? 'video/mp4' })
+  const type = mimeOfPath(`file.${endingOf(name)}`) ?? 'video/mp4'
+  return read.cut ? null : new Blob([read.bytes.slice().buffer], { type })
 }
 export function textOf(bytes: Uint8Array): string | null {
   try {
