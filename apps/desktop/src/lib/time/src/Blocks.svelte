@@ -142,7 +142,7 @@
     const end =
       today && !last
         ? round(now)
-        : Math.min(round((last?.to ?? day + 9 * 60 * MINUTE) + 30 * MINUTE), daysAfter(day, 1))
+        : Math.min(round((last?.to ?? new Date(day).setHours(9)) + 30 * MINUTE), daysAfter(day, 1))
     fill(anchor, last?.to ?? end - 30 * MINUTE, end)
   }
   function split(id: string) {
