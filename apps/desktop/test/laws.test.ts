@@ -57,9 +57,13 @@ const ONLY_IN: Law[] = [
     only: [],
   },
   {
-    law: 'only a change made for every note alike goes through its lock',
+    law: 'only a change made for every note alike, and a recording into the note it was made in, goes through a lock',
     pattern: /throughLocks: true/,
-    only: ['lib/workspace/src/own-keys-moved.ts', 'lib/workspace/src/setext.ts'],
+    only: [
+      'lib/dictation/src/recorder/finish.ts',
+      'lib/workspace/src/own-keys-moved.ts',
+      'lib/workspace/src/setext.ts',
+    ],
   },
   {
     law: 'a picture of any size is encoded off the thread of the window, never by toDataURL',
