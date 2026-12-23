@@ -1269,6 +1269,15 @@ describe('chats', () => {
         await fire(held)
         expect((await erased)?.status).toBe(204)
         expect((await asked('state')).status).toBe(404)
+        env.db.prepare('insert into chats (id, space_id, created_at) values (?, ?, 0)').run(chat, spaceId)
+        expect((await asked('state')).status).toBe(200)
+        env.db.prepare('delete from chats where id = ?').run(chat)
+        let around: Promise<Response>[] = []
+        env.justBefore(/from chat_blocks/, () => {
+          around = ['erase', 'erase', 'state', 'send'].map(asked)
+        })
+        expect((await asked('state')).status).toBe(200)
+        expect((await Promise.all(around)).map((one) => one.status)).toEqual([204, 204, 404, 404])
         await held.log.alarm()
         expect(env.db.prepare('select who from chat_reads where chat_id = ?').all(chat)).toEqual([])
         expect(held.state.db.prepare('select name from sqlite_master').all()).toEqual([])
