@@ -8,6 +8,7 @@ import {
   isPages,
   isRecord,
   isString,
+  log,
   parent,
   parsed,
 } from '../../../platform/src/api'
@@ -93,12 +94,13 @@ function lost(was: Promise<IDBDatabase>) {
 async function begun(stores: readonly string[], mode: IDBTransactionMode): Promise<IDBTransaction> {
   const opening = database()
   const db = await opening
+  const durability = mode === 'readwrite' && stores.includes('files') ? 'strict' : 'default'
   try {
-    return db.transaction([...stores], mode)
+    return db.transaction([...stores], mode, { durability })
   } catch (error) {
     if (!(error instanceof DOMException) || error.name !== 'InvalidStateError') throw error
     lost(opening)
-    return (await database()).transaction([...stores], mode)
+    return (await database()).transaction([...stores], mode, { durability })
   }
 }
 function fillStats(change: IDBTransaction | null) {
@@ -299,7 +301,7 @@ class Change {
     const answer = await within([...KINDS, 'stats', 'meta'], 'readwrite', (transaction) =>
       work((made = new Change(transaction))),
     )
-    await made?.tell()
+    await made?.tell().catch((error: unknown) => log('warn', `store: a change landed untold: ${String(error)}`))
     return answer
   }
   private async tell() {
