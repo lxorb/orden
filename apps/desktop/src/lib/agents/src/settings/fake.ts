@@ -35,13 +35,14 @@ export class FakeCrate implements AgentsCrate {
     await this.fail()
     return copy(this.grants)
   }
-  async write(grants: Grant[]): Promise<Grant[]> {
+  async write(was: Grant, now: Grant | null): Promise<Grant[]> {
     await this.fail()
-    this.writes += 1
-    this.grants = grants.flatMap((grant) => {
-      const kept = this.grants.find((one) => one.id === grant.id)
-      return kept ? [{ ...copy(grant), client: kept.client, created: kept.created }] : []
+    this.grants = this.grants.flatMap((kept) => {
+      if (kept.id !== was.id) return [kept]
+      if (JSON.stringify(kept) !== JSON.stringify(was)) throw new Error('this agent was changed in the meantime')
+      return now ? [{ ...copy(now), client: kept.client, created: kept.created }] : []
     })
+    this.writes += 1
     return copy(this.grants)
   }
   async mint(name: string): Promise<Minted> {

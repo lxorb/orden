@@ -10,15 +10,15 @@ import {
   within,
   forget,
   isRecord,
-  heardElsewhere,
-  keepJson,
+  Kept,
   stored,
   storedText,
   type Folded,
   type Folding,
   meet,
-  readSpaces,
+  spacesOf,
   without,
+  withOrWithout,
 } from '../../platform/src/api'
 import { account } from '../../accounts/src/api'
 import { carried, moving, type Moving } from '../../file-ops/src/api'
@@ -77,21 +77,19 @@ export function protectedMap(value: unknown): Record<string, Way> {
   }
   return out
 }
-interface Kept extends Folded {
-  ways: Record<string, Way>
-  sent: boolean
-}
-function read(): Record<string, Kept> {
-  return readSpaces(STORAGE_KEY, (one) => ({
-    ways: protectedMap(one.ways),
-    sent: one.sent !== false,
-  }))
-}
-function same(one: Record<string, Way>, other: Record<string, Way>): boolean {
+type Ways = Record<string, Way>
+type Spaces = Record<string, Folded & { ways: Ways; sent: boolean }>
+const spacesIn = (saved: unknown): Spaces =>
+  spacesOf(saved, (one) => ({ ways: protectedMap(one.ways), sent: one.sent !== false }))
+function same(one: Ways, other: Ways): boolean {
   const keys = Object.keys(one)
   return keys.length === Object.keys(other).length && keys.every((key) => one[key] === other[key])
 }
-const WAYS: Folding<Record<string, Way>> = {
+function roomFor(held: Ways, wanted: Ways): Ways {
+  const count = Object.keys(wanted).length
+  return count > MOST_PROTECTED && count > Object.keys(held).length ? held : wanted
+}
+const WAYS: Folding<Ways> = {
   fold: (theirs, mine) => ({ ...theirs, ...mine }),
   same,
 }
@@ -126,8 +124,7 @@ function originalsOf(path: string): string[] {
 function paperMoving(from: string, to: string): [string, string] | null {
   return /\.pages$/i.test(from) && /\.pages$/i.test(to) ? [`${from}.pdf`, `${to}.pdf`] : null
 }
-function readPasswords(): Record<string, Hashed> {
-  const saved = stored(PASSWORDS_KEY)
+function passwordsIn(saved: unknown): Record<string, Hashed> {
   if (!isRecord(saved)) {
     const old = hashedOf(stored(PASSWORD_KEY))
     return old ? { [storedText(OWNER_KEY) ?? DEVICE]: old } : {}
@@ -144,15 +141,15 @@ function covers(key: string, at: string, root: string): boolean {
   return key === SPACE || within(key, at, root) !== null
 }
 export class Protection {
-  private spaces = $state.raw<Record<string, Kept>>(read())
   private revision = $state(0)
-  private passwords = $state.raw<Record<string, Hashed>>(readPasswords())
-  private heard = JSON.stringify(this.spaces)
-  constructor(private readonly who: () => string | null = signedInAs) {
-    heardElsewhere([STORAGE_KEY, PASSWORDS_KEY], (key) => {
-      if (key === STORAGE_KEY || key === null) this.reread()
-      if (key === PASSWORDS_KEY || key === null) this.passwords = readPasswords()
-    })
+  private readonly keptSpaces = new Kept(STORAGE_KEY, spacesIn, () => this.revision++)
+  private readonly keptPasswords = new Kept(PASSWORDS_KEY, passwordsIn)
+  constructor(private readonly who: () => string | null = signedInAs) {}
+  private get spaces(): Spaces {
+    return this.keptSpaces.value
+  }
+  private get passwords(): Record<string, Hashed> {
+    return this.keptPasswords.value
   }
   private get me(): string {
     return this.who() ?? DEVICE
@@ -161,12 +158,7 @@ export class Protection {
     return this.spaces[root]?.account ?? this.me
   }
   private reread(): void {
-    const spaces = read()
-    const text = JSON.stringify(spaces)
-    if (text === this.heard) return
-    this.heard = text
-    this.spaces = spaces
-    this.revision++
+    this.keptSpaces.reread()
   }
   get any(): boolean {
     return Object.values(this.spaces).some((one) => Object.keys(one.ways).length > 0)
@@ -177,7 +169,7 @@ export class Protection {
   get seen(): string {
     return `${String(this.revision)}:${String(unlocks.revision)}`
   }
-  private shutHeld: { spaces: Record<string, Kept>; revision: number; shut: Shut[] } | null = null
+  private shutHeld: { spaces: Spaces; revision: number; shut: Shut[] } | null = null
   private shutNow(): Shut[] {
     const spaces = this.spaces
     const revision = unlocks.revision
@@ -243,7 +235,8 @@ export class Protection {
   }
   setPassword(hashed: Hashed | null): void {
     const me = this.me
-    this.keepPassword(me, hashed && { ...hashed, at: Date.now() })
+    const at = Date.now()
+    this.keepPasswords((all) => withOrWithout(all, me, hashed && { ...hashed, at }))
     if (hashed && me !== DEVICE)
       void synced()
         .then((one) => one.pushPassword())
@@ -251,50 +244,40 @@ export class Protection {
   }
   adoptPassword(theirs: Hashed | null, accountId: string): boolean {
     this.ownedBy(accountId)
-    const mine = this.passwords[accountId] ?? null
-    if (theirs && (!mine || (mine.at ?? 0) < (theirs.at ?? 0))) {
-      this.keepPassword(accountId, theirs)
-      return false
+    const newer = (one: Hashed, other: Hashed | null | undefined) => !other || (one.at ?? 0) > (other.at ?? 0)
+    if (theirs) {
+      this.keepPasswords((all) => (newer(theirs, all[accountId]) ? { ...all, [accountId]: theirs } : all))
     }
-    if (!mine) return false
-    return !theirs || (mine.at ?? 0) > (theirs.at ?? 0)
+    const mine = this.passwords[accountId]
+    return mine !== undefined && newer(mine, theirs)
   }
   ownedBy(accountId: string): void {
-    const unowned = this.passwords[DEVICE]
-    if (!unowned || accountId === DEVICE) return
-    const rest = without(this.passwords, DEVICE)
-    this.passwords = accountId in rest ? rest : { ...rest, [accountId]: unowned }
-    this.keepPasswords()
+    this.keepPasswords((all) => {
+      const unowned = all[DEVICE]
+      return unowned && accountId !== DEVICE ? { [accountId]: unowned, ...without(all, DEVICE) } : all
+    })
   }
-  private keepPassword(who: string, hashed: Hashed | null): void {
-    const rest = without(this.passwords, who)
-    this.passwords = hashed ? { ...rest, [who]: hashed } : rest
-    this.keepPasswords()
-  }
-  private keepPasswords(): void {
-    keepJson(PASSWORDS_KEY, this.passwords)
+  private keepPasswords(make: (all: Record<string, Hashed>) => Record<string, Hashed>): void {
+    this.keptPasswords.change(make)
     forget(PASSWORD_KEY)
     forget(OWNER_KEY)
   }
-  adopt(root: string, theirs: Record<string, Way>, accountId: string): boolean {
-    this.reread()
-    const held = this.spaces[root]
-    const met = meet(held, accountId, held?.ways ?? {}, protectedMap(theirs), WAYS)
-    if (!met) return false
-    this.spaces = {
-      ...this.spaces,
-      [root]: { ways: met.value, account: accountId, sent: !met.tell },
-    }
-    this.write()
-    return met.tell
+  adopt(root: string, theirs: Ways, accountId: string): boolean {
+    let tell = false
+    this.remake((spaces) => {
+      const held = spaces[root]
+      const met = meet(held, accountId, held?.ways ?? {}, protectedMap(theirs), WAYS)
+      tell = met?.tell ?? false
+      return met ? { ...spaces, [root]: { ways: met.value, account: accountId, sent: !tell } } : spaces
+    })
+    return tell
   }
-  said(root: string, landed: boolean, sent?: Record<string, Way>): void {
-    this.reread()
-    const held = this.spaces[root]
-    const sure = landed && (sent === undefined || same(sent, held?.ways ?? {}))
-    if (!held || held.sent === sure) return
-    this.spaces = { ...this.spaces, [root]: { ...held, sent: sure } }
-    this.keepSpaces()
+  said(root: string, landed: boolean, sent?: Ways): void {
+    this.keptSpaces.change((spaces) => {
+      const held = spaces[root]
+      const sure = landed && (sent === undefined || same(sent, held?.ways ?? {}))
+      return held && held.sent !== sure ? { ...spaces, [root]: { ...held, sent: sure } } : spaces
+    })
   }
   covering(path: string): Lock[] {
     const out = this.coveringAt(path)
@@ -330,29 +313,16 @@ export class Protection {
     return this.spaces[root]?.ways ?? {}
   }
   set(root: string, path: string, way: Way | null): void {
-    this.reread()
     const key = path === root ? SPACE : relativeTo(root, path)
     if (key !== SPACE && !lockable(fitted(key))) return
-    const held = this.ways(root)
-    if (way === null) {
-      if (key in held) this.put(root, without(held, key))
-      return
-    }
-    if (!(key in held) && Object.keys(held).length >= MOST_PROTECTED) return
-    this.put(root, { ...held, [key]: way })
+    this.put(root, (held) => roomFor(held, withOrWithout(held, key, way)))
   }
-  keyed(root: string, came: Record<string, Way>): void {
-    this.reread()
-    const held = this.ways(root)
-    const fresh = Object.entries(came).filter(([key]) => !(key in held) && lockable(key) && fitted(key) === key)
-    if (!fresh.length || Object.keys(held).length + fresh.length > MOST_PROTECTED) return
-    this.put(root, { ...held, ...Object.fromEntries(fresh) })
+  keyed(root: string, came: Ways): void {
+    const fresh = Object.entries(came).filter(([key]) => lockable(key) && fitted(key) === key)
+    this.put(root, (held) => roomFor(held, { ...Object.fromEntries(fresh), ...held }))
   }
   unkeyed(root: string, keys: readonly string[]): void {
-    this.reread()
-    const held = this.ways(root)
-    if (!keys.some((key) => key in held)) return
-    this.put(root, Object.fromEntries(Object.entries(held).filter(([key]) => !keys.includes(key))))
+    this.put(root, (held) => Object.fromEntries(Object.entries(held).filter(([key]) => !keys.includes(key))))
   }
   bytesWith(root: string, ways: Record<string, Way>): number {
     const all = Object.fromEntries(Object.entries(this.spaces).map(([one, kept]) => [one, kept.ways]))
@@ -386,19 +356,17 @@ export class Protection {
   }
   private insideCopiesKept(path: string, root: string): void {
     if (!this.any || copiedFrom(path) === null) return
-    const own = this.ways(root)
-    const came: Record<string, Way> = {}
+    const came: Ways = {}
     for (const key of this.heldWithin(root, path)) {
-      if (key in own || !lockable(fitted(key))) continue
-      const way = this.covering(insideSpace(root, key))[0]?.way
+      const way = lockable(fitted(key)) && this.covering(insideSpace(root, key))[0]?.way
       if (way) came[key] = way
     }
-    if (Object.keys(came).length) this.put(root, { ...own, ...came })
+    this.put(root, (held) => ({ ...came, ...held }))
   }
   private copiesKept(path: string, root: string): void {
     this.insideCopiesKept(path, root)
     if (!this.any) return
-    const came: Record<string, Way> = {}
+    const came: Ways = {}
     for (const one of this.filesNear(path)) {
       const original = copiedFrom(one)
       if (original === null || within(path, original, root) === null) continue
@@ -406,7 +374,7 @@ export class Protection {
       const key = relativeTo(root, one)
       if (way && !this.coveringAt(one).length && lockable(fitted(key))) came[key] = way
     }
-    if (Object.keys(came).length) this.put(root, { ...this.ways(root), ...came })
+    this.put(root, (held) => ({ ...held, ...came }))
   }
   moved(from: string, to: string, root: string | null, into: string | null = root): void {
     this.reread()
@@ -417,34 +385,31 @@ export class Protection {
     const above = this.covering(from).find((one) => one.key !== move.was)
     this.carry(move, root)
     if (above && move.now && !this.covering(to).length) {
-      this.put(move.there, { ...this.ways(move.there), [move.now]: above.way })
+      const now = move.now
+      this.put(move.there, (held) => ({ ...held, [now]: above.way }))
     }
     const paper = paperMoving(from, to)
     if (paper) this.copied(paper[0], paper[1], root, into)
   }
   private carry(move: Moving, root: string): void {
-    const held = Object.entries(this.ways(root)).filter(([key]) => key !== SPACE)
-    if (move.across) {
-      const { left, went } = carried(
-        held,
+    if (!move.across) {
+      const named = (key: string) => (key === SPACE ? key : (movedTo(key, move.was, move.now ?? '', root) ?? key))
+      this.put(root, (held) => Object.fromEntries(Object.entries(held).map(([key, way]) => [named(key), way])))
+      return
+    }
+    const parted = (ways: Ways) =>
+      carried(
+        Object.entries(without(ways, SPACE)),
         move,
         ([key]) => key,
         ([, way], path) => [path, way] as [string, Way],
       )
-      if (!went.length && left.length === held.length) return
-      const space = this.ways(root)[SPACE]
-      this.put(root, Object.fromEntries(space ? [...left, [SPACE, space]] : left))
-      if (went.length) this.put(move.there, { ...this.ways(move.there), ...Object.fromEntries(went) })
-      return
-    }
-    let changed = false
-    const next: Record<string, Way> = {}
-    for (const [key, way] of Object.entries(this.ways(root))) {
-      const now = key === SPACE ? key : (movedTo(key, move.was, move.now ?? '', root) ?? key)
-      if (now !== key) changed = true
-      next[now] = way
-    }
-    if (changed) this.put(root, next)
+    const { went } = parted(this.ways(root))
+    this.put(root, (held) => {
+      const space = held[SPACE]
+      return { ...Object.fromEntries(parted(held).left), ...(space && { [SPACE]: space }) }
+    })
+    this.put(move.there, (held) => ({ ...held, ...Object.fromEntries(went) }))
   }
   copied(from: string, to: string, root: string | null, into: string | null): void {
     this.reread()
@@ -453,14 +418,14 @@ export class Protection {
     const was = relativeTo(root, from)
     const now = relativeTo(into, to)
     if (!lockable(fitted(now))) return
-    const came: Record<string, Way> = {}
+    const came: Ways = {}
     for (const [key, way] of Object.entries(this.ways(root))) {
       const at = key === SPACE ? null : movedTo(key, was, now, root)
       if (at !== null) came[at] = way
     }
     const above = this.covering(from).find((one) => one.key !== was)
     if (!(now in came) && above && !this.covering(to).length) came[now] = above.way
-    if (Object.keys(came).length) this.put(into, { ...this.ways(into), ...came })
+    this.put(into, (held) => ({ ...held, ...came }))
     const paper = paperMoving(from, to)
     if (paper) this.copied(paper[0], paper[1], root, into)
   }
@@ -475,7 +440,7 @@ export class Protection {
     if (!Object.keys(this.ways(root)).some(went) && !above) return
     const held = { ...(above && { [at]: above.way }), ...this.ways(root) }
     const rehomed = burying.bury(root, at, back, held)
-    this.put(root, Object.fromEntries(Object.entries(this.ways(root)).filter(([key]) => !went(key))))
+    this.put(root, (now) => Object.fromEntries(Object.entries(now).filter(([key]) => !went(key))))
     await rehomed
   }
   cameBack(path: string, root: string | null, back: string): Promise<void> | undefined {
@@ -484,40 +449,42 @@ export class Protection {
   async unbury(back: string | null, root: string, at: string, was = at, only = false) {
     this.reread()
     const came = await (await buried()).unburied(back, root, at, this.ways(root), was, only)
-    if (came) this.put(root, { ...this.ways(root), ...came })
+    if (came) this.put(root, (held) => ({ ...came, ...held }))
   }
   spaceMoved(from: string, to: string): void {
-    this.reread()
-    const kept = this.spaces[from]
-    if (!kept || from === to) return
-    this.spaces = { ...without(this.spaces, from), [to]: kept }
-    this.write()
-    void buried().then((one) => one.moveSpace(from, to))
+    if (from === to) return
+    const moved = this.remake((spaces) => {
+      const kept = spaces[from]
+      return kept ? { ...without(spaces, from), [to]: kept } : spaces
+    })
+    if (moved) void buried().then((one) => one.moveSpace(from, to))
   }
   async forget(root: string, back?: string): Promise<void> {
     const burying = await buried()
     this.reread()
     if (!(root in this.spaces)) return
     const rehomed = burying.bury(root, SPACE, back, this.ways(root))
-    this.spaces = without(this.spaces, root)
-    this.write()
+    this.remake((spaces) => without(spaces, root))
     await rehomed
   }
-  private put(root: string, ways: Record<string, Way>): void {
-    const account = this.spaces[root]?.account ?? this.who()
-    this.spaces = { ...this.spaces, [root]: { ways, account, sent: false } }
-    this.write()
-    void synced()
-      .then((one) => one.pushWays(root))
-      .catch(() => undefined)
+  private put(root: string, make: (held: Ways) => Ways): void {
+    const altered = this.remake((spaces) => {
+      const held = spaces[root]
+      const ways = make(held?.ways ?? {})
+      if (same(ways, held?.ways ?? {})) return spaces
+      return { ...spaces, [root]: { ways, account: held?.account ?? this.who(), sent: false } }
+    })
+    if (altered)
+      void synced()
+        .then((one) => one.pushWays(root))
+        .catch(() => undefined)
   }
-  private write(): void {
+  private remake(make: (spaces: Spaces) => Spaces): boolean {
+    const before = this.spaces
+    this.keptSpaces.change(make)
+    if (this.spaces === before) return false
     this.revision++
-    this.keepSpaces()
-  }
-  private keepSpaces(): void {
-    keepJson(STORAGE_KEY, this.spaces)
-    this.heard = JSON.stringify(read())
+    return true
   }
 }
 export function noteBehind(tab: { kind: string; path: string | null; behind?: string | null }): string | null {

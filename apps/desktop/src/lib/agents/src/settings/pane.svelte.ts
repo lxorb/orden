@@ -5,6 +5,7 @@ import type { AgentsCrate, Heard } from './crate'
 import { type Call, readCall } from '../ui/session'
 import { lastActive } from './sessions'
 
+type Edit = (grant: Grant) => Grant | null
 export class AgentsPane {
   grants = $state.raw<Grant[]>([])
   ready = $state(false)
@@ -72,21 +73,26 @@ export class AgentsPane {
       this.error = message(error, 'that did not work')
     }
   }
-  change(id: string, edit: (grant: Grant) => Grant): Promise<void> {
-    this.error = null
-    this.grants = this.grants.map((one) => (one.id === id ? edit(one) : one))
-    return this.write((grants) => grants.map((one) => (one.id === id ? edit(one) : one)))
-  }
   remove(id: string): Promise<void> {
-    this.error = null
-    this.grants = this.grants.filter((one) => one.id !== id)
-    return this.write((grants) => grants.filter((one) => one.id !== id))
+    return this.change(id, () => null)
   }
-  private write(change: (grants: Grant[]) => Grant[]): Promise<void> {
+  private async written(id: string, edit: Edit, refused?: string): Promise<Grant[]> {
+    const grants = await this.crate.read()
+    const was = grants.find((one) => one.id === id)
+    if (!was) return grants
+    const held = JSON.stringify(was)
+    return this.crate.write(was, edit(was)).catch((error: unknown) => {
+      if (held === refused) throw error
+      return this.written(id, edit, held)
+    })
+  }
+  change(id: string, edit: Edit): Promise<void> {
+    this.error = null
+    this.grants = this.grants.flatMap((one) => (one.id === id ? (edit(one) ?? []) : one))
     this.pending += 1
     const done = this.writing.then(async () => {
       try {
-        const written = await this.crate.write(change(await this.crate.read()))
+        const written = await this.written(id, edit)
         if (this.pending === 1) this.grants = written
       } catch (error) {
         this.error = message(error, 'that did not work')

@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { filledIn, type Folding, meet, readSpaces } from './records'
+import { describe, expect, test, vi } from 'vitest'
+import { filledIn, type Folding, meet, spacesOf } from './records'
 
 describe('a map filled in from storage that answered late', () => {
   test('takes the keys it did not have, and keeps its own for the ones it did', () => {
@@ -14,34 +14,16 @@ describe('a map filled in from storage that answered late', () => {
     expect(filledIn({ a: 1 }, {})).toBeNull()
   })
 })
-function memoryStorage(): Storage {
-  const store = new Map<string, string>()
-  return {
-    get length() {
-      return store.size
-    },
-    key: (index) => [...store.keys()][index] ?? null,
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => void store.set(key, value),
-    removeItem: (key) => void store.delete(key),
-    clear: () => store.clear(),
-  }
-}
-vi.stubGlobal('localStorage', memoryStorage())
-const KEY = 'orden:test'
-beforeEach(() => localStorage.clear())
 describe('reading every space back', () => {
   test('keeps each value as its store reads it, with the account it was folded into', () => {
-    localStorage.setItem(KEY, JSON.stringify({ '/a': { n: 1, account: 'acc' }, '/b': { n: 'two', account: 7 } }))
-    const read = readSpaces(KEY, (one) => ({ n: typeof one.n === 'number' ? one.n : 0 }))
+    const saved = { '/a': { n: 1, account: 'acc' }, '/b': { n: 'two', account: 7 } }
+    const read = spacesOf(saved, (one) => ({ n: typeof one.n === 'number' ? one.n : 0 }))
     expect(read).toEqual({ '/a': { n: 1, account: 'acc' }, '/b': { n: 0, account: null } })
   })
   test('drops an entry that is not a record, and reads nothing out of nothing', () => {
-    localStorage.setItem(KEY, JSON.stringify({ '/a': 'loose', '/b': [1], '/c': {} }))
-    expect(readSpaces(KEY, () => ({}))).toEqual({ '/c': { account: null } })
-    localStorage.setItem(KEY, '[1, 2]')
-    expect(readSpaces(KEY, () => ({}))).toEqual({})
-    expect(readSpaces('orden:never-written', () => ({}))).toEqual({})
+    expect(spacesOf({ '/a': 'loose', '/b': [1], '/c': {} }, () => ({}))).toEqual({ '/c': { account: null } })
+    expect(spacesOf([1, 2], () => ({}))).toEqual({})
+    expect(spacesOf(null, () => ({}))).toEqual({})
   })
 })
 const LETTERS: Folding<string[]> = {

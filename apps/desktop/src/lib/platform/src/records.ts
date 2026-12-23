@@ -1,4 +1,4 @@
-import { isRecord, isString, stored } from './stored'
+import { isRecord, isString } from './stored'
 
 export const without = <T>(record: Record<string, T>, key: string): Record<string, T> =>
   Object.fromEntries(Object.entries(record).filter(([one]) => one !== key))
@@ -12,7 +12,6 @@ export function withOrWithout<T>(record: Record<string, T>, key: string, value: 
 export interface Folded {
   account: string | null
 }
-export const readSpaces = <T>(key: string, own: (one: Record<string, unknown>) => T) => spacesOf(stored(key), own)
 export function spacesOf<T>(saved: unknown, own: (one: Record<string, unknown>) => T): Record<string, T & Folded> {
   if (!isRecord(saved)) return {}
   const out: Record<string, T & Folded> = {}

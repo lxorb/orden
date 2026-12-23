@@ -511,31 +511,13 @@ impl Grants {
             Ok((grant, token))
         })
     }
-    pub fn replace(&self, app: &AppHandle, grants: Vec<Grant>) -> Result<Vec<Grant>, String> {
-        self.changed(app, |held| {
-            let kept = &mut held.agents;
-            let mut next = Vec::with_capacity(kept.len());
-            for grant in grants {
-                if let Some(one) = kept.iter().find(|one| one.grant.id == grant.id) {
-                    next.push(Kept {
-                        grant: Grant {
-                            client: one.grant.client.clone(),
-                            created: one.grant.created,
-                            built_in: one.grant.built_in,
-                            mode: if grant.mode == Mode::Autonomous {
-                                one.grant.mode
-                            } else {
-                                grant.mode
-                            },
-                            ..grant
-                        },
-                        token: one.token.clone(),
-                    });
-                }
-            }
-            *kept = next;
-            Ok(kept.iter().map(|one| one.grant.clone()).collect())
-        })
+    pub fn replace(
+        &self,
+        app: &AppHandle,
+        was: &Grant,
+        now: Option<Grant>,
+    ) -> Result<Vec<Grant>, String> {
+        self.changed(app, |held| replaced(&mut held.agents, was, now))
     }
     pub fn change(
         &self,
@@ -561,6 +543,33 @@ impl Grants {
             Ok(())
         })
     }
+}
+fn as_the_page_reads(grant: &Grant) -> Grant {
+    let mode = if grant.mode == Mode::Autonomous { Mode::Unsupervised } else { grant.mode };
+    Grant { mode, built_in: false, ..grant.clone() }
+}
+fn replaced(agents: &mut Vec<Kept>, was: &Grant, now: Option<Grant>) -> Result<Vec<Grant>, String> {
+    if let Some(at) = agents.iter().position(|one| one.grant.id == was.id) {
+        let held = &mut agents[at].grant;
+        if as_the_page_reads(held) != as_the_page_reads(was) {
+            return Err("this agent was changed in the meantime".to_owned());
+        }
+        match now {
+            None => drop(agents.remove(at)),
+            Some(now) => {
+                let mode = if now.mode == Mode::Autonomous { held.mode } else { now.mode };
+                *held = Grant {
+                    id: held.id.clone(),
+                    client: held.client.clone(),
+                    created: held.created,
+                    built_in: held.built_in,
+                    mode,
+                    ..now
+                };
+            }
+        }
+    }
+    Ok(agents.iter().map(|one| one.grant.clone()).collect())
 }
 pub fn cached(id: &str) -> Option<Grant> {
     crate::AGENTS
@@ -677,10 +686,11 @@ pub fn agents_read(webview: tauri::Webview, app: AppHandle) -> Result<Vec<Grant>
 pub fn agents_write(
     webview: tauri::Webview,
     app: AppHandle,
-    grants: Vec<Grant>,
+    was: Grant,
+    now: Option<Grant>,
 ) -> Result<Vec<Grant>, String> {
     orden_base::labels::from_the_app(&webview)?;
-    crate::state(&app).grants.replace(&app, grants)
+    crate::state(&app).grants.replace(&app, &was, now)
 }
 #[tauri::command(async)]
 pub fn agents_mint(
@@ -885,6 +895,23 @@ mod tests {
         });
         assert!(wrote.is_err());
         assert_eq!(store.with_at(&behind_a_file, &said, |held| held.clone()), Ok(before));
+    }
+    #[test]
+    fn a_grant_is_replaced_or_removed_only_by_a_change_made_from_what_is_held() {
+        let mut agents = vec![kept("a", "one"), kept("b", "two")];
+        agents[0].grant.mode = Mode::Autonomous;
+        agents[0].grant.built_in = true;
+        let read = as_the_page_reads(&agents[0].grant);
+        let narrower = Grant { scopes: Vec::new(), mode: Mode::Confirm, ..read.clone() };
+        replaced(&mut agents, &read, Some(narrower)).expect("made from what is held");
+        assert!(agents[0].grant.scopes.is_empty() && agents[0].grant.built_in);
+        let held = agents.clone();
+        replaced(&mut agents, &read, Some(read.clone())).expect_err("made from an older one");
+        replaced(&mut agents, &read, None).expect_err("made from an older one");
+        assert_eq!(agents, held);
+        let now = agents[0].grant.clone();
+        replaced(&mut agents, &now, None).expect("removed");
+        assert_eq!(replaced(&mut agents, &now, Some(now.clone())), Ok(vec![held[1].grant.clone()]));
     }
     #[test]
     fn a_grant_round_trips_through_the_file_shape() {

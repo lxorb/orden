@@ -403,12 +403,13 @@ def granted(probe: Probe, change: dict[str, Any], agent: str = GRANT["id"]) -> b
     said = probe.reader("return await window.__TAURI_INTERNALS__.invoke('agents_read')")
     if said["status"] != "ok" or not isinstance(said.get("result"), list):
         return False
-    grants = copy.deepcopy(said["result"])
-    for grant in grants:
-        if grant.get("id") == agent:
-            for key, value in change.items():
-                grant[key] = {**grant.get(key, {}), **value} if isinstance(value, dict) else value
-    written = probe.reader(f"return await window.__TAURI_INTERNALS__.invoke('agents_write', {{ grants: {json.dumps(grants)} }})")
+    was = next((one for one in said["result"] if one.get("id") == agent), None)
+    if was is None:
+        return False
+    now = copy.deepcopy(was)
+    for key, value in change.items():
+        now[key] = {**now.get(key, {}), **value} if isinstance(value, dict) else value
+    written = probe.reader(f"return await window.__TAURI_INTERNALS__.invoke('agents_write', {json.dumps({'was': was, 'now': now})})")
     return written["status"] == "ok"
 def road(via: str, probe: Probe, token: str, spaces: pathlib.Path) -> Any:
     from probe_app import run_probe

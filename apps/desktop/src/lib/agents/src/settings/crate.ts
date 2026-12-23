@@ -11,7 +11,7 @@ import {
 
 export interface AgentsCrate {
   read(): Promise<Grant[]>
-  write(grants: Grant[]): Promise<Grant[]>
+  write(was: Grant, now: Grant | null): Promise<Grant[]>
   mint(name: string): Promise<Minted>
   days(): Promise<string[]>
   day(day: string): Promise<unknown[]>
@@ -146,7 +146,7 @@ function readMinted(value: unknown): Minted {
 }
 export const tauriCrate: AgentsCrate = {
   read: async () => readGrants(await invoke<unknown>('agents_read')),
-  write: async (grants) => readGrants(await invoke<unknown>('agents_write', { grants })),
+  write: async (was, now) => readGrants(await invoke<unknown>('agents_write', { was, now })),
   mint: async (name) => readMinted(await invoke<unknown>('agents_mint', { name })),
   days: async () => strings(await invoke<unknown>('agents_log_days')),
   day: async (day) => {

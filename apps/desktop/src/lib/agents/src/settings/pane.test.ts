@@ -46,6 +46,21 @@ describe('the pane over the crate', () => {
     expect(fake.grants.map((one) => one.id)).toEqual(['claude-code', 'codex'])
     expect(pane.grants.map((one) => one.id)).toEqual(['claude-code', 'codex'])
   })
+  it('takes away no right back that another window took between its read and its write', async () => {
+    const { fake, pane } = await paired('Claude Code')
+    const other = await opened(fake)
+    const read = fake.read.bind(fake)
+    fake.read = async () => {
+      const grants = await read()
+      fake.read = read
+      await other.change('claude-code', (grant) => withScope(grant, 'files', false))
+      return grants
+    }
+    await pane.change('claude-code', (grant) => withScope(grant, 'settings', true))
+    expect(pane.error).toBeNull()
+    expect(fake.grants[0]?.scopes).toContain('settings')
+    expect(fake.grants[0]?.scopes).not.toContain('files')
+  })
   it('shows every switch at once and ends on the crate’s answer', async () => {
     const { fake, pane } = await paired('Claude Code')
     const first = pane.change('claude-code', (grant) => withScope(grant, 'terminal', true))
