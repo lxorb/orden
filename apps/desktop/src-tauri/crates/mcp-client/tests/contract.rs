@@ -310,7 +310,7 @@ fn a_saved_server_keeps_its_secret_apart_starts_and_offers_its_tools() {
     let exposed: Vec<&str> = offered.iter().map(|one| one.exposed.as_str()).collect();
     assert!(exposed.contains(&"mcp__fake-tools__echo"));
     assert!(!exposed.contains(&"mcp__fake-tools__shout"));
-    let add = hub.find("mcp__fake-tools__add").expect("add is offered");
+    let add = offered.iter().find(|one| one.exposed == "mcp__fake-tools__add").expect("offered");
     assert_eq!((add.server.as_str(), add.server_name.as_str()), ("fake-tools", "Fake Tools!"));
     assert!(!add.tool.read_only);
     let added = hub.call("fake-tools", "add", json!({ "a": 1, "b": 2 })).expect("added");

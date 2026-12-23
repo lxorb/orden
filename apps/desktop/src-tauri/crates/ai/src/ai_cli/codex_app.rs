@@ -268,7 +268,6 @@ fn say_now(state: &mut State, running: &Running, id: &str, say: Say) -> Result<(
         Say::Compact { .. } => {
             ("thread/compact/start", json!({ "threadId": thread }), reply("compact"))
         }
-        Say::Context => return Err("Codex says how full its window is after each turn".into()),
     };
     send(state, running, method, &params, waiter)
 }

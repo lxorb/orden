@@ -35,7 +35,6 @@ type Say =
   | { kind: 'effort'; effort: Level | null }
   | { kind: 'fast'; on: boolean }
   | { kind: 'compact'; focus: string }
-  | { kind: 'context' }
 export type Heard =
   | { kind: 'line'; line: string }
   | { kind: 'reply'; to: string; result: unknown; error: string | null }

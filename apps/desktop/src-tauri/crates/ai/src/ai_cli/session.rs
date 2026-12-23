@@ -65,9 +65,6 @@ impl Claude {
             Say::Effort { effort } => effort_line(*effort)?,
             Say::Fast { .. } => return Err("Claude Code has no fast mode headless".into()),
             Say::Compact { focus } => command(format!("/compact {}", one_line(focus)).trim_end()),
-            Say::Context => {
-                self.control(json!({ "subtype": "get_context_usage" }), Some("context"))
-            }
         };
         self.running
             .write_line(&line)
