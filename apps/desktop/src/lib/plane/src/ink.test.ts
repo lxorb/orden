@@ -164,6 +164,7 @@ describe('a click or a tap leaves a dot, not a smear', () => {
     )
     expect(turned.height).toBeGreaterThan(0)
     expect(turned.height).toBeLessThan(turned.width / 2)
+    expect(Math.hypot(turned.middle.x, turned.middle.y)).toBeLessThan(0.5)
   })
   test('is where a tap on it lands', () => {
     const dot = stroke([point(0, 0)], { size: 6 })
