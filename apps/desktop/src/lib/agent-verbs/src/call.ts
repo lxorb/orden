@@ -24,6 +24,11 @@ export function short(name: string, value: string): string {
 export function maybe(call: Call, name: string): string | null {
   return said(call.args, name)
 }
+export function oneOf<T extends string>(name: string, said: string, choices: readonly T[]): T {
+  const found = choices.find((one) => one === said)
+  if (found === undefined) throw new Refused('bad_arguments', `${name} is one of ${choices.join(', ')}`)
+  return found
+}
 export function text(call: Call, name: string): string | null {
   return words(call.args, name)
 }

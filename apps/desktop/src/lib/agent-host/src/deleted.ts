@@ -1,11 +1,10 @@
 import { syncStore } from '@orden/contracts'
 import { shownPath } from '@orden/markdown/shown'
 import type { AgentAnswer } from '../../automation/src/api'
-import { workspace } from '../../workspace/src/api'
+import { type Space, workspace } from '../../workspace/src/api'
 import { buried } from '../../protect/src/api'
 import { folderOf, spaceHolding, within } from '../../platform/src/api'
 import type { TrashItem } from '../../trash/src/api'
-import type { Space } from '../../workspace/src/api'
 import { reachedByOthersIn } from '../../sharing/src/api'
 import { permitted, type Call, done, need, Refused, reachable } from '../../agent-verbs/src/api'
 

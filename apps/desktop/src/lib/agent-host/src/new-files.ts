@@ -14,6 +14,7 @@ import {
   flag,
   maybe,
   need,
+  oneOf,
   text,
   Refused,
   judgedForWriting,
@@ -28,10 +29,7 @@ export function fileKindOf(call: Call): FileKind {
   if (isCanvasTarget(path)) return 'canvas'
   if (isPagesTarget(path)) return 'pages'
   if (isWebTarget(path)) return 'web'
-  const kind = maybe(call, 'kind') ?? 'note'
-  const found = FILE_KINDS.find((one) => one === kind)
-  if (!found) throw new Refused('bad_arguments', `kind is one of ${FILE_KINDS.join(', ')}`)
-  return found
+  return oneOf('kind', maybe(call, 'kind') ?? 'note', FILE_KINDS)
 }
 async function firstWords(call: Call, kind: Exclude<FileKind, 'note'>, name: string) {
   switch (kind) {
@@ -57,6 +55,9 @@ async function firstWords(call: Call, kind: Exclude<FileKind, 'note'>, name: str
 }
 export const taken = async (path: string): Promise<boolean> =>
   workspace.documentAt(path) !== null || (await takenOnDisk(path))
+export async function nothingAt(path: string, relative: string): Promise<void> {
+  if (await taken(path)) throw new Refused('exists', `${relative} is already there, and nothing is written over`)
+}
 export async function freshPath(place: Place, folder: string | null, stem: string): Promise<string> {
   for (let counter = 1; ; counter++) {
     const file = counter === 1 ? `${stem}.md` : `${stem} ${counter}.md`
@@ -75,9 +76,7 @@ export async function createFile(
   if (!canWriteAt(path)) {
     throw new Refused('read_only', `${place.space.name} is shared with you to read`)
   }
-  if (await taken(path)) {
-    throw new Refused('exists', `${relative} is already there, and nothing is written over`)
-  }
+  await nothingAt(path, relative)
   const paper = pairOf(path)
   if (paper !== null && (await takenOnDisk(paper))) {
     throw new Refused('exists', `${nameOf(paper)} is already there, and would be taken for its paper`)
