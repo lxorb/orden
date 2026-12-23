@@ -36,48 +36,28 @@ fn drawn(ending: &str) -> Option<String> {
 
     let _com = crate::com::Com::start();
     let named = if ending.is_empty() { "file".to_owned() } else { format!("file.{ending}") };
-    let name = HSTRING::from(named.as_str());
     let size = u32::try_from(std::mem::size_of::<SHFILEINFOW>()).ok()?;
+    let list = i32::try_from(SHIL_EXTRALARGE).ok()?;
     let mut info = SHFILEINFOW::default();
-    let listed = unsafe {
+    let found = unsafe {
         SHGetFileInfoW(
-            &name,
+            &HSTRING::from(named),
             FILE_ATTRIBUTE_NORMAL,
             Some(&raw mut info),
             size,
-            SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES,
+            SHGFI_SYSICONINDEX | SHGFI_ICON | SHGFI_LARGEICON | SHGFI_USEFILEATTRIBUTES,
         )
     };
-    let large = if listed == 0 {
-        None
-    } else {
-        let list = i32::try_from(SHIL_EXTRALARGE).ok()?;
-        unsafe { SHGetImageList::<IImageList>(list) }
-            .and_then(|images| unsafe { images.GetIcon(info.iIcon, ILD_TRANSPARENT.0) })
-            .ok()
-            .filter(|one| !one.is_invalid())
-    };
-    let icon = if let Some(one) = large {
-        one
-    } else {
-        let mut info = SHFILEINFOW::default();
-        let found = unsafe {
-            SHGetFileInfoW(
-                &name,
-                FILE_ATTRIBUTE_NORMAL,
-                Some(&raw mut info),
-                size,
-                SHGFI_ICON | SHGFI_LARGEICON | SHGFI_USEFILEATTRIBUTES,
-            )
-        };
-        if found == 0 || info.hIcon.is_invalid() {
-            return None;
-        }
-        info.hIcon
-    };
-    let drawn = crate::icons::drawn(icon);
-    unsafe {
-        let _ = DestroyIcon(icon);
+    if found == 0 {
+        return None;
+    }
+    let large = unsafe { SHGetImageList::<IImageList>(list) }
+        .and_then(|images| unsafe { images.GetIcon(info.iIcon, ILD_TRANSPARENT.0) })
+        .ok()
+        .filter(|one| !one.is_invalid());
+    let drawn = crate::icons::drawn(large.unwrap_or(info.hIcon));
+    for one in large.into_iter().chain([info.hIcon]) {
+        let _ = unsafe { DestroyIcon(one) };
     }
     drawn
 }
