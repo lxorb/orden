@@ -5,11 +5,10 @@
   import {
     brandIcon,
     BRANDS,
-    closeOnBack,
     EMOJI_OUTLINE,
     type IconEntry,
     inOneColour,
-    overlays,
+    layer,
     rankIcons,
     readIcon,
     sameIcon,
@@ -200,8 +199,7 @@
     walked = false
   })
   $effect(() => () => clearTimeout(focusing))
-  $effect(() => (target ? overlays.show(() => iconChoice.close()) : undefined))
-  $effect(() => closeOnBack(target !== null, () => iconChoice.close()))
+  $effect(() => layer(target !== null, () => iconChoice.close()))
   function chose(said: string | null) {
     const asked = iconChoice.target
     if (!asked) return
