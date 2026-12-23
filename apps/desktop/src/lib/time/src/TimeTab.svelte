@@ -9,7 +9,7 @@
   import type { TimeTabHeld } from '@orden/contracts'
   import Activities from './Activities.svelte'
   import Blocks from './Blocks.svelte'
-  import { daysAfter, endOf, startOf, stepped } from './days'
+  import { daysAfter, startOf, stepped } from './days'
   import { undone } from './edit'
   import { length } from './look'
   import { managing } from './manage.svelte'
@@ -20,6 +20,7 @@
   import Summary from './Summary.svelte'
   import { time } from './time.svelte'
   import TimelineView from './TimelineView.svelte'
+  import { isoDay, spanOf } from './track/range'
   import { ticking, watchedMinutes } from './watched.svelte'
 
   const { tab, focused }: { tab: TimeTabHeld; focused: boolean } = $props()
@@ -54,12 +55,10 @@
     void time.exchange()
   })
   const shownKind = $derived<Kind>(timeline ? 'day' : kind)
-  const span = $derived.by((): [number, number] => {
-    if (shownKind === 'day') return [day, daysAfter(day, 1)]
-    if (kind === 'custom' && custom) return [custom[0], daysAfter(custom[1], 1)]
-    const unit = shownKind === 'month' || shownKind === 'year' ? shownKind : 'week'
-    const from = startOf(unit, day)
-    return [from, endOf(unit, from)]
+  const span = $derived.by(() => {
+    if (shownKind !== 'custom') return spanOf({ kind: shownKind, at: chosen }, midnightOf(now))
+    const [from, to] = custom ?? [day, day]
+    return spanOf({ kind: 'custom', from, to }, day)
   })
   const minutes = watchedMinutes(() => span)
   const totals = $derived(rangeTotals(time.spans, minutes.list, span[0], span[1], now, { untracked }))
@@ -77,18 +76,12 @@
     return `${short(span[0])} to ${end}, ${String(new Date(last).getFullYear())}`
   })
   const manage = () => managing.open(me)
-  const iso = (at: number) => dayOf(at)
-  const atIso = (text: string): number | null => {
-    const found = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
-    return found ? new Date(Number(found[1]), Number(found[2]) - 1, Number(found[3])).getTime() : null
-  }
   function choose(one: number) {
     chosen = one === midnightOf(now) ? null : one
   }
   function step(by: number) {
     if (shownKind === 'day') choose(daysAfter(day, by))
-    else if (kind === 'week') choose(daysAfter(startOf('week', day), 7 * by))
-    else if (kind === 'month' || kind === 'year') choose(stepped(kind, startOf(kind, day), by))
+    else if (kind !== 'custom') choose(stepped(kind, startOf(kind, day), by))
     else if (custom) {
       const days = Math.round((daysAfter(custom[1], 1) - custom[0]) / 86_400_000)
       custom = [daysAfter(custom[0], days * by), daysAfter(custom[1], days * by)]
@@ -96,15 +89,15 @@
   }
   function pick(next: Kind) {
     if (next === 'custom') {
-      draft = [iso(custom?.[0] ?? span[0]), iso(custom?.[1] ?? daysAfter(span[1], -1))]
+      draft = [dayOf(custom?.[0] ?? span[0]), dayOf(custom?.[1] ?? daysAfter(span[1], -1))]
       customOpen = true
       return
     }
     kind = next
   }
   function apply() {
-    const from = atIso(draft[0])
-    const to = atIso(draft[1])
+    const from = isoDay(draft[0])
+    const to = isoDay(draft[1])
     if (from === null || to === null) return
     custom = from <= to ? [from, to] : [to, from]
     kind = 'custom'
