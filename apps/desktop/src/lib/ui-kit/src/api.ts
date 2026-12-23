@@ -49,6 +49,8 @@ export {
 export type { IconEntry, IconNode, WrittenIcon } from './icons'
 export {
   chorded,
+  isFunctionKey,
+  mayBeCommand,
   currentPlatform,
   fromPage,
   holdComposingKeys,

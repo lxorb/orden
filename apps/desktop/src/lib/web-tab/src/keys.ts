@@ -1,6 +1,6 @@
 import type { PressedKey } from '@orden/contracts'
 import { isRecord } from '../../platform/src/api'
-import { parseCombination, PHYSICAL, type Platform } from '../../ui-kit/src/api'
+import { isFunctionKey, mayBeCommand, parseCombination, PHYSICAL, type Platform } from '../../ui-kit/src/api'
 
 export function readPressed(value: unknown): PressedKey | null {
   if (!isRecord(value)) return null
@@ -33,7 +33,6 @@ export interface Listed {
 }
 const NAMED_CODES: Record<string, string> = { ' ': 'Space', '+': 'Equal' }
 const CODES: Record<string, string> = Object.fromEntries(Object.entries(PHYSICAL).map(([code, key]) => [key, code]))
-const FUNCTION_KEY = /^F([1-9]|1\d|2[0-4])$/
 const NAMED_KEYS = new Set([
   'Tab',
   'Enter',
@@ -52,7 +51,7 @@ const NAMED_KEYS = new Set([
   'ContextMenu',
 ])
 function codeOf(key: string): string | null {
-  if (FUNCTION_KEY.test(key) || NAMED_KEYS.has(key)) return key
+  if (isFunctionKey(key) || NAMED_KEYS.has(key)) return key
   return NAMED_CODES[key] ?? CODES[key] ?? null
 }
 export function appKeyOf(text: string | null, platform: Platform): AppKey | null {
@@ -61,7 +60,7 @@ export function appKeyOf(text: string | null, platform: Platform): AppKey | null
   const code = codeOf(combination.key)
   if (code === null) return null
   const { ctrl, shift, alt, meta, key } = combination
-  if (!ctrl && !alt && !meta && !FUNCTION_KEY.test(key)) return null
+  if (!mayBeCommand({ key, ctrlKey: ctrl, altKey: alt, metaKey: meta })) return null
   return { key, code, ctrl, shift, alt, meta }
 }
 export function takenByTheApp(entry: Listed): boolean {

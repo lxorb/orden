@@ -5,7 +5,7 @@
   import SquareArrowOutUpRight from 'lucide/dist/esm/icons/square-arrow-out-up-right.mjs'
   import { cubicOut } from 'svelte/easing'
   import { tick } from 'svelte'
-  import { closeOnBack, longPress, menu, overlays, roving } from '../../../ui-kit/src/api'
+  import { layer, longPress, menu, roving } from '../../../ui-kit/src/api'
   import { region, fade, LAYER, scale } from '../../../platform/src/api'
   import { pieces } from '../../../matching/src/api'
   import { isNumber, ListTyping, SpacePlace } from '../../../space-pick/src/api'
@@ -25,8 +25,7 @@
   import { remote } from './hosts.svelte'
   import { hostPicker } from './picker.svelte'
 
-  $effect(() => (hostPicker.open ? overlays.show(() => hostPicker.dismiss()) : undefined))
-  $effect(() => closeOnBack(hostPicker.open, () => hostPicker.dismiss()))
+  $effect(() => layer(hostPicker.open, () => hostPicker.dismiss()))
   const placed = $derived(pickerOrder(remote.hosts, remote.kept))
   const typing = $derived(
     hostPicker.open
