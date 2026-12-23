@@ -1,4 +1,5 @@
 import type { IndexedNote } from '@orden/scan/wire'
+import { whole } from '../../held-database/src/api'
 
 export interface IndexRow {
   id: string
@@ -19,13 +20,6 @@ function database(account: string): Promise<IDBDatabase> {
     request.onerror = () => reject(request.error ?? new Error('the index would not open'))
   })
 }
-function done(transaction: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    transaction.oncomplete = () => resolve()
-    transaction.onabort = () => reject(transaction.error ?? new Error('the index was rolled back'))
-    transaction.onerror = () => reject(transaction.error ?? new Error('the index failed'))
-  })
-}
 export interface IndexStore {
   of(space: string): Promise<IndexRow[]>
   put(rows: readonly IndexRow[]): Promise<void>
@@ -35,6 +29,10 @@ export interface IndexStore {
 export async function openIndex(account: string): Promise<IndexStore> {
   const db = await database(account)
   db.onversionchange = () => db.close()
+  const change = async (work: (store: IDBObjectStore) => void) => {
+    const transaction = db.transaction(NOTES, 'readwrite')
+    await whole(transaction, () => work(transaction.objectStore(NOTES)))
+  }
   return {
     of: (space) =>
       new Promise((resolve, reject) => {
@@ -42,18 +40,8 @@ export async function openIndex(account: string): Promise<IndexStore> {
         request.onsuccess = () => resolve(request.result as IndexRow[])
         request.onerror = () => reject(request.error ?? new Error('the index would not read'))
       }),
-    put: (rows) => {
-      const transaction = db.transaction(NOTES, 'readwrite')
-      const store = transaction.objectStore(NOTES)
-      for (const row of rows) store.put(row)
-      return done(transaction)
-    },
-    remove: (ids) => {
-      const transaction = db.transaction(NOTES, 'readwrite')
-      const store = transaction.objectStore(NOTES)
-      for (const id of ids) store.delete(id)
-      return done(transaction)
-    },
+    put: (rows) => change((store) => rows.forEach((row) => store.put(row))),
+    remove: (ids) => change((store) => ids.forEach((id) => store.delete(id))),
     close: () => db.close(),
   }
 }

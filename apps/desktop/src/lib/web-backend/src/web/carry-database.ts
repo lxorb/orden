@@ -1,12 +1,5 @@
-import {
-  type DatabaseDump,
-  dump,
-  existing,
-  finished,
-  FORMER_DATABASE,
-  formerDatabase,
-  shaped,
-} from '../../../handoff/src/api'
+import { type DatabaseDump, dump, existing, FORMER_DATABASE, formerDatabase, opened } from '../../../handoff/src/api'
+import { whole } from '../../../held-database/src/api'
 import { log } from '../../../platform/src/api'
 
 export { formerDatabase }
@@ -119,37 +112,34 @@ async function merged(old: DatabaseDump, to: string): Promise<void> {
   const there = await existing(to)
   const version = Math.max(old.version, there?.version ?? 1)
   there?.close()
-  const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(to, version)
-    request.onupgradeneeded = () => shaped(request, old)
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error(`${to} would not open`))
-    request.onblocked = () => reject(new Error(`another tab holds ${to} open`))
-  })
+  const db = await opened(to, version, old)
   try {
-    const names = old.stores.map((store) => store.name).filter((name) => db.objectStoreNames.contains(name))
-    if (names.length === 0) return
-    const writing = db.transaction(names, 'readwrite')
-    for (const shape of old.stores) {
-      if (!names.includes(shape.name)) continue
-      const store = writing.objectStore(shape.name)
-      shape.keys.forEach((key, at) => {
-        const value = shape.values[at]
-        const held = store.get(key)
-        held.onsuccess = () => {
-          const there: unknown = held.result
-          if (there === undefined) {
-            if (shape.keyPath === null) store.put(value, key)
-            else store.put(value)
-          } else if (shape.autoIncrement && !sameRow(there, value)) {
-            keptBeside(store, shape.indexes, withoutKey(value, shape.keyPath), shape.keyPath)
-          } else if (shape.keyPath !== null && changedLater(value, there)) {
-            store.put(value)
+    const stores = old.stores.filter((store) => db.objectStoreNames.contains(store.name))
+    if (stores.length === 0) return
+    const writing = db.transaction(
+      stores.map((store) => store.name),
+      'readwrite',
+    )
+    await whole(writing, () => {
+      for (const shape of stores) {
+        const store = writing.objectStore(shape.name)
+        shape.keys.forEach((key, at) => {
+          const value = shape.values[at]
+          const held = store.get(key)
+          held.onsuccess = () => {
+            const there: unknown = held.result
+            if (there === undefined) {
+              if (shape.keyPath === null) store.put(value, key)
+              else store.put(value)
+            } else if (shape.autoIncrement && !sameRow(there, value)) {
+              keptBeside(store, shape.indexes, withoutKey(value, shape.keyPath), shape.keyPath)
+            } else if (shape.keyPath !== null && changedLater(value, there)) {
+              store.put(value)
+            }
           }
-        }
-      })
-    }
-    await finished(writing)
+        })
+      }
+    })
   } finally {
     db.close()
   }

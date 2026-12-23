@@ -23,11 +23,16 @@ function done<T>(request: IDBRequest<T>): Promise<T> {
     request.onerror = () => reject(request.error ?? new Error('the database refused'))
   })
 }
-export function finished(transaction: IDBTransaction): Promise<void> {
+export function opened(name: string, version: number, shape: DatabaseDump): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    transaction.oncomplete = () => resolve()
-    transaction.onerror = () => reject(transaction.error ?? new Error('the write failed'))
-    transaction.onabort = () => reject(transaction.error ?? new Error('the write was abandoned'))
+    const request = indexedDB.open(name, version)
+    request.onupgradeneeded = () => shaped(request, shape)
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error ?? new Error(`${name} did not open`))
+    request.onblocked = () => {
+      reject(new Error(`another tab holds ${name} open`))
+      request.onsuccess = () => request.result.close()
+    }
   })
 }
 export function existing(name: string): Promise<IDBDatabase | null> {
@@ -73,7 +78,7 @@ export async function dump(name: string): Promise<DatabaseDump | null> {
     db.close()
   }
 }
-export function shaped(request: IDBOpenDBRequest, database: DatabaseDump): void {
+function shaped(request: IDBOpenDBRequest, database: DatabaseDump): void {
   const db = request.result
   const change = request.transaction
   for (const shape of database.stores) {
