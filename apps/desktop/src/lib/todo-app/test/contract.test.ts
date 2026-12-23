@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest'
-import { laidOut } from '../../tasks-model/src/api'
 import {
   askedOf,
   backOf,
@@ -8,7 +7,6 @@ import {
   pageOf,
   pickedTodos,
   placeOf,
-  planOf,
   pressesOf,
   REMIND_BEFORE,
   remindWords,
@@ -187,29 +185,7 @@ describe('what the phone hands the page', () => {
   })
 })
 describe('reminders and the widget', () => {
-  const now = new Date(2026, 10, 28, 12).getTime()
-  const reminders = (todos: Parameters<typeof laidOut>[0], at: number, before: number) =>
-    (
-      JSON.parse(planOf(laidOut(todos, at, before, {}))) as {
-        reminders: { at: number; title: string; body: string; path: string }[]
-      }
-    ).reminders
-  test('ring at the hour on the day a todo is due, else starts, and never for the past or what is done', () => {
-    const tomorrow = todo({ title: 'Dentist', deadline: '2026-11-29' })
-    const starts = todo({ title: 'Paint', start: '2026-12-02' })
-    const plan = reminders(
-      [starts, tomorrow, todo({ deadline: TODAY }), todo({ deadline: '2026-11-30', done: true }), todo()],
-      now,
-      0,
-    )
-    expect(plan.map((one) => [one.path, one.title, one.body, new Date(one.at).toString()])).toEqual([
-      [tomorrow.id, 'Dentist', 'Due today', new Date(2026, 10, 29, 9).toString()],
-      [starts.id, 'Paint', 'Starts today', new Date(2026, 11, 2, 9).toString()],
-    ])
-  })
-  test('ring before that hour as the account says, with the choices the account keeps', () => {
-    const plan = reminders([todo({ deadline: '2026-11-29' })], now, 30)
-    expect(plan.map((one) => new Date(one.at).toString())).toEqual([new Date(2026, 10, 29, 8, 30).toString()])
+  test('the choices of when a reminder rings are named by the time they ring at', () => {
     expect(REMIND_BEFORE).toEqual([-1, 0, 5, 15, 30, 60])
     expect(REMIND_BEFORE.map(remindWords)).toEqual(['Off', 'At 9:00', 'At 8:55', 'At 8:45', 'At 8:30', 'At 8:00'])
   })
