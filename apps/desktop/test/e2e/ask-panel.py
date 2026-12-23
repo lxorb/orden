@@ -73,7 +73,7 @@ def cited(page) -> None:
     DRIVE.open_note(page, "Herons")
     page.evaluate("() => { const view = window.orden; view.dispatch({ selection: { anchor: view.state.doc.length } }); view.focus() }")
     page.locator(".ask .answer").first.hover()
-    page.locator('.ask .answer .act[aria-label="Insert at the caret"]').first.click()
+    page.locator('.ask .answer button[aria-label="Insert at the caret"]').first.click()
     wait_for(page, "window.orden.state.doc.toString().includes('It faces the wind [[Hovering]].')", "the answer with its citation as a link")
     page.locator("[data-tool='new-chat']").click()
     page.wait_for_selector(".ask .answer", state="detached")

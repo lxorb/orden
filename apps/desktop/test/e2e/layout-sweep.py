@@ -153,9 +153,10 @@ CHECK = r"""
     if (box.r - box.l < Math.min(front.getBoundingClientRect().width, 38) - 1) say(`the tab in front is left ${px(Math.max(0, box.r - box.l))}`)
   }
   for (const name of visible.filter((el) => el.matches('.orden-setting > .name'))) {
-    const em = parseFloat(css(name).fontSize)
+    const pen = document.createElement('canvas').getContext('2d')
+    pen.font = css(name).font
     const words = name.textContent.trim()
-    if (name.getBoundingClientRect().width < Math.min(4 * em, words.length * em * 0.5)) say(`the setting "${words.slice(0, 32)}" has no room for its name`)
+    if (name.getBoundingClientRect().width < Math.min(4 * parseFloat(css(name).fontSize), pen.measureText(words).width) - 1) say(`the setting "${words.slice(0, 32)}" has no room for its name`)
   }
   return [...said]
 }
