@@ -5,7 +5,7 @@
   import { when } from '../../ui-controls/src/api'
   import { cancelJob, type Count, countIn, type Entry, type Facts, factsOf, peekAt } from './commands'
   import EntryMark from './EntryMark.svelte'
-  import { mediaUrl, MOST_MEDIA, MOST_TEXT, shownAs, textOf } from './preview'
+  import { type Media, mediaBlob, MOST_MEDIA, MOST_TEXT, shownAs, textOf } from './preview'
   import type { ExplorerView } from './view.svelte'
 
   const { view, large = false }: { view: ExplorerView; large?: boolean } = $props()
@@ -16,51 +16,36 @@
   const same = $derived(entry ? [entry.name, entry.folder, entry.size, entry.modified].join('\u0000') : null)
   let facts = $state.raw<Facts | null>(null)
   const SETTLED_MS = 150
-  let media = $state.raw<{ shown: 'picture' | 'sound' | 'film'; url: string } | null>(null)
-  let text = $state.raw<{ words: string; cut: boolean } | null>(null)
+  let media = $state.raw<{ as: Media; url: string } | null>(null)
+  let words = $state<string | null>(null)
   let count = $state.raw<Count | null>(null)
   let counting = $state<string | null>(null)
   $effect(() => {
     const at = path
     const shown = same === null ? null : untrack(() => entry)
-    facts = null
-    media = null
-    text = null
-    count = null
+    facts = media = words = count = null
     if (!at) return
     let gone = false
-    let url: string | null = null
-    void factsOf(at)
-      .then((found) => {
-        if (!gone) facts = found
-      })
-      .catch(() => undefined)
+    const read = <T,>(asked: Promise<T>, land: (found: T) => void) =>
+      void asked.then((found) => !gone && land(found)).catch(() => undefined)
+    read(factsOf(at), (found) => (facts = found))
     const as = shown && !shown.folder ? shownAs(shown.name, shown.size) : null
-    if (shown && as === 'text') {
-      void peekAt(at, MOST_TEXT)
-        .then((read) => {
-          const words = textOf(read.bytes)
-          if (!gone && words !== null) text = { words, cut: read.cut }
-        })
-        .catch(() => undefined)
+    if (as === 'text') read(peekAt(at, MOST_TEXT), ({ bytes }) => (words = textOf(bytes)))
+    const look = () => {
+      if (!shown || !as || as === 'text') return
+      read(peekAt(at, MOST_MEDIA), (found) => {
+        const blob = mediaBlob(shown.name, found)
+        if (blob) media = { as, url: URL.createObjectURL(blob) }
+      })
     }
-    const waiting =
-      shown && as !== null && as !== 'text'
-        ? setTimeout(() => {
-            void peekAt(at, MOST_MEDIA)
-              .then((read) => {
-                url = mediaUrl(shown.name, read)
-                if (gone && url) URL.revokeObjectURL(url)
-                else if (url) media = { shown: as, url }
-              })
-              .catch(() => undefined)
-          }, SETTLED_MS)
-        : undefined
+    const waiting = setTimeout(look, SETTLED_MS)
     return () => {
       gone = true
       clearTimeout(waiting)
-      if (url) URL.revokeObjectURL(url)
-      if (counting) void cancelJob(counting)
+      untrack(() => {
+        if (media) URL.revokeObjectURL(media.url)
+        if (counting) void cancelJob(counting)
+      })
       counting = null
     }
   })
@@ -82,15 +67,15 @@
 
 <section class="preview" class:large aria-label="Preview">
   <div class="shown">
-    {#if media?.shown === 'picture'}
+    {#if media?.as === 'picture'}
       <img src={media.url} alt={entry?.name ?? ''} draggable="false" />
-    {:else if media?.shown === 'sound'}
+    {:else if media?.as === 'sound'}
       <audio src={media.url} controls></audio>
-    {:else if media?.shown === 'film'}
+    {:else if media?.as === 'film'}
       <!-- svelte-ignore a11y_media_has_caption -->
       <video src={media.url} controls></video>
-    {:else if text}
-      <pre class="words">{text.words}</pre>
+    {:else if words !== null}
+      <pre class="words">{words}</pre>
     {:else}
       <span class="big">
         <EntryMark path={entry ? view.pathOf(entry.name) : null} folder={!entry || entry.folder} />
