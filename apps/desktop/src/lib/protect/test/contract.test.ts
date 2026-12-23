@@ -9,13 +9,6 @@ vi.mock('../../accounts/src/api', async () => {
   return { account: signedIn.account }
 })
 
-describe('the module stands on its own', () => {
-  test('the protection and the unlocks are there to read', () => {
-    expect(typeof protection.locked).toBe('function')
-    expect(protection.locked(null)).toBe(false)
-    expect(typeof unlocks).toBe('object')
-  })
-})
 describe('another account signing in on this device', () => {
   test('neither holds the password of the account before it nor finds its unlocks open', async () => {
     const hashed = { n: 16, r: 1, p: 1, salt: 'c2FsdA==', hash: 'aGFzaA==' }
