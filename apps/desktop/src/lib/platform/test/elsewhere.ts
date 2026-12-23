@@ -321,8 +321,6 @@ export const ELSEWHERE: readonly string[] = [
   'web_find',
   'web_find_stop',
   'web_ground',
-  'web_inside',
-  'web_inside_choose',
   'web_keys_app',
   'web_keys_take',
   'web_look',
