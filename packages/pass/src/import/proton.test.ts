@@ -305,6 +305,27 @@ describe('parseProton CSV', () => {
     expect(find(result, 'Notiz').content.note).toBe('Grüße')
     expect(result.skipped).toEqual([{ reason: expect.stringContaining('sshKey'), title: 'Key' }])
   })
+  it('keeps all of an identity, a card note it cannot read and an alias without an address', () => {
+    const details = JSON.stringify({
+      fullName: 'Jo',
+      extraWorkDetails: [{ fieldName: 'Badge', type: 'text', data: { content: '77' } }],
+      extraSections: [
+        { sectionName: 'Club', sectionFields: [{ fieldName: 'No', type: 'text', data: { content: '8' } }] },
+      ],
+    }).replace(/"/g, '""')
+    const read = parseProton(
+      [
+        'type,name,email,password,note',
+        `identity,Me,,,"${details}"`,
+        'creditCard,Visa,,,plain words',
+        'alias,Shop,,,',
+      ].join('\n'),
+    )
+    const me = as(find(read, 'Me').content, 'identity')
+    expect(me.sections.flatMap((one) => one.fields.map((field) => field.value))).toEqual(['77', '8'])
+    expect(find(read, 'Visa').content.note).toBe('plain words')
+    expect(find(read, 'Shop').content.kind).toBe('alias')
+  })
   it('reads the old CSV whose username is the email', () => {
     const old = parseProton('name,url,username,password,note,totp\nOld,https://x.example.com,old@example.com,pw,,\n')
     const login = as(find(old, 'Old').content, 'login')

@@ -1,5 +1,5 @@
 import { blank } from '../envelope'
-import { jsonIn, type Fields } from '../shape'
+import { jsonIn, recordIn, type Fields } from '../shape'
 import type { Content, Field, IdentityKey, MatchRule, Section } from '../types'
 import {
   Collector,
@@ -126,6 +126,29 @@ function urlsOf(autofill: unknown, urls: readonly string[]): NonNullable<LoginPa
   if (modes.length === 0) return urls
   return modes.map((one) => ({ url: stringOf(one.url), match: MODES[Number(one.mode ?? 0)] }))
 }
+interface Shared {
+  title: string
+  note: string
+  fields?: Field[]
+}
+function cardFrom(shared: Shared, raw: Fields): Content {
+  return cardOf({
+    ...shared,
+    holder: stringOf(raw.cardholderName),
+    number: stringOf(raw.number),
+    expiry: stringOf(raw.expirationDate),
+    code: stringOf(raw.verificationNumber),
+    pin: stringOf(raw.pin),
+  })
+}
+function identityFrom(shared: Shared, raw: Fields): Content {
+  return identityOf({
+    ...shared,
+    values: valuesOf(raw, IDENTITY),
+    extra: IDENTITY_EXTRA.flatMap((key) => extraFieldsOf(raw[key])),
+    sections: sectionsOf(raw.extraSections),
+  })
+}
 function contentOf(item: Fields): Content {
   const data = recordOf(item.data)
   const meta = recordOf(data.metadata)
@@ -154,21 +177,9 @@ function contentOf(item: Fields): Content {
     case 'alias':
       return { ...blank('alias'), ...shared, address: stringOf(item.aliasEmail) }
     case 'creditCard':
-      return cardOf({
-        ...shared,
-        holder: stringOf(content.cardholderName),
-        number: stringOf(content.number),
-        expiry: stringOf(content.expirationDate),
-        code: stringOf(content.verificationNumber),
-        pin: stringOf(content.pin),
-      })
+      return cardFrom(shared, content)
     case 'identity':
-      return identityOf({
-        ...shared,
-        values: valuesOf(content, IDENTITY),
-        extra: IDENTITY_EXTRA.flatMap((key) => extraFieldsOf(content[key])),
-        sections: sectionsOf(content.extraSections),
-      })
+      return identityFrom(shared, content)
     case 'sshKey':
       return sshOf({
         ...shared,
@@ -223,8 +234,10 @@ function parseProtonJson(text: string): Imported {
   }
   return into.result()
 }
-function csvContentOf(row: CsvRecord, hasEmail: boolean): Content | null {
+function csvContentOf(row: CsvRecord, hasEmail: boolean): Content {
   const { name: title = '', note = '', email = '', username = '' } = row
+  const inNote = recordIn(jsonIn(note)) ?? { note }
+  const shared = { title, note: stringOf(inNote.note) }
   switch (row.type ?? '') {
     case '':
     case 'login':
@@ -237,26 +250,12 @@ function csvContentOf(row: CsvRecord, hasEmail: boolean): Content | null {
         totp: row.totp ?? '',
         urls: urlsOf(jsonIn(row.autofillUrls ?? ''), (row.url ?? '').split(/,\s*|\r?\n/)),
       })
-    case 'creditCard': {
-      const card = recordOf(jsonIn(note))
-      return cardOf({
-        title,
-        note: stringOf(card.note),
-        holder: stringOf(card.cardholderName),
-        number: stringOf(card.number),
-        expiry: stringOf(card.expirationDate),
-        code: stringOf(card.verificationNumber),
-        pin: stringOf(card.pin),
-      })
-    }
-    case 'identity': {
-      const raw = recordOf(jsonIn(note))
-      return identityOf({ title, note: stringOf(raw.note), values: valuesOf(raw, IDENTITY) })
-    }
-    case 'alias': {
-      const address = email || username
-      return address === '' ? null : { ...blank('alias'), title, note, address }
-    }
+    case 'creditCard':
+      return cardFrom(shared, inNote)
+    case 'identity':
+      return identityFrom(shared, inNote)
+    case 'alias':
+      return { ...blank('alias'), title, note, address: email || username }
     default:
       return noteOf(title, note)
   }
@@ -272,7 +271,6 @@ function parseProtonCsv(text: string): Imported {
   for (const row of rows) {
     const content = csvContentOf(row, hasEmail)
     const type = row.type ?? ''
-    if (content === null) continue
     if (!['', 'login', 'note', 'creditCard', 'identity', 'alias'].includes(type)) {
       into.skip(`Kept as a note: a Proton Pass CSV holds only the note of a "${type}".`, content.title)
     }
