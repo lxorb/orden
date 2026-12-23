@@ -73,11 +73,13 @@ vi.mock('../../windows/src/api', async (importOriginal) => ({
   },
 }))
 const { cardCorner, pages, readChosen, readOpening } = await import('./pages.svelte')
-const { ALL, NOTHING, OUT_OF_THE_WAY } = await import('./placing')
+const { ALL, awayFrom, NOTHING, OUT_OF_THE_WAY, placementOf, watchOf } = await import('./placing')
+const lending = await (await import('./api')).webLending()
 const { webPages } = await import('@orden/contracts')
+const { grants, siteOf } = await import('./permissions.svelte')
+const { saver } = await import('./saver.svelte')
 await Promise.all([
   import('./web-data.svelte').then((one) => one.webData.merged()),
-  import('./permissions.svelte'),
   import('./keys'),
   import('./downloads.svelte'),
   import('./heard'),
@@ -704,7 +706,6 @@ describe('a page out of sight', () => {
     photographing = null
     photo = null
     for (const tab of TABS) pages.forget(tab)
-    const { saver } = await import('./saver.svelte')
     saver.set('off')
     await settle()
   })
@@ -716,7 +717,6 @@ describe('a page out of sight', () => {
     return calls.filter((one) => one.command === 'web_pause' && one.args.tab === tab).map((one) => one.args.paused)
   }
   async function memorySaver(mode: 'off' | 'moderate' | 'balanced' | 'maximum'): Promise<void> {
-    const { saver } = await import('./saver.svelte')
     saver.set(mode)
     looked = UNTOUCHED
   }
@@ -741,7 +741,6 @@ describe('a page out of sight', () => {
     await vi.waitFor(() => expect(lulls('t0')).toEqual([true]))
   })
   test('is never frozen while it plays, was heard a moment ago, may be in a call or may notify', async () => {
-    const { grants, siteOf } = await import('./permissions.svelte')
     const CALL = 'https://call.example.com/'
     const CHAT = 'https://chat.example.com/'
     grants.remember(siteOf(CALL), 'camera', 'allow')
@@ -1440,6 +1439,129 @@ describe('two web tabs switched in one pane', () => {
     expect(places()).toEqual([['u0', false]])
     arrived()
     pages.arriving.delete(into)
+  })
+})
+describe('where a page stands, in every state it can be in', () => {
+  const pane = { x: 40, y: 30, width: 800, height: 600 }
+  const cut = { all: false, hollows: [{ x: 10, y: 10, width: 100, height: 100, radius: 8 }] }
+  const wider = { all: false, hollows: [{ x: 0, y: 0, width: 120, height: 120, radius: 18 }] }
+  const COVERS = {
+    nothing: { cut: null, shaded: null, frame: null },
+    shadow: { cut: null, shaded: wider, frame: null },
+    layer: { cut, shaded: wider, frame: null },
+    shade: { cut, shaded: ALL, frame: null },
+    scrim: { cut: ALL, shaded: ALL, frame: null },
+  }
+  const both = [false, true]
+  const states: Parameters<typeof placementOf>[0][] = Object.values(COVERS).flatMap((over) =>
+    both.flatMap((blank) =>
+      both.flatMap((onScreen) =>
+        both.flatMap((lent) =>
+          both.flatMap((still) =>
+            both.flatMap((dozing) =>
+              both.flatMap((grounded) =>
+                (['cut', 'hollows'] as const).map((layering) => ({
+                  room: { ...over, pane },
+                  blank,
+                  onScreen,
+                  lent,
+                  still,
+                  dozing,
+                  grounded,
+                  layering,
+                })),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  )
+  test('a page that has painted nothing, or has no pane, is not moved from where it was built', () => {
+    for (const one of states) expect(placementOf({ ...one, room: null })).toBeNull()
+    for (const one of states.filter((each) => each.blank)) expect(placementOf(one)).toBeNull()
+  })
+  const drawn = states.filter((one) => !one.blank)
+  test('only a page on screen is ever seen in its pane, whoever else is using it', () => {
+    for (const one of drawn.filter((each) => !each.onScreen)) {
+      expect(placementOf(one)).toEqual(
+        one.lent ? awayFrom(pane) : { pane, visible: false, away: false, frame: null, cut: null },
+      )
+    }
+  })
+  test('a page on screen is never over what covers it, and gives way whole to a scrim or the overview', () => {
+    for (const one of drawn.filter((each) => each.onScreen)) {
+      const said = placementOf(one)
+      const covered = one.still || one.room?.cut?.all === true
+      if (covered && one.dozing && !one.lent) expect(said?.visible).toBe(false)
+      else if (covered && one.layering === 'hollows') expect(said).toEqual(awayFrom(pane))
+      else {
+        expect(said).toMatchObject({ pane, visible: true, away: false })
+        const lies = one.grounded && !one.room?.shaded?.all
+        expect(said?.cut).toEqual(covered ? ALL : lies ? one.room?.shaded : one.room?.cut)
+      }
+    }
+  })
+  test('its drawing is followed only while something covers it and it is not held still', () => {
+    for (const one of drawn) {
+      const open = one.onScreen && !one.still && one.room?.shaded
+      expect(watchOf(one)).toBe(!open ? 'none' : open.all ? 'half' : 'sharp')
+    }
+  })
+})
+describe('a tab lent to an agent', () => {
+  const UNSAID = { url: null, space: null, path: null, own: null }
+  const AWAY = { x: -OUT_OF_THE_WAY, y: -OUT_OF_THE_WAY }
+  const placed = () => last('web_place')
+  const seen = () => calls.filter((one) => one.args.visible && (one.args.pane as typeof PANE).x === PANE.x)
+  const { lend, unlend } = lending
+  beforeEach(() => {
+    opensAtOnce = true
+  })
+  test('takes what its pane would tell its page: the address and space only where it has none', async () => {
+    const page = pages.of('told')
+    page.url = 'https://kept.example/'
+    const as = { url: SITE, space: 'work', path: '/s/Work/A.url', own: 'apart' }
+    await lend('told', as)
+    expect(page).toMatchObject({ url: 'https://kept.example/', space: 'work', path: '/s/Work/A.url', own: 'apart' })
+    page.own = null
+    await lend('told', as)
+    expect(page).toMatchObject({ own: null })
+  })
+  test('with no page is built and drawn outside the window, and is hidden once the agent is done', async () => {
+    await lend('new', { ...UNSAID, url: SITE })
+    expect(placed()).toMatchObject({ tab: 'new', visible: true, pane: { ...AWAY, width: 1280 } })
+    expect(pages.of('new').shown).toBe(false)
+    unlend('new')
+    await vi.waitFor(() => expect(placed()).toMatchObject({ tab: 'new', visible: false }))
+    calls.length = 0
+    unlend('new')
+    unlend('a-note')
+    expect(calls).toEqual([])
+    expect(pages.peek('a-note')).toBeUndefined()
+  })
+  test('left by its reader stays drawn, and never over the tab that took its place', async () => {
+    await pages.show('left', SITE, PANE)
+    await lend('left', UNSAID)
+    expect(placed()).toMatchObject({ tab: 'left', visible: true, pane: PANE })
+    calls.length = 0
+    pages.hide('left')
+    await vi.waitFor(() => expect(placed()).toMatchObject({ tab: 'left', visible: true, pane: AWAY }))
+    expect(seen()).toEqual([])
+    await pages.show('left', SITE, PANE)
+    expect(placed()).toMatchObject({ tab: 'left', visible: true, pane: PANE })
+  })
+  test('opened by its reader and left again while it is still being built is built once, and never shown', async () => {
+    opensAtOnce = false
+    void pages.show('slow', SITE, PANE)
+    const land = await asked()
+    const lent = lend('slow', UNSAID)
+    pages.hide('slow')
+    land()
+    await lent
+    await vi.waitFor(() => expect(placed()).toMatchObject({ tab: 'slow', visible: true, pane: AWAY }))
+    expect(calls.filter((one) => one.command === 'web_open')).toHaveLength(1)
+    expect(seen()).toEqual([])
   })
 })
 describe('each command answering late', () => {

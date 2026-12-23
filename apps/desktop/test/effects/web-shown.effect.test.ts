@@ -1,6 +1,5 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
-import type { Cut } from '../../src/lib/web-tab/src/placing'
 import type { Tab } from '../../src/lib/workspace/src/api'
 import { brokeAsMeant } from '../invariants'
 import { kept } from './kept.svelte'
@@ -96,7 +95,8 @@ const frames = (ms = 300) => {
 const soon = (holds: () => void) => vi.waitFor(holds, { timeout: 10_000, interval: 0 })
 const commands = () => asked.map((one) => one.command)
 const placed = () => asked.filter((one) => one.command === 'web_place').at(-1)?.args
-const cut = () => (placed()?.cut ?? null) as Cut | null
+const cut = () =>
+  (placed()?.cut ?? null) as { all: boolean; hollows: { x: number; y: number; width: number; height: number }[] } | null
 const away = () => (placed()?.pane as { x: number } | undefined)?.x === -OUT_OF_THE_WAY
 const whole = () => placed()?.visible === true && !cut() && !away()
 function draw(tab: Tab) {
