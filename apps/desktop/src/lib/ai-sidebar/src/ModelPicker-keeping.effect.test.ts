@@ -83,4 +83,16 @@ describe('models that may keep or train on your data (lxorb/orden-issues#1868)',
     press(rowOf('Tidepool'))
     expect(panel.chooseModel).toHaveBeenCalledTimes(2)
   })
+  test('ask in the chat it was picked in, not in the one opened meanwhile', () => {
+    const { button, rowOf, press } = picker(true)
+    const first = panel.head
+    press(rowOf('Tidepool'))
+    panel.head = { id: 'c2', model: SONNET.id, effort: 'auto' }
+    press(button('Got it'))
+    expect(panel.chooseModel).not.toHaveBeenCalled()
+    panel.head = first
+    flushSync()
+    press(button('Got it'))
+    expect(panel.chooseModel).toHaveBeenCalledWith('p', TIDEPOOL.id)
+  })
 })
