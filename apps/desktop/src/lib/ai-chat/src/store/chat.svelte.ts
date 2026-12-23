@@ -707,7 +707,7 @@ class Chat implements Panel {
     if (!text && !chips.length) return
     this.chips = []
     this.taken()
-    this.say(text, chips, around)
+    this.say(this.ensure(), text, chips, around)
   }
   editing = $state<string | null>(null)
   private owed = new Set<string>()
@@ -754,12 +754,11 @@ class Chat implements Panel {
     const thread = this.open
     if (thread && !this.answers(thread)) openRewind(thread, this, turn)
   }
-  send(text: string): void {
-    this.say(text, [], this.around?.() ?? { front: null, selection: '' })
+  send(text: string, thread = this.ensure()): void {
+    this.say(thread, text, [], this.around?.() ?? { front: null, selection: '' })
   }
   around: (() => Around) | null = null
-  private say(text: string, chips: Mention[], around: Around): void {
-    const thread = this.ensure()
+  private say(thread: Thread, text: string, chips: Mention[], around: Around): void {
     this.choices++
     this.enqueue(thread, { id: crypto.randomUUID(), text, chips, around })
   }

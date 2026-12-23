@@ -19,6 +19,7 @@ const fake = vi.hoisted(() => ({
   arriving: new Map<string, string>(),
   rewound: [] as string[],
   held: new Map<string, Thread>(),
+  summing: (): void => undefined,
 }))
 vi.mock('../store/setup', () => ({
   engineOf: () => Promise.resolve({ rewound: (thread: Thread) => fake.rewound.push(thread.id) }),
@@ -114,7 +115,12 @@ vi.mock('../chat/sends', () => ({
   onSent: () => () => undefined,
 }))
 vi.mock('../../../agent-docs/src/presence', () => ({ showAgent: () => undefined }))
-vi.mock('./summary', () => ({ summarized: () => Promise.resolve('summary') }))
+vi.mock('./summary', () => ({
+  summarized: () => {
+    fake.summing()
+    return Promise.resolve('summary')
+  },
+}))
 vi.mock('../../../file-writes/src/api', async (original) => ({
   ...(await original<typeof import('../../../file-writes/src/api')>()),
   writeIfAbsent: (path: string, words: string) => {
@@ -274,7 +280,11 @@ describe('a rewind', () => {
     )
     const { readOutside } = await import('../chat/transcript')
     expect(readOutside(thread.turns)).toBe(true)
+    const meanwhile: Turn = { id: 'meanwhile', role: 'you', at: 9, parts: [], draft: { text: 'And?', attachments: [] } }
+    fake.summing = () => void thread.turns.push(meanwhile)
     await review.rewind(thread, 'second', 'summarize-from', null)
+    fake.summing = () => undefined
+    expect(thread.turns.at(-1)).toBe(meanwhile)
     expect(thread.turns.some((one) => one.id === 'second-answer')).toBe(false)
     expect(readOutside(thread.turns)).toBe(true)
   })
@@ -404,7 +414,9 @@ describe('a local session', () => {
     const thread = aThread()
     await message(thread, 'first', [])
     await message(thread, 'second', [])
-    await review.edit(thread, 'second', 'again', { send: vi.fn(), text: '' })
+    const send = vi.fn()
+    await review.edit(thread, 'second', 'again', { send, text: '' })
+    expect(send).toHaveBeenCalledExactlyOnceWith('again', thread)
     expect(fake.rewound).toEqual([thread.id])
     await message(thread, 'third', [])
     await review.rewind(thread, 'third', 'conversation', null)

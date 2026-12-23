@@ -33,7 +33,7 @@ import { engineOf } from '../store/setup'
 
 const { onTracks, putBackIn, trackedAgents, tracksAside, tracksOf, undoSomeIn } = await agentDocs()
 export interface ReviewPanel {
-  send(text: string): void
+  send(text: string, thread: Thread): void
   text?: string
   touched?(thread: Thread): void
   release?(): void
@@ -307,16 +307,16 @@ class Review {
       redo.taken = taken
       if (short) saidShort()
     }
-    const index = thread.turns.findIndex((one) => one.id === turn)
+    const place = () => thread.turns.findIndex((one) => one.id === turn)
     if (choice === 'both' || choice === 'conversation') {
-      redo.turns = thread.turns.splice(index)
+      redo.turns = thread.turns.splice(place())
       const compaction = thread.compaction
       this.cut(thread, panel, plan.turn)
       if (compaction && !thread.compaction) redo.compaction = compaction
     } else if (choice === 'summarize-from') {
-      const gone = thread.turns.slice(index)
+      const gone = thread.turns.slice(place())
       const summary = await summarized(thread, gone)
-      thread.turns.splice(index, thread.turns.length - index, {
+      thread.turns.splice(place(), gone.length, {
         id: crypto.randomUUID(),
         role: 'model',
         at: Date.now(),
@@ -327,14 +327,14 @@ class Review {
       })
       this.cut(thread, panel, plan.turn)
     } else if (choice === 'summarize-to') {
-      const summary = await summarized(thread, thread.turns.slice(0, index))
+      const summary = await summarized(thread, thread.turns.slice(0, place()))
       const marker: Turn = {
         id: crypto.randomUUID(),
         role: 'model',
         at: Date.now(),
         parts: [{ kind: 'notice', code: 'compacted', text: '' }],
       }
-      thread.turns.splice(index, 0, marker)
+      thread.turns.splice(place(), 0, marker)
       thread.compaction = { upTo: marker.id, kind: 'summary', model: thread.model, summary }
       panel?.touched?.(thread)
     }
@@ -475,7 +475,7 @@ class Review {
     if (upTo && !thread.turns.some((one) => one.id === upTo)) delete thread.compaction
     await rewound(thread)
     panel.touched?.(thread)
-    panel.send(text)
+    panel.send(text, thread)
   }
 }
 async function rewound(thread: Thread): Promise<void> {
