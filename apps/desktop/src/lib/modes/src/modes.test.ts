@@ -792,11 +792,9 @@ describe('another account in the same window (#2344)', () => {
   })
 })
 describe('the line width', () => {
-  test('a device that kept the former default gets the wider one, and a width chosen by hand stays (#2626)', async () => {
-    localStorage.setItem('orden:modes', JSON.stringify({ width: 42 }))
-    expect((await restarted()).width).toBe(48)
-    localStorage.setItem('orden:modes', JSON.stringify({ width: 50 }))
-    expect((await restarted()).width).toBe(50)
+  test('is the chosen one after a restart, also where an older version had it as its default', async () => {
+    modes.set('width', 42)
+    expect((await restarted()).width).toBe(42)
   })
 })
 describe('a read-only switch for the whole device, which is gone (#2625)', () => {
