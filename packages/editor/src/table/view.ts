@@ -55,17 +55,11 @@ import {
 } from './caret'
 import {
   cellSpans,
-  columnWidth,
-  columnWidths,
-  afterRow,
-  paddedWidth,
   led,
   parseLedTable,
   tableLead,
-  unled,
   same,
   sameModel,
-  serializeRow,
   serializeTable,
   setCell,
   setPixels,
@@ -137,8 +131,7 @@ export class TableView {
   private source: string
   private pending: { at: CellAddress; value: string } | null = null
   private start: number | null = null
-  private aligned: number[] | null = null
-  private expected: { source: string; model: TableModel; widths: number[] } | null = null
+  private expected: { source: string; model: TableModel } | null = null
   private focusAfter: Focus | null = null
   private refocus: Focus | null = null
   private asked: Asked | null = null
@@ -265,13 +258,11 @@ export class TableView {
   adopt(text: TableSource, model: TableModel) {
     const before = this.model
     const was = this.current()
-    const expected = this.expected?.source === text.source ? this.expected : null
-    const theirs = !expected && !this.focusAfter
+    const theirs = this.expected?.source !== text.source && !this.focusAfter
     const follow = theirs ? cellsNow(before, model) : (at: CellAddress) => at
     const typed = this.pending && follow(this.pending.at)
     if (this.pending && typed) this.pending = { at: typed, value: this.pending.value }
     else this.clearPending()
-    this.aligned = expected ? expected.widths : null
     this.source = text.source
     this.start = text.from
     this.model = model
@@ -477,22 +468,17 @@ export class TableView {
     this.clearPending()
     if (this.editor.state.readOnly) return
     this.focusAfter = focus ?? null
-    const widths = columnWidths(next)
-    this.write(serializeTable(next, widths), 'input', next, widths)
+    this.write(next, 'input')
     this.focusAfter = null
   }
-  private write(plain: string, userEvent: string, model: TableModel, widths: number[]): boolean {
+  private write(model: TableModel, userEvent: string) {
     const { editor } = this
-    const text = led(plain, tableLead(this.source))
+    const text = led(serializeTable(model), tableLead(this.source))
     const from = this.span()?.from ?? this.start
-    if (from === null) return false
-    if (text === this.source) {
-      this.aligned = widths
-      return false
-    }
-    if (editor.state.doc.sliceString(from, from + this.source.length) !== this.source) return false
+    if (from === null || text === this.source) return
+    if (editor.state.doc.sliceString(from, from + this.source.length) !== this.source) return
     this.keepCaretBeside(from, from + this.source.length)
-    this.expected = { source: text, model, widths }
+    this.expected = { source: text, model }
     try {
       editor.dispatch({
         changes: tableChanges(from, this.source, text),
@@ -502,7 +488,6 @@ export class TableView {
     } finally {
       this.expected = null
     }
-    return true
   }
   private keepCaretBeside(from: number, to: number) {
     const { state } = this.editor
@@ -515,32 +500,6 @@ export class TableView {
       selection: { anchor: beside },
       annotations: [tableWrite.of(true), Transaction.addToHistory.of(false)],
     })
-  }
-  private typeIn(at: CellAddress) {
-    const next = this.current()
-    const widths = this.aligned
-    if (!widths) {
-      const fresh = columnWidths(next)
-      this.write(serializeTable(next, fresh), 'input.type', next, fresh)
-      return
-    }
-    const { row, column } = at
-    const before = (row < 0 ? this.model.header : this.model.rows[row])?.[column] ?? ''
-    const cells = (row < 0 ? next.header : next.rows[row]) ?? []
-    const now = cells[column] ?? ''
-    const width = widths[column] ?? 0
-    let wide = width
-    if (paddedWidth(now) > width) wide = paddedWidth(now)
-    else if (paddedWidth(before) >= width) wide = columnWidth(next, column)
-    const sized = widths.slice()
-    sized[column] = wide
-    if (wide !== width) {
-      this.write(serializeTable(next, sized), 'input.type', next, sized)
-      return
-    }
-    const lines = unled(this.source).split('\n')
-    lines[row < 0 ? 0 : row + 2] = serializeRow(cells, sized) + (row < 0 ? '' : afterRow(next, row))
-    this.write(lines.join('\n'), 'input.type', next, sized)
   }
   private clearPending() {
     this.pending = null
@@ -922,7 +881,7 @@ export class TableView {
     }
     this.pending = { at, value: cell.textContent }
     edited.table = this
-    this.typeIn(at)
+    this.write(this.current(), 'input.type')
   }
   private left(cell: HTMLElement, at: CellAddress) {
     if (!attached(cell)) return
