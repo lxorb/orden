@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
+import { startCompletion } from '@codemirror/autocomplete'
 import { EditorState } from '@codemirror/state'
-import { keymap } from '@codemirror/view'
+import { EditorView, keymap, runScopeHandlers } from '@codemirror/view'
 import { expect, test } from 'vitest'
 import { completing } from './completing'
 
@@ -16,4 +18,10 @@ test('the popup leaves Ctrl+Space to the app and keeps its own keys', () => {
       ).toBe(true)
     }
   }
+})
+test('Escape right after a word is typed goes on to what is around the editor', () => {
+  const view = new EditorView({ extensions: completing(false) })
+  startCompletion(view)
+  expect(runScopeHandlers(view, new KeyboardEvent('keydown', { key: 'Escape' }), 'editor')).toBe(false)
+  view.destroy()
 })
