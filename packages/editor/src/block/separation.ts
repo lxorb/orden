@@ -1,7 +1,9 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState, Line } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
+import { leadOf, quoteOf } from '@orden/markdown/lead'
 import { enclosing } from '../nodes'
+import { isWritten } from './span'
 
 export interface Side {
   items: SyntaxNode[]
@@ -10,26 +12,18 @@ export interface Side {
   moving: boolean
   quote: string
 }
-const QUOTE = /^(?:[ \t]*>)*/
-const LEAD = /^(?:[ \t]*>)*[ \t]*/
-function quoteOf(text: string): string {
-  return QUOTE.exec(text)?.[0] ?? ''
-}
-export function leadOf(text: string): number {
-  return LEAD.exec(text)?.[0].length ?? 0
-}
 function sharedQuote(one: string, other: string): string {
   let same = 0
   while (same < one.length && same < other.length && one[same] === other[same]) same++
   const kept = one.slice(0, same)
   return kept.slice(0, kept.lastIndexOf('>') + 1)
 }
-export const indentOf = (text: string): number => text.length - text.trimStart().length
+export const spaceBefore = (text: string): number => text.length - text.trimStart().length
 export const itemsAround = (state: EditorState, pos: number): SyntaxNode[] =>
   [...enclosing(syntaxTree(state).resolveInner(pos, -1))].filter((node) => node.name === 'ListItem')
 function itemStarting(state: EditorState, line: Line): SyntaxNode | null {
   let found: SyntaxNode | null = null
-  for (const node of enclosing(syntaxTree(state).resolveInner(line.from + leadOf(line.text), 1))) {
+  for (const node of enclosing(syntaxTree(state).resolveInner(line.from + leadOf(line.text).indent, 1))) {
     if (node.name === 'ListItem' && node.from >= line.from) found = node
   }
   return found
@@ -43,7 +37,7 @@ export function above(state: EditorState, line: Line): Side {
     quote: quoteOf(line.text),
   }
 }
-export function below(state: EditorState, line: Line, indent = indentOf(line.text)): Side {
+export function below(state: EditorState, line: Line, indent = spaceBefore(line.text)): Side {
   return {
     items: [],
     item: itemStarting(state, line),
@@ -74,9 +68,7 @@ function loose(state: EditorState, list: SyntaxNode): boolean {
     .slice(1)
     .some((item) => {
       const line = doc.lineAt(item.from).number
-      if (line <= 1) return false
-      const text = doc.line(line - 1).text
-      return text.slice(quoteOf(text).length).trim() === ''
+      return line > 1 && !isWritten(state, line - 1)
     })
 }
 function listAt(state: EditorState, items: SyntaxNode[], indent: number): SyntaxNode | null {

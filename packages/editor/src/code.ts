@@ -1,6 +1,7 @@
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import type { EditorState, Line, SelectionRange, Text } from '@codemirror/state'
 import type { SyntaxNode, Tree } from '@lezer/common'
+import { columnOf, leadOf, offsetAt, quoteEnd } from '@orden/markdown/lead'
 import { enclosing, enclosingNamed } from './nodes'
 
 export const PARSE_BUDGET = 200
@@ -41,7 +42,7 @@ function insideWrittenAsIs(state: EditorState, pos: number, side: -1 | 1): boole
 export function rangeWrittenAsIs(state: EditorState, range: SelectionRange): boolean {
   return rangeInCode(state, range) || insideWrittenAsIs(state, range.from, 1) || insideWrittenAsIs(state, range.to, -1)
 }
-const VERBATIM_BLOCKS = new Set([
+export const VERBATIM_BLOCKS: ReadonlySet<string> = new Set([
   'FencedCode',
   'CodeBlock',
   'Table',
@@ -87,27 +88,7 @@ export function placeOf(state: EditorState, line: Line): Place {
   opens ??= under.length
   return { opens: line.from + opens, words: at, beside: spaced(under.slice(0, opens)), under: spaced(under) }
 }
-export function columnOf(space: string): number {
-  let column = 0
-  for (const character of space) column = character === '\t' ? column + 4 - (column % 4) : column + 1
-  return column
-}
-const QUOTE_MARK = /[ \t]*>[ \t]?/y
-export function quoteEnd(text: string, marks = Infinity): number | null {
-  let at = 0
-  for (let left = marks; left > 0; left--) {
-    QUOTE_MARK.lastIndex = at
-    if (!QUOTE_MARK.test(text)) return marks === Infinity ? at : null
-    at = QUOTE_MARK.lastIndex
-  }
-  return at
-}
 export const TAB_STOP = 4
-export function offsetAt(text: string, column: number): number {
-  let at = 0
-  while (/[ \t]/.test(text.charAt(at)) && columnOf(text.slice(0, at)) < column) at++
-  return at
-}
 export function heldTo(state: EditorState, line: Line, marks: number): number {
   const block = verbatimBlockAt(state, line)
   if (!block) return Infinity
@@ -121,25 +102,28 @@ export function movedLead(space: string, by: number, held: number, tabs = false,
   const stops = up && by < 0 && columnOf(lead) <= held ? Math.ceil(column / stop) : Math.floor(column / stop)
   return '\t'.repeat(stops) + ' '.repeat(Math.max(0, column - stops * TAB_STOP)) + space.slice(lead.length)
 }
-const AN_ITEM = /^((?:[ \t]*>)+[ \t]?|)([ \t]*)(?:\d+[.)]|[-*+]) +/u
 export interface Item {
-  quote: number
+  quotes: number
   indent: number
   tabs: boolean
   column: number
 }
 export function itemOf(text: string): Item | null {
-  const found = AN_ITEM.exec(text)
-  if (!found) return null
-  const quote = found[1]?.length ?? 0
-  const lead = found[2] ?? ''
-  const indent = columnOf(lead)
-  return { quote, indent, tabs: lead.includes('\t'), column: indent + found[0].length - quote - lead.length }
+  const { quotes, quote, indent, marker, item } = leadOf(text)
+  if (!marker) return null
+  const space = text.slice(quote, indent)
+  const words = Math.max(item, indent + marker.length + 1)
+  return {
+    quotes,
+    indent: columnOf(space),
+    tabs: space.includes('\t'),
+    column: columnOf(`${text} `.slice(quote, words)),
+  }
 }
 export function itemAbove(doc: Text, number: number, depth: number): Item | null {
   for (let at = number - 1; at >= 1; at--) {
     const text = doc.line(at).text
-    const words = text.slice(quoteEnd(text) ?? 0)
+    const words = text.slice(quoteEnd(text))
     if (!words.trim()) continue
     const item = itemOf(text)
     if (item && item.indent <= depth) return item

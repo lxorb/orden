@@ -30,7 +30,6 @@ export function frontMatterBlock(source: string): FrontMatterBlock | null {
     close: lines.close,
   }
 }
-export const opensFrontMatter = (source: string): boolean => frontMatterLines(source) !== null
 export type FrontMatterRow = readonly [key: string, value: string | number | boolean | readonly string[]]
 export function writeFrontMatter(rows: readonly FrontMatterRow[]): string {
   if (!rows.length) return ''

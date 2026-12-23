@@ -1,4 +1,5 @@
 import { backpedal } from './backpedal'
+import { columnOf } from './lead'
 import { codeAndWords, PUNCTUATION } from './tags'
 import { OPENS_MARKUP } from './words'
 
@@ -113,7 +114,7 @@ export function plainWords(text: string): string {
     .split('\n')
     .map((line) => {
       const indent = /^[ \t]*/.exec(line)?.[0] ?? ''
-      const deep = columnsOf(indent) >= 4
+      const deep = columnOf(indent) >= 4
       const blank = !line.trim()
       const marker = A_LIST_ITEM.exec(line)?.[0]
       const wasBlank = blankBefore
@@ -124,101 +125,16 @@ export function plainWords(text: string): string {
       }
       if (!blank) listOpen &&= !wasBlank || indent.length > 0
       const words = escapeText(line.slice(indent.length), { addresses: true })
-      return (deep && !listOpen ? NO_BREAK.repeat(columnsOf(indent)) : indent) + words
+      return (deep && !listOpen ? NO_BREAK.repeat(columnOf(indent)) : indent) + words
     })
     .join('\n')
 }
 const NO_BREAK = '\u00a0'
-function columnsOf(indent: string): number {
-  let columns = 0
-  for (const one of indent) columns = one === '\t' ? columns + 4 - (columns % 4) : columns + 1
-  return columns
-}
 const AN_ESCAPE = /\\([!-/:-@[-`{-~])/g
 export const shownWords = (text: string): string =>
   codeAndWords(text)
     .map((one) => (one.code ? one.text : one.text.replace(AN_ESCAPE, '$1')))
     .join('')
-export function unescapedAt(text: string): number[] {
-  const out: number[] = []
-  let at = 0
-  for (const one of codeAndWords(text)) {
-    if (one.code) {
-      at += one.text.length
-      continue
-    }
-    let taken = 0
-    for (const found of one.text.matchAll(AN_ESCAPE)) {
-      out.push(at + found.index - taken)
-      taken++
-    }
-    at += one.text.length - taken
-  }
-  return out
-}
-export const typedWords = (text: string): string => typedChars(text).join('')
-const typedChars = (text: string): string[] =>
-  codeAndWords(text).flatMap((one) => {
-    const words = one.text
-    if (one.code) return words.split('')
-    const out: string[] = []
-    for (let at = 0; at < words.length; at++) {
-      const char = words.charAt(at)
-      const before = words[at - 1]
-      const after = words[at + 1]
-      const escaped =
-        (char === '\\' && after !== undefined && PUNCTUATION.test(after)) ||
-        (char === '$' && !(isBlank(before) && isBlank(after))) ||
-        ((char === '~' || char === '^') && !isBlank(after)) ||
-        ((char === '%' || char === '=') && before === char) ||
-        (char === '<' && /[A-Za-z/!?]/.test(after ?? ''))
-      out.push(escaped ? `\\${char}` : char)
-    }
-    return out
-  })
-function shownChars(text: string): { shown: string; written: string }[] {
-  return codeAndWords(text).flatMap((one) => {
-    const out: { shown: string; written: string }[] = []
-    for (let at = 0; at < one.text.length; at++) {
-      const char = one.text.charAt(at)
-      const next = one.text.charAt(at + 1)
-      if (!one.code && char === '\\' && PUNCTUATION.test(next)) {
-        out.push({ shown: next, written: `\\${next}` })
-        at += 1
-      } else out.push({ shown: char, written: char })
-    }
-    return out
-  })
-}
-export function editedWords(line: string, edited: string): string {
-  const was = shownChars(line)
-  const shown = was.map((one) => one.shown).join('')
-  if (edited === shown) return line
-  let head = 0
-  const most = Math.min(shown.length, edited.length)
-  while (head < most && shown[head] === edited[head]) head++
-  let tail = 0
-  while (tail < most - head && shown[shown.length - 1 - tail] === edited[edited.length - 1 - tail]) tail++
-  const typed = typedChars(edited)
-  const written = (keepHead: number, keepTail: number) => {
-    const out: string[] = []
-    for (let at = 0; at < edited.length; at++) {
-      if (at < keepHead) out.push(was[at]?.written ?? '')
-      else if (at >= edited.length - keepTail) out.push(was[shown.length - (edited.length - at)]?.written ?? '')
-      else out.push(typed[at] ?? '')
-    }
-    return out.join('')
-  }
-  for (const [keepHead, keepTail] of [
-    [head, tail],
-    [head, 0],
-    [0, tail],
-  ] as const) {
-    const out = written(keepHead, keepTail)
-    if (shownWords(out) === edited) return out
-  }
-  return typedWords(edited)
-}
 const HELD = 0xe000
 export const heldEscapes = (text: string): string =>
   codeAndWords(text)

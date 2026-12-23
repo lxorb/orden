@@ -1,16 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { readProperties } from './properties'
-import {
-  addProperty,
-  propertyNamed,
-  removeProperty,
-  renameProperty,
-  withItem,
-  withoutItem,
-  writeList,
-  writeProperty,
-  writtenList,
-} from './property-edits'
+import { withItem, withoutItem, writeList, writeProperty, writtenList } from './property-edits'
 
 const applied = (source: string, edit: { from: number; to: number; insert: string } | null) =>
   edit === null ? source : source.slice(0, edit.from) + edit.insert + source.slice(edit.to)
@@ -209,58 +199,19 @@ describe('a list', () => {
     expect(readProperties(written)?.find((one) => one.key === 'tags')?.items).toEqual([])
   })
 })
-describe('a key renamed from the side panel', () => {
-  test('changes the name and nothing else, byte for byte', () => {
-    const edit = renameProperty(NOTE, 'done', 'finished')
-    expect(edit).toEqual({
-      from: NOTE.indexOf('done'),
-      to: NOTE.indexOf('done') + 4,
-      insert: 'finished',
-    })
-    expect(applied(NOTE, edit)).toBe(NOTE.replace('done:', 'finished:'))
-  })
-  test('takes any name front matter reads back as a key; refuses a name that is not a key, the same name, and one the block already has', () => {
-    for (const name of ['priorität', 'due date', 'Size (cm)', '💰'])
-      expect(applied(NOTE, renameProperty(NOTE, 'done', name))).toBe(NOTE.replace('done:', `${name}:`))
-    expect(renameProperty(NOTE, 'done', 'two: words')).toBeNull()
-    expect(renameProperty(NOTE, 'done', '#done')).toBeNull()
-    expect(renameProperty(NOTE, 'done', '')).toBeNull()
-    expect(renameProperty(NOTE, 'done', 'done')).toBeNull()
-    expect(renameProperty(NOTE, 'done', 'Title')).toBeNull()
-    expect(renameProperty(NOTE, 'missing', 'other')).toBeNull()
-  })
-})
-describe('a key added from the side panel', () => {
-  test('is written with nothing after it, in a block or in a new one; refuses a name the block already has, in any case, and an empty one', () => {
-    expect(applied(NOTE, addProperty(NOTE, ' status '))).toBe(NOTE.replace('---\n\n', "status: ''\n---\n\n"))
-    expect(applied('Words.\n', addProperty('Words.\n', 'status'))).toBe("---\nstatus: ''\n---\nWords.\n")
-    const held = '---\ntags:\n  - a\n  - b\nStatus: open\n---\nWords.\n'
-    expect(addProperty(held, 'tags')).toBeNull()
-    expect(addProperty(held, 'status')).toBeNull()
-    expect(addProperty(held, '  ')).toBeNull()
-    expect(propertyNamed(held, ' STATUS ')?.key).toBe('Status')
-    expect(propertyNamed(held, 'due')).toBeNull()
-  })
-  test('refuses a name no reader could take back as a key', () => {
-    for (const name of ['a: b', '- x', '#x', '[x]', 'k #c']) {
-      expect(addProperty(NOTE, name), name).toBeNull()
-    }
-  })
-})
-describe('a key taken away from the side panel', () => {
-  test('takes its line and leaves every other line as it was; takes a list written over several lines with it', () => {
-    expect(applied(NOTE, removeProperty(NOTE, 'count'))).toBe(NOTE.replace('count: 3\n', ''))
-    const note = '---\ntitle: A\ntags:\n  - one\n  - two\ndone: true\n---\nWords.\n'
-    expect(applied(note, removeProperty(note, 'tags'))).toBe('---\ntitle: A\ndone: true\n---\nWords.\n')
-  })
-  test('takes the fences too when it was the last key, and the blank line under them', () => {
-    expect(applied('---\ntitle: A\n---\n\nWords.\n', removeProperty('---\ntitle: A\n---\n\nWords.\n', 'title'))).toBe(
-      'Words.\n',
-    )
-  })
-  test('keeps a file’s own line endings; and changes nothing for a key the note does not have', () => {
-    const note = '---\r\ntitle: A\r\ndone: true\r\n---\r\nWords.\r\n'
-    expect(applied(note, removeProperty(note, 'title'))).toBe('---\r\ndone: true\r\n---\r\nWords.\r\n')
-    expect(removeProperty(NOTE, 'missing')).toBeNull()
+describe('a key taken away', () => {
+  test('takes its line, or the list under it, and leaves every other line and its line end as it was', () => {
+    for (const [note, key, after] of [
+      [NOTE, 'count', NOTE.replace('count: 3\n', '')],
+      [
+        '---\ntitle: A\ntags:\n  - one\n  - two\ndone: true\n---\nWords.\n',
+        'tags',
+        '---\ntitle: A\ndone: true\n---\nWords.\n',
+      ],
+      ['---\ntitle: A\n---\n\nWords.\n', 'title', 'Words.\n'],
+      ['---\r\ntitle: A\r\ndone: true\r\n---\r\nWords.\r\n', 'title', '---\r\ndone: true\r\n---\r\nWords.\r\n'],
+      [NOTE, 'missing', NOTE],
+    ] as const)
+      expect(applied(note, writeProperty(note, key, null))).toBe(after)
   })
 })

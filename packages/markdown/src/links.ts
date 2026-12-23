@@ -1,6 +1,7 @@
 import { stripLine } from './comments'
 import { closingTicks, CodeBlocks, OPENS, WORDS } from './fences'
 import { frontMatterBlock } from './front-matter'
+import { columnOf, indentOf, offsetAt } from './lead'
 import { readInQuotes } from './yaml'
 
 export interface Wikilink {
@@ -852,13 +853,13 @@ function looseListStart(rows: readonly Lined[], first: number, blocks: Map<numbe
   return start
 }
 export const LIST_ITEM = /^([ \t]*)(?:[-*+]|\d+[.)])[ \t]/
-export function nameIndent(rows: readonly Lined[], at: number): string {
+export function listWidthAt(rows: readonly Lined[], at: number): number {
   const code = new CodeBlocks()
   for (let line = 0; line <= at && line < rows.length; line++) {
     const row = rows[line]
     if (row && !row.matter) code.line(row.text)
   }
-  return ' '.repeat(code.listWidth)
+  return code.listWidth
 }
 export function openFenceIn(rows: readonly Lined[], first: number, last: number): boolean {
   const { runOf, unclosed } = layoutOf(rows)
@@ -898,9 +899,9 @@ export function itemLines(
   const first = itemStart(rows, at, blocks)
   if (first === null) return null
   const marker = LIST_ITEM.exec(rows[first]?.text ?? '')
-  const indent = depthOf(marker?.[1] ?? '')
-  const content = depthOf(marker?.[0].replace(/\S/gu, ' ') ?? '')
-  const depth = (line: number) => depthOf(rows[line]?.text ?? '')
+  const indent = columnOf(marker?.[1] ?? '')
+  const content = columnOf(marker?.[0] ?? '')
+  const depth = (line: number) => indentOf(rows[line]?.text ?? '')
   let last = first
   while (last + 1 < rows.length) {
     const next = rows[last + 1]
@@ -932,7 +933,7 @@ function itemStart(rows: readonly Lined[], at: number, blocks: Map<number, Held>
   const block = rows[at]?.code === true || blocks.has(at)
   let opening = blocks.get(at)?.first ?? at
   while (rows[at]?.code && opening > 0 && rows[opening - 1]?.code) opening--
-  const depth = depthOf(rows[opening]?.text ?? line)
+  const depth = indentOf(rows[opening]?.text ?? line)
   if (depth === 0) return null
   for (let up = opening - 1; up >= 0; up--) {
     const above = rows[up]
@@ -942,11 +943,8 @@ function itemStart(rows: readonly Lined[], at: number, blocks: Map<number, Held>
       return null
     }
     const marker = above.code || blocks.has(up) ? null : LIST_ITEM.exec(above.text)
-    const content = depthOf(marker?.[0].replace(/\S/gu, ' ') ?? '')
-    if (marker && depthOf(marker[1] ?? '') < depth && (!block || depth >= content)) {
-      return up
-    }
-    if (block && !above.code && !marker && depthOf(above.text) === 0) return null
+    if (marker && columnOf(marker[1] ?? '') < depth && (!block || depth >= columnOf(marker[0]))) return up
+    if (block && !above.code && !marker && indentOf(above.text) === 0) return null
   }
   return null
 }
@@ -979,27 +977,9 @@ export function blockSpanAt(source: string, at: number): { start: number; end: n
   if (item) return { start: item.from, end: item.to }
   return blockAround(rowsOf(source), at)
 }
-function indentOf(line: string): number {
-  let columns = 0
-  for (const one of /^[ \t]*/.exec(line)?.[0] ?? '') {
-    columns = one === '\t' ? columns + 4 - (columns % 4) : columns + 1
-  }
-  return columns
-}
-export function leadTo(line: string, wanted: number): string {
-  let columns = 0
-  let at = 0
-  while (at < line.length && columns < wanted) {
-    const one = line[at]
-    if (one !== ' ' && one !== '\t') break
-    columns = one === '\t' ? columns + 4 - (columns % 4) : columns + 1
-    at++
-  }
-  return line.slice(0, at)
-}
 function withoutColumns(line: string, wanted: number): string {
-  const lead = leadTo(line, wanted)
-  return ' '.repeat(Math.max(0, indentOf(lead) - wanted)) + line.slice(lead.length)
+  const at = offsetAt(line, wanted)
+  return ' '.repeat(Math.max(0, columnOf(line.slice(0, at)) - wanted)) + line.slice(at)
 }
 function itemHolding(lines: readonly string[], at: number): number | null {
   if (LIST_ITEM.test(lines[at] ?? '')) return at
@@ -1011,15 +991,6 @@ function itemHolding(lines: readonly string[], at: number): number | null {
     if (item) return indentOf(item[1] ?? '') < indent ? above : null
   }
   return null
-}
-function depthOf(line: string): number {
-  let width = 0
-  for (const one of line) {
-    if (one === '\t') width += 4 - (width % 4)
-    else if (one === ' ') width++
-    else break
-  }
-  return width
 }
 function itemSection(lines: readonly string[], at: number): Section | null {
   const owner = itemHolding(lines, at)
@@ -1113,8 +1084,8 @@ export function blocksOf(text: string): NoteBlock[] {
     const before = rows[row.line - 1]
     const turns = row.line > 0 && quoted[row.line] !== quoted[row.line - 1]
     const coded = !!before && !inside && row.code !== before.code
-    const nested = listing && depthOf((bound ? rows[bound.first] : row)?.text ?? '') > 0
-    const codeNested = listing && depthOf((row.code ? row : before)?.text ?? '') > 0
+    const nested = listing && indentOf((bound ? rows[bound.first] : row)?.text ?? '') > 0
+    const codeNested = listing && indentOf((row.code ? row : before)?.text ?? '') > 0
     const edge = ((!!bound || turns) && !nested) || (coded && !codeNested)
     if (row.matter || (row.text.trim() === '' && goesOn[row.line] !== true && !inside)) {
       current = null

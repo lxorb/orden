@@ -1,17 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import {
-  editedWords,
-  escapeText,
-  headingWords,
-  heldEscapes,
-  plainWords,
-  released,
-  shownWords,
-  typedWords,
-  unescapedAt,
-} from './escapes'
+import { escapeText, headingWords, heldEscapes, plainWords, released, shownWords } from './escapes'
 import { renderMarkdown } from './index'
-import { readTask } from './task-line'
 
 describe('plain text, as a note may hold it', () => {
   test('a dollar, a tilde, a caret and two percent signs are the characters', () => {
@@ -176,74 +165,11 @@ describe('words shown and written back', () => {
   test('the escapes come off, except in code', () => {
     expect(shownWords('Prices \\$5-\\$10 \\~5 a=\\=b x\\\\y `a\\$b`')).toBe('Prices $5-$10 ~5 a==b x\\y `a\\$b`')
   })
-  test('and go back on, leaving what the writer meant as markup alone', () => {
-    const shown = 'Prices $5-$10 ~5 min a==b **due** [the page](https://x.test/a) `a$b`'
-    const written = typedWords(shown)
-    expect(written).toBe('Prices \\$5-\\$10 \\~5 min a=\\=b **due** [the page](https://x.test/a) `a$b`')
-    expect(shownWords(written)).toBe(shown)
-    expect(renderMarkdown(written)).toBe(
-      '<p>Prices $5-$10 ~5 min a==b <strong>due</strong> <a href="https://x.test/a">the page</a> <code>a$b</code></p>\n',
-    )
-  })
-})
-describe('a title edited and written back', () => {
-  const cases = [
-    ['read \\[key:\\: value\\] later', 'read', 'reread'],
-    ['Read later \\#tips', 'Read', 'Look'],
-    ['see \\[\\[y\\]\\] soon', 'soon', 'today'],
-    ['a \\*b\\* c', 'c', 'd'],
-    ['Prices \\$5-\\$10 \\~5 a=\\=b', 'Prices', 'Costs'],
-  ] as const
-  for (const [line, from, to] of cases) {
-    test(line, () => {
-      const before = readTask(`- [ ] ${line}`)
-      const edited = shownWords(line).replace(from, to)
-      const written = editedWords(line, edited)
-      const after = readTask(`- [ ] ${written}`)
-      expect(shownWords(after?.text ?? '')).toBe(edited)
-      expect(after?.tags).toEqual(before?.tags)
-      expect(after?.fields).toEqual(before?.fields)
-      expect(renderMarkdown(written)).toBe(renderMarkdown(line).replace(from, to))
-    })
-  }
-  test('what is typed new gets the escapes it needs, and an unchanged title is the line', () => {
-    expect(editedWords('milk \\$3', 'milk $3')).toBe('milk \\$3')
-    expect(editedWords('milk \\$3', 'milk $3 or ~5')).toBe('milk \\$3 or \\~5')
-    expect(editedWords('a ~~b~~ ==c== x^2^', 'a ~~b~~ ==c== x^2^ d')).toBe('a ~~b~~ ==c== x^2^ d')
-  })
-})
-describe('where the escapes taken off were', () => {
-  test('is where each character stands in the words shown, code passed over', () => {
-    const written = 'Tip \\#tips `a\\$b` \\@bob'
-    const shown = shownWords(written)
-    expect(shown).toBe('Tip #tips `a\\$b` @bob')
-    expect(unescapedAt(written).map((at) => shown[at])).toEqual(['#', '@'])
-    expect(unescapedAt('plain words')).toEqual([])
-  })
-})
-describe('an escaped backtick', () => {
-  test('opens no code; and an edit beside one keeps the line as it was', () => {
+  test('an escaped backtick opens no code', () => {
     expect(shownWords('1 \\` 2 \\` 3')).toBe('1 ` 2 ` 3')
     expect(released(heldEscapes('1 \\` 2 \\` 3'))).toBe('1 ` 2 ` 3')
     expect(shownWords('a \\\\`b` c')).toBe('a \\`b` c')
-    const line = 'w b=`^\\`< z'
-    const edited = 'w b=\\`< z'
-    expect(shownWords(editedWords(line, edited))).toBe(edited)
   })
-})
-test('an edit anywhere in a line with backticks reads back as the edit', () => {
-  const ALPHABET = ['a', ' ', '\\', '`', '$', '~', '^', '=', '%', '<', '#']
-  let seed = 11
-  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648)
-  const pick = (length: number) => Array.from({ length }, () => ALPHABET[next() % ALPHABET.length]).join('')
-  for (let run = 0; run < 3000; run++) {
-    const line = pick(3 + (next() % 10))
-    const shown = shownWords(line)
-    const from = next() % (shown.length + 1)
-    const to = Math.min(shown.length, from + (next() % 3))
-    const edited = shown.slice(0, from) + pick(next() % 3) + shown.slice(to)
-    expect([line, edited, shownWords(editedWords(line, edited))]).toEqual([line, edited, edited])
-  }
 })
 describe('the words a heading shows, as an outline lists it', () => {
   test('a link, a picture and a reference link show their words, not their address', () => {

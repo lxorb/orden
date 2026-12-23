@@ -1,28 +1,25 @@
+import { leadOf } from '@orden/markdown/lead'
+
 export type BlockShape = 'heading1' | 'heading2' | 'heading3' | 'paragraph' | 'bullet' | 'numbered' | 'task' | 'quote'
-const INDENT = /^[ \t]*/
-const QUOTED = /^(?:>[ \t]?)+/
-const QUOTE_LEAD = /^[ \t]*(?:>[ \t]?)+/
-const HASHES = /^#{1,6}[ \t]+/
-const MARKER = /^(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/
-const TICKED = /^(?:[-*+]|\d+[.)])[ \t]+\[[xX]\][ \t]/
 export const LISTED = new Set<BlockShape>(['bullet', 'numbered', 'task'])
 export interface Words {
   lead: string
   indent: string
   nested: string
-  marked: string
+  ticked: boolean
   words: string
 }
-export function wordsOf(text: string, listed = true, quoted = false): Words {
-  const lead = quoted ? (QUOTE_LEAD.exec(text)?.[0] ?? '') : ''
-  const rest = text.slice(lead.length)
-  const indent = INDENT.exec(rest)?.[0] ?? ''
-  const unquoted = rest.slice(indent.length).replace(QUOTED, '')
-  const nested = INDENT.exec(unquoted)?.[0] ?? ''
-  const marked = unquoted.slice(nested.length)
-  const headed = HASHES.exec(marked)?.[0].length ?? 0
-  const words = headed || !listed ? marked.slice(headed) : marked.replace(MARKER, '')
-  return { lead, indent, nested, marked, words }
+export function wordsOf(text: string, listed: boolean, quoted: boolean): Words {
+  const { quotes, quote, indent, item, words } = leadOf(text)
+  const headed = /^#{1,6}[ \t]+/.exec(text.slice(indent))?.[0].length ?? 0
+  const unquotes = quotes > 0 && !quoted
+  return {
+    lead: unquotes ? '' : text.slice(0, quote),
+    indent: unquotes ? text.slice(0, text.length - text.trimStart().length) : text.slice(quote, indent),
+    nested: unquotes ? text.slice(quote, indent) : '',
+    ticked: listed && /x/i.test(text.slice(item, words)),
+    words: text.slice(headed || !listed ? indent + headed : words),
+  }
 }
 function markFor(shape: BlockShape, nth: number): string {
   switch (shape) {
@@ -44,9 +41,7 @@ function markFor(shape: BlockShape, nth: number): string {
       return '> '
   }
 }
-export function shaped(text: string, shape: BlockShape, nth = 1, listed = true, quoted = false): string {
-  const { lead, indent, nested, marked, words } = wordsOf(text, listed, quoted)
-  if (!words.trim()) return text
-  const ticked = shape === 'task' && listed && TICKED.test(marked)
-  return lead + indent + (LISTED.has(shape) ? nested : '') + (ticked ? '- [x] ' : markFor(shape, nth)) + words
+export function shaped({ lead, indent, nested, ticked, words }: Words, shape: BlockShape, nth: number): string {
+  const mark = shape === 'task' && ticked ? '- [x] ' : markFor(shape, nth)
+  return lead + indent + (LISTED.has(shape) ? nested : '') + mark + words
 }

@@ -2,7 +2,10 @@ import { Compartment, EditorState, type Extension, StateEffect, StateField } fro
 import { Decoration, type DecorationSet, Direction, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { language as currentLanguage, syntaxTree } from '@codemirror/language'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { quoteEnd } from '@orden/markdown/lead'
+import { taskAt } from '@orden/markdown/tasks'
 import { isExternal } from './external'
+import { enclosingNamed } from './nodes'
 import { fenceLanguage } from './languages'
 import { livePreview } from './live-preview'
 import { measureAgain } from './measure-again'
@@ -93,16 +96,15 @@ export function firstStrong(text: string): Direction | null {
   }
   return null
 }
-const UNSHOWN = [/^([ \t>]*(?:[-*+]|\d+[.)])[ \t]+)\[[ xX]\]/, /^([ \t>]*)\[![^\]]*\][+-]?/]
+const CALLOUT_MARK = /^[ \t]*\[![^\]]*\][+-]?/
 const HIDDEN_WRITING = /\[\[[^\]|]*\||:[\w+-]+:|\]\([^)]*\)|<[^>]*>/g
-function shownText(text: string): string {
-  return UNSHOWN.reduce((line, mark) => line.replace(mark, '$1'), text).replace(HIDDEN_WRITING, ' ')
+function shownText(line: string): string {
+  const text = line.slice(quoteEnd(line))
+  const words = text.slice(taskAt(text)?.marker ?? 0)
+  return words.replace(CALLOUT_MARK, '').replace(HIDDEN_WRITING, ' ')
 }
-function keepsItsOwn(state: EditorState, pos: number): boolean {
-  for (let node = syntaxTree(state).resolveInner(pos, 1); node.parent; node = node.parent)
-    if (OWN_DIRECTION.has(node.name)) return true
-  return false
-}
+const keepsItsOwn = (state: EditorState, pos: number): boolean =>
+  enclosingNamed(syntaxTree(state).resolveInner(pos, 1), OWN_DIRECTION) !== null
 const asWritten = {
   [Direction.LTR]: Decoration.line({ attributes: { dir: 'ltr' } }),
   [Direction.RTL]: Decoration.line({ attributes: { dir: 'rtl' } }),

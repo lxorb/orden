@@ -1,6 +1,7 @@
 import { type FieldToken, type ParsedTask, parseTask, type Priority, type TaskFields } from '@orden/markdown/task-line'
 import { dayWords, timeWords, todayHere } from '../task-days'
 import { deadlineOf, type DueReads, startOf } from '@orden/markdown/task-dates'
+import { taskAt } from '@orden/markdown/tasks'
 import { OrdenWidget } from './widget'
 
 export interface TaskChip {
@@ -107,12 +108,11 @@ export function taskDrawing(
   return { hide: fieldSpans(line, parsed), chips: chipsOf(parsed.fields, todayHere(), due) }
 }
 const COMMENT_FIELD = /[ \t]*\[(at|by)::[ \t]*([^\]]*?)[ \t]*\]/g
-const TASK_ITEM = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[.\]/
 export function commentDrawing(
   line: string,
   today = todayHere(),
 ): { hide: { from: number; to: number }[]; chips: string[] } | null {
-  if (TASK_ITEM.test(line)) return null
+  if (taskAt(line)) return null
   const hide: { from: number; to: number }[] = []
   const chips: string[] = []
   for (const found of line.matchAll(COMMENT_FIELD)) {

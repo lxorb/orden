@@ -1,11 +1,6 @@
 import { frontMatterBlock, isPropertyName } from './front-matter'
-import { escape } from './html'
 import { isQuoted, uncommented, unquoted, writtenFlowItems, writtenListItem } from './yaml'
 
-export type PropertiesMode = 'properties' | 'source' | 'hidden'
-export const PROPERTIES_MODES: readonly PropertiesMode[] = ['properties', 'source', 'hidden']
-export const propertiesMode = (value: unknown): PropertiesMode =>
-  PROPERTIES_MODES.find((one) => one === value) ?? 'hidden'
 export type PropertyKind = 'text' | 'list' | 'number' | 'date' | 'checkbox' | 'map'
 export interface Property {
   key: string
@@ -136,30 +131,4 @@ function quotes(written: readonly string[], list: boolean): { quotedItems?: bool
   const quoted = written.map(isQuoted)
   if (!quoted.includes(true)) return {}
   return list ? { quotedItems: quoted, writtenItems: [...written] } : { quotedItems: quoted }
-}
-export function propertiesTable(properties: readonly Property[]): string {
-  const rows = properties.map((one) => row(one)).join('')
-  return `<div class="properties" role="table">${rows}</div>`
-}
-const row = (property: Property): string =>
-  `<div class="property orden-row is-short" role="row"` +
-  ` data-key="${escape(property.key)}" data-from="${property.from}" data-to="${property.to}">` +
-  `<span class="property-key orden-row-label" role="rowheader">${escape(property.key)}</span>` +
-  `<span class="property-value" role="cell">${value(property)}</span>` +
-  `</div>`
-export function propertiesSource(source: string): string {
-  const block = frontMatterBlock(source)
-  if (!block) return ''
-  return `<pre class="properties-source">${escape(source.slice(block.body.from, block.body.to))}</pre>`
-}
-function value(property: Property): string {
-  if (property.kind === 'list' || property.kind === 'map') {
-    return property.items.map((one) => `<span class="property-chip">${escape(one)}</span>`).join('')
-  }
-  if (property.kind === 'checkbox') {
-    const on = property.value.toLowerCase() === 'true'
-    return `<span class="property-check${on ? ' is-on' : ''}" role="img" aria-label="${on ? 'true' : 'false'}"></span>`
-  }
-  if (property.value === '') return '<span class="property-empty"></span>'
-  return `<span class="property-said" data-kind="${property.kind}">${escape(property.value)}</span>`
 }

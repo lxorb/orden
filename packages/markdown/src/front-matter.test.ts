@@ -8,19 +8,17 @@ import {
   frontMatterBlock,
   frontMatterValue,
   isPropertyName,
-  opensFrontMatter,
   stripFrontMatter,
   writeFrontMatter,
 } from './front-matter'
 import table from './front-matter-table.json'
-import { addProperty, renameProperty, writeProperty } from './property-edits'
+import { writeProperty } from './property-edits'
 import { renderMarkdown } from './index'
 
 const TABLE = table as [string, boolean][]
 describe('what counts as front matter', () => {
   test.each(TABLE)('%j is a block: %s', (note, block) => {
     expect(frontMatterBlock(note) !== null).toBe(block)
-    expect(opensFrontMatter(note)).toBe(block)
     expect(stripFrontMatter(note)).toBe(frontMatterBlock(note) ? note.slice(frontMatterBlock(note)?.to ?? 0) : note)
   })
   test('an indented fence inside a block scalar does not close the block', () => {
@@ -63,14 +61,12 @@ describe('what a writer makes is what a reader takes', () => {
   const fences = (source: string) => source.split('\n').filter((one) => one === '---').length
   test.each(NAMES)('%s', (name) => {
     if (!isPropertyName(name)) {
-      expect(addProperty('# Note\n', name)).toBeNull()
       const written = `${writeFrontMatter([[name, 'x']])}\n`
       expect(frontMatterBlock(written)).not.toBeNull()
       expect(frontMatterValue(written, name)).toBe('x')
       return
     }
-    let note = apply('# Note\n', addProperty('# Note\n', name))
-    expect(frontMatterBlock(note), note).not.toBeNull()
+    let note = '# Note\n'
     for (const value of ['x', 'What we did, and why we did it.', 'Is this it, then?']) {
       note = apply(note, writeProperty(note, name, value))
       expect(frontMatterBlock(note), note).not.toBeNull()
@@ -78,10 +74,8 @@ describe('what a writer makes is what a reader takes', () => {
     }
     note = apply(note, writeProperty(note, 'status', 'open'))
     expect(fences(note), note).toBe(2)
-    const second = apply('---\ntitle: x\n---\n', addProperty('---\ntitle: x\n---\n', name))
+    const second = apply('---\ntitle: x\n---\n', writeProperty('---\ntitle: x\n---\n', name, ''))
     expect(frontMatterKeys(second)).toEqual(['title', name])
-    const renamed = apply('---\ntitle: x\nb: 2\n---\n', renameProperty('---\ntitle: x\nb: 2\n---\n', 'title', name))
-    expect(frontMatterKeys(renamed)).toEqual([name, 'b'])
     const left = `---\ntitle: x\n${name}: 2\n---\nbody\n`
     expect(frontMatterBlock(apply(left, frontMatterEdit(left, 'title', null)))).not.toBeNull()
     const written = `${writeFrontMatter([[name, 'What we did, and why we did it.']])}\n`
@@ -397,10 +391,10 @@ describe('a value across lines', () => {
       ['---\ntitle: x\nsome words\n---\nrest\n', '---\ntitle:\nsome words\n---\nrest\n'],
       ['---\ntitle: [\n  a,\n]\n# c\n---\nrest\n', '---\ntitle:\n# c\n---\nrest\n'],
     ] as const) {
-      expect(opensFrontMatter(note)).toBe(true)
+      expect(frontMatterBlock(note)).not.toBeNull()
       expect(apply(note, 'title', null)).toBe(after)
       expect(frontMatterValue(after, 'title')).toBeNull()
-      expect(opensFrontMatter(after)).toBe(true)
+      expect(frontMatterBlock(after)).not.toBeNull()
       expect(frontMatterEdit(after, 'title', null)).toBeNull()
     }
   })

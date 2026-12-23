@@ -1,13 +1,10 @@
 import { EditorSelection, type EditorState, type SelectionRange, type TransactionSpec } from '@codemirror/state'
 import { syntaxTree } from '@codemirror/language'
-import { quoteEnd } from './code'
+import { calloutEnd, holdersEnd, isItem, leadOf, quoteEnd } from '@orden/markdown/lead'
 import { enclosingNamed } from './nodes'
 import { everywhere, type Landing, plainAt, withLineFeeds } from './paste'
 
-const CONTAINERS = /^(?:[ \t]*(?:>[ \t]?|(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?))*[ \t]*/
 const ITEM_MARKS = /((?:[-*+]|\d+[.)])[ \t]+)(?:\[[ xX]\][ \t]+)?/g
-const LEAD = /^([ \t]*(?:>[ \t]?)*[ \t]*)((?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/
-const AN_ITEM = /^(?:[-*+]|\d+[.)])[ \t]/
 const INNERMOST = /(?:>[ \t]?|([-*+])[ \t]+(?:\[[ xX]\][ \t]+)?|\d+([.)])[ \t]+(?:\[[ xX]\][ \t]+)?)[ \t]*$/
 function sameKind(prefix: string): { outer: string; marks: RegExp } | null {
   const found = INNERMOST.exec(prefix)
@@ -31,17 +28,17 @@ function siblingIndent(lines: readonly string[], marks: RegExp, most: number): s
 function spaced(prefix: string): string {
   return prefix.replace(ITEM_MARKS, (_all, mark: string) => ' '.repeat(mark.length))
 }
-const OPENS_BLOCK = /^(?:#{1,6}[ \t]|\||`{3,}|~{3,}|>[ \t]?|(?:[-*+]|\d+[.)])[ \t]|\$\$|(?:-{3,}|\*{3,}|_{3,})$)/
-const TAKES_LAZY = /^[ \t]*(?:>|(?:[-*+]|\d+[.)])[ \t])/
 const CLOSES_BLOCK = /^(?:#{1,6}[ \t]|\||`{3,}|~{3,}|\$\$)/
+const takesLazy = (text: string): boolean => text.trimStart().startsWith('>') || isItem(text.trimStart())
+const opensBlock = (text: string): boolean =>
+  text.startsWith('>') || isItem(text) || CLOSES_BLOCK.test(text) || /^(?:-{3,}|\*{3,}|_{3,})$/.test(text)
 function intoEmptyItem(state: EditorState, range: SelectionRange, text: string): Landing | null {
   const line = state.doc.lineAt(range.from)
-  if (!range.empty || !AN_ITEM.test(text)) return null
-  const found = LEAD.exec(line.text)
-  const marker = found?.[2]
-  const kept = found?.[1] ?? ''
-  if (!marker || line.text.trimEnd().length > kept.length + marker.trimEnd().length) return null
-  if (range.from < line.from + kept.length + marker.length) return null
+  if (!range.empty || !isItem(text)) return null
+  const { indent, marker, item, words } = leadOf(line.text)
+  if (!marker || item === indent + marker.length || line.text.slice(words).trim() || range.from < line.from + words)
+    return null
+  const kept = line.text.slice(0, indent)
   const body = text.replace(/\n/g, `\n${kept}`)
   const from = line.from + kept.length
   const under = lazyLineBelow(state, line.number + 1) ? `\n${kept.trimEnd()}` : ''
@@ -56,7 +53,7 @@ function inTable(state: EditorState, at: number): boolean {
 function lazyLineBelow(state: EditorState, number: number): boolean {
   if (number > state.doc.lines) return false
   const text = state.doc.line(number).text.trimStart()
-  return text !== '' && !OPENS_BLOCK.test(text)
+  return text !== '' && !opensBlock(text)
 }
 function keptBreak(state: EditorState, range: SelectionRange, text: string): SelectionRange {
   if (range.empty || range.to === 0 || text.endsWith('\n')) return range
@@ -67,12 +64,9 @@ export function placed(state: EditorState, written: string): TransactionSpec {
   const text = withLineFeeds(written)
   return everywhere(state, (range) => placedAt(state, keptBreak(state, range, text), text))
 }
-function quoteDepth(text: string): number {
-  return (/^(?:[ \t]*>)*/.exec(text)?.[0] ?? '').split('>').length - 1
-}
-const unquoted = (line: string, marks: number): string => line.slice(quoteEnd(line, marks) ?? quoteEnd(line) ?? 0)
-const CALLOUT_HEAD = /^[ \t]*\[![^\]\s]+\]/
-const ITEM_LEAD = /^((?:[ \t]*>)*[ \t]*)(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?$/
+const quoteDepth = (text: string): number => leadOf(text).quotes
+const unquoted = (line: string, marks: number): string => line.slice(quoteEnd(line, marks) ?? quoteEnd(line))
+const holdersBefore = (before: string): number => holdersEnd(`${before}|`)
 function placedAt(state: EditorState, range: SelectionRange, written: string): Landing {
   const special = intoEmptyItem(state, range, written)
   if (special) return special
@@ -80,12 +74,12 @@ function placedAt(state: EditorState, range: SelectionRange, written: string): L
   const end = state.doc.lineAt(range.to)
   const before = line.text.slice(0, range.from - line.from)
   const after = end.text.slice(range.to - end.from)
-  const prefix = CONTAINERS.exec(before)?.[0] ?? ''
+  const prefix = before.slice(0, holdersBefore(before))
   const lead = spaced(prefix)
   const gap = `\n${lead.trimEnd()}\n${lead}`
   const inFront = before.length === prefix.length
   const pastedDepth = inFront && quoteDepth(prefix) > 0 ? quoteDepth(written) : 0
-  const nested = CALLOUT_HEAD.test(unquoted(written, pastedDepth)) ? 0 : pastedDepth
+  const nested = calloutEnd(unquoted(written, pastedDepth).trimStart()) ? 0 : pastedDepth
   const text = nested
     ? written
         .split('\n')
@@ -94,11 +88,11 @@ function placedAt(state: EditorState, range: SelectionRange, written: string): L
     : written
   const first = text.slice(0, text.indexOf('\n') + 1 || text.length).trimEnd()
   const whole = range.empty || !after.trim()
-  const marked = inFront && whole && text.endsWith('\n') ? ITEM_LEAD.exec(prefix) : null
-  if (marked && OPENS_BLOCK.test(first)) {
-    const outer = marked[1] ?? ''
+  const own = leadOf(prefix)
+  if (inFront && whole && text.endsWith('\n') && own.marker && own.words === prefix.length && opensBlock(first)) {
+    const outer = prefix.slice(0, own.indent)
     const depth = quoteDepth(text)
-    const carried = depth > 0 && AN_ITEM.test(unquoted(text, depth).trimStart())
+    const carried = depth > 0 && isItem(unquoted(text, depth).trimStart())
     const insert = (range.empty ? text : text.slice(0, -1))
       .split('\n')
       .map((one) => (carried ? unquoted(one, depth) : one))
@@ -109,17 +103,16 @@ function placedAt(state: EditorState, range: SelectionRange, written: string): L
       range: EditorSelection.cursor(line.from + insert.length + (range.empty ? before.length : 0)),
     }
   }
-  const kind = inFront && !OPENS_BLOCK.test(first) ? sameKind(prefix) : null
+  const kind = inFront && !opensBlock(first) ? sameKind(prefix) : null
   const held = (pasted: string) => {
     const [head = '', ...rest] = pasted.split('\n')
     const outer = kind ? spaced(kind.outer) : lead
     const base = kind ? siblingIndent(rest, kind.marks, outer.length) : null
-    const leadOf = (one: string) =>
-      base !== null && one.startsWith(base) ? outer + one.slice(base.length) : lead + one
-    return [head, ...rest.map((one) => (one ? leadOf(one) : lead.trimEnd()))].join('\n')
+    const led = (one: string) => (base !== null && one.startsWith(base) ? outer + one.slice(base.length) : lead + one)
+    return [head, ...rest.map((one) => (one ? led(one) : lead.trimEnd()))].join('\n')
   }
   const last = text.slice(text.lastIndexOf('\n') + 1)
-  const opens = !inFront && OPENS_BLOCK.test(first)
+  const opens = !inFront && opensBlock(first)
   const closes = after.trim() !== '' && CLOSES_BLOCK.test(last)
   const doc = state.doc
   const words = (number: number) => number >= 1 && number <= doc.lines && doc.line(number).text.trim() !== ''
@@ -127,11 +120,11 @@ function placedAt(state: EditorState, range: SelectionRange, written: string): L
   const apart = (number: number) => words(number) && !(inOwnTable && inTable(state, doc.line(number).from))
   const under =
     after.trim() === '' &&
-    (last.startsWith('|') ? apart(end.number + 1) : TAKES_LAZY.test(last) && lazyLineBelow(state, end.number + 1))
+    (last.startsWith('|') ? apart(end.number + 1) : takesLazy(last) && lazyLineBelow(state, end.number + 1))
       ? `\n${lead.trimEnd()}`
       : ''
   const over = inFront && !before && first.startsWith('|') && apart(line.number - 1) ? '\n' : ''
-  const lazyTaker = (one: string) => TAKES_LAZY.test(one) || one.trimStart().startsWith('|')
+  const lazyTaker = (one: string) => takesLazy(one) || one.trimStart().startsWith('|')
   const ahead =
     !opens &&
     !closes &&

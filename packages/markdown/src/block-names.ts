@@ -1,10 +1,10 @@
+import { offsetAt } from './lead'
 import {
   blockIdOf,
   heldBlocks,
   isHeading,
-  leadTo,
-  nameIndent,
   itemLines,
+  listWidthAt,
   layoutOf,
   LIST_ITEM,
   openFenceIn,
@@ -76,7 +76,8 @@ export function namedBlock(source: string, line: number, id: () => string): { id
   const name = id()
   if (nameStandsApart(rows.slice(from, end + 1))) {
     const below = rows[end + 1]
-    const indent = leadTo(rows[from]?.text ?? '', nameIndent(rows, from).length)
+    const first = rows[from]?.text ?? ''
+    const indent = first.slice(0, offsetAt(first, listWidthAt(rows, from)))
     const joins = (below?.text.trim() ?? '') === '' || (indent !== '' && listed(below))
     lines.splice(end + 1, 0, ending, `${indent}^${name}${ending}`, ...(joins ? [] : [ending]))
   } else {

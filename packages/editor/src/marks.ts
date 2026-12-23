@@ -8,17 +8,22 @@ import {
   type StateCommand,
 } from '@codemirror/state'
 import { type HighlightColour, readHighlight, writeHighlight } from '@orden/markdown/highlights'
+import { leadOf } from '@orden/markdown/lead'
 import { blockIdOf, ownLine } from '@orden/markdown/links'
 import { verbatimLines } from './block/verbatim'
 import { inVerbatimBlock } from './code'
-import { inside, OPENING } from './commands'
+import { inside, openingEnd } from './commands'
 
-const BLOCKS_APART =
-  /\n(?:[ \t]*>)*[ \t]*(?:\n|$|(?:[-*+]|\d+[.)])[ \t]|#{1,6}[ \t])|^(?:[ \t]*>)*[ \t]*#{1,6}[ \t].*\n/u
-const QUOTE_DEPTH = /^(?:[ \t]*>)*/
-function quoteChanges(text: string): boolean {
-  const depths = text.split('\n').map((line) => (QUOTE_DEPTH.exec(line)?.[0] ?? '').replace(/[ \t]/g, ''))
-  return depths.some((depth, at) => at > 0 && depth !== depths[at - 1])
+function blocksApart(text: string): boolean {
+  const lines = text.split('\n').map((line) => {
+    const { quotes, indent, marker } = leadOf(line)
+    const words = line.slice(indent)
+    return { quotes, headed: /^#{1,6}[ \t]/.test(words), opens: marker !== '' || words === '' }
+  })
+  return lines.some(({ quotes, headed, opens }, at) => {
+    const above = lines[at - 1]
+    return above !== undefined && (opens || headed || above.headed || quotes !== above.quotes)
+  })
 }
 interface Part {
   from: number
@@ -27,7 +32,7 @@ interface Part {
 function partsOf(state: EditorState, from: number, to: number): Part[] {
   const verbatim = verbatimLines(state, from, to)
   const written = state.doc.sliceString(state.doc.lineAt(from).from, to)
-  if (!verbatim.size && !BLOCKS_APART.test(written) && !quoteChanges(written)) return [{ from, to }]
+  if (!verbatim.size && !blocksApart(written)) return [{ from, to }]
   const parts: Part[] = []
   const last = state.doc.lineAt(to).number
   for (let number = state.doc.lineAt(from).number; number <= last; number++) {
@@ -35,7 +40,7 @@ function partsOf(state: EditorState, from: number, to: number): Part[] {
     if (verbatim.has(number) || inVerbatimBlock(state, line) || ownLine(line.text)) continue
     const id = blockIdOf(line.text)
     const said = id ? line.text.trimEnd().slice(0, -id.length - 1) : line.text
-    const start = Math.max(from, line.from + (OPENING.exec(line.text)?.[0].length ?? 0))
+    const start = Math.max(from, line.from + openingEnd(line.text))
     const end = Math.min(to, line.from + said.trimEnd().length)
     if (end > start) parts.push({ from: start, to: end })
   }
