@@ -1,3 +1,4 @@
+import { localDate } from '../../platform/src/api'
 import { weekStart } from '../../week/src/api'
 
 export type Clears = '30m' | '1h' | '4h' | 'today' | 'week' | 'never'
@@ -20,6 +21,8 @@ export function clearsAt(choice: Clears, now: Date): number | null {
       return null
   }
 }
+export const clearsOn = (until: number): string =>
+  localDate(until, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
 function midnightAfter(now: Date, days: number): number {
   const end = new Date(now)
   end.setHours(24, 0, 0, 0)
