@@ -11,7 +11,7 @@ export function settledTurn(turn: number): number {
   if (angle <= -Math.PI) angle += 2 * Math.PI
   return Math.abs(angle) < 1e-9 ? 0 : angle
 }
-export function turnedBy(x: number, y: number, angle: number): { x: number; y: number } {
+function turnedBy(x: number, y: number, angle: number): { x: number; y: number } {
   if (!angle) return { x, y }
   const cos = Math.cos(angle)
   const sin = Math.sin(angle)
