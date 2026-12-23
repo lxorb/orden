@@ -473,18 +473,6 @@ describe('a space that is a folder', () => {
     expect(ws.spaces[0]?.root).toBe('/spaces/.orden/Notes/Notes')
     expect(await readText('/spaces/.orden/Notes/Notes/Plan.md')).toBe(words)
   })
-  test('has a note deleted from it between the two looks left out of the copy', async () => {
-    disk.dirs.add('/spaces/Notes')
-    disk.files.set('/spaces/Notes/Plan.md', 'ship it')
-    disk.files.set('/spaces/Notes/Old.md', 'old')
-    const { ws } = workspace('/spaces/Notes')
-    ws.during = () => disk.files.delete('/spaces/Notes/Old.md')
-    await convertAll(ws)
-    const root = '/spaces/.orden/Notes/Notes'
-    expect(ws.spaces[0]?.root).toBe(root)
-    expect(await call('path_exists', { path: `${root}/Plan.md` })).toBe(true)
-    expect(await call('path_exists', { path: `${root}/Old.md` })).toBe(false)
-  })
   test('is copied whole, checked, and moved to its new root; the folder stays as it was', async () => {
     const { convertAll } = await import('./convert')
     disk.dirs.add('/spaces/Notes')
@@ -498,8 +486,15 @@ describe('a space that is a folder', () => {
     disk.files.set('/spaces/Notes/.obsidian/workspace.json', '{}')
     disk.files.set('/spaces/Notes/.obsidian/plugins.json', 'theirs')
     const before = new Map(disk.files)
+    disk.files.set('/spaces/Notes/Old.md', 'old')
+    disk.files.set('/spaces/Notes/Trip', 'a file')
     const { ws, said } = workspace('/spaces/Notes')
-    ws.during = () => disk.files.set('/spaces/Notes/Plan.md', 'ship it today')
+    ws.during = () => {
+      disk.files.set('/spaces/Notes/Plan.md', 'ship it today')
+      for (const gone of ['Old.md', 'Trip']) disk.files.delete(`/spaces/Notes/${gone}`)
+      disk.dirs.add('/spaces/Notes/Trip')
+      disk.files.set('/spaces/Notes/Trip/Day.md', 'a folder now')
+    }
     await convertAll(ws)
     const root = '/spaces/.orden/Notes/Notes'
     expect(said).toEqual([`space /spaces/Notes -> ${root}`])
@@ -510,6 +505,8 @@ describe('a space that is a folder', () => {
     expect(new Uint8Array(await call<ArrayBuffer>('read_file', { path: `${root}/Work/cat.png` }))).toEqual(
       new Uint8Array([1, 2]),
     )
+    expect(await read(`${root}/Trip/Day.md`)).toBe('a folder now')
+    expect(await call('path_exists', { path: `${root}/Old.md` })).toBe(false)
     expect(await call('path_exists', { path: `${root}/Empty` })).toBe(true)
     expect(await call('path_exists', { path: `${root}/.obsidian/app.json` })).toBe(true)
     expect(await call('path_exists', { path: `${root}/.obsidian/workspace.json` })).toBe(true)
@@ -540,21 +537,6 @@ describe('a space that is a folder', () => {
     }
     await put(`${root}/Plan.md`, 'shipped')
     expect(await read(`${root}/Plan.md`)).toBe('shipped')
-  })
-  test('stays the folder where a copy does not read back as it was', async () => {
-    const { convertSpace } = await import('./convert')
-    disk.dirs.add('/spaces/Notes')
-    disk.files.set('/spaces/Notes/Plan.md', 'ship it')
-    const { ws, said } = workspace('/spaces/Notes')
-    const garbled = (command: string, args: Record<string, unknown>) =>
-      command === 'write_bytes' && String(args.path).includes('/.entries/')
-        ? { ...args, bytes: Uint8Array.of(0) }
-        : args
-    expect(await tapped(garbled, () => convertSpace(ws, 's0'))).toBe(false)
-    expect(said).toEqual([])
-    expect(ws.spaces[0]?.root).toBe('/spaces/Notes')
-    expect(disk.dirs.has('/spaces/.orden/Notes')).toBe(false)
-    expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: '/spaces/Notes' }])
   })
 })
 describe('a list Orden keeps beside its spaces that will not read (lxorb/orden-issues#2240)', () => {
@@ -824,56 +806,41 @@ describe('making a folder a kept space, whatever happens on the way', () => {
     disk.files.set('/spaces/Notes/Plan.md', 'ship it')
     disk.files.set('/spaces/Notes/Work/Old.md', 'old')
   }
-  test('stays the folder, whole, where the disk fills up halfway', async () => {
+  test.each([
+    ['the disk fills up halfway', 'No space left on device'],
+    ['a copy does not read back as it was', null],
+  ])('stays the folder, whole, where %s', async (_, refused) => {
     const { convertSpace } = await import('./convert')
     notes()
     const before = new Map(disk.files)
     const { ws, said } = workspace('/spaces/Notes')
     let written = 0
-    const full = (command: string, args: Record<string, unknown>) => {
-      if (command === 'write_bytes' && String(args.path).includes('/.entries/') && ++written > 1) {
-        throw new Error('No space left on device')
-      }
+    const spoilt = (command: string, args: Record<string, unknown>) => {
+      if (command !== 'write_bytes' || !String(args.path).includes('/.entries/') || ++written < 2) return args
+      if (refused) throw new Error(refused)
+      return { ...args, bytes: Uint8Array.of(0) }
     }
-    expect(await tapped(full, () => convertSpace(ws, 's0'))).toBe(false)
+    expect(await tapped(spoilt, () => convertSpace(ws, 's0'))).toBe(false)
     expect(said).toEqual([])
     for (const [path, held] of before) expect(disk.files.get(path)).toEqual(held)
     expect(disk.dirs.has('/spaces/.orden/Notes')).toBe(false)
     expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: '/spaces/Notes' }])
   })
-  test('cut short by a crash, is never listed half made, and goes on from where it stopped', async () => {
-    const { convertAll } = await import('./convert')
-    const { InternalFolder } = await import('./folder')
-    const { folderBytes } = await import('./bytes')
+  test('cut short by a crash, is never listed half made, and is made again over the backup it had', async () => {
     notes()
-    disk.dirs.add('/spaces/.orden/.backups/Notes earlier')
-    disk.files.set('/spaces/.orden/.backups/Notes earlier/Plan.md', 'ship it')
-    const half = '/spaces/.orden/Notes'
-    disk.files.set(`${half}/.converting`, '/spaces/Notes\n/spaces/.orden/.backups/Notes earlier\n')
-    const world = { now: () => 1, key: () => crypto.randomUUID(), foldsCase: false }
-    const before = await InternalFolder.open(half, folderBytes(half), world)
-    await before.adopt('Plan.md', new TextEncoder().encode('ship it'))
-    await before.adopt('Work/Old.md', new TextEncoder().encode('ol'))
-    await before.save()
-    before.close()
+    const [half, backup] = ['/spaces/.orden/Notes', '/spaces/.orden/.backups/Notes earlier']
+    disk.dirs.add(backup)
+    disk.files.set(`${half}/.entries/left.md`, 'ship')
+    await call('write_note', { path: `${half}/.converting`, content: `/spaces/Notes\n${backup}\n` })
     expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: '/spaces/Notes' }])
-    const written: string[] = []
-    const counted = (command: string, args: Record<string, unknown>) => {
-      if (command === 'write_bytes' && String(args.path).includes('/.entries/')) {
-        written.push(String(args.path))
-      }
-    }
     const { ws, said } = workspace('/spaces/Notes')
-    await tapped(counted, () => Promise.all([convertAll(ws), convertAll(ws)]))
-    const root = '/spaces/.orden/Notes/Notes'
+    await Promise.all([convertAll(ws), convertAll(ws)])
+    const root = `${half}/Notes`
     expect(said).toEqual([`space /spaces/Notes -> ${root}`])
-    expect(written).toHaveLength(1)
-    expect(disk.files.has(`${half}/.converting`)).toBe(false)
+    for (const left of ['.converting', '.entries/left.md']) expect(disk.files.has(`${half}/${left}`)).toBe(false)
     expect(await read(`${root}/Plan.md`)).toBe('ship it')
     expect(await read(`${root}/Work/Old.md`)).toBe('old')
-    expect([...disk.dirs].filter((one) => /^\/spaces\/\.orden\/\.backups\/[^/]+$/.test(one))).toEqual([
-      '/spaces/.orden/.backups/Notes earlier',
-    ])
+    expect([...disk.dirs].filter((one) => /^\/spaces\/\.orden\/\.backups\/[^/]+$/.test(one))).toEqual([backup])
   })
   test('takes a free name where Orden already keeps a space of that name', async () => {
     const { convertSpace } = await import('./convert')
@@ -889,13 +856,13 @@ describe('making a folder a kept space, whatever happens on the way', () => {
     expect(await read(`${root}/Plan.md`)).toBe('ship it')
     expect(await convertSpace(ws, 's0')).toBe(false)
   })
-  test('writes its index a handful of times, not once a file', async () => {
+  test('writes its index for each of its two looks, not once a file', async () => {
     const { convertSpace } = await import('./convert')
     disk.dirs.add('/spaces/Big')
     for (let at = 0; at < 450; at += 1) disk.files.set(`/spaces/Big/${String(at)}.md`, String(at))
     let indexed = 0
     const counted = (command: string, args: Record<string, unknown>) => {
-      if (command === 'write_note' && /\/\.index\.[01]\.json$/.test(String(args.path))) indexed += 1
+      if (command === 'write_bytes' && /\/\.index\.[01]\.json$/.test(String(args.path))) indexed += 1
     }
     const { ws } = workspace('/spaces/Big')
     const seen: [number, number][] = []
@@ -904,7 +871,7 @@ describe('making a folder a kept space, whatever happens on the way', () => {
       failed: () => undefined,
     }
     expect(await tapped(counted, () => convertSpace(ws, 's0', told))).toBe(true)
-    expect(indexed).toBeLessThan(10)
+    expect(indexed).toBe(2)
     expect(seen).toHaveLength(450)
     expect(seen.at(-1)).toEqual([450, 450])
     expect(await read('/spaces/.orden/Big/Big/449.md')).toBe('449')

@@ -1,6 +1,5 @@
 import { freeName as freeWhole } from '@orden/markdown/paths'
 import { invoke as crate } from '../../../crate/src/api'
-import { absurd } from '@orden/contracts'
 import {
   folderOf,
   joinPath,
@@ -11,7 +10,7 @@ import {
   readDisk,
   safeName,
 } from '../../../platform/src/api'
-import { mountOf } from './roots'
+import { type Mounted, mountOf } from './roots'
 
 interface Space {
   name: string
@@ -29,7 +28,6 @@ const same = (one: string, other: string) => spelled(one) === spelled(other)
 async function home(): Promise<string> {
   return joinPath(await crate<string>('spaces_root'), KEPT_HOME)
 }
-const rootIn = (folder: string, name: string) => joinPath(folder, name)
 let finding: Promise<Space[]> | null = null
 export function keptSpaces(): Promise<Space[]> {
   finding ??= find().finally(() => {
@@ -43,18 +41,8 @@ const FROM = '.from'
 const RETIRED = '.retired'
 export const CONVERTING = '.converting'
 async function lines(name: string): Promise<string[] | null> {
-  const path = joinPath(await home(), name)
-  const read = await lookThrough(crate, path)
-  switch (read.kind) {
-    case 'text':
-      return read.text.split('\n').filter(Boolean)
-    case 'gone':
-      return []
-    case 'unread':
-      return null
-    default:
-      return absurd(read)
-  }
+  const read = await lookThrough(crate, joinPath(await home(), name))
+  return read.kind === 'unread' ? null : read.kind === 'text' ? read.text.split('\n').filter(Boolean) : []
 }
 async function addLine(name: string, line: string): Promise<void> {
   const had = await lines(name)
@@ -82,7 +70,7 @@ async function find(): Promise<Space[]> {
   for (const one of folders) {
     const converting = joinPath(one.path, CONVERTING)
     if ((await readDisk('file_stamp', { path: converting }, crate)).kind !== 'gone') continue
-    const root = rootIn(one.path, one.name)
+    const root = joinPath(one.path, one.name)
     if (!one.children?.some((child) => !child.is_dir && child.name === one.name)) {
       await crate('write_note', { path: root, content: '' }).catch(() => undefined)
     }
@@ -123,11 +111,22 @@ export async function listedWith(folders: readonly Space[]): Promise<Space[]> {
   )
 }
 const letGo = new Map<string, () => void>()
-function unmount(root: string) {
+const work = () => import('./work')
+function keptAt(root: string): Mounted {
+  const found = mountOf(root)
+  if (!found || found.inside) throw new Error(`${root} is not a space kept here`)
+  return found.mount
+}
+async function handedOver<T>({ root, folder }: Mounted, act: () => Promise<T>): Promise<T> {
+  await (await work()).letGoWorking(folder.name)
+  await folder.retire()
   letGo.get(root)?.()
   letGo.delete(root)
+  return act().catch(async (error: unknown) => {
+    await mounted(root, folder.name)
+    throw error
+  })
 }
-const work = () => import('./work')
 async function mounted(root: string, folder: string) {
   if (mountOf(root)?.mount.root === root) return
   const { mountInternal } = await import('./mount')
@@ -140,16 +139,19 @@ async function names(): Promise<string[]> {
   const folders = await crate<Space[]>('list_spaces')
   return [...folders, ...(await keptSpaces())].map((one) => one.name)
 }
-export async function makeKept(name: string): Promise<Space> {
+function wantedName(name: string): string {
   const wanted = safeName(name)
   if (!wanted) throw new Error('that name cannot be used for a space')
-  const chosen = freeName(wanted, await names())
+  return wanted
+}
+export async function makeKept(name: string): Promise<Space> {
+  const chosen = freeName(wantedName(name), await names())
   const folder = joinPath(await home(), chosen)
   await crate('create_folder', { path: folder })
   return { name: chosen, path: await mountKept(folder, chosen) }
 }
 export async function mountKept(folder: string, name: string, from?: string): Promise<string> {
-  const root = rootIn(folder, name)
+  const root = joinPath(folder, name)
   await crate('write_note', { path: root, content: '' })
   if (from) {
     await crate('write_note', { path: joinPath(folder, FROM), content: from })
@@ -159,54 +161,30 @@ export async function mountKept(folder: string, name: string, from?: string): Pr
   return root
 }
 export async function renameKept(from: string, name: string): Promise<Space> {
-  const found = mountOf(from)
-  if (!found || found.inside) throw new Error(`${from} is not a space kept here`)
-  const wanted = safeName(name)
-  if (!wanted) throw new Error('that name cannot be used for a space')
-  const was = found.mount.folder.name
+  const mount = keptAt(from)
+  const wanted = wantedName(name)
+  const was = mount.folder.name
   const old = nameOf(was)
   if (wanted === old) return { name: old, path: from }
-  const others = (await names()).filter((one) => !same(one, old))
-  if (others.some((one) => same(one, wanted))) throw new Error(`there is a space called ${wanted}`)
+  if (!same(old, wanted) && (await names()).some((one) => same(one, wanted)))
+    throw new Error(`there is a space called ${wanted}`)
   const folder = joinPath(await home(), wanted)
-  await (await work()).letGoWorking(was)
-  await found.mount.folder.retire()
-  unmount(found.mount.root)
-  try {
-    await crate('rename_note', { from: was, to: folder })
-  } catch (error) {
-    await mounted(found.mount.root, was)
-    throw error
-  }
-  await crate('delete_note', { path: rootIn(folder, old) }).catch(() => undefined)
-  const root = rootIn(folder, wanted)
-  await crate('write_note', { path: root, content: '' })
-  await mounted(root, folder)
-  await (await work()).movedWorking(was, folder, root)
-  const madeOf = fromOf.get(from)
+  await handedOver(mount, () => crate('rename_note', { from: was, to: folder }))
+  await crate('delete_note', { path: joinPath(folder, old) }).catch(() => undefined)
+  const root = await mountKept(folder, wanted, fromOf.get(from))
   fromOf.delete(from)
-  if (madeOf) fromOf.set(root, madeOf)
+  await (await work()).movedWorking(was, folder, root)
   return { name: wanted, path: root }
 }
 export async function removeKept(root: string, forGood: boolean): Promise<unknown> {
-  const found = mountOf(root)
-  if (!found || found.inside) throw new Error(`${root} is not a space kept here`)
-  const folder = found.mount.folder.name
+  const mount = keptAt(root)
+  const path = mount.folder.name
   const was = fromOf.get(root)
-  if (was && (await lines(RETIRED)) === null) throw new Error(`${RETIRED} will not read, so nothing is written over it`)
   if (was) await addLine(RETIRED, was)
-  await (await work()).letGoWorking(folder)
-  await found.mount.folder.retire()
-  unmount(root)
-  try {
-    const gone = await (forGood
-      ? crate('delete_folder', { path: folder })
-      : crate('trash_item', { path: folder, kind: 'space' }))
-    fromOf.delete(root)
-    await (await work()).letGoWorking(folder, 'gone')
-    return gone
-  } catch (error) {
-    await mounted(root, folder)
-    throw error
-  }
+  const gone = await handedOver(mount, () =>
+    forGood ? crate('delete_folder', { path }) : crate('trash_item', { path, kind: 'space' }),
+  )
+  fromOf.delete(root)
+  await (await work()).letGoWorking(path, 'gone')
+  return gone
 }

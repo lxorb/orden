@@ -2,7 +2,7 @@ import { busy } from '../../../ui-kit/src/api'
 import { basename, inTurn } from '../../../platform/src/api'
 import { mountRows } from '../web/store'
 import { folderBytes } from './bytes'
-import { type InternalBytes, InternalFolder, type InternalWorld, type Reading } from './folder'
+import { InternalFolder, type InternalWorld, type Reading } from './folder'
 import { mountRoot } from './roots'
 import { internalRows } from './rows'
 
@@ -27,13 +27,9 @@ function desktopWorld(foldsCase: boolean): InternalWorld {
 export async function mountInternal(
   root: string,
   folder: string,
-  how: { foldsCase: boolean; world?: InternalWorld; bytes?: InternalBytes },
+  { foldsCase }: { foldsCase: boolean },
 ): Promise<() => void> {
-  const opened = await InternalFolder.open(
-    folder,
-    how.bytes ?? folderBytes(folder),
-    how.world ?? desktopWorld(how.foldsCase),
-  )
+  const opened = await InternalFolder.open(folder, folderBytes(folder), desktopWorld(foldsCase))
   const told = (now: Reading) => {
     if (now.kind === 'unreadable')
       busy.failed(`Cannot read ${basename(root)} right now. Nothing in it is changed until it can be.`)

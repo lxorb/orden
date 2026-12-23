@@ -1,4 +1,3 @@
-import { nameKey } from '@orden/sync-core'
 import { busy } from '../../../ui-kit/src/api'
 import {
   absentFrom,
@@ -10,12 +9,11 @@ import {
   joinPath,
   KEPT_HOME,
   lookThrough,
-  nameOf,
   VAULT_MARK,
 } from '../../../platform/src/api'
 import { invoke as crate } from '../../../crate/src/api'
 import { contents, folderBytes, freeIn, fromDisk } from './bytes'
-import { InternalFolder } from './folder'
+import { type Coming, InternalFolder, parentsOf } from './folder'
 import { mountOf } from './roots'
 import { CONVERTING, foldsCase, freeName, keptFolders, keptFrom, mountKept } from './spaces'
 
@@ -37,64 +35,32 @@ interface Told {
   failed(reason: string): void
 }
 const quiet: Told = { progress: () => undefined, failed: () => undefined }
-const SAVE_EVERY = 200
-const SAVE_AFTER = 2000
 const FAILED_SHOWN = 20000
 interface Stamp {
   modified: number
   len: number
 }
 const VAULT = [VAULT_MARK, '.obsidian/app.json', '.obsidian/workspace.json', '.obsidian/core-plugins.json']
-function same(one: Uint8Array, other: Uint8Array | null): boolean {
-  if (other?.byteLength !== one.byteLength) return false
-  for (let at = 0; at < one.byteLength; at += 1) if (one[at] !== other[at]) return false
-  return true
-}
-async function copied(
+async function coming(
   root: string,
-  into: InternalFolder,
-  only: ReadonlySet<string> | null = null,
+  only: ReadonlySet<string> | null,
+  stamps: Map<string, Stamp | null>,
   told: Told = quiet,
-): Promise<Map<string, Stamp | null>> {
-  const stamps = new Map<string, Stamp | null>()
-  const all = await contents(root, VAULT)
-  const total = all.filter((one) => !one.dir && (!only || only.has(one.path))).length
-  const seen = new Set<string>()
-  const fold = (path: string) => (foldsCase() ? nameKey(path) : path.normalize('NFC'))
-  let done = 0
-  let unsaved = 0
-  let saved = Date.now()
-  for (const one of all) {
-    if (only && !only.has(one.path)) continue
-    if (one.dir) {
-      await into.adopt(one.path, null)
-      continue
-    }
-    if (seen.has(fold(one.path))) {
-      throw new Error(`${one.path} and another file are one name in a space kept here`)
-    }
-    seen.add(fold(one.path))
-    const at = joinPath(root, one.path)
-    stamps.set(one.path, await mustRead('file_stamp', { path: at }, crate))
-    const bytes = await fromDisk(at)
-    const had = into.atNow(one.path)
-    if (only || had?.size !== bytes.byteLength || !same(bytes, await into.read(one.path))) {
-      await into.adopt(one.path, bytes)
-      if (!same(bytes, await into.read(one.path))) {
-        throw new Error(`${one.path} did not read back as it was written`)
-      }
-      unsaved += 1
-    }
-    done += 1
-    told.progress(done, total)
-    if (unsaved >= SAVE_EVERY || (unsaved && Date.now() - saved > SAVE_AFTER)) {
-      await into.save()
-      unsaved = 0
-      saved = Date.now()
-    }
-  }
-  await into.save()
-  return stamps
+): Promise<Coming[]> {
+  const all = (await contents(root, VAULT)).filter((one) => !only || only.has(one.path))
+  const total = all.filter((one) => !one.dir).length
+  return all.map(({ path, dir }) => ({
+    rest: path,
+    bytes: dir
+      ? null
+      : async () => {
+          const at = joinPath(root, path)
+          stamps.set(path, await mustRead('file_stamp', { path: at }, crate))
+          const bytes = await fromDisk(at)
+          told.progress(stamps.size, total)
+          return bytes
+        },
+  }))
 }
 async function backedUp(from: string, name: string): Promise<string> {
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', ' ')
@@ -116,20 +82,15 @@ export function convertSpace(ws: HoldsSpaces, id: string, told: Told = quiet): P
   turn = mine.catch(() => undefined)
   return mine
 }
-async function begun(from: string): Promise<{ taken: string[]; folder: string | null; backup: string | null }> {
-  const taken: string[] = []
-  for (const one of await keptFolders()) {
-    taken.push(one.name)
-    const said = await lookThrough(crate, joinPath(one.path, CONVERTING))
-    if (said.kind !== 'text') continue
-    const [was, backup] = said.text.split('\n')
-    if (was === from) return { taken, folder: one.path, backup: backup?.trim() ? backup.trim() : null }
+async function begun(from: string): Promise<{ taken: string[]; half: string | null; backup: string | null }> {
+  const found = { taken: [] as string[], half: null as string | null, backup: null as string | null }
+  for (const { name, path } of await keptFolders()) {
+    const said = await lookThrough(crate, joinPath(path, CONVERTING))
+    const [was, backup] = said.kind === 'text' ? said.text.split('\n') : []
+    if (was !== from) found.taken.push(name)
+    else Object.assign(found, { half: path, backup: backup?.trim() || null })
   }
-  return { taken, folder: null, backup: null }
-}
-async function opened(folder: string): Promise<InternalFolder> {
-  const world = { now: () => Date.now(), key: () => crypto.randomUUID(), foldsCase: foldsCase() }
-  return InternalFolder.open(folder, folderBytes(folder), world)
+  return found
 }
 async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<boolean> {
   const space = ws.spaces.find((one) => one.id === id)
@@ -143,36 +104,32 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
   const home = joinPath(await crate<string>('spaces_root'), KEPT_HOME)
   const found = await begun(from)
   const taken = [...found.taken, ...ws.spaces.filter((one) => one !== space).map((one) => one.name)]
-  let folder = found.folder ?? joinPath(home, freeName(space.name, taken))
-  while (!found.folder && (await crate<boolean>('path_taken', { path: folder }))) {
-    taken.push(nameOf(folder))
-    folder = joinPath(home, freeName(space.name, taken))
-  }
-  const name = nameOf(folder)
-  const marker = joinPath(folder, CONVERTING)
   let backup = found.backup
-  if (!backup || !(await crate<boolean>('path_taken', { path: backup }).catch(() => false))) {
-    try {
-      backup = await backedUp(from, space.name)
-    } catch (error) {
-      const reason = `it could not be backed up: ${String(error)}`
-      log('error', `${space.name} stays a folder: ${reason}`)
-      told.failed(reason)
-      return false
-    }
-  }
-  await crate('write_note', { path: marker, content: `${from}\n${backup}\n` })
-  let into: InternalFolder
   try {
-    into = await opened(folder)
-  } catch {
-    await crate('delete_folder', { path: folder }).catch(() => undefined)
-    await crate('write_note', { path: marker, content: `${from}\n${backup}\n` })
-    into = await opened(folder)
+    if (!backup || !(await crate<boolean>('path_taken', { path: backup }).catch(() => false)))
+      backup = await backedUp(from, space.name)
+    if (found.half) await crate('delete_folder', { path: found.half })
+  } catch (error) {
+    const reason = `it could not be backed up: ${String(error)}`
+    log('error', `${space.name} stays a folder: ${reason}`)
+    told.failed(reason)
+    return false
   }
+  let name: string
+  let folder: string
+  do {
+    name = freeName(space.name, taken)
+    folder = joinPath(home, name)
+    taken.push(name)
+  } while (await crate<boolean>('path_taken', { path: folder }))
+  const marker = joinPath(folder, CONVERTING)
+  await crate('write_note', { path: marker, content: `${from}\n${backup}\n` })
+  const world = { now: () => Date.now(), key: () => crypto.randomUUID(), foldsCase: foldsCase() }
+  const into = await InternalFolder.open(folder, folderBytes(folder), world)
   try {
     const before = await rootIdentity(from)
-    const stamps = await copied(from, into, null, told)
+    const stamps = new Map<string, Stamp | null>()
+    await into.bring('', await coming(from, null, stamps, told))
     const known = stamps.size ? before : null
     const done = { converted: false }
     await ws.holdingUnder(from, async () => {
@@ -184,20 +141,15 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
         const is = await mustRead('file_stamp', { path: joinPath(from, one.path) }, crate)
         if (!is || is.modified !== was?.modified || is.len !== was.len) changed.add(one.path)
       }
-      for (const one of now) if (one.dir && !(await into.at(one.path))) changed.add(one.path)
-      const there = new Set<string>()
-      for (const { path } of now) {
-        for (let at = path; at; at = at.includes('/') ? at.slice(0, at.lastIndexOf('/')) : '') {
-          there.add(at)
-        }
-      }
-      const lost = (await into.list()).filter((one) => !there.has(one.path))
+      for (const one of now) if (one.dir && (await into.at(one.path))?.key !== null) changed.add(one.path)
+      const there = new Set(now.flatMap(({ path }) => [path, ...parentsOf(path)]))
+      const lost = (await into.list()).map((one) => one.path).filter((path) => !there.has(path))
       const missed = { lost: lost.length, of: stamps.size }
       if ((lost.length || !stamps.size) && !absentFrom(known, await rootIdentity(from), missed)) {
         throw new Error(`${from} no longer shows what was read from it`)
       }
-      for (const { path } of lost) await into.remove(path)
-      await copied(from, into, changed)
+      for (const path of [...lost, ...changed]) await into.remove(path)
+      await into.bring('', await coming(from, changed, stamps))
       into.close()
       const root = await mountKept(folder, name, from)
       await crate('delete_note', { path: marker })

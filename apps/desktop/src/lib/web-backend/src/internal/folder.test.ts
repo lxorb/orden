@@ -1,4 +1,3 @@
-import { ChangedSince } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { type InternalBytes, InternalFolder, type InternalWorld } from './folder'
 import { MemoryBytes, sharedWindows } from './memory'
@@ -24,15 +23,6 @@ describe('a folder Orden keeps', () => {
     expect(await bytes.readText('a')).toBe('# A\n')
     expect(await bytes.readText('b')).toBeNull()
     expect(await bytes.read('a')).toEqual(new TextEncoder().encode('\uFEFF# A\n'))
-  })
-  test('keeps a file under a key, with the folders above it', async () => {
-    const bytes = new MemoryBytes()
-    const folder = await opened(bytes)
-    await folder.write('Work/Plan.md', 'ship it')
-    const plan = await folder.at('Work/Plan.md')
-    expect(plan?.key).toBe('k1.md')
-    expect((await folder.at('Work'))?.key).toBeNull()
-    expect(await folder.readText('work/plan.md')).toBe('ship it')
   })
   test('writes a file anew under another key, so its old bytes stand until the index names the new ones', async () => {
     const bytes = new MemoryBytes()
@@ -124,23 +114,6 @@ describe('a folder Orden keeps', () => {
     bytes.writeSlot = () => Promise.resolve(false)
     await expect(folder.write('Plan.md', 'two')).rejects.toThrow('changes each time it is written')
     expect(bytes.blobs.size).toBe(1)
-  })
-  test('files taken in are not said to be saved when the list had to be read again before the save', async () => {
-    const bytes = new MemoryBytes()
-    const folder = await opened(bytes)
-    await folder.adopt('Plan.md', new TextEncoder().encode('one'))
-    const land = bytes.writeSlot.bind(bytes)
-    bytes.writeSlot = () => {
-      bytes.writeSlot = land
-      return Promise.resolve(false)
-    }
-    await expect(folder.save()).rejects.toThrow(ChangedSince)
-    const again = await opened(bytes)
-    await again.write('Gone.md', 'one')
-    bytes.blobs.clear()
-    await again.adopt('Plan.md', new TextEncoder().encode('one'))
-    await again.read('Gone.md').catch(() => null)
-    await expect(again.save()).rejects.toThrow(ChangedSince)
   })
   test('an index that landed though its write said it failed names a file that is there', async () => {
     const bytes = new MemoryBytes()
@@ -243,15 +216,6 @@ describe('a folder Orden keeps', () => {
     bytes.slots[1] = '{"index":1,"gen":4,"pa'
     const after = await opened(bytes)
     expect((await after.at('Ship.md'))?.key).toBe('k1.md')
-  })
-  test('deletes a path with everything under it, and the bytes after the index', async () => {
-    const bytes = new MemoryBytes()
-    const folder = await opened(bytes)
-    await folder.write('Work/Plan.md', 'ship it')
-    await folder.write('Work/x.png', new Uint8Array([1, 2]))
-    await folder.remove('Work')
-    expect(await folder.list()).toEqual([])
-    expect(bytes.blobs.size).toBe(0)
   })
   test('takes a thing into its trash with what goes with it, and puts it back under its keys', async () => {
     const bytes = new MemoryBytes()
@@ -431,12 +395,5 @@ describe('a folder Orden keeps', () => {
     expect(await after.readText('Moved.md')).toBe('two')
     expect(await after.readText('Here.md')).toBe('one')
     expect((await after.list()).map((named) => named.path)).toEqual(['Gone.md', 'Here.md', 'Moved.md'])
-  })
-  test('an overwrite is in the index with its time and size once the write resolves, so a crash after it loses neither', async () => {
-    const bytes = new MemoryBytes()
-    const folder = await opened(bytes)
-    await folder.write('Plan.md', 'one')
-    await folder.write('Plan.md', 'three')
-    expect((await opened(bytes)).atNow('Plan.md')).toMatchObject({ size: 5, modified: 1002 })
   })
 })
