@@ -320,7 +320,7 @@ export class Matcher {
         for (const one of query.of) {
           const found = this.walk(one, facts, region)
           if (!found) return null
-          out.push(...found)
+          for (const span of found) out.push(span)
         }
         return out
       }
@@ -331,7 +331,7 @@ export class Matcher {
           const found = this.walk(one, facts, region)
           if (!found) continue
           answered = true
-          out.push(...found)
+          for (const span of found) out.push(span)
         }
         return answered ? out : null
       }
@@ -377,7 +377,7 @@ export class Matcher {
           if (!found) continue
           answered = true
           if (bare) out.push({ from: within.from, to: within.from })
-          else out.push(...found)
+          else for (const span of found) out.push(span)
         }
         return answered ? out : null
       }

@@ -63,7 +63,7 @@ async function indexed() {
   await workspace.loadTree()
   void startup.shown()
   await links.build(ROOT)
-  links.fileAdded('pics/p.png')
+  links.fileAdded(['pics/p.png'])
 }
 beforeEach(async () => {
   await workspace.writesSettled()

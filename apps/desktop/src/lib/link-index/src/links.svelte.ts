@@ -542,7 +542,7 @@ class Links {
     return false
   }
   private take(path: string, relative: string, content: string) {
-    if (!isMarkdownPath(relative)) this.fileAdded(relative)
+    if (!isMarkdownPath(relative)) this.fileAdded([relative])
     if (isChatTarget(relative) || isTermTarget(relative)) {
       elsewhere.saved(path, content)
       return
@@ -571,7 +571,7 @@ class Links {
   }
   named(root: string, paths: readonly string[]) {
     if (this.root === null || !samePath(root, this.root)) return
-    this.fileAdded(...paths.filter((path) => !isMarkdownPath(path) && !isHiddenPath(path)))
+    this.fileAdded(paths.filter((path) => !isMarkdownPath(path) && !isHiddenPath(path)))
   }
   hearIndexed(hear: (root: string, scans: readonly ScannedNote[]) => void): () => void {
     indexing.add(hear)
@@ -621,13 +621,13 @@ class Links {
     if (!folder) {
       if (!(await this.staysIn(path, relative))) return
       if (!readsWords(relative)) {
-        this.fileAdded(relative)
+        this.fileAdded([relative])
         return
       }
       const content = await readText(path)
       if (content !== null && this.scans === mine) this.saved(path, content, false, true)
       if (isPagesTarget(relative) && (await onDisk(paperOf(path))) && this.scans === mine) {
-        this.fileAdded(paperOf(relative))
+        this.fileAdded([paperOf(relative)])
       }
       return
     }
@@ -635,7 +635,7 @@ class Links {
     if (!found || this.scans !== mine) return
     const within = (one: string) => `${relative}/${one}`
     this.away = [...this.away, ...(found.away ?? []).map(within)]
-    this.fileAdded(...found.files.map(within))
+    this.fileAdded(found.files.map(within))
     this.put(...found.notes.map((note) => ({ ...note, path: within(note.path) })))
   }
   notesMoved(from: string, to: string) {
@@ -1384,7 +1384,7 @@ class Links {
   fileWritten(root: string, relative: string) {
     if (isHiddenPath(relative) || isChatTarget(relative)) return
     if (this.root !== null && samePath(root, this.root)) {
-      this.fileAdded(relative)
+      this.fileAdded([relative])
       return
     }
     const space = this.others.get(root)
@@ -1392,7 +1392,7 @@ class Links {
     this.others.set(root, { ...space, files: [...space.files, relative].sort() })
     this.changed()
   }
-  fileAdded(...relative: string[]) {
+  fileAdded(relative: readonly string[]) {
     this.editFiles((files) => {
       const held = new Set(files)
       const fresh = relative.filter((one) => one && !isChatTarget(one) && !held.has(one))

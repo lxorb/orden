@@ -51,7 +51,7 @@ async function indexed(files: Record<string, string>, ...folders: string[]) {
   void startup.shown()
   await links.build(ROOT)
   for (const [path, text] of disk.files) {
-    if (disk.unreadable.has(path)) links.fileAdded(path.slice(ROOT.length + 1))
+    if (disk.unreadable.has(path)) links.fileAdded([path.slice(ROOT.length + 1)])
     else links.noteSaved(path, text)
   }
 }

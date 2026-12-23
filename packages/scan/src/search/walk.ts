@@ -36,7 +36,7 @@ export async function walkSearch(
     const exact = matcher.hits(note, limit - found)
     if (exact.length) {
       found += exact.length
-      hits.push(...exact)
+      hits = hits.concat(exact)
       if (hits.length >= BATCH) {
         onFound({ hits, loose: [] })
         hits = []

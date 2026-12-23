@@ -7,6 +7,7 @@ import { noteText } from '../text'
 
 const MOST_READ = 8 * 1024 * 1024
 const SEARCH_PAGE = 200
+const MOST_HITS = 2500
 const AT_ONCE = 6
 interface Row {
   id: string
@@ -100,19 +101,23 @@ export async function searchPage(env: Env, spaceId: string, request: SearchReque
   const byPath = new Map(notes.map((note) => [note.path, ids.get(note) ?? '']))
   const hits: FoundHit[] = []
   const loose: FoundLoose[] = []
+  let answered = 0
   await walkSearch(
     (visit) => {
-      for (const note of notes) if (!visit(note)) break
+      for (const note of notes) {
+        if (hits.length >= MOST_HITS || !visit(note)) break
+        answered += 1
+      }
       return Promise.resolve()
     },
     request.query,
     request.terms,
-    request.limit,
+    Math.min(request.limit, 2 * MOST_HITS),
     (found) => {
       for (const hit of found.hits) hits.push({ ...hit, id: byPath.get(hit.path) ?? '' })
       for (const hit of found.loose) loose.push({ ...hit, id: byPath.get(hit.path) ?? '' })
     },
     request.excluded ?? [],
   )
-  return { hits, loose, after }
+  return { hits, loose, after: answered < read.length ? (read[answered - 1]?.row.id ?? null) : after }
 }

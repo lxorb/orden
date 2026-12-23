@@ -101,7 +101,7 @@ describe('the link index', () => {
     for (const path of ['Work/Plan.md', 'Read me.md', 'Work/Sub/x.md', 'Work/Sub/y.md']) {
       index.noteSaved(`/s/${path}`, `# ${path}`)
     }
-    index.fileAdded('assets/a.png')
+    index.fileAdded(['assets/a.png'])
     expect(
       await index.rebased('![](../assets/a.png)\n[readme](../Read%20me.md)', '/s/Work/Plan.md', '/s/Plan.md'),
     ).toBe('![](assets/a.png)\n[readme](Read%20me.md)')
@@ -138,7 +138,7 @@ describe('the link index', () => {
     const index = spaceLinks()
     void index.build('/s')
     for (const [path, text] of disk) if (!path.endsWith('.pdf')) index.noteSaved(path, text)
-    index.fileAdded(...papers())
+    index.fileAdded(papers())
     await vi.waitFor(() => expect(index.held()).toHaveLength(3))
     const saved = () => index.noteSaved('/s/Alpha.md', disk.get('/s/Alpha.md') ?? '')
     const unbind = notesOn(disk)
@@ -194,7 +194,7 @@ describe('the link index', () => {
     void index.build('/s')
     index.noteSaved('/s/A.md', '[[Team.chat]]\n![[Team.chat]]\n[t](Team.chat)')
     index.noteSaved('/s/Team.chat', '{"id":"c1"}')
-    index.fileAdded('Lobby.chat', 'a.png')
+    index.fileAdded(['Lobby.chat', 'a.png'])
     index.fileWritten('/s', 'Desk.chat')
     await index.follow({ op: 'created', kind: 'folder', path: '/s/Room', root: '/s' })
     expect(index.index('/s/A.md').files).toEqual(['Room/b.png', 'a.png'])
@@ -274,7 +274,7 @@ describe('the link index', () => {
     const plan = '![](../assets/a.png)\n![[b.png]]\n[n](../Other.md)\n[[Other]]\n![](pic.png)'
     index.noteSaved('/s/Work/Plan.md', plan)
     index.noteSaved('/s/Other.md', '# Other')
-    index.fileAdded('assets/a.png', 'assets/b.png', 'Work/pic.png')
+    index.fileAdded(['assets/a.png', 'assets/b.png', 'Work/pic.png'])
     const carried = (...paths: string[]) => paths.map((one) => ({ from: `/s/${one}`, to: `/t/${one}` }))
     expect(await index.leaving(plan, '/s/Work/Plan.md', '/t/Plan.md')).toEqual({
       text: '![](assets/a.png)\n![[b.png]]\n[n](../Other.md)\n[[Other]]\n![](Work/pic.png)',

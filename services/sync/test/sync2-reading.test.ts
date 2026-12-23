@@ -137,6 +137,21 @@ describe('the search', () => {
     expect(rest?.after).toBeNull()
     expect(new Set([...(first?.hits ?? []), ...(rest?.hits ?? [])].map((one) => one.id))).toEqual(new Set(ids))
   })
+  test('the server decides the size of a page, and no line is lost between two', async () => {
+    await made('Long.md', '- word\n'.repeat(150_000))
+    for (const name of ['a', 'b', 'c']) await made(`${name}.md`, '- word\n'.repeat(2000))
+    const lines: string[] = []
+    let after: string | null | undefined
+    while (after !== null) {
+      const next = after === undefined ? {} : { after }
+      const page = searchAnswerOf((await search({ q: 'word -other', limit: 1_000_000, ...next })).json)
+      expect(page?.hits.length).toBeLessThanOrEqual(5000)
+      for (const hit of page?.hits ?? []) if (hit.path !== 'Long.md') lines.push(`${hit.path} ${String(hit.line)}`)
+      after = page?.after ?? null
+    }
+    expect(new Set(lines).size).toBe(6000)
+    expect(lines).toHaveLength(6000)
+  })
   test('loose guesses come back with their scores', async () => {
     await made('Garden.md', 'the gardens are green\n')
     const answer = await call(env, `/v2/spaces/${space}/search`, {

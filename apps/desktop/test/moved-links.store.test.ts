@@ -35,7 +35,7 @@ beforeEach(async () => {
   await links.build(ROOT)
   links.noteSaved(`${ROOT}/Plan.md`, WORDS)
   links.noteSaved(`${ROOT}/Idea.md`, '# Idea\n')
-  links.fileAdded('assets/abc.png')
+  links.fileAdded(['assets/abc.png'])
 })
 async function settled() {
   await workspace.writesSettled()
