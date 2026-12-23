@@ -111,7 +111,7 @@ def table(page) -> None:
     page.mouse.down()
     page.mouse.move(x + 90, y, steps=6)
     check(page.evaluate(WIDTH) > was + 60, "dragging a column's edge does not widen it")
-    page.evaluate("() => window.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }))")
+    page.keyboard.press("Escape")
     page.mouse.move(x + 200, y, steps=6)
     page.mouse.up()
     DRIVE.settled(page)
