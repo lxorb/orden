@@ -229,8 +229,9 @@ describe('a root that is swapped at any moment of a pass', () => {
           await other.pass()
           const names = await one.accountNames()
           const said = `${kind} at ${String(after)}`
-          expect(names, said).toEqual(AFTER)
-          expect(one.files(), said).toEqual(HERE)
+          const returned = kind === 'copy' && names.includes('Note 2.md') ? ['Note 2.md'] : []
+          expect(names, said).toEqual([...AFTER, ...returned].sort())
+          expect(one.files(), said).toEqual([...HERE, ...returned].sort())
           const { held } = one.engine().core
           if (held.size) {
             asked.push(after)
@@ -283,26 +284,27 @@ describe('an older copy that took the place of the space', () => {
     const local = () => Object.fromEntries(one.files().map((name) => [name, one.disk.files.get(`${one.root}/${name}`)]))
     expect(other.files()).toEqual(now)
     expect(local()).toEqual(now)
-    return { one, other, old, now, local }
+    const both = { ...now, 'Note 4.md': words('Note 4.md'), 'Dir/B.md': words('Dir/B.md') }
+    return { one, other, old, now, both, local }
   }
-  test.each([false, true])('changes nothing on any device and takes the newer words (restart: %s)', async (again) => {
-    const { one, other, old, now, local } = await aged()
+  test.each([false, true])('takes the newer words and brings back only deleted notes (restart: %s)', async (again) => {
+    const { one, other, old, both, local } = await aged()
     const before = await one.account.view()
     one.mount(old)
     if (again) await one.restart()
     await one.pass()
     await one.pass()
     await other.pass()
-    expect(other.files()).toEqual(now)
-    expect(local()).toEqual(now)
+    expect(other.files()).toEqual(both)
+    expect(local()).toEqual(both)
     const after = await one.account.view()
-    expect(after.entries).toEqual(before.entries)
-    expect(after.texts).toEqual(before.texts)
+    expect(after.entries).toEqual(expect.arrayContaining(before.entries))
+    expect(after.texts).toMatchObject(before.texts)
     expect(one.engine().core.held.size).toBe(0)
     expect(one.disk.kept.map(({ text }) => text)).toEqual(expect.arrayContaining(['Note 1.md', 'Note 2.md'].map(words)))
   })
   test('has the words the account never had asked about, and a new note in it is taken', async () => {
-    const { one, other, old, now, local } = await aged()
+    const { one, other, old, both, local } = await aged()
     const mine = 'typed in the copy\n'
     old.files.set(`${one.root}/Note 2.md`, mine)
     old.files.set(`${one.root}/Mine.md`, words('Mine.md'))
@@ -310,7 +312,7 @@ describe('an older copy that took the place of the space', () => {
     await one.pass()
     await one.pass()
     await other.pass()
-    const more = { ...now, 'Mine.md': words('Mine.md') }
+    const more = { ...both, 'Mine.md': words('Mine.md') }
     expect(other.files()).toEqual(more)
     expect(local()).toEqual({ ...more, 'Note 2.md': mine })
     expect([...one.engine().core.held.keys()]).toEqual(['n1'])
@@ -320,12 +322,12 @@ describe('an older copy that took the place of the space', () => {
     expect(other.files()['Note 2.md']).toBe(mine)
   })
   test('has every other words asked about when the account cannot say what it once held', async () => {
-    const { one, other, old, now } = await aged()
+    const { one, other, old, both } = await aged()
     one.here.world.said = () => Promise.resolve(new Set())
     one.mount(old)
     await one.pass()
     await other.pass()
-    expect(other.files()).toEqual({ ...now, 'Note 4.md': words('Note 4.md') })
+    expect(other.files()).toEqual(both)
     expect([...one.engine().core.held.keys()].sort()).toEqual(['n0', 'n1'])
   })
   test('is not what one file put back to its older words by hand is: that one is an edit', async () => {
@@ -340,20 +342,8 @@ describe('an older copy that took the place of the space', () => {
       'Note 2.md': 'pulled from elsewhere\n',
     })
   })
-  test('has a note deleted in Orden while the drive was away stay deleted', async () => {
-    const { one, other, old, now, local } = await aged()
-    one.mount({ id: null, files: new Map(), folders: new Set() })
-    await one.engine().removed(`${one.root}/Same.md`)
-    one.mount(old)
-    await one.pass()
-    await one.pass()
-    await other.pass()
-    const left = Object.fromEntries(Object.entries(now).filter(([name]) => name !== 'Same.md'))
-    expect(other.files()).toEqual(left)
-    expect(local()).toEqual(left)
-  })
   test('has a note that is open keep its newer words in the account and the editor', async () => {
-    const { one, other, old, now } = await aged()
+    const { one, other, old, now, both } = await aged()
     const doc = await one.engine().hold('n0')
     one.mount(old)
     await one.pass()
@@ -361,12 +351,12 @@ describe('an older copy that took the place of the space', () => {
     await one.engine().letGo('n0')
     await one.pass()
     await other.pass()
-    expect(other.files()).toEqual(now)
+    expect(other.files()).toEqual(both)
     expect(one.engine().core.held.size).toBe(0)
   })
   test('has a file it could not read at first judged once it can, also after a restart', async () => {
     for (const again of [false, true]) {
-      const { one, other, old, now, local } = await aged()
+      const { one, other, old, both, local } = await aged()
       one.mount(old)
       const look = one.disk.look.bind(one.disk)
       one.disk.look = (path) =>
@@ -378,8 +368,8 @@ describe('an older copy that took the place of the space', () => {
       await one.engine().foreign(`${one.root}/Note 1.md`)
       await one.pass()
       await other.pass()
-      expect(other.files()).toEqual(now)
-      expect(local()).toEqual(now)
+      expect(other.files()).toEqual(both)
+      expect(local()).toEqual(both)
     }
   })
   test('that is still being copied in as it is taken on loses no newer words, whenever the rest comes', async () => {
@@ -407,7 +397,7 @@ describe('an older copy that took the place of the space', () => {
   test.each(['mine', 'theirs', 'both'] as const)(
     'that comes while words of another copy are asked about does not win by the answer %s',
     async (answer) => {
-      const { one, other, old, now, local } = await aged()
+      const { one, other, old, now, both, local } = await aged()
       const mine = 'typed in the copy\n'
       one.mount({ ...old, files: new Map(old.files).set(`${one.root}/Note 2.md`, mine) })
       await one.pass()
@@ -418,7 +408,7 @@ describe('an older copy that took the place of the space', () => {
       await one.pass()
       await other.pass()
       const copy = answer === 'both' ? { 'Note 2 (here).md': mine } : {}
-      expect(other.files()).toEqual({ ...now, ...copy, 'Note 2.md': answer === 'mine' ? mine : now['Note 2.md'] })
+      expect(other.files()).toEqual({ ...both, ...copy, 'Note 2.md': answer === 'mine' ? mine : now['Note 2.md'] })
       await one.pass()
       expect(local()).toEqual(other.files())
       expect(one.engine().core.held.size).toBe(0)
@@ -455,7 +445,7 @@ describe('an older copy that took the place of the space', () => {
     expect(local()).toEqual(other.files())
   })
   test('is judged later when the account does not answer, and nothing is asked or sent until then', async () => {
-    const { one, other, old, now, local } = await aged()
+    const { one, other, old, now, both, local } = await aged()
     one.here.world.said = () => Promise.resolve(null)
     one.mount(old)
     await one.pass()
@@ -484,7 +474,7 @@ describe('an older copy that took the place of the space', () => {
     await one.pass()
     await one.pass()
     expect(one.engine().core.held.size).toBe(0)
-    expect(local()).toEqual({ ...now, 'Note 4.md': words('Note 4.md') })
+    expect(local()).toEqual(both)
   })
   test('has an older PDF in it asked about and not sent', async () => {
     const one = await world()
@@ -565,6 +555,25 @@ describe('an older copy that took the place of the space', () => {
     expect(one.disk.files.get(`${one.root}/Note 1.md`)).toBe(edited)
     expect([...one.engine().core.held.keys()]).toEqual(['n1'])
   })
+})
+test('a note deleted while its drive was away goes from the drive when it is back', async () => {
+  const one = await world()
+  expect(await firstPass(one.engine().core, one.space(), null)).toBe(true)
+  await one.pass()
+  const other = await elsewhere(one.account)
+  const drive = one.drive()
+  one.disk.write = () => Promise.reject(new Error('this one is full'))
+  one.mount({ id: 'other', files: new Map([[`${one.root}/Note 3.md`, words('Note 3.md')]]), folders: new Set() })
+  await one.pass()
+  expect(one.space().rootId).toBe('other')
+  await other.remove('Note 1.md')
+  await other.pass()
+  await one.pass()
+  one.mount(drive)
+  await one.pass()
+  await one.pass()
+  expect(one.files()).toEqual(NAMES.slice(1))
+  expect(await one.accountNames()).toEqual(NAMES.slice(1))
 })
 describe('a root that is swapped at any moment of a first pass', () => {
   for (const [kind, made] of Object.entries(kinds)) {
@@ -868,7 +877,7 @@ describe.each([
     expect(one.disk.kept.map(({ text }) => text)).toEqual(['eggs\nand milk\n'])
     expect(one.space().outbox).toEqual([])
   })
-  test('takes a deleted note a backup brings back for a new one if no account says it is older', async () => {
+  test('takes a deleted note a backup brings back for a new one', async () => {
     const { one, docs, go } = await started('drive', ['A.md', 'B.md'])
     const backup = new Map(one.disk.files)
     const path = `${one.root}/A.md`
@@ -876,9 +885,8 @@ describe.each([
     await one.pass()
     await go({ id: 'restored', files: backup, folders: new Set() })
     expect(one.space().rootId).toBe('restored')
-    const left = id === LOCAL ? ['A.md', 'B.md'] : ['B.md']
-    expect(one.files()).toEqual(left)
-    expect(await docs()).toEqual(left.map((name) => [name, words(name)]))
+    expect(one.files()).toEqual(['A.md', 'B.md'])
+    expect(await docs()).toEqual(['A.md', 'B.md'].map((name) => [name, words(name)]))
   })
   test('is not written to the empty root it began in once it had a root with notes', async () => {
     const { one, drive, mount, docs, go } = await started('mount', ['A.md', 'B.md'])

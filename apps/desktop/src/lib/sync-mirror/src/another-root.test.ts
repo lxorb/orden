@@ -483,16 +483,17 @@ describe('an older copy that took the place of the space', () => {
     const elsewhere = () => at('/Other', world.at.other)
     expect(here()).toEqual(now)
     expect(elsewhere()).toEqual(now)
-    return { ...one, old, now, here, elsewhere, round }
+    const both = { ...now, 'three.md': words('three.md') }
+    return { ...one, old, now, both, here, elsewhere, round }
   }
-  test.each(['drive', ''])('changes nothing on any device and takes the newer words, after "%s"', async (id) => {
-    const { old, now, here, elsewhere, round, live } = await aged(id)
+  test.each(['drive', ''])('takes the newer words and brings back only a deleted note, after "%s"', async (id) => {
+    const { old, both, here, elsewhere, round, live } = await aged(id)
     const before = await live()
     world.at.drive = old
     for (let time = 0; time < 3; time += 1) await round()
-    expect(elsewhere()).toEqual(now)
-    expect(here()).toEqual(now)
-    expect(await live()).toEqual(before)
+    expect(elsewhere()).toEqual(both)
+    expect(here()).toEqual(both)
+    expect((await live()).filter(({ path }) => path !== 'three.md')).toEqual(before)
   })
   test('has words the account never had kept beside the newer ones, and a new note in it is taken', async () => {
     const { old, now, here, elsewhere, round } = await aged()
@@ -507,27 +508,27 @@ describe('an older copy that took the place of the space', () => {
       'mine.md': words('mine.md'),
     })
     expect(Object.values(here())).toEqual(expect.arrayContaining(['shorter\n', 'typed in the copy\n']))
-    expect(Object.keys(here())).toHaveLength(5)
+    expect(Object.keys(here())).toHaveLength(6)
   })
-  test('is not taken on by a push, nor while the account cannot say what it once held', async () => {
-    const { old, now, token, mirror, here, elsewhere, round, live } = await aged()
+  test('is not taken on by a push, and has none sent while the account cannot say what it once held', async () => {
+    const { old, both, token, mirror, here, elsewhere, round, live } = await aged()
     const before = await live()
     world.at.drive = old
     await push(mirror, token, NOBODY)
     expect(mirror.rootId).toBe('drive')
     refusing = true
     await expect(pull(mirror, token, NOBODY)).rejects.toThrow()
-    await push(mirror, token, NOBODY)
+    await expect(push(mirror, token, NOBODY)).rejects.toThrow()
     refusing = false
     expect(await live()).toEqual(before)
     for (let time = 0; time < 3; time += 1) await round()
-    expect(here()).toEqual(now)
-    expect(elsewhere()).toEqual(now)
+    expect(here()).toEqual(both)
+    expect(elsewhere()).toEqual(both)
   })
   test.each(STEPS.flatMap((after) => [[after, 'stays away'] as const, [after, 'comes back'] as const]))(
     'that goes at step %i as it is taken on, and %s, wins over no newer words',
     async (after, then) => {
-      const { drive, old, now, mirror, token, here, elsewhere, round } = await aged()
+      const { drive, old, now, both, mirror, token, here, elsewhere, round } = await aged()
       world.at.drive = old
       world.at.due = [{ after, run: () => (world.at.drive = drive) }]
       await pull(mirror, token, NOBODY)
@@ -537,7 +538,8 @@ describe('an older copy that took the place of the space', () => {
       for (let time = 0; time < 2; time += 1) await round()
       expect(elsewhere()).toMatchObject(now)
       expect(here()).toMatchObject(now)
-      if (then === 'stays away') expect([elsewhere(), here()]).toEqual([now, now])
+      const left = world.at.drive === old ? both : now
+      if (then === 'stays away') expect([elsewhere(), here()]).toEqual([left, left])
     },
   )
   test('has a file it could not read at first, or one the record of notes no longer knows, give way to the newer words', async () => {
@@ -555,8 +557,8 @@ describe('an older copy that took the place of the space', () => {
     refusing = false
     await push(unread.mirror, unread.token, NOBODY)
     for (let time = 0; time < 2; time += 1) await unread.round()
-    expect(unread.here()).toEqual(unread.now)
-    expect(unread.elsewhere()).toEqual(unread.now)
+    expect(unread.here()).toEqual(unread.both)
+    expect(unread.elsewhere()).toEqual(unread.both)
   })
   test('has the newer words win too when the storage was full and the record of notes was let go', async () => {
     const { old, now, here, elsewhere, round, mirror } = await aged()
@@ -567,14 +569,6 @@ describe('an older copy that took the place of the space', () => {
     await round()
     expect(elsewhere()).toMatchObject(now)
     expect(here()).toMatchObject(now)
-  })
-  test('that differs only by a note deleted since has that note go again', async () => {
-    const { drive, now, here, elsewhere, round } = await aged()
-    const next = { ...driveOf('new'), files: new Map(drive.files).set(full('three.md'), words('three.md')) }
-    world.at.drive = next
-    for (let time = 0; time < 2; time += 1) await round()
-    expect(here()).toEqual(now)
-    expect(elsewhere()).toEqual(now)
   })
   test('has a new note in it that only looks like another one stay a note of its own', async () => {
     const { drive, now, mirror, here, elsewhere, round } = await aged()

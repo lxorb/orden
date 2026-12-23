@@ -168,7 +168,7 @@ async function listedIn(mirror: Mirror): Promise<{ now: string; seen: Listed } |
   }
   return look
 }
-async function rootOf(mirror: Mirror, pulling: string | null): Promise<Root | null> {
+async function rootOf(mirror: Mirror, pulling: boolean): Promise<Root | null> {
   const { root } = mirror
   const known = await rootIdentity(root)
   if (known !== null && absentFrom(mirror.rootId, known)) return new Root(mirror, known)
@@ -183,9 +183,9 @@ async function rootOf(mirror: Mirror, pulling: string | null): Promise<Root | nu
   if (!look || !mark) return null
   if (!mark.absent) {
     if (!mark.replaced) await adopted(mirror, names)
-    else if (pulling === null) return null
+    else if (!pulling) return null
     else {
-      const proven = await provenIn(new Root(mirror, look.now), mirror, pulling, names)
+      const proven = await provenIn(new Root(mirror, look.now), mirror, names)
       const removed = Object.entries(mirror.notes).filter(([, one]) => one.removed)
       mirror.notes = { ...Object.fromEntries(removed), ...proven }
       mirror.offered = {}
@@ -197,19 +197,8 @@ async function rootOf(mirror: Mirror, pulling: string | null): Promise<Root | nu
   }
   return new Root(mirror, look.now)
 }
-async function deletedAt(token: string, spaceId: string): Promise<Map<string, string>> {
-  const last = new Map<string, RemoteNote>()
-  for (let since = 0; ;) {
-    const page = await api.changes(token, spaceId, since)
-    for (const one of page.notes) if (last.get(one.path)?.deleted !== false) last.set(one.path, one)
-    if (!page.more || page.cursor === since) break
-    since = page.cursor
-  }
-  return new Map([...last].flatMap(([path, one]) => (one.deleted ? [[path, one.id]] : [])))
-}
-async function provenIn(there: Root, mirror: Mirror, token: string, names: ReadonlySet<string>) {
+async function provenIn(there: Root, mirror: Mirror, names: ReadonlySet<string>) {
   const { notes } = mirror
-  const deleted = await deletedAt(token, mirror.spaceId)
   const missing = new Map<string, Tracked>()
   for (const [path, one] of Object.entries(notes)) if (!names.has(path) && !one.removed) missing.set(one.hash, one)
   const proven: Record<string, Tracked> = {}
@@ -220,13 +209,9 @@ async function provenIn(there: Root, mirror: Mirror, token: string, names: Reado
     const { text } = seen
     const hash = await sha256(text)
     const known = notes[path] ?? (text.trim() ? missing.get(hash) : undefined)
-    const id = deleted.get(path)
-    if (known && (await holdsSameWords(text, known.hash))) {
-      proven[path] = known
-      missing.delete(hash)
-    } else if (!known && id !== undefined && (await onlyBehind(token, id, text))) {
-      proven[path] = { id, version: 0, hash }
-    }
+    if (!known || !(await holdsSameWords(text, known.hash))) continue
+    proven[path] = known
+    missing.delete(hash)
   }
   return proven
 }
@@ -255,7 +240,7 @@ async function whileThere(mirror: Mirror, run: () => Promise<boolean>): Promise<
 }
 export async function pull(mirror: Mirror, token: string, joined: Joined, waiting?: Waiting): Promise<boolean> {
   return whileThere(mirror, async () => {
-    const there = await rootOf(mirror, token)
+    const there = await rootOf(mirror, true)
     return there !== null && (await pulled(there, mirror, token, joined, waiting))
   })
 }
@@ -943,7 +928,7 @@ function noteRefused(
   sending.refused?.(path)
 }
 export async function push(mirror: Mirror, token: string, joined: Joined, sending: Sending = {}): Promise<boolean> {
-  const there = await rootOf(mirror, null)
+  const there = await rootOf(mirror, false)
   if (!there) return removedAway(mirror, token, sending)
   return whileThere(mirror, () => pushed(there, mirror, token, joined, sending))
 }

@@ -32,7 +32,7 @@ export async function standingIn(
     (entry) => holdsDocument(entry.kind) && (!entry.local_path || missing.has(entry)),
   )
   const live = away.filter((entry) => space.isLive(entry.id))
-  const deleted = away.filter((entry) => !space.isLive(entry.id))
+  const deleted = away.filter((entry) => !space.isLive(entry.id) && core.hasDoc(entry.id))
   const byPlace = new Map([...deleted, ...live].map((entry) => [space.key(lastPlace(space, entry)), entry]))
   const byHash = new Map(live.map((entry) => [entry.written_hash, entry]))
   const byName = (hash: string, name: string) =>
@@ -60,7 +60,7 @@ export async function arrived(core: Core, space: SpaceState, standing: readonly 
   for (const { entry, path, text, hash, same } of standing) {
     const older = same || said?.has(entry.id) === true
     const live = space.isLive(entry.id)
-    if (!live && (!older || isLocal(space.id))) continue
+    if (!live && !older) continue
     const moved = entry.local_path !== path
     entry.local_path = path
     entry.written_hash = same ? hash : UNPROVEN
