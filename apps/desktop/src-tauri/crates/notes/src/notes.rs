@@ -771,9 +771,27 @@ mod tests {
             }
         }
     }
+    fn taken_from_under(meddler: super::Identity, bin: bool) -> tempfile::TempDir {
+        use super::Wrote;
+        let dir = tempfile::tempdir().expect("a temp folder");
+        HERE.with(|here| *here.borrow_mut() = dir.path().to_path_buf());
+        let note = dir.path().join("a.md");
+        fs::write(&note, "words").expect("a note");
+        LOOKS.with(|looks| looks.set(0));
+        let was = read_as(&note, meddler);
+        LOOKS.with(|looks| looks.set(0));
+        let changed = if bin {
+            let (base, kind) = (dir.path(), "note".to_owned());
+            let binned = crate::trash::binned(base, &note, kind, false, false, Some(&was), meddler);
+            matches!(binned, Ok(Wrote::Changed))
+        } else {
+            super::removed_if(&note, &was, meddler) == Ok(Wrote::Changed)
+        };
+        assert!(changed, "bin {bin}");
+        dir
+    }
     #[test]
     fn a_delete_or_bin_puts_back_what_it_took_unless_it_is_every_byte_of_the_file_read() {
-        use super::Wrote;
         let meddlers: [super::Identity; 3] = [
             |_| Some(super::Held(if look() == 0 { "read" } else { "another" }.to_owned())),
             |_| {
@@ -787,30 +805,8 @@ mod tests {
         ];
         for (at, meddler) in meddlers.into_iter().enumerate() {
             for bin in [false, true] {
-                let dir = tempfile::tempdir().expect("a temp folder");
-                HERE.with(|here| *here.borrow_mut() = dir.path().to_path_buf());
-                let note = dir.path().join("a.md");
-                fs::write(&note, "words").expect("a note");
-                LOOKS.with(|looks| looks.set(0));
-                let was = read_as(&note, meddler);
-                LOOKS.with(|looks| looks.set(0));
-                let changed = if bin {
-                    let kind = "note".to_owned();
-                    let binned = crate::trash::binned(
-                        dir.path(),
-                        &note,
-                        kind,
-                        false,
-                        false,
-                        Some(&was),
-                        meddler,
-                    );
-                    matches!(binned, Ok(Wrote::Changed))
-                } else {
-                    super::removed_if(&note, &was, meddler) == Ok(Wrote::Changed)
-                };
-                assert!(changed, "meddler {at}, bin {bin}");
-                assert!(note.is_file(), "meddler {at}, bin {bin}");
+                let dir = taken_from_under(meddler, bin);
+                assert!(dir.path().join("a.md").is_file(), "meddler {at}, bin {bin}");
                 let left = fs::read_dir(dir.path()).expect("the folder").count();
                 assert_eq!(left, 1, "meddler {at}, bin {bin}: no hidden file, no bin");
             }
@@ -828,7 +824,6 @@ mod tests {
     }
     #[test]
     fn a_take_that_does_not_match_and_finds_its_name_taken_puts_the_file_beside_it() {
-        use super::Wrote;
         let meddler: super::Identity = |_| {
             let at = look();
             if at == 1 {
@@ -838,24 +833,9 @@ mod tests {
             Some(super::Held(if at == 0 { "read" } else { "another" }.to_owned()))
         };
         for bin in [false, true] {
-            let dir = tempfile::tempdir().expect("a temp folder");
-            HERE.with(|here| *here.borrow_mut() = dir.path().to_path_buf());
-            let note = dir.path().join("a.md");
-            fs::write(&note, "words").expect("a note");
-            LOOKS.with(|looks| looks.set(0));
-            let was = read_as(&note, meddler);
-            LOOKS.with(|looks| looks.set(0));
-            let changed = if bin {
-                let kind = "note".to_owned();
-                let base = dir.path();
-                let binned =
-                    crate::trash::binned(base, &note, kind, false, false, Some(&was), meddler);
-                matches!(binned, Ok(Wrote::Changed))
-            } else {
-                super::removed_if(&note, &was, meddler) == Ok(Wrote::Changed)
-            };
-            assert!(changed, "bin {bin}");
-            assert_eq!(fs::read(&note).expect("the new file"), b"theirs", "bin {bin}");
+            let dir = taken_from_under(meddler, bin);
+            let theirs = fs::read(dir.path().join("a.md")).expect("the new file");
+            assert_eq!(theirs, b"theirs", "bin {bin}");
             let beside = fs::read(dir.path().join("a 2.md")).expect("the taken file, visible");
             assert_eq!(beside, b"words", "bin {bin}");
             let left = fs::read_dir(dir.path()).expect("the folder").count();
