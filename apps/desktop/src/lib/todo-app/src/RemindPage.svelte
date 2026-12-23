@@ -4,13 +4,13 @@
   import { REMIND_BEFORE, remindWords } from './phone'
   import type { Reminders } from './remind.svelte'
 
-  const { reminders, onback }: { reminders: Reminders; onback: () => void } = $props()
+  const { reminders }: { reminders: Reminders } = $props()
   const exact = method('exactAlarms')
   let late = $state(exact ? !exact() : false)
   $effect(() => (exact ? whenBack(() => (late = !exact())) : undefined))
 </script>
 
-<PhonePage data-todo-reminders-page title="Reminders" {onback} name="reminders">
+<PhonePage data-todo-reminders-page title="Reminders" name="reminders">
   <div class="card" role="radiogroup" aria-label="Reminders">
     {#each REMIND_BEFORE as one (one)}
       <PickRow

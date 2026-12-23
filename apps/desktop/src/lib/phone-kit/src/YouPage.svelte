@@ -8,19 +8,19 @@
   import { segmented, Unloaded } from '../../ui-kit/src/api'
   import { leaveAsked } from './leave'
   import PhonePage from './PhonePage.svelte'
+  import { wayBack } from './way-back'
 
   const {
-    onback,
     children,
     after,
     onrefresh,
     ...rest
   }: {
-    onback: () => void
     children?: Snippet
     after?: Snippet
     onrefresh?: () => Promise<unknown>
   } & HTMLAttributes<HTMLDivElement> = $props()
+  const back = wayBack()
   let syncing = $state(false)
   function sync() {
     syncing = true
@@ -36,7 +36,7 @@
   onMount(() => account.listOnce())
 </script>
 
-<PhonePage {...rest} data-phone-you-page title="Settings" {onback} name="you">
+<PhonePage {...rest} data-phone-you-page title="Settings" name="you">
   <section class="card who" aria-label="Account">
     <Avatar face={ownFace()} size={80} />
     <span class="name">{account.known || account.unreached ? (account.name ?? 'Account') : 'Not signed in'}</span>
@@ -100,7 +100,7 @@
         >
       {/if}
       {#if account.user}
-        <button type="button" class="orden-row is-danger" data-phone-leave onclick={() => void leaveAsked(onback)}
+        <button type="button" class="orden-row is-danger" data-phone-leave onclick={() => void leaveAsked(back)}
           >Log out</button
         >
       {/if}

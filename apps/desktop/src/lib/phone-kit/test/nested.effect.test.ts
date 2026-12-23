@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { elapse } from '../../../../test/effects/settle'
+import { viewport } from '../../ui-kit/src/api'
 import Nested from './Nested.svelte'
 
 let app: ReturnType<typeof mount> | undefined
@@ -21,6 +22,7 @@ function swiped(target: Element, from = 100): void {
 }
 beforeEach(() => {
   closed = []
+  viewport.device = 'phone'
   vi.useFakeTimers()
   const styles = window.getComputedStyle.bind(window)
   vi.spyOn(window, 'getComputedStyle').mockImplementation(
@@ -38,6 +40,7 @@ beforeEach(() => {
 })
 afterEach(async () => {
   if (app) await unmount(app)
+  viewport.device = 'desktop'
   document.body.replaceChildren()
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -50,6 +53,22 @@ describe('a page pushed over a pushed page', () => {
     await elapse(600)
     expect(closed).toEqual(['inner'])
     expect(at('[data-first]')).not.toBeNull()
+  })
+  test("goes back on the phone's Back, the topmost page first, though all were opened at once", async () => {
+    vi.useRealTimers()
+    for (const count of [1, 2, 3]) {
+      const heard = new Promise((done) => window.addEventListener('popstate', done, { once: true }))
+      history.back()
+      await heard
+      flushSync()
+      expect(closed).toEqual(['inner', 'outer', 'below'].slice(0, count))
+    }
+  })
+  test('has an arrow of its own that goes back, and the page at the root has none', () => {
+    const arrows = [...document.querySelectorAll('[data-phone-header]')].map((one) => one.querySelector('button'))
+    expect(arrows.map((one) => one !== null)).toEqual([false, true, true])
+    arrows[2]?.click()
+    expect(closed).toEqual(['outer'])
   })
   test('then the page it covered goes back on a swipe of its own', async () => {
     const second = at('[data-second]')

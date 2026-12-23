@@ -4,11 +4,11 @@
   import { PhonePage, PickRow, SwitchRow } from '../../phone-kit/src/api'
   import { DateField } from '../../ui-controls/src/api'
 
-  const { shown, board, onback }: { shown: Shown; board: boolean; onback: () => void } = $props()
+  const { shown, board }: { shown: Shown; board: boolean } = $props()
   const label = $derived(shown.filter.label)
 </script>
 
-<PhonePage data-todo-sorting-page title={board ? 'Board view' : 'Sort and filter'} {onback} name="sorting">
+<PhonePage data-todo-sorting-page title={board ? 'Board view' : 'Sort and filter'} name="sorting">
   <h2 class="orden-section" id="todo-sort">Sort by</h2>
   <div class="card" role="radiogroup" aria-labelledby="todo-sort">
     {#each SORTS as one (one)}

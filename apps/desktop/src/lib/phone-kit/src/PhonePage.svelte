@@ -5,7 +5,6 @@
 
   const {
     title,
-    onback,
     onmore,
     actions,
     children,
@@ -13,7 +12,6 @@
     ...rest
   }: {
     title: string
-    onback: () => void
     onmore?: ((from: HTMLElement) => void) | undefined
     actions?: Snippet | undefined
     children: Snippet
@@ -22,7 +20,7 @@
 </script>
 
 <div class="page" data-phone-page={name || undefined} {...rest}>
-  <PhoneHeader {title} {onback} {onmore} {actions} />
+  <PhoneHeader {title} {onmore} {actions} />
   <div class="body">{@render children()}</div>
 </div>
 

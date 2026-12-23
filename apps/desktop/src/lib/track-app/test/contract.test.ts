@@ -13,25 +13,6 @@ describe('the Orden Track shell', () => {
     ])
     expect(WIDE).toBe(600)
   })
-  test('goes back one page at a time: an activity, the activities, Settings, the time of one activity, where time went, the timeline, the screen, then out of the app', () => {
-    const nav = new TrackNav()
-    expect(nav.back()).toBe(false)
-    nav.showDay(DAY + 3_600_000)
-    nav.drill = { activity: 'uni', from: DAY, to: DAY + 86_400_000 }
-    nav.settings = true
-    nav.activities = true
-    nav.activity = 'uni'
-    nav.places = { from: DAY, to: DAY + 86_400_000 }
-    nav.timeline = true
-    const left = ['activity', 'activities', 'settings', 'drill', 'places', 'timeline', 'screen'] as const
-    const rest = new TrackNav()
-    for (const at of left.keys()) {
-      expect(left.map((one) => nav[one] === rest[one]).indexOf(false)).toBe(at)
-      expect(nav.back()).toBe(true)
-    }
-    expect(nav.day).toBe(DAY)
-    expect(nav.back()).toBe(false)
-  })
   test('follows its own links to a screen, and no other app’s', () => {
     expect(screenOf('orden-track://day')).toBe('day')
     expect(screenOf('orden-track://stats/')).toBe('stats')
@@ -46,8 +27,10 @@ describe('the Orden Track shell', () => {
     nav.places = { from: DAY, to: DAY + 86_400_000 }
     nav.timeline = true
     nav.show('stats')
-    nav.back()
-    expect([nav.screen, nav.deep]).toEqual(['now', false])
+    const rest = new TrackNav()
+    const pages = ['activity', 'activities', 'settings', 'drill', 'places', 'timeline'] as const
+    expect(pages.filter((one) => nav[one] !== rest[one])).toEqual([])
+    expect(nav.screen).toBe('stats')
   })
   test('opens the tracker where a time spec points: a day, a range of the stats, else today', () => {
     expect(specOf({ range: 'day', from: null, to: null, day: DAY + 5 })).toEqual({

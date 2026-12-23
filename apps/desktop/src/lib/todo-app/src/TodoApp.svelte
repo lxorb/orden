@@ -51,10 +51,7 @@
     if (nav.open !== null && todos.openedFor !== undefined && !open) nav.open = null
   })
   $effect(() => registerCommands('views.', () => Promise.resolve({ 'views.todos': () => nav.show('board') })))
-  $effect(() => {
-    const layered = nav.deep && nav.adding === null && !nav.settings
-    return closeOnBack(signed && layered, () => void nav.back())
-  })
+  $effect.pre(() => closeOnBack(signed && page === null && nav.adding === null && nav.deep, back))
   $effect(() => (signed ? followHanded(host) : undefined))
   $effect(() => (signed ? followPresses(host) : undefined))
   $effect(() => (signed && account.me ? followReminders(reminders) : undefined))
@@ -129,11 +126,11 @@
     {/snippet}
     {#snippet over(at: Page)}
       {#if at === 'you'}
-        <Settings {nav} {reminders} onrefresh={() => todos.exchange()} onclose={back} />
+        <Settings {nav} {reminders} onrefresh={() => todos.exchange()} />
       {:else if at === 'sorting'}
-        <Sorting {shown} board={nav.screen === 'board'} onback={back} />
+        <Sorting {shown} board={nav.screen === 'board'} />
       {:else if held}
-        <TodoPage todo={held} labels={shown.labels} onback={back} />
+        <TodoPage todo={held} labels={shown.labels} />
       {/if}
     {/snippet}
   </PushStack>

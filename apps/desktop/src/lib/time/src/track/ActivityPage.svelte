@@ -1,7 +1,7 @@
 <script lang="ts">
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import { iconChoosing } from '@orden/contracts'
-  import { NEXT_MARK, PhonePage } from '../../../phone-kit/src/api'
+  import { NEXT_MARK, PhonePage, wayBack } from '../../../phone-kit/src/api'
   import { Swatches } from '../../../ui-controls/src/api'
   import { menu } from '../../../ui-kit/src/api'
   import { archiving, GOALS, moves, named } from '../activity-acts'
@@ -11,7 +11,8 @@
   import { goalWords, remove } from './activity-menu'
   import { asks } from './asking.svelte'
 
-  const { activity, onback }: { activity: string; onback: () => void } = $props()
+  const { activity }: { activity: string } = $props()
+  const back = wayBack()
   const shown = $derived(time.activity(activity))
   const swatches = $derived(tintSwatches())
   function more(from: HTMLElement) {
@@ -27,7 +28,7 @@
           label: 'Delete',
           icon: Trash2,
           danger: true,
-          run: () => void remove(one).then((gone) => gone && onback()),
+          run: () => void remove(one).then((gone) => gone && back?.()),
         },
       ],
       { title: one.name, opener: from },
@@ -35,7 +36,7 @@
   }
 </script>
 
-<PhonePage data-track-activity-page title={shown?.name ?? 'Activity'} {onback} onmore={more} name="activity">
+<PhonePage data-track-activity-page title={shown?.name ?? 'Activity'} onmore={more} name="activity">
   {#if shown}
     <div class="card">
       <label class="orden-row line">

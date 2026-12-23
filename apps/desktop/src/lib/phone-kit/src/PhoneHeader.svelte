@@ -3,11 +3,11 @@
   import { account, ownFace } from '../../accounts/src/api'
   import { Avatar } from '../../faces/src/api'
   import { BACK_MARK, DOWN_MARK, MORE_MARK } from './marks'
+  import { wayBack } from './way-back'
 
   const {
     title,
     detail = '',
-    onback,
     onswitch,
     onmore,
     onyou,
@@ -16,18 +16,18 @@
   }: {
     title: string
     detail?: string
-    onback?: (() => void) | undefined
     onswitch?: ((from: HTMLElement) => void) | undefined
     onmore?: ((from: HTMLElement) => void) | undefined
     onyou?: (() => void) | undefined
     actions?: Snippet | undefined
     lead?: Snippet | undefined
   } = $props()
+  const back = wayBack()
 </script>
 
-<header class="head" class:root={!onback} data-phone-header>
-  {#if onback}
-    <button type="button" class="orden-glyph back" aria-label="Back" data-phone-back onclick={onback}>
+<header class="head" class:root={!back} data-phone-header>
+  {#if back}
+    <button type="button" class="orden-glyph back" aria-label="Back" data-phone-back onclick={back}>
       <svg viewBox="0 0 13 13" aria-hidden="true"><path d={BACK_MARK} /></svg>
     </button>
   {/if}

@@ -1,12 +1,10 @@
 <script lang="ts">
   import type { Component } from 'svelte'
   import { NextRow, PhonePage, PushStack, SwitchRow, YouPage } from '../../phone-kit/src/api'
-  import { closeOnBack } from '../../ui-kit/src/api'
 
   const {
     quiet,
     Blocked,
-    onclose,
   }: {
     quiet: {
       readonly previews: boolean
@@ -15,15 +13,13 @@
       setSound(on: boolean): void
     }
     Blocked: Component
-    onclose: () => void
   } = $props()
   let blocked = $state(false)
-  $effect(() => closeOnBack(blocked, () => (blocked = false)))
 </script>
 
 <PushStack shown={blocked ? true : null} onback={() => (blocked = false)} name="blocked">
   {#snippet under()}
-    <YouPage data-chat-settings onback={onclose}>
+    <YouPage data-chat-settings>
       <h2 class="orden-section">Notifications</h2>
       <div class="card">
         <SwitchRow
@@ -43,7 +39,7 @@
     </YouPage>
   {/snippet}
   {#snippet over()}
-    <PhonePage title="Blocked people" onback={() => (blocked = false)} name="blocked">
+    <PhonePage title="Blocked people" name="blocked">
       <Blocked />
     </PhonePage>
   {/snippet}
