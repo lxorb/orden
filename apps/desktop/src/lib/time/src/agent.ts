@@ -24,6 +24,8 @@ import { dayOf } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { keyNamed, loadIcons, LUCIDE, readIcon, readTint, writtenIcon } from '../../ui-kit/src/api'
 import { placesOf } from './counted'
+import { activeIn } from './lanes'
+import { deviceSum } from './machine'
 import { piecesIn, type Range, spanAt } from './days'
 import { type Activity, activityName, type Lane, LANES, type Per, type Span } from './records'
 import {
@@ -368,8 +370,7 @@ async function summary(call: Call): Promise<AgentAnswer> {
   const now = Date.now()
   const minutes = await time.minutes(from, to)
   const totals = rangeTotals(time.spans, minutes, from, to, now, { untracked: true })
-  const active = minutes.reduce((sum, one) => sum + one.active, 0)
-  const batteries = minutes.flatMap((one) => (typeof one.battery === 'number' ? [one.battery] : []))
+  const { battery } = deviceSum(minutes, from, to)
   return done({
     from: iso(from),
     to: iso(to),
@@ -384,10 +385,10 @@ async function summary(call: Call): Promise<AgentAnswer> {
     spaces: topPlaces(time.spans, from, to, now, 'space'),
     tabs: topPlaces(time.spans, from, to, now, 'tab'),
     device: {
-      active_minutes: Math.round(active / 60),
+      active_minutes: Math.round(activeIn(minutes, from, to) / 60_000),
       minutes_seen: minutes.length,
-      battery_low: batteries.length ? batteries.reduce((low, one) => Math.min(low, one)) : null,
-      battery_high: batteries.length ? batteries.reduce((high, one) => Math.max(high, one)) : null,
+      battery_low: battery?.low ?? null,
+      battery_high: battery?.high ?? null,
     },
   })
 }

@@ -1,4 +1,5 @@
-import { piecesIn } from './days'
+import { during, MINUTE, piecesIn } from './days'
+import { activeIn } from './lanes'
 import type { Minute } from './minutes'
 import { type Lane, placeLabel, type Span } from './records'
 
@@ -62,20 +63,12 @@ export function barsOf(
 }
 export function levelsOf(minutes: readonly Minute[], from: number, to: number, slots: number): Level[] {
   const size = (to - from) / slots
-  const active = new Float64Array(slots)
-  const seen = new Uint32Array(slots)
-  for (const minute of minutes) {
-    if (minute.at < from || minute.at >= to) continue
-    const slot = Math.min(slots - 1, Math.floor((minute.at - from) / size))
-    active[slot] = (active[slot] ?? 0) + minute.active * 1000
-    seen[slot] = (seen[slot] ?? 0) + 1
-  }
-  const out: Level[] = []
-  for (let slot = 0; slot < slots; slot += 1) {
-    const count = seen[slot] ?? 0
-    if (!count) continue
-    const share = Math.min(1, (active[slot] ?? 0) / (count * 60_000))
-    out.push({ from: from + slot * size, to: from + (slot + 1) * size, share })
-  }
-  return out
+  return Array.from({ length: slots }, (_, slot) => ({
+    from: from + slot * size,
+    to: from + (slot + 1) * size,
+  })).flatMap((slot) => {
+    const seen = during(minutes, slot.from, slot.to)
+    const share = Math.min(1, activeIn(seen, slot.from, slot.to) / (seen.length * MINUTE))
+    return seen.length ? [{ ...slot, share }] : []
+  })
 }

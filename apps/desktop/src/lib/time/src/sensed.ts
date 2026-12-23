@@ -1,17 +1,12 @@
-import { isRecord } from '../../platform/src/api'
-import { type Device, NETWORKS } from './minutes'
+import { isNumber, isRecord } from '../../platform/src/api'
+import { type Readings, readingsIn } from './minutes'
 
-export interface Sensed extends Partial<Device> {
+export interface Sensed extends Readings {
   idleMs: number | null
   front: boolean
   app: string | null
-  lid: boolean | null
-  locked: boolean | null
 }
 const LONGEST_APP = 80
-const numberOr = (value: unknown): number | null =>
-  typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
-const flagOr = (value: unknown): boolean | null => (typeof value === 'boolean' ? value : null)
 function appOf(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const name = value
@@ -23,21 +18,12 @@ function appOf(value: unknown): string | null {
 }
 export function sensedOf(value: unknown): Sensed | null {
   if (!isRecord(value)) return null
+  const { idleMs, front, app } = value
   return {
-    idleMs: numberOr(value.idleMs),
-    front: value.front === true,
-    app: appOf(value.app),
-    lid: flagOr(value.lid),
-    locked: flagOr(value.locked),
-    cpu: numberOr(value.cpu),
-    memory: numberOr(value.memory),
-    battery: numberOr(value.battery),
-    charging: flagOr(value.charging),
-    ac: flagOr(value.ac),
-    screen: flagOr(value.screen),
-    online: flagOr(value.online),
-    network: NETWORKS.find((kind) => kind === value.network) ?? null,
-    boot: numberOr(value.boot),
+    idleMs: isNumber(idleMs) && idleMs >= 0 ? idleMs : null,
+    front: front === true,
+    app: appOf(app),
+    ...readingsIn(value),
   }
 }
 export const withIdle = (said: Sensed, idleMs: number): Sensed => (said.idleMs === null ? { ...said, idleMs } : said)

@@ -46,9 +46,9 @@ describe('the device over a day', () => {
       4 * M,
       2 * M,
     )
-    expect(slots[0]).toMatchObject({ battery: 0.4, charging: true })
+    expect(slots[0]).toMatchObject({ battery: { now: 0.4 }, charging: M })
     expect(slots[0]?.cpu).toBeCloseTo(0.3)
-    expect(slots[1]).toMatchObject({ battery: null, cpu: null, charging: false })
+    expect(slots[1]).toMatchObject({ battery: null, cpu: null, charging: 0 })
     expect(sensesDevice([minute(0)])).toBe(true)
   })
 })

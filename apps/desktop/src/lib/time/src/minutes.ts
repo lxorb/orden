@@ -3,75 +3,58 @@ import { MINUTE } from './days'
 
 export const SAMPLE_EVERY = 5000
 export const KEEP_MINUTES = 90 * 24 * 60 * MINUTE
-export type Network = 'wifi' | 'wired' | 'cellular'
-export const NETWORKS: readonly Network[] = ['wifi', 'wired', 'cellular']
-export interface Device {
-  cpu: number | null
-  memory: number | null
-  battery: number | null
-  charging: boolean | null
-  ac: boolean | null
-  screen: boolean | null
-  online: boolean | null
-  network: Network | null
-  boot: number | null
+type Fold<T> = (was: T | null, now: T | null, samples: number) => T | null
+type Reading<T> = readonly [read: (value: unknown) => T | null, fold: Fold<T>]
+const flag = (value: unknown): boolean | null => (isBoolean(value) ? value : null)
+const count = (value: unknown): number | null => (isNumber(value) && value >= 0 ? value : null)
+const share = (value: unknown): number | null => (isNumber(value) ? Math.min(1, Math.max(0, value)) : null)
+const network = (value: unknown) => (['wifi', 'wired', 'cellular'] as const).find((kind) => kind === value) ?? null
+const last = <T>(was: T | null, now: T | null): T | null => now ?? was
+const once =
+  (said: boolean): Fold<boolean> =>
+  (was, now) =>
+    was === said || now === said ? said : (now ?? was)
+const mean: Fold<number> = (was, now, samples) =>
+  was === null || now === null ? (now ?? was) : was + (now - was) / samples
+const reading = <T>(...one: Reading<T>): Reading<T> => one
+const READINGS = {
+  lid: reading(flag, once(false)),
+  locked: reading(flag, once(true)),
+  cpu: reading(share, mean),
+  memory: reading(share, last),
+  battery: reading(share, last),
+  charging: reading(flag, last),
+  ac: reading(flag, last),
+  screen: reading(flag, once(false)),
+  online: reading(flag, once(false)),
+  network: reading(network, last),
+  boot: reading(count, last),
 }
-export interface Sample extends Partial<Device> {
+type Key = keyof typeof READINGS
+type Kept = { [K in Key]: ReturnType<(typeof READINGS)[K][0]> }
+export type Readings = Partial<Kept> & Pick<Kept, 'lid' | 'locked'>
+const KEYS = Object.keys(READINGS) as Key[]
+function each(of: <T>(key: Key, one: Reading<T>) => T | null): Kept {
+  const out: Partial<Record<Key, unknown>> = {}
+  for (const key of KEYS) out[key] = of(key, READINGS[key] as Reading<unknown>)
+  return out as Kept
+}
+export const readingsIn = (held: Readonly<Record<string, unknown>>): Kept => each((key, [read]) => read(held[key]))
+export interface Sample extends Readings {
   at: number
   idleMs: number | null
-  lid: boolean | null
-  locked: boolean | null
 }
-export interface Minute extends Partial<Device> {
+export interface Minute extends Readings {
   at: number
   active: number
   samples: number
-  lid: boolean | null
-  locked: boolean | null
 }
-export const NO_DEVICE: Device = {
-  cpu: null,
-  memory: null,
-  battery: null,
-  charging: null,
-  ac: null,
-  screen: null,
-  online: null,
-  network: null,
-  boot: null,
-}
-const share = (value: number | null | undefined): number | null =>
-  isNumber(value) ? Math.min(1, Math.max(0, value)) : null
 const minuteOf = (at: number): number => Math.floor(at / MINUTE) * MINUTE
-const fresh = (at: number): Minute => ({
-  at,
-  active: 0,
-  samples: 0,
-  lid: null,
-  locked: null,
-  ...NO_DEVICE,
-})
 const LONGEST_GAP = 75_000
 function folded(minute: Minute, sample: Sample): Minute {
-  const before = minute.cpu ?? null
   const samples = minute.samples + 1
-  const cpu = share(sample.cpu)
-  return {
-    at: minute.at,
-    active: minute.active,
-    samples,
-    lid: sample.lid === false || minute.lid === false ? false : (sample.lid ?? minute.lid),
-    locked: sample.locked === true || minute.locked === true ? true : (sample.locked ?? minute.locked),
-    cpu: cpu === null ? before : before === null ? cpu : before + (cpu - before) / samples,
-    memory: share(sample.memory) ?? minute.memory ?? null,
-    battery: share(sample.battery) ?? minute.battery ?? null,
-    charging: sample.charging ?? minute.charging ?? null,
-    ac: sample.ac ?? minute.ac ?? null,
-    screen: sample.screen === false || minute.screen === false ? false : (sample.screen ?? minute.screen ?? null),
-    online: sample.online === false || minute.online === false ? false : (sample.online ?? minute.online ?? null),
-    network: sample.network ?? minute.network ?? null,
-    boot: sample.boot ?? minute.boot ?? null,
-  }
+  const kept = each((key, [read, fold]) => fold(read(minute[key]), read(sample[key]), samples))
+  return { at: minute.at, active: minute.active, samples, ...kept }
 }
 export class MinuteFold {
   private current: Minute | null = null
@@ -81,7 +64,7 @@ export class MinuteFold {
     const into = (at: number): Minute => {
       if (this.current?.at === at) return this.current
       if (this.current) closed.push(this.current)
-      this.current = fresh(at)
+      this.current = { at, active: 0, samples: 0, ...readingsIn({}) }
       return this.current
     }
     const since = this.last === null ? Infinity : sample.at - this.last
@@ -110,25 +93,12 @@ export class MinuteFold {
   }
 }
 export function minuteValue(one: unknown): Minute | null {
-  if (!isRecord(one)) return null
-  const number = (key: string) => (isNumber(one[key]) ? one[key] : null)
-  const flag = (key: string) => (isBoolean(one[key]) ? one[key] : null)
-  const at = number('at')
-  if (at === null) return null
+  if (!isRecord(one) || !isNumber(one.at)) return null
+  const { at, active, samples } = one
   return {
     at,
-    active: Math.min(60, Math.max(0, number('active') ?? 0)),
-    samples: number('samples') ?? 0,
-    lid: flag('lid'),
-    locked: flag('locked'),
-    cpu: share(number('cpu')),
-    memory: share(number('memory')),
-    battery: share(number('battery')),
-    charging: flag('charging'),
-    ac: flag('ac'),
-    screen: flag('screen'),
-    online: flag('online'),
-    network: NETWORKS.find((kind) => kind === one.network) ?? null,
-    boot: number('boot'),
+    active: isNumber(active) ? Math.min(60, Math.max(0, active)) : 0,
+    samples: isNumber(samples) ? samples : 0,
+    ...readingsIn(one),
   }
 }
