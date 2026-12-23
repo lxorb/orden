@@ -63,3 +63,4 @@ export function accountDouble(id: string | null = 'a'): AccountDouble {
   }
   return double
 }
+export { memoryStorage } from '../../../../test/disk'

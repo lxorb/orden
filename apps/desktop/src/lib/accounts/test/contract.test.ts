@@ -15,7 +15,7 @@ import {
   withoutMetadata,
 } from '../src/api'
 import { readPerson } from '../src/read'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from './fakes'
 
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
