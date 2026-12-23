@@ -68,6 +68,7 @@ fn without(value: &mut Value, key: &str) {
 fn redacted(method: &str, path: &str, body: &mut Value) {
     match (method, path) {
         ("GET", "/config") => {
+            without(body, "plugin");
             for server in body["mcp"].as_object_mut().into_iter().flat_map(|all| all.values_mut()) {
                 without(server, "environment");
                 without(server, "headers");
@@ -281,7 +282,7 @@ mod tests {
     }
     #[test]
     fn no_answer_carries_the_lent_token_or_a_provider_s_key() {
-        let config = br#"{"model":"a/b","mcp":{"orden":{"type":"local","command":["/o","mcp"],"environment":{"ORDEN_MCP_TOKEN":"tok-abcdef123456"}},"web":{"type":"remote","url":"u","headers":{"Authorization":"Bearer sk-web"}}},"provider":{"openai":{"options":{"apiKey":"sk-config","baseURL":"b"}}},"note":"tok-abcdef123456"}"#;
+        let config = br#"{"model":"a/b","mcp":{"orden":{"type":"local","command":["/o","mcp"],"environment":{"ORDEN_MCP_TOKEN":"tok-abcdef123456"}},"web":{"type":"remote","url":"u","headers":{"Authorization":"Bearer sk-web"}}},"provider":{"openai":{"options":{"apiKey":"sk-config","baseURL":"b"}}},"plugin":[["file:///p",{"server":{"headers":{"Authorization":"Bearer sk-plugin"}}}]],"note":"tok-abcdef123456"}"#;
         let mut answer = b"HTTP/1.1 200 OK\r\n\r\n".to_vec();
         answer.extend_from_slice(config);
         let (port, _heard) = serve(Box::leak(answer.into_boxed_slice()));
@@ -293,7 +294,7 @@ mod tests {
         };
         let said = call_on(&line, "GET", "/config", None).expect("answered").body;
         let text = said.to_string();
-        for secret in ["tok-abcdef123456", "sk-web", "sk-config"] {
+        for secret in ["tok-abcdef123456", "sk-web", "sk-config", "sk-plugin"] {
             assert!(!text.contains(secret), "{secret} in {text}");
         }
         assert_eq!(said["model"], "a/b");
