@@ -940,7 +940,7 @@ class Chat implements Panel {
     if (won && !this.writtenThere.has(id)) {
       delete thread.elsewhere
       this.move(thread, { type: 'start' })
-      void this.kept(thread)
+      unawaited(this.kept(thread))
       return true
     }
     if (won) unclaimAnswer(id)
