@@ -28,7 +28,7 @@ import {
 import '@xterm/xterm/css/xterm.css'
 import { untrack } from 'svelte'
 import { copyText } from '../../ui-controls/src/api'
-import { identifier, invoke, localDate, platform, samePath, waited } from '../../platform/src/api'
+import { identifier, invoke, localDate, platform, samePath, waited, whenQuiet } from '../../platform/src/api'
 import { notify } from '../../notify/src/api'
 import { eachAlone, owes } from '../../parting/src/api'
 import { BY_ID, shortcuts } from '../../shortcuts/src/api'
@@ -127,7 +127,7 @@ function commandOf(event: KeyboardEvent): string | null {
 async function typeReady(): Promise<void> {
   await Promise.race([
     document.fonts.load(`${shells.size}px ${monospace()}`).catch(() => undefined),
-    new Promise((settle) => setTimeout(settle, 1000)),
+    waited(1000),
   ])
 }
 class Session {
@@ -152,7 +152,7 @@ class Session {
   resumable = $state<string | null>(null)
   private readonly echo: LocalEcho | null
   offered = $state<string | null>(null)
-  private offerGoes: ReturnType<typeof setTimeout> | undefined
+  private readonly offerGoes = whenQuiet(() => (this.offered = null), OFFERED_FOR)
   private lastNotice = -Infinity
   private started = 0
   private opened = false
@@ -161,9 +161,8 @@ class Session {
   private outgoing: { data: string; binary: boolean }[] = []
   private sending = false
   private spawning: Promise<unknown> = Promise.resolve()
-  private resting: ReturnType<typeof setTimeout> | undefined
+  private readonly resting = whenQuiet(() => this.remember(), QUIET, FLOOD)
   private changed = false
-  private since = 0
   private drawn = false
   private measuredNow: () => void = () => undefined
   private readonly measured = new Promise<void>((go) => (this.measuredNow = go))
@@ -172,7 +171,7 @@ class Session {
   private replaying = false
   private behind: [Uint8Array, () => void][] | null = null
   private marks = false
-  private waitingIdle: ReturnType<typeof setTimeout> | undefined
+  private readonly waitingIdle = whenQuiet(() => void this.idle(), RESTING)
   private front = new Front(false)
   private asking: ReturnType<typeof setTimeout> | undefined
   private asked = 0
@@ -721,10 +720,10 @@ class Session {
   end() {
     clearTimeout(this.retrying)
     clearTimeout(this.relinkSlow)
-    clearTimeout(this.resting)
-    clearTimeout(this.waitingIdle)
+    this.resting.cancel()
+    this.waitingIdle.cancel()
     clearTimeout(this.asking)
-    clearTimeout(this.offerGoes)
+    this.offerGoes.cancel()
     this.unwatch()
     const place = this.place()
     if (this.online) {
@@ -739,7 +738,6 @@ class Session {
     this.shell = { is: 'closed', run: null }
     this.arrival.stop()
     marks.delete(this.tab.id)
-    clearTimeout(this.resting)
     this.watching.disconnect()
     this.echo?.dispose()
     this.term.dispose()
@@ -754,13 +752,11 @@ class Session {
       void invoke('remote_end', { host, key }).catch(() => undefined)
   }
   remember() {
-    clearTimeout(this.resting)
-    this.resting = undefined
+    this.resting.cancel()
     if (!this.changed || !this.settled || !shells.restoring) return
     const history = this.snapshot()
     if (!history) return
     this.changed = false
-    this.since = 0
     if (history.text) keepHistory(this.place(), history)
     else dropHistory(this.place(), null)
   }
@@ -794,10 +790,7 @@ class Session {
   private printed() {
     if (this.closed) return
     this.changed = true
-    const now = Date.now()
-    this.since ||= now
-    clearTimeout(this.resting)
-    this.resting = setTimeout(() => this.remember(), Math.min(QUIET, this.since + FLOOD - now))
+    this.resting()
   }
   private async start(): Promise<void> {
     if (this.closed) return
@@ -897,8 +890,7 @@ class Session {
         this.whole = true
         this.printed()
       })
-      clearTimeout(this.waitingIdle)
-      this.waitingIdle = setTimeout(() => void this.idle(), RESTING)
+      this.waitingIdle()
     } else if ('exit' in what) this.exitedWith(what.exit ?? -1)
     else if ('screen' in what) this.screen(what)
     else if ('size' in what) this.applied(what.size.cols, what.size.rows)
@@ -1186,13 +1178,12 @@ class Session {
     return true
   }
   private offer(url: string) {
-    clearTimeout(this.offerGoes)
     this.offered = url
-    this.offerGoes = setTimeout(() => (this.offered = null), OFFERED_FOR)
+    this.offerGoes()
   }
   openOffered() {
     const url = this.offered
-    clearTimeout(this.offerGoes)
+    this.offerGoes.cancel()
     this.offered = null
     if (url) window.open(url, '_blank', 'noopener')
     this.focus()
