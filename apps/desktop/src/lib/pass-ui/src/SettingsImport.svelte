@@ -66,6 +66,7 @@
   async function brought() {
     if (!imported) return
     busy = true
+    wrong = ''
     try {
       const { added } = await pass.importItems(imported, into)
       done = { added, skipped: imported.skipped }

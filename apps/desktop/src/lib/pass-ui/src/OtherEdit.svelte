@@ -1,8 +1,8 @@
 <script lang="ts">
   import { type Custom, type SshKey, type Wifi, WIFI_SECURITY } from '@orden/pass/types'
   import { canMakeSshKey, newSshKey, sshPublicOf } from '@orden/pass/ssh'
-  import { message } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
+  import { Doing } from './doing.svelte'
   import EditCard from './EditCard.svelte'
   import EditField from './EditField.svelte'
   import { FIELD_ICONS, securityLabel, type PassUi } from '../../pass-sync/src/api'
@@ -18,8 +18,7 @@
   /* eslint-enable prefer-const, @typescript-eslint/no-useless-default-assignment */
   const securities = $derived(WIFI_SECURITY.map((security) => ({ value: security, label: securityLabel(security) })))
   let canGenerate = $state(false)
-  let generating = $state(false)
-  let wrong = $state<string | null>(null)
+  const generating = new Doing()
   $effect(() => {
     if (content.kind !== 'ssh') return
     let current = true
@@ -30,20 +29,12 @@
       current = false
     }
   })
-  async function generate() {
+  async function generated() {
     if (content.kind !== 'ssh') return
-    generating = true
-    wrong = null
-    try {
-      const made = await newSshKey(content.title.trim().replace(/\s+/g, '-'))
-      content.privateKey = made.privateKey
-      content.publicKey = made.publicKey
-      oninput()
-    } catch (error) {
-      wrong = message(error, 'A key could not be made here.')
-    } finally {
-      generating = false
-    }
+    const made = await newSshKey(content.title.trim().replace(/\s+/g, '-'))
+    content.privateKey = made.privateKey
+    content.publicKey = made.publicKey
+    oninput()
   }
   function filledPublic() {
     if (content.kind !== 'ssh' || content.publicKey.trim() !== '') return
@@ -78,14 +69,14 @@
     <button
       class="orden-button is-quiet is-soft generate"
       type="button"
-      aria-busy={generating}
-      disabled={generating}
-      onclick={() => void generate()}
+      aria-busy={generating.busy}
+      disabled={generating.busy}
+      onclick={() => void generating.run(generated, 'A key could not be made here.')}
     >
       {content.privateKey.trim() === '' ? 'Generate key' : 'Generate a new key'}
     </button>
   {/if}
-  {#if wrong}<p class="pass-wrong" role="alert">{wrong}</p>{/if}
+  {#if generating.wrong}<p class="pass-wrong" role="alert">{generating.wrong}</p>{/if}
 {:else if content.kind === 'wifi'}
   <EditCard>
     <EditField label="Network name" icon={FIELD_ICONS.network} bind:value={content.ssid} {oninput} />
