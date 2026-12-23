@@ -1,1 +1,1 @@
-export { parseQuickAdd, parseTodo, type QuickFields, type TypedTodo } from './parse'
+export { parseTodo, type QuickFields, type TypedTodo } from './parse'

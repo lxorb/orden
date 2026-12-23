@@ -8,14 +8,15 @@ import { DE } from './de'
 import { EN, EN_US } from './en'
 import type { Grammar } from './grammar'
 import { repeatAt } from './repeat'
-import { askedTime, type Clock, clockedDay, clockOf, dayAt, timeAt, whenAt } from './when'
+import { askedTime, type Clock, clockedDay, clockOf, dayAt } from './when'
 import { bare, type Word, wordsOf } from './words'
 
-type ChipKind = 'when' | 'repeat' | 'priority' | 'tag' | 'assignee' | 'remind' | 'deadline' | 'duration'
-interface Chip {
-  kind: ChipKind
+interface Span {
   from: number
   to: number
+}
+interface Chip extends Span {
+  kind: 'when' | 'repeat' | 'priority' | 'tag' | 'deadline'
 }
 export interface QuickFields {
   due?: string
@@ -29,14 +30,16 @@ export interface QuickFields {
   deadlineTime?: string
   duration?: number
 }
-export interface QuickAdd {
-  text: string
-  fields: QuickFields
+export interface TypedTodo {
+  title: string
+  labels: string[]
+  start?: string
+  startTime?: string
+  deadline?: string
+  deadlineTime?: string
+  priority?: 0 | 1 | 2 | 3
+  repeat?: string
   chips: Chip[]
-}
-export interface QuickAddOptions {
-  keep?: readonly { from: number; to: number }[]
-  escaped?: readonly { from: number; to: number }[]
 }
 const GRAMMARS: Record<string, Grammar> = { en: EN, 'en-us': EN_US, de: DE }
 function grammarsFor(langs: readonly string[]): Grammar[] {
@@ -49,50 +52,29 @@ function grammarsFor(langs: readonly string[]): Grammar[] {
   return out
 }
 interface Found {
-  kind: ChipKind
+  kind: Chip['kind']
   at: number
   end: number
-  slots?: readonly string[]
+  slots: readonly string[]
   passed?: boolean
-  apply(into: QuickAdd): void
+  apply(into: TypedTodo): void
 }
 const TAG = new RegExp(String.raw`^[#@%](${TAG_NAME})$`, 'u')
 const isLabel = (name: string): boolean => name.length <= TODO_LIMITS.label
-const PERSON = /^\+([\p{L}][\p{L}\p{N}\-_.]*)$/u
 const PRIORITY = /^p([1-4])$/i
-function remindAt(words: readonly Word[], at: number, g: Grammar, clock: Clock): Found | null {
-  const first = words[at]
-  if (!first?.key.startsWith('!') || first.key.length < 2) return null
-  const before = /^!(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)(?:m|min))?$/.exec(first.key)
-  if (before && (before[1] ?? before[2] ?? before[3]) !== undefined) {
-    const minutes = Number(before[1] ?? 0) * 1440 + Number(before[2] ?? 0) * 60 + Number(before[3] ?? 0)
-    return {
-      kind: 'remind',
-      at,
-      end: at + 1,
-      apply: (into) => into.fields.remind.push({ before: minutes }),
-    }
-  }
-  const shown = [{ ...first, raw: first.raw.slice(1), key: first.key.slice(1) }, ...words.slice(at + 1)]
-  const when = whenAt(shown, 0, g, clock, true) ?? timeAt(shown, 0, g, true)
-  if (!when) return null
-  const end = at + when.end
+function deadline(at: number, end: number, day: string, time: string | undefined): Found {
   return {
-    kind: 'remind',
+    kind: 'deadline',
     at,
     end,
+    slots: ['deadline'],
     apply(into) {
-      if (when.day && when.time) into.fields.remind.push({ at: when.day, time: when.time })
-      else if (when.time) into.fields.remind.push({ time: when.time })
-      else if (when.day) into.fields.remind.push({ at: when.day, time: '09:00' })
+      into.deadline = day
+      if (time) into.deadlineTime = time
     },
   }
 }
-function dueBy(into: QuickAdd, day: string, time: string | undefined) {
-  into.fields.deadline = day
-  if (time) into.fields.deadlineTime = time
-}
-function deadlineAt(words: readonly Word[], at: number, g: Grammar, clock: Clock, todo: boolean): Found | null {
+function bracedAt(words: readonly Word[], at: number, g: Grammar, clock: Clock): Found | null {
   const first = words[at]
   if (!first?.raw.startsWith('{')) return null
   let close = at
@@ -105,207 +87,115 @@ function deadlineAt(words: readonly Word[], at: number, g: Grammar, clock: Clock
     return { ...word, raw, key: raw.toLowerCase().replace(/[,;]+$/u, '') }
   })
   const day = dayAt(inner, 0, g, clock, true)
-  const time = todo && day ? askedTime(inner, day.end, g) : null
-  if (!day?.day || (time ?? day).end !== inner.length) return null
-  const date = day.day
-  return { kind: 'deadline', at, end: close + 1, apply: (into) => dueBy(into, date, time?.time) }
+  const time = day && askedTime(inner, day.end, g)
+  if (!day || (time ?? day).end !== inner.length) return null
+  return deadline(at, close + 1, day.day, time?.time)
 }
-function durationAt(words: readonly Word[], at: number, g: Grammar): Found | null {
-  const lead = g.lasting.has(bare(words[at])) ? 1 : 0
-  if (!lead && !g.bareDuration) return null
-  let index = at + lead
-  let minutes = 0
-  let read = false
-  for (let part = 0; part < 2; part++) {
-    const key = words[index]?.key ?? ''
-    const glued = /^(?:(\d+(?:[.,]\d+)?)h)?(?:(\d+)(?:m|min)?)?$/.exec(key)
-    if (glued && key !== '' && (glued[1] !== undefined || /m(?:in)?$/.test(key))) {
-      minutes += Math.round(Number((glued[1] ?? '0').replace(',', '.')) * 60) + Number(glued[2] ?? 0)
-      read = true
-      index++
-      continue
-    }
-    const count = /^\d+(?:[.,]\d+)?$/.test(key)
-      ? Number(key.replace(',', '.'))
-      : (g.numbers[bare(words[index])] ?? null)
-    const unit = g.units[bare(words[index + 1])]
-    if (count === null || (unit !== 'minute' && unit !== 'hour')) break
-    minutes += Math.round(count * (unit === 'hour' ? 60 : 1))
-    read = true
-    index += 2
-  }
-  if (!read || minutes <= 0 || minutes > 1440 || (!lead && index - at < 2)) return null
-  return { kind: 'duration', at, end: index, apply: (into) => (into.fields.duration = minutes) }
-}
-function wordAt(words: readonly Word[], at: number): Found | null {
-  const raw = words[at]?.raw ?? ''
-  const key = words[at]?.key ?? ''
-  const tag = TAG.exec(raw.replace(/[,;.]+$/u, ''))
-  if (tag?.[1] && isLabel(tag[1])) {
-    const name = tag[1]
+function markAt(words: readonly Word[], at: number): Found | null {
+  const { raw = '', key = '' } = words[at] ?? {}
+  const name = TAG.exec(raw.replace(/[,;.]+$/u, ''))?.[1]
+  if (name && isLabel(name)) {
     return {
       kind: 'tag',
       at,
       end: at + 1,
-      apply: (into) => {
-        if (!into.fields.tags.includes(name)) into.fields.tags.push(name)
-      },
-    }
-  }
-  const person = PERSON.exec(raw.replace(/[,;]+$/u, ''))
-  if (person?.[1]) {
-    const name = person[1]
-    return { kind: 'assignee', at, end: at + 1, apply: (into) => (into.fields.assignee = name) }
-  }
-  const priority = PRIORITY.exec(key) ?? (key === '!!!' ? ['', '1'] : null)
-  if (priority?.[1]) {
-    const level = Number(priority[1]) as Priority
-    return { kind: 'priority', at, end: at + 1, apply: (into) => (into.fields.priority = level) }
-  }
-  return null
-}
-function foundAt(words: readonly Word[], at: number, g: Grammar, clock: Clock, todo: boolean): Found | null {
-  const marked = wordAt(words, at) ?? remindAt(words, at, g, clock) ?? deadlineAt(words, at, g, clock, todo)
-  if (marked) return marked
-  const repeat = repeatAt(words, at, g, clock)
-  if (repeat) {
-    const text = ruleText(repeat.rule)
-    const { rule, first } = repeat
-    const said = todo && !repeat.time ? askedTime(words, repeat.end, g) : null
-    const time = repeat.time ?? said?.time
-    return {
-      kind: 'repeat',
-      at,
-      end: said?.end ?? repeat.end,
-      slots: ['repeat'],
+      slots: [`tag ${at}`],
       apply(into) {
-        into.fields.recurrence = text
-        if (time && into.fields.time === undefined) into.fields.time = time
-        if (into.fields.due === undefined || first) {
-          const from = first ?? clock.today
-          const since = todo && from < clock.today ? clock.today : from
-          const due = nextDate(rule, from, addDays(since, -1)) ?? since
-          const at = into.fields.time
-          const gone = !first && due === clock.today && at !== undefined && !ahead(at, clock)
-          into.fields.due = gone ? (nextDate(rule, addDays(due, 1), due) ?? due) : due
-        }
+        if (!into.labels.includes(name)) into.labels.push(name)
       },
     }
   }
-  const duration = durationAt(words, at, g)
-  if (duration) return duration
-  const when = todo ? clockedDay(words, at, g, clock) : whenAt(words, at, g, clock)
-  if (!when) return null
-  const { day, time } = when
-  if (day && (todo || !time) && g.deadlineWords.has(bare(words[at]))) {
-    return {
-      kind: 'deadline',
-      at,
-      end: when.end,
-      apply: (into) => dueBy(into, day, time),
-    }
+  const level = key === '!!!' ? '1' : PRIORITY.exec(key)?.[1]
+  if (!level) return null
+  const priority = (4 - Number(level)) as 0 | 1 | 2 | 3
+  return { kind: 'priority', at, end: at + 1, slots: ['priority'], apply: (into) => (into.priority = priority) }
+}
+function repeatsAt(words: readonly Word[], at: number, g: Grammar, clock: Clock): Found | null {
+  const repeat = repeatAt(words, at, g, clock)
+  if (!repeat) return null
+  const { rule, first } = repeat
+  const said = repeat.time ? null : askedTime(words, repeat.end, g)
+  const time = repeat.time ?? said?.time
+  return {
+    kind: 'repeat',
+    at,
+    end: said?.end ?? repeat.end,
+    slots: ['repeat'],
+    apply(into) {
+      into.repeat = ruleText(rule)
+      if (time) into.startTime ??= time
+      if (into.start !== undefined && !first) return
+      const from = first ?? clock.today
+      const since = from < clock.today ? clock.today : from
+      const start = nextDate(rule, from, addDays(since, -1)) ?? since
+      const gone = !first && start === clock.today && into.startTime !== undefined && !ahead(into.startTime, clock)
+      into.start = gone ? (nextDate(rule, addDays(start, 1), start) ?? start) : start
+    },
   }
+}
+function foundAt(words: readonly Word[], at: number, g: Grammar, clock: Clock): Found | null {
+  const marked = markAt(words, at) ?? bracedAt(words, at, g, clock) ?? repeatsAt(words, at, g, clock)
+  if (marked) return marked
+  const when = clockedDay(words, at, g, clock)
+  if (!when) return null
+  const { day, time, end } = when
+  if (g.deadlineWords.has(bare(words[at]))) return deadline(at, end, day, time)
   return {
     kind: 'when',
     at,
-    end: when.end,
-    passed: todo && day !== undefined && day < clock.today,
-    slots: [...(day ? ['day'] : []), ...(time ? ['time'] : [])],
+    end,
+    passed: day < clock.today,
+    slots: ['day', ...(time ? ['time'] : [])],
     apply(into) {
-      if (day) into.fields.due = day
-      if (time) into.fields.time = time
+      into.start = day
+      if (time) into.startTime = time
     },
   }
 }
 const ahead = (time: string, clock: Clock): boolean =>
   Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) > clock.minutes
-const kept = (keep: readonly { from: number; to: number }[], from: number, to: number): boolean =>
-  keep.some((span) => span.from < to && span.to > from)
-const slotsOf = (one: Found): readonly string[] => one.slots ?? [one.kind]
-const MANY = new Set<string>(['tag', 'remind'])
 function standing(found: readonly Found[]): Found[] {
   const last = new Map<string, Found>()
-  for (const one of found) for (const slot of slotsOf(one)) last.set(slot, one)
-  return found.filter((one) => MANY.has(one.kind) || slotsOf(one).some((slot) => last.get(slot) === one))
+  for (const one of found) for (const slot of one.slots) last.set(slot, one)
+  return found.filter((one) => one.slots.some((slot) => last.get(slot) === one))
 }
-export function parseQuickAdd(
+export function parseTodo(
   text: string,
   langs: readonly string[],
   now: Date,
-  options: QuickAddOptions = {},
-): QuickAdd {
-  return scan(text, langs, now, options, false)
-}
-export interface TypedTodo {
-  title: string
-  labels: string[]
-  start?: string
-  startTime?: string
-  deadline?: string
-  deadlineTime?: string
-  priority?: 0 | 1 | 2 | 3
-  repeat?: string
-  chips: Chip[]
-}
-const TODO_KINDS = new Set<ChipKind>(['tag', 'priority', 'when', 'deadline', 'repeat'])
-export function parseTodo(text: string, langs: readonly string[], now: Date, options: QuickAddOptions = {}): TypedTodo {
-  const { text: title, fields, chips } = scan(text, langs, now, options, true)
-  const out: TypedTodo = { title, labels: fields.tags, chips }
-  if (fields.due !== undefined) out.start = fields.due
-  if (fields.time !== undefined) out.startTime = fields.time
-  if (fields.recurrence !== undefined) out.repeat = fields.recurrence
-  if (fields.deadline !== undefined) out.deadline = fields.deadline
-  if (fields.deadlineTime !== undefined) out.deadlineTime = fields.deadlineTime
-  if (fields.priority !== undefined) out.priority = (4 - fields.priority) as 0 | 1 | 2 | 3
-  return out
-}
-function scan(text: string, langs: readonly string[], now: Date, options: QuickAddOptions, todo: boolean): QuickAdd {
+  { keep = [], escaped = [] }: { keep?: readonly Span[]; escaped?: readonly Span[] } = {},
+): TypedTodo {
   const words = wordsOf(text)
   const grammars = grammarsFor(langs)
   const clock = clockOf(now)
-  const escaped = options.escaped ?? []
-  const keep = [...(options.keep ?? []), ...escaped]
+  const kept = [...keep, ...escaped]
+  const spanOf = ({ at, end }: { at: number; end: number }): Span => ({
+    from: words[at]?.from ?? 0,
+    to: words[end - 1]?.to ?? 0,
+  })
   const found: Found[] = []
   for (let at = 0; at < words.length;) {
     let best: Found | null = null
     for (const g of grammars) {
-      const one = foundAt(words, at, g, clock, todo)
+      const one = foundAt(words, at, g, clock)
       if (one && (!best || one.end > best.end)) best = one
     }
-    const from = words[at]?.from ?? 0
-    const to = words[(best?.end ?? at + 1) - 1]?.to ?? from
-    if (best && !kept(keep, from, to)) {
-      if (!best.passed && (!todo || TODO_KINDS.has(best.kind))) found.push(best)
+    const span = best && spanOf(best)
+    if (best && span && !kept.some((one) => one.from < span.to && one.to > span.from)) {
+      if (!best.passed) found.push(best)
       at = best.end
     } else {
       at++
     }
   }
   const chosen = standing(found)
-  const result: QuickAdd = { text: '', fields: { tags: [], remind: [] }, chips: [] }
-  for (const one of chosen) if (one.kind !== 'repeat') one.apply(result)
-  for (const one of chosen) if (one.kind === 'repeat') one.apply(result)
-  const { time } = result.fields
-  if (time && result.fields.due === undefined) {
-    result.fields.due = ahead(time, clock) ? clock.today : addDays(clock.today, 1)
-  }
-  result.chips = chosen.map((one) => ({
-    kind: one.kind,
-    from: words[one.at]?.from ?? 0,
-    to: words[one.end - 1]?.to ?? 0,
-  }))
-  result.text = wordsLeft(text, result.chips)
-  const notTags = new Set(escapedTags(text, escaped))
-  for (const tag of tagsIn(result.text)) {
-    if (isLabel(tag) && !notTags.has(tag) && !result.fields.tags.includes(tag)) result.fields.tags.push(tag)
-  }
-  return result
-}
-function escapedTags(text: string, escaped: readonly { from: number }[]): string[] {
-  const out: string[] = []
-  for (const { from } of escaped) {
-    const name = ESCAPED_TAG.exec(text.slice(from))?.[1]
-    if (name) out.push(name)
+  const chips = chosen.map((one) => ({ kind: one.kind, ...spanOf(one) }))
+  const out: TypedTodo = { title: wordsLeft(text, chips), labels: [], chips }
+  for (const one of chosen) if (one.kind !== 'repeat') one.apply(out)
+  for (const one of chosen) if (one.kind === 'repeat') one.apply(out)
+  const notTags = new Set(escaped.map(({ from }) => ESCAPED_TAG.exec(text.slice(from))?.[1]))
+  for (const tag of tagsIn(out.title)) {
+    if (isLabel(tag) && !notTags.has(tag) && !out.labels.includes(tag)) out.labels.push(tag)
   }
   return out
 }

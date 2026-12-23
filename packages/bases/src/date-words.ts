@@ -1,62 +1,18 @@
 import { civil, isoOf, todayOf } from './dates'
+import { DAYS_DE, DAYS_EN, MONTHS_DE, MONTHS_EN } from './day-names'
 
 export interface DateWordOptions {
   lang?: string
   today?: string
 }
 const quote = (text: string) => JSON.stringify(text)
-const DAYS: Record<string, number> = {
-  monday: 1,
-  mon: 1,
-  montag: 1,
-  mo: 1,
-  tuesday: 2,
-  tue: 2,
-  tues: 2,
-  dienstag: 2,
-  di: 2,
-  wednesday: 3,
-  wed: 3,
-  mittwoch: 3,
-  mi: 3,
-  thursday: 4,
-  thu: 4,
-  thurs: 4,
-  donnerstag: 4,
-  do: 4,
-  friday: 5,
-  fri: 5,
-  freitag: 5,
-  fr: 5,
-  saturday: 6,
-  sat: 6,
-  samstag: 6,
-  sa: 6,
-  sunday: 7,
-  sun: 7,
-  sonntag: 7,
-  so: 7,
-}
-const MONTHS: Record<string, number> = {}
-;[
-  ['january', 'jan', 'januar', 'jän'],
-  ['february', 'feb', 'februar'],
-  ['march', 'mar', 'märz', 'mär', 'maerz'],
-  ['april', 'apr'],
-  ['may', 'mai'],
-  ['june', 'jun', 'juni'],
-  ['july', 'jul', 'juli'],
-  ['august', 'aug'],
-  ['september', 'sep', 'sept'],
-  ['october', 'oct', 'oktober', 'okt'],
-  ['november', 'nov'],
-  ['december', 'dec', 'dezember', 'dez'],
-].forEach((names, at) => names.forEach((name) => (MONTHS[name] = at + 1)))
+const DAYS = { ...DAYS_EN, ...DAYS_DE }
+const MONTHS = { ...MONTHS_EN, ...MONTHS_DE }
 const TODAY = new Set(['today', 'tod', 'heute'])
 const TOMORROW = new Set(['tomorrow', 'tmr', 'tom', 'morgen'])
 const YESTERDAY = new Set(['yesterday', 'gestern'])
 export function weekdayFrom(day: number, fromToday: boolean): string {
-  const ahead = `(${day} - number(today().format("E")) + 7) % 7`
+  const ahead = `(${day || 7} - number(today().format("E")) + 7) % 7`
   return fromToday ? `today() + duration((${ahead}) + "d")` : `today() + duration(((${ahead}) || 7) + "d")`
 }
 function spanOf(count: string, unit: string): { text: string; clock: boolean } | null {

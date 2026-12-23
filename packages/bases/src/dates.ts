@@ -151,7 +151,7 @@ const MONTHS = [
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 export const monthName = (month: number): string => MONTHS[month - 1] ?? ''
 export const weekdayName = (day: number): string => WEEKDAYS[day] ?? ''
-function ordinal(value: number): string {
+export function ordinal(value: number): string {
   const tens = value % 100
   if (tens >= 11 && tens <= 13) return `${value}th`
   return `${value}${['th', 'st', 'nd', 'rd'][value % 10] ?? 'th'}`
