@@ -410,6 +410,15 @@ vi.mock('../src/lib/settings/src/declarations', () => ({
         get: () => rows.accent,
         set: (value: string) => (rows.accent = value),
       },
+      {
+        kind: 'segmented',
+        key: 'appearance.mode',
+        label: 'Mode',
+        hint: '',
+        options: [{ value: 'light' }, { value: 'dark' }],
+        get: () => 'light',
+        set: () => undefined,
+      },
       ...['en', 'de'].map((member) => ({
         kind: 'switch',
         key: 'spelling.languages',
@@ -1197,7 +1206,12 @@ describe('what an agent draws or reads besides', () => {
   test('a setting is read and written by its name in the settings file; one it cannot be is refused before anybody is asked', async () => {
     const setting = (key: string) => resultOf('read_setting', { key })
     expect(await setting('appearance.accent')).toMatchObject({ value: 'violet', choices: ['violet', 'blue'] })
-    expect(await setting('appearance')).toMatchObject({ settings: [{ key: 'appearance.accent', value: 'violet' }] })
+    expect(await setting('appearance')).toMatchObject({
+      settings: [
+        { key: 'appearance.accent', value: 'violet' },
+        { key: 'appearance.mode', value: 'light' },
+      ],
+    })
     for (const [key, value] of [
       ['appearance.accent', 'orange'],
       ['scheme', 'purple'],

@@ -1,119 +1,24 @@
 import type { AgentAnswer } from '../../automation/src/api'
-import { ACCENTS, theme } from '../../theme/src/api'
-import { LINE_HEIGHTS, modes, WIDTHS } from '../../modes/src/api'
 import { type Field, settingDeclarations, settingSchema } from '../../settings/src/api'
 import { permitted, type Call, done, need, Refused } from '../../agent-verbs/src/api'
 
 interface Setting {
   about: string
-  read: (call: Call) => unknown
-  write: (value: unknown, call: Call) => Change | Promise<Change>
+  read: () => unknown
+  write: (value: unknown) => () => void
   choices?: readonly string[]
 }
-type Change = () => unknown
-function oneOf<T extends string>(value: unknown, choices: readonly T[], name: string): T {
-  const found = choices.find((one) => one === value)
-  if (found === undefined) throw new Refused('bad_arguments', `${name} is one of ${choices.join(', ')}`)
-  return found
-}
-function isOn(value: unknown, name: string): boolean {
-  if (typeof value === 'boolean') return value
-  throw new Refused('bad_arguments', `${name} is true or false`)
-}
-function numberIn(value: unknown, choices: readonly number[], name: string): number {
-  const said = Number(value)
-  const found = choices.find((one) => Math.abs(one - said) < 1e-9)
-  if (found === undefined) throw new Refused('bad_arguments', `${name} is one of ${choices.join(', ')}`)
-  return found
-}
-function toggled(read: () => boolean, toggle: () => void, about: string): Setting {
-  return {
-    about,
-    read,
-    write: (value, call) => {
-      const wanted = isOn(value, need(call, 'key'))
-      return () => {
-        if (read() !== wanted) toggle()
-      }
-    },
-  }
-}
-const SETTINGS: Record<string, Setting> = {
-  theme: {
-    about: 'the theme, by id',
-    get choices() {
-      return theme.all.map((one) => one.id)
-    },
-    read: () => theme.id,
-    write: (value) => {
-      const id = oneOf(
-        value,
-        theme.all.map((one) => one.id),
-        'theme',
-      )
-      return () => theme.select(id)
-    },
-  },
-  scheme: {
-    about: 'light, dark or system',
-    read: () => theme.scheme,
-    write: (value) => {
-      const choice = oneOf(value, ['light', 'dark', 'system'] as const, 'scheme')
-      return () => theme.setScheme(choice)
-    },
-  },
-  accent: {
-    about: 'the accent colour, by name',
-    read: () => theme.accent,
-    write: (value) => {
-      const id = oneOf(
-        value,
-        ACCENTS.map((one) => one.id),
-        'accent',
-      )
-      return () => theme.setAccent(id)
-    },
-  },
-  spellcheck: toggled(
-    () => modes.spellcheck,
-    () => modes.toggle('spellcheck'),
-    'whether spelling is checked',
-  ),
-  line_numbers: toggled(
-    () => modes.lineNumbers,
-    () => modes.toggle('lineNumbers'),
-    'line numbers in code blocks',
-  ),
-  close_brackets: toggled(
-    () => modes.closeBrackets,
-    () => modes.toggle('closeBrackets'),
-    'whether a bracket typed is closed',
-  ),
-  vim: {
-    about: 'vim keys in the editor',
-    read: () => modes.vim,
-    write: (value) => {
-      const on = isOn(value, 'vim')
-      return () => modes.set('vim', on)
-    },
-  },
-  width: {
-    about: 'how wide a line of a note is, in characters',
-    read: () => modes.width,
-    write: (value) => {
-      const width = numberIn(value, WIDTHS, 'width')
-      return () => modes.set('width', width)
-    },
-  },
-  line_height: {
-    about: 'the space between lines',
-    read: () => modes.lineHeight,
-    write: (value) => {
-      const height = numberIn(value, LINE_HEIGHTS, 'line_height')
-      return () => modes.set('lineHeight', height)
-    },
-  },
-}
+const SHORT = new Map([
+  ['theme', 'appearance.style'],
+  ['scheme', 'appearance.mode'],
+  ['accent', 'appearance.accent'],
+  ['spellcheck', 'spelling.check'],
+  ['line_numbers', 'editor.codeLineNumbers'],
+  ['close_brackets', 'editor.closeBrackets'],
+  ['vim', 'shortcuts.vim'],
+  ['width', 'editor.lineWidth'],
+  ['line_height', 'editor.lineSpacing'],
+])
 async function rows(): Promise<Field[]> {
   const { declarations } = await settingDeclarations()
   return declarations()
@@ -164,17 +69,19 @@ function put(field: Field, value: unknown): void {
 }
 async function settingOf(call: Call): Promise<{ key: string; setting: Setting }> {
   const key = need(call, 'key')
-  const setting =
-    (Object.hasOwn(SETTINGS, key) ? SETTINGS[key] : undefined) ?? (await declaredSetting(key, await rows()))
+  const setting = await declaredSetting(SHORT.get(key) ?? key, await rows())
   if (!setting) {
     throw new Refused(
       'no_such_setting',
-      `${key} is no setting: name one as the settings file does (appearance.accent), list a pane's with its name (appearance, editor, general), or use ${Object.keys(SETTINGS).join(', ')}`,
+      `${key} is no setting: name one as the settings file does (appearance.accent), list a pane's with its name (appearance, editor, general), or use ${[...SHORT.keys()].join(', ')}`,
     )
   }
   return { key, setting }
 }
-async function paneOf(prefix: string, call: Call): Promise<AgentAnswer | null> {
+function shown(key: string, { read, about, choices }: Setting) {
+  return { key, value: read(), about, ...(choices ? { choices } : {}) }
+}
+async function paneOf(prefix: string): Promise<AgentAnswer | null> {
   const all = await rows()
   const keys = [...new Set(all.map((one) => one.key ?? '').filter((one) => one.startsWith(`${prefix}.`)))]
   if (!keys.length) return null
@@ -182,37 +89,27 @@ async function paneOf(prefix: string, call: Call): Promise<AgentAnswer | null> {
   for (const key of keys.sort()) {
     const setting = await declaredSetting(key, all)
     if (!setting) continue
-    listed.push({
-      key,
-      value: await setting.read(call),
-      about: setting.about,
-      ...(setting.choices ? { choices: setting.choices } : {}),
-    })
+    listed.push(shown(key, setting))
   }
   return done({ pane: prefix, settings: listed })
 }
 export async function readSetting(call: Call): Promise<AgentAnswer> {
   const named = need(call, 'key')
-  if (!named.includes('.') && !Object.hasOwn(SETTINGS, named)) {
-    const pane = await paneOf(named, call)
+  if (!named.includes('.') && !SHORT.has(named)) {
+    const pane = await paneOf(named)
     if (pane) return pane
   }
   const { key, setting } = await settingOf(call)
-  return done({
-    key,
-    value: await setting.read(call),
-    about: setting.about,
-    ...(setting.choices ? { choices: setting.choices } : {}),
-  })
+  return done(shown(key, setting))
 }
 export async function writeSetting(call: Call): Promise<AgentAnswer> {
   const { key, setting } = await settingOf(call)
   if (!('value' in call.args)) throw new Refused('bad_arguments', 'say the value')
   const value = call.args.value
-  const was = await setting.read(call)
+  const was = setting.read()
   if (JSON.stringify(was) === JSON.stringify(value)) return done({ key, value, changed: false })
-  const change = await setting.write(value, call)
+  const change = setting.write(value)
   await permitted(call, 'settings', `Change ${key} to ${JSON.stringify(value)}`)
-  await change()
-  return done({ key, value: await setting.read(call), changed: true })
+  change()
+  return done({ key, value: setting.read(), changed: true })
 }
