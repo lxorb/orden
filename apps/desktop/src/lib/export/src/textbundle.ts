@@ -34,6 +34,3 @@ export function bundleFiles(source: string, pictures: readonly Picture[], option
 function addressOf(name: string): string {
   return name.replace(/[%#?]/g, (one) => `%${one.charCodeAt(0).toString(16).toUpperCase()}`)
 }
-export function packEntries(bundle: string, files: readonly Entry[]): Entry[] {
-  return files.map((file) => ({ ...file, path: `${bundle}/${file.path}` }))
-}

@@ -5,6 +5,7 @@ import {
   folderOf,
   nameOf,
   invoke,
+  isDesktop,
   isMobile,
   isNative,
   joinPath,
@@ -23,7 +24,7 @@ export type Payload =
   | { pieces: Blob }
   | {
       files: readonly { path: string; body: string | Uint8Array }[]
-      folder: boolean
+      pack?: string
       relink?: (landed: ReadonlyMap<string, string>) => string | Uint8Array
     }
 const EXPORTS = 'Exports'
@@ -58,7 +59,7 @@ async function bodyOf(payload: Single): Promise<string | Uint8Array> {
   return 'text' in payload ? payload.text : payload.bytes
 }
 async function writeFiles(target: string, payload: Files): Promise<void> {
-  if (payload.folder) {
+  if (payload.pack) {
     for (const file of payload.files) {
       if (insideFolder(file.path)) await writeFile(joinPath(target, file.path), file.body)
     }
@@ -81,28 +82,25 @@ async function writeFiles(target: string, payload: Files): Promise<void> {
 async function saveOnPhone(file: string, payload: Payload): Promise<string | null> {
   const folder = joinPath(await invoke<string>('spaces_root'), EXPORTS)
   const path = joinPath(folder, file)
-  const files = 'files' in payload ? payload : null
   return asked(async () => {
     await invoke('create_folder', { path: folder })
-    const target = files?.folder
-      ? await invoke<string>('fresh_folder', { path })
-      : await writeFresh(path, bytesOf('files' in payload ? (payload.files[0]?.body ?? '') : await bodyOf(payload)))
+    const body = 'files' in payload ? (payload.files[0]?.body ?? '') : await bodyOf(payload)
+    const target = await writeFresh(path, bytesOf(body))
     downloadStarted(nameOf(target))
-    if (files) await writeFiles(target, files)
+    if ('files' in payload) await writeFiles(target, payload)
     return target
   })
 }
+const zipped = (files: Files['files'], under = '') =>
+  zipOf(files.filter((one) => insideFolder(one.path)).map((one) => ({ ...one, path: under + one.path })))
 async function packed(file: string, payload: Payload): Promise<{ name: string; blob: Blob }> {
   if ('pieces' in payload) return { name: file, blob: payload.pieces }
   if (!('files' in payload)) {
     const body = 'text' in payload ? payload.text : payload.bytes.slice()
     return { name: file, blob: new Blob([body], { type: payload.mime }) }
   }
-  const name = payload.folder ? `${file}.zip` : `${stemOf(file)}.zip`
-  const entries = payload.files
-    .filter((one) => insideFolder(one.path))
-    .map((one) => ({ path: payload.folder ? `${file}/${one.path}` : one.path, body: one.body }))
-  return { name, blob: new Blob([(await zipOf(entries)).slice()], { type: 'application/zip' }) }
+  const bytes = await zipped(payload.files)
+  return { name: `${stemOf(file)}.zip`, blob: new Blob([bytes.slice()], { type: 'application/zip' }) }
 }
 export async function deliver(
   name: string,
@@ -112,6 +110,10 @@ export async function deliver(
   answer: DialogAnswer | undefined,
 ): Promise<string | null> {
   const file = fileNameFor(name, extension)
+  if (!isDesktop && 'files' in payload && payload.pack) {
+    const bytes = await zipped(payload.files, `${file}/`)
+    return deliver(name, payload.pack, label, { bytes, mime: 'application/octet-stream' }, answer)
+  }
   if (!isNative || handsOut()) {
     const { name: whole, blob } = await packed(file, payload)
     if (!isNative) return giveOut(whole, blob)

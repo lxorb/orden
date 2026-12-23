@@ -111,7 +111,6 @@ describe('a note with files beside it', () => {
           { path: 'Trip.md', body: note },
           { path: 'assets/image.png', body: picture },
         ],
-        folder: false,
       },
       undefined,
     )
@@ -131,7 +130,6 @@ describe('a note with files beside it', () => {
           { path: 'Trip.md', body: note },
           { path: 'assets/image.png', body: picture },
         ],
-        folder: false,
         relink: (landed) => note.replace('assets/image.png', landed.get('assets/image.png') ?? ''),
       },
       undefined,
@@ -153,7 +151,6 @@ describe('a note with files beside it', () => {
           { path: 'Trip.png', body: page(1) },
           { path: 'Trip 2.png', body: page(2) },
         ],
-        folder: false,
       },
       undefined,
     )

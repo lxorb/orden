@@ -12,7 +12,6 @@ vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     calls.push({ command, args })
     if (command === 'spaces_root') return Promise.resolve('/phone/spaces')
-    if (command === 'fresh_folder') return Promise.resolve(`${String(args.path)} 2`)
     if (command === 'look_note') return Promise.resolve({ kind: 'unread' })
     if (typeof args.fresh === 'string') return Promise.resolve('Trip 2.md')
     return Promise.resolve(undefined)
@@ -62,7 +61,6 @@ describe('an export on a phone', () => {
           { path: 'Trip 2.png', body: new Uint8Array([2]) },
           { path: '../away.png', body: new Uint8Array([3]) },
         ],
-        folder: false,
       },
       undefined,
     )
@@ -85,10 +83,22 @@ describe('an export on a phone', () => {
     expect(writes().map((one) => one.args)).toEqual([
       { path: wanted, fresh: wanted, taken: 'next', bytes: new TextEncoder().encode('# Trip') },
     ])
-    calls.length = 0
-    const files = [{ path: 'Trip.md', body: '# Trip' }]
-    const target = await deliver('Trip', '', 'Folder', { files, folder: true }, undefined)
-    expect(writes().map((one) => one.args.path)).toEqual([`${String(target)}/Trip.md`])
-    expect(target).toMatch(/ 2$/)
+  })
+  test('a bundle goes out as one pack whose only top entry is the bundle, and is kept as that pack where nothing takes it', async () => {
+    const files = [
+      { path: 'text.md', body: '# Trip' },
+      { path: 'assets/a.png', body: new Uint8Array([1, 2]) },
+    ]
+    const sent = () => deliver('Trip', 'textbundle', 'TextBundle', { files, pack: 'textpack' }, undefined)
+    expect(await sent()).toBe('Trip.textpack')
+    const bytes = new Uint8Array(await (handed[0]?.blob ?? new Blob()).arrayBuffer())
+    const { default: JSZip } = await import('jszip')
+    const zip = await JSZip.loadAsync(bytes)
+    expect(zip.file(/./).map((one) => one.name)).toEqual(['Trip.textbundle/text.md', 'Trip.textbundle/assets/a.png'])
+    expect(await zip.file('Trip.textbundle/assets/a.png')?.async('array')).toEqual([1, 2])
+    expect(writes()).toEqual([])
+    answer = null
+    await sent()
+    expect(writes().map((one) => one.args.path)).toEqual(['/phone/spaces/Exports/Trip.textpack'])
   })
 })

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { CORPUS } from './corpus.fixture'
 import { documentOf, picturesIn } from './document'
 import type { Picture } from './pictures'
-import { bundleFiles, packEntries } from './textbundle'
+import { bundleFiles } from './textbundle'
 import { zipOf } from '../../files-out/src/api'
 
 const PICTURES: Picture[] = [
@@ -62,26 +62,6 @@ describe('a TextBundle', () => {
   })
   test('a bundle of a note with no pictures is two files', () => {
     expect(bundleFiles('Just words.\n', []).map((one) => one.path)).toEqual(['info.json', 'text.md'])
-  })
-})
-describe('a TextPack', () => {
-  test('is one zip whose only top-level entry is the bundle folder', async () => {
-    const entries = packEntries('Export corpus.textbundle', files)
-    expect(entries.map((one) => one.path)).toEqual([
-      'Export corpus.textbundle/info.json',
-      'Export corpus.textbundle/text.md',
-      'Export corpus.textbundle/assets/pic.png',
-      'Export corpus.textbundle/assets/remote.jpg',
-    ])
-    const zip = await JSZip.loadAsync(await zipOf(entries))
-    const tops = new Set(Object.keys(zip.files).map((path) => path.split('/')[0]))
-    expect([...tops]).toEqual(['Export corpus.textbundle'])
-  })
-  test('unzips to the very files the bundle held', async () => {
-    const zip = await JSZip.loadAsync(await zipOf(packEntries('N.textbundle', files)))
-    const picture = await zip.file('N.textbundle/assets/pic.png')?.async('uint8array')
-    expect([...(picture ?? [])]).toEqual([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])
-    expect(await zip.file('N.textbundle/text.md')?.async('string')).toBe(text())
   })
 })
 describe('the zip the packages are built with', () => {

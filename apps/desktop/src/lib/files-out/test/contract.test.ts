@@ -192,7 +192,7 @@ test('an export of several files leaves the browser as one zip that holds each o
     { path: 'Trip.png', body: new Uint8Array([1]) },
     { path: 'Trip 2.png', body: new Uint8Array([2]) },
   ]
-  expect(await deliver('Trip', 'png', 'PNG', { files, folder: false }, undefined)).toBe('Trip.zip')
+  expect(await deliver('Trip', 'png', 'PNG', { files }, undefined)).toBe('Trip.zip')
   const { default: JSZip } = await import('jszip')
   const zip = await JSZip.loadAsync(await (given.pop()?.blob ?? new Blob()).arrayBuffer())
   expect(Object.keys(zip.files)).toEqual(['Trip.png', 'Trip 2.png'])

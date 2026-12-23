@@ -18,7 +18,6 @@ import {
   withKeptPictures,
   writtenPdf,
   printingInstead,
-  zipOf,
 } from '../../files-out/src/api'
 import { DEFAULT_PAGE_SETUP, type DialogAnswer } from '@orden/contracts'
 import { nameOf, invoke, isDesktop, isKeptPicture } from '../../platform/src/api'
@@ -27,7 +26,7 @@ import { type Exportable, EXPORT_FORMATS, EXPORT_VARIANTS, extensionFor, TEXTPAC
 import { toMarkdown } from './markdown'
 import { isRemote, type Picture, readPictures, sourcesIn } from './pictures'
 import { toPlainText } from './text'
-import { bundleFiles, packEntries } from './textbundle'
+import { bundleFiles } from './textbundle'
 import { attachmentsMissing, busy } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type PdfPreview, previewOf } from './pdf-preview'
@@ -109,7 +108,7 @@ async function exportPicture(
   if (pages.length === 1) return deliver(note.name, id, labelFor(id), { bytes: first, mime }, answer)
   const file = fileNameFor(note.name, id)
   const files = pages.map((bytes, at) => ({ path: numbered(file, at + 1), body: bytes }))
-  return deliver(note.name, id, labelFor(id), { files, folder: false }, answer)
+  return deliver(note.name, id, labelFor(id), { files }, answer)
 }
 export async function notePng(note: Note, options: RunOptions, width: number): Promise<Uint8Array | null> {
   const html = await pageOf(note, options, await picturesFor(note, { ...options, missing: new Set() }, true))
@@ -131,12 +130,7 @@ async function picturesFor(note: Note, options: Running, whole: boolean): Promis
 async function exportBundle(note: Note, options: Running, answer: DialogAnswer | undefined): Promise<string | null> {
   const pictures = await picturesFor(note, options, false)
   const files = bundleFiles(note.source, pictures, options.link ? { link: options.link } : {})
-  if (isDesktop) {
-    return deliver(note.name, 'textbundle', labelFor('textbundle'), { files, folder: true }, answer)
-  }
-  const bundle = fileNameFor(note.name, 'textbundle')
-  const bytes = await zipOf(packEntries(bundle, files))
-  return deliver(note.name, TEXTPACK, labelFor('textbundle'), { bytes, mime: 'application/octet-stream' }, answer)
+  return deliver(note.name, 'textbundle', labelFor('textbundle'), { files, pack: TEXTPACK }, answer)
 }
 async function exportMarkdownWithPictures(
   note: Note,
@@ -156,7 +150,7 @@ async function exportMarkdownWithPictures(
     return besideOf(moved)[0]?.body ?? ''
   }
   const files = besideOf(pictures)
-  return deliver(note.name, 'md', labelFor('md-assets'), { files, folder: false, relink }, answer)
+  return deliver(note.name, 'md', labelFor('md-assets'), { files, relink }, answer)
 }
 type OneFile = Exclude<Exportable, 'pdf' | 'jpg' | 'png' | 'textbundle' | 'md-assets'>
 async function payloadFor(id: OneFile, note: Note, options: Running): Promise<Payload> {
