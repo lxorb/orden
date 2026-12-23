@@ -1,7 +1,7 @@
+import type { SyncSignIn } from '@orden/contracts'
 import '../../sync-ports'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { signedIn } from '../../../../test/signed-in'
-import type { SignIn } from '../../accounts/src/client'
 import { memoryStorage } from '../../../../test/disk'
 
 const forgotten = vi.hoisted(() => [] as string[])
@@ -157,7 +157,7 @@ describe("a device's name", () => {
     expect(await later.of('u1', 'd1')).toBe('Laptop')
   })
   test('is asked only for the account signed in, again once another is, and never with no sign-in', async () => {
-    const who = { id: 'u1', signIn: signedIn('t1') as SignIn | null }
+    const who = { id: 'u1', signIn: signedIn('t1') as SyncSignIn | null }
     const names = new DeviceNames(
       () => who.id,
       () => who.signIn,

@@ -65,6 +65,7 @@ vi.mock('../../platform/src/tauri', () => ({
   },
   joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
   isNative: false,
+  platform: () => 'linux',
 }))
 const came: string[] = []
 const described: [string, unknown][] = []

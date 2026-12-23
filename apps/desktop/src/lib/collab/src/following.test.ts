@@ -9,7 +9,6 @@ import * as Y from 'yjs'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import { elapse } from '../../../../test/effects/settle'
 import { SignIn } from '../../accounts/src/client'
-import { signedIn } from '../../../../test/signed-in'
 import type { SyncSignIn } from '@orden/contracts'
 import * as sockets from '../../../../test/room-sockets'
 
@@ -615,7 +614,7 @@ describe('a room that will not have this device', () => {
     const note = documentOn('/Notes/a.md', '# A\n')
     const socket = await following(note, new Server('# A\n'))
     ended = true
-    session.signIn = signedIn('upgraded')
+    session.signIn = new SignIn('upgraded', () => 'upgraded')
     open(note)
     expect(socket.stopped).toBe(true)
     expect(sockets.latest().signIn).toBe(session.signIn)
