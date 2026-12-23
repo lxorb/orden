@@ -13,6 +13,7 @@ import {
   blockAnchorsDrawn,
   blockMarksOff,
   blockIdsAnchored,
+  headingRows,
   isNoteTarget,
   sizedAlt,
   slugify,
@@ -291,7 +292,7 @@ const trusting = renderer({}, [], embedSink())
 const publishing = renderer({ escapeHtml: true }, [], embedSink())
 export { frontMatter, frontMatterList, frontMatterValue, stripFrontMatter } from './front-matter'
 export const documentTitle = (source: string): string | null =>
-  /^#\s+(.+)$/m.exec(stripFrontMatter(source))?.[1]?.trim() ?? null
+  headingRows(source).find((one) => one.level === 1 && one.text)?.text ?? null
 function captioned(html: string, caption: string): string {
   if (!caption || html.startsWith('<figure')) return html
   return `<figure class="code">

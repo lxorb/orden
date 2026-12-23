@@ -57,7 +57,8 @@ describe('a note drawn', () => {
   ])
   test('its title is its first heading, or nothing', () => {
     expect(documentTitle('---\na: b\n---\n\n# Real title\n\ntext')).toBe('Real title')
-    expect(documentTitle('just text')).toBeNull()
+    expect(documentTitle('```sh\n# install\n```\n\n# Real title ## ^id\n')).toBe('Real title')
+    expect(documentTitle('just text\n\n## Part\n')).toBeNull()
   })
   test.each([
     ['text\n-', '<p>text<br>-</p>\n'],
