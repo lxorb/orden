@@ -2,25 +2,26 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorSelection, EditorState, type StateCommand, type Transaction } from '@codemirror/state'
 import { describe, expect, test } from 'vitest'
 import {
-  editSelectedImage,
   imageAt,
   imageEndingAt,
   imageMarkup,
+  type ImageSpec,
+  parseHtmlImage,
+  retag,
+  sourceCaret,
+  withZoom,
+} from './image/markup'
+import {
+  editSelectedImage,
   imageRevealed,
   leaveSelectedImage,
-  parseHtmlImage,
-  resizeTo,
-  retag,
   selectImageAhead,
   selectImageBehind,
   selectedImage,
-  snapPercent,
-  sourceCaret,
-} from './image'
-import { withZoom } from './image/markup'
+} from './image/selection'
+import { resizeTo, snapPercent } from './image/size'
 import { ordenMarkdownExtensions } from '../markdown/extensions'
 import { parsed } from '../../test/parsed'
-import type { ImageSpec } from './image/markup'
 
 const state = (doc: string, selection: { anchor: number; head?: number } = { anchor: 0 }) =>
   parsed(

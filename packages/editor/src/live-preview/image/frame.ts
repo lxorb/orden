@@ -1,5 +1,7 @@
 import type { EditorState } from '@codemirror/state'
-import { type EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import { boundKeymap } from '../../shortcuts'
+import { imageBindings, selectedImage } from './selection'
 import { imageOfFrame, partsOf } from './widget'
 
 const isSelected = (state: EditorState, from: number, to: number): boolean =>
@@ -10,7 +12,7 @@ interface Mark {
   flipped: boolean
   shift: number
 }
-export const imageSelection = ViewPlugin.fromClass(
+const imageSelection = ViewPlugin.fromClass(
   class {
     constructor(private readonly view: EditorView) {
       this.schedule()
@@ -69,3 +71,8 @@ export const imageSelection = ViewPlugin.fromClass(
     }
   },
 )
+const picked = EditorView.editorAttributes.compute(['selection'], (state) =>
+  selectedImage(state) ? { class: 'orden-picture-picked' } : {},
+)
+const noCaret = EditorView.baseTheme({ '&.orden-picture-picked .cm-cursorLayer': { display: 'none' } })
+export const imageExtension = [imageSelection, picked, noCaret, boundKeymap(imageBindings)]
