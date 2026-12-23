@@ -36,6 +36,7 @@ DO = """async (script) => {
   await new Function('ws', 'at', `return (async () => { ${script} })()`)(ws, at)
   await ws.loadTree()
 }"""
+OTHERS = "window.ordenApp.rooms.present[window.ordenApp.workspace.active?.note.key] > 0"
 JOIN = r"/join/([a-f0-9]+)"
 WORDS = "() => window.orden?.state.doc.toString() ?? ''"
 
