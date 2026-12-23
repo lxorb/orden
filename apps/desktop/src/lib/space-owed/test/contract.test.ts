@@ -12,9 +12,7 @@ vi.stubGlobal('localStorage', {
   clear: () => held.clear(),
 })
 const world = vi.hoisted(() => ({
-  user: null as { id: string } | null,
-  guest: null as { id: string } | null,
-  known: null as { id: string } | null,
+  who: null as string | null,
   answer: 0,
   asked: [] as string[],
   kept: undefined as { icon: string | null; tint?: string | null } | undefined,
@@ -32,14 +30,8 @@ vi.mock('../../accounts/src/api', async (importOriginal) => {
   }
   return {
     account: {
-      get user() {
-        return world.user
-      },
-      get guest() {
-        return world.guest
-      },
-      get known() {
-        return world.known
+      get who() {
+        return world.who
       },
     },
     api: {
@@ -55,22 +47,16 @@ vi.mock('../../accounts/src/api', async (importOriginal) => {
 const owed = await import('../src/api')
 beforeEach(() => {
   held.clear()
-  world.user = null
-  world.guest = null
-  world.known = null
+  world.who = null
   world.answer = 0
   world.asked = []
   world.kept = undefined
 })
 describe('who owes the server', () => {
-  test('is the person signed in, else the guest, else the person last known while the server is not reached, else nobody', () => {
+  test('is whoever the account module says is here, else nobody', () => {
     expect(owed.holder()).toBeNull()
-    world.known = { id: 'u0' }
-    expect(owed.holder()).toBe('u0')
-    world.guest = { id: 'g1' }
+    world.who = 'guest:g1'
     expect(owed.holder()).toBe('guest:g1')
-    world.user = { id: 'u1' }
-    expect(owed.holder()).toBe('u1')
   })
   test('owes for each kind of change until it is sent, and for a refused icon no more', async () => {
     const icon = { icon: 'star', tint: null }
@@ -81,13 +67,13 @@ describe('who owes the server', () => {
       () => owed.sendIcon('t', 'u1', 's1', icon),
     ]
     for (const send of sends) {
-      world.user = { id: 'u1' }
+      world.who = 'u1'
       world.answer = 0
       await send()
       expect(owed.spacesOwe()).toBe(true)
-      world.user = { id: 'u2' }
+      world.who = 'u2'
       expect(owed.spacesOwe()).toBe(false)
-      world.user = { id: 'u1' }
+      world.who = 'u1'
       world.answer = 200
       await send()
       expect(owed.spacesOwe()).toBe(false)
