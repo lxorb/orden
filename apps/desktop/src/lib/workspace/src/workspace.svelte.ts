@@ -190,8 +190,9 @@ import {
   folderFor,
   folderNote,
   folderNotePath,
-  isFolderNote,
+  folderOfNote,
   linkedFiles,
+  namedNote,
   noteToNest,
   unnesting,
   anyOpen,
@@ -3137,7 +3138,7 @@ class Workspace {
       services().showArchive(path)
       return
     }
-    const holder = folderOf(isFolderNote(path) ? folderOf(path) : path)
+    const holder = folderOf(folderOfNote(this.spaces, path) ?? path)
     if (!samePath(holder, root)) this.revealFolder(holder)
     this.showPanel('tree')
     this.revealing = path
@@ -3330,8 +3331,7 @@ class Workspace {
   }
   renameRow(path: string, name: string): Promise<void> {
     const entry = this.entryAt(path)
-    const own = entry && folderNote(entry)
-    const file = own && isFolderNote(own.path) ? own.path : path
+    const file = (entry && namedNote(entry)?.path) ?? path
     return import('./retitle').then((one) => one.renameRow(this, file, name))
   }
   private async renameFile(path: string, target: string, undoable: boolean, hold = false) {

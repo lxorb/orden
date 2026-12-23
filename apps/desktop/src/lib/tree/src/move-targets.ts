@@ -29,8 +29,7 @@ interface Place {
   name: string
   note: string | null
 }
-function placesIn(entry: Entry): Place[] {
-  const own = folderNote(entry)
+function placesIn(entry: Entry, own = folderNote(entry)): Place[] {
   const out: Place[] = [{ path: entry.path, name: entry.name, note: null }]
   const folders = new Set(entry.children.filter((child) => child.is_dir).map((one) => one.path))
   for (const child of entry.children) {
@@ -52,7 +51,7 @@ export function moveTargets(input: {
   const space = rootedAt(spaces, here) ?? null
   const inside: MoveTarget[] = !tree
     ? []
-    : placesIn(tree)
+    : placesIn(tree, null)
         .filter((place) => moving === null || (place.note !== moving && movesInto([moving], place.path)))
         .map((place) =>
           place.path === tree.path

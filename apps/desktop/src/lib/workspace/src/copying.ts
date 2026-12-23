@@ -3,7 +3,7 @@ import { isHousekeeping } from '@orden/markdown/housekeeping'
 import { foldName, isPdfTarget } from '@orden/markdown/links'
 import { isReserved } from '@orden/markdown/note-name'
 import { freePath } from '@orden/markdown/paths'
-import { copiesInto, folderNote, isFolderNote } from '../../tree/src/api'
+import { copiesInto, namedNote } from '../../tree/src/api'
 import { links } from '../../link-index/src/api'
 import {
   asked,
@@ -51,8 +51,8 @@ async function copyNameIn(
   return ws.freeNameOnDisk(dir, copyName(name, folder))
 }
 function ownNoteRenamed(entry: Entry, to: string): { from: string; to: string } | null {
-  const own = folderNote(entry)
-  if (!own || !isFolderNote(own.path)) return null
+  const own = namedNote(entry)
+  if (!own) return null
   const ending = /\.[^.]+$/.exec(own.name)?.[0] ?? '.md'
   const renamed = `${nameOf(to)}${ending}`
   if (renamed === own.name) return null

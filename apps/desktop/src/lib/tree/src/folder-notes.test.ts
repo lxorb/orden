@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { resolveNote } from '@orden/editor'
-import { folderFor, folderNote, folderNotePath, isFolderNote, nestedIn, noteToNest, unnesting } from './folder-notes'
+import { folderFor, folderNote, folderNotePath, folderOfNote, nestedIn, noteToNest, unnesting } from './folder-notes'
 import { rewriteLinks } from '../../link-index/src/link-rewrite'
 import { noteName } from '../../platform/src/space-paths'
 import { file as note, folder } from './entries'
@@ -26,15 +26,12 @@ describe('the note a folder would be drawn as', () => {
   test('and keeps the separator the platform wrote', () => {
     expect(folderNotePath('C:\\Orden\\Notes\\A')).toBe('C:\\Orden\\Notes\\A\\A.md')
   })
-  test('and a note sitting in the folder it names is that note', () => {
-    expect(isFolderNote('/s/A/A.md')).toBe(true)
-    expect(isFolderNote('C:\\Orden\\A\\A.markdown')).toBe(true)
-  })
-  test('while a note beside its folder, or any other note in it, is not', () => {
-    expect(isFolderNote('/s/A.md')).toBe(false)
-    expect(isFolderNote('/s/A/B.md')).toBe(false)
-    expect(isFolderNote('/s/A/index.md')).toBe(false)
-    expect(isFolderNote('/s/A/A.pdf')).toBe(false)
+  test('and a note sitting in the folder it names stands for it, but never for a space (lxorb/orden-issues#2552)', () => {
+    const spaces = [{ root: '/s' }, { root: 'C:\\Orden' }]
+    expect(folderOfNote(spaces, '/s/A/A.md')).toBe('/s/A')
+    expect(folderOfNote(spaces, 'C:\\Orden\\A\\A.markdown')).toBe('C:\\Orden\\A')
+    for (const note of ['/s/s.md', '/A/A.md', '/s/A.md', '/s/A/B.md', '/s/A/index.md', '/s/A/A.pdf'])
+      expect(folderOfNote(spaces, note)).toBeNull()
   })
 })
 describe('the note a folder is drawn as', () => {

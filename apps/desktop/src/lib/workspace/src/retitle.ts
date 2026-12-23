@@ -12,9 +12,10 @@ import {
   samePath,
   shownName,
 } from '../../platform/src/api'
-import { isFolderNote } from '../../tree/src/api'
+import { folderOfNote } from '../../tree/src/api'
 
 export interface Retitles {
+  readonly spaces: readonly { readonly root: string }[]
   readonly undone: FileActions
   namesBeside(path: string): string[]
   rename(path: string, name: string): Promise<void>
@@ -27,7 +28,7 @@ export async function retitle(ws: Retitles, path: string, typed: string): Promis
   const extension = extensionOf(nameOf(path), false)
   const name = nameToWrite(wanted, extension)
   const title = name.slice(0, -extension.length)
-  const folder = isFolderNote(path) ? folderOf(path) : null
+  const folder = folderOfNote(ws.spaces, path)
   const refused = async (at: string, typed: string, extension: string) => {
     const fault = nameFault({ typed, extension, taken: ws.namesBeside(at), current: nameOf(at) })
     if (fault) return faultSaid(fault)
@@ -59,7 +60,7 @@ async function renamed(
   }
 }
 export async function renameRow(ws: Retitles, path: string, name: string): Promise<void> {
-  if (isFolderNote(path)) {
+  if (folderOfNote(ws.spaces, path)) {
     const refused = await retitle(ws, path, name)
     if (refused) (await import('./notices.svelte')).gateNote.show(refused)
   } else await renamed(ws, path, name)

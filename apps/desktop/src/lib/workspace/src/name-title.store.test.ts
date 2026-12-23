@@ -155,6 +155,16 @@ describe('retitle, the one way a typed title becomes a name', () => {
     expect(Object.fromEntries(d.files)).toEqual(was)
     expect(gateNote.said).toBe(faultSaid('taken'))
   })
+  test('a note named like its space is a note of its own: renamed alone, and kept when it is the last (lxorb/orden-issues#2552)', async () => {
+    await fresh({ '/s/s.md': 'Home\n', '/s/Plan.md': 'Words\n' })
+    expect(await workspace.retitle('/s/s.md', 'Overview')).toBeNull()
+    await settled()
+    expect(files()).toEqual(['/s/Overview.md', '/s/Plan.md'])
+    await workspace.renameRow('/s/Overview.md', 's.md')
+    await workspace.remove('/s/Plan.md', false)
+    await settled()
+    expect(files()).toEqual(['/s/s.md'])
+  })
 })
 describe('every new note starts without its name written into the text', () => {
   test('a new note and a unique note', async () => {

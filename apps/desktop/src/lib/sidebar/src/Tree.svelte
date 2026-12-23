@@ -33,7 +33,7 @@
     folderFor,
     folderNote,
     folderNotePath,
-    isFolderNote,
+    folderOfNote,
     nestedIn,
     flatRows,
     heldRows,
@@ -654,8 +654,7 @@
   function rowOfNote(note: string): number | null {
     const own = at.get(note)
     if (own !== undefined) return own
-    if (!isFolderNote(note)) return null
-    return at.get(folderOf(note)) ?? null
+    return at.get(folderOfNote([{ root: host.root ?? '' }], note) ?? '') ?? null
   }
   let showing: string | null = null
   let opened = false
