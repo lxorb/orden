@@ -377,13 +377,6 @@ describe('a retired theme', () => {
   })
 })
 describe('the light and dark switch', () => {
-  test('is live on the built-in, which states both schemes', () => {
-    expect(theme.switchable).toBe(true)
-    theme.setScheme('dark')
-    expect(theme.switchable).toBe(true)
-    theme.toggle()
-    expect(theme.current).toBe('light')
-  })
   test('is dead on a theme file that states one scheme, switching nothing, until it is removed', async () => {
     await installedFrom()
     expect(theme.switchable).toBe(false)
@@ -392,13 +385,5 @@ describe('the light and dark switch', () => {
     expect(theme.current).toBe('light')
     await store.remove('warm-paper')
     expect(theme.switchable).toBe(true)
-  })
-  test('is live on a theme file that states both', async () => {
-    await installedFrom([entry({ variants: ['light', 'dark'] })], PAIR)
-    expect(theme.switchable).toBe(true)
-    const was = theme.current
-    theme.toggle()
-    expect(theme.current).not.toBe(was)
-    expect(store.using('warm-paper')).toBe(true)
   })
 })

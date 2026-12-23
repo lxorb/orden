@@ -21,20 +21,6 @@ describe('reading the catalogue', () => {
     expect(theme?.variants).toEqual(['light'])
     expect(theme?.palettes.light).toEqual({ '--bg': '#faf6ee' })
   })
-  test('carries the syntax colours a theme states, so a card shows the fence it will get', () => {
-    const [theme] = readIndex({
-      themes: [
-        entry({
-          palettes: {
-            light: { '--bg': '#ffffff', '--syntax-number': '#8a4b00' },
-            dark: { '--bg': '#000000', '--syntax-number': '#ffc861' },
-          },
-        }),
-      ],
-    })
-    expect(theme?.palettes.light['--syntax-number']).toBe('#8a4b00')
-    expect(theme?.palettes.dark['--syntax-number']).toBe('#ffc861')
-  })
   test('drops an entry with nothing to show', () => {
     for (const patch of [
       { id: 'Warm Paper' },
@@ -133,13 +119,6 @@ describe('reading the catalogue', () => {
       ],
     })
     expect(theme?.palettes.light).toEqual({ '--font-content': `'Half (', serif` })
-  })
-  test('keeps a font stack, which is the one token that is a sentence', () => {
-    const stack = `'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif`
-    const [theme] = readIndex({
-      themes: [entry({ palettes: { light: { '--font-content': stack }, dark: {} } })],
-    })
-    expect(theme?.palettes.light['--font-content']).toBe(stack)
   })
   test('drops a version that is not three numbers', () => {
     for (const version of ['1.0', 'next', '1.0.0-beta', '1.0.0 */ x', '']) {

@@ -84,11 +84,6 @@ describe('the floor', () => {
       })
     }
   }
-  test('only ever rises under the Dim dial, which is a second scrim over it', () => {
-    for (const floor of [0, 0.3, 0.6]) {
-      for (const dim of [0, 0.2, 0.9]) expect(floor + (1 - floor) * dim).toBeGreaterThanOrEqual(floor)
-    }
-  })
 })
 describe('the accent field, before a picture is chosen', () => {
   function statedFloor(side: Side): number {

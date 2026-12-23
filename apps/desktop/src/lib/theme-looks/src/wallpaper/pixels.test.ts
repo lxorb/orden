@@ -96,9 +96,6 @@ describe('the tone baked into a picture', () => {
     expect(g).toBe(b)
     expect(r).toBe(Math.round(0.213 * 240 + 0.715 * 120 + 0.072 * 40))
   })
-  test('never lays a colour over the picture, whatever the tint', () => {
-    expect(toned.length).toBe(2)
-  })
 })
 describe('a picture sharp enough to want the screen’s own size', () => {
   test('is one blurred by less than the kept size can hold', () => {

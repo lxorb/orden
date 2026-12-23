@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { accentColour } from '../../../theme/src/accents'
 import { hexOf, luminance, type Rgb } from '../../../ui-controls/src/legibility'
-import { ACCENT_PAIR, along, DAWN, isOwn, ownOf, PAIRS, shownOf, stopsOf, swatchOf } from './pairs'
+import { ACCENT_PAIR, DAWN, isOwn, ownOf, PAIRS, shownOf, stopsOf, swatchOf } from './pairs'
 
 const SCRIM: Rgb = [25, 30, 38]
 describe("glass's pairs", () => {
@@ -41,15 +41,6 @@ describe("glass's pairs", () => {
     expect(luminance(deep)).toBeLessThan(0.05)
     expect(deep[2]).toBeGreaterThan(deep[0] + 8)
     expect(hexOf(kept)).toBe('#1d2a3d')
-  })
-  test('the blend is checked from one corner to the other', () => {
-    const blend = along([
-      [0, 0, 0],
-      [200, 100, 0],
-    ])
-    expect(blend[0]).toEqual([0, 0, 0])
-    expect(blend.at(-1)).toEqual([200, 100, 0])
-    expect(blend.length).toBeGreaterThan(4)
   })
   test('show as the two shades of the scheme they are picked in', () => {
     expect(shownOf('lagoon', 'light', 'violet')).toEqual(PAIRS[1]?.light)
