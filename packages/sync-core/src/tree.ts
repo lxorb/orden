@@ -1,15 +1,7 @@
 import { freeName as freeWhole, freePath } from '@orden/markdown/paths'
 import { type ItemMeta, patched, sameMeta } from './meta'
-import {
-  type CreateOp,
-  type EntryKind,
-  heldName,
-  LONGEST_NAME,
-  type MkdirOp,
-  type Op,
-  type OpResult,
-  shortened,
-} from './wire'
+import { LONGEST_NAME } from './name'
+import { type CreateOp, type EntryKind, heldName, type MkdirOp, type Op, type OpResult, shortened } from './wire'
 
 export interface TreeEntry {
   id: string

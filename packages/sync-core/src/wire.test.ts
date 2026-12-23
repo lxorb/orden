@@ -1,5 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
+import { isName } from './api'
 import {
   ackFrame,
   epochFrame,
@@ -8,7 +9,6 @@ import {
   frame,
   type Framed,
   isEntryId,
-  isName,
   keepRequestOf,
   opOf,
   opsRequestOf,
