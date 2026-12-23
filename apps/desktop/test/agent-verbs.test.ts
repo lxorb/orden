@@ -485,6 +485,7 @@ const { answerTheCrate } = await import('../src/lib/agent-host/src/api')
 const { forgetIndexes } = await import('../src/lib/agent-host/src/links')
 const { EXPERIMENTAL_WORD, BASES_WORD, hiddenKinds } = await import('../src/lib/gates/src/api')
 const { theme } = await import('../src/lib/theme/src/api')
+vi.spyOn(theme, 'setScheme').mockReturnValue(undefined)
 const { protection } = await import('../src/lib/protect/src/protection.svelte')
 const { unlocks } = await import('../src/lib/protect/src/unlocked.svelte')
 const { todos } = await import('../src/lib/tasks-model/src/api')
@@ -550,7 +551,6 @@ function emptied() {
   for (const key of Object.keys(marks)) Reflect.deleteProperty(marks, key)
   Object.assign(rows, { numbers: false, accent: 'violet', languages: new Set(['en']) })
   Object.assign(pictures, { uploaded: true, signedIn: true })
-  theme.scheme = 'system'
   shell.hangs = false
   answer = OK
   beforeAnswer = () => undefined

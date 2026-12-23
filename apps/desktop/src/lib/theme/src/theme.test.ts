@@ -171,7 +171,6 @@ const ownIds = () => theme.settings.filter((one) => one.own === true).map((one) 
 const offeredOn = (id: string) => theme.all.some((one) => one.id === id)
 function relaunch() {
   stubs(kept)
-  theme.id = 'default'
   theme.init()
 }
 const settled = async (done?: () => boolean) => {
@@ -195,10 +194,6 @@ beforeEach(async () => {
   shown.scheme = null
   shown.told = []
   shown.heard = []
-  theme.files = []
-  theme.id = 'default'
-  theme.scheme = 'system'
-  theme.offerContrast = false
 })
 describe('what the dropdown offers', () => {
   test('is the five the app ships with, never a Dark or a Light, and then what is installed', async () => {
@@ -470,14 +465,17 @@ describe('a look shown and not kept', () => {
     theme.select('file:rose')
     expect(injected()).toContain('--bg: #000')
   })
-  test('is on the page and in the store, and nowhere in the storage', () => {
+  test('is on the page and in the store, and nowhere in the storage, even when the folder is read again', async () => {
+    theme.init()
     theme.select('default')
     theme.setScheme('dark')
     theme.setAccent('violet')
     theme.preview('file:rose', 'light', 'teal')
+    await theme.reload()
     expect(theme.id).toBe('file:rose')
     expect(dataset.theme).toBe('light')
     expect(injected()).toContain('--bg: #fff')
+    expect(kept.getItem('orden:theme-sheet')).toBeNull()
     expect(kept.getItem('orden:theme')).toBe('default')
     expect(kept.getItem('orden:theme-scheme')).toBe('dark')
     expect(theme.accent).toBe('teal')
@@ -573,20 +571,15 @@ describe('a look kept with the account', () => {
     expect(theme.kept.scheme).toBe('dark')
     expect(folder.files.has('gone')).toBe(false)
   })
-  test('moves a look being shown onto the new kept one', async () => {
+  test('shows through a look being tried wherever that one says nothing', async () => {
     theme.init()
-    theme.select('contrast')
-    theme.setAccent('violet')
-    theme.preview('default', 'light', 'teal')
-    let told = 0
-    const stop = theme.rewore(() => told++)
-    await theme.wearLook({ theme: 'default', scheme: 'dark', values: { '*': { accent: 'blue' } } })
-    expect(theme.kept).toEqual({ id: 'default', scheme: 'dark', accent: 'blue' })
-    expect(theme.id).toBe('default')
+    theme.select('graphite')
+    theme.preview('graphite', 'system', 'teal')
+    await theme.wearLook({ theme: 'default', scheme: 'light', values: { '*': { accent: 'blue' } } })
+    expect(theme.kept).toEqual({ id: 'default', scheme: 'light', accent: 'blue' })
+    expect([theme.id, theme.scheme, theme.accent]).toEqual(['default', 'light', 'teal'])
+    theme.preview('default', 'light', 'blue')
     expect(theme.accent).toBe('blue')
-    expect(theme.previewing).toBe(false)
-    expect(told).toBe(1)
-    stop()
   })
 })
 describe('an installed theme across a restart', () => {
@@ -807,13 +800,13 @@ describe('an install on the built-in', () => {
     expect(kept.getItem('orden:theme')).toBe(null)
     expect(kept.getItem('orden:theme-moved')).toBe('yes')
   })
-  test('drops a setting the app no longer has, once, and keeps the rest', () => {
+  test('drops a setting the app no longer has with the next change, and keeps the rest', () => {
     kept.setItem(
       'orden:theme-settings',
-      JSON.stringify({ '*': { accent: 'teal', corners: 'square' }, glass: { warmth: 30 } }),
+      JSON.stringify({ '*': { accent: 'green', corners: 'square' }, glass: { warmth: 30 } }),
     )
     theme.init()
-    expect(theme.accent).toBe('teal')
+    theme.setAccent('teal')
     expect(JSON.parse(kept.getItem('orden:theme-settings') ?? '{}')).toEqual({
       '*': { accent: 'teal' },
       glass: { warmth: 30 },

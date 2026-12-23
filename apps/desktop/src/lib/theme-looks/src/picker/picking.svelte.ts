@@ -20,9 +20,6 @@ class Picking {
   at = $state.raw<Anchor | null>(null)
   query = $state('')
   pointed = $state<Pointed>({ ...NOTHING })
-  constructor() {
-    theme.rewore(() => this.follow())
-  }
   get kept(): Look {
     return theme.kept
   }
@@ -55,14 +52,10 @@ class Picking {
     this.pointed.accent = null
     this.paint()
   }
-  private follow() {
-    if (this.open) this.paint()
-  }
   close() {
     if (!this.open) return
-    const pointing = Object.values(this.pointed).some((one) => one !== null)
     this.pointed = { ...NOTHING }
-    if (pointing) this.paint()
+    this.paint()
     this.open = false
   }
   private paint() {
