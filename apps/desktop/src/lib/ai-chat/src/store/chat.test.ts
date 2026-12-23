@@ -722,6 +722,7 @@ describe('the field while a message is changed', () => {
     })
     await settled()
     expect((await readThread(thread.space, thread.id))?.turns).toEqual([])
+    expect(chat.head?.kept).toBe(true)
     chat.newThread()
     expect(chat.thread?.id).not.toBe(thread.id)
   })
