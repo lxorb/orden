@@ -112,6 +112,16 @@ describe('merging two copies of a canvas, the same whichever side asks', () => {
     expect([words(both, 'a'), both.at.a]).toMatchObject([{ text: 'theirs' }, 300])
     either(ours, stamped(shared, typed(shared, 'a', 'theirs'), 200))
   })
+  test('settles a tie the same on every device, however each one spells its card', () => {
+    const spelled = (canvas: Canvas): Canvas => ({
+      ...canvas,
+      nodes: canvas.nodes.map((node) => Object.fromEntries(Object.entries(node).reverse()) as unknown as CanvasNode),
+    })
+    const one = stamped(shared, typed(shared, 'a', 'one'), 200)
+    const two = stamped(shared, { ...shared, nodes: [card('a', 'two', -5), card('b')] }, 200)
+    expect(words(merged(one, spelled(two)), 'a')).toEqual(words(merged(two, spelled(one)), 'a'))
+    expect(words(merged(spelled(one), two), 'a')).toEqual(words(merged(spelled(two), one), 'a'))
+  })
   test('a file with no times keeps each side’s edit to its own card', () => {
     const file = plane({ nodes: [card('a'), card('b')] })
     const both = either(stamped(file, typed(file, 'b', 'B'), 100), stamped(file, typed(file, 'a', 'A'), 200))

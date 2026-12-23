@@ -1,5 +1,14 @@
 import type { Canvas, Thing } from './canvas'
 
+const isObject = (one: unknown): one is Record<string, unknown> => typeof one === 'object' && one !== null
+export function equal(one: unknown, other: unknown): boolean {
+  if (one === other) return true
+  if (!isObject(one) || !isObject(other) || Array.isArray(one) !== Array.isArray(other)) return false
+  return (
+    Object.keys(one).every((key) => equal(one[key], other[key])) &&
+    Object.keys(other).every((key) => key in one || other[key] === undefined)
+  )
+}
 export interface Touched {
   changed: string[]
   removed: string[]
