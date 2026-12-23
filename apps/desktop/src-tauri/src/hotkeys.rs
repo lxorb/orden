@@ -73,14 +73,15 @@ struct State {
     reach: Option<Reach>,
     change: bool,
 }
-static HELD: Mutex<State> = Mutex::new(State {
+const NOTHING: State = State {
     wanted: BTreeMap::new(),
     held: BTreeMap::new(),
     placed: BTreeMap::new(),
     refused: BTreeSet::new(),
     reach: None,
     change: false,
-});
+};
+static HELD: Mutex<State> = Mutex::new(NOTHING);
 fn with_state<T>(on_held: impl FnOnce(&mut State) -> T) -> T {
     on_held(&mut HELD.held())
 }
@@ -370,14 +371,7 @@ mod tests {
     }
     #[test]
     fn a_key_the_system_turns_down_is_told_as_refused_until_another_is_held() {
-        let mut state = State {
-            wanted: BTreeMap::new(),
-            held: BTreeMap::new(),
-            placed: BTreeMap::new(),
-            refused: BTreeSet::new(),
-            reach: None,
-            change: false,
-        };
+        let mut state = NOTHING;
         settled(&mut state, Which::QuickAdd, true, None);
         assert!(state.refused.contains(&Which::QuickAdd));
         assert!(!state.held.contains_key(&Which::QuickAdd));
@@ -391,14 +385,7 @@ mod tests {
     }
     #[test]
     fn a_new_layout_moves_only_the_keys_it_types_elsewhere() {
-        let mut state = State {
-            wanted: BTreeMap::new(),
-            held: BTreeMap::new(),
-            placed: BTreeMap::new(),
-            refused: BTreeSet::new(),
-            reach: None,
-            change: false,
-        };
+        let mut state = NOTHING;
         state.held.insert(Which::QuickAdd, "Control+Alt+T".to_owned());
         state.placed.insert(Which::QuickAdd, "Control+Alt+T".to_owned());
         state.held.insert(Which::StopAgents, "Control+Alt+Space".to_owned());
