@@ -24,7 +24,7 @@
   "apps/desktop/src-tauri/crates/dictation/src/dictation.rs": 1,
   "apps/desktop/src-tauri/crates/documents/src/pdf.rs": 1,
   "apps/desktop/src-tauri/crates/explorer/src/explorer/watch.rs": 3,
-  "apps/desktop/src-tauri/crates/extensions/src/extensions/chromium.rs": 3,
+  "apps/desktop/src-tauri/crates/extensions/src/extensions/chromium.rs": 1,
   "apps/desktop/src-tauri/crates/extensions/src/extensions/popup.rs": 2,
   "apps/desktop/src-tauri/crates/extensions/src/extensions/tabs.rs": 1,
   "apps/desktop/src-tauri/crates/mcp-client/src/http.rs": 1,
