@@ -618,6 +618,7 @@
   {:else if field.kind === 'text'}
     <input
       class="orden-field is-value is-plain"
+      aria-label={field.label}
       type="text"
       value={field.get()}
       placeholder={field.placeholder}
