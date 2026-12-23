@@ -1,6 +1,6 @@
 import { type ClientFrame, outOf, type Refusal, type ServerFrame, serverFrameOf, socketPath } from '@orden/online/wire'
 import { BEAT, CLOSES_PROTOCOL, DEVICE_PROTOCOL, SIGNED_OUT, TOKEN_PROTOCOL } from '@orden/sync-core'
-import { BEAT_EVERY, linkDelay } from '../../platform/src/api'
+import { BEAT_EVERY, linkDelay, retrying, type Retrying, whenReached } from '../../platform/src/api'
 
 interface LinkSocket {
   readonly open: boolean
@@ -35,8 +35,7 @@ const SLEPT = BEAT_EVERY
 const FINAL: readonly Refusal[] = ['gone', 'list', 'allowance', 'budget', 'off', 'flag']
 abstract class Channel<In extends { t: string }, Out extends { t: string }> {
   private socket: LinkSocket | null = null
-  private retry: (() => void) | null = null
-  private tries = 0
+  private readonly retry: Retrying
   private closed = false
   private stopped = false
   private quiet = 0
@@ -49,7 +48,12 @@ abstract class Channel<In extends { t: string }, Out extends { t: string }> {
     private readonly name: string,
     private readonly world: LinkWorld,
     protected readonly heard: (what: In | Opened) => void,
-  ) {}
+  ) {
+    this.retry = retrying(() => this.connect(), {
+      after: (run, ms) => world.after(ms, run),
+      reached: (back) => world.watch(back),
+    })
+  }
   protected abstract path(name: string): string
   protected abstract helloFrame(): Out
   protected abstract read(data: string | ArrayBuffer): In | null
@@ -63,8 +67,7 @@ abstract class Channel<In extends { t: string }, Out extends { t: string }> {
   open(): void {
     this.closed = false
     this.stopped = false
-    this.retry?.()
-    this.retry = null
+    this.retry.rest()
     this.unwatch ??= this.world.watch(() => {
       this.back()
     })
@@ -77,17 +80,7 @@ abstract class Channel<In extends { t: string }, Out extends { t: string }> {
       this.probe()
       return
     }
-    if (socket) {
-      if (this.world.now() - this.madeAt < PROBE_WITHIN) return
-      this.tries = 0
-      this.drop(socket, true)
-      return
-    }
-    if (!this.retry) return
-    this.tries = 0
-    this.retry()
-    this.retry = null
-    this.connect()
+    if (socket && this.world.now() - this.madeAt >= PROBE_WITHIN) this.drop(socket, true)
   }
   private connect(): void {
     const token = this.world.token()
@@ -164,7 +157,7 @@ abstract class Channel<In extends { t: string }, Out extends { t: string }> {
         this.drop(socket)
         return
       }
-      this.tries = 0
+      this.retry.rest()
       this.send(socket, BEAT)
     })
   }
@@ -194,17 +187,10 @@ abstract class Channel<In extends { t: string }, Out extends { t: string }> {
     this.probing = null
     this.opening?.()
     this.opening = null
-    if (this.closed || this.stopped || this.retry) return
+    if (this.closed || this.stopped) return
     this.heard({ t: 'dropped' })
-    if (now) {
-      this.connect()
-      return
-    }
-    this.tries += 1
-    this.retry = this.world.after(linkDelay(this.tries, this.world.hidden()), () => {
-      this.retry = null
-      this.connect()
-    })
+    if (now) this.retry.now()
+    else this.retry.again((tries) => linkDelay(tries, this.world.hidden()))
   }
   private send(socket: LinkSocket, data: string | Uint8Array): void {
     try {
@@ -252,8 +238,7 @@ abstract class Channel<In extends { t: string }, Out extends { t: string }> {
     this.probing = null
     this.opening?.()
     this.opening = null
-    this.retry?.()
-    this.retry = null
+    this.retry.rest()
     this.unwatch?.()
     this.unwatch = null
     const socket = this.socket
@@ -352,18 +337,6 @@ export function pageWorld(base: string, token: () => string | null, device: () =
     },
     now: () => Date.now(),
     hidden: () => document.visibilityState === 'hidden',
-    watch: (back) => {
-      const looked = () => {
-        if (document.visibilityState !== 'hidden') back()
-      }
-      addEventListener('online', back)
-      addEventListener('focus', looked)
-      document.addEventListener('visibilitychange', looked)
-      return () => {
-        removeEventListener('online', back)
-        removeEventListener('focus', looked)
-        document.removeEventListener('visibilitychange', looked)
-      }
-    },
+    watch: whenReached,
   }
 }
