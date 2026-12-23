@@ -13,7 +13,7 @@ import {
 } from '../../platform/src/api'
 import type { Blobs } from './files'
 import type { EntryRow } from './store'
-import type { Disk, FileKind, World } from './world'
+import { ChangedSince, type Disk, type FileKind, type World } from './world'
 
 export const LEFT: Read = { kind: 'unread' }
 export type Bare = Pick<World, 'disk' | 'blobs' | 'list' | 'drives' | 'rootIdentity'>
@@ -27,7 +27,7 @@ interface Place {
   known: RootId | null
   now: RootId | null
 }
-export type Looks = Omit<RootDisk, 'write' | 'writeBytes' | 'move' | 'remove' | 'mkdir'>
+export type Looks = Omit<RootDisk, 'write' | 'writeBytes' | 'move' | 'remove' | 'removeCopy' | 'mkdir'>
 export class RootDisk implements Required<Disk> {
   constructor(
     private readonly bare: Bare,
@@ -136,6 +136,12 @@ export class RootDisk implements Required<Disk> {
   }
   remove(path: string, was: Read | 'folder'): Promise<void> {
     return this.does([path], () => this.bare.disk.remove(path, was))
+  }
+  removeCopy(path: string, was: Read, of: string): Promise<void> {
+    return this.does([path, of], async () => {
+      if (!(await this.there(of))) throw new ChangedSince(of)
+      await this.bare.disk.remove(path, was)
+    })
   }
   rmdir(folder: string): Promise<void> {
     return this.does([folder], () => this.bare.disk.rmdir(folder))
