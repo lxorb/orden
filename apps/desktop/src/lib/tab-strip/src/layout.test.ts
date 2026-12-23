@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import {
+  besideFront,
   clampedStart,
   crossTakes,
   endOf,
@@ -14,7 +15,6 @@ import {
   partsFor,
   placed,
   PLUS,
-  plusFits,
   reorderSlack,
   separated,
   slotAt,
@@ -319,14 +319,14 @@ describe('tabs as wide as their contents', () => {
 })
 describe('a strip too narrow for a tab and the plus', () => {
   test('keeps the plus while the tab in front still fits beside it', () => {
-    expect(plusFits(8 + WIDTH.active + PLUS, 8)).toBe(true)
-    expect(plusFits(400, 8)).toBe(true)
-    expect(plusFits(0, 8)).toBe(true)
+    expect(besideFront(8 + WIDTH.active + PLUS, 8, PLUS)).toBe(true)
+    expect(besideFront(400, 8, PLUS)).toBe(true)
+    expect(besideFront(0, 8, PLUS)).toBe(true)
   })
   test('drops the plus rather than squeeze the tab in front or scroll the plus half out of sight', () => {
-    expect(plusFits(62, 8)).toBe(false)
-    expect(plusFits(38, 8)).toBe(false)
-    expect(plusFits(8 + WIDTH.active + PLUS - 1, 8)).toBe(false)
+    expect(besideFront(62, 8, PLUS)).toBe(false)
+    expect(besideFront(38, 8, PLUS)).toBe(false)
+    expect(besideFront(8 + WIDTH.active + PLUS - 1, 8, PLUS)).toBe(false)
   })
   test('the tab in front gets the room the plus gave up', () => {
     const [front] = widthsFor([{ icon: false, active: true, fit: 120 }], 62 - 8)

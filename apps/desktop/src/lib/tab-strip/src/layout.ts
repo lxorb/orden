@@ -7,8 +7,10 @@ export const WIDTH = {
 const INSET = 3 + 8
 export const PLUS_GAP = 4
 export const PLUS = 28 + 2 * PLUS_GAP
-export function plusFits(strip: number, lead: number): boolean {
-  return strip <= 0 || strip >= lead + WIDTH.active + PLUS
+export const STEPS = 4 + 2 * 24
+export const LINK = 4 + 28
+export function besideFront(strip: number, lead: number, wide: number): boolean {
+  return strip <= 0 || strip >= lead + WIDTH.active + wide
 }
 const MARK = 16
 const CLOSE = 16 + 4

@@ -260,7 +260,7 @@
   }
   .adder {
     flex: 1;
-    min-width: 12rem;
+    min-width: min(12rem, 100%);
   }
   .body {
     display: flex;
