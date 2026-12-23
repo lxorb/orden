@@ -3,6 +3,7 @@ import {
   amended,
   askHub,
   closedBack,
+  fromBase64,
   inTime,
   isObject,
   LATE,
@@ -480,7 +481,7 @@ export class Machine implements DurableObject {
       session: viewer.session,
       id: frame.id,
       kind: frame.kind,
-      data: Uint8Array.from(atob(frame.part), (char) => char.charCodeAt(0)),
+      data: fromBase64(frame.part),
       last: frame.last,
     })
     if (!this.link) aside('machine recover', this.recover())

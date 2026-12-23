@@ -1,10 +1,10 @@
 import { Hono } from 'hono'
-import { askHub, now, opened, readBody, sealed, type Env, type Variables } from '../../../sync-server/src/api'
+import { type App, askHub, now, opened, readBody, sealed } from '../../../sync-server/src/api'
 
 const MOST = 512 * 1024
 const SALT = 'orden/ai-vault/v1'
 const STALE = 'stale'
-export const aiVault = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const aiVault = new Hono<App>()
 interface Row {
   rev: number
   sealed: string

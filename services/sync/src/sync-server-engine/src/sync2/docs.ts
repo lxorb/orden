@@ -14,6 +14,7 @@ import {
 import {
   byteLength,
   type Env,
+  isObject,
   keepVersionNow,
   LATE,
   type Note,
@@ -160,7 +161,7 @@ async function pulled(env: Env, found: Reached | undefined, doc: PullDoc): Promi
 }
 function roomAnswer(bytes: Uint8Array): Record<string, unknown> {
   const value = unframe(bytes)
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
+  return isObject(value) ? value : {}
 }
 export async function pushDocs(env: Env, who: Asking, device: string, docs: readonly PushDoc[]): Promise<PushAnswer[]> {
   const found = await reachedNotes(

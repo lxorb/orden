@@ -1,3 +1,4 @@
+import { isObject } from './body'
 import type { Env } from './types'
 
 const OPEN_FOR = 24 * 60 * 60 * 1000
@@ -42,7 +43,5 @@ export function openAnswer(open: boolean): Response {
 export async function openIn(answer: Response | null): Promise<boolean | null> {
   if (!answer?.ok) return null
   const body: unknown = await answer.json().catch(() => null)
-  if (typeof body !== 'object' || body === null) return null
-  const open = (body as Partial<OpenAnswer>).open
-  return typeof open === 'boolean' ? open : null
+  return isObject(body) && typeof body.open === 'boolean' ? body.open : null
 }

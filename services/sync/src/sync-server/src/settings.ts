@@ -3,7 +3,7 @@ import { NOT_AN_OBJECT } from './refused'
 import { isObject, objectBody, objectIn } from './body'
 import { byteLength } from './crypto'
 import { keyState } from './ai-key'
-import type { Env, Variables } from './types'
+import type { App, Env } from './types'
 import { KEEP_DAYS } from './versions'
 import { REMIND_BEFORE } from './push/reminders'
 import { isHours } from '@orden/chats/notify'
@@ -131,7 +131,7 @@ export async function shownWords(env: Env, userId: string): Promise<string[]> {
   const hidden = (await settingsOf(env, userId)).hiddenKinds
   return Array.isArray(hidden) ? hidden.filter((one): one is string => typeof one === 'string') : []
 }
-export const settings = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const settings = new Hono<App>()
 settings.get('/', async (context) => {
   const user = context.get('user')
   return context.json({

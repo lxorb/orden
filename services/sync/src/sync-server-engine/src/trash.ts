@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import {
+  type App,
   chunks,
   type Ended,
   type Env,
@@ -21,7 +22,6 @@ import {
   readSite,
   RESTAMP,
   type Space,
-  type Variables,
 } from '../../sync-server/src/api'
 import { wordsLeftover } from './leftovers'
 import { presentNote, restoreNote, takeSeq } from './notes'
@@ -369,7 +369,7 @@ export async function purgeExpired(env: Env, at: number): Promise<{ notes: numbe
   await sweepUnused(env, NIGHTLY, at)
   return { notes: notes.results.length, spaces: emptied }
 }
-export const trash = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const trash = new Hono<App>()
 trash.get('/', async (context) => {
   const user = context.get('user')
   const env = context.env

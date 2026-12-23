@@ -1,4 +1,5 @@
 import { HOLD_GRACE } from '@orden/online/wire'
+import { isObject } from '../body'
 
 export interface Hold {
   device: string
@@ -15,15 +16,15 @@ export interface Claim {
 }
 export const holdKey = (session: string) => `hold:${session}`
 export function holdOf(value: unknown): Hold | null {
-  if (typeof value !== 'object' || value === null) return null
-  const one = value as Partial<Hold>
-  if (typeof one.device !== 'string' || typeof one.since !== 'number') return null
+  if (!isObject(value)) return null
+  const { device, who, name, since, left } = value
+  if (typeof device !== 'string' || typeof since !== 'number') return null
   return {
-    device: one.device,
-    who: typeof one.who === 'string' ? one.who : '',
-    name: typeof one.name === 'string' ? one.name : '',
-    since: one.since,
-    left: typeof one.left === 'number' ? one.left : null,
+    device,
+    who: typeof who === 'string' ? who : '',
+    name: typeof name === 'string' ? name : '',
+    since,
+    left: typeof left === 'number' ? left : null,
   }
 }
 export function standing(hold: Hold | null, present: boolean, now: number): Hold | null {

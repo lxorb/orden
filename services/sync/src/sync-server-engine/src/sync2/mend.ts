@@ -7,6 +7,7 @@ import {
   newId,
   type Note,
   now,
+  objectIn,
   pokeSpace,
   protectLikewise,
   type Reached,
@@ -77,14 +78,7 @@ async function madeInBatches(env: Env, spaceId: string): Promise<Map<number, Mad
     .all<{ result: string; at: number }>()
   const out = new Map<number, Made[]>()
   for (const row of results) {
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(row.result)
-    } catch {
-      continue
-    }
-    if (typeof parsed !== 'object' || parsed === null) continue
-    const { ok, id } = parsed as { ok?: unknown; id?: unknown }
+    const { ok, id } = objectIn(row.result) ?? {}
     if (ok !== true || typeof id !== 'string') continue
     const batch = out.get(row.at) ?? []
     batch.push({ id, at: row.at })
