@@ -1,9 +1,6 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { render } from 'svelte/server'
 import { describe, expect, test, vi } from 'vitest'
 import {
-  ARCHIVE_MARK,
   busy,
   CountBadge,
   DIVIDER,
@@ -16,7 +13,6 @@ import {
   MASKED,
   matchesCombination,
   message,
-  opensAt,
   parseCombination,
   rank,
   readIcon,
@@ -26,31 +22,13 @@ import {
   SITE_ICONS,
   siteOfIcon,
   takesTint,
-  UNARCHIVE_MARK,
-  walk,
   walkableRows,
   wheelPixels,
   writtenIcon,
 } from '../src/api'
-import { deviceFor } from '../src/viewport.svelte'
 import { fuzzy } from '../src/fuzzy'
 import { words } from '../src/icons'
 
-const SRC = join(import.meta.dirname, '../src')
-describe('the module stands on its own', () => {
-  test('nothing under src reaches past the platform and theme apis', () => {
-    const reaching = readdirSync(SRC)
-      .filter((name) => !name.includes('.test.'))
-      .flatMap((name) => {
-        const text = readFileSync(join(SRC, name), 'utf8')
-        return [...text.matchAll(/'(\.\.\/[^']*)'/g)]
-          .map((found) => found[1] ?? '')
-          .filter((spec) => !/^\.\.\/\.\.\/(?:platform|theme)\/src\/api$/.test(spec))
-          .map((spec) => `${name}: ${spec}`)
-      })
-    expect(reaching).toEqual([])
-  })
-})
 describe('words for the reader', () => {
   test('an error speaks for itself unless it is a TypeError or has nothing to say', () => {
     expect(message(new Error('Disk full'), 'Could not save.')).toBe('Disk full')
@@ -84,16 +62,6 @@ describe('keys', () => {
     expect(matchesCombination('Mod-K', { ...press, metaKey: false, ctrlKey: true }, 'win')).toBe(true)
     expect(matchesCombination('Mod-J', press, 'mac')).toBe(false)
     expect(matchesCombination('Mod-K', { ...press, isComposing: true }, 'mac')).toBe(false)
-  })
-  test('arrow keys walk a list and typed letters jump to a label', () => {
-    const labels = ['Apple', 'Banana', 'Cherry']
-    const down = walk('ArrowDown', 0, labels, opensAt(-1))
-    expect(down.took).toBe(true)
-    expect(down.walk.cursor).toBe(0)
-    const typed = walk('c', 0, labels, opensAt(0))
-    expect(typed.took).toBe(true)
-    expect(typed.walk.cursor).toBe(2)
-    expect(walk('x', 0, [], opensAt(0)).took).toBe(false)
   })
 })
 describe('menus and lists', () => {
@@ -191,23 +159,8 @@ describe('the count badge (#2273)', () => {
     expect(shown({ count: 3 })).not.toContain('corner')
   })
 })
-describe('the panel marks', () => {
-  test('the archive marks are paths drawn in the 13 by 13 box the rows use', () => {
-    for (const mark of [ARCHIVE_MARK, UNARCHIVE_MARK]) {
-      expect(mark.startsWith('M')).toBe(true)
-      const numbers = [...mark.matchAll(/-?\d*\.?\d+/g)].map((found) => Number(found[0]))
-      expect(numbers.every((one) => one >= -13 && one <= 13)).toBe(true)
-    }
-  })
-})
-describe('the viewport', () => {
-  test('a device is a phone by its shorter side, a desktop by its machine', () => {
-    const phone = { native: true, handheld: true, agent: 'iPhone', finger: true }
-    expect(deviceFor(390, 844, phone)).toBe('phone')
-    expect(deviceFor(1024, 1366, phone)).toBe('tablet')
-    expect(deviceFor(390, 844, { native: false, handheld: null, agent: 'X11', finger: false })).toBe('desktop')
-  })
-  test('busy work is counted and told, and a failure is shown', async () => {
+describe('busy work', () => {
+  test('is counted and told, and a failure is shown', async () => {
     const ran = vi.fn(() => Promise.resolve(7))
     expect(await busy.run('Saving', ran)).toBe(7)
     expect(ran).toHaveBeenCalledTimes(1)

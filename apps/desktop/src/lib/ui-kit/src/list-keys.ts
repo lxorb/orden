@@ -25,20 +25,29 @@ export function spelled(
 export function opensAt(index: number): Walk {
   return { cursor: index >= 0 ? index : null, typed: '', typedAt: 0 }
 }
+export function stepped(key: string, at: number | null, count: number, wrap = false): number | null {
+  if (count <= 0) return null
+  switch (key) {
+    case 'ArrowDown':
+      if (at === null) return 0
+      return at + 1 < count ? at + 1 : wrap ? 0 : at
+    case 'ArrowUp':
+      if (at === null) return count - 1
+      return at > 0 ? at - 1 : wrap ? count - 1 : at
+    case 'Home':
+      return 0
+    case 'End':
+      return count - 1
+    default:
+      return null
+  }
+}
 export function walk(key: string, at: number, labels: string[], from: Walk): Step {
   const stay = { ...from }
   if (!labels.length) return { walk: stay, took: false }
-  const last = labels.length - 1
-  const onto = (cursor: number): Step => ({ walk: { ...stay, cursor }, took: true })
+  const cursor = stepped(key, from.cursor, labels.length, true)
+  if (cursor !== null) return { walk: { ...stay, cursor }, took: true }
   switch (key) {
-    case 'ArrowDown':
-      return onto(from.cursor === null ? 0 : (from.cursor + 1) % labels.length)
-    case 'ArrowUp':
-      return onto(from.cursor === null ? last : (from.cursor - 1 + labels.length) % labels.length)
-    case 'Home':
-      return onto(0)
-    case 'End':
-      return onto(last)
     case 'Enter':
     case ' ':
       return from.cursor === null

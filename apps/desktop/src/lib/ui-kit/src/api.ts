@@ -65,9 +65,9 @@ export {
   takenOf,
 } from './keys'
 export type { Combination, Keystroke, Platform, Taken } from './keys'
-export { opensAt, spelled, walk } from './list-keys'
+export { opensAt, spelled, stepped, walk } from './list-keys'
 export { keepFocus, roving } from './roving'
-export { type Followed, followed, Lit, stepped } from './lit.svelte'
+export { type Followed, followed, Lit } from './lit.svelte'
 export { longPress } from './longpress'
 export { judgeTouches, penDown, withoutPalms } from './palm'
 export { Reorder, slotOf } from './reorder'
@@ -110,6 +110,7 @@ export {
   trim,
 } from './menu.svelte'
 export { attachmentsMissing, Left, message } from './message'
+export { layer } from './layer'
 export { overlays } from './overlays'
 export { hang, layerHolds, partView, portal } from './portal'
 export { prompt } from './prompt.svelte'

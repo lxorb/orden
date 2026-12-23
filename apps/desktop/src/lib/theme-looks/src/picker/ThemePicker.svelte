@@ -1,21 +1,21 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { ACCENTS, accentSetting, accentTokens } from '../../../theme/src/api'
-  import { paintsOver } from '../../../theme/src/api'
-  import { Swatches } from '../../../ui-controls/src/api'
-  import { closeOnBack } from '../../../ui-kit/src/api'
-  import { fade, fly, LAYER, scale } from '../../../platform/src/api'
-  import { overlays } from '../../../ui-kit/src/api'
-  import { SCHEME_CHOICES, SCHEME_NAMES } from './schemes'
-  import { scrollbar } from '../../../ui-kit/src/api'
   import { settingsWindow } from '@orden/contracts'
-  import { pullsAway } from '../../../ui-controls/src/api'
-  import { segmented } from '../../../ui-kit/src/api'
-  import { type Scheme, type SchemeChoice, theme } from '../../../theme/src/api'
+  import { fade, fly, LAYER, scale } from '../../../platform/src/api'
+  import {
+    ACCENTS,
+    accentSetting,
+    accentTokens,
+    paintsOver,
+    type Scheme,
+    type SchemeChoice,
+    theme,
+  } from '../../../theme/src/api'
+  import { pullsAway, Swatches, trap } from '../../../ui-controls/src/api'
+  import { layer, scrollbar, segmented, viewport } from '../../../ui-kit/src/api'
   import { store } from '../gallery/store.svelte'
-  import { trap } from '../../../ui-controls/src/api'
-  import { viewport } from '../../../ui-kit/src/api'
+  import { SCHEME_CHOICES, SCHEME_NAMES } from './schemes'
   import { type Look, lookOf } from './looks'
   import Mini from './Mini.svelte'
   import { picking } from './picking.svelte'
@@ -76,14 +76,12 @@
   let grid = $state<HTMLElement>()
   let panel = $state<HTMLElement>()
   $effect(() =>
-    picking.open
-      ? overlays.show(
-          () => picking.close(),
-          () => [panel],
-        )
-      : undefined,
+    layer(
+      picking.open,
+      () => picking.close(),
+      () => [panel],
+    ),
   )
-  $effect(() => closeOnBack(picking.open, () => picking.close()))
   function arriving(node: Element) {
     return viewport.touch
       ? fly(node, { y: 48, duration: LAYER.rise, easing: cubicOut })
