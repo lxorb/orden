@@ -83,7 +83,7 @@ describe('how urgent a message is', () => {
 })
 describe('the voice', () => {
   test('is refused with a reason while no module has bound the voice port', async () => {
-    await expect(recordVoice()).rejects.toThrow(/voice/)
+    await expect(recordVoice({ who: null, draft: '' })).rejects.toThrow(/voice/)
   })
 })
 describe('the Chats view', () => {

@@ -71,7 +71,7 @@ if (__AI__)
     },
   })
 providePort('voice', {
-  record: () => import('./dictation/src/api').then((one) => one.recordVoice()),
+  record: (piece) => import('./dictation/src/api').then((one) => one.recordVoice(piece)),
   wordsIn: (bytes) =>
     import('./dictation/src/api')
       .then((one) => one.transcriber())

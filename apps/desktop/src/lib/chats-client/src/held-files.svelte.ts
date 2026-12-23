@@ -1,5 +1,5 @@
 import { type Event, type FileRef, ulid } from '@orden/chats'
-import { owed, oweTogether } from '../../held-database/src/api'
+import { owed, oweTogether, type Owing } from '../../held-database/src/api'
 import { log } from '../../platform/src/api'
 import type { OutboxRow } from './cache'
 import { drop } from './kept-cache'
@@ -44,9 +44,10 @@ class HeldFiles {
   ofDraft(who: string | null, draft: string): readonly HeldFile[] {
     return this.list.filter((one) => one.who === who && one.draft === draft && !this.posted.has(one.id))
   }
-  async add(made: readonly Omit<HeldFile, 'id'>[]): Promise<readonly HeldFile[]> {
+  async add(made: readonly Omit<HeldFile, 'id'>[], from: readonly Owing[] = []): Promise<readonly HeldFile[]> {
     const files = made.map((one) => ({ ...one, id: ulid(Date.now(), Math.random) }))
-    await oweTogether(files.flatMap((one) => (one.who === null ? [] : [kept.owing(one.who, one.id, () => one)])))
+    const owing = files.flatMap((one) => (one.who === null ? [] : [kept.owing(one.who, one.id, () => one)]))
+    await oweTogether([...owing, ...from])
     this.list = [...this.list, ...files]
     return files
   }

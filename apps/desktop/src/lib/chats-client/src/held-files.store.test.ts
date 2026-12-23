@@ -96,6 +96,35 @@ test('words and files of a draft are there after the page closed and after a sig
   ]
   await vi.waitFor(async () => expect(await drafts()).toEqual(gone))
 })
+test('a voice message the page died with is a file of its draft at the next start, once, and one still running is left alone', async () => {
+  const speaking = async (draft: string) => {
+    const { providePort } = await import('@orden/contracts')
+    const { recordVoice } = await import('./voice')
+    let hand: (bytes: ArrayBuffer, extension: string) => void = () => undefined
+    providePort('voice', {
+      record: (piece) => ((hand = piece), Promise.resolve({ stop: () => Promise.resolve() })),
+      wordsIn: () => Promise.resolve(''),
+    })
+    const voice = await recordVoice({ who: 'ana', draft })
+    for (const said of ['one ', 'two ']) hand(new TextEncoder().encode(said).buffer, 'webm')
+    return voice
+  }
+  const found = async (draft: string) => {
+    const { chats, held } = await begun()
+    const [file] = held(draft).files
+    return [held(draft).list.length, file && (await (await chats.files.blob(CHAT, file.hash))?.text())]
+  }
+  await begun()
+  const running = await speaking('d3')
+  expect(await found('d3')).toEqual([0, undefined])
+  await running.drop()
+  const locks = vi.spyOn(navigator, 'locks', 'get').mockReturnValue(undefined as never)
+  await speaking('d4')
+  await vi.waitFor(async () => expect(await found('d4')).toEqual([1, 'one two ']), 5000)
+  locks.mockRestore()
+  expect(await found('d4')).toEqual([1, 'one two '])
+  expect(await found('d3')).toEqual([0, undefined])
+})
 test('shares an earlier version left on the phone go out once with their files, each as its own account, and stay where they were when they cannot be read', async () => {
   const { takeOldShares } = await import('./api')
   const held = async () => (await indexedDB.databases()).some((one) => one.name === 'orden-chat-shares')

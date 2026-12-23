@@ -147,6 +147,7 @@ class Store {
     })
     this.drawList()
     engine.flushAll().catch(() => undefined)
+    unawaited(import('./voice').then((voice) => voice.finishLeft(id)))
     await refresh()
     if (this.here !== here) return
     this.ready = true
@@ -158,6 +159,7 @@ class Store {
     if (accountGone && who) {
       this.held.delete(who)
       heldFiles.letGo((one) => one.who === who)
+      unawaited(import('./voice').then((voice) => voice.dropLeft(who)))
     }
     const saved = this.here?.drafts.save()
     this.wanted = null

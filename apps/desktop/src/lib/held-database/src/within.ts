@@ -6,7 +6,7 @@ export async function within<Result>(
   mode: IDBTransactionMode,
   run: (tx: IDBTransaction) => { readonly result: Result },
 ): Promise<Result> {
-  const tx = await held.transaction(stores, mode)
+  const tx = await held.transaction(stores, mode, { durability: 'strict' })
   return new Promise((resolve, reject) => {
     const asked = run(tx)
     tx.oncomplete = () => resolve(asked.result)

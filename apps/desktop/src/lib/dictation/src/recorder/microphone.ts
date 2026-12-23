@@ -1,3 +1,4 @@
+import type { VoiceRecording } from '@orden/contracts'
 import { bestContainer, extensionOf } from './container'
 
 const HANDOVER = 5_000
@@ -72,22 +73,10 @@ function listening(stream: MediaStream, type: string, piece: Hand, full?: () => 
     },
   }
 }
-export interface Recording {
-  readonly extension: string
-  stop(): Promise<{ bytes: ArrayBuffer; seconds: number }>
-}
-export async function record(): Promise<Recording> {
-  const chunks: Blob[] = []
-  const microphone = await listen((piece) => void chunks.push(piece))
-  const started = performance.now()
-  return {
-    get extension() {
-      return extensionOf(microphone.type)
-    },
-    stop: async () => {
-      await microphone.stop()
-      const bytes = await new Blob(chunks, { type: microphone.type }).arrayBuffer()
-      return { bytes, seconds: (performance.now() - started) / 1000 }
-    },
-  }
+export async function record(piece: (bytes: ArrayBuffer, extension: string) => void): Promise<VoiceRecording> {
+  let handed = Promise.resolve()
+  const microphone = await listen((blob, type) => {
+    handed = handed.then(async () => piece(await blob.arrayBuffer(), extensionOf(type)))
+  })
+  return { stop: () => microphone.stop().finally(() => handed) }
 }

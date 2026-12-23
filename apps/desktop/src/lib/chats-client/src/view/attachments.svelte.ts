@@ -2,6 +2,7 @@ import type { FileRef } from '@orden/chats'
 import { fileNameOf } from '@orden/chats/file-name'
 import { ulid } from '@orden/chats/ids'
 import { MOST_FILES } from '@orden/chats/limits'
+import type { Owing } from '../../../held-database/src/api'
 import { sha256 } from '../../../platform/src/api'
 import { type HeldFile, heldFiles } from '../held-files.svelte'
 import type { Draft } from '../shapes'
@@ -26,10 +27,14 @@ export async function described(ready: Prepared): Promise<Pick<HeldFile, 'ref' |
 }
 export async function hold(
   ready: readonly Prepared[],
-  at: Pick<HeldFile, 'who' | 'draft'>,
+  { who, draft }: Pick<HeldFile, 'who' | 'draft'>,
+  from?: readonly Owing[],
 ): Promise<readonly HeldFile[]> {
   const files = await Promise.all(ready.map(described))
-  return heldFiles.add(files.map((one) => ({ ...one, ...at })))
+  return heldFiles.add(
+    files.map((one) => ({ ...one, who, draft })),
+    from,
+  )
 }
 export async function sendFiles(
   chat: string,

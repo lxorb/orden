@@ -5,11 +5,8 @@
   import { MOST_VOICE_SECONDS } from '@orden/chats/limits'
   import { onMount, untrack } from 'svelte'
   import { message as errorWords } from '../../../ui-kit/src/api'
-  import type { VoiceRecording } from '@orden/contracts'
-  import { recordVoice } from '../voice'
+  import { recordVoice, type Voice } from '../voice'
   import { Glyph } from '../../../chat-kit/src/api'
-  import { hold } from './attachments.svelte'
-  import { sound } from './prepare'
 
   const {
     who,
@@ -23,17 +20,17 @@
     ondone: () => void
   } = $props()
   const at = untrack(() => ({ who, draft }))
-  let recording: VoiceRecording | null = null
+  let recording: Voice | null = null
   let started = $state(0)
   let now = $state(0)
   let refused = $state<string | null>(null)
   let sending = $state(false)
   onMount(() => {
     let gone = false
-    recordVoice()
+    recordVoice(at)
       .then((one) => {
         if (gone) {
-          void one.stop()
+          void one.drop()
           return
         }
         recording = one
@@ -56,23 +53,17 @@
       gone = true
       window.removeEventListener('keydown', keys, true)
       clearInterval(ticking)
-      if (recording) void keep(recording).catch(() => undefined)
+      if (recording) void recording.keep().catch(() => undefined)
     }
   })
-  async function keep(one: VoiceRecording): Promise<FileRef[]> {
-    const { bytes, seconds } = await one.stop()
-    const type = `audio/${one.extension === 'm4a' ? 'mp4' : one.extension}`
-    const heard = await sound(bytes).catch(() => ({}))
-    const voice = { blob: new Blob([bytes], { type }), name: `voice.${one.extension}`, type, seconds, ...heard }
-    return (await hold([voice], at)).map((one) => one.ref)
-  }
   export async function send(): Promise<void> {
     const one = recording
     if (!one || sending) return
     sending = true
     recording = null
     try {
-      onsend(await keep(one))
+      const files = await one.keep()
+      if (files.length) onsend(files)
     } catch (error) {
       refused = errorWords(error, 'Record')
       return
@@ -82,7 +73,7 @@
     ondone()
   }
   export function cancel(): void {
-    void recording?.stop()
+    void recording?.drop()
     recording = null
     ondone()
   }
