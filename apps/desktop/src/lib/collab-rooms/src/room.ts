@@ -26,6 +26,7 @@ async function writtenAs(words: string, hash: string, digest: (text: string) => 
 export class Room extends WordsRoom {
   private unbind: (() => void) | null = null
   private awaiting = false
+  private met: Promise<void> | null = null
   protected readonly note: SharedDoc
   constructor(private readonly joining: Joining) {
     super(joining)
@@ -48,7 +49,10 @@ export class Room extends WordsRoom {
   protected override shows(): boolean {
     return this.bound && super.shows()
   }
-  protected override async together() {
+  protected override together(): Promise<void> {
+    return (this.met ??= this.meet())
+  }
+  private async meet() {
     const base = await this.startedFrom()
     if (base === undefined) return
     if (await this.settleAgainst(base)) {

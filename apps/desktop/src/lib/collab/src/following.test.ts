@@ -593,7 +593,7 @@ describe('a room that will not have this device', () => {
     said.length = 0
     const note = documentOn('/Notes/a.md', '# A\n')
     const socket = await following(note, new Server('# A\n'))
-    socket.went(code, 'why')
+    socket.went(code)
     open(note)
     expect(socket.stopped).toBe(true)
     expect(sockets.opened).toHaveLength(1)

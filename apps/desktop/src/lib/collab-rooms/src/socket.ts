@@ -10,7 +10,7 @@ const SILENT = 4000
 export interface Wire {
   opened: () => void
   heard: (message: Uint8Array) => void
-  closed: (code: number, said: string) => void
+  closed: (code: number) => void
 }
 function roomUrl(noteId: string): string {
   return `${BASE.replace(/^http/, 'ws')}/rooms/${encodeURIComponent(noteId)}`
@@ -64,7 +64,7 @@ export class RoomSocket {
   private lost(socket: WebSocket) {
     if (this.socket !== socket) return
     this.drop()
-    this.wire.closed(SILENT, 'heard nothing')
+    this.wire.closed(SILENT)
     this.again()
   }
   private beating(socket: WebSocket) {
@@ -117,7 +117,7 @@ export class RoomSocket {
     socket.onclose = (event: CloseEvent) => {
       if (this.socket !== socket) return
       this.drop()
-      this.wire.closed(event.code, event.reason)
+      this.wire.closed(event.code)
       this.again()
     }
     socket.onerror = () => undefined

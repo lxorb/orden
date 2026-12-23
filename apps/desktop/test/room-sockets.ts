@@ -3,7 +3,7 @@ import type { SyncSignIn } from '@orden/contracts'
 interface Wire {
   opened: () => void
   heard: (message: Uint8Array) => void
-  closed: (code: number, said: string) => void
+  closed: (code: number) => void
 }
 export const opened: FakeSocket[] = []
 export class FakeSocket {
@@ -25,9 +25,9 @@ export class FakeSocket {
     this.up = true
     this.wire.opened()
   }
-  went(code: number, said = '') {
+  went(code: number) {
     this.up = false
-    this.wire.closed(code, said)
+    this.wire.closed(code)
   }
   take(): Uint8Array[] {
     return this.sent.splice(0)

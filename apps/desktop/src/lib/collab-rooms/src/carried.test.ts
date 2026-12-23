@@ -33,7 +33,7 @@ interface Device {
   doc: Y.Doc
   confirmed: Uint8Array
   pending: boolean
-  verdict: 'go' | 'hold'
+  verdict: 'go' | 'hold' | Promise<'go'>
   met: Uint8Array[]
   acks: [number, Uint8Array][]
   epochs: number[]
@@ -46,10 +46,11 @@ function carrying(device: Device): Carrying {
     device: 'laptop-device',
     pending: () => device.pending,
     confirmedSv: () => Y.encodeStateVectorFromUpdate(device.confirmed),
-    met: (update) => {
+    met: async (update) => {
       device.met.push(update)
-      if (device.verdict === 'go') Y.applyUpdate(device.doc, update, 'pulled')
-      return Promise.resolve(device.verdict)
+      const verdict = await device.verdict
+      if (verdict === 'go') Y.applyUpdate(device.doc, update, 'pulled')
+      return verdict
     },
     acked: (seq, sv) => device.acks.push([seq, sv]),
     epoch: (epoch) => device.epochs.push(epoch),
@@ -74,6 +75,7 @@ function join(device: Device) {
   const socket = sockets.latest()
   return { room, socket }
 }
+type Joined = ReturnType<typeof join>
 function device(account: Uint8Array, typed?: string): Device {
   const doc = new Y.Doc()
   Y.applyUpdate(doc, account)
@@ -153,7 +155,32 @@ describe('a room carrying the engine’s document', () => {
     expect(socket.stopped).toBe(true)
     expect(one.doc.getText(TEXT).toJSON()).toBe('We ship on Monday. Laptop.')
     expect(server.words).toBe('Room: We ship on Monday.')
-    expect(one.live).toEqual([])
+    expect(one.live).not.toContain(true)
+  })
+  test.each([
+    ['left', ({ room }: Joined) => room.leave(), false],
+    ['lost', ({ socket }: Joined) => socket.went(1006), false],
+    ['lost and opened again', ({ socket }: Joined) => (socket.went(1006), socket.arrive()), true],
+  ])('a connection %s while the engine still judges is not joined by that answer', async (_how, end, meetsAgain) => {
+    const account = seeded('We ship on Monday.')
+    const server = new Server()
+    Y.applyUpdate(server.doc, account)
+    const one = device(account, ' Laptop.')
+    let judged: (verdict: 'go') => void = () => undefined
+    one.verdict = new Promise((resolve) => (judged = resolve))
+    const joined = join(one)
+    joined.socket.arrive()
+    await greet(server, joined.socket)
+    end(joined)
+    one.verdict = 'go'
+    judged('go')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(one.live).not.toContain(true)
+    if (!meetsAgain) return
+    await greet(server, joined.socket)
+    expect(one.met).toHaveLength(2)
+    expect(one.live.at(-1)).toBe(true)
+    expect(server.words).toBe('We ship on Monday. Laptop.')
   })
   test('shows and sends carets only while the note is bound to the document (#542)', async () => {
     const account = seeded('We ship on Monday.')

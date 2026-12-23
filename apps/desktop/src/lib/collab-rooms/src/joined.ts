@@ -13,7 +13,7 @@ export interface Entering {
   scheme: 'dark' | 'light'
   onPeers: (present: number, seen?: Seen) => void
   gone: () => void
-  refused: (said: string) => void
+  refused: () => void
   shut: (signedOut: boolean) => void
   demoted?: () => void
   holds: () => boolean
@@ -41,7 +41,7 @@ export abstract class JoinedRoom {
         this.rebuilt()
         entering.gone()
       },
-      refused: (said) => entering.refused(said),
+      refused: () => entering.refused(),
       shut: (signedOut) => entering.shut(signedOut),
       demoted: () => {
         this.rebuilt()
