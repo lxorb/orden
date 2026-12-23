@@ -10,6 +10,7 @@ import { workspace } from '../../workspace/src/api'
 import { isPagesTarget, isPlaneTarget } from '@orden/markdown/links'
 import {
   agentReach,
+  byPath,
   permitted,
   type Call,
   done,
@@ -62,10 +63,7 @@ async function canvasOf(call: Call, writing: boolean): Promise<Target> {
 const PLANES = kindsWhere((one) => one.plane)
 async function canvasInTab(call: Call, writing: boolean): Promise<Target> {
   const { tab, place, relative } = namedTab(call, PLANES, 'a canvas or notebook')
-  if (relative !== null) {
-    const args = { ...call.args, tab: null, path: relative, space: place.space.id }
-    return await canvasOf({ ...call, args }, writing)
-  }
+  if (relative !== null) return canvasOf(byPath(call, place, relative), writing)
   if (tab.path !== null) throw new Refused('by_hand', `tab ${tab.id} is outside every space`)
   if (tab.note.shared !== null) {
     throw new Refused('by_hand', `tab ${tab.id} is a canvas somebody shared, kept by its room`)

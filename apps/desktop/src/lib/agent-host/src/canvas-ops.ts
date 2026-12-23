@@ -130,8 +130,6 @@ export function applied(
     switch (op.op) {
       case 'add_card': {
         const { page, x, y } = placed(now, op)
-        const said = op.color ?? op.colour
-        const colour = said === undefined || said === null || said === '' ? null : colourIn(said)
         const printed = page ? pageSizes.get(page.id) : undefined
         const plain: TextCard = {
           id: freshId(),
@@ -141,10 +139,9 @@ export function applied(
           y,
           width: sized(op, 'width', DEFAULT_WIDTH),
           height: 0,
-          ...(colour ? { color: colour } : {}),
           ...(printed === undefined ? {} : { bare: true, size: printed }),
         }
-        const card = styled(plain, { ...op, color: undefined })
+        const card = styled(plain, op)
         const line = Math.ceil((card.size ?? 0) * LEADING + 16)
         card.height = sized(op, 'height', Math.max(DEFAULT_HEIGHT, line))
         now = withNode(now, card)
