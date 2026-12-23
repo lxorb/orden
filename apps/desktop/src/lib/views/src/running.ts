@@ -32,7 +32,7 @@ import { guardedAt } from './guard'
 import { contextFor } from './context'
 import { leaveIdsBy } from './copied'
 import { landing, onLanded } from '../../file-ops/src/api'
-import { nowHere, todayHere } from './days'
+import { clockHere, nowHere, todayHere } from './days'
 import { templatesFolder, templateWords } from './templates'
 
 const held = new Map<string, HeldBase>()
@@ -90,10 +90,6 @@ const waiting = new Map<
 const SETTLE = 80
 const lastRun = new Map<string, Promise<void>>()
 const keyOf = (space: string, path: string) => `${space}\n${path}`
-function clock() {
-  const now = nowHere()
-  return { today: now.slice(0, 10), time: now.slice(11, 16) }
-}
 export async function readHeld(path: string): Promise<void> {
   const space = spaceHolding(workspace.spaces, path)
   try {
@@ -142,7 +138,7 @@ async function run(space: string, path: string, removed: readonly Row[]) {
   const all = rows.of(space)
   const today = todayHere()
   const context = contextFor({ rows: all, today, now: nowHere() })
-  const plan = planned(bases, removed, rowsOf(space, path), all, context, clock())
+  const plan = planned(bases, removed, rowsOf(space, path), all, context, clockHere())
   const changing = ({ space, path }: Row) => ours.add(keyOf(space, path))
   if (await writeEach(plan.writes, changing)) await joinLast(workspace.undone)
   else for (const { row } of plan.writes) ours.delete(keyOf(row.space, row.path))

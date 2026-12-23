@@ -1,17 +1,9 @@
 import { type Group, orderId, type Row } from '@orden/bases'
 import { describe, expect, it } from 'vitest'
-import {
-  cardKey,
-  indexWithout,
-  mergedOrder,
-  nextCard,
-  nextLaned,
-  orderAfter,
-  type Pending,
-  withOrder,
-  withPending,
-} from './board'
+import { indexWithout, nextCard, nextLaned, orderAfter, type Pending, withOrder, withPending } from './board'
+import { mergedOrder } from './edit'
 import { noteRow } from './fixture'
+import { rowKey } from './list-items'
 
 const row = (name: string): Row => noteRow(`${name}.md`)
 const names = (rows: readonly Row[]) => rows.map((one) => one.file.basename)
@@ -48,7 +40,7 @@ describe('mergedOrder', () => {
 describe('withPending', () => {
   const [a, b, c, d] = [row('A'), row('B'), row('C'), row('D')]
   const moving = (extra: Partial<Pending>): Pending => ({
-    card: cardKey(a),
+    card: rowKey(a),
     row: a,
     from: 'todo',
     to: 'done',

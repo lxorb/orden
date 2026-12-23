@@ -1,8 +1,16 @@
 import type { Base, Row } from '@orden/bases'
-import { editorOf, knownProperties, optionsOf } from './columns'
+import { viewport } from '../../ui-kit/src/api'
+import { editorOf, knownProperties, optionsAt } from './columns'
 import { setGroup, setLayout, setOrdenOption } from './edit'
-import type { Layout } from './words'
+import type { Kit } from './kit'
+import { type Layout, LAYOUTS } from './words'
 
+export const layoutsFor = (kit: Kit): Layout[] =>
+  LAYOUTS.filter(
+    (one) =>
+      (one !== 'timeline' || (!kit.compact && viewport.device !== 'phone')) &&
+      (one !== 'form' || (kit.live.view?.orden.rows ?? 'notes') === 'notes'),
+  )
 export function switched(base: Base, at: number, layout: Layout, rows: readonly Row[]): Base {
   let next = setLayout(base, at, layout)
   const view = next.views[at]
@@ -10,7 +18,7 @@ export function switched(base: Base, at: number, layout: Layout, rows: readonly 
   const kinds = 'notes'
   if (layout === 'kanban' && !view.groupBy) {
     const property =
-      knownProperties(base, kinds, rows).find((one) => one.startsWith('note.') && optionsOf(base, one).length) ??
+      knownProperties(base, kinds, rows).find((one) => one.startsWith('note.') && optionsAt(base, one).length) ??
       'note.status'
     next = setGroup(next, at, { property, direction: 'ASC' })
   }

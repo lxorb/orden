@@ -32,31 +32,30 @@ export function valuesOf(rows: readonly Row[], property: string, most = 50): str
 const TONES = ['1', '2', '3', '4', '5', '6']
 export const optionsFor = (values: readonly string[]): SelectOption[] =>
   values.map((value, at) => ({ value, tone: TONES[at % TONES.length] ?? '1' }))
-export const optionsAt = (base: Base, property: string): SelectOption[] => {
-  const written = base.orden.properties[bare(property)]?.options ?? []
-  return written.filter((one, at) => written.findIndex((other) => other.value === one.value) === at)
-}
-export function renamedIn(row: Row, property: string, from: string, to: string): RowChange | null {
+function replacedIn(row: Row, property: string, from: string, to: string | null): RowChange | null {
   const key = bare(property)
   const value = row.note[key]
-  if (Array.isArray(value)) {
-    if (!value.some((one) => wordsIn(one).includes(from))) return null
-    const next = value.map((one) => (wordsIn(one).includes(from) ? to : one))
-    return { note: { [key]: next.filter((one, at) => one !== to || next.indexOf(to) === at) } }
+  const says = (one: Value | undefined) => wordsIn(one).includes(from)
+  if (!Array.isArray(value)) return says(value) ? { note: { [key]: to } } : null
+  if (!value.some(says)) return null
+  if (to === null) {
+    const kept = value.filter((one) => !says(one))
+    return { note: { [key]: kept.length ? kept : null } }
   }
-  return wordsIn(value).includes(from) ? { note: { [key]: to } } : null
+  const next = value.map((one) => (says(one) ? to : one))
+  return { note: { [key]: next.filter((one, at) => one !== to || next.indexOf(to) === at) } }
 }
-export function renamedInBase(
+export function replacedInBase(
   base: Base,
   rows: readonly Row[],
   context: Context,
   property: string,
   from: string,
-  to: string,
+  to: string | null,
 ): { row: Row; change: RowChange }[] {
   return rows.flatMap((row) => {
     if (!inBase(base, row, context)) return []
-    const change = renamedIn(row, property, from, to)
+    const change = replacedIn(row, property, from, to)
     return change ? [{ row, change }] : []
   })
 }
@@ -69,28 +68,5 @@ export function reprefixed(
   return rows.flatMap((row) => {
     const number = idNumber(row.note[property], from)
     return number === null ? [] : [{ row, change: { note: { [property]: idText(to, number) } } }]
-  })
-}
-function clearedIn(row: Row, property: string, value: string): RowChange | null {
-  const key = bare(property)
-  const now = row.note[key]
-  if (Array.isArray(now)) {
-    if (!now.some((one) => wordsIn(one).includes(value))) return null
-    const kept = now.filter((one) => !wordsIn(one).includes(value))
-    return { note: { [key]: kept.length ? kept : null } }
-  }
-  return wordsIn(now).includes(value) ? { note: { [key]: null } } : null
-}
-export function clearedInBase(
-  base: Base,
-  rows: readonly Row[],
-  context: Context,
-  property: string,
-  value: string,
-): { row: Row; change: RowChange }[] {
-  return rows.flatMap((row) => {
-    if (row.kind !== 'note' || !inBase(base, row, context)) return []
-    const change = clearedIn(row, property, value)
-    return change ? [{ row, change }] : []
   })
 }

@@ -6,7 +6,7 @@
   import PropertyValue from './PropertyValue.svelte'
   import { TimeField } from '../../ui-controls/src/api'
   import { valueText, toneColour } from './chips'
-  import { bare, changeOf, type Editor, formatOf, holdsLists, optionsOf, optionWritten, toneOf } from './columns'
+  import { bare, changeOf, type Editor, formatOf, holdsLists, optionAt, optionsAt, optionWritten } from './columns'
   import { formatted } from './format'
   import { openOutside } from '../../workspace/src/api'
   import { layerHolds } from '../../ui-kit/src/api'
@@ -43,7 +43,7 @@
     if (editor !== 'select' || !base) return null
     return members.map((one) => {
       const words = valueText(one, kit.live.today)
-      return { words, colour: toneColour(toneOf(base, property, words)) }
+      return { words, colour: toneColour(optionAt(base, property, words)?.tone) }
     })
   })
   const writable = $derived(editor !== 'none' && editor !== 'button' && kit.writes(row))
@@ -87,7 +87,7 @@
       to: 0,
     }
   })
-  const choices = $derived(kit.live.base ? optionsOf(kit.live.base, property) : [])
+  const choices = $derived(kit.live.base ? optionsAt(kit.live.base, property).map((one) => one.value) : [])
   function added(said: string): Value {
     const item = typedItem(said)
     return item !== null && typeof item === 'object' ? item.asWritten : item

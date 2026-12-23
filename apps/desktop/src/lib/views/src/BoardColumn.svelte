@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { type Row, rowId } from '@orden/bases'
+  import type { Row } from '@orden/bases'
   import { untrack, type Snippet } from 'svelte'
   import { windowFor, ListView } from '../../windows/src/api'
   import { dragging } from './drag.svelte'
+  import { rowKey } from './list-items'
 
   const {
     rows,
@@ -21,12 +22,11 @@
     const tall = height
     return untrack(() => win.follow(box, () => tall))
   })
-  const keyOf = (row: Row) => `${row.space}:${rowId(row)}`
   const carried = $derived.by(() => {
     const row = dragging.row
     if (!row) return -1
-    const key = keyOf(row)
-    return rows.findIndex((one) => keyOf(one) === key)
+    const key = rowKey(row)
+    return rows.findIndex((one) => rowKey(one) === key)
   })
   const shown = $derived(
     windowFor({
@@ -69,7 +69,7 @@
     style:padding-bottom="{shown.below}px"
     style:--card={`${height}px`}
   >
-    {#each drawn as one (keyOf(one.row))}
+    {#each drawn as one (rowKey(one.row))}
       <div
         class="slot"
         class:away={one.away}

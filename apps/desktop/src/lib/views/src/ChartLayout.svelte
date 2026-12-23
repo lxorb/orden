@@ -4,7 +4,7 @@
   import { Select } from '../../ui-controls/src/api'
   import { CHART_KINDS, donutPaths, heights, linePath, MEASURES, seriesOf, settingsOf, totalOf } from './chart'
   import { toneColour } from './chips'
-  import { displayName, knownProperties, toneOf } from './columns'
+  import { displayName, knownProperties, optionAt } from './columns'
   import { setOrdenOption } from './edit'
   import type { Kit } from './kit'
   import { dayWords } from '@orden/editor/task-days'
@@ -31,8 +31,7 @@
     'var(--canvas-3)',
   ]
   const tone = (at: number) => {
-    const key = points[at]?.key
-    const own = live.base && property && typeof key === 'string' ? toneColour(toneOf(live.base, property, key)) : null
+    const own = toneColour(optionAt(live.base, property, points[at]?.key ?? null)?.tone)
     return own ?? TONES[at % TONES.length] ?? 'var(--accent)'
   }
   const names = $derived(noteNames(points.map((point) => point.key)))

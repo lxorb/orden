@@ -1,6 +1,5 @@
 import { followed } from '../../ui-kit/src/api'
-import { bare, columnsOf } from './columns'
-import { optionsAt } from './options'
+import { bare, columnsOf, optionsAt } from './columns'
 import {
   type Base,
   type Filter,
@@ -92,7 +91,7 @@ export const setManualOrder = (base: Base, at: number, group: string, ids: strin
     }
     return withOrden(view, { order })
   })
-function mergedOrder(stored: readonly string[], shown: readonly string[]): string[] {
+export function mergedOrder(stored: readonly string[], shown: readonly string[]): string[] {
   const shownSet = new Set(shown)
   const storedSet = new Set(stored)
   const places = stored.filter((id) => shownSet.has(id)).length

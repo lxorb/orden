@@ -15,6 +15,7 @@ import {
   type Context,
   type Row,
   type RowKinds,
+  type SelectOption,
   type TaskChange,
   type TaskRow,
   type Value,
@@ -77,10 +78,12 @@ export function columnsOf(base: Base, at: number, rows: readonly Row[]): string[
 }
 export const displayName = (base: Base, property: string): string | undefined =>
   (base.properties[property] ?? base.properties[bare(property)])?.displayName
-export const optionsOf = (base: Base, property: string): string[] =>
-  base.orden.properties[bare(property)]?.options?.map((one) => one.value) ?? []
-export const toneOf = (base: Base, property: string, value: string): string | undefined =>
-  base.orden.properties[bare(property)]?.options?.find((one) => one.value === value)?.tone
+export const optionsAt = (base: Base, property: string): SelectOption[] => {
+  const written = base.orden.properties[bare(property)]?.options ?? []
+  return written.filter((one, at) => written.findIndex((other) => other.value === one.value) === at)
+}
+export const optionAt = (base: Base | null, property: string | undefined, value: Value): SelectOption | undefined =>
+  base && property ? optionsAt(base, property).find((one) => one.value === value) : undefined
 function noteKind(key: string, rows: readonly Row[]): Editor {
   for (const row of rows) {
     const value = row.note[key]
@@ -155,8 +158,8 @@ function holdsNumbers(base: Base, property: string, value: Value, rows: readonly
   if (value !== null) return typeof value === 'number'
   const holds = holdsOf(base, rows)(property)
   if (holds !== undefined) return holds === 'number'
-  const options = optionsOf(base, property)
-  return options.length > 0 && options.every(readsAsNumber)
+  const options = optionsAt(base, property)
+  return options.length > 0 && options.every((one) => readsAsNumber(one.value))
 }
 export const optionWritten = (
   base: Base,
@@ -172,7 +175,7 @@ export function editorOf(base: Base, property: string, rows: readonly Row[]): Ed
   if (isButton(property)) return 'button'
   if (!isNoteProperty(property)) return 'none'
   if (base.orden.id?.property === bare(property)) return 'none'
-  if (optionsOf(base, property).length) return 'select'
+  if (optionsAt(base, property).length) return 'select'
   return noteKind(bare(property), rows)
 }
 export function changeOf(row: Row, property: string, value: Value | null): RowChange | null {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cellValue, groupName, type Row, rowId } from '@orden/bases'
+  import { cellValue, groupName, type Row } from '@orden/bases'
   import { linkModifier } from '@orden/editor'
   import { notePicture } from '../../link-index/src/api'
   import { notePath } from './act'
@@ -7,6 +7,7 @@
   import { displayName } from './columns'
   import { draggable, droppable } from './drag.svelte'
   import type { Kit } from './kit'
+  import { rowKey } from './list-items'
   import { isLinkValue } from './values'
   import { groupLabel, noteNames, propertyName } from './words'
 
@@ -55,7 +56,7 @@
         if (property !== undefined) kit.drop(row, group.key, undefined, from)
       }}
     >
-      {#each group.rows as row (`${row.space}:${rowId(row)}`)}
+      {#each group.rows as row (rowKey(row))}
         {@const cover = coverOf(row)}
         {@const title = row.file.basename}
         {@const tone = live.colourOf(row)}

@@ -14,16 +14,17 @@ import Plus from 'lucide/dist/esm/icons/plus.mjs'
 import SquareArrowOutUpRight from 'lucide/dist/esm/icons/square-arrow-out-up-right.mjs'
 import Tag from 'lucide/dist/esm/icons/tag.mjs'
 import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
-import { type Base, type Group, groupName, type Row, type SelectOption, type Value } from '@orden/bases'
+import { type Group, groupName, type Row, type SelectOption, type Value } from '@orden/bases'
 import { copyText } from '../../ui-controls/src/api'
 import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
 import { asOneUndo, deleteTask, duplicateTask, linkToTask, notePath, writeEach } from './act'
 import { toneColour } from './chips'
 import { grouped } from './column-menu'
+import { optionAt, optionsAt } from './columns'
 import { addOption, forgottenGroup, removeOption, renamedGroup, setHidden, setOption } from './edit'
 import type { Kit } from './kit'
-import { clearedInBase, optionsAt, renamedInBase } from './options'
+import { replacedInBase } from './options'
 
 const TONES: readonly { tone: string; label: () => string }[] = [
   { tone: '1', label: () => 'Red' },
@@ -37,8 +38,8 @@ export function renameOption(kit: Kit, property: string, from: string, to: strin
   const base = kit.live.base
   const value = to.trim()
   if (!base || !value || value === from) return false
-  if (optionsAt(base, property).some((one) => one.value === value)) return false
-  const notes = renamedInBase(base, kit.live.rows, kit.live.context, property, from, value)
+  if (optionAt(base, property, value)) return false
+  const notes = replacedInBase(base, kit.live.rows, kit.live.context, property, from, value)
   void asOneUndo([
     () => kit.changed((one) => renamedGroup(setOption(one, property, from, { value }), property, from, value)),
     () => writeEach(notes),
@@ -50,13 +51,13 @@ const toneOption = (kit: Kit, property: string, value: string, tone: string | un
 function mergeInto(kit: Kit, property: string, from: string, to: string) {
   const base = kit.live.base
   if (!base || from === to) return
-  const notes = renamedInBase(base, kit.live.rows, kit.live.context, property, from, to)
+  const notes = replacedInBase(base, kit.live.rows, kit.live.context, property, from, to)
   void asOneUndo([() => kit.changed((one) => renamedGroup(one, property, from, to, true)), () => writeEach(notes)])
 }
 function deleteOption(kit: Kit, property: string, value: string) {
   const base = kit.live.base
   if (!base) return
-  const notes = clearedInBase(base, kit.live.rows, kit.live.context, property, value)
+  const notes = replacedInBase(base, kit.live.rows, kit.live.context, property, value, null)
   void asOneUndo([
     () => kit.changed((one) => removeOption(forgottenGroup(one, property, value), property, value)),
     () => writeEach(notes),
@@ -208,8 +209,4 @@ export function cardEntries(ask: CardAsk): MenuEntry[] {
       },
     },
   ]
-}
-export function optionFor(base: Base | null, property: string, value: Value): SelectOption | undefined {
-  if (!base || typeof value !== 'string') return undefined
-  return optionsAt(base, property).find((one) => one.value === value)
 }

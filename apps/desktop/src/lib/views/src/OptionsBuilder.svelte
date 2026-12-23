@@ -3,10 +3,10 @@
   import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import { asOneUndo, writeEach } from './act'
-  import { bare } from './columns'
+  import { bare, optionAt, optionsAt } from './columns'
   import { addOption, type Changes, placed, removeOption, setBaseOrden, setOption, setOptions } from './edit'
   import type { Kit } from './kit'
-  import { optionsAt, reprefixed } from './options'
+  import { reprefixed } from './options'
   import { renameOption } from './board-menus'
   import ToneDot from './ToneDot.svelte'
 
@@ -25,9 +25,8 @@
     kit.change((base) => setOption(base, column, value, next))
   function add() {
     kit.change((base) => {
-      const taken = optionsAt(base, column)
       let value = 'New option'
-      for (let count = 2; taken.some((one) => one.value === value); count++) value = `New option ${count}`
+      for (let count = 2; optionAt(base, column, value); count++) value = `New option ${count}`
       return addOption(base, column, value)
     })
   }

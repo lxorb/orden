@@ -1,9 +1,10 @@
 import { type Group, groupName, orderId, type Row, rowId } from '@orden/bases'
 
+export const rowKey = (row: Row): string => `${row.space}:${rowId(row)}`
 export function distinctKeys(): (row: Row, group: string) => string {
   const given = new Set<string>()
   return (row, group) => {
-    let key = `${row.space}:${rowId(row)}`
+    let key = rowKey(row)
     while (given.has(key)) key += `\n${group}`
     given.add(key)
     return key
