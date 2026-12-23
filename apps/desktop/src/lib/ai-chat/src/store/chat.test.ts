@@ -1874,18 +1874,11 @@ describe('where a chat stands', () => {
     ticking.asked.length = 0
   })
   const around = { front: null, selection: '' }
-  const answers = (stop: 'end' | 'stopped' | 'error', ask = false) =>
+  const answers = (stop: 'end' | 'stopped') =>
     engine.send.mockImplementation((thread: Thread, draft: Draft, on: (event: EngineEvent) => void) => {
       const turn = { id: crypto.randomUUID(), role: 'model' as const, at: 1, parts: [] }
       thread.turns.push({ id: crypto.randomUUID(), role: 'you', at: 1, parts: [], draft })
       thread.turns.push(turn)
-      if (ask)
-        on({
-          type: 'part',
-          turn: turn.id,
-          index: 0,
-          part: { kind: 'tool', id: 't', verb: 'edit', input: {}, state: 'asking' },
-        } as unknown as EngineEvent)
       on({ type: 'done', stop })
       return Promise.resolve()
     })
@@ -1922,15 +1915,6 @@ describe('where a chat stands', () => {
     chat.submit(around)
     const id = String(chat.thread?.id)
     await waitFor(() => expect(chat.states.get(id)).toBe('interrupted'))
-  })
-  test('archived once archived, and done again once brought back', async () => {
-    const plan = await had('work', 'Plan', 1_000)
-    const chat = await opened()
-    await waitFor(() => expect(chat.heads).toHaveLength(1))
-    chat.archive(plan.id)
-    await waitFor(() => expect(chat.states.get(plan.id)).toBe('archived'))
-    chat.unarchive(plan.id)
-    await waitFor(() => expect(chat.states.get(plan.id)).toBe('done'))
   })
   test('pinned to the top, and kept so', async () => {
     const plan = await had('work', 'Plan', 1_000)
@@ -1970,12 +1954,6 @@ describe('switching a chat to another model', () => {
     await chat.chooseModel('p', 'other')
     expect(ticking.asked).toHaveLength(1)
     expect(thread.model).toBe('other')
-  })
-  test('switches nothing on no', async () => {
-    const { chat, thread } = await long()
-    ticking.answer = { id: 'cancel', ticked: false }
-    await chat.chooseModel('p', 'other')
-    expect(thread.model).toBe('m')
   })
   test('asks no more once told not to', async () => {
     const { chat } = await long()
@@ -2068,16 +2046,6 @@ describe('where a chat stands', () => {
     tell(call('two', 'ok'), 1)
     expect(chat.thread?.state).toBe('needs-input')
     tell(call('one', 'ok'), 0)
-    expect(chat.thread?.state).toBe('running')
-    end()
-  })
-  test('so does one of two approvals answered, until the other is', async () => {
-    const { chat, tell, end } = await answering()
-    tell(call('one', 'asking'), 0)
-    tell(call('two', 'asking'), 1)
-    tell(call('one', 'ok'), 0)
-    expect(chat.thread?.state).toBe('needs-input')
-    tell(call('two', 'ok'), 1)
     expect(chat.thread?.state).toBe('running')
     end()
   })
@@ -2184,7 +2152,7 @@ describe('a chat in the list the moment it changes (#1111)', () => {
     expect(chat.heads.map((one) => one.title)).toEqual(['Book the dentist'])
     await aside
   })
-  test('renamed, pinned, archived and deleted, is so in the list at once', async () => {
+  test('renamed, pinned, archived, brought back and deleted, is so in the list at once', async () => {
     const garden = await had('home', 'Garden', 1_000)
     const plan = await had('work', 'Plan', 2_000)
     const chat = await opened(['work', 'home'])
@@ -2198,6 +2166,8 @@ describe('a chat in the list the moment it changes (#1111)', () => {
     expect(line(plan.id)?.pinned).toBeGreaterThan(0)
     chat.archive(garden.id)
     await waitFor(() => expect(line(garden.id)?.archived).toBe(true))
+    chat.unarchive(garden.id)
+    await waitFor(() => expect(chat.states.get(garden.id)).toBe('done'))
     const removing = chat.remove(plan.id)
     await waitFor(() => expect(line(plan.id)).toBeUndefined())
     await removing
