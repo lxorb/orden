@@ -37,12 +37,18 @@ describe('the backends for a browser and for spaces kept here', () => {
     expect(api).toMatch(/import\('\.\/web\/commands'\)/)
     expect(api).toMatch(/import\('\.\/internal\/route'\)/)
   })
-  test('what the browser keeps beside the notes is read back, and gone once removed', async () => {
+  test('what the browser keeps beside the notes changes together with what goes along, or not at all', async () => {
     const meta = await webMeta()
-    await meta.put('contract:key', 'kept')
-    expect(await meta.get('contract:key')).toBe('kept')
-    await meta.remove('contract:key')
-    expect(await meta.get('contract:key')).toBeUndefined()
+    const both = async () => [await meta.get('contract:list'), await meta.get('contract:one')]
+    await meta.change('contract:list', () => 'one', { 'contract:one': 'kept' })
+    expect(await both()).toEqual(['one', 'kept'])
+    const refused = meta.change('contract:list', () => 'two', {
+      'contract:one': (() => undefined) as unknown as string,
+    })
+    await expect(refused).rejects.toThrow()
+    expect(await both()).toEqual(['one', 'kept'])
+    await meta.change('contract:list', (was) => `${String(was)} gone`, { 'contract:one': null })
+    expect(await both()).toEqual(['one gone', undefined])
   })
   test('with nothing mounted, a folder is no kept space and has no listing here', async () => {
     const mounts = await keptMounts()

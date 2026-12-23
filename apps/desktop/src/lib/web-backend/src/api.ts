@@ -19,9 +19,7 @@ interface KeptFolder {
 }
 interface WebMeta {
   get(key: string): Promise<string | undefined>
-  put(key: string, value: string): Promise<unknown>
-  remove(key: string): Promise<unknown>
-  change(key: string, change: (was: string | undefined) => string): Promise<void>
+  change(key: string, change: (was: string | undefined) => string, along?: Record<string, string | null>): Promise<void>
 }
 const absent = (): Promise<never> => Promise.reject(new Error('this phone build carries no web backend'))
 const NOTHING_KEPT: typeof Watch = {
