@@ -1,4 +1,4 @@
-import { account } from './account.svelte'
+import { account, SETTINGS_HEARD } from './account.svelte'
 import { api, type SignIn } from './client'
 import type { AccountSettings } from './routes'
 import { forget, isRecord, keep, keepJson, stored, storedText } from '../../platform/src/api'
@@ -8,7 +8,6 @@ interface Kept {
   patch: AccountSettings
   base: AccountSettings
 }
-export const SETTINGS_HEARD = 'orden:settings-heard'
 type Name = keyof AccountSettings
 const said = (value: unknown) => JSON.stringify(value)
 export const only = (settings: AccountSettings, names: string[]): AccountSettings =>

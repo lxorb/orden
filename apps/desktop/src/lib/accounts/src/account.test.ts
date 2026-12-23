@@ -151,6 +151,39 @@ test('a new name keeps the picture and the rest of the profile', async () => {
   await account.rename('Ada')
   expect(account.user).toMatchObject({ name: 'Ada', avatar: face, bio: 'Writes things' })
 })
+test('an answer about the spaces never puts an older one back', async () => {
+  await account.verify('123456')
+  const answer = (name: string): Said => [200, { spaces: [{ id: 's', name }], deleted: [] }]
+  let late: (said: Said) => void = () => undefined
+  server.spaces = () => new Promise<Said>((done) => (late = done))
+  const older = account.loadSpaces()
+  await vi.waitFor(() => expect(server.asked.at(-1)).toBe('/v1/spaces'))
+  const answersLate = late
+  server.spaces = () => answer('New')
+  await account.loadSpaces()
+  answersLate(answer('Old'))
+  await older
+  expect(account.spaces.map((one) => one.name)).toEqual(['New'])
+})
+test('the chats of a space stay as they were turned until the account has answered since', async () => {
+  await account.verify('123456')
+  const answer = (chats: boolean) => (): Said => [200, { spaces: [{ id: 's', name: 'S', chats }], deleted: [] }]
+  server.spaces = answer(false)
+  await account.loadSpaces()
+  server.spaces = () => OFFLINE
+  await account.turnChats('s', true)
+  expect(account.chatSpaces).toEqual(['s'])
+  server.spaces = answer(false)
+  await account.loadSpaces()
+  expect(account.chatSpaces).toEqual([])
+})
+test('a nickname taken back is gone from my own messages at once', async () => {
+  await account.verify('123456')
+  account.user = { ...US.user, name: 'Me' }
+  const { people } = await import('./people.svelte')
+  people.nicknames = { s: { u1: 'Ada' } }
+  expect(people.called('u1', 's')).toBe('Me')
+})
 test('signing out forgets the session, and a listing of its spaces that comes back later is not kept', async () => {
   await account.verify('123456')
   account.settled()

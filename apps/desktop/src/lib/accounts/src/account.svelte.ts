@@ -8,6 +8,7 @@ import { usage } from './usage.svelte'
 import {
   fetchPicturesWith,
   heardElsewhere,
+  InOrder,
   isRecord,
   isString,
   Kept,
@@ -26,7 +27,7 @@ import { called, type Person } from './person'
 
 const STORAGE_KEY = 'orden:session'
 const LAST_KNOWN = 'orden:account-known'
-const SETTINGS_HEARD = 'orden:settings-heard'
+export const SETTINGS_HEARD = 'orden:settings-heard'
 const UNSETTLED = 'orden:unsettled'
 const SETTLING = 'orden:settling'
 const LEAVING = 'orden:leaving'
@@ -118,18 +119,38 @@ class Holder {
   here = $state<Presence>('active')
   spaces = $state.raw<RemoteSpace[]>([])
   listed = $state(false)
+  private readonly listings = new InOrder()
+  private chatsWished = $state.raw<Record<string, { on: boolean; stored: boolean }>>({})
   deletedSpaces = $state<string[]>([])
   lockedSpaces = $state<string[]>([])
   private chatsKept = new Kept<readonly string[]>(CHAT_SPACES, idsIn)
+  private chats(one: RemoteSpace): boolean {
+    return this.chatsWished[one.id]?.on ?? one.chats === true
+  }
   get statusShown(): boolean {
-    return this.spaces.some((one) => one.chats === true && (one.people?.length ?? 0) > 0)
+    return this.spaces.some((one) => this.chats(one) && (one.people?.length ?? 0) > 0)
   }
   listOnce(): void {
     if (this.token && !this.listed) void this.loadSpaces().catch(() => undefined)
   }
   get chatSpaces(): readonly string[] {
     if (!this.listed) return this.token ? this.chatsKept.value : []
-    return this.spaces.filter((one) => one.chats === true).map((one) => one.id)
+    return this.spaces.filter((one) => this.chats(one)).map((one) => one.id)
+  }
+  async turnChats(space: string, on: boolean): Promise<void> {
+    const { me } = this
+    if (!me) return
+    const wish = { on, stored: false }
+    this.chatsWished = { ...this.chatsWished, [space]: wish }
+    try {
+      await api.setSpaceChats(me, space, on)
+    } catch (error) {
+      if (this.chatsWished[space] === wish) this.chatsWished = without(this.chatsWished, space)
+      throw error
+    }
+    wish.stored = true
+    this.listings.past()
+    await this.loadSpaces().catch(() => undefined)
   }
   open = $state(false)
   staying = $state(false)
@@ -401,12 +422,15 @@ class Holder {
   async loadSpaces() {
     const signIn = this.signIn
     if (!signIn) return
+    const newest = this.listings.ask()
     const listed = await api.listSpaces(signIn)
+    if (!newest()) return
+    this.chatsWished = Object.fromEntries(Object.entries(this.chatsWished).filter(([, { stored }]) => !stored))
     this.spaces = listed.spaces
     this.deletedSpaces = listed.deleted
     this.lockedSpaces = listed.locked ?? []
     this.listed = true
-    const chats = this.chatSpaces
+    const chats = listed.spaces.filter((one) => one.chats === true).map((one) => one.id)
     this.chatsKept.change(() => chats)
     const sharing = portOf('sharing.spaces')
     if (sharing.ok) await sharing.value.listed(() => signIn.stands())
@@ -448,6 +472,7 @@ class Holder {
     this.settling = false
     this.staying = false
     this.spaces = []
+    this.chatsWished = {}
     this.deletedSpaces = []
     this.lockedSpaces = []
     this.listed = false

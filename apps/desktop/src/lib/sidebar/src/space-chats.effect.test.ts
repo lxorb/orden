@@ -45,7 +45,11 @@ const IDS: Record<string, string> = { '/new': 's_new', '/held': 's_held' }
 providePort('sync.store', { remoteIdFor: (root: string) => IDS[root] ?? null } as never)
 const remote = (id: string, chats: boolean) =>
   ({ id, name: id, role: 'owner', shared: false, chats, notes: 0, bookmarks: [], icons: {} }) as never
-vi.spyOn(account, 'loadSpaces').mockResolvedValue(undefined)
+vi.spyOn(account, 'loadSpaces').mockImplementation(() => {
+  const now = new Map(turned)
+  account.spaces = account.spaces.map((one) => ({ ...one, chats: now.get(one.id) ?? one.chats === true }))
+  return Promise.resolve()
+})
 viewport.device = 'desktop'
 chatSpaces.everywhere = false
 account.token = 'session'
