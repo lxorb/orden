@@ -1,12 +1,11 @@
 <script lang="ts">
-  import type { Component } from 'svelte'
-  import { surfaceLoad, type OpenHow } from '@orden/contracts'
+  import type { OpenHow } from '@orden/contracts'
   import { neighbourhood, type NoteGraph, without } from '../../graph/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { account } from '../../accounts/src/api'
   import { chatsOn } from '../../gates/src/api'
-  import { graphSurface } from '../../surfaces/src/api'
-  import { held, Unloaded } from '../../ui-kit/src/api'
+  import { chatLinks, graphSurface } from '../../surfaces/src/api'
+  import { Unloaded } from '../../ui-kit/src/api'
   import { links, type Outgoing, type Reference } from '../../link-index/src/api'
   import { insideSpace } from '../../platform/src/api'
   import { workspace, howFor, tabAsk } from '../../workspace/src/api'
@@ -27,7 +26,6 @@
   const path = $derived(workspace.panelTab?.path ?? null)
   const root = $derived(workspace.activeSpace?.root ?? null)
   const backlinks = $derived.by(() => (path ? links.backlinks(path) : []))
-  const chatLinks = held(() => surfaceLoad('chat-links') as Promise<{ default: Component<{ path: string }> }>)
   const outgoing = $derived.by(() => (path ? links.outgoing(path) : []))
   const attachments = $derived(workspace.graphSettings.here.attachments)
   const around = $derived.by(() => {

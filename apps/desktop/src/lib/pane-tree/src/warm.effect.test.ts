@@ -9,7 +9,7 @@ Element.prototype.animate = () =>
     effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
   }) as unknown as Animation
 Element.prototype.scrollIntoView = () => undefined
-const { registerTabSurfaces, tabSurfaces } = await import('../../surfaces/src/api')
+const { registerSurfaces: registerTabSurfaces, tabSurfaces } = await import('../../surfaces/src/api')
 const { workspace } = await import('../../workspace/src/api')
 const { viewport } = await import('../../ui-kit/src/api')
 const { EXPERIMENTAL_WORD, EXPLORER_WORD, hiddenKinds } = await import('../../gates/src/api')

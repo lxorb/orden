@@ -1,27 +1,12 @@
 import type { IconNode } from 'lucide'
 import Layers from 'lucide/dist/esm/icons/layers.mjs'
-import { surfaceLoad } from '@orden/contracts'
+import { noteHeadRows } from '../../surfaces/src/api'
 import { DIVIDER, LINKS_MARK, menu, OUTLINE_MARK, panelIcon, trim, type MenuEntry } from '../../ui-kit/src/api'
 import { noteMenus, tabMenus } from '../../tab-strip/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import { HEADED_KINDS, TAB_KINDS, type TabPanel } from '../../tab-kinds/src/api'
 
-interface HeadRow {
-  icon: IconNode
-  label: string
-  checked?: boolean
-  toggles?: boolean
-  run: () => void
-}
-interface HeadRows {
-  noteHeadRows: (
-    path: string,
-    kind: string,
-    at: { paneId: string; typed: boolean },
-    done: (run: () => void) => () => void,
-  ) => HeadRow[]
-}
 const PANEL_WORDS: Record<TabPanel, () => string> = {
   outline: () => 'Outline',
   links: () => 'Links',
@@ -33,9 +18,9 @@ const PANEL_ICONS: Record<TabPanel, IconNode> = {
 async function headRows(tab: Tab): Promise<MenuEntry[]> {
   const path = tab.path
   if (!path || !HEADED_KINDS.has(tab.kind)) return []
-  const { noteHeadRows } = (await surfaceLoad('note-head-rows')) as HeadRows
+  const rows = await noteHeadRows()
   const at = { paneId: workspace.panes.focusedId, typed: false }
-  return noteHeadRows(path, tab.kind, at, (run) => run).map((one) => ({
+  return rows(path, tab.kind, at, (run) => run).map((one) => ({
     label: one.label,
     icon: one.icon,
     run: one.run,

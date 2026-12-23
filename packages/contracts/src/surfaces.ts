@@ -2,46 +2,6 @@ import type { CommandExtension } from './shell'
 
 export type TabSurfaceId =
   'canvas' | 'channel' | 'explorer' | 'import-tab' | 'pages' | 'pass' | 'terminal' | 'time' | 'view' | 'web'
-export type SurfaceId =
-  | TabSurfaceId
-  | 'agent-rows'
-  | 'agent-session'
-  | 'archive'
-  | 'ask'
-  | 'chat-links'
-  | 'chats'
-  | 'crash-ask'
-  | 'export'
-  | 'find-bar'
-  | 'graph'
-  | 'host-picker'
-  | 'import'
-  | 'keys-moved'
-  | 'links'
-  | 'note-head'
-  | 'note-head-rows'
-  | 'overview'
-  | 'pages-navigator'
-  | 'pass-fill'
-  | 'phone-tabs'
-  | 'phone-you'
-  | 'private-mark'
-  | 'quick-add'
-  | 'quick-question'
-  | 'reading'
-  | 'recording-pill'
-  | 'rewrite'
-  | 'scratchpad-card'
-  | 'search-panel'
-  | 'settings'
-  | 'spark'
-  | 'takeover-bar'
-  | 'tasks'
-  | 'terminal-mark'
-  | 'import-mark'
-  | 'time-panel'
-  | 'todos'
-  | 'undo-toast'
 export interface FindFlags {
   caseSensitive: boolean
   regexp: boolean
@@ -139,32 +99,23 @@ export interface SurfacePorts {
   readonly 'todos.notes': TodoNotesPort
   readonly 'todos.ai': TodoAiPort
 }
-const loads = new Map<SurfaceId, () => Promise<unknown>>()
-let missing = (id: SurfaceId): Promise<unknown> =>
-  Promise.reject(new Error(`no module has registered the surface '${id}'`))
-export function whenNoSurface(load: (id: SurfaceId) => Promise<unknown>) {
-  missing = load
+const loads = new Map<string, () => Promise<unknown>>()
+function loaded(id: string): Promise<unknown> {
+  return loads.get(id)?.() ?? Promise.reject(new Error(`no module has registered the surface '${id}'`))
 }
-function register(given: Partial<Record<SurfaceId, () => Promise<unknown>>>): () => void {
-  const held = Object.entries(given) as [SurfaceId, () => Promise<unknown>][]
-  for (const [id, load] of held) loads.set(id, load)
-  return () => {
-    for (const [id, load] of held) if (loads.get(id) === load) loads.delete(id)
+export function surfaceRegistry<Drawn extends object>() {
+  return {
+    register: (given: { [Id in keyof Drawn]?: () => Promise<{ default: Drawn[Id] }> }): (() => void) => {
+      const held = Object.entries(given) as [string, () => Promise<unknown>][]
+      for (const [id, load] of held) loads.set(id, load)
+      return () => {
+        for (const [id, load] of held) if (loads.get(id) === load) loads.delete(id)
+      }
+    },
+    load: <Id extends keyof Drawn & string>(id: Id) => loaded(id) as Promise<{ default: Drawn[Id] }>,
   }
 }
-export function registerSurfaces(
-  given: Partial<Record<Exclude<SurfaceId, TabSurfaceId>, () => Promise<unknown>> & Record<TabSurfaceId, never>>,
-) {
-  return register(given)
-}
-export function tabSurfaceRegistry<Drawn = never>() {
-  const typed: (given: Partial<Record<TabSurfaceId, () => Promise<{ default: Drawn }>>>) => () => void = register
-  return { register: typed, load: (id: TabSurfaceId) => surfaceLoad(id) as Promise<{ default: Drawn }> }
-}
-export function surfaceLoad(id: SurfaceId): Promise<unknown> {
-  const load = loads.get(id)
-  return load ? load() : missing(id)
-}
+export const surfaceLoad = (id: TabSurfaceId): Promise<unknown> => loaded(id)
 export interface SearchHit {
   path: string
   name: string

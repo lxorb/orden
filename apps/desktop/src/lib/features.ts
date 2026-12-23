@@ -12,7 +12,6 @@ import {
   registerSettingFields,
   registerSettingsPart,
   registerSidebarPart,
-  registerSurfaces,
   registerTabKind,
   runCommand,
   whenPortProvided,
@@ -36,6 +35,7 @@ import { warmCalls } from './accounts/src/api'
 import { focusEditor, noteCovers, notices, paneMoves } from './workspace/src/api'
 import { previewCards, surfacesWarm } from './pane-tree/src/api'
 import { startup } from './launch/src/api'
+import { registerMarks } from './marks/src/api'
 import {
   askPanel,
   fillBar,
@@ -44,7 +44,7 @@ import {
   linksPanel,
   quickAddSheet,
   readingSurface,
-  registerTabSurfaces,
+  registerSurfaces,
   scratchpadCard,
   searchPanel,
   sheets,
@@ -186,7 +186,13 @@ setListScrollbar((list, host) => {
 })
 registerCommandRows('transcribe', async () => (await import('./dictation/src/api')).transcribeRows)
 if (__AI__) registerCommandRows('rewrite', async () => (await rewritingStore()).rewriteRows)
-registerTabSurfaces({
+registerMarks({
+  'import-mark': () => import('./import/src/api').then((one) => one.loadImportMark()),
+  ...(__ORDEN_APP__ === 'orden'
+    ? { 'terminal-mark': () => import('./terminal/src/api').then((one) => one.loadTerminalMark()) }
+    : {}),
+})
+registerSurfaces({
   canvas: () => import('./canvas/src/api').then((one) => one.loadCanvas()),
   view: () => import('./views/src/api').then((one) => one.loadViewTab()),
   'import-tab': () => import('./import/src/api').then((one) => one.loadImportTab()),
@@ -212,19 +218,16 @@ registerSurfaces({
         'time-panel': () => import('./time/src/api').then((one) => one.loadTimePanel()),
         'pass-fill': () => import('./pass-ui/src/api').then((one) => one.loadPassFill()),
         'host-picker': () => import('./terminal/src/api').then((one) => one.loadHostPicker()),
-        'terminal-mark': () => import('./terminal/src/api').then((one) => one.loadTerminalMark()),
         'private-mark': loadPrivateMark,
         'quick-add': () => import('./quick-add/src/api').then((one) => one.loadQuickAddSheet()),
       }
     : {}),
-  'import-mark': () => import('./import/src/api').then((one) => one.loadImportMark()),
   'pages-navigator': () => import('./pages/src/api').then((one) => one.loadNavigator()),
   ...(__AI__
     ? {
         'takeover-bar': () => import('./agents/src/api').then((one) => one.loadTakeoverBar()),
         'agent-rows': () => import('./agents/src/api').then((one) => one.loadAgentRows()),
         'agent-session': () => import('./agents/src/api').then((one) => one.loadAgentSession()),
-        spark: () => import('./agents/src/api').then((one) => ({ default: one.Spark })),
         rewrite: loadRewriteSheet,
         ask: () => import('./ai-sidebar/src/api').then((one) => one.loadChatPanel()),
         'quick-question': () => import('./ai-sidebar/src/api').then((one) => one.loadQuickQuestion()),
@@ -235,7 +238,8 @@ registerSurfaces({
   'phone-you': () => import('./phone/src/api').then((one) => one.loadPhoneYou()),
   archive: () => archiving().then((one) => one.loadArchive()),
   'note-head': () => import('./note-head/src/api').then((one) => one.loadNoteHead()),
-  'note-head-rows': () => import('./note-head/src/api').then((one) => one.noteHeadRows()),
+  'note-head-rows': () =>
+    import('./note-head/src/api').then((one) => one.noteHeadRows()).then((one) => ({ default: one.noteHeadRows })),
   export: () => import('./export/src/api').then((one) => one.loadExportSheet()),
   'scratchpad-card': () => import('./scratchpad/src/api').then((one) => one.loadScratchpadCard()),
   'crash-ask': () => import('./crash-reports/src/api').then((one) => one.loadCrashAsk()),

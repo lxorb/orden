@@ -4,9 +4,7 @@ import {
   type OpenHow,
   type SheetId,
   type SheetsPort,
-  type SurfaceId,
-  surfaceLoad,
-  tabSurfaceRegistry,
+  surfaceRegistry,
   type TabSurfaceId,
 } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
@@ -15,92 +13,122 @@ import { explorerOn } from '../../gates/src/api'
 import { loadHistory } from '../../history/src/api'
 import { loadIconPicker } from '../../icon-picker/src/api'
 import { storedText } from '../../platform/src/api'
-import { held, type Latched, latched } from '../../ui-kit/src/api'
+import { held, type IconNode, type Latched, latched } from '../../ui-kit/src/api'
 import { loadSpaceMenu, loadSpacePicker, spaceSound } from '../../spaces/src/api'
 
-type Loaded<T> = () => Promise<{ default: T }>
-type Shown = Loaded<Component>
 export interface SurfaceProps {
   tab: Tab
   focused: boolean
   shown?: boolean
 }
-const tabRegistry = tabSurfaceRegistry<Component<SurfaceProps>>()
-export const registerTabSurfaces = tabRegistry.register
-const tabFrom = (id: TabSurfaceId) => held(() => tabRegistry.load(id))
-const from = (id: Exclude<SurfaceId, TabSurfaceId>) => () => surfaceLoad(id)
-export const canvasSurface = tabFrom('canvas')
-export const graphSurface = held(
-  from('graph') as Loaded<
-    Component<{
-      graph: NoteGraph
-      current?: string | null
-      whole?: boolean
-      focused?: boolean
-      onopen?: ((path: string, how: OpenHow) => void) | undefined
-      onescape?: (() => void) | undefined
-    }>
-  >,
-)
-export const tasksPanel = held(from('tasks') as Shown)
-const todosBoard = held(from('todos') as Shown)
-export const chatsPanel = held(from('chats') as Shown)
-export const timePanel = held(from('time-panel') as Shown)
-const pagesSurface = tabFrom('pages')
-export const passFill = held(from('pass-fill') as Loaded<Component<{ bubble: unknown }>>)
+interface Goes {
+  ongoto?: ((line: number) => void) | undefined
+}
+interface HeadRow {
+  icon: IconNode
+  label: string
+  checked?: boolean
+  toggles?: boolean
+  run: () => void
+}
+interface Drawn extends Record<TabSurfaceId, Component<SurfaceProps>> {
+  'agent-rows': Component<{ open: string | null; onopen: (agent: string) => void }>
+  'agent-session': Component<{ agent: string }>
+  archive: Component
+  ask: Component<Goes & { wide?: boolean; tab?: Tab; onretry?: () => void }>
+  'chat-links': Component<{ path: string }>
+  chats: Component
+  'crash-ask': Component
+  export: Component
+  'find-bar': Component<FindBarProps>
+  graph: Component<{
+    graph: NoteGraph
+    current?: string | null
+    whole?: boolean
+    focused?: boolean
+    onopen?: ((path: string, how: OpenHow) => void) | undefined
+    onescape?: (() => void) | undefined
+  }>
+  'host-picker': Component
+  import: Component
+  'keys-moved': Component
+  links: Component<Goes & { graph?: boolean; depth?: number; onlist?: (() => void) | undefined }>
+  'note-head': Component<{ paneId: string; path: string; kind: string }>
+  'note-head-rows': (
+    path: string,
+    kind: string,
+    at: { paneId: string; typed: boolean },
+    done: (run: () => void) => () => void,
+  ) => HeadRow[]
+  overview: Component
+  'pages-navigator': Component
+  'pass-fill': Component<{ tab: string }>
+  'phone-tabs': Component<{ unread?: boolean }>
+  'phone-you': Component
+  'private-mark': Component<{ large?: boolean }>
+  'quick-add': Component
+  'quick-question': Component
+  reading: Component<{ tab: Tab; focused: boolean; head?: (host: HTMLElement, tab: Tab) => () => void }>
+  'recording-pill': Component
+  rewrite: Component
+  'scratchpad-card': Component<{ docked?: boolean }>
+  'search-panel': Component<Goes>
+  settings: Component<{ paged?: boolean; searching?: boolean }>
+  'takeover-bar': Component<{ id: string; reason: string }>
+  tasks: Component
+  'time-panel': Component
+  todos: Component
+  'undo-toast': Component
+}
+const registry = surfaceRegistry<Drawn>()
+export const registerSurfaces = registry.register
+const from =
+  <Id extends keyof Drawn>(id: Id) =>
+  () =>
+    registry.load(id)
+export const canvasSurface = held(from('canvas'))
+export const graphSurface = held(from('graph'))
+export const tasksPanel = held(from('tasks'))
+export const chatsPanel = held(from('chats'))
+export const chatLinks = held(from('chat-links'))
+export const timePanel = held(from('time-panel'))
+const pagesSurface = held(from('pages'))
+export const passFill = held(from('pass-fill'))
 export const emptySurface = held(() => import('../../new-here/src/api').then((one) => one.loadNewHere()))
-export const readingSurface = held(
-  from('reading') as Loaded<
-    Component<{ tab: Tab; focused: boolean; head?: (host: HTMLElement, tab: Tab) => () => void }>
-  >,
-)
+export const readingSurface = held(from('reading'))
 export const lockScreen = held(() => import('../../sharing/src/api').then((one) => one.loadLockScreen()))
-export const findBar = held(from('find-bar') as Loaded<Component<FindBarProps>>)
-export const takeoverBar = held(from('takeover-bar') as Loaded<Component<{ id: string; reason: string }>>)
-export const agentRows = held(
-  from('agent-rows') as Loaded<Component<{ open: string | null; onopen: (agent: string) => void }>>,
-)
-export const agentSession = held(from('agent-session') as Loaded<Component<{ agent: string }>>)
-export const searchPanel = held(
-  from('search-panel') as Loaded<Component<{ ongoto?: ((line: number) => void) | undefined }>>,
-)
-export const phoneTabsBar = held(from('phone-tabs') as Loaded<Component<{ unread?: boolean }>>)
-export const phoneYou = held(from('phone-you') as Shown)
-export const settingsSurface = held(from('settings') as Loaded<Component<{ paged?: boolean; searching?: boolean }>>)
-export const pagesNavigator = held(from('pages-navigator') as Shown)
-export const linksPanel = held(
-  from('links') as Loaded<
-    Component<{
-      ongoto?: ((line: number) => void) | undefined
-      graph?: boolean
-      depth?: number
-      onlist?: (() => void) | undefined
-    }>
-  >,
-)
-export const askPanel = held(
-  from('ask') as Loaded<Component<{ ongoto?: ((line: number) => void) | undefined; wide?: boolean; tab?: Tab }>>,
-)
-export const archiveSection = held(from('archive') as Shown)
-export const noteHead = held(from('note-head') as Loaded<Component<{ paneId: string; path: string; kind: string }>>)
+export const findBar = held(from('find-bar'))
+export const takeoverBar = held(from('takeover-bar'))
+export const agentRows = held(from('agent-rows'))
+export const agentSession = held(from('agent-session'))
+export const searchPanel = held(from('search-panel'))
+export const phoneTabsBar = held(from('phone-tabs'))
+export const phoneYou = held(from('phone-you'))
+export const settingsSurface = held(from('settings'))
+export const pagesNavigator = held(from('pages-navigator'))
+export const linksPanel = held(from('links'))
+export const askPanel = held(from('ask'))
+export const archiveSection = held(from('archive'))
+export const noteHead = held(from('note-head'))
+export const noteHeadRows = held(from('note-head-rows'))
 const shaped = {
   canvas: canvasSurface,
   pages: pagesSurface,
   pdf: pagesSurface,
-  web: tabFrom('web'),
-  terminal: tabFrom('terminal'),
-  view: tabFrom('view'),
-  channel: tabFrom('channel'),
-  explorer: tabFrom('explorer'),
-  pass: tabFrom('pass'),
-  time: tabFrom('time'),
-  import: tabFrom('import-tab'),
+  web: held(from('web')),
+  terminal: held(from('terminal')),
+  view: held(from('view')),
+  channel: held(from('channel')),
+  explorer: held(from('explorer')),
+  pass: held(from('pass')),
+  time: held(from('time')),
+  import: held(from('import-tab')),
 }
 export const tabSurfaces = {
   graph: graphSurface,
   chat: askPanel,
   reading: readingSurface,
-  todos: todosBoard,
+  todos: held(from('todos')),
   settings: settingsSurface,
   ...shaped,
 }
@@ -114,33 +142,31 @@ export function drawnAs(tab: Pick<Tab, 'kind' | 'path' | 'reading'>): DrawnAs | 
   return tab.kind
 }
 export const historySheet = latched(loadHistory)
-export const exportSheet = latched(from('export') as Shown)
-export const importSheet = latched(from('import') as Shown)
+export const exportSheet = latched(from('export'))
+export const importSheet = latched(from('import'))
 export const iconPicker = latched(loadIconPicker)
-export const rewriteSheet = latched(from('rewrite') as Shown)
-export const quickSheet = latched(from('quick-question') as Shown)
-export const scratchpadCard = held(from('scratchpad-card') as Loaded<Component<{ docked?: boolean }>>)
-export const recordingPill = latched(from('recording-pill') as Shown, false, false)
+export const rewriteSheet = latched(from('rewrite'))
+export const quickSheet = latched(from('quick-question'))
+export const scratchpadCard = held(from('scratchpad-card'))
+export const recordingPill = latched(from('recording-pill'), false, false)
 export const joinPending = latched(() => import('../../sharing/src/api').then((one) => one.loadJoinPending()), true)
 export const renameNotice = latched(() => import('./RenameNotice.svelte'), true)
-export const keysMovedNotice = latched(from('keys-moved') as Shown, true)
+export const keysMovedNotice = latched(from('keys-moved'), true)
 export const formerLeftNotice = latched(() => import('./FormerLeft.svelte'), true)
 export const SANDBOX_DISMISSED = 'orden:sandbox-dismissed'
 export const sandboxDue = (): boolean => storedText(SANDBOX_DISMISSED) !== __APP_VERSION__
 export const sandboxNotice = latched(() => import('./SandboxOff.svelte'), true)
-export const outsideNotice = latched(() => {
-  return import('./OutsideFolder.svelte')
-}, true)
+export const outsideNotice = latched(() => import('./OutsideFolder.svelte'), true)
 export const CRASH_REPORTS = 'orden:crash-reports'
 export const CRASHES_ASKED = 'orden:crash-reports-told'
 export const crashAskDue = (): boolean => storedText(CRASHES_ASKED) === null && storedText(CRASH_REPORTS) === null
-export const crashAsk = latched(from('crash-ask') as Shown, true)
-export const undoToastNotice = latched(from('undo-toast') as Shown, true)
-export const privateMark = held(from('private-mark') as Loaded<Component<{ large?: boolean }>>)
+export const crashAsk = latched(from('crash-ask'), true)
+export const undoToastNotice = latched(from('undo-toast'), true)
+export const privateMark = held(from('private-mark'))
 export const syncMark = latched(() => import('./SyncMark.svelte'), true)
 export const spacePickerDialog = latched(loadSpacePicker)
-export const tabOverviewLayer = latched(from('overview') as Shown)
-export const hostPickerDialog = latched(from('host-picker') as Shown)
+export const tabOverviewLayer = latched(from('overview'))
+export const hostPickerDialog = latched(from('host-picker'))
 export const spacesMenu = held(loadSpaceMenu)
 export const promptSheet = latched(() => import('./PromptSheet.svelte'))
 export const contextMenu = latched(() => import('../../context-menu/src/api').then((one) => one.loadContextMenu()))
@@ -154,7 +180,7 @@ export function showFeedback(): void {
     void feedbackSheet.ask()
   })
 }
-export const quickAddSheet = latched(from('quick-add') as Shown)
+export const quickAddSheet = latched(from('quick-add'))
 export const fillBar = held(() => import('../../tab-fill/src/api').then((one) => one.loadFillBar()))
 export const fullscreenWayOut = held(() => import('./FullscreenLeave.svelte'))
 export const sharedFolder = held(() => import('../../spaces/src/api').then((one) => one.loadSharedFolder()))
