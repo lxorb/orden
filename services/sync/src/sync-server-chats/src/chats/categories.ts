@@ -1,12 +1,17 @@
 import { categoryNameOf, MOST_CATEGORIES } from '@orden/chats/wire'
 import type { Context } from 'hono'
-import { newId, now, NO_SUCH_SPACE, tellHubs, type Env, type Variables } from '../../../sync-server/src/api'
+import {
+  among,
+  type App,
+  type Env,
+  newId,
+  NO_SUCH_SPACE,
+  now,
+  objectBody,
+  tellHubs,
+} from '../../../sync-server/src/api'
 import { allows, reachedSpace, refusal } from '../../../sync-server-engine/src/api'
 
-interface App {
-  Bindings: Env
-  Variables: Variables
-}
 export interface CategoryRow {
   id: string
   space: string
@@ -14,7 +19,7 @@ export interface CategoryRow {
   place: number
 }
 const NO_SUCH_CATEGORY = 'no such category'
-export const CHATS_OFF = 'chats are off in this space'
+const CHATS_OFF = 'chats are off in this space'
 const TOO_MANY = `a space holds at most ${MOST_CATEGORIES} categories`
 const HELD = `with me as (select ?1 as user_id, ?2 as email, ?3 as guest_id),
 whole as (
@@ -36,12 +41,12 @@ export async function categoriesFor(
     .bind(...asking, space)
     .all<CategoryRow>()
   const missing = [...new Set(named)].filter((id) => !results.some((one) => one.id === id))
-  if (!missing.length) return results
-  const { results: more } = await env.DB.prepare(
-    `select id, space_id as space, name, place from chat_categories where id in (${missing.map(() => '?').join(', ')})`,
+  const more = await among<CategoryRow>(
+    env,
+    missing,
+    `select id, space_id as space, name, place from chat_categories
+      where id in (select value from json_each(?1))`,
   )
-    .bind(...missing)
-    .all<CategoryRow>()
   return [...results, ...more].sort((one, other) => one.place - other.place)
 }
 const PEOPLE = `select sp.user_id as id from spaces sp where sp.id = ?1
@@ -56,12 +61,12 @@ export async function toldOfCategories(env: Env, space: string): Promise<void> {
     { 'x-orden-space': space },
   ).catch(() => undefined)
 }
-async function writable(context: Context<App>, space: string) {
+export async function writable(context: Context<App>, space: string) {
   const reached = await reachedSpace(context.env, context.get('who'), space)
   if (!reached) return { refused: context.json({ error: NO_SUCH_SPACE }, 404) }
   if (!allows(reached.role, 'write')) return { refused: context.json({ error: refusal('write') }, 403) }
   if (reached.chats !== 1) return { refused: context.json({ error: CHATS_OFF }, 403) }
-  return { space: reached.id }
+  return { space: reached }
 }
 async function held(env: Env, id: string): Promise<CategoryRow | null> {
   return await env.DB.prepare('select id, space_id as space, name, place from chat_categories where id = ?')
@@ -71,7 +76,7 @@ async function held(env: Env, id: string): Promise<CategoryRow | null> {
 const placeOf = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) && Math.abs(value) < 1e12 ? value : null
 export async function makeCategory(context: Context<App>): Promise<Response> {
-  const sent = (await context.req.json().catch(() => null)) as Record<string, unknown> | null
+  const sent = await objectBody(context)
   const name = categoryNameOf(sent?.name)
   if (!sent || typeof sent.space !== 'string' || name === null)
     return context.json({ error: 'a name and a space' }, 400)
@@ -81,12 +86,12 @@ export async function makeCategory(context: Context<App>): Promise<Response> {
   const counted = await env.DB.prepare(
     'select count(*) as many, coalesce(max(place), 0) as last from chat_categories where space_id = ?',
   )
-    .bind(reached.space)
+    .bind(reached.space.id)
     .first<{ many: number; last: number }>()
   if ((counted?.many ?? 0) >= MOST_CATEGORIES) return context.json({ error: TOO_MANY }, 409)
   const category: CategoryRow = {
     id: `k_${newId().replaceAll('-', '')}`,
-    space: reached.space,
+    space: reached.space.id,
     name,
     place: placeOf(sent.place) ?? (counted?.last ?? 0) + 1,
   }
@@ -102,7 +107,7 @@ export async function changeCategory(context: Context<App>): Promise<Response> {
   if (!found) return context.json({ error: NO_SUCH_CATEGORY }, 404)
   const reached = await writable(context, found.space)
   if (reached.refused) return reached.refused
-  const sent = (await context.req.json().catch(() => null)) as Record<string, unknown> | null
+  const sent = await objectBody(context)
   const name = sent?.name === undefined ? found.name : categoryNameOf(sent.name)
   const place = sent?.place === undefined ? found.place : placeOf(sent.place)
   if (!sent || name === null || place === null) return context.json({ error: 'a name or a place' }, 400)

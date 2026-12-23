@@ -19,8 +19,6 @@ import { keyringRowOf } from './rows'
 import { bump, SEQ } from './seq'
 import { fromOf, tell } from './tell'
 
-const AN_HOUR = 60 * 60 * 1000
-const LOOKUPS_AN_HOUR = 300
 interface KeyringDb {
   rev: number
   keyring: string
@@ -106,7 +104,7 @@ keyrings.get('/people/key', async (context) => {
   const user = context.get('user')
   const email = normaliseEmail(context.req.query('email') ?? '')
   if (!isEmail(email)) return context.json({ error: NOT_AN_EMAIL }, 400)
-  if (!(await within(context.env, 'pass-people', user.id, LOOKUPS_AN_HOUR, AN_HOUR))) {
+  if (!(await within(context.env, 'pass-people', user.id))) {
     return context.json({ error: TRY_IN_AN_HOUR }, 429)
   }
   const row = await context.env.DB.prepare(

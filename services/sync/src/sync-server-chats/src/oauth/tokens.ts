@@ -1,5 +1,15 @@
 import { type Context, Hono } from 'hono'
-import { equals, newId, now, randomToken, sha256, type Env } from '../../../sync-server/src/api'
+import {
+  base64UrlOf,
+  digestOf,
+  type Env,
+  equals,
+  isObject,
+  newId,
+  now,
+  randomToken,
+  sha256,
+} from '../../../sync-server/src/api'
 import { clientFor } from './clients'
 import { failure, GRANTS, resourceMatches, resourceUrl, SCOPES, textFields } from './protocol'
 
@@ -12,8 +22,7 @@ async function tokenBody(context: Context<{ Bindings: Env }>): Promise<Record<st
   const raw: unknown = type.includes('json')
     ? await context.req.json<unknown>().catch(() => ({}))
     : await context.req.parseBody().catch(() => ({}))
-  const object = !!raw && typeof raw === 'object' && !Array.isArray(raw)
-  return textFields(object ? (raw as Record<string, unknown>) : {})
+  return textFields(isObject(raw) ? raw : {})
 }
 function credentials(
   header: string | undefined,
@@ -35,16 +44,9 @@ function credentials(
   }
   return { id: body.client_id ?? '', secret: body.client_secret ?? '' }
 }
-function base64url(bytes: ArrayBuffer): string {
-  return btoa(String.fromCharCode(...new Uint8Array(bytes)))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '')
-}
 async function verifierMatches(verifier: string, challenge: string): Promise<boolean> {
-  if (!verifier || verifier.length < 43 || verifier.length > 128) return false
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
-  return equals(base64url(digest), challenge)
+  if (verifier.length < 43 || verifier.length > 128) return false
+  return equals(base64UrlOf(await digestOf(verifier)), challenge)
 }
 interface Grant {
   id: string

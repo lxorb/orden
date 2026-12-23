@@ -14,7 +14,6 @@ import {
   mailCeilings,
   mailer,
   mailNotSent,
-  mayTryCode,
   newId,
   NO_SECOND_FACTOR,
   NOT_AN_EMAIL,
@@ -32,6 +31,7 @@ import {
   type User,
   type Variables,
   type Whoever,
+  within,
   WRONG_CODE,
 } from '../../sync-server/src/api'
 import {
@@ -198,7 +198,7 @@ export async function checkCode(
   if (pending.attempts >= MAX_ATTEMPTS) {
     return { error: 'too many tries - ask for a new code', status: 429 }
   }
-  if (!(await mayTryCode(env, address))) {
+  if (!(await within(env, 'code-tries', address))) {
     return { error: TRY_IN_AN_HOUR, status: 429 }
   }
   const tried = await env.DB.prepare(

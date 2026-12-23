@@ -251,12 +251,17 @@ describe('purging', () => {
     expect(spaceRow(space)).toMatchObject({ deleted: 1, deleted_at: null })
     expect((await call(env, '/v1/spaces', { token })).json.deleted).toEqual([space])
   })
-  test('a space now keeps no words of its notes to search by', async () => {
-    const id = await addNote('Secret.md', 'my bank pin is 4711')
-    expect(env.db.prepare('select 1 from note_search where note_id = ?').all(id)).toHaveLength(1)
+  test('a space now, or a note written again, keeps no words the old site search held', async () => {
+    const ids = [await addNote('Secret.md', 'my bank pin is 4711'), await addNote('Pin.md', '4711')]
+    const held = () => env.db.prepare('select note_id from note_search').all()
+    const index = env.db.prepare(`insert into note_search (note_id, space_id, path, title, body)
+       values (?, ?, 'a.md', 'A', '4711')`)
+    for (const id of ids) index.run(id, space)
+    await call(env, `/v1/notes/${ids[1]}`, { method: 'PUT', token, body: { path: 'Pin.md', content: 'gone' } })
+    expect(held()).toEqual([{ note_id: ids[0] }])
     await call(env, `/v1/spaces/${space}`, { method: 'DELETE', token })
     await call(env, `/v1/trash/spaces/${space}`, { method: 'DELETE', token })
-    expect(env.db.prepare('select 1 from note_search where note_id = ?').all(id)).toEqual([])
+    expect(held()).toEqual([])
   })
   test('by age: nothing before 14 days, everything after', async () => {
     const note = await addNote('Idea.md', '# Idea')

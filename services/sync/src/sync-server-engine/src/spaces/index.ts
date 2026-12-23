@@ -1,7 +1,7 @@
 import { isIcon, LONGEST_PICTURE_ICON } from '@orden/sync-core'
 import { Hono } from 'hono'
 import {
-  chunks,
+  among,
   type Env,
   now,
   readBody,
@@ -13,18 +13,13 @@ import {
 } from '../../../sync-server/src/api'
 import { spaceEnded } from '../rooms'
 import { facesIn } from '../people/seen'
-import { spaceArranged } from './arranged'
 import { bookmarks, ownBookmarks } from './bookmarks'
-import { spaceExcluded } from './excluded'
-import { spaceArchived } from './archived'
+import { isTint } from './columns'
 import { spaceFiles } from './files'
-import { spaceGraph } from './graph'
-import { spaceSort } from './sort'
-import { folderIcons, isTint } from './icons'
 import { answers } from './answers'
 import { published } from './published'
+import { setup } from './setup'
 import { share } from './share'
-import { spaceVault } from './vault'
 import {
   addSpace,
   atLeast,
@@ -78,29 +73,18 @@ spaces.get('/', async (context) => {
   const who = context.get('who')
   const mine = who.kind === 'user' ? who.user.id : null
   const results = await reachable(context.env, who, 0)
+  const every = results.map((one) => one.id)
   const own = results.filter((one) => one.user_id === mine).map((one) => one.id)
   const shared = await sharedAmong(context.env, own)
   const items = await itemsSharedIn(context.env, own)
   const once = await onceSharedAmong(context.env, own)
-  const linked = mine
-    ? await itemsLinkedIn(
-        context.env,
-        results.map((one) => one.id),
-      )
-    : new Map<string, string[]>()
+  const linked = await itemsLinkedIn(context.env, every)
   const together = results.filter((one) => one.user_id !== mine || shared.has(one.id)).map((one) => one.id)
   const faces = mine ? await facesIn(context.env, mine, together) : new Map<string, string[]>()
   const gone = await reachable(context.env, who, 1)
-  const held = await notesAmong(
-    context.env,
-    results.map((one) => one.id),
-  )
-  const asking = context.get('who').program === true
-  const marks = await ownBookmarks(
-    context.env,
-    who,
-    results.map((one) => one.id),
-  )
+  const held = await notesAmong(context.env, every)
+  const asking = who.program === true
+  const marks = await ownBookmarks(context.env, who, every)
   return context.json({
     spaces: results.map((one) => {
       const view = {
@@ -146,34 +130,29 @@ spaces.put('/order', async (context) => {
     .bind(user.id, MOST_IN_ORDER)
     .all<{ id: string }>()
   const owned = new Set(results.map((row) => row.id))
-  const listed = order.filter((id) => owned.has(id))
-  const rest = results.map((row) => row.id).filter((id) => !listed.includes(id))
-  const ids = [...listed, ...rest]
-  const statements = chunks(ids.map((id, index) => ({ id, index }))).map((chunk) => {
-    const cases = chunk.map((one) => `when ? then ${one.index}`).join(' ')
-    return context.env.DB.prepare(
-      `update spaces set position = case id ${cases} else position end where user_id = ?`,
-    ).bind(...chunk.map((one) => one.id), user.id)
-  })
-  if (statements.length) await context.env.DB.batch(statements)
+  const ids = [...new Set([...order.filter((id) => owned.has(id)), ...owned])]
+  await among(
+    context.env,
+    ids,
+    `update spaces set position = one.key from json_each(?1) one where spaces.id = one.value and spaces.user_id = ?2`,
+    user.id,
+  )
   return context.json({ ok: true })
 })
 spaces.patch('/:id', atLeast('write'), async (context) => {
   const space = spaceOf(context)
   const body = await readBody(context)
   const name = body.text('name', SPACE_NAME_LIMIT)
-  const chosen = body.nullableText('icon', LONGEST_PICTURE_ICON)
-  const painted = body.nullableText('tint', ID_LIMIT)
+  const icon = body.nullableText('icon', LONGEST_PICTURE_ICON)
+  const tint = body.nullableText('tint', ID_LIMIT)
   if (body.problem) return context.json({ error: body.problem }, 400)
   if (name !== undefined && !space.manages) {
     return context.json({ error: ONLY_THOSE_WHO_MANAGE }, 403)
   }
   const label = name === undefined ? null : spaceName(name)
   if (label === '') return context.json({ error: 'give the space a name' }, 400)
-  if (typeof chosen === 'string' && !isIcon(chosen)) return context.json({ error: NOT_AN_ICON }, 400)
-  if (typeof painted === 'string' && !isTint(painted)) return context.json({ error: NOT_A_TINT }, 400)
-  const icon = chosen
-  const tint = painted
+  if (typeof icon === 'string' && !isIcon(icon)) return context.json({ error: NOT_AN_ICON }, 400)
+  if (typeof tint === 'string' && !isTint(tint)) return context.json({ error: NOT_A_TINT }, 400)
   const written = await context.env.DB.prepare(
     `update spaces set
        name = coalesce(?1, name),
@@ -219,12 +198,6 @@ spaces.delete('/:id', atLeast('owner'), async (context) => {
 spaces.route('/', published)
 spaces.route('/', answers)
 spaces.route('/', bookmarks)
-spaces.route('/', folderIcons)
-spaces.route('/', spaceArranged)
-spaces.route('/', spaceGraph)
-spaces.route('/', spaceSort)
-spaces.route('/', spaceVault)
-spaces.route('/', spaceExcluded)
-spaces.route('/', spaceArchived)
+spaces.route('/', setup)
 spaces.route('/', spaceFiles)
 spaces.route('/', share)

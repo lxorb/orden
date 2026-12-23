@@ -1,6 +1,6 @@
-import type { Env } from '../../../sync-server/src/api'
-const OPENAI = 'https://api.openai.com'
+import { base64Of, type Env, isObject } from '../../../sync-server/src/api'
 
+const OPENAI = 'https://api.openai.com'
 const TRANSCRIBERS = ['gpt-transcribe', 'gpt-4o-mini-transcribe', 'whisper-1'] as const
 const WHISPERS = ['@cf/openai/whisper-large-v3-turbo', '@cf/openai/whisper'] as const
 export const PIECE_SECONDS = 120
@@ -19,25 +19,12 @@ function secondsIn(audio: ArrayBuffer): number {
 export function shortEnough(audio: ArrayBuffer, longest: number): boolean {
   return secondsIn(audio) <= longest
 }
-function base64(audio: ArrayBuffer): string {
-  const bytes = new Uint8Array(audio)
-  let out = ''
-  for (let at = 0; at < bytes.length; at += 8192) {
-    out += String.fromCharCode(...bytes.subarray(at, at + 8192))
-  }
-  return btoa(out)
-}
-function textIn(answer: unknown): string {
-  if (typeof answer !== 'object' || answer === null) return ''
-  const said = (answer as { text?: unknown }).text
+function textIn(answer: unknown, field: string): string {
+  const said = isObject(answer) ? answer[field] : null
   return typeof said === 'string' ? said.trim() : ''
 }
 function languageIn(answer: unknown): string {
-  if (typeof answer !== 'object' || answer === null) return ''
-  const info = (answer as { transcription_info?: unknown }).transcription_info
-  if (typeof info !== 'object' || info === null) return ''
-  const said = (info as { language?: unknown }).language
-  return typeof said === 'string' ? said.trim().slice(0, 20) : ''
+  return textIn(isObject(answer) && answer.transcription_info, 'language').slice(0, 20)
 }
 export async function heard(env: Env, audio: ArrayBuffer, key: string | null, like = ''): Promise<Heard> {
   const said = await whisperHeard(env, audio, like)
@@ -74,11 +61,11 @@ async function whisperHeard(env: Env, audio: ArrayBuffer, like = ''): Promise<He
   for (const model of WHISPERS) {
     const input =
       model === '@cf/openai/whisper-large-v3-turbo'
-        ? { audio: base64(audio), ...(like ? { initial_prompt: like } : {}) }
+        ? { audio: base64Of(new Uint8Array(audio)), ...(like ? { initial_prompt: like } : {}) }
         : { audio: [...new Uint8Array(audio)] }
     try {
       const answer = await ai.run(model, input)
-      const said = textIn(answer)
+      const said = textIn(answer, 'text')
       if (said) return { said, language: languageIn(answer) }
     } catch {
       continue

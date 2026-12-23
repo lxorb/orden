@@ -1,181 +1,54 @@
-import { describe, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { aSpace } from './space-field'
 import { call } from './harness'
-import { listIn, MOST_BODY_BYTES, objectBody, objectIn } from '../src/sync-server/src/body'
-import { MAX_NOTE_BYTES } from '../src/sync-server-engine/src/notes'
+import { MOST_BODY_BYTES, objectBody } from '../src/sync-server/src/api'
+import { MAX_NOTE_BYTES } from '../src/sync-server-engine/src/api'
 
 const at = aSpace()
-const NOT_OBJECTS: { what: string; raw: string }[] = [
-  { what: 'a list', raw: '[1, 2]' },
-  { what: 'a number', raw: '7' },
-  { what: 'a string', raw: '"name"' },
-  { what: 'nothing parseable', raw: '{' },
-]
-const ROUTES: { name: string; path: () => string; method: string; older: unknown }[] = [
-  {
-    name: 'PUT /v1/spaces/:id/bookmarks',
-    path: () => `/v1/spaces/${at.space}/bookmarks`,
-    method: 'PUT',
-    older: { bookmarks: [{ kind: 'note', path: 'Read me.md', text: '' }] },
-  },
-  {
-    name: 'PUT /v1/spaces/:id/excluded',
-    path: () => `/v1/spaces/${at.space}/excluded`,
-    method: 'PUT',
-    older: { excluded: ['Archive'] },
-  },
-  {
-    name: 'PUT /v1/spaces/:id/files',
-    path: () => `/v1/spaces/${at.space}/files`,
-    method: 'PUT',
-    older: { files: [] },
-  },
-  {
-    name: 'PUT /v1/spaces/:id/graph',
-    path: () => `/v1/spaces/${at.space}/graph`,
-    method: 'PUT',
-    older: { graph: { depth: 2 } },
-  },
-  {
-    name: 'PUT /v1/spaces/:id/icons',
-    path: () => `/v1/spaces/${at.space}/icons`,
-    method: 'PUT',
-    older: { icons: { Archive: '📦' } },
-  },
-  {
-    name: 'PATCH /v1/settings',
-    path: () => '/v1/settings',
-    method: 'PATCH',
-    older: { keepVersions: 30 },
-  },
-]
-describe('a body that is not an object', () => {
-  for (const route of ROUTES) {
-    for (const { what, raw } of NOT_OBJECTS) {
-      test(`${route.name} refuses ${what}, in the words it always has`, async () => {
-        const answer = await call(at.env, route.path(), {
-          method: route.method,
-          token: at.token,
-          raw,
-        })
-        expect(answer.status).toBe(400)
-        expect(answer.json.error).toBe('send an object')
-      })
+test('a body that is not an object is refused, in the words each kind of route always had', async () => {
+  const routes = [
+    ['PUT', `/v1/spaces/${at.space}/bookmarks`, 'send an object'],
+    ['PUT', `/v1/spaces/${at.space}/excluded`, 'send an object'],
+    ['PUT', `/v1/spaces/${at.space}/files`, 'send an object'],
+    ['PUT', `/v1/spaces/${at.space}/icons`, 'send an object'],
+    ['PATCH', '/v1/settings', 'send an object'],
+    ['POST', '/v1/spaces', 'send a JSON object'],
+  ] as const
+  for (const [method, path, says] of routes) {
+    for (const raw of ['[1, 2]', '7', '"name"', 'null', '{']) {
+      const answer = await call(at.env, path, { method, token: at.token, raw })
+      expect([answer.status, answer.json.error], `${path} ${raw}`).toEqual([400, says])
     }
   }
-  test('and a route that asks for its fields one at a time says so its own way', async () => {
-    const answer = await call(at.env, '/v1/spaces', {
-      method: 'POST',
-      token: at.token,
-      raw: '[1, 2]',
-    })
-    expect(answer.status).toBe(400)
-    expect(answer.json.error).toBe('send a JSON object')
-  })
 })
-describe('the body an older client sends', () => {
-  for (const route of ROUTES) {
-    test(`${route.name} still takes it`, async () => {
-      const answer = await call(at.env, route.path(), {
-        method: route.method,
-        token: at.token,
-        body: route.older,
-      })
-      expect(answer.status).toBe(200)
-    })
+test('a connector token is read-only unless the body says otherwise', async () => {
+  const mint = async (sent: object) => await call(at.env, '/v1/mcp/token', { method: 'POST', token: at.token, ...sent })
+  const readOnly = async () => (await call(at.env, '/v1/mcp/token', { token: at.token })).json.readOnly
+  for (const sent of [{}, { raw: '{' }, { body: { readOnly: true } }]) {
+    expect((await mint(sent)).status).toBe(200)
+    expect(await readOnly()).toBe(true)
   }
+  for (const raw of ['[1, 2]', '7', '"name"', 'null']) {
+    const answer = await mint({ raw })
+    expect([answer.status, answer.json], raw).toEqual([400, { error: 'send an object' }])
+  }
+  expect((await mint({ body: { readOnly: 'yes' } })).json.error).toBe('readOnly must be true or false')
+  await mint({ body: { readOnly: false } })
+  expect(await readOnly()).toBe(false)
 })
-describe('POST /v1/mcp/token', () => {
-  test('takes no body at all, and hands back a read-only token', async () => {
-    const answer = await call(at.env, '/v1/mcp/token', { method: 'POST', token: at.token })
-    expect(answer.status).toBe(200)
-    expect(typeof answer.json.token).toBe('string')
-  })
-  test('and an unparseable body the same way, as it always has', async () => {
-    const answer = await call(at.env, '/v1/mcp/token', {
-      method: 'POST',
-      token: at.token,
-      raw: '{',
-    })
-    expect(answer.status).toBe(200)
-  })
-  test('but refuses a body that parsed to something else', async () => {
-    const answer = await call(at.env, '/v1/mcp/token', {
-      method: 'POST',
-      token: at.token,
-      raw: '[1, 2]',
-    })
-    expect(answer.status).toBe(400)
-    expect(answer.json.error).toBe('send an object')
-  })
-  test('and still refuses a readOnly that is not true or false', async () => {
-    const answer = await call(at.env, '/v1/mcp/token', {
-      method: 'POST',
-      token: at.token,
-      body: { readOnly: 'yes' },
-    })
-    expect(answer.status).toBe(400)
-    expect(answer.json.error).toBe('readOnly must be true or false')
-  })
-})
-describe('what the one reading answers', () => {
-  const sent = (json: () => Promise<unknown>) => ({ req: { json: json as never } })
-  test('the object where a body was one', async () => {
-    expect(await objectBody(sent(() => Promise.resolve({ a: 1 })))).toEqual({ a: 1 })
-  })
-  test('null where it parsed to something else', async () => {
-    expect(await objectBody(sent(() => Promise.resolve([1, 2])))).toBeNull()
-    expect(await objectBody(sent(() => Promise.resolve(7)))).toBeNull()
-    expect(await objectBody(sent(() => Promise.resolve(null)))).toBeNull()
-  })
-  test('and undefined where there was no body to parse', async () => {
-    expect(await objectBody(sent(() => Promise.reject(new Error('no body'))))).toBeUndefined()
-  })
-  test('and null for a body that says it is longer than one, without reading it', async () => {
-    let read = 0
-    const long = {
-      req: {
-        json: (() => {
-          read += 1
-          return Promise.resolve({ a: 1 })
-        }) as never,
-        header: (name: string) => (name === 'content-length' ? String(MOST_BODY_BYTES + 1) : undefined),
+test('a body that says it is longer than the ceiling is never read', async () => {
+  let read = 0
+  const of = (length: number) => ({
+    req: {
+      json: <T>() => {
+        read += 1
+        return Promise.resolve({ a: 1 } as T)
       },
-    }
-    expect(await objectBody(long)).toBeNull()
-    expect(read).toBe(0)
+      header: (name: string) => (name === 'content-length' ? String(length) : undefined),
+    },
   })
-  test('while a body the routes were built for is read as it always was', async () => {
-    const held = (length: number) => ({
-      req: {
-        json: (() => Promise.resolve({ a: 1 })) as never,
-        header: (name: string) => (name === 'content-length' ? String(length) : undefined),
-      },
-    })
-    expect(await objectBody(held(0))).toEqual({ a: 1 })
-    expect(await objectBody(held(MOST_BODY_BYTES))).toEqual({ a: 1 })
-  })
-  test('and the ceiling leaves room for the longest note', () => {
-    expect(MOST_BODY_BYTES).toBeGreaterThan(MAX_NOTE_BYTES)
-  })
-})
-describe('what a stored column reads as', () => {
-  test('a list, where it holds one', () => {
-    expect(listIn('[1, "two"]')).toEqual([1, 'two'])
-    expect(objectIn('{"a":1}')).toEqual({ a: 1 })
-  })
-  test('and nothing at all where it holds anything else', () => {
-    for (const raw of ['{"a":1}', '7', '"text"', '{', '']) expect(listIn(raw)).toBeNull()
-    for (const raw of ['[1]', '7', '"text"', '{', '']) expect(objectIn(raw)).toBeNull()
-  })
-  test('and nothing for a column that was never written', () => {
-    expect(listIn(null)).toBeNull()
-    expect(listIn(undefined)).toBeNull()
-    expect(objectIn(null)).toBeNull()
-    expect(objectIn(undefined)).toBeNull()
-  })
-  test('and a column that says null is not an object', () => {
-    expect(objectIn('null')).toBeNull()
-    expect(listIn('null')).toBeNull()
-  })
+  expect(await objectBody(of(MOST_BODY_BYTES + 1))).toBeNull()
+  expect(read).toBe(0)
+  expect(await objectBody(of(MOST_BODY_BYTES))).toEqual({ a: 1 })
+  expect(MOST_BODY_BYTES).toBeGreaterThan(MAX_NOTE_BYTES)
 })

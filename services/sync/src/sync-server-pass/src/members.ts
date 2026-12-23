@@ -20,9 +20,9 @@ import {
   readBody,
   isEmail,
   normaliseEmail,
-  mayInviteToPass,
   NOT_AN_EMAIL,
   TRY_IN_AN_HOUR,
+  within,
   type Env,
   type Variables,
 } from '../../sync-server/src/api'
@@ -119,7 +119,7 @@ members.post('/vaults/:id/invites', async (context) => {
   if (!held) return context.json({ error: NO_SUCH_VAULT }, 404)
   if (!mayAct(held, 'manager')) return context.json({ error: NOT_YOUR_ROLE }, 403)
   if (email === user.email) return context.json({ error: ALREADY_MEMBER }, 409)
-  if (!(await mayInviteToPass(context.env, user.id))) {
+  if (!(await within(context.env, 'pass-invites', user.id))) {
     return context.json({ error: TRY_IN_AN_HOUR }, 429)
   }
   if (key !== null && keyVersion !== held.key_version) {

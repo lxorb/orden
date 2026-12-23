@@ -2,6 +2,7 @@ import { decodeTarget } from '@orden/markdown/links'
 import { nameKey } from '@orden/sync-core'
 import { Hono } from 'hono'
 import {
+  type App,
   byteLength,
   type Env,
   fits,
@@ -19,19 +20,14 @@ import {
   readBody,
   sharesAloneAt,
   shownBy,
-  type Variables,
   type Whoever,
   whoIs,
 } from '../../../sync-server/src/api'
 import { addNote, cleanPath, MAX_NOTE_BYTES, noteAt, NoteTaken, presentNote, reachedNote } from '../notes'
 import { deviceOf } from '../sync2/device'
-import { blobKey, BYTES, NO_SUCH_FILE } from '../sync2/files'
+import { blobKey, fileAnswer, NO_SUCH_FILE } from '../sync2/files'
 import { allows, refusal } from './space'
 
-interface App {
-  Bindings: Env
-  Variables: Variables
-}
 const ID_LIMIT = 64
 const NOT_A_FOLDER = 'this note was shared with you, not its folder'
 const TAKEN = 'a note already lives there'
@@ -104,15 +100,7 @@ sharedBelow.get('/:noteId/file', async (context) => {
   const file = await fileFor(context.env, who, found, src, plain === '1')
   const object = file ? await context.env.NOTES.get(blobKey(file.hash)) : null
   if (!file || !object) return context.json({ error: NO_SUCH_FILE }, 404)
-  return new Response(object.body, {
-    headers: {
-      'content-type': BYTES,
-      'content-length': String(object.size),
-      'cache-control': 'private, no-cache',
-      etag: `"${file.hash}"`,
-      'x-content-type-options': 'nosniff',
-    },
-  })
+  return fileAnswer(object, file.hash, 'private, no-cache')
 })
 sharedBelow.post('/:noteId/notes', async (context) => {
   const who = context.get('who')

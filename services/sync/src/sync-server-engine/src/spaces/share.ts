@@ -39,9 +39,8 @@ import { kindOfName } from '@orden/sync-core'
 import { byOf, keepDone } from '../activity'
 import { reachedNote } from '../notes'
 import { avatarIn } from '../people/avatar'
-import { isChatPointer } from '../rooms/kind'
 import { roomsRevoked } from '../rooms'
-import { readArranged } from './arranged'
+import { readArranged } from './columns'
 import { looksOf } from './tree-looks'
 import { placeText } from './seen'
 import {
@@ -417,7 +416,7 @@ function about(granting = false, opening = false): MiddlewareHandler<{ Bindings:
     const scope = await scopeOf(context.env, space.id, context.req.query('item'))
     if (!scope) return context.json({ error: NO_SUCH_NOTE }, 404)
     if (granting && scope.web) return context.json({ error: WEB_NOTE_UNSHARED }, 400)
-    if (opening && scope.path !== null && !sharesAlone(scope.path) && !isChatPointer(scope.path)) {
+    if (opening && scope.path !== null && !sharesAlone(scope.path) && !isChatTarget(scope.path)) {
       return context.json({ error: NOT_ALONE }, 422)
     }
     context.set('scope', scope)

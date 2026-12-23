@@ -1,14 +1,10 @@
-import { type Context, Hono, type MiddlewareHandler } from 'hono'
+import type { Context, MiddlewareHandler } from 'hono'
 import {
-  askInChunks,
-  AT_A_TIME,
+  among,
   type Env,
   newId,
   NO_SUCH_SPACE,
-  NOT_AN_OBJECT,
   now,
-  objectBody,
-  places,
   presentSite,
   type Reached,
   readSite,
@@ -20,16 +16,10 @@ import {
   inFolderOf,
   under,
 } from '../../../sync-server/src/api'
-import { type Column, fits, writeColumn } from './columns'
 import { spaceSeen } from './seen'
 import { dnsRecords } from './addresses'
-import { readArranged } from './arranged'
 import type { Bookmark } from './bookmarks'
-import { readExcluded } from './excluded'
-import { readArchived } from './archived'
-import { readGraph } from './graph'
-import { readSort } from './sort'
-import { readIcons, readTints } from './icons'
+import { readArchived, readArranged, readExcluded, readGraph, readIcons, readSort, readTints } from './columns'
 
 export function withoutSetup<T extends ReturnType<typeof presentSpace>>(view: T): T {
   return { ...view, blog: { ...view.blog, dns: [], site: EMPTY_SITE } }
@@ -146,36 +136,26 @@ export async function reachedItem(
   if (!row || !isRole(row.role)) return null
   return { ...row, role: row.role, manages: false }
 }
-export function atLeast(
-  needed: Role,
-  param = 'id',
-): MiddlewareHandler<{
-  Bindings: Env
-  Variables: Variables
-}> {
+function gate(
+  param: string,
+  refused: (space: Reached) => string | null,
+): MiddlewareHandler<{ Bindings: Env; Variables: Variables }> {
   return async (context, next) => {
-    const asked = context.req.param(param) ?? ''
-    const space = await reachedSpace(context.env, context.get('who'), asked)
+    const space = await reachedSpace(context.env, context.get('who'), context.req.param(param) ?? '')
     if (!space) return context.json({ error: NO_SUCH_SPACE }, 404)
-    if (!allows(space.role, needed)) return context.json({ error: refusal(needed) }, 403)
+    const refusal = refused(space)
+    if (refusal) return context.json({ error: refusal }, 403)
     context.set('space', space)
     await spaceSeen(context.env, context.get('who'), space, context.req.raw.cf, now())
     await next()
   }
 }
+export function atLeast(needed: Role, param = 'id') {
+  return gate(param, (space) => (allows(space.role, needed) ? null : refusal(needed)))
+}
 export const ONLY_THOSE_WHO_MANAGE = 'only the owner or an admin can do that'
-export function manages(): MiddlewareHandler<{
-  Bindings: Env
-  Variables: Variables
-}> {
-  return async (context, next) => {
-    const space = await reachedSpace(context.env, context.get('who'), context.req.param('id') ?? '')
-    if (!space) return context.json({ error: NO_SUCH_SPACE }, 404)
-    if (!space.manages) return context.json({ error: ONLY_THOSE_WHO_MANAGE }, 403)
-    context.set('space', space)
-    await spaceSeen(context.env, context.get('who'), space, context.req.raw.cf, now())
-    await next()
-  }
+export function manages() {
+  return gate('id', (space) => (space.manages ? null : ONLY_THOSE_WHO_MANAGE))
 }
 export function refusal(needed: Role): string {
   return needed === 'owner' ? 'only the owner can do that' : 'you can only read this space'
@@ -184,21 +164,12 @@ export function spaceOf(context: Context<{ Bindings: Env; Variables: Variables }
   return context.get('space')
 }
 export async function sharedAmong(env: Env, spaceIds: readonly string[]): Promise<Set<string>> {
-  if (!spaceIds.length) return new Set<string>()
-  const found = await askInChunks(
+  const found = await among<{ space_id: string }>(
+    env,
     spaceIds,
-    async (chunk) => {
-      const list = places(chunk.length)
-      const { results } = await env.DB.prepare(
-        `select space_id from space_members where space_id in (${list}) and item = ''
-       union select space_id from guest_members
-        where space_id in (${list}) and item = '' and joined_at is not null`,
-      )
-        .bind(...chunk, ...chunk)
-        .all<{ space_id: string }>()
-      return results
-    },
-    AT_A_TIME / 2,
+    `select space_id from space_members where space_id in (select value from json_each(?1)) and item = ''
+     union select space_id from guest_members
+      where space_id in (select value from json_each(?1)) and item = '' and joined_at is not null`,
   )
   return new Set(found.map((row) => row.space_id))
 }
@@ -233,15 +204,11 @@ export async function onceSharedAmong(
 ): Promise<{ spaces: Set<string>; items: Map<string, string[]> }> {
   const spaces = new Set<string>()
   const items = new Map<string, string[]>()
-  if (!spaceIds.length) return { spaces, items }
-  const found = await askInChunks(spaceIds, async (chunk) => {
-    const { results } = await env.DB.prepare(
-      `select space_id, item from once_shared where space_id in (${places(chunk.length)})`,
-    )
-      .bind(...chunk)
-      .all<{ space_id: string; item: string }>()
-    return results
-  })
+  const found = await among<{ space_id: string; item: string }>(
+    env,
+    spaceIds,
+    'select space_id, item from once_shared where space_id in (select value from json_each(?1))',
+  )
   for (const row of found) {
     if (!row.item) {
       spaces.add(row.space_id)
@@ -267,72 +234,38 @@ export async function trustAgain(env: Env, spaceId: string): Promise<void> {
     .run()
 }
 export const MOST_ITEMS = 200
-export async function itemsSharedIn(env: Env, spaceIds: readonly string[]): Promise<Map<string, string[]>> {
+const OPEN_LINKS = `select space_id, item from space_links
+   where space_id in (select value from json_each(?1)) and item <> '' and mode = 'open'`
+async function itemsIn(env: Env, spaceIds: readonly string[], other: string): Promise<Map<string, string[]>> {
+  const found = await among<{ space_id: string; item: string }>(env, spaceIds, `${OPEN_LINKS} union ${other}`)
   const out = new Map<string, string[]>()
-  if (!spaceIds.length) return out
-  const found = await askInChunks(
-    spaceIds,
-    async (chunk) => {
-      const list = places(chunk.length)
-      const { results } = await env.DB.prepare(
-        `select space_id, item from space_members
-          where space_id in (${list}) and item <> ''
-         union select space_id, item from guest_members
-          where space_id in (${list}) and item <> '' and joined_at is not null
-         union select space_id, item from space_links
-          where space_id in (${list}) and item <> '' and mode = 'open'`,
-      )
-        .bind(...chunk, ...chunk, ...chunk)
-        .all<{ space_id: string; item: string }>()
-      return results
-    },
-    Math.floor(AT_A_TIME / 3),
-  )
-  for (const row of found) {
-    const held = out.get(row.space_id) ?? []
-    if (held.length < MOST_ITEMS && !held.includes(row.item)) held.push(row.item)
-    out.set(row.space_id, held)
-  }
+  for (const { space_id, item } of found) out.set(space_id, [...(out.get(space_id) ?? []), item].slice(0, MOST_ITEMS))
   return out
 }
-export async function itemsLinkedIn(env: Env, spaceIds: readonly string[]): Promise<Map<string, string[]>> {
-  const out = new Map<string, string[]>()
-  if (!spaceIds.length) return out
-  const found = await askInChunks(
+export function itemsSharedIn(env: Env, spaceIds: readonly string[]): Promise<Map<string, string[]>> {
+  return itemsIn(
+    env,
     spaceIds,
-    async (chunk) => {
-      const list = places(chunk.length)
-      const { results } = await env.DB.prepare(
-        `select space_id, item from space_links
-          where space_id in (${list}) and item <> '' and mode = 'open'
-         union select space_id, note_id as item from published_notes
-          where space_id in (${list})`,
-      )
-        .bind(...chunk, ...chunk)
-        .all<{ space_id: string; item: string }>()
-      return results
-    },
-    Math.floor(AT_A_TIME / 2),
+    `select space_id, item from space_members where space_id in (select value from json_each(?1)) and item <> ''
+     union select space_id, item from guest_members
+      where space_id in (select value from json_each(?1)) and item <> '' and joined_at is not null`,
   )
-  for (const row of found) {
-    const held = out.get(row.space_id) ?? []
-    if (held.length < MOST_ITEMS && !held.includes(row.item)) held.push(row.item)
-    out.set(row.space_id, held)
-  }
-  return out
+}
+export function itemsLinkedIn(env: Env, spaceIds: readonly string[]): Promise<Map<string, string[]>> {
+  return itemsIn(
+    env,
+    spaceIds,
+    'select space_id, note_id as item from published_notes where space_id in (select value from json_each(?1))',
+  )
 }
 export async function notesAmong(env: Env, spaceIds: readonly string[]): Promise<Map<string, number>> {
-  if (!spaceIds.length) return new Map<string, number>()
-  const found = await askInChunks(spaceIds, async (chunk) => {
-    const { results } = await env.DB.prepare(
-      `select space_id, count(*) as notes from notes
-        where space_id in (${places(chunk.length)}) and deleted = 0 and kind != 'file'
-        group by space_id`,
-    )
-      .bind(...chunk)
-      .all<{ space_id: string; notes: number }>()
-    return results
-  })
+  const found = await among<{ space_id: string; notes: number }>(
+    env,
+    spaceIds,
+    `select space_id, count(*) as notes from notes
+      where space_id in (select value from json_each(?1)) and deleted = 0 and kind != 'file'
+      group by space_id`,
+  )
   return new Map(found.map((row) => [row.space_id, row.notes]))
 }
 export function presentSpace(
@@ -378,28 +311,4 @@ export function presentSpace(
       site: role === 'owner' ? presentSite(readSite(space.site)) : EMPTY_SITE,
     },
   }
-}
-export function columnRoute(
-  column: Column,
-  wrong: (sent: unknown) => string | null,
-  keep: (sent: never) => unknown,
-  tooMuch: string,
-  heard?: (context: Context<{ Bindings: Env; Variables: Variables }>, before: Reached, kept: unknown) => Promise<void>,
-) {
-  return new Hono<{ Bindings: Env; Variables: Variables }>().put(
-    `/:id/${column}`,
-    atLeast('write'),
-    async (context) => {
-      const body = await objectBody(context)
-      if (!body) return context.json({ error: NOT_AN_OBJECT }, 400)
-      const problem = wrong(body[column])
-      if (problem) return context.json({ error: problem }, 400)
-      const kept = keep(body[column] as never)
-      const written = JSON.stringify(kept)
-      if (!fits(written, column)) return context.json({ error: tooMuch }, 413)
-      await writeColumn(context.env, column, spaceOf(context).id, written)
-      await heard?.(context, spaceOf(context), kept)
-      return context.json({ [column]: kept })
-    },
-  )
 }

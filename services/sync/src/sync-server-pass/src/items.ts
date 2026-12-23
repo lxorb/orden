@@ -3,9 +3,9 @@ import { Hono } from 'hono'
 import {
   readBody,
   now,
-  mayWritePassItems,
   OUT_OF_SPACE,
   TOO_MANY_CHANGES,
+  within,
   fits,
   type Env,
   type Variables,
@@ -92,7 +92,7 @@ items.put('/items/:vault/:id', async (context) => {
   if (sent.keyVersion !== held.key_version) {
     return context.json({ error: ROTATED, keyVersion: held.key_version }, 409)
   }
-  if (!(await mayWritePassItems(context.env, user.id))) {
+  if (!(await within(context.env, 'pass-items', user.id))) {
     return context.json({ error: TOO_MANY_CHANGES }, 429)
   }
   if (!(await fits(context.env, held.owner_id, sent.body.length + sent.key.length))) {

@@ -2,7 +2,7 @@ import { metaFromText } from '@orden/sync-core'
 import { saysNothing } from '@orden/scan/note'
 import { type Env, FRONT_REV, readFront, writeFront } from '../../../sync-server/src/api'
 import { noteKey } from '../notes'
-import { readIcons, readTints } from './icons'
+import { readIcons, readTints } from './columns'
 
 const MARKDOWN = /\.(md|markdown|mdown|mkd)$/i
 const MOST_READ = 100

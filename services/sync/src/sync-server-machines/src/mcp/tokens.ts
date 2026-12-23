@@ -1,13 +1,13 @@
 import { Hono } from 'hono'
 import {
+  type App,
+  type Env,
   NOT_AN_OBJECT,
-  objectBody,
-  tokenIn,
   now,
+  objectBody,
   randomToken,
   sha256,
-  type Env,
-  type Variables,
+  tokenIn,
 } from '../../../sync-server/src/api'
 import { programDevice } from '../../../sync-server-engine/src/api'
 import { grantForToken } from '../../../sync-server-chats/src/api'
@@ -54,7 +54,7 @@ export async function bearer(env: Env, header: string | undefined): Promise<Toke
   }
   return row ? { ...row, device } : null
 }
-export const mcpAdmin = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const mcpAdmin = new Hono<App>()
 mcpAdmin.get('/token', async (context) => {
   const userId = context.get('user').id
   const row = await context.env.DB.prepare(

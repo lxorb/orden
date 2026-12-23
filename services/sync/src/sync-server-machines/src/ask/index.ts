@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import {
   readBody,
-  mayTranscribe,
+  within,
   forgetKey,
   keyFor,
   mayStore,
@@ -40,7 +40,7 @@ ask.post('/heard', async (context) => {
   if (!wav.byteLength) return context.json({ error: 'send some audio' }, 400)
   if (wav.byteLength > MOST_WAV) return context.json({ error: 'that is too much audio' }, 413)
   if (!shortEnough(wav, PIECE_SECONDS)) return context.json({ error: 'that piece is too long' }, 413)
-  if (!(await mayTranscribe(context.env, user.id))) {
+  if (!(await within(context.env, 'said', user.id))) {
     return context.json({ error: 'that is a lot of listening - try again later' }, 429)
   }
   const like = (context.req.query('like') ?? '').slice(0, MOST_LIKE)

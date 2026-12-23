@@ -2,9 +2,11 @@ import { Hono } from 'hono'
 import {
   bytesAtMost,
   type Env,
+  fromBase64,
   NOT_AN_OBJECT,
   objectBody,
   privateHost,
+  sha256,
   type Variables,
 } from '../../sync-server/src/api'
 
@@ -151,7 +153,7 @@ async function pictureFrom(source: string): Promise<Picture | null> {
   if (inline) {
     const type = (inline[1] ?? '').toLowerCase()
     if (!TYPES.has(type)) return null
-    const bytes = inline[2] ? fromBase64(inline[3] ?? '') : fromText(inline[3] ?? '')
+    const bytes = inlineBytes(inline[3] ?? '', !!inline[2])
     return bytes && bytes.length <= MOST_PICTURE_BYTES ? await withHash(bytes, type) : null
   }
   let url: URL
@@ -177,21 +179,11 @@ async function pictureFrom(source: string): Promise<Picture | null> {
   }
 }
 async function withHash(bytes: Uint8Array, type: string): Promise<Picture> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
-  const hash = [...digest].map((one) => one.toString(16).padStart(2, '0')).join('')
-  return { bytes, type, hash }
+  return { bytes, type, hash: await sha256(bytes) }
 }
-function fromBase64(text: string): Uint8Array | null {
+function inlineBytes(text: string, base64: boolean): Uint8Array | null {
   try {
-    const plain = atob(text.replace(/\s+/g, ''))
-    return Uint8Array.from(plain, (one) => one.charCodeAt(0))
-  } catch {
-    return null
-  }
-}
-function fromText(text: string): Uint8Array | null {
-  try {
-    return new TextEncoder().encode(decodeURIComponent(text))
+    return base64 ? fromBase64(text.replace(/\s+/g, '')) : new TextEncoder().encode(decodeURIComponent(text))
   } catch {
     return null
   }

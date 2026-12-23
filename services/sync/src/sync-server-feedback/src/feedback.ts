@@ -3,6 +3,7 @@ import {
   type Env,
   equals,
   escape,
+  isHash,
   machineOf,
   mailer,
   newId,
@@ -21,12 +22,6 @@ import { imagesOf, issueState, openIssue } from './feedback-issues'
 import { reportPage } from './feedback-page'
 
 const MOST = { text: 10_000, version: 64, platform: 120, log: 64 * 1024 } as const
-const AN_HOUR = 60 * 60 * 1000
-const A_DAY = 24 * AN_HOUR
-const FROM_ONE_MACHINE = 10
-const FROM_ONE_ACCOUNT = 10
-const ALL_IN_A_DAY = 500
-const PICTURED_IN_A_DAY = 200
 const EMPTY = 'say what happened'
 export const feedback = new Hono<{ Bindings: Env; Variables: Variables }>()
 feedback.post('/', async (context) => {
@@ -47,12 +42,11 @@ feedback.post('/', async (context) => {
   const who = await requireWhoever(context.env, context.req.header('authorization'))
   const user = who?.kind === 'user' ? who.user : null
   const env = context.env
-  const machine = machineOf(context.req)
   const allowed =
-    (machine === null || (await within(env, 'feedback-from', machine, FROM_ONE_MACHINE, AN_HOUR))) &&
-    (user === null || (await within(env, 'feedback-by', user.id, FROM_ONE_ACCOUNT, AN_HOUR))) &&
-    (await within(env, 'feedback', 'all', ALL_IN_A_DAY, A_DAY)) &&
-    (!pictures.length || (await within(env, 'feedback-pictured', 'all', PICTURED_IN_A_DAY, A_DAY)))
+    (await within(env, 'feedback-from', machineOf(context.req))) &&
+    (await within(env, 'feedback-by', user?.id ?? null)) &&
+    (await within(env, 'feedback', 'all')) &&
+    (await within(env, 'feedback-pictured', pictures.length ? 'all' : null))
   if (!allowed) return context.json({ error: TRY_IN_AN_HOUR }, 429)
   const id = newId()
   const at = now()
@@ -92,7 +86,7 @@ function pageUrl(env: Env, id: string, key: string): string {
 }
 feedback.get('/images/:name', async (context) => {
   const name = context.req.param('name')
-  if (!/^[0-9a-f]{64}$/.test(name)) return context.notFound()
+  if (!isHash(name)) return context.notFound()
   const row = await context.env.DB.prepare('select feedback_id, type from feedback_images where name = ?')
     .bind(name)
     .first<{ feedback_id: string; type: string }>()
@@ -111,7 +105,7 @@ feedback.get('/images/:name', async (context) => {
 feedback.get('/:id/:key', async (context) => {
   const { id, key } = context.req.param()
   const env = context.env
-  const row = /^[0-9a-f]{64}$/.test(key)
+  const row = isHash(key)
     ? await env.DB.prepare('select text, created_at, issue_number, status_hash from feedback where id = ?')
         .bind(id)
         .first<{

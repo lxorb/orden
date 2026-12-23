@@ -352,35 +352,33 @@ function unframed(response: Response, url: URL, framer: string | null): Response
   })
 }
 const EVERY_MINUTE = '* * * * *'
+type Job = (env: Env, at: number) => Promise<unknown>
+const MINUTELY: readonly Job[] = [sendDue, sendChatReminders, openWaitingIssues, mailReports]
+const SELDOM: readonly Job[] = [
+  purgeExpired,
+  expireGuests,
+  expireRequests,
+  expireClients,
+  sweepVersions,
+  sweepPassLinks,
+  sweepTreeOps,
+  sweepAnswers,
+  sweepChats,
+  sweepReports,
+  sweepAudit,
+  sweepCrashes,
+  tellReporters,
+  forgetExpired,
+  sweepLeftovers,
+  sweepLeaving,
+  finishErasing,
+  sweepMisnamed,
+  fillFronts,
+]
 function scheduled(event: ScheduledEvent, given: Env, context: ExecutionContext) {
   const env = steadyEnv(given)
   const at = Date.now()
-  if (event.cron === EVERY_MINUTE) {
-    context.waitUntil(sendDue(env, at))
-    context.waitUntil(sendChatReminders(env, at))
-    context.waitUntil(openWaitingIssues(env, at))
-    context.waitUntil(mailReports(env))
-    return
-  }
-  context.waitUntil(purgeExpired(env, at))
-  context.waitUntil(expireGuests(env, at))
-  context.waitUntil(expireRequests(env, at))
-  context.waitUntil(expireClients(env, at))
-  context.waitUntil(sweepVersions(env, at))
-  context.waitUntil(sweepPassLinks(env, at))
-  context.waitUntil(sweepTreeOps(env, at))
-  context.waitUntil(sweepAnswers(env, at))
-  context.waitUntil(sweepChats(env, at))
-  context.waitUntil(sweepReports(env, at))
-  context.waitUntil(sweepAudit(env, at))
-  context.waitUntil(sweepCrashes(env, at))
-  context.waitUntil(tellReporters(env))
-  context.waitUntil(forgetExpired(env, at))
-  context.waitUntil(sweepLeftovers(env))
-  context.waitUntil(sweepLeaving(env, at))
-  context.waitUntil(finishErasing(env))
-  context.waitUntil(sweepMisnamed(env))
-  context.waitUntil(fillFronts(env, null))
+  for (const job of event.cron === EVERY_MINUTE ? MINUTELY : SELDOM) context.waitUntil(job(env, at))
 }
 function serve(request: Request, env: Env, context?: ExecutionContext) {
   if (isMachineHost(new URL(request.url).hostname, machineDomain(env))) return fetch(request)

@@ -1,8 +1,21 @@
 import { chunks, type Env, under } from '../../../sync-server/src/api'
 import type { ChatAsk } from './log'
+import type { Reached } from './reach'
 
 export const CHAT_AWAY = 'this chat is not answering - try again'
+export const NO_SUCH_CHAT = 'no such chat'
+export const NOT_THAT = 'that is not what this route reads'
+export const ONLY_ACCOUNTS = 'only somebody with an account can do this'
 const AT_ONCE = 50
+export function asking(reached: Reached, device?: string | null): Record<string, string> {
+  return {
+    'x-orden-space': reached.space,
+    'x-orden-who': reached.id,
+    'x-orden-guest': reached.guest ? 'yes' : 'no',
+    'x-orden-role': reached.role,
+    ...(device ? { 'x-orden-device': device.slice(0, 200) } : {}),
+  }
+}
 export async function askChat(
   env: Env,
   chat: string,

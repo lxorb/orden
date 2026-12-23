@@ -1,18 +1,16 @@
 import type { Env } from '../types'
 import { sendApns } from './apns'
 import { sendFcm } from './fcm'
-import { sendWebPush, type SubscriptionKeys } from './webpush'
 
 export type Delivery = 'sent' | 'gone' | 'failed' | 'busy' | 'off'
-export type TargetKind = 'webpush' | 'fcm' | 'apns'
+export const PUSH_KINDS = ['fcm', 'apns'] as const
 export const PUSH_APPS = ['orden', 'notes', 'track', 'todo', 'chat'] as const
 type PushApp = (typeof PUSH_APPS)[number]
 export interface Target {
   id: string
   user_id: string
-  kind: TargetKind
+  kind: (typeof PUSH_KINDS)[number]
   token: string
-  keys: string | null
   zone: string | null
   app: PushApp
 }
@@ -23,26 +21,38 @@ export interface Message {
   body: string
   fields: Record<string, string>
 }
-function keysOf(target: Target): SubscriptionKeys | null {
-  try {
-    const keys = JSON.parse(target.keys ?? '') as Partial<SubscriptionKeys>
-    return typeof keys.p256dh === 'string' && typeof keys.auth === 'string'
-      ? { p256dh: keys.p256dh, auth: keys.auth }
-      : null
-  } catch {
-    return null
-  }
-}
-function apnsTopic(env: Env, app: PushApp): string | undefined {
-  return app === 'chat' ? env.APNS_TOPIC_CHAT : env.APNS_TOPIC
-}
 export function configured(env: Env) {
   return {
-    webpush: env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY ? env.VAPID_PUBLIC_KEY : null,
     fcm: !!env.FCM_SERVICE_ACCOUNT,
     apns: !!(env.APNS_KEY && env.APNS_KEY_ID && env.APNS_TEAM_ID && env.APNS_TOPIC),
   }
 }
+function toPhone(env: Env, target: Target, message: Message, options: { now: number; fetch: typeof fetch }) {
+  if (!env.FCM_SERVICE_ACCOUNT) return 'off'
+  const { kind, id, title, body, fields } = message
+  return sendFcm(target.token, { kind, id, title, body, ...fields }, env.FCM_SERVICE_ACCOUNT, {
+    ...options,
+    ...(env.FCM_ORIGIN ? { origin: env.FCM_ORIGIN } : {}),
+  })
+}
+function toIPhone(env: Env, target: Target, message: Message, options: { now: number; fetch: typeof fetch }) {
+  const topic = target.app === 'chat' ? env.APNS_TOPIC_CHAT : env.APNS_TOPIC
+  if (!env.APNS_KEY || !env.APNS_KEY_ID || !env.APNS_TEAM_ID || !topic) return 'off'
+  const { id, title, body, fields } = message
+  return sendApns(
+    target.token,
+    { title, body, id, ...(message.kind === 'chat' ? { category: 'orden.chat', fields } : {}) },
+    {
+      key: env.APNS_KEY,
+      keyId: env.APNS_KEY_ID,
+      teamId: env.APNS_TEAM_ID,
+      topic,
+      sandbox: env.APNS_SANDBOX === 'true',
+    },
+    options,
+  )
+}
+const SENDERS: Readonly<Record<string, typeof toPhone | typeof toIPhone | undefined>> = { fcm: toPhone, apns: toIPhone }
 export async function push(
   env: Env,
   target: Target,
@@ -50,60 +60,9 @@ export async function push(
   now: number,
   send: typeof fetch = (input, init) => fetch(input, init),
 ): Promise<Delivery> {
-  const data = {
-    kind: message.kind,
-    id: message.id,
-    title: message.title,
-    body: message.body,
-    ...message.fields,
-  }
-  let delivery: Delivery = 'off'
+  let delivery: Delivery
   try {
-    if (target.kind === 'webpush') {
-      const keys = keysOf(target)
-      if (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && keys) {
-        delivery = await sendWebPush(
-          target.token,
-          keys,
-          data,
-          {
-            publicKey: env.VAPID_PUBLIC_KEY,
-            privateKey: env.VAPID_PRIVATE_KEY,
-            subject: env.VAPID_SUBJECT ?? `mailto:${env.MAIL_FROM ?? 'nib@nibeditor.com'}`,
-          },
-          { now, topic: message.id, fetch: send },
-        )
-      }
-    } else if (target.kind === 'fcm') {
-      if (env.FCM_SERVICE_ACCOUNT) {
-        delivery = await sendFcm(target.token, data, env.FCM_SERVICE_ACCOUNT, {
-          now,
-          fetch: send,
-          ...(env.FCM_ORIGIN ? { origin: env.FCM_ORIGIN } : {}),
-        })
-      }
-    } else {
-      const topic = apnsTopic(env, target.app)
-      if (env.APNS_KEY && env.APNS_KEY_ID && env.APNS_TEAM_ID && topic) {
-        delivery = await sendApns(
-          target.token,
-          {
-            title: message.title,
-            body: message.body,
-            id: message.id,
-            ...(message.kind === 'chat' ? { category: 'orden.chat', fields: message.fields } : {}),
-          },
-          {
-            key: env.APNS_KEY,
-            keyId: env.APNS_KEY_ID,
-            teamId: env.APNS_TEAM_ID,
-            topic,
-            sandbox: env.APNS_SANDBOX === 'true',
-          },
-          { now, fetch: send },
-        )
-      }
-    }
+    delivery = (await SENDERS[target.kind]?.(env, target, message, { now, fetch: send })) ?? 'gone'
   } catch {
     delivery = 'busy'
   }

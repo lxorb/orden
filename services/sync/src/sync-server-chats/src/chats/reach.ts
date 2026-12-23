@@ -89,11 +89,11 @@ export async function reachByToken(
 export function hubIdOf(who: string): string {
   return who.slice(who.indexOf(':') + 1)
 }
-const PEOPLE = `with c as (
+export const peopleIn = (chat: string) => `with c as (
   select sp.id as space_id, sp.user_id as owner, f.id as file_id
-    from chats ch join spaces sp on sp.id = ch.space_id and sp.deleted = 0 and sp.chats = 1
+    from chats ch join spaces sp on sp.id = ch.space_id
     left join notes f on f.id = ch.file_id and f.space_id = ch.space_id and f.deleted = 0
-   where ch.id = ?1 and ch.ended_at is null
+   where ${chat}
 ),
 people as (
   select owner as id, 0 as guest, 3 as rank from c
@@ -107,7 +107,8 @@ people as (
     from c join guest_members g on g.space_id = c.space_id
                                and g.item <> '' and ${under('g.space_id', 'g.item', 'c.file_id')}
                                and g.joined_at is not null
-)
+)`
+const PEOPLE = `${peopleIn('ch.id = ?1 and ch.ended_at is null and sp.deleted = 0 and sp.chats = 1')}
 select id, guest, max(rank) as rank from people group by id, guest`
 export interface Reacher {
   id: string

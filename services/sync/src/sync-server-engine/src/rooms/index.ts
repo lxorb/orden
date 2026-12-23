@@ -18,12 +18,13 @@ import {
   under,
   WRITTEN_HEADER,
 } from '../../../sync-server/src/api'
+import { isChatTarget } from '@orden/markdown/links'
 import { subprotocol, tokenOf, tokenProtocolOf } from '@orden/rooms'
 import { deviceOffered, NOT_THERE, ROOM_V2, SIGNED_OUT } from '@orden/sync-core'
 import { boundDevice } from '../hub/devices'
 import { memberSeen } from '../spaces/seen'
 import { SIGNED_IN_AS } from './access'
-import { isChatPointer, noteKind } from './kind'
+import { noteKind } from './kind'
 import type { Ingested } from './room'
 
 const ALLOWED = `with ${SIGNED_IN_AS},
@@ -101,7 +102,7 @@ rooms.get('/:noteId', async (context) => {
       whole: number | null
     }>()
   if (!allowed?.who) return shutDoor(offered, SIGNED_OUT, SIGN_IN)
-  if (!allowed.space_id || isChatPointer(allowed.path ?? '')) return shutDoor(offered, NOT_THERE, NO_SUCH_NOTE)
+  if (!allowed.space_id || isChatTarget(allowed.path ?? '')) return shutDoor(offered, NOT_THERE, NO_SUCH_NOTE)
   const seer = allowed.guest ? { guest: allowed.guest } : allowed.email ? { email: allowed.email } : null
   if (seer && allowed.role !== 'owner') {
     await memberSeen(context.env, allowed.space_id, seer, ['', noteId], context.req.raw.cf, now())

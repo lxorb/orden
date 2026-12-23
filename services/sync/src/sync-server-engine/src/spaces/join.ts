@@ -11,7 +11,6 @@ import {
   machineOf,
   mailer,
   mayMail,
-  mayTellTheOwner,
   NAME_LIMIT,
   newGuest,
   normaliseEmail,
@@ -27,6 +26,7 @@ import {
   type User,
   type Variables,
   webNoteIn,
+  within,
 } from '../../../sync-server/src/api'
 import {
   EMAIL_LIMIT,
@@ -240,7 +240,7 @@ async function tellTheOwner(context: Reply, found: Leads, who: string): Promise<
   const space = found.space
   const owner = await ownerOf(env, space)
   if (!owner) return
-  if (!(await mayTellTheOwner(env, space.id))) return
+  if (!(await within(env, 'waiting', space.id))) return
   if (!(await mayMail(env, owner.email, machineOf(context.req))).ok) return
   const named = found.path === null ? space.name : itemName(found.path)
   const message = requestMessage({ space: named, who, link: env.APP_ORIGIN })

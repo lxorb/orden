@@ -1,15 +1,18 @@
 import { CHAT_EXTENSION, type Event, type Message, matches, parseSearch, type Who } from '@orden/chats'
-import { EVENTS_A_MINUTE, LONGEST_SEARCH } from '@orden/chats/limits'
+import { LONGEST_SEARCH } from '@orden/chats/limits'
 import { messageOf, newChatOf, postEventsOf } from '@orden/chats/wire'
-import { Hono } from 'hono'
+import { type Context, Hono } from 'hono'
 import {
   askHub,
+  isHash,
   newId,
   now,
+  objectBody,
+  personOf,
   within,
   NO_SUCH_SPACE,
+  type App,
   type Env,
-  type Variables,
   type Whoever,
   under,
 } from '../../../sync-server/src/api'
@@ -25,38 +28,23 @@ import {
   reachedSpace,
   refusal,
   blobKey,
-  BYTES,
+  fileAnswer,
   NO_SUCH_FILE,
   deviceOf,
   ONLY_THOSE_WHO_MANAGE,
 } from '../../../sync-server-engine/src/api'
-import { askChat, CHAT_AWAY, chatsMoved } from './ask'
-import { categoriesFor, changeCategory, CHATS_OFF, dropCategory, fileChat, makeCategory } from './categories'
+import { askChat, asking, CHAT_AWAY, chatsMoved, NO_SUCH_CHAT, NOT_THAT } from './ask'
+import { categoriesFor, changeCategory, dropCategory, fileChat, makeCategory, writable } from './categories'
 import { turnChats } from './turned'
 import { INVALID, RATE } from './placing'
-import { askingOf, reachChat, type Reached } from './reach'
+import { askingOf, peopleIn, reachChat, type Reached } from './reach'
 import { reminders } from './reminders'
 import { safety } from './safety'
 
-interface App {
-  Bindings: Env
-  Variables: Variables
-}
-export const NO_SUCH_CHAT = 'no such chat'
-const NOT_THAT = 'that is not what this route reads'
+const NOT_ITS_SPACE = 'this chat was shared with you, not its space'
 const MOST_SEARCHED = 50
 const MOST_HITS = 100
-const HASH = /^[a-f0-9]{64}$/
 export const chats = new Hono<App>()
-export function asking(reached: Reached, device?: string): Record<string, string> {
-  return {
-    'x-orden-space': reached.space,
-    'x-orden-who': reached.id,
-    'x-orden-guest': reached.guest ? 'yes' : 'no',
-    'x-orden-role': reached.role,
-    ...(device ? { 'x-orden-device': device.slice(0, 200) } : {}),
-  }
-}
 function passed(answer: Response | null): Response {
   return answer ?? Response.json({ error: CHAT_AWAY }, { status: 503, headers: { 'retry-after': '1' } })
 }
@@ -177,12 +165,10 @@ chats.patch('/categories/:category', changeCategory)
 chats.delete('/categories/:category', dropCategory)
 chats.post('/', async (context) => {
   const env = context.env
-  const asked = newChatOf(await context.req.json().catch(() => null))
+  const asked = newChatOf(await objectBody(context))
   if (!asked) return context.json({ error: NOT_THAT }, 400)
-  const space = await reachedSpace(env, context.get('who'), asked.space)
-  if (!space) return context.json({ error: NO_SUCH_SPACE }, 404)
-  if (!allows(space.role, 'write')) return context.json({ error: refusal('write') }, 403)
-  if (space.chats !== 1) return context.json({ error: CHATS_OFF }, 403)
+  const { space, refused } = await writable(context, asked.space)
+  if (refused) return refused
   const chat = `c_${newId().replaceAll('-', '')}`
   await env.DB.prepare('insert into chats (id, space_id, created_at) values (?, ?, ?)')
     .bind(chat, space.id, now())
@@ -200,9 +186,7 @@ chats.delete('/:chat', async (context) => {
   const space = await reachedSpace(env, who, held.space_id)
   if (!space) {
     const shared = await reachChat(env, who, chat)
-    return shared
-      ? context.json({ error: 'this chat was shared with you, not its space' }, 403)
-      : context.json({ error: NO_SUCH_CHAT }, 404)
+    return shared ? context.json({ error: NOT_ITS_SPACE }, 403) : context.json({ error: NO_SUCH_CHAT }, 404)
   }
   if (!allows(space.role, 'write')) return context.json({ error: refusal('write') }, 403)
   if (held.ended_at !== null) return context.body(null, 204)
@@ -211,7 +195,6 @@ chats.delete('/:chat', async (context) => {
     .bind(at, chat)
     .run()
   if (ended.meta.changes) {
-    const by = who.kind === 'user' ? `user:${who.user.id}` : `guest:${who.guest.id}`
     const members = await membersOf(env, chat)
     await Promise.all(
       members.map((one) =>
@@ -219,7 +202,7 @@ chats.delete('/:chat', async (context) => {
           'x-orden-chat': chat,
           'x-orden-seq': String(held.last_seq),
           'x-orden-at': String(at),
-          'x-orden-by': by,
+          'x-orden-by': personOf(who),
           'x-orden-mention': 'no',
         }),
       ),
@@ -227,22 +210,26 @@ chats.delete('/:chat', async (context) => {
   }
   return context.body(null, 204)
 })
-chats.patch('/:chat', async (context) => {
+function inChat(answer: (context: Context<App>, reached: Reached) => Promise<Response>) {
+  return async (context: Context<App>): Promise<Response> => {
+    const reached = await reachChat(context.env, context.get('who'), context.req.param('chat') ?? '')
+    return reached ? await answer(context, reached) : context.json({ error: NO_SUCH_CHAT }, 404)
+  }
+}
+const handedOn = (ask: 'events' | 'state' | 'scheduled') =>
+  inChat(async (context, reached) =>
+    passed(await askChat(context.env, reached.chat, ask, asking(reached), { url: context.req.url })),
+  )
+const patchChat = inChat(async (context, reached) => {
   const env = context.env
-  const reached = await reachChat(env, context.get('who'), context.req.param('chat'))
-  if (!reached) return context.json({ error: NO_SUCH_CHAT }, 404)
-  const sent = (await context.req.json().catch(() => null)) as Record<string, unknown> | null
+  const sent = await objectBody(context)
   if (!sent) return context.json({ error: NOT_THAT }, 400)
   if (sent.category !== undefined) return await fileChat(context, { id: reached.chat, space: reached.space }, sent)
   if (typeof sent.space === 'string') {
     const source = await reachedSpace(env, context.get('who'), reached.space)
-    if (!source || !allows(source.role, 'write')) {
-      return context.json({ error: 'this chat was shared with you, not its space' }, 403)
-    }
-    const target = await reachedSpace(env, context.get('who'), sent.space)
-    if (!target) return context.json({ error: NO_SUCH_SPACE }, 404)
-    if (!allows(target.role, 'write')) return context.json({ error: refusal('write') }, 403)
-    if (target.chats !== 1) return context.json({ error: CHATS_OFF }, 403)
+    if (!source || !allows(source.role, 'write')) return context.json({ error: NOT_ITS_SPACE }, 403)
+    const { space: target, refused } = await writable(context, sent.space)
+    if (refused) return refused
     if (source.role !== 'owner' && target.user_id !== source.user_id) {
       return context.json({ error: refusal('owner') }, 403)
     }
@@ -263,41 +250,23 @@ chats.patch('/:chat', async (context) => {
   const refused = results[0]?.refused
   return refused ? context.json({ error: refused }, 403) : context.json({ ok: true })
 })
-function reachedOf(context: { env: Env; get: (key: 'who') => Variables['who'] }, chat: string) {
-  return reachChat(context.env, context.get('who'), chat)
-}
-chats.get('/:chat/events', async (context) => {
-  const reached = await reachedOf(context, context.req.param('chat'))
-  if (!reached) return context.json({ error: NO_SUCH_CHAT }, 404)
-  return passed(await askChat(context.env, reached.chat, 'events', asking(reached), { url: context.req.url }))
-})
-chats.get('/:chat/state', async (context) => {
-  const reached = await reachedOf(context, context.req.param('chat'))
-  if (!reached) return context.json({ error: NO_SUCH_CHAT }, 404)
-  return passed(await askChat(context.env, reached.chat, 'state', asking(reached), { url: context.req.url }))
-})
-chats.post('/:chat/events', async (context) => {
-  const env = context.env
-  const reached = await reachedOf(context, context.req.param('chat'))
-  if (!reached) return context.json({ error: NO_SUCH_CHAT }, 404)
-  const sent = postEventsOf(await context.req.json().catch(() => null))
+chats.patch('/:chat', patchChat)
+chats.get('/:chat/events', handedOn('events'))
+chats.get('/:chat/state', handedOn('state'))
+chats.get('/:chat/scheduled', handedOn('scheduled'))
+const postEvents = inChat(async (context, reached) => {
+  const sent = postEventsOf(await objectBody(context))
   if (!sent) return context.json({ error: INVALID }, 400)
-  if (!(await within(env, 'chat-events', reached.id, EVENTS_A_MINUTE, 60_000))) {
-    return context.json({ error: RATE }, 429)
-  }
+  if (!(await within(context.env, 'chat-events', reached.id))) return context.json({ error: RATE }, 429)
   return passed(
-    await askChat(env, reached.chat, 'send', asking(reached, await deviceOf(context)), {
+    await askChat(context.env, reached.chat, 'send', asking(reached, await deviceOf(context)), {
       body: JSON.stringify(sent),
     }),
   )
 })
-chats.post('/:chat/read', async (context) => {
-  const reached = await reachedOf(context, context.req.param('chat'))
-  if (!reached) return context.json({ error: NO_SUCH_CHAT }, 404)
-  const sent = (await context.req.json().catch(() => null)) as {
-    seq?: unknown
-    back?: unknown
-  } | null
+chats.post('/:chat/events', postEvents)
+const markRead = inChat(async (context, reached) => {
+  const sent = await objectBody(context)
   const seq = sent?.seq
   if (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq < 0) {
     return context.json({ error: NOT_THAT }, 400)
@@ -308,16 +277,10 @@ chats.post('/:chat/read', async (context) => {
     }),
   )
 })
-chats.get('/:chat/scheduled', async (context) => {
-  const reached = await reachedOf(context, context.req.param('chat'))
-  if (!reached) return context.json({ error: NO_SUCH_CHAT }, 404)
-  return passed(await askChat(context.env, reached.chat, 'scheduled', asking(reached)))
-})
+chats.post('/:chat/read', markRead)
 const NOTIFY = new Set(['all', 'mentions', 'nothing'])
-chats.put('/:chat/me', async (context) => {
-  const reached = await reachedOf(context, context.req.param('chat'))
-  if (!reached) return context.json({ error: NO_SUCH_CHAT }, 404)
-  const sent = (await context.req.json().catch(() => null)) as Record<string, unknown> | null
+const keepMine = inChat(async (context, reached) => {
+  const sent = await objectBody(context)
   const notify = sent?.notify
   const until = sent?.mutedUntil
   const notifyOk = notify === undefined || notify === null || (typeof notify === 'string' && NOTIFY.has(notify))
@@ -341,25 +304,8 @@ chats.put('/:chat/me', async (context) => {
     .first<{ notify: string | null; muted_until: number | null }>()
   return context.json({ notify: row?.notify ?? null, mutedUntil: row?.muted_until ?? null })
 })
-const MEMBERS = `with c as (
-  select sp.id as space_id, sp.user_id as owner, f.id as file_id
-    from chats ch join spaces sp on sp.id = ch.space_id
-    left join notes f on f.id = ch.file_id and f.space_id = ch.space_id and f.deleted = 0
-   where ch.id = ?1
-),
-people as (
-  select owner as id, 0 as guest, 3 as rank from c
-  union all
-  select u.id, 0, case m.role when 'write' then 2 else 1 end
-    from c join space_members m on m.space_id = c.space_id
-                               and (m.item = '' or ${under('m.space_id', 'm.item', 'c.file_id')})
-    join users u on u.email = m.email
-  union all
-  select g.guest_id, 1, case g.role when 'write' then 2 else 1 end
-    from c join guest_members g on g.space_id = c.space_id
-                               and g.item <> '' and ${under('g.space_id', 'g.item', 'c.file_id')}
-                               and g.joined_at is not null
-)
+chats.put('/:chat/me', keepMine)
+const MEMBERS = `${peopleIn('ch.id = ?1')}
 select p.id as id, p.guest as guest, max(p.rank) as rank,
        case when p.guest = 1 then (select name from guests where id = p.id)
             else (select name from users where id = p.id) end as name
@@ -380,26 +326,13 @@ export async function membersOf(env: Env, chat: string): Promise<Member[]> {
     role: ROLES[one.rank] ?? 'read',
   }))
 }
-chats.get('/:chat/members', async (context) => {
-  const reached = await reachedOf(context, context.req.param('chat'))
-  if (!reached) return context.json({ error: NO_SUCH_CHAT }, 404)
-  return context.json({ members: await membersOf(context.env, reached.chat) })
-})
-const MISSING = `with c as (
-  select sp.id as space_id, sp.user_id as owner, f.id as file_id
-    from chats ch join spaces sp on sp.id = ch.space_id
-    left join notes f on f.id = ch.file_id and f.space_id = ch.space_id and f.deleted = 0
-   where ch.id = ?1 and ch.ended_at is null
-),
-people as (
-  select owner as id from c
-  union select u.id from c
-    join space_members m on m.space_id = c.space_id
-                        and (m.item = '' or ${under('m.space_id', 'm.item', 'c.file_id')})
-    join users u on u.email = m.email
+chats.get(
+  '/:chat/members',
+  inChat(async (context, reached) => context.json({ members: await membersOf(context.env, reached.chat) })),
 )
-select u.id as id, u.email as email, u.name as name
-  from people p join users u on u.id = p.id
+const MISSING = `${peopleIn('ch.id = ?1 and ch.ended_at is null')}
+select distinct u.id as id, u.email as email, u.name as name
+  from people p join users u on u.id = p.id and p.guest = 0
  where u.id <> (select user_id from spaces where id = ?2)
    and not exists (select 1 from space_members m where m.space_id = ?2 and m.email = u.email
                      and (m.item = '' or ${under('?2', 'm.item', '?3')}))
@@ -418,10 +351,8 @@ async function droppedNote(
     .first<{ id: string }>()
   return found ? { space, note, manages: reached.manages } : null
 }
-chats.get('/:chat/note', async (context) => {
+const whoMissesNote = inChat(async (context, reached) => {
   const env = context.env
-  const reached = await reachedOf(context, context.req.param('chat'))
-  if (!reached) return context.json({ error: NO_SUCH_CHAT }, 404)
   const dropped = await droppedNote(env, context.get('who'), context.req.query('space'), context.req.query('note'))
   if (!dropped) return context.json({ error: NO_SUCH_SPACE }, 404)
   const { results } = await env.DB.prepare(MISSING)
@@ -432,11 +363,10 @@ chats.get('/:chat/note', async (context) => {
     share: dropped.manages,
   })
 })
-chats.post('/:chat/note', async (context) => {
+chats.get('/:chat/note', whoMissesNote)
+const shareNote = inChat(async (context, reached) => {
   const env = context.env
-  const reached = await reachedOf(context, context.req.param('chat'))
-  if (!reached) return context.json({ error: NO_SUCH_CHAT }, 404)
-  const sent = (await context.req.json().catch(() => null)) as Record<string, unknown> | null
+  const sent = await objectBody(context)
   const dropped = await droppedNote(env, context.get('who'), sent?.space, sent?.note)
   if (!dropped) return context.json({ error: NO_SUCH_SPACE }, 404)
   if (!dropped.manages) return context.json({ error: ONLY_THOSE_WHO_MANAGE }, 403)
@@ -465,6 +395,7 @@ chats.post('/:chat/note', async (context) => {
   if (shared) await onceShared(env, dropped.space, dropped.note)
   return context.json({ shared })
 })
+chats.post('/:chat/note', shareNote)
 function dayIn(zone: string | undefined): (at: number) => string {
   let format: Intl.DateTimeFormat
   try {
@@ -478,16 +409,17 @@ export async function searched(
   env: Env,
   who: Whoever,
   query: (name: string) => string | undefined,
-  picked: readonly { id: string; reached: Reached }[],
+  picked: readonly Reached[],
 ): Promise<{ chat: string; message: Message }[]> {
   const dayOf = dayIn(query('zone'))
   const said = query('q') ?? ''
   if (said.length > LONGEST_SEARCH) return []
   const asked = parseSearch(said, query('today') ?? dayOf(Date.now()))
-  const me: Who = who.kind === 'user' ? `user:${who.user.id}` : `guest:${who.guest.id}`
+  const me = personOf(who)
   const words = [...asked.words, ...asked.phrases]
   const found = await Promise.all(
-    picked.map(async ({ id, reached }) => {
+    picked.map(async (reached) => {
+      const id = reached.chat
       const answer = await askChat(env, id, 'search', asking(reached), {
         body: JSON.stringify({ words }),
       })
@@ -522,48 +454,31 @@ async function chatName(env: Env, chat: string): Promise<string> {
     .first<{ path: string }>()
   return (row?.path.split('/').pop() ?? '').replace(/\.chat$/i, '')
 }
+export async function searchable(env: Env, who: Whoever, all: readonly { id: string }[]): Promise<Reached[]> {
+  const reached = await Promise.all(all.slice(0, MOST_SEARCHED).map((one) => reachChat(env, who, one.id)))
+  return reached.filter((one) => one !== null)
+}
 chats.get('/search', async (context) => {
   const who = context.get('who')
-  const all = await listed(context.env, who, null)
-  const reachedAll = await Promise.all(
-    all.slice(0, MOST_SEARCHED).map(async (one) => ({
-      id: one.id,
-      reached: await reachChat(context.env, who, one.id),
-    })),
-  )
-  const picked = reachedAll.flatMap((one) => (one.reached ? [{ id: one.id, reached: one.reached }] : []))
-  const hits = await searched(context.env, who, context.req.query.bind(context.req), picked)
-  return context.json({ hits })
+  const picked = await searchable(context.env, who, await listed(context.env, who, null))
+  return context.json({ hits: await searched(context.env, who, context.req.query.bind(context.req), picked) })
 })
-chats.get('/:chat/search', async (context) => {
-  const reached = await reachedOf(context, context.req.param('chat'))
-  if (!reached) return context.json({ error: NO_SUCH_CHAT }, 404)
-  const hits = await searched(context.env, context.get('who'), context.req.query.bind(context.req), [
-    { id: reached.chat, reached },
-  ])
+const searchOne = inChat(async (context, reached) => {
+  const hits = await searched(context.env, context.get('who'), context.req.query.bind(context.req), [reached])
   return context.json({ hits: hits.map((one) => one.message) })
 })
-chats.get('/:chat/files/:hash', async (context) => {
+chats.get('/:chat/search', searchOne)
+const chatFile = inChat(async (context, reached) => {
   const env = context.env
-  const hash = context.req.param('hash').toLowerCase()
-  const reached = await reachedOf(context, context.req.param('chat'))
-  if (!reached) return context.json({ error: NO_SUCH_CHAT }, 404)
-  const named = HASH.test(hash)
-    ? await env.DB.prepare('select 1 as yes from chat_files where chat_id = ? and hash = ?')
-        .bind(reached.chat, hash)
-        .first<{ yes: number }>()
-    : null
+  const hash = (context.req.param('hash') ?? '').toLowerCase()
+  const named =
+    isHash(hash) &&
+    (await env.DB.prepare('select 1 as yes from chat_files where chat_id = ? and hash = ?')
+      .bind(reached.chat, hash)
+      .first())
   const object = named ? await env.NOTES.get(blobKey(hash)) : null
-  if (!object) return context.json({ error: NO_SUCH_FILE }, 404)
-  return new Response(object.body, {
-    headers: {
-      'content-type': BYTES,
-      'content-length': String(object.size),
-      'cache-control': 'private, max-age=31536000, immutable',
-      etag: `"${hash}"`,
-      'x-content-type-options': 'nosniff',
-    },
-  })
+  return object ? fileAnswer(object, hash) : context.json({ error: NO_SUCH_FILE }, 404)
 })
+chats.get('/:chat/files/:hash', chatFile)
 chats.route('/', safety)
 chats.route('/', reminders)

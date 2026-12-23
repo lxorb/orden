@@ -22,9 +22,6 @@ export function noteKind(note: {
 export function readsAs(kind: RoomKind, text: string): boolean {
   return kind !== 'plane' || holdsCanvas(text)
 }
-export function isChatPointer(path: string): boolean {
-  return /.chat$/i.test(path)
-}
 export function kindOf(value: unknown): RoomKind {
   return KINDS.find((kind) => kind === value) ?? 'words'
 }

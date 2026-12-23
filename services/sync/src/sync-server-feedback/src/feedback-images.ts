@@ -1,3 +1,5 @@
+import { fromBase64 } from '../../sync-server/src/api'
+
 export const MOST_IMAGES = 4
 const MOST_IMAGE_BYTES = 1_000_000
 export const MOST_DATA_URL = Math.ceil(MOST_IMAGE_BYTES / 3) * 4 + 64
@@ -22,7 +24,7 @@ export function pictureOf(said: string): Picture | string {
   if (!type || data === undefined) return 'an image must be a PNG or a JPEG'
   let bytes: Uint8Array
   try {
-    bytes = Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0))
+    bytes = fromBase64(data)
   } catch {
     return 'an image could not be read'
   }

@@ -1,6 +1,7 @@
 import { Hono, type MiddlewareHandler } from 'hono'
 import {
   byteLength,
+  cursorIn,
   type Env,
   equals,
   machineOf,
@@ -18,11 +19,7 @@ import { crashReportOf, signatureOf, titleOf } from './crash-shape'
 
 const MOST_BYTES = 128 * 1024
 const TOO_LARGE = 'a report is at most 128 KB'
-const AN_HOUR = 60 * 60 * 1000
-const A_DAY = 24 * AN_HOUR
-const KEPT = 90 * A_DAY
-const FROM_ONE_MACHINE = 30
-const ALL_IN_A_DAY = 5000
+const KEPT = 90 * 24 * 60 * 60 * 1000
 const BODIES_PER_GROUP = 50
 const MOST_LISTED = 200
 const LISTED = 50
@@ -68,8 +65,7 @@ crashes.post('/', async (context) => {
   if (known) return context.json({ ok: true, id: report.id })
   const machine = machineOf(context.req)
   const allowed =
-    (machine === null || (await within(env, 'crash-from', await sha256(machine), FROM_ONE_MACHINE, AN_HOUR))) &&
-    (await within(env, 'crashes', 'all', ALL_IN_A_DAY, A_DAY))
+    (await within(env, 'crash-from', machine && (await sha256(machine)))) && (await within(env, 'crashes', 'all'))
   if (!allowed) return context.json({ error: TRY_IN_AN_HOUR }, 429)
   const signature = await signatureOf(report)
   const at = now()
@@ -109,10 +105,6 @@ const reader: MiddlewareHandler<Crashes> = async (context, next) => {
 function countOf(given: string | undefined, fallback: number, most: number): number {
   const count = Number(given)
   return Number.isInteger(count) && count > 0 ? Math.min(count, most) : fallback
-}
-function sinceOf(given: string | undefined): number {
-  const since = Number(given)
-  return Number.isFinite(since) && since > 0 ? since : 0
 }
 function presentGroup(row: GroupRow, versions: string[], platforms: string[]) {
   return {
@@ -154,7 +146,7 @@ function tally(rows: { signature: string; version: string; platform: string }[])
   }
 }
 crashes.get('/groups', reader, async (context) => {
-  const since = sinceOf(context.req.query('since'))
+  const since = cursorIn(context.req.query('since'))
   const limit = countOf(context.req.query('limit'), LISTED, MOST_LISTED)
   const db = context.env.DB
   const groups = await db
@@ -204,23 +196,13 @@ crashes.post('/groups/:signature/issue', reader, async (context) => {
 crashes.get('/', reader, async (context) => {
   const group = context.req.query('group')
   const limit = countOf(context.req.query('limit'), LISTED, MOST_LISTED)
-  const db = context.env.DB
-  const listed = group
-    ? await db
-        .prepare(
-          `select id, signature, kind, version, platform, created_at from crash_reports
-             where signature = ? order by created_at desc limit ?`,
-        )
-        .bind(group, limit)
-        .all<ReportRow>()
-    : await db
-        .prepare(
-          `select id, signature, kind, version, platform, created_at from crash_reports
-             order by created_at desc limit ?`,
-        )
-        .bind(limit)
-        .all<ReportRow>()
-  return context.json({ reports: listed.results.map(presentReport) })
+  const { results } = await context.env.DB.prepare(
+    `select id, signature, kind, version, platform, created_at from crash_reports
+       ${group ? 'where signature = ?2' : ''} order by created_at desc limit ?1`,
+  )
+    .bind(limit, ...(group ? [group] : []))
+    .all<ReportRow>()
+  return context.json({ reports: results.map(presentReport) })
 })
 crashes.get('/:id', reader, async (context) => {
   const id = context.req.param('id')

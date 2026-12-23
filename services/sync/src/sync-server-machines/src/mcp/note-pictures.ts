@@ -1,5 +1,5 @@
 import { pictureLinks, pictureName, pictureSource, picturesMoved } from '@orden/markdown/pictures-written'
-import type { Env, User } from '../../../sync-server/src/api'
+import { fromBase64, type Env, type User } from '../../../sync-server/src/api'
 import { blobKey, homePicture, keptPicture, seesPicture } from '../../../sync-server-engine/src/api'
 
 const PICTURES_AT = 'https://orden.so/i/'
@@ -34,8 +34,7 @@ function bytesOf(data: string): Uint8Array | null {
   const comma = data.startsWith('data:') ? data.indexOf(',') : -1
   if (data.startsWith('data:') && !/;base64$/i.test(data.slice(0, comma))) return null
   try {
-    const read = atob((comma === -1 ? data : data.slice(comma + 1)).replace(/\s+/g, ''))
-    return Uint8Array.from(read, (one) => one.charCodeAt(0))
+    return fromBase64((comma === -1 ? data : data.slice(comma + 1)).replace(/\s+/g, ''))
   } catch {
     return null
   }

@@ -3,11 +3,12 @@ import * as Y from 'yjs'
 import { MOST_PAD_BYTES, padBase64, padBytes, padTradeOf, padWire } from '@orden/sync-core'
 import {
   type Env,
-  mayPushDocuments,
   NOT_AN_OBJECT,
   now,
+  objectBody,
   TOO_MANY_CHANGES,
   type Variables,
+  within,
 } from '../../sync-server/src/api'
 import { deviceOf } from './sync2/device'
 
@@ -70,8 +71,8 @@ async function kept(env: Env, userId: string, by: string, was: Held, fresh: Uint
 }
 export const pad = new Hono<{ Bindings: Env; Variables: Variables }>()
 pad.post('/', async (context) => {
-  const body: unknown = await context.req.json().catch(() => undefined)
-  if (typeof body !== 'object' || body === null) return context.json({ error: NOT_AN_OBJECT }, 400)
+  const body = await objectBody(context)
+  if (!body) return context.json({ error: NOT_AN_OBJECT }, 400)
   const trade = padTradeOf(body)
   if (!trade) return context.json({ error: NOT_A_PAD_CHANGE }, 400)
   if (trade.update.length > MOST_PAD_BYTES) return context.json({ error: TOO_LARGE }, 413)
@@ -84,7 +85,7 @@ pad.post('/', async (context) => {
     if (Y.encodeStateAsUpdateV2(was.doc).length > MOST_PAD_BYTES) {
       return context.json({ error: TOO_LARGE }, 413)
     }
-    if (!(await mayPushDocuments(context.env, user))) {
+    if (!(await within(context.env, 'doc-push', user))) {
       return context.json({ error: TOO_MANY_CHANGES }, 429)
     }
     await kept(context.env, user, await deviceOf(context), was, fresh)

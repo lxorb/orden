@@ -1,16 +1,23 @@
 import { DIAGRAM_NAMED } from '@orden/markdown/diagrams'
 import { Hono } from 'hono'
 import {
+  among,
+  type App,
   type Env,
   fits,
   fitsSql,
+  hexOf,
+  isHash,
   laterOf,
   NO_SUCH_SPACE,
+  NOT_A_HASH,
   type Note,
   now,
+  objectBody,
   OUT_OF_SPACE,
   type Reached,
   pokeSpace,
+  sha256,
   type Variables,
 } from '../../../sync-server/src/api'
 import { atNextSeq, changesBy, placedOn, TAKEN_SEQ } from '../notes'
@@ -18,15 +25,9 @@ import { allows, atLeast, reachedSpace, refusal, spaceOf } from '../spaces/space
 import { deviceOf } from './device'
 import { blobSizes, revive } from './ops'
 
-interface App {
-  Bindings: Env
-  Variables: Variables
-}
-const HASH = /^[a-f0-9]{64}$/
 const ONE_REQUEST = 64 * 1024 * 1024
 export const NO_SUCH_FILE = 'no such file'
 export const WRONG_BYTES = 'those bytes are not that hash'
-const NOT_A_HASH = 'that is not a hash'
 const TOO_BIG = 'that file is too big'
 const SAY_WHICH_SPACE = 'say which space'
 const DECLARED = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'application/pdf'])
@@ -38,12 +39,6 @@ function typeOf(header: string | undefined): string {
 export function blobKey(hash: string): string {
   return `blobs/${hash}`
 }
-function hex(digest: ArrayBuffer): string {
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-}
-export async function hashOfBytes(bytes: ArrayBuffer): Promise<string> {
-  return hex(await crypto.subtle.digest('SHA-256', bytes))
-}
 const NAMED = new TextEncoder().encode(DIAGRAM_NAMED)
 export function spellsADiagramName(bytes: ArrayBuffer): boolean {
   const start = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, NAMED.length))
@@ -52,12 +47,10 @@ export function spellsADiagramName(bytes: ArrayBuffer): boolean {
 type DigestStreaming = new (algorithm: string) => WritableStream & { digest: Promise<ArrayBuffer> }
 async function hashOf(object: R2ObjectBody): Promise<string> {
   const Streaming = (crypto as unknown as { DigestStream?: DigestStreaming }).DigestStream
-  if (Streaming) {
-    const stream = new Streaming('SHA-256')
-    await object.body.pipeTo(stream)
-    return hex(await stream.digest)
-  }
-  return hex(await crypto.subtle.digest('SHA-256', await object.arrayBuffer()))
+  if (!Streaming) return sha256(await object.arrayBuffer())
+  const stream = new Streaming('SHA-256')
+  await object.body.pipeTo(stream)
+  return hexOf(new Uint8Array(await stream.digest))
 }
 async function keepBlob(env: Env, user: string, hash: string, size: number, type: string): Promise<boolean> {
   const written = await env.DB.prepare(
@@ -99,17 +92,42 @@ export async function keptPicture(
   type: string,
   space?: string,
 ): Promise<string | null> {
-  const hash = await hashOfBytes(bytes)
-  const put = () => env.NOTES.put(blobKey(hash), bytes, { httpMetadata: { contentType: type } })
-  const { mine, there } = await held(env, user.id, hash)
-  if (!mine) {
-    if (!(await fits(env, user.id, bytes.byteLength))) return null
-    if (!there || !(await holdsItsName(env, hash, bytes.byteLength))) await put()
-    if (!(await keepBlob(env, user.id, hash, bytes.byteLength, type))) return null
-  }
-  if (!(await stillThere(env, hash))) await put()
+  const hash = await sha256(bytes)
+  if (!(await storeBlob(env, user.id, hash, bytes, type))) return null
   await homePicture(env, user, space, hash)
   return hash
+}
+export async function storeBlob(
+  env: Env,
+  user: string,
+  hash: string,
+  bytes: ArrayBuffer,
+  type: string,
+): Promise<boolean> {
+  const put = () => env.NOTES.put(blobKey(hash), bytes, { httpMetadata: { contentType: type } })
+  const { mine, there } = await held(env, user, hash)
+  if (!mine) {
+    if (!(await fits(env, user, bytes.byteLength))) return false
+    if (!there || !(await holdsItsName(env, hash, bytes.byteLength, type))) await put()
+    if (!(await keepBlob(env, user, hash, bytes.byteLength, type))) return false
+  }
+  if ((await env.NOTES.head(blobKey(hash))) === null) await put()
+  return true
+}
+export function fileAnswer(
+  object: R2ObjectBody,
+  hash: string,
+  cache = 'private, max-age=31536000, immutable',
+): Response {
+  return new Response(object.body, {
+    headers: {
+      'content-type': BYTES,
+      'content-length': String(object.size),
+      'cache-control': cache,
+      etag: `"${hash}"`,
+      'x-content-type-options': 'nosniff',
+    },
+  })
 }
 export async function held(env: Env, user: string, hash: string): Promise<{ mine: boolean; there: boolean }> {
   const row = await env.DB.prepare('select max(user_id = ?) as mine, count(*) as rows from blobs where hash = ?')
@@ -117,13 +135,10 @@ export async function held(env: Env, user: string, hash: string): Promise<{ mine
     .first<{ mine: number | null; rows: number }>()
   return { mine: row?.mine === 1, there: (row?.rows ?? 0) > 0 }
 }
-export async function stillThere(env: Env, hash: string): Promise<boolean> {
-  return (await env.NOTES.head(blobKey(hash))) !== null
-}
-export async function holdsItsName(env: Env, hash: string, size: number): Promise<boolean> {
+async function holdsItsName(env: Env, hash: string, size: number, type: string): Promise<boolean> {
   const object = await env.NOTES.get(blobKey(hash))
-  if (!object) return false
-  if (object.size !== size) return false
+  if (object?.size !== size) return false
+  if (type !== BYTES && object.httpMetadata?.contentType === BYTES) return false
   return (await hashOf(object)) === hash
 }
 const MISNAMED_PAGE = 100
@@ -173,67 +188,45 @@ async function usableIn(env: Env, space: Reached | null, hash: string): Promise<
 v2Blobs.put('/:hash', async (context) => {
   const who = context.get('who')
   const hash = context.req.param('hash').toLowerCase()
-  if (!HASH.test(hash)) return context.json({ error: NOT_A_HASH }, 400)
+  if (!isHash(hash)) return context.json({ error: NOT_A_HASH }, 400)
   if (Number(context.req.header('content-length') ?? 0) > ONE_REQUEST) {
     return context.json({ error: TOO_BIG }, 413)
   }
   const writing = await writingTo(context.env, who, context.req.query('space'))
   if ('refused' in writing) return context.json({ error: writing.refused }, writing.status)
   const { space, owner } = writing
-  const { mine, there } = await held(context.env, owner, hash)
+  const { mine } = await held(context.env, owner, hash)
   if (mine && who.kind === 'user') return context.json({ hash, stored: false })
   const body = await context.req.arrayBuffer()
   if (body.byteLength > ONE_REQUEST) return context.json({ error: TOO_BIG }, 413)
-  if ((await hashOfBytes(body)) !== hash || spellsADiagramName(body)) {
+  if ((await sha256(body)) !== hash || spellsADiagramName(body)) {
     return context.json({ error: WRONG_BYTES }, 400)
   }
-  if (mine) {
-    await usableIn(context.env, space, hash)
-    return context.json({ hash, stored: false })
-  }
-  if (!(await fits(context.env, owner, body.byteLength))) {
+  if (!(await storeBlob(context.env, owner, hash, body, typeOf(context.req.header('content-type'))))) {
     return context.json({ error: OUT_OF_SPACE }, 507)
   }
-  const type = typeOf(context.req.header('content-type'))
-  const put = () => context.env.NOTES.put(blobKey(hash), body, { httpMetadata: { contentType: type } })
-  const placed = !there || !(await holdsItsName(context.env, hash, body.byteLength))
-  if (placed) await put()
-  if (!(await keepBlob(context.env, owner, hash, body.byteLength, type))) {
-    return context.json({ error: OUT_OF_SPACE }, 507)
-  }
-  if (!(await stillThere(context.env, hash))) await put()
   await usableIn(context.env, space, hash)
-  return context.json({ hash, stored: true }, 201)
+  return context.json({ hash, stored: !mine }, mine ? 200 : 201)
 })
 const MOST_ASKED = 90
 v2Blobs.post('/have', async (context) => {
   const who = context.get('who')
-  const body: unknown = await context.req.json().catch(() => null)
-  const { hashes, space: asked } = (typeof body === 'object' && body !== null ? body : {}) as {
-    hashes?: unknown
-    space?: unknown
-  }
-  if (
-    !Array.isArray(hashes) ||
-    hashes.length > MOST_ASKED ||
-    !hashes.every((one): one is string => typeof one === 'string' && HASH.test(one))
-  ) {
+  const { hashes, space: asked } = (await objectBody(context)) ?? {}
+  if (!Array.isArray(hashes) || hashes.length > MOST_ASKED || !hashes.every(isHash)) {
     return context.json({ error: NOT_A_HASH }, 400)
   }
   if (!hashes.length) return context.json({ kept: [] })
+  const user = who.kind === 'user' ? who.user.id : null
   const space = typeof asked === 'string' ? await reachedSpace(context.env, who, asked) : null
-  if (space) {
-    return context.json({
-      kept: [...(await blobSizes(context.env, space, who.kind === 'user' ? who.user.id : null, hashes)).keys()],
-    })
-  }
-  if (who.kind !== 'user') return context.json({ error: SAY_WHICH_SPACE }, 400)
-  const { results } = await context.env.DB.prepare(
-    `select distinct hash from blobs where user_id = ? and hash in (${hashes.map(() => '?').join(', ')})`,
+  if (space) return context.json({ kept: [...(await blobSizes(context.env, space, user, hashes)).keys()] })
+  if (user === null) return context.json({ error: SAY_WHICH_SPACE }, 400)
+  const mine = await among<{ hash: string }>(
+    context.env,
+    hashes,
+    'select distinct hash from blobs where user_id = ?2 and hash in (select value from json_each(?1))',
+    user,
   )
-    .bind(who.user.id, ...hashes)
-    .all<{ hash: string }>()
-  return context.json({ kept: results.map((one) => one.hash) })
+  return context.json({ kept: mine.map((one) => one.hash) })
 })
 export const v2Files = new Hono<App>()
 async function fileIn(env: Env, spaceId: string, id: string): Promise<Note | null> {
@@ -246,23 +239,13 @@ v2Files.get('/:space/:id', atLeast('read', 'space'), async (context) => {
   const file = await fileIn(context.env, space.id, context.req.param('id'))
   if (!file || file.deleted) return context.json({ error: NO_SUCH_FILE }, 404)
   const object = await context.env.NOTES.get(blobKey(file.hash))
-  if (!object) return context.json({ error: NO_SUCH_FILE }, 404)
-  return new Response(object.body, {
-    headers: {
-      'content-type': BYTES,
-      'content-length': String(object.size),
-      'cache-control': 'private, max-age=31536000, immutable',
-      etag: `"${file.hash}"`,
-      'x-content-type-options': 'nosniff',
-    },
-  })
+  return object ? fileAnswer(object, file.hash) : context.json({ error: NO_SUCH_FILE }, 404)
 })
 v2Files.put('/:space/:id', atLeast('write', 'space'), async (context) => {
   const space = spaceOf(context)
   const id = context.req.param('id')
-  const body: unknown = await context.req.json().catch(() => null)
-  const { hash, base } = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>
-  if (typeof hash !== 'string' || !HASH.test(hash) || typeof base !== 'string') {
+  const { hash, base } = (await objectBody(context)) ?? {}
+  if (!isHash(hash) || typeof base !== 'string') {
     return context.json({ error: NOT_A_HASH }, 400)
   }
   const file = await fileIn(context.env, space.id, id)

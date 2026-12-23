@@ -1,5 +1,7 @@
-import { AT_A_TIME, places, type Env } from '../../../sync-server/src/api'
+import type { Env } from '../../../sync-server/src/api'
 import { noteChatFiles } from '../../../sync-server-engine/src/api'
+
+const AT_ONCE = 80
 const KEPT_FOR = 30 * 24 * 60 * 60 * 1000
 const ORPHANED_AFTER = 7 * 24 * 60 * 60 * 1000
 export async function sweepChats(env: Env, at: number): Promise<number> {
@@ -15,22 +17,20 @@ export async function sweepChats(env: Env, at: number): Promise<number> {
     .bind(at, at - ORPHANED_AFTER)
     .run()
   const { results } = await env.DB.prepare('select id from chats where ended_at is not null and ended_at < ? limit ?')
-    .bind(at - KEPT_FOR, AT_A_TIME)
+    .bind(at - KEPT_FOR, AT_ONCE)
     .all<{ id: string }>()
   if (!results.length) return 0
-  const ids = results.map((one) => one.id)
-  const list = places(ids.length)
+  const ids = JSON.stringify(results.map((one) => one.id))
   await env.DB.batch([
     env.DB.prepare(
       `insert or ignore into leftovers (what, since)
-         select 'chats/' || id, ? from chats where id in (${list})`,
-    ).bind(at, ...ids),
-    noteChatFiles(env, 'f.chat_id in (select value from json_each(?2))', at, JSON.stringify(ids)),
-    env.DB.prepare(`delete from chat_reads where chat_id in (${list})`).bind(...ids),
-    env.DB.prepare(`delete from chat_reminders where chat_id in (${list})`).bind(...ids),
-    env.DB.prepare(`delete from chat_files where chat_id in (${list})`).bind(...ids),
-    env.DB.prepare(`delete from chat_sockets where chat_id in (${list})`).bind(...ids),
-    env.DB.prepare(`delete from chats where id in (${list})`).bind(...ids),
+         select 'chats/' || id, ? from chats where id in (select value from json_each(?))`,
+    ).bind(at, ids),
+    noteChatFiles(env, 'f.chat_id in (select value from json_each(?2))', at, ids),
+    ...['chat_reads', 'chat_reminders', 'chat_files', 'chat_sockets'].map((table) =>
+      env.DB.prepare(`delete from ${table} where chat_id in (select value from json_each(?))`).bind(ids),
+    ),
+    env.DB.prepare('delete from chats where id in (select value from json_each(?))').bind(ids),
   ])
-  return ids.length
+  return results.length
 }
