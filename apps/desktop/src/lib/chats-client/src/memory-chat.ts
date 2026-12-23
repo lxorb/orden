@@ -56,14 +56,13 @@ export class MemoryChat {
     if (event.kind === 'delete' && (!refused || refused === 'withdraw')) this.withdrawn.add(named)
     if (refused === 'withdraw' || refused === 'withdrawn') return { id, seq: 0, at }
     if (refused) return { id, refused }
+    const before = post && this.posts.get(post.message)
+    if (before) return before.author === who && samePost(before, post) ? { id, seq: 0, at } : { id, refused: 'invalid' }
     if (event.kind === 'schedule') {
       this.scheduled.set(event.post.message, { id, sendAt: event.sendAt, post: event.post })
       return { id, seq: 0, at: event.sendAt }
     }
     if (event.kind === 'post') {
-      const before = this.posts.get(event.message)
-      if (before)
-        return before.author === who && samePost(before, event) ? { id, seq: 0, at } : { id, refused: 'invalid' }
       if (event.parent && rows.get(event.parent)?.message.deleted !== false) return { id, refused: 'gone' }
       this.scheduled.delete(event.message)
     }

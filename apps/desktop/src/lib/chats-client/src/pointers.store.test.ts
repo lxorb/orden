@@ -30,14 +30,14 @@ test("a chat made for a note of another space steps past that space's Chat.chat"
   ])
   workspace.activeSpaceId = 'home'
   await workspace.loadTree()
-  const place = await placesHere.make('/away', 'Chat')
+  const place = await placesHere.make('/away', 'Chat', null)
   expect(place?.path).toBe('/away/Chat 2.chat')
   expect(files.get('/away/Chat.chat')).toBe('the other chat\n')
 })
 test('a new chat’s pointer is sent at once, so another device names it even if this one closes soon after (#2269)', async () => {
   store.pass.mockClear()
   workspace.changeSpaces(() => [{ id: 'away', name: 'Away', root: '/away' }])
-  const place = await placesHere.make('/away', 'Launch')
+  const place = await placesHere.make('/away', 'Launch', null)
   expect(place?.path).toBe('/away/Launch.chat')
   expect(store.pass).toHaveBeenCalledTimes(1)
 })

@@ -25,10 +25,10 @@ async function settled(): Promise<void> {
   chats.relisted()
   await waited()
 }
-export async function makeIn(space: string, named: string): Promise<string | null> {
+export async function makeIn(space: string, named: string, category: string | null): Promise<string | null> {
   const token = account.signIn
   if (!token) return null
-  const pointer = await makeChat(space).catch(() => null)
+  const pointer = await makeChat(space, category).catch(() => null)
   if (!pointer) return null
   const made = await placed((path) => api.createNote(token, space, path, chatText(pointer)), named)
   if (made) await settled()

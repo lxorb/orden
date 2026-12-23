@@ -5,14 +5,14 @@ import { memoryStorage } from './disk'
 
 const CHAT = `c_${'0'.repeat(32)}`
 vi.mock('../src/lib/platform/src/tauri', (original) => machine(original))
-const makes = vi.fn((_space: string) => Promise.resolve({ v: 1, chat: CHAT }))
+const makes = vi.fn((_space: string, _category: string | null) => Promise.resolve({ v: 1, chat: CHAT }))
 vi.mock('../src/lib/chats-client/src/http', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/chats-client/src/http')>()),
   makeChat: makes,
 }))
 vi.mock('../src/lib/chats-client/src/store.svelte', async () => {
   const { placesHere } = await import('../src/lib/chats-client/src/places-here.svelte')
-  const make = async (folder: string, name: string) => (await placesHere.make(folder, name))?.path ?? null
+  const make = async (...asked: Parameters<typeof placesHere.make>) => (await placesHere.make(...asked))?.path ?? null
   return { chats: { ready: true, make } }
 })
 const { files, folders } = disk
@@ -59,13 +59,14 @@ test.each([
   const [, panel, name, path] = row
   workspace.panel = panel
   const openView = vi.spyOn(workspace, 'openView')
-  nameNewChat()
+  nameNewChat('k_1')
   expect([workspace.panel, chatsView.naming, makes.mock.calls]).toEqual([
     'chats',
-    { what: 'new chat', folder: '/space', category: null },
+    { what: 'new chat', folder: '/space', category: 'k_1' },
     [],
   ])
   await named(chatsView.naming, name)
+  expect(makes.mock.calls).toEqual([['here', 'k_1']])
   expect(JSON.parse(files.get(path)!)).toEqual({ v: 1, chat: CHAT })
   expect([chats(), files.get('/space/Taken.chat')]).toEqual([[path], '{"v":1,"chat":"c_other"}\n'])
   expect(workspace.active).toMatchObject({ path, kind: 'channel', name: path.split('/').pop()!.replace('.chat', '') })

@@ -170,8 +170,11 @@ chats.post('/', async (context) => {
   const { space, refused } = await writable(context, asked.space)
   if (refused) return refused
   const chat = `c_${newId().replaceAll('-', '')}`
-  await env.DB.prepare('insert into chats (id, space_id, created_at) values (?, ?, ?)')
-    .bind(chat, space.id, now())
+  await env.DB.prepare(
+    `insert into chats (id, space_id, created_at, category_id)
+     values (?1, ?2, ?3, (select id from chat_categories where id = ?4 and space_id = ?2))`,
+  )
+    .bind(chat, space.id, now(), asked.category ?? null)
     .run()
   return context.json({ v: 1, chat }, 201)
 })

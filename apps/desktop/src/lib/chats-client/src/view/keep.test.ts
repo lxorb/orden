@@ -7,6 +7,7 @@ const readOnly = new SpaceRoles()
 
 const wrote = vi.hoisted(() => [] as string[])
 const checked = vi.hoisted(() => [] as string[])
+const blob = vi.hoisted(() => vi.fn<() => Promise<Blob | null>>(() => Promise.resolve(new Blob(['picture']))))
 vi.mock('../../../file-writes/src/api', async (original) => ({
   ...(await original<typeof import('../../../file-writes/src/api')>()),
   writeNewNote: (path: string) => {
@@ -33,9 +34,10 @@ vi.mock('../../../workspace/src/api', () => ({
 vi.mock('./source.svelte', () => ({
   store: () => ({
     history: () => Promise.resolve([]),
-    files: { blob: () => Promise.resolve(new Blob(['picture'])) },
+    files: { blob },
   }),
 }))
+const { busy } = await import('../../../ui-kit/src/api')
 const { saveAsNote } = await import('./keep')
 const { messageMenu } = await import('./message-menu')
 const page = {
@@ -71,6 +73,13 @@ describe('save as note', () => {
     await saveAsNote(page as never, message as never, null)
     expect(wrote).toEqual(['/theirs/hello.md + photo.png', '/theirs/hello.md'])
     expect(labels()).toContain('Save as note')
+  })
+  test('makes no note without its attachments, and says so (lxorb/orden-issues#2606)', async () => {
+    const failed = vi.spyOn(busy, 'failed')
+    blob.mockResolvedValueOnce(new Blob(['picture'])).mockResolvedValueOnce(null)
+    await saveAsNote(page as never, { ...message, files: [...message.files, { name: 'plan.pdf' }] } as never, null)
+    expect(wrote).toEqual([])
+    expect(failed).toHaveBeenCalledWith('hello could not be written.')
   })
   test('writes nothing in a space shared to be read, asks the workspace that tells so, and is not offered there', async () => {
     readOnly.add('/theirs')

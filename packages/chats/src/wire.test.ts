@@ -369,9 +369,11 @@ describe('HTTP', () => {
     expect(chatListOf(wired({ chats: [{ ...row, name: null, file: null }] }))).toEqual({ chats: [row] })
     expect(chatListOf(wired({ chats: [{ ...row, name: '  ', file: 7 }] }))).toEqual({ chats: [row] })
   })
-  it('reads a new chat’s space', () => {
+  it('reads a new chat’s space, and its category where it names one', () => {
     expect(newChatOf({ space: 'space-1' })).toEqual({ space: 'space-1' })
+    expect(newChatOf({ space: 'space-1', category: 'k_1' })).toEqual({ space: 'space-1', category: 'k_1' })
     expect(newChatOf({ space: '' })).toBeNull()
+    expect(newChatOf({ space: 'space-1', category: 7 })).toBeNull()
   })
   it('reads pages of events and of messages', () => {
     const logged = { ...EVENTS[0], seq: 1, at: 10, author: 'user:emil' }

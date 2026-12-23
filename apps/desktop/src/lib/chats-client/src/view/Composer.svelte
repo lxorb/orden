@@ -36,7 +36,6 @@
   import NoteReach from './NoteReach.svelte'
   import { faceOf, nameOf } from './people'
   import Recorder from './Recorder.svelte'
-  import { store } from './source.svelte'
   import { tip } from './tips.svelte'
   import { fileUrl } from './urls.svelte'
   import { laterChoices, tomorrowMorning } from './when'
@@ -228,7 +227,6 @@
       if (!words.trim() && !held.post.files?.length && !held.post.poll) return
       await page.reschedule(held.post, words, held.sendAt, place)
       rewriting = null
-      changed(held, { post: { ...held.post, body: words } })
       return
     }
     if (!attachments.ready) return
@@ -395,30 +393,18 @@
     void once(async () => {
       if (schedulable()) await page.schedule(text(), when, { files: attachments.files, from: place })
     })
-    setTimeout(() => void lookWaiting(), 300)
   }
   function later(event: MouseEvent) {
     if (!schedulable()) return
     menu.show(event, whenRows(scheduleAt), { title: 'Schedule message' })
   }
-  let waiting = $state.raw<Scheduled[]>([])
-  async function lookWaiting() {
-    if (!parent)
-      waiting = await store()
-        .scheduled(page.id)
-        .catch(() => [])
-  }
-  onMount(() => void lookWaiting())
+  const waiting = $derived(parent ? [] : page.view.scheduled)
   function stopRewriting() {
     page.drafts.keep(place, unwritten, unwritten)
     rewriting = null
   }
-  function changed(held: Scheduled, change: Partial<Scheduled> | null) {
-    waiting = change
-      ? waiting.map((one) => (one.id === held.id ? { ...one, ...change } : one)).sort((a, b) => a.sendAt - b.sendAt)
-      : waiting.filter((one) => one.id !== held.id)
-    if (rewriting?.id === held.id) stopRewriting()
-    setTimeout(() => void lookWaiting(), 300)
+  function changing(held: Scheduled) {
+    if (rewriting?.post.message === held.post.message) stopRewriting()
   }
   function heldRows(held: Scheduled): MenuEntry[] {
     return [
@@ -431,7 +417,7 @@
           Promise.resolve(
             whenRows((at) => {
               void page.reschedule(held.post, held.post.body, at)
-              changed(held, { sendAt: at })
+              changing(held)
             }, held.sendAt),
           ),
       },
@@ -440,7 +426,7 @@
         icon: Send,
         run: () => {
           void page.reschedule(held.post, held.post.body, null)
-          changed(held, null)
+          changing(held)
         },
       },
       DIVIDER,
@@ -450,7 +436,7 @@
         danger: true,
         run: () => {
           page.remove(held.post.message)
-          changed(held, null)
+          changing(held)
         },
       },
     ]

@@ -27,6 +27,7 @@ async function opened(account: Account, readSeq = 0, cache = new MemoryCache(), 
     entry: () => null,
     live,
     members: () => Promise.resolve([]),
+    scheduled: () => Promise.resolve([...account.scheduled.values()]),
     profile: () => undefined,
     release: () => true,
     seen: (message) => message,
@@ -87,6 +88,32 @@ describe('a chat’s window', () => {
     expect(view.atEnd).toBe(false)
     await view.newer()
     expect(view.messages.at(-1)?.seq).toBe(300)
+  })
+  test('lists what waits to be sent later from the moment it is written until it went, wherever one reads (lxorb/orden-issues#2606)', async () => {
+    const account = new Account()
+    said(account, 300)
+    const { view, engine } = await opened(account, 120)
+    const postOf = (message: string) => ({ kind: 'post', id: `e${message}`, message, body: 'later' }) as const
+    const waiting = () => view.scheduled.map((one) => [one.post.message, one.sendAt])
+    const later = async (id: string, message: string, sendAt: number) => {
+      await engine.queue(CHAT, { kind: 'schedule', id, sendAt, post: postOf(message) })
+      expect(waiting()).toEqual([[message, sendAt]])
+      await vi.waitFor(() => expect(engine.pending(CHAT)).toEqual([]))
+    }
+    await later('e1', 'one', 7)
+    await later('e2', 'one', 9)
+    expect(waiting()).toEqual([['one', 9]])
+    account.place(ME, postOf('one'))
+    await engine.sync(CHAT)
+    expect(waiting()).toEqual([])
+    await later('e3', 'one', 9)
+    await vi.waitFor(() => expect(waiting()).toEqual([]))
+    await later('e4', 'two', 9)
+    expect(waiting()).toEqual([['two', 9]])
+    account.place(ME, postOf('two'))
+    account.place(ME, { kind: 'delete', id: 'e5', target: 'two' })
+    await engine.sync(CHAT)
+    expect(waiting()).toEqual([])
   })
   test('keeps a message that came while it was opening', async () => {
     const account = new Account()
