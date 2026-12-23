@@ -1,4 +1,4 @@
-import { AGENT_WINDOW_VERBS, BROWSER_VERBS } from '../../../agent-protocol/src/api'
+import { AGENT_WINDOW_VERBS, TOOL_NAMES } from '../../../agent-protocol/src/api'
 import { occurrenceField, type Todo } from '../../../tasks-model/src/api'
 import { unawaited } from '@orden/contracts'
 import { prompt } from '../../../ui-kit/src/api'
@@ -29,7 +29,7 @@ const verbsOf = (scope: string): string[] =>
     .filter(([, needs]) => needs === scope)
     .map(([verb]) => verb)
 const TOOLS_OF: Record<TaskTool, () => string[]> = {
-  browser: () => BROWSER_VERBS.filter((one) => one.startsWith('browser_')),
+  browser: () => TOOL_NAMES.filter((one) => one.startsWith('browser_')),
   notes: () => verbsOf('notes.read').filter((one) => one !== 'list_tasks'),
   edits: () => [...verbsOf('notes.write'), ...verbsOf('tree')].filter((one) => one !== 'update_task'),
 }

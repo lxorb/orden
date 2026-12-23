@@ -16,7 +16,9 @@ interface Tool {
   inputSchema: Schema
 }
 const LOCAL = fileURLToPath(new URL('../../../apps/desktop/src/lib/agent-protocol/src/tools.json', import.meta.url))
-const local = JSON.parse(readFileSync(LOCAL, 'utf8')) as Tool[]
+const local = Object.entries(JSON.parse(readFileSync(LOCAL, 'utf8')) as Record<string, Omit<Tool, 'name'>>).map(
+  ([name, tool]): Tool => ({ name, ...tool }),
+)
 describe('the local server beside the connector', () => {
   test.each(TOOLS.map((tool) => [tool.name, tool as Tool] as const))(
     '%s is there under the same name, taking what it takes',

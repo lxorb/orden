@@ -108,7 +108,7 @@ test('an agent reading a terminal session no tab holds opens its tab behind and 
   ])
   const field = writing()
   const before = seen()
-  await terminalVerbs.read_terminal?.('read_terminal', { tab: 'session:kept-1' }, CALLER)
+  await terminalVerbs.read_terminal('read_terminal', { tab: 'session:kept-1' }, CALLER)
   expect(workspace.tabs.some((one) => one.kind === 'terminal' && one.shown === 'Build')).toBe(true)
   expect(slips).toEqual([])
   expect(seen()).toEqual(before)

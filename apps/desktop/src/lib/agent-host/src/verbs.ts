@@ -76,5 +76,6 @@ export const hostVerbs = verbsOf({
   ask_reader: askReader,
   note_editor: noteEditor,
   recently_deleted: recentlyDeleted,
-  ...(__AI__ ? { run_agent: runAgent, agent_result: agentResult } : {}),
+  run_agent: runAgent,
+  agent_result: agentResult,
 })

@@ -79,11 +79,11 @@ describe('a table of verbs', () => {
   test('answers what a verb throws, and a gate turned off refuses before the verb runs', async () => {
     let ran = 0
     const verbs = verbsOf({
-      fine: (told) => done(told.verb),
-      broken: () => {
+      list_spaces: (told) => done(told.verb),
+      read_note: () => {
         throw new Refused('no_such_file', 'gone')
       },
-      gated: gatedBy(
+      query_base: gatedBy(
         () => false,
         'databases are',
         () => {
@@ -92,9 +92,9 @@ describe('a table of verbs', () => {
         },
       ),
     })
-    expect(await verbs.fine?.('fine', {}, READER)).toEqual(done('fine'))
-    expect(await verbs.broken?.('broken', {}, READER)).toMatchObject({ code: 'no_such_file' })
-    expect(await verbs.gated?.('gated', {}, READER)).toMatchObject({ code: 'not_granted' })
+    expect(await verbs.list_spaces('list_spaces', {}, READER)).toEqual(done('list_spaces'))
+    expect(await verbs.read_note('read_note', {}, READER)).toMatchObject({ code: 'no_such_file' })
+    expect(await verbs.query_base('query_base', {}, READER)).toMatchObject({ code: 'not_granted' })
     expect(ran).toBe(0)
   })
 })

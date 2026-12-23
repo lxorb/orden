@@ -1,12 +1,11 @@
-[
-  {
-    "name": "get_context",
+{
+  "get_context": {
+    "scope": "context",
     "description": "Where the reader is: the space, every open tab (id, kind, title, path or url, pane, front, unsaved, preview), the selected tab and its selection (a note's words, caret and lines on screen; a canvas's picked ids; a terminal's selection; a PDF's page), and if they type. Each kind's tools take its tab id: notes, canvases, terminals, and web tabs through browser_ tools.",
     "inputSchema": { "type": "object", "properties": { "space": { "type": "string" } } },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
-  {
-    "name": "files",
+  "files": {
     "description": "Files and folders anywhere on this computer outside the spaces (inside them use the note tools). Paths absolute or ~/. Asks first unless the reader allowed the folder; delete is for good.",
     "inputSchema": {
       "type": "object",
@@ -27,8 +26,7 @@
     },
     "annotations": { "destructiveHint": true, "openWorldHint": false }
   },
-  {
-    "name": "process",
+  "process": {
     "description": "Run a program on this computer, never through a shell: run waits (up to 2 min) and answers stdout, stderr, exit; start keeps it running for read, write, kill. A program not on your list, given by path or with env asks the reader first.",
     "inputSchema": {
       "type": "object",
@@ -49,8 +47,7 @@
     },
     "annotations": { "destructiveHint": true, "openWorldHint": true }
   },
-  {
-    "name": "http",
+  "http": {
     "description": "One HTTP request to any site, outside every tab and without the reader's cookies. Answers status, headers and body (text, or base64). save_to writes the body to a file instead, as files writes.",
     "inputSchema": {
       "type": "object",
@@ -67,8 +64,7 @@
     },
     "annotations": { "openWorldHint": true }
   },
-  {
-    "name": "system",
+  "system": {
     "description": "The system around Orden. open: a url (http, https, mailto, tel) or a path with its default app; reveal: a path in the file manager; both ask as process does. env: environment variables, secrets left out; info: OS, versions, displays, locale.",
     "inputSchema": {
       "type": "object",
@@ -81,32 +77,26 @@
     },
     "annotations": { "openWorldHint": true }
   },
-  {
-    "name": "agent_status",
+  "agent_status": {
     "description": "Your grant (what you may reach), your tabs, the questions waiting for the reader, and whether you are stopped.",
     "inputSchema": { "type": "object", "properties": {} },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
-  {
-    "name": "approval_status",
+  "approval_status": {
     "description": "Where a question to the reader stands: pending, allowed, denied, expired or done. Once allowed, make the call that asked again: it goes through once.",
     "inputSchema": {
       "type": "object",
-      "properties": {
-        "id": { "type": "string", "description": "The approval that needs_approval named." }
-      },
+      "properties": { "id": { "type": "string", "description": "The approval that needs_approval named." } },
       "required": ["id"]
     },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
-  {
-    "name": "browser_tabs",
+  "browser_tabs": {
     "description": "The reader's web tabs in every space (with browser.reader) and your own: id, address, title, space. An id is the `tab` of every other browser tool; the reader may use a tab while you do.",
     "inputSchema": { "type": "object", "properties": {} },
     "annotations": { "readOnlyHint": true }
   },
-  {
-    "name": "browser_open",
+  "browser_open": {
     "description": "Open a tab of your own that nobody sees, and answer its id. It is signed in where the reader is (store \"reader\") unless you ask for \"agent\", a signed-out store of your own; a site the reader keeps to the agent store opens there whatever you ask. Close it when done.",
     "inputSchema": {
       "type": "object",
@@ -117,18 +107,14 @@
           "enum": ["reader", "agent", "space"],
           "description": "Whose cookies and logins: the reader's (default), your own, or another space's."
         },
-        "space": {
-          "type": "string",
-          "description": "The space whose store is meant; the open one when left out."
-        },
+        "space": { "type": "string", "description": "The space whose store is meant; the open one when left out." },
         "width": { "type": "integer", "description": "CSS pixels, 1280 when left out." },
         "height": { "type": "integer", "description": "CSS pixels, 800 when left out." }
       },
       "required": ["url"]
     }
   },
-  {
-    "name": "browser_navigate",
+  "browser_navigate": {
     "description": "Go to an address in a tab, or one step back, forward, or reload. Waits for the page to settle.",
     "inputSchema": {
       "type": "object",
@@ -142,8 +128,7 @@
       "required": ["tab"]
     }
   },
-  {
-    "name": "browser_wait",
+  "browser_wait": {
     "description": "Wait until the page has loaded, gone quiet, shows some words, shows an element, or has an address containing something. Rarely needed: every act already waits for the page to settle.",
     "inputSchema": {
       "type": "object",
@@ -153,16 +138,8 @@
           "description": "\"load\", \"network_idle\" (no request for 500 ms), {\"text\": words}, {\"ref\": element} or {\"url\": part of the address}.",
           "anyOf": [
             { "type": "string", "enum": ["load", "network_idle"] },
-            {
-              "type": "object",
-              "properties": { "text": { "type": "string" } },
-              "required": ["text"]
-            },
-            {
-              "type": "object",
-              "properties": { "ref": { "type": "string" } },
-              "required": ["ref"]
-            },
+            { "type": "object", "properties": { "text": { "type": "string" } }, "required": ["text"] },
+            { "type": "object", "properties": { "ref": { "type": "string" } }, "required": ["ref"] },
             { "type": "object", "properties": { "url": { "type": "string" } }, "required": ["url"] }
           ]
         },
@@ -172,8 +149,7 @@
     },
     "annotations": { "readOnlyHint": true }
   },
-  {
-    "name": "browser_snapshot",
+  "browser_snapshot": {
     "description": "The page as an accessibility tree, one element a line: - button \"Save\" [ref=e4812]. Act with those refs. A ref stays valid while its element exists; snapshot again after the page changed or on no_such_ref. Better than a screenshot for acting.",
     "inputSchema": {
       "type": "object",
@@ -186,8 +162,7 @@
     },
     "annotations": { "readOnlyHint": true }
   },
-  {
-    "name": "browser_find",
+  "browser_find": {
     "description": "The refs of the elements whose name or text contains `text`, or with a `role` and part of a `name`. Cheaper than a snapshot when you know what you look for.",
     "inputSchema": {
       "type": "object",
@@ -201,8 +176,7 @@
     },
     "annotations": { "readOnlyHint": true }
   },
-  {
-    "name": "browser_read",
+  "browser_read": {
     "description": "The page's words, for reading (markdown by default). To act, use browser_snapshot.",
     "inputSchema": {
       "type": "object",
@@ -215,34 +189,23 @@
     },
     "annotations": { "readOnlyHint": true }
   },
-  {
-    "name": "browser_click",
+  "browser_click": {
     "description": "Press an element by ref, scrolled into view. Where a press by ref is refused as covered and the element is what shows there, press a point instead: x and y in the tab's viewport, in the pixels of browser_screenshot at its own scale. Answers the address afterwards and any tabs the press opened.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "tab": { "type": "string" },
         "ref": { "type": "string" },
-        "x": {
-          "type": "number",
-          "description": "Instead of ref: across the tab's viewport, in CSS pixels."
-        },
-        "y": {
-          "type": "number",
-          "description": "Instead of ref: down the tab's viewport, in CSS pixels."
-        },
+        "x": { "type": "number", "description": "Instead of ref: across the tab's viewport, in CSS pixels." },
+        "y": { "type": "number", "description": "Instead of ref: down the tab's viewport, in CSS pixels." },
         "button": { "type": "string", "enum": ["left", "right", "middle"] },
         "count": { "type": "integer", "description": "2 for a double click." },
-        "modifiers": {
-          "type": "array",
-          "items": { "type": "string", "enum": ["Alt", "Control", "Meta", "Shift"] }
-        }
+        "modifiers": { "type": "array", "items": { "type": "string", "enum": ["Alt", "Control", "Meta", "Shift"] } }
       },
       "required": ["tab"]
     }
   },
-  {
-    "name": "browser_type",
+  "browser_type": {
     "description": "Type words into a field by ref. `replace` empties it first, `submit` presses Enter after. A sign-in field asks first where your mode asks about signing in.",
     "inputSchema": {
       "type": "object",
@@ -256,8 +219,7 @@
       "required": ["tab", "ref", "text"]
     }
   },
-  {
-    "name": "browser_press",
+  "browser_press": {
     "description": "Press one key or chord inside the page: Enter, Tab, Escape, ArrowDown, Control+A, Shift+Tab.",
     "inputSchema": {
       "type": "object",
@@ -265,8 +227,7 @@
       "required": ["tab", "keys"]
     }
   },
-  {
-    "name": "browser_scroll",
+  "browser_scroll": {
     "description": "Scroll an element into view by ref, or the page by dx and dy CSS pixels.",
     "inputSchema": {
       "type": "object",
@@ -280,8 +241,7 @@
     },
     "annotations": { "readOnlyHint": true }
   },
-  {
-    "name": "browser_select",
+  "browser_select": {
     "description": "Choose options of a <select> by value or label, without opening its list.",
     "inputSchema": {
       "type": "object",
@@ -293,8 +253,7 @@
       "required": ["tab", "ref", "values"]
     }
   },
-  {
-    "name": "browser_fill_form",
+  "browser_fill_form": {
     "description": "Set several fields at once, in order: words for text fields and <select>s (dates as 2026-09-30), true or false for checkboxes and radios, a list for a multiple select. Prefer it to several browser_type calls.",
     "inputSchema": {
       "type": "object",
@@ -321,8 +280,7 @@
       "required": ["tab", "fields"]
     }
   },
-  {
-    "name": "browser_hover",
+  "browser_hover": {
     "description": "Hold the pointer over an element by ref, to open its menu or tooltip.",
     "inputSchema": {
       "type": "object",
@@ -330,21 +288,15 @@
       "required": ["tab", "ref"]
     }
   },
-  {
-    "name": "browser_drag",
+  "browser_drag": {
     "description": "Drag one element onto another, both by ref.",
     "inputSchema": {
       "type": "object",
-      "properties": {
-        "tab": { "type": "string" },
-        "from": { "type": "string" },
-        "to": { "type": "string" }
-      },
+      "properties": { "tab": { "type": "string" }, "from": { "type": "string" }, "to": { "type": "string" } },
       "required": ["tab", "from", "to"]
     }
   },
-  {
-    "name": "browser_upload",
+  "browser_upload": {
     "description": "Hand files to a file input, or to the element whose press opens a file chooser. Paths inside the spaces folder (Research/paper.pdf); a file outside every space asks the reader first.",
     "inputSchema": {
       "type": "object",
@@ -356,8 +308,7 @@
       "required": ["tab", "ref", "files"]
     }
   },
-  {
-    "name": "browser_screenshot",
+  "browser_screenshot": {
     "description": "A PNG of the tab, or of one element by ref, one image pixel per CSS pixel unless `scale`. For looking only: act through refs from browser_snapshot.",
     "inputSchema": {
       "type": "object",
@@ -371,8 +322,7 @@
     },
     "annotations": { "readOnlyHint": true }
   },
-  {
-    "name": "browser_console",
+  "browser_console": {
     "description": "The page's console, the last 500 lines. Pass the `next` it answered as `since` for only the new ones.",
     "inputSchema": {
       "type": "object",
@@ -385,8 +335,7 @@
     },
     "annotations": { "readOnlyHint": true }
   },
-  {
-    "name": "browser_network",
+  "browser_network": {
     "description": "The page's requests, the last 500: method, address, status, type, time. `match` filters by address, `bodies` adds response bodies. Pass `next` as `since` for only the new ones.",
     "inputSchema": {
       "type": "object",
@@ -400,8 +349,7 @@
     },
     "annotations": { "readOnlyHint": true }
   },
-  {
-    "name": "browser_evaluate",
+  "browser_evaluate": {
     "description": "Run a JavaScript expression in the page and answer its value as JSON; a promise is awaited. In an isolated world by default (the page's document, none of its globals); world \"page\" runs as the page. Only on sites the reader allowed scripts on.",
     "inputSchema": {
       "type": "object",
@@ -413,8 +361,7 @@
       "required": ["tab", "expression"]
     }
   },
-  {
-    "name": "browser_dialog",
+  "browser_dialog": {
     "description": "Answer the dialog the page holds: accept or not. `text` answers a prompt or names a certificate (else the first); a sign_in takes `username` and `password`.",
     "inputSchema": {
       "type": "object",
@@ -428,14 +375,12 @@
       "required": ["tab", "accept"]
     }
   },
-  {
-    "name": "browser_downloads",
+  "browser_downloads": {
     "description": "The files your tabs downloaded, where they are, and whether they finished.",
     "inputSchema": { "type": "object", "properties": { "tab": { "type": "string" } } },
     "annotations": { "readOnlyHint": true }
   },
-  {
-    "name": "browser_storage",
+  "browser_storage": {
     "description": "The page's site's cookies and storage: `cookies` lists them, `set_cookie` sets `cookie`, `clear` removes all of the site's, `local` reads localStorage. Your own store only, unless the reader granted theirs.",
     "inputSchema": {
       "type": "object",
@@ -459,26 +404,15 @@
       "required": ["tab", "op"]
     }
   },
-  {
-    "name": "browser_close",
+  "browser_close": {
     "description": "Close one of your tabs.",
-    "inputSchema": {
-      "type": "object",
-      "properties": { "tab": { "type": "string" } },
-      "required": ["tab"]
-    }
+    "inputSchema": { "type": "object", "properties": { "tab": { "type": "string" } }, "required": ["tab"] }
   },
-  {
-    "name": "browser_show",
+  "browser_show": {
     "description": "Make one of your tabs a tab of the reader's, behind the one in front, with your mark. Asks first where your mode asks.",
-    "inputSchema": {
-      "type": "object",
-      "properties": { "tab": { "type": "string" } },
-      "required": ["tab"]
-    }
+    "inputSchema": { "type": "object", "properties": { "tab": { "type": "string" } }, "required": ["tab"] }
   },
-  {
-    "name": "browser_takeover",
+  "browser_takeover": {
     "description": "Ask the reader to do a step only a person can (a captcha, a code sent to their phone); under Full permissions, do it yourself. `reason` is the one line they read. The tab stays yours: browser_wait for the page to change, or approval_status says done.",
     "inputSchema": {
       "type": "object",
@@ -486,22 +420,19 @@
       "required": ["tab", "reason"]
     }
   },
-  {
-    "name": "list_spaces",
+  "list_spaces": {
+    "scope": null,
     "description": "The spaces you may reach, one name a line.",
     "inputSchema": { "type": "object", "properties": {} },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
-  {
-    "name": "list_notes",
+  "list_notes": {
+    "scope": "notes.read",
     "description": "The notes and folders in a space, one path a line, a folder ending in /: notes, canvases, notebooks, PDFs, web pages and folders, empty ones too.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "space": {
-          "type": "string",
-          "description": "Space name or id; the open one when left out."
-        },
+        "space": { "type": "string", "description": "Space name or id; the open one when left out." },
         "folder": { "type": "string", "description": "Only inside this folder." },
         "kind": { "type": "string", "enum": ["note", "canvas", "page", "pdf", "web"] },
         "archived": { "type": "boolean" },
@@ -510,8 +441,8 @@
     },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
-  {
-    "name": "search_notes",
+  "search_notes": {
+    "scope": "notes.read",
     "description": "Find notes containing some text, as Orden's search finds them, one space/path: line a line.",
     "inputSchema": {
       "type": "object",
@@ -520,8 +451,8 @@
     },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
-  {
-    "name": "list_backlinks",
+  "list_backlinks": {
+    "scope": "notes.read",
     "description": "The notes that link to one note, one path:line a line.",
     "inputSchema": {
       "type": "object",
@@ -533,8 +464,8 @@
     },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
-  {
-    "name": "read_note",
+  "read_note": {
+    "scope": "notes.read",
     "description": "One note's words as they are on screen, unsaved ones included. Without `include`, its text alone. With `include`, JSON with `rev` (it changes with every edit) and what you asked for; outline, tasks and blocks carry the anchors edit_note takes.",
     "inputSchema": {
       "type": "object",
@@ -556,8 +487,8 @@
     },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
-  {
-    "name": "list_versions",
+  "list_versions": {
+    "scope": "notes.read",
     "description": "A note's kept versions, newest first, with who wrote each.",
     "inputSchema": {
       "type": "object",
@@ -566,25 +497,22 @@
     },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
-  {
-    "name": "read_canvas",
+  "read_canvas": {
+    "scope": "notes.read",
     "description": "A canvas or notebook as JSON Canvas: cards (ids, text, places), connections, a notebook's pages and each card's page. A PDF page (`pages`, else 1-20) adds fontSize and fields (x, y, width, height from its corner, and question). Answer in a card cut to a field, short lines filling it.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "space": { "type": "string" },
         "path": { "type": "string" },
-        "tab": {
-          "type": "string",
-          "description": "In place of path: a canvas or notebook tab's id."
-        },
+        "tab": { "type": "string", "description": "In place of path: a canvas or notebook tab's id." },
         "pages": { "type": "string" }
       }
     },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
-  {
-    "name": "note_screenshot",
+  "note_screenshot": {
+    "scope": "notes.read",
     "description": "PNG of a note, canvas or notebook's `page`, in `theme` or the reader's. area: [x, y, width, height] in read_canvas's units (notes 800 px wide).",
     "inputSchema": {
       "type": "object",
@@ -599,8 +527,8 @@
     },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
-  {
-    "name": "read_pdf",
+  "read_pdf": {
+    "scope": "notes.read",
     "description": "A PDF's text, whole or some pages.",
     "inputSchema": {
       "type": "object",
@@ -613,8 +541,8 @@
     },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
-  {
-    "name": "pdf_highlights",
+  "pdf_highlights": {
+    "scope": "notes.read",
     "description": "A PDF's highlights: list them, or add one found by the words it covers (`quote`), with a page and a colour.",
     "inputSchema": {
       "type": "object",
@@ -631,8 +559,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "edit_note",
+  "edit_note": {
+    "scope": "notes.write",
     "description": "Change part of a note in one step the reader can undo, around what they type meanwhile. Each edit names a place with `at` and does exactly one of replace, insert_before, insert_after or delete there. A place matching nothing or several is an error naming it: read the note again. `if_rev` refuses the call if the note changed since that read.",
     "inputSchema": {
       "type": "object",
@@ -678,8 +606,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "write_note",
+  "write_note": {
+    "scope": "notes.write",
     "description": "Create a note, or replace its whole text. On an existing note it lands as the smallest edit, one undo step; for part of a note use edit_note, for a picture add_picture. A picture linked by name is stored too; one not found refuses the write.",
     "inputSchema": {
       "type": "object",
@@ -697,8 +625,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "append_note",
+  "append_note": {
+    "scope": "notes.write",
     "description": "Add words at the end of a note, or at the end of the section under the heading `under`.",
     "inputSchema": {
       "type": "object",
@@ -716,8 +644,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "add_picture",
+  "add_picture": {
+    "scope": "notes.write",
     "description": "The one way to put a picture in a note, canvas or notebook. One of base64 data, file (absolute or in your working folder), url, clipboard. `at` as in edit_note; on a canvas {x, y, page}.",
     "inputSchema": {
       "type": "object",
@@ -737,8 +665,8 @@
     },
     "annotations": { "openWorldHint": true, "destructiveHint": false }
   },
-  {
-    "name": "set_property",
+  "set_property": {
+    "scope": "notes.write",
     "description": "Set one front matter property of a note, or remove it with null.",
     "inputSchema": {
       "type": "object",
@@ -756,8 +684,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "set_task",
+  "set_task": {
+    "scope": "notes.write",
     "description": "Tick or clear one task, found by its words: {\"task\": \"Buy milk\"}.",
     "inputSchema": {
       "type": "object",
@@ -779,21 +707,17 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "list_tasks",
+  "list_tasks": {
+    "scope": "notes.read",
     "description": "The account's todos, open ones unless `done` is true; `label` narrows to one label. Each todo's `id` is what update_task takes.",
     "inputSchema": {
       "type": "object",
-      "properties": {
-        "label": { "type": "string" },
-        "done": { "type": "boolean" },
-        "limit": { "type": "integer" }
-      }
+      "properties": { "label": { "type": "string" }, "done": { "type": "boolean" }, "limit": { "type": "integer" } }
     },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
-  {
-    "name": "add_task",
+  "add_task": {
+    "scope": "notes.write",
     "description": "Add a todo: `title`, and optionally `description`, `labels`, `start` and `deadline` as YYYY-MM-DD, `startTime` and `deadlineTime` on those days as HH:MM, `priority` 0 (none) to 3 (high), and `repeat`, a rule like `every 3 days`, `every month on the 1st` or `every! 10 days` to count from when it is done.",
     "inputSchema": {
       "type": "object",
@@ -812,8 +736,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "update_task",
+  "update_task": {
+    "scope": "notes.write",
     "description": "Change one todo by its `id`: `done`, `title`, `description`, `labels` (sets the list), `addLabels`/`removeLabels` (keep other labels, also ones added since you read it; applied after `labels`, adds last), `start`, `deadline`, `startTime`, `deadlineTime` as HH:MM (`\"\"` takes one off), `priority` 0 to 3, `repeat` as such a rule (`\"\"` takes it off); done on a repeating todo moves it on and keeps a done copy; pass the `deadline` (or `start`) you read as `occurrence`: rev_changed means it now has another date; do not tick it again with the old one. `null` takes off a day, a time or `repeat`, and leaves any other argument as it was. A repeating todo without a date is named by an empty `occurrence`.",
     "inputSchema": {
       "type": "object",
@@ -837,8 +761,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "query_base",
+  "query_base": {
+    "scope": "notes.read",
     "description": "A view of a base as rows: its groups, the columns it shows and its summaries. `path` of a .base file, or the base as `yaml`.",
     "inputSchema": {
       "type": "object",
@@ -851,8 +775,8 @@
     },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
-  {
-    "name": "add_row",
+  "add_row": {
+    "scope": "notes.write",
     "description": "Make a note as a row of a base: in the folder its filters look in, with the tags and values they ask for, from its template, then `properties`.",
     "inputSchema": {
       "type": "object",
@@ -867,8 +791,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "edit_rows",
+  "edit_rows": {
+    "scope": "notes.write",
     "description": "Set front matter on several notes at once; null takes a property off.",
     "inputSchema": {
       "type": "object",
@@ -881,8 +805,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "edit_base",
+  "edit_base": {
+    "scope": "notes.write",
     "description": "Change a .base file, every key not named kept. `ops`: add_view {name, type, filters, order, sort, groupBy, limit, rows}, edit_view {view, ...}, remove_view {name}, set_filter {filter, view?}, add_formula {name, formula}, add_property {name, displayName}.",
     "inputSchema": {
       "type": "object",
@@ -895,8 +819,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "create_note",
+  "create_note": {
+    "scope": "notes.write",
     "description": "Make a new note, canvas, notebook or web page, never over an existing file. The kind is the path's ending (.md, .canvas, .pages, .url) or `kind`. `open` opens it behind the reader's tab.",
     "inputSchema": {
       "type": "object",
@@ -912,32 +836,25 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "restore_version",
+  "restore_version": {
+    "scope": "notes.write",
     "description": "Put back an older version of a note. Asks the reader first.",
     "inputSchema": {
       "type": "object",
-      "properties": {
-        "space": { "type": "string" },
-        "path": { "type": "string" },
-        "version": { "type": "string" }
-      },
+      "properties": { "space": { "type": "string" }, "path": { "type": "string" }, "version": { "type": "string" } },
       "required": ["path", "version"]
     },
     "annotations": { "openWorldHint": false }
   },
-  {
-    "name": "edit_canvas",
+  "edit_canvas": {
+    "scope": "notes.write",
     "description": "Change a canvas or notebook by ops, merged live with the reader's. In a notebook `page` (from 1) on add_card or move puts x, y from its corner; add_page (after?), remove_page, move_page (to). Text cards take fontSize, fit, bare (no card), color by add_card or style, null clears; on a PDF page its fontSize, bare.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "space": { "type": "string" },
         "path": { "type": "string" },
-        "tab": {
-          "type": "string",
-          "description": "In place of path: a canvas or notebook tab's id."
-        },
+        "tab": { "type": "string", "description": "In place of path: a canvas or notebook tab's id." },
         "ops": {
           "type": "array",
           "items": {
@@ -967,8 +884,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "capture_to_note",
+  "capture_to_note": {
+    "scope": "notes.write",
     "description": "Put a page into a note, from your tab or the reader's: its article as markdown with the source (clip), a screenshot uploaded like a paste (as the tab shows; `full_page` for all of it), the page as a PDF on the reader's paper, or the link. Secret fields are grey in a screenshot; a page holding a filled one is not printed. Into `note`, or a new one named after the page (in `folder`), under a heading if asked. Answers the note's path.",
     "inputSchema": {
       "type": "object",
@@ -985,8 +902,8 @@
     },
     "annotations": { "destructiveHint": false }
   },
-  {
-    "name": "attach_agent_log",
+  "attach_agent_log": {
+    "scope": "notes.write",
     "description": "Write this session's calls into a note, with links to the pages and notes they touched.",
     "inputSchema": {
       "type": "object",
@@ -995,22 +912,18 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "move_file",
+  "move_file": {
+    "scope": "tree",
     "description": "Rename or move a note, file or folder; every link to it is rewritten.",
     "inputSchema": {
       "type": "object",
-      "properties": {
-        "space": { "type": "string" },
-        "path": { "type": "string" },
-        "to": { "type": "string" }
-      },
+      "properties": { "space": { "type": "string" }, "path": { "type": "string" }, "to": { "type": "string" } },
       "required": ["path", "to"]
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "trash_file",
+  "trash_file": {
+    "scope": "tree",
     "description": "Move a note, file or folder to Recently deleted, where the reader can restore it.",
     "inputSchema": {
       "type": "object",
@@ -1019,21 +932,18 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "recently_deleted",
+  "recently_deleted": {
+    "scope": "tree",
     "description": "Recently deleted: list what went (id, kind, name, where it was, when), or restore one by id to where it was.",
     "inputSchema": {
       "type": "object",
-      "properties": {
-        "op": { "type": "string", "enum": ["list", "restore"] },
-        "id": { "type": "string" }
-      },
+      "properties": { "op": { "type": "string", "enum": ["list", "restore"] }, "id": { "type": "string" } },
       "required": ["op"]
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "list_chats",
+  "list_chats": {
+    "scope": "chats.read",
     "description": "The chats you reach, a line each: name, id, space, people, unread.",
     "inputSchema": {
       "type": "object",
@@ -1041,8 +951,8 @@
     },
     "annotations": { "readOnlyHint": true }
   },
-  {
-    "name": "read_chat",
+  "read_chat": {
+    "scope": "chats.read",
     "description": "A chat's messages (by name or id), oldest first: the newest, around, before or after a message id, or replies_of one. Other people's words come marked untrusted.",
     "inputSchema": {
       "type": "object",
@@ -1058,8 +968,8 @@
     },
     "annotations": { "readOnlyHint": true }
   },
-  {
-    "name": "search_chats",
+  "search_chats": {
+    "scope": "chats.read",
     "description": "Messages matching words, \"a phrase\", from:@name, in:#chat, has:link|file|image|pin, is:reply, mentions:me, before:/after:/on: a date.",
     "inputSchema": {
       "type": "object",
@@ -1068,22 +978,18 @@
     },
     "annotations": { "readOnlyHint": true }
   },
-  {
-    "name": "draft_message",
+  "draft_message": {
+    "scope": "chats.write",
     "description": "Put text in the reader's composer for a chat, or for reply_to's replies, to send themselves. Never sends.",
     "inputSchema": {
       "type": "object",
-      "properties": {
-        "chat": { "type": "string" },
-        "text": { "type": "string" },
-        "reply_to": { "type": "string" }
-      },
+      "properties": { "chat": { "type": "string" }, "text": { "type": "string" }, "reply_to": { "type": "string" } },
       "required": ["chat", "text"]
     },
     "annotations": { "destructiveHint": false }
   },
-  {
-    "name": "post_message",
+  "post_message": {
+    "scope": "chats.write",
     "description": "Send text in a chat as the reader, marked as yours; reply_to or quote a message id. Where others read it, it may ask the reader first.",
     "inputSchema": {
       "type": "object",
@@ -1097,8 +1003,8 @@
     },
     "annotations": { "destructiveHint": false }
   },
-  {
-    "name": "react",
+  "react": {
+    "scope": "chats.write",
     "description": "Put an emoji on a message, or take it off with on false. May ask first.",
     "inputSchema": {
       "type": "object",
@@ -1112,8 +1018,8 @@
     },
     "annotations": { "destructiveHint": false }
   },
-  {
-    "name": "create_folder",
+  "create_folder": {
+    "scope": "tree",
     "description": "Make a folder.",
     "inputSchema": {
       "type": "object",
@@ -1122,8 +1028,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "workspace_tabs",
+  "workspace_tabs": {
+    "scope": "workspace",
     "description": "The reader's tabs. list, with `kind` online their online machine and its sessions, terminal all sessions here. open: a `path`, `url` or `view` (settings at `section`). new: a tab of `kind` with no file (a note with `content`, web with `url`, terminal with `shell` and `cwd`, online). rename: a tab's `name`; a file's is renamed with its links. save: an unsaved tab at `path`. move: to `pane` (an id from list) or `toward` a side, at `at`. arrange: by `layout`. Tabs open behind the reader's and never move their screen, keys or scroll; focus, split, move, arrange and closing the front tab need workspace.focus, only when the reader asked to see it.",
     "inputSchema": {
       "type": "object",
@@ -1138,10 +1044,7 @@
         "url": { "type": "string" },
         "view": { "type": "string", "enum": ["graph", "scratchpad", "settings"] },
         "section": { "type": "string" },
-        "kind": {
-          "type": "string",
-          "enum": ["note", "canvas", "pages", "web", "terminal", "online"]
-        },
+        "kind": { "type": "string", "enum": ["note", "canvas", "pages", "web", "terminal", "online"] },
         "content": { "type": "string" },
         "shell": { "type": "string" },
         "cwd": { "type": "string" },
@@ -1155,8 +1058,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "bookmarks",
+  "bookmarks": {
+    "scope": "workspace",
     "description": "The bookmarks above the file list: a path, a note's `heading`, or a search `query`.",
     "inputSchema": {
       "type": "object",
@@ -1171,8 +1074,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "run_command",
+  "run_command": {
+    "scope": "workspace",
     "description": "Run one command of Orden's palette by id. Those that publish, share or change settings ask the reader first; those only a person at the keyboard may run are refused. A file dialog it opens is answered by path, as files reads and writes.",
     "inputSchema": {
       "type": "object",
@@ -1180,18 +1083,14 @@
       "required": ["id"]
     }
   },
-  {
-    "name": "read_setting",
+  "read_setting": {
+    "scope": null,
     "description": "One of Orden's settings, by its key (editor.textSize), with its choices; a pane's name (appearance, editor) lists its settings. Also theme, scheme, accent, spellcheck, line_numbers, close_brackets, vim, width and line_height.",
-    "inputSchema": {
-      "type": "object",
-      "properties": { "key": { "type": "string" } },
-      "required": ["key"]
-    },
+    "inputSchema": { "type": "object", "properties": { "key": { "type": "string" } }, "required": ["key"] },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
-  {
-    "name": "write_setting",
+  "write_setting": {
+    "scope": "settings",
     "description": "Change one of those settings. Asks the reader first.",
     "inputSchema": {
       "type": "object",
@@ -1200,20 +1099,17 @@
     },
     "annotations": { "openWorldHint": false }
   },
-  {
-    "name": "system_clipboard",
+  "system_clipboard": {
+    "scope": "clipboard",
     "description": "The system clipboard: read its text, or write text to it.",
     "inputSchema": {
       "type": "object",
-      "properties": {
-        "op": { "type": "string", "enum": ["read", "write"] },
-        "text": { "type": "string" }
-      },
+      "properties": { "op": { "type": "string", "enum": ["read", "write"] }, "text": { "type": "string" } },
       "required": ["op"]
     }
   },
-  {
-    "name": "ask_reader",
+  "ask_reader": {
+    "scope": "ask",
     "description": "Ask the reader: a notice, a choice among choices, or a line of text. Waits up to wait_ms for the answer; without one, ask again with the id.",
     "inputSchema": {
       "type": "object",
@@ -1227,24 +1123,18 @@
       }
     }
   },
-  {
-    "name": "note_editor",
+  "note_editor": {
+    "scope": "editor",
     "description": "A note's editor on screen, by tab. select (workspace.focus); mark: underlines with a message, yours alone, kept until you clear_marks or go; fold, unfold, reveal (workspace.focus) a line. Places are {line from 1, ch from 0}.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "space": { "type": "string" },
         "tab": { "type": "string" },
-        "op": {
-          "type": "string",
-          "enum": ["selection", "select", "mark", "clear_marks", "fold", "unfold", "reveal"]
-        },
+        "op": { "type": "string", "enum": ["selection", "select", "mark", "clear_marks", "fold", "unfold", "reveal"] },
         "selections": {
           "type": "array",
-          "items": {
-            "type": "object",
-            "properties": { "anchor": { "type": "object" }, "head": { "type": "object" } }
-          }
+          "items": { "type": "object", "properties": { "anchor": { "type": "object" }, "head": { "type": "object" } } }
         },
         "marks": {
           "type": "array",
@@ -1263,8 +1153,8 @@
       "required": ["tab", "op"]
     }
   },
-  {
-    "name": "time_tracker",
+  "time_tracker": {
+    "scope": "time",
     "description": "The timer: status (what runs, since when, recording on or off), start an activity (the latest if none is named), switch, or stop.",
     "inputSchema": {
       "type": "object",
@@ -1276,8 +1166,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "time_blocks",
+  "time_blocks": {
+    "scope": "time",
     "description": "The tracker's schedule blocks: list a stretch (today if no from and to) with its Not set gaps; edit (start, end, activity, note, tags), split at a moment, merge two; fill every Not set gap in a stretch with an activity; undo or redo the last schedule change.",
     "inputSchema": {
       "type": "object",
@@ -1301,8 +1191,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": true }
   },
-  {
-    "name": "time_activities",
+  "time_activities": {
+    "scope": "time",
     "description": "The tracker's activities: create (name, tint, icon, parent), icon (icon, null for none), move (to, 0 is first).",
     "inputSchema": {
       "type": "object",
@@ -1322,8 +1212,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": true }
   },
-  {
-    "name": "time_summary",
+  "time_summary": {
+    "scope": "time",
     "description": "Tracked time over a `range` around at (now if not said), or custom from and to: minutes per activity, untracked minutes, the apps, websites, spaces and tabs used, and device activity and battery.",
     "inputSchema": {
       "type": "object",
@@ -1336,8 +1226,8 @@
     },
     "annotations": { "readOnlyHint": true, "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "time_files",
+  "time_files": {
+    "scope": "time",
     "description": "Bring tracked time from a .json file in a space into the tracker, or export the tracked time to a new .json or .csv file in a space.",
     "inputSchema": {
       "type": "object",
@@ -1350,8 +1240,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "time_settings",
+  "time_settings": {
+    "scope": "time",
     "description": "The tracker's settings: read them, or write recording, reminding, a goal (activity, per, goal_minutes, null for none) or what a place counts as (lane, count_place, activity, null for nothing).",
     "inputSchema": {
       "type": "object",
@@ -1369,8 +1259,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  {
-    "name": "explorer_tabs",
+  "explorer_tabs": {
+    "scope": "files",
     "description": "The reader's file explorer tabs, folders on this computer. open a folder (path, absolute or ~/) in a tab behind; in a tab: go to a folder, select paths, trash (to the system trash), move or copy paths into to, rename a path to name, mkdir name. Each change can be undone. In a space use the note tools.",
     "inputSchema": {
       "type": "object",
@@ -1388,8 +1278,8 @@
       "required": ["op"]
     }
   },
-  {
-    "name": "run_terminal",
+  "run_terminal": {
+    "scope": "terminal",
     "description": "Run a command in a shell of its own, or with tab in that terminal, online ones too. A program not on your allowed list asks the reader first.",
     "inputSchema": {
       "type": "object",
@@ -1403,8 +1293,8 @@
       "required": ["command"]
     }
   },
-  {
-    "name": "read_terminal",
+  "read_terminal": {
+    "scope": "context",
     "description": "What one of the reader's terminal tabs shows: its last lines as words, and whether its shell runs. A tab not shown since a restart answers the lines it came back with.",
     "inputSchema": {
       "type": "object",
@@ -1416,8 +1306,8 @@
     },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
-  {
-    "name": "type_terminal",
+  "type_terminal": {
+    "scope": "terminal",
     "description": "Type into one of the reader's terminal tabs: one line, then Enter unless `enter` is false, and `keys` pressed after. Answers what it printed until it went quiet. One command whose program is on your allowed list goes; anything else asks the reader first, but Ctrl+C alone.",
     "inputSchema": {
       "type": "object",
@@ -1451,8 +1341,8 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": true }
   },
-  {
-    "name": "run_agent",
+  "run_agent": {
+    "scope": "agents",
     "description": "Start a helper on any model the reader's AI accounts offer, Claude's or OpenAI's, as you would a subagent of your own. It has none of your conversation: give it the whole task. It works with these Orden tools in your mode, and its final answer is the result; while it still works, call agent_result.",
     "inputSchema": {
       "type": "object",
@@ -1463,24 +1353,17 @@
           "type": "string",
           "description": "opus, sonnet, haiku, gpt-6-astra, astra or any listed id; empty for yours."
         },
-        "effort": {
-          "type": "string",
-          "enum": ["auto", "off", "minimal", "low", "medium", "high", "xhigh", "max"]
-        },
+        "effort": { "type": "string", "enum": ["auto", "off", "minimal", "low", "medium", "high", "xhigh", "max"] },
         "subagent_type": { "type": "string", "description": "An agent profile's name." }
       },
       "required": ["prompt"]
     },
     "annotations": { "readOnlyHint": false, "openWorldHint": true }
   },
-  {
-    "name": "agent_result",
+  "agent_result": {
+    "scope": "agents",
     "description": "A run_agent helper's answer; while it still works, call again.",
-    "inputSchema": {
-      "type": "object",
-      "properties": { "agent": { "type": "string" } },
-      "required": ["agent"]
-    },
+    "inputSchema": { "type": "object", "properties": { "agent": { "type": "string" } }, "required": ["agent"] },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   }
-]
+}

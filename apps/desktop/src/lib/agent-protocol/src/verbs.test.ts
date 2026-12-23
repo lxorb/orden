@@ -4,8 +4,6 @@ import { describe, expect, it } from 'vitest'
 import {
   AGENT_COMMANDS,
   AGENT_EVENT,
-  AGENT_WINDOW_VERBS,
-  BROWSER_VERBS,
   type AgentEvent,
   CAPTURE_AS,
   type Captured,
@@ -20,21 +18,6 @@ function crate(name: string): string {
   )
 }
 describe('the mirror of the crate agent verbs', () => {
-  it('names every verb of the crate table, in its order', () => {
-    const table = crate('verbs.rs').split('verbs! {')[1] ?? ''
-    const named = [...table.matchAll(/^\s*"([a-z_]+)" =>/gm)].map((one) => one[1])
-    expect(named).toEqual([...BROWSER_VERBS])
-  })
-  it('names the window verbs an agent may call, with the scopes the crate checks', () => {
-    const table = crate('verbs.rs').split('AGENT_VERBS')[1]?.split('];')[0] ?? ''
-    const rows = [...table.matchAll(/\("([a-z_]+)", (None|Some\(Scope::(\w+)\))\)/g)].map(
-      (one) => [one[1], one[3] ?? null] as const,
-    )
-    const scopes = crate('grants.rs')
-    const scopeOf = (variant: string | null) =>
-      variant === null ? null : new RegExp(`rename = "([a-z.]+)"\\)\\]\\s*${variant},`).exec(scopes)?.[1]
-    expect(Object.fromEntries(rows.map(([verb, variant]) => [verb, scopeOf(variant)]))).toEqual(AGENT_WINDOW_VERBS)
-  })
   it('hears on the event the crate emits on', () => {
     expect(crate('shell.rs')).toContain(`const EVENT: &str = "${AGENT_EVENT}";`)
   })

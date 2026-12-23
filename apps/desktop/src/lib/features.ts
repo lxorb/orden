@@ -316,11 +316,7 @@ if (__ORDEN_APP__ === 'orden')
 registerHearing(async () => (await (await import('./pdf/src/api')).handed()).hearPdfs)
 if (__ORDEN_APP__ === 'orden') registerTabKind('chat', async () => (await import('./chats-client/src/api')).chatTabKind)
 if (__AI__) {
-  registerAgentVerbs(async () => (await import('./agent-host/src/api')).hostVerbs)
-  registerAgentVerbs(async () => (await import('./explorer/src/api')).explorerVerbs())
-  registerAgentVerbs(async () => (await import('./chats-client/src/api')).chatVerbs())
-  registerAgentVerbs(async () => (await (await import('./terminal/src/api')).terminalAgent()).terminalVerbs)
-  registerAgentVerbs(async () => await (await import('./time/src/api')).timeAgentVerbs())
+  registerAgentVerbs(async () => (await import('./agent-verb-table')).everyAgentVerb())
   registerAgentTabKind(
     'terminal',
     async () => (await (await import('./terminal/src/api')).terminalAgent()).terminalTabs,

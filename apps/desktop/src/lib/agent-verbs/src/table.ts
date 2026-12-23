@@ -1,5 +1,5 @@
-import { type AgentAnswer, type AgentVerb, type AgentVerbs, aliasedArgs } from '@orden/contracts'
-import { agentArguments } from '../../agent-protocol/src/api'
+import { type AgentAnswer, type AgentVerb, aliasedArgs } from '@orden/contracts'
+import { agentArguments, type WindowVerb } from '../../agent-protocol/src/api'
 import type { Call } from './call'
 import { answerOf, Refused } from './problem'
 import { keepingView } from './view'
@@ -19,8 +19,9 @@ function ran(verb: Verb): AgentVerb {
       }
     })
 }
-export function verbsOf(table: Readonly<Record<string, Verb>>): AgentVerbs {
-  return Object.fromEntries(Object.entries(table).map(([name, verb]) => [name, ran(verb)]))
+export function verbsOf<Name extends WindowVerb>(table: Readonly<Record<Name, Verb>>) {
+  const verbs = Object.entries<Verb>(table).map(([name, verb]) => [name, ran(verb)])
+  return Object.fromEntries(verbs) as Readonly<Record<Name, AgentVerb>>
 }
 export function gatedBy(on: () => boolean, what: string, verb: Verb): Verb {
   return (call) => {

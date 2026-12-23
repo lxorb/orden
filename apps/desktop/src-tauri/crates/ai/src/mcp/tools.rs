@@ -1,32 +1,8 @@
 use std::collections::BTreeSet;
-use std::sync::OnceLock;
-
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use orden_agents::grants::{Grant, Scope};
-use orden_agents::verbs::{window::AGENT_VERBS, NAMES};
+pub use orden_agents::tools::{find, table, AnsweredBy, Tool};
 
-#[derive(Debug, Serialize, Deserialize)]
-pub struct Tool {
-    pub name: String,
-    pub description: String,
-    #[serde(rename = "inputSchema")]
-    pub input: Value,
-    #[serde(default, skip_serializing_if = "Value::is_null")]
-    pub annotations: Value,
-}
-const TABLE: &str = include_str!("../../../../../src/lib/agent-protocol/src/tools.json");
-pub fn table() -> &'static [Tool] {
-    static READ: OnceLock<Vec<Tool>> = OnceLock::new();
-    READ.get_or_init(|| serde_json::from_str(TABLE).unwrap_or_default())
-}
-pub fn find(name: &str) -> Option<&'static Tool> {
-    table().iter().find(|tool| tool.name == name)
-}
-pub fn of_the_crate(name: &str) -> bool {
-    NAMES.contains(&name)
-}
 pub fn reaches(grant: &Grant, name: &str) -> bool {
     let browsing = grant.holds(Scope::Browser) || grant.holds(Scope::BrowserReader);
     match name {
@@ -43,10 +19,10 @@ pub fn reaches(grant: &Grant, name: &str) -> bool {
         "files" => grant.holds(Scope::Files),
         "process" | "system" => grant.holds(Scope::Processes),
         "http" => grant.holds(Scope::Network),
-        name => AGENT_VERBS
-            .iter()
-            .find(|(verb, _)| *verb == name)
-            .is_some_and(|(_, needs)| needs.is_none_or(|scope| grant.holds(scope))),
+        name => match find(name).map(|tool| tool.by) {
+            Some(AnsweredBy::Window(needs)) => needs.is_none_or(|scope| grant.holds(scope)),
+            Some(AnsweredBy::Crate) | None => false,
+        },
     }
 }
 pub fn listed(grant: &Grant, window: Option<&BTreeSet<String>>) -> Vec<&'static Tool> {
@@ -54,7 +30,7 @@ pub fn listed(grant: &Grant, window: Option<&BTreeSet<String>>) -> Vec<&'static 
         .iter()
         .filter(|tool| reaches(grant, &tool.name))
         .filter(|tool| {
-            of_the_crate(&tool.name) || window.is_some_and(|verbs| verbs.contains(&tool.name))
+            tool.by == AnsweredBy::Crate || window.is_some_and(|verbs| verbs.contains(&tool.name))
         })
         .collect()
 }
@@ -65,10 +41,9 @@ pub fn unpaired() -> Vec<&'static Tool> {
 mod tests {
     use super::*;
     use orden_agents::verbs::Verb;
-    use serde_json::json;
+    use serde_json::{json, Value};
     use std::collections::BTreeMap;
 
-    const OWN: [&str; 2] = ["agent_pair", "agent_bye"];
     const PROBE: &str = "__orden_probe";
     fn names() -> BTreeSet<&'static str> {
         table().iter().map(|tool| tool.name.as_str()).collect()
@@ -111,9 +86,8 @@ mod tests {
             "time_settings",
         ];
         for name in names {
-            let scope = AGENT_VERBS.iter().find(|(verb, _)| *verb == name).map(|(_, scope)| *scope);
-            assert_eq!(scope, Some(Some(Scope::Time)), "{name}");
             let tool = find(name).expect(name);
+            assert_eq!(tool.by, AnsweredBy::Window(Some(Scope::Time)), "{name}");
             assert_eq!(tool.input["type"], "object", "{name}");
             assert!(!tool.description.is_empty(), "{name}");
             assert!(reaches(&grant(&[Scope::Time]), name), "{name}");
@@ -141,10 +115,7 @@ mod tests {
         }
     }
     #[test]
-    fn the_table_reads_whole_with_one_row_a_name() {
-        let raw: Vec<Value> = serde_json::from_str(TABLE).expect("tools.json is JSON");
-        assert_eq!(table().len(), raw.len(), "a row did not read");
-        assert_eq!(names().len(), table().len(), "a name is in the table twice");
+    fn every_tool_is_described_and_takes_what_it_needs() {
         for tool in table() {
             assert_eq!(tool.input["type"], "object", "{}", tool.name);
             assert!(!tool.description.is_empty(), "{}", tool.name);
@@ -154,16 +125,6 @@ mod tests {
                 assert!(properties.contains_key(needed), "{}: {needed}", tool.name);
             }
         }
-    }
-    #[test]
-    fn every_verb_is_a_tool_and_every_tool_a_verb() {
-        let verbs: BTreeSet<&str> = NAMES
-            .iter()
-            .copied()
-            .filter(|name| !OWN.contains(name))
-            .chain(AGENT_VERBS.iter().map(|(name, _)| *name))
-            .collect();
-        assert_eq!(names(), verbs);
     }
     fn sample(schema: &Value) -> Value {
         if let Some(first) = schema.get("enum").and_then(|all| all.get(0)) {
@@ -235,7 +196,7 @@ mod tests {
     }
     #[test]
     fn every_crate_tools_schema_is_its_verbs_own() {
-        for tool in table().iter().filter(|tool| of_the_crate(&tool.name)) {
+        for tool in table().iter().filter(|tool| tool.by == AnsweredBy::Crate) {
             let verb = tool.name.as_str();
             let full = sample(&tool.input);
             assert!(
@@ -297,7 +258,7 @@ mod tests {
     }
     #[test]
     fn every_shape_of_several_reads_back() {
-        for tool in table().iter().filter(|tool| of_the_crate(&tool.name)) {
+        for tool in table().iter().filter(|tool| tool.by == AnsweredBy::Crate) {
             let full = sample(&tool.input);
             let mut found = Vec::new();
             objects(&tool.input, &[], &mut found);
@@ -330,8 +291,7 @@ mod tests {
     }
     #[test]
     fn an_agent_with_notes_and_no_browser_is_shown_no_browser() {
-        let every: BTreeSet<String> =
-            AGENT_VERBS.iter().map(|(one, _)| (*one).to_owned()).collect();
+        let every: BTreeSet<String> = names().into_iter().map(str::to_owned).collect();
         let shown = listed_names(&grant(&[Scope::NotesRead]), Some(&every));
         assert!(shown.contains("read_note"));
         assert!(shown.contains("list_spaces"));
@@ -367,8 +327,7 @@ mod tests {
     }
     #[test]
     fn emils_defaults_list_all_but_three_kinds() {
-        let every: BTreeSet<String> =
-            AGENT_VERBS.iter().map(|(one, _)| (*one).to_owned()).collect();
+        let every: BTreeSet<String> = names().into_iter().map(str::to_owned).collect();
         let shown = listed_names(&Grant::own("a".into(), "A"), Some(&every));
         let hidden: BTreeSet<&str> =
             names().into_iter().filter(|one| !shown.contains(*one)).collect();
