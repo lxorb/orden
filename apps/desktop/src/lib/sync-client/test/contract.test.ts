@@ -1043,6 +1043,11 @@ describe('what is done in Orden before the first pass of its space is done (lxor
       await here.engine.created(path, false, 'mk66v new\n')
       await moves(here, 'New.md', 'Newer.md')
     },
+    'note made under the name of one not here': async (here: FreshDevice, root: string) => {
+      const path = `${root}/${here.disk.files.has(`${root}/Ideas.md`) ? 'Fresh' : 'Ideas'}.md`
+      await here.disk.typed(path, 'mk66v made here\n')
+      await here.engine.created(path, false, 'mk66v made here\n')
+    },
     'folder deleted, then made again': async (here: FreshDevice, root: string) => {
       const path = `${root}/Trips`
       await removes(here, 'Trips')
@@ -1072,6 +1077,7 @@ describe('what is done in Orden before the first pass of its space is done (lxor
     const from = thereAt('').length
     const files = Object.fromEntries([...there.disk.files].map(([path, text]) => [path.slice(from), text]))
     files['Own.md'] = 'mk99s only here\n'
+    if (act === 'note made under the name of one not here') delete files['Ideas.md']
     if (theirs) await writeThere(theirs, '\nmk88q there\n')
     const state = { points: 0, acted: false, failing: false, over: false }
     let device: FreshDevice | null = null
@@ -1186,6 +1192,18 @@ describe('what is done in Orden before the first pass of its space is done (lxor
         return { acted: now.acted, wrong: false }
       })
       expect([...met]).toEqual([JSON.stringify([[], left, left, same, words === undefined || [words, words]])])
+    },
+  )
+  test.each(ENDINGS)(
+    'a note made under the name of one not here yet is one beside it, wherever that pass is meanwhile, when the pass %s (lxorb/orden-issues#2577)',
+    async (ending) => {
+      const wrong = await wrongAt(async (at) => {
+        const now = await firstPassMet('note made under the name of one not here', at, ending)
+        const beside = now.paths.filter((path) => ![...ROOT, ...TRIPS].includes(path))
+        const whole = beside.length === 1 && now.paths.includes('Ideas.md')
+        return { acted: now.acted, wrong: !whole || now.onDisk.join() !== now.paths.join() }
+      })
+      expect(wrong).toEqual([])
     },
   )
   test('a note comes back with the account’s words, and the person is told, when the account holds words it did not have', async () => {
