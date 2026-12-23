@@ -130,7 +130,8 @@ describe('a base edited', () => {
     expect(edited.formulas.left).toBe('pages - read')
     expect(base.views).toHaveLength(1)
     expect(editedBase(edited, [{ op: 'remove_view', name: 'Board' }]).views).toHaveLength(1)
-    expect(() => editedBase(base, [{ op: 'rename' }])).toThrow(AgentError)
+    for (const op of [{ op: 'rename' }, { op: 'remove_view' }, { op: 'edit_view', type: 'list' }])
+      expect(() => editedBase(base, [op])).toThrow(AgentError)
   })
   test('at most 500 ops a call', () => {
     const views = (n: number) => Array.from({ length: n }, (_, at) => ({ op: 'add_view', name: `V${at}` }))

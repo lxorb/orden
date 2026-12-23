@@ -179,12 +179,12 @@ function viewWith(view: View, said: Args): View {
   }
   return next
 }
-function named(base: Base, said: Args): number {
-  if (said.view === undefined && said.name === undefined) return 0
-  const name = typeof said.view === 'string' ? said.view : said.name
-  const at = base.views.findIndex((one) => one.name === name)
-  if (at === -1) throw new AgentError('not_found', `there is no view called ${String(name)}`)
-  return at
+function changedView(base: Base, said: unknown, make: (view: View) => View[]): void {
+  if (typeof said !== 'string') throw new AgentError('bad_arguments', 'say which view')
+  const at = base.views.findIndex((one) => one.name === said)
+  const view = base.views[at]
+  if (!view) throw new AgentError('not_found', `there is no view called ${said}`)
+  base.views.splice(at, 1, ...make(view))
 }
 const MOST_OPS = 500
 export function editedBase(base: Base, ops: unknown): Base {
@@ -218,31 +218,20 @@ export function editedBase(base: Base, ops: unknown): Base {
         break
       }
       case 'edit_view': {
-        const at = named(next, { view: raw.view ?? raw.name })
-        const view = next.views[at]
-        if (view)
-          next.views[at] = viewWith(view, {
-            ...raw,
-            name: raw.view === undefined ? undefined : raw.name,
-          })
+        const said = { ...raw, name: raw.view === undefined ? undefined : raw.name }
+        changedView(next, raw.view ?? raw.name, (view) => [viewWith(view, said)])
         break
       }
-      case 'remove_view': {
-        const at = named(next, raw)
-        next.views.splice(at, 1)
+      case 'remove_view':
+        changedView(next, raw.view ?? raw.name, () => [])
         break
-      }
       case 'set_filter': {
         if (raw.view === undefined) {
           next = { ...next, kept: { ...next.kept } }
           delete next.kept.filters
           if (raw.filter === null) delete next.filters
           else next.filters = filterOf(raw.filter)
-        } else {
-          const at = named(next, raw)
-          const view = next.views[at]
-          if (view) next.views[at] = viewWith(view, { filters: raw.filter })
-        }
+        } else changedView(next, raw.view, (view) => [viewWith(view, { filters: raw.filter })])
         break
       }
       case 'add_formula':
