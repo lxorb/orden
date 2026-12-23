@@ -471,6 +471,15 @@ test('Timeline turns the tab into the day’s timeline in place and back, and st
   expect(target.querySelector('[data-time-timeline]')).toBeNull()
   expect(target.querySelector('[data-time-summary]')).not.toBeNull()
 })
+test.each(['Asia/Kolkata', 'Europe/Zurich'])('the hours above the timeline stand at full hours in %s', (zone) => {
+  vi.stubEnv('TZ', zone)
+  vi.setSystemTime(new Date(2026, 4, 13, 15, 0))
+  shown(TimeTab, { tab: tab() })
+  pressed(target.querySelector('[data-time-timeline-open]'))
+  const marks = [...target.querySelectorAll<HTMLElement>('[data-time-timeline] .track > .axis span')]
+  vi.unstubAllEnvs()
+  expect(marks.map((one) => one.style.left)).toEqual(['40%'])
+})
 describe('the activities editor', () => {
   async function editor() {
     shown(TimeTab, { tab: tab() })
