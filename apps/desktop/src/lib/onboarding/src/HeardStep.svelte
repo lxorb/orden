@@ -48,11 +48,21 @@
     {/each}
   </div>
   {#if picked === 'other'}
-    <input bind:this={field} bind:value={where} class="field" type="text" placeholder="Where?" aria-label="Where?" />
+    <form
+      onsubmit={(event) => {
+        event.preventDefault()
+        done()
+      }}
+    >
+      <input bind:this={field} bind:value={where} class="field" type="text" placeholder="Where?" aria-label="Where?" />
+    </form>
   {/if}
 </Screen>
 
 <style>
+  form {
+    width: 100%;
+  }
   .list {
     width: 100%;
     border-radius: 14px;
