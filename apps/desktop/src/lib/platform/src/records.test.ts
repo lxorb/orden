@@ -61,8 +61,8 @@ describe("meeting the account's copy", () => {
     meet({ account: null }, 'acc', ['a'], ['b'], { ...LETTERS, fold })
     meet({ account: 'acc', sent: false }, 'acc', ['a'], ['b'], { ...LETTERS, fold })
     expect(fold.mock.calls).toEqual([
-      [['b'], ['a'], false],
-      [['b'], ['a'], true],
+      [['b'], ['a'], false, undefined],
+      [['b'], ['a'], true, undefined],
     ])
   })
   test("takes the account's copy for a member who may only read, folding nothing in and telling nothing (#2556)", () => {

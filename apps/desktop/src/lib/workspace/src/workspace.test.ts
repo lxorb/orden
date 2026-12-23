@@ -3694,7 +3694,6 @@ describe('an essential', () => {
     keep('/space/a.md')
     await (await import('./essentials.svelte')).openEssential('/space/a.md')
     keep('/space/a.md')
-    await workspace.bookmarks.offered
     await new Promise((done) => setTimeout(done))
     expect(strip()).toEqual(['/space/a.md'])
     expect(workspace.active?.essential).toBeNull()
@@ -3758,7 +3757,6 @@ describe('an essential of a web page with web data of its own', () => {
     expect(tab?.path).toBe(SITE)
     expect(strip()).toEqual([])
     keep(SITE)
-    await workspace.bookmarks.offered
     await new Promise((done) => setTimeout(done))
     expect(strip()).toEqual([SITE])
     expect(apartOf(tab ?? { path: null, doc: '' })).toBe(OWN)

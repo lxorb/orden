@@ -1,5 +1,5 @@
 import { untrack } from 'svelte'
-import { type Folded, type Folding, meet, spacesOf, without } from './records'
+import { type Folded, without } from './records'
 import { forget, heardElsewhere, keep, parsed, storedText } from './stored'
 import { afterQuiet, type Later, sentQuiet } from './timing'
 
@@ -94,7 +94,7 @@ export class KeptSwitch {
   }
 }
 const alike = (one: unknown, other: unknown) => one === other || JSON.stringify(one) === JSON.stringify(other)
-interface Pace {
+export interface Pace {
   changed?: (() => void) | undefined
   saving?: number
   sending?: number
@@ -147,48 +147,5 @@ export abstract class KeptBySpace<T extends Folded> {
     const before = untrack(() => this.keeping.value)
     this.keeping.change(make)
     if (untrack(() => this.keeping.value) !== before) this.changed()
-  }
-}
-type Marked<Own> = Own & Folded & { sent: boolean }
-export abstract class SharedBySpace<Own extends object> extends KeptBySpace<Marked<Own>> {
-  private offering: Record<string, Promise<unknown>> = {}
-  constructor(
-    key: string,
-    own: (one: Record<string, unknown>) => Own,
-    empty: Own,
-    private readonly folding: Folding<Own>,
-    pace?: Pace,
-  ) {
-    super(
-      key,
-      (saved) => spacesOf(saved, (one) => ({ ...own(one), sent: one.sent !== false })),
-      { ...empty, account: null, sent: true },
-      pace,
-    )
-  }
-  protected mine(root: string, make: (held: Own) => Partial<Own>): void {
-    const altered = this.alter(root, (held) => {
-      const next = { ...held, ...make(held) }
-      return alike(held, next) ? held : { ...next, sent: false }
-    })
-    if (altered) this.soon(root)
-  }
-  protected meets(root: string, theirs: Partial<Own>, account: string, readOnly = false): boolean {
-    let tell = false
-    this.alter(root, (held) => {
-      const met = meet(held, account, held, { ...held, ...theirs }, this.folding, readOnly)
-      tell = met?.tell ?? false
-      return { ...held, ...(met?.value ?? theirs), account, sent: !tell }
-    })
-    return tell
-  }
-  protected async offer(root: string): Promise<void> {
-    this.offering[root] ??= untrack(() => this.push(root)).finally(() => {
-      this.offering = without(this.offering, root)
-    })
-    await this.offering[root]
-  }
-  protected landed(root: string, sent: Own): void {
-    this.alter(root, (held) => (this.folding.same(held, sent) ? { ...held, sent: true } : held))
   }
 }

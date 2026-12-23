@@ -16,7 +16,7 @@ export async function archive(paths: readonly string[]): Promise<void> {
   const at = paths.flatMap((path) => place(path)?.at ?? [])
   const fresh = toArchive(at, workspace.archive.keysOf(root))
   if (!fresh.length || !(await mayChange('Archive', root, fresh))) return
-  await done({ kind: 'archive', root, archived: fresh, restored: [], closed: [] })
+  done({ kind: 'archive', root, archived: fresh, restored: [], closed: [] })
 }
 export async function unarchive(path: string): Promise<void> {
   const found = place(path)
@@ -24,7 +24,7 @@ export async function unarchive(path: string): Promise<void> {
   const { root, at } = found
   const plan = toRestore(workspace.archive.keysOf(root), at, (folder) => childrenOf(root, folder))
   if (!plan.restore.length || !(await mayChange('Unarchive', root, [at]))) return
-  await done({
+  done({
     kind: 'unarchive',
     root,
     archived: plan.archive,
@@ -39,11 +39,9 @@ async function mayChange(verb: 'Archive' | 'Unarchive', root: string, at: readon
     at.map((one) => insideSpace(root, one)),
   )
 }
-export async function archiveAgain(action: Archiving): Promise<void> {
-  await done({ ...action, closed: [] })
-}
-async function done(action: Archiving) {
-  await workspace.archive.change(action.root, action.archived, action.restored)
+export const archiveAgain = (action: Archiving) => done({ ...action, closed: [] })
+function done(action: Archiving) {
+  workspace.archive.change(action.root, action.archived, action.restored)
   const closed = action.kind === 'archive' ? closeHidden(action.root) : []
   workspace.undone.record({ ...action, closed })
 }

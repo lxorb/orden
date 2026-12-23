@@ -1,4 +1,4 @@
-import { api, type SpaceRole, account, arriving, GUEST_WAS } from '../../accounts/src/api'
+import { type SpaceRole, account, arriving, GUEST_WAS } from '../../accounts/src/api'
 import {
   without,
   forget,
@@ -354,18 +354,6 @@ class Sync {
     await owes.sendIcon(owes.token, owes.who, spaceId, { icon, tint })
     await account.loadSpaces().catch(() => undefined)
   }
-  async pushBookmarks(root: string) {
-    const token = account.token
-    const spaceId = this.remoteIdFor(root)
-    if (!token || spaceId === null) return
-    const list = workspace().bookmarksOf(root)
-    const key = (b: (typeof list)[number], id = b.id) => JSON.stringify([b.kind, b.path, b.text, b.view, id])
-    const landed = await api
-      .saveBookmarks(token, spaceId, list)
-      .then(({ bookmarks }) => list.every((one) => bookmarks.some((b) => key(b) === key(one, one.id ?? b.id))))
-      .catch(() => false)
-    workspace().bookmarksSaid(root, landed, list)
-  }
   wrote(path: string): void {
     if (this.v2) void this.v2.wrote(path)
     else if (this.local) void this.local.wrote(path)
@@ -712,7 +700,6 @@ providePort('sync.store', {
   nudge: () => sync.nudge(),
   remoteIdFor: (root) => sync.remoteIdFor(root),
   roleKept: (root) => sync.roleKept(root),
-  pushBookmarks: (root) => sync.pushBookmarks(root),
   pathOf: (id) => sync.pathOf(id),
   idOf: (path) => sync.tracked(path)?.id ?? null,
   moved: (from, to) => sync.moved(from, to),

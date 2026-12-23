@@ -43,8 +43,6 @@ providePort('sync.workspace', {
   hearWrites: unheard,
   rootMoves: () => [],
   forgetRootMoves: nothing,
-  bookmarksOf: () => [],
-  bookmarksSaid: nothing,
   archivedIn: () => false,
   shownText: () => null,
   wroteHere: done,

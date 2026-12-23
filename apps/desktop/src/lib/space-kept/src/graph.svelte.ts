@@ -1,4 +1,7 @@
-import { isBoolean, isNumber, isRecord, isString, SharedBySpace } from '../../platform/src/api'
+import { turned } from '@orden/contracts'
+import { isBoolean, isNumber, isRecord, isString } from '../../platform/src/api'
+import type { Calls, Said } from './pushing'
+import { SharedBySpace } from './shared'
 
 const STORAGE_KEY = 'orden:graph'
 export const MOST_GROUPS = 6
@@ -88,14 +91,22 @@ export function graphSettingsOf(value: unknown): GraphSettings {
 function sameGraph(one: GraphSettings, other: GraphSettings): boolean {
   return JSON.stringify(one) === JSON.stringify(other)
 }
-export class SpaceGraphSettings extends SharedBySpace<{ settings: GraphSettings }> {
+interface Settings {
+  settings: GraphSettings
+}
+export class SpaceGraphSettings extends SharedBySpace<Settings> {
   constructor(private readonly root: () => string | null) {
     super(
       STORAGE_KEY,
       (one) => ({ settings: graphSettingsOf(one.settings) }),
       { settings: DEFAULT_GRAPH },
       {
-        fold: (theirs, mine, unsent) => (unsent || sameGraph(theirs.settings, DEFAULT_GRAPH) ? mine : theirs),
+        fold: (theirs, mine, unsent, base) =>
+          base
+            ? { settings: graphSettingsOf(turned({ ...mine.settings }, { ...base.settings }, { ...theirs.settings })) }
+            : unsent || sameGraph(theirs.settings, DEFAULT_GRAPH)
+              ? mine
+              : theirs,
         same: (one, other) => sameGraph(one.settings, other.settings),
       },
       { saving: SETTLING, sending: SETTLING },
@@ -127,16 +138,12 @@ export class SpaceGraphSettings extends SharedBySpace<{ settings: GraphSettings 
     this.set(DEFAULT_GRAPH)
   }
   adopt(root: string, theirs: unknown, accountId: string, readOnly = false) {
-    if (this.meets(root, { settings: graphSettingsOf(theirs) }, accountId, readOnly)) void this.offer(root)
+    void this.meets(root, { graph: theirs }, accountId, readOnly)
   }
-  protected async push(root: string) {
-    const { push } = await import('./pushing')
-    const settings = this.of(root)
-    await push(
-      root,
-      (api, token, spaceId) => api.saveGraphSettings(token, spaceId, settings),
-      () => this.landed(root, { settings }),
-      (answer) => sameGraph(graphSettingsOf(answer.graph), settings),
-    )
+  protected heard(_root: string, { graph }: Said) {
+    return { settings: graphSettingsOf(graph) }
+  }
+  protected send(calls: Calls, token: string, spaceId: string, { settings }: Settings, was: Said) {
+    return calls.saveGraphSettings(token, spaceId, settings, was)
   }
 }

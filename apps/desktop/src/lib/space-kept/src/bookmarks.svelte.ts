@@ -1,6 +1,8 @@
 import { BOOKMARK_KINDS, type Bookmark, type BookmarkKind, type SyncStorePort, syncStore } from '@orden/contracts'
-import { relativeTo, samePath, within, isRecord, isString, SharedBySpace } from '../../platform/src/api'
+import { relativeTo, samePath, within, isRecord, isString, listTurned, pathKey } from '../../platform/src/api'
 import { carried, moving } from '../../file-ops/src/api'
+import type { Calls, Said } from './pushing'
+import { SharedBySpace } from './shared'
 
 const STORAGE_KEY = 'orden:bookmarks'
 export const MOST_BOOKMARKS = 60
@@ -102,14 +104,15 @@ function turned(now: readonly Bookmark[], from: readonly Bookmark[], to: readonl
     ...now.filter((one) => !holds(to, one) && !holds(from, one)),
   ].slice(0, MOST_BOOKMARKS)
 }
+const keyOf = ({ kind, path, text }: Bookmark) => JSON.stringify([kind, pathKey(path), text])
 interface List {
   list: Bookmark[]
 }
 export class Bookmarks extends SharedBySpace<List> {
+  protected override readonly readers = true
   private get ids(): SyncStorePort | null {
     return syncStore()
   }
-  offered: Promise<unknown> = Promise.resolve()
   constructor(
     private readonly root: () => string | null,
     changed?: () => void,
@@ -119,7 +122,9 @@ export class Bookmarks extends SharedBySpace<List> {
       (one) => ({ list: bookmarkList(one.list) }),
       { list: [] },
       {
-        fold: (theirs, mine) => ({ list: mergeBookmarks(theirs.list, mine.list) }),
+        fold: (theirs, mine, _, base) => ({
+          list: listTurned(mine.list, base?.list ?? [], theirs.list, keyOf).slice(0, MOST_BOOKMARKS),
+        }),
         same: (one, other) => sameList(one.list, other.list),
       },
       { changed },
@@ -211,13 +216,8 @@ export class Bookmarks extends SharedBySpace<List> {
     if (view.length > LONGEST_VIEW) return null
     return { kind: 'graph', path: '', text: words, view }
   }
-  adopt(root: string, theirs: Bookmark[], accountId: string): Bookmark[] | null {
-    const said = bookmarkList(theirs)
-    const account = this.ids ? located(root, said, this.ids) : said
-    return this.meets(root, { list: account }, accountId) ? this.of(root) : null
-  }
-  said(root: string, landed: boolean, list: readonly Bookmark[]) {
-    if (landed) this.landed(root, { list: [...list] })
+  adopt(root: string, theirs: Bookmark[], accountId: string): Promise<void> {
+    return this.meets(root, { bookmarks: theirs }, accountId)
   }
   put(root: string, given: readonly Bookmark[]) {
     this.turn(root, this.of(root), given)
@@ -231,8 +231,11 @@ export class Bookmarks extends SharedBySpace<List> {
       return next !== list && this.ids ? { list: located(root, next, this.ids, { moves: false }) } : { list: next }
     })
   }
-  protected push(root: string) {
-    this.offered = syncStore()?.pushBookmarks(root) ?? Promise.resolve()
-    return this.offered
+  protected heard(root: string, { bookmarks }: Said) {
+    const list = bookmarkList(bookmarks)
+    return { list: this.ids ? located(root, list, this.ids) : list }
+  }
+  protected send(calls: Calls, token: string, spaceId: string, { list }: List, was: Said) {
+    return calls.saveBookmarks(token, spaceId, list, was)
   }
 }

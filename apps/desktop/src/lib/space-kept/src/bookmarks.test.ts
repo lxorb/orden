@@ -3,15 +3,8 @@ import { memoryStorage } from '../../../../test/disk'
 import { serveSyncStore } from '../../../../test/sync-store'
 
 vi.stubGlobal('localStorage', memoryStorage())
-const pushed: string[] = []
 const { BOOKMARK_KINDS } = await import('@orden/contracts')
-const pushing = {
-  pushBookmarks: (root: string) => {
-    pushed.push(root)
-    return Promise.resolve()
-  },
-}
-serveSyncStore(pushing)
+serveSyncStore()
 const { Bookmarks, bookmarkList, isBookmark, located, mergeBookmarks, MOST_BOOKMARKS, sameBookmark } =
   await import('./bookmarks.svelte')
 type Bookmark = import('@orden/contracts').Bookmark
@@ -24,7 +17,6 @@ function store(root: string | null = '/Notes') {
 }
 beforeEach(() => {
   localStorage.clear()
-  pushed.length = 0
 })
 describe('a bookmark picked up to drag', () => {
   test('is found where the list has it now, after the list changed under it', () => {
@@ -86,7 +78,7 @@ describe('what counts as a bookmark', () => {
   test('and an account list from an older app with groups is taken without them, nothing lost', () => {
     const marks = store()
     const held = [{ kind: 'group', path: 'g1', text: 'Work' }, { ...note('b.md'), parent: 'g1' }, note('a.md')]
-    marks.adopt('/Notes', held as unknown as Bookmark[], 'account')
+    void marks.adopt('/Notes', held as unknown as Bookmark[], 'account')
     expect(marks.list).toEqual([note('b.md'), note('a.md')])
     expect(BOOKMARK_KINDS).not.toContain('group')
   })
@@ -126,17 +118,10 @@ describe('bookmarking', () => {
     marks.toggleAll([folder('B')])
     expect(marks.list).toEqual([])
   })
-  test('offers the space to the account on every change', async () => {
-    const marks = store()
-    marks.toggle(search('tea'))
-    await marks.offered
-    expect(pushed).toEqual(['/Notes'])
-  })
   test('does nothing without a space to keep it in', () => {
     const marks = store(null)
     marks.toggle(note('a.md'))
     expect(marks.list).toEqual([])
-    expect(pushed).toEqual([])
   })
   test('keeps one list per space', () => {
     let root = '/Notes'
@@ -225,9 +210,8 @@ describe('changing the list around a graph view', () => {
 describe('a bookmark found by the id of what it points at (#1068)', () => {
   const ROOT = '/spaces/Work'
   beforeEach(() => void serveSyncStore(ids))
-  afterEach(() => void serveSyncStore(pushing))
+  afterEach(() => void serveSyncStore())
   const ids = {
-    ...pushing,
     entryIdAt: (_root: string, path: string) =>
       (({ 'Notes/Plan.md': 'p', Notes: 'n' }) as Record<string, string>)[path] ?? null,
     entryPathOf: (_root: string, id: string) =>
@@ -267,8 +251,8 @@ describe('a bookmark found by the id of what it points at (#1068)', () => {
   })
   test("the account's list is read with its moved bookmarks where they are now", () => {
     const store = new Bookmarks(() => ROOT)
-    store.adopt(ROOT, [], 'acct')
-    store.adopt(ROOT, [{ ...note('Old.md'), id: 'p' }, note('Notes/Plan.md')], 'acct')
+    void store.adopt(ROOT, [], 'acct')
+    void store.adopt(ROOT, [{ ...note('Old.md'), id: 'p' }, note('Notes/Plan.md')], 'acct')
     expect(store.of(ROOT)).toEqual([{ ...note('Notes/Plan.md'), id: 'p' }])
   })
   test('a list written here is not moved, only given ids', () => {
@@ -285,19 +269,16 @@ describe('a bookmark found by the id of what it points at (#1068)', () => {
   })
 })
 describe("the account's list meeting one it has not heard yet", () => {
-  test('keeps what was kept here while its push is on its way, and asks to send it', () => {
+  test('keeps what was kept here in its place, and what is moved here while another device adds one', () => {
+    const [mail, news] = [note('Mail.url'), note('News.url')]
     const kept = store()
-    expect(kept.adopt('/Notes', [], 'acct')).toBeNull()
-    kept.toggleAll([note('Mail.url'), note('News.url')])
-    expect(kept.adopt('/Notes', [], 'acct')).toEqual([note('Mail.url'), note('News.url')])
-    expect(kept.list).toEqual([note('Mail.url'), note('News.url')])
-  })
-  test("takes the account's word once it has heard the list as it is", () => {
-    const kept = store()
-    kept.adopt('/Notes', [], 'acct')
-    kept.toggle(note('Mail.url'))
-    kept.said('/Notes', true, [note('Mail.url')])
-    expect(kept.adopt('/Notes', [], 'acct')).toBeNull()
-    expect(kept.list).toEqual([])
+    void kept.adopt('/Notes', [], 'acct')
+    kept.toggleAll([mail, news])
+    void kept.adopt('/Notes', [], 'acct')
+    expect(kept.list).toEqual([mail, news])
+    void kept.adopt('/Notes', [mail, news], 'acct')
+    kept.move(1, 0)
+    void kept.adopt('/Notes', [mail, news, search('tea')], 'acct')
+    expect(kept.list).toEqual([news, mail, search('tea')])
   })
 })

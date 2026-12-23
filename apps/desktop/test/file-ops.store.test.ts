@@ -269,7 +269,7 @@ test('what moves into another space takes along all the app keeps of it, and to 
   await holding({ 'Work/Old.md': '', 'Lost.md': '' }, HOME, '/elsewhere', 'Work/Deep')
   holdSpaces(NOTES, { id: 'h', name: 'Home', root: HOME })
   const { archive, excluded, folderIcons, arranged, bookmarks } = workspace
-  await archive.change(ROOT, ['Work/Old.md', 'Idea.md'], [])
+  archive.change(ROOT, ['Work/Old.md', 'Idea.md'], [])
   for (const path of ['Work', 'Idea.md', 'Plan.md', 'Lost.md']) excluded.toggle(at(path))
   folderIcons.set(at('Work'), 'star', 'red')
   folderIcons.set(at('Work/Deep'), 'moon')

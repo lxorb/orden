@@ -1,5 +1,7 @@
-import { insideItsSpace, movedTo, relativeTo, samePath, within, isString, SharedBySpace } from '../../platform/src/api'
+import { insideItsSpace, isString, listTurned, movedTo, relativeTo, samePath, within } from '../../platform/src/api'
 import { carried, moving } from '../../file-ops/src/api'
+import type { Calls, Said } from './pushing'
+import { SharedBySpace } from './shared'
 
 const STORAGE_KEY = 'orden:excluded'
 export const MOST_EXCLUDED = 200
@@ -34,8 +36,8 @@ export class Excluded extends SharedBySpace<Paths> {
       (one) => ({ paths: excludedPaths(one.paths) }),
       { paths: [] },
       {
-        fold: (theirs, mine) => ({
-          paths: [...theirs.paths, ...mine.paths.filter((one) => !theirs.paths.includes(one))],
+        fold: (theirs, mine, _, base) => ({
+          paths: excludedPaths(listTurned(mine.paths, base?.paths ?? [], theirs.paths, JSON.stringify)),
         }),
         same: (one, other) =>
           one.paths.length === other.paths.length && one.paths.every((path, at) => path === other.paths[at]),
@@ -101,16 +103,12 @@ export class Excluded extends SharedBySpace<Paths> {
     this.mine(root, ({ paths }) => ({ paths: paths.filter((one) => !under(one, at, root)) }))
   }
   adopt(root: string, theirs: unknown, accountId: string, readOnly = false) {
-    if (this.meets(root, { paths: excludedPaths(theirs) }, accountId, readOnly)) void this.offer(root)
+    void this.meets(root, { excluded: theirs }, accountId, readOnly)
   }
-  protected async push(root: string) {
-    const { push } = await import('./pushing')
-    const paths = this.of(root)
-    await push(
-      root,
-      (api, token, spaceId) => api.saveExcluded(token, spaceId, paths),
-      () => this.landed(root, { paths }),
-      (answer) => paths.every((one) => answer.excluded.includes(one)),
-    )
+  protected heard(_root: string, { excluded }: Said) {
+    return { paths: excludedPaths(excluded) }
+  }
+  protected send(calls: Calls, token: string, spaceId: string, { paths }: Paths, was: Said) {
+    return calls.saveExcluded(token, spaceId, paths, was)
   }
 }

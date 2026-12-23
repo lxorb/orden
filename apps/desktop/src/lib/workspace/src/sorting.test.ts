@@ -1,18 +1,20 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
+import { serveSyncStore } from '../../../../test/sync-store'
 
-const sent = vi.hoisted(() => [] as { root: string; sort: string }[])
-vi.mock('../../space-kept/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../space-kept/src/api')>()),
-  push: async (
-    root: string,
-    save: (api: { saveSort: (t: string, id: string, sort: string) => unknown }, token: string, id: string) => unknown,
-  ) => {
-    await save({ saveSort: (_t, _id, sort) => sent.push({ root, sort }) }, 'token', 'space')
+const sent = vi.hoisted(() => [] as string[])
+vi.mock('../../accounts/src/api', () => ({
+  account: { token: 'token', spaces: [], loadSpaces: () => Promise.resolve() },
+  api: {
+    saveSort: (_token: string, _id: string, sort: string) => {
+      sent.push(sort)
+      return Promise.resolve({ sort })
+    },
   },
 }))
 const store = memoryStorage()
 vi.stubGlobal('localStorage', store)
+serveSyncStore({ remoteIdFor: () => 'remote' })
 const { SpaceSorting, SORT_KEY: STORAGE_KEY } = await import('../../tree/src/api')
 const ROOT = '/spaces/Notes'
 const made = () => new SpaceSorting()
@@ -27,10 +29,15 @@ describe('the order a space is read in', () => {
   })
   test('settled into arranged by hand, is kept here and sent to the account at once', async () => {
     const sorting = made()
+    sorting.adopt(ROOT, 'name', 'account')
     sorting.settle(ROOT)
     expect(modeOf(sorting, ROOT)).toBe('manual')
-    await vi.waitFor(() => expect(sent).toEqual([{ root: ROOT, sort: 'manual' }]))
+    await vi.waitFor(() => expect(sent).toEqual(['manual']))
     expect(modeOf(made(), ROOT)).toBe('manual')
+    sorting.adopt(ROOT, 'manual', 'account')
+    sorting.adopt(ROOT, 'modified-desc', 'account')
+    expect(modeOf(sorting, ROOT)).toBe('modified-desc')
+    expect(sent).toEqual(['manual'])
   })
   test('what this machine chose before is taken over once, from where it kept it', () => {
     store.setItem('orden:list-order', JSON.stringify({ [ROOT]: 'modified-desc', '/other': 'sideways' }))
@@ -46,7 +53,7 @@ describe('the order a space is read in', () => {
     const sorting = made()
     sorting.adopt(ROOT, 'name', 'account')
     expect(modeOf(sorting, ROOT)).toBe('manual')
-    await vi.waitFor(() => expect(sent).toEqual([{ root: ROOT, sort: 'manual' }]))
+    await vi.waitFor(() => expect(sent).toEqual(['manual']))
   })
   test('meets an account that has one: the account’s is taken, from then on', () => {
     const sorting = made()
@@ -80,7 +87,7 @@ describe('a choice the account has not heard yet', () => {
     sorting.adopt(ROOT, 'name', 'account')
     expect(modeOf(sorting, ROOT)).toBe('manual')
     await vi.waitFor(() => expect(sent.length).toBeGreaterThan(0))
-    expect(sent.every((one) => one.sort === 'manual')).toBe(true)
+    expect(sent.every((one) => one === 'manual')).toBe(true)
   })
 })
 describe('an account whose listing says nothing of the order', () => {
@@ -93,6 +100,6 @@ describe('an account whose listing says nothing of the order', () => {
     expect(sent).toEqual([])
     sorting.adopt(ROOT, 'name', 'account')
     expect(modeOf(sorting, ROOT)).toBe('manual')
-    await vi.waitFor(() => expect(sent).toEqual([{ root: ROOT, sort: 'manual' }]))
+    await vi.waitFor(() => expect(sent).toEqual(['manual']))
   })
 })

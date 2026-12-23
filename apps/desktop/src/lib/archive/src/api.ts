@@ -9,7 +9,7 @@ export const unarchive = async (path: string): Promise<void> => {
   await (await import('./archiving')).unarchive(path)
 }
 export const archiveAgain = async (action: Archiving): Promise<void> => {
-  await (await import('./archiving')).archiveAgain(action)
+  ;(await import('./archiving')).archiveAgain(action)
 }
 export const showArchive = async (path: string | null = null): Promise<void> => {
   ;(await import('./archive-list.svelte')).archiveList.show(path)

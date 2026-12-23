@@ -1,4 +1,5 @@
-import { push } from '../../space-kept/src/api'
+import { turned } from '@orden/contracts'
+import { type Calls, type Said, SharedBySpace } from '../../space-kept/src/api'
 import {
   insideItsSpace,
   nameOf,
@@ -7,7 +8,6 @@ import {
   isRecord,
   isString,
   recordOf,
-  SharedBySpace,
   stored,
   without,
 } from '../../platform/src/api'
@@ -77,7 +77,10 @@ export interface Positioned {
     names: readonly string[],
   ): { drawn: readonly string[]; done: Promise<unknown> } | null
 }
-export class Arranged extends SharedBySpace<{ folders: Folders }> {
+interface Lists {
+  folders: Folders
+}
+export class Arranged extends SharedBySpace<Lists> {
   private showing = $state.raw<Showing | null>(null)
   private positioned: Positioned | null = null
   private placings = $state(0)
@@ -88,7 +91,9 @@ export class Arranged extends SharedBySpace<{ folders: Folders }> {
       (one) => ({ folders: arrangedMap(one.folders) }),
       { folders: {} },
       {
-        fold: (theirs, mine) => ({ folders: { ...theirs.folders, ...mine.folders } }),
+        fold: (theirs, mine, _, base) => ({
+          folders: arrangedMap(turned(mine.folders, base?.folders ?? {}, theirs.folders)),
+        }),
         same: (one, other) => sameFolders(one.folders, other.folders),
       },
       { sending: SETTLING },
@@ -215,17 +220,14 @@ export class Arranged extends SharedBySpace<{ folders: Folders }> {
     if (!at) return
     this.mine(root, ({ folders }) => ({ folders: listing(keysOutside(at, folders, root), at, null) }))
   }
-  async adopt(root: string, theirs: unknown, accountId: string, readOnly = false): Promise<void> {
-    if (this.meets(root, { folders: arrangedMap(theirs) }, accountId, readOnly)) await this.offer(root)
+  adopt(root: string, theirs: unknown, accountId: string, readOnly = false): Promise<void> {
+    return this.meets(root, { arranged: theirs }, accountId, readOnly)
   }
-  protected push(root: string): Promise<void> {
-    const folders = this.of(root)
-    return push(
-      root,
-      (api, token, spaceId) => api.saveArranged(token, spaceId, folders),
-      () => this.landed(root, { folders }),
-      (answer) => isRecord(answer) && sameFolders(folders, arrangedMap(answer.arranged)),
-    )
+  protected heard(_root: string, { arranged }: Said) {
+    return { folders: arrangedMap(arranged) }
+  }
+  protected send(calls: Calls, token: string, spaceId: string, { folders }: Lists, was: Said) {
+    return calls.saveArranged(token, spaceId, folders, was)
   }
 }
 function listing(folders: Folders, was: string, now: string | null): Folders {
@@ -281,15 +283,12 @@ export class SpaceSorting extends SharedBySpace<{ mode: FormerMode }> {
     this.mine(root, () => ({ mode: 'manual' }))
   }
   adopt(root: string, theirs: unknown, accountId: string, readOnly = false) {
-    if (theirs !== undefined && this.meets(root, { mode: modeOf(theirs) }, accountId, readOnly)) void this.offer(root)
+    if (theirs !== undefined) void this.meets(root, { sort: theirs }, accountId, readOnly)
   }
-  protected push(root: string): Promise<void> {
-    const mode = this.formerOf(root)
-    return push(
-      root,
-      (api, token, spaceId) => api.saveSort(token, spaceId, mode),
-      () => this.landed(root, { mode }),
-      (answer) => isRecord(answer) && answer.sort === mode,
-    )
+  protected heard(_root: string, { sort }: Said) {
+    return { mode: modeOf(sort) }
+  }
+  protected send(calls: Calls, token: string, spaceId: string, { mode }: { mode: FormerMode }) {
+    return calls.saveSort(token, spaceId, mode)
   }
 }

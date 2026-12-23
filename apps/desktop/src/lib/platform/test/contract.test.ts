@@ -35,7 +35,6 @@ import {
   secrets,
   sha256,
   Shared,
-  SharedBySpace,
   shownName,
   spaceOf,
   stands,
@@ -266,7 +265,6 @@ describe('what this machine keeps', () => {
     expectTypeOf<keyof Kept<string[]>>().toEqualTypeOf<'value' | 'now' | 'reread' | 'change'>()
     expectTypeOf<Pick<Kept<number>, 'value'>>().toEqualTypeOf<{ readonly value: number }>()
     expectTypeOf<keyof KeptBySpace<Folded>>().toEqualTypeOf<'spaceMoved' | 'forget'>()
-    expectTypeOf<keyof SharedBySpace<object>>().toEqualTypeOf<'spaceMoved' | 'forget'>()
   })
   test('what a write takes up from another window is heard once, and a change inside a change is refused', () => {
     const heard = vi.fn()
@@ -283,51 +281,6 @@ describe('what this machine keeps', () => {
       })
     expect(inside).toThrow('list was changed inside a change of it')
     expect(stored('list')).toEqual(['theirs', 'mine', 'inner'])
-  })
-  test('a store by space makes each change on the space storage holds, and tells what changed', async () => {
-    const pushed: string[] = []
-    const changed = vi.fn()
-    class Names extends SharedBySpace<{ names: string[] }> {
-      constructor() {
-        super(
-          'names',
-          (one) => ({ names: stringList(one.names) ?? [] }),
-          { names: [] },
-          {
-            fold: (theirs, mine) => ({ names: [...theirs.names, ...mine.names] }),
-            same: (one, other) => one.names.join() === other.names.join(),
-          },
-          { changed },
-        )
-      }
-      of = (root: string) => this.held(root).names
-      add = (root: string, name: string) => this.mine(root, ({ names }) => ({ names: [...new Set([...names, name])] }))
-      adopt = (root: string, names: string[], account: string) => this.meets(root, { names }, account)
-      sent = (root: string, names: string[]) => this.landed(root, { names })
-      protected push(root: string) {
-        pushed.push(root)
-        return Promise.resolve()
-      }
-    }
-    const [here, there] = [new Names(), new Names()]
-    here.add('/a', 'one')
-    there.add('/a', 'two')
-    expect(stored('names')).toEqual({ '/a': { names: ['one', 'two'], account: null, sent: false } })
-    expect([pushed, changed.mock.calls.length]).toEqual([['/a', '/a'], 3])
-    there.add('/a', 'two')
-    expect([pushed.length, changed.mock.calls.length]).toEqual([2, 3])
-    expect(here.adopt('/a', ['three'], 'me')).toBe(true)
-    expect(here.of('/a')).toEqual(['three', 'one', 'two'])
-    here.sent('/a', ['three'])
-    expect(stored('names')).toEqual({ '/a': { names: ['three', 'one', 'two'], account: 'me', sent: false } })
-    here.sent('/a', ['three', 'one', 'two'])
-    expect(there.adopt('/a', ['four'], 'me')).toBe(false)
-    expect(there.of('/a')).toEqual(['four'])
-    here.spaceMoved('/a', '/b')
-    there.add('/b', 'five')
-    expect(stored('names')).toEqual({ '/b': { names: ['four', 'five'], account: 'me', sent: false } })
-    here.forget('/b')
-    expect(stored('names')).toEqual({})
   })
   test('without storage nothing is kept and nothing throws', () => {
     vi.stubGlobal('localStorage', undefined)
