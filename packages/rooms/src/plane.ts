@@ -279,6 +279,15 @@ function extrasOf(doc: Y.Doc, previous?: Canvas) {
   const mine = previous?.extras
   return text !== undefined && holdsExtras(mine) && extrasText(mine) === text ? mine : extrasRead(text)
 }
+function goneIn(doc: Y.Doc, ids: Iterable<string>): Record<string, number> {
+  const [plane, buried] = [planeOf(doc), buriedOf(doc)]
+  const out: Record<string, number> = {}
+  for (const id of ids) {
+    const when = buried.get(id)
+    if (typeof when === 'number' && !plane.has(id)) out[id] = when
+  }
+  return out
+}
 function inkChanged(doc: Y.Doc, previous: Canvas, changed: ReadonlySet<string>): Canvas | null {
   if (changed.size * 8 > previous.ink.length) return null
   const plane = planeOf(doc)
@@ -322,13 +331,10 @@ function inkChanged(doc: Y.Doc, previous: Canvas, changed: ReadonlySet<string>):
     return out
   }
   const moved = kept(previous.moved)
-  const gone = kept(previous.gone)
-  const buried = buriedOf(doc)
+  const gone = { ...kept(previous.gone), ...goneIn(doc, changed) }
   for (const id of changed) {
     const shifted = plane.get(id)?.get(MOVED)
     if (typeof shifted === 'number') moved[id] = shifted
-    const when = buried.get(id)
-    if (typeof when === 'number') gone[id] = when
   }
   return canvasOf(doc, previous, { nodes: previous.nodes, edges: previous.edges, ink, at, gone }, moved)
 }
@@ -383,8 +389,7 @@ export function readPlane(doc: Y.Doc, previous?: Canvas, changed?: ReadonlySet<s
   }
   edges.sort(stacked)
   ink.sort(stacked)
-  const gone: Record<string, number> = {}
-  for (const [id, when] of buriedOf(doc)) if (typeof when === 'number') gone[id] = when
+  const gone = goneIn(doc, buriedOf(doc).keys())
   const bare = <T extends Thing>(list: Placed<T>[]) => list.map((one) => one.thing)
   return canvasOf(doc, previous, { nodes: bare(nodes), edges: bare(edges), ink: bare(ink), at, gone }, moved)
 }

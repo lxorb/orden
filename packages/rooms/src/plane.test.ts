@@ -13,6 +13,7 @@ import { merged } from '@orden/markdown/canvas-merge'
 import { stamped } from '@orden/markdown/canvas-stamp'
 import { buriedOf, EXTRAS, planeIsEmpty, planeOf, pushPlane, readPlane, seedExtras, seedPlane } from './plane'
 
+type Step = (canvas: Canvas, side: string) => Canvas
 class Device {
   readonly doc = new Y.Doc()
   canvas: Canvas = emptyCanvas()
@@ -119,19 +120,6 @@ describe('a canvas as a room holds it', () => {
   })
 })
 describe('two devices on one plane', () => {
-  test('edits to different objects never conflict', () => {
-    const one = new Device()
-    const two = new Device()
-    one.edit(withNodes(emptyCanvas(), [card('a'), card('b')]))
-    carry(one, two)
-    one.edit(withNodes(one.canvas, [{ ...card('a'), x: 100 }, card('b')]), 2000)
-    two.edit(withNodes(two.canvas, [card('a'), { ...card('b'), y: 200 }]), 2000)
-    both(one, two)
-    for (const device of [one, two]) {
-      expect(device.canvas.nodes.find((node) => node.id === 'a')?.x).toBe(100)
-      expect(device.canvas.nodes.find((node) => node.id === 'b')?.y).toBe(200)
-    }
-  })
   test('edits to the same object resolve one field at a time', () => {
     const one = new Device()
     const two = new Device()
@@ -161,18 +149,6 @@ describe('two devices on one plane', () => {
     }
     expect(writeCanvas(one.canvas)).toBe(writeCanvas(two.canvas))
   })
-  test('two strokes drawn at the same moment are both kept, in the same order', () => {
-    const one = new Device()
-    const two = new Device()
-    one.edit(withInk(emptyCanvas(), [stroke('base')]))
-    carry(one, two)
-    one.edit(withInk(one.canvas, [...one.canvas.ink, stroke('mine', 5, '2')]), 2000)
-    two.edit(withInk(two.canvas, [...two.canvas.ink, stroke('yours', 5, '3')]), 2000)
-    both(one, two)
-    expect(one.canvas.ink.map((held) => held.id)).toEqual(two.canvas.ink.map((held) => held.id))
-    expect(new Set(one.canvas.ink.map((held) => held.id))).toEqual(new Set(['base', 'mine', 'yours']))
-    expect(one.canvas.ink[0]?.id).toBe('base')
-  })
   test('a stroke crossing to the other device keeps every point', () => {
     const one = new Device()
     const two = new Device()
@@ -182,52 +158,69 @@ describe('two devices on one plane', () => {
     expect(held?.points).toHaveLength(300)
     expect(held?.points[299]).toMatchObject({ x: 299 * 3, t: 299 * 8 })
   })
-  test('a delete travels, and stays deleted', () => {
-    const one = new Device()
-    const two = new Device()
-    one.edit(withNodes(emptyCanvas(), [card('a'), card('b')]))
-    carry(one, two)
-    one.edit(withNodes(one.canvas, [card('b')]), 2000)
-    carry(one, two)
-    expect(two.canvas.nodes.map((node) => node.id)).toEqual(['b'])
-    expect(two.canvas.gone.a).toBe(2000)
-  })
-  test('a card put back after a delete loses its tombstone', () => {
-    const one = new Device()
-    one.edit(withNodes(emptyCanvas(), [card('a')]))
-    one.edit(withNodes(one.canvas, []), 2000)
-    expect(buriedOf(one.doc).get('a')).toBe(2000)
-    one.edit(withNodes(one.canvas, [card('a')]), 3000)
-    expect(buriedOf(one.doc).get('a')).toBeUndefined()
-    expect(one.canvas.nodes.map((node) => node.id)).toEqual(['a'])
-  })
-  test('a device that was away merges what it drew without losing either drawing', () => {
-    const one = new Device()
-    const two = new Device()
-    one.edit(withInk(emptyCanvas(), [stroke('shared')]))
-    carry(one, two)
-    one.edit(withInk(one.canvas, [...one.canvas.ink, stroke('while-away-one')]), 2000)
-    two.edit(withInk(two.canvas, [...two.canvas.ink, stroke('while-away-two')]), 2100)
-    both(one, two)
-    for (const device of [one, two]) {
-      expect(new Set(device.canvas.ink.map((held) => held.id))).toEqual(
-        new Set(['shared', 'while-away-one', 'while-away-two']),
+  test('after any two edits on each they show one canvas, with every new thing, every word in a card that stands, and no mark of a deletion on what is there', () => {
+    const base = new Device()
+    const first = withInk(withNodes(emptyCanvas(), [card('a'), card('b')]), [stroke('i')])
+    base.edit({ ...first, edges: [{ id: 'e', fromNode: 'a', toNode: 'b' }] })
+    const began = Y.encodeStateAsUpdate(base.doc)
+    const onA =
+      (fields: (side: string) => Partial<CanvasNode>): Step =>
+      (canvas, side) =>
+        withNodes(
+          canvas,
+          canvas.nodes.map((one) => (one.id === 'a' ? ({ ...one, ...fields(side) } as CanvasNode) : one)),
+        )
+    const others = (canvas: Canvas) => canvas.nodes.filter((one) => one.id !== 'a')
+    const deletion: Step = (canvas) => ({ ...withNodes(canvas, others(canvas)), edges: [] })
+    const steps: Step[] = [
+      (canvas) => canvas,
+      onA((side) => (side === 'left' ? { x: 5 } : { color: '4' })),
+      onA((side) => ({ text: `a ${side}` })),
+      deletion,
+      (canvas) => withNodes(canvas, [...others(canvas), card('a')]),
+      (canvas) => withNodes(canvas, [...canvas.nodes].reverse()),
+      (canvas, side) => withNodes(canvas, [...canvas.nodes.filter((one) => one.id !== side), card(side, 0, 0, 'new')]),
+      (canvas, side) =>
+        withInk(canvas, [...canvas.ink.filter((one) => one.id !== `${side}-ink`), stroke(`${side}-ink`)]),
+      (canvas) => withInk(canvas, canvas.ink.slice(1)),
+    ]
+    const edited = (side: string) =>
+      steps.flatMap((step) =>
+        steps.map((then) => {
+          const device = new Device()
+          Y.applyUpdate(device.doc, began, 'room')
+          device.edit(step(device.canvas, side), side === 'left' ? 2000 : 2001)
+          device.edit(then(device.canvas, side), side === 'left' ? 3000 : 3001)
+          const { canvas, doc } = device
+          return { canvas, update: Y.encodeStateAsUpdate(doc), deleted: [step, then].includes(deletion) }
+        }),
       )
+    const ids = (canvas: Canvas) => [...canvas.nodes, ...canvas.edges, ...canvas.ink].map((one) => one.id)
+    const text = (canvas: Canvas) => canvas.nodes.map((one) => ('text' in one ? one.text : '')).join('\n')
+    const right = edited('right')
+    for (const mine of edited('left')) {
+      for (const theirs of right) {
+        const [one, two] = [new Device(), new Device()]
+        for (const update of [mine.update, theirs.update]) Y.applyUpdate(one.doc, update, 'room')
+        for (const update of [theirs.update, mine.update]) Y.applyUpdate(two.doc, update, 'room')
+        const shown = writeCanvas(one.canvas)
+        expect(writeCanvas(two.canvas)).toBe(shown)
+        one.reread()
+        expect(writeCanvas(one.canvas)).toBe(shown)
+        const there = ids(one.canvas)
+        expect(Object.keys(one.canvas.gone).filter((id) => there.includes(id))).toEqual([])
+        const [left, other] = [ids(mine.canvas), ids(theirs.canvas)]
+        for (const id of ['left', 'left-ink']) if (left.includes(id)) expect(there).toContain(id)
+        for (const id of ['right', 'right-ink']) if (other.includes(id)) expect(there).toContain(id)
+        for (const [side, away, word] of [
+          [mine, theirs, 'left'],
+          [theirs, mine, 'right'],
+        ] as const) {
+          if (!away.deleted && text(side.canvas).includes(`a ${word}`)) expect(text(one.canvas)).toContain(word)
+        }
+      }
     }
-  })
-  test('a plane read afresh is the plane read a change at a time', () => {
-    const one = new Device()
-    const two = new Device()
-    one.edit(withNodes(emptyCanvas(), [card('a'), card('b')]))
-    carry(one, two)
-    one.edit(withInk(withNodes(one.canvas, [card('a'), card('b'), card('c')]), [stroke('i')]), 2000)
-    carry(one, two)
-    one.edit(withNodes(one.canvas, [card('a'), card('c')]), 3000)
-    carry(one, two)
-    const followed = writeCanvas(two.canvas)
-    two.reread()
-    expect(writeCanvas(two.canvas)).toBe(followed)
-  })
+  }, 60_000)
   test('an object the room did not touch comes back as the very same object', () => {
     const one = new Device()
     const two = new Device()
