@@ -65,7 +65,11 @@ export function unawaited(sent: Promise<unknown>): void {
 }
 export function whenPortProvided<Name extends PortName>(name: Name, use: (port: PortMap[Name]) => void): void {
   if (portProvided(name)) use(needPort(name))
-  else waiting.set(name, [...(waiting.get(name) ?? []), () => use(needPort(name))])
+  else {
+    const uses = waiting.get(name) ?? []
+    uses.push(() => use(needPort(name)))
+    waiting.set(name, uses)
+  }
 }
 const heldEdits = new Set<() => void>()
 export function holdEdits(flush: () => void): () => void {

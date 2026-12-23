@@ -5,9 +5,9 @@ import {
   type Category,
   type Grant,
   type Minted,
-  type Scope,
   type SiteRule,
 } from '../../../agent-protocol/src/api'
+import { ALL_SCOPES } from './grant'
 
 export interface AgentsCrate {
   read(): Promise<Grant[]>
@@ -52,31 +52,6 @@ export function readHeard(value: unknown): Heard | null {
     thread: typeof thread === 'string' ? thread : null,
   }
 }
-const SCOPES: readonly Scope[] = [
-  'context',
-  'notes.read',
-  'notes.write',
-  'chats.read',
-  'chats.write',
-  'tree',
-  'workspace',
-  'workspace.focus',
-  'browser',
-  'browser.reader',
-  'browser.script',
-  'browser.network',
-  'browser.storage',
-  'settings',
-  'terminal',
-  'files',
-  'processes',
-  'network',
-  'clipboard',
-  'ask',
-  'editor',
-  'time',
-  'agents',
-]
 const CATEGORIES: readonly Category[] = [
   'paying',
   'sending',
@@ -104,7 +79,7 @@ export function readGrant(value: unknown): Grant | null {
     id,
     name,
     client,
-    scopes: strings(value.scopes).flatMap((one) => known(SCOPES, one) ?? []),
+    scopes: strings(value.scopes).flatMap((one) => known(ALL_SCOPES, one) ?? []),
     spaces: value.spaces === 'all' ? 'all' : strings(value.spaces),
     sites: Object.fromEntries(
       Object.entries(isRecord(sites) ? sites : {}).flatMap(([site, rule]) => {

@@ -9,7 +9,7 @@ export function lateParts<Key, Part extends object>() {
     return loaded.get(key)
   }
   return {
-    register(key: Key, one: () => Promise<Part>): () => void {
+    register: (key: Key, one: () => Promise<Part>): (() => void) => {
       loads.set(key, one)
       loaded.delete(key)
       return () => {
@@ -21,7 +21,9 @@ export function lateParts<Key, Part extends object>() {
     keys: () => [...loads.keys()],
     now: (key: Key): Part | undefined => loaded.get(key),
     load,
-    loadAll: async (): Promise<void> => void (await Promise.all([...loads.keys()].map(load))),
+    loadAll: async (): Promise<void> => {
+      await Promise.all([...loads.keys()].map(load))
+    },
   }
 }
 export function whenLoaded<T>(
