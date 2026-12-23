@@ -6,10 +6,11 @@ use serde_json::Value;
 use tauri::Webview;
 
 use super::cookies::{self, ends, now};
-use super::isolated::{self, quoted};
 use super::restore_view::Hidden;
-use super::{DUMP, RESTORE};
+use super::PATIENCE;
 
+const DUMP: &str = include_str!("scripts/dump.js");
+const RESTORE: &str = include_str!("scripts/restore.js");
 const DATABASE_MOST: u64 = 16 * 1024 * 1024;
 #[derive(Deserialize)]
 struct Listed {
@@ -68,10 +69,9 @@ async fn copied(
     origin: &str,
     fresh: bool,
 ) -> Result<(), String> {
-    let listing = quoted(r#"{"session":false}"#)?;
-    let list = format!("ordenDump('list', {listing})");
+    let list = r#"{"session":false}"#;
     global.visit(origin).await?;
-    let there: Listed = parsed(&isolated::run(global.view(), DUMP, &list).await?)?;
+    let there: Listed = parsed(&dump(global, "list", list).await?)?;
     if there.origin != origin {
         return Err(format!("the page was on {} rather than {origin}", there.origin));
     }
@@ -81,14 +81,12 @@ async fn copied(
         return Ok(());
     }
     old.visit(origin).await?;
-    let here: Listed = parsed(&isolated::run(old.view(), DUMP, &list).await?)?;
+    let here: Listed = parsed(&dump(old, "list", list).await?)?;
     let local = here.local.unwrap_or_default();
     let mut databases = Vec::new();
     for listing in &here.databases {
         let args = serde_json::json!({ "name": listing.name, "most": DATABASE_MOST }).to_string();
-        let text =
-            isolated::run(old.view(), DUMP, &format!("ordenDump('database', {})", quoted(&args)?))
-                .await?;
+        let text = dump(old, "database", &args).await?;
         let dumped: Dumped<'_> = parsed(&text)?;
         if let (None, Some(db)) = (dumped.skip, dumped.db) {
             databases.push(db.get().to_owned());
@@ -96,22 +94,26 @@ async fn copied(
     }
     if !local.is_empty() {
         let items = serde_json::to_string(&local).map_err(|error| error.to_string())?;
-        isolated::run(
-            global.view(),
-            RESTORE,
-            &format!("ordenRestore('local', {})", quoted(&items)?),
-        )
-        .await?;
+        restore(global, "local", &items).await?;
     }
     for database in &databases {
-        isolated::run(
-            global.view(),
-            RESTORE,
-            &format!("ordenRestore('database', {})", quoted(database)?),
-        )
-        .await?;
+        restore(global, "database", database).await?;
     }
     Ok(())
+}
+async fn dump(from: &Hidden, what: &str, args: &str) -> Result<String, String> {
+    said(from, format!("{DUMP}\n;ordenDump('{what}', {})", Value::from(args))).await
+}
+async fn restore(into: &Hidden, what: &str, args: &str) -> Result<String, String> {
+    said(into, format!("{RESTORE}\n;ordenRestore('{what}', {})", Value::from(args))).await
+}
+async fn said(page: &Hidden, expression: String) -> Result<String, String> {
+    let view = page.view().clone();
+    let said = orden_base::lane::off_the_runtime(move || {
+        crate::web_worlds::evaluated(&view, "orden-state", &expression, PATIENCE)
+    })
+    .await?;
+    said.as_str().map(str::to_owned).ok_or_else(|| "the script answered nothing".to_owned())
 }
 fn parsed<'a, T: Deserialize<'a>>(text: &'a str) -> Result<T, String> {
     serde_json::from_str(text).map_err(|error| format!("the page answered nonsense: {error}"))
