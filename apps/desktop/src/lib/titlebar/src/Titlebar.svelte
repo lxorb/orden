@@ -34,7 +34,7 @@
   const tabCount = $derived(workspace.tabsIn(workspace.panes.focusedId).length)
   const TAP = 10
   let grid = $state(false)
-  let pressed: { x: number; y: number } | null = null
+  let pressed: { x: number; y: number; tab: typeof showing } | null = null
   function turned(event: PointerEvent) {
     const from = pressed
     pressed = null
@@ -46,11 +46,10 @@
       .then((one) => one.tabSwipe())
       .then((one) => {
         if (one.turnTab(dx, dy) || Math.hypot(dx, dy) > TAP) return
-        if (on instanceof Element && on.closest('[data-renames]')) rename()
+        if (on instanceof Element && on.closest('[data-renames]')) rename(from.tab)
       })
   }
-  function rename() {
-    const tab = showing
+  function rename(tab: typeof showing) {
     if (tab)
       void phoneDoor()
         .then((one) => one.renaming())
@@ -206,7 +205,7 @@
       class="title"
       data-save-anchor
       data-turns-pages={touchTabs || undefined}
-      onpointerdown={(event) => (pressed = { x: event.clientX, y: event.clientY })}
+      onpointerdown={(event) => (pressed = { x: event.clientX, y: event.clientY, tab: showing })}
       onpointerup={turned}
       onpointercancel={() => (pressed = null)}
     >
@@ -221,7 +220,7 @@
           onkeydown={(event) => {
             if (event.key !== 'Enter' && event.key !== ' ') return
             event.preventDefault()
-            rename()
+            rename(showing)
           }}>{title}</button
         >
       {:else}
