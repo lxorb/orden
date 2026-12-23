@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { writeOwed } from '../../parting/src/api'
 
 type Row = Record<string, unknown>
@@ -153,6 +153,18 @@ describe('signing out (lxorb/orden-issues#2158)', () => {
     await wroteOffline()
     await account.signOut('deleted')
     await vi.waitFor(() => expect(world.files.has('ana')).toBe(false))
+  })
+  test('of an account that is deleted, leaves no draft of it behind, though the disk had refused the draft', async () => {
+    await signedIn('gone')
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    chats.drafts.keep(CHAT, 'private words')
+    world.full = true
+    await vi.advanceTimersByTimeAsync(1000)
+    await chats.forget(true)
+    world.full = false
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(world.files.has('gone')).toBe(false)
   })
   test('of an account that is deleted, leaves nothing of it behind, though the answer to a post comes after', async () => {
     await (await import('./api')).wakeChats()

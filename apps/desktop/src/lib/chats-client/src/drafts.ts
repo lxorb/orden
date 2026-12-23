@@ -9,7 +9,9 @@ export class Drafts {
   private readonly waiting = new Map<string, Offer>()
   private readonly offered = new Set<(offer: Offer) => void>()
   private readonly saveSoon = afterQuiet(() => void this.save(), 600)
-  constructor(private readonly cache: ChatCache) {}
+  private readonly saveAgain = afterQuiet(() => void this.save(), 30_000, 30_000)
+  private saving = Promise.resolve()
+  constructor(private cache: ChatCache | null) {}
   read(kept: readonly DraftRow[]): void {
     for (const key of [...this.texts.keys()]) if (!this.unsaved.has(key)) this.texts.delete(key)
     for (const { chat, text } of kept) if (!this.unsaved.has(chat)) this.texts.set(chat, text)
@@ -49,8 +51,13 @@ export class Drafts {
     this.waiting.delete(key)
     return offer
   }
-  async save(): Promise<void> {
-    if (!this.unsaved.size) return
+  letGo(): void {
+    this.cache = null
+    this.texts.clear()
+    this.waiting.clear()
+  }
+  save(): Promise<void> {
+    if (!this.cache || !this.unsaved.size) return this.saving
     const at = Date.now()
     const keys = [...this.unsaved]
     this.unsaved.clear()
@@ -58,10 +65,12 @@ export class Drafts {
       const text = this.texts.get(chat)
       return text === undefined ? { t: 'undraft', chat } : { t: 'draft', draft: { chat, text, at } }
     })
-    await this.cache.write(changes).catch((error: unknown) => {
+    const written = this.cache.write(changes).catch((error: unknown) => {
       for (const key of keys) this.unsaved.add(key)
-      this.saveSoon()
+      this.saveAgain()
       log('warn', `chats: a draft could not be kept: ${String(error)}`)
     })
+    this.saving = Promise.all([this.saving, written]).then(() => undefined)
+    return this.saving
   }
 }

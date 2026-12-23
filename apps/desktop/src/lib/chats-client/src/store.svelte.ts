@@ -157,6 +157,7 @@ class Store {
     const cache = this.here?.cache
     const who = this.wanted
     if (accountGone && who) {
+      this.held.get(who)?.letGo()
       this.held.delete(who)
       heldFiles.letGo((one) => one.who === who)
       unawaited(import('./voice').then((voice) => voice.dropLeft(who)))
