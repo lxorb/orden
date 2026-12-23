@@ -483,7 +483,6 @@
       if (plainOnPick) picking?.chosen.clear()
       return
     }
-    if (!workspace.tabs.some((one) => one.id === ending.tabId)) return
     event.preventDefault()
     settle(ending.tabId)
     const many = ending.ids.length > 1 ? picking : null
@@ -531,8 +530,11 @@
     event.stopPropagation()
     giveUp()
   }
+  $effect(() => {
+    if (drag.on && !carriedTab) untrack(giveUp)
+  })
   onDestroy(() => {
-    if (drag.on) unfollow()
+    if (drag.on) giveUp()
     closing?.letGo()
   })
   const widthOf = (node: HTMLElement) => parseFloat(node.style.width) || 0
