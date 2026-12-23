@@ -1,15 +1,6 @@
 import { NO_PRIORITY, type Priority } from '@orden/markdown/task-line'
 import type { Row } from '../types'
 
-export class AgentError extends Error {
-  constructor(
-    readonly code: 'bad_arguments' | 'not_found',
-    message: string,
-  ) {
-    super(message)
-    this.name = 'AgentError'
-  }
-}
 export interface TaskOut {
   at: string
   space: string

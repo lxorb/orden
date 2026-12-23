@@ -1,5 +1,5 @@
 import type { Base, Context } from '@orden/bases'
-import { AgentError, clockOf, queryBase as queried, readBase } from '@orden/bases/agent'
+import { clockOf, queryBase as queried, readBase } from '@orden/bases/agent'
 import { linkContext } from '@orden/bases/links'
 import { said, type Said } from '../../automation/src/api'
 import { insideSpace, until } from '../../platform/src/api'
@@ -13,10 +13,6 @@ export async function rowsStore() {
   const { rows } = await import('../../rows/src/api')
   await until(() => rows.ready)
   return rows
-}
-export function refused(error: unknown): never {
-  if (error instanceof AgentError) throw new Refused(error.code, error.message)
-  throw error
 }
 export async function contextOf(): Promise<Context> {
   const { account } = await import('../../accounts/src/api')
@@ -69,13 +65,9 @@ export async function queryBaseAt(
   const base = yaml === null ? (await baseToAnswer(call, place, need(args, 'path'))).base : readYaml(yaml)
   const rows = await rowsStore()
   const seenRows = rows.of(place.space.root).filter((row) => seen(insideSpace(place.space.root, row.path)))
-  try {
-    const answer = queried(base, said(args, 'view') ?? undefined, seenRows, {
-      ...(await contextOf()),
-      ...linkContext(seenRows),
-    })
-    return { answer, source: sourceOf([place]) }
-  } catch (error) {
-    refused(error)
-  }
+  const answer = queried(base, said(args, 'view') ?? undefined, seenRows, {
+    ...(await contextOf()),
+    ...linkContext(seenRows),
+  })
+  return { answer, source: sourceOf([place]) }
 }
