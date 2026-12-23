@@ -4,7 +4,7 @@ import { hang, inSight, layerHolds, placeOf, portal } from './portal'
 
 const at = { left: 100, top: 100, right: 300, bottom: 120 }
 const size = { width: 150, height: 40 }
-const room = { width: 1000, height: 800 }
+const room = { left: 8, top: 8, right: 992, bottom: 792 }
 const below = { side: 'below', gap: 6, inset: -3 } as const
 describe('where a bubble goes', () => {
   test('under the element, its start edge in from the element’s', () => {

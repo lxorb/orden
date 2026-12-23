@@ -2,7 +2,7 @@
   import { cubicOut } from 'svelte/easing'
   import { transcriberNow } from '../../ai-providers/src/api'
   import { dur, fly } from '../../platform/src/api'
-  import { layer } from '../../ui-kit/src/api'
+  import { layer, popupRoom } from '../../ui-kit/src/api'
   import { type Engine, engines, whereTo } from './engines.svelte'
   import { local } from './local.svelte'
   import { type Dictates, voice } from './voice.svelte'
@@ -12,12 +12,13 @@
   const place = $derived.by(() => {
     const at = button.getBoundingClientRect()
     const gap = 6
-    const edge = 8
+    const room = popupRoom()
+    const right = Math.min(at.right, room.right)
     return {
-      right: `${Math.max(edge, window.innerWidth - at.right)}px`,
+      right: `${window.innerWidth - right}px`,
       top: below ? `${at.bottom + gap}px` : 'auto',
       bottom: below ? 'auto' : `${window.innerHeight - at.top + gap}px`,
-      most: `${Math.max(160, at.right - edge)}px`,
+      most: `${Math.max(160, right - room.left)}px`,
     }
   })
   $effect(() =>
