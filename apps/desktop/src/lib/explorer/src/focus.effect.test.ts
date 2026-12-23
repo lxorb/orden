@@ -1,24 +1,20 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { Listing } from './commands'
 import { listing } from '../test/listing'
 import { settle } from '../../../../test/effects/settle'
 
 const BOX = '/home/me/Box'
 const disk: string[] = []
 vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../platform/src/tauri')>()),
-  invoke: (command: string, args: { paths: string[] }) => {
+  ...(await original<object>()),
+  invoke: (command: string, args: { path: string; paths: string[] }) => {
+    if (command === 'explorer_list') return Promise.resolve(listing(args.path, args.path === BOX ? disk : []))
+    if (command === 'explorer_facts') return Promise.reject(new Error('no facts here'))
+    if (command === 'explorer_peek') return Promise.resolve(new ArrayBuffer(1))
     if (command !== 'explorer_trash') return Promise.resolve([])
     for (const path of args.paths) disk.splice(disk.indexOf(path.slice(BOX.length + 1)), 1)
     return Promise.resolve(args.paths.map((path) => ({ path, back: path, at: 1 })))
   },
-}))
-vi.mock('./commands', async (original) => ({
-  ...(await original<typeof import('./commands')>()),
-  listFolder: (path: string): Promise<Listing> => Promise.resolve(listing(path, path === BOX ? disk : [])),
-  peekAt: () => Promise.resolve({ bytes: new Uint8Array(), cut: false }),
-  factsOf: () => Promise.reject(new Error('no facts here')),
 }))
 const { workspace } = await import('../../workspace/src/api')
 const { prompt } = await import('../../ui-kit/src/api')

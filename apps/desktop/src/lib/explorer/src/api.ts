@@ -1,4 +1,4 @@
-export { carry } from './changes'
+export { carry, trash } from './changes'
 export { went } from './follow'
 export { openExplorer } from './open'
 export { showInExplorer } from './reveal'

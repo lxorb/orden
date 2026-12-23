@@ -50,7 +50,7 @@ const scheduleSession = vi.fn()
 const tabs: unknown[] = []
 vi.mock('../../workspace/src/api', () => ({ workspace: { scheduleSession, tabs } }))
 const { LIST_WAIT, viewOf } = await import('./view.svelte')
-const { went } = await import('./follow')
+const { went } = await import('./api')
 const { readSpec } = await import('./spec')
 function tabWith(doc: string) {
   const tab = {

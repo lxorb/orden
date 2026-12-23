@@ -36,6 +36,7 @@ vi.mock('../../platform/src/tauri', (original) =>
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 await import('../../workspace-ports')
+const { went } = await import('./api')
 const { pins } = await import('./pins.svelte')
 const { put, renameTo, transfer } = await import('./commands')
 const { openExplorer } = await import('./open')
@@ -93,6 +94,15 @@ describe('a pinned folder follows a rename or move made in Orden', () => {
     pinned('/s/Trips')
     await workspace.fileMoved('/s', '/t', 'space')
     expect(pins.list).toEqual(['/t/Trips'])
+  })
+  test('two folders that change names, one past a third name', () => {
+    pinned('/a/one', '/a/two/in', '/a/four')
+    went([
+      { from: '/a/one', to: '/a/aside' },
+      { from: '/a/two', to: '/a/one' },
+      { from: '/a/aside', to: '/a/two' },
+    ])
+    expect(pins.list).toEqual(['/a/two', '/a/one/in', '/a/four'])
   })
   test('a pin moved onto one already pinned is kept once', async () => {
     pinned('/home/me/A', '/home/me/B')

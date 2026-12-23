@@ -28,7 +28,7 @@ const crate = {
   deleteForGood: vi.fn((): Promise<{ path: string; why: string }[]> => Promise.resolve([])),
   listFolder: vi.fn((_path: string): Promise<unknown> => Promise.reject(new Error('not a folder'))),
 }
-vi.mock('./commands', async (original) => ({ ...(await original<typeof import('./commands')>()), ...crate }))
+vi.mock('./commands', async (original) => ({ ...(await original<object>()), ...crate }))
 const recorded: unknown[] = []
 const workspace = {
   tabs: [],
