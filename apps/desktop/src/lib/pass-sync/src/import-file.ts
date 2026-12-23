@@ -1,3 +1,4 @@
+import { joined } from '@orden/pass/bytes'
 import { isSealedExport, openExport } from '@orden/pass/export'
 import { type Imported, importFile, needsZip, type SourceId } from '@orden/pass/import/index'
 
@@ -29,15 +30,7 @@ function unpacked(stream: Unpacking, room: number): Promise<Uint8Array> {
         chunks.push(chunk)
       })
       .on('error', reject)
-      .on('end', () => {
-        const body = new Uint8Array(size)
-        let at = 0
-        for (const chunk of chunks) {
-          body.set(chunk, at)
-          at += chunk.length
-        }
-        resolve(body)
-      })
+      .on('end', () => resolve(joined(...chunks)))
       .resume()
   })
 }

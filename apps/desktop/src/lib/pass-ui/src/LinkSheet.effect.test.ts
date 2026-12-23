@@ -28,7 +28,7 @@ vi.mock('../../accounts/src/api', async (real) => ({
   account: fake.account,
 }))
 vi.mock('../../pass-sync/src/api', async () => ({
-  ...(await import('../../pass-sync/src/link-words')),
+  ...(await import('../../pass-sync/src/words')),
   ...(await import('../../pass-sync/src/share-rules')),
   ...(await import('../../pass-sync/src/icons')),
   pass: fake.pass,

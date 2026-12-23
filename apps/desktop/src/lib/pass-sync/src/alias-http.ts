@@ -1,3 +1,4 @@
+import { isFields, jsonIn, recordIn, type Fields } from '@orden/pass/shape'
 import type { AliasProvider } from '@orden/pass/types'
 
 export type AliasService = Exclude<AliasProvider, 'manual'>
@@ -57,13 +58,12 @@ export class AliasRefused extends Error {
     this.name = 'AliasRefused'
   }
 }
-export type Fields = Record<string, unknown>
 export function unreadable(): Error {
   return new Error('pass: unreadable alias answer')
 }
 export function fieldsOf(value: unknown): Fields {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw unreadable()
-  return value as Fields
+  if (!isFields(value)) throw unreadable()
+  return value
 }
 export function listOf(value: unknown): unknown[] {
   if (!Array.isArray(value)) throw unreadable()
@@ -83,22 +83,13 @@ export function countOf(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0
 }
 function said(body: unknown, status: number): string {
-  if (typeof body === 'object' && body !== null) {
-    const { error, message } = body as Fields
-    if (typeof error === 'string' && error !== '') return error
-    if (typeof message === 'string' && message !== '') return message
-  }
-  return `the alias service refused (${String(status)})`
+  const { error, message } = recordIn(body) ?? {}
+  const words = [error, message].find((one) => typeof one === 'string' && one !== '') as string | undefined
+  return words ?? `the alias service refused (${String(status)})`
 }
 export async function answerOf(fetcher: AliasFetcher, url: string, init: RequestInit): Promise<unknown> {
   const response = await fetcher(url, init)
-  const text = await response.text()
-  let body: unknown
-  try {
-    body = text === '' ? null : JSON.parse(text)
-  } catch {
-    body = null
-  }
+  const body = jsonIn(await response.text())
   if (!response.ok) throw new AliasRefused(response.status, said(body, response.status))
   return body
 }

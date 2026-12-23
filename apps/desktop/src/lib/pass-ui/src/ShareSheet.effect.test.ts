@@ -40,11 +40,10 @@ vi.mock('../../accounts/src/api', async (real) => ({
   account: fake.account,
 }))
 vi.mock('../../pass-sync/src/api', async () => ({
-  ...(await import('../../pass-sync/src/share-words')),
+  ...(await import('../../pass-sync/src/words')),
   ...(await import('../../pass-sync/src/share-rules')),
   ...(await import('../../pass-sync/src/icons')),
   ...(await import('../../pass-sync/src/copied')),
-  ...(await import('../../pass-sync/src/strength-words')),
   emailOf: (await import('../../pass-sync/src/share')).emailOf,
   pass: fake.pass,
 }))

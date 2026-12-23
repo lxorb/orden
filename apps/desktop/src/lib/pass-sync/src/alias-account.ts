@@ -1,3 +1,4 @@
+import { jsonIn, recordIn } from '@orden/pass/shape'
 import type { AliasService } from './alias-http'
 
 export interface AliasAccount {
@@ -9,14 +10,7 @@ export interface AliasAccount {
 const SERVICES: readonly string[] = ['simplelogin', 'addy']
 const textOrNull = (value: unknown) => (typeof value === 'string' && value !== '' ? value : null)
 export function aliasAccountIn(text: string): AliasAccount | null {
-  let raw: unknown
-  try {
-    raw = JSON.parse(text)
-  } catch {
-    return null
-  }
-  if (typeof raw !== 'object' || raw === null) return null
-  const { provider, key, mailbox, suffix } = raw as Record<string, unknown>
+  const { provider, key, mailbox, suffix } = recordIn(jsonIn(text)) ?? {}
   if (typeof provider !== 'string' || !SERVICES.includes(provider)) return null
   if (typeof key !== 'string' || key === '') return null
   return {

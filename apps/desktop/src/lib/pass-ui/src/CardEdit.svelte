@@ -1,17 +1,17 @@
 <script lang="ts">
+  import { brandOf } from '@orden/pass/card'
   import { CARD_BRANDS, type Card } from '@orden/pass/types'
   import { Select } from '../../ui-controls/src/api'
   import EditCard from './EditCard.svelte'
   import EditField from './EditField.svelte'
-  import { FIELD_ICONS, brandLabel, brandOf } from '../../pass-sync/src/api'
+  import { FIELD_ICONS, brandLabel } from '../../pass-sync/src/api'
 
   /* eslint-disable prefer-const, @typescript-eslint/no-useless-default-assignment -- the content is bindable, and a $props() pattern cannot be split */
   let { content = $bindable(), oninput }: { content: Card; oninput: () => void } = $props()
   /* eslint-enable prefer-const, @typescript-eslint/no-useless-default-assignment */
   const brands = $derived(CARD_BRANDS.map((brand) => ({ value: brand, label: brandLabel(brand) })))
   function numberTyped() {
-    const guessed = brandOf(content.number)
-    if (guessed !== null) content.brand = guessed
+    if (/\d/.test(content.number)) content.brand = brandOf(content.number)
     oninput()
   }
   function expiryTyped() {
