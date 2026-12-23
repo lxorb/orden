@@ -1,6 +1,7 @@
 from __future__ import annotations
 import argparse
 import http.server
+import importlib
 import json
 import os
 import pathlib
@@ -29,14 +30,21 @@ MANIFEST = {
     "name": "Web data drive",
     "version": "1.0",
     "key": KEY,
-    "permissions": ["storage", "tabs", "alarms", "scripting"],
+    "permissions": ["storage", "tabs", "alarms", "scripting", "contextMenus"],
     "host_permissions": ["http://127.0.0.1/*"],
+    "commands": {"act": {"suggested_key": {"default": "Ctrl+Shift+K"}, "description": "Act"}},
     "action": {"default_popup": "popup.html"},
     "background": {"service_worker": "background.js"},
     "content_scripts": [{"matches": ["<all_urls>"], "js": ["mark.js"], "run_at": "document_start"}],
 }
 MARKS = f"document.documentElement.getAttribute({json.dumps(MARK)})"
 SEEN = "document.title.startsWith('{') ? document.title : null"
+ROW = "Act on this page"
+PICKED = (
+    "(() => { const rows = [...document.querySelectorAll('[role=menu] [role=menuitem]')].filter((one) => one.getClientRects().length);"
+    f" const row = rows.find((one) => one.textContent.trim() === {json.dumps(ROW)}); if (!row) return rows.length ? {{ error: rows.map((one) => one.textContent.trim()) }} : null;"
+    " row.click(); return true })()"
+)
 class Site(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_: Any) -> None:
         pass
@@ -69,15 +77,18 @@ def kept(config: pathlib.Path) -> None:
         " chrome.storage.local.set({ installs: [...(said.installs || []), why.reason] })));"
         "chrome.runtime.onInstalled.addListener(async () => { chrome.alarms.create('kept', { delayInMinutes: 600 });"
         " if (!(await chrome.scripting.getRegisteredContentScripts()).length) await chrome.scripting.registerContentScripts("
-        "[{ id: 'kept', js: ['mark.js'], matches: ['http://127.0.0.1/never-opened'], persistAcrossSessions: true }]) })",
+        "[{ id: 'kept', js: ['mark.js'], matches: ['http://127.0.0.1/never-opened'], persistAcrossSessions: true }]) });"
+        "const act = (how) => chrome.storage.local.get('acts', (said) => chrome.storage.local.set({ acts: [...(said.acts || []), how] }));"
+        "chrome.commands.onCommand.addListener(() => act('key')); chrome.contextMenus.onClicked.addListener(() => act('row'));"
+        f"chrome.runtime.onInstalled.addListener(() => chrome.contextMenus.create({{ id: 'act', title: {json.dumps(ROW)}, contexts: ['page'] }}))",
         encoding="utf-8",
     )
     (folder / "popup.html").write_text("<!doctype html><title>popup</title><body style='width:200px;height:80px'>popup<script src='popup.js'></script>", encoding="utf-8")
     (folder / "popup.js").write_text(
         "(async () => { const tabs = await chrome.tabs.query({ active: true, currentWindow: true });"
-        " const said = await chrome.storage.local.get(['last', 'installs']);"
+        " const said = await chrome.storage.local.get(['last', 'installs', 'acts']);"
         " const alarms = (await chrome.alarms.getAll()).length; const scripts = (await chrome.scripting.getRegisteredContentScripts()).length;"
-        " document.title = JSON.stringify({ tabs: (tabs || []).map((one) => one.url || ''), last: said.last || null, installs: said.installs || [], alarms, scripts }) })()",
+        " document.title = JSON.stringify({ tabs: (tabs || []).map((one) => one.url || ''), last: said.last || null, installs: said.installs || [], acts: said.acts || [], alarms, scripts }) })()",
         encoding="utf-8",
     )
     entry = {"id": ID, "store": "chrome", "version": "1.0", "enabled": True, "pinned": True}
@@ -226,6 +237,18 @@ class Drive:
             problem = self.eval(f"return JSON.stringify((await window.__TAURI_INTERNALS__.invoke('extensions_list')).find((one) => one.id === {json.dumps(ID)}) ?? null)", 40)
             self.fail(f"the popup did not show what it read: {said!r} (listed: {problem})")
         return json.loads(said)
+    def acted(self, tab: str) -> None:
+        select = importlib.import_module("web-select-drive")
+        hand = importlib.import_module("parity-keys-drive").Input()
+        self.shown(tab)
+        assert self.app is not None and self.process is not None
+        forward(self.app, self.process.pid)
+        pane = self.waited(f"(() => {{ {select.PANE % json.dumps(tab)} }})()", 20, "the page never filled its pane")
+        at = select.screen(self.eval(select.INNER), pane, pane["width"] / 2, pane["height"] / 2)
+        hand.click(*at)
+        hand.chord("Mod-Shift-k")
+        hand.click(*at, right=True)
+        self.waited(PICKED, 10, "the page's menu does not show the extension's row")
     def turned(self, verb: str, args: dict[str, Any]) -> None:
         said = self.eval(f"return await window.__TAURI_INTERNALS__.invoke({json.dumps(verb)}, {json.dumps(args)}).then(() => 'done', (error) => 'ERR ' + error)", 120)
         print(f"{verb} {args}: {said}", flush=True)
@@ -352,6 +375,11 @@ def drive(it: Drive, base: str) -> None:
             print(f"::warning::on macOS every page is an Alloy view with no tab Chromium can name, so the popup over the {name} tab sees none", flush=True)
         elif seen != [path]:
             it.fail(f"the popup over the {name} tab sees another tab as its tab: {said}")
+    it.step("the extension's shortcut and its row in the page's menu act in both web data")
+    for name, (tab, _) in tabs.items():
+        it.acted(tab)
+        if (acts := it.popup(tab).get("acts")) != ["key", "row"]:
+            it.fail(f"in the {name} web data the extension heard {acts}, not its shortcut and then its row")
     it.step("turned off, it stops in both web data")
     it.turned("extensions_set", {"id": ID, "enabled": False})
     everywhere(tabs, False, "turned off")
