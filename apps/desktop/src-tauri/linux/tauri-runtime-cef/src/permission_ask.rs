@@ -116,6 +116,10 @@ pub(crate) fn dismissed(browser: i32, prompt: u64) {
   });
 }
 
+pub(crate) fn drop_media(browser: i32) {
+  drop_where(|asked| asked.browser == browser && matches!(asked.waiting, Waiting::Media(..)));
+}
+
 pub(crate) fn drop_for_browser(browser: i32) {
   drop_where(|asked| asked.browser == browser);
 }

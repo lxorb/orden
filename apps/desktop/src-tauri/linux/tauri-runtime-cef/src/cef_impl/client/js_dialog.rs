@@ -57,6 +57,7 @@ wrap_jsdialog_handler! {
       if let Some(browser) = browser {
         let id = browser.identifier();
         crate::js_dialog::drop_where(|one, _| one == id);
+        crate::permission_ask::drop_media(id);
       }
     }
   }
