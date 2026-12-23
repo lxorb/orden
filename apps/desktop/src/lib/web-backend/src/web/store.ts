@@ -608,6 +608,18 @@ export const snapshots = {
   get: (id: number) => run<SnapshotRow | undefined>('snapshots', 'readonly', (s) => s.get(id)),
   forNote: (notePath: string) =>
     run<SnapshotRow[]>('snapshots', 'readonly', (s) => s.index('notePath').getAll(notePath)),
+  rehome: (from: string, to: string) =>
+    within(['snapshots'], 'readwrite', async (transaction) => {
+      const store = transaction.objectStore('snapshots')
+      const moved = new Set<string>()
+      for (const range of [IDBKeyRange.only(from), inside(from)]) {
+        for (const row of (await asked(store.index('notePath').getAll(range))) as SnapshotRow[]) {
+          moved.add(row.notePath)
+          store.put({ ...row, notePath: `${to}${row.notePath.slice(from.length)}` })
+        }
+      }
+      return moved.size
+    }),
   prune: (stale: (taken: number[]) => Iterable<number>) =>
     within(['snapshots'], 'readwrite', async (transaction) => {
       const store = transaction.objectStore('snapshots')
