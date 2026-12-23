@@ -127,8 +127,9 @@ export class Mirror {
     private readonly folder: InternalFolder,
     private readonly disk: WorkDisk,
   ) {}
-  private queue<T>(run: () => Promise<T>): Promise<T> {
-    const mine = this.turn.then(run, run)
+  private queue(run: () => Promise<void>): Promise<void> {
+    const next = () => (this.stopped ? undefined : run())
+    const mine = this.turn.then(next, next)
     this.turn = mine.catch((error: unknown) => {
       log('warn', `working folder ${this.disk.root}: ${String(error)}`)
     })
@@ -146,17 +147,23 @@ export class Mirror {
     )
     this.stops.push(
       this.folder.heard((changes) => {
-        void this.queue(() => this.fromStore(changes))
+        void this.queue(() => this.heard(changes, this.renamedInStore))
       }),
     )
-    const unwatch = await this.disk.watch((news) => {
-      void this.queue(() => this.fromWork(news))
-    })
-    if (this.halted()) {
-      unwatch()
-      return
+    const inWork = (one: SpaceChange): SpaceChange[] => {
+      const [path, from] = [one.path, one.kind === 'renamed' ? one.from : one.path].map((at) =>
+        within(this.disk.root, at),
+      )
+      if (!path) return []
+      return one.kind === 'renamed' ? [{ ...one, path, from: from ?? '' }] : [{ ...one, path }]
     }
-    this.stops.push(unwatch)
+    const unwatch = await this.disk.watch((news) => {
+      void this.queue(() =>
+        news.scan ? this.settle(null) : this.heard(news.changes.flatMap(inWork), this.renamedInWork),
+      )
+    })
+    if (this.halted()) unwatch()
+    else this.stops.push(unwatch)
     await this.queue(() => this.settle(null)).catch(() => undefined)
   }
   async stop(): Promise<void> {
@@ -359,42 +366,47 @@ export class Mirror {
     await (bytes ? this.disk.write(rel, bytes, over) : this.disk.remove(rel, over))
     this.record(rel, hash)
   }
-  private async fromStore(changes: readonly SpaceChange[]) {
-    if (this.stopped) return
+  private async heard(
+    changes: readonly SpaceChange[],
+    renamed: (from: string, to: string, dir: boolean) => Promise<boolean>,
+  ) {
     const touched = new Set<string>()
     for (const one of changes) {
-      if (one.kind === 'renamed' && (await this.renamedInStore(one.from, one.path, one.dir))) {
-        continue
-      }
-      for (const rel of [one.path, ...(one.kind === 'renamed' ? [one.from] : [])]) {
+      if (one.kind === 'renamed' && (await renamed(one.from, one.path, one.dir))) continue
+      const stored = one.dir ? (await this.folder.list()).map(({ path }) => path) : []
+      for (const rel of one.kind === 'renamed' ? [one.path, one.from] : [one.path]) {
         if (!carried(rel)) continue
-        this.touch(touched, rel)
-        if (one.dir) {
-          for (const { path } of await this.folder.list()) {
-            if (path.startsWith(`${rel}/`)) touched.add(path)
-          }
-        }
+        touched.add(rel)
+        for (const under of [...stored, ...Object.keys(this.seen)]) if (under.startsWith(`${rel}/`)) touched.add(under)
       }
     }
     if (touched.size) await this.settle(touched)
   }
-  private touch(touched: Set<string>, rel: string) {
-    touched.add(rel)
-    for (const seen of Object.keys(this.seen)) if (seen.startsWith(`${rel}/`)) touched.add(seen)
-  }
-  private async renamedInStore(from: string, to: string, dir: boolean): Promise<boolean> {
+  private async renamed(from: string, to: string, kept: (was: Was) => Promise<boolean>, move: () => Promise<unknown>) {
     const was = this.seen[from]
-    if (!was || !carried(from) || !carried(to) || this.seen[to]) return false
-    const there = dir ? null : await this.disk.look(from)
-    const same = typeof there === 'object' && there?.size === was.size && there.mtime === was.mtime
-    if (!dir && !same) return false
-    const moved = await this.disk.rename(from, to).then(
+    if (!was || !carried(from) || !carried(to) || this.seen[to] || !(await kept(was))) return false
+    const moved = await move().then(
       () => true,
       () => false,
     )
-    if (!moved) return false
-    this.moveSeen(from, to)
-    return true
+    if (moved) this.moveSeen(from, to)
+    return moved
+  }
+  private readonly renamedInStore = (from: string, to: string, dir: boolean) => {
+    const kept = async (was: Was) => {
+      if (dir) return true
+      const there = await this.disk.look(from)
+      return typeof there === 'object' && there?.size === was.size && there.mtime === was.mtime
+    }
+    return this.renamed(from, to, kept, () => this.disk.rename(from, to))
+  }
+  private readonly renamedInWork = (from: string, to: string) => {
+    const kept = async (was: Was) => {
+      const entry = this.folder.atNow(from)
+      const same = entry?.modified === was.modified || (!!was.hash && (await this.over(was.hash)(entry)))
+      return same && (this.folder.atNow(to) ?? entry) === entry
+    }
+    return this.renamed(from, to, kept, () => this.folder.move(from, to))
   }
   private moveSeen(from: string, to: string) {
     for (const rel of Object.keys(this.seen)) {
@@ -404,33 +416,6 @@ export class Mirror {
       if (was) this.seen[`${to}${rel.slice(from.length)}`] = was
     }
     this.saving()
-  }
-  private async fromWork(news: SpaceNews) {
-    if (this.stopped) return
-    if (news.scan) return this.settle(null)
-    const touched = new Set<string>()
-    for (const one of news.changes) {
-      const rel = within(this.disk.root, one.path)
-      if (rel === null || !rel) continue
-      if (one.kind === 'renamed') {
-        const from = within(this.disk.root, one.from)
-        if (from && (await this.renamedInWork(from, rel))) continue
-        if (from && carried(from)) touched.add(from)
-      }
-      if (!carried(rel)) continue
-      this.touch(touched, rel)
-    }
-    if (touched.size) await this.settle(touched)
-  }
-  private async renamedInWork(from: string, to: string): Promise<boolean> {
-    const was = this.seen[from]
-    if (!was || !carried(from) || !carried(to) || this.seen[to]) return false
-    const entry = this.folder.atNow(from)
-    const kept = entry?.modified === was.modified || (!!was.hash && (await this.over(was.hash)(entry)))
-    if (!kept || (this.folder.atNow(to) ?? entry) !== entry) return false
-    await this.folder.move(from, to)
-    this.moveSeen(from, to)
-    return true
   }
 }
 export const workFolderOf = (folder: string): string => joinPath(joinPath(folderOf(folder), WORK), nameOf(folder))
