@@ -634,9 +634,10 @@ class Chat implements Panel {
     this.unkept.delete(thread)
     const listed = this.every.some((one) => one.id === thread.id)
     const sent = this.lines[thread.id]?.filter(isLeaving) ?? []
-    const kept = keepThread(thread)
-      .then(() => (thread.elsewhere ? undefined : this.left(thread, ...sent)))
-      .catch(() => undefined)
+    const kept = keepThread(thread).catch(() => undefined)
+    onceKept(thread.id, (written) => {
+      if (written || !this.running.includes(thread.id)) this.over(thread, sent, written)
+    })
     if (thread === this.open) rememberOpen(thread.id)
     if (!listed) void kept.then(() => this.refreshHeads())
   }
@@ -854,11 +855,7 @@ class Chat implements Panel {
       return ended
     }
     const ended = await this.answering(thread, sent, work, send)
-    const over = (written: boolean) => {
-      if (written || send.settle) this.left(thread, send)
-      else this.line(thread.id, (was) => was.map((one) => (one === send ? { ...one, at: 'back' } : one)))
-    }
-    if (!onceKept(thread.id, over)) over(true)
+    if (!onceKept(thread.id, (written) => this.over(thread, [send], written))) this.left(thread, send)
     if (ended) send.settle?.(ended)
   }
   private async answering(
@@ -883,8 +880,16 @@ class Chat implements Panel {
     }
     return ended
   }
-  private left({ id }: Thread, ...sends: Queued[]): void {
-    this.line(id, (was) => was.filter((one) => !sends.includes(one)))
+  private left(thread: Thread, send: Queued): void {
+    this.over(thread, [send], true)
+  }
+  private over({ id }: Thread, sends: readonly Queued[], written: boolean): void {
+    this.line(id, (was) =>
+      was.flatMap((one) => {
+        if (!sends.includes(one)) return [one]
+        return written || one.settle ? [] : [{ ...one, at: 'back' }]
+      }),
+    )
   }
   private unsent(thread: Thread, { stop, turn, error }: Ended, send?: Queued): void {
     if (stop === 'stopped' || turn || !error) return
