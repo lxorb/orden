@@ -208,12 +208,16 @@ async function unimport(ws: PutsBack, { paths, wrote }: Extract<FileAction, { ki
     return read && (wrote[path] ?? []).includes(await sha256(new Uint8Array(read)))
   }
   const untouched: { path: string; folder: boolean }[] = []
+  const unread: string[] = []
   for (const path of paths) {
     const pair = pairOf(path)
-    if (!(await asLanded(path)) || (pair !== null && (await asLanded(pair)) === false)) continue
+    const landed = await asLanded(path)
+    if (landed === null && (await fileThere(path))) unread.push(path)
+    if (!landed || (pair !== null && (await asLanded(pair)) === false)) continue
     untouched.push({ path, folder: false })
   }
   await binMade(ws, untouched)
+  if (unread.length) throw new Error(`${unread.join(', ')} could not be read`)
 }
 export async function putBack(action: Extract<FileAction, { kind: 'delete' }>): Promise<string> {
   if (!action.trashId && action.notes) {
