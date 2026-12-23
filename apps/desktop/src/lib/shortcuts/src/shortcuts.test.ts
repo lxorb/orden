@@ -487,7 +487,7 @@ describe('the keyboard', () => {
     for (const one of [1, 3, 9, 0]) expect(shortcuts.handle(digit(one), idle), `Alt+${one}`).toBe(true)
     expect(shortcuts.handle(press('@', { ctrl: true, alt: true, code: 'Digit2' }), idle)).toBe(false)
     expect(shortcuts.handle(press('2', { ctrl: true, alt: true, code: 'Digit2' }), idle)).toBe(true)
-    expect(shortcuts.handle(Object.assign(digit(3), { isComposing: true }), idle)).toBe(false)
+    expect(shortcuts.handle(Object.assign(digit(3), { keyCode: 229 }), idle)).toBe(false)
   })
 })
 describe('what a reader is shown', () => {

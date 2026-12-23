@@ -234,7 +234,6 @@
     chat.submit(around())
   }
   function onKey(event: KeyboardEvent) {
-    if (event.isComposing) return
     if (rows.length) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault()

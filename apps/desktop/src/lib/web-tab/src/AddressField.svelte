@@ -195,7 +195,7 @@
     rows = offersFor(typed)
     remember()
     const typing = event instanceof InputEvent && event.inputType === 'insertText'
-    if (!typing || composing || event.isComposing) return
+    if (!typing || composing) return
     if (box.selectionStart !== box.value.length) return
     finish()
   }
@@ -248,7 +248,7 @@
   }
   function onKeydown(event: KeyboardEvent) {
     const box = field
-    if (!box || event.isComposing) return
+    if (!box) return
     if (listing && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
       event.preventDefault()
       move(event.key === 'ArrowDown' ? 1 : -1)

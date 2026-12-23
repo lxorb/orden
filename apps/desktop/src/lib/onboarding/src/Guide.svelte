@@ -2,7 +2,7 @@
   import ArrowUp from 'lucide/dist/esm/icons/arrow-up.mjs'
   import { onMount, tick } from 'svelte'
   import { dur, fade } from '../../platform/src/api'
-  import { layer } from '../../ui-kit/src/api'
+  import { imeTook, layer } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
   import { gate } from './gate.svelte'
   import { allBut, type Box, EDGE, placeCard, placePointer, shownBox, STOPS, type Stop, stopAfter } from './guide'
@@ -76,7 +76,7 @@
     return [...within, ...(card?.querySelectorAll<HTMLElement>('button:enabled') ?? [])].filter((one) => one !== null)
   }
   function pressed(event: KeyboardEvent) {
-    if (event.isComposing) return
+    if (imeTook(event)) return
     const kept = (event.metaKey || event.ctrlKey) && !EDITS.has(event.key.toLowerCase())
     const [part] = pointing && !card?.contains(document.activeElement) ? parts(stop.marks ?? stop.at) : []
     const letter = part?.closest('[aria-keyshortcuts]')?.getAttribute('aria-keyshortcuts')

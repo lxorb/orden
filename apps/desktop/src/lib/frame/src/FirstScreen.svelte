@@ -4,6 +4,7 @@
   import { pageLock } from '../../page-lock/src/api'
   import { mark } from '../../platform/src/api'
   import { views } from '../../panes/src/api'
+  import { imeTook } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
 
   const kept = $derived(firstScreen.showing)
@@ -113,7 +114,7 @@
   function typing(event: KeyboardEvent) {
     const waiting = firstScreen.showing ?? (workspace.restored ? null : firstScreen.typed)
     if (!waiting || event.target !== document.body) return
-    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
+    if (event.ctrlKey || event.metaKey || event.altKey || imeTook(event)) return
     const typed = event.key === 'Enter' ? '\n' : event.key.length === 1 ? event.key : null
     if (typed === null) return
     event.preventDefault()

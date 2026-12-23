@@ -12,7 +12,7 @@
   import { onMount, untrack } from 'svelte'
   import { chooseFiles } from '../../../ui-controls/src/api'
   import { localDate, localNumber, dur, fade, scale, insideSpace, afterQuiet } from '../../../platform/src/api'
-  import { DIVIDER, Lit, longPress, menu, type MenuEntry, held, Unloaded } from '../../../ui-kit/src/api'
+  import { DIVIDER, imeTook, Lit, longPress, menu, type MenuEntry, held, Unloaded } from '../../../ui-kit/src/api'
   import { Avatar } from '../../../faces/src/api'
   import { Attachments } from './attachments.svelte'
   import { draftKeyOf, editKeyOf, type Filed, type Scheduled, without } from '../shapes'
@@ -266,7 +266,7 @@
     editor.focus()
   }
   function onKey(event: KeyboardEvent) {
-    if (event.isComposing || recording) return
+    if (imeTook(event) || recording) return
     if (!editor) {
       if (event.key !== 'Enter' || event.shiftKey || event.target !== first) return
       event.preventDefault()

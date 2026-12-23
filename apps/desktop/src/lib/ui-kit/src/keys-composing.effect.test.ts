@@ -35,10 +35,12 @@ test('an Enter the keyboard leaves alone reaches the field, though an Android ke
 test('an editor and a terminal still hear the keys of a composition, which they follow themselves', () => {
   const init = { key: 'Enter', keyCode: 229 }
   expect(heardIn(placed(document.createElement('textarea'), 'xterm'), init)).toBe(true)
-  expect(heardIn(placed(document.createElement('input'), 'cm-editor'), init)).toBe(true)
-  const editable = placed(document.createElement('div'))
+  const editable = placed(document.createElement('div'), 'cm-editor')
   editable.contentEditable = 'true'
   expect(heardIn(editable, init)).toBe(true)
+})
+test('a field that stands in a note is a plain field too', () => {
+  expect(heardIn(placed(document.createElement('input'), 'cm-editor'), { key: 'Enter', keyCode: 229 })).toBe(false)
 })
 test('an Escape that ends a composition in an editor leaves the layer open, and the next one closes it', () => {
   const editor = placed(document.createElement('div'), 'cm-editor')

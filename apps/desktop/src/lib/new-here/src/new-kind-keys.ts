@@ -1,11 +1,11 @@
-import { chorded, type Keystroke } from '../../ui-kit/src/api'
+import { chorded, imeTook, type Keystroke } from '../../ui-kit/src/api'
 import { takesWords } from '../../ui-controls/src/api'
 
 export function kindOfLetter<Kind extends { letter: string }>(
   kinds: readonly Kind[],
   event: Keystroke & { repeat?: boolean },
 ): Kind | null {
-  if (chorded(event) || event.repeat || event.isComposing || event.key.length !== 1) return null
+  if (chorded(event) || event.repeat || imeTook(event) || event.key.length !== 1) return null
   const letter = event.key.toLowerCase()
   return kinds.find((one) => one.letter === letter) ?? null
 }

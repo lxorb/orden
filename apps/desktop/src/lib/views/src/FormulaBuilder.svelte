@@ -81,7 +81,7 @@
   onkeyup={(event) => (caret = event.currentTarget.selectionStart ?? typed.length)}
   onchange={write}
   onkeydown={(event) => {
-    if (event.key === 'Enter' && !event.isComposing) {
+    if (event.key === 'Enter') {
       event.preventDefault()
       write()
     }

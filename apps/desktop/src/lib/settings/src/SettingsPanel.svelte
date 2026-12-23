@@ -355,7 +355,7 @@
           autocapitalize="off"
           autocorrect="off"
           onkeydown={(event) => {
-            if (event.key !== 'Enter' || event.isComposing || found.length) return
+            if (event.key !== 'Enter' || found.length) return
             event.preventDefault()
             void asking?.ask()
           }}

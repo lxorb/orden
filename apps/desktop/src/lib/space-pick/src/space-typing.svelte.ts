@@ -1,4 +1,4 @@
-import { chorded } from '../../ui-kit/src/api'
+import { chorded, imeTook } from '../../ui-kit/src/api'
 import { read, type Reading, typedBy, typedOn, WAIT } from './space-pick'
 import { type Space, workspace } from '../../workspace/src/api'
 
@@ -26,7 +26,7 @@ export class ListTyping {
   }
   private key(event: KeyboardEvent): boolean {
     const digit = altDigit(event)
-    if ((chorded(event) && digit === null) || event.isComposing) return false
+    if ((chorded(event) && digit === null) || imeTook(event)) return false
     if (event.key === 'Backspace') {
       if (!this.typed) return false
       this.set(this.typed.slice(0, -1))

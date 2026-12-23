@@ -38,7 +38,6 @@
     if (clock !== value) onchange(clock)
   }
   function onkeydown(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
-    if (event.isComposing) return
     if (event.key === 'Enter') {
       settle(event.currentTarget)
       return

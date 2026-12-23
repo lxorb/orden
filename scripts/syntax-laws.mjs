@@ -43,6 +43,16 @@ const LAWS = {
         'const { token } = account',
     },
   },
+  'ime-keys': {
+    files: [DESKTOP],
+    ignores: TESTS,
+    message:
+      'Ask imeTook() of ui-kit: an Android keyboard is always composing, so isComposing is true for an Enter that is meant. A plain field asks nothing, it never hears a key that the input method took.',
+    broken: {
+      "MemberExpression[property.name='isComposing']": 'event.isComposing',
+      "ObjectPattern > Property[key.name='isComposing']": 'const { isComposing } = event',
+    },
+  },
   'stored-fetch': {
     files: ['services/sync/src/**/*.ts'],
     ignores: TESTS,

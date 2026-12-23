@@ -24,7 +24,7 @@ describe('a letter where the kinds are offered', () => {
   })
   test('nor held down, nor while an input method is composing', () => {
     expect(kindOfLetter(KINDS, press('n', { repeat: true }))).toBeNull()
-    expect(kindOfLetter(KINDS, press('n', { isComposing: true }))).toBeNull()
+    expect(kindOfLetter(KINDS, press('n', { keyCode: 229 }))).toBeNull()
   })
   test('nor a key that is not a letter', () => {
     expect(kindOfLetter(KINDS, press('Enter'))).toBeNull()

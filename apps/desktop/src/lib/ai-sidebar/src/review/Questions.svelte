@@ -32,7 +32,7 @@
     if (atOnce) void reply()
   }
   function onKey(event: KeyboardEvent) {
-    if (event.key !== 'Enter' || event.isComposing) return
+    if (event.key !== 'Enter') return
     event.preventDefault()
     void reply()
   }
