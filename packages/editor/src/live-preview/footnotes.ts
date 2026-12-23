@@ -1,16 +1,8 @@
-import { foldedRanges, syntaxTree, unfoldEffect } from '@codemirror/language'
+import { foldedRanges, unfoldEffect } from '@codemirror/language'
 import { EditorSelection, type EditorState, type Extension, RangeSetBuilder, type StateEffect } from '@codemirror/state'
-import {
-  Decoration,
-  type DecorationSet,
-  EditorView,
-  hoverTooltip,
-  type Tooltip,
-  ViewPlugin,
-  type ViewUpdate,
-} from '@codemirror/view'
+import { Decoration, EditorView, hoverTooltip, type Tooltip } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import { labelKey, nodesAt, treeTo } from '../nodes'
+import { drawnAsRead, labelKey, nodesAt, treeTo } from '../nodes'
 import { noteIndex } from '../wikilink/notes'
 import { pointedAt, shownBeside } from '../wikilink/pointed'
 import { overlaps } from './reveal'
@@ -104,34 +96,19 @@ function revealed(state: EditorState, part: FootnotePart): boolean {
   return overlaps(state, part.from, part.to)
 }
 const numberMark = Decoration.mark({ class: 'orden-footnote-number' })
-function numbers(view: EditorView): DecorationSet {
+const footnoteNumbers = drawnAsRead(({ visible, tree }) => {
   const builder = new RangeSetBuilder<Decoration>()
-  for (const { from, to } of view.visibleRanges) {
-    syntaxTree(view.state).iterate({
+  for (const { from, to } of visible) {
+    tree.iterate({
       from,
       to,
       enter: (node) => {
-        if (node.name !== 'FootnoteLabel') return
-        if (node.to > node.from) builder.add(node.from, node.to, numberMark)
+        if (node.name === 'FootnoteLabel' && node.to > node.from) builder.add(node.from, node.to, numberMark)
       },
     })
   }
   return builder.finish()
-}
-const footnoteNumbers = ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet
-    constructor(view: EditorView) {
-      this.decorations = numbers(view)
-    }
-    update(update: ViewUpdate) {
-      if (update.docChanged || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) {
-        this.decorations = numbers(update.view)
-      }
-    }
-  },
-  { decorations: (plugin) => plugin.decorations },
-)
+})
 const footnoteClicks = EditorView.domEventHandlers({
   mousedown(event, view) {
     if (event.button !== 0 || event.shiftKey || event.altKey) return false

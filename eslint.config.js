@@ -528,9 +528,8 @@ export default tseslint.config(
     ignores: [
       '**/*.test.ts',
       'packages/editor/src/nodes.ts',
-      'packages/editor/src/{fold,headings,maths-preview,modes,parse-ahead,scroll}.ts',
-      'packages/editor/src/block/handle.ts',
-      'packages/editor/src/live-preview/{blocks,decorate,definitions,footnotes,toc}.ts',
+      'packages/editor/src/{headings,maths-preview,parse-ahead,scroll}.ts',
+      'packages/editor/src/live-preview/{blocks,decorate,definitions,toc}.ts',
       'packages/editor/src/table/widget.ts',
       'packages/editor/src/wikilink/embed.ts',
     ],
