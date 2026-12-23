@@ -6,14 +6,14 @@ afterEach(() => {
   forgetWindow()
 })
 function locks(others: number) {
-  const held: { name: string; mode: string }[] = Array.from({ length: others }, () => ({
+  const held: Lock[] = Array.from({ length: others }, () => ({
     name: 'orden:window',
     mode: 'shared',
   }))
   return {
-    request: (name: string, options: { mode: string }, then: () => Promise<void>) => {
-      held.push({ name, mode: options.mode })
-      return then()
+    request: (name: string, { mode = 'exclusive' }: LockOptions, then: (lock: Lock) => Promise<void>) => {
+      held.push({ name, mode })
+      return then({ name, mode })
     },
     query: () => Promise.resolve({ held, pending: [] }),
   }
