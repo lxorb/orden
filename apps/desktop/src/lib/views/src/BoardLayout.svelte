@@ -263,8 +263,11 @@
         async () => (wrote = await writeRow(row, change)),
         () => (wrote && keepOrder ? writeOrder(name, order) : Promise.resolve(false)),
       ])
-      if (wrote) moves = moves.map((one) => (one === moving ? { ...one, until: before } : one))
-      else {
+      if (wrote) {
+        const last = moves.indexOf(moving)
+        const answered = (one: Pending, at: number) => at <= last && rowKey(one.row) === rowKey(row)
+        moves = moves.map((one, at) => (answered(one, at) ? { ...one, until: before } : one))
+      } else {
         moves = moves.filter((one) => one !== moving)
         ;(await notices()).failed.tell('Not moved', () => carryTo(row, from, group, laneKey, index))
       }
