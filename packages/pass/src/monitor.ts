@@ -3,7 +3,7 @@ import { offersTwoFactor } from './two-factor'
 import type { Item, Login } from './types'
 import { siteOf } from './urls'
 
-export const FLAGS = ['compromised', 'weak', 'reused', 'inactive2fa', 'excluded'] as const
+const FLAGS = ['compromised', 'weak', 'reused', 'inactive2fa', 'excluded'] as const
 export type Flag = (typeof FLAGS)[number]
 export interface Report {
   weak: string[]

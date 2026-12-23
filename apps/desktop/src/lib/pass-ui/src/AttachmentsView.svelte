@@ -1,18 +1,17 @@
 <script lang="ts">
-  import { atLeast, type Item } from '@orden/pass/types'
+  import type { Item } from '@orden/pass/types'
   import Download from 'lucide/dist/esm/icons/download.mjs'
   import Paperclip from 'lucide/dist/esm/icons/paperclip.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { message, prompt } from '../../ui-kit/src/api'
   import { readableSize } from '../../accounts/src/api'
-  import { savedAttachment, pass } from '../../pass-sync/src/api'
+  import { mayEdit, pass, savedAttachment } from '../../pass-sync/src/api'
   import Glyph from './Glyph.svelte'
 
   const { item }: { item: Item } = $props()
   let busy = $state<string | null>(null)
   let wrong = $state<string | null>(null)
-  const role = $derived(pass.vaults.find((one) => one.id === item.vault)?.role ?? 'viewer')
-  const editable = $derived(item.trashed === null && atLeast(role, 'editor'))
+  const editable = $derived(item.trashed === null && mayEdit(pass.vaults.find((one) => one.id === item.vault)))
   async function download(id: string) {
     const attachment = item.attachments.find((one) => one.id === id)
     if (!attachment) return

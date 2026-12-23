@@ -2,16 +2,12 @@
   import Copy from 'lucide/dist/esm/icons/copy.mjs'
   import Download from 'lucide/dist/esm/icons/download.mjs'
   import LifeBuoy from 'lucide/dist/esm/icons/life-buoy.mjs'
-  import { deliver } from '../../files-out/src/api'
   import { copyField } from '../../pass-sync/src/api'
   import Gate from './Gate.svelte'
   import Glyph from './Glyph.svelte'
+  import { downloadRecovery } from './recovery'
 
   const { code, ondone }: { code: string; ondone: () => void } = $props()
-  function saved() {
-    const text = `Orden Pass recovery key\n\n${code}\n`
-    void deliver('Orden Pass recovery key', 'txt', 'Text', { text, mime: 'text/plain' }, undefined)
-  }
 </script>
 
 <Gate
@@ -24,7 +20,7 @@
     <button class="orden-button is-quiet is-soft" type="button" onclick={() => void copyField('Recovery key', code)}>
       <Glyph icon={Copy} />Copy
     </button>
-    <button class="orden-button is-quiet is-soft" type="button" onclick={saved}>
+    <button class="orden-button is-quiet is-soft" type="button" onclick={() => downloadRecovery(code)}>
       <Glyph icon={Download} />Download
     </button>
   </div>

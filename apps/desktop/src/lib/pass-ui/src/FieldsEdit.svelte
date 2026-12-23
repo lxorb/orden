@@ -1,17 +1,11 @@
 <script lang="ts">
   import type { Field } from '@orden/pass/types'
-  import { totpIn } from '@orden/pass/totp'
+  import { fieldKindIcon, fieldShape, totpWrong } from '../../pass-sync/src/api'
   import EditField from './EditField.svelte'
-  import { fieldKindIcon, fieldShape } from '../../pass-sync/src/api'
 
   /* eslint-disable prefer-const, @typescript-eslint/no-useless-default-assignment -- the content is bindable, and a $props() pattern cannot be split */
   let { fields = $bindable(), oninput }: { fields: Field[]; oninput: () => void } = $props()
   /* eslint-enable prefer-const, @typescript-eslint/no-useless-default-assignment */
-  function wrong(field: Field): string | null {
-    return field.kind === 'totp' && field.value.trim() !== '' && totpIn(field.value) === null
-      ? 'This is not a 2FA secret or setup address.'
-      : null
-  }
   function remove(id: string) {
     fields = fields.filter((one) => one.id !== id)
     oninput()
@@ -26,7 +20,7 @@
     bind:value={field.value}
     kind={fieldShape(field.kind)}
     mono={field.kind === 'totp'}
-    invalid={wrong(field)}
+    invalid={field.kind === 'totp' ? totpWrong(field.value) : null}
     {oninput}
     onremove={() => remove(field.id)}
   />

@@ -3,11 +3,7 @@
   import { cubicOut } from 'svelte/easing'
   import { dur, fly, takeKeyboard, isDesktop } from '../../platform/src/api'
   import { overlays } from '../../ui-kit/src/api'
-  import { autofill } from '../../pass-sync/src/api'
-  import type { FillChoice, PassBubble } from '../../pass-sync/src/api'
-  import { roleWord } from '../../pass-sync/src/api'
-  import { openPass } from '../../pass-sync/src/api'
-  import { pass } from '../../pass-sync/src/api'
+  import { autofill, type FillChoice, openPass, pass, type PassBubble, roleWord } from '../../pass-sync/src/api'
 
   const { bubble }: { bubble: PassBubble | null } = $props()
   let card = $state<HTMLElement>()

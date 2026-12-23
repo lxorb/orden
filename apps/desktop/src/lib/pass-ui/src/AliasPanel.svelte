@@ -1,15 +1,14 @@
 <script lang="ts">
-  import { atLeast, type Alias, type Item } from '@orden/pass/types'
+  import type { Alias, Item } from '@orden/pass/types'
   import { message } from '../../ui-kit/src/api'
-  import { aliasStats, switchedAlias, pass, type AliasStats } from '../../pass-sync/src/api'
+  import { aliasStats, type AliasStats, mayEdit, pass, switchedAlias } from '../../pass-sync/src/api'
   import SwitchRow from './SwitchRow.svelte'
 
   const { item, content }: { item: Item; content: Alias } = $props()
   let stats = $state.raw<AliasStats | null>(null)
   let busy = $state(false)
   let wrong = $state<string | null>(null)
-  const role = $derived(pass.vaults.find((one) => one.id === item.vault)?.role ?? 'viewer')
-  const editable = $derived(item.trashed === null && atLeast(role, 'editor'))
+  const editable = $derived(item.trashed === null && mayEdit(pass.vaults.find((one) => one.id === item.vault)))
   $effect(() => {
     const remote = content.remoteId
     stats = null

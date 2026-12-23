@@ -4,19 +4,14 @@
   import { account } from '../../accounts/src/api'
   import { message, said } from '../../ui-kit/src/api'
   import { Select, Sheet } from '../../ui-controls/src/api'
+  import { createLink, lifeName, LINK_LIVES, type LinkLife, mayEdit, pass, type PassUi } from '../../pass-sync/src/api'
   import Glyph from './Glyph.svelte'
-  import { lifeName } from '../../pass-sync/src/api'
-  import { createLink, LINK_LIVES, type LinkLife } from '../../pass-sync/src/api'
-  import { mayEdit } from '../../pass-sync/src/api'
-  import { pass } from '../../pass-sync/src/api'
-  import type { PassUi } from '../../pass-sync/src/api'
 
   const { ui }: { ui: PassUi } = $props()
   const A_WEEK: LinkLife = LINK_LIVES[2]
   const asked = $derived(ui.sheet?.kind === 'link' ? ui.sheet : null)
   const itemId = $derived(asked?.item ?? null)
   const item = $derived(itemId === null ? null : (pass.items.find((one) => one.id === itemId) ?? null))
-  const vault = $derived(item ? (pass.vaults.find((one) => one.id === item.vault) ?? null) : null)
   const signedIn = $derived(account.user !== null)
   const lives = $derived(LINK_LIVES.map((one) => ({ value: String(one), label: lifeName(one) })))
   let expires = $state<LinkLife>(A_WEEK)
@@ -58,7 +53,7 @@
   <div class="link">
     {#if !signedIn}
       <p class="pass-quiet" data-signed-out>{account.unreached ? 'Offline' : 'Sign in to share'}</p>
-    {:else if !item || !vault || !mayEdit(vault)}
+    {:else if !item || !mayEdit(pass.vaults.find((one) => one.id === item.vault))}
       <p class="pass-quiet">Only editors of the vault can make secure links.</p>
     {:else if url !== null}
       <p class="pass-quiet">

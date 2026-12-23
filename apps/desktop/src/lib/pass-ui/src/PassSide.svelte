@@ -1,6 +1,5 @@
 <script lang="ts">
   import { report } from '@orden/pass/monitor'
-  import type { Folder, Vault } from '@orden/pass/types'
   import type { IconNode } from 'lucide'
   import type { Snippet } from 'svelte'
   import ChevronDown from 'lucide/dist/esm/icons/chevron-down.mjs'
@@ -18,14 +17,18 @@
   import { account } from '../../accounts/src/api'
   import { Icon } from '../../glyphs/src/api'
   import { readIcon, SharedMark, menu } from '../../ui-kit/src/api'
+  import {
+    folderEntries,
+    foldersInOrder,
+    newItemEntries,
+    pass,
+    passSync,
+    type PassUi,
+    type Scope,
+    vaultEntries,
+  } from '../../pass-sync/src/api'
   import Glyph from './Glyph.svelte'
-  import type { Scope } from '../../pass-sync/src/api'
-  import { newItemEntries } from '../../pass-sync/src/api'
-  import { pass } from '../../pass-sync/src/api'
   import SyncBadge from './SyncBadge.svelte'
-  import { passSync } from '../../pass-sync/src/api'
-  import type { PassUi } from '../../pass-sync/src/api'
-  import { folderEntries, vaultEntries } from '../../pass-sync/src/api'
   import VaultMark from './VaultMark.svelte'
 
   const { ui, onchosen, corner }: { ui: PassUi; onchosen?: () => void; corner?: Snippet<[PassUi]> | undefined } =
@@ -44,9 +47,6 @@
   function countIn(vault: string, folder: string | null = null): number {
     return live.filter((one) => one.vault === vault && (folder === null || one.folder === folder)).length
   }
-  function childrenOf(vault: Vault, parent: string | null): Folder[] {
-    return vault.folders.filter((one) => one.parent === parent).sort((a, b) => a.name.localeCompare(b.name))
-  }
   function isOn(scope: Scope): boolean {
     if (view.page !== 'items') return false
     const now = view.scope
@@ -62,29 +62,6 @@
     menu.show(event, newItemEntries(ui, { x: box.left, y: box.bottom }), { until: pass.opened })
   }
 </script>
-
-{#snippet folders(vault: Vault, parent: string | null, depth: number)}
-  {#each childrenOf(vault, parent) as folder (folder.id)}
-    {@const scope = { kind: 'vault' as const, vault: vault.id, folder: folder.id }}
-    <button
-      class="orden-row"
-      class:is-on={isOn(scope)}
-      type="button"
-      style:padding-inline-start="calc(var(--row-pad) + {depth} * var(--row-indent))"
-      onclick={() => chosen(scope)}
-      oncontextmenu={(event) => menu.show(event, folderEntries(ui, vault, folder), { until: pass.opened })}
-    >
-      {#if folder.mark}
-        <span class="orden-row-mark folder-mark"><Icon icon={readIcon(folder.mark)} fallback={FolderMark} /></span>
-      {:else}
-        <Glyph icon={FolderMark} class="orden-row-mark" />
-      {/if}
-      <span class="orden-row-label" dir="auto">{folder.name}</span>
-      <span class="orden-row-meta">{countIn(vault.id, folder.id)}</span>
-    </button>
-    {@render folders(vault, folder.id, depth + 1)}
-  {/each}
-{/snippet}
 
 {#snippet row(
   icon: IconNode,
@@ -145,7 +122,25 @@
           <Glyph icon={Ellipsis} />
         </button>
       </div>
-      {@render folders(vault, null, 1)}
+      {#each foldersInOrder(vault.folders) as folder (folder.id)}
+        {@const scope = { kind: 'vault' as const, vault: vault.id, folder: folder.id }}
+        <button
+          class="orden-row"
+          class:is-on={isOn(scope)}
+          type="button"
+          style:padding-inline-start="calc(var(--row-pad) + {folder.depth + 1} * var(--row-indent))"
+          onclick={() => chosen(scope)}
+          oncontextmenu={(event) => menu.show(event, folderEntries(ui, vault, folder), { until: pass.opened })}
+        >
+          {#if folder.mark}
+            <span class="orden-row-mark folder-mark"><Icon icon={readIcon(folder.mark)} fallback={FolderMark} /></span>
+          {:else}
+            <Glyph icon={FolderMark} class="orden-row-mark" />
+          {/if}
+          <span class="orden-row-label" dir="auto">{folder.name}</span>
+          <span class="orden-row-meta">{countIn(vault.id, folder.id)}</span>
+        </button>
+      {/each}
     {/each}
     <button class="orden-row is-quiet" type="button" onclick={() => (ui.sheet = { kind: 'vault', vault: null })}>
       <Glyph icon={Plus} class="orden-row-mark" />

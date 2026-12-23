@@ -1269,7 +1269,7 @@
   },
   "apps/desktop/src/lib/pass-ui/src/Gate.svelte": {
     "keyframes": 1,
-    "kit-name": 3,
+    "kit-name": 2,
     "kit-restyle": 1,
     "new-style": 1,
     "radius": 1

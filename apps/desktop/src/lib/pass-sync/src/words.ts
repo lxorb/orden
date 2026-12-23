@@ -28,6 +28,8 @@ function wordOf<K extends string | number, W = string>(words: Readonly<Record<K,
 function counted(count: number, unit: string): string {
   return count === 1 ? `1 ${unit}` : `${count} ${unit}s`
 }
+export const LEFT_BEHIND =
+  'Some of Pass on this device could not be carried over from the previous version of Orden. What was synced comes back once Pass is open; changes made here and not yet synced are gone.'
 export const strengthWord = wordOf<Strength>({ vulnerable: 'Vulnerable', weak: 'Weak', strong: 'Strong' })
 export const flagName = wordOf<Flag>({
   compromised: 'Compromised passwords',

@@ -1,21 +1,17 @@
 <script lang="ts">
   import { pass } from '../../pass-sync/src/api'
-  import StrengthMeter from './StrengthMeter.svelte'
+  import NewPassword from './NewPassword.svelte'
 
   const { ondone, oncancel }: { ondone: () => void; oncancel?: () => void } = $props()
-  const LEAST = 8
   let old = $state('')
-  let password = $state('')
-  let again = $state('')
+  let password = $state<string | null>(null)
   let busy = $state(false)
   let wrong = $state(false)
   const asksOld = $derived(!pass.mustChangePassword)
-  const short = $derived(password.length > 0 && password.length < LEAST)
-  const differ = $derived(again.length > 0 && again !== password)
-  const ready = $derived((!asksOld || old !== '') && password.length >= LEAST && again === password)
+  const ready = $derived((!asksOld || old !== '') && password !== null)
   async function changed(event: SubmitEvent) {
     event.preventDefault()
-    if (busy || !ready) return
+    if (busy || !ready || password === null) return
     busy = true
     const ok = await pass.changePassword(old, password)
     busy = false
@@ -37,31 +33,11 @@
       oninput={() => (wrong = false)}
     />
   {/if}
-  <input
-    class="orden-field"
-    type="password"
-    autocomplete="new-password"
-    placeholder="New Pass password"
-    aria-label="New Pass password"
-    bind:value={password}
+  <NewPassword
+    label="New Pass password"
+    wrong={wrong ? 'Wrong password' : ''}
+    onchosen={(next: string | null) => (password = next)}
   />
-  <StrengthMeter {password} />
-  <input
-    class="orden-field"
-    type="password"
-    autocomplete="new-password"
-    placeholder="Type it again"
-    aria-label="Type it again"
-    aria-invalid={differ}
-    bind:value={again}
-  />
-  {#if short}
-    <p class="pass-wrong" role="alert">At least {LEAST} characters</p>
-  {:else if differ}
-    <p class="pass-wrong" role="alert">The two passwords differ</p>
-  {:else if wrong}
-    <p class="pass-wrong" role="alert">Wrong password</p>
-  {/if}
   <div class="pass-buttons">
     {#if oncancel}
       <button class="orden-button is-quiet" type="button" onclick={oncancel}>Cancel</button>

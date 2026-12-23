@@ -3,7 +3,8 @@
   import { message, segmented } from '../../ui-kit/src/api'
   import { pass } from '../../pass-sync/src/api'
 
-  type Format = 'sealed' | 'json' | 'csv'
+  const FORMATS = { sealed: 'Encrypted', json: 'JSON', csv: 'CSV' }
+  type Format = keyof typeof FORMATS
   let format = $state<Format>('sealed')
   let password = $state('')
   let passphrase = $state('')
@@ -11,11 +12,6 @@
   let busy = $state(false)
   let wrong = $state('')
   let saved = $state('')
-  const FORMATS: { id: Format; label: () => string }[] = [
-    { id: 'sealed', label: () => 'Encrypted' },
-    { id: 'json', label: () => 'JSON' },
-    { id: 'csv', label: () => 'CSV' },
-  ]
   const ready = $derived(password !== '' && (format !== 'sealed' || (passphrase !== '' && passphrase === again)))
   async function exported(event: SubmitEvent) {
     event.preventDefault()
@@ -33,8 +29,7 @@
       const stem = made.name.slice(0, dot)
       const extension = made.name.slice(dot + 1)
       const mime = format === 'csv' ? 'text/csv' : 'application/json'
-      const label = FORMATS.find((one) => one.id === format)?.label() ?? ''
-      const where = await deliver(stem, extension, label, { text: made.text, mime }, undefined)
+      const where = await deliver(stem, extension, FORMATS[format], { text: made.text, mime }, undefined)
       if (where) saved = 'Saved'
       password = ''
     } catch (error) {
@@ -48,15 +43,15 @@
 <form class="card padded" onsubmit={exported}>
   <p class="meta">Only the vaults you own are exported. A vault shared with you stays with its owner.</p>
   <div class="orden-segmented" role="radiogroup" aria-label="Format" use:segmented>
-    {#each FORMATS as one (one.id)}
+    {#each Object.keys(FORMATS) as Format[] as one (one)}
       <button
         type="button"
         role="radio"
-        aria-checked={format === one.id}
-        class:on={format === one.id}
-        onclick={() => (format = one.id)}
+        aria-checked={format === one}
+        class:on={format === one}
+        onclick={() => (format = one)}
       >
-        {one.label()}
+        {FORMATS[one]}
       </button>
     {/each}
   </div>

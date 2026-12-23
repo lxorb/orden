@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { totpIn } from '@orden/pass/totp'
   import type { Login } from '@orden/pass/types'
+  import { FIELD_ICONS, pass, type PassUi, totpWrong } from '../../pass-sync/src/api'
   import EditCard from './EditCard.svelte'
   import EditField from './EditField.svelte'
-  import { FIELD_ICONS, pass, type PassUi } from '../../pass-sync/src/api'
   import PasswordField from './PasswordField.svelte'
   import WebsitesEdit from './WebsitesEdit.svelte'
 
@@ -11,9 +10,6 @@
   let { ui, content = $bindable(), oninput }: { ui: PassUi; content: Login; oninput: () => void } = $props()
   /* eslint-enable prefer-const, @typescript-eslint/no-useless-default-assignment */
   const withUsername = $derived(pass.settings.showUsernameField || content.username !== '')
-  const totpWrong = $derived(
-    content.totp.trim() !== '' && totpIn(content.totp) === null ? 'This is not a 2FA secret or setup address.' : null,
-  )
 </script>
 
 <EditCard>
@@ -34,7 +30,7 @@
     bind:value={content.totp}
     kind="hidden"
     mono
-    invalid={totpWrong}
+    invalid={totpWrong(content.totp)}
     {oninput}
   />
 </EditCard>

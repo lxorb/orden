@@ -49,7 +49,7 @@ export interface AliasClient {
   stats(remoteId: string, now?: number, days?: number): Promise<AliasStats | null>
 }
 export type AliasFetcher = (input: string, init: RequestInit) => Promise<Response>
-export class AliasRefused extends Error {
+class AliasRefused extends Error {
   constructor(
     readonly status: number,
     message: string,

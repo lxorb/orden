@@ -2,12 +2,9 @@
   import type { Alias } from '@orden/pass/types'
   import { message } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
-  import { defaultAsk } from '../../pass-sync/src/api'
-  import type { AliasAsk, AliasOptions } from '../../pass-sync/src/api'
+  import { type AliasAsk, aliasOptions, type AliasOptions, defaultAsk, FIELD_ICONS } from '../../pass-sync/src/api'
   import EditCard from './EditCard.svelte'
   import EditField from './EditField.svelte'
-  import { FIELD_ICONS } from '../../pass-sync/src/api'
-  import { aliasOptions } from '../../pass-sync/src/api'
   import SwitchRow from './SwitchRow.svelte'
 
   /* eslint-disable prefer-const, @typescript-eslint/no-useless-default-assignment -- the content is bindable, and a $props() pattern cannot be split */
