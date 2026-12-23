@@ -4,7 +4,7 @@ import type { SpaceChange, SpaceNews } from '../../../crate/src/api'
 import { settleUp, stillWriting, written } from '../../../parting/src/api'
 import { sha256 } from '../../../platform/src/api'
 import { InternalFolder } from './folder'
-import { MemoryBytes } from './memory'
+import { insideOf, MemoryBytes } from './memory'
 import { mountRoot } from './roots'
 import { carried, letGoWorking, Mirror, type There, type WorkDisk, workFolderOf, workingPath } from './work'
 import { nameKey } from '@orden/sync-core'
@@ -12,64 +12,81 @@ import { nameKey } from '@orden/sync-core'
 const invoke = vi.hoisted(() => vi.fn((_command: string): Promise<unknown> => Promise.resolve(null)))
 vi.mock('../../../crate/src/native', () => ({ invoke }))
 const ROOT = '/spaces/.orden/.work/Notes'
+const encode = (words: string) => new TextEncoder().encode(words)
 const text = (bytes: Uint8Array | null | undefined) => (bytes ? new TextDecoder().decode(bytes) : null)
+type Op = 'list' | 'identity' | 'look' | 'read' | 'write' | 'remove'
 class Disk implements WorkDisk {
   readonly root = ROOT
-  readonly files = new Map<string, { bytes: Uint8Array; mtime: number }>()
   readonly dirs = new Set<string>()
   readonly unread = new Set<string>()
   seen: string | null = null
+  seenUnread = false
   there = true
   id = crypto.randomUUID()
   writes = 0
+  before: ((op: Op, rel: string) => unknown) | null = null
   private clock = 5000
   private heard: ((news: SpaceNews) => void) | null = null
-  private tell(changes: SpaceChange[]) {
+  constructor(readonly files = new Map<string, { bytes: Uint8Array; mtime: number }>()) {}
+  private tell(...changes: SpaceChange[]) {
     const heard = this.heard
     if (heard) queueMicrotask(() => heard({ root: ROOT, changes, scan: false, gone: false }))
   }
+  rescan() {
+    this.heard?.({ root: ROOT, changes: [], scan: true, gone: false })
+  }
   private listed(rel: string) {
     const file = this.files.get(rel)
-    return {
-      path: `${ROOT}/${rel}`,
-      dir: !file,
-      size: file?.bytes.byteLength ?? 0,
-      mtime: file?.mtime ?? 0,
-      id: null,
-    }
+    const [size, mtime] = [file?.bytes.byteLength ?? 0, file?.mtime ?? 0]
+    return { path: `${ROOT}/${rel}`, dir: !file, size, mtime, id: null }
+  }
+  inside(): Record<string, string | null> {
+    const dirs = [...this.dirs].map((rel) => [rel, null] as const)
+    return Object.fromEntries([...dirs, ...[...this.files].map(([rel, { bytes }]) => [rel, text(bytes)] as const)])
   }
   put(rel: string, words: string, told = true) {
-    const had = this.files.has(rel)
-    this.files.set(rel, { bytes: new TextEncoder().encode(words), mtime: (this.clock += 7) })
-    if (told) this.tell([{ kind: had ? 'modified' : 'created', ...this.listed(rel) }])
+    const kind = this.files.has(rel) ? 'modified' : 'created'
+    this.files.set(rel, { bytes: encode(words), mtime: (this.clock += 7) })
+    if (told) this.tell({ kind, ...this.listed(rel) })
   }
   drop(rel: string, told = true) {
     this.files.delete(rel)
-    if (told) this.tell([{ kind: 'removed', path: `${ROOT}/${rel}`, dir: false, id: null }])
+    if (told) this.tell({ kind: 'removed', path: `${ROOT}/${rel}`, dir: false, id: null })
+  }
+  shut(rel: string) {
+    this.unread.add(rel)
+    this.tell({ kind: 'modified', ...this.listed(rel) })
+  }
+  move(from: string, to: string) {
+    void this.rename(from, to)
+    this.tell({ kind: 'renamed', from: `${ROOT}/${from}`, ...this.listed(to) })
+  }
+  vanish() {
+    const changes = [...this.files.keys()].map((rel) => ({ path: `${ROOT}/${rel}`, dir: false, id: null }))
+    this.files.clear()
+    this.dirs.clear()
+    this.tell(...changes.map((one) => ({ kind: 'removed' as const, ...one })))
+  }
+  hold(): () => void {
+    let release: () => void = () => undefined
+    const held = new Promise<void>((done) => (release = done))
+    this.before = (op) => (op === 'look' ? held : undefined)
+    return () => {
+      this.before = null
+      release()
+    }
   }
   private hidden(rel: string) {
     return [...this.unread].some((one) => rel.startsWith(`${one}/`))
   }
-  shut(rel: string) {
-    this.unread.add(rel)
-    this.tell([{ kind: 'modified', ...this.listed(rel) }])
+  async list() {
+    await this.before?.('list', '')
+    const shown = [...this.dirs, ...this.files.keys()].filter((rel) => !this.hidden(rel))
+    return shown.map((rel) => ({ ...this.listed(rel), ...(this.unread.has(rel) ? { unlisted: true as const } : {}) }))
   }
-  move(from: string, to: string) {
-    const file = this.files.get(from)
-    if (!file) throw new Error(`nothing at ${from}`)
-    this.files.delete(from)
-    this.files.set(to, file)
-    this.tell([{ kind: 'renamed', from: `${ROOT}/${from}`, ...this.listed(to) }])
-  }
-  list() {
-    return Promise.resolve(
-      [...this.dirs, ...this.files.keys()]
-        .filter((rel) => !this.hidden(rel))
-        .map((rel) => ({ ...this.listed(rel), ...(this.unread.has(rel) ? { unlisted: true as const } : {}) })),
-    )
-  }
-  read(rel: string) {
-    return Promise.resolve(this.files.get(rel)?.bytes ?? null)
+  async read(rel: string) {
+    await this.before?.('read', rel)
+    return this.files.get(rel)?.bytes ?? null
   }
   private async holding(rel: string, over: string | null) {
     const file = this.files.get(rel)
@@ -77,19 +94,22 @@ class Disk implements WorkDisk {
     if (hash !== over || this.files.get(rel) !== file) throw new ChangedSince(rel)
   }
   async write(rel: string, bytes: Uint8Array, over: string | null) {
+    await this.before?.('write', rel)
     await this.holding(rel, over)
     this.writes += 1
     this.files.set(rel, { bytes, mtime: (this.clock += 7) })
-    this.tell([{ kind: over === null ? 'created' : 'modified', ...this.listed(rel) }])
+    this.tell({ kind: over === null ? 'created' : 'modified', ...this.listed(rel) })
   }
-  look(rel: string): Promise<There> {
+  async look(rel: string): Promise<There> {
+    await this.before?.('look', rel)
     const file = this.files.get(rel)
-    if (this.hidden(rel)) return Promise.resolve('unread')
-    if (file) return Promise.resolve({ size: file.bytes.byteLength, mtime: file.mtime })
-    return Promise.resolve(this.dirs.has(rel) ? 'dir' : null)
+    if (this.hidden(rel)) return 'unread'
+    if (file) return { size: file.bytes.byteLength, mtime: file.mtime }
+    return this.dirs.has(rel) ? 'dir' : null
   }
-  identity() {
-    return Promise.resolve(this.there ? this.id : null)
+  async identity() {
+    await this.before?.('identity', '')
+    return this.there ? this.id : null
   }
   mkdir(rel: string) {
     if (rel) this.dirs.add(rel)
@@ -97,6 +117,7 @@ class Disk implements WorkDisk {
     return Promise.resolve()
   }
   async remove(rel: string, over: string | null) {
+    await this.before?.('remove', rel)
     await this.holding(rel, over)
     this.drop(rel)
   }
@@ -105,11 +126,13 @@ class Disk implements WorkDisk {
     return Promise.resolve()
   }
   rename(from: string, to: string) {
-    const file = this.files.get(from)
-    if (file) {
-      this.files.delete(from)
-      this.files.set(to, file)
+    const under = (rel: string) => rel === from || rel.startsWith(`${from}/`)
+    for (const [rel, file] of [...this.files]) {
+      if (!under(rel) || !this.files.delete(rel)) continue
+      this.files.set(`${to}${rel.slice(from.length)}`, file)
     }
+    for (const rel of [...this.dirs])
+      if (under(rel) && this.dirs.delete(rel)) this.dirs.add(`${to}${rel.slice(from.length)}`)
     return Promise.resolve()
   }
   watch(heard: (news: SpaceNews) => void) {
@@ -118,7 +141,6 @@ class Disk implements WorkDisk {
       this.heard = null
     })
   }
-  seenUnread = false
   loadSeen(): Promise<Read> {
     if (this.seenUnread) return Promise.resolve({ kind: 'unread' })
     return Promise.resolve(this.seen === null ? { kind: 'gone' } : { kind: 'text', text: this.seen })
@@ -126,88 +148,6 @@ class Disk implements WorkDisk {
   saveSeen(words: string) {
     this.seen = words
     return Promise.resolve()
-  }
-}
-type Going = 'before its removals are read' | 'while its removals are read'
-class Watched extends Disk {
-  refuses = false
-  readonly unreadable = new Set<string>()
-  override read(rel: string) {
-    return this.unreadable.has(rel) ? Promise.resolve(null) : super.read(rel)
-  }
-  private goes: Going | null = null
-  private told: ((news: SpaceNews) => void) | null = null
-  override list() {
-    return this.refuses ? Promise.reject(new Error(`${ROOT} would not list`)) : super.list()
-  }
-  private held: Promise<void> | null = null
-  hold(): () => void {
-    let release: () => void = () => undefined
-    this.held = new Promise((done) => (release = done))
-    return () => {
-      this.held = null
-      release()
-    }
-  }
-  override look(rel: string) {
-    const answer = this.held ? this.held.then(() => super.look(rel)) : super.look(rel)
-    if (this.goes === 'while its removals are read') this.there = false
-    return answer
-  }
-  override watch(heard: (news: SpaceNews) => void) {
-    this.told = heard
-    return super.watch(heard)
-  }
-  rescan() {
-    this.told?.({ root: ROOT, changes: [], scan: true, gone: false })
-  }
-  replaced() {
-    this.id = crypto.randomUUID()
-    this.rescan()
-  }
-  vanish(goes: Going) {
-    this.goes = goes
-    const changes = [...this.files.keys()].map((rel) => ({
-      kind: 'removed' as const,
-      path: `${ROOT}/${rel}`,
-      dir: false,
-      id: null,
-    }))
-    this.files.clear()
-    this.dirs.clear()
-    if (goes === 'before its removals are read') this.there = false
-    this.told?.({ root: ROOT, changes, scan: false, gone: false })
-  }
-}
-class Stepped extends Disk {
-  private left = Infinity
-  private then: () => void = () => undefined
-  at(step: number, then: () => void) {
-    this.left = step
-    this.then = then
-  }
-  private step() {
-    if ((this.left -= 1) === 0) this.then()
-  }
-  override read(rel: string) {
-    this.step()
-    return super.read(rel)
-  }
-  override write(rel: string, bytes: Uint8Array, over: string | null) {
-    this.step()
-    return super.write(rel, bytes, over)
-  }
-  override remove(rel: string, over: string | null) {
-    this.step()
-    return super.remove(rel, over)
-  }
-  override look(rel: string) {
-    this.step()
-    return super.look(rel)
-  }
-  override identity() {
-    this.step()
-    return super.identity()
   }
 }
 const open: InternalFolder[] = []
@@ -230,9 +170,6 @@ class Folded<T> extends Map<string, T> {
   override set(rel: string, value: T) {
     return super.set(this.spelling(rel), value)
   }
-}
-class FoldingDisk extends Watched {
-  override readonly files = new Folded<{ bytes: Uint8Array; mtime: number }>()
 }
 async function store(bytes = new MemoryBytes(), foldsCase = false) {
   let keys = 0
@@ -257,8 +194,23 @@ async function started(folder: InternalFolder, disk = new Disk()) {
   await idle(mirror)
   return { mirror, disk }
 }
-const words = async (folder: InternalFolder, path: string) =>
-  (await folder.readText(path)) ?? text(await folder.read(path))
+async function seeded(files: Record<string, string>, disk = new Disk(), folder?: InternalFolder) {
+  const into = folder ?? (await store())
+  for (const [rel, words] of Object.entries(files)) await into.write(rel, words)
+  return { folder: into, ...(await started(into, disk)) }
+}
+type World = Awaited<ReturnType<typeof seeded>>
+async function whileClosed(files: Record<string, string>, change: (world: World) => unknown, disk?: Disk) {
+  const world = await seeded(files, disk)
+  await world.mirror.stop()
+  await change(world)
+  await (await started(world.folder, world.disk)).mirror.stop()
+  return world
+}
+async function alike({ folder, disk }: Pick<World, 'folder' | 'disk'>, want: Record<string, string | null>, said = '') {
+  expect(await insideOf(folder), `the store ${said}`).toEqual(want)
+  expect(disk.inside(), `the folder ${said}`).toEqual(want)
+}
 const recorded = (disk: Disk) => JSON.parse(disk.seen ?? '{}') as Record<string, Record<string, unknown>>
 const paths = (disk: Disk) =>
   Object.keys(recorded(disk))
@@ -299,60 +251,64 @@ describe("a kept space's working folder", () => {
   })
   test("holds the space's files and its inbox, and nothing else of Orden's", async () => {
     const folder = await store()
-    await folder.write('Lists/Plan.md', 'ship it')
-    await folder.write('cat.png', new Uint8Array([1, 2]))
-    await folder.write('.Inbox.md', '- [ ] milk\n')
-    await folder.write('.obsidian/app.json', '{}')
     await folder.mkdir('Empty')
-    const { disk } = await started(folder)
-    expect(text(disk.files.get('Lists/Plan.md')?.bytes)).toBe('ship it')
-    expect([...(disk.files.get('cat.png')?.bytes ?? [])]).toEqual([1, 2])
-    expect(text(disk.files.get('.Inbox.md')?.bytes)).toBe('- [ ] milk\n')
-    expect(disk.files.has('.obsidian/app.json')).toBe(false)
-    expect(disk.dirs.has('Empty')).toBe(true)
+    const held = { 'Lists/Plan.md': 'ship it', 'cat.png': '\u0001\u0002', '.Inbox.md': '- [ ] milk\n' }
+    const { disk } = await seeded({ ...held, '.obsidian/app.json': '{}' }, new Disk(), folder)
+    expect(disk.inside()).toEqual({ ...held, Lists: null, Empty: null })
     expect(carried('.obsidian/app.json')).toBe(false)
     expect(carried('Lists/~$Plan.docx')).toBe(false)
   })
   test('what a terminal writes there comes into the store, and what the app writes goes out, once', async () => {
     const bytes = new MemoryBytes()
-    const folder = await store(bytes)
-    await folder.write('Plan.md', 'one')
-    const { mirror, disk } = await started(folder)
+    const { folder, mirror, disk } = await seeded({ 'Plan.md': 'one' }, new Disk(), await store(bytes))
     disk.put('Plan.md', 'two')
     await idle(mirror)
     expect(await folder.readText('Plan.md')).toBe('two')
-    const out = disk.writes
-    const into = bytes.writes
+    const [out, into] = [disk.writes, bytes.writes]
     await folder.write('Plan.md', 'three')
     await idle(mirror)
-    expect(text(disk.files.get('Plan.md')?.bytes)).toBe('three')
-    expect(disk.writes).toBe(out + 1)
-    expect(bytes.writes).toBe(into + 1)
+    expect(disk.inside()).toEqual({ 'Plan.md': 'three' })
+    expect([disk.writes, bytes.writes]).toEqual([out + 1, into + 1])
   })
   test('a file made, renamed and removed there is made, moved under its key and removed in the store', async () => {
-    const folder = await store()
-    const { mirror, disk } = await started(folder)
+    const { folder, mirror, disk } = await seeded({})
     disk.put('Draft.md', 'words')
     await idle(mirror)
-    expect(await folder.readText('Draft.md')).toBe('words')
     const key = (await folder.at('Draft.md'))?.key
+    expect(await insideOf(folder)).toEqual({ 'Draft.md': 'words' })
     disk.move('Draft.md', 'Done/Final.md')
     await idle(mirror)
-    expect(await folder.at('Draft.md')).toBeNull()
+    expect(await insideOf(folder)).toEqual({ Done: null, 'Done/Final.md': 'words' })
     expect((await folder.at('Done/Final.md'))?.key).toBe(key)
     disk.drop('Done/Final.md')
     await idle(mirror)
     expect(await folder.at('Done/Final.md')).toBeNull()
   })
+  test('a folder renamed, copied or removed in the app takes all it holds along there, though the disk will not rename it', async () => {
+    const { folder, mirror, disk } = await seeded({ 'Work/Plan.md': 'plan', 'Work/Deep/Idea.md': 'idea', 'Z.md': 'z' })
+    const { writes } = disk
+    await folder.move('Work', 'Done')
+    await idle(mirror)
+    expect(disk.writes).toBe(writes)
+    const moved = { Done: null, 'Done/Plan.md': 'plan', 'Done/Deep': null, 'Done/Deep/Idea.md': 'idea' }
+    expect(disk.inside()).toMatchObject({ ...moved, 'Z.md': 'z' })
+    expect([...disk.files.keys()].filter((rel) => rel.startsWith('Work'))).toEqual([])
+    disk.rename = () => Promise.reject(new Error('in use'))
+    await folder.move('Done', 'Last')
+    await folder.copy('Last', 'Copy')
+    await idle(mirror)
+    expect(disk.inside()).toMatchObject({ 'Last/Plan.md': 'plan', 'Last/Deep/Idea.md': 'idea', 'Copy/Plan.md': 'plan' })
+    await folder.removeFolder('Last', false)
+    await idle(mirror)
+    expect([...disk.files.keys()].sort()).toEqual(['Copy/Deep/Idea.md', 'Copy/Plan.md', 'Z.md'])
+  })
   test('what it has seen is written when the app goes, not lost inside the wait', async () => {
-    const folder = await store()
-    await folder.write('Plan.md', 'one')
     const disk = new Disk()
-    disk.saveSeen = (words) =>
-      Promise.resolve().then(() => {
-        disk.seen = words
-      })
-    const { mirror } = await started(folder, disk)
+    disk.saveSeen = async (words) => {
+      await Promise.resolve()
+      disk.seen = words
+    }
+    const { mirror } = await seeded({ 'Plan.md': 'one' }, disk)
     expect(disk.seen).toBeNull()
     settleUp()
     expect([stillWriting(), disk.seen]).toEqual([true, null])
@@ -361,528 +317,387 @@ describe("a kept space's working folder", () => {
     expect(paths(disk)).toEqual(['Plan.md'])
     await mirror.stop()
   })
-  test.each([
-    ['will not read', (disk: Disk) => (disk.seenUnread = true)],
-    ['is not JSON', (disk: Disk) => (disk.seen = 'not json')],
-  ])(
-    'a kept record that %s is merged without: nothing is deleted on either side, and it is written anew (lxorb/orden-issues#2240)',
-    async (_, spoil) => {
-      const folder = await store()
-      await folder.write('Gone.md', 'one')
-      await folder.write('Changed.md', 'one')
-      const first = await started(folder)
-      await first.mirror.stop()
-      const disk = first.disk
-      disk.files.delete('Gone.md')
-      disk.put('Changed.md', 'edited in a terminal', false)
-      spoil(disk)
-      const again = await started(folder, disk)
-      await again.mirror.stop()
-      disk.seenUnread = false
-      expect(await folder.at('Gone.md')).not.toBeNull()
-      expect(disk.files.has('Gone.md')).toBe(true)
-      const merged = [...disk.files.keys()].sort()
-      expect(merged).toHaveLength(3)
-      expect(paths(disk)).toEqual(merged)
-      const third = await started(folder, disk)
-      await third.mirror.stop()
-      expect([...disk.files.keys()].sort()).toEqual(merged)
-    },
-  )
-  test('a file deleted there while nothing watched is deleted in the store, unless the app changed it since or all of them went', async () => {
-    const folder = await store()
-    await folder.write('Kept.md', 'kept')
-    await folder.write('Quiet.md', 'one')
-    await folder.write('Busy.md', 'one')
-    const first = await started(folder)
-    await first.mirror.stop()
-    first.disk.drop('Quiet.md', false)
-    first.disk.drop('Busy.md', false)
-    await folder.write('Busy.md', 'two')
-    const second = await started(folder, first.disk)
-    expect(await folder.at('Quiet.md')).toBeNull()
-    expect(await folder.readText('Busy.md')).toBe('two')
-    expect(text(first.disk.files.get('Busy.md')?.bytes)).toBe('two')
-    await second.mirror.stop()
-    first.disk.drop('Kept.md', false)
-    first.disk.drop('Busy.md', false)
-    await started(folder, first.disk)
-    expect(await folder.readText('Kept.md')).toBe('kept')
-    expect([...first.disk.files.keys()].sort()).toEqual(['Busy.md', 'Kept.md'])
+  test('a store whose index will not read at the start is carried out once it reads', async () => {
+    const bytes = new MemoryBytes()
+    await (await store(bytes)).write('Plan.md', 'ship it')
+    bytes.locked.add(0).add(1)
+    const { folder, mirror, disk } = await seeded({}, new Disk(), await store(bytes))
+    expect(disk.inside()).toEqual({})
+    bytes.locked.clear()
+    await folder.list()
+    await idle(mirror)
+    await alike({ folder, disk }, { 'Plan.md': 'ship it' })
   })
-  test('a folder there that cannot be read is not taken as deleted, at the start or when it is heard', async () => {
-    const folder = await store()
-    await folder.write('Deep/Plan.md', 'ship it')
-    await folder.write('Deep/Inner/Eggs.md', 'eggs')
-    const first = await started(folder)
-    await first.mirror.stop()
-    first.disk.unread.add('Deep')
-    const { mirror, disk } = await started(folder, first.disk)
-    expect(await folder.readText('Deep/Plan.md')).toBe('ship it')
-    expect(await folder.readText('Deep/Inner/Eggs.md')).toBe('eggs')
+  test('a file renamed on either side keeps what it was, so a touch after it is no change', async () => {
+    const { folder, mirror, disk } = await seeded({ 'Plan.md': 'first', 'Idea.md': 'idea' })
+    await folder.move('Plan.md', 'Roadmap.md')
+    await mirror.settled()
+    disk.move('Idea.md', 'Thought.md')
+    await idle(mirror)
+    await mirror.stop()
+    await folder.write('Roadmap.md', 'roadmap, edited in the app')
+    disk.put('Roadmap.md', 'first')
+    await folder.write('Thought.md', 'thought, edited in the app')
+    disk.put('Thought.md', 'idea')
+    await started(folder, disk)
+    const want = { 'Roadmap.md': 'roadmap, edited in the app', 'Thought.md': 'thought, edited in the app' }
+    await alike({ folder, disk }, want)
+  })
+  test('a file renamed and changed in one go on either side carries the change', async () => {
+    const { folder, mirror, disk } = await seeded({ 'Plan.md': 'first', 'Idea.md': 'idea' })
+    disk.put('Idea.md', 'idea, edited as it was renamed', false)
+    disk.move('Idea.md', 'Thought.md')
+    await idle(mirror)
+    const release = disk.hold()
+    await folder.move('Plan.md', 'Roadmap.md')
+    await folder.write('Roadmap.md', 'roadmap, edited as it was renamed')
+    release()
+    await idle(mirror)
+    const want = {
+      'Roadmap.md': 'roadmap, edited as it was renamed',
+      'Thought.md': 'idea, edited as it was renamed',
+    }
+    await alike({ folder, disk }, want)
+  })
+  test('a name whose case alone is changed there is renamed in the store, and what is written after it goes in', async () => {
+    const folding = new Disk(new Folded<{ bytes: Uint8Array; mtime: number }>())
+    const into = await store(new MemoryBytes(), true)
+    const { folder, mirror, disk } = await seeded({ 'Plan.md': 'first', 'Idea.md': 'idea' }, folding, into)
+    disk.move('Plan.md', 'plan.md')
+    disk.put('plan.md', 'edited after the rename')
+    await idle(mirror)
+    await mirror.stop()
+    disk.move('Idea.md', 'idea.md')
+    disk.put('idea.md', 'idea, edited while closed')
+    await (await started(folder, disk)).mirror.stop()
+    await alike({ folder, disk }, { 'plan.md': 'edited after the rename', 'idea.md': 'idea, edited while closed' })
+  })
+})
+describe('a working folder that does not show its files deletes nothing in the store', () => {
+  const HELD = { 'Plan.md': 'ship it', 'Lists/Milk.md': 'milk' }
+  const ALL = { ...HELD, Lists: null }
+  test.each<[string, (disk: Disk) => void]>([
+    ['will not list', (disk) => (disk.before = (op) => op === 'list' && Promise.reject(new Error('would not list')))],
+    [
+      'is gone before its removals are read',
+      (disk) => {
+        disk.vanish()
+        disk.there = false
+      },
+    ],
+    [
+      'goes while its removals are read',
+      (disk) => {
+        disk.vanish()
+        disk.before = (op) => op === 'look' && (disk.there = false)
+      },
+    ],
+  ])('when it %s, watched or at a start', async (_, goes) => {
+    const { folder, mirror, disk } = await seeded(HELD)
+    goes(disk)
+    disk.rescan()
+    await idle(mirror)
+    expect(await insideOf(folder)).toEqual(ALL)
+    await mirror.stop()
+    await (await started(folder, disk)).mirror.stop()
+    expect(await insideOf(folder)).toEqual(ALL)
+  })
+  test('when it is gone, its record left behind, and is filled again', async () => {
+    const goes = ({ disk }: World) => {
+      disk.vanish()
+      disk.there = false
+    }
+    const world = await whileClosed(HELD, goes)
+    await alike(world, ALL)
+    expect(world.disk.there).toBe(true)
+  })
+  test('when a folder in it cannot be read, at the start or when it is heard', async () => {
+    const all = { Deep: null, 'Deep/Plan.md': 'ship it', 'Deep/Inner': null, 'Deep/Inner/Eggs.md': 'eggs' }
+    const files = { 'Deep/Plan.md': 'ship it', 'Deep/Inner/Eggs.md': 'eggs' }
+    const { folder, disk } = await whileClosed(files, (world) => world.disk.unread.add('Deep'))
+    expect(await insideOf(folder)).toEqual(all)
     disk.unread.clear()
+    const { mirror } = await started(folder, disk)
     disk.shut('Deep/Inner')
     await idle(mirror)
-    expect(await folder.readText('Deep/Inner/Eggs.md')).toBe('eggs')
+    expect(await insideOf(folder)).toEqual(all)
     disk.unread.clear()
     disk.drop('Deep/Inner/Eggs.md')
     await idle(mirror)
     expect(await folder.at('Deep/Inner/Eggs.md')).toBeNull()
     expect(await folder.readText('Deep/Plan.md')).toBe('ship it')
   })
-  test('a store whose index will not read at the start is carried out once it reads', async () => {
-    const bytes = new MemoryBytes()
-    await (await store(bytes)).write('Plan.md', 'ship it')
-    bytes.locked.add(0)
-    bytes.locked.add(1)
-    const folder = await store(bytes)
-    const { mirror, disk } = await started(folder)
-    expect(disk.files.has('Plan.md')).toBe(false)
-    bytes.locked.clear()
-    expect((await folder.list()).map((named) => named.path)).toContain('Plan.md')
-    await idle(mirror)
-    expect(text(disk.files.get('Plan.md')?.bytes)).toBe('ship it')
-  })
-  test('a working folder that is gone, its record left behind, is filled again and deletes nothing', async () => {
-    const folder = await store()
-    await folder.write('Plan.md', 'ship it')
-    await folder.write('Lists/Milk.md', 'milk')
-    const first = await started(folder)
-    await first.mirror.stop()
-    const gone = new Disk()
-    gone.there = false
-    gone.seen = first.disk.seen
-    await started(folder, gone)
-    expect(await folder.readText('Plan.md')).toBe('ship it')
-    expect(await folder.readText('Lists/Milk.md')).toBe('milk')
-    expect(text(gone.files.get('Plan.md')?.bytes)).toBe('ship it')
-    expect(gone.there).toBe(true)
-  })
-  test('a working folder that will not list deletes nothing in the store, at the start or when it is read again', async () => {
-    const folder = await store()
-    await folder.write('Plan.md', 'ship it')
-    await folder.write('Lists/Milk.md', 'milk')
-    const disk = new Watched()
-    const first = await started(folder, disk)
-    await first.mirror.stop()
-    disk.refuses = true
-    const mirror = new Mirror(folder, disk)
-    await mirror.start()
-    expect(await folder.readText('Plan.md')).toBe('ship it')
-    expect(await folder.readText('Lists/Milk.md')).toBe('milk')
-    disk.rescan()
-    await mirror.settled()
-    expect(await folder.readText('Plan.md')).toBe('ship it')
-    expect(await folder.readText('Lists/Milk.md')).toBe('milk')
-    await mirror.stop()
-  })
-  test('a working folder removed while watched deletes nothing in the store, whether it goes before or while its removals are read', async () => {
-    for (const goes of ['before its removals are read', 'while its removals are read'] as const) {
-      const folder = await store()
-      await folder.write('Plan.md', 'ship it')
-      await folder.write('Lists/Milk.md', 'milk')
-      const disk = new Watched()
-      const { mirror } = await started(folder, disk)
-      disk.vanish(goes)
-      await mirror.settled()
-      expect(disk.there, goes).toBe(false)
-      expect(await folder.readText('Plan.md'), goes).toBe('ship it')
-      expect(await folder.readText('Lists/Milk.md'), goes).toBe('milk')
-      await mirror.stop()
-    }
-  })
-  test('a working folder that is another one now deletes nothing, writes over nothing, and is filled again', async () => {
-    const folder = await store()
-    await folder.write('Plan.md', 'ship it')
-    await folder.write('Lists/Milk.md', 'milk')
-    await folder.write('Old.md', 'old')
-    const disk = new Watched()
-    const { mirror } = await started(folder, disk)
+  test('when it is another one now, writes over nothing, and is filled again', async () => {
+    const { folder, mirror, disk } = await seeded({ ...HELD, 'Old.md': 'old' })
     disk.drop('Lists/Milk.md', false)
     disk.drop('Old.md', false)
     disk.put('Plan.md', 'shipped', false)
     const release = disk.hold()
     await folder.write('Old.md', 'old, changed here')
-    disk.replaced()
+    disk.id = crypto.randomUUID()
+    disk.rescan()
     release()
-    await mirror.settled()
-    expect(await folder.readText('Plan.md')).toBe('ship it')
-    expect(await folder.readText('Plan copy.md')).toBe('shipped')
-    expect(await folder.readText('Lists/Milk.md')).toBe('milk')
-    expect(await folder.readText('Old.md')).toBe('old, changed here')
-    expect(text(disk.files.get('Lists/Milk.md')?.bytes)).toBe('milk')
-    expect(text(disk.files.get('Old.md')?.bytes)).toBe('old, changed here')
+    await idle(mirror)
+    await alike({ folder, disk }, { ...ALL, 'Plan copy.md': 'shipped', 'Old.md': 'old, changed here' })
     disk.drop('Old.md')
-    await vi.waitFor(async () => expect(await folder.at('Old.md')).toBeNull())
+    await idle(mirror)
+    expect(await folder.at('Old.md')).toBeNull()
   })
   test.each([
     ['the folder is another one', (disk: Disk) => (disk.id = crypto.randomUUID()), 'ship it'],
     ['the record is from before it named its folder', nameless, 'shipped'],
-  ])(
-    'at a start where %s, a missing file deletes nothing, and the next one missing does',
-    async (_, meanwhile, plan) => {
-      const folder = await store()
-      for (const rel of ['Plan.md', 'Old.md', 'Later.md']) await folder.write(rel, 'ship it')
-      const { mirror, disk } = await started(folder)
-      await mirror.stop()
-      disk.drop('Old.md', false)
-      disk.put('Plan.md', 'shipped', false)
+  ])('at a start where %s, and the next one missing is deleted', async (_, meanwhile, plan) => {
+    const files = { 'Plan.md': 'ship it', 'Old.md': 'ship it', 'Later.md': 'ship it' }
+    const { folder, disk } = await whileClosed(files, ({ disk }) => {
+      disk.drop('Old.md')
+      disk.put('Plan.md', 'shipped')
       meanwhile(disk)
-      await (await started(folder, disk)).mirror.stop()
-      expect(await folder.readText('Plan.md')).toBe(plan)
-      expect(await folder.readText('Old.md')).toBe('ship it')
-      expect(text(disk.files.get('Old.md')?.bytes)).toBe('ship it')
-      disk.drop('Later.md', false)
-      await started(folder, disk)
-      expect(await folder.at('Later.md')).toBeNull()
-    },
-  )
-  test.each([0, 1, 2])(
-    'a fill cut short after %i files deletes nothing, and the next start ends it',
-    async (filled) => {
-      const names = ['A.md', 'B.md', 'C.md']
-      const folder = await store()
-      for (const rel of names) await folder.write(rel, 'ship it')
-      const { mirror, disk } = await started(folder)
-      await mirror.stop()
-      disk.files.clear()
+    })
+    expect(await insideOf(folder)).toMatchObject({ ...files, 'Plan.md': plan })
+    expect(disk.inside()).toMatchObject({ 'Old.md': 'ship it' })
+    disk.drop('Later.md')
+    await started(folder, disk)
+    expect(await folder.at('Later.md')).toBeNull()
+  })
+  test.each([0, 1, 2])('when its fill was cut short after %i files, and the next start ends it', async (filled) => {
+    const files = { 'A.md': 'a', 'B.md': 'b', 'C.md': 'c' }
+    const { folder, disk } = await whileClosed(files, ({ disk }) => {
+      disk.vanish()
       disk.id = crypto.randomUUID()
-      const write = disk.write.bind(disk)
       let left = filled
-      disk.write = (...args) => (left-- > 0 ? write(...args) : Promise.reject(new Error('the power went')))
-      await (await started(folder, disk)).mirror.stop()
-      expect(disk.files.size).toBe(filled)
-      disk.write = write
+      disk.before = (op) => op === 'write' && left-- <= 0 && Promise.reject(new Error('the power went'))
+    })
+    expect(disk.files.size).toBe(filled)
+    disk.before = null
+    await started(folder, disk)
+    await alike({ folder, disk }, files)
+  })
+  test.each([
+    ['will not read', (disk: Disk) => (disk.seenUnread = true)],
+    ['is not JSON', (disk: Disk) => (disk.seen = 'not json')],
+  ])(
+    'when its record %s: both sides are merged, and it is written anew (lxorb/orden-issues#2240)',
+    async (_, spoil) => {
+      const world = await whileClosed({ 'Gone.md': 'one', 'Changed.md': 'one' }, ({ disk }) => {
+        disk.drop('Gone.md')
+        disk.put('Changed.md', 'edited in a terminal')
+        spoil(disk)
+      })
+      const { folder, disk } = world
+      disk.seenUnread = false
+      const merged = { 'Gone.md': 'one', 'Changed.md': 'one', 'Changed copy.md': 'edited in a terminal' }
+      await alike(world, merged)
+      expect(paths(disk)).toEqual(Object.keys(merged).sort())
       await started(folder, disk)
-      for (const rel of names) {
-        expect([await folder.readText(rel), text(disk.files.get(rel)?.bytes)]).toEqual(['ship it', 'ship it'])
-      }
+      await alike(world, merged)
     },
   )
-  test('a copy beside a name as long as a disk takes is cut to fit, its ending kept', async () => {
-    const folder = await store()
-    const long = `${'é'.repeat(126)}.md`
-    await folder.write(long, 'first')
-    const first = await started(folder)
-    await first.mirror.stop()
-    await folder.write(long, 'newer, from another device')
-    first.disk.put(long, 'newer, from a terminal', false)
-    await started(folder, first.disk)
-    const beside = `${'é'.repeat(123)} copy.md`
-    expect(await folder.readText(beside)).toBe('newer, from a terminal')
-    expect(text(first.disk.files.get(beside)?.bytes)).toBe('newer, from a terminal')
+})
+describe('what changed on either side while nothing watched', () => {
+  const long = 'é'.repeat(126)
+  const newer = 'newer, from another device'
+  const cases: Record<string, [Record<string, string>, (world: World) => unknown, Record<string, string>]> = {
+    'a name as long as a disk takes has its copy cut to fit, its ending kept': [
+      { [`${long}.md`]: 'first' },
+      async ({ folder, disk }) => {
+        await folder.write(`${long}.md`, newer)
+        disk.put(`${long}.md`, 'newer, from a terminal')
+      },
+      { [`${long}.md`]: newer, [`${'é'.repeat(123)} copy.md`]: 'newer, from a terminal' },
+    ],
+    'the inbox has its copy as a note anyone can see': [
+      { '.Inbox.md': '- [ ] milk\n' },
+      async ({ folder, disk }) => {
+        await folder.write('.Inbox.md', '- [ ] eggs\n')
+        disk.put('.Inbox.md', '- [ ] bread\n')
+      },
+      { '.Inbox.md': '- [ ] eggs\n', 'Inbox copy.md': '- [ ] bread\n' },
+    ],
+    'with no record of either side, both are kept, the store version in place': [
+      { 'Plan.md': 'the store words' },
+      ({ disk }) => {
+        disk.seen = null
+        disk.put('Plan.md', 'the working folder words')
+      },
+      { 'Plan.md': 'the store words', 'Plan copy.md': 'the working folder words' },
+    ],
+    'a record from before the hash still tells an unchanged side by its stamp': [
+      { 'One.md': 'one', 'Two.md': 'two' },
+      async ({ folder, disk }) => {
+        const old = recorded(disk)
+        for (const one of Object.values(old)) Reflect.deleteProperty(one, 'hash')
+        disk.seen = JSON.stringify(old)
+        disk.put('One.md', 'one, edited in a terminal')
+        await folder.write('Two.md', 'two, edited in the app')
+        disk.put('Two.md', 'two, edited in a terminal')
+      },
+      {
+        'One.md': 'one, edited in a terminal',
+        'Two.md': 'two, edited in the app',
+        'Two copy.md': 'two, edited in a terminal',
+      },
+    ],
+    'a file deleted there is deleted in the store, unless the app changed it since': [
+      { 'Kept.md': 'kept', 'Quiet.md': 'one', 'Busy.md': 'one' },
+      async ({ folder, disk }) => {
+        disk.drop('Quiet.md')
+        disk.drop('Busy.md')
+        await folder.write('Busy.md', 'two')
+      },
+      { 'Kept.md': 'kept', 'Busy.md': 'two' },
+    ],
+    'files that are all gone at once are brought back': [
+      { 'Kept.md': 'kept', 'Busy.md': 'two' },
+      ({ disk }) => disk.vanish(),
+      { 'Kept.md': 'kept', 'Busy.md': 'two' },
+    ],
+    'a name that comes back in another Unicode form is the same note': [
+      { 'Caf\u00e9.md': 'menu' },
+      ({ disk }) => {
+        disk.move('Caf\u00e9.md', 'Cafe\u0301.md')
+        disk.put('Cafe\u0301.md', 'menu, edited')
+      },
+      { 'Cafe\u0301.md': 'menu, edited' },
+    ],
+  }
+  test.each(Object.entries(cases))('%s', async (_, [files, change, want]) => {
+    await alike(await whileClosed(files, change), want)
+  })
+  test('loses no version, keeps a copy only when both sides changed, and brings back nothing removed', async () => {
+    const acts = { left: [], touched: ['first'], 'put back': ['between', 'first'], changed: ['new'], removed: [null] }
+    for (const [inStore, ours] of Object.entries(acts)) {
+      for (const [inFolder, theirs] of Object.entries(acts)) {
+        const world = await whileClosed({ 'Plan.md': 'first' }, async ({ folder, disk }) => {
+          for (const words of ours) {
+            if (words === null) await folder.remove('Plan.md')
+            else await folder.write('Plan.md', words === 'new' ? 'store words' : words)
+          }
+          for (const words of theirs) {
+            if (words === null) disk.drop('Plan.md')
+            else disk.put('Plan.md', words === 'new' ? 'folder words' : words)
+          }
+        })
+        const store = { changed: 'store words', removed: null }[inStore]
+        const work = { changed: 'folder words', removed: null }[inFolder]
+        const won = store ?? work ?? (store === null || work === null ? null : 'first')
+        const want = { ...(won && { 'Plan.md': won }), ...(store && work && { 'Plan copy.md': work }) }
+        await alike(world, want, `${inStore}, the folder ${inFolder}`)
+      }
+    }
   })
   test('a copy goes beside a name with a dot in it, numbered at its end, though the disk will not read any copy name', async () => {
-    const folder = await store()
-    await folder.write('Dr. Who', 'first')
-    await folder.write('Dr. Who copy', 'a copy the person made')
     const disk = new Disk()
-    disk.put('Dr. Who', 'from a terminal', false)
+    disk.put('Dr. Who', 'from a terminal')
     const look = disk.look.bind(disk)
     disk.look = (rel) => (rel.includes(' copy') ? Promise.resolve('unread') : look(rel))
-    await (await started(folder, disk)).mirror.stop()
-    expect(await words(folder, 'Dr. Who')).toBe('first')
-    expect(await words(folder, 'Dr. Who copy')).toBe('a copy the person made')
-    expect(await words(folder, 'Dr. Who copy 2')).toBe('from a terminal')
-  })
-  test('with no record of either side, a file that differs is kept both ways, the store version in place', async () => {
-    const folder = await store()
-    await folder.write('Plan.md', 'the store words')
-    const disk = new Disk()
-    disk.put('Plan.md', 'the working folder words', false)
-    await started(folder, disk)
-    expect(await folder.readText('Plan.md')).toBe('the store words')
-    expect(await folder.readText('Plan copy.md')).toBe('the working folder words')
-    expect(text(disk.files.get('Plan.md')?.bytes)).toBe('the store words')
-    expect(text(disk.files.get('Plan copy.md')?.bytes)).toBe('the working folder words')
+    const { folder } = await seeded({ 'Dr. Who': 'first', 'Dr. Who copy': 'a copy the person made' }, disk)
+    expect(await insideOf(folder)).toEqual({
+      'Dr. Who': 'first',
+      'Dr. Who copy': 'a copy the person made',
+      'Dr. Who copy 2': 'from a terminal',
+    })
   })
   test('a file in the working folder at the copy name, not yet in the store, is not written over', async () => {
-    const folder = await store()
-    await folder.write('Plan.md', 'first')
-    const disk = new Watched()
-    const { mirror } = await started(folder, disk)
+    const { folder, mirror, disk } = await seeded({ 'Plan.md': 'first' })
     disk.put('Plan copy.md', 'a copy the person made', false)
     const release = disk.hold()
-    await folder.write('Plan.md', 'newer, from another device')
+    await folder.write('Plan.md', newer)
     disk.put('Plan.md', 'an old backup copied back')
     release()
     await mirror.settled()
-    expect(text(disk.files.get('Plan copy.md')?.bytes)).toBe('a copy the person made')
+    expect(disk.inside()).toMatchObject({ 'Plan copy.md': 'a copy the person made' })
     expect(await folder.readText('Plan copy 2.md')).toBe('an old backup copied back')
-    await mirror.stop()
-  })
-  test('a record from before the hash still tells an unchanged side by its stamp', async () => {
-    const folder = await store()
-    await folder.write('One.md', 'one')
-    await folder.write('Two.md', 'two')
-    const first = await started(folder)
-    await first.mirror.stop()
-    const old = recorded(first.disk)
-    for (const one of Object.values(old)) Reflect.deleteProperty(one, 'hash')
-    first.disk.seen = JSON.stringify(old)
-    first.disk.put('One.md', 'one, edited in a terminal', false)
-    await folder.write('Two.md', 'two, edited in the app')
-    first.disk.put('Two.md', 'two, edited in a terminal', false)
-    await started(folder, first.disk)
-    expect(await folder.readText('One.md')).toBe('one, edited in a terminal')
-    expect(await folder.at('One copy.md')).toBeNull()
-    expect(await folder.readText('Two.md')).toBe('two, edited in the app')
-    expect(await folder.readText('Two copy.md')).toBe('two, edited in a terminal')
-  })
-  test('a file that cannot be read is left as it is on both sides', async () => {
-    const folder = await store()
-    await folder.write('Plan.md', 'first')
-    const disk = new Watched()
-    await (await started(folder, disk)).mirror.stop()
-    await folder.write('Plan.md', 'newer, from another device')
-    disk.put('Plan.md', 'a large file being synced', false)
-    disk.unreadable.add('Plan.md')
-    await started(folder, disk)
-    expect(await folder.readText('Plan.md')).toBe('newer, from another device')
-    expect(text(disk.files.get('Plan.md')?.bytes)).toBe('a large file being synced')
-    expect(await folder.at('Plan copy.md')).toBeNull()
-  })
-  test('a save on either side at any step of a pass is kept, with every version but the one it replaced, and both sides end alike', async () => {
-    const changes = {
-      'written in the app': ['newer, from the app', null],
-      'removed in the app': [undefined, null],
-      'written in the folder': [null, 'newer, from a terminal'],
-      'removed in the folder': [null, undefined],
-      'written on both sides': ['newer, from the app', 'newer, from a terminal'],
-    } as const
-    for (const [change, [inApp, inFolder]] of Object.entries(changes)) {
-      for (const saver of ['the app', 'the folder']) {
-        for (let step = 1; ; step += 1) {
-          const said = `${change}, saved in ${saver} at step ${String(step)}`
-          const folder = await store()
-          await folder.write('Plan.md', 'first')
-          const disk = new Stepped()
-          const { mirror } = await started(folder, disk)
-          let replaced: string | null | undefined
-          disk.at(step, () => {
-            if (saver === 'the folder') {
-              replaced = text(disk.files.get('Plan.md')?.bytes)
-              disk.put('Plan.md', 'saved meanwhile')
-            } else {
-              void folder.write('Plan.md', 'saved meanwhile', async (there) => {
-                replaced = there?.key ? text(await folder.bytes.read(there.key)) : null
-                return true
-              })
-            }
-          })
-          if (inFolder) disk.put('Plan.md', inFolder)
-          if (inFolder === undefined) disk.drop('Plan.md')
-          if (inApp) await folder.write('Plan.md', inApp)
-          if (inApp === undefined) await folder.remove('Plan.md')
-          await idle(mirror)
-          await mirror.stop()
-          if (replaced === undefined) {
-            expect(step, said).toBeGreaterThan(5)
-            break
-          }
-          const kept = await Promise.all(
-            (await folder.list()).map(async ({ path }) => [path, await words(folder, path)]),
-          )
-          const versions = ['saved meanwhile', inApp, inFolder].filter((one) => one && one !== replaced)
-          expect(
-            kept.map(([, held]) => held),
-            said,
-          ).toEqual(expect.arrayContaining(versions))
-          expect([...disk.files].map(([path, { bytes }]) => [path, text(bytes)]).sort(), said).toEqual(kept.sort())
-        }
-      }
-    }
-  })
-  test('a file renamed on either side keeps what it was, so a touch after it is no change', async () => {
-    const folder = await store()
-    await folder.write('Plan.md', 'first')
-    await folder.write('Idea.md', 'idea')
-    const disk = new Watched()
-    const { mirror } = await started(folder, disk)
-    await folder.move('Plan.md', 'Roadmap.md')
-    await mirror.settled()
-    disk.move('Idea.md', 'Thought.md')
-    await vi.waitFor(async () => expect(await folder.readText('Thought.md')).toBe('idea'))
-    await mirror.stop()
-    await folder.write('Roadmap.md', 'roadmap, edited in the app')
-    disk.put('Roadmap.md', 'first', false)
-    await folder.write('Thought.md', 'thought, edited in the app')
-    disk.put('Thought.md', 'idea', false)
-    await started(folder, disk)
-    expect(await folder.at('Roadmap copy.md')).toBeNull()
-    expect(await folder.at('Thought copy.md')).toBeNull()
-    expect(text(disk.files.get('Roadmap.md')?.bytes)).toBe('roadmap, edited in the app')
-    expect(text(disk.files.get('Thought.md')?.bytes)).toBe('thought, edited in the app')
-  })
-  test('a file renamed and changed in one go on either side carries the change', async () => {
-    const folder = await store()
-    await folder.write('Plan.md', 'first')
-    await folder.write('Idea.md', 'idea')
-    const disk = new Watched()
-    const { mirror } = await started(folder, disk)
-    disk.put('Idea.md', 'idea, edited as it was renamed', false)
-    disk.move('Idea.md', 'Thought.md')
-    await vi.waitFor(async () => expect(await folder.readText('Thought.md')).toBe('idea, edited as it was renamed'))
-    const release = disk.hold()
-    await folder.move('Plan.md', 'Roadmap.md')
-    await folder.write('Roadmap.md', 'roadmap, edited as it was renamed')
-    release()
-    await vi.waitFor(() => expect(text(disk.files.get('Roadmap.md')?.bytes)).toBe('roadmap, edited as it was renamed'))
-    await mirror.settled()
-    expect(await folder.at('Idea.md')).toBeNull()
-    expect(disk.files.has('Plan.md')).toBe(false)
-    expect(await folder.at('Thought copy.md')).toBeNull()
-    expect(await folder.at('Roadmap copy.md')).toBeNull()
-    await mirror.stop()
-  })
-  test('the inbox changed on both sides keeps the working folder version as a note anyone can see', async () => {
-    const folder = await store()
-    await folder.write('.Inbox.md', '- [ ] milk\n')
-    const first = await started(folder)
-    await first.mirror.stop()
-    await folder.write('.Inbox.md', '- [ ] milk\n- [ ] eggs\n')
-    first.disk.put('.Inbox.md', '- [ ] milk\n- [ ] bread\n', false)
-    await started(folder, first.disk)
-    expect(await folder.readText('.Inbox.md')).toBe('- [ ] milk\n- [ ] eggs\n')
-    expect(await folder.readText('Inbox copy.md')).toBe('- [ ] milk\n- [ ] bread\n')
-    expect(text(first.disk.files.get('Inbox copy.md')?.bytes)).toBe('- [ ] milk\n- [ ] bread\n')
-  })
-})
-describe('a file left, touched, put back, changed or removed on either side while nothing watched', () => {
-  const acts = ['left', 'touched', 'put back', 'changed', 'removed'] as const
-  type Act = (typeof acts)[number]
-  const changes = (act: Act) => act === 'changed' || act === 'removed'
-  test('loses no version, keeps a copy only when both sides changed, and brings back nothing removed', async () => {
-    for (const inStore of acts) {
-      for (const inFolder of acts) {
-        const said = `the store ${inStore}, the folder ${inFolder}`
-        const folder = await store()
-        await folder.write('Plan.md', 'first')
-        const first = await started(folder)
-        await first.mirror.stop()
-        const disk = first.disk
-        if (inStore === 'touched') await folder.write('Plan.md', 'first')
-        if (inStore === 'put back') {
-          await folder.write('Plan.md', 'between')
-          await folder.write('Plan.md', 'first')
-        }
-        if (inStore === 'changed') await folder.write('Plan.md', 'store words')
-        if (inStore === 'removed') await folder.remove('Plan.md')
-        if (inFolder === 'touched') disk.put('Plan.md', 'first', false)
-        if (inFolder === 'put back') {
-          disk.put('Plan.md', 'between', false)
-          disk.put('Plan.md', 'first', false)
-        }
-        if (inFolder === 'changed') disk.put('Plan.md', 'folder words', false)
-        if (inFolder === 'removed') disk.drop('Plan.md', false)
-        await started(folder, disk)
-        const kept = await folder.readText('Plan.md')
-        const out = text(disk.files.get('Plan.md')?.bytes)
-        const copy = await folder.readText('Plan copy.md')
-        const storeWords = inStore === 'changed' ? 'store words' : inStore === 'removed' ? null : 'first'
-        const folderWords = inFolder === 'changed' ? 'folder words' : inFolder === 'removed' ? null : 'first'
-        if (!changes(inStore) && !changes(inFolder)) {
-          expect([kept, out, copy], said).toEqual(['first', 'first', null])
-        } else if (changes(inStore) && changes(inFolder) && storeWords && folderWords) {
-          expect([kept, out, copy], said).toEqual([storeWords, storeWords, folderWords])
-        } else {
-          const won =
-            changes(inStore) && changes(inFolder)
-              ? (storeWords ?? folderWords)
-              : changes(inStore)
-                ? storeWords
-                : folderWords
-          expect([kept, out, copy], said).toEqual([won, won, null])
-        }
-      }
-    }
-  })
-  test('a note that starts with a byte order mark is carried once, mark and all, with no copy', async () => {
-    const folder = await store()
-    const disk = new Watched()
-    const marked = new TextEncoder().encode('\uFEFF# Plan\r\nwords\r\n')
-    disk.files.set('Plan.md', { bytes: marked, mtime: 9_000 })
-    const { mirror } = await started(folder, disk)
-    disk.rescan()
-    await mirror.settled()
-    expect((await folder.list()).map((one) => one.path)).toEqual(['Plan.md'])
-    expect(await folder.read('Plan.md')).toEqual(marked)
-    expect(await folder.readText('Plan.md')).toBe('# Plan\r\nwords\r\n')
-    await mirror.stop()
   })
   test.each([
     ['other words is kept, and this copy takes the next name', 'a copy from another device', 'newer, from a terminal'],
-    ['the same words is this copy', 'newer, from a terminal', null],
+    ['the same words is this copy', 'newer, from a terminal', undefined],
   ])('a copy another writer puts at the copy name first with %s', async (_, theirs, next) => {
-    const folder = await store()
-    await folder.write('Plan.md', 'first')
-    const disk = new Watched()
-    await (await started(folder, disk)).mirror.stop()
-    await folder.write('Plan.md', 'newer, from the app')
-    disk.put('Plan.md', 'newer, from a terminal', false)
-    disk.look = (rel) => {
-      if (rel === 'Plan copy.md') void folder.write(rel, theirs, null)
-      return Disk.prototype.look.call(disk, rel)
-    }
-    await (await started(folder, disk)).mirror.stop()
-    expect(await words(folder, 'Plan copy.md')).toBe(theirs)
-    expect(await words(folder, 'Plan copy 2.md')).toBe(next)
-    expect(await words(folder, 'Plan.md')).toBe('newer, from the app')
+    const { folder } = await whileClosed({ 'Plan.md': 'first' }, async ({ folder, disk }) => {
+      await folder.write('Plan.md', newer)
+      disk.put('Plan.md', 'newer, from a terminal')
+      disk.before = (op, rel) => {
+        if (op === 'look' && rel === 'Plan copy.md') void folder.write(rel, theirs, null)
+      }
+    })
+    const want = { 'Plan.md': newer, 'Plan copy.md': theirs, ...(next && { 'Plan copy 2.md': next }) }
+    expect(await insideOf(folder)).toEqual(want)
   })
-  test('a name whose case alone is changed in the working folder is renamed in the store, and what is written after it goes in', async () => {
-    const folder = await store(new MemoryBytes(), true)
-    await folder.write('Plan.md', 'first')
-    await folder.write('Idea.md', 'idea')
-    const disk = new FoldingDisk()
-    const { mirror } = await started(folder, disk)
-    disk.move('Plan.md', 'plan.md')
-    disk.put('plan.md', 'edited after the rename')
-    await vi.waitFor(async () => expect(await folder.readText('plan.md')).toBe('edited after the rename'))
-    await mirror.stop()
-    disk.files.delete('Idea.md')
-    disk.files.set('idea.md', { bytes: new TextEncoder().encode('idea, edited while closed'), mtime: 9_000 })
-    await (await started(folder, disk)).mirror.stop()
-    expect((await folder.list()).map((one) => one.path).sort()).toEqual(['idea.md', 'plan.md'])
-    expect(await folder.readText('idea.md')).toBe('idea, edited while closed')
-    expect([...disk.files.keys()].sort()).toEqual(['idea.md', 'plan.md'])
-  })
-  test('a name that comes back in another Unicode form is the same note, not one removed and one new', async () => {
-    const folder = await store()
-    await folder.write('Café.md', 'menu')
-    const first = await started(folder)
-    await first.mirror.stop()
-    first.disk.files.delete('Café.md')
-    first.disk.files.set('Cafe\u0301.md', { bytes: new TextEncoder().encode('menu, edited'), mtime: 9_000 })
-    await (await started(folder, first.disk)).mirror.stop()
-    expect((await folder.list()).map((one) => one.path)).toEqual(['Cafe\u0301.md'])
-    expect(await folder.readText('Café.md')).toBe('menu, edited')
-    expect([...first.disk.files.keys()]).toEqual(['Cafe\u0301.md'])
-  })
-  test('a file the store will not read, or the working folder will not take, leaves the files after it to be carried', async () => {
+  test('a file that cannot be read, or not be written, is left as it is on both sides, and those after it are carried', async () => {
     class Unread extends MemoryBytes {
       refused = ''
       override read(key: string) {
         return key === this.refused ? Promise.reject(new Error('too large to read')) : super.read(key)
       }
     }
-    class Narrow extends Disk {
-      override write(rel: string, bytes: Uint8Array, over: string | null) {
-        return rel.startsWith('Long')
-          ? Promise.reject(new Error('the name is too long'))
-          : super.write(rel, bytes, over)
+    const bytes = new Unread()
+    const files = { 'Big.md': 'first', 'Long.md': 'first', 'Synced.md': 'first', 'Z.md': 'first' }
+    const { folder, mirror, disk } = await seeded(files, new Disk(), await store(bytes))
+    await mirror.stop()
+    for (const rel of Object.keys(files)) await folder.write(rel, 'changed in the app')
+    disk.put('Synced.md', 'a large file being synced')
+    bytes.refused = folder.atNow('Big.md')?.key ?? ''
+    disk.before = (op, rel) => op === 'write' && rel === 'Long.md' && Promise.reject(new Error('the name is too long'))
+    const read = disk.read.bind(disk)
+    disk.read = (rel) => (rel === 'Synced.md' ? Promise.resolve(null) : read(rel))
+    await (await started(folder, disk)).mirror.stop()
+    const out = { 'Synced.md': 'a large file being synced', 'Z.md': 'changed in the app' }
+    expect(disk.inside()).toEqual({ ...files, ...out })
+    expect((await folder.list()).map((one) => one.path)).toEqual(Object.keys(files))
+    expect(await folder.readText('Synced.md')).toBe('changed in the app')
+  })
+  test('a note that starts with a byte order mark is carried once, mark and all, with no copy', async () => {
+    const disk = new Disk()
+    disk.put('Plan.md', '\uFEFF# Plan\r\nwords\r\n')
+    const { folder, mirror } = await seeded({}, disk)
+    disk.rescan()
+    await mirror.settled()
+    expect((await folder.list()).map((one) => one.path)).toEqual(['Plan.md'])
+    expect(await folder.read('Plan.md')).toEqual(encode('\uFEFF# Plan\r\nwords\r\n'))
+    expect(await folder.readText('Plan.md')).toBe('# Plan\r\nwords\r\n')
+  })
+})
+test('a save on either side at any step of a pass is kept, with every version but the one it replaced, and both sides end alike', async () => {
+  const changes = {
+    'written in the app': ['newer, from the app', null],
+    'removed in the app': [undefined, null],
+    'written in the folder': [null, 'newer, from a terminal'],
+    'removed in the folder': [null, undefined],
+    'written on both sides': ['newer, from the app', 'newer, from a terminal'],
+  } as const
+  for (const [change, [inApp, inFolder]] of Object.entries(changes)) {
+    for (const saver of ['the app', 'the folder']) {
+      for (let step = 1; ; step += 1) {
+        const said = `${change}, saved in ${saver} at step ${String(step)}`
+        const { folder, mirror, disk } = await seeded({ 'Plan.md': 'first' })
+        let replaced: string | null | undefined
+        let left = step
+        disk.before = (op) => {
+          if (op === 'list' || (left -= 1) !== 0) return
+          if (saver === 'the folder') {
+            replaced = text(disk.files.get('Plan.md')?.bytes)
+            disk.put('Plan.md', 'saved meanwhile')
+          } else {
+            void folder.write('Plan.md', 'saved meanwhile', async (there) => {
+              replaced = there?.key ? text(await folder.bytes.read(there.key)) : null
+              return true
+            })
+          }
+        }
+        if (inFolder) disk.put('Plan.md', inFolder)
+        if (inFolder === undefined) disk.drop('Plan.md')
+        if (inApp) await folder.write('Plan.md', inApp)
+        if (inApp === undefined) await folder.remove('Plan.md')
+        await idle(mirror)
+        await mirror.stop()
+        if (replaced === undefined) {
+          expect(step, said).toBeGreaterThan(5)
+          break
+        }
+        const kept = await insideOf(folder)
+        const versions = ['saved meanwhile', inApp, inFolder].filter((one) => one && one !== replaced)
+        expect(Object.values(kept), said).toEqual(expect.arrayContaining(versions))
+        expect(disk.inside(), said).toEqual(kept)
       }
     }
-    const bytes = new Unread()
-    const folder = await store(bytes)
-    for (const name of ['Big.md', 'Long.md', 'Z.md']) await folder.write(name, 'first')
-    const disk = new Narrow()
-    await (await started(folder, disk)).mirror.stop()
-    await folder.write('Big.md', 'bigger')
-    await folder.write('Long.md', 'longer')
-    await folder.write('Z.md', 'last, edited in the app')
-    bytes.refused = folder.atNow('Big.md')?.key ?? ''
-    await (await started(folder, disk)).mirror.stop()
-    expect(text(disk.files.get('Z.md')?.bytes)).toBe('last, edited in the app')
-    expect(text(disk.files.get('Big.md')?.bytes)).toBe('first')
-  })
+  }
 })
