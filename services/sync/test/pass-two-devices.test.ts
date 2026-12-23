@@ -1,6 +1,5 @@
 import { blank } from '@orden/pass/envelope'
 import type { Keyring } from '@orden/pass/keyring'
-import type { Opened } from '@orden/pass/keys'
 import type { Content, Envelope, Item, Login, Vault } from '@orden/pass/types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import app from '../src'
@@ -37,6 +36,7 @@ interface Device {
   vaultNamed(name: string): Vault
   pending(): unknown[]
 }
+type Opened = object
 interface Kit {
   TestDevice: new (kdf: typeof FAST) => Device
   PassApi: new (call: unknown, from?: () => string | null) => unknown
