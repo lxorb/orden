@@ -155,7 +155,7 @@ const ONLY_IN: Law[] = [
   },
   {
     law: 'what is kept as JSON goes through keepJson, so it is read back as JSON',
-    pattern: /\bkeep\([^\n]*JSON\.stringify\(/,
+    pattern: /(?<!\.)\bkeep\([^\n]*JSON\.stringify\(/,
     only: ['lib/platform/src/stored.ts'],
   },
   {
