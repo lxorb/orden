@@ -1,50 +1,56 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
+import type { AccountDouble, Me } from '../../accounts/test/fakes'
 
-const world = vi.hoisted(() => ({ asked: [] as string[], refuse: false }))
-vi.mock('../../accounts/src/api', () => ({
-  account: {
-    me: 'session',
-    loadSpaces: () => {
-      world.asked.push('spaces')
-      return Promise.resolve()
-    },
-  },
-  api: {
-    publishNote: (_token: string, _space: string, note: string) => {
-      world.asked.push(`publish ${note}`)
-      return world.refuse
-        ? Promise.reject(new Error('no'))
-        : Promise.resolve({ published: { slug: 'page', url: 'https://orden.so/p/page' } })
-    },
-    unpublishNote: (_token: string, _space: string, note: string) => {
-      world.asked.push(`unpublish ${note}`)
-      return Promise.resolve({ ok: true })
-    },
-  },
+const PAGE = { slug: 'page', url: 'https://orden.so/p/page' }
+const world = vi.hoisted(() => ({
+  asked: [] as string[],
+  refuse: false,
+  account: null as AccountDouble | null,
 }))
-vi.mock('../../ui-kit/src/api', () => ({
-  message: (_error: unknown, fallback: string) => fallback,
-}))
-import { publishing } from './published.svelte'
+vi.mock('../../accounts/src/api', async () => {
+  const account = (await import('../../accounts/test/fakes')).accountDouble()
+  account.loadSpaces = () => Promise.resolve(void world.asked.push('spaces'))
+  world.account = account
+  const answer = (said: string, published: unknown) => (me: Me) =>
+    me.ask(() => {
+      world.asked.push(said)
+      return world.refuse ? Promise.reject(new Error('no')) : Promise.resolve({ published })
+    })
+  return {
+    account,
+    api: {
+      notePublished: answer('look', PAGE),
+      publishNote: answer('publish', PAGE),
+      unpublishNote: answer('unpublish', null),
+    },
+  }
+})
+const { publishing } = await import('./published.svelte')
 
 beforeEach(() => {
-  world.asked = []
   world.refuse = false
-  publishing.held = {}
+  world.account?.signInAs('a')
+  publishing.forget()
+  world.asked = []
 })
-describe('the sidebar learns of a publish at once (lxorb/orden-issues#1924)', () => {
-  test('publishing reads the spaces again, which carry the published note', async () => {
-    await publishing.publish('space-1', 'note-1')
-    expect(world.asked).toEqual(['publish note-1', 'spaces'])
-  })
-  test('and so does unpublishing', async () => {
-    await publishing.unpublish('space-1', 'note-1')
-    expect(world.asked).toEqual(['unpublish note-1', 'spaces'])
-  })
-  test('a refused publish changes nothing and reads nothing again', async () => {
-    world.refuse = true
-    await publishing.publish('space-1', 'note-1')
-    expect(world.asked).toEqual(['publish note-1'])
-    expect(publishing.error).toBe('could not reach the server')
-  })
+test('publishing and unpublishing read the spaces again, which carry the published note (lxorb/orden-issues#1924)', async () => {
+  await publishing.publish('space', 'note')
+  expect(publishing.of('note')).toEqual(PAGE)
+  await publishing.unpublish('space', 'note')
+  expect(publishing.of('note')).toBeNull()
+  expect(world.asked).toEqual(['publish', 'spaces', 'unpublish', 'spaces'])
+})
+test('a refused publish changes nothing and says so', async () => {
+  world.refuse = true
+  await publishing.publish('space', 'note')
+  expect(world.asked).toEqual(['publish'])
+  expect(publishing.error).toBe('no')
+})
+test('what one account has published is not shown to the next, even when its answer comes late', async () => {
+  await publishing.look('space', 'first')
+  const publish = publishing.publish('space', 'second')
+  world.account?.signInAs('b')
+  await publish
+  expect([publishing.of('first'), publishing.of('second'), publishing.working]).toEqual([null, null, null])
+  expect(publishing.error).toBeFalsy()
 })

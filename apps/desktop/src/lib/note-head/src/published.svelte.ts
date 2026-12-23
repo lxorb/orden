@@ -9,43 +9,41 @@ import {
 import { message } from '../../ui-kit/src/api'
 
 export const NOT_PUBLISHED = 'Protected notes are not published.'
-interface Held {
-  published: Published | null
-  known: boolean
-}
 class Publishing {
-  held = $state.raw<Record<string, Held>>({})
+  private held = $state.raw<Record<string, Published | null>>({})
   working = $state<string | null>(null)
   error = $state<string | null>(null)
   of(note: string): Published | null {
-    return this.held[note]?.published ?? null
-  }
-  known(note: string): boolean {
-    return this.held[note]?.known ?? false
+    return this.held[note] ?? null
   }
   private keep(note: string, published: Published | null) {
-    this.held = { ...this.held, [note]: { published, known: true } }
+    this.held = { ...this.held, [note]: published }
+  }
+  forget() {
+    this.held = {}
+    this.working = null
+    this.error = null
   }
   async look(space: string, note: string) {
-    if (!account.me || this.known(note)) return
+    if (!account.me || note in this.held) return
     try {
       this.keep(note, (await api.notePublished(account.me, space, note)).published)
     } catch {
-      this.held = { ...this.held, [note]: { published: null, known: false } }
+      return
     }
   }
   private async work(note: string, run: (me: SignIn) => Promise<Published | null>) {
-    if (!account.me || this.working !== null) return
+    const { me } = account
+    if (!me || this.working !== null) return
     this.working = note
     this.error = null
     try {
-      this.keep(note, await run(account.me))
+      this.keep(note, await run(me))
       await account.loadSpaces().catch(() => undefined)
     } catch (error) {
       this.error = message(error, 'could not reach the server')
-    } finally {
-      this.working = null
     }
+    if (me.stands()) this.working = null
   }
   publish(space: string, note: string, options?: Partial<PublishOptions>, camera?: PublishedView) {
     return this.work(note, async (me) => (await api.publishNote(me, space, note, options, camera)).published)
@@ -58,3 +56,4 @@ class Publishing {
   }
 }
 export const publishing = new Publishing()
+account.forgetWithSession(() => publishing.forget())
