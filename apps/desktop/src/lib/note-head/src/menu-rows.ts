@@ -9,7 +9,7 @@ import LockOpen from 'lucide/dist/esm/icons/lock-open.mjs'
 import Shield from 'lucide/dist/esm/icons/shield.mjs'
 import ShieldOff from 'lucide/dist/esm/icons/shield-off.mjs'
 import Bot from 'lucide/dist/esm/icons/bot.mjs'
-import { portOf } from '@orden/contracts'
+import { portOf, pressLoaded } from '@orden/contracts'
 import { COVER_KEY } from '@orden/markdown/cover'
 import { showUpdates } from '../../history/src/api'
 import { links } from '../../link-index/src/api'
@@ -39,7 +39,7 @@ export function noteHeadRows(path: string, kind: string, typed: boolean, done: (
   row('history', History, 'Version history', () => showUpdates())
   if (kind === 'note' && isMarkdownPath(path) && writes && held !== 'archived') {
     const covered = links.coverOf(path) !== null || workspace.itemMeta.valueOf(path, COVER_KEY) !== null
-    const cover = (act: 'chooseCover' | 'removeCover') => () => void noteCovers().then((one) => one[act](path))
+    const cover = (act: 'chooseCover' | 'removeCover') => () => void pressLoaded(noteCovers).then((one) => one[act](path))
     row('cover', ImageIcon, covered ? 'Change cover' : 'Set cover', cover('chooseCover'))
     if (covered) row('uncover', ImageOff, 'Remove cover', cover('removeCover'))
   }

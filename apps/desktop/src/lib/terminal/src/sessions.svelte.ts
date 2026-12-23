@@ -1,4 +1,4 @@
-import { unawaited } from '@orden/contracts'
+import { unawaited, pressLoaded } from '@orden/contracts'
 import type { Usage } from '@orden/online/load'
 import { FitAddon } from '@xterm/addon-fit'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
@@ -434,7 +434,7 @@ class Session implements Fronted, Taker {
       return
     }
     workspace.activeTabId = this.tab.id
-    void import('./online/open').then(async ({ openOnline }) => {
+    void pressLoaded(() => import('./online/open')).then(async ({ openOnline }) => {
       if (await openOnline(true)) workspace.close(this.tab.id, false)
     })
   }

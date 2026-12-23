@@ -18,13 +18,17 @@ import { startup } from '../../launch/src/api'
 import { untrack } from 'svelte'
 import { record } from '../../sync-mirror/src/api'
 import type { HoldCheck } from '@orden/sync-core'
-import { needPort, providePort, unawaited, whenPortProvided } from '@orden/contracts'
+import { needPort, providePort, unawaited, whenPortProvided, untilLoaded } from '@orden/contracts'
 import type { FileOp } from '../../file-ops/src/api'
 import { firstEngineFor, onFirst, owing } from './first-engine.svelte'
 import type { Light, Status } from './status'
 
 const VERSION = 'orden:sync-version'
 type Runner = (typeof import('../../sync-client/src/api'))['runner']
+const theRunner = async (): Promise<Runner> => {
+  await startup.turn('rooms')
+  return (await untilLoaded(() => import('../../sync-client/src/api'))).runner
+}
 type FirstEngine = ReturnType<typeof firstEngineFor>
 type By = { first: FirstEngine; engine: null } | { first: null; engine: Runner }
 const SPACE_IDS = 'orden:space-ids'
@@ -147,8 +151,7 @@ class Sync {
     const mine = this.generation
     arriving.settled()
     void (async () => {
-      await startup.turn('rooms')
-      const { runner } = await import('../../sync-client/src/api')
+      const runner = await theRunner()
       if (mine !== this.generation || !account.signedIn) return
       if (user && onFirst(user)) {
         this.light.status = 'offline'
@@ -165,8 +168,7 @@ class Sync {
   private startLocal(mine: number) {
     if (!isDesktop) return
     void (async () => {
-      await startup.turn('rooms')
-      const { runner } = await import('../../sync-client/src/api')
+      const runner = await theRunner()
       await known()
       if (mine !== this.generation || account.user || account.signIn) return
       this.local = runner
@@ -176,11 +178,7 @@ class Sync {
   private leaveLocal() {
     if (!isDesktop) return
     this.local = null
-    void (async () => {
-      await startup.turn('rooms')
-      const { runner } = await import('../../sync-client/src/api')
-      await runner.dropLocal()
-    })()
+    void theRunner().then((runner) => runner.dropLocal())
   }
   stop() {
     this.generation++

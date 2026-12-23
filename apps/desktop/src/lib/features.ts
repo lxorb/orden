@@ -16,6 +16,8 @@ import {
   runCommand,
   whenPortProvided,
   OPENCODE_GROUPS,
+  pressLoaded,
+  untilLoaded,
 } from '@orden/contracts'
 import { agentVerbTables } from './agent-verb-table'
 import { loadFind, loadLineCommands, setBlocks, setListScrollbar } from '@orden/editor'
@@ -95,7 +97,7 @@ providePort('shell.sheets', sheets)
 providePort('shell.focus', { editor: focusEditor, shown: focusShown })
 providePort('shell.notice', {
   say: (words) => {
-    void notices().then(({ gateNote }) => gateNote.show(words))
+    void untilLoaded(notices).then(({ gateNote }) => gateNote.show(words))
   },
 })
 providePort('icons.choice', iconChoice)
@@ -103,7 +105,7 @@ if (__ORDEN_APP__ === 'orden')
   providePort('quick-add.show', {
     show: (prefill = {}) => {
       void quickAddSheet.ask()
-      void import('./quick-add/src/api').then(({ quickAdd }) => quickAdd.show(prefill))
+      void pressLoaded(() => import('./quick-add/src/api')).then(({ quickAdd }) => quickAdd.show(prefill))
     },
   })
 registerSurfaces({

@@ -4,7 +4,7 @@ import { type Seen, seenBy } from '@orden/chats/hidden'
 import { ulid } from '@orden/chats/ids'
 import { MOST_FILES, UNSEND_WITHIN } from '@orden/chats/limits'
 import { type ChatCategory, chatPokeOf, isWho } from '@orden/chats/wire'
-import { unawaited } from '@orden/contracts'
+import { unawaited, untilLoaded } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { isNative, amend, stored } from '../../platform/src/api'
 import { type ChatCache, isMain, leave, type RowChange } from './cache'
@@ -117,7 +117,7 @@ class Store {
       remoteFor(this.on, id, (listed) => {
         if (this.account !== id) return
         if (listed.categories) this.toldCategories = listed.categories
-        void import('./deleting').then(({ endOwed }) => endOwed(listed.chats))
+        void untilLoaded(() => import('./deleting')).then(({ endOwed }) => endOwed(listed.chats))
       }),
       () => this.me,
     )
@@ -156,7 +156,7 @@ class Store {
     engine.standUnder(stood)
     this.drawList()
     unawaited(engine.flushAll().catch(() => undefined))
-    unawaited(import('./voice').then((voice) => voice.finishLeft(id)))
+    unawaited(untilLoaded(() => import('./voice')).then((voice) => voice.finishLeft(id)))
     await refresh()
     if (this.here !== here) return
     this.ready = true
@@ -169,7 +169,7 @@ class Store {
       this.held.get(who)?.letGo()
       this.held.delete(who)
       heldFiles.forget(who)
-      unawaited(import('./voice').then((voice) => voice.dropLeft(who)))
+      unawaited(untilLoaded(() => import('./voice')).then((voice) => voice.dropLeft(who)))
     }
     const saved = this.here?.drafts.save()
     this.wanted = null
@@ -317,7 +317,7 @@ class Store {
       scheduled: (chat) => this.scheduled(chat),
       profile: (chat, who) => {
         if (!who.startsWith('user:')) return
-        void import('../../profiles/src/api').then(({ people }) =>
+        void untilLoaded(() => import('../../profiles/src/api')).then(({ people }) =>
           people.refresh(who.slice(5), this.entry(chat)?.space),
         )
         this.people.forget()

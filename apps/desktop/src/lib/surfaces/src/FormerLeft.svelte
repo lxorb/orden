@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { settingsWindow } from '@orden/contracts'
+  import { settingsWindow, untilLoaded } from '@orden/contracts'
   import { formerLeftDoor } from '../../launch/src/api'
   import Notice from './Notice.svelte'
 
   type Held = Awaited<ReturnType<typeof formerLeftDoor>>['formerLeft']
   let held = $state<Held | null>(null)
-  void formerLeftDoor().then((one) => (held = one.formerLeft))
+  void untilLoaded(formerLeftDoor).then((one) => (held = one.formerLeft))
   const dismiss = () => held?.dismiss()
 </script>
 

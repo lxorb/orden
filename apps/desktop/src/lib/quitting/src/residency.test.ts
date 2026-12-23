@@ -41,7 +41,7 @@ describe('the tray', () => {
   })
   test('is settled by the app as it starts', () => {
     const start = readFileSync(join(import.meta.dirname, '../../start.ts'), 'utf8')
-    expect(start).toContain("import('./quitting/src/api').then(({ residency }) => residency.apply())")
+    expect(start).toContain("import('./quitting/src/api')).then(({ residency }) => residency.apply())")
   })
   test('is not put up as the app starts when it is off or nothing asks for it', async () => {
     await started('off')

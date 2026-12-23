@@ -10,7 +10,6 @@
     return whenLoaded(
       () => import('uqr'),
       ({ renderSVG }) => (drawn = renderSVG(text, { border: 1, pixelSize: 6 })),
-      () => undefined,
     )
   })
 </script>

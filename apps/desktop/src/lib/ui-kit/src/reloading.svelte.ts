@@ -1,3 +1,5 @@
+import { providePort } from '@orden/contracts'
+import { door } from '@orden/markdown/door'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
 import { reload } from '../../platform/src/api'
 
@@ -7,6 +9,8 @@ function unloaded(error: unknown): boolean {
   return error instanceof Error && UNLOADED.some((one) => error.message.includes(one))
 }
 const SETTLING = 250
+const AGAIN_BY_ITSELF = 60_000
+const pause = (time: number) => new Promise<void>((go) => setTimeout(go, time))
 interface Waiting {
   again: () => void
   asked: boolean
@@ -35,8 +39,9 @@ class Reloading {
   get shown(): boolean {
     return this.loose || ((this.offered || (this.wanted && this.site === 'silent')) && this.strays.size > 0)
   }
-  knows(error: unknown): void {
+  knows(error: unknown): boolean {
     this.strays.delete(error)
+    return unloaded(error)
   }
   missing(key: object, again: () => void, asked = false): void {
     this.waiting.set(key, { again, asked })
@@ -44,6 +49,9 @@ class Reloading {
     if (!this.pressedFor.has(key)) return
     this.tried = true
     if (this.settled) void this.missed(this.settled)
+  }
+  dropped(key: object): void {
+    if (this.waiting.delete(key)) this.loose = [...this.waiting.values()].some((one) => one.asked)
   }
   arrived(key: object): void {
     this.waiting.delete(key)
@@ -75,8 +83,7 @@ class Reloading {
   async leave(): Promise<void> {
     if (this.leaving) return
     this.leaving = true
-    while (this.holding() || (this.settled && !(await this.settled())))
-      await new Promise((resolve) => setTimeout(resolve, SETTLING))
+    while (this.holding() || (this.settled && !(await this.settled()))) await pause(SETTLING)
     await reload()
   }
   private holding(): boolean {
@@ -136,3 +143,26 @@ class Reloading {
   }
 }
 export const reloading = new Reloading()
+let press: object = {}
+providePort('shell.part', async (load, asked) => {
+  const key = {}
+  if (asked) {
+    reloading.dropped(press)
+    press = key
+  }
+  const fetch = door(load, (error) => reloading.knows(error))
+  for (let missed = false; ; missed = true)
+    try {
+      const loaded = await fetch()
+      if (missed) reloading.arrived(key)
+      return loaded
+    } catch (error) {
+      if (!unloaded(error)) throw error
+      if (asked) reloading.knows(error)
+      const again = new Promise<void>((go) => {
+        if (!asked || key === press) reloading.missing(key, go, asked)
+      })
+      await (asked ? again : Promise.race([again, pause(AGAIN_BY_ITSELF)]))
+      reloading.knows(error)
+    }
+})

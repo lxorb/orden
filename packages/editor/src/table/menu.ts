@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import { alignedColumn, type Edit, type Focus, insertedColumn, insertedRow, removedColumn, removedRow } from './edits'
 import { type Align, duplicateColumn, duplicateRow, type Order, type TableModel } from './model'
 import type { CellAddress } from './navigation'
@@ -67,7 +68,7 @@ function shaping({ act, at, model }: TableAsk): TableEntry[] {
     icon,
     disabled: model.rows.length < 2,
     run: () =>
-      void import('./sort').then(({ sortedColumn }) =>
+      void pressLoaded(() => import('./sort')).then(({ sortedColumn }) =>
         act((base, { column }, on) => sortedColumn(base, column, order, on)),
       ),
   })

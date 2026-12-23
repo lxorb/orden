@@ -1,3 +1,4 @@
+import { untilLoaded } from '@orden/contracts'
 import type { Entry } from '@orden/contracts'
 import { tick } from 'svelte'
 import { dropTarget, entryAt, landsIn, shownNames, targetFor } from '../../tree/src/api'
@@ -11,7 +12,7 @@ const EDGE = 0.25
 const ARRIVING = 180
 const DWELL = 400
 let drop: Awaited<ReturnType<typeof spaceDropping>> | null = null
-void spaceDropping().then((one) => (drop = one))
+void untilLoaded(spaceDropping).then((one) => (drop = one))
 export interface Held {
   rows: () => Iterable<HTMLElement>
   entryFor: (path: string) => Entry | null

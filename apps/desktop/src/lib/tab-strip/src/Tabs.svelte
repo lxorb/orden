@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { webPages } from '@orden/contracts'
+  import { webPages, pressLoaded, untilLoaded } from '@orden/contracts'
   import { droppedAddress } from '@orden/scan/web-address'
   import {
     carried,
@@ -108,7 +108,7 @@
   }
   function showStripMenu(event: MouseEvent) {
     if (document.elementFromPoint(event.clientX, event.clientY) !== strip) return
-    void here(stripMenus()).then(({ stripMenu }) => menu.show(event, stripMenu(paneId)))
+    void here(pressLoaded(stripMenus)).then(({ stripMenu }) => menu.show(event, stripMenu(paneId)))
   }
   const LEAD = 8
   const TOP = 5
@@ -127,7 +127,7 @@
   const drag: TabDrag = new TabDrag(() => ({ order: sized, widths, room: room ?? endOf(base) }))
   let closing = $state<ClosingWidths | null>(null)
   onMount(() => {
-    void here(tabClosing()).then((one) => (closing = new one.ClosingWidths()))
+    void here(untilLoaded(tabClosing)).then((one) => (closing = new one.ClosingWidths()))
   })
   let hovered = $state<string | null>(null)
   let settling = $state<string | null>(null)
@@ -356,7 +356,7 @@
     }
     if (event.button !== 0) return
     if (!carry) {
-      void here(tabCarrying()).then((one) => {
+      void here(untilLoaded(tabCarrying)).then((one) => {
         carry = one
         if (drag.on) one.follow(drag, paneId)
       })
@@ -506,7 +506,7 @@
     workspace.panes.dropped()
     const mark = workspace.bookmarks.indexOf(draggedBookmark(transfer))
     if (mark !== null) {
-      void here(essentialDropping()).then(({ droppedEssential }) => droppedEssential(mark, where))
+      void here(pressLoaded(essentialDropping)).then(({ droppedEssential }) => droppedEssential(mark, where))
       return
     }
     const asked = draggedAiChat(transfer)
@@ -540,7 +540,7 @@
     event.preventDefault()
     rename(tab.id)
   }
-  const rename = (id: string) => void here(tabOps()).then((ops) => ops.renameFromTab(id))
+  const rename = (id: string) => void here(pressLoaded(tabOps)).then((ops) => ops.renameFromTab(id))
   function doubled(tab: Tab) {
     if (tab.kind === 'terminal') rename(tab.id)
     else workspace.keep(tab.id)

@@ -1,3 +1,4 @@
+import { untilLoaded } from '@orden/contracts'
 import { isDesktop, isString, movedTo, relativeTo, samePath, windows } from '../../platform/src/api'
 import type { Lock } from './protection.svelte'
 
@@ -191,9 +192,9 @@ class Unlocks {
     if (this.watching) return
     this.watching = true
     windows.hear(SHUT, ({ keys }) => Array.isArray(keys) && this.shutThe(new Set(keys.filter(isString))))
-    void import('../../accounts/src/api')
-      .then(({ account }) => account.forgetWithSession(() => this.lockAll()))
-      .catch(() => undefined)
+    void untilLoaded(() => import('../../accounts/src/api')).then(({ account }) =>
+      account.forgetWithSession(() => this.lockAll()),
+    )
   }
 }
 export const unlocks = new Unlocks()

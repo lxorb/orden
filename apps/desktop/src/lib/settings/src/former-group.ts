@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import type { Field, Group } from './fields'
 
 const MOST = 44
@@ -21,7 +22,7 @@ export function formerGroups(left: readonly string[], said: { title: string; cap
         words: ['old', 'folder', 'moved', 'left', 'former', 'data'],
         get: () => 'Show',
         does: `Show ${path}`,
-        press: () => void import('../../files-out/src/api').then(({ reveal }) => reveal(path)),
+        press: () => void pressLoaded(() => import('../../files-out/src/api')).then(({ reveal }) => reveal(path)),
       })),
     },
   ]

@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { account } from '../../accounts/src/api'
 import { show, unshow } from '../../notify/src/api'
@@ -41,7 +42,7 @@ const world: NoticeWorld = {
   unshow,
   open(chat, message) {
     const path = chats.entry(chat)?.path
-    if (path) void opening().then(({ openChat }) => openChat(path, {}, message))
+    if (path) void pressLoaded(opening).then(({ openChat }) => openChat(path, {}, message))
   },
   reply: (chat, body, parent, as) => chats.answer(chat, { body, account: as, ...(parent ? { parent } : {}) }),
   read: (chat, seq) => void chats.markRead(chat, seq),

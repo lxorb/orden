@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untilLoaded, pressLoaded } from '@orden/contracts'
   import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
   import type { Bookmark, Entry, FileMark as Mark, OpenHow } from '@orden/contracts'
   import {
@@ -184,7 +185,7 @@
   }
   let letters = $state.raw<Awaited<ReturnType<typeof tabLetters>> | null>(null)
   onMount(() => {
-    void tabLetters().then((one) => (letters = one))
+    void untilLoaded(tabLetters).then((one) => (letters = one))
   })
   function letterOf(row: Row): { 'data-essential-letter'?: string; 'aria-keyshortcuts'?: string } {
     const letter = letters?.essentialLetters.given[pathOf(row)]
@@ -235,7 +236,7 @@
     }
     event.preventDefault()
     event.stopPropagation()
-    const { unloadEntries } = await tabUnloading()
+    const { unloadEntries } = await pressLoaded(tabUnloading)
     menu.show(event, entries(unloadEntries(tab)), title)
   }
   const acts = (row: Row) => ({

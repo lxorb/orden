@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pressLoaded } from '@orden/contracts'
   import { type EditorView, intoText } from '@orden/editor'
   import AddIcon from 'lucide/dist/esm/icons/face-slightly-smiling-plus.mjs'
   import AddCover from 'lucide/dist/esm/icons/image-plus.mjs'
@@ -39,7 +40,7 @@
     window.getSelection()?.removeAllRanges()
     window.getSelection()?.addRange(range)
   })
-  const addCover = (at: string) => void noteCovers().then((one) => one.chooseCover(at))
+  const addCover = (at: string) => void pressLoaded(noteCovers).then((one) => one.chooseCover(at))
   const typed = () => draft.replace(/\s+/g, ' ').trim()
   function faultOf(words: string): string | null {
     if (!words || words === title) return null

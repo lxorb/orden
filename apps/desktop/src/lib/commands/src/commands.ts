@@ -28,7 +28,7 @@ import { askPlace } from '../../save-place/src/api'
 import { tabOps, tabToSpace } from '../../tab-strip/src/api'
 import { randomChoices } from './random-note'
 import { showFeedback } from '../../surfaces/src/api'
-import { commandRows, commandRowsLoaded, runCommand, settingsWindow } from '@orden/contracts'
+import { commandRows, commandRowsLoaded, runCommand, settingsWindow, pressLoaded } from '@orden/contracts'
 import { formerNames } from '../../new-here/src/api'
 import type { DialogAnswer, Reach } from '@orden/contracts'
 
@@ -129,11 +129,11 @@ function tabCommands(): Command[] {
       ownWindow: true,
     })),
     ...apps('close-right', 'close-all', 'deselect-tab', 'deselect-all', 'duplicate-tab'),
-    act('rename', 'Rename', () => void tabOps().then((ops) => ops.renameFromTab(id)), {
+    act('rename', 'Rename', () => void pressLoaded(tabOps).then((ops) => ops.renameFromTab(id)), {
       disabled: !tab || !workspace.canRenameFromTab(tab) || (path !== null && !canWriteAt(path)),
     }),
     ...(tab && workspace.shownSpaces.length > 1
-      ? [act('move-to-space', 'Move to space', () => void tabToSpace().then((one) => one.askSpace([id])))]
+      ? [act('move-to-space', 'Move to space', () => void pressLoaded(tabToSpace).then((one) => one.askSpace([id])))]
       : []),
   ]
 }
@@ -314,7 +314,11 @@ function lookCommands(view?: EditorView): Command[] {
     step('tighter', 'Tighter line spacing', 'lineHeight', -1),
     ...apps('zoom-in', 'zoom-out', 'zoom-reset'),
     ...(choosesFrame() ? [act('window-frame', 'Window frame', () => void turnFrame())] : []),
-    act('themes', 'Switch theme', () => void import('../../theme-looks/src/api').then((one) => one.pickTheme())),
+    act(
+      'themes',
+      'Switch theme',
+      () => void pressLoaded(() => import('../../theme-looks/src/api')).then((one) => one.pickTheme()),
+    ),
     ...theme.all.map(({ id, name }) =>
       act(`theme:${id}`, `Theme: ${name}`, () => theme.select(id), { checked: id === theme.id }),
     ),

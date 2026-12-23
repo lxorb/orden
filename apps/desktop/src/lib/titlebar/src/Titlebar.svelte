@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pressLoaded } from '@orden/contracts'
   import { chrome } from '../../theme/src/api'
   import {
     BackButton,
@@ -50,24 +51,19 @@
     const dx = event.clientX - from.x
     const dy = event.clientY - from.y
     const on = event.target
-    void phoneDoor()
-      .then((one) => one.tabSwipe())
-      .then((one) => {
-        if (one.turnTab(dx, dy) || Math.hypot(dx, dy) > TAP) return
-        if (on instanceof Element && on.closest('[data-renames]')) rename(from.tab)
-      })
+    void pressLoaded(() => phoneDoor().then((one) => one.tabSwipe())).then((one) => {
+      if (one.turnTab(dx, dy) || Math.hypot(dx, dy) > TAP) return
+      if (on instanceof Element && on.closest('[data-renames]')) rename(from.tab)
+    })
   }
   function rename(tab: typeof showing) {
-    if (tab)
-      void phoneDoor()
-        .then((one) => one.renaming())
-        .then((one) => one.renameShown(tab))
+    if (tab) void pressLoaded(() => phoneDoor().then((one) => one.renaming())).then((one) => one.renameShown(tab))
   }
   function showMore(event: MouseEvent) {
     const from = event.currentTarget as HTMLElement
-    void phoneDoor()
-      .then((one) => one.noteMore())
-      .then((one) => one.showNoteMore(from, phone ? { count: tabCount, show: () => (grid = true) } : null))
+    void pressLoaded(() => phoneDoor().then((one) => one.noteMore())).then((one) =>
+      one.showNoteMore(from, phone ? { count: tabCount, show: () => (grid = true) } : null),
+    )
   }
   const shape = new WindowState()
   const mac = isDesktop && platform() === 'macos'
@@ -102,7 +98,7 @@
   const sharable = $derived(!!showing?.path && HEADED_KINDS.has(showing.kind))
   function share() {
     const path = showing?.path
-    if (path) void import('../../sharing/src/api').then((one) => one.shareThisFile(path))
+    if (path) void pressLoaded(() => import('../../sharing/src/api')).then((one) => one.shareThisFile(path))
   }
   const minimize = async () => (await currentWindow()).minimize()
   const toggleMaximize = async () => shape.toggle(await currentWindow())

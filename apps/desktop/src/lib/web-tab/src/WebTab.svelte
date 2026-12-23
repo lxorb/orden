@@ -2,7 +2,7 @@
   import { inkOf } from '../../glyphs/src/api'
   import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.mjs'
   import ArrowRight from 'lucide/dist/esm/icons/arrow-right.mjs'
-  import { whenLoaded, settingsWindow } from '@orden/contracts'
+  import { whenLoaded, settingsWindow, pressLoaded, untilLoaded } from '@orden/contracts'
   import { dropOver, Cross, overlays, menu, fullscreen, Door, keyElsewhere, Unloaded, held } from '../../ui-kit/src/api'
   import { onMount, untrack } from 'svelte'
   import { agentMarks, workspace, tabAsk, type TabAsk } from '../../workspace/src/api'
@@ -229,7 +229,7 @@
     let gone = false
     if (isDesktop) {
       void extensions.start()
-      void import('../../windows/src/api')
+      void untilLoaded(() => import('../../windows/src/api'))
         .then(({ hearHere }) =>
           hearHere('orden://keyboard-left-page', (event) => {
             const said = readLeft(event.payload)
@@ -448,10 +448,10 @@
     newTab: () => workspace.newTab(tab.paneId),
     get newPrivate() {
       return hiddenKinds.offers('private')
-        ? () => void import('./private').then(({ openPrivate }) => openPrivate())
+        ? () => void pressLoaded(() => import('./private')).then(({ openPrivate }) => openPrivate())
         : undefined
     },
-    history: () => void import('./history-open').then(({ openHistory }) => openHistory(tab)),
+    history: () => void pressLoaded(() => import('./history-open')).then(({ openHistory }) => openHistory(tab)),
     clearData: () => clearingAsked.ask(tab.id),
     bookmarks: () => workspace.showPanel('tree'),
     zoom: (factor: number) => {
@@ -529,7 +529,8 @@
       }}
       {locked}
       onunlock={() => tab.path && void pageLock.unlock(tab.path, { ask: true })}
-      onnote={(path: string) => void import('./web-notes').then((one) => one.openWebNote(workspace, tab, path))}
+      onnote={(path: string) =>
+        void pressLoaded(() => import('./web-notes')).then((one) => one.openWebNote(workspace, tab, path))}
       onmenu={(event: MouseEvent) => menu.show(event, webRows(page, page.zoom, actions), { title: 'Website' })}
       onsite={() => turn('site')}
       ondownloads={() => turn('downloads')}

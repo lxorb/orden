@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import type { TreeHost } from '../../tree/src/api'
 import { menu } from '../../ui-kit/src/api'
 import { rowMenus } from '../../row-menu/src/api'
@@ -20,7 +21,8 @@ export const ownTree: TreeHost = {
   rootHolding: (path) => workspace.rootHolding(path),
   listAt: (root) => workspace.device.listAt(root),
   setListAt: (root, top) => workspace.device.setListAt(root, top),
-  showMenu: (event, entry, title) => void rowMenus().then(({ rowMenu }) => menu.show(event, rowMenu(entry), { title })),
+  showMenu: (event, entry, title) =>
+    void pressLoaded(rowMenus).then(({ rowMenu }) => menu.show(event, rowMenu(entry), { title })),
   isSelected: (path) => workspace.isSelected(path),
   select: (path) => workspace.select(path),
   toggleSelect: (path) => workspace.toggleSelect(path),

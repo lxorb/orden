@@ -1,8 +1,9 @@
+import { untilLoaded } from '@orden/contracts'
 import type { Bookmark } from '@orden/contracts'
 import { essentials, workspace } from '../../workspace/src/api'
 
 let hands: Awaited<ReturnType<typeof essentials>> | null = null
-void essentials().then((one) => (hands = one))
+void untilLoaded(essentials).then((one) => (hands = one))
 const ATTRIBUTE = 'data-bookmark-drop'
 const tabOf = (tabId: string) => workspace.tabs.find((one) => one.id === tabId)
 function markOf(tabId: string): Bookmark | null {

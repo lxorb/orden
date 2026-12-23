@@ -1,4 +1,4 @@
-import { needPort } from '@orden/contracts'
+import { needPort, untilLoaded } from '@orden/contracts'
 import { assetRoute, assetStorePath } from './asset-route'
 
 interface Host {
@@ -22,7 +22,7 @@ export function platform(): string {
 }
 export const isMobile = isNative && ['android', 'ios'].includes(platform())
 export const isDesktop = isNative && !isMobile
-if (isNative) void import('../../crate/src/api')
+if (isNative) void untilLoaded(() => import('../../crate/src/api'))
 export const asking = new Map<number, { command: string; at: number }>()
 let calls = 0
 export const internal: {

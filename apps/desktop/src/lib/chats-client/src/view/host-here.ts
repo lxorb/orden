@@ -1,5 +1,5 @@
 import { chatText } from '@orden/chats'
-import { type OpenHow, webPages } from '@orden/contracts'
+import { type OpenHow, webPages, pressLoaded } from '@orden/contracts'
 import { showProfile } from '../../../accounts-ui/src/api'
 import { chatReplies } from '../../../ai-chat/src/api'
 import { isRetiredChat, type Tab } from '../../../documents/src/api'
@@ -84,6 +84,6 @@ hostChats({
   showProfile: (id, from, space) => showProfile(id, from, space),
   keeps: (entry) => !entry?.path || canWriteAt(entry.path),
   saveAsNote: async (page, message) => (await import('./keep')).saveAsNote(page, message),
-  addAsTask: (page, message) => void import('./keep').then((keep) => keep.addAsTask(page, message)),
+  addAsTask: (page, message) => void pressLoaded(() => import('./keep')).then((keep) => keep.addAsTask(page, message)),
   askOrden: async (chat, question, parent) => (await chatReplies()).askOrden(chat, question, parent),
 })

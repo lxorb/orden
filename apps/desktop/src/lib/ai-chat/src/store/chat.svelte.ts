@@ -17,7 +17,7 @@ import {
   log,
   stands,
 } from '../../../platform/src/api'
-import { unawaited } from '@orden/contracts'
+import { unawaited, untilLoaded, pressLoaded } from '@orden/contracts'
 import { message, prompt } from '../../../ui-kit/src/api'
 import { owes, writing } from '../../../parting/src/api'
 import { workspace, agentMarks } from '../../../workspace/src/api'
@@ -1406,7 +1406,7 @@ class Chat implements Panel {
     this.focus()
   }
   voice(on?: boolean): void {
-    void import('./dictate.svelte').then(({ dictation }) => dictation.toggle(on))
+    void pressLoaded(() => import('./dictate.svelte')).then(({ dictation }) => dictation.toggle(on))
   }
   private async held(id: string): Promise<Thread | null> {
     if (!this.live.has(id)) {
@@ -1480,7 +1480,7 @@ class Chat implements Panel {
   private end(id: string, how: 'stop' | 'archive' | 'delete', tell = true): void {
     this.abort(id, 'stop')
     if (tell) void invoke('agents_stop', { thread: id, gone: how === 'delete' }).catch(() => undefined)
-    void import('../helpers/helpers.svelte').then(({ helpers }) => helpers.stopUnder(id))
+    void untilLoaded(() => import('../helpers/helpers.svelte')).then(({ helpers }) => helpers.stopUnder(id))
     if (tell && how !== 'delete') sayStopped(id)
     if (how === 'stop') return
     const thread = this.threadOf(id)
@@ -1491,13 +1491,13 @@ class Chat implements Panel {
     this.sends.clear(id)
   }
   private forgetThread(id: string): void {
-    void import('../helpers/helpers.svelte').then(({ helpers }) => helpers.forget(id))
+    void untilLoaded(() => import('../helpers/helpers.svelte')).then(({ helpers }) => helpers.forget(id))
     this.live.delete(id)
     if (this.open?.id === id) this.newThread()
   }
 }
 export const chat = new Chat()
-void import('../helpers/helpers.svelte').then(({ helpers }) => {
+void untilLoaded(() => import('../helpers/helpers.svelte')).then(({ helpers }) => {
   helpers.released = (thread) => chat.closeSession(thread)
 })
 owes('work', () => {

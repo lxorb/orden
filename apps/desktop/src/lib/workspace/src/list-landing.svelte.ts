@@ -1,4 +1,4 @@
-import { portOf } from '@orden/contracts'
+import { portOf, pressLoaded } from '@orden/contracts'
 import {
   caughtFiles,
   dragged,
@@ -75,7 +75,7 @@ export function dropOnList(event: DragEvent, folder: string) {
   }
   if (transfer && isFileDrop(transfer)) {
     const caught = caughtFiles(transfer)
-    void import('../../ui-controls/src/api')
+    void pressLoaded(() => import('../../ui-controls/src/api'))
       .then(({ filesUnder }) => filesUnder(caught))
       .then((files) => workspace.bringIn(files, folder))
     return
@@ -88,7 +88,7 @@ export function dropOnList(event: DragEvent, folder: string) {
   const tile = landing(event, currentPlatform()) && isBookmarkDrag(transfer)
   const at = tile ? workspace.bookmarks.indexOf(draggedBookmark(transfer)) : null
   if (at !== null) {
-    void import('./essentials.svelte').then((one) => one.unkeepInto(at, folder))
+    void pressLoaded(() => import('./essentials.svelte')).then((one) => one.unkeepInto(at, folder))
     return
   }
   const paths = dragged(transfer)

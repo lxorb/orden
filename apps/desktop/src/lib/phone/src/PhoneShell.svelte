@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, type Snippet, untrack } from 'svelte'
   import type { SettingsSectionId } from '@orden/contracts'
-  import { sidebarPart } from '@orden/contracts'
+  import { sidebarPart, untilLoaded } from '@orden/contracts'
   import { account } from '../../accounts/src/api'
   import { NextRow, PhoneHeader, PushStack, YouPage } from '../../phone-kit/src/api'
   import { settings, settingsSections } from '../../settings/src/api'
@@ -12,7 +12,7 @@
   const { under }: { under: Snippet } = $props()
   type Sections = Awaited<ReturnType<typeof settingsSections>>
   let sections = $state.raw<Sections | null>(null)
-  onMount(() => void settingsSections().then((one) => (sections = one)))
+  onMount(() => void untilLoaded(settingsSections).then((one) => (sections = one)))
   const PHONE_LABELS: Partial<Record<SettingsSectionId, string>> = { appearance: 'Themes, fonts and text' }
   const DESK_ONLY: ReadonlySet<SettingsSectionId> = new Set(['shortcuts'])
   const groups = $derived(

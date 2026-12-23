@@ -16,7 +16,8 @@ import {
   runCommand,
   settingsWindow,
   showQuickAdd,
-  unawaited,
+  untilLoaded,
+  pressLoaded,
 } from '@orden/contracts'
 import { chatsOn, explorerOn, hiddenKinds, passOn, timeOn, todosOn } from '../../gates/src/api'
 import { stepSpace, toggleSpacePicker } from '../../spaces/src/api'
@@ -222,7 +223,7 @@ const APP_ENTRIES: Shortcut[] = [
     off: () => workspace.panes.count < 2,
   }),
   ...PANE_WAYS.map(([toward, letter, label]) => {
-    const move = () => void paneMoves().then((one) => one.movePane(toward))
+    const move = () => void pressLoaded(paneMoves).then((one) => one.movePane(toward))
     return app('view', `pane.focus-${toward}`, label, `Alt-${letter}`, move, { mac: null })
   }),
   app('view', 'app.tab-overview', 'Tabs', 'Alt Alt', () => toggleTabOverview()),
@@ -335,7 +336,7 @@ const APP_ENTRIES: Shortcut[] = [
     'app.fill-tab',
     'Full window',
     'Shift-F11',
-    () => void import('../../tab-fill/src/api').then((one) => one.toggleFill()),
+    () => void pressLoaded(() => import('../../tab-fill/src/api')).then((one) => one.toggleFill()),
     {
       mac: 'Mod-Ctrl-Shift-f',
       off: () => workspace.panes.fills === null && !workspace.activeTabId,
@@ -501,7 +502,7 @@ function cycleTab(direction: number, mayUseOrder = false, held = false) {
     cycling.cycleTab(direction, mayUseOrder, held)
     return
   }
-  void import('../../tab-cycle/src/api').then((one) => {
+  void pressLoaded(() => import('../../tab-cycle/src/api')).then((one) => {
     cycling = one
     one.cycleTab(direction, mayUseOrder, held)
   })
@@ -561,7 +562,7 @@ export const runnable = (id: string): boolean => SHORTCUTS.some((one) => one.id 
 export function runEntry(id: string, context: AppContext, via?: UsageVia): boolean {
   const entry = BY_ID.get(id)
   if (!entry?.run || !offeredHere(entry) || (entry.scope === 'editor' && !context.view)) return false
-  if (via) unawaited(import('../../usage/src/api').then((one) => one.ran(id, via)))
+  if (via) void untilLoaded(() => import('../../usage/src/api')).then((one) => one.ran(id, via))
   entry.run(context)
   return true
 }

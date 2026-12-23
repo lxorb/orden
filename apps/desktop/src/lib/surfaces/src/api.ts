@@ -6,6 +6,7 @@ import {
   type SheetsPort,
   surfaceRegistry,
   type TabSurfaceId,
+  pressLoaded,
 } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
 import type { NoteGraph } from '../../graph/src/api'
@@ -162,7 +163,7 @@ export const signInSheet = latched(() => import('../../accounts-ui/src/api').the
 export const joinSheet = latched(() => import('../../sharing/src/api').then((one) => one.loadJoinSheet()))
 export const feedbackSheet = latched(() => import('./FeedbackSheet.svelte'))
 export function showFeedback(): void {
-  void import('../../feedback/src/api').then(({ feedback }) => {
+  void pressLoaded(() => import('../../feedback/src/api')).then(({ feedback }) => {
     feedback.show()
     void feedbackSheet.ask()
   })

@@ -1,4 +1,4 @@
-import { unawaited } from '@orden/contracts'
+import { unawaited, untilLoaded } from '@orden/contracts'
 import { forget, isNative, isRecord, log, keep, parsed, stored, storedText } from '../../platform/src/api'
 import { type Account, type Accounts, accountsOf } from './accounts'
 import { activated, activeOf, actives, added, defaulted, defaultOf, including } from './accounts'
@@ -125,7 +125,8 @@ class Ai {
     this.state = accounts
     this.logins = loginsOf(table)
     this.seen = base?.seen ?? {}
-    if (accounts.accounts.some(stuck)) void import('./mend').then(({ mend }) => mend(this, this.state))
+    if (accounts.accounts.some(stuck))
+      void untilLoaded(() => import('./mend')).then(({ mend }) => mend(this, this.state))
   }
   private took() {
     this.show()
@@ -220,6 +221,6 @@ class Ai {
 }
 export const ai = new Ai()
 ai.restore()
-void import('./vault/start.svelte')
+void untilLoaded(() => import('./vault/start.svelte'))
   .then((one) => one.startVault())
   .catch((error: unknown) => log('warn', `ai vault: could not start: ${String(error)}`))

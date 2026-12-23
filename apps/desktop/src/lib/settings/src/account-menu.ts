@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { menu, type MenuEntry } from '../../ui-kit/src/api'
 
@@ -8,7 +9,7 @@ export function showAccount(event: MouseEvent, more: MenuEntry[] = [], up = true
     clientX: up ? box.left : box.right,
     clientY: up ? box.top : box.bottom,
   })
-  void import('./account-rows').then(({ accountRows }) =>
+  void pressLoaded(() => import('./account-rows')).then(({ accountRows }) =>
     menu.show(at, accountRows(at, more), { title: account.known?.email ?? 'Account', up, opener }),
   )
 }

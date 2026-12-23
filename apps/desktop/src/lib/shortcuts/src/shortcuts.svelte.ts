@@ -1,3 +1,4 @@
+import { untilLoaded } from '@orden/contracts'
 import { defaultKeyFor, type EditorView, type KeyOverrides, setShortcutKeys } from '@orden/editor'
 import { AccountOwed, type AccountSettings } from '../../accounts/src/api'
 import { type Modifier, tapOf } from '../../double-tap/src/api'
@@ -138,7 +139,7 @@ class Shortcuts {
       const asleep = new AbortController()
       const wake = (event: Event) => {
         asleep.abort()
-        void import('../../keytip/src/api').then((one) => {
+        void untilLoaded(() => import('../../keytip/src/api')).then((one) => {
           if (!gone) off = one.follow(node, said, () => (id ? this.hint(id) : undefined), event)
         })
       }

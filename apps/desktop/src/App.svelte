@@ -32,7 +32,7 @@
     quietly,
   } from './lib/ui-kit/src/api'
   import { EditorView, landOnLine, setVimCommands, showLine, topLine } from '@orden/editor'
-  import { OUTSIDE_FOLDER, whenLoaded } from '@orden/contracts'
+  import { OUTSIDE_FOLDER, whenLoaded, untilLoaded, pressLoaded } from '@orden/contracts'
   import { iconChoice } from './lib/icon-picker/src/api'
   import { PaneTree } from './lib/pane-tree/src/api'
   import {
@@ -128,9 +128,9 @@
   if (renamed.showing) void renameNotice.ask()
   if (__AI__ && isDesktop) {
     setTimeout(() => {
-      void import('./lib/ai-providers/src/api')
-        .then((one) => one.checkKeysMoved())
-        .then((say) => (say ? keysMovedNotice.ask() : undefined))
+      void untilLoaded(() => import('./lib/ai-providers/src/api').then((one) => one.checkKeysMoved())).then((say) =>
+        say ? keysMovedNotice.ask() : undefined,
+      )
     }, 3000)
   }
   if (isDesktop && storedText(OUTSIDE_FOLDER) !== null) void outsideNotice.ask()
@@ -149,7 +149,7 @@
   let keepsSystemMenu: SystemMenu['keepsSystemMenu'] = () => false
   let macMenuKey: SystemMenu['macMenuKey'] = () => false
   if (currentPlatform() === 'mac') {
-    void systemMenu().then((one) => {
+    void untilLoaded(systemMenu).then((one) => {
       keepsSystemMenu = one.keepsSystemMenu
       macMenuKey = one.macMenuKey
     })
@@ -251,10 +251,10 @@
       const remote = id === null ? undefined : account.spaces.find((one) => one.id === id)
       return remote ? [{ root: space.root, remote }] : []
     })
-    if (held.length)
-      void spaceKept().then(({ adoptKept }) => {
-        for (const one of held) void adoptKept(one.root, one.remote, who)
-      })
+    if (!held.length) return
+    return whenLoaded(spaceKept, ({ adoptKept }) => {
+      for (const one of held) void adoptKept(one.root, one.remote, who)
+    })
   })
   $effect(() => {
     const [height, panned] = [viewport.height, viewport.panned]
@@ -389,24 +389,26 @@
           : {}),
       },
     })
-    void Promise.all([
-      import('./lib/import/src/api').then((one) => one.importingStore()),
-      import('./lib/sync-client/test/fake-engine.svelte'),
-      import('./lib/theme-looks/src/api'),
-      __AI__
-        ? Promise.all([
-            import('./lib/ai-providers/src/api'),
-            rewritingStore(),
-            import('./lib/agents/src/api').then((one) => one.agentStandIn()),
-          ]).then(([{ ai, vault, writeKey, readSecret }, { rewriting }, fake]) => ({
-            agents: { standIn: fake?.standIn },
-            ai,
-            aiChats: () => chatStore().then(({ chat }) => chat),
-            aiVault: () => Promise.resolve({ vault, writeKey, readSecret }),
-            rewriting,
-          }))
-        : {},
-    ]).then(([{ importing }, sync2, { wallpaper, store }, withAi]) => {
+    void untilLoaded(() =>
+      Promise.all([
+        import('./lib/import/src/api').then((one) => one.importingStore()),
+        import('./lib/sync-client/test/fake-engine.svelte'),
+        import('./lib/theme-looks/src/api'),
+        __AI__
+          ? Promise.all([
+              import('./lib/ai-providers/src/api'),
+              rewritingStore(),
+              import('./lib/agents/src/api').then((one) => one.agentStandIn()),
+            ]).then(([{ ai, vault, writeKey, readSecret }, { rewriting }, fake]) => ({
+              agents: { standIn: fake?.standIn },
+              ai,
+              aiChats: () => chatStore().then(({ chat }) => chat),
+              aiVault: () => Promise.resolve({ vault, writeKey, readSecret }),
+              rewriting,
+            }))
+          : {},
+      ]),
+    ).then(([{ importing }, sync2, { wallpaper, store }, withAi]) => {
       Object.assign((window as unknown as { ordenApp: object }).ordenApp, {
         ...(__ORDEN_APP__ === 'orden'
           ? {
@@ -473,9 +475,9 @@
     if (!field) return
     event.preventDefault()
     event.stopPropagation()
-    void import('./lib/context-menu/src/api')
-      .then((one) => one.loadFieldMenu())
-      .then((one) => one.showFieldMenu(event, field))
+    void pressLoaded(() => import('./lib/context-menu/src/api').then((one) => one.loadFieldMenu())).then((one) =>
+      one.showFieldMenu(event, field),
+    )
   }
   function onMouse(event: MouseEvent) {
     if (event.button !== 3 && event.button !== 4) return
@@ -594,8 +596,7 @@
   if (isDesktop && platform() === 'macos') {
     void startup
       .turn('doors')
-      .then(() => import('./lib/native-menu/src/api'))
-      .then((one) => one.loadMenuBar())
+      .then(() => untilLoaded(() => import('./lib/native-menu/src/api').then((one) => one.loadMenuBar())))
       .then(({ followMenuBar }) => followMenuBar(() => ({ ...appContext(), view })))
   }
   $effect(() => said.say(workspace.saveTrouble ?? ''))

@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import type { SidebarPart } from '@orden/contracts'
 import { archiveTool, chatsUnread, lookAtLaunch } from './unread.svelte'
 export type { Listed } from './commands/todos'
@@ -14,7 +15,7 @@ export type { TaskTool } from './store/prefs'
 export { installAiRunner } from './ask'
 export { chatsUnread, lookAtLaunch }
 export function askQuickly(): void {
-  void import('./quick.svelte').then(({ quick }) => quick.show())
+  void pressLoaded(() => import('./quick.svelte')).then(({ quick }) => quick.show())
 }
 export const chatStore = () => import('./store/chat.svelte')
 const chatReveal = () => import('./store/reveal')
@@ -39,14 +40,14 @@ export const askPart: SidebarPart = {
       id: 'new-chat',
       label: 'New chat',
       mark: FRESH_MARK,
-      run: () => void chatStore().then((one) => one.chat.newThread()),
+      run: () => void pressLoaded(chatStore).then((one) => one.chat.newThread()),
     },
     {
       id: 'threads',
       label: 'Chats',
       mark: THREADS_MARK,
       command: 'app.ask',
-      run: () => void chatStore().then((one) => one.chat.showThreads()),
+      run: () => void pressLoaded(chatStore).then((one) => one.chat.showThreads()),
     },
   ],
   toTab: () => chatReveal().then((one) => one.chatToTab()),

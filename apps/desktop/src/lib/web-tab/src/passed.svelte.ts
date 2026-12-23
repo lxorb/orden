@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import type { Modifier } from '../../double-tap/src/api'
 import { fullscreen } from '../../ui-kit/src/api'
 import { isRecord } from '../../platform/src/api'
@@ -39,5 +40,7 @@ export function answer(tab: string, page: Page, key: Passed): void {
   else if (key === 'escape' && fullscreen.hides) void fullscreen.leave()
   else if (key === 'find' || key === 'next' || key === 'previous') sought(tab, page, key)
   else if (key === 'install' && page.url)
-    void import('./extensions.svelte').then(({ extensions }) => extensions.installFrom(tab, page.url ?? ''))
+    void pressLoaded(() => import('./extensions.svelte')).then(({ extensions }) =>
+      extensions.installFrom(tab, page.url ?? ''),
+    )
 }

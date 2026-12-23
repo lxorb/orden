@@ -2,7 +2,7 @@
   import Copy from 'lucide/dist/esm/icons/copy.mjs'
   import LogOut from 'lucide/dist/esm/icons/log-out.mjs'
   import { tick, untrack } from 'svelte'
-  import { searching } from '@orden/contracts'
+  import { searching, untilLoaded } from '@orden/contracts'
   import FindBar from './FindBar.svelte'
   import { keyElsewhere, menu, scrollbar } from '../../ui-kit/src/api'
   import { modes } from '../../modes/src/api'
@@ -40,14 +40,13 @@
     if (!surface.querySelector('[data-base-code], .embed-file[data-kind="base"]')) return () => undefined
     let stop: (() => void) | null = null
     let stopped = false
-    void import('../../views/src/api')
-      .then((one) => one.baseMounting())
-      .then(({ mountBases }) => {
-        if (stopped) return
-        stop = mountBases(surface, from, tab.note.shared !== null)
-        if (page) page = pageOf(surface, page.text)
-        if (finding) reveal()
-      })
+    const mounting = () => import('../../views/src/api').then((one) => one.baseMounting())
+    void untilLoaded(mounting).then(({ mountBases }) => {
+      if (stopped) return
+      stop = mountBases(surface, from, tab.note.shared !== null)
+      if (page) page = pageOf(surface, page.text)
+      if (finding) reveal()
+    })
     return () => {
       stopped = true
       stop?.()

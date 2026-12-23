@@ -1,3 +1,4 @@
+import { untilLoaded } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { log, isNative, reload } from '../../platform/src/api'
 import { HANDOFF_PATH, isEmpty, isHandoff, LEGACY_WEBS, unpack, WEB } from '../../handoff/src/api'
@@ -9,7 +10,7 @@ class TakingOver {
   state = $state<'idle' | 'asking' | 'nothing'>('idle')
   private visit = $state.raw<FirstVisit | null>(null)
   constructor() {
-    void firstVisiting().then((one) => (this.visit = one.firstVisit))
+    void untilLoaded(firstVisiting).then((one) => (this.visit = one.firstVisit))
   }
   get offered(): boolean {
     return (
