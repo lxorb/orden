@@ -112,7 +112,16 @@ export function configurePass(given: { kdf?: KdfParams; pinKdf?: KdfParams }): v
   kdf = given.kdf ?? PASSWORD_KDF
   pinKdf = given.pinKdf ?? PIN_KDF
 }
-const unlocked = new WeakMap<PassStore, Held>()
+interface OpenDoor {
+  at: 'open'
+  held: Held
+  vaults: Vault[]
+  items: Item[]
+  mustChangePassword: boolean
+}
+type Door = OpenDoor | { at: Exclude<PassState, 'open'> }
+const NO_VAULTS: Vault[] = []
+const NO_ITEMS: Item[] = []
 function files(): Promise<typeof import('./attachments')> {
   return import('./attachments')
 }
@@ -182,15 +191,17 @@ function exportName(format: keyof typeof EXPORT_ENDS): string {
   return `orden-pass-${new Date().toISOString().slice(0, 10)}${EXPORT_ENDS[format]}`
 }
 export class PassStore {
-  state = $state<PassState>('loading')
-  vaults = $state.raw<Vault[]>([])
-  items = $state.raw<Item[]>([])
+  #door = $state.raw<Door>({ at: 'loading' })
+  readonly #open = $derived(this.#door.at === 'open' ? this.#door : null)
+  readonly state = $derived(this.#door.at)
+  readonly vaults = $derived(this.#open?.vaults ?? NO_VAULTS)
+  readonly items = $derived(this.#open?.items ?? NO_ITEMS)
+  readonly mustChangePassword = $derived(this.#open?.mustChangePassword ?? false)
   private readonly kept = new Kept(SETTINGS_KEY, settingsIn)
   pinTries = $state(PIN_TRIES)
   leftBehind = $state(storedText(LEFT_BEHIND) === '1')
   canDevice = $state(false)
   canPin = $state(false)
-  mustChangePassword = $state(false)
   error = $state<string | null>(null)
   conflict = $state(false)
   trustProblem = $state<string | null>(null)
@@ -218,8 +229,8 @@ export class PassStore {
     this.canDevice = this.canPin && (await deviceCan())
     this.sawDevice(device)
     this.relock.watch()
-    if (unlocked.has(this)) return
-    this.state = keyring ? 'locked' : this.waitsForAccount() ? 'loading' : 'new'
+    if (this.#open) return
+    this.#door = { at: keyring ? 'locked' : this.waitsForAccount() ? 'loading' : 'new' }
     this.watchAccount()
   }
   waitsForAccount(): boolean {
@@ -239,8 +250,7 @@ export class PassStore {
         const waiting = this.waitsForAccount()
         const state = this.state
         untrack(() => {
-          if (state === 'loading' && !waiting) this.state = 'new'
-          if (state === 'new' && waiting) this.state = 'loading'
+          if (state === 'loading' || state === 'new') this.#door = { at: waiting ? 'loading' : 'new' }
         })
       })
     })
@@ -272,11 +282,11 @@ export class PassStore {
         if (row?.keyring.pub !== found.pair.pub || session.aborted) return { answer: null }
         const { opened, change } = await this.signedKeyring(row, found.root, way.password)
         const all = await unlockedAll(deviceRows, opened)
-        return { change: { ...all.change, ...change }, opens: all.opens, answer: change }
+        const byRecovery = way.recovery !== undefined
+        return { change: { ...all.change, ...change }, opens: all.opens, byRecovery, answer: change }
       })
       if (!done || session.aborted) return false
       if (done.keyring) this.changed()
-      this.mustChangePassword = way.recovery !== undefined
       return true
     } catch (error) {
       if (!(error instanceof WrongSecret)) this.error = message(error, 'Pass could not be opened.')
@@ -287,7 +297,7 @@ export class PassStore {
     this.trustProblem = trustWords(problem)
   }
   async backfillTrust(): Promise<number> {
-    if (!unlocked.has(this)) return 0
+    if (!this.#open) return 0
     try {
       return await trustBackfilled(await this.sharing())
     } catch {
@@ -303,11 +313,7 @@ export class PassStore {
   private shut(): void {
     this.session.abort()
     this.session = new AbortController()
-    unlocked.delete(this)
-    this.items = []
-    this.vaults = []
-    this.mustChangePassword = false
-    if (this.state === 'open') this.state = 'locked'
+    if (this.#open) this.#door = { at: 'locked' }
   }
   async useLock(way: LockWay, pin?: string): Promise<boolean> {
     const { opened } = this.held()
@@ -335,7 +341,7 @@ export class PassStore {
       const now = await keyringNow()
       return { change: changedKeyring(now, await changePassword(now.keyring, opened, password, kdf)), answer: true }
     })
-    if (done) this.mustChangePassword = false
+    if (done && this.#open) this.#door = { ...this.#open, mustChangePassword: false }
     return done
   }
   async newRecovery(password: string): Promise<string | null> {
@@ -725,7 +731,7 @@ export class PassStore {
       this.turn(async (held) => {
         if (!held) throw new Error('pass: Pass is locked')
         const done = await run(held)
-        if (unlocked.get(this) !== held) throw new Error('pass: Pass was locked')
+        if (!this.stillHolds(held)) throw new Error('pass: Pass was locked')
         return done
       }),
     )
@@ -737,17 +743,20 @@ export class PassStore {
     )
     return next
   }
-  private turn<T>(run: (held: Held | null) => Promise<Done<T> & { opens?: Held }>, whole = true): Promise<T> {
+  private turn<T>(
+    run: (held: Held | null) => Promise<Done<T> & { opens?: Held; byRecovery?: boolean }>,
+    whole = true,
+  ): Promise<T> {
     const next = this.queue.then(async () => {
       const session = this.opened
-      const { held, opens, change, answer } = await inPassTurn(async () => {
+      const { held, opens, byRecovery, change, answer } = await inPassTurn(async () => {
         const now = await this.caughtUp(whole)
         return { held: now, ...(await run(now)) }
       })
       const from = opens ?? held
       const now = from && change ? await heldWith(from, change) : from
       if (now && !session.aborted) {
-        this.show(now)
+        this.show(now, opens ? byRecovery === true : this.mustChangePassword)
         if (opens) this.nowOpen()
       }
       if (change?.keyring) this.tookKeyring()
@@ -759,41 +768,42 @@ export class PassStore {
   private async caughtUp(whole: boolean): Promise<Held | null> {
     const keyring = (await readKeyring())?.keyring
     if (keyring) this.tookKeyring()
-    const held = unlocked.get(this)
+    const held = this.#open?.held
     if (!held) return null
     if (keyring?.pub !== held.opened.pair.pub) {
       this.shut()
       return null
     }
     const now = await heldWith(held, whole ? await rowsOn(deviceRows) : { vaults: await deviceRows.vaults() })
-    if (unlocked.get(this) !== held) return null
-    this.show(now)
+    if (!this.stillHolds(held)) return null
+    this.show(now, this.mustChangePassword)
     return now
   }
   private tookKeyring(): void {
-    if (this.state === 'new' || (this.state === 'loading' && this.watchingAccount)) this.state = 'locked'
+    if (this.state === 'new' || (this.state === 'loading' && this.watchingAccount)) this.#door = { at: 'locked' }
   }
   private changed(): void {
     for (const run of this.listeners) run()
   }
   private held(): Held {
-    const held = unlocked.get(this)
-    if (!held) throw new Error('pass: Pass is locked')
-    return held
+    if (!this.#open) throw new Error('pass: Pass is locked')
+    return this.#open.held
   }
-  private show(held: Held): void {
-    unlocked.set(this, held)
-    this.vaults = inPlace(
-      this.vaults,
-      [...held.vaults.values()].map((one) => one.vault),
-    )
-    this.items = inPlace(
-      this.items,
-      [...held.items.values()].map((one) => one.item),
-    )
+  private stillHolds(held: Held): boolean {
+    return this.#open?.held === held
+  }
+  private show(held: Held, mustChangePassword: boolean): void {
+    const vaults = [...held.vaults.values()].map((one) => one.vault)
+    const items = [...held.items.values()].map((one) => one.item)
+    this.#door = {
+      at: 'open',
+      held,
+      vaults: inPlace(this.vaults, vaults),
+      items: inPlace(this.items, items),
+      mustChangePassword,
+    }
   }
   private nowOpen(): void {
-    this.state = 'open'
     if (this.leftBehind) {
       forget(LEFT_BEHIND)
       this.leftBehind = false

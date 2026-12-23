@@ -18,7 +18,6 @@ function login(title: string, more: Partial<Content> = {}): Content {
 beforeEach(async () => {
   pass.lock()
   await forgetLocal()
-  pass.state = 'loading'
   showing(PassTab, { tab: null, focused: true })
   await until(() => pass.state === 'new', 'a fresh Pass')
 })

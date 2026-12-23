@@ -1,7 +1,7 @@
 import { blank, newEnvelope } from '@orden/pass/envelope'
 import type { Content, Item } from '@orden/pass/types'
 import { flushSync } from 'svelte'
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { button, closed, showing, target, vaultAs } from '../test/drawn'
 import { opened, pass } from '../test/opened'
 
@@ -23,7 +23,8 @@ function menuLabels(): string[] {
 }
 beforeAll(async () => {
   await opened()
-  pass.vaults = [...pass.vaults, { ...vaultAs('viewer', true), id: 'hidden' }, { ...vaultAs('viewer'), id: 'open' }]
+  const vaults = [...pass.vaults, { ...vaultAs('viewer', true), id: 'hidden' }, { ...vaultAs('viewer'), id: 'open' }]
+  vi.spyOn(pass, 'vaults', 'get').mockReturnValue(vaults)
 })
 afterEach(closed)
 const wifi = (): Content => ({ ...blank('wifi'), title: 'Home', ssid: 'Home', password: SECRET })
