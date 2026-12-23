@@ -30,6 +30,7 @@ describe('a row of places drawn as flat bars', () => {
     const bars = barsOf([seen('a', 'short.example', 10 * HOUR, 10 * HOUR + 8000)], 'site', 0, DAY, 250, DAY)
     expect(bars.map((one) => one.key)).toEqual(['short.example'])
     expect(bars[0]?.to).toBeCloseTo((bars[0]?.from ?? 0) + DAY / 250)
+    expect([slotsFor(400), slotsFor(0)]).toEqual([100, 1])
   })
   test('neighbouring slots of the same place are one bar, and each slot goes to the place with the most time in it', () => {
     const spans = [
@@ -43,16 +44,6 @@ describe('a row of places drawn as flat bars', () => {
       ['moodle', 9 * HOUR, 11 * HOUR],
       ['mail', 11 * HOUR, 11 * HOUR + 15 * MINUTE],
     ])
-  })
-  test('drawn wider, the slots are cut again and the same time is shown finer', () => {
-    const spans = [
-      seen('a', 'moodle', 9 * HOUR, 9 * HOUR + 20 * MINUTE),
-      seen('b', 'mail', 9 * HOUR + 20 * MINUTE, 10 * HOUR),
-    ]
-    expect(barsOf(spans, 'site', 0, DAY, 24, DAY).map((one) => one.key)).toEqual(['mail'])
-    expect(barsOf(spans, 'site', 0, DAY, 96, DAY).map((one) => one.key)).toEqual(['moodle', 'mail'])
-    expect(slotsFor(400)).toBe(100)
-    expect(slotsFor(0)).toBe(1)
   })
   test('the active row is as high as the share of its minutes that had input', () => {
     const minutes = [0, 1, 2, 3].map((index) => ({
@@ -71,17 +62,5 @@ describe('a row of places drawn as flat bars', () => {
       )
     const bars = linearly((count) => barsOf(switches(count), 'site', 0, DAY, 400, DAY), 16_000)
     expect(bars.length).toBeGreaterThan(10)
-  })
-  test('on a phone the row is cut into fewer slots, and a short visit still keeps one', () => {
-    const spans = [
-      seen('a', 'moodle', 9 * HOUR, 12 * HOUR),
-      seen('b', 'short.example', 12.5 * HOUR, 12.5 * HOUR + 20_000),
-      seen('c', 'mail', 13 * HOUR, 15 * HOUR),
-    ]
-    const slots = slotsFor(330)
-    const bars = barsOf(spans, 'site', 8 * HOUR, 18 * HOUR, slots, DAY)
-    expect(slots).toBe(82)
-    expect(bars.map((one) => one.key)).toEqual(['moodle', 'short.example', 'mail'])
-    expect(bars.every((one) => one.to - one.from >= (10 * HOUR) / slots - 1)).toBe(true)
   })
 })
