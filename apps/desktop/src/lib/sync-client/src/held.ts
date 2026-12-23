@@ -22,7 +22,7 @@ interface Sides {
 }
 function sidesOf(doc: Doc, against: AgainstText): Sides {
   const { mine, theirs } = doc.asked(against)
-  return { base: against.t === 'moved' ? doc.confirmedText() : against.base, local: mine, remote: theirs }
+  return { base: against.t === 'moved' ? doc.baseAgainst(theirs) : against.base, local: mine, remote: theirs }
 }
 function planeOf(text: string): string | undefined {
   try {
@@ -137,7 +137,7 @@ export class HeldList implements HeldNotes {
     }
     const doc = await core.doc(id)
     if (!doc) return undefined
-    const { mine: local, theirs: remote } = doc.asked(against)
+    const { base, local, remote } = sidesOf(doc, against)
     const { asked = doc.asked(against) } = against
     const mine = answer === 'mine'
     const copied =
@@ -148,6 +148,7 @@ export class HeldList implements HeldNotes {
     keepLosers(core, space, id, { local: !mine, remote: mine }, local, remote)
     if (against.t === 'moved') doc.took(against.update, against.seq)
     doc.write((live) => turn(doc.shape, live, asked.whole, mine ? asked.mine : asked.theirs, MINE))
+    if (against.t === 'moved') doc.joined(base)
     doc.flush()
     if (against.t === 'file') {
       core.answers.set(id, { asked: against.local, chosen: mine ? asked.mine : asked.theirs, landed: false })

@@ -22,6 +22,7 @@ export interface DocNumbers {
   pending: boolean
   flight: Flight | null
   behind?: true
+  root?: string
 }
 const DOC = 'doc:'
 export function numbersKey(id: string): string {
@@ -45,7 +46,7 @@ export function numbersOf(row: MetaRow, prefix = DOC): { id: string; numbers: Do
   try {
     const value: unknown = JSON.parse(row.value)
     if (typeof value !== 'object' || value === null) return null
-    const { seq, pulled, pending, flight, behind } = value as Record<string, unknown>
+    const { seq, pulled, pending, flight, behind, root } = value as Record<string, unknown>
     if (!whole(seq) || !whole(pulled)) return null
     return {
       id: row.key.slice(prefix.length),
@@ -55,6 +56,7 @@ export function numbersOf(row: MetaRow, prefix = DOC): { id: string; numbers: Do
         pending: pending === true,
         flight: flightOf(flight),
         ...(behind === true ? { behind } : {}),
+        ...(typeof root === 'string' ? { root } : {}),
       },
     }
   } catch {

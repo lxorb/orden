@@ -1,7 +1,7 @@
 import type { Answer, Core } from './core'
 import { type Doc, MINE } from './docs'
 import { inline } from './classify'
-import { fileOfUpdates, judge, turn } from './kinds'
+import { fileOf, fileOfUpdates, judge, turn } from './kinds'
 import type { SpaceState } from './places'
 
 export async function rejoin(
@@ -13,32 +13,29 @@ export async function rejoin(
   at: number,
   by: string | null,
 ): Promise<'held' | 'joined'> {
-  const read = () => ({
-    shape: doc.shape,
-    base: doc.confirmedText(),
-    local: doc.text(),
-    remote: fileOfUpdates(doc.shape, doc.row().confirmed, update),
-    merged: fileOfUpdates(doc.shape, doc.whole(), update),
-    times: { local: doc.pendingAt, remote: at },
-  })
+  const read = () => {
+    const remote = fileOfUpdates(doc.shape, doc.row().confirmed, update)
+    const base = doc.baseAgainst(remote)
+    const merged = base === doc.confirmedText() ? { merged: fileOfUpdates(doc.shape, doc.whole(), update) } : {}
+    return { shape: doc.shape, base, local: doc.text(), remote, times: { local: doc.pendingAt, remote: at }, ...merged }
+  }
   const asked = read()
   let judged = await (core.world.classify ?? inline)(asked)
   const now = read()
   if (now.local !== asked.local || now.base !== asked.base) {
     judged = judge(now.shape, now.base, now.local, now.remote, now.times, now.merged)
   }
-  const { base, local, remote, merged, times } = now
+  const { shape, base, local, remote } = now
   const held = judged.resolution === null
-  if (doc.shape !== 'link') {
-    core.classified.push({ id: doc.id, base, local, remote, times, merged, held })
-  }
+  if (shape !== 'link') core.classified.push({ ...now, id: doc.id, held })
   if (judged.resolution === null) {
     core.hold(doc, { t: 'moved', update, seq, at }, by)
     return 'held'
   }
   doc.took(update, seq)
   const resolution = judged.resolution
-  doc.write((live) => turn(doc.shape, live, merged, resolution, MINE))
+  doc.write((live) => turn(shape, live, fileOf(shape, live), resolution, MINE))
+  doc.joined(base)
   doc.flush()
   keepLosers(core, space, doc.id, judged.lost, local, remote)
   return 'joined'

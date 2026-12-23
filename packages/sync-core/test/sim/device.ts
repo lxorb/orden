@@ -1,6 +1,7 @@
 import { TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
 import { type Divergence, diverge, type Times } from '../../src/diverge'
+import { ancestorOf } from '../../src/merge3'
 import { coalesce } from '../../src/outbox'
 import { seedUpdate } from '../../src/seed'
 import { textops } from '../../src/textops'
@@ -37,6 +38,7 @@ interface StoredDoc {
   pulledTo: number
   client: number
   started?: string
+  root?: string
   flight?: { push: string; count: number }
 }
 interface HeldNote extends Held {
@@ -803,6 +805,7 @@ export class ReferenceDevice implements DeviceAdapter {
         const count = sent.flight.count
         stored.confirmed = Y.mergeUpdatesV2([stored.confirmed, ...stored.pending.slice(0, count)])
         stored.pending = stored.pending.slice(count)
+        delete stored.root
         stored.seq = doc.seq
         delete stored.flight
       } else if ('moved' in doc) {
@@ -815,13 +818,15 @@ export class ReferenceDevice implements DeviceAdapter {
   private moved(id: string, stored: StoredDoc, update: Uint8Array, seq: number, at: number) {
     const live = this.live.get(id)
     if (!live) return
-    const base = textOf(stored.confirmed)
+    const account = textOf(stored.confirmed)
     const local = live.getText(TEXT).toJSON()
     const remote = textOf(stored.confirmed, update)
-    const merged = textOf(Y.encodeStateAsUpdateV2(live), update)
+    const base = stored.root === undefined ? account : ancestorOf(stored.root, account, local, remote)
+    const merged = base === account ? textOf(Y.encodeStateAsUpdateV2(live), update) : undefined
     const times: Times = { local: stored.at, remote: at }
     const verdict = diverge(base, local, remote, times, merged)
-    this.log.push({ id, base, local, remote, times, merged, held: verdict.verdict === 'diverged' })
+    const held = verdict.verdict === 'diverged'
+    this.log.push({ id, base, local, remote, times, held, ...(merged === undefined ? {} : { merged }) })
     if (verdict.resolution === null) {
       this.hold({ id, base, local, remote, times, update, seq })
       return
@@ -831,7 +836,14 @@ export class ReferenceDevice implements DeviceAdapter {
     stored.seq = seq
     this.keepLosers(id, verdict, local, remote)
     this.edit(id, verdict.resolution)
+    this.joined(stored, base, verdict.resolution)
     this.save()
+  }
+  private joined(stored: StoredDoc, base: string, text: string) {
+    const account = textOf(stored.confirmed)
+    const root = ancestorOf(base, account, text)
+    if (root === account) delete stored.root
+    else stored.root = root
   }
   held(): readonly Held[] {
     return [...this.store.held.values()].map(({ id, base, local, remote, times }) => ({
@@ -854,10 +866,12 @@ export class ReferenceDevice implements DeviceAdapter {
         stored.confirmed = Y.mergeUpdatesV2([stored.confirmed, note.update])
         stored.seq = note.seq
         this.edit(id, note.local)
+        this.joined(stored, note.base, note.local)
         this.store.keeps.push({ id, text: note.remote, device: this.id })
       } else {
         this.store.keeps.push({ id, text: note.local, device: this.id })
         this.save()
+        delete stored.root
         stored.pending = []
         delete stored.flight
         stored.confirmed = Y.mergeUpdatesV2([stored.confirmed, note.update])

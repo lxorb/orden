@@ -1,0 +1,64 @@
+import { expect, test } from 'vitest'
+import { diverge } from '../src/diverge'
+import { ancestorOf } from '../src/merge3'
+
+const NOTE = 'alpha bravo\n\ncharlie delta\n'
+const EDITS: ((word: string) => string)[] = [
+  () => NOTE,
+  () => 'bravo\n\ncharlie delta\n',
+  () => 'charlie delta\n',
+  () => 'alpha bravo\n',
+  () => '',
+  (word) => `${word} alpha bravo\n\ncharlie delta\n`,
+  (word) => `alpha ${word} bravo\n\ncharlie delta\n`,
+  (word) => `alpha bravo ${word}\n\ncharlie delta\n`,
+  (word) => `alpha bravo\n\ncharlie delta ${word}\n`,
+  (word) => `${word} bravo\n\ncharlie delta\n`,
+  (word) => `${word}\n\ncharlie delta\n`,
+  (word) => `alpha bravo\n\n${word}\n\ncharlie delta\n`,
+]
+interface Side {
+  account: string
+  root: string
+  text: string
+  at: number
+  kept: readonly string[]
+}
+function met(side: Side, remote: string, at: number, mine: boolean): Side {
+  const base = ancestorOf(side.root, side.account, side.text, remote)
+  const { resolution, overlaps, settled } = diverge(base, side.text, remote, { local: side.at, remote: at })
+  const text = resolution ?? (mine ? side.text : remote)
+  const lost = resolution === null || settled === 'both' || overlaps.length > 0
+  const kept = lost ? [...side.kept, side.text, remote] : side.kept
+  return { account: remote, root: ancestorOf(base, remote, text), text, at: side.at, kept }
+}
+test('after one changes a note and two who changed it too take that in and meet, no word stands twice and none is lost, whatever each did', () => {
+  const words = (text: string) => text.split(/\s+/).filter(Boolean)
+  const broken: string[] = []
+  for (const first of EDITS) {
+    for (const second of EDITS) {
+      for (const third of EDITS) {
+        for (const [mine, newer] of [
+          [true, 0],
+          [true, 2],
+          [false, 0],
+          [false, 2],
+        ] as const) {
+          const account = first('xray')
+          const side = (text: string, at: number) =>
+            met({ account: NOTE, root: NOTE, text, at, kept: [] }, account, 1, true)
+          const [one, other] = [side(second('lima'), 2 + newer), side(third('romeo'), 3)]
+          const end = met(one, other.text, other.at, mine)
+          const there = words(end.text)
+          const all = [end.text, ...end.kept, ...other.kept].flatMap(words)
+          const doubled = there.filter((word, at) => there.indexOf(word) !== at)
+          const lost = [...words(one.text), ...words(other.text)].filter(
+            (word) => ['xray', 'lima', 'romeo'].includes(word) && !all.includes(word),
+          )
+          if (doubled.length || lost.length) broken.push(JSON.stringify([account, one, other, end.text]))
+        }
+      }
+    }
+  }
+  expect(broken.slice(0, 3)).toEqual([])
+}, 60_000)

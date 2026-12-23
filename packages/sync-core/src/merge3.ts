@@ -501,6 +501,25 @@ function linesAlike(one: string, other: string): string {
   if (at === 0) return ''
   return one.slice(0, one.lastIndexOf('\n', at - 1) + 1)
 }
+export function ancestorOf(root: string, account: string, ...sides: readonly string[]): string {
+  const letters = root.split('')
+  for (const side of sides) for (const { from, to } of wordEdits(root, side)) letters.fill('\0', from, to)
+  let out = ''
+  let at = 0
+  let back = false
+  const add = (text: string, kept: boolean) => {
+    if (!text) return
+    out += (kept || back) && /\S$/.test(out) && /^\S/.test(text) ? ` ${text}` : text
+    back = kept
+  }
+  for (const { from, to, insert } of wordEdits(root, account)) {
+    add(root.slice(at, from) + insert, false)
+    for (const words of letters.slice(from, to).join('').split('\0')) if (words.trim()) add(words, true)
+    at = to
+  }
+  add(root.slice(at), false)
+  return out
+}
 export function mergedOn(base: string, local: string, remote: string): string {
   const analysis = analyse(base, local, remote)
   const mine = [...analysis.alone.local, ...analysis.meetings.flatMap((one) => one.local)]
