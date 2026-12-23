@@ -128,10 +128,11 @@ class Runner {
   }
   private stops: (() => void)[] = []
   private due = new Set<string>()
+  private listOwed = false
   private readonly full = new Set<string>()
   private readonly cadence = new Cadence({
     run: () => this.run(),
-    owed: () => this.current !== null && this.due.size > 0,
+    owed: () => this.current !== null && (this.listOwed || this.due.size > 0),
     fire: () => this.kick(),
     next: () => this.nextPassIn(),
     unsent: () => spacesOwe() || (this.current !== null && unsentSomewhere(this.current)),
@@ -719,7 +720,7 @@ class Runner {
     }
     const before = this.lastSyncedAt
     this.kick()
-    await this.cadence.running
+    while (this.cadence.running) await this.cadence.running
     return this.lastSyncedAt !== before
   }
   kick(space?: string) {
@@ -732,7 +733,7 @@ class Runner {
       this.due.add(space)
     } else {
       for (const id of engine.core.spaces.keys()) this.due.add(id)
-      this.due.add('')
+      this.listOwed = true
     }
     this.cadence.go()
   }
@@ -774,9 +775,12 @@ class Runner {
     let offline = false as boolean
     let moved = false as boolean
     try {
-      if (this.due.delete('') || Date.now() - this.reconciledAt >= RECONCILE_INTERVAL) {
+      const listing = this.listOwed || Date.now() - this.reconciledAt >= RECONCILE_INTERVAL
+      if (listing) {
+        this.listOwed = false
         const reconciling = this.local ? this.pairLocal(engine) : this.reconcile(engine)
         await reconciling.catch((error: unknown) => {
+          this.listOwed = true
           if (!unreachable(error)) throw error
           offline = true
         })
@@ -830,12 +834,12 @@ class Runner {
         },
         (id) => gone.push(id),
       )
-      if (gone.length && Date.now() - this.reconciledAt > GONE_AGAIN) {
-        this.due.add('')
-        this.cadence.go()
+      if (gone.length) {
+        this.listOwed = true
+        if (!listing) this.cadence.go()
       }
       this.quiet = moved ? 0 : Math.min(this.quiet + 1, 8)
-      this.failed = offline ? this.failed + 1 : 0
+      this.failed = offline || (listing && gone.length) ? this.failed + 1 : 0
       if (this.current !== engine) return
       this.lastError = null
       if (this.local) {
@@ -1914,7 +1918,6 @@ export const runner = new Runner()
 owes('last', () => runner.flushing())
 owes('end', () => runner.parting())
 const SENDING_ROUNDS = 4
-const GONE_AGAIN = 2_000
 const SETTLING = 1_500
 async function searchedAway(args: unknown, part: (found: Found) => void): Promise<Found[] | null> {
   const asked = (args ?? {}) as {

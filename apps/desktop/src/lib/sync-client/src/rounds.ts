@@ -24,7 +24,7 @@ export async function eachDue(
       await one(id)
     } catch (error) {
       if (statusOf(error) === 401) throw error
-      if (id && outOfReach(error)) gone(id)
+      if (outOfReach(error)) gone(id)
       else failed ??= { error }
     }
   }
