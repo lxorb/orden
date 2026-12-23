@@ -55,7 +55,7 @@ DRAWN = """(() => {
   return { href: location.href, title: document.title, words: words.slice(0, 160), code: (words.match(/\\bERR_[A-Z_]+/) ?? [null])[0], drawn }
 })()"""
 PANEL = "document.querySelectorAll('.popup.orden-bubble').length"
-SHOWN = "(() => { const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible); return all[0] ? { tab: all[0][0], url: all[0][1].url, store: all[0][1].store ?? null, private: all[0][1].inPrivate ?? false } : null })()"
+SHOWN = "(() => { const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible); return all[0] ? { tab: all[0][0], url: all[0][1].url, store: all[0][1].livesIn, private: all[0][1].inPrivate ?? false } : null })()"
 PASS = "ghmbeldphafepmbegfdlkpapadhbakde"
 PASS_LINK = f"https://chromewebstore.google.com/detail/proton-pass-free-password/{PASS}"
 ONBOARDING = "https://account.proton.me/pass/extension-onboarding"
@@ -195,7 +195,7 @@ class Drive:
         self.shown(tab)
         moved = (
             f"const tab = orden.workspace.tabs.find((one) => one.id === {json.dumps(tab)}); tab.apart = {json.dumps(OWN)};"
-            f" await orden.pages.rehouse({json.dumps(tab)}, {json.dumps(OWN)}); return orden.pages.of({json.dumps(tab)}).store ?? null"
+            f" await orden.pages.rehouse({json.dumps(tab)}, {json.dumps(OWN)}); return orden.pages.of({json.dumps(tab)}).livesIn"
         )
         print(f"tab {tab} has separate web data: {self.waited(moved, 60, 'the tab never moved to separate web data')}", flush=True)
     def popup(self, tab: str, ext: str) -> Session:

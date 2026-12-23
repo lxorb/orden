@@ -171,7 +171,7 @@ class Drive:
         self.shown(tab)
         moved = (
             f"const tab = orden.workspace.tabs.find((one) => one.id === {json.dumps(tab)}); tab.apart = {json.dumps(own)};"
-            f" await orden.pages.rehouse({json.dumps(tab)}, {json.dumps(own)}); return orden.pages.of({json.dumps(tab)}).store ?? null"
+            f" await orden.pages.rehouse({json.dumps(tab)}, {json.dumps(own)}); return orden.pages.of({json.dumps(tab)}).livesIn"
         )
         print(f"tab {tab} has separate web data: {self.waited(moved, 60, 'the tab never moved to separate web data')}", flush=True)
     def shown(self, tab: str) -> None:

@@ -56,7 +56,7 @@ def tab_of(app: Any, name: str) -> dict[str, Any]:
         if (!tab) return {{ missing: `no web tab of {name}.url among ${{JSON.stringify(ws.tabs.map((one) => one.path))}}` }}
         if (!(await wait(() => orden.pages.of(tab.id).live))) return {{ missing: `its page never went live: ${{orden.pages.of(tab.id).url}}` }}
         const page = orden.pages.of(tab.id)
-        return {{ id: tab.id, store: page.store ?? null, essential: tab.essential, live: page.live,
+        return {{ id: tab.id, store: page.livesIn, essential: tab.essential, live: page.live,
                  inStrip: ws.tabsIn(tab.paneId).includes(tab) }}
         """,
     )
@@ -154,7 +154,7 @@ def drive(_browser: object) -> None:
     if apart["essential"] is None or apart["inStrip"]:
         wrong(f"Apart's tile did not open it as an essential: {apart}")
         return
-    if apart["store"] != f"note_{OWN}":
+    if apart["store"] != OWN:
         wrong(f"the essential is on the store {apart['store']}, not the note's own")
     if shared["store"] is not None:
         wrong(f"the shared note is on the store {shared['store']}")
@@ -176,7 +176,7 @@ def drive(_browser: object) -> None:
     say(f"in the strip {strip}, after its tile {moved}")
     if moved["id"] != strip["id"] or moved["essential"] is None or moved["inStrip"]:
         wrong(f"the strip's tab did not become the essential: {strip} then {moved}")
-    if moved["store"] != f"note_{OWN}":
+    if moved["store"] != OWN:
         wrong(f"the strip's tab, as an essential, is on the store {moved['store']}")
     again = seen(asked, moved["id"], f"{home}?read=3")
     if again != "cookie:who=apart":
@@ -187,7 +187,7 @@ def drive(_browser: object) -> None:
     say(f"out again {back}")
     if back["id"] != moved["id"] or back["essential"] is not None or not back["inStrip"]:
         wrong(f"taken out of the Essentials, the tab is not back in the strip: {back}")
-    if back["store"] != f"note_{OWN}":
+    if back["store"] != OWN:
         wrong(f"taken out of the Essentials, the tab is on the store {back['store']}")
     last = seen(asked, back["id"], f"{home}?read=4")
     if last != "cookie:who=apart":
