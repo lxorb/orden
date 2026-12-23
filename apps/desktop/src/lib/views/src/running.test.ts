@@ -6,7 +6,7 @@ vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 
 const { written, listed, moved, plan, before, writing, ran, shut, disk } = vi.hoisted(() => ({
-  disk: { read: '' },
+  disk: { read: '', reads: 0 },
   shut: new Set<string>(),
   ran: [] as { base: { guarded?: boolean; text?: string } }[][],
   writing: { pairs: [] as unknown[], now: 0, most: 0, hold: Promise.resolve() },
@@ -83,7 +83,7 @@ vi.mock('./templates', () => ({
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
   invoke: async () => undefined,
-  readText: async () => disk.read,
+  readText: async () => (disk.reads++, disk.read),
 }))
 vi.mock('../../file-writes/src/api', async (original) => ({
   ...(await original<typeof import('../../file-writes/src/api')>()),
@@ -282,20 +282,22 @@ test('a note saved before its space is first read is not looked at as a note jus
   await settle()
   expect(before).toEqual([])
 })
-test('notes that reach a numbered base at about the same time are looked at one after the other, so each sees the id the one before it was given', async () => {
+test('notes that reach a numbered base at about the same time are looked at one after the other, so each sees the id the one before it was given, and those waiting by then read the base once', async () => {
   plan.folder = ''
   writing.most = 0
+  disk.reads = 0
   let release: () => void = () => undefined
   writing.hold = new Promise<void>((done) => (release = done))
   writing.pairs = [{ row: { root: '/s/Shared', path: 'Bugs/Written.md' }, change: {} }]
   heard('/s/Shared', 'Bugs/A.md', [])
-  heard('/s/Shared', 'Bugs/B.md', [])
+  for (const path of ['Bugs/B.md', 'Bugs/C.md']) heard('/s/Shared', path, [])
   await settle()
   expect(before).toHaveLength(1)
   release()
   await settle()
   writing.pairs = []
   writing.hold = Promise.resolve()
-  expect(before).toHaveLength(2)
+  expect(before).toHaveLength(3)
   expect(writing.most).toBe(1)
+  expect(disk.reads).toBe(2)
 })

@@ -1,4 +1,4 @@
-import { idNumber, inBase, readBase, readAutomations, repeatDue, type Row } from '@orden/bases'
+import { type Base, idNumber, inBase, readBase, readAutomations, repeatDue, type Row } from '@orden/bases'
 import { withProperties } from '@orden/bases/agent'
 import {
   insideOnly,
@@ -34,10 +34,12 @@ import { templatesFolder, templateWords } from './templates'
 interface Listed {
   leads: boolean
   stop: AbortController
+  text: string | null
+  rules: Base | null
 }
 const listed = new Map<string, Listed>()
 function listedAt(path: string): Listed {
-  const one: Listed = { leads: false, stop: new AbortController() }
+  const one: Listed = { leads: false, stop: new AbortController(), text: null, rules: null }
   const { signal } = one.stop
   const whileListed = () =>
     new Promise<void>((done) => {
@@ -55,24 +57,32 @@ export function basesAre(paths: readonly string[]) {
   }
   for (const path of paths) if (!listed.has(path)) listed.set(path, listedAt(path))
 }
-async function heldAt(path: string, root: string): Promise<HeldBase[]> {
+function rulesIn(path: string, text: string): Base | null {
   try {
-    const text = await readText(path)
-    const base = text === null ? null : guardedAt(readBase(text), path)
-    return base && (base.orden.id || readAutomations(base).length)
-      ? [{ name: shownName(nameOf(path)), root, base }]
-      : []
-  } catch {
-    return []
+    const base = readBase(text)
+    return base.orden.id || readAutomations(base).length ? base : null
+  } catch (error) {
+    log('warn', `automations: ${path} does not read - ${String(error)}`)
+    return null
   }
 }
+async function heldAt(path: string, one: Listed, root: string): Promise<HeldBase[]> {
+  const text = await readText(path).catch(() => null)
+  if (text === null) return []
+  if (text !== one.text) {
+    one.text = text
+    one.rules = rulesIn(path, text)
+  }
+  const base = one.rules && guardedAt(one.rules, path)
+  return base ? [{ name: shownName(nameOf(path)), root, base }] : []
+}
 async function basesIn(root: string, led = false): Promise<HeldBase[]> {
-  const paths = [...listed].flatMap(([path, one]) =>
+  const reads = [...listed].flatMap(([path, one]) =>
     spaceHolding(workspace.spaces, path)?.root === root && (one.leads || !led) && !protection.locked(path)
-      ? [path]
+      ? [heldAt(path, one, root)]
       : [],
   )
-  return (await Promise.all(paths.map((path) => heldAt(path, root)))).flat()
+  return (await Promise.all(reads)).flat()
 }
 export async function idsLeftOut(into: string): Promise<((path: string, text: string) => string | null) | null> {
   const space = spaceHolding(workspace.spaces, into)
@@ -101,7 +111,7 @@ interface Waiting {
   root: string
   path: string
   removed: readonly Row[]
-  timer: ReturnType<typeof setTimeout> | null
+  till: { is: 'quiet'; timer: ReturnType<typeof setTimeout> } | { is: 'landed' | 'turn' }
 }
 const SETTLE = 80
 const ours = new Set<string>()
@@ -110,17 +120,21 @@ const lastRun = new Map<string, Promise<void>>()
 const keyOf = (root: string, path: string) => `${root}\n${path}`
 function taken(key: string): Waiting | undefined {
   const one = waiting.get(key)
-  if (one?.timer) clearTimeout(one.timer)
+  if (one?.till.is === 'quiet') clearTimeout(one.till.timer)
   waiting.delete(key)
   return one
 }
-async function run(one: Waiting) {
-  const { root, path, removed } = one
-  const key = keyOf(root, path)
-  const bases = await basesIn(root, true)
-  if (waiting.get(key) !== one) return
-  waiting.delete(key)
-  if (!bases.length || !canWriteAt(root)) return
+async function runDue(root: string) {
+  const due = [...waiting].filter(([, one]) => one.root === root && one.till.is === 'turn')
+  const bases = due.length ? await basesIn(root, true) : []
+  for (const [key, one] of due) {
+    if (waiting.get(key) !== one) continue
+    waiting.delete(key)
+    if (bases.length && canWriteAt(root))
+      await run(one, bases).catch((error: unknown) => log('warn', `automations: ${one.path} - ${String(error)}`))
+  }
+}
+async function run({ root, path, removed }: Waiting, bases: readonly HeldBase[]) {
   const all = rows.of(root)
   const today = todayHere()
   const context = contextFor({ rows: all, today, now: nowHere() })
@@ -142,20 +156,24 @@ async function run(one: Waiting) {
   }
 }
 function settle(root: string, path: string, removed: readonly Row[]) {
-  const one: Waiting = { root, path, removed, timer: null }
-  waiting.set(keyOf(root, path), one)
-  if (landing(insideSpace(root, path))) return
-  one.timer = setTimeout(() => {
-    const ran = (lastRun.get(root) ?? Promise.resolve()).then(() => run(one))
+  const quiet = () => {
+    one.till = { is: 'turn' }
     lastRun.set(
       root,
-      ran.catch((error: unknown) => log('warn', `automations: ${path} - ${String(error)}`)),
+      (lastRun.get(root) ?? Promise.resolve()).then(() => runDue(root)),
     )
-  }, SETTLE)
+  }
+  const one: Waiting = {
+    root,
+    path,
+    removed,
+    till: landing(insideSpace(root, path)) ? { is: 'landed' } : { is: 'quiet', timer: setTimeout(quiet, SETTLE) },
+  }
+  waiting.set(keyOf(root, path), one)
 }
 onLanded(() => {
-  for (const { root, path, removed, timer } of [...waiting.values()])
-    if (timer === null && !landing(insideSpace(root, path))) settle(root, path, removed)
+  for (const { root, path, removed, till } of [...waiting.values()])
+    if (till.is === 'landed' && !landing(insideSpace(root, path))) settle(root, path, removed)
 })
 export function heardChange(change: RowsChange) {
   if (change.path === null || change.firstRead || !listed.size) return
