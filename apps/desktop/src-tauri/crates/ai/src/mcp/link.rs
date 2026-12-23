@@ -197,14 +197,8 @@ impl Link {
             let said = app::post(endpoint, Some(&endpoint.secret), &asked, Duration::from_secs(2))
                 .map(|said| Outcome::from_endpoint(said.status, &said.body));
             if let Ok(Outcome::Done { result, .. }) = said {
-                let verbs: BTreeSet<String> = result
-                    .get("verbs")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str)
-                    .map(str::to_owned)
-                    .collect();
+                let verbs = result.get("verbs").cloned().unwrap_or_default();
+                let verbs = serde_json::from_value(verbs).unwrap_or_default();
                 return self.change(|held| held.seen.window = Some(verbs));
             }
             if started.elapsed() >= patience {
@@ -330,20 +324,17 @@ impl Link {
         };
         let asked = json!({ "verb": verb, "args": args, "rest": [], "session": self.session, "thread": thread });
         let patience = patience_for(verb, args);
-        let said = match app::post(&endpoint, Some(&kept.token), &asked, patience) {
-            Ok(said) => said,
-            Err(first) => {
-                let again =
-                    self.dir.as_deref().and_then(app::running).filter(|now| *now != endpoint);
-                let Some(now) = again else {
-                    return Outcome::failed("unavailable", unreachable(&first));
-                };
+        let mut said = app::post(&endpoint, Some(&kept.token), &asked, patience);
+        if said.is_err() {
+            let running = self.dir.as_deref().and_then(app::running);
+            if let Some(now) = running.filter(|now| *now != endpoint) {
                 self.change(|held| held.endpoint = Some(now.clone()));
-                match app::post(&now, Some(&kept.token), &asked, patience) {
-                    Ok(said) => said,
-                    Err(second) => return Outcome::failed("unavailable", unreachable(&second)),
-                }
+                said = app::post(&now, Some(&kept.token), &asked, patience);
             }
+        }
+        let said = match said {
+            Ok(said) => said,
+            Err(why) => return Outcome::failed("unavailable", unreachable(&why)),
         };
         if said.status == 401 {
             self.removed();
@@ -376,11 +367,7 @@ impl Link {
     }
 }
 fn fresh_session() -> String {
-    let mut bytes = [0_u8; 16];
-    if getrandom::fill(&mut bytes).is_err() {
-        return format!("p{}", std::process::id());
-    }
-    orden_base::words::hex(&bytes)
+    orden_agents::grants::fresh_token().unwrap_or_else(|_| format!("p{}", std::process::id()))
 }
 fn patience_for(verb: &str, args: &Value) -> Duration {
     PATIENCE + orden_agents::endpoint::declared_wait(verb, args)

@@ -210,14 +210,7 @@ pub fn in_mode(mode: Mode, name: &str, reads_only: bool) -> bool {
 }
 fn window_verbs(app: &AppHandle) -> Option<BTreeSet<String>> {
     let said = orden_agents::endpoint::ask(app, "verbs", json!({}), Duration::from_secs(2)).ok()?;
-    Some(
-        said.get("verbs")?
-            .as_array()?
-            .iter()
-            .filter_map(Value::as_str)
-            .map(str::to_owned)
-            .collect(),
-    )
+    serde_json::from_value(said.get("verbs")?.clone()).ok()
 }
 fn listed(grant: &Grant, window: Option<&BTreeSet<String>>, mode: Mode) -> Vec<Value> {
     tools::listed(&supervised(grant.clone(), &Chat::of(mode)), window)
