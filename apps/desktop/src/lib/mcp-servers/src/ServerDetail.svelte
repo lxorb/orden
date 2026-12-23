@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Select, Switch } from '../../ui-controls/src/api'
+  import { DetailHead, Select, Switch } from '../../ui-controls/src/api'
   import { commandLine, type Permission, PERMISSIONS, type ServerView, stateWords } from './mcp'
   import { mcp } from './servers.svelte'
   import SignIn from './SignIn.svelte'
@@ -16,12 +16,7 @@
   }
 </script>
 
-<header class="who">
-  <button class="orden-glyph back" aria-label="Back" title="Back" onclick={onback}>
-    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" /></svg>
-  </button>
-  <span class="title">{view.name}</span>
-</header>
+<DetailHead {onback} title={view.name} />
 
 <div class="card">
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -68,24 +63,6 @@
 </div>
 
 <style>
-  .who {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-  }
-  .back {
-    margin-inline-start: -6px;
-  }
-  .title {
-    flex: 1;
-    min-width: 0;
-    padding: 3px 0;
-    color: var(--text-strong);
-    font-family: var(--font-ui);
-    font-size: var(--text-head);
-    font-weight: var(--weight-strong);
-    overflow-wrap: anywhere;
-  }
   .detail {
     font-family: var(--font-mono);
   }

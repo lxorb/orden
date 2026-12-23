@@ -1,6 +1,5 @@
 <script lang="ts">
   import { CopyButton } from '../../ui-controls/src/api'
-  import { closeOnBack } from '../../ui-kit/src/api'
   import { bringing as bring } from './bring'
   import { importPrompt, MAIN_NOTES, NOTES_APPS, type NotesApp } from './catalog'
   import { matching, phoneBringing, requestKey, typedName } from './flow'
@@ -39,7 +38,6 @@
     view = 'main'
     picked = null
   }
-  $effect(() => closeOnBack(view === 'other', leave))
   async function done() {
     if (!chosen || bringing) return
     const app = chosen.id === UNLISTED ? null : chosen.id

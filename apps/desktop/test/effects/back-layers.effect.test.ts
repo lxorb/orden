@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test } from 'vitest'
+import { DetailHead } from '../../src/lib/ui-controls/src/api'
 import { closeOnBack } from '../../src/lib/ui-kit/src/backstack.svelte'
 import { layer as shown, overlays } from '../../src/lib/ui-kit/src/api'
 import { viewport } from '../../src/lib/ui-kit/src/viewport.svelte'
@@ -116,4 +117,15 @@ test.each([
   }
   void unmount(fading, { outro: false })
   under()
+})
+test('a detail page is closed by Back as by its own arrow', async () => {
+  let left = 0
+  const head = mount(DetailHead, { target: document.body, props: { title: 'Wren', onback: () => (left += 1) } })
+  await settle()
+  history.back()
+  await settle()
+  expect(left).toBe(1)
+  document.querySelector<HTMLElement>('[aria-label=Back]')?.click()
+  expect(left).toBe(2)
+  await unmount(head)
 })

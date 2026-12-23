@@ -256,11 +256,6 @@ const ALWAYS_WITH: Pair[] = [
     needs: /\bdownloadStarted\(/,
   },
   {
-    law: 'a page opened inside another with a Back of its own is closed by the Back of a phone',
-    using: /\sonback=\{|\bback: \{ shown:/,
-    needs: /(?:closeOnBack|layer)\(/,
-  },
-  {
     law: 'a view that draws what a note embeds draws again when a lock opens or shuts',
     using:
       /import \{[^}]*\b(?:readingHtml|fileSource)\b[^}]*\} from '[./]+(?:\w+\/)*(?:reading\/src\/api|plane\/src\/api|render)'/,

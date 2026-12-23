@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { closeOnBack } from '../../ui-kit/src/api'
   import {
     BROWSERS,
     type Brand,
@@ -48,7 +47,6 @@
     view = 'main'
     picked = null
   }
-  $effect(() => closeOnBack(view === 'other', leave))
   async function done() {
     if (picked === CUSTOM) await applyPreset(changed)
     else if (preset) await applyPreset(preset)

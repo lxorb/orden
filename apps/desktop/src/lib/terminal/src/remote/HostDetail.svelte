@@ -1,6 +1,6 @@
 <script lang="ts">
   import { prompt } from '../../../ui-kit/src/api'
-  import { Select, Swatches, Switch } from '../../../ui-controls/src/api'
+  import { DetailHead, Select, Swatches, Switch } from '../../../ui-controls/src/api'
   import { invoke } from '../../../platform/src/api'
   import HostMark from './HostMark.svelte'
   import {
@@ -71,12 +71,9 @@
   }
 </script>
 
-<header class="who">
-  <button class="orden-glyph back" aria-label="Back" title="Back" onclick={onback}>
-    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" /></svg>
-  </button>
+<DetailHead {onback}>
   <HostMark colour={host.colour} />
-  <span class="name">
+  <span class="called">
     {#if host.own}
       <input
         class="title orden-title-field"
@@ -90,7 +87,7 @@
       <span class="title">{host.name}</span>
     {/if}
   </span>
-</header>
+</DetailHead>
 
 <div class="card">
   <label class="orden-setting">
@@ -168,17 +165,9 @@
 </div>
 
 <style>
-  .who {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-  }
-  .who .name {
+  .called {
     flex: 1;
     min-width: 0;
-  }
-  .back {
-    margin-inline-start: -6px;
   }
   .title {
     display: block;

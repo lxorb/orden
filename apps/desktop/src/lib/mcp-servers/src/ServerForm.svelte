@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import { DetailHead } from '../../ui-controls/src/api'
   import { Cross, segmented } from '../../ui-kit/src/api'
   import { draftOf, madeOf, type ServerView } from './mcp'
   import { mcp } from './servers.svelte'
@@ -35,12 +36,7 @@
   }
 </script>
 
-<header class="who">
-  <button class="orden-glyph back" aria-label="Back" title="Back" onclick={onback}>
-    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" /></svg>
-  </button>
-  <span class="title">{view ? `Edit ${view.name}` : 'Add server'}</span>
-</header>
+<DetailHead {onback} title={view ? `Edit ${view.name}` : 'Add server'} />
 
 <div class="card">
   <label class="orden-setting">
@@ -162,24 +158,6 @@
 </div>
 
 <style>
-  .who {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-  }
-  .back {
-    margin-inline-start: -6px;
-  }
-  .title {
-    flex: 1;
-    min-width: 0;
-    padding: 3px 0;
-    color: var(--text-strong);
-    font-family: var(--font-ui);
-    font-size: var(--text-head);
-    font-weight: var(--weight-strong);
-    overflow-wrap: anywhere;
-  }
   .mono {
     font-family: var(--font-mono);
   }

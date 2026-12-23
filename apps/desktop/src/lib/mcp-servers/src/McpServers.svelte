@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { arrive, closeOnBack } from '../../ui-kit/src/api'
+  import { arrive } from '../../ui-kit/src/api'
   import { Sheet, Switch } from '../../ui-controls/src/api'
   import McpImport from './McpImport.svelte'
   import { type Found, scanMcp, said, type ServerView, stateWords } from './mcp'
@@ -14,7 +14,6 @@
   const view = $derived(page.at === 'list' || page.id === null ? null : mcp.byId(page.id))
   const back = () => (page = page.at === 'form' && page.id !== null ? { at: 'server', id: page.id } : { at: 'list' })
   $effect(() => mcp.open())
-  $effect(() => closeOnBack(page.at !== 'list', back))
   $effect(() => {
     ondetail?.(page.at !== 'list')
   })
