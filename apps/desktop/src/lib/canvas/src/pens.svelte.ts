@@ -9,7 +9,7 @@ export interface Nib {
   opacity: number
   colour: string
 }
-export const DOCKS = ['top', 'bottom', 'left', 'right'] as const
+const DOCKS = ['top', 'bottom', 'left', 'right'] as const
 export type Dock = (typeof DOCKS)[number]
 export interface BarRoom {
   dock: Dock
@@ -36,7 +36,6 @@ export function nearestDock(at: { x: number; y: number }, width: number, height:
   }
   return best
 }
-export const PEN_SLOTS = 3
 export const MOST_RECENT = 6
 export const LEAST_WIDTH = 0.5
 export const MOST_WIDTH = 30
@@ -50,11 +49,11 @@ export function drawnWidth(size: number, scale: number): number {
 export function shownWidth(size: number, scale: number): number {
   return penWidth.does === 'screen' ? Math.round(size * scale * 10) / 10 : size
 }
-export function clampSize(value: number): number {
+function clampSize(value: number): number {
   if (!Number.isFinite(value)) return INK_STYLES.pen.size
   return Math.min(MOST_WIDTH, Math.max(LEAST_WIDTH, Math.round(value * 10) / 10))
 }
-export function clampRub(value: number): number {
+function clampRub(value: number): number {
   if (!Number.isFinite(value)) return RUB
   return Math.min(MOST_RUB, Math.max(LEAST_RUB, Math.round(value)))
 }
