@@ -29,7 +29,6 @@
     try {
       const ok = await asked.ask(entry, open)
       failed = !ok
-      if (ok) hide(open)
       return ok
     } finally {
       sending--
@@ -63,6 +62,7 @@
       {smart}
       dictates={false}
       onsubmit={added}
+      ondone={hide}
       onclose={closed}
       onpicking={(open) => void invoke('quick_add_tall', { tall: open }).catch(() => undefined)}
     />

@@ -7,7 +7,10 @@ const QuickAdd = (await import('./QuickAdd.svelte')).default
 let target: HTMLDivElement
 let drawn: ReturnType<typeof mount> | undefined
 let handed: Entry[] = []
-let keeps: (entry: Entry) => unknown = () => true
+let done: boolean[] = []
+let keeps: () => Promise<boolean> = () => Promise.resolve(true)
+let thinks: (entry: Entry) => void = () => undefined
+vi.mock('./ai-entry', () => ({ askedEntry: () => new Promise<Entry>((answer) => (thinks = answer)) }))
 function shown(text = '') {
   target = document.createElement('div')
   document.body.append(target)
@@ -20,8 +23,10 @@ function shown(text = '') {
       dictates: false,
       onsubmit: (entry: Entry) => {
         handed.push(entry)
-        return keeps(entry)
+        return keeps()
       },
+      ondone: (open: boolean) => done.push(open),
+      provider: { id: 'one', kind: 'openai', name: 'One', model: 'one' },
       onclose: () => undefined,
     },
   })
@@ -70,7 +75,8 @@ async function add(): Promise<Entry | undefined> {
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(2026, 10, 19, 10, 0), toFake: ['Date'] })
   handed = []
-  keeps = () => true
+  done = []
+  keeps = () => Promise.resolve(true)
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -262,10 +268,13 @@ test('what was picked for one todo is not picked for the next, and marks alone a
   expect(field().value).toBe(' #home')
   expect(handed).toHaveLength(2)
 })
+function click(name: string) {
+  ;[...target.querySelectorAll('button')].find((one) => (one.title || one.textContent) === name)?.click()
+  flushSync()
+}
 function eachLine(lines: string) {
   pasted(lines)
-  ;[...target.querySelectorAll('button')].find((one) => one.textContent === 'One per line')?.click()
-  flushSync()
+  click('One per line')
 }
 test('one per line leaves every word in the field, before and after a refusal', async () => {
   const answer = slowly()
@@ -278,8 +287,7 @@ test('one per line leaves every word in the field, before and after a refusal', 
   await answer(false)
   expect(field().value).toBe('Buy milk')
   type('Buy milk and Call Ann')
-  ;[...target.querySelectorAll('button')].find((one) => one.textContent === 'One per line')?.click()
-  flushSync()
+  click('One per line')
   await answer(true)
   await answer(true)
   expect(titles()).toEqual(['Buy milk', 'One', 'One', 'Two'])
@@ -292,6 +300,84 @@ test('marks alone in the field go to every pasted line', async () => {
   await vi.waitFor(() => expect(handed).toHaveLength(2))
   expect(handed.map((one) => one.priority)).toEqual([3, 3])
   await vi.waitFor(() => expect(field().value).toBe(''))
+})
+test('pasted lines get nothing from a todo typed in the field, which keeps its day and picks', async () => {
+  shown()
+  type('Call mum tomorrow')
+  await pick('Priority', 'Priority 1')
+  eachLine('Milk\nEggs today')
+  await vi.waitFor(() => expect(handed).toHaveLength(2))
+  expect(handed).toMatchObject([{ title: 'Milk' }, { title: 'Eggs', start: '2026-11-19' }])
+  expect(handed[0]).not.toHaveProperty('start')
+  expect(handed.map((one) => one.priority)).toEqual([undefined, undefined])
+  press('Enter')
+  expect(handed[2]).toMatchObject({ title: 'Call mum', start: '2026-11-20', priority: 3 })
+})
+test('lines pasted while AI thinks or while others are being added are all still there', async () => {
+  shown()
+  type('Call mum')
+  click('Add with AI')
+  pasted('Milk\nEggs')
+  await vi.waitFor(() => {
+    thinks({ title: 'Call mum', labels: [] })
+    expect(field().value).toBe('')
+  })
+  expect(done).toEqual([])
+  const answer = slowly()
+  click('One per line')
+  pasted('Tea\nJam')
+  await answer(false)
+  click('One per line')
+  for (let left = 4; left > 0; left--) await answer(true)
+  expect(titles()).toEqual(['Call mum', 'Milk', 'Milk', 'Eggs', 'Tea', 'Jam'])
+  expect(done).toEqual([false])
+})
+test('one task adds the pasted lines to what is typed', () => {
+  shown('Buy')
+  pasted('Milk\nEggs')
+  click('One task')
+  expect(field().value).toBe('Buy Milk Eggs')
+})
+test('the field is done only when nothing is left in it or on its way', async () => {
+  const answer = slowly()
+  const open = () => {
+    field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }))
+    flushSync()
+  }
+  const described = (words: string) => {
+    const place = target.querySelector<HTMLTextAreaElement>('textarea.words')
+    if (!place) throw new Error('no description')
+    place.value = words
+    place.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+  }
+  shown()
+  press('Enter')
+  await answer(true)
+  type('Buy milk')
+  press('Enter')
+  type('Buy milk Call Ann')
+  await answer(true)
+  expect(done).toEqual([])
+  open()
+  press('ArrowDown')
+  described('ask about Sunday')
+  await answer(true)
+  expect(done).toEqual([])
+  described('')
+  eachLine('Milk\nEggs')
+  type('Call mum')
+  open()
+  await answer(true)
+  await answer(true)
+  expect(field().value).toBe('')
+  expect(done).toEqual([])
+  await answer(false)
+  expect(target.querySelector('.pasted')).not.toBeNull()
+  expect(done).toEqual([])
+  click('One per line')
+  await answer(true)
+  expect(done).toEqual([true])
 })
 test('a very long paste goes to the description, and one of many lines offers a task a line', () => {
   const long = 'The heron stands still in the shallows. '.repeat(3_000)
