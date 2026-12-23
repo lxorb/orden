@@ -70,16 +70,12 @@ export function frontMatterList(source: string, key: string): string[] {
   const out: string[] = []
   let at = line.to + 1
   while (at < block.body.to) {
-    const end = source.indexOf('\n', at)
-    const stop = end === -1 || end > block.body.to ? block.body.to : end
-    const text = source.slice(at, stop)
-    if (text.trim() && !text.trim().startsWith('#')) {
-      const item = writtenListItem(text)
-      if (item === null) break
-      out.push(unquoted(uncommented(item)))
-    }
-    if (end === -1) break
-    at = end + 1
+    const text = source.slice(at, source.indexOf('\n', at))
+    at += text.length + 1
+    if (!text.trim() || text.trim().startsWith('#')) continue
+    const item = writtenListItem(text)
+    if (item === null) break
+    out.push(unquoted(uncommented(item)))
   }
   return out.filter(Boolean)
 }
@@ -93,38 +89,29 @@ export function frontMatterValue(source: string, key: string): string | null {
 }
 export function frontMatterKeys(source: string): string[] {
   const block = frontMatterBlock(source)
-  if (!block) return []
-  return source
-    .slice(block.body.from, block.body.to)
-    .split('\n')
-    .map((line) => KEY.exec(line.replace(/\r$/, ''))?.[1])
-    .filter((key): key is string => key !== undefined)
-    .map(unquoted)
+  return block ? Array.from(keyLines(source, block), (line) => line.name) : []
 }
-function keyLine(source: string, block: FrontMatterBlock, key: string): KeyLine | null {
-  const wanted = key.toLowerCase()
-  let other: KeyLine | null = null
+function* keyLines(source: string, block: FrontMatterBlock): Generator<KeyLine & { name: string }> {
   let at = block.body.from
   while (at < block.body.to) {
-    const end = source.indexOf('\n', at)
-    const stop = end === -1 || end > block.body.to ? block.body.to : end
-    const text = source.slice(at, stop)
+    const line = at
+    const stop = source.indexOf('\n', line)
+    const text = source.slice(line, stop)
+    at = stop + 1
     const found = KEY.exec(text)
-    const name = found?.[1] === undefined ? undefined : unquoted(found[1])
-    if (found && name?.toLowerCase() === wanted) {
-      const value = at + found[0].length
-      const to = value + uncommented(text.slice(found[0].length)).length
-      const line = { from: at, to: stop, value: { from: value, to } }
-      if (name === key) return line
-      other ??= line
-    }
-    const closes = found ? valueClosesAt(source, at + found[0].length, block.body.to) : -1
-    if (closes !== -1) {
-      at = closes + 1
-      continue
-    }
-    if (end === -1) break
-    at = end + 1
+    if (!found) continue
+    const from = line + found[0].length
+    const to = from + uncommented(text.slice(found[0].length)).length
+    yield { name: unquoted(found[1] ?? ''), from: line, to: stop, value: { from, to } }
+    const closes = valueClosesAt(source, from, block.body.to)
+    if (closes !== -1) at = closes + 1
+  }
+}
+function keyLine(source: string, block: FrontMatterBlock, key: string): KeyLine | null {
+  let other: KeyLine | null = null
+  for (const line of keyLines(source, block)) {
+    if (line.name === key) return line
+    if (line.name.toLowerCase() === key.toLowerCase()) other ??= line
   }
   return other
 }

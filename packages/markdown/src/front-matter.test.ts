@@ -132,6 +132,7 @@ test('the keys a block holds: are its top-level ones, as written, and none where
     'Due date',
   ])
   expect(frontMatterKeys('Words: no\n')).toEqual([])
+  expect(frontMatterKeys('---\ntitle: "a\nstatus: b"\nz: 1\n---\n')).toEqual(['title', 'z'])
 })
 describe('reading a key as a list', () => {
   const front = (body: string) => `---\n${body}\n---\n\nWords.\n`
