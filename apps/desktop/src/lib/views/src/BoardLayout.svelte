@@ -253,7 +253,7 @@
     if (by === undefined) return
     const name = groupName(group.key)
     const from = whereIs(row, taken, group, laneKey)
-    const toLane = laneKey ?? (sub === undefined ? undefined : laneOf(from.lane))
+    const toLane = laneKey === undefined ? laneOf(from.lane) : laneKey
     const lane = toLane === undefined ? null : groupName(toLane)
     const ids = rowsOf(group, toLane).map(orderId)
     const id = orderId(row)
