@@ -2691,6 +2691,41 @@ describe('a chat not written yet', () => {
     await settled()
     expect(chat.queue.map((one) => one.text)).toEqual(['What do herons eat?', 'And egrets?'])
   })
+  test('refused by the disk, gives back the words steered into it once another window wrote a newer text', async () => {
+    const chat = await asked()
+    const thread = chat.thread!
+    const older = kept.get('work')?.get(thread.id)
+    refusing.write = true
+    let hear: (event: EngineEvent) => void = () => undefined
+    let end: () => void = () => undefined
+    engine.send.mockImplementationOnce((thread: Thread, draft: Draft, on: (event: EngineEvent) => void) => {
+      answerTurns(thread, draft)
+      hear = on
+      return new Promise<void>((resolve) => {
+        end = () => {
+          on({ type: 'done', stop: 'end' })
+          resolve()
+        }
+      })
+    })
+    engine.steer = vi.fn((_thread: Thread, text: string) => {
+      const turn = { id: 's1', role: 'you' as const, at: 1, parts: [], steered: true, draft: { text, attachments: [] } }
+      hear({ type: 'turn', turn })
+      return Promise.resolve(true)
+    })
+    chat.send('What do herons eat?')
+    await waitFor(() => expect(engine.send).toHaveBeenCalled())
+    chat.text = 'and egrets?'
+    chat.steer()
+    await waitFor(() => expect(chat.steering[thread.id]).toEqual([]))
+    end()
+    await waitFor(() => expect(chat.busy).toBe(false))
+    const newer = JSON.parse(older?.body ?? '') as Thread
+    newer.turns.push({ id: 'b1', role: 'you', at: 9, parts: [], draft: { text: 'from B', attachments: [] } })
+    kept.get('work')?.set(thread.id, { head: older?.head, body: JSON.stringify(newer) })
+    fromWindowB('thread-written', { id: thread.id })
+    await waitFor(() => expect(chat.queue.map((one) => one.text)).toEqual(['What do herons eat?', 'and egrets?']))
+  })
   test('whose delete was refused keeps the answer that ended meanwhile', async () => {
     const chat = await asked()
     const id = chat.thread!.id
