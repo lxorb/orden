@@ -1,6 +1,9 @@
-use serde::Serialize;
-use tauri::{Manager, ResourceId, Url, Webview};
-use tauri_plugin_updater::UpdaterExt;
+use orden_base::Held as _;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::{AppHandle, Url};
+use tauri_plugin_updater::{Update, UpdaterExt};
 
 pub struct Lifecycle {
     pub quit: fn(&tauri::AppHandle),
@@ -85,13 +88,42 @@ fn machine_target() -> Option<String> {
     let os = if cfg!(target_os = "macos") { "darwin" } else { std::env::consts::OS };
     moved_target(os, std::env::consts::ARCH, native_arch())
 }
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Found {
-    rid: ResourceId,
-    current_version: String,
+pub struct Fetched {
+    channel: String,
     version: String,
-    raw_json: serde_json::Value,
+    installed: AtomicBool,
+    installer: Box<dyn Fn() -> Result<(), String> + Send + Sync>,
+}
+impl Fetched {
+    pub fn install(&self) -> Result<(), String> {
+        if !self.installed.load(Ordering::SeqCst) {
+            (self.installer)()?;
+            self.installed.store(true, Ordering::SeqCst);
+        }
+        Ok(())
+    }
+}
+static FETCHED: Mutex<Option<Arc<Fetched>>> = Mutex::new(None);
+static LOOKING: tauri::async_runtime::Mutex<()> = tauri::async_runtime::Mutex::const_new(());
+const SILENT: Duration = Duration::from_secs(60);
+pub fn fetched(channel: &str) -> Option<Arc<Fetched>> {
+    FETCHED.held().clone().filter(|one| one.channel == channel)
+}
+fn keep(
+    channel: String,
+    version: String,
+    installer: impl Fn() -> Result<(), String> + Send + Sync + 'static,
+) {
+    *FETCHED.held() = Some(Arc::new(Fetched {
+        channel,
+        version,
+        installed: AtomicBool::new(false),
+        installer: Box::new(installer),
+    }));
+}
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn forget() {
+    *FETCHED.held() = None;
 }
 pub(crate) fn endpoints(channel: &str) -> Option<Vec<Url>> {
     if channel != UNSTABLE {
@@ -100,45 +132,85 @@ pub(crate) fn endpoints(channel: &str) -> Option<Vec<Url>> {
     Url::parse(EDGE).ok().map(|url| vec![url])
 }
 #[tauri::command]
-pub async fn check_update(webview: Webview, channel: String) -> Result<Option<Found>, String> {
-    let app = webview.app_handle().clone();
-    let mut builder = webview.updater_builder().on_before_exit(move || {
-        if let Some(lifecycle) = lifecycle() {
-            (lifecycle.before_installer)(&app);
-        }
-    });
+pub async fn update_look(app: AppHandle, channel: String) -> Result<Option<String>, String> {
+    let _one_at_a_time = LOOKING.lock().await;
+    if let Some(one) = fetched(&channel) {
+        return Ok(Some(one.version.clone()));
+    }
+    *FETCHED.held() = None;
+    let Some(update) = found(&app, &channel).await? else {
+        return Ok(None);
+    };
+    let version = update.version.clone();
+    if crate::package_manager::install_manager().is_none() {
+        let bytes = update
+            .download(|_, _| (), || ())
+            .await
+            .map_err(|error| format!("could not fetch {version}: {error}"))?;
+        keep(channel, version.clone(), move || {
+            update.install(&bytes).map_err(|error| error.to_string())
+        });
+    }
+    Ok(Some(version))
+}
+async fn found(app: &AppHandle, channel: &str) -> Result<Option<Update>, String> {
+    let going = app.clone();
+    let mut builder = app
+        .updater_builder()
+        .configure_client(|client| client.read_timeout(SILENT))
+        .on_before_exit(move || {
+            if let Some(lifecycle) = lifecycle() {
+                (lifecycle.before_installer)(&going);
+            }
+        });
     if let Some(target) = machine_target() {
         builder = builder.target(target);
     }
-    if let Some(endpoints) = endpoints(&channel) {
+    if let Some(endpoints) = endpoints(channel) {
         builder = builder
             .endpoints(endpoints)
             .map_err(|error| format!("could not follow the {channel} channel: {error}"))?;
     }
     let updater =
         builder.build().map_err(|error| format!("could not ask for a new version: {error}"))?;
-    let Some(update) = updater
+    let update = updater
         .check()
         .await
-        .map_err(|error| format!("could not look for a new version: {error}"))?
-    else {
-        return Ok(None);
-    };
-    offered(&channel, &update.version, update.download_url.as_str())?;
-    Ok(Some(Found {
-        current_version: update.current_version.clone(),
-        version: update.version.clone(),
-        raw_json: update.raw_json.clone(),
-        rid: webview.resources_table().add(update),
-    }))
+        .map_err(|error| format!("could not look for a new version: {error}"))?;
+    if let Some(update) = &update {
+        offered(channel, &update.version, update.download_url.as_str())?;
+    }
+    Ok(update)
 }
 #[cfg(test)]
 mod tests {
-    use super::{endpoints, moved_target, offered, EDGE, PREFIX, RELEASES, UNSTABLE};
+    use super::{
+        endpoints, fetched, forget, keep, moved_target, offered, EDGE, PREFIX, RELEASES, UNSTABLE,
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use tauri::Url;
 
     fn bundle(version: &str) -> String {
         format!("{RELEASES}v{version}/{PREFIX}{version}-windows-x64-setup.exe")
+    }
+    #[test]
+    fn what_is_fetched_is_installed_once_on_its_own_channel_and_again_only_after_a_failure() {
+        static RUNS: AtomicUsize = AtomicUsize::new(0);
+        assert!(fetched("stable").is_none());
+        keep("stable".into(), "1.4.0".into(), || {
+            let first = RUNS.fetch_add(1, Ordering::SeqCst) == 0;
+            if first {
+                Err("refused".into())
+            } else {
+                Ok(())
+            }
+        });
+        assert!(fetched(UNSTABLE).is_none());
+        let done = [(); 3].map(|()| fetched("stable").expect("still there").install());
+        assert_eq!(done, [Err("refused".to_owned()), Ok(()), Ok(())]);
+        assert_eq!(RUNS.load(Ordering::SeqCst), 2);
+        forget();
+        assert!(fetched("stable").is_none());
     }
     #[test]
     fn a_release_that_says_what_it_serves_is_installed() {

@@ -7,44 +7,25 @@ const QUIET = 5000
 const TICKS = 20 * 60 * 1000
 const world = vi.hoisted(() => ({
   version: null as string | null,
-  staged: null as string | null,
   looks: 0,
   channels: [] as string[],
-  discards: 0,
   slow: false,
   land: null as (() => void) | null,
   managed: null as string | null,
-  announced: null as string | null,
   byHand: null as { version: string } | null,
 }))
 vi.mock('./news', () => ({ newsSince: () => null, newsByHand: () => world.byHand }))
 vi.mock('./updater', () => ({
   asChannel: (value: unknown) => (value === 'unstable' ? 'unstable' : 'stable'),
-  hearHandedOn: () => () => undefined,
-  stageUpdate: (channel: string) => {
+  look: (channel: string) => {
     world.looks++
     world.channels.push(channel)
-    if (world.managed) {
-      if (!world.version || world.version === world.announced) return Promise.resolve(null)
-      world.announced = world.version
-      return Promise.resolve(world.announced)
-    }
-    if (world.staged) return Promise.resolve(null)
-    const landed = () => (world.staged = world.version)
-    if (!world.slow) return Promise.resolve(landed())
-    return new Promise<string | null>((resolve) => {
-      world.land = () => resolve(landed())
-    })
+    const { version } = world
+    if (!world.slow) return Promise.resolve(version)
+    return new Promise<string | null>((resolve) => (world.land = () => resolve(version)))
   },
-  stagedVersion: () => world.staged,
-  announcedVersion: () => world.announced,
   managedBy: () => Promise.resolve(world.managed),
   updatedBySystem: (manager: string | null) => manager === 'apt' || manager === 'dnf',
-  discard: () => {
-    world.discards++
-    world.staged = null
-    return Promise.resolve()
-  },
 }))
 const storage = memoryStorage()
 const heard = new Map<string, Set<() => void>>()
@@ -77,13 +58,10 @@ beforeEach(async () => {
   Object.assign(world, {
     looks: 0,
     version: null,
-    staged: null,
     channels: [],
-    discards: 0,
     slow: false,
     land: null,
     managed: null,
-    announced: null,
   })
   storage.clear()
   stubWindow()
@@ -223,31 +201,6 @@ describe('asked for by name', () => {
     await updates.check()
     expect(updates.ready).toBe('1.4.0')
   })
-  test('waits for the look already downloading and shows what it brings', async () => {
-    world.slow = true
-    world.version = '1.4.0'
-    await started()
-    fire('keydown')
-    const asked = updates.check()
-    world.land?.()
-    await asked
-    expect(world.looks).toBe(1)
-    expect(updates.ready).toBe('1.4.0')
-  })
-  test('looks on the stream followed now, not on one still downloading from the stream left', async () => {
-    world.slow = true
-    world.version = '1.4.0'
-    await started()
-    updates.setChannel('unstable')
-    await settle()
-    const asked = updates.check()
-    world.slow = false
-    world.version = '0.7.0-12'
-    world.land?.()
-    await asked
-    expect(world.channels).toEqual(['stable', 'unstable'])
-    expect(updates.ready).toBe('0.7.0-12')
-  })
   test('with nothing new, shows nothing', async () => {
     await started()
     await updates.check()
@@ -271,7 +224,6 @@ describe('the channel', () => {
     updates.setChannel('stable')
     await settle()
     expect(world.looks).toBe(1)
-    expect(world.discards).toBe(0)
   })
   test('is remembered on the machine, so the next start follows the same one', async () => {
     const stop = updates.start()
@@ -292,35 +244,25 @@ describe('the channel', () => {
     world.version = null
     updates.setChannel('unstable')
     await settle()
-    expect(world.discards).toBe(1)
     expect(updates.ready).toBe(null)
   })
   test('drops what a look already in flight brings back from the old stream', async () => {
     world.slow = true
     world.version = '1.4.0'
     await started()
-    expect(world.looks).toBe(1)
-    updates.setChannel('unstable')
-    await settle()
-    expect(world.looks).toBe(1)
-    world.land?.()
-    await settle()
-    expect(world.discards).toBe(2)
-    expect(updates.ready).toBe(null)
-  })
-  test('is looked on as soon as the look in flight has landed', async () => {
-    world.slow = true
-    await started()
-    updates.setChannel('unstable')
+    const old = world.land
     world.slow = false
-    world.land?.()
+    world.version = '0.7.0-12'
+    updates.setChannel('unstable')
+    await settle()
+    old?.()
     await settle()
     expect(world.channels).toEqual(['stable', 'unstable'])
+    expect(updates.ready).toBe('0.7.0-12')
   })
 })
 describe('where a package manager keeps the install', () => {
   async function relaunch() {
-    world.announced = null
     vi.resetModules()
     vi.doMock('../../platform/src/tauri', () => ({ isDesktop: true }))
     return (await import('./updates.svelte')).updates
