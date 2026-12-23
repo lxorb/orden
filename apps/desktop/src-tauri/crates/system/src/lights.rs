@@ -37,6 +37,8 @@ pub fn hold(window: &tauri::WebviewWindow) {
     }
 }
 #[cfg(target_os = "macos")]
+pub use native::{adopt, original_of};
+#[cfg(target_os = "macos")]
 mod native {
     use std::cell::Cell;
     use std::ffi::{c_void, CString};
@@ -45,7 +47,9 @@ mod native {
 
     use block2::RcBlock;
     use objc2::rc::{Retained, Weak};
-    use objc2::runtime::{AnyClass, AnyObject, ClassBuilder, NSObject, ProtocolObject, Sel};
+    use objc2::runtime::{
+        AnyClass, AnyObject, ClassBuilder, MethodImplementation, NSObject, ProtocolObject, Sel,
+    };
     use objc2::{define_class, msg_send, sel, AllocAnyThread, DefinedClass};
     use objc2_app_kit::{
         NSView, NSViewFrameDidChangeNotification, NSWindow, NSWindowButton,
@@ -158,7 +162,7 @@ mod native {
         if !in_this_window || !together {
             return;
         }
-        adopt(&holder);
+        adopt(&holder, PREFIX, sel!(layout), laid_out as extern "C-unwind" fn(_, _));
         let spots = if ordens_frame(window) {
             centred(window, &lights, &holder)
         } else if let Some(watch) = watch_on(window) {
@@ -194,10 +198,10 @@ mod native {
         let top = window.frame().origin.y + window.frame().size.height;
         (top - bar.frame().origin.y).max(0.0).round()
     }
-    fn original_of(view: &NSView) -> Option<&'static AnyClass> {
+    pub fn original_of(view: &NSView, prefix: &str) -> Option<&'static AnyClass> {
         let mut class = view.class();
         loop {
-            if class.name().to_bytes().starts_with(PREFIX.as_bytes()) {
+            if class.name().to_bytes().starts_with(prefix.as_bytes()) {
                 return class.superclass();
             }
             class = class.superclass()?;
@@ -205,7 +209,7 @@ mod native {
     }
     #[allow(unsafe_code)]
     extern "C-unwind" fn laid_out(this: &NSView, _: Sel) {
-        if let Some(original) = original_of(this) {
+        if let Some(original) = original_of(this, PREFIX) {
             unsafe {
                 let () = msg_send![super(this, original), layout];
             }
@@ -215,12 +219,15 @@ mod native {
         }
     }
     #[allow(unsafe_code)]
-    fn adopt(holder: &NSView) {
-        if original_of(holder).is_some() {
+    pub fn adopt<F>(view: &NSView, prefix: &str, asked: Sel, answer: F)
+    where
+        F: MethodImplementation<Callee = NSView>,
+    {
+        if original_of(view, prefix).is_some() {
             return;
         }
-        let base = holder.class();
-        let Ok(name) = CString::new(format!("{PREFIX}{}", base.name().to_string_lossy())) else {
+        let base = view.class();
+        let Ok(name) = CString::new(format!("{prefix}{}", base.name().to_string_lossy())) else {
             return;
         };
         let class = if let Some(made) = AnyClass::get(&name) {
@@ -229,14 +236,12 @@ mod native {
             let Some(mut builder) = ClassBuilder::new(&name, base) else {
                 return;
             };
-            unsafe {
-                builder.add_method(sel!(layout), laid_out as extern "C-unwind" fn(_, _));
-            }
+            unsafe { builder.add_method(asked, answer) };
             builder.register()
         };
         unsafe {
             objc2::ffi::object_setClass(
-                std::ptr::from_ref::<NSView>(holder).cast::<AnyObject>().cast_mut(),
+                std::ptr::from_ref::<NSView>(view).cast::<AnyObject>().cast_mut(),
                 std::ptr::from_ref::<AnyClass>(class),
             );
         }
