@@ -1,2 +1,2 @@
-export { REMINDERS_MOST as MOST, REMIND_AT, type Reminder, remindersOf } from '../../tasks-model/src/api'
+export { laidOut, REMIND_AT, REMINDERS_MOST } from '../../tasks-model/src/api'
 export { startTodoReminders } from './start.svelte'

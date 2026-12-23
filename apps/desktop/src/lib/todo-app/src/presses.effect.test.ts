@@ -1,20 +1,8 @@
 import 'fake-indexeddb/auto'
-import { providePort } from '@orden/contracts'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { addTask, laidOut, tickTask, todos } from '../../tasks-model/src/api'
 import { followHanded, planOf, pressesOf, watchPhone, widgetOf } from './api'
 
-providePort('sync.account', {
-  token: null,
-  user: null,
-  spaces: [],
-  signedIn: false,
-  loadSpaces: async () => undefined,
-  recheck: async () => undefined,
-  signedOutBy: () => false,
-  forgetWithSession: () => undefined,
-  askBeforeLeaving: () => undefined,
-})
 const TODAY = '2026-12-12'
 beforeEach(() => vi.setSystemTime(new Date(`${TODAY}T12:00:00.000Z`)))
 afterEach(() => vi.useRealTimers())

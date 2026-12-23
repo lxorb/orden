@@ -81,6 +81,7 @@ export {
 export { spaceRelative } from './space-relative'
 export {
   amend,
+  asRecord,
   forget,
   heardElsewhere,
   isBoolean,
@@ -132,6 +133,7 @@ export {
   whenBack,
   whenReached,
   whenQuiet,
+  whileSeen,
 } from './timing'
 export type { Later } from './timing'
 export {

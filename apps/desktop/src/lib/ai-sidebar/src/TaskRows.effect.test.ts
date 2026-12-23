@@ -1,22 +1,10 @@
 import 'fake-indexeddb/auto'
-import { providePort } from '@orden/contracts'
 import { flushSync } from 'svelte'
 import { expect, test, vi } from 'vitest'
 import { addTask, listed, todos } from '../../tasks-model/src/api'
 import { draw } from '../test/stage.svelte'
+import TaskRows from './TaskRows.svelte'
 
-providePort('sync.account', {
-  token: null,
-  user: null,
-  spaces: [],
-  signedIn: false,
-  loadSpaces: async () => undefined,
-  recheck: async () => undefined,
-  signedOutBy: () => false,
-  forgetWithSession: () => undefined,
-  askBeforeLeaving: () => undefined,
-})
-const TaskRows = (await import('./TaskRows.svelte')).default
 test('every task with a place and words is a row, two at one place too, with a space or without (#2263)', () => {
   const tasks = [
     { at: 'Inbox.md#3', text: 'Call Ana' },
