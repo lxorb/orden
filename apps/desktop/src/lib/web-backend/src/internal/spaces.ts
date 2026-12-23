@@ -1,7 +1,16 @@
 import { freeName as freeWhole } from '@orden/markdown/paths'
 import { invoke as crate } from '../../../crate/src/api'
 import { absurd } from '@orden/contracts'
-import { folderOf, joinPath, KEPT_HOME, lookThrough, platform, readDisk, safeName } from '../../../platform/src/api'
+import {
+  folderOf,
+  joinPath,
+  KEPT_HOME,
+  lookThrough,
+  nameOf,
+  platform,
+  readDisk,
+  safeName,
+} from '../../../platform/src/api'
 import { mountOf } from './roots'
 
 interface Space {
@@ -14,7 +23,7 @@ interface Listed {
   is_dir: boolean
   children?: Listed[]
 }
-const foldsCase = () => ['windows', 'macos', 'ios', ''].includes(platform())
+export const foldsCase = () => ['windows', 'macos', 'ios', ''].includes(platform())
 const same = (one: string, other: string) => (foldsCase() ? one.toLowerCase() === other.toLowerCase() : one === other)
 async function home(): Promise<string> {
   return joinPath(await crate<string>('spaces_root'), KEPT_HOME)
@@ -154,11 +163,7 @@ export async function renameKept(from: string, name: string): Promise<Space> {
   const wanted = safeName(name)
   if (!wanted) throw new Error('that name cannot be used for a space')
   const was = found.mount.folder.name
-  const old =
-    was
-      .replace(/[\\/]+$/, '')
-      .split(/[\\/]/)
-      .pop() ?? ''
+  const old = nameOf(was)
   if (wanted === old) return { name: old, path: from }
   const others = (await names()).filter((one) => !same(one, old))
   if (others.some((one) => same(one, wanted))) throw new Error(`there is a space called ${wanted}`)

@@ -5,7 +5,7 @@ import type { Hit } from '@orden/scan/search/match'
 import type { Ended, Query } from '@orden/scan/search/query'
 import type { Warmth } from '@orden/scan/search/warmth'
 import type { ItemMeta } from '@orden/sync-core'
-import type { Twins } from './internal/convert'
+import type { HoldsSpaces } from './internal/convert'
 import type * as Watch from './internal/watch'
 
 interface Space {
@@ -61,7 +61,7 @@ export const keptCameFrom = async (): Promise<{ root: string; from: string }[]> 
   __WEB_BACKEND__ ? (await import('./internal/spaces')).keptCameFrom() : []
 export const keptFolder = async (root: string): Promise<KeptFolder | null> =>
   __WEB_BACKEND__ ? (await import('./internal/spaces')).keptFolder(root) : null
-export const convertAll = async (ws: Twins): Promise<void> => {
+export const convertAll = async (ws: HoldsSpaces): Promise<void> => {
   if (!__WEB_BACKEND__) return absent()
   await (await import('./internal/convert')).convertAll(ws)
 }

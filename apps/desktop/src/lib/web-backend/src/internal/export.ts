@@ -2,74 +2,32 @@ import type { DialogAnswer } from '@orden/contracts'
 import { diskPath } from '@orden/markdown/disk-names'
 import type { ItemMeta } from '@orden/sync-core'
 import { invoke as crate } from '../../../crate/src/api'
-import { invoke, joinPath, mustRead } from '../../../platform/src/api'
+import { invoke, joinPath } from '../../../platform/src/api'
+import { contents, freeIn } from './bytes'
 import { mountOf } from './roots'
 
-interface Listed {
+interface Out {
   path: string
-  is_dir: boolean
-  children?: Listed[]
+  read: () => Promise<Uint8Array | null>
 }
-async function filesOf(root: string): Promise<{ path: string; read: () => Promise<Uint8Array> }[]> {
-  const kept = mountOf(root)
-  if (kept) {
-    const folder = kept.mount.folder
-    return (await folder.list()).flatMap(({ path, entry }) =>
-      entry.key
-        ? [
-            {
-              path,
-              read: async () => {
-                const bytes = await folder.read(path)
-                if (!bytes) throw new Error(`${path} could not be read`)
-                return bytes
-              },
-            },
-          ]
-        : [],
-    )
+async function filesOf(root: string): Promise<Out[]> {
+  const folder = mountOf(root)?.mount.folder
+  if (folder) {
+    const files = (await folder.list()).filter(({ entry }) => entry.key)
+    return files.map(({ path }) => ({ path, read: () => folder.read(path) }))
   }
-  const tree = await crate<Listed>('read_tree', {
-    root,
-    options: { every: true, papers: true, showHidden: false },
-  })
-  const base = root.replace(/\\/g, '/').replace(/\/+$/, '')
-  const out: { path: string; read: () => Promise<Uint8Array> }[] = []
-  const walk = (node: Listed) => {
-    for (const child of node.children ?? []) {
-      if (child.is_dir) walk(child)
-      else {
-        out.push({
-          path: child.path.replace(/\\/g, '/').slice(base.length + 1),
-          read: async () => new Uint8Array(await crate<ArrayBuffer>('read_file', { path: child.path })),
-        })
-      }
-    }
-  }
-  walk(tree)
-  const inbox = joinPath(root, '.Inbox.md')
-  if (await mustRead('file_stamp', { path: inbox }, crate)) {
-    out.push({
-      path: '.Inbox.md',
-      read: async () => new Uint8Array(await crate<ArrayBuffer>('read_file', { path: inbox })),
-    })
-  }
-  return out
-}
-async function freeFolder(picked: string, name: string): Promise<string> {
-  const taken = (path: string) => crate<boolean>('path_taken', { path }).catch(() => true)
-  const first = joinPath(picked, name)
-  if (!(await taken(first))) return first
-  for (let counter = 2; ; counter += 1) {
-    const one = joinPath(picked, `${name} ${String(counter)}`)
-    if (!(await taken(one))) return one
-  }
+  const files = (await contents(root, [])).filter((one) => !one.dir)
+  return files.map(({ path }) => ({
+    path,
+    read: async () => new Uint8Array(await crate<ArrayBuffer>('read_file', { path: joinPath(root, path) })),
+  }))
 }
 type MetaOf = (path: string) => ItemMeta | null
 export type LeftOut = (path: string) => boolean
 const strict = new TextDecoder('utf-8', { fatal: true })
-async function bytesOut(file: { path: string; read: () => Promise<Uint8Array> }, metaOf: MetaOf) {
+async function bytesOut(file: Out, metaOf: MetaOf) {
   const bytes = await file.read()
+  if (!bytes) throw new Error(`${file.path} could not be read`)
   if (!/\.(md|markdown)$/i.test(file.path)) return bytes
   const meta = metaOf(file.path)
   if (!meta) return bytes
@@ -90,7 +48,7 @@ export async function exportSpaceTo(
   metaOf: MetaOf = () => null,
   leftOut: LeftOut = () => false,
 ): Promise<string> {
-  const into = await freeFolder(picked, name)
+  const into = await freeIn(picked, name)
   const files = (await filesOf(root)).filter((file) => !leftOut(file.path))
   for (const file of files) {
     const path = joinPath(into, diskPath(file.path))

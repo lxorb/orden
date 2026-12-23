@@ -21,6 +21,31 @@ export async function fromDisk(path: string): Promise<Uint8Array> {
   const read = asRead(path, filed)
   return read === filed ? bytes : new TextEncoder().encode(read)
 }
+interface Listed {
+  path: string
+  is_dir: boolean
+  children?: Listed[]
+}
+export async function contents(root: string, beside: readonly string[]): Promise<{ path: string; dir: boolean }[]> {
+  const options = { every: true, papers: true, showHidden: false }
+  const base = root.replace(/\\/g, '/').replace(/\/+$/, '')
+  const walk = (node: Listed): { path: string; dir: boolean }[] =>
+    (node.children ?? []).flatMap((child) => [
+      { path: child.path.replace(/\\/g, '/').slice(base.length + 1), dir: child.is_dir },
+      ...(child.is_dir ? walk(child) : []),
+    ])
+  const out = walk(await invoke<Listed>('read_tree', { root, options }))
+  for (const path of ['.Inbox.md', ...beside]) {
+    if (await mustRead('file_stamp', { path: joinPath(root, path) }, invoke)) out.push({ path, dir: false })
+  }
+  return out
+}
+export async function freeIn(folder: string, name: string): Promise<string> {
+  for (let counter = 1; ; counter += 1) {
+    const path = joinPath(folder, counter === 1 ? name : `${name} ${String(counter)}`)
+    if (!(await invoke<boolean>('path_taken', { path }))) return path
+  }
+}
 export function folderBytes(folder: string): InternalBytes {
   const at = (key: string) => joinPath(folder, `.entries/${key}`)
   const slot = (one: 0 | 1) => joinPath(folder, `.index.${String(one)}.json`)
