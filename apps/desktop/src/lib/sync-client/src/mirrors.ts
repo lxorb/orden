@@ -14,8 +14,7 @@ import {
   TheirCursors,
   type Who,
 } from '../../collab-rooms/src/api'
-import type { InkStroke } from '@orden/markdown/canvas'
-import { type PlaneSurface, type Point } from '@orden/markdown/plane'
+import type { PlaneSurface } from '@orden/markdown/plane'
 import type { Scheme } from '../../theme/src/api'
 import { askedLast, type Base, baseOf, givenLast, type Handed } from './binding'
 import { MINE } from './docs'
@@ -24,7 +23,6 @@ import { turn } from './kinds'
 import type { LiveNote } from './ports'
 
 const LEADER = 'leader'
-const JOINED = 'joined'
 export interface Line {
   say(kind: string, what: Record<string, unknown>): void
   ask(what: string, args: Record<string, unknown>): Promise<unknown>
@@ -143,27 +141,15 @@ export class Mirror {
     const text = this.doc.getText(TEXT)
     const change = fold(note.text, text.toJSON())
     if (change) note.live.arrived([change])
-    this.unbind = bind(note.live, text, () => !this.left)
+    this.unbind = bind(note.live, text)
     this.present()
   }
   private async meetPlane(surface: PlaneSurface): Promise<void> {
     const met = metOf(await this.line.ask('live-meet', { id: this.id, plane: true }))
     if (this.gone() || !met) return
     this.metWith(met)
-    const binding = new PlaneBinding(this.doc, surface, () => !this.left, JOINED)
-    binding.together()
-    const shared = {
-      push: binding.push.bind(binding),
-      undo: binding.undo.bind(binding),
-      redo: binding.redo.bind(binding),
-      hand: (at: Point | null, drawing: InkStroke | null) => this.hands.moved(at, drawing),
-    }
-    surface.shared = shared
-    this.unbind = () => {
-      binding.part()
-      if (surface.shared === shared) surface.shared = null
-      surface.handsAre([])
-    }
+    const binding = new PlaneBinding(this.doc, surface, (at, drawing) => this.hands.moved(at, drawing))
+    this.unbind = () => binding.part()
     this.present()
   }
   private metWith(met: { gen: number; whole: Uint8Array }) {

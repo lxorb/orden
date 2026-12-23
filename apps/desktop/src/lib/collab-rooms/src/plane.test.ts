@@ -65,9 +65,7 @@ function carry(socket: sockets.FakeSocket, server: Server) {
 function joining(file: Canvas, theirs: Canvas) {
   const surface = new Surface(file)
   const server = new Server(theirs)
-  let arrivals = 0
-  const holds = () => arrivals === 0
-  const carrying = new LentPlane(null, { stored: () => undefined, again: () => undefined }, holds)
+  const carrying = new LentPlane(null, { stored: () => undefined, again: () => undefined })
   const room = new CarriedPlaneRoom({
     carrying,
     noteId: 'c1',
@@ -79,7 +77,7 @@ function joining(file: Canvas, theirs: Canvas) {
     gone: () => undefined,
     refused: () => undefined,
     shut: () => undefined,
-    holds,
+    holds: () => true,
   })
   carrying.on(surface)
   return {
@@ -87,9 +85,6 @@ function joining(file: Canvas, theirs: Canvas) {
     server,
     room,
     socket: sockets.latest(),
-    moveOn: () => {
-      arrivals += 1
-    },
   }
 }
 function settled(): Promise<void> {
@@ -107,52 +102,7 @@ async function inTheRoom(file: Canvas, room: Canvas) {
 function ids(canvas: Canvas): string[] {
   return canvas.nodes.map((node) => node.id)
 }
-describe('a canvas tab that has moved on to another file', () => {
-  test('does not push what is drawn in the new canvas into the old one’s room', async () => {
-    const held = await inTheRoom(drawn(card('a')), drawn(card('a')))
-    held.moveOn()
-    const before = held.surface.canvas
-    held.surface.canvas = drawn(card('a'), card('b', 400))
-    held.surface.shared?.push(before, held.surface.canvas)
-    carry(held.socket, held.server)
-    expect(ids(held.server.plane)).toEqual(['a'])
-  })
-  test('does not take the old canvas’s objects into the new one', async () => {
-    const held = await inTheRoom(drawn(card('a')), drawn(card('a')))
-    const arrivals = held.surface.arrivals
-    held.moveOn()
-    held.server.elsewhere(drawn(card('a'), card('elsewhere', 800)), held.socket)
-    carry(held.socket, held.server)
-    expect(ids(held.surface.canvas)).toEqual(['a'])
-    expect(held.surface.arrivals).toBe(arrivals)
-  })
-  test('takes nothing back either, an undo being an edit like any other', async () => {
-    const held = await inTheRoom(drawn(card('a')), drawn(card('a')))
-    const before = held.surface.canvas
-    held.surface.canvas = drawn(card('a'), card('b', 400))
-    held.surface.shared?.push(before, held.surface.canvas)
-    carry(held.socket, held.server)
-    expect(ids(held.server.plane)).toEqual(['a', 'b'])
-    held.moveOn()
-    expect(held.surface.shared?.undo()).toBe(false)
-    expect(held.surface.shared?.redo()).toBe(false)
-    carry(held.socket, held.server)
-    expect(ids(held.server.plane)).toEqual(['a', 'b'])
-  })
-})
 describe('a room answering after the tab has moved on', () => {
-  test('neither merges the two planes nor hands the surface the room', async () => {
-    const held = joining(drawn(card('mine')), drawn(card('theirs')))
-    held.socket.arrive()
-    held.socket.wire.heard(syncStep1(held.server.doc))
-    held.moveOn()
-    carry(held.socket, held.server)
-    await settled()
-    carry(held.socket, held.server)
-    expect(ids(held.server.plane)).toEqual(['theirs'])
-    expect(ids(held.surface.canvas)).toEqual(['mine'])
-    expect(held.surface.shared).toBeNull()
-  })
   test('a room that has been left carries nothing at all', async () => {
     const held = joining(drawn(card('mine')), drawn(card('theirs')))
     held.socket.arrive()

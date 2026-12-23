@@ -29,9 +29,6 @@ export function replacements(delta: readonly Op[]): Replacement[] {
   }
   return edits
 }
-export function moved(what: string) {
-  console.warn(`orden: ${what} was refused - the document is on another note now`)
-}
 export function replace(text: Y.Text, change: Replacement) {
   if (change.to > change.from) text.delete(change.from, change.to - change.from)
   if (change.insert) text.insert(change.from, change.insert)
@@ -54,22 +51,12 @@ function apply(text: Y.Text, changes: ChangeSet, words: Text) {
     adjust += toB - fromB - (toA - fromA)
   })
 }
-export function bind(note: SharedDoc, text: Y.Text, holds: () => boolean): () => void {
+export function bind(note: SharedDoc, text: Y.Text): () => void {
   const doc = text.doc
   if (!doc) throw new Error('a shared text with no document behind it')
-  note.onLocal = (changes: ChangeSet) => {
-    if (!holds()) {
-      moved('a change made in it')
-      return
-    }
-    doc.transact(() => apply(text, changes, note.roomWords), HERE)
-  }
+  note.onLocal = (changes: ChangeSet) => doc.transact(() => apply(text, changes, note.roomWords), HERE)
   const heard = (event: Y.YTextEvent, transaction: Y.Transaction) => {
     if (transaction.origin === HERE) return
-    if (!holds()) {
-      moved('a change from another device')
-      return
-    }
     const edits = replacements(event.delta as readonly Op[])
     if (edits.length) note.arrived(edits)
   }
