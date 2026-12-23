@@ -105,9 +105,8 @@
     )
   }
   let onMark = false
-  function resumes(id: string) {
-    if (onMark && agentMarks.on[id]?.stopped) agentMarks.act?.(id, 'resume')
-    onMark = false
+  function resumes(event: MouseEvent, id: string) {
+    if (event.detail > 0 && onMark && agentMarks.on[id]?.stopped) agentMarks.act?.(id, 'resume')
   }
   function showStripMenu(event: MouseEvent) {
     if (document.elementFromPoint(event.clientX, event.clientY) !== strip) return
@@ -800,7 +799,7 @@
             }}
             onblur={() => card(tab, null)}
             onclick={(event) => {
-              resumes(tab.id)
+              resumes(event, tab.id)
               if (event.detail > 0 && picksWith(event)) return
               workspace.activate(tab.id)
               if (event.target instanceof Element && event.target.closest('.orden-unsaved')) {
