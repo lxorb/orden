@@ -4,7 +4,7 @@ import type { Box } from '../../../chat-kit/src/api'
 import { copyText } from '../../../ui-controls/src/api'
 import { host } from './host'
 import { chatsView } from './chats-view.svelte'
-import { type ChatEntry, type Draft, editKeyOf, type Shown, unlessOtherAccount } from '../shapes'
+import { type ChatEntry, type Draft, editKeyOf, type Scheduled, type Shown, unlessOtherAccount } from '../shapes'
 import type { View } from '../view.svelte'
 import { trimmed } from './compose'
 import { type Item, rowsOf } from './rows'
@@ -14,11 +14,10 @@ import { store } from './source.svelte'
 import { dayOf } from './when'
 import type { Place } from './window'
 
-export type Aside = { kind: 'quote'; message: Message } | null
-export interface Editing {
-  id: string
-  replies: boolean
-}
+export type Doing =
+  | { readonly t: 'quote'; readonly message: Message }
+  | { readonly t: 'edit'; readonly id: string; readonly replies: boolean }
+  | { readonly t: 'rewrite'; readonly held: Scheduled }
 export class ChatPage {
   readonly id: string
   readonly view: View
@@ -26,8 +25,7 @@ export class ChatPage {
   readonly drafts = store().drafts
   private parent = $state<string | null>(null)
   membersOver = $state(false)
-  aside = $state.raw<Aside>(null)
-  editing = $state.raw<Editing | null>(null)
+  doing = $state.raw<Doing | null>(null)
   flashed = $state<string | null>(null)
   lit = $state<string | null>(null)
   place = $state.raw<Place>('end')
@@ -35,12 +33,16 @@ export class ChatPage {
   picking = $state.raw<{ at: Box; pick: (emoji: string) => void } | null>(null)
   looking = $state.raw<{ files: FileRef[]; start: number } | null>(null)
   polling = $state(false)
+  timing = $state.raw<{ at: number; pick: (at: number) => void } | null>(null)
   constructor(
     id: string,
     private readonly narrow: () => boolean = () => false,
   ) {
     this.id = id
     this.view = store().open(id)
+  }
+  get editing() {
+    return this.doing?.t === 'edit' ? this.doing : null
   }
   get covered(): boolean {
     return this.narrow() && (this.replying !== null || this.membersOver)
@@ -125,13 +127,13 @@ export class ChatPage {
   ): Promise<void> {
     const body = trimmed(text)
     if (!body && !more.files?.length && !more.poll) return
-    const aside = more.parent ? null : this.aside
-    const quote = aside ? { quote: aside.message.id } : {}
+    const quoting = !more.parent && this.doing?.t === 'quote' ? this.doing : null
+    const quote = quoting ? { quote: quoting.message.id } : {}
     const draft: Draft = { ...more, body, account: this.account, ...quote }
     const sent = this.send(draft)
-    if (aside) this.aside = null
+    if (quoting) this.doing = null
     await sent.catch((error: unknown) => {
-      this.aside ??= aside
+      this.doing ??= quoting
       unlessOtherAccount(error)
     })
   }
@@ -150,6 +152,26 @@ export class ChatPage {
     const asked = sendAt === null ? this.send(draft) : store().schedule(this.id, draft, sendAt)
     await asked.catch(unlessOtherAccount)
   }
+  async rewrite(held: Scheduled, text: string): Promise<void> {
+    const { post } = held
+    const body = trimmed(text)
+    if (!body && !post.files?.length && !post.poll) return
+    const waits = this.view.scheduled.find((one) => one.post.message === post.message)
+    if (!waits && (!body || body === post.body)) {
+      this.stopRewriting(held)
+      return
+    }
+    const asked = waits
+      ? this.reschedule(post, body, waits.sendAt, editKeyOf(this.id, post.message))
+      : store().edit(this.id, post.message, body, this.account).catch(unlessOtherAccount)
+    this.doing = null
+    await asked
+  }
+  stopRewriting({ post }: Scheduled): void {
+    if (this.doing?.t !== 'rewrite' || this.doing.held.post.message !== post.message) return
+    this.drafts.keep(editKeyOf(this.id, post.message), post.body, post.body)
+    this.doing = null
+  }
   unsend(): Promise<string | null> {
     return store().unsend(this.id)
   }
@@ -161,7 +183,7 @@ export class ChatPage {
   }
   stopEditing(message: Message): void {
     this.keepEdited(message, message.body)
-    this.editing = null
+    this.doing = null
   }
   edit(message: Message, text: string): void {
     const body = trimmed(text)
@@ -170,7 +192,7 @@ export class ChatPage {
       if (!body) this.remove(message.id)
       return
     }
-    this.editing = null
+    this.doing = null
     this.do(store().edit(this.id, message.id, body, this.account))
   }
   remove(message: string): void {

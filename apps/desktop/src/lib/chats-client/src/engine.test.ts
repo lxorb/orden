@@ -140,7 +140,7 @@ describe('three devices in one chat', () => {
       await expectOneState(account, [ana])
     }
   })
-  test.each(['away', 'back'])('words the account took are let go though the chat went away meanwhile and is %s', async (now) => {
+  test.each(['away', 'back'])('words the account took are let go though the chat left and is %s', async (now) => {
     const account = new Account()
     const ana = await device(account, 'user:ana')
     let answer: () => void = () => undefined
