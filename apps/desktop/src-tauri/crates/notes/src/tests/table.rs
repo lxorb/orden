@@ -11,7 +11,7 @@ use crate::notes::{self, held, Was};
 use crate::space_watch::folder_there;
 use crate::trash;
 
-const TABLE: &str = include_str!("../../../../src/lib/web-backend/test/file-commands.json");
+const TABLE: &str = include_str!("../../../../../src/lib/web-backend/test/file-commands.json");
 const FIELDS: [&str; 6] = ["token", "id", "from", "trashedAt", "modified", "created"];
 type Files = BTreeMap<String, Value>;
 
