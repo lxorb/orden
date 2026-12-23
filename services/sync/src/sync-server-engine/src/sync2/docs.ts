@@ -15,6 +15,7 @@ import {
   byteLength,
   type Env,
   keepVersionNow,
+  LATE,
   type Note,
   type Role,
   sha256,
@@ -24,7 +25,7 @@ import {
   type Whoever,
   whoIs,
 } from '../../../sync-server/src/api'
-import { askRoom, ROOM_LATE, ROOM_PATIENCE } from '../rooms'
+import { askRoom, ROOM_PATIENCE } from '../rooms'
 import { seedOf, seedsAnything, snapshotKey } from '../rooms/epoch'
 import { noteKind } from '../rooms/kind'
 import { allows, reachedItem, reachedSpace } from '../spaces/space'
@@ -147,7 +148,7 @@ async function pulled(env: Env, found: Reached | undefined, doc: PullDoc): Promi
     const held = await documentOf(env, note)
     if (held) return { id: doc.id, update: diffUpdateV2(held.update, doc.sv), seq: held.seq }
     const answer = await askRoom(env, note, 'pull', frame({ sv: doc.sv }))
-    if (answer === ROOM_LATE) return null
+    if (answer === LATE) return null
     if (!answer?.ok) return { id: doc.id, refused: 'gone' }
     const said = roomAnswer(new Uint8Array(await answer.arrayBuffer()))
     const { update, seq } = said
@@ -212,7 +213,7 @@ async function pushed(
     found.whole,
     pusher,
   )
-  if (answer === ROOM_LATE || !answer?.ok) return refused(doc.id, 'gone')
+  if (answer === LATE || !answer?.ok) return refused(doc.id, 'gone')
   const said = roomAnswer(new Uint8Array(await answer.arrayBuffer()))
   const { ok, seq, sv, moved, at, epoch: newer } = said
   if (ok === true && typeof seq === 'number' && sv instanceof Uint8Array) {

@@ -617,7 +617,7 @@ notes.delete('/notes/:id', async (context) => {
   await sharedTreeMoved(context.env, note.space_id).catch(() => undefined)
   return context.json({ ok: true })
 })
-function noteById(env: Env, id: string): Promise<Note | null> {
+export function noteById(env: Env, id: string): Promise<Note | null> {
   return env.DB.prepare('select * from notes where id = ?').bind(id).first<Note>()
 }
 export async function restoreNote(env: Env, note: Note, device: string | undefined): Promise<Note> {

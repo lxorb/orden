@@ -20,7 +20,7 @@ export function openDoor(answer: Response | null, protocol: string): Response | 
   const { body, status, statusText, webSocket } = answer
   return new Response(body, { status, statusText, headers, webSocket })
 }
-function offeredOf(header: string | undefined): string[] {
+export function offeredOf(header: string | undefined): string[] {
   return (header ?? '').split(',').map((one) => one.trim())
 }
 function answeredIn(offered: string | undefined): string | null {

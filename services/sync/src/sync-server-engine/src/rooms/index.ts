@@ -4,13 +4,16 @@ import {
   type Env,
   heldUnder,
   hooks,
+  inTime,
   ITEM_HEADER,
+  LATE,
   PUSHER_HEADER,
   keptFrom,
   NO_SUCH_NOTE,
   note,
   type Note,
   now,
+  offeredOf,
   ROOM_AWAY,
   sha256,
   shutDoor,
@@ -120,7 +123,7 @@ rooms.get('/:noteId', async (context) => {
       'x-orden-who': allowed.who,
       'x-orden-login': hash,
       'x-orden-epoch': String(allowed.epoch ?? 0),
-      'x-orden-v2': offers(offered, ROOM_V2) ? 'yes' : 'no',
+      'x-orden-v2': offeredOf(offered).includes(ROOM_V2) ? 'yes' : 'no',
       'x-orden-device-id': allowed.guest ? `guest:${allowed.guest}` : (allowed.bound ?? `session:${hash.slice(0, 16)}`),
     },
     context.req.header('cf-ray') ?? null,
@@ -141,19 +144,6 @@ rooms.get('/:noteId', async (context) => {
 })
 export type RoomAsk = 'push' | 'pull' | 'ingest'
 export const ROOM_PATIENCE = 15_000
-export const ROOM_LATE = Symbol('the room did not answer in time')
-async function inTime(answer: Promise<Response>, patience: number): Promise<Response | typeof ROOM_LATE> {
-  let late: (value: typeof ROOM_LATE) => void = () => undefined
-  const waited = new Promise<typeof ROOM_LATE>((settle) => {
-    late = settle
-  })
-  const timer = setTimeout(() => late(ROOM_LATE), patience)
-  try {
-    return await Promise.race([answer, waited])
-  } finally {
-    clearTimeout(timer)
-  }
-}
 export async function askRoom(
   env: Env,
   target: { id: string; space_id: string; path: string; kind?: string; epoch?: number },
@@ -162,7 +152,7 @@ export async function askRoom(
   patience = ROOM_PATIENCE,
   vouches = false,
   pusher = '',
-): Promise<Response | typeof ROOM_LATE | null> {
+): Promise<Response | typeof LATE | null> {
   const namespace = env.ROOMS
   if (!namespace) return null
   for (let asked = 0; asked < 2; asked++) {
@@ -199,7 +189,7 @@ export async function ingestInto(
   const { vouches, who, ...said } = writer
   const body = new TextEncoder().encode(JSON.stringify({ text, ...said }))
   const answer = await askRoom(env, target, 'ingest', body, ROOM_PATIENCE, vouches, who)
-  if (answer === ROOM_LATE || !answer?.ok) return null
+  if (answer === LATE || !answer?.ok) return null
   return await answer.json<Ingested>()
 }
 export async function writtenPastRoom(env: Env, noteId: string): Promise<void> {
@@ -210,12 +200,6 @@ export async function writtenPastRoom(env: Env, noteId: string): Promise<void> {
     .first()
     .catch(() => null)
   if (open) await tell(namespace, noteId, { [WRITTEN_HEADER]: 'yes' })
-}
-function protocolsIn(header: string | undefined): string[] {
-  return (header ?? '').split(',').map((one) => one.trim())
-}
-function offers(header: string | undefined, name: string): boolean {
-  return protocolsIn(header).includes(name)
 }
 const MOST_OPEN = 50
 const MOST_ROUNDS = 20
@@ -232,21 +216,13 @@ export async function roomsRevoked(
   if (!namespace || !who) return
   let after = ''
   for (let round = 0; round < MOST_ROUNDS; round++) {
-    const { results } = item
-      ? await env.DB.prepare(
-          `select note_id from room_sockets
-            where space_id = ?1 and who = ?2 and ${under('?1', '?3', 'note_id')} and note_id > ?4
-            order by note_id limit ?5`,
-        )
-          .bind(spaceId, who, item, after, MOST_OPEN)
-          .all<{ note_id: string }>()
-      : await env.DB.prepare(
-          `select note_id from room_sockets
-            where space_id = ? and who = ? and note_id > ?
-            order by note_id limit ?`,
-        )
-          .bind(spaceId, who, after, MOST_OPEN)
-          .all<{ note_id: string }>()
+    const { results } = await env.DB.prepare(
+      `select note_id from room_sockets
+        where space_id = ?1 and who = ?2 and (?3 = '' or ${under('?1', '?3', 'note_id')}) and note_id > ?4
+        order by note_id limit ?5`,
+    )
+      .bind(spaceId, who, item, after, MOST_OPEN)
+      .all<{ note_id: string }>()
     if (!results.length) return
     await Promise.all(
       results.map(({ note_id: noteId }) => tell(namespace, noteId, { 'x-orden-revoked': who, 'x-orden-role': role })),

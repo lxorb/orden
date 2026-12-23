@@ -16,6 +16,18 @@ export async function askObject(
   }
   return null
 }
+export const LATE = Symbol('no answer in time')
+export async function inTime<T>(answer: Promise<T>, patience: number): Promise<T | typeof LATE> {
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const late = new Promise<typeof LATE>((tell) => {
+    timer = setTimeout(() => tell(LATE), patience)
+  })
+  try {
+    return await Promise.race([answer, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 export type InTurn = <T>(work: () => Promise<T>) => Promise<T>
 export function turns(): InTurn {
   let last: Promise<unknown> = Promise.resolve()

@@ -3,7 +3,9 @@ import {
   amended,
   askHub,
   closedBack,
+  inTime,
   isObject,
+  LATE,
   note,
   objectIn,
   randomToken,
@@ -150,14 +152,10 @@ interface SessionNews {
 }
 const OPEN = 1
 const encoder = new TextEncoder()
-function capped<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | null = null
-  const late = new Promise<never>((_, fail) => {
-    timer = setTimeout(() => fail(new Error(`${what} took longer than ${String(ms)} ms`)), ms)
-  })
-  return Promise.race([promise, late]).finally(() => {
-    if (timer !== null) clearTimeout(timer)
-  })
+async function capped<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
+  const answer = await inTime(promise, ms)
+  if (answer === LATE) throw new Error(`${what} took longer than ${String(ms)} ms`)
+  return answer
 }
 function viewerOf(socket: WebSocket): Viewer | null {
   const held: unknown = socket.deserializeAttachment()
