@@ -2,43 +2,27 @@
   import type { Member } from '@orden/chats'
   import { ASK_EVERYONE_PAST } from '@orden/chats/limits'
   import type * as Kit from '@orden/editor'
-  import CalendarClock from 'lucide/dist/esm/icons/calendar-clock.mjs'
   import ChartColumn from 'lucide/dist/esm/icons/chart-column.mjs'
   import Clock from 'lucide/dist/esm/icons/clock.mjs'
   import Paperclip from 'lucide/dist/esm/icons/paperclip.mjs'
-  import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
-  import Send from 'lucide/dist/esm/icons/send.mjs'
-  import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
   import { onMount, untrack } from 'svelte'
   import { chooseFiles } from '../../../ui-controls/src/api'
-  import { localDate, localNumber, dur, fade, scale, insideSpace, afterQuiet } from '../../../platform/src/api'
-  import {
-    DIVIDER,
-    enterSends,
-    imeTook,
-    Lit,
-    longPress,
-    menu,
-    type MenuEntry,
-    held,
-    Unloaded,
-    viewport,
-  } from '../../../ui-kit/src/api'
+  import { localNumber, dur, fade, scale, insideSpace, afterQuiet } from '../../../platform/src/api'
+  import { enterSends, imeTook, Lit, longPress, menu, viewport } from '../../../ui-kit/src/api'
   import { Avatar } from '../../../faces/src/api'
   import { Attachments } from './attachments.svelte'
-  import { draftKeyOf, editKeyOf, type Filed, type Scheduled, without } from '../shapes'
-  import { firstLine } from './body'
+  import { draftKeyOf, editKeyOf, type Filed, without } from '../shapes'
   import { host as chatsHost } from './host'
   import type { ChatPage } from './chat.svelte'
   import { asFile, enterDoes, mentionAt, mentionChoices, mentionText, ordenAsked, type Special } from './compose'
   import { Glyph } from '../../../chat-kit/src/api'
+  import { laterTime, scheduledRows, whenRows } from './later-menu'
   import MentionMenu from './MentionMenu.svelte'
   import NoteReach from './NoteReach.svelte'
   import { faceOf, nameOf } from './people'
   import Recorder from './Recorder.svelte'
   import { tip } from './tips.svelte'
   import { fileUrl } from './urls.svelte'
-  import { laterChoices, tomorrowMorning } from './when'
 
   const {
     page,
@@ -58,8 +42,11 @@
     onpicker: (from: HTMLElement, insert: (emoji: string) => void) => void
   } = $props()
   const draftKey = $derived(draftKeyOf(page.id, parent))
-  let rewriting = $state.raw<Scheduled | null>(null)
-  const place = $derived(rewriting ? editKeyOf(page.id, rewriting.post.message) : draftKey)
+  const doing = $derived(parent ? null : page.doing)
+  const quoted = $derived(doing?.t === 'quote' ? doing.message : null)
+  const rewriting = $derived(doing?.t === 'rewrite' ? doing : null)
+  const fresh = $derived(!parent && !quoted && !rewriting)
+  const place = $derived(rewriting ? editKeyOf(page.id, rewriting.held.post.message) : draftKey)
   let host = $state<HTMLDivElement>()
   let editor = $state<Kit.EditorView | null>(null)
   let kit = $state.raw<typeof Kit | null>(null)
@@ -86,7 +73,7 @@
     const words = text()
     dropped = linkedNote(words) ?? (words.trim() ? offered : null)
   }, 600)
-  const unwritten = $derived(rewriting?.post.body ?? '')
+  const unwritten = $derived(rewriting?.held.post.body ?? '')
   const kept = $derived(page.drafts.of(place, unwritten))
   function written(words: string) {
     empty = !words
@@ -100,7 +87,6 @@
       if (text() !== words) setText(words)
     })
   })
-  const aside = $derived(parent ? null : page.aside)
   const choices = $derived(mention ? mentionChoices(mention.query, page.members, page.me, mention.from === 0) : [])
   const lit = new Lit(
     () => choices,
@@ -178,7 +164,7 @@
     if (kit && editor && index) kit.setNoteIndex(editor, index)
   })
   $effect(() => {
-    if (aside) untrack(focus)
+    if (quoted) untrack(focus)
   })
   function text(): string {
     return editor ? editor.state.doc.toString() : firstWords.replace(/\n$/, '')
@@ -222,14 +208,7 @@
   const send = () => once(sent)
   async function sent() {
     const words = text()
-    if (rewriting) {
-      const held = rewriting
-      if (!words.trim() && !held.post.files?.length && !held.post.poll) return
-      const asked = page.reschedule(held.post, words, held.sendAt, place)
-      rewriting = null
-      await asked
-      return
-    }
+    if (rewriting) return page.rewrite(rewriting.held, words)
     if (!attachments.ready) return
     if (!words.trim() && !attachments.list.length) return
     const long = asFile(words, 'Text')
@@ -323,19 +302,18 @@
       else void send()
       return
     }
-    if (event.key === 'ArrowUp' && empty && !aside && !parent) {
+    if (event.key === 'ArrowUp' && empty && !quoted && !parent) {
       const last = page.lastOwn()
       if (last) {
         spend()
-        page.editing = { id: last.id, replies: false }
+        page.doing = { t: 'edit', id: last.id, replies: false }
       }
       return
     }
     if (event.key === 'Escape') {
       spend()
-      if (rewriting) stopRewriting()
-      else if (aside) page.aside = null
-      else if (page.editing) page.editing = null
+      if (rewriting) page.stopRewriting(rewriting.held)
+      else if (doing ?? page.editing) page.doing = null
       else onescape?.()
       return
     }
@@ -364,8 +342,7 @@
     event.stopPropagation()
     void attachments.add(long ? [long] : files)
   }
-  const schedulable = () =>
-    !parent && !aside && !rewriting && attachments.ready && (!!text().trim() || attachments.list.length > 0)
+  const schedulable = () => fresh && attachments.ready && (!!text().trim() || attachments.list.length > 0)
   function attach(event: MouseEvent) {
     menu.show(event, [
       {
@@ -382,18 +359,10 @@
               icon: Clock,
               disabled: !schedulable(),
               run: () => undefined,
-              more: () => Promise.resolve(whenRows(scheduleAt)),
+              more: () => Promise.resolve(whenRows(page, scheduleAt)),
             },
           ]),
     ])
-  }
-  let custom = $state.raw<{ at: number; pick: (at: number) => void } | null>(null)
-  function whenRows(pick: (at: number) => void, from = tomorrowMorning(Date.now())): MenuEntry[] {
-    return [
-      ...laterChoices(Date.now()).map((one) => ({ label: one.label, icon: Clock, run: () => pick(one.at) })),
-      DIVIDER,
-      { label: 'Custom…', icon: CalendarClock, run: () => (custom = { at: from, pick }) },
-    ]
   }
   function scheduleAt(when: number) {
     void once(async () => {
@@ -401,66 +370,10 @@
     })
   }
   function later(event: MouseEvent) {
-    if (!schedulable()) return
-    menu.show(event, whenRows(scheduleAt), { title: 'Schedule message' })
-  }
-  const waiting = $derived(parent ? [] : page.view.scheduled)
-  function stopRewriting() {
-    page.drafts.keep(place, unwritten, unwritten)
-    rewriting = null
-  }
-  function changing(held: Scheduled) {
-    if (rewriting?.post.message === held.post.message) stopRewriting()
-  }
-  function heldRows(held: Scheduled): MenuEntry[] {
-    return [
-      { label: 'Edit', icon: Pencil, run: () => ((rewriting = held), focus()) },
-      {
-        label: 'Change time',
-        icon: Clock,
-        run: () => undefined,
-        more: () =>
-          Promise.resolve(
-            whenRows((at) => {
-              void page.reschedule(held.post, held.post.body, at)
-              changing(held)
-            }, held.sendAt),
-          ),
-      },
-      {
-        label: 'Send now',
-        icon: Send,
-        run: () => {
-          void page.reschedule(held.post, held.post.body, null)
-          changing(held)
-        },
-      },
-      DIVIDER,
-      {
-        label: 'Delete',
-        icon: Trash,
-        danger: true,
-        run: () => {
-          page.remove(held.post.message)
-          changing(held)
-        },
-      },
-    ]
-  }
-  function showWaiting(event: MouseEvent) {
-    menu.show(
-      event,
-      waiting.map((one) => ({
-        label: `${localDate(one.sendAt, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}  ${firstLine(one.post.body)}`,
-        icon: Clock,
-        run: () => undefined,
-        more: () => Promise.resolve(heldRows(one)),
-      })),
-      { title: 'Scheduled' },
-    )
+    if (schedulable()) menu.show(event, whenRows(page, scheduleAt), { title: 'Schedule message' })
   }
   const typing = $derived(page.view.presence.typing.filter((one) => one.who !== page.me && one.parent === parent))
-  const scheduleSheet = held(() => import('./ScheduleSheet.svelte'))
+  const waiting = $derived(parent ? [] : page.view.scheduled)
 </script>
 
 <div class="composer" onkeydowncapture={onKey} onpastecapture={onPaste}>
@@ -468,30 +381,23 @@
     <MentionMenu {choices} lit={lit.at} members={page.members} {space} onpick={pick} />
   {/if}
 
-  {#if aside}
+  {#snippet about(glyph: 'quote' | 'clock', title: string, words: string, cancel: () => void)}
     <div class="aside" transition:fade={{ duration: dur(100) }}>
-      <Glyph name="quote" />
-      <span class="aside-words">
-        <strong>{nameOf(aside.message.author, page.members, space)}</strong>
-        {aside.message.body.split('\n')[0]}
-      </span>
-      <button type="button" class="orden-glyph" aria-label="Cancel" onclick={() => (page.aside = null)}
-        ><Glyph name="close" /></button
-      >
+      <Glyph name={glyph} />
+      <span class="aside-words"><strong>{title}</strong> {words}</span>
+      <button type="button" class="orden-glyph" aria-label="Cancel" onclick={cancel}><Glyph name="close" /></button>
     </div>
-  {/if}
-
-  {#if rewriting}
-    <div class="aside" transition:fade={{ duration: dur(100) }}>
-      <Glyph name="clock" />
-      <span class="aside-words">
-        <strong>Editing scheduled message</strong>
-        {localDate(rewriting.sendAt, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
-      </span>
-      <button type="button" class="orden-glyph" aria-label="Cancel" onclick={stopRewriting}
-        ><Glyph name="close" /></button
-      >
-    </div>
+  {/snippet}
+  {#if quoted}
+    {@render about(
+      'quote',
+      nameOf(quoted.author, page.members, space),
+      quoted.body.split('\n')[0] ?? '',
+      () => (page.doing = null),
+    )}
+  {:else if rewriting}
+    {@const { held } = rewriting}
+    {@render about('clock', 'Editing scheduled message', laterTime(held.sendAt), () => page.stopRewriting(held))}
   {/if}
 
   {#if dropped && !parent}
@@ -569,7 +475,7 @@
         use:tip={() => 'Emoji'}
         onclick={(event) => onpicker(event.currentTarget, insert)}><Glyph name="smile" /></button
       >
-      {#if empty && !attachments.list.length && !aside && !rewriting}
+      {#if empty && !attachments.list.length && !quoted && !rewriting}
         <button
           type="button"
           class="tool orden-glyph"
@@ -579,22 +485,19 @@
           in:scale={{ start: 0.7, duration: dur(130) }}><Glyph name="mic" /></button
         >
       {:else}
-        {@const canLater = !parent && !aside && !rewriting}
         <button
           type="button"
           class="send orden-button"
           aria-label={rewriting ? 'Save' : 'Send'}
           disabled={!attachments.ready}
-          use:tip={() => (rewriting ? 'Save' : canLater ? 'Send, right-click to schedule' : 'Send')}
+          use:tip={() => (rewriting ? 'Save' : fresh ? 'Send, right-click to schedule' : 'Send')}
           onclick={() => void send()}
           oncontextmenu={(event) => {
-            if (!canLater) return
+            if (!fresh) return
             event.preventDefault()
             later(event)
           }}
-          use:longPress={(event) => {
-            if (canLater) later(event)
-          }}
+          use:longPress={later}
           in:scale={{ start: 0.7, duration: dur(130) }}><Glyph name="send" /></button
         >
       {/if}
@@ -603,7 +506,12 @@
 
   <div class="foot">
     {#if waiting.length}
-      <button type="button" class="waiting orden-text" aria-label="Scheduled" onclick={showWaiting}>
+      <button
+        type="button"
+        class="waiting orden-text"
+        aria-label="Scheduled"
+        onclick={(event) => menu.show(event, scheduledRows(page, focus), { title: 'Scheduled' })}
+      >
         <Glyph name="clock" />
         {localNumber(waiting.length)}
       </button>
@@ -630,21 +538,6 @@
     {/if}
   </div>
 </div>
-
-{#if custom}
-  {#await scheduleSheet() then ScheduleSheet}
-    <ScheduleSheet
-      at={custom.at}
-      onpick={(at: number) => {
-        custom?.pick(at)
-        custom = null
-      }}
-      onclose={() => (custom = null)}
-    />
-  {:catch}
-    <Unloaded />
-  {/await}
-{/if}
 
 <style>
   .composer {
