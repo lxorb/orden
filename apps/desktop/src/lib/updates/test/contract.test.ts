@@ -6,18 +6,13 @@ import { stageUpdate } from '../src/updater'
 import { newsByHand, newsOf } from '../src/news'
 
 const world = vi.hoisted(() => ({ installs: 0, installFails: false, relaunched: 0 }))
-vi.mock('@tauri-apps/plugin-process', () => ({
-  relaunch: () => {
-    world.relaunched++
-    return Promise.resolve()
-  },
-}))
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   isDesktop: true,
   isNative: true,
   invoke: (command: string) => {
     if (command === 'update_may_install') return Promise.resolve(true)
+    if (command === 'restart') world.relaunched++
     if (command === 'check_update')
       return Promise.resolve({ rid: 7, currentVersion: '1.3.0', version: '1.4.0', rawJson: {} })
     return Promise.resolve(null)

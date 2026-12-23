@@ -1,4 +1,5 @@
 import { choosesFrame, DEFAULTS, type FontPlace, INTERFACE_ZOOMS, modes } from '../../modes/src/api'
+import { invoke } from '../../platform/src/api'
 import { SCHEME_CHOICES, SCHEME_NAMES, WALLPAPER_THEME, wallpaper } from '../../theme-looks/src/api'
 import {
   appSettings,
@@ -268,7 +269,7 @@ export function appearancePane(): Pane {
                   get: () => 'The window keeps its frame until Orden restarts',
                   does: 'Restart',
                   button: true,
-                  press: () => void import('@tauri-apps/plugin-process').then((one) => one.relaunch()),
+                  press: () => void invoke('restart'),
                 },
                 {
                   kind: 'select',

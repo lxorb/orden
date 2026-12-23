@@ -18,12 +18,6 @@ const world = vi.hoisted(() => ({
   relaunched: 0,
   relaunchFails: false,
 }))
-vi.mock('@tauri-apps/plugin-process', () => ({
-  relaunch: () => {
-    world.relaunched++
-    return world.relaunchFails ? Promise.reject(new Error('stuck')) : Promise.resolve()
-  },
-}))
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
   isDesktop: true,
@@ -33,6 +27,10 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     if (command === 'update_may_install') {
       world.askedToInstall.push(args)
       return world.askFails ? Promise.reject(new Error('gone')) : Promise.resolve(world.mayInstall)
+    }
+    if (command === 'restart') {
+      world.relaunched++
+      return world.relaunchFails ? Promise.reject(new Error('stuck')) : Promise.resolve()
     }
     if (command === 'install_manager') return Promise.resolve(world.manager)
     if (command === 'update_install_over' && world.holding)

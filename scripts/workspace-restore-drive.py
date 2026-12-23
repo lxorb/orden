@@ -281,7 +281,7 @@ def main() -> int:
                 undrawn(process, debug)
             if how == "Orden restarted itself":
                 shape = app.eval(SHAPE)
-                words = str(app.eval(f"const said = ({DRAFT}).doc; void orden.invoke('plugin:process|restart'); return said"))
+                words = str(app.eval(f"const said = ({DRAFT}).doc; void orden.invoke('restart'); return said"))
                 started_again(process, args.exe)
             if how in ("the app was killed", "every graphics mode failed", "Orden restarted itself"):
                 killed(process)

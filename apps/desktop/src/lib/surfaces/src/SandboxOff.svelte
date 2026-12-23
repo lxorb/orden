@@ -17,8 +17,7 @@
     asking = true
     try {
       await invoke('sandbox_allow')
-      const { relaunch } = await import('@tauri-apps/plugin-process')
-      await relaunch()
+      await invoke('restart')
     } catch (error) {
       log('error', `sandbox: ${String(error)}`)
     }

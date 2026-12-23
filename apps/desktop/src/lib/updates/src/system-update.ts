@@ -19,8 +19,7 @@ export async function updateBySystem(version: string, channel: Channel): Promise
     return not.refused ? null : not.command
   }
   try {
-    const { relaunch } = await import('@tauri-apps/plugin-process')
-    await relaunch()
+    await invoke('restart')
   } catch {
     // The new version is installed either way, and the next launch is it.
   }
