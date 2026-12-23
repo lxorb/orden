@@ -1,7 +1,7 @@
 import { type Canvas, type InkStroke, writeCanvas } from '@orden/markdown/canvas'
 import { type PlaneSurface, type Point, type Pushed, type SharedPlane } from '@orden/markdown/plane'
 import { readPlane } from '@orden/rooms/plane'
-import { HAND, handsIn, saidHand } from './hands'
+import { Hands } from './hands'
 import { type Entering, JoinedRoom } from './joined'
 import { PlaneBinding } from './plane-bind'
 
@@ -11,6 +11,7 @@ export interface Drawing extends Entering {
 }
 export class PlaneRoom extends JoinedRoom implements SharedPlane {
   private readonly binding: PlaneBinding
+  private readonly hands = new Hands(this.door.awareness, this.door.doc, this.cursor, this.theirs)
   constructor(private readonly joining: Drawing) {
     super(joining)
     this.binding = new PlaneBinding(this.door.doc, joining.surface, () => this.holds())
@@ -31,7 +32,7 @@ export class PlaneRoom extends JoinedRoom implements SharedPlane {
     return this.binding.redo()
   }
   hand(at: Point | null, drawing: InkStroke | null) {
-    this.cursor.moved(HAND, () => (at ? saidHand(at, drawing) : null))
+    this.hands.moved(at, drawing)
   }
   leave() {
     this.left = true
@@ -47,7 +48,7 @@ export class PlaneRoom extends JoinedRoom implements SharedPlane {
     this.joining.surface.shared = this
   }
   protected showPresent() {
-    const { present, hands, seen } = handsIn(this.door.awareness, this.door.doc, this.scheme, this.theirs)
+    const { present, hands, seen } = this.hands.seen(this.scheme)
     this.joining.surface.handsAre(hands)
     this.joining.onPeers(present, seen)
   }

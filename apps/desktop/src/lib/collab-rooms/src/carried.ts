@@ -6,7 +6,7 @@ import * as Y from 'yjs'
 import type { InkStroke } from '@orden/markdown/canvas'
 import { type PlaneSurface, type Point } from '@orden/markdown/plane'
 import { type Opening, ROOM, RoomDoor } from './door'
-import { HAND, handsIn, saidHand } from './hands'
+import { Hands } from './hands'
 import { type Entering, JoinedRoom } from './joined'
 import { peersIn, relative } from './peers'
 
@@ -145,6 +145,7 @@ export interface CarriedPlane extends Entering {
   carrying: Carrying
 }
 export class CarriedPlaneRoom extends JoinedRoom {
+  private readonly hands = new Hands(this.door.awareness, this.door.doc, this.cursor, this.theirs)
   constructor(private readonly carried: CarriedPlane) {
     super(carried)
   }
@@ -158,7 +159,7 @@ export class CarriedPlaneRoom extends JoinedRoom {
     return this.door.awareness
   }
   hand(at: Point | null, drawing: InkStroke | null) {
-    this.cursor.moved(HAND, () => (at ? saidHand(at, drawing) : null))
+    this.hands.moved(at, drawing)
   }
   moved() {
     return undefined
@@ -173,7 +174,7 @@ export class CarriedPlaneRoom extends JoinedRoom {
     return undefined
   }
   protected showPresent() {
-    const { present, hands, seen } = handsIn(this.door.awareness, this.door.doc, this.scheme, this.theirs)
+    const { present, hands, seen } = this.hands.seen(this.scheme)
     this.carried.surface.handsAre(hands)
     this.carried.onPeers(present, seen)
   }

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { replace, replacements } from '../src/bind'
-import { HAND, saidHand } from '../src/hands'
+import { Hands } from '../src/hands'
 import { peersIn, relative } from '../src/peers'
 
 const NOTE = 'note'
@@ -57,16 +57,15 @@ describe('who else is in a note', () => {
 })
 describe('a hand on a canvas', () => {
   test('is a rounded point, with the stroke it is drawing when it draws', () => {
-    expect(HAND).toBe('hand')
-    expect(saidHand({ x: 1.26, y: 2.04 }, null)).toEqual({ x: 1.3, y: 2 })
-    const drawing = {
-      id: 'ink',
-      tool: 'pen',
-      color: '#000',
-      size: 2,
-      points: [{ x: 0, y: 0, p: 0.5 }],
-    } as unknown as Parameters<typeof saidHand>[1]
-    const said = saidHand({ x: 0, y: 0 }, drawing)
-    expect(said.ink).toMatchObject({ tool: 'pen', color: '#000', size: 2 })
+    const { doc, awareness } = pair('').one
+    const say = (field: string, value: () => unknown) => awareness.setLocalStateField(field, value())
+    const hands = new Hands(awareness, doc, { say, moved: say }, { moving: (here) => [...here] })
+    hands.moved({ x: 1.26, y: 2.04 }, null)
+    expect(awareness.getLocalState()).toEqual({ hand: { x: 1.3, y: 2 } })
+    const point = { x: 0, y: 0, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 }
+    hands.moved({ x: 0, y: 0 }, { id: 'ink', tool: 'pen', color: '#000', size: 2, points: [point] })
+    expect(awareness.getLocalState()).toMatchObject({
+      hand: { ink: { tool: 'pen', color: '#000', size: 2, points: [0, 0, 0.5, 0, 0, 0] } },
+    })
   })
 })
