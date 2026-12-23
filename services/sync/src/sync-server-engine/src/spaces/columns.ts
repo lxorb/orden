@@ -41,7 +41,11 @@ export async function writeColumns(
   return meta.changes > 0
 }
 export const CHANGED_SINCE = 'that has changed since'
-export const isBasedOn = (was: unknown, held: object): boolean => JSON.stringify(was) === JSON.stringify(held)
+const sorted = (_: string, one: unknown) =>
+  isObject(one) ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => (a < b ? -1 : 1))) : one
+const said = (one: unknown) => JSON.stringify(one, sorted)
+export const isBasedOn = (was: unknown, held: Record<string, unknown>, written = Object.keys(held)): boolean =>
+  isObject(was) && written.every((column) => said(was[column]) === said(held[column]))
 
 export const isPlace = (path: unknown): path is string =>
   typeof path === 'string' && path.length <= LONGEST_PATH && staysInside(path)
