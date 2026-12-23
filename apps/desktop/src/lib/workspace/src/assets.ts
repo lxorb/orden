@@ -1,5 +1,5 @@
 import { BASE, account, usage } from '../../accounts/src/api'
-import { asked, holdPicture, isPicturePath, sha256, spaceRelative } from '../../platform/src/api'
+import { asked, holdPicture, isPicturePath, log, sha256, spaceRelative } from '../../platform/src/api'
 import { editedInPlace, saveAsset } from '../../file-writes/src/api'
 import { links } from '../../link-index/src/api'
 import { ASSETS } from '../../tree/src/api'
@@ -15,6 +15,7 @@ function extensionFor(type: string, name: string): string {
   return fromType && /^[a-z0-9]+$/.test(fromType) ? fromType : 'png'
 }
 const UNSAVED = 'Save it first to add files to it.'
+const NOT_KEPT = 'That file could not be kept.'
 export const uploadsPictures = (): boolean => !!account.me && !!account.user?.id
 const fits = (size: number): boolean => !usage.full && (usage.limit <= 0 || usage.used + size <= usage.limit)
 interface KeptPicture {
@@ -60,7 +61,7 @@ export async function storing(note: NoteDoc, store: () => Promise<void>): Promis
   try {
     await workspace.whileHeld(note, store)
   } catch (error) {
-    sayNotice(message(error, 'That file could not be kept.'))
+    sayNotice(message(error, NOT_KEPT))
   }
 }
 async function storedFor(
@@ -72,7 +73,7 @@ async function storedFor(
   try {
     return await busy.run(label, async () => {
       const src = await store(await workspace.savedFirst(tab))
-      if (!workspace.documents.includes(tab.note)) throw new Error('That file could not be kept.')
+      if (!workspace.documents.includes(tab.note)) throw new Error(NOT_KEPT)
       return src
     })
   } catch (error) {
@@ -87,7 +88,7 @@ export const imageInto = (file: File, tab: Tab): Promise<string | null> =>
 export const fileInto = (file: File, tab: Tab): Promise<string | null> =>
   file.type.startsWith('image/')
     ? imageInto(file, tab)
-    : storedFor(tab, 'Storing the file', 'That file could not be kept.', (path) => storeAttachment(file, path))
+    : storedFor(tab, 'Storing the file', NOT_KEPT, (path) => storeAttachment(file, path))
 const MOST_BYTES = 24 * 1024 * 1024
 export async function storeAttachment(file: File, notePath: string | null): Promise<string | null> {
   if (!notePath) throw new Error(UNSAVED)
@@ -96,16 +97,18 @@ export async function storeAttachment(file: File, notePath: string | null): Prom
   const name = editedInPlace(file.name)
     ? file.name
     : `${(await sha256(bytes)).slice(0, 16)}.${extensionFor(file.type, file.name)}`
-  const written = await storeBeside(bytes, notePath, name)
+  const written = await kept(bytes, notePath, name)
   if (!written) return null
   unawaited(workspace.loadTree())
   return written
 }
-export async function storeBeside(bytes: ArrayBuffer, notePath: string, name: string): Promise<string | null> {
+export const storeBeside = (bytes: ArrayBuffer, notePath: string, name: string): Promise<string | null> =>
+  kept(bytes, notePath, name).catch(() => null)
+async function kept(bytes: ArrayBuffer, notePath: string, name: string): Promise<string | null> {
   const { pictureFile } = await import('./pictures-found')
   const picture = isPicturePath(name) ? pictureFile(new Uint8Array(bytes), name) : null
-  const kept = picture instanceof File ? await keptPicture(picture, notePath, false).catch(() => null) : null
-  return kept && (await (kept.written ?? true)) ? kept.address : besideNote(bytes, notePath, name)
+  const drawn = picture instanceof File ? await keptPicture(picture, notePath, false).catch(() => null) : null
+  return drawn && (await (drawn.written ?? true)) ? drawn.address : besideNote(bytes, notePath, name)
 }
 const slashed = (path: string): string => path.replace(/\\/g, '/')
 export function assetFolder(notePath: string, spaceRoot: string | null): string {
@@ -117,7 +120,12 @@ export function assetFolder(notePath: string, spaceRoot: string | null): string 
 async function besideNote(bytes: ArrayBuffer, notePath: string, name: string): Promise<string | null> {
   const root = workspace.rootHolding(notePath)
   const folder = assetFolder(notePath, root)
-  const written = await asked(() => saveAsset(notePath, folder, name, new Uint8Array(bytes))).catch(() => null)
+  const written = await asked(() => saveAsset(notePath, folder, name, new Uint8Array(bytes))).catch(
+    (error: unknown) => {
+      log('warn', `${name} is not kept beside ${notePath}: ${String(error)}`)
+      throw new Error(NOT_KEPT)
+    },
+  )
   const relative = written === null || root === null ? null : spaceRelative(root, notePath, written)
   if (root !== null && relative) links.fileWritten(root, relative)
   return written

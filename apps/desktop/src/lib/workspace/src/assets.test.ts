@@ -15,6 +15,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   invoke: async (command: string, args?: { name?: string }) => {
     if (command === 'save_asset') {
+      if (args?.name === 'full.pages') throw new Error('No space left on device')
       asset.asked.push({ ...args })
       return asset.relative ?? `assets/${args?.name ?? ''}`
     }
@@ -64,6 +65,10 @@ describe('a picture stored beside a note', () => {
   })
 })
 describe('a file pasted or dropped into a note', () => {
+  test('is said not to be kept where the disk refuses it', async () => {
+    const file = new File([new Uint8Array([1])], 'full.pages')
+    await expect(storeAttachment(file, '/s/Plan.md')).rejects.toThrow('That file could not be kept.')
+  })
   test('is kept in the space once, under the start of its hash, whatever it was called', async () => {
     api.BASE = ''
     workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/s' }])
