@@ -77,14 +77,15 @@
   }
   const roomTop = $derived((barBottom > 0 ? barBottom : ROW) + MARGIN / 2)
   let panes = $state.raw<Record<string, { w: number; h: number }>>({})
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- written as the layer comes up, read once a frame
-  const panesAsWindows = new Map<
-    string,
-    { pane: string; node: HTMLElement; box: DOMRect; head: number; corners: Corners }
-  >()
-  let asPanes = $state<Record<string, true>>({})
-  let tabsAsDrawn = $state<Record<string, HTMLElement>>({})
-  let ridersDrawn = $state<Record<string, HTMLElement>>({})
+  interface AsWindow {
+    pane: string
+    node: HTMLElement
+    box: DOMRect
+    head: number
+    corners: Corners
+  }
+  let asWindows = $state.raw<Readonly<Record<string, AsWindow>>>({})
+  let copies = $state.raw<Readonly<Record<string, HTMLElement>>>({})
   const frame = $derived(workspace.panes.frame)
   const screenRoom = $derived<Box>({
     x: MARGIN,
@@ -520,7 +521,7 @@
     started ? marked('box', id)?.getBoundingClientRect() : stripRead.get(id)
   function homeOf(tab: Tab, slot: Slot): Pose {
     if (workspace.panes.at(tab.paneId)?.activeTabId === tab.id) {
-      const laidOut = panesAsWindows.get(tab.id)
+      const laidOut = asWindows[tab.id]
       const box = laidOut
         ? new DOMRect(laidOut.box.x, laidOut.box.y + laidOut.head, laidOut.box.width, laidOut.box.height - laidOut.head)
         : shownBox(tab.paneId)
@@ -627,7 +628,7 @@
   function landed() {
     if (!onTheWay) return
     onTheWay = false
-    for (const [id, one] of panesAsWindows) {
+    for (const [id, one] of Object.entries(asWindows)) {
       const pose = flights.get(id)?.pose
       if (pose) movePane(id, pose)
       else putBack(one.node)
@@ -766,7 +767,7 @@
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- written once a frame, never rendered
   const riderNodes = new Map<string, HTMLElement>()
   function riding(node: HTMLElement, id: string) {
-    const copy = ridersDrawn[id]
+    const copy = copies[id]
     if (copy) node.replaceChildren(copy)
     riderNodes.set(id, node)
     paintRider(id, started ? null : 0)
@@ -778,10 +779,10 @@
   }
   function movesAsWindow(id: string): boolean {
     const pane = byId.get(id)?.paneId
-    return panesAsWindows.has(id) && !!pane && workspace.panes.at(pane)?.activeTabId === id
+    return id in asWindows && !!pane && workspace.panes.at(pane)?.activeTabId === id
   }
   function movePane(id: string, pose: Pose) {
-    const one = panesAsWindows.get(id)
+    const one = asWindows[id]
     if (!one) return
     if (!movesAsWindow(id)) return putBack(one.node)
     const styles = paneDrawn(pose, camera, one.box, one.head, corner, opening.at, one.corners)
@@ -804,18 +805,13 @@
   }
   function frontsNow(): string[] {
     const moved: string[] = []
-    for (const [id, one] of [...panesAsWindows]) {
+    const now = Object.entries(asWindows).map(([id, one]) => {
       const front = workspace.panes.at(one.pane)?.activeTabId
-      if (!front || front === id || panesAsWindows.has(front) || !flights.has(front)) continue
-      panesAsWindows.delete(id)
-      panesAsWindows.set(front, one)
+      if (!front || front === id || front in asWindows || !flights.has(front)) return [id, one] as const
       moved.push(id, front)
-    }
-    if (!moved.length) return moved
-    asPanes = Object.fromEntries([...panesAsWindows.keys()].map((id) => [id, true as const]))
-    const copies = Object.entries({ ...tabsAsDrawn, ...ridersDrawn })
-    tabsAsDrawn = Object.fromEntries(copies.filter(([id]) => !panesAsWindows.has(id)))
-    ridersDrawn = Object.fromEntries(copies.filter(([id]) => panesAsWindows.has(id)))
+      return [front, one] as const
+    })
+    if (moved.length) asWindows = Object.fromEntries(now)
     return moved
   }
   function aimAll() {
@@ -867,6 +863,10 @@
       of(style.borderBottomLeftRadius),
     ]
   }
+  function copyTab(id: string, inherited: Map<Element, string>) {
+    const copy = tabCopyOf(id, inherited)
+    if (copy) copies = { ...copies, [id]: copy }
+  }
   function enter() {
     const again = shown
     if (!again) {
@@ -891,10 +891,9 @@
       lookAtAll()
       restZoom = camera.zoom
       unmoved = true
-      panesAsWindows.clear()
       riders.clear()
       later(deckOne)
-      const asWindows: Record<string, true> = {}
+      const moving: Record<string, AsWindow> = {}
       for (const pane of workspace.panes.all) {
         const tab = pane.activeTabId ? byId.get(pane.activeTabId) : undefined
         if (!tab) continue
@@ -902,34 +901,19 @@
         const box = node?.getBoundingClientRect()
         if (!node || !box || box.width <= 0 || box.height <= 0) continue
         const head = node.querySelector(':scope > .head')?.getBoundingClientRect().height ?? 0
-        panesAsWindows.set(tab.id, { pane: pane.id, node, box, head, corners: cornersOf(node) })
-        asWindows[tab.id] = true
+        moving[tab.id] = { pane: pane.id, node, box, head, corners: cornersOf(node) }
         const seen = new DOMRect(box.x, box.y + head, box.width, box.height - head)
         later(() => faces.take(pane.id, tab, seen))
       }
-      asPanes = asWindows
+      asWindows = moving
       faced = atOnce(
         untrack(() => windows).map(({ tab }) =>
-          asWindows[tab.id] && !readsUp(tab) ? 0 : costOf(tab, faceSize(faces.of(tab.id) ?? NO_FACE)),
+          moving[tab.id] && !readsUp(tab) ? 0 : costOf(tab, faceSize(faces.of(tab.id) ?? NO_FACE)),
         ),
       )
       const inherited = new Map<Element, string>()
-      const riderCopies: Record<string, HTMLElement> = {}
-      for (const id of Object.keys(asWindows)) {
-        const copy = tabCopyOf(id, inherited)
-        if (copy) riderCopies[id] = copy
-      }
-      ridersDrawn = riderCopies
-      tabsAsDrawn = {}
-      for (const tab of workspace.tabs)
-        if (!asWindows[tab.id])
-          later(() => {
-            if (!shown) return
-            const copy = tabCopyOf(tab.id, inherited)
-            if (!copy) return
-            if (panesAsWindows.has(tab.id)) ridersDrawn = { ...ridersDrawn, [tab.id]: copy }
-            else tabsAsDrawn = { ...tabsAsDrawn, [tab.id]: copy }
-          })
+      for (const id of Object.keys(moving)) copyTab(id, inherited)
+      for (const tab of workspace.tabs) if (!moving[tab.id]) later(() => copyTab(tab.id, inherited))
       at = workspace.activeTabId
       homes.clear()
     }
@@ -985,11 +969,9 @@
     homes.clear()
     shown = false
     flights.clear()
-    for (const { node } of panesAsWindows.values()) putBack(node)
-    panesAsWindows.clear()
-    asPanes = {}
-    tabsAsDrawn = {}
-    ridersDrawn = {}
+    for (const { node } of Object.values(asWindows)) putBack(node)
+    asWindows = {}
+    copies = {}
     riders.clear()
     tabOverview.out = []
     tabOverview.lifted = []
@@ -1077,8 +1059,8 @@
       },
     }
   }
-  function holdingTab(node: HTMLElement, copy: HTMLElement | undefined) {
-    if (copy) node.replaceChildren(copy)
+  function holdingTab(node: HTMLElement, copy: HTMLElement) {
+    node.replaceChildren(copy)
   }
   function closing(node: HTMLElement, id: string) {
     closers.set(id, node)
@@ -1527,7 +1509,9 @@
 
     {#each windows as { slot, tab }, index (tab.id)}
       {@const face = faceOf(slot, tab)}
-      {@const live = asPanes[tab.id] && workspace.panes.at(tab.paneId)?.activeTabId === tab.id}
+      {@const live = movesAsWindow(tab.id)}
+      {@const rider = tab.id in asWindows}
+      {@const copy = copies[tab.id]}
       <button
         class="window"
         class:is-at={at === tab.id}
@@ -1550,12 +1534,12 @@
       >
         <span class="face-box" style:scale={slot.w / face.w}>
           {#if (!live || readsUp(tab)) && (index < extras || index < faced)}
-            <WindowFace {tab} face={faces.of(tab.id)} width={face.w} height={face.h} flying={facesFly} live={!!live} />
+            <WindowFace {tab} face={faces.of(tab.id)} width={face.w} height={face.h} flying={facesFly} {live} />
           {/if}
         </span>
-        <span class="chip" class:is-copy={!!tabsAsDrawn[tab.id]} aria-hidden="true">
-          {#if tabsAsDrawn[tab.id]}
-            <span class="chip-copy" use:holdingTab={tabsAsDrawn[tab.id]}></span>
+        <span class="chip" class:is-copy={copy && !rider} aria-hidden="true">
+          {#if copy && !rider}
+            <span class="chip-copy" use:holdingTab={copy}></span>
           {:else}
             <span class="chip-inner"><TabMark {tab} /><span class="chip-name">{tab.shown}</span></span>
           {/if}
@@ -1578,7 +1562,7 @@
           <Cross />
         </button>
       {/if}
-      {#if ridersDrawn[tab.id]}
+      {#if copy && rider}
         <span class="rider" class:is-front={tab.id === workspace.activeTabId} aria-hidden="true" use:riding={tab.id}
         ></span>
       {/if}
@@ -1587,7 +1571,7 @@
   {#if out && !onTheWay}
     {#await quietly(offstage()) then Offstage}
       <Offstage.default
-        tabs={windows.flatMap(({ tab }) => (asPanes[tab.id] ? [] : [tab]))}
+        tabs={windows.flatMap(({ tab }) => (tab.id in asWindows ? [] : [tab]))}
         width={stageSize.w}
         height={stageSize.h}
       />
