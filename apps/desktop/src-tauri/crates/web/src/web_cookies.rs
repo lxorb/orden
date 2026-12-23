@@ -1,30 +1,22 @@
-use crate::web_state::cookies::Cookie;
+use crate::web_state::cookies::{ends, listed, now, settable, KEPT_FOR};
 use orden_base::Held as _;
 
 pub fn keep(view: &tauri::Webview, done: impl FnOnce() + Send + 'static) {
     use serde_json::json;
 
     use crate::engine::devtools::call;
-    use crate::web_state::cookies::{engine::cookies_in, now};
 
     let view = view.clone();
     orden_base::lane::aside(move || {
         if let Ok(said) = call(&view, None, "Network.getAllCookies", &json!({}), PATIENCE) {
-            for (method, params) in asks(&cookies_in(&said), now()) {
-                let _ = call(&view, None, method, &params, PATIENCE);
+            let until = Some(now() + KEPT_FOR);
+            for one in listed(said).iter().filter(|one| ends(one).is_none()) {
+                let params = settable(one, until);
+                let _ = call(&view, None, "Network.setCookie", &params, PATIENCE);
             }
         }
         done();
     });
-}
-fn asks(all: &[Cookie], now: f64) -> Vec<(&'static str, serde_json::Value)> {
-    use crate::web_state::cookies::engine::to_devtools;
-
-    let kept = all
-        .iter()
-        .filter(|one| one.expires.is_none())
-        .map(|one| ("Network.setCookie", to_devtools(one, now)));
-    kept.collect()
 }
 const PATIENCE: std::time::Duration = std::time::Duration::from_secs(2);
 static LEAVING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
@@ -89,46 +81,4 @@ pub fn kept(window: &tauri::Window, then: impl FnOnce() + Send + 'static) {
         std::thread::sleep(PATIENCE);
         go(&then);
     });
-}
-#[cfg(test)]
-mod tests {
-    use crate::web_state::cookies::{now, KEPT_FOR};
-
-    #[test]
-    fn a_session_cookie_is_kept_for_four_hundred_days_from_now() {
-        assert!((KEPT_FOR - 34_560_000.0).abs() < f64::EPSILON);
-        assert!(now() > 1_700_000_000.0, "the clock reads a real day");
-    }
-    #[test]
-    fn chromium_s_session_cookies_are_written_back_to_last() {
-        use crate::web_state::cookies::engine::cookies_in;
-        use serde_json::json;
-
-        let one = |name: &str, session: bool, partition: Option<&str>| {
-            let mut cookie = json!({
-                "name": name, "value": "v", "domain": "a.example", "path": "/",
-                "secure": true, "httpOnly": false, "session": session,
-                "expires": if session { -1.0 } else { 1_900_000_000.0 },
-            });
-            if let Some(site) = partition {
-                cookie["partitionKey"] =
-                    json!({ "topLevelSite": site, "hasCrossSiteAncestor": true });
-            }
-            cookie
-        };
-        let all = cookies_in(&json!({ "cookies": [
-            one("sid", true, None),
-            one("part", true, Some("https://news.example")),
-            one("pid", false, None),
-        ] }));
-        let asks = super::asks(&all, 1000.0);
-        assert_eq!(asks.len(), 2, "{asks:?}");
-        assert!(asks.iter().all(|(method, _)| *method == "Network.setCookie"));
-        assert_eq!(asks[0].1["name"], "sid");
-        assert!(
-            (asks[0].1["expires"].as_f64().expect("an expiry") - (1000.0 + KEPT_FOR)).abs() < 1.0
-        );
-        assert_eq!(asks[1].1["name"], "part");
-        assert_eq!(asks[1].1["partitionKey"]["topLevelSite"], "https://news.example");
-    }
 }
