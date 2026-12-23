@@ -9,7 +9,7 @@
   import { ABOUT, hinted, MARKS, PEN_ICONS, PEN_NAMES, PLACING, RUBBING, type ToolMark, WORDS } from './glyphs'
   import { DEFAULT_INK, shownInk } from '../../plane/src/api'
   import { type BarRoom, carriedMiddle, type Dock, nearestDock, pens, upright } from './pens.svelte'
-  import { fades, frameOf, closeOnBack, holdBottom, overlays, viewport } from '../../ui-kit/src/api'
+  import { fades, frameOf, holdBottom, layer, viewport } from '../../ui-kit/src/api'
   import { type Tool } from './pointer'
   import { shortcuts } from '../../shortcuts/src/api'
   import { tools } from './tools.svelte'
@@ -49,18 +49,10 @@
   const nib = $derived(pens.current)
   const drawing = $derived(tools.which === 'draw')
   const putting = $derived(PLACING.find((one) => one.id === tools.which))
-  $effect(() =>
-    open
-      ? overlays.show(
-          () => (open = null),
-          () => [cluster],
-        )
-      : undefined,
-  )
-  $effect(() => closeOnBack(open !== null, () => (open = null)))
   function shut() {
     open = null
   }
+  $effect(() => layer(open !== null, shut, () => [cluster]))
   let was = tools.which
   $effect(() => {
     if (tools.which === was) return
