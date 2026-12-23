@@ -20,7 +20,6 @@ const { workspace } = await import('../../workspace/src/api')
 const { pages } = await import('../../web-tab/src/pages.svelte')
 const { faces } = await import('./faces.svelte')
 const { places } = await import('./places.svelte')
-workspace.restored = true
 function web(inPrivate: boolean) {
   workspace.openWebsite(inPrivate)
   flushSync()
@@ -35,6 +34,16 @@ afterEach(() => {
   flushSync()
   store.written.length = 0
   store.gone.length = 0
+})
+test('a store that could not be read lets go of no picture', async () => {
+  const tab = web(false)
+  tab.note.name = 'From last time'
+  workspace.restored = true
+  flushSync()
+  workspace.close(tab.id)
+  flushSync()
+  await faces.read()
+  expect(store.gone).toEqual([])
 })
 test('a private tab’s page is never written down, by picture or by name', () => {
   const tab = web(true)

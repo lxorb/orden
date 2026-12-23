@@ -60,7 +60,7 @@ class Faces {
         this.written.set(id, name)
       }
       this.byId = next
-      this.write([...going, ...idOf.keys()])
+      this.write([...going, ...kept.map(([name]) => name).filter((name) => idOf.has(name))])
     })
     return this.reading
   }
