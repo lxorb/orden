@@ -110,6 +110,15 @@ describe.each(['canvas', 'pages'] as const)('on a %s', (kind) => {
     expect(drawn()).toHaveLength(4)
     expect(width(3)).toBeCloseTo(110, 0)
   })
+  test('a line the pen is drawing when its tab goes is kept', () => {
+    tools.choose('draw')
+    stroke('pen', 1, 300, null)
+    close()
+    close = () => undefined
+    pointer('pointerup', 1, 'pen', 200, 300, 0, document.body)
+    expect(drawn()).toHaveLength(1)
+    expect(width(0)).toBeCloseTo(100, 0)
+  })
   test('a hand resting beside the pen neither moves the view nor breaks what the pen does', () => {
     store.camera = { x: 100, y: 200, scale: 1 }
     store.pickAll(['s'])
@@ -174,15 +183,6 @@ describe.each(['canvas', 'pages'] as const)('on a %s', (kind) => {
 })
 describe('on a canvas', () => {
   beforeEach(() => open('canvas'))
-  test('a line the pen is drawing when its tab goes is kept', () => {
-    tools.choose('draw')
-    stroke('pen', 1, 300, null)
-    close()
-    close = () => undefined
-    pointer('pointerup', 1, 'pen', 200, 300, 0, document.body)
-    expect(drawn()).toHaveLength(1)
-    expect(width(0)).toBeCloseTo(100, 0)
-  })
   const twice = () => {
     for (const detail of [1, 2]) {
       pointer('pointerdown', 5, 'touch', 300, 300, 1)

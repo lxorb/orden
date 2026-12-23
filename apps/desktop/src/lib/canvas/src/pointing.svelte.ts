@@ -17,7 +17,7 @@ import { run } from './actions'
 import { hand, kindOf } from './hand.svelte'
 import { InkIndex } from './ink-grid'
 import { pens } from './pens.svelte'
-import { type Effect, type Hit, inkBy, type Input, type Machine, rubReach, start, step } from './pointer'
+import { type Asked, type Effect, type Hit, inkBy, type Input, type Machine, rubReach, start, step } from './pointer'
 import { RightPan } from './right-pan'
 import { Rubbing } from './rub'
 import type { CanvasStore } from './store.svelte'
@@ -37,15 +37,17 @@ export interface Surface {
   host: () => HTMLElement | undefined
   paper: () => HTMLElement | undefined
   size: () => { width: number; height: number }
+  sheet: () => string | null
   inkBox: () => Box | null
   aspect: () => boolean
-  hit: (point: Point, coarse: boolean) => Hit
+  hit: (point: Point, coarse: boolean, over: EventTarget | null) => Hit
   hover: (point: Point | null, coarse: boolean) => void
   sketch: () => Sketch
   aim: () => Point | null
   pan: (dx: number, dy: number) => void
-  apply: (effect: Effect) => void
+  apply: (effect: Asked, event?: PointerEvent) => void
   menu: (point: Point, buttons: number) => void
+  drop: () => void
 }
 function swallowTheNextClick() {
   const stop = (event: MouseEvent) => {
@@ -122,7 +124,7 @@ export class Pointing {
     })
     $effect(() => {
       const [host, paper] = [on.host(), on.paper()]
-      if (host && paper) return withoutPalms({ host, paper, hold: () => this.#kept(), drop: () => menu.hide() })
+      if (host && paper) return withoutPalms({ host, paper, hold: () => this.#kept(), drop: on.drop })
     })
   }
   #kept() {
@@ -153,7 +155,7 @@ export class Pointing {
     const { x, y } = screenPoint(this.#on.store.camera, width, height, point)
     return { x: (rect?.left ?? 0) + x, y: (rect?.top ?? 0) + y }
   }
-  send(input: Input) {
+  send(input: Input, event?: PointerEvent) {
     const on = this.#on
     const { store } = on
     const [sketch, aim] = [on.sketch(), on.aim()]
@@ -163,17 +165,23 @@ export class Pointing {
     const next = step(this.machine, input, {
       ...{ tool: tools.which, picked: store.picked, editing: store.editing, scale },
       ...{ pen: tools.inkAt(scale), eraser: pens.eraser, lassoBox, straighten },
-      ...{ inkBox: on.inkBox(), aspect: on.aspect(), penSeen: hand.penSeen, fingerDraws: hand.fingerDraws },
+      ...{
+        sheet: on.sheet(),
+        inkBox: on.inkBox(),
+        aspect: on.aspect(),
+        penSeen: hand.penSeen,
+        fingerDraws: hand.fingerDraws,
+      },
     })
     this.machine = next.machine
     store.holding = this.machine.gesture !== null
     if (input.kind === 'up') this.idleTaps = next.effects.every((one) => IDLE.has(one.do)) ? this.idleTaps + 1 : 0
     for (const effect of next.effects) {
-      this.#apply(effect.do === 'pull' && aim ? { ...effect, to: aim } : effect, sketch)
+      this.#apply(effect.do === 'pull' && aim ? { ...effect, to: aim } : effect, sketch, event)
     }
     if (this.machine.caught && !store.picked.length) this.machine = { ...this.machine, caught: false }
   }
-  #apply(effect: Effect, sketch: Sketch) {
+  #apply(effect: Effect, sketch: Sketch, event?: PointerEvent) {
     const { store, pan, apply, menu: show } = this.#on
     switch (effect.do) {
       case 'pick':
@@ -216,8 +224,17 @@ export class Pointing {
         swallowTheNextClick()
         show(effect.at, 0)
         break
-      default:
-        apply(effect)
+      case 'connect':
+      case 'reconnect':
+      case 'pull':
+      case 'place':
+      case 'zoom':
+      case 'turn':
+      case 'follow':
+      case 'page':
+      case 'choose':
+      case 'chosen':
+        apply(effect, event)
     }
   }
   gone(hand = false) {
@@ -258,7 +275,7 @@ export class Pointing {
     const pen = kind === 'pen'
     this.#stylus.saw(event)
     if (this.#contacts.echo(event)) return
-    this.halt()
+    const stills = this.#coast.stop()
     this.lastPen = pen
     if (event.button === 2 && !pen) {
       if (this.#right.down(event)) this.#capture(id)
@@ -268,12 +285,13 @@ export class Pointing {
     this.arrow = { clientX, clientY }
     this.#contacts.came(id, { pen, asks })
     if (pen) hand.sawPen()
-    this.#capture(id)
     this.send({
       ...{ kind: 'down', id, pointer: kind, at, screen: this.screenAt(event), time, asks, button: event.button },
-      ...{ shift: event.shiftKey, adds: event.ctrlKey || event.metaKey, alt: event.altKey },
-      ...{ sample: this.#sample(event, time), hit: this.#on.hit(at, kind === 'touch') },
+      ...{ shift: event.shiftKey, adds: event.ctrlKey || event.metaKey, alt: event.altKey, stills },
+      ...{ sample: this.#sample(event, time), hit: this.#on.hit(at, kind === 'touch', event.target) },
     })
+    if (this.machine.driver?.id === id) this.#capture(id)
+    else if (!this.machine.driver) this.#contacts.went(id)
   }
   #repairPen(event: PointerEvent, at: Point) {
     const { pointerId: id, timeStamp: time } = event
@@ -283,7 +301,8 @@ export class Pointing {
     this.lastPen = true
     if (turned.first) hand.sawPen()
     const { asks } = turned
-    this.send({ kind: 'penned', id, at, time, asks, sample: this.#sample(event, time), hit: this.#on.hit(at, false) })
+    const hit = this.#on.hit(at, false, null)
+    this.send({ kind: 'penned', id, at, time, asks, sample: this.#sample(event, time), hit })
   }
   readonly move = (event: PointerEvent) => {
     const { pointerId: id, clientX, clientY } = event
@@ -329,8 +348,9 @@ export class Pointing {
     }
     if (pointerType === 'touch') this.touchUpAt = performance.now()
     this.#contacts.went(id)
-    const hit = this.#on.hit(at, pointerType === 'touch')
-    this.send({ kind: 'up', id, at, screen: this.screenAt(event), hit, lift: event.type === 'pointerup' ? at : null })
+    const hit = this.#on.hit(at, pointerType === 'touch', null)
+    const lift = event.type === 'pointerup' ? at : null
+    this.send({ kind: 'up', id, at, screen: this.screenAt(event), hit, lift }, event)
     if (this.machine.gesture === null) this.#coast.release(id, event.timeStamp)
     else this.#coast.forget()
     if (pointerType === 'touch') this.gone()

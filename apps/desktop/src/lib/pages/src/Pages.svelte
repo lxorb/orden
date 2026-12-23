@@ -9,19 +9,10 @@
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import ZoomIn from 'lucide/dist/esm/icons/zoom-in.mjs'
   import type { IconNode } from 'lucide'
-  import {
-    longPress,
-    said,
-    surfaceScrollbar,
-    tabKeys,
-    viewport,
-    DIVIDER,
-    menu,
-    type MenuEntry,
-    withoutPalms,
-  } from '../../ui-kit/src/api'
+  import { said, surfaceScrollbar, tabKeys, viewport, DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
   import { untrack } from 'svelte'
   import {
+    type Asked,
     type BarRoom,
     CanvasBar,
     CanvasFind,
@@ -36,25 +27,19 @@
     drawnWidth,
     type Found,
     freeScroll,
-    grasp,
-    hand,
+    type Hit,
     holdFreeScroll,
-    InkIndex,
-    inks,
-    kindOf,
     LEAST_TEXT,
     matches,
     middleDrag,
+    NOTHING,
     nudged,
     pasteText,
     pens,
+    Pointing,
     putWords,
-    RightPan,
-    Rubbing,
-    rubReach,
     run,
     shownWidth,
-    takesOver,
     tapped,
     textHeight,
     type Tool,
@@ -68,30 +53,10 @@
   import { PATTERN_ICONS } from './templates'
   import PagesSlot from './PagesSlot.svelte'
   import PagesZoom from './PagesZoom.svelte'
+  import { ctrlWheelZoom, heldGestures, intoSight, NOTCH, pinching, turnOf, wheelEase } from '../../camera/src/api'
   import {
-    type Camera,
-    Coast,
-    ctrlWheelZoom,
-    graphPoint,
-    heldGestures,
-    intoSight,
-    NOTCH,
-    pinching,
-    turnOf,
-    wheelEase,
-  } from '../../camera/src/api'
-  import {
-    cardsInLasso,
-    Contacts,
     DEFAULT_INK,
-    type Drawn,
-    drawnFrom,
-    drawnOn,
-    drawnTo,
-    hovering,
-    leadPoint,
     movedBy,
-    penFelt,
     pickedBox,
     type Point,
     readPalette,
@@ -102,19 +67,13 @@
     loneText,
     onPaper,
     paperInk,
-    rubbedBetween,
-    samplesOf,
     sized,
     type WordsChange,
     wordsChanged,
     wordsLook,
-    strokesInLasso,
-    Stylus,
-    tidied,
-    withStroke,
     withWidth,
   } from '../../plane/src/api'
-  import { freshId, type InkPoint, type InkStroke, type Pattern, type Spacing } from '@orden/markdown/canvas'
+  import type { Canvas, Pattern, Spacing } from '@orden/markdown/canvas'
   import { copyText, SideGrips, tick } from '../../ui-controls/src/api'
   import { pageAt, reshaped } from '@orden/markdown/pages'
   import { forReader, samePath } from '../../platform/src/api'
@@ -141,7 +100,6 @@
   import { pages as pagesState } from './showing.svelte'
   import type { Tab } from '../../documents/src/api'
   import { followHref, workspace } from '../../workspace/src/api'
-  import { pans } from './starts'
 
   const { tab, focused }: { tab: Tab; focused: boolean } = $props()
   const store = untrack(() => new PagesStore(tab))
@@ -150,11 +108,8 @@
     const note = tab.note.path
     if (file) paperAhead({ file, note, root: workspace.rootHolding(note), shared: tab.note.shared })
   })
-  const A_TWITCH = 6
   const A_MARGIN = 24
-  const INKING: ReadonlySet<Tool> = new Set<Tool>(['draw', 'erase', 'lasso'])
   const PAPER_TOOLS: ReadonlySet<Tool> = new Set<Tool>(['select', 'hand', 'draw', 'erase', 'lasso', 'words'])
-  const GRACE = 160
   const follows = (_value: unknown) => undefined
   let host = $state<HTMLElement>()
   let paper = $state<HTMLElement>()
@@ -265,6 +220,29 @@
   $effect(() => {
     store.readOnly = !pageLock.editable(tab.note) || tab.kind === 'pdf'
   })
+  const pointing: Pointing = new Pointing({
+    store,
+    host: () => host,
+    paper: () => paper,
+    size: () => ({ width, height }),
+    sheet: () => [camera.x, camera.y, camera.scale].join(' '),
+    inkBox: () => (writable ? pickedInk : null),
+    aspect: () => false,
+    hit: hitFor,
+    hover: () => undefined,
+    sketch: () => sketched,
+    aim: () => null,
+    pan: (dx, dy) => {
+      store.camera = store.held({ ...camera, x: camera.x - dx / camera.scale, y: camera.y - dy / camera.scale })
+    },
+    apply,
+    menu: menuAt,
+    drop: () => {
+      if (chosenIn(host)) getSelection()?.removeAllRanges()
+      menu.hide()
+    },
+  })
+  const gesture = $derived(pointing.gesture)
   $effect(() => {
     rooms.drawing(tab.note.key, store)
     return () => {
@@ -273,7 +251,7 @@
     }
   })
   $effect(() => {
-    store.shared?.hand(pointing, live)
+    store.shared?.hand(pointing.at, pointing.live)
   })
   const backing = $derived(pages.find((one) => one.file)?.file ?? null)
   interface PaperHit {
@@ -450,329 +428,98 @@
   $effect(() => () => {
     store.halt()
   })
-  let glass: { left: number; top: number } | null = null
-  function glassNow(): { left: number; top: number } {
-    if (glass) return glass
-    queueMicrotask(() => (glass = null))
-    return (glass = host?.getBoundingClientRect() ?? { left: 0, top: 0 })
-  }
-  function screenAt(event: { clientX: number; clientY: number }): Point {
-    const box = glassNow()
-    return { x: event.clientX - box.left, y: event.clientY - box.top }
-  }
-  function planeAt(event: { clientX: number; clientY: number }): Point {
-    const at = screenAt(event)
-    return graphPoint(camera, width, height, at.x, at.y)
-  }
-  const contacts = new Contacts()
-  const right = new RightPan()
   $effect(() => holdFreeScroll())
-  const stylus = new Stylus(navigator)
-  type Gesture =
-    | ({ kind: 'draw'; id: number; page: string; began: number; on: Camera; leaves?: boolean } & Drawn<InkStroke>)
-    | {
-        kind: 'erase'
-        id: number
-        run: string
-        last: Point
-        lastScreen: Point
-        whole: boolean
-        reach: number
-      }
-    | { kind: 'lasso'; id: number; points: Point[]; cards?: boolean; sprung?: boolean; clicks?: boolean }
-    | { kind: 'armed'; id: number; at: Point; screen: Point }
-    | {
-        kind: 'pan'
-        id: number
-        screen: Point
-        from: Camera
-        moved: boolean
-        onSlot: boolean
-        picks?: string
-      }
-    | { kind: 'drag'; id: number; from: Point; offset: Point; moved: boolean; writes?: { id: string; at: Point } }
-    | { kind: 'pinch'; ids: [number, number]; screens: [Point, Point]; apart: number }
-    | { kind: 'choose'; id: number; held: Chosen }
-    | { kind: 'words'; id: number; from: Point; to: Point; screen: Point }
-  let gesture = $state.raw<Gesture | null>(null)
-  $effect(() => {
-    store.holding = gesture !== null
+  const STAYS = { x: 0, y: 0 }
+  const dragging = $derived.by(() => {
+    if (gesture?.kind === 'drag') return { x: gesture.dx, y: gesture.dy }
+    return gesture?.kind === 'ink' ? { x: gesture.to.x - gesture.from.x, y: gesture.to.y - gesture.from.y } : STAYS
   })
-  let predicted = $state.raw<InkPoint[]>([])
-  let sprung = $state(false)
-  $effect(() => {
-    if (!store.picked.length) sprung = false
+  const sketched = $derived.by(() => {
+    const [{ x, y }, { picked }] = [dragging, store]
+    return x || y ? (base: Canvas) => movedBy(base, picked, x, y) : pointing.sketch
   })
-  $effect(() => {
-    if (!host || !paper) return
-    return withoutPalms({
-      host,
-      paper,
-      hold: () => {
-        const was = { camera, picked: store.picked, sprung }
-        return () => {
-          store.camera = was.camera
-          store.picked = was.picked
-          store.keepPicked()
-          sprung = was.sprung
-        }
-      },
-      drop: () => {
-        if (chosenIn(host)) getSelection()?.removeAllRanges()
-        menu.hide()
-      },
-    })
+  const shownInk = $derived(inkOnPaper(sketched(canvas).ink, sheetsOfPaper, inkOfPaper))
+  const liveShown = $derived(pointing.live && liveOnPaper(pointing.live, sheetsOfPaper, inkOfPaper))
+  const pickedInk = $derived.by(() => {
+    if (pointing.machine.caught) return pickedBox(canvas, store.picked)
+    return pickedBox(
+      canvas,
+      canvas.ink.filter((one) => store.isPicked(one.id)).map((one) => one.id),
+    )
   })
-  let pointing = $state.raw<Point | null>(null)
-  let driver = $state.raw<{ id: number; touch: boolean; screen: Point; since: number } | null>(null)
-  const live = $derived.by(() => {
-    if (gesture?.kind !== 'draw') return null
-    return gesture.stroke
-  })
-  const dragging = $derived(gesture?.kind === 'drag' ? gesture.offset : { x: 0, y: 0 })
-  const shownInk = $derived.by(() => {
-    follows(rubbed)
-    const ink = dragging.x || dragging.y ? movedBy(canvas, store.picked, dragging.x, dragging.y).ink : canvas.ink
-    return inkOnPaper(rubbing ? rubbing.over(ink) : ink, sheetsOfPaper, inkOfPaper)
-  })
-  const liveShown = $derived(live && liveOnPaper(live, sheetsOfPaper, inkOfPaper))
   const caught = $derived.by(() => {
-    const wanted = new Set(store.picked)
-    const strokes = canvas.ink.filter((one) => wanted.has(one.id)).map((one) => one.id)
-    const box = pickedBox(canvas, sprung ? store.picked : strokes)
-    if (!box) return null
+    if (!pickedInk) return null
+    const { x, y, width, height } = pickedInk
     const slack = 12 * unit
-    return {
-      x: box.x - slack,
-      y: box.y - slack,
-      width: box.width + 2 * slack,
-      height: box.height + 2 * slack,
-    }
+    return { x: x - slack, y: y - slack, width: width + 2 * slack, height: height + 2 * slack }
   })
-  function sampleOf(event: PointerEvent, began: number): InkPoint {
-    const point = planeAt(event)
-    return {
-      x: point.x,
-      y: point.y,
-      ...penFelt(event, stylus),
-      t: Math.max(0, Math.round(event.timeStamp - began)),
-    }
-  }
   const inside = (point: Point, box: { x: number; y: number; width: number; height: number }): boolean =>
     point.x >= box.x && point.x <= box.x + box.width && point.y >= box.y && point.y <= box.y + box.height
-  const coast = new Coast({
-    camera: () => camera,
-    pan: (dx, dy) => slid(dx, dy),
-  })
-  $effect(() => () => coast.stop())
-  function slid(dx: number, dy: number) {
-    store.camera = store.held({ ...camera, x: camera.x - dx / camera.scale, y: camera.y - dy / camera.scale })
+  function printed(point: Point, over: EventTarget | null): 'words' | 'link' | 'slot' | null {
+    if (slot && writable && inside(point, slot)) return 'slot'
+    if (!(over instanceof Element)) return null
+    if (over.closest('.link.live')) return 'link'
+    return over.closest('.words.live') && caretOver(point) ? 'words' : null
   }
-  const PEN_GONE = 1_500
-  let floating = 0
-  function gone(hand = false) {
-    window.clearTimeout(floating)
-    if (hand) pointing = null
+  function hitFor(point: Point, _coarse: boolean, over: EventTarget | null): Hit {
+    const node = cards.find((one) => inside(point, one))?.id ?? null
+    const ink = writable && caught && inside(point, caught) ? 'inside' : null
+    const page = { on: ink ? null : printed(point, over), pans: !writable || !pageAt(pages, point) }
+    return { ...NOTHING, node, ink, page }
   }
-  function penFloats() {
-    window.clearTimeout(floating)
-    floating = window.setTimeout(() => gone(), PEN_GONE)
+  function apply(effect: Asked, event?: PointerEvent) {
+    switch (effect.do) {
+      case 'place':
+        writeText(store, effect.at, pointing.inWindow(effect.at))
+        break
+      case 'pull':
+        putWords(store, rectBetween(effect.from, effect.to))
+        break
+      case 'zoom':
+        store.zoomAt(effect.at, effect.by)
+        break
+      case 'page':
+        madePage()
+        break
+      case 'follow':
+        if (event) follow(effect.at, event)
+        break
+      case 'choose':
+        choose(effect.at, effect.from)
+        break
+      case 'chosen':
+        if (chosenIn(host)) menuAt(effect.at)
+        break
+      case 'turn':
+      case 'connect':
+      case 'reconnect':
+        break
+    }
   }
-  $effect(() => () => window.clearTimeout(floating))
-  let doubting: { id: number; timer: number; event: PointerEvent } | null = null
-  function stopDoubting(id?: number) {
-    if (!doubting || (id !== undefined && doubting.id !== id)) return
-    window.clearTimeout(doubting.timer)
-    doubting = null
-  }
-  function endDoubting() {
-    const was = doubting
-    if (!was) return
-    stopDoubting()
-    cancelled(was.event)
-  }
-  $effect(() => () => stopDoubting())
-  interface Tapping {
-    id: number
-    url: string | null
-    paper: number
-    sheet: string
-  }
-  let tapping: Tapping | null = null
-  function linkUnder(event: PointerEvent): Tapping | null {
-    const link = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('.link.live') : null
-    if (!link) return null
-    const url = link.dataset.url ?? null
-    const paper = Number(link.dataset.paper ?? 0)
-    if (!url && !paper) return null
-    return { id: event.pointerId, url, paper, sheet: link.closest<HTMLElement>('.sheet')?.dataset.page ?? '' }
-  }
-  function follow(link: Tapping, event: PointerEvent) {
-    if (link.url) {
-      event.preventDefault()
-      followHref(link.url, event)
+  function follow(point: Point, event: PointerEvent) {
+    const { x, y } = pointing.inWindow(point)
+    const link = document.elementFromPoint(x, y)?.closest<HTMLElement>('.link.live')
+    if (link?.dataset.url) {
+      followHref(link.dataset.url, event)
       return
     }
-    const file = pages.find((one) => one.id === link.sheet)?.file
-    const at = pages.findIndex((one) => one.file === file && one.page === link.paper)
+    const paper = Number(link?.dataset.paper ?? 0)
+    if (!paper) return
+    const sheet = link?.closest<HTMLElement>('.sheet')?.dataset.page
+    const file = pages.find((one) => one.id === sheet)?.file
+    const at = pages.findIndex((one) => one.file === file && one.page === paper)
     if (at >= 0) store.turnTo(at + 1)
-    else store.turnToPaper(link.paper)
+    else store.turnToPaper(paper)
   }
   function onpointerdown(event: PointerEvent) {
-    if (event.target instanceof Element && event.target.closest('.orden-scrollbar')) return
-    if (contacts.echo(event)) return
-    const coasted = coast.stop()
+    const { target } = event
+    if (target instanceof Element && target.closest('.orden-scrollbar')) return
     stopSnapping()
-    tools.used()
-    const { kind, asks } = kindOf(event)
-    const pen = kind === 'pen'
-    if (pen) endDoubting()
-    if (event.button === 2 && !pen) {
-      if (right.down(event)) {
-        try {
-          host?.setPointerCapture(event.pointerId)
-        } catch {
-          // The events keep coming; they are only not promised to this element.
-        }
-      }
-      return
-    }
-    contacts.came(event.pointerId, { pen, asks })
-    stylus.saw(event)
-    if (pen) hand.sawPen()
-    if (pen) brokenOff()
-    const screen = screenAt(event)
-    const one = gesture
-    if (one && driver?.touch && kind === 'touch' && driver.id !== event.pointerId) {
-      if (!takesOver(one.kind, driver.since, event.timeStamp)) return
-      store.halt()
-      if (one.kind === 'erase') unrub()
-      predicted = []
-      gesture = {
-        kind: 'pinch',
-        ids: [driver.id, event.pointerId],
-        screens: [driver.screen, screen],
-        apart: Math.hypot(screen.x - driver.screen.x, screen.y - driver.screen.y),
-      }
-      return
-    }
-    if (one) return
-    const point = planeAt(event)
-    if (store.editing !== null && !cards.some((node) => node.id === store.editing && inside(point, node))) {
-      store.editing = null
-    }
-    if (kind === 'mouse' && !asks && onWords(event)) {
-      contacts.went(event.pointerId)
-      return
-    }
-    tapping = linkUnder(event)
-    try {
-      host?.setPointerCapture(event.pointerId)
-    } catch {
-      // The events keep coming; they are only not promised to this element.
-    }
-    driver = { id: event.pointerId, touch: kind === 'touch', screen, since: event.timeStamp }
+    pointing.down(event)
+    if (!pointing.gesture) return
     store.halt()
-    if (event.target instanceof Element && event.target.closest('.words.live')) {
-      event.preventDefault()
-    }
-    if (kind === 'pen' && !asks && onWords(event)) {
-      if (choose(event.pointerId, event.clientX, event.clientY, false)) return
-    }
-    if (chosenIn(host)) getSelection()?.removeAllRanges()
-    const page = pageAt(pages, point)
-    const drawing = inks(kind, { penSeen: hand.penSeen, fingerDraws: hand.fingerDraws })
-    const asked = asks ?? tools.which
-    const tool = drawing || !INKING.has(asked) ? asked : 'select'
-    const leaves = sprung && writable && kind !== 'touch' && asks !== 'erase' && asks !== 'hand'
-    const grabs = leaves || (writable && page && (tool === 'lasso' || tool === 'select'))
-    if (grabs && caught && inside(point, caught)) {
-      gesture = {
-        kind: 'drag',
-        id: event.pointerId,
-        from: point,
-        offset: { x: 0, y: 0 },
-        moved: false,
-      }
-      return
-    }
-    if (leaves) {
-      sprung = false
-      store.clearPicked()
-    }
-    if (pans(tool, !!page, writable) || !page) {
-      gesture = {
-        kind: 'pan',
-        id: event.pointerId,
-        screen,
-        from: camera,
-        moved: false,
-        onSlot: !coasted && !!slot && writable && inside(point, slot),
-      }
-      return
-    }
-    if (tool === 'words') {
-      const screen = { x: event.clientX, y: event.clientY }
-      gesture = { kind: 'words', id: event.pointerId, from: point, to: point, screen }
-      return
-    }
-    if (tool === 'draw') {
-      const nib = tools.inkAt(camera.scale)
-      gesture = {
-        kind: 'draw',
-        id: event.pointerId,
-        page: page.id,
-        began: event.timeStamp,
-        on: camera,
-        leaves,
-        ...drawnFrom({ id: freshId(), ...nib, points: [sampleOf(event, event.timeStamp)] }),
-      }
-      return
-    }
-    if (tool === 'erase') {
-      rubFrom(event, point, kind === 'touch')
-      return
-    }
-    if (tool === 'lasso') {
-      gesture = lassoFrom(event, point, asks !== null)
-      return
-    }
-    const hit = cards.find((node) => inside(point, node))
-    if (!hit) {
-      store.clearPicked()
-      gesture = {
-        kind: 'pan',
-        id: event.pointerId,
-        screen,
-        from: camera,
-        moved: false,
-        onSlot: false,
-      }
-      return
-    }
-    const held = grasp(hit.id, store, kind, 'pages')
-    if (held === 'own') {
-      driver = null
-      if (host?.hasPointerCapture(event.pointerId)) host.releasePointerCapture(event.pointerId)
-      return
-    }
-    if (held === 'pan') {
-      gesture = { kind: 'pan', id: event.pointerId, screen, from: camera, moved: false, onSlot: false, picks: hit.id }
-      return
-    }
-    const adding = event.shiftKey || event.ctrlKey
-    if (!store.isPicked(hit.id)) {
-      sprung = false
-      store.pick(hit.id, adding)
-    }
-    gesture = {
-      kind: 'drag',
-      id: event.pointerId,
-      from: point,
-      offset: { x: 0, y: 0 },
-      moved: false,
-      ...(held === 'write' && !adding ? { writes: { id: hit.id, at: { x: event.clientX, y: event.clientY } } } : {}),
-    }
+    if (target instanceof Element && target.closest('.words.live')) event.preventDefault()
+    if (pointing.gesture.kind !== 'choose' && chosenIn(host)) getSelection()?.removeAllRanges()
   }
   const pickedWidth = $derived.by(() => {
     const stroke = canvas.ink.find((one) => store.isPicked(one.id))
@@ -865,327 +612,33 @@
     return groups.filter((one) => one.length).flatMap((one, index) => (index ? [DIVIDER, ...one] : one))
   }
   function showMenu(event: MouseEvent) {
-    menu.show(event, pagesMenu(planeAt(event)), {
+    menu.show(event, pagesMenu(pointing.planeAt(event)), {
       title: 'Pages',
       near: viewport.touch,
     })
   }
+  function menuAt(point: Point | null, buttons = 0) {
+    const chosen = point ? undefined : getSelection()?.getRangeAt(0).getBoundingClientRect()
+    const { x, y } = point ? pointing.inWindow(point) : { x: chosen?.left ?? 0, y: chosen?.bottom ?? 0 }
+    showMenu(new MouseEvent('contextmenu', { clientX: x, clientY: y, buttons }))
+  }
   function oncontextmenu(event: MouseEvent) {
     event.preventDefault()
-    if (right.ownsMenu(event.timeStamp)) return
+    if (pointing.ownsMenu(event)) return
     const kind = (event as PointerEvent).pointerType
     if (kind === 'touch' || kind === 'pen') return
     showMenu(event)
   }
-  function choose(id: number, x: number, y: number, word: boolean): boolean {
-    const at = caretAt(document, x, y)
+  function caretOver(point: Point) {
+    const { x, y } = pointing.inWindow(point)
+    return caretAt(document, x, y)
+  }
+  let pressedWords: Chosen | null = null
+  function choose(point: Point, from?: 'caret' | 'word') {
+    const at = caretOver(point)
     const selection = getSelection()
-    if (!at || !selection) return false
-    const held = word ? wordAround(at) : { from: at, to: at }
-    chooseTo(selection, held, at)
-    gesture = { kind: 'choose', id, held }
-    return true
-  }
-  function held(event: MouseEvent) {
-    const busy = gesture?.kind
-    if (busy === 'draw' || busy === 'erase' || busy === 'lasso' || busy === 'choose') return
-    const one = gesture
-    if (
-      one?.kind === 'pan' &&
-      !one.moved &&
-      driver?.touch &&
-      tools.which === 'select' &&
-      document.elementFromPoint(event.clientX, event.clientY)?.closest('.words.live') &&
-      choose(one.id, event.clientX, event.clientY, true)
-    ) {
-      return
-    }
-    const at = planeAt(event)
-    gesture =
-      one?.kind === 'pan' && !one.moved && driver?.touch && writable && pageAt(pages, at)
-        ? { kind: 'armed', id: one.id, at, screen: { x: event.clientX, y: event.clientY } }
-        : null
-    showMenu(event)
-  }
-  const lassoFrom = (event: PointerEvent, point: Point, sprung: boolean): Gesture => ({
-    kind: 'lasso',
-    id: event.pointerId,
-    points: [point],
-    cards: sprung,
-    sprung,
-    clicks: event.button === 1,
-  })
-  function rubFrom(event: PointerEvent, point: Point, touch: boolean) {
-    const whole = pens.eraser.whole !== event.shiftKey
-    const wide = rubReach(pens.eraser, whole, touch)
-    const erasing = {
-      kind: 'erase' as const,
-      id: event.pointerId,
-      run: freshId(),
-      last: point,
-      lastScreen: screenAt(event),
-      whole,
-      reach: wide * unit,
-    }
-    gesture = erasing
-    rub([point], erasing)
-  }
-  function onpointermove(event: PointerEvent) {
-    stopDoubting(event.pointerId)
-    pointing = planeAt(event)
-    if (event.pointerType === 'pen' && hovering(event)) penFloats()
-    if (hovering(event) && host?.hasPointerCapture(event.pointerId)) {
-      host.releasePointerCapture(event.pointerId)
-    }
-    if (right.holds(event)) {
-      const by = right.move(event)
-      if (by) slid(by.dx, by.dy)
-      return
-    }
-    const one = gesture
-    if (!one) return
-    if (one.kind === 'choose') {
-      const at = one.id === event.pointerId ? caretAt(document, event.clientX, event.clientY) : null
-      const selection = getSelection()
-      if (at && selection) chooseTo(selection, one.held, at)
-      return
-    }
-    const screen = screenAt(event)
-    if (one.kind === 'pinch') {
-      const which = one.ids.indexOf(event.pointerId)
-      if (which < 0) return
-      const screens: [Point, Point] = which === 0 ? [screen, one.screens[1]] : [one.screens[0], screen]
-      const apart = Math.hypot(screens[1].x - screens[0].x, screens[1].y - screens[0].y)
-      const middle = { x: (screens[0].x + screens[1].x) / 2, y: (screens[0].y + screens[1].y) / 2 }
-      const was = {
-        x: (one.screens[0].x + one.screens[1].x) / 2,
-        y: (one.screens[0].y + one.screens[1].y) / 2,
-      }
-      store.camera = store.held({
-        ...camera,
-        x: camera.x - (middle.x - was.x) / camera.scale,
-        y: camera.y - (middle.y - was.y) / camera.scale,
-      })
-      if (one.apart > 0 && Math.abs(apart - one.apart) > 0.5) {
-        store.zoomAt(middle, apart / one.apart)
-      }
-      gesture = { ...one, screens, apart }
-      return
-    }
-    if (one.id !== event.pointerId) return
-    if (driver?.id === event.pointerId) driver = { ...driver, screen }
-    if (hovering(event) || !contacts.has(event.pointerId)) {
-      contacts.went(event.pointerId)
-      finish()
-      return
-    }
-    const point = planeAt(event)
-    if (one.kind === 'draw' && writable) {
-      const now = kindOf(event)
-      const turned = contacts.turned(event.pointerId, {
-        pen: now.kind === 'pen',
-        asks: now.asks,
-      })
-      if (turned?.asks) {
-        predicted = []
-        if (turned.asks === 'erase') rubFrom(event, point, false)
-        else if (turned.asks === 'lasso') gesture = lassoFrom(event, point, true)
-        else gesture = { kind: 'pan', id: event.pointerId, screen, from: camera, moved: false, onSlot: false }
-        return
-      }
-    }
-    if (one.kind === 'pan') {
-      const wanted = {
-        x: one.from.x - (screen.x - one.screen.x) / camera.scale,
-        y: one.from.y - (screen.y - one.screen.y) / camera.scale,
-      }
-      store.camera = store.held({ ...camera, ...wanted })
-      if (event.pointerType !== 'mouse') coast.track(event.pointerId, event.clientX, event.clientY, event.timeStamp)
-      const moved = one.moved || Math.hypot(screen.x - one.screen.x, screen.y - one.screen.y) > A_TWITCH
-      if (moved !== one.moved) gesture = { ...one, moved }
-      return
-    }
-    if (one.kind === 'draw' && !sameView(one.on, camera)) {
-      finish()
-      return
-    }
-    if (one.kind === 'draw') {
-      const sampled = (events: PointerEvent[]) => events.map((each) => sampleOf(each, one.began))
-      const now = { ...one, ...drawnOn(one, sampled(samplesOf(event))) }
-      const guessed = 'getPredictedEvents' in event ? sampled(event.getPredictedEvents()) : []
-      gesture = now
-      predicted = leadPoint(now.samples.at(-2), now.samples.at(-1), guessed)
-      return
-    }
-    if (one.kind === 'erase') {
-      const now = { at: point, screen: screenAt(event) }
-      const before = { at: one.last, screen: one.lastScreen }
-      rub(rubbedBetween(before, now, camera.scale, one.reach), one)
-      gesture = { ...one, last: now.at, lastScreen: now.screen }
-      return
-    }
-    if (one.kind === 'lasso') {
-      gesture = { ...one, points: [...one.points, point] }
-      return
-    }
-    if (one.kind === 'words') {
-      gesture = { ...one, to: point }
-      return
-    }
-    if (one.kind === 'armed') {
-      if (event.pointerId !== one.id) return
-      if (Math.hypot(event.clientX - one.screen.x, event.clientY - one.screen.y) <= A_TWITCH) return
-      menu.hide()
-      gesture = { kind: 'lasso', id: one.id, points: [one.at, point], cards: true }
-      return
-    }
-    const offset = { x: point.x - one.from.x, y: point.y - one.from.y }
-    const moved = one.moved || Math.hypot(offset.x, offset.y) * camera.scale > A_TWITCH
-    gesture = { ...one, offset, moved }
-  }
-  function onpointerup(event: PointerEvent) {
-    const link = tapping?.id === event.pointerId ? tapping : null
-    if (link) tapping = null
-    stopDoubting(event.pointerId)
-    contacts.went(event.pointerId)
-    const lifted = right.up(event)
-    if (lifted) {
-      if (host?.hasPointerCapture(event.pointerId)) host.releasePointerCapture(event.pointerId)
-      if (lifted === 'menu') showMenu(event)
-      return
-    }
-    const one = gesture
-    if (one?.kind === 'pinch') {
-      const which = one.ids.indexOf(event.pointerId)
-      if (which < 0) return
-      const left = which === 0 ? 1 : 0
-      const id = one.ids[left]
-      const screen = one.screens[left]
-      if (!contacts.has(id)) {
-        finish()
-        return
-      }
-      gesture = { kind: 'pan', id, screen, from: camera, moved: true, onSlot: false }
-      driver = { id, touch: true, screen, since: event.timeStamp }
-      return
-    }
-    if (one?.kind === 'choose' && one.id === event.pointerId) {
-      finish()
-      if (chosenIn(host)) showMenu(event)
-      return
-    }
-    if (one?.id === event.pointerId) finish(planeAt(event))
-    const still =
-      one?.kind === 'pan' ? !one.moved : one?.kind === 'lasso' && one.clicks && tapped(one.points, camera.scale)
-    if (link && still && one?.id === event.pointerId) follow(link, event)
-    if (one?.kind === 'pan' && one.moved && one.id === event.pointerId) coast.release(event.pointerId, event.timeStamp)
-    if (event.pointerType === 'touch') gone()
-    else if (event.pointerType === 'pen') penFloats()
-  }
-  function onpointercancel(event: PointerEvent) {
-    const one = gesture
-    if (one && one.kind !== 'pinch' && one.id === event.pointerId && kindOf(event).kind === 'pen') {
-      endDoubting()
-      doubting = { id: event.pointerId, timer: window.setTimeout(endDoubting, GRACE), event }
-      return
-    }
-    cancelled(event)
-  }
-  function cancelled(event: PointerEvent) {
-    if (tapping?.id === event.pointerId) tapping = null
-    contacts.went(event.pointerId)
-    right.cancel(event.pointerId)
-    coast.forget()
-    gone()
-    const one = gesture
-    const mine = one?.kind === 'pinch' ? one.ids.includes(event.pointerId) : one?.id === event.pointerId
-    if (!mine) return
-    const chose = one?.kind === 'choose' || driver?.touch
-    brokenOff()
-    if (chose && chosenIn(host)) showMenu(placed(event))
-  }
-  function placed(event: PointerEvent): MouseEvent {
-    if (event.clientX || event.clientY) return event
-    const box = getSelection()?.getRangeAt(0).getBoundingClientRect()
-    return new MouseEvent('contextmenu', { clientX: box?.left ?? 0, clientY: box?.bottom ?? 0 })
-  }
-  const sameView = (one: Camera, other: Camera): boolean =>
-    one.x === other.x && one.y === other.y && one.scale === other.scale
-  function brokenOff() {
-    const one = gesture
-    if (one?.kind === 'draw' && !driver?.touch) {
-      gesture = { ...one, leaves: true }
-      finish()
-      return
-    }
-    if (one?.kind === 'erase') {
-      if (driver?.touch) unrub()
-      else rubOut(one.run)
-    }
-    gesture = null
-    driver = null
-    predicted = []
-  }
-  function finish(lift: Point | null = null) {
-    const one = gesture
-    gesture = null
-    driver = null
-    predicted = []
-    if (!one) return
-    if (one.kind === 'pan' || one.kind === 'pinch') {
-      if (one.kind === 'pan' && one.onSlot && !one.moved) madePage()
-      if (one.kind === 'pan' && one.picks && !one.moved) {
-        sprung = false
-        store.pick(one.picks)
-      }
-      return
-    }
-    if (one.kind === 'erase') {
-      rubOut(one.run)
-      return
-    }
-    if (one.kind === 'draw') {
-      const drawn = drawnTo(one, sameView(one.on, camera) ? lift : null)
-      if (one.leaves && tapped(drawn.points, camera.scale)) return
-      const stroke = tidied(drawn, camera.scale)
-      if (stroke.points.length) store.edit((canvas) => withStroke(canvas, stroke))
-      tools.done()
-      return
-    }
-    if (one.kind === 'words') {
-      if (tapped([one.from, one.to], camera.scale)) writeText(store, one.from, one.screen)
-      else putWords(store, rectBetween(one.from, one.to))
-      return
-    }
-    if (one.kind === 'lasso') {
-      const ink = strokesInLasso(canvas.ink, one.points)
-      store.pickAll(one.cards ? [...cardsInLasso(cards, one.points), ...ink] : ink)
-      sprung = one.sprung === true && store.picked.length > 0
-      if (sprung) store.editing = null
-      return
-    }
-    if (one.kind === 'drag' && one.moved) {
-      store.edit((canvas) => movedBy(canvas, store.picked, one.offset.x, one.offset.y))
-    } else if (one.kind === 'drag' && one.writes && writable) {
-      run.writeAt(store, one.writes.id, one.writes.at)
-    }
-  }
-  const index = new InkIndex()
-  let rubbing: Rubbing | null = null
-  let rubbed = $state(0)
-  function rub(ats: readonly Point[], by: { run: string; reach: number; whole: boolean }) {
-    if (store.readOnly) return
-    rubbing ??= new Rubbing(index)
-    if (rubbing.rub(canvas.ink, ats, by.reach, by.whole)) rubbed++
-  }
-  function unrub() {
-    rubbing = null
-    rubbed++
-  }
-  function rubOut(run: string) {
-    const done = rubbing
-    unrub()
-    if (done?.touched) store.edit((canvas) => ({ ...canvas, ink: [...done.over(canvas.ink)] }), run)
+    if (from) pressedWords = at && (from === 'word' ? wordAround(at) : { from: at, to: at })
+    if (at && selection && pressedWords) chooseTo(selection, pressedWords, at)
   }
   function madePage() {
     const number = store.addPage()
@@ -1225,7 +678,7 @@
     return heldGestures(element, (at, by) => {
       stopSnapping()
       store.halt()
-      store.zoomAt(screenAt(at), by)
+      store.zoomAt(pointing.screenAt(at), by)
     })
   })
   const SCROLL_STILL = 160
@@ -1247,11 +700,11 @@
   }
   function onwheel(event: WheelEvent) {
     event.preventDefault()
-    coast.stop()
+    pointing.halt()
     if (event.ctrlKey || event.metaKey) {
       store.halt()
       stopSnapping()
-      if (!pinching()) store.glideAt(screenAt(event), ctrlWheelZoom(event), wheelEase(event))
+      if (!pinching()) store.glideAt(pointing.screenAt(event), ctrlWheelZoom(event), wheelEase(event))
       return
     }
     const notched = freeScroll.notched(event)
@@ -1261,7 +714,8 @@
   }
   function onpaste(event: ClipboardEvent) {
     if (!writable || !clips(store, event)) return
-    const at = pointing && pageAt(pages, pointing) ? pointing : { x: camera.x, y: camera.y }
+    const { at: hand } = pointing
+    const at = hand && pageAt(pages, hand) ? hand : { x: camera.x, y: camera.y }
     pasteText(store, event, at, true)
   }
   function keyed(event: KeyboardEvent) {
@@ -1340,15 +794,10 @@
     selection?.removeAllRanges()
     if (layer?.textContent.trim()) selection?.selectAllChildren(layer)
   }
-  const onWords = (event: MouseEvent): boolean =>
-    tools.which === 'select' &&
-    event.target instanceof Element &&
-    event.target.closest('.words') !== null &&
-    !(caught && inside(planeAt(event), caught))
   function ondblclick(event: MouseEvent) {
-    if (onWords(event)) return
+    const point = pointing.planeAt(event)
+    if (hitFor(point, false, event.target).page?.on === 'words') return
     if (tools.which !== 'select' && tools.which !== 'hand') return
-    const point = planeAt(event)
     const card = tools.which === 'select' && writable ? cards.find((node) => inside(point, node)) : undefined
     if (card && run.writeAt(store, card.id, { x: event.clientX, y: event.clientY })) return
     store.halt()
@@ -1368,10 +817,10 @@
   aria-roledescription="Pages"
   aria-label="{pages.length} pages"
   {onpointerdown}
-  {onpointermove}
-  {onpointerup}
-  {onpointercancel}
-  onpointerleave={(event) => gone(event.pointerType === 'mouse')}
+  onpointermove={pointing.move}
+  onpointerup={pointing.up}
+  onpointercancel={pointing.cancel}
+  onpointerleave={(event) => pointing.gone(event.pointerType === 'mouse')}
   {onwheel}
   {@attach tabKeys(
     () => focused,
@@ -1384,7 +833,6 @@
   oncut={(event) => writable && !chosenIn(host) && copyPicked(store, event, pickedThings) && deletePicked()}
   {onpaste}
   use:middleDrag
-  use:longPress={held}
   style:cursor={!viewport.touch && tools.which === 'lasso' ? 'crosshair' : undefined}
 >
   <div
@@ -1416,12 +864,12 @@
       <PagesSlot box={slot} {unit} />
     {/if}
 
-    {#if gesture?.kind === 'lasso' && gesture.points.length > 1}
-      <CanvasLasso points={gesture.points} {unit} />
+    {#if pointing.lasso.length > 1}
+      <CanvasLasso points={pointing.lasso} {unit} />
     {/if}
 
-    {#if gesture?.kind === 'erase'}
-      <CanvasRubbing at={gesture.last} reach={gesture.reach * camera.scale} whole={gesture.whole} {unit} />
+    {#if pointing.eraser}
+      <CanvasRubbing {...pointing.eraser} {unit} />
     {/if}
 
     {#each cards as node (node.id)}
@@ -1454,7 +902,7 @@
       />
     {/if}
 
-    {#if gesture?.kind === 'words' && !tapped([gesture.from, gesture.to], camera.scale)}
+    {#if gesture?.kind === 'pull' && !tapped([gesture.from, gesture.to], camera.scale)}
       {@const wide = rectBetween(gesture.from, gesture.to)}
       <div
         class="pulling"
@@ -1482,7 +930,7 @@
   <CanvasInk
     ink={shownInk}
     live={liveShown}
-    ahead={predicted}
+    ahead={pointing.ahead}
     {camera}
     {width}
     {height}

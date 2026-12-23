@@ -175,7 +175,8 @@ export const run = {
       store.pickAll(ink)
       return
     }
-    store.pickAll([...cardsInLasso(store.canvas.nodes, points, partly), ...ink])
+    const held = store.canvas.nodes.filter((node) => node.type !== 'page')
+    store.pickAll([...cardsInLasso(held, points, partly), ...ink])
   },
   remove(store: CanvasStore, ids: readonly string[] = store.picked) {
     if (!ids.length) return
