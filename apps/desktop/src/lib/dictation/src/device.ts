@@ -1,16 +1,12 @@
-import {
-  answer,
-  frameWord,
-  isRecord,
-  method,
-  nearestLanguage,
-  parsed,
-  speechRecogniser,
-  systemLocale,
-} from '../../platform/src/api'
+import { answer, frameWord, isRecord, method, nearestLanguage, parsed, systemLocale } from '../../platform/src/api'
 import type { Hooks, Listening } from './listening'
 import { type Field, Spot } from './spot'
 
+export function speechRecogniser(): unknown {
+  const held = globalThis as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown }
+  const found = held.SpeechRecognition ?? held.webkitSpeechRecognition
+  return typeof found === 'function' ? found : undefined
+}
 export interface Hearer {
   heard: (words: string, sure: boolean) => void
   level: (level: number) => void

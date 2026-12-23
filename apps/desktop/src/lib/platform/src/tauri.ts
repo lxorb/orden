@@ -198,14 +198,3 @@ export async function openOwn(url: string): Promise<boolean> {
     return false
   }
 }
-export function whenScreenGivenBack(given: () => void): () => void {
-  if (typeof document === 'undefined' || !document.fullscreenElement) return () => undefined
-  const heard = () => {
-    if (document.fullscreenElement) return
-    stop()
-    given()
-  }
-  const stop = () => document.removeEventListener('fullscreenchange', heard)
-  document.addEventListener('fullscreenchange', heard)
-  return stop
-}
