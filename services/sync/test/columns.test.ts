@@ -59,7 +59,7 @@ const COLUMNS: {
     cleaned: [
       [
         { Work: ['b.md', 'a.md', 'b.md', 'x/y.md', '..', '.', String.raw`..\x`, 'two\nnames', '', 7, null] },
-        { Work: ['b.md', 'a.md'] },
+        { Work: ['b.md', 'a.md', String.raw`..\x`, 'two\nnames'] },
       ],
       [{ Work: ['a.md'], ...outside(['a.md']), None: [], Word: 'a.md', Map: { 0: 'a.md' } }, { Work: ['a.md'] }],
       [

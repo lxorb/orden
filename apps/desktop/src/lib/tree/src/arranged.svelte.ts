@@ -1,4 +1,5 @@
 import { turned } from '@orden/contracts'
+import { isName } from '@orden/sync-core'
 import { type By, type Calls, type Said, SharedBySpace } from '../../space-kept/src/api'
 import {
   insideItsSpace,
@@ -6,7 +7,6 @@ import {
   relativeTo,
   samePath,
   isRecord,
-  isString,
   recordOf,
   stored,
   without,
@@ -17,19 +17,6 @@ import { carriedKeys, keysOutside, type Moving, moving, rekeyed } from '../../fi
 export const STORAGE_KEY = 'orden:arranged'
 export const MOST_ARRANGED = 200
 export const MOST_NAMES = 500
-const LONGEST_NAME = 255
-function isName(value: unknown): value is string {
-  return (
-    isString(value) &&
-    !!value &&
-    value.length <= LONGEST_NAME &&
-    !value.includes('/') &&
-    !value.includes('\\') &&
-    value !== '.' &&
-    value !== '..' &&
-    !/\p{Cc}/u.test(value)
-  )
-}
 const isFolderKey = (key: string): boolean => key === '' || insideItsSpace(key)
 function namesIn(value: unknown): string[] {
   if (!Array.isArray(value)) return []
