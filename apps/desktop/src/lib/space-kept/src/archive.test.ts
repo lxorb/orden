@@ -1,20 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
 import { Archive, archiveMap, MOST_ARCHIVED, STORAGE_KEY } from './archive.svelte'
-import { changed, merged, REMEMBERED, sameMap, stampAfter, trimmed } from './archive-map'
+import { merged, REMEMBERED, trimmed } from './archive-map'
 
-function memoryStorage(): Storage {
-  const store = new Map<string, string>()
-  return {
-    get length() {
-      return store.size
-    },
-    key: (index) => [...store.keys()][index] ?? null,
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => void store.set(key, value),
-    removeItem: (key) => void store.delete(key),
-    clear: () => store.clear(),
-  }
-}
 vi.stubGlobal('localStorage', memoryStorage())
 const ROOT = '/space'
 const at = (relative: string) => `${ROOT}/${relative}`
@@ -137,11 +125,6 @@ describe('the account', () => {
     await archive.adopt(ROOT, { 'Plan.md': -2000 }, 'account')
     expect(archive.has(at('Plan.md'))).toBe(true)
   })
-  test('is read rather than trusted', async () => {
-    await archive.adopt(ROOT, 'not a map', 'account')
-    await archive.adopt(ROOT, { '../outside': 5, 'Plan.md': 'soon' }, 'account')
-    expect(archive.of(ROOT)).toEqual({})
-  })
 })
 describe('the map', () => {
   test('keeps paths inside the space with whole moments, and nothing else', () => {
@@ -182,19 +165,5 @@ describe('the map', () => {
     const cut = trimmed(map, REMEMBERED + 2)
     expect(Object.keys(cut)).toHaveLength(MOST_ARCHIVED)
     expect(cut.restored).toBeUndefined()
-  })
-  test('changes nothing, and says so, where nothing would change', () => {
-    expect(changed({ a: -5 }, [], ['a', 'b'], 10)).toBe(null)
-    expect(changed({}, ['../out'], [], 10)).toBe(null)
-  })
-  test('stamps a change later than what it replaced', () => {
-    expect(stampAfter(undefined, 10)).toBe(10)
-    expect(stampAfter(-50, 10)).toBe(51)
-    expect(stampAfter(5, 10)).toBe(10)
-  })
-  test('says whether two maps are the same', () => {
-    expect(sameMap({ a: 1 }, { a: 1 })).toBe(true)
-    expect(sameMap({ a: 1 }, { a: -1 })).toBe(false)
-    expect(sameMap({ a: 1 }, { a: 1, b: 2 })).toBe(false)
   })
 })

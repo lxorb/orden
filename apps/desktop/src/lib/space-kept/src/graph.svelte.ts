@@ -1,6 +1,6 @@
 import { isBoolean, isNumber, isRecord, isString, SharedBySpace } from '../../platform/src/api'
 
-export const STORAGE_KEY = 'orden:graph'
+const STORAGE_KEY = 'orden:graph'
 export const MOST_GROUPS = 6
 const LONGEST_QUERY = 200
 const SETTLING = 700
@@ -85,7 +85,7 @@ export function graphSettingsOf(value: unknown): GraphSettings {
     depth: Math.round(held(value.depth, SHALLOWEST, DEEPEST, DEFAULT_GRAPH.depth)),
   }
 }
-export function sameGraph(one: GraphSettings, other: GraphSettings): boolean {
+function sameGraph(one: GraphSettings, other: GraphSettings): boolean {
   return JSON.stringify(one) === JSON.stringify(other)
 }
 export class SpaceGraphSettings extends SharedBySpace<{ settings: GraphSettings }> {

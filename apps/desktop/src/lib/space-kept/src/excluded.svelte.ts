@@ -1,7 +1,7 @@
 import { insideItsSpace, movedTo, relativeTo, samePath, within, isString, SharedBySpace } from '../../platform/src/api'
 import { carried, moving } from '../../file-ops/src/api'
 
-export const STORAGE_KEY = 'orden:excluded'
+const STORAGE_KEY = 'orden:excluded'
 export const MOST_EXCLUDED = 200
 export function excludedPaths(value: unknown): string[] {
   if (!Array.isArray(value)) return []

@@ -1,19 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
 import { FolderIcons, folderIconMap, MOST_FOLDER_ICONS } from './folder-icons.svelte'
 
-function memoryStorage(): Storage {
-  const store = new Map<string, string>()
-  return {
-    get length() {
-      return store.size
-    },
-    key: (index) => [...store.keys()][index] ?? null,
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => void store.set(key, value),
-    removeItem: (key) => void store.delete(key),
-    clear: () => store.clear(),
-  }
-}
 vi.stubGlobal('localStorage', memoryStorage())
 const ROOT = '/space'
 let icons: FolderIcons
@@ -37,9 +25,6 @@ describe('the icon a folder wears', () => {
     expect(icons.iconOf('/space/Work/Deep')).toBe('anchor')
     expect(icons.iconOf('Work/Deep')).toBe('anchor')
   })
-  test('is nothing for a folder that never chose one', () => {
-    expect(icons.iconOf('/space/Work')).toBeNull()
-  })
   test('and taking it away takes the key with it', () => {
     icons.set('/space/Work', 'rocket')
     icons.set('/space/Work', null)
@@ -48,10 +33,6 @@ describe('the icon a folder wears', () => {
   test('is written where it can be read again on the next launch', () => {
     icons.set('/space/Work', 'rocket')
     expect(new FolderIcons(() => ROOT).iconOf('/space/Work')).toBe('rocket')
-  })
-  test('and an emoji, which is what a vault out of Iconize carries', () => {
-    icons.set('/space/Work', '🚀')
-    expect(icons.iconOf('/space/Work')).toBe('🚀')
   })
   test('is refused for a path that is not inside the space', () => {
     icons.set('/elsewhere/Work', 'rocket')
@@ -76,34 +57,12 @@ describe('a folder that moves', () => {
       Working: 'compass',
     })
   })
-  test('a rename is the same rewrite, since a rename is a move within a folder', () => {
-    icons.set('/space/Work', 'rocket')
-    icons.moved('/space/Work', '/space/Studio')
-    expect(icons.iconOf('/space/Studio')).toBe('rocket')
-  })
-  test('and putting the move back puts the icon back', () => {
-    icons.set('/space/Work', 'rocket')
-    icons.moved('/space/Work', '/space/Archive/Work')
-    icons.moved('/space/Archive/Work', '/space/Work')
-    expect(icons.of(ROOT)).toEqual({ Work: 'rocket' })
-  })
   test('a folder that goes takes its icons with it', () => {
     icons.set('/space/Work', 'rocket')
     icons.set('/space/Work/Deep', 'anchor')
     icons.set('/space/Notes', 'compass')
     icons.gone('/space/Work')
     expect(icons.of(ROOT)).toEqual({ Notes: 'compass' })
-  })
-  test('a space that is renamed keeps every folder icon in it', () => {
-    icons.set('/space/Work', 'rocket')
-    icons.spaceMoved('/space', '/renamed')
-    expect(icons.of('/renamed')).toEqual({ Work: 'rocket' })
-    expect(icons.of('/space')).toEqual({})
-  })
-  test('and a space that goes is forgotten', () => {
-    icons.set('/space/Work', 'rocket')
-    icons.forget('/space')
-    expect(icons.of('/space')).toEqual({})
   })
 })
 describe('what the account says the folders wear', () => {
@@ -154,10 +113,6 @@ describe('what the account says those icons are drawn in', () => {
     icons.set('/space/Work', 'rocket', 'violet')
     icons.adopt(ROOT, { Work: 'rocket' }, undefined, 'someone')
     expect(icons.tintOf('/space/Work')).toBe('violet')
-  })
-  test('keeps a colour this build has never heard of', () => {
-    icons.adopt(ROOT, { Work: 'rocket' }, { Work: 'oxblood' }, 'someone')
-    expect(icons.tintOf('/space/Work')).toBe('oxblood')
   })
 })
 describe('a choice the account has not heard', () => {

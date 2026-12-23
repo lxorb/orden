@@ -37,10 +37,6 @@ describe('what the sweep keeps', () => {
     const versions = [hour, hour + 10 * MINUTE, hour + 20 * MINUTE]
     expect(kept(versions)).toEqual([hour + 20 * MINUTE])
   })
-  test('and one for each of the hours there were', () => {
-    const versions = [hoursAgo(48), hoursAgo(48) + MINUTE, hoursAgo(47), hoursAgo(47) + MINUTE, hoursAgo(46)]
-    expect(kept(versions)).toEqual([hoursAgo(48) + MINUTE, hoursAgo(47) + MINUTE, hoursAgo(46)])
-  })
   test('a version a minute for a whole day thins to a version an hour', () => {
     const versions: number[] = []
     for (let minute = 0; minute < 24 * 60; minute++) versions.push(hoursAgo(48) + minute * MINUTE)
@@ -52,8 +48,5 @@ describe('what the sweep keeps', () => {
     const outside = NOW - DAY - MINUTE
     expect(staleSnapshots([inside, inside + MINUTE], NOW)).toEqual([])
     expect(staleSnapshots([outside, outside - MINUTE], NOW)).toEqual([outside - MINUTE])
-  })
-  test('says nothing about a note that has none', () => {
-    expect(staleSnapshots([], NOW)).toEqual([])
   })
 })

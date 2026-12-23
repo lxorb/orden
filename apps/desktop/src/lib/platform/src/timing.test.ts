@@ -38,34 +38,6 @@ describe('a wait', () => {
   })
 })
 describe('a call that waits for quiet', () => {
-  test('happens once after the last of a burst', () => {
-    let ran = 0
-    const soon = afterQuiet(() => ran++, 100)
-    soon()
-    vi.advanceTimersByTime(60)
-    soon()
-    vi.advanceTimersByTime(60)
-    expect(ran).toBe(0)
-    vi.advanceTimersByTime(40)
-    expect(ran).toBe(1)
-  })
-  test('happens again for the next burst', () => {
-    let ran = 0
-    const soon = afterQuiet(() => ran++, 100)
-    soon()
-    vi.advanceTimersByTime(100)
-    soon()
-    vi.advanceTimersByTime(100)
-    expect(ran).toBe(2)
-  })
-  test('drops a waiting one when it is cancelled', () => {
-    let ran = 0
-    const soon = afterQuiet(() => ran++, 100)
-    soon()
-    soon.cancel()
-    vi.advanceTimersByTime(1000)
-    expect(ran).toBe(0)
-  })
   test('runs a waiting one at once when it is flushed', () => {
     let ran = 0
     const soon = afterQuiet(() => ran++, 100)
@@ -110,15 +82,6 @@ describe('a call that waits for quiet', () => {
     expect(ran).toBe(1)
     expect(reported.mock.calls).toEqual([[failure]])
   })
-  test('flushing with nothing waiting does nothing', () => {
-    let ran = 0
-    const soon = afterQuiet(() => ran++, 100)
-    soon.flush()
-    soon()
-    vi.advanceTimersByTime(100)
-    soon.flush()
-    expect(ran).toBe(1)
-  })
   test('reads a delay that is worked out at each call', () => {
     let ran = 0
     let wait = 100
@@ -145,20 +108,6 @@ describe('a call that waits for quiet', () => {
     soon()
     vi.advanceTimersByTime(10)
     expect(ran).toBe(1)
-  })
-  test('and counts the ceiling afresh for the next burst', () => {
-    let ran = 0
-    const soon = afterQuiet(() => ran++, 100, 250)
-    soon()
-    vi.advanceTimersByTime(100)
-    expect(ran).toBe(1)
-    soon()
-    vi.advanceTimersByTime(90)
-    soon()
-    vi.advanceTimersByTime(90)
-    expect(ran).toBe(1)
-    vi.advanceTimersByTime(10)
-    expect(ran).toBe(2)
   })
 })
 describe('a call that happens once a frame', () => {

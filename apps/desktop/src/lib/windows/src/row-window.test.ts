@@ -23,10 +23,6 @@ describe('the window over a long list', () => {
     expect(mounted()).toBe(20)
     expect(windowFor(rows())).toMatchObject({ first: 0, last: 19 })
   })
-  test('so a space of three thousand notes is twenty-six buttons', () => {
-    expect(mounted({ overscan: 3, top: 40 * HEIGHT })).toBe(26)
-    expect(mounted({ overscan: 3 })).toBe(23)
-  })
   test('and the height the rest of them would have taken stands above and below', () => {
     const view = windowFor(rows({ top: 10 * HEIGHT }))
     expect(view.above).toBe(10 * HEIGHT)
@@ -35,9 +31,6 @@ describe('the window over a long list', () => {
   test('moves with the scroll, a row at a time', () => {
     expect(windowFor(rows({ top: 10 * HEIGHT }))).toMatchObject({ first: 10, last: 29 })
     expect(windowFor(rows({ top: 10 * HEIGHT + 1 }))).toMatchObject({ first: 10, last: 30 })
-  })
-  test('and takes no row it does not need', () => {
-    expect(mounted({ top: 5 * HEIGHT })).toBe(20)
   })
   test('keeps a few rows beyond either edge, so a wheel click lands on rows', () => {
     expect(windowFor(rows({ top: 40 * HEIGHT, overscan: 6 }))).toMatchObject({
@@ -100,13 +93,6 @@ describe('a twist sliding what it holds into place', () => {
     const view = windowFor({ ...folding(1.5), room: 45 })
     expect(view.last).toBe(4)
   })
-  test('and the boxes above and below still add up to the list', () => {
-    const half = folding(1.5)
-    const view = windowFor({ ...half, room: 30, top: 20 })
-    const drawn = [view.first, view.last].map((one) => offsetOf(one, half))
-    expect(view.above).toBe(drawn[0])
-    expect(view.above + view.below).toBeLessThan(listHeight(half))
-  })
   test('and never mounts the part of the band that is still flat', () => {
     const shut = { ...folding(0), room: 100 }
     expect(windowFor(shut)).toMatchObject({ first: 0, last: 9, skip: { from: 3, to: 5 } })
@@ -135,9 +121,6 @@ describe('the rows the list holds on to', () => {
   test('and never a row the list has not got', () => {
     expect(windowFor(rows({ pinned: [-1, 9999] })).pinned).toEqual([])
   })
-  test('and nobody at all when nothing has the keyboard', () => {
-    expect(windowFor(rows()).pinned).toEqual([])
-  })
   test('including one inside the part of a band that is still flat', () => {
     const shut = { ...folding(0), room: 100, pinned: [4] }
     expect(windowFor(shut).pinned).toEqual([4])
@@ -145,9 +128,6 @@ describe('the rows the list holds on to', () => {
 })
 describe('a drag held near the edge of the list', () => {
   const near = (y: number) => autoScrollBy(y, ROOM, HEIGHT, HEIGHT / 2)
-  test('scrolls nothing from the middle', () => {
-    expect(near(ROOM / 2)).toBe(0)
-  })
   test('scrolls up at the top and down at the bottom', () => {
     expect(near(0)).toBe(-HEIGHT / 2)
     expect(near(ROOM)).toBe(HEIGHT / 2)

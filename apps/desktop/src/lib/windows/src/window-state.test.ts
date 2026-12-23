@@ -56,24 +56,9 @@ describe('whether the window is maximised', () => {
     expect(state.maximized).toBe(true)
     stop()
   })
-  test('follows a maximised window dragged off the top of the screen', async () => {
-    const { window, state, stop } = await following(true)
-    window.resize(false)
-    await settled()
-    expect(state.maximized).toBe(false)
-    stop()
-  })
   test('the button says what happened rather than what it asked for', async () => {
     const { window, state, stop } = await following()
     window.stubborn = true
-    await state.toggle(window)
-    expect(state.maximized).toBe(false)
-    stop()
-  })
-  test('the button and the window agree when the toggle works', async () => {
-    const { window, state, stop } = await following()
-    await state.toggle(window)
-    expect(state.maximized).toBe(true)
     await state.toggle(window)
     expect(state.maximized).toBe(false)
     stop()

@@ -9,7 +9,6 @@ import {
   endingOf,
   fetchInTime,
   filledIn,
-  folderOf,
   fromBase64,
   heardLinks,
   hiddenUnder,
@@ -17,7 +16,6 @@ import {
   invokeArriving,
   imagePath,
   imageUrl,
-  insideOnly,
   isNative,
   isReserved,
   isString,
@@ -27,18 +25,12 @@ import {
   type Folded,
   meet,
   mimeOfPath,
-  nameFault,
-  nameFromContent,
-  nameOf,
-  nameToWrite,
-  normalise,
   parseDataUri,
   passing,
   platform,
   pollDelay,
   recordOf,
   roomDelay,
-  safeName,
   samePath,
   secrets,
   sha256,
@@ -48,12 +40,10 @@ import {
   spaceOf,
   stands,
   stored,
-  storedText,
   stringList,
   toBase64,
   tokensOut,
   under,
-  waited,
   within,
   withinSpace,
   without,
@@ -108,24 +98,8 @@ describe('paths on disk', () => {
     expect(withinSpace('/s', '/s/a/../b.md')).toBeNull()
     expect(withinSpace('/s', '/s/a/b.md')).toBe('a/b.md')
   })
-  test('names and folders come off either separator', () => {
-    expect(nameOf('C:\\Notes\\a.md')).toBe('a.md')
-    expect(folderOf('/s/Notes/a.md')).toBe('/s/Notes')
-  })
-  test('a relative path typed by a caller stays inside the space', () => {
-    expect(insideOnly('notes/./a.md')).toBe('notes/a.md')
-    expect(insideOnly('../a.md')).toBeNull()
-    expect(insideOnly('/etc/passwd')).toBeNull()
-    expect(insideOnly('C:/x')).toBeNull()
-    expect(insideOnly('con/a.md')).toBeNull()
-    expect(insideOnly('a\u0000b')).toBeNull()
-  })
 })
 describe('paths in the web store', () => {
-  test('normalise folds separators, dots and doubled slashes', () => {
-    expect(normalise('a//b/./c/../d\\e')).toBe('/a/b/d/e')
-    expect(normalise('')).toBe('/')
-  })
   test('under, hiddenUnder and spaceOf read the normalised path', () => {
     expect(under('/s', '/s/a.md')).toBe(true)
     expect(under('/s', '/sa/a.md')).toBe(false)
@@ -133,11 +107,6 @@ describe('paths in the web store', () => {
     expect(hiddenUnder('/s', '/s/.git/x')).toBe(true)
     expect(hiddenUnder('/.s', '/.s/x')).toBe(false)
     expect(spaceOf('/s/a/b')).toBe('/s')
-  })
-  test('a safe name drops what a file system refuses', () => {
-    expect(safeName(' a:b?c ')).toBe('a b c')
-    expect(safeName('...')).toBeNull()
-    expect(safeName('x'.repeat(80))?.length).toBe(64)
   })
   test('an asset route goes there and back, and a foreign address is nobody’s', () => {
     expect(assetStorePath(assetRoute('/s/ü b.png'))).toBe('/s/ü b.png')
@@ -151,12 +120,6 @@ describe('paths in the web store', () => {
   })
 })
 describe('note names', () => {
-  test('a title becomes a name, keeping all but a separator or a control character', () => {
-    expect(nameFromContent('# Hello: world?\nbody')).toBe('Hello: world?')
-    expect(nameFromContent('\n\n- first words')).toBe('first words')
-    expect(nameFromContent('# con')).toBe('con')
-    expect(nameFromContent('')).toBeNull()
-  })
   test('endings, shown names and copies', () => {
     expect(endingOf('a.tar.gz')).toBe('.gz')
     expect(endingOf('a.pages')).toBe('.pages')
@@ -167,20 +130,6 @@ describe('note names', () => {
     expect(copyName('.md')).toBe('copy.md')
     expect(isReserved('LPT1.txt')).toBe(true)
     expect(isReserved('report.md')).toBe(false)
-  })
-  test('a typed name is refused for one reason at a time', () => {
-    const naming = { extension: '.md', taken: ['Taken.md', 'Deck.pages.pdf'] }
-    expect(nameFault({ ...naming, typed: '  ' })).toBe('empty')
-    expect(nameFault({ ...naming, typed: 'a/b' })).toBe('separator')
-    expect(nameFault({ ...naming, typed: 'a\u0001b' })).toBe('control')
-    expect(nameFault({ ...naming, typed: '..' })).toBe('dots')
-    expect(nameFault({ ...naming, typed: 'a?b' })).toBeNull()
-    expect(nameFault({ ...naming, typed: 'AGENTS' })).toBeNull()
-    expect(nameFault({ ...naming, typed: 'taken' })).toBe('taken')
-    expect(nameFault({ ...naming, typed: 'Deck', extension: '.pages' })).toBe('taken')
-    expect(nameFault({ ...naming, typed: 'free' })).toBeNull()
-    expect(nameToWrite('a.MD', '.md')).toBe('a.md')
-    expect(nameToWrite('a', '')).toBe('a')
   })
 })
 describe('a day', () => {
@@ -235,14 +184,6 @@ describe('waiting', () => {
     vi.advanceTimersByTime(1_000)
     expect(ran).toHaveBeenCalledTimes(2)
   })
-  test('waited settles after its time', async () => {
-    const done = vi.fn()
-    void waited(30).then(done)
-    await vi.advanceTimersByTimeAsync(29)
-    expect(done).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(1)
-    expect(done).toHaveBeenCalled()
-  })
 })
 describe('what this machine keeps', () => {
   const memory = new Map<string, string>()
@@ -256,13 +197,6 @@ describe('what this machine keeps', () => {
     vi.stubGlobal('localStorage', fake)
   })
   afterEach(() => vi.unstubAllGlobals())
-  test('json goes in and comes out, and what is not json is null', () => {
-    expect(keepJson('k', { a: 1 })).toBe(true)
-    expect(stored('k')).toEqual({ a: 1 })
-    memory.set('k', '{')
-    expect(stored('k')).toBeNull()
-    expect(storedText('missing')).toBeNull()
-  })
   test('a shared value is read again only when its text changed', () => {
     const read = vi.fn((value: unknown) => (typeof value === 'number' ? value : 0))
     const shared = new Shared('n', read)

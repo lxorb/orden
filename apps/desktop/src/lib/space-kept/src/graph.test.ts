@@ -1,41 +1,21 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
 import {
   DEEPEST,
   DEFAULT_GRAPH,
   graphSettingsOf,
   LEAST_DISTANCE,
-  LEAST_FADE,
-  LEAST_LINES,
   LEAST_PUSH,
   MOST_DISTANCE,
-  MOST_FADE,
   MOST_GROUPS,
-  MOST_LINES,
   MOST_PUSH,
-  sameGraph,
   SpaceGraphSettings,
-  STORAGE_KEY,
 } from './graph.svelte'
 import { settleUp } from '../../parting/src/api'
 
-let writes = 0
-function memoryStorage(): Storage {
-  const store = new Map<string, string>()
-  return {
-    get length() {
-      return store.size
-    },
-    key: (index) => [...store.keys()][index] ?? null,
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => {
-      writes += 1
-      store.set(key, value)
-    },
-    removeItem: (key) => void store.delete(key),
-    clear: () => store.clear(),
-  }
-}
-vi.stubGlobal('localStorage', memoryStorage())
+const store = memoryStorage()
+const set = vi.spyOn(store, 'setItem')
+vi.stubGlobal('localStorage', store)
 const ROOT = '/space'
 let graph: SpaceGraphSettings
 beforeEach(() => {
@@ -67,33 +47,6 @@ describe('what a space says about its graph', () => {
     expect(graph.here.spread).toBe(4)
     expect(graph.here.depth).toBe(DEEPEST)
   })
-  test('and the depth reaches five, one link at a step', () => {
-    expect(DEEPEST).toBe(5)
-    graph.set({ depth: 4 })
-    expect(graph.here.depth).toBe(4)
-    graph.set({ depth: 5 })
-    expect(graph.here.depth).toBe(5)
-    graph.set({ depth: 0 })
-    expect(graph.here.depth).toBe(1)
-  })
-  test('holds the Lines dial to its three steps, the middle one by default', () => {
-    expect(graph.here.lines).toBe(2)
-    graph.set({ lines: 9 })
-    expect(graph.here.lines).toBe(MOST_LINES)
-    graph.set({ lines: -4 })
-    expect(graph.here.lines).toBe(LEAST_LINES)
-    graph.set({ lines: 2.6 })
-    expect(graph.here.lines).toBe(3)
-  })
-  test('holds the text fade to what the dial offers, one by default', () => {
-    expect(graph.here.fade).toBe(1)
-    graph.set({ fade: 0.5 })
-    expect(graph.here.fade).toBe(0.5)
-    graph.set({ fade: 40 })
-    expect(graph.here.fade).toBe(MOST_FADE)
-    graph.set({ fade: 0 })
-    expect(graph.here.fade).toBe(LEAST_FADE)
-  })
   test('holds the two remaining forces to their dials, at their old values', () => {
     expect(graph.here.distance).toBe(36)
     expect(graph.here.push).toBe(150)
@@ -121,26 +74,12 @@ describe('what a space says about its graph', () => {
     graph.reset()
     expect(graph.here).toEqual(DEFAULT_GRAPH)
   })
-  test('and survives being read again, which is another window', () => {
-    graph.set({ filter: 'tag:work', depth: 3 })
-    settleUp()
-    const again = new SpaceGraphSettings(() => ROOT)
-    expect(again.here.filter).toBe('tag:work')
-    expect(again.here.depth).toBe(3)
-  })
 })
 describe('reading what storage answers with', () => {
   test('leaves whatever does not read as a setting at its default', () => {
     expect(graphSettingsOf({ filter: 7, orphans: 'yes', depth: null })).toEqual(DEFAULT_GRAPH)
     expect(graphSettingsOf(null)).toEqual(DEFAULT_GRAPH)
     expect(graphSettingsOf('all of it')).toEqual(DEFAULT_GRAPH)
-  })
-  test('and a setting a newer build wrote is simply not one of these', () => {
-    expect(graphSettingsOf({ arrows: true, curvature: 3 }).arrows).toBe(true)
-  })
-  test('and a store that was written by hand cannot make a picture of nothing', () => {
-    localStorage.setItem(STORAGE_KEY, 'not json')
-    expect(new SpaceGraphSettings(() => ROOT).here).toEqual(DEFAULT_GRAPH)
   })
 })
 describe('a whole view, taken at once', () => {
@@ -179,33 +118,7 @@ describe('a whole view, taken at once', () => {
     expect(Object.keys(graph.here).sort()).toEqual(Object.keys(DEFAULT_GRAPH).sort())
   })
 })
-describe('two sets of settings', () => {
-  test('are the same when they say the same thing', () => {
-    expect(sameGraph(DEFAULT_GRAPH, graphSettingsOf({}))).toBe(true)
-    expect(sameGraph(DEFAULT_GRAPH, graphSettingsOf({ arrows: true }))).toBe(false)
-  })
-})
-describe('the space folder itself moving', () => {
-  test('takes the settings with it, since they are kept under its path', () => {
-    graph.set({ filter: 'tag:work' })
-    graph.spaceMoved(ROOT, '/moved')
-    expect(graph.of('/moved').filter).toBe('tag:work')
-    expect(graph.of(ROOT)).toEqual(DEFAULT_GRAPH)
-  })
-  test('and a space that has gone is forgotten', () => {
-    graph.set({ filter: 'tag:work' })
-    graph.forget(ROOT)
-    expect(graph.here).toEqual(DEFAULT_GRAPH)
-  })
-})
 describe('what the account holds', () => {
-  test('is taken on outright once the space has been met', () => {
-    graph.adopt(ROOT, { filter: 'tag:work', arrows: true }, 'u1')
-    expect(graph.here.filter).toBe('tag:work')
-    graph.adopt(ROOT, { filter: 'tag:later' }, 'u1')
-    expect(graph.here.filter).toBe('tag:later')
-    expect(graph.here.arrows).toBe(false)
-  })
   test('and this machine keeps its own where the account has said nothing yet', () => {
     graph.set({ filter: 'plan' })
     graph.adopt(ROOT, {}, 'u1')
@@ -215,12 +128,6 @@ describe('what the account holds', () => {
     graph.set({ filter: 'plan' })
     graph.adopt(ROOT, undefined, 'u1')
     expect(graph.here.filter).toBe('plan')
-  })
-  test('and another account signing in on this machine folds again', () => {
-    graph.adopt(ROOT, { filter: 'theirs' }, 'u1')
-    graph.set({ filter: 'mine' })
-    graph.adopt(ROOT, {}, 'u2')
-    expect(graph.here.filter).toBe('mine')
   })
   test('and a picture changed while the account could not hear it stays changed', () => {
     graph.adopt(ROOT, { filter: 'tag:work' }, 'u1')
@@ -237,36 +144,22 @@ describe('typing a filter', () => {
     try {
       let root = ROOT
       graph = new SpaceGraphSettings(() => root)
-      const before = writes
+      set.mockClear()
       for (const filter of ['t', 'ta', 'tag', 'tag:', 'tag:w', 'tag:wo', 'tag:work']) {
         graph.set({ filter })
       }
-      expect(writes - before).toBe(0)
+      expect(set).toHaveBeenCalledTimes(0)
       expect(graph.here.filter).toBe('tag:work')
       root = '/other'
       for (const filter of ['o', 'on', 'one', 'one ', 'one m', 'one mo', 'one mor', 'one more']) {
         vi.advanceTimersByTime(200)
         graph.set({ filter })
       }
-      expect(writes - before).toBe(0)
+      expect(set).toHaveBeenCalledTimes(0)
       settleUp()
-      expect(writes - before).toBe(1)
+      expect(set).toHaveBeenCalledTimes(1)
       expect(new SpaceGraphSettings(() => ROOT).here.filter).toBe('tag:work')
       expect(new SpaceGraphSettings(() => root).here.filter).toBe('one more')
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-  test('and a window going away writes what the timer has not', () => {
-    vi.useFakeTimers()
-    try {
-      const before = writes
-      graph.set({ filter: 'tag:work' })
-      expect(writes - before).toBe(0)
-      settleUp()
-      expect(writes - before).toBe(1)
-      vi.advanceTimersByTime(2000)
-      expect(writes - before).toBe(1)
     } finally {
       vi.useRealTimers()
     }

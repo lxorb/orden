@@ -1,7 +1,7 @@
 import { insideItsSpace } from '../../platform/src/api'
 import { type ArchiveMap, archiveMap, MOST_ARCHIVED } from './archive.svelte'
 
-export function stampAfter(held: number | undefined, now: number): number {
+function stampAfter(held: number | undefined, now: number): number {
   return Math.max(now, Math.abs(held ?? 0) + 1)
 }
 export function changed(

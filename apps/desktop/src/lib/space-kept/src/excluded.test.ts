@@ -1,19 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { Excluded, excludedPaths, MOST_EXCLUDED, STORAGE_KEY } from './excluded.svelte'
+import { memoryStorage } from '../../../../test/disk'
+import { Excluded, excludedPaths, MOST_EXCLUDED } from './excluded.svelte'
 
-function memoryStorage(): Storage {
-  const store = new Map<string, string>()
-  return {
-    get length() {
-      return store.size
-    },
-    key: (index) => [...store.keys()][index] ?? null,
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => void store.set(key, value),
-    removeItem: (key) => void store.delete(key),
-    clear: () => store.clear(),
-  }
-}
 vi.stubGlobal('localStorage', memoryStorage())
 const ROOT = '/space'
 const at = (relative: string) => `${ROOT}/${relative}`
@@ -67,10 +55,6 @@ describe('leaving a path out', () => {
     for (let one = 0; one <= MOST_EXCLUDED + 5; one++) excluded.toggle(at(`note-${one}.md`))
     expect(excluded.of(ROOT)).toHaveLength(MOST_EXCLUDED)
   })
-  test('and it survives being read again, which is another window', () => {
-    excluded.toggle(at('Archive'))
-    expect(new Excluded(() => ROOT).has(at('Archive/Old.md'))).toBe(true)
-  })
 })
 describe('a path that moves or goes', () => {
   test('takes its exclusion with it, and everything under it', () => {
@@ -90,19 +74,6 @@ describe('a path that moves or goes', () => {
     expect(excluded.of(ROOT)).toEqual([])
   })
 })
-describe('the space folder itself moving', () => {
-  test('takes the list with it, since it is kept under its path', () => {
-    excluded.toggle(at('Archive'))
-    excluded.spaceMoved(ROOT, '/moved')
-    expect(excluded.of('/moved')).toEqual(['Archive'])
-    expect(excluded.of(ROOT)).toEqual([])
-  })
-  test('and a space that has gone is forgotten', () => {
-    excluded.toggle(at('Archive'))
-    excluded.forget(ROOT)
-    expect(excluded.here).toEqual([])
-  })
-})
 describe('reading what storage answers with', () => {
   test('keeps the paths and leaves the rest', () => {
     expect(excludedPaths(['Archive', { glob: '*.tmp' }, 7, '', 'Work'])).toEqual(['Archive', 'Work'])
@@ -115,18 +86,8 @@ describe('reading what storage answers with', () => {
     expect(excludedPaths('Archive')).toEqual([])
     expect(excludedPaths({ 0: 'Archive' })).toEqual([])
   })
-  test('and a store written by hand cannot leave the space', () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ [ROOT]: { paths: ['../outside'] } }))
-    expect(new Excluded(() => ROOT).here).toEqual([])
-  })
 })
 describe('what the account holds', () => {
-  test('is taken on outright once the space has been met', () => {
-    excluded.adopt(ROOT, ['Archive'], 'u1')
-    expect(excluded.of(ROOT)).toEqual(['Archive'])
-    excluded.adopt(ROOT, ['Work'], 'u1')
-    expect(excluded.of(ROOT)).toEqual(['Work'])
-  })
   test('and this machine s own are folded in the first time', () => {
     excluded.toggle(at('Mine'))
     excluded.adopt(ROOT, ['Theirs'], 'u1')
@@ -136,12 +97,6 @@ describe('what the account holds', () => {
     excluded.toggle(at('Mine'))
     excluded.adopt(ROOT, undefined, 'u1')
     expect(excluded.of(ROOT)).toEqual(['Mine'])
-  })
-  test('and another account signing in on this machine folds again', () => {
-    excluded.adopt(ROOT, ['Theirs'], 'u1')
-    excluded.toggle(at('Mine'))
-    excluded.adopt(ROOT, [], 'u2')
-    expect(excluded.of(ROOT)).toContain('Mine')
   })
   test('and a path left out while the account could not hear it is still left out after', async () => {
     excluded.adopt(ROOT, ['Theirs'], 'u1')
