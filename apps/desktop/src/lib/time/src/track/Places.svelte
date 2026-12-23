@@ -4,7 +4,7 @@
   import ActivityMark from '../ActivityMark.svelte'
   import { placesIn } from '../lanes'
   import { length, placeTint } from '../look'
-  import { countAs } from '../menu'
+  import { countAs } from '../activity-acts'
   import { appName } from '../places'
   import type { Lane } from '../records'
   import { time } from '../time.svelte'
