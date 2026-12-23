@@ -334,6 +334,15 @@ test('a space that would not read for one scan keeps the own pointer found in it
   expect(asked).toBeNull()
   expect(moves).toEqual([])
 })
+test('a chat stays in the list while the place of its pointer cannot be read, and leaves once the pointer is gone', async () => {
+  disk.unreadable = ['/space']
+  await rescan()
+  await vi.waitFor(() => expect(paths()).toEqual([POINTER]))
+  disk.unreadable = []
+  disk.pointers.clear()
+  await rescan()
+  await vi.waitFor(() => expect(paths()).toEqual([]))
+})
 test('a duplicate deleted and put back by undo is still a copy: carrying it asks', async () => {
   await freshDevice()
   await went(COPY)

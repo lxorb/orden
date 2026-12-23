@@ -27,11 +27,12 @@ async function make(folder: string, name: string): Promise<ChatPlace | null> {
   unawaited(sync.pass().catch(() => false))
   return { root: space.root, path }
 }
-async function read(path: string): Promise<string | null> {
-  if (!isPointer(path) || !(await staysInItsSpace(path))) return null
+async function named(path: string): Promise<string | null> {
   const text = await readText(path)
   return text === null ? null : (chatOf(text)?.chat ?? null)
 }
+const read = async (path: string): Promise<string | null> =>
+  isPointer(path) && (await staysInItsSpace(path)) ? named(path) : null
 function pointerPaths(entry: Entry | null, out: string[] = []): string[] {
   for (const child of entry?.children ?? []) {
     if (child.is_dir) pointerPaths(child, out)
@@ -39,56 +40,52 @@ function pointerPaths(entry: Entry | null, out: string[] = []): string[] {
   }
   return out
 }
+const notListed = (entry: Entry): string[] => (entry.unlisted ? [entry.path] : entry.children.flatMap(notListed))
+interface Walked {
+  readonly pointers: readonly { path: string; chat: string }[]
+  readonly unread: readonly string[]
+}
+async function walk(root: string, showHidden: boolean): Promise<Walked> {
+  const tree = await invoke<Entry>('read_tree', { root, options: { showHidden } }).catch(() => null)
+  if (!tree) return { pointers: [], unread: [root] }
+  const read = await Promise.all(pointerPaths(tree).map(async (path) => ({ path, chat: await named(path) })))
+  return {
+    pointers: read.flatMap(({ path, chat }) => (chat ? [{ path, chat }] : [])),
+    unread: [...notListed(tree), ...read.flatMap(({ path, chat }) => (chat ? [] : [path]))],
+  }
+}
 async function under(path: string): Promise<string[]> {
   const own = await read(path)
   if (own) return [own]
-  const tree = await invoke<Entry>('read_tree', { root: path, options: { showHidden: true } }).catch(() => null)
-  if (!tree) return []
-  const chats = await Promise.all(pointerPaths(tree).map(read))
-  return chats.filter((one) => one !== null)
+  const { pointers } = await walk(path, true)
+  const stay = await Promise.all(pointers.map((one) => staysInItsSpace(one.path)))
+  return pointers.filter((_, at) => stay[at]).map((one) => one.chat)
 }
-const notListed = (entry: Entry): Entry | undefined =>
-  entry.unlisted ? entry : entry.children.map(notListed).find((one) => one !== undefined)
 async function left(unread: (path: string) => void): Promise<string[] | null> {
   await workspace.spacesKnown()
   const found: string[] = []
   for (const space of workspace.spaces) {
-    const tree = await invoke<Entry>('read_tree', { root: space.root, options: { showHidden: true } }).catch(() => null)
-    const hole = tree ? notListed(tree)?.path : space.root
-    if (!tree || hole !== undefined) {
-      unread(hole ?? space.root)
+    const walked = await walk(space.root, true)
+    const [hole] = walked.unread
+    if (hole !== undefined) {
+      unread(hole)
       return null
     }
-    for (const path of pointerPaths(tree)) {
-      const text = await readText(path)
-      const chat = text === null ? null : chatOf(text)?.chat
-      if (!chat) {
-        unread(path)
-        return null
-      }
-      found.push(chat)
-    }
+    found.push(...walked.pointers.map((one) => one.chat))
   }
   return found
 }
 async function find(
   rank: (chat: string, place: ChatPlace) => number,
-  unread: (root: string) => void,
+  unread: (path: string) => void,
 ): Promise<Map<string, ChatPlace>> {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and handed back in this call
   const found = new Map<string, ChatPlace>()
   for (const space of workspace.spaces) {
-    const tree = await invoke<Entry>('read_tree', {
-      root: space.root,
-      options: { showHidden: false },
-    }).catch(() => null)
-    if (!tree) {
-      unread(space.root)
-      continue
-    }
-    for (const path of pointerPaths(tree)) {
-      const chat = await read(path)
-      if (!chat) continue
+    const walked = await walk(space.root, false)
+    walked.unread.forEach(unread)
+    for (const { path, chat } of walked.pointers) {
+      if (!(await staysInItsSpace(path))) continue
       const place = { root: space.root, path }
       const held = found.get(chat)
       if (!held || rank(chat, place) > rank(chat, held)) found.set(chat, place)

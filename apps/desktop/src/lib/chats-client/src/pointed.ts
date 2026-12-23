@@ -78,6 +78,7 @@ export class Pointed {
       keepOwnPointer(chat, ranks.filter((one) => one === top).length > 1 ? null : place.path)
     }
     for (const [chat, path] of ownPointers()) if (!found.has(chat) && !mayBeThere(path)) keepOwnPointer(chat, null)
+    for (const [chat, place] of this.places) if (!found.has(chat) && mayBeThere(place.path)) found.set(chat, place)
     const went = [...this.places.keys()].filter((chat) => !found.has(chat))
     for (const chat of went) this.gone.add(chat)
     for (const chat of found.keys()) this.gone.delete(chat)
