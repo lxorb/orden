@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 
 vi.stubGlobal('localStorage', memoryStorage())
-const { tabMenu } = await import('./menu')
+const { tabMenu, trailMenu } = await import('./menu')
 const { workspace } = await import('../../workspace/src/api')
 type Tab = import('../../workspace/src/api').Tab
 function tab(path: string | null, kind: Tab['kind'] = 'note'): Tab {
@@ -15,6 +15,18 @@ function labels(one: Tab): string[] {
 beforeEach(() => {
   workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/s' }])
   workspace.activeSpaceId = 's'
+})
+test('a row of the Back menu goes to the note it names, though the way back changed while the menu stood open', () => {
+  const walk = vi.spyOn(workspace, 'walk').mockResolvedValue(undefined)
+  const one = Object.assign(tab('/s/d.md'), { trail: ['/s/a.md', '/s/b.md', '/s/a.md', '/s/d.md'], at: 3 })
+  const press = (at: number) => trailMenu(one)[at]?.run()
+  press(2)
+  const [a, b] = trailMenu(one)
+  one.trail = ['/s/a.md', '/s/d.md', '/s/e.md']
+  a?.run()
+  b?.run()
+  expect(walk.mock.calls.map(([to]) => one.trail[to] ?? to)).toEqual(['/s/a.md', '/s/a.md', -1])
+  walk.mockRestore()
 })
 describe('Show in the file list', () => {
   test('is offered for a file that has a row', () => {
