@@ -124,6 +124,7 @@ export interface SyncWorkspacePort<Note extends SyncNote = SyncNote> {
   archivedIn(root: string, path: string): boolean
   shownText(path: string): string | null
   wroteHere(path: string): Promise<unknown>
+  hearSpaces(heard: (news: SpaceNews) => void): Promise<() => void>
   heardOutside(news: SpaceNews): void
   leaveTheWelcomeNote(): Promise<unknown>
 }

@@ -409,6 +409,7 @@ class Runner {
       },
       changed: (tree) => (tree ? this.push() : this.nudge()),
       moved: (from, to, kind) => this.telling.moved(from, to, kind),
+      hear: (heard) => workspace().hearSpaces(heard),
       tell: (news) => workspace().heardOutside(news),
     })
     this.watched = watched

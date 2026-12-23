@@ -1,5 +1,5 @@
 import { providePort } from '@orden/contracts'
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { ONE, rootIdentity } from '../../platform/src/api'
 import type { SpaceState } from './places'
 import { type Bare, RootDisk } from './root-disk'
@@ -27,17 +27,20 @@ const watchFolders = (how: Watching) => watchAll(withDisks(how))
 const scanned = (how: Watching, root: string) => scan(withDisks(how), root)
 
 const watch = vi.hoisted(() => ({ heard: (_news: unknown): void => undefined }))
+const hears: Watching['hear'] = (heard) => {
+  watch.heard = (news) => heard(news as Parameters<typeof heard>[0])
+  return Promise.resolve(() => undefined)
+}
 const listing = vi.hoisted(() => ({ answer: (): Promise<unknown[]> => Promise.resolve([]) }))
+beforeEach(() => {
+  listing.answer = () => Promise.resolve([])
+})
 const roots = vi.hoisted(() => ({
   id: (_root: string): string | null => 'disk',
 }))
 vi.mock('../../crate/src/api', async (original) => ({
   ...(await original<typeof import('../../crate/src/api')>()),
   scanSpace: () => listing.answer(),
-  watchSpaces: (_roots: string[], heard: (news: unknown) => void) => {
-    watch.heard = heard
-    return Promise.resolve()
-  },
 }))
 providePort('backend.web', {
   invoke: <T>(command: string, args?: Record<string, unknown>) => {
@@ -246,6 +249,7 @@ describe('what is heard while a first pass runs', () => {
       },
       ready: () => ready,
       changed: () => undefined,
+      hear: hears,
       tell,
     } as unknown as Watching)
     const hear = async (news: object) => {
@@ -279,7 +283,6 @@ describe('what is heard while a first pass runs', () => {
   test('a watch lost in the middle of it counts as well', async () => {
     const { created, watched, hear, passed } = await started()
     await hear({ scan: true })
-    await hear({ scan: true })
     listing.answer = () => Promise.resolve([file])
     passed()
     watched.caughtUp('s')
@@ -288,7 +291,7 @@ describe('what is heard while a first pass runs', () => {
   })
   test('nothing heard but the start of the watch: the pass read all of that', async () => {
     const { created, watched, hear, passed } = await started()
-    await hear({ scan: true })
+    await hear({ changes: [] })
     const asked = vi.fn(() => Promise.resolve([file]))
     listing.answer = asked
     passed()
@@ -336,6 +339,7 @@ describe('a rename another program makes', () => {
       },
       ready: () => true,
       changed: () => undefined,
+      hear: hears,
       tell: () => undefined,
     } as unknown as Watching)
     watch.heard({
@@ -406,6 +410,7 @@ describe('a note another program moves', () => {
       },
       ready: () => true,
       changed: () => undefined,
+      hear: hears,
       tell: () => undefined,
     } as unknown as Watching)
     watch.heard({ root: ROOT, scan: false, gone: false, changes })
@@ -513,6 +518,7 @@ describe('a space whose folder is gone', () => {
       },
       ready: () => true,
       changed: () => (on.batches += 1),
+      hear: hears,
       tell: () => undefined,
     } as unknown as Watching)
     const hear = async (news: object) => {
@@ -591,6 +597,7 @@ describe('a space whose folder came back', () => {
       },
       ready: () => ready.now,
       changed: () => (on.batches += 1),
+      hear: hears,
       tell: () => undefined,
     } as unknown as Watching)
     listing.answer = () =>

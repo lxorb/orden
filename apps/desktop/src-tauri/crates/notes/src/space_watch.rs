@@ -184,10 +184,6 @@ pub fn space_watch(app: AppHandle, roots: Vec<String>, news: Channel<News>) -> R
     *running = Some(made);
     Ok(())
 }
-#[tauri::command(async)]
-pub fn space_unwatch(app: AppHandle) {
-    *app.state::<Watching>().lock() = None;
-}
 #[tauri::command]
 pub async fn space_scan(
     app: AppHandle,
