@@ -3393,17 +3393,18 @@ class Workspace {
   }
   async arrived(only?: string) {
     for (const note of this.waiting) {
-      const { path, wants: kind, name } = note
+      const { path, wants: kind } = note
       if (path === null || (only !== undefined && !samePath(path, only))) continue
       await oneWriteAt(path, async (turn) => {
         const read = await this.readAs(kind, path, note.seenIn)
         await turn.write(() => {
-          if (note.path !== path) return
-          if (read.kind === 'text') this.opened.make({ kind, path, name, text: read.text, dirty: false })
+          if (note.path === null || !samePath(note.path, path)) return
+          if (read.kind === 'text')
+            this.opened.make({ kind, path: note.path, name: note.name, text: read.text, dirty: false })
           else if (read.kind === 'gone' && note.waits === 'folder') this.fileWentFrom(note)
         })
       }).catch((error: unknown) => log('error', `arrived: ${path} - ${String(error)}`))
-      if (note.path !== null && note.path !== path) await this.arrived(note.path)
+      if (note.path !== null && !samePath(note.path, path)) await this.arrived(note.path)
     }
   }
   async lookAgain() {
