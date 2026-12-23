@@ -29,12 +29,14 @@ vi.mock('../../platform/src/tauri', () => ({
       if (held === undefined) throw new Error('no such note')
       return held
     }
+    if (command === 'file_there') return disk.has(path)
     if (command === 'write_note') disk.set(path, endings.kept ? keptEndings(disk.get(path), content) : content)
     return ''
   }),
 }))
 vi.mock('../../link-index/src/api', () => ({
   links: {
+    wearing: () => Promise.resolve((path: string) => (disk.get(path) ?? '#').includes('#')),
     noteSaved: (path: string) => void told.push(`saved ${path}`),
   },
 }))
@@ -331,7 +333,9 @@ describe('a tag renamed everywhere', () => {
       [`${SPACE}/a.md`]: 'Plan #work\n',
       [`${SPACE}/b.md`]: 'Nothing tagged\n',
       [`${SPACE}/c.md`]: 'Also #work/q3\n',
+      [`${SPACE}/gone.md`]: '',
     })
+    disk.delete(`${SPACE}/gone.md`)
     for (const name of ['2024', 'a.b', 'a,b', 'a!']) expect(await retagNotes(ws, 'work', name)).toBe(0)
     expect(disk.get(`${SPACE}/a.md`)).toBe('Plan #work\n')
     expect(await retagNotes(ws, 'work', 'job')).toBe(2)
@@ -342,6 +346,7 @@ describe('a tag renamed everywhere', () => {
       `${SPACE}/a.md`,
       `${SPACE}/c.md`,
     ])
+    expect(sent.some((one) => one.path === `${SPACE}/b.md`)).toBe(false)
     expect(ws.undone.stack).toHaveLength(1)
     expect(ws.undone.last?.kind).toBe('replace')
   })

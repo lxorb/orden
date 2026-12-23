@@ -56,6 +56,7 @@ import {
 import { startup } from '../../launch/src/api'
 import type { Hit } from '@orden/scan/search/match'
 import { parseQuery } from '@orden/scan/search/query'
+import { tagUnder } from '@orden/scan/search/tags'
 import { type ScannedNote, scanNote, scanShortcut, type SpaceLinks } from '@orden/scan/note'
 import { elsewhere } from './marks-elsewhere.svelte'
 import { type OpenNote, type SyncFileOp, unawaited, workspaceNotes } from '@orden/contracts'
@@ -352,6 +353,12 @@ class Links {
   }
   private dueReads(root: string | null): Pick<NoteIndex, 'dueReads'> {
     return root !== null && this.vaults.get(root)?.is ? { dueReads: 'deadline' } : {}
+  }
+  async wearing(tag: string): Promise<(path: string) => boolean> {
+    await this.scanned()
+    const held = this.seen.filter((note) => note.tags.some((one) => tagUnder(one, tag)))
+    const keys = new Set(held.map((note) => this.keyOf(note.path)))
+    return (path) => keys.has(this.keyOf(this.relative(path) ?? path))
   }
   private landing: Promise<void> = Promise.resolve()
   private keyOf(path: string): string {
