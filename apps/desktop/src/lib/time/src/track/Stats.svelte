@@ -56,11 +56,6 @@
   const latest = $derived(to > today)
   const minutes = watchedMinutes(() => [from, to])
   const totals = $derived(rangeTotals(time.spans, minutes.list, from, to, now, { untracked }))
-  const rows = $derived(
-    [...totals.slices].sort(
-      (one, other) => Number(one.activity === null) - Number(other.activity === null) || other.ms - one.ms,
-    ),
-  )
   const placed = $derived(
     time.spans.some((one) => !isOwn(one) && one.place !== null && one.start < to && (one.end ?? now) > from),
   )
@@ -134,9 +129,9 @@
 <div class="pie" data-track-total={totals.ms} data-track-untracked-ms={totals.untracked}>
   <Pie slices={totals.slices} ms={totals.ms} tracked={totals.untracked > 0 ? totals.ms - totals.untracked : null} />
 </div>
-{#if rows.length}
+{#if totals.slices.length}
   <ul class="card" aria-label="Activities">
-    {#each rows as row (row.activity)}
+    {#each totals.slices as row (row.activity)}
       {@const activity = row.activity}
       <li>
         {#if activity === null}

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { counted, placesOf } from './counted'
-import { HOUR, piecesIn, totalsOf } from './days'
+import { HOUR, piecesIn } from './days'
 import type { Rule, Span } from './records'
 
 const span = (id: string, start: number, end: number, change: Partial<Span> = {}): Span => ({
@@ -38,8 +38,11 @@ describe('what counts towards an activity', () => {
   })
   test('and time in a space or on a site a rule counts as one', () => {
     const rules = [rule('uni', 'space', 'uni-space'), rule('uni', 'site', 'moodle.ethz.ch')]
-    const pieces = piecesIn(counted(SPANS, rules), 0, 24 * HOUR, 24 * HOUR)
-    expect(totalsOf(pieces)).toEqual([{ activity: 'uni', ms: 3 * HOUR }])
+    expect(counted(SPANS, rules).map((one) => [one.id, one.activity])).toEqual([
+      ['timer', 'uni'],
+      ['space', 'uni'],
+      ['site', 'uni'],
+    ])
   })
 })
 describe('the spaces and sites time was spent in', () => {
@@ -59,11 +62,9 @@ describe('the spaces and sites time was spent in', () => {
         place: 'notes',
         label: 'Notes',
       }),
-      span('tap', 8 * HOUR, 8 * HOUR + 10_000, { source: 'timer', activity: 'lunch' }),
     ]
     const pieces = piecesIn(brief, 0, 24 * HOUR, 24 * HOUR)
     expect(placesOf(pieces, 'space').map((one) => one.key)).toEqual(['uni-space'])
-    expect(totalsOf(pieces.filter((one) => one.span.source === 'timer'))).toEqual([{ activity: 'uni', ms: HOUR }])
   })
 })
 describe('a place recorded by an older version', () => {

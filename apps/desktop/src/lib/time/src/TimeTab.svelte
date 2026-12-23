@@ -1,11 +1,10 @@
 <script lang="ts">
-  import Shapes from 'lucide/dist/esm/icons/shapes.mjs'
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { dayOf, dur, fly, localDate, midnightOf } from '../../platform/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { DateField } from '../../ui-controls/src/api'
-  import { DIVIDER, hang, menu, layer, segmented, tabKeys } from '../../ui-kit/src/api'
+  import { hang, layer, segmented, tabKeys } from '../../ui-kit/src/api'
   import type { TimeTabHeld } from '@orden/contracts'
   import Activities from './Activities.svelte'
   import Blocks from './Blocks.svelte'
@@ -13,6 +12,7 @@
   import { undone } from './edit'
   import { length } from './look'
   import { managing } from './manage.svelte'
+  import { showTimeMenu } from './menu'
   import NowCard from './NowCard.svelte'
   import { rangeTotals } from './schedule'
   import { type Kind, readSpec, writeSpec } from './spec'
@@ -116,13 +116,6 @@
     if (!redo && !shortcuts.pressed('edit.undo', event)) return
     if (undone(redo)) event.preventDefault()
   }
-  function showMenu(event: MouseEvent) {
-    void import('./menu').then(({ trackingMenu }) =>
-      menu.show(event, [{ label: 'Activities', icon: Shapes, run: manage }, DIVIDER, ...trackingMenu()], {
-        title: 'Time tracker',
-      }),
-    )
-  }
   const KINDS = [
     ['day', 'Day'],
     ['week', 'Week'],
@@ -202,7 +195,7 @@
           aria-label="More"
           title="More"
           aria-haspopup="menu"
-          onclick={showMenu}>⋯</button
+          onclick={(event) => showTimeMenu(event, manage)}>⋯</button
         >
       </div>
     </div>

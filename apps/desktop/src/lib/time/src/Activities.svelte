@@ -15,7 +15,7 @@
   import ActivityMark from './ActivityMark.svelte'
   import { lasting } from './days'
   import { lengthIn } from './goals'
-  import { length, tintOf, tintSwatches } from './look'
+  import { goalsOf, tintOf, tintSwatches } from './look'
   import type { Activity, Per } from './records'
   import { time } from './time.svelte'
 
@@ -94,11 +94,6 @@
       { title: activity.name },
     )
   }
-  const goalsOf = (activity: Activity): string => {
-    const day = time.goalFor(activity.id, 'day')
-    const week = time.goalFor(activity.id, 'week')
-    return [day ? `${length(day.ms)} a day` : '', week ? `${length(week.ms)} a week` : ''].filter(Boolean).join(', ')
-  }
   function colour(event: MouseEvent, id: string) {
     const from = event.currentTarget as HTMLElement
     colouring = colouring?.id === id ? null : { id, from }
@@ -145,7 +140,7 @@
         if (event.key === 'Enter') event.currentTarget.blur()
       }}
     />
-    {#if goalsOf(activity)}<span class="orden-row-meta goals">{goalsOf(activity)}</span>{/if}
+    {#if goalsOf(activity.id)}<span class="orden-row-meta goals">{goalsOf(activity.id)}</span>{/if}
     {#if activity.archived}
       <button type="button" class="orden-chip" onclick={() => time.changeActivity(activity.id, { archived: false })}
         >Unarchive</button

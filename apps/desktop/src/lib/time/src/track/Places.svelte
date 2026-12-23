@@ -1,55 +1,19 @@
 <script lang="ts">
-  import CircleOff from 'lucide/dist/esm/icons/circle-off.mjs'
   import { EmptyState, PhonePage } from '../../../phone-kit/src/api'
-  import { menu, segmented } from '../../../ui-kit/src/api'
+  import { segmented } from '../../../ui-kit/src/api'
   import ActivityMark from '../ActivityMark.svelte'
-  import type { Place } from '../counted'
-  import { within } from '../lanes'
-  import { length, placeTint, tintOf } from '../look'
+  import { placesIn } from '../lanes'
+  import { length, placeTint } from '../look'
+  import { countAs } from '../menu'
   import { appName } from '../places'
   import type { Lane } from '../records'
   import { time } from '../time.svelte'
-  import { watchedMinutes } from '../watched.svelte'
 
   const { span, now, onback }: { span: { from: number; to: number }; now: number; onback: () => void } = $props()
-  const LANES: readonly [Lane, string][] = [
-    ['space', 'Spaces'],
-    ['site', 'Websites'],
-    ['tab', 'Tabs'],
-    ['app', 'Apps'],
-  ]
-  const minutes = watchedMinutes(() => [span.from, span.to])
-  const found = $derived(within(time.spans, minutes.list, span.from, span.to, now))
-  const groups = $derived(
-    LANES.map(([lane, label]) => ({ lane, label, list: found.places[lane] })).filter((one) => one.list.length),
-  )
+  const groups = $derived(placesIn(time.spans, span.from, span.to, now).filter((one) => one.list.length))
   let picked = $state<Lane | null>(null)
   const group = $derived(groups.find((one) => one.lane === picked) ?? groups[0])
   const most = $derived(group?.list[0]?.ms ?? 1)
-  function countAs(event: MouseEvent, lane: Lane, place: Place) {
-    const was = time.ruleFor(lane, place.key)?.activity ?? null
-    menu.show(
-      event,
-      [
-        ...time.activities
-          .filter((one) => !one.archived || one.id === was)
-          .map((one) => ({
-            label: one.name,
-            dot: tintOf(one.id),
-            checked: one.id === was,
-            run: () => time.countAs(lane, place.key, one.id),
-          })),
-        null,
-        {
-          label: 'No activity',
-          icon: CircleOff,
-          checked: was === null,
-          run: () => time.countAs(lane, place.key, null),
-        },
-      ],
-      { title: `Count as: ${place.name}` },
-    )
-  }
 </script>
 
 <div class="places" data-track-places-page>
@@ -82,7 +46,7 @@
               style:--tint={placeTint(place.key)}
               style:--part={place.ms / most}
               data-track-place={place.key}
-              onclick={(event) => countAs(event, group.lane, place)}
+              onclick={(event) => countAs(event, place)}
             >
               <span class="mark" aria-hidden="true"></span>
               <span class="orden-row-label name" dir="auto">{named}</span>

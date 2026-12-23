@@ -3,19 +3,13 @@
   import ActivityMark from './ActivityMark.svelte'
   import { isOwn } from './counted'
   import { atClock, HOUR, piecesIn } from './days'
+  import { NAMED_LANES } from './lanes'
   import { clock, length, nameOf, placeTint, tintOf } from './look'
   import type { Minute } from './minutes'
-  import type { Lane } from './records'
   import { barsOf, levelsOf, slotsFor } from './slots'
   import { time } from './time.svelte'
 
   const { from, to, minutes, now }: { from: number; to: number; minutes: readonly Minute[]; now: number } = $props()
-  const LANES: readonly [Lane, string][] = [
-    ['space', 'Spaces'],
-    ['site', 'Websites'],
-    ['tab', 'Tabs'],
-    ['app', 'Apps'],
-  ]
   let width = $state(0)
   const whole = $derived(to - from)
   const slots = $derived(slotsFor(width))
@@ -24,7 +18,7 @@
   const pixels = (ms: number) => (ms / whole) * width
   const blocks = $derived(piecesIn(time.spans, from, to, now, isOwn))
   const rows = $derived(
-    LANES.map(([lane, label]) => ({ lane, label, bars: barsOf(time.spans, lane, from, to, slots, now) })),
+    NAMED_LANES.map((one) => ({ ...one, bars: barsOf(time.spans, one.lane, from, to, slots, now) })),
   )
   const levels = $derived(levelsOf(minutes, from, to, slots))
   const nowShown = $derived(from <= now && now < to)

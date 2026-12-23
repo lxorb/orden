@@ -4,6 +4,7 @@
   import { arrive, longPress } from '../../../ui-kit/src/api'
   import ActivityFind from '../ActivityFind.svelte'
   import ActivityMark from '../ActivityMark.svelte'
+  import { isOwn } from '../counted'
   import { daysAfter, piecesIn, ticking as tickingText } from '../days'
   import { clock, length, nameOf, tintOf } from '../look'
   import { rangeTotals } from '../schedule'
@@ -20,9 +21,11 @@
   const tomorrow = $derived(daysAfter(today, 1))
   const running = $derived(time.running[0] ?? null)
   const tiles = $derived(time.activities.filter((one) => !one.archived).slice(0, MOST_TILES))
-  const mine = (span: { activity: string | null; source: string }) =>
-    span.activity !== null && (span.source === 'manual' || span.source === 'timer')
-  const pieces = $derived(piecesIn(time.spans, today, tomorrow, now, mine).filter((one) => one.to > one.from))
+  const pieces = $derived(
+    piecesIn(time.spans, today, tomorrow, now, (one) => one.activity !== null && isOwn(one)).filter(
+      (one) => one.to > one.from,
+    ),
+  )
   const recent = $derived(pieces.slice(-MOST_RECENT).reverse())
   const first = $derived(pieces.reduce((least, one) => Math.min(least, one.from), now))
   const whole = $derived(Math.max(now - first, 1))

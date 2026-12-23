@@ -19,6 +19,13 @@ export function tintSwatches(): SwatchOption[] {
 export const placeTint = (key: string): string => accentFor(key, theme.current)
 export const nameOf = (activity: string | null, none: string): string => time.activity(activity)?.name ?? none
 export const clock = (at: number): string => localDate(at, { hour: 'numeric', minute: '2-digit' })
+export const goalsOf = (activity: string): string =>
+  (['day', 'week'] as const)
+    .flatMap((per) => {
+      const goal = time.goalFor(activity, per)
+      return goal ? [`${length(goal.ms)} a ${per}`] : []
+    })
+    .join(', ')
 const units = new Map<string, [Intl.NumberFormat, Intl.NumberFormat]>()
 function unitsFor(language: string): [Intl.NumberFormat, Intl.NumberFormat] {
   const held = units.get(language)

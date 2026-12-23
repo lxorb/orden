@@ -3,7 +3,7 @@
   import { accentIdFor } from '../../../theme/src/api'
   import { longPress, prompt, Reorder, viewport } from '../../../ui-kit/src/api'
   import ActivityMark from '../ActivityMark.svelte'
-  import { length } from '../look'
+  import { goalsOf } from '../look'
   import type { Activity } from '../records'
   import { time } from '../time.svelte'
   import { activityMenu } from './activity-menu'
@@ -13,11 +13,6 @@
   const live = $derived(time.activities.filter((one) => !one.archived))
   const archived = $derived(time.activities.filter((one) => one.archived))
   const reorder = new Reorder((id, to) => time.moveActivity(id, to))
-  function goalsOf(activity: Activity): string {
-    const day = time.goalFor(activity.id, 'day')
-    const week = time.goalFor(activity.id, 'week')
-    return [day ? `${length(day.ms)} a day` : '', week ? `${length(week.ms)} a week` : ''].filter(Boolean).join(', ')
-  }
   async function add() {
     const said = await prompt.ask({ title: 'New activity', placeholder: 'Name', confirmLabel: 'Add' })
     const name = said?.trim()
@@ -47,7 +42,7 @@
     <span class="tile" class:gone={activity.archived}><ActivityMark activity={activity.id} size={20} /></span>
     <span class="words">
       <span class="name" dir="auto">{activity.name}</span>
-      {#if goalsOf(activity)}<span class="goals">{goalsOf(activity)}</span>{/if}
+      {#if goalsOf(activity.id)}<span class="goals">{goalsOf(activity.id)}</span>{/if}
     </span>
     <svg class="next" viewBox="0 0 13 13" aria-hidden="true"><path d={NEXT_MARK} /></svg>
   </button>

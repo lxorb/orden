@@ -1,7 +1,6 @@
 <script lang="ts">
-  import Shapes from 'lucide/dist/esm/icons/shapes.mjs'
   import { midnightOf } from '../../platform/src/api'
-  import { DIVIDER, menu, scrollbar } from '../../ui-kit/src/api'
+  import { scrollbar } from '../../ui-kit/src/api'
   import ActivityFind from './ActivityFind.svelte'
   import ActivityLayer from './ActivityLayer.svelte'
   import ActivityMark from './ActivityMark.svelte'
@@ -10,6 +9,7 @@
   import { daysAfter, ticking as tickingText } from './days'
   import { clock, length, nameOf, tintOf } from './look'
   import { managing } from './manage.svelte'
+  import { showTimeMenu } from './menu'
   import { openTime } from './open'
   import { rangeTotals } from './schedule'
   import './start.svelte'
@@ -30,13 +30,6 @@
   const manage = () => managing.open(me)
   let switching = $state<HTMLElement | null>(null)
   let nameButton = $state<HTMLElement | null>(null)
-  function showMenu(event: MouseEvent) {
-    void import('./menu').then(({ trackingMenu }) =>
-      menu.show(event, [{ label: 'Activities', icon: Shapes, run: manage }, DIVIDER, ...trackingMenu()], {
-        title: 'Time tracker',
-      }),
-    )
-  }
 </script>
 
 <div class="time" data-time-panel>
@@ -48,7 +41,7 @@
       aria-label="More"
       title="More"
       aria-haspopup="menu"
-      onclick={showMenu}>⋯</button
+      onclick={(event) => showTimeMenu(event, manage)}>⋯</button
     >
   </div>
 

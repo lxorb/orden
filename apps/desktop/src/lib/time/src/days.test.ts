@@ -13,7 +13,6 @@ import {
   startOf,
   stepped,
   ticking,
-  totalsOf,
   wholeOf,
 } from './days'
 import type { Span } from './records'
@@ -87,23 +86,18 @@ describe('the time spans add up to', () => {
     const running = span('a', at(5, 9), null)
     expect(piecesIn([running], at(5, 0), at(6, 0), at(5, 9))).toHaveLength(1)
   })
-  test('overlapping spans of one activity count once, of two activities each', () => {
+  test('overlapping spans count once', () => {
     const spans = [
       span('a', at(5, 9), at(5, 11)),
       span('b', at(5, 10), at(5, 12)),
       span('c', at(5, 10), at(5, 11), 'sport'),
     ]
     const pieces = piecesIn(spans, at(5, 0), at(6, 0), at(6, 0))
-    expect(totalsOf(pieces)).toEqual([
-      { activity: 'uni', ms: 3 * HOUR },
-      { activity: 'sport', ms: HOUR },
-    ])
     expect(wholeOf(pieces)).toBe(3 * HOUR)
   })
   test('leaves out what is outside the range', () => {
     const pieces = piecesIn([span('a', at(3, 9), at(3, 10))], at(5, 0), at(6, 0), at(6, 0))
     expect(pieces).toEqual([])
-    expect(totalsOf(pieces)).toEqual([])
   })
   test('is written as hours and minutes, and a timer with seconds', () => {
     expect(lasting(0)).toBe('0:00')

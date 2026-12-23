@@ -8,14 +8,14 @@ import {
   resizeBlock,
   rangeTotals,
   setActivity,
-  type Span,
   splitBlock,
   notSet,
   takesTime,
   type Write,
-} from '../src/api'
+} from '../src/schedule'
 import type { TimeDisk } from '../src/disk'
 import { memoryDisk as memory } from '../src/fake-server'
+import type { Span } from '../src/records'
 import { TimeStore } from '../src/store.svelte'
 
 const M = 60_000

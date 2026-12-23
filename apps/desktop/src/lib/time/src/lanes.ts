@@ -1,37 +1,24 @@
-import { type Place, isOwn, placesOf } from './counted'
-import { HOUR, MINUTE, piecesIn, type Total, totalsOf, wholeOf } from './days'
+import { type Place, placesOf } from './counted'
+import { HOUR, piecesIn } from './days'
 import type { Minute } from './minutes'
-import { type Lane, LANES, type Span } from './records'
+import type { Lane, Span } from './records'
 
+export const NAMED_LANES: readonly { lane: Lane; label: string }[] = [
+  { lane: 'space', label: 'Spaces' },
+  { lane: 'site', label: 'Websites' },
+  { lane: 'tab', label: 'Tabs' },
+  { lane: 'app', label: 'Apps' },
+]
 export const activeIn = (minutes: readonly Minute[], from: number, to: number): number =>
   minutes.reduce((sum, one) => (one.at >= from && one.at < to ? sum + one.active * 1000 : sum), 0)
-export interface Within {
-  said: Total[]
-  saidMs: number
-  active: number
-  locked: number
-  watched: number
-  places: Record<Lane, Place[]>
-}
-export function within(
+export function placesIn(
   spans: readonly Span[],
-  minutes: readonly Minute[],
   from: number,
   to: number,
   now: number,
-): Within {
-  const said = piecesIn(spans, from, to, now, isOwn)
-  const seen = piecesIn(spans, from, to, now, (span) => !isOwn(span))
-  const inside = minutes.filter((one) => one.at >= from && one.at < to)
-  const places = Object.fromEntries(LANES.map((lane) => [lane, placesOf(seen, lane)])) as Record<Lane, Place[]>
-  return {
-    said: totalsOf(said),
-    saidMs: wholeOf(said),
-    active: activeIn(inside, from, to),
-    locked: inside.filter((one) => one.locked === true || one.lid === false).length * MINUTE,
-    watched: inside.length * MINUTE,
-    places,
-  }
+): { lane: Lane; label: string; list: Place[] }[] {
+  const pieces = piecesIn(spans, from, to, now)
+  return NAMED_LANES.map((one) => ({ ...one, list: placesOf(pieces, one.lane) }))
 }
 export function hoursShown(
   from: number,
@@ -45,33 +32,4 @@ export function hoursShown(
   const start = Math.max(from, from + Math.floor((early - from) / HOUR) * HOUR)
   const end = Math.min(to, from + Math.ceil((late - from) / HOUR) * HOUR)
   return [start, Math.max(end, start + HOUR)]
-}
-export interface Stacked<T> {
-  item: T
-  row: number
-  rows: number
-}
-export function stacked<T extends { from: number; to: number }>(items: readonly T[]): Stacked<T>[] {
-  const sorted = [...items].sort((one, other) => one.from - other.from || other.to - one.to)
-  const out: Stacked<T>[] = []
-  let cluster: Stacked<T>[] = []
-  let ends: number[] = []
-  let reach = -Infinity
-  const close = () => {
-    for (const one of cluster) one.rows = ends.length
-    cluster = []
-    ends = []
-  }
-  for (const item of sorted) {
-    if (item.from >= reach) close()
-    let row = ends.findIndex((end) => end <= item.from)
-    if (row === -1) row = ends.push(item.to) - 1
-    else ends[row] = item.to
-    const placed = { item, row, rows: 1 }
-    cluster.push(placed)
-    out.push(placed)
-    reach = Math.max(reach, item.to)
-  }
-  close()
-  return out
 }

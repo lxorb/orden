@@ -1,12 +1,10 @@
 <script lang="ts">
-  import CircleOff from 'lucide/dist/esm/icons/circle-off.mjs'
   import { layer, segmented, held, Unloaded } from '../../ui-kit/src/api'
-  import { menu } from '../../ui-kit/src/api'
   import ActivityMark from './ActivityMark.svelte'
   import { sensesDevice } from './machine'
-  import type { Place } from './counted'
-  import { activeIn, within } from './lanes'
+  import { activeIn, placesIn } from './lanes'
   import { length, nameOf, placeTint, tintOf } from './look'
+  import { countAs } from './menu'
   import type { Minute } from './minutes'
   import Pie from './Pie.svelte'
   import { percent } from './percent.svelte'
@@ -33,12 +31,6 @@
     per: Per | null
     wide?: boolean
   } = $props()
-  const LANES: readonly [Lane, string][] = [
-    ['space', 'Spaces'],
-    ['site', 'Websites'],
-    ['tab', 'Tabs'],
-    ['app', 'Apps'],
-  ]
   const TOP = 5
   let lane = $state<Lane>('space')
   let lit = $state<string | null>(null)
@@ -60,35 +52,9 @@
   )
   let all = $state<Lane | null>(null)
   const active = $derived(activeIn(minutes, from, to))
-  const found = $derived(within(time.spans, minutes, from, to, now))
-  const groups = $derived(LANES.map(([key, label]) => ({ lane: key, label, list: found.places[key] })))
+  const groups = $derived(placesIn(time.spans, from, to, now))
   const part = (ms: number, of: number) => `${of > 0 ? Math.round((ms / of) * 100) : 0}%`
   const goalOf = (activity: string | null) => (activity === null || per === null ? null : time.goalFor(activity, per))
-  function countAs(event: MouseEvent, kind: Lane, place: Place) {
-    event.preventDefault()
-    const was = time.ruleFor(kind, place.key)?.activity ?? null
-    menu.show(
-      event,
-      [
-        ...time.activities
-          .filter((one) => !one.archived || one.id === was)
-          .map((one) => ({
-            label: one.name,
-            dot: tintOf(one.id),
-            checked: one.id === was,
-            run: () => time.countAs(kind, place.key, one.id),
-          })),
-        null,
-        {
-          label: 'No activity',
-          icon: CircleOff,
-          checked: was === null,
-          run: () => time.countAs(kind, place.key, null),
-        },
-      ],
-      { title: `Count as: ${place.name}` },
-    )
-  }
   const deviceCard = held(() => import('./DeviceCard.svelte'))
 </script>
 
@@ -187,8 +153,8 @@
                 style:--tint={placeTint(place.key)}
                 style:--part={place.ms / most}
                 title="Count as"
-                onclick={(event) => countAs(event, group.lane, place)}
-                oncontextmenu={(event) => countAs(event, group.lane, place)}
+                onclick={(event) => countAs(event, place)}
+                oncontextmenu={(event) => countAs(event, place)}
               >
                 <PlaceIcon lane={group.lane} place={place.key} name={place.name} />
                 <span class="orden-row-label named">

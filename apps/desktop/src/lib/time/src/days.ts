@@ -11,10 +11,6 @@ export interface Piece {
   from: number
   to: number
 }
-export interface Total {
-  activity: string | null
-  ms: number
-}
 export function daysAfter(day: number, count: number): number {
   const date = new Date(day)
   date.setDate(date.getDate() + count)
@@ -105,7 +101,7 @@ export function piecesIn(
   }
   return out.sort((one, other) => one.from - other.from)
 }
-function covered(pieces: readonly Piece[]): number {
+export function wholeOf(pieces: readonly Piece[]): number {
   const sorted = [...pieces].sort((one, other) => one.from - other.from)
   let ms = 0
   let reach = -Infinity
@@ -116,19 +112,6 @@ function covered(pieces: readonly Piece[]): number {
   }
   return ms
 }
-export function totalsOf(pieces: readonly Piece[]): Total[] {
-  const by = new Map<string | null, Piece[]>()
-  for (const piece of pieces) {
-    const list = by.get(piece.span.activity) ?? []
-    list.push(piece)
-    by.set(piece.span.activity, list)
-  }
-  return [...by]
-    .map(([activity, list]) => ({ activity, ms: covered(list) }))
-    .filter((one) => counts(one.ms))
-    .sort((one, other) => other.ms - one.ms)
-}
-export const wholeOf = (pieces: readonly Piece[]): number => covered(pieces)
 export function lasting(ms: number): string {
   const minutes = Math.floor(Math.max(0, ms) / MINUTE)
   return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`
