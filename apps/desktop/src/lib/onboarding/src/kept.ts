@@ -1,9 +1,8 @@
-import { amend, isRecord, isString, stored } from '../../platform/src/api'
+import { amend, isRecord, stored } from '../../platform/src/api'
 import type { Answers, Step } from './flow'
 import { isStep, STEPS } from './flow'
 import { PROGRESS_KEY } from './gate.svelte'
 
-const REQUESTS_KEY = 'orden:setup-requests'
 const HEARD_KEY = 'orden:setup-heard'
 export interface Progress {
   step: Step
@@ -37,16 +36,9 @@ export function waitForAccount(): void {
 export function keepProgress(progress: Progress): void {
   amend(PROGRESS_KEY, () => progress)
 }
-const requested = (kept: unknown): string[] => (Array.isArray(kept) ? kept.filter(isString) : [])
-export function hasRequested(key: string): boolean {
-  return requested(stored(REQUESTS_KEY)).includes(key)
-}
-export function request(key: string): void {
-  if (!hasRequested(key)) amend(REQUESTS_KEY, (was) => [...requested(was()), key])
-}
 export function heardBefore(): boolean {
   return stored(HEARD_KEY) !== null
 }
-export function keepHeard(answer: { id: string; said: string } | null): void {
-  amend(HEARD_KEY, () => answer)
+export function keepHeard(): void {
+  amend(HEARD_KEY, () => true)
 }

@@ -5,8 +5,6 @@
   import { setup } from './setup-state.svelte'
 
   let picked = $state<Heard | null>(null)
-  let where = $state('')
-  let field = $state<HTMLInputElement>()
   const DOTS = 'M6 12h.01M12 12h.01M18 12h.01'
   const ICONS: Record<Exclude<Heard, 'other'>, string> = {
     ai: 'M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9zM18.5 15l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z',
@@ -15,12 +13,8 @@
     search: 'M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13M16 16l4.5 4.5',
     social: 'M4 5.5h16v10H9l-5 4z',
   }
-  function pick(id: Heard) {
-    picked = id
-    if (id === 'other') setTimeout(() => field?.focus({ preventScroll: true }), 200)
-  }
   function done() {
-    if (picked) keepHeard({ id: picked, said: picked === 'other' ? where.trim() : '' })
+    keepHeard()
     setup.next('heard')
   }
 </script>
@@ -37,7 +31,7 @@
         type="button"
         role="radio"
         aria-checked={picked === one.id}
-        onclick={() => pick(one.id)}
+        onclick={() => (picked = one.id)}
       >
         <span class="ico" class:dots={one.id === 'other'}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d={one.id === 'other' ? DOTS : ICONS[one.id]} /></svg>
@@ -47,9 +41,6 @@
       </button>
     {/each}
   </div>
-  {#if picked === 'other'}
-    <input bind:this={field} bind:value={where} class="field" type="text" placeholder="Where?" aria-label="Where?" />
-  {/if}
 </Screen>
 
 <style>
@@ -120,16 +111,5 @@
   .reason[aria-checked='true'] .check {
     opacity: 1;
     transform: none;
-  }
-  .field {
-    width: 100%;
-    height: 50px;
-    border-radius: 12px;
-    border: 1px solid var(--line-strong);
-    background: var(--card);
-    padding: 0 16px;
-    font: inherit;
-    font-size: 16px;
-    color: var(--text);
   }
 </style>

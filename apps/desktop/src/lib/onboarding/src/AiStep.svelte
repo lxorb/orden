@@ -2,7 +2,7 @@
   import { type LocalPlans, localCli } from '../../ai-providers/src/api'
   import { type Compatible, MORE_AI, type Plan, PLANS } from './catalog'
   import { type Connecting, connectCompatible, connectKey, failed, signInKind, signInWith } from './connect'
-  import { keyKindOf, type KeyedKind, matching, offersApiKey, requestKey, typedName } from './flow'
+  import { keyKindOf, type KeyedKind, matching, offersApiKey, typedName } from './flow'
   import Logo from './Logo.svelte'
   import RequestRow from './RequestRow.svelte'
   import Screen from './Screen.svelte'
@@ -137,11 +137,11 @@
               {@render button(one.id, 'Connect', () => connect(one))}
             </div>
           {:else}
-            <RequestRow name={one.name} icon={one.icon} colour={one.colour} asked={requestKey('ai', one.name)} />
+            <RequestRow name={one.name} icon={one.icon} colour={one.colour} />
           {/if}
         {/each}
         {#if nothing}
-          <RequestRow name={typedName(query)} asked={requestKey('ai', query)} />
+          <RequestRow name={typedName(query)} />
         {/if}
       </div>
     </div>
