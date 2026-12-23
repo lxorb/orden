@@ -171,6 +171,16 @@ describe('a chat’s window', () => {
     expect(view.messages).toHaveLength(201)
     expect(view.messages[99]?.body).toBe('mended')
   })
+  test('asks the account for no more once it is closed', async () => {
+    const account = new Account()
+    said(account, 1200)
+    const { view } = await opened(account)
+    const asked = vi.spyOn(account, 'stateBefore')
+    const jumping = view.jump('nobody')
+    view.close()
+    expect(await jumping).toBeNull()
+    expect(asked.mock.calls.length).toBeLessThan(2)
+  })
   test.each(['older', 'newer'] as const)('%s ones read before a jump to the end are left out', async (way) => {
     const account = new Account()
     said(account, 900)
