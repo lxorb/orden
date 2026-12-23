@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { QUOTA } from '../src/sync-server/src/storage'
-import { call, joined, type RpcView, signIn, testEnv, type TestEnv } from './harness'
+import { call, type RpcView, signIn, testEnv, type TestEnv } from './harness'
 
 let env: TestEnv
 let token: string
@@ -18,7 +18,7 @@ async function newSpace(owner: string, name: string): Promise<string> {
 async function strangersSpace(email: string, name: string): Promise<{ token: string; space: string }> {
   const stranger = await signIn(env, email)
   const theirs = await newSpace(stranger, name)
-  await joined(env, stranger, theirs, 'a@b.dev', 'write', { as: token })
+  await call(env, `/v1/spaces/${theirs}/share/invite`, { token: stranger, body: { email: 'a@b.dev', role: 'write' } })
   return { token: stranger, space: theirs }
 }
 async function addNotes(notes: Record<string, string>): Promise<void> {

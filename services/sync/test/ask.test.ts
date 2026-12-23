@@ -65,7 +65,7 @@ describe('the key of an account', () => {
   })
   test('is refused when it is no key, and where the server has no secret to seal it with', async () => {
     for (const wrong of ['', 'sk-short', `${KEY} ${KEY}`]) expect((await put(wrong)).status, wrong).toBe(400)
-    env.OPENAI_KEY_SECRET = undefined
+    delete env.OPENAI_KEY_SECRET
     const answer = await put(KEY)
     expect([answer.status, answer.json.error]).toEqual([503, 'this server cannot keep a key yet'])
     expect(stored().key).toBeNull()
