@@ -24,6 +24,15 @@ class Tasks {
     this.told?.(made.thread)
     return made
   }
+  async during<T>(task: Omit<Task, 'id' | 'started' | 'stop'>, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    const stopper = new AbortController()
+    const { id } = this.add({ ...task, stop: () => stopper.abort() })
+    try {
+      return await work(stopper.signal)
+    } finally {
+      this.done(id)
+    }
+  }
   done(id: string): void {
     const ending = this.list.find((one) => one.id === id)
     this.list = this.list.filter((one) => one.id !== id)

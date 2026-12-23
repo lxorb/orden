@@ -1,4 +1,5 @@
 import type { Thread } from '../../../ai-providers/src/api'
+import { textOf } from '../chat/transcript'
 import { fatal } from './goal'
 import type { Ended } from './types'
 
@@ -34,9 +35,6 @@ export function nextIn(answer: string): number | 'done' | null {
   if (said === 'done' || said === 'stop') return 'done'
   return intervalIn(said)
 }
-export function answerOf(ended: Ended): string {
-  return ended.turn?.parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join('') ?? ''
-}
 export function loopPrompt(asked: LoopAsk, thread: Pick<Thread, 'turns'> | null): string {
   if (asked.prompt) return asked.prompt
   const said = (thread?.turns ?? []).filter((turn) => turn.role === 'you' && turn.draft?.text)
@@ -60,7 +58,7 @@ export async function runLoop(asked: LoopAsk, prompt: string, road: LoopRoad, si
     }
     let wait = asked.every
     if (wait === null) {
-      const next = nextIn(answerOf(ended))
+      const next = nextIn(textOf(ended.turn?.parts))
       if (next === 'done') {
         road.ended('')
         return

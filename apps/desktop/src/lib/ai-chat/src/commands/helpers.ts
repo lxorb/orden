@@ -5,8 +5,8 @@ import { workspace } from '../../../workspace/src/api'
 import { branchThread, newThread } from '../chat/threads'
 import { helpers } from '../helpers/helpers.svelte'
 import type { Mode, Thread } from '../../../ai-providers/src/api'
+import { textOf } from '../chat/transcript'
 import type { Host } from './host'
-import { answerOf } from './loop'
 import { tasks, type TaskKind } from './tasks.svelte'
 import type { Ended } from './types'
 
@@ -25,37 +25,34 @@ function helperOf(parent: Thread, title: string, copy: boolean, mode?: Mode, own
   else made.parent = parent.id
   return made
 }
-async function run(
+async function helped(
   host: Host,
   parent: Thread,
   helper: Thread,
-  kind: TaskKind,
   text: string,
-  label = text,
+  signal: AbortSignal,
 ): Promise<Ended | null> {
-  const stopper = new AbortController()
-  const task = tasks.add({
-    thread: parent.id,
-    kind,
-    label,
-    helper: helper.id,
-    stop: () => stopper.abort(),
-  })
   helpers.startedUnder(parent, helper)
   host.adopt(helper)
   try {
-    return await host.turn(helper, text, { signal: stopper.signal })
+    return await host.turn(helper, text, { signal })
   } catch {
     return null
   } finally {
-    tasks.done(task.id)
     helpers.endedUnder(helper)
   }
 }
-function answered(task: string, ended: Ended | null): string {
-  const words = ended ? answerOf(ended).trim() : ''
+const run = (host: Host, parent: Thread, helper: Thread, kind: TaskKind, text: string, label = text) =>
+  tasks.during({ thread: parent.id, kind, label, helper: helper.id }, (signal) =>
+    helped(host, parent, helper, text, signal),
+  )
+async function told(host: Host, parent: Thread, helper: Thread, kind: TaskKind, text: string, label = text) {
+  host.touched(parent)
+  const ended = await run(host, parent, helper, kind, text, label)
   const failed = !ended || ended.stop === 'error'
-  return `↳ ${task}\n\n${failed ? (ended?.error ?? 'The model did not answer.') : words}`
+  const words = failed ? (ended?.error ?? 'The model did not answer.') : textOf(ended.turn?.parts).trim()
+  if (ended?.stop === 'stopped') host.line(parent, '', 'stopped', [helper.id])
+  else host.line(parent, `↳ ${label}\n\n${words}`, undefined, [helper.id])
 }
 export function fork(host: Host, parent: Thread, prompt: string): void {
   const copy = helperOf(parent, parent.title, true, undefined, true)
@@ -64,11 +61,7 @@ export function fork(host: Host, parent: Thread, prompt: string): void {
   else host.adopt(copy)
 }
 export async function subtask(host: Host, parent: Thread, task: string): Promise<void> {
-  const copy = helperOf(parent, task.slice(0, 80), true)
-  host.touched(parent)
-  const ended = await run(host, parent, copy, 'subtask', task)
-  if (ended?.stop === 'stopped') host.line(parent, '', 'stopped', [copy.id])
-  else host.line(parent, answered(task, ended), undefined, [copy.id])
+  await told(host, parent, helperOf(parent, task.slice(0, 80), true), 'subtask', task)
 }
 const TAG_WORD = new RegExp(String.raw`^#${TAG_NAME}$`, 'u')
 export function batchTargets(instruction: string): { folders: string[]; tags: string[] } {
@@ -125,38 +118,23 @@ export async function batch(host: Host, parent: Thread, instruction: string): Pr
     return
   }
   const { notes, unfinished } = await batchNotes(root, targets)
-  const stopper = new AbortController()
-  const task = tasks.add({
-    thread: parent.id,
-    kind: 'batch',
-    label: instruction,
-    stop: () => stopper.abort(),
-  })
   let done = 0
   let next = 0
   const started: string[] = []
-  const one = async (): Promise<void> => {
-    while (next < notes.length && !stopper.signal.aborted) {
-      const path = notes[next++] ?? ''
-      const helper = helperOf(parent, `${instruction.slice(0, 60)}, ${linkOf(path, root)}`, false, parent.mode)
+  const one = async (signal: AbortSignal): Promise<void> => {
+    while (next < notes.length && !signal.aborted) {
+      const link = linkOf(notes[next++] ?? '', root)
+      const helper = helperOf(parent, `${instruction.slice(0, 60)}, ${link}`, false, parent.mode)
       started.push(helper.id)
-      helpers.startedUnder(parent, helper)
-      host.adopt(helper)
-      const ended = await host
-        .turn(helper, `${instruction}\n\nWork on this one note only: [[${linkOf(path, root)}]]`, {
-          signal: stopper.signal,
-        })
-        .catch(() => null)
-      helpers.endedUnder(helper)
+      const text = `${instruction}\n\nWork on this one note only: [[${link}]]`
+      const ended = await helped(host, parent, helper, text, signal)
       if (ended && ended.stop !== 'error' && ended.stop !== 'stopped') done++
     }
   }
   host.touched(parent)
-  try {
-    await Promise.all(Array.from({ length: Math.min(AT_ONCE, notes.length) }, one))
-  } finally {
-    tasks.done(task.id)
-  }
+  await tasks.during({ thread: parent.id, kind: 'batch', label: instruction }, (signal) =>
+    Promise.all(Array.from({ length: Math.min(AT_ONCE, notes.length) }, () => one(signal))),
+  )
   const said = [`↳ ${instruction}`, `✓ ${done}/${notes.length}`, ...(unfinished === null ? [] : [unfinished])]
   host.line(parent, said.join('\n\n'), undefined, started)
 }
@@ -171,8 +149,5 @@ export function researchPrompt(question: string): string {
 }
 export async function research(host: Host, parent: Thread, question: string): Promise<void> {
   const helper = helperOf(parent, question.slice(0, 80), false, parent.mode)
-  host.touched(parent)
-  const ended = await run(host, parent, helper, 'research', researchPrompt(question), question)
-  if (ended?.stop === 'stopped') host.line(parent, '', 'stopped', [helper.id])
-  else host.line(parent, answered(question, ended), undefined, [helper.id])
+  await told(host, parent, helper, 'research', researchPrompt(question), question)
 }

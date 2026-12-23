@@ -1,6 +1,6 @@
 import { settingsWindow } from '@orden/contracts'
 import { isEffort } from '../chat/effort'
-import { type Effort, type Thread, noMoreThan } from '../../../ai-providers/src/api'
+import { type Effort, type Mode, type Thread, noMoreThan } from '../../../ai-providers/src/api'
 import { sign, doctor, status, usage } from './account'
 import { availability } from './available'
 import { catchup, reply } from './chats'
@@ -46,6 +46,18 @@ function onOff(args: string): boolean | undefined {
   return word === 'on' ? true : word === 'off' ? false : undefined
 }
 type Run = (context: CommandContext, host: Host) => void | Promise<void>
+function inMode(mode: Mode): Run {
+  return ({ args, panel }) => {
+    panel.setMode(mode)
+    if (args) panel.send(args)
+  }
+}
+function given(run: (host: Host, thread: Thread, args: string) => Promise<void>): Run {
+  return async (context, host) => {
+    const thread = threadOf(context)
+    if (context.args) await run(host, thread, context.args)
+  }
+}
 const RUNS: Record<string, Run> = {
   new: async ({ args, panel }) => {
     panel.newThread()
@@ -99,42 +111,21 @@ const RUNS: Record<string, Run> = {
   effort: ({ args, panel }) => panel.setEffort(effortIn(args)),
   fast: ({ args, panel }) => panel.setFast(onOff(args)),
   'output-style': (context, host) => outputStyle(host, threadOf(context), context.args),
-  approve: ({ args, panel }) => {
-    panel.setMode('approve')
-    if (args) panel.send(args)
-  },
-  plan: ({ args, panel }) => {
-    panel.setMode('plan')
-    if (args) panel.send(args)
-  },
-  auto: ({ args, panel }) => {
-    panel.setMode('auto')
-    if (args) panel.send(args)
-  },
-  full: ({ args, panel }) => {
-    panel.setMode('full')
-    if (args) panel.send(args)
-  },
+  approve: inMode('approve'),
+  plan: inMode('plan'),
+  auto: inMode('auto'),
+  full: inMode('full'),
   agents: (context, host) => agents(host, threadOf(context), context.args),
   permissions: () => settingsWindow().show('agents'),
   goal: (context, host) => goal(host, threadOf(context), context.args),
   loop: (context, host) => loop(host, threadOf(context), context.args),
-  subtask: async (context, host) => {
-    const thread = threadOf(context)
-    if (context.args) await subtask(host, thread, context.args)
-  },
+  subtask: given(subtask),
   bg: ({ args, panel }) => {
     if (args) panel.send(args)
     panel.newThread()
   },
-  batch: async (context, host) => {
-    const thread = threadOf(context)
-    if (context.args) await batch(host, thread, context.args)
-  },
-  'deep-research': async (context, host) => {
-    const thread = threadOf(context)
-    if (context.args) await research(host, thread, context.args)
-  },
+  batch: given(batch),
+  'deep-research': given(research),
   mention: ({ args }, host) => mention(host, args),
   'add-space': ({ args }, host) => mention(host, args),
   skills: ({ args, thread }, host) => skills(host, thread, args),

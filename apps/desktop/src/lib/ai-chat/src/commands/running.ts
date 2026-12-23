@@ -4,29 +4,21 @@ import { tokens } from './account'
 import { evaluatorMessages, shown, verdictIn } from './evaluate'
 import { goalAsk, guidance, newGoal, pursue, type GoalRoad } from './goal'
 import { type Host, waitFor } from './host'
-import { loopAsk, loopPrompt, runLoop } from './loop'
+import { loopAsk, loopPrompt, type LoopRoad, runLoop } from './loop'
 import { tasks } from './tasks.svelte'
 
-function goalWord(state: GoalState): string {
-  switch (state) {
-    case 'met':
-      return 'Goal met'
-    case 'impossible':
-      return 'Goal cannot be met'
-    case 'budget_limited':
-      return 'Goal budget spent'
-    case 'paused':
-      return 'Goal paused'
-    case 'cleared':
-      return 'Goal cleared'
-    case 'pursuing':
-      return 'Goal'
-  }
+const GOAL_WORDS: Record<GoalState, string> = {
+  met: 'Goal met',
+  impossible: 'Goal cannot be met',
+  budget_limited: 'Goal budget spent',
+  paused: 'Goal paused',
+  cleared: 'Goal cleared',
+  pursuing: 'Goal',
 }
 function goalStatus(goal: Goal, now: number): string {
   const minutes = Math.round((now - goal.started) / 60_000)
   return [
-    `◎ ${goalWord(goal.state)}: ${goal.condition}`,
+    `◎ ${GOAL_WORDS[goal.state]}: ${goal.condition}`,
     `${minutes}m, ${goal.turns}/${goal.budget.turns}, ${tokens(goal.tokens)}`,
     goal.reason ?? '',
   ]
@@ -39,27 +31,21 @@ function road(host: Host, thread: Thread, signal: AbortSignal): GoalRoad {
     evaluate: async (condition, since) =>
       verdictIn(await host.ask(thread, evaluatorMessages(condition, shown(thread, since)), signal)),
     changed: () => host.touched(thread),
-    ended: (goal, why) => host.line(thread, `◎ ${goalWord(goal.state)}${why ? `: ${why}` : ''}`),
+    ended: (goal, why) => host.line(thread, `◎ ${GOAL_WORDS[goal.state]}${why ? `: ${why}` : ''}`),
     wait: waitFor,
     now: () => Date.now(),
   }
 }
 function start(host: Host, thread: Thread, { condition }: Goal, first?: string): void {
   tasks.stop(thread.id, 'goal')
-  const stopper = new AbortController()
-  const task = tasks.add({
-    thread: thread.id,
-    kind: 'goal',
-    label: condition,
-    stop: () => {
-      stopper.abort()
-      if (thread.goal?.state === 'pursuing') {
-        thread.goal.state = 'paused'
-        host.touched(thread)
-      }
-    },
+  void tasks.during({ thread: thread.id, kind: 'goal', label: condition }, (signal) => {
+    signal.addEventListener('abort', () => {
+      if (thread.goal?.state !== 'pursuing') return
+      thread.goal.state = 'paused'
+      host.touched(thread)
+    })
+    return pursue(thread, road(host, thread, signal), signal, first)
   })
-  void pursue(thread, road(host, thread, stopper.signal), stopper.signal, first).finally(() => tasks.done(task.id))
 }
 export function goal(host: Host, thread: Thread, args: string): void {
   const asked = goalAsk(args)
@@ -79,7 +65,7 @@ export function goal(host: Host, thread: Thread, args: string): void {
       tasks.stop(thread.id, 'goal')
       if (held) {
         held.state = 'cleared'
-        host.line(thread, `◎ ${goalWord('cleared')}: ${held.condition}`)
+        host.line(thread, `◎ ${GOAL_WORDS.cleared}: ${held.condition}`)
       }
       return
     case 'set': {
@@ -92,21 +78,12 @@ export function goal(host: Host, thread: Thread, args: string): void {
 export function loop(host: Host, thread: Thread, args: string): void {
   const asked = loopAsk(args)
   const prompt = loopPrompt(asked, thread)
-  const stopper = new AbortController()
-  const task = tasks.add({
-    thread: thread.id,
-    kind: 'loop',
-    label: prompt,
-    stop: () => stopper.abort(),
-  })
-  void runLoop(
-    asked,
-    prompt,
-    {
-      turn: (text, signal) => host.turn(thread, text, { signal }),
-      wait: waitFor,
-      ended: (why) => host.line(thread, `↻ ${why || '✓'}`),
-    },
-    stopper.signal,
-  ).finally(() => tasks.done(task.id))
+  const road: LoopRoad = {
+    turn: (text, signal) => host.turn(thread, text, { signal }),
+    wait: waitFor,
+    ended: (why) => host.line(thread, `↻ ${why || '✓'}`),
+  }
+  void tasks.during({ thread: thread.id, kind: 'loop', label: prompt }, (signal) =>
+    runLoop(asked, prompt, road, signal),
+  )
 }
