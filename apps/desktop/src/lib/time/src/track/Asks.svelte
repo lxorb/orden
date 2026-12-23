@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ownColour } from '../../../theme/src/api'
   import { BottomSheet, Swatches, Wheel } from '../../../ui-controls/src/api'
+  import { GOALS } from '../activity-acts'
   import { HOUR, MINUTE } from '../days'
   import { tintSwatches } from '../look'
   import { time } from '../time.svelte'
@@ -51,7 +52,7 @@
   {#if aiming && asks.goal}
     {@const had = time.goalFor(aiming.id, asks.goal.per) !== null}
     <div class="ask" data-track-goal={asks.goal.per}>
-      <h2 class="title">{asks.goal.per === 'day' ? 'Daily goal' : 'Weekly goal'}</h2>
+      <h2 class="title">{GOALS.find((one) => one.per === asks.goal?.per)?.label}</h2>
       <p class="what">{aiming.name}</p>
       <div class="wheels">
         <Wheel label="Hours" words={hours} at={hour} onpick={(at: number) => (hour = at)} />

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import ActivityMark from './ActivityMark.svelte'
-  import { accentIdFor } from '../../theme/src/api'
   import { Lit } from '../../ui-kit/src/api'
   import { activityName } from './records'
   import { time } from './time.svelte'
@@ -25,9 +24,7 @@
   let field = $state<HTMLInputElement | null>(null)
   const needle = $derived(typed.trim().toLocaleLowerCase())
   const shown = $derived.by(() => {
-    const found = time.activities.filter(
-      (one) => !one.archived && (!needle || one.name.toLocaleLowerCase().includes(needle)),
-    )
+    const found = time.live.filter((one) => one.name.toLocaleLowerCase().includes(needle))
     return limit !== null && !needle ? found.slice(0, limit) : found
   })
   const fresh = $derived.by(() => {
@@ -50,8 +47,7 @@
     onpick(id)
   }
   function create() {
-    const name = fresh
-    if (name) pick(time.addActivity(name, accentIdFor(name)).id)
+    if (fresh) pick(time.addActivity(fresh).id)
   }
   function onkeydown(event: KeyboardEvent) {
     if (event.key === 'Escape') {

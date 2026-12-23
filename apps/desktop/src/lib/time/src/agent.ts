@@ -36,7 +36,7 @@ import {
   splitBlock,
   type Write,
 } from './schedule'
-import { ownColour } from '../../theme/src/api'
+import { ACCENTS, ownColour } from '../../theme/src/api'
 import { NOT_KEPT } from './store.svelte'
 import { time } from './time.svelte'
 import { csvOf, jsonOf, recordsIn } from './written'
@@ -318,7 +318,8 @@ async function activities(call: Call): Promise<AgentAnswer> {
     const question = await asked(call, null, `Make the activity ${name}`)
     if (question) return question
     const parent = maybe(call, 'parent') === null ? null : activityNamed(call, 'parent').id
-    return done(activityShown(time.addActivity(name, tintOf(call), parent, icon)))
+    const tint = tintOf(call) ?? ACCENTS[time.activities.length % ACCENTS.length]?.id
+    return done(activityShown(time.addActivity(name, tint, parent, icon)))
   }
   const activity = activityNamed(call)
   if (op === 'move') {
@@ -329,7 +330,7 @@ async function activities(call: Call): Promise<AgentAnswer> {
     const question = await asked(call, null, `Move ${activity.name}`)
     if (question) return question
     time.moveActivity(activity.id, to)
-    return done(time.activities.filter((one) => !one.archived).map(activityShown))
+    return done(time.live.map(activityShown))
   }
   const change: Partial<Omit<Activity, 'id'>> | null =
     op === 'rename'

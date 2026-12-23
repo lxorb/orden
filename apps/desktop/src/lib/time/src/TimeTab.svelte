@@ -15,7 +15,7 @@
   import { showTimeMenu } from './menu'
   import NowCard from './NowCard.svelte'
   import { rangeTotals } from './schedule'
-  import { type Kind, readSpec, writeSpec } from './spec'
+  import { type Kind, RANGES, readSpec, writeSpec } from './spec'
   import './start.svelte'
   import Summary from './Summary.svelte'
   import { time } from './time.svelte'
@@ -116,13 +116,6 @@
     if (!redo && !shortcuts.pressed('edit.undo', event)) return
     if (undone(redo)) event.preventDefault()
   }
-  const KINDS = [
-    ['day', 'Day'],
-    ['week', 'Week'],
-    ['month', 'Month'],
-    ['year', 'Year'],
-    ['custom', 'Custom'],
-  ] as const
 </script>
 
 <div class="tab" data-time-tab {@attach tabKeys(() => focused, keyed)}>
@@ -132,7 +125,7 @@
     <div class="bar" data-time-range>
       {#if !timeline}
         <div class="orden-segmented" role="radiogroup" aria-label="Range" use:segmented>
-          {#each KINDS as [id, label] (id)}
+          {#each RANGES as { id, label } (id)}
             {#if id === 'custom'}
               <button
                 type="button"

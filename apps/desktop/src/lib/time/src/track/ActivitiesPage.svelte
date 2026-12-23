@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { NEXT_MARK, PhonePage } from '../../../phone-kit/src/api'
-  import { accentIdFor } from '../../../theme/src/api'
+  import { ADD_MARK, NEXT_MARK, PhonePage } from '../../../phone-kit/src/api'
   import { longPress, prompt, Reorder, viewport } from '../../../ui-kit/src/api'
   import ActivityMark from '../ActivityMark.svelte'
   import { goalsOf } from '../look'
@@ -9,14 +8,10 @@
   import { activityMenu } from './activity-menu'
 
   const { onback, onopen }: { onback: () => void; onopen: (activity: string) => void } = $props()
-  const ADD_MARK = 'M6.5 2v9M2 6.5h9'
-  const live = $derived(time.activities.filter((one) => !one.archived))
-  const archived = $derived(time.activities.filter((one) => one.archived))
   const reorder = new Reorder((id, to) => time.moveActivity(id, to))
   async function add() {
     const said = await prompt.ask({ title: 'New activity', placeholder: 'Name', confirmLabel: 'Add' })
-    const name = said?.trim()
-    if (name) time.addActivity(name, accentIdFor(name))
+    if (said?.trim()) time.addActivity(said)
   }
   function more(event: MouseEvent, id: string) {
     const one = time.activity(id)
@@ -54,9 +49,9 @@
       <svg viewBox="0 0 13 13" aria-hidden="true"><path d={ADD_MARK} /></svg>
     </button>
   {/snippet}
-  {#if live.length}
+  {#if time.live.length}
     <div class="card" data-time-sheet use:reorder.list>
-      {#each live as activity (activity.id)}
+      {#each time.live as activity (activity.id)}
         {@render row(activity)}
       {/each}
     </div>
@@ -70,10 +65,10 @@
       <button type="button" class="orden-button" onclick={() => void add()}>New activity</button>
     </div>
   {/if}
-  {#if archived.length}
+  {#if time.archived.length}
     <h2 class="orden-section">Archived</h2>
     <div class="card" data-activity-archived>
-      {#each archived as activity (activity.id)}
+      {#each time.archived as activity (activity.id)}
         {@render row(activity)}
       {/each}
     </div>

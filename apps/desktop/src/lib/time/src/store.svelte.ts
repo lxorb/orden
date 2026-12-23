@@ -1,4 +1,4 @@
-import { ACCENTS } from '../../theme/src/api'
+import { accentIdFor } from '../../theme/src/api'
 import { sayNotice, turned, unawaited, unlike } from '@orden/contracts'
 import { log, oneAtATime, sentQuiet } from '../../platform/src/api'
 import { lastUsedOf } from './counted'
@@ -56,6 +56,8 @@ const byStart = (one: Span, other: Span) => one.start - other.start || one.id.lo
 const byOrder = (one: Activity, other: Activity) => one.order - other.order || one.name.localeCompare(other.name)
 export class TimeStore {
   activities = $state.raw<Activity[]>([])
+  readonly live = $derived(this.activities.filter((one) => !one.archived))
+  readonly archived = $derived(this.activities.filter((one) => one.archived))
   spans = $state.raw<Span[]>([])
   rules = $state.raw<Rule[]>([])
   recording = $state(true)
@@ -296,7 +298,8 @@ export class TimeStore {
     parent: string | null = null,
     icon: string | null = null,
   ): Activity {
-    const folded = activityName(name).toLocaleLowerCase()
+    const said = activityName(name)
+    const folded = said.toLocaleLowerCase()
     const named = this.activities.filter((one) => one.name.toLocaleLowerCase() === folded)
     const known = named.find((one) => !one.archived) ?? named[0]
     if (known) {
@@ -305,8 +308,8 @@ export class TimeStore {
     }
     const activity: Activity = {
       id: crypto.randomUUID(),
-      name: activityName(name),
-      tint: tint ?? ACCENTS[this.activities.length % ACCENTS.length]?.id ?? null,
+      name: said,
+      tint: tint ?? accentIdFor(said),
       icon: iconOf(icon),
       parent,
       archived: false,
@@ -323,10 +326,9 @@ export class TimeStore {
     this.written([this.write('activity', id, activityValue(next))])
   }
   moveActivity(id: string, to: number): void {
-    const live = this.activities.filter((one) => !one.archived)
-    const moving = live.find((one) => one.id === id)
+    const moving = this.live.find((one) => one.id === id)
     if (!moving) return
-    const next = live.filter((one) => one.id !== id)
+    const next = this.live.filter((one) => one.id !== id)
     next.splice(Math.max(0, Math.min(next.length, to)), 0, moving)
     const rows = next.flatMap((one, index) =>
       one.order === index + 1 ? [] : [this.write('activity', one.id, activityValue({ ...one, order: index + 1 }))],

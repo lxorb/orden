@@ -1,7 +1,13 @@
-import { isRecord } from '../../platform/src/api'
+import { asRecord, isNumber, parsed } from '../../platform/src/api'
 
-export type Kind = 'day' | 'week' | 'month' | 'year' | 'custom'
-const KINDS: readonly Kind[] = ['day', 'week', 'month', 'year', 'custom']
+export const RANGES = [
+  { id: 'day', label: 'Day' },
+  { id: 'week', label: 'Week' },
+  { id: 'month', label: 'Month' },
+  { id: 'year', label: 'Year' },
+  { id: 'custom', label: 'Custom' },
+] as const
+export type Kind = (typeof RANGES)[number]['id']
 export interface Spec {
   range: Kind
   from: number | null
@@ -10,17 +16,11 @@ export interface Spec {
   day: number | null
   timeline: boolean
 }
-const numberOr = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)
+const numberOr = (value: unknown): number | null => (isNumber(value) ? value : null)
 export function readSpec(text: string): Spec {
-  let value: unknown = null
-  try {
-    value = JSON.parse(text)
-  } catch {
-    value = null
-  }
-  if (!isRecord(value)) return { range: 'day', from: null, to: null, untracked: true, day: null, timeline: false }
+  const value = asRecord(parsed(text))
   const old = value.view === 'reports' || value.view === 'week' ? 'week' : null
-  const range = KINDS.find((one) => one === value.range) ?? old ?? 'day'
+  const range = RANGES.find((one) => one.id === value.range)?.id ?? old ?? 'day'
   const from = range === 'custom' ? numberOr(value.from) : null
   const to = range === 'custom' ? numberOr(value.to) : null
   return {
