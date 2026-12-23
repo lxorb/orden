@@ -23,7 +23,7 @@ def tone(path: Path, seconds: int = 4, rate: int = 48_000) -> None:
     path.write_bytes(head + b"data" + struct.pack("<I", len(body)) + body)
 
 
-def records(page) -> None:
+def runs(page, clock: str) -> None:
     DRIVE.seed(page, "# Recordings\n\nRecord one here:\n")
     DRIVE.open_note(page, "Recordings")
     page.locator(".cm-content").first.focus()
@@ -32,12 +32,20 @@ def records(page) -> None:
     page.locator(".palette input").fill(">Record")
     page.locator("[role=option]").filter(has=page.get_by_text("Record", exact=True)).first.click()
     page.locator(".recording").wait_for()
-    DRIVE.wait_for(page, "/0:0[2-9]/.test(document.querySelector('.recording .clock')?.textContent)", "the clock to run")
-    page.locator(".recording button").click()
-    page.locator(".recording").wait_for(state="detached")
+    DRIVE.wait_for(page, f"/{clock}/.test(document.querySelector('.recording .clock')?.textContent)", "the clock to run")
+
+
+def plays(page) -> None:
     DRIVE.wait_for(page, EMBED, "the recording in the note")
     page.keyboard.press("Control+Home")
     DRIVE.wait_for(page, "document.querySelector('audio')?.readyState >= 2", "a player that can play it")
+
+
+def records(page) -> None:
+    runs(page, "0:0[2-9]")
+    page.locator(".recording button").click()
+    page.locator(".recording").wait_for(state="detached")
+    plays(page)
 
 
 @DRIVE.part(bare=True)
@@ -66,6 +74,26 @@ def on_a_phone(browser) -> None:
     page = DRIVE.page(browser, permissions=["microphone"], **kit.PHONE)
     DRIVE.open(page)
     records(page)
+
+
+@DRIVE.part(bare=True)
+def a_page_that_dies(browser) -> None:
+    page = DRIVE.page(browser, permissions=["microphone"], **kit.DESK)
+    DRIVE.open(page)
+    runs(page, "0:1[1-9]")
+    context = page.context
+    page.close()
+    again = context.new_page()
+    DRIVE.open(again)
+    DRIVE.open_note(again, "Recordings")
+    plays(again)
+    seconds = again.evaluate(
+        """async () => {
+          const bytes = await (await fetch(document.querySelector('audio').src)).arrayBuffer()
+          return (await new OfflineAudioContext(1, 1, 48000).decodeAudioData(bytes)).duration
+        }"""
+    )
+    DRIVE.check(seconds > 9, f"of 11 seconds before the page died, {seconds} can be heard")
 
 
 tone(SOUND)

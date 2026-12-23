@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { MOST_BYTES, record } from './microphone'
+import { listen, MOST_BYTES } from './microphone'
 
 const QUARTER = MOST_BYTES / 4
 class FakeRecorder {
@@ -41,7 +41,8 @@ describe('a recording that grows past what one may hold', () => {
   test('says so once, keeps what fit and lets go of the microphone when stopped', async () => {
     stubbed()
     const full = vi.fn()
-    const held = await record({ full })
+    let kept = 0
+    const held = await listen((piece) => (kept += piece.size), full)
     const recorder = FakeRecorder.last
     if (!recorder) throw new Error('no recorder was made')
     recorder.hand(QUARTER)
@@ -51,8 +52,8 @@ describe('a recording that grows past what one may hold', () => {
     recorder.hand(1)
     recorder.hand(QUARTER)
     expect(full).toHaveBeenCalledTimes(1)
-    const kept = await held.stop()
-    expect(kept.bytes.byteLength).toBe(3 * QUARTER)
+    await held.stop()
+    expect(kept).toBe(3 * QUARTER)
     expect(tracks.stopped).toBe(1)
   })
 })
