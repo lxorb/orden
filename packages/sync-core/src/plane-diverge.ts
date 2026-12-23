@@ -1,7 +1,8 @@
 import { holdsExtras, mergedExtras } from '@orden/markdown/canvas-extras'
 import type { Canvas, Thing } from '@orden/markdown/canvas'
 import { diverge, type Times, type Verdict } from './diverge'
-import { mergedOn, type Whose } from './merge3'
+import type { Whose } from './merge3'
+import { mergedOn } from './merged-on'
 
 interface PlaneOverlap {
   id: string

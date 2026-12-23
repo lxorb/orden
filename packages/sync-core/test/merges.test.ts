@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { mergedOn } from '../src/merge3'
+import { mergedOn } from '../src/merged-on'
 
 const BASE = ['alpha', 'bravo']
 interface Side {
