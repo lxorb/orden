@@ -65,10 +65,9 @@ function onceEach(sent: unknown, most: number, fine: (one: unknown) => one is st
 
 export const MOST_ARRANGED = 200
 const MOST_NAMES = 500
-const isPlainName = (name: unknown): name is string => isName(name) && !/[\p{Cc}\\]/u.test(name)
 export const arrangedOf = (sent: unknown) =>
   mapOf(sent, MOST_ARRANGED, (names) => {
-    const kept = onceEach(names, MOST_NAMES, isPlainName)
+    const kept = onceEach(names, MOST_NAMES, isName)
     return kept.length ? kept : null
   })
 export const readArranged = (raw: string) => arrangedOf(objectIn(raw))
