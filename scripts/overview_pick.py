@@ -9,9 +9,21 @@ CELLS = (16, 10)
 FAR = 24.0
 WIDE = 10
 MOST = 0.6
-LOG = """
-(() => {
-  window.__pick = { frames: [], puts: [] }
+HEAR = """
+  if (!window.__puts) {
+    const send = window.fetch
+    window.fetch = function (to, asked) {
+      if (/[/]web_place$/.test(String(to))) {
+        const { tab, visible, pane, cut } = JSON.parse(asked.body)
+        window.__puts.push([Date.now(), tab, visible, pane.x < -10000, cut?.all === true])
+      }
+      return send.call(this, to, asked)
+    }
+  }
+  window.__puts = []
+"""
+LOG = "(() => {" + HEAR + """
+  window.__pick = { frames: [] }
   const look = () => {
     const got = window.__pick
     if (!got) return
@@ -19,19 +31,10 @@ LOG = """
     requestAnimationFrame(look)
   }
   requestAnimationFrame(look)
-  const pages = orden.pages
-  if (!pages.__picked) {
-    const put = pages.put
-    pages.put = function (id, page, one) {
-      window.__pick?.puts.push([Date.now(), id, one.visible, !!one.away, !!(one.cut && one.cut.all)])
-      return put.call(this, id, page, one)
-    }
-    pages.__picked = true
-  }
   return true
 })()
 """
-TAKE = "(() => { const got = window.__pick; window.__pick = null; return got })()"
+TAKE = "(() => { const got = window.__pick; window.__pick = null; return { ...got, puts: window.__puts } })()"
 TABS = """(() => {
   const ws = orden.workspace
   const web = ws.tabs.find((one) => one.kind === 'web')
@@ -126,6 +129,8 @@ def judged(
     if front != chosen:
         wrong.append(f"[{name}] the tab in front is {front}, not the one picked, {chosen}")
     stale = [i for i, (at, one) in enumerate(after) if gone is not None and at > gone + 100 and painted(one, hole) >= 3]
+    if not log.get("puts"):
+        wrong.append(f"[{name}] no placing of a page was heard, so nothing can be said of where it was put")
     put_back = [one for one in log.get("puts", []) if one[0] > clicked and one[1] == left and one[2] and not one[3] and not one[4]]
     shown = bool(after) and painted(after[-1][1], hole) >= 3
     if page and not shown:
