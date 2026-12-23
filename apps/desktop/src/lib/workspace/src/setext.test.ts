@@ -22,7 +22,8 @@ vi.mock('../../link-index/src/api', () => ({ links: { noteSaved: () => undefined
 vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
 vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
 vi.mock('../../protect/src/api', () => ({ protection: { locked: () => true } }))
-vi.mock('../../platform/src/stored', () => ({
+vi.mock('../../platform/src/stored', async (original) => ({
+  ...(await original<object>()),
   stored: (key: string) => kept.get(key) ?? null,
   keepJson: (key: string, value: unknown) => {
     kept.set(key, value)

@@ -14,7 +14,6 @@ const world = vi.hoisted(() => ({
   left: 0,
   signOut: (): void => undefined,
   done: [] as (() => void)[],
-  stored: new Map<string, string>(),
   local: { fits: false, ready: false, keepsUp: true, fetched: 0 },
 }))
 vi.mock('./listening', () => ({
@@ -72,11 +71,6 @@ vi.mock('../../accounts/src/account.svelte', () => ({
   },
 }))
 vi.mock('../../ai-providers/src/api', () => ({ transcriberNow: () => world.provider }))
-vi.mock('../../platform/src/stored', () => ({
-  storedText: (key: string) => world.stored.get(key) ?? null,
-  keep: (key: string, value: string) => world.stored.set(key, value),
-  forget: (key: string) => world.stored.delete(key),
-}))
 vi.mock('../../shortcuts/src/api', () => ({
   shortcuts: {
     pressed: (id: string, event: KeyboardEvent) =>
@@ -130,7 +124,7 @@ beforeEach(() => {
   Object.assign(world, { token: 'a token', provider: null, started: [], done: [] })
   Object.assign(world, { finished: 0, cancelled: 0, slow: false, fails: false, again: [], left: 0 })
   world.local = { fits: false, ready: false, keepsUp: true, fetched: 0 }
-  world.stored.clear()
+  localStorage.clear()
   engines.choose(null)
 })
 afterEach(() => {
@@ -170,7 +164,7 @@ describe('with no engine chosen', () => {
     await click()
     target.querySelector<HTMLElement>('[role="dialog"] button')!.click()
     await settle()
-    expect(world.stored.get('orden:dictation-engine')).toBe('account')
+    expect(localStorage.getItem('orden:dictation-engine')).toBe('account')
     expect(world.started).toEqual([{ engine: 'account', words: ['Sync Worker'] }])
   })
 })
@@ -193,7 +187,7 @@ describe('on a computer that can hear on its own (#1151)', () => {
     await click()
     target.querySelector<HTMLElement>('[role="dialog"] button')!.click()
     await settle()
-    expect(world.stored.get('orden:dictation-engine')).toBe('auto')
+    expect(localStorage.getItem('orden:dictation-engine')).toBe('auto')
     expect(world.local.fetched).toBe(1)
     expect(world.started).toEqual([{ engine: 'account', words: ['Sync Worker'] }])
   })

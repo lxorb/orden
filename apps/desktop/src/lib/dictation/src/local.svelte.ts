@@ -1,6 +1,6 @@
 import { door } from '@orden/markdown/door'
 import { message } from '../../ui-kit/src/api'
-import { forget, keep, storedText, invoke, isDesktop } from '../../platform/src/api'
+import { KeptText, invoke, isDesktop } from '../../platform/src/api'
 
 type Fit = 'fits' | 'platform' | 'cores' | 'memory'
 interface Machine {
@@ -12,17 +12,18 @@ interface Fetched {
   done: number
   total: number
 }
-const PACE = 'orden:dictation-local-pace'
 export const KEEPS_UP = 0.3
-function keptPace(): number | null {
-  const kept = Number(storedText(PACE))
+function paceIn(text: string | null): number | null {
+  const kept = Number(text)
   return Number.isFinite(kept) && kept > 0 ? kept : null
 }
 class Local {
   machine = $state.raw<Machine | null>(null)
   fetching = $state.raw<Fetched | null>(null)
   trouble = $state('')
-  pace = $state<number | null>(keptPace())
+  private readonly paced = new KeptText('orden:dictation-local-pace', paceIn, (pace) =>
+    pace === null ? null : String(pace),
+  )
   private readonly read = door(async () => {
     this.machine = await invoke<Machine>('dictation_local')
   })
@@ -35,6 +36,12 @@ class Local {
   }
   get ready(): boolean {
     return this.fits && !!this.machine?.installed
+  }
+  get pace(): number | null {
+    return this.paced.value
+  }
+  set pace(pace: number | null) {
+    this.paced.change(() => pace)
   }
   get keepsUp(): boolean {
     return this.pace === null || this.pace <= KEEPS_UP
@@ -59,12 +66,10 @@ class Local {
     await invoke('dictation_local_remove')
     if (this.machine) this.machine = { ...this.machine, installed: false }
     this.pace = null
-    forget(PACE)
   }
   async open(): Promise<void> {
     const opened = await invoke<{ pace: number }>('dictation_local_open')
     this.pace = opened.pace
-    keep(PACE, String(opened.pace))
   }
 }
 export const local = new Local()

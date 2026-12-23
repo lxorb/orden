@@ -1,23 +1,9 @@
-import {
-  heardElsewhere,
-  withOrWithout,
-  isRecord,
-  keep,
-  Kept,
-  storedText,
-  invoke,
-  isDesktop,
-} from '../../platform/src/api'
+import { withOrWithout, isRecord, Kept, KeptSwitch, KeptText, invoke, isDesktop } from '../../platform/src/api'
 
 export interface Shell {
   id: string
   name: string
 }
-const SHELL_KEY = 'orden:terminal-shell'
-const SIZE_KEY = 'orden:terminal-size'
-const RESTORE_KEY = 'orden:terminal-restore'
-const THEMED_KEY = 'orden:terminal-themed'
-const ASK_KEY = 'orden:terminal-ask-keys'
 export type Way = 'app' | 'shell'
 export function waysOf(value: unknown): Record<string, Way> {
   if (!isRecord(value)) return {}
@@ -46,15 +32,30 @@ function readShells(value: unknown): Shell[] {
 }
 class Shells {
   list = $state.raw<Shell[]>([])
-  preferred = $state(storedText(SHELL_KEY) ?? '')
-  size = $state(sizeOf(storedText(SIZE_KEY)))
-  restoring = $state(storedText(RESTORE_KEY) !== 'no')
-  themed = $state(storedText(THEMED_KEY) !== 'no')
+  private readonly shell = new KeptText('orden:terminal-shell', (text) => text ?? '')
+  private readonly sized = new KeptText('orden:terminal-size', sizeOf, String)
+  private readonly restores = new KeptSwitch('orden:terminal-restore', 'yes', 'no', true)
+  private readonly themes = new KeptSwitch('orden:terminal-themed', 'yes', 'no', true)
+  private readonly asks = new KeptSwitch('orden:terminal-ask-keys', 'yes', 'no', true)
   private readonly kept = new Kept('orden:terminal-keys', waysOf)
   get ways(): Record<string, Way> {
     return this.kept.value
   }
-  asksFirst = $state(storedText(ASK_KEY) !== 'no')
+  get preferred(): string {
+    return this.shell.value
+  }
+  get size(): number {
+    return this.sized.value
+  }
+  get restoring(): boolean {
+    return this.restores.on
+  }
+  get themed(): boolean {
+    return this.themes.on
+  }
+  get asksFirst(): boolean {
+    return this.asks.on
+  }
   private asked: Promise<Shell[]> | null = null
   ask(): Promise<Shell[]> {
     if (!isDesktop) return Promise.resolve([])
@@ -73,12 +74,10 @@ class Shells {
     return this.list.find((one) => one.id === this.preferred) ?? this.list[0]
   }
   choose(id: string) {
-    this.preferred = id
-    keep(SHELL_KEY, id)
+    this.shell.change(() => id)
   }
   setSize(size: number) {
-    this.size = sizeOf(String(size))
-    keep(SIZE_KEY, String(this.size))
+    this.sized.change(() => sizeOf(String(size)))
   }
   setWay(command: string, way: Way | null) {
     this.kept.change((ways) => withOrWithout(ways, command, way))
@@ -87,26 +86,14 @@ class Shells {
     this.kept.change(() => ({}))
   }
   setAsksFirst(on: boolean) {
-    this.asksFirst = on
-    keep(ASK_KEY, on ? 'yes' : 'no')
+    this.asks.set(on)
   }
   setThemed(on: boolean) {
-    this.themed = on
-    keep(THEMED_KEY, on ? 'yes' : 'no')
+    this.themes.set(on)
   }
   setRestoring(on: boolean) {
-    this.restoring = on
-    keep(RESTORE_KEY, on ? 'yes' : 'no')
+    this.restores.set(on)
     if (!on) void import('./history').then((one) => one.forgetHistories())
-  }
-  heard() {
-    this.preferred = storedText(SHELL_KEY) ?? ''
-    this.size = sizeOf(storedText(SIZE_KEY))
-    this.restoring = storedText(RESTORE_KEY) !== 'no'
-    this.themed = storedText(THEMED_KEY) !== 'no'
-    this.kept.reread()
-    this.asksFirst = storedText(ASK_KEY) !== 'no'
   }
 }
 export const shells = new Shells()
-heardElsewhere([SHELL_KEY, SIZE_KEY, RESTORE_KEY, THEMED_KEY, ASK_KEY], () => shells.heard())

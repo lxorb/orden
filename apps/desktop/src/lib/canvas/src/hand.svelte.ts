@@ -1,28 +1,24 @@
 import { middleButton, penButton } from '../../pen-button/src/api'
 import { penKind } from '../../plane/src/api'
-import { keep, method, storedText, wordSaid } from '../../platform/src/api'
+import { KeptSwitch, method, wordSaid } from '../../platform/src/api'
 import { viewport } from '../../ui-kit/src/api'
 
-const SEEN = 'orden:pen-seen'
-const DRAWS = 'orden:finger-draws'
-const saved = (key: string): boolean => storedText(key) === 'yes'
-function remember(key: string, on: boolean) {
-  keep(key, on ? 'yes' : 'no')
-}
-class Hand {
-  penSeen = $state(saved(SEEN))
-  fingerDraws = $state(saved(DRAWS))
+const seen = new KeptSwitch('orden:pen-seen', 'yes', 'no')
+const draws = new KeptSwitch('orden:finger-draws', 'yes', 'no')
+export const hand = {
+  get penSeen(): boolean {
+    return seen.on
+  },
+  get fingerDraws(): boolean {
+    return draws.on
+  },
   sawPen() {
-    if (this.penSeen) return
-    this.penSeen = true
-    remember(SEEN, true)
-  }
+    if (!seen.on) seen.set(true)
+  },
   toggleFinger() {
-    this.fingerDraws = !this.fingerDraws
-    remember(DRAWS, this.fingerDraws)
-  }
+    draws.set(!draws.on)
+  },
 }
-export const hand = new Hand()
 let word = ''
 void wordSaid().then((said) => (word = said))
 let side: { id: number; erases: boolean } | null = null

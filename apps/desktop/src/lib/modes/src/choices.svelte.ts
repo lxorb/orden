@@ -1,8 +1,7 @@
 import { DEFAULT_PAGE_SETUP, ORIENTATIONS, type PageSetup, PAPER_SIZES } from '@orden/contracts'
 import { setSnippets } from '@orden/editor'
-import { invoke, isDesktop, isNative, isRecord, isString, keep, Kept, storedText } from '../../platform/src/api'
+import { invoke, isDesktop, isNative, isRecord, isString, Kept, KeptText } from '../../platform/src/api'
 
-const APPEARANCE_KEY = 'orden:export-appearance'
 type ExportAppearance = 'light' | 'dark' | 'app'
 function readPage(kept: unknown): PageSetup {
   const saved = isRecord(kept) ? kept : {}
@@ -20,12 +19,13 @@ class Choices {
   get page(): PageSetup {
     return this.kept.value
   }
-  exportAppearance = $state<ExportAppearance>('light')
+  private readonly appearance = new KeptText<ExportAppearance>('orden:export-appearance', (text) =>
+    text === 'dark' || text === 'app' ? text : 'light',
+  )
+  get exportAppearance(): ExportAppearance {
+    return this.appearance.value
+  }
   restore() {
-    const appearance = storedText(APPEARANCE_KEY)
-    if (appearance === 'light' || appearance === 'dark' || appearance === 'app') {
-      this.exportAppearance = appearance
-    }
     if (isDesktop) {
       void invoke<boolean>('has_pandoc')
         .catch(() => false)
@@ -37,8 +37,7 @@ class Choices {
     this.kept.change((page) => ({ ...page, ...patch }))
   }
   setExportAppearance(appearance: ExportAppearance) {
-    this.exportAppearance = appearance
-    keep(APPEARANCE_KEY, appearance)
+    this.appearance.change(() => appearance)
   }
   async loadSnippets() {
     if (!isNative) return

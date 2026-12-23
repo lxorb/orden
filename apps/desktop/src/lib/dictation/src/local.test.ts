@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
 
 const world = vi.hoisted(() => ({
   desktop: true,
@@ -24,11 +25,7 @@ vi.mock('../../crate/src/native', () => ({
 vi.mock('../../ui-kit/src/message', () => ({
   message: (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback),
 }))
-vi.mock('../../platform/src/stored', () => ({
-  storedText: (key: string) => world.stored.get(key) ?? null,
-  keep: (key: string, value: string) => world.stored.set(key, value),
-  forget: (key: string) => world.stored.delete(key),
-}))
+vi.stubGlobal('localStorage', memoryStorage(world.stored))
 const { local, KEEPS_UP } = await import('./local.svelte')
 const MACHINE = {
   fit: 'fits',

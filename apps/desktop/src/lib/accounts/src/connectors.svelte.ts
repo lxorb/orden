@@ -1,10 +1,8 @@
 import { api, type SignIn } from './client'
 import { account } from './account.svelte'
 import { message } from '../../ui-kit/src/api'
-import { isRecord, keep, keepJson, stored, storedText } from '../../platform/src/api'
+import { isRecord, Kept, KeptText } from '../../platform/src/api'
 
-const STORAGE_KEY = 'orden:llm'
-const CLIENT_KEY = 'orden:llm-client'
 export type Client = 'claude' | 'chatgpt' | 'other'
 interface Connected {
   id: string
@@ -23,11 +21,21 @@ class Connectors {
   private forgetting = false
   clients = $state.raw<Connected[]>([])
   token = $state.raw<Token | null>(null)
-  client = $state<Client>('claude')
-  readOnly = $state(true)
+  private readonly picked = new KeptText<Client>('orden:llm-client', (text) =>
+    text === 'chatgpt' || text === 'other' ? text : 'claude',
+  )
+  private readonly reads = new Kept('orden:llm', (saved) => ({
+    readOnly: !isRecord(saved) || saved.readOnly !== false,
+  }))
   freshToken = $state<string | null>(null)
   busy = $state(false)
   error = $state<string | null>(null)
+  get client(): Client {
+    return this.picked.value
+  }
+  get readOnly(): boolean {
+    return this.reads.value.readOnly
+  }
   restore() {
     if (!this.forgetting) {
       this.forgetting = true
@@ -39,14 +47,9 @@ class Connectors {
         this.error = null
       })
     }
-    const saved = stored(STORAGE_KEY)
-    this.readOnly = !isRecord(saved) || saved.readOnly !== false
-    const client = storedText(CLIENT_KEY)
-    if (client === 'claude' || client === 'chatgpt' || client === 'other') this.client = client
   }
   choose(client: Client) {
-    this.client = client
-    keep(CLIENT_KEY, client)
+    this.picked.change(() => client)
   }
   async load() {
     if (!account.me) {
@@ -62,7 +65,7 @@ class Connectors {
         readOnly: listed.readOnly,
         lastUsedAt: listed.lastUsedAt,
       }
-      if (listed.exists) this.readOnly = listed.readOnly
+      if (listed.exists) this.setReadOnly(listed.readOnly)
     } catch {
       // A failed refresh keeps what was last known.
     }
@@ -102,7 +105,7 @@ class Connectors {
   createToken(): Promise<void> {
     return this.change(async (me) => {
       this.freshToken = (await api.issueConnector(me, this.readOnly)).token
-      keepJson(STORAGE_KEY, { readOnly: this.readOnly })
+      this.setReadOnly(this.readOnly)
     }, 'could not create a token')
   }
   revokeToken(): Promise<void> {
@@ -112,8 +115,7 @@ class Connectors {
     }, 'could not reach the server')
   }
   setReadOnly(on: boolean) {
-    this.readOnly = on
-    keepJson(STORAGE_KEY, { readOnly: on })
+    this.reads.change(() => ({ readOnly: on }))
   }
 }
 export const connectors = new Connectors()

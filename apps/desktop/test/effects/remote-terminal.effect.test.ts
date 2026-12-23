@@ -129,7 +129,7 @@ beforeEach(() => {
   refuse = false
   front = null
   reached = null
-  shells.restoring = false
+  shells.setRestoring(false)
   workspace.panes.collapse()
   workspace.tabs = []
   workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: 'C:\\work' }])

@@ -2,14 +2,13 @@ import { shownHost } from '@orden/scan/web-address'
 import { account } from '../../accounts/src/api'
 import { transcriberNow } from '../../ai-providers/src/api'
 import type { Provider } from '../../ai-providers/src/api'
-import { method, forget, keep, storedText, isNative, platform, speechRecogniser } from '../../platform/src/api'
+import { KeptText, method, isNative, platform, speechRecogniser } from '../../platform/src/api'
 import { local } from './local.svelte'
 
 export type Engine = 'auto' | 'local' | 'provider' | 'account' | 'device'
 export type Taken = Exclude<Engine, 'auto'>
 const ENGINES: readonly Engine[] = ['auto', 'local', 'provider', 'account', 'device']
 const NETWORK: readonly Taken[] = ['provider', 'account']
-const KEY = 'orden:dictation-engine'
 export function whereTo(provider: Provider): { local: boolean; host: string } {
   if (provider.kind !== 'compatible') return { local: false, host: 'OpenAI' }
   const host = shownHost(provider.baseUrl ?? '')
@@ -22,7 +21,10 @@ export function deviceHears(): boolean {
   return !!speechRecogniser()
 }
 class Engines {
-  chosen = $state<Engine | null>(ENGINES.find((one) => one === storedText(KEY)) ?? null)
+  private readonly kept = new KeptText('orden:dictation-engine', (text) => ENGINES.find((one) => one === text) ?? null)
+  get chosen(): Engine | null {
+    return this.kept.value
+  }
   usable(engine: Engine): boolean {
     if (engine === 'auto' || engine === 'local') return local.fits
     if (engine === 'provider') return __AI__ && !!transcriberNow()
@@ -38,9 +40,7 @@ class Engines {
     return chosen === 'auto' ? resolved() : chosen
   }
   choose(engine: Engine | null): void {
-    this.chosen = engine
-    if (engine) keep(KEY, engine)
-    else forget(KEY)
+    this.kept.change(() => engine)
     if (engine === 'auto' || engine === 'local') void local.fetch()
   }
 }

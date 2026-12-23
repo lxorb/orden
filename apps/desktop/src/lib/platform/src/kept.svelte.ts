@@ -1,8 +1,17 @@
 import { untrack } from 'svelte'
 import { type Folded, type Folding, meet, spacesOf, without } from './records'
-import { heardElsewhere, keep, parsed, storedText } from './stored'
+import { forget, heardElsewhere, keep, parsed, storedText } from './stored'
 import { afterQuiet, type Later, sentQuiet } from './timing'
 
+interface Form<T> {
+  read: (text: string | null) => unknown
+  text: (value: T) => string | null
+}
+const JSON_FORM: Form<unknown> = { read: parsed, text: (value) => JSON.stringify(value) }
+export const UNLESS_EMPTY: Form<readonly unknown[]> = {
+  read: parsed,
+  text: (list) => (list.length ? JSON.stringify(list) : null),
+}
 export class Kept<T> {
   private held = $state.raw<T>(undefined as T)
   private text: string | null
@@ -13,21 +22,29 @@ export class Kept<T> {
     private readonly read: (saved: unknown) => T,
     private readonly heard?: () => void,
     settling = 0,
+    private readonly form: Form<T> = JSON_FORM,
   ) {
     this.text = storedText(key)
-    this.held = read(parsed(this.text))
+    this.held = read(form.read(this.text))
     this.changed = settling ? afterQuiet(() => this.write(), settling) : () => this.write()
     heardElsewhere([key], () => this.reread())
   }
   get value(): T {
     return this.held
   }
+  get now(): T {
+    const text = storedText(this.key)
+    return text === this.text ? untrack(() => this.held) : this.made(text)
+  }
   reread(): void {
     const now = storedText(this.key)
     if (now === this.text) return
     this.text = now
-    this.held = this.unwritten.reduce((value, make) => make(value), this.read(parsed(now)))
+    this.held = this.made(now)
     this.heard?.()
+  }
+  private made(text: string | null): T {
+    return this.unwritten.reduce((value, make) => make(value), this.read(this.form.read(text)))
   }
   change(make: (value: T) => T): void {
     untrack(() => {
@@ -41,10 +58,37 @@ export class Kept<T> {
   }
   private write(): void {
     this.reread()
-    const text = JSON.stringify(this.held)
-    if (text !== this.text && !keep(this.key, text)) return
+    const text = this.form.text(this.held)
+    if (text === null) forget(this.key)
+    else if (text !== this.text && !keep(this.key, text)) return
     this.text = text
     this.unwritten = []
+  }
+}
+export class KeptText<T> extends Kept<T> {
+  constructor(
+    key: string,
+    read: (text: string | null) => T,
+    text = (value: T) => value as string | null,
+    heard?: () => void,
+  ) {
+    super(key, (saved) => read(saved as string | null), heard, 0, { read: (saved) => saved, text })
+  }
+}
+export class KeptSwitch {
+  private readonly kept: Kept<boolean>
+  constructor(key: string, on: string, off: string, first = false) {
+    this.kept = new KeptText(
+      key,
+      (text) => (first ? text !== off : text === on),
+      (value) => (value ? on : off),
+    )
+  }
+  get on(): boolean {
+    return this.kept.value
+  }
+  set(on: boolean): void {
+    this.kept.change(() => on)
   }
 }
 const alike = (one: unknown, other: unknown) => one === other || JSON.stringify(one) === JSON.stringify(other)

@@ -56,8 +56,8 @@ export {
   TITLE_CHARS,
 } from '@orden/markdown/note-name'
 export { mustRead, onDisk, readDisk, VAULT_MARK } from './on-disk'
-export { filledIn, meet, spacesOf, withOrWithout, without } from './records'
-export { Kept, KeptBySpace, SharedBySpace } from './kept.svelte'
+export { filledIn, meet, readEach, spacesOf, withNewest, withOrWithout, without } from './records'
+export { Kept, KeptBySpace, KeptSwitch, KeptText, SharedBySpace, UNLESS_EMPTY } from './kept.svelte'
 export type { Folded, Folding } from './records'
 export {
   askCase,

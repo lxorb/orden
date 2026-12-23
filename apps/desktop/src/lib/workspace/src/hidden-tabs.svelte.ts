@@ -1,27 +1,24 @@
 import { door } from '@orden/markdown/door'
 import { agentMarks } from './agent-marks.svelte'
 import { webPages } from '@orden/contracts'
-import { keepJson, stored } from '../../platform/src/api'
+import { Kept } from '../../platform/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from './workspace.svelte'
 import { type HiddenTabs, isHiddenTabs, onLeaving } from './sets'
 
-const STORAGE_KEY = 'orden:hidden-tabs'
 const uiKit = door(() => import('../../ui-kit/src/api'))
-function read(): HiddenTabs {
-  const kept = stored(STORAGE_KEY)
-  return isHiddenTabs(kept) ? kept : 'ask'
-}
 function running(tab: Tab): boolean {
   return tab.kind === 'web' && webPages().of(tab.id).live && !(tab.id in agentMarks.on)
 }
 class Hidden {
-  choice = $state<HiddenTabs>(read())
+  private readonly kept = new Kept<HiddenTabs>('orden:hidden-tabs', (saved) => (isHiddenTabs(saved) ? saved : 'ask'))
   private paused = new Set<string>()
   private asking: Promise<string | null> | null = null
+  get choice(): HiddenTabs {
+    return this.kept.value
+  }
   set(choice: HiddenTabs) {
-    this.choice = choice
-    keepJson(STORAGE_KEY, choice)
+    this.kept.change(() => choice)
     if (choice === 'pause') {
       for (const tab of this.hidden()) this.pause(tab.id)
     } else {

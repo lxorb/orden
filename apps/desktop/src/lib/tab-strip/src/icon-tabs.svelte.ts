@@ -1,20 +1,4 @@
-import { keep, storedText } from '../../platform/src/api'
+import { KeptSwitch } from '../../platform/src/api'
 
-const KEY = 'orden:icon-tabs'
-class IconTabs {
-  on = $state(storedText(KEY) !== 'no')
-  set(on: boolean) {
-    this.on = on
-    keep(KEY, on ? 'yes' : 'no')
-  }
-}
-export const iconTabs = new IconTabs()
-const FIT_KEY = 'orden:fit-tabs'
-class FitTabs {
-  on = $state(storedText(FIT_KEY) === 'yes')
-  set(on: boolean) {
-    this.on = on
-    keep(FIT_KEY, on ? 'yes' : 'no')
-  }
-}
-export const fitTabs = new FitTabs()
+export const iconTabs = new KeptSwitch('orden:icon-tabs', 'yes', 'no', true)
+export const fitTabs = new KeptSwitch('orden:fit-tabs', 'yes', 'no')

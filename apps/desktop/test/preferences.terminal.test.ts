@@ -24,8 +24,9 @@ const wayOf = (id: string) => {
   return row ? keys.wayOf(row) : null
 }
 beforeEach(() => {
-  held.set('orden:terminal-keys', KEPT)
-  shells.heard()
+  shells.forgetWays()
+  shells.setWay('app.scratchpad', 'app')
+  shells.setWay('space.switcher', 'shell')
 })
 test('every command whose key a terminal reads is listed once, with who has it at first', () => {
   expect(rowOf('Ctrl+T')).toMatchObject({ label: 'New tab', initial: 'shell', says: 'swaps two letters' })

@@ -1,17 +1,18 @@
-import { heardElsewhere, keep, storedText } from '../../platform/src/api'
+import { KeptText } from '../../platform/src/api'
 
 class HeldButton<Does extends string> {
-  does: Does
+  private readonly kept: KeptText<Does>
   constructor(
-    private readonly key: string,
+    key: string,
     private readonly doesOf: (value: string | null) => Does,
   ) {
-    this.does = $state(doesOf(storedText(key)))
-    heardElsewhere([key], () => (this.does = doesOf(storedText(key))))
+    this.kept = new KeptText(key, doesOf)
+  }
+  get does(): Does {
+    return this.kept.value
   }
   set(value: string) {
-    this.does = this.doesOf(value)
-    keep(this.key, this.does)
+    this.kept.change(() => this.doesOf(value))
   }
 }
 export const penButton = new HeldButton('orden:pen-button', (value) =>

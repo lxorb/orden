@@ -154,7 +154,7 @@ describe('looking for a new version', () => {
     const stop = web.start()
     await vi.advanceTimersByTimeAsync(2 * EVERY)
     expect(world.looks).toBe(0)
-    expect(heard.size).toBe(0)
+    expect([...heard.keys()]).toEqual(['storage'])
     stop()
   })
 })

@@ -145,7 +145,7 @@ beforeEach(() => {
   listed = []
   tmuxListed = []
   plainHosts.clear()
-  shells.restoring = true
+  shells.setRestoring(true)
   workspace.panes.collapse()
   workspace.tabs = []
   workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: 'C:\\work' }])

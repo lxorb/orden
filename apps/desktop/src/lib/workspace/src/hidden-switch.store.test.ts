@@ -60,7 +60,7 @@ beforeAll(async () => {
 const last = (tab: string | null) => world.pauses.filter(([one]) => one === tab).at(-1)?.[1] ?? false
 
 test('a switch away and straight back while the question is open pauses only what is out of sight once it is answered', async () => {
-  hiddenTabs.choice = 'ask'
+  hiddenTabs.set('ask')
   world.pauses.length = 0
   await Promise.all([sets.toSpace('food'), sets.toSpace('work')])
   await vi.waitFor(() => expect(world.asked).toBe(1))
@@ -69,7 +69,7 @@ test('a switch away and straight back while the question is open pauses only wha
   expect([workspace.activeSpaceId, last(working), last(eating)]).toEqual(['work', false, true])
 })
 test('two switches in a row with pausing chosen leave paused only the set out of sight', async () => {
-  hiddenTabs.choice = 'pause'
+  hiddenTabs.set('pause')
   await Promise.all([sets.toSpace('food'), sets.toSpace('work')])
   await settle()
   expect([workspace.activeSpaceId, last(working), last(eating)]).toEqual(['work', false, true])

@@ -1,18 +1,19 @@
-import { forget, heardElsewhere, keep, storedText } from '../../../platform/src/api'
+import { KeptText } from '../../../platform/src/api'
 
-const KEY = 'orden:ai-standing-instructions'
 class Standing {
-  text = $state(storedText(KEY) ?? '')
+  private readonly kept = new KeptText(
+    'orden:ai-standing-instructions',
+    (text) => text ?? '',
+    (text) => text || null,
+  )
+  get text(): string {
+    return this.kept.value
+  }
   set(text: string): void {
-    this.text = text.trim() ? text : ''
-    if (this.text) keep(KEY, this.text)
-    else forget(KEY)
+    this.kept.change(() => (text.trim() ? text : ''))
   }
 }
 export const instructionsKept = new Standing()
-heardElsewhere([KEY], () => {
-  instructionsKept.text = storedText(KEY) ?? ''
-})
 export function standingInstructions(text = instructionsKept.text): string {
   return text.trim() ? `The reader's standing instructions:\n${text.trim()}` : ''
 }

@@ -1071,21 +1071,21 @@ describe('the reader’s standing instructions in a program’s session', () => 
       const first = opened[at]?.said[0]?.text
       return typeof first === 'string' ? first : ''
     }
-    instructionsKept.text = 'Keep explanations short and concise.'
+    instructionsKept.set('Keep explanations short and concise.')
     try {
       await send(CLAUDE, on, 'one', built)
       expect(seedOf(0)).toContain("The reader's standing instructions:\nKeep explanations short and concise.")
       await send(CLAUDE, on, 'two', built)
       expect(opened).toHaveLength(1)
-      instructionsKept.text = 'Answer in German.'
+      instructionsKept.set('Answer in German.')
       await send(CLAUDE, on, 'three', built)
       expect(opened).toHaveLength(2)
       expect(seedOf(1)).toContain('Answer in German.')
-      instructionsKept.text = ''
+      instructionsKept.set('')
       await send(CLAUDE, on, 'four', built)
       expect(seedOf(2)).not.toContain('standing instructions')
     } finally {
-      instructionsKept.text = ''
+      instructionsKept.set('')
     }
   })
 })

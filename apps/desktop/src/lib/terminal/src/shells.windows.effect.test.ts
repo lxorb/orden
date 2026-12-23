@@ -11,7 +11,7 @@ function anotherWindowWrote(key: string, value: string) {
 }
 afterEach(() => {
   localStorage.clear()
-  shells.heard()
+  window.dispatchEvent(new StorageEvent('storage'))
 })
 describe('terminal settings changed in another window', () => {
   test('stop keeping terminal history here too', () => {

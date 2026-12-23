@@ -1,16 +1,15 @@
-import { keepJson, stored } from '../../platform/src/api'
+import { Kept, KeptSwitch } from '../../platform/src/api'
 import { CRASH_REPORTS, crashAskDue, CRASHES_ASKED } from '../../surfaces/src/api'
 
 class CrashReports {
-  on = $state(stored(CRASH_REPORTS) !== false)
+  private readonly kept = new KeptSwitch(CRASH_REPORTS, 'true', 'false', true)
   asking = $state(false)
   hung = $state(false)
-  set(on: boolean): void {
-    this.on = on
-    keepJson(CRASH_REPORTS, on)
+  get on(): boolean {
+    return this.kept.on
   }
-  heard(): void {
-    this.on = stored(CRASH_REPORTS) !== false
+  set(on: boolean): void {
+    this.kept.set(on)
   }
   ask(): void {
     if (crashAskDue()) this.asking = true
@@ -24,7 +23,7 @@ class CrashReports {
     this.asking = false
     this.hung = false
     this.set(on)
-    keepJson(CRASHES_ASKED, true)
+    new Kept(CRASHES_ASKED, () => false).change(() => true)
   }
 }
 export const crashReports = new CrashReports()

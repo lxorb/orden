@@ -1,5 +1,5 @@
 import { unawaited } from '@orden/contracts'
-import { keep, openExternal, storedText, isDesktop } from '../../platform/src/api'
+import { KeptText, openExternal, isDesktop } from '../../platform/src/api'
 import {
   announcedVersion,
   asChannel,
@@ -16,18 +16,19 @@ import { RELEASES_URL } from './links'
 
 const EVERY = 6 * 60 * 60 * 1000
 const TICK = 10 * 60 * 1000
-const CHANNEL_KEY = 'orden:channel'
-function keepChannel(channel: Channel) {
-  keep(CHANNEL_KEY, channel)
-}
-const TOLD_KEY = 'orden:update-told'
 const QUIET = 5000
 class Updates {
   ready = $state<string | null>(null)
   news = $state.raw<News | null>(null)
   managed = $state(false)
   system = $state(false)
-  channel = $state<Channel>(__APP_VERSION__.includes('-') ? 'unstable' : asChannel(storedText(CHANNEL_KEY)))
+  private readonly chosen = new KeptText<Channel>('orden:channel', (text) =>
+    __APP_VERSION__.includes('-') ? 'unstable' : asChannel(text),
+  )
+  private readonly told = new KeptText('orden:update-told', (text) => text)
+  get channel(): Channel {
+    return this.chosen.value
+  }
   private lookedAt = 0
   private running: { stream: number; done: Promise<void> } | null = null
   private stream = 0
@@ -85,13 +86,12 @@ class Updates {
     const manager = await managedBy()
     this.managed = manager !== null
     this.system = updatedBySystem(manager)
-    if (this.managed && !this.system && storedText(TOLD_KEY) === found) return
+    if (this.managed && !this.system && this.told.value === found) return
     if (found) this.offer(found)
   }
   setChannel(channel: Channel) {
     if (channel === this.channel) return
-    this.channel = channel
-    keepChannel(channel)
+    this.chosen.change(() => channel)
     this.stream++
     this.dismiss()
     void discard().then(() => this.look())
@@ -108,7 +108,7 @@ class Updates {
   private show(version: string) {
     clearTimeout(this.waiting)
     this.ready = version
-    if (this.managed && !this.system) keep(TOLD_KEY, version)
+    if (this.managed && !this.system) this.told.change(() => version)
   }
   async showNews() {
     const found = (await import('./news')).newsByHand()

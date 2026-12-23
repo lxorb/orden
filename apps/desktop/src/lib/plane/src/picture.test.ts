@@ -51,7 +51,13 @@ vi.mock('../../files-out/src/api', async (importOriginal) => ({
     return Promise.resolve()
   },
 }))
-vi.mock('../../modes/src/api', () => ({ choices: { exportAppearance: 'light' } }))
+vi.mock('../../modes/src/api', () => {
+  const choices = {
+    exportAppearance: 'light',
+    setExportAppearance: (one: string) => (choices.exportAppearance = one),
+  }
+  return { choices }
+})
 const { choices } = await import('../../modes/src/api')
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
@@ -255,13 +261,13 @@ describe('the colours of a picture leaving the app', () => {
     return (await world.saved.at(-1)?.text()) ?? ''
   }
   test('are the ones Appearance chooses, whichever side the window is on', async () => {
-    choices.exportAppearance = 'light'
+    choices.setExportAppearance('light')
     const svg = await saved()
     expect(svg).toContain('fill="#fafbfc"')
     expect(svg).not.toContain('#0e1013')
   })
   test('are the window’s where Appearance says as the app is', async () => {
-    choices.exportAppearance = 'app'
+    choices.setExportAppearance('app')
     expect(await saved()).toContain('fill="#0e1013"')
   })
 })

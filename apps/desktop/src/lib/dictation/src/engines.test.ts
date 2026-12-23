@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
 import { settle } from '../../../../test/effects/settle'
 
 const world = vi.hoisted(() => ({
@@ -40,11 +41,7 @@ vi.mock('../../crate/src/native', () => ({
     onmessage: unknown = null
   },
 }))
-vi.mock('../../platform/src/stored', () => ({
-  storedText: (key: string) => world.stored.get(key) ?? null,
-  keep: (key: string, value: string) => world.stored.set(key, value),
-  forget: (key: string) => world.stored.delete(key),
-}))
+vi.stubGlobal('localStorage', memoryStorage(world.stored))
 const started = async () => ({ ...(await import('./engines.svelte')), ...(await import('./local.svelte')) })
 let { canDictate, deviceHears, engines, showsDictateButton, whereTo, local } = await started()
 const PARAKEET = { id: 'parakeet', name: 'Parakeet TDT 0.6B v3', bytes: 670_000_000 }

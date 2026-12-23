@@ -9,18 +9,16 @@ import { isEmpty, parseQuery } from '@orden/scan/search/query'
 import type { SearchOrdering, SearchSort } from '@orden/contracts'
 import { asWritten, selectedWords } from './seed'
 import { searchSpace } from './space'
-import { isMarkdownPath, isBoolean, isRecord, keepJson, stored, whenQuiet } from '../../platform/src/api'
+import { isMarkdownPath, isBoolean, isRecord, Kept, whenQuiet } from '../../platform/src/api'
 
 const WAIT = 140
 const MOST = 200
 const SHORTEST = 2
 export const hitKey = (hit: Hit) => `${hit.path}:${hit.page ?? ''}:${hit.line}`
 const wordsKey = (hit: Hit) => `${hit.path}\n${hit.text.slice(taskAt(hit.text)?.marker ?? 0)}`
-const SORT_KEY = 'orden:search-sort'
 const AS_ASKED: SearchOrdering = { sort: 'relevance', descending: false }
 const SORTS: readonly SearchSort[] = ['relevance', 'name', 'modified', 'created']
-function readOrdering(): SearchOrdering {
-  const saved = stored(SORT_KEY)
+function orderingIn(saved: unknown): SearchOrdering {
   if (!isRecord(saved)) return { ...AS_ASKED }
   const sort = SORTS.find((one) => one === saved.sort)
   return {
@@ -45,7 +43,10 @@ class Search {
   readonly asks = $derived(this.text.trim().length >= SHORTEST && !isEmpty(this.query))
   private readonly open = $derived(protection.any ? (hit: Hit) => !protection.locked(hit.path) : () => true)
   readonly hits = $derived([...this.inOrder(this.found), ...this.inOrder(this.loose)].filter(this.open))
-  ordering = $state<SearchOrdering>(readOrdering())
+  private readonly sorted = new Kept('orden:search-sort', orderingIn)
+  get ordering(): SearchOrdering {
+    return this.sorted.value
+  }
   private readonly dated = $derived.by(() => new Map(workspace.files.map((one) => [one.path, one])))
   showArchived(shown: boolean) {
     if (this.archived === shown) return
@@ -53,9 +54,7 @@ class Search {
     if (this.asks) void this.run()
   }
   setSort(sort: SearchSort) {
-    const descending = this.ordering.sort === sort ? !this.ordering.descending : false
-    this.ordering = { sort, descending }
-    keepJson(SORT_KEY, this.ordering)
+    this.sorted.change((now) => ({ sort, descending: now.sort === sort && !now.descending }))
   }
   private inOrder<T extends Hit>(hits: readonly T[]): T[] {
     const { sort, descending } = this.ordering

@@ -13,7 +13,7 @@ import {
 } from '../../ui-kit/src/api'
 import { knownPreset, type PresetId, presetKeys } from './preset-ids'
 import type { Preset } from './presets'
-import { without, isRecord, heardElsewhere, keep, Kept, storedText, isNative } from '../../platform/src/api'
+import { without, isRecord, Kept, KeptText, isNative } from '../../platform/src/api'
 import {
   type AppContext,
   BROWSER_KEYS,
@@ -55,17 +55,20 @@ const TYPING_KEYS: ReadonlySet<string> = new Set([
 ])
 class Shortcuts {
   private readonly kept = new Kept(STORAGE_KEY, usable, () => this.follow())
-  preset = $state<PresetId>('default')
+  private readonly chosen = new KeptText(PRESET_KEY, knownPreset)
+  get preset(): PresetId {
+    return this.chosen.value ?? (Object.keys(this.overrides).length ? 'custom' : 'default')
+  }
   get overrides(): KeyOverrides {
     return this.kept.value
   }
   readonly platform = currentPlatform()
   restore() {
     this.kept.reread()
+    this.chosen.reread()
     this.follow()
   }
   private follow() {
-    this.preset = knownPreset(storedText(PRESET_KEY)) ?? (Object.keys(this.overrides).length ? 'custom' : 'default')
     for (const view of this.views) setShortcutKeys(view, this.overrides)
   }
   choose(preset: Pick<Preset, 'id' | 'keys' | 'mac'>) {
@@ -191,9 +194,8 @@ class Shortcuts {
   }
   private change(preset: PresetId, make: (held: KeyOverrides) => KeyOverrides) {
     this.kept.change(make)
-    this.preset = preset
-    keep(PRESET_KEY, preset)
-    for (const view of this.views) setShortcutKeys(view, this.overrides)
+    this.chosen.change(() => preset)
+    this.follow()
   }
   private readonly views = new Set<EditorView>()
   apply(view: EditorView) {
@@ -300,4 +302,3 @@ if (typeof document !== 'undefined') {
   document.addEventListener('focusin', iconTip, { capture: true, passive: true })
 }
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') watchLayout(window)
-heardElsewhere([PRESET_KEY], () => shortcuts.restore())

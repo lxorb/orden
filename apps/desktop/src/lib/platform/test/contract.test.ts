@@ -263,7 +263,7 @@ describe('what this machine keeps', () => {
     expect(stored('list')).toEqual(['theirs', 'late', 'mine'])
   })
   test('a change is the only way to write one, and a store by space shows no map of them', () => {
-    expectTypeOf<keyof Kept<string[]>>().toEqualTypeOf<'value' | 'reread' | 'change'>()
+    expectTypeOf<keyof Kept<string[]>>().toEqualTypeOf<'value' | 'now' | 'reread' | 'change'>()
     expectTypeOf<Pick<Kept<number>, 'value'>>().toEqualTypeOf<{ readonly value: number }>()
     expectTypeOf<keyof KeptBySpace<Folded>>().toEqualTypeOf<'spaceMoved' | 'forget'>()
     expectTypeOf<keyof SharedBySpace<object>>().toEqualTypeOf<'spaceMoved' | 'forget'>()

@@ -42,7 +42,7 @@ beforeEach(async () => {
   answers.length = 0
   asked.count = 0
   localStorage.clear()
-  hiddenTabs.choice = 'ask'
+  hiddenTabs.set('ask')
   agentMarks.on = {}
 })
 describe('until somebody has answered', () => {

@@ -1,17 +1,15 @@
-import { keep, storedText } from '../../platform/src/api'
+import { KeptSwitch } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import type { Tab } from '../../documents/src/api'
 import { Walk } from '../../panes/src/api'
 
-const KEY = 'orden:tab-order'
-class TabCycle {
-  byUse = $state(storedText(KEY) === 'use')
-  setByUse(on: boolean) {
-    this.byUse = on
-    keep(KEY, on ? 'use' : 'strip')
-  }
+const order = new KeptSwitch('orden:tab-order', 'use', 'strip')
+export const tabCycle = {
+  get byUse(): boolean {
+    return order.on
+  },
+  setByUse: (on: boolean) => order.set(on),
 }
-export const tabCycle = new TabCycle()
 let walk: Walk | null = null
 let holding = false
 function heard(event: KeyboardEvent) {

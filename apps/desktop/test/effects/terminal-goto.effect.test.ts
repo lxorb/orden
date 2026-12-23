@@ -110,7 +110,7 @@ let place: HTMLElement
 beforeEach(() => {
   asked.length = 0
   Object.assign(machine, { busy: false, here: '/home/me' })
-  shells.restoring = true
+  shells.setRestoring(true)
   workspace.panes.collapse()
   workspace.tabs = []
   workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/work' }])

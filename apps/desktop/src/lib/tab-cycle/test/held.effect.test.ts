@@ -5,10 +5,7 @@ const world = vi.hoisted(() => ({
   active: 'a',
   used: ['a', 'b', 'c'] as string[],
 }))
-vi.mock('../../platform/src/api', () => ({
-  keep: () => undefined,
-  storedText: () => 'use',
-}))
+localStorage.setItem('orden:tab-order', 'use')
 vi.mock('../../panes/src/api', async () => ({
   Walk: (await import('../../panes/src/recency')).Walk,
 }))

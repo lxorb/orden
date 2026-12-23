@@ -5,7 +5,6 @@ import { emptyPages } from '@orden/markdown/pages'
 import Canvas from '../../src/lib/canvas/src/Canvas.svelte'
 import { pens } from '../../src/lib/canvas/src/pens.svelte'
 import { CanvasStore } from '../../src/lib/canvas/src/store.svelte'
-import { hand } from '../../src/lib/canvas/src/hand.svelte'
 import { tools } from '../../src/lib/canvas/src/tools.svelte'
 import { NoteDoc, Tab } from '../../src/lib/documents/src/api'
 import { judgeTouches } from '../../src/lib/ui-kit/src/api'
@@ -82,8 +81,10 @@ function key(type: string, one: string, ctrlKey = false) {
 }
 beforeEach(() => {
   stored.pictures = 0
-  hand.penSeen = false
-  hand.fingerDraws = false
+  for (const key of ['orden:pen-seen', 'orden:finger-draws']) {
+    localStorage.removeItem(key)
+    window.dispatchEvent(new StorageEvent('storage', { key }))
+  }
   tools.choose('select')
   pens.rubbing({ whole: false })
 })

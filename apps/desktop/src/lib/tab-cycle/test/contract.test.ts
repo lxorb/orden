@@ -1,23 +1,19 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
 
 interface World {
   tabs: string[]
   active: string | null
   used: string[]
-  held: Map<string, string>
 }
 const world = vi.hoisted((): World => ({
   tabs: ['a', 'b', 'c'],
   active: 'a',
   used: [],
-  held: new Map(),
 }))
 vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener: () => undefined })
-vi.mock('../../platform/src/api', () => ({
-  keep: (key: string, value: string) => void world.held.set(key, value),
-  storedText: (key: string) => world.held.get(key) ?? null,
-  Kept: vi.fn(),
-}))
+const disk = memoryStorage()
+vi.stubGlobal('localStorage', disk)
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     tabsIn: () => world.tabs.map((id) => ({ id })),
@@ -63,9 +59,9 @@ describe('stepping through the tabs', () => {
   test('keeps the chosen order', () => {
     tabCycle.setByUse(true)
     expect(tabCycle.byUse).toBe(true)
-    expect(world.held.get('orden:tab-order')).toBe('use')
+    expect(disk.getItem('orden:tab-order')).toBe('use')
     tabCycle.setByUse(false)
-    expect(world.held.get('orden:tab-order')).toBe('strip')
+    expect(disk.getItem('orden:tab-order')).toBe('strip')
   })
 })
 describe('stepping in the order the tabs were used', () => {

@@ -1,12 +1,11 @@
 import { chatLinkOf } from '@orden/chats/links'
 import { chatPushLinkOf } from '@orden/chats/push'
-import { keep, openExternal, storedText } from '../../platform/src/api'
+import { KeptText, openExternal } from '../../platform/src/api'
 
 export const WIDE = 600
 const LIST_LEAST = 280
 const LIST_MOST = 400
 const LIST_SHARE = 0.36
-const SPACE = 'orden:chat-space'
 interface Listed {
   id: string
   space: string
@@ -19,7 +18,8 @@ export function spaceGroups<One extends { shared: boolean }>(spaces: readonly On
   return [spaces.filter((one) => !one.shared), spaces.filter((one) => one.shared)]
 }
 export class ChatNav {
-  space = $state<string | null>(storedText(SPACE))
+  private readonly last = new KeptText('orden:chat-space', (text) => text)
+  space = $state<string | null>(this.last.now)
   chat = $state<string | null>(null)
   message = $state.raw<{ readonly id: string } | null>(null)
   place = $state<Place | null>(null)
@@ -38,7 +38,7 @@ export class ChatNav {
     this.place = null
     this.chat = null
     this.message = null
-    keep(SPACE, space)
+    this.last.change(() => space)
   }
   settle(spaces: readonly string[]): void {
     if (this.space !== null && spaces.includes(this.space)) return

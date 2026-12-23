@@ -1,15 +1,17 @@
-import { keep, storedText } from '../../platform/src/api'
+import { KeptSwitch } from '../../platform/src/api'
 
-const OPEN_KEY = 'orden:archive-open'
 class ArchiveList {
-  open = $state(storedText(OPEN_KEY) === '1')
+  private readonly out = new KeptSwitch('orden:archive-open', '1', '0')
   unfolded = $state<string[]>([])
   showing = $state<string | null>(null)
+  get open(): boolean {
+    return this.out.on
+  }
   toggle() {
-    this.setOpen(!this.open)
+    this.out.set(!this.open)
   }
   show(path: string | null = null) {
-    this.setOpen(true)
+    this.out.set(true)
     this.showing = path
   }
   isUnfolded(path: string): boolean {
@@ -17,10 +19,6 @@ class ArchiveList {
   }
   unfold(path: string) {
     this.unfolded = this.isUnfolded(path) ? this.unfolded.filter((one) => one !== path) : [...this.unfolded, path]
-  }
-  private setOpen(open: boolean) {
-    this.open = open
-    keep(OPEN_KEY, open ? '1' : '0')
   }
 }
 export const archiveList = new ArchiveList()

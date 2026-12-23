@@ -1,7 +1,6 @@
-import { keep, storedText, invoke, isDesktop, platform } from '../../platform/src/api'
+import { KeptText, invoke, isDesktop, platform } from '../../platform/src/api'
 import { keptInTray } from '../../parting/src/api'
 
-const KEY = 'orden.tray'
 type Choice = 'auto' | 'on' | 'off'
 export const hasTray = isDesktop && ['windows', 'macos'].includes(platform())
 function choiceOf(text: string | null): Choice {
@@ -9,9 +8,12 @@ function choiceOf(text: string | null): Choice {
 }
 const hide = (): Promise<boolean> => invoke<boolean>('agents_hold', { hide: true }).catch(() => false)
 class Residency {
-  choice = $state<Choice>(choiceOf(storedText(KEY)))
+  readonly #kept = new KeptText('orden.tray', choiceOf)
   #chats = $state(false)
   #applied: boolean | null = null
+  get choice(): Choice {
+    return this.#kept.value
+  }
   get chats(): boolean {
     return this.#chats
   }
@@ -25,8 +27,7 @@ class Residency {
     return this.#chats
   }
   set(on: boolean) {
-    this.choice = on ? 'on' : 'off'
-    keep(KEY, this.choice)
+    this.#kept.change(() => (on ? 'on' : 'off'))
     this.apply()
   }
   apply() {

@@ -9,6 +9,12 @@ export function filledIn<T>(record: Record<string, T>, from: Record<string, T>):
 export function withOrWithout<T>(record: Record<string, T>, key: string, value: T | null): Record<string, T> {
   return value === null ? without(record, key) : { ...record, [key]: value }
 }
+export const withNewest = <T>(record: Record<string, T>, key: string, value: T, most: number): Record<string, T> =>
+  Object.fromEntries(Object.entries({ ...without(record, key), [key]: value }).slice(-most))
+export function readEach<T>(saved: unknown, read: (one: unknown) => T | null): Record<string, T> {
+  const all = Object.entries(isRecord(saved) ? saved : {}).map(([key, one]) => [key, read(one)] as const)
+  return Object.fromEntries(all.filter((one): one is [string, T] => one[1] !== null))
+}
 export interface Folded {
   account: string | null
 }

@@ -1,6 +1,6 @@
 import { listen } from '@tauri-apps/api/event'
-import { heardElsewhere, log, invoke } from '../../platform/src/api'
-import { CRASH_REPORTS, crashAsk, crashAskDue } from '../../surfaces/src/api'
+import { log, invoke } from '../../platform/src/api'
+import { crashAsk, crashAskDue } from '../../surfaces/src/api'
 import { updates } from '../../updates/src/api'
 import { workspace } from '../../workspace/src/api'
 import { crashReports } from './choice.svelte'
@@ -24,7 +24,6 @@ export function watchForCrashes(sending: boolean): () => void {
   alive()
   const beating = setInterval(alive, ALIVE)
   document.addEventListener('visibilitychange', alive)
-  const unheard = heardElsewhere([CRASH_REPORTS], () => crashReports.heard())
   let shaping: ReturnType<typeof setTimeout> | undefined
   const stopShape = $effect.root(() => {
     $effect(() => {
@@ -40,7 +39,6 @@ export function watchForCrashes(sending: boolean): () => void {
     clearTimeout(shaping)
     stopShape()
     document.removeEventListener('visibilitychange', alive)
-    unheard()
   }
   if (!sending) return stopWatching
   const how = nativeSending(

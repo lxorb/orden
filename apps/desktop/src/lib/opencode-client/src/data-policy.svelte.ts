@@ -1,7 +1,6 @@
-import { keepJson, Kept, stored, stringList } from '../../platform/src/api'
+import { Kept, KeptSwitch, stringList } from '../../platform/src/api'
 import policy from './data-policy.json'
 
-const SHOWN = 'orden:opencode-keeping-models'
 const SEEN = 'orden:opencode-keeping-seen'
 const MONTHS = [
   'January',
@@ -37,14 +36,16 @@ export function keepsOf(provider: string, model: Priced): string | null {
   return free(model) ? policy.unknown : null
 }
 class Keeping {
-  shown = $state(stored(SHOWN) === true)
+  private readonly shows = new KeptSwitch('orden:opencode-keeping-models', 'true', 'false')
   private readonly kept = new Kept(SEEN, (saved) => stringList(saved) ?? [])
+  get shown(): boolean {
+    return this.shows.on
+  }
   get seen(): string[] {
     return this.kept.value
   }
   show(on: boolean): void {
-    this.shown = on
-    keepJson(SHOWN, on)
+    this.shows.set(on)
   }
   saw(model: string): void {
     this.kept.change((seen) => (seen.includes(model) ? seen : [...seen, model]))

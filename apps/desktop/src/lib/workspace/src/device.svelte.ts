@@ -2,10 +2,9 @@ import {
   isBoolean,
   isNumber,
   isString,
-  keep,
   Kept,
+  KeptSwitch,
   recordOf,
-  storedText,
   stringList,
   without,
   withOrWithout,
@@ -22,7 +21,6 @@ const ICON_TINTS_KEY = 'orden:icon-tints'
 const EXPANDED_KEY = 'orden:expanded'
 const LIST_AT_KEY = 'orden:list-at'
 const TAGS_KEY = 'orden:expanded-tags'
-const FOLLOWS_KEY = 'orden:pane-follows-pointer'
 const RECENT_LIMIT = 15
 const SETTLING = 400
 const booleans = (saved: unknown) => recordOf(saved, isBoolean)
@@ -36,9 +34,12 @@ export class DeviceView {
     icons: new Kept(ICONS_KEY, strings),
     iconTints: new Kept(ICON_TINTS_KEY, strings),
   }
-  paneFollowsPointer = $state(true)
+  private readonly follows = new KeptSwitch('orden:pane-follows-pointer', 'on', 'off', true)
   constructor() {
     this.reread()
+  }
+  get paneFollowsPointer(): boolean {
+    return this.follows.on
   }
   get recent(): string[] {
     return this.kept.recent.value
@@ -60,7 +61,6 @@ export class DeviceView {
   }
   reread(): void {
     for (const one of Object.values(this.kept)) one.reread()
-    this.paneFollowsPointer = storedText(FOLLOWS_KEY) !== 'off'
   }
   remember(path: string) {
     this.kept.recent.change((recent) =>
@@ -78,8 +78,7 @@ export class DeviceView {
     this.kept.expanded.change((open) => withOrWithout(open, path, open[path] === true ? null : true))
   }
   followPointer(on: boolean) {
-    this.paneFollowsPointer = on
-    keep(FOLLOWS_KEY, on ? 'on' : 'off')
+    this.follows.set(on)
   }
   listAt(root: string): number {
     return this.listScroll[root] ?? 0

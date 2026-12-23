@@ -1,16 +1,12 @@
-import { keep, storedText } from '../../platform/src/api'
+import { KeptText } from '../../platform/src/api'
 import { isSaver, type Saver } from './resting'
 
-const KEY = 'orden:memory-saver'
-class MemorySaver {
-  mode = $state<Saver>(read())
+const kept = new KeptText<Saver>('orden:memory-saver', (text) => (isSaver(text) ? text : 'off'))
+export const saver = {
+  get mode(): Saver {
+    return kept.value
+  },
   set(mode: Saver) {
-    this.mode = mode
-    keep(KEY, mode)
-  }
+    kept.change(() => mode)
+  },
 }
-function read(): Saver {
-  const kept = storedText(KEY)
-  return isSaver(kept) ? kept : 'off'
-}
-export const saver = new MemorySaver()
