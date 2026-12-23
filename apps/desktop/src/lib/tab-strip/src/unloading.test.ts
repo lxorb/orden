@@ -34,15 +34,15 @@ function labels(tab: Tab): string[] {
   return tabMenu(tab, tab.paneId).flatMap((row) => (row ? [row.label] : []))
 }
 const strip = () => workspace.tabsIn(workspace.panes.focusedId).map((one) => one.shown)
-let parked: [string, boolean | undefined][] = []
+let parked: string[] = []
 beforeEach(() => {
   workspace.panes.collapse()
   workspace.tabs = []
   agentMarks.on = {}
   unloadTabs.set(true)
   parked = []
-  vi.spyOn(pages, 'park').mockImplementation((id: string, hidden?: boolean) => {
-    parked.push([id, hidden])
+  vi.spyOn(pages, 'park').mockImplementation((id: string) => {
+    parked.push(id)
     return Promise.resolve()
   })
 })
@@ -115,7 +115,7 @@ describe('a tab unloaded', () => {
     expect(strip()).toEqual(order)
     expect(workspace.active).toBe(three_)
     expect(two.unloaded).toBe(false)
-    expect(parked).toEqual([[one.id, true]])
+    expect(parked).toEqual([one.id])
   })
   test('has what it owed the disk written first', async () => {
     const [one] = three()
@@ -184,7 +184,7 @@ describe('the tabs around one', () => {
     const three_ = add('web', 'Three')
     await unload(one, 'others')
     expect([one, shell, three_].map((tab) => tab.unloaded)).toEqual([false, false, true])
-    expect(parked).toEqual([[three_.id, true]])
+    expect(parked).toEqual([three_.id])
   })
 })
 describe('a page with something in it that would be lost', () => {
@@ -204,7 +204,7 @@ describe('a page with something in it that would be lost', () => {
     vi.spyOn(prompt, 'confirm').mockResolvedValue(true)
     await unload(one, 'others')
     expect(two.unloaded).toBe(true)
-    expect(parked.map(([id]) => id)).toContain(two.id)
+    expect(parked).toContain(two.id)
   })
   test('and nothing is asked of a page with nothing in it', async () => {
     const [one] = three('web')
