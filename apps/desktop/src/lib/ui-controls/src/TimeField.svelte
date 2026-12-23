@@ -50,6 +50,7 @@
     const typed = field.value === shown ? null : readClock(field.value)
     asked = clockAfter(typed ?? asked ?? (value || '00:00'), step * (event.shiftKey ? 60 : 5))
     field.value = shown
+    field.removeAttribute('aria-invalid')
     onchange(asked)
   }
   function focusOnMount(node: HTMLElement) {
