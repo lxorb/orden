@@ -1,5 +1,6 @@
 import { EditorSelection, type EditorState, type TransactionSpec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import { copyWords } from '../../clipboard'
 import { glyph } from '../../icon'
 import { pressedByPointer } from '../../press'
 import { imageNotes, imageResolver } from '../../images'
@@ -282,19 +283,11 @@ export class ImageWidget extends OrdenWidget {
         void import('./lightbox').then((one) => one.openLightbox(picture.src, image.alt, view))
     })
     const copy = button('orden-image-copy', 'Copy link', glyph(ICONS.link), (image) => {
-      navigator.clipboard
-        .writeText(image.src)
-        .then(() => {
-          copy.classList.add('is-copied')
-          copy.title = 'Copied'
-          copy.replaceChildren(glyph(ICONS.copied))
-          window.setTimeout(() => {
-            copy.classList.remove('is-copied')
-            copy.title = 'Copy link'
-            copy.replaceChildren(glyph(ICONS.link))
-          }, 1400)
-        })
-        .catch(() => undefined)
+      void copyWords(image.src, (copied) => {
+        copy.classList.toggle('is-copied', copied)
+        copy.title = copied ? 'Copied' : 'Copy link'
+        copy.replaceChildren(glyph(copied ? ICONS.copied : ICONS.link))
+      })
     })
     button('orden-image-source', 'Edit markdown', glyph(ICONS.source), (image) => {
       view.focus()

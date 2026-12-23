@@ -18,7 +18,7 @@ import {
   whenPortProvided,
   OPENCODE_GROUPS,
 } from '@orden/contracts'
-import { loadFind, loadLineCommands, setBlocks, setListScrollbar } from '@orden/editor'
+import { loadFind, loadLineCommands, onCopyRefused, setBlocks, setListScrollbar } from '@orden/editor'
 import { askPart, loadRewriteSheet, rewritingStore } from './ai-chat/src/api'
 import { outlinePart } from './pages/src/api'
 import { scratchpadPart } from './scratchpad/src/api'
@@ -94,11 +94,9 @@ if (__AI__)
   })
 providePort('shell.sheets', sheets)
 providePort('shell.focus', { editor: focusEditor })
-providePort('shell.notice', {
-  say: (words) => {
-    void notices().then(({ gateNote }) => gateNote.show(words))
-  },
-})
+const say = (words: string) => void notices().then(({ gateNote }) => gateNote.show(words))
+providePort('shell.notice', { say })
+onCopyRefused(() => say('could not copy this'))
 providePort('icons.choice', iconChoice)
 if (__ORDEN_APP__ === 'orden')
   providePort('quick-add.show', {

@@ -3,6 +3,7 @@ import { COPY_CODE } from '@orden/markdown/code'
 import { OrdenWidget, type Place } from './widget'
 import { EditorSelection } from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
+import { copyWords } from '../clipboard'
 import { glyph, iconElement } from '../icon'
 import { fenceCodeAt } from '../fence'
 import { pressed } from '../press'
@@ -161,25 +162,14 @@ export class FenceHeaderWidget extends OrdenWidget {
     const copy = document.createElement('button')
     copy.className = 'orden-fence-copy'
     copy.type = 'button'
-    copy.title = COPY_CODE.title
     copy.setAttribute('aria-label', COPY_CODE.label)
-    const draw = (paths: string[]) => copy.replaceChildren(glyph(paths, COPY_CODE.box))
-    draw(COPY_CODE.sheets)
-    pressed(copy, () => {
-      navigator.clipboard
-        .writeText(fenceCodeAt(view.state, block.at))
-        .then(() => {
-          copy.classList.add('orden-fence-copied')
-          copy.title = COPY_CODE.copied
-          draw(COPY_CODE.tick)
-          window.setTimeout(() => {
-            copy.classList.remove('orden-fence-copied')
-            copy.title = COPY_CODE.title
-            draw(COPY_CODE.sheets)
-          }, COPY_CODE.shownFor)
-        })
-        .catch(() => undefined)
-    })
+    const draw = (copied: boolean) => {
+      copy.classList.toggle('orden-fence-copied', copied)
+      copy.title = copied ? COPY_CODE.copied : COPY_CODE.title
+      copy.replaceChildren(glyph(copied ? COPY_CODE.tick : COPY_CODE.sheets, COPY_CODE.box))
+    }
+    draw(false)
+    pressed(copy, () => void copyWords(fenceCodeAt(view.state, block.at), draw))
     controls.append(copy)
     const over = (event: Event) => {
       const target = event.target

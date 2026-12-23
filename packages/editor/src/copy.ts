@@ -4,6 +4,7 @@ import { type Command, EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { door } from '@orden/markdown/door'
 import { escapeAll } from '@orden/markdown/html'
+import { copyWords } from './clipboard'
 import { coveredLines } from './live-preview/item-start'
 import { enclosingNamed, nodesAt } from './nodes'
 
@@ -107,6 +108,6 @@ export const richCopy = (): Extension => [
   }),
 ]
 export const copyMarkdown: Command = (view) => {
-  navigator.clipboard.writeText(selected(view.state)).catch(() => undefined)
+  void copyWords(selected(view.state))
   return true
 }
