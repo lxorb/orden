@@ -1,9 +1,9 @@
 import { type Base, held, nextId, noteValues, rowsInBase, type Value } from '@orden/bases'
 import { noteName, plainValue, rowPlace, withProperties } from '@orden/bases/agent'
-import { asked, joinPath, insideOnly, folderOf, insideSpace, spaceHolding } from '../../platform/src/api'
+import { asked, joinPath, insideOnly, folderOf, insideSpace } from '../../platform/src/api'
 import { contextFor } from './context'
 import { nowHere, todayHere } from './days'
-import { templatePath, templateWords } from './templates'
+import { homeOf, templatePath, templateWords } from './templates'
 import { rows } from '../../rows/src/api'
 import { workspace } from '../../workspace/src/api'
 import { writeNewNote } from '../../file-writes/src/api'
@@ -64,7 +64,7 @@ export function withTemplate(words: string, props: Record<string, unknown>): Rec
   return joinedProperties(lists, props)
 }
 export async function addNote(base: Base, at: number, file: string | null, made: NewNote = {}): Promise<string | null> {
-  const space = (file === null ? null : spaceHolding(workspace.spaces, file)) ?? workspace.activeSpace
+  const space = homeOf(file)
   if (!space) return null
   const view = base.views[at]
   const place = rowPlace(base, view)

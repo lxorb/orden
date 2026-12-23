@@ -1,6 +1,6 @@
 import FileText from 'lucide/dist/esm/icons/file-text.mjs'
 import { bodyFor } from '@orden/markdown/note-name'
-import { type Entry, sayNotice } from '@orden/contracts'
+import { sayNotice } from '@orden/contracts'
 import { protection } from '../../protect/src/api'
 import { fillTemplate, withoutTemplateKeys } from '@orden/bases'
 import { NO_TEMPLATE } from '@orden/bases/agent'
@@ -10,6 +10,7 @@ import {
   folderOf,
   insideSpace,
   relativeTo,
+  spaceHolding,
   samePath,
   shownName,
   within,
@@ -22,34 +23,39 @@ import { writeNewNote } from '../../file-writes/src/api'
 import { clockHere } from './days'
 
 export const templatesFolder = async (root: string): Promise<string> => (await vaultTemplates(root)) || 'Templates'
-export async function templates(): Promise<Entry[]> {
-  const root = workspace.activeSpace?.root
-  if (root === undefined) return []
-  const folder = joinPath(root, await templatesFolder(root))
-  return workspace.notes
-    .filter((one) => /\.md$/i.test(one.name) && within(folder, one.path, root) !== null && !protection.locked(one.path))
-    .sort((a, b) => a.name.localeCompare(b.name))
+type Home = { root: string } | null
+export const homeOf = (file: string | null): Home =>
+  (file === null ? null : spaceHolding(workspace.spaces, file)) ?? workspace.activeSpace
+function notesIn(root: string): { path: string; relative: string; name: string }[] {
+  if (samePath(root, workspace.activeSpace?.root))
+    return workspace.notes.map(({ path, name }) => ({ path, relative: relativeTo(root, path), name }))
+  return rows
+    .of(root)
+    .filter((row) => row.kind === 'note')
+    .map((row) => ({ path: insideSpace(root, row.path), relative: row.path, name: row.file.name }))
 }
-export function templatePath(link: string, space = workspace.activeSpace): string | null {
-  if (!space) return null
-  const root = space.root
-  const wanted = link
-    .replace(/^\[\[|\]\]$/g, '')
-    .split('|')[0]
-    ?.trim()
-    .replace(/\.md$/i, '')
-    .toLowerCase()
-  if (!wanted) return null
-  const notes = samePath(root, workspace.activeSpace?.root)
-    ? workspace.notes.map((one) => ({ relative: relativeTo(root, one.path), name: one.name }))
-    : rows
-        .of(root)
-        .filter((row) => row.kind === 'note')
-        .map((row) => ({ relative: row.path, name: `${row.file.basename}.md` }))
-  const byPath = notes.find((one) => one.relative.replace(/\.md$/i, '').toLowerCase() === wanted)
-  const byName = notes.find((one) => one.name.replace(/\.md$/i, '').toLowerCase() === wanted)
-  const found = byPath ?? byName
-  return found ? insideSpace(root, found.relative) : null
+const unended = (name: string): string => name.replace(/\.md$/i, '')
+export async function templates(home: Home = workspace.activeSpace) {
+  if (!home) return []
+  const folder = joinPath(home.root, await templatesFolder(home.root))
+  return notesIn(home.root)
+    .filter(
+      (one) => /\.md$/i.test(one.name) && within(folder, one.path, home.root) !== null && !protection.locked(one.path),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((one) => ({ ...one, link: `[[${unended(one.relative)}]]` }))
+}
+export function templatePath(link: string, home: Home): string | null {
+  const wanted = unended(
+    link
+      .replace(/^\[\[|\]\]$/g, '')
+      .split('|')[0]
+      ?.trim() ?? '',
+  ).toLowerCase()
+  if (!home || !wanted) return null
+  const notes = notesIn(home.root)
+  const called = (part: 'relative' | 'name') => notes.find((one) => unended(one[part]).toLowerCase() === wanted)
+  return (called('relative') ?? called('name'))?.path ?? null
 }
 export async function templateWords(path: string | null, title: string): Promise<string | null> {
   if (path !== null && protection.locked(path)) return ''

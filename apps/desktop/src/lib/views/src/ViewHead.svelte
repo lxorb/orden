@@ -28,7 +28,6 @@
   import { type Base, blankView, writeBase } from '@orden/bases'
   import { DIVIDER, menu, type MenuEntry, ORDER_MARK, segmented } from '../../ui-kit/src/api'
   import { relativeTo, shownName } from '../../platform/src/api'
-  import { workspace } from '../../workspace/src/api'
   import ArrangeBuilder from './ArrangeBuilder.svelte'
   import AutomationsBuilder from './AutomationsBuilder.svelte'
   import ButtonBuilder from './ButtonBuilder.svelte'
@@ -46,7 +45,7 @@
   import NameBuilder from './NameBuilder.svelte'
   import OptionsBuilder from './OptionsBuilder.svelte'
   import RollupBuilder from './RollupBuilder.svelte'
-  import { templates } from './templates'
+  import { homeOf, templates } from './templates'
   import Popover from './Popover.svelte'
   import { copiesToBase, copyToBase } from './save'
   import NameField from './NameField.svelte'
@@ -101,19 +100,15 @@
     chart: ChartColumn,
     form: ClipboardList,
   }
-  function linkTo(path: string): string {
-    const root = workspace.activeSpace?.root ?? ''
-    return `[[${relativeTo(root, path).replace(/\.md$/i, '')}]]`
-  }
   async function templateRows(chosen: string | undefined, pick: (link: string | null) => void): Promise<MenuEntry[]> {
-    const found = await templates()
+    const found = await templates(homeOf(kit.home))
     return [
       { label: 'Blank', icon: File, checked: chosen === undefined, run: () => pick(null) },
       ...found.map((one) => ({
         label: shownName(one.name),
         icon: FileText,
-        checked: chosen === linkTo(one.path),
-        run: () => pick(linkTo(one.path)),
+        checked: chosen === one.link,
+        run: () => pick(one.link),
       })),
     ]
   }
@@ -282,7 +277,7 @@
                 label: 'Copy link',
                 icon: Link,
                 run: () => {
-                  const root = workspace.activeSpace?.root ?? ''
+                  const root = homeOf(file)?.root ?? ''
                   void copyText(`![[${relativeTo(root, file)}#${one.name}]]`)
                 },
               },
