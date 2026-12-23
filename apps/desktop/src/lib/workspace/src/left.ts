@@ -16,7 +16,7 @@ export async function each<T, Done>(
   }
   return { went, left }
 }
-export async function tellLeft(left: string[], words: 'Not moved' | 'Not done', retry: (paths: string[]) => unknown) {
+export async function tellLeft<T>(left: T[], words: 'Not moved' | 'Not done', retry: (left: T[]) => unknown) {
   if (left.length) {
     const { failed } = await import('./notices.svelte')
     failed.tell(words, () => void retry(left))

@@ -4,7 +4,8 @@ import { keptAway } from '../../away/src/api'
 import type { Binning, Kept } from '../../file-undo/src/api'
 import type { FileOps } from '../../file-ops/src/api'
 import type { Entry } from '@orden/contracts'
-import { folderOf, isMarkdownPath, keepVersion, readText, removeTaking, samePath, within } from '../../platform/src/api'
+import { folderOf, isMarkdownPath, keepVersion, look, removeTaking, samePath, within } from '../../platform/src/api'
+import { rowIds } from '../../tree/src/api'
 
 interface Bins {
   readonly fileOps: FileOps
@@ -14,11 +15,15 @@ interface Bins {
   loadTree(): Promise<void>
 }
 export async function bin(ws: Bins, path: string, isFolder: boolean, how: Binning = {}): Promise<Kept | null> {
-  const { madeHere = false, settled = false } = how
+  const { madeHere = false, settled = false, id = rowIds.idOf(path) } = how
   if (!settled) await ws.savedUnder([path])
   const words = !isFolder && !isPdfTarget(path)
-  const onDisk = words ? await readText(path) : null
-  const unseen = onDisk === null ? ({ kind: 'unread' } as const) : undefined
+  const read = words ? await look(path) : null
+  const onDisk = read?.kind === 'text' ? read.text : null
+  const taking = <T>(command: string, sent = {}) => {
+    rowIds.sameAt(path, id)
+    return removeTaking<T>(path, read?.kind === 'text' ? read : { kind: 'unread' }, command, sent)
+  }
   const open = words ? ws.documentAt(path)?.text : undefined
   const content = open && open !== onDisk ? open : onDisk
   if (content) await keepVersion(path, content)
@@ -40,16 +45,13 @@ export async function bin(ws: Bins, path: string, isFolder: boolean, how: Binnin
     if (toAccount) {
       const { sync } = await import('../../sync-store/src/api')
       const back = sync.tracked(path)?.id ?? crypto.randomUUID()
-      await ws.fileOps.doing({ ...gone, back }, () =>
-        removeTaking(path, unseen, isFolder ? 'delete_folder' : 'delete_note'),
-      )
+      await ws.fileOps.doing({ ...gone, back }, async () => taking(isFolder ? 'delete_folder' : 'delete_note'))
       if (isFolder) return held && { content: '', folder: true, ...held, back }
       return words ? { content: content ?? '', back } : null
     }
     let trashId = ''
     await ws.fileOps.doing(gone, async () => {
-      const how = { kind: isFolder ? 'folder' : 'note' }
-      const entry = await removeTaking<{ id: string }>(path, unseen, 'trash_item', how)
+      const entry = await taking<{ id: string }>('trash_item', { kind: isFolder ? 'folder' : 'note' })
       trashId = entry.id
       return entry.id
     })

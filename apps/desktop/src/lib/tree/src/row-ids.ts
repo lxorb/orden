@@ -1,3 +1,4 @@
+import { ChangedSince } from '@orden/contracts'
 import { movedTo } from '../../platform/src/api'
 
 export class RowIds {
@@ -12,6 +13,13 @@ export class RowIds {
   }
   peek(path: string): string | undefined {
     return this.ids.get(path)
+  }
+  pathOf(id: string): string | undefined {
+    for (const [path, one] of this.ids) if (one === id) return path
+    return undefined
+  }
+  sameAt(path: string, id: string): void {
+    if (this.ids.get(path) !== id) throw new ChangedSince(path)
   }
   moved(from: string, to: string): void {
     if (from === to) return

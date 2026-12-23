@@ -2293,7 +2293,14 @@ class Workspace {
     void this.loadTree()
   }
   move(from: string, intoFolder: string, how?: 'follows' | 'nests' | 'carries', asked = false): Promise<void> {
-    return this.undone.step(() => this.moving(from, intoFolder, how, asked))
+    return this.itsTurn(from, (at) => this.moving(at, intoFolder, how, asked))
+  }
+  private itsTurn(path: string, run: (at: string) => Promise<void>): Promise<void> {
+    const id = rowIds.idOf(path)
+    return this.undone.step(async () => {
+      const at = rowIds.pathOf(id)
+      if (at !== undefined) await run(at)
+    })
   }
   private async moving(
     from: string,
@@ -2816,13 +2823,15 @@ class Workspace {
     return !copied && !left.length
   }
   async moveLeaving(paths: string[], intoFolder: string, undoing = false, asked = undoing): Promise<Moved> {
+    const ids = paths.map((path) => rowIds.idOf(path))
+    const now = () => ids.flatMap((id) => rowIds.pathOf(id) ?? [])
     const going = paths.filter((path) => !samePath(folderOf(path), intoFolder))
     if (asked || !this.asksFor('confirmMove', going)) {
-      return this.undone.step(() => this.movingMany(paths, intoFolder, undoing))
+      return this.undone.step(() => this.movingMany(now(), intoFolder, undoing))
     }
     const may = await (await import('./asking')).mayMove(going, intoFolder)
     if (may === false) return { left: [...paths], copied: false }
-    return this.undone.step(() => this.movingMany(paths, intoFolder, undoing, may !== null))
+    return this.undone.step(() => this.movingMany(now(), intoFolder, undoing, may !== null))
   }
   private async movingMany(paths: string[], intoFolder: string, undoing: boolean, asked = undoing): Promise<Moved> {
     const { canWriteAt } = await import('../../sharing/src/api')
@@ -2943,31 +2952,37 @@ class Workspace {
     sync.nudge()
   }
   async removeMany(paths: string[], asked = false): Promise<string[]> {
+    const ids = paths.map((path) => rowIds.idOf(path))
     const going = this.deletable(paths)
     if (!asked && this.asksFor('confirmDelete', going)) {
       const { canWriteAt } = await import('../../sharing/src/api')
       const writable = going.filter((path) => canWriteAt(path))
       if (!(await (await import('./asking')).mayChangePaths('Delete', writable))) return paths
     }
-    return this.undone.step(() => this.removingMany(paths))
+    return this.undone.step(() => this.removingMany(ids))
   }
-  private async removingMany(paths: string[]): Promise<string[]> {
+  private async removingMany(ids: string[]): Promise<string[]> {
+    const { widened } = await import('./binning')
+    const paths = ids.flatMap((id) => rowIds.pathOf(id) ?? [])
     const deletable = this.deletable(paths)
     if (deletable.length < outermost(paths).length) {
       const { gateNote } = await import('./notices.svelte')
       gateNote.show('Nothing archived is deleted')
     }
-    const writable = await this.takesWritesOf(deletable)
+    const writable = (await this.takesWritesOf(deletable)).filter((path) => ids.includes(rowIds.idOf(path)))
     const refused = outermost(paths).filter((path) => !writable.includes(path))
-    const going = (await import('./binning')).widened(this, writable)
+    const going = widened(this, writable).map((path) => ({ path, id: rowIds.idOf(path) }))
     this.clearSelection()
-    for (const path of going) this.hideEntry(path)
-    await this.savedUnder(going)
+    for (const { path } of going) this.hideEntry(path)
+    await this.savedUnder(going.map(({ path }) => path))
     const { each, tellLeft } = await import('./left')
-    const { left } = await each(going, async (path) => this.binned(path, (await kindOnDisk(path)) === 'folder'))
+    const { left } = await each(going, async ({ path, id }) =>
+      this.binned(path, id, (await kindOnDisk(path)) === 'folder'),
+    )
     await this.loadTree()
-    for (const folder of new Set(going.map(folderOf))) await this.unnest(folder)
-    return [...refused, ...(await tellLeft(left, 'Not done', (again) => this.removeMany(again, true)))]
+    for (const folder of new Set(going.map(({ path }) => folderOf(path)))) await this.unnest(folder)
+    await tellLeft(left, 'Not done', (again) => this.undone.step(() => this.removingMany(again.map(({ id }) => id))))
+    return [...refused, ...left.map(({ path }) => path)]
   }
   async takesWritesAt(...paths: string[]): Promise<boolean> {
     return (await this.takesWritesOf(paths)).length === paths.length
@@ -3255,12 +3270,12 @@ class Workspace {
     return (folder?.children ?? []).filter((one) => !samePath(one.path, path)).map((one) => one.name)
   }
   rename(path: string, name: string): Promise<void> {
-    return this.undone.step(async () => {
+    return this.itsTurn(path, async (at) => {
       const clean = name.trim()
       if (!clean || clean.includes('/') || clean.includes('\\')) return
-      const target = joinPath(folderOf(path), clean)
-      if (sameSpelling(target, path) || !(await this.takesWritesAt(path))) return
-      await this.saving.holding(path, () => this.renameFile(path, target, true))
+      const target = joinPath(folderOf(at), clean)
+      if (sameSpelling(target, at) || !(await this.takesWritesAt(at))) return
+      await this.saving.holding(at, () => this.renameFile(at, target, true))
     })
   }
   holdingUnder(path: string, run: () => Promise<void>): Promise<void> {
@@ -3349,21 +3364,26 @@ class Workspace {
     return holding?.root ?? this.activeSpace?.root ?? null
   }
   remove(asked: string, folder: boolean): Promise<void> {
-    return this.undone.step(() => this.removing(asked, folder))
+    const id = rowIds.idOf(asked)
+    return this.undone.step(() => this.removing(id, folder))
   }
-  private async removing(asked: string, folder: boolean) {
-    if (this.keepsArchived(asked) || !(await this.takesWritesAt(asked))) return
-    const [path = asked] = (await import('./binning')).widened(this, [asked])
+  private async removing(id: string, folder: boolean) {
+    const { widened } = await import('./binning')
+    const asked = rowIds.pathOf(id)
+    if (asked === undefined || this.keepsArchived(asked) || !(await this.takesWritesAt(asked))) return
+    rowIds.sameAt(asked, id)
+    const [path = asked] = widened(this, [asked])
+    const going = rowIds.idOf(path)
     this.hideEntry(path)
     await this.savedUnder([path])
-    await this.binned(path, folder || path !== asked)
+    await this.binned(path, going, folder || path !== asked)
     await this.loadTree()
     await this.unnest(folderOf(path))
   }
-  private async binned(path: string, isFolder: boolean) {
+  private async binned(path: string, id: string, isFolder: boolean) {
     const ended = await chatsEnding([path])
     const gone = async () => {
-      const kept = await this.bin(path, isFolder, { settled: true })
+      const kept = await this.bin(path, isFolder, { settled: true, id })
       unawaited(ended())
       const open = this.tabs.filter((tab) => tab.path !== null && within(path, tab.path) !== null)
       const tabs = this.closeEach(open.map((tab) => tab.id))

@@ -82,6 +82,20 @@ test('a burst of Ctrl+Z and Ctrl+Shift+Z ends where the last press says, with ev
   expect([...d.files.keys()].filter((path) => / \d+\.md$/.test(path))).toEqual([])
   expect(workspace.undone.ahead.map((one) => one.kind)).toEqual(['delete'])
 })
+test('a delete takes the note that was there when it was asked for, never one that has its name since', async () => {
+  const [a, b, c] = NOTES as [string, string, string]
+  await Promise.all([workspace.rename(a, 'was-a.md'), workspace.rename(b, 'n0.md'), workspace.remove(a, false)])
+  expect([d.files.has('/s/Big/was-a.md'), d.files.get(a)]).toEqual([false, `# ${b}\n`])
+  const waiting = vi.spyOn(workspace, 'savedUnder').mockImplementation(async () => {
+    d.files.set('/s/Big/moved.md', d.files.get(c)!)
+    await workspace.fileMoved(c, '/s/Big/moved.md', 'file')
+    d.files.set(c, 'another note\n')
+  })
+  await expect(workspace.remove(c, false)).rejects.toThrow('changed')
+  waiting.mockRestore()
+  expect(d.files.get(c)).toBe('another note\n')
+  expect(d.files.has('/s/Big/moved.md')).toBe(true)
+})
 test('two things done at once are two steps to undo', async () => {
   await Promise.all([workspace.remove('/s/Big', true), workspace.rename('/s/keep.md', 'kept.md')])
   expect(workspace.undone.stack.map((one) => one.kind)).toEqual(['delete', 'rename'])

@@ -77,6 +77,7 @@ export type Kept = Omit<Extract<FileAction, { kind: 'delete' }>, 'kind' | 'path'
 export interface Binning {
   madeHere?: boolean
   settled?: boolean
+  id?: string
 }
 export interface Copied {
   path: string
