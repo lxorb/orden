@@ -1592,7 +1592,7 @@ describe('somebody who stops being in the space while the file is open', () => {
       return { socket, entered: () => entered, prepare }
     }
     test('at the access asked again', async () => {
-      const { socket, entered, prepare } = await hungAt(/case when sp.deleted = 1 then/, 'first')
+      const { socket, entered, prepare } = await hungAt(/select role from reached/, 'first')
       expect(socket.closedWith?.code).toBe(1011)
       expect(entered()).toBe(true)
       env.DB.prepare = prepare
@@ -1612,7 +1612,7 @@ describe('somebody who stops being in the space while the file is open', () => {
     })
   })
   test('is let in as the door said where the database cannot be asked again', async () => {
-    env.justBefore(/case when sp.deleted = 1 then/, () => {
+    env.justBefore(/select role from reached/, () => {
       throw new Error('D1 is not answering')
     })
     const socket = await signedIn(writer, writerId)

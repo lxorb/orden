@@ -4,13 +4,11 @@ import {
   chunks,
   type Env,
   erasedOf,
-  heldUnder,
   hooks,
   inTime,
   ITEM_HEADER,
   LATE,
   PUSHER_HEADER,
-  keptFrom,
   NO_SUCH_NOTE,
   note,
   type Note,
@@ -27,34 +25,11 @@ import {
 import { isChatTarget } from '@orden/markdown/links'
 import { subprotocol, tokenOf, tokenProtocolOf } from '@orden/rooms'
 import { deviceOffered, NOT_THERE, ROOM_V2, SIGNED_OUT } from '@orden/sync-core'
-import { boundDevice } from '../hub/devices'
 import { memberSeen } from '../spaces/seen'
-import { SIGNED_IN_AS } from './access'
+import { knockOf } from './access'
 import { noteKind } from './kind'
 import type { Ingested } from './room'
 
-const ALLOWED = `with ${SIGNED_IN_AS},
-reached as (
-  select n.space_id as space_id,
-         n.path as path,
-         n.epoch as epoch,
-         n.kind as kind,
-         case when sp.user_id = me.user_id then 'owner'
-              when 'write' in (coalesce(ms.role, ''), coalesce(mi.role, ''), coalesce(gi.role, '')) then 'write'
-              else 'read' end as role,
-         case when sp.user_id = me.user_id or ms.role = 'write' then 1 else 0 end as whole
-    from me
-    join notes n on n.id = ?3 and n.deleted = 0
-    join spaces sp on sp.id = n.space_id and sp.deleted = 0
-    left join space_members ms on ms.space_id = sp.id and ms.email = me.email and ms.item = ''
-    left join space_members mi on ${heldUnder('mi', false, 'me.email', 'sp.id', 'n.id')}
-    left join guest_members gi on ${heldUnder('gi', true, 'me.guest_id', 'sp.id', 'n.id')}
-   where (sp.user_id = me.user_id or ms.role is not null or mi.role is not null or gi.role is not null)
-     and not ${keptFrom('n', 'coalesce(me.user_id, me.guest_id)')}
-)
-select coalesce(me.user_id, me.guest_id) as who, me.guest_id as guest, me.email as email,
-       ${boundDevice('me.session_id', 'me.user_id', '?4')} as bound, reached.*
-  from me left join reached`
 export function tellRoom(
   env: Env,
   noteId: string,
@@ -72,21 +47,8 @@ rooms.get('/:noteId', async (context) => {
   const token = tokenOf(offered)
   const noteId = context.req.param('noteId')
   const hash = await sha256(token ?? '')
-  const allowed = await context.env.DB.prepare(ALLOWED)
-    .bind(hash, now(), noteId, deviceOffered(offered)?.device ?? '')
-    .first<{
-      who: string | null
-      guest: string | null
-      email: string | null
-      bound: string | null
-      space_id: string | null
-      path: string | null
-      epoch: number | null
-      kind: string | null
-      role: string | null
-      whole: number | null
-    }>()
-  if (!allowed?.who) return shutDoor(offered, SIGNED_OUT, SIGN_IN)
+  const allowed = await knockOf(context.env, noteId, hash, deviceOffered(offered)?.device ?? '')
+  if (!allowed) return shutDoor(offered, SIGNED_OUT, SIGN_IN)
   if (!allowed.space_id || isChatTarget(allowed.path ?? '')) return shutDoor(offered, NOT_THERE, NO_SUCH_NOTE)
   const seer = allowed.guest ? { guest: allowed.guest } : allowed.email ? { email: allowed.email } : null
   if (seer && allowed.role !== 'owner') {
