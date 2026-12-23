@@ -1,7 +1,7 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import workerUrl from './pdf-worker?worker&url'
 import { door } from '@orden/markdown/door'
-import { fileBytes, forReader, mark, type Reached, sha256, whenQuiet } from '../../platform/src/api'
+import { fileBytes, forReader, mark, type Reached, samePath, sha256, whenQuiet } from '../../platform/src/api'
 import { PDF_TO_CSS } from './pages'
 import { decodesImages } from './engine'
 
@@ -60,33 +60,26 @@ export interface OpenPdf {
   hash: string
   close: () => Promise<void>
 }
-const lent = new Map<string, { opened: OpenPdf; timer: ReturnType<typeof setTimeout> }>()
-function lend(path: string, opened: OpenPdf) {
-  const before = lent.get(path)
-  if (before) {
-    clearTimeout(before.timer)
-    if (before.opened !== opened) void before.opened.close().catch(() => undefined)
-  }
-  const timer = setTimeout(() => {
-    if (lent.get(path)?.opened !== opened) return
-    lent.delete(path)
-    void opened.close().catch(() => undefined)
-  }, LENT_FOR)
-  lent.set(path, { opened, timer })
+let lent: { path: string; opened: OpenPdf } | null = null
+const unlent = whenQuiet(() => lend(null), LENT_FOR)
+function lend(next: typeof lent) {
+  void lent?.opened.close().catch(() => undefined)
+  lent = next
+  unlent.cancel()
+  if (next) unlent()
 }
 export function lentMoved(from: string, to: string) {
-  const held = lent.get(from)
-  if (!held) return
-  lent.delete(from)
-  clearTimeout(held.timer)
-  lend(to, held.opened)
+  if (lent?.path === from) lent.path = to
+}
+export function lentRewritten(path: string) {
+  if (lent && samePath(lent.path, path)) lend(null)
 }
 export async function openDocument(path: Reached): Promise<OpenPdf> {
-  const held = lent.get(path)
-  if (held) {
-    lent.delete(path)
-    clearTimeout(held.timer)
-    return held.opened
+  if (lent?.path === path) {
+    const { opened } = lent
+    lent = null
+    unlent.cancel()
+    return opened
   }
   const [library, data] = await Promise.all([pdfjs(), fileBytes(path)])
   return await opening(library, data)
@@ -100,25 +93,13 @@ async function opening(library: Library, data: Uint8Array): Promise<OpenPdf> {
 }
 const AT_ONCE = 200
 export async function pageSizes(from: string | Uint8Array): Promise<{ width: number; height: number }[]> {
-  if (typeof from !== 'string') {
-    const opened = await pdfjs().then((library) => {
-      const task = loading(library, from.slice())
-      return task.promise.then((doc) => ({ doc, close: () => task.destroy() }))
-    })
-    try {
-      return await sizesOf(opened.doc)
-    } finally {
-      await opened.close().catch(() => undefined)
-    }
-  }
-  const opened = await openDocument(forReader(from))
+  const opened = await (typeof from === 'string' ? openDocument(forReader(from)) : openBytes(from.slice()))
   try {
     const sizes = await sizesOf(opened.doc)
-    lend(from, opened)
+    if (typeof from === 'string') lend({ path: from, opened })
     return sizes
-  } catch (error) {
-    await opened.close().catch(() => undefined)
-    throw error
+  } finally {
+    if (lent?.opened !== opened) await opened.close().catch(() => undefined)
   }
 }
 async function sizesOf(doc: PDFDocumentProxy): Promise<{ width: number; height: number }[]> {
