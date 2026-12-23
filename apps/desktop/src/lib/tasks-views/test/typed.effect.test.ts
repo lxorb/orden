@@ -1,7 +1,9 @@
 import 'fake-indexeddb/auto'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
-import { addTask, dayAfter, dayOf, todos } from '../../tasks-model/src/api'
+import { addDays } from '@orden/bases'
+import { dayOf } from '../../platform/src/api'
+import { addTask, todos } from '../../tasks-model/src/api'
 import { settle } from '../../../../test/effects/settle'
 import { TodosBoard, TodosPanel } from '../src/api'
 
@@ -55,7 +57,7 @@ describe('a todo typed in Todoist style', () => {
     ])
     send(field)
     const made = await held('Buy milk')
-    expect(made).toMatchObject({ title: 'Buy milk', priority: 3, start: dayAfter(today(), 1) })
+    expect(made).toMatchObject({ title: 'Buy milk', priority: 3, start: addDays(today(), 1) })
     expect(made?.labels).toContain('home')
     if (today() <= november()) expect(made?.deadline).toBe(november())
     await vi.waitFor(() => expect(field?.value).toBe(''))
@@ -101,7 +103,7 @@ describe('a todo typed in Todoist style', () => {
     type(field, 'Buy milk #home p1 tomorrow {30 nov}')
     send(field)
     const made = await held('Buy milk')
-    expect(made).toMatchObject({ title: 'Buy milk', priority: 3, start: dayAfter(today(), 1) })
+    expect(made).toMatchObject({ title: 'Buy milk', priority: 3, start: addDays(today(), 1) })
     expect(made?.labels).toContain('home')
   })
 })

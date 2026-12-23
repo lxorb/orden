@@ -1,11 +1,13 @@
 import 'fake-indexeddb/auto'
 import { expect, test } from 'vitest'
-import { addTask, dayAfter, dayOf, todos } from '../src/api'
+import { addDays } from '@orden/bases'
+import { dayOf } from '../../platform/src/api'
+import { addTask, todos } from '../src/api'
 
 test('a todo added by text starts at the time beside its day, and keeps a time alone in its title', async () => {
   const added = await addTask('call at 4pm tomorrow')
   const made = todos.todos.find((one) => one.id === added?.id)
-  expect(made).toMatchObject({ title: 'call', start: dayAfter(dayOf(), 1), startTime: '16:00' })
+  expect(made).toMatchObject({ title: 'call', start: addDays(dayOf(), 1), startTime: '16:00' })
   const alone = await addTask('call at 4pm')
   expect(todos.todos.find((one) => one.id === alone?.id)).toMatchObject({ title: 'call at 4pm', start: null })
 })

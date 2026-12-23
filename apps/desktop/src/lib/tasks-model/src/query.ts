@@ -1,5 +1,5 @@
-import { dueMoment, hasBegun } from '@orden/bases'
-import { dayOf } from '../../platform/src/api'
+import { dueMoment, hasBegun, isOverdue } from '@orden/bases'
+import { clockOf, dayOf } from '../../platform/src/api'
 import type { Todo } from './todo'
 
 export const SORTS = ['deadline', 'priority', 'added', 'title', 'manual'] as const
@@ -13,13 +13,9 @@ export interface Filter {
   readonly keep?: readonly string[]
 }
 export const ALL_LABELS = null
-export { dayOf }
-export function momentOf(at: number | Date = new Date()): string {
-  const date = typeof at === 'number' ? new Date(at) : at
-  const two = (count: number) => String(count).padStart(2, '0')
-  return `${dayOf(date)}T${two(date.getHours())}:${two(date.getMinutes())}`
-}
+export const momentOf = (at: number | Date = new Date()): string => `${dayOf(at)}T${clockOf(at)}`
 export const dayIn = (moment: string): string => moment.slice(0, 10)
+export const isLate = (todo: Todo, now: string): boolean => !todo.done && isOverdue(todo, now)
 export const pickedTodos = (todos: readonly Todo[], { label, done = false, keep = [] }: Omit<Filter, 'now'>): Todo[] =>
   todos.filter(
     (one) => (label === ALL_LABELS || one.labels.includes(label)) && (!one.done || done || keep.includes(one.id)),

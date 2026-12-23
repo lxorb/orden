@@ -11,16 +11,9 @@ import Tag from 'lucide/dist/esm/icons/tag.mjs'
 import Target from 'lucide/dist/esm/icons/target.mjs'
 import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
 import type { IconNode } from 'lucide'
+import { addDays } from '@orden/bases'
 import { keyHint, keyPressed } from '@orden/contracts'
-import {
-  dayAfter,
-  dueOn,
-  labelsChanged,
-  PRIORITIES,
-  PRIORITY_NAMES,
-  type Todo,
-  type TodoChange,
-} from '../../tasks-model/src/api'
+import { dueOn, labelsChanged, PRIORITIES, PRIORITY_NAMES, type Todo, type TodoChange } from '../../tasks-model/src/api'
 import { Selection } from '../../tree/src/api'
 import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
 import { patchTodos, removeTodos, tickTodos } from './acts'
@@ -106,7 +99,7 @@ export class TodoRows {
         DAYS.map(([label, ahead, icon]) => ({
           label,
           icon,
-          run: move(key, ahead === null ? null : dayAfter(today, ahead)),
+          run: move(key, ahead === null ? null : addDays(today, ahead)),
         })),
       )
     const items: MenuEntry[] = [

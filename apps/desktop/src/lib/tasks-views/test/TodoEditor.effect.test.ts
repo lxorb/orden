@@ -1,7 +1,8 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { reactive } from '../../../../test/effects/runes.svelte'
-import { dayOf, type Todo } from '../../tasks-model/src/api'
+import { dayOf } from '../../platform/src/api'
+import type { Todo } from '../../tasks-model/src/api'
 
 const TodoEditor = (await import('../src/TodoEditor.svelte')).default
 const todo = (over: Partial<Todo>): Todo => ({

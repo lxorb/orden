@@ -1,12 +1,14 @@
 import 'fake-indexeddb/auto'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
-import { addTask, dayAfter, dayOf, todos } from '../../tasks-model/src/api'
+import { addDays } from '@orden/bases'
+import { dayOf } from '../../platform/src/api'
+import { addTask, todos } from '../../tasks-model/src/api'
 import BoardTab from './BoardTab.svelte'
 
 const NOW = new Date(2026, 11, 7, 12)
 const TODAY = dayOf(NOW)
-const DAY = dayAfter(TODAY, 3)
+const DAY = addDays(TODAY, 3)
 let close: (() => void) | undefined
 beforeAll(async () => {
   const made = await addTask('Warm up', { typed: false })
@@ -56,7 +58,7 @@ describe('Travel in time on the board', () => {
   test('shows the day picked and what has started by then, and one press goes back to today', async () => {
     await made('Now', {})
     await made('Then', { start: DAY })
-    await made('After', { start: dayAfter(DAY, 1) })
+    await made('After', { start: addDays(DAY, 1) })
     const { travel, titles, chip, click } = board()
     expect([titles(), chip()]).toEqual([['Now'], 'Travel in time'])
     travel()
@@ -72,7 +74,7 @@ describe('Travel in time on the board', () => {
     travel()
     for (const id of [once, often]) target.querySelector<HTMLInputElement>(`[data-todo="${id}"] .tick`)?.click()
     await vi.waitFor(() => expect(todos.todo(once)?.done).toBe(true))
-    await vi.waitFor(() => expect(todos.todo(often)?.start).toBe(dayAfter(TODAY, 2)))
+    await vi.waitFor(() => expect(todos.todo(often)?.start).toBe(addDays(TODAY, 2)))
     const done = todos.todos.filter((one) => one.done)
     expect(done.map((one) => [one.title, dayOf(one.doneAt ?? 0)]).sort()).toEqual([
       ['Often', TODAY],
@@ -89,7 +91,7 @@ describe('Travel in time on the board', () => {
     field.dispatchEvent(new Event('input', { bubbles: true }))
     flushSync()
     field.closest('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
-    await vi.waitFor(() => expect(todos.todos[0]?.deadline).toBe(dayAfter(DAY, 1)))
+    await vi.waitFor(() => expect(todos.todos[0]?.deadline).toBe(addDays(DAY, 1)))
     flushSync()
     expect(target.querySelector('[data-deadline]')?.textContent.trim()).toBe('Tomorrow')
   })
