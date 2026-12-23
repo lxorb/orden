@@ -5,11 +5,11 @@
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import type { IconNode } from 'lucide'
   import { cubicOut } from 'svelte/easing'
-  import { dur, fade, midnightOf, slide } from '../../platform/src/api'
+  import { dur, fade, slide } from '../../platform/src/api'
   import { TimeField } from '../../ui-controls/src/api'
   import { Cross } from '../../ui-kit/src/api'
   import ActivityMark from './ActivityMark.svelte'
-  import { atClock, clockOf, daysAfter } from './days'
+  import { clockOf, edgeAt } from './days'
   import { edited } from './edit'
   import { length, nameOf } from './look'
   import type { Span } from './records'
@@ -52,15 +52,10 @@
   ] satisfies { label: string; icon: IconNode; run: () => void; danger: boolean }[])
   const end = $derived(span.end ?? now)
   function moved(which: 'start' | 'end', value: string) {
-    const base = midnightOf(span.start)
-    const at = atClock(base, value)
+    const at = edgeAt(which, value, span.start, end)
     if (at === null) return
-    if (which === 'start') {
-      edited(resizeBlock(time.spans, span.id, at, end, now), 'moved')
-      return
-    }
-    const until = at <= span.start ? atClock(daysAfter(base, 1), value) : at
-    if (until !== null) edited(resizeBlock(time.spans, span.id, span.start, until, now), 'moved')
+    const [start, until] = which === 'start' ? [at, end] : [span.start, at]
+    edited(resizeBlock(time.spans, span.id, start, until, now), 'moved')
   }
 </script>
 

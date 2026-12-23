@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest'
 import { growth, GROWS_AT_MOST } from '../../../../../../scripts/growth'
 import {
-  atClock,
   clockOf,
   daysAfter,
+  edgeAt,
   endOf,
   HOUR,
   lasting,
@@ -59,11 +59,16 @@ describe('the days time is counted in', () => {
       expect(midnightOf(next)).toBe(next)
     }
   })
-  test('a clock typed in lands on that day, and nonsense is nothing', () => {
-    expect(atClock(at(5, 0), '9:30')).toBe(at(5, 9, 30))
-    expect(atClock(at(5, 0), '24:00')).toBe(at(6, 0))
-    expect(atClock(at(5, 0), '25:00')).toBeNull()
-    expect(atClock(at(5, 0), 'soon')).toBeNull()
+  test('a clock typed for one edge of a block is the moment nearest to that edge that keeps the block whole', () => {
+    const late = [at(4, 23, 40), at(5, 1, 30)] as const
+    expect(edgeAt('start', '00:10', ...late)).toBe(at(5, 0, 10))
+    expect(edgeAt('start', '23:50', at(5, 0, 10), at(5, 1, 30))).toBe(at(4, 23, 50))
+    expect(edgeAt('end', '23:55', ...late)).toBe(at(4, 23, 55))
+    expect(edgeAt('end', '07:00', at(4, 22), at(4, 22, 30))).toBe(at(5, 7))
+    expect(edgeAt('end', '14:00', at(4, 9), at(5, 15))).toBe(at(5, 14))
+    expect(edgeAt('start', '22:00', at(5, 9), at(5, 9, 30))).toBeNull()
+    expect(edgeAt('end', '09:00', at(5, 9), at(5, 9, 5))).toBeNull()
+    expect(edgeAt('start', '', ...late)).toBeNull()
     expect(clockOf(at(5, 7, 5))).toBe('07:05')
   })
 })

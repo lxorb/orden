@@ -134,15 +134,22 @@ export function ticking(ms: number): string {
   const rest = String(seconds % 60).padStart(2, '0')
   return `${lasting(seconds * 1000)}:${rest}`
 }
-export function atClock(day: number, clock: string): number | null {
-  const found = /^(\d{1,2}):(\d{2})$/.exec(clock.trim())
+const START_BACK = 6 * HOUR
+const OVERNIGHT = 16 * HOUR
+export function edgeAt(edge: 'start' | 'end', clock: string, start: number, end: number): number | null {
+  const found = /^(\d{2}):(\d{2})$/.exec(clock)
   if (!found) return null
-  const hours = Number(found[1])
-  const minutes = Number(found[2])
-  if (hours > 24 || minutes > 59 || (hours === 24 && minutes > 0)) return null
-  const date = new Date(day)
-  date.setHours(hours, minutes, 0, 0)
-  return date.getTime()
+  const was = edge === 'start' ? start : end - 1
+  const today = midnightOf(was)
+  const [least, most] =
+    edge === 'start'
+      ? [Math.min(today, start - START_BACK), end - 1]
+      : [start + 1, Math.max(daysAfter(today, 1), start + OVERNIGHT)]
+  const [nearest] = [-1, 0, 1]
+    .map((days) => new Date(daysAfter(today, days)).setHours(Number(found[1]), Number(found[2])))
+    .filter((at) => at >= least && at <= most)
+    .sort((one, other) => Math.abs(one - was) - Math.abs(other - was))
+  return nearest ?? null
 }
 export function clockOf(at: number): string {
   const date = new Date(at)

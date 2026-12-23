@@ -143,8 +143,7 @@
       today && !last
         ? round(now)
         : Math.min(round((last?.to ?? day + 9 * 60 * MINUTE) + 30 * MINUTE), daysAfter(day, 1))
-    const start = today && !last ? end - 30 * MINUTE : (last?.to ?? end - 30 * MINUTE)
-    fill(anchor, start, Math.max(end, start + STEP))
+    fill(anchor, last?.to ?? end - 30 * MINUTE, end)
   }
   function split(id: string) {
     const span = time.span(id)
@@ -336,7 +335,7 @@
             <span class="clock"
               >{!last ? '' : last.kind === 'block' && last.span.end === null ? 'now' : clock(last.to)}</span
             >
-            {#if shownOnly === null}
+            {#if shownOnly === null && (last?.to ?? 0) < daysAfter(one.day, 1)}
               <button
                 type="button"
                 class="block add"
