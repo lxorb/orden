@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::io;
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{mpsc, Arc, Mutex, MutexGuard};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -17,9 +17,6 @@ enum Asked {
     Crate(mpsc::Sender<Result<Value, String>>),
 }
 type Waiting = Arc<Mutex<HashMap<String, Asked>>>;
-fn waiting(held: &Waiting) -> MutexGuard<'_, HashMap<String, Asked>> {
-    held.held()
-}
 pub struct Claude {
     running: Running,
     next: AtomicU64,
@@ -43,7 +40,7 @@ impl Claude {
                 }
             }
             Heard::End(ended) => {
-                for (_, asked) in waiting(&heard_by).drain() {
+                for (_, asked) in heard_by.held().drain() {
                     if let Asked::Crate(sent) = asked {
                         let _ = sent.send(Err("Claude Code ended".to_owned()));
                     }
@@ -79,7 +76,7 @@ impl Claude {
     pub fn ask(&self, request: Value, patience: Duration) -> Result<Value, String> {
         let (sent, answer) = mpsc::channel();
         let id = self.id();
-        waiting(&self.waiting).insert(id.clone(), Asked::Crate(sent));
+        self.waiting.held().insert(id.clone(), Asked::Crate(sent));
         self.running.write_line(&control_line(&id, request)).map_err(|error| error.to_string())?;
         answer.recv_timeout(patience).map_err(|_| "Claude Code did not answer".to_owned())?
     }
@@ -92,7 +89,7 @@ impl Claude {
     fn control(&self, request: Value, to: Option<&'static str>) -> String {
         let id = self.id();
         if let Some(to) = to {
-            waiting(&self.waiting).insert(id.clone(), Asked::Window(to));
+            self.waiting.held().insert(id.clone(), Asked::Window(to));
         }
         control_line(&id, request)
     }
@@ -138,7 +135,7 @@ fn read(line: &str, held: &Waiting, writer: Option<&Running>) -> Option<Message>
         Some("control_response") => {
             let response = &event["response"];
             let id = response["request_id"].as_str().unwrap_or_default();
-            let asked = waiting(held).remove(id)?;
+            let asked = held.held().remove(id)?;
             let error = (response["subtype"] == "error")
                 .then(|| response["error"].as_str().unwrap_or("Claude Code refused").to_owned());
             let result = response.get("response").cloned().unwrap_or(Value::Null);
@@ -210,7 +207,7 @@ mod tests {
     #[test]
     fn a_reply_goes_to_who_asked_and_a_request_of_its_own_is_refused() {
         let held: Waiting = Arc::default();
-        waiting(&held).insert("orden-1".into(), Asked::Window("context"));
+        held.held().insert("orden-1".into(), Asked::Window("context"));
         let said = read(
             r#"{"type":"control_response","response":{"subtype":"success","request_id":"orden-1","response":{"totalTokens":5}}}"#,
             &held,
