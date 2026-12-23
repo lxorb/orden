@@ -118,7 +118,7 @@ describe('random walks, the engine as every device', () => {
   test(`${String(SEEDS)} seeds hold every check`, async () => {
     expect(await walked(1, SEEDS)).toEqual([])
   }, 600_000)
-  const ONCE_FAILED = [207340730, 207384677, 644000557, 611000297, 622002257, 1111002428]
+  const ONCE_FAILED = [207340730, 207384677, 644000557, 611000297, 622002257, 1111002428, 1040542074]
   test.each(ONCE_FAILED)('seed %i, which once failed, holds every check', async (seed) => {
     expect((await engine({ seed })).failures).toEqual([])
   })

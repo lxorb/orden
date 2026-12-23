@@ -1,7 +1,7 @@
 import type { Times } from '@orden/sync-core'
 import { SvelteMap } from 'svelte/reactivity'
 import { Doc } from './docs'
-import { holdsDocument, shapeOf, type Shape } from './kinds'
+import { holdsDocument, type Judged, shapeOf, type Shape } from './kinds'
 import { type Owe, SpaceState, Unsent, type Outboxed } from './places'
 import {
   againstBytes,
@@ -545,6 +545,10 @@ export class Core {
       made_at: this.lastMade,
     }
     space.queue({ row, record })
+  }
+  met(shape: Shape, meeting: Omit<Classification, 'held' | 'merged'>, { merged, resolution }: Judged): void {
+    if (shape === 'link') return
+    this.classified.push({ ...meeting, held: resolution === null, ...(merged === undefined ? {} : { merged }) })
   }
   hold(doc: Doc, conflict: Conflict, by: string | null): void {
     doc.flush()
