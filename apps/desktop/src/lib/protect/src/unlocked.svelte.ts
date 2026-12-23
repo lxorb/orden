@@ -1,8 +1,46 @@
-import { movedTo, relativeTo, samePath, isDesktop } from '../../platform/src/api'
+import { isDesktop, movedTo, relativeTo, samePath } from '../../platform/src/api'
 import type { Lock } from './protection.svelte'
 
-const RELOCK = 5 * 60_000
+const MINUTE = 60_000
+const RELOCK_MINUTES = 5
 const keyOf = (lock: Pick<Lock, 'root' | 'key'>) => `${lock.root}\u0000${lock.key}`
+export class Relock {
+  private timer: ReturnType<typeof setTimeout> | null = null
+  private gone = false
+  private watching = false
+  constructor(
+    private readonly minutes: () => number,
+    private readonly lock: () => void,
+  ) {}
+  away(): void {
+    this.back()
+    this.gone = true
+    const minutes = this.minutes()
+    if (minutes > 0) this.timer = setTimeout(() => this.lock(), minutes * MINUTE)
+  }
+  back(): void {
+    if (this.timer !== null) clearTimeout(this.timer)
+    this.timer = null
+    this.gone = false
+  }
+  rearm(): void {
+    if (this.gone) this.away()
+  }
+  watch(): void {
+    if (this.watching || typeof document === 'undefined') return
+    this.watching = true
+    const seen = (here: boolean) => (here ? this.back() : this.away())
+    document.addEventListener('visibilitychange', () => seen(document.visibilityState !== 'hidden'))
+    if (!isDesktop) {
+      window.addEventListener('blur', () => seen(false))
+      window.addEventListener('focus', () => seen(true))
+      return
+    }
+    void import('@tauri-apps/api/window')
+      .then(({ getCurrentWindow }) => getCurrentWindow().onFocusChanged(({ payload }) => seen(payload)))
+      .catch(() => undefined)
+  }
+}
 class Unlocks {
   private opened = $state<ReadonlySet<string>>(new Set())
   revision = $state(0)
@@ -35,7 +73,10 @@ class Unlocks {
       : new Set([...this.agents].filter((one) => !keys.includes(one)))
     this.revision++
   }
-  private timer: ReturnType<typeof setTimeout> | null = null
+  private readonly relock = new Relock(
+    () => RELOCK_MINUTES,
+    () => this.lockAll(),
+  )
   private proven = false
   private grace: ReturnType<typeof setTimeout> | null = null
   private watching = false
@@ -62,7 +103,7 @@ class Unlocks {
   private prove(): void {
     this.unprove()
     this.proven = true
-    this.grace = setTimeout(() => this.unprove(), RELOCK)
+    this.grace = setTimeout(() => this.unprove(), RELOCK_MINUTES * MINUTE)
   }
   private unprove(): void {
     if (this.grace !== null) clearTimeout(this.grace)
@@ -78,7 +119,7 @@ class Unlocks {
     }
   }
   lockAll(): void {
-    this.settle()
+    this.relock.back()
     this.unprove()
     if (!this.open.size) return
     this.open = new Set()
@@ -106,38 +147,13 @@ class Unlocks {
       return samePath(at, from) ? keyOf({ root: to, key }) : one
     })
   }
-  away(): void {
-    this.settle()
-    if (!this.open.size) return
-    this.timer = setTimeout(() => this.lockAll(), RELOCK)
-  }
-  back(): void {
-    this.settle()
-  }
-  private settle(): void {
-    if (this.timer !== null) clearTimeout(this.timer)
-    this.timer = null
-  }
   private watch(): void {
     if (this.watching) return
     this.watching = true
     void import('../../accounts/src/api')
       .then(({ account }) => account.forgetWithSession(() => this.lockAll()))
       .catch(() => undefined)
-    if (typeof document === 'undefined') return
-    document.addEventListener('visibilitychange', () =>
-      document.visibilityState === 'hidden' ? this.away() : this.back(),
-    )
-    if (!isDesktop) {
-      window.addEventListener('blur', () => this.away())
-      window.addEventListener('focus', () => this.back())
-      return
-    }
-    void import('@tauri-apps/api/window')
-      .then(({ getCurrentWindow }) =>
-        getCurrentWindow().onFocusChanged(({ payload }) => (payload ? this.back() : this.away())),
-      )
-      .catch(() => undefined)
+    this.relock.watch()
   }
 }
 export const unlocks = new Unlocks()
