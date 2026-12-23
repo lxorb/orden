@@ -55,7 +55,7 @@ export interface ChatsView {
   keeps(entry: ChatEntry | null): boolean
   saveAsNote: ((page: ChatPage, message: Message, space: string | null) => Promise<void>) | null
   addAsTask: ((page: ChatPage, message: Message, space: string | null) => void) | null
-  askOrden: ((chat: string, question: string, parent?: string) => Promise<void>) | null
+  askOrden: ((chat: string, question: string, parent?: string) => Promise<boolean>) | null
   back: { shown(): boolean; go(): void } | null
   remote: ChatsRemote | null
 }

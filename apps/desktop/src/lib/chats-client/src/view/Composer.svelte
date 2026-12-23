@@ -230,8 +230,8 @@
     }
     const question = __AI__ && !long ? ordenAsked(words) : null
     if (question !== null && !attachments.list.length) {
-      setText('')
-      void chatsHost().askOrden?.(page.id, question, parent)
+      const taken = await chatsHost().askOrden?.(page.id, question, parent)
+      if (taken) page.drafts.keep(draftKey, without(words, page.drafts.of(draftKey)))
       return
     }
     if (!long && /(?:^|\s)@(?:here|everyone)\b/.test(words) && page.members.length > ASK_EVERYONE_PAST) {

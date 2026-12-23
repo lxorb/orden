@@ -1,7 +1,7 @@
 import { type ChatsPort, portOf } from '@orden/contracts'
 import { chatsOn } from '../../../gates/src/api'
 import { workspace } from '../../../workspace/src/api'
-import type { Thread } from '../../../ai-providers/src/api'
+import { ai, type Thread } from '../../../ai-providers/src/api'
 import type { Host } from './host'
 import type { Attached, Panel } from './types'
 
@@ -32,22 +32,26 @@ async function sendWith(panel: Panel, thread: Thread, text: string, attached: At
   panel.send([text, ...attached.map((one) => one.text)].join('\n\n'))
   return null
 }
-export async function draftReply(
+async function askReply(
   panel: Panel,
   thread: Thread,
   chat: string,
   wishes: string,
   parent?: string,
-): Promise<boolean> {
+): Promise<{ drafted: Promise<boolean> } | null> {
   const chats = chatsPort()
-  if (!chats) return false
+  if (!chats) return null
   const part = await chats.part(chat, 'unread-or-newest')
   const asked = wishes.trim() ? `${wishes.trim()}\n\n${REPLY}` : `Write my reply. ${REPLY}`
-  const ended = await sendWith(panel, thread, asked, part ? [part] : [])
-  const answer = answerOf(ended?.turn ?? null)
-  if (!answer) return false
-  await chats.offer(chat, answer, parent)
-  return true
+  const drafted = sendWith(panel, thread, asked, part ? [part] : []).then(async (ended) => {
+    const answer = answerOf(ended?.turn ?? null)
+    if (answer) await chats.offer(chat, answer, parent)
+    return answer !== ''
+  })
+  return { drafted }
+}
+export async function draftReply(...asked: Parameters<typeof askReply>): Promise<boolean> {
+  return (await (await askReply(...asked))?.drafted) ?? false
 }
 async function chatInFront(): Promise<string | null> {
   const tab = workspace.active
@@ -83,11 +87,12 @@ export async function catchup(host: Host, thread: Thread, args: string): Promise
   }
   await sendWith(host.panel, thread, CATCHUP, parts)
 }
-export async function askOrden(chat: string, question: string, parent?: string): Promise<void> {
+export async function askOrden(chat: string, question: string, parent?: string): Promise<boolean> {
   const [{ chat: panel }, { revealChat }] = await Promise.all([
     import('../store/chat.svelte'),
     import('../store/reveal'),
   ])
   revealChat()
-  await draftReply(panel, panel.ensure(), chat, question, parent)
+  const thread = panel.ensure()
+  return (await askReply(panel, thread, chat, question, parent)) !== null && ai.provider(thread.provider) !== null
 }

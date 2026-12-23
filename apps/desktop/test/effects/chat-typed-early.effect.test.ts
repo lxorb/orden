@@ -1,6 +1,7 @@
 import { EditorView } from '@orden/editor'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { settle } from './settle'
 
 vi.stubGlobal(
   'ResizeObserver',
@@ -139,6 +140,23 @@ test('words being sent cannot be scheduled too, so they leave the composer once'
   later?.run()
   await vi.waitFor(() => expect(target.querySelector('.message .body')?.textContent).toContain('Only once'))
   expect(await chats.scheduled(chat)).toEqual([])
+})
+test('a question for Orden stays in the composer until Orden has taken it', async () => {
+  const { host, hostChats } = await import('../../src/lib/chats-client/src/view/host')
+  const answers = [false, true]
+  const askOrden = vi.fn(() => Promise.resolve(answers.shift() ?? false))
+  const undo = hostChats({ ...host(), askOrden })
+  await vi.waitFor(() => expect(editorText()).toBe(''))
+  write('@orden what is due')
+  flushSync()
+  const enter = () =>
+    editor()?.contentDOM.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  enter()
+  await settle()
+  expect([askOrden.mock.calls.length, editorText()]).toEqual([1, '@orden what is due'])
+  enter()
+  await vi.waitFor(() => expect(editorText()).toBe(''))
+  undo()
 })
 test('two composers of one chat show one draft, which leaves both when either sends it', async () => {
   const [other, there] = [drawn, target]
