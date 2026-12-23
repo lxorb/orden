@@ -301,6 +301,7 @@ views:
       rows: files # from a newer Orden
       cardSize: huge
       order: none
+  - name: [ mine ]
 orden:
   properties:
     status:

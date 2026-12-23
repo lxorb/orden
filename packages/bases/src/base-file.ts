@@ -351,7 +351,7 @@ function spelledOut(document: Document): void {
   for (const one of [document.contents, ...(isSeq(views) ? views.items : [])]) if (isMap(one)) renamed(one)
   if (!isSeq(views)) return
   for (const [at, one] of views.items.entries())
-    if (isMap(one) && !scalar(one.get('name'))) one.set('name', readView(one.toJS(document), at).name)
+    if (isMap(one) && (one.get('name') ?? '') === '') one.set('name', readView(one.toJS(document), at).name)
 }
 const OUTPUT = { lineWidth: 0, singleQuote: true } as const
 export function writeBase(base: Base, before = ''): string {
