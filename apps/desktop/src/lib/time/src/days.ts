@@ -23,14 +23,7 @@ export function startOf(range: Range, at: number): number {
   if (range === 'year') date.setMonth(0, 1)
   return date.getTime()
 }
-export function endOf(range: Range, start: number): number {
-  if (range === 'day') return daysAfter(start, 1)
-  if (range === 'week') return daysAfter(start, 7)
-  const date = new Date(start)
-  if (range === 'year') date.setFullYear(date.getFullYear() + 1)
-  else date.setMonth(date.getMonth() + 1)
-  return date.getTime()
-}
+export const endOf = (range: Range, start: number): number => stepped(range, start, 1)
 export function stepped(range: Range, start: number, by: number): number {
   if (range === 'day') return daysAfter(start, by)
   if (range === 'week') return daysAfter(start, 7 * by)

@@ -99,6 +99,8 @@ describe('every user action in the time tracker has an agent verb', () => {
     lastUsed: 'time_tracker start',
     running: 'time_tracker status',
     activities: 'time_activities list',
+    live: 'time_activities list',
+    archived: 'time_activities list',
     spans: 'time_blocks list',
     rules: 'time_settings read',
     recording: 'time_settings read',

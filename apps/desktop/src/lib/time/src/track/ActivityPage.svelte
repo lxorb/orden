@@ -1,28 +1,19 @@
 <script lang="ts">
-  import Archive from 'lucide/dist/esm/icons/archive.mjs'
-  import ArchiveRestore from 'lucide/dist/esm/icons/archive-restore.mjs'
-  import ArrowDown from 'lucide/dist/esm/icons/arrow-down.mjs'
-  import ArrowUp from 'lucide/dist/esm/icons/arrow-up.mjs'
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import { iconChoosing } from '@orden/contracts'
   import { NEXT_MARK, PhonePage } from '../../../phone-kit/src/api'
   import { Swatches } from '../../../ui-controls/src/api'
   import { menu } from '../../../ui-kit/src/api'
+  import { archiving, GOALS, moves, named } from '../activity-acts'
   import ActivityMark from '../ActivityMark.svelte'
   import { tintSwatches } from '../look'
   import { time } from '../time.svelte'
-  import { archive, GOALS, goalWords, remove } from './activity-menu'
+  import { goalWords, remove } from './activity-menu'
   import { asks } from './asking.svelte'
 
   const { activity, onback }: { activity: string; onback: () => void } = $props()
   const shown = $derived(time.activity(activity))
-  const live = $derived(time.activities.filter((one) => !one.archived))
-  const at = $derived(live.findIndex((one) => one.id === activity))
   const swatches = $derived(tintSwatches())
-  function renamed(field: HTMLInputElement) {
-    if (shown && field.value.trim()) time.changeActivity(shown.id, { name: field.value })
-    else field.value = shown?.name ?? ''
-  }
   function more(from: HTMLElement) {
     const one = shown
     if (!one) return
@@ -30,15 +21,8 @@
     menu.show(
       new MouseEvent('contextmenu', { clientX: box.right, clientY: box.bottom }),
       [
-        ...(at > 0 ? [{ label: 'Move up', icon: ArrowUp, run: () => time.moveActivity(one.id, at - 1) }] : []),
-        ...(at >= 0 && at < live.length - 1
-          ? [{ label: 'Move down', icon: ArrowDown, run: () => time.moveActivity(one.id, at + 1) }]
-          : []),
-        {
-          label: one.archived ? 'Unarchive' : 'Archive',
-          icon: one.archived ? ArchiveRestore : Archive,
-          run: () => archive(one),
-        },
+        ...moves(one),
+        archiving(one),
         {
           label: 'Delete',
           icon: Trash2,
@@ -62,7 +46,7 @@
           value={shown.name}
           enterkeyhint="done"
           data-activity-name
-          onchange={(event) => renamed(event.currentTarget)}
+          onchange={(event) => named(shown, event.currentTarget)}
           onkeydown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
         />
       </label>

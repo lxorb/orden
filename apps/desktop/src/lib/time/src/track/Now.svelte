@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ADD_MARK } from '../../../phone-kit/src/api'
   import { midnightOf } from '../../../platform/src/api'
   import { BottomSheet, tick } from '../../../ui-controls/src/api'
   import { arrive, longPress } from '../../../ui-kit/src/api'
@@ -20,7 +21,7 @@
   const today = $derived(midnightOf(now))
   const tomorrow = $derived(daysAfter(today, 1))
   const running = $derived(time.running[0] ?? null)
-  const tiles = $derived(time.activities.filter((one) => !one.archived).slice(0, MOST_TILES))
+  const tiles = $derived(time.live.slice(0, MOST_TILES))
   const pieces = $derived(
     piecesIn(time.spans, today, tomorrow, now, (one) => one.activity !== null && isOwn(one)).filter(
       (one) => one.to > one.from,
@@ -93,7 +94,7 @@
     </button>
   {/each}
   <button type="button" class="tile add" aria-label="Another activity" data-track-add onclick={() => (adding = true)}>
-    <svg viewBox="0 0 13 13" aria-hidden="true"><path d="M6.5 2v9M2 6.5h9" /></svg>
+    <svg viewBox="0 0 13 13" aria-hidden="true"><path d={ADD_MARK} /></svg>
   </button>
 </div>
 
