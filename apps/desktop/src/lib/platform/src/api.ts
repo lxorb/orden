@@ -130,6 +130,7 @@ export {
   whenScreenGivenBack,
 } from './tauri'
 export {
+  InOrder,
   afterQuiet,
   BYTES_WITHIN,
   everyInFront,
@@ -255,7 +256,6 @@ export {
   tooMany,
   UNTOLD_ROOT,
 } from './root-there'
-export { InOrder } from './in-order'
 export { invoke, invokeArriving, WRITES } from './writes'
 export const isVault = async (root: string) => (await import('./vault')).isVault(root)
 export const vaultTemplates = async (root: string) => (await import('./vault')).vaultTemplates(root)
