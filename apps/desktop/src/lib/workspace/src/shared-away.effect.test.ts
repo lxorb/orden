@@ -1,3 +1,4 @@
+import { IDBFactory } from 'fake-indexeddb'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { receive, syncStep1, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
@@ -48,6 +49,7 @@ beforeEach(async () => {
   disk.reset()
   disk.folders.add('/spaces/Work')
   localStorage.clear()
+  vi.stubGlobal('indexedDB', new IDBFactory())
 })
 async function launch() {
   await ended()

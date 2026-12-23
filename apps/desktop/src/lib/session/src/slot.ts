@@ -95,7 +95,6 @@ export function freshWindow(first: unknown): Session | null {
     ...(known ? { known } : {}),
   }
 }
-export const othersInStorage = (slot: number): boolean => sessionKeys().some((key) => slotOf(key) !== slot)
 export async function takeSlot(locks: LockManager | undefined = locksHere()): Promise<number> {
   const mine = windowNumber()
   if (locks && (await locksWork(locks))) {

@@ -946,8 +946,8 @@ class Workspace {
   private arriving: Layout | null = null
   private async takeWhatWasLeft(slot: number) {
     try {
-      const { LEAVING_GRACE, othersInStorage } = await loadSlots()
-      if (!othersInStorage(slot)) return
+      const [{ LEAVING_GRACE }, { keysLeft }] = await Promise.all([loadSlots(), loadWritten()])
+      if (!(await keysLeft(slot)).length) return
       const { asDrafts, takeSessionsLeft } = await loadSessionsLeft()
       const waiting = await takeSessionsLeft(slot, async (drafts) => {
         const says = async (path: string) =>

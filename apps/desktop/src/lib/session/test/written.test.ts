@@ -20,7 +20,6 @@ async function fiveSecondsGo() {
 const ROOM = 5_000_000
 const KEY = 'orden:workspace'
 const OTHER = 'orden:workspace:1'
-const DAY = 86_400_000
 let { ownSession, writeSession } = await loadWritten()
 async function startAgain() {
   vi.resetModules()
@@ -61,19 +60,26 @@ const wholeOf = ({ path, doc, dirty, base }: Draft) => ({ doc, dirty, base: path
 async function inStore<Result>(run: (store: IDBObjectStore) => IDBRequest<Result>): Promise<Result> {
   const request = indexedDB.open('orden-unwritten')
   const db = await new Promise<IDBDatabase>((resolve) => (request.onsuccess = () => resolve(request.result)))
-  const asked = run(db.transaction('words').objectStore('words'))
+  const asked = run(db.transaction('drafts').objectStore('drafts'))
   const said = await new Promise<Result>((resolve) => (asked.onsuccess = () => resolve(asked.result)))
   db.close()
   return said
 }
-const rows = async () => (await inStore((store) => store.getAllKeys())).filter((key) => key !== '')
+const rows = async () =>
+  (await inStore((store) => store.getAllKeys())).map((key) => (key as string[])[1]).filter(Boolean)
+async function takenAsDrafts(asked: LockManager | null = locks): Promise<Draft[]> {
+  const { takeSessionsLeft } = await loadSessionsLeft()
+  const taken: Draft[] = []
+  await takeSessionsLeft(0, (drafts) => Promise.resolve(void taken.push(...drafts)), asked ?? undefined)
+  return taken
+}
 const refusing = () =>
   vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
     throw new DOMException('full', 'QuotaExceededError')
   })
 const silent = () =>
   vi.spyOn(IDBDatabase.prototype, 'transaction').mockReturnValue({
-    objectStore: () => ({ put: () => ({}) }),
+    objectStore: () => ({ get: () => ({}), put: () => ({}) }),
     abort: () => undefined,
   } as unknown as IDBTransaction)
 beforeEach(async () => {
@@ -162,40 +168,58 @@ describe('words no file has yet', () => {
       await onlyNames()
     }
   })
-  test('stay in their store while any start of the last day named them, and go after it', async () => {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(DAY)
-    await writeApart(KEY, session([draft('named', 'words')]))
-    localStorage.setItem(OTHER, JSON.stringify(session([draft('theirs', 'theirs')])))
-    const before = localStorage.getItem(KEY)!
-    for (const later of [5 * DAY, 5 * DAY + 1]) {
-      now.mockReturnValue(later)
-      await startAgain()
-      await ownSession(KEY)
-      await writeApart(KEY, session([draft(`at ${String(later)}`, 'words')]))
-      await vi.waitFor(async () => expect(await rows()).toContain('named'))
-    }
-    localStorage.setItem(KEY, before)
-    expect((await wordsBack()).map((one) => one.doc)).toEqual(['words'])
-    localStorage.setItem(KEY, '{}')
-    for (const later of [7 * DAY, 9 * DAY]) {
-      now.mockReturnValue(later)
-      await startAgain()
-      await ownSession(KEY)
-    }
-    await vi.waitFor(async () => expect(await rows()).toEqual([]))
+  test.each([
+    [KEY, '{}'],
+    [KEY, null],
+    [OTHER, '{}'],
+    [OTHER, null],
+  ])('come back as drafts, once, where %s lost their names to an older version or to %s', async (key, lost) => {
+    const lent = { id: 'note-1', to: 'ada' }
+    const kept = [
+      draft('a', 'typed', { base: 'on the disk' }),
+      draft('l', 'shared', { path: null, lent, unsent: { read: 'read' } }),
+      draft('n', 'DRAFT', { path: null, space: 's1' }),
+    ]
+    await writeApart(key, session(kept))
+    if (lost === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, lost)
+    await startAgain()
+    expect(await wordsBack()).toEqual([])
+    expect(await takenAsDrafts()).toEqual(kept)
+    await startAgain()
+    expect(await wordsBack()).toEqual([])
+    expect(await takenAsDrafts()).toEqual([])
+    expect(await rows()).toEqual([])
   })
-  test('stay where nothing tells which windows are open', async () => {
-    vi.stubGlobal('navigator', {})
-    await writeApart(KEY, session([draft('a', 'ANOTHER WINDOW')]))
-    localStorage.setItem(KEY, '{}')
-    const now = Date.now()
-    for (const later of [2, 4]) {
-      vi.spyOn(Date, 'now').mockReturnValue(now + later * DAY)
-      await startAgain()
-      await ownSession(KEY)
-      await vi.dynamicImportSettled()
+  test('go once they are written or given up, unless the session of a moment before is what the disk has', async () => {
+    await writeApart(KEY, session([draft('a', 'typed')]))
+    const before = localStorage.getItem(KEY)!
+    await writeApart(KEY, session([draft('a', '')]))
+    await writeSession(KEY, session([draft('b', 'since')]))
+    await onlyNames()
+    localStorage.setItem(KEY, before)
+    await startAgain()
+    expect((await wordsBack()).map((one) => one.doc)).toEqual(['typed'])
+    expect((await takenAsDrafts()).map((one) => one.doc)).toEqual(['since'])
+    await writeSession(KEY, session([]))
+    await startAgain()
+    expect(await wordsBack()).toEqual([])
+    expect(await takenAsDrafts()).toEqual([])
+    expect(await rows()).toEqual([])
+  })
+  test('of the first form of the store are read as they were', async () => {
+    const request = indexedDB.open('orden-unwritten', 1)
+    request.onupgradeneeded = () => {
+      const store = request.result.createObjectStore('words')
+      store.put({ doc: 'typed', base: 'on the disk' }, 'a')
+      store.put({ doc: 'of another window' }, 'b')
+      store.put({ a: 1 }, '')
     }
-    expect(await rows()).toEqual(['a'])
+    await new Promise((resolve) => (request.onsuccess = resolve))
+    request.result.close()
+    localStorage.setItem(KEY, JSON.stringify(session([{ ...draft('a', 'typed'), doc: undefined as never }])))
+    expect(await wordsBack()).toEqual([draft('a', 'typed', { base: 'on the disk' })])
+    expect((await takenAsDrafts()).map((one) => one.doc)).toEqual(['of another window'])
   })
 })
 describe('a store that will not take them', () => {
@@ -258,13 +282,7 @@ test.each([
   store.mockRestore()
   await writeApart(KEY, session([draft('new', 'TYPED SINCE')]))
   await startAgain()
-  const { takeSessionsLeft } = await loadSessionsLeft()
-  const taken: string[] = []
-  await takeSessionsLeft(
-    0,
-    (drafts) => Promise.resolve(void taken.push(...drafts.map((one) => one.doc))),
-    asked ?? undefined,
-  )
-  expect(taken).toEqual(['WORDS', 'DRAFT', 'CLOSED'])
+  expect((await wordsBack()).map((one) => one.doc)).toEqual(['TYPED SINCE'])
+  expect((await takenAsDrafts(asked)).map((one) => one.doc).sort()).toEqual(['CLOSED', 'DRAFT', 'WORDS'])
   expect((await wordsBack()).map((one) => one.doc)).toEqual(['TYPED SINCE'])
 })

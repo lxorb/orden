@@ -1,22 +1,20 @@
-import { unawaited } from '@orden/contracts'
 import { heldDatabase } from '../../held-database/src/api'
-import { isRecord, isString, keepJson, locksWork, log, parsed, storedText } from '../../platform/src/api'
-import type { Unsent } from '../../documents/src/api'
+import { isRecord, isString, keepJson, log, parsed, storedText } from '../../platform/src/api'
 import { isTabKind, TAB_KINDS } from '../../tab-kinds/src/api'
-import { sessionKeys, sessionOf } from './slot'
+import type { Draft } from './session'
+import { FIRST_SESSION, sessionKeys, sessionOf, slotOf } from './slot'
 
 const VERSION = 2
 const SHORT = 100_000
-const DAY = 86_400_000
-const STORE = 'words'
-const SEEN = ''
-interface Words {
-  doc: string
-  base?: string
-  unsent?: Unsent
-}
-interface Pointer extends Record<string, unknown> {
+const EARLIER = 'words'
+const STORE = 'drafts'
+const OWED = ''
+type Words = Pick<Draft, 'kind' | 'name' | 'path' | 'dirty' | 'space' | 'lent' | 'doc' | 'base' | 'unsent'> & {
   share: string
+}
+interface Owed {
+  share: typeof OWED
+  owed: string[]
 }
 interface Said {
   key: string
@@ -25,26 +23,51 @@ interface Said {
   given: Set<unknown>
   done: Promise<boolean>
 }
-const database = heldDatabase('orden-unwritten', 1, (request) => {
-  request.result.createObjectStore(STORE)
+const database = heldDatabase('orden-unwritten', 2, (request, before) => {
+  const store = request.result.createObjectStore(STORE, { keyPath: ['session', 'share'] })
+  const owed: string[] = []
+  const each = before ? request.transaction?.objectStore(EARLIER).openCursor() : undefined
+  if (!each) return
+  each.onsuccess = () => {
+    const at = each.result
+    if (!at) {
+      owe(store, FIRST_SESSION, owed)
+      request.result.deleteObjectStore(EARLIER)
+      return
+    }
+    const share = at.key
+    if (isString(share) && share) {
+      const draft = { kind: 'note', name: 'Untitled', path: null, dirty: true, ...(at.value as object) }
+      store.put({ ...draft, session: FIRST_SESSION, share })
+      owed.push(share)
+    }
+    at.continue()
+  }
 })
+const owe = (store: IDBObjectStore, session: string, owed: Iterable<string>) =>
+  store.put({ session, share: OWED, owed: [...owed] })
 const read = <Result>(request: IDBRequest<Result>): Promise<Result> =>
   new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error ?? new Error('the words could not be read'))
   })
+const rowsOf = (key: string) => IDBKeyRange.bound([key], [key, []])
 let landed = new Map<string, Words>()
 let newest: Said | null = null
 let turn: Promise<unknown> = Promise.resolve()
 let refused = false
-const partsOf = ({ doc, base, unsent }: Words): (string | undefined)[] => [doc, base, ...Object.values(unsent ?? {})]
+const textsOf = ({ doc, base, unsent }: Words): (string | undefined)[] => [doc, base, ...Object.values(unsent ?? {})]
+const partsOf = (words: Words): unknown[] => {
+  const { kind, name, path, dirty, space, lent } = words
+  return [kind, name, path, dirty, space, lent?.id, lent?.to, ...textsOf(words)]
+}
 function same(one: Words | undefined, other: Words): boolean {
   if (!one) return false
   const [parts, others] = [partsOf(one), partsOf(other)]
   return parts.length === others.length && parts.every((part, at) => part === others[at])
 }
-const sizeOf = (words: Words) => partsOf(words).reduce((size, part = '') => size + part.length, 0)
-function wordsOf(value: unknown): (Pointer & Words) | null {
+const sizeOf = (words: Words) => textsOf(words).reduce((size, part = '') => size + part.length, 0)
+function wordsOf(value: unknown): Words | null {
   if (!isRecord(value) || !isString(value.share) || !isString(value.doc)) return null
   if (
     !isTabKind(value.kind) ||
@@ -52,17 +75,20 @@ function wordsOf(value: unknown): (Pointer & Words) | null {
     (!value.doc && value.base === undefined && !value.unsent)
   )
     return null
-  return value as Pointer & Words
+  return value as unknown as Words
+}
+function copied({ kind, name, path, dirty, space, lent, doc, base, unsent, share }: Words): Words {
+  const apart = { lent: lent && { ...lent }, unsent: unsent && { ...unsent } }
+  return { kind, name, path, dirty, space, doc, base, share, ...apart }
 }
 function writeDown({ key, state, words, given }: Said, quiet: boolean) {
   let whole = true
-  const inside: (Pointer & Words)[] = []
+  const inside: Words[] = []
   const naming = (_name: string, value: unknown): unknown => {
     const draft = wordsOf(value)
     if (!draft) return value
-    const { share, doc, base, unsent } = draft
-    const said = { doc, ...(base === undefined ? {} : { base }), ...(unsent ? { unsent: { ...unsent } } : {}) }
-    if (!words.has(share)) words.set(share, said)
+    const { share } = draft
+    if (!words.has(share)) words.set(share, copied(draft))
     const there = landed.get(share)
     if (!same(there, draft)) {
       const last = there && sizeOf(draft) > SHORT && same(words.get(share), draft)
@@ -79,14 +105,19 @@ function writeDown({ key, state, words, given }: Said, quiet: boolean) {
 }
 async function settle(said: Said, done: boolean): Promise<boolean> {
   if (said !== newest) return false
-  const news = [...said.words].filter(([share, words]) => !same(landed.get(share), words))
-  if (done && !news.length) return true
-  for (const [share] of news) landed.delete(share)
+  const { key, words } = said
+  const news = [...words.values()].filter((one) => !same(landed.get(one.share), one))
+  const settled = [...landed.keys()].filter((share) => !words.has(share))
+  if (done && !news.length && !settled.length) return true
+  for (const { share } of news) landed.delete(share)
   try {
-    await database.landed(STORE, 'readwrite', (store) =>
-      Promise.all(news.map(([share, words]) => read(store.put(words, share)))),
-    )
-    landed = new Map(said.words)
+    await database.landed(STORE, 'readwrite', async (store) => {
+      const was = await read(store.get([key, OWED]) as IDBRequest<Owed | undefined>)
+      for (const one of news) store.put({ ...one, session: key })
+      const still = (was?.owed ?? []).filter((share) => !settled.includes(share))
+      owe(store, key, new Set([...still, ...words.keys()]))
+    })
+    landed = new Map(words)
     refused = false
   } catch (error) {
     if (!refused) log('error', `session: the store of unwritten words refused - ${String(error)}`)
@@ -108,55 +139,82 @@ export function writeSession(key: string, state: object): Promise<boolean> {
   said.done = settled.then((own) => (newest && said !== newest ? newest.done : own))
   return sure ? Promise.resolve(true) : said.done
 }
-function named(key: string): { session: unknown; pointers: Pointer[] } {
-  const pointers: Pointer[] = []
+function named(key: string) {
+  const names = new Set<string>()
+  const pointers: { share: string }[] = []
   const session = parsed(storedText(key), (_name, value: unknown) => {
-    if (isRecord(value) && isString(value.share) && isString(value.name) && value.doc === undefined)
-      pointers.push(value as Pointer)
+    if (!isRecord(value) || !isString(value.share) || !isString(value.name)) return value
+    names.add(value.share)
+    if (value.doc === undefined) pointers.push(value as { share: string })
     return value
   })
-  return { session, pointers }
-}
-export async function keptSession(key: string): Promise<unknown> {
-  const { session, pointers } = named(key)
-  if (!pointers.length) return session
-  const rows = await database.landed(STORE, 'readonly', (store) =>
-    Promise.all(pointers.map((one) => read(store.get(one.share) as IDBRequest<Words | undefined>))),
-  )
-  pointers.forEach((one, at) => Object.assign(one, rows[at] ?? { doc: '', dirty: false }))
-  return session
-}
-async function sweep(): Promise<void> {
-  const names = new Set<unknown>()
-  for (const key of sessionKeys())
-    parsed(storedText(key), (name, value: unknown) => {
-      if (name === 'share') names.add(value)
-      return value
-    })
-  if (!(await locksWork())) return
-  await database.landed(STORE, 'readwrite', async (store) => {
-    const now = Date.now()
-    const seen = ((await read(store.get(SEEN))) ?? {}) as Record<string, number>
-    const still: Record<string, number> = {}
-    for (const share of (await read(store.getAllKeys())) as string[]) {
-      if (share === SEEN) continue
-      const at = names.has(share) ? now : (seen[share] ?? now)
-      if (now - at > DAY) store.delete(share)
-      else still[share] = at
+  const filled = (rows: ReadonlyMap<string, Words>) => {
+    for (const one of pointers) {
+      const { doc, base, unsent } = rows.get(one.share) ?? {}
+      Object.assign(one, doc === undefined ? { doc: '', dirty: false, share: undefined } : { doc, base, unsent })
     }
-    store.put(still, SEEN)
+    return session
+  }
+  return { names, waits: pointers.length > 0, filled }
+}
+async function heldOf(store: IDBObjectStore, key: string, names: ReadonlySet<string>) {
+  const all = (await read(store.getAll(rowsOf(key)))) as (Words | Owed)[]
+  const owed = all.flatMap((one) => ('owed' in one ? one.owed : []))
+  const rows = all.filter((one) => !('owed' in one)) as Words[]
+  const unnamed = rows.filter(({ share }) => !names.has(share))
+  return {
+    rows: new Map(rows.filter(({ share }) => names.has(share)).map((one) => [one.share, one])),
+    lost: unnamed.filter(({ share }) => owed.includes(share)),
+    unnamed,
+  }
+}
+async function lostApart(key: string, { rows, lost, unnamed }: Awaited<ReturnType<typeof heldOf>>): Promise<void> {
+  if (!rows.size && !unnamed.length) return
+  const left = sessionOf(Date.now())
+  await database.landed(STORE, 'readwrite', async (store) => {
+    for (const { share } of unnamed) store.delete([key, share])
+    for (const one of lost) store.put({ ...one, session: left })
+    const shares = lost.map(({ share }) => share)
+    if (shares.length) owe(store, left, shares)
+    await read(owe(store, key, rows.keys()))
   })
 }
 export async function ownSession(key: string): Promise<unknown> {
+  const { names, waits, filled } = named(key)
+  const reading = database.landed(STORE, 'readonly', (store) => heldOf(store, key, names))
+  const known = reading.then((held) => {
+    landed = held.rows
+    return held
+  })
+  turn = known
+    .then((held) => lostApart(key, held))
+    .catch((error: unknown) =>
+      log('error', `session: unwritten words wait until their store can be used - ${String(error)}`),
+    )
+  if (waits) await known.catch(() => undefined)
+  return filled(landed)
+}
+interface Left {
+  session: unknown
+  lost: readonly Words[]
+  taken: () => Promise<void>
+}
+export async function leftSession(key: string): Promise<Left> {
+  const { names, waits, filled } = named(key)
   try {
-    const session = await keptSession(key)
-    unawaited(sweep().catch(() => undefined))
-    return session
+    const { rows, lost } = await database.landed(STORE, 'readonly', (store) => heldOf(store, key, names))
+    const taken = () => database.landed(STORE, 'readwrite', (store) => read(store.delete(rowsOf(key))))
+    return { session: filled(rows), lost, taken }
   } catch (error) {
-    log('error', `session: unwritten words wait until their store can be read - ${String(error)}`)
-    const { session, pointers } = named(key)
-    keepJson(sessionOf(Date.now()), { version: VERSION, closed: pointers.map((draft) => ({ draft })) })
-    for (const one of pointers) Object.assign(one, { doc: '', dirty: false })
-    return session
+    if (waits) throw error
+    return { session: filled(new Map()), lost: [], taken: () => Promise.resolve() }
   }
+}
+export async function keysLeft(mine: number): Promise<string[]> {
+  await turn
+  const rows = await database
+    .landed(STORE, 'readonly', (store) => read(store.getAllKeys()))
+    .catch((): IDBValidKey[] => [])
+  const keys = rows.flatMap((one) => (Array.isArray(one) && isString(one[0]) ? [one[0]] : []))
+  return [...new Set([...sessionKeys(), ...keys])].filter((key) => slotOf(key) !== mine)
 }
