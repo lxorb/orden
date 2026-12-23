@@ -8,7 +8,7 @@ const HERE = { root: '/mine', into: 'Trips/Alps', title: 'Huts to try', where: '
 const world = vi.hoisted(() => ({
   handed: '',
   shared: '',
-  tell: () => undefined as void,
+  tell: (): void => undefined,
   spaces: [] as { id: string; name: string; root: string }[],
   chosen: null as { root: string; into: string; title: string; where: string } | null,
   loads: true,
@@ -36,14 +36,15 @@ vi.mock('@orden/contracts', async (original) => ({
 vi.mock('../../commands/src/api', () => ({
   appCommands: () => ['new', 'signout'].map((id) => ({ id, run: () => void world.ran.push(id) })),
 }))
-vi.mock('./share-notes', () => ({
-  askNotes: async (_shared: unknown, _bytes: unknown, land: (chosen: object) => Promise<string | null>) => {
+vi.mock('./NotesShare.svelte', () => ({ default: null }))
+vi.mock('../../share-sheet/src/shown', () => ({
+  askOver: async (_component: unknown, { land }: { land: (chosen: object) => Promise<string | null> }) => {
     world.asked++
     if (!world.loads) throw new Error('the share did not load')
     const { chosen } = world
     return chosen && { path: await land(chosen), where: chosen.where }
   },
-  sayNotes: (words: string) => Promise.resolve(world.said.push(words)),
+  sayShared: (words: string) => void world.said.push(words),
 }))
 vi.mock('../../tasks-model/src/api', async (original) => ({
   ...(await original<typeof import('../../tasks-model/src/api')>()),

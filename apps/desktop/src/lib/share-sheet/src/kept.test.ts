@@ -44,9 +44,9 @@ describe('what the sheet starts on', () => {
     expect(spaceFor([], 'home')).toBe(null)
   })
   test('the place kept, however deep, while it is still there, else the first row', () => {
-    expect(placeFor(TREE, '/home/Trips/Alps/Huts')).toBe('/home/Trips/Alps/Huts')
-    expect(placeFor(TREE, '/home/Gone')).toBe('/home')
-    expect(placeFor(TREE, undefined)).toBe('/home')
+    expect(placeFor(TREE, '/home/Trips/Alps/Huts')?.label).toBe('Huts')
+    expect(placeFor(TREE, '/home/Gone')).toBe(TREE[0])
+    expect(placeFor(TREE, undefined)).toBe(TREE[0])
     expect(placeFor([], 'x')).toBe(null)
   })
 })

@@ -1,6 +1,6 @@
 import type { Arrived, SharedItem } from '@orden/contracts'
 import { describe, expect, test } from 'vitest'
-import { arrivedFrom, countOf, pictureUrl, previewOf } from './arrived'
+import { arrivedFrom, countOf, linesOf, pictureUrl } from './arrived'
 
 const item = (one: Partial<SharedItem>): SharedItem => ({ name: '', mime: '', size: 0, text: null, ...one })
 const arrived = (items: SharedItem[], subject = ''): Arrived => ({
@@ -9,23 +9,23 @@ const arrived = (items: SharedItem[], subject = ''): Arrived => ({
   items,
 })
 describe('what a share shows before it is saved', () => {
-  test('a link shows its first lines, one thing and no picture', () => {
+  test('a link shows its first lines and is one thing', () => {
     const one = arrived([item({ text: 'Read this\n\n  https://x.test/a  \nthird\nfourth' })])
-    expect(previewOf(one)).toEqual({ lines: 'Read this\nhttps://x.test/a\nthird', count: 1, picture: null, files: 0 })
+    expect(linesOf(one)).toBe('Read this\nhttps://x.test/a\nthird')
     expect(countOf(one)).toBe('1 text')
   })
-  test('several things are counted by kind, and the first picture is the one drawn', () => {
+  test('several things are counted by kind', () => {
     const many = arrived([
       item({ text: 'Look' }),
       item({ name: 'deck.pdf', mime: 'application/pdf', size: 9 }),
       item({ name: 'a.jpg', mime: 'image/jpeg', size: 4 }),
       item({ name: 'b.webp', mime: '', size: 4 }),
     ])
-    expect(previewOf(many)).toEqual({ lines: 'Look', count: 4, picture: 2, files: 3 })
+    expect(linesOf(many)).toBe('Look')
     expect(countOf(many)).toBe('1 text, 2 pictures, 1 file')
   })
   test('very long words are cut', () => {
-    expect(previewOf(arrived([item({ text: 'x'.repeat(400) })])).lines).toHaveLength(241)
+    expect(linesOf(arrived([item({ text: 'x'.repeat(400) })]))).toHaveLength(241)
   })
   test('the picture drawn is made from its bytes, and with none there is nothing to draw', () => {
     const one = arrived([item({ name: 'a.png', mime: 'image/png', size: 3 })])

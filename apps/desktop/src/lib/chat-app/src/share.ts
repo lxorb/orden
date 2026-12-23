@@ -19,10 +19,9 @@ export type Share = (
 ) => Promise<string>
 export interface Sent {
   chat: string
-  space: string
+  space: string | null
   where: string
 }
-const GONE = 400
 const SOON = 1500
 export function wordsOf(arrived: Arrived): string {
   const said = [arrived.subject, ...arrived.items.map((one) => one.text ?? '')].map((one) => one.trim())
@@ -58,30 +57,18 @@ export async function askChat(
   if (!arrived) return
   const bytes = await sharedBytes(arrived, word)
   await until(() => (chats.ready || chats.list.length > 0) && account.user !== null, Infinity)
-  const { showOver, sayShared } = await shareShown()
+  const { askOver, sayShared } = await shareShown()
   const posted: string[] = []
   const begun = new Map<string, ReturnType<typeof messagesOf>>()
-  const sent = await new Promise<Sent | null>((settle) => {
-    const close = showOver(ChatShare, {
-      arrived,
-      bytes,
-      words: wordsOf(arrived),
-      chats,
-      here: nav.space,
-      send: async (chat: string, words: string) => {
-        const as = chats.accountId
-        let left = begun.get(chat) ?? messagesOf(words, arrived, bytes)
-        while (left[0]) {
-          posted.push(await share(chat, { body: left[0].body, account: as }, left[0].files))
-          begun.set(chat, (left = left.slice(1)))
-        }
-      },
-      onsent: (one: Sent | null) => {
-        settle(one)
-        setTimeout(close, GONE)
-      },
-    })
-  })
+  const send = async (chat: string, words: string) => {
+    const as = chats.accountId
+    let left = begun.get(chat) ?? messagesOf(words, arrived, bytes)
+    while (left[0]) {
+      posted.push(await share(chat, { body: left[0].body, account: as }, left[0].files))
+      begun.set(chat, (left = left.slice(1)))
+    }
+  }
+  const sent = await askOver(ChatShare, { arrived, bytes, words: wordsOf(arrived), chats, here: nav.space, send })
   if (!sent) return
   const went = await until(() => !posted.some((one) => chats.owes(one)), SOON)
   sayShared(`${went ? 'Sent to' : 'Waiting to send to'} ${sent.where}`, () => nav.open(sent.chat, sent.space))

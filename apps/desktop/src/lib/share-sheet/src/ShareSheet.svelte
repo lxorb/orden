@@ -1,77 +1,120 @@
-<script lang="ts">
-  import type { Snippet } from 'svelte'
+<script lang="ts" generics="Answer">
+  import type { Arrived } from '@orden/contracts'
+  import { onDestroy, type Snippet, untrack } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
+  import { log } from '../../platform/src/api'
   import { BottomSheet } from '../../ui-controls/src/api'
   import { initial, Twist } from '../../ui-kit/src/api'
-  import type { SharePreview } from './arrived'
-  import { pathTo, placeRows, type SharePlace, type ShareSpace } from './kept'
+  import { countOf, linesOf, pictureUrl } from './arrived'
+  import {
+    keepShared,
+    lastShared,
+    pathTo,
+    placeFor,
+    placeRows,
+    type SharePlace,
+    type ShareSpace,
+    spaceFor,
+  } from './kept'
 
   const {
-    open,
+    app,
     heading,
-    preview,
-    count = '',
-    thumb = null,
-    title = null,
-    ontitle,
+    arrived,
+    bytes,
+    words,
     titleLabel = 'Title',
+    needsTitle = false,
+    quotes = true,
     spaces = [],
-    space = null,
+    here = null,
     onspace,
     spaceMark,
     placesLabel,
-    places,
-    place = null,
-    onplace,
+    placesOf,
     placeMark,
+    markOf,
     action = 'Save',
-    busy = false,
-    trouble = '',
-    onsave,
-    oncancel,
+    save,
+    failed,
+    onanswer,
   }: {
-    open: boolean
+    app: string
     heading: string
-    preview: SharePreview
-    count?: string
-    thumb?: string | null
-    title?: string | null
-    ontitle?: (typed: string) => void
+    arrived: Arrived
+    bytes?: ReadonlyMap<number, Uint8Array>
+    words: string | null
     titleLabel?: string
+    needsTitle?: boolean
+    quotes?: boolean
     spaces?: readonly ShareSpace[]
-    space?: string | null
+    here?: string | null
     onspace?: (id: string) => void
     spaceMark?: Snippet<[ShareSpace]>
     placesLabel: string
-    places: readonly SharePlace[]
-    place?: string | null
-    onplace: (id: string) => void
+    placesOf: (space: string | null) => readonly SharePlace[]
     placeMark?: Snippet<[SharePlace]>
+    markOf?: (place: SharePlace) => string
     action?: string
-    busy?: boolean
-    trouble?: string
-    onsave: () => void
-    oncancel: () => void
+    save: (title: string, place: SharePlace, space: string | null) => Promise<Answer>
+    failed: (place: SharePlace) => string
+    onanswer: (answer: Answer | null) => void
   } = $props()
+  const last = untrack(() => lastShared(app))
+  const count = untrack(() => (bytes && arrived.items.length > 1 ? countOf(arrived) : ''))
+  const thumb = untrack(() => (bytes ? pictureUrl(arrived, bytes) : null))
+  onDestroy(() => thumb && URL.revokeObjectURL(thumb))
+  const lines = $derived(quotes ? linesOf(arrived) : '')
+  let title = $state(untrack(() => words))
+  let picked = $state<string | null>(null)
+  let picks = $state<Record<string, string>>({})
+  let open = $state(true)
+  let busy = $state(false)
+  let trouble = $state('')
+  const space = $derived(spaceFor(spaces, picked, last.space, here))
+  const kept = $derived(space ?? 'all')
+  const places = $derived(placesOf(space))
+  const place = $derived(placeFor(places, picks[kept] ?? last.places[kept]))
+  $effect(() => {
+    if (space !== null) onspace?.(space)
+  })
   const opened = new SvelteSet<string>()
   $effect(() => {
-    for (const one of pathTo(places, place) ?? []) opened.add(one)
+    for (const one of pathTo(places, place?.id ?? null) ?? []) opened.add(one)
   })
   const rows = $derived(placeRows(places, (id) => opened.has(id)))
   function chose(event: MouseEvent, chosen: SharePlace) {
     const twisted = event.target instanceof Element && event.target.closest('[data-share-twist]')
-    if (twisted || (chosen.id === place && chosen.children?.length)) {
+    if (twisted || (chosen === place && chosen.children?.length)) {
       if (opened.has(chosen.id)) opened.delete(chosen.id)
       else opened.add(chosen.id)
     }
-    if (!twisted) onplace(chosen.id)
+    if (!twisted) picks = { ...picks, [kept]: chosen.id }
+  }
+  function answered(answer: Answer | null) {
+    open = false
+    onanswer(answer)
   }
   function cancelled() {
-    if (!busy) oncancel()
+    if (!busy) answered(null)
   }
-  function saved(event: Event) {
+  async function saved(event: Event) {
     event.preventDefault()
-    if (!busy && place !== null) onsave()
+    const typed = (title ?? '').trim()
+    if (busy || !place || (needsTitle && !typed)) return
+    const at = { place, kept }
+    busy = true
+    trouble = ''
+    try {
+      const answer = await save(typed, place, space)
+      keepShared(app, at.kept, at.place.id)
+      answered(answer)
+    } catch (error) {
+      log('error', `shared: ${error instanceof Error ? error.message : String(error)}`)
+      trouble = failed(at.place)
+    } finally {
+      busy = false
+    }
   }
 </script>
 
@@ -87,15 +130,15 @@
           <input
             class="orden-field"
             value={title}
-            oninput={(event) => ontitle?.(event.currentTarget.value)}
+            oninput={(event) => (title = event.currentTarget.value)}
             aria-label={titleLabel}
             enterkeyhint="done"
             spellcheck="false"
             data-share-title
           />
         {/if}
-        {#if preview.lines && preview.lines !== title}
-          <p class="lines" dir="auto" data-share-lines>{preview.lines}</p>
+        {#if lines && lines !== title}
+          <p class="lines" dir="auto" data-share-lines>{lines}</p>
         {/if}
         {#if count}<p class="count" data-share-count>{count}</p>{/if}
       </div>
@@ -112,9 +155,11 @@
             role="radio"
             aria-checked={one.id === space}
             data-share-space={one.id}
-            onclick={() => onspace?.(one.id)}
+            onclick={() => (picked = one.id)}
           >
-            {#if spaceMark}{@render spaceMark(one)}{:else}<span class="mark">{initial(one.name)}</span>{/if}
+            <span class="space"
+              >{#if spaceMark}{@render spaceMark(one)}{:else}{initial(one.name)}{/if}</span
+            >
             <span class="name">{one.name}</span>
           </button>
         {/each}
@@ -128,16 +173,18 @@
           <button
             type="button"
             class="orden-row row"
-            class:is-on={row.place.id === place}
+            class:is-on={row.place === place}
             style:--level={row.depth}
             role="treeitem"
             aria-level={row.depth + 1}
-            aria-selected={row.place.id === place}
+            aria-selected={row.place === place}
             aria-expanded={row.place.children?.length ? row.open : undefined}
             data-share-place={row.place.id}
             onclick={(event) => chose(event, row.place)}
           >
-            {#if placeMark}{@render placeMark(row.place)}{/if}
+            {#if markOf}
+              <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d={markOf(row.place)} /></svg>
+            {:else}{@render placeMark?.(row.place)}{/if}
             <span class="orden-row-label" dir="auto">{row.place.label}</span>
             {#if row.place.children?.length}
               <span class="orden-row-meta twist" data-share-twist><Twist open={row.open} /></span>
@@ -152,7 +199,7 @@
     {#if trouble}<p class="trouble" role="alert" data-share-trouble>{trouble}</p>{/if}
     <div class="acts">
       <button type="button" class="orden-button is-quiet" onclick={cancelled} data-share-cancel>Cancel</button>
-      <button type="submit" class="orden-button" disabled={busy || place === null} aria-busy={busy} data-share-save
+      <button type="submit" class="orden-button" disabled={busy || !place} aria-busy={busy} data-share-save
         >{action}</button
       >
     </div>
@@ -234,7 +281,7 @@
     gap: var(--space-2);
     max-width: 14rem;
   }
-  .mark {
+  .space {
     display: grid;
     place-items: center;
     width: var(--icon-md);
@@ -242,6 +289,16 @@
     flex: none;
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);
+  }
+  .mark {
+    width: var(--icon-md);
+    height: var(--icon-md);
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .name {
     min-width: 0;

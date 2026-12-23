@@ -1,6 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
-import type { SharePlace } from './kept'
+import { keepShared, lastShared, type SharePlace } from './kept'
 
 const ShareSheet = (await import('./ShareSheet.svelte')).default
 let shown: ReturnType<typeof mount> | undefined
@@ -18,34 +18,33 @@ const SPACES = [
   { id: 'home', name: 'Home' },
   { id: 'work', name: 'Work' },
 ]
+const ITEMS = [
+  { name: '', mime: 'text/plain', size: 0, text: 'Read this\nhttps://x.test/a' },
+  { name: 'a.pdf', mime: 'application/pdf', size: 3, text: null },
+]
 function host(more: Record<string, unknown> = {}) {
-  const said = { saved: 0, cancelled: 0, places: [] as string[], spaces: [] as string[] }
+  localStorage.clear()
+  keepShared('notes', 'home', '/home/Trips/Alps')
+  const answers: unknown[] = []
   shown = mount(ShareSheet, {
     target: document.body,
     props: {
-      open: true,
+      app: 'notes',
       heading: 'Save to Orden Notes',
-      preview: { lines: 'Read this\nhttps://x.test/a', count: 3, picture: null, files: 2 },
-      count: '1 text, 2 pictures',
-      title: 'A page',
+      arrived: { action: '', subject: '', items: ITEMS },
+      bytes: new Map(),
+      words: 'A page',
       spaces: SPACES,
-      space: 'home',
       placesLabel: 'Folder',
-      places: PLACES,
-      place: '/home/Trips/Alps',
-      onplace: (id: string) => said.places.push(id),
-      onspace: (id: string) => said.spaces.push(id),
-      onsave: () => {
-        said.saved++
-      },
-      oncancel: () => {
-        said.cancelled++
-      },
+      placesOf: (space: string | null) => (space === 'home' ? PLACES : []),
+      save: (title: string, place: SharePlace, space: string | null) => Promise.resolve([title, place.id, space]),
+      failed: (place: SharePlace) => `Not in ${place.label}`,
+      onanswer: (answer: unknown) => answers.push(answer),
       ...more,
     },
   })
   flushSync()
-  return said
+  return answers
 }
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-share-place]')]
 const labels = () => rows().map((one) => one.querySelector('.orden-row-label')?.textContent)
@@ -55,7 +54,7 @@ test('shows what was shared, with its title to type over, its first lines and it
   expect(document.querySelector('[role=dialog]')?.getAttribute('aria-label')).toBe('Save to Orden Notes')
   expect(document.querySelector<HTMLInputElement>('[data-share-title]')?.value).toBe('A page')
   expect(document.querySelector('[data-share-lines]')?.textContent).toBe('Read this\nhttps://x.test/a')
-  expect(document.querySelector('[data-share-count]')?.textContent).toBe('1 text, 2 pictures')
+  expect(document.querySelector('[data-share-count]')?.textContent).toBe('1 text, 1 file')
 })
 test('opens the folders on the way to the place kept, and that place is the one chosen', () => {
   host()
@@ -64,34 +63,46 @@ test('opens the folders on the way to the place kept, and that place is the one 
   expect(rows()[1]?.getAttribute('aria-expanded')).toBe('true')
 })
 test('a caret folds and unfolds without choosing, and a row is chosen by a tap', () => {
-  const said = host()
+  host()
   rows()[1]?.querySelector<HTMLElement>('[data-share-twist]')?.click()
   flushSync()
   expect(labels()).toEqual(['Top of space', 'Trips', 'Work'])
-  expect(said.places).toEqual([])
+  expect(chosen()).toBe(undefined)
   rows()[2]?.click()
   flushSync()
-  expect(said.places).toEqual(['/home/Work'])
+  expect(chosen()).toBe('/home/Work')
 })
-test('a space is chosen by its chip', () => {
-  const said = host()
+test('a space is chosen by its chip, and with no place in it there is nothing to save', () => {
+  host()
   const chips = () => [...document.querySelectorAll<HTMLElement>('[data-share-space]')]
-  expect(chips().map((one) => [one.dataset.shareSpace, one.getAttribute('aria-checked')])).toEqual([
+  const on = () => chips().map((one) => [one.dataset.shareSpace, one.getAttribute('aria-checked')])
+  expect(on()).toEqual([
     ['home', 'true'],
     ['work', 'false'],
   ])
   chips()[1]?.click()
-  expect(said.spaces).toEqual(['work'])
-})
-test('Save saves, Cancel cancels, and with no place there is nothing to save', async () => {
-  const said = host()
-  document.querySelector<HTMLButtonElement>('[data-share-save]')?.click()
-  document.querySelector<HTMLButtonElement>('[data-share-cancel]')?.click()
-  await vi.waitFor(() => expect([said.saved, said.cancelled]).toEqual([1, 1]))
-  if (shown) void unmount(shown)
-  document.body.replaceChildren()
-  host({ place: null, places: [], spaces: [], title: null })
+  flushSync()
+  expect(on().map(([, checked]) => checked)).toEqual(['false', 'true'])
   expect(document.querySelector<HTMLButtonElement>('[data-share-save]')?.disabled).toBe(true)
-  expect(document.querySelector('[data-share-space]')).toBe(null)
-  expect(document.querySelector('[data-share-title]')).toBe(null)
+})
+test('a save that fails says so and can be tried again; one that lands is answered once and its place is kept', async () => {
+  let works = false
+  const save = (title: string, place: SharePlace) =>
+    works ? Promise.resolve([title, place.id]) : Promise.reject(new Error('full'))
+  const answers = host({ save })
+  const press = () => document.querySelector<HTMLButtonElement>('[data-share-save]')?.click()
+  rows()[3]?.click()
+  flushSync()
+  press()
+  await vi.waitFor(() => expect(document.querySelector('[data-share-trouble]')?.textContent).toBe('Not in Work'))
+  expect([answers, lastShared('notes').places.home]).toEqual([[], '/home/Trips/Alps'])
+  works = true
+  press()
+  await vi.waitFor(() => expect(answers).toEqual([['A page', '/home/Work']]))
+  expect(lastShared('notes').places.home).toBe('/home/Work')
+})
+test('Cancel answers with nothing', () => {
+  const answers = host()
+  document.querySelector<HTMLButtonElement>('[data-share-cancel]')?.click()
+  expect(answers).toEqual([null])
 })

@@ -35,9 +35,9 @@ function* walk(places: readonly SharePlace[]): Generator<SharePlace> {
     if (one.children) yield* walk(one.children)
   }
 }
-export function placeFor(places: readonly SharePlace[], wanted: string | null | undefined): string | null {
-  for (const one of walk(places)) if (one.id === wanted) return one.id
-  return places[0]?.id ?? null
+export function placeFor(places: readonly SharePlace[], wanted: string | undefined): SharePlace | null {
+  for (const one of walk(places)) if (one.id === wanted) return one
+  return places[0] ?? null
 }
 export function pathTo(places: readonly SharePlace[], id: string | null): string[] | null {
   for (const one of places) {

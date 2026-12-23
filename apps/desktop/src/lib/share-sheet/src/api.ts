@@ -1,5 +1,5 @@
-export { arrivedFrom, countOf, isNote, isPicture, pictureUrl, previewOf, type SharePreview } from './arrived'
+export { arrivedFrom, isNote, isPicture } from './arrived'
 export { eachShared, sharedBytes } from './bytes'
-export { keepShared, lastShared, placeFor, placeRows, type SharePlace, type ShareSpace, spaceFor } from './kept'
-export const shareSheet = () => import('./ShareSheet.svelte')
+export type { SharePlace, ShareSpace } from './kept'
+export type { Asking } from './shown'
 export const shareShown = () => import('./shown')

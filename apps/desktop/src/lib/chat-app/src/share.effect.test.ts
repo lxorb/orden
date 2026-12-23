@@ -28,8 +28,8 @@ vi.mock('../../share-sheet/src/shown', async (original) => ({
 }))
 const { askChat, messagesOf, wordsOf } = await import('./share')
 const { ChatNav } = await import('./nav.svelte')
-const { shareSheet, shareShown } = await import('../../share-sheet/src/api')
-await Promise.all([shareSheet(), shareShown()])
+const { shareShown } = await import('../../share-sheet/src/api')
+await shareShown()
 const chats = {
   ready: true,
   accountId: 'ada',

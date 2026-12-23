@@ -40,12 +40,8 @@ async function shared(said: string, word: string): Promise<void> {
   if (!arrived) return
   if (!(await writable())) throw new Error('no space may be written in, so the share is kept')
   const bytes = await sharedBytes(arrived, word)
-  const { askNotes, sayNotes } = await import('./share-notes')
-  const landed = await askNotes(arrived, bytes, ({ root, into, title }) =>
-    port.landShared({ ...arrived, title }, bytes, root, into),
-  )
-  const path = landed?.path
-  if (path) void sayNotes(`Saved to ${landed.where}`, () => void workspace.open(path).catch(() => undefined))
+  const { askNotes } = await import('./share-notes')
+  await askNotes(arrived, bytes, ({ root, into, title }) => port.landShared({ ...arrived, title }, bytes, root, into))
 }
 async function writable(): Promise<boolean> {
   const { canWriteAt } = await import('../../sharing/src/api')

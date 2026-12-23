@@ -8,7 +8,7 @@ import { theme } from '../../theme/src/api'
 import { viewport } from '../../ui-kit/src/api'
 
 export async function startPhoneApp<Props extends Record<string, unknown>>(
-  load: () => Promise<[Component<Props>, Props]>,
+  load: () => Promise<readonly [Component<Props>, Props]>,
 ): Promise<void> {
   viewport.start()
   handOutDownloads()
