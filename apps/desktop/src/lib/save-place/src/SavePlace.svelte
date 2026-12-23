@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte'
+  import { tick } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { FileMark, SpaceMark } from '../../marks/src/api'
   import { rank, layer, selectAll } from '../../ui-kit/src/api'
@@ -41,7 +41,7 @@
     }
   })
   let bubble = $state<HTMLElement>()
-  onMount(() => layer(true, onclose, () => [bubble]))
+  $effect(() => layer(true, onclose, () => [bubble]))
   function pick(index = cursor) {
     const chosen = matches[index]
     if (!chosen) return

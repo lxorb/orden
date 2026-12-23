@@ -1,6 +1,10 @@
+import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { closeOnBack } from '../../src/lib/ui-kit/src/backstack.svelte'
+import { layer as shown, overlays } from '../../src/lib/ui-kit/src/api'
 import { viewport } from '../../src/lib/ui-kit/src/viewport.svelte'
+import Fading from './Fading.svelte'
+import { reactive } from './runes.svelte'
 import { settle } from './settle'
 
 const layer = (shut: string[], name: string) => {
@@ -83,4 +87,33 @@ test('a layer kept under the others stays under them when a menu over it comes a
   await settle()
   expect(shut).toEqual(['login', 'screen'])
   screen?.()
+})
+test.each([
+  ['Escape', () => void overlays.escape()],
+  ['Back', () => history.back()],
+])('a layer that only fades out takes no %s, and takes the next when it is asked for meanwhile', async (_, leave) => {
+  const animate = Element.prototype.animate
+  Element.prototype.animate = () => ({ cancel: () => undefined }) as unknown as Animation
+  const asked = reactive({ open: false })
+  const shut: string[] = []
+  const under = shown(true, () => shut.push('under'))
+  const fading = mount(Fading, { target: document.body, props: { asked } })
+  const ask = async (open: boolean) => {
+    asked.open = open
+    flushSync()
+    await settle()
+  }
+  await ask(true)
+  await ask(false)
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+  leave()
+  await settle()
+  expect(shut).toEqual(['under'])
+  await ask(true)
+  leave()
+  await settle()
+  expect(asked.open).toBe(false)
+  void unmount(fading, { outro: false })
+  under()
+  Element.prototype.animate = animate
 })
