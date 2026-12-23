@@ -23,8 +23,8 @@
     let open = false
     let last: number | null = null
     for (const one of slots) {
-      const value = one[key]
-      if (value === null) {
+      const value = key === 'battery' ? one.battery?.now : one[key]
+      if (value == null) {
         open = false
         continue
       }
@@ -44,9 +44,9 @@
     }
     return out
   }
-  const charging = $derived(runs((one) => one.charging))
-  const screenOff = $derived(runs((one) => one.screenOff))
-  const offline = $derived(runs((one) => one.offline))
+  const charging = $derived(runs((one) => one.charging > 0))
+  const screenOff = $derived(runs((one) => one.screenOff > 0))
+  const offline = $derived(runs((one) => one.offline > 0))
   const percent = (value: number | null) => (value === null ? 'no reading' : `${Math.round(value * 100)}%`)
 </script>
 

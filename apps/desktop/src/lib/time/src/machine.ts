@@ -1,4 +1,4 @@
-import { MINUTE } from './days'
+import { during, MINUTE } from './days'
 import type { Minute } from './minutes'
 
 const GAP = 5 * MINUTE
@@ -6,17 +6,6 @@ export interface Gap {
   from: number
   to: number
   kind: 'asleep' | 'off'
-}
-export interface DeviceSum {
-  battery: { now: number; low: number; high: number } | null
-  onBattery: number
-  charging: number
-  cpu: number | null
-  memory: number | null
-  screenOff: number
-  offline: number
-  asleep: number
-  off: number
 }
 const numbers = (list: readonly Minute[], read: (one: Minute) => number | null | undefined): number[] =>
   list.flatMap((one) => {
@@ -28,10 +17,8 @@ const known = (minute: Minute): boolean =>
     (one) => (one ?? null) !== null,
   )
 export const sensesDevice = (minutes: readonly Minute[]): boolean => minutes.some(known)
-const inside = (minutes: readonly Minute[], from: number, to: number): Minute[] =>
-  minutes.filter((one) => one.at >= from && one.at < to).sort((one, other) => one.at - other.at)
 export function gapsIn(minutes: readonly Minute[], from: number, to: number): Gap[] {
-  const held = inside(minutes, from, to).filter(known)
+  const held = during(minutes, from, to).filter(known)
   const out: Gap[] = []
   for (const [index, one] of held.entries()) {
     const next = held[index + 1]
@@ -45,52 +32,32 @@ export function gapsIn(minutes: readonly Minute[], from: number, to: number): Ga
 }
 const mean = (values: number[]): number | null =>
   values.length ? values.reduce((sum, one) => sum + one, 0) / values.length : null
-export function deviceSum(minutes: readonly Minute[], from: number, to: number): DeviceSum {
-  const held = inside(minutes, from, to)
-  const levels = numbers(held, (one) => one.battery)
-  const gaps = gapsIn(minutes, from, to)
-  const count = (test: (one: Minute) => boolean) => held.filter(test).length * MINUTE
+function summed(minutes: readonly Minute[]) {
+  const levels = numbers(minutes, (one) => one.battery)
+  const now = levels.at(-1)
+  const least = (one: number, other: number) => Math.min(one, other)
+  const most = (one: number, other: number) => Math.max(one, other)
+  const lasting = (test: (one: Minute) => boolean) => minutes.filter(test).length * MINUTE
   return {
-    battery: levels.length
-      ? {
-          now: levels.at(-1) ?? 0,
-          low: levels.reduce((least, one) => (one < least ? one : least), 1),
-          high: levels.reduce((most, one) => (one > most ? one : most), 0),
-        }
-      : null,
-    onBattery: count((one) => one.ac === false),
-    charging: count((one) => one.charging === true),
-    cpu: mean(numbers(held, (one) => one.cpu)),
-    memory: mean(numbers(held, (one) => one.memory)),
-    screenOff: count((one) => one.screen === false),
-    offline: count((one) => one.online === false),
-    asleep: gaps.filter((one) => one.kind === 'asleep').reduce((sum, one) => sum + one.to - one.from, 0),
-    off: gaps.filter((one) => one.kind === 'off').reduce((sum, one) => sum + one.to - one.from, 0),
+    battery: now === undefined ? null : { now, low: levels.reduce(least), high: levels.reduce(most) },
+    onBattery: lasting((one) => one.ac === false),
+    charging: lasting((one) => one.charging === true),
+    cpu: mean(numbers(minutes, (one) => one.cpu)),
+    memory: mean(numbers(minutes, (one) => one.memory)),
+    screenOff: lasting((one) => one.screen === false),
+    offline: lasting((one) => one.online === false),
   }
 }
-export interface DeviceSlot {
-  from: number
-  battery: number | null
-  charging: boolean
-  cpu: number | null
-  memory: number | null
-  screenOff: boolean
-  offline: boolean
+export type DeviceSlot = ReturnType<typeof summed> & { from: number }
+export function deviceSum(minutes: readonly Minute[], from: number, to: number) {
+  const gaps = gapsIn(minutes, from, to)
+  const lasting = (kind: Gap['kind']) =>
+    gaps.reduce((sum, one) => (one.kind === kind ? sum + one.to - one.from : sum), 0)
+  return { ...summed(during(minutes, from, to)), asleep: lasting('asleep'), off: lasting('off') }
 }
 export function deviceSlots(minutes: readonly Minute[], from: number, to: number, size: number): DeviceSlot[] {
-  const count = Math.max(1, Math.ceil((to - from) / size))
-  const held: Minute[][] = Array.from({ length: count }, () => [])
-  for (const minute of minutes) {
-    if (minute.at < from || minute.at >= to) continue
-    held[Math.floor((minute.at - from) / size)]?.push(minute)
-  }
-  return held.map((list, index) => ({
-    from: from + index * size,
-    battery: numbers(list, (one) => one.battery).at(-1) ?? null,
-    charging: list.some((one) => one.charging === true),
-    cpu: mean(numbers(list, (one) => one.cpu)),
-    memory: mean(numbers(list, (one) => one.memory)),
-    screenOff: list.some((one) => one.screen === false),
-    offline: list.some((one) => one.online === false),
-  }))
+  return Array.from({ length: Math.max(1, Math.ceil((to - from) / size)) }, (_, index) => {
+    const start = from + index * size
+    return { from: start, ...summed(during(minutes, start, Math.min(start + size, to))) }
+  })
 }

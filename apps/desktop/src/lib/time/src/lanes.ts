@@ -1,5 +1,5 @@
 import { type Place, placesOf } from './counted'
-import { HOUR, piecesIn } from './days'
+import { during, HOUR, piecesIn } from './days'
 import type { Minute } from './minutes'
 import type { Lane, Span } from './records'
 
@@ -10,7 +10,7 @@ export const NAMED_LANES: readonly { lane: Lane; label: string }[] = [
   { lane: 'app', label: 'Apps' },
 ]
 export const activeIn = (minutes: readonly Minute[], from: number, to: number): number =>
-  minutes.reduce((sum, one) => (one.at >= from && one.at < to ? sum + one.active * 1000 : sum), 0)
+  during(minutes, from, to).reduce((sum, one) => sum + one.active * 1000, 0)
 export function placesIn(
   spans: readonly Span[],
   from: number,
