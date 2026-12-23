@@ -1,17 +1,11 @@
 import { type Event, ulid } from '@orden/chats'
-import { owed, oweTogether, type Owing } from '../../held-database/src/api'
+import { oweTogether, type Owing } from '../../held-database/src/api'
 import { log } from '../../platform/src/api'
 import type { OutboxRow } from './cache'
-import { drop } from './kept-cache'
-import { type Filed, postIn } from './shapes'
+import { dropFiles, type HeldFile, kept, lettingGo } from './kept-cache'
+import { postIn } from './shapes'
 
-export interface HeldFile extends Filed {
-  readonly who: string | null
-  readonly draft: string
-  readonly blob: Blob
-  readonly preview?: Blob
-}
-export const kept = owed<HeldFile>('chat-file')
+const stays = (error: unknown) => log('warn', `chats: a file no longer needed stays: ${String(error)}`)
 class HeldFiles {
   private list = $state.raw<readonly HeldFile[]>([])
   private posted = $state.raw<ReadonlySet<string>>(new Set())
@@ -20,13 +14,9 @@ class HeldFiles {
     const here = new Set(this.list.map((one) => one.id))
     this.list = [...found.map((one) => one.value).filter((one) => !here.has(one.id)), ...this.list]
   }
-  stand(rows: readonly OutboxRow[]): void {
+  stand(rows: readonly OutboxRow[], went: readonly string[] = []): void {
+    if (went.length) this.list = this.list.filter((one) => !went.includes(one.id))
     this.posted = new Set(rows.flatMap((row) => row.holds ?? []))
-  }
-  follow(rows: readonly OutboxRow[]): void {
-    const was = this.posted
-    this.stand(rows)
-    this.letGo((one) => was.has(one.id) && !this.posted.has(one.id))
   }
   ofDraft(who: string | null, draft: string): readonly HeldFile[] {
     return this.list.filter((one) => one.who === who && one.draft === draft && !this.posted.has(one.id))
@@ -40,15 +30,13 @@ class HeldFiles {
   }
   letGo(which: (one: HeldFile) => boolean): void {
     const files = this.list.filter(which)
-    if (!files.length) return
-    const gone = new Set(files.map((one) => one.id))
-    this.list = this.list.filter((one) => !gone.has(one.id))
-    for (const who of new Set(files.map((one) => one.who))) {
-      if (who === null) continue
-      drop(kept, who, (one) => gone.has(one.id)).catch((error: unknown) =>
-        log('warn', `chats: a file no longer needed stays: ${String(error)}`),
-      )
-    }
+    this.list = this.list.filter((one) => !files.includes(one))
+    const owing = files.flatMap((one) => (one.who === null ? [] : lettingGo(one.who, one.id)))
+    if (owing.length) oweTogether(owing).catch(stays)
+  }
+  forget(who: string): void {
+    this.list = this.list.filter((one) => one.who !== who)
+    dropFiles(who).catch(stays)
   }
   blobOf(hash: string): Blob | null {
     for (const { ref, blob, preview } of this.list) {

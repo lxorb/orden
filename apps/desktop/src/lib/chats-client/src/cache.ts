@@ -55,7 +55,7 @@ export type CacheChange =
   | { t: 'message'; chat: string; kept: Kept }
   | { t: 'unmessage'; chat: string; id: string }
   | { t: 'queue'; row: OwedRow }
-  | { t: 'unqueue'; id: string }
+  | { t: 'unqueue'; id: string; holds?: readonly string[] | undefined; back?: boolean }
   | { t: 'mark'; id: string; tries: number; refused: Refusal | null }
   | { t: 'draft'; draft: DraftRow }
   | { t: 'undraft'; chat: string }
