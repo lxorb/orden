@@ -316,9 +316,18 @@ function touched(event: TouchEvent) {
     scrolls: taken(chainOf(under.at, under.pane)),
   }
 }
+function gripped(target: EventTarget | null): boolean {
+  const kind = target instanceof Element && target.closest<HTMLElement>('[data-gesture]')?.dataset.gesture
+  return !!kind && kind !== 'pan' && kind !== 'armed'
+}
 function moved(event: TouchEvent) {
   const touch = event.touches[0]
   if (!finger || !touch) return
+  if (gripped(event.target)) {
+    finger = null
+    end('dropped')
+    return
+  }
   if (event.touches.length !== 1) {
     released(event)
     return

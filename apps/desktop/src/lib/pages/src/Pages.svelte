@@ -1329,6 +1329,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
   class="pages"
+  data-gesture={gesture?.kind}
   bind:this={host}
   tabindex="0"
   role="application"
