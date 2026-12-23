@@ -44,13 +44,28 @@ import type { FileOp } from '../../file-ops/src/api'
 import { unixLines } from '../../documents/src/api'
 
 export type Status = 'off' | 'idle' | 'syncing' | 'error' | 'offline'
+interface Light {
+  status: Status
+  lastError: string | null
+  lastSyncedAt: number | null
+}
 const VERSION = 'orden:sync-version'
 type Runner = (typeof import('../../sync-client/src/api'))['runner']
 const workspace = (): SyncWorkspacePort => needPort('sync.workspace')
 class Sync {
-  status = $state<Status>('off')
-  lastError = $state<string | null>(null)
-  lastSyncedAt = $state<number | null>(null)
+  readonly light = $state<Light>({ status: 'off', lastError: null, lastSyncedAt: null })
+  private get shown(): Light {
+    return this.v2 ?? this.light
+  }
+  get status(): Status {
+    return this.shown.status
+  }
+  get lastError(): string | null {
+    return this.shown.lastError
+  }
+  get lastSyncedAt(): number | null {
+    return this.shown.lastSyncedAt
+  }
   private mirrors = $state.raw<Record<string, Mirror>>({})
   private moving = $state.raw<readonly { path: string; tracked: Tracked }[]>([])
   private timer: (() => void) | null = null
@@ -101,13 +116,11 @@ class Sync {
     }
   }
   version = $state<1 | 2>(1)
-  private v2: Runner | null = null
-  private engineUp = $state(false)
+  private v2 = $state.raw<Runner | null>(null)
   private local: Runner | null = null
   get engine(): Runner | null {
     return this.v2
   }
-  private unmirror: (() => void) | null = null
   private wantsV2(): boolean {
     return !!account.guest || account.user?.syncVersion === 2 || storedText(VERSION) === '2'
   }
@@ -161,9 +174,6 @@ class Sync {
     if (!this.v2) return null
     const runner = this.v2
     this.v2 = null
-    this.engineUp = false
-    this.unmirror?.()
-    this.unmirror = null
     return runner.stop()
   }
   private startV2() {
@@ -176,7 +186,7 @@ class Sync {
       await known()
       if (mine !== this.generation || !account.signedIn) return
       if (account.user?.syncVersion !== 2 && !account.guest) {
-        this.status = 'offline'
+        this.light.status = 'offline'
         if (!(await runner.walkBack(() => mine === this.generation))) return
         keep(VERSION, '1')
         this.version = 1
@@ -185,19 +195,6 @@ class Sync {
       }
       keep(VERSION, '2')
       this.v2 = runner
-      this.engineUp = true
-      this.unmirror = $effect.root(() => {
-        $effect(() => {
-          const status = runner.status
-          const error = runner.lastError
-          const at = runner.lastSyncedAt
-          untrack(() => {
-            this.status = status
-            this.lastError = error
-            this.lastSyncedAt = at
-          })
-        })
-      })
       await runner.start(account.guest?.id)
     })()
   }
@@ -245,7 +242,7 @@ class Sync {
     const mine = this.generation
     const stopping = this.leaveEngine() ?? Promise.resolve()
     void stopping.then(() => this.startLocal(mine))
-    this.status = 'off'
+    this.light.status = 'off'
   }
   private notesOnTheirWay(): number {
     let waiting = 0
@@ -410,15 +407,15 @@ class Sync {
       moved = await this.pass()
     } catch (error) {
       if (mine === this.generation) {
-        this.status = 'error'
-        this.lastError = error instanceof Error ? error.message : 'sync failed'
+        this.light.status = 'error'
+        this.light.lastError = error instanceof Error ? error.message : 'sync failed'
       }
     } finally {
       this.ticking = false
     }
     if (mine !== this.generation) return
     const nudged = this.owed
-    this.owed ||= sending && (this.status === 'error' || this.status === 'offline')
+    this.owed ||= sending && (this.light.status === 'error' || this.light.status === 'offline')
     this.quiet = moved || nudged ? 0 : Math.min(this.quiet + 1, 8)
     this.schedule(nudged ? nudgeDelay(Infinity) : undefined)
   }
@@ -426,7 +423,7 @@ class Sync {
     return this.version === 2 && !this.v2
   }
   get engineReady(): boolean {
-    return this.version !== 2 || this.engineUp
+    return !this.engineComing
   }
   async pass(): Promise<boolean> {
     if (this.v2) return await this.v2.passNow()
@@ -576,8 +573,8 @@ class Sync {
     const mine = this.generation
     const joined: Joined = { has: (id) => rooms.carries(id), words: (id) => rooms.wordsOf(id) }
     this.running = true
-    this.status = 'syncing'
-    this.lastError = null
+    this.light.status = 'syncing'
+    this.light.lastError = null
     let moved = false as boolean
     let shown = false as boolean
     try {
@@ -625,17 +622,17 @@ class Sync {
       this.seen = true
       this.save()
       if (mine !== this.generation) return moved
-      this.lastSyncedAt = Date.now()
-      this.status = Object.keys(this.mirrors).length ? 'idle' : 'off'
+      this.light.lastSyncedAt = Date.now()
+      this.light.status = Object.keys(this.mirrors).length ? 'idle' : 'off'
     } catch (error) {
       this.save()
       if (mine !== this.generation) return moved
       if (account.signedOutBy(error)) {
-        this.status = 'offline'
+        this.light.status = 'offline'
         return moved
       }
-      this.status = 'error'
-      this.lastError = error instanceof Error ? error.message : 'sync failed'
+      this.light.status = 'error'
+      this.light.lastError = error instanceof Error ? error.message : 'sync failed'
     } finally {
       this.running = false
     }

@@ -82,7 +82,7 @@ describe('sync on a phone with the app in the background', () => {
     sync.run = () => {
       tried += 1
       if (!online) return Promise.reject(new Error('offline'))
-      sync.status = 'idle'
+      sync.light.status = 'idle'
       return Promise.resolve(false)
     }
     sync.start()

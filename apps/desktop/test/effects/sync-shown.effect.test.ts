@@ -11,7 +11,7 @@ import { workspace } from '../../src/lib/workspace/src/api'
 
 afterEach(() => {
   account.user = null
-  sync.status = 'off'
+  sync.light.status = 'off'
   syncTrouble.forget()
 })
 test('lists the notes that wait for the reader, and opens the one pressed', async () => {
@@ -31,9 +31,9 @@ test('lists the notes that wait for the reader, and opens the one pressed', asyn
 })
 test('says what went wrong last, and that it is offline', () => {
   account.user = { id: 'me', email: 'me@example.com', name: null }
-  sync.status = 'idle'
+  sync.light.status = 'idle'
   syncTrouble.show('No room on the account for photo.png')
   expect(syncPane().groups[0]?.caption?.text).toBe('No room on the account for photo.png.')
-  sync.status = 'offline'
+  sync.light.status = 'offline'
   expect(syncPane().groups[0]?.caption?.text).toMatch(/^Offline/)
 })
