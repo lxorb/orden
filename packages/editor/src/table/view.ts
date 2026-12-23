@@ -21,6 +21,7 @@ import { jumpFor, noteIndex, type NoteJump, noteOpener } from '../wikilink/notes
 import { pointAt } from '../wikilink/pointed'
 import { composedBy, documentOf, redoEdit, undoEdit } from '../shared'
 import { element } from '../element'
+import { imeTook } from '../ime'
 import { AROUND, attached, collapsedAt, gapRow, GUESSED_ROW, PASTE_TEXT, posOnRow, sameCell, WINDOWED } from './cells'
 import { type Axis, TableChrome } from './chrome'
 import { cellEntries, columnEntries, rowEntries, type TableActs, type TableEntry } from './menu'
@@ -117,6 +118,7 @@ export type Placement = 'start' | 'end' | 'all' | { x: number; edge: 'top' | 'bo
 export type Landing = 'start' | 'end' | { x: number }
 const STEP = 20
 const WAYS: Record<string, Way> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }
+const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock', 'Dead'])
 const addressOf = (cell: HTMLElement): CellAddress => ({
   row: Number(cell.dataset.row),
   column: Number(cell.dataset.column),
@@ -873,8 +875,8 @@ export class TableView {
       )
     cell.addEventListener(
       'input',
-      own((event) => {
-        if (!(event as InputEvent).isComposing) this.edited(cell, at)
+      own(() => {
+        if (!this.composing) this.edited(cell, at)
       }),
     )
     cell.addEventListener(
@@ -886,11 +888,7 @@ export class TableView {
     )
     cell.addEventListener(
       'compositionend',
-      own(() => {
-        this.composing = false
-        this.edited(cell, at)
-        documentOf(this.editor)?.settle()
-      }),
+      own(() => this.composed(cell, at)),
     )
     cell.addEventListener(
       'keydown',
@@ -925,6 +923,11 @@ export class TableView {
     const grip = this.grips.get(cell)
     if (grip) cell.append(grip)
   }
+  private composed(cell: HTMLElement, at: CellAddress) {
+    this.composing = false
+    this.edited(cell, at)
+    documentOf(this.editor)?.settle()
+  }
   private edited(cell: HTMLElement, at: CellAddress) {
     if (!attached(cell)) return
     if (this.editor.state.readOnly) {
@@ -943,8 +946,12 @@ export class TableView {
     this.drawCell(cell)
   }
   private keyInCell(event: KeyboardEvent, cell: HTMLElement, at: CellAddress) {
-    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the one sign Safari gives
-    if (event.isComposing || event.keyCode === 229) return
+    if (imeTook(event)) return
+    if (this.composing) {
+      if (MODIFIERS.has(event.key)) return
+      this.composed(cell, at)
+      if (!attached(cell)) return
+    }
     if (this.range && this.keyInRange(event, this.range)) return
     const mod = event.ctrlKey || event.metaKey
     const key = event.key

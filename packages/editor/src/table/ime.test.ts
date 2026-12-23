@@ -45,6 +45,18 @@ describe('an input method in a table cell', () => {
     vi.advanceTimersByTime(1200)
     expect(view.state.doc.toString()).toBe('| a     | b   |\n| ----- | --- |\n| 1中文 | 2   |\n\nend')
   })
+  test('an Enter pressed in the middle of a word, as Android sends it, keeps the word and goes on', () => {
+    const view = createEditor({ parent: document.body, doc: TABLE, selection: { anchor: TABLE.length } })
+    open.push(view)
+    const cell = [...view.dom.querySelectorAll<HTMLElement>('td')].find((one) => one.textContent === '1')
+    if (!cell) throw new Error('the table drew no cell holding 1')
+    cell.focus()
+    cell.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    compose(cell, '1st')
+    const enter = { key: 'Enter', isComposing: true, keyCode: 13, bubbles: true, cancelable: true }
+    cell.dispatchEvent(new KeyboardEvent('keydown', enter))
+    expect(view.state.doc.toString()).toBe('| a   | b   |\n| --- | --- |\n| 1st | 2   |\n|     |     |\n\nend')
+  })
   test('keeps the words being composed when another cell is written meanwhile', () => {
     const doc = '| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n\nend'
     const view = createEditor({ parent: document.body, doc, selection: { anchor: doc.length } })

@@ -77,7 +77,6 @@ interface Keyed {
   ctrlKey: boolean
   metaKey: boolean
   altKey: boolean
-  isComposing: boolean
 }
 interface Moded {
   insertMode: boolean
@@ -90,7 +89,7 @@ interface Moded {
   }
 }
 function idleNormal(event: Keyed, mode: Moded | null | undefined): boolean {
-  if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return false
+  if (event.ctrlKey || event.metaKey || event.altKey) return false
   if (!mode || mode.insertMode || mode.visualMode) return false
   const input = mode.inputState
   return !input.prefixRepeat.length && !input.operator && !input.keyBuffer.length && !input.registerName

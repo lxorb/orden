@@ -44,10 +44,10 @@ const LAWS = {
     },
   },
   'ime-keys': {
-    files: [DESKTOP],
+    files: [DESKTOP, 'packages/editor/src/**/*.ts'],
     ignores: TESTS,
     message:
-      'Ask imeTook() of ui-kit: an Android keyboard is always composing, so isComposing is true for an Enter that is meant. A plain field asks nothing, it never hears a key that the input method took.',
+      'Ask imeTook() of @orden/editor/ime: an Android keyboard is always composing, so isComposing is true for an Enter that is meant. A plain field asks nothing, it never hears a key that the input method took.',
     broken: {
       "MemberExpression[property.name='isComposing']": 'event.isComposing',
       "ObjectPattern > Property[key.name='isComposing']": 'const { isComposing } = event',
