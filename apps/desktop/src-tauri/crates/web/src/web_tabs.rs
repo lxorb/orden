@@ -91,9 +91,10 @@ const LOOKED: &str = r"(function () {
     var edited = Array.prototype.some.call(document.querySelectorAll('input, textarea'), function (one) {
       return /^(text|search|email|url|tel|password|number|textarea)$/.test(one.type) && one.value !== one.defaultValue
     })
+    if (!edited && typeof ordenTyped !== 'function') edited = null
     return { url: location.href, x: window.scrollX || 0, y: window.scrollY || 0, edited: edited }
   } catch (error) {
-    return { url: '', x: 0, y: 0, edited: false }
+    return { url: '', x: 0, y: 0 }
   }
 })()";
 const READER: &str = include_str!("web_tabs/reader.js");
@@ -317,8 +318,16 @@ struct Looked {
     url: String,
     x: f64,
     y: f64,
-    #[serde(default)]
-    edited: bool,
+    edited: Option<bool>,
+}
+impl Looked {
+    fn edited(&self, typed: Option<bool>) -> Option<bool> {
+        if self.edited? {
+            Some(true)
+        } else {
+            typed
+        }
+    }
 }
 #[derive(Serialize)]
 pub struct Look {
@@ -327,7 +336,7 @@ pub struct Look {
     y: f64,
     trail: Vec<String>,
     at: usize,
-    edited: bool,
+    edited: Option<bool>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Clipped {
@@ -396,6 +405,7 @@ fn opening(place: Option<Place>, url: &str, pass: bool) -> String {
         crate::web_pointer::SCRIPT,
         crate::web_painted::SCRIPT,
         crate::web_media::SCRIPT,
+        crate::web_typed::SCRIPT,
     ];
     #[cfg(windows)]
     scripts.push(BARS);
@@ -768,15 +778,15 @@ pub async fn web_look(
     tab: String,
 ) -> Result<Look, String> {
     let view = found(&app, &tab)?;
-    let said = read::<Looked>(&said_by(&view, LOOKED).await?)?;
+    let said: Looked = answered(&view, LOOKED.to_string()).await?;
     let steps = tabs.steps(&tab, engine_history(&view).await);
     Ok(Look {
+        edited: said.edited(crate::web_typed::said(view.label())),
         url: said.url,
         x: said.x,
         y: said.y,
         trail: steps.urls,
         at: steps.at,
-        edited: said.edited,
     })
 }
 #[tauri::command]
@@ -805,14 +815,19 @@ pub fn web_devtools(app: AppHandle, tab: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn web_clip(app: AppHandle, tab: String, selection: bool) -> Result<Clipped, String> {
     let view = found(&app, &tab)?;
-    let script = reader(selection);
+    answered(&view, reader(selection)).await
+}
+async fn answered<T: serde::de::DeserializeOwned + Send + 'static>(
+    view: &Webview,
+    script: String,
+) -> Result<T, String> {
     let (asking, asked) = (view.clone(), script.clone());
     let ours = tauri::async_runtime::spawn_blocking(move || {
         serde_json::from_value(crate::web_worlds::value(&asking, &asked)?).ok()
     });
     match ours.await {
-        Ok(Some(clipped)) => Ok(clipped),
-        _ => read(&said_by(&view, &script).await?),
+        Ok(Some(said)) => Ok(said),
+        _ => read(&said_by(view, &script).await?),
     }
 }
 pub async fn said_by(view: &Webview, script: &str) -> Result<String, String> {
@@ -905,6 +920,7 @@ pub fn close_page(app: &AppHandle, label: &str) {
     crate::web_follow::unfollow(label);
     crate::web_cut::uncut(label);
     crate::web_drawing::forget(label);
+    crate::web_typed::forget(label);
     crate::engine::devtools::let_go_of(label);
     if crate::downloads::linger(app, label) {
         let _ = view.hide();
@@ -933,8 +949,8 @@ pub fn on_the_page(
 mod tests {
     use super::{
         address, becomes, handed_over, is_page, label_of, on_screen, opened_for, opening, own_page,
-        page_label_of, reader, steps_of, tab_of, Becomes, Onward, Place, Profile, Steps, WebData,
-        WebTabs, BLANK,
+        page_label_of, reader, steps_of, tab_of, Becomes, Looked, Onward, Place, Profile, Steps,
+        WebData, WebTabs, BLANK, LOOKED,
     };
     use orden_base::Held as _;
     use tauri::Url;
@@ -1102,6 +1118,24 @@ mod tests {
         tabs.restore("u", owned(&["https://a.example/"]), 0);
         assert!(!tabs.steps("u", None).kept);
         assert!(tabs.kept.held().get("u").is_none());
+    }
+    #[test]
+    fn a_page_is_untyped_only_when_both_the_look_and_the_listening_say_so() {
+        let looked = |edited: &str| {
+            let said = format!(r#"{{"url":"","x":0,"y":0{edited}}}"#);
+            serde_json::from_str::<Looked>(&said).expect("a look")
+        };
+        for (edited, typed, said) in [
+            (r#","edited":false"#, Some(false), Some(false)),
+            (r#","edited":false"#, Some(true), Some(true)),
+            (r#","edited":true"#, Some(false), Some(true)),
+            (r#","edited":true"#, None, Some(true)),
+            (r#","edited":false"#, None, None),
+            ("", Some(false), None),
+        ] {
+            assert_eq!(looked(edited).edited(typed), said, "{edited} {typed:?}");
+        }
+        assert!(LOOKED.contains(&format!("typeof {} !== 'function'", crate::web_typed::BINDING)));
     }
     #[test]
     fn orden_s_page_scripts_leave_the_page_s_world_alone() {

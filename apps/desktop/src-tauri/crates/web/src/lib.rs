@@ -40,4 +40,5 @@ pub mod web_stores;
 pub mod web_swipe;
 pub mod web_tabs;
 pub mod web_tint;
+pub mod web_typed;
 pub mod web_worlds;

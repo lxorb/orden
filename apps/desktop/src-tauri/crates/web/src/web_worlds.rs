@@ -52,13 +52,14 @@ fn attached(event: &str) -> Option<Attached> {
         .unwrap_or(false)
         .then_some(Attached::Held(session))
 }
-fn bindings() -> [(&'static str, Value); 5] {
+fn bindings() -> [(&'static str, Value); 6] {
     [
         crate::web_opens::BINDING,
         crate::web_swipe::BINDING,
         crate::web_pointer::BINDING,
         crate::web_painted::BINDING,
         crate::web_pass::BINDING,
+        crate::web_typed::BINDING,
     ]
     .map(|name| ("Runtime.addBinding", json!({ "name": name, "executionContextName": WORLD })))
 }
@@ -137,6 +138,7 @@ mod engine {
                 Some(crate::web_pass::BINDING) => {
                     crate::web_pass::binding_called(&page, &app, &window, &tab, session, params);
                 }
+                Some(crate::web_typed::BINDING) => crate::web_typed::heard(page.label()),
                 _ => {}
             }
         });
@@ -162,6 +164,9 @@ mod engine {
                 &json!({ "source": crate::web_opens::PAGE_SCRIPT }).to_string(),
             );
         }
+        if ours && frames && scripts.contains(crate::web_typed::SCRIPT) {
+            crate::web_typed::followed(view.label());
+        }
         go_on();
         Sent { ours, frames }
     }
@@ -171,6 +176,7 @@ mod engine {
         let heard = devtools::hear(view, move |method, session, params| {
             let again = bound_again(method);
             if !again.is_empty() {
+                crate::web_typed::arrived(telling.label(), session, params);
                 devtools::tell(&telling, session, again);
                 return;
             }
@@ -256,7 +262,8 @@ mod tests {
                 crate::web_swipe::BINDING,
                 crate::web_pointer::BINDING,
                 crate::web_painted::BINDING,
-                crate::web_pass::BINDING
+                crate::web_pass::BINDING,
+                crate::web_typed::BINDING
             ]
         );
         assert!(super::engine::bound_again("Runtime.bindingCalled").is_empty());
