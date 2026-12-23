@@ -204,6 +204,27 @@ describe('a file explorer', () => {
     await settle()
     expect(changed).toEqual(['rename /home/me/notes.txt letters.txt'])
   })
+  test('a second name begun while the first is still being written keeps the keyboard and is written too', async () => {
+    const { view } = await explorer()
+    const named = (to: string) => {
+      const field = target.querySelector<HTMLInputElement>('input.rename')
+      if (!field) throw new Error('no rename field')
+      field.value = to
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      flushSync()
+    }
+    press('n')
+    press('F2')
+    named('letters.txt')
+    view.pick('plan.pdf', 'one')
+    press('F2')
+    await settle()
+    expect(document.activeElement).toBe(target.querySelector('input.rename'))
+    expect([...view.picked.names]).toEqual(['plan.pdf'])
+    named('map.pdf')
+    await settle()
+    expect(changed).toEqual(['rename /home/me/notes.txt letters.txt', 'rename /home/me/plan.pdf map.pdf'])
+  })
   test('Escape leaves a name being typed unwritten, though the field blurs as it goes', async () => {
     await explorer()
     press('n')

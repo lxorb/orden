@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { carried, dropOver, spelled, type Spelling, menu } from '../../ui-kit/src/api'
-  import { tick, untrack } from 'svelte'
+  import { carried, dropOver, selectStem, spelled, type Spelling, menu } from '../../ui-kit/src/api'
+  import { flushSync, untrack } from 'svelte'
   import { shortcuts } from '../../shortcuts/src/api'
   import { readableSize } from '../../accounts/src/api'
   import { isPicturePath, nameOf, folderOf, samePath } from '../../platform/src/api'
@@ -9,7 +9,7 @@
   import { dropInto, endDrag, over, startDrag } from './drag'
   import EntryMark from './EntryMark.svelte'
   import type { Entry } from './commands'
-  import { stepped } from './keys'
+  import { between, linesDrawn, stepped } from './keys'
   import { roomMenu, rowMenu } from './menu'
   import { openFile } from './open'
   import { endingOf, type SortKey } from './order'
@@ -25,7 +25,6 @@
   let width = $state(0)
   let rowHeight = $state(28)
   let spelling: Spelling = { typed: '', typedAt: 0 }
-  const SPARE = 8
   const TILE = 112
   const rows = $derived(view.rows)
   const grid = $derived(explorerPrefs.view === 'grid')
@@ -34,14 +33,10 @@
   const lines = $derived(Math.ceil(rows.length / columns))
   const cursorAt = $derived(view.picked.cursor === null ? -1 : view.names.indexOf(view.picked.cursor))
   const drawn = $derived.by(() => {
-    const firstLine = Math.max(0, Math.floor(scrollTop / lineHeight) - SPARE)
-    const lastLine = Math.min(lines, Math.ceil((scrollTop + height) / lineHeight) + SPARE)
-    const first = firstLine * columns
-    const last = Math.min(rows.length, lastLine * columns)
-    const at: number[] = []
-    for (let one = first; one < last; one++) at.push(one)
-    if (cursorAt >= 0 && (cursorAt < first || cursorAt >= last)) at.push(cursorAt)
-    return at.sort((one, other) => one - other)
+    const [line, end] = linesDrawn(lines, lineHeight, scrollTop, height)
+    const at = between(line * columns, Math.min(rows.length, end * columns))
+    if (cursorAt < 0 || at.includes(cursorAt)) return at
+    return [...at, cursorAt].sort((one, other) => one - other)
   })
   const thumbs = new Thumbs()
   $effect(() => {
@@ -87,9 +82,8 @@
     const top = Math.floor(index / columns) * lineHeight
     if (top < box.scrollTop) box.scrollTop = top
     else if (top + lineHeight > box.scrollTop + box.clientHeight) box.scrollTop = top + lineHeight - box.clientHeight
-    void tick().then(() => {
-      box.querySelector<HTMLElement>(`[data-index="${index}"]`)?.focus({ preventScroll: true })
-    })
+    flushSync()
+    box.querySelector<HTMLElement>(`[data-index="${index}"]`)?.focus({ preventScroll: true })
   }
   function landOn(index: number, how: How) {
     const name = view.names[index]
@@ -105,126 +99,84 @@
     return Math.max(1, Math.floor((scroller?.clientHeight ?? lineHeight) / lineHeight) - 1)
   }
   function onkey(event: KeyboardEvent) {
-    if (event.defaultPrevented) return
+    const run = event.defaultPrevented ? null : keyed(event)
+    if (!run) return
+    event.preventDefault()
+    run()
+  }
+  function keyed(event: KeyboardEvent): (() => unknown) | null {
     const pressed = (id: string) => shortcuts.pressed(id, event)
-    const count = rows.length
-    const at = cursorAt >= 0 ? cursorAt : null
-    if (pressed('tree.select-all')) {
-      event.preventDefault()
-      view.pickAll()
-      return
+    const { cursor, names } = view.picked
+    const entry = rows[cursorAt]
+    const chorded = event.ctrlKey || event.metaKey
+    if (pressed('tree.select-all')) return () => view.pickAll()
+    if (pressed('tree.deselect') && names.size) return () => view.pickNone()
+    if (pressed('tree.open') && entry) return () => open(entry)
+    if (pressed('tree.toggle') && cursor !== null) return () => view.pick(cursor, 'toggle')
+    const down = pressed('tree.extend-down') || pressed('tree.down')
+    const up = pressed('tree.extend-up') || pressed('tree.up')
+    const key = down ? 'ArrowDown' : up ? 'ArrowUp' : event.altKey ? null : event.key
+    if (explorerPrefs.view === 'columns' && !event.shiftKey) {
+      if (key === 'ArrowRight' && entry?.folder) return () => open(entry)
+      if (key === 'ArrowLeft') return () => view.up()
     }
-    if (pressed('tree.deselect') && view.picked.names.size) {
-      event.preventDefault()
-      view.pickNone()
-      return
-    }
-    if (pressed('tree.open') && at !== null) {
-      event.preventDefault()
-      const entry = rows[at]
-      if (entry) open(entry)
-      return
-    }
-    if (pressed('tree.toggle') && view.picked.cursor !== null) {
-      event.preventDefault()
-      view.pick(view.picked.cursor, 'toggle')
-      return
-    }
-    const extend = pressed('tree.extend-down') ? 'ArrowDown' : pressed('tree.extend-up') ? 'ArrowUp' : null
-    const plain = pressed('tree.down') ? 'ArrowDown' : pressed('tree.up') ? 'ArrowUp' : null
-    const key = extend ?? plain ?? (event.altKey ? null : event.key)
-    const how: How = event.shiftKey ? 'range' : event.ctrlKey || event.metaKey ? 'move' : 'one'
-    if (explorerPrefs.view === 'columns' && key && !event.shiftKey) {
-      const side = key
-      const entry = at === null ? null : rows[at]
-      if (side === 'ArrowRight' && entry?.folder) {
-        event.preventDefault()
-        void view.go(view.pathOf(entry.name))
-        return
-      }
-      if (side === 'ArrowLeft') {
-        event.preventDefault()
-        void view.up()
-        return
-      }
-    }
-    const to = key ? stepped(key, at, count, columns, page()) : null
-    if (to !== null) {
-      event.preventDefault()
-      landOn(to, how)
-      return
-    }
-    if (event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey) {
-      const spelt = spelled(spelling, event.key, event.timeStamp, view.names)
-      spelling = { typed: spelt.typed, typedAt: spelt.typedAt }
-      if (spelt.found >= 0) {
-        event.preventDefault()
-        landOn(spelt.found, 'one')
-      }
-    }
+    const to = key ? stepped(key, entry ? cursorAt : null, rows.length, columns, page()) : null
+    if (to !== null) return () => landOn(to, event.shiftKey ? 'range' : chorded ? 'move' : 'one')
+    if (event.key.length !== 1 || event.key === ' ' || chorded || event.altKey) return null
+    const spelt = spelled(spelling, event.key, event.timeStamp, view.names)
+    spelling = spelt
+    return spelt.found >= 0 ? () => landOn(spelt.found, 'one') : null
   }
   function press(event: MouseEvent, entry: Entry) {
     const how: How = event.shiftKey ? 'range' : event.ctrlKey || event.metaKey ? 'toggle' : 'one'
     view.pick(entry.name, how)
   }
+  const onEmpty = (event: Event) => event.target === scroller || event.target === room
   function pressEmpty(event: MouseEvent) {
-    if (banded) banded = false
-    else if (event.target === event.currentTarget || event.target === room) view.pickNone()
+    if (!banded && onEmpty(event)) view.pickNone()
   }
   let room = $state<HTMLElement>()
-  let band = $state.raw<{
-    from: number
-    to: number
-    fromX: number
-    toX: number
-    kept: string[]
-  } | null>(null)
+  interface Spot {
+    x: number
+    y: number
+  }
+  let band = $state.raw<{ from: Spot; to: Spot; kept: string[] } | null>(null)
   let banded = $state(false)
+  function spotOf(event: PointerEvent, within: HTMLElement): Spot {
+    const { top, left, right } = within.getBoundingClientRect()
+    const rtl = getComputedStyle(within).direction === 'rtl'
+    return { x: rtl ? right - event.clientX : event.clientX - left, y: event.clientY - top }
+  }
   function bandStart(event: PointerEvent) {
-    if (event.button !== 0 || (event.target !== scroller && event.target !== room) || !room) return
-    const box = room.getBoundingClientRect()
-    const y = event.clientY - box.top
-    const x = event.clientX - box.left
-    const kept = event.ctrlKey || event.metaKey ? [...view.picked.names] : []
-    band = { from: y, to: y, fromX: x, toX: x, kept }
+    if (event.button !== 0 || !onEmpty(event) || !room) return
+    const from = spotOf(event, room)
+    band = { from, to: from, kept: event.ctrlKey || event.metaKey ? [...view.picked.names] : [] }
+    banded = false
     ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
   }
   function bandMove(event: PointerEvent) {
     if (!band || !room) return
-    const box = room.getBoundingClientRect()
-    band = { ...band, to: event.clientY - box.top, toX: event.clientX - box.left }
-    const top = Math.min(band.from, band.to)
-    const bottom = Math.max(band.from, band.to)
-    if (bottom - top < 4 && Math.abs(band.toX - band.fromX) < 4) return
+    const { from, kept } = band
+    const to = spotOf(event, room)
+    band = { from, to, kept }
+    if (Math.abs(to.y - from.y) < 4 && Math.abs(to.x - from.x) < 4) return
     banded = true
-    const firstLine = Math.max(0, Math.floor(top / lineHeight))
-    const lastLine = Math.min(lines - 1, Math.floor(bottom / lineHeight))
-    const ltr = getComputedStyle(room).direction !== 'rtl'
-    const across = (x: number) => (ltr ? x : box.width - x)
-    const firstColumn = grid ? Math.max(0, Math.floor(Math.min(across(band.fromX), across(band.toX)) / TILE)) : 0
-    const lastColumn = grid
-      ? Math.min(columns - 1, Math.floor(Math.max(across(band.fromX), across(band.toX)) / TILE))
-      : 0
-    const names: string[] = []
-    for (let line = firstLine; line <= lastLine; line++) {
-      for (let column = firstColumn; column <= lastColumn; column++) {
-        const name = view.names[line * columns + column]
-        if (name !== undefined) names.push(name)
-      }
-    }
-    view.pickNames([...band.kept, ...names])
+    const crossed = (one: number, other: number, size: number, most: number) =>
+      between(
+        Math.max(0, Math.floor(Math.min(one, other) / size)),
+        Math.min(most, Math.floor(Math.max(one, other) / size) + 1),
+      )
+    const across = grid ? crossed(from.x, to.x, TILE, columns) : [0]
+    const names = crossed(from.y, to.y, lineHeight, lines).flatMap((line) =>
+      across.flatMap((column) => view.names[line * columns + column] ?? []),
+    )
+    view.pickNames([...kept, ...names])
   }
   function bandEnd() {
     band = null
   }
-  function rowMenuAt(event: MouseEvent, entry: Entry) {
-    event.preventDefault()
-    menu.show(event, rowMenu(view, entry))
-  }
   function roomMenuAt(event: MouseEvent) {
-    if (event.target !== scroller && event.target !== room) return
-    event.preventDefault()
-    menu.show(event, roomMenu(view))
+    if (onEmpty(event)) menu.show(event, roomMenu(view))
   }
   export function menuHere() {
     const entry = rows[cursorAt]
@@ -233,15 +185,18 @@
     const box = row.getBoundingClientRect()
     menu.show(new MouseEvent('contextmenu', { clientX: box.left + 24, clientY: box.bottom }), rowMenu(view, entry))
   }
-  function naming(field: HTMLInputElement) {
-    void tick().then(() => {
-      field.focus()
-      const dot = field.value.lastIndexOf('.')
-      field.setSelectionRange(0, dot > 0 ? dot : field.value.length)
-    })
-  }
   let taking = $state<string | null>(null)
   let opening: ReturnType<typeof setTimeout> | undefined
+  function takeOver(name: string | null) {
+    if (taking === name) return
+    taking = name
+    clearTimeout(opening)
+    if (name === null) return
+    opening = setTimeout(() => {
+      taking = null
+      void view.go(view.pathOf(name))
+    }, 800)
+  }
   function dragFrom(event: DragEvent, entry: Entry) {
     if (!view.picked.names.has(entry.name)) view.pick(entry.name, 'one')
     startDrag(event, view.chosen)
@@ -254,73 +209,50 @@
     if (!entry.folder || carriesItself(entry)) return
     if (!over(event, view, view.pathOf(entry.name))) return
     event.stopPropagation()
-    if (taking === entry.name) return
-    taking = entry.name
-    clearTimeout(opening)
-    opening = setTimeout(() => {
-      if (taking === entry.name) void view.go(view.pathOf(entry.name))
-    }, 800)
-  }
-  function leaveRow(entry: Entry) {
-    if (taking !== entry.name) return
-    taking = null
-    clearTimeout(opening)
+    takeOver(entry.name)
   }
   function dropOnRow(event: DragEvent, entry: Entry) {
     if (!entry.folder || carriesItself(entry)) return
     event.stopPropagation()
-    taking = null
-    clearTimeout(opening)
+    takeOver(null)
     dropInto(view, event, view.pathOf(entry.name))
   }
   function dropOnRoom(event: DragEvent) {
     const folder = view.listing?.path
     if (folder) dropInto(view, event, folder)
   }
-  let committing = false
-  async function commit(entry: Entry, name: string) {
-    if (committing) return
-    committing = true
+  function named(entry: Entry, name: string | null) {
+    if (view.renaming !== entry.name) return
     view.renaming = null
-    try {
-      await renamePath(view, view.pathOf(entry.name), name)
-    } finally {
-      committing = false
-      focus()
-    }
+    if (name !== null) void renamePath(view, view.pathOf(entry.name), name)
   }
   function nameKey(event: KeyboardEvent, entry: Entry) {
-    const field = event.currentTarget as HTMLInputElement
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      void commit(entry, field.value)
-    } else if (event.key === 'Escape') {
-      event.preventDefault()
-      view.renaming = null
-      focus()
-    }
     event.stopPropagation()
+    if (event.key !== 'Enter' && event.key !== 'Escape') return
+    event.preventDefault()
+    named(entry, event.key === 'Enter' ? (event.currentTarget as HTMLInputElement).value : null)
+    focus()
   }
   function kindOf(entry: Entry): string {
     if (entry.folder) return 'Folder'
     const ending = endingOf(entry.name)
     return ending ? ending.toUpperCase() : 'File'
   }
-  const columnsShown = $derived<{ key: SortKey; at: string; label: string }[]>([
-    { key: 'name', at: 'name', label: 'Name' },
-    { key: 'modified', at: 'modified', label: 'Modified' },
-    { key: 'size', at: 'size', label: 'Size' },
-    view.search ? { key: 'folder', at: 'kind', label: 'Folder' } : { key: 'kind', at: 'kind', label: 'Kind' },
+  const headings = $derived<[at: string, key: SortKey, label: string][]>([
+    ['name', 'name', 'Name'],
+    ['modified', 'modified', 'Modified'],
+    ['size', 'size', 'Size'],
+    view.search ? ['kind', 'folder', 'Folder'] : ['kind', 'kind', 'Kind'],
   ])
 </script>
 
 <div class="list" class:searching={!!view.search} class:narrow={explorerPrefs.view === 'columns'}>
   {#if !grid}
     <div class="head">
-      {#each columnsShown as column (column.at)}
-        <button class="column {column.at}" onclick={() => explorerPrefs.sortBy(column.key)}>
-          {column.label}
-          {#if view.sort.key === column.key}
+      {#each headings as [at, key, label] (at)}
+        <button class="column {at}" onclick={() => explorerPrefs.sortBy(key)}>
+          {label}
+          {#if view.sort.key === key}
             <span class="turn" aria-hidden="true">{view.sort.down ? '↓' : '↑'}</span>
           {/if}
         </button>
@@ -359,8 +291,8 @@
       {#if band && banded}
         <div
           class="band"
-          style:top="{Math.min(band.from, band.to)}px"
-          style:height="{Math.abs(band.to - band.from)}px"
+          style:top="{Math.min(band.from.y, band.to.y)}px"
+          style:height="{Math.abs(band.to.y - band.from.y)}px"
         ></div>
       {/if}
       {#each drawn as index (rows[index]?.name ?? index)}
@@ -383,12 +315,12 @@
             use:measure
             onclick={(event) => press(event, entry)}
             ondblclick={() => open(entry)}
-            oncontextmenu={(event) => rowMenuAt(event, entry)}
+            oncontextmenu={(event) => menu.show(event, rowMenu(view, entry))}
             draggable={view.renaming !== entry.name}
             ondragstart={(event) => dragFrom(event, entry)}
             ondragend={endDrag}
             use:dropOver={(event) => overRow(event, entry)}
-            ondragleave={() => leaveRow(entry)}
+            ondragleave={() => taking === entry.name && takeOver(null)}
             ondrop={(event) => dropOnRow(event, entry)}
           >
             {#if grid}
@@ -411,10 +343,11 @@
                   aria-label="Rename"
                   spellcheck="false"
                   autocomplete="off"
-                  use:naming
+                  use:selectStem
                   onkeydown={(event) => nameKey(event, entry)}
                   onblur={(event) => {
-                    if (view.renaming === entry.name) void commit(entry, event.currentTarget.value)
+                    named(entry, event.currentTarget.value)
+                    if (!event.relatedTarget) focus()
                   }}
                   onclick={(event) => event.stopPropagation()}
                   ondblclick={(event) => event.stopPropagation()}
