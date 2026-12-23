@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { comesBack, goesAway } from '../../../../test/away'
+import { memoryStorage } from '../../../../test/disk'
 import { elapse } from '../../../../test/effects/settle'
 import type { SignIn } from '../../accounts/src/api'
 
@@ -132,19 +133,6 @@ vi.mock('../../collab/src/api', () => ({ deviceName: () => 'Windows' }))
 vi.mock('../../platform/src/api', async (original) =>
   (await import('../../../../test/away')).awayFrom(await original<typeof import('../../platform/src/api')>()),
 )
-function memoryStorage(): Storage {
-  const store = new Map<string, string>()
-  return {
-    get length() {
-      return store.size
-    },
-    key: (index) => [...store.keys()][index] ?? null,
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => void store.set(key, value),
-    removeItem: (key) => void store.delete(key),
-    clear: () => store.clear(),
-  }
-}
 vi.stubGlobal('localStorage', memoryStorage())
 class Page extends EventTarget {
   get location() {
