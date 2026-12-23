@@ -178,6 +178,7 @@ describe('removing a member', () => {
     const b = await joined(a, vault, bob, 'editor')
     await b.change(id, (one) => ({ ...one, content: { ...one.content, password: 'mine' } as Login }))
     await b.create(vault, login('Made'))
+    await b.remove(kept)
     b.lock()
     await k.removedMember(sharing(a, ada), vault, bob.email)
     await synced(b, bob)
