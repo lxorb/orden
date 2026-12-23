@@ -1,5 +1,4 @@
 export type WebData = 'global' | 'space' | 'site'
-export const WEB_DATA: readonly WebData[] = ['global', 'space', 'site']
 export function isWebData(value: unknown): value is WebData {
   return value === 'global' || value === 'space' || value === 'site'
 }
