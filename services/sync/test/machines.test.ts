@@ -453,8 +453,8 @@ describe('the door', () => {
       term: 'moved-1',
     })
   })
-  test('a ninth session is refused with the list of the eight', async () => {
-    const { owner } = await made()
+  test('a ninth session is refused with the list of the eight, also when the eighth is made meanwhile', async () => {
+    const { owner, term } = await made()
     for (let at = 2; at <= 9; at++) {
       env.db
         .prepare(
@@ -463,13 +463,20 @@ describe('the door', () => {
         )
         .run(`term-${String(at)}`, `T${String(at)}.term`, at + 10)
     }
-    for (let at = 2; at <= 8; at++) {
+    for (let at = 2; at <= 7; at++) {
       expect((await openTerm(owner, `term-${String(at)}`)).status).toBe(200)
     }
-    const ninth = await openTerm(owner, 'term-9')
-    expect(ninth.status).toBe(409)
-    expect(ninth.json).toEqual({ error: 'sessions', sessions: expect.any(Array) })
-    expect((ninth.json as unknown as { sessions: string[] }).sessions).toHaveLength(8)
+    env.justBefore(/insert into term_sessions/, () => {
+      env.db
+        .prepare('insert into term_sessions (term, machine, session, user_id, created_at) values (?, ?, ?, ?, 2)')
+        .run('term-8', term.machine, 'session-8', idOf(OWNER))
+    })
+    for (let tries = 0; tries < 2; tries++) {
+      const ninth = await openTerm(owner, 'term-9')
+      expect(ninth.status).toBe(409)
+      expect(ninth.json).toEqual({ error: 'sessions', sessions: expect.any(Array) })
+      expect((ninth.json as unknown as { sessions: string[] }).sessions).toHaveLength(8)
+    }
   })
 })
 describe('a session made on sync v1, asked for by its file under v2', () => {

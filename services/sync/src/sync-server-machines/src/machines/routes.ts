@@ -200,22 +200,27 @@ async function adopt(env: Env, userId: string, term: string, session: string) {
 }
 async function makeSession(context: Context<App>, env: Env, userId: string, term: string | null): Promise<Response> {
   const machine = await ensureMachine(env, userId)
-  const { results: live } = await env.DB.prepare(
-    'select term from term_sessions where machine = ? and ended_at is null order by created_at',
-  )
-    .bind(machine.id)
-    .all<{ term: string }>()
-  if (live.length >= MOST_SESSIONS) {
-    return context.json({ ...refused('sessions'), sessions: live.map((one) => one.term) }, 409)
+  const live = async () => {
+    const { results } = await env.DB.prepare(
+      'select term from term_sessions where machine = ? and ended_at is null order by created_at',
+    )
+      .bind(machine.id)
+      .all<{ term: string }>()
+    return results.map((one) => one.term)
   }
+  const full = (sessions: string[]) => context.json({ ...refused('sessions'), sessions }, 409)
+  const before = await live()
+  if (before.length >= MOST_SESSIONS) return full(before)
   if (!(await within(env, 'machine-session', userId))) return context.json(refused('rate'), 429)
   const session = `s_${newId().replaceAll('-', '')}`
-  await env.DB.prepare(
+  const { meta } = await env.DB.prepare(
     `insert into term_sessions (term, machine, session, user_id, created_at)
-     values (?, ?, ?, ?, ?)`,
+     select ?1, ?2, ?3, ?4, ?5
+      where (select count(*) from term_sessions where machine = ?2 and ended_at is null) < ?6`,
   )
-    .bind(term ?? session, machine.id, session, userId, now())
+    .bind(term ?? session, machine.id, session, userId, now(), MOST_SESSIONS)
     .run()
+  if (!meta.changes) return full(await live())
   await audit(env, machine.id, 'session', { who: userId })
   await askHub(env, userId, 'terms')
   return context.json({ v: 1, machine: machine.id, session })
