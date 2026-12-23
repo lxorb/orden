@@ -1048,8 +1048,6 @@
     inset: var(--tab-top) 3px 0;
     border-radius: var(--round) var(--round) 0 0;
     pointer-events: none;
-  }
-  .fill {
     opacity: 0;
   }
   .tab.active .fill {
