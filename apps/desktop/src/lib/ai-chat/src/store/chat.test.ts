@@ -712,6 +712,19 @@ describe('the field while a message is changed', () => {
     done()
     await waitFor(() => expect(sentWords()).toEqual(['second']))
   })
+  test('a chat rewound to before its first message is kept as that, and is no new chat', async () => {
+    const { readThread } = await import('../chat/threads')
+    const chat = await asked()
+    const thread = chat.thread!
+    await chat.alone(thread, () => {
+      thread.turns.splice(0)
+      return Promise.resolve('end')
+    })
+    await settled()
+    expect((await readThread(thread.space, thread.id))?.turns).toEqual([])
+    chat.newThread()
+    expect(chat.thread?.id).not.toBe(thread.id)
+  })
   test('a message sent while the chat is rewound is asked after it, and the field of another chat is left alone', async () => {
     const chat = await asked()
     const thread = chat.thread!

@@ -668,9 +668,10 @@ export async function threadCopy(space: string, id: string): Promise<Thread | nu
   return file?.thread ?? null
 }
 export async function readThread(space: string, id: string): Promise<Thread | null> {
-  const kept = keeps.get(id)
+  const kept = keeps.get(id) ?? 0
   const file = await fileOf(space, id)
   if (!file) return null
+  keeps.set(id, keeps.get(id) ?? 0)
   const { thread, value, text } = file
   if (thread.elsewhere) readHere.set(id, ownFields(thread))
   else readHere.delete(id)
@@ -680,6 +681,7 @@ export async function readThread(space: string, id: string): Promise<Thread | nu
   return one
 }
 const keeps = new Map<string, number>()
+export const isNew = (thread: Thread): boolean => !thread.turns.length && !keeps.has(thread.id)
 const owed = new Map<string, { thread: Thread; then: (() => void)[] }>()
 function owe(thread: Thread): void {
   keeps.set(thread.id, (keeps.get(thread.id) ?? 0) + 1)
