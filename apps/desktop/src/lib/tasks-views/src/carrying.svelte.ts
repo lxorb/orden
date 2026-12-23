@@ -14,6 +14,7 @@ import { linkNotes, patchTodos, placeTodos } from './acts'
 import { type Shown } from './shown.svelte'
 import { shownName } from '../../platform/src/api'
 import { shifted } from './glide'
+import { listening } from './listening'
 import { type Spot, TodoDrag } from './todo-drag.svelte'
 
 export interface CarryHost {
@@ -154,12 +155,14 @@ export class Carrying {
         )
       }
     }
-    node.addEventListener('dragstart', start)
-    node.addEventListener('dragend', end)
-    node.addEventListener('dragover', over)
-    node.addEventListener('dragenter', over)
-    node.addEventListener('dragleave', leave)
-    node.addEventListener('drop', dropped)
+    const unheard = listening(node, {
+      dragstart: start,
+      dragend: end,
+      dragover: over,
+      dragenter: over,
+      dragleave: leave,
+      drop: dropped,
+    })
     const lift = touchLift(node, {
       start: () => {
         this.started(todo, column)
@@ -180,12 +183,7 @@ export class Carrying {
       },
       destroy() {
         lift.destroy()
-        node.removeEventListener('dragstart', start)
-        node.removeEventListener('dragend', end)
-        node.removeEventListener('dragover', over)
-        node.removeEventListener('dragenter', over)
-        node.removeEventListener('dragleave', leave)
-        node.removeEventListener('drop', dropped)
+        unheard()
       },
     }
   }
@@ -203,19 +201,12 @@ export class Carrying {
       void this.land()
     }
     node.dataset.todoColumn = key
-    node.addEventListener('dragover', over)
-    node.addEventListener('dragenter', over)
-    node.addEventListener('drop', dropped)
     return {
       update(next: string) {
         key = next
         node.dataset.todoColumn = key
       },
-      destroy() {
-        node.removeEventListener('dragover', over)
-        node.removeEventListener('dragenter', over)
-        node.removeEventListener('drop', dropped)
-      },
+      destroy: listening(node, { dragover: over, dragenter: over, drop: dropped }),
     }
   }
   head = (node: HTMLElement, key: string) => {
@@ -232,16 +223,11 @@ export class Carrying {
     const end = () => {
       if (!this.drag.settling) this.drag.clear()
     }
-    node.addEventListener('dragstart', start)
-    node.addEventListener('dragend', end)
     return {
       update(next: string) {
         mine = next
       },
-      destroy() {
-        node.removeEventListener('dragstart', start)
-        node.removeEventListener('dragend', end)
-      },
+      destroy: listening(node, { dragstart: start, dragend: end }),
     }
   }
   row = (node: HTMLElement, moveColumn: (key: string, at: number) => Promise<unknown>) => {
@@ -270,18 +256,11 @@ export class Carrying {
       if (key === null || to === null) this.drag.clear()
       else void this.drag.settle(move(key, to))
     }
-    node.addEventListener('dragover', over)
-    node.addEventListener('dragenter', over)
-    node.addEventListener('drop', dropped)
     return {
       update(next: (key: string, at: number) => Promise<unknown>) {
         move = next
       },
-      destroy() {
-        node.removeEventListener('dragover', over)
-        node.removeEventListener('dragenter', over)
-        node.removeEventListener('drop', dropped)
-      },
+      destroy: listening(node, { dragover: over, dragenter: over, drop: dropped }),
     }
   }
 }

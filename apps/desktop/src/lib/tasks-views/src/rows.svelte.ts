@@ -24,6 +24,7 @@ import {
 import { Selection } from '../../tree/src/api'
 import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
 import { patchTodos, removeTodos, tickTodos } from './acts'
+import { listening } from './listening'
 import type { Shown } from './shown.svelte'
 
 export interface RowsHost {
@@ -256,17 +257,14 @@ function holdFocus(node: HTMLElement) {
   }
   const watch = new MutationObserver(changed)
   watch.observe(node, { childList: true, subtree: true, attributeFilter: ['inert'] })
-  node.addEventListener('focus', came, true)
-  node.addEventListener('blur', left, true)
+  const unheard = listening(node, { focus: came, blur: left }, true)
   return () => {
     watch.disconnect()
-    node.removeEventListener('focus', came, true)
-    node.removeEventListener('blur', left, true)
+    unheard()
   }
 }
 const KEEPS = '[data-todo-editor], [data-covers], .orden-layer, [role="menu"], [role="listbox"], [role="dialog"]'
 export function rowKeys(node: HTMLElement, rows: TodoRows) {
-  const unhold = holdFocus(node)
   const heard = (event: KeyboardEvent) => rows.key(event, node)
   const pressed = (event: MouseEvent) => {
     if (event.target instanceof Element && !event.target.closest('[data-todo], [data-todo-editor]'))
@@ -284,21 +282,14 @@ export function rowKeys(node: HTMLElement, rows: TodoRows) {
     if (event.defaultPrevented || at?.closest('input, textarea, [contenteditable]')) return
     if (keyPressed('tree.deselect', event) && rows.picking.paths.length) rows.letGo()
   }
-  node.addEventListener('keydown', heard)
-  node.addEventListener('click', pressed)
-  window.addEventListener('pointerdown', outside, true)
-  window.addEventListener('keydown', away)
-  return {
-    destroy: () => {
-      unhold()
-      node.removeEventListener('keydown', heard)
-      node.removeEventListener('click', pressed)
-      window.removeEventListener('pointerdown', outside, true)
-      window.removeEventListener('keydown', away)
-    },
-  }
+  const all = [
+    holdFocus(node),
+    listening(node, { keydown: heard, click: pressed }),
+    listening(window, { pointerdown: outside }, true),
+    listening(window, { keydown: away }),
+  ]
+  return { destroy: () => all.forEach((stop) => stop()) }
 }
-export function rowMenu(node: HTMLElement, show: (event: MouseEvent) => void) {
-  node.addEventListener('contextmenu', show)
-  return { destroy: () => node.removeEventListener('contextmenu', show) }
-}
+export const rowMenu = (node: HTMLElement, show: (event: MouseEvent) => void) => ({
+  destroy: listening(node, { contextmenu: show }),
+})

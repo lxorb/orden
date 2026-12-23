@@ -1,5 +1,6 @@
 import { dur } from '../../platform/src/api'
 import { tick } from '../../ui-controls/src/api'
+import { listening } from './listening'
 
 const ARM = 0.4
 const FLUNG = 0.18
@@ -129,22 +130,20 @@ export function swipeRow(node: HTMLElement, acts: SwipeActs) {
     sliding = false
     settle(false)
   }
-  node.addEventListener('pointerdown', down)
-  node.addEventListener('pointermove', move)
-  node.addEventListener('pointerup', up)
-  node.addEventListener('pointercancel', cancel)
-  node.addEventListener('orden-took-over', cancel)
+  const unheard = listening(node, {
+    pointerdown: down,
+    pointermove: move,
+    pointerup: up,
+    pointercancel: cancel,
+    'orden-took-over': cancel,
+  })
   return {
     update(next: SwipeActs) {
       now = next
     },
     destroy() {
       if (later !== null) clearTimeout(later)
-      node.removeEventListener('pointerdown', down)
-      node.removeEventListener('pointermove', move)
-      node.removeEventListener('pointerup', up)
-      node.removeEventListener('pointercancel', cancel)
-      node.removeEventListener('orden-took-over', cancel)
+      unheard()
     },
   }
 }

@@ -1,6 +1,7 @@
 import type { Grouping, Todo } from '../../tasks-model/src/api'
 import { scrollerOf } from '../../ui-kit/src/api'
 import { autoScrollBy } from '../../windows/src/api'
+import { listening } from './listening'
 
 export interface Carried {
   readonly id: string
@@ -129,21 +130,19 @@ export function edgeScroll(node: HTMLElement, axis: 'x' | 'y' = 'y') {
     if (point) follow(point.x, point.y)
     else stop()
   }
-  node.addEventListener('dragenter', over)
-  node.addEventListener('dragover', over)
-  node.addEventListener('dragleave', left)
-  node.addEventListener('drop', stop)
-  window.addEventListener('dragend', stop)
-  node.addEventListener('orden-lift', touched)
+  const unheard = listening(node, {
+    dragenter: over,
+    dragover: over,
+    dragleave: left,
+    drop: stop,
+    'orden-lift': touched,
+  })
+  const unended = listening(window, { dragend: stop })
   return {
     destroy() {
       stop()
-      node.removeEventListener('dragenter', over)
-      node.removeEventListener('dragover', over)
-      node.removeEventListener('dragleave', left)
-      node.removeEventListener('drop', stop)
-      window.removeEventListener('dragend', stop)
-      node.removeEventListener('orden-lift', touched)
+      unheard()
+      unended()
     },
   }
 }
