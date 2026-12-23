@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { type InternalBytes, InternalFolder, type InternalWorld } from './folder'
 import { MemoryBytes, sharedWindows } from './memory'
 
@@ -339,6 +339,28 @@ describe('a folder Orden keeps', () => {
     bytes.locked.clear()
     expect((await two.list()).map((named) => named.path)).toEqual(['Plan.md'])
     expect(heard).toEqual(['Plan.md'])
+  })
+  test('a window that hears of a change while it still reads the one before reads that change too', async () => {
+    const bytes = new MemoryBytes()
+    const windows = sharedWindows()
+    const one = await opened(bytes, windows.world())
+    const slow = Object.assign(new MemoryBytes(), { blobs: bytes.blobs, slots: bytes.slots })
+    const two = await opened(slow, windows.world())
+    const read = slow.slot.bind(slow)
+    const answers: (() => void)[] = []
+    slow.slot = async (at) => {
+      const slot = await read(at)
+      await new Promise<void>((done) => answers.push(done))
+      return slot
+    }
+    await one.write('Plan.md', 'first')
+    await one.write('Goals.md', 'second')
+    const list = two.list()
+    await vi.waitFor(async () => {
+      answers.shift()?.()
+      expect(await Promise.race([list, null])).not.toBeNull()
+    })
+    expect((await list).map((named) => named.path)).toEqual(['Goals.md', 'Plan.md'])
   })
   test('a window that takes its turn before word of the last change reaches it reads that change first', async () => {
     const bytes = new MemoryBytes()
