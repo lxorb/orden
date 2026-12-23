@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { PickedRows } from './picked-rows.svelte'
+import { rowIds } from './row-ids'
 import { outermost, Selection } from './selection.svelte'
 
 const ROWS = ['/a.md', '/f', '/f/b.md', '/f/c.md', '/d.md']
@@ -126,18 +128,36 @@ describe('what asking costs', () => {
 })
 describe('rows that move under the selection', () => {
   test('stay picked under their new paths, a folder taking what is in it', () => {
-    picked.select('/f/b.md')
-    picked.toggle('/d.md')
-    picked.moved('/f', '/g')
-    picked.moved('/d.md', '/e.md')
-    expect(picked.paths).toEqual(['/g/b.md', '/e.md'])
-    picked.range('/a.md', ['/a.md', '/g', '/g/b.md', '/g/c.md', '/e.md'])
-    expect(picked.paths).toEqual(['/a.md', '/g', '/g/b.md', '/g/c.md', '/e.md'])
+    const rows = new PickedRows(() => true)
+    rows.select('/f/b.md')
+    rows.toggle('/d.md')
+    rowIds.moved('/f', '/g')
+    rowIds.moved('/d.md', '/e.md')
+    expect(rows.paths).toEqual(['/g/b.md', '/e.md'])
+    expect([rows.has('/f/b.md'), rows.has('/g/b.md')]).toEqual([false, true])
+    rows.range('/a.md', ['/a.md', '/g', '/g/b.md', '/g/c.md', '/e.md'])
+    expect(rows.paths).toEqual(['/a.md', '/g', '/g/b.md', '/g/c.md', '/e.md'])
   })
   test('and a row deleted elsewhere leaves it, with what was inside', () => {
-    picked.select('/f/b.md')
-    picked.toggle('/a.md')
-    picked.gone('/f')
-    expect(picked.paths).toEqual(['/a.md'])
+    const rows = new PickedRows(() => true)
+    rows.select('/f/b.md')
+    rows.toggle('/a.md')
+    rowIds.gone('/f')
+    expect(rows.paths).toEqual(['/a.md'])
+  })
+  test('are out of it while they are not listed, and in it again once they are', () => {
+    let listed = ['/a.md']
+    const rows = new PickedRows((path) => listed.includes(path))
+    rows.all(['/a.md', '/d.md'])
+    expect(rows.paths).toEqual(['/a.md'])
+    listed = ['/a.md', '/z.md']
+    rowIds.moved('/d.md', '/z.md')
+    expect(rows.paths).toEqual(['/a.md', '/z.md'])
+  })
+  test('are let go when another space is shown', () => {
+    const rows = new PickedRows(() => true)
+    rows.all(['/one/a.md', '/two/b.md'])
+    rows.keepIn('/two')
+    expect(rows.paths).toEqual(['/two/b.md'])
   })
 })

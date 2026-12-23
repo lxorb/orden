@@ -33,6 +33,7 @@ import type { Disk, FileKind, World } from './world'
 
 export interface Telling {
   holdingWrites(from: string, run: () => Promise<void>, stalled: () => Promise<void>): Promise<void>
+  shows?(from: string, to: string): () => void
   moved(from: string, to: string, kind: FileKind): Promise<void>
   gone(path: string, kind: FileKind, back?: string): Promise<void>
   written(path: string, fresh: boolean): void
@@ -89,10 +90,17 @@ function diskOf(telling: Telling): Disk {
       const hold = kind === 'file' && holderOf(to) !== null
       await acting(
         from,
-        () =>
-          answered([from, to], () =>
-            invoke('rename_note', { from, to, alone: true, arrived: true, ...(hold ? { hold } : {}), ...raw() }),
-          ),
+        async () => {
+          const back = telling.shows?.(from, to)
+          try {
+            await answered([from, to], () =>
+              invoke('rename_note', { from, to, alone: true, arrived: true, ...(hold ? { hold } : {}), ...raw() }),
+            )
+          } catch (error) {
+            back?.()
+            throw error
+          }
+        },
         () => telling.moved(from, to, kind),
       )
     },

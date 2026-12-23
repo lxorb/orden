@@ -40,9 +40,10 @@ async function relisted(gone: string[], ...names: string[]) {
   await settle()
 }
 test('rows deleted and put back before the list is drawn again leave what was picked since, and the keyboard stays on its row', async () => {
+  for (const name of ['Alder', 'Birch']) rowIds.gone(at(name))
   workspace.select(at('Alder'))
   workspace.toggleSelect(at('Birch'))
-  await relisted(['Alder', 'Birch'], 'Aspen', 'Alder', 'Birch', 'Cedar')
+  await relisted([], 'Aspen', 'Alder', 'Birch', 'Cedar')
   expect(workspace.selection).toEqual([at('Alder'), at('Birch')])
   expect(document.activeElement).toBe(row('Birch'))
 })

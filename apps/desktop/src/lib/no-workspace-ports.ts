@@ -27,7 +27,7 @@ providePort('sync.workspace', {
   fileWritten: nothing,
   fileMoved: done,
   fileGone: done,
-  heardMove: nothing,
+  showsMove: unheard,
   heardGone: nothing,
   undoneMoved: done,
   holdingWrites: (_path, run) => run(),

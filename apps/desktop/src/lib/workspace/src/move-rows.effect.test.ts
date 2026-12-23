@@ -3,16 +3,19 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 import { memoryStorage } from '../../../../test/disk'
 
-const held = { refuse: false }
+const held = { refuse: false, reading: Promise.resolve() }
 vi.mock('../../platform/src/tauri', (original) =>
   machine(original, {
     invoke: async (command: string, args?: Record<string, unknown>) => {
       if (command === 'rename_note' && held.refuse) throw new Error('the disk said no')
-      return disk.invoke(command, args)
+      const answer = await disk.invoke(command, args)
+      if (command === 'read_tree') await held.reading
+      return answer
     },
   }),
 )
 vi.stubGlobal('localStorage', memoryStorage())
+const { arriving } = await import('../../accounts/src/api')
 const { workspace } = await import('./workspace.svelte')
 const { flatRows } = await import('../../tree/src/api')
 const { seen } = await import('../test/seen.svelte')
@@ -36,6 +39,7 @@ const once = (spots: readonly string[]) => [...new Set(spots)]
 beforeEach(async () => {
   disk.reset()
   held.refuse = false
+  held.reading = Promise.resolve()
   disk.folders.add(ROOT).add(at('Box'))
   for (const name of ['Alpha', 'Bravo', 'Charlie', 'Delta']) disk.files.set(at(`${name}.md`), `# ${name}\n`)
   disk.files.set(at('Box/Inner.md'), '# Inner\n')
@@ -65,7 +69,6 @@ describe('a renamed row', () => {
     const spots = await watched(['Charlie.md', 'Charlie2.md'], async () => {
       await disk.invoke('rename_note', { from: at('Charlie.md'), to: at('Charlie2.md') })
       await workspace.fileMoved(at('Charlie.md'), at('Charlie2.md'), 'file')
-      workspace.heardMove(at('Charlie.md'), at('Charlie2.md'))
     })
     expect(once(spots)).toEqual([`${String(start)} -1`, `-1 ${String(start)}`])
   })
@@ -81,4 +84,68 @@ describe('a renamed row', () => {
     expect(rows().indexOf(at('Charlie.md'))).toBe(start)
     expect(workspace.arranged.listOf(ROOT)).toContain('Charlie.md')
   })
+})
+describe('a row renamed on another device while the space is read stays chosen, and open (lxorb/orden-issues#2601)', () => {
+  const arrives = async (from: string, to: string, listed = async () => undefined as unknown) => {
+    await disk.invoke('rename_note', { from: at(from), to: at(to) })
+    await listed()
+    await workspace.fileMoved(at(from), at(to), from.endsWith('.md') ? 'file' : 'folder')
+  }
+  const kept = (note: string, folder: string) => {
+    flushSync()
+    expect(workspace.selection).toEqual([at(note), at('Delta.md')])
+    expect(workspace.isExpanded(at(folder))).toBe(true)
+    expect(rows()).toContain(at(`${folder}/Inner.md`))
+  }
+  beforeEach(() => {
+    workspace.select(at('Charlie.md'))
+    workspace.toggleSelect(at('Delta.md'))
+    if (!workspace.isExpanded(at('Box'))) workspace.toggleFolder(at('Box'))
+    flushSync()
+  })
+  test('when the new name is read before it is told', async () => {
+    await arrives('Charlie.md', 'Charlie2.md', () => workspace.loadTree())
+    await arrives('Box', 'Crate', () => workspace.loadTree())
+    kept('Charlie2.md', 'Crate')
+  })
+  test('when the old name was read and comes in after it is told', async () => {
+    let go!: () => void
+    held.reading = new Promise<void>((done) => (go = done))
+    const listing = workspace.loadTree()
+    await arrives('Charlie.md', 'Charlie2.md')
+    await arrives('Box', 'Crate')
+    go()
+    await listing
+    kept('Charlie2.md', 'Crate')
+    expect(rows()).not.toContain(at('Charlie.md'))
+  })
+  test('when the disk refuses the name it was shown under', async () => {
+    const back = workspace.showsMove(at('Charlie.md'), at('Charlie2.md'))
+    flushSync()
+    expect(workspace.selection).toEqual([at('Charlie2.md'), at('Delta.md')])
+    back()
+    kept('Charlie.md', 'Box')
+  })
+  test('when the disk refuses a name another row has, which keeps its row and what is kept of it', () => {
+    workspace.archive.change(ROOT, ['Alpha.md'], [])
+    workspace.showsMove(at('Charlie.md'), at('Alpha.md'))()
+    expect([...workspace.archive.keysOf(ROOT)]).toEqual(['Alpha.md'])
+    expect(workspace.entryAt(at('Alpha.md'))).not.toBeNull()
+    kept('Charlie.md', 'Box')
+    workspace.archive.change(ROOT, [], ['Alpha.md'])
+  })
+})
+test('a row whose words are still on the way can be chosen while it is listed', () => {
+  arriving.listing([at('Echo.md')])
+  workspace.select(at('Echo.md'))
+  expect([workspace.isSelected(at('Echo.md')), workspace.selection]).toEqual([true, [at('Echo.md')]])
+  arriving.reset()
+  expect([workspace.isSelected(at('Echo.md')), workspace.selection]).toEqual([false, []])
+})
+test('a row deleted by another program is not chosen', async () => {
+  workspace.select(at('Charlie.md'))
+  workspace.toggleSelect(at('Delta.md'))
+  disk.files.delete(at('Charlie.md'))
+  await workspace.loadTree()
+  expect(workspace.selection).toEqual([at('Delta.md')])
 })

@@ -79,6 +79,23 @@ export function withMove(tree: Entry, from: string, to: string): Entry {
   if (!entry || from === to) return tree
   return withEntry(withoutEntry(tree, from), rebased(entry, from, to))
 }
+export interface Crossing {
+  from: string
+  to: string
+}
+export function caughtUp(tree: Entry, { from, to }: Crossing): Entry {
+  if (entryAt(tree, to)?.path === to || !entryAt(tree, folderOf(to))?.is_dir) return tree
+  return withMove(tree, from, to)
+}
+export function pathsIn(tree: Entry | null): ReadonlySet<string> {
+  const out = new Set<string>()
+  const add = (entry: Entry) => {
+    out.add(entry.path)
+    entry.children.forEach(add)
+  }
+  if (tree) add(tree)
+  return out
+}
 export const ASSETS = 'assets'
 export const withoutPictureFolders = (tree: Entry): Entry =>
   withoutRows(tree, (one) => one.is_dir && one.name === ASSETS && !one.unlisted && !one.children.length)

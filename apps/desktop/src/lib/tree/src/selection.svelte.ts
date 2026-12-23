@@ -1,5 +1,3 @@
-import { movedTo } from '../../platform/src/api'
-
 export class Selection {
   paths = $state<string[]>([])
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- see above
@@ -36,20 +34,6 @@ export class Selection {
   clear() {
     this.paths = []
     this.anchor = null
-  }
-  moved(from: string, to: string) {
-    const now = this.paths.map((path) => movedTo(path, from, to) ?? path)
-    if (now.some((path, at) => path !== this.paths[at])) this.paths = now
-    if (this.anchor !== null) this.anchor = movedTo(this.anchor, from, to) ?? this.anchor
-  }
-  spaceMoved(from: string, to: string) {
-    this.moved(from, to)
-  }
-  gone(path: string) {
-    if (this.paths.some((one) => movedTo(one, path, path) !== null)) {
-      this.paths = this.paths.filter((one) => movedTo(one, path, path) === null)
-    }
-    if (this.anchor !== null && movedTo(this.anchor, path, path) !== null) this.anchor = null
   }
   keepOnly(exists: (path: string) => boolean) {
     if (!this.paths.length) return
