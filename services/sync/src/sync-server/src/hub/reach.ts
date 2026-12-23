@@ -20,7 +20,7 @@ export async function tellHubs(
   env: Env,
   ids: readonly string[],
   ask: HubAsk,
-  headers: Record<string, string>,
+  headers?: Record<string, string>,
 ): Promise<void> {
   await inRounds(ids, (id) => askHub(env, id, ask, headers))
 }

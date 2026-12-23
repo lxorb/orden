@@ -1,4 +1,4 @@
-import { among, now, askHub, type Ended, type Env } from '../../../sync-server/src/api'
+import { among, type Ended, type Env, inRounds, now, tellHubs } from '../../../sync-server/src/api'
 import { askMachine } from './ask'
 import { audit } from './audit'
 
@@ -21,14 +21,9 @@ export function endingTerm(env: Env, term: string, at: number): D1PreparedStatem
   ).bind(at, term)
 }
 export async function tellEnded(env: Env, ended: readonly Ended[], who: string | null): Promise<void> {
-  for (const one of ended) {
-    await audit(env, one.machine, 'ended', { who })
-    await askMachine(env, one.machine, 'end', {
-      'x-orden-user': one.user_id,
-      'x-orden-session': one.session,
-    })
-  }
-  for (const owner of new Set(ended.map((one) => one.user_id))) {
-    await askHub(env, owner, 'terms')
-  }
+  await inRounds(ended, (one) =>
+    askMachine(env, one.machine, 'end', { 'x-orden-user': one.user_id, 'x-orden-session': one.session }),
+  )
+  await tellHubs(env, [...new Set(ended.map((one) => one.user_id))], 'terms')
+  for (const { machine } of ended) await audit(env, machine, 'ended', { who })
 }
