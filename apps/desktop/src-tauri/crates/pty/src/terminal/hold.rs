@@ -268,7 +268,7 @@ fn size(cols: u16, rows: u16) -> PtySize {
 }
 #[cfg(windows)]
 fn left() -> std::io::Result<()> {
-    let mut command = Command::new(std::env::current_exe()?);
+    let mut command = orden_base::outside::command(std::env::current_exe()?);
     command.args(std::env::args_os().skip(1)).env(LEFT, "1");
     spawned(command.stdin(Stdio::null()).stderr(Stdio::null())).map(drop)
 }
