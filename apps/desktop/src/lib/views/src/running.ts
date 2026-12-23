@@ -57,24 +57,21 @@ export function basesAre(paths: readonly string[]) {
   }
   for (const path of paths) if (!listed.has(path)) listed.set(path, listedAt(path))
 }
-function rulesIn(path: string, text: string): Base | null {
+async function heldAt(path: string, one: Listed, root: string): Promise<HeldBase[]> {
   try {
-    const base = readBase(text)
-    return base.orden.id || readAutomations(base).length ? base : null
+    const text = await readText(path)
+    if (text === null) return []
+    if (text !== one.text) {
+      Object.assign(one, { text, rules: null })
+      const base = readBase(text)
+      if (base.orden.id || readAutomations(base).length) one.rules = base
+    }
+    const base = one.rules && guardedAt(one.rules, path)
+    return base ? [{ name: shownName(nameOf(path)), root, base }] : []
   } catch (error) {
     log('warn', `automations: ${path} does not read - ${String(error)}`)
-    return null
+    return []
   }
-}
-async function heldAt(path: string, one: Listed, root: string): Promise<HeldBase[]> {
-  const text = await readText(path).catch(() => null)
-  if (text === null) return []
-  if (text !== one.text) {
-    one.text = text
-    one.rules = rulesIn(path, text)
-  }
-  const base = one.rules && guardedAt(one.rules, path)
-  return base ? [{ name: shownName(nameOf(path)), root, base }] : []
 }
 async function basesIn(root: string, led = false): Promise<HeldBase[]> {
   const reads = [...listed].flatMap(([path, one]) =>
@@ -160,7 +157,9 @@ function settle(root: string, path: string, removed: readonly Row[]) {
     one.till = { is: 'turn' }
     lastRun.set(
       root,
-      (lastRun.get(root) ?? Promise.resolve()).then(() => runDue(root)),
+      (lastRun.get(root) ?? Promise.resolve())
+        .then(() => runDue(root))
+        .catch((error: unknown) => log('warn', `automations: ${root} - ${String(error)}`)),
     )
   }
   const one: Waiting = {

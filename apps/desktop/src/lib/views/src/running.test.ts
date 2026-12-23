@@ -1,6 +1,6 @@
 import { SpaceRoles } from '../../../../test/roles'
 import { memoryStorage } from '../../../../test/disk'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { changesIn } from '../../../../test/changes'
 vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
@@ -19,7 +19,11 @@ const { written, listed, moved, plan, before, writing, ran, shut, disk } = vi.ho
 vi.mock('@orden/bases', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@orden/bases')>()),
   repeatDue: (note: { made?: unknown }) => (note.made === '2026-10-24' ? null : { day: '2026-10-24', missed: [] }),
-  readBase: (text: string) => ({ text, orden: { id: 'tasks' } }),
+  readBase: (text: string) => {
+    const base = { text, orden: { id: 'tasks' }, extra: {} }
+    if (text === 'round') base.extra = base
+    return base
+  },
   readAutomations: () => [],
 }))
 vi.mock('./automate', () => ({
@@ -83,7 +87,7 @@ vi.mock('./templates', () => ({
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
   invoke: async () => undefined,
-  readText: async () => (disk.reads++, disk.read),
+  readText: async (path: string) => (disk.reads++, path.endsWith('Round.base') ? 'round' : disk.read),
 }))
 vi.mock('../../file-writes/src/api', async (original) => ({
   ...(await original<typeof import('../../file-writes/src/api')>()),
@@ -118,6 +122,21 @@ test('a base somebody else could have written runs under the guard any other rea
     theirs.clear()
   }
   expect(ran.at(-1)?.map((one) => one.base.guarded)).toEqual([true])
+})
+test('a base no guard can read stops no other base, neither then nor later', async () => {
+  plan.folder = ''
+  ran.length = 0
+  theirs.share('/s/Shared')
+  basesAre(['/s/Shared/Round.base', '/s/Shared/Tasks.base'])
+  onTestFinished(() => {
+    theirs.clear()
+    basesAre(['/s/Shared/Tasks.base'])
+  })
+  for (const path of ['Inbox/a.md', 'Inbox/b.md']) {
+    heard('/s/Shared', path, [])
+    await settle()
+  }
+  expect(ran.map((bases) => bases.length)).toEqual([1, 1])
 })
 test('a base runs by what its file holds then, whoever wrote it', async () => {
   plan.folder = ''
