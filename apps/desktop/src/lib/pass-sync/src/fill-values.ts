@@ -1,3 +1,4 @@
+import { expiryOf } from '@orden/pass/card'
 import type { Card, Identity, IdentityKey, Login } from '@orden/pass/types'
 import type { FieldRole, FormKind, PassForm } from './channel'
 
@@ -55,29 +56,14 @@ export function aliasValues(form: PassForm, address: string): Record<string, str
 export function generatedValues(form: PassForm, fresh: string): Record<string, string> {
   return valuesBy(form, (role) => (role === 'new-password' ? fresh : null))
 }
-interface Expiry {
-  month: string
-  year: string
-}
-function expiryOf(text: string): Expiry | null {
-  const trimmed = text.trim()
-  const short = /^(\d{1,2})\s*[/.-]\s*(\d{2}|\d{4})$/.exec(trimmed)
-  if (short?.[1] && short[2]) {
-    const year = short[2].length === 2 ? `20${short[2]}` : short[2]
-    return { month: short[1].padStart(2, '0'), year }
-  }
-  const long = /^(\d{4})-(\d{1,2})$/.exec(trimmed)
-  if (long?.[1] && long[2]) return { month: long[2].padStart(2, '0'), year: long[1] }
-  return null
-}
 function cardPick(card: Card): RolePick {
-  const expiry = expiryOf(card.expiry)
+  const [year = '', month = ''] = expiryOf(card.expiry).split('-')
   const by: Partial<Record<FieldRole, () => string | null>> = {
     'cc-name': () => firstOf(card.holder),
     'cc-number': () => firstOf(card.number.replace(/[\s-]/g, '')),
-    'cc-exp': () => (expiry ? `${expiry.month}/${expiry.year.slice(2)}` : firstOf(card.expiry)),
-    'cc-exp-month': () => expiry?.month ?? null,
-    'cc-exp-year': () => expiry?.year ?? null,
+    'cc-exp': () => (month ? `${month}/${year.slice(2)}` : firstOf(card.expiry)),
+    'cc-exp-month': () => firstOf(month),
+    'cc-exp-year': () => firstOf(year),
     'cc-csc': () => firstOf(card.code),
   }
   return (role) => by[role]?.() ?? null

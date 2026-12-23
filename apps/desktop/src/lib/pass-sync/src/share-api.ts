@@ -1,12 +1,13 @@
 import type { Role } from '@orden/pass/types'
-import { isSignPub } from '@orden/pass/shape'
+import { isSignPub, recordIn, type Fields } from '@orden/pass/shape'
 import {
   isCount,
   isSealed,
+  isState,
   linkRowIn,
   memberIn,
-  MEMBER_STATES,
   MOST_KEY_BYTES,
+  rowsIn,
   vaultRowIn,
   type Accepted,
   type KeyProof,
@@ -17,7 +18,7 @@ import {
   type VaultRow,
 } from '@orden/pass/wire'
 import type { PersonKey } from './people'
-import { errorOf, isFields, PassApi, saidOf, withFrom, type Method, type PassCall } from './sync'
+import { errorOf, PassApi, saidOf, withFrom, type Method, type PassCall } from './sync'
 
 const PREFIX = '/v2/pass'
 export interface Resealed {
@@ -54,21 +55,12 @@ export interface Refusal {
   error: string
   body: unknown
 }
-type Fields = Record<string, unknown>
+function readable<T>(read: T | null): T {
+  if (read === null) throw new Error('pass: unreadable answer')
+  return read
+}
 function fieldsOf(value: unknown): Fields {
-  if (!isFields(value)) throw new Error('pass: unreadable answer')
-  return value
-}
-function listOf<T>(value: unknown, each: (one: unknown) => T | null): T[] {
-  if (!Array.isArray(value)) throw new Error('pass: unreadable answer')
-  return value.map((one) => {
-    const read = each(one)
-    if (read === null) throw new Error('pass: unreadable answer')
-    return read
-  })
-}
-function isState(value: unknown): value is MemberState {
-  return typeof value === 'string' && (MEMBER_STATES as readonly string[]).includes(value)
+  return readable(recordIn(value))
 }
 export function refusalOf(error: unknown): Refusal | null {
   const said = saidOf(error)
@@ -92,7 +84,7 @@ export class ShareApi extends PassApi {
     return { pub, signPub: signPub ?? null }
   }
   async members(vault: string): Promise<Member[]> {
-    return listOf(fieldsOf(await this.ask(`/vaults/${part(vault)}/members`)).members, memberIn)
+    return readable(rowsIn(fieldsOf(await this.ask(`/vaults/${part(vault)}/members`)).members, memberIn))
   }
   async invite(vault: string, sent: Invited): Promise<MemberState> {
     const { state } = fieldsOf(await this.ask(`/vaults/${part(vault)}/invites`, 'POST', sent))
@@ -128,12 +120,10 @@ export class ShareApi extends PassApi {
     return { rev, keyVersion }
   }
   async createLink(sent: NewLink): Promise<LinkRow> {
-    const link = linkRowIn(fieldsOf(await this.ask('/links', 'POST', sent)).link)
-    if (link === null) throw new Error('pass: unreadable answer')
-    return link
+    return readable(linkRowIn(fieldsOf(await this.ask('/links', 'POST', sent)).link))
   }
   async links(): Promise<LinkRow[]> {
-    return listOf(fieldsOf(await this.ask('/links')).links, linkRowIn)
+    return readable(rowsIn(fieldsOf(await this.ask('/links')).links, linkRowIn))
   }
   async removeLink(id: string): Promise<void> {
     await this.ask(`/links/${part(id)}`, 'DELETE')

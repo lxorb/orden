@@ -1,7 +1,6 @@
 import { fingerprintOf } from '@orden/pass/crypto'
-import { isSignPub } from '@orden/pass/shape'
+import { isFields, isSignPub, recordIn } from '@orden/pass/shape'
 import { safetyCodeOf } from '@orden/pass/trust'
-import { isFields } from './sync'
 import type { DeviceRows } from './synced'
 
 export interface PersonKey {
@@ -33,10 +32,8 @@ function pinnedIn(value: unknown): Pinned | null {
   return { pub, signPub, confirmed }
 }
 async function pinsOf(rows: DeviceRows): Promise<Map<string, Pinned>> {
-  const raw = await rows.read(PEOPLE)
   const pins = new Map<string, Pinned>()
-  if (!isFields(raw)) return pins
-  for (const [email, one] of Object.entries(raw)) {
+  for (const [email, one] of Object.entries(recordIn(await rows.read(PEOPLE)) ?? {})) {
     const pinned = pinnedIn(one)
     if (pinned) pins.set(email, pinned)
   }

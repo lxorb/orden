@@ -1,11 +1,36 @@
-import { IDENTITY_FIELDS, type Content, type Field, type Section } from '@orden/pass/types'
-import { HIDDEN_IDENTITY, identityFieldName, identityGroupName } from './identity-words'
+import {
+  IDENTITY_FIELDS,
+  type Content,
+  type Field,
+  type FieldKind,
+  type IdentityGroup,
+  type IdentityKey,
+  type Section,
+} from '@orden/pass/types'
+import { newId } from './rows'
+import { fieldKindLabel, identityFieldName, identityGroupName } from './words'
 
+export const IDENTITY_FIRST: Record<IdentityGroup, readonly IdentityKey[]> = {
+  personal: ['fullName', 'email', 'phone'],
+  address: ['organization', 'street', 'zip', 'city', 'state', 'country'],
+  contact: ['ssn', 'passport', 'license', 'website', 'x', 'secondPhone'],
+  work: ['company', 'jobTitle'],
+}
+export const HIDDEN_IDENTITY: ReadonlySet<IdentityKey> = new Set(['ssn', 'passport', 'license'])
+export function newField(kind: FieldKind, name = fieldKindLabel(kind)): Field {
+  return { id: newId(), name, kind, value: '' }
+}
+export function newSection(name: string, fields: Field[] = []): Section {
+  return { id: newId(), name, fields }
+}
+export function fieldShape(kind: FieldKind): 'text' | 'hidden' | 'date' {
+  return kind === 'totp' ? 'hidden' : kind
+}
 interface ShownField {
   id: string
   label: string
   value: string
-  kind: 'text' | 'hidden' | 'totp' | 'date'
+  kind: FieldKind
   mono?: boolean
   strength?: boolean
   multiline?: boolean
@@ -27,26 +52,13 @@ function extraOf(field: Field): ShownField {
     ...(field.kind === 'hidden' ? { mono: true } : {}),
   }
 }
-function sectionGroups(sections: readonly Section[]): ShownGroup[] {
-  return sections.map((section) => ({
-    id: section.id,
-    name: section.name,
-    fields: present(section.fields.map(extraOf)),
-  }))
-}
 function mainOf(content: Content): ShownField[] {
   switch (content.kind) {
     case 'login':
       return [
         { id: 'email', label: 'Email', value: content.email, kind: 'text' },
         { id: 'username', label: 'Username', value: content.username, kind: 'text' },
-        {
-          id: 'password',
-          label: 'Password',
-          value: content.password,
-          kind: 'hidden',
-          strength: true,
-        },
+        { id: 'password', label: 'Password', value: content.password, kind: 'hidden', strength: true },
         { id: 'totp', label: '2FA code', value: content.totp, kind: 'totp' },
       ]
     case 'alias':
@@ -61,21 +73,8 @@ function mainOf(content: Content): ShownField[] {
       ]
     case 'ssh':
       return [
-        {
-          id: 'public',
-          label: 'Public key',
-          value: content.publicKey,
-          kind: 'text',
-          mono: true,
-          multiline: true,
-        },
-        {
-          id: 'private',
-          label: 'Private key',
-          value: content.privateKey,
-          kind: 'hidden',
-          multiline: true,
-        },
+        { id: 'public', label: 'Public key', value: content.publicKey, kind: 'text', mono: true, multiline: true },
+        { id: 'private', label: 'Private key', value: content.privateKey, kind: 'hidden', multiline: true },
       ]
     case 'wifi':
       return [
@@ -106,8 +105,8 @@ function identityGroups(content: Content): ShownGroup[] {
 export function groupsOf(content: Content): ShownGroup[] {
   const main: ShownGroup = { id: 'main', name: '', fields: present(mainOf(content)) }
   const sections =
-    content.kind === 'identity' || content.kind === 'custom' || content.kind === 'ssh' || content.kind === 'wifi'
-      ? sectionGroups(content.sections)
+    'sections' in content
+      ? content.sections.map(({ id, name, fields }) => ({ id, name, fields: present(fields.map(extraOf)) }))
       : []
   const extra: ShownGroup = { id: 'extra', name: '', fields: present(content.fields.map(extraOf)) }
   return [main, ...identityGroups(content), ...sections, extra].filter((group) => group.fields.length > 0)

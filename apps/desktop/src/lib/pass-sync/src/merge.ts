@@ -1,5 +1,5 @@
+import { isFields, type Fields } from '@orden/pass/shape'
 import type { Attachment, Content, Envelope } from '@orden/pass/types'
-import { isFields } from './sync'
 
 type Side = 'mine' | 'theirs'
 export interface Merged {
@@ -10,7 +10,6 @@ interface Picked<T> {
   value: T
   clashed: boolean
 }
-type Fields = Record<string, unknown>
 const UNKNOWN: unique symbol = Symbol('unknown')
 type Base = unknown
 function same(a: unknown, b: unknown): boolean {

@@ -2,8 +2,7 @@
   import { IDENTITY_FIELDS, type Identity, type IdentityGroup, type IdentityKey } from '@orden/pass/types'
   import EditCard from './EditCard.svelte'
   import EditField from './EditField.svelte'
-  import { IDENTITY_FIRST } from '../../pass-sync/src/api'
-  import { HIDDEN_IDENTITY, identityFieldName, identityGroupName } from '../../pass-sync/src/api'
+  import { HIDDEN_IDENTITY, IDENTITY_FIRST, identityFieldName, identityGroupName } from '../../pass-sync/src/api'
   import SectionsEdit from './SectionsEdit.svelte'
 
   /* eslint-disable prefer-const, @typescript-eslint/no-useless-default-assignment -- the content is bindable, and a $props() pattern cannot be split */

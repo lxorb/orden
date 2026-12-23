@@ -1,5 +1,7 @@
 import { atLeast, type Vault } from '@orden/pass/types'
+import type { InvitedRole } from './share'
 
+export const INVITED_ROLES: readonly InvitedRole[] = ['viewer', 'editor', 'manager']
 type Held = Pick<Vault, 'role' | 'hidePasswordsFromViewers'>
 export function hidesPasswords(vault: Held): boolean {
   return vault.role === 'viewer' && vault.hidePasswordsFromViewers

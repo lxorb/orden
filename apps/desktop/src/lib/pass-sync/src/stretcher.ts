@@ -1,23 +1,15 @@
+import { base64, unbase64 } from '@orden/pass/bytes'
 import { stretch, useStretcher, type Stretcher } from '@orden/pass/crypto'
-import { isNative } from '../../platform/src/api'
-import { nativeStretch } from './stretch'
+import { invoke, isNative } from '../../platform/src/api'
 
-const nativeStretcher: Stretcher = async (secret, salt, params) => {
-  const asked = nativeStretch(secret, salt, params)
-  if (asked) {
-    try {
-      return await asked
-    } catch {
-      useStretcher(null)
-    }
+const nativeStretcher: Stretcher = async (secret, salt, { m, t, p }) => {
+  try {
+    return unbase64(await invoke<string>('pass_stretch', { secret, salt: base64(salt), m, t, p }))
+  } catch {
+    useStretcher(null)
+    return await stretch(secret, salt, { m, t, p })
   }
-  useStretcher(null)
-  return await stretch(secret, salt, params)
-}
-export function stretcherHere(): Stretcher | null {
-  return isNative ? nativeStretcher : null
 }
 export function useNativeStretcher(): void {
-  const stretcher = stretcherHere()
-  if (stretcher) useStretcher(stretcher)
+  if (isNative) useStretcher(nativeStretcher)
 }

@@ -8,6 +8,7 @@ import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
 import Users from 'lucide/dist/esm/icons/users.mjs'
 import { iconChoice } from '../../icon-picker/src/api'
 import { DIVIDER, type MenuEntry, prompt } from '../../ui-kit/src/api'
+import { subtreeOf } from './list'
 import { newId } from './rows'
 import { pass } from './store.svelte'
 import type { PassUi } from './ui.svelte'
@@ -64,20 +65,6 @@ export function vaultEntries(ui: PassUi, vault: Vault): MenuEntry[] {
     },
   ]
 }
-function inside(folders: readonly Folder[], root: string): Set<string> {
-  const found = new Set([root])
-  let grew = true
-  while (grew) {
-    grew = false
-    for (const one of folders) {
-      if (one.parent !== null && found.has(one.parent) && !found.has(one.id)) {
-        found.add(one.id)
-        grew = true
-      }
-    }
-  }
-  return found
-}
 async function renameFolder(vault: Vault, folder: Folder): Promise<void> {
   const name = await prompt.ask({
     until: pass.opened,
@@ -99,7 +86,7 @@ async function deleteFolder(ui: PassUi, vault: Vault, folder: Folder): Promise<v
     danger: true,
   })
   if (!sure) return
-  const gone = inside(vault.folders, folder.id)
+  const gone = subtreeOf(vault.folders, folder.id)
   const items = pass.items
     .filter((one) => one.vault === vault.id && one.folder !== null && gone.has(one.folder))
     .map((one) => one.id)

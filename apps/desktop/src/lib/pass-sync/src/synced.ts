@@ -1,7 +1,7 @@
+import { isCount, isFields } from '@orden/pass/shape'
 import type { Invite, KeyringRow as AccountKeyring } from '@orden/pass/wire'
 import { inviteIn, keyringRowIn } from '@orden/pass/wire'
 import type { Change, ItemRow, KeyringRow, VaultRow, VersionRow } from './local'
-import { isFields } from './sync'
 
 export interface DeviceRows {
   keyring(): Promise<KeyringRow | null>
@@ -34,11 +34,9 @@ const ACCOUNT_KEYRING = 'account-keyring'
 const INVITES = 'invites'
 const itemKey = (vault: string, id: string) => `base:item:${vault}:${id}`
 const vaultKey = (id: string) => `base:vault:${id}`
-const whole = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 export async function cursorOf(rows: DeviceRows): Promise<Cursor | null> {
   const raw = await rows.read(CURSOR)
-  if (!isFields(raw) || typeof raw.account !== 'string' || !whole(raw.seq)) return null
+  if (!isFields(raw) || typeof raw.account !== 'string' || !isCount(raw.seq)) return null
   return { account: raw.account, seq: raw.seq }
 }
 export async function keepCursor(rows: DeviceRows, cursor: Cursor | null): Promise<void> {
@@ -46,7 +44,7 @@ export async function keepCursor(rows: DeviceRows, cursor: Cursor | null): Promi
 }
 export async function itemBaseOf(rows: DeviceRows, vault: string, id: string): Promise<ItemBase | null> {
   const raw = await rows.read(itemKey(vault, id))
-  if (!isFields(raw) || !whole(raw.rev) || !whole(raw.keyVersion)) return null
+  if (!isFields(raw) || !isCount(raw.rev) || !isCount(raw.keyVersion)) return null
   if (typeof raw.key !== 'string' || typeof raw.body !== 'string') return null
   return { rev: raw.rev, key: raw.key, body: raw.body, keyVersion: raw.keyVersion }
 }
@@ -55,7 +53,7 @@ export async function keepItemBase(rows: DeviceRows, vault: string, id: string, 
 }
 export async function vaultBaseOf(rows: DeviceRows, id: string): Promise<VaultBase | null> {
   const raw = await rows.read(vaultKey(id))
-  if (!isFields(raw) || !whole(raw.rev) || typeof raw.meta !== 'string') return null
+  if (!isFields(raw) || !isCount(raw.rev) || typeof raw.meta !== 'string') return null
   return { rev: raw.rev, meta: raw.meta }
 }
 export async function keepVaultBase(rows: DeviceRows, id: string, base: VaultBase | null): Promise<void> {
@@ -63,7 +61,7 @@ export async function keepVaultBase(rows: DeviceRows, id: string, base: VaultBas
 }
 export async function keyringBaseOf(rows: DeviceRows): Promise<number> {
   const raw = await rows.read(KEYRING)
-  return whole(raw) ? raw : 0
+  return isCount(raw) ? raw : 0
 }
 export async function keepKeyringBase(rows: DeviceRows, rev: number): Promise<void> {
   await rows.keep(KEYRING, rev)

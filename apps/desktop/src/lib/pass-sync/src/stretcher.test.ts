@@ -18,7 +18,7 @@ vi.mock('../../platform/src/tauri', () => ({
     return await Promise.resolve(native.answer)
   },
 }))
-const { stretcherHere, useNativeStretcher } = await import('./stretcher')
+const { useNativeStretcher } = await import('./stretcher')
 const SALT = new Uint8Array(16).map((_, at) => at * 7 + 1)
 const PARAMS = { m: 64, t: 2, p: 1 }
 const SECRET = 'Café horse'
@@ -58,8 +58,5 @@ describe('the native stretcher', () => {
     expect(native.asked).toHaveLength(1)
     await stretch(SECRET, SALT, PARAMS)
     expect(native.asked).toHaveLength(1)
-  })
-  test('is there on the app', () => {
-    expect(stretcherHere()).not.toBeNull()
   })
 })

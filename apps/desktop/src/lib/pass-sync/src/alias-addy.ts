@@ -1,3 +1,4 @@
+import type { Fields } from '@orden/pass/shape'
 import { siteOf } from '@orden/pass/urls'
 import type {
   AliasAsk,
@@ -7,7 +8,6 @@ import type {
   AliasMailbox,
   AliasOptions,
   AliasStats,
-  Fields,
 } from './alias-http'
 import { answerOf, countOf, fieldsOf, idOf, listOf, textOf, unreadable } from './alias-http'
 

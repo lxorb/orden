@@ -1,4 +1,5 @@
 import type { Keyring } from '@orden/pass/keyring'
+import { isFields, jsonIn } from '@orden/pass/shape'
 import type { Accepted, Changes, ItemPage, ItemRow, KeyProof, KeyringRow, VaultRow } from '@orden/pass/wire'
 import { changesIn, itemPageIn, itemRowIn, keyringRowIn, vaultRowIn } from '@orden/pass/wire'
 
@@ -35,9 +36,6 @@ export type Answer<T> =
 interface Said {
   status: number
   body: unknown
-}
-export function isFields(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 const FULL = 507
 export function saidOf(error: unknown): Said | null {
@@ -91,13 +89,7 @@ export function fetchCall(fetcher: Fetcher, base: string, token: string): PassCa
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),
     )
-    const text = await response.text()
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(text)
-    } catch {
-      parsed = null
-    }
+    const parsed = jsonIn(await response.text())
     if (!response.ok) {
       const said = errorOf(parsed) || `request failed (${String(response.status)})`
       throw new Refused(response.status, said, parsed)

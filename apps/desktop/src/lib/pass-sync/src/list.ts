@@ -30,17 +30,10 @@ function filterOf(kind: ItemKind): Exclude<TypeFilter, 'all'> {
       return 'other'
   }
 }
-function subtreeOf(folders: readonly Folder[], root: string): Set<string> {
+export function subtreeOf(folders: readonly Folder[], root: string): Set<string> {
   const inside = new Set([root])
-  let grew = true
-  while (grew) {
-    grew = false
-    for (const folder of folders) {
-      if (folder.parent !== null && inside.has(folder.parent) && !inside.has(folder.id)) {
-        inside.add(folder.id)
-        grew = true
-      }
-    }
+  for (const id of inside) {
+    for (const folder of folders) if (folder.parent === id) inside.add(folder.id)
   }
   return inside
 }
