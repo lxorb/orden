@@ -1,5 +1,5 @@
 export type Saver = 'off' | 'moderate' | 'balanced' | 'maximum'
-export const SAVERS: readonly Saver[] = ['off', 'moderate', 'balanced', 'maximum']
+const SAVERS: readonly Saver[] = ['off', 'moderate', 'balanced', 'maximum']
 export function isSaver(value: unknown): value is Saver {
   return SAVERS.some((one) => one === value)
 }
@@ -24,10 +24,10 @@ export interface Resting {
   edited: boolean
   inPrivate: boolean
 }
-export function mayFreeze(page: Resting, now: number): boolean {
+function mayFreeze(page: Resting, now: number): boolean {
   return page.live && !page.onScreen && !page.frozen && running(page, now)
 }
-export function mayPark(page: Resting, now: number): boolean {
+function mayPark(page: Resting, now: number): boolean {
   return page.live && !page.onScreen && !page.edited && !page.inPrivate && running(page, now)
 }
 function running(page: Resting, now: number): boolean {

@@ -1,12 +1,9 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { memoryStorage } from './disk'
 
 const held = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(held))
-vi.stubGlobal('navigator', {
-  userAgent: 'Mozilla/5.0 (X11; Linux x86_64)',
-  language: 'en',
-})
+vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)', language: 'en' })
 vi.mock('../src/lib/platform/src/tauri', async (actual) => ({
   ...(await actual<typeof import('../src/lib/platform/src/tauri')>()),
   isDesktop: true,
@@ -14,131 +11,54 @@ vi.mock('../src/lib/platform/src/tauri', async (actual) => ({
 }))
 const KEPT = JSON.stringify({ 'app.scratchpad': 'app', 'space.switcher': 'shell' })
 held.set('orden:terminal-keys', KEPT)
-const { defaultKeyFor } = await import('@orden/editor')
-const { portOf, settingsPartsIn } = await import('@orden/contracts')
-const { preferences } = await import('../src/lib/settings/src/preferences')
+const { portOf } = await import('@orden/contracts')
 const { shells, terminalKeys } = await import('../src/lib/terminal/src/api')
-const { SHORTCUTS, shortcuts } = await import('../src/lib/shortcuts/src/api')
-const { bothOf } = await import('../src/lib/terminal/src/both')
-const { parseCombination } = await import('../src/lib/ui-kit/src/api')
+const { shortcuts } = await import('../src/lib/shortcuts/src/api')
 await import('../src/lib/web-tab/src/api')
 await import('../src/lib/terminal-ports')
 await (await import('@orden/contracts')).registered()
 const { bothRows, terminalKeys: keys } = await terminalKeys()
-type Platform = import('../src/lib/ui-kit/src/api').Platform
-beforeEach(() => {
-  held.set('orden:terminal-keys', KEPT)
-  shells.heard()
-})
-const fields = () =>
-  preferences()
-    .find((pane) => pane.id === 'terminal')
-    ?.groups.flatMap((group) => group.fields) ?? []
-const rowOf = (keys: string) => bothRows().find((row) => row.keys === keys)
+const rowOf = (pressed: string) => bothRows().find((row) => row.keys === pressed)
 const wayOf = (id: string) => {
   const row = bothRows().find((one) => one.ids.includes(id))
   return row ? keys.wayOf(row) : null
 }
-function bothByDefault(platform: Platform): string[] {
-  return SHORTCUTS.filter((one) => one.scope === 'app' && one.run).flatMap((one) => {
-    const keys = parseCombination(defaultKeyFor(one, platform) ?? '', platform)
-    return keys && bothOf(one.id, keys, platform) ? [one.id] : []
-  })
-}
-describe('Settings, Terminal', () => {
-  test('has no Warn before quitting, and no row or card for the keys that are both', () => {
-    const labels = fields().map((one) => one.label)
-    expect(labels).toEqual(
-      expect.arrayContaining(['Shell', 'Text size', 'Colours follow the theme', 'Restore history']),
-    )
-    expect(labels).not.toContain('Warn before quitting')
-    expect(labels.filter((one) => one.endsWith(' in a terminal'))).toEqual([])
-    expect(settingsPartsIn('terminal').filter((one) => one.card)).toEqual([])
-  })
-  test('each say in one sentence what they do', () => {
-    const all = preferences().flatMap((pane) => pane.groups.flatMap((group) => group.fields))
-    for (const label of ['Memory saver', 'Hidden tabs', 'Shell']) expect(all.map((one) => one.label)).toContain(label)
-    for (const one of all) {
-      if (!one.hint) continue
-      expect(one.hint.replace(/\d\.(\d)?/g, ''), one.label).toMatch(/^[^.]*\.$/)
-      expect(one.hint.length, one.label).toBeLessThan(110)
-    }
-  })
+beforeEach(() => {
+  held.set('orden:terminal-keys', KEPT)
+  shells.heard()
 })
-describe('the keys that are both, found from the shortcuts as they are', () => {
-  test('list every command whose key a terminal reads, with who has it at first', () => {
-    expect(rowOf('Ctrl+T')).toMatchObject({ label: 'New tab', initial: 'shell', says: 'swaps two letters' })
-    expect(rowOf('Ctrl+W')).toMatchObject({ label: 'Close note', initial: 'shell' })
-    expect(rowOf('Ctrl+R')).toMatchObject({ label: 'Reload Orden', initial: 'shell' })
-    expect(rowOf('Ctrl+F')).toMatchObject({ label: 'Find', initial: 'app' })
-    expect(rowOf('F6, Shift+F6')).toMatchObject({ label: 'Next section, Previous section', initial: 'app' })
-    const panes = bothRows().find((row) => row.ids.includes('pane.focus-left'))
-    expect(panes?.ids).toEqual(['pane.focus-left', 'pane.focus-down', 'pane.focus-up', 'pane.focus-right'])
-    expect(panes?.initial).toBe('shell')
-    const notes = bothRows().find((row) => row.ids.includes('app.note-ninth'))
-    expect(notes).toMatchObject({ keys: 'Alt+1 … Alt+0', label: 'Note 1 to Last note', initial: 'app' })
-    const keys = bothRows().map((row) => row.keys)
-    for (const never of ['Ctrl+Shift+T', 'Ctrl+Tab', 'Ctrl+,', 'Ctrl+Alt+N', 'Ctrl+Shift+W'])
-      expect(keys).not.toContain(never)
-  })
-  test('carry the answers kept before, and take the default for the rest', () => {
-    expect(wayOf('app.scratchpad')).toBe('app')
-    expect(wayOf('space.switcher')).toBe('shell')
-    expect(wayOf('app.new-kind')).toBe('shell')
-    expect(wayOf('app.settings')).toBe(null)
-  })
-  test('follow a key the reader put on a command, and drop the one it left', () => {
-    shortcuts.set('app.random-note', 'Alt-t')
-    shortcuts.set('app.reading', 'Mod-Shift-c')
-    shortcuts.set('app.print', 'Mod-c')
-    try {
-      expect(rowOf('Alt+T')).toMatchObject({
-        label: 'Random note',
-        initial: 'shell',
-        says: 'swaps two words',
-      })
-      expect(rowOf('Ctrl+Shift+C')).toMatchObject({ label: 'Reading', initial: 'shell', says: 'copies the selection' })
-      expect(rowOf('Ctrl+C')).toMatchObject({ label: 'Print', locked: true })
-      expect(rowOf('Ctrl+E')).toBeUndefined()
-      expect(rowOf('Ctrl+P')).toBeUndefined()
-    } finally {
-      for (const id of ['app.random-note', 'app.reading', 'app.print']) shortcuts.reset(id)
-    }
-    expect(rowOf('Ctrl+E')).toMatchObject({ label: 'Reading' })
-  })
-  test('answer the Conflicts in Settings, Shortcuts through the port, and go back to the defaults', async () => {
-    const port = portOf('terminal.keys')
-    if (!port.ok) throw new Error('no port')
-    const keys = await port.value.keys()
-    const row = keys.rows().find((one) => one.ids.includes('app.scratchpad'))
-    if (!row) throw new Error('no Ctrl+N row')
-    expect(keys.wayOf(row)).toBe('app')
-    keys.give(row, 'shell')
-    expect(wayOf('app.scratchpad')).toBe('shell')
-    keys.give(row, null)
-    expect(keys.wayOf(row)).toBe('shell')
-    expect(shells.ways['app.scratchpad']).toBeUndefined()
-    keys.setAsksFirst(false)
-    expect(keys.asksFirst()).toBe(false)
-    keys.setAsksFirst(true)
-    shells.forgetWays()
-    expect(JSON.parse(held.get('orden:terminal-keys') ?? 'null')).toEqual({})
-  })
+test('every command whose key a terminal reads is listed once, with who has it at first', () => {
+  expect(rowOf('Ctrl+T')).toMatchObject({ label: 'New tab', initial: 'shell', says: 'swaps two letters' })
+  expect(rowOf('Ctrl+F')).toMatchObject({ label: 'Find', initial: 'app' })
+  expect(rowOf('F6, Shift+F6')).toMatchObject({ label: 'Next section, Previous section', initial: 'app' })
+  expect(rowOf('Alt+1 … Alt+0')).toMatchObject({ label: 'Note 1 to Last note', initial: 'app' })
+  const panes = bothRows().find((row) => row.ids.includes('pane.focus-left'))
+  expect(panes?.ids).toEqual(['pane.focus-left', 'pane.focus-down', 'pane.focus-up', 'pane.focus-right'])
+  for (const never of ['Ctrl+Shift+T', 'Ctrl+Tab', 'Ctrl+,', 'Ctrl+Alt+N', 'Ctrl+Shift+W'])
+    expect(rowOf(never), never).toBeUndefined()
 })
-describe('the keys that are both by default', () => {
-  test('on Linux and Windows are the Ctrl, Alt and function keys of the app', () => {
-    for (const platform of ['linux', 'win'] as const) {
-      const found = bothByDefault(platform)
-      for (const id of ['app.new-kind', 'app.close', 'app.scratchpad', 'app.reload', 'space.switcher', 'app.back'])
-        expect(found, `${platform} ${id}`).toContain(id)
-      for (const id of ['app.reopen', 'app.next-note', 'app.settings', 'app.close-window', 'app.new'])
-        expect(found, `${platform} ${id}`).not.toContain(id)
-    }
-  })
-  test('on a Mac are only Ctrl and function keys, since Cmd is the app’s', () => {
-    const found = bothByDefault('mac')
-    expect(found).toEqual(expect.arrayContaining(['app.back', 'app.forward', 'app.region-next', 'app.region-previous']))
-    for (const id of ['app.new-kind', 'app.close', 'app.scratchpad', 'app.reload', 'app.next-note'])
-      expect(found).not.toContain(id)
-  })
+test('the list follows the keys the reader chose', () => {
+  const chosen = { 'app.random-note': 'Alt-t', 'app.reading': 'Mod-Shift-c', 'app.print': 'Mod-c' }
+  onTestFinished(() => Object.keys(chosen).forEach((id) => shortcuts.reset(id)))
+  expect(rowOf('Ctrl+E')).toMatchObject({ label: 'Reading' })
+  for (const [id, key] of Object.entries(chosen)) shortcuts.set(id, key)
+  expect(rowOf('Alt+T')).toMatchObject({ label: 'Random note', initial: 'shell' })
+  expect(rowOf('Ctrl+Shift+C')).toMatchObject({ label: 'Reading', says: 'copies the selection' })
+  expect(rowOf('Ctrl+C')).toMatchObject({ label: 'Print', locked: true })
+  expect([rowOf('Ctrl+E'), rowOf('Ctrl+P')]).toEqual([undefined, undefined])
+})
+test('the answers kept hold, the rest take the default, and Settings changes them through the port', async () => {
+  const ways = ['app.scratchpad', 'space.switcher', 'app.new-kind', 'app.settings'].map(wayOf)
+  expect(ways).toEqual(['app', 'shell', 'shell', null])
+  const port = portOf('terminal.keys')
+  if (!port.ok) throw new Error('no port')
+  const settings = await port.value.keys()
+  const row = settings.rows().find((one) => one.ids.includes('app.scratchpad'))
+  if (!row) throw new Error('no row')
+  settings.give(row, 'shell')
+  expect(wayOf('app.scratchpad')).toBe('shell')
+  settings.give(row, null)
+  expect([settings.wayOf(row), shells.ways['app.scratchpad']]).toEqual(['shell', undefined])
+  shells.forgetWays()
+  expect(JSON.parse(held.get('orden:terminal-keys') ?? 'null')).toEqual({})
 })

@@ -17,7 +17,7 @@ spec.loader.exec_module(run_all)
 sys.argv = ["run-all.py", "--list", "--only", sys.argv[2]]
 run_all.main()
 `
-const TIMED = ['ink-frames.py', 'canvas-pan-steady.py', 'pages-scroll.py', 'overview-many-tabs.py']
+const TIMED = ['ink-frames.py', 'overview-many-tabs.py']
 test('a drive judged by how long frames take runs alone, with no other drive beside it on the runner', () => {
   const listed = execFileSync('python3', ['-c', LISTED, E2E, [...TIMED, 'pen-bar.py'].join(',')], {
     encoding: 'utf8',

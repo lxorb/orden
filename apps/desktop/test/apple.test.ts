@@ -1,96 +1,52 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { describe, expect, test } from 'vitest'
-import { code, walk } from './files'
+import { expect, test } from 'vitest'
 
-const HERE = fileURLToPath(new URL('.', import.meta.url))
-const TAURI = join(HERE, '..', 'src-tauri')
-const SOURCE = join(HERE, '..', 'src')
-const read = (...parts: string[]) => readFileSync(join(...parts), 'utf8')
-function sentences(plist: string): Map<string, string> {
-  const found = new Map<string, string>()
-  for (const [, key = '', words = ''] of plist.matchAll(/<key>(\w+)<\/key>\s*<string>([^<]*)<\/string>/g)) {
-    found.set(key, words)
+const read = (name: string) => readFileSync(join(import.meta.dirname, '../src-tauri', name), 'utf8')
+interface Config {
+  app: { windows: Record<string, unknown>[] }
+  bundle: {
+    iOS?: { minimumSystemVersion?: string }
+    macOS?: { minimumSystemVersion?: string; entitlements?: string }
   }
-  return found
 }
-const granted = (plist: string) =>
-  new Set([...plist.matchAll(/<key>([\w.-]+)<\/key>\s*<true\/>/g)].map((one) => one[1]))
-const mac = sentences(read(TAURI, 'Info.plist'))
-const phone = sentences(read(TAURI, 'Info.ios.plist'))
-const page = walk(SOURCE, code).map((path) => readFileSync(path, 'utf8'))
-const uses = (pattern: RegExp) => page.some((text) => pattern.test(text))
-describe('the words a Mac and an iPhone ask with', () => {
-  test('the page still reaches for the devices this file is about', () => {
-    expect(uses(/getUserMedia\(/)).toBe(true)
-    expect(uses(/webkitSpeechRecognition/)).toBe(true)
-    expect(uses(/\.capture = /)).toBe(true)
-  })
-  test('both builds say why they want the microphone and the recogniser', () => {
-    for (const plist of [mac, phone]) {
-      expect(plist.get('NSMicrophoneUsageDescription')).toBeTruthy()
-      expect(plist.get('NSSpeechRecognitionUsageDescription')).toBeTruthy()
-    }
-  })
-  test('both say why they want the camera', () => {
-    expect(mac.get('NSCameraUsageDescription')).toBeTruthy()
-    expect(phone.get('NSCameraUsageDescription')).toBeTruthy()
-  })
-  test('a Mac says why printing looks at the network', () => {
-    expect(mac.get('NSLocalNetworkUsageDescription')).toBeTruthy()
-  })
-  test('the phone does not promise a web tab it does not have', () => {
-    for (const words of phone.values()) expect(words).not.toMatch(/web tab/i)
-  })
+const base = JSON.parse(read('tauri.conf.json')) as Config
+const mac = JSON.parse(read('tauri.macos.conf.json')) as Config
+const phone = read('Info.ios.plist')
+const says = (plist: string, key: string) => new RegExp(`<key>${key}</key>\\s*<string>[^<]+</string>`).test(plist)
+const grants = (plist: string, key: string) => new RegExp(`<key>${key}</key>\\s*<true/>`).test(plist)
+
+test('a Mac and an iPhone say why they ask for a device, without which the system ends the app', () => {
+  const asked = ['NSMicrophoneUsageDescription', 'NSSpeechRecognitionUsageDescription', 'NSCameraUsageDescription']
+  expect([...asked, 'NSLocalNetworkUsageDescription'].filter((key) => !says(read('Info.plist'), key))).toEqual([])
+  expect([...asked, 'NSPhotoLibraryAddUsageDescription'].filter((key) => !says(phone, key))).toEqual([])
 })
-describe('what an iPhone needs before it will show the app at all', () => {
-  const plist = read(TAURI, 'Info.ios.plist')
-  const config = JSON.parse(read(TAURI, 'tauri.conf.json')) as {
-    bundle?: { iOS?: { minimumSystemVersion?: string } }
+test('an iPhone app lives in a scene, and its notes are where the Files app shows them', () => {
+  expect(phone).toContain('<key>UIApplicationSceneManifest</key>')
+  for (const key of [
+    'UIApplicationSupportsMultipleScenes',
+    'UIFileSharingEnabled',
+    'LSSupportsOpeningDocumentsInPlace',
+  ])
+    expect(grants(phone, key), key).toBe(true)
+})
+test('the oldest iOS and macOS Orden installs on can read its page', () => {
+  const number = (version = '0') => {
+    const [major = 0, minor = 0] = version.split('.').map(Number)
+    return major * 100 + minor
   }
-  test('the app lives in a scene', () => {
-    expect(plist).toMatch(
-      /<key>UIApplicationSceneManifest<\/key>\s*<dict>\s*<key>UIApplicationSupportsMultipleScenes<\/key>\s*<true\/>/,
-    )
-  })
-  test('its notes and its exports are somewhere the Files app shows', () => {
-    for (const key of ['UIFileSharingEnabled', 'LSSupportsOpeningDocumentsInPlace']) {
-      expect(plist).toMatch(new RegExp(`<key>${key}</key>\\s*<true/>`))
-    }
-  })
-  test('a picture offered to Photos has a sentence to ask with', () => {
-    expect(sentences(plist).get('NSPhotoLibraryAddUsageDescription')).toBeTruthy()
-  })
-  test('the oldest iOS it installs on can read the page', () => {
-    const [major = 0, minor = 0] = (config.bundle?.iOS?.minimumSystemVersion ?? '0').split('.').map(Number)
-    expect(major * 100 + minor).toBeGreaterThanOrEqual(1604)
-  })
+  expect(number(base.bundle.iOS?.minimumSystemVersion)).toBeGreaterThanOrEqual(1604)
+  expect(number(mac.bundle.macOS?.minimumSystemVersion)).toBeGreaterThanOrEqual(1303)
 })
-describe('the oldest Mac it installs on', () => {
-  test('can read the page', () => {
-    const config = JSON.parse(read(TAURI, 'tauri.macos.conf.json')) as {
-      bundle?: { macOS?: { minimumSystemVersion?: string } }
-    }
-    const [major = 0, minor = 0] = (config.bundle?.macOS?.minimumSystemVersion ?? '0').split('.').map(Number)
-    expect(major * 100 + minor).toBeGreaterThanOrEqual(1303)
-  })
+test('the signed Mac app may use the microphone, the camera and the dictation runtime it downloads', () => {
+  const entitlements = read(mac.bundle.macOS?.entitlements ?? '')
+  for (const key of ['device.audio-input', 'device.camera', 'cs.disable-library-validation'])
+    expect(grants(entitlements, `com\\.apple\\.security\\.${key}`), key).toBe(true)
 })
-describe('what the hardened runtime lets a Mac open', () => {
-  const config = JSON.parse(read(TAURI, 'tauri.macos.conf.json')) as {
-    bundle?: { macOS?: { entitlements?: string; hardenedRuntime?: boolean } }
-  }
-  const macOS = config.bundle?.macOS ?? {}
-  test('the bundle is signed with entitlements', () => {
-    expect(macOS.entitlements).toBe('Entitlements.plist')
-  })
-  test('which name the microphone and the camera', () => {
-    const grants = granted(read(TAURI, macOS.entitlements ?? 'Entitlements.plist'))
-    expect(grants).toContain('com.apple.security.device.audio-input')
-    expect(grants).toContain('com.apple.security.device.camera')
-  })
-  test('and let local dictation load the runtime it downloaded, which is not signed by Orden (#1151)', () => {
-    const grants = granted(read(TAURI, macOS.entitlements ?? 'Entitlements.plist'))
-    expect(grants).toContain('com.apple.security.cs.disable-library-validation')
-  })
+test('a Mac window is the window of every desktop, but for the traffic lights over its own bar', () => {
+  const OWN = ['decorations', 'titleBarStyle', 'hiddenTitle', 'trafficLightPosition']
+  const shared = ({ app }: Config) =>
+    app.windows.map((window) => Object.fromEntries(Object.entries(window).filter(([key]) => !OWN.includes(key))))
+  expect(shared(mac)).toEqual(shared(base))
+  expect(mac.app.windows[0]).toMatchObject({ decorations: true, titleBarStyle: 'Overlay', hiddenTitle: true })
 })

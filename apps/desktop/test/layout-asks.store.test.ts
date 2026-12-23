@@ -1,75 +1,47 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-const disk = vi.hoisted(() => ({ current: null as import('./disk').Disk | null }))
-const asked = vi.hoisted(() => ({ tabs: [] as string[][], answer: true }))
+const held = vi.hoisted(() => ({ disk: null as unknown as import('./disk').Disk }))
 vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
   isDesktop: true,
   isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => disk.current!.invoke(command, args),
+  invoke: (command: string, args?: Record<string, unknown>) => held.disk.invoke(command, args),
 }))
 const { Disk, memoryStorage } = await import('./disk')
-const d = new Disk()
-disk.current = d
+held.disk = new Disk()
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../src/lib/workspace/src/api')
 const { serveWorkspace } = await import('../src/lib/workspace/src/services')
-serveWorkspace({
-  mayEnd: (closing) => {
-    asked.tabs.push(closing.filter((tab) => tab.kind === 'terminal').map((tab) => tab.id))
-    return Promise.resolve(asked.answer)
-  },
-})
 const { NoteDoc, Tab } = await import('../src/lib/documents/src/api')
-function terminal() {
-  const note = new NoteDoc({ kind: 'terminal', path: null, name: 'Terminal', text: '', dirty: false }, () => undefined)
-  const tab = new Tab(note, workspace.panes.focusedId)
-  workspace.tabs = [...workspace.tabs, tab]
-  return tab
-}
-beforeEach(async () => {
-  await workspace.writesSettled()
-  d.reset()
-  d.folders.add('/s')
-  d.files.set('/s/a.md', '# a\n')
-  d.files.set('/s/b.md', '# b\n')
-  workspace.tabs = []
-  workspace.closed.stack = []
-  workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
-  workspace.activeSpaceId = 'S'
-  await workspace.loadTree()
-  asked.tabs.length = 0
-  asked.answer = true
-  await workspace.open('/s/a.md')
-  workspace.saveLayout('just a')
-  workspace.tabs = []
-})
-describe('a layout over a terminal', () => {
-  test('refused, everything stays', async () => {
-    const shell = terminal()
-    asked.answer = false
-    await workspace.useLayout('just a')
-    expect(asked.tabs).toEqual([[shell.id]])
-    expect(workspace.tabs).toEqual([shell])
-    expect(workspace.closed.stack).toEqual([])
-  })
-  test('agreed, it goes, and can be reopened with the rest', async () => {
-    terminal()
-    await workspace.open('/s/b.md')
-    await workspace.useLayout('just a')
-    expect(workspace.tabs.map((tab) => tab.path)).toEqual(['/s/a.md'])
-    expect(workspace.closed.stack.map((one) => one.draft.kind).sort()).toEqual(['note', 'terminal'])
-    expect(workspace.closed.stack.at(-1)?.batch).toBeDefined()
-  })
-  test('with no terminal nothing is asked', async () => {
-    await workspace.open('/s/b.md')
-    await workspace.useLayout('just a')
-    expect(asked.tabs).toEqual([])
-    expect(workspace.tabs.map((tab) => tab.path)).toEqual(['/s/a.md'])
-  })
-  test('a note the layout holds as well is no tab going', async () => {
+const mayEnd = vi.fn((_closing: readonly { kind: string }[]) => Promise.resolve(true))
+serveWorkspace({ mayEnd })
+const holdSpaces = (...spaces: { id: string; name: string; root: string }[]) => workspace.changeSpaces(() => spaces)
+const paths = () => workspace.tabs.map((tab) => tab.path)
+const closed = () => workspace.closed.stack.map((one) => one.draft.kind).sort()
+describe('a layout of one note put over', () => {
+  beforeEach(async () => {
+    await workspace.writesSettled()
+    held.disk.reset()
+    for (const name of ['a', 'b']) held.disk.files.set(`/s/${name}.md`, '')
+    holdSpaces({ id: 'S', name: 's', root: '/s' })
+    workspace.activeSpaceId = 'S'
+    workspace.tabs = []
+    workspace.closed.stack = []
+    await workspace.loadTree()
     await workspace.open('/s/a.md')
+    workspace.saveLayout('just a')
+    mayEnd.mockClear()
+  })
+  test('a terminal asks first: refused, all stays; agreed, all goes and can be reopened', async () => {
+    const draft = { kind: 'terminal' as const, path: null, name: 'Terminal', text: '', dirty: false }
+    workspace.tabs = [new Tab(new NoteDoc(draft, () => undefined), workspace.panes.focusedId)]
+    await workspace.open('/s/b.md')
+    mayEnd.mockResolvedValueOnce(false)
     await workspace.useLayout('just a')
-    expect(workspace.closed.stack).toEqual([])
+    expect([paths(), closed()]).toEqual([[null, '/s/b.md'], []])
+    await workspace.useLayout('just a')
+    expect([paths(), closed()]).toEqual([['/s/a.md'], ['note', 'terminal']])
+    expect(mayEnd.mock.calls.map(([tabs]) => tabs.some((tab) => tab.kind === 'terminal'))).toEqual([true, true])
+    expect(workspace.closed.stack.at(-1)?.batch).toBeDefined()
   })
 })

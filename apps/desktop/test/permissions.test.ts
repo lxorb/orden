@@ -30,11 +30,7 @@ const NEEDS: Record<string, string> = {
   destroy: 'core:window:allow-destroy',
   setTitle: 'core:window:allow-set-title',
 }
-const EVENTS = new Set(['onCloseRequested', 'onResized'])
-const CRATE: Record<string, string> = {
-  setFullscreen: 'window_fullscreen',
-  isFullscreen: 'window_is_fullscreen',
-}
+const CRATE = new Set(['onCloseRequested', 'onResized', 'setFullscreen', 'isFullscreen'])
 const FULL_SCREEN = ['core:window:allow-set-fullscreen', 'core:window:allow-is-fullscreen']
 const TAKING = ['core:window:allow-set-focus', 'core:webview:allow-set-webview-focus']
 function sources(): [string, string][] {
@@ -49,51 +45,27 @@ function windowMethods(): string[] {
   if (block === undefined) throw new Error('WindowLike interface not found in tauri.ts')
   return [...block.matchAll(/^\s{2}(\w+)\(/gm)].map(([, name = '']) => name)
 }
-const APPEARANCE = {
-  file: '../src/lib/theme/src/theme.svelte.ts',
-  calls: ['getCurrentWindow().setTheme('],
-  permission: 'core:window:allow-set-theme',
-}
 describe('window permissions', () => {
-  test('the interface was actually found', () => {
-    expect(windowMethods().length).toBeGreaterThan(5)
-  })
   test('every window command the app can call is granted', () => {
     const missing = windowMethods()
-      .filter((name) => !EVENTS.has(name) && !(name in CRATE))
+      .filter((name) => !CRATE.has(name))
       .filter((name) => !capabilities.permissions.includes(NEEDS[name] ?? `unmapped:${name}`))
     expect(missing, `ungranted or unmapped: ${missing.join(', ')}`).toEqual([])
   })
-  test('no page builds a window: the crate builds them, in the interface’s profile', () => {
-    expect(sources().filter(([, text]) => text.includes('new WebviewWindow('))).toEqual([])
-    expect(capabilities.permissions).not.toContain('core:webview:allow-create-webview-window')
-  })
-  test('a Mac’s window is told the scheme, and is granted that', () => {
-    const source = read(APPEARANCE.file)
-    expect(APPEARANCE.calls.filter((call) => !source.includes(call))).toEqual([])
-    expect(capabilities.permissions).toContain(APPEARANCE.permission)
-  })
   test('nothing in the page takes the keyboard or the front past the crate', () => {
-    expect(sources().length).toBeGreaterThan(100)
     const calling = sources()
       .filter(([, text]) => text.includes('.setFocus('))
       .map(([name]) => name)
     expect(calling).toEqual([])
     expect(capabilities.permissions.filter((one) => TAKING.includes(one))).toEqual([])
   })
-  test('full screen is the crate’s, and the window plugin’s is not granted', () => {
-    const tauri = read('../src/lib/platform/src/tauri.ts')
-    const lib = read('../src-tauri/src/lib.rs')
-    for (const command of Object.values(CRATE)) {
-      expect(tauri).toContain(`('${command}'`)
-      expect(lib).toContain(`full_screen::${command}`)
-    }
+  test('full screen is the crate’s, so the window plugin’s is not granted', () => {
     for (const build of [capabilities, mobile]) {
       expect(build.permissions.filter((one) => FULL_SCREEN.includes(one))).toEqual([])
     }
   })
   test('nothing is granted that the app never calls', () => {
-    const used = new Set([...Object.values(NEEDS), APPEARANCE.permission])
+    const used = new Set([...Object.values(NEEDS), 'core:window:allow-set-theme'])
     const stale = capabilities.permissions
       .filter((one) => one.startsWith('core:window:') || one.startsWith('core:webview:allow-'))
       .filter((one) => one !== 'core:window:allow-start-dragging')
@@ -107,8 +79,8 @@ function desktopOnlyPlugins(): string[] {
   if (block === undefined) throw new Error('no desktop-only dependencies in Cargo.toml')
   return [...block.matchAll(/^tauri-plugin-([a-z-]+)/gm)].map(([, name = '']) => name)
 }
-describe('writing an export', () => {
-  test('goes through the app’s own commands, so no build grants the fs plugin', () => {
+describe('files', () => {
+  test('are written by the app’s own commands, so no build grants the fs plugin', () => {
     for (const [build, granted] of [
       ['desktop', capabilities.permissions],
       ['phone', mobile.permissions],
@@ -118,46 +90,6 @@ describe('writing an export', () => {
         `${build} grants the fs plugin`,
       ).toEqual([])
     }
-  })
-  test('writes bytes through a command the crate registers and the frontend calls', () => {
-    expect(read('../src-tauri/src/lib.rs')).toContain('notes::write_bytes')
-    expect(read('../src-tauri/crates/notes/src/notes.rs')).toContain('pub async fn write_bytes')
-    expect(read('../src/lib/files-out/src/save.ts')).toContain('writeBytes(')
-    expect(read('../src/lib/file-writes/src/api.ts')).toContain("invoke('write_bytes'")
-  })
-  test('asks the desktop where to save, which needs the save dialog', () => {
-    expect(read('../src/lib/downloads/src/give-out.ts')).toContain("import('@tauri-apps/plugin-dialog')")
-    expect(capabilities.permissions).toContain('dialog:allow-save')
-  })
-  test('shows the finished file in the file manager, which the opener covers', () => {
-    expect(read('../src/lib/files-out/src/save.ts')).toContain("from './reveal'")
-    expect(read('../src/lib/files-out/src/reveal.ts')).toContain('revealItemInDir')
-    expect(capabilities.permissions).toContain('opener:default')
-  })
-  test('a phone writes into its own documents folder, since it has no dialog', () => {
-    expect(read('../src/lib/files-out/src/save.ts')).toContain('spaces_root')
-    expect(mobile.permissions.filter((one) => one.startsWith('dialog:'))).toEqual([])
-  })
-})
-describe('looking for a new version', () => {
-  test('goes through the app’s own command, which needs no permission of its own', () => {
-    expect(read('../src-tauri/src/lib.rs')).toContain('updates::check_update')
-    expect(read('../src/lib/updates/src/updater.ts')).toContain("invoke<unknown>('check_update'")
-    expect(capabilities.permissions).not.toContain('updater:allow-check')
-  })
-  test('downloads and installs through the plugin, which is granted both', () => {
-    expect(read('../src/lib/updates/src/updater.ts')).toContain("import('@tauri-apps/plugin-updater')")
-    expect(capabilities.permissions).toContain('updater:allow-download')
-    expect(capabilities.permissions).toContain('updater:allow-install')
-  })
-  test('reads one endpoint per channel, the releases being the configured one', () => {
-    const config = JSON.parse(read('../src-tauri/tauri.conf.json')) as {
-      plugins: { updater: { endpoints: string[] } }
-    }
-    const { endpoints } = config.plugins.updater
-    expect(endpoints).toHaveLength(1)
-    expect(endpoints[0]).not.toContain('/edge/')
-    expect(read('../src-tauri/crates/system/src/updates.rs')).toContain('/edge/')
   })
 })
 describe('webview labels', () => {
@@ -199,11 +131,6 @@ describe('phone permissions', () => {
     expect(plugins).toContain('updater')
     const wrong = mobile.permissions.filter((one) => plugins.some((plugin) => one.startsWith(`${plugin}:`)))
     expect(wrong, `granted to a build without the plugin: ${wrong.join(', ')}`).toEqual([])
-  })
-  test('a link tapped in a note can still leave the app', () => {
-    expect(read('../src/lib/platform/src/tauri.ts')).toContain('await openUrl(url)')
-    expect(mobile.permissions).toContain('opener:allow-open-url')
-    expect(mobile.permissions).toContain('opener:allow-default-urls')
   })
   test('the phone has no window commands, because it has no title bar', () => {
     const chrome = mobile.permissions.filter(

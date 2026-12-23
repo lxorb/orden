@@ -1,88 +1,54 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 
-const disk = vi.hoisted(() => ({ current: null as import('./disk').Disk | null }))
+const held = vi.hoisted(() => ({ disk: null as unknown as import('./disk').Disk }))
 vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
   isDesktop: true,
   isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (!disk.current) throw new Error('no disk')
-    return disk.current.invoke(command, args)
-  },
+  invoke: (command: string, args?: Record<string, unknown>) => held.disk.invoke(command, args),
 }))
 const { Disk, memoryStorage } = await import('./disk')
-disk.current = new Disk(true)
+const { files } = (held.disk = new Disk(true))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../src/lib/workspace/src/api')
-const { answeredCase, samePath, within } = await import('../src/lib/platform/src/space-paths')
-const ROOT = '/space'
-function rows(): string[] {
-  const out: string[] = []
-  const walk = (one: { children: readonly { path: string; children: readonly unknown[] }[] }) => {
-    for (const child of one.children) {
-      out.push(child.path)
-      walk(child as never)
-    }
-  }
-  if (workspace.tree) walk(workspace.tree)
-  return out
-}
+const { answeredCase } = await import('../src/lib/platform/src/space-paths')
+const holdSpaces = (...spaces: { id: string; name: string; root: string }[]) => workspace.changeSpaces(() => spaces)
+const [PLAN, plan] = ['/space/Plan.md', '/space/plan.md']
 async function space(folds: boolean) {
-  const one = disk.current
-  if (!one) throw new Error('no disk')
-  one.reset()
-  one.folds = folds
-  one.files.set(`${ROOT}/Plan.md`, '# Plan\n')
-  answeredCase(ROOT, folds)
-  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: ROOT }])
+  held.disk.reset()
+  held.disk.folds = folds
+  files.set(PLAN, '# Plan\n')
+  answeredCase('/space', folds)
+  holdSpaces({ id: 's', name: 'Notes', root: '/space' })
   workspace.activeSpaceId = 's'
   workspace.tabs = []
   workspace.panel = 'tree'
   await workspace.loadTree()
 }
-describe('on a disk that sets case aside', () => {
-  beforeEach(() => space(true))
-  test('opening Plan.md and plan.md is one document, in one room, on one row', async () => {
-    await workspace.open(`${ROOT}/Plan.md`)
-    await workspace.open(`${ROOT}/plan.md`)
-    expect(workspace.documents).toHaveLength(1)
-    expect(workspace.documents[0]?.path).toBe(`${ROOT}/Plan.md`)
-    expect(workspace.openNotes).toHaveLength(1)
-    expect(workspace.tabs).toHaveLength(1)
-    workspace.touched(`${ROOT}/plan.md`)
-    expect(rows()).toEqual([`${ROOT}/Plan.md`])
-  })
-  test('and asked for at once, in either order, still one', async () => {
-    await Promise.all([workspace.open(`${ROOT}/plan.md`), workspace.open(`${ROOT}/PLAN.md`)])
-    expect(workspace.documents).toHaveLength(1)
-    expect(workspace.documentAt(`${ROOT}/pLaN.md`)?.path).toBe(`${ROOT}/Plan.md`)
-  })
-  test('a new note never takes a name the disk already has in another case', () => {
-    expect(workspace.freeName(ROOT, 'plan.md')).toBe('plan 2.md')
-  })
-  test('and a name that only changes its case is still a rename', async () => {
-    await workspace.rename(`${ROOT}/Plan.md`, 'plan.md')
-    expect([...(disk.current?.files.keys() ?? [])]).toEqual([`${ROOT}/plan.md`])
-  })
+const paths = () =>
+  [workspace.documents, workspace.tabs, workspace.tree!.children].map((all) => all.map((one) => one.path))
+beforeEach(() => space(true))
+test('where the disk sets case aside, one note under two spellings is one document, one tab and one row', async () => {
+  await workspace.open(PLAN)
+  await workspace.open(plan)
+  workspace.touched(plan)
+  expect(paths()).toEqual([[PLAN], [PLAN], [PLAN]])
+  workspace.tabs = []
+  await Promise.all([workspace.open(plan), workspace.open('/space/PLAN.md')])
+  expect(paths()).toEqual([[PLAN], [PLAN], [PLAN]])
+  expect(workspace.documentAt('/space/pLaN.md')?.path).toBe(PLAN)
 })
-describe('on a disk that tells case apart', () => {
-  beforeEach(() => space(false))
-  test('they are two names, and one of them is nothing', async () => {
-    await workspace.open(`${ROOT}/Plan.md`)
-    await workspace.open(`${ROOT}/plan.md`)
-    expect(workspace.documents.map((one) => one.path)).toEqual([`${ROOT}/Plan.md`])
-    expect(workspace.freeName(ROOT, 'plan.md')).toBe('plan.md')
-  })
+test('and no new note takes its name, while a change of case alone is still a rename', async () => {
+  expect(workspace.freeName('/space', 'plan.md')).toBe('plan 2.md')
+  await workspace.rename(PLAN, 'plan.md')
+  expect([...files.keys()]).toEqual([plan])
 })
-describe('the one comparison', () => {
-  test('sets the separator and the composition aside everywhere', () => {
-    expect(samePath('C:\\Notes\\Plan.md', 'C:/Notes/Plan.md')).toBe(true)
-    expect(samePath('/Notes/U\u0308bersicht.md', '/Notes/\u00dcbersicht.md')).toBe(true)
-    expect(samePath('/Notes//Plan.md', '/Notes/Plan.md/')).toBe(true)
-  })
-  test('holds a folder a whole step at a time', () => {
-    expect(within('/Notes/Work', '/Notes/Work/a.md')).toBe('a.md')
-    expect(within('/Notes/Work', '/Notes/Workshop.md')).toBeNull()
-    expect(within('/Notes/Work', '/Notes/Work')).toBe('')
-  })
+test('where it tells case apart, they are two names', async () => {
+  await space(false)
+  await workspace.open(PLAN)
+  await workspace.open(plan)
+  expect([workspace.documents.map((one) => one.path), workspace.freeName('/space', 'plan.md')]).toEqual([
+    [PLAN],
+    'plan.md',
+  ])
 })

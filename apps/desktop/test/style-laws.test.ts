@@ -1,0 +1,205 @@
+import { readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { type Selector, transform } from 'lightningcss'
+import { expect, test } from 'vitest'
+import { ROOT, SOURCE, svelte, walk } from './files'
+
+const uncommented = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
+const components = walk(SOURCE, svelte).map((path) => {
+  const text = readFileSync(path, 'utf8')
+  return {
+    name: relative(SOURCE, path).replaceAll('\\', '/'),
+    markup: text.replace(/<style[^>]*>[\s\S]*?<\/style>/g, ''),
+    css: uncommented([...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((one) => one[1]).join('\n')),
+  }
+})
+const themes = walk(join(ROOT, 'packages/themes/src'), (path) => path.endsWith('.css')).map((path) => ({
+  name: relative(ROOT, path).replaceAll('\\', '/'),
+  markup: '',
+  css: uncommented(readFileSync(path, 'utf8')),
+}))
+const sheets = [...components, ...themes]
+const rules = sheets.flatMap((sheet) =>
+  [...sheet.css.matchAll(/([^{};]+)\{([^{}]*)\}/g)].map(([, selector = '', body = '']) => {
+    const said = selector.trim().replace(/\s+/g, ' ')
+    return { sheet, selector: said, body, where: `${sheet.name}: ${said}` }
+  }),
+)
+type Rule = (typeof rules)[number]
+const breaking = (wrong: (rule: Rule) => boolean) => rules.filter(wrong).map((one) => one.where)
+
+test('the scan reads the app and its themes', () => {
+  expect(components.length).toBeGreaterThan(100)
+  expect(rules.length).toBeGreaterThan(1000)
+})
+
+test('every layer and scrim stands on a rung of one ladder, each rung above the last', () => {
+  const tokens = themes.find((one) => one.name.endsWith('/tokens.css'))?.css ?? ''
+  const ladder = [...tokens.matchAll(/(--z-[a-z]+):\s*(-?\d+);/g)].map((one) => [one[1] ?? '', Number(one[2])] as const)
+  const rungs = ladder.map(([, rung]) => rung)
+  expect(ladder.length).toBeGreaterThan(10)
+  expect(rungs).toEqual([...new Set(rungs)].sort((a, b) => a - b))
+  const known = new Set(ladder.map(([name]) => name))
+  expect(
+    breaking(({ body }) =>
+      [...body.matchAll(/(?:^|[\s;])(?:z-index|--scrim-z):\s*([^;]+)/g)].some(([, value = '']) => {
+        const names = value.match(/--z-[a-z]+/g) ?? []
+        return !names.length || names.some((name) => !known.has(name))
+      }),
+    ),
+  ).toEqual([])
+})
+
+const FORBIDDEN: { law: string; wrong: (rule: Rule) => boolean }[] = [
+  {
+    law: 'a margin or padding beside the words follows the reading direction',
+    wrong: ({ body, sheet }) =>
+      /\b(?:margin|padding)-(?:left|right)\s*:/.test(body) &&
+      sheet.name.startsWith('lib/') &&
+      !/\/(Titlebar|CanvasBar|Conversation)\.svelte$/.test(sheet.name),
+  },
+  {
+    law: 'an ellipsis is asked of the words, not of a flex box whose words it cannot reach',
+    wrong: ({ body }) => /display:\s*(?:inline-)?flex/.test(body) && /text-overflow:\s*ellipsis/.test(body),
+  },
+  {
+    law: 'a label aligned with its row says so in a way Chromium reads too',
+    wrong: ({ body }) => /text-align:\s*match-parent/.test(body) && !/text-align:\s*-webkit-match-parent/.test(body),
+  },
+  {
+    law: 'user-select and backdrop-filter stand beside their -webkit- form, the only one iOS reads',
+    wrong: ({ body }) =>
+      ['user-select', 'backdrop-filter'].some(
+        (one) => new RegExp(`(?:^|[^-\\w])${one}\\s*:`).test(body) && !body.includes(`-webkit-${one}:`),
+      ),
+  },
+  {
+    law: 'nothing opts out of the themed scrollbar',
+    wrong: ({ body, sheet }) => svelte(sheet.name) && /scrollbar-width:\s*(?:thin|auto)/.test(body),
+  },
+  {
+    law: 'a scroller that hides its bar hides it in WebKit before 18.2 too',
+    wrong: ({ body, selector, sheet }) =>
+      /scrollbar-width:\s*none/.test(body) &&
+      selector.split(',').some((one) => !sheet.css.includes(`${one.trim()}::-webkit-scrollbar`)),
+  },
+  {
+    law: 'no custom property is stated in terms of itself, which resolves to nothing',
+    wrong: ({ body }) => /(--[\w-]+)\s*:\s*var\(\s*\1\s*[,)]/.test(body),
+  },
+  {
+    law: 'a rule for touch takes finger sizes from the touch scale',
+    wrong: ({ body, selector, sheet }) =>
+      !sheet.name.startsWith('packages/') &&
+      /\[data-touch\]|\.phone\b|\.touch\b|\.sheet\b/.test(selector) &&
+      [...body.matchAll(/(height|font-size):\s*([\d.]+)px/g)].some(
+        ([, property, size]) => Number(size) >= (property === 'font-size' ? 14 : 40),
+      ),
+  },
+  {
+    law: 'a sheet with a field in it, pinned to the bottom of a phone, sits on the keyboard and not under it',
+    wrong: ({ body, selector, sheet }) =>
+      /<textarea\b|contenteditable|\{@render\b|<input\b(?![^>]*type="(?:checkbox|radio|range|color|file|hidden)")/.test(
+        sheet.markup,
+      ) &&
+      /\[data-touch\]|\[data-drawer\]|\[data-device='phone'\]|\.sheet\b/.test(selector) &&
+      !/position:\s*(?:absolute|relative|sticky)/.test(body) &&
+      /(?:^|[\s;])bottom:(?![^;]*--keyboard)/.test(body),
+  },
+  {
+    law: 'words on an accent are written in its ink, not in a white of their own',
+    wrong: ({ body, sheet }) =>
+      /(?:^|[\s;])(?:color|stroke|--badge-ink)\s*:\s*(?:#fff\b|#ffffff\b|white\b)/i.test(body) &&
+      !sheet.name.endsWith('/Titlebar.svelte') &&
+      (svelte(sheet.name) || /\/(?:base|document|editor|tokens)\.css$/.test(sheet.name)),
+  },
+]
+test.each(FORBIDDEN)('$law', ({ wrong }) => {
+  expect(breaking(wrong)).toEqual([])
+})
+
+type Part = Selector[number]
+const alternatives = (part: Part): Selector[] =>
+  part.type === 'pseudo-class' && part.kind !== 'host' && 'selectors' in part ? part.selectors : []
+const isKind = (part: Part, kind: string) => part.type === 'pseudo-class' && part.kind === kind
+function compoundsOf(selector: Selector): { parts: Part[]; before: string | null }[] {
+  const found: { parts: Part[]; before: string | null }[] = [{ parts: [], before: null }]
+  for (const part of selector) {
+    const last = found.at(-1)
+    if (part.type !== 'combinator') last?.parts.push(part)
+    else {
+      if (last) last.before = part.value
+      found.push({ parts: [], before: null })
+    }
+  }
+  return found
+}
+const names = (parts: Part[], types: string[]): boolean =>
+  parts.some(
+    (part) =>
+      types.includes(part.type) ||
+      ((isKind(part, 'is') || isKind(part, 'where')) &&
+        alternatives(part).every((one) => names(compoundsOf(one).at(-1)?.parts ?? [], types))),
+  )
+function restyles(selector: Selector, held = false): boolean {
+  return compoundsOf(selector).some(({ parts, before }, at, all) => {
+    const named = names(parts, ['class', 'id', 'attribute', 'type']) || (held && at === all.length - 1)
+    if (parts.some((part) => isKind(part, 'has')) && !named) return true
+    const beside = before === 'next-sibling' || before === 'later-sibling'
+    if (beside && !parts.every((part) => isKind(part, 'scope')) && !names(parts, ['class', 'id', 'attribute']))
+      return true
+    return parts.some((part) => alternatives(part).some((one) => restyles(one, named && !isKind(part, 'has'))))
+  })
+}
+function restyling(css: string): string[] {
+  const found: string[] = []
+  for (const [, selector = ''] of css.matchAll(/([^{};]+)\{/g)) {
+    const said = selector
+      .trim()
+      .replace(/:global\(/g, ':is(')
+      .replace(/:global\s+/g, '')
+    if (!/:has\(|[+~]/.test(said) || said.startsWith('@')) continue
+    transform({
+      filename: 'one.css',
+      code: Buffer.from(`${said} { color: red }`),
+      visitor: {
+        Selector(one) {
+          if (restyles(one)) found.push(said)
+        },
+      },
+    })
+  }
+  return found
+}
+test('a :has() or sibling rule names the element it hangs on, so a change anywhere never restyles the whole app', () => {
+  const loose = [':has(> .x)', '[data-touch] :has(> .x)', ':not(:has(.x))', '.badge > span + span', '#write h1 ~ h1']
+  expect(loose.filter((one) => !restyling(`${one} {}`).length)).toEqual([])
+  const held = ['.a:has(:is(input, textarea):focus)', ':is(.a, .b):has(> .c)', '.x + .x', '.r:not(:has(+ .e))']
+  expect(held.filter((one) => restyling(`${one} {}`).length)).toEqual([])
+  expect(sheets.flatMap((one) => restyling(one.css).map((said) => `${one.name}: ${said}`))).toEqual([])
+  expect(breaking(({ selector }) => /(?:^|[\s,(])(?:main|html|body)[^\s,]*:has\(/.test(selector))).toEqual([
+    expect.stringMatching(/PassTab\.svelte: :global\(main:has\(\.fab\)\)/),
+    expect.stringMatching(/OwnUndo\.svelte: :global\(body:has\(\[data-phone-add\]\)\)/),
+  ])
+})
+
+test('a class a :global() rule names is written somewhere outside a stylesheet, so a renamed one leaves no dead rule', () => {
+  const written = [
+    ...components.map((one) => one.markup),
+    ...[SOURCE, join(ROOT, 'packages')]
+      .flatMap((dir) => walk(dir, (path) => /\.(ts|js|mjs|html)$/.test(path), ['node_modules', 'dist']))
+      .map((path) => readFileSync(path, 'utf8')),
+  ].join('\n')
+  const words = new Set(written.match(/[A-Za-z_][\w-]*/g))
+  const built = [...new Set([...written.matchAll(/([A-Za-z_][\w-]*-)\$?\{/g)].map((one) => one[1] ?? ''))]
+  const dead = rules.flatMap(({ selector, where }) =>
+    selector.includes(':global(')
+      ? [...selector.matchAll(/\.([A-Za-z_][\w-]*)/g)]
+          .map((one) => one[1] ?? '')
+          .filter((name) => !/^(?:cm-|katex|xterm|markedContent$)/.test(name))
+          .filter((name) => !words.has(name) && !built.some((prefix) => name.startsWith(prefix)))
+          .map((name) => `${where} names .${name}`)
+      : [],
+  )
+  expect(dead).toEqual([])
+})

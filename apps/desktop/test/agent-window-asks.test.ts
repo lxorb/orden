@@ -2,34 +2,32 @@ import { type AgentHeard, providePort } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { callerOf } from '../src/lib/automation/src/api'
 
-const asked: { command: string; args: Record<string, unknown> }[] = []
-let answer: Record<string, unknown> = { status: 'ok', result: {} }
+type Args = Record<string, unknown>
+const asked: { command: string; args: Args }[] = []
+let answer: Args = {}
 vi.mock('../src/lib/platform/src/tauri', async (original) => ({
   ...(await original<typeof import('../src/lib/platform/src/tauri')>()),
-  invoke: (command: string, args: Record<string, unknown> = {}) => {
+  invoke: (command: string, args: Args = {}) => {
     asked.push({ command, args })
     return Promise.resolve(answer)
   },
 }))
 const copied: string[] = []
 vi.mock('../src/lib/ui-controls/src/clipboard', () => ({
-  copyText: (text: string) => {
-    copied.push(text)
-    return Promise.resolve()
-  },
+  copyText: (text: string) => Promise.resolve(void copied.push(text)),
 }))
-const shown: {
+interface Shown {
   title: string
   body: string
   opened?: () => void
   reply?: { replied: (text: string) => void }
-}[] = []
+}
+const shown: Shown[] = []
 const unshown: string[] = []
 vi.mock('../src/lib/notify/src/api', () => ({
-  show: (one: (typeof shown)[number]) => shown.push(one),
+  show: (one: Shown) => shown.push(one),
   unshow: (tag: string) => unshown.push(tag),
 }))
-const heard: ((event: AgentHeard) => void)[] = []
 const opened: string[] = []
 vi.mock('../src/lib/workspace/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/workspace/src/api')>()),
@@ -38,11 +36,12 @@ vi.mock('../src/lib/workspace/src/api', async (importOriginal) => ({
 const { clipboard } = await import('../src/lib/agent-host/src/clipboard')
 const { askReader } = await import('../src/lib/agent-host/src/ask')
 const { asking } = await import('../src/lib/agents/src/api')
+const heard: ((event: AgentHeard) => void)[] = []
 providePort('agents.reader', {
   knows: (agent, id, thread) => Promise.resolve(asking.knows(agent, id, thread)),
   waiting: (agent) => Promise.resolve(asking.of(agent).length),
   ask: (question) => Promise.resolve(asking.ask({ ...question, choices: [...question.choices] }).id),
-  answer: (id, answer) => asking.answer(id, answer),
+  answer: (id, words) => asking.answer(id, words),
   heard: (id, patience, signal) => asking.heard(id, patience, signal),
   asked: (on) => Promise.resolve(asking.onAsked(on)),
   gone: (id, signal) => asking.gone(id, signal),
@@ -51,166 +50,98 @@ providePort('agents.reader', {
     return Promise.resolve(() => undefined)
   },
 })
-function call(verb: string, args: Record<string, unknown>, mode = 'unsupervised') {
-  return {
-    verb,
-    args,
-    caller: callerOf({ id: 'claude', name: 'Claude', scopes: ['clipboard', 'ask'], mode }, undefined, 'this call'),
-  }
-}
-let pasted = 'what was copied'
-vi.stubGlobal('navigator', { clipboard: { readText: () => Promise.resolve(pasted) } })
-beforeEach(() => {
-  asked.length = 0
-  copied.length = 0
-  shown.length = 0
-  unshown.length = 0
-  opened.length = 0
-  answer = { status: 'ok', result: {} }
-  pasted = 'what was copied'
+const call = (verb: string, args: Args, mode = 'unsupervised') => ({
+  verb,
+  args,
+  caller: callerOf({ id: 'claude', name: 'Claude', scopes: ['clipboard', 'ask'], mode }, undefined, 'this call'),
 })
-describe('the clipboard', () => {
-  test('is read as words that are not the reader’s, and written', async () => {
-    expect(await clipboard(call('system_clipboard', { op: 'read' }))).toMatchObject({
-      result: { text: 'what was copied' },
-      untrusted: 'clipboard',
-    })
-    expect(await clipboard(call('system_clipboard', { op: 'write', text: 'hi' }))).toMatchObject({
-      result: { written: 2 },
-    })
-    expect(copied).toEqual(['hi'])
-    expect(asked).toEqual([])
-  })
-  test('asks before it is written in confirm mode, as every write does', async () => {
-    answer = { status: 'needs_approval', approval: 'a1', summary: 'Copy' }
-    expect(await clipboard(call('system_clipboard', { op: 'write', text: 'hi' }, 'confirm'))).toMatchObject({
-      status: 'needs_approval',
-    })
-    expect(copied).toEqual([])
-    expect(asked[0]).toMatchObject({ command: 'agents_ask', args: { category: 'writing', call: 'this call' } })
-  })
-  test('takes read or write and nothing else', async () => {
-    await expect(clipboard(call('system_clipboard', { op: 'paste' }))).rejects.toMatchObject({
-      code: 'bad_arguments',
-    })
-  })
+const ask = (args: Args) => askReader(call('ask_reader', args))
+const NAME = { kind: 'text', message: 'Name?' }
+const DEPLOY = { kind: 'choice', message: 'Deploy?', choices: ['Yes', 'No'] }
+const refused = { code: 'bad_arguments' }
+async function open(args: Args) {
+  const said = ask(args)
+  said.catch(() => undefined)
+  await vi.waitFor(() => expect(asking.of('claude')).toHaveLength(1))
+  return { said, id: asking.of('claude')[0]?.id ?? '' }
+}
+vi.stubGlobal('navigator', { clipboard: { readText: () => Promise.resolve('what was copied') } })
+beforeEach(() => {
+  for (const one of [asked, copied, shown, unshown, opened]) one.length = 0
+  asking.forget('claude')
+  answer = { status: 'ok', result: {} }
+})
+test('the clipboard is read as words not the reader’s, and written only once the reader said yes', async () => {
+  const use = (args: Args, mode?: string) => clipboard(call('system_clipboard', args, mode))
+  expect(await use({ op: 'read' })).toMatchObject({ result: { text: 'what was copied' }, untrusted: 'clipboard' })
+  expect(await use({ op: 'write', text: 'hi' })).toMatchObject({ result: { written: 2 } })
+  expect([copied, asked]).toEqual([['hi'], []])
+  answer = { status: 'needs_approval', approval: 'a1', summary: 'Copy' }
+  expect(await use({ op: 'write', text: 'no' }, 'confirm')).toMatchObject({ status: 'needs_approval' })
+  expect(copied).toEqual(['hi'])
+  expect(asked).toMatchObject([{ command: 'agents_ask', args: { category: 'writing', call: 'this call' } }])
+  await expect(use({ op: 'paste' })).rejects.toMatchObject(refused)
 })
 describe('a question put to the reader', () => {
-  test('a notice is told and answered at once', async () => {
-    expect(await askReader(call('ask_reader', { kind: 'notice', message: 'Build finished' }))).toMatchObject({
-      result: { shown: true },
-    })
-    expect(shown[0]).toMatchObject({ title: 'Claude', body: 'Build finished' })
-  })
-  test('a choice is shown under the agent, and its answer comes back to the call', async () => {
-    const waiting = askReader(call('ask_reader', { kind: 'choice', message: 'Deploy?', choices: ['Yes', 'No'] }))
-    await vi.waitFor(() => expect(asking.of('claude')).toHaveLength(1))
-    const [question] = asking.of('claude')
-    expect(question).toMatchObject({ kind: 'choice', choices: ['Yes', 'No'] })
-    asking.answer(question?.id ?? '', 'Yes')
-    expect(await waiting).toMatchObject({ result: { answer: 'Yes' } })
-    expect(asking.of('claude')).toEqual([])
-  })
-  test('its notification opens the agent’s session, where it is answered (#1120)', async () => {
-    const waiting = askReader(call('ask_reader', { kind: 'choice', message: 'Deploy?', choices: ['Yes', 'No'] }))
-    await vi.waitFor(() => expect(shown).toHaveLength(1))
-    shown[0]?.opened?.()
+  test('is answered in the session its notification opens, or in the notification; a notice needs no answer', async () => {
+    expect(await ask({ kind: 'notice', message: 'Built' })).toMatchObject({ result: { shown: true } })
+    expect(shown[0]).toMatchObject({ title: 'Claude', body: 'Built' })
+    const choice = await open(DEPLOY)
+    expect(asking.of('claude')).toMatchObject([{ kind: 'choice', choices: ['Yes', 'No'] }])
+    shown[1]?.opened?.()
     expect(opened).toEqual(['claude'])
-    asking.forget('claude')
-    expect(await waiting).toMatchObject({ result: { dismissed: true } })
-  })
-  test('a question whose call a stop ends is put away, from the session and the notifications both', async () => {
-    const waiting = askReader(call('ask_reader', { kind: 'choice', message: 'Deploy?', choices: ['Yes', 'No'] }))
-    await vi.waitFor(() => expect(asking.of('claude')).toHaveLength(1))
-    const id = asking.of('claude')[0]?.id ?? ''
-    for (const on of heard) on({ kind: 'stopped', agent: null })
-    await expect(waiting).rejects.toMatchObject({ code: 'stopped' })
+    asking.answer(choice.id, 'Yes')
+    expect(await choice.said).toMatchObject({ result: { answer: 'Yes' } })
+    const line = await open(NAME)
+    shown[2]?.reply?.replied('Ada')
+    expect(await line.said).toMatchObject({ result: { answer: 'Ada' } })
     expect(asking.of('claude')).toEqual([])
-    expect(unshown).toEqual([`ask-${id}`])
   })
-  test('a line typed in the notification is the answer too', async () => {
-    const waiting = askReader(call('ask_reader', { kind: 'text', message: 'Branch name?' }))
-    await vi.waitFor(() => expect(shown).toHaveLength(1))
-    shown[0]?.reply?.replied('fix-1125')
-    expect(await waiting).toMatchObject({ result: { answer: 'fix-1125' } })
+  test('ends with a stop or a pause of its agent and no other, and when the agent goes', async () => {
+    for (const event of [
+      { kind: 'stopped', agent: null },
+      { kind: 'paused', agent: 'claude' },
+    ] as const) {
+      const { said, id } = await open(DEPLOY)
+      await vi.waitFor(() => expect(heard.length).toBeGreaterThan(0))
+      for (const on of heard) on({ kind: 'paused', agent: 'codex' })
+      expect(asking.of('claude')).toHaveLength(1)
+      for (const on of heard) on(event)
+      await expect(said).rejects.toMatchObject({ code: 'stopped' })
+      expect(asking.of('claude')).toEqual([])
+      expect(unshown.at(-1)).toBe(`ask-${id}`)
+    }
+    const { said } = await open(NAME)
+    asking.keepOnly(new Set(['codex']))
+    expect(await said).toMatchObject({ result: { dismissed: true } })
   })
-  test('not answered in time is its id, asked about again; put away is dismissed', async () => {
-    const first = await askReader(call('ask_reader', { kind: 'text', message: 'Name?', wait_ms: 1 }))
-    expect(first).toMatchObject({ result: { waiting: true } })
-    const id = (first as { result: { id: string } }).result.id
-    asking.answer(id, null)
-    expect(await askReader(call('ask_reader', { id, wait_ms: 1 }))).toMatchObject({
-      result: { id, dismissed: true },
-    })
-  })
-  test('at most five of an agent’s questions are open at once', async () => {
+  test('not answered in time is an id to ask about again, at most five at once, and only by its own agent', async () => {
     const ids: string[] = []
     for (let one = 0; one < 5; one++) {
-      const said = await askReader(call('ask_reader', { kind: 'text', message: `Name ${one}?`, wait_ms: 1 }))
-      ids.push((said as { result: { id: string } }).result.id)
+      const said = (await ask({ ...NAME, wait_ms: 1 })) as { result: { id: string; waiting: boolean } }
+      expect(said.result.waiting).toBe(true)
+      ids.push(said.result.id)
     }
-    await expect(askReader(call('ask_reader', { kind: 'text', message: 'Again?', wait_ms: 1 }))).rejects.toMatchObject({
-      code: 'bad_arguments',
-    })
-    expect(asking.of('claude')).toHaveLength(5)
-    asking.answer(ids[0] ?? '', 'Ada')
-    expect(await askReader(call('ask_reader', { kind: 'text', message: 'Again?', wait_ms: 1 }))).toMatchObject({
-      result: { waiting: true },
-    })
-    asking.forget('claude')
+    await expect(ask({ ...NAME, wait_ms: 1 })).rejects.toMatchObject(refused)
+    asking.answer(ids[0] ?? '', null)
+    expect(await ask({ id: ids[0] })).toMatchObject({ result: { id: ids[0], dismissed: true } })
+    expect(await ask({ ...NAME, wait_ms: 1 })).toMatchObject({ result: { waiting: true } })
+    const theirs = asking.ask({ agent: 'codex', kind: 'text', message: 'Mine?', choices: [], placeholder: null })
+    await expect(ask({ id: theirs.id })).rejects.toMatchObject(refused)
   })
-  test('another agent’s question is not this one’s to ask about', async () => {
-    const theirs = asking.ask({
-      agent: 'codex',
-      kind: 'text',
-      message: 'Secret?',
-      choices: [],
-      placeholder: null,
-    })
-    await expect(askReader(call('ask_reader', { id: theirs.id }))).rejects.toMatchObject({
-      code: 'bad_arguments',
-    })
-  })
-  test('a choice offers between one and twelve, and a kind is one of three', async () => {
-    await expect(askReader(call('ask_reader', { kind: 'choice', message: 'Pick', choices: [] }))).rejects.toMatchObject(
-      { code: 'bad_arguments' },
-    )
-    await expect(askReader(call('ask_reader', { kind: 'shout', message: 'Hi' }))).rejects.toMatchObject({
-      code: 'bad_arguments',
-    })
-    const long = 'x'.repeat(201)
-    await expect(
-      askReader(call('ask_reader', { kind: 'choice', message: 'Pick', choices: ['Yes', long] })),
-    ).rejects.toMatchObject({ code: 'bad_arguments' })
-    await expect(
-      askReader(call('ask_reader', { kind: 'text', message: 'Name?', placeholder: long })),
-    ).rejects.toMatchObject({ code: 'bad_arguments' })
-  })
-  test('an agent that goes, or is stopped, takes its questions with it', async () => {
-    const waiting = askReader(call('ask_reader', { kind: 'text', message: 'Still there?' }))
-    await vi.waitFor(() => expect(asking.of('claude')).toHaveLength(1))
-    asking.keepOnly(new Set(['codex']))
-    expect(await waiting).toMatchObject({ result: { dismissed: true } })
+  test.each([
+    { ...DEPLOY, choices: [] },
+    { ...DEPLOY, choices: Array.from({ length: 13 }, (_, one) => `${one}`) },
+    { ...DEPLOY, choices: ['Yes', 'x'.repeat(201)] },
+    { ...NAME, placeholder: 'x'.repeat(201) },
+    { ...NAME, message: 'x'.repeat(2001) },
+    { ...NAME, kind: 'shout' },
+  ])('is refused past its limits (%#)', async (args) => {
+    await expect(ask(args)).rejects.toMatchObject(refused)
     expect(asking.of('claude')).toEqual([])
   })
-  test('pausing the agent ends its wait for an answer at once, and another agent’s pause does not', async () => {
-    const waiting = askReader(
-      call('ask_reader', { kind: 'choice', message: 'Go on?', choices: ['Yes'], wait_ms: 60_000 }),
-    )
-    await vi.waitFor(() => expect(asking.of('claude')).toHaveLength(1))
-    await vi.waitFor(() => expect(heard.length).toBeGreaterThan(0))
-    for (const on of heard) on({ kind: 'paused', agent: 'codex' })
-    for (const on of heard) on({ kind: 'paused', agent: 'claude' })
-    await expect(waiting).rejects.toMatchObject({ code: 'stopped' })
-    asking.keepOnly(new Set())
-  })
-  test('the command line asks the reader nothing', async () => {
-    await expect(
-      askReader({
-        verb: 'ask_reader',
-        args: { kind: 'notice', message: 'x' },
-        caller: callerOf(null),
-      }),
-    ).rejects.toMatchObject({ code: 'by_hand' })
+  test('is not the command line’s to put', async () => {
+    const byHand = askReader({ verb: 'ask_reader', args: { kind: 'notice', message: 'x' }, caller: callerOf(null) })
+    await expect(byHand).rejects.toMatchObject({ code: 'by_hand' })
   })
 })

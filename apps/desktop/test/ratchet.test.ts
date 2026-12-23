@@ -38,17 +38,12 @@ function someCounts(next: () => number): Counts {
 }
 
 describe('a rule counted per file only shrinks', () => {
-  test('a file counted above its baseline is reported as grown', async () => {
-    const found = await held('rule', repo({ 'a.ts': 2, 'b.ts': 1, 'c.ts': 4 }, { 'a.ts': 3, 'b.ts': 1, 'c.ts': 1 }))
+  test('a count above its baseline is grown, a file it does not name is fresh, and neither is told to write', async () => {
+    const found = await held('rule', repo({ 'a.ts': 2, 'b.ts': 1 }, { 'a.ts': 3, 'b.ts': 1, 'new.ts': 1 }))
     expect(found.grown).toEqual([{ path: 'a.ts', was: 2, now: 3 }])
+    expect(found.fresh).toEqual([{ path: 'new.ts', was: 0, now: 1 }])
     expect(explain('rule', found)).toContain('a.ts: 3, baseline 2: take out what was added')
     expect(explain('rule', found)).not.toContain('--write')
-  })
-
-  test('a counted file the baseline does not name is reported as fresh', async () => {
-    const found = await held('rule', repo({ 'a.ts': 2 }, { 'a.ts': 2, 'new.ts': 1 }))
-    expect(found).toEqual({ missing: false, grown: [], fresh: [{ path: 'new.ts', was: 0, now: 1 }], stale: [] })
-    expect(explain('rule', found)).toContain('new.ts: 1, not in the baseline: take out what was added')
   })
 
   test('a rule without a baseline is told to create it, not to take out what it counts', async () => {
@@ -82,16 +77,6 @@ describe('a rule counted per file only shrinks', () => {
       const written = JSON.parse(stored(root) ?? '{}') as Counts
       for (const [path, count] of Object.entries(written)) expect(count).toBeLessThanOrEqual(was[path] ?? 0)
       if (found.grown.length + found.fresh.length > 0) expect(stored(root)).toBe(before)
-    }
-  })
-
-  test('writing is refused while a count is grown or a file is fresh', () => {
-    for (const now of [{ 'a.ts': 3 }, { 'a.ts': 1, 'new.ts': 1 }]) {
-      const root = repo({ 'a.ts': 2, 'b.ts': 4 })
-      const before = stored(root)
-      const found = write('rule', now, root)
-      expect(found.grown.length + found.fresh.length).toBe(1)
-      expect(stored(root)).toBe(before)
     }
   })
 

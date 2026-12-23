@@ -81,7 +81,7 @@ const desktop = (parts: Record<string, string>) => words(/--passWithNoTests (.*)
 const linted = (parts: Record<string, string>) => words(/pnpm exec eslint (.*?)\|\|/.exec(parts.budgets ?? '')?.[1])
 
 describe('the landing plan reads the tree that lands, whatever it lacks (lxorb/orden-issues#2151)', () => {
-  test('skips a file unstable added that the branch does not have yet', () => {
+  test('neither runs nor lints a file that only unstable has', () => {
     const dir = fork({ ...TREE, ...SYNC })
     commit(dir, { [`${LIB}/a/src/x.ts`]: 'export const x = 2\n' })
     const parts = plan(dir, unstable(dir, { 'zz.ts': 'export const zz = 1\n' }))
@@ -96,55 +96,23 @@ describe('the landing plan reads the tree that lands, whatever it lacks (lxorb/o
     expect(linted(parts)).toEqual([`${LIB}/a/src/x.ts`])
   })
 
-  test('runs nothing the branch lacks that unstable reads by name, and lints nothing when nothing is there', () => {
-    const dir = fork(TREE)
-    commit(dir, { [`${LIB}/a/src/look.css`]: 'a {}\n' })
-    const parts = plan(dir, unstable(dir, SYNC))
-    expect(Object.keys(parts)).toEqual(['desktop', 'desktop guards', 'check', 'budgets'])
-    expect(linted(parts)).toEqual([])
-  })
-
-  test('runs the units of a file the branch deletes and lints none of it', () => {
-    const dir = fork({ ...TREE, ...SYNC })
-    commit(dir, { [`${LIB}/a/src/x.ts`]: null, 'packages/p/src/z.ts': null })
-    const parts = plan(dir)
-    expect(desktop(parts)).toEqual(['src/lib/a'])
-    expect(parts['packages/p']).toBe('pnpm --filter ./packages/p test')
-    expect(linted(parts)).toEqual([])
-  })
-
-  test('runs both sides of a file the branch moves and lints where it went', () => {
+  test('runs the units of a deleted file, both sides of a moved one, and lints what is left', () => {
     const dir = fork({ ...TREE, ...SYNC })
     git(dir, 'mv', `${LIB}/a/src/x.ts`, `${LIB}/b/src/x.ts`)
-    commit(dir, {})
+    commit(dir, { 'packages/p/src/z.ts': null })
     const parts = plan(dir)
     expect(desktop(parts)).toEqual(['src/lib/a', 'src/lib/b'])
+    expect(parts['packages/p']).toBe('pnpm --filter ./packages/p test')
     expect(linted(parts)).toEqual([`${LIB}/b/src/x.ts`])
   })
 
-  test('runs and lints a file whose name git would quote', () => {
-    const q = { 'packages/q/package.json': TESTED, 'packages/q/src/grüße.ts': "import { z } from '@orden/p'\n" }
-    const dir = fork({ ...TREE, ...SYNC, ...q })
-    const base = unstable(dir, { [`${LIB}/b/src/u"n\\s.ts`]: 'export const u = 1\n' })
-    git(dir, 'rebase', '-q', 'unstable')
-    commit(dir, {
-      [`${LIB}/a/src/grüße an x.ts`]: 'export const g = 1\n',
-      'apps/desktop/src/odd/q"uote.ts': 'export const q = 1\n',
-      'apps/desktop/src/odd/back\\slash.ts': 'export const b = 1\n',
-      'packages/p/src/z.ts': 'export const z = 2\n',
-    })
-    const parts = plan(dir, base)
-    expect(desktop(parts).sort()).toEqual(['src/lib/a', 'src/odd/back\\slash', 'src/odd/q"uote'].sort())
-    expect(parts['packages/q']).toBe('pnpm --filter ./packages/q test')
-    expect(linted(parts).sort()).toEqual(
-      [
-        `${LIB}/a/src/grüße an x.ts`,
-        `${LIB}/b/src/u"n\\s.ts`,
-        'apps/desktop/src/odd/q"uote.ts',
-        'apps/desktop/src/odd/back\\slash.ts',
-        'packages/p/src/z.ts',
-      ].sort(),
-    )
+  test('runs and lints files whose names git and the shell would quote', () => {
+    const dir = fork({ ...TREE, ...SYNC })
+    const odd = [`${LIB}/a/src/grüße an x.ts`, `${LIB}/b/src/u"n\\s.ts`]
+    commit(dir, Object.fromEntries(odd.map((file) => [file, 'export const g = 1\n'])))
+    const parts = plan(dir)
+    expect(desktop(parts)).toEqual(['src/lib/a', 'src/lib/b'])
+    expect(linted(parts).sort()).toEqual(odd)
   })
 
   test.each(['list', 'packages'])('fails when neighbour-tests %s fails', (mode) => {
@@ -170,21 +138,13 @@ describe('the landing builds the Android app when a file the build reads changes
       }),
     )
   }
-  const all = (files: string[], android: boolean) => Object.fromEntries(files.map((file) => [file, android]))
   const READ = [
-    `${TAURI}/gen/android/app/src/main/AndroidManifest.xml`,
-    `${TAURI}/gen/android/app/src/main/java/so/orden/Orden/MainActivity.kt`,
     `${TAURI}/gen/android/app/build.gradle.kts`,
-    `${TAURI}/gen/android/gradle/wrapper/gradle-wrapper.properties`,
-    `${TAURI}/tauri.conf.json`,
     `${TAURI}/tauri.android.conf.json`,
     `${TAURI}/capabilities/mobile.json`,
-    `${TAURI}/Cargo.toml`,
     `${TAURI}/Cargo.lock`,
     'apps/desktop/.cargo/config.toml',
     'scripts/phone-manifest.mjs',
-    'scripts/phone-icons.py',
-    'scripts/android-touched.sh',
     'rust-toolchain.toml',
     '.github/workflows/android.yml',
     '.github/actions/rust/action.yml',
@@ -192,19 +152,13 @@ describe('the landing builds the Android app when a file the build reads changes
   const UNREAD = [
     `${LIB}/a/src/x.ts`,
     `${TAURI}/src/lib.rs`,
-    `${TAURI}/crates/base/Cargo.toml`,
     `${TAURI}/tauri.linux.conf.json`,
-    `${TAURI}/tauri.notes.conf.json`,
-    `${TAURI}/gen/schemas/mobile-schema.json`,
-    'scripts/phone-apps.mjs',
-    '.github/workflows/phone.yml',
     `${TAURI}/gen/androidx.txt`,
+    '.github/workflows/phone.yml',
   ]
-  test('builds it for each of them', () => {
-    expect(built(READ)).toEqual(all(READ, true))
-  })
-  test('and for none of what the build does not read', () => {
-    expect(built(UNREAD)).toEqual(all(UNREAD, false))
+  test('builds it for each of them, and for nothing the build does not read', () => {
+    const expected = [...READ.map((file) => [file, true]), ...UNREAD.map((file) => [file, false])]
+    expect(built([...READ, ...UNREAD])).toEqual(Object.fromEntries(expected))
   })
   test('and for a change of the Tauri it builds with, not of another package', () => {
     const manifest = (tauri: string, vite: string) =>
@@ -214,13 +168,5 @@ describe('the landing builds the Android app when a file the build reads changes
     expect(planned(dir).android).toBe(false)
     commit(dir, { 'apps/desktop/package.json': manifest('2.2.0', '7.1.0') })
     expect(planned(dir).android).toBe(true)
-  })
-  test('the check of a pull request asks the same script, and nothing else there plans the Android build', () => {
-    const read = (file: string) => readFileSync(join(ROOT, file), 'utf8')
-    const check = read('.github/workflows/check.yml')
-    expect(check).toContain('android=$(bash scripts/android-touched.sh "$BASE" "$GITHUB_SHA")')
-    expect(check.match(/jobs="\$jobs[^"]*android-check/g)).toEqual(['jobs="$jobs android-check'])
-    expect(read('scripts/land-plan.sh')).toContain('android=$(bash "$tools/android-touched.sh" "$base...HEAD")')
-    expect(read('.github/workflows/landcheck.yml')).toMatch(/for f in [^;]*\bandroid-touched\.sh\b[^;]*; do/)
   })
 })

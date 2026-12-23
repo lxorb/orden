@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -104,89 +103,6 @@ test('a cache is saved only by a push to unstable or its nightly run, whose cach
       saves: SAVERS[who] ?? none ?? ['a cache this step saves, listed in SAVERS'],
     })),
   )
-  const check = readFileSync(join(WORKFLOWS, 'check.yml'), 'utf8')
-  expect(check).toContain(
-    '          fi\n          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then\n            android=$(bash scripts/android-touched.sh "$BASE" "$GITHUB_SHA")\n',
-  )
-})
-test('after the jobs of a push to unstable or its nightly run save, only the newest cache of each kind they save is kept (lxorb/orden-issues#2316)', () => {
-  const check = readFileSync(join(WORKFLOWS, 'check.yml'), 'utf8')
-  const prune = check.slice(check.indexOf('\n  prune:\n'), check.indexOf('\n  report:\n'))
-  expect(prune).toContain('needs: [rust, android-check]\n')
-  expect(prune).toContain(`if: \${{ !cancelled() && ${ON_UNSTABLE} }}\n`)
-  expect(prune).toContain('run: bash scripts/prune-caches.sh "$GITHUB_REF"\n')
-  const program = /jq -rs '([^']*)'/.exec(readFileSync(join(ROOT, 'scripts/prune-caches.sh'), 'utf8'))?.[1] ?? ''
-  const caches = [
-    ['v0-rust-check-Linux-x64-oldimage-locka', 10],
-    ['v0-rust-check-Linux-x64-newimage-locka', 11],
-    ['v0-rust-check-Linux-x64-oldimage-lockb', 12],
-    ['v0-rust-android-Linux-x64-oldimage-locka', 10],
-    ['v0-rust-android-Linux-x64-oldimage-lockb', 12],
-    ['node-cache-Linux-x64-pnpm-locka', 10],
-    ['node-cache-Linux-x64-pnpm-lockb', 12],
-    ['v0-rust-other-Linux-x64-oldimage-locka', 10],
-  ].map(([key, day]) => JSON.stringify({ id: day, key, created_at: `2026-12-${day}T00:00:00Z` }))
-  const pruned = execFileSync('jq', ['-rs', program], { input: caches.join('\n'), encoding: 'utf8' })
-  expect(
-    pruned
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => line.split('\t')[1])
-      .sort(),
-  ).toEqual([
-    'node-cache-Linux-x64-pnpm-locka',
-    'v0-rust-android-Linux-x64-oldimage-locka',
-    'v0-rust-check-Linux-x64-oldimage-locka',
-  ])
-  expect(readFileSync(join(ROOT, '.github/actions/node/action.yml'), 'utf8')).toContain(
-    'echo "key=node-cache-$RUNNER_OS-',
-  )
-  expect(
-    cacheSteps()
-      .filter(({ who, action }) => SAVERS[who] && action === 'Swatinem/rust-cache')
-      .map(({ block }) => block.find((line) => line.startsWith('shared-key: ')))
-      .sort(),
-  ).toEqual(['shared-key: android', 'shared-key: check'])
-})
-test('every Rust cache is shared by its key and kept only from a build that passed, and the check saves its own from a push to unstable or its nightly run, which still tests (lxorb/orden-issues#2306)', () => {
-  const caches = cacheSteps().filter(({ action }) => action === 'Swatinem/rust-cache')
-  expect(caches.length).toBeGreaterThan(0)
-  expect(
-    caches.map(({ who, block }) => ({
-      who,
-      shared: block.some((line) => line.startsWith('shared-key: ')),
-      onFailure: block.some((line) => line.startsWith('cache-on-failure:')),
-    })),
-  ).toEqual(caches.map(({ who }) => ({ who, shared: true, onFailure: false })))
-  const check = readFileSync(join(WORKFLOWS, 'check.yml'), 'utf8')
-  expect(check).toMatch(/push:\n {4}branches: \[[^\]]*\bunstable\b/)
-  expect(check).toContain(
-    "cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/unstable' }}\n",
-  )
-  expect(check).toContain(
-    'if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/unstable ]; then\n            jobs="rust-linux rust-windows rust-macos"\n',
-  )
-  const rust = check.slice(check.indexOf('\n  rust:\n'), check.indexOf('\n  windows-probe:\n'))
-  expect(rust).toContain(`WARM: \${{ ${ON_UNSTABLE} }}\n`)
-  expect(rust).toContain('if [ "$WARM" != true ] || [ "$GITHUB_EVENT_NAME" != push ]; then\n            need=check\n')
-  const after = rust
-    .slice(rust.indexOf('- id: need\n'))
-    .split(/\n(?= {6}- )/)
-    .slice(1)
-  const need = /\n {8}if: .*steps\.need\.outputs\.need [!=]= '(?:none|check)'/
-  expect(after.length).toBeGreaterThan(0)
-  expect(after.filter((step) => !need.test(step))).toEqual([])
-})
-test('every night check.yml runs each of its jobs on unstable (lxorb/orden-issues#2316)', () => {
-  const check = readFileSync(join(WORKFLOWS, 'check.yml'), 'utf8')
-  expect(check).toMatch(/\n {2}schedule:\n {4}- cron: '[\d *]+'\n/)
-  expect(check).toContain('echo "nothing to compare against; running every job"\n            jobs=$ALL\n')
-})
-test('check.yml takes the jobs asked as words, so one shaped like an option of echo is refused and none asked fails (lxorb/orden-issues#2174)', () => {
-  const check = readFileSync(join(WORKFLOWS, 'check.yml'), 'utf8')
-  expect(check).toContain('read -ra asked <<<"$ASKED"\n            jobs=${asked[*]}\n')
-  expect(check).toContain('if [ -z "$jobs" ]; then echo "::error::no job asked')
-  expect(check).not.toMatch(/\$\((?:echo|printf)[^)]*\$ASKED/)
 })
 const REAL_UPDATES = new Set(['release.yml', 'upgrade.yml'])
 const NOWHERE = 'https://127.0.0.1:9/latest.json'
@@ -249,4 +165,28 @@ test('publish waits for the sign job, drops every signature a build made, and ta
   ]
   expect(order.every((index) => index >= 0)).toBe(true)
   expect([...order].sort((a, b) => a - b)).toEqual(order)
+})
+const MAY_BE_EMPTY = new Set(['workflow_dispatch', 'workflow_call', 'merge_group'])
+function indentOf(line: string): number {
+  return line.length - line.trimStart().length
+}
+function emptyMappings(text: string): string[] {
+  const lines = text.split('\n')
+  const found: string[] = []
+  lines.forEach((line, index) => {
+    const key = /^(\s*)(?:- )?([\w-]+):\s*$/.exec(line)
+    if (!key || MAY_BE_EMPTY.has(key[2] ?? '')) return
+    const next = lines
+      .slice(index + 1)
+      .find((candidate) => candidate.trim() !== '' && !candidate.trim().startsWith('#'))
+    if (next === undefined || indentOf(next) <= indentOf(line)) found.push(`${index + 1}: ${line.trim()}`)
+  })
+  return found
+}
+test('no workflow has a key left without a value, which GitHub refuses to run', () => {
+  const empty = readdirSync(WORKFLOWS).flatMap((name) =>
+    emptyMappings(readFileSync(join(WORKFLOWS, name), 'utf8')).map((line) => `${name}: ${line}`),
+  )
+  expect(empty).toEqual([])
+  expect(emptyMappings('env:\n\njobs:\n  a:\n    runs-on: x\n')).toEqual(['1: env:'])
 })

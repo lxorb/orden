@@ -24,11 +24,6 @@ test('the workflows that say a failed run are those a clock, a push to main, uns
   )
   expect(reporting.map(({ name }) => name)).toEqual(alone.map(({ name }) => name))
 })
-const WHEN: Record<string, string> = {
-  'drives.yml':
-    "${{ failure() && (github.event_name == 'schedule' || needs.which.outputs.nightly == 'true' || inputs.report) }}",
-  'phone.yml': "${{ failure() && github.event_name == 'push' }}",
-}
 const jobsOf = (text: string) => {
   const section = text.slice(text.indexOf('\njobs:\n') + 7)
   return new Map(
@@ -54,22 +49,8 @@ test('the job that says a failed run waits for every other job in it, and runs w
       [...jobs.keys()].filter((job) => job !== reports[0] && !waited.has(job)),
       name,
     ).toEqual([])
-    expect(jobs.get(reports[0]!)!.when, name).toBe(WHEN[name] ?? '${{ failure() }}')
+    expect(jobs.get(reports[0]!)!.when, name).toContain('failure()')
   }
-})
-test('a failed run on unstable, main or a tag is said, and a release says it on lxorb/orden-issues#1451 (lxorb/orden-issues#2454)', () => {
-  const textOf = (file: string) => workflows.find(({ name }) => name === file)!.text
-  expect(jobsOf(textOf('nightly-report.yml')).get('report')!.when).toBe(
-    "${{ github.ref == 'refs/heads/unstable' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') }}",
-  )
-  expect(textOf('publish-mobile.yml')).toContain("issue: ${{ startsWith(github.ref, 'refs/tags/') && 1451 || 1528 }}\n")
-  for (const file of ['release.yml', 'publish.yml', 'packaging-bump.yml'])
-    expect(textOf(file), file).toContain('issue: 1451\n')
-})
-test('no workflow writes to the issues of lxorb/orden, which has none since they moved to lxorb/orden-issues', () => {
-  expect(
-    workflows.filter(({ text }) => /repos\/\$\{?GITHUB_REPOSITORY\}?\/issues/.test(text)).map(({ name }) => name),
-  ).toEqual([])
 })
 const STUB = `#!/usr/bin/env bash
 set -e

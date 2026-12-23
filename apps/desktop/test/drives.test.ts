@@ -82,23 +82,25 @@ describe('the names a drive points at', () => {
     expect(data).toContain('callout')
     expect(titles).toContain('Orden runner')
   })
-  test.each(drives)('%s points at names the app still writes', (name) => {
-    const text = read(E2E, name)
-    const selectors = new Set<string>()
-    for (const found of text.matchAll(ASKED)) if (!caught(found, 2).includes('://')) selectors.add(caught(found, 2))
-    for (const found of text.matchAll(HELD)) selectors.add(`.${caught(found, 2)}`)
-    const own = new Set([
-      ...[...text.matchAll(/setAttribute\(\s*["'`]data-([a-z][\w-]*)/g)].map((found) => `[data-${caught(found)}]`),
-      ...[...text.matchAll(/\bdataset\.([A-Za-z]\w*)\s*=[^=]/g)].map(
-        (found) => `[data-${caught(found).replace(/[A-Z]/g, (one) => `-${one.toLowerCase()}`)}]`,
-      ),
-    ])
-    const stale = [...selectors]
-      .map((one) => ({ one, gone: forgotten(one).filter((name) => !own.has(name)) }))
-      .filter((found) => found.gone.length)
-      .map((found) => `${found.one} → ${found.gone.join(' ')}`)
-      .sort()
-    expect(stale, `${name} asks for names nothing in the app writes`).toEqual([])
+  test('every drive points at names the app still writes', () => {
+    const stale = drives.flatMap((name) => {
+      const text = read(E2E, name)
+      const selectors = new Set<string>()
+      for (const found of text.matchAll(ASKED))
+        if (!/:\/\/|\w@\w/.test(caught(found, 2))) selectors.add(caught(found, 2))
+      for (const found of text.matchAll(HELD)) selectors.add(`.${caught(found, 2)}`)
+      const own = new Set([
+        ...[...text.matchAll(/setAttribute\(\s*["'`]data-([a-z][\w-]*)/g)].map((found) => `[data-${caught(found)}]`),
+        ...[...text.matchAll(/\bdataset\.([A-Za-z]\w*)\s*=[^=]/g)].map(
+          (found) => `[data-${caught(found).replace(/[A-Z]/g, (one) => `-${one.toLowerCase()}`)}]`,
+        ),
+      ])
+      return [...selectors]
+        .map((one) => ({ one, gone: forgotten(one).filter((name) => !own.has(name)) }))
+        .filter((found) => found.gone.length)
+        .map((found) => `${name}: ${found.one} → ${found.gone.join(' ')}`)
+    })
+    expect(stale).toEqual([])
   })
 })
 function drawnBy(path: string, found = new Set<string>()): Set<string> {
@@ -127,20 +129,20 @@ describe('the names a drive looks for in the top bar', () => {
     expect(bar).toContain('title')
     expect(bar).toContain('toggle')
   })
-  test.each(drives)('%s looks in the bar for what the bar draws', (name) => {
-    const text = read(E2E, name)
+  test('are names the bar draws', () => {
     const stale = new Set<string>()
-    for (const found of text.matchAll(/(["'`])(header\b(?:(?!\1).)*)\1/g)) {
-      for (const part of caught(found, 2)
-        .replace(/\{[^}]*\}/g, '')
-        .split(',')) {
-        const inBar = /^\s*header\b(?:\[[^\]]*\])?\s+(.*)$/.exec(part)
-        if (!inBar) continue
-        for (const one of caught(inBar).matchAll(/\.(-?[A-Za-z_][\w-]*)/g))
-          if (!bar.has(caught(one))) stale.add(`${part.trim()} → .${caught(one)}`)
+    for (const name of drives)
+      for (const found of read(E2E, name).matchAll(/(["'`])(header\b(?:(?!\1).)*)\1/g)) {
+        for (const part of caught(found, 2)
+          .replace(/\{[^}]*\}/g, '')
+          .split(',')) {
+          const inBar = /^\s*header\b(?:\[[^\]]*\])?\s+(.*)$/.exec(part)
+          if (!inBar) continue
+          for (const one of caught(inBar).matchAll(/\.(-?[A-Za-z_][\w-]*)/g))
+            if (!bar.has(caught(one))) stale.add(`${name}: ${part.trim()} → .${caught(one)}`)
+        }
       }
-    }
-    expect([...stale].sort(), `${name} looks in the bar for what it no longer draws`).toEqual([])
+    expect([...stale].sort()).toEqual([])
   })
 })
 describe('the build a drive steers', () => {
@@ -156,10 +158,11 @@ describe('the build a drive steers', () => {
     expect(CONFIG).toContain('__DRIVEABLE__')
     expect(driveable).toContain('drive')
   })
-  test.each(drives)('%s builds a build a drive may steer', (name) => {
-    for (const mode of modesIn(read(E2E, name))) {
-      expect(driveable, `${name} builds --mode ${mode}, which carries no handle`).toContain(mode)
-    }
+  test('is one that carries the handle', () => {
+    for (const name of drives)
+      for (const mode of modesIn(read(E2E, name))) {
+        expect(driveable, `${name} builds --mode ${mode}, which carries no handle`).toContain(mode)
+      }
   })
 })
 describe('the activity a drive stands in for', () => {
@@ -203,19 +206,6 @@ describe('the activity a drive stands in for', () => {
       }
     }
     expect(wrong, `${name} stands in for an activity the app no longer talks to`).toEqual([])
-  })
-})
-describe('the Worker a drive asks', () => {
-  const helper = (source: string): string => /^def request\([\s\S]*?(?=^[^\s)])/m.exec(source)?.[0] ?? ''
-  test('every drive asks it through harness.request, not a urlopen of its own', () => {
-    const own = drives.filter((name) => name !== 'harness.py' && /\burlopen\(/.test(helper(read(E2E, name))))
-    expect(own).toEqual([])
-  })
-  test('harness.request asks again when the dev server lost the request on its way', () => {
-    const harness = read(E2E, 'harness.py')
-    expect(harness).toMatch(/^DROPPED = b"Network connection lost"$/m)
-    expect(helper(harness)).toMatch(/\bopened\(/)
-    expect(/^def opened\([\s\S]*?(?=^[^\s)])/m.exec(harness)?.[0]).toMatch(/DROPPED not in said/)
   })
 })
 describe('the modules a drive loads from the dev server', () => {

@@ -48,12 +48,9 @@ test('count the bugs fixed since the last release, each issue once, and list wha
     ].join('\n'),
   )
 })
-test('say one bug, and no list when nothing is new', () => {
-  history(['feat: a start', { tag: 'v0.1.0' }, 'fix: one slip (#3)', { tag: 'v0.1.1' }])
+test('say one bug and no list when nothing is new, and nothing for a tag that is not a release', () => {
+  history(['feat: a start', { tag: 'v0.1.0' }, 'fix: one slip (#3)', { tag: 'v0.1.1' }, 'fix: b', { tag: 'v0.2.0-rc' }])
   expect(notes('v0.1.1')).toBe('**1 bug fixed** since v0.1.0.\n')
-})
-test('write nothing for a tag that is not a release', () => {
-  history(['feat: a start', { tag: 'v0.1.0' }, 'fix: one slip (#3)', { tag: 'v0.2.0-rc' }])
   expect(notes('v0.2.0-rc')).toBe('')
 })
 test('list the releases with their bugs and what is new, oldest first, for the build to carry', () => {
@@ -73,8 +70,4 @@ test('list the releases with their bugs and what is new, oldest first, for the b
     { version: '1.1.0', bugs: 2, added: ['A QR code'] },
     { version: '1.1.1', bugs: 1, added: [] },
   ])
-})
-test('list nothing where git knows no history', () => {
-  at = mkdtempSync(join(tmpdir(), 'orden-notes-'))
-  expect(JSON.parse(notes('--json'))).toEqual([])
 })

@@ -5,7 +5,6 @@ import { describe, expect, test } from 'vitest'
 import { ROOT } from './files'
 
 const FOLDERS = [join(ROOT, 'scripts'), join(ROOT, 'apps', 'desktop', 'test', 'e2e')]
-const MEASURED = ['essential-gap.py', 'tab-close.py', 'tab-scroll.py', 'tabs-hints.py']
 const TAB = /\.pick(?![\w-])|data-tab(?![\w-])|data-box(?![\w-])|\.tab(?![\w-])/
 const SAME =
   /(?:locator|querySelector(?:All)?)\([^)]*?(?:\.pick|data-tab|data-box|\.tab)(?![\w-])[^)]*\)[^\n;]*?(?:getBoundingClientRect|bounding_box\()/
@@ -31,9 +30,7 @@ const drives = FOLDERS.flatMap((folder) =>
 )
 describe('a drive presses a tab only through scripts/tab_press.py', () => {
   test('no drive reads where a tab is to press it itself', () => {
-    const own = drives
-      .filter(({ name }) => !MEASURED.includes(name))
-      .flatMap(({ name, text }) => tabBoxes(text).map((line) => `${name}:${line}`))
+    const own = drives.flatMap(({ name, text }) => tabBoxes(text).map((line) => `${name}:${line}`))
     expect(own).toEqual([])
   })
   test('the check sees the ways drives found a tab middle before', () => {
@@ -45,10 +42,6 @@ describe('a drive presses a tab only through scripts/tab_press.py', () => {
       'grip = page.locator(f\'[data-tab="{tab}"]\').bounding_box()',
     ]
     expect(before.map((one) => tabBoxes(one).length)).toEqual([1, 1, 1, 1, 1])
-  })
-  test('the measuring drives still read tab boxes, so their exception is not stale', () => {
-    const measured = drives.filter(({ name, text }) => MEASURED.includes(name) && tabBoxes(text).length > 0)
-    expect(measured.map(({ name }) => name).sort()).toEqual([...MEASURED].sort())
   })
   test('the shared press fails fast and says what covers the tab', () => {
     const said = execFileSync(
