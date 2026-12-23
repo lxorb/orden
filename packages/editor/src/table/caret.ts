@@ -21,12 +21,13 @@ export function offsetOf(element: HTMLElement, node: Node, offset: number): numb
   measured.setEnd(node, offset)
   return measured.toString().length
 }
-export function selectIn(element: HTMLElement, from: number, to = from) {
+export function rangeIn(element: HTMLElement, from: number, to: number): Range {
   const range = document.createRange()
   range.setStart(...pointAt(element, from))
   range.setEnd(...pointAt(element, to))
-  apply(range)
+  return range
 }
+export const selectIn = (element: HTMLElement, from: number, to = from) => apply(rangeIn(element, from, to))
 interface CaretFromPoint {
   caretRangeFromPoint?: (x: number, y: number) => Range | null
   caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null

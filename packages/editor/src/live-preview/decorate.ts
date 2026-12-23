@@ -1,6 +1,6 @@
 import { imageNotes, imageResolver } from '../images'
 import { syntaxTree } from '@codemirror/language'
-import { type EditorState, type Line, type Range, StateEffect, type Text } from '@codemirror/state'
+import { type EditorState, type Line, type Range, StateEffect } from '@codemirror/state'
 import {
   Decoration,
   type DecorationSet,
@@ -21,7 +21,7 @@ import { emojiFor } from '../emoji'
 import { HEADING_LEVEL, headingNumbersOf, numberHeadings } from '../headings'
 import { fenceCaption, fenceCode, fenceLanguage } from '../fence'
 import { bareHref, bareTarget, hrefOf, linkDestination, linkTitle } from '../links'
-import { depthIn, enclosingNamed, linkAddress, linkBrackets } from '../nodes'
+import { depthIn, enclosingNamed, linesIn, linkAddress, linkBrackets, type Span } from '../nodes'
 import { tagTitle } from '../tag-press'
 import { calloutOf, writtenRightToLeft } from '@orden/markdown/callouts'
 import { readChart } from '@orden/markdown/chart-read'
@@ -59,16 +59,22 @@ const LINE_CLASS: Record<string, string> = {
   AbbrevDef: 'orden-abbrev',
 }
 for (const [name, level] of Object.entries(HEADING_LEVEL)) LINE_CLASS[name] = `orden-h${level}`
+const MARK_CLASS: Partial<Record<string, string>> = {
+  InlineCode: 'orden-inline-code',
+  Subscript: 'orden-sub',
+  Superscript: 'orden-sup',
+  TableDelimiter: 'orden-table-pipe',
+}
 const LINKED = new Set(['Link', 'Image', 'Wikilink'])
 class Decorator {
   private readonly marks: Range<Decoration>[] = []
   private readonly hidden: Range<Decoration>[] = []
   private readonly lineClasses = new Map<number, Set<string>>()
   private readonly lineAttrs = new Map<number, Record<string, string>>()
-  private readonly claimed: { from: number; to: number }[] = []
+  private readonly claimed: Span[] = []
   private readonly unlinked = new Set<number>()
   constructor(private readonly state: EditorState) {}
-  build(ranges: readonly { from: number; to: number }[]) {
+  build(ranges: readonly Span[]) {
     const visited = new Map<string, boolean>()
     for (const { from, to } of ranges) {
       syntaxTree(this.state).iterate({
@@ -85,7 +91,7 @@ class Decorator {
         },
       })
     }
-    for (const { from, to } of ranges) this.blockNames(from, to)
+    this.blockNames(ranges)
     const lines: Range<Decoration>[] = []
     for (const [pos, classes] of this.lineClasses) {
       const attributes = this.lineAttrs.get(pos)
@@ -111,6 +117,11 @@ class Decorator {
       if (name === 'Table' && this.drawnFrom(node.from)) return false
       this.markLines(node, lineClass, false, this.headingNumber(node))
       return name !== 'FrontMatter'
+    }
+    const markClass = MARK_CLASS[name]
+    if (markClass) {
+      this.mark(markClass, node)
+      return true
     }
     switch (name) {
       case 'Blockquote':
@@ -170,12 +181,6 @@ class Decorator {
       case 'Escape':
         this.conceal(node.from, node.from + 1, overlaps(this.state, node.from, node.to))
         return true
-      case 'TableDelimiter':
-        this.tableDelimiter(node)
-        return true
-      case 'InlineCode':
-        this.marks.push(Decoration.mark({ class: 'orden-inline-code' }).range(node.from, node.to))
-        return true
       case 'Link':
         this.link(node)
         return true
@@ -196,12 +201,6 @@ class Decorator {
         return true
       case 'Highlight':
         this.highlight(node)
-        return true
-      case 'Subscript':
-        this.marks.push(Decoration.mark({ class: 'orden-sub' }).range(node.from, node.to))
-        return true
-      case 'Superscript':
-        this.marks.push(Decoration.mark({ class: 'orden-sup' }).range(node.from, node.to))
         return true
       default:
         if (node.name === 'LinkMark' && node.parent && this.unlinked.has(node.parent.from)) {
@@ -304,9 +303,9 @@ class Decorator {
     this.marks.push(Decoration.mark(spec).range(from, to))
   }
   private static readonly VERBATIM = ['orden-code', 'orden-frontmatter', 'orden-math-source']
-  private blockNames(from: number, to: number) {
+  private blockNames(ranges: readonly Span[]) {
     const doc = this.state.doc
-    for (const line of linesBetween(doc, from, to)) {
+    for (const line of linesIn(this.state, ranges)) {
       const classes = this.lineClasses.get(line.from)
       if (classes && Decorator.VERBATIM.some((one) => classes.has(one))) continue
       const id = blockIdOf(line.text)
@@ -332,7 +331,7 @@ class Decorator {
     if (!open || !close || open.name !== 'HighlightMark' || close.name !== 'HighlightMark') return
     const inner = this.state.doc.sliceString(open.to, close.from)
     const { colour, from } = readHighlight(inner)
-    this.marks.push(Decoration.mark({ class: `orden-highlight ${colour.className}`.trim() }).range(node.from, node.to))
+    this.mark(`orden-highlight ${colour.className}`.trim(), node)
     if (colour.className === '') return
     this.conceal(open.to, open.to + from, overlaps(this.state, node.from, node.to))
   }
@@ -349,7 +348,7 @@ class Decorator {
     const tag = /^<iframe\b[^>]*>/i.exec(text)
     return tag ? node.from + tag[0].length : node.to
   }
-  private inlineWidget(node: { from: number; to: number }, widget: WidgetType, show: boolean) {
+  private inlineWidget(node: Span, widget: WidgetType, show: boolean) {
     if (show || node.from >= node.to || this.isClaimed(node.from, node.to)) return
     this.hidden.push(Decoration.replace({ widget }).range(node.from, node.to))
   }
@@ -362,7 +361,7 @@ class Decorator {
     if (!found) return
     const opened = first.text.indexOf('[!', words)
     const doc = this.state.doc
-    const lines = [...linesBetween(doc, node.from, Math.min(node.to, doc.length))]
+    const lines = linesIn(this.state, [node])
     const outer = this.lineClasses.get(first.from)
     if (outer?.has('orden-callout')) {
       const look = [...outer].find((one) => one.startsWith('orden-callout-'))?.slice('orden-callout-'.length)
@@ -454,11 +453,8 @@ class Decorator {
   private listMark(node: SyntaxNode) {
     if (node.parent?.getChild('Task') || !this.spaced(node)) return
     const ordered = /\d/.test(this.state.doc.sliceString(node.from, node.to))
-    if (ordered) {
-      this.marks.push(Decoration.mark({ class: 'orden-ordered-mark' }).range(node.from, node.to))
-      return
-    }
-    this.inlineWidget(node, new BulletWidget(depthIn('BulletList', node) - 1), false)
+    if (ordered) this.mark('orden-ordered-mark', node)
+    else this.inlineWidget(node, new BulletWidget(depthIn('BulletList', node) - 1), false)
   }
   private taskMarker(node: SyntaxNode) {
     const checked = /x/i.test(this.state.doc.sliceString(node.from, node.to))
@@ -471,26 +467,19 @@ class Decorator {
   }
   private taskFields(line: Line) {
     const index = this.state.facet(noteIndex)
-    const drawn = chipsFor(line.text)?.taskDrawing(line.text, index.dueReads ?? 'start')
-    if (!drawn || !chips) return
-    const shown = lineRevealed(this.state, line.from)
-    for (const span of drawn.hide) this.conceal(line.from + span.from, line.from + span.to, shown)
-    if (shown || !drawn.chips.length) return
-    this.marks.push(
-      Decoration.widget({
-        widget: new chips.TaskChipsWidget(drawn.chips),
-        side: 1,
-      }).range(line.to),
-    )
+    const code = chipsFor(line.text)
+    const drawn = code?.taskDrawing(line.text, index.dueReads ?? 'start')
+    if (code && drawn) this.fields(line, drawn.hide, drawn.chips.length ? new code.TaskChipsWidget(drawn.chips) : null)
   }
   private commentFields(line: Line) {
-    if (!line.text.includes('::')) return
-    const drawn = chipsFor(line.text)?.commentDrawing(line.text)
-    if (!drawn || !chips) return
+    const code = line.text.includes('::') ? chipsFor(line.text) : null
+    const drawn = code?.commentDrawing(line.text)
+    if (code && drawn) this.fields(line, drawn.hide, new code.CommentChipsWidget(drawn.chips))
+  }
+  private fields(line: Line, hidden: readonly Span[], widget: WidgetType | null) {
     const shown = lineRevealed(this.state, line.from)
-    for (const span of drawn.hide) this.conceal(line.from + span.from, line.from + span.to, shown)
-    if (shown) return
-    this.marks.push(Decoration.widget({ widget: new chips.CommentChipsWidget(drawn.chips), side: 1 }).range(line.to))
+    for (const span of hidden) this.conceal(line.from + span.from, line.from + span.to, shown)
+    if (widget && !shown) this.marks.push(Decoration.widget({ widget, side: 1 }).range(line.to))
   }
   private image(node: SyntaxNode): boolean {
     if (imageRevealed(this.state, node.from, node.to)) return true
@@ -520,7 +509,7 @@ class Decorator {
       this.conceal(node.from, node.to, shown)
       this.conceal(next.from, next.to, shown)
       this.claimed.push({ from: next.from, to: next.to })
-      if (node.to < next.from) this.marks.push(Decoration.mark({ class: 'orden-underline' }).range(node.to, next.from))
+      if (node.to < next.from) this.mark('orden-underline', { from: node.to, to: next.from })
       return true
     }
     return false
@@ -564,8 +553,8 @@ class Decorator {
     this.inlineWidget(node, new EmojiWidget(character), false)
     return false
   }
-  private tableDelimiter(node: SyntaxNode) {
-    this.marks.push(Decoration.mark({ class: 'orden-table-pipe' }).range(node.from, node.to))
+  private mark(className: string, { from, to }: Span) {
+    this.marks.push(Decoration.mark({ class: className }).range(from, to))
   }
   private spaced(mark: SyntaxNode | null): boolean {
     return !!mark && /[ \t]/.test(this.state.doc.sliceString(mark.to, mark.to + 1))
@@ -607,9 +596,7 @@ class Decorator {
     return number === undefined ? undefined : { 'data-heading-number': number }
   }
   private markLines(node: SyntaxNode, className: string, firstOnly = false, attrs?: Record<string, string>) {
-    const doc = this.state.doc
-    const last = firstOnly ? node.from : Math.min(node.to, doc.length)
-    for (const line of linesBetween(doc, node.from, last)) {
+    for (const line of linesIn(this.state, [{ from: node.from, to: firstOnly ? node.from : node.to }])) {
       if (className) this.addLineClass(line.from, className)
       if (attrs) this.addLineAttrs(line.from, attrs)
     }
@@ -627,18 +614,7 @@ function chipsFor(line: string): typeof chips {
   if (!chips) void fetchChips()
   return chips
 }
-function* linesBetween(doc: Text, from: number, to: number): Generator<Line> {
-  for (let pos = from; pos <= to;) {
-    const line = doc.lineAt(pos)
-    yield line
-    if (line.to >= doc.length) break
-    pos = line.to + 1
-  }
-}
-export function buildDecorations(
-  state: EditorState,
-  ranges: readonly { from: number; to: number }[] = [{ from: 0, to: state.doc.length }],
-) {
+export function buildDecorations(state: EditorState, ranges: readonly Span[] = [{ from: 0, to: state.doc.length }]) {
   return new Decorator(state).build(ranges)
 }
 const enginesLanded = StateEffect.define()

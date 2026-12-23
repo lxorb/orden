@@ -9,6 +9,7 @@ import { noReveal } from './live-preview/reveal'
 import { ordenMarkdownParser } from './markdown/extensions'
 import { mathsOf } from './markdown/maths'
 import { enclosingNamed } from './nodes'
+import { rangeIn, selectionIn } from './table/caret'
 
 export interface MathsSpan {
   from: number
@@ -71,36 +72,6 @@ function focusedCell(view: EditorView): HTMLElement | null {
   const active = view.root.activeElement
   if (!(active instanceof HTMLElement) || active === view.contentDOM) return null
   return view.contentDOM.contains(active) && active.isContentEditable ? active : null
-}
-function caretIn(cell: HTMLElement): number | null {
-  const selection = cell.ownerDocument.getSelection()
-  if (!selection?.rangeCount || !selection.isCollapsed) return null
-  const { focusNode, focusOffset } = selection
-  if (!focusNode || !cell.contains(focusNode)) return null
-  const range = cell.ownerDocument.createRange()
-  range.setStart(cell, 0)
-  range.setEnd(focusNode, focusOffset)
-  return range.toString().length
-}
-function cellRange(cell: HTMLElement, from: number, to: number): Range {
-  const range = cell.ownerDocument.createRange()
-  range.selectNodeContents(cell)
-  const walker = cell.ownerDocument.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
-  let seen = 0
-  let started = false
-  for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-    const length = text.textContent?.length ?? 0
-    if (!started && from <= seen + length) {
-      range.setStart(text, from - seen)
-      started = true
-    }
-    if (started && to <= seen + length) {
-      range.setEnd(text, to - seen)
-      break
-    }
-    seen += length
-  }
-  return range
 }
 class Preview implements PluginValue {
   private readonly body = element('div', 'orden-maths-preview-body')
@@ -181,8 +152,8 @@ class Preview implements PluginValue {
     const cell = focusedCell(view)
     if (cell) {
       if (view.state.readOnly) return null
-      const caret = caretIn(cell)
-      const span = caret === null ? null : mathsInText(cell.textContent, caret)
+      const caret = selectionIn(cell)
+      const span = caret && caret.from === caret.to ? mathsInText(cell.textContent, caret.to) : null
       return span && { ...span, kind: 'cell', cell }
     }
     if (!view.hasFocus) return null
@@ -248,7 +219,7 @@ class Preview implements PluginValue {
       startLeft = start && Math.abs(start.bottom - at.bottom) < 2 ? start.left : at.left
     } else {
       if (!target.cell.isConnected) return null
-      caret = cellRange(target.cell, target.from, target.to).getBoundingClientRect()
+      caret = rangeIn(target.cell, target.from, target.to).getBoundingClientRect()
       startLeft = caret.left
     }
     const { top, bottom, left, right } = view.scrollDOM.getBoundingClientRect()

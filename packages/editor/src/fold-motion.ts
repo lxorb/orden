@@ -8,17 +8,14 @@ import {
   type TransactionSpec,
 } from '@codemirror/state'
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import type { Span } from './nodes'
 
-export interface FoldRange {
-  from: number
-  to: number
-}
 interface FoldTarget {
   state: EditorState
   dispatch: (transaction: Transaction) => void
 }
 interface Shutting {
-  ranges: readonly FoldRange[]
+  ranges: readonly Span[]
   id: number
 }
 const startShut = StateEffect.define<Shutting>()
@@ -89,7 +86,7 @@ interface Move {
   el: HTMLElement
   room: Box
 }
-function worthMoving(view: EditorView, range: FoldRange): boolean {
+function worthMoving(view: EditorView, range: Span): boolean {
   if (range.to <= range.from) return false
   if (range.from < view.viewport.from || range.to > view.viewport.to) return false
   return view.visibleRanges.some((seen) => range.from >= seen.from && range.from <= seen.to)
@@ -100,7 +97,7 @@ function blockAt(view: EditorView, pos: number): HTMLElement | null {
   while (node && node.parentNode !== view.contentDOM) node = node.parentNode
   return node instanceof HTMLElement ? node : null
 }
-function boxesOf(view: EditorView, range: FoldRange): Move[] {
+function boxesOf(view: EditorView, range: Span): Move[] {
   const first = blockAt(view, range.from + 1)
   const moves: Move[] = []
   for (let el: Element | null = first; el instanceof HTMLElement; el = el.nextElementSibling) {
@@ -143,7 +140,7 @@ const running = ViewPlugin.fromClass(
   },
 )
 let counted = 0
-export function shutFolds(target: FoldTarget, ranges: readonly FoldRange[], caret: TransactionSpec = {}): void {
+export function shutFolds(target: FoldTarget, ranges: readonly Span[], caret: TransactionSpec = {}): void {
   const view = target instanceof EditorView ? target : null
   const { ms, easing } = view ? movement(view) : { ms: 0, easing: '' }
   const moving = view && ms > 0 ? ranges.filter((range) => worthMoving(view, range)) : []
@@ -178,7 +175,7 @@ export function shutFolds(target: FoldTarget, ranges: readonly FoldRange[], care
 }
 export function openFolds(
   target: FoldTarget,
-  ranges: readonly FoldRange[],
+  ranges: readonly Span[],
   also: readonly StateEffect<unknown>[] = [],
 ): void {
   const called = target.state.field(shutting, false) ? [stopShut.of(null)] : []

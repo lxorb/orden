@@ -8,6 +8,7 @@ import { imageResolver } from '../images'
 import { hrefOf, linkTitle } from '../links'
 import { definitions } from '../live-preview/definitions'
 import { trustsMarkup } from '../markup'
+import type { Span } from '../nodes'
 import { tagTitle } from '../tag-press'
 import { type LinkSpan, noteTargetOf } from '../wikilink/at'
 import { noteLinkTitle } from '../wikilink/follow'
@@ -17,11 +18,7 @@ import type { CellPictures } from './pictures'
 const CONTROLS = 'audio, video, .embed-web, button, details, input, label, select, textarea'
 const PLACE = /^(\d+) (\d+)$/
 const SETTLES = 300
-interface Place {
-  from: number
-  to: number
-}
-const placeIn = (node: Node | null): Place | null => {
+const placeIn = (node: Node | null): Span | null => {
   const found = node instanceof Comment ? PLACE.exec(node.data) : null
   return found && { from: Number(found[1]), to: Number(found[2]) }
 }
@@ -31,7 +28,7 @@ export function shownInSource(cell: HTMLElement, source: string, shown: number):
   if (shown >= cell.textContent.length) return source.length
   if (shown <= 0) return 0
   const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_COMMENT)
-  const pieces: (Place & { text: string })[] = []
+  const pieces: (Span & { text: string })[] = []
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const place = placeIn(node)
     const last = pieces.at(-1)
@@ -46,7 +43,7 @@ export function shownInSource(cell: HTMLElement, source: string, shown: number):
   }
   return Math.min(shown, source.length)
 }
-function inPiece({ from, to, text }: Place & { text: string }, raw: string, at: number): number {
+function inPiece({ from, to, text }: Span & { text: string }, raw: string, at: number): number {
   if (raw !== text && raw.startsWith('$')) return at < text.length ? from : to
   const inner = raw.lastIndexOf(text)
   if (inner !== -1) return from + inner + at

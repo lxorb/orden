@@ -15,6 +15,7 @@ import { fold } from '@orden/rooms/fold'
 import { type LinkParts, linkPartsAt } from '../link-edit'
 import { linkOpener, MAC, modifier } from '../links'
 import { followFootnote, footnoteRef } from '../live-preview/footnotes'
+import type { Span } from '../nodes'
 import { tagOpener } from '../tag-press'
 import { embedClicks } from '../web-frame'
 import { jumpFor, noteIndex, type NoteJump, noteOpener } from '../wikilink/notes'
@@ -75,7 +76,6 @@ import {
   firstCell,
   lastCell,
   lineBeside,
-  type TableSpan,
   tableAt,
   changesDuring,
   tableWrite,
@@ -211,7 +211,7 @@ export class TableView {
     this.table.addEventListener('mouseover', this.pointing)
     this.render()
   }
-  span(): TableSpan | null {
+  span(): Span | null {
     const { editor, dom, start, source } = this
     if (!editor.contentDOM.contains(dom)) return null
     const end = (start ?? 0) + source.length
@@ -1027,7 +1027,7 @@ export class TableView {
     if (kept) this.editor.dispatch({ effects: kept, annotations: tableWrite.of(true) })
     this.focusAfter = null
   }
-  private placed(at: CellAddress, text: string, chosen: { from: number; to: number } | null): SelectionRange | null {
+  private placed(at: CellAddress, text: string, chosen: Span | null): SelectionRange | null {
     const { source, start } = this
     const cell = cellSpans(source).find((one) => sameCell(one, at))
     if (!cell || start === null) return null
@@ -1338,7 +1338,7 @@ export class TableView {
     return columns - 1
   }
 }
-function around(row: number, rows: number): { from: number; to: number } {
+function around(row: number, rows: number): Span {
   return {
     from: Math.max(0, Math.floor((row - AROUND) / STEP) * STEP),
     to: Math.min(rows, Math.ceil((row + 1 + AROUND) / STEP) * STEP),

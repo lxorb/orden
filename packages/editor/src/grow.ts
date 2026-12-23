@@ -10,12 +10,8 @@ import type { SyntaxNode } from '@lezer/common'
 import { isHeading } from '@orden/markdown/lead'
 import { headingLevel } from './headings'
 import { frontMatterSpan } from './live-preview/front-matter'
-import { foldAt, nodesAt } from './nodes'
+import { foldAt, nodesAt, type Span } from './nodes'
 
-interface Span {
-  from: number
-  to: number
-}
 const grew = StateEffect.define<EditorSelection>()
 const shrank = StateEffect.define()
 const growing = StateField.define<readonly EditorSelection[]>({
