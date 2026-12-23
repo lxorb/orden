@@ -53,9 +53,8 @@ fn given() -> String {
 #[allow(unsafe_code)]
 fn given() -> String {
     let mut name = [0u16; 85];
-    let written = unsafe { windows::Win32::Globalization::GetUserDefaultLocaleName(&mut name) };
-    let end = usize::try_from(written).unwrap_or(0).saturating_sub(1);
-    String::from_utf16_lossy(name.get(..end).unwrap_or_default())
+    unsafe { windows::Win32::Globalization::GetUserDefaultLocaleName(&mut name) };
+    crate::win_apps::until_nul(&name)
 }
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn given() -> String {
@@ -70,11 +69,10 @@ fn spoken() -> Option<String> {
 fn spoken() -> Option<String> {
     use windows::Win32::Globalization::{GetUserDefaultUILanguage, LCIDToLocaleName};
     let mut name = [0u16; 85];
-    let written = unsafe {
+    unsafe {
         LCIDToLocaleName(u32::from(GetUserDefaultUILanguage()), Some(name.as_mut_slice()), 0)
     };
-    let end = usize::try_from(written).unwrap_or(0).saturating_sub(1);
-    language(&String::from_utf16_lossy(name.get(..end).unwrap_or_default()))
+    language(&crate::win_apps::until_nul(&name))
 }
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn spoken() -> Option<String> {

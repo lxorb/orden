@@ -178,8 +178,7 @@ mod platform {
         if answer.is_err() {
             return None;
         }
-        let end = out.iter().position(|&one| one == 0).unwrap_or(out.len());
-        Some(String::from_utf16_lossy(&out[..end])).filter(|id| !id.is_empty())
+        Some(crate::win_apps::until_nul(&out)).filter(|id| !id.is_empty())
     }
 }
 #[cfg(target_os = "macos")]

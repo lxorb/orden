@@ -135,9 +135,8 @@ mod native {
         logo: Option<PathBuf>,
     }
     static PACKAGES: LazyLock<Mutex<HashMap<String, Packaged>>> = LazyLock::new(Mutex::default);
-    fn wide(buffer: &[u16], length: u32) -> String {
-        let length = usize::try_from(length).unwrap_or(0).min(buffer.len());
-        String::from_utf16_lossy(&buffer[..length]).trim_end_matches('\0').to_owned()
+    pub fn until_nul(buffer: &[u16]) -> String {
+        String::from_utf16_lossy(buffer.split(|one| *one == 0).next().unwrap_or_default())
     }
     #[allow(unsafe_code)]
     fn read_process<T>(pid: u32, read: impl FnOnce(HANDLE) -> Option<T>) -> Option<T> {
@@ -161,7 +160,7 @@ mod native {
             )
         }
         .ok()?;
-        Some(wide(&buffer, length))
+        Some(until_nul(&buffer))
     }
     #[allow(unsafe_code)]
     fn package_of(handle: HANDLE) -> Option<(String, Option<String>)> {
@@ -172,14 +171,14 @@ mod native {
         if read.is_err() {
             return None;
         }
-        let full = wide(&buffer, length);
+        let full = until_nul(&buffer);
         let mut model = [0u16; 512];
         let mut modelled = u32::try_from(model.len()).ok()?;
         let app = unsafe {
             GetApplicationUserModelId(handle, &raw mut modelled, PWSTR(model.as_mut_ptr()))
         }
         .is_ok()
-        .then(|| wide(&model, modelled))
+        .then(|| until_nul(&model))
         .and_then(|one| one.split_once('!').map(|(_, id)| id.to_owned()));
         Some((full, app))
     }
@@ -193,14 +192,13 @@ mod native {
         if read.is_err() {
             return None;
         }
-        Some(PathBuf::from(wide(&buffer, length)))
+        Some(PathBuf::from(until_nul(&buffer)))
     }
     #[allow(unsafe_code)]
     fn indirect(source: &str) -> Option<String> {
         let mut buffer = [0u16; 512];
         unsafe { SHLoadIndirectString(&HSTRING::from(source), &mut buffer, None) }.ok()?;
-        let end = buffer.iter().position(|one| *one == 0).unwrap_or(buffer.len());
-        Some(String::from_utf16_lossy(&buffer[..end])).filter(|one| !one.trim().is_empty())
+        Some(until_nul(&buffer)).filter(|one| !one.trim().is_empty())
     }
     fn logo_in(folder: &Path, logo: &str) -> Option<PathBuf> {
         let wanted = folder.join(logo.replace('\\', "/"));
@@ -277,7 +275,7 @@ mod native {
         let text = unsafe {
             std::slice::from_raw_parts(pointer.cast::<u16>(), usize::try_from(length).ok()?)
         };
-        Some(wide(text, length)).filter(|one| !one.trim().is_empty())
+        Some(until_nul(text)).filter(|one| !one.trim().is_empty())
     }
     fn stem(exe: &str) -> String {
         let file = exe.rsplit(['/', '\\']).next().unwrap_or(exe);
@@ -306,8 +304,8 @@ mod native {
     #[allow(unsafe_code)]
     fn title(window: HWND) -> Option<String> {
         let mut buffer = [0u16; 256];
-        let length = unsafe { GetWindowTextW(window, &mut buffer) };
-        Some(wide(&buffer, u32::try_from(length).ok()?)).filter(|one| !one.trim().is_empty())
+        unsafe { GetWindowTextW(window, &mut buffer) };
+        Some(until_nul(&buffer)).filter(|one| !one.trim().is_empty())
     }
     #[allow(unsafe_code)]
     pub fn front(window: HWND, pid: u32) -> Option<(String, Source)> {
@@ -374,8 +372,7 @@ mod native {
         unsafe { file.Load(&HSTRING::from(link.as_os_str()), STGM_READ) }.ok()?;
         let mut buffer = [0u16; 1024];
         unsafe { shell.GetPath(&mut buffer, std::ptr::null_mut(), 0) }.ok()?;
-        let end = buffer.iter().position(|one| *one == 0).unwrap_or(buffer.len());
-        let path = PathBuf::from(String::from_utf16_lossy(&buffer[..end]));
+        let path = PathBuf::from(until_nul(&buffer));
         path.is_file().then_some(path)
     }
     fn started(name: &str) -> Option<Source> {
@@ -412,7 +409,7 @@ mod native {
     }
 }
 #[cfg(windows)]
-pub(crate) use native::{find, front};
+pub(crate) use native::{find, front, until_nul};
 #[cfg(test)]
 mod tests {
     use super::{best_logo, hosted, manifest_app, named, resource};
