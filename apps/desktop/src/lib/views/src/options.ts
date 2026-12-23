@@ -1,6 +1,7 @@
 import {
   type Base,
   type Context,
+  held,
   idNumber,
   idText,
   inBase,
@@ -9,7 +10,7 @@ import {
   type Value,
 } from '@orden/bases'
 import type { RowChange } from '../../rows/src/api'
-import { bare } from './columns'
+import { bare, optionWritten } from './columns'
 
 function wordsIn(value: Value | undefined): string[] {
   if (typeof value === 'string') return value.trim() ? [value.trim()] : []
@@ -32,18 +33,20 @@ export function valuesOf(rows: readonly Row[], property: string, most = 50): str
 const TONES = ['1', '2', '3', '4', '5', '6']
 export const optionsFor = (values: readonly string[]): SelectOption[] =>
   values.map((value, at) => ({ value, tone: TONES[at % TONES.length] ?? '1' }))
-function replacedIn(row: Row, property: string, from: string, to: string | null): RowChange | null {
+function replacedIn(base: Base, row: Row, property: string, from: string, to: string | null): RowChange | null {
   const key = bare(property)
-  const value = row.note[key]
-  const says = (one: Value | undefined) => wordsIn(one).includes(from)
-  if (!Array.isArray(value)) return says(value) ? { note: { [key]: to } } : null
-  if (!value.some(says)) return null
+  const value = held(row.note, key)
+  const says = (words: string) => (one: Value | undefined) => wordsIn(one).includes(words)
+  const was = says(from)
+  if (value === undefined || !(Array.isArray(value) ? value.some(was) : was(value))) return null
   if (to === null) {
-    const kept = value.filter((one) => !says(one))
+    const kept = Array.isArray(value) ? value.filter((one) => !was(one)) : []
     return { note: { [key]: kept.length ? kept : null } }
   }
-  const next = value.map((one) => (says(one) ? to : one))
-  return { note: { [key]: next.filter((one, at) => one !== to || next.indexOf(to) === at) } }
+  const said = (one: Value) => (was(one) ? optionWritten(base, property, one, [row], to) : one)
+  if (!Array.isArray(value)) return { note: { [key]: said(value) } }
+  const next = value.map(said)
+  return { note: { [key]: next.filter((one, at) => !says(to)(one) || next.findIndex(says(to)) === at) } }
 }
 export function replacedInBase(
   base: Base,
@@ -55,7 +58,7 @@ export function replacedInBase(
 ): { row: Row; change: RowChange }[] {
   return rows.flatMap((row) => {
     if (!inBase(base, row, context)) return []
-    const change = replacedIn(row, property, from, to)
+    const change = replacedIn(base, row, property, from, to)
     return change ? [{ row, change }] : []
   })
 }
