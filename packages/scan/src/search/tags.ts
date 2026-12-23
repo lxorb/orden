@@ -125,7 +125,10 @@ function readItems(body: string, from: number, front: FrontMatterBlock, out: Tag
   }
 }
 const blankedComments = (text: string): string =>
-  text.replace(/(^|\s)(#\s.*)$/gm, (_, gap: string, comment: string) => `${gap}${' '.repeat(comment.length)}`)
+  text.replace(
+    /(^|\s)(#(?:[^\S\r\n].*)?)$/gm,
+    (_, gap: string, comment: string) => `${gap}${' '.repeat(comment.length)}`,
+  )
 function readValues(from: number, text: string, out: TagUse[]) {
   for (const found of text.matchAll(VALUE)) {
     const [whole] = found

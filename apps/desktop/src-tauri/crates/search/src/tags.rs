@@ -28,10 +28,13 @@ fn read_front(body: &str, block: &front_matter::Block, found: &mut Vec<String>) 
     }
 }
 fn without_comment(line: &str) -> &str {
-    line.match_indices("# ")
-        .filter_map(|(at, _)| line.get(..at))
-        .find(|before| before.chars().next_back().is_none_or(char::is_whitespace))
-        .unwrap_or(line)
+    line.match_indices('#')
+        .filter_map(|(at, _)| line.split_at_checked(at))
+        .find(|(before, mark)| {
+            before.chars().next_back().is_none_or(char::is_whitespace)
+                && mark.chars().nth(1).is_none_or(char::is_whitespace)
+        })
+        .map_or(line, |(before, _)| before)
 }
 fn read_items(under: &str, found: &mut Vec<String>) {
     for line in under.lines().map(str::trim_start) {
@@ -230,7 +233,7 @@ mod tests {
         assert_eq!(tags_in("---\ntags:\n  - a\n\n  - b\n---\n"), vec!["#a", "#b"]);
         assert_eq!(tags_in("---\ntags:\n  - a\n  # c\n  - b\nother: x\n---\n"), vec!["#a", "#b"]);
         assert_eq!(tags_in("---\r\ntags:\r\n  - a\r\n\r\n  - b\r\n---\r\n"), vec!["#a", "#b"]);
-        let note = "---\ntags: [\n  work, # mine\n  # a comment\n  \"b\",\n]\nz: 1\n---\nrest\n";
+        let note = "---\ntags: [\n  work, # mine\n  # a comment\n  #\tnone\n  \"b\", #\n]\nz: 1\n---\nrest\n";
         assert_eq!(tags_in(note), vec!["#work", "#b"]);
         assert_eq!(tags_in("---\ntags: [a\nz: b\n---\n"), vec!["#a"]);
         assert_eq!(tags_in("---\ntitle: \"a\ntags: b\"\ntag: c\n---\n"), vec!["#c"]);
