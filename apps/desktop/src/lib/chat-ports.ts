@@ -55,7 +55,6 @@ if (__AI__)
     heard: (id, patience, signal) => agentsApi().then(({ asking }) => asking.heard(id, patience, signal)),
     asked: (on) => agentsApi().then(({ asking }) => asking.onAsked(on)),
     gone: (id, signal) => agentsApi().then(({ asking }) => asking.gone(id, signal)),
-    hear: (on) => import('./automation/src/api').then(({ hearAgents }) => hearAgents(on)),
   })
 if (__AI__)
   providePort('agents.marks', {

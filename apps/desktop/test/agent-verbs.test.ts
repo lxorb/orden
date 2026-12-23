@@ -1,18 +1,11 @@
 import { tokenOf, withLook } from './look'
-import {
-  type AgentHeard,
-  type AgentTool,
-  providePort,
-  type Reach,
-  runAgentVerb,
-  type WebLent,
-  webPages,
-} from '@orden/contracts'
+import { type AgentTool, providePort, type Reach, runAgentVerb, type WebLent, webPages } from '@orden/contracts'
 import { bodyFor } from '@orden/markdown/note-name'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { AGENT_WINDOW_VERBS } from '../src/lib/agent-protocol/src/api'
 import TOOL_TABLE from '../src/lib/agent-protocol/src/tools.json'
 import { answerThreadSpaces, type Caller, callerOf, READER } from '../src/lib/automation/src/api'
+import { tellAgents } from '../src/lib/automation/test/fakes'
 import { type FileOp, FileOps, keeping, type Kind } from '../src/lib/file-ops/src/api'
 import { freshAnswer, memoryStorage } from './disk'
 
@@ -330,7 +323,7 @@ vi.mock('../src/lib/agent-docs/src/api', async (original) => ({
   ...(await original<typeof import('../src/lib/agent-docs/src/api')>()),
   agentDocs: () => Promise.resolve({ notes: docs }),
 }))
-const heard: ((event: AgentHeard) => void)[] = []
+vi.mock('../src/lib/automation/src/agent-events', () => import('../src/lib/automation/test/fakes'))
 providePort('agents.reader', {
   knows: () => Promise.resolve(false),
   waiting: () => Promise.resolve(0),
@@ -339,10 +332,6 @@ providePort('agents.reader', {
   heard: () => Promise.resolve(null),
   asked: () => Promise.resolve(() => undefined),
   gone: () => Promise.resolve(),
-  hear: (on) => {
-    heard.push(on)
-    return Promise.resolve(() => undefined)
-  },
 })
 const shownDialogs = vi.hoisted(() => [] as string[])
 vi.mock('@tauri-apps/plugin-dialog', () => ({
@@ -1236,7 +1225,7 @@ describe('what an agent draws or reads besides', () => {
     shell.hangs = true
     const going = code('run_terminal', { command: 'git status', timeout_ms: 600_000 })
     await vi.waitFor(() => expect(asked.some((one) => one.command === 'pty_write')).toBe(true))
-    for (const on of heard) on({ kind: 'stopped', agent: null })
+    tellAgents({ kind: 'stopped', closed: false })
     expect(await going).toBe('stopped')
     expect(asked.filter((one) => one.command === 'pty_kill')).toHaveLength(1)
   })
@@ -1649,7 +1638,7 @@ describe('a base', () => {
     expect(files.get('/s/Home/Soup.md')).toBe('---\ndone: true\n---\n# Soup\n\n- [ ] Buy milk\n')
     docs.changeNote.mockClear()
     docs.changeNote.mockImplementationOnce(async (_agent, at) => {
-      for (const on of heard) on({ kind: 'paused', agent: 'claude-code' })
+      tellAgents({ kind: 'paused', agent: 'claude-code' })
       return { path: at.path, rev: 'r2', edits: 1, lines: [] }
     })
     expect(await call('edit_rows', change)).toMatchObject({

@@ -1,5 +1,5 @@
-import { type AgentHeard, providePort } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
+import { hearAgents, tellAgents } from '../../automation/test/fakes'
 import {
   answerOf,
   type Call,
@@ -18,6 +18,7 @@ import {
   writerOf,
 } from '../src/api'
 
+vi.mock('../../automation/src/agent-events', () => import('../../automation/test/fakes'))
 const READER = { agent: null }
 function agent(scopes: string[], mode: 'unsupervised' | 'confirm' | 'autonomous' = 'confirm') {
   return {
@@ -100,27 +101,14 @@ describe('a table of verbs', () => {
 })
 describe('a call the reader can stop', () => {
   test('does not begin while the stop cannot be heard', async () => {
+    hearAgents.mockRejectedValueOnce(new Error('not heard'))
     const run = vi.fn(() => Promise.resolve(null))
-    await expect(untilStopped(call({}, agent([])), run)).rejects.toThrow('the agents are not running')
+    await expect(untilStopped(call({}, agent([])), run)).rejects.toThrow('not heard')
     expect(run).not.toHaveBeenCalled()
   })
 })
 describe('a chat ending its thread', () => {
   test('ends the calls of that thread, never those of another thread or of no thread', async () => {
-    const hearers: ((heard: AgentHeard) => void)[] = []
-    const unprovide = providePort('agents.reader', {
-      knows: () => Promise.resolve(false),
-      waiting: () => Promise.resolve(0),
-      ask: () => Promise.resolve(''),
-      answer: () => undefined,
-      heard: () => Promise.resolve(null),
-      asked: () => Promise.resolve(() => undefined),
-      gone: () => Promise.resolve(),
-      hear: (on) => {
-        hearers.push(on)
-        return Promise.resolve(() => undefined)
-      },
-    })
     const calls: Call[] = [
       { verb: 'run_terminal', args: {}, caller: { ...agent([]), thread: 'thread-t' } },
       { verb: 'run_terminal', args: {}, caller: { ...agent([]), thread: 'thread-u' } },
@@ -139,12 +127,11 @@ describe('a chat ending its thread', () => {
     )
     const aborted = () => signals.map((one) => one.aborted)
     await vi.waitFor(() => expect(aborted()).toEqual([false, false, false]))
-    for (const hear of hearers) hear({ kind: 'ended', agent: 'claude', thread: 'thread-t' })
+    tellAgents({ kind: 'ended', thread: 'thread-t' })
     expect(aborted()).toEqual([true, false, false])
     end()
     await Promise.all(running)
-    for (const hear of hearers) hear({ kind: 'stopped' })
+    tellAgents({ kind: 'stopped', closed: false })
     expect(aborted()).toEqual([true, false, false])
-    unprovide()
   })
 })
