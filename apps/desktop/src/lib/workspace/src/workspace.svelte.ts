@@ -913,6 +913,7 @@ class Workspace {
     if (!draft.dirty || draft.path === null) return
     try {
       await readText(draft.path)
+      if (!this.closed.stack.includes(owed)) return
       const [tab] = await this.tabsAlong([draft], this.panes.focusedId, false)
       if (!tab) return
       const now = (one: ClosedTab) => (one === owed ? { ...one, draft: this.draftOf(tab) } : one)

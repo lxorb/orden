@@ -24,7 +24,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       held.reached = true
       await held.gate
     }
-    if (held.stuck !== null && JSON.stringify(args ?? {}).includes(held.stuck)) await new Promise(() => undefined)
+    if (held.stuck !== null && JSON.stringify(args ?? {}).includes(held.stuck)) await held.gate
     if (command === 'list_spaces') {
       return [
         { name: 'One', path: '/spaces/One' },
@@ -203,12 +203,32 @@ describe('a persist while the session is coming back', () => {
     freshRound()
     held.stopAt = -1
     held.stuck = 'closed.md'
+    held.gate = new Promise(() => undefined)
     const workspace = await newWindow()
     await workspace.restore()
     expect(await allIn(workspace)).toContain(DRAFT)
     expect(kept(CLOSED)).toBe(true)
     held.stuck = null
     await goodLaunch()
+  })
+  test('words deleted from a reopened note stay deleted when the disk answers late for its closed tab', async () => {
+    freshRound()
+    held.stopAt = -1
+    held.stuck = 'closed.md'
+    let answer: () => void = () => undefined
+    held.gate = new Promise((go) => (answer = go))
+    const workspace = await newWindow()
+    await workspace.restore()
+    held.stuck = null
+    await workspace.reopenClosed()
+    const note = workspace.active!.note
+    expect(note.latest).toContain(CLOSED)
+    await workspace.writesSettled()
+    note.replace('base\nBETTER\n', true)
+    await workspace.writesSettled()
+    answer()
+    await allIn(workspace)
+    expect([note.latest, d.files.get(`${ONE}/closed.md`)]).toEqual(['base\nBETTER\n', 'base\nBETTER\n'])
   })
   test('a launch that fails keeps what it read for the next', async () => {
     freshRound()
@@ -230,7 +250,7 @@ describe('a persist while the session is coming back', () => {
     held.stopOn = 'read_note'
     const workspace = await newWindow()
     const restoring = workspace.restore()
-    await vi.waitFor(() => expect(workspace.tree).toBeTruthy(), { timeout: 5000 })
+    await vi.waitFor(() => expect(workspace.tree && held.reached).toBe(true), { timeout: 5000 })
     await workspace.open(`${ONE}/gap.md`)
     workspace.persist()
     const written = session()
