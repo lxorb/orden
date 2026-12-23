@@ -278,7 +278,7 @@ export class InternalFolder {
         spare = [...had, ...this.loose]
         this.loose.clear()
         this.channel?.post({ gen: this.gen, changes })
-        this.tell(changes)
+        this.untold.push(...changes)
       }
       return done
     }
