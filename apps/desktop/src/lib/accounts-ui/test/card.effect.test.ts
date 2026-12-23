@@ -2,18 +2,17 @@ import { expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 
 const loading = vi.hoisted(() => ({ asked: 0, drawn: 0 }))
-vi.mock('./ProfileCard.svelte', () => ({
-  get default() {
+vi.mock('svelte', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('svelte')>()),
+  mount: () => {
     loading.asked += 1
-    if (loading.asked <= 2) throw new Error('the chunk did not come')
-    return () => {
-      loading.drawn += 1
-      return {}
-    }
+    if (loading.asked <= 2) throw new Error('the card did not come')
+    loading.drawn += 1
+    return {}
   },
 }))
-const { card, showProfile } = await import('./card.svelte')
-test('a profile whose code did not come is drawn once by the next press, and never twice', async () => {
+const { card, showProfile } = await import('../src/api')
+test('a profile whose card did not come is drawn once by the next press, and never twice', async () => {
   showProfile('ada', document.body)
   await vi.waitFor(() => expect(loading.asked).toBe(2), 5000)
   await settle()
