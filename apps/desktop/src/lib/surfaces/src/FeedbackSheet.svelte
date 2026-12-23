@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { dropOver, closeOnBack, Cross, overlays } from '../../ui-kit/src/api'
+  import { Cross, dropOver, layer } from '../../ui-kit/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { cubicOut } from 'svelte/easing'
   import { MOST_PICTURES, type Picture, picturesAmong, pictureOf, feedback } from '../../feedback/src/api'
@@ -15,17 +15,16 @@
   let pictureError = $state<string | null>(null)
   let looking = $state(false)
   const received = $derived(feedback.received)
-  $effect(() => (feedback.open ? overlays.show(() => feedback.close()) : undefined))
-  $effect(() => closeOnBack(feedback.open, () => feedback.close()))
+  $effect(() => layer(feedback.open, () => feedback.close()))
   $effect(() => {
-    if (!feedback.open) return
+    if (feedback.open) looking = false
+  })
+  function clear() {
     text = ''
     pictures = []
-    sending = false
     error = null
     pictureError = null
-    looking = false
-  })
+  }
   const day = (at: number) =>
     new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
   async function send() {
@@ -37,6 +36,7 @@
         text,
         pictures.map((one) => one.dataUrl),
       )
+      clear()
     } catch (thrown) {
       error = thrown instanceof Error ? thrown.message : String(thrown)
     } finally {
@@ -218,7 +218,14 @@
           {#if feedback.past.length}
             <button type="button" class="see" onclick={() => (looking = true)}>See past requests</button>
           {/if}
-          <button type="button" class="orden-button is-quiet" onclick={() => feedback.close()}>Cancel</button>
+          <button
+            type="button"
+            class="orden-button is-quiet"
+            onclick={() => {
+              clear()
+              feedback.close()
+            }}>Cancel</button
+          >
           <button type="submit" class="orden-button" disabled={!text.trim() || sending}> Send </button>
         </div>
       </form>
