@@ -72,6 +72,11 @@ describe('how far a pane may split', () => {
     expect(canSplit(beside(), 'a', 'column', { width: 400, height: 430 })).toBe(false)
     expect(canSplit(one(), 'nowhere', 'row', WIDE)).toBe(false)
   })
+  test('into two in a window of any size', () => {
+    for (const along of ['row', 'column'] as const) {
+      expect(canSplit(one(), 'a', along, { width: 300, height: 200 })).toBe(true)
+    }
+  })
   test('not held back by a pane elsewhere that was made narrow by hand', () => {
     const [row] = splitsIn(split(beside(), 'a', 'column', 'c'))
     if (!row) throw new Error('no split')

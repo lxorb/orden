@@ -43,6 +43,7 @@ export function joined(id: string, along: Along, parts: readonly Part[]): Frame 
   return { kind: 'split', id, along, parts: flat.map(({ share, frame }) => ({ share: share / whole, frame })) }
 }
 export function canSplit(frame: Frame, id: string, along: Along, room: Room): boolean {
+  if (frame.kind === 'pane') return frame.id === id
   const length = LENGTH[along]
   const now = new Map(placesIn(frame, room).map((one) => [one.pane.id, one[length]]))
   if (!now.has(id)) return false
