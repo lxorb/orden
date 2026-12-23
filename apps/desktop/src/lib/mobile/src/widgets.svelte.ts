@@ -1,5 +1,5 @@
 import { shownWords } from '@orden/markdown/escapes'
-import { shownName, insideSpace, afterQuiet, method, wordSaid } from '../../platform/src/api'
+import { shownName, insideSpace, afterQuiet, telling } from '../../platform/src/api'
 import { todos } from '../../tasks-model/src/api'
 import { type Entry, workspace } from '../../workspace/src/api'
 import { isTile } from '../../space-kept/src/api'
@@ -57,10 +57,8 @@ function widgetState(today: TodayRow[]): WidgetState {
   }
 }
 export function watchWidgets(): () => void {
-  const push = method('widgets')
-  if (!push) return () => undefined
-  let last = ''
-  let gone = false
+  const tell = telling('widgets')
+  if (!tell) return () => undefined
   let today = $state.raw<TodayRow[]>([])
   const read = async () => {
     if (__ORDEN_APP__ !== 'orden') return
@@ -76,17 +74,9 @@ export function watchWidgets(): () => void {
       if (!workspace.protection.seen || held < 0) return
       reread()
     })
-    $effect(() => {
-      const said = JSON.stringify(widgetState(today))
-      if (said === last) return
-      last = said
-      void wordSaid().then((word) => {
-        if (!gone && said === last) push(word, said)
-      })
-    })
+    $effect(() => tell(widgetState(today)))
   })
   return () => {
-    gone = true
     reread.cancel()
     stop()
   }

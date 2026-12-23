@@ -118,3 +118,20 @@ test('a method handed out of the bridge is still called on the bridge', async ()
   const { method } = await import('./mobile-bridge')
   expect(method('insets')?.()).toBe('{}')
 })
+test('a state told before the word is said reaches the phone with the word, the last one only and once', async () => {
+  const told: string[][] = []
+  vi.stubGlobal('__ORDEN_SYSTEM__', {
+    askForTheFrame: () => undefined,
+    widgets: (...said: string[]) => told.push(said),
+  })
+  const { telling } = await import('./mobile-bridge')
+  const tell = telling('widgets')
+  for (const state of [1, 2, 2]) tell?.(state)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(told).toEqual([])
+  say('the word')
+  await vi.advanceTimersByTimeAsync(0)
+  tell?.(2)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(told).toEqual([['the word', '2']])
+})

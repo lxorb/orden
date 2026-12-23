@@ -84,6 +84,19 @@ export function wordSaid(): Promise<string> {
   void frameWord()
   return spoken
 }
+export function telling(name: 'widgets' | 'pushQuiet' | 'trackState'): ((state: unknown) => void) | undefined {
+  const tell = method(name)
+  let last = ''
+  return (
+    tell &&
+    ((state) => {
+      const said = JSON.stringify(state)
+      if (said === last) return
+      last = said
+      void wordSaid().then((word) => said === last && tell(word, said))
+    })
+  )
+}
 export class NoWord extends Error {
   override readonly name = 'NoWord'
   override readonly message = 'the phone app is still starting; try again in a moment'

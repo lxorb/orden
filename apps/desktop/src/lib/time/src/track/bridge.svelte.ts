@@ -1,4 +1,14 @@
-import { answer, method, whenBack, wordSaid } from '../../../platform/src/api'
+import {
+  answer,
+  isNumber,
+  isRecord,
+  isString,
+  method,
+  parsed,
+  telling,
+  whenBack,
+  wordSaid,
+} from '../../../platform/src/api'
 import { tintOf } from '../look'
 import type { Activity, Span } from '../records'
 import { time } from '../time.svelte'
@@ -35,49 +45,32 @@ export function trackSeen(
   }
 }
 export function trackAsks(json: string): TrackAsk[] {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(json)
-  } catch {
-    return []
-  }
-  if (!Array.isArray(parsed)) return []
-  const asks: TrackAsk[] = []
-  for (const one of parsed as unknown[]) {
-    if (typeof one !== 'object' || one === null) continue
-    const held = one as Record<string, unknown>
-    const at = typeof held.at === 'number' && Number.isFinite(held.at) && held.at > 0 ? held.at : null
-    if (at === null) continue
-    if (held.do === 'stop') asks.push({ do: 'stop', at })
-    else if (held.do === 'start' && typeof held.id === 'string' && held.id) asks.push({ do: 'start', id: held.id, at })
-  }
-  return asks.sort((one, other) => one.at - other.at)
+  const said = parsed(json)
+  return (Array.isArray(said) ? said : [])
+    .flatMap((one: unknown): TrackAsk[] => {
+      if (!isRecord(one) || !isNumber(one.at) || one.at <= 0) return []
+      if (one.do === 'stop') return [{ do: 'stop', at: one.at }]
+      return one.do === 'start' && isString(one.id) && one.id ? [{ do: 'start', id: one.id, at: one.at }] : []
+    })
+    .sort((one, other) => one.at - other.at)
 }
 export function runAsks(
   asks: readonly TrackAsk[],
   timer: { start(id: string, at: number): unknown; stop(at: number): void },
   now = Date.now(),
-): number {
-  let run = 0
+): void {
   for (const ask of asks) {
     const at = Math.min(ask.at, now)
     if (ask.do === 'stop') timer.stop(at)
     else timer.start(ask.id, at)
-    run += 1
   }
-  return run
 }
 export function watchTrack(): () => void {
-  const push = method('trackState')
+  const tell = telling('trackState')
   const take = method('trackTaken')
-  if (!push || !take) return () => undefined
-  let last = ''
-  let gone = false
+  if (!tell || !take) return () => undefined
   const taken = () => {
-    if (!time.ready) return
-    void wordSaid().then((word) => {
-      if (!gone) runAsks(trackAsks(take(word)), time)
-    })
+    if (time.ready) void wordSaid().then((word) => runAsks(trackAsks(take(word)), time))
   }
   answer('__ordenTrack', taken)
   const stopBack = whenBack(taken)
@@ -86,19 +79,10 @@ export function watchTrack(): () => void {
       if (time.ready) taken()
     })
     $effect(() => {
-      if (!time.ready) return
-      const said = JSON.stringify(
-        trackSeen(time.running[0] ?? null, time.activities, time.lastUsed()?.id ?? null, tintOf),
-      )
-      if (said === last) return
-      last = said
-      void wordSaid().then((word) => {
-        if (!gone && said === last) push(word, said)
-      })
+      if (time.ready) tell(trackSeen(time.running[0] ?? null, time.activities, time.lastUsed()?.id ?? null, tintOf))
     })
   })
   return () => {
-    gone = true
     answer('__ordenTrack', undefined)
     stopBack()
     stop()

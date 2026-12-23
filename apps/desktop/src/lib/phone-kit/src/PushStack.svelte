@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte'
   import { dur } from '../../platform/src/api'
   import { atBackEdge } from '../../ui-kit/src/api'
-  import { claims, easeOut, goesBack, keepsTouch, PUSH_MS, settleMs, UNDER_SHIFT } from './push'
+  import { claims, goesBack, keepsTouch, PUSH_MS, pushed, settleMs, UNDER_SHIFT } from './push'
 
   const {
     shown,
@@ -31,13 +31,6 @@
   })
   const side = $derived(host && getComputedStyle(host).direction === 'rtl' ? -1 : 1)
   const covered = $derived(dragged === null ? (shown === null ? 0 : 1) : 1 - dragged / Math.max(1, wide))
-  function pushed(_node: Element) {
-    return {
-      duration: dur(swiped ? 0 : PUSH_MS),
-      easing: easeOut,
-      css: (_t: number, u: number) => `transform: translateX(${u * 100 * side}%)`,
-    }
-  }
   function follows(node: HTMLElement) {
     let startX = 0
     let startY = 0
@@ -132,7 +125,7 @@
       class:rtl={side === -1}
       style:transform={dragged === null ? undefined : `translateX(${dragged * side}px)`}
       style:transition-duration={settle ? `${settle}ms` : undefined}
-      transition:pushed
+      transition:pushed={{ ms: swiped ? 0 : PUSH_MS }}
       use:follows
       data-push-over
       data-pushed={name || undefined}

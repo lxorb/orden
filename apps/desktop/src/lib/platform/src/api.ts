@@ -196,6 +196,7 @@ export {
   NoWord,
   onTheActivity,
   printsOut,
+  telling,
   wordSaid,
 } from './mobile-bridge'
 export type { Handed } from './mobile-bridge'

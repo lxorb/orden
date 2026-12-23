@@ -7,7 +7,7 @@
   import type { Tab } from '../../documents/src/api'
   import { workspace, writeNew } from '../../workspace/src/api'
   import { tabsAway } from './swipe'
-  import { easeOut, PUSH_MS } from '../../phone-kit/src/api'
+  import { pushed } from '../../phone-kit/src/api'
 
   const { onclose }: { onclose: () => void } = $props()
   const PLUS_MARK = 'M12 5v14M5 12h14'
@@ -53,14 +53,6 @@
   }
   function keyed(event: KeyboardEvent) {
     if (event.key === 'Escape') onclose()
-  }
-  function pushed(node: HTMLElement) {
-    const side = getComputedStyle(node).direction === 'rtl' ? -1 : 1
-    return {
-      duration: dur(PUSH_MS),
-      easing: easeOut,
-      css: (_t: number, u: number) => `transform: translateX(${u * 100 * side}%)`,
-    }
   }
   function preview(tab: Tab): string | null {
     return TAB_KINDS[tab.kind].editor ? tab.doc.trimStart().slice(0, PREVIEW) : null

@@ -62,7 +62,7 @@ describe('what the phone asked of the timer while the page was away', () => {
       start: (id: string, at: number) => done.push(`start ${id} ${String(at)}`),
       stop: (at: number) => void done.push(`stop ${String(at)}`),
     }
-    const run = runAsks(
+    runAsks(
       [
         { do: 'stop', at: 200 },
         { do: 'start', id: 'work', at: 9_000 },
@@ -70,7 +70,6 @@ describe('what the phone asked of the timer while the page was away', () => {
       timer,
       1_000,
     )
-    expect(run).toBe(2)
     expect(done).toEqual(['stop 200', 'start work 1000'])
   })
 })

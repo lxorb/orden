@@ -1,3 +1,5 @@
+import { dur } from '../../platform/src/api'
+
 export const PUSH_MS = 210
 export const UNDER_SHIFT = 0.25
 const SETTLE_MIN = 200
@@ -22,6 +24,14 @@ export function bezier(x1: number, y1: number, x2: number, y2: number): (x: numb
   }
 }
 export const easeOut = bezier(0.22, 1, 0.36, 1)
+export function pushed(node: Element, { ms = PUSH_MS }: { ms?: number } = {}) {
+  const side = getComputedStyle(node).direction === 'rtl' ? -1 : 1
+  return {
+    duration: dur(ms),
+    easing: easeOut,
+    css: (_t: number, u: number) => `transform: translateX(${u * 100 * side}%)`,
+  }
+}
 export function goesBack(offset: number, width: number, velocity: number): boolean {
   if (Math.abs(velocity) >= FLICK) return velocity > 0
   return offset >= width / 2
