@@ -50,17 +50,11 @@ pub fn reachable(
     asked: &str,
     op: FilesOp,
 ) -> Result<PathBuf, Answer> {
-    let asked = Files {
-        op,
-        path: asked.to_owned(),
-        to: None,
-        content: None,
-        base64: false,
-        glob: None,
-        text: None,
-        since: None,
-    };
-    allowed(app, caller, &asked).map(|(path, _)| path)
+    allowed(app, caller, &only(op, asked.to_owned())).map(|(path, _)| path)
+}
+fn only(op: FilesOp, path: String) -> Files {
+    let (to, content, base64, glob, text, since) = (None, None, false, None, None, None);
+    Files { op, path, to, content, base64, glob, text, since }
 }
 fn allowed(
     app: &AppHandle,
@@ -723,16 +717,7 @@ mod tests {
         (dir, root)
     }
     fn files(op: FilesOp, path: &Path) -> Files {
-        Files {
-            op,
-            path: path.display().to_string(),
-            to: None,
-            content: None,
-            base64: false,
-            glob: None,
-            text: None,
-            since: None,
-        }
+        super::only(op, path.display().to_string())
     }
     #[test]
     fn a_file_is_written_read_moved_copied_and_deleted() {
