@@ -444,7 +444,7 @@ function crateDisk(folder: string): WorkDisk {
   }
   const holding = async (rel: string, over: string | null) => {
     const there = await lookThrough(crate, at(rel))
-    if (contentsOf(there) !== over) throw new ChangedSince(rel)
+    if ((await contentsOf(there, sha256)) !== over) throw new ChangedSince(rel)
     return wasOf(there)
   }
   return {
