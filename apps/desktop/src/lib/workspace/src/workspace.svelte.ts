@@ -910,7 +910,7 @@ class Workspace {
       this.arriving = null
     }
     for (const tab of this.tabs) tab.reading = false
-    if (state.sets !== undefined) void startup.turn('doors').then(sets)
+    if (state.sets !== undefined) unawaited(startup.turn('doors').then(sets))
     this.onePane()
     await this.leaveArchived()
     for (const one of this.closed.stack) unawaited(this.closedWritten(one))
@@ -1719,7 +1719,7 @@ class Workspace {
     return tab.id
   }
   async openPdf(asked: string, page: number | null = null, how: OpenHow = {}) {
-    void surfaceLoad('pages').catch(() => undefined)
+    unawaited(surfaceLoad('pages').catch(() => undefined))
     const path = this.spelled(asked)
     const held = isPagesTarget(path) ? path : await this.heldBy(path)
     if (held) {
@@ -1893,7 +1893,7 @@ class Workspace {
     if (isDesktop) {
       const { sites } = services()
       if (await sites.heldElsewhere(path)) {
-        if (how.activate !== false) void sites.showElsewhere(path)
+        if (how.activate !== false) unawaited(sites.showElsewhere(path))
         return
       }
     }
@@ -2268,10 +2268,12 @@ class Workspace {
     unawaited(this.settleOrder())
     acrossNow()?.listed()
     mark('tree read')
-    void startup.turn('index').then(() =>
-      askCase(
-        root,
-        this.files.map((one) => one.path),
+    unawaited(
+      startup.turn('index').then(() =>
+        askCase(
+          root,
+          this.files.map((one) => one.path),
+        ),
       ),
     )
     this.picked.keepOnly((path) => !!this.entryAt(path))
@@ -2280,29 +2282,37 @@ class Workspace {
     arriving.prune((path) => !!this.entryAt(path))
     if (!samePath(links.rootOf(), root)) {
       unawaited(links.build(root))
-      void startup.turn('index').then(() =>
-        Promise.all([import('./setext'), import('./titles-moved')]).then(async ([{ dropSetext }, { moveTitles }]) => {
-          const signedIn = () => !!account.signIn
-          await dropSetext(this, root, signedIn).catch((error: unknown) => {
-            log('error', `setext headings in ${root} not rewritten - ${String(error)}`)
-          })
-          await moveTitles(this, root, signedIn).catch((error: unknown) => {
-            log('error', `titles in ${root} not moved out of the text - ${String(error)}`)
-          })
-        }, unfetched),
+      unawaited(
+        startup.turn('index').then(() =>
+          Promise.all([import('./setext'), import('./titles-moved')]).then(async ([{ dropSetext }, { moveTitles }]) => {
+            const signedIn = () => !!account.signIn
+            await dropSetext(this, root, signedIn).catch((error: unknown) => {
+              log('error', `setext headings in ${root} not rewritten - ${String(error)}`)
+            })
+            await moveTitles(this, root, signedIn).catch((error: unknown) => {
+              log('error', `titles in ${root} not moved out of the text - ${String(error)}`)
+            })
+          }, unfetched),
+        ),
       )
-      void Promise.all([import('./own-keys-moved'), account.looked]).then(
-        ([{ moveOwnKeysSoon }]) => moveOwnKeysSoon(root, this, !!account.signIn),
-        unfetched,
+      unawaited(
+        Promise.all([import('./own-keys-moved'), account.looked]).then(
+          ([{ moveOwnKeysSoon }]) => moveOwnKeysSoon(root, this, !!account.signIn),
+          unfetched,
+        ),
       )
       if (protection.any) void account.looked.then(() => notesOnly(root), unfetched)
-      void Promise.all([import('./pictures-owed'), account.looked]).then(([{ carryOwed }]) => carryOwed(), unfetched)
-      void Promise.all([import('./pictures-mended'), account.looked]).then(([{ mendPictures, mendWhenArrived }]) => {
-        mendWhenArrived(this)
-        return mendPictures(this, root).catch(unfetched)
-      }, unfetched)
-      void services().warmSearch(root).catch(unfetched)
-      void services().readPapers(root, this.files, this.tree).catch(unfetched)
+      unawaited(
+        Promise.all([import('./pictures-owed'), account.looked]).then(([{ carryOwed }]) => carryOwed(), unfetched),
+      )
+      unawaited(
+        Promise.all([import('./pictures-mended'), account.looked]).then(([{ mendPictures, mendWhenArrived }]) => {
+          mendWhenArrived(this)
+          return mendPictures(this, root).catch(unfetched)
+        }, unfetched),
+      )
+      unawaited(services().warmSearch(root).catch(unfetched))
+      unawaited(services().readPapers(root, this.files, this.tree).catch(unfetched))
     } else unawaited(links.seeVault(root))
   }
   async settleOrder(heard = false) {

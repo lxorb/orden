@@ -85,7 +85,7 @@ export function carryOwed(): Promise<void> {
 }
 function kept(one: Owed): Promise<boolean> {
   hold(one)
-  void carryOwed()
+  unawaited(carryOwed())
   return write((store) => store.put(one))
 }
 export async function owe(one: Owed): Promise<boolean> {

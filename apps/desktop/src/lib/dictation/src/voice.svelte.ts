@@ -1,6 +1,6 @@
 import { account } from '../../accounts/src/api'
 import { message } from '../../ui-kit/src/api'
-import { sayNotice } from '@orden/contracts'
+import { sayNotice, unawaited } from '@orden/contracts'
 import { engines, showsDictateButton as offersButton } from './engines.svelte'
 import type { Hooks, Kept, Listening } from './listening'
 import type { Field } from './spot'
@@ -74,7 +74,7 @@ class Voice {
       }
       this.running = running
       this.state = 'listening'
-      if (this.finishAsked()) void this.finish()
+      if (this.finishAsked()) unawaited(this.finish())
     } catch (error) {
       if (this.session === session) this.reset()
       this.say(owner, message(error, 'That microphone could not be opened.'))

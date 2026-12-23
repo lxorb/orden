@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import type { ChatRow } from '@orden/chats/wire'
 import type { ChatPlace, ChatPlaces } from '@orden/contracts'
 import { inFront, samePath, within } from '../../platform/src/api'
@@ -83,7 +84,7 @@ export class Pointed {
     for (const chat of went) this.gone.add(chat)
     for (const chat of found.keys()) this.gone.delete(chat)
     this.places = found
-    if (went.length) void this.rows.refresh()
+    if (went.length) unawaited(this.rows.refresh())
     if ([...found.keys()].some((chat) => !this.rows.row(chat))) await this.rows.refresh()
     this.rows.draw()
   }
@@ -111,7 +112,7 @@ export class Pointed {
     const row = chat ? this.rows.row(chat) : null
     const root = to ? this.where.rootHolding(to) : null
     const carried = before !== undefined && row !== null && root !== null && this.where.remoteOf(root) !== row.space
-    if ((before !== undefined && !chat) || (chat && !row) || carried) void this.rows.refresh()
+    if ((before !== undefined && !chat) || (chat && !row) || carried) unawaited(this.rows.refresh())
     if (chat && to && root) {
       const place = { root, path: to }
       const held = this.places.get(chat)

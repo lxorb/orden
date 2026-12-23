@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { internal, invoke, isNative, mark } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
@@ -18,7 +19,7 @@ class Warm {
     this.root = root
     this.held = null
     await startup.turn('search')
-    void this.hearing().catch(() => undefined)
+    unawaited(this.hearing().catch(() => undefined))
     if (this.root !== root) return
     if (!isNative) {
       await warmSpace(root, (warmth) => {

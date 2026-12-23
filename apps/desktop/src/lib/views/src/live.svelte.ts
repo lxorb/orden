@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { answer as answered, type Answer, type Base, cellValue, type Context, type Row, type View } from '@orden/bases'
 import { guardedAt, rows as store } from '../../rows/src/api'
 import { whenQuiet } from '../../platform/src/api'
@@ -171,7 +172,7 @@ export class LiveView {
     try {
       return await written
     } finally {
-      if (--this.changing === 0) void this.reload()
+      if (--this.changing === 0) unawaited(this.reload())
     }
   }
 }

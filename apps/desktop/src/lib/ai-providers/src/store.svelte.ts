@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { forget, isNative, isRecord, log, keep, parsed, stored, storedText } from '../../platform/src/api'
 import { type Account, type Accounts, accountsOf } from './accounts'
 import { activated, activeOf, actives, added, defaulted, defaultOf, including } from './accounts'
@@ -103,8 +104,10 @@ class Ai {
       unread(error)
     }
     this.took()
-    void hearChanges(() => void this.fresh().catch(unread)).catch((error: unknown) =>
-      log('warn', `ai accounts: could not hear changes to the kept accounts: ${String(error)}`),
+    unawaited(
+      hearChanges(() => void this.fresh().catch(unread)).catch((error: unknown) =>
+        log('warn', `ai accounts: could not hear changes to the kept accounts: ${String(error)}`),
+      ),
     )
   }
   private async reread(): Promise<boolean> {

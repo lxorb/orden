@@ -710,7 +710,7 @@ class SharedWithYou {
       const { shared } = await api.shared(signIn)
       if (listed !== this.listed) return
       this.items = shared
-      void this.lookTrees(shared, signIn, open)
+      unawaited(this.lookTrees(shared, signIn, open))
       if (shared.length) this.keepAsking()
       else this.stop()
     } catch {

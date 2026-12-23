@@ -20,7 +20,6 @@ import {
   sha256,
   writeBytesOver,
 } from '../../../platform/src/api'
-import { writing } from '../../../parting/src/api'
 import {
   invoke as crate,
   type Listed,
@@ -153,7 +152,7 @@ function parentsOf(rel: string): string[] {
 export class Mirror {
   private seen: Seen = {}
   private turn: Promise<unknown> = Promise.resolve()
-  private readonly saving = afterQuiet(() => writing(this.save()), SAVE_AFTER, 5 * SAVE_AFTER)
+  private readonly saving = afterQuiet(() => this.save(), SAVE_AFTER, 5 * SAVE_AFTER)
   private stops: (() => void)[] = []
   private stopped = false
   private root: RootId | null = null

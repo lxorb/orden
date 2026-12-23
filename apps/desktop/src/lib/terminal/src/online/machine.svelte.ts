@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { type MachineState, near } from '@orden/online'
 import { type Online, online, refusedOf, type Refused, startStop } from './calls'
 
@@ -28,7 +29,7 @@ class OnlineMachine {
     this.busy = true
     const refused = await startStop(start).then(() => null, refusedOf)
     this.busy = false
-    void this.refresh()
+    unawaited(this.refresh())
     return refused
   }
 }

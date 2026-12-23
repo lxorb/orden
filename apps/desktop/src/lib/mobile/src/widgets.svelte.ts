@@ -68,7 +68,7 @@ export function watchWidgets(): () => void {
     const { tasks } = await listed()
     today = todayRows(tasks)
   }
-  const reread = afterQuiet(() => void read(), 600)
+  const reread = afterQuiet(read, 600)
   void read()
   const stop = $effect.root(() => {
     $effect(() => {

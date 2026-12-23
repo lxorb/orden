@@ -1,4 +1,4 @@
-import { syncStore, workspaceView } from '@orden/contracts'
+import { syncStore, workspaceView, unawaited } from '@orden/contracts'
 import type { SharedItem } from '../../accounts/src/api'
 import { account } from '../../accounts/src/api'
 import { insideSpace, keep, spaceHolding, storedText, waited } from '../../platform/src/api'
@@ -52,7 +52,7 @@ function keptSpace(id: string) {
 export async function landInSpace(id: string): Promise<void> {
   await account.loadSpaces().catch(() => undefined)
   const store = syncStore()
-  if (store) void store.pass().catch(() => false)
+  if (store) unawaited(store.pass().catch(() => false))
   const until = Date.now() + PATIENCE
   let space = keptSpace(id)
   while (!space && Date.now() < until) {

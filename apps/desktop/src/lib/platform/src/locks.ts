@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { keep, storedText } from './stored'
 import { waited } from './timing'
 
@@ -316,10 +317,10 @@ export function ifFree(
 }
 export function heldForLife(name: string, run: () => Promise<unknown>, signal?: AbortSignal): void {
   let started = false
-  const go = () => {
-    if (started || signal?.aborted) return undefined
+  const go = async () => {
+    if (started || signal?.aborted) return
     started = true
-    return run()
+    await run()
   }
   const locks = locksHere()
   if (!locks) {
@@ -333,7 +334,7 @@ export function heldForLife(name: string, run: () => Promise<unknown>, signal?: 
       works = await locksWork(locks)
     }
     if (works) await locks.request(name, signal ? { signal } : {}, go)
-    else void go()
+    else unawaited(go())
   })().catch(() => void go())
 }
 export async function holdIfFree(name: string): Promise<(() => void) | null> {

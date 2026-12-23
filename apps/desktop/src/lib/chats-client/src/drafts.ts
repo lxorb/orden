@@ -8,8 +8,8 @@ export class Drafts {
   private readonly unsaved = new Set<string>()
   private readonly waiting = new Map<string, Offer>()
   private readonly offered = new Set<(offer: Offer) => void>()
-  private readonly saveSoon = afterQuiet(() => void this.save(), 600)
-  private readonly saveAgain = afterQuiet(() => void this.save(), 30_000, 30_000)
+  private readonly saveSoon = afterQuiet(() => this.save(), 600)
+  private readonly saveAgain = afterQuiet(() => this.save(), 30_000, 30_000)
   private saving = Promise.resolve()
   constructor(private cache: ChatCache | null) {}
   read(kept: readonly DraftRow[]): void {

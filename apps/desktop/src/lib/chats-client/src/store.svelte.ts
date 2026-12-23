@@ -149,7 +149,7 @@ class Store {
       if (change.t === 'list') this.drawList()
     })
     this.drawList()
-    engine.flushAll().catch(() => undefined)
+    unawaited(engine.flushAll().catch(() => undefined))
     unawaited(import('./voice').then((voice) => voice.finishLeft(id)))
     await refresh()
     if (this.here !== here) return

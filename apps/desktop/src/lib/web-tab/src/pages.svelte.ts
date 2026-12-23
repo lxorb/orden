@@ -363,7 +363,7 @@ class Pages {
       page.frozen = false
       page.rebuilding = false
       page.blanking = setTimeout(() => this.painted(tabId, page), BLANK_WAITS)
-      void this.bound()
+      unawaited(this.bound())
     } catch {
       await this.shut(tabId, false)
       if (page.rebuilding) {

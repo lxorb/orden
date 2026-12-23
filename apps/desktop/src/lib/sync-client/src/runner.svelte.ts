@@ -819,8 +819,10 @@ class Runner {
           if (passed?.finished) await this.indexHeard(engine)
           if (!this.local) {
             this.placesHeard(engine, space.row.root)
-            void this.describedHeard(space.row.root).catch((error: unknown) =>
-              log('warn', `sync: metadata not heard: ${String(error)}`),
+            unawaited(
+              this.describedHeard(space.row.root).catch((error: unknown) =>
+                log('warn', `sync: metadata not heard: ${String(error)}`),
+              ),
             )
           }
           if (passed?.full) this.full.add(id)
@@ -946,8 +948,10 @@ class Runner {
     if (account().token !== token) return
     this.watched?.follow()
     for (const id of core.spaces.keys()) this.due.add(id)
-    void this.unpairedHeard(core).catch((error: unknown) =>
-      log('warn', `sync: spaces kept on this device not heard: ${String(error)}`),
+    unawaited(
+      this.unpairedHeard(core).catch((error: unknown) =>
+        log('warn', `sync: spaces kept on this device not heard: ${String(error)}`),
+      ),
     )
   }
   private async unpairedHeard(core: Engine['core']) {
@@ -1052,7 +1056,7 @@ class Runner {
     }
     if (this.indexing) keptAway.answeredBy(this.indexing.scans(), this.indexing.search)
     if (back.length || files.length !== was.size) this.treeStale()
-    for (const path of back) void workspace().arrived(path)
+    for (const path of back) unawaited(workspace().arrived(path))
   }
   private async fetchAway(engine: Engine, path: string): Promise<boolean> {
     if (this.current !== engine) return false
@@ -1763,7 +1767,7 @@ class Runner {
         this.outside(key, engine.core.entry(one.id)?.local_path ?? one.id, `it did not attach: ${String(error)}`)
         return null
       })
-      if (!joined) void engine.letGo(one.id).catch(() => undefined)
+      if (!joined) unawaited(engine.letGo(one.id).catch(() => undefined))
       const part = typeof joined === 'function' ? joined : joined?.part
       if (this.current !== engine) {
         part?.()

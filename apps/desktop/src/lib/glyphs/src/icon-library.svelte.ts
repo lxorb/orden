@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { type IconNode, keyNamed, loadIcons, LUCIDE, shapeFor, type WrittenIcon } from '../../ui-kit/src/api'
 import type { IconShape, LoadedSet } from '../../icons/src/api'
 import { startup } from '../../launch/src/api'
@@ -16,15 +17,17 @@ class IconLibrary {
         this.absent = { ...this.absent, [id]: true }
         return
       }
-      void set
-        .load()
-        .then((held) => {
-          this.loaded = { ...this.loaded, [id]: held }
-        })
-        .catch(() => {
-          this.absent = { ...this.absent, [id]: true }
-        })
-      if (id === LUCIDE && __ORDEN_ICON_SETS__.lucide) void loadIcons().then((all) => (this.set = all))
+      unawaited(
+        set
+          .load()
+          .then((held) => {
+            this.loaded = { ...this.loaded, [id]: held }
+          })
+          .catch(() => {
+            this.absent = { ...this.absent, [id]: true }
+          }),
+      )
+      if (id === LUCIDE && __ORDEN_ICON_SETS__.lucide) unawaited(loadIcons().then((all) => (this.set = all)))
     })
   }
   loading(id: string): boolean {

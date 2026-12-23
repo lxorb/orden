@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 export const SSE_DONE = '[DONE]'
 export function sseLines(held: string, chunk: string): { payloads: string[]; rest: string } {
   const last = chunk.lastIndexOf('\n')
@@ -39,6 +40,6 @@ export async function* sseEvents(body: ReadableStream<Uint8Array>, done?: () => 
       if (ended) return
     }
   } finally {
-    reader.cancel().catch(() => undefined)
+    unawaited(reader.cancel().catch(() => undefined))
   }
 }

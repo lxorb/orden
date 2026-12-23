@@ -4,7 +4,6 @@ import { type ReviewMark, reviewMarks, setReviewActions, setReviewMarks, setRevi
 import { agentDocs } from '../../../agent-docs/src/api'
 import { busy } from '../../../ui-kit/src/api'
 import { asked, insideSpace, notePath, withinSpace, dur, fileThere, onceAFrame } from '../../../platform/src/api'
-import { unawaited } from '@orden/contracts'
 import { workspace } from '../../../workspace/src/api'
 import { type NoteDoc } from '../../../documents/src/api'
 import { writeIfAbsent } from '../../../file-writes/src/api'
@@ -409,10 +408,10 @@ class Review {
       if (redo.turns) {
         thread.turns.push(...redo.turns)
         if (redo.compaction) thread.compaction = redo.compaction
-        unawaited(rewound(thread))
         const [back] = redo.turns
         if (back) panel.unfill(thread, wordsOf(back))
         panel.touched(thread)
+        await rewound(thread)
       }
       this.redo = null
       if (short) saidShort()

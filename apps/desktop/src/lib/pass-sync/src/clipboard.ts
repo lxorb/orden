@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { sha256Hex } from '@orden/pass/digest'
 import { copyText } from '../../ui-controls/src/api'
 import { waited } from '../../platform/src/api'
@@ -29,5 +30,5 @@ export async function copySecret(text: string, seconds: number, clipboard: Clipb
   const digest = sha256Hex(text)
   copied = digest
   await clipboard.write(text)
-  if (seconds > 0) void clearLater(digest, seconds, clipboard, copy)
+  if (seconds > 0) unawaited(clearLater(digest, seconds, clipboard, copy))
 }

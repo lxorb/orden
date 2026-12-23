@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import type { PDFPageProxy } from 'pdfjs-dist'
 import { type OpenPdf, openBytes, openDocument } from './document'
 import { matrixOf, type Transform } from './highlights'
@@ -123,7 +124,7 @@ export function paperOf(
     queue.push(job)
   })
   one.drawn.set(key, asked)
-  void pump()
+  unawaited(pump())
   return asked
 }
 let drawnSince = 0

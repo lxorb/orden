@@ -1,5 +1,5 @@
 import { fileNameOf } from '@orden/chats/file-name'
-import { portOf } from '@orden/contracts'
+import { portOf, unawaited } from '@orden/contracts'
 import { diskName } from '@orden/markdown/disk-names'
 import { folderOf, handOut, handsOut, joinPath, keep, nameOf, storedText } from '../../platform/src/api'
 import { said } from '../../ui-kit/src/api'
@@ -49,7 +49,7 @@ function linked(name: string, blob: Blob, from: Origin) {
 async function saying(name: string, from: Origin): Promise<void> {
   const press = lastPress()
   const flight = await import('./flight').catch(() => null)
-  if (flight) void flight.started(name, from, press)
+  if (flight) unawaited(flight.started(name, from, press))
 }
 const going = new Set<string>()
 async function savedHere(name: string, handed: Handed, from: Origin, key: string): Promise<string | null> {

@@ -1,4 +1,4 @@
-import { commandRowsLoaded, type ImportBringPort, portOf } from '@orden/contracts'
+import { commandRowsLoaded, type ImportBringPort, portOf, unawaited } from '@orden/contracts'
 import { log, insideAnyOf, answer, frameWord, method, onTheActivity, wordSaid } from '../../platform/src/api'
 import { appCommands } from '../../commands/src/api'
 import { views } from '../../panes/src/api'
@@ -69,7 +69,7 @@ async function take(): Promise<void> {
   if (!word) {
     if (!retaking) {
       retaking = true
-      void wordSaid().then(takeOnce)
+      unawaited(wordSaid().then(takeOnce))
     }
     return
   }

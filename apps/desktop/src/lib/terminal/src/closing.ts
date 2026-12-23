@@ -1,3 +1,4 @@
+import { writing } from '../../parting/src/api'
 import { termOf } from '@orden/online/term'
 import { isOnlineTab } from '../../online-terms/src/api'
 import { invoke } from '../../platform/src/api'
@@ -13,7 +14,7 @@ export async function mayEnd(closing: readonly Tab[], every: readonly Tab[] = cl
   if (!ending) return null
   return () => {
     for (const tab of gone(shellsOf(closing))) left(tab, { by: 'person' })
-    void endSessions(gone(ending))
+    writing(endSessions(gone(ending)))
   }
 }
 async function onlineEnding(closing: readonly Tab[], every: readonly Tab[]): Promise<Tab[] | null> {

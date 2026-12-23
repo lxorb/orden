@@ -66,6 +66,7 @@ test('the module stands on its own reads the index, the documents, the platform 
     '../../link-index/src/api',
     '../../platform/src/api',
     './change-text',
+    '@orden/contracts',
     '@orden/markdown/links',
   ])
 })

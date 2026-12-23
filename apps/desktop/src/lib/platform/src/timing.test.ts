@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { settleUp } from '../../parting/src/api'
+import { settleUp, stillWriting, written } from '../../parting/src/api'
 import { afterQuiet, onceAFrame, waited, whenQuiet } from './api'
 import { elapse } from '../../../../test/effects/settle'
 
@@ -66,6 +66,16 @@ describe('a call that waits for quiet', () => {
     waiting.cancel()
     timer.flush()
     expect(timed).toBe(1)
+  })
+  test('and the write it hands back is waited for', async () => {
+    let done: () => void = () => undefined
+    const soon = afterQuiet(() => new Promise<void>((go) => (done = go)), 100)
+    soon()
+    settleUp()
+    expect(stillWriting()).toBe(true)
+    done()
+    await written()
+    expect(stillWriting()).toBe(false)
   })
   test('one that fails as the app goes is reported, and the rest still run', () => {
     let ran = 0

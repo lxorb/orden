@@ -1,4 +1,4 @@
-import { syncStore } from '@orden/contracts'
+import { syncStore, unawaited } from '@orden/contracts'
 import { account, request, type SignIn } from '../../accounts/src/api'
 import { isNumber, isRecord, isString, Kept, readEach, recordOf } from '../../platform/src/api'
 import { hashedOf, isOver, protectedMap, type Way, protection } from './protection.svelte'
@@ -101,5 +101,5 @@ export async function pulled(
   if (protection.adoptPassword(hashedOf(remote.password), accountId)) await pushPassword(token, accountId)
   for (const { root } of owed) await pushWays(root)
   const { notesOnly } = await import('./notes-only')
-  for (const { root } of pairs) void notesOnly(root)
+  for (const { root } of pairs) unawaited(notesOnly(root))
 }
