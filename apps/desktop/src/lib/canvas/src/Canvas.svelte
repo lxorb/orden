@@ -43,14 +43,17 @@
   import { actualSize, canvasMenu, isPdfFile, LEAST_TEXT, place, pull, run, writeText } from './actions'
   import {
     coloured,
+    inkCarried,
+    joined,
     movedBy,
     pickedBox,
+    renewed,
     resizedPick,
+    subset,
     sized,
     type WordsChange,
     wordsChanged,
     wordsLook,
-    turnedInk,
     withWidth,
     Contacts,
     hovering,
@@ -58,7 +61,6 @@
     leadPoint,
     samplesOf,
     penFelt,
-    transformed,
     inkColour,
     readPalette,
     isPicture,
@@ -97,6 +99,7 @@
     drives,
     type Effect,
     type Hit,
+    inkBy,
     type Input,
     type Machine,
     NOTHING,
@@ -230,7 +233,7 @@
   const pulled = $derived(gesture && 'dx' in gesture && (gesture.dx || gesture.dy) ? gesture : null)
   const drag = $derived(pulled?.kind === 'drag' ? pulled : null)
   const sizing = $derived(pulled?.kind === 'resize' ? pulled : null)
-  const inking = $derived(gesture?.kind === 'ink' ? gesture : null)
+  const inking = $derived(gesture?.kind === 'ink' && gesture.to !== gesture.from ? gesture : null)
   const pulling = $derived(gesture?.kind === 'pull' ? gesture : null)
   const rewiring = $derived(gesture?.kind === 'reconnect' ? gesture : null)
   function bystanders(ids: readonly string[]) {
@@ -241,7 +244,8 @@
     if (!drag) return NO_SNAP
     const box = pickedBox(store.canvas, drag.ids)
     if (!box) return NO_SNAP
-    const snap = snapMove({ ...box, x: box.x + drag.dx, y: box.y + drag.dy }, bystanders(drag.ids), GRID / 2)
+    const others = bystanders(drag.copies ? [] : drag.ids)
+    const snap = snapMove({ ...box, x: box.x + drag.dx, y: box.y + drag.dy }, others, GRID / 2)
     return { dx: drag.dx + snap.dx, dy: drag.dy + snap.dy, guides: snap.guides }
   })
   const sizeSnap = $derived.by(() => {
@@ -291,24 +295,18 @@
     const side = anchor ? facingSide(boxOf(node), boxOf(anchor)) : 'top'
     return { at: sidePoint(boxOf(node), side), onto: node.id }
   })
-  let carriedInk = $state.raw<{
-    dx: number
-    dy: number
-    scale: number
-    turn: number
-    about: Point
-  }>({
-    dx: 0,
-    dy: 0,
-    scale: 1,
-    turn: 0,
-    about: STILL,
-  })
+  const index = new InkIndex()
+  let rubs = new Rubbing(index)
+  let rubbed = $state(0)
+  const erasing = $derived(gesture?.kind === 'erase')
+  const copying = $derived(drag?.copies ? drag.ids : null)
+  const copies = $derived(copying && renewed(subset(store.canvas, copying)))
   const sketched = $derived.by((): ((base: Plane) => Plane) => {
     if (drag) {
       const { ids } = drag
       const { dx, dy } = dragSnap
-      return (base) => movedBy(base, ids, dx, dy)
+      const left = copies
+      return (base) => movedBy(left ? joined(base, left) : base, ids, dx, dy)
     }
     if (sizing) {
       const { ids, handle, aspect } = sizing
@@ -316,16 +314,20 @@
       return (base) => resizedPick(base, ids, handle, dx, dy, aspect)
     }
     if (inking) {
-      const moved = { ...carriedInk, sx: carriedInk.scale, sy: carriedInk.scale }
-      const wanted = new Set(store.picked)
-      return (base) => ({
-        ...base,
-        ink: base.ink.map((stroke) => (wanted.has(stroke.id) ? transformed(stroke, moved) : stroke)),
-      })
+      const how = inkBy(inking)
+      const { picked } = store
+      return (base) => inkCarried(base, picked, how)
+    }
+    if (erasing) {
+      follows(rubbed)
+      const rubbing = rubs
+      return (base) => (rubbing.touched ? { ...base, ink: rubbing.over(base.ink) } : base)
     }
     return (base) => base
   })
   const shown = $derived(sketched(store.canvas))
+  const nodes = $derived(shown.nodes)
+  const edges = $derived(shown.edges)
   const roughX = $derived(Math.round(camera.x / QUANTUM))
   const roughY = $derived(Math.round(camera.y / QUANTUM))
   const roughZoom = $derived(Math.round(Math.log2(camera.scale) * 4))
@@ -345,7 +347,7 @@
     if (playing.has(id) === on) return
     playing = new Set(on ? [...playing, id] : [...playing].filter((one) => one !== id))
   }
-  const cards = $derived(shown.nodes.filter((node) => playing.has(node.id) || overlaps(boxOf(node), inView)))
+  const cards = $derived(nodes.filter((node) => playing.has(node.id) || overlaps(boxOf(node), inView)))
   const watched = $derived.by(() => {
     const across = spanX / camera.scale / 2
     const down = spanY / camera.scale / 2
@@ -388,7 +390,7 @@
   const drawnEdges = $derived.by(() => {
     if (far) return []
     const near = new Set(cards.map((node) => node.id))
-    return shown.edges.filter((edge) => near.has(edge.fromNode) || near.has(edge.toNode))
+    return edges.filter((edge) => near.has(edge.fromNode) || near.has(edge.toNode))
   })
   const picked = $derived(store.pickedSet)
   const holdsShape = $derived.by(() => {
@@ -633,13 +635,11 @@
     window.addEventListener('click', stop, { capture: true, once: true })
     window.setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 900)
   }
-  let gestures = 0
   const putting = () => ({ colour: tools.colour })
   function send(input: Input) {
     const sketch = sketched
     const aiming = pullTo
-    const beginning = machine.gesture === null
-    if (beginning && input.kind === 'down') tools.used()
+    if (!machine.gesture && input.kind === 'down') tools.used()
     const next = step(machine, input, {
       tool: tools.which,
       picked: store.picked,
@@ -655,22 +655,10 @@
       penSeen: hand.penSeen,
       fingerDraws: hand.fingerDraws,
     })
-    if (beginning && next.machine.gesture) gestures += 1
-    const erasing = machine.gesture?.kind === 'erase'
     machine = next.machine
     store.holding = machine.gesture !== null
     for (const effect of next.effects) apply(effect, sketch, aiming)
     if (machine.caught && !store.picked.length) machine = { ...machine, caught: false }
-    if (erasing && machine.gesture?.kind !== 'erase') rubOut()
-  }
-  const index = new InkIndex()
-  let rubs: Rubbing | null = null
-  let rubbed = $state(0)
-  function rubOut() {
-    const done = rubs
-    rubs = null
-    rubbed++
-    if (done?.touched) store.edit((canvas) => ({ ...canvas, ink: [...done.over(canvas.ink)] }), `rub:${gestures}`)
   }
   function apply(effect: Effect, sketch: (base: Plane) => Plane, aiming: Point | null) {
     switch (effect.do) {
@@ -692,29 +680,15 @@
           run.writeAt(store, effect.id, inWindow(effect.at))
         }
         break
-      case 'move':
-      case 'resize':
-        store.edit(sketch, `drag:${gestures}`)
+      case 'write':
+        store.edit(sketch)
         break
-      case 'ink': {
-        carriedInk = {
-          dx: effect.dx,
-          dy: effect.dy,
-          scale: effect.scale,
-          turn: effect.turn,
-          about: effect.about,
-        }
-        break
-      }
       case 'connect':
         run.connect(store, effect.from, effect.fromSide, effect.to, effect.toSide, effect.head)
         tools.done()
         break
       case 'reconnect':
         run.reattach(store, effect.edge, effect.end, effect.to)
-        break
-      case 'clone':
-        run.leaveCopy(store, `drag:${gestures}`)
         break
       case 'pull':
         void pull(store, effect.tool, effect.from, aiming ?? effect.to, putting())
@@ -730,14 +704,9 @@
         predicted = []
         break
       case 'rub':
-      case 'cut':
+        if (effect.first) rubs = new Rubbing(index)
         if (store.readOnly) break
-        rubs ??= new Rubbing(index)
-        if (rubs.rub(store.canvas.ink, effect.ats, effect.reach, effect.do === 'rub')) rubbed++
-        break
-      case 'unrub':
-        rubs = null
-        rubbed++
+        if (rubs.rub(store.canvas.ink, effect.ats, effect.reach, effect.whole) || effect.first) rubbed++
         break
       case 'catch':
         run.lasso(store, effect.lasso, pens.partly, effect.cards ?? false)
@@ -820,7 +789,6 @@
     stopDoubting()
     contacts.went(id)
     predicted = []
-    carriedInk = { dx: 0, dy: 0, scale: 1, turn: 0, about: STILL }
     send({ kind: 'cancel', id })
   }
   function capture(id: number) {
@@ -956,7 +924,6 @@
     contacts.went(event.pointerId)
     if (host?.hasPointerCapture(event.pointerId)) host.releasePointerCapture(event.pointerId)
     const point = planeAt(event)
-    const wasInk = ours && machine.gesture?.kind === 'ink'
     send({
       kind: 'up',
       id: event.pointerId,
@@ -969,21 +936,6 @@
     coastOn(event.pointerId, event.timeStamp)
     if (event.pointerType === 'touch') gone()
     else if (event.pointerType === 'pen') penFloats()
-    if (wasInk) {
-      const moved = carriedInk
-      carriedInk = { dx: 0, dy: 0, scale: 1, turn: 0, about: STILL }
-      if (moved.dx || moved.dy || moved.scale !== 1 || moved.turn) {
-        store.edit((canvas) => {
-          const wanted = new Set(store.picked)
-          const turned = turnedInk(canvas, store.picked, moved.turn, moved.about)
-          const by = { ...moved, sx: moved.scale, sy: moved.scale, turn: 0 }
-          return {
-            ...turned,
-            ink: turned.ink.map((stroke) => (wanted.has(stroke.id) ? transformed(stroke, by) : stroke)),
-          }
-        })
-      }
-    }
   }
   function onPointerCancel(event: PointerEvent) {
     right.cancel(event.pointerId)
@@ -995,10 +947,7 @@
       return
     }
     contacts.went(event.pointerId)
-    if (drives(machine, event.pointerId)) {
-      predicted = []
-      carriedInk = { dx: 0, dy: 0, scale: 1, turn: 0, about: STILL }
-    }
+    if (drives(machine, event.pointerId)) predicted = []
     coast.forget()
     send({ kind: 'cancel', id: event.pointerId })
     gone()
@@ -1270,11 +1219,7 @@
   const bare = $derived(!store.canvas.nodes.length && !store.canvas.edges.length && !store.canvas.ink.length)
   const papers = $derived(store.canvas.nodes.filter(isPaper))
   const inkOfPaper = $derived(paperInk(papers))
-  const inkShown = $derived.by(() => {
-    follows(rubbed)
-    const ink = rubs ? rubs.over(shown.ink) : shown.ink
-    return inkOnPaper(ink, papers, inkOfPaper)
-  })
+  const inkShown = $derived(inkOnPaper(shown.ink, papers, inkOfPaper))
   const liveShown = $derived(live && liveOnPaper(live, papers, inkOfPaper))
 </script>
 

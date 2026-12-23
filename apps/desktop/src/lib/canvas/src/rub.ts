@@ -5,7 +5,7 @@ import type { InkIndex } from './ink-grid'
 export class Rubbing {
   readonly #index: InkIndex
   readonly #now = new Map<InkStroke, InkStroke[]>()
-  #seen: { from: readonly InkStroke[]; to: readonly InkStroke[] } | null = null
+  #seen: { from: InkStroke[]; to: InkStroke[] } | null = null
   constructor(index: InkIndex) {
     this.#index = index
   }
@@ -29,7 +29,7 @@ export class Rubbing {
     if (changed) this.#seen = null
     return changed
   }
-  over(ink: readonly InkStroke[]): readonly InkStroke[] {
+  over(ink: InkStroke[]): InkStroke[] {
     if (!this.#now.size) return ink
     if (this.#seen?.from === ink) return this.#seen.to
     const to: InkStroke[] = []

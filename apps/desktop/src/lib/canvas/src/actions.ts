@@ -147,9 +147,6 @@ export const run = {
     const made = store.make((canvas) => ungrouped(canvas, store.picked))
     if (made?.ids.length) store.pickAll(made.ids)
   },
-  leaveCopy(store: CanvasStore, run: string) {
-    if (store.picked.length) store.edit((canvas) => copied(canvas, store.picked, 0, 0).canvas, run)
-  },
   write(store: CanvasStore, id = store.picked[0]): boolean {
     const node = store.canvas.nodes.find((one) => one.id === id)
     if (!node || (node.type !== 'text' && node.type !== 'shape')) return false

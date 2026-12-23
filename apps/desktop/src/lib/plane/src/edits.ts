@@ -25,7 +25,7 @@ import {
   resizedBox,
   snapped,
 } from './geometry'
-import { erased, nearStroke, strokeBox, transformed } from './ink'
+import { erased, type InkTransform, nearStroke, strokeBox, transformed } from './ink'
 
 function restyled(
   canvas: Canvas,
@@ -145,17 +145,9 @@ export function resizedPick(
     stroke: (stroke) => (wanted.has(stroke.id) ? transformed(stroke, by) : stroke),
   })
 }
-export function turnedInk(
-  canvas: Canvas,
-  picked: readonly string[],
-  turn: number,
-  about: { x: number; y: number },
-): Canvas {
+export function inkCarried(canvas: Canvas, picked: readonly string[], how: Partial<InkTransform>): Canvas {
   const wanted = new Set(picked)
-  if (!turn) return canvas
-  return restyled(canvas, {
-    stroke: (stroke) => (wanted.has(stroke.id) ? transformed(stroke, { turn, about }) : stroke),
-  })
+  return restyled(canvas, { stroke: (stroke) => (wanted.has(stroke.id) ? transformed(stroke, how) : stroke) })
 }
 export function withNode(canvas: Canvas, node: CanvasNode): Canvas {
   return { ...canvas, nodes: [...canvas.nodes, node] }
@@ -393,7 +385,6 @@ export function connected(
   }
   return { canvas: { ...canvas, edges: [...canvas.edges, edge] }, id: edge.id }
 }
-const COPY_OFFSET = GRID
 export function subset(canvas: Canvas, picked: readonly string[]): Canvas {
   const taking = reach(canvas, picked)
   return {
@@ -404,8 +395,8 @@ export function subset(canvas: Canvas, picked: readonly string[]): Canvas {
     gone: {},
   }
 }
-export function pasted(canvas: Canvas, incoming: Canvas, dx = 0, dy = 0): { canvas: Canvas; ids: string[] } {
-  if (!incoming.nodes.length && !incoming.ink.length) return { canvas, ids: [] }
+type Things = Pick<Canvas, 'nodes' | 'edges' | 'ink'>
+export function renewed(incoming: Things, dx = 0, dy = 0): Things {
   const renamed = new Map(incoming.nodes.map((node) => [node.id, freshId()]))
   const nodes: CanvasNode[] = incoming.nodes.map((node) => ({
     ...node,
@@ -425,24 +416,21 @@ export function pasted(canvas: Canvas, incoming: Canvas, dx = 0, dy = 0): { canv
     ...transformed(stroke, { dx, dy }),
     id: freshId(),
   }))
-  return {
-    canvas: {
-      ...canvas,
-      nodes: [...canvas.nodes, ...nodes],
-      edges: [...canvas.edges, ...edges],
-      ink: [...canvas.ink, ...ink],
-    },
-    ids: [...nodes.map((node) => node.id), ...ink.map((stroke) => stroke.id)],
-  }
+  return { nodes, edges, ink }
 }
-export function copied(
-  canvas: Canvas,
-  picked: readonly string[],
-  dx = COPY_OFFSET,
-  dy = COPY_OFFSET,
-): { canvas: Canvas; ids: string[] } {
-  return pasted(canvas, subset(canvas, picked), dx, dy)
+export const joined = (canvas: Canvas, { nodes, edges, ink }: Things): Canvas => ({
+  ...canvas,
+  nodes: [...canvas.nodes, ...nodes],
+  edges: [...canvas.edges, ...edges],
+  ink: [...canvas.ink, ...ink],
+})
+export function pasted(canvas: Canvas, incoming: Canvas, dx = 0, dy = 0): { canvas: Canvas; ids: string[] } {
+  const made = renewed(incoming, dx, dy)
+  const ids = [...made.nodes, ...made.ink].map((one) => one.id)
+  return { canvas: ids.length ? joined(canvas, made) : canvas, ids }
 }
+export const copied = (canvas: Canvas, picked: readonly string[]): { canvas: Canvas; ids: string[] } =>
+  pasted(canvas, subset(canvas, picked), GRID, GRID)
 export function placedAt(at: { x: number; y: number }, width: number, height: number): Box {
   return {
     x: snapped(at.x - width / 2),
