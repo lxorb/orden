@@ -319,6 +319,6 @@ export function writeBase(base: Base, before = ''): string {
     if (same(was, now)) return before
     spelledOut(document)
     changed(document, document.contents, was, now)
-  } else document.contents = document.createNode(now)
+  } else document.contents = document.createNode(now, { aliasDuplicateObjects: false })
   return document.toString(OUTPUT)
 }
