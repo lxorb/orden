@@ -1,3 +1,4 @@
+use orden_base::der::expect;
 use rustls::pki_types::{alg_id, SignatureVerificationAlgorithm};
 use sha2::{Digest as _, Sha256};
 
@@ -149,42 +150,24 @@ fn verified(proof: &Proof<'_>, message: &[u8], zip: &[u8]) -> Verdict {
     }
 }
 fn modulus_bits(key: &[u8]) -> Option<usize> {
-    let (sequence, _) = tlv(key, 0x30)?;
-    let (modulus, _) = tlv(sequence, 0x02)?;
+    let (sequence, _) = expect(key, 0x30)?;
+    let (modulus, _) = expect(sequence, 0x02)?;
     let first = modulus.iter().position(|byte| *byte != 0)?;
     let top = modulus[first];
     Some((modulus.len() - first - 1) * 8 + (8 - top.leading_zeros() as usize))
 }
 fn spki(der: &[u8]) -> Option<(&[u8], &[u8])> {
-    let (outer, rest) = tlv(der, 0x30)?;
+    let (outer, rest) = expect(der, 0x30)?;
     if !rest.is_empty() {
         return None;
     }
-    let (algorithm, rest) = tlv(outer, 0x30)?;
-    let (bits, rest) = tlv(rest, 0x03)?;
+    let (algorithm, rest) = expect(outer, 0x30)?;
+    let (bits, rest) = expect(rest, 0x03)?;
     if !rest.is_empty() {
         return None;
     }
     let (&unused, key) = bits.split_first()?;
     (unused == 0).then_some((algorithm, key))
-}
-fn tlv(der: &[u8], tag: u8) -> Option<(&[u8], &[u8])> {
-    let (&found, rest) = der.split_first()?;
-    if found != tag {
-        return None;
-    }
-    let (&first, rest) = rest.split_first()?;
-    let (length, rest) = if first < 0x80 {
-        (usize::from(first), rest)
-    } else {
-        let count = usize::from(first & 0x7f);
-        if count == 0 || count > 4 || rest.len() < count {
-            return None;
-        }
-        let length = rest[..count].iter().fold(0usize, |sum, byte| (sum << 8) | usize::from(*byte));
-        (length, &rest[count..])
-    };
-    (rest.len() >= length).then(|| rest.split_at(length))
 }
 fn u32_at(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])

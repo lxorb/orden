@@ -1,4 +1,5 @@
 use super::Party;
+use orden_base::der::{element, expect};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Read {
@@ -41,30 +42,6 @@ pub fn fields(der: &[u8]) -> Option<Read> {
         serial: serial.to_vec(),
         own_issuer: subject == issuer,
     })
-}
-fn element(input: &[u8]) -> Option<(u8, &[u8], &[u8])> {
-    let (&tag, rest) = input.split_first()?;
-    let (&first, rest) = rest.split_first()?;
-    let (length, rest) = if first < 0x80 {
-        (usize::from(first), rest)
-    } else {
-        let count = usize::from(first & 0x7f);
-        if count == 0 || count > 4 || rest.len() < count {
-            return None;
-        }
-        let (bytes, rest) = rest.split_at(count);
-        let length = bytes.iter().fold(0_usize, |length, &byte| (length << 8) | usize::from(byte));
-        (length, rest)
-    };
-    if rest.len() < length {
-        return None;
-    }
-    let (content, rest) = rest.split_at(length);
-    Some((tag, content, rest))
-}
-fn expect(input: &[u8], tag: u8) -> Option<(&[u8], &[u8])> {
-    let (found, content, rest) = element(input)?;
-    (found == tag).then_some((content, rest))
 }
 fn party(name: &[u8]) -> Party {
     let mut said = Party::default();
