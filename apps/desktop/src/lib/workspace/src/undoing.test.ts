@@ -253,6 +253,22 @@ describe('a copy taken back', () => {
     expect(backs).toEqual(['t-/s/a copy.md', 't-/s/Trip copy'])
     expect(ws.undone.next?.kind).toBe('copy')
   })
+  test('in two tries, the second leaves alone a note made where a copy went in the first', async () => {
+    refused.add('bin /s/b copy.md')
+    disk.set('/s/a copy.md', '# a')
+    disk.set('/s/b copy.md', '# b')
+    const [a, b] = [
+      { path: '/s/a copy.md', folder: false, from: '/s/a.md' },
+      { path: '/s/b copy.md', folder: false, from: '/s/b.md' },
+    ]
+    const ws = store({ kind: 'copy', made: [a, b] })
+    await undoLastFileAction(ws)
+    expect([ws.undone.stack, ws.undone.ahead]).toEqual([[{ kind: 'copy', made: [b] }], [{ kind: 'copy', made: [a] }]])
+    refused.clear()
+    disk.set('/s/a copy.md', 'made since')
+    await undoLastFileAction(ws)
+    expect(told.slice(2)).toEqual(['binned /s/b copy.md', 'gone /s/b copy.md'])
+  })
   test('and one dropped from outside cannot be made again', async () => {
     const ws = store({ kind: 'copy', made: [{ path: '/s/map.png', folder: false }] })
     await undoLastFileAction(ws)

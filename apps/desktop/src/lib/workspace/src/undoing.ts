@@ -26,7 +26,7 @@ import type { Archive } from '../../space-kept/src/api'
 import { unixLines } from '../../documents/src/api'
 import { changeText, type HoldsOpen, Unwritten, writeNewNote } from '../../file-writes/src/api'
 import { inFlight, type Kind } from '../../file-ops/src/api'
-import type { Binning, FileAction, FileActions, Kept } from '../../file-undo/src/api'
+import type { Binning, Copied, FileAction, FileActions, Kept } from '../../file-undo/src/api'
 import { type LeftTab, tabMoved } from '../../session/src/api'
 import { services } from './services'
 
@@ -162,9 +162,13 @@ async function undoOne(ws: PutsBack, action: FileAction): Promise<FileAction | n
       case 'import':
         await unimport(ws, action)
         break
-      case 'copy':
-        await binMade(ws, action.made)
-        break
+      case 'copy': {
+        const left = await binMade(ws, action.made)
+        if (!left.length) break
+        if (left.length === action.made.length) return action
+        action.made = action.made.filter((one) => !left.includes(one))
+        return { kind: 'copy', made: left }
+      }
       case 'archive':
       case 'unarchive':
         await unarchive(ws, action)
@@ -188,18 +192,20 @@ export async function takeBack(ws: PutsBack, action: FileAction): Promise<void> 
   if ((await undoOne(ws, action)) === null) ws.undone.giveUp(action)
   else if (ws.undone.last === action) await stayed(ws.undone, 'last', (step) => ws.undoFileAction(step))
 }
-async function binMade(ws: PutsBack, made: readonly { path: string; folder: boolean }[]) {
-  const left: string[] = []
-  for (const { path, folder } of made) {
+async function binMade(ws: PutsBack, made: readonly Copied[]): Promise<Copied[]> {
+  const left: Copied[] = []
+  for (const one of made) {
+    const { path, folder } = one
     if (!(await fileThere(path))) continue
     try {
       const kept = await ws.bin(path, folder, { madeHere: true })
       await ws.fileGone(path, folder ? 'folder' : 'file', kept?.trashId ?? kept?.back)
     } catch (error) {
-      left.push(`${path} (${String(error)})`)
+      log('warn', `undo: ${path} is still there - ${String(error)}`)
+      left.push(one)
     }
   }
-  if (left.length) throw new Error(left.join(', '))
+  return left
 }
 async function unimport(ws: PutsBack, { paths, wrote }: Extract<FileAction, { kind: 'import' }>) {
   await ws.savedUnder(paths)
@@ -207,17 +213,17 @@ async function unimport(ws: PutsBack, { paths, wrote }: Extract<FileAction, { ki
     const read = await invoke<ArrayBuffer | number[]>('read_file', { path }).catch(() => null)
     return read && (wrote[path] ?? []).includes(await sha256(new Uint8Array(read)))
   }
-  const untouched: { path: string; folder: boolean }[] = []
-  const unread: string[] = []
+  const untouched: Copied[] = []
+  const left: string[] = []
   for (const path of paths) {
     const pair = pairOf(path)
     const landed = await asLanded(path)
-    if (landed === null && (await fileThere(path))) unread.push(path)
+    if (landed === null && (await fileThere(path))) left.push(path)
     if (!landed || (pair !== null && (await asLanded(pair)) === false)) continue
     untouched.push({ path, folder: false })
   }
-  await binMade(ws, untouched)
-  if (unread.length) throw new Error(`${unread.join(', ')} could not be read`)
+  left.push(...(await binMade(ws, untouched)).map((one) => one.path))
+  if (left.length) throw new Error(`${left.join(', ')} would not read or go`)
 }
 export async function putBack(action: Extract<FileAction, { kind: 'delete' }>): Promise<string> {
   if (!action.trashId && action.notes) {
