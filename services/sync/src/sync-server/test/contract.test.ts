@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { chunks, cleanPersonName, isEmail, normaliseEmail, places } from '../src/api'
+import { chunks, cleanPersonName, isEmail, normaliseEmail } from '../src/api'
 import { hooks, wire } from '../src/hooks'
 import { type TestEnv, testEnv } from './fakes'
 
@@ -15,9 +15,8 @@ describe('helpers', () => {
     expect(isEmail('not an address')).toBe(false)
     expect(cleanPersonName('  Ada \n  Lovelace\u0007 ')).toBe('Ada Lovelace')
   })
-  test('long lists are asked in chunks with one placeholder per value', () => {
+  test('long lists are asked in chunks', () => {
     expect(chunks([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]])
-    expect(places(3)).toBe('?, ?, ?')
   })
 })
 describe('hooks', () => {

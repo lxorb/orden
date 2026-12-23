@@ -23,6 +23,3 @@ export async function among<T>(
     .all<T>()
   return results
 }
-export function places(many: number): string {
-  return Array.from({ length: many }, () => '?').join(', ')
-}
