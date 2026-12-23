@@ -139,7 +139,7 @@ export function freeName(wanted: string, taken: readonly string[]): string {
 }
 async function names(): Promise<string[]> {
   const folders = await crate<Space[]>('list_spaces')
-  return [...folders, ...(await keptSpaces())].map((one) => one.name)
+  return [...folders, ...(await keptFolders())].map((one) => one.name)
 }
 function wantedName(name: string): string {
   const wanted = safeName(name)
