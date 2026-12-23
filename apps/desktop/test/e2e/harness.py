@@ -1075,6 +1075,8 @@ class Worker:
         ]
         for key, value in self.variables.items():
             command += ["--var", f"{key}:{value}"]
+        ready = f"Ready on {self.origin}"
+        before = self.written().count(ready)
         for last in (False, True):
             self.process = spawn(command, cwd=SERVICE, stdout=self._output, stderr=subprocess.STDOUT)
             until = time.monotonic() + WORKER_PATIENCE
@@ -1085,7 +1087,7 @@ class Worker:
                     say(f"the Worker stopped ({code}) before it answered; starting it again")
                     end(self.process)
                     break
-                if self.answering():
+                if self.written().count(ready) > before and self.answering():
                     say("the Worker is answering")
                     return
                 time.sleep(0.5)
@@ -1151,6 +1153,10 @@ class Worker:
         if name:
             self.request("/v1/me", token, {"name": name}, method="PATCH")
         return token
+    def meet(self, *pages: Any) -> None:
+        for page in pages:
+            here = "window.ordenApp.rooms.present[window.ordenApp.workspace.active?.note.key] > 0"
+            self.drive.wait_for(page, here, "the other in the note", 60)
     def page(self, browser: Any, token: str = "", **options: Any) -> Any:
         page = self.drive.page(browser, **options)
         if token:

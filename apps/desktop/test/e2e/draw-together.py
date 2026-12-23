@@ -55,8 +55,7 @@ def drawn_together(browser) -> None:
     phone = WORKER.page(browser, token, **kit.PHONE)
     opened(phone, "Board.canvas", "canvas")
     devices = {"desk": desk, "guest": guest, "phone": phone}
-    for name, page in devices.items():
-        DRIVE.wait_for(page, OTHERS, f"[{name}] the others in the room", CROSSING)
+    WORKER.meet(*devices.values())
     desk.keyboard.press("d")
     guest.keyboard.press("d")
     start = ck.middle(desk, -150, -100)
