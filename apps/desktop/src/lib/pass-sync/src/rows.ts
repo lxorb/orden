@@ -81,7 +81,7 @@ export function envelopeOf(item: Item): Envelope {
     used: item.used,
   }
 }
-export function sameContent(a: Content, b: Content): boolean {
+function sameContent(a: Content, b: Content): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
 export function holdsAll(theirs: Envelope, mine: Envelope): boolean {
