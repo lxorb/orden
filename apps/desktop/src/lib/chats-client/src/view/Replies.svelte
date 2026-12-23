@@ -13,8 +13,8 @@
   import { messageMenu } from './message-menu'
   import MessageRow from './MessageRow.svelte'
   import MessageSheet from './MessageSheet.svelte'
-  import { type Item, rowsOf } from './rows'
-  import { atBottom, ownSent } from './scroll'
+  import { rowsOf } from './rows'
+  import { atBottom } from './scroll'
   import { dayOf } from './when'
 
   const {
@@ -42,18 +42,13 @@
   let composer = $state<{ focus: () => void }>()
   const replies = page.view.replies(parent)
   onMount(() => {
+    page.repliesAtEnd = true
     if (!pushed || !page.messages.find((one) => one.id === parent)?.replies) composer?.focus()
     return () => replies.close()
   })
-  let following = true
-  let shown: readonly Item[] = []
   $effect(() => {
-    const now = items
-    const follow = following || ownSent(shown, now, page.me) !== null
-    shown = now
-    if (!now.length || !follow) return
-    following = true
-    queueMicrotask(() => following && scroller?.scrollTo({ top: scroller.scrollHeight }))
+    if (!items.length || !page.repliesAtEnd) return
+    queueMicrotask(() => page.repliesAtEnd && scroller?.scrollTo({ top: scroller.scrollHeight }))
   })
   const items = $derived(
     rowsOf({
@@ -70,7 +65,7 @@
     if (!row || !scroller) return
     const above = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top
     scroller.scrollTop += above - (scroller.clientHeight - row.offsetHeight) / 2
-    following = atBottom(scroller)
+    page.repliesAtEnd = atBottom(scroller)
   })
   const canPost = $derived(may(page.view.role, 'post', page.view.meta.posting))
   $effect(() => closeOnBack(!pushed, onclose))
@@ -138,7 +133,7 @@
     bind:this={scroller}
     use:longPress={(event) => viewport.touch && longPressed(event)}
     onscroll={() => {
-      if (scroller) following = atBottom(scroller)
+      if (scroller) page.repliesAtEnd = atBottom(scroller)
     }}
   >
     {#snippet row(message: Shown, head: boolean, pending: boolean, arrivedAfter: number)}

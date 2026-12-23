@@ -11,6 +11,20 @@ test('a quote goes with the next post and leaves the composer, and ↑ edits the
   await vi.waitFor(() => expect(page.messages.at(-1)).toMatchObject({ body: 'yes', quote: theirs.id }))
   page.close()
 })
+test('sending puts the reader at the end, with the newest messages, wherever the chat was open (lxorb/orden-issues#2566)', async () => {
+  const { page, mine } = await conversation()
+  page.place = { key: mine.id, offset: 0 }
+  page.repliesAtEnd = false
+  page.view.messages = []
+  page.view.atEnd = false
+  await page.post('a reply', { parent: mine.id })
+  expect([page.place, page.repliesAtEnd]).toEqual([{ key: mine.id, offset: 0 }, true])
+  await page.post('at the end')
+  expect(page.place).toBe('end')
+  await vi.waitFor(() => expect(page.messages.at(-1)?.body).toBe('at the end'))
+  expect(page.after).toBe(false)
+  page.close()
+})
 test('a jump to a message of the chat takes away replies that cover it, and leaves replies beside it (lxorb/orden-issues#2560)', async () => {
   const { page, mine, theirs } = await conversation()
   for (const narrow of [true, false]) {

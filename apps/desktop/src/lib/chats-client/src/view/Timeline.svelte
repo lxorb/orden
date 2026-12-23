@@ -12,10 +12,9 @@
   import MessageRow from './MessageRow.svelte'
   import MessageSheet from './MessageSheet.svelte'
   import { type Swiping, swipeReply } from './swipe'
-  import type { Item } from './rows'
-  import { atBottom, glides, ownSent, type Pin, staysStuck } from './scroll'
+  import { atBottom, bottomOf, glides } from './scroll'
   import { dayLine } from './when'
-  import { type Anchor, anchorAt, anchored, Heights } from './window'
+  import { anchorAt, anchored, Heights } from './window'
 
   const {
     page,
@@ -44,16 +43,13 @@
   let room = $state(0)
   let width = $state(0)
   let version = $state(0)
-  let stuck = $state(true)
-  const pin: Omit<Pin, 'stuck'> = { at: Number.POSITIVE_INFINITY, when: 0, felt: 0 }
-  let lit = $state<string | null>(null)
+  const following = $derived(page.place === 'end')
+  let endAt = Number.POSITIVE_INFINITY
   let gliding = false
   let glideEnds: ReturnType<typeof setTimeout> | undefined
-  let shownItems: readonly Item[] = []
   let hovered = $state.raw<{ id: string; top: number } | null>(null)
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- measurements, read when a window is built
   const measured = new Map<string, number>()
-  let anchor: Anchor | null = null
   let arrivedAfter = $state(Number.MAX_SAFE_INTEGER)
   const role = $derived(page.view.role)
   const canPost = $derived(may(role, 'post', page.view.meta.posting))
@@ -107,6 +103,11 @@
     observer.disconnect()
     clearTimeout(glideEnds)
   })
+  function holdEnd(box: HTMLElement) {
+    if (gliding) return
+    box.scrollTop = box.scrollHeight
+    endAt = bottomOf(box)
+  }
   function settle(aim?: { key: string; where: 'line' | 'centre' }) {
     const box = scroller
     if (!box || !page.ready) return
@@ -117,32 +118,24 @@
       const y =
         aim.where === 'centre' ? rowTop - room / 2 + heights.heightOf(at) / 2 : rowTop - Math.min(120, room * 0.25)
       box.scrollTop = Math.max(0, y)
-      stuck = atBottom(box)
-      pin.at = stuck ? box.scrollTop : Number.POSITIVE_INFINITY
-      anchor = { key: aim.key, offset: rowTop - box.scrollTop }
-    } else if (stuck) {
-      if (!gliding) {
-        box.scrollTop = box.scrollHeight
-        pin.at = box.scrollTop
-        pin.when = performance.now()
-      }
-    } else {
-      const y = anchored(heights, keys, anchor)
+      page.place = atBottom(box) ? 'end' : { key: aim.key, offset: rowTop - box.scrollTop }
+    } else if (page.place === 'end') holdEnd(box)
+    else {
+      const y = anchored(heights, keys, page.place)
       if (y !== null && Math.abs(y - box.scrollTop) >= 1) box.scrollTop = y
     }
     top = box.scrollTop
   }
-  function settleAfter(_measured: number, held: { items: readonly Item[] }) {
+  function settleAfter(_measured: number, _held: unknown, _following: boolean) {
+    untrack(() => settle())
+  }
+  $effect(() => settleAfter(version, layout, following))
+  function holdAfter(_drawn: unknown) {
     untrack(() => {
-      if (held.items !== shownItems && ownSent(shownItems, held.items, page.me)) {
-        stuck = true
-        lit = null
-      }
-      shownItems = held.items
-      settle()
+      if (scroller && page.ready && following && bottomOf(scroller) !== endAt) holdEnd(scroller)
     })
   }
-  $effect(() => settleAfter(version, layout))
+  $effect(() => holdAfter(span))
   let opened = false
   $effect(() => {
     if (!page.ready || opened) return
@@ -176,15 +169,12 @@
       if (!atBottom(box)) return
       endGlide()
     }
-    const bottom = atBottom(box)
-    stuck = staysStuck(box, { ...pin, stuck })
-    pin.at = bottom ? box.scrollTop : stuck ? pin.at : Number.POSITIVE_INFINITY
     hovered = null
-    if (stuck && !bottom) {
-      settle()
-      return
-    }
-    anchor = anchorAt(layout.heights, layout.keys, top)
+    if (atBottom(box)) {
+      page.place = 'end'
+      endAt = bottomOf(box)
+    } else if (following && top >= endAt - 1) settle()
+    else page.place = anchorAt(layout.heights, layout.keys, top) ?? page.place
   }
   $effect(() => {
     const { from, to } = span
@@ -212,7 +202,7 @@
   $effect(() => readAfter(span, layout, page.covered))
   const newAt = $derived(layout.index.get('new'))
   const newAbove = $derived(lineAbove(version, top))
-  const unreadBelow = $derived(unreadUnder(version, top, stuck))
+  const unreadBelow = $derived(unreadUnder(version, top, following))
   function lineAbove(_measured: number, at: number): boolean {
     return newAt !== undefined && layout.heights.top(newAt) < at - 8
   }
@@ -229,44 +219,38 @@
   export function toNew(): void {
     settle({ key: 'new', where: 'line' })
   }
-  function felt() {
-    pin.felt = performance.now()
-  }
   function endGlide() {
     gliding = false
     clearTimeout(glideEnds)
   }
   export async function toBottom(smooth = false): Promise<void> {
     const box = scroller
-    const left = box ? box.scrollHeight - box.clientHeight - box.scrollTop : 0
-    if (page.after) await page.bottom()
-    stuck = true
-    lit = null
+    const left = box ? bottomOf(box) - box.scrollTop : 0
+    endGlide()
     if (smooth && box && !page.after && !stillness() && glides(left, room)) {
       gliding = true
-      clearTimeout(glideEnds)
+      endAt = Number.POSITIVE_INFINITY
       glideEnds = setTimeout(() => {
         endGlide()
         settle()
       }, 700)
       box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' })
-      return
     }
-    endGlide()
+    await page.toEnd()
     settle()
   }
   export function focusRows(): void {
     const last = [...layout.items].reverse().find((item) => item.kind === 'message')
-    lit = last?.key ?? null
+    page.lit = last?.key ?? null
     scroller?.focus()
   }
   const messages = $derived(layout.items.flatMap((item) => (item.kind === 'message' ? [item.message] : [])))
-  const litMessage = $derived(messages.find((one) => one.id === lit) ?? null)
+  const litMessage = $derived(messages.find((one) => one.id === page.lit) ?? null)
   function step(by: number) {
-    const at = messages.findIndex((one) => one.id === lit)
+    const at = messages.findIndex((one) => one.id === page.lit)
     const next = messages[Math.min(messages.length - 1, Math.max(0, (at === -1 ? messages.length : at) + by))]
     if (!next) return
-    lit = next.id
+    page.lit = next.id
     inSight(next.id)
   }
   function onKey(event: KeyboardEvent) {
@@ -398,22 +382,11 @@
     bind:clientHeight={room}
     bind:clientWidth={width}
     {onscroll}
-    onkeydown={(event) => {
-      felt()
-      onKey(event)
-    }}
-    onpointerdown={felt}
+    onkeydown={onKey}
     onpointermove={pointing}
     onpointerleave={() => (hovered = null)}
-    onwheel={() => {
-      felt()
-      if (gliding) endGlide()
-    }}
-    ontouchstart={() => {
-      felt()
-      if (gliding) endGlide()
-    }}
-    ontouchmove={felt}
+    onwheel={endGlide}
+    ontouchstart={endGlide}
     use:longPress={longPressed}
     role="log"
     aria-live="polite"
@@ -453,7 +426,7 @@
               {page}
               {space}
               {column}
-              lit={lit === item.key}
+              lit={page.lit === item.key}
               flashed={page.flashed === item.key}
               {arrivedAfter}
               {canPost}
@@ -500,7 +473,7 @@
       <span>New messages</span>
     </button>
   {/if}
-  {#if !stuck && (unreadBelow > 0 || page.after)}
+  {#if !following && (unreadBelow > 0 || page.after)}
     <button
       type="button"
       class="jump below orden-pill is-pressable"

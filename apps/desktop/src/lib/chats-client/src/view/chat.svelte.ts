@@ -12,6 +12,7 @@ import { quickReactions } from './quick-reactions.svelte'
 import { saved } from './saved.svelte'
 import { store } from './source.svelte'
 import { dayOf } from './when'
+import type { Place } from './window'
 
 export type Aside = { kind: 'quote'; message: Message } | null
 export interface Editing {
@@ -28,6 +29,9 @@ export class ChatPage {
   aside = $state.raw<Aside>(null)
   editing = $state.raw<Editing | null>(null)
   flashed = $state<string | null>(null)
+  lit = $state<string | null>(null)
+  place = $state.raw<Place>('end')
+  repliesAtEnd = $state(true)
   picking = $state.raw<{ at: Box; pick: (emoji: string) => void } | null>(null)
   looking = $state.raw<{ files: FileRef[]; start: number } | null>(null)
   polling = $state(false)
@@ -95,7 +99,9 @@ export class ChatPage {
     this.parent = parent
     this.flashed = null
   }
-  bottom(): Promise<void> {
+  toEnd(): Promise<void> {
+    this.place = 'end'
+    this.lit = null
     return this.view.atEnd ? Promise.resolve() : this.view.latest()
   }
   seen(seq: number): void {
@@ -108,6 +114,11 @@ export class ChatPage {
   private do(asked: Promise<unknown>): void {
     void asked.catch(unlessOtherAccount)
   }
+  private send(draft: Draft): Promise<string> {
+    if (draft.parent) this.repliesAtEnd = true
+    if (!draft.parent || draft.alsoToChat) this.do(this.toEnd())
+    return store().post(this.id, draft)
+  }
   async post(
     text: string,
     more: Omit<Partial<Draft>, 'body' | 'quote' | 'via' | 'account' | 'sent'> = {},
@@ -117,7 +128,7 @@ export class ChatPage {
     const aside = more.parent ? null : this.aside
     const quote = aside ? { quote: aside.message.id } : {}
     const draft: Draft = { ...more, body, account: this.account, ...quote }
-    await store().post(this.id, draft).catch(unlessOtherAccount)
+    await this.send(draft).catch(unlessOtherAccount)
     if (this.aside === aside) this.aside = null
   }
   async schedule(text: string, sendAt: number, more: Pick<Draft, 'files' | 'from'> = {}): Promise<void> {
@@ -132,7 +143,7 @@ export class ChatPage {
     const { files: sent, ...rest } = held
     const more = { ...(sent ? { sent } : {}), ...(from ? { from } : {}) }
     const draft: Draft = { ...rest, ...more, body, account: this.account }
-    const asked = sendAt === null ? store().post(this.id, draft) : store().schedule(this.id, draft, sendAt)
+    const asked = sendAt === null ? this.send(draft) : store().schedule(this.id, draft, sendAt)
     await asked.catch(unlessOtherAccount)
   }
   unsend(): Promise<string | null> {

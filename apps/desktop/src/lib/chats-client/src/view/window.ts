@@ -68,14 +68,14 @@ export interface Anchor {
   key: string
   offset: number
 }
+export type Place = Anchor | 'end'
 export function anchorAt(heights: Heights, keys: readonly string[], top: number): Anchor | null {
   if (heights.count === 0) return null
   const index = heights.at(top)
   const key = keys[index]
   return key === undefined ? null : { key, offset: heights.top(index) - top }
 }
-export function anchored(heights: Heights, keys: readonly string[], anchor: Anchor | null): number | null {
-  if (!anchor) return null
+export function anchored(heights: Heights, keys: readonly string[], anchor: Anchor): number | null {
   const index = keys.indexOf(anchor.key)
   return index === -1 ? null : heights.top(index) - anchor.offset
 }

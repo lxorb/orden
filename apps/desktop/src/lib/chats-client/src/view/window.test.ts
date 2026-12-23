@@ -46,8 +46,8 @@ describe('heights', () => {
 describe('the anchor', () => {
   test('history arriving above keeps the row being read where it was', () => {
     const keys = ['c', 'd', 'e']
-    const anchor = anchorAt(new Heights([30, 30, 30]), keys, 40)
-    expect(anchor).toEqual({ key: 'd', offset: -10 })
+    const anchor = { key: 'd', offset: -10 }
+    expect(anchorAt(new Heights([30, 30, 30]), keys, 40)).toEqual(anchor)
     expect(anchored(new Heights([25, 25, 30, 30, 30]), ['a', 'b', ...keys], anchor)).toBe(90)
   })
   test('a row that went leaves the scroll alone', () => {

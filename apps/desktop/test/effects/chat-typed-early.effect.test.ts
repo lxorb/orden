@@ -243,7 +243,7 @@ test('a press on an old message goes there once, and the chat can then be read t
   await vi.waitFor(() => expect(jumps).toHaveBeenCalledOnce())
   await jumps.mock.results[0]?.value
   const page = jumps.mock.contexts[0] as InstanceType<typeof ChatPage>
-  await page.bottom()
+  await page.toEnd()
   await vi.waitFor(() => expect(page.after).toBe(false))
   expect(jumps).toHaveBeenCalledOnce()
   jumps.mockRestore()
