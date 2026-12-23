@@ -270,6 +270,26 @@ describe('spaces', () => {
     await webInvoke('rename_space', { from: '/Notes', name: 'Ideas' })
     expect([await restore(old.id), await restore(now.id)]).toEqual(['/Notes/Old.md', '/Ideas/New.md'])
   })
+  test.each<[string, () => Promise<unknown>]>([
+    ['trashed', () => trash('/Notes/In/Read me.md')],
+    ['deleted', () => webInvoke('delete_note', { path: '/Notes/In/Read me.md' })],
+    ['let go', () => webInvoke('let_go_note', { path: '/Notes/In/Read me.md' })],
+    ['moved to another space', () => rename('/Notes/In/Read me.md', '/Work/Read me.md')],
+    ['deleted with its folder', () => webInvoke('delete_folder', { path: '/Notes/In' })],
+  ])(
+    'stay when their last note is %s, the first one of a browser too, until they are deleted themselves (lxorb/orden-issues#2552)',
+    async (_how, going) => {
+      await put('/Notes/In/Read me.md', 'welcome')
+      const id = await webInvoke('root_identity', { path: '/Notes' })
+      await going()
+      expect(await names()).toContain('/Notes')
+      expect(id).toBeTypeOf('string')
+      expect(await webInvoke('root_identity', { path: '/Notes' })).toBe(id)
+      await webInvoke('delete_space', { path: '/Notes' })
+      expect(await names()).not.toContain('/Notes')
+      expect(await webInvoke('root_identity', { path: '/Notes' })).toBeNull()
+    },
+  )
   test('are refused, and so is a place in none, by every command for a note or a folder (lxorb/orden-issues#2552)', async () => {
     await write('/Notes/Notes.md', 'home')
     await write('/Notes/Work/Plan.md', 'ship it')

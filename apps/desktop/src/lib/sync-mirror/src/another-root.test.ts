@@ -180,6 +180,16 @@ describe('a root that is not the one its notes were last seen in', () => {
     expect(drive.files.get(full('new.md'))).toBe(words('new.md'))
     expect(await paths()).toEqual(['new.md', 'one.md', 'three.md'])
   })
+  test('that is gone from its place has the only note of the space kept in the account (lxorb/orden-issues#2552)', async () => {
+    const { mirror, pass, paths } = await synced(['one.md'])
+    world.at.drive = driveOf(null)
+    for (let round = 0; round < 3; round += 1) await pass()
+    expect(await paths()).toEqual(['one.md'])
+    expect(mirror.rootId).toBe('drive')
+    world.at.drive = driveOf('drive')
+    await pass()
+    expect(await paths()).toEqual([])
+  })
   test('that holds one of its notes takes the others from the account, and deletes from then on', async () => {
     for (const names of [NAMES, MANY]) {
       const { mirror, pass, paths } = await synced(names)

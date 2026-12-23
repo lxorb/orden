@@ -11,6 +11,7 @@ import {
   log,
   parent,
   parsed,
+  spaceOf,
 } from '../../../platform/src/api'
 import { PDF_SIDECAR } from '@orden/markdown/links'
 import { type PlaneMarks, planeMarks } from '@orden/scan/canvas'
@@ -307,14 +308,25 @@ function rehomed(all: readonly Trashed[], from: string, to: string): Trashed[] {
 class Change {
   private readonly told = { files: new Map<string, boolean>(), assets: new Map<string, boolean>() }
   readonly at = Date.now()
+  ended: string | null = null
   private constructor(private readonly transaction: IDBTransaction) {}
   static async over<T>(work: (change: Change) => Promise<T>): Promise<T> {
     let made: Change | undefined
-    const answer = await within([...KINDS, 'stats', 'meta'], 'readwrite', (transaction) =>
-      work((made = new Change(transaction))),
-    )
+    const answer = await within([...KINDS, 'stats', 'meta'], 'readwrite', async (transaction) => {
+      made = new Change(transaction)
+      const done = await work(made)
+      await made.keepSpaces()
+      return done
+    })
     await made?.tell().catch((error: unknown) => log('warn', `store: a change landed untold: ${String(error)}`))
     return answer
+  }
+  private async keepSpaces() {
+    const gone = KINDS.flatMap((kind) => [...this.told[kind]].flatMap(([path, written]) => (written ? [] : [path])))
+    for (const space of new Set(gone.filter((path) => parent(path) !== '/').map(spaceOf))) {
+      if (space === this.ended || space === TRASH || (await this.stat(`${space}/${KEEP}`))) continue
+      this.keep(space)
+    }
   }
   private async tell() {
     const [files, assets] = KINDS.map((kind): RowChange => {
@@ -397,6 +409,7 @@ class Change {
   async carryAll(from: string, to: string, beside: readonly string[], copying = false): Promise<boolean> {
     if (to.startsWith(`${from}/`)) throw new Error(`${from} cannot go into itself`)
     if (await this.holds(to)) throw new Error(TAKEN)
+    if (!copying) this.ended = from
     const times = copying ? { modified: this.at, created: this.at } : {}
     for (const rest of ['', ...beside]) {
       if (rest && (await this.holds(`${to}${rest}`))) continue
@@ -485,6 +498,7 @@ const OWN: Rows = {
       }
       const going = await change.under(path)
       if (empty && going.some((one) => one !== `${path}/${KEEP}`)) return false
+      change.ended = path
       await change.drop(going)
       return true
     }),

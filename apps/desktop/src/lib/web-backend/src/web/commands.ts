@@ -427,7 +427,8 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     return (await held(path, true)) ? { root, written: root, path } : null
   },
   root_there: async ({ path, raw }) => (await held(path, raw)) && !(await rowAt(path, true)),
-  async root_identity() {
+  async root_identity(args) {
+    if (!(await there(args))) return null
     const known = await meta.get('identity')
     if (known !== undefined) return known
     await meta.change('identity', (was) => was ?? crypto.randomUUID())
