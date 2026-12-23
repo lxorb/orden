@@ -154,13 +154,13 @@ class Asked {
     return this.permissions.find((one) => one.tab === tab) ?? null
   }
   async showMenu(asked: MenuAsked): Promise<void> {
+    const [{ workspace }, { pageMark }] = await Promise.all([import('../../workspace/src/api'), import('./page-marks')])
     const at = onScreen(asked.tab, { x: asked.x, y: asked.y, width: 0, height: 0 }, asked.zoom)
     if (!at) {
       await this.menuPicked(asked.tab, asked.id, null)
       return
     }
     this.closeMenu()
-    const [{ workspace }, { pageMark }] = await Promise.all([import('../../workspace/src/api'), import('./page-marks')])
     const done = { tab: asked.tab, id: asked.id, which: -1 }
     const pick = (command: number | null) => {
       if (this.menuOpen !== done) return null

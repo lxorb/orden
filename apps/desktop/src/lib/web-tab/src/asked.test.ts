@@ -163,6 +163,14 @@ describe('a page’s context menu', () => {
     expect(await doneBeforeAnswered(menu)).toBe(false)
     expect(calls).toEqual([{ command: 'web_menu_pick', args: { tab: 'under', id: 7, command: null } }])
   })
+  test('is dismissed by the one asked right after it, before it was drawn', async () => {
+    const pane = { x: 0, y: 0, width: 800, height: 600 }
+    pages.of('under').sent = { pane, visible: true, away: false, frame: null, cut: null }
+    const first = readMenu({ ...said, tab: 'under' })
+    if (!first) throw new Error('no menu')
+    await Promise.all([asked.showMenu(first), asked.showMenu({ ...first, id: 8 })])
+    expect(calls).toEqual([{ command: 'web_menu_pick', args: { tab: 'under', id: 7, command: null } }])
+  })
 })
 describe('a page’s alert, confirm and prompt', () => {
   const base = { tab: 't', id: 3, message: 'Sure?', default: null, origin: 'https://example.com', reload: false }
