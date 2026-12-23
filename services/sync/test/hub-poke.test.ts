@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { pokeSpace } from '../src/sync-server/src/hub/poke'
-import { pastGuest, type TestEnv, testEnv } from './harness'
+import { call, joined, pastGuest, type TestEnv, testEnv } from './harness'
 import { type Computer, computer, connect, type Hubs, hubs } from './hub-fakes'
 
 function later(): { waitUntil(work: Promise<unknown>): void; done(): Promise<unknown[]> } {
@@ -60,6 +60,20 @@ describe('a poke', () => {
     expect(guest.take()).toEqual([poke])
     expect(laptop.socket.take()).toEqual([])
     expect(stranger.socket.take()).toEqual([])
+  })
+  test('reaches a member who is taken out of the space, and one whose space is deleted', async () => {
+    const members = [
+      await computer(env, running, 'one@example.com', 'One'),
+      await computer(env, running, 'two@example.com', 'Two'),
+    ]
+    for (const email of ['one@example.com', 'two@example.com']) await joined(env, laptop.token, space, email, 'write')
+    const heard = () => members.map((one) => one.socket.take().some((said) => said.t === 'poke'))
+    heard()
+    const path = `/v1/spaces/${space}`
+    await call(env, `${path}/share/members/one@example.com`, { method: 'DELETE', token: laptop.token })
+    expect(heard()).toEqual([true, false])
+    await call(env, path, { method: 'DELETE', token: laptop.token })
+    await vi.waitFor(() => expect(heard()).toEqual([false, true]))
   })
   test('reaches no guest a link has not let in yet', async () => {
     env.db.prepare(`insert into guests (id, name, created_at) values ('guest-2', 'Wren', 1)`).run()

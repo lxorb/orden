@@ -1,4 +1,12 @@
-import { arrived, type Env, forgetEmptyGuest, now, SPACE_IS_FULL, type Whoever } from '../../../sync-server/src/api'
+import {
+  arrived,
+  askHub,
+  type Env,
+  forgetEmptyGuest,
+  now,
+  SPACE_IS_FULL,
+  type Whoever,
+} from '../../../sync-server/src/api'
 import { roomsRevoked } from '../rooms'
 import { type Given, MOST_ITEMS, onceShared } from './space'
 
@@ -31,7 +39,9 @@ async function accountAt(env: Env, email: string): Promise<string | null> {
   return row?.id ?? null
 }
 async function closeRooms(env: Env, seats: Held, [space, item, person]: Place, role: 'none' | 'read'): Promise<void> {
-  await roomsRevoked(env, space, seats === 'guest_members' ? person : await accountAt(env, person), role, item)
+  const who = seats === 'guest_members' ? person : await accountAt(env, person)
+  await roomsRevoked(env, space, who, role, item)
+  if (who) await askHub(env, who, 'poke', { 'x-orden-space': space, 'x-orden-seq': '0' })
 }
 export async function takeOut(env: Env, seats: Held, place: Place): Promise<boolean> {
   const gone = await dropSeat(env, seats, place)

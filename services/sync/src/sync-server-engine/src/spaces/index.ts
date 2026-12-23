@@ -3,7 +3,9 @@ import { Hono } from 'hono'
 import {
   among,
   type Env,
+  laterOf,
   now,
+  pokeSpace,
   readBody,
   releaseDomain,
   type Role,
@@ -193,6 +195,7 @@ spaces.delete('/:id', atLeast('owner'), async (context) => {
     .run()
   if (space.blog_domain) await releaseDomain(context.env, space.blog_domain)
   await spaceEnded(context.env, space.id)
+  await pokeSpace(context.env, laterOf(context), space.id, 0)
   return context.json({ ok: true })
 })
 spaces.route('/', published)
