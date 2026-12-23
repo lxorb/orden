@@ -285,6 +285,19 @@ describe('an import into a new space', () => {
     ])
     expect(run.tally.notes).toBe(1)
   })
+  test('reads a file only when it is written, one after another, so a vault of any size fits', async () => {
+    const heard: string[] = []
+    const film = (path: string): Source => ({
+      ...file(path),
+      bytes: async () => {
+        heard.push(`${path} after ${[...wrote].filter((one) => one.includes('Film')).length}`)
+        return new Uint8Array([1])
+      },
+    })
+    const run = await brought([...VAULT, film('Film 1.mp4'), film('Film 2.mp4'), file('Home.md', '# Home\n')])
+    expect(run.tally).toEqual({ notes: 1, files: 2, skipped: 0, failed: 0 })
+    expect(heard.slice(0, 2)).toEqual(['Film 1.mp4 after 0', 'Film 2.mp4 after 1'])
+  })
   test('a file that cannot be written fails alone and the rest still come over', async () => {
     unreadable = 'diagram.png'
     const run = await brought([...VAULT, file('diagram.png', 'png'), file('Home.md', '# Home\n')])

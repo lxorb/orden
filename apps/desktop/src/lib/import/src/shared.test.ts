@@ -276,7 +276,7 @@ describe('what a share becomes', () => {
     )
     expect(plan.files.map((one) => one.path)).toEqual(['Found.md'])
   })
-  test('a PDF on its own is its notebook, as one imported is (#400)', () => {
+  test('a PDF on its own is its notebook, as one imported is (#400)', async () => {
     const plan = sharedPlan(
       arrived({ items: [item({ name: 'Lecture 4.pdf', mime: 'application/pdf', size: 4 })] }),
       new Map([[0, bytes('%PDF')]]),
@@ -284,7 +284,9 @@ describe('what a share becomes', () => {
       new Map(),
     )
     expect(plan.format).toBe('pdf-pages')
-    expect(plan.files).toEqual([{ kind: 'file', path: 'Lecture 4.pdf', bytes: bytes('%PDF'), pages: true }])
+    const [paper] = plan.files
+    expect(paper).toMatchObject({ kind: 'file', path: 'Lecture 4.pdf', pages: true })
+    expect(paper?.kind === 'file' && (await paper.bytes())).toEqual(bytes('%PDF'))
   })
   test('but a PDF with words, or beside another file, is a file a note is about', () => {
     const paper = item({ name: 'paper.pdf', mime: 'application/pdf', size: 4 })

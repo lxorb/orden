@@ -8,9 +8,9 @@ export async function readPdfPages(sources: readonly Source[]): Promise<ImportPl
   const lost: string[] = []
   const names = new Names()
   for (const source of sources) {
-    const bytes = await source.bytes()
+    const { bytes } = source
     const name = names.free(safeParts(source.path.split('/').pop() ?? source.path))
-    const sizes = await pageSizes(bytes).catch(() => [])
+    const sizes = await pageSizes(await bytes()).catch(() => [])
     if (sizes.length) {
       files.push({ kind: 'file', path: name, bytes, pages: true })
       continue

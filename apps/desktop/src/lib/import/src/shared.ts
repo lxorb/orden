@@ -83,7 +83,7 @@ export function sharedPlan(
     const name = named.trim() ? safeName(named) : sharedTitle(arrived)
     return {
       format: 'pdf-pages',
-      files: [{ kind: 'file', path: inside(`${name}.pdf`), bytes: paper, pages: true }],
+      files: [{ kind: 'file', path: inside(`${name}.pdf`), bytes: () => Promise.resolve(paper), pages: true }],
       lost: [],
     }
   }

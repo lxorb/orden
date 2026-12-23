@@ -15,7 +15,7 @@ const { PIECE, verified } = await import('./verify')
 const UNREAD = 'Could not be read back after it was written.'
 const DIFFERS = 'What was written differs from the source.'
 const note = (text: string): Planned => ({ kind: 'note', path: 'Plan.md', text })
-const file = (path: string, bytes: Uint8Array): Planned => ({ kind: 'file', path, bytes })
+const file = (path: string, bytes: Uint8Array): Planned => ({ kind: 'file', path, bytes: async () => bytes })
 const written = (path: string, bytes: Uint8Array) => webInvoke('write_bytes', { path: `/Brain/${path}`, bytes })
 beforeEach(() => {
   asked.length = 0

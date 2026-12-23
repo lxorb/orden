@@ -116,7 +116,7 @@ beforeEach(() => {
 const pathsOf = (landed: readonly { path: string }[]) => landed.map((one) => one.path)
 const planOf = (files: Planned[]): ImportPlan => ({ format: 'markdown', files, lost: [] })
 const note = (path: string, text: string): Planned => ({ kind: 'note', path, text })
-const file = (path: string): Planned => ({ kind: 'file', path, bytes: Uint8Array.from([1]) })
+const file = (path: string): Planned => ({ kind: 'file', path, bytes: async () => Uint8Array.from([1]) })
 function textAt(files: readonly Planned[], path: string): string {
   const found = files.find((one) => one.path === path)
   if (found?.kind !== 'note') throw new Error(`no note at ${path}`)
@@ -218,22 +218,22 @@ describe('a name that is already taken', () => {
       'Type `[[Plan]]` to link, or [[Plan 2]].\n\n```\n[[Plan]] and ![](shot.png)\n```\n',
     )
   })
-  test('a canvas card follows the note it shows', () => {
+  test('a canvas card follows the note it shows', async () => {
     const board = '{"nodes":[{"id":"a","type":"file","file":"Plan.md"}],"edges":[]}'
     const stamped = restamped(
       planOf([
         note('Plan.md', '# Plan'),
-        { kind: 'file', path: 'Board.canvas', bytes: new TextEncoder().encode(board) },
+        { kind: 'file', path: 'Board.canvas', bytes: async () => new TextEncoder().encode(board) },
       ]),
       new Set(['plan.md']),
       '',
     )
     const canvas = stamped.find((one) => one.path === 'Board.canvas')
-    expect(canvas?.kind === 'file' && new TextDecoder().decode(canvas.bytes)).toBe(
+    expect(canvas?.kind === 'file' && new TextDecoder().decode(await canvas.bytes())).toBe(
       board.replace('Plan.md', 'Plan 2.md'),
     )
   })
-  test('a canvas landed in a folder still shows the notes and pictures it showed', () => {
+  test('a canvas landed in a folder still shows the notes and pictures it showed', async () => {
     const board = JSON.stringify({
       nodes: [
         { id: 'a', type: 'file', file: 'Plan.md' },
@@ -247,13 +247,13 @@ describe('a name that is already taken', () => {
       planOf([
         note('Plan.md', '# Plan'),
         file('Trips/Map.png'),
-        { kind: 'file', path: 'Boards/Board.canvas', bytes: new TextEncoder().encode(board) },
+        { kind: 'file', path: 'Boards/Board.canvas', bytes: async () => new TextEncoder().encode(board) },
       ]),
       new Set(['vault/plan.md']),
       'Vault',
     )
     const canvas = stamped.find((one) => one.path === 'Vault/Boards/Board.canvas')
-    expect(JSON.parse(canvas?.kind === 'file' ? new TextDecoder().decode(canvas.bytes) : '{}')).toEqual({
+    expect(JSON.parse(canvas?.kind === 'file' ? new TextDecoder().decode(await canvas.bytes()) : '{}')).toEqual({
       nodes: [
         { id: 'a', type: 'file', file: 'Vault/Plan 2.md' },
         { id: 'b', type: 'file', file: 'Vault/Trips/Map.png' },
@@ -263,7 +263,7 @@ describe('a name that is already taken', () => {
       edges: [],
     })
   })
-  test('a base landed in a folder still filters the folders it filtered', () => {
+  test('a base landed in a folder still filters the folders it filtered', async () => {
     const base = [
       'filters:',
       '  and:',
@@ -278,13 +278,13 @@ describe('a name that is already taken', () => {
     const stamped = restamped(
       planOf([
         note('Projects/Plan.md', '# Plan'),
-        { kind: 'file', path: 'Projects.base', bytes: new TextEncoder().encode(base) },
+        { kind: 'file', path: 'Projects.base', bytes: async () => new TextEncoder().encode(base) },
       ]),
       new Set(),
       'Vault',
     )
     const landed = stamped.find((one) => one.path === 'Vault/Projects.base')
-    expect(landed?.kind === 'file' && new TextDecoder().decode(landed.bytes)).toBe(
+    expect(landed?.kind === 'file' && new TextDecoder().decode(await landed.bytes())).toBe(
       base
         .replace('"Projects")', '"Vault/Projects")')
         .replace('"Projects/Old"', '"Vault/Projects/Old"')
@@ -324,7 +324,7 @@ describe('a name that is already taken', () => {
     ])
     expect(textAt(stamped, 'Home.md')).toBe('See [[Tasks 2]] and [[Buy milk]].')
   })
-  test('a base that filters a folder follows the folder when it steps aside', () => {
+  test('a base that filters a folder follows the folder when it steps aside', async () => {
     const base = (folder: string) =>
       `filters:\n  or:\n    - file.inFolder("${folder}")\n    - file.path.startsWith("${folder}/Sub/")\n    - file.inFolder("Other")\n`
     const drawn = (folder: string) => `# Home\n\n\`\`\`base\n${base(folder)}\`\`\`\n`
@@ -337,7 +337,7 @@ describe('a name that is already taken', () => {
           note('Tasks.md', '# T'),
           note('Tasks/Buy milk.md', '# B'),
           note('Home.md', drawn('Tasks')),
-          { kind: 'file', path: 'Tasks.base', bytes: new TextEncoder().encode(base('Tasks')) },
+          { kind: 'file', path: 'Tasks.base', bytes: async () => new TextEncoder().encode(base('Tasks')) },
         ]),
         new Set([taken]),
         folder,
@@ -346,7 +346,9 @@ describe('a name that is already taken', () => {
       const landed = stamped.find((one) => one.path === inside('Tasks.base'))
       const other = (text: string) => (folder ? text.replace('"Other"', `"${folder}/Other"`) : text)
       expect(stamped.map((one) => one.path)).toContain(inside('Tasks 2/Buy milk.md'))
-      expect(landed?.kind === 'file' && new TextDecoder().decode(landed.bytes)).toBe(other(base(inside('Tasks 2'))))
+      expect(landed?.kind === 'file' && new TextDecoder().decode(await landed.bytes())).toBe(
+        other(base(inside('Tasks 2'))),
+      )
       expect(textAt(stamped, inside('Home.md'))).toBe(other(drawn(inside('Tasks 2'))))
     }
   })
@@ -863,7 +865,12 @@ describe('a notebook and its paper', () => {
   })
 })
 test('a paper brought in as a notebook is claimed as both its files, and one that already stood is left a paper', async () => {
-  const paper = (path: string): Planned => ({ kind: 'file', path, bytes: Uint8Array.from([1]), pages: true })
+  const paper = (path: string): Planned => ({
+    kind: 'file',
+    path,
+    bytes: async () => Uint8Array.from([1]),
+    pages: true,
+  })
   kept.set('/Space/Mine.pdf', Uint8Array.from([1]))
   const landed = await applyImport(planOf([paper('Mine.pdf'), paper('New.pdf')]), { root: '/Space', folder: '' })
   expect(pathsOf(landed)).toEqual(['/Space/Mine.pdf', '/Space/New.pages'])

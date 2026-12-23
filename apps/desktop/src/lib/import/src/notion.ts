@@ -155,11 +155,7 @@ function notionPaths(
 const WRAPPER = /^Export-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:-Part-\d+)?\//i
 function unwrapped(sources: readonly Source[]): readonly Source[] {
   if (!sources.length || !sources.every((one) => WRAPPER.test(one.path))) return sources
-  return sources.map((one) => ({
-    path: one.path.replace(WRAPPER, ''),
-    text: () => one.text(),
-    bytes: () => one.bytes(),
-  }))
+  return sources.map((one) => ({ ...one, path: one.path.replace(WRAPPER, '') }))
 }
 function isIndex(path: string): boolean {
   return /^index\.html$/i.test(path)

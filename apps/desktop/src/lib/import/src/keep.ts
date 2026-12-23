@@ -77,7 +77,7 @@ export async function readKeep(sources: readonly Source[]): Promise<ImportPlan> 
       if (!path) {
         path = names.free(`${ASSETS}/${safeName(file.path.split('/').pop() ?? said)}`)
         copied.set(file, path)
-        written.push({ kind: 'file', path, bytes: await file.bytes() })
+        written.push({ kind: 'file', path, bytes: file.bytes })
       }
       pictures.push(`![](${folder ? '../' : ''}${linkPath(path)})`)
     }

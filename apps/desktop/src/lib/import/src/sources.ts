@@ -9,17 +9,12 @@ export interface Times {
 export interface Source {
   path: string
   times?: Times
-  text(): Promise<string>
-  bytes(): Promise<Uint8Array>
+  text: () => Promise<string>
+  bytes: () => Promise<Uint8Array>
 }
 const DEEPEST = 3
-const MOST_BYTES = 512 * 1024 * 1024
-export const sourceOf = (path: string, bytes: Uint8Array, modified?: number): Source => ({
-  path: tidyPath(path),
-  ...(modified ? { times: { modified } } : {}),
-  text: () => Promise.resolve(decoded(bytes)),
-  bytes: () => Promise.resolve(bytes),
-})
+export const sourceOf = (path: string, bytes: Uint8Array): Source =>
+  lazily(tidyPath(path), () => Promise.resolve(bytes))
 export function pickedFolder(picked: readonly PickedFile[]): string | null {
   let folder: string | null = null
   for (const one of picked) {
@@ -45,33 +40,34 @@ export async function sourcesFrom(picked: readonly PickedFile[]): Promise<Source
   for (const one of picked) {
     const inside = (one.webkitRelativePath ?? '').trim()
     const path = tidyPath(inside.length ? inside : one.name)
-    const bytes = new Uint8Array(await one.arrayBuffer())
-    if (inside.length && (!parts || !path.toLowerCase().endsWith('.zip')))
-      found.push(sourceOf(path, bytes, one.lastModified))
-    else for (const source of await expand(path, bytes, 0)) found.push(source)
+    const file = lazily(
+      path,
+      async () => new Uint8Array(await one.arrayBuffer()),
+      one.lastModified ? { modified: one.lastModified } : undefined,
+    )
+    if (inside.length && (!parts || !path.toLowerCase().endsWith('.zip'))) found.push(file)
+    else for (const source of await expand(file, 0)) found.push(source)
   }
   return found
 }
-async function expand(path: string, bytes: Uint8Array, depth: number): Promise<Source[]> {
-  if (depth >= DEEPEST || !isZip(path, bytes)) return [sourceOf(path, bytes)]
+async function expand(file: Source, depth: number): Promise<Source[]> {
+  if (depth >= DEEPEST) return [file]
+  const bytes = await file.bytes()
+  if (!isZip(file.path, bytes)) return [file]
   const { default: JSZip } = await import('jszip')
   const zip = await JSZip.loadAsync(bytes, { decodeFileName: zipName }).catch(() => null)
-  if (!zip) return [sourceOf(path, bytes)]
+  if (!zip) return [file]
   const inside: Source[] = []
-  const entries: { path: string; read: () => Promise<Uint8Array> }[] = []
+  const entries: Source[] = []
   zip.forEach((entryPath, entry) => {
     if (entry.dir) return
-    entries.push({ path: tidyPath(entryPath), read: () => entry.async('uint8array') })
+    entries.push(lazily(tidyPath(entryPath), () => entry.async('uint8array')))
   })
   const parts = onlyZips(entries.map((entry) => entry.path))
   for (const entry of entries) {
     if (parts && entry.path.toLowerCase().endsWith('.zip')) {
-      for (const source of await expand(entry.path, await entry.read(), depth + 1)) {
-        inside.push(source)
-      }
-      continue
-    }
-    inside.push(lazily(entry.path, entry.read))
+      for (const source of await expand(entry, depth + 1)) inside.push(source)
+    } else inside.push(entry)
   }
   return inside
 }
@@ -113,18 +109,16 @@ function zipName(bytes: Uint8Array | readonly unknown[]): string {
   }
   return Array.from(said, (one) => (one < 0x80 ? String.fromCharCode(one) : (CP437[one - 0x80] ?? ''))).join('')
 }
-export function lazily(path: string, read: () => Promise<Uint8Array>): Source {
-  let held: Promise<Uint8Array> | null = null
-  const once = () =>
-    (held ??= read().catch((error: unknown) => {
-      held = null
-      throw error
-    }))
-  return {
-    path,
-    text: async () => decoded(await once()),
-    bytes: once,
-  }
+export function lazily(path: string, bytes: () => Promise<Uint8Array>, times?: Times): Source {
+  let words: Promise<string> | null = null
+  const text = () =>
+    (words ??= bytes()
+      .then(decoded)
+      .catch((error: unknown) => {
+        words = null
+        throw error
+      }))
+  return { path, ...(times ? { times } : {}), text, bytes }
 }
 const ZIPPED_DOCUMENT = /\.(docx|docm|dotx|xlsx|xlsm|pptx|pptm|odt|ods|odp|odg|epub|pages|numbers|key|vsdx)$/i
 function isZip(path: string, bytes: Uint8Array): boolean {
@@ -144,4 +138,3 @@ export function decoded(bytes: Uint8Array): string {
     return new TextDecoder('windows-1252').decode(bytes)
   }
 }
-export const tooMuch = (bytes: number): boolean => bytes > MOST_BYTES
