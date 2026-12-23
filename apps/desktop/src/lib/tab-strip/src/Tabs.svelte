@@ -138,7 +138,6 @@
   const activeId = $derived(pane?.activeTabId ?? null)
   const icons = $derived(iconTabs.on && !viewport.touch)
   let measurer = $state<HTMLSpanElement | undefined>()
-  let fits = $state<Record<string, number>>({})
   let names: Record<string, number> = {}
   let namesFont = ''
   let font = $state('')
@@ -169,7 +168,7 @@
     }
     return width
   }
-  $effect(() => {
+  const fits = $derived.by(() => {
     const next: Record<string, number> = {}
     if (fitTabs.on && font) {
       for (const tab of tabs) {
@@ -189,9 +188,7 @@
         )
       }
     }
-    const now = untrack(() => fits)
-    const keys = Object.keys(next)
-    if (keys.length !== Object.keys(now).length || keys.some((id) => now[id] !== next[id])) fits = next
+    return next
   })
   const sized = $derived(
     tabs.map((tab) => ({
