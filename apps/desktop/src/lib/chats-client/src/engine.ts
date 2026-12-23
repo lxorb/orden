@@ -170,19 +170,16 @@ export class ChatEngine {
   }
   private async firstCopy(chat: CachedChat): Promise<boolean> {
     const page = await this.remote.state(chat.id)
-    if (!page) return false
+    if (!page || this.halted()) return false
     const kept = keptOf(page, page.messages)
     chat.seq = page.seq
     chat.older = page.next
     chat.complete = page.next === null
     if (chat.row) chat.row = { ...chat.row, meta: page.meta }
-    const draft = (await this.cache.drafts()).find((one) => one.chat === chat.id)
-    if (this.halted()) return false
     await this.cache.write([
       { t: 'forget', chat: chat.id },
       { t: 'chat', chat: { ...chat } },
       ...kept.map((one): CacheChange => ({ t: 'message', chat: chat.id, kept: one })),
-      ...(draft ? [{ t: 'draft', draft } as const] : []),
     ])
     this.settle(chat)
     this.say({ t: 'messages', chat: chat.id, kept, gone: [], arrived: [] })

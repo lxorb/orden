@@ -404,7 +404,6 @@ fn apply(conn: &Connection, change: &Change) -> Result<(), Failed> {
         Change::Undraft { chat } => run(conn, "delete from drafts where chat = ?", &[text(chat)]),
         Change::Forget { chat } => {
             run(conn, "delete from messages where chat = ?", &[text(chat)])?;
-            run(conn, "delete from drafts where chat = ?", &[text(chat)])?;
             run(conn, "delete from chats where id = ?", &[text(chat)])
         }
     }
@@ -667,6 +666,8 @@ mod tests {
         assert_eq!(ask(&mut again, json!({ "t": "drafts" }))[0]["text"], json!("half a thought"));
         write(&mut again, json!([{ "t": "unqueue", "id": "e1" }, { "t": "forget", "chat": "c" }]));
         assert_eq!(ask(&mut again, json!({ "t": "outbox" })).as_array().map(Vec::len), Some(1));
+        assert_eq!(ask(&mut again, json!({ "t": "drafts" }))[0]["text"], json!("half a thought"));
+        write(&mut again, json!([{ "t": "undraft", "chat": "c" }]));
         assert_eq!(ask(&mut again, json!({ "t": "drafts" })), json!([]));
     }
     #[test]

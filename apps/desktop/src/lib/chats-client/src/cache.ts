@@ -68,10 +68,7 @@ export interface ChatCache {
 export async function leave(cache: ChatCache, accountGone: boolean): Promise<void> {
   const [chats, outbox, drafts] = await Promise.all([cache.chats(), cache.outbox(), cache.drafts()])
   if (accountGone || (!outbox.length && !drafts.length)) return cache.forget()
-  await cache.write([
-    ...chats.map((chat): CacheChange => ({ t: 'forget', chat: chat.id })),
-    ...drafts.map((draft): CacheChange => ({ t: 'draft', draft })),
-  ])
+  await cache.write(chats.map((chat): CacheChange => ({ t: 'forget', chat: chat.id })))
 }
 export function isMain(message: Message): boolean {
   return message.parent === undefined || message.alsoToChat
@@ -182,7 +179,6 @@ export class MemoryCache implements ChatCache {
         case 'forget':
           this.chatRows.delete(change.chat)
           this.rows.delete(change.chat)
-          this.drafted.delete(change.chat)
           break
       }
     }
