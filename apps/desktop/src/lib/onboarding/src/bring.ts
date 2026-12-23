@@ -1,4 +1,5 @@
-import { type ImportBringPort, type McpImportPort, portOf } from '@orden/contracts'
+import type { Component } from 'svelte'
+import { type ImportBringPort, type McpFound, portOf, surfaceRegistry } from '@orden/contracts'
 
 const NOTHING: ImportBringPort = {
   here: () => Promise.resolve(new Set()),
@@ -11,12 +12,13 @@ export function bringing(): ImportBringPort {
   const port = portOf('import.bring')
   return port.ok ? port.value : NOTHING
 }
-const NO_MCP: McpImportPort = {
-  scan: () => Promise.resolve([]),
-  importable: () => false,
-  picker: () => Promise.reject(new Error('no MCP servers here')),
-}
-export function mcpImporting(): McpImportPort {
-  const port = portOf('import.mcp')
-  return port.ok ? port.value : NO_MCP
+const parts = surfaceRegistry<{
+  'mcp-import': Component<{ found: readonly McpFound[]; onimported?: (count: number) => void }>
+  'mcp-scan': () => Promise<readonly McpFound[]>
+}>()
+export const registerSetupParts = parts.register
+export async function mcpImporting() {
+  const { default: scan } = await parts.load('mcp-scan')
+  const found = await scan()
+  return found.length ? { found, Picker: (await parts.load('mcp-import')).default } : null
 }

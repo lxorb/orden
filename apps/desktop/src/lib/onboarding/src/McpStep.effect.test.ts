@@ -1,66 +1,50 @@
-import { providePort } from '@orden/contracts'
+import type { McpFound } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
-interface Server {
-  name: string
-  already: boolean
-  orden: boolean
-}
-let scanned: () => Promise<unknown[]> = () => Promise.resolve([])
-const mcpPort = () =>
-  providePort('import.mcp', {
-    scan: () => scanned(),
-    importable: (found) =>
-      (found as { servers: Server[] }[]).some((one) => one.servers.some((server) => !server.already && !server.orden)),
-    picker: () => import('../test/FakeMcpImport.svelte'),
-  })
-let unprovide = mcpPort()
-const { gate } = await import('./api')
+const { gate, registerSetupParts } = await import('./api')
 const { setup } = await import('./setup-state.svelte')
 const { stepAfter } = await import('./flow')
 const McpStep = (await import('./McpStep.svelte')).default
 
-const server = (change: Partial<Server> = {}): Server => ({ name: 'files', already: false, orden: false, ...change })
-const found = (...servers: Server[]) => [{ source: 'claude-desktop', sourceName: 'Claude Desktop', servers }]
-let close: (() => void) | undefined
-beforeEach(() => {
-  unprovide = mcpPort()
+const FOUND = [{ source: 'claude-desktop', sourceName: 'Claude Desktop', path: '/a', servers: [] }]
+let scanned: () => Promise<McpFound[]>
+registerSetupParts({
+  'mcp-scan': () => Promise.resolve({ default: () => scanned() }),
+  'mcp-import': () => import('../test/FakeMcpImport.svelte'),
 })
+let close: (() => void) | undefined
 afterEach(() => {
   close?.()
   close = undefined
   document.body.innerHTML = ''
   gate.showing = false
-  setup.mcp = []
-  setup.mcpFound = false
+  setup.mcp = null
   localStorage.clear()
 })
 describe('the MCP servers of other apps during setup', () => {
   test('come right after the AI when another app has one Orden can bring', async () => {
-    scanned = () => Promise.resolve(found(server()))
+    scanned = () => Promise.resolve(FOUND)
     setup.begin(true)
     await setup.look()
     await vi.waitFor(() => expect(setup.reach.mcpFound).toBe(true))
     expect(stepAfter('ai', setup.answers, setup.reach)).toBe('mcp')
   })
-  test('are skipped when each one found is in Orden already or is Orden itself', async () => {
-    setup.mcpFound = true
-    scanned = () => Promise.resolve(found(server({ already: true }), server({ name: 'orden', orden: true })))
-    await setup.look()
-    await vi.waitFor(() => expect(setup.reach.mcpFound).toBe(false))
-    expect(stepAfter('ai', setup.answers, setup.reach)).toBe('welcome')
-  })
-  test('are skipped when the apps cannot be looked through', async () => {
-    setup.mcpFound = true
-    scanned = () => Promise.reject(new Error('no config'))
-    await setup.look()
-    await vi.waitFor(() => expect(setup.reach.mcpFound).toBe(false))
+  test('are skipped when there are none to bring, or the apps cannot be looked through', async () => {
+    for (const scan of [() => Promise.resolve([]), () => Promise.reject(new Error('no config'))]) {
+      scanned = () => Promise.resolve(FOUND)
+      await setup.look()
+      await vi.waitFor(() => expect(setup.reach.mcpFound).toBe(true))
+      scanned = scan
+      await setup.look()
+      await vi.waitFor(() => expect(setup.reach.mcpFound).toBe(false))
+      expect(stepAfter('ai', setup.answers, setup.reach)).toBe('welcome')
+    }
   })
 })
 describe('the MCP step', () => {
   async function shown() {
-    scanned = () => Promise.resolve(found(server()))
+    scanned = () => Promise.resolve(FOUND)
     setup.begin(true)
     await setup.look()
     await vi.waitFor(() => expect(setup.reach.mcpFound).toBe(true))
@@ -94,10 +78,4 @@ describe('the MCP step', () => {
     flushSync()
     expect(setup.step).toBe('welcome')
   })
-})
-test('the setup finds no MCP servers while no module lends them', async () => {
-  unprovide()
-  setup.mcpFound = true
-  await setup.look()
-  await vi.waitFor(() => expect(setup.reach.mcpFound).toBe(false))
 })

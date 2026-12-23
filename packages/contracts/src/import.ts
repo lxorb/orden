@@ -36,12 +36,15 @@ export interface ImportBringPort {
     into?: string,
   ): Promise<string | null>
 }
-export interface McpImportPort {
-  scan(): Promise<readonly unknown[]>
-  importable(found: readonly unknown[]): boolean
-  picker(): Promise<{ default: unknown }>
+export type McpTransport =
+  | { kind: 'stdio'; command: string; args: string[]; cwd?: string | null; env: string[] }
+  | { kind: 'http'; url: string; headers: string[] }
+export interface McpFound {
+  source: string
+  sourceName: string
+  path: string
+  servers: { name: string; transport: McpTransport; already: boolean; orden: boolean; needsInput: string[] }[]
 }
 export interface ImportPorts {
   readonly 'import.bring': ImportBringPort
-  readonly 'import.mcp': McpImportPort
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { type Importer, providePort } from '@orden/contracts'
-import { bringing, mcpImporting } from '../src/bring'
+import { bringing } from '../src/bring'
 import { BROWSERS } from '../src/catalog'
 import { type Reach, stepAfter } from '../src/flow'
 
@@ -43,23 +43,5 @@ describe('what the setup asks of import', () => {
     expect(await bringing().notes('vault')).toEqual({ picked: true, trouble: null })
     unbind()
     expect(await bringing().notes('vault')).toEqual({ picked: false, trouble: null })
-  })
-})
-describe('what the setup asks of the MCP import', () => {
-  test('finds nothing to bring while no module lends the port', async () => {
-    expect(await mcpImporting().scan()).toEqual([])
-    expect(mcpImporting().importable([{ servers: [{ already: false, orden: false }] }])).toBe(false)
-    await expect(mcpImporting().picker()).rejects.toThrow()
-  })
-  test('asks the port that lends it', async () => {
-    const unbind = providePort('import.mcp', {
-      scan: () => Promise.resolve(['found']),
-      importable: (found) => found.length > 0,
-      picker: () => Promise.resolve({ default: 'picker' }),
-    })
-    expect(await mcpImporting().scan()).toEqual(['found'])
-    expect(mcpImporting().importable(['found'])).toBe(true)
-    expect(await mcpImporting().picker()).toEqual({ default: 'picker' })
-    unbind()
   })
 })

@@ -3,7 +3,7 @@
   import { commandLine, type Found, importable, type Pick, said } from './mcp'
   import { mcp } from './servers.svelte'
 
-  const { found, onimported }: { found: Found[]; onimported?: (count: number) => void } = $props()
+  const { found, onimported }: { found: readonly Found[]; onimported?: (count: number) => void } = $props()
   const shown = $derived(importable(found))
   const keyOf = (source: string, name: string) => `${source}\u0000${name}`
   let ticks = $state<Record<string, boolean>>({})

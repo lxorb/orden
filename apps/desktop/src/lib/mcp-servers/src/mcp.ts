@@ -1,9 +1,8 @@
+import type { McpFound as Found, McpTransport as Transport } from '@orden/contracts'
 import { invoke } from '../../platform/src/api'
 
 export type Permission = 'allow' | 'ask' | 'off'
-export type Transport =
-  | { kind: 'stdio'; command: string; args: string[]; cwd?: string | null; env: string[] }
-  | { kind: 'http'; url: string; headers: string[] }
+export type { Found }
 export interface Server {
   id: string
   name: string
@@ -31,19 +30,6 @@ export interface ServerView extends Server {
 export interface Secrets {
   env: Record<string, string>
   headers: Record<string, string>
-}
-export interface FoundServer {
-  name: string
-  transport: Transport
-  already: boolean
-  orden: boolean
-  needsInput: string[]
-}
-export interface Found {
-  source: string
-  sourceName: string
-  path: string
-  servers: FoundServer[]
 }
 export interface Pick {
   source: string

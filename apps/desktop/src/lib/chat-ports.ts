@@ -1,5 +1,5 @@
 import { providePort } from '@orden/contracts'
-import type { Found } from './mcp-servers/src/api'
+import { registerSetupParts } from './onboarding/src/api'
 import { isDesktop } from './platform/src/api'
 
 if (__ORDEN_APP__ === 'orden') {
@@ -107,16 +107,11 @@ providePort('import.bring', {
   shared: (json) => importing().then((one) => one.readShared(json)),
   landShared: (shared, bytes, root, into) => importing().then((one) => one.landShared(shared, bytes, root, into)),
 })
-const mcpServers = () => import('./mcp-servers/src/api')
-providePort('import.mcp', {
-  scan: () => (!__AI__ || !isDesktop ? Promise.resolve([]) : mcpServers().then((one) => one.scanMcp())),
-  importable: (found) =>
-    (found as readonly Found[]).some((one) => one.servers.some((server) => !server.already && !server.orden)),
-  picker: () =>
-    !__AI__ || !isDesktop
-      ? Promise.reject(new Error('no MCP servers here'))
-      : mcpServers().then((one) => one.loadMcpImport()),
-})
+if (__AI__ && isDesktop)
+  registerSetupParts({
+    'mcp-scan': () => import('./mcp-servers/src/api').then((one) => ({ default: one.scanMcp })),
+    'mcp-import': () => import('./mcp-servers/src/api').then((one) => one.loadMcpImport()),
+  })
 if (__AI__)
   providePort('account.signingOut', {
     signOut: async () => {
