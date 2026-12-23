@@ -17,7 +17,7 @@ function placed<T extends HTMLElement>(field: T, within?: string): T {
   return field
 }
 const ENDINGS: [string, KeyboardEventInit][] = [
-  ['while composing', { key: 'Enter', isComposing: true }],
+  ['while composing', { key: 'Enter', keyCode: 229, isComposing: true }],
   ['as WebKit ends a composition', { key: 'Enter', keyCode: 229 }],
   ['as Windows composes', { key: 'Process', keyCode: 229, isComposing: true }],
 ]
@@ -27,6 +27,10 @@ test.each(ENDINGS)('an Enter %s never reaches a field or the window', (_, init) 
 })
 test('an Enter typed outside a composition reaches the field', () => {
   expect(heardIn(placed(document.createElement('input')), { key: 'Enter' })).toBe(true)
+})
+test('an Enter the keyboard leaves alone reaches the field, though an Android keyboard is always composing', () => {
+  const init = { key: 'Enter', keyCode: 13, isComposing: true }
+  expect(heardIn(placed(document.createElement('input')), init)).toBe(true)
 })
 test('an editor and a terminal still hear the keys of a composition, which they follow themselves', () => {
   const init = { key: 'Enter', keyCode: 229 }
@@ -40,7 +44,7 @@ test('an Escape that ends a composition in an editor leaves the layer open, and 
   const editor = placed(document.createElement('div'), 'cm-editor')
   const closed: string[] = []
   const off = overlays.show(() => closed.push('layer'))
-  heardIn(editor, { key: 'Escape', isComposing: true })
+  heardIn(editor, { key: 'Process', keyCode: 229, isComposing: true })
   heardIn(editor, { key: 'Escape', keyCode: 229 })
   expect(closed).toEqual([])
   heardIn(editor, { key: 'Escape' })

@@ -234,7 +234,7 @@ interface ImeCoded {
 }
 export function composing(event: KeyboardEvent): boolean {
   const coded: ImeCoded = event
-  return event.isComposing || event.key === 'Process' || coded.keyCode === IME_KEY_CODE
+  return event.key === 'Process' || coded.keyCode === IME_KEY_CODE
 }
 function plainField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return false
