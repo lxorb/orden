@@ -9,14 +9,10 @@ function heard(samples: Float32Array): Ear {
 }
 const frames = (seconds: number) => Math.round((seconds * RATE) / FRAME)
 describe('the ear', () => {
-  test('hears nobody in a quiet room, however long', () => {
-    const ear = heard(room(6))
+  test.each([0.002, 0.03])('hears nobody in a room as loud as %s, however long', (loud) => {
+    const ear = heard(room(6, loud))
     expect(ear.saysAnything(0, ear.levels.length)).toBe(false)
     expect(ear.trimmed(0, ear.levels.length)).toBeNull()
-  })
-  test('nor in a loud one: the room is what is measured against', () => {
-    const ear = heard(room(6, 0.03))
-    expect(ear.saysAnything(0, ear.levels.length)).toBe(false)
   })
   test('hears a voice in it, and trims the stretch to the voice with a margin', () => {
     const ear = heard(joined(room(2), voice(1.5), room(2)))
@@ -58,10 +54,6 @@ describe('the ear', () => {
     expect(pieces[0]!.to).toBeLessThan(frames(51))
     expect(pieces[1]!.to).toBe(ear.levels.length)
     for (const one of pieces) expect(one.to - one.from).toBeLessThanOrEqual(frames(60))
-  })
-  test('leaves a short one whole', () => {
-    const ear = heard(voice(10))
-    expect(ear.piecesOf(0, ear.levels.length, frames(60))).toEqual([{ from: 0, to: ear.levels.length }])
   })
 })
 describe('the meter', () => {

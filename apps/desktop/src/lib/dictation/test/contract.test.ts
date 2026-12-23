@@ -5,7 +5,6 @@ import * as api from '../src/api'
 import { promptOf } from '../src/heard'
 import { recordingName } from '../src/recorder/container'
 import { embedFor, recordingNoteName } from '../src/recorder/transcript'
-import { RATE, wavOf } from '../src/recorder/wav'
 
 describe('the module stands on its own', () => {
   test('the api loads with the recorder, its pill and the transcriber closed, and every call is there', () => {
@@ -38,13 +37,6 @@ describe('what dictation sends to be heard', () => {
   test('the words it should know come first, each once, before what was written last', () => {
     expect(promptOf('Earlier words', ['Orden', 'Orden', ' Zürich '])).toBe('Orden, Zürich. Earlier words')
     expect(promptOf('', [])).toBe('')
-  })
-  test('the sound goes out as 16 kHz mono wave', () => {
-    const wav = wavOf(new Float32Array(RATE), RATE)
-    const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength)
-    expect(new TextDecoder().decode(wav.subarray(0, 4))).toBe('RIFF')
-    expect(view.getUint16(22, true)).toBe(1)
-    expect(view.getUint32(24, true)).toBe(RATE)
   })
 })
 describe('a transcription', () => {

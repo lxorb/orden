@@ -1,16 +1,9 @@
 export const RATE = 16_000
 const HEADER = 44
 export function mono(channels: readonly Float32Array[]): Float32Array {
-  const first = channels[0]
-  if (!first) return new Float32Array(0)
-  if (channels.length === 1) return first
-  const out = new Float32Array(first.length)
-  for (let at = 0; at < out.length; at++) {
-    let sum = 0
-    for (const channel of channels) sum += channel[at] ?? 0
-    out[at] = sum / channels.length
-  }
-  return out
+  const [first = new Float32Array(), ...rest] = channels
+  if (!rest.length) return first
+  return first.map((one, at) => rest.reduce((sum, channel) => sum + (channel[at] ?? 0), one) / channels.length)
 }
 export function resampled(samples: Float32Array, from: number, to: number): Float32Array {
   if (from === to || from <= 0 || samples.length === 0) return samples
@@ -26,37 +19,27 @@ export function resampled(samples: Float32Array, from: number, to: number): Floa
   }
   return out
 }
-export function wavOf(samples: Float32Array, rate: number): Uint8Array<ArrayBuffer> {
+export function wavOf(samples: Float32Array): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(HEADER + samples.length * 2)
   const view = new DataView(bytes.buffer)
-  const ascii = (at: number, text: string) => {
-    for (let one = 0; one < text.length; one++) view.setUint8(at + one, text.charCodeAt(one))
-  }
-  ascii(0, 'RIFF')
+  bytes.set(new TextEncoder().encode('RIFF----WAVEfmt '))
   view.setUint32(4, 36 + samples.length * 2, true)
-  ascii(8, 'WAVE')
-  ascii(12, 'fmt ')
   view.setUint32(16, 16, true)
   view.setUint16(20, 1, true)
   view.setUint16(22, 1, true)
-  view.setUint32(24, rate, true)
-  view.setUint32(28, rate * 2, true)
+  view.setUint32(24, RATE, true)
+  view.setUint32(28, RATE * 2, true)
   view.setUint16(32, 2, true)
   view.setUint16(34, 16, true)
-  ascii(36, 'data')
+  bytes.set(new TextEncoder().encode('data'), 36)
   view.setUint32(40, samples.length * 2, true)
-  for (let at = 0; at < samples.length; at++) {
-    const held = Math.max(-1, Math.min(1, samples[at] ?? 0))
+  for (const [at, one] of samples.entries()) {
+    const held = Math.max(-1, Math.min(1, one))
     view.setInt16(HEADER + at * 2, Math.round(held * (held < 0 ? 0x8000 : 0x7fff)), true)
   }
   return bytes
 }
-export function pieces(samples: Float32Array, rate: number, seconds: number): Float32Array[] {
-  const most = Math.max(1, Math.round(seconds * rate))
-  if (samples.length <= most) return samples.length ? [samples] : []
-  const out: Float32Array[] = []
-  for (let at = 0; at < samples.length; at += most) {
-    out.push(samples.subarray(at, Math.min(at + most, samples.length)))
-  }
-  return out
+export function pieces(samples: Float32Array, most: number): Float32Array[] {
+  const count = Math.ceil(samples.length / most)
+  return Array.from({ length: count }, (_, at) => samples.subarray(at * most, (at + 1) * most))
 }

@@ -31,31 +31,18 @@ export class Ear {
     }
   }
   private room(): number {
-    let quietest = LOUDEST_ROOM
-    for (let at = Math.max(0, this.levels.length - ROOM_FRAMES); at < this.levels.length; at++) {
-      quietest = Math.min(quietest, this.levels[at] ?? LOUDEST_ROOM)
-    }
-    return quietest
+    return this.levels.slice(-ROOM_FRAMES).reduce((quietest, one) => Math.min(quietest, one), LOUDEST_ROOM)
   }
   spokenIn(from: number, to: number): number {
-    let count = 0
-    for (let at = Math.max(0, from); at < Math.min(to, this.speech.length); at++) {
-      if (this.speech[at]) count++
-    }
-    return count
+    return this.speech.slice(from, to).filter(Boolean).length
   }
   saysAnything(from: number, to: number): boolean {
     return this.spokenIn(from, to) >= SPOKEN_FRAMES
   }
   trimmed(from: number, to: number): { from: number; to: number } | null {
-    let first = -1
-    let last = -1
-    for (let at = Math.max(0, from); at < Math.min(to, this.speech.length); at++) {
-      if (!this.speech[at]) continue
-      if (first < 0) first = at
-      last = at
-    }
-    if (first < 0) return null
+    const first = this.speech.indexOf(true, from)
+    const last = this.speech.lastIndexOf(true, to - 1)
+    if (first < 0 || last < first) return null
     return { from: Math.max(from, first - BEFORE), to: Math.min(to, last + 1 + AFTER) }
   }
   endOf(from: number, to: number): number | null {

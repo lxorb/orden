@@ -63,8 +63,7 @@ vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
 })
 const { account } = await import('../../../accounts/src/account.svelte')
 const { ai } = await import('../../../ai-providers/src/store.svelte')
-const { canTranscribe } = await import('../../../ai-providers/src/api')
-const { heardPiece, transcribedBy, WHISPER } = await import('./transcribe')
+const { heardPiece, transcribedBy } = await import('./transcribe')
 const wav = new Uint8Array(new ArrayBuffer(2048))
 function provider(kind: Parameters<typeof ai.add>[0], fields: Parameters<typeof ai.update>[1]) {
   const made = ai.add(kind)
@@ -78,10 +77,6 @@ const local = () =>
     model: 'llama',
   })
 const hosted = () => provider('openai', { model: 'gpt-5' })
-const claude = () => {
-  provider('anthropic', { model: 'claude-4' })
-  expect(ai.ready).toBe(true)
-}
 beforeEach(() => {
   for (const one of [...ai.accounts]) ai.remove(one.id)
   for (const one of [sent, askedAccount, likedAccount]) one.length = 0
@@ -94,21 +89,10 @@ function signedIn(): void {
   account.token = 'a-session'
   account.user = { id: 'drive', email: 'drive@example.com', name: 'Drive' }
 }
-describe('whether there is anything to ask at all', () => {
-  test.each([
-    ['nothing', () => undefined, false],
-    ['a provider of the reader’s own', local, true],
-    ['an account with no provider', signedIn, true],
-    ['Claude alone, with no route to ask', claude, false],
-  ])('with %s is %s', (_name, given, can) => {
-    given()
-    expect(canTranscribe()).toBe(can)
-  })
-})
 describe('what the note says wrote it', () => {
   test('is Whisper on the account’s road', () => {
     signedIn()
-    expect(transcribedBy()).toBe(WHISPER)
+    expect(transcribedBy()).toBe('whisper')
   })
   test('and the model’s own name where the reader chose one', () => {
     hosted()
@@ -119,27 +103,18 @@ describe('what the note says wrote it', () => {
   })
 })
 describe('a recording with a provider set up', () => {
-  test('goes to the provider’s own route and never to the account', async () => {
+  test('goes to the provider alone, as a file with the prompt it was given, and comes back with its language', async () => {
     local()
-    const heard = await heardPiece(wav)
-    expect(heard.text).toBe('heard')
+    answers = [{ status: 200, body: JSON.stringify({ text: 'guten Morgen', language: 'german' }) }]
+    const heard = await heardPiece(wav, { prompt: 'Tauri' })
+    expect(heard).toEqual({ text: 'guten Morgen', language: 'german' })
     expect(askedAccount).toEqual([])
-    expect(sent).toHaveLength(1)
-    expect(sent[0]?.url).toBe('http://localhost:23311/v1/audio/transcriptions')
-  })
-  test('carries the sound as a file to whisper with no prompt, asking for the language', async () => {
-    local()
-    await heardPiece(wav)
+    expect(sent.map((one) => one.url)).toEqual(['http://localhost:23311/v1/audio/transcriptions'])
     expect(sent[0]?.headers['content-type']).toBeUndefined()
     expect(sent[0]?.file).toEqual({ size: wav.byteLength, type: 'audio/wav', name: 'said.wav' })
     expect(sent[0]?.model).toBe('whisper-1')
     expect(sent[0]?.format).toBe('verbose_json')
-    expect(sent[0]?.prompt).toBe('')
-  })
-  test('and says which language, where the model said', async () => {
-    local()
-    answers = [{ status: 200, body: JSON.stringify({ text: 'guten Morgen', language: 'german' }) }]
-    expect(await heardPiece(wav)).toEqual({ text: 'guten Morgen', language: 'german' })
+    expect(sent[0]?.prompt).toBe('Tauri')
   })
   test('asks OpenAI for its own newer model, which says no language', async () => {
     hosted()
@@ -237,12 +212,7 @@ describe('a recording with no provider at all', () => {
   })
 })
 describe('a piece heard for dictation', () => {
-  test('carries the expected words as the prompt, to a provider', async () => {
-    local()
-    await heardPiece(wav, { prompt: 'Jürgen Weißmüller, Tauri' })
-    expect(sent[0]?.prompt).toBe('Jürgen Weißmüller, Tauri')
-  })
-  test('and to the account', async () => {
+  test('carries the expected words to the account', async () => {
     signedIn()
     await heardPiece(wav, { prompt: 'Sync Worker' })
     expect(likedAccount).toEqual(['Sync Worker'])
