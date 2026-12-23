@@ -54,7 +54,7 @@ async function seen(core: Core, space: SpaceState, entry: EntryRow) {
   if ((size ?? 0) > LARGEST) return 'large'
   const was = await space.disk.look(full)
   if (was.kind === 'gone') return null
-  const hash = contentsOf(was)
+  const hash = await contentsOf(was, (words) => core.world.digest(words))
   return hash === null ? 'unread' : { was, hash, size }
 }
 export async function still(core: Core, space: SpaceState, entry: EntryRow, hash: string | null) {

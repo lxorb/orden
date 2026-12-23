@@ -1,5 +1,5 @@
-export type Read =
-  { kind: 'text'; text: string; token?: string } | { kind: 'gone' } | { kind: 'unread'; token?: string }
+export type Token = string | (() => string)
+export type Read = { kind: 'text'; text: string; token?: Token } | { kind: 'gone' } | { kind: 'unread'; token?: Token }
 export type Found<T> = { kind: 'there'; value: T } | { kind: 'gone' } | { kind: 'unread'; why: string }
 export interface Findable {
   file_stamp: { modified: number; created?: number; len: number }
@@ -24,11 +24,14 @@ export class ChangedSince extends Error {
   }
 }
 export const wasOf = (read: Read): Was => (read.kind === 'gone' ? 'none' : read)
-export const sentWas = (was: Was): 'none' | { token: string | undefined } =>
+export const sentWas = (was: Was): 'none' | { token: Token | undefined } =>
   was === 'none' ? was : { token: was.token }
 export const tokenFor = (file: string, contents: string): string => `${file}.${contents}`
-export const contentsOf = (read: Read): string | null =>
-  read.kind === 'gone' || !read.token?.includes('.') ? null : read.token.slice(read.token.indexOf('.') + 1)
+export async function contentsOf(read: Read, digest: (words: string) => Promise<string>): Promise<string | null> {
+  if (read.kind === 'gone' || read.token === undefined) return null
+  if (typeof read.token === 'function') return digest(read.token())
+  return read.token.includes('.') ? read.token.slice(read.token.indexOf('.') + 1) : null
+}
 type Fields = Record<string, unknown>
 export const unlike = (one: Fields | null, other: Fields | null): string[] =>
   Object.keys({ ...one, ...other }).filter((key) => JSON.stringify(one?.[key]) !== JSON.stringify(other?.[key]))
