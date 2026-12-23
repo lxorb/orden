@@ -644,6 +644,14 @@ describe("a file explorer's changes", () => {
     expect(workspace.rename).toHaveBeenLastCalledWith('/home/me/Orden/Work/c.md', 'z.md')
     expect(view_.tell).toHaveBeenCalledWith('locked')
   })
+  test('a rename of many found below renames each where it lies: in a space as the file list does, outside on disk', async () => {
+    await renameMany(view('/home/me') as never, [
+      { from: '/home/me/Orden/Work/a.md', name: 'x.md' },
+      { from: '/home/me/Downloads/a.md', name: 'x.md' },
+    ])
+    expect(workspace.rename.mock.calls).toEqual([['/home/me/Orden/Work/a.md', 'x.md']])
+    expect(crate.renameTo.mock.calls).toEqual([['/home/me/Downloads/a.md', 'x.md']])
+  })
   describe('asked about more than one file', () => {
     const two = ['/home/me/Downloads/a.zip', '/home/me/Downloads/b.zip']
     beforeEach(() => {
