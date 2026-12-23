@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
-  import { closeOnBack, Cross, Facts, layer, scrollbar, viewport } from '../../ui-kit/src/api'
+  import { Cross, Facts, layer, scrollbar, viewport } from '../../ui-kit/src/api'
   import { Select, trap } from '../../ui-controls/src/api'
   import { type Scheme, theme } from '../../theme/src/api'
   import {
@@ -34,7 +34,7 @@
   const sample = $derived(sampleHtml())
   const fullSample = $derived(sampleHtml(true))
   $effect(() => layer(store.open, () => store.close()))
-  $effect(() => closeOnBack(store.open && store.chosen !== null, leavePreview))
+  $effect(() => layer(store.open && store.chosen !== null, leavePreview))
   function leavePreview() {
     store.opened = null
     previewing = null
