@@ -158,6 +158,7 @@ export const isBaseTarget = (target: string): boolean => /\.base$/i.test(target.
 export const isChatTarget = (target: string): boolean => /\.chat$/i.test(target)
 export const isTermTarget = (target: string | null): boolean => target !== null && /\.term$/i.test(target)
 export const isPagesTarget = ending(/\.pages$/i)
+export const isPlaneTarget = ending(/\.(canvas|pages)$/i)
 export const paperOf = (pages: string): string => `${pages}.pdf`
 export const holderOf = (path: string): string | null =>
   /\.pages\.pdf$/i.test(path) ? path.slice(0, -'.pdf'.length) : null
@@ -178,7 +179,7 @@ const EMBEDS: readonly [EmbedKind, (target: string) => boolean][] = [
 ]
 export const embedKind = (target: string): EmbedKind | null => EMBEDS.find(([, is]) => is(target))?.[0] ?? null
 export const isTabFile = (target: string): boolean =>
-  [isPdfTarget, isCanvasTarget, isPagesTarget, isWebTarget, isBaseTarget].some((is) => is(target))
+  [isPdfTarget, isPlaneTarget, isWebTarget, isBaseTarget].some((is) => is(target))
 const SIZE = /^(\d+)(?:x(\d+))?$/
 export function embedSize(alias: string | null): { width: number; height: number | null } | null {
   const found = alias === null ? null : SIZE.exec(alias)

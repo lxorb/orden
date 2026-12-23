@@ -16,9 +16,9 @@ import {
   foldName,
   type FoundLink,
   freeBlockId,
-  isCanvasTarget,
   isChatTarget,
   isPagesTarget,
+  isPlaneTarget,
   isTabFile,
   isTermTarget,
   isWebTarget,
@@ -1203,7 +1203,7 @@ class Links {
 export const nothing = () => Promise.resolve(null)
 function heldAs(path: string): 'note' | 'plane' | 'web' | 'elsewhere' | 'file' {
   if (isMarkdownPath(path)) return 'note'
-  if (isCanvasTarget(path) || isPagesTarget(path)) return 'plane'
+  if (isPlaneTarget(path)) return 'plane'
   if (isWebTarget(path)) return 'web'
   if (isChatTarget(path) || isTermTarget(path)) return 'elsewhere'
   return 'file'

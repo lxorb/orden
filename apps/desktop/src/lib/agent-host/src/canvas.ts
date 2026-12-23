@@ -7,7 +7,7 @@ import type { Reached } from '../../platform/src/api'
 import { type NoteDoc } from '../../documents/src/api'
 import { fileChanged, judgedNote, writing as writingNote, type Writing } from './written'
 import { workspace } from '../../workspace/src/api'
-import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
+import { isPagesTarget, isPlaneTarget } from '@orden/markdown/links'
 import {
   agentReach,
   asked,
@@ -50,7 +50,7 @@ async function canvasOf(call: Call, writing: boolean): Promise<Target> {
   const place = placeOf(call)
   const asked = need(call, 'path')
   const relative = writing ? judgedForWriting(asked) : judged(asked)
-  if (!isCanvasTarget(relative) && !isPagesTarget(relative)) {
+  if (!isPlaneTarget(relative)) {
     throw new Refused('bad_arguments', `${relative} is not a canvas or a notebook`)
   }
   const path = onDisk(place, relative)
@@ -118,8 +118,7 @@ async function pageReads(target: Target, canvas: Canvas, numbers: string | null,
 export function isPlaneCall(call: Call): boolean {
   const tab = maybe(call, 'tab')
   if (tab !== null) return PLANES.includes(tabWithId(call, tab).kind)
-  const path = maybe(call, 'path') ?? ''
-  return isCanvasTarget(path) || isPagesTarget(path)
+  return isPlaneTarget(maybe(call, 'path') ?? '')
 }
 export async function canvasShown(call: Call) {
   const target = await canvasOf(call, false)

@@ -8,7 +8,7 @@ import Sticker from 'lucide/dist/esm/icons/sticker.mjs'
 import Star from 'lucide/dist/esm/icons/star.mjs'
 import StarOff from 'lucide/dist/esm/icons/star-off.mjs'
 import { type Bookmark, portOf } from '@orden/contracts'
-import { isCanvasTarget, isPagesTarget, isTermTarget, isWebTarget } from '@orden/markdown/links'
+import { isPlaneTarget, isTermTarget, isWebTarget } from '@orden/markdown/links'
 import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
 import { iconChoice } from '../../icon-picker/src/api'
 import { canShareItem, canWriteAt, shareThisFile } from '../../sharing/src/api'
@@ -45,7 +45,7 @@ export function iconEntries(path: string | null | undefined, folder = false): Me
   if (!path || !canWriteAt(path)) return []
   const web = isWebTarget(path) && !/\.webloc$/i.test(path.trim())
   const term = isTermTarget(path)
-  const kept = web || term || [isMarkdownPath, isCanvasTarget, isPagesTarget].some((one) => one(path))
+  const kept = web || term || isMarkdownPath(path) || isPlaneTarget(path)
   const mapped = folder || !kept
   return [
     {
