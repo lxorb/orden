@@ -37,7 +37,7 @@ import { askChat, asking, CHAT_AWAY, chatsMoved, NO_SUCH_CHAT, NOT_THAT } from '
 import { categoriesFor, changeCategory, dropCategory, fileChat, makeCategory, writable } from './categories'
 import { turnChats } from './turned'
 import { INVALID, RATE } from './placing'
-import { askingOf, peopleIn, reachChat, type Reached } from './reach'
+import { askingOf, hubIdOf, peopleIn, reachChat, type Reached } from './reach'
 import { reminders } from './reminders'
 import { safety } from './safety'
 
@@ -198,7 +198,7 @@ chats.delete('/:chat', async (context) => {
     const members = await membersOf(env, chat)
     await Promise.all(
       members.map((one) =>
-        askHub(env, one.who.slice(one.who.indexOf(':') + 1), 'chat', {
+        askHub(env, hubIdOf(one.who), 'chat', {
           'x-orden-chat': chat,
           'x-orden-seq': String(held.last_seq),
           'x-orden-at': String(at),
@@ -452,7 +452,7 @@ async function chatName(env: Env, chat: string): Promise<string> {
   )
     .bind(chat)
     .first<{ path: string }>()
-  return (row?.path.split('/').pop() ?? '').replace(/\.chat$/i, '')
+  return nameIn(row?.path ?? null) ?? ''
 }
 export async function searchable(env: Env, who: Whoever, all: readonly { id: string }[]): Promise<Reached[]> {
   const reached = await Promise.all(all.slice(0, MOST_SEARCHED).map((one) => reachChat(env, who, one.id)))

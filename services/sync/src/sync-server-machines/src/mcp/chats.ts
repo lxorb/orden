@@ -232,17 +232,17 @@ async function sent(env: Env, reached: Reached, event: Post | Record<string, unk
   const refused = results[0]?.refused
   return refused ? `The chat refused it: ${refused}.` : null
 }
-function mayWrite(token: TokenRow, known: Known): string | null {
-  if (token.read_only) return 'This connection may only read. Reconnect it with writing allowed.'
-  if (!may(known.role, 'post', known.posting)) return `You may only read #${known.name}.`
-  return null
-}
-async function postMessage(env: Env, token: TokenRow, who: Whoever, args: Record<string, unknown>) {
+async function writableNamed(env: Env, token: TokenRow, who: Whoever, args: Record<string, unknown>) {
   const named = await chatNamed(env, who, args)
   if (typeof named === 'string') return named
+  const { name, role, posting } = named.known
+  if (token.read_only) return 'This connection may only read. Reconnect it with writing allowed.'
+  return may(role, 'post', posting) ? named : `You may only read #${name}.`
+}
+async function postMessage(env: Env, token: TokenRow, who: Whoever, args: Record<string, unknown>) {
+  const named = await writableNamed(env, token, who, args)
+  if (typeof named === 'string') return named
   const { known, reached } = named
-  const refused = mayWrite(token, known)
-  if (refused) return refused
   const body = words(args, 'text')
   if (!body) return 'Say what: text.'
   if (body.length > MOST_BODY) return `A message is at most ${String(MOST_BODY)} characters.`
@@ -266,11 +266,9 @@ async function postMessage(env: Env, token: TokenRow, who: Whoever, args: Record
   return (await sent(env, reached, post)) ?? `Posted in #${known.name} as ${post.message}.`
 }
 async function react(env: Env, token: TokenRow, who: Whoever, args: Record<string, unknown>) {
-  const named = await chatNamed(env, who, args)
+  const named = await writableNamed(env, token, who, args)
   if (typeof named === 'string') return named
   const { known, reached } = named
-  const refused = mayWrite(token, known)
-  if (refused) return refused
   const message = words(args, 'message')
   const emoji = words(args, 'emoji')
   if (!message || !emoji) return 'Say which message and which emoji.'
