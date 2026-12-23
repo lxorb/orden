@@ -85,6 +85,14 @@ describe('a crash report', () => {
     expect(stored()).toHaveLength(1)
     expect(groups()[0]?.count).toBe(1)
   })
+  test('is never kept without its group', async () => {
+    const report = freeze()
+    env.db.exec("create trigger no before insert on crash_groups begin select raise(abort, 'down'); end")
+    expect((await send(report)).status).toBe(500)
+    env.db.exec('drop trigger no')
+    expect((await send(report)).status).toBe(200)
+    expect(groups()[0]?.count).toBe(1)
+  })
   test('keeps nobody, even from somebody signed in', async () => {
     const token = await signIn(env, 'reader@example.com')
     const answer = await call(env, '/v1/crashes', {

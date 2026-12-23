@@ -35,29 +35,25 @@ crashes.post('/', async (context) => {
   if (typeof report === 'string') return context.json({ error: report }, 400)
   const signature = await signatureOf(report)
   const at = now()
-  const added = await env.DB.prepare(
-    `insert or ignore into crash_reports (id, signature, kind, version, platform, created_at, body)
-       values (?, ?, ?, ?, ?, ?, ?)`,
-  )
-    .bind(report.id, signature, report.kind, report.app.version, report.system.os, at, JSON.stringify(report))
-    .run()
-  if (added.meta.changes > 0) {
-    await env.DB.batch([
-      env.DB.prepare(
-        `insert into crash_groups (signature, kind, title, first_at, last_at, count)
-           values (?1, ?2, ?3, ?4, ?4, 1)
-           on conflict(signature) do update set
-             count = crash_groups.count + 1,
-             last_at = max(crash_groups.last_at, excluded.last_at)`,
-      ).bind(signature, report.kind, titleOf(report), at),
-      env.DB.prepare(
-        `update crash_reports set body = null
-           where signature = ?1 and body is not null and id not in (
-             select id from crash_reports where signature = ?1 and body is not null
-               order by created_at desc limit ?2)`,
-      ).bind(signature, BODIES_PER_GROUP),
-    ])
-  }
+  await env.DB.batch([
+    env.DB.prepare(
+      `insert into crash_groups (signature, kind, title, first_at, last_at, count)
+         select ?1, ?2, ?3, ?4, ?4, 1 where not exists (select 1 from crash_reports where id = ?5)
+         on conflict(signature) do update set
+           count = crash_groups.count + 1,
+           last_at = max(crash_groups.last_at, excluded.last_at)`,
+    ).bind(signature, report.kind, titleOf(report), at, report.id),
+    env.DB.prepare(
+      `insert or ignore into crash_reports (id, signature, kind, version, platform, created_at, body)
+         values (?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(report.id, signature, report.kind, report.app.version, report.system.os, at, JSON.stringify(report)),
+    env.DB.prepare(
+      `update crash_reports set body = null
+         where signature = ?1 and body is not null and id not in (
+           select id from crash_reports where signature = ?1 and body is not null
+             order by created_at desc limit ?2)`,
+    ).bind(signature, BODIES_PER_GROUP),
+  ])
   return context.json({ ok: true, id: report.id })
 })
 const reader: MiddlewareHandler<App> = async (context, next) => {
