@@ -24,7 +24,7 @@ export function lazyCommands<Module>(
     load,
     loaded: () => loaded,
     command:
-      <Target extends object>(pick: (module: Module) => Run<Target>): Run<Target> =>
+      <Target extends { readonly state: EditorState }>(pick: (module: Module) => Run<Target>): Run<Target> =>
       (target) => {
         if (loaded) return pick(loaded)(target)
         const still = stillOn(target)

@@ -1,4 +1,4 @@
-import { documentOf, EditorState, SharedDoc, type TransactionSpec } from '@orden/editor'
+import { documentOf, EditorState, SharedDoc, sharing, type TransactionSpec } from '@orden/editor'
 import { describe, expect, test } from 'vitest'
 import { viewShowing, WhenShown } from './views.svelte'
 
@@ -9,7 +9,7 @@ class Surface {
   }
   show(tab: Tab) {
     documentOf(this)?.leave(this)
-    this.state = EditorState.create({ doc: tab.note.live.text })
+    this.state = EditorState.create({ doc: tab.note.live.text, extensions: sharing() })
     tab.note.live.join(this)
   }
 }

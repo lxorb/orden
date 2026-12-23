@@ -1,4 +1,4 @@
-import { EditorState, EditorView, SharedDoc } from '@orden/editor'
+import { EditorState, EditorView, SharedDoc, sharing } from '@orden/editor'
 import { expect, test, vi } from 'vitest'
 
 const completed = vi.hoisted(() => ({ count: 0 }))
@@ -27,7 +27,7 @@ function viewOf(doc: string, from: number, to: number): EditorView {
   document.body.append(parent)
   return new EditorView({
     parent,
-    state: EditorState.create({ doc, selection: { anchor: from, head: to } }),
+    state: EditorState.create({ doc, selection: { anchor: from, head: to }, extensions: sharing() }),
   })
 }
 test('a rewrite taken after the note changed above its words replaces those words', () => {

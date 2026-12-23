@@ -260,14 +260,14 @@ describe('a view looks at one note at a time', () => {
     expect(there.text.toString()).toBe('the website!')
     expect(here.text.toString()).toBe('the note')
   })
-  test('a state that still names a document it has left is not believed', () => {
+  test('a view that has left keeps its own words and its own undo until it joins again', () => {
     const note = new SharedDoc('the note')
     const view = new Pane(note)
     note.leave(view)
-    expect(sharedOf(view.state)).toBe(note)
-    expect(documentOf(view)).toBeNull()
     note.replace('the note, changed')
-    expect(view.text).toBe('the note')
+    view.type(0, 'mine: ')
+    expect(view.text).toBe('mine: the note')
+    expect(undoDepth(view.state)).toBe(1)
     note.join(view)
     expect(view.text).toBe('the note, changed')
   })

@@ -28,8 +28,16 @@ export interface Caret {
   focused: boolean
   typed: boolean
 }
-const onDocument = new WeakMap<DocView, SharedDoc>()
-export const documentOf = (view: DocView): SharedDoc | null => onDocument.get(view) ?? null
+const setShared = StateEffect.define<SharedDoc | null>()
+const sharedField = StateField.define<SharedDoc | null>({
+  create: () => null,
+  update: (current, transaction) => {
+    for (const effect of transaction.effects) if (effect.is(setShared)) return effect.value
+    return current
+  },
+})
+export const sharedOf = (state: EditorState): SharedDoc | null => state.field(sharedField, false) ?? null
+export const documentOf = (view: Pick<DocView, 'state'>): SharedDoc | null => sharedOf(view.state)
 export interface HeldPlace {
   at: EditorSelection | null
 }
@@ -42,24 +50,13 @@ function carriedPast(selection: EditorSelection, changes: ChangeDesc, side: numb
   })
   return EditorSelection.create(ranges, selection.mainIndex)
 }
-export function stillOn(view: object): () => boolean {
-  const note = onDocument.get(view as DocView)
-  return () => onDocument.get(view as DocView) === note
+export function stillOn(view: Pick<DocView, 'state'>): () => boolean {
+  const note = documentOf(view)
+  return () => documentOf(view) === note
 }
-export function letGo(view: DocView) {
-  onDocument.get(view)?.leave(view)
-}
+export const letGo = (view: DocView) => documentOf(view)?.leave(view)
 const cellComposes = new WeakMap<DocView, () => boolean>()
 export const composedBy = (view: DocView, composes: () => boolean) => void cellComposes.set(view, composes)
-const setShared = StateEffect.define<SharedDoc | null>()
-const sharedField = StateField.define<SharedDoc | null>({
-  create: () => null,
-  update: (current, transaction) => {
-    for (const effect of transaction.effects) if (effect.is(setShared)) return effect.value
-    return current
-  },
-})
-export const sharedOf = (state: EditorState): SharedDoc | null => state.field(sharedField, false) ?? null
 interface Landing {
   view: DocView
   selection: EditorSelection
@@ -222,14 +219,11 @@ export class SharedDoc {
     return this.views.size
   }
   join(view: DocView) {
-    if (onDocument.get(view) === this) {
-      this.views.add(view)
-      return
-    }
-    onDocument.get(view)?.leave(view)
+    if (this.views.has(view)) return
+    documentOf(view)?.leave(view)
     this.views.add(view)
-    onDocument.set(view, this)
     const same = view.state.doc.eq(this.state.doc)
+    if (same && documentOf(view) === this) return
     view.dispatch({
       ...(same ? {} : { changes: { from: 0, to: view.state.doc.length, insert: this.state.doc } }),
       effects: setShared.of(this),
@@ -237,19 +231,11 @@ export class SharedDoc {
     })
   }
   handOver(leaving: DocView, taking: DocView, move: () => void) {
-    const followed = onDocument.get(leaving) === this
-    this.drop(leaving)
+    const was = documentOf(taking)
     move()
-    if (!followed) {
-      this.join(taking)
-      this.settle()
-      return
-    }
-    onDocument.get(taking)?.leave(taking)
-    this.views.add(taking)
-    onDocument.set(taking, this)
-    if (sharedOf(taking.state) !== this)
-      taking.dispatch({ effects: setShared.of(this), annotations: external.of(true) })
+    was?.leave(taking)
+    this.drop(leaving)
+    this.join(taking)
     this.settle()
   }
   holding(holds: (state: EditorState) => boolean): DocView | null {
@@ -261,9 +247,8 @@ export class SharedDoc {
     this.settle()
   }
   private drop(view: DocView) {
-    const shown = this.views.delete(view)
-    if (onDocument.get(view) === this) onDocument.delete(view)
-    if (!shown) return
+    if (!this.views.delete(view)) return
+    if (documentOf(view) === this) view.dispatch({ effects: setShared.of(null), annotations: external.of(true) })
     const head = Math.min(view.state.selection.main.head, this.state.doc.length)
     this.moved({ head, focused: false, typed: false })
   }

@@ -31,11 +31,13 @@ describe('the review’s marks', () => {
     note.announce([setReviewMarks.of([])])
     expect(reviewMarksOf(pane.state)).toEqual([])
   })
-  test('are asked for by a view that joins a note later, as a reopened one does', () => {
+  test('are asked for by a view that joins a note later, as a reopened one does, and stay behind when it leaves', () => {
     const note = new SharedDoc('one TWO three')
     setReviewSource((doc) => (doc === note ? [change] : []))
     const pane = new Pane(note)
     expect(reviewMarksOf(pane.state)).toEqual([change])
+    note.leave(pane)
+    expect(reviewMarksOf(pane.state)).toEqual([])
     expect(reviewMarksOf(new Pane(new SharedDoc('else')).state)).toEqual([])
   })
   test('leave out a change with nothing left of it', () => {

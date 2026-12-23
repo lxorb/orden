@@ -20,7 +20,7 @@ vi.mock('../../../workspace/src/api', async (importOriginal) => ({
 }))
 vi.mock('../../../panes/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../panes/src/api')>()),
-  views: { of: () => ({ state: { readOnly: editor.readOnly } }) },
+  views: { of: () => ({ state: { readOnly: editor.readOnly, field: () => null } }) },
 }))
 vi.mock('./microphone', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./microphone')>()),

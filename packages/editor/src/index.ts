@@ -12,6 +12,7 @@ export {
   redoEdit,
   SharedDoc,
   sharedOf,
+  sharing,
   undoEdit,
 } from './shared'
 export { focusHere, inCell, type Landing, later, runHere, takesHere, typedOver, type WritingCommand } from './writing'

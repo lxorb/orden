@@ -2,10 +2,10 @@ import { EditorSelection, EditorState, type TransactionSpec } from '@codemirror/
 import type { EditorView } from '@codemirror/view'
 import { expect, test } from 'vitest'
 import { loadLineCommands, sortLines } from './line-door'
-import { SharedDoc } from './shared'
+import { SharedDoc, sharing } from './shared'
 
 test('a key pressed before the commands land never runs in the note shown by then', async () => {
-  let state = EditorState.create({ doc: 'b\na', selection: EditorSelection.cursor(0) })
+  let state = EditorState.create({ doc: 'b\na', selection: EditorSelection.cursor(0), extensions: sharing() })
   const view = {
     get state() {
       return state

@@ -1,4 +1,4 @@
-import { agentsOf, documentOf, EditorState, type EditorView, remoteCarets, undoEdit } from '@orden/editor'
+import { agentsOf, documentOf, EditorState, type EditorView, remoteCarets, sharing, undoEdit } from '@orden/editor'
 import { applied, type Change } from '@orden/scan/search/replace'
 import { NoteDoc } from '../../documents/src/api'
 import type { Keeping } from '../../workspace/src/api'
@@ -14,7 +14,7 @@ export class Pane {
     this.state = EditorState.create({
       doc: note.live.text,
       selection: { anchor: caret },
-      extensions: [remoteCarets()],
+      extensions: [remoteCarets(), sharing()],
     })
     note.live.join(this)
   }
