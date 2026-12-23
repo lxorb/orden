@@ -106,14 +106,15 @@ fn read_inline(body: &str, front: usize, found: &mut Vec<String>) {
         if !block.contains('#') {
             continue;
         }
-        let code = code_spans(block);
+        let mut code = code_spans(block).into_iter().peekable();
         let mut past = 0;
         for (start, _) in block.match_indices('#') {
             if start < past {
                 continue;
             }
             let (before, rest) = block.split_at_checked(start).unwrap_or_default();
-            let opens = opens_tag(before) && !code.iter().any(|span| span.contains(&start));
+            while code.next_if(|span| span.end <= start).is_some() {}
+            let opens = opens_tag(before) && code.peek().is_none_or(|span| start < span.start);
             let rest = rest.strip_prefix('#').unwrap_or_default();
             let name = closed_by(
                 rest.split(|one: char| !name_char(one)).next().unwrap_or_default(),

@@ -1,5 +1,6 @@
 use crate::{written, Written};
 use std::borrow::Cow;
+use std::collections::{HashMap, VecDeque};
 use std::ops::Range;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,15 +181,20 @@ pub(crate) fn heading(line: &str) -> bool {
 pub(crate) fn code_spans(text: &str) -> Vec<Range<usize>> {
     static OPENS: Written = Written::new(|| written(r"(?s)\\.|`+"));
     static TICKS: Written = Written::new(|| written("`+"));
+    let mut runs: HashMap<&str, VecDeque<usize>> = HashMap::new();
+    for run in TICKS.find_iter(text) {
+        runs.entry(run.as_str()).or_default().push_back(run.end());
+    }
     let mut spans = Vec::new();
     let mut at = 0;
     while let Some(open) = OPENS.find_at(text, at) {
         at = open.end();
-        let rest = text.get(at..).unwrap_or_default();
-        let close = TICKS.find_iter(rest).find(|run| run.as_str() == open.as_str());
-        if let Some(close) = close {
-            at += close.end();
-            spans.push(open.start()..at);
+        while let Some(end) = runs.get_mut(open.as_str()).and_then(VecDeque::pop_front) {
+            if end > open.end() {
+                at = end;
+                spans.push(open.start()..at);
+                break;
+            }
         }
     }
     spans
@@ -216,8 +222,18 @@ fn expanded(line: &str) -> Cow<'_, str> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{CodeBlocks, CodeLine};
+    use super::{code_spans, CodeBlocks, CodeLine};
 
+    #[test]
+    fn a_code_span_closes_at_the_next_run_as_long_as_the_one_that_opened_it() {
+        let spans = |text: &str| -> Vec<(usize, usize)> {
+            code_spans(text).into_iter().map(|span| (span.start, span.end)).collect()
+        };
+        assert_eq!(spans("a `b` ``c ` d`` `e"), [(2, 5), (6, 15)]);
+        assert_eq!(spans(r"\`a` b` ```"), [(3, 7)]);
+        assert_eq!(spans(r"\``\`` `a`"), [(2, 8)]);
+        assert_eq!(spans("`a ``b ``` c"), []);
+    }
     #[test]
     fn every_parser_of_a_fence_reads_the_one_table() {
         let table: Vec<(String, String, Vec<String>)> = serde_json::from_str(include_str!(
