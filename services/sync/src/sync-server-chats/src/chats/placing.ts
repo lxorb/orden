@@ -237,7 +237,7 @@ function replayed(sql: SqlStorage, ids: readonly string[]): Message[] {
     .toArray()
   const state = chatState()
   for (const row of rows) apply(state, loggedOf(row))
-  return ids.flatMap((id) => state.messages.get(id) ?? [])
+  return ids.flatMap((id) => state.rows.get(id)?.message ?? [])
 }
 function keep(sql: SqlStorage, messages: readonly Message[]): void {
   for (const message of messages) {

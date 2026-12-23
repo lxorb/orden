@@ -1,3 +1,4 @@
+import type { Kept } from '@orden/chats'
 import { chatRowOf, eventOf, messageOf, REFUSALS } from '@orden/chats/wire'
 import { isRecord, isString, invoke } from '../../platform/src/api'
 import {
@@ -12,7 +13,6 @@ import {
   type SearchAsk,
   type WindowAsk,
 } from './cache'
-import type { Kept, Marks } from './fold'
 
 type Row = Record<string, unknown>
 const num = (value: unknown): number => (typeof value === 'number' ? value : 0)
@@ -25,14 +25,13 @@ function parsed(text: unknown): unknown {
     return null
   }
 }
-function marksOf(value: unknown): Marks {
-  if (!isRecord(value) || !Array.isArray(value.r) || !Array.isArray(value.v)) return { r: [], v: [] }
-  return value as unknown as Marks
-}
 function keptOf(row: Row): Kept | null {
   const message = messageOf(parsed(row.json))
-  if (!message) return null
-  return { message, upto: num(row.upto), marks: marksOf(parsed(row.marks)) }
+  return message && { message, upto: num(row.upto) }
+}
+function marksOf({ message, upto }: Kept) {
+  const r = Object.entries(message.reactions).flatMap(([emoji, people]) => people.map((who) => [emoji, who, upto]))
+  return { r, v: Object.keys(message.poll?.votes ?? {}).map((who) => [who, upto]) }
 }
 function chatOf(row: Row): CachedChat {
   const older = row.oldest
@@ -68,7 +67,7 @@ function wired(change: CacheChange): Row {
       return { t: 'chat', ...chat, oldest: older, row: row ? JSON.stringify(row) : null }
     }
     case 'message': {
-      const { message, upto, marks } = change.kept
+      const { message, upto } = change.kept
       return {
         t: 'message',
         chat: change.chat,
@@ -83,7 +82,7 @@ function wired(change: CacheChange): Row {
         has: hasColumn(message),
         upto,
         json: JSON.stringify(message),
-        marks: JSON.stringify(marks),
+        marks: JSON.stringify(marksOf(change.kept)),
       }
     }
     case 'queue': {

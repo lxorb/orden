@@ -1,7 +1,6 @@
-import { type Event, type Has, hasOf, type Message, type Who } from '@orden/chats'
+import { type Event, type Has, hasOf, type Kept, type Message, type Who } from '@orden/chats'
 import { folded } from '@orden/chats/search'
 import type { ChatRow, Refusal } from '@orden/chats/wire'
-import type { Kept } from './fold'
 
 export interface CachedChat {
   id: string

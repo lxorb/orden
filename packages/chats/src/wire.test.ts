@@ -224,7 +224,7 @@ describe('messages as they stand', () => {
       author: 'user:emil',
     }))
     for (const event of events) apply(state, event)
-    const messages = [...state.messages.values()]
+    const messages = [...state.rows.values()].map((one) => one.message)
     expect(messages.length).toBeGreaterThan(1)
     for (const message of messages) expect(messageOf(wired(message))).toEqual(message)
   })
@@ -390,7 +390,7 @@ describe('HTTP', () => {
       at: 10,
       author: 'user:emil',
     })
-    const page = { messages: [...state.messages.values()], meta: state.meta, seq: 1, next: null }
+    const page = { messages: [...state.rows.values()].map((one) => one.message), meta: state.meta, seq: 1, next: null }
     expect(statePageOf(wired(page))).toEqual(page)
     expect(statePageOf({ ...page, meta: {} })).toBeNull()
   })
@@ -442,7 +442,7 @@ describe('a reaction named after what every object holds', () => {
       at: 2,
       author: 'user:a',
     })
-    const read = messageOf(JSON.parse(JSON.stringify(state.messages.get('m'))))
+    const read = messageOf(JSON.parse(JSON.stringify(state.rows.get('m')?.message)))
     expect(Object.keys(read?.reactions ?? {})).toEqual(['__proto__'])
   })
 })
@@ -473,7 +473,7 @@ describe('a file name from another person, wherever it comes in (lxorb/orden-iss
       at: 10,
       author: 'user:emil',
     })
-    const one = [...state.messages.values()][0]
+    const one = [...state.rows.values()].map((one) => one.message)[0]
     return { ...one, files: [named(name)] }
   }
   const filed = (one: Event | Logged | undefined) => (one?.kind === 'post' ? one.files?.[0]?.name : undefined)

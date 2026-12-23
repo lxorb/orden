@@ -35,10 +35,12 @@ export class MemoryChat {
     return { ...this.whole.meta }
   }
   messages(hides: Hides = nobody): ReadonlyMap<string, Message> {
-    if (hides === nobody) return this.whole.messages
-    const state = chatState()
-    for (const event of this.log) if (!hiddenEvent(event, hides)) apply(state, event)
-    return state.messages
+    let state = this.whole
+    if (hides !== nobody) {
+      state = chatState()
+      for (const event of this.log) if (!hiddenEvent(event, hides)) apply(state, event)
+    }
+    return new Map([...state.rows].map(([id, { message }]) => [id, message]))
   }
   place(who: Who, event: Event, role: Role = 'write'): Result {
     const { id } = event
@@ -46,8 +48,8 @@ export class MemoryChat {
     if (had) return { id, seq: had.seq, at: had.at }
     const at = this.now()
     if (event.kind === 'delete' && this.scheduled.delete(event.target)) return { id, seq: 0, at }
-    const { messages, meta } = this.whole
-    const target = 'target' in event ? (messages.get(event.target) ?? null) : null
+    const { rows, meta } = this.whole
+    const target = 'target' in event ? (rows.get(event.target)?.message ?? null) : null
     const post = event.kind === 'schedule' ? event.post : event.kind === 'post' ? event : null
     const named = `${post?.message ?? ('target' in event ? event.target : '')} ${who}`
     const refused = judged({ who, role }, event, target, meta.posting, this.withdrawn.has(named))
@@ -62,7 +64,7 @@ export class MemoryChat {
       const before = this.posts.get(event.message)
       if (before)
         return before.author === who && samePost(before, event) ? { id, seq: 0, at } : { id, refused: 'invalid' }
-      if (event.parent && messages.get(event.parent)?.deleted !== false) return { id, refused: 'gone' }
+      if (event.parent && rows.get(event.parent)?.message.deleted !== false) return { id, refused: 'gone' }
       this.scheduled.delete(event.message)
     }
     const logged: Logged = { ...event, seq: this.head + 1, at, author: who }

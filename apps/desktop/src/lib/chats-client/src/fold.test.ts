@@ -1,6 +1,6 @@
-import { apply, chatState, type Event, type Logged, type Message, type Who } from '@orden/chats'
-import { describe, expect, test } from 'vitest'
-import { foldAll, keepsRow, type Kept, type Lookup, marksOf } from './fold'
+import { apply, chatState, type Event, type Kept, type Logged, type Message, type Who } from '@orden/chats'
+import { expect, test } from 'vitest'
+import { foldAll, keepsRow, type Rows } from './fold'
 import { random } from './test-account'
 
 const PEOPLE: Who[] = ['user:ana', 'user:ben', 'guest:cy']
@@ -57,23 +57,19 @@ function logOf(seed: number, length: number): Logged[] {
   }
   return log
 }
-function reduced(log: readonly Logged[]): Map<string, Message> {
+function reduced(log: readonly Logged[]): Message[] {
   const state = chatState()
   for (const event of log) apply(state, event)
-  return new Map([...state.messages].filter(([, message]) => keepsRow(message)))
+  return [...state.rows.values()].map((one) => one.message).filter(keepsRow)
 }
-class Store implements Lookup {
+class Store implements Rows {
   readonly rows = new Map<string, Kept>()
   seq = 0
-  get(id: string): Promise<Kept | undefined> {
-    return Promise.resolve(this.rows.get(id))
+  messages(ids: readonly string[]): Promise<Kept[]> {
+    return Promise.resolve(ids.flatMap((id) => this.rows.get(id) ?? []))
   }
-  newestReply(parent: string, except: ReadonlySet<string>): Promise<Message | undefined> {
-    const replies = [...this.rows.values()]
-      .map((one) => one.message)
-      .filter((one) => one.parent === parent && !except.has(one.id) && !one.deleted)
-      .sort((a, b) => b.seq - a.seq)
-    return Promise.resolve(replies[0])
+  replies(parent: string): Promise<Kept[]> {
+    return Promise.resolve([...this.rows.values()].filter((one) => one.message.parent === parent))
   }
   async fold(events: readonly Logged[]): Promise<void> {
     const { kept, gone, seq } = await foldAll(events, this, this.seq)
@@ -81,72 +77,24 @@ class Store implements Lookup {
     for (const [id, one] of kept) this.rows.set(id, one)
     for (const id of gone) this.rows.delete(id)
   }
-  messages(): Map<string, Message> {
-    return new Map([...this.rows].map(([id, one]) => [id, one.message]))
-  }
 }
-function settled(messages: Map<string, Message>): Map<string, Message> {
-  return new Map(
-    [...messages].map(([id, message]) => [
-      id,
-      {
-        ...message,
-        reactions: Object.fromEntries(
-          Object.entries(message.reactions)
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([emoji, people]) => [emoji, [...people].sort()]),
-        ),
-      },
-    ]),
-  )
-}
-describe('folding in order is the reducer', () => {
-  test('in pages of any size, and with a page said twice', async () => {
-    for (let seed = 1; seed <= 100; seed++) {
-      const log = logOf(seed, 120)
-      const store = new Store()
-      const next = random(seed * 31)
-      for (let at = 0; at < log.length;) {
-        const size = 1 + Math.floor(next() * 30)
-        const page = log.slice(at, at + size)
-        await store.fold(page)
-        if (next() < 0.3) await store.fold(page)
-        at += size
-      }
-      expect(store.messages(), `seed ${String(seed)}`).toEqual(reduced(log))
-    }
-  })
-  test('after a first copy of the messages as they stood', async () => {
-    for (let seed = 1; seed <= 100; seed++) {
-      const log = logOf(seed, 120)
-      const cut = 1 + Math.floor(random(seed)() * 100)
-      const store = new Store()
-      for (const [id, message] of reduced(log.slice(0, cut))) {
-        store.rows.set(id, { message, upto: cut, marks: marksOf(message, cut) })
-      }
-      store.seq = cut
-      await store.fold(log.slice(Math.max(0, cut - 5)))
-      expect(settled(store.messages()), `seed ${String(seed)}`).toEqual(settled(reduced(log)))
-    }
-  })
-})
-describe('an emoji named after what every object holds', () => {
-  test('folds as the reducer does', async () => {
-    const log: Logged[] = [
-      { kind: 'post', id: 'p', message: 'm', body: 'hi', seq: 1, at: 1, author: 'user:a' as Who },
-      {
-        kind: 'react',
-        id: 'r',
-        target: 'm',
-        emoji: 'constructor',
-        on: true,
-        seq: 2,
-        at: 2,
-        author: 'user:a' as Who,
-      },
-    ]
+const inOrder = (messages: readonly Message[]) =>
+  messages.map((one) => ({ ...one, reactions: Object.entries(one.reactions) })).sort((a, b) => a.seq - b.seq)
+test('a copy of the messages as they stood, and what came since in pages of any size, some said twice, is the whole log', async () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const log = logOf(seed, 120)
+    const next = random(seed * 31)
+    const cut = seed % 2 ? 0 : 1 + Math.floor(next() * 100)
     const store = new Store()
-    await store.fold(log)
-    expect(Object.keys(store.messages().get('m')?.reactions ?? {})).toEqual(['constructor'])
-  })
+    for (const message of reduced(log.slice(0, cut))) store.rows.set(message.id, { message, upto: cut })
+    store.seq = Math.max(0, cut - 5)
+    for (let at = store.seq; at < log.length;) {
+      const page = log.slice(at, at + 1 + Math.floor(next() * 30))
+      await store.fold(page)
+      if (next() < 0.3) await store.fold(page)
+      at += page.length
+    }
+    const messages = [...store.rows.values()].map((one) => one.message)
+    expect(inOrder(messages), `seed ${String(seed)}`).toEqual(inOrder(reduced(log)))
+  }
 })

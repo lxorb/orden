@@ -20,7 +20,7 @@ function stateOf(events: readonly Logged[]): ChatState {
   return state
 }
 function message(state: ChatState, id: string): Message {
-  const found = state.messages.get(id)
+  const found = state.rows.get(id)?.message
   if (!found) throw new Error(`no message ${id}`)
   return found
 }
@@ -311,7 +311,7 @@ describe('settings', () => {
       author: EMIL,
     })
     expect(changed).toEqual([])
-    expect(state.messages.size).toBe(0)
+    expect(state.rows.size).toBe(0)
   })
 })
 describe('an emoji named after what every object holds', () => {

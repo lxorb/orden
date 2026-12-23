@@ -1,7 +1,6 @@
-import type { Event, Message } from '@orden/chats'
+import type { Event, Kept, Message } from '@orden/chats'
 import { describe, expect, test } from 'vitest'
 import { isMain, type OutboxRow } from './cache'
-import type { Kept } from './fold'
 import { overlay } from './overlay'
 import { messageOf } from './test-account'
 
@@ -9,7 +8,6 @@ const CHAT = `c_${'b'.repeat(32)}`
 function placed(id: string, seq: number, extra: Partial<Message> = {}): Kept {
   return {
     upto: seq,
-    marks: { r: [], v: [] },
     message: messageOf(seq, { id, body: `words ${id}`, ...extra }),
   }
 }
@@ -17,8 +15,8 @@ function row(event: Event, refused: OutboxRow['refused'] = null): OutboxRow {
   return { id: event.id, chat: CHAT, event, madeAt: 99_000, tries: 0, refused }
 }
 describe('the outbox drawn over the window', () => {
-  test('an edit and a reaction are drawn over a placed message', async () => {
-    const { messages } = await overlay(
+  test('an edit and a reaction are drawn over a placed message', () => {
+    const { messages } = overlay(
       [placed('m1', 1)],
       [
         row({ kind: 'edit', id: 'e1', target: 'm1', body: 'better words' }),
@@ -33,8 +31,8 @@ describe('the outbox drawn over the window', () => {
       sending: true,
     })
   })
-  test('a refused edit leaves the words as placed, marked', async () => {
-    const { messages } = await overlay(
+  test('a refused edit leaves the words as placed, marked', () => {
+    const { messages } = overlay(
       [placed('m1', 1)],
       [row({ kind: 'edit', id: 'e1', target: 'm1', body: 'nope' }, 'role')],
       'user:ana',
@@ -42,16 +40,16 @@ describe('the outbox drawn over the window', () => {
     )
     expect(messages[0]).toMatchObject({ body: 'words m1', sending: false, refused: 'role' })
   })
-  test('a reply waiting counts under its message, and is drawn in its replies only', async () => {
+  test('a reply waiting counts under its message, and is drawn in its replies only', () => {
     const reply = row({ kind: 'post', id: 'e1', message: 'r1', body: 'yes', parent: 'm1' })
-    const chat = await overlay([placed('m1', 1)], [reply], 'user:ana', isMain)
+    const chat = overlay([placed('m1', 1)], [reply], 'user:ana', isMain)
     expect(chat.messages[0]?.replies).toBe(1)
     expect(chat.pending).toEqual([])
-    const replies = await overlay([], [reply], 'user:ana', (one) => one.parent === 'm1')
+    const replies = overlay([], [reply], 'user:ana', (one) => one.parent === 'm1')
     expect(replies.pending.map((one) => one.id)).toEqual(['r1'])
   })
-  test('a refused post stays drawn, marked, with its words', async () => {
-    const { pending } = await overlay(
+  test('a refused post stays drawn, marked, with its words', () => {
+    const { pending } = overlay(
       [],
       [row({ kind: 'post', id: 'e1', message: 'm9', body: 'kept' }, 'rate')],
       'user:ana',

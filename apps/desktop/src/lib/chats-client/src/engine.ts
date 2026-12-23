@@ -1,5 +1,5 @@
-import type { Event, Logged, Message, Meta, Who } from '@orden/chats'
-import { MOST_BEHIND } from '@orden/chats/limits'
+import { type Event, type Kept, type Logged, type Message, metaWith, type Who } from '@orden/chats'
+import { MOST_BEHIND, MOST_PAGE } from '@orden/chats/limits'
 import {
   type ChatList,
   type ChatPoke,
@@ -20,7 +20,7 @@ import {
   type RowChange,
   saysEvent,
 } from './cache'
-import { foldAll, type Kept, type Lookup, marksOf } from './fold'
+import { foldAll, type Rows } from './fold'
 import { postedIn } from './shapes'
 
 export interface Remote {
@@ -226,17 +226,11 @@ export class ChatEngine {
   }
   private async folded(chat: CachedChat, events: readonly Logged[], upto = 0): Promise<void> {
     const id = chat.id
-    const lookup: Lookup = {
-      get: async (one) => (await this.cache.messages(id, [one]))[0],
-      newestReply: async (parent, except) => {
-        const replies = await this.cache.window({ chat: id, parent, limit: 50 })
-        return replies
-          .map((one) => one.message)
-          .filter((one) => !one.deleted && !except.has(one.id))
-          .at(-1)
-      },
+    const rows: Rows = {
+      messages: (ids) => this.cache.messages(id, ids),
+      replies: (parent) => this.cache.window({ chat: id, parent, limit: 2 * MOST_PAGE }),
     }
-    const folded = await foldAll(events, lookup, chat.seq)
+    const folded = await foldAll(events, rows, chat.seq)
     const { kept, gone } = folded
     const seq = Math.max(folded.seq, upto)
     if (seq === chat.seq || this.halted()) return
@@ -504,12 +498,5 @@ function needsOf(event: Event): string[] {
   return 'target' in event ? [event.target] : []
 }
 function keptOf(page: StatePage, messages: readonly Message[]): Kept[] {
-  return messages.map((message) => ({ message, upto: page.seq, marks: marksOf(message, page.seq) }))
-}
-function metaWith(meta: Meta, event: Extract<Event, { kind: 'meta' }>): Meta {
-  return {
-    topic: event.topic ?? meta.topic,
-    posting: event.posting ?? meta.posting,
-    slowmode: event.slowmode ?? meta.slowmode,
-  }
+  return messages.map((message) => ({ message, upto: page.seq }))
 }

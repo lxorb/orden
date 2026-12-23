@@ -1,9 +1,8 @@
-import type { Message, Who } from '@orden/chats'
+import type { Kept, Message, Who } from '@orden/chats'
 import { TYPING_EVERY, TYPING_SHOWN } from '@orden/chats/limits'
 import type { ChatEntry, ChatMember, Presence, Shown } from './shapes'
-import { type ChatCache, isMain, type OutboxRow } from './cache'
+import { type ChatCache, isMain } from './cache'
 import type { Change, ChatEngine } from './engine'
-import type { Kept } from './fold'
 import { type Filter, overlay } from './overlay'
 import type { Seen } from '@orden/chats/hidden'
 import type { Heard, Live } from './socket'
@@ -31,7 +30,6 @@ class Listing {
   loading = $state(false)
   protected window: Kept[] = []
   private readonly listeners = new Set<() => void>()
-  private drawing = 0
   private loads = 0
   private reads = 0
   private held: Change[] = []
@@ -52,7 +50,7 @@ class Listing {
   }
   private take(change: Change): void {
     if (change.t === 'outbox') {
-      void this.draw()
+      this.draw()
       return
     }
     if (change.t !== 'messages') return
@@ -84,7 +82,7 @@ class Listing {
     if (!moved) return
     this.window = next.filter((one) => !gone.has(one.message.id)).sort((a, b) => a.message.seq - b.message.seq)
     this.keepNewest()
-    void this.draw()
+    this.draw()
   }
   private keepNewest(): void {
     if (this.window.length <= MOST_HELD) return
@@ -173,14 +171,12 @@ class Listing {
         this.loading = false
         for (const change of this.held.splice(0)) this.take(change)
       }
-      await this.draw()
+      this.draw()
     }
   }
-  protected async draw(): Promise<void> {
-    const turn = ++this.drawing
-    const outbox: readonly OutboxRow[] = this.host.engine.pending(this.chat)
-    const { messages, pending } = await overlay(this.window, outbox, this.host.me(), this.filter, this.host.seen)
-    if (turn !== this.drawing) return
+  protected draw(): void {
+    const outbox = this.host.engine.pending(this.chat)
+    const { messages, pending } = overlay(this.window, outbox, this.host.me(), this.filter, this.host.seen)
     this.messages = messages
     this.pending = pending
     for (const listener of this.listeners) listener()
@@ -205,12 +201,12 @@ class Replies extends Listing {
     if (change.t === 'messages' && change.kept.some((one) => one.message.id === this.parentId)) void this.drawParent()
   }
   seenAgain(): void {
-    void this.draw()
+    this.draw()
     void this.drawParent()
   }
   private async drawParent(): Promise<void> {
     const [kept] = await this.host.cache.messages(this.chat, [this.parentId])
-    const { messages } = await overlay(
+    const { messages } = overlay(
       kept ? [kept] : [],
       this.host.engine.pending(this.chat),
       this.host.me(),
@@ -288,7 +284,7 @@ export class View extends Listing {
     return kept.message
   }
   seenAgain(): void {
-    void this.draw()
+    this.draw()
     for (const one of this.replying) one.seenAgain()
   }
   replies(parent: string): Replies {
