@@ -1,7 +1,8 @@
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import { changes, edited, note } from '../test/markdown'
-import { merge3, mergedOn } from './merge3'
+import { merge3 } from './merge3'
+import { mergedOn } from './merged-on'
 
 describe('merge3', () => {
   test('one side untouched is the other side', () => {
@@ -168,6 +169,7 @@ describe('mergedOn', () => {
       'b\nfirst typed words last\n',
     ],
     ['the same word on both', 'x\n', 'x\nsame\n', 'x\nsame\n', 'x\nsame\n'],
+    ['a line among others', 'b\n', 'b\nmilk\neggs\n', 'b\nbread\nmilk\n', 'b\nbread\nmilk\neggs\n'],
   ])('%s: once', (_, base, local, remote, out) => {
     expect(mergedOn(base, local, remote)).toBe(out)
   })
@@ -204,6 +206,57 @@ describe('mergedOn', () => {
   })
 })
 describe('mergedOn takes nothing from either side', () => {
+  test.each([
+    ['- https://example.com/one', '- https://example.com/two'],
+    ['- appointment with doctor Meier on Monday', '- appointment with doctor Huber on Monday'],
+    ['| 2026-12-23 Zurich | 12 |', '| 2026-12-23 Zurich | 15 |'],
+  ])('two lines that begin alike stay two lines: %s', (mine, theirs) => {
+    expect(mergedOn('x\n', `x\n${mine}\n`, `x\n${theirs}\n`)).toBe(`x\n${mine}\n${theirs}\n`)
+  })
+  test.each([
+    ['an indent', '- milk\n- eggs\n', '- bread\n- eggs\n', '- milk\n  - eggs\n', '- bread\n  - eggs\n'],
+    ['an empty line', 'one\ntwo\n', 'uno\ntwo\n', 'one\n\ntwo\n', 'uno\n\ntwo\n'],
+    ['an empty line before a line that went', 'a\nb\nc\n', 'a\nc\n', 'a\n\nb\nc\n', 'a\n\nc\n'],
+    [
+      'an empty line above it',
+      '# Head\none\nlast\n',
+      '# Head\none more\nlast\n',
+      '# Head\n\none\nlast\n',
+      '# Head\n\none more\nlast\n',
+    ],
+    ['an empty line below the first one', 'a\nb\n', 'b\n', 'a\n\nb\n', '\nb\n'],
+    ['an equal line', '- [ ] \n- [ ] \n', '- [ ] milk\n- [ ] \n', '- [ ] \n- [ ] bread\n', '- [ ] milk\n- [ ] bread\n'],
+  ])('%s stays beside a line the other side changed', (_, base, local, remote, out) => {
+    expect(mergedOn(base, local, remote)).toBe(out)
+    expect(mergedOn(base, remote, local)).toBe(out)
+  })
+  test.each(['\n', '\n\n'])(
+    'a line both sides moved alike stands once, with what each added elsewhere: %j between',
+    (gap) => {
+      const base = ['one', 'two', 'three'].map((word) => `${word} line of the note`)
+      const without = (lines: readonly string[], line: string) => lines.filter((one) => one !== line)
+      const put = (lines: readonly string[], at: number, line: string) => [
+        ...lines.slice(0, at),
+        line,
+        ...lines.slice(at),
+      ]
+      const orders = base.flatMap((line) => [0, 1, 2].map((at) => put(without(base, line), at, line)))
+      const added = (order: readonly string[], own: string) => [order, ...[0, 1, 2, 3].map((at) => put(order, at, own))]
+      const text = (lines: readonly string[]) => `${lines.join(gap)}\n`
+      const wrong: unknown[] = []
+      for (const order of orders) {
+        for (const [index, mine] of added(order, 'call Anna').entries()) {
+          for (const [place, theirs] of added(order, 'buy milk').entries()) {
+            if (index === place && index > 0) continue
+            const said = mergedOn(text(base), text(mine), text(theirs)).split('\n').filter(Boolean)
+            const owed = new Set([...mine, ...theirs])
+            if (said.length !== owed.size || said.some((line) => !owed.has(line))) wrong.push([mine, theirs, said])
+          }
+        }
+      }
+      expect([wrong.length, ...wrong.slice(0, 5)]).toEqual([0])
+    },
+  )
   const baseOf = (lines: number, ending: boolean) => {
     const made = Array.from({ length: lines }, (_, at) => `b${at}x`).join('\n')
     return ending ? `${made}\n` : made
