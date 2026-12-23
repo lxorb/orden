@@ -182,7 +182,7 @@ export class Page {
   sent: Placement | null = null
   said = ''
   upgrade: Upgrade | null = null
-  typing = $state(false)
+  typing: 'no' | 'yes' | 'moved' = 'no'
   shot = $state<string | null>(null)
   under = $state.raw<{ picture: string; scene: string } | null>(null)
   get grounded(): boolean {
@@ -236,7 +236,6 @@ class Pages {
   private readonly held = new Map<string, Page>()
   private readonly gone = new Set<string>()
   private readonly closing = new Map<string, Promise<unknown>>()
-  private readonly movedWhileTyping = new WeakSet<Page>()
   private listening: Promise<void> | null = null
   readonly arriving = new Set<{ pane: Rect; done: Promise<void> }>()
   each(): [string, Page][] {
@@ -588,15 +587,13 @@ class Pages {
   typing(tabId: string, on: boolean) {
     const page = this.held.get(tabId)
     if (!page) return
-    page.typing = on
-    if (on || !this.movedWhileTyping.has(page)) return
-    this.movedWhileTyping.delete(page)
-    if (page.at) page.url = page.at
+    if (!on && page.typing === 'moved' && page.at) page.url = page.at
+    if (!on || page.typing === 'no') page.typing = on ? 'yes' : 'no'
   }
   async go(tabId: string, url: string, upgrade: Upgrade | null = null): Promise<void> {
     const page = this.of(tabId)
     if (!isWebAddress(url)) return
-    this.movedWhileTyping.delete(page)
+    if (page.typing === 'moved') page.typing = 'yes'
     page.upgrade = upgrade
     page.url = url
     page.become({ to: 'go', url })
@@ -817,8 +814,8 @@ class Pages {
         page.forward = said.forward
         if (said.url) page.at = said.url
         if (said.url && page.standing) {
-          if (!page.typing) page.url = said.url
-          else if (said.url !== page.url) this.movedWhileTyping.add(page)
+          if (page.typing === 'no') page.url = said.url
+          else if (said.url !== page.url) page.typing = 'moved'
         }
         if (said.title) {
           page.title = said.title
