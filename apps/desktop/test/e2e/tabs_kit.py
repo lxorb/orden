@@ -59,7 +59,9 @@ def spot(page: Any, name: str, strip: int = 0) -> tuple[float, float]:
     find = f"[...document.querySelectorAll('[data-strip]')][{strip}]?.querySelector('.pick[aria-label={json.dumps(name)}]')"
     return tab_press.tab_at(page.evaluate, find, name)
 def middle(page: Any, selector: str) -> tuple[float, float]:
-    box = page.locator(selector).first.bounding_box()
+    one = page.locator(selector).first
+    one.element_handle().wait_for_element_state("stable")
+    box = one.bounding_box()
     if box is None:
         raise SystemExit(f"nothing on screen for {selector}")
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
