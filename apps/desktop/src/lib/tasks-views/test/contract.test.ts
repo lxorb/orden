@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
+import { todoOf as todo } from '../../tasks-model/test/fakes'
 import { noteLink, openNote } from '../src/notes'
 import { Shown, type ShownWorld } from '../src/shown.svelte'
 
@@ -23,47 +24,12 @@ vi.mock('../../link-index/src/api', () => ({
   },
 }))
 const TODAY = '2026-11-14'
-interface Fake {
-  id: string
-  title: string
-  description: string
-  labels: string[]
-  start: string | null
-  startTime: string | null
-  deadline: string | null
-  deadlineTime: string | null
-  priority: 0 | 1 | 2 | 3
-  done: boolean
-  doneAt: number | null
-  subtasks: never[]
-  repeat: string | null
-  order: number
-  created: number
-}
-const todo = (over: Partial<Fake>): Fake => ({
-  id: 'x',
-  title: 'a todo',
-  description: '',
-  labels: [],
-  start: null,
-  startTime: null,
-  deadline: null,
-  deadlineTime: null,
-  priority: 0,
-  done: false,
-  doneAt: null,
-  subtasks: [],
-  repeat: null,
-  order: 0,
-  created: 0,
-  ...over,
-})
 const plain = (): ReturnType<ShownWorld['board']> => ({
   grouping: 'label',
   done: false,
   columns: { label: [], deadline: [], priority: [] },
 })
-function world(list: Fake[], active: string | null = 'home') {
+function world(list: ReturnType<typeof todo>[], active: string | null = 'home') {
   let kept: unknown = undefined
   let board = plain()
   const made: ShownWorld = {

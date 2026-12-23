@@ -1,17 +1,10 @@
 import { expect, test, vi } from 'vitest'
-import { TodoStore } from '../src/api'
-import { MemoryTodoDisk, MemoryTodoServer } from '../src/fake-server'
+import { added, MemoryTodoDisk, MemoryTodoServer, storeOn } from './fakes'
 
-const on = (disk: MemoryTodoDisk) =>
-  new TodoStore({
-    openDisk: () => Promise.resolve(disk),
-    now: () => Date.parse('2026-12-22T12:00:00'),
-    channel: () => null,
-  })
 test('a page of the account the disk refused is not passed over: it is asked for again and kept', async () => {
   const server = new MemoryTodoServer().forUser('u')
   const disk = new MemoryTodoDisk()
-  const store = on(disk)
+  const store = storeOn(disk)
   await store.opened({ owner: 'u', server, device: 'laptop' })
   await store.exchange()
   const stamp = '000000001-0000-x'
@@ -25,14 +18,12 @@ test('a page of the account the disk refused is not passed over: it is asked for
 })
 test('todos the disk would not open once are opened by the next look or the next change, not only by a restart', async () => {
   const disk = new MemoryTodoDisk()
-  const first = on(disk)
+  const first = storeOn(disk)
   await first.opened({ owner: null, server: null, device: 'laptop' })
   await first.add({ title: 'Kept' })
   let refusals = 2
-  const store = new TodoStore({
+  const store = storeOn(disk, {
     openDisk: () => (refusals-- > 0 ? Promise.reject(new Error('disk full')) : Promise.resolve(disk)),
-    now: () => Date.parse('2026-12-22T12:00:00'),
-    channel: () => null,
   })
   await store.opened({ owner: null, server: null, device: 'laptop' })
   expect((await store.add({ title: 'Too early' })).ok).toBe(false)
@@ -43,9 +34,8 @@ test('todos the disk would not open once are opened by the next look or the next
 test('what the disk took is told as kept, though the account changed hands before it answered', async () => {
   const disk = new MemoryTodoDisk()
   const others: string[] = []
-  const store = new TodoStore({
+  const store = storeOn(disk, {
     openDisk: (owner) => Promise.resolve(owner === null ? disk : new MemoryTodoDisk()),
-    now: () => Date.parse('2026-12-22T12:00:00'),
     channel: (name) => {
       let closed = false
       return {
@@ -71,18 +61,17 @@ test('what the disk took is told as kept, though the account changed hands befor
 })
 test('what the disk refuses is refused to the caller and not shown as kept', async () => {
   const disk = new MemoryTodoDisk()
-  const store = on(disk)
+  const store = storeOn(disk)
   await store.opened({ owner: null, server: null, device: 'laptop' })
-  const kept = await store.add({ title: 'Kept' })
-  if (!kept.ok) throw new Error(kept.error.message)
+  const kept = await added(store, { title: 'Kept' })
   const put = vi.spyOn(disk, 'put').mockRejectedValue(new Error('disk full'))
   expect((await store.add({ title: 'Lost' })).ok).toBe(false)
-  expect((await store.update(kept.value.id, { title: 'Changed' })).ok).toBe(false)
-  const both = [store.update(kept.value.id, { priority: 1 }), store.update(kept.value.id, { priority: 2 })]
+  expect((await store.update(kept.id, { title: 'Changed' })).ok).toBe(false)
+  const both = [store.update(kept.id, { priority: 1 }), store.update(kept.id, { priority: 2 })]
   expect((await Promise.all(both)).map((one) => one.ok)).toEqual([false, false])
-  expect((await store.remove(kept.value.id)).ok).toBe(false)
-  expect(store.todos).toEqual([kept.value])
+  expect((await store.remove(kept.id)).ok).toBe(false)
+  expect(store.todos).toEqual([kept])
   put.mockRestore()
-  expect((await store.update(kept.value.id, { title: 'Changed' })).ok).toBe(true)
+  expect((await store.update(kept.id, { title: 'Changed' })).ok).toBe(true)
   expect(store.todos.map((one) => one.title)).toEqual(['Changed'])
 })
