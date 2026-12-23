@@ -570,6 +570,14 @@ describe('a rewind over a thread that did things in any order', () => {
     expect(files()).toEqual({ 'A.md': 'original' })
     expect(busy.trouble).toBeNull()
   })
+  test.each(['undoAll', 'undoFiles'] as const)('deleted and no longer in the trash: %s says so', async (undo) => {
+    const thread = await editedThenTrashed()
+    fake.undone.stack = []
+    await review[undo](thread, review.files(thread))
+    expect(files()).toEqual({})
+    expect(busy.trouble).toBe('Part of this could not be undone')
+    expect(review.files(thread)).toHaveLength(1)
+  })
   test('edited and then deleted, Keep on the card: the edit stays kept once the note is back', async () => {
     const thread = await editedThenTrashed()
     const { tracksCame } = await import('../../../agent-docs/src/edit')
