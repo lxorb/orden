@@ -1100,9 +1100,15 @@ impl Page<'_> {
             .unwrap_or_default();
         Err(failed(format!("e{} is covered by e{hit} (a {what}) where it would be pressed: deal with that first, or, where the element is what shows there, press there with browser_click's x and y", element.backend)))
     }
-    fn light(&self, element: &Element) {
+    fn paused(&self, time: Duration) -> Result<(), Answer> {
+        if stop::cancelled_within(self.since, time) {
+            return Err(Answer::error(Code::Stopped, "the reader pressed the stop"));
+        }
+        Ok(())
+    }
+    fn light(&self, element: &Element) -> Result<(), Answer> {
         if element.session.is_some() {
-            return;
+            return Ok(());
         }
         let _ = self.call("Overlay.enable", &json!({}));
         let lit = self.call(
@@ -1115,10 +1121,12 @@ impl Page<'_> {
                 },
             }),
         );
-        if lit.is_ok() {
-            std::thread::sleep(LIT);
-            let _ = self.call("Overlay.hideHighlight", &json!({}));
+        if lit.is_err() {
+            return Ok(());
         }
+        let seen = self.paused(LIT);
+        let _ = self.call("Overlay.hideHighlight", &json!({}));
+        seen
     }
     pub(crate) fn acting(&self) {
         if let Some(call) = self.limits.as_ref().and_then(|(grant, _)| grant.call.as_ref()) {
@@ -1134,6 +1142,7 @@ impl Page<'_> {
         modifiers: u8,
     ) -> Result<(), Answer> {
         if kind == "mousePressed" {
+            self.paused(Duration::ZERO)?;
             self.acting();
         }
         let buttons = match (kind, button) {
@@ -1163,7 +1172,7 @@ impl Page<'_> {
         gate(&aim.on)?;
         self.refuse_picker(&aim.on)?;
         if !self.own {
-            self.light(element);
+            self.light(element)?;
         }
         self.press_judged(aim.point, &aim.on, button, count, modifiers, gate)
     }
@@ -1438,7 +1447,7 @@ impl Page<'_> {
         )?;
         let started = Instant::now();
         while started.elapsed() < Duration::from_millis(400) {
-            std::thread::sleep(Duration::from_millis(50));
+            self.paused(Duration::from_millis(50))?;
             let (_, _, now_x, now_y) = self.viewport()?;
             if (now_x - x).abs() > 0.5 || (now_y - y).abs() > 0.5 {
                 return Ok(());
@@ -1913,9 +1922,6 @@ impl Page<'_> {
             if done {
                 return Ok(spent);
             }
-            if orden_agents::stop::cancelled(self.since) {
-                return Err(Answer::error(Code::Stopped, "the reader pressed the stop"));
-            }
             if crate::quiet::dialog_of(&self.label).is_some() {
                 return Err(failed("the page is holding a dialog: answer it with browser_dialog"));
             }
@@ -1933,7 +1939,7 @@ impl Page<'_> {
                     format!("not in {} ms{waiting}", most.as_millis()),
                 ));
             }
-            std::thread::sleep(Duration::from_millis(100));
+            self.paused(Duration::from_millis(100))?;
         }
     }
     pub(crate) fn evaluate(&self, expression: &str, page_world: bool) -> Result<Value, Answer> {
