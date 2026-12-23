@@ -12,6 +12,7 @@ import {
   readText,
 } from '../../platform/src/api'
 import { unawaited } from '@orden/contracts'
+import { isBaseTarget } from '@orden/markdown/links'
 import { onUnwatched, landedElsewhere, type SpaceChange, type SpaceNews, watchSpaces } from '../../crate/src/api'
 import { sync } from '../../sync-store/src/api'
 import { type Leadership, leadSync } from '../../sync-client/src/api'
@@ -44,6 +45,12 @@ async function lookAt(path: string): Promise<void> {
     windows.say('words', { path, text: disk })
   }
   await workspace.holdingWrites(path, taken, taken)
+}
+async function reread(path: string): Promise<void> {
+  const text = await readText(path)
+  if (text === null) return
+  links.noteSaved(path, text)
+  if (isBaseTarget(path)) windows.say('words', { path, text })
 }
 async function told(seen: FileOp) {
   const op: FileOp = { ...seen, outside: true }
@@ -99,24 +106,20 @@ export async function heardChange(change: SpaceChange): Promise<void> {
     if (change.kind !== 'removed' && /\.pdf$/i.test(change.path)) paperRewritten(change.path)
   }
   if (change.kind === 'removed') return gone(change.path, change.dir)
-  if (change.kind === 'renamed') {
-    await moved(change.from, change.path, change.dir)
-    if (!change.dir) await lookAt(change.path)
-    return
-  }
+  if (change.kind === 'renamed') await moved(change.from, change.path, change.dir)
   if (change.kind === 'created') await came(change.path, change.dir)
   if (change.dir) return
-  if (workspace.documentAt(change.path)) {
-    await lookAt(change.path)
-    return
-  }
-  if (isMarkdownPath(change.path)) {
-    const read = await readText(change.path)
-    if (read !== null) links.noteSaved(change.path, read)
-  }
+  if (workspace.documentAt(change.path)) await lookAt(change.path)
+  else if (isBaseTarget(change.path) || (isMarkdownPath(change.path) && change.kind !== 'renamed'))
+    await reread(change.path)
 }
 async function lookAtAll(): Promise<void> {
   await Promise.all(workspace.documents.flatMap((one) => one.path ?? []).map(lookAt))
+}
+function caughtUp(root: string) {
+  for (const { path } of workspace.files)
+    if (isBaseTarget(path) && withinSpace(root, path) !== null) unawaited(reread(path))
+  unawaited(links.catchUp(root))
 }
 let hearing: Promise<void> = Promise.resolve()
 let deaf: readonly string[] = []
@@ -138,7 +141,7 @@ export function heardNews(news: SpaceNews): Promise<void> {
     if (news.scan) {
       listAgain()
       await lookAtAll()
-      unawaited(links.catchUp(news.root))
+      caughtUp(news.root)
     }
   }
   hearing = hearing.then(heard).catch((error: unknown) => log('error', `outside: ${news.root} - ${String(error)}`))
@@ -231,6 +234,6 @@ export function hearOutside(): void {
     void workspace.lookAgain()
     if (engineWatches()) return
     void lookAtAll()
-    for (const root of deaf) void links.catchUp(root)
+    deaf.forEach(caughtUp)
   })
 }
