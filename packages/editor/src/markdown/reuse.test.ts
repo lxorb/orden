@@ -1,13 +1,19 @@
 import { type Tree, TreeFragment } from '@lezer/common'
 import { describe, expect, test } from 'vitest'
 import { ordenMarkdownParser } from './extensions'
+import { seeded } from '../../test/random'
 
-function edited(doc: string, tree: Tree, at: number, removed: number, inserted: string) {
+interface Read {
+  doc: string
+  tree: Tree
+}
+const read = (doc: string): Read => ({ doc, tree: ordenMarkdownParser.parse(doc) })
+function edited({ doc, tree }: Read, at: number, removed: number, inserted: string): Read {
   const next = doc.slice(0, at) + inserted + doc.slice(at + removed)
   const fragments = TreeFragment.applyChanges(TreeFragment.addTree(tree), [
     { fromA: at, toA: at + removed, fromB: at, toB: at + inserted.length },
   ])
-  return { next, tree: ordenMarkdownParser.parse(next, fragments) }
+  return { doc: next, tree: ordenMarkdownParser.parse(next, fragments) }
 }
 function shape(tree: Tree): string {
   const out: string[] = []
@@ -19,60 +25,67 @@ function itemAt(tree: Tree, pos: number): Tree | null {
   while (cursor.childAfter(pos)) if (cursor.name === 'ListItem' || cursor.name === 'Blockquote') return cursor.tree
   return null
 }
-const lists = {
+const LISTS = {
   tasks: (i: number) => `- [${' x'[i % 2]}] task ${i} #t${i % 30}\n`,
   bullets: (i: number) => `- item ${i}\n`,
   ordered: (i: number) => `${i + 1}. item ${i}\n`,
   nested: (i: number) => `${'  '.repeat(i % 3)}- item ${i}\n`,
 }
+const PIECES = [
+  '- a\n',
+  '- [ ] b\n',
+  '  - c\n',
+  '1. d\n',
+  '> e\n',
+  '\n',
+  '\n\n',
+  'para *x* [l](y)\nover lines\n',
+  '```\n',
+  '~~~\n',
+  '    code\n',
+  '    ',
+  '# H\n',
+  '---\n',
+  'k: v\n',
+  '| a | b |\n| - | - |\n',
+  '<div>\n',
+  '$$\n',
+  '\n%%\nhidden\n%%\n\n',
+  '%%',
+  'words %% said\nover %% lines\n',
+  '<!--',
+  '-->',
+]
 describe('parsing again after an edit', () => {
-  for (const [kind, line] of Object.entries(lists)) {
-    test(`keeps the items of a long ${kind} list when the paragraph after it changes`, () => {
-      const items = Array.from({ length: 400 }, (_, i) => line(i))
-      const doc = `# K\n\n${items.join('')}\nend\n`
-      const tree = ordenMarkdownParser.parse(doc)
-      const inside = `# K\n\n${items.slice(0, 201).join('')}`.length
-      const before = itemAt(tree, inside)
-      expect(before).not.toBeNull()
-      const after = edited(doc, tree, doc.indexOf('end\n') + 3, 0, 'q')
-      expect(itemAt(after.tree, inside)).toBe(before)
-      expect(shape(after.tree)).toBe(shape(ordenMarkdownParser.parse(after.next)))
-    })
-  }
-  test('reads as a fresh parse after any edit', () => {
-    let seed = 7
-    const random = (below: number) => {
-      seed = (seed * 1103515245 + 12345) % 2147483648
-      return seed % below
-    }
-    const pieces = [
-      '- a\n',
-      '- [ ] b\n',
-      '  - c\n',
-      '1. d\n',
-      '> e\n',
-      '\n',
-      'para *x* [l](y)\n',
-      '```\n',
-      '    code\n',
-      '# H\n',
-      '---\n',
-      '| a | b |\n| - | - |\n',
-      '<div>\n',
-      '$$\n',
-    ]
-    for (let round = 0; round < 60; round++) {
-      let doc = Array.from({ length: 120 }, () => pieces[random(pieces.length)]).join('')
-      let tree = ordenMarkdownParser.parse(doc)
-      for (let step = 0; step < 8; step++) {
-        const at = random(doc.length + 1)
-        const removed = Math.min(random(6), doc.length - at)
-        const piece = pieces[random(pieces.length)] ?? ''
-        const after = edited(doc, tree, at, removed, piece.slice(random(3)))
-        expect(shape(after.tree), `round ${round} step ${step}`).toBe(shape(ordenMarkdownParser.parse(after.next)))
-        doc = after.next
-        tree = after.tree
+  test.each(Object.entries(LISTS))('keeps the items of a long list of %s when the words after it change', (_, line) => {
+    const items = Array.from({ length: 400 }, (_, i) => line(i))
+    const before = read(`# K\n\n${items.join('')}\nend\n`)
+    const inside = `# K\n\n${items.slice(0, 201).join('')}`.length
+    expect(itemAt(before.tree, inside)).not.toBeNull()
+    const after = edited(before, before.doc.length - 1, 0, 'q')
+    expect(itemAt(after.tree, inside)).toBe(itemAt(before.tree, inside))
+  })
+  test('reads as a note opened anew does, at every key typed, cut and taken back', () => {
+    const random = seeded(7)
+    const piece = () => PIECES[random(PIECES.length)] ?? ''
+    for (let round = 0; round < 80; round++) {
+      const words = Array.from({ length: 10 + random(60) }, piece).join('')
+      let now = read(round % 3 ? words : `---\ntitle: x\n---\n${words}`)
+      const step = (at: number, removed: number, inserted: string) => {
+        const before = now
+        now = edited(before, at, removed, inserted)
+        if (shape(now.tree) === shape(read(now.doc).tree)) return
+        expect.fail(`${JSON.stringify(before.doc)} at ${at} without ${removed} with ${JSON.stringify(inserted)}`)
+      }
+      for (let turn = 0; turn < 10; turn++) {
+        const anywhere = random(turn % 2 ? now.doc.length + 1 : 10)
+        const at = Math.min(now.doc.length, random(2) ? anywhere : now.doc.lastIndexOf('\n', anywhere) + 1)
+        const typed = piece()
+        for (let key = 0; key < typed.length; key++) step(at + key, 0, typed[key] ?? '')
+        if (random(2)) step(at, typed.length, '')
+        const cut = Math.min(random(now.doc.length + 1), now.doc.length)
+        step(cut, Math.min(1 + random(6), now.doc.length - cut), '')
       }
     }
-  })
+  }, 60_000)
 })

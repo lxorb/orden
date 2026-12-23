@@ -106,6 +106,9 @@ export class CommentLines {
     twin.inside = this.inside
     return twin
   }
+  get standing(): string {
+    return `${this.inside ?? ''} ${this.inside ? this.quoted : ''} ${this.code.standing}`
+  }
   line(line: string): string {
     if (this.inside) {
       const stripped = stripLine(line, this.inside, this.keepsWidths)
