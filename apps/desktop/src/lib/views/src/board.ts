@@ -61,7 +61,6 @@ export interface Pending {
   fromLane?: string
   lane?: Value
   index: number
-  written?: boolean
 }
 export function withPending(groups: readonly Group[], pending: readonly Pending[]): Group[] {
   if (!pending.length) return [...groups]
@@ -111,25 +110,6 @@ export function withPending(groups: readonly Group[], pending: readonly Pending[
     }
     return sub ? { ...group, rows, sub } : { ...group, rows }
   })
-}
-export function withOrder(
-  groups: readonly Group[],
-  column: string,
-  order: readonly string[],
-  idOf: (row: Row) => string,
-): Group[] {
-  const place = new Map(order.map((id, at) => [id, at]))
-  const rank = (row: Row) => place.get(idOf(row)) ?? order.length
-  const sorted = (rows: readonly Row[]) => [...rows].sort((a, b) => rank(a) - rank(b))
-  return groups.map((group) =>
-    groupName(group.key) !== column
-      ? group
-      : {
-          ...group,
-          rows: sorted(group.rows),
-          ...(group.sub ? { sub: group.sub.map((lane) => ({ ...lane, rows: sorted(lane.rows) })) } : {}),
-        },
-  )
 }
 type BoardKey = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Home' | 'End'
 export function nextCard(

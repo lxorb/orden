@@ -21,7 +21,6 @@
     noteKey,
     orderAfter,
     type Pending,
-    withOrder,
     withPending,
   } from './board'
   import BoardCard from './BoardCard.svelte'
@@ -71,12 +70,9 @@
   const phone = $derived(viewport.device === 'phone')
   const options = $derived(base && property ? optionsAt(base, property) : [])
   const lists = $derived(property !== undefined && holdsLists(property, live.rows))
-  let pending = $state.raw<Pending[]>([])
-  let shuffled = $state.raw<{ column: string; order: string[] } | null>(null)
-  const groups = $derived.by(() => {
-    const placed = withPending(live.answer?.groups ?? [], pending)
-    return shuffled ? withOrder(placed, shuffled.column, shuffled.order, orderId) : placed
-  })
+  let moves = $state.raw<(Pending & { until?: Answer | null })[]>([])
+  const pending = $derived(moves.filter((one) => one.until === undefined || one.until === live.answer))
+  const groups = $derived(withPending(live.answer?.groups ?? [], pending))
   const shownGroups = $derived(
     groups.filter(
       (group) => !hidden.includes(groupName(group.key)) && !(view?.orden.hideEmpty && group.rows.length === 0),
@@ -84,16 +80,6 @@
   )
   const hiddenGroups = $derived(groups.filter((group) => hidden.includes(groupName(group.key))))
   const names = $derived(shownGroups.map((group) => groupName(group.key)))
-  let seen: Answer | null = null
-  $effect(() => {
-    const answer = live.answer
-    if (answer === seen) return
-    seen = answer
-    untrack(() => {
-      if (pending.some((one) => one.written)) pending = pending.filter((one) => !one.written)
-      shuffled = null
-    })
-  })
   const lanes = $derived(sub === undefined ? [] : laneKeys(shownGroups, live.answer?.lanes))
   const noteCounts = $derived(noteNames(groups.map((one) => one.key)))
   const laneNames = $derived(noteNames(lanes))
@@ -282,7 +268,7 @@
       ...(toLane === undefined ? {} : { lane: toLane }),
       index,
     }
-    pending = [...pending.filter((one) => one.card !== card), moving]
+    moves = [...pending.filter((one) => one.card !== card), moving]
     announce(`${titleOf(row)} moved to ${columnName(group)}`)
     const others = ids.filter((one) => one !== id).length
     const stored = (held(view?.orden.order, name)?.length ?? 0) > 0
@@ -294,13 +280,9 @@
         async () => (wrote = await writeRow(row, change)),
         () => (wrote && keepOrder ? writeOrder(name, order) : Promise.resolve(false)),
       ])
-      if (wrote) {
-        pending =
-          live.answer === before
-            ? pending.map((one) => (one === moving ? { ...one, written: true } : one))
-            : pending.filter((one) => one !== moving)
-      } else {
-        pending = pending.filter((one) => one !== moving)
+      if (wrote) moves = moves.map((one) => (one === moving ? { ...one, until: before } : one))
+      else {
+        moves = moves.filter((one) => one !== moving)
         ;(await notices()).failed.tell('Not moved', () => {
           pickedFrom = from
           carryTo(row, group, laneKey, index, null)
@@ -319,7 +301,7 @@
   }
   function reorder(name: string, order: string[], at: Point | null) {
     if (!sorted) {
-      shuffle(name, order, false)
+      void writeOrder(name, order)
       return
     }
     const where = at ?? { x: 0, y: 0 }
@@ -329,19 +311,12 @@
         {
           label: 'Remove sort',
           icon: ArrowUpDown,
-          run: () => shuffle(name, order, true),
+          run: () => void writeOrder(name, order, true),
         },
         { label: 'Cancel', icon: X, run: () => undefined },
       ],
       { title: 'Remove sort?' },
     )
-  }
-  function shuffle(name: string, order: string[], unsorted: boolean) {
-    const mine = { column: name, order }
-    shuffled = mine
-    void writeOrder(name, order, unsorted).then((wrote) => {
-      if (!wrote && shuffled === mine) shuffled = null
-    })
   }
   function columnOf(row: Row): string | null {
     const key = rowKey(row)
@@ -524,7 +499,7 @@
     {shown}
     checklist={checked.get(noteKey(row))}
     done={isDoneGroup(base, property, group.key)}
-    pending={pending.some((one) => one.card === rowKey(row) && !one.written)}
+    pending={moves.some((one) => one.card === rowKey(row) && one.until === undefined)}
     focused={isFocus(column, lane, row)}
     carry={carries || !sorted}
     onmenu={(event: MouseEvent, one: Row) => cardMenu(event, one, column)}

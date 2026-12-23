@@ -1,6 +1,6 @@
-import { type Group, orderId, type Row } from '@orden/bases'
+import type { Group, Row } from '@orden/bases'
 import { describe, expect, it } from 'vitest'
-import { indexWithout, nextCard, nextLaned, orderAfter, type Pending, withOrder, withPending } from './board'
+import { indexWithout, nextCard, nextLaned, orderAfter, type Pending, withPending } from './board'
 import { mergedOrder } from './edit'
 import { noteRow } from './fixture'
 import { rowKey } from './list-items'
@@ -78,15 +78,6 @@ describe('withPending', () => {
       ['two', ['A']],
     ])
     expect(names(out[1]?.rows ?? [])).toEqual(['C', 'A'])
-  })
-})
-describe('withOrder', () => {
-  it('draws a column and its lanes in an order not read back yet', () => {
-    const [a, b, c] = [row('A'), row('B'), row('C')]
-    const groups = [group('todo', [a, b, c], [group('one', [a, c]), group('two', [b])])]
-    const out = withOrder(groups, 'todo', [c, b, a].map(orderId), orderId)
-    expect(names(out[0]?.rows ?? [])).toEqual(['C', 'B', 'A'])
-    expect(out[0]?.sub?.map((lane) => names(lane.rows))).toEqual([['C', 'A'], ['B']])
   })
 })
 describe('nextCard and nextLaned', () => {
