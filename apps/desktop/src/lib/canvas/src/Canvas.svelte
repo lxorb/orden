@@ -142,6 +142,8 @@
   let machine = $state.raw<Machine>(start())
   let touchUpAt = 0
   let touchMultiTapAt = 0
+  const IDLE: ReadonlySet<Effect['do']> = new Set<Effect['do']>(['clear', 'catch'])
+  let idleTaps = 0
   let palette = $state.raw<Record<string, string>>({})
   let placed = $state(false)
   let arrow: { clientX: number; clientY: number } | null = null
@@ -518,6 +520,10 @@
   $effect(() => {
     store.readOnly = !pageLock.editable(tab.note)
   })
+  $effect(() => () => {
+    stopDoubting()
+    if (machine.driver) send({ kind: 'cancel', id: machine.driver.id })
+  })
   $effect(() => {
     rooms.drawing(tab.note.key, store)
     return () => {
@@ -626,7 +632,6 @@
     const holding = window.setTimeout(() => send({ kind: 'held' }), HELD)
     return () => window.clearTimeout(holding)
   })
-  $effect(() => () => stopDoubting())
   function swallowTheNextClick() {
     const stop = (event: MouseEvent) => {
       event.stopPropagation()
@@ -657,6 +662,7 @@
     })
     machine = next.machine
     store.holding = machine.gesture !== null
+    if (input.kind === 'up') idleTaps = next.effects.every(({ do: did }) => IDLE.has(did)) ? idleTaps + 1 : 0
     for (const effect of next.effects) apply(effect, sketch, aiming)
     if (machine.caught && !store.picked.length) machine = { ...machine, caught: false }
   }
@@ -994,7 +1000,7 @@
     if (!touch || store.editing !== null || event.detail !== 2) return
     touchMultiTapAt = performance.now()
     event.preventDefault()
-    store.undo()
+    if (idleTaps > 1) store.undo()
   }
   function showMenu(point: Point, about = false, buttons = 0) {
     const found = hitFor(point, viewport.touch)
