@@ -29,6 +29,7 @@ export type Builder =
   | { kind: 'colour' | 'automations' }
   | { kind: 'rollup' | 'button' | 'formula'; column?: string }
   | { kind: 'options' | 'name'; column: string }
+export type Panel = Builder | 'filter' | 'sort' | 'group' | 'settings' | 'chip-filter' | 'chip-sort'
 export type BaseEdit = (base: Base, at: number) => Base
 const SEARCH_QUIET = 160
 const namesOf = (base: Base | null) => (base?.views ?? []).map((one) => one.name)
@@ -39,7 +40,7 @@ export class LiveView {
   private searched = $state('')
   private told = $state(0)
   failed = $state(false)
-  builder = $state.raw<Builder | null>(null)
+  panel = $state.raw<Panel | null>(null)
   refused = $state(0)
   private readonly stops: (() => void)[] = []
   private once = false

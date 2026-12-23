@@ -40,7 +40,7 @@ function kitOf(base: Base, rows: readonly Row[], spec = {}) {
     search: () => undefined,
     change: () => Promise.resolve(),
     reload: () => Promise.resolve(),
-    builder: null,
+    panel: null,
     refused: 0,
     locked: base.orden.locked === true || base.views[0]?.orden.locked === true,
     colourOf: (row: Row) => {

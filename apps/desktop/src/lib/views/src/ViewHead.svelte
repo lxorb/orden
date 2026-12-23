@@ -39,7 +39,7 @@
   import FilterBuilder from './FilterBuilder.svelte'
   import type { Kit } from './kit'
   import { layoutsFor, switched } from './layout'
-  import type { Builder } from './live.svelte'
+  import type { Builder, Panel } from './live.svelte'
   import { ADD_MARK, FILTER_MARK, GROUP_MARK, LAYOUT_MARKS } from './marks'
   import { LOCK_MARK } from '../../sharing/src/api'
   import FormulaBuilder from './FormulaBuilder.svelte'
@@ -77,7 +77,7 @@
     { id: 'sort', mark: ORDER_MARK, label: 'Sort' },
     { id: 'group', mark: GROUP_MARK, label: 'Group' },
   ] as const
-  let open = $state<Tool | 'settings' | 'chip-filter' | 'chip-sort' | null>(null)
+  const builder = $derived(typeof live.panel === 'object' ? live.panel : null)
   const tabbed = $derived(kit.spec.builtin === undefined)
   const notes = $derived((view?.orden.rows ?? 'notes') === 'notes')
   const BUILDERS: Record<Builder['kind'], string> = {
@@ -126,7 +126,8 @@
     )
   }
   let renaming = $state.raw<(() => number) | null>(null)
-  const toggle = (which: NonNullable<typeof open>) => (open = open === which ? null : which)
+  const shut = () => (live.panel = null)
+  const toggle = (which: Panel) => (live.panel = live.panel === which ? null : which)
   function pick(next: Layout) {
     kit.change((one, at) => switched(one, at, next, live.rows))
   }
@@ -187,7 +188,7 @@
         label: 'Colour',
         icon: Palette,
         checked: view?.orden.colour !== undefined,
-        run: () => (live.builder = { kind: 'colour' }),
+        run: () => (live.panel = { kind: 'colour' }),
       },
       ...(layout === 'table'
         ? [
@@ -210,7 +211,7 @@
               label: 'Automations',
               icon: Zap,
               checked: Array.isArray(base.orden.kept.automations),
-              run: () => (live.builder = { kind: 'automations' }),
+              run: () => (live.panel = { kind: 'automations' }),
             },
           ]
         : []),
@@ -331,26 +332,21 @@
 </script>
 
 {#snippet layer(start: boolean)}
-  <Popover
-    {start}
-    open={live.builder !== null}
-    label={live.builder ? BUILDERS[live.builder.kind] : ''}
-    onclose={() => (live.builder = null)}
-  >
-    {#if live.builder?.kind === 'colour'}
+  <Popover {start} open={builder !== null} label={builder ? BUILDERS[builder.kind] : ''} onclose={shut}>
+    {#if builder?.kind === 'colour'}
       <ColourBuilder {kit} />
-    {:else if live.builder?.kind === 'automations'}
+    {:else if builder?.kind === 'automations'}
       <AutomationsBuilder {kit} />
-    {:else if live.builder?.kind === 'rollup'}
-      <RollupBuilder {kit} column={live.builder.column} />
-    {:else if live.builder?.kind === 'button'}
-      <ButtonBuilder {kit} column={live.builder.column} />
-    {:else if live.builder?.kind === 'options'}
-      <OptionsBuilder {kit} column={live.builder.column} />
-    {:else if live.builder?.kind === 'formula'}
-      <FormulaBuilder {kit} column={live.builder.column} />
-    {:else if live.builder?.kind === 'name'}
-      <NameBuilder {kit} column={live.builder.column} />
+    {:else if builder?.kind === 'rollup'}
+      <RollupBuilder {kit} column={builder.column} />
+    {:else if builder?.kind === 'button'}
+      <ButtonBuilder {kit} column={builder.column} />
+    {:else if builder?.kind === 'options'}
+      <OptionsBuilder {kit} column={builder.column} />
+    {:else if builder?.kind === 'formula'}
+      <FormulaBuilder {kit} column={builder.column} />
+    {:else if builder?.kind === 'name'}
+      <NameBuilder {kit} column={builder.column} />
     {/if}
   </Popover>
 {/snippet}
@@ -426,16 +422,16 @@
         type="button"
         class="orden-glyph"
         class:set={active[tool.id]}
-        class:open={open === tool.id}
+        class:open={live.panel === tool.id}
         data-opens-popover
         title={tool.label}
         aria-label={tool.label}
-        aria-expanded={open === tool.id}
+        aria-expanded={live.panel === tool.id}
         onclick={() => toggle(tool.id)}
       >
         <svg viewBox="0 0 13 13"><path d={tool.mark} /></svg>
       </button>
-      <Popover open={open === tool.id} label={tool.label} onclose={() => (open = null)}>
+      <Popover open={live.panel === tool.id} label={tool.label} onclose={shut}>
         {#if tool.id === 'filter'}
           <FilterBuilder {kit} />
         {:else}
@@ -467,10 +463,10 @@
       class="orden-chip is-on"
       data-opens-popover
       disabled={!kit.writable}
-      aria-expanded={open === which}
+      aria-expanded={live.panel === which}
       onclick={() => toggle(which)}>{label}</button
     >
-    <Popover start open={open === which} {label} onclose={() => (open = null)}>
+    <Popover start open={live.panel === which} {label} onclose={shut}>
       {#if tool === 'filter'}
         <FilterBuilder {kit} />
       {:else}
@@ -498,8 +494,7 @@
               class:on={at === live.at}
               aria-selected={at === live.at}
               onclick={() => {
-                open = null
-                live.builder = null
+                shut()
                 live.at = at
               }}
               ondblclick={() => {
@@ -526,11 +521,11 @@
           <button
             type="button"
             class="orden-glyph"
-            class:open={open === 'settings'}
+            class:open={live.panel === 'settings'}
             data-opens-popover
             title="Settings"
             aria-label="Settings"
-            aria-expanded={open === 'settings'}
+            aria-expanded={live.panel === 'settings'}
             onclick={() => toggle('settings')}
           >
             <svg viewBox="0 0 13 13" aria-hidden="true" class="dots"
@@ -541,12 +536,12 @@
               /></svg
             >
           </button>
-          <Popover open={open === 'settings'} label="Settings" onclose={() => (open = null)}>
+          <Popover open={live.panel === 'settings'} label="Settings" onclose={shut}>
             <ViewSettings
               {kit}
               more={(event?: MouseEvent) => {
                 const rows = moreRows(event)
-                return rows.map((row) => (row ? { ...row, run: () => ((open = null), row.run()) } : row))
+                return rows.map((row) => (row ? { ...row, run: () => (shut(), row.run()) } : row))
               }}
             />
           </Popover>

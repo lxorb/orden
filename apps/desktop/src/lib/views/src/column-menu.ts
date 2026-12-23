@@ -191,9 +191,9 @@ function additions(kit: Kit, columns: readonly string[]): MenuEntry[] {
     ...others,
     DIVIDER,
     ...reverse,
-    { label: 'Formula', icon: SquareFunction, run: () => (live.builder = { kind: 'formula' }) },
-    { label: 'Rollup', icon: Sigma, run: () => (live.builder = { kind: 'rollup' }) },
-    { label: 'Button', icon: MousePointerClick, run: () => (live.builder = { kind: 'button' }) },
+    { label: 'Formula', icon: SquareFunction, run: () => (live.panel = { kind: 'formula' }) },
+    { label: 'Rollup', icon: Sigma, run: () => (live.panel = { kind: 'rollup' }) },
+    { label: 'Button', icon: MousePointerClick, run: () => (live.panel = { kind: 'button' }) },
     ...ids,
   ]
 }
@@ -261,7 +261,7 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
                 const options = optionsFor(valuesOf(live.rows, column))
                 kit.change((b) => setOptions(b, column, (now) => (now.length ? now : options)))
               }
-              live.builder = { kind: 'options', column }
+              live.panel = { kind: 'options', column }
             },
           },
         ]
@@ -292,7 +292,7 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
             label: 'Edit',
             icon: Pencil,
             run: () =>
-              (live.builder = {
+              (live.panel = {
                 kind: readRollup(formula) !== null ? 'rollup' : 'formula',
                 column,
               }),
@@ -300,7 +300,7 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
         ]
       : []),
     ...(isButton(column)
-      ? [{ label: 'Edit', icon: Pencil, run: () => (live.builder = { kind: 'button', column }) }]
+      ? [{ label: 'Edit', icon: Pencil, run: () => (live.panel = { kind: 'button', column }) }]
       : []),
     ...(view?.type === 'form' && note
       ? [
@@ -337,7 +337,7 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
         ]
       : []),
     DIVIDER,
-    { label: 'Rename', icon: Pencil, run: () => (live.builder = { kind: 'name', column }) },
+    { label: 'Rename', icon: Pencil, run: () => (live.panel = { kind: 'name', column }) },
     {
       label: 'Hide',
       icon: EyeOff,

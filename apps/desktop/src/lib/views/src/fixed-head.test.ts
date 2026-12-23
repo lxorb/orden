@@ -24,7 +24,7 @@ function kitOf(fixed: boolean, path: string | null, rows = 'notes') {
     locked: false,
     refused: 0,
     typed: '',
-    builder: null,
+    panel: null,
     change: () => Promise.resolve(),
   }
   return kitFor(live as unknown as Parameters<typeof kitFor>[0], {}, null, true)
