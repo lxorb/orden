@@ -31,7 +31,6 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
 }))
 const { POPUP_UNKNOWN, UNKNOWN_ANSWER, UPDATE_EVERY, extensions, pinnedOf, readExtension, readPopupSaid, updateDue } =
   await import('./extensions.svelte')
-const { ASK_AGAIN, NOT_ANSWERING } = await import('./answering')
 function row(fields: Record<string, unknown>): Record<string, unknown> {
   return {
     id: 'ddkjiahejlhfcafbddmgiahcphecmpfh',
@@ -147,29 +146,6 @@ test('one popup at a time, and pressing its button again closes it', () => {
   expect(extensions.popped).toBeNull()
 })
 const RECT = { x: 10, y: 20, width: 25, height: 25 }
-function built(): number {
-  return asked.filter((one) => one.command === 'extension_popup_open').length
-}
-test('a popup waits on a busy browser, asking again each second until it is built', async () => {
-  vi.useFakeTimers()
-  try {
-    await extensions.load()
-    asked.length = 0
-    builds.push(NOT_ANSWERING, NOT_ANSWERING, null)
-    extensions.open('a', 't1')
-    const popped = extensions.popped
-    if (!popped) throw new Error('no popup')
-    const building = extensions.build(popped, () => RECT)
-    await vi.advanceTimersByTimeAsync(ASK_AGAIN * 2)
-    await building
-    expect(built()).toBe(3)
-    expect(extensions.popped).toBe(popped)
-    expect(extensions.list[0]?.problem).toBeNull()
-  } finally {
-    vi.useRealTimers()
-    extensions.close()
-  }
-})
 test('a popup that cannot be opened closes and says why on its button, and the app goes on', async () => {
   await extensions.load()
   builds.push('that popup could not be opened: no')
@@ -186,24 +162,7 @@ test('a popup that cannot be opened closes and says why on its button, and the a
   expect(extensions.list[0]?.problem).toBeNull()
   extensions.close()
 })
-test('a popup closed while its browser was busy is never built, and one closed while it was being built goes', async () => {
-  vi.useFakeTimers()
-  try {
-    await extensions.load()
-    asked.length = 0
-    builds.push(NOT_ANSWERING)
-    extensions.open('a', 't1')
-    const popped = extensions.popped
-    if (!popped) throw new Error('no popup')
-    const building = extensions.build(popped, () => RECT)
-    await Promise.resolve()
-    extensions.close()
-    await vi.advanceTimersByTimeAsync(ASK_AGAIN * 3)
-    await building
-    expect(built()).toBe(1)
-  } finally {
-    vi.useRealTimers()
-  }
+test('a popup closed while it was being built goes', async () => {
   asked.length = 0
   extensions.open('a', 't1')
   const late = extensions.popped

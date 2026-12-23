@@ -1,4 +1,5 @@
 use orden_base::Held as _;
+use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -44,7 +45,6 @@ fn shown(app: &AppHandle) -> Option<Webview> {
     app.get_webview(&label)
 }
 const SAID: &str = "orden://extension-popup";
-const NOT_ANSWERING: &str = "that page is not answering";
 const SMALLEST: f64 = 25.0;
 const WIDEST: f64 = 800.0;
 const TALLEST: f64 = 600.0;
@@ -90,13 +90,27 @@ pub async fn extension_popup_open(
     if !laid(&rect) {
         return Ok(None);
     }
+    let label = orden_web::web_tabs::own_page(KIND);
+    want(Some(label.clone()));
+    loop {
+        let trying = opened(webview.clone(), id.clone(), tab.clone(), rect, label.clone());
+        if let ControlFlow::Break(said) = trying.await? {
+            return Ok(said);
+        }
+    }
+}
+async fn opened(
+    webview: Webview,
+    id: String,
+    tab: String,
+    rect: Rect,
+    label: String,
+) -> Result<ControlFlow<Option<String>>, String> {
     let under = orden_web::web_tabs::label_of(&tab);
     let data = match &under {
         Some(page) => orden_web::web_tabs::data_of(page)?,
         None => orden_web::engine::WebData::GLOBAL,
     };
-    let label = orden_web::web_tabs::own_page(KIND);
-    want(Some(label.clone()));
     let app = webview.app_handle().clone();
     let (finding, which) = (app.clone(), id.clone());
     let address: Url =
@@ -133,16 +147,16 @@ pub async fn extension_popup_open(
         tauri::webview::NewWindowResponse::Deny
     });
     let window = webview.window();
-    let (sending, mut waiting) = tauri::async_runtime::channel::<Result<Option<String>, String>>(1);
+    let (sending, mut waiting) = tauri::async_runtime::channel(1);
     let building = app.clone();
     app.run_on_main_thread(move || {
         let _doing = orden_crashes::stall::doing("extension_popup_open: building the popup");
         if !is_wanted(&label) {
-            let _ = sending.try_send(Ok(None));
+            let _ = sending.try_send(Ok(ControlFlow::Break(None)));
             return;
         }
         if orden_web::web_tabs::label_of(&tab) != under {
-            let _ = sending.try_send(Err(NOT_ANSWERING.to_owned()));
+            let _ = sending.try_send(Ok(ControlFlow::Continue(())));
             return;
         }
         closed(&building);
@@ -165,7 +179,7 @@ pub async fn extension_popup_open(
         let made = made.map(|view| {
             *SHOWN.held() = Some(label.clone());
             sent(&building, &view, &address, over);
-            Some(label)
+            ControlFlow::Break(Some(label))
         });
         let _ = sending.try_send(made);
     })

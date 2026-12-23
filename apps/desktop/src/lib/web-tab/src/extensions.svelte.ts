@@ -1,6 +1,5 @@
 import { door } from '@orden/markdown/door'
 import { keepJson, stored, invoke, isDesktop, isRecord } from '../../platform/src/api'
-import { ASK_AGAIN, NOT_ANSWERING } from './answering'
 
 export interface Gaps {
   said: string[]
@@ -220,35 +219,25 @@ class Extensions {
     this.popped = next
   }
   async build(popped: Popped, at: () => PopupRect | null): Promise<string | null> {
-    for (;;) {
-      const rect = at()
-      if (this.popped !== popped || !rect) return null
-      try {
-        const label =
-          (await invoke<string | null>('extension_popup_open', {
-            id: popped.id,
-            tab: popped.tab,
-            rect,
-          })) ?? null
-        if (this.popped !== popped) return null
-        if (!at()) {
-          if (label) await invoke('extension_popup_close', { label }).catch(() => undefined)
-          return null
-        }
-        if (this.problems.delete(popped.id)) this.change(popped.id, { problem: null })
-        return label
-      } catch (error) {
-        if (this.popped !== popped) return null
-        if (error === NOT_ANSWERING) {
-          await new Promise((done) => setTimeout(done, ASK_AGAIN))
-          continue
-        }
-        const why = typeof error === 'string' && error ? error : 'that popup could not be opened'
-        this.problems.add(popped.id)
-        this.change(popped.id, { problem: why })
-        this.close(popped)
+    const rect = at()
+    if (this.popped !== popped || !rect) return null
+    try {
+      const asked = { id: popped.id, tab: popped.tab, rect }
+      const label = (await invoke<string | null>('extension_popup_open', asked)) ?? null
+      if (this.popped !== popped) return null
+      if (!at()) {
+        if (label) await invoke('extension_popup_close', { label }).catch(() => undefined)
         return null
       }
+      if (this.problems.delete(popped.id)) this.change(popped.id, { problem: null })
+      return label
+    } catch (error) {
+      if (this.popped !== popped) return null
+      const why = typeof error === 'string' && error ? error : 'that popup could not be opened'
+      this.problems.add(popped.id)
+      this.change(popped.id, { problem: why })
+      this.close(popped)
+      return null
     }
   }
   private async moved(sent: Promise<unknown>): Promise<void> {
