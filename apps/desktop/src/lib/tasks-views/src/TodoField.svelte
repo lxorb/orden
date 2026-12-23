@@ -3,6 +3,7 @@
   import type { Snippet } from 'svelte'
   import { region } from '../../platform/src/api'
   import { ChipInput, Refusal, type Spot, type Token } from '../../ui-controls/src/api'
+  import { handing } from '../../tasks-model/src/api'
   import type { Adds } from './acts'
   import type { Shown } from './shown.svelte'
 
@@ -25,6 +26,7 @@
   /* eslint-enable prefer-const */
   let text = $state('')
   let kept = $state.raw<Spot[]>([])
+  let line = $state<{ cut(length: number): void }>()
   const readOf = (words: string) => parseTodo(words, [region()], new Date(shown.now), { keep: kept })
   const read = $derived(readOf(text))
   const offers = (token: Token) =>
@@ -32,29 +34,17 @@
       .filter((one) => one.toLowerCase().startsWith(token.query.toLowerCase()))
       .map((one) => ({ value: one, label: one, kind: 'tag' }))
   let refusal = $state.raw<{ text: string; why: string } | null>(null)
-  let asked = ''
-  let adding: Promise<boolean> | null = null
-  const without = (words: string, sent: string) => (words.startsWith(sent) ? words.slice(sent.length) : words)
-  async function send(adds: Adds): Promise<boolean> {
-    let added = false
-    while (asked.trim()) {
-      const sent = asked
-      asked = ''
-      const said = readOf(sent)
-      const made = await adds({ ...said, title: said.title.trim() || sent.trim() })
-      added = made.ok
-      refusal = made.ok ? null : { text: sent, why: made.error.message }
-      if (!made.ok) continue
-      asked = without(asked, sent)
-      if (text.startsWith(sent)) kept = []
-      text = without(text, sent)
-    }
-    return added
-  }
-  export function add(adds: Adds): Promise<boolean> {
-    asked = text
-    return (adding ??= send(adds).finally(() => (adding = null)))
-  }
+  const hand = handing(
+    () => text,
+    (length) => line?.cut(length),
+  )
+  export const add = (adds: Adds): Promise<boolean> =>
+    hand(async (words) => {
+      const said = readOf(words)
+      const made = await adds({ ...said, title: said.title.trim() || words.trim() })
+      refusal = made.ok ? null : { text, why: made.error.message }
+      return made.ok
+    })
   export const empty = (): boolean => text.trim() === ''
   export function put(words: string): void {
     text = words
@@ -65,7 +55,16 @@
 <div class="place">
   <label class="orden-field">
     {@render children?.()}
-    <ChipInput bind:value={text} bind:kept bind:input chips={read.chips} signs={['#', '@', '%']} {offers} {...rest} />
+    <ChipInput
+      bind:this={line}
+      bind:value={text}
+      bind:kept
+      bind:input
+      chips={read.chips}
+      signs={['#', '@', '%']}
+      {offers}
+      {...rest}
+    />
   </label>
   {#if refusal?.text === text}
     <Refusal why={refusal.why} />

@@ -16,7 +16,7 @@
   import type { Entry } from './entry'
   import { pastedLines, without } from './field'
   import Glyph from './Glyph.svelte'
-  import { priorityTone, type TodoPatch } from '../../tasks-model/src/api'
+  import { handing, priorityTone, type TodoPatch } from '../../tasks-model/src/api'
   import Picker from './Picker.svelte'
   import { type Ask, dayRows, dayWords, priorityRows, tagRows } from './pickers'
 
@@ -48,16 +48,18 @@
   let labels = $state.raw<readonly string[]>([])
   let input = $state<HTMLInputElement>()
   let words = $state<HTMLTextAreaElement>()
+  let line = $state<{ cut(length: number): void }>()
   let asking = $state.raw<{ rows: MenuEntry[]; at: DOMRect } | null>(null)
   let pasted = $state<string[] | null>(null)
   const today = $derived(todayOf())
-  const read = $derived(smart ? parseTodo(text, langs, new Date(), { keep }) : plainTodo(text))
-  const fields = $derived.by((): Entry => {
-    const { chips, ...typed } = read
+  const readOf = (said: string) => (smart ? parseTodo(said, langs, new Date(), { keep }) : plainTodo(said))
+  const read = $derived(readOf(text))
+  const entryOf = ({ chips, ...typed }: TypedTodo): Entry => {
     const said = new Set<string>(chips.flatMap((one) => one.says))
     const picks = Object.entries(picked).filter(([key, value]) => value !== null && !said.has(key))
-    return { ...typed, ...Object.fromEntries(picks), labels: [...new Set([...labels, ...read.labels])] }
-  })
+    return { ...typed, ...Object.fromEntries(picks), labels: [...new Set([...labels, ...typed.labels])] }
+  }
+  const fields = $derived(entryOf(read))
   const dictation = () => import('../../dictation/src/api')
   let speech = $state.raw<Awaited<ReturnType<typeof dictation>> | null>(null)
   onMount(() => {
@@ -159,57 +161,56 @@
       input?.focus()
     })
   const described = (entry: Entry): Entry => (description?.trim() ? { ...entry, description } : entry)
-  function clear() {
-    text = ''
-    keep = []
-    picked = {}
-    labels = []
+  function clearPicks(sent: { picked: TodoPatch; labels: readonly string[]; description: string | null }) {
+    const was = new Map(Object.entries(sent.picked))
+    picked = Object.fromEntries(Object.entries(picked).filter(([key, value]) => value !== was.get(key)))
+    labels = labels.filter((one) => !sent.labels.includes(one))
+    if (description !== sent.description) return
     description = null
     input?.focus()
   }
+  const hand = handing(
+    () => text,
+    (length) => line?.cut(length),
+  )
   let thinking = $state(false)
-  let sending = false
-  async function handOver(entry: Entry, open: boolean, typed: string) {
-    sending = true
-    try {
-      if ((await onsubmit(entry, open)) !== false && text === typed) clear()
-    } finally {
-      sending = false
-    }
-  }
-  async function submit(open: boolean) {
-    if (!read.title || thinking || sending) return
-    await handOver(described(fields), open, text)
-  }
-  async function submitAi(asked: Provider) {
-    if (thinking || sending) return
-    const typed = text
+  async function thought(by: Provider, said: string) {
     thinking = true
     const made = await import('./ai-entry')
-      .then(({ askedEntry }) => askedEntry(asked, text.trim(), tags))
+      .then(({ askedEntry }) => askedEntry(by, said.trim(), tags))
       .catch(() => null)
     thinking = false
-    if (!made) return submit(false)
-    await handOver(described({ ...fields, ...made, labels: [...fields.labels, ...made.labels] }), false, typed)
+    return made
+  }
+  async function submit(open: boolean, by?: Provider) {
+    await hand(async (said) => {
+      if (!readOf(said).title) return false
+      const made = by ? await thought(by, said) : null
+      const entry = entryOf(readOf(said))
+      const sent = { picked, labels, description }
+      const whole = made ? { ...entry, ...made, labels: [...entry.labels, ...made.labels] } : entry
+      const kept = (await onsubmit(described(whole), open)) !== false
+      if (kept) clearPicks(sent)
+      return kept
+    })
   }
   async function submitEach() {
-    if (sending) return
     const lines = pasted ?? []
+    const marks = read.title ? '' : text
+    const entry = described(fields)
+    const sent = { picked, labels, description }
     pasted = null
-    sending = true
-    try {
-      for (const [index, line] of lines.entries()) {
-        const said = smart ? parseTodo(line, langs, new Date()) : plainTodo(line)
-        const labels = [...fields.labels, ...said.labels]
-        if ((await onsubmit(described({ ...fields, ...said, title: said.title || line, labels }), false)) === false) {
-          pasted = lines.slice(index)
-          return
-        }
+    for (const [index, one] of lines.entries()) {
+      const said = smart ? parseTodo(one, langs, new Date()) : plainTodo(one)
+      const labels = [...entry.labels, ...said.labels]
+      if ((await onsubmit({ ...entry, ...said, title: said.title || one, labels }, false)) === false) {
+        pasted = lines.slice(index)
+        return
       }
-    } finally {
-      sending = false
     }
-    clear()
+    if (text !== marks) return
+    line?.cut(marks.length)
+    clearPicks(sent)
   }
   function plainTodo(said: string): TypedTodo {
     return { title: said.trim(), labels: [], chips: [] }
@@ -272,6 +273,7 @@
 <div class="quick">
   <div class="line" onfocusin={() => (spoken = input)}>
     <ChipInput
+      bind:this={line}
       bind:value={text}
       bind:kept={keep}
       bind:input
@@ -361,7 +363,7 @@
           type="button"
           class="control"
           disabled={!read.title || thinking}
-          onclick={() => void submitAi(provider)}
+          onclick={() => void submit(false, provider)}
           title="Add with AI"
         >
           <Glyph icon={Sparkles} />
