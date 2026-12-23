@@ -20,6 +20,7 @@ export interface AccountDouble {
   askBeforeLeaving(ask: () => Promise<boolean>): void
   holdsNoAccount(clear: () => void): void
   loadSpaces(): Promise<void>
+  change(work: () => Promise<Partial<Account>>): Promise<void>
   signOut(kept?: boolean, pressed?: boolean): void
   signInAs(id: string): void
 }
@@ -58,6 +59,10 @@ export function accountDouble(id: string | null = 'a'): AccountDouble {
     askBeforeLeaving: () => undefined,
     holdsNoAccount: () => undefined,
     loadSpaces: () => Promise.resolve(),
+    change: async (work) => {
+      const facts = await work()
+      if (double.user) double.user = { ...double.user, ...facts }
+    },
     signOut: (kept = false, pressed = true) => {
       const user = double.user?.id ?? null
       double.token = null

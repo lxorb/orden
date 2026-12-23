@@ -25,7 +25,8 @@ class People {
   })
   private readonly asked = new Set<string>()
   private readonly waiting = new Set<string>()
-  private readonly spacesAsked = new Map<string, InOrder>()
+  private readonly spacesAsked = new Set<string>()
+  private readonly orders = new Map<string, InOrder>()
   private readonly watchers = new Set<() => readonly string[]>()
   private ticking: ReturnType<typeof setInterval> | undefined
   private hook(): void {
@@ -56,7 +57,7 @@ class People {
   nickIn(space: string): Record<string, string> {
     this.hook()
     if (!this.spacesAsked.has(space)) {
-      this.spacesAsked.set(space, new InOrder())
+      this.spacesAsked.add(space)
       queueMicrotask(() => void this.askNicks(space))
     }
     return this.nicknames[space] ?? {}
@@ -72,6 +73,11 @@ class People {
       clearInterval(this.ticking)
       this.ticking = undefined
     }
+  }
+  private turn(of: string): () => boolean {
+    const order = this.orders.get(of) ?? new InOrder()
+    this.orders.set(of, order)
+    return order.ask()
   }
   private ask(id: string): void {
     if (this.asked.has(id) || !id) return
@@ -89,8 +95,9 @@ class People {
     }
     for (let at = 0; at < ids.length; at += AT_ONCE) {
       const chunk = ids.slice(at, at + AT_ONCE)
+      const newest = new Map(chunk.map((id) => [id, this.turn(id)]))
       try {
-        const found = await fetchPeople(me, chunk)
+        const found = (await fetchPeople(me, chunk)).filter((one) => newest.get(one.id)?.())
         this.known = { ...this.known, ...Object.fromEntries(found.map((one) => [one.id, one])) }
       } catch {
         setTimeout(() => {
@@ -104,10 +111,10 @@ class People {
       this.spacesAsked.delete(space)
       return
     }
-    const newest = this.spacesAsked.get(space)?.ask()
+    const newest = this.turn(space)
     try {
       const nicks = await fetchNicks(account.me, space)
-      if (newest?.()) this.nicknames = { ...this.nicknames, [space]: nicks }
+      if (newest()) this.nicknames = { ...this.nicknames, [space]: nicks }
     } catch {
       this.spacesAsked.delete(space)
     }
@@ -142,6 +149,7 @@ class People {
     this.asked.clear()
     this.waiting.clear()
     this.spacesAsked.clear()
+    this.orders.clear()
   }
 }
 export const people = new People()
