@@ -26,6 +26,7 @@ vi.mock('../../platform/src/tauri', () => ({
     return Promise.resolve('')
   }),
   isNative: false,
+  platform: () => 'linux',
   joinPath: (dir: string, relative: string) => (dir ? `${dir}/${relative}` : relative),
 }))
 vi.mock('../../accounts/src/account.svelte', () => ({
