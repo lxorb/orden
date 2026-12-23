@@ -1,7 +1,11 @@
+import { UNKNOWN_TYPE } from './mime'
 import { invoke, isNative } from './tauri'
 
 export function fromBase64(base64: string): Uint8Array {
-  const binary = atob(base64.replace(/\s+/g, ''))
+  const native = (Uint8Array as { fromBase64?: (text: string) => Uint8Array }).fromBase64
+  return native ? native(base64) : fromBinary(atob(base64.replace(/\s+/g, '')))
+}
+function fromBinary(binary: string): Uint8Array {
   const bytes = new Uint8Array(binary.length)
   for (let at = 0; at < binary.length; at++) bytes[at] = binary.charCodeAt(at)
   return bytes
@@ -20,18 +24,23 @@ export async function sha256(data: string | Uint8Array | ArrayBuffer): Promise<s
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 export function parseDataUri(uri: string): { mime: string; bytes: Uint8Array } | null {
-  const match = /^data:([^;,]*)(;base64)?,([\s\S]*)$/.exec(uri)
+  const match = /^data:([^;,]*)([^,]*),([\s\S]*)$/i.exec(uri)
   if (!match) return null
-  const mime = match[1] === '' ? 'application/octet-stream' : (match[1] ?? '')
-  const body = match[3] ?? ''
-  return { mime, bytes: match[2] ? fromBase64(body) : new TextEncoder().encode(decodeURI(body)) }
+  const [, mime = '', how = '', body = ''] = match
+  return {
+    mime: mime === '' ? UNKNOWN_TYPE : mime,
+    bytes: /;base64$/i.test(how) ? fromBase64(body) : fromBinary(unescaped(body)),
+  }
 }
+const unescaped = (text: string): string =>
+  text
+    .replace(/[^\0-\x7f]+/g, encodeURIComponent)
+    .replace(/%([\da-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
 export const pageBytes = async (page: string | Blob): Promise<Uint8Array> =>
   typeof page === 'string' ? new TextEncoder().encode(page) : new Uint8Array(await page.arrayBuffer())
 export async function fileBytes(path: string): Promise<Uint8Array> {
   if (isNative) return new Uint8Array(await invoke<ArrayBuffer>('read_file', { path }))
-  const uri = await invoke<string>('read_asset', { path })
-  return await decoded(uri)
+  return await decoded(await invoke<string>('read_asset', { path }))
 }
 const PIECE = 4 * 1024 * 1024
 export async function fileHash(path: string): Promise<string> {
@@ -43,24 +52,8 @@ export async function fileHash(path: string): Promise<string> {
     if (piece.length < PIECE) return [...hash.digest()].map((byte) => byte.toString(16).padStart(2, '0')).join('')
   }
 }
-export async function decoded(uri: string): Promise<Uint8Array> {
-  const comma = uri.indexOf(',')
-  const native = (Uint8Array as { fromBase64?: (text: string) => Uint8Array }).fromBase64
-  if (native && /^data:[^,]*;base64,/.test(uri.slice(0, comma + 1))) {
-    try {
-      return native(uri.slice(comma + 1))
-    } catch {
-      return parseDataUri(uri)?.bytes ?? new Uint8Array()
-    }
-  }
-  if (typeof fetch === 'function' && uri.startsWith('data:')) {
-    const read = await fetch(uri)
-      .then((answer) => (answer.ok ? answer.arrayBuffer() : null))
-      .catch(() => null)
-    if (read) return new Uint8Array(read)
-  }
-  return parseDataUri(uri)?.bytes ?? new Uint8Array()
-}
+export const decoded = (uri: string): Promise<Uint8Array> =>
+  Promise.resolve(uri).then((one) => parseDataUri(one)?.bytes ?? new Uint8Array())
 export function wordsHash(text: string): string {
   const words = text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text
   let hash = 0x811c9dc5
