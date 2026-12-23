@@ -1,31 +1,23 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { withLook } from '../../../../test/look'
+import { disk, machine } from '../../../../test/machine'
 
 const SITE = '/space/Site.url'
 const BLANK = '/space/Blank.url'
 const BINARY = '/space/Binary.webloc'
 const handed: string[] = []
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  openExternal: async (url: string) => void handed.push(url),
-  invoke: withLook((command: string, args?: Record<string, unknown>) =>
-    Promise.resolve(
-      command === 'read_note' && args?.path === SITE
-        ? '[InternetShortcut]\r\nURL=https://example.com/site\r\n'
-        : command === 'read_note' && args?.path === BINARY
-          ? 'bplist00\u00d1\u0001\u0002SURL'
-          : command === 'read_note'
-            ? '[InternetShortcut]\r\n'
-            : (command === 'path_exists' || command === 'file_there') && args?.path === BINARY
-              ? true
-              : undefined,
-    ),
-  ),
-}))
+vi.mock('../../platform/src/tauri', (original) =>
+  machine(original, {
+    isDesktop: false,
+    isNative: false,
+    openExternal: async (url: string) => void handed.push(url),
+  }),
+)
 const { workspace } = await import('./api')
 const { unread } = await import('./notices.svelte')
 beforeEach(() => {
   handed.length = 0
+  disk.files.set(SITE, '[InternetShortcut]\r\nURL=https://example.com/site\r\n').set(BLANK, '[InternetShortcut]\r\n')
+  disk.files.set(BINARY, 'bplist00\u00d1\u0001\u0002SURL')
   unread.dismiss()
   workspace.tabs = []
   workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])

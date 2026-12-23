@@ -1,4 +1,4 @@
-import { withLook } from '../../../../test/look'
+import { disk, machine } from '../../../../test/machine'
 import { describe, expect, test, vi } from 'vitest'
 import { registerCommandRows } from '@orden/contracts'
 import type { MenuItem } from '../../ui-kit/src/menu-item'
@@ -14,7 +14,7 @@ import {
   labelOf,
   offeredBy,
 } from './offer'
-import { freshAnswer, memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/disk'
 
 const TEN = EXPORT_FORMATS.map((format) => format.id)
 const VARIANTS = EXPORT_VARIANTS.map((variant) => variant.id)
@@ -98,26 +98,12 @@ describe('the rows themselves', () => {
     for (const id of EXPORT_KEYS) expect(offered.has(id), id).toBe(true)
   })
 })
-const CANVAS = '{"nodes":[],"edges":[]}'
+disk.files.set('/space/board.canvas', '{"nodes":[],"edges":[]}').set('/space/paper.pdf', '%PDF')
 vi.mock('../../pdf/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../pdf/src/api')>()),
   pageSizes: () => Promise.resolve([{ width: 794, height: 1123 }]),
 }))
-const written = vi.hoisted(() => new Map<string, string>())
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: withLook((command: string, args?: { path?: string; content?: string }) => {
-    const path = args?.path ?? ''
-    if (command === 'write_note') {
-      written.set(path, args?.content ?? '')
-      return Promise.resolve(freshAnswer(args))
-    }
-    if (command === 'read_tree') return Promise.resolve({ children: [{ path: '/space/paper.pdf', is_dir: false }] })
-    if (command !== 'read_note') return Promise.resolve(undefined)
-    const held = written.get(path) ?? (/(\.(pages|pdf)|\/\.keep)$/.test(path) ? undefined : CANVAS)
-    return held === undefined ? Promise.reject(new Error(`no ${path}`)) : Promise.resolve(held)
-  }),
-}))
+vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const { workspace } = await import('../../workspace/src/api')

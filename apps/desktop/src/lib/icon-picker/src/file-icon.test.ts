@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { readCanvas } from '@orden/markdown/canvas'
 import { memoryStorage } from '../../../../test/disk'
-import { withLook } from '../../../../test/look'
+import { disk, machine } from '../../../../test/machine'
 
 const BOARD = `${JSON.stringify({ nodes: [], edges: [] }, null, '\t')}\n`
 const MARKED_BOARD = `${JSON.stringify({ nodes: [], edges: [], orden: { version: 1, icon: 'rocket' } }, null, '\t')}\n`
@@ -19,43 +19,26 @@ const SPACE: Record<string, string> = {
   '/space/Server.term': '{"v":1,"machine":"m_1","session":"s_1"}\n',
   '/space/Damaged.chat': 'Team\n',
 }
-let notes: Record<string, string> = { ...SPACE }
-const pathOf = (args?: Record<string, unknown>) => (typeof args?.path === 'string' ? args.path : '')
-const sent: { command: string; path: string; content: string }[] = []
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
-    const path = pathOf(args)
-    const content = typeof args?.content === 'string' ? args.content : ''
-    sent.push({ command, path, content })
-    if (command === 'write_note') {
-      notes[path] = /^[^\n]*\r\n/.test(notes[path] ?? '') ? content.replace(/\r?\n/g, '\r\n') : content
-      return undefined
-    }
-    if (command !== 'read_note') return undefined
-    const doc = notes[path]
-    if (doc === undefined) throw new Error(`no such note: ${path}`)
-    return doc
-  }),
-}))
+const notes = disk.files
+vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.stubGlobal('localStorage', memoryStorage())
 const { setFileIcon } = await import('./file-icon')
 const { workspace } = await import('../../workspace/src/api')
 await (await (await import('../../workspace/src/api')).acrossStarting()).startAcross()
 function written(path: string): string | null {
-  return sent.some((one) => one.command === 'write_note' && one.path === path) ? (notes[path] ?? null) : null
+  return disk.sent.includes(`write_note ${path}`) ? (notes.get(path) ?? null) : null
 }
 function fresh() {
-  notes = { ...SPACE }
+  disk.reset()
+  for (const [path, words] of Object.entries(SPACE)) notes.set(path, words)
   workspace.changeSpaces(() => [{ id: 's', name: 'space', root: '/space' }])
   workspace.itemMeta.forget('/space')
   workspace.tabs = []
   workspace.activeTabId = null
   workspace.undone.stack = []
-  sent.length = 0
 }
 const kept = (path: string) => workspace.itemMeta.of(path, '/space')
-const writes = () => sent.filter((one) => one.command === 'write_note')
+const writes = () => disk.sent.filter((one) => one.startsWith('write_note'))
 const tabAt = (path: string) => workspace.tabs.find((one) => one.path === path)
 beforeEach(fresh)
 describe('the icon a note is given (#1210)', () => {
@@ -70,7 +53,7 @@ describe('the icon a note is given (#1210)', () => {
     expect(written('/space/marked.md')).toBe('# Marked\n')
   })
   test('leaves the rest of the front matter as it was', async () => {
-    notes['/space/titled.md'] = '---\ntitle: Titled\nicon: star\n---\n\n# Titled\n'
+    notes.set('/space/titled.md', '---\ntitle: Titled\nicon: star\n---\n\n# Titled\n')
     await setFileIcon('/space/titled.md', 'file-text')
     expect(written('/space/titled.md')).toBe('---\ntitle: Titled\n---\n\n# Titled\n')
     expect(kept('/space/titled.md')).toEqual({ icon: 'file-text' })
@@ -83,8 +66,6 @@ describe('the icon a web page is given', () => {
     expect(chosen).toContain('Orden-Chosen-Icon=rocket\r\n')
     expect(chosen).toContain('Orden-Chosen-Color=violet\r\n')
     expect(chosen).toContain('Orden-Icon=data:image/png;base64,AA\r\n')
-    notes['/space/Docs.url'] = chosen
-    sent.length = 0
     await setFileIcon('/space/Docs.url', null)
     expect(written('/space/Docs.url')).toBe(SPACE['/space/Docs.url'])
   })
@@ -110,8 +91,6 @@ describe('the icon an online terminal is given', () => {
       icon: 'rocket',
       iconColor: 'violet',
     })
-    notes['/space/Server.term'] = chosen
-    sent.length = 0
     await setFileIcon('/space/Server.term', null)
     expect(written('/space/Server.term')).toBe(SPACE['/space/Server.term'])
   })
@@ -162,9 +141,9 @@ describe('the icon a canvas is given', () => {
   })
   test('keeps the version that was there before it, and is one thing to undo', async () => {
     await setFileIcon('/space/Marked.canvas', 'compass')
-    const touched = sent.filter((one) => one.path === '/space/Marked.canvas')
-    expect(touched.map((one) => one.command)).toEqual(['read_note', 'read_note', 'snapshot_note', 'write_note'])
-    expect(touched[2]?.content).toContain('"icon": "rocket"')
+    const touched = disk.sent.filter((one) => one.endsWith('/space/Marked.canvas'))
+    expect(touched.map((one) => one.split(' ')[0])).toEqual(['read_note', 'read_note', 'snapshot_note', 'write_note'])
+    expect(disk.versions.get('/space/Marked.canvas')).toContain('"icon": "rocket"')
     expect(workspace.undone.stack).toHaveLength(1)
   })
   test('and taking it away leaves the file exactly as it was before', async () => {
@@ -195,7 +174,7 @@ describe('what each kind of icon is written as', () => {
   })
   test('a canvas keeps the colour beside the icon, under the same key', async () => {
     await setFileIcon('/space/Board.canvas', 'rocket', 'violet')
-    const written = readCanvas(writes().pop()?.content ?? '')
+    const written = readCanvas(notes.get('/space/Board.canvas') ?? '')
     expect(written.icon).toBe('rocket')
     expect(written.iconColor).toBe('violet')
   })
@@ -207,9 +186,9 @@ describe('the icon a chat is given', () => {
   })
   test('keeps the version that was there before it, and is one thing to undo', async () => {
     await setFileIcon('/space/Team.chat', '🚀')
-    const touched = sent.filter((one) => one.path === '/space/Team.chat')
-    expect(touched.map((one) => one.command)).toEqual(['read_note', 'read_note', 'snapshot_note', 'write_note'])
-    expect(touched[2]?.content).toBe(`{"v":1,"chat":"${CHAT}"}\n`)
+    const touched = disk.sent.filter((one) => one.endsWith('/space/Team.chat'))
+    expect(touched.map((one) => one.split(' ')[0])).toEqual(['read_note', 'read_note', 'snapshot_note', 'write_note'])
+    expect(disk.versions.get('/space/Team.chat')).toBe(`{"v":1,"chat":"${CHAT}"}\n`)
     expect(workspace.undone.stack).toHaveLength(1)
   })
   test('and taking it away leaves the pointer exactly as it was made', async () => {
@@ -218,7 +197,7 @@ describe('the icon a chat is given', () => {
     expect(written('/space/Team.chat')).toBe(`{"v":1,"chat":"${CHAT}"}\n`)
   })
   test('choosing the one it already wears writes nothing at all', async () => {
-    notes['/space/Team.chat'] = `{"v":1,"chat":"${CHAT}","icon":"rocket"}\n`
+    notes.set('/space/Team.chat', `{"v":1,"chat":"${CHAT}","icon":"rocket"}\n`)
     await setFileIcon('/space/Team.chat', 'rocket')
     expect(writes()).toEqual([])
   })

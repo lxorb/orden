@@ -30,7 +30,7 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   isNative: true,
   invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const { workspace } = await import('../src/lib/workspace/src/api')
-    sent.push({ command, listed: !!workspace.tree, frames })
+    if (command !== 'write_log') sent.push({ command, listed: !!workspace.tree, frames })
     const root = typeof args?.root === 'string' ? args.root : '/space'
     if (command === 'list_spaces') return ['space', 'other'].map((name) => ({ name, path: `/${name}` }))
     if (command === 'read_tree')

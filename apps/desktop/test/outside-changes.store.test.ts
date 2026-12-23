@@ -96,7 +96,7 @@ describe('a file another program wrote', () => {
     await opened('one\r\ntwo\r\n')
     typed('three\n')
     await workspace.writeNow()
-    expect([files.get(N), versions[0]]).toEqual(['one\ntwo\nthree\n', 'one\r\ntwo\r\n'])
+    expect([files.get(N), versions[0]]).toEqual(['one\r\ntwo\r\nthree\r\n', 'one\r\ntwo\r\n'])
   })
 })
 describe('a file that went', () => {

@@ -1,19 +1,9 @@
-import { withLook } from '../look'
+import { disk, machine } from '../machine'
 import { afterAll, beforeEach, expect, test, vi } from 'vitest'
 
 const SITE = '/space/Site.url'
 const MAIL = '/space/Mail.url'
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
-  isDesktop: true,
-  invoke: withLook((command: string, args?: Record<string, unknown>) =>
-    Promise.resolve(
-      command === 'read_note'
-        ? `[InternetShortcut]\r\nURL=https://example.com/${String(args?.path).includes('Mail') ? 'mail' : 'site'}\r\n`
-        : undefined,
-    ),
-  ),
-}))
+vi.mock('../../src/lib/platform/src/tauri', (original) => machine(original))
 vi.mock('../../src/lib/windows/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/windows/src/api')>()),
   hearHere: () => Promise.resolve(() => undefined),
@@ -32,6 +22,8 @@ afterAll(() => {
 })
 beforeEach(() => {
   heard.length = 0
+  disk.files.set(SITE, '[InternetShortcut]\r\nURL=https://example.com/site\r\n')
+  disk.files.set(MAIL, '[InternetShortcut]\r\nURL=https://example.com/mail\r\n')
   workspace.tabs = []
   workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 's'

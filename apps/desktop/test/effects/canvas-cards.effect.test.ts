@@ -1,8 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
 import { createEditor, EditorView, noteIndexEffect } from '@orden/editor'
-import { scanNote, scanShortcut } from '@orden/scan/note'
-import { withLook } from '../look'
+import { disk, machine } from '../machine'
 import { idle } from './settle'
 
 const ROOT = '/space'
@@ -20,18 +19,7 @@ const FILES: Record<string, string> = {
     '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>URL</key><string>https://example.com/soup</string></dict></plist>\n',
 }
 const PICTURES = ['assets/3f2a9c.png', 'Journal/pics/sea.png', 'pics/sea.png', 'kept/beach.png', 'kept/dune.png']
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
-  invoke: withLook((command: string, args?: { path?: string }) => {
-    const at = (args?.path ?? '').slice(ROOT.length + 1)
-    if (command === 'read_note') return Promise.resolve(NOTES[at] ?? FILES[at] ?? null)
-    if (command !== 'scan_links') return Promise.resolve(undefined)
-    return Promise.resolve({
-      notes: [...Object.entries(NOTES).map(([path, words]) => scanNote(path, words)), scanShortcut('Recipe.url', LINK)],
-      files: [...Object.keys(FILES), ...PICTURES],
-    })
-  }),
-}))
+vi.mock('../../src/lib/platform/src/tauri', (original) => machine(original, { isDesktop: false, isNative: false }))
 const { links, notePicture } = await import('../../src/lib/link-index/src/api')
 const { startup } = await import('../../src/lib/launch/src/api')
 const CanvasNode = (await import('../../src/lib/canvas/src/CanvasNode.svelte')).default
@@ -39,6 +27,8 @@ const { readingHtml } = await import('../../src/lib/reading/src/render')
 const { toMarkdown } = await import('../../src/lib/export/src/markdown')
 const TRIP = `${ROOT}/Trip.md`
 const trip = NOTES['Trip.md']!
+for (const [path, words] of Object.entries({ ...NOTES, ...FILES })) disk.files.set(`${ROOT}/${path}`, words)
+for (const path of PICTURES) disk.files.set(`${ROOT}/${path}`, '')
 const parent = document.createElement('div')
 const early = createEditor({
   parent,

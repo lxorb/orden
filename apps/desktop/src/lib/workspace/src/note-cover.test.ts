@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
-import { withLook } from '../../../../test/look'
+import { disk, machine } from '../../../../test/machine'
 
 const SPACE: Record<string, string> = {
   '/space/plain.md': '# Plain\n\nwords\n',
@@ -8,40 +8,22 @@ const SPACE: Record<string, string> = {
   '/space/covered.md': '---\ncover: assets/old.jpg\ncover-position: 20\n---\n\n# Covered\n',
   '/space/only.md': '---\ncover: assets/only.jpg\n---\n\n# Only a cover\n',
 }
-let notes: Record<string, string> = { ...SPACE }
-const pathOf = (args?: Record<string, unknown>) => (typeof args?.path === 'string' ? args.path : '')
-const sent: { command: string; path: string; content: string }[] = []
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
-    const path = pathOf(args)
-    const content = typeof args?.content === 'string' ? args.content : ''
-    sent.push({ command, path, content })
-    if (command === 'write_note') {
-      notes[path] = content
-      return undefined
-    }
-    if (command !== 'read_note') return undefined
-    const doc = notes[path]
-    if (doc === undefined) throw new Error(`no such note: ${path}`)
-    return doc
-  }),
-}))
+const notes = disk.files
+vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.stubGlobal('localStorage', memoryStorage())
 const { removeCover, setCover } = await import('./note-cover')
 const { workspace } = await import('./api')
 function written(path: string): string | null {
-  const write = sent.filter((one) => one.command === 'write_note' && one.path === path).pop()
-  return write?.content ?? null
+  return disk.sent.includes(`write_note ${path}`) ? (notes.get(path) ?? null) : null
 }
 function fresh() {
-  notes = { ...SPACE }
+  disk.reset()
+  for (const [path, words] of Object.entries(SPACE)) notes.set(path, words)
   workspace.changeSpaces(() => [{ id: 's', name: 'space', root: '/space' }])
   workspace.itemMeta.forget('/space')
   workspace.tabs = []
   workspace.activeTabId = null
   workspace.undone.stack = []
-  sent.length = 0
 }
 const kept = (path: string) => workspace.itemMeta.of(path, '/space')
 describe('the cover a note is given (#1210)', () => {
@@ -49,7 +31,7 @@ describe('the cover a note is given (#1210)', () => {
     fresh()
     await setCover('/space/plain.md', 'assets/wide.jpg')
     expect(kept('/space/plain.md')).toEqual({ cover: 'assets/wide.jpg' })
-    expect(sent.filter((one) => one.command === 'write_note')).toEqual([])
+    expect(disk.sent.filter((one) => one.startsWith('write_note'))).toEqual([])
   })
   test('a picture whose name YAML would read as more than a name is kept as it is', async () => {
     fresh()
@@ -66,7 +48,7 @@ describe('the cover a note is given (#1210)', () => {
   })
   test('leaves the rest of the front matter as it was', async () => {
     fresh()
-    notes['/space/titled.md'] = '---\ntitle: Titled\ncover: a.jpg\n---\n\n# Titled\n'
+    notes.set('/space/titled.md', '---\ntitle: Titled\ncover: a.jpg\n---\n\n# Titled\n')
     await setCover('/space/titled.md', 'assets/wide.jpg')
     expect(written('/space/titled.md')).toBe('---\ntitle: Titled\n---\n\n# Titled\n')
   })
@@ -86,7 +68,7 @@ describe('taking a note’s cover away', () => {
   test('a note that never had one is not written to', async () => {
     fresh()
     await removeCover('/space/plain.md')
-    expect(sent.filter((one) => one.command === 'write_note')).toEqual([])
+    expect(disk.sent.filter((one) => one.startsWith('write_note'))).toEqual([])
   })
 })
 describe('a note that is open while its cover changes', () => {

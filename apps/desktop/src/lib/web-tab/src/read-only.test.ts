@@ -1,74 +1,17 @@
 import { SpaceRoles } from '../../../../test/roles'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { freshAnswer, memoryStorage } from '../../../../test/disk'
-import { withLook } from '../../../../test/look'
+import { memoryStorage } from '../../../../test/disk'
+import { disk as drive, machine } from '../../../../test/machine'
 const readOnly = new SpaceRoles()
 
-const files = new Map<string, string>()
-const asked: string[] = []
-const text = (value: unknown) => (typeof value === 'string' ? value : '')
-const ROOTS = ['/theirs', '/mine']
-function listing(root: string) {
-  const children = [...files.keys()]
-    .filter((one) => one.startsWith(`${root}/`))
-    .map((one) => ({
-      name: one.split('/').pop() ?? one,
-      path: one,
-      is_dir: false,
-      modified: 0,
-      created: 0,
-      children: [],
-    }))
-  return { name: root.slice(1), path: root, is_dir: true, modified: 0, created: 0, children }
-}
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
-    asked.push(command)
-    const path = text(args?.path)
-    switch (command) {
-      case 'read_note': {
-        const held = files.get(path)
-        if (held === undefined) throw new Error(`no such note: ${path}`)
-        return held
-      }
-      case 'write_note':
-        files.set(path, text(args?.content))
-        return freshAnswer(args)
-      case 'rename_note': {
-        const from = text(args?.from)
-        const held = files.get(from)
-        if (held === undefined) throw new Error(`no such note: ${from}`)
-        files.delete(from)
-        files.set(text(args?.to), held)
-        return undefined
-      }
-      case 'delete_note':
-        files.delete(path)
-        return undefined
-      case 'trash_item':
-        files.delete(path)
-        return { id: 't' }
-      case 'read_tree': {
-        const root = text(args?.root)
-        if (!ROOTS.includes(root)) throw new Error('root is not a directory')
-        return listing(root)
-      }
-      case 'file_stamp':
-        return files.has(path) ? { modified: 1, len: 1 } : null
-      default:
-        return undefined
-    }
-  }),
-}))
+const { files } = drive
+vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 await import('../../workspace-ports')
 const { pages } = await import('./pages.svelte')
 const WRITES = /write|rename|delete|trash|copy|create|move|snapshot|bring|remove/
-const writes = () => asked.filter((command) => WRITES.test(command))
+const writes = () => drive.sent.filter((one) => WRITES.test(one.split(' ')[0] ?? ''))
 const SHORTCUT =
   '[InternetShortcut]\r\nURL=https://svelte.dev/docs\r\n' +
   'Title=Svelte docs\r\nOrden-Added=2026-09-12T08:30:00.000Z\r\n'
@@ -87,7 +30,7 @@ beforeEach(async () => {
   workspace.activeSpaceId = 'theirs'
   workspace.tabs = []
   await workspace.loadTree()
-  asked.length = 0
+  drive.sent.length = 0
 })
 const before = () => [...files.entries()].sort()
 describe('in a space that may be written in', () => {

@@ -1,35 +1,15 @@
 import { SpaceRoles } from '../../../../test/roles'
 import { memoryStorage } from '../../../../test/disk'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { freshAnswer } from '../../../../test/disk'
-import { withLook } from '../../../../test/look'
+import { disk as drive, machine } from '../../../../test/machine'
 vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
 
-const sent: string[] = []
 const told: string[] = []
 const kept: string[] = []
 const buried: string[] = []
-const disk = new Map<string, string>()
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
-  platform: () => 'linux',
-  invoke: withLook((command: string, args?: Record<string, unknown>) => {
-    const path = typeof args?.path === 'string' ? args.path : ''
-    const content = typeof args?.content === 'string' ? args.content : ''
-    sent.push(`${command} ${path}`)
-    if (command === 'read_note') {
-      const held = disk.get(path)
-      return held === undefined ? Promise.reject(new Error('no such note')) : Promise.resolve(held)
-    }
-    if (command === 'write_note') {
-      disk.set(path, content)
-      return Promise.resolve(freshAnswer(args) ?? null)
-    }
-    if (command === 'delete_note') disk.delete(path)
-    return Promise.resolve('')
-  }),
-}))
+const { files: disk, sent } = drive
+vi.mock('../../platform/src/tauri', (original) => machine(original, { platform: () => 'linux' }))
 const taking = new Set<string>()
 vi.mock('../../link-index/src/api', () => ({
   links: {
@@ -49,7 +29,7 @@ const extractSelection = (ws: Composes, from: number, to: number) => composing.e
 const SPACE = '/space'
 const OTHER = '/other'
 function space(notes: Record<string, string>, openAt?: string) {
-  disk.clear()
+  drive.reset()
   for (const [path, text] of Object.entries(notes)) disk.set(path, text)
   const tab = openAt ? { id: 't1', path: openAt, doc: notes[openAt] ?? '' } : null
   const ws = {
@@ -97,7 +77,6 @@ function partsMoved(from: string, to: string, how: Retargeting) {
   }
 }
 beforeEach(() => {
-  sent.length = 0
   told.length = 0
   kept.length = 0
   buried.length = 0

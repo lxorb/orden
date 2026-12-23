@@ -1,5 +1,5 @@
 import { freePath } from '@orden/markdown/paths'
-import { scanNote } from '@orden/scan/note'
+import { scanNote, scanShortcut } from '@orden/scan/note'
 import { tokenOf, withLook } from './look'
 export interface Entry {
   name: string
@@ -10,11 +10,13 @@ export interface Entry {
   children: Entry[]
 }
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
+const latin = (bytes: Uint8Array) => String.fromCharCode(...bytes)
 export class Disk {
   readonly files = new Map<string, string>()
   readonly folders = new Set<string>()
   readonly unreadable = new Set<string>()
   readonly sent: string[] = []
+  readonly versions = new Map<string, string>()
   drive = 'disk'
   spaces: readonly string[] | null = null
   private readonly trash = new Map<string, { path: string; files: [string, string][]; folders: string[] }>()
@@ -33,17 +35,21 @@ export class Disk {
     const b = this.folds ? root.toLowerCase() : root
     return a === b || a.startsWith(`${b}/`)
   }
+  asked(command: string): string[] {
+    return this.sent.filter((one) => one.startsWith(`${command} `)).map((one) => one.slice(command.length + 1))
+  }
   reset() {
     this.files.clear()
     this.folders.clear()
     this.unreadable.clear()
     this.trash.clear()
     this.sent.length = 0
+    this.versions.clear()
     this.drive = 'disk'
   }
   invoke = withLook((command: string, args: Record<string, unknown> = {}): Promise<unknown> => {
     const path = text(args.path)
-    this.sent.push(`${command} ${path || text(args.from) || text(args.root)}`)
+    if (command !== 'write_log') this.sent.push(`${command} ${path || text(args.from) || text(args.root)}`)
     try {
       return Promise.resolve(this.answer(command, args, path))
     } catch (error) {
@@ -96,14 +102,23 @@ export class Disk {
         if (at !== null && this.unreadable.has(at)) throw new Error(`not words: ${path}`)
         return held
       }
-      case 'write_note':
-        return this.written(path, args, text(args.content))
+      case 'snapshot_note':
+        return void this.versions.set(path, text(args.content))
+      case 'write_note': {
+        const crlf = /^[^\n]*\r\n/.test(this.files.get(this.spelled(path) ?? '') ?? '')
+        const words = text(args.content)
+        return this.written(path, args, crlf ? words.replace(/\r?\n/g, '\r\n') : words)
+      }
       case 'write_bytes':
-        return this.written(
-          path,
-          args,
-          args.bytes instanceof Uint8Array ? String.fromCharCode(...args.bytes) : atob(text(args.base64)),
-        )
+        return this.written(path, args, args.bytes instanceof Uint8Array ? latin(args.bytes) : atob(text(args.base64)))
+      case 'save_asset': {
+        const kept = `${text(args.folder)}/${text(args.name)}`
+        this.files.set(`${text(args.notePath).replace(/\/[^/]*$/, '')}/${kept}`, latin(args.bytes as Uint8Array))
+        return kept
+      }
+      case 'create_space':
+        this.folders.add(`/spaces/${text(args.name)}`)
+        return { name: args.name, path: `/spaces/${text(args.name)}` }
       case 'create_folder':
         this.folders.add(path)
         return undefined
@@ -183,11 +198,12 @@ export class Disk {
       case 'scan_links': {
         const root = `${text(args.root)}/`
         const inside = [...this.files].filter(([one]) => one.startsWith(root))
-        const notes = inside.filter(([one]) => one.endsWith('.md'))
-        return {
-          notes: notes.map(([one, words]) => scanNote(one.slice(root.length), words)),
-          files: inside.filter(([one]) => !one.endsWith('.md')).map(([one]) => one.slice(root.length)),
-        }
+        const notes = inside.flatMap(([one, words]) => {
+          const scan = one.endsWith('.md') ? scanNote : one.endsWith('.url') ? scanShortcut : null
+          return scan ? [scan(one.slice(root.length), words)] : []
+        })
+        const files = inside.map(([one]) => one.slice(root.length)).filter((one) => !one.endsWith('.md'))
+        return { notes, files }
       }
       case 'root_there':
         return !this.files.has(this.spelled(path) ?? '') && this.holdsUnder(path)

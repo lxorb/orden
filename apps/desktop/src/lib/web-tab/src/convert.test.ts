@@ -1,32 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { freshAnswer } from '../../../../test/disk'
-import { withLook } from '../../../../test/look'
+import { disk as drive, machine } from '../../../../test/machine'
 
-const sent: { command: string; path: string; content: string }[] = []
-const disk = new Map<string, string>()
+const { files: disk, sent } = drive
 const told: string[] = []
 let signedIn = true
 const open = new Set<string>()
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
-  invoke: withLook((command: string, args?: Record<string, unknown>) => {
-    const path = typeof args?.path === 'string' ? args.path : ''
-    const content = typeof args?.content === 'string' ? args.content : ''
-    sent.push({ command, path, content })
-    if (command === 'read_note') {
-      const held = disk.get(path)
-      return held === undefined ? Promise.reject(new Error('no such note')) : Promise.resolve(held)
-    }
-    if (command === 'path_exists') return Promise.resolve(disk.has(path))
-    if (command === 'write_note') {
-      disk.set(path, content)
-      return Promise.resolve(freshAnswer(args) ?? null)
-    }
-    if (command === 'delete_note' || command === 'trash_item') disk.delete(path)
-    return Promise.resolve('')
-  }),
-  platform: () => 'linux',
-}))
+vi.mock('../../platform/src/tauri', (original) => machine(original, { platform: () => 'linux' }))
 vi.mock('../../accounts/src/account.svelte', () => ({
   account: {
     get signedIn() {
@@ -51,7 +30,7 @@ function urlNote(url: string, title: string, extra = ''): string {
 }
 const binned: string[] = []
 function store(notes: Record<string, string>) {
-  disk.clear()
+  drive.reset()
   for (const [path, text] of Object.entries(notes)) disk.set(path, text)
   const shown: string[] = []
   const ws = {
@@ -158,7 +137,7 @@ describe('a note that is a website', () => {
     const made = store({ [NOTE]: urlNote('https://svelte.dev', 'Svelte docs') })
     await asShortcut(made.ws, NOTE)
     expect(binned).toEqual([NOTE])
-    expect(sent.map((one) => one.command)).not.toContain('delete_note')
+    expect(sent.filter((one) => one.startsWith('delete_note'))).toEqual([])
   })
 })
 describe('a note in a space that is not on screen', () => {

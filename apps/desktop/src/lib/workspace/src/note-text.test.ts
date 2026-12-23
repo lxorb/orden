@@ -4,34 +4,23 @@ import type { Was } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { EditorState } from '@orden/editor'
 import { tokenOf, withLook } from '../../../../test/look'
+import { disk as drive, machine } from '../../../../test/machine'
 vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
 
-const sent: { command: string; path: string; content: string }[] = []
 const told: string[] = []
-const disk = new Map<string, string>()
+const { files: disk, sent } = drive
 let holding: { command: string; until: Promise<void> } | null = null
-const endings = { kept: false }
-const keptEndings = (was: string | undefined, content: string) =>
-  /^[^\n]*\r\n/.test(was ?? '') ? content.replace(/\r?\n/g, '\r\n') : content
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
-  platform: () => 'linux',
-  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
-    const path = typeof args?.path === 'string' ? args.path : ''
-    const content = typeof args?.content === 'string' ? args.content : ''
-    sent.push({ command, path, content })
-    if (holding?.command === command) await holding.until
-    if (command === 'read_note') {
-      const held = disk.get(path)
-      if (held === undefined) throw new Error('no such note')
-      return held
-    }
-    if (command === 'file_there') return disk.has(path)
-    if (command === 'write_note') disk.set(path, endings.kept ? keptEndings(disk.get(path), content) : content)
-    return ''
+vi.mock('../../platform/src/tauri', (original) =>
+  machine(original, {
+    platform: () => 'linux',
+    invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
+      const answer = await drive.invoke(command, args)
+      if (holding?.command === command) await holding.until
+      return answer
+    }),
   }),
-}))
+)
 vi.mock('../../link-index/src/api', () => ({
   links: {
     wearing: () => Promise.resolve((path: string) => (disk.get(path) ?? '#').includes('#')),
@@ -66,7 +55,7 @@ const idle = {
 }
 const SPACE = '/space'
 function space(notes: Record<string, string>, openAt?: string) {
-  disk.clear()
+  drive.reset()
   for (const [path, text] of Object.entries(notes)) disk.set(path, text)
   const edits: string[] = []
   const open = openAt ? [openNote(openAt, notes[openAt] ?? '')] : []
@@ -93,7 +82,6 @@ function space(notes: Record<string, string>, openAt?: string) {
 }
 beforeEach(() => {
   meetAcross(writesAsTold)
-  sent.length = 0
   told.length = 0
   holding = null
   readOnly.clear()
@@ -110,11 +98,8 @@ describe('a replacement across the space', () => {
         back: [{ from: 0, to: 5, insert: 'before' }],
       },
     ])
-    expect(sent).toEqual([
-      { command: 'read_note', path: `${SPACE}/a.md`, content: '' },
-      { command: 'snapshot_note', path: `${SPACE}/a.md`, content: 'before' },
-      { command: 'write_note', path: `${SPACE}/a.md`, content: 'after' },
-    ])
+    expect(sent.map((one) => one.split(' ')[0])).toEqual(['read_note', 'snapshot_note', 'write_note'])
+    expect([drive.versions.get(`${SPACE}/a.md`), disk.get(`${SPACE}/a.md`)]).toEqual(['before', 'after'])
     expect(told).toEqual([`saved ${SPACE}/a.md`, 'nudged'])
     expect(ws.undone.stack).toEqual([
       {
@@ -168,10 +153,10 @@ describe('a replacement across the space', () => {
       back: [{ from: 31, to: 35, insert: 'star' }],
     }
     await replaceInNotes(ws, [change])
-    expect(sent.filter((one) => one.command === 'write_note')).toEqual([])
+    expect(drive.asked('write_note')).toEqual([])
     expect(ws.undone.stack).toEqual([])
     await replaceInNotes(ws, [change], { anyFile: true })
-    expect(sent.filter((one) => one.command === 'write_note')).toHaveLength(1)
+    expect(drive.asked('write_note')).toHaveLength(1)
   })
   test('and nothing at all where there is nothing to change', async () => {
     const { ws } = space({ [`${SPACE}/a.md`]: 'x' })
@@ -203,7 +188,7 @@ describe('a space shared to be read', () => {
     expect(await replaceInNotes(ws, [change('/theirs/b.md'), change(`${SPACE}/a.md`)])).toBe(1)
     expect(disk.get(`${SPACE}/a.md`)).toBe('after')
     expect(disk.get('/theirs/b.md')).toBe('before')
-    expect(sent.some((one) => one.path === '/theirs/b.md')).toBe(false)
+    expect(sent.filter((one) => one.endsWith('/theirs/b.md'))).toEqual([])
   })
   test('a row keeps its own task when a tick above it has moved the lines', async () => {
     const { taskHash } = await import('@orden/bases')
@@ -264,7 +249,7 @@ describe('a space shared to be read', () => {
     readOnly.add(SPACE)
     expect(await toggleTaskAt(ws, `${SPACE}/todo.md`, 0)).toBe(false)
     expect(disk.get(`${SPACE}/todo.md`)).toBe('- [ ] wash up\n')
-    expect(sent.filter((one) => one.command !== 'read_note')).toEqual([])
+    expect(sent.filter((one) => !one.startsWith('read_note'))).toEqual([])
   })
   test('renames no tag, and counts no note as renamed', async () => {
     const { ws } = space({ [`${SPACE}/a.md`]: 'Plan #work\n' })
@@ -289,7 +274,7 @@ describe("a note's words as they stand", () => {
   test('are read off the disk otherwise', async () => {
     const { ws } = space({ [`${SPACE}/a.md`]: 'on disk' })
     expect(await noteText(ws, `${SPACE}/a.md`)).toBe('on disk')
-    expect(sent.map((one) => one.command)).toEqual(['read_note'])
+    expect(sent).toEqual([`read_note ${SPACE}/a.md`])
   })
   test('and nothing at all for a note that is not there', async () => {
     const { ws } = space({})
@@ -323,7 +308,7 @@ describe('a task ticked from a row', () => {
   test('and says no where the line the row named holds no box now', async () => {
     const { ws } = space({ [NOTE]: '# to do\n\njust words\n' })
     expect(await toggleTaskAt(ws, NOTE, 2)).toBe(false)
-    expect(sent.every((one) => one.command === 'read_note')).toBe(true)
+    expect(sent.filter((one) => !one.startsWith('read_note'))).toEqual([])
   })
   test('and says no for a line the note does not have', async () => {
     const { ws } = space({ [NOTE]: '- [ ] one\n' })
@@ -345,11 +330,8 @@ describe('a tag renamed everywhere', () => {
     expect(disk.get(`${SPACE}/a.md`)).toBe('Plan #job\n')
     expect(disk.get(`${SPACE}/b.md`)).toBe('Nothing tagged\n')
     expect(disk.get(`${SPACE}/c.md`)).toBe('Also #job/q3\n')
-    expect(sent.filter((one) => one.command === 'write_note').map((one) => one.path)).toEqual([
-      `${SPACE}/a.md`,
-      `${SPACE}/c.md`,
-    ])
-    expect(sent.some((one) => one.path === `${SPACE}/b.md`)).toBe(false)
+    expect(drive.asked('write_note')).toEqual([`${SPACE}/a.md`, `${SPACE}/c.md`])
+    expect(drive.asked('read_note')).not.toContain(`${SPACE}/b.md`)
     expect(ws.undone.stack).toHaveLength(1)
     expect(ws.undone.last?.kind).toBe('replace')
   })
@@ -364,10 +346,9 @@ describe('a note written from a hover card', () => {
   test('goes in as the one span it changed by, not as the note again', async () => {
     const { ws, edits } = space({ [`${SPACE}/a.md`]: 'the plan for monday' }, `${SPACE}/a.md`)
     await writeNoteText(ws, `${SPACE}/a.md`, 'the plan for monday', 'the plan for tuesday')
-    expect(sent).toEqual([
-      { command: 'snapshot_note', path: `${SPACE}/a.md`, content: 'the plan for monday' },
-      { command: 'write_note', path: `${SPACE}/a.md`, content: 'the plan for tuesday' },
-    ])
+    expect(sent).toEqual([`snapshot_note ${SPACE}/a.md`, `write_note ${SPACE}/a.md`])
+    expect(drive.versions.get(`${SPACE}/a.md`)).toBe('the plan for monday')
+    expect(disk.get(`${SPACE}/a.md`)).toBe('the plan for tuesday')
     expect(edits).toEqual(['the plan for tuesday'])
     expect(ws.undone.stack).toEqual([
       {
@@ -484,12 +465,6 @@ describe('a replacement while the reader types', () => {
   })
 })
 describe('an open file with Windows line endings', () => {
-  beforeEach(() => {
-    endings.kept = true
-    return () => {
-      endings.kept = false
-    }
-  })
   const URL_FILE = `${SPACE}/Site.url`
   const SHORTCUT =
     '[InternetShortcut]\r\nURL=https://example.com/\r\nTitle=Site\r\nOrden-Added=2026-09-13T08:00:00.000Z\r\n'
@@ -556,18 +531,14 @@ describe('a closed note written to after the change was worked out', () => {
     disk.set(NOTE, 'Re: the plan #two words#')
     await replaceInNotes(ws, [change])
     expect(disk.get(NOTE)).toBe('Re: the plan #two-words')
-    expect(sent).toContainEqual({
-      command: 'snapshot_note',
-      path: NOTE,
-      content: 'Re: the plan #two words#',
-    })
+    expect(drive.versions.get(NOTE)).toBe('Re: the plan #two words#')
   })
   test('and leaves the note alone where what was written overlaps the change', async () => {
     const { ws } = space({ [NOTE]: change.before })
     disk.set(NOTE, 'the plan #two words and more#')
     await replaceInNotes(ws, [change])
     expect(disk.get(NOTE)).toBe('the plan #two words and more#')
-    expect(sent.some((one) => one.command === 'write_note')).toBe(false)
+    expect(drive.asked('write_note')).toEqual([])
     expect(ws.undone.stack).toEqual([])
   })
   describe('in a file with other line endings than the change was worked out on', () => {
@@ -621,7 +592,7 @@ describe('a closed note written to after the change was worked out', () => {
     test('writes a mixed file the disk then rewrites, as a save would', async () => {
       const { ws } = space({ [NOTE]: 'one\r\nthe plan #two words#\nthree\r\n' })
       expect(await replaceInNotes(ws, [lf])).toBe(1)
-      expect(disk.get(NOTE)).toBe('one\r\nthe plan #two-words\nthree\r\n')
+      expect(disk.get(NOTE)).toBe('one\r\nthe plan #two-words\r\nthree\r\n')
       disk.set(NOTE, 'Re: one\r\nthe plan #two-words\r\nthree\r\n')
       await undoLastFileAction(ws as unknown as PutsBack)
       expect(disk.get(NOTE)).toBe('Re: one\r\nthe plan #two words#\r\nthree\r\n')
@@ -697,7 +668,7 @@ describe('with another window here', () => {
         back: [{ from: 0, to: 3, insert: 'one' }],
       },
     ])
-    await vi.waitFor(() => expect(sent.some((one) => one.command === 'snapshot_note')).toBe(true))
+    await vi.waitFor(() => expect(drive.asked('snapshot_note')).toHaveLength(1))
     expect(note.onDisk).toBe('one\n')
     expect(note.dirty).toBe(true)
     letGo()
@@ -792,7 +763,7 @@ describe('a protected note while it is shut', () => {
     expect(await replaceInNotes(ws, [change(SHUT), change(OPEN)])).toBe(1)
     expect(disk.get(SHUT)).toBe('before')
     expect(disk.get(OPEN)).toBe('after')
-    expect(sent.some((one) => one.command === 'write_note' && one.path === SHUT)).toBe(false)
+    expect(drive.asked('write_note')).not.toContain(SHUT)
   })
   test('keeps its tags when a tag is renamed or removed everywhere', async () => {
     const { ws } = space({ [SHUT]: 'Dear #work\n', [OPEN]: 'Plan #work\n' })

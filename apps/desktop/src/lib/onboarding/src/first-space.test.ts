@@ -1,54 +1,21 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Listed } from '../../space-pairing/src/seed-space'
-import { freshAnswer, memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
+import { disk, machine } from '../../../../test/machine'
 
-const notes = new Map<string, string>()
+const notes = disk.files
 let reading: (() => void) | null = null
 let writing: (() => void) | null = null
-const made: { name: string; path: string }[] = []
-const text = (value: unknown) => (typeof value === 'string' ? value : '')
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
-    const path = text(args?.path)
-    switch (command) {
-      case 'create_space': {
-        const space = { name: text(args?.name), path: `/spaces/${text(args?.name)}` }
-        made.push(space)
-        return space
-      }
-      case 'list_spaces':
-        return made
-      case 'read_tree': {
-        const root = made.at(-1)?.path ?? '/spaces'
-        const children = [...notes.keys()]
-          .filter((one) => one.startsWith(`${root}/`))
-          .map((one) => ({
-            name: one.slice(root.length + 1),
-            path: one,
-            is_dir: false,
-            modified: 0,
-            created: 0,
-            children: [],
-          }))
-        return { name: 'space', path: root, is_dir: true, modified: 0, created: 0, children }
-      }
-      case 'read_note':
-        reading?.()
-        return notes.get(path) ?? ''
-      case 'write_note':
-        writing?.()
-        if (args?.taken === 'refuse' && notes.has(path)) return null
-        notes.set(path, text(args?.content))
-        return freshAnswer(args)
-      default:
-        return undefined
-    }
+vi.mock('../../platform/src/tauri', (original) =>
+  machine(original, {
+    invoke: withLook((command: string, args?: Record<string, unknown>) => {
+      if (command === 'read_note') reading?.()
+      if (command === 'write_note') writing?.()
+      return disk.invoke(command, args)
+    }),
   }),
-}))
+)
 vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
@@ -65,8 +32,7 @@ const FRESH = {
   tabs: 0,
 }
 beforeEach(() => {
-  notes.clear()
-  made.length = 0
+  disk.reset()
   localStorage.clear()
   workspace.changeSpaces(() => [])
   workspace.activeSpaceId = null
@@ -100,10 +66,10 @@ describe('a fresh start', () => {
   })
   test('makes one space, only at a fresh start, however often it is asked', async () => {
     await firstSpace.start({ ...FRESH, signedIn: true })
-    expect(made).toEqual([])
+    expect(disk.folders.size).toBe(0)
     await Promise.all([firstSpace.start(FRESH), firstSpace.start(FRESH)])
     await firstSpace.start(FRESH)
-    expect(made).toHaveLength(1)
+    expect(disk.folders.size).toBe(1)
   })
   test('on a device introduced before, a space and no welcome note', async () => {
     localStorage.setItem('orden:seeded', 'yes')

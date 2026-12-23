@@ -1,23 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { withLook } from '../../../../test/look'
+import { disk as drive, machine } from '../../../../test/machine'
 
-const disk = new Map<string, string>()
-const read: string[] = []
+const disk = drive.files
 const kept = new Map<string, unknown>()
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
-  platform: () => 'linux',
-  invoke: withLook((command: string, args?: Record<string, unknown>) => {
-    const path = typeof args?.path === 'string' ? args.path : ''
-    if (command === 'read_note') {
-      read.push(path)
-      const held = disk.get(path)
-      return held === undefined ? Promise.reject(new Error('no such note')) : Promise.resolve(held)
-    }
-    if (command === 'write_note' && typeof args?.content === 'string') disk.set(path, args.content)
-    return Promise.resolve('')
-  }),
-}))
+vi.mock('../../platform/src/tauri', (original) => machine(original, { platform: () => 'linux' }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
 vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
 vi.mock('../../protect/src/api', () => ({ protection: { locked: () => true } }))
@@ -64,9 +50,8 @@ function space(notes: Record<string, string>, items: Record<string, ItemMeta> = 
   } as unknown as HoldsNotes
 }
 beforeEach(() => {
-  read.length = 0
   keptAway.clear()
-  disk.clear()
+  drive.reset()
   kept.clear()
   marked = []
 })

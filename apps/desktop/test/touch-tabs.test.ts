@@ -1,31 +1,13 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { freshAnswer, memoryStorage } from './disk'
-import { withLook } from './look'
+import { memoryStorage } from './disk'
+import { disk, machine } from './machine'
 
-const notes = new Map<string, string>()
-const text = (value: unknown) => (typeof value === 'string' ? value : '')
+const notes = disk.files
 vi.mock('../src/lib/pdf/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/pdf/src/api')>()),
   pageSizes: () => Promise.resolve([{ width: 794, height: 1123 }]),
 }))
-const space = { name: 'space', path: '/space', is_dir: true, modified: 0, created: 0, children: [] }
-vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
-    const path = text(args?.path)
-    if (command === 'write_note') {
-      notes.set(path, text(args?.content))
-      return freshAnswer(args)
-    }
-    if (command === 'file_stamp') return notes.has(path) || path === '/space/Paper.pdf' ? { modified: 1, len: 1 } : null
-    if (command === 'read_note') return notes.get(path) ?? ''
-    if (command === 'list_spaces') return [{ name: 'space', path: '/space' }]
-    if (command === 'read_tree' && args?.root !== '/space') throw new Error('root is not a directory')
-    return command === 'read_tree' ? space : undefined
-  }),
-}))
+vi.mock('../src/lib/platform/src/tauri', (original) => machine(original))
 vi.stubGlobal('localStorage', memoryStorage())
 const { howFor, workspace, acrossStarting } = await import('../src/lib/workspace/src/api')
 await (await acrossStarting()).startAcross()
@@ -40,11 +22,12 @@ const open = async (...names: string[]) => {
 const tap = (name: string) => workspace.openEntry(`/space/${name}`, { preview: true })
 const typed = (words: string) => workspace.active!.note.live.edit([{ from: 0, to: 0, insert: words }])
 beforeEach(() => {
-  notes.clear()
+  disk.reset()
   for (const name of ['One', 'Two', 'Three']) notes.set(`/space/${name}.md`, `# ${name}`)
-  notes.set('/space/Plan.canvas', '{"nodes":[]}')
+  notes.set('/space/Plan.canvas', '{"nodes":[]}').set('/space/Paper.pdf', '%PDF')
   holdSpaces({ id: 's', name: 'space', root: '/space' })
   workspace.activeSpaceId = 's'
+  workspace.tree = null
   workspace.tabs = []
   workspace.previewTabId = null
   workspace.closed.stack = []

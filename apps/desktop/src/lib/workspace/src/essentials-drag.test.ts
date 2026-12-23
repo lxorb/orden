@@ -1,21 +1,10 @@
 import { SpaceRoles } from '../../../../test/roles'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
+import { disk, machine } from '../../../../test/machine'
 const readOnly = new SpaceRoles()
 
-const sent: { command: string; from?: unknown; to?: unknown }[] = []
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    sent.push({ command, from: args?.from, to: args?.to })
-    if (command === 'read_note') return Promise.resolve('# a')
-    if (command === 'read_tree') {
-      const root = String(args?.root)
-      return Promise.resolve(folder(root, [file(`${root}/a.md`)]))
-    }
-    return Promise.resolve(undefined)
-  },
-}))
+vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./api')
 const { place, unkeepInto } = await import('./essentials.svelte')
@@ -35,7 +24,8 @@ const folder = (path: string, children: Entry[]): Entry => ({
 })
 const kept = () => workspace.bookmarks.list.filter((one) => one.kind === 'note').map((one) => one.path)
 beforeEach(() => {
-  sent.length = 0
+  disk.reset()
+  for (const path of ['a.md', 'b.md', 'Work/c.md']) disk.files.set(`/space/${path}`, '# a')
   readOnly.clear()
   workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
@@ -70,28 +60,21 @@ describe('a tile dragged into the list', () => {
     workspace.bookmarks.put('/space', [{ kind: 'note', path: 'a.md', text: '' }])
     await unkeepInto(0, '/space/Work')
     expect(kept()).toEqual([])
-    expect(sent.find((one) => one.command === 'rename_note')).toMatchObject({
-      from: '/space/a.md',
-      to: '/space/Work/a.md',
-    })
+    expect([...disk.files.keys()]).toEqual(['/space/b.md', '/space/Work/c.md', '/space/Work/a.md'])
     expect(workspace.undone.last).toMatchObject({
       kind: 'many',
       steps: [{ kind: 'keep' }, { kind: 'move', from: '/space/a.md', to: '/space/Work/a.md' }],
     })
     expect(workspace.isExpanded('/space/Work')).toBe(true)
-    sent.length = 0
     await workspace.undoFileAction()
     expect(kept()).toEqual(['a.md'])
-    expect(sent.find((one) => one.command === 'rename_note')).toMatchObject({
-      from: '/space/Work/a.md',
-      to: '/space/a.md',
-    })
+    expect([...disk.files.keys()]).toEqual(['/space/b.md', '/space/Work/c.md', '/space/a.md'])
   })
   test('let go of in the folder it is in, only leaves the Essentials', async () => {
     workspace.bookmarks.put('/space', [{ kind: 'note', path: 'a.md', text: '' }])
     await unkeepInto(0, '/space')
     expect(kept()).toEqual([])
-    expect(sent.some((one) => one.command === 'rename_note')).toBe(false)
+    expect(disk.asked('rename_note')).toEqual([])
     expect(workspace.undone.last?.kind).toBe('keep')
   })
   test('in a space shared to be read, stays a tile rather than going nowhere', async () => {
@@ -99,7 +82,7 @@ describe('a tile dragged into the list', () => {
     readOnly.add('/space')
     await unkeepInto(0, '/space/Work')
     expect(kept()).toEqual(['a.md'])
-    expect(sent.some((one) => one.command === 'rename_note')).toBe(false)
+    expect(disk.asked('rename_note')).toEqual([])
     expect(workspace.undone.stack).toEqual([])
   })
   test('takes nothing that is not a file', async () => {

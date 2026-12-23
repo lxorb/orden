@@ -1,33 +1,14 @@
 import { expect, test, vi } from 'vitest'
-import { scanNote } from '@orden/scan/note'
-import { withLook } from '../../../../test/look'
+import { disk, machine } from '../../../../test/machine'
 
-const BODIES: Record<string, string> = {
-  '/space/Start.md': 'See [[Plan]] and [[Later]].',
-  '/space/Plan.md': '# Plan',
-  '/other/Later.md': '# Later',
-}
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../platform/src/tauri')>()),
-  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
-    const path = typeof args?.path === 'string' ? args.path : ''
-    if (command === 'scan_links') {
-      return {
-        notes: ['Start.md', 'Plan.md'].map((one) => scanNote(one, BODIES[`/space/${one}`] ?? '')),
-        files: [],
-      }
-    }
-    if (command === 'read_note') {
-      const body = BODIES[path]
-      if (body === undefined) throw new Error(`no such note: ${path}`)
-      return body
-    }
-    return undefined
-  }),
-}))
+vi.mock('../../platform/src/tauri', (original) => machine(original))
 const { spaceLinks } = await import('./api')
 const { startup } = await import('../../launch/src/api')
 void startup.shown()
+disk.files
+  .set('/space/Start.md', 'See [[Plan]] and [[Later]].')
+  .set('/space/Plan.md', '# Plan')
+  .set('/other/Later.md', '# Later')
 const wiki = (target: string) => ({ kind: 'wikilink' as const, target })
 test('a note moved out of the space leaves its links, and one moved in from another space joins them', async () => {
   const links = spaceLinks()
@@ -43,7 +24,7 @@ test('a note moved out of the space leaves its links, and one moved in from anot
     into: '/other',
   })
   expect(links.targetOf('/space/Start.md', wiki('Plan'))).toBeNull()
-  BODIES['/space/Later.md'] = BODIES['/other/Later.md'] ?? ''
+  disk.files.set('/space/Later.md', '# Later')
   await links.follow({
     op: 'moved',
     kind: 'file',
