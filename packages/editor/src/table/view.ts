@@ -36,6 +36,7 @@ import {
   inRect,
   rectOf,
   rowRange,
+  textAt,
   type Way,
   wholeTable,
 } from './range'
@@ -63,6 +64,7 @@ import {
   parseLedTable,
   tableLead,
   unled,
+  same,
   sameModel,
   serializeRow,
   serializeTable,
@@ -204,7 +206,7 @@ export class TableView {
       chose: (axis, index, grip) => this.chose(axis, index, grip),
       resized: () => this.editor.requestMeasure(),
       lift: (axis, index) => {
-        for (const cell of this.table.querySelectorAll<HTMLElement>('[data-row][data-column]')) {
+        for (const cell of this.cells()) {
           const at = addressOf(cell)
           cell.classList.toggle('is-lifted', index !== null && (axis === 'row' ? at.row : at.column) === index)
         }
@@ -311,18 +313,14 @@ export class TableView {
   }
   private patch(before: TableModel): boolean {
     const { model } = this
-    const same =
-      before.header.length === model.header.length &&
-      before.rows.length === model.rows.length &&
-      before.align.every((align, column) => model.align[column] === align)
-    if (!same) return false
+    if (before.rows.length !== model.rows.length || !same(before.align, model.align)) return false
     const focused = this.focusedCell()?.at
-    if (focused && textIn(model, focused) !== textIn(before, focused)) return false
+    if (focused && textAt(model, focused) !== textAt(before, focused)) return false
     if (focused && movedAway(before, model, focused.row)) return false
-    for (const cell of this.table.querySelectorAll<HTMLElement>('[data-row][data-column]')) {
-      const at = { row: Number(cell.dataset.row), column: Number(cell.dataset.column) }
+    for (const cell of this.cells()) {
+      const at = addressOf(cell)
       if (sameCell(at, focused)) continue
-      const text = this.shownText(at, textIn(model, at))
+      const text = this.shownText(at, textAt(model, at))
       if (cell.dataset.source === text) continue
       cell.dataset.source = text
       this.drawCell(cell)
@@ -357,9 +355,7 @@ export class TableView {
   }
   private redraw(asked: (source: string) => boolean) {
     const now = this.range ? null : document.activeElement
-    const cells = [...this.table.querySelectorAll<HTMLElement>(CELLS)].filter(
-      (cell) => cell !== now && asked(cell.dataset.source ?? ''),
-    )
+    const cells = this.cells().filter((cell) => cell !== now && asked(cell.dataset.source ?? ''))
     if (cells.length) this.drawnAnew(() => cells.forEach((cell) => this.drawCell(cell)))
   }
   private readonly pointing = (event: MouseEvent) => {
@@ -888,14 +884,11 @@ export class TableView {
         if (!controlAt(event.target)) run(event)
       }
     }
-    cell.addEventListener(
-      'copy',
-      own((event) => this.copied(event, false)),
-    )
-    cell.addEventListener(
-      'cut',
-      own((event) => this.copied(event, true)),
-    )
+    for (const type of ['copy', 'cut'] as const)
+      cell.addEventListener(
+        type,
+        own((event) => this.copied(event, type === 'cut')),
+      )
     cell.addEventListener(
       'input',
       own((event) => {
@@ -964,7 +957,7 @@ export class TableView {
     if (!attached(cell)) return
     this.flush()
     if (!attached(cell)) return
-    cell.dataset.source = this.textOf(at)
+    cell.dataset.source = textAt(this.model, at)
     this.drawCell(cell)
   }
   private keyInCell(event: KeyboardEvent, cell: HTMLElement, at: CellAddress) {
@@ -1189,10 +1182,7 @@ export class TableView {
     this.apply(alignedColumn(this.current(), column, align, this.focusedCell() ?? undefined))
   }
   private moveColumnBy(column: number, step: number) {
-    const current = this.current()
-    const edit = movedColumn(current, column, step, this.focusedCell() ?? undefined)
-    if (edit.next === current) return
-    this.apply(edit)
+    this.apply(movedColumn(this.current(), column, step, this.focusedCell() ?? undefined))
   }
   private insertColumnAfter(column: number) {
     this.apply(insertedColumn(this.current(), column))
@@ -1201,7 +1191,7 @@ export class TableView {
     this.apply(movedRow(this.current(), row, step, this.focusedCell() ?? undefined))
   }
   private apply(edit: Edit) {
-    this.commit(edit.next, edit.focus)
+    if (edit.next !== this.model) this.commit(edit.next, edit.focus)
   }
   private chose(axis: Axis, index: number, grip: HTMLElement) {
     const model = this.current()
@@ -1219,7 +1209,7 @@ export class TableView {
       const entries = grip.axis === 'row' ? rowEntries(acts, grip.index) : columnEntries(acts, grip.index)
       return { entries, cell: null, picked: true }
     }
-    const cell = target instanceof Element ? target.closest<HTMLElement>('[data-row][data-column]') : null
+    const cell = target instanceof Element ? target.closest<HTMLElement>(CELLS) : null
     if (!cell || !this.table.contains(cell)) return null
     return { entries: cellEntries(acts, addressOf(cell)), cell, picked: this.range !== null }
   }
@@ -1268,7 +1258,7 @@ export class TableView {
       const cell = this.cellAt(head)
       if (cell) {
         if (document.activeElement !== cell) cell.focus({ preventScroll: true })
-        cell.dataset.source = this.textOf(head)
+        cell.dataset.source = textAt(this.model, head)
         this.drawCell(cell)
         selectIn(cell, 0)
       }
@@ -1283,7 +1273,7 @@ export class TableView {
   private paint() {
     const rect = this.range && rectOf(this.range)
     this.dom.classList.toggle('is-picking', rect !== null)
-    for (const cell of this.table.querySelectorAll<HTMLElement>('[data-row][data-column]')) {
+    for (const cell of this.cells()) {
       cell.classList.toggle('is-picked', rect !== null && inRect(rect, addressOf(cell)))
     }
     const first = rect && this.cellAt({ row: rect.top, column: rect.left })?.getBoundingClientRect()
@@ -1296,10 +1286,22 @@ export class TableView {
     this.box.style.width = `${last.right - first.left}px`
     this.box.style.height = `${last.bottom - first.top}px`
   }
+  private drag(move: (moved: MouseEvent) => void, done?: () => void) {
+    const finish = () => {
+      document.removeEventListener('mousemove', move)
+      document.removeEventListener('mouseup', finish)
+      this.dragging = null
+      done?.()
+    }
+    this.dragging?.()
+    document.addEventListener('mousemove', move)
+    document.addEventListener('mouseup', finish)
+    this.dragging = finish
+  }
   private trackPress(cell: HTMLElement, at: CellAddress, pressed: number | null) {
-    const move = (moved: MouseEvent) => {
+    this.drag((moved) => {
       const under = document.elementFromPoint(moved.clientX, moved.clientY)
-      const found = under?.closest<HTMLElement>('[data-row][data-column]')
+      const found = under?.closest<HTMLElement>(CELLS)
       if (!found || !this.table.contains(found)) return
       const over = addressOf(found)
       if (!this.range && sameCell(over, at)) {
@@ -1309,16 +1311,7 @@ export class TableView {
       }
       moved.preventDefault()
       if (!sameCell(over, this.range?.head)) this.pick({ anchor: at, head: over })
-    }
-    const done = () => {
-      document.removeEventListener('mousemove', move)
-      document.removeEventListener('mouseup', done)
-      this.dragging = null
-    }
-    this.dragging?.()
-    document.addEventListener('mousemove', move)
-    document.addEventListener('mouseup', done)
-    this.dragging = done
+    })
   }
   private copied(event: ClipboardEvent, taken: boolean) {
     const held = event.clipboardData
@@ -1381,17 +1374,14 @@ export class TableView {
       header.style.width = `${width}px`
       this.fitWidth()
     }
-    const finish = () => {
-      document.removeEventListener('mousemove', move)
-      document.removeEventListener('mouseup', finish)
-      this.dragging = null
+    this.drag(move, () => {
       const sized = this.sizing
       this.sizing = null
       if (sized) this.commit(setPixels(this.current(), sized.column, sized.width), this.focusedCell() ?? undefined)
-    }
-    document.addEventListener('mousemove', move)
-    document.addEventListener('mouseup', finish)
-    this.dragging = finish
+    })
+  }
+  private cells(): HTMLElement[] {
+    return [...this.table.querySelectorAll<HTMLElement>(CELLS)]
   }
   private cellAt(at: CellAddress): HTMLElement | null {
     return this.table.querySelector<HTMLElement>(`[data-row="${at.row}"][data-column="${at.column}"]`)
@@ -1403,10 +1393,7 @@ export class TableView {
     const focused = document.activeElement
     if (!(focused instanceof HTMLElement) || !this.table.contains(focused)) return null
     if (focused.dataset.row === undefined) return null
-    return {
-      at: { row: Number(focused.dataset.row), column: Number(focused.dataset.column) },
-      offset: caretOffset(focused),
-    }
+    return { at: addressOf(focused), offset: caretOffset(focused) }
   }
   private columnAt(row: number, x: number): number {
     this.reach(row)
@@ -1416,9 +1403,6 @@ export class TableView {
       if (cell && x < cell.getBoundingClientRect().right) return column
     }
     return columns - 1
-  }
-  private textOf(at: CellAddress): string {
-    return textIn(this.model, at)
   }
 }
 function around(row: number, rows: number): { from: number; to: number } {
@@ -1436,14 +1420,8 @@ function headerOf(text: string): string {
 function movedAway(before: TableModel, model: TableModel, row: number): boolean {
   const was = before.rows[row]
   const now = model.rows[row]
-  if (!was || !now || sameCells(was, now)) return false
-  return model.rows.some((cells, at) => at !== row && sameCells(cells, was))
-}
-function sameCells(one: readonly string[], other: readonly string[]): boolean {
-  return one.length === other.length && one.every((cell, at) => cell === other[at])
-}
-function textIn(model: TableModel, at: CellAddress): string {
-  return (at.row < 0 ? model.header[at.column] : model.rows[at.row]?.[at.column]) ?? ''
+  if (!was || !now || same(was, now)) return false
+  return model.rows.some((cells, at) => at !== row && same(cells, was))
 }
 const PARTS = [
   (text: string) => text.split(/(?<=\n)/),

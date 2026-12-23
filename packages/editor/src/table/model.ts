@@ -1,4 +1,5 @@
 import { keptWidths, WIDTHS_NOTE } from '@orden/markdown/comments'
+import { leadOf } from '@orden/markdown/lead'
 import { barsEscaped, cellBars, cellsOf } from '@orden/markdown/table-row'
 
 export type Align = 'left' | 'center' | 'right' | null
@@ -47,12 +48,11 @@ function readAlign(cell: string): Align {
   return null
 }
 const isDelimiterRow = (line: string): boolean => /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/.test(line)
-const LEAD = /^(?:[ \t]*>)*[ \t]*/
-export const tableLead = (source: string): string => LEAD.exec(source)?.[0] ?? ''
+export const tableLead = (source: string): string => source.slice(0, leadOf(source).indent)
 export const unled = (source: string): string =>
   source
     .split('\n')
-    .map((line) => line.replace(LEAD, ''))
+    .map((line) => line.slice(leadOf(line).indent))
     .join('\n')
 export const led = (text: string, lead: string): string =>
   lead
@@ -91,9 +91,9 @@ interface CellSpan {
   from: number
   to: number
 }
-const BEFORE_CELLS = /^(?:[ \t]*>)*[ \t]*\|?/
 export function cellBounds(line: string): CellSpan[] {
-  const lead = BEFORE_CELLS.exec(line)?.[0].length ?? 0
+  const words = leadOf(line).indent
+  const lead = line.startsWith('|', words) ? words + 1 : words
   const bars = cellBars(line, lead)
   const cells = [...bars, line.length].map((to, at) => ({ from: at ? (bars[at - 1] ?? 0) + 1 : lead, to }))
   return bars.length && !line.slice((bars.at(-1) ?? 0) + 1).trim() ? cells.slice(0, -1) : cells
@@ -151,9 +151,9 @@ export function serializeTable(model: TableModel, widths = columnWidths(model)):
     ...model.rows.map((cells, row) => serializeRow(cells, widths) + afterRow(model, row)),
   ].join('\n')
 }
+export const same = (one: readonly unknown[], other: readonly unknown[]): boolean =>
+  one.length === other.length && one.every((value, at) => value === other[at])
 export function sameModel(one: TableModel, other: TableModel): boolean {
-  const same = (a: readonly unknown[], b: readonly unknown[]) =>
-    a.length === b.length && a.every((value, at) => value === b[at])
   return (
     same(one.header, other.header) &&
     same(one.align, other.align) &&

@@ -54,13 +54,13 @@ export function extended(model: TableModel, range: CellRange, way: Way): CellRan
   }
   return clamped(model, { anchor: range.anchor, head })
 }
-const textAt = (model: TableModel, row: number, column: number): string =>
+export const textAt = (model: TableModel, { row, column }: CellAddress): string =>
   (row < 0 ? model.header[column] : model.rows[row]?.[column]) ?? ''
 export function gridIn(model: TableModel, rect: CellRect): Grid {
   const grid: Grid = []
   for (let row = rect.top; row <= rect.bottom; row++) {
     const cells: string[] = []
-    for (let column = rect.left; column <= rect.right; column++) cells.push(textAt(model, row, column))
+    for (let column = rect.left; column <= rect.right; column++) cells.push(textAt(model, { row, column }))
     grid.push(cells)
   }
   return grid
@@ -69,7 +69,7 @@ export function filled(model: TableModel, rect: CellRect, text: string): TableMo
   let next = model
   for (let row = rect.top; row <= rect.bottom; row++) {
     for (let column = rect.left; column <= rect.right; column++) {
-      if (textAt(next, row, column) !== text) next = setCell(next, row, column, text)
+      if (textAt(next, { row, column }) !== text) next = setCell(next, row, column, text)
     }
   }
   return next

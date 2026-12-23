@@ -3,7 +3,7 @@ import { Annotation, type ChangeSet, type ChangeSpec, EditorState, type Transact
 import type { EditorView } from '@codemirror/view'
 import { enclosingNamed } from '../nodes'
 import { noReveal, overlaps } from '../live-preview/reveal'
-import type { TableModel } from './model'
+import { tableLead, type TableModel, unled } from './model'
 
 export interface TableSpan {
   from: number
@@ -21,12 +21,10 @@ const tableSpan = (state: EditorState, from: number, to: number): TableSpan => (
 })
 export const standsAlone = (state: EditorState, from: number): boolean => state.doc.lineAt(from).from === from
 export type Place = 'lines' | 'box'
-const MARKS_ONLY = /^[ \t>]*$/
-const MARKS_ONLY_LEAD = /^[ \t>]*/
 export function placeOf(state: EditorState, from: number): Place | null {
   const line = state.doc.lineAt(from)
   const lead = state.doc.sliceString(line.from, from)
-  if (!MARKS_ONLY.test(lead)) return null
+  if (tableLead(lead) !== lead) return null
   return lead.includes('>') ? 'box' : 'lines'
 }
 export function selectedOver(state: EditorState, span: TableSpan): boolean {
@@ -135,7 +133,7 @@ export const tableWrites = EditorState.transactionExtender.of(() =>
 const OWN_EDITS = ['input', 'delete', 'move']
 const PARSE_BUDGET = 200
 const pipeless = (text: string): boolean => {
-  const words = text.replace(MARKS_ONLY_LEAD, '')
+  const words = unled(text)
   return words.trim() !== '' && !/(^|[^\\])\|/.test(words)
 }
 function tablesBeside(made: Transaction): TableSpan[] {
@@ -176,7 +174,7 @@ function partings(made: Transaction, span: TableSpan): ChangeSpec[] {
   const kept = table?.from === from ? table : null
   const parted: ChangeSpec[] = []
   const first = doc.lineAt(from)
-  const lead = MARKS_ONLY_LEAD.exec(first.text)?.[0] ?? ''
+  const lead = tableLead(first.text)
   const blank = `\n${lead.trimEnd()}`
   if (first.from < from) {
     if (pipeless(doc.sliceString(first.from, from))) parted.push({ from, insert: `${blank}\n${lead}` })
