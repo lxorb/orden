@@ -107,7 +107,7 @@
     {@render hits(mentions)}
   {/if}
 
-  {#if account.accountToken && chatsOn()}
+  {#if account.me && chatsOn()}
     {#await chatLinks() then ChatLinks}
       <ChatLinks {path} />
     {:catch}

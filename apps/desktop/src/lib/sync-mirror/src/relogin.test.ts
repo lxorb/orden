@@ -165,7 +165,7 @@ async function asks(device: Device, token: string, id: string, saved: Parameters
   const base = baseFor(saved, id)
   if (base === 'mine') return false
   const listed = await call<{ spaces: { id: string; name: string; role: string }[] }>(env, '/v1/spaces', { token })
-  const met = await meeting(token, [{ name: 'Plans', root: ROOT }], listed.json.spaces)
+  const met = await meeting(token as never, [{ name: 'Plans', root: ROOT }], listed.json.spaces)
   return asksOnReturn(base, met.length > 0)
 }
 async function syncedThenSignedOut(content: string) {

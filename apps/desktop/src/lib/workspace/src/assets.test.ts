@@ -4,7 +4,8 @@ import { memoryStorage } from '../../../../test/disk'
 
 const api = vi.hoisted(() => ({ BASE: '' }))
 const asset = vi.hoisted(() => ({ relative: null as string | null, asked: [] as Record<string, unknown>[] }))
-vi.mock('../../accounts/src/client', () => ({
+vi.mock('../../accounts/src/client', async (original) => ({
+  ...(await original<object>()),
   api: { putBlob: () => new Promise(() => undefined) },
   get BASE() {
     return api.BASE

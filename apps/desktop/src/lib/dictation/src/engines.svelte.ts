@@ -26,7 +26,7 @@ class Engines {
   usable(engine: Engine): boolean {
     if (engine === 'auto' || engine === 'local') return local.fits
     if (engine === 'provider') return __AI__ && !!transcriberNow()
-    if (engine === 'account') return !!account.accountToken
+    if (engine === 'account') return !!account.me
     return deviceHears()
   }
   offered(): Engine[] {

@@ -2,11 +2,11 @@ import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 interface Who {
-  accountToken: string | null
+  me: string | null
   user: { id: string } | null
 }
 const state = vi.hoisted(() => {
-  const account: Who = { accountToken: 't', user: { id: 'u' } }
+  const account: Who = { me: 't', user: { id: 'u' } }
   const puts: unknown[] = []
   return { account, puts, put: (..._args: unknown[]): Promise<unknown> => new Promise(() => undefined) }
 })
@@ -47,7 +47,7 @@ afterEach(() => {
   vi.useRealTimers()
   state.put = () => new Promise(() => undefined)
   state.puts = []
-  state.account.accountToken = 't'
+  state.account.me = 't'
   state.account.user = { id: 'u' }
 })
 describe('a picture inserted while signed in', () => {

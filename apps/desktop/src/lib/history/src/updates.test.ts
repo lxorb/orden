@@ -9,7 +9,7 @@ vi.mock('../../sync-store/src/api', () => ({ sync: { tracked: () => ({ id: 'n1' 
 const held = vi.hoisted(() => ({ events: null as unknown[] | null }))
 vi.mock('../../accounts/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../accounts/src/api')>()),
-  account: { accountToken: 't' },
+  account: { me: 't' },
   api: {
     noteActivity: () => (held.events ? Promise.resolve({ events: held.events }) : Promise.reject(new Error('404'))),
     noteVersions: () => Promise.resolve({ versions: [{ at: 5_000, size: 3, by: 'Mac' }] }),

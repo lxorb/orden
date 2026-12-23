@@ -1,7 +1,7 @@
 import { isCanvasTarget, isPagesTarget, isPdfTarget, isWebTarget } from '@orden/markdown/links'
 import { inForeignCopy } from '@orden/sync-core'
 import { isUntouchedAgents } from '../../agents-seed/src/api'
-import { api } from '../../accounts/src/api'
+import { api, type SignIn } from '../../accounts/src/api'
 import { sha256, relativeTo, invokeArriving, readText } from '../../platform/src/api'
 import { type Entry, isUntouchedWelcome } from '@orden/contracts'
 import { behind, unixLines } from './ancestry'
@@ -15,7 +15,7 @@ export interface There {
   name: string
   role: string
 }
-export async function meeting(token: string, local: readonly Here[], remote: readonly There[]): Promise<Here[]> {
+export async function meeting(token: SignIn, local: readonly Here[], remote: readonly There[]): Promise<Here[]> {
   const met: Here[] = []
   for (const space of local) {
     const namesake = remote.find((one) => one.role === 'owner' && one.name === space.name)
@@ -23,7 +23,7 @@ export async function meeting(token: string, local: readonly Here[], remote: rea
   }
   return met
 }
-async function meets(token: string, root: string, spaceId: string): Promise<boolean> {
+async function meets(token: SignIn, root: string, spaceId: string): Promise<boolean> {
   const held = await notesOf(token, spaceId)
   if (!held.size) return false
   const tree = await invokeArriving<Entry>('read_tree', { root }).catch(() => null)
@@ -48,7 +48,7 @@ async function meets(token: string, root: string, spaceId: string): Promise<bool
   const older = await behind(token, differing).catch(() => new Set<string>())
   return differing.some((one) => !older.has(one.id))
 }
-async function notesOf(token: string, spaceId: string): Promise<Map<string, { id: string; hash: string }>> {
+async function notesOf(token: SignIn, spaceId: string): Promise<Map<string, { id: string; hash: string }>> {
   const out = new Map<string, { id: string; hash: string }>()
   let cursor = 0
   for (;;) {

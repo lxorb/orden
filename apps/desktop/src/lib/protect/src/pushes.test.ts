@@ -8,7 +8,7 @@ const server = vi.hoisted(() => ({
   gets: [] as (() => void)[],
 }))
 vi.mock('../../accounts/src/api', () => ({
-  account: { token: 'token', user: { id: 'u1' } },
+  account: { signIn: 'token', user: { id: 'u1' } },
   request: (_path: string, options: { method?: string; body?: unknown } = {}) => {
     if (options.method === 'PUT') {
       return new Promise((resolve, reject) => {
@@ -45,7 +45,7 @@ beforeEach(async () => {
   server.puts = []
   server.gets = []
   server.holdGet = false
-  await pulled('token', 'u1', PAIRS)
+  await pulled('token' as never, 'u1', PAIRS)
   await settle()
 })
 describe('the locks a space sends the account', () => {
@@ -63,7 +63,7 @@ describe('the locks a space sends the account', () => {
     ])
     server.puts[1]?.land()
     await settle()
-    await pulled('token', 'u1', PAIRS)
+    await pulled('token' as never, 'u1', PAIRS)
     await settle()
     expect(protection.locked(`${ROOT}/B.md`)).toBe(true)
   })
@@ -73,7 +73,7 @@ describe('the locks a space sends the account', () => {
     protection.set(ROOT, `${ROOT}/Diary.md`, 'password')
     server.puts[0]?.land()
     await settle()
-    const pulling = pulled('token', 'u1', PAIRS)
+    const pulling = pulled('token' as never, 'u1', PAIRS)
     await settle()
     expect(protection.ways(ROOT)).toEqual({ 'Plans.md': 'password', 'Diary.md': 'password' })
     for (const one of server.puts.slice(1)) one.land()
@@ -83,7 +83,7 @@ describe('the locks a space sends the account', () => {
   })
   test('are not taken back by a pull the account answered before the push landed', async () => {
     server.holdGet = true
-    const pulling = pulled('token', 'u1', PAIRS)
+    const pulling = pulled('token' as never, 'u1', PAIRS)
     await settle()
     protection.set(ROOT, `${ROOT}/Diary.md`, 'password')
     await settle()
@@ -96,7 +96,7 @@ describe('the locks a space sends the account', () => {
   })
   test('carry what the account last held, and take the map it merged them into', async () => {
     server.stored = { s1: { 'Plans.md': 'password' } }
-    await pulled('token', 'u1', PAIRS)
+    await pulled('token' as never, 'u1', PAIRS)
     await settle()
     protection.set(ROOT, `${ROOT}/Taxes.md`, 'password')
     await settle()

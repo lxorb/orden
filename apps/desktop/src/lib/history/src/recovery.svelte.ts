@@ -58,8 +58,7 @@ class Recovery {
   receive(remote: AccountSettings) {
     this.owed.follows()
     if (this.owed.standing) {
-      const token = account.accountToken
-      if (token) void this.owed.settle(token)
+      if (account.me) void this.owed.settle(account.me)
       return
     }
     const every = remote.recoveryEvery

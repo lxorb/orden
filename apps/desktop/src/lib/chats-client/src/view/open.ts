@@ -54,7 +54,7 @@ export async function nameChat(typed: string): Promise<void> {
 }
 export async function makeChat(folder?: string, named?: string): Promise<string | null> {
   if (!chatsAreOn()) return null
-  if (!account.accountToken) {
+  if (!account.me) {
     account.ask()
     return null
   }

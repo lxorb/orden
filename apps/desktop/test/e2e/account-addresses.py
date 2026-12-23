@@ -17,7 +17,7 @@ def sign_in(page: Page, worker: harness.Worker) -> None:
         PERSON, r"(\d{6}) is your Orden code", "the sign-in code", already
     ).group(1)
     page.locator(".digits input").first.fill(mailed)
-    DRIVE.wait_for(page, "() => !!window.ordenApp.account.accountToken", "the session")
+    DRIVE.wait_for(page, "() => !!window.ordenApp.account.me", "the session")
     keep = page.get_by_role("button", name="Keep them")
     try:
         keep.wait_for(timeout=8_000)

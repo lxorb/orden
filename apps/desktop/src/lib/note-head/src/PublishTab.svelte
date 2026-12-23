@@ -37,14 +37,14 @@
   const dark = () => document.documentElement.dataset.theme === 'dark'
   $effect(() => {
     const here = ids
-    const token = account.accountToken
+    const { me } = account
     const stamp = published?.updatedAt ?? 0
     page = null
     missing = false
-    if (!here || !token || stamp < 0 || kept) return
+    if (!here || !me || stamp < 0 || kept) return
     let gone = false
     api
-      .publishPreview(token, here.space, here.note, dark() ? 'dark' : 'light', published ? undefined : view())
+      .publishPreview(me, here.space, here.note, dark() ? 'dark' : 'light', published ? undefined : view())
       .then((html) => {
         if (!gone) page = html
       })

@@ -60,8 +60,7 @@ export async function listed(): Promise<void> {
   else await reconcile()
 }
 async function settle(): Promise<void> {
-  const token = account.accountToken
-  if (token) await owed.settle(token)
+  if (account.me) await owed.settle(account.me)
 }
 export async function reconcile(): Promise<void> {
   if (heard === null || owing()) return

@@ -1,5 +1,5 @@
 import { unawaited } from '@orden/contracts'
-import { account, api, ApiError, usage } from '../../accounts/src/api'
+import { account, api, ApiError, type SignIn, usage } from '../../accounts/src/api'
 import { heldDatabase } from '../../held-database/src/api'
 import { holdPicture, markPicture, picturesMoved } from '../../platform/src/api'
 
@@ -57,18 +57,18 @@ function committed(transaction: IDBTransaction): Promise<void> {
 const isFull = (error: unknown): boolean =>
   (error instanceof ApiError && error.status === 507) || (error instanceof Error && /out of space/i.test(error.message))
 function carry(one: Owed): Promise<boolean> {
-  const token = account.accountToken
-  if (!token || account.user?.id !== one.whose) return Promise.resolve(false)
+  const { me } = account
+  if (!me || account.user?.id !== one.whose) return Promise.resolve(false)
   const already = going.get(one.hash)
   if (already) return already
-  const trip = upload(one, token).finally(() => going.delete(one.hash))
+  const trip = upload(one, me).finally(() => going.delete(one.hash))
   going.set(one.hash, trip)
   return trip
 }
-async function upload(one: Owed, token: string): Promise<boolean> {
+async function upload(one: Owed, me: SignIn): Promise<boolean> {
   clearTimeout(waiting.get(one.hash))
   try {
-    await api.putBlob(token, one.hash, one.type, one.bytes, {}, one.space)
+    await api.putBlob(me, one.hash, one.type, one.bytes, {}, one.space)
     tries.delete(one.hash)
     markPicture(one.hash, null)
     await write((store) => store.delete(one.hash))

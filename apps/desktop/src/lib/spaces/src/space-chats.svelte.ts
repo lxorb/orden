@@ -4,21 +4,22 @@ import { chatsIn } from '../../gates/src/api'
 import { managesSpace } from '../../sharing/src/api'
 import { busy } from '../../ui-kit/src/api'
 
-export const chatsHere = (root?: string): boolean => !!root && !!account.accountToken && chatsIn(root)
+export const chatsHere = (root?: string): boolean => !!root && !!account.me && chatsIn(root)
 export const unreadHere = (root?: string): number =>
   root && chatsHere(root) ? (sidebarPart('chats')?.unreadIn?.(root) ?? 0) : 0
 const spaceIdOf = (root: string): string | null => syncStore()?.remoteIdFor(root) ?? null
 export const turnsChats = (root: string): boolean => !!account.user && !!spaceIdOf(root) && managesSpace(root)
 export async function turnChats(root: string, on: boolean): Promise<void> {
-  const token = account.token
+  const { me } = account
   const id = spaceIdOf(root)
-  if (!token || !id || !turnsChats(root)) return
+  if (!me || !id || !turnsChats(root)) return
   const before = account.spaces
   account.spaces = before.map((one) => (one.id === id ? { ...one, chats: on } : one))
   try {
-    await api.setSpaceChats(token, id, on)
+    await api.setSpaceChats(me, id, on)
   } catch {
-    if (account.token === token) account.spaces = before
+    if (!me.stands()) return
+    account.spaces = before
     busy.failed(on ? 'Chats could not be turned on.' : 'Chats could not be turned off.')
     return
   }

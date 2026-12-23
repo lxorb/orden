@@ -15,7 +15,7 @@ def sign_in(page: Page, worker: harness.Worker) -> None:
         PERSON, r"(\d{6}) is your Orden code", "the sign-in code", already
     ).group(1)
     page.locator(".digits input").first.fill(mailed)
-    DRIVE.wait_for(page, "() => !!window.ordenApp.account.accountToken", "the session")
+    DRIVE.wait_for(page, "() => !!window.ordenApp.account.me", "the session")
     keep = page.get_by_role("button", name="Keep them")
     try:
         keep.wait_for(timeout=8_000)
@@ -56,7 +56,7 @@ def drive(browser: Browser) -> None:
         page.get_by_text("Signing in before then cancels the deletion").wait_for(timeout=10_000)
         shot(page, "sure")
         page.get_by_role("button", name="Delete in 30 days").click()
-        DRIVE.wait_for(page, "() => !window.ordenApp.account.accountToken", "signed out")
+        DRIVE.wait_for(page, "() => !window.ordenApp.account.me", "signed out")
         say("asked, and signed out")
         worker.waits_for_mail(
             PERSON, r"Your Orden account will be deleted on", "the mail naming the day", already

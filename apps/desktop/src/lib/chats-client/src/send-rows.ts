@@ -14,7 +14,7 @@ async function send(note: string, view: EditorView | undefined) {
 export function sendRows(view?: object): CommandExtension[] {
   const tab = workspace.active
   const note = tab?.kind === 'note' ? tab.path : null
-  if (!note || !account.accountToken || !chatsOn()) return []
+  if (!note || !account.me || !chatsOn()) return []
   return [
     {
       id: 'send-to-chat',

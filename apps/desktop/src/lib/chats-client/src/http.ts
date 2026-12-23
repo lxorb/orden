@@ -14,13 +14,13 @@ import {
   statePageOf,
   type StatePage,
 } from '@orden/chats/wire'
-import { account, ApiError, BASE, fromServer, request } from '../../accounts/src/api'
+import { account, ApiError, BASE, fromServer, request, type SignIn } from '../../accounts/src/api'
 import { isRecord } from '../../platform/src/api'
 import type { ChatMember, Hit, Scheduled } from './shapes'
 
 const chatPath = (chat: string) => `/v2/chats/${encodeURIComponent(chat)}`
 async function ask(path: string, options: { method?: string; body?: unknown } = {}): Promise<unknown> {
-  const token = account.token
+  const token = account.signIn
   if (!token) return null
   try {
     return await request<unknown>(path, { ...options, token, device: true })
@@ -34,7 +34,7 @@ const answered = async (path: string, options?: { method?: string; body?: unknow
 export const listChats = async (): Promise<ChatList | null> => chatListOf(await ask('/v2/chats'))
 export const makeChat = async (space: string): Promise<Pointer | null> =>
   chatOf(JSON.stringify(await ask('/v2/chats', { body: { space } })))
-export const endChat = (token: string, chat: string): Promise<unknown> =>
+export const endChat = (token: SignIn, chat: string): Promise<unknown> =>
   request(chatPath(chat), { method: 'DELETE', token, device: true })
 export const moveChat = (chat: string, space: string) => answered(chatPath(chat), { method: 'PATCH', body: { space } })
 export async function makeCategory(space: string, name: string): Promise<ChatCategory | null> {
@@ -139,27 +139,27 @@ export async function searchOnAccount(query: string, chat?: string): Promise<Hit
   })
 }
 export async function putBlob(hash: string, bytes: Uint8Array): Promise<boolean> {
-  const token = account.token
-  if (!token) return false
   try {
-    const response = await fetch(`${BASE}/v2/blobs/${hash}`, {
-      method: 'PUT',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream' },
-      body: new Uint8Array(bytes),
-    })
-    return response.ok
+    const response = await account.signIn?.ask((token) =>
+      fetch(`${BASE}/v2/blobs/${hash}`, {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream' },
+        body: new Uint8Array(bytes),
+      }),
+    )
+    return response?.ok ?? false
   } catch {
     return false
   }
 }
 export async function fileOf(chat: string, hash: string): Promise<Blob | null> {
-  const token = account.token
-  if (!token) return null
   try {
-    const response = await fetch(`${BASE}${chatPath(chat)}/files/${hash}`, {
-      headers: { authorization: `Bearer ${token}` },
+    const picture = await account.signIn?.ask(async (token) => {
+      const headers = { authorization: `Bearer ${token}` }
+      const response = await fetch(`${BASE}${chatPath(chat)}/files/${hash}`, { headers })
+      return response.ok ? await response.blob() : null
     })
-    return response.ok ? await response.blob() : null
+    return picture ?? null
   } catch {
     return null
   }

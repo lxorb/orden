@@ -1,4 +1,11 @@
-import { api, account, type Published, type PublishedView, type PublishOptions } from '../../accounts/src/api'
+import {
+  api,
+  account,
+  type Published,
+  type PublishedView,
+  type PublishOptions,
+  type SignIn,
+} from '../../accounts/src/api'
 import { message } from '../../ui-kit/src/api'
 
 export const NOT_PUBLISHED = 'Protected notes are not published.'
@@ -20,21 +27,19 @@ class Publishing {
     this.held = { ...this.held, [note]: { published, known: true } }
   }
   async look(space: string, note: string) {
-    const token = account.accountToken
-    if (!token || this.known(note)) return
+    if (!account.me || this.known(note)) return
     try {
-      this.keep(note, (await api.notePublished(token, space, note)).published)
+      this.keep(note, (await api.notePublished(account.me, space, note)).published)
     } catch {
       this.held = { ...this.held, [note]: { published: null, known: false } }
     }
   }
-  private async work(note: string, run: (token: string) => Promise<Published | null>) {
-    const token = account.accountToken
-    if (!token || this.working !== null) return
+  private async work(note: string, run: (me: SignIn) => Promise<Published | null>) {
+    if (!account.me || this.working !== null) return
     this.working = note
     this.error = null
     try {
-      this.keep(note, await run(token))
+      this.keep(note, await run(account.me))
       await account.loadSpaces().catch(() => undefined)
     } catch (error) {
       this.error = message(error, 'could not reach the server')
@@ -43,11 +48,11 @@ class Publishing {
     }
   }
   publish(space: string, note: string, options?: Partial<PublishOptions>, camera?: PublishedView) {
-    return this.work(note, async (token) => (await api.publishNote(token, space, note, options, camera)).published)
+    return this.work(note, async (me) => (await api.publishNote(me, space, note, options, camera)).published)
   }
   unpublish(space: string, note: string) {
-    return this.work(note, async (token) => {
-      await api.unpublishNote(token, space, note)
+    return this.work(note, async (me) => {
+      await api.unpublishNote(me, space, note)
       return null
     })
   }

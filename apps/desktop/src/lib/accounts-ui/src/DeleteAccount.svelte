@@ -23,13 +23,12 @@
   let field = $state<HTMLInputElement | null>(null)
   let ticket: string | null = null
   async function mail() {
-    const token = account.accountToken
-    if (!token || busy) return
+    if (!account.me || busy) return
     busy = true
     wrong = null
     try {
       const sent = await request<{ resendIn: number; keptDays?: unknown }>('/v1/account/delete/code', {
-        token,
+        token: account.me,
         body: {},
       })
       keptDays = typeof sent.keptDays === 'number' && sent.keptDays > 0 ? sent.keptDays : 0
@@ -42,13 +41,12 @@
     }
   }
   async function prove() {
-    const token = account.accountToken
-    if (!token || busy) return
+    if (!account.me || busy) return
     busy = true
     wrong = null
     try {
       const proved = await request<{ ticket: string }>('/v1/account/delete/verify', {
-        token,
+        token: account.me,
         body: { code },
       })
       ticket = proved.ticket
@@ -60,9 +58,9 @@
     }
   }
   async function leave() {
-    const token = account.accountToken
+    const { me, token } = account
     const email = account.user?.email
-    if (!token || !email || !ticket || busy) return
+    if (!me || !token || !email || !ticket || busy) return
     busy = true
     wrong = null
     try {
@@ -92,7 +90,7 @@
         return
       }
     }
-    unawaited(account.signOut('deleted'))
+    if (me.stands() || !account.signIn) unawaited(account.signOut('deleted'))
     onend()
   }
   async function wentWith(held: string): Promise<{ gone: boolean; on: unknown } | null> {

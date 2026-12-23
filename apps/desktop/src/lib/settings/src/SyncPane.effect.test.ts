@@ -9,7 +9,7 @@ const world = vi.hoisted(() => ({
 vi.mock('../../accounts/src/api', async (original) => ({
   ...(await original<typeof import('../../accounts/src/api')>()),
   account: {
-    accountToken: 'token',
+    me: 'token',
     forgetWithSession: () => undefined,
     holdsNoAccount: () => undefined,
   },

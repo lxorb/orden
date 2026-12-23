@@ -214,7 +214,7 @@
   let kit: Awaited<ReturnType<typeof support>> | null = null
   $effect(() => whenLoaded(support, (one) => (kit = one)))
   $effect(() => {
-    if (!account.accountToken) return
+    if (!account.me) return
     return whenLoaded(support, (one) => one.accountSettings.take())
   })
   $effect(() => {

@@ -8,7 +8,7 @@ const server = vi.hoisted(() => ({
   gets: [] as (() => void)[],
 }))
 vi.mock('../../accounts/src/api', () => ({
-  account: { token: 'token', user: { id: 'u1' } },
+  account: { signIn: 'token', user: { id: 'u1' } },
   request: (_path: string, options: { method?: string; body?: unknown } = {}) => {
     if (options.method === 'PUT') {
       return new Promise((resolve) => {
@@ -51,10 +51,10 @@ const settle = async () => {
 const told = () => page.dispatchEvent(Object.assign(new Event('storage'), { key: main.STORAGE_KEY }))
 test('a pull another window’s push overtook keeps the lock that push landed', async () => {
   expect(main.protection).not.toBe(second.protection)
-  await main.pulled('token', 'u1', PAIRS)
+  await main.pulled('token' as never, 'u1', PAIRS)
   await settle()
   server.holdGet = true
-  const pulling = main.pulled('token', 'u1', PAIRS)
+  const pulling = main.pulled('token' as never, 'u1', PAIRS)
   await settle()
   second.protection.set(ROOT, DIARY, 'password')
   told()

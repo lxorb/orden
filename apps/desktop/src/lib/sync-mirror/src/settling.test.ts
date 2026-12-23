@@ -19,7 +19,7 @@ const world = vi.hoisted((): World => ({
 }))
 vi.mock('../../accounts/src/account.svelte', () => ({
   account: {
-    accountToken: 'token',
+    me: { stands: () => true },
     user: { id: 'me' },
     spaces: [{ id: 's1', name: 'Plans', role: 'owner' }],
     settled: () => (world.settled += 1),

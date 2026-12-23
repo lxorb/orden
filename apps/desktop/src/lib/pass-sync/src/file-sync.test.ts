@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { SignIn } from '../../accounts/src/api'
 import { BYTES_WITHIN, LATE } from '../../platform/src/timing'
+import { Left } from '../../ui-kit/src/api'
 import { FileRefused, fileApi, type FileApi } from './file-api'
 import { waitingFiles, type FileWaiting } from './file-queue'
 import { pushedFiles, type WorldFiles } from './file-sync'
@@ -10,6 +12,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 const BYTES = new Uint8Array([1, 2, 3])
+const ME: Parameters<typeof fileApi>[1] = { ask: (question) => question('t') }
 function worldWith(waiting: FileWaiting[], put: FileApi['put']) {
   const kept = new Map<string, unknown>([['files-waiting', waiting]])
   const sent: string[] = []
@@ -61,7 +64,7 @@ describe('an attachment the account will not take now', () => {
   })
   test.each([403, 413])('that something in the way answers %i for stays queued', async (status) => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('<html>blocked</html>', { status })))
-    const real = fileApi('https://orden.so', 't')
+    const real = fileApi('https://orden.so', ME)
     const { world, rows } = worldWith([waiting('a')], (...args) => real.put(...args))
     await expect(pushedFiles(world)).resolves.toBe('stuck')
     expect(await waitingFiles(rows)).toEqual([waiting('a')])
@@ -70,7 +73,7 @@ describe('an attachment the account will not take now', () => {
     vi.stubGlobal('fetch', () =>
       Promise.resolve(Response.json({ error: 'your role in this vault does not allow that' }, { status: 403 })),
     )
-    const real = fileApi('https://orden.so', 't')
+    const real = fileApi('https://orden.so', ME)
     const { world, rows } = worldWith([waiting('a')], (...args) => real.put(...args))
     await expect(pushedFiles(world)).resolves.toBe('sent')
     expect(await waitingFiles(rows)).toEqual([])
@@ -79,6 +82,16 @@ describe('an attachment the account will not take now', () => {
     const { world } = worldWith([waiting('a')], () => Promise.reject(new RangeError('broken')))
     await expect(pushedFiles(world)).rejects.toThrow(RangeError)
   })
+})
+test('a file part still arriving when the next person signs in is not handed over', async () => {
+  let current = 'ada'
+  const answer = new Response()
+  answer.arrayBuffer = () => {
+    current = 'bo'
+    return Promise.resolve(new Uint8Array(BYTES).buffer)
+  }
+  const ada = fileApi('https://orden.so', new SignIn('ada', () => current), () => Promise.resolve(answer))
+  await expect(ada.get('v', 'i', 'f', 0)).rejects.toBeInstanceOf(Left)
 })
 describe('a file part sent to the account', () => {
   test('that never finishes is given up, as a network that is not there', async () => {
@@ -90,7 +103,7 @@ describe('a file part sent to the account', () => {
           init.signal?.addEventListener('abort', () => refuse(new DOMException('aborted', 'AbortError')))
         }),
     )
-    const asked = fileApi('https://orden.so', 't').put('v', 'i', 'f', 0, 1, new Uint8Array(BYTES))
+    const asked = fileApi('https://orden.so', ME).put('v', 'i', 'f', 0, 1, new Uint8Array(BYTES))
     const failed = expect(asked).rejects.toThrow(new TypeError(LATE))
     await vi.advanceTimersByTimeAsync(BYTES_WITHIN + 1)
     await failed

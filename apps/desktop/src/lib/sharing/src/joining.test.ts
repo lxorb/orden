@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { comesBack, goesAway } from '../../../../test/away'
 import { elapse } from '../../../../test/effects/settle'
+import type { SignIn } from '../../accounts/src/api'
 
 interface World {
   about: {
@@ -55,6 +56,7 @@ const world = vi.hoisted((): World => ({
 }))
 vi.mock('../../accounts/src/client', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../accounts/src/client')>()
+  const said = original.through((token) => Promise.resolve(token))
   return {
     ...original,
     api: {
@@ -70,8 +72,8 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
                     error: 'that link has expired',
                   }),
                 ),
-      join: async (key: string, options: Record<string, unknown> = {}) => {
-        world.asked.push({ key, options })
+      join: async (key: string, options: Record<string, unknown> & { token?: SignIn } = {}) => {
+        world.asked.push({ key, options: options.token ? { ...options, token: await said(options.token) } : options })
         if (world.gate) await world.gate
         if (world.unreachable) return Promise.reject(new Error('the network is not there'))
         if (world.blocked) {
@@ -86,8 +88,8 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
         }
         return Promise.resolve(world.through)
       },
-      withdraw: (key: string, token?: string) => {
-        world.withdrawn.push({ key, token })
+      withdraw: async (key: string, token: SignIn) => {
+        world.withdrawn.push({ key, token: await said(token) })
         if (world.withdrawFails === 'network') return Promise.reject(new Error('offline'))
         if (world.withdrawFails) {
           const error = 'that link has expired'

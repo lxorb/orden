@@ -27,7 +27,7 @@ vi.mock('../../sharing/src/api', () => ({
   canWriteIn: () => writable,
 }))
 vi.mock('../../accounts/src/api', () => ({
-  account: { accountToken: 'token' },
+  account: { me: 'token' },
   api: {
     tellNoteActivity: (_token: string, id: string, kind: string) => {
       sent.push({ id, kind })

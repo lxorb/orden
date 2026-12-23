@@ -1,4 +1,4 @@
-import { account, request } from '../../accounts/src/api'
+import { account, request, type SignIn } from '../../accounts/src/api'
 import { answer, frameWord, isRecord, keepJson, method, stored } from '../../platform/src/api'
 import { type Kept, registrar } from './registrar'
 
@@ -12,7 +12,7 @@ function keptHere(): Kept | null {
 export function watchPush(app: string): () => void {
   const read = method('pushToken')
   if (!read) return () => undefined
-  let session: string | null = null
+  let session: SignIn | null = null
   const { settle } = registrar({
     app,
     token: async () => {
@@ -40,7 +40,7 @@ export function watchPush(app: string): () => void {
   window.addEventListener('online', online)
   const stop = $effect.root(() => {
     $effect(() => {
-      session = account.accountToken
+      session = account.me
       void settle()
     })
   })

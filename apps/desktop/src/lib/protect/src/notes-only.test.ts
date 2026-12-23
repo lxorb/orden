@@ -26,7 +26,7 @@ const server = vi.hoisted((): Server => ({
   trees: {},
 }))
 vi.mock('../../accounts/src/api', () => ({
-  account: { token: 'token', user: { id: 'u1' } },
+  account: { signIn: 'token', user: { id: 'u1' } },
   request: (_path: string, options: { method?: string; body?: unknown } = {}) => {
     if (options.method !== 'PUT') return Promise.resolve({ password: null, spaces: server.stored })
     server.puts++
@@ -102,7 +102,7 @@ beforeEach(async () => {
   server.offline = false
   server.puts = 0
   server.remote = 's1'
-  await pulled('token', 'u1', [{ root: ROOT, spaceId: 's1' }])
+  await pulled('token' as never, 'u1', [{ root: ROOT, spaceId: 's1' }])
   await settle()
 })
 const DIARY = ['Diary/monday.md', 'Diary/Trips/lisbon.pages', 'Diary/board.canvas', 'Diary/scan.pdf']

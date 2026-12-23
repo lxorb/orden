@@ -7,34 +7,29 @@
   import { localDate } from '../../platform/src/api'
 
   let sessions = $state.raw<RemoteSession[]>([])
-  const still = (token: string) => account.accountToken === token
   async function look() {
-    const token = account.accountToken
-    if (!token) return
-    const listed = await api.sessions(token).then(
-      (one) => one.sessions,
-      () => null,
+    if (!account.me) return
+    await api.sessions(account.me).then(
+      (one) => (sessions = one.sessions),
+      () => undefined,
     )
-    if (listed && still(token)) sessions = listed
   }
   $effect(() => {
-    if (!account.accountToken) return
+    if (!account.me) return
     untrack(() => {
       sessions = []
     })
     void look()
   })
   async function end(session: RemoteSession) {
-    const token = account.accountToken
-    if (!token) return
-    await api.endSession(token, session.id).catch(() => undefined)
-    if (still(token)) await look()
+    if (!account.me) return
+    await api.endSession(account.me, session.id).catch(() => undefined)
+    await look()
   }
   async function endOthers() {
-    const token = account.accountToken
-    if (!token) return
-    await api.endOtherSessions(token).catch(() => undefined)
-    if (still(token)) await look()
+    if (!account.me) return
+    await api.endOtherSessions(account.me).catch(() => undefined)
+    await look()
   }
   const when = (stamp: number | null) =>
     stamp === null ? 'Never' : localDate(stamp, { dateStyle: 'short', timeStyle: 'short' })

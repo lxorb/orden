@@ -5,16 +5,15 @@ import { rootedAt, stored } from '../../platform/src/api'
 import { MIRRORS_KEY, savedRecord } from './mirror'
 
 export async function settleLocalNotes(): Promise<void> {
+  const { me, user } = account
   try {
-    const token = account.accountToken
-    const user = account.user
-    if (!token || !user) return
+    if (!me || !user) return
     const { apartName, asksOnReturn, baseFor } = await import('./returning')
     const base = baseFor(savedRecord(stored(MIRRORS_KEY)), user.id)
     if (base === 'mine') return
     const { meeting } = await import('./meeting')
-    const met = await meeting(token, workspaceView().spaces, account.spaces)
-    if (!asksOnReturn(base, met.length > 0)) return
+    const met = await meeting(me, workspaceView().spaces, account.spaces)
+    if (!me.stands() || !asksOnReturn(base, met.length > 0)) return
     const answer = await prompt.choose({
       title: 'This device already has notes.',
       options: [
@@ -22,7 +21,7 @@ export async function settleLocalNotes(): Promise<void> {
         { id: 'apart', label: 'Keep separate' },
       ],
     })
-    if (answer === 'merge') return
+    if (answer === 'merge' || !me.stands()) return
     const taken = new Set([...workspaceView().spaces.map((one) => one.name), ...account.spaces.map((one) => one.name)])
     for (const space of met) {
       const id = rootedAt(workspaceView().spaces, space.root)?.id
@@ -32,6 +31,6 @@ export async function settleLocalNotes(): Promise<void> {
       await workspaceView().renameSpace(id, name)
     }
   } finally {
-    account.settled()
+    if (me?.stands() ?? true) account.settled()
   }
 }

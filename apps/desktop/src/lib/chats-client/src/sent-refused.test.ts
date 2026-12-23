@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 
 const answer = vi.hoisted(() => ({ refusal: new Error('not yet') }))
-vi.mock('../../accounts/src/account.svelte', () => ({ account: { token: 'session' } }))
+vi.mock('../../accounts/src/account.svelte', () => ({ account: { signIn: 'session' } }))
 vi.mock('../../accounts/src/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../accounts/src/client')>()),
   request: () => Promise.reject(answer.refusal),

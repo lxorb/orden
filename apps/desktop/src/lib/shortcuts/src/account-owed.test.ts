@@ -19,7 +19,7 @@ vi.mock('../../accounts/src/account.svelte', async (importOriginal) => ({
     get noAccountForSure() {
       return world.token === null
     },
-    get accountToken() {
+    get me() {
       return world.user ? 'token' : null
     },
     forgetWithSession: (clear: () => void) => void world.leaving.push(clear),

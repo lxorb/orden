@@ -21,9 +21,9 @@ function state(path: string | null | undefined): PageState {
   return workspace.itemMeta.valueOf(path, LOCKED_KEY) === 'true' ? 'locked' : null
 }
 function told(path: string, kind: 'locked' | 'unlocked') {
-  const token = account.accountToken
+  const { me } = account
   const id = sync.tracked(path)?.id
-  if (token && id) void api.tellNoteActivity(token, id, kind).catch(() => undefined)
+  if (me && id) void api.tellNoteActivity(me, id, kind).catch(() => undefined)
 }
 async function unlock(path: string, how: { ask?: boolean } = {}): Promise<boolean> {
   const now = state(path)

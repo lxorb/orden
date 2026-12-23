@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { Me } from '../../accounts/test/fakes'
 
 function memoryStorage(): Storage {
   const store = new Map<string, string>()
@@ -43,11 +44,12 @@ const server = vi.hoisted(() => {
 vi.mock('../../accounts/src/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../accounts/src/client')>()),
   api: {
-    saveSettings: async (token: string, patch: Record<string, unknown>) => {
-      if (server.offline) throw new Error('offline')
-      server.settings[token] = { ...server.settings[token], ...patch }
-      return { settings: server.settings[token] }
-    },
+    saveSettings: (me: Me, patch: Record<string, unknown>) =>
+      me.ask(async (token) => {
+        if (server.offline) throw new Error('offline')
+        server.settings[token] = { ...server.settings[token], ...patch }
+        return { settings: server.settings[token] }
+      }),
     signOut: async () => undefined,
   },
 }))

@@ -2173,7 +2173,7 @@ class Workspace {
       unawaited(links.build(root))
       void startup.turn('index').then(() =>
         Promise.all([import('./setext'), import('./titles-moved')]).then(async ([{ dropSetext }, { moveTitles }]) => {
-          const signedIn = () => !!account.token
+          const signedIn = () => !!account.signIn
           await dropSetext(this, root, signedIn).catch((error: unknown) => {
             log('error', `setext headings in ${root} not rewritten - ${String(error)}`)
           })
@@ -2183,7 +2183,7 @@ class Workspace {
         }, unfetched),
       )
       void Promise.all([import('./own-keys-moved'), account.looked]).then(
-        ([{ moveOwnKeysSoon }]) => moveOwnKeysSoon(root, this, !!account.token),
+        ([{ moveOwnKeysSoon }]) => moveOwnKeysSoon(root, this, !!account.signIn),
         unfetched,
       )
       if (protection.any) void account.looked.then(() => notesOnly(root), unfetched)
@@ -2202,7 +2202,7 @@ class Workspace {
     if (root === undefined || !tree || !samePath(tree.path, root)) return
     const mode = this.sorting.formerOf(root)
     if (mode === 'manual' || mode === 'name') return
-    if (!heard && account.token && syncStore()?.remoteIdFor(root)) return
+    if (!heard && account.signIn && syncStore()?.remoteIdFor(root)) return
     const { formerNames } = await formerOrder()
     if (this.tree !== tree) return
     const keep = (folder: Entry) => {

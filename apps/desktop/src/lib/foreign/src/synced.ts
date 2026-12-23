@@ -1,6 +1,6 @@
 import { syncStore } from '@orden/contracts'
 import { inForeignCopy } from '@orden/sync-core'
-import { account, api, fromServer } from '../../accounts/src/api'
+import { account, api, fromServer, type SignIn } from '../../accounts/src/api'
 import { log, stored } from '../../platform/src/api'
 import { MIRRORS_KEY, type Mirror, savedRecord } from '../../sync-mirror/src/api'
 import type { Engine, ForeignCopies } from '../../sync-client/src/api'
@@ -30,16 +30,16 @@ function fromMirrors(): Synced {
   return {
     count: ids.length,
     remove: async () => {
-      const token = account.accountToken
-      if (!token) return
-      for (const id of ids) await deleted(token, id)
+      const { me } = account
+      if (!me) return
+      for (const id of ids) await deleted(me, id)
       syncStore()?.nudge()
     },
   }
 }
-async function deleted(token: string, id: string) {
+async function deleted(me: SignIn, id: string) {
   try {
-    await api.deleteNote(token, id, 'person')
+    await api.deleteNote(me, id, 'person')
   } catch (error) {
     if (fromServer(error) && (error.status === 403 || error.status === 404)) return
     log('warn', `sync: a conflict copy ${id} stayed on the account - ${String(error)}`)

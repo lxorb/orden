@@ -1,14 +1,17 @@
 import { describe, expect, test, vi } from 'vitest'
+import type { AccountDouble, Me } from '../test/fakes'
 
 const server = vi.hoisted(() => ({
   held: [] as (() => void)[],
-  account: { accountToken: 'first' },
+  account: null as AccountDouble | null,
 }))
-vi.mock('./account.svelte', () => ({ account: server.account }))
-vi.mock('./client', () => ({
+vi.mock('./account.svelte', async () => ({
+  account: (server.account = (await import('../test/fakes')).accountDouble()),
+}))
+vi.mock('./client', async (original) => ({
+  ...(await original<object>()),
   api: {
-    usage: () =>
-      new Promise<{ used: number; limit: number }>((done) => server.held.push(() => done({ used: 95, limit: 100 }))),
+    usage: (me: Me) => me.ask(() => new Promise((done) => server.held.push(() => done({ used: 95, limit: 100 })))),
   },
 }))
 const { NEARLY_FULL, readableSize, usage } = await import('./usage.svelte')
@@ -44,7 +47,7 @@ describe('the warning threshold', () => {
 describe('the numbers of one account', () => {
   test('are dropped when they arrive after another account signed in', async () => {
     const asking = usage.refresh()
-    server.account.accountToken = 'second'
+    server.account?.signInAs('b')
     usage.reset()
     for (const one of server.held) one()
     await asking

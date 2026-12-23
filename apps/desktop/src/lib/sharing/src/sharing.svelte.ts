@@ -11,6 +11,7 @@ import {
   type SharedTree,
   type SharedTreeNote,
   type Sharing,
+  type SignIn,
   type SpaceRole,
   account,
 } from '../../accounts/src/api'
@@ -245,10 +246,10 @@ export function canTrustAgain(space: WorkspaceSpace): boolean {
   return (listed.onceSharedItems ?? []).length > 0 || (held?.onceItems ?? []).length > 0
 }
 export async function trustAgain(space: WorkspaceSpace): Promise<void> {
-  const token = account.accountToken
+  const { me } = account
   const id = remoteIdFor(space.root)
-  if (!token || !id || !canTrustAgain(space)) return
-  await api.trustSpace(token, id)
+  if (!me || !id || !canTrustAgain(space)) return
+  await api.trustSpace(me, id)
   const listed = account.spaces.find((one) => one.id === id)
   if (listed) Object.assign(listed, { onceShared: false, onceSharedItems: [] })
   const roles = keptRoles()
@@ -287,7 +288,7 @@ interface Someone {
   guest?: string | null
 }
 interface Asking {
-  token: string
+  me: SignIn
   id: string
   item: string
 }
@@ -366,7 +367,7 @@ class Share {
     this.role = 'write'
     this.working = null
     this.open = open
-    await this.run((asking) => api.sharing(asking.token, asking.id, asking.item), 'sheet')
+    await this.run((asking) => api.sharing(asking.me, asking.id, asking.item), 'sheet')
   }
   close() {
     this.open = false
@@ -393,11 +394,7 @@ class Share {
       const address = left[0] ?? ''
       const role = this.item && this.role === 'admin' ? 'write' : this.role
       if (
-        !(await this.change(
-          (asking) => api.invite(asking.token, asking.id, address, role, asking.item),
-          'invite',
-          false,
-        ))
+        !(await this.change((asking) => api.invite(asking.me, asking.id, address, role, asking.item), 'invite', false))
       ) {
         break
       }
@@ -408,56 +405,54 @@ class Share {
   resend(person: Someone & { role: GivenRole; admin?: boolean }) {
     const role = person.admin ? 'admin' : person.role
     return this.change(
-      (asking) => api.invite(asking.token, asking.id, person.email ?? '', role, asking.item),
+      (asking) => api.invite(asking.me, asking.id, person.email ?? '', role, asking.item),
       whoIs(person),
     )
   }
   setRole(person: Someone, role: MemberRole) {
     if (role === 'admin' && (person.guest || this.item)) return Promise.resolve(false)
     return this.change(
-      ({ token, id, item }) =>
+      ({ me, id, item }) =>
         person.guest && role !== 'admin'
-          ? api.setGuestRole(token, id, person.guest, role, item)
-          : api.setMemberRole(token, id, person.email ?? '', role, item),
+          ? api.setGuestRole(me, id, person.guest, role, item)
+          : api.setMemberRole(me, id, person.email ?? '', role, item),
       whoIs(person),
     )
   }
   remove(person: Someone) {
     return this.change(
-      ({ token, id, item }) =>
-        person.guest
-          ? api.removeGuest(token, id, person.guest, item)
-          : api.removeMember(token, id, person.email ?? '', item),
+      ({ me, id, item }) =>
+        person.guest ? api.removeGuest(me, id, person.guest, item) : api.removeMember(me, id, person.email ?? '', item),
       whoIs(person),
     )
   }
   setLink(role: GivenRole, mode: 'open' | 'approval') {
-    return this.change(({ token, id, item }) => api.setShareLink(token, id, role, mode, item), 'link')
+    return this.change(({ me, id, item }) => api.setShareLink(me, id, role, mode, item), 'link')
   }
   revoke() {
-    return this.change(({ token, id, item }) => api.revokeShareLink(token, id, item), 'link')
+    return this.change(({ me, id, item }) => api.revokeShareLink(me, id, item), 'link')
   }
   reset(role: GivenRole, mode: 'open' | 'approval') {
-    return this.change(async ({ token, id, item }) => {
-      await api.revokeShareLink(token, id, item)
-      return api.setShareLink(token, id, role, mode, item)
+    return this.change(async ({ me, id, item }) => {
+      await api.revokeShareLink(me, id, item)
+      return api.setShareLink(me, id, role, mode, item)
     }, 'link')
   }
   accept(person: Someone) {
     return this.change(
-      ({ token, id, item }) =>
+      ({ me, id, item }) =>
         person.guest
-          ? api.acceptGuest(token, id, person.guest, item)
-          : api.acceptRequest(token, id, person.email ?? '', item),
+          ? api.acceptGuest(me, id, person.guest, item)
+          : api.acceptRequest(me, id, person.email ?? '', item),
       whoIs(person),
     )
   }
   decline(person: Someone) {
     return this.change(
-      ({ token, id, item }) =>
+      ({ me, id, item }) =>
         person.guest
-          ? api.removeGuest(token, id, person.guest, item)
-          : api.declineRequest(token, id, person.email ?? '', item),
+          ? api.removeGuest(me, id, person.guest, item)
+          : api.declineRequest(me, id, person.email ?? '', item),
       whoIs(person),
     )
   }
@@ -470,11 +465,11 @@ class Share {
     return untrack(() => this.running(work, about, goneIsDone))
   }
   private async running(work: (asking: Asking) => Promise<Sharing>, about: string, goneIsDone: boolean) {
-    const token = account.accountToken
+    const { me } = account
     const id = this.spaceId
-    if (!token || !id) return false
+    if (!me || !id) return false
     if (this.working !== null) return false
-    const asking: Asking = { token, id, item: this.item?.id ?? '' }
+    const asking: Asking = { me, id, item: this.item?.id ?? '' }
     const sheet = this.sheet
     this.working = about
     this.error = null
@@ -495,7 +490,7 @@ class Share {
   }
   private async reread(asking: Asking, sheet: number): Promise<boolean> {
     try {
-      return this.landed(sheet, await api.sharing(asking.token, asking.id, asking.item))
+      return this.landed(sheet, await api.sharing(asking.me, asking.id, asking.item))
     } catch {
       return false
     }
@@ -544,10 +539,9 @@ export async function mayLeaveShared(paths: readonly string[], intoFolder: strin
     const after = coveringRoots(joinPath(intoFolder, nameOf(path)), before)
     const lost = roots.find((one) => before.includes(one.root) && !after.includes(one.root) && one.root !== path)
     if (!lost) continue
-    const token = account.accountToken
-    const people = token
+    const people = account.me
       ? await api
-          .sharing(token, lost.space, lost.id)
+          .sharing(account.me, lost.space, lost.id)
           .then((who) => who.members.length + (who.link?.mode === 'open' ? 1 : 0))
           .catch(() => 0)
       : 0
@@ -639,10 +633,9 @@ class SharedWithYou {
     const held = this.pictures.get(key)
     if (held !== undefined) return held
     this.pictures.set(key, null)
-    const token = account.token
-    if (token) {
+    if (account.signIn) {
       void api
-        .sharedFile(token, fromId, src, plain)
+        .sharedFile(account.signIn, fromId, src, plain)
         .then((bytes) => {
           this.pictures.set(key, URL.createObjectURL(new Blob([bytes], { type: typeOf(src) })))
           picturesMoved()
@@ -652,17 +645,16 @@ class SharedWithYou {
     return null
   }
   async handOut(fromId: string, src: string, keep: Keep): Promise<boolean> {
-    const token = account.token
-    if (!token) return false
-    const bytes = await api.sharedFile(token, fromId, src, true).catch(() => null)
+    if (!account.signIn) return false
+    const bytes = await api.sharedFile(account.signIn, fromId, src, true).catch(() => null)
     if (!bytes) return false
     const name = nameOf(src) || 'file'
     await keep(name, bytes, typeOf(name))
     return true
   }
   private looking = new Map<string, Promise<SharedTree | null>>()
-  private ask(id: string, token: string): Promise<SharedTree | null> {
-    const asked = api.sharedTree(token, id).catch(() => null)
+  private ask(id: string, signIn: SignIn): Promise<SharedTree | null> {
+    const asked = api.sharedTree(signIn, id).catch(() => null)
     this.looking.set(id, asked)
     void asked.then((tree) => {
       if (this.looking.get(id) !== asked) return
@@ -671,9 +663,9 @@ class SharedWithYou {
     })
     return asked
   }
-  private async lookTrees(items: readonly SharedItem[], token: string) {
+  private async lookTrees(items: readonly SharedItem[], signIn: SignIn) {
     const listed = this.listed
-    const found = await Promise.all(items.map(async (item) => [item.id, await this.ask(item.id, token)] as const))
+    const found = await Promise.all(items.map(async (item) => [item.id, await this.ask(item.id, signIn)] as const))
     if (listed !== this.listed) return
     const trees: Record<string, SharedTree> = {}
     for (const [id, tree] of found) if (tree) trees[id] = tree
@@ -681,17 +673,17 @@ class SharedWithYou {
   }
   async treeOf(item: SharedItem): Promise<SharedTree | null> {
     const held = this.trees[item.id]
-    const token = account.token
-    if (held || !token) return held ?? null
-    if (!this.looking.has(item.id)) unawaited(this.ask(item.id, token))
+    const { signIn } = account
+    if (held || !signIn) return held ?? null
+    if (!this.looking.has(item.id)) unawaited(this.ask(item.id, signIn))
     while (this.looking.has(item.id) && !this.trees[item.id]) await this.looking.get(item.id)
     return this.trees[item.id] ?? null
   }
   async openBelow(item: SharedItem, note: SharedTreeNote, keep?: Keep) {
-    const token = account.token
-    if (!token || this.opening) return
+    const { signIn } = account
+    if (!signIn || this.opening) return
     if (note.kind === 'file') {
-      if (keep && !(await this.handOut(item.id, note.path, keep))) sayNotice('No access')
+      if (keep && !(await this.handOut(item.id, note.path, keep)) && signIn.stands()) sayNotice('No access')
       return
     }
     const shown = { ...item, id: note.id, path: note.path, name: note.title }
@@ -701,7 +693,7 @@ class SharedWithYou {
     }
     this.opening = note.id
     try {
-      const { content } = await api.readNote(token, note.id)
+      const { content } = await api.readNote(signIn, note.id)
       workspaceView().openShared(shown, content)
     } catch {
       await this.load()
@@ -727,18 +719,18 @@ class SharedWithYou {
     return out
   }
   async load() {
-    const token = account.token
-    if (!token) {
+    const { signIn } = account
+    if (!signIn) {
       this.forget()
       return
     }
     const listed = this.listed
     try {
-      const { shared } = await api.shared(token)
+      const { shared } = await api.shared(signIn)
       if (listed !== this.listed) return
       const before = new Set(this.items.map((one) => one.id))
       this.items = shared
-      void this.lookTrees(shared, token)
+      void this.lookTrees(shared, signIn)
       const now = new Set(shared.map((one) => one.id))
       for (const id of before) if (!now.has(id)) workspaceView().closeShared(id)
       if (shared.length) this.keepAsking()
@@ -764,15 +756,15 @@ class SharedWithYou {
     this.asking ??= everyInFront(() => void this.load(), ASK_EVERY)
   }
   async open(item: SharedItem) {
-    const token = account.token
-    if (!token || this.opening) return
+    const { signIn } = account
+    if (!signIn || this.opening) return
     if (workspaceView().showingShared(item.id)) {
       workspaceView().openShared(item, '')
       return
     }
     this.opening = item.id
     try {
-      const { content } = await api.readNote(token, item.id)
+      const { content } = await api.readNote(signIn, item.id)
       workspaceView().openShared(item, content)
     } catch {
       await this.load()
@@ -781,13 +773,13 @@ class SharedWithYou {
     }
   }
   async leave(item: SharedItem) {
-    const token = account.token
-    if (!token) return
+    const { signIn } = account
+    if (!signIn) return
     this.listed += 1
     this.items = this.items.filter((one) => one.id !== item.id)
     workspaceView().closeShared(item.id)
     try {
-      await api.leaveShared(token, item.id)
+      await api.leaveShared(signIn, item.id)
     } catch {
       await this.load()
     }

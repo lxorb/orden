@@ -151,7 +151,7 @@ describe('every setting', () => {
       expect(first[name]).toEqual(to)
       const written = stored()
       expect(written[name]).toEqual(to)
-      await first.adopt('token')
+      await first.adopt('token' as never)
       expect(said.sent).toEqual(account ? [{ [name]: to }] : [])
       expect(await during(started)).toEqual(expect.arrayContaining(wears))
       expect((await started())[name]).toEqual(to)
@@ -165,7 +165,7 @@ describe('every setting', () => {
       localStorage.clear()
       const third = await started()
       said.account = { [name]: to }
-      expect(await during(() => third.adopt('token'))).toEqual(account ? [...wears, ...views].sort() : [])
+      expect(await during(() => third.adopt('token' as never))).toEqual(account ? [...wears, ...views].sort() : [])
       expect(stored()[name]).toEqual(account ? to : undefined)
     },
   )

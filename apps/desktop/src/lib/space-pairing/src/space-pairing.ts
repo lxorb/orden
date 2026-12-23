@@ -52,9 +52,10 @@ async function removed(root: string): Promise<boolean> {
   return !held()
 }
 async function pairOnce(token: string, pairing: SyncPairing, made: string[]): Promise<void> {
+  const { me } = account
+  const who = account.user?.id ?? null
   await workspace.spacesKnown()
   const seeded = seedSpaceRoot()
-  const who = account.user?.id ?? null
   const theirs = (root: string) => leftByAnother(root, who)
   if (!isNative && workspace.spaces.some((space) => theirs(space.root))) {
     await workspace.loadSpaces()
@@ -130,7 +131,6 @@ async function pairOnce(token: string, pairing: SyncPairing, made: string[]): Pr
       paired().filter((one) => !theirs(one.root)),
     )
   }
-  const accountId = account.user?.id ?? null
   const holding = holder()
   for (const remote of account.spaces) {
     const pair = paired().find((one) => one.spaceId === remote.id)
@@ -153,10 +153,10 @@ async function pairOnce(token: string, pairing: SyncPairing, made: string[]): Pr
       workspace.bookmarks.said(root, landed, merged)
     }
   }
-  if (accountId !== null) {
+  if (me && who) {
     const pairs = paired()
     void import('../../protect/src/api').then(
-      (one) => one.pulled(token, accountId, pairs),
+      (one) => one.pulled(me, who, pairs),
       () => undefined,
     )
   }

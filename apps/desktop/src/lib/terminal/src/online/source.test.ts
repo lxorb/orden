@@ -32,7 +32,7 @@ const seen = vi.hoisted(
 )
 vi.mock('../../../accounts/src/account.svelte', () => ({
   account: {
-    accountToken: 'token',
+    me: 'token',
     forgetWithSession: (clear: () => void) => void seen.forgets.push(clear),
     holdsNoAccount: () => undefined,
   },

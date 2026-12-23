@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import '../src/view/host-here'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
-import { type AccountDouble, userCalled } from '../../accounts/test/fakes'
+import { type AccountDouble, type Me, userCalled } from '../../accounts/test/fakes'
 import { headingAbove, sentWords } from '../src/sent-words'
 import { levelWord } from '../src/level-words'
 import { recordVoice } from '../src/voice'
@@ -20,11 +20,12 @@ const server = vi.hoisted(() => {
 vi.mock('../../accounts/src/client', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   api: {
-    saveSettings: (token: string, patch: Record<string, unknown>) => {
-      if (server.offline) return Promise.reject(new Error('offline'))
-      server.settings[token] = { ...server.settings[token], ...patch }
-      return Promise.resolve({ settings: server.settings[token] })
-    },
+    saveSettings: (me: Me, patch: Record<string, unknown>) =>
+      me.ask((token) => {
+        if (server.offline) return Promise.reject(new Error('offline'))
+        server.settings[token] = { ...server.settings[token], ...patch }
+        return Promise.resolve({ settings: server.settings[token] })
+      }),
   },
 }))
 vi.mock('../../gates/src/api', () => ({ chatsIn: () => true, chatsOn: () => true }))

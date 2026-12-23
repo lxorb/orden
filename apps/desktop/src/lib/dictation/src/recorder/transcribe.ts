@@ -12,7 +12,6 @@ import {
   transcriberNow,
   troubleIn,
 } from '../../../ai-providers/src/api'
-import { message } from '../../../ui-kit/src/api'
 import { mono, pieces, RATE, resampled, wavOf } from './wav'
 
 const FILE_SECONDS = 60
@@ -104,8 +103,8 @@ export interface Hearing {
 }
 export async function heardPiece(wav: Uint8Array<ArrayBuffer>, hearing: Hearing = {}): Promise<Words> {
   const provider = !__AI__ || hearing.road === 'account' ? null : transcriberNow()
-  const token = account.accountToken
-  if (!provider && (!token || hearing.road === 'provider')) {
+  const { me } = account
+  if (!provider && (!me || hearing.road === 'provider')) {
     throw new Error(
       __AI__ ? 'Add an AI provider or sign in to turn speech into words.' : 'Sign in to turn speech into words.',
     )
@@ -113,18 +112,16 @@ export async function heardPiece(wav: Uint8Array<ArrayBuffer>, hearing: Hearing 
   const prompt = hearing.prompt ?? ''
   const tries = hearing.tries ?? TRIES
   const signed = __AI__ && provider ? await signedIn(provider) : null
-  let trouble: unknown = null
-  for (let round = 1; round <= tries; round++) {
+  for (let round = 1; ; round++) {
     try {
       if (__AI__ && provider && signed) return await heardByProvider(provider, signed, wav, prompt)
-      const said = await api.askPiece(token ?? '', wav, prompt)
+      const said = await api.askPiece(me ?? '', wav, prompt)
       return { text: said.said ?? '', language: said.language }
     } catch (error) {
-      trouble = error
-      if (round < tries) await waited(roomDelay(round))
+      if (round >= tries) throw error
+      await waited(roomDelay(round))
     }
   }
-  throw new Error(message(trouble, 'That recording could not be turned into words.'))
 }
 export async function wordsInFile(bytes: ArrayBuffer): Promise<Words> {
   if (bytes.byteLength > MOST_DECODED) {

@@ -32,8 +32,8 @@
   let wide = $state(0)
   const today = $derived(dayIn(world.now()))
   const beside = $derived(wide >= WIDE)
-  const signed = $derived(account.token !== null && account.guest === null)
-  let asking = $state(account.token === null || account.guest !== null)
+  const signed = $derived(account.signIn !== null && account.guest === null)
+  let asking = $state(account.signIn === null || account.guest !== null)
   const open = $derived(nav.open === null ? null : todos.todo(nav.open))
   const page = $derived(pageOf(nav, beside))
   const filtered = $derived(shown.filter.label !== null || shown.showDone || shown.travelled !== null)
@@ -71,7 +71,7 @@
   })
   $effect(() => (signed ? followHanded(host) : undefined))
   $effect(() => (signed ? followPresses(host) : undefined))
-  $effect(() => (signed && account.accountToken ? followReminders(reminders) : undefined))
+  $effect(() => (signed && account.me ? followReminders(reminders) : undefined))
   $effect(() =>
     signed && todos.openedFor !== undefined
       ? watchPhone(

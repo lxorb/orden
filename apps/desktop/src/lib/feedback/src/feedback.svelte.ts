@@ -50,7 +50,7 @@ class Feedback {
   received = $state.raw<{ url: string | null } | null>(null)
   past = $state.raw<Past[]>([])
   get signedIn(): boolean {
-    return !!account.token
+    return !!account.signIn
   }
   show() {
     this.received = null
@@ -70,7 +70,7 @@ class Feedback {
     }
     const kept = await request<Kept>('/v1/feedback', {
       body,
-      ...(account.token ? { token: account.token } : {}),
+      ...(account.signIn ? { token: account.signIn } : {}),
     })
     if (kept.ok !== true) throw new Error('the service did not say it kept the report')
     const url = typeof kept.url === 'string' ? kept.url : null

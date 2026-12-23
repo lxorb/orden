@@ -139,7 +139,7 @@ SIGNED_IN = """
   app.account.token = 'a-drive-session'
   app.account.user = { id: 'drive', email: 'drive@example.com', name: 'Drive' }
   app.account.settling = false
-  return !!app.account.accountToken
+  return !!app.account.me
 }
 """
 MEASURE = """

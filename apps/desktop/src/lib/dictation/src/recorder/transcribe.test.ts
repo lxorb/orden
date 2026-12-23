@@ -13,7 +13,8 @@ vi.mock('../../../ai-providers/src/api', async (original) => {
 })
 const askedAccount: number[] = []
 const likedAccount: string[] = []
-vi.mock('../../../accounts/src/client', () => ({
+vi.mock('../../../accounts/src/client', async (original) => ({
+  ...(await original<object>()),
   api: {
     askPiece: (_token: string, wav: Uint8Array, like = '') => {
       askedAccount.push(wav.byteLength)

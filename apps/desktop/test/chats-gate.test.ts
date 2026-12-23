@@ -42,7 +42,7 @@ beforeEach(() => {
   view.activeRoot = '/spaces/Team'
   account.spaces = [space('s_team', false), space('s_home')]
   account.listed = true
-  Object.defineProperty(account, 'accountToken', { get: () => 'token', configurable: true })
+  Object.defineProperty(account, 'me', { get: () => 'token', configurable: true })
 })
 const labels = (pane: { groups: { fields: unknown[] }[] }): string[] =>
   pane.groups.flatMap((group) => group.fields).map((one) => (one as { label?: string }).label ?? '')

@@ -52,7 +52,7 @@ SIGNED_IN = """
   app.account.token = 'a-drive-session'
   app.account.user = { id: 'drive', email: 'drive@example.com', name: 'Drive' }
   app.account.settling = false
-  return !!app.account.accountToken
+  return !!app.account.me
 }
 """
 PLAYERS = """
@@ -287,7 +287,7 @@ def byok(browser: Browser) -> None:
     say(f"the provider is set up: {json.dumps(made)}")
     if not made["transcriber"]:
         wrong("a compatible provider is not read as a transcriber")
-    if page.evaluate("() => !!window.ordenApp.account.accountToken"):
+    if page.evaluate("() => !!window.ordenApp.account.me"):
         wrong("this check is about having no account, and there is one")
     page.click(".cm-content")
     page.keyboard.press("Control+End")

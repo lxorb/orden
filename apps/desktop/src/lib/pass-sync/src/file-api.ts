@@ -1,4 +1,6 @@
+import type { SignIn } from '../../accounts/src/api'
 import { BYTES_WITHIN, fetchInTime } from '../../platform/src/api'
+
 export type FileFetcher = (input: string, init: RequestInit) => Promise<Response>
 export class FileRefused extends Error {
   constructor(
@@ -41,36 +43,33 @@ async function refusal(response: Response): Promise<FileRefused> {
 }
 export function fileApi(
   base: string,
-  token: string,
+  me: Pick<SignIn, 'ask'>,
   fetcher: FileFetcher = (input, init) => fetchInTime(input, init, BYTES_WITHIN),
 ): FileApi {
   const at = (vault: string, item: string, file: string) =>
     `${base}/v2/pass/files/${[vault, item, file].map(encodeURIComponent).join('/')}`
-  const authorization = `Bearer ${token}`
   return {
-    async put(vault, item, file, part, parts, bytes) {
-      const query = `?part=${String(part)}&parts=${String(parts)}`
-      const response = await fetcher(`${at(vault, item, file)}${query}`, {
-        method: 'PUT',
-        headers: { authorization, 'content-type': 'application/octet-stream' },
-        body: bytes,
-      })
-      if (!response.ok) throw await refusal(response)
-    },
-    async get(vault, item, file, part) {
-      const response = await fetcher(`${at(vault, item, file)}?part=${String(part)}`, {
-        method: 'GET',
-        headers: { authorization },
-      })
-      if (!response.ok) throw await refusal(response)
-      return new Uint8Array(await response.arrayBuffer())
-    },
-    async remove(vault, item, file) {
-      const response = await fetcher(at(vault, item, file), {
-        method: 'DELETE',
-        headers: { authorization },
-      })
-      if (!response.ok && response.status !== 404) throw await refusal(response)
-    },
+    put: (vault, item, file, part, parts, bytes) =>
+      me.ask(async (token) => {
+        const response = await fetcher(`${at(vault, item, file)}?part=${String(part)}&parts=${String(parts)}`, {
+          method: 'PUT',
+          headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream' },
+          body: bytes,
+        })
+        if (!response.ok) throw await refusal(response)
+      }),
+    get: (vault, item, file, part) =>
+      me.ask(async (token) => {
+        const headers = { authorization: `Bearer ${token}` }
+        const response = await fetcher(`${at(vault, item, file)}?part=${String(part)}`, { method: 'GET', headers })
+        if (!response.ok) throw await refusal(response)
+        return new Uint8Array(await response.arrayBuffer())
+      }),
+    remove: (vault, item, file) =>
+      me.ask(async (token) => {
+        const headers = { authorization: `Bearer ${token}` }
+        const response = await fetcher(at(vault, item, file), { method: 'DELETE', headers })
+        if (!response.ok && response.status !== 404) throw await refusal(response)
+      }),
   }
 }

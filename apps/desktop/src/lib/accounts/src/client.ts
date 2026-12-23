@@ -1,5 +1,6 @@
 import { door } from '@orden/markdown/door'
 import { deviceName, fetchInTime, imageUrl, isRecord, isString, parsed } from '../../platform/src/api'
+import { Left } from '../../ui-kit/src/api'
 
 export const BASE: string = import.meta.env.VITE_ORDEN_API ?? 'https://orden.so'
 const FACE_HASH = /^[a-f0-9]{64}$/
@@ -22,13 +23,42 @@ export function turnedDown(error: unknown): boolean {
 export function fromServer(error: unknown): error is ApiError {
   return error instanceof ApiError && isRecord(error.body) && isString(error.body.error)
 }
-export async function request<T>(
-  path: string,
-  options: { method?: string; body?: unknown; token?: string; device?: boolean } = {},
-): Promise<T> {
+export class SignIn {
+  readonly #token: string
+  constructor(
+    token: string,
+    private readonly now: () => string | null,
+  ) {
+    this.#token = token
+  }
+  stands(): boolean {
+    return this.now() === this.#token
+  }
+  async ask<T>(question: (token: string) => Promise<T>): Promise<T> {
+    this.still()
+    return await question(this.#token).finally(() => this.still())
+  }
+  private still(): void {
+    if (!this.stands()) throw new Left()
+  }
+}
+export type By = SignIn | string
+export const through =
+  <A extends unknown[], T>(question: (token: string, ...args: A) => Promise<T>) =>
+  (by: By, ...args: A): Promise<T> =>
+    by instanceof SignIn ? by.ask((token) => question(token, ...args)) : question(by, ...args)
+interface Options {
+  method?: string
+  body?: unknown
+  device?: boolean
+}
+export function request<T>(path: string, { token = '', ...options }: Options & { token?: By } = {}): Promise<T> {
+  return through((own) => requested<T>(path, own, options))(token)
+}
+async function requested<T>(path: string, token: string, options: Options): Promise<T> {
   const headers: Record<string, string> = {}
   if (options.body !== undefined) headers['content-type'] = 'application/json'
-  if (options.token) headers.authorization = `Bearer ${options.token}`
+  if (token) headers.authorization = `Bearer ${token}`
   if (options.device) headers['x-orden-device'] = deviceName()
   const response = await fetchInTime(`${BASE}${path}`, {
     method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),

@@ -19,7 +19,7 @@ vi.mock('../../../file-writes/src/api', async (original) => ({
 }))
 vi.mock('../../../accounts/src/account.svelte', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../accounts/src/account.svelte')>()
-  Object.defineProperty(real.account, 'accountToken', { get: () => 'token' })
+  Object.defineProperty(real.account, 'me', { get: () => 'token' })
   return real
 })
 vi.mock('./machine.svelte', () => ({

@@ -13,7 +13,7 @@ const world = vi.hoisted(() => ({
 }))
 vi.mock('../../accounts/src/account.svelte', () => ({
   account: {
-    get accountToken() {
+    get me() {
       return world.token
     },
   },

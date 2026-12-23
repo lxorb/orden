@@ -45,13 +45,14 @@ export async function ending(paths: readonly string[]): Promise<() => Promise<vo
 }
 async function endAll(chats: readonly string[], unread: (path: string) => void): Promise<void> {
   const who = holder()
+  const { signIn } = account
   if (who === null || !chats.length) return
   for (const chat of chats) owed.put(who, chat, true)
   const left = await pointersLeft(unread).catch(() => null)
   if (!left) return
   for (const chat of chats) {
-    if (!account.token || holder() !== who) return
-    if (left.includes(chat) || (await settled(endChat(account.token, chat)))) owed.paid(who, chat, true)
+    if (!signIn?.stands()) return
+    if (left.includes(chat) || (await settled(endChat(signIn, chat)))) owed.paid(who, chat, true)
   }
 }
 export function endOwed(listed: readonly Pick<ChatRow, 'id' | 'file'>[]): Promise<void> {

@@ -54,7 +54,7 @@
   $effect(() => {
     nav.beside = beside
   })
-  const signed = $derived(account.token !== null && account.guest === null)
+  const signed = $derived(account.signIn !== null && account.guest === null)
   const groups = $derived(spaceGroups(account.spaces))
   const spaces = $derived(groups.flat())
   $effect(() => {

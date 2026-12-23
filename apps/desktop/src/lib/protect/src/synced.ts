@@ -1,5 +1,5 @@
 import { syncStore } from '@orden/contracts'
-import { account, request } from '../../accounts/src/api'
+import { account, request, type SignIn } from '../../accounts/src/api'
 import { isRecord, keepJson, stored } from '../../platform/src/api'
 import { hashedOf, protectedMap, type Way, protection } from './protection.svelte'
 
@@ -56,12 +56,12 @@ export function pushWays(root: string): Promise<void> {
   queued.set(root, next)
   return next
 }
-async function based(root: string, spaceId: string, token: string) {
+async function based(root: string, spaceId: string, signIn: SignIn) {
   const known = baseOf(root, spaceId)
   if (known) return known
   protection.said(root, false)
   const accountId = account.user?.id
-  const remote = remoteOf(await request<unknown>('/v1/protected', { token }).catch(() => null))
+  const remote = remoteOf(await request<unknown>('/v1/protected', { token: signIn }).catch(() => null))
   if (!remote || !accountId) return null
   const theirs = protectedMap(remote.spaces[spaceId])
   keepBase(root, spaceId, theirs)
@@ -69,15 +69,15 @@ async function based(root: string, spaceId: string, token: string) {
   return theirs
 }
 async function pushNow(root: string): Promise<void> {
-  const token = account.token
+  const { signIn } = account
   const spaceId = syncStore()?.remoteIdFor(root) ?? null
-  if (!token || !spaceId) return
-  const base = await based(root, spaceId, token)
+  if (!signIn || !spaceId) return
+  const base = await based(root, spaceId, signIn)
   if (!base) return
   const ways: Record<string, Way> = protection.ways(root)
   const answer = await request<unknown>(`/v1/protected/spaces/${encodeURIComponent(spaceId)}`, {
     method: 'PUT',
-    token,
+    token: signIn,
     body: { protected: ways, base },
   }).then(
     (said) => remoteOf(said) ?? remoteOf({ spaces: { [spaceId]: ways } }),
@@ -92,30 +92,29 @@ async function pushNow(root: string): Promise<void> {
   const accountId = account.user?.id
   if (now && accountId && !alike(held, ways)) protection.adopt(root, held, accountId)
 }
-export async function pushPassword(token = account.token, accountId = account.user?.id ?? null): Promise<void> {
+export async function pushPassword(token = account.signIn, accountId = account.user?.id ?? null): Promise<void> {
   const password = protection.password
   if (!token || !accountId || !password) return
   protection.ownedBy(accountId)
   await request('/v1/protected/password', { method: 'PUT', token, body: { password } }).catch(() => undefined)
 }
 export async function pulled(
-  token: string,
+  token: SignIn,
   accountId: string,
   pairs: readonly { root: string; spaceId: string }[],
 ): Promise<void> {
   const before = new Map(pairs.map(({ root }) => [root, stirredOf(root)]))
   const remote = remoteOf(await request<unknown>('/v1/protected', { token }).catch(() => null))
   if (!remote) return
-  for (const { root, spaceId } of pairs) {
-    if (stirredOf(root) !== before.get(root)) continue
+  const owed = pairs.filter(({ root, spaceId }) => {
+    if (stirredOf(root) !== before.get(root)) return false
     const theirs = protectedMap(remote.spaces[spaceId])
     if (!baseOf(root, spaceId)) protection.said(root, false)
     keepBase(root, spaceId, theirs)
-    if (protection.adopt(root, theirs, accountId)) await pushWays(root)
-  }
-  if (protection.adoptPassword(hashedOf(remote.password), accountId)) {
-    await pushPassword(token, accountId)
-  }
+    return protection.adopt(root, theirs, accountId)
+  })
+  if (protection.adoptPassword(hashedOf(remote.password), accountId)) await pushPassword(token, accountId)
+  for (const { root } of owed) await pushWays(root)
   const { notesOnly } = await import('./notes-only')
   for (const { root } of pairs) void notesOnly(root)
 }

@@ -58,8 +58,7 @@ async function transcribeEmbed(view: EditorView, at: number) {
 }
 export function transcribeRows(spot?: object): CommandExtension[] {
   const { view, at } = (spot ?? {}) as { view?: EditorView; at?: number }
-  if (!view || at === undefined || view.state.readOnly || !(__AI__ ? canTranscribe() : !!account.accountToken))
-    return []
+  if (!view || at === undefined || view.state.readOnly || !(__AI__ ? canTranscribe() : !!account.me)) return []
   if (!recordingAt(view, at)) return []
   return [{ id: 'transcribe', label: 'Transcribe', run: () => void transcribeEmbed(view, at) }]
 }

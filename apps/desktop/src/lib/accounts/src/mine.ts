@@ -1,60 +1,51 @@
 import { account } from './account.svelte'
+import type { SignIn } from './client'
 import { sha256, withOrWithout } from '../../platform/src/api'
 import { dropAvatar, type OwnProfile, type ProfileChanges, saveAvatar, saveNick, saveProfile } from './calls'
 import { type Availability, availabilityOf } from './availability'
 import type { Square } from './encode'
 import type { Face } from './face'
 
-function held(): string {
-  const token = account.accountToken
-  if (!token) throw new Error('sign in first')
-  return token
+function held(): SignIn {
+  if (!account.me) throw new Error('sign in first')
+  return account.me
 }
-function worn(token: string, profile: OwnProfile): void {
-  if (account.accountToken !== token || !account.user) return
-  account.user = { ...account.user, ...profile }
+function worn(profile: Partial<OwnProfile>): void {
+  if (account.user) account.user = { ...account.user, ...profile }
 }
 export async function changeProfile(changes: ProfileChanges): Promise<void> {
-  const token = held()
-  worn(token, await saveProfile(token, changes))
+  worn(await saveProfile(held(), changes))
 }
 export async function chooseAvailability(availability: Availability): Promise<void> {
-  const token = held()
-  const before = account.user
-  const was = availabilityOf(before)
-  if (before) account.user = { ...before, availability }
+  const me = held()
+  const was = availabilityOf(account.user)
+  worn({ availability })
   try {
-    worn(token, await saveProfile(token, { availability }))
+    await changeProfile({ availability })
   } catch (error) {
-    if (account.user && before && account.accountToken === token) {
-      account.user = { ...account.user, availability: was }
-    }
+    if (me.stands()) worn({ availability: was })
     throw error
   }
 }
 export async function wearFace(picture: HTMLCanvasElement, square: Square) {
-  const token = held()
+  const me = held()
   const { faceFrom } = await import('./encode')
   const { s, l } = await faceFrom(picture, square)
   const [small, large] = await Promise.all([sha256(s.bytes), sha256(l.bytes)])
   worn(
-    token,
-    await saveAvatar(token, {
+    await saveAvatar(me, {
       s: { ...s, hash: small },
       l: { ...l, hash: large },
     }),
   )
 }
 export async function removeFace(): Promise<void> {
-  const token = held()
-  worn(token, await dropAvatar(token))
+  worn(await dropAvatar(held()))
 }
 export async function nameIn(space: string, nick: string): Promise<void> {
-  const token = held()
-  const kept = await saveNick(token, space, nick)
+  const kept = await saveNick(held(), space, nick)
   const user = account.user
-  if (!user || account.accountToken !== token) return
-  account.user = { ...user, nicks: withOrWithout(user.nicks ?? {}, space, kept) }
+  if (user) account.user = { ...user, nicks: withOrWithout(user.nicks ?? {}, space, kept) }
 }
 export async function keepZone(): Promise<void> {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone

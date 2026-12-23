@@ -170,5 +170,9 @@ class Prompt {
   dismiss() {
     this.answer(null)
   }
+  dismissAll() {
+    for (const one of this.waiting.splice(0)) one.resolve(null)
+    this.dismiss()
+  }
 }
 export const prompt = new Prompt()

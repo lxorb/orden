@@ -38,7 +38,7 @@ export const world: VaultWorld = {
     request(path, {
       ...(method ? { method } : {}),
       ...(body === undefined ? {} : { body }),
-      ...(account.token ? { token: account.token } : {}),
+      ...(account.signIn ? { token: account.signIn } : {}),
     }),
   alone: (work) => inTurn(() => 'orden:ai-vault', work, EVERY),
   sweep,

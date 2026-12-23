@@ -1,12 +1,16 @@
-import type { Account, RemoteSpace } from '../src/routes'
+import type { account, RemoteSpace } from '../src/api'
+import { SignIn } from '../src/client'
 
+type Account = NonNullable<(typeof account)['user']>
 type Clear = (kept: boolean) => void
+export type Me = SignIn
 export interface AccountDouble {
   token: string | null
   user: Account | null
   guest: null
   spaces: RemoteSpace[]
-  readonly accountToken: string | null
+  readonly signIn: SignIn | null
+  readonly me: SignIn | null
   readonly signedIn: boolean
   readonly noAccountForSure: boolean
   forgetWithSession(clear: Clear): void
@@ -25,8 +29,11 @@ export function accountDouble(id: string | null = 'a'): AccountDouble {
     user: id ? userCalled(id) : null,
     guest: null,
     spaces: [],
-    get accountToken() {
-      return double.user ? double.token : null
+    get signIn() {
+      return double.token ? new SignIn(double.token, () => double.token) : null
+    },
+    get me() {
+      return double.user ? double.signIn : null
     },
     get signedIn() {
       return !!double.token && !!double.user

@@ -1,5 +1,5 @@
 import { portOf } from '@orden/contracts'
-import { api, ApiError, BASE, fromServer } from './client'
+import { api, ApiError, BASE, fromServer, SignIn } from './client'
 import type { Presence } from './face'
 import type { Account, Guest, RemoteSpace } from './routes'
 import { arriving } from './arriving.svelte'
@@ -18,7 +18,7 @@ import {
   storedText,
   waited,
 } from '../../platform/src/api'
-import { busy } from '../../ui-kit/src/api'
+import { busy, Left, prompt } from '../../ui-kit/src/api'
 import { called, type Person } from './person'
 
 const STORAGE_KEY = 'orden:session'
@@ -48,7 +48,7 @@ function rejected(error: unknown): boolean {
 function statusOf(error: unknown): number | null {
   return error instanceof Error && 'status' in error && typeof error.status === 'number' ? error.status : null
 }
-class Session {
+class Holder {
   token = $state<string | null>(null)
   private holder = $state.raw<Account | null>(null)
   private lastKnown = $state.raw<Known | null>(null)
@@ -109,7 +109,8 @@ class Session {
     return this.user?.id ?? (this.noAccountForSure ? null : undefined)
   }
   readonly signedIn = $derived(!!this.token && (!!this.user || !!this.guest))
-  readonly accountToken = $derived(this.user ? this.token : null)
+  readonly signIn = $derived(this.token ? new SignIn(this.token, () => this.token) : null)
+  readonly me = $derived(this.user ? this.signIn : null)
   readonly unreached = $derived(!!this.token && !this.user && !this.guest)
   readonly known = $derived<Known | null>(this.user ?? (this.unreached ? this.lastKnown : null))
   readonly name = $derived(this.known ? called(this.known) : (this.guest?.name ?? null))
@@ -202,16 +203,14 @@ class Session {
     if (token) await this.asked(token)
   }
   signedOutBy(error: unknown): boolean {
+    if (error instanceof Left) return true
     if (statusOf(error) !== 401) return false
     void this.recheck()
     return true
   }
   async reread(): Promise<void> {
-    const token = this.token
-    if (!token || !this.user) return
-    const who = await api.me(token).catch(() => null)
-    if (this.token !== token || !who?.user) return
-    this.user = who.user
+    const who = this.me && (await api.me(this.me).catch(() => null))
+    if (who?.user) this.user = who.user
   }
   async requestCode() {
     const address = this.email.trim()
@@ -362,18 +361,15 @@ class Session {
     await (leaving.ok ? leaving.value.signOut() : this.signOut('asked'))
   }
   async rename(name: string) {
-    const token = this.token
-    if (!token) return
-    const who = await api.rename(token, name)
-    if (this.token !== token) return
+    if (!this.signIn) return
+    const who = await api.rename(this.signIn, name)
     if (who.user) this.user = this.user?.id === who.user.id ? { ...this.user, ...who.user } : who.user
     if (who.guest) this.guest = who.guest
   }
   async loadSpaces() {
-    const token = this.token
-    if (!token) return
-    const listed = await api.listSpaces(token)
-    if (this.token !== token) return
+    const signIn = this.signIn
+    if (!signIn) return
+    const listed = await api.listSpaces(signIn)
     this.spaces = listed.spaces
     this.deletedSpaces = listed.deleted
     this.lockedSpaces = listed.locked ?? []
@@ -381,8 +377,8 @@ class Session {
     const chats = this.chatSpaces
     this.chatsKept.change(() => chats)
     const sharing = portOf('sharing.spaces')
-    if (sharing.ok) await sharing.value.listed(() => this.token === token)
-    if (this.token !== token) return
+    if (sharing.ok) await sharing.value.listed(() => signIn.stands())
+    if (!signIn.stands()) return
     const archived = portOf('spaces.archived')
     if (archived.ok) await archived.value.listed()
   }
@@ -421,6 +417,7 @@ class Session {
     this.deletedSpaces = []
     this.lockedSpaces = []
     this.listed = false
+    prompt.dismissAll()
     for (const clear of this.alsoForget) clear(kept, accountGone, user)
   }
   private resendTimer: ReturnType<typeof setInterval> | undefined
@@ -437,13 +434,12 @@ class Session {
     this.resendTimer = undefined
   }
 }
-export const account = new Session()
+export const account = new Holder()
 fetchPicturesWith(
-  async (hash) => {
-    const token = account.token
-    if (!token) return null
-    const response = await fetch(`${BASE}/i/${hash}`, { headers: { authorization: `Bearer ${token}` } })
-    return response.ok ? await response.blob() : null
-  },
+  async (hash) =>
+    (await account.signIn?.ask(async (token) => {
+      const response = await fetch(`${BASE}/i/${hash}`, { headers: { authorization: `Bearer ${token}` } })
+      return response.ok ? await response.blob() : null
+    })) ?? null,
   () => !!account.token,
 )

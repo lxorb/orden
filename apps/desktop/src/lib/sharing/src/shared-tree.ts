@@ -8,14 +8,15 @@ type SharedWithYou = typeof sharedWithYou
 const NOTE_END = /\.(md|markdown|mdown|mkd|canvas|pages|base|chat)$/i
 const pathOf = (target: string) => target.split('#')[0]?.split('|')[0]?.trim() ?? ''
 export async function makeNote(shared: SharedWithYou, item: SharedItem) {
-  const token = account.token
-  if (!token || !shared.mayMake(item)) return
+  const { signIn } = account
+  if (!signIn || !shared.mayMake(item)) return
   const taken = new Set((shared.trees[item.id]?.notes ?? []).map((one) => one.path.toLowerCase()))
   let name = 'Untitled'
   for (let count = 2; taken.has(`${name.toLowerCase()}.md`); count++) name = `Untitled ${String(count)}`
   try {
-    const made = await api.makeShared(token, item.id, `${name}.md`, '')
-    const tree = await api.sharedTree(token, item.id).catch(() => null)
+    const made = await api.makeShared(signIn, item.id, `${name}.md`, '')
+    const tree = await api.sharedTree(signIn, item.id).catch(() => null)
+    if (!signIn.stands()) return
     if (tree) shared.trees = { ...shared.trees, [item.id]: tree }
     workspaceView().openShared({ ...item, id: made.note.id, path: made.path, name }, '')
   } catch (error) {

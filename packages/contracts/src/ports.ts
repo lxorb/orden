@@ -144,7 +144,7 @@ export function showTime(spec: string): boolean {
   return port !== undefined
 }
 export function sayNotice(words: string): void {
-  ;(provided.get('shell.notice') as NoticePort | undefined)?.say(words)
+  if (words) (provided.get('shell.notice') as NoticePort | undefined)?.say(words)
 }
 export const focusEditorRegion = (): boolean =>
   (provided.get('shell.focus') as ShellFocusPort | undefined)?.editor() ?? false

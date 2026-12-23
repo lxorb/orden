@@ -15,7 +15,7 @@ function extensionFor(type: string, name: string): string {
   return fromType && /^[a-z0-9]+$/.test(fromType) ? fromType : 'png'
 }
 const UNSAVED = 'Save it first to add files to it.'
-export const uploadsPictures = (): boolean => !!account.accountToken && !!account.user?.id
+export const uploadsPictures = (): boolean => !!account.me && !!account.user?.id
 const fits = (size: number): boolean => !usage.full && (usage.limit <= 0 || usage.used + size <= usage.limit)
 interface KeptPicture {
   address: string
@@ -33,7 +33,7 @@ async function keptPicture(file: File, notePath: string | null, landed: boolean)
   const hash = await sha256(bytes)
   const extension = extensionFor(file.type, file.name)
   const type = file.type || 'image/png'
-  const whose = account.accountToken ? account.user?.id : undefined
+  const whose = account.me ? account.user?.id : undefined
   if (whose) {
     if (!fits(bytes.byteLength)) throw new Error('That image does not fit in your storage.')
     holdPicture(hash, new Blob([bytes], { type }))

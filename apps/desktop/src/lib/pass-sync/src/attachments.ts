@@ -18,7 +18,7 @@ export class NotHere extends Error {
 }
 export async function accountFiles(): Promise<FileApi | null> {
   const { account, BASE } = await import('../../accounts/src/api')
-  return account.user && account.token ? fileApi(BASE, account.token) : null
+  return account.me && fileApi(BASE, account.me)
 }
 export async function keptAttachment(
   rows: QueueRows,

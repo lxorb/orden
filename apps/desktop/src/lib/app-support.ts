@@ -12,9 +12,9 @@ interface Hears {
   on(type: 'settings', run: () => void): () => void
   opened(run: () => void): () => void
 }
-export function settingsFollower<T>(
-  token: () => string | null,
-  adopt: (token: string) => Promise<T | null>,
+export function settingsFollower<Me, T>(
+  signedIn: () => Me | null,
+  adopt: (me: Me) => Promise<T | null>,
   fan: (remote: T) => void,
 ) {
   let running = false
@@ -27,7 +27,7 @@ export function settingsFollower<T>(
       let seen: number
       do {
         seen = wanted
-        const now = token()
+        const now = signedIn()
         if (!now) return
         const remote = await adopt(now)
         if (remote) fan(remote)
@@ -48,8 +48,8 @@ export function settingsFollower<T>(
   }
 }
 export const accountSettings = settingsFollower(
-  () => account.accountToken,
-  (token) => modes.adopt(token),
+  () => account.me,
+  (me) => modes.adopt(me),
   (remote) => {
     shortcuts.receive(remote)
     whenLoaded(

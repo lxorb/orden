@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
+import { accountDouble } from '../../accounts/test/fakes'
 import { registrar, watchPush } from '../src/api'
 
 const SRC = join(import.meta.dirname, '..', 'src')
@@ -24,10 +25,11 @@ describe('where there is no phone to ask for a token', () => {
   })
   test('a registrar with no token registers nothing', async () => {
     let asked = 0
+    const { me: session } = accountDouble('u')
     await registrar({
       app: 'chat',
       token: () => Promise.resolve(''),
-      me: () => ({ user: 'u', session: 's' }),
+      me: () => session && { user: 'u', session },
       kept: () => null,
       keep: () => undefined,
       register: () => Promise.resolve(String(++asked)),

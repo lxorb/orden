@@ -1,4 +1,4 @@
-import { account, api } from '../../accounts/src/api'
+import { account, api, type SignIn } from '../../accounts/src/api'
 import { sync } from '../../sync-store/src/api'
 import { asked, folderOf, invoke, joinPath, KEPT_HOME, nameOf } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -11,7 +11,7 @@ async function spaceRoot(path: string): Promise<string> {
   const slashed = at.replace(/\\/g, '/')
   return nameOf(folderOf(slashed)) === KEPT_HOME ? joinPath(at, nameOf(slashed)) : at
 }
-export async function restored(item: TrashItem): Promise<void> {
+export async function restored(item: TrashItem, me: SignIn | null): Promise<void> {
   if (item.source === 'device') {
     const back = await asked(() => invoke<string>('restore_trash', { id: item.ref }))
     if (back === null) return
@@ -26,17 +26,16 @@ export async function restored(item: TrashItem): Promise<void> {
     }
     return
   }
-  const token = account.accountToken
-  if (!token) return
+  if (!me) return
   const was = item.note?.path ?? ''
   let landed = was
   if (item.kind === 'space') {
-    await api.restoreSpace(token, item.ref)
+    await api.restoreSpace(me, item.ref)
     await account.loadSpaces()
   } else if (item.kind === 'folder') {
-    landed = (await api.restoreFolder(token, item.ref)).folder.path || was
+    landed = (await api.restoreFolder(me, item.ref)).folder.path || was
   } else {
-    landed = (await api.restoreNote(token, item.ref)).note.path || was
+    landed = (await api.restoreNote(me, item.ref)).note.path || was
   }
   const spaceId = item.note?.spaceId ?? item.ref
   const space = workspace.spaces.find((one) => sync.remoteIdFor(one.root) === spaceId)

@@ -30,6 +30,7 @@ class Busy {
     this.told = said
   }
   failed(reason: string, shown?: number) {
+    if (!reason) return
     this.trouble = reason
     clearTimeout(this.shownFor)
     if (shown === undefined) {

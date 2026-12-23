@@ -34,8 +34,8 @@ $effect.root(() => {
 })
 registerSidebarPart({
   id: 'chats',
-  unreadIn: (root) => (chatsOn() && account.accountToken ? unreadIn(chats.list, root, Date.now()) : 0),
-  holdsIn: (root) => chatsOn() && !!account.accountToken && holdsIn(chats.list, root),
+  unreadIn: (root) => (chatsOn() && account.me ? unreadIn(chats.list, root, Date.now()) : 0),
+  holdsIn: (root) => chatsOn() && !!account.me && holdsIn(chats.list, root),
 })
 account.forgetWithSession((_kept, accountGone) => void chats.forget(accountGone))
 hub.on('chat', (frame) => chats.poked(frame.said))

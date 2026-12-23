@@ -104,7 +104,7 @@ export class OnlineSource implements Source {
   async start(cols: number, rows: number, said: (what: Said) => void): Promise<void> {
     live.add(this)
     this.told = said
-    if (!account.accountToken) {
+    if (!account.me) {
       said({ refused: refusalWords('signed-out') ?? '' })
       return
     }
@@ -122,7 +122,7 @@ export class OnlineSource implements Source {
     if (this.ended) return
     this.link = new Link(
       found.name,
-      pageWorld(BASE, () => account.accountToken, this.device),
+      pageWorld(BASE, () => account.me && account.token, this.device),
       (heard) => {
         if (heard.t === 'out') said({ out: heard.data })
         else if (heard.t === 'open') {

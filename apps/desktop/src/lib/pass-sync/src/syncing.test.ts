@@ -6,7 +6,6 @@ vi.mock('../../accounts/src/account.svelte', async () => ({
   account: (await import('../../accounts/test/fakes')).accountDouble(),
 }))
 const server = vi.hoisted(() => ({ held: null as Promise<void> | null, invites: [] as unknown[], lock: vi.fn() }))
-vi.mock('../../accounts/src/client', () => ({ BASE: '', request: () => Promise.resolve({}) }))
 vi.mock('../../platform/src/log', () => ({ log: () => undefined }))
 vi.mock('../../gates/src/api', () => ({ passOn: () => true }))
 vi.mock('../../sync-client/src/hub.svelte', () => ({ hub: { device: 'device' } }))

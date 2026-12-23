@@ -13,7 +13,7 @@ const merged = (held: Ways, base: Ways, sent: Ways) => {
   return out
 }
 vi.mock('../../accounts/src/api', () => ({
-  account: { token: 'token', user: { id: 'u1' } },
+  account: { signIn: 'token', user: { id: 'u1' } },
   request: (_path: string, options: { method?: string; body?: unknown } = {}) => {
     if (options.method === 'PUT') {
       return new Promise((resolve) => {
@@ -44,7 +44,7 @@ const settle = async () => {
 }
 test('a lock set before the first lock pull lands keeps the locks the account holds', async () => {
   server.held = { Private: 'password', 'Taxes.md': 'device' }
-  await pulled('token', 'u1', PAIRS)
+  await pulled('token' as never, 'u1', PAIRS)
   await settle()
   protection.set(ROOT, `${ROOT}/Diary.md`, 'password')
   await settle()

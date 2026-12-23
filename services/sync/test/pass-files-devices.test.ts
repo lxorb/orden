@@ -36,12 +36,15 @@ interface Device {
 interface FileApi {
   get(vault: string, item: string, file: string, part: number): Promise<Uint8Array<ArrayBuffer>>
 }
+interface Asker {
+  ask<T>(question: (token: string) => Promise<T>): Promise<T>
+}
 interface Kit {
   TestDevice: new (kdf: typeof FAST) => Device
   PassApi: new (call: unknown) => unknown
   fetchCall(fetcher: (request: Request) => Promise<Response>, base: string, token: string): unknown
   syncOnce(world: unknown): Promise<string>
-  fileApi(base: string, token: string, fetcher: (input: string, init: RequestInit) => Promise<Response>): FileApi
+  fileApi(base: string, me: Asker, fetcher: (input: string, init: RequestInit) => Promise<Response>): FileApi
   queuedUpload(rows: Rows, item: string, file: string, parts: number): Promise<void>
   queuedRemoval(rows: Rows, vault: string, item: string, file: string): Promise<void>
   waitingFiles(rows: Rows): Promise<unknown[]>
@@ -93,6 +96,7 @@ function withLength(init: RequestInit): RequestInit {
   headers.set('content-length', String(init.body.byteLength))
   return { ...init, headers }
 }
+const me: Asker = { ask: (question) => question(token) }
 const fetched = (input: string, init: RequestInit) => worker(new Request(input, withLength(init)))
 class Kept {
   readonly parts: Part[] = []
@@ -106,7 +110,7 @@ function synced(device: Device, kept: Kept): Promise<string> {
     ...device.world(api, account, EMAIL),
     files: () =>
       Promise.resolve({
-        api: k.fileApi(BASE, token, fetched),
+        api: k.fileApi(BASE, me, fetched),
         parts: (item: string, file: string) => kept.of(item, file),
         drop: () => Promise.resolve(),
       }),
@@ -135,7 +139,7 @@ async function downloaded(device: Device, id: string, attachment: Attachment): P
   const item = device.item(id)
   const key = device.held?.items.get(id)?.key
   if (!key) throw new Error('no item key')
-  const api = k.fileApi(BASE, token, fetched)
+  const api = k.fileApi(BASE, me, fetched)
   const count = Math.max(1, Math.ceil(attachment.size / k.FILE_PART))
   const parts: Uint8Array[] = []
   for (let part = 0; part < count; part++) {

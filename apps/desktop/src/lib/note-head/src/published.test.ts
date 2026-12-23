@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const world = vi.hoisted(() => ({ asked: [] as string[], refuse: false }))
 vi.mock('../../accounts/src/api', () => ({
   account: {
-    accountToken: 'session',
+    me: 'session',
     loadSpaces: () => {
       world.asked.push('spaces')
       return Promise.resolve()

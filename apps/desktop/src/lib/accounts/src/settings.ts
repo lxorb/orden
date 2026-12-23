@@ -1,6 +1,6 @@
 import { account } from './account.svelte'
 import { heardSettings, SETTINGS_HEARD } from './account-owed'
-import { request } from './client'
+import { type By, request } from './client'
 import type { AccountSettings, KeyState } from './routes'
 import { isRecord, keepJson } from '../../platform/src/api'
 
@@ -46,13 +46,13 @@ export function settingMerged(name: Name, base: unknown, mine: unknown, theirs: 
   const empty = Array.isArray(now) ? [] : isRecord(now) ? {} : undefined
   return merged(now, was ?? empty, held ?? empty)
 }
-export async function readSettings(token: string): Promise<{ settings: AccountSettings; key?: KeyState }> {
+export async function readSettings(token: By): Promise<{ settings: AccountSettings; key?: KeyState }> {
   const answer = await request<{ settings: AccountSettings; key?: KeyState }>('/v1/settings', { token })
   heard(answer.settings)
   return answer
 }
 export async function saveSettings(
-  token: string,
+  token: By,
   patch: AccountSettings,
   base: AccountSettings | undefined = heardSettings(),
 ): Promise<{ settings: AccountSettings }> {

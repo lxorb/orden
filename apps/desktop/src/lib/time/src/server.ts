@@ -1,10 +1,10 @@
 import { timePageOf } from '@orden/sync-core'
-import { ApiError, request } from '../../accounts/src/api'
+import { ApiError, request, type SignIn } from '../../accounts/src/api'
 import { isRecord } from '../../platform/src/api'
 import type { TimeServer } from './exchange'
 
 const missing = (error: unknown): boolean => error instanceof ApiError && (error.status === 404 || error.status === 405)
-export function accountServer(token: string): TimeServer {
+export function accountServer(token: SignIn): TimeServer {
   return {
     pull: async (since) => {
       try {

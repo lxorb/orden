@@ -1,3 +1,5 @@
+import type { SignIn } from '../../accounts/src/api'
+
 export interface Kept {
   token: string
   id: string
@@ -6,11 +8,11 @@ export interface Kept {
 export interface PushWorld {
   app: string
   token: () => Promise<string>
-  me: () => { user: string; session: string } | null
+  me: () => { user: string; session: SignIn } | null
   kept: () => Kept | null
   keep: (kept: Kept | null) => void
-  register: (session: string, body: Record<string, string>) => Promise<string | null>
-  remove: (session: string, id: string) => Promise<void>
+  register: (session: SignIn, body: Record<string, string>) => Promise<string | null>
+  remove: (session: SignIn, id: string) => Promise<void>
   zone: () => string
 }
 export function registrar(world: PushWorld): { settle: () => Promise<void> } {
@@ -33,7 +35,7 @@ export function registrar(world: PushWorld): { settle: () => Promise<void> } {
     const id = await world
       .register(me.session, { kind: 'fcm', token, app: world.app, ...(zone ? { zone } : {}) })
       .catch(() => null)
-    if (world.me()?.session !== me.session) return
+    if (!me.session.stands()) return
     if (id === null) {
       if (kept && !mine) world.keep(null)
       return

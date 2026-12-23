@@ -8,8 +8,7 @@ export const sendWeekStart = (start: WeekStart | null): void => owed.send({ week
 export function receiveWeekStart(remote: AccountSettings): void {
   owed.follows()
   const start = weekStartOf(remote.weekStart)
-  const token = account.accountToken
   if (owed.standing) {
-    if (token) void owed.settle(token)
+    if (account.me) void owed.settle(account.me)
   } else if (start !== undefined) chooseWeekStart(start)
 }

@@ -33,12 +33,12 @@ export class Reminders {
     this.owed.send({ remindBefore: read })
   }
   async hear(): Promise<void> {
-    const token = account.accountToken
-    if (!token) return
-    const { sends, session } = this.owed
-    await this.owed.settle(token)
-    const answer = await api.settings(token).catch(() => null)
-    if (!answer || this.owed.standing || this.owed.sends !== sends || this.owed.session !== session) return
+    const { me } = account
+    if (!me) return
+    const { sends } = this.owed
+    await this.owed.settle(me)
+    const answer = await api.settings(me).catch(() => null)
+    if (!answer || this.owed.standing || this.owed.sends !== sends) return
     if (beforeOf(answer.settings.remindBefore) === undefined && oldOff()) this.set(OFF)
     else {
       this.took(answer.settings)

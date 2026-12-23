@@ -16,15 +16,15 @@ let again = false
 let signedInAs: string | null = null
 function exchange(): void {
   const owner = account.user?.id ?? null
-  const token = account.accountToken
-  if (!owner || !token) return
+  const { me } = account
+  if (!owner || !me) return
   signedInAs = owner
   if (going) {
     again = true
     return
   }
   going = sync
-    .exchange(owner, accountPad(token))
+    .exchange(owner, accountPad(me))
     .catch((error: unknown) => log('info', `scratchpad: not traded with the account: ${String(error)}`))
     .finally(() => {
       going = null
@@ -41,7 +41,7 @@ account.forgetWithSession(() => {
 })
 $effect.root(() => {
   $effect(() => {
-    if (account.user?.id && account.accountToken) untrack(exchange)
+    if (account.me) untrack(exchange)
   })
   $effect(() => {
     if (shown.on) untrack(exchange)

@@ -56,6 +56,7 @@ const api = vi.hoisted(() => {
   return {
     settings: async () => ({ settings: empty }),
     saveSettings: async (_token: string, _patch: Held) => ({ settings: empty }),
+    signOut: async () => undefined,
   }
 })
 interface Held {
@@ -137,7 +138,7 @@ describe('what this version does not know', () => {
   })
   test('is not taken from the account', async () => {
     Object.assign(api, { settings: async () => ({ settings: { silent: true, glassesBreak: 5, vim: true } }) })
-    await modes.adopt('token')
+    await modes.adopt('token' as never)
     expect(modes.vim).toBe(true)
     expect(kept()).not.toHaveProperty('silent')
     expect(kept()).not.toHaveProperty('glassesBreak')
@@ -151,11 +152,11 @@ describe('a setting that does not change', () => {
     modes.set('zoom', 1)
     modes.set('conflicts', 'both')
     expect(wrote).not.toHaveBeenCalled()
-    await modes.adopt('token')
+    await modes.adopt('token' as never)
     expect(sent).toEqual([])
     const writes = () => wrote.mock.calls.filter(([key]) => key === 'orden:modes').length
     expect(writes()).toBe(1)
-    await modes.adopt('token')
+    await modes.adopt('token' as never)
     expect(writes()).toBe(1)
     wrote.mockRestore()
   })
@@ -331,7 +332,7 @@ describe('taking over what the account holds', () => {
     modes.toggle('quietMarks')
     expect(modes.quietMarks).toBe(true)
     modes = await restarted()
-    await modes.adopt('token')
+    await modes.adopt('token' as never)
     expect(sent).toEqual([expect.objectContaining({ quietMarks: true })])
   })
   test('keeps a change the account never heard across a restart, and sends it before reading', async () => {
@@ -348,11 +349,11 @@ describe('taking over what the account holds', () => {
       return { settings: server }
     }
     api.settings = async () => ({ settings: server })
-    await store.adopt('token')
+    await store.adopt('token' as never)
     expect(sent).toEqual([{ conflicts: 'ask' }])
     expect(store.conflicts).toBe('ask')
     sent.length = 0
-    await (await restarted()).adopt('token')
+    await (await restarted()).adopt('token' as never)
     expect(sent).toEqual([])
   })
   test('keeps what is owed to an account through a launch that does not know the account yet', async () => {
@@ -379,7 +380,7 @@ describe('taking over what the account holds', () => {
       return { settings: server }
     }
     api.settings = async () => ({ settings: server })
-    await store.adopt('token')
+    await store.adopt('token' as never)
     expect(sent).toEqual([{ vim: true, conflicts: 'ask' }])
     expect(store.vim).toBe(true)
     expect(store.conflicts).toBe('ask')
@@ -398,7 +399,7 @@ describe('taking over what the account holds', () => {
       return { settings: {} }
     }
     api.settings = async () => ({ settings: { conflicts: 'newest' } })
-    await store.adopt('token')
+    await store.adopt('token' as never)
     expect(sent).toEqual([])
     expect(store.conflicts).toBe('newest')
   })
@@ -414,11 +415,11 @@ describe('taking over what the account holds', () => {
     const { account } = await import('../../accounts/src/api')
     account.token = 'token'
     modes.set('conflicts', 'ask')
-    await modes.adopt('token')
+    await modes.adopt('token' as never)
     account.token = null
     server = { ...server, vim: true }
     const store = await restarted()
-    await store.adopt('token')
+    await store.adopt('token' as never)
     expect(store.vim).toBe(true)
   })
   test.each([
@@ -429,7 +430,7 @@ describe('taking over what the account holds', () => {
     [{ undatedInToday: false, quietMarks: true }, 'quietMarks', true],
   ] as [Held, string, unknown][])('takes %j from the account as %s %j', async (settings, key, value) => {
     api.settings = async () => ({ settings })
-    await modes.adopt('token')
+    await modes.adopt('token' as never)
     expect((modes as unknown as Record<string, unknown>)[key]).toBe(value)
     expect('undatedInToday' in modes).toBe(false)
   })
@@ -437,23 +438,23 @@ describe('taking over what the account holds', () => {
     const removed: string[] = []
     api.settings = async () => ({ settings: {}, key: { set: true, tail: '4f2a' } })
     Object.assign(api, { removeAskKey: async (token: string) => void removed.push(token) })
-    await modes.adopt('token')
+    await modes.adopt('token' as never)
     expect(removed).toEqual(['token'])
     api.settings = async () => ({ settings: {}, key: { set: false, tail: '' } })
-    await modes.adopt('token')
+    await modes.adopt('token' as never)
     expect(removed).toEqual(['token'])
   })
   test('says nothing about modal editing unless the account does', async () => {
     for (const settings of [{}, { quietMarks: true }, { conflicts: 'ask' }] as Held[]) {
       const store = await restarted()
       api.settings = async () => ({ settings })
-      await store.adopt('token')
+      await store.adopt('token' as never)
       expect(store.vim, JSON.stringify(settings)).toBe(false)
     }
   })
   test('leaves modal editing off for an account that wrote it down as off', async () => {
     api.settings = async () => ({ settings: { vim: false } })
-    await modes.adopt('token')
+    await modes.adopt('token' as never)
     expect(modes.vim).toBe(false)
     expect(told.calls).not.toContainEqual({ mode: 'vim', on: true })
   })
@@ -461,14 +462,14 @@ describe('taking over what the account holds', () => {
     api.settings = async () => ({ settings: { vim: true } })
     modes.apply(surface())
     told.calls = []
-    await modes.adopt('token')
+    await modes.adopt('token' as never)
     expect(modes.vim).toBe(true)
     expect(told.calls).toContainEqual({ mode: 'vim', on: true })
   })
   test('leaves a folder chosen while the answer was in the air', async () => {
     const { release, settingsCall } = heldAnswer({ conflicts: 'newest' })
     api.settings = settingsCall
-    const adopted = modes.adopt('token')
+    const adopted = modes.adopt('token' as never)
     modes.set('conflicts', 'ask')
     release()
     await adopted
@@ -480,7 +481,7 @@ describe('taking over what the account holds', () => {
     modes.toggle('quietMarks')
     expect(modes.quietMarks).toBe(true)
     expect(patches).toEqual([])
-    await modes.adopt('token')
+    await modes.adopt('token' as never)
     expect(patches).toEqual([{ quietMarks: true }])
   })
   test('and keeps owing it where the account could not be reached', async () => {
@@ -493,14 +494,14 @@ describe('taking over what the account holds', () => {
       throw new Error('offline')
     }
     modes.toggle('quietMarks')
-    expect(await modes.adopt('token')).toBeNull()
+    expect(await modes.adopt('token' as never)).toBeNull()
     expect(patches).toEqual([{ quietMarks: true }])
     api.saveSettings = async (_token: string, patch: Held) => {
       patches.push(patch)
       return { settings: {} }
     }
     api.settings = async () => ({ settings: {} })
-    await modes.adopt('token')
+    await modes.adopt('token' as never)
     expect(patches).toEqual([{ quietMarks: true }, { quietMarks: true }])
   })
   test('owes nothing to the next account once the session that could not be reached signs out', async () => {
@@ -513,7 +514,7 @@ describe('taking over what the account holds', () => {
       throw new Error('offline')
     }
     modes.toggle('quietMarks')
-    expect(await modes.adopt('first')).toBeNull()
+    expect(await modes.adopt('first' as never)).toBeNull()
     const { account } = await import('../../accounts/src/account.svelte')
     await account.signOut()
     api.saveSettings = async (token: string, patch: Held) => {
@@ -521,14 +522,16 @@ describe('taking over what the account holds', () => {
       return { settings: {} }
     }
     api.settings = async () => ({ settings: {} })
-    await modes.adopt('second')
+    await modes.adopt('second' as never)
     expect(patches).toEqual([['first', { quietMarks: true }]])
   })
   test('takes nothing from an account whose answer comes after it signed out', async () => {
     const { release, settingsCall } = heldAnswer({ vim: true, quietMarks: true })
-    api.settings = settingsCall
-    const adopted = modes.adopt('first')
-    const { account } = await import('../../accounts/src/account.svelte')
+    const { account, SignIn } = await import('../../accounts/src/api')
+    account.token = 'first'
+    const me = new SignIn('first', () => account.token)
+    api.settings = () => me.ask(settingsCall)
+    const adopted = modes.adopt(me)
     await account.signOut()
     release()
     expect(await adopted).toBeNull()
@@ -546,12 +549,12 @@ describe('taking over what the account holds', () => {
     api.settings = async () => ({ settings: {} })
     modes.set('highlightTone', 2)
     modes.toggle('quietMarks')
-    await modes.adopt('token')
+    await modes.adopt('token' as never)
     expect(patches.at(-1)).toEqual({ quietMarks: modes.quietMarks })
     expect(modes.highlightTone).toBe(2)
     patches.length = 0
     modes.set('vim', true)
-    await modes.adopt('token')
+    await modes.adopt('token' as never)
     expect(patches).toEqual([{ vim: true }])
   })
   describe('a phone or a tablet on the account (#2581)', () => {
@@ -560,7 +563,7 @@ describe('taking over what the account holds', () => {
       api.settings = async () => ({ settings: account })
       const { viewport } = await import('../../ui-kit/src/viewport.svelte')
       viewport.device = device
-      await modes.adopt('token')
+      await modes.adopt('token' as never)
       return patches
     }
     test('is not said to the account by a phone', async () => {
@@ -706,7 +709,7 @@ describe('another account in the same window (#2344)', () => {
       await account.signOut()
       account.token = who
       account.user = { id: who } as typeof account.user
-      return modes.adopt(who)
+      return modes.adopt(who as never)
     }
     const done = () => {
       account.token = null
@@ -722,7 +725,7 @@ describe('another account in the same window (#2344)', () => {
     await signedIn('alice')
     modes.set('vim', true)
     modes.set('conflicts', 'newest')
-    await modes.adopt('alice')
+    await modes.adopt('alice' as never)
     expect(server.alice).toMatchObject({ vim: true, conflicts: 'newest' })
     told.calls = []
     await signedIn('bob')
@@ -732,7 +735,7 @@ describe('another account in the same window (#2344)', () => {
     expect(told.calls).toContainEqual({ mode: 'vim', on: false })
     expect(saved()).toMatchObject({ vim: false, conflicts: 'both', quietMarks: true })
     modes.set('vim', true)
-    await modes.adopt('bob')
+    await modes.adopt('bob' as never)
     line.offline = true
     await signedIn('bob')
     expect(modes.vim).toBe(true)
@@ -757,14 +760,14 @@ describe('another account in the same window (#2344)', () => {
     expect(modes.highlightTone).toBeNull()
     expect(modes.quietMarks).toBe(false)
     modes.set('remindBefore', 15)
-    await modes.adopt('bob')
+    await modes.adopt('bob' as never)
     expect(server.bob).toMatchObject({ remindBefore: 15 })
     line.offline = true
     await signedIn('alice')
     expect(modes.highlightTone).toBe(2)
     expect(modes.quietMarks).toBe(true)
     line.offline = false
-    await modes.adopt('alice')
+    await modes.adopt('alice' as never)
     expect(server.alice).toEqual({ highlightTone: 2, quietMarks: true })
     expect(modes.highlightTone).toBe(2)
     expect(modes.quietMarks).toBe(true)
@@ -775,7 +778,7 @@ describe('another account in the same window (#2344)', () => {
     const { signedIn, done } = await accounts(server)
     await signedIn('alice')
     modes.set('confirmMove', false)
-    await modes.adopt('alice')
+    await modes.adopt('alice' as never)
     expect(server.alice).toEqual({ confirmMove: false })
     await signedIn('bob')
     expect(modes.confirmMove).toBe(true)
@@ -783,7 +786,7 @@ describe('another account in the same window (#2344)', () => {
     expect(modes.confirmMove).toBe(false)
     expect(modes.confirmDelete).toBe(true)
     modes.set('confirmMove', true)
-    await modes.adopt('alice')
+    await modes.adopt('alice' as never)
     expect(server.alice).toEqual({ confirmMove: true })
     done()
   })

@@ -1,5 +1,5 @@
 import type { Bookmark } from '@orden/contracts'
-import { ApiError, BASE, request } from './client'
+import { ApiError, BASE, type By, request, through } from './client'
 import { type Absent, isRecord, isString, parsed } from '../../platform/src/api'
 import type { Availability } from './availability'
 import type { Avatar, Status } from './face'
@@ -279,11 +279,7 @@ function about(item: string): string {
   return item ? `?item=${encodeURIComponent(item)}` : ''
 }
 const HEARD_WITHIN = 120_000
-async function listen(
-  token: string,
-  wav: Uint8Array<ArrayBuffer>,
-  query: string,
-): Promise<{ said: string | null; language: string }> {
+const listen = through(async (token, wav: Uint8Array<ArrayBuffer>, query: string) => {
   const response = await fetch(`${BASE}/v1/ask/heard${query}`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'audio/wav' },
@@ -296,7 +292,7 @@ async function listen(
     throw new ApiError(response.status, said ?? 'could not be heard')
   }
   return body as { said: string | null; language: string }
-}
+})
 export const routes = {
   requestCode: (email: string) => request<{ ok: true; resendIn: number }>('/v1/auth/code', { body: { email } }),
   verifyCode: (email: string, code: string, guest?: string) =>
@@ -304,59 +300,59 @@ export const routes = {
       body: { email, code, ...(guest ? { guest } : {}) },
       device: true,
     }),
-  signOut: (token: string) => request<{ ok: true }>('/v1/auth/signout', { method: 'POST', token }),
-  sessions: (token: string) => request<{ sessions: RemoteSession[] }>('/v1/sessions', { token }),
-  endSession: (token: string, id: string) =>
-    request<{ ok: boolean }>(`/v1/sessions/${id}`, { method: 'DELETE', token }),
-  endOtherSessions: (token: string) => request<{ ended: number }>('/v1/sessions', { method: 'DELETE', token }),
-  me: (token: string) => request<{ user?: Account; guest?: Guest }>('/v1/me', { token }),
-  rename: (token: string, name: string) =>
+  signOut: (token: By) => request<{ ok: true }>('/v1/auth/signout', { method: 'POST', token }),
+  sessions: (token: By) => request<{ sessions: RemoteSession[] }>('/v1/sessions', { token }),
+  endSession: (token: By, id: string) => request<{ ok: boolean }>(`/v1/sessions/${id}`, { method: 'DELETE', token }),
+  endOtherSessions: (token: By) => request<{ ended: number }>('/v1/sessions', { method: 'DELETE', token }),
+  me: (token: By) => request<{ user?: Account; guest?: Guest }>('/v1/me', { token }),
+  rename: (token: By, name: string) =>
     request<{ user?: Account; guest?: Guest }>('/v1/me', {
       method: 'PATCH',
       token,
       body: { name },
     }),
-  listSpaces: (token: string) =>
+  listSpaces: (token: By) =>
     request<{ spaces: RemoteSpace[]; deleted: string[]; locked?: string[] }>('/v1/spaces', { token }),
-  createSpace: (token: string, name: string) =>
-    request<{ space: RemoteSpace }>('/v1/spaces', { token, body: { name } }),
-  usage: (token: string) => request<{ used: number; limit: number }>('/v1/usage', { token }),
+  createSpace: (token: By, name: string) => request<{ space: RemoteSpace }>('/v1/spaces', { token, body: { name } }),
+  usage: (token: By) => request<{ used: number; limit: number }>('/v1/usage', { token }),
   settings: readSettings,
   saveSettings,
-  removeAskKey: (token: string) => request<KeyState>('/v1/ask/key', { method: 'DELETE', token }),
+  removeAskKey: (token: By) => request<KeyState>('/v1/ask/key', { method: 'DELETE', token }),
   warm: async (): Promise<void> => {
     await fetch(`${BASE}/health`, { method: 'GET', keepalive: true }).catch(() => undefined)
   },
-  askHeard: (token: string, wav: Uint8Array<ArrayBuffer>, like = '') =>
+  askHeard: (token: By, wav: Uint8Array<ArrayBuffer>, like = '') =>
     listen(token, wav, like ? `?like=${encodeURIComponent(like.slice(0, 300))}` : ''),
-  askPiece: (token: string, wav: Uint8Array<ArrayBuffer>, like = '') =>
+  askPiece: (token: By, wav: Uint8Array<ArrayBuffer>, like = '') =>
     listen(token, wav, `?piece=1${like ? `&like=${encodeURIComponent(like.slice(0, 300))}` : ''}`),
-  putBlob: async (
-    token: string,
-    hash: string,
-    type: string,
-    bytes: ArrayBuffer,
-    headers: Record<string, string> = {},
-    space?: string,
-  ) => {
-    const response = await fetch(`${BASE}/v1/blobs/${hash}${space ? `?space=${encodeURIComponent(space)}` : ''}`, {
-      method: 'PUT',
-      headers: { authorization: `Bearer ${token}`, 'content-type': type, ...headers },
-      body: bytes,
-    })
-    const body = parsed(await response.text())
-    if (!response.ok) {
-      const said = isRecord(body) && isString(body.error) ? body.error : null
-      throw new ApiError(response.status, said ?? 'upload failed', body)
-    }
-    return body as { hash: string; stored: boolean }
-  },
-  holdPaper: (token: string, id: string, hash: string) =>
+  putBlob: through(
+    async (
+      token,
+      hash: string,
+      type: string,
+      bytes: ArrayBuffer,
+      headers: Record<string, string> = {},
+      space?: string,
+    ) => {
+      const response = await fetch(`${BASE}/v1/blobs/${hash}${space ? `?space=${encodeURIComponent(space)}` : ''}`, {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${token}`, 'content-type': type, ...headers },
+        body: bytes,
+      })
+      const body = parsed(await response.text())
+      if (!response.ok) {
+        const said = isRecord(body) && isString(body.error) ? body.error : null
+        throw new ApiError(response.status, said ?? 'upload failed', body)
+      }
+      return body as { hash: string; stored: boolean }
+    },
+  ),
+  holdPaper: (token: By, id: string, hash: string) =>
     request<{ paper: string }>(`/v1/notes/${id}/paper`, { method: 'PUT', token, body: { hash } }),
-  notePublished: (token: string, spaceId: string, noteId: string) =>
+  notePublished: (token: By, spaceId: string, noteId: string) =>
     request<{ published: Published | null }>(`/v1/spaces/${spaceId}/publish/${noteId}`, { token }),
   publishNote: (
-    token: string,
+    token: By,
     spaceId: string,
     noteId: string,
     options?: Partial<PublishOptions>,
@@ -367,161 +363,156 @@ export const routes = {
       token,
       body: { ...(options ? { options } : {}), ...(camera ? { camera } : {}) },
     }),
-  unpublishNote: (token: string, spaceId: string, noteId: string) =>
+  unpublishNote: (token: By, spaceId: string, noteId: string) =>
     request<{ ok: true }>(`/v1/spaces/${spaceId}/publish/${noteId}`, { method: 'DELETE', token }),
-  publishPreview: async (
-    token: string,
-    spaceId: string,
-    noteId: string,
-    theme: 'light' | 'dark',
-    camera?: PublishedView,
-  ): Promise<string> => {
-    const view = camera ? `&camera=${[camera.x, camera.y, camera.scale, camera.width, camera.height].join(',')}` : ''
-    const response = await fetch(`${BASE}/v1/spaces/${spaceId}/publish/${noteId}/preview?theme=${theme}${view}`, {
-      headers: { authorization: `Bearer ${token}` },
-    })
-    if (!response.ok) throw new ApiError(response.status, `preview not fetched (${response.status})`)
-    return response.text()
-  },
-  notePaper: async (token: string, id: string): Promise<Uint8Array | null> => {
+  publishPreview: through(
+    async (token, spaceId: string, noteId: string, theme: 'light' | 'dark', camera?: PublishedView) => {
+      const view = camera ? `&camera=${[camera.x, camera.y, camera.scale, camera.width, camera.height].join(',')}` : ''
+      const response = await fetch(`${BASE}/v1/spaces/${spaceId}/publish/${noteId}/preview?theme=${theme}${view}`, {
+        headers: { authorization: `Bearer ${token}` },
+      })
+      if (!response.ok) throw new ApiError(response.status, `preview not fetched (${response.status})`)
+      return response.text()
+    },
+  ),
+  notePaper: through(async (token, id: string): Promise<Uint8Array | null> => {
     const response = await fetch(`${BASE}/v1/notes/${id}/paper`, {
       headers: { authorization: `Bearer ${token}` },
     })
     if (response.status === 404) return null
     if (!response.ok) throw new ApiError(response.status, `paper not fetched (${response.status})`)
     return new Uint8Array(await response.arrayBuffer())
-  },
-  reorderSpaces: (token: string, order: string[]) =>
+  }),
+  reorderSpaces: (token: By, order: string[]) =>
     request<{ ok: true }>('/v1/spaces/order', { method: 'PUT', token, body: { order } }),
-  setSpaceChats: (token: string, id: string, on: boolean) =>
+  setSpaceChats: (token: By, id: string, on: boolean) =>
     request<{ chats: boolean }>(`/v2/chats/spaces/${encodeURIComponent(id)}`, { method: 'PUT', token, body: { on } }),
-  renameSpace: (token: string, id: string, name: string) =>
+  renameSpace: (token: By, id: string, name: string) =>
     request<{ space: RemoteSpace }>(`/v1/spaces/${id}`, { method: 'PATCH', token, body: { name } }),
-  setSpaceIcon: (token: string, id: string, icon: string | null, tint: string | null = null) =>
+  setSpaceIcon: (token: By, id: string, icon: string | null, tint: string | null = null) =>
     request<{ space: RemoteSpace }>(`/v1/spaces/${id}`, {
       method: 'PATCH',
       token,
       body: { icon, tint },
     }),
-  saveSpaceFiles: (token: string, id: string, files: SpaceFile[]) =>
+  saveSpaceFiles: (token: By, id: string, files: SpaceFile[]) =>
     request<{ files: SpaceFile[]; missing: string[] }>(`/v1/spaces/${id}/files`, {
       method: 'PUT',
       token,
       body: { files },
     }),
-  saveBookmarks: (token: string, id: string, bookmarks: Bookmark[]) =>
+  saveBookmarks: (token: By, id: string, bookmarks: Bookmark[]) =>
     request<{ bookmarks: Bookmark[] }>(`/v1/spaces/${id}/bookmarks`, {
       method: 'PUT',
       token,
       body: { bookmarks },
     }),
-  saveFolderIcons: (token: string, id: string, icons: Record<string, string>, tints: Record<string, string>) =>
+  saveFolderIcons: (token: By, id: string, icons: Record<string, string>, tints: Record<string, string>) =>
     request<{ icons: Record<string, string>; tints: Record<string, string> }>(`/v1/spaces/${id}/icons`, {
       method: 'PUT',
       token,
       body: { icons, tints },
     }),
-  saveGraphSettings: (token: string, id: string, graph: unknown) =>
+  saveGraphSettings: (token: By, id: string, graph: unknown) =>
     request<{ graph: unknown }>(`/v1/spaces/${id}/graph`, {
       method: 'PUT',
       token,
       body: { graph },
     }),
-  saveExcluded: (token: string, id: string, excluded: readonly string[]) =>
+  saveExcluded: (token: By, id: string, excluded: readonly string[]) =>
     request<{ excluded: string[] }>(`/v1/spaces/${id}/excluded`, {
       method: 'PUT',
       token,
       body: { excluded },
     }),
-  saveArranged: (token: string, id: string, arranged: Record<string, readonly string[]>) =>
+  saveArranged: (token: By, id: string, arranged: Record<string, readonly string[]>) =>
     request<{ arranged: Record<string, string[]> }>(`/v1/spaces/${id}/arranged`, {
       method: 'PUT',
       token,
       body: { arranged },
     }),
-  saveSort: (token: string, id: string, sort: string) =>
+  saveSort: (token: By, id: string, sort: string) =>
     request<{ sort: string }>(`/v1/spaces/${id}/sort`, { method: 'PUT', token, body: { sort } }),
-  saveArchived: (token: string, id: string, archived: Readonly<Record<string, number>>) =>
+  saveArchived: (token: By, id: string, archived: Readonly<Record<string, number>>) =>
     request<{ archived: Record<string, number> }>(`/v1/spaces/${id}/archived`, {
       method: 'PUT',
       token,
       body: { archived },
     }),
-  deleteSpace: (token: string, id: string) => request<{ ok: true }>(`/v1/spaces/${id}`, { method: 'DELETE', token }),
-  sharing: (token: string, id: string, item = '') =>
-    request<Sharing>(`/v1/spaces/${id}/share${about(item)}`, { token }),
-  invite: (token: string, id: string, email: string, role: MemberRole, item = '') =>
+  deleteSpace: (token: By, id: string) => request<{ ok: true }>(`/v1/spaces/${id}`, { method: 'DELETE', token }),
+  sharing: (token: By, id: string, item = '') => request<Sharing>(`/v1/spaces/${id}/share${about(item)}`, { token }),
+  invite: (token: By, id: string, email: string, role: MemberRole, item = '') =>
     request<Sharing>(`/v1/spaces/${id}/share/invite${about(item)}`, {
       token,
       body: { email, role },
     }),
-  setMemberRole: (token: string, id: string, email: string, role: MemberRole, item = '') =>
+  setMemberRole: (token: By, id: string, email: string, role: MemberRole, item = '') =>
     request<Sharing>(`/v1/spaces/${id}/share/members/${encodeURIComponent(email)}${about(item)}`, {
       method: 'PATCH',
       token,
       body: { role },
     }),
-  removeMember: (token: string, id: string, email: string, item = '') =>
+  removeMember: (token: By, id: string, email: string, item = '') =>
     request<Sharing>(`/v1/spaces/${id}/share/members/${encodeURIComponent(email)}${about(item)}`, {
       method: 'DELETE',
       token,
     }),
-  setShareLink: (token: string, id: string, role: GivenRole, mode: ShareLink['mode'], item = '') =>
+  setShareLink: (token: By, id: string, role: GivenRole, mode: ShareLink['mode'], item = '') =>
     request<Sharing>(`/v1/spaces/${id}/share/link${about(item)}`, {
       method: 'PUT',
       token,
       body: { role, mode },
     }),
-  revokeShareLink: (token: string, id: string, item = '') =>
+  revokeShareLink: (token: By, id: string, item = '') =>
     request<Sharing>(`/v1/spaces/${id}/share/link${about(item)}`, { method: 'DELETE', token }),
-  acceptGuest: (token: string, id: string, guest: string, item = '') =>
+  acceptGuest: (token: By, id: string, guest: string, item = '') =>
     request<Sharing>(`/v1/spaces/${id}/share/guests/${encodeURIComponent(guest)}${about(item)}`, {
       method: 'POST',
       token,
     }),
-  setGuestRole: (token: string, id: string, guest: string, role: GivenRole, item = '') =>
+  setGuestRole: (token: By, id: string, guest: string, role: GivenRole, item = '') =>
     request<Sharing>(`/v1/spaces/${id}/share/guests/${encodeURIComponent(guest)}${about(item)}`, {
       method: 'PATCH',
       token,
       body: { role },
     }),
-  removeGuest: (token: string, id: string, guest: string, item = '') =>
+  removeGuest: (token: By, id: string, guest: string, item = '') =>
     request<Sharing>(`/v1/spaces/${id}/share/guests/${encodeURIComponent(guest)}${about(item)}`, {
       method: 'DELETE',
       token,
     }),
-  acceptRequest: (token: string, id: string, email: string, item = '') =>
+  acceptRequest: (token: By, id: string, email: string, item = '') =>
     request<Sharing>(`/v1/spaces/${id}/share/requests/${encodeURIComponent(email)}${about(item)}`, {
       method: 'POST',
       token,
     }),
-  declineRequest: (token: string, id: string, email: string, item = '') =>
+  declineRequest: (token: By, id: string, email: string, item = '') =>
     request<Sharing>(`/v1/spaces/${id}/share/requests/${encodeURIComponent(email)}${about(item)}`, {
       method: 'DELETE',
       token,
     }),
-  leaveSpace: (token: string, id: string) =>
+  leaveSpace: (token: By, id: string) =>
     request<{ ok: true }>(`/v1/spaces/${id}/share/me`, { method: 'DELETE', token }),
-  trustSpace: (token: string, id: string) =>
+  trustSpace: (token: By, id: string) =>
     request<{ ok: true }>(`/v1/spaces/${id}/share/trust`, { method: 'POST', token }),
-  shared: (token: string) => request<{ shared: SharedItem[] }>('/v1/shared', { token }),
-  sharedTree: (token: string, noteId: string) =>
+  shared: (token: By) => request<{ shared: SharedItem[] }>('/v1/shared', { token }),
+  sharedTree: (token: By, noteId: string) =>
     request<SharedTree>(`/v1/shared/${encodeURIComponent(noteId)}/tree`, { token }),
-  sharedFile: async (token: string, noteId: string, src: string, plain: boolean): Promise<Uint8Array<ArrayBuffer>> => {
+  sharedFile: through(async (token, noteId: string, src: string, plain: boolean) => {
     const response = await fetch(
       `${BASE}/v1/shared/${encodeURIComponent(noteId)}/file?src=${encodeURIComponent(src)}${plain ? '&plain=1' : ''}`,
       { headers: { authorization: `Bearer ${token}` } },
     )
     if (!response.ok) throw new ApiError(response.status, 'no such file')
     return new Uint8Array(await response.arrayBuffer())
-  },
-  makeShared: (token: string, noteId: string, path: string, content: string) =>
+  }),
+  makeShared: (token: By, noteId: string, path: string, content: string) =>
     request<{ note: RemoteNote; path: string }>(`/v1/shared/${encodeURIComponent(noteId)}/notes`, {
       token,
       body: { path, content },
       device: true,
     }),
-  leaveShared: (token: string, noteId: string) =>
+  leaveShared: (token: By, noteId: string) =>
     request<{ ok: true }>(`/v1/shared/${encodeURIComponent(noteId)}`, {
       method: 'DELETE',
       token,
@@ -530,7 +521,7 @@ export const routes = {
   join: (
     key: string,
     options: {
-      token?: string
+      token?: By
       device?: string
       name?: string
       email?: string
@@ -547,57 +538,57 @@ export const routes = {
         ...(options.again ? { again: true } : {}),
       },
     }),
-  withdraw: (key: string, token: string) => request<{ ok: true }>(`/v1/join/${key}`, { method: 'DELETE', token }),
-  changes: (token: string, spaceId: string, since: number) =>
+  withdraw: (key: string, token: By) => request<{ ok: true }>(`/v1/join/${key}`, { method: 'DELETE', token }),
+  changes: (token: By, spaceId: string, since: number) =>
     request<{ notes: RemoteNote[]; cursor: number; more: boolean }>(`/v1/spaces/${spaceId}/changes?since=${since}`, {
       token,
     }),
-  createNote: (token: string, spaceId: string, path: string, content: string) =>
+  createNote: (token: By, spaceId: string, path: string, content: string) =>
     request<{ note: RemoteNote }>(`/v1/spaces/${spaceId}/notes`, {
       token,
       body: { path, content },
       device: true,
     }),
-  readNote: (token: string, id: string) => request<{ note: RemoteNote; content: string }>(`/v1/notes/${id}`, { token }),
-  writeNote: (token: string, id: string, path: string, content: string, baseVersion: number) =>
+  readNote: (token: By, id: string) => request<{ note: RemoteNote; content: string }>(`/v1/notes/${id}`, { token }),
+  writeNote: (token: By, id: string, path: string, content: string, baseVersion: number) =>
     request<{ note: RemoteNote }>(`/v1/notes/${id}`, {
       method: 'PUT',
       token,
       body: { path, content, baseVersion },
       device: true,
     }),
-  tellNoteActivity: (token: string, id: string, kind: 'locked' | 'unlocked') =>
+  tellNoteActivity: (token: By, id: string, kind: 'locked' | 'unlocked') =>
     request<{ ok: true }>(`/v1/notes/${id}/activity`, { method: 'POST', token, body: { kind } }),
-  noteVersions: (token: string, id: string) =>
+  noteVersions: (token: By, id: string) =>
     request<{ versions: RemoteVersion[] }>(`/v1/notes/${id}/versions`, { token }),
-  noteVersion: (token: string, id: string, at: number) =>
+  noteVersion: (token: By, id: string, at: number) =>
     request<{ at: number; content: string }>(`/v1/notes/${id}/versions/${at}`, { token }),
-  noteActivity: (token: string, id: string, limit: number) =>
+  noteActivity: (token: By, id: string, limit: number) =>
     request<{ events: unknown[]; more?: boolean }>(`/v1/notes/${id}/activity?limit=${limit}`, { token }),
-  said: (token: string, notes: readonly { id: string; hash: string }[]) =>
+  said: (token: By, notes: readonly { id: string; hash: string }[]) =>
     request<{ said: string[] }>('/v1/notes/said', { token, body: { notes } }),
-  saidAs: (token: string, id: string, hash: string) =>
+  saidAs: (token: By, id: string, hash: string) =>
     request<{ content: string }>(`/v1/notes/${id}/said/${hash}`, { token }),
-  deleteNote: (token: string, id: string, _by: 'person' | Absent) =>
+  deleteNote: (token: By, id: string, _by: 'person' | Absent) =>
     request<{ ok: true }>(`/v1/notes/${id}`, { method: 'DELETE', token }),
-  trash: (token: string, after?: string) =>
+  trash: (token: By, after?: string) =>
     request<TrashListing>(`/v1/trash${after ? `?after=${encodeURIComponent(after)}` : ''}`, { token }),
-  restoreNote: (token: string, id: string) =>
+  restoreNote: (token: By, id: string) =>
     request<{ note: RemoteNote }>(`/v1/trash/notes/${id}/restore`, { method: 'POST', token }),
-  restoreFolder: (token: string, id: string) =>
+  restoreFolder: (token: By, id: string) =>
     request<{ folder: { id: string; spaceId: string; path: string } }>(`/v1/trash/folders/${id}/restore`, {
       method: 'POST',
       token,
     }),
-  purgeFolder: (token: string, id: string) =>
+  purgeFolder: (token: By, id: string) =>
     request<{ ok: true; more?: boolean }>(`/v1/trash/folders/${id}`, { method: 'DELETE', token }),
-  restoreSpace: (token: string, id: string) =>
+  restoreSpace: (token: By, id: string) =>
     request<{ space: RemoteSpace }>(`/v1/trash/spaces/${id}/restore`, { method: 'POST', token }),
-  purgeNote: (token: string, id: string) => request<{ ok: true }>(`/v1/trash/notes/${id}`, { method: 'DELETE', token }),
-  purgeSpace: (token: string, id: string) =>
+  purgeNote: (token: By, id: string) => request<{ ok: true }>(`/v1/trash/notes/${id}`, { method: 'DELETE', token }),
+  purgeSpace: (token: By, id: string) =>
     request<{ ok: true; more?: boolean }>(`/v1/trash/spaces/${id}`, { method: 'DELETE', token }),
-  emptyTrash: (token: string) => request<{ ok: true; more?: boolean }>('/v1/trash', { method: 'DELETE', token }),
-  connector: (token: string) =>
+  emptyTrash: (token: By) => request<{ ok: true; more?: boolean }>('/v1/trash', { method: 'DELETE', token }),
+  connector: (token: By) =>
     request<{
       exists: boolean
       readOnly: boolean
@@ -610,17 +601,17 @@ export const routes = {
         lastUsedAt: number | null
       }[]
     }>('/v1/mcp/token', { token }),
-  disconnectClient: (token: string, id: string) =>
+  disconnectClient: (token: By, id: string) =>
     request<{ ok: true }>(`/v1/mcp/clients/${id}`, { method: 'DELETE', token }),
-  issueConnector: (token: string, readOnly: boolean) =>
+  issueConnector: (token: By, readOnly: boolean) =>
     request<{ token: string }>('/v1/mcp/token', { token, body: { readOnly } }),
-  revokeConnector: (token: string) => request<{ ok: true }>('/v1/mcp/token', { method: 'DELETE', token }),
-  siteIcons: (token: string) => request<{ sites: SiteIcon[] }>('/v2/site-icons', { token }),
-  sawSite: (token: string, site: { site: string; label: string; icon: string | null; seen: number }) =>
+  revokeConnector: (token: By) => request<{ ok: true }>('/v1/mcp/token', { method: 'DELETE', token }),
+  siteIcons: (token: By) => request<{ sites: SiteIcon[] }>('/v2/site-icons', { token }),
+  sawSite: (token: By, site: { site: string; label: string; icon: string | null; seen: number }) =>
     request<{ site: SiteIcon | null }>('/v2/site-icons', { token, body: site }),
-  forgetSites: (token: string, which: { sites: string[] } | { since: number }) =>
+  forgetSites: (token: By, which: { sites: string[] } | { since: number }) =>
     request<{ ok: true }>('/v2/site-icons', { method: 'DELETE', token, body: which }),
-  siteIconPicture: async (token: string, site: string): Promise<string | null> => {
+  siteIconPicture: through(async (token, site: string): Promise<string | null> => {
     const response = await fetch(`${BASE}/v2/site-icons/${encodeURIComponent(site)}/picture`, {
       headers: { authorization: `Bearer ${token}` },
     })
@@ -633,7 +624,7 @@ export const routes = {
       text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
     }
     return `data:${type};base64,${btoa(text)}`
-  },
+  }),
 }
 export interface SiteIcon {
   site: string

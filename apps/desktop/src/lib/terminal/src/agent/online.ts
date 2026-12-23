@@ -30,7 +30,7 @@ export async function newOnline(call: Call): Promise<string | null> {
   return openedBy(call, made, false)?.id ?? null
 }
 export async function listOnline(call: Call): Promise<AgentAnswer> {
-  if (!account.accountToken) throw refusedOf('signed-out')
+  if (!account.me) throw refusedOf('signed-out')
   const [{ machine }, { listed }] = await Promise.all([import('../online/machine.svelte'), import('../online/calls')])
   await machine.refresh()
   if (machine.refused) throw refusedOf(machine.refused)

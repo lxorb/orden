@@ -1,6 +1,6 @@
 import type { Invite } from '@orden/pass/wire'
 import { untrack } from 'svelte'
-import { account, BASE, request } from '../../accounts/src/api'
+import { account, BASE, request, type SignIn } from '../../accounts/src/api'
 import { unawaited } from '@orden/contracts'
 import { everyInFront, whenQuiet, roomDelay, log } from '../../platform/src/api'
 import { passOn } from '../../gates/src/api'
@@ -15,7 +15,7 @@ import { invitesOf } from './synced'
 export type PassSyncState = 'off' | 'syncing' | 'synced' | 'offline' | 'old-server' | 'conflict' | 'other-account'
 const SETTLE = 800
 const EVERY = 5 * 60_000
-function callWith(token: string): PassCall {
+function callWith(token: SignIn): PassCall {
   return (path, method, body) =>
     request(path, { ...(method ? { method } : {}), ...(body === undefined ? {} : { body }), token })
 }
@@ -48,12 +48,9 @@ class PassSync {
     this.invites = []
     pass.conflict = false
   }
-  private holds(token: string): boolean {
-    return !!account.user && account.token === token
-  }
-  private worldFor(id: string, email: string, token: string): SyncWorld {
+  private worldFor(id: string, email: string, me: SignIn): SyncWorld {
     return {
-      api: new PassApi(callWith(token), () => hub.device),
+      api: new PassApi(callWith(me), () => hub.device),
       rows: deviceRows,
       account: id,
       email,
@@ -65,30 +62,29 @@ class PassSync {
         pass.tookKeyring(row)
       },
       conflicted: (on) => {
-        if (this.holds(token)) pass.conflict = on
+        if (me.stands()) pass.conflict = on
       },
       invited: (invites) => {
-        if (this.holds(token)) this.invites = invites
+        if (me.stands()) this.invites = invites
       },
       distrusted: (problem) => {
         pass.distrusted(problem)
       },
-      files: async () => (await import('./file-sync')).worldFiles(BASE, token),
+      files: async () => (await import('./file-sync')).worldFiles(BASE, me),
     }
   }
   private async run(): Promise<void> {
-    const user = account.user
-    const token = account.token
-    if (!user || !token) {
+    const { me, user } = account
+    if (!me || !user) {
       this.state = 'off'
       return
     }
     if (pass.state === 'loading') await pass.start()
-    if (!this.holds(token)) return
+    if (!me.stands()) return
     this.state = 'syncing'
     try {
-      const outcome = await syncOnce(this.worldFor(user.id, user.email, token))
-      if (!this.holds(token)) return
+      const outcome = await syncOnce(this.worldFor(user.id, user.email, me))
+      if (!me.stands()) return
       pass.accountHeard(user.id)
       this.state = outcome
       if (outcome === 'synced') this.at = Date.now()
@@ -97,7 +93,7 @@ class PassSync {
         if ((await pass.backfillTrust()) > 0) unawaited(this.refresh())
       }
     } catch (error) {
-      if (!this.holds(token)) return
+      if (!me.stands()) return
       log('warn', `pass: sync stopped: ${error instanceof Error ? error.message : String(error)}`)
       this.state = 'offline'
     }

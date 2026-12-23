@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
+import type { SignIn } from '../../accounts/src/api'
 
 const server = vi.hoisted(() => ({ held: [] as { token: string; go: () => void }[] }))
 vi.mock('../../accounts/src/api', async (importOriginal) => {
@@ -11,13 +12,16 @@ vi.mock('../../accounts/src/api', async (importOriginal) => {
     ...original,
     api: {
       ...original.api,
-      sessions: (token: string) =>
+      sessions: original.through((token) =>
         later(token, {
           sessions: [{ id: `s-${token}`, name: `Laptop of ${token}`, createdAt: 0, lastUsedAt: null, current: true }],
         }),
+      ),
     },
-    request: (_path: string, options: { token: string }) =>
-      later(options.token, { email: `${options.token}@example.org`, second: `${options.token}-too@example.org` }),
+    request: (_path: string, options: { token: SignIn }) =>
+      original.through((token) => later(token, { email: `${token}@example.org`, second: `${token}-too@example.org` }))(
+        options.token,
+      ),
   }
 })
 const { account } = await import('../../accounts/src/api')

@@ -23,7 +23,7 @@
   let wide = $state(0)
   let picking = $state(false)
   const beside = $derived(wide >= WIDE)
-  const signed = $derived(account.token !== null && account.guest === null)
+  const signed = $derived(account.signIn !== null && account.guest === null)
   const ticker = $derived(screens.ticking())
   const now = $derived(ticker.now)
   const today = $derived(midnightOf(now))
@@ -42,7 +42,7 @@
   })
   const tabs = $derived(beside ? SCREENS.filter((one) => one.id !== 'day') : SCREENS)
   const GREETED = 2500
-  let asking = $state(account.token === null || account.guest !== null)
+  let asking = $state(account.signIn === null || account.guest !== null)
   $effect(() => {
     if (!signed) asking = true
   })

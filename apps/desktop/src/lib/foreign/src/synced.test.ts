@@ -22,7 +22,7 @@ vi.mock('../../accounts/src/api', () => ({
     get user() {
       return fake.user
     },
-    accountToken: 'token',
+    me: 'token',
   },
   api: {
     deleteNote: (_token: string, id: string) => {

@@ -34,7 +34,7 @@ const { receive } = await import('../src/lib/gates/src/api')
 const { experimentalPane } = await import('../src/lib/settings/src/experimental-pane')
 const { kindsPane } = await import('../src/lib/settings/src/kinds-pane')
 const { account } = await import('../src/lib/accounts/src/account.svelte')
-Object.defineProperty(account, 'accountToken', { get: () => 'token', configurable: true })
+Object.defineProperty(account, 'me', { get: () => 'token', configurable: true })
 const FEATURES = ['explorer', 'opencode', 'passwordManager', 'timeTracker', 'databases'] as const
 const ON = [explorerOn, opencodeOn, passOn, timeOn, basesOn]
 function fields() {

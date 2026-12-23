@@ -1,5 +1,5 @@
 import { account } from './account.svelte'
-import { api } from './client'
+import { api, type SignIn } from './client'
 import type { AccountSettings } from './routes'
 import { forget, isRecord, keep, keepJson, stored, storedText } from '../../platform/src/api'
 
@@ -20,16 +20,12 @@ export function heardSettings(): AccountSettings | undefined {
 }
 export class AccountOwed {
   sends = 0
-  session = 0
   constructor(
     readonly key: string,
     readonly landed?: (settings: AccountSettings) => void,
     private readonly reset?: (owed: AccountSettings) => void,
   ) {
-    account.forgetWithSession(() => {
-      this.session++
-      this.keep(null, null)
-    })
+    account.forgetWithSession(() => this.keep(null, null))
     account.holdsNoAccount(() => this.keep(null, null))
   }
   private get owing(): Record<string, Kept> {
@@ -88,19 +84,17 @@ export class AccountOwed {
       if (!mine || !(name in mine.patch)) base[name] = heard[name]
     }
     this.keep(account.user?.id ?? mine?.who ?? null, { patch: { ...mine?.patch, ...patch }, base })
-    const token = account.accountToken
-    if (token) void this.settle(token)
+    if (account.me) void this.settle(account.me)
   }
-  async settle(token: string): Promise<void> {
+  async settle(me: SignIn): Promise<void> {
     this.follows()
     const kept = this.mine
     if (!kept || !Object.keys(kept.patch).length) return
-    const session = this.session
-    const answer = await api.saveSettings(token, kept.patch, kept.base).then(
+    const answer = await api.saveSettings(me, kept.patch, kept.base).then(
       (one): AccountSettings | boolean => one.settings,
-      async (error: unknown) => (await import('./owed-settle')).retried(this, token, kept, session, error),
+      async (error: unknown) => (await import('./owed-settle')).retried(me, kept, error),
     )
-    if (!answer || this.session !== session) return
+    if (!answer) return
     const mine = this.held() ?? kept
     const rest = Object.keys(mine.patch).filter(
       (name) => said(mine.patch[name as Name]) !== said(kept.patch[name as Name]),

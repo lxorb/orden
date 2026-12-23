@@ -18,7 +18,7 @@ const seen = vi.fn(async () => undefined)
 vi.mock('../../link-index/src/api', () => ({ links: { seeVault: seen } }))
 vi.mock('../../workspace/src/api', () => ({ workspace: { spaces: [{ root: '/a' }, { root: '/b' }] } }))
 vi.mock('../../accounts/src/api', () => ({
-  account: { token: 'token' },
+  account: { signIn: 'token' },
   request: async (path: string, { body }: { body: { vault: string } }) => {
     expect(path).toBe('/v1/spaces/s/vault')
     held.told += 1

@@ -33,7 +33,7 @@ vi.mock('../../../accounts/src/api', async (original) => {
     ...rest,
     ApiError,
     account: {
-      accountToken: 'token',
+      me: 'token',
       user: null,
       spaces: [],
       forgetWithSession: () => undefined,

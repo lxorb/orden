@@ -4,7 +4,7 @@ import { elapse } from '../../../../test/effects/settle'
 
 const fake = vi.hoisted(() => ({
   syncOnce: vi.fn(),
-  account: { user: { id: 'u1', email: 'ada@example.com' }, token: 'token', forgetWithSession: vi.fn() },
+  account: { user: { id: 'u1', email: 'ada@example.com' }, me: { stands: () => true }, forgetWithSession: vi.fn() },
   pass: {
     state: 'open',
     conflict: false,

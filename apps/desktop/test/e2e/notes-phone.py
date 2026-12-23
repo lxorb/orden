@@ -80,7 +80,7 @@ def signs_in(page: Page, worker: harness.Worker) -> None:
         "(() => { const box = document.querySelector('.digits input'); box.focus();"
         f" box.value = {json.dumps(code)}; box.dispatchEvent(new Event('input', {{ bubbles: true }})) }})()"
     )
-    page.wait_for("!!window.ordenApp.account.accountToken", "the session")
+    page.wait_for("!!window.ordenApp.account.me", "the session")
     for _ in range(10):
         kept = page.evaluate(
             "(() => { const keep = [...document.querySelectorAll('button')].find((one) =>"

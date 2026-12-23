@@ -131,7 +131,7 @@ class Joining {
     let joined: Joined
     try {
       joined = await api.join(token, {
-        ...(account.token ? { token: account.token } : {}),
+        ...(account.signIn ? { token: account.signIn } : {}),
         device: deviceName('Browser'),
         ...(this.told.trim() ? said(this.told.trim()) : {}),
         ...(again ? { again } : {}),
@@ -262,11 +262,11 @@ class Joining {
   }
   async cancel() {
     const token = this.token
-    if (this.step === 'waiting' && token && account.token) {
+    if (this.step === 'waiting' && token && account.signIn) {
       this.asking?.()
       this.asking = undefined
       try {
-        await api.withdraw(token, account.token)
+        await api.withdraw(token, account.signIn)
       } catch (error) {
         if (this.token !== token) return
         if (!(fromServer(error) && error.status === 404)) {

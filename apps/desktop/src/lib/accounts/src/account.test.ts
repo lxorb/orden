@@ -52,21 +52,18 @@ vi.mock('./client', async (importOriginal) => {
             : { user: { id: 'u1', email: 'me@example.com', name: null } },
         )
       },
-      listSpaces: async () => {
+      listSpaces: original.through(async () => {
         if (server.spacesFail) throw new Error('the network is not there yet')
         if (!server.spacesHeld) return { spaces: [], deleted: [] }
         await server.spacesHeld
         return { spaces: [{ id: 's1', name: 'Theirs' }], deleted: [] }
-      },
+      }),
       signOut: () => Promise.resolve({ ok: true as const }),
       rename: (_token: string, name: string) => Promise.resolve({ user: { id: 'u1', email: 'me@example.com', name } }),
       usage: () => Promise.resolve({ used: 0, limit: 0 }),
     },
   }
 })
-vi.mock('../../ui-kit/src/message', () => ({
-  message: (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback),
-}))
 vi.mock('../../sharing/src/api', () => ({
   sharedWithYou: { load: () => Promise.resolve() },
 }))
@@ -458,7 +455,7 @@ describe('a session a share link handed out', () => {
     expect(account.signedIn).toBe(true)
     expect(account.guest?.name).toBe('Windows wren')
     expect(account.user).toBeNull()
-    expect(account.accountToken).toBeNull()
+    expect(account.me).toBeNull()
     expect(account.name).toBe('Windows wren')
   })
   test('tells what was owed meanwhile that no account will hear it', async () => {
@@ -563,7 +560,7 @@ describe('a session a share link handed out', () => {
     expect(server.handedOver).toBe('guest-session')
     expect(account.guest).toBeNull()
     expect(account.user?.email).toBe('me@example.com')
-    expect(account.accountToken).toBe('session')
+    expect(await account.me?.ask((token) => Promise.resolve(token))).toBe('session')
   })
   test('is not handed over by a sign-in that was nobody', async () => {
     expect(await account.verify('123456')).toBe(true)
@@ -580,7 +577,7 @@ describe('a session a share link handed out', () => {
     await account.arrive('session', { user: { id: 'u1', email: 'ada@example.com', name: null } })
     expect(account.settling).toBe(true)
     expect(account.syncable).toBe(false)
-    expect(account.accountToken).toBe('session')
+    expect(await account.me?.ask((token) => Promise.resolve(token))).toBe('session')
   })
   test('opened as another account takes what was read for the last one with it', async () => {
     await account.verify('123456')
@@ -595,7 +592,7 @@ describe('a session a share link handed out', () => {
     expect(usage.full).toBe(false)
     expect(connectors.freshToken).toBeNull()
     expect(account.user?.id).toBe('u2')
-    expect(account.accountToken).toBe('other-session')
+    expect(await account.me?.ask((token) => Promise.resolve(token))).toBe('other-session')
     expect(localStorage.getItem('orden:session')).toBe('other-session')
   })
   test('opened as the same account, or a guest signing in, keeps what was read', async () => {

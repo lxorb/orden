@@ -24,7 +24,7 @@ const { account } = await import('../../accounts/src/account.svelte')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 let token: string | null = null
 let user: { id: string } | null = null
-Object.defineProperty(account, 'accountToken', { get: () => token, configurable: true })
+Object.defineProperty(account, 'me', { get: () => token, configurable: true })
 Object.defineProperty(account, 'user', { get: () => user, configurable: true })
 let was: 'phone' | 'tablet' | 'desktop'
 beforeEach(() => {

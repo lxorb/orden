@@ -3,7 +3,7 @@ import { memoryStorage } from '../../../../test/disk'
 
 const saved = vi.hoisted(() => [] as Record<string, unknown>[])
 vi.mock('../../accounts/src/account.svelte', () => ({
-  account: { accountToken: 'token', forgetWithSession: () => undefined, holdsNoAccount: () => undefined },
+  account: { me: 'token', forgetWithSession: () => undefined, holdsNoAccount: () => undefined },
 }))
 vi.mock('../../accounts/src/client', () => ({
   api: {

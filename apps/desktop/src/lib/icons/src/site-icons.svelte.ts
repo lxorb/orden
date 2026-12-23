@@ -1,4 +1,4 @@
-import { account, api } from '../../accounts/src/api'
+import { account, api, type SignIn } from '../../accounts/src/api'
 import { isNumber, isRecord, isString, Kept } from '../../platform/src/api'
 
 const MOST_SITES = 300
@@ -103,24 +103,23 @@ class SiteIcons {
     return this.list.find((one) => one.site === site)?.picture ?? null
   }
   refresh(): Promise<void> {
-    const token = account.accountToken
-    if (!token || this.asking || this.quiet() || Date.now() - this.asked < AGAIN_MS) {
+    const { me } = account
+    if (!me || this.asking || this.quiet() || Date.now() - this.asked < AGAIN_MS) {
       return this.asking ?? Promise.resolve()
     }
     this.asked = Date.now()
-    this.asking = this.fetch(token).finally(() => (this.asking = null))
+    this.asking = this.fetch(me).finally(() => (this.asking = null))
     return this.asking
   }
-  private async fetch(token: string) {
+  private async fetch(me: SignIn) {
     const clearing = this.cleared
     let sites
     try {
-      sites = (await api.siteIcons(token)).sites
+      sites = (await api.siteIcons(me)).sites
     } catch (error) {
-      if (account.accountToken === token) this.failed(error)
+      if (me.stands()) this.failed(error)
       return
     }
-    if (account.accountToken !== token) return
     this.lacking = false
     const held = new Map(this.list.map((one) => [one.site, one]))
     const next: HeldSite[] = []
@@ -131,37 +130,37 @@ class SiteIcons {
           ? was.picture
           : one.hash === null
             ? null
-            : await api.siteIconPicture(token, one.site).catch(() => was?.picture ?? null)
+            : await api.siteIconPicture(me, one.site).catch(() => was?.picture ?? null)
       next.push({ site: one.site, label: one.label, seen: one.seen, hash: one.hash, picture })
     }
-    if (account.accountToken !== token || this.cleared !== clearing) return
+    if (!me.stands() || this.cleared !== clearing) return
     this.kept.change(() => bounded(next))
     await this.dropBroken()
   }
   async saw(url: string | null | undefined, title: string, icon: string | null) {
     const site = siteOf(url)
-    const token = account.accountToken
-    if (!site || !token || this.quiet()) return
+    const { me } = account
+    if (!site || !me || this.quiet()) return
     const label = labelOf(url, title)
     const said = icon ?? ''
     if (this.told.get(site) === said) return
     this.told.set(site, said)
     const clearing = this.cleared
     try {
-      const { site: row } = await api.sawSite(token, { site, label, icon, seen: Date.now() })
-      if (!row || account.accountToken !== token) return
+      const { site: row } = await api.sawSite(me, { site, label, icon, seen: Date.now() })
+      if (!row) return
       const was = this.list.find((one) => one.site === row.site)
       const picture =
         was?.hash === row.hash && was.picture
           ? was.picture
           : row.hash === null
             ? null
-            : await api.siteIconPicture(token, row.site).catch(() => null)
-      if (account.accountToken !== token || this.cleared !== clearing) return
+            : await api.siteIconPicture(me, row.site).catch(() => null)
+      if (!me.stands() || this.cleared !== clearing) return
       const now = { site: row.site, label: row.label, seen: row.seen, hash: row.hash, picture }
       this.kept.change((list) => bounded([now, ...list.filter((one) => one.site !== row.site)]))
     } catch (error) {
-      if (account.accountToken !== token) return
+      if (!me.stands()) return
       this.told.delete(site)
       this.failed(error)
     }
@@ -178,8 +177,7 @@ class SiteIcons {
     this.cleared += 1
     this.kept.change((list) => list.filter((one) => one.seen < since))
     this.told.clear()
-    const token = account.accountToken
-    if (token) await api.forgetSites(token, { since }).catch(() => undefined)
+    if (account.me) await api.forgetSites(account.me, { since }).catch(() => undefined)
   }
 }
 export const siteIcons = new SiteIcons()

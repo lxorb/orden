@@ -720,6 +720,15 @@ describe('signed in', () => {
       expect(apiCalls).toEqual(['emptyTrash'])
       expect(trash.items).toEqual([])
     })
+    test('deletes nothing when somebody else signs in while the question is open', async () => {
+      const emptying = trash.empty()
+      await account.signOut()
+      account.token = 'next'
+      account.user = { id: 'next', email: 'next@example.org', name: null }
+      prompt.submit()
+      await emptying
+      expect([...calls, ...apiCalls].filter((one) => one.includes('rash'))).toEqual([])
+    })
     test('asks the account again while it says more is left, as a big trash takes more than one go', async () => {
       vi.spyOn(prompt, 'confirm').mockResolvedValue(true)
       remote.moreAfter = 2

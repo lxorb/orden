@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
+import type { AccountDouble, Me } from '../test/fakes'
 
 const server = vi.hoisted(() => ({
   refuse: false,
@@ -7,8 +8,7 @@ const server = vi.hoisted(() => ({
   clients: [] as { id: string; name: string }[],
   asked: [] as string[],
   held: null as (() => void)[] | null,
-  forgets: [] as (() => void)[],
-  account: { accountToken: 'session' },
+  account: null as AccountDouble | null,
 }))
 const answer = <T>(value: () => Promise<T>): Promise<T> => {
   const held = server.held
@@ -16,34 +16,37 @@ const answer = <T>(value: () => Promise<T>): Promise<T> => {
   return new Promise<T>((done, fail) => held.push(() => void value().then(done, fail)))
 }
 const no = () => Promise.reject(new Error('the service said no'))
-vi.mock('./client', () => ({
+vi.mock('./client', async (original) => ({
+  ...(await original<object>()),
   api: {
-    connector: () => {
+    connector: (me: Me) => {
       server.asked.push('connector')
       if (server.refuse) return no()
-      return answer(() =>
-        Promise.resolve({
-          exists: true,
-          readOnly: true,
-          lastUsedAt: null,
-          clients: server.clients.map((one) => ({
-            ...one,
+      return me.ask(() =>
+        answer(() =>
+          Promise.resolve({
+            exists: true,
             readOnly: true,
-            createdAt: 0,
             lastUsedAt: null,
-          })),
-        }),
+            clients: server.clients.map((one) => ({
+              ...one,
+              readOnly: true,
+              createdAt: 0,
+              lastUsedAt: null,
+            })),
+          }),
+        ),
       )
     },
-    disconnectClient: (_token: string, id: string) => {
+    disconnectClient: (_me: Me, id: string) => {
       server.asked.push(`disconnect ${id}`)
       if (server.refuse || server.refuseDelete) return no()
       server.clients = server.clients.filter((one) => one.id !== id)
       return Promise.resolve({ ok: true as const })
     },
-    issueConnector: () => {
+    issueConnector: (me: Me) => {
       server.asked.push('issue')
-      return answer(() => (server.refuse ? no() : Promise.resolve({ token: 'mcp-secret' })))
+      return me.ask(() => answer(() => (server.refuse ? no() : Promise.resolve({ token: 'mcp-secret' }))))
     },
     revokeConnector: () => {
       server.asked.push('revoke')
@@ -51,26 +54,16 @@ vi.mock('./client', () => ({
     },
   },
 }))
-vi.mock('./account.svelte', () => ({
-  account: Object.assign(server.account, {
-    forgetWithSession: (clear: () => void) => server.forgets.push(clear),
-    holdsNoAccount: () => undefined,
-  }),
+vi.mock('./account.svelte', async () => ({
+  account: (server.account = (await import('../test/fakes')).accountDouble()),
 }))
-function switchTo(token: string) {
-  server.account.accountToken = token
-  for (const clear of server.forgets) clear()
-}
+const switchTo = (id: string) => server.account?.signInAs(id)
 async function release() {
   const held = server.held ?? []
   server.held = null
   for (const one of held) one()
   await settle()
 }
-vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../ui-kit/src/api')>()),
-  message: (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback),
-}))
 function memoryStorage(): Storage {
   const store = new Map<string, string>()
   return {
@@ -94,8 +87,7 @@ beforeEach(async () => {
   server.clients = [{ id: 'c1', name: 'Claude' }]
   server.asked = []
   server.held = null
-  server.forgets = []
-  server.account.accountToken = 'session'
+  switchTo('session')
   vi.resetModules()
   ;({ connectors } = await import('./connectors.svelte'))
   connectors.restore()

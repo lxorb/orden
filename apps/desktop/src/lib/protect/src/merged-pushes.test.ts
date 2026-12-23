@@ -12,7 +12,7 @@ const merged = (held: Ways, base: Ways, sent: Ways) => {
   return out
 }
 vi.mock('../../accounts/src/api', () => ({
-  account: { token: 'token', user: { id: 'u1' } },
+  account: { signIn: 'token', user: { id: 'u1' } },
   request: (_path: string, options: { method?: string; body?: unknown } = {}) => {
     if (options.method === 'PUT') {
       return new Promise((resolve) => {
@@ -41,7 +41,7 @@ const settle = async () => {
   for (let i = 0; i < 20; i++) await new Promise((go) => setTimeout(go, 0))
 }
 test('a lock another device added stays when this device changes its locks while a push is out', async () => {
-  await pulled('token', 'u1', PAIRS)
+  await pulled('token' as never, 'u1', PAIRS)
   await settle()
   server.held = { Private: 'password' }
   protection.set(ROOT, `${ROOT}/Taxes.md`, 'password')
@@ -52,7 +52,7 @@ test('a lock another device added stays when this device changes its locks while
   await settle()
   server.puts[1]?.land()
   await settle()
-  await pulled('token', 'u1', PAIRS)
+  await pulled('token' as never, 'u1', PAIRS)
   await settle()
   for (const one of server.puts.slice(2)) one.land()
   await settle()

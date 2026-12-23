@@ -51,8 +51,7 @@ class Hush {
   receive(remote: AccountSettings) {
     this.owed.follows()
     if (this.owed.standing) {
-      const token = account.accountToken
-      if (token) void this.owed.settle(token)
+      if (account.me) void this.owed.settle(account.me)
       return
     }
     this.taken(remote)

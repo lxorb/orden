@@ -11,12 +11,12 @@ account.forgetWithSession(forgetSessionOwner)
 $effect.root(() => {
   $effect(() => {
     const owner = sessionOwner(account)
-    const token = account.token
+    const { signIn } = account
     untrack(
       () =>
         void time.opened({
           owner,
-          server: owner && token ? accountServer(token) : null,
+          server: owner && signIn ? accountServer(signIn) : null,
           device: timeDevice(),
         }),
     )

@@ -22,7 +22,7 @@ import {
 import { unawaited } from '@orden/contracts'
 import { highlightTone, type HighlightColour } from '@orden/markdown/highlights'
 import { SvelteMap } from 'svelte/reactivity'
-import { AccountOwed, api, type AccountSettings } from '../../accounts/src/api'
+import { AccountOwed, api, type AccountSettings, type SignIn } from '../../accounts/src/api'
 import { isPaper, type Paper } from '@orden/markdown/papers'
 import { type ConflictRule, conflictRule, DEFAULT_RULE } from '../../sync-mirror/src/api'
 import {
@@ -378,17 +378,14 @@ class Modes extends (Object as unknown as new () => Settings) {
   vimModeOf(view: EditorView | undefined): VimMode | null {
     return (view && this.vimModes.get(view)) ?? null
   }
-  async adopt(token: string): Promise<AccountSettings | null> {
+  async adopt(me: SignIn): Promise<AccountSettings | null> {
     const asked = this.owed.sends
-    const session = this.owed.session
-    await this.owed.settle(token)
-    if (this.owed.session !== session) return null
+    await this.owed.settle(me)
     let remote: AccountSettings
     try {
-      const answer = await api.settings(token)
-      if (this.owed.session !== session) return null
+      const answer = await api.settings(me)
       remote = answer.settings
-      if (answer.key?.set) unawaited(api.removeAskKey(token).catch(() => undefined))
+      if (answer.key?.set) unawaited(api.removeAskKey(me).catch(() => undefined))
     } catch {
       return null
     }

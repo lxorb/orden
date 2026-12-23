@@ -596,6 +596,34 @@ export default tseslint.config(
     },
   },
   {
+    files: ['apps/desktop/src/**/*.{ts,svelte}'],
+    ignores: [
+      'apps/desktop/src/lib/accounts/**',
+      'apps/desktop/src/lib/accounts-ui/src/DeleteAccount.svelte',
+      'apps/desktop/src/lib/ai-providers/src/vault/test-device.ts',
+      'apps/desktop/src/lib/chats-client/src/store.svelte.ts',
+      'apps/desktop/src/lib/collab/src/rooms.svelte.ts',
+      'apps/desktop/src/lib/space-kept/src/pushing.ts',
+      'apps/desktop/src/lib/sync-base-ports.ts',
+      'apps/desktop/src/lib/sync-client/src/papers-carrying.ts',
+      'apps/desktop/src/lib/sync-store/src/sync.svelte.ts',
+      'apps/desktop/src/lib/tasks-model/src/start.svelte.ts',
+      'apps/desktop/src/lib/terminal/src/online/source.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...[
+          "MemberExpression[object.name='account'][property.name='token']",
+          "VariableDeclarator[init.name='account'] > ObjectPattern > Property[key.name='token']",
+        ].map((selector) => ({
+          selector,
+          message: 'Ask through account.me or account.signIn: a token does not know that its person has left.',
+        })),
+      ],
+    },
+  },
+  {
     files: ['**/*.test.ts', '**/test/**/*.ts'],
     rules: {
       '@typescript-eslint/require-await': 'off',

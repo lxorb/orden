@@ -27,7 +27,7 @@ export async function syncLook(following: Following = {}): Promise<void> {
       write: keepJson,
       drop: forget,
     }),
-    token: () => account.accountToken,
+    me: () => account.me,
     who: () => account.user?.id ?? null,
     holder: {
       read: () => storedText(HOLDER),
@@ -37,21 +37,20 @@ export async function syncLook(following: Following = {}): Promise<void> {
     wearFirst: () => theme.wearFirst(),
     look: () => (following.picksNoTheme ? carried(theme.look(), lookIn(heardSettings()?.look)) : theme.look()),
     wear: (look) => theme.wearLook(wearable(look)),
-    read: async (token) => {
-      const { settings } = await api.settings(token)
+    read: async (me) => {
+      const { settings } = await api.settings(me)
       whenLoaded(weekOwed, (week) => {
-        if (account.accountToken === token) week.receiveWeekStart(settings)
+        if (me.stands()) week.receiveWeekStart(settings)
       })
       return settings
     },
-    save: (token, look) =>
-      api.saveSettings(token, { look }).catch((error: unknown) => {
+    save: (me, look) =>
+      api.saveSettings(me, { look }).catch((error: unknown) => {
         if (!turnedDown(error)) throw error
       }),
   })
   const adopt = () => {
-    const token = account.accountToken
-    if (token) void looks.adopt(token)
+    if (account.me) void looks.adopt(account.me)
   }
   theme.picked(() => looks.picked())
   account.forgetWithSession(() => looks.forget())
@@ -68,9 +67,9 @@ export async function syncLook(following: Following = {}): Promise<void> {
   }
   $effect.root(() => {
     $effect(() => {
-      const token = account.accountToken
+      const { me } = account
       untrack(() => {
-        if (token) void looks.adopt(token)
+        if (me) void looks.adopt(me)
       })
     })
   })

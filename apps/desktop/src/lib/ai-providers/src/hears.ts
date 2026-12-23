@@ -9,5 +9,5 @@ export function transcriberNow(): Provider | null {
   return asking?.() ?? null
 }
 export function canTranscribe(): boolean {
-  return !!transcriberNow() || !!account.accountToken
+  return !!transcriberNow() || !!account.me
 }

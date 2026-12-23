@@ -17,10 +17,10 @@ export async function versionsOf(path: string): Promise<Version[]> {
     path: one.path,
     by: '',
   }))
-  const token = account.accountToken
+  const { me } = account
   const id = sync.tracked(path)?.id
-  if (!token || !id) return here
-  const theirs = await api.noteVersions(token, id).catch(() => ({ versions: [] }))
+  if (!me || !id) return here
+  const theirs = await api.noteVersions(me, id).catch(() => ({ versions: [] }))
   const hashes = new Map<string, Promise<string[]>>()
   const hashesOf = (copy: string) => {
     let held = hashes.get(copy)
@@ -55,9 +55,9 @@ export async function versionText(version: Version, notePath: Reached): Promise<
   if (version.path !== null) {
     return await invoke<string>('read_snapshot', { path: version.path, notePath })
   }
-  const token = account.accountToken
+  const { me } = account
   const id = sync.tracked(notePath)?.id
-  if (!token || !id) return ''
-  const said = await api.noteVersion(token, id, version.at)
+  if (!me || !id) return ''
+  const said = await api.noteVersion(me, id, version.at)
   return said.content
 }

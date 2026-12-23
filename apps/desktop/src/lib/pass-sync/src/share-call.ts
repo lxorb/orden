@@ -8,15 +8,14 @@ export interface Signed {
   origin: string
 }
 export function signedSharing(): Signed {
-  const token = account.token
-  const user = account.user
-  if (!token || !user) throw new Error('pass: sign in to share')
+  const { me, user } = account
+  if (!me || !user) throw new Error('pass: sign in to share')
   const api = new ShareApi(
     (path, method, body) =>
       request(path, {
         ...(method ? { method } : {}),
         ...(body === undefined ? {} : { body }),
-        token,
+        token: me,
       }),
     () => hub.device,
   )

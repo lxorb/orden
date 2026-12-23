@@ -7,8 +7,8 @@ import type { Person } from './read'
 
 const AT_ONCE = 200
 class People {
-  known = $state<Record<string, Person>>({})
-  nicknames = $state<Record<string, Record<string, string>>>({})
+  known = $state.raw<Record<string, Person>>({})
+  nicknames = $state.raw<Record<string, Record<string, string>>>({})
   readonly mine = $derived.by((): Person | null => {
     const user = account.user
     if (!user) return null
@@ -84,16 +84,15 @@ class People {
   private async flush(): Promise<void> {
     const ids = [...this.waiting]
     this.waiting.clear()
-    const token = account.accountToken
-    if (!token) {
+    const { me } = account
+    if (!me) {
       for (const id of ids) this.asked.delete(id)
       return
     }
     for (let at = 0; at < ids.length; at += AT_ONCE) {
       const chunk = ids.slice(at, at + AT_ONCE)
       try {
-        const found = await fetchPeople(token, chunk)
-        if (account.accountToken !== token) return
+        const found = await fetchPeople(me, chunk)
         this.known = { ...this.known, ...Object.fromEntries(found.map((one) => [one.id, one])) }
       } catch {
         setTimeout(() => {
@@ -103,26 +102,25 @@ class People {
     }
   }
   private async askNicks(space: string): Promise<void> {
-    const token = account.accountToken
-    if (!token) {
+    if (!account.me) {
       this.spacesAsked.delete(space)
       return
     }
     try {
-      const nicks = await fetchNicks(token, space)
-      if (account.accountToken === token) this.nicknames = { ...this.nicknames, [space]: nicks }
+      const nicks = await fetchNicks(account.me, space)
+      this.nicknames = { ...this.nicknames, [space]: nicks }
     } catch {
       this.spacesAsked.delete(space)
     }
   }
   private async tick(): Promise<void> {
-    const token = account.accountToken
-    if (!token || (typeof document !== 'undefined' && document.hidden)) return
+    const { me } = account
+    if (!me || (typeof document !== 'undefined' && document.hidden)) return
     const mine = this.mine?.id
     const ids = [...new Set([...this.watchers].flatMap((one) => one()))].filter((id) => id !== mine)
     if (!ids.length) return
     try {
-      const said = await fetchPresence(token, ids.slice(0, AT_ONCE))
+      const said = await fetchPresence(me, ids.slice(0, AT_ONCE))
       this.heard(said)
     } catch {
       // What was known stands until the next minute.

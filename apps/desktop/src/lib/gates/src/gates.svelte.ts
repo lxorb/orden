@@ -80,7 +80,7 @@ export function chatsIn(path: string | null | undefined): boolean {
   return !!holder && chatsInSpace(syncStore()?.remoteIdFor(holder.root) ?? null)
 }
 export function chatsMadeHere(app: OrdenApp = __ORDEN_APP__): boolean {
-  return app === 'orden' && !!account.accountToken && chatsIn(workspaceView().activeRoot)
+  return app === 'orden' && !!account.me && chatsIn(workspaceView().activeRoot)
 }
 export function chatsOn(app: OrdenApp = __ORDEN_APP__): boolean {
   if (app === 'chat') return true

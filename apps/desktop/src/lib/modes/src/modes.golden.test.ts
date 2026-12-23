@@ -171,13 +171,13 @@ describe('what the account holds', () => {
       localStorage.setItem(KEY, JSON.stringify(AWAY))
       const store = await restarted()
       api.held.answer = answer
-      await store.adopt('token')
+      await store.adopt('token' as never)
       expect({ written: everything(), holds: held(store) }).toMatchSnapshot()
     })
     test(`${name}, over a machine that never chose`, async () => {
       const store = await restarted()
       api.held.answer = answer
-      await store.adopt('token')
+      await store.adopt('token' as never)
       expect({ written: everything(), holds: held(store) }).toMatchSnapshot()
     })
   }

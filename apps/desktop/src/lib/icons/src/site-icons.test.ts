@@ -16,7 +16,8 @@ const server = vi.hoisted(() => ({
   calls: 0,
   held: null as Promise<void> | null,
 }))
-vi.mock('../../accounts/src/client', () => ({
+vi.mock('../../accounts/src/client', async (original) => ({
+  ...(await original<object>()),
   api: {
     siteIcons: async () => {
       server.calls++

@@ -24,15 +24,13 @@ class Usage {
     this.full = false
   }
   async refresh() {
-    const token = account.accountToken
-    if (!token) {
+    if (!account.me) {
       this.used = 0
       this.limit = 0
       return
     }
     try {
-      const { used, limit } = await api.usage(token)
-      if (account.accountToken !== token) return
+      const { used, limit } = await api.usage(account.me)
       if (limit && used / limit > this.fraction) this.dismissed = false
       this.used = used
       this.limit = limit

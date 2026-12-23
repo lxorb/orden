@@ -1,20 +1,23 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type { AccountDouble } from '../test/fakes'
+import { Left } from '../../ui-kit/src/api'
+import type { AccountDouble, Me } from '../test/fakes'
 
 vi.mock('./account.svelte', async () => ({
   account: (await import('../test/fakes')).accountDouble(),
 }))
 const server = vi.hoisted(() => ({ held: null as Promise<void> | null, refuses: false }))
 vi.mock('./calls', () => ({
-  saveProfile: async (_token: string, changes: Record<string, unknown>) => {
-    await server.held
-    if (server.refuses) throw new Error('refused')
-    return changes
-  },
-  saveNick: async (_token: string, _space: string, nick: string) => {
-    await server.held
-    return nick
-  },
+  saveProfile: (me: Me, changes: Record<string, unknown>) =>
+    me.ask(async () => {
+      await server.held
+      if (server.refuses) throw new Error('refused')
+      return changes
+    }),
+  saveNick: (me: Me, _space: string, nick: string) =>
+    me.ask(async () => {
+      await server.held
+      return nick
+    }),
   saveAvatar: () => Promise.resolve({}),
   dropAvatar: () => Promise.resolve({ avatar: null }),
 }))
@@ -40,7 +43,7 @@ describe('what this account says of itself', () => {
     const changing = changeProfile({ bio: 'Writes things' })
     account.signInAs('b')
     free()
-    await changing
+    await expect(changing).rejects.toBeInstanceOf(Left)
     expect(account.user?.id).toBe('b')
     expect(account.user?.bio).toBeUndefined()
   })
@@ -49,7 +52,7 @@ describe('what this account says of itself', () => {
     const naming = nameIn('space-1', 'Ada')
     account.signInAs('b')
     free()
-    await naming
+    await expect(naming).rejects.toBeInstanceOf(Left)
     expect(account.user?.nicks).toBeUndefined()
   })
   test('as an availability shows at once, and goes back when the server refuses it', async () => {

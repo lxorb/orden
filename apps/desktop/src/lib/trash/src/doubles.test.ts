@@ -11,7 +11,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
 }))
 vi.mock('../../accounts/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../accounts/src/api')>()),
-  account: { accountToken: null },
+  account: { me: null },
   api: {},
 }))
 const { doublesOf } = await import('./doubles')

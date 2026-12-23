@@ -87,7 +87,7 @@
     }
     return parts.length ? mergeSets(parts) : null
   })
-  const signedIn = $derived(account.accountToken !== null)
+  const signedIn = $derived(account.me !== null)
   const offered = $derived(target !== null && offersPlain(target))
   const siteSet = $derived.by(() => {
     const set = signedIn ? iconLibrary.loaded[SITE_ICONS] : undefined

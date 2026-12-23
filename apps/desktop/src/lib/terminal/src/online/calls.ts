@@ -1,5 +1,5 @@
 import { type Allowance, type Disk, type HostKind, type MachineState, type Term, termOf } from '@orden/online'
-import { account, ApiError, request } from '../../../accounts/src/api'
+import { account, ApiError, request, type SignIn } from '../../../accounts/src/api'
 import { isNumber, isRecord, isString } from '../../../platform/src/api'
 
 export interface ServerInfo {
@@ -100,10 +100,9 @@ export function refusedOf(error: unknown): Refused {
   if (error.status === 404) return 'off'
   return REFUSALS.find((one) => one === saidBy(error)) ?? 'other'
 }
-function token(): string {
-  const now = account.accountToken
-  if (!now) throw new ApiError(401, 'signed out')
-  return now
+function token(): SignIn {
+  if (!account.me) throw new ApiError(401, 'signed out')
+  return account.me
 }
 export async function online(): Promise<Online | null> {
   return onlineOf(await request<unknown>('/v2/online/machine', { token: token() }))

@@ -17,7 +17,7 @@ interface Server {
 let server: Server
 interface Device {
   account: AccountDouble
-  sync: LookSync
+  sync: LookSync<string>
   worn: Look
   given: boolean
   firstFails: boolean
@@ -50,7 +50,7 @@ function device(
         write: (key, value) => void kept.set(key, value),
         drop: (key) => void kept.delete(key),
       }),
-      token: () => account.accountToken,
+      me: () => account.token,
       who: () => account.user?.id ?? null,
       holder: {
         read: () => {
@@ -82,7 +82,7 @@ function device(
         const who = userOf(token)
         server.settings.set(who, { ...server.settings.get(who), look })
         for (const other of server.devices) {
-          if (other.account.accountToken === token) other.hear()
+          if (other.account.token === token) other.hear()
         }
       },
     }),
@@ -92,7 +92,7 @@ function device(
       one.sync.picked()
     },
     hear: () => {
-      const token = account.accountToken
+      const token = account.token
       if (token) void track(one.sync.adopt(token))
     },
     settle: async () => {
@@ -109,7 +109,7 @@ function unpicked(): Device {
   return one
 }
 function signIn(one: Device): Promise<void> {
-  const token = one.account.accountToken
+  const token = one.account.token
   return token ? one.sync.adopt(token) : Promise.resolve()
 }
 async function settled(...devices: Device[]) {

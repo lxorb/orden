@@ -190,7 +190,7 @@ export class PassStore {
     if (!passOn()) return false
     if (account.restoring) return true
     if (account.user) return this.heardFor !== account.user.id
-    return !!account.token && !account.guest
+    return !!account.signIn && !account.guest
   }
   accountHeard(id: string | null): void {
     this.heardFor = id

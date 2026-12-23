@@ -5,7 +5,7 @@ import { isVault, quietly, samePath, VAULT_MARK, vaultTemplates } from '../../pl
 import { workspace } from '../../workspace/src/api'
 
 export async function adoptVault(root: string, remote: RemoteSpace): Promise<void> {
-  const { token } = account
+  const token = account.signIn
   let theirs = remote.vault
   if (theirs === undefined || !token) return
   const mine = (await isVault(root)) ? await vaultTemplates(root) : null

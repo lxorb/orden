@@ -127,7 +127,7 @@
     }
   })
   function unloaded(file: string) {
-    const elsewhere = instead ? null : keptByAccount(file, !!account.accountToken)
+    const elsewhere = instead ? null : keptByAccount(file, !!account.me)
     if (elsewhere) instead = elsewhere
     else broken = true
   }

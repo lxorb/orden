@@ -22,7 +22,19 @@ export type {
 export { account, GUEST_WAS } from './account.svelte'
 export { AccountOwed, heardSettings } from './account-owed'
 export { readableSize, usage } from './usage.svelte'
-export { api, ApiError, BASE, faceUrl, fromServer, MCP_URL, request, turnedDown, warmCalls } from './client'
+export {
+  api,
+  ApiError,
+  BASE,
+  faceUrl,
+  fromServer,
+  MCP_URL,
+  request,
+  SignIn,
+  through,
+  turnedDown,
+  warmCalls,
+} from './client'
 export { readSeats } from './read'
 export const faceMaking = () => import('./encode')
 export type { Face, Presence, Status } from './face'

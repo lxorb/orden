@@ -318,10 +318,10 @@ vi.mock('../src/lib/terminal/src/sessions.svelte', () => ({
     }
   },
 }))
-const account = { accountToken: 'token' as string | null }
+const account = { me: 'token' as string | null }
 vi.mock('../src/lib/accounts/src/account.svelte', async (original) => {
   const real = await original<typeof import('../src/lib/accounts/src/account.svelte')>()
-  Object.defineProperty(real.account, 'accountToken', { get: () => account.accountToken })
+  Object.defineProperty(real.account, 'me', { get: () => account.me })
   return real
 })
 const machine = {
@@ -387,7 +387,7 @@ beforeEach(() => {
   online.taken = 0
   online.ended = false
   online.again = 0
-  account.accountToken = 'token'
+  account.me = 'token'
   machine.known = { allowed: true, machine: { id: 'm_1', state: 'awake', held: false } }
   machine.refused = null
   making = null
@@ -1073,7 +1073,7 @@ describe('the reader terminals', () => {
       code: 'failed',
       message: expect.stringContaining('off:'),
     })
-    account.accountToken = null
+    account.me = null
     expect(await call('workspace_tabs', { op: 'list', kind: 'online' })).toMatchObject({
       code: 'not_granted',
     })

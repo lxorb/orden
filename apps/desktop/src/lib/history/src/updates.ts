@@ -84,10 +84,10 @@ export function fromVersions(versions: readonly Version[]): Listed[] {
   return out
 }
 async function fromServer(path: string): Promise<Listed[] | null> {
-  const token = account.accountToken
+  const { me } = account
   const id = sync.tracked(path)?.id
-  if (!token || !id) return null
-  const said = await api.noteActivity(token, id, MOST).catch(() => null)
+  if (!me || !id) return null
+  const said = await api.noteActivity(me, id, MOST).catch(() => null)
   return said && Array.isArray(said.events) ? fromEvents(said.events) : null
 }
 export async function listedOf(path: string): Promise<Listed[]> {

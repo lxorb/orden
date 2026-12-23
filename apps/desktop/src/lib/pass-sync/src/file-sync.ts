@@ -1,4 +1,5 @@
 import type { ItemRow as WireItem } from '@orden/pass/wire'
+import type { SignIn } from '../../accounts/src/api'
 import { FileRefused, type FileApi } from './file-api'
 import { droppedWaiting, settledWaiting, waitingFiles, type FileWaiting } from './file-queue'
 import type { FilePartRow } from './local'
@@ -10,9 +11,9 @@ export interface WorldFiles {
   drop(item: string): Promise<void>
 }
 export type FilesSent = 'sent' | 'again' | 'stuck'
-export async function worldFiles(base: string, token: string): Promise<WorldFiles> {
+export async function worldFiles(base: string, me: SignIn): Promise<WorldFiles> {
   const [{ fileApi }, { dropFileParts, readFileParts }] = await Promise.all([import('./file-api'), import('./local')])
-  return { api: fileApi(base, token), parts: readFileParts, drop: (item) => dropFileParts(item) }
+  return { api: fileApi(base, me), parts: readFileParts, drop: (item) => dropFileParts(item) }
 }
 const LATER = new Set([404, 409])
 const NEVER = new Set([400, 403, 413])

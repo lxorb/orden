@@ -17,8 +17,7 @@
   }
   const tabs = $derived(
     panels.PHONE_TABS.filter(
-      (one) =>
-        workspace.offers(one) && workspace.fills(one) && (one !== 'chats' || (!!account.accountToken && chatsOn())),
+      (one) => workspace.offers(one) && workspace.fills(one) && (one !== 'chats' || (!!account.me && chatsOn())),
     ).map((id) => ({ id, ...LOOKS[id], dot: id === 'chats' && unread })),
   )
   const on = $derived(tabs.find((one) => one.id === (workspace.panel ?? workspace.reopens))?.id ?? null)

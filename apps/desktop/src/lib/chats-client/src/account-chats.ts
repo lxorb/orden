@@ -25,7 +25,7 @@ async function settled(): Promise<void> {
   await new Promise((done) => setTimeout(done, 0))
 }
 export async function makeIn(space: string, named: string): Promise<string | null> {
-  const token = account.token
+  const token = account.signIn
   if (!token) return null
   const pointer = await makeChat(space).catch(() => null)
   if (!pointer) return null
@@ -34,7 +34,7 @@ export async function makeIn(space: string, named: string): Promise<string | nul
   return made ? pointer.chat : null
 }
 export async function rename(entry: ChatEntry, named: string): Promise<boolean> {
-  const token = account.token
+  const token = account.signIn
   if (!token || !entry.file) return false
   const held = await api.readNote(token, entry.file).catch(() => null)
   if (!held) return false
@@ -47,7 +47,7 @@ export async function rename(entry: ChatEntry, named: string): Promise<boolean> 
   return done
 }
 export async function remove(entry: ChatEntry): Promise<boolean> {
-  const token = account.token
+  const token = account.signIn
   if (!token || !entry.file) return false
   const done = await api.deleteNote(token, entry.file, 'person').then(
     () => true,

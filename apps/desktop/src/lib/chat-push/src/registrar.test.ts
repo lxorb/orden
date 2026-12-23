@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest'
+import { SignIn, through } from '../../accounts/src/api'
 import { type Kept, type PushWorld, registrar } from './registrar'
 
 interface Server {
@@ -8,7 +9,11 @@ interface Server {
 }
 let server: Server
 let kept: Kept | null
-let me: { user: string; session: string } | null
+let me: { user: string; session: SignIn } | null
+const signedIn = (user: string, session: string) => ({
+  user,
+  session: new SignIn(session, () => (me?.user === user ? session : null)),
+})
 let token: string
 let made = 0
 function world(): PushWorld {
@@ -20,14 +25,14 @@ function world(): PushWorld {
     keep: (next) => {
       kept = next
     },
-    register: (session, body) => {
+    register: through((session, body: Record<string, string>) => {
       server.asked.push(`register ${body.token ?? ''}`)
       if (server.down) return Promise.reject(new Error('offline'))
       const had = [...server.targets].find(([, one]) => one.token === body.token)
       const id = had?.[0] ?? `t${String(++made)}`
       server.targets.set(id, { token: body.token ?? '', app: body.app ?? '', session })
       return Promise.resolve(id)
-    },
+    }),
     remove: (_session, id) => {
       server.asked.push(`remove ${id}`)
       if (server.down) return Promise.reject(new Error('offline'))
@@ -41,7 +46,7 @@ const tokens = () => [...server.targets.values()].map((one) => one.token).sort()
 beforeEach(() => {
   server = { targets: new Map(), down: false, asked: [] }
   kept = null
-  me = { user: 'u1', session: 's1' }
+  me = signedIn('u1', 's1')
   token = 'fcm-1'
   made = 0
 })
@@ -54,7 +59,7 @@ describe('the phone’s push token', () => {
   test('is not registered while signed out, nor before the phone has one', async () => {
     me = null
     await registrar(world()).settle()
-    me = { user: 'u1', session: 's1' }
+    me = signedIn('u1', 's1')
     token = ''
     await registrar(world()).settle()
     expect(server.asked).toEqual([])
@@ -98,7 +103,7 @@ describe('the phone’s push token', () => {
     expect(kept).toBeNull()
     expect(server.asked).toEqual(['register fcm-1'])
     server.targets.clear()
-    me = { user: 'u2', session: 's2' }
+    me = signedIn('u2', 's2')
     await one.settle()
     expect([...server.targets.values()]).toEqual([{ token: 'fcm-1', app: 'chat', session: 's2' }])
     expect(kept).toEqual({ token: 'fcm-1', id: 't2', user: 'u2' })

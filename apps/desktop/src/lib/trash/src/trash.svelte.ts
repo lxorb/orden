@@ -1,4 +1,4 @@
-import { account, api } from '../../accounts/src/api'
+import { account, api, type SignIn } from '../../accounts/src/api'
 import { message, prompt } from '../../ui-kit/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { folderOf, insideSpace, readDisk, rowName, samePath, within, invoke } from '../../platform/src/api'
@@ -72,10 +72,9 @@ class Trash {
   async load() {
     const asked = ++this.asked
     this.error = null
-    const token = account.accountToken
     const [found, remote] = await Promise.all([
       this.fromDevice(asked),
-      token ? this.fromAccount(token, asked) : Promise.resolve({ items: [], next: null }),
+      account.me ? this.fromAccount(account.me, asked) : Promise.resolve({ items: [], next: null }),
     ])
     if (asked !== this.asked) return
     const device =
@@ -88,13 +87,13 @@ class Trash {
     this.loaded = true
   }
   async more(): Promise<boolean> {
-    const token = account.accountToken
+    const { me } = account
     const after = this.next
-    if (!token || after === null || this.pulling === after) return false
+    if (!me || after === null || this.pulling === after) return false
     const asked = this.asked
     this.pulling = after
     try {
-      const listing = await api.trash(token, after)
+      const listing = await api.trash(me, after)
       if (asked !== this.asked || this.next !== after) return false
       this.remoteNotes = [...this.remoteNotes, ...listing.notes]
       this.items = [...this.items, ...fromListing(listing)].sort(newestFirst)
@@ -133,14 +132,14 @@ class Trash {
       ...(entry.arrived === true ? { arrived: true } : {}),
     }))
   }
-  private async fromAccount(token: string, asked: number): Promise<{ items: TrashItem[]; next: string | null }> {
+  private async fromAccount(me: SignIn, asked: number): Promise<{ items: TrashItem[]; next: string | null }> {
     const items: TrashItem[] = []
     const notes: TrashEntry[] = []
     let after: string | undefined
     for (let page = 0; page < this.pages; page++) {
       let listing: TrashListing
       try {
-        listing = await api.trash(token, after)
+        listing = await api.trash(me, after)
       } catch (error) {
         if (asked === this.asked) this.error = message(error, 'could not reach the server')
         return { items: [], next: null }
@@ -160,6 +159,7 @@ class Trash {
     return at === null || canWriteAt(at)
   }
   async restore(...items: TrashItem[]): Promise<boolean> {
+    const { me } = account
     const able = items.filter((item) => this.restorable(item))
     if (!able.length) return true
     if (able.length > 1) {
@@ -169,7 +169,7 @@ class Trash {
     }
     await this.act(async () => {
       const { restored } = await import('./restoring')
-      for (const item of able) await restored(item)
+      for (const item of able) await restored(item, me)
     })
     return true
   }
@@ -185,8 +185,9 @@ class Trash {
       danger: true,
     })
     if (!sure) return
+    const { me } = account
     await this.act(async () => {
-      await Promise.all([goneHere(items), goneFromAccount(items)])
+      await Promise.all([goneHere(items), me && goneFromAccount(items, me)])
     })
   }
   async empty() {
@@ -197,9 +198,9 @@ class Trash {
       danger: true,
     })
     if (!sure) return
+    const { me } = account
     await this.act(async () => {
-      const token = account.accountToken
-      await Promise.all([goneHere(this.items), token && whileMore(() => api.emptyTrash(token))])
+      await Promise.all([goneHere(this.items), me && whileMore(() => api.emptyTrash(me))])
     })
   }
   async sweep() {
@@ -225,14 +226,12 @@ async function goneHere(items: readonly TrashItem[]): Promise<void> {
   const ids = items.filter((item) => item.source === 'device').map((item) => item.ref)
   if (ids.length) await invoke('purge_trash', { ids })
 }
-async function goneFromAccount(items: readonly TrashItem[]): Promise<void> {
-  const token = account.accountToken
-  if (!token) return
+async function goneFromAccount(items: readonly TrashItem[], me: SignIn): Promise<void> {
   for (const { source, kind, ref } of items) {
     if (source === 'device') continue
-    if (kind === 'space') await whileMore(() => api.purgeSpace(token, ref))
-    else if (kind === 'folder') await whileMore(() => api.purgeFolder(token, ref))
-    else await api.purgeNote(token, ref)
+    if (kind === 'space') await whileMore(() => api.purgeSpace(me, ref))
+    else if (kind === 'folder') await whileMore(() => api.purgeFolder(me, ref))
+    else await api.purgeNote(me, ref)
   }
 }
 account.forgetWithSession(() => trash.forgetAccount())

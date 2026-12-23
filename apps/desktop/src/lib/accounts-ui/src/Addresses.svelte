@@ -15,20 +15,16 @@
   let code = $state('')
   let busy = $state(false)
   let wrong = $state<string | null>(null)
-  const LEFT = new Error('another account')
   async function asked<T>(path: string, options: Parameters<typeof request>[1] = {}) {
-    const token = account.accountToken
-    if (!token) throw new Error('signed out')
-    const answer = await request<T>(`/v1/account/addresses${path}`, { token, ...options })
-    if (account.accountToken !== token) throw LEFT
-    return answer
+    if (!account.me) throw new Error('signed out')
+    return await request<T>(`/v1/account/addresses${path}`, { token: account.me, ...options })
   }
   function took(held: Held) {
     second = held.second
     if (account.user && account.user.email !== held.email) void account.reread()
   }
   $effect(() => {
-    if (!account.accountToken) return
+    if (!account.me) return
     untrack(() => {
       second = null
       adding = null
@@ -48,17 +44,16 @@
     wrong = null
   }
   async function run(work: () => Promise<void>, fallback: string) {
-    if (busy) return
-    const token = account.accountToken
+    const { me } = account
+    if (!me || busy) return
     busy = true
     wrong = null
     try {
       await work()
     } catch (error) {
-      if (error !== LEFT) wrong = message(error, fallback)
-    } finally {
-      if (account.accountToken === token) busy = false
+      wrong = message(error, fallback)
     }
+    if (me.stands()) busy = false
   }
   const mail = () =>
     run(async () => {

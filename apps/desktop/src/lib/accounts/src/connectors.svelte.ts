@@ -1,4 +1,4 @@
-import { api } from './client'
+import { api, type SignIn } from './client'
 import { account } from './account.svelte'
 import { message } from '../../ui-kit/src/api'
 import { isRecord, keep, keepJson, stored, storedText } from '../../platform/src/api'
@@ -21,8 +21,8 @@ interface Token {
 const POLL = 4000
 class Connectors {
   private forgetting = false
-  clients = $state<Connected[]>([])
-  token = $state<Token | null>(null)
+  clients = $state.raw<Connected[]>([])
+  token = $state.raw<Token | null>(null)
   client = $state<Client>('claude')
   readOnly = $state(true)
   freshToken = $state<string | null>(null)
@@ -49,15 +49,13 @@ class Connectors {
     keep(CLIENT_KEY, client)
   }
   async load() {
-    const token = account.accountToken
-    if (!token) {
+    if (!account.me) {
       this.clients = []
       this.token = null
       return
     }
     try {
-      const listed = await api.connector(token)
-      if (account.accountToken !== token) return
+      const listed = await api.connector(account.me)
       this.clients = listed.clients
       this.token = {
         exists: listed.exists,
@@ -77,50 +75,41 @@ class Connectors {
     return () => clearInterval(timer)
   }
   async disconnect(id: string) {
-    const token = account.accountToken
-    if (!token) return
+    if (!account.me) return
     this.clients = this.clients.filter((one) => one.id !== id)
     this.error = null
     try {
-      await api.disconnectClient(token, id)
+      await api.disconnectClient(account.me, id)
     } catch (error) {
-      if (account.accountToken === token) this.error = message(error, 'could not reach the server')
+      this.error = message(error, 'could not reach the server')
     } finally {
       await this.load()
     }
   }
-  async createToken() {
-    const session = account.accountToken
-    if (!session) return
+  private async change(work: (me: SignIn) => Promise<void>, fallback: string) {
+    const { me } = account
+    if (!me) return
     this.busy = true
     this.error = null
     try {
-      const { token } = await api.issueConnector(session, this.readOnly)
-      if (account.accountToken !== session) return
-      this.freshToken = token
+      await work(me)
+      await this.load()
+    } catch (error) {
+      this.error = message(error, fallback)
+    }
+    if (me.stands()) this.busy = false
+  }
+  createToken(): Promise<void> {
+    return this.change(async (me) => {
+      this.freshToken = (await api.issueConnector(me, this.readOnly)).token
       keepJson(STORAGE_KEY, { readOnly: this.readOnly })
-      await this.load()
-    } catch (error) {
-      if (account.accountToken === session) this.error = message(error, 'could not create a token')
-    } finally {
-      if (account.accountToken === session) this.busy = false
-    }
+    }, 'could not create a token')
   }
-  async revokeToken() {
-    const token = account.accountToken
-    if (!token) return
-    this.busy = true
-    this.error = null
-    try {
-      await api.revokeConnector(token)
-      if (account.accountToken !== token) return
+  revokeToken(): Promise<void> {
+    return this.change(async (me) => {
+      await api.revokeConnector(me)
       this.freshToken = null
-      await this.load()
-    } catch (error) {
-      if (account.accountToken === token) this.error = message(error, 'could not reach the server')
-    } finally {
-      if (account.accountToken === token) this.busy = false
-    }
+    }, 'could not reach the server')
   }
   setReadOnly(on: boolean) {
     this.readOnly = on

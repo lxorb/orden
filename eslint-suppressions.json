@@ -1,19 +1,4 @@
 {
-  "apps/desktop/src/lib/accounts/src/account.svelte.ts": {
-    "orden/deep-lists": {
-      "count": 3
-    }
-  },
-  "apps/desktop/src/lib/accounts/src/connectors.svelte.ts": {
-    "orden/deep-lists": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/lib/accounts/src/people.svelte.ts": {
-    "orden/deep-lists": {
-      "count": 2
-    }
-  },
   "apps/desktop/src/lib/canvas/src/CanvasNode.svelte": {
     "orden/deep-lists": {
       "count": 1
