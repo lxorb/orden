@@ -8,7 +8,7 @@ import '../test/no-device'
 import { NotHere } from './attachments'
 import { deviceRows } from './device-rows'
 import type { FileApi } from './file-api'
-import { waitingFiles } from './file-queue'
+import { queuedUpload, waitingFiles } from './file-queue'
 import { forgetLocal, inPassTurn, readFileParts, readMeta } from './local'
 import { configurePass, PassStore } from './store.svelte'
 
@@ -77,6 +77,16 @@ describe('a file attached to an item', () => {
     expect(moved?.vault).toBe(other.id)
     expect(moved?.attachments[0]?.key).not.toBe(key)
     expect(await store.fileBytes(item.id, id)).toEqual(new Uint8Array([7, 7]))
+  })
+  test('that only the history holds goes from this device with the history', async () => {
+    const { store, vault } = await opened()
+    const item = await store.create(vault, { ...blank('note'), title: 'Deed' })
+    const after = await store.attach(item.id, picked(new Uint8Array([5])))
+    const waiting = await waitingFiles(deviceRows)
+    await inPassTurn(async () => ({ change: { meta: [await queuedUpload(deviceRows, item.id, 'refused', 1)] } }))
+    await store.clearHistory(item.id)
+    expect(await waitingFiles(deviceRows)).toEqual(waiting)
+    expect(await readFileParts(item.id, after.attachments[0]?.id ?? '')).toHaveLength(1)
   })
   test('goes from this device with its item', async () => {
     const { store, vault } = await opened()

@@ -33,7 +33,7 @@ import type { Picked } from './attachments'
 import { copySecret } from './clipboard'
 import type { FileApi } from './file-api'
 import { deviceRows } from './device-rows'
-import { forgottenAttachment, refusedUploads, unsentFiles } from './file-queue'
+import { forgottenAttachment, forgottenUploads, refusedUploads, unsentFiles } from './file-queue'
 import type { Change, DeviceRow, Done, KeyringRow, Meta, VaultRow } from './local'
 import {
   clearPinTries,
@@ -525,9 +525,13 @@ export class PassStore {
     })
   }
   clearHistory(id: string): Promise<void> {
-    return this.serial((held) =>
-      Promise.resolve({ change: { dropVersions: [heldItem(held, id).row] }, answer: undefined }),
-    )
+    return this.serial(async (held) => {
+      const { row, item } = heldItem(held, id)
+      const unsent = [...(await unsentFiles(deviceRows, id))]
+      const unlisted = unsent.filter((file) => !item.attachments.some((one) => one.id === file))
+      const files = await forgottenUploads(deviceRows, id, unlisted)
+      return { change: { dropVersions: [row], ...files }, answer: undefined }
+    })
   }
   setSetting<K extends keyof PassSettings>(key: K, value: PassSettings[K]): void {
     this.kept.change((now) => ({ ...now, [key]: value }))

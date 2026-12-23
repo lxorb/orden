@@ -32,6 +32,18 @@ export async function unsentFiles(rows: QueueRows, item: string): Promise<Readon
   const waiting = await waitingFiles(rows)
   return new Set(waiting.filter((one) => one.item === item && one.gone === null).map((one) => one.file))
 }
+export async function forgottenUploads(
+  rows: QueueRows,
+  item: string,
+  files: readonly string[],
+): Promise<Pick<Change, 'dropFiles' | 'meta'>> {
+  if (!files.length) return {}
+  const left = (one: FileWaiting) => one.item !== item || one.gone !== null || !files.includes(one.file)
+  return {
+    dropFiles: files.map((file) => ({ item, file })),
+    meta: [await changed(rows, (all) => all.filter(left))],
+  }
+}
 async function changed(rows: QueueRows, next: (all: FileWaiting[]) => FileWaiting[]): Promise<Meta> {
   const after = next(await waitingFiles(rows))
   return [WAITING, after.length ? after : null]
