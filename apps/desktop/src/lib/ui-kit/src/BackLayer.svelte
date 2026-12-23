@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { closeOnBack } from '../../ui-kit/src/api'
+  import { closeOnBack } from './backstack.svelte'
 
-  const { open, onback }: { open: boolean; onback: () => void } = $props()
+  const { open = true, onback }: { open?: boolean; onback: () => void } = $props()
   let backs = $state(0)
   $effect.pre(() => {
     void backs

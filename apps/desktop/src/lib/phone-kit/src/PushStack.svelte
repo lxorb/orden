@@ -1,9 +1,8 @@
 <script lang="ts" generics="T extends string | number | boolean | object">
   import type { Snippet } from 'svelte'
   import { dur } from '../../platform/src/api'
-  import { atBackEdge } from '../../ui-kit/src/api'
+  import { atBackEdge, BackLayer } from '../../ui-kit/src/api'
   import { claims, goesBack, keepsTouch, PUSH_MS, pushed, settleMs, UNDER_SHIFT } from './push'
-  import BackLayer from './BackLayer.svelte'
   import Pushed from './Pushed.svelte'
 
   const {
