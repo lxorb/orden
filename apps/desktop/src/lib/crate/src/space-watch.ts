@@ -18,7 +18,6 @@ export interface SpaceNews {
   root: string
   changes: SpaceChange[]
   scan: boolean
-  back?: true
   gone: boolean
   unwatched?: 'folders' | 'limit'
 }
@@ -124,14 +123,13 @@ function changeOf(value: unknown): SpaceChange | null {
 }
 export function newsOf(value: unknown): SpaceNews | null {
   if (!record(value)) return null
-  const { root, changes, scan, back, gone, unwatched } = value
+  const { root, changes, scan, gone, unwatched } = value
   if (typeof root !== 'string' || !Array.isArray(changes)) return null
   if (typeof scan !== 'boolean' || typeof gone !== 'boolean') return null
   const checked = changes.map(changeOf)
   if (checked.some((one) => one === null)) return null
   const news: SpaceNews = { root, changes: checked as SpaceChange[], scan, gone }
   if (unwatched === 'folders' || unwatched === 'limit') news.unwatched = unwatched
-  if (back === true) news.back = true
   return news
 }
 export function listingOf(value: unknown): { listed: Listed[]; done: boolean } | null {

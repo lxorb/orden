@@ -78,8 +78,6 @@ pub struct News {
     root: String,
     changes: Vec<Change>,
     scan: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    back: bool,
     gone: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     unwatched: Option<watching::Unwatched>,
@@ -136,8 +134,7 @@ fn news(roots: &[Root], heard: Heard) -> News {
     News {
         root: root.to_string_lossy().into_owned(),
         changes: heard.seen.into_iter().map(|one| change(root, one)).collect(),
-        scan: matches!(heard.said, Said::Scan | Said::Back),
-        back: heard.said == Said::Back,
+        scan: heard.said == Said::Scan,
         gone: heard.said == Said::Gone,
         unwatched: heard.unwatched,
     }

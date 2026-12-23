@@ -595,7 +595,7 @@ describe('a space whose folder came back', () => {
     const ready = { now: false }
     const { on, removed, watching, hear } = await cameBack(ready)
     await hear({ scan: true })
-    await hear({ scan: true, back: true })
+    await hear({ scan: true })
     expect(removed).not.toHaveBeenCalled()
     ready.now = true
     const { answer } = listing

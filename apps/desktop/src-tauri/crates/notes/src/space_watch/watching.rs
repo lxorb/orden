@@ -50,7 +50,6 @@ pub struct Heard {
 pub enum Said {
     Changes,
     Scan,
-    Back,
     Gone,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -311,7 +310,7 @@ fn work(
                 Some(Turn::Back(unwatched)) => {
                     *space = Space::read(path).unwrap_or_default();
                     released[at].clear();
-                    heard.push(Heard { unwatched, ..Heard::said(at, Said::Back) });
+                    heard.push(Heard { unwatched, ..Heard::said(at, Said::Scan) });
                 }
                 Some(Turn::Again(unwatched)) => {
                     let was = std::mem::replace(space, Space::read(path).unwrap_or_default());
@@ -561,7 +560,7 @@ impl Shared {
 mod tests {
     use super::{watch, Heard, Root, Said, MOST_CHANGES, QUIET};
     fn scan(one: &Heard) -> bool {
-        matches!(one.said, Said::Scan | Said::Back)
+        one.said == Said::Scan
     }
     use crate::space_watch::known::Seen;
     use std::fs;
@@ -797,15 +796,12 @@ mod tests {
             watch(vec![root], Box::new(move |one| tell.send(one).is_ok())).expect("watching");
         (watch, heard)
     }
-    fn backs(heard: &[Heard]) -> usize {
-        heard.iter().filter(|one| one.said == Said::Back).count()
-    }
     fn heard_back_then_new(heard: &Receiver<Heard>, root: &Path) -> Vec<Heard> {
         let mut all = Vec::new();
-        heard_until(heard, &mut all, |all| backs(all) > 0);
+        heard_until(heard, &mut all, |all| all.iter().any(scan));
         fs::write(root.join("Idea.md"), "new").expect("written in");
         heard_until(heard, &mut all, |all| said(all).contains(&"created Idea.md".to_owned()));
-        assert_eq!(backs(&all), 1, "{all:?}");
+        assert_eq!(all.iter().filter(|one| scan(one)).count(), 1, "{all:?}");
         assert!(said(&all).contains(&"created Idea.md".to_owned()), "{all:?}");
         all
     }
@@ -818,7 +814,6 @@ mod tests {
         let (_watch, heard) = waited(&root);
         let mut first = Vec::new();
         heard_until(&heard, &mut first, |all| all.iter().any(scan));
-        assert!(first.iter().all(|one| one.said != Said::Back), "{first:?}");
         let away = dir.path().join("Away");
         fs::rename(&root, &away).expect("the folder taken away");
         let mut gone = Vec::new();
@@ -953,6 +948,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path().join("Space");
         fs::create_dir_all(&root).expect("a space");
+        let scans = |all: &[Heard]| all.iter().filter(|one| scan(one)).count();
         let (_watch, heard) = waited(&root);
         let mut all = Vec::new();
         heard_until(&heard, &mut all, |all| all.iter().any(scan));
@@ -963,9 +959,9 @@ mod tests {
                 all.iter().filter(|one| one.said == Said::Gone).count() >= round
             });
             fs::rename(&away, &root).expect("put back");
-            heard_until(&heard, &mut all, |all| backs(all) >= round);
+            heard_until(&heard, &mut all, |all| scans(all) > round);
         }
-        assert_eq!(backs(&all), 3, "{all:?}");
+        assert_eq!(scans(&all), 4, "{all:?}");
         assert_eq!(holders(&root), 1);
     }
     #[cfg(unix)]
