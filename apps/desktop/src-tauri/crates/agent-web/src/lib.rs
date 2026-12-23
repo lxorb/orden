@@ -28,12 +28,12 @@ pub fn answer(app: &AppHandle, caller: &Caller, session: &str, verb: Verb, args:
     shell::start(app);
     let started = Instant::now();
     let name = verb.name();
-    let tab = args.get("tab").and_then(Value::as_str).map(str::to_string);
-    let answered = run(app, caller, session, verb);
+    let tab = args["tab"].as_str().map(str::to_string);
+    let answered = run(app, caller, session, verb, tab.as_deref());
     logged(app, caller, session, name, tab.as_deref(), args, &answered, started);
     answered
 }
-fn run(app: &AppHandle, caller: &Caller, session: &str, verb: Verb) -> Answer {
+fn run(app: &AppHandle, caller: &Caller, session: &str, verb: Verb, tab: Option<&str>) -> Answer {
     tabs::back(caller);
     match verb {
         Verb::Status(_) => status(caller),
@@ -66,45 +66,27 @@ fn run(app: &AppHandle, caller: &Caller, session: &str, verb: Verb) -> Answer {
                 );
             }
             let since = stop::since_for(caller);
-            match limits::wait_for_room(
-                caller.id(),
-                limits::Counted::Calls,
-                caller.limits().calls,
-                since,
-            ) {
+            let (counted, most) = (limits::Counted::Calls, caller.limits().calls);
+            match limits::wait_for_room(caller.id(), counted, most, since) {
                 Err(()) => return Answer::error(Code::Stopped, "the reader pressed the stop"),
                 Ok(true) => said_waiting(app, caller, session, "calls"),
                 Ok(false) => {}
             }
-            if let Verb::Files(asked) = &browsing {
-                return files::answer(app, caller, asked);
+            match browsing {
+                Verb::Files(asked) => files::answer(app, caller, &asked),
+                Verb::Process(asked) => process::answer(app, caller, session, &asked, since),
+                Verb::Http(asked) => http::answer(app, caller, &asked, since),
+                Verb::System(asked) => system::answer(app, caller, &asked),
+                browsing => browser::answer(app, caller, browsing, tab, since),
             }
-            if let Verb::Process(asked) = &browsing {
-                return process::answer(app, caller, session, asked, since);
-            }
-            if let Verb::Http(asked) = &browsing {
-                return http::answer(app, caller, asked, since);
-            }
-            if let Verb::System(asked) = &browsing {
-                return system::answer(app, caller, asked);
-            }
-            browse(app, caller, browsing, since)
         }
     }
 }
-fn browse(app: &AppHandle, caller: &Caller, verb: Verb, since: stop::Since) -> Answer {
-    browser::answer(app, caller, verb, since)
-}
 fn count_navigation(caller: &Caller, since: stop::Since) -> Result<(), Answer> {
-    match limits::wait_for_room(
-        caller.id(),
-        limits::Counted::Navigations,
-        caller.limits().navigations,
-        since,
-    ) {
-        Err(()) => Err(Answer::error(Code::Stopped, "the reader pressed the stop")),
-        Ok(_) => Ok(()),
-    }
+    let (counted, most) = (limits::Counted::Navigations, caller.limits().navigations);
+    limits::wait_for_room(caller.id(), counted, most, since)
+        .map(|_| ())
+        .map_err(|()| Answer::error(Code::Stopped, "the reader pressed the stop"))
 }
 fn status(caller: &Caller) -> Answer {
     let Caller::Agent(grant) = caller else {
