@@ -1275,7 +1275,7 @@ pub(crate) struct RuntimeContext<T: UserEvent> {
   next_webview_id: Arc<AtomicU32>,
   next_window_event_id: Arc<AtomicU32>,
   next_webview_event_id: Arc<AtomicU32>,
-  current_dispatch: Arc<MainThreadDispatchSlot<T>>,
+  pub(crate) current_dispatch: Arc<MainThreadDispatchSlot<T>>,
   pub(crate) app_wide_theme: Arc<Mutex<Option<Theme>>>,
   pub(crate) cef_pump: CefExternalPump,
   /// Root cache path passed to [`cef::Settings::cache_path`] during
@@ -1314,8 +1314,9 @@ struct MainThreadDispatch<T: UserEvent> {
   event_loop: *const dyn ActiveEventLoop,
 }
 
-struct MainThreadDispatchSlot<T: UserEvent> {
+pub(crate) struct MainThreadDispatchSlot<T: UserEvent> {
   current: AtomicPtr<MainThreadDispatch<T>>,
+  pumping: AtomicBool,
   /// Whether winit's proxy still has to be signalled, see [`Self::deliver_wake`].
   #[cfg(target_os = "macos")]
   wake_pending: AtomicBool,
@@ -1352,9 +1353,15 @@ impl<T: UserEvent> MainThreadDispatchSlot<T> {
     debug_assert_eq!(installed, current);
   }
 
+  pub(crate) fn pumped(&self, pump: impl FnOnce()) {
+    let nested = self.pumping.swap(true, Ordering::AcqRel);
+    pump();
+    self.pumping.store(nested, Ordering::Release);
+  }
+
   fn current(&self) -> Option<&MainThreadDispatch<T>> {
     let current = self.current.load(Ordering::Acquire);
-    if current.is_null() {
+    if current.is_null() || self.pumping.load(Ordering::Acquire) {
       None
     } else {
       // SAFETY: the pointer targets the boxed dispatch state owned by
@@ -1371,6 +1378,7 @@ impl<T: UserEvent> Default for MainThreadDispatchSlot<T> {
   fn default() -> Self {
     Self {
       current: AtomicPtr::new(std::ptr::null_mut()),
+      pumping: AtomicBool::new(false),
       #[cfg(target_os = "macos")]
       wake_pending: AtomicBool::new(false),
     }

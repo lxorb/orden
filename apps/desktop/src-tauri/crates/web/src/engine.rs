@@ -77,10 +77,7 @@ pub fn chrome_page(
     let (label, address) = (label.to_owned(), address.to_owned());
     let (made, waiting) = std::sync::mpsc::sync_channel(1);
     let then = move |platform: PlatformWebview| {
-        once_built(move || {
-            let page = one_at_a_time(|| Ok(open(&platform, &label, &address)));
-            let _ = made.try_send(page.ok().flatten());
-        });
+        let _ = made.try_send(open(&platform, &label, &address));
     };
     handed_out(|f| beside.with_webview(f), then).ok()?;
     waiting.recv_timeout(patience).ok().flatten()
@@ -247,12 +244,9 @@ pub fn add_child<R: Runtime>(
     position: impl Into<tauri::Position>,
     size: impl Into<tauri::Size>,
 ) -> tauri::Result<tauri::Webview<R>> {
-    one_at_a_time(|| window.add_child(builder.position(position).size(size)))
+    window.add_child(builder.position(position).size(size))
 }
-pub fn one_at_a_time<T>(build: impl FnOnce() -> tauri::Result<T>) -> tauri::Result<T> {
-    orden_web_engine::one_at_a_time(|| tauri::Error::FailedToReceiveMessage, build)
-}
-pub use orden_web_engine::{handed_out, once_built};
+pub use orden_web_engine::handed_out;
 
 macro_rules! with_platform {
     ($page:expr, $then:expr) => {
@@ -346,33 +340,5 @@ mod tests {
         for name in ["agent_7f3a", "agent__twin", "agent__twin_site_0_ethz.ch"] {
             assert!(super::an_agent_s(name), "{name}");
         }
-    }
-    #[test]
-    fn a_page_asked_for_while_another_is_built_waits_for_it_and_never_builds_inside_it() {
-        use std::cell::RefCell;
-        use std::rc::Rc;
-
-        let order = Rc::new(RefCell::new(Vec::new()));
-        let seen = Rc::clone(&order);
-        let built = super::one_at_a_time(|| {
-            seen.borrow_mut().push("outer begins");
-            let inner = Rc::clone(&seen);
-            super::once_built(move || {
-                let nested = super::one_at_a_time(|| {
-                    inner.borrow_mut().push("waited");
-                    Ok(())
-                });
-                assert!(nested.is_ok());
-            });
-            assert!(super::one_at_a_time(|| Ok(())).is_err());
-            seen.borrow_mut().push("outer ends");
-            Ok(7)
-        });
-        assert_eq!(built.ok(), Some(7));
-        assert_eq!(*order.borrow(), ["outer begins", "outer ends", "waited"]);
-        let now = Rc::new(RefCell::new(false));
-        let ran = Rc::clone(&now);
-        super::once_built(move || *ran.borrow_mut() = true);
-        assert!(*now.borrow());
     }
 }

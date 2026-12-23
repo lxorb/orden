@@ -1,39 +1,9 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 thread_local! {
-    static BUILDING: Cell<u32> = const { Cell::new(0) };
-    static AFTER: RefCell<Vec<Box<dyn FnOnce()>>> = const { RefCell::new(Vec::new()) };
     static HANDED: RefCell<Vec<Box<dyn FnOnce()>>> = const { RefCell::new(Vec::new()) };
-}
-pub fn one_at_a_time<T, E>(
-    busy: impl FnOnce() -> E,
-    build: impl FnOnce() -> Result<T, E>,
-) -> Result<T, E> {
-    if BUILDING.get() > 0 {
-        return Err(busy());
-    }
-    BUILDING.set(1);
-    let made = build();
-    BUILDING.set(0);
-    loop {
-        let waiting = AFTER.with_borrow_mut(std::mem::take);
-        if waiting.is_empty() {
-            break;
-        }
-        for one in waiting {
-            one();
-        }
-    }
-    made
-}
-pub fn once_built(then: impl FnOnce() + 'static) {
-    if BUILDING.get() > 0 {
-        AFTER.with_borrow_mut(|after| after.push(Box::new(then)));
-    } else {
-        then();
-    }
 }
 pub fn handed_out<P: 'static, E>(
     with_platform: impl FnOnce(Box<dyn FnOnce(P) + Send>) -> Result<(), E>,

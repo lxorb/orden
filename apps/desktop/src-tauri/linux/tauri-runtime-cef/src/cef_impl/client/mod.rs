@@ -100,7 +100,7 @@ wrap_with_args! {
     pub(crate) window_id: WindowId,
     pub(crate) webview_id: u32,
     pub(crate) label: String,
-    initial_url: Option<String>,
+    first_page: load::FirstPage,
     devtools_enabled: bool,
     zoom_hotkeys_enabled: bool,
     allowed_chrome_commands: Vec<crate::ChromeCommandGroup>,
@@ -177,7 +177,7 @@ wrap_with_args! {
           window_id,
           webview_id,
           label: label.clone(),
-          initial_url: None,
+          first_page: Arc::default(),
           devtools_enabled,
           zoom_hotkeys_enabled,
           allowed_chrome_commands: allowed_chrome_commands.clone(),
@@ -242,7 +242,6 @@ wrap_with_args! {
         webview_id: self.webview_id,
         context: self.context.clone(),
         new_window_handler: self.handlers.new_window_handler.clone(),
-        initial_url: self.initial_url.clone(),
         frame_navigation_state: self.frame_navigation_state.clone(),
         popup_family: self.popup_family.clone(),
         opener: self.opener.clone(),
@@ -255,6 +254,7 @@ wrap_with_args! {
         self.handlers.on_page_load_handler.clone(),
         self.handlers.frame_event_handler.clone(),
         (self.drag_drop_event_target == DragDropEventTarget::Window).then_some(self.window_id),
+        self.first_page.clone(),
       ))
     }
 

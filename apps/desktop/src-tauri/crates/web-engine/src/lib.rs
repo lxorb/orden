@@ -17,6 +17,6 @@ pub use policy::{
     tab_may_open, Becomes, ExtensionUrls, NoExtensions,
 };
 pub use profiles::{Profiles, StoreName, APP_PROFILE, LONGEST_STORE_NAME, ROOT, STORE_PROFILE};
-pub use sequence::{handed_out, once_built, one_at_a_time, Outbox, Sending};
+pub use sequence::{handed_out, Outbox, Sending};
 pub use switches::{from_run, overlay_scrollbars, switches, Switch, ENGINE_SWIPE, POINTER_HIDING};
 pub use url::Url;

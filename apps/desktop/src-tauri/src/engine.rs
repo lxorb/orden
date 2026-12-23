@@ -99,14 +99,15 @@ pub(crate) fn ui_window<'a, M: tauri::Manager<orden_base::Engine>>(
     let building = building.disable_drag_drop_handler();
     orden_web::page_scale::read_chosen(manager.app_handle());
     orden_carry::kept::read_kept(manager.app_handle());
-    Ok(own_window(building)
+    Ok(own_window(manager.app_handle(), building)
         .initialization_script(orden_carry::old_home::script())
         .initialization_script(orden_carry::old_engine::script()))
 }
-pub(crate) fn own_window<M: tauri::Manager<orden_base::Engine>>(
-    building: tauri::WebviewWindowBuilder<'_, orden_base::Engine, M>,
-) -> tauri::WebviewWindowBuilder<'_, orden_base::Engine, M> {
-    own_profile(building)
+pub(crate) fn own_window<'a, M: tauri::Manager<orden_base::Engine>>(
+    app: &tauri::AppHandle<orden_base::Engine>,
+    building: tauri::WebviewWindowBuilder<'a, orden_base::Engine, M>,
+) -> tauri::WebviewWindowBuilder<'a, orden_base::Engine, M> {
+    own_profile(app, building)
         .initialization_script(orden_carry::kept::kept_script())
         .initialization_script(crate::window_drag::SCRIPT)
         .initialization_script(orden_web::page_drag::SCRIPT)
@@ -116,11 +117,21 @@ pub(crate) fn own_window<M: tauri::Manager<orden_base::Engine>>(
         .initialization_script(orden_web::keyboard::PRESS_SCRIPT)
         .initialization_script(orden_web::page_scheme::SCRIPT)
 }
-pub(crate) fn own_profile<M: tauri::Manager<orden_base::Engine>>(
-    building: tauri::WebviewWindowBuilder<'_, orden_base::Engine, M>,
-) -> tauri::WebviewWindowBuilder<'_, orden_base::Engine, M> {
-    use tauri_runtime_cef::{RuntimeStyle, WebviewWindowBuilderCefExt as _};
+pub(crate) fn own_profile<'a, M: tauri::Manager<orden_base::Engine>>(
+    app: &tauri::AppHandle<orden_base::Engine>,
+    building: tauri::WebviewWindowBuilder<'a, orden_base::Engine, M>,
+) -> tauri::WebviewWindowBuilder<'a, orden_base::Engine, M> {
+    use tauri_runtime_cef::{FrameEventKind, RuntimeStyle, WebviewWindowBuilderCefExt as _};
+    let app = app.clone();
     building
+        .on_frame_event(move |event| {
+            if let (true, FrameEventKind::NavigationFailed { url, code }) =
+                (event.is_main, event.kind)
+            {
+                let said = format!("a window's page {url} did not load ({code})");
+                orden_base::logs::say(&app, "warn", &said);
+            }
+        })
         .browser_runtime_style(RuntimeStyle::Alloy)
         .data_directory(orden_web_engine::APP_PROFILE.into())
 }

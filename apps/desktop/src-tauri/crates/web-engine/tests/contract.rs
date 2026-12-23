@@ -1,17 +1,15 @@
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
-use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use orden_contracts::{FailureKind, Outcome};
 use orden_web_engine::{
     allowed, app_host, becomes, debug_port, embed_allowed, frame_may_open, from_run, handed_out,
-    internal, local_page, once_built, one_at_a_time, overlay_scrollbars, signs_in, switches,
-    tab_may_open, Becomes, Cookie, Download, Edge, Embed, EngineSettings, NativeWindow,
-    NoExtensions, Outbox, Picture, Plain, Profiles, SandboxPolicy, Sending, StoreName, Url,
-    WebEngine, WebPage, WindowSystem, APP_PROFILE, ENGINE_SWIPE, LONGEST_STORE_NAME,
-    LOWEST_DEBUG_PORT, POINTER_HIDING, ROOT, STORE_PROFILE,
+    internal, local_page, overlay_scrollbars, signs_in, switches, tab_may_open, Becomes, Cookie,
+    Download, Edge, Embed, EngineSettings, NativeWindow, NoExtensions, Outbox, Picture, Plain,
+    Profiles, SandboxPolicy, Sending, StoreName, Url, WebEngine, WebPage, WindowSystem,
+    APP_PROFILE, ENGINE_SWIPE, LONGEST_STORE_NAME, LOWEST_DEBUG_PORT, POINTER_HIDING, ROOT,
+    STORE_PROFILE,
 };
 
 struct FakePage {
@@ -517,37 +515,6 @@ fn a_page_handed_later_is_used_where_it_is_handed() {
     let later = kept.lock().expect("kept").take().expect("posted");
     later(2);
     assert_eq!(heard.try_recv().expect("handed"), (2, std::thread::current().id()));
-}
-#[test]
-fn a_page_asked_for_while_another_is_built_waits_for_it_and_never_builds_inside_it() {
-    let order = Rc::new(RefCell::new(Vec::new()));
-    let seen = Rc::clone(&order);
-    let built = one_at_a_time(
-        || "busy",
-        || {
-            seen.borrow_mut().push("outer begins");
-            let inner = Rc::clone(&seen);
-            once_built(move || {
-                let nested = one_at_a_time(
-                    || "busy",
-                    || {
-                        inner.borrow_mut().push("waited");
-                        Ok::<(), &str>(())
-                    },
-                );
-                assert!(nested.is_ok());
-            });
-            assert_eq!(one_at_a_time(|| "busy", || Ok::<(), &str>(())), Err("busy"));
-            seen.borrow_mut().push("outer ends");
-            Ok::<u8, &str>(7)
-        },
-    );
-    assert_eq!(built, Ok(7));
-    assert_eq!(*order.borrow(), ["outer begins", "outer ends", "waited"]);
-    let now = Rc::new(RefCell::new(false));
-    let ran = Rc::clone(&now);
-    once_built(move || *ran.borrow_mut() = true);
-    assert!(*now.borrow());
 }
 #[test]
 fn the_edges_are_the_ewmh_s_and_a_missing_edge_is_a_move() {

@@ -31,8 +31,7 @@ pub fn quick_add_key(app: AppHandle, webview: Webview, key: Option<String>) -> O
     *HOST.held() = Some(webview.label().to_owned());
     let held = crate::hotkeys::hold(&app, crate::hotkeys::Which::QuickAdd, wanted);
     if ASKED_AT_LAUNCH.swap(false, Ordering::Relaxed) {
-        let building = app.clone();
-        let _ = app.run_on_main_thread(move || bring_up(&building, None));
+        asked(&app, None);
     }
     held
 }
@@ -41,7 +40,14 @@ pub fn asked_at_launch(argv: &[std::ffi::OsString]) {
         ASKED_AT_LAUNCH.store(true, Ordering::Relaxed);
     }
 }
-pub(crate) fn bring_up(app: &AppHandle, token: Option<String>) {
+pub(crate) fn asked(app: &AppHandle, token: Option<String>) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let building = app.clone();
+        let _ = app.run_on_main_thread(move || bring_up(&building, token));
+    });
+}
+fn bring_up(app: &AppHandle, token: Option<String>) {
     let window = match app.get_webview_window(LABEL) {
         Some(window) => window,
         None => match quick_window(app) {
@@ -51,7 +57,10 @@ pub(crate) fn bring_up(app: &AppHandle, token: Option<String>) {
                 }
                 window
             }
-            Err(_) => return,
+            Err(error) => {
+                let said = format!("quick add: its window could not be built: {error}");
+                return orden_base::logs::say(app, "warn", &said);
+            }
         },
     };
     if orden_placement::placement::away().is_none() {
@@ -78,7 +87,7 @@ fn quick_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow<orden_bas
     #[cfg(not(any(target_os = "macos", windows)))]
     let builder = builder.disable_drag_drop_handler();
     let builder = builder.min_inner_size(WIDTH, HEIGHT).max_inner_size(WIDTH, HEIGHT);
-    let builder = crate::engine::own_profile(builder);
+    let builder = crate::engine::own_profile(app, builder);
     orden_placement::placement::built(builder)
 }
 fn under_pointer(app: &AppHandle, window: &tauri::WebviewWindow<orden_base::Engine>) {

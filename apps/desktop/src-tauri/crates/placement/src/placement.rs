@@ -11,9 +11,6 @@ use tauri::{
 
 use orden_base::paths::{config_dir, made, write_atomically};
 
-fn one_at_a_time<T>(build: impl FnOnce() -> tauri::Result<T>) -> tauri::Result<T> {
-    orden_web_engine::one_at_a_time(|| tauri::Error::FailedToReceiveMessage, build)
-}
 const FILE: &str = "window.json";
 const STAYS: f64 = 64.0;
 const MOST: u64 = 512;
@@ -187,7 +184,7 @@ fn last_place(app: &AppHandle) -> Option<Placement> {
 pub fn settled<R: Runtime, M: Manager<R>>(
     building: WebviewWindowBuilder<'_, R, M>,
 ) -> tauri::Result<WebviewWindow<R>> {
-    let window = one_at_a_time(|| building.build())?;
+    let window = building.build()?;
     settle(&window);
     Ok(window)
 }
@@ -274,9 +271,9 @@ pub fn built_away<R: Runtime, M: Manager<R>>(
 ) -> tauri::Result<WebviewWindow<R>> {
     let building = building.visible(false).focused(false).skip_taskbar(true).always_on_bottom(true);
     #[cfg(windows)]
-    let window = one_at_a_time(|| created_away::during(|| building.build()))?;
+    let window = created_away::during(|| building.build())?;
     #[cfg(not(windows))]
-    let window = one_at_a_time(|| building.build())?;
+    let window = building.build()?;
     crate::top_edge::mind(&window.as_ref().window());
     moved_as_it_is(&window, LogicalPosition::new(x, y))?;
     window.show()?;
@@ -332,7 +329,7 @@ pub fn built<R: Runtime, M: Manager<R>>(
     if let Some(at) = away() {
         return built_away(building, at);
     }
-    let window = one_at_a_time(|| building.build())?;
+    let window = building.build()?;
     crate::top_edge::mind(&window.as_ref().window());
     Ok(window)
 }

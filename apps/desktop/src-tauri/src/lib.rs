@@ -1072,7 +1072,6 @@ mod tests {
         "orden_web::downloads::saving::main#0",
     ];
     const BUILDS: [&str; 2] = ["WebviewWindowBuilder::new(", "WebviewBuilder::new("];
-    const BUILT_OFF_THE_CALLBACK: [&str; 1] = ["crate::quick_add::bring_up"];
     fn own() -> calls::Crate {
         own_on(calls::Target::WINDOWS)
     }
@@ -1554,7 +1553,7 @@ mod tests {
     #[test]
     fn a_command_that_builds_a_webview_says_async() {
         let own = own();
-        let builds = own.reaching(&BUILDS, &BUILT_OFF_THE_CALLBACK);
+        let builds = own.reaching(&BUILDS, &[]);
         assert!(builds.contains("crate::launch::open_window"));
         let late: Vec<&String> =
             own.commands().iter().filter(|path| builds.contains(*path)).collect();

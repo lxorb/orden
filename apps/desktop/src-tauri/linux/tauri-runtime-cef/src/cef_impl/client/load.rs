@@ -2,15 +2,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use cef::*;
+
+pub(super) type FirstPage = Arc<Mutex<Option<String>>>;
 
 wrap_load_handler! {
   pub struct TauriCefLoadHandler {
     on_page_load_handler: Option<Arc<tauri_runtime::webview::OnPageLoadHandler>>,
     frame_event_handler: Option<Arc<crate::FrameEventHandler>>,
     own_window: Option<tauri_runtime::window::WindowId>,
+    first_page: FirstPage,
   }
 
   impl LoadHandler {
@@ -22,6 +25,11 @@ wrap_load_handler! {
       _can_go_forward: ::std::os::raw::c_int,
     ) {
       if let Some(browser) = browser {
+        if is_loading == 0
+          && let Some(first) = self.first_page.lock().unwrap().clone()
+        {
+          crate::webview::post_load_initial_url(browser.clone(), first);
+        }
         let mut frame = browser.main_frame();
         crate::frame::emit_frame_event(
           &self.frame_event_handler,
@@ -48,6 +56,9 @@ wrap_load_handler! {
       let url = cef::CefString::from(&frame.url()).to_string();
       if let Ok(url) = url::Url::parse(&url) {
         let is_main = frame.is_main() != 0;
+        if is_main {
+          self.first_page.lock().unwrap().take();
+        }
         crate::frame::emit_frame_event(
           &self.frame_event_handler,
           browser,
@@ -72,6 +83,11 @@ wrap_load_handler! {
       if let Some(failed_url) = failed_url
         && let Ok(url) = url::Url::parse(&failed_url.to_string())
       {
+        if code != sys::cef_errorcode_t::ERR_ABORTED as i32
+          && frame.as_deref().is_some_and(|frame| frame.is_main() != 0)
+        {
+          self.first_page.lock().unwrap().take();
+        }
         crate::frame::emit_frame_event(
           &self.frame_event_handler,
           browser,

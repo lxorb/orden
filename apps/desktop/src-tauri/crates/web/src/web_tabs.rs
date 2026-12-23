@@ -537,9 +537,7 @@ pub async fn web_open(
     let window = webview.window();
     let (sending, mut waiting) = tauri::async_runtime::channel::<Result<(), String>>(1);
     let posted = app.run_on_main_thread(move || {
-        crate::engine::once_built(move || {
-            let _ = sending.try_send(page_built(&window, builder, &pane));
-        });
+        let _ = sending.try_send(page_built(&window, builder, &pane));
     });
     let made = match posted {
         Err(error) => Err(format!("that page could not be opened: {error}")),

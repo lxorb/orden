@@ -434,18 +434,16 @@ fn hidden(app: &AppHandle, label: &str, address: &str, data: &WebData) -> Option
     let builder = orden_web::engine::own_page_in(builder, app, data).ok()?;
     let (made, waiting) = std::sync::mpsc::sync_channel(1);
     app.run_on_main_thread(move || {
-        orden_web::engine::once_built(move || {
-            let built = orden_web::engine::add_child(
-                &window,
-                builder,
-                LogicalPosition::new(-10_000.0, -10_000.0),
-                LogicalSize::new(400.0, 300.0),
-            );
-            if let Ok(view) = &built {
-                let _ = view.hide();
-            }
-            let _ = made.try_send(built.ok());
-        });
+        let built = orden_web::engine::add_child(
+            &window,
+            builder,
+            LogicalPosition::new(-10_000.0, -10_000.0),
+            LogicalSize::new(400.0, 300.0),
+        );
+        if let Ok(view) = &built {
+            let _ = view.hide();
+        }
+        let _ = made.try_send(built.ok());
     })
     .ok()?;
     waiting.recv_timeout(PATIENCE).ok().flatten()

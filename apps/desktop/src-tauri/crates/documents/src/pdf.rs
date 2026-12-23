@@ -32,7 +32,7 @@ type Call = fn(
     Duration,
 ) -> Result<Value, String>;
 pub struct Engine {
-    pub profile: for<'a> fn(Building<'a>) -> Building<'a>,
+    pub profile: for<'a> fn(&AppHandle, Building<'a>) -> Building<'a>,
     pub call: Call,
 }
 static ENGINE: OnceLock<Engine> = OnceLock::new();
@@ -105,7 +105,7 @@ where
     let building =
         WebviewWindowBuilder::new(app, format!("{PRINT}{job}"), WebviewUrl::External(url));
     let building = match ENGINE.get() {
-        Some(engine) => (engine.profile)(building),
+        Some(engine) => (engine.profile)(app, building),
         None => building,
     };
     let window = building

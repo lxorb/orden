@@ -223,7 +223,7 @@ fn plugin_added(app: &AppHandle) -> bool {
 }
 pub fn pressed(app: &AppHandle, which: Which, token: Option<String>) {
     match which {
-        Which::QuickAdd => crate::quick_add::bring_up(app, token),
+        Which::QuickAdd => crate::quick_add::asked(app, token),
         Which::StopAgents => {
             orden_agents::stop::stop(app);
         }

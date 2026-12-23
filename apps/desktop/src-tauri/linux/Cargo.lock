@@ -4012,7 +4012,6 @@ name = "orden-placement"
 version = "0.1.0"
 dependencies = [
  "orden-base",
- "orden-web-engine",
  "serde",
  "serde_json",
  "tauri",

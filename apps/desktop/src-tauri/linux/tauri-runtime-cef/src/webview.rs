@@ -860,7 +860,9 @@ impl<T: UserEvent> WinitCefApp<T> {
         window_id,
         webview_id,
         label: pending.label.clone(),
-        initial_url: Some(pending.url.as_str().to_string()),
+        first_page: Arc::new(Mutex::new(
+          (!uri_scheme_protocols.is_empty()).then(|| pending.url.to_string()),
+        )),
         devtools_enabled,
         zoom_hotkeys_enabled,
         allowed_chrome_commands,
@@ -1088,7 +1090,9 @@ impl<T: UserEvent> WinitCefApp<T> {
     if request_context.is_none() {
       init_done.store(true, Ordering::SeqCst);
     }
-    request_context::wait_for_deferred_init(&init_done);
+    context
+      .current_dispatch
+      .pumped(|| request_context::wait_for_deferred_init(&init_done));
 
     // `None` here means browser creation failed (or the request context never
     // initialized); the continuation logs the reason. Soft-fail instead of
@@ -2609,7 +2613,7 @@ wrap_task! {
   }
 }
 
-fn post_load_initial_url(browser: Browser, initial_url: String) {
+pub(crate) fn post_load_initial_url(browser: Browser, initial_url: String) {
   let mut task = LoadInitialUrlTask::new(browser, initial_url);
   cef::post_task(sys::cef_thread_id_t::TID_UI.into(), Some(&mut task));
 }

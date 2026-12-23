@@ -297,7 +297,7 @@ fn window_builder<'a>(
     };
     #[cfg(target_os = "macos")]
     let builder = builder.visible(false);
-    let builder = crate::engine::own_window(builder);
+    let builder = crate::engine::own_window(app, builder);
     builder
 }
 fn opened(builder: WebviewWindowBuilder<'_, orden_base::Engine, AppHandle>) -> Result<(), String> {
