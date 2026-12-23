@@ -257,17 +257,15 @@
     id === 'scratchpad' ? workspace.showRight('scratchpad') : workspace.showPanel(id)
   let rowWidth = $state(0)
   let toolsWidth = $state(0)
-  let markWidth = $state(0)
-  let floorWidth = $state(0)
-  let tabWidth = $state(0)
+  let tabLeast = $state(0)
   let tablist = $state<HTMLElement>()
   $effect(() => {
-    if (!rowWidth) return
-    markWidth = tablist?.querySelector('svg')?.getBoundingClientRect().width ?? 0
-    const tab = tablist?.querySelector('button')
-    floorWidth = tab ? parseFloat(getComputedStyle(tab).minWidth) || 0 : 0
-    const look = tab ? getComputedStyle(tab) : null
-    tabWidth = look ? markWidth + parseFloat(look.paddingLeft) + parseFloat(look.paddingRight) : 0
+    const tab = rowWidth ? tablist?.querySelector('button') : null
+    if (!tab) return
+    const look = getComputedStyle(tab)
+    const mark = tab.querySelector('svg')?.getBoundingClientRect().width ?? 0
+    const pads = parseFloat(look.paddingLeft) + parseFloat(look.paddingRight)
+    tabLeast = Math.max(mark + 8, mark + pads, parseFloat(look.minWidth) || 0)
   })
   let nameWidth = $state(0)
   $effect(() => {
@@ -276,8 +274,7 @@
   })
   const strip = $derived.by(() => {
     const room = rowWidth - 8 - (toolsWidth ? toolsWidth + 4 : 0)
-    const tab = Math.max(markWidth + 8, floorWidth, tabWidth)
-    const { shown, named } = panels.stripFit(mine.length, room, nameWidth, tab)
+    const { shown, named } = panels.stripFit(mine.length, room, nameWidth, tabLeast)
     return { ...panels.splitTabs(mine, shown, (item) => item.id === showing), named }
   })
   function showBehind(event: MouseEvent) {
@@ -342,22 +339,15 @@
   })
   const headingName = (text: string): string => headingWords?.(text) ?? text
   const place = $derived(workspace.shownSpaces.findIndex((one) => one.id === workspace.activeSpaceId))
-  let direction = $state(1)
-  let lastPlace = -1
-  $effect.pre(() => {
-    direction = place >= lastPlace ? 1 : -1
-    lastPlace = place
-  })
   let stack = $state<HTMLElement>()
-  let arrived = untrack(() => workspace.activeSpaceId)
+  let stood = untrack(() => ({ space: workspace.activeSpaceId, place }))
   $effect(() => {
-    const id = workspace.activeSpaceId
-    if (id === arrived) return
-    arrived = id
-    if (['scratchpad', 'time', 'ask'].includes(untrack(() => showing))) return
+    const from = stood
+    stood = { space: workspace.activeSpaceId, place }
+    if (stood.space === from.space || ['scratchpad', 'time', 'ask'].includes(untrack(() => showing))) return
     slideIn(
       untrack(() => stack),
-      untrack(() => direction),
+      place >= from.place ? 1 : -1,
     )
   })
   const slideIn = (node: HTMLElement | undefined, toward = 1) =>
