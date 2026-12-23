@@ -122,6 +122,12 @@ function spelledAnew(base: string, local: string, remote: string): string[] {
   return resolutions(base, local, remote).flatMap((said) => said.split(/\s+/).filter((word) => !known.has(word)))
 }
 describe('a merge says no word more often than a side holds it, nor spells one anew (lxorb/orden-issues#2052)', () => {
+  test('and takes no typed word away to say another once', () => {
+    const base = 'mk10855z mk10856z mk10857z mk10858z plan\n'
+    const local = ' mk10860z mk10855z mk10856z mk10857zmk10859zplan the'
+    const remote = 'mk10855z mk10857z mk10858zon plan   mk10856z the'
+    expect(diverge(base, local, remote, LOCAL_NEWER).resolution).toContain('mk10858zon')
+  })
   const IDEAS = '# Ideas\n\nA long '
   test.each([
     [
