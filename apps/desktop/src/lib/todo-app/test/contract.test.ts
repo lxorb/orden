@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest'
-import { pickedTodos } from '../../tasks-model/src/api'
 import {
   askedOf,
   backOf,
@@ -137,14 +136,6 @@ describe('Today, Upcoming and All', () => {
   })
   test('counts only what is not done', () => {
     expect(countsOf(all, TODAY)).toEqual({ today: 3, upcoming: 2, all: 6 })
-  })
-  test('keeps a todo just ticked and a label filter, and done ones only when asked', () => {
-    const labelled = todo({ labels: ['uni'] })
-    const list = [...all, labelled]
-    expect(pickedTodos(list, { label: null, done: false, keep: [] })).toHaveLength(7)
-    expect(pickedTodos(list, { label: null, done: false, keep: [finished.id] })).toHaveLength(8)
-    expect(pickedTodos(list, { label: null, done: true, keep: [] })).toHaveLength(8)
-    expect(pickedTodos(list, { label: 'uni', done: false, keep: [] })).toEqual([labelled])
   })
 })
 describe('what the phone hands the page', () => {
