@@ -129,25 +129,21 @@ people.put('/spaces/:id/nick', atLeast('read'), async (context) => {
 })
 async function wear(env: Env, user: User, face: Avatar | null): Promise<boolean> {
   const since = now()
+  const pictures = [face?.s ?? '', face?.l ?? '', AVATAR_BYTES, new Set(Object.values(face ?? {})).size]
+  const held = `(select count(*) from blobs
+                  where user_id = ?1 and hash in (?3, ?4) and type in ('image/webp', 'image/jpeg')
+                    and size <= ?5) = ?6`
   const [, worn] = await env.DB.batch([
     env.DB.prepare(
       `insert into unused_blobs (user_id, hash, since)
          select b.user_id, b.hash, ?2 from users u join blobs b on b.user_id = u.id
           where u.id = ?1 and b.hash in (json_extract(u.avatar, '$.s'), json_extract(u.avatar, '$.l'))
-            and b.hash not in (?3, ?4) ${RESTAMP}`,
-    ).bind(user.id, since, face?.s ?? '', face?.l ?? ''),
-    env.DB.prepare(
-      `update users set avatar = ?2
-        where id = ?1 and (select count(*) from blobs
-                            where user_id = ?1 and hash in (?3, ?4) and type in ('image/webp', 'image/jpeg')
-                              and size <= ?5) = ?6`,
-    ).bind(
+            and b.hash not in (?3, ?4) and ${held} ${RESTAMP}`,
+    ).bind(user.id, since, ...pictures),
+    env.DB.prepare(`update users set avatar = ?2 where id = ?1 and ${held}`).bind(
       user.id,
       face && JSON.stringify(face),
-      face?.s ?? '',
-      face?.l ?? '',
-      AVATAR_BYTES,
-      new Set(Object.values(face ?? {})).size,
+      ...pictures,
     ),
   ])
   if (!worn?.meta.changes) return false
