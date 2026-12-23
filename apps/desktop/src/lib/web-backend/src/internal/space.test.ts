@@ -12,6 +12,7 @@ import { internalRows } from './rows'
 const crate = vi.hoisted(() => ({
   calls: [] as { command: string; args: unknown }[],
   disk: new Map<string, Uint8Array | null>(),
+  times: new WeakMap<Uint8Array, unknown>(),
   lands: null as null | ((path: string) => unknown),
 }))
 const hashing = vi.hoisted(() => ({ next: null as null | (() => Promise<unknown>) }))
@@ -63,7 +64,12 @@ function diskAnswer(command: string, args: Record<string, unknown> | undefined):
   const held = crate.disk.get(path)
   switch (command) {
     case 'file_stamp':
-      return Promise.resolve(held ? { modified: 1, created: 1, len: held.length } : null)
+      return Promise.resolve(
+        held ? { modified: 1, created: 1, ...(crate.times.get(held) ?? {}), len: held.length } : null,
+      )
+    case 'set_file_times':
+      if (held) crate.times.set(held, { modified: args?.modified, created: args?.created })
+      return Promise.resolve(undefined)
     case 'read_tree':
       return held === null ? Promise.resolve(diskTree(path)) : Promise.reject(new Error('not a folder'))
     case 'read_file':
@@ -348,7 +354,13 @@ describe.each([
     const { internalInvoke } = await routed()
     const [from, to] = await sides()
     await seeded(from, 'Med')
+    const stamp = (path: string) => internalInvoke('file_stamp', { path })
+    const old = { modified: 1_600_000_000_000, created: 1_500_000_000_000 }
+    await internalInvoke('set_file_times', { path: `${from.root}/Med/Svenska.md`, ...old })
+    await internalInvoke('copy_path', { from: `${from.root}/Med`, to: `${to.root}/Copy` })
+    expect(await stamp(`${to.root}/Copy/Svenska.md`)).not.toMatchObject(old)
     await internalInvoke('rename_note', { from: `${from.root}/Med`, to: `${to.root}/Moved` })
+    expect(await stamp(`${to.root}/Moved/Svenska.md`)).toMatchObject(old)
     expect(await held(from, 'Med')).toEqual([])
     expect(await held(to, 'Moved')).toEqual(renamed('Moved'))
     await seeded(from, 'Med')

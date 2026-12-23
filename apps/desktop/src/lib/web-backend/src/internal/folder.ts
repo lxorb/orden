@@ -19,9 +19,14 @@ interface Under extends Named {
   rest: string
   top: boolean
 }
+export interface Arriving {
+  bytes: Uint8Array
+  modified?: number | undefined
+  made?: number | undefined
+}
 export interface Coming {
   rest: string
-  bytes: (() => Promise<Uint8Array>) | null
+  take: (() => Promise<Arriving>) | null
 }
 export interface InternalTrashed extends Trashed {
   held: [string, InternalEntry][]
@@ -461,13 +466,17 @@ export class InternalFolder {
       )
       return this.brought(
         to,
-        coming.map(({ rest, path, entry: { key } }) => ({ rest, bytes: key ? () => this.whole(path, key) : null })),
+        coming.map(({ rest, path, entry: { key } }) => ({
+          rest,
+          take: key ? async () => ({ bytes: await this.whole(path, key) }) : null,
+        })),
         wrote,
       )
     })
   }
-  async bring(to: string, coming: readonly Coming[]): Promise<void> {
+  async bring(to: string, coming: readonly Coming[], instead: readonly string[] = []): Promise<void> {
     await this.change((wrote) => {
+      for (const path of instead) this.paths.delete(this.keyOf(path))
       if (this.atNow(to)) throw new Error(`something is at ${to} already`)
       return this.brought(to, coming, wrote)
     })
@@ -480,16 +489,16 @@ export class InternalFolder {
   private async brought(to: string, coming: readonly Coming[], wrote: Set<string>): Promise<SpaceChange[]> {
     const at = this.world.now()
     const made: Named[] = []
-    for (const { rest, bytes } of coming) {
+    for (const { rest, take } of coming) {
       const path = `${to}${rest}`
-      const what = await bytes?.()
-      const key = what ? this.newKey(path) : null
-      made.push({ path, entry: { key, made: at, modified: at, size: what?.byteLength ?? 0 } })
-      if (!key || !what) continue
+      const { bytes, modified = at, made: born = modified } = (await take?.()) ?? { bytes: null }
+      const key = bytes && this.newKey(path)
+      made.push({ path, entry: { key, made: born, modified, size: bytes?.byteLength ?? 0 } })
+      if (!key) continue
       wrote.add(key)
-      await this.bytes.write(key, what)
+      await this.bytes.write(key, bytes)
       const back = await this.whole(path, key)
-      if (back.byteLength !== what.byteLength || back.some((byte, one) => byte !== what[one]))
+      if (back.byteLength !== bytes.byteLength || back.some((byte, one) => byte !== bytes[one]))
         throw new Error(`${path} did not read back as it was written`)
     }
     return this.land(made)
