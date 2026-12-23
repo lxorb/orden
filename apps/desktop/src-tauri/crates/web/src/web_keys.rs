@@ -2,7 +2,8 @@ use orden_base::Held as _;
 use serde::Serialize;
 
 pub const PRESSED: &str = "orden://web-key";
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Held {
     pub ctrl: bool,
     pub shift: bool,
@@ -71,57 +72,25 @@ pub fn told(vk: u32, held: Held, down: bool, repeat: bool) -> Option<Pressed> {
     held.alt.then(|| pressed("Unidentified", ""))
 }
 fn digit(vk: u32) -> Option<(&'static str, &'static str)> {
-    const DIGITS: [(&str, &str); 10] = [
-        ("0", "Digit0"),
-        ("1", "Digit1"),
-        ("2", "Digit2"),
-        ("3", "Digit3"),
-        ("4", "Digit4"),
-        ("5", "Digit5"),
-        ("6", "Digit6"),
-        ("7", "Digit7"),
-        ("8", "Digit8"),
-        ("9", "Digit9"),
+    const CODES: [&str; 10] = [
+        "Digit0", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8",
+        "Digit9",
     ];
     let at = usize::try_from(vk.checked_sub(0x30)?).ok()?;
-    DIGITS.get(at).copied()
+    Some(("0123456789".get(at..=at)?, *CODES.get(at)?))
 }
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn named(vk: u32, shift: bool) -> Option<(&'static str, &'static str)> {
-    const LETTERS: [(&str, &str, &str); 26] = [
-        ("a", "A", "KeyA"),
-        ("b", "B", "KeyB"),
-        ("c", "C", "KeyC"),
-        ("d", "D", "KeyD"),
-        ("e", "E", "KeyE"),
-        ("f", "F", "KeyF"),
-        ("g", "G", "KeyG"),
-        ("h", "H", "KeyH"),
-        ("i", "I", "KeyI"),
-        ("j", "J", "KeyJ"),
-        ("k", "K", "KeyK"),
-        ("l", "L", "KeyL"),
-        ("m", "M", "KeyM"),
-        ("n", "N", "KeyN"),
-        ("o", "O", "KeyO"),
-        ("p", "P", "KeyP"),
-        ("q", "Q", "KeyQ"),
-        ("r", "R", "KeyR"),
-        ("s", "S", "KeyS"),
-        ("t", "T", "KeyT"),
-        ("u", "U", "KeyU"),
-        ("v", "V", "KeyV"),
-        ("w", "W", "KeyW"),
-        ("x", "X", "KeyX"),
-        ("y", "Y", "KeyY"),
-        ("z", "Z", "KeyZ"),
+    const CODES: [&str; 26] = [
+        "KeyA", "KeyB", "KeyC", "KeyD", "KeyE", "KeyF", "KeyG", "KeyH", "KeyI", "KeyJ", "KeyK",
+        "KeyL", "KeyM", "KeyN", "KeyO", "KeyP", "KeyQ", "KeyR", "KeyS", "KeyT", "KeyU", "KeyV",
+        "KeyW", "KeyX", "KeyY", "KeyZ",
     ];
-    let letter =
-        vk.checked_sub(0x41).and_then(|at| usize::try_from(at).ok()).and_then(|at| LETTERS.get(at));
-    match letter {
-        Some(&(small, capital, code)) => Some((if shift { capital } else { small }, code)),
-        None => digit(vk),
-    }
+    let Some(at) = vk.checked_sub(0x41).and_then(|at| usize::try_from(at).ok()) else {
+        return digit(vk);
+    };
+    let letters = if shift { "ABCDEFGHIJKLMNOPQRSTUVWXYZ" } else { "abcdefghijklmnopqrstuvwxyz" };
+    Some((letters.get(at..=at)?, *CODES.get(at)?))
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Chord {
@@ -131,30 +100,13 @@ struct Chord {
 #[derive(Debug, serde::Deserialize)]
 pub struct Asked {
     code: String,
-    #[serde(default)]
-    ctrl: bool,
-    #[serde(default)]
-    shift: bool,
-    #[serde(default)]
-    alt: bool,
+    #[serde(flatten)]
+    held: Held,
 }
 impl Chord {
-    fn of(asked: &Asked) -> Option<Self> {
-        if asked.ctrl == asked.alt {
-            return None;
-        }
-        let (letters, at) = match asked.code.strip_prefix("Key") {
-            Some(letter) => (b'A'..=b'Z', letter),
-            None => (b'0'..=b'9', asked.code.strip_prefix("Digit")?),
-        };
-        let [one] = at.as_bytes() else {
-            return None;
-        };
-        if !letters.contains(one) {
-            return None;
-        }
-        let vk = u32::from(*one);
-        Some(Self { vk, held: Held { ctrl: asked.ctrl, shift: asked.shift, alt: asked.alt } })
+    fn of(Asked { code, held }: &Asked) -> Option<Self> {
+        let typed = code.starts_with("Key") || code.starts_with("Digit");
+        (typed && held.ctrl != held.alt).then_some(Self { vk: vk_of_code(code)?, held: *held })
     }
 }
 static TAKEN: std::sync::Mutex<Vec<(String, Vec<Chord>)>> = std::sync::Mutex::new(Vec::new());
@@ -214,20 +166,11 @@ pub struct AppKey {
     key: String,
     code: String,
     #[serde(flatten)]
-    held: Holds,
+    held: Held,
     #[serde(default)]
     meta: bool,
     #[serde(default)]
     yields: bool,
-}
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
-struct Holds {
-    #[serde(default)]
-    ctrl: bool,
-    #[serde(default)]
-    shift: bool,
-    #[serde(default)]
-    alt: bool,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Press {
@@ -771,13 +714,13 @@ mod grabbed {
     #[cfg(test)]
     mod tests {
         use super::{chords, Keycode, Keysym, Map};
-        use crate::web_keys::{Asked, Chord};
+        use crate::web_keys::{Asked, Chord, Held};
 
         #[test]
         fn the_app_s_chords_are_grabbed_with_the_browser_s() {
             let asked = |code: &str| {
-                Chord::of(&Asked { code: code.into(), ctrl: false, shift: false, alt: true })
-                    .expect("a chord")
+                let held = Held { alt: true, ..Held::default() };
+                Chord::of(&Asked { code: code.into(), held }).expect("a chord")
             };
             let before = chords(&[]);
             assert!(!before.contains(&(0x65, 0x08)));
@@ -893,7 +836,7 @@ mod tests {
     const ALT: Held = Held { ctrl: false, shift: false, alt: true };
     const SHIFT: Held = Held { ctrl: false, shift: true, alt: false };
     fn asked(code: &str, ctrl: bool, shift: bool, alt: bool) -> Option<Chord> {
-        Chord::of(&Asked { code: code.into(), ctrl, shift, alt })
+        Chord::of(&Asked { code: code.into(), held: Held { ctrl, shift, alt } })
     }
     #[test]
     fn a_chord_the_window_asks_for_is_taken_and_said_as_itself() {
@@ -1138,8 +1081,6 @@ mod tests {
         Held { ctrl, shift, alt }
     }
     fn app_key_of(key: &str, code: &str, held: Held, meta: bool) -> AppKey {
-        let Held { ctrl, shift, alt } = held;
-        let held = super::Holds { ctrl, shift, alt };
         AppKey { key: key.into(), code: code.into(), held, meta, yields: false }
     }
     fn press(vk: u32, held: Held, meta: bool) -> Press {
