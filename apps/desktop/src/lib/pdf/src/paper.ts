@@ -1,6 +1,6 @@
 import { unawaited } from '@orden/contracts'
 import type { PDFPageProxy } from 'pdfjs-dist'
-import { type OpenPdf, openBytes, openDocument } from './document'
+import { lentRewritten, type OpenPdf, openBytes, openDocument } from './document'
 import { matrixOf, type Transform } from './highlights'
 import { layLines } from './lines'
 import { type PaperLink, paperOfDest, placed, pointingIn } from './links'
@@ -525,6 +525,7 @@ export function paperEdition(at: PaperAt): number {
 }
 export function paperRewritten(path: string): void {
   const wanted = pathKey(path)
+  lentRewritten(path)
   for (const key of [...held.keys()]) {
     if (key.split('\n').some((place) => pathKey(place) === wanted)) forgetKey(key)
   }
