@@ -190,6 +190,14 @@ describe('the OpenCode engine (#2470)', () => {
     expect(one.title).toBe('How do herons hunt?')
     expect(events.at(-1)).toEqual({ type: 'done', stop: 'end' })
   })
+  test('gives OpenCode what is attached to a message with its words', async () => {
+    const { engine, calls } = wired(quiet)
+    const attachments = [{ label: 'Birds.md', text: 'Herons stand still.' }]
+    await engine.send(thread(), { text: 'Why?', attachments }, () => undefined, new AbortController().signal)
+    expect(calls.find((one) => one[0] === 'prompt')?.[2]).toBe(
+      '<attached label="Birds.md">\nHerons stand still.\n</attached>\n\nWhy?',
+    )
+  })
   test('tells OpenCode what the other engines are told, and that its own tools stay in its folder (lxorb/orden-issues#1959)', async () => {
     for (const mode of ['approve', 'auto', 'full', 'plan'] as const) {
       const { engine, calls } = wired((hear) => {

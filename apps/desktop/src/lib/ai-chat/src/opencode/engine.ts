@@ -4,7 +4,7 @@ import { Feed, keeping, keepsOf } from '../../../opencode-client/src/api'
 import { type Asked, askedAt, askedResult, crateAnswers } from '../chat/approvals'
 import type { Setup } from '../chat/engine'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
-import { errorText, modelTurn, youTurn } from '../chat/transcript'
+import { errorText, modelTurn, userStep, youTurn } from '../chat/transcript'
 import { agentOf as grantOf } from '../review/changes'
 import { openCodeSessions } from './sessions.svelte'
 
@@ -290,7 +290,7 @@ export function createOpenCodeEngine(
       if (halting()) return finish('stopped')
       const system = [SYSTEM[mode], OWN_TOOLS, own].filter(Boolean).join('\n\n')
       const how = { agent: agentOf(thread), system, ...modelOf(thread.model) }
-      await Promise.race([wiring.prompt(session, message.text, how), ended])
+      await Promise.race([wiring.prompt(session, userStep(message).text, how), ended])
       if (halting()) stop()
       void look()
       const end = await ended
