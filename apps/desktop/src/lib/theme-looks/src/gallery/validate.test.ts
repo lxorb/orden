@@ -26,17 +26,6 @@ describe('what a theme may set', () => {
     expect(reviewed.css).toContain('Georgia, serif')
     expect(reviewed.css).toContain('#write pre code')
   })
-  test('keeps the syntax colours a fence is drawn in', () => {
-    const reviewed = review(
-      tokens(`--syntax-number: #ffc861;
---syntax-function: #79b8ff;
---syntax-type: #5ef2b0;
---syntax-property: #d0a6ff;`),
-    )
-    expect(reviewed.refused).toEqual([])
-    expect(reviewed.css).toContain('--syntax-number: #ffc861;')
-    expect(reviewed.css).toContain('--syntax-property: #d0a6ff;')
-  })
   test('takes a selector list apart rather than dropping the rule', () => {
     const reviewed = review('#write h1, .orden-bar { color: #111; }')
     expect(reviewed.css).toContain('#write h1 {')

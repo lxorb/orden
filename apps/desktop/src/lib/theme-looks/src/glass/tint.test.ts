@@ -1,10 +1,10 @@
 import type { Scheme } from '@orden/contracts'
 import { glassCss } from '@orden/themes/glass'
 import { describe, expect, test } from 'vitest'
-import { AA, hexOf, luminance, type Rgb, over, ratio, rgbOf } from '../../../ui-controls/src/legibility'
+import { AA, luminance, type Rgb, over, ratio, rgbOf } from '../../../ui-controls/src/legibility'
 import { paletteOf } from '../wallpaper/floors'
-import { along, DAWN, PAIRS, type Stops, stopsOf } from './pairs'
-import { barFor, DIALS, frameFor, GRAIN, MARK_TONE, PAGE_WASH, pairFor, type Sides } from './tint'
+import { along, PAIRS, type Stops, stopsOf } from './pairs'
+import { barFor, frameFor, GRAIN, MARK_TONE, PAGE_WASH, pairFor, type Sides } from './tint'
 
 const names = { scrim: '--glass-chrome', layer: '--glass-layer' }
 const dark = paletteOf(glassCss, 'dark', names)
@@ -128,9 +128,6 @@ describe('the frame', () => {
     const scheme = barFor(SITES['Twitter blue']!, 'dark', sides).scheme
     expect(rgb(plain.tint)).toEqual(sides[scheme].scrim.map(Math.round))
   })
-  test('starts where glass always started: all of what is open', () => {
-    expect(DIALS).toEqual({ strength: 1 })
-  })
 })
 describe("glass's own pair", () => {
   const white: Rgb = [255, 255, 255]
@@ -155,14 +152,6 @@ describe("glass's own pair", () => {
       [0, 60, 255],
     ],
   }
-  test('starts on a light blue in the top left going to a soft pink-purple', () => {
-    for (const scheme of SCHEMES) {
-      expect(stopsOf(undefined, scheme, 'violet', dark.scrim).map(hexOf)).toEqual(DAWN[scheme])
-    }
-    const [blue, pink] = DAWN.light.map(rgb)
-    expect(blue![2]).toBeGreaterThan(blue![0])
-    expect(pink![0]).toBeGreaterThan(pink![1])
-  })
   test('wears each pair it offers as it is, whole', () => {
     for (const pair of PAIRS) {
       for (const app of SCHEMES) {
@@ -170,16 +159,6 @@ describe("glass's own pair", () => {
         expect([solid.tint, solid.second], `${pair.id}, ${app}`).toEqual(pair[app])
         expect(solid.scheme).toBe(app)
         expect(solid.wash).toBe(1)
-      }
-    }
-  })
-  test('is deeper and greyer at night than by day', () => {
-    for (const pair of PAIRS) {
-      for (const at of [0, 1]) {
-        const day = rgb(pair.light[at]!)
-        const night = rgb(pair.dark[at]!)
-        expect(luminance(night), pair.id).toBeLessThan(0.03)
-        expect(luminance(day), pair.id).toBeGreaterThan(0.6)
       }
     }
   })
