@@ -76,10 +76,8 @@ vi.mock('../../platform/src/tauri', () => ({
       return Promise.resolve({ id: `trash:${path}` })
     }
     if (command === 'put_back_note') {
-      if (!aside.has(path)) return Promise.resolve(false)
-      unreadable.delete(path)
-      notes.set(path, 'back')
-      return Promise.resolve(true)
+      if (aside.has(path)) notes.set(path, 'back')
+      return Promise.resolve()
     }
     if (command === 'root_identity') return Promise.resolve(path === '/s' ? rootIs.id : null)
     if (command === 'file_stamp') return Promise.resolve(null)

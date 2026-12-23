@@ -52,8 +52,8 @@ const thereOrUnsure = (path: string): Promise<boolean> => (isNative() ? fileTher
 async function look(path: string): Promise<Read> {
   const seen = await lookOnDisk(path, !isNative())
   if (!isNative() || seen.kind !== 'unread' || seen.token) return seen
-  const back = await invoke<boolean>('put_back_note', { path }).catch(() => false)
-  return back ? lookOnDisk(path) : seen
+  await invoke('put_back_note', { path }).catch(() => undefined)
+  return lookOnDisk(path)
 }
 function diskOf(telling: Telling): Disk {
   const acting = <T>(path: string, act: () => Promise<T>, then: (done: T) => unknown) =>

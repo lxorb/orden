@@ -492,7 +492,7 @@ fn a_note_that_cannot_be_put_back_is_there_unread_and_never_written_over_until_i
         assert_eq!(taken, Ok(notes::Wrote::Changed), "one file at a time lies aside for a name");
         assert_eq!((words(&note), words(&aside)), ("new".into(), "words".into()));
         std::fs::remove_file(&note).expect("the new note is gone again");
-        assert_eq!((asked(), asked()), (Ok(true), Ok(false)));
+        assert_eq!(asked(), Ok(()));
         assert!(!aside.exists());
         assert_eq!(words(&note), "words");
     }

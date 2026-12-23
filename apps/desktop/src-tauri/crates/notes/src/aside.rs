@@ -71,12 +71,11 @@ pub fn kept_aside(target: &Path) -> bool {
         Err(error) => !says_gone(&error),
     })
 }
-pub fn back_at(target: &Path) -> Result<bool, String> {
-    let kept = kept_aside(target);
-    if kept {
+pub fn back_at(target: &Path) -> Result<(), String> {
+    if kept_aside(target) {
         put_back(&aside_of(target)?, target)?;
     }
-    Ok(kept)
+    Ok(())
 }
 pub async fn restored_in(root: PathBuf, trees: Trees) -> Result<(), String> {
     restored_from(off_the_runtime(move || left_in(&root)).await, trees).await

@@ -77,7 +77,7 @@ pub async fn look_note(app: AppHandle, path: String) -> Result<Look, String> {
     .await
 }
 #[tauri::command]
-pub async fn put_back_note(app: AppHandle, path: String) -> Result<bool, String> {
+pub async fn put_back_note(app: AppHandle, path: String) -> Result<(), String> {
     trees_of(&app, &[&path]).held_off(move || back_at(&in_spaces(&app, &path)?)).await
 }
 pub fn looked(target: &Path) -> Look {
@@ -527,7 +527,7 @@ pub(crate) fn move_entry(source: &Path, target: &Path, respelling: bool) -> Resu
     if respelling {
         return respell(source, target);
     }
-    if target.exists() {
+    if there_or_unsure(target) {
         return Err("something already lives there".into());
     }
     if let Some(parent) = target.parent() {
@@ -1272,6 +1272,18 @@ mod tests {
         fs::write(from.join("plan.md"), "plan").expect("a note inside");
         move_entry(&from, &to, true).expect("the respelling");
         assert_eq!(fs::read_to_string(to.join("plan.md")).expect("the note"), "plan");
+    }
+    #[test]
+    fn refuses_to_move_onto_another_note() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let (from, to) = (dir.path().join("a.md"), dir.path().join("b.md"));
+        fs::write(&from, "a").expect("one note");
+        fs::write(&to, "b").expect("another");
+        assert!(move_entry(&from, &to, false).is_err());
+        assert_eq!(fs::read_to_string(&to).expect("the other note"), "b");
+        fs::rename(&to, super::aside_of(&to).expect("a hidden name")).expect("held aside");
+        assert!(move_entry(&from, &to, false).is_err());
+        assert!(from.exists() && !to.exists());
     }
     #[test]
     fn a_hard_link_or_a_link_to_it_is_not_the_same_entry() {
