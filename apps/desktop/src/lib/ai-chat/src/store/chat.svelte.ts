@@ -90,7 +90,7 @@ import { added, noUsage } from '../chat/usage'
 import { tasks } from '../commands/tasks.svelte'
 import { chatsUnread, panelKeepsUnread } from '../unread.svelte'
 import { threadMarkdown } from './export'
-import { readOutside, toldTurn } from '../chat/transcript'
+import { halted, readOutside, toldTurn } from '../chat/transcript'
 import { type Answer, type AnswerEvent, isLive, nextAnswer } from './answer'
 import { type Around, aroundMay, chipsMay, draftOf } from './gather'
 import type { Mention } from './mentions'
@@ -1398,17 +1398,13 @@ class Chat implements Panel {
       return await this.alone(thread, (signal) => this.compacting(thread, focus, signal))
   }
   private async compacting(thread: Thread, focus: string | undefined, signal: AbortSignal): Promise<Stop> {
-    const halted = new Promise<Stop>((resolve) => {
-      if (signal.aborted) resolve('stopped')
-      signal.addEventListener('abort', () => resolve('stopped'), { once: true })
-    })
     const provider = this.providerOf(thread)
     if (!provider) return 'error'
     const work = engineOf(provider.kind).then(async (engine): Promise<Stop> => {
       if (!signal.aborted) await engine.compact(thread, focus, signal)
       return signal.aborted ? 'stopped' : 'end'
     })
-    const stop = await Promise.race([halted, work]).catch((error: unknown): Stop => {
+    const stop = await Promise.race([halted<Stop>(signal, 'stopped'), work]).catch((error: unknown): Stop => {
       if (thread === this.open) this.trouble = message(error, 'The model did not answer.')
       return 'error'
     })

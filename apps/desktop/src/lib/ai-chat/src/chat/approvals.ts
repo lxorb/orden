@@ -3,6 +3,7 @@ import { door } from '@orden/markdown/door'
 import { actOf } from '../../../agent-protocol/src/api'
 import { invoke, isDesktop } from '../../../platform/src/api'
 import { type Part, type Question, record, type ToolOutput } from '../../../ai-providers/src/api'
+import { halted } from './transcript'
 
 const OPENCODE = 'per_'
 const READER = 'ask_'
@@ -103,11 +104,6 @@ const listening = door(() =>
   ),
 )
 const listens = (): Promise<unknown> => (isDesktop ? listening() : Promise.resolve())
-const aborted = (signal: AbortSignal) =>
-  new Promise<false>((resolve) => {
-    if (signal.aborted) resolve(false)
-    else signal.addEventListener('abort', () => resolve(false), { once: true })
-  })
 export const crateAnswers: Answers = {
   async answer(id, allow, always = false) {
     if (id.startsWith(OPENCODE)) {
@@ -134,7 +130,7 @@ export const crateAnswers: Answers = {
     }
     unawaited(listens().catch(() => undefined))
     const heard = verdicts.has(id)
-    return Promise.race([verdictOf(id).said, aborted(signal)]).finally(() => heard || verdicts.delete(id))
+    return Promise.race([verdictOf(id).said, halted(signal, false)]).finally(() => heard || verdicts.delete(id))
   },
   async asked(of, on) {
     const theirs = (one: { agent?: unknown; thread?: unknown }) => one.agent === of.agent && one.thread === of.thread

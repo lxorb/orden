@@ -4,7 +4,7 @@ import { Feed, keeping, keepsOf } from '../../../opencode-client/src/api'
 import { type Asked, askedAt, askedResult, crateAnswers } from '../chat/approvals'
 import type { Setup } from '../chat/engine'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
-import { errorText, modelTurn, openTurn, penOf, userStep } from '../chat/transcript'
+import { errorText, halted, modelTurn, openTurn, penOf, userStep } from '../chat/transcript'
 import { agentOf as grantOf } from '../review/changes'
 import { openCodeSessions } from './sessions.svelte'
 
@@ -191,13 +191,9 @@ export function createOpenCodeEngine(
       if (fresh) await startsOnKept(thread)
       return id
     }
-    const halted = new Promise<null>((resolve) => {
-      if (signal.aborted) resolve(null)
-      signal.addEventListener('abort', () => resolve(null), { once: true })
-    })
     let session: string
     try {
-      const id = await Promise.race([halted, opened()])
+      const id = await Promise.race([halted(signal, null), opened()])
       if (id === null) return finish('stopped')
       session = id
     } catch (error) {
