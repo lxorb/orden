@@ -95,18 +95,13 @@ test('each Android app removes from the main manifest only what is there, and th
   expect(names('chat')).toEqual([...NOTES, ...TODOS, ...ALARMS].sort())
   expect(names('track')).toEqual([...NOTES, ...TODOS, ...SOUND, ...ALARMS].sort())
 })
-test.each(OWN_PAGE)(
-  '%s, which has a page of its own, draws the menus, prompts and Undo its parts ask for and follows the look of the account',
-  (app) => {
-    const entry = read(APP, /<script type="module" src="\/([^"]+)"/.exec(read(APP, entryOf(app)))?.[1] ?? '')
-    expect(entry).toMatch(/^theme\.init\(\)\nvoid followAccountLook\(\)$/m)
-    const root = /from '\.\/lib\/([a-z-]+-app)\/src\/api'/.exec(entry)?.[1] ?? ''
-    const drawn = walk(join(APP, 'src/lib', root, 'src'), svelte)
-      .map((path) => read(path))
-      .join('\n')
-    for (const host of ['SheetMenu', 'SheetPrompt', 'OwnUndo']) expect(drawn).toMatch(new RegExp(`<${host}\\s*/>`))
-  },
-)
+test.each(OWN_PAGE)('%s, which has a page of its own, starts and is framed as the others are', (app) => {
+  const entry = read(APP, /<script type="module" src="\/([^"]+)"/.exec(read(APP, entryOf(app)))?.[1] ?? '')
+  expect(entry).toContain('await startPhoneApp(')
+  const root = /from '\.\/lib\/((?:chat|todo|track)-app)\/src\/api'/.exec(entry)?.[1] ?? ''
+  const drawn = walk(join(APP, 'src/lib', root, 'src'), svelte).filter((path) => read(path).includes('<PhoneApp '))
+  expect(drawn).toHaveLength(1)
+})
 
 describe('an iPhone app', () => {
   test('is refused when built with another id, name, links, icon or question to the phone', () => {

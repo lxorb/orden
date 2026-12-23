@@ -7,12 +7,11 @@
     "mascot",
     "phone-kit",
     "platform",
-    "sign-in",
     "tasks-model",
     "tasks-views",
     "ui-controls",
     "ui-kit",
-    "undo-toast",
-    "share-sheet"
+    "share-sheet",
+    "phone-app"
   ]
 }

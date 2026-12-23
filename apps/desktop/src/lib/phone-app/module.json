@@ -1,0 +1,16 @@
+{
+  "name": "phone-app",
+  "layer": "shell",
+  "dependsOn": [
+    "contracts",
+    "accounts",
+    "launch",
+    "look-sync",
+    "platform",
+    "sign-in",
+    "theme",
+    "ui-controls",
+    "ui-kit",
+    "undo-toast"
+  ]
+}

@@ -17,7 +17,7 @@ function draw(width: number): void {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
   nav = new ChatNav()
   const quiet = { previews: true, sound: true, setPreviews: () => undefined, setSound: () => undefined }
-  const parts = { Blocked: part, ChatsPanel: part, ChatTab: part, Kept: part, SignIn: part }
+  const parts = { Blocked: part, ChatsPanel: part, ChatTab: part, Kept: part }
   app = mount(ChatApp, { target: document.body, props: { nav, quiet, parts }, intro: false })
   flushSync()
 }

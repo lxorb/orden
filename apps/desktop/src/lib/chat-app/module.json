@@ -8,9 +8,8 @@
     "phone-kit",
     "platform",
     "share-sheet",
-    "ui-controls",
     "ui-kit",
-    "undo-toast",
-    "glyphs"
+    "glyphs",
+    "phone-app"
   ]
 }

@@ -1,12 +1,9 @@
 <script lang="ts">
   import { providePort } from '@orden/contracts'
-  import { account } from '../../accounts/src/api'
-  import { loadSignIn } from '../../sign-in/src/api'
+  import { PhoneApp, signedIn } from '../../phone-app/src/api'
   import { BACK_MARK, NEXT_MARK, PhoneBar, PhoneHeader, PushStack } from '../../phone-kit/src/api'
   import { localDate, midnightOf } from '../../platform/src/api'
   import { closeOnBack, pulls, Unloaded } from '../../ui-kit/src/api'
-  import { SheetMenu, SheetPrompt } from '../../ui-controls/src/api'
-  import { OwnUndo } from '../../undo-toast/src/api'
   import { followLinks } from './links'
   import { type Drill, type Screen, type Span, TrackNav, type TrackParts, WIDE } from './nav.svelte'
   import Settings from './Settings.svelte'
@@ -23,7 +20,7 @@
   let wide = $state(0)
   let picking = $state(false)
   const beside = $derived(wide >= WIDE)
-  const signed = $derived(account.signIn !== null && account.guest === null)
+  const signed = $derived(signedIn())
   const ticker = $derived(screens.ticking())
   const now = $derived(ticker.now)
   const today = $derived(midnightOf(now))
@@ -38,22 +35,9 @@
   $effect(() => providePort('time.open', { show: (spec) => nav.open(screens.readSpec(spec)) }))
   $effect(() => {
     const layered = nav.deep
-    return closeOnBack(!asking && layered, () => void nav.back())
+    return closeOnBack(signed && layered, () => void nav.back())
   })
   const tabs = $derived(beside ? SCREENS.filter((one) => one.id !== 'day') : SCREENS)
-  const GREETED = 2500
-  let asking = $state(account.signIn === null || account.guest !== null)
-  $effect(() => {
-    if (!signed) asking = true
-  })
-  $effect(() => {
-    if (!signed || !asking) return
-    const timer = setTimeout(() => (asking = false), GREETED)
-    return () => clearTimeout(timer)
-  })
-  $effect(() => {
-    if (signed && account.settling) account.settled()
-  })
   $effect(() => (signed ? screens.watchTrack() : undefined))
   $effect(() => (signed ? followLinks((screen) => nav.show(screen)) : undefined))
   function turn(by: -1 | 1) {
@@ -128,108 +112,88 @@
   <PhoneBar {tabs} on={left} onpick={(id: Screen) => nav.show(id)} />
 {/snippet}
 
-{#if asking}
-  {#await loadSignIn() then { default: SignIn }}
-    <SignIn name="Orden Track" alone={false} onsignedin={() => (asking = false)} />
-  {:catch}
-    <Unloaded />
-  {/await}
-{:else}
-  <div class="track" class:beside data-track={nav.screen}>
-    <PushStack shown={nav.activity} onback={() => (nav.activity = null)} name="activity">
-      {#snippet under()}
-        <PushStack shown={nav.activities ? true : null} onback={() => (nav.activities = false)} name="activities">
-          {#snippet under()}
-            <PushStack shown={nav.settings ? true : null} onback={() => (nav.settings = false)} name="settings">
-              {#snippet under()}
-                <PushStack shown={nav.drill} onback={() => (nav.drill = null)} name="spent">
-                  {#snippet under()}
-                    <PushStack shown={nav.places} onback={() => (nav.places = null)} name="places">
-                      {#snippet under()}
-                        <PushStack
-                          shown={nav.timeline ? nav.day : null}
-                          onback={() => (nav.timeline = false)}
-                          name="timeline"
-                        >
-                          {#snippet under()}{@render root()}{/snippet}
-                          {#snippet over(day: number)}
-                            {#await screens.loadTimeline() then { default: Timeline }}
-                              <Timeline {day} title={dated} {now} onback={() => (nav.timeline = false)} />
-                            {:catch}
-                              <Unloaded />
-                            {/await}
-                          {/snippet}
-                        </PushStack>
-                      {/snippet}
-                      {#snippet over(span: Span)}
-                        {#await screens.loadPlaces() then { default: Places }}
-                          <Places {span} {now} onback={() => (nav.places = null)} />
-                        {:catch}
-                          <Unloaded />
-                        {/await}
-                      {/snippet}
-                    </PushStack>
-                  {/snippet}
-                  {#snippet over(drill: Drill)}
-                    <Spent
-                      {drill}
-                      {now}
-                      onback={() => (nav.drill = null)}
-                      onedit={() => (nav.activity = drill.activity)}
-                      onmanage={manage}
-                    />
-                  {/snippet}
-                </PushStack>
-              {/snippet}
-              {#snippet over()}
-                <Settings
-                  reminders={screens.reminders}
-                  keeping={() => screens.loadData()}
-                  onrefresh={() => screens.refreshed()}
-                  onactivities={manage}
-                  onback={() => (nav.settings = false)}
-                />
-              {/snippet}
-            </PushStack>
-          {/snippet}
-          {#snippet over()}
-            <Activities onback={() => (nav.activities = false)} onopen={(activity) => (nav.activity = activity)} />
-          {/snippet}
-        </PushStack>
-      {/snippet}
-      {#snippet over(activity: string)}
-        <Activity {activity} onback={() => (nav.activity = null)} />
-      {/snippet}
-    </PushStack>
-    <OwnUndo />
-  </div>
-  <DayPick
-    open={picking}
-    {now}
-    day={nav.day}
-    onpick={(day) => {
-      picking = false
-      nav.day = day
-    }}
-    onclose={() => (picking = false)}
-  />
-  <Asks />
-  <SheetMenu />
-  <SheetPrompt />
-{/if}
+<PhoneApp name="Orden Track" data-track={nav.screen}>
+  <PushStack shown={nav.activity} onback={() => (nav.activity = null)} name="activity">
+    {#snippet under()}
+      <PushStack shown={nav.activities ? true : null} onback={() => (nav.activities = false)} name="activities">
+        {#snippet under()}
+          <PushStack shown={nav.settings ? true : null} onback={() => (nav.settings = false)} name="settings">
+            {#snippet under()}
+              <PushStack shown={nav.drill} onback={() => (nav.drill = null)} name="spent">
+                {#snippet under()}
+                  <PushStack shown={nav.places} onback={() => (nav.places = null)} name="places">
+                    {#snippet under()}
+                      <PushStack
+                        shown={nav.timeline ? nav.day : null}
+                        onback={() => (nav.timeline = false)}
+                        name="timeline"
+                      >
+                        {#snippet under()}{@render root()}{/snippet}
+                        {#snippet over(day: number)}
+                          {#await screens.loadTimeline() then { default: Timeline }}
+                            <Timeline {day} title={dated} {now} onback={() => (nav.timeline = false)} />
+                          {:catch}
+                            <Unloaded />
+                          {/await}
+                        {/snippet}
+                      </PushStack>
+                    {/snippet}
+                    {#snippet over(span: Span)}
+                      {#await screens.loadPlaces() then { default: Places }}
+                        <Places {span} {now} onback={() => (nav.places = null)} />
+                      {:catch}
+                        <Unloaded />
+                      {/await}
+                    {/snippet}
+                  </PushStack>
+                {/snippet}
+                {#snippet over(drill: Drill)}
+                  <Spent
+                    {drill}
+                    {now}
+                    onback={() => (nav.drill = null)}
+                    onedit={() => (nav.activity = drill.activity)}
+                    onmanage={manage}
+                  />
+                {/snippet}
+              </PushStack>
+            {/snippet}
+            {#snippet over()}
+              <Settings
+                reminders={screens.reminders}
+                keeping={() => screens.loadData()}
+                onrefresh={() => screens.refreshed()}
+                onactivities={manage}
+                onback={() => (nav.settings = false)}
+              />
+            {/snippet}
+          </PushStack>
+        {/snippet}
+        {#snippet over()}
+          <Activities onback={() => (nav.activities = false)} onopen={(activity) => (nav.activity = activity)} />
+        {/snippet}
+      </PushStack>
+    {/snippet}
+    {#snippet over(activity: string)}
+      <Activity {activity} onback={() => (nav.activity = null)} />
+    {/snippet}
+  </PushStack>
+  {#snippet sheets()}
+    <DayPick
+      open={picking}
+      {now}
+      day={nav.day}
+      onpick={(day) => {
+        picking = false
+        nav.day = day
+      }}
+      onclose={() => (picking = false)}
+    />
+    <Asks />
+  {/snippet}
+</PhoneApp>
 
 <style>
-  .track {
-    position: fixed;
-    inset: 0 0 var(--keyboard);
-    display: flex;
-    flex-direction: column;
-    padding: var(--inset-top, 0px) var(--inset-right, 0px) var(--inset-bottom, 0px) var(--inset-left, 0px);
-    background: var(--bg);
-    color: var(--text);
-    font-family: var(--font-ui);
-    -webkit-font-smoothing: antialiased;
-  }
   .panes {
     flex: 1;
     min-height: 0;
@@ -282,7 +246,7 @@
       animation: none;
     }
   }
-  .beside .pane + .column {
+  .pane + .column {
     border-inline-start: 1px solid var(--line);
   }
 </style>

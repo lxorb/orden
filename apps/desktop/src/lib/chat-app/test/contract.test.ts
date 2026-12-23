@@ -42,12 +42,11 @@ describe('the Orden Chat shell', () => {
     expect([...new Set(reached)].sort()).toEqual([
       'accounts',
       'glyphs',
+      'phone-app',
       'phone-kit',
       'platform',
       'share-sheet',
-      'ui-controls',
       'ui-kit',
-      'undo-toast',
     ])
   })
   test('shows one space at a time, the first the account has until one is chosen, and keeps the choice', () => {
