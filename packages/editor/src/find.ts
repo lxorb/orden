@@ -1,6 +1,7 @@
 import { type EditorState, type Extension, StateEffect } from '@codemirror/state'
 import { type Command, EditorView } from '@codemirror/view'
 import { lazyPart } from './lazy-part'
+import { stillOn } from './shared'
 
 export interface FindSpec {
   query: string
@@ -110,7 +111,8 @@ const onMatches =
     if (!found?.asked(view.state)) return unasked(view)
     const run = pick(found)
     if (found.cleared(view.state)) return run(view)
-    void found.clear(view).then((quick) => quick && found.asked(view.state) && run(view))
+    const still = stillOn(view)
+    void found.clear(view).then((quick) => quick && still() && found.asked(view.state) && run(view))
     return true
   }
 export const findNext = onMatches((found) => found.next, openFind)
