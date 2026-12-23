@@ -244,12 +244,12 @@ describe('panning', () => {
     const { effects } = play([down({ pointer: 'touch' }), up(HERE)], context({ picked: ['a'] }))
     expect(verbs(effects)).toEqual(['leave', 'clear'])
   })
-  test('a finger that panned and lifted leaves what was picked alone', () => {
-    const { effects } = play(
-      [down({ pointer: 'touch' }), move(HERE, { screen: { x: 60, y: 0 } }), up(HERE, { screen: { x: 60, y: 0 } })],
-      context({ picked: ['a'] }),
-    )
-    expect(verbs(effects)).toEqual(['leave', 'pan'])
+  test.each([1, 2, 3, 30])('a pan of 60 px, %i px at a time, is no tap and no long press', (by) => {
+    const way = Array.from({ length: 60 / by }, (_one, at) => move(HERE, { screen: { x: (at + 1) * by, y: 0 } }))
+    const { machine, effects } = play([down({ pointer: 'touch' }), ...way], context({ picked: ['a'] }))
+    expect(machine.driver?.rest).toBeNull()
+    expect(play([{ kind: 'held' }, up(HERE)], context(), machine).effects).toEqual([])
+    expect(new Set(verbs(effects))).toEqual(new Set(['leave', 'pan']))
   })
   test('a pan says how far the plane moved, on screen', () => {
     const { effects } = play([down({ button: 1, asks: 'hand' }), move(HERE, { screen: { x: 30, y: -10 } })], context())
@@ -420,7 +420,7 @@ describe('a finger on a device that has a pen', () => {
   })
   test('held on the plane asks for the menu, with an ink tool in hand', () => {
     const { effects } = play(
-      [down({ pointer: 'touch' }), { kind: 'held', at: { x: 7, y: 8 } }],
+      [down({ pointer: 'touch', at: { x: 7, y: 8 } }), { kind: 'held' }],
       tablet({ tool: 'draw' }),
     )
     expect(effects.at(-1)).toEqual({ do: 'menu', at: { x: 7, y: 8 } })
@@ -890,10 +890,6 @@ describe('what a gesture leaves behind', () => {
     expect(effects).toEqual([{ do: 'menu', at: { x: 4, y: 5 } }])
     expect(machine.gesture).toBeNull()
   })
-  test('a finger held on the plane asks for the menu', () => {
-    const { effects } = play([down({ pointer: 'touch' }), { kind: 'held', at: { x: 7, y: 8 } }], context())
-    expect(effects.at(-1)).toEqual({ do: 'menu', at: { x: 7, y: 8 } })
-  })
 })
 describe('a second finger', () => {
   const nib = { x: 0, y: 0, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 }
@@ -1116,9 +1112,9 @@ describe('straightening what was drawn', () => {
       [
         down({ pointer: 'pen', sample: ink(0, 0) }),
         move(HERE, { samples: path }),
-        { kind: 'held', at: HERE },
+        { kind: 'held' },
         ...onward.map((one) => move(one, { samples: [one] })),
-        { kind: 'held', at: HERE },
+        { kind: 'held' },
         up(onward.at(-1)!),
       ],
       context({ tool: 'draw', straighten }),
@@ -1143,7 +1139,7 @@ describe('straightening what was drawn', () => {
   ] as const)('gives way to the pen button set to %s, as a stroke still being drawn does', (asks, kind) => {
     const penned = { kind: 'penned', id: 1, at: HERE, sample: ink(0, 0), asks, hit: NOTHING } as const
     const where = context({ tool: 'draw' })
-    for (const before of [[], [{ kind: 'held', at: HERE } as const]]) {
+    for (const before of [[], [{ kind: 'held' } as const]]) {
       const { machine } = play(
         [down({ pointer: 'pen', sample: ink(0, 0) }), move(HERE, { samples: box }), ...before, penned],
         where,
@@ -1156,7 +1152,7 @@ describe('straightening what was drawn', () => {
       [
         down({ pointer: 'touch', sample: ink(0, 0) }),
         move(HERE, { samples: box }),
-        { kind: 'held', at: HERE },
+        { kind: 'held' },
         down({ id: 2, pointer: 'touch', time: 900 }),
         up(HERE, { id: 2 }),
         ...onward.map((one) => move(one, { samples: [one] })),
@@ -1173,7 +1169,7 @@ describe('straightening what was drawn', () => {
   })
   test('is not the menu, whatever a pen is holding', () => {
     const spacing = step(start(), { kind: 'space', down: true }, context()).machine
-    const { effects } = play([down({ pointer: 'pen' }), { kind: 'held', at: HERE }], context(), spacing)
+    const { effects } = play([down({ pointer: 'pen' }), { kind: 'held' }], context(), spacing)
     expect(verbs(effects)).not.toContain('menu')
   })
 })
@@ -1183,7 +1179,7 @@ describe('a finger held on the bare plane, then moved', () => {
     const { machine, effects } = play(
       [
         down({ pointer: 'touch', at: at(10, 10), screen: at(10, 10) }),
-        { kind: 'held', at: at(10, 10) },
+        { kind: 'held' },
         move(at(40, 10)),
         move(at(40, 40)),
         move(at(10, 40)),
@@ -1201,7 +1197,7 @@ describe('a finger held on the bare plane, then moved', () => {
     const { effects } = play(
       [
         down({ pointer: 'touch', at: at(10, 10), screen: at(10, 10) }),
-        { kind: 'held', at: at(10, 10) },
+        { kind: 'held' },
         move(at(40, 10)),
         move(at(40, 40)),
         up(at(10, 40)),
@@ -1214,7 +1210,7 @@ describe('a finger held on the bare plane, then moved', () => {
     const { machine, effects } = play(
       [
         down({ pointer: 'touch', at: at(10, 10), screen: at(10, 10) }),
-        { kind: 'held', at: at(10, 10) },
+        { kind: 'held' },
         move(at(11, 10)),
         up(at(11, 10)),
       ],
@@ -1232,7 +1228,7 @@ describe('a finger held on the bare plane, then moved', () => {
   })
   test('a finger held on a card still only asks for the menu', () => {
     const { machine, effects } = play(
-      [down({ pointer: 'touch', hit: hit({ node: 'a' }) }), { kind: 'held', at: at(7, 8) }, move(at(80, 80))],
+      [down({ pointer: 'touch', at: at(7, 8), hit: hit({ node: 'a' }) }), { kind: 'held' }, move(at(80, 80))],
       context(),
     )
     expect(effects).toContainEqual({ do: 'menu', at: at(7, 8) })

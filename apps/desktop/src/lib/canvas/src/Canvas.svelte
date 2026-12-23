@@ -618,22 +618,13 @@
     }
   }
   let began = 0
-  let holding = 0
-  let held: Point = { x: 0, y: 0 }
-  const A_TWITCH = 6
-  function waitForHold(point: Point) {
-    window.clearTimeout(holding)
-    held = point
-    holding = window.setTimeout(() => send({ kind: 'held', at: point }), HELD)
-  }
-  function stopHolding() {
-    window.clearTimeout(holding)
-    holding = 0
-  }
-  $effect(() => () => {
-    stopHolding()
-    stopDoubting()
+  const rest = $derived(machine.driver?.rest)
+  $effect(() => {
+    if (!rest) return
+    const holding = window.setTimeout(() => send({ kind: 'held' }), HELD)
+    return () => window.clearTimeout(holding)
   })
+  $effect(() => () => stopDoubting())
   function swallowTheNextClick() {
     const stop = (event: MouseEvent) => {
       event.stopPropagation()
@@ -764,8 +755,7 @@
         twist(effect.at.x, effect.at.y, effect.by)
         break
       case 'menu':
-        if (holding) swallowTheNextClick()
-        stopHolding()
+        swallowTheNextClick()
         showMenu(effect.at)
         break
     }
@@ -876,7 +866,6 @@
       sample: sampleOf(event, began),
       hit: hitFor(point, coarse),
     })
-    if (coarse && !spare) waitForHold(point)
     if (drives(machine, event.pointerId)) rubAt = machine.gesture?.kind === 'erase' ? point : null
   }
   function repairPen(event: PointerEvent, point: Point) {
@@ -888,7 +877,6 @@
     if (!turned) return
     lastPen = true
     if (turned.first) hand.sawPen()
-    stopHolding()
     began = event.timeStamp
     send({
       kind: 'penned',
@@ -926,9 +914,6 @@
     const samples = drawing ? samplesOf(event).map((one) => sampleOf(one, began)) : []
     if (!afloat) repairPen(event, point)
     else if (kind === 'pen') penFloats()
-    if (ours && holding && Math.hypot(point.x - held.x, point.y - held.y) * camera.scale > A_TWITCH) {
-      stopHolding()
-    }
     const wants = !machine.gesture || machine.gesture.kind === 'pull'
     const found = wants ? hitFor(point, coarse) : NOTHING
     if (!machine.gesture) {
@@ -953,7 +938,6 @@
         guessed.map((one) => sampleOf(one, began)),
       )
     }
-    if (ours && machine.gesture?.kind === 'draw' && !holding) waitForHold(point)
     if (machine.gesture?.kind === 'pan' && machine.gesture.id === event.pointerId && kind !== 'mouse') {
       coast.track(event.pointerId, event.clientX, event.clientY, event.timeStamp)
     }
@@ -967,10 +951,7 @@
     }
     if (event.pointerType === 'touch') touchUpAt = performance.now()
     const ours = drives(machine, event.pointerId)
-    if (ours) {
-      stopHolding()
-      rubAt = null
-    }
+    if (ours) rubAt = null
     stopDoubting(event.pointerId)
     contacts.went(event.pointerId)
     if (host?.hasPointerCapture(event.pointerId)) host.releasePointerCapture(event.pointerId)
@@ -1006,10 +987,7 @@
   }
   function onPointerCancel(event: PointerEvent) {
     right.cancel(event.pointerId)
-    if (drives(machine, event.pointerId)) {
-      stopHolding()
-      rubAt = null
-    }
+    if (drives(machine, event.pointerId)) rubAt = null
     const pen = machine.driver?.kind === 'pen' && machine.driver.id === event.pointerId
     if (pen && machine.gesture) {
       stopDoubting()
