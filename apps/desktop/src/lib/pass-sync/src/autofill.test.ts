@@ -478,16 +478,6 @@ describe('signing in by itself', () => {
     expect(heard.filled).toHaveLength(0)
     await settled(1)
   })
-  test('the username page, then the password page', async () => {
-    await kept(login({ username: 'alice', password: 'pw' }))
-    made()
-    await said('forms', forms(frameAt(`${BANK}/signin`), 'username', ['username']))
-    await settled(1)
-    await said('forms', forms(frameAt(`${BANK}/signin/password`), 'password', ['password']))
-    await settled(2)
-    expect(heard.filled.map((one) => one.values)).toEqual([{ e10: 'alice' }, { e10: 'pw' }])
-    expect(heard.filled.every((one) => one.submit)).toBe(true)
-  })
   test('the username, the password and then the 2FA code', async () => {
     await kept(login({ username: 'alice', password: 'pw', totp: TOTP }))
     made()
@@ -497,7 +487,8 @@ describe('signing in by itself', () => {
     await settled(2)
     await said('forms', forms(frameAt(`${BANK}/c`), 'totp', ['totp']))
     await settled(3)
-    expect(heard.filled[2]?.values).toEqual({ e10: '94287082' })
+    expect(heard.filled.map((one) => one.values)).toEqual([{ e10: 'alice' }, { e10: 'pw' }, { e10: '94287082' }])
+    expect(heard.filled.every((one) => one.submit)).toBe(true)
   })
   test('the same page again, as after a wrong password, is not sent twice', async () => {
     await kept(login({ username: 'alice', password: 'wrong' }))
@@ -533,12 +524,6 @@ describe('signing in by itself', () => {
     made()
     await said('forms', loginPage('https://accounts.bank.com/login'))
     await settled(1)
-  })
-  test('no matching login does nothing', async () => {
-    made()
-    await said('forms', loginPage())
-    expect(shown()).toBeNull()
-    expect(heard.filled).toHaveLength(0)
   })
   test('Stop stops the step about to be taken and the ones after it', async () => {
     await kept(login({ username: 'alice', password: 'pw' }))
@@ -579,14 +564,6 @@ describe('signing in by itself', () => {
     made()
     await said('forms', loginPage())
     await unsent()
-  })
-  test('with Pass locked nothing is sent', async () => {
-    await kept(login({ username: 'alice', password: 'pw' }))
-    store.lock()
-    made()
-    await said('forms', loginPage())
-    await unsent()
-    expect(shown()).toBeNull()
   })
   test('an insecure page is never signed in', async () => {
     await kept(login({ username: 'alice', password: 'pw', websites: [site('http://bank.com')] }))

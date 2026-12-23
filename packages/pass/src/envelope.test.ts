@@ -61,13 +61,11 @@ describe('contentIn', () => {
       { kind: 'identity', values: [] },
       { kind: 'identity', values: { email: 5 } },
       { kind: 'custom', sections: [{ id: 's', fields: 'x' }] },
+      { kind: 'note', fields: [{ id: '' }] },
+      { kind: 'note', fields: [{ name: 'x' }] },
+      { kind: 'custom', sections: [{ id: '' }] },
     ])
       expect(contentIn(bad)).toBeNull()
-  })
-  it('refuses an empty or missing id', () => {
-    expect(contentIn({ kind: 'note', fields: [{ id: '' }] })).toBeNull()
-    expect(contentIn({ kind: 'note', fields: [{ name: 'x' }] })).toBeNull()
-    expect(contentIn({ kind: 'custom', sections: [{ id: '' }] })).toBeNull()
   })
   it('reads a word it does not know as the default', () => {
     expect(contentIn({ kind: 'card', brand: 'unionpay' })).toMatchObject({ brand: 'other' })
@@ -108,7 +106,8 @@ describe('envelopeIn', () => {
   it('round-trips a new envelope', () => {
     const envelope = newEnvelope(blank('login'), 1000)
     expect(envelope).toMatchObject({ created: 1000, modified: 1000, monitored: true, v: 1 })
-    expect(envelopeIn(JSON.parse(JSON.stringify(envelope)))).toEqual(envelope)
+    const filed = { ...envelope, trashed: 9, folder: 'f1', used: 3, pinned: true, monitored: false }
+    for (const one of [envelope, filed]) expect(envelopeIn(JSON.parse(JSON.stringify(one)))).toEqual(one)
   })
   it('fills what is missing', () => {
     expect(envelopeIn({ content: { kind: 'note' }, created: 5 })).toEqual({
@@ -137,13 +136,6 @@ describe('envelopeIn', () => {
       { content: { kind: 'note' }, attachments: [{ id: '' }] },
     ])
       expect(envelopeIn(bad)).toBeNull()
-  })
-  it('keeps a trash time and a folder', () => {
-    expect(envelopeIn({ content: { kind: 'note' }, trashed: 9, folder: 'f1', used: 3 })).toMatchObject({
-      trashed: 9,
-      folder: 'f1',
-      used: 3,
-    })
   })
 })
 describe('vaultMetaIn', () => {
