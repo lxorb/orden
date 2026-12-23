@@ -51,12 +51,13 @@ function listening(stream: MediaStream, type: string, piece: Hand, over: (why: s
     if (!data.size) return
     held += data.size
     piece(data, typeNow())
-    if (held >= MOST_BYTES && recorder.state === 'recording') over(FULL)
+    if (held >= MOST_BYTES && recorder.state === 'recording') recorder.stop()
   }
   const ended = new Promise<void>((done) => {
     recorder.onstop = () => {
+      closeMicrophone(stream)
       done()
-      over('')
+      over(held >= MOST_BYTES ? FULL : '')
     }
   })
   recorder.start(HANDOVER)
@@ -67,14 +68,16 @@ function listening(stream: MediaStream, type: string, piece: Hand, over: (why: s
     stop: async () => {
       if (recorder.state !== 'inactive') recorder.stop()
       await ended
-      closeMicrophone(stream)
     },
   }
 }
-export async function record(piece: (bytes: ArrayBuffer, extension: string) => void): Promise<VoiceRecording> {
+export async function record(
+  piece: (bytes: ArrayBuffer, extension: string) => void,
+  over: () => void,
+): Promise<VoiceRecording> {
   let handed = Promise.resolve()
   const microphone = await listen((blob, type) => {
     handed = handed.then(async () => piece(await blob.arrayBuffer(), extensionOf(type)))
-  })
+  }, over)
   return { stop: () => microphone.stop().finally(() => handed) }
 }
