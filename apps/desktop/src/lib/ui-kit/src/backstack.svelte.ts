@@ -113,15 +113,22 @@ export function layer(
   const place = nextPlace()
   return heldWhileShown(() => {
     const put = () => {
-      const uncover = overlays.show(close, holds, from, keepsFocus, place)
-      const stay = viewport.touch ? backstack.open(close, place) : undefined
+      const uncover = overlays.show(shut, holds, from, keepsFocus, place)
+      const stay = viewport.touch ? backstack.open(shut, place) : undefined
       return () => {
         uncover()
         stay?.()
       }
     }
-    if (!inEffect) return put()
-    const one: Mounted = { heard: asked, off: put() }
+    const one: Mounted = { heard: asked, off: null }
+    const shut = () => {
+      one.off?.()
+      one.off = null
+      untrack(() => (asked += 1))
+      close()
+    }
+    one.off = put()
+    if (!inEffect) return () => one.off?.()
     $effect(() => {
       one.heard = asked
       untrack(() => (one.off ??= put()))

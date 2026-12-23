@@ -92,7 +92,6 @@ test.each([
   ['Escape', () => void overlays.escape()],
   ['Back', () => history.back()],
 ])('a layer that only fades out takes no %s, and takes the next when it is asked for meanwhile', async (_, leave) => {
-  const animate = Element.prototype.animate
   Element.prototype.animate = () => ({ cancel: () => undefined }) as unknown as Animation
   const asked = reactive({ open: false })
   const shut: string[] = []
@@ -109,11 +108,12 @@ test.each([
   leave()
   await settle()
   expect(shut).toEqual(['under'])
-  await ask(true)
-  leave()
-  await settle()
-  expect(asked.open).toBe(false)
+  for (let again = 0; again < 2; again++) {
+    await ask(true)
+    leave()
+    await settle()
+    expect(asked.open).toBe(false)
+  }
   void unmount(fading, { outro: false })
   under()
-  Element.prototype.animate = animate
 })
