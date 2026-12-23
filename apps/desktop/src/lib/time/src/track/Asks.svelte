@@ -17,9 +17,9 @@
   $effect.pre(() => {
     const goal = asks.goal
     if (!goal) return
-    const ms = time.goalFor(goal.activity, goal.per)?.ms ?? HOUR
-    hour = Math.min(Math.floor(ms / HOUR), goal.per === 'week' ? 80 : 24)
-    minute = Math.round((ms % HOUR) / MINUTE / STEP) % (60 / STEP)
+    const steps = Math.round((time.goalFor(goal.activity, goal.per)?.ms ?? HOUR) / MINUTE / STEP)
+    hour = Math.min(Math.floor((steps * STEP) / 60), most)
+    minute = steps % (60 / STEP)
   })
   const swatches = $derived(tintSwatches())
   function aimed(ms: number | null) {

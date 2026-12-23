@@ -56,7 +56,8 @@
       placeholder: '1:30',
       confirmLabel: 'Save',
     })
-    if (said !== null) time.setGoal(activity.id, per, lengthIn(said))
+    const ms = said === null ? null : lengthIn(said)
+    if (ms !== null) time.setGoal(activity.id, per, ms)
   }
   function move(activity: Activity, by: number) {
     const at = live.findIndex((one) => one.id === activity.id)

@@ -9,11 +9,9 @@ export function reachedOf(goal: Goal, spans: readonly Span[], now: number): numb
 }
 export function lengthIn(text: string): number | null {
   const said = text.trim().replace(',', '.')
-  if (!said) return null
   const clock = /^(\d{1,3}):([0-5]\d)$/.exec(said)
   if (clock) return Number(clock[1]) * HOUR + Number(clock[2]) * MINUTE
-  const hours = /^\d{1,3}(?:\.\d+)?$/.test(said) ? Number(said) : Number.NaN
-  return Number.isFinite(hours) && hours > 0 ? Math.round(hours * 60) * MINUTE : null
+  return /^(\d{1,3}(\.\d+)?)?$/.test(said) ? Math.round(Number(said) * 60) * MINUTE : null
 }
 export interface Due {
   key: string
