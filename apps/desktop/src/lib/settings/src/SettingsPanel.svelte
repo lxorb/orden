@@ -1090,13 +1090,13 @@
     flex-direction: column;
     width: 100%;
   }
-  :where(.sheet) :global(.hint) {
+  :where(.body) :global(.hint) {
     margin: 0;
     font-size: var(--text-sm);
     color: var(--muted);
     line-height: 1.5;
   }
-  :where(.sheet) :global(.hint.bad) {
+  :where(.body) :global(.hint.bad) {
     color: var(--danger);
   }
   :where(.pane) :global(h3) {
