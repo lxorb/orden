@@ -612,7 +612,7 @@ class ChatsStore implements Chats {
     await this.engine?.discard(chat, message)
   }
   async notifyFor(chat: string, notify: Notify | null, mutedUntil: number | null): Promise<void> {
-    await http.putMe(chat, notify, mutedUntil)
+    if (!(await http.putMe(chat, notify, mutedUntil).catch(() => false))) return
     const held = this.engine?.chats.get(chat)
     if (held?.row) {
       held.row = { ...held.row, notify, mutedUntil }
