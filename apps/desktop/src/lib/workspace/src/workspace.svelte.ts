@@ -180,7 +180,10 @@ import { TAB_KINDS, type TabKind } from '../../tab-kinds/src/api'
 import { type Binning, type FileAction, FileActions, type Kept } from '../../file-undo/src/api'
 import {
   outermost,
-  Selection,
+  PickedRows,
+  caughtUp,
+  type Crossing,
+  pathsIn,
   folderFor,
   folderNote,
   folderNotePath,
@@ -481,6 +484,7 @@ class Workspace {
     return this.tabs.filter((tab) => !this.archivedTab(tab))
   }
   private diskTree = $state.raw<Entry | null>(null)
+  private readonly listed = $derived(pathsIn(this.diskTree && withComing(this.diskTree, [...arriving.coming])))
   private readonly listedTree = $derived.by((): Entry | null =>
     this.diskTree && !this.treeOptions.showHidden ? withoutPictureFolders(this.diskTree) : this.diskTree,
   )
@@ -564,7 +568,7 @@ class Workspace {
     const root = this.activeSpace?.root
     return root === undefined ? [] : this.leftOutOf(root)
   }
-  private readonly picked = new Selection()
+  private readonly picked = new PickedRows((path) => !this.diskTree || this.listed.has(path))
   private readonly saving = new Saving(this)
   private readonly session = afterQuiet(() => this.persist(), SESSION_DELAY, SESSION_AT_MOST)
   readonly opened = new OpenDocuments(
@@ -600,7 +604,7 @@ class Workspace {
     })
     this.fileOps.follow((op) => op.op === 'removed' && op.heard && this.keepUnsavedUnder(op.path))
     this.fileOps.follow((op) => {
-      if (op.op === 'moved' && op.kind !== 'space') this.heardMove(op.from, op.to, true)
+      if (op.op === 'moved' && op.kind !== 'space') this.showsMove(op.from, op.to, true)
     })
     this.fileOps.follow((op) => this.opened.follow(op, (id) => this.close(id)))
     this.fileOps.follow((op) => this.positions.follow(op))
@@ -619,7 +623,6 @@ class Workspace {
       else if (op.op === 'removed') rowIds.gone(op.path)
     })
     for (const store of [
-      this.picked,
       this.bookmarks,
       this.folderIcons,
       this.itemMeta,
@@ -2155,6 +2158,8 @@ class Workspace {
     if (!root) return
     mark('tree asked')
     const space = this.activeSpaceId
+    const crossing = [...this.shown.values()]
+    this.listings.add(crossing)
     let tree: Entry | null
     try {
       tree =
@@ -2163,8 +2168,9 @@ class Workspace {
     } catch {
       tree = null
     }
+    this.listings.delete(crossing)
     if (this.activeSpaceId !== space) return
-    this.tree = tree
+    this.tree = tree && crossing.reduce(caughtUp, tree)
     unawaited(this.arrived())
     unawaited(this.settleOrder())
     acrossNow()?.listed()
@@ -2177,7 +2183,7 @@ class Workspace {
         ),
       ),
     )
-    this.picked.keepOnly((path) => !!this.entryAt(path))
+    this.picked.keepIn(root)
     this.keepOpenRows(root)
     this.keepNaming()
     arriving.prune((path) => !!this.entryAt(path))
@@ -2948,7 +2954,8 @@ class Workspace {
   private hideEntry(path: string) {
     if (this.diskTree) this.diskTree = withoutEntry(this.diskTree, path)
   }
-  private readonly shown = new Set<string>()
+  private readonly shown = new Map<string, Crossing>()
+  private readonly listings = new Set<Crossing[]>()
   private readonly rowStores = new Set<KeptByPath>([this.arranged, this.sorting, this.excluded, this.archive])
   private unshown(op: FileOp): boolean {
     return op.op !== 'moved' || !this.shown.has(`${op.from}\n${op.to}`)
@@ -2958,15 +2965,20 @@ class Workspace {
     const op = { op: 'moved', from, to, kind, root: this.rootHolding(from), into: this.rootHolding(to) } as const
     this.device.follow(op)
     for (const store of this.rowStores) keeping(store)(op)
-    if (told) this.shown.add(`${from}\n${to}`)
+    for (const crossing of this.listings) crossing.push({ from, to })
+    if (told) this.shown.set(`${from}\n${to}`, { from, to })
     else this.shown.delete(`${to}\n${from}`)
     if (this.diskTree) this.diskTree = withMove(this.diskTree, from, to)
   }
-  heardMove(from: string, to: string, told = false) {
+  showsMove(from: string, to: string, done = false): () => void {
     const tree = this.diskTree
     const moved = entryAt(tree, from)
-    if (!moved || !entryAt(tree, folderOf(to))?.is_dir) return
-    this.showMove(from, to, moved.is_dir ? 'folder' : 'file', told)
+    const there = entryAt(tree, to)
+    if (!moved || !entryAt(tree, folderOf(to))?.is_dir) return () => undefined
+    if (!done && there && there !== moved) return () => undefined
+    const kind = moved.is_dir ? 'folder' : 'file'
+    this.showMove(from, to, kind)
+    return () => this.showMove(to, from, kind, false)
   }
   heardGone(path: string) {
     const tree = this.diskTree

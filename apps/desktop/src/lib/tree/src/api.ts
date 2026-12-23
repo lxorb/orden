@@ -10,12 +10,16 @@ export {
   noteToNest,
   unnesting,
 } from './folder-notes'
+export { PickedRows } from './picked-rows.svelte'
 export { rowIds } from './row-ids'
 export { outermost, Selection } from './selection.svelte'
 export {
   ASSETS,
+  caughtUp,
+  type Crossing,
   entryAt,
   filesIn,
+  pathsIn,
   withComing,
   withEntry,
   withMove,

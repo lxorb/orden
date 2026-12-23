@@ -504,6 +504,22 @@ describe('a write by sync', () => {
     expect(notes.get('/s/Plan.md')).toBe('# Plan\n')
   })
 })
+test('a rename by sync is shown before the disk is asked, told after it, and taken back when the disk refuses', async () => {
+  const said: string[] = []
+  const at = () => (notes.has('/s/Plan.md') ? 'old' : 'new')
+  const { disk } = appWorld(() => null, {
+    holdingWrites: (_from: string, run: () => Promise<void>) => run(),
+    shows: () => {
+      said.push(`shown ${at()}`)
+      return () => said.push(`back ${at()}`)
+    },
+    moved: () => Promise.resolve(void said.push(`told ${at()}`)),
+  } as unknown as Parameters<typeof appWorld>[1])
+  notes.set('/s/Lecture.pages', '')
+  await expect(disk.move('/s/Plan.md', '/s/Lecture.pages.pdf', 'folder')).rejects.toThrow('already there')
+  await disk.move('/s/Plan.md', '/s/Moved.md', 'file')
+  expect(said).toEqual(['shown old', 'back old', 'shown old', 'told new'])
+})
 describe('a removal by sync', () => {
   const { disk } = appWorld(() => null, {
     written: () => undefined,

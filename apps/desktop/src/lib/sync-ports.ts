@@ -61,7 +61,7 @@ providePort('sync.workspace', {
     workspace.keepUnsavedUnder(path)
     return workspace.fileGone(path, kind, back)
   },
-  heardMove: (from, to) => workspace.heardMove(from, to),
+  showsMove: (from, to) => workspace.showsMove(from, to),
   heardGone: (path) => workspace.heardGone(path),
   undoneMoved: (from, to) => workspace.undone.moved(from, to),
   holdingWrites: (path, run, stalled) => workspace.holdingWrites(path, run, stalled),

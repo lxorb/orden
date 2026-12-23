@@ -14,10 +14,10 @@ let list: ReturnType<typeof mount> | null = null
 const rowOf = (path: string) => document.querySelector<HTMLElement>(`[data-path="${path}"]`)
 const picked = () => [...document.querySelectorAll<HTMLElement>('.row.is-picked')].map((row) => row.dataset.path)
 const order = () => [...document.querySelectorAll<HTMLElement>('.row[data-path]')].map((row) => row.dataset.path)
-async function heardMove(from: string, to: string) {
+async function heardMove(from: string, to: string, read = false) {
   await disk.invoke('rename_note', { from, to })
+  if (read) await workspace.loadTree()
   await workspace.fileMoved(from, to, 'file')
-  workspace.heardMove(from, to)
   flushSync()
   await tick()
 }
@@ -62,6 +62,15 @@ test('a row renamed on another device is the same row, with the keyboard and the
   expect(rowOf(ZETA)).toBe(row)
   expect(document.activeElement).toBe(row)
   expect(picked()).toEqual([ZETA])
+})
+test('a row picked but not under the keyboard stays picked when its new name is read before the rename is told (lxorb/orden-issues#2601)', async () => {
+  workspace.select(BETA)
+  rowOf(ALPHA)!.focus()
+  flushSync()
+  await heardMove(BETA, ZETA, true)
+  expect(picked()).toEqual([ZETA])
+  expect(workspace.selection).toEqual([ZETA])
+  expect(document.activeElement).toBe(rowOf(ALPHA))
 })
 test('the note being read, renamed elsewhere, stays picked where it went', async () => {
   rowOf(BETA)!.dispatchEvent(new MouseEvent('click', { bubbles: true }))

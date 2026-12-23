@@ -146,7 +146,7 @@ export interface SyncWorkspacePort<Note extends SyncNote = SyncNote> {
   fileWritten(path: string): void
   fileMoved(from: string, to: string, kind: SyncFileKind): Promise<unknown>
   fileGone(path: string, kind: SyncFileKind, back?: string): Promise<unknown>
-  heardMove(from: string, to: string): void
+  showsMove(from: string, to: string): () => void
   heardGone(path: string): void
   undoneMoved(from: string, to: string): Promise<unknown>
   holdingWrites<T>(path: string, run: () => Promise<T>, stalled: () => Promise<T>): Promise<T>
