@@ -39,6 +39,12 @@ vi.stubGlobal('localStorage', memoryStorage(undefined, 5_000_000))
 vi.stubGlobal('BroadcastChannel', undefined)
 const { UNTOLD_ROOT } = await import('../../platform/src/api')
 let { acrossStarting, outsideHearing, workspace } = await import('./api')
+const readers = async () => ({
+  export: await import('../../export/src/api'),
+  sidebar: await (await import('../../ai-chat/src/api')).sidebarParts(),
+  acts: await (await import('../../automation/src/api')).automationActs(),
+})
+await readers()
 const ROOT = '/spaces/One'
 const TWO = '/spaces/Two'
 const A = `${ROOT}/a.md`
@@ -114,11 +120,11 @@ async function backAgain() {
   await workspace.lookAgain()
   await vi.waitFor(() => expect(waiting()).toBe(0))
 }
-const exported = async () => (await import('../../export/src/api')).openTarget().source
-const inFront = async () => (await (await import('../../ai-chat/src/api')).sidebarParts()).noteInFront(ROOT)
+const exported = async () => (await readers()).export.openTarget().source
+const inFront = async () => (await readers()).sidebar.noteInFront(ROOT)
 const mayEdit = async () => (await import('../../page-lock/src/api')).pageLock.editable(workspace.active?.note)
 async function givesNothing() {
-  const { setProperty } = await (await import('../../automation/src/api')).automationActs()
+  const { setProperty } = (await readers()).acts
   expect(workspace.active).toMatchObject({ kind: 'waiting', coming: true })
   await expect(exported()).rejects.toThrow('Protected')
   expect(await inFront()).toBeNull()
