@@ -10,7 +10,8 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 static WINDOWS: AtomicU32 = AtomicU32::new(0);
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Handed {
     Pages,
     Pdfs,
@@ -122,24 +123,9 @@ fn brought(
     crate::uris::hand_over(app, argv, ticket) || pages || pdfs
 }
 #[tauri::command]
-pub fn take_startup_pages(
+pub fn take_startup(
     window: tauri::Window,
     pending: tauri::State<'_, Pending>,
-    shown: Option<u32>,
-) -> Option<One<Arrived>> {
-    taken(&window, &pending, Handed::Pages, shown)
-}
-#[tauri::command]
-pub fn take_startup_pdfs(
-    window: tauri::Window,
-    pending: tauri::State<'_, Pending>,
-    shown: Option<u32>,
-) -> Option<One<Arrived>> {
-    taken(&window, &pending, Handed::Pdfs, shown)
-}
-fn taken(
-    window: &tauri::Window,
-    pending: &Pending,
     handed: Handed,
     shown: Option<u32>,
 ) -> Option<One<Arrived>> {

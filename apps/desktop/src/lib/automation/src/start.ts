@@ -23,7 +23,7 @@ export async function startAutomation(): Promise<() => void> {
   const followAll = async (uris: string[]) => {
     for (const uri of uris) await follow(uri)
   }
-  const takeStartup = takesHanded('take_startup_uris', (link) => unawaited(follow(String(link))))
+  const takeStartup = takesHanded('uris', (link) => unawaited(follow(String(link))))
   if (isDesktop) stopping.push(...(await startHearings()))
   await takeStartup()
   stopping.push(

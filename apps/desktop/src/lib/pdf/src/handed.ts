@@ -13,7 +13,7 @@ export async function hearPdfs(): Promise<() => void> {
   unawaited(takePdfs())
   return stop
 }
-const takePdfs = takesHanded('take_startup_pdfs', (path) => showPdfs([path]))
+const takePdfs = takesHanded('pdfs', (path) => showPdfs([path]))
 export async function showPdfs(said: unknown) {
   if (!Array.isArray(said)) return
   for (const path of said) {

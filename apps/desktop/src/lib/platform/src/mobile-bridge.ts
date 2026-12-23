@@ -95,7 +95,7 @@ export function heardLinks(take: (link: string) => void): () => void {
   const each = (links: readonly string[]) => {
     if (!gone) for (const link of links) take(link)
   }
-  void takesHanded('take_startup_uris', (link) => each([String(link)]))()
+  void takesHanded('uris', (link) => each([String(link)]))()
   void import('@tauri-apps/api/window')
     .then(({ getCurrentWindow }) =>
       getCurrentWindow().listen<string[]>('orden://open-url', (event) => each(event.payload)),

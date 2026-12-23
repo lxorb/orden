@@ -9,7 +9,7 @@ export async function hearPages(): Promise<() => void> {
   await takePages()
   return stop
 }
-const takePages = takesHanded('take_startup_pages', (page) => showPages([page]))
+const takePages = takesHanded('pages', (page) => showPages([page]))
 const openable = (url: unknown): url is string => typeof url === 'string' && (isWebAddress(url) || isExtensionPage(url))
 function kept(said: unknown): { url: string; apart: string | null; inPrivate: boolean } | null {
   if (!isRecord(said) || !openable(said.url) || typeof said.private !== 'boolean') return null

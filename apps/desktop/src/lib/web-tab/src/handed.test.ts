@@ -49,7 +49,7 @@ beforeEach(() => {
 })
 test('listens before it asks, so no page falls between the two', async () => {
   await hearPages()
-  expect(world.asked).toEqual(['listen orden://open-pages', 'take_startup_pages'])
+  expect(world.asked).toEqual(['listen orden://open-pages', 'take_startup'])
 })
 test('the pages the app was started for open as tabs in front, in order', async () => {
   world.waiting = ['https://one.example/', 'https://two.example/a?b=1']
@@ -68,7 +68,7 @@ test('and so does a page that arrives while it runs', async () => {
 test('what hangs holds up nothing after it, and a page that is leaving neither takes nor tells what it shows', async () => {
   world.waiting = ['hangs', 'quick', 'late']
   const showing = new Map<unknown, () => void>()
-  const all = takesHanded('take_startup_pages', (what) => new Promise<void>((done) => showing.set(what, done)))()
+  const all = takesHanded('pages', (what) => new Promise<void>((done) => showing.set(what, done)))()
   await vi.waitFor(() => expect([...showing.keys()]).toEqual(['hangs', 'quick', 'late']))
   showing.get('quick')?.()
   await vi.waitFor(() => expect(world.shown).toEqual([2]))
