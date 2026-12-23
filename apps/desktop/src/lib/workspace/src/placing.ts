@@ -47,10 +47,10 @@ export async function keepWeb(ws: Places, claim: Claim, tab: Tab, dir: string, f
     const name = await ws.freeNameOnDisk(dir, named)
     if (ws.freeName(dir, name) === name) target = joinPath(dir, name)
   }
-  let landed = target
   const kept = await claim(target, async () => {
     const fresh = (own: string | null) => writeShortcut(url, title, new Date(), undefined, page.kept ?? undefined, own)
     let text: string
+    let landed = target
     if (over) {
       const settled = (now: string) => settleShortcuts(target, now, fresh(readWebFile(target, now)?.own ?? null), true)
       const wrote = await asked(() => changeText(ws, target, settled))
@@ -61,17 +61,16 @@ export async function keepWeb(ws: Places, claim: Claim, tab: Tab, dir: string, f
       const made = await asked(() => writeNewNote(target, text))
       if (made === null) return null
       landed = made
-      ws.showEntry(ws.freshEntry(landed, false))
     }
-    await ws.loadTree()
     tab.note.path = landed
     tab.note.name = nameOf(landed)
     tab.note.replace(text, false)
     ws.remember(landed)
+    if (!over) ws.showEntry(ws.freshEntry(landed, false))
+    await ws.loadTree()
     return tab.note
   })
-  if (kept !== tab.note) return null
-  return landed
+  return kept === tab.note ? tab.note.path : null
 }
 export async function keepTerm(
   ws: Places & { fileCame(path: string, kind: 'file'): Promise<void> },
@@ -91,21 +90,20 @@ export async function keepTerm(
     const free = await ws.freeNameOnDisk(dir, `${name}.term`)
     if (ws.freeName(dir, free) === free) target = joinPath(dir, free)
   }
-  let at = target
+  const at = target
   const words = tab.doc
   const kept = await claim(at, async () => {
     const made = await asked(() => writeNewNote(at, words))
     if (made === null) return null
-    at = made
-    ws.showEntry(ws.freshEntry(at, false))
-    await ws.fileCame(at, 'file')
+    tab.note.path = made
+    tab.note.name = nameOf(made)
+    ws.remember(made)
+    ws.showEntry(ws.freshEntry(made, false))
+    await ws.fileCame(made, 'file')
     await ws.loadTree()
-    tab.note.path = at
-    tab.note.name = nameOf(at)
-    ws.remember(at)
     return tab.note
   })
-  return kept === tab.note ? at : null
+  return kept === tab.note ? tab.note.path : null
 }
 async function ownFor(tab: Tab, url: string): Promise<string | null> {
   if (!tab.apart) return null

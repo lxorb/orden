@@ -280,7 +280,10 @@ const SESSION_DELAY = 400
 const SESSION_AT_MOST = 1_000
 const PLAIN_TEXT = /\.(txt|text)$/i
 const TRAIL = 30
-const unread = (path: string) => import('./notices.svelte').then((one) => one.unread.there(path))
+const unread = (path: string, how: 'say' | 'there'): null => {
+  unawaited(import('./notices.svelte').then((one) => one.unread[how](path)))
+  return null
+}
 const changes = () => import('./space-changes')
 const composing = () => import('./composing')
 const essentials = () => import('./essentials.svelte')
@@ -688,9 +691,10 @@ class Workspace {
   }
   async glance(asked: string): Promise<{ note: NoteDoc; release: () => void } | null> {
     const path = this.spelled(asked)
-    const held = await this.opened.glance(path, async () => {
+    const held = await this.opened.glance(path, async (path) => {
       const text = await readText(path)
-      return text === null ? null : this.document({ kind: 'note', path, name: nameOf(path), text, dirty: false })
+      return () =>
+        text === null ? null : this.document({ kind: 'note', path, name: nameOf(path), text, dirty: false })
     })
     if (!held) return null
     const { note, letGo } = held
@@ -991,40 +995,43 @@ class Workspace {
             : draft.share
               ? this.opened.cameBackAs(draft.share)
               : null
-        if (same) return this.viewOf(same, paneId, draft)
-        const viewOnce = (note: NoteDoc) => {
-          const view = this.viewOf(note, paneId, draft)
-          return made.find((one) => one?.note === note && one.essential === view.essential) ?? view
+        const view = (note: NoteDoc) => {
+          const tab = this.viewOf(note, paneId, draft)
+          return this.opened.put(made.find((one) => one?.note === note && one.essential === tab.essential) ?? tab)
         }
+        if (same) return this.opened.put(this.viewOf(same, paneId, draft))
+        const words = draft.dirty ? await loadUnwritten() : null
+        const meet = (open: NoteDoc) => view(words ? this.wordsMeet(words, open, draft) : open)
         const at = draft.path
         const already = at ? this.opened.at(at) : draft.lent && this.openAs(draft.lent.id)
-        const meet = async (open: NoteDoc) => (draft.dirty ? this.wordsMeet(await loadUnwritten(), open, draft) : open)
-        if (already) return viewOnce(await meet(already))
-        const open = { read: false }
-        const back = async (path: string) => (await this.wordsBack({ ...draft, path }))()
-        const note =
-          (holdsWords(draft.kind) || draft.kind === 'pdf') && at
-            ? await this.opened.opening(at, async () => {
-                open.read = true
-                return draft.dirty
-                  ? back(at)
-                  : this.fromFile(draft.kind, at, draft.name, draft.seenIn, await ahead.noteAhead(at))
-              })
-            : this.opened.make({
-                kind: draft.kind,
-                path: draft.path,
-                name: draft.name,
-                text: draft.doc,
-                dirty: draft.dirty,
-                home: draft.space ?? null,
-                lent: draft.lent,
-                unsent: draft.unsent,
-              })
-        if (draft.dirty && at && !open.read && holdsWords(draft.kind)) {
-          const met = note ? await meet(note) : await this.opened.opening(at, () => back(at))
-          return met && viewOnce(met)
+        if (already) return meet(already)
+        if (!at || !(holdsWords(draft.kind) || draft.kind === 'pdf')) {
+          return view(
+            this.opened.make({
+              kind: draft.kind,
+              path: draft.path,
+              name: draft.name,
+              text: draft.doc,
+              dirty: draft.dirty,
+              home: draft.space ?? null,
+              lent: draft.lent,
+              unsent: draft.unsent,
+            }),
+          )
         }
-        return note ? this.viewOf(note, paneId, draft) : null
+        const read: { tab?: Tab } = {}
+        const note = await this.opened.opening(at, async (path) => {
+          const now = { ...draft, path, name: path === at ? draft.name : nameOf(path) }
+          const land = draft.dirty ? await this.wordsBack(now) : await this.fromFile(now, await ahead.noteAhead(path))
+          return () => {
+            const note = land()
+            if (note) read.tab = view(note)
+            return note
+          }
+        })
+        if (read.tab) return read.tab
+        if (note) return meet(note)
+        return draft.dirty ? view(this.wordsAlone(draft)) : null
       }
       for (const written of drafts) {
         const tab = await tabOf(written)
@@ -1035,7 +1042,7 @@ class Workspace {
         if (twin?.note.dirty) this.saving.owed(twin.note)
       }
       for (const tab of made) if (tab?.note.dirty) this.saving.owed(tab.note)
-      return made
+      return made.map((tab) => this.opened.still(tab))
     })
   }
   private wordsMeet({ wordsOnto }: Awaited<ReturnType<typeof loadUnwritten>>, open: NoteDoc, draft: Draft): NoteDoc {
@@ -1047,20 +1054,19 @@ class Workspace {
     const merged = wordsOnto(draft, open.kind, holds)
     let met = open
     if (merged === null || open.live.holdingBack) {
-      met = this.opened.make({
-        kind: draft.kind,
-        path: null,
-        name: draft.name,
-        text: words,
-        dirty: true,
-        home: path === null ? null : this.spaceIdAt(path),
-      })
+      met = this.wordsAlone(draft)
     } else if (merged !== holds) {
       if (path !== null) unawaited(invoke('snapshot_note', { path, content: holds }).catch(() => undefined))
       open.replace(merged)
     }
     if (draft.share !== undefined) this.opened.cameBack(draft.share, met)
     return met
+  }
+  private wordsAlone({ kind, path, name, doc, share }: Draft): NoteDoc {
+    const home = path === null ? null : this.spaceIdAt(path)
+    const note = this.opened.make({ kind, path: null, name, text: unixLines(doc), dirty: true, home })
+    if (share !== undefined) this.opened.cameBack(share, note)
+    return note
   }
   private spaceIdAt(path: string): string | null {
     return spaceHolding(this.spaces, path)?.id ?? null
@@ -1092,16 +1098,15 @@ class Workspace {
     }
   }
   private async fromFile(
-    kind: TabKind,
-    path: string,
-    name: string,
-    seenIn: SeenIn,
-    early?: string | null,
-  ): Promise<NoteDoc | null> {
+    { kind, path, name, seenIn }: Draft & { path: string },
+    early: string | null,
+  ): Promise<() => NoteDoc | null> {
     const read = await this.readAs(kind, path, seenIn, early)
-    if (read.kind === 'gone') return null
-    if (read.kind === 'text') return this.opened.make({ kind, path, name, text: read.text, dirty: false })
-    return this.opened.make({ kind, path, name, text: '', dirty: false, waits: 'folder', seenIn })
+    return () => {
+      if (read.kind === 'gone') return null
+      if (read.kind === 'text') return this.opened.make({ kind, path, name, text: read.text, dirty: false })
+      return this.opened.make({ kind, path, name, text: '', dirty: false, waits: 'folder', seenIn })
+    }
   }
   private async readAs(kind: TabKind, path: string, seenIn: SeenIn, early: string | null = null): Promise<Read> {
     if (kind === 'pdf') {
@@ -1179,8 +1184,11 @@ class Workspace {
     const showing = emptyMap<string | null>()
     const made: Tab[] = []
     const ones = new Set<string>()
-    for (const draft of panesOf(layout.frame)) {
-      const along = firstOnes(await this.tabsAlong(draft.tabs, draft.id), ones)
+    const panes = panesOf(layout.frame)
+    const read: (Tab | null)[][] = []
+    for (const draft of panes) read.push(await this.tabsAlong(draft.tabs, draft.id))
+    for (const [index, draft] of panes.entries()) {
+      const along = firstOnes(read[index]?.map((tab) => this.opened.still(tab)) ?? [], ones)
       const tabs = [...new Set(along)].filter((one) => one !== null)
       const order = (draft.recent ?? []).flatMap((at) => {
         const one = along[at]
@@ -1684,7 +1692,7 @@ class Workspace {
     }
     const pageNote = held ?? (await this.pageNoteForPdf(path))
     if (pageNote) await this.openPages(pageNote, page, how)
-    else await unread(path)
+    else unread(path, 'there')
   }
   private async heldBy(path: string): Promise<string | null> {
     return (await services().pdfPages()).heldBy(path, this.rootHolding(path))
@@ -1695,16 +1703,16 @@ class Workspace {
   }
   private async openFile(kind: 'pdf' | 'canvas' | 'pages', path: string, page: number | null, how: OpenHow) {
     const tab = this.showTab(
-      await this.opened.opening(path, async () => {
+      await this.opened.opening(path, async (path) => {
         const read = await this.readAs(kind, path, null)
-        if (read.kind !== 'text') return unread(path).then(() => null)
-        if (kind !== 'pdf') {
-          await waited()
-          links.canvasRead(path, read.text)
+        if (read.kind !== 'text') return () => unread(path, 'there')
+        if (kind !== 'pdf') await waited()
+        return () => {
+          if (kind !== 'pdf') links.canvasRead(path, read.text)
+          return this.openedOn(kind, path, read.text, how, (tab) => {
+            if (page !== null) tab.page = page
+          })
         }
-        return this.openedOn(kind, path, read.text, how, (tab) => {
-          if (page !== null) tab.page = page
-        })
       }),
       how,
     )
@@ -1843,7 +1851,7 @@ class Workspace {
       await this.open(path, how)
       return
     }
-    this.showTab(await this.opened.opening(opening, () => this.openSite(opening, how)), how)
+    this.showTab(await this.opened.opening(opening, (at) => this.openSite(at, how)), how)
   }
   private async browseOldWebsite(path: string, how: OpenHow) {
     const text = await readText(path)
@@ -1864,19 +1872,22 @@ class Workspace {
     this.remember(path)
     return true
   }
-  private async openSite(opening: string, how: OpenHow): Promise<NoteDoc | null> {
+  private async openSite(opening: string, how: OpenHow): Promise<() => NoteDoc | null> {
     const text = await readText(opening)
     const said = readWebFile(opening, text)
-    if (said === null && /\.webloc$/i.test(opening.trim())) return unread(opening).then(() => null)
+    if (said === null && /\.webloc$/i.test(opening.trim())) return () => unread(opening, 'there')
     if (!isDesktop && (said || viewport.touch)) {
       if (said) await openExternal(said.url)
-      this.remember(opening)
-      return null
+      return () => {
+        this.remember(opening)
+        return null
+      }
     }
-    return this.openedOn('web', opening, text ?? '', how, (tab) => {
-      if (said) tab.address = said.url
-      webPages().named(tab.id, said?.url ?? null, said?.title ?? shownName(nameOf(opening)))
-    })
+    return () =>
+      this.openedOn('web', opening, text ?? '', how, (tab) => {
+        if (said) tab.address = said.url
+        webPages().named(tab.id, said?.url ?? null, said?.title ?? shownName(nameOf(opening)))
+      })
   }
   async convertWebsites(): Promise<number> {
     const root = this.activeSpace?.root
@@ -1966,7 +1977,7 @@ class Workspace {
       const { canWriteAt } = await import('../../sharing/src/api')
       if (!(unasked ? canWriteAt(dir) : await this.takesWritesAt(dir))) return null
       await this.nestFor(dir, [])
-      const claim = (path: string, run: () => Promise<NoteDoc | null>) => this.opened.opening(path, run)
+      const claim = (path: string, run: () => Promise<NoteDoc | null>) => this.opened.claim(path, run)
       const saved =
         tab.kind === 'web'
           ? await import('./placing').then((one) => one.keepWeb(this, claim, tab, dir, file))
@@ -2348,10 +2359,13 @@ class Workspace {
       await services().scratchpad.open()
       return
     }
-    this.showTab(await this.opened.opening(path, () => this.openNote(path, options)), options)
+    this.showTab(await this.opened.opening(path, (at) => this.openNote(at, options)), options)
   }
-  private async openNote(path: string, options: OpenHow & { blank?: boolean }): Promise<NoteDoc | null> {
+  private async openNote(path: string, options: OpenHow & { blank?: boolean }): Promise<() => NoteDoc | null> {
     const read = await look(path)
+    return () => this.noteOn(path, read, options)
+  }
+  private noteOn(path: string, read: Read, options: OpenHow & { blank?: boolean }): NoteDoc | null {
     const found = read.kind === 'text' ? read.text : null
     if (found === null && (arriving.coming.has(path) || keptAway.at(path))) {
       const waiting = this.document({
@@ -2367,7 +2381,7 @@ class Workspace {
       this.persist()
       return waiting
     }
-    if (read.kind === 'unread') return import('./notices.svelte').then((one) => one.unread.say(path)).then(() => null)
+    if (read.kind === 'unread') return unread(path, 'say')
     const doc = found ?? (options.blank ? '' : null)
     if (doc === null) return null
     const note = this.document({ kind: 'note', path, name: nameOf(path), text: doc, dirty: false })
@@ -2438,7 +2452,7 @@ class Workspace {
     tab.going = going
     if (!going) return
     this.flush()
-    const note = await this.opened.opening(path, () => this.stepped(tab, path))
+    const note = await this.opened.opening(path, (at) => this.stepped(tab, path, at))
     if (tab.going !== going) return
     tab.going = null
     if (!note) return
@@ -2451,22 +2465,22 @@ class Workspace {
     this.remember(path)
     this.persist()
   }
-  private async stepped(tab: Tab, path: string): Promise<NoteDoc | null> {
+  private async stepped(tab: Tab, asked: string, path: string): Promise<() => NoteDoc | null> {
     const read = await this.lookAt(path, tab.note.seenIn)
-    const awaited = samePath(tab.going?.path ?? null, path)
-    if (read.kind === 'text') {
-      const note = this.opened.make({ kind: 'note', path, name: nameOf(path), text: read.text, dirty: false })
-      if (awaited) tab.note = note
-      return note
-    }
-    if (!awaited) return null
-    if (read.kind === 'unread') (await import('./notices.svelte')).unread.say(path)
-    else {
+    return () => {
+      const awaited = samePath(tab.going?.path ?? null, asked)
+      if (read.kind === 'text') {
+        const note = this.opened.make({ kind: 'note', path, name: nameOf(path), text: read.text, dirty: false })
+        if (awaited) tab.note = note
+        return note
+      }
+      if (!awaited) return null
+      if (read.kind === 'unread') return unread(path, 'say')
       const behind = tab.trail.slice(0, tab.at).filter((one) => samePath(one, path)).length
       tab.trail = tab.trail.filter((one) => !samePath(one, path))
       tab.at = Math.max(Math.min(tab.at - behind, tab.trail.length - 1), 0)
+      return null
     }
-    return null
   }
   zoomPage(step: 'in' | 'out' | 'reset'): boolean {
     const tab = this.active

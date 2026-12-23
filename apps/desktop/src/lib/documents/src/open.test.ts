@@ -25,12 +25,14 @@ function open() {
   const reading = new Promise<void>((resolve) => {
     releasing = resolve
   })
-  const opener = (path: string, text = '# a') => {
-    return async (): Promise<Doc> => {
+  const opener = (_path: string, text = '# a') => {
+    return async (path: string): Promise<() => Doc> => {
       await reading
-      const note = documents.make({ kind: 'note', path, name: 'a.md', text, dirty: false })
-      tabs.push(new Tab(note, 'p1'))
-      return note
+      return () => {
+        const note = documents.make(noteStart(path, text))
+        tabs.push(new Tab(note, 'p1'))
+        return note
+      }
     }
   }
   return { documents, tabs, made, opener, release: () => releasing() }
@@ -63,14 +65,30 @@ describe('a file being opened', () => {
     expect(made).toEqual(['/s/a.md'])
     expect(again).toBe(first)
   })
-  test('comes up under the name it was given while it was read', async () => {
-    const { documents, opener, release } = open()
+  test('comes up under the name it was given while it was read, whatever is opened under the old one', async () => {
+    const { documents, tabs, opener, release } = open()
     const coming = documents.opening('/s/a.md', opener('/s/a.md'))
     documents.follow({ op: 'moved', from: '/s/a.md', to: '/s/b.md', kind: 'file', root: '/s' }, () => undefined)
     expect(documents.opening('/s/b.md', opener('/s/b.md'))).toBe(coming)
+    const other = documents.opening('/s/a.md', () =>
+      Promise.resolve(() => {
+        const note = documents.make(noteStart('/s/a.md', 'another file'))
+        tabs.push(new Tab(note, 'p1'))
+        return note
+      }),
+    )
+    expect((await other)?.text).toBe('another file')
     release()
     const note = await coming
-    expect([note?.path, note?.name, documents.at('/s/b.md')]).toEqual(['/s/b.md', 'b.md', note])
+    expect([note?.path, note?.name, note?.text, documents.at('/s/b.md')]).toEqual(['/s/b.md', 'b.md', '# a', note])
+    expect(documents.at('/s/a.md')).toBe(await other)
+  })
+  test('is not opened once it is removed while it was read', async () => {
+    const { documents, made, opener, release } = open()
+    const coming = documents.opening('/s/F/a.md', opener('/s/F/a.md'))
+    documents.follow({ op: 'removed', path: '/s/F', kind: 'folder', root: '/s' }, () => undefined)
+    release()
+    expect([await coming, made]).toEqual([null, []])
   })
   test('while two files are two opens', async () => {
     const { documents, made, opener, release } = open()
@@ -81,8 +99,8 @@ describe('a file being opened', () => {
   })
   test('and a file that cannot be read leaves nothing behind to wait for', async () => {
     const { documents, made } = open()
-    expect(await documents.opening('/s/gone.md', () => Promise.resolve(null))).toBeNull()
-    expect(await documents.opening('/s/gone.md', () => Promise.resolve(null))).toBeNull()
+    expect(await documents.opening('/s/gone.md', () => Promise.resolve(() => null))).toBeNull()
+    expect(await documents.opening('/s/gone.md', () => Promise.resolve(() => null))).toBeNull()
     expect(made).toEqual([])
   })
 })
@@ -119,7 +137,7 @@ describe('the document a file is open as', () => {
       (start) => new NoteDoc(start, () => undefined),
       () => owed,
     )
-    const read = vi.fn(() => Promise.resolve(documents.make(noteStart('/s/a.md'))))
+    const read = vi.fn(() => Promise.resolve(() => documents.make(noteStart('/s/a.md'))))
     const [one, other] = await Promise.all([documents.glance('/s/a.md', read), documents.glance('/s/a.md', read)])
     if (!one || !other) throw new Error('no card')
     const { note } = one
@@ -163,33 +181,33 @@ describe('making a document', () => {
   })
 })
 describe('an arrangement being read', () => {
-  test('knows a file by its new name when it is renamed before its panes are in the window', async () => {
+  const put = (documents: ReturnType<typeof open>['documents'], path: string, dirty = false) =>
+    documents.put(new Tab(documents.make(noteStart(path, '# a', dirty)), 'p1'))
+  test('holds its tabs as open ones until its panes are in the window', async () => {
+    const { documents, made } = open()
+    await documents.arranging(async () => {
+      const tab = put(documents, '/s/a.md')
+      tab.trail = ['/s/a.md']
+      await documents.arranging(() => Promise.resolve())
+      expect(documents.make(noteStart('/s/a.md'))).toBe(tab.note)
+      documents.follow({ op: 'moved', from: '/s/a.md', to: '/s/b.md', kind: 'file', root: '/s' }, () => undefined)
+      expect([tab.path, tab.name, tab.trail, documents.at('/s/b.md')]).toEqual([
+        '/s/b.md',
+        'b.md',
+        ['/s/b.md'],
+        tab.note,
+      ])
+    })
+    expect(made).toEqual(['/s/a.md'])
+    expect(documents.at('/s/b.md')).toBeNull()
+  })
+  test('lets a tab go whose file is removed, and keeps its unsaved words as a draft', async () => {
     const { documents } = open()
     await documents.arranging(() => {
-      const note = documents.make(noteStart('/s/a.md', '# a'))
-      documents.follow({ op: 'moved', from: '/s/a.md', to: '/s/b.md', kind: 'file', root: '/s' }, () => undefined)
-      expect([note.path, note.name, documents.at('/s/b.md')]).toEqual(['/s/b.md', 'b.md', note])
+      const [read, typed] = [put(documents, '/s/F/a.md'), put(documents, '/s/F/b.md', true)]
+      documents.follow({ op: 'removed', path: '/s/F', kind: 'folder', root: '/s' }, () => undefined)
+      expect([documents.still(read), documents.still(typed), typed.path, typed.doc]).toEqual([null, typed, null, '# a'])
       return Promise.resolve()
     })
-  })
-  test('holds what it makes open until its panes are in the window', async () => {
-    const { documents, made } = open()
-    await documents.arranging(async () => {
-      const first = documents.make(noteStart('/s/a.md', '# a'))
-      expect(documents.at('/s/a.md')).toBe(first)
-      expect(documents.make(noteStart('/s/a.md'))).toBe(first)
-      await Promise.resolve()
-    })
-    expect(made).toEqual(['/s/a.md'])
-    expect(documents.at('/s/a.md')).toBeNull()
-  })
-  test('and nests, so one pane finishing does not let the next one go', async () => {
-    const { documents, made } = open()
-    await documents.arranging(async () => {
-      const first = documents.make(noteStart('/s/a.md', '# a'))
-      await documents.arranging(() => Promise.resolve())
-      expect(documents.at('/s/a.md')).toBe(first)
-    })
-    expect(made).toEqual(['/s/a.md'])
   })
 })
