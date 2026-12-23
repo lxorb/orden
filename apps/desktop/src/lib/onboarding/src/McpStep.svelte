@@ -1,19 +1,8 @@
 <script lang="ts">
-  import type { Component } from 'svelte'
-  import { mcpImporting } from './bring'
   import Screen from './Screen.svelte'
   import { setup } from './setup-state.svelte'
 
-  interface Props {
-    found: readonly unknown[]
-    onimported?: (count: number) => void
-  }
-  let McpImport = $state.raw<Component<Props> | null>(null)
   let imported = $state(0)
-  void mcpImporting()
-    .picker()
-    .then((one) => (McpImport = one.default as Component<Props>))
-    .catch(() => setup.next('mcp'))
 </script>
 
 <Screen
@@ -22,9 +11,9 @@
   quiet={imported === 0 ? { label: 'Skip', onclick: () => setup.next('mcp') } : null}
 >
   <p class="lead rise">Orden's AI can use the tools of the servers your other apps already reach.</p>
-  {#if McpImport}
+  {#if setup.mcp}
     <div class="o-pane rise">
-      <McpImport found={setup.mcp} onimported={(count) => (imported += count)} />
+      <setup.mcp.Picker found={setup.mcp.found} onimported={(count) => (imported += count)} />
     </div>
   {/if}
 </Screen>

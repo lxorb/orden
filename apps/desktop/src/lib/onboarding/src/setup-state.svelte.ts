@@ -26,8 +26,7 @@ class Setup {
   phone = $state(isMobile)
   linux = $state(onLinux(isNative ? platform() : null, typeof window === 'undefined' ? null : visitorOf(window)))
   connected = $state(false)
-  mcp = $state.raw<readonly unknown[]>([])
-  mcpFound = $state(false)
+  mcp = $state.raw<Awaited<ReturnType<typeof mcpImporting>>>(null)
   private trail = $state.raw<readonly Step[]>([])
   private told = 0
   get step(): Step {
@@ -83,7 +82,11 @@ class Setup {
     stepped(`setup-${this.step}`)
   }
   async look() {
-    unawaited(this.lookForMcp())
+    unawaited(
+      mcpImporting()
+        .catch(() => null)
+        .then((mcp) => (this.mcp = mcp)),
+    )
     if (__AI__) {
       const { signInKind } = await import('./connect')
       this.signIns = (['claude', 'chatgpt', 'gemini'] as const).some((one) => signInKind(one))
@@ -97,17 +100,6 @@ class Setup {
       this.here = await bringing().here()
     }
   }
-  private async lookForMcp() {
-    if (this.phone) return
-    const port = mcpImporting()
-    try {
-      this.mcp = await port.scan()
-      this.mcpFound = port.importable(this.mcp)
-    } catch {
-      this.mcp = []
-      this.mcpFound = false
-    }
-  }
   get reach(): Reach {
     return {
       signedIn: this.signedIn,
@@ -119,7 +111,7 @@ class Setup {
       phone: this.phone,
       heard: heardBefore(),
       connected: this.connected,
-      mcpFound: this.mcpFound,
+      mcpFound: this.mcp !== null,
       linux: this.linux,
     }
   }

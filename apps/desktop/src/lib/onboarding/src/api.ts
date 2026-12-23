@@ -1,4 +1,5 @@
 import { retried } from '../../ui-kit/src/api'
+export { registerSetupParts } from './bring'
 export { gate } from './gate.svelte'
 export { default as SetupShell } from './SetupShell.svelte'
 export const loadSetup = retried(() => import('./Setup.svelte'))
