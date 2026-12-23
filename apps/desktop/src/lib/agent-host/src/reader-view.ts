@@ -1,7 +1,7 @@
 import { type AgentAnswer, type SettingsSectionId, settingsWindow } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
-import { panesIn, paneToward, type Toward } from '../../panes/src/api'
+import { type Along, paneToward, splitsIn, type Toward } from '../../panes/src/api'
 import { type Call, done, openedBy, Refused } from '../../agent-verbs/src/api'
 
 export function readersView(call: Call, what: string): void {
@@ -57,7 +57,11 @@ export function showTab(call: Call, tab: Tab): void {
 }
 export function splitBeside(call: Call, tab: Tab): void {
   readersView(call, 'a split')
-  workspace.split('row', tab.id)
+  split('row', tab.id)
+}
+function split(along: Along, tabId?: string): void {
+  if (!workspace.canSplit(along, tabId)) throw new Refused('failed', 'there is no room for another pane there')
+  workspace.split(along, tabId)
 }
 export function paneFor(tab: Tab, pane: string | null, toward: string | null): string | null {
   if (pane !== null) return workspace.panes.at(pane) ? pane : null
@@ -70,14 +74,13 @@ export function moveTabTo(call: Call, tab: Tab, pane: string, at: number | null)
 }
 export function arrangePanes(call: Call, layout: string, tab: Tab | null): void {
   readersView(call, 'arranging the panes')
-  const panes = panesIn(workspace.panes.frame)
   switch (layout) {
     case 'columns':
     case 'rows':
-      workspace.split(layout === 'columns' ? 'row' : 'column', tab?.id)
+      split(layout === 'columns' ? 'row' : 'column', tab?.id)
       return
     case 'even':
-      for (const one of panes) workspace.panes.equalise(one.id)
+      for (const one of splitsIn(workspace.panes.frame)) workspace.panes.equalise(one.id)
       return
     case 'single': {
       const into = workspace.panes.focusedId

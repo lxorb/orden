@@ -75,6 +75,7 @@ const workspace = {
   rename: vi.fn(() => Promise.resolve()),
   activate: vi.fn(),
   split: vi.fn(),
+  canSplit: vi.fn(() => true),
   loadTree: vi.fn(() => Promise.resolve()),
   scheduleSession: vi.fn(),
 }
@@ -380,7 +381,7 @@ describe('a tab an agent makes', () => {
 })
 test('the views, the tabs and the panes are the reader’s to open, move and arrange, never an agent’s', async () => {
   const ops: [string, Args, ReturnType<typeof vi.fn>, unknown[]][] = [
-    ['arrange', { layout: 'even' }, workspace.panes.equalise, ['p2']],
+    ['arrange', { layout: 'even' }, workspace.panes.equalise, ['s1']],
     ['open', { view: 'graph' }, workspace.openGraph, []],
     ['open', { view: 'scratchpad' }, showPad, [null, false]],
     ['open', { view: 'settings', section: 'ai' }, settings.show, ['ai']],
@@ -396,6 +397,8 @@ test('the views, the tabs and the panes are the reader’s to open, move and arr
     expect(await inTabs(op, args, READER), op).toMatchObject({ status: 'ok' })
     expect(does).toHaveBeenLastCalledWith(...how)
   }
+  workspace.canSplit.mockReturnValueOnce(false)
+  expect(await inTabs('split', { tab: 'n1' }, READER)).toMatchObject({ code: 'failed' })
   for (const [op, args] of [
     ['open', { view: 'settings', section: 'nope' }],
     ['move', { tab: 'n1', toward: 'up' }],
