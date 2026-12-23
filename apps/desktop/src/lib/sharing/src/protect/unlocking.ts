@@ -26,18 +26,14 @@ async function passwordOpens(path: string, typed: string): Promise<boolean> {
   const kept = protection.passwordFor(path)
   return kept !== null && (await matches(typed, kept))
 }
-const anything = () => Promise.resolve(true)
-const ownerSays = () => busy.run(`Waiting for ${deviceName()}…`, () => deviceSays('Unlock what you protected in Orden'))
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
-const couldNotAsk = (error: unknown) => busy.failed(`${deviceName()} could not be asked: ${reasonOf(error)}`)
-const turnedAway = () => busy.failed(`${deviceName()} did not confirm it was you`)
 async function ownerOpens(): Promise<boolean | null> {
   try {
-    if (await ownerSays()) return true
-    turnedAway()
-    return false
+    const said = await busy.run(`Waiting for ${deviceName()}…`, () => deviceSays('Unlock what you protected in Orden'))
+    if (!said) busy.failed(`${deviceName()} did not confirm it was you`)
+    return said
   } catch (error) {
-    couldNotAsk(error)
+    busy.failed(`${deviceName()} could not be asked: ${reasonOf(error)}`)
     return null
   }
 }
@@ -64,39 +60,35 @@ async function opened(path: string): Promise<boolean> {
   if (open) unlocks.unlock(locks)
   return open
 }
-const othersLocks = () => busy.failed("This space's locks belong to another account")
 async function wayFor(root: string): Promise<Way | null> {
   const mayPassword = protection.passwordMayLock(root)
   if (await deviceCan()) {
-    if (!mayPassword) {
-      const said = await ownerOpens()
-      return said ? 'device' : null
-    }
-    const picked = await prompt.choose({
-      title: 'Protect with',
-      detail: 'Protected, not encrypted: this only keeps it from being opened by accident.',
-      options: [
-        { id: 'device', label: deviceName(), primary: true },
-        { id: 'password', label: 'Password' },
-      ],
-    })
+    const picked = mayPassword
+      ? await prompt.choose({
+          title: 'Protect with',
+          detail: 'Protected, not encrypted: this only keeps it from being opened by accident.',
+          options: [
+            { id: 'device', label: deviceName(), primary: true },
+            { id: 'password', label: 'Password' },
+          ],
+        })
+      : 'device'
     if (picked === null) return null
     if (picked === 'device') {
       const said = await ownerOpens()
-      if (said !== null) return said ? 'device' : null
+      if (said !== null || !mayPassword) return said ? 'device' : null
     }
   }
   if (!mayPassword) {
-    othersLocks()
+    busy.failed("This space's locks belong to another account")
     return null
   }
   if (protection.password) return 'password'
-  const chosen = await asked(true, 'Choose a password', anything)
+  const chosen = await asked(true, 'Choose a password', () => Promise.resolve(true))
   if (chosen === null) return null
   protection.setPassword(await hashPassword(chosen))
   return 'password'
 }
-const cannotProtect = (error: unknown) => busy.failed(`That could not be protected: ${reasonOf(error)}`)
 export async function protect(root: string, path: string): Promise<void> {
   if (samePath(root, path) || !NOTE.test(path)) return
   try {
@@ -104,7 +96,7 @@ export async function protect(root: string, path: string): Promise<void> {
     if (way === null) return
     protection.set(root, path, way)
   } catch (error) {
-    cannotProtect(error)
+    busy.failed(`That could not be protected: ${reasonOf(error)}`)
     return
   }
   const own = protection.own(root, path)
