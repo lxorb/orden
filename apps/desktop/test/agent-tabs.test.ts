@@ -1,9 +1,10 @@
 import { SpaceRoles } from './roles'
 import { memoryStorage } from './disk'
-import { type AgentHeard, providePort, runAgentVerb, settingsWindow, webPages } from '@orden/contracts'
+import { providePort, runAgentVerb, settingsWindow, webPages } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from './disk'
 import { callerOf, type Caller } from '../src/lib/automation/src/api'
+import { tellAgents } from '../src/lib/automation/test/fakes'
 vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 
@@ -99,8 +100,7 @@ vi.mock('../src/lib/platform/src/tauri', async (original) => ({
     return Promise.resolve(answers[command] ?? null)
   },
 }))
-const heard: ((event: AgentHeard) => void)[] = []
-const stopAll = () => heard.forEach((on) => on({ kind: 'stopped', agent: null }))
+vi.mock('../src/lib/automation/src/agent-events', () => import('../src/lib/automation/test/fakes'))
 providePort('agents.reader', {
   knows: () => Promise.resolve(false),
   waiting: () => Promise.resolve(0),
@@ -109,10 +109,6 @@ providePort('agents.reader', {
   heard: () => Promise.resolve(null),
   asked: () => Promise.resolve(() => undefined),
   gone: () => Promise.resolve(),
-  hear: (on) => {
-    heard.push(on)
-    return Promise.resolve(() => undefined)
-  },
 })
 const docs = {
   readNote: vi.fn((at: { path: string }) => Promise.resolve({ path: at.path, rev: 'r1', text: 'words' })),
@@ -538,14 +534,14 @@ describe('a terminal', () => {
     running.add('t1')
     const going = call('run_terminal', { tab: 't1', command: 'git status', timeout_ms: 60_000 })
     await vi.waitFor(() => expect(typed).toEqual(['git status\r']))
-    stopAll()
+    tellAgents({ kind: 'stopped', closed: false })
     expect(await going).toMatchObject({ code: 'stopped' })
     expect(typed).toEqual(['git status\r', '\x03'])
     online.blocked = { why: 'connecting', lasting: false }
     let answered: unknown
     void call('read_terminal', { tab: 'o1' }).then((one) => (answered = one))
     await vi.waitFor(() => {
-      stopAll()
+      tellAgents({ kind: 'stopped', closed: false })
       expect(answered).toMatchObject({ code: 'stopped' })
     })
   })

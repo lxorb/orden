@@ -1,4 +1,4 @@
-import { type AgentHeard, providePort } from '@orden/contracts'
+import { providePort } from '@orden/contracts'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Provider, Thread, ToolOutput } from '../src/lib/ai-providers/src/api'
 import { callerOf } from '../src/lib/automation/src/api'
@@ -18,7 +18,6 @@ const { createApiEngine } = await import('../src/lib/ai-chat/src/chat/engine')
 const { crateAnswers, replyTo } = await import('../src/lib/ai-chat/src/chat/approvals')
 const { newThread } = await import('../src/lib/ai-chat/src/chat/threads')
 const { outputIn } = await import('../src/lib/ai-chat/src/chat/tools')
-const told: ((event: AgentHeard) => void)[] = []
 providePort('agents.reader', {
   knows: (agent, id, thread) => Promise.resolve(asking.knows(agent, id, thread)),
   waiting: (agent, thread) => Promise.resolve(asking.of(agent).filter((one) => one.thread === thread).length),
@@ -27,10 +26,6 @@ providePort('agents.reader', {
   heard: (id, patience, signal) => asking.heard(id, patience, signal),
   asked: (on) => Promise.resolve(asking.onAsked(on)),
   gone: (id, signal) => asking.gone(id, signal),
-  hear: (on) => {
-    told.push(on)
-    return Promise.resolve(() => undefined)
-  },
 })
 type Args = Record<string, unknown>
 const PROVIDER: Provider = { id: 'p1', kind: 'compatible', name: 'Fake', model: '', baseUrl: 'http://fake' }

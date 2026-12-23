@@ -1,6 +1,7 @@
-import { type AgentHeard, providePort } from '@orden/contracts'
+import { providePort } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { callerOf } from '../src/lib/automation/src/api'
+import { tellAgents } from '../src/lib/automation/test/fakes'
 
 type Args = Record<string, unknown>
 const asked: { command: string; args: Args }[] = []
@@ -36,7 +37,7 @@ vi.mock('../src/lib/workspace/src/api', async (importOriginal) => ({
 const { clipboard } = await import('../src/lib/agent-host/src/clipboard')
 const { askReader } = await import('../src/lib/agent-host/src/ask')
 const { asking } = await import('../src/lib/agents/src/api')
-const heard: ((event: AgentHeard) => void)[] = []
+vi.mock('../src/lib/automation/src/agent-events', () => import('../src/lib/automation/test/fakes'))
 providePort('agents.reader', {
   knows: (agent, id, thread) => Promise.resolve(asking.knows(agent, id, thread)),
   waiting: (agent) => Promise.resolve(asking.of(agent).length),
@@ -45,10 +46,6 @@ providePort('agents.reader', {
   heard: (id, patience, signal) => asking.heard(id, patience, signal),
   asked: (on) => Promise.resolve(asking.onAsked(on)),
   gone: (id, signal) => asking.gone(id, signal),
-  hear: (on) => {
-    heard.push(on)
-    return Promise.resolve(() => undefined)
-  },
 })
 const call = (verb: string, args: Args, mode = 'unsupervised') => ({
   verb,
@@ -99,14 +96,13 @@ describe('a question put to the reader', () => {
   })
   test('ends with a stop or a pause of its agent and no other, and when the agent goes', async () => {
     for (const event of [
-      { kind: 'stopped', agent: null },
+      { kind: 'stopped', closed: false },
       { kind: 'paused', agent: 'claude' },
     ] as const) {
       const { said, id } = await open(DEPLOY)
-      await vi.waitFor(() => expect(heard.length).toBeGreaterThan(0))
-      for (const on of heard) on({ kind: 'paused', agent: 'codex' })
+      tellAgents({ kind: 'paused', agent: 'codex' })
       expect(asking.of('claude')).toHaveLength(1)
-      for (const on of heard) on(event)
+      tellAgents(event)
       await expect(said).rejects.toMatchObject({ code: 'stopped' })
       expect(asking.of('claude')).toEqual([])
       expect(unshown.at(-1)).toBe(`ask-${id}`)
