@@ -1,9 +1,12 @@
 import { BEAT, BEAT_ANSWER } from '@orden/sync-core'
 import {
-  randomToken,
-  note,
+  amended,
   askHub,
   closedBack,
+  isObject,
+  note,
+  objectIn,
+  randomToken,
   SocketLock,
   stillSignedIn,
   steadyEnv,
@@ -151,11 +154,11 @@ function capped<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
 }
 function viewerOf(socket: WebSocket): Viewer | null {
   const held: unknown = socket.deserializeAttachment()
-  if (typeof held !== 'object' || held === null) return null
-  const one = held as Partial<Viewer>
-  if (typeof one.who !== 'string' || typeof one.session !== 'string') return null
-  return one as Viewer
+  return isObject(held) && typeof held.who === 'string' && typeof held.session === 'string'
+    ? (held as Partial<Viewer> as Viewer)
+    : null
 }
+const amend = (socket: WebSocket, change: Partial<Viewer>) => amended(socket, viewerOf, change)
 export class Machine implements DurableObject {
   private readonly given: MachineHost | null
   private made: { kind: HostKind; host: MachineHost } | null = null
@@ -325,15 +328,9 @@ export class Machine implements DurableObject {
     if (viewer.parked && frame.t !== 'hello' && frame.t !== 'take' && frame.t !== 'leave') return
     switch (frame.t) {
       case 'hello': {
-        const said = {
-          ...viewer,
-          cols: frame.cols,
-          rows: frame.rows,
-          ...(frame.hold ? { hold: true } : {}),
-        }
-        socket.serializeAttachment(said)
-        if (drives(said) && !(await this.lock.claim(socket, false))) break
-        await this.hello(socket, viewerOf(socket) ?? said, frame.since)
+        const said = amend(socket, { cols: frame.cols, rows: frame.rows, ...(frame.hold ? { hold: true } : {}) })
+        if (said && drives(said) && !(await this.lock.claim(socket, false))) break
+        await this.hello(socket, frame.since)
         break
       }
       case 'take':
@@ -347,7 +344,7 @@ export class Machine implements DurableObject {
         this.input(socket, viewer, encoder.encode(frame.data))
         break
       case 'size':
-        this.resized(socket, { ...viewer, cols: frame.cols, rows: frame.rows })
+        this.resized(socket, frame.cols, frame.rows)
         break
       case 'start':
         if (!maySocketType(viewer)) this.say(socket, { t: 'refused', error: 'role' })
@@ -379,8 +376,9 @@ export class Machine implements DurableObject {
     const me = await this.me()
     if (me) await audit(this.env, me.id, 'close', { who: viewer.who, device: viewer.device })
   }
-  private async hello(socket: WebSocket, viewer: Viewer, since?: number): Promise<void> {
-    socket.serializeAttachment({ ...viewer, seen: Date.now() })
+  private async hello(socket: WebSocket, since?: number): Promise<void> {
+    const viewer = amend(socket, { seen: Date.now() })
+    if (!viewer) return
     this.next.set(socket, since ?? -1)
     this.ensureOpen(viewer)
     if (drives(viewer)) this.typedBy(viewer, Date.now())
@@ -427,7 +425,7 @@ export class Machine implements DurableObject {
     this.ensureOpen(viewer)
     this.tell(viewer.session, { t: 'in', session: viewer.session, data })
     if (!this.link) aside('machine recover', this.recover())
-    if (now - viewer.seen > SEEN_EVERY) socket.serializeAttachment({ ...viewer, seen: now })
+    if (now - viewer.seen > SEEN_EVERY) amend(socket, { seen: now })
     this.toSession(viewer.session, { t: 'typed', who: viewer.who, seq: this.ends.get(viewer.session) ?? 0 }, socket)
     if (!wasTyping) this.people(viewer.session)
   }
@@ -437,13 +435,11 @@ export class Machine implements DurableObject {
     this.typed.set(viewer.session, list)
     this.applySize(viewer.session, viewer.who)
   }
-  private resized(socket: WebSocket, viewer: Viewer): void {
-    socket.serializeAttachment(viewer)
-    const list = this.typed.get(viewer.session) ?? []
-    const mine = list.find((one) => one.who === viewer.who)
+  private resized(socket: WebSocket, cols: number, rows: number): void {
+    const viewer = amend(socket, { cols, rows })
+    const mine = viewer && this.typed.get(viewer.session)?.find((one) => one.who === viewer.who)
     if (!mine) return
-    mine.cols = viewer.cols
-    mine.rows = viewer.rows
+    Object.assign(mine, { cols, rows })
     this.applySize(viewer.session, viewer.who)
   }
   private applySize(session: string, by: string): void {
@@ -1212,27 +1208,26 @@ export class Machine implements DurableObject {
         socket.close(4403, 'no longer reaches this terminal')
         continue
       }
-      this.reattach(socket, { ...viewer, role: one.role, owns: one.owns, typing: one.typing })
+      this.reattach(socket, { role: one.role, owns: one.owns, typing: one.typing })
     }
     const held = new Set(sockets.flatMap(({ viewer }) => (viewer.parked ? [viewer.session] : [])))
     for (const session of held) await this.lock.settle(session)
   }
-  private reattach(socket: WebSocket, viewer: Viewer): void {
+  private reattach(socket: WebSocket, change: Partial<Viewer>): void {
     const before = viewerOf(socket)
-    const watches = viewer.parked === true && !drives(viewer)
-    socket.serializeAttachment(watches ? { ...viewer, parked: false, lost: false } : viewer)
-    if (before && maySocketType(before) !== maySocketType(viewer)) {
-      this.say(socket, { t: 'role', type: maySocketType(viewer) })
-    }
-    if (watches) this.say(socket, { t: 'hold' })
-    else if (before && drives(before) && !before.parked && !drives(viewer))
-      aside('machine hold', this.lock.settle(viewer.session))
+    const viewer = amend(socket, change)
+    if (!before || !viewer) return
+    if (maySocketType(before) !== maySocketType(viewer)) this.say(socket, { t: 'role', type: maySocketType(viewer) })
+    if (drives(viewer)) return
+    if (viewer.parked) {
+      amend(socket, { parked: false, lost: false })
+      this.say(socket, { t: 'hold' })
+    } else if (drives(before)) aside('machine hold', this.lock.settle(viewer.session))
   }
   private retype(term: string, typing: string | null): void {
     const value: Typing = typing === 'writers' ? 'writers' : 'owner'
     for (const socket of this.ctx.getWebSockets()) {
-      const viewer = viewerOf(socket)
-      if (viewer?.term === term) this.reattach(socket, { ...viewer, typing: value })
+      if (viewerOf(socket)?.term === term) this.reattach(socket, { typing: value })
     }
   }
   private async revoke(who: string, role: string | null, headers: Headers): Promise<void> {
@@ -1253,7 +1248,7 @@ export class Machine implements DurableObject {
     const now = reached && new Map(reached.map((one) => [`${one.term}\n${String(one.guest)}`, one]))
     for (const { socket, viewer } of theirs) {
       if (!now) {
-        if (role === 'read') this.reattach(socket, { ...viewer, role: 'read' })
+        if (role === 'read') this.reattach(socket, { role: 'read' })
         else socket.close(4403, 'no longer reaches this terminal')
         continue
       }
@@ -1262,7 +1257,7 @@ export class Machine implements DurableObject {
         socket.close(4403, 'no longer reaches this terminal')
         continue
       }
-      this.reattach(socket, { ...viewer, role: one.role, owns: one.owns, typing: one.typing })
+      this.reattach(socket, { role: one.role, owns: one.owns, typing: one.typing })
     }
   }
   private signedOut(logins: readonly string[]): void {
@@ -1430,10 +1425,6 @@ export function resumeOf(program: string | null): string | null {
   return null
 }
 function keyOf(record: string): string | null {
-  try {
-    const parsed = JSON.parse(record) as { key?: unknown }
-    return typeof parsed.key === 'string' ? parsed.key : null
-  } catch {
-    return null
-  }
+  const key = objectIn(record)?.key
+  return typeof key === 'string' ? key : null
 }

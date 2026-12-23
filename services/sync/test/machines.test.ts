@@ -1054,9 +1054,11 @@ describe('a machine', () => {
     await revoke(running, idOf(WRITER), 'read')
     expect(writer.of('role').at(-1)).toEqual({ t: 'role', type: true })
     env.db.prepare("delete from space_members where email = ? and item = 'term-1'").run(WRITER)
+    env.justBefore(/^with pairs/, () => void say(running, writer, { t: 'size', cols: 120, rows: 40 }))
     await revoke(running, idOf(WRITER), 'none')
     expect(writer.closedWith).toBeNull()
     expect(writer.of('role').at(-1)).toEqual({ t: 'role', type: true })
+    expect(writer.deserializeAttachment()).toMatchObject({ cols: 120, rows: 40 })
   })
   test('the minute closes what the rows no longer let in, even when nobody said', async () => {
     const running = await machine(env, ID, user)

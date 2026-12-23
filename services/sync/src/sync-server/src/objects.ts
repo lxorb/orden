@@ -16,6 +16,17 @@ export async function askObject(
   }
   return null
 }
+export function amended<Held extends object>(
+  socket: WebSocket,
+  heldBy: (socket: WebSocket) => Held | null,
+  change: Partial<Held>,
+): Held | null {
+  const held = heldBy(socket)
+  if (!held) return null
+  const now = { ...held, ...change }
+  socket.serializeAttachment(now)
+  return now
+}
 export async function erasedOf(
   namespace: DurableObjectNamespace | undefined,
   ids: readonly string[],
