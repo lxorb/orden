@@ -50,7 +50,7 @@ import { dropUnmade, makes, type Ready, readied, unstackedNames } from './create
 import { type Outboxed, settle, type SpaceState } from './places'
 import { keptHere } from './keeping'
 import { notWritten, project, setAside, trouble } from './project'
-import { type OpRecord, type Outgoing, outgoingBytes, withBase } from './records'
+import { type OpRecord, withBase } from './records'
 import { isOwnFile as carriedOwn, withBlocksOf as withTasksOf } from '@orden/sync-core'
 import { keepLosers, rejoin } from './rejoin'
 import type { EntryRow } from './store'
@@ -152,25 +152,16 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
       ),
     )
     const kept = new Map(folded.map((op) => [op.op, op]))
-    const had = new Set(waiting.map((one) => (one.record.t === 'op' ? one.record.op.op : '')))
-    const splits = folded.filter((op) => !had.has(op.op))
     const queue: Outboxed[] = []
     for (const one of space.outbox) {
       if (one.record.t !== 'op' || one.record.sent) {
         queue.push(one)
         continue
       }
-      const id = one.record.op.op
-      const op = kept.get(id)
-      if (op) {
-        space.reword(one, withBase({ t: 'op', op }, one.record.base))
-        queue.push(one)
-      }
-      for (const split of splits) {
-        if (!split.op.startsWith(`${id}.`)) continue
-        const record: Outgoing = { t: 'op', op: split }
-        queue.push({ row: { ...one.row, op_id: split.op, op: outgoingBytes(record) }, record })
-      }
+      const op = kept.get(one.record.op.op)
+      if (!op) continue
+      space.reword(one, withBase({ t: 'op', op }, one.record.base))
+      queue.push(one)
     }
     space.outbox = queue
     unmade(core, space, waiting, folded)
