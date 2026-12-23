@@ -85,6 +85,8 @@ describe('the time tracker as a tab', () => {
     time.addActivity('Work')
     shown(TimeTab, { tab: tab() })
     pressed(target.querySelector('[data-time-now] [data-time-pick]'))
+    typed('work')
+    expect(document.querySelector('[data-time-create]')).toBeNull()
     typed('Lunch')
     expect(document.querySelector('[data-time-create]')?.textContent).toContain('Create "Lunch"')
     document
@@ -93,9 +95,6 @@ describe('the time tracker as a tab', () => {
     flushSync()
     expect(time.activities.map((one) => one.name).sort()).toEqual(['Lunch', 'Work'])
     expect(time.running.map((one) => time.activity(one.activity)?.name)).toEqual(['Lunch'])
-    pressed(target.querySelector('[data-time-now] [data-time-pick]'))
-    typed('work')
-    expect(document.querySelector('[data-time-create]')).toBeNull()
   })
   test('a block gets another activity from its chip, is split, merged and deleted, and undo brings each back', () => {
     const work = time.addActivity('Work')

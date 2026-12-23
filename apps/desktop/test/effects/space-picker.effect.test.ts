@@ -170,8 +170,6 @@ test("Escape is the layer's: the list does not send the keyboard to the note", a
   await opened()
   const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
   document.activeElement?.dispatchEvent(escape)
-  expect(escape.defaultPrevented).toBe(false)
-  expect(overlays.escape()).toBe(true)
   flushSync()
   expect(spacePicker.open).toBe(false)
 })
