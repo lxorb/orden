@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import '../test/storage'
+import { settle } from '../../../../test/effects/settle'
+import { server, type Ways } from '../test/server'
 
-type Ways = Record<string, string>
 interface Listed {
   name: string
   path: string
@@ -9,45 +9,12 @@ interface Listed {
   unlisted?: boolean
   children: Listed[]
 }
-interface Server {
-  stored: Record<string, Ways>
-  most: number
-  offline: boolean
-  puts: number
-  remote: string | null
-  trees: Record<string, unknown>
-}
-const server = vi.hoisted((): Server => ({
-  stored: {},
-  most: Infinity,
-  offline: false,
-  puts: 0,
-  remote: 's1',
-  trees: {},
-}))
-vi.mock('../../accounts/src/api', () => ({
-  account: { signIn: 'token', user: { id: 'u1' } },
-  request: (_path: string, options: { method?: string; body?: unknown } = {}) => {
-    if (options.method !== 'PUT') return Promise.resolve({ password: null, spaces: server.stored })
-    server.puts++
-    if (server.offline) return Promise.reject(new Error('offline'))
-    const body = options.body as { protected: Ways; base: Ways }
-    const held = server.stored.s1 ?? {}
-    const out = Object.fromEntries(Object.entries(held).filter(([key]) => !(key in body.base) || key in body.protected))
-    for (const [key, way] of Object.entries(body.protected)) if (body.base[key] !== way) out[key] = way
-    server.stored = { s1: Object.fromEntries(Object.entries(out).slice(0, server.most)) }
-    return Promise.resolve({ password: null, spaces: server.stored })
-  },
-}))
-vi.mock('@orden/contracts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@orden/contracts')>()),
-  syncStore: () => ({ remoteIdFor: () => server.remote }),
-}))
+vi.mock('../../accounts/src/api', async () => (await import('../test/server')).accounts)
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
   invoke: (command: string, args: { root: string }) =>
-    command === 'read_tree' && server.trees[args.root]
-      ? Promise.resolve(server.trees[args.root])
+    command === 'read_tree' && trees[args.root]
+      ? Promise.resolve(trees[args.root])
       : Promise.reject(new Error(`no ${command}`)),
 }))
 const { Protection, protection, protectedMap } = await import('./protection.svelte')
@@ -55,12 +22,10 @@ const { unlocks } = await import('./unlocked.svelte')
 const { notesOnly, OLD_MOST } = await import('./notes-only')
 const { pulled } = await import('./synced')
 
+const trees: Record<string, unknown> = {}
 let made = 0
 let ROOT = ''
 const at = (relative: string) => `${ROOT}/${relative}`
-const settle = async () => {
-  for (let i = 0; i < 30; i++) await new Promise((go) => setTimeout(go, 0))
-}
 function tree(files: readonly string[], unlisted: readonly string[] = []): Listed {
   const top: Listed = { name: 'Space', path: ROOT, is_dir: true, children: [] }
   const folder = (parts: readonly string[]): Listed => {
@@ -91,16 +56,16 @@ function tree(files: readonly string[], unlisted: readonly string[] = []): Liste
 async function startWith(ways: Ways, files: readonly string[], unlisted: readonly string[] = []) {
   for (const [key, way] of Object.entries(ways)) protection.set(ROOT, key ? at(key) : ROOT, way as 'password')
   await settle()
-  server.trees[ROOT] = tree(files, unlisted.map(at))
+  trees[ROOT] = tree(files, unlisted.map(at))
 }
 const here = () => protection.ways(ROOT)
 beforeEach(async () => {
   made++
   ROOT = `/space${String(made)}`
-  server.stored = {}
+  server.spaces = {}
   server.most = Infinity
-  server.offline = false
-  server.puts = 0
+  server.refuses = null
+  server.puts = []
   server.remote = 's1'
   await pulled('token' as never, 'u1', [{ root: ROOT, spaceId: 's1' }])
   await settle()
@@ -113,7 +78,7 @@ describe('protected folders and spaces move over to their notes (#2625)', () => 
     await settle()
     const notes = Object.fromEntries(DIARY.map((one) => [one, 'device']))
     expect(here()).toEqual({ 'Plans.md': 'password', ...notes })
-    expect(server.stored.s1).toEqual({ 'Plans.md': 'password', ...notes })
+    expect(server.spaces.s1).toEqual({ 'Plans.md': 'password', ...notes })
     expect(protection.locked(at('Open.md'))).toBe(false)
   })
   test('the whole space becomes one key per note in it', async () => {
@@ -126,21 +91,21 @@ describe('protected folders and spaces move over to their notes (#2625)', () => 
       'Inside/Deeper/c.base': 'password',
       'site.url': 'password',
     })
-    expect(server.stored.s1).toEqual(here())
+    expect(server.spaces.s1).toEqual(here())
   })
   test('keeps the folder until the server holds every note key', async () => {
     await startWith({ Diary: 'password' }, DIARY)
-    server.offline = true
+    server.refuses = 'PUT'
     await notesOnly(ROOT)
     await settle()
     expect(Object.keys(here()).sort()).toEqual(['Diary', ...DIARY].sort())
-    expect(server.stored.s1).toEqual({ Diary: 'password' })
+    expect(server.spaces.s1).toEqual({ Diary: 'password' })
     expect(new Protection(() => 'u1').ways(ROOT)).toEqual(here())
-    server.offline = false
+    server.refuses = null
     await notesOnly(ROOT)
     await settle()
     expect(Object.keys(here()).sort()).toEqual([...DIARY].sort())
-    expect(server.stored.s1).toEqual(here())
+    expect(server.spaces.s1).toEqual(here())
   })
   test('keeps the folder when the server keeps fewer keys than were sent', async () => {
     await startWith({ Diary: 'password' }, DIARY)
@@ -157,16 +122,16 @@ describe('protected folders and spaces move over to their notes (#2625)', () => 
     await notesOnly(ROOT)
     await settle()
     expect(Object.keys(here()).sort()).toEqual([...DIARY].sort())
-    expect(server.stored.s1).toEqual(here())
+    expect(server.spaces.s1).toEqual(here())
   })
   test('a space that does not sync moves over at once', async () => {
     server.remote = null
     await startWith({ Diary: 'device' }, DIARY)
-    const puts = server.puts
+    const puts = server.puts.length
     await notesOnly(ROOT)
     await settle()
     expect(Object.keys(here()).sort()).toEqual([...DIARY].sort())
-    expect(server.puts).toBe(puts)
+    expect(server.puts).toHaveLength(puts)
   })
   test('over the limit the folder stays as it is, still protecting its notes', async () => {
     const many = Array.from({ length: OLD_MOST }, (_, i) => `Diary/${String(i)}.md`)
@@ -194,10 +159,10 @@ describe('protected folders and spaces move over to their notes (#2625)', () => 
     await notesOnly(ROOT)
     await settle()
     const older = new Protection(() => 'u1')
-    older.adopt(ROOT, protectedMap(server.stored.s1), 'u1')
+    older.adopt(ROOT, protectedMap(server.spaces.s1), 'u1')
     for (const one of DIARY) expect(older.locked(at(one))).toBe(true)
     expect(older.locked(at('Diary/tuesday.md'))).toBe(false)
-    expect(Object.keys(server.stored.s1 ?? {}).length).toBeLessThanOrEqual(OLD_MOST)
+    expect(Object.keys(server.spaces.s1 ?? {}).length).toBeLessThanOrEqual(OLD_MOST)
     unlocks.lockAll()
   })
 })
