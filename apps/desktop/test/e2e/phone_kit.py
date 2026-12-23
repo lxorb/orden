@@ -90,6 +90,18 @@ PROBE = """(() => {
     const hit = document.elementFromPoint(x, y)
     return !!hit && (el.contains(hit) || hit.contains(el))
   }
+  const covered = (el, line) => {
+    let up = document.elementFromPoint((line.left + line.right) / 2, (line.top + line.bottom) / 2)
+    for (; up && !up.contains(el) && !el.contains(up); up = up.parentElement)
+      if (!/transparent|rgba|[/]/.test(style(up).backgroundColor)) return true
+    return false
+  }
+  const passes = (el, over) => {
+    if (over.closest('.toast')) return true
+    let up = el.parentElement
+    while (up && !/auto|scroll/.test(style(up).overflowY)) up = up.parentElement
+    return !!up && !up.contains(over) && whole(el).bottom - whole(over).top <= up.scrollHeight - up.clientHeight - up.scrollTop
+  }
   const words = (el) => (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 30)
   const named = (el) => {
     const kinds = [...el.classList].filter((one) => !one.startsWith('svelte-')).slice(0, 2)
@@ -106,7 +118,7 @@ PROBE = """(() => {
     const range = document.createRange()
     range.selectNodeContents(el)
     const open = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity }
-    const lines = [...range.getClientRects()].map((line) => cropped(el, line)).filter((line) => meet(line, open, 0))
+    const lines = [...range.getClientRects()].map((line) => cropped(el, line)).filter((line) => meet(line, open, 0) && !covered(el, line))
     return [el, range.getBoundingClientRect(), lines]
   }).filter(([el, box]) => box.width > 0 && box.height > 0 && onTop(el, box))
   const lines = new Map(texts.map(([el, , drawn]) => [el, drawn]))
@@ -131,7 +143,8 @@ PROBE = """(() => {
     small: taps.filter((el) => !(el.tagName === 'A' && style(el).display.startsWith('inline')))
       .map((el) => [el, whole(el)]).filter(([, box]) => Math.min(box.width, box.height) < 47.5)
       .map(([el, box]) => `${named(el)} is ${Math.round(box.width)} by ${Math.round(box.height)}`),
-    crowded: pairs(taps.map((el) => [el, cropped(el)]), (one, first, other, second) => meet(first, second, 1)),
+    crowded: pairs(taps.map((el) => [el, cropped(el)]), (one, first, other, second) =>
+      meet(first, second, 1) && !passes(one, other) && !passes(other, one)),
     overlapping: pairs(texts, (one, first, other, second) =>
       meet(first, second, 2) && lines.get(one).some((line) => lines.get(other).some((next) => meet(line, next, 2)))),
     low: taps.map((el) => [el, whole(el)])
@@ -282,29 +295,32 @@ class Page:
     def __init__(self) -> None:
         self.socket: Any = None
         self.count = 0
-    def connect(self) -> None:
-        if not until(150, self.found, 1):
-            raise SystemExit("the app's page is not among the web view's targets")
+        self.last = ""
     def found(self) -> bool:
         import websocket
         name = re.search(r"webview_devtools_remote_\d+", adb("shell", "cat", "/proc/net/unix", check=False))
         if not name:
             return False
         adb("forward", "tcp:9222", f"localabstract:{name.group(0)}")
-        with contextlib.suppress(OSError, RuntimeError):
+        with contextlib.suppress(OSError, RuntimeError, websocket.WebSocketException):
             for one in json.loads(harness.opened(urllib.request.Request("http://127.0.0.1:9222/json"), timeout=5)):
                 if one.get("type") != "page" or "localhost" not in one.get("url", ""):
                     continue
-                self.socket = websocket.create_connection(one["webSocketDebuggerUrl"], timeout=60, suppress_origin=True)
+                self.socket = websocket.create_connection(one["webSocketDebuggerUrl"], timeout=10, suppress_origin=True)
                 if self.evaluate("document.visibilityState === 'visible'"):
+                    self.socket.settimeout(60)
                     return True
                 self.socket.close()
         return False
     def send(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        import websocket
         self.count += 1
-        self.socket.send(json.dumps({"id": self.count, "method": method, "params": params or {}}))
-        while (answer := json.loads(self.socket.recv())).get("id") != self.count:
-            pass
+        try:
+            self.socket.send(json.dumps({"id": self.count, "method": method, "params": params or {}}))
+            while (answer := json.loads(self.socket.recv())).get("id") != self.count:
+                pass
+        except websocket.WebSocketException as error:
+            raise ConnectionError(f"the page stopped answering: {error}") from error
         if "error" in answer:
             raise RuntimeError(json.dumps(answer["error"])[:600])
         return answer.get("result", {})
@@ -314,26 +330,34 @@ class Page:
             raise RuntimeError(json.dumps(result["exceptionDetails"])[:600])
         return result.get("result", {}).get("value")
     def wait_for(self, expression: str, what: str, patience: float = 60) -> Any:
-        last = ""
-        def ask() -> Any:
-            nonlocal last
-            try:
-                return self.evaluate(expression)
-            except RuntimeError as error:
-                last = f"; it threw {error}"
-        found = until(patience, ask)
+        self.last = ""
+        found = until(patience, lambda: self.asks(expression))
         if not found:
-            raise SystemExit(f"gave up waiting for {what}{last}")
+            raise SystemExit(f"gave up waiting for {what}{self.last}")
         return found
+    def asks(self, expression: str) -> Any:
+        try:
+            return self.evaluate(expression)
+        except RuntimeError as error:
+            self.last = f"; it threw {error}"
+        except OSError as error:
+            self.last = f"; {error}"
+            self.found()
     def shows(self, selector: str, what: str = "", patience: float = 60) -> None:
         self.wait_for(there(selector), what or selector, patience)
     def leaves(self, selector: str, what: str = "") -> None:
         self.wait_for(f"!{there(selector)}", what or f"{selector} leaving")
     def press(self, selector: str, hold: bool = False) -> None:
-        self.evaluate(CALM)
-        at = self.evaluate(f"{MIDDLE}({json.dumps(selector)})")
+        self.shows(selector, f"{selector} to press", 20)
+        last = None
+        def stands() -> Any:
+            nonlocal last
+            self.evaluate(CALM)
+            before, last = last, self.evaluate(f"{MIDDLE}({json.dumps(selector)})")
+            return last if last == before else None
+        at = until(10, stands, 0.3)
         if not at:
-            raise SystemExit(f"nothing to press at {selector}")
+            raise SystemExit(f"nothing stands still to press at {selector}")
         if hold:
             adb("shell", "input", "swipe", *(str(one) for one in at * 2), "900")
         else:
@@ -343,12 +367,10 @@ class Page:
             self.evaluate(FEELS)
             adb("shell", "input", "tap", str(across), str(down))
             try:
-                if self.wait_for(FELT, "a touch", 5) == "pointerup":
+                if self.wait_for(f"{FELT} ?? 'gone'", "a touch", 5) != "pointercancel":
                     return
             except SystemExit:
                 say(f"the page felt no touch at {what}")
-            except OSError:
-                return
         raise SystemExit(f"the page felt no touch at {what}, three times")
 class Phone:
     def __init__(
@@ -356,7 +378,7 @@ class Phone:
         file: str,
         app: str,
         known: Mapping[str, str] | None = None,
-        ready: str = "!!window.ordenApp && !!window.ordenApp.workspace",
+        ready: str = "!!window.ordenApp?.workspace?.restored",
     ) -> None:
         self.app, self.ready = app, ready
         self.package = packages()[app]
@@ -428,9 +450,17 @@ class Phone:
             return bool(self.page.evaluate("true"))
         return False
     def reconnect(self) -> None:
-        self.page = Page()
-        self.page.connect()
-        self.page.wait_for(self.ready, "the app to come back", 120)
+        for _ in range(3):
+            self.page = Page()
+            gone = lambda: not adb("shell", "pidof", self.package, check=False).strip()
+            for patience, ready in ((150, self.page.found), (120, lambda: self.page.asks(self.ready))):
+                if not until(patience, lambda: gone() or ready()):
+                    raise SystemExit(f"gave up waiting for the app to come back{self.page.last}")
+            if not gone():
+                return
+            say("Android ended the app while it started, so it is opened again")
+            self.front()
+        raise SystemExit("Android ended the app each time it started")
     def again(self) -> None:
         adb("shell", "am", "force-stop", self.package)
         self.front()
@@ -605,9 +635,10 @@ class Phone:
         self.sees(f"{KEYBOARD} === 0", f"{name}: the page hearing the keyboard went", 15)
     def types(self, words: str, into: str, what: str) -> None:
         page = self.page
-        page.evaluate("document.activeElement?.blur()")
-        keys_gone(8)
-        page.press(into)
+        page.shows(into, what)
+        typing = page.evaluate(f"document.activeElement === document.querySelector({json.dumps(into)})")
+        if not typing or keys_come(8) is None:
+            page.press(into)
         if keys_come(15) is None:
             raise SystemExit(f"{what}: the keyboard never came up")
         adb("shell", "input", "text", words.replace(" ", "%s"))
@@ -777,6 +808,9 @@ class Phone:
             adb("wait-for-device", check=False)
         adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
         adb("logcat", "-G", "8M", check=False)
+        settled = lambda: "Process com.google.android.gms.persistent (pid" in adb("logcat", "-b", "system", "-d", check=False)
+        if not until(240, settled, 3):
+            say("Google Play services did not start again after the phone started")
         adb("logcat", "-c")
         adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
         adb("shell", "am", "broadcast", "-a", "android.intent.action.CLOSE_SYSTEM_DIALOGS", check=False)
