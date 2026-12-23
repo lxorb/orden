@@ -122,10 +122,17 @@ describe('a whole note', () => {
       expect(noteText('Trip', body, meta)).toBe(`---\ndate: 2024-01-02\n---\n\n# Trip\n\n${body}\n`)
     }
   })
-  test('a block of the note’s own opens with a key, right under its fence', () => {
-    const body = '---\n\nNote: this page is a draft.\n\n---\n\nBody text'
-    expect(noteText('Trip', body, { date: '2024-01-02' }, true)).toBe(
-      `---\ndate: 2024-01-02\n---\n\n# Trip\n\n${body}\n`,
+  test.each(['\nstatus: draft', '# mine\nstatus: draft', '? status\n: draft'])(
+    'a block the app reads as properties is the note’s own, however it opens: %j',
+    (block) => {
+      expect(noteText('Trip', `---\n${block}\n---\nWords.`, { date: '2024-01-02' }, true)).toBe(
+        `---\n${block}\ndate: 2024-01-02\n---\n\n# Trip\n\nWords.\n`,
+      )
+    },
+  )
+  test('a block nothing can be added to stays under the properties that are added', () => {
+    expect(noteText('Trip', '---\n{status: draft}\n---', { date: '2024-01-02' }, true)).toBe(
+      '---\ndate: 2024-01-02\n---\n\n# Trip\n\n---\n{status: draft}\n---\n',
     )
   })
   test('a note whose own block is all it says still opens with it', () => {

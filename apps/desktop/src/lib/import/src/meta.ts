@@ -1,12 +1,6 @@
 import { endingOf } from '@orden/markdown/edits'
 import { plainWords } from '@orden/markdown/escapes'
-import {
-  frontMatterBlock,
-  type FrontMatterBlock,
-  frontMatterKeys,
-  type FrontMatterRow,
-  writeFrontMatter,
-} from '@orden/markdown/front-matter'
+import { frontMatterBlock, frontMatterKeys, type FrontMatterRow, writeFrontMatter } from '@orden/markdown/front-matter'
 import { TAG_NAME } from '@orden/markdown/tags'
 
 export interface Meta {
@@ -39,28 +33,19 @@ function said(value: Property): boolean {
   if (typeof value === 'number' || typeof value === 'boolean') return true
   return value.length > 0
 }
-export function noteText(title: string | null, body: string, meta: Meta = {}, own = false): string {
+export function noteText(title: string | null, body: string, meta: Meta = {}, opens = false): string {
   const all = body.replace(/^(?:[ \t]*\r?\n)+/, '').replace(/\s+$/, '')
-  const block = own ? ownBlock(all) : null
-  const words = block ? all.slice(block.to).replace(/^(?:[ \t]*\r?\n)+/, '') : all
+  const own = opens ? withMeta(all, meta) : null
+  const words = own ? all.slice(own.to).replace(/^(?:[ \t]*\r?\n)+/, '') : all
   const heads = /^#{1,6}\s/.test(words)
   const head = title && !heads ? `${titleHeading(title)}\n\n` : ''
-  const props = block ? `${withMeta(all, block, meta)}\n\n` : frontMatterFor(meta)
+  const props = own ? `${own.props}\n\n` : frontMatterFor(meta)
   return `${props}${head}${words}${words ? '\n' : ''}`
 }
-const KEY_LINE = /^[^\s#-].*?[ \t]*:(?:\s|$)/
-const BLOCK_LINE = new RegExp(`${KEY_LINE.source}|^(?:[ \\t]|-(?:\\s|$)|#)`)
-function ownBlock(body: string): FrontMatterBlock | null {
-  const block = frontMatterBlock(body)
+function withMeta(note: string, meta: Meta): { props: string; to: number } | null {
+  const block = frontMatterBlock(note)
   if (!block) return null
-  const lines = body
-    .slice(block.body.from, block.body.to)
-    .split(/\r?\n/)
-    .map((line) => (line.startsWith(block.indent) ? line.slice(block.indent.length) : line))
-  if (!KEY_LINE.test(lines[0] ?? '')) return null
-  return lines.every((line) => !line.trim() || BLOCK_LINE.test(line)) ? block : null
-}
-function withMeta(note: string, { close, indent }: FrontMatterBlock, meta: Meta): string {
+  const { close, indent, to } = block
   const says = new Set(frontMatterKeys(note).map((key) => key.toLowerCase()))
   const nl = endingOf(note)
   const added = frontMatterFor(meta)
@@ -68,7 +53,8 @@ function withMeta(note: string, { close, indent }: FrontMatterBlock, meta: Meta)
     .slice(1)
     .filter((line) => line.includes(': ') && !says.has(line.split(': ')[0]?.toLowerCase() ?? ''))
   const fence = note.slice(close).split(/\r?\n/)[0] ?? '---'
-  return `${note.slice(0, close)}${added.map((line) => `${indent}${line}${nl}`).join('')}${fence}`
+  const props = `${note.slice(0, close)}${added.map((line) => `${indent}${line}${nl}`).join('')}${fence}`
+  return frontMatterBlock(props)?.to === props.length ? { props, to } : null
 }
 export function titleHeading(title: string): string {
   const words = plainWords(title.replace(/\s+/g, ' ').trim()).replace(/(^|[\s(])#(?=[^\s#])/g, '$1\\#')
