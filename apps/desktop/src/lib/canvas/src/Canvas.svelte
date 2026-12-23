@@ -58,7 +58,6 @@
     Contacts,
     hovering,
     Stylus,
-    leadPoint,
     samplesOf,
     penFelt,
     inkColour,
@@ -96,7 +95,6 @@
   import { drawnWidth, pens, shownWidth } from './pens.svelte'
   import { hitAt, HANDLE, PORT, roomFor } from './hit'
   import {
-    drives,
     type Effect,
     type Hit,
     inkBy,
@@ -140,6 +138,7 @@
   let width = $state(0)
   let height = $state(0)
   let machine = $state.raw<Machine>(start())
+  let hover = $state.raw<Hit>(NOTHING)
   let touchUpAt = 0
   let touchMultiTapAt = 0
   const IDLE: ReadonlySet<Effect['do']> = new Set<Effect['do']>(['clear', 'catch'])
@@ -410,7 +409,7 @@
   const porting = $derived(!gesture && store.editing === null && tools.which === 'select')
   const ported = $derived.by(() => {
     if (!porting) return null
-    const under = machine.hovered
+    const under = hover.port?.id ?? hover.node
     const node = under === null ? undefined : shown.nodes.find((one) => one.id === under)
     if (!node || !roomFor(boxOf(node), camera.scale, PORT)) return null
     return node.id
@@ -467,7 +466,6 @@
     }
     return out
   })
-  let predicted = $state.raw<InkPoint[]>([])
   const live = $derived.by(() => {
     if (gesture?.kind !== 'draw') return null
     return { id: 'live', ...gesture.stroke }
@@ -521,7 +519,6 @@
     store.readOnly = !pageLock.editable(tab.note)
   })
   $effect(() => () => {
-    stopDoubting()
     if (machine.driver) send({ kind: 'cancel', id: machine.driver.id })
   })
   $effect(() => {
@@ -625,7 +622,6 @@
       t: Math.max(0, Math.round(event.timeStamp - began)),
     }
   }
-  let began = 0
   const rest = $derived(machine.driver?.rest)
   $effect(() => {
     if (!rest) return
@@ -707,7 +703,6 @@
         break
       case 'stroke':
         run.stroke(store, effect.stroke)
-        predicted = []
         break
       case 'rub':
         if (effect.first) rubs = new Rubbing(index)
@@ -761,9 +756,7 @@
     arrow = null
     window.clearTimeout(floating)
     if (machine.gesture) return
-    over = null
-    nearPort = null
-    if (machine.hovered !== null) machine = { ...machine, hovered: null }
+    hover = NOTHING
   }
   const PEN_GONE = 1_500
   let floating = 0
@@ -783,20 +776,16 @@
   }
   const right = new RightPan()
   const GRACE = 160
-  let doubting: { id: number; timer: number } | null = null
-  function stopDoubting(id?: number) {
-    if (!doubting || (id !== undefined && doubting.id !== id)) return
-    window.clearTimeout(doubting.timer)
-    doubting = null
-  }
-  function endDoubting() {
-    if (!doubting) return
-    const { id } = doubting
-    stopDoubting()
-    contacts.went(id)
-    predicted = []
-    send({ kind: 'cancel', id })
-  }
+  const doubted = $derived(machine.driver?.doubted ? machine.driver.id : null)
+  $effect(() => {
+    if (doubted === null) return
+    const id = doubted
+    const ending = window.setTimeout(() => {
+      contacts.went(id)
+      send({ kind: 'cancel', id })
+    }, GRACE)
+    return () => window.clearTimeout(ending)
+  })
   function capture(id: number) {
     try {
       host?.setPointerCapture(id)
@@ -811,7 +800,6 @@
     stylus.saw(event)
     if (contacts.echo(event)) return
     coast.stop()
-    if (pen) endDoubting()
     lastPen = pen
     if (event.button === 2 && !pen) {
       if (right.down(event)) capture(event.pointerId)
@@ -819,9 +807,6 @@
     }
     const point = planeAt(event)
     arrow = { clientX: event.clientX, clientY: event.clientY }
-    const spare = !pen && !drives(machine, event.pointerId)
-    if (!spare) began = event.timeStamp
-    const coarse = kind === 'touch'
     contacts.came(event.pointerId, { pen, asks })
     if (pen) hand.sawPen()
     capture(event.pointerId)
@@ -837,10 +822,9 @@
       adds: event.ctrlKey || event.metaKey,
       alt: event.altKey,
       asks,
-      sample: sampleOf(event, began),
-      hit: hitFor(point, coarse),
+      sample: sampleOf(event, event.timeStamp),
+      hit: hitFor(point, kind === 'touch'),
     })
-    if (drives(machine, event.pointerId)) rubAt = machine.gesture?.kind === 'erase' ? point : null
   }
   function repairPen(event: PointerEvent, point: Point) {
     const now = kindOf(event)
@@ -851,12 +835,12 @@
     if (!turned) return
     lastPen = true
     if (turned.first) hand.sawPen()
-    began = event.timeStamp
     send({
       kind: 'penned',
       id: event.pointerId,
       at: point,
-      sample: sampleOf(event, began),
+      time: event.timeStamp,
+      sample: sampleOf(event, event.timeStamp),
       asks: turned.asks,
       hit: hitFor(point, false),
     })
@@ -876,43 +860,27 @@
       host.releasePointerCapture(event.pointerId)
     }
     const afloat = hovering(event) || !contacts.has(event.pointerId)
-    const ours = drives(machine, event.pointerId)
-    if (!afloat) stopDoubting(event.pointerId)
     const point = planeAt(event)
     arrow = { clientX: event.clientX, clientY: event.clientY }
     if (store.shared) pointing = point
     const kind = kindOf(event).kind
-    const coarse = kind === 'touch'
     lastPen = kind === 'pen'
-    const drawing = ours && !afloat && machine.gesture?.kind === 'draw'
-    const samples = drawing ? samplesOf(event).map((one) => sampleOf(one, began)) : []
+    const { driver } = machine
+    const drawing = !afloat && driver?.id === event.pointerId && machine.gesture?.kind === 'draw'
+    const sampled = (events: PointerEvent[]) => (drawing ? events.map((one) => sampleOf(one, driver.since)) : [])
+    const samples = sampled(samplesOf(event))
     if (!afloat) repairPen(event, point)
     else if (kind === 'pen') penFloats()
-    const wants = !machine.gesture || machine.gesture.kind === 'pull'
-    const found = wants ? hitFor(point, coarse) : NOTHING
-    if (!machine.gesture) {
-      over = overOf(found)
-      nearPort = found.port
-    }
-    if (ours) rubAt = machine.gesture?.kind === 'erase' ? point : null
+    if (!machine.gesture) hover = hitFor(point, kind === 'touch')
     send({
       kind: 'move',
       id: event.pointerId,
       at: point,
       screen: screenAt(event),
       samples,
-      hit: found,
+      guessed: sampled(typeof event.getPredictedEvents === 'function' ? event.getPredictedEvents() : []),
     })
-    if (drawing && machine.gesture?.kind === 'draw') {
-      const drawn = machine.gesture.samples
-      const guessed = typeof event.getPredictedEvents === 'function' ? event.getPredictedEvents() : []
-      predicted = leadPoint(
-        drawn.at(-2),
-        drawn.at(-1),
-        guessed.map((one) => sampleOf(one, began)),
-      )
-    }
-    if (machine.gesture?.kind === 'pan' && machine.gesture.id === event.pointerId && kind !== 'mouse') {
+    if (machine.gesture?.kind === 'pan' && machine.driver?.id === event.pointerId && kind !== 'mouse') {
       coast.track(event.pointerId, event.clientX, event.clientY, event.timeStamp)
     }
   }
@@ -924,9 +892,6 @@
       return
     }
     if (event.pointerType === 'touch') touchUpAt = performance.now()
-    const ours = drives(machine, event.pointerId)
-    if (ours) rubAt = null
-    stopDoubting(event.pointerId)
     contacts.went(event.pointerId)
     if (host?.hasPointerCapture(event.pointerId)) host.releasePointerCapture(event.pointerId)
     const point = planeAt(event)
@@ -938,24 +903,16 @@
       hit: hitFor(point, event.pointerType === 'touch'),
       lift: event.type === 'pointerup' ? point : null,
     })
-    if (ours) predicted = []
     coastOn(event.pointerId, event.timeStamp)
     if (event.pointerType === 'touch') gone()
     else if (event.pointerType === 'pen') penFloats()
   }
   function onPointerCancel(event: PointerEvent) {
     right.cancel(event.pointerId)
-    if (drives(machine, event.pointerId)) rubAt = null
-    const pen = machine.driver?.kind === 'pen' && machine.driver.id === event.pointerId
-    if (pen && machine.gesture) {
-      stopDoubting()
-      doubting = { id: event.pointerId, timer: window.setTimeout(endDoubting, GRACE) }
-      return
-    }
+    send({ kind: 'doubt', id: event.pointerId })
+    if (doubted === event.pointerId) return
     contacts.went(event.pointerId)
-    if (drives(machine, event.pointerId)) predicted = []
     coast.forget()
-    send({ kind: 'cancel', id: event.pointerId })
     gone()
   }
   function onWheel(event: WheelEvent) {
@@ -1179,9 +1136,6 @@
       below,
     }
   })
-  let over = $state.raw<Over>(null)
-  let nearPort = $state.raw<Hit['port']>(null)
-  let rubAt = $state.raw<Point | null>(null)
   function overOf(found: Hit): Over {
     if (found.handle) return found.handle
     if (found.ink === 'turn') return 'turn'
@@ -1203,7 +1157,7 @@
       tool: inHand,
       busy: gesture !== null,
       holding: machine.spacing,
-      over,
+      over: overOf(hover),
       nib: {
         size: drawnWidth(pens.current.size, camera.scale) * camera.scale,
         colour: inkColour(pens.current.colour, palette),
@@ -1212,9 +1166,9 @@
     })
   })
   const rubbing = $derived.by(() => {
-    if (gesture?.kind !== 'erase' || !rubAt) return null
+    if (gesture?.kind !== 'erase') return null
     const touch = machine.driver?.kind === 'touch'
-    return { at: rubAt, whole: gesture.whole, reach: rubReach(pens.eraser, gesture.whole, touch) }
+    return { at: gesture.last, whole: gesture.whole, reach: rubReach(pens.eraser, gesture.whole, touch) }
   })
   const pickedWidth = $derived.by(() => {
     const stroke = store.canvas.ink.find((one) => store.isPicked(one.id))
@@ -1337,7 +1291,7 @@
           {@const point = sidePoint(ported, side)}
           <div
             class="port"
-            class:near={nearPort?.id === portedBox.id && nearPort.side === side}
+            class:near={hover.port?.id === portedBox.id && hover.port.side === side}
             style:left="{point.x}px"
             style:top="{point.y}px"
             style:width="{PORT * unit}px"
@@ -1493,7 +1447,7 @@
     <CanvasInk
       ink={inkShown}
       live={liveShown}
-      ahead={gesture?.kind === 'draw' && !gesture.shaped ? predicted : []}
+      ahead={gesture?.kind === 'draw' ? gesture.ahead : []}
       {camera}
       width={spanX}
       height={spanY}

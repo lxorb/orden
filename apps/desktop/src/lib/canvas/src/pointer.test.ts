@@ -63,7 +63,7 @@ const move = (to: Spot, over: Over<'move'> = {}): Input => ({
   at: to,
   screen: to,
   samples: [ink(to.x, to.y)],
-  hit: NOTHING,
+  guessed: [],
   ...over,
 })
 const up = (to: Spot, over: Over<'up'> = {}): Input => ({
@@ -81,6 +81,7 @@ const penned = (over: Over<'penned'> = {}): Input => ({
   kind: 'penned',
   id: 1,
   at: at(3, 4),
+  time: 9,
   sample: ink(3, 4),
   asks: null,
   hit: NOTHING,
@@ -146,10 +147,6 @@ describe('the arrow', () => {
       play([down(on({ endpoint: { id: 'e', end: 'to' } })), move(at(90)), up(at(90), on(over))], context()).effects
     expect(dropped({ node: 'c' })).toEqual([{ do: 'reconnect', edge: 'e', end: 'to', to: 'c' }])
     expect(dropped({})).toEqual([])
-  })
-  test('keeps the card under the pointer while it rests on one of its dots', () => {
-    const near = move(HERE, on({ port: { id: 'a', side: 'top' } }))
-    expect(play([near], context()).machine.hovered).toBe('a')
   })
 })
 test('a press on a card is the editor’s, a write, a carry or a pan, by pointer and face', () => {
@@ -286,7 +283,10 @@ describe('two fingers', () => {
     expect(effects.reduce((all, one) => all + (one.do === 'pan' ? one.dx : 0), 0)).toBe(20)
     const one = play([up(at(100), { id: 2 }), held, up(HERE)], where, both)
     expect(one.effects).toEqual([])
-    expect(play([up(at(100), { id: 2 })], where, both).gesture).toMatchObject({ kind: 'pan', id: 1 })
+    expect(play([up(at(100), { id: 2 })], where, both).machine).toMatchObject({
+      gesture: { kind: 'pan' },
+      driver: { id: 1 },
+    })
   })
   test('turn the view with them past the deadband, and not when a pinch is held a little crooked', () => {
     const turned = (degrees: number) => {
@@ -347,9 +347,16 @@ describe('a pen and a finger', () => {
       expect(verbs).not.toContain('stroke')
     }
   })
-  test('only the right button of a mouse asks for the menu', () => {
-    const pressed = play([down({ button: 2, at: at(4, 5) })], context())
-    expect([pressed.effects, pressed.gesture]).toEqual([[{ do: 'menu', at: at(4, 5) }], null])
+  test('a pen the system takes away goes on where it comes back, and ends once it does not', () => {
+    const where = context({ tool: 'draw' })
+    const doubt = (id = 1): Input => ({ kind: 'doubt', id })
+    const lost = play([pen(), move(at(9)), doubt()], where)
+    expect([lost.verbs, lost.machine.driver?.doubted]).toEqual([['leave'], true])
+    const back = play([move(at(12))], where, lost.machine)
+    expect([back.gesture?.kind, back.machine.driver?.doubted]).toEqual(['draw', undefined])
+    for (const end of [cancel(), pen({ id: 2 })]) expect(play([end], where, lost.machine).verbs[0]).toBe('stroke')
+    expect(play([touch(), move(at(9)), doubt()], where).gesture).toBeNull()
+    expect(play([touch({ id: 2 }), doubt(3)], where).gesture?.kind).toBe('draw')
   })
 })
 
