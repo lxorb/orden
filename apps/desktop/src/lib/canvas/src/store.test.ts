@@ -441,9 +441,11 @@ test('what a program that writes no times changed and deleted stands, beside wha
   note.replace(JSON.stringify({ ...file, nodes }))
   store.follow()
   expect(words()).toEqual({ ...changed, f: 'typed here', g: 'g' })
-  note.replace(early)
-  store.follow()
-  expect(words()).toEqual({ ...changed, f: 'typed here', g: 'g' })
+  for (const unsaid of [early, '', note.text.slice(0, 200), '{"nodes":[]}']) {
+    note.replace(unsaid)
+    store.follow()
+    expect(words()).toEqual({ ...changed, f: 'typed here', g: 'g' })
+  }
 })
 describe('a version put back from the history (#533)', () => {
   function laterThanTheVersion() {

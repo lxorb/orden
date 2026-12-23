@@ -10,7 +10,7 @@ import {
   takeParsed,
   writeCanvas,
 } from '@orden/markdown/canvas'
-import { merged, stamped, stampedArrival } from '@orden/markdown/canvas-merge'
+import { merged, stamped, stampedArrival, weighs } from '@orden/markdown/canvas-merge'
 import { changesBetween, type Written, written } from './written'
 import { idSet, pickedBox, planeBox } from '../../plane/src/api'
 import { type KeptView, viewKept, viewOf } from './place'
@@ -290,20 +290,24 @@ export class CanvasStore implements PlaneSurface {
       void this.warm()
       return true
     }
-    const was = this.opened ? this.parse(written(this.runs(this.opened.canvas)).text) : arrived
-    const together: Canvas = {
-      ...merged(ours, stampedArrival(was, arrived)),
-      icon: arrived.icon ?? null,
-      iconColor: arrived.iconColor ?? null,
-      ...(arrived.extras ? { extras: arrived.extras } : {}),
-    }
-    if (!arrived.extras) delete together.extras
+    const together = weighs(arrived) ? this.with(arrived) : ours
     this.history.carry(ours, together)
     this.canvas = together
     this.keepPicked()
     this.shared?.push(ours, together, 'aside')
     this.commit()
     return true
+  }
+  private with(arrived: Canvas): Canvas {
+    const was = this.opened ? this.parse(written(this.runs(this.opened.canvas)).text) : arrived
+    const together: Canvas = {
+      ...merged(this.canvas, stampedArrival(was, arrived)),
+      icon: arrived.icon ?? null,
+      iconColor: arrived.iconColor ?? null,
+      ...(arrived.extras ? { extras: arrived.extras } : {}),
+    }
+    if (!arrived.extras) delete together.extras
+    return together
   }
   protected read() {
     this.canvas = this.parse(this.note.text)
