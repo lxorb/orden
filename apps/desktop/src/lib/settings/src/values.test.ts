@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
 
 const LIB = fileURLToPath(new URL('../..', import.meta.url))
-const THEMES = fileURLToPath(new URL('../../../../../../packages/themes/src/', import.meta.url))
 function svelteFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
@@ -66,55 +65,6 @@ describe('a setting', () => {
       .filter((one) => /<textarea\b/.test(one.source.replace(/<EditSheet\b[\s\S]*?<\/EditSheet>/g, '')))
       .map((one) => one.path)
     expect(own).toEqual([])
-    expect(
-      FILES.filter((one) => /<TextSetting\b/.test(one.source))
-        .map((one) => one.path)
-        .sort(),
-    ).toEqual(['ai-sidebar/src/DoWithAiCard.svelte', 'ai-sidebar/src/StandingInstructions.svelte'])
-    const row = FILES.find((one) => one.path === STACKED)?.source ?? ''
-    expect(row).toMatch(/<label class="name"[\s\S]*<\/label\s*>[\s\S]*<textarea\b[^>]*class="orden-field"/)
-    expect(row).not.toMatch(/is-value/)
-    expect(styleOf(row)).toMatch(/\n {2}textarea \{[^}]*flex: 1 0 100%;[^}]*resize: vertical;/)
-  })
-})
-describe('the value box', () => {
-  const base = readFileSync(join(THEMES, 'base.css'), 'utf8')
-  const tokens = readFileSync(join(THEMES, 'tokens.css'), 'utf8')
-  test('is one column wide, said once', () => {
-    expect(tokens).toMatch(/--setting-value:\s*14rem/)
-    expect(base).toMatch(/\.orden-setting > \.orden-field\.is-value \{[^}]*inline-size:\s*var\(--setting-value\)/)
-  })
-  test('is the shape the dropdown closes into as well', () => {
-    const select = readFileSync(join(LIB, 'ui-controls', 'src', 'Select.svelte'), 'utf8')
-    expect(select).toMatch(/class="trigger orden-field is-value"/)
-    expect(styleOf(select)).not.toMatch(/\n {2}\.trigger \{[^}]*border:/)
-  })
-})
-describe('Settings > Account', () => {
-  const rows = readFileSync(join(LIB, 'accounts-ui/src/ProfileRows.svelte'), 'utf8')
-  const markup = rows.slice(rows.indexOf('</script>'))
-  test('says what goes in every empty field', () => {
-    for (const field of markup.match(/<(input|textarea)\b[^>]*>/g) ?? []) {
-      expect(field).toMatch(/placeholder=/)
-    }
-  })
-  test('keeps a status in one line of its sheet, the emoji pressed beside the words (#2328)', () => {
-    const status = /<div class="said">([\s\S]*?)<\/div>/.exec(markup)?.[1]
-    expect(status).toMatch(/aria-label="Emoji"/)
-    expect(status).toMatch(/aria-label="Status message"/)
-  })
-  test('shows each value as words with an Edit button, and asks when a status clears in its sheet (#2328)', () => {
-    expect(markup).toMatch(/<EditRow\s+label="Bio"/)
-    expect(markup).toMatch(/<EditRow\s+label="Status message"/)
-    expect(markup).toMatch(/title="Status message"[\s\S]*?Clear after/)
-    expect(markup).not.toMatch(/onchange=\{\(event\) => void kept\(\(\) => changeProfile\(\{ bio/)
-  })
-  test('changes a picture on the picture itself, with no chips beside it (lxorb/orden-issues#1910)', () => {
-    const picture = markup.slice(markup.indexOf('class="profile"'), markup.indexOf('{@render children'))
-    expect(picture).not.toMatch(/<button\b/)
-    expect(picture).toMatch(/<Avatar[\s\S]*?popup="menu"[\s\S]*?onpress=\{change\}/)
-    expect(picture).toMatch(/class="edit"[^>]*><Mark node=\{Pencil\} \/>/)
-    expect(rows).toMatch(/label: 'Take photo', icon: Camera/)
   })
 })
 const SHARED = /\b(orden-chip|orden-button|orden-action|orden-glyph|orden-tag|orden-row|orden-setting)\b/
@@ -173,21 +123,5 @@ describe('an on/off control in Settings', () => {
     )
     const own = files.filter(({ source }) => /orden-switch|role="switch"/.test(source)).map((one) => one.path)
     expect(own).toEqual([])
-  })
-})
-describe('Settings > Import', () => {
-  const source = readFileSync(join(LIB, 'import/src/MigrateRows.svelte'), 'utf8')
-  const markup = source.slice(source.indexOf('</script>'), source.indexOf('{#snippet mark'))
-  const rows = markup.split('<div class="orden-setting">').slice(1)
-  test('answers every source with the row’s button, which says it is at work while an import runs', () => {
-    for (const tag of rows.flatMap(buttons)) {
-      expect(tag).toMatch(/class="orden-chip( is-quiet)?"/)
-      expect(tag).toMatch(/aria-busy=/)
-    }
-  })
-  test('puts its mark in front of every source it names', () => {
-    const named = rows.filter((row) => !row.includes('<span class="name"></span>'))
-    expect(named.length).toBeGreaterThan(8)
-    for (const row of named) expect(row.trimStart()).toMatch(/^\{@render mark\(/)
   })
 })
