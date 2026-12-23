@@ -11,6 +11,7 @@ interface Side {
 }
 export interface Held {
   picture: string
+  source?: string
   blur: number
   tone?: string
   span?: Span
@@ -54,6 +55,7 @@ function heldIn(text: string | null): Held | null {
   return {
     picture: said.picture,
     blur: said.blur,
+    ...(isString(said.source) ? { source: said.source } : {}),
     ...(isString(said.tone) ? { tone: said.tone } : {}),
     ...(span ? { span } : {}),
     ...(isString(said.mean) && COLOUR.test(said.mean) ? { mean: said.mean } : {}),
