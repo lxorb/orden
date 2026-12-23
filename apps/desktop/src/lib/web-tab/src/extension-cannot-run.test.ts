@@ -39,7 +39,7 @@ test('it is not working, says why, offers only Remove, and has no button in the 
 })
 test('its Remove takes it out, and its popup never opens', async () => {
   extensions.list = [one('a', 'uBlock Origin', { cannotRun: OLD })]
-  extensions.open('a', 't1', null)
+  extensions.open('a', 't1')
   expect(extensions.popped).toBeNull()
   asked.length = 0
   await extensions.remove('a')

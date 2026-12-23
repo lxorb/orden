@@ -91,13 +91,16 @@ pub async fn extension_popup_open(
     webview: Webview,
     id: String,
     tab: String,
-    store: Option<String>,
     rect: Rect,
 ) -> Result<Option<String>, String> {
     if !laid(&rect) {
         return Ok(None);
     }
-    let data = orden_web::engine::WebData::named(store.as_deref())?;
+    let under = orden_web::web_tabs::label_of(&tab);
+    let data = match &under {
+        Some(page) => orden_web::web_tabs::data_of(page)?,
+        None => orden_web::engine::WebData::GLOBAL,
+    };
     let label = orden_web::web_tabs::own_page(KIND);
     want(Some(label.clone()));
     let app = webview.app_handle().clone();
@@ -145,9 +148,13 @@ pub async fn extension_popup_open(
             let _ = sending.try_send(Ok(None));
             return;
         }
+        if orden_web::web_tabs::label_of(&tab) != under {
+            let _ = sending.try_send(Err(orden_web::web_answers::NOT_ANSWERING.to_owned()));
+            return;
+        }
         closed(&building);
         let mut over = None;
-        if let Ok(page) = orden_web::web_tabs::found(&building, &tab) {
+        if let Some(page) = under.and_then(|page| building.get_webview(&page)) {
             if !orden_web::web_answers::answers(&page) {
                 orden_web::web_answers::said(&building);
                 let _ = sending.try_send(Err(orden_web::web_answers::NOT_ANSWERING.to_owned()));
@@ -502,15 +509,6 @@ mod tests {
         let said = serde_json::to_value(Said::Failed { problem: why(None) }).expect("said");
         assert_eq!(said["kind"], "failed");
         assert_eq!(said["problem"], "Chromium would not open this extension's popup");
-    }
-    #[test]
-    fn a_popup_opens_in_the_web_data_of_the_tab_it_was_opened_from() {
-        let source = include_str!("popup.rs").replace('\r', "");
-        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        assert_eq!(code.matches("web_store(").count(), 1);
-        assert!(code.contains("let data = orden_web::engine::WebData::named(store.as_deref())?;"));
-        assert!(code.contains("web_store(builder, &app, &data)"));
-        assert!(!code.contains("let _ = store;"));
     }
     #[test]
     fn a_popup_is_told_which_tab_it_was_opened_over_and_nothing_else_can_be_written_into_it() {
