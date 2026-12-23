@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { type Canvas, type CanvasNode, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { hash32, type PullResponse, type PushResponse, roomNews, seedPlane, seedUpdate } from '@orden/sync-core'
-import { receive, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
+import { receive, syncStep1, syncStep2Of, syncUpdate, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { call, type RpcView, signIn, type TestEnv, testEnv } from './harness'
@@ -132,6 +132,24 @@ describe('a room holding a note on sync v2', () => {
       .filter((one) => one?.t === 'ack')
     expect(acks.at(-1)).toMatchObject({ t: 'ack', seq: 2 })
     expect(v1.take().some((one) => roomNews(one) !== null)).toBe(false)
+  })
+  test('acknowledges what a v2 socket joins with once all of it is stored, though nobody writes any more', async () => {
+    const id = await made('Plan.md', 'one\n')
+    await prepare()
+    const device = new Device(id, 'one\n', 'laptop')
+    const update = Y.encodeStateAsUpdate(device.doc)
+    const joining = async (v2: boolean) => {
+      const { room, state } = rooms.of(id)
+      const socket = await join(room, { id, spaceId: space })
+      socket.serializeAttachment({ ...(socket.deserializeAttachment() as object), v2 })
+      await say(room, state, socket, syncStep2Of(update))
+      return socket.take().flatMap((one) => roomNews(one)?.t ?? [])
+    }
+    await device.push(device.type(0, 'x'))
+    expect(await joining(true)).toEqual([])
+    await rooms.settle()
+    expect(await joining(true)).toEqual(['ack'])
+    expect(await joining(false)).toEqual([])
   })
   test('brings a deleted note back when words land on it, and tells the device that wrote them too', async () => {
     const running = hubs(env)

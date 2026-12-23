@@ -3,6 +3,7 @@ import {
   awarenessState,
   awarenessUpdate,
   forget,
+  isCatchUp,
   isEdit,
   onlyAsks,
   readingFrame,
@@ -583,6 +584,9 @@ export class NoteRoom implements DurableObject {
       this.ctx.getWebSockets().every((one) => one === socket || !announcedBy(one).includes(client)),
     )
     if (answer) socket.send(answer)
+    if (isCatchUp(said) && speaksV2(socket) && this.held?.snapshot === this.state.seq) {
+      socket.send(ackFrame(this.state.seq, Y.encodeStateVector(this.state.doc)))
+    }
   }
   async webSocketClose(socket: WebSocket) {
     await closedBack(socket, async () => {
