@@ -1,4 +1,5 @@
 import { asRecord, dayOf, instantAt, isNumber, parsed } from '../../platform/src/api'
+import { HOUR } from './days'
 
 export const RANGES = [
   { id: 'day', label: 'Day' },
@@ -16,7 +17,7 @@ export interface Spec {
   day: string | null
   timeline: boolean
 }
-const dayHeld = (value: unknown): string | null => (isNumber(value) ? dayOf(value) : null)
+const dayHeld = (value: unknown): string | null => (isNumber(value) ? dayOf(value + 12 * HOUR) : null)
 const heldDay = (day: string | null): number | null => (day === null ? null : instantAt(day))
 export function readSpec(text: string): Spec {
   const value = asRecord(parsed(text))
