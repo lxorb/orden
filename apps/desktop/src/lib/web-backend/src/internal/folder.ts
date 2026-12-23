@@ -64,7 +64,7 @@ interface Written {
   paths: Record<string, InternalEntry>
   trash: InternalTrashed[]
 }
-export const idOf = (key: string | null): string | null => key && key.replace(/~[^.]*/, '')
+export const idOf = (key: string | null): string | null => key?.replace(/~[^.]*/, '') ?? null
 const rekeyed = (key: string, mark: string) => key.replace(/(~[^.]*)?(\.[^.]*)?$/, `~${mark}$2`)
 const toldOf = ({ key, size, modified }: InternalEntry) => ({ dir: !key, size, mtime: modified, id: idOf(key) })
 const goneOf = ({ path, entry }: Named): InternalChange => ({
@@ -334,11 +334,11 @@ export class InternalFolder {
   private forget(going: readonly (Named & { key: string })[]) {
     for (const one of going) this.paths.delete(one.key)
   }
-  async through<T>(path: string, read: (entry: InternalEntry & { key: string }) => Promise<T>) {
+  async through<T>(path: string, read: (entry: InternalEntry & { key: string }) => Promise<T | null | undefined>) {
     for (let entry = await this.at(path); entry?.key;) {
       const { key } = entry
       const got = await read({ ...entry, key })
-      if (got ?? false) return got
+      if (got !== null && got !== undefined) return got
       await this.change(async () => {
         this.stale = true
         await this.fresh()

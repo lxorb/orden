@@ -51,6 +51,8 @@ describe('a folder Orden keeps', () => {
     await expect(folder.write('Plan.md', 'lost')).rejects.toThrow()
     bytes.failSlots = false
     expect(await (await opened(bytes)).readText('Plan.md')).toBe('three\r\n')
+    await folder.write('Plan.md', '')
+    expect(await folder.readText('Plan.md')).toBe('')
   })
   test('an index that landed though its write said it failed names a file that is there', async () => {
     const bytes = new MemoryBytes()
