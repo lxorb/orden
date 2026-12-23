@@ -98,6 +98,24 @@ describe('words the account does not have yet, deleted and restored (lxorb/orden
     await passes(here, there)
     expect((await account.view()).entries.map((one) => one.name)).toEqual(['Ideas.md'])
   })
+  test('a folder put back and deleted again note by note, before anything is read, goes whole (lxorb/orden-issues#2573)', async () => {
+    const { account, here, there } = await two()
+    await here.disk.mkdir(full(here, 'Work'))
+    await here.engine.created(full(here, 'Work'), true)
+    for (const name of ['Plan.md', 'Ideas.md']) {
+      await move(here, name, `Work/${name}`)
+      await passes(here, there)
+      await write(there, `Work/${name}`, 'mk88z from there')
+      await passes(there, here)
+    }
+    const restore = await bin(here, 'Work')
+    await here.engine.pass('sim')
+    await restore('Work 2')
+    await bin(here, 'Work/Plan.md')
+    await bin(here, 'Work')
+    await passes(here, there)
+    expect((await account.view()).entries).toEqual([])
+  })
   test('a note that stays deleted is not brought back by them', async () => {
     const { account, network, here, there } = await two()
     network.on = false

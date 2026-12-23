@@ -248,9 +248,11 @@ export function removed(core: Core, space: SpaceState, path: string, by: 'person
   for (const [id, at] of deleting) if (shownIn(id)) seen = Math.min(seen, at)
   for (const one of new Set([...gone, ...inside(space, entry.id)])) {
     seen = Math.min(seen, deleting.get(one.id) ?? seen)
-    if (!wanted.has(one.id)) continue
+    const unread = wanted.get(one.id)
+    if (!unread) continue
     if (space.keepsFew && !core.hasDoc(one.id)) continue
-    seen = Math.min(seen, core.numbers.get(one.id)?.pulled ?? 0)
+    const pulled = core.numbers.get(one.id)?.pulled
+    if (pulled === undefined || unread.docSeq > pulled) seen = Math.min(seen, pulled ?? 0)
   }
   const key = back ?? entry.id
   space.gone.delete(key)
