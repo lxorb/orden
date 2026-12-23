@@ -168,6 +168,30 @@ describe('the Pass tab', () => {
     wide.mockRestore()
     viewport.device = 'desktop'
   })
+  test.each([700, 1000])('Back leaves a list of Monitor for Monitor, %i wide', async (width) => {
+    closed()
+    viewport.device = 'tablet'
+    const wide = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width)
+    showing(PassTab, { tab: null, focused: true })
+    await pass.create(await setUp(), login('Shop', { username: 'grace', password: 'abc123' }))
+    const press = async (selector: string, words: string) => {
+      const found = () =>
+        [...target.querySelectorAll<HTMLButtonElement>(selector)].find((one) =>
+          one.textContent.trim().startsWith(words),
+        )
+      await until(() => found() !== undefined, words)
+      found()?.click()
+    }
+    await press('.side button', 'Monitor')
+    for (const back of [() => history.back(), () => button('Back').click()]) {
+      await press('[data-flag="weak"]', '')
+      await until(() => target.querySelector('.is-flagged') !== null, 'the list')
+      back()
+      await until(() => target.querySelector('.is-flagged') === null, 'Monitor again')
+    }
+    wide.mockRestore()
+    viewport.device = 'desktop'
+  })
   test('locks, refuses a wrong password and opens for the right one', async () => {
     const vault = await setUp()
     const made = await pass.create(vault, login('Shop', { username: 'grace', password: SECRET }))
