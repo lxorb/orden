@@ -6,18 +6,21 @@ interface Fake {
   deleted: string[]
   nudged: number
   user: { id: string } | null
+  answers: Record<string, Error>
 }
 const fake = vi.hoisted((): Fake => ({
   saved: null,
   deleted: [],
   nudged: 0,
   user: { id: 'u1' },
+  answers: {},
 }))
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
   stored: () => fake.saved,
 }))
-vi.mock('../../accounts/src/api', () => ({
+vi.mock('../../accounts/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../accounts/src/api')>()),
   account: {
     get user() {
       return fake.user
@@ -26,23 +29,26 @@ vi.mock('../../accounts/src/api', () => ({
   },
   api: {
     deleteNote: (_token: string, id: string) => {
+      const refused = fake.answers[id]
+      if (refused) return Promise.reject(refused)
       fake.deleted.push(id)
       return Promise.resolve({ ok: true })
     },
   },
-  fromServer: () => false,
 }))
 serveSyncStore({
   nudge: () => {
     fake.nudged++
   },
 })
+const { ApiError } = await import('../../accounts/src/api')
 const { syncedCopies } = await import('./synced')
 const CLASH = 'Plan (# Name clash 2026-10-05 a1b2c3C #).md'
 const tracked = (id: string) => ({ id, version: 1, hash: 'h' })
 beforeEach(() => {
   fake.deleted.length = 0
   fake.nudged = 0
+  fake.answers = {}
   fake.user = { id: 'u1' }
   fake.saved = {
     account: 'u1',
@@ -67,6 +73,15 @@ describe('under v1', () => {
     await syncedCopies(null).remove()
     expect(fake.deleted).toEqual(['n2', 'n3', 'n4'])
     expect(fake.nudged).toBe(1)
+  })
+  test('fails when a copy stays on the account, with the others off it and one already gone no failure (lxorb/orden-issues#2604)', async () => {
+    const says = (status: number, error: string) => new ApiError(status, error, { error })
+    fake.answers = { n2: says(404, 'no such note'), n3: says(403, 'you may only read here') }
+    await expect(syncedCopies(null).remove()).rejects.toThrow('you may only read here')
+    expect(fake.deleted).toEqual(['n4'])
+    expect(fake.nudged).toBe(1)
+    fake.answers = { n2: new TypeError('offline') }
+    await expect(syncedCopies(null).remove()).rejects.toThrow('offline')
   })
   test('counts none of another account’s', () => {
     fake.user = { id: 'u2' }

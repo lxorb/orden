@@ -766,7 +766,7 @@
         </div>
       </div>
 
-      <Security />
+      <Security tried={(run: () => Promise<unknown>) => settings.tried(run)} />
 
       <div class="card">
         <button class="orden-action" onclick={() => void account.leave()}><Glyph node={LogOut} />Sign out</button>

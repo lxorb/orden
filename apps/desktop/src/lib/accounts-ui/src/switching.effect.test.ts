@@ -50,14 +50,14 @@ afterEach(() => {
   close = undefined
   target.remove()
 })
-function draw(component: typeof Security) {
-  const shown = mount(component, { target, intro: false })
+function draw(shown: Record<string, unknown>) {
   close = () => void unmount(shown)
   flushSync()
 }
+const addresses = () => draw(mount(Addresses, { target, intro: false }))
 describe('another account signing in while Settings is open', () => {
   test('sees its own sessions, never the last account’s arriving late', async () => {
-    draw(Security)
+    draw(mount(Security, { target, intro: false, props: { tried: () => Promise.resolve() } }))
     as('bo')
     await answer('bo')
     await answer('ada')
@@ -65,7 +65,7 @@ describe('another account signing in while Settings is open', () => {
     expect(target.textContent).not.toContain('Laptop of ada')
   })
   test('sees its own second address, never the last account’s arriving late', async () => {
-    draw(Addresses)
+    addresses()
     as('bo')
     await answer('bo')
     await answer('ada')
@@ -73,7 +73,7 @@ describe('another account signing in while Settings is open', () => {
     expect(target.textContent).not.toContain('ada-too@example.org')
   })
   test('starts without the address the last account was typing', async () => {
-    draw(Addresses)
+    addresses()
     await answer('ada')
     target.querySelector<HTMLButtonElement>('button[aria-label="Edit email"]')?.click()
     flushSync()

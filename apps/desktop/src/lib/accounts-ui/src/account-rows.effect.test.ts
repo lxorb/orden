@@ -2,9 +2,10 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 
-const server = vi.hoisted(() => ({ removed: 0, ended: 0 }))
+const server = vi.hoisted(() => ({ removed: 0, ended: 0, away: false }))
 vi.mock('../../accounts/src/api', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../accounts/src/api')>()
+  const answer = <T>(said: T) => (server.away ? Promise.reject(new TypeError('offline')) : Promise.resolve(said))
   return {
     ...original,
     removeFace: () => {
@@ -14,15 +15,17 @@ vi.mock('../../accounts/src/api', async (importOriginal) => {
     api: {
       ...original.api,
       sessions: () =>
-        Promise.resolve({
+        answer({
           sessions: [
             { id: 's1', name: 'This laptop', createdAt: 0, lastUsedAt: null, current: true },
             { id: 's2', name: 'Old phone', createdAt: 0, lastUsedAt: null, current: false },
+            { id: 's3', name: 'Old tablet', createdAt: 0, lastUsedAt: null, current: false },
           ],
         }),
+      endSession: () => answer({ ok: true }),
       endOtherSessions: () => {
         server.ended++
-        return Promise.resolve({ ok: true })
+        return answer({ ended: 2 })
       },
     },
   }
@@ -48,6 +51,7 @@ const offered = () => menu.items.flatMap((one) => (one ? [one.label] : []))
 beforeEach(() => {
   server.removed = 0
   server.ended = 0
+  server.away = false
   target = document.createElement('div')
   document.body.append(target)
 })
@@ -105,17 +109,50 @@ describe('the picture in Settings › Account (lxorb/orden-issues#1910)', () => 
   })
 })
 describe('the actions at the foot of Settings › Account (lxorb/orden-issues#1911)', () => {
-  test('End every other session is a row inside the sessions card, with an icon, and still ends them', async () => {
+  let failed: unknown[]
+  async function sessions() {
+    failed = []
     signedIn(null)
-    draw(mount(Security, { target, intro: false }))
+    const tried = (run: () => Promise<unknown>) => run().then(ignored, (error: unknown) => void failed.push(error))
+    draw(mount(Security, { target, intro: false, props: { tried } }))
     await settle()
-    const row = [...target.querySelectorAll<HTMLButtonElement>('.card .orden-action')].find((one) =>
-      one.textContent.includes('End every other session'),
-    )
+  }
+  const ignored = () => undefined
+  const button = (words: string) =>
+    [...target.querySelectorAll('button')].find((one) => one.textContent.trim() === words)
+  const shown = () => [...target.querySelectorAll('.name')].map((one) => one.firstChild?.textContent?.trim() ?? '')
+  test('End every other session is a row inside the sessions card, with an icon, and still ends them', async () => {
+    await sessions()
+    const row = button('End every other session')
     expect(row?.classList.contains('is-danger')).toBe(true)
     expect(row?.querySelector('svg')).not.toBeNull()
     row?.click()
     await settle()
     expect(server.ended).toBe(1)
+    expect(shown()).toEqual(['This laptop'])
+    expect(failed).toEqual([])
+  })
+  test('a session leaves the list once the account ended it, and an answer that did not come is handed on (lxorb/orden-issues#2604)', async () => {
+    await sessions()
+    button('End')?.click()
+    await settle()
+    expect(shown()).toEqual(['This laptop', 'Old tablet'])
+    server.away = true
+    button('End')?.click()
+    await settle()
+    button('End every other session')?.click()
+    await settle()
+    expect(failed).toEqual([new TypeError('offline'), new TypeError('offline')])
+    expect(shown()).toEqual(['This laptop', 'Old tablet'])
+  })
+  test('sessions that could not be read say Offline, and are read once the network is back (lxorb/orden-issues#2604)', async () => {
+    server.away = true
+    await sessions()
+    expect(target.querySelector('[role="status"]')?.textContent).toBe('Offline')
+    server.away = false
+    window.dispatchEvent(new Event('online'))
+    await settle()
+    expect(target.querySelector('[role="status"]')).toBeNull()
+    expect(shown()).toEqual(['This laptop', 'Old phone', 'Old tablet'])
   })
 })
