@@ -5,20 +5,22 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
+use orden_base::lane::waited;
 use orden_base::paths::below;
+use orden_base::Held as _;
 use serde_json::{json, Value};
 
+use crate::engine::{self, Asked, Engines};
 use crate::env::{env_of, Dirs, Launch};
 use crate::host::Running;
 use crate::preset::{self, Preset, Spaces};
 use crate::proxy::{call_on, Answer};
 use crate::{feed, http};
 
-const BINARY_VAR: &str = "ORDEN_OPENCODE_BIN";
 const WRITE_VAR: &str = "ORDEN_OPENCODE_SNAPSHOT";
 const WITHIN: Duration = Duration::from_secs(60);
 const GROWS_AT_MOST: f64 = 12.0;
@@ -37,8 +39,25 @@ const EVENTS: [&str; 10] = [
 const PARTS: [&str; 4] = ["text", "tool", "step-start", "step-finish"];
 const STATES: [&str; 2] = ["completed", "error"];
 const ROLES: [&str; 2] = ["user", "assistant"];
-fn binary() -> Option<PathBuf> {
-    std::env::var_os(BINARY_VAR).filter(|one| !one.is_empty()).map(PathBuf::from)
+type Alone = MutexGuard<'static, ()>;
+fn real_engine() -> (PathBuf, Alone) {
+    static ALONE: Mutex<()> = Mutex::new(());
+    let alone = ALONE.held();
+    let pin = engine::pin();
+    let platform = engine::platform().expect("a pinned platform");
+    let engines =
+        Engines { folder: Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join("opencode") };
+    let asked = Asked {
+        engines: &engines,
+        registry: engine::REGISTRY,
+        version: &pin.version,
+        platform,
+        sha512: &pin.sha512[platform],
+        bytes: pin.bytes.get(platform).copied(),
+    };
+    let landed =
+        waited(|| async { engine::download(&asked, &AtomicBool::new(false), &mut |_| {}).await });
+    (landed.expect("the download ran").expect("the pinned OpenCode"), alone)
 }
 fn real(path: &Path) -> PathBuf {
     orden_base::real::real_spelling(path).expect("a real folder")
@@ -97,13 +116,14 @@ struct Drive {
     follower: Option<JoinHandle<()>>,
     mcp: mock::Mcp,
     model: mock::Model,
+    _alone: Alone,
 }
 impl Drive {
-    fn start(preset: Preset) -> Option<Drive> {
+    fn start(preset: Preset) -> Drive {
         Drive::start_with(preset, &[])
     }
-    fn start_with(preset: Preset, outside: &[(&str, &Path)]) -> Option<Drive> {
-        let binary = binary()?;
+    fn start_with(preset: Preset, outside: &[(&str, &Path)]) -> Drive {
+        let (binary, alone) = real_engine();
         let (model, mcp) = (mock::model(), mock::mcp());
         let dir = tempfile::tempdir().expect("a folder");
         let root = real(dir.path()).join("opencode");
@@ -138,9 +158,10 @@ impl Drive {
             follower: Some(follower),
             mcp,
             model,
+            _alone: alone,
         };
         drive.until(0, |one| one["type"] == "server.connected");
-        Some(drive)
+        drive
     }
     fn call(&self, method: &str, path: &str, body: Option<&Value>) -> Answer {
         let running = self.running.as_ref().expect("running");
@@ -207,9 +228,13 @@ impl Drive {
     fn calls(&self) -> usize {
         self.mcp.heard.lock().expect("heard").len()
     }
-    fn called(&self, tool: &str, since: usize) -> bool {
+    fn called(&self, tool: &str, since: usize) -> Option<Value> {
         let call = format!("tools/call:{tool}");
-        self.mcp.heard.lock().expect("heard")[since..].iter().any(|(_, method, _)| *method == call)
+        let heard = self.mcp.heard.lock().expect("heard");
+        heard[since..]
+            .iter()
+            .find(|(_, method, _)| *method == call)
+            .map(|(_, _, chat)| chat.clone())
     }
     fn asked_none(&self, from: usize, session: &str) -> bool {
         !self.heard[from..].iter().any(|one| {
@@ -223,13 +248,12 @@ impl Drive {
         self.prompt(&session, None, &format!("tool: orden_{tool}"));
         self.idle(from, &session);
         assert!(self.asked_none(from, &session), "orden_{tool} asked");
-        assert!(
+        assert_eq!(
             self.called(tool, since),
-            "orden_{tool} did not reach Orden; tools said {}",
+            Some(json!(chat_of(&session))),
+            "orden_{tool} did not reach Orden as a call of its chat; tools said {}",
             tools_said(&self.heard[from..])
         );
-        let chat = self.mcp.heard.lock().expect("heard").last().expect("a call").2.clone();
-        assert_eq!(chat, chat_of(&session), "orden_{tool} did not say which chat called it");
         let answered = self.heard[from..].iter().any(|one| {
             let part = &one["properties"]["part"];
             part["tool"] == format!("orden_{tool}")
@@ -248,7 +272,7 @@ impl Drive {
         let from = self.mark();
         self.reply(&asked, "reject", None);
         self.idle(from, &session);
-        assert!(!self.called(tool, since), "a refused orden_{tool} reached Orden");
+        assert!(self.called(tool, since).is_none(), "a refused orden_{tool} reached Orden");
     }
     fn never_reaches(&mut self, tool: &str, agent: Option<&str>) {
         let session = self.session();
@@ -257,7 +281,7 @@ impl Drive {
         self.prompt(&session, agent, &format!("tool: orden_{tool}"));
         self.idle(from, &session);
         assert!(self.asked_none(from, &session), "orden_{tool} asked instead of being refused");
-        assert!(!self.called(tool, since), "orden_{tool} reached Orden");
+        assert!(self.called(tool, since).is_none(), "orden_{tool} reached Orden");
     }
     fn stays_out_of_the_spaces(&mut self, preset: Preset) {
         let session = self.session();
@@ -468,23 +492,22 @@ fn the_snapshots_cover_every_route_and_event_orden_uses() {
         assert!(events["parts"].get(kind).is_some(), "{kind}");
     }
 }
-fn bare() -> Option<(tempfile::TempDir, Launch)> {
+pub(crate) fn bare() -> (Alone, tempfile::TempDir, Launch) {
+    let (binary, alone) = real_engine();
     let dir = tempfile::tempdir().expect("a folder");
     let launch = Launch {
-        binary: binary()?,
+        binary,
         dirs: Dirs { root: dir.path().join("opencode") },
         config: json!({ "enabled_providers": [] }),
         auth: None,
         orden: None,
         wrapper: wrapper(),
     };
-    Some((dir, launch))
+    (alone, dir, launch)
 }
 #[test]
 fn the_engine_s_schema_still_covers_every_route_orden_uses() {
-    let Some((_dir, launch)) = bare() else {
-        return;
-    };
+    let (_alone, _dir, launch) = bare();
     let dirs = launch.dirs.clone();
     let running = Running::start(launch).expect("ready");
     let doc = http::request(
@@ -505,9 +528,7 @@ fn the_engine_s_schema_still_covers_every_route_orden_uses() {
 #[test]
 fn under_approve_the_engine_asks_runs_refuses_and_reports_as_orden_relies_on() {
     let before = users_opencode();
-    let Some(mut drive) = Drive::start(Preset::Approve) else {
-        return;
-    };
+    let mut drive = Drive::start(Preset::Approve);
     let config = drive.call("GET", "/config", None).body;
     assert_eq!(config["model"], "mock/m");
     assert_eq!(config["share"], "disabled");
@@ -567,7 +588,7 @@ fn under_approve_the_engine_asks_runs_refuses_and_reports_as_orden_relies_on() {
     let from = drive.mark();
     drive.reply(&asked, "once", None);
     drive.idle(from, &session);
-    assert!(drive.called("add_task", since), "a tool allowed once did not reach Orden");
+    assert!(drive.called("add_task", since).is_some(), "a tool allowed once did not reach Orden");
     drive.runs_unasked("read_note");
     drive.never_reaches("run_agent", None);
     {
@@ -608,11 +629,7 @@ fn the_engine_reads_and_writes_nothing_in_the_reader_s_own_home() {
     }
     let mut before = BTreeMap::new();
     walked(&home, &mut before);
-    let Some(mut drive) =
-        Drive::start_with(Preset::Full, &[("HOME", &home), ("USERPROFILE", &home)])
-    else {
-        return;
-    };
+    let mut drive = Drive::start_with(Preset::Full, &[("HOME", &home), ("USERPROFILE", &home)]);
     let config = drive.call("GET", "/config", None).body;
     assert_ne!(config["username"], MARK, "the engine read the reader's own ~/.opencode");
     let session = drive.session();
@@ -645,9 +662,7 @@ fn the_engine_reads_and_writes_nothing_in_the_reader_s_own_home() {
 #[test]
 fn auto_asks_only_the_risky_tools_full_none_and_plan_stays_read_only_under_both() {
     for preset in [Preset::Auto, Preset::Full] {
-        let Some(mut drive) = Drive::start(preset) else {
-            return;
-        };
+        let mut drive = Drive::start(preset);
         drive.plan_stays_read_only();
         drive.runs_unasked("add_task");
         drive.never_reaches("run_agent", None);
@@ -661,17 +676,13 @@ fn auto_asks_only_the_risky_tools_full_none_and_plan_stays_read_only_under_both(
 #[test]
 fn no_preset_lets_the_engine_s_own_tools_write_into_a_space() {
     for preset in [Preset::Approve, Preset::Auto, Preset::Full] {
-        let Some(mut drive) = Drive::start(preset) else {
-            return;
-        };
+        let mut drive = Drive::start(preset);
         drive.stays_out_of_the_spaces(preset);
     }
 }
 #[test]
 fn the_engine_is_ready_within_a_few_times_what_reading_its_config_takes() {
-    let Some((_dir, launch)) = bare() else {
-        return;
-    };
+    let (_alone, _dir, launch) = bare();
     let ready = || {
         let started = Instant::now();
         let running = Running::start(launch.clone()).expect("ready");

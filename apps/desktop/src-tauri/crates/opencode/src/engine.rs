@@ -501,31 +501,4 @@ mod tests {
             "https://registry.npmjs.org/opencode-linux-arm64/-/opencode-linux-arm64-1.19.6.tgz"
         );
     }
-    #[test]
-    fn the_pinned_engine_comes_from_npm_whole_and_runs() {
-        if std::env::var_os("ORDEN_OPENCODE_DOWNLOAD").is_none() {
-            return;
-        }
-        let dir = tempfile::tempdir().expect("a folder");
-        let engines = Engines { folder: dir.path().join("engine") };
-        let pin = pin();
-        let platform = platform().expect("a pinned platform");
-        let asked = Asked {
-            engines: &engines,
-            registry: REGISTRY,
-            version: &pin.version,
-            platform,
-            sha512: &pin.sha512[platform],
-            bytes: pin.bytes.get(platform).copied(),
-        };
-        let mut heard = Vec::new();
-        let binary =
-            tauri::async_runtime::block_on(download(&asked, &AtomicBool::new(false), &mut |one| {
-                heard.push(one);
-            }))
-            .expect("downloaded");
-        let said = std::process::Command::new(&binary).arg("--version").output().expect("ran");
-        assert_eq!(String::from_utf8_lossy(&said.stdout).trim(), pin.version);
-        assert!(heard.len() > 2);
-    }
 }

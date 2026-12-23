@@ -88,13 +88,11 @@ jobs:
           node scripts/opencode.mjs fetch ${{ matrix.target }}
           binary=$(ls "$PWD"/apps/desktop/src-tauri/binaries/opencode-${{ matrix.target }}*)
           bash scripts/opencode-check.sh "$binary"
-          if [ "$RUNNER_OS" = Windows ]; then binary=$(cygpath -w "$binary"); fi
-          echo "ORDEN_OPENCODE_BIN=$binary" >>"$GITHUB_ENV"
 
       - name: Orden's contract with it
         timeout-minutes: 30
         working-directory: apps/desktop/src-tauri
-        run: cargo test -p orden-opencode -- --test-threads=1
+        run: cargo test -p orden-opencode
 
   land:
     needs: [bump, contract]
