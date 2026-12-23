@@ -41,7 +41,6 @@ export interface Surface {
   inkBox: () => Box | null
   aspect: () => boolean
   hit: (point: Point, coarse: boolean, over: EventTarget | null) => Hit
-  hover: (point: Point | null, coarse: boolean) => void
   sketch: () => Sketch
   aim: () => Point | null
   pan: (dx: number, dy: number) => void
@@ -70,7 +69,7 @@ export class Pointing {
   readonly index = new InkIndex()
   machine = $state.raw<Machine>(start())
   at = $state.raw<Point | null>(null)
-  arrow: Spot | null = null
+  arrow = $state.raw<(Spot & { coarse: boolean }) | null>(null)
   lastPen = false
   touchUpAt = 0
   idleTaps = 0
@@ -242,7 +241,6 @@ export class Pointing {
     if (hand) this.at = null
     this.arrow = null
     window.clearTimeout(this.#floating)
-    if (!this.machine.gesture) this.#on.hover(null, false)
   }
   #floats() {
     window.clearTimeout(this.#floating)
@@ -283,7 +281,7 @@ export class Pointing {
       return false
     }
     const at = this.planeAt(event)
-    this.arrow = { clientX, clientY }
+    this.arrow = { clientX, clientY, coarse: kind === 'touch' }
     this.#contacts.came(id, { pen, asks })
     if (pen) hand.sawPen()
     const answered = this.send({
@@ -322,9 +320,9 @@ export class Pointing {
     if (hovering(event)) this.#free(id)
     const afloat = hovering(event) || !this.#contacts.has(id)
     const at = this.planeAt(event)
-    this.arrow = { clientX, clientY }
-    this.at = at
     const { kind } = kindOf(event)
+    this.arrow = { clientX, clientY, coarse: kind === 'touch' }
+    this.at = at
     this.lastPen = kind === 'pen'
     const { driver, gesture } = this.machine
     const began = !afloat && driver?.id === id && gesture?.kind === 'draw' ? driver.since : null
@@ -332,7 +330,6 @@ export class Pointing {
     const samples = sampled(samplesOf(event))
     if (!afloat) this.#repairPen(event, at)
     else if (kind === 'pen') this.#floats()
-    if (!this.machine.gesture) this.#on.hover(at, kind === 'touch')
     const guessed = sampled(typeof event.getPredictedEvents === 'function' ? event.getPredictedEvents() : [])
     this.send({ kind: 'move', id, at, screen: this.screenAt(event), samples, guessed })
     if (this.machine.gesture?.kind === 'pan' && mine && kind !== 'mouse') {

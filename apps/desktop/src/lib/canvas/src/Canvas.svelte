@@ -210,7 +210,6 @@
     inkBox: () => box,
     aspect: () => holdsShape,
     hit: (point, coarse) => hitFor(point, coarse),
-    hover: (point, coarse) => (hover = point ? hitFor(point, coarse) : NOTHING),
     sketch: () => sketched,
     aim: () => pullTo,
     pan: (dx, dy) => (store.camera = panned(camera, dx, dy)),
@@ -550,7 +549,7 @@
         picked: store.picked,
         box: lone ? null : box,
         scale: camera.scale,
-        ported,
+        ported: untrack(() => ported),
         ports: porting,
         coarse,
         lassoed,
@@ -558,6 +557,11 @@
       },
       point,
     )
+  $effect(() => {
+    if (gesture) return
+    const { arrow } = pointing
+    hover = arrow ? hitFor(pointing.planeAt(arrow), arrow.coarse) : NOTHING
+  })
   const putting = () => ({ colour: tools.colour })
   function apply(effect: Asked) {
     switch (effect.do) {
