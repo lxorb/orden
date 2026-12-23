@@ -1,4 +1,4 @@
-import { isMap, isScalar, isSeq, type Document, parseDocument, type YAMLMap } from 'yaml'
+import { isMap, isNode, isScalar, isSeq, type Document, parseDocument, type YAMLMap } from 'yaml'
 import { BasesError } from './errors'
 import { readFilter } from './filter'
 import type {
@@ -151,10 +151,12 @@ function documentOf(yaml: string): Document {
   const document = parseDocument(yaml)
   const [error] = document.errors
   if (error) throw new BasesError(error.message, error.pos[0])
+  const held = document.contents
+  if (held && !isMap(held) && !(isScalar(held) && held.value === null)) throw new BasesError('This is not a base', 0)
   return document
 }
 export function readBase(yaml: string): Base {
-  const read: unknown = yaml.trim() === '' ? {} : documentOf(yaml).toJS()
+  const read: unknown = documentOf(yaml).toJS()
   const plain = isPlain(read) ? read : {}
   const base: Base = {
     formulas: stringsOf(plain.formulas),
@@ -281,6 +283,10 @@ function renamed(node: YAMLMap, value: Plain): void {
   if (isScalar(old.key)) old.key.value = 'orden'
   else old.key = 'orden'
 }
+const itemName = (item: unknown): string => {
+  const name = isPlain(item) ? (item.name ?? item.property ?? item.value ?? item) : item
+  return isPlain(name) ? JSON.stringify(name) : String(name)
+}
 function merged(document: Document, node: unknown, value: unknown): unknown {
   if (isPlain(value) && isMap(node)) {
     renamed(node, value)
@@ -293,10 +299,12 @@ function merged(document: Document, node: unknown, value: unknown): unknown {
     return node
   }
   if (Array.isArray(value) && isSeq(node)) {
-    value.forEach((one, at) => {
-      node.items[at] = at < node.items.length ? merged(document, node.items[at], one) : document.createNode(one)
+    const left = node.items.map((item) => ({ item, name: itemName(isNode(item) ? item.toJS(document) : item) }))
+    const held = value.map((one) => {
+      const at = left.findIndex(({ name }) => name === itemName(one))
+      return at === -1 ? undefined : left.splice(at, 1)[0]
     })
-    node.items.length = value.length
+    node.items = value.map((one, at) => merged(document, (held[at] ?? left.shift())?.item, one))
     return node
   }
   if (isScalar(node) && !isPlain(value) && !Array.isArray(value)) {
@@ -308,17 +316,10 @@ function merged(document: Document, node: unknown, value: unknown): unknown {
 const OUTPUT = { lineWidth: 0, singleQuote: true } as const
 export function writeBase(base: Base, before = ''): string {
   const plain = basePlain(base)
-  let document: Document
-  try {
-    document = documentOf(before)
-  } catch {
-    document = parseDocument('')
-  }
-  if (before.trim() !== '' && isMap(document.contents)) {
+  const document = documentOf(before)
+  if (isMap(document.contents)) {
     if (JSON.stringify(basePlain(readBase(before))) === JSON.stringify(plain)) return before
     merged(document, document.contents, plain)
-    return document.toString(OUTPUT)
-  }
-  document.contents = document.createNode(plain)
+  } else document.contents = document.createNode(plain)
   return document.toString(OUTPUT)
 }
