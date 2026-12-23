@@ -2,7 +2,7 @@ use orden_base::watched::Watched;
 use orden_base::Held as _;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -26,15 +26,7 @@ const NAVIGATION_STARTS: Duration = Duration::from_millis(50);
 const SETTLES: Duration = Duration::from_secs(3);
 const STILL: Duration = Duration::from_millis(80);
 const LIT: Duration = Duration::from_millis(300);
-static INSIDE: LazyLock<String> = LazyLock::new(|| {
-    [
-        "function (place) { ",
-        NATIVE,
-        "const target = read(place, 'element') || place; const up = (one) => read(one, 'assignedSlot') || read(one, 'parentNode') || read(one, 'host') || null; const holds = (outer, inner) => { for (let one = inner; one; one = up(one)) if (one === outer) return true; return false }; const el = read(this, 'nodeType') === 1 ? this : read(this, 'parentElement') || read(this, 'element') || read(this, 'host'); if (!el) return true; if (holds(target, el) || holds(el, target)) return true; const label = call(el, 'closest', 'label'); if (label && (read(label, 'control') === target || holds(label, target))) return true; return ['IFRAME', 'FRAME'].includes(read(el, 'tagName')) }",
-    ]
-    .concat()
-});
-const NATIVE: &str = "const read = (one, key) => Reflect.get(Object.getPrototypeOf(one), key, one); const call = (one, key, ...args) => read(one, key).apply(one, args); ";
+const INSIDE: &str = "const target = read(place, 'element') || place; const up = (one) => read(one, 'assignedSlot') || read(one, 'parentNode') || read(one, 'host') || null; const holds = (outer, inner) => { for (let one = inner; one; one = up(one)) if (one === outer) return true; return false }; const el = read(this, 'nodeType') === 1 ? this : read(this, 'parentElement') || read(this, 'element') || read(this, 'host'); if (!el) return true; if (holds(target, el) || holds(el, target)) return true; const label = call(el, 'closest', 'label'); if (label && (read(label, 'control') === target || holds(label, target))) return true; return ['IFRAME', 'FRAME'].includes(read(el, 'tagName'))";
 const TALLEST: f64 = 16_384.0;
 const FIELDS: &str = r"
   const read = (one, key) => Reflect.get(Object.getPrototypeOf(one), key, one)
@@ -242,16 +234,13 @@ const FACTS_BODY: &str = r"
   const at = place ? [place.href, ...Array.from(place.ancestorOrigins || [])] : []
   return { at, cut: walked >= 50000 || fields.length >= 200, control: !!control, tag, type: kind, name, autocomplete: String(call(el, 'getAttribute', 'autocomplete') || '').toLowerCase(), submit, link, editable, in_form: !!form, fields, field: describe(el), default_button: first ? nameOf(first) : '', opaque, dialog: dialogOf(), held }
 ";
-static FACTS: LazyLock<String> =
-    LazyLock::new(|| ["function (heard) {", FIELDS, FACTS_BODY, "}"].concat());
-static ROUND_IT: LazyLock<String> = LazyLock::new(|| {
-    [
-        "function () { ",
-        NATIVE,
-        "const el = read(this, 'nodeType') === 1 ? this : read(this, 'parentElement') || read(this, 'element') || read(this, 'host'); if (!el) return null; const up = read(el, 'parentElement') || call(el, 'getRootNode').host || null; return !up || ['BODY', 'HTML'].includes(read(up, 'tagName')) ? null : up }",
-    ]
-    .concat()
-});
+const ROUND_IT: &str = "const el = read(this, 'nodeType') === 1 ? this : read(this, 'parentElement') || read(this, 'element') || read(this, 'host'); if (!el) return null; const up = read(el, 'parentElement') || call(el, 'getRootNode').host || null; return !up || ['BODY', 'HTML'].includes(read(up, 'tagName')) ? null : up";
+fn on_this(takes: &str, body: &str) -> String {
+    format!("function ({takes}) {{{FIELDS}{body}}}")
+}
+fn facts_script() -> String {
+    on_this("heard", FACTS_BODY)
+}
 const MOST_LISTENED_ROUND: usize = 6;
 const PRESS_EVENTS: [&str; 5] = ["click", "mousedown", "mouseup", "pointerdown", "pointerup"];
 fn hears_a_press(said: &Value) -> bool {
@@ -262,37 +251,11 @@ fn hears_a_press(said: &Value) -> bool {
     })
 }
 const SECRETS: &str = "orden-agent-secrets";
-static DESCRIBED: LazyLock<String> = LazyLock::new(|| {
-    [
-        "function () {",
-        FIELDS,
-        "const value = read(this, 'value'); return Object.assign(describe(this), { filled: String((value === undefined ? read(this, 'innerText') : value) || '').trim() !== '' }) }",
-    ]
-    .concat()
-});
-static FIELDS_SCOPE: LazyLock<String> = LazyLock::new(|| {
-    [
-        "function () { ",
-        NATIVE,
-        "const el = read(this, 'nodeType') === 1 ? this : read(this, 'parentElement'); if (!el) return null; if (read(el, 'form')) return read(el, 'form'); for (let at = el; at; at = call(at, 'getRootNode').host) { const found = call(at, 'closest', 'form'); if (found) return found } return read(el, 'ownerDocument') }",
-    ]
-    .concat()
-});
-static DESCRIBED_ONLY: LazyLock<String> =
-    LazyLock::new(|| ["function () {", FIELDS, "return describe(this) }"].concat());
-static PRESSED: LazyLock<String> = LazyLock::new(|| {
-    [
-        "function () {",
-        FIELDS,
-        "const el = read(this, 'nodeType') === 1 ? this : read(this, 'parentElement') || read(this, 'element') || read(this, 'host'); return el ? call(el, 'closest', CONTROLS) : null }",
-    ]
-    .concat()
-});
+const DESCRIBED: &str = "const value = read(this, 'value'); return Object.assign(describe(this), { filled: String((value === undefined ? read(this, 'innerText') : value) || '').trim() !== '' })";
+const FIELDS_SCOPE: &str = "const el = read(this, 'nodeType') === 1 ? this : read(this, 'parentElement'); if (!el) return null; if (read(el, 'form')) return read(el, 'form'); for (let at = el; at; at = call(at, 'getRootNode').host) { const found = call(at, 'closest', 'form'); if (found) return found } return read(el, 'ownerDocument')";
+const PRESSED: &str = "const el = read(this, 'nodeType') === 1 ? this : read(this, 'parentElement') || read(this, 'element') || read(this, 'host'); return el ? call(el, 'closest', CONTROLS) : null";
 pub const FRAME_PATIENCE: Duration = Duration::from_secs(8);
 const MOST_ON_FRAMES: Duration = Duration::from_secs(10);
-fn prefix_past_budget(prefix: &str, started: Instant) -> bool {
-    !prefix.is_empty() && started.elapsed() > MOST_ON_FRAMES
-}
 fn patience_in(session: Option<&str>) -> Duration {
     if session.is_some() {
         FRAME_PATIENCE
@@ -342,22 +305,8 @@ const IN_PAGE_KEY: &str = r"function (key, code, modifiers) {
   return answer
 }";
 const TEXT: &str = r"(() => ({ url: location.href, title: document.title, text: document.body ? document.body.innerText : '' }))()";
-const UNVALUED: &str = r"const unvalued = (root) => {
-  for (const one of root.querySelectorAll('input[type=password]')) one.remove()
-  for (const one of root.querySelectorAll('input[value]')) one.removeAttribute('value')
-  return root
-}";
 const REGIONS: &str = r"[contenteditable]:not([contenteditable=false i]), [role=textbox]";
-static REGIONS_SAID: LazyLock<String> = LazyLock::new(|| {
-    [
-        "(() => {",
-        FIELDS,
-        "const said = (one) => Object.assign(describe(one), { filled: text(read(one, 'innerText')) !== '' }); return document.body ? Array.from(document.body.querySelectorAll('",
-        REGIONS,
-        "')).map(said) : [] })()",
-    ]
-    .concat()
-});
+const REGIONS_SAID: &str = "const said = (one) => Object.assign(describe(one), { filled: text(read(one, 'innerText')) !== '' }); return document.body ? Array.from(document.body.querySelectorAll('REGIONS')).map(said) : []";
 const MASKED_TEXT: &str = r"
   const read = (one, key) => Reflect.get(Object.getPrototypeOf(one), key, one)
   const call = (one, key, ...args) => read(one, key).apply(one, args)
@@ -395,26 +344,17 @@ fn text_hiding(hidden: &[usize]) -> String {
     )
 }
 fn whole_hiding(hidden: &[usize]) -> String {
-    [
-        "(() => {\n",
-        UNVALUED,
-        "\n  const hidden = ",
-        &json!(hidden).to_string(),
-        r"
-  const copy = document.body ? document.body.cloneNode(true) : document.createElement('body')
-",
-        MASKED_CLONE,
-        r"
-  unvalued(copy)
+    const COPIED: &str = r"
+  for (const one of copy.querySelectorAll('input[type=password]')) one.remove()
+  for (const one of copy.querySelectorAll('input[value]')) one.removeAttribute('value')
   for (const one of copy.querySelectorAll('script, style, noscript, template, svg, canvas, iframe')) one.remove()
   for (const one of copy.querySelectorAll('[href]')) { try { one.setAttribute('href', one.href) } catch (_) { one.removeAttribute('href') } }
   for (const one of copy.querySelectorAll('[src]')) { try { one.setAttribute('src', one.src) } catch (_) { one.removeAttribute('src') } }
-  return { url: location.href, title: document.title, html: copy.innerHTML.slice(0, 4000000), text: document.body ? (() => {",
-        MASKED_TEXT,
-        r"})() : '' }
-})()",
-    ]
-    .concat()
+  return { url: location.href, title: document.title, html: copy.innerHTML.slice(0, 4000000), text: document.body ? said() : '' }";
+    format!(
+        "(() => {{ const hidden = {}; const copy = document.body ? document.body.cloneNode(true) : document.createElement('body'); const said = () => {{ {MASKED_TEXT} }}; {MASKED_CLONE}{COPIED} }})()",
+        json!(hidden)
+    )
 }
 fn clipped_hiding(hidden: &[usize]) -> String {
     orden_web::web_tabs::reader(false).replace(
@@ -520,8 +460,17 @@ impl Page<'_> {
             None => self.call(method, params),
         }
     }
+    fn within(
+        &self,
+        patience: Duration,
+        session: Option<&str>,
+        method: &str,
+        params: &Value,
+    ) -> Result<Value, Answer> {
+        cdp::call_in(self.view, session, method, params, patience).map_err(|why| stale(&why))
+    }
     fn asked_in(&self, session: Option<&str>, method: &str, params: &Value) -> Option<Value> {
-        cdp::call_in(self.view, session, method, params, cdp::PATIENCE).ok()
+        self.within(cdp::PATIENCE, session, method, params).ok()
     }
     pub(crate) fn url(&self) -> String {
         self.view.url()
@@ -552,15 +501,9 @@ impl Page<'_> {
     }
     fn handle_in_world(&self, session: Option<&str>, backend: u64, group: &str) -> Option<String> {
         let resolve = |world: i64| {
-            cdp::call_in(
-                self.view,
-                session,
-                "DOM.resolveNode",
-                &json!({ "backendNodeId": backend, "objectGroup": group, "executionContextId": world }),
-                FRAME_PATIENCE,
-            )
-            .ok()
-            .and_then(|said| text_in(&said, "/object/objectId"))
+            let asked = json!({ "backendNodeId": backend, "objectGroup": group, "executionContextId": world });
+            let said = self.within(FRAME_PATIENCE, session, "DOM.resolveNode", &asked).ok()?;
+            text_in(&said, "/object/objectId")
         };
         let started = Instant::now();
         for fresh in [false, true] {
@@ -587,7 +530,7 @@ impl Page<'_> {
         if let Some(known) = self.frame_lists.held().get(&key) {
             return known.clone();
         }
-        let tree = cdp::call_in(self.view, session, FRAMES, &json!({}), patience_in(session));
+        let tree = self.within(patience_in(session), session, FRAMES, &json!({}));
         let frames = tree.as_ref().map(frames_in).unwrap_or_default();
         let frames: Vec<String> = frames.into_iter().map(|(id, _)| id).collect();
         self.frame_lists.held().insert(key, frames.clone());
@@ -608,33 +551,15 @@ impl Page<'_> {
         )?;
         text_in(&resolved, "/object/objectId").ok_or_else(|| stale("the element has no object"))
     }
-    fn world_in(&self, session: Option<&str>) -> Result<i64, Answer> {
-        let frame = if session.is_none() {
-            self.main_frame()?
-        } else {
-            let tree = cdp::call_in(self.view, session, FRAMES, &json!({}), FRAME_PATIENCE)
-                .map_err(|why| stale(&why))?;
-            text_in(&tree, "/frameTree/frame/id")
-                .ok_or_else(|| failed("the frame has no world for Orden"))?
-        };
-        self.world_of_frame(session, &frame)
-    }
     fn world_of_frame(&self, session: Option<&str>, frame: &str) -> Result<i64, Answer> {
         let key = (session.map(str::to_string), frame.to_string());
         if let Some(world) = self.worlds.held().get(&key) {
             return Ok(*world);
         }
-        let made = cdp::call_in(
-            self.view,
-            session,
-            "Page.createIsolatedWorld",
-            &json!({ "frameId": frame, "worldName": WORLD }),
-            FRAME_PATIENCE,
-        )
-        .map_err(|why| stale(&why))?;
-        let world = made
-            .get("executionContextId")
-            .and_then(Value::as_i64)
+        let asked = json!({ "frameId": frame, "worldName": WORLD });
+        let made = self.within(FRAME_PATIENCE, session, "Page.createIsolatedWorld", &asked)?;
+        let world = made["executionContextId"]
+            .as_i64()
             .ok_or_else(|| failed("the page has no world for Orden"))?;
         self.worlds.held().insert(key, world);
         Ok(world)
@@ -669,7 +594,7 @@ impl Page<'_> {
         returned(&self.call_on(element, CALL, &calling(object, function, arguments))?)
     }
     pub(crate) fn facts(&self, element: &Element) -> Result<Facts, Answer> {
-        let said = self.run_on(element, &FACTS, &[])?;
+        let said = self.run_on(element, &facts_script(), &[])?;
         Ok(self.facts_from(element, &said))
     }
     pub(crate) fn facts_of_press(&self, element: &Element) -> Result<Facts, Answer> {
@@ -681,27 +606,24 @@ impl Page<'_> {
             return Ok(facts);
         }
         let engine = self.engine_control_round(element);
-        let named = |mut facts: Facts| {
-            if let Some(name) = &engine {
-                facts.name = joined_name(&facts.name, name);
-            }
-            facts
-        };
-        let Some(listening) = self.listening(element) else {
-            return Ok(named(facts));
-        };
-        let object = self.object(element)?;
-        let said = self.run_with(element, &object, &FACTS, &[json!({ "objectId": listening })])?;
-        Ok(named(self.facts_from(element, &said)))
+        if let Some(listening) = self.listening(element) {
+            let (object, heard) = (self.object(element)?, json!({ "objectId": listening }));
+            let said = self.run_with(element, &object, &facts_script(), &[heard])?;
+            facts = self.facts_from(element, &said);
+        }
+        if let Some(name) = engine {
+            facts.name = joined_name(&facts.name, &name);
+        }
+        Ok(facts)
     }
     fn link_listens(&self, element: &Element) -> bool {
         self.control_of(element).is_some_and(|object| self.hears(element, &object))
     }
     fn control_of(&self, element: &Element) -> Option<String> {
-        self.through(element, &self.object(element).ok()?, &PRESSED)
+        self.through(element, &self.object(element).ok()?, PRESSED)
     }
-    fn through(&self, element: &Element, object: &str, function: &str) -> Option<String> {
-        let asked = json!({ "objectId": object, "functionDeclaration": function });
+    fn through(&self, element: &Element, object: &str, body: &str) -> Option<String> {
+        let asked = json!({ "objectId": object, "functionDeclaration": on_this("", body) });
         text_in(&self.call_on(element, CALL, &asked).ok()?, "/result/objectId")
     }
     fn hears(&self, element: &Element, object: &str) -> bool {
@@ -725,7 +647,7 @@ impl Page<'_> {
             if self.hears(element, &object) {
                 return Some(object);
             }
-            object = self.through(element, &object, &ROUND_IT)?;
+            object = self.through(element, &object, ROUND_IT)?;
         }
         None
     }
@@ -757,32 +679,26 @@ impl Page<'_> {
     }
     fn closed_fields(&self, element: &Element) -> Option<Vec<Field>> {
         let session = element.session.as_deref();
-        let scope = self.led_to(session, &self.object(element).ok()?, &FIELDS_SCOPE)?;
+        let scope = self.led_to(session, &self.object(element).ok()?, FIELDS_SCOPE)?;
         let backends = fields_in_capture(&self.capture(session)?, Some(scope));
         if backends.len() > 200 {
             return None;
         }
-        backends
-            .into_iter()
-            .map(|backend| {
-                let field = self.handle_in_world(session, backend, WORLD)?;
-                let said = self.asked_in(session, CALL, &calling(&field, &DESCRIBED_ONLY, &[]))?;
-                serde_json::from_value(value_in(&said)?).ok()
-            })
-            .collect()
+        let described = |backend| self.described(session, backend, WORLD);
+        backends.into_iter().map(|one| serde_json::from_value(described(one)?).ok()).collect()
+    }
+    fn described(&self, session: Option<&str>, backend: u64, group: &str) -> Option<Value> {
+        let field = self.handle_in_world(session, backend, group)?;
+        let asked = calling(&field, &on_this("", DESCRIBED), &[]);
+        let said = self.within(patience_in(session), session, CALL, &asked).ok()?;
+        value_in(&said).filter(Value::is_object)
     }
     fn capture(&self, session: Option<&str>) -> Option<Value> {
-        cdp::call_in(
-            self.view,
-            session,
-            "DOMSnapshot.captureSnapshot",
-            &json!({ "computedStyles": [] }),
-            patience_in(session),
-        )
-        .ok()
+        let asked = json!({ "computedStyles": [] });
+        self.within(patience_in(session), session, "DOMSnapshot.captureSnapshot", &asked).ok()
     }
     pub(crate) fn active_facts(&self) -> Result<Option<Facts>, Answer> {
-        let Some((facts, object)) = self.active_in(None, self.world_in(None)?)? else {
+        let Some((facts, object)) = self.active_in(None, self.own_world()?)? else {
             return Ok(None);
         };
         if matches!(facts.tag.as_str(), "body" | "html") {
@@ -813,7 +729,7 @@ impl Page<'_> {
         let mut held = None;
         for (_, frame) in frames {
             let session = Some(frame.session.as_str());
-            let Ok(world) = self.world_in(session) else {
+            let Ok(world) = self.world_of_frame(session, &frame.id) else {
                 continue;
             };
             let Ok(Some((facts, _))) = self.active_in(session, world) else {
@@ -836,15 +752,13 @@ impl Page<'_> {
         session: Option<&str>,
         world: i64,
     ) -> Result<Option<(Facts, String)>, Answer> {
-        let call = |method: &str, params: &Value| {
-            cdp::call_in(self.view, session, method, params, cdp::PATIENCE)
-                .map_err(|why| stale(&why))
-        };
+        let call =
+            |method: &str, params: &Value| self.within(cdp::PATIENCE, session, method, params);
         let found = call(EVALUATE, &json!({ "expression": ACTIVE, "contextId": world }))?;
         let Some(object) = text_in(&found, "/result/objectId") else {
             return Ok(None);
         };
-        let said = call(CALL, &calling(&object, &FACTS, &[]))?;
+        let said = call(CALL, &calling(&object, &facts_script(), &[]))?;
         Ok(value_in(&said).map(|value| (facts_read(&value), object)))
     }
     fn frame_session(&self, frame: &str) -> Option<String> {
@@ -853,10 +767,13 @@ impl Page<'_> {
     }
     pub fn isolated(&self, expression: &str) -> Result<Value, Answer> {
         let run = |world: i64| self.call(EVALUATE, &evaluating(expression, world));
-        returned(&run(self.world_in(None)?).or_else(|_| {
+        returned(&run(self.own_world()?).or_else(|_| {
             self.forget_worlds(None);
-            run(self.world_in(None)?)
+            run(self.own_world()?)
         })?)
+    }
+    fn own_world(&self) -> Result<i64, Answer> {
+        self.world_of_frame(None, &self.main_frame()?)
     }
     fn main_frame(&self) -> Result<String, Answer> {
         let known = self.heard().seen().main_frame.clone();
@@ -879,12 +796,12 @@ impl Page<'_> {
         if self.interrupted() {
             return;
         }
-        let Ok(world) = self.world_in(None) else {
+        let Ok(world) = self.own_world() else {
             return;
         };
         let settled = format!("({SETTLED})({}, {})", STILL.as_millis(), SETTLES.as_millis());
         let patience = SETTLES + Duration::from_millis(500);
-        let _ = cdp::call_in(self.view, None, EVALUATE, &evaluating(&settled, world), patience);
+        let _ = self.within(patience, None, EVALUATE, &evaluating(&settled, world));
     }
     fn interrupted(&self) -> bool {
         stop::cancelled(self.since) || crate::quiet::dialog_of(&self.label).is_some()
@@ -973,13 +890,14 @@ impl Page<'_> {
         if !hangs {
             return backend;
         }
-        let holder = "function () { return this.element || this.host || null }";
         self.handle_in_world(session, backend, WORLD)
-            .and_then(|handle| self.led_to(session, &handle, holder))
+            .and_then(|handle| {
+                self.led_to(session, &handle, "return this.element || this.host || null")
+            })
             .unwrap_or(backend)
     }
-    fn led_to(&self, session: Option<&str>, object: &str, function: &str) -> Option<u64> {
-        let asked = json!({ "objectId": object, "functionDeclaration": function });
+    fn led_to(&self, session: Option<&str>, object: &str, body: &str) -> Option<u64> {
+        let asked = json!({ "objectId": object, "functionDeclaration": on_this("", body) });
         let said = self.asked_in(session, CALL, &asked)?;
         self.backend_of(session, &text_in(&said, "/result/objectId")?)
     }
@@ -1260,7 +1178,8 @@ impl Page<'_> {
         self.inside(one, &one_held, &other_held)
     }
     fn inside(&self, on: &Element, object: &str, target: &str) -> bool {
-        self.call_on(on, CALL, &calling(object, &INSIDE, &[json!({ "objectId": target })]))
+        let script = on_this("place", INSIDE);
+        self.call_on(on, CALL, &calling(object, &script, &[json!({ "objectId": target })]))
             .is_ok_and(|said| value_in(&said) != Some(json!(false)))
     }
     pub(crate) fn hover(&self, element: &Element) -> Result<(), Answer> {
@@ -1651,7 +1570,7 @@ impl Page<'_> {
         let started = Instant::now();
         let _ = self.nested_followed();
         let nodes_of = |tree: &Value| list_in(tree, "/nodes").to_vec();
-        let own = self.call("Accessibility.getFullAXTree", &json!({}))?;
+        let own = self.call(AX_TREE, &json!({}))?;
         let mut parts = vec![Part { prefix: String::new(), nodes: nodes_of(&own), owner: None }];
         let away = self.heard().seen().frames();
         let mut whole = away.iter().all(|(_, frame)| frame.parent.is_empty());
@@ -1676,13 +1595,7 @@ impl Page<'_> {
                 Some(one) => (Some(one.session.as_str()), json!({})),
                 None => (None, json!({ "frameId": frame })),
             };
-            let Ok(nodes) = cdp::call_in(
-                self.view,
-                session,
-                "Accessibility.getFullAXTree",
-                &asked,
-                FRAME_PATIENCE,
-            ) else {
+            let Ok(nodes) = self.within(FRAME_PATIENCE, session, AX_TREE, &asked) else {
                 whole = false;
                 continue;
             };
@@ -1735,12 +1648,11 @@ impl Page<'_> {
     fn frame_address(&self, frame: &cdp::Frame) -> Vec<String> {
         const ADDRESSES: &str = "[location.href, ...Array.from(location.ancestorOrigins || [])]";
         let session = Some(frame.session.as_str());
-        self.world_in(session)
-            .ok()
+        self.world_of_frame(session, &frame.id)
             .and_then(|world| {
-                let asked = evaluating(ADDRESSES, world);
-                cdp::call_in(self.view, session, EVALUATE, &asked, FRAME_PATIENCE).ok()
+                self.within(FRAME_PATIENCE, session, EVALUATE, &evaluating(ADDRESSES, world))
             })
+            .ok()
             .and_then(|said| serde_json::from_value(value_in(&said)?).ok())
             .unwrap_or_else(|| vec![frame.url.clone()])
     }
@@ -1774,53 +1686,33 @@ impl Page<'_> {
         let mut seen = HashSet::new();
         for prefix in prefixes {
             let session = self.session_of_part(&prefix);
-            let call = |method: &str, params: &Value| {
-                cdp::call_in(
-                    self.view,
-                    session.as_deref(),
-                    method,
-                    params,
-                    patience_in(session.as_deref()),
-                )
-            };
-            let capture = if prefix_past_budget(&prefix, started) {
-                None
-            } else {
-                self.capture(session.as_deref())
-            };
+            let session = session.as_deref();
+            let secret = |backend, filled| Secret { prefix: prefix.clone(), backend, filled };
+            let in_time = || started.elapsed() <= MOST_ON_FRAMES;
+            let capture = (prefix.is_empty() || in_time()).then(|| self.capture(session)).flatten();
             let Some(capture) = capture else {
-                found.push(Secret { prefix: prefix.clone(), backend: UNREAD, filled: true });
+                found.push(secret(UNREAD, true));
                 continue;
             };
-            seen.extend(
-                nodes_in_capture(&capture).into_iter().map(|backend| (prefix.clone(), backend)),
-            );
-            let fields = fields_in_capture(&capture, None);
-            for (at, backend) in fields.into_iter().enumerate() {
-                let said = (at < MOST_FIELDS_ASKED && started.elapsed() <= MOST_ON_FRAMES)
-                    .then(|| self.handle_in_world(session.as_deref(), backend, SECRETS))
-                    .flatten()
-                    .and_then(|field| call(CALL, &calling(&field, &DESCRIBED, &[])).ok())
-                    .and_then(|value| value_in(&value))
-                    .filter(Value::is_object);
-                let Some(said) = said else {
-                    found.push(Secret { prefix: prefix.clone(), backend, filled: true });
-                    continue;
-                };
-                if secret_as_said(&said) {
-                    found.push(Secret {
-                        prefix: prefix.clone(),
-                        backend,
-                        filled: said.get("filled").and_then(Value::as_bool) != Some(false),
-                    });
+            let nodes = nodes_in_capture(&capture).into_iter();
+            seen.extend(nodes.map(|backend| (prefix.clone(), backend)));
+            for (at, backend) in fields_in_capture(&capture, None).into_iter().enumerate() {
+                let said = (at < MOST_FIELDS_ASKED && in_time())
+                    .then(|| self.described(session, backend, SECRETS))
+                    .flatten();
+                if said.as_ref().is_none_or(secret_as_said) {
+                    found.push(secret(backend, said.is_none_or(|one| one["filled"] != false)));
                 }
             }
-            let _ = call("Runtime.releaseObjectGroup", &json!({ "objectGroup": SECRETS }));
+            let group = json!({ "objectGroup": SECRETS });
+            let patience = patience_in(session);
+            let _ = self.within(patience, session, "Runtime.releaseObjectGroup", &group);
         }
         (found, seen)
     }
     fn secret_regions(&self) -> Result<Vec<usize>, Answer> {
-        let said = self.isolated(&REGIONS_SAID)?;
+        let asked = on_this("", &REGIONS_SAID.replace("REGIONS", REGIONS));
+        let said = self.isolated(&format!("({asked})()"))?;
         let all = said.as_array().ok_or_else(|| {
             failed("the page's fields could not be read, so neither can its words")
         })?;
@@ -2112,17 +2004,13 @@ impl Page<'_> {
             for row in requests.iter_mut().rev().take(BODIES) {
                 let found = heard.seen().request_id(row.seq);
                 if let Some((session, id)) = found {
-                    let session = (!session.is_empty()).then_some(session);
-                    if let Ok(body) = cdp::call_in(
-                        self.view,
-                        session.as_deref(),
-                        "Network.getResponseBody",
-                        &json!({ "requestId": id }),
-                        Duration::from_secs(5),
-                    ) {
-                        row.body =
-                            text_in(&body, "/body").map(|text| engines::cut(text, LONGEST_BODY));
-                    }
+                    let session = Some(session.as_str()).filter(|one| !one.is_empty());
+                    let (patience, asked) = (Duration::from_secs(5), json!({ "requestId": id }));
+                    row.body = self
+                        .within(patience, session, "Network.getResponseBody", &asked)
+                        .ok()
+                        .and_then(|said| text_in(&said, "/body"))
+                        .map(|text| engines::cut(text, LONGEST_BODY));
                 }
             }
         }
@@ -2239,6 +2127,7 @@ fn facts_read(said: &Value) -> Facts {
         _ => Facts { opaque: true, ..Facts::default() },
     }
 }
+const AX_TREE: &str = "Accessibility.getFullAXTree";
 const CALL: &str = "Runtime.callFunctionOn";
 const EVALUATE: &str = "Runtime.evaluate";
 const DESCRIBE: &str = "DOM.describeNode";
@@ -2681,7 +2570,7 @@ mod tests {
         assert!(clipped.contains("input[type=password]"));
         assert!(clipped.contains("removeAttribute('value')"));
         assert!(!clipped.contains("__HIDE__"));
-        assert!(whole_hiding(&[]).contains("unvalued(copy)"));
+        assert!(whole_hiding(&[]).contains("copy.querySelectorAll('input[value]')"));
     }
     #[test]
     fn a_control_by_the_engine_alone_names_what_it_holds() {
