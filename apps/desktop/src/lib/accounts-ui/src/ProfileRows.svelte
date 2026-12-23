@@ -31,6 +31,9 @@
   const user = $derived(account.user)
   const status = $derived(user && stands(user.status, Date.now()) ? (user.status ?? null) : null)
   let source = $state.raw<{ file: Blob } | { camera: true } | null>(null)
+  const closes = (one: typeof source) => () => {
+    if (source === one) source = null
+  }
   let clears = $state<Clears>('today')
   let wrong = $state<string | null>(null)
   let picking = $state.raw<Box | null>(null)
@@ -187,7 +190,7 @@
   {#if wrong}<p class="wrong">{wrong}</p>{/if}
 
   {#if source}
-    <AvatarSheet {source} onclose={() => (source = null)} />
+    <AvatarSheet {source} onclose={closes(source)} />
   {/if}
 
   <EditSheet
