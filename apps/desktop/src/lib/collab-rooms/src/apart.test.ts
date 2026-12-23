@@ -60,11 +60,4 @@ describe('a device and the room that each wrote while apart', () => {
     await apart('ask', NOTE, THEIRS)
     expect(record.held.has(NOTE.path)).toBe(true)
   })
-  test('takes the room&apos;s words for a file that has none here', async () => {
-    for (const rule of ['both', 'newest', 'ask'] as const) {
-      expect(await apart(rule, { ...NOTE, path: '' }, THEIRS)).toBe('take')
-    }
-    expect(wrote).toEqual([])
-    expect(record.clashes).toEqual([])
-  })
 })

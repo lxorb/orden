@@ -12,10 +12,10 @@ import { peersIn, relative } from './peers'
 
 export interface Carrying {
   doc: Y.Doc
-  device: string
+  device?: string
   pending(): boolean
   confirmedSv(): Uint8Array
-  met(update: Uint8Array): Promise<'go' | 'hold'>
+  met(update: Uint8Array, holds: Uint8Array, reads: boolean): Promise<'go' | 'hold'>
   acked(seq: number, sv: Uint8Array): void
   epoch(epoch: number, base: string): void
   live(on: boolean): void
@@ -23,16 +23,19 @@ export interface Carrying {
 class CarryingDoor extends RoomDoor {
   private meeting = false
   private asked: Uint8Array | null = null
+  private answer: Uint8Array | null = null
   private waiting: Uint8Array[] = []
   constructor(
     opening: Opening,
     private readonly carrying: Carrying,
   ) {
-    super(opening, carrying.doc, [ROOM_V2, `${DEVICE_PROTOCOL}${carrying.device}`])
+    const { doc, device } = carrying
+    super(opening, doc, [ROOM_V2, ...(device === undefined ? [] : [`${DEVICE_PROTOCOL}${device}`])])
   }
   protected override greet() {
     this.meeting = this.carrying.pending()
     this.asked = null
+    this.answer = null
     this.waiting = []
     this.greeted = false
     this.settled = false
@@ -74,17 +77,12 @@ class CarryingDoor extends RoomDoor {
       receive(message, this.doc, this.awareness, ROOM)
       return
     }
-    if (sync.kind === 'step1') {
-      this.asked = sync.sv
-      return
-    }
-    if (sync.kind === 'update') {
-      this.waiting.push(sync.update)
-      return
-    }
-    if (this.greeted) return
+    if (sync.kind === 'update') this.waiting.push(sync.update)
+    else if (sync.kind === 'step1') this.asked = sync.sv
+    else this.answer ??= sync.update
+    if (!this.asked || !this.answer || this.greeted) return
     this.greeted = true
-    if ((await this.carrying.met(sync.update)) === 'hold') {
+    if ((await this.carrying.met(this.answer, this.asked, this.reads)) === 'hold') {
       this.socket.stop()
       this.alone()
       return
@@ -92,8 +90,7 @@ class CarryingDoor extends RoomDoor {
     for (const update of this.waiting) Y.applyUpdate(this.doc, update, ROOM)
     this.waiting = []
     this.meeting = false
-    if (this.asked) this.socket.send(syncStep2Of(Y.encodeStateAsUpdate(this.doc, this.asked)))
-    this.asked = null
+    this.socket.send(syncStep2Of(Y.encodeStateAsUpdate(this.doc, this.asked)))
     await this.together()
   }
 }
@@ -110,6 +107,9 @@ export class CarriedRoom extends JoinedRoom {
   }
   get settled(): boolean {
     return this.door.caughtUp
+  }
+  get words(): string {
+    return this.door.doc.getText(TEXT).toJSON()
   }
   get awareness(): Awareness {
     return this.door.awareness

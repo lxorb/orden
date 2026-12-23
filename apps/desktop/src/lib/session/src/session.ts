@@ -12,7 +12,7 @@ import {
 } from '../../platform/src/api'
 import { roomKind } from '../../collab/src/api'
 import type { WorkspaceSpace } from '@orden/contracts'
-import { isRetiredTab, type Lent, type TabKind } from '../../documents/src/api'
+import { isRetiredTab, type Lent, type TabKind, type Unsent } from '../../documents/src/api'
 import { type Along, type Frame, pane } from '../../panes/src/api'
 import { type Panel, PANELS } from './panels'
 import { builtinName, isTabKind, readViewSpec, TAB_KINDS } from '../../tab-kinds/src/api'
@@ -115,9 +115,18 @@ function readFolds(value: unknown): readonly FoldLines[] | null {
   )
   return out.length ? out : null
 }
-const lentIn = (value: unknown): Lent | null =>
-  isRecord(value) && isString(value.id) && isString(value.to) ? { id: value.id, to: value.to } : null
-export function unlent({ lent: _lent, base: _base, ...draft }: Draft): Draft | null {
+function unsentIn(value: unknown): Unsent | undefined {
+  if (!isRecord(value)) return undefined
+  const { read, update, kept } = value
+  if (isString(update) && isString(kept)) return { update, kept }
+  return typeof read === 'string' ? { read } : undefined
+}
+function lentIn(value: unknown): Lent | null {
+  if (!isRecord(value) || !isString(value.id) || !isString(value.to)) return null
+  const unsent = unsentIn(value.unsent)
+  return { id: value.id, to: value.to, ...(unsent ? { unsent } : {}) }
+}
+export function unlent({ lent: _lent, ...draft }: Draft): Draft | null {
   return draft.dirty && draft.doc.trim() ? draft : null
 }
 export function readDraft(value: unknown): Draft | null {
@@ -139,7 +148,7 @@ export function readDraft(value: unknown): Draft | null {
     scroll: isNumber(scroll) ? scroll : 0,
     ...(isNumber(anchor) ? { anchor } : {}),
     ...(shut ? { folds: shut } : {}),
-    ...((path !== null || lent) && dirty === true && typeof base === 'string' ? { base } : {}),
+    ...(path !== null && dirty === true && typeof base === 'string' ? { base } : {}),
     ...(isString(share) ? { share } : {}),
     ...(reading === true ? { reading: true } : {}),
     ...(typeof source === 'boolean' ? { source } : {}),
@@ -357,5 +366,6 @@ const eachTab = (layout: Layout, change: (draft: Draft) => Draft): Layout => ({
 const unbased = ({ base: _base, ...draft }: Draft): Draft => draft
 export const withoutText = (layout: Layout): Layout =>
   eachTab(layout, (draft) => {
-    return (draft.path || draft.lent) && draft.doc ? { ...unbased(draft), doc: '', dirty: false } : draft
+    if (draft.lent) return { ...draft, doc: '', dirty: false, lent: { id: draft.lent.id, to: draft.lent.to } }
+    return draft.path && draft.doc ? { ...unbased(draft), doc: '', dirty: false } : draft
   })

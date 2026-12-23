@@ -7,7 +7,7 @@ import { busy } from '../../ui-kit/src/api'
 import { sha256, whenQuiet, without } from '../../platform/src/api'
 import { demoted as demotedFrom, TOO_LARGE_FOR_A_ROOM } from './demoted'
 import { roomKindOf } from './kind'
-import type { PlaneRoom, Room, Seen, Worn } from '../../collab-rooms/src/api'
+import type { CarriedRoom, LentWords, PlaneRoom, Room, Seen, Worn } from '../../collab-rooms/src/api'
 import { deviceName, ownAccent, personFace, personName } from './who'
 import { type Scheme, theme } from '../../theme/src/api'
 import type { NoteDoc } from '../../documents/src/api'
@@ -33,10 +33,16 @@ type Joined = {
   token: string
   note: NoteDoc
   hash: string | null
-} & ({ kind: 'words'; room: Room } | { kind: 'plane'; room: PlaneRoom })
+} & ({ kind: 'words'; room: Room } | { kind: 'lent'; room: CarriedRoom } | { kind: 'plane'; room: PlaneRoom })
 interface Engine {
   Room: typeof Room
   PlaneRoom: typeof PlaneRoom
+  CarriedRoom: typeof CarriedRoom
+  LentWords: typeof LentWords
+}
+function kindOf(note: NoteDoc) {
+  const kind = roomKindOf(note)
+  return kind === 'words' && note.lent ? 'lent' : kind
 }
 const A_MINUTE = 60_000
 const A_BEAT = 10_000
@@ -51,6 +57,7 @@ class Rooms {
   }
   private engine: Engine | null = null
   private readonly held = new Map<string, Joined>()
+  private readonly lent = new WeakMap<NoteDoc, LentWords>()
   private readonly shut = new Map<string, { noteId: string; token: string }>()
   readonly planes = new Map<string, PlaneSurface>()
   drawn: (() => void) | null = null
@@ -102,7 +109,7 @@ class Rooms {
       if (
         still?.noteId === joined.noteId &&
         joined.token === token &&
-        roomKindOf(still.note) === joined.kind &&
+        kindOf(still.note) === joined.kind &&
         this.ready(still) &&
         !this.answered(joined, still)
       ) {
@@ -122,9 +129,9 @@ class Rooms {
     }
   }
   reach(): Promise<void> {
-    return roomsCode().then(({ Room, PlaneRoom }) => {
+    return roomsCode().then(({ Room, PlaneRoom, CarriedRoom, LentWords }) => {
       if (this.engine) return
-      this.engine = { Room, PlaneRoom }
+      this.engine = { Room, PlaneRoom, CarriedRoom, LentWords }
       this.follow(this.open)
     })
   }
@@ -146,7 +153,7 @@ class Rooms {
     const shared = documentOf(view)
     if (!shared) return
     for (const joined of this.held.values()) {
-      if (joined.note.live !== shared || joined.kind !== 'words') continue
+      if (joined.note.live !== shared || joined.kind === 'plane') continue
       const at = view.state.selection.main
       joined.room.moved(at.anchor, at.head)
     }
@@ -181,7 +188,7 @@ class Rooms {
     })
   }
   private ready(open: Open): boolean {
-    return roomKindOf(open.note) === 'words' || this.planes.has(open.key)
+    return kindOf(open.note) !== 'plane' || this.planes.has(open.key)
   }
   private answered(joined: Joined, still: Open): boolean {
     return joined.kind === 'words' && joined.room.waiting && still.hash !== joined.hash
@@ -197,6 +204,15 @@ class Rooms {
     this.held.delete(key)
     this.heard(key, 0)
     return true
+  }
+  private lentWords({ key, note }: Open, engine: Engine): LentWords {
+    const held = this.lent.get(note)
+    if (held) return held
+    const landed = () => note.landedAt(note.revision)
+    const lent = new engine.LentWords(note.live, note.unsent(), { landed, again: () => this.rebuild(key) })
+    note.unsent = () => lent.unsent()
+    this.lent.set(note, lent)
+    return lent
   }
   private join(key: string, open: Open, token: string) {
     const engine = this.engine
@@ -224,10 +240,7 @@ class Rooms {
     const demoted = () => {
       void demotedFrom(
         open.note,
-        () => {
-          this.letGo(key)
-          open.note.unjoined = null
-        },
+        () => this.letGo(key),
         () => this.follow(this.open),
       )
     }
@@ -245,7 +258,7 @@ class Rooms {
       demoted,
       holds,
     }
-    const kind = roomKindOf(open.note)
+    const kind = kindOf(open.note)
     const surface = this.planes.get(key)
     if (kind === 'plane' && surface) {
       this.held.set(key, {
@@ -258,14 +271,22 @@ class Rooms {
       })
       return
     }
+    if (kind === 'lent') {
+      const lent = this.lentWords(open, engine)
+      this.held.set(key, {
+        room: new engine.CarriedRoom({ ...shape, holds: () => lent.joined, note: open.note.live, carrying: lent }),
+        noteId: open.noteId,
+        token,
+        note: open.note,
+        hash: open.hash,
+        kind,
+      })
+      return
+    }
     const room = new engine.Room({
       ...shape,
       note: open.note.live,
       hash: open.hash,
-      opened: open.note.unjoined,
-      agreed: (words) => {
-        if (open.note.lent) open.note.unjoined = words === null ? null : (open.note.unjoined ?? words)
-      },
       digest: sha256,
       apart: async (theirs) => {
         const [{ apart }, { modes }] = await Promise.all([

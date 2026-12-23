@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { emptyCanvas } from '@orden/markdown/canvas'
-import { isEdit, receive, syncUpdate, TEXT } from '@orden/rooms'
-import { NOW_READS } from '@orden/sync-core'
+import { isEdit, readingFrame, receive, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
+import { ackFrame, NOW_READS } from '@orden/sync-core'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import type { PlaneSurface } from '@orden/markdown/plane'
@@ -91,6 +91,7 @@ const { inRooms, rooms } = await import('./rooms.svelte')
 const { record } = await import('../../sync-mirror/src/api')
 const { NoteDoc } = await import('../../documents/src/api')
 type Doc = InstanceType<typeof NoteDoc>
+type Unsent = ReturnType<Doc['unsent']>
 type Socket = InstanceType<typeof sockets.FakeSocket>
 class Server {
   readonly doc = new Y.Doc()
@@ -152,6 +153,18 @@ async function digestOf(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
+function meets(socket: Socket, server: Server) {
+  socket.arrive()
+  socket.wire.heard(syncStep1(server.doc))
+  carry(socket, server)
+}
+async function joined(server: Server): Promise<Socket> {
+  const socket = latest()
+  meets(socket, server)
+  await until(() => rooms.carries(socket.noteId), 'the room to catch up')
+  carry(socket, server)
+  return socket
+}
 async function following(note: Doc, server: Server, held = words(note)) {
   const hash = await digestOf(held)
   rooms.follow([{ key: note.key, noteId: 'note-1', note, hash, version: 1 }])
@@ -172,25 +185,81 @@ beforeEach(() => {
   session.rechecked = 0
   session.listed = 0
 })
-describe('a note shared alone, typed in before its room has answered', () => {
+describe('a note shared alone', () => {
+  function shared(text: string, unsent?: Unsent): Doc {
+    const lent = { id: 'note-1', to: 'ada', unsent }
+    const note = new NoteDoc(
+      { kind: 'note', path: null, name: 'one', text, dirty: unsent !== undefined, lent },
+      () => undefined,
+    )
+    rooms.follow(inRooms([{ key: note.key, path: '', note }], null))
+    return note
+  }
+  const typed = (note: Doc, insert: string) => note.live.edit([{ from: 0, to: 0, insert }])
+  const stored = (server: Server, socket: Socket) => socket.wire.heard(ackFrame(1, Y.encodeStateVector(server.doc)))
+  function restarted(note: Doc): Doc {
+    const [kept, unsent] = [words(note), JSON.parse(JSON.stringify(note.unsent())) as Unsent]
+    rooms.clear()
+    return shared(kept, unsent)
+  }
   test.each([
     ['nobody else wrote', '# One\n', 'typed # One\n'],
     ['somebody else wrote since it was read', '# One\ntheirs\n', 'typed # One\ntheirs\n'],
-  ])('keeps what was typed when %s', async (_when, held, kept) => {
-    const lent = { id: 'note-1', to: 'ada' }
-    const start = { kind: 'note', path: null, name: 'one', text: '# One\n', dirty: false, lent } as const
-    const note = new NoteDoc(start, () => undefined)
+  ])('keeps what was typed before its room answered when %s', async (_when, held, kept) => {
+    const note = shared('# One\n')
     const server = new Server(held)
-    rooms.follow(inRooms([{ key: note.key, path: '', note }], null))
-    note.live.edit([{ from: 0, to: 0, insert: 'typed ' }])
-    const socket = latest()
-    socket.arrive()
-    carry(socket, server)
-    await until(() => rooms.carries('note-1'), 'the room to catch up')
-    carry(socket, server)
+    typed(note, 'typed ')
+    await joined(server)
     expect(words(note)).toBe(kept)
     expect(server.file).toBe(kept)
-    expect(note.unjoined).toBeNull()
+  })
+  test('holds words as unsent until the server has stored them, and sends them once after a restart', async () => {
+    const note = shared('# One\n')
+    const server = new Server('# One\n')
+    const socket = await joined(server)
+    typed(note, 'taken ')
+    carry(socket, server)
+    expect(note.dirty).toBe(true)
+    stored(server, socket)
+    expect(note.dirty).toBe(false)
+    typed(note, 'lost ')
+    socket.take()
+    server.elsewhere(server.file.length, 'theirs\n', socket)
+    stored(server, socket)
+    expect(note.dirty).toBe(true)
+    const back = restarted(note)
+    server.doc.getText(TEXT).delete(server.file.indexOf('# '), 2)
+    stored(server, await joined(server))
+    expect(words(back)).toBe('lost taken One\ntheirs\n')
+    expect(server.file).toBe(words(back))
+    expect(back.dirty).toBe(false)
+  })
+  test('puts unsent words once into a document the server began anew', async () => {
+    const note = shared('# One\ngone\n')
+    const first = new Server('# One\ngone\n')
+    const socket = await joined(first)
+    typed(note, 'mine ')
+    socket.take()
+    const back = restarted(note)
+    const anew = new Server('# One\ntheirs\n')
+    const refused = latest()
+    meets(refused, anew)
+    await until(() => latest() !== refused, 'the room to be joined with a new document')
+    await joined(anew)
+    expect(words(back)).toBe('mine # One\ntheirs\n')
+    expect(anew.file).toBe(words(back))
+  })
+  test('shows a reader the words of the room, not its own that nobody took', async () => {
+    const note = shared('refused # One\n', { read: '# One\n' })
+    const server = new Server('# One\n')
+    const socket = latest()
+    socket.arrive()
+    socket.wire.heard(readingFrame())
+    socket.wire.heard(syncStep1(server.doc))
+    carry(socket, server)
+    await until(() => rooms.carries('note-1'), 'the room to catch up')
+    expect(words(note)).toBe('# One\n')
+    expect(note.dirty).toBe(false)
   })
 })
 describe('a writer made a reader while the note is open in its room', () => {
@@ -671,12 +740,8 @@ describe('a file shared on its own', () => {
     const note = sharedNote('# One\n')
     const server = new Server('# One\n')
     rooms.follow(inRooms(tabs(note), null))
-    const socket = latest()
+    const socket = await joined(server)
     expect(socket.noteId).toBe(ID)
-    socket.arrive()
-    carry(socket, server)
-    await until(() => rooms.carries(ID), 'the room to catch up')
-    carry(socket, server)
     note.live.replace('# One\nfrom the one person\n')
     note.flush()
     carry(socket, server)
@@ -686,10 +751,7 @@ describe('a file shared on its own', () => {
     const note = sharedNote('# One\n')
     const server = new Server('# One\n')
     rooms.follow(inRooms(tabs(note), tracked))
-    const socket = latest()
-    socket.arrive()
-    carry(socket, server)
-    await until(() => rooms.carries(ID), 'the room to catch up')
+    const socket = await joined(server)
     rooms.follow(inRooms(tabs(note), null))
     rooms.follow(inRooms(tabs(note), tracked))
     expect(sockets.opened).toHaveLength(1)

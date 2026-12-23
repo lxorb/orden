@@ -19,9 +19,11 @@ export function inEditorCount(before: string, edits: readonly Edit[]): { words: 
   const one = oneEdit(before, unixLines(applied(before, edits)))
   return { words: before, edits: one ? [one] : [] }
 }
+export type Unsent = { read: string } | { update: string; kept: string }
 export interface Lent {
   id: string
   to: string
+  unsent?: Unsent | undefined
 }
 export interface DocumentStart {
   kind: TabKind
@@ -30,7 +32,6 @@ export interface DocumentStart {
   text: string
   dirty: boolean
   lent?: Lent | null | undefined
-  base?: string | undefined
   home?: string | null
   waits?: Waits | null
   seenIn?: RootId | null | undefined
@@ -55,7 +56,7 @@ export class NoteDoc {
   get shared(): string | null {
     return this.lent?.id ?? null
   }
-  unjoined: string | null
+  unsent: () => Unsent
   readonly live: SharedDoc
   private words = $state('')
   private behind = false
@@ -92,7 +93,8 @@ export class NoteDoc {
     this.landed = start.dirty ? null : 0
     this.own = start.dirty
     this.words = unixLines(start.text)
-    this.unjoined = this.shared === null ? null : start.dirty ? (start.base ?? null) : this.words
+    const unsent = start.lent?.unsent ?? { read: this.words }
+    this.unsent = () => unsent
     this.before = start.path !== null && !start.dirty && this.waits === null ? start.text : null
     this.onDisk = this.before === null ? null : this.words
     this.live = new SharedDoc(start.text)
@@ -225,14 +227,10 @@ export class NoteDoc {
       this.takingIn = false
     }
   }
-  unlent() {
-    this.lent = null
-    this.unjoined = null
-  }
   adopt(note: { path: string; name: string; text: string }) {
     const text = unixLines(note.text)
     this.path = note.path
-    this.unlent()
+    this.lent = null
     this.name = note.name
     this.before = note.text
     this.onDisk = text

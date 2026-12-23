@@ -22,7 +22,6 @@ export interface Opening {
   token: string
   who: Who
   caughtUp: () => Promise<void> | void
-  inTouch: (now: boolean) => void
   present: () => void
   gone: () => void
   refused: (said: string) => void
@@ -36,7 +35,7 @@ export class RoomDoor {
   protected settled = false
   protected greeted = false
   private answered = false
-  private reads = false
+  protected reads = false
   private saying = new Map<string, () => unknown>()
   private timer: ReturnType<typeof setTimeout> | null = null
   constructor(
@@ -54,10 +53,7 @@ export class RoomDoor {
       {
         opened: () => this.greet(),
         heard: (message) => this.came(message),
-        closed: (code, said) => {
-          this.opening.inTouch(false)
-          this.went(code, said)
-        },
+        closed: (code, said) => this.went(code, said),
       },
       offers,
     )
@@ -169,11 +165,7 @@ export class RoomDoor {
   protected async hear(message: Uint8Array) {
     const answer = receive(message, this.doc, this.awareness, ROOM)
     if (answer) this.socket.send(answer)
-    if (!isCatchUp(message)) return
-    if (this.greeted) {
-      this.opening.inTouch(true)
-      return
-    }
+    if (this.greeted || !isCatchUp(message)) return
     this.greeted = true
     await this.together()
   }

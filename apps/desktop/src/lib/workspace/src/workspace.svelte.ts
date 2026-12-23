@@ -313,6 +313,10 @@ function papers() {
 }
 const unfetched = () => undefined
 const here = ({ lent }: { lent?: Lent | null | undefined }) => !lent || account.ownerNow(lent.to) === account.who
+const lentDraft = ({ kind, dirty, live, unsent }: NoteDoc, { id, to }: Lent) => ({
+  doc: live.roomWords.toString(),
+  lent: { id, to, ...(dirty && kind === 'note' ? { unsent: unsent() } : {}) },
+})
 const readOnly = (tab: Tab) => tab.note.reads && tab.path === null && tab.note.shared === null
 function worthReopening(tab: Tab): boolean {
   return !tab.inPrivate && !tab.nowhere && !readOnly(tab) && (!isDraft(tab.note) || hasWords(tab.note))
@@ -1027,7 +1031,6 @@ class Workspace {
                 dirty: draft.dirty,
                 home: draft.space ?? null,
                 lent: draft.lent,
-                base: draft.base,
               })
         if (draft.dirty && draft.path && !open.read && holdsWords(draft.kind)) {
           const back = note
@@ -1303,9 +1306,7 @@ class Workspace {
       ...(tab.path === null && tab.apart !== null ? { apart: tab.apart } : {}),
       ...(tab.path === null && tab.behind !== null ? { behind: tab.behind } : {}),
       ...(tab.path === null && tab.note.home !== null ? { space: tab.note.home } : {}),
-      ...(tab.path === null && tab.note.lent !== null
-        ? { lent: tab.note.lent, ...(tab.dirty && tab.note.unjoined !== null ? { base: tab.note.unjoined } : {}) }
-        : {}),
+      ...(tab.path === null && tab.note.lent !== null ? lentDraft(tab.note, tab.note.lent) : {}),
       ...(tab.essential !== null ? { essential: tab.essential } : {}),
       ...(tab.note.seenIn !== null ? { seenIn: tab.note.seenIn } : {}),
     }

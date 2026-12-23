@@ -7,7 +7,6 @@ export interface Apart {
   version: number
 }
 export async function apart(rule: ConflictRule, note: Apart, theirs: string): Promise<Settling> {
-  if (!note.path) return 'take'
   if (rule === 'newest') return 'take'
   if (rule === 'ask') {
     record.clash({

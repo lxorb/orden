@@ -7,6 +7,7 @@ export {
   opening,
   Tab,
   type TabKind,
+  type Unsent,
   UNTITLED,
   unixLines,
 } from './documents.svelte'
