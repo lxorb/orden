@@ -245,7 +245,7 @@ describe('what an agent says in a chat', () => {
     const offers: unknown[] = []
     store.offers((offer) => offers.push(offer))
     await call('draft_message', { chat: thesis, text: 'Same here', reply_to: parent })
-    expect(offers).toEqual([{ chat: thesis, parent, text: 'Same here' }])
+    expect(offers).toEqual([{ chat: thesis, parent }])
     expect(store.draft(`${thesis}/${parent}`)).toBe('Same here')
   })
   test('reacts, and takes a reaction back', async () => {

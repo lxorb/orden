@@ -200,12 +200,10 @@
     {:else}
       {#if editing}
         <EditInPlace
-          text={message.body}
-          onsend={(words: string) => {
-            page.edit(message, words)
-            page.editing = null
-          }}
-          oncancel={() => (page.editing = null)}
+          text={page.editedWords(message)}
+          onkeep={(words: string) => page.keepEdited(message, words)}
+          onsend={(words: string) => page.edit(message, words)}
+          oncancel={() => page.stopEditing(message)}
         />
       {:else if message.body}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

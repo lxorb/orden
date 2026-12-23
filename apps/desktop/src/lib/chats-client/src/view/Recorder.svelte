@@ -1,18 +1,22 @@
 <script lang="ts">
-  import { fileNameOf } from '@orden/chats/file-name'
+  import type { FileRef } from '@orden/chats'
+  import { ulid } from '@orden/chats/ids'
   import { host } from './host'
   import { elapsed } from '../../../platform/src/api'
-  import type { FileRef } from '@orden/chats'
   import { MOST_VOICE_SECONDS } from '@orden/chats/limits'
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { message as errorWords } from '../../../ui-kit/src/api'
   import type { VoiceRecording } from '@orden/contracts'
   import { recordVoice } from '../voice'
   import { Glyph } from '../../../chat-kit/src/api'
+  import type { Draft } from '../shapes'
+  import { hold } from './attachments.svelte'
   import { sound } from './prepare'
-  import { put } from './attachments.svelte'
+  import { store } from './source.svelte'
 
-  const { onsend, ondone }: { onsend: (file: FileRef) => void; ondone: () => void } = $props()
+  const { draft, onsend, ondone }: { draft: string; onsend: (voice: Partial<Draft>) => void; ondone: () => void } =
+    $props()
+  const at = { who: store().accountId, draft: untrack(() => draft) }
   let recording: VoiceRecording | null = null
   let started = $state(0)
   let now = $state(0)
@@ -46,27 +50,25 @@
       gone = true
       window.removeEventListener('keydown', keys, true)
       clearInterval(ticking)
-      void recording?.stop()
+      if (recording) void keep(recording, null).catch(() => undefined)
     }
   })
+  async function keep(one: VoiceRecording, message: string | null): Promise<FileRef> {
+    const { bytes, seconds } = await one.stop()
+    const type = `audio/${one.extension === 'm4a' ? 'mp4' : one.extension}`
+    const heard = await sound(bytes).catch(() => ({}))
+    const voice = { blob: new Blob([bytes], { type }), name: `voice.${one.extension}`, type, seconds, ...heard }
+    return hold(voice, { ...at, message })
+  }
   export async function send(): Promise<void> {
     const one = recording
     if (!one || sending) return
     sending = true
     recording = null
     try {
-      const { bytes, seconds } = await one.stop()
-      const heard = await sound(bytes).catch(() => ({ seconds, wave: undefined }))
-      const type = `audio/${one.extension === 'm4a' ? 'mp4' : one.extension}`
-      const hash = await put(new Blob([bytes], { type }))
-      onsend({
-        hash,
-        name: fileNameOf(`voice.${one.extension}`),
-        size: bytes.byteLength,
-        type,
-        seconds: heard.seconds ?? seconds,
-        ...(heard.wave ? { wave: heard.wave } : {}),
-      })
+      const message = ulid(Date.now(), Math.random)
+      const files = [await keep(one, message)]
+      onsend({ message, files, ...(at.who ? { account: at.who } : {}) })
     } catch (error) {
       refused = errorWords(error, 'Record')
       return

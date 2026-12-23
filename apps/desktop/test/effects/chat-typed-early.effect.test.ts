@@ -15,21 +15,28 @@ const { FixtureChats } = await import('../../src/lib/chats-client/src/view/fixtu
 const { useStore } = await import('../../src/lib/chats-client/src/view/source.svelte')
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const ChatTab = (await import('../../src/lib/chats-client/src/view/ChatTab.svelte')).default
+const { menu } = await import('../../src/lib/ui-kit/src/api')
 let drawn: ReturnType<typeof mount> | undefined
 let target: HTMLElement
+let chats: InstanceType<typeof FixtureChats>
+let chat: string
 beforeEach(() => {
-  const chats = new FixtureChats('user:me')
-  chats.add('General', [{ who: 'user:me', role: 'owner' }] as never)
+  chats = new FixtureChats('user:me')
+  chat = chats.add('General', [{ who: 'user:me', role: 'owner' }] as never)
   useStore(chats)
   workspace.changeSpaces(() => [{ id: 'team', name: 'Team', root: '/spaces/Team' }])
   workspace.activeSpaceId = 'team'
+  open()
+})
+function open() {
+  if (drawn) void unmount(drawn)
   target = document.body.appendChild(document.createElement('div'))
   drawn = mount(ChatTab, {
     target,
     props: { tab: { path: '/spaces/Team/General.chat', note: { shared: null, text: '' } } as never },
   })
   flushSync()
-})
+}
 afterEach(() => {
   if (drawn) void unmount(drawn)
   drawn = undefined
@@ -42,10 +49,13 @@ function typed(words: string): HTMLElement {
   early.dispatchEvent(new Event('input', { bubbles: true }))
   return early
 }
-const editorText = () => {
+const editor = () => {
   const field = target.querySelector<HTMLElement>('.composer .cm-editor')
-  return field ? (EditorView.findFromDOM(field)?.state.doc.toString() ?? null) : null
+  return field ? EditorView.findFromDOM(field) : null
 }
+const editorText = () => editor()?.state.doc.toString() ?? null
+const write = (words: string) =>
+  editor()?.dispatch({ changes: { from: 0, to: editor()?.state.doc.length ?? 0, insert: words } })
 test('a message typed and sent before the composer’s editor has loaded is sent', async () => {
   typed('On my way').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
   await vi.waitFor(() =>
@@ -59,4 +69,50 @@ test('words typed before the composer’s editor has loaded carry into it', asyn
   typed('Half a thought')
   await vi.waitFor(() => expect(editorText()).toBe('Half a thought'))
   expect(target.querySelector('.composer .first')).toBeNull()
+})
+async function rewriteScheduled() {
+  const waiting = await vi.waitFor(() => {
+    const found = target.querySelector<HTMLElement>('.composer .waiting')
+    if (!found) throw new Error('nothing scheduled is shown')
+    return found
+  })
+  waiting.click()
+  const scheduled = menu.items[0] as { more: () => Promise<{ run: () => void }[]> }
+  const [edit] = await scheduled.more()
+  edit?.run()
+  flushSync()
+}
+async function editSent(): Promise<HTMLTextAreaElement> {
+  const up = new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true })
+  editor()?.contentDOM.dispatchEvent(up)
+  return vi.waitFor(() => {
+    const field = target.querySelector<HTMLTextAreaElement>('.message textarea')
+    if (!field) throw new Error('the message is not being edited')
+    return field
+  })
+}
+test('the draft, a scheduled message and a sent one each keep the words written for them until they are sent or cancelled', async () => {
+  await chats.post(chat, { body: 'Sent' })
+  await chats.schedule(chat, { body: 'Later' }, Date.now() + 3_600_000)
+  open()
+  await vi.waitFor(() => expect(editorText()).toBe(''))
+  const sent = await editSent()
+  sent.value = 'Sent, and more'
+  sent.dispatchEvent(new Event('input', { bubbles: true }))
+  write('Half a thought')
+  await rewriteScheduled()
+  expect(editorText()).toBe('Later')
+  write('Much later')
+  chats.offer(chat, '[[Plan]]')
+  expect(editorText()).toBe('Much later')
+  open()
+  await vi.waitFor(() => expect(editorText()).toBe('Half a thought\n\n[[Plan]]'))
+  chats.offer(chat, '[[Budget]]')
+  expect(editorText()).toBe('Half a thought\n\n[[Plan]]\n\n[[Budget]]')
+  await rewriteScheduled()
+  expect(editorText()).toBe('Much later')
+  target.querySelector<HTMLElement>('.composer .aside button')?.click()
+  expect(editorText()).toBe('Half a thought\n\n[[Plan]]\n\n[[Budget]]')
+  write('')
+  expect((await editSent()).value).toBe('Sent, and more')
 })

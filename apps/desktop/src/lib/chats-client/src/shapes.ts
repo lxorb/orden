@@ -48,11 +48,14 @@ export interface Draft {
   account?: string
   kept?: boolean
 }
-export interface LateDraft {
-  as: string | null
-  emptied: boolean
-}
 export const draftKeyOf = (chat: string, parent?: string): string => (parent ? `${chat}/${parent}` : chat)
+export const editKeyOf = (chat: string, message: string): string => `${chat}/edit/${message}`
+export function joined(before: string, text: string): string {
+  if (!before) return text
+  return before === text || before.endsWith(`\n\n${text}`) ? before : `${before}\n\n${text}`
+}
+export const postedIn = (event: Event): string | null =>
+  event.kind === 'post' ? event.message : event.kind === 'schedule' ? event.post.message : null
 export class OtherAccount extends Error {
   constructor() {
     super('written as another account')
@@ -76,7 +79,6 @@ export interface HistoryAsk {
 export interface Offer {
   chat: string
   parent?: string
-  text: string
   note?: string
 }
 export interface Hit {
@@ -149,7 +151,7 @@ export interface Chats {
   linking(names: readonly string[]): Promise<Hit[]>
   history(chat: string, ask: HistoryAsk): Promise<Message[]>
   draft(chat: string): string
-  keepDraft(chat: string, text: string, late?: LateDraft): void
+  keepDraft(chat: string, text: string): void
   offer(chat: string, text: string, more?: { parent?: string; note?: string }): void
   offers(listener: (offer: Offer) => void): () => void
   takeOffer(chat: string, parent?: string): Offer | null

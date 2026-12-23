@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { FileRef, Member, Poll } from '@orden/chats'
+  import type { Member, Poll } from '@orden/chats'
   import { ASK_EVERYONE_PAST } from '@orden/chats/limits'
   import type * as Kit from '@orden/editor'
   import CalendarClock from 'lucide/dist/esm/icons/calendar-clock.mjs'
@@ -15,20 +15,11 @@
   import { DIVIDER, Lit, longPress, menu, type MenuEntry, held, Unloaded } from '../../../ui-kit/src/api'
   import { Avatar } from '../../../faces/src/api'
   import { Attachments } from './attachments.svelte'
-  import { draftKeyOf, type Scheduled } from '../shapes'
+  import { type Draft, draftKeyOf, editKeyOf, type Scheduled } from '../shapes'
   import { firstLine } from './body'
   import { host as chatsHost } from './host'
   import type { ChatPage } from './chat.svelte'
-  import {
-    asFile,
-    enterDoes,
-    LateDrafts,
-    mentionAt,
-    mentionChoices,
-    mentionText,
-    ordenAsked,
-    type Special,
-  } from './compose'
+  import { asFile, enterDoes, mentionAt, mentionChoices, mentionText, ordenAsked, type Special } from './compose'
   import { Glyph } from '../../../chat-kit/src/api'
   import MentionMenu from './MentionMenu.svelte'
   import NoteReach from './NoteReach.svelte'
@@ -36,6 +27,7 @@
   import Recorder from './Recorder.svelte'
   import { store } from './source.svelte'
   import { tip } from './tips.svelte'
+  import { fileUrl } from './urls.svelte'
   import { laterChoices, tomorrowMorning } from './when'
 
   const {
@@ -58,7 +50,8 @@
     onpoll?: (send: (poll: Poll) => void) => void
   } = $props()
   const draftKey = $derived(draftKeyOf(page.id, parent))
-  const late = new LateDrafts(() => store().accountId)
+  let rewriting = $state.raw<Scheduled | null>(null)
+  const place = $derived(rewriting ? editKeyOf(page.id, rewriting.post.message) : draftKey)
   let host = $state<HTMLDivElement>()
   let editor = $state<Kit.EditorView | null>(null)
   let kit = $state.raw<typeof Kit | null>(null)
@@ -69,25 +62,26 @@
   let recording = $state(false)
   let alsoToChat = $state(false)
   let mention = $state.raw<{ from: number; query: string } | null>(null)
-  const attachments = new Attachments()
+  const attachments = new Attachments(() => draftKey)
   let offered: string | null = null
   let dropped = $state<string | null>(null)
-  let rewriting = $state.raw<{ held: Scheduled; before: string } | null>(null)
   function linkedNote(words: string): string | null {
     const target = /\[\[([^\]|#^]+)/.exec(words)?.[1]?.trim()
     const root = chatsHost().rootHolding(path)
     const found = target ? chatsHost().linkTarget(path, target) : null
     return found && root ? insideSpace(root, found) : null
   }
-  function keepLate(words: string) {
-    store().keepDraft(draftKey, words, late.late)
-  }
-  const keep = afterQuiet(() => {
-    if (!editor) return
-    const words = editor.state.doc.toString()
+  const lookForNote = afterQuiet(() => {
+    const words = text()
     dropped = linkedNote(words) ?? (words.trim() ? offered : null)
-    keepLate(words)
   }, 600)
+  const kept = () => store().draft(place) || (rewriting?.post.body ?? '')
+  function written(words: string) {
+    empty = !words
+    if (words) page.view.typed(parent)
+    store().keepDraft(place, words === rewriting?.post.body ? '' : words)
+    lookForNote()
+  }
   const aside = $derived(parent ? null : page.aside)
   const choices = $derived(mention ? mentionChoices(mention.query, page.members, page.me, mention.from === 0) : [])
   const lit = new Lit(
@@ -100,7 +94,7 @@
   onMount(() => {
     let gone = false
     let stop: (() => void) | undefined
-    firstWords = store().draft(untrack(() => draftKey))
+    firstWords = untrack(kept)
     empty = !firstWords
     void import('@orden/editor').then((loaded) => {
       if (gone || !host) return
@@ -109,33 +103,21 @@
     })
     return () => {
       gone = true
-      keep.cancel()
-      if (stop) stop()
-      else keepLate(text())
-      attachments.clear()
+      lookForNote.cancel()
+      stop?.()
     }
   })
-  function early() {
-    if (editor) return
-    empty = !(first?.textContent ?? firstWords)
-    if (!empty) page.view.typed(parent)
-  }
   function start({ createEditor, modeEffects }: typeof Kit, into: HTMLDivElement): () => void {
     const notes = chatsHost().noteIndex(path)
     const openNote = chatsHost().noteOpener(path)
     const writeLink = chatsHost().writeLink()
     const keys = chatsHost().editorKeys()
     const held = !!first && document.activeElement === first
-    const doc = firstWords.replace(/\n$/, '')
+    const doc = kept()
     const made = createEditor({
       parent: into,
       doc,
-      onChange: (doc) => {
-        empty = doc.length === 0
-        if (doc.length) page.view.typed(parent)
-        late.changed(doc.length === 0)
-        keep()
-      },
+      onChange: (doc) => written(doc.toString()),
       onSelection: (one) => {
         const caret = one.state.selection.main.head
         const found = mentionAt(one.state.sliceDoc(Math.max(0, caret - 64), caret), Math.min(64, caret))
@@ -167,12 +149,11 @@
     const unoffer = store().offers((offer) => {
       if (offer.chat !== page.id || offer.parent !== parent) return
       take(store().takeOffer(page.id, parent))
-      setText(offer.text)
+      setText(kept())
       focus()
     })
     return () => {
       unoffer()
-      keepLate(made.state.doc.toString())
       made.destroy()
     }
   }
@@ -187,25 +168,22 @@
     return editor ? editor.state.doc.toString() : firstWords.replace(/\n$/, '')
   }
   function setText(words: string) {
-    if (!editor) {
-      firstWords = words
-      early()
+    if (editor) {
+      editor.dispatch({
+        changes: { from: 0, to: editor.state.doc.length, insert: words },
+        selection: { anchor: words.length },
+      })
       return
     }
-    const view = editor
-    late.setting(() =>
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: words },
-        selection: { anchor: words.length },
-      }),
-    )
+    firstWords = words
+    written(words)
   }
   export function focus(): void {
     focusing = !editor
     ;(editor ?? first)?.focus()
   }
   export function addFiles(files: readonly File[]): void {
-    attachments.add(files)
+    void attachments.add(files)
     focus()
   }
   export function addNotes(paths: readonly string[]): void {
@@ -222,27 +200,23 @@
   async function send() {
     let words = text()
     if (rewriting) {
-      const { held, before } = rewriting
+      const held = rewriting
       if (!words.trim() && !held.post.files?.length && !held.post.poll) return
       page.reschedule(held.post, words, held.sendAt)
-      waiting = waiting.map((one) => (one.id === held.id ? { ...one, post: { ...one.post, body: words } } : one))
-      rewriting = null
-      setText(before)
-      setTimeout(() => void lookWaiting(), 300)
+      changed(held, { post: { ...held.post, body: words } })
       return
     }
     if (!attachments.ready) return
-    if (!words.trim() && !attachments.refs.length) return
+    if (!words.trim() && !attachments.list.length) return
     const long = asFile(words, 'Text')
     if (long) {
-      if (!(await attachments.took(long))) return
+      if (!(await attachments.add([long]))) return
       setText('')
       words = ''
     }
     const question = __AI__ ? ordenAsked(words) : null
-    if (question !== null && !attachments.refs.length) {
+    if (question !== null && !attachments.list.length) {
       setText('')
-      store().keepDraft(draftKey, '')
       await chatsHost().askOrden?.(page.id, question, parent)
       return
     }
@@ -258,16 +232,15 @@
       })
       if (said !== 'send') return
     }
-    page.post(words, { ...(parent ? { parent, alsoToChat } : {}), files: attachments.refs })
+    page.post(words, { ...(parent ? { parent, alsoToChat } : {}), ...attachments.send() })
     offered = null
     dropped = null
-    attachments.clear()
     setText('')
-    store().keepDraft(draftKey, '')
     alsoToChat = false
   }
-  function sendFile(file: FileRef) {
-    page.post('', { ...(parent ? { parent } : {}), files: [file] })
+  function seat(into: HTMLElement) {
+    const made = untrack(() => editor)
+    if (made) into.append(made.dom)
   }
   function pick(choice: Member | Special) {
     if (!editor || !mention) return
@@ -361,10 +334,10 @@
     if (!files.length && !long) return
     event.preventDefault()
     event.stopPropagation()
-    attachments.add(long ? [long] : files)
+    void attachments.add(long ? [long] : files)
   }
   const schedulable = () =>
-    !parent && !aside && !rewriting && attachments.ready && (!!text().trim() || attachments.refs.length > 0)
+    !parent && !aside && !rewriting && attachments.ready && (!!text().trim() || attachments.list.length > 0)
   function attach(event: MouseEvent) {
     menu.show(event, [
       {
@@ -398,10 +371,8 @@
   }
   function scheduleAt(when: number) {
     if (!schedulable()) return
-    page.schedule(text(), when, attachments.refs)
-    attachments.clear()
+    page.schedule(text(), when, attachments.send())
     setText('')
-    store().keepDraft(draftKey, '')
     setTimeout(() => void lookWaiting(), 300)
   }
   function later(event: MouseEvent) {
@@ -416,26 +387,24 @@
         .catch(() => [])
   }
   onMount(() => void lookWaiting())
-  function rewrite(held: Scheduled) {
-    rewriting = { held, before: rewriting?.before ?? text() }
-    setText(held.post.body)
-    focus()
+  function turnTo(held: Scheduled | null) {
+    rewriting = held
+    setText(kept())
   }
   function stopRewriting() {
-    const before = rewriting?.before ?? ''
-    rewriting = null
-    setText(before)
+    store().keepDraft(place, '')
+    turnTo(null)
   }
   function changed(held: Scheduled, change: Partial<Scheduled> | null) {
     waiting = change
       ? waiting.map((one) => (one.id === held.id ? { ...one, ...change } : one)).sort((a, b) => a.sendAt - b.sendAt)
       : waiting.filter((one) => one.id !== held.id)
-    if (rewriting?.held.id === held.id) stopRewriting()
+    if (rewriting?.id === held.id) stopRewriting()
     setTimeout(() => void lookWaiting(), 300)
   }
   function heldRows(held: Scheduled): MenuEntry[] {
     return [
-      { label: 'Edit', icon: Pencil, run: () => rewrite(held) },
+      { label: 'Edit', icon: Pencil, run: () => (turnTo(held), focus()) },
       {
         label: 'Change time',
         icon: Clock,
@@ -507,7 +476,7 @@
       <Glyph name="clock" />
       <span class="aside-words">
         <strong>Editing scheduled message</strong>
-        {localDate(rewriting.held.sendAt, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
+        {localDate(rewriting.sendAt, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
       </span>
       <button type="button" class="orden-glyph" aria-label="Cancel" onclick={stopRewriting}
         ><Glyph name="close" /></button
@@ -528,8 +497,8 @@
           class:busy={!one.ref && !one.failed}
           in:scale={{ start: 0.85, duration: dur(150) }}
         >
-          {#if one.thumb}
-            <img src={one.thumb} alt="" draggable="false" />
+          {#if one.ref && one.type.startsWith('image/')}
+            <img src={fileUrl(page.id, one.ref.preview ?? one.ref.hash)} alt="" draggable="false" />
           {:else}
             <Glyph name={one.type.startsWith('audio/') ? 'mic' : 'file'} />
           {/if}
@@ -547,7 +516,11 @@
 
   <div class="box orden-field">
     {#if recording}
-      <Recorder onsend={sendFile} ondone={() => ((recording = false), focus())} />
+      <Recorder
+        draft={draftKey}
+        onsend={(voice: Partial<Draft>) => page.post('', { ...(parent ? { parent } : {}), ...voice })}
+        ondone={() => ((recording = false), focus())}
+      />
     {:else}
       <button
         type="button"
@@ -567,10 +540,10 @@
             tabindex="0"
             bind:this={first}
             bind:textContent={firstWords}
-            oninput={early}
+            oninput={() => written((first?.textContent ?? '').replace(/\n$/, ''))}
           ></div>
         {/if}
-        <div class="editor" bind:this={host}></div>
+        <div class="editor" bind:this={host} {@attach seat}></div>
         {#if empty}
           <span class="placeholder" aria-hidden="true"
             >{parent ? 'Reply' : page.entry?.name ? `Message ${page.entry.name}` : ''}</span

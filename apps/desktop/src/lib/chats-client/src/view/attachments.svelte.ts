@@ -1,94 +1,84 @@
 import type { FileRef } from '@orden/chats'
-import { MOST_FILES } from '@orden/chats/limits'
-import { prepared } from './prepare'
-import { store } from './source.svelte'
 import { fileNameOf } from '@orden/chats/file-name'
+import { ulid } from '@orden/chats/ids'
+import { MOST_FILES } from '@orden/chats/limits'
+import { sha256 } from '../../../platform/src/api'
+import { type HeldFile, heldFiles } from '../held-files.svelte'
+import type { Draft } from '../shapes'
+import { type Prepared, prepared } from './prepare'
+import { store } from './source.svelte'
 
-export async function put(file: Blob): Promise<string> {
-  const hash = await store().upload(new Uint8Array(await file.arrayBuffer()))
-  if (!hash) throw new Error('the file did not go up')
-  return hash
-}
-export async function refOf(file: File): Promise<FileRef> {
-  const ready = await prepared(file)
-  const [hash, preview] = await Promise.all([
-    put(ready.blob),
-    ready.preview ? put(ready.preview) : Promise.resolve(undefined),
-  ])
-  return {
-    hash,
+const hashOf = async (file: Blob) => sha256(await file.arrayBuffer())
+async function described(ready: Prepared): Promise<Pick<HeldFile, 'ref' | 'blob' | 'preview'>> {
+  const { blob, preview } = ready
+  const ref: FileRef = {
+    hash: await hashOf(blob),
     name: fileNameOf(ready.name),
-    size: ready.blob.size,
+    size: blob.size,
     type: ready.type,
     ...(ready.width ? { width: ready.width } : {}),
     ...(ready.height ? { height: ready.height } : {}),
-    ...(preview ? { preview } : {}),
+    ...(preview ? { preview: await hashOf(preview) } : {}),
     ...(ready.seconds ? { seconds: ready.seconds } : {}),
     ...(ready.wave ? { wave: ready.wave } : {}),
   }
+  return { ref, blob, ...(preview ? { preview } : {}) }
 }
-export interface Attachment {
-  id: number
-  name: string
-  type: string
-  size: number
-  thumb: string | null
-  ref: FileRef | null
-  failed: boolean
+export async function refOf(file: File): Promise<FileRef> {
+  const { ref, blob, preview } = await described(await prepared(file))
+  for (const one of preview ? [blob, preview] : [blob]) {
+    if (!(await store().upload(new Uint8Array(await one.arrayBuffer())))) throw new Error('the file did not go up')
+  }
+  return ref
 }
-let made = 0
+export async function hold(ready: Prepared, at: Pick<HeldFile, 'who' | 'draft' | 'message'>): Promise<FileRef> {
+  const file = await described(ready)
+  heldFiles.add({ ...file, ...at })
+  return file.ref
+}
+interface Attachment {
+  readonly id: string
+  readonly name: string
+  readonly type: string
+  readonly ref: FileRef | null
+  readonly failed: boolean
+}
 export class Attachments {
-  list = $state.raw<Attachment[]>([])
+  private reading = $state.raw<readonly Attachment[]>([])
+  constructor(private readonly draft: () => string) {}
+  get list(): readonly Attachment[] {
+    const held = heldFiles.ofDraft(store().accountId, this.draft())
+    return [...held.map(({ id, ref }) => ({ id, name: ref.name, type: ref.type, ref, failed: false })), ...this.reading]
+  }
   get ready(): boolean {
-    return this.list.every((one) => one.ref !== null || one.failed)
+    return !this.reading.length
   }
-  get refs(): FileRef[] {
-    return this.list.flatMap((one) => (one.ref ? [one.ref] : []))
-  }
-  add(files: readonly File[]): void {
-    for (const file of files.slice(0, MOST_FILES - this.list.length)) void this.one(file)
-  }
-  async took(file: File): Promise<boolean> {
-    if (this.list.length >= MOST_FILES) return false
-    const id = await this.one(file)
-    return this.list.some((one) => one.id === id && one.ref !== null)
-  }
-  private async one(file: File): Promise<number> {
-    const id = (made += 1)
-    this.list = [
-      ...this.list,
-      {
-        id,
-        name: file.name,
-        type: file.type,
-        size: file.size,
-        thumb: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
-        ref: null,
-        failed: false,
-      },
-    ]
-    await this.send(id, file)
-    return id
-  }
-  addRef(ref: FileRef): void {
-    const id = (made += 1)
-    this.list = [...this.list, { id, name: ref.name, type: ref.type, size: ref.size, thumb: null, ref, failed: false }]
-  }
-  remove(id: number): void {
-    const gone = this.list.find((one) => one.id === id)
-    if (gone?.thumb) URL.revokeObjectURL(gone.thumb)
-    this.list = this.list.filter((one) => one.id !== id)
-  }
-  clear(): void {
-    for (const one of this.list) if (one.thumb) URL.revokeObjectURL(one.thumb)
-    this.list = []
-  }
-  private async send(id: number, file: File): Promise<void> {
-    try {
-      const ref = await refOf(file)
-      this.list = this.list.map((one) => (one.id === id ? { ...one, ref } : one))
-    } catch {
-      this.list = this.list.map((one) => (one.id === id ? { ...one, failed: true } : one))
+  async add(files: readonly File[]): Promise<boolean> {
+    const who = store().accountId
+    const draft = this.draft()
+    const coming = files
+      .slice(0, MOST_FILES - this.list.length)
+      .map((file) => ({ file, id: ulid(Date.now(), Math.random), name: file.name, type: file.type }))
+    this.reading = [...this.reading, ...coming.map((one) => ({ ...one, ref: null, failed: false }))]
+    for (const { file, id } of coming) {
+      const ready = await prepared(file)
+        .then(described)
+        .catch(() => null)
+      if (!this.reading.some((one) => one.id === id)) continue
+      if (ready) {
+        this.remove(id)
+        heldFiles.add({ ...ready, who, draft, message: null })
+      } else this.reading = this.reading.map((one) => (one.id === id ? { ...one, failed: true } : one))
     }
+    return coming.length === files.length && this.ready
+  }
+  remove(id: string): void {
+    this.reading = this.reading.filter((one) => one.id !== id)
+    heldFiles.letGo((one) => one.id === id)
+  }
+  send(): Pick<Draft, 'message' | 'files'> {
+    const message = ulid(Date.now(), Math.random)
+    const files = heldFiles.send(store().accountId, this.draft(), message)
+    return files.length ? { message, files } : {}
   }
 }

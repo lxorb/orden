@@ -14,10 +14,10 @@ import {
   type Who,
 } from '@orden/chats'
 import { MOST_FILES, UNSEND_WITHIN } from '@orden/chats/limits'
-import { type ChatCategory, type ChatList, chatPokeOf, isWho } from '@orden/chats/wire'
+import { type ChatCategory, type ChatList, chatPokeOf, isWho, type Result } from '@orden/chats/wire'
 import { account } from '../../accounts/src/api'
 import { type ChatPlaces, unawaited } from '@orden/contracts'
-import { inFront, samePath, within, keepJson, stored, isNative, joinPath } from '../../platform/src/api'
+import { afterQuiet, inFront, samePath, within, keepJson, stored, isNative, joinPath } from '../../platform/src/api'
 import {
   type ChatEntry,
   type ChatMember,
@@ -25,10 +25,11 @@ import {
   type ChatView,
   type Draft,
   type HistoryAsk,
-  type LateDraft,
   type Hit,
+  joined,
   type Offer,
   OtherAccount,
+  postedIn,
   unlessOtherAccount,
   type Scheduled,
   draftKeyOf,
@@ -37,6 +38,7 @@ import { type ChatCache, isMain, leave } from './cache'
 import { KeptCache } from './kept-cache'
 import { type Seen, seenBy } from '@orden/chats/hidden'
 import { ChatEngine, type Remote } from './engine'
+import { heldFiles } from './held-files.svelte'
 import * as http from './http'
 import { neverShared } from './web-notes'
 import { chatName, findPointers, makePointer, type Place, readPointer } from './pointers'
@@ -52,6 +54,9 @@ const LOOK_FIRST = 2000
 const LOOK_AGAIN = 30_000
 const HEARD_FIRST = 500
 const HEARD_LAST = 16_000
+async function cacheOf(id: string, user: boolean): Promise<ChatCache> {
+  return isNative && user ? (await import('./native-cache')).nativeCache(id) : new KeptCache(id)
+}
 function remoteFor(id: string, heard: (listed: ChatList) => void): Remote {
   const other = () => {
     const now = account.user?.id ?? account.guest?.id ?? null
@@ -66,7 +71,18 @@ function remoteFor(id: string, heard: (listed: ChatList) => void): Remote {
     },
     events: (chat, after) => (other() ? Promise.resolve(null) : http.eventsOf(chat, { after })),
     state: (chat, before) => (other() ? Promise.resolve(null) : http.stateOf(chat, before)),
-    post: (chat, events) => (other() ? Promise.resolve(null) : http.sendEvents(chat, events)),
+    post: async (chat, events) => {
+      const whole: Event[] = []
+      const refused: Result[] = []
+      for (const event of events) {
+        const went = await heldFiles.up(event, other)
+        if (went) whole.push(event)
+        else if (went === false) refused.push({ id: event.id, refused: 'large' })
+      }
+      if (other()) return null
+      const answer = whole.length ? await http.sendEvents(chat, whole) : { results: [] }
+      return answer && answer !== 'gone' ? { results: [...answer.results, ...refused] } : answer
+    },
     read: (chat, seq, back) => (other() ? Promise.resolve(false) : http.postRead(chat, seq, back).catch(() => false)),
   }
 }
@@ -119,14 +135,13 @@ class ChatsStore implements Chats {
     if (id === this.account) return
     this.stop()
     if (!id) return
-    const native = isNative && account.user ? await import('./native-cache') : null
+    const cache = await cacheOf(id, !!account.user)
     const where = await places()
     if (this.wanted !== id || this.account !== null) return
     this.account = id
     this.where = where
     startedFor(id)
-    const cache = native?.nativeCache(id) ?? new KeptCache(id)
-    if (native) this.held.add(id)
+    if (account.user) this.held.add(id)
     const engine = new ChatEngine(
       cache,
       remoteFor(id, (listed) => {
@@ -137,21 +152,28 @@ class ChatsStore implements Chats {
       () => this.me,
     )
     await engine.load().catch(() => undefined)
+    await heldFiles.read(id)
     if (this.account !== id) return
+    heldFiles.takeBack(id, (message) => !engine.owes(message))
     this.cache = cache
     this.engine = engine
     this.takeBlocks(keptBlocks(id), false)
     unawaited(this.loadBlocks())
     for (const one of await cache.drafts().catch(() => [])) {
       if (where?.retired(one.chat)) void cache.write([{ t: 'undraft', chat: one.chat }]).catch(() => undefined)
-      else this.drafts.set(one.chat, one.text)
+      else if (!this.unsaved.has(one.chat)) this.drafts.set(one.chat, one.text)
     }
+    void this.saveDrafts()
     this.stops.push(
       engine.listen((change) => {
         if (change.t === 'messages') {
           this.countLater(change.chat)
           const arrived = change.arrived.filter((one) => !this.hidden.has(one.author))
           if (arrived.length) for (const hear of this.arrivals) hear(change.chat, arrived)
+        }
+        if (change.t === 'outbox') {
+          const over = change.over?.map(postedIn) ?? []
+          heldFiles.letGo((one) => one.message !== null && over.includes(one.message))
         }
         if (change.t === 'list') this.drawList()
       }),
@@ -166,13 +188,22 @@ class ChatsStore implements Chats {
   private readonly held = new Set<string>()
   async forget(accountGone = false): Promise<void> {
     const cache = this.cache
-    if (accountGone && this.wanted) this.held.delete(this.wanted)
+    const who = this.wanted
+    if (accountGone && who) {
+      this.held.delete(who)
+      heldFiles.letGo((one) => one.who === who)
+    }
+    const saved = this.saveDrafts()
     this.wanted = null
     this.stop()
     this.forgetFiles(true)
+    await saved
     if (cache) await leave(cache, accountGone).catch(() => undefined)
   }
   private stop(): void {
+    void this.saveDrafts()
+    this.unsaved.clear()
+    this.waitingOffers.clear()
     for (const stop of this.stops.splice(0)) stop()
     for (const held of [...this.views.values()]) {
       held.holds = 1
@@ -485,21 +516,15 @@ class ChatsStore implements Chats {
     if (mentions.length) post.mentions = mentions
     return post
   }
-  private async keepFor(as: string, key: string, text: string, join: boolean): Promise<void> {
-    if (!this.held.has(as) || !isNative) return
-    const { nativeCache } = await import('./native-cache')
-    const theirs = nativeCache(as)
+  private async keepFor(as: string, key: string, words: string): Promise<void> {
+    if (!this.held.has(as)) return
+    const theirs = await cacheOf(as, true)
     const before = (await theirs.drafts()).find((one) => one.chat === key)?.text ?? ''
-    const held = join && (before === text || before.endsWith(`\n\n${text}`))
-    const kept = held ? before : join && before ? `${before}\n\n${text}` : text
-    if (kept === before) return
-    await theirs.write([
-      kept ? { t: 'draft', draft: { chat: key, text: kept, at: Date.now() } } : { t: 'undraft', chat: key },
-    ])
+    const text = joined(before, words)
+    if (text !== before) await theirs.write([{ t: 'draft', draft: { chat: key, text, at: Date.now() } }])
   }
   private async refused(as: string | null, chat: string, draft: Draft): Promise<never> {
-    if (as !== null && !draft.kept && draft.body)
-      await this.keepFor(as, draftKeyOf(chat, draft.parent), draft.body, true)
+    if (as !== null && !draft.kept && draft.body) await this.keepFor(as, draftKeyOf(chat, draft.parent), draft.body)
     throw new OtherAccount()
   }
   async post(chat: string, draft: Draft): Promise<string> {
@@ -566,8 +591,9 @@ class ChatsStore implements Chats {
       .filter((row) => row.event.kind === 'post' && now - row.madeAt <= UNSEND_WITHIN)
       .at(-1)
     if (waiting?.event.kind === 'post') {
-      const body = waiting.event.body
-      await this.remove(chat, waiting.event.message)
+      const { body, message } = waiting.event
+      if (as) heldFiles.takeBack(as, (one) => one === message)
+      await this.remove(chat, message)
       return body
     }
     const last = (await cache.window({ chat, limit: 20 }))
@@ -721,8 +747,8 @@ class ChatsStore implements Chats {
   private readonly waitingOffers = new Map<string, Offer>()
   offer(chat: string, text: string, more: { parent?: string; note?: string } = {}): void {
     const key = draftKeyOf(chat, more.parent)
-    this.keepDraft(key, text)
-    const offer: Offer = { chat, text, ...more }
+    this.keepDraft(key, joined(this.draft(key), text))
+    const offer: Offer = { chat, ...more }
     this.waitingOffers.set(key, offer)
     for (const hear of this.offered) hear(offer)
   }
@@ -753,17 +779,27 @@ class ChatsStore implements Chats {
     const at = await this.remoteNote(path)
     return at ? await http.shareNote(chat, at.space, at.note) : false
   }
-  keepDraft(chat: string, text: string, late?: LateDraft): void {
-    const as = late ? late.as : this.account
-    if (as !== null && as !== this.account) {
-      if (text || late?.emptied) void this.keepFor(as, chat, text, false).catch(() => undefined)
-      return
-    }
-    if ((this.drafts.get(chat) ?? '') === text) return
+  keepDraft(chat: string, text: string): void {
+    if (this.draft(chat) === text) return
     if (text) this.drafts.set(chat, text)
     else this.drafts.delete(chat)
-    void this.cache
-      ?.write([text ? { t: 'draft', draft: { chat, text, at: Date.now() } } : { t: 'undraft', chat }])
+    this.unsaved.add(chat)
+    this.saveSoon()
+  }
+  private readonly unsaved = new Set<string>()
+  private readonly saveSoon = afterQuiet(() => void this.saveDrafts(), 600, 3000)
+  private async saveDrafts(): Promise<void> {
+    if (!this.cache || !this.unsaved.size) return
+    const chats = [...this.unsaved]
+    this.unsaved.clear()
+    const at = Date.now()
+    await this.cache
+      .write(
+        chats.map((chat) => {
+          const text = this.draft(chat)
+          return text ? { t: 'draft', draft: { chat, text, at } } : { t: 'undraft', chat }
+        }),
+      )
       .catch(() => undefined)
   }
   async upload(bytes: Uint8Array): Promise<string | null> {
@@ -775,6 +811,8 @@ class ChatsStore implements Chats {
   private readonly blobs = new Map<string, Promise<Blob | null>>()
   fileEpoch = $state(0)
   fileBlob(chat: string, hash: string): Promise<Blob | null> {
+    const held = heldFiles.blobOf(hash)
+    if (held) return Promise.resolve(held)
     const key = `${this.me}/${chat}/${hash}`
     let blob = this.blobs.get(key)
     if (!blob) {

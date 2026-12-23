@@ -1,4 +1,4 @@
-import type { Logged, Message, Who } from '@orden/chats'
+import type { Event, Logged, Message, Who } from '@orden/chats'
 import type { Refusal } from '@orden/chats/wire'
 import type { Shown } from './shapes'
 import type { OutboxRow } from './cache'
@@ -6,8 +6,7 @@ import { fold, type Kept } from './fold'
 import { everything, type Seen } from '@orden/chats/hidden'
 
 export type Filter = (message: Message) => boolean
-function aboutOf(row: OutboxRow): string[] {
-  const event = row.event
+function aboutOf(event: Event): string[] {
   if (event.kind === 'post') return [event.message]
   if (event.kind === 'schedule' || event.kind === 'meta') return []
   return [event.target]
@@ -26,13 +25,14 @@ export async function overlay(
   let seq = Number.MAX_SAFE_INTEGER - outbox.length - 1
   for (const row of outbox) {
     seq += 1
-    for (const id of aboutOf(row)) {
+    const said = row.refused && row.event.kind === 'schedule' ? row.event.post : row.event
+    for (const id of aboutOf(said)) {
       if (row.refused) {
         if (!refusals.has(id)) refusals.set(id, row.refused)
       } else sending.add(id)
     }
-    if (row.refused && row.event.kind !== 'post') continue
-    const event = { ...row.event, seq, at: row.madeAt, author: me } as Logged
+    if (row.refused && said.kind !== 'post') continue
+    const event = { ...said, seq, at: row.madeAt, author: me } as Logged
     const lookup = {
       get: (id: string) => Promise.resolve(known.get(id)),
       newestReply: () => Promise.resolve(undefined),

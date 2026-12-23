@@ -138,7 +138,7 @@ export async function searchOnAccount(query: string, chat?: string): Promise<Hit
     return message && isRecord(one) ? [{ chat: String(one.chat), message }] : []
   })
 }
-export async function putBlob(hash: string, bytes: Uint8Array): Promise<boolean> {
+export async function putBlob(hash: string, bytes: Uint8Array): Promise<boolean | null> {
   try {
     const response = await account.signIn?.ask((token) =>
       fetch(`${BASE}/v2/blobs/${hash}`, {
@@ -147,9 +147,11 @@ export async function putBlob(hash: string, bytes: Uint8Array): Promise<boolean>
         body: new Uint8Array(bytes),
       }),
     )
-    return response?.ok ?? false
+    if (!response || response.ok) return response?.ok ?? null
+    const { status } = response
+    return status === 507 || (status < 500 && ![401, 408, 429].includes(status)) ? false : null
   } catch {
-    return false
+    return null
   }
 }
 export async function fileOf(chat: string, hash: string): Promise<Blob | null> {

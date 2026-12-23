@@ -27,12 +27,14 @@ import {
   draftKeyOf,
   type HistoryAsk,
   type Hit,
+  joined,
   type Offer,
   type Presence,
   type RepliesView,
   type Scheduled,
   type Shown,
 } from '../shapes'
+import { heldFiles } from '../held-files.svelte'
 import { dayOf } from './when'
 import { neverShared } from '../web-notes'
 import { fileNameOf } from '@orden/chats/file-name'
@@ -245,6 +247,10 @@ export class FixtureChats implements Chats {
     await new Promise((done) => setTimeout(done, this.delay))
     held.pending = held.pending.filter((one) => one.id !== event.message)
     this.place(chat, this.me, event)
+    for (const { hash, preview = hash } of event.files ?? []) {
+      await Promise.all([this.fileUrl(chat, hash), this.fileUrl(chat, preview)])
+    }
+    heldFiles.letGo((one) => one.message === event.message)
   }
   private postOf(chat: string, draft: Draft): Post {
     const mentions = mentionsIn(
@@ -364,8 +370,8 @@ export class FixtureChats implements Chats {
   readonly reaches = new Map<string, { missing: ChatMember[]; share: boolean }>()
   offer(chat: string, text: string, more: { parent?: string; note?: string } = {}): void {
     const key = draftKeyOf(chat, more.parent)
-    this.keepDraft(key, text)
-    const offer: Offer = { chat, text, ...more }
+    this.keepDraft(key, joined(this.draft(key), text))
+    const offer: Offer = { chat, ...more }
     this.waitingOffers.set(key, offer)
     for (const hear of this.offered) hear(offer)
   }
@@ -428,6 +434,8 @@ export class FixtureChats implements Chats {
     )
   }
   fileUrl(_chat: string, hash: string): Promise<string | null> {
+    const held = heldFiles.blobOf(hash)
+    if (held) this.files.set(hash, URL.createObjectURL(held))
     return Promise.resolve(this.files.get(hash) ?? pictureOf(hash))
   }
   make(folder: string, name: string): Promise<string | null> {

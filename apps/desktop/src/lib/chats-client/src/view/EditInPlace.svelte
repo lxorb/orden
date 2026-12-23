@@ -2,7 +2,17 @@
   import { untrack } from 'svelte'
   import { grow } from './grow'
 
-  const { text, onsend, oncancel }: { text: string; onsend: (text: string) => void; oncancel: () => void } = $props()
+  const {
+    text,
+    onkeep,
+    onsend,
+    oncancel,
+  }: {
+    text: string
+    onkeep: (text: string) => void
+    onsend: (text: string) => void
+    oncancel: () => void
+  } = $props()
   let words = $state(untrack(() => text))
   const empty = $derived(!words.trim())
   function focused(field: HTMLTextAreaElement) {
@@ -27,7 +37,7 @@
 
 <div class="edit orden-field">
   <textarea
-    bind:value={words}
+    bind:value={() => words, (typed: string) => onkeep((words = typed))}
     use:grow={words}
     use:focused
     data-entry

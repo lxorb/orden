@@ -124,7 +124,7 @@ describe('signing out (lxorb/orden-issues#2158)', () => {
     world.online = true
     await signedIn('bo')
     await chats.reconnected()
-    expect(world.sent).toEqual([])
+    expect([world.sent, chats.draft(CHAT)]).toEqual([[], ''])
     await chats.forget()
     await signedIn('ana')
     await vi.waitFor(() => expect(world.sent).toEqual(['written offline']))
@@ -226,7 +226,6 @@ describe('words written as one account (lxorb/orden-issues#2175)', () => {
   test('kept as a draft join what that account had begun in the chat, and are written once (lxorb/orden-issues#2194)', async () => {
     await signedIn('eve')
     chats.keepDraft(CHAT, 'half a thought')
-    await vi.waitFor(() => expect(world.files.get('eve')?.drafts.get(CHAT)?.text).toBe('half a thought'))
     for (let round = 0; round < 2; round++) {
       world.asking = true
       const posting = chats.post(CHAT, { body: 'Forwarded' })
@@ -244,7 +243,6 @@ describe('words written as one account (lxorb/orden-issues#2175)', () => {
   test('kept as a draft go to the composer they were typed in, a thread’s or the chat’s (lxorb/orden-issues#2194)', async () => {
     await signedIn('gil')
     chats.keepDraft(CHAT, 'unfinished essay')
-    await vi.waitFor(() => expect(world.files.get('gil')?.drafts.get(CHAT)?.text).toBe('unfinished essay'))
     world.asking = true
     const posting = chats.post(CHAT, { body: 'a reply in the thread', parent: 'm0' })
     await vi.waitFor(() => expect(world.asked).toHaveLength(1))
@@ -258,14 +256,6 @@ describe('words written as one account (lxorb/orden-issues#2175)', () => {
       'unfinished essay',
       'a reply in the thread',
     ])
-  })
-  test('typed as one account and kept late go to that account, never to the one signed in since (lxorb/orden-issues#2194)', async () => {
-    await signedIn('fay')
-    await chats.forget()
-    await signedIn('bo')
-    chats.keepDraft(CHAT, 'typed by Fay', { as: 'fay', emptied: false })
-    await vi.waitFor(() => expect(world.files.get('fay')?.drafts.get(CHAT)?.text).toBe('typed by Fay'))
-    expect(world.files.get('bo')?.drafts.get(CHAT)).toBeUndefined()
   })
   test('are not taken back by Unsend as another account that signed in while it read them (lxorb/orden-issues#2194)', async () => {
     await signedIn('dee')
@@ -302,35 +292,12 @@ describe('words written as one account (lxorb/orden-issues#2175)', () => {
     await chats.post(CHAT, { body: 'in the thread', parent: 'm0' })
     await chats.post(CHAT, { body: 'from a notification', account: 'ivy' })
     await vi.waitFor(() => expect(world.sent).toEqual(['Forwarded', 'in the thread', 'from a notification']))
-    expect([chats.draft(CHAT), world.files.get('ivy')?.drafts.get(CHAT)?.text]).toEqual([
-      'unfinished essay',
-      'unfinished essay',
-    ])
-  })
-  test('cleared late in another account’s composer leave that account’s draft as it was (lxorb/orden-issues#2194)', async () => {
-    await signedIn('hal')
-    chats.keepDraft(CHAT, 'half a thought')
-    await vi.waitFor(() => expect(world.files.get('hal')?.drafts.get(CHAT)?.text).toBe('half a thought'))
+    expect(chats.draft(CHAT)).toBe('unfinished essay')
     await chats.forget()
-    await signedIn('bo')
-    chats.keepDraft(CHAT, '', { as: 'hal', emptied: false })
-    chats.keepDraft(`${CHAT}/m0`, 'a line', { as: 'hal', emptied: false })
-    await vi.waitFor(() => expect(world.files.get('hal')?.drafts.get(`${CHAT}/m0`)?.text).toBe('a line'))
-    expect(world.files.get('hal')?.drafts.get(CHAT)?.text).toBe('half a thought')
-  })
-  test('emptied by the person in another account’s composer are emptied there too (lxorb/orden-issues#2198)', async () => {
-    await signedIn('kim')
-    chats.keepDraft(CHAT, 'second thoughts')
-    await vi.waitFor(() => expect(world.files.get('kim')?.drafts.get(CHAT)?.text).toBe('second thoughts'))
-    await chats.forget()
-    await signedIn('bo')
-    chats.keepDraft(CHAT, '', { as: 'kim', emptied: true })
-    await vi.waitFor(() => expect(world.files.get('kim')?.drafts.has(CHAT)).toBe(false))
+    expect(world.files.get('ivy')?.drafts.get(CHAT)?.text).toBe('unfinished essay')
   })
   test('are kept only for an account this run has held, never opening a store for an unknown one (lxorb/orden-issues#2198)', async () => {
     await signedIn('bo')
-    chats.keepDraft(CHAT, 'not mine to keep', { as: 'stranger', emptied: false })
-    chats.keepDraft(CHAT, '', { as: 'stranger', emptied: true })
     expect(await chats.answer(`c_8${'1'.repeat(31)}`, { body: 'forged', account: 'stranger' })).toBe(false)
     await chats.reconnected()
     expect([world.files.has('stranger'), world.sent]).toEqual([false, []])

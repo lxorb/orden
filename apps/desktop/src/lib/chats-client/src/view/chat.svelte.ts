@@ -1,9 +1,9 @@
-import type { FileRef, Member, Message, Post, Who } from '@orden/chats'
+import type { Member, Message, Post, Who } from '@orden/chats'
 import { chatLink } from '@orden/chats/links'
 import { copyText } from '../../../ui-controls/src/api'
 import { host } from './host'
 import { chatsView } from './chats-view.svelte'
-import { type ChatEntry, type ChatView, type Draft, type Shown, unlessOtherAccount } from '../shapes'
+import { type ChatEntry, type ChatView, type Draft, editKeyOf, type Shown, unlessOtherAccount } from '../shapes'
 import { trimmed } from './compose'
 import { type Item, rowsOf } from './rows'
 import { quickReactions } from './quick-reactions.svelte'
@@ -84,39 +84,22 @@ export class ChatPage {
     if (!body && !more.files?.length && !more.poll) return
     const quote = this.aside?.kind === 'quote' && !more.parent ? this.aside.message.id : undefined
     void store()
-      .post(this.id, {
-        body,
-        ...(quote ? { quote } : {}),
-        ...(more.parent ? { parent: more.parent } : {}),
-        ...(more.alsoToChat ? { alsoToChat: true } : {}),
-        ...(more.files?.length ? { files: more.files } : {}),
-        ...(more.poll ? { poll: more.poll } : {}),
-        ...(more.preview ? { preview: more.preview } : {}),
-      })
+      .post(this.id, { ...more, body, ...(quote ? { quote } : {}) })
       .catch(unlessOtherAccount)
     if (!more.parent) this.aside = null
   }
-  schedule(text: string, sendAt: number, files: FileRef[] = []): void {
+  schedule(text: string, sendAt: number, more: Pick<Draft, 'message' | 'files'> = {}): void {
     const body = trimmed(text)
-    if (body || files.length) {
+    if (body || more.files?.length) {
       void store()
-        .schedule(this.id, { body, ...(files.length ? { files } : {}) }, sendAt)
+        .schedule(this.id, { ...more, body }, sendAt)
         .catch(unlessOtherAccount)
     }
   }
   reschedule(held: Post, text: string, sendAt: number | null): void {
     const body = trimmed(text)
     if (!body && !held.files?.length && !held.poll) return
-    const draft: Draft = {
-      body,
-      message: held.message,
-      ...(held.parent ? { parent: held.parent } : {}),
-      ...(held.quote ? { quote: held.quote } : {}),
-      ...(held.files?.length ? { files: held.files } : {}),
-      ...(held.poll ? { poll: held.poll } : {}),
-      ...(held.preview ? { preview: held.preview } : {}),
-      ...(held.alsoToChat ? { alsoToChat: true } : {}),
-    }
+    const draft: Draft = { ...held, body }
     void (sendAt === null ? store().post(this.id, draft) : store().schedule(this.id, draft, sendAt)).catch(
       unlessOtherAccount,
     )
@@ -124,7 +107,18 @@ export class ChatPage {
   unsend(): Promise<string | null> {
     return store().unsend(this.id)
   }
+  editedWords(message: Message): string {
+    return store().draft(editKeyOf(this.id, message.id)) || message.body
+  }
+  keepEdited(message: Message, words: string): void {
+    store().keepDraft(editKeyOf(this.id, message.id), words)
+  }
+  stopEditing(message: Message): void {
+    this.keepEdited(message, '')
+    this.editing = null
+  }
   edit(message: Message, text: string): void {
+    this.stopEditing(message)
     const body = trimmed(text)
     if (body === message.body) return
     if (!body) this.remove(message.id)

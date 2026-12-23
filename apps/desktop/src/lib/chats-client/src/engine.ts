@@ -4,6 +4,7 @@ import { type ChatList, type ChatPoke, eventOf, type EventsPage, type Results, t
 import { roomDelay } from '../../platform/src/api'
 import type { CacheChange, CachedChat, ChatCache, OutboxRow } from './cache'
 import { foldAll, type Kept, type Lookup, marksOf } from './fold'
+import { postedIn } from './shapes'
 
 export interface Remote {
   list(): Promise<ChatList | null>
@@ -14,7 +15,7 @@ export interface Remote {
 }
 export type Change =
   | { t: 'messages'; chat: string; kept: Kept[]; gone: string[]; arrived: Message[] }
-  | { t: 'outbox'; chat: string }
+  | { t: 'outbox'; chat: string; over?: readonly Event[] }
   | { t: 'list' }
 const BATCH = 50
 const PAGES_A_TURN = 20
@@ -277,28 +278,33 @@ export class ChatEngine {
     void this.flush(chat)
   }
   rowsAbout(chat: string, message: string): readonly OutboxRow[] {
-    return this.pending(chat).filter((row) =>
-      row.event.kind === 'post' ? row.event.message === message : 'target' in row.event && row.event.target === message,
+    return this.pending(chat).filter(
+      ({ event }) => postedIn(event) === message || ('target' in event && event.target === message),
     )
   }
   async takeBack(chat: string, event: Extract<Event, { kind: 'delete' }>): Promise<void> {
     const about = this.rowsAbout(chat, event.target)
-    if (about.some((row) => row.event.kind === 'post')) await this.drop(about.map((row) => row.id))
+    if (about.some((row) => postedIn(row.event))) await this.drop(about.map((row) => row.id))
     await this.queue(chat, event)
   }
   async discard(chat: string, message: string): Promise<void> {
     const rows = this.rowsAbout(chat, message)
-    const unsent = rows.some((row) => row.event.kind === 'post' && row.refused)
+    const unsent = rows.some((row) => postedIn(row.event) && row.refused)
     await this.drop(rows.filter((row) => unsent || row.refused).map((row) => row.id))
   }
   async drop(ids: readonly string[]): Promise<void> {
     if (this.halted()) return
     const gone = new Set(ids)
     for (const id of ids) this.placed.delete(id)
-    const chats = new Set(this.outbox.filter((row) => gone.has(row.id)).map((row) => row.chat))
+    const dropped = this.outbox.filter((row) => gone.has(row.id))
     this.outbox = this.outbox.filter((row) => !gone.has(row.id))
     await this.cache.write(ids.map((id): CacheChange => ({ t: 'unqueue', id })))
-    for (const chat of chats) this.say({ t: 'outbox', chat })
+    for (const chat of new Set(dropped.map((row) => row.chat))) {
+      this.say({ t: 'outbox', chat, over: dropped.map((row) => row.event) })
+    }
+  }
+  owes(message: string): boolean {
+    return this.outbox.some((row) => postedIn(row.event) === message)
   }
   async retry(ids: readonly string[]): Promise<void> {
     const again = new Set(ids)
