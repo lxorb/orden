@@ -35,10 +35,6 @@ function pagePermissions(): Promise<typeof import('./permissions.svelte')> {
 function leftPrivate(privateLeft: boolean): void {
   if (!privateLeft) void pagePermissions().then(({ grants }) => grants.leftPrivate())
 }
-async function shut(tab: string, keep: boolean): Promise<void> {
-  await invoke('web_close', { tab, keep }).catch(() => undefined)
-  ;(await import('./asked.svelte')).asked.forget(tab)
-}
 function still(): Promise<typeof import('./still')> {
   return import('./still')
 }
@@ -216,6 +212,7 @@ export class Page {
 class Pages {
   private readonly held = new Map<string, Page>()
   private readonly gone = new Set<string>()
+  private readonly closing = new Map<string, Promise<unknown>>()
   private readonly goingTo = new WeakMap<Page, string>()
   private readonly movedWhileTyping = new WeakSet<Page>()
   private listening: Promise<void> | null = null
@@ -326,7 +323,7 @@ class Pages {
     if (!page.live) return held && page.openable && page.url !== tried ? this.build(tabId, page) : undefined
     if (!held) {
       page.live = false
-      await shut(tabId, false)
+      await this.shut(tabId, false)
       return
     }
     if (page.own !== forOwn && !page.inPrivate) return this.reopen(tabId, page)
@@ -334,9 +331,17 @@ class Pages {
     if (page.onScreen || page.lent) await this.settle(tabId, page)
     else this.hide(tabId)
   }
+  private async shut(tab: string, keep: boolean): Promise<void> {
+    const closed = Promise.all([this.closing.get(tab), invoke('web_close', { tab, keep }).catch(() => undefined)])
+    const going = closed.then(async () => (await import('./asked.svelte')).asked.forget(tab))
+    this.closing.set(tab, going)
+    await going
+    if (this.closing.get(tab) === going) this.closing.delete(tab)
+  }
   private async open(tabId: string, page: Page, pane: Rect, tried: string | null, forOwn: string | null) {
     page.pane = pane
     try {
+      await this.closing.get(tabId)
       const store = page.inPrivate ? null : await (await stores()).store(forOwn)
       const pass = (await import('../../gates/src/api')).passOn()
       const ground = (await still()).groundNow()
@@ -365,7 +370,7 @@ class Pages {
       page.blanking = setTimeout(() => this.painted(tabId, page), BLANK_WAITS)
       void this.bound()
     } catch {
-      await shut(tabId, false)
+      await this.shut(tabId, false)
       if (page.rebuilding) {
         page.rebuilding = false
         page.crashed = true
@@ -493,7 +498,7 @@ class Pages {
     page.playing = false
     page.sent = null
     clearTimeout(page.resting)
-    return shut(tabId, true)
+    return this.shut(tabId, true)
   }
   async ended(tabId: string): Promise<void> {
     const page = this.held.get(tabId)
@@ -604,7 +609,7 @@ class Pages {
   async step(tabId: string, step: Step, by = 1): Promise<void> {
     const page = this.held.get(tabId)
     if (page?.crashed && (step === 'reload' || step === 'fresh')) {
-      await shut(tabId, true)
+      await this.shut(tabId, true)
       page.rebuilding = true
       page.crashed = false
       page.failure = null
@@ -683,7 +688,7 @@ class Pages {
   private drop(tabId: string): void {
     this.held.delete(tabId)
     leftPrivate(this.anyPrivate())
-    if (isDesktop) void shut(tabId, false)
+    if (isDesktop) void this.shut(tabId, false)
   }
   keepOnly(ids: readonly string[]) {
     const kept = new Set(ids)

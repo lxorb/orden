@@ -35,6 +35,7 @@ const heldPlaces: (() => void)[] = []
 const lateBy = new Map<string, number>()
 const onSent = new Map<string, () => void>()
 let opensAtOnce = false
+const closing = new Set<string>()
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   isDesktop: true,
@@ -42,7 +43,11 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     calls.push({ command, args: args ?? {} })
     onSent.get(command)?.()
     onSent.delete(command)
+    const tab = String(args?.tab)
+    if (command === 'web_close') closing.add(tab)
+    if (command === 'web_open' && closing.has(tab)) throw new Error('that tab already has a page')
     for (let left = lateBy.get(command) ?? 0; left > 0; left -= 1) await turn()
+    if (command === 'web_close') closing.delete(tab)
     if (command === 'web_place' && holdingPlaces) await new Promise<void>((go) => heldPlaces.push(go))
     if (command === 'web_pause' && pausing) await pausing
     if (command === 'web_shot' && photographing) await photographing
@@ -1487,6 +1492,15 @@ describe('each command answering late', () => {
         opened()
           .then(() => pages.park('a'))
           .then(opened),
+      { pane: PANE, store: null },
+    ],
+    [
+      'opened again while it is put to rest',
+      async () => {
+        await opened()
+        onSent.set('web_close', () => void pages.show('a', SITE, PANE))
+        await pages.park('a')
+      },
       { pane: PANE, store: null },
     ],
     ['turned apart once open', () => opened().then(turnApart), { pane: PANE, store: APART }],
