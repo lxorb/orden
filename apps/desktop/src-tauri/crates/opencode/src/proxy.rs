@@ -267,7 +267,8 @@ mod tests {
         assert!(asked.starts_with("PATCH /session/ses_1 HTTP/1.1\r\n"), "{asked}");
         assert!(asked.contains("content-type: application/json\r\n"), "{asked}");
         assert!(asked.ends_with("\r\n\r\n{\"title\":\"Notes\"}"), "{asked}");
-        assert!(asked.contains("authorization: Basic "), "{asked}");
+        let said = "authorization: Basic b3JkZW46c2VjcmV0LXB3LTEyMzQ1Ng==\r\n";
+        assert!(asked.contains(said), "{asked}");
         let (port, heard) = serve(b"HTTP/1.1 204 No Content\r\ncontent-length: 0\r\n\r\n");
         let line = Line { port, password: "pw".to_owned(), token: None, keys: Vec::new() };
         let answer = call_on(&line, "POST", "/session/ses_1/abort", None).expect("answered");
