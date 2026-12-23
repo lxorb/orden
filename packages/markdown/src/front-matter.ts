@@ -8,6 +8,7 @@ export interface FrontMatterBlock {
   to: number
   body: { from: number; to: number }
   close: number
+  indent: string
 }
 export interface KeyLine {
   name: string
@@ -18,6 +19,7 @@ export interface KeyLine {
 }
 const KEY = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#-].*?)[ \t]*:(?=\s|$)/
 const NAME = /^(?![\s#\-?:,[\]{}&*!|>'"%@`])(?!.*:(?:\s|$))(?!.*\s#)[^\p{Cc}\p{Zl}\p{Zp}]+(?<!\s)$/u
+const depthOf = (line: string): number => line.length - line.replace(/^[ \t]+/, '').length
 export const isPropertyName = (name: string): boolean => NAME.test(name) && isKeyLine(`${name}: x`)
 const keyWritten = (key: string): string => (isKeyLine(`${key}: x`) ? key : JSON.stringify(key))
 export function frontMatterBlock(source: string): FrontMatterBlock | null {
@@ -29,6 +31,7 @@ export function frontMatterBlock(source: string): FrontMatterBlock | null {
     to: end === -1 ? source.length : end + 1,
     body: { from: lines.body, to: lines.close },
     close: lines.close,
+    indent: lines.indent,
   }
 }
 export type FrontMatterRow = readonly [key: string, value: string | number | boolean | readonly string[]]
@@ -100,10 +103,11 @@ export function* keyLines(source: string, block: FrontMatterBlock): Generator<Ke
     const stop = source.indexOf('\n', line)
     const text = source.slice(line, stop)
     at = stop + 1
-    const found = KEY.exec(text)
+    const lead = depthOf(text)
+    const found = lead > block.indent.length ? null : KEY.exec(text.slice(lead))
     if (!found) continue
-    const from = line + found[0].length
-    const to = from + uncommented(text.slice(found[0].length)).length
+    const from = line + lead + found[0].length
+    const to = from + uncommented(source.slice(from, stop)).length
     const closes = unclosed < MOST_UNCLOSED ? valueEnd(source, from, block.body.to) : stop
     if (closes === -1) unclosed++
     const ends = closes === -1 ? stop : closes
@@ -127,12 +131,16 @@ export function frontMatterEdits(source: string, keys: readonly (readonly [strin
   }
   return oneEdit(source, after)
 }
-export function frontMatterEntry(source: string, key: string): string | null {
+export function frontMatterEntry(source: string, key: string, indent = ''): string | null {
   const block = frontMatterBlock(source)
   const found = block && keyLine(source, block, key)
   if (!block || !found) return null
   const line = withUnder(source, block, found)
-  return source.slice(line.from, cutTo(source, line))
+  return source
+    .slice(line.from, cutTo(source, line))
+    .split('\n')
+    .map((one) => (one.trim() && one.startsWith(block.indent) ? indent + one.slice(block.indent.length) : one))
+    .join('\n')
 }
 export function frontMatterEdit(
   source: string,
@@ -165,7 +173,9 @@ export function frontMatterEdit(
     const to = source[line.value.to - 1] === '\r' ? line.value.to - 1 : line.value.to
     return { from: line.value.from, to, insert: ` ${value}` }
   }
-  return { from: block.close, to: block.close, insert: `${keyWritten(key)}: ${value}${nl}` }
+  const insert = `${block.indent}${keyWritten(key)}: ${value}${nl}`
+  const after = frontMatterBlock(source.slice(0, block.close) + insert + source.slice(block.close))
+  return after?.close === block.close + insert.length ? { from: block.close, to: block.close, insert } : null
 }
 function readAs(value: string): string {
   const said = value.trim()
@@ -178,7 +188,7 @@ function withUnder(source: string, block: FrontMatterBlock, line: KeyLine): KeyL
   while (at + 1 < block.body.to) {
     const stop = source.indexOf('\n', at + 1)
     const text = source.slice(at + 1, stop).trimEnd()
-    if (text && !/^[ \t]/.test(text) && listItem(text) === null) break
+    if (text && depthOf(text) <= block.indent.length && listItem(text) === null) break
     at = stop
     if (text) to = stop
   }

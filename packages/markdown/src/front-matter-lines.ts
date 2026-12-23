@@ -100,8 +100,9 @@ export function valueEnd(source: string, from: number, limit: number): number {
   }
   return -1
 }
-function closingFence(source: string, from: number): number {
+function closingFence(source: string, from: number): { close: number; indent: string } | null {
   let base = -1
+  let lead = ''
   let comment = false
   let list = false
   let gap = false
@@ -115,7 +116,7 @@ function closingFence(source: string, from: number): number {
     const stop = end === -1 ? source.length : end
     const line = source.slice(at, source[stop - 1] === '\r' && stop > at ? stop - 1 : stop)
     if (FENCE.test(line)) {
-      if (!open) return base < 0 && comment ? -1 : at
+      if (!open) return base < 0 && comment ? null : { close: at, indent: lead }
       open = null
       opens = false
       at = reread
@@ -130,13 +131,14 @@ function closingFence(source: string, from: number): number {
       else if (!(scalar >= 0 && indent > scalar)) {
         scalar = -1
         if (line[indent] === '#') comment = true
-        else if (whole) return -1
+        else if (whole) return null
         else {
           const first = base < 0
           if (first) {
             const text = line.slice(indent)
-            if (!isKeyLine(text) && !/^(?:\?(?:[ \t]|$)|\{)/.test(text)) return -1
+            if (!isKeyLine(text) && !/^(?:\?(?:[ \t]|$)|\{)/.test(text)) return null
             base = indent
+            lead = line.slice(0, indent)
           }
           let col = indent
           let dash = -1
@@ -150,7 +152,7 @@ function closingFence(source: string, from: number): number {
           const past = complex ? col + 1 : pastKey(line, col)
           const keyed = past !== -1 || TIGHT_KEY.test(line.slice(col))
           const continues = indent > base || (dash >= 0 && list)
-          if (gap && !keyed && !continues) return -1
+          if (gap && !keyed && !continues) return null
           gap = false
           let value = past !== -1 ? past : col
           while (isBlank(line[value])) value++
@@ -171,18 +173,18 @@ function closingFence(source: string, from: number): number {
         }
       }
     }
-    if (end === -1) return -1
+    if (end === -1) return null
     at = end + 1
   }
-  return -1
+  return null
 }
-export function frontMatterLines(source: string): { from: number; body: number; close: number } | null {
+export function frontMatterLines(source: string): { from: number; body: number; close: number; indent: string } | null {
   const from = source.startsWith('﻿') ? 1 : 0
   if (!source.startsWith('---', from)) return null
   const first = source.indexOf('\n')
   if (first === -1) return null
   const opening = source.slice(from, source[first - 1] === '\r' ? first - 1 : first)
   if (!FENCE.test(opening)) return null
-  const close = closingFence(source, first + 1)
-  return close === -1 ? null : { from, body: first + 1, close }
+  const closed = closingFence(source, first + 1)
+  return closed && { from, body: first + 1, ...closed }
 }

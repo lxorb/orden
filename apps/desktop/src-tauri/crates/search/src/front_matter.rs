@@ -7,6 +7,7 @@ pub struct Block {
     pub from: usize,
     pub close: usize,
     pub end: usize,
+    pub indent: usize,
 }
 pub fn block(body: &str) -> Option<Block> {
     let (first, _) = body.split_once('\n')?;
@@ -15,9 +16,9 @@ pub fn block(body: &str) -> Option<Block> {
         return None;
     }
     let from = first.len() + 1;
-    let close = closing_fence(body, from)?;
+    let (close, indent) = closing_fence(body, from)?;
     let end = body.get(close..)?.find('\n').map_or(body.len(), |one| close + one);
-    Some(Block { from, close, end })
+    Some(Block { from, close, end, indent })
 }
 fn is_fence(line: &str) -> bool {
     line.strip_prefix("---").is_some_and(|rest| rest.bytes().all(is_blank))
@@ -184,7 +185,7 @@ fn without_properties(said: &str) -> &str {
     PROPERTIES.find(said).and_then(|one| said.get(one.end()..)).unwrap_or(said)
 }
 #[allow(clippy::too_many_lines)]
-fn closing_fence(body: &str, from: usize) -> Option<usize> {
+fn closing_fence(body: &str, from: usize) -> Option<(usize, usize)> {
     static DASHES: Written = Written::new(|| written(r"^[ \t]*(?:(-)(?:[ \t]+|$))*"));
     let mut base: Option<usize> = None;
     let mut comment = false;
@@ -203,7 +204,7 @@ fn closing_fence(body: &str, from: usize) -> Option<usize> {
         let line = text.as_bytes();
         if is_fence(text) {
             if open.is_none() {
-                return (base.is_some() || !comment).then_some(at);
+                return (base.is_some() || !comment).then_some((at, base.unwrap_or(0)));
             }
             open = None;
             opens = false;
@@ -306,9 +307,13 @@ const MOST_UNCLOSED: usize = 50;
 pub fn key_lines<'a>(body: &'a str, block: &Block) -> impl Iterator<Item = KeyLine<'a>> {
     let mut rest = body.get(block.from..block.close).unwrap_or_default();
     let mut unclosed = 0;
+    let indent = block.indent;
     std::iter::from_fn(move || loop {
         let line = rest.split_inclusive('\n').next()?;
-        let Some((name, said)) = key_of(line.trim_end_matches(['\r', '\n'])) else {
+        let key = line.trim_start_matches(BLANKS);
+        let deeper = line.len() - key.len() > indent;
+        let read = if deeper { None } else { key_of(key.trim_end_matches(['\r', '\n'])) };
+        let Some((name, said)) = read else {
             rest = rest.get(line.len()..)?;
             continue;
         };
@@ -526,6 +531,20 @@ mod tests {
         .expect("the table parses");
         for (note, expected) in table {
             assert_eq!(block(&note).is_some(), expected, "{note:?}");
+        }
+    }
+    #[test]
+    fn the_properties_of_a_note_are_the_table_both_read() {
+        let table: Vec<(String, serde_json::Value)> = serde_json::from_str(include_str!(
+            "../../../../../../packages/markdown/src/front-matter-keys-table.json"
+        ))
+        .expect("the table parses");
+        for (note, expected) in table {
+            let block = block(&note).expect("a block");
+            let read: Vec<_> = super::key_lines(&note, &block)
+                .map(|line| (line.name.clone(), line.items()))
+                .collect();
+            assert_eq!(serde_json::json!(read), expected, "{note:?}");
         }
     }
     #[test]

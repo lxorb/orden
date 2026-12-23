@@ -13,8 +13,10 @@ import {
   stripFrontMatter,
   writeFrontMatter,
 } from './front-matter'
+import keysTable from './front-matter-keys-table.json'
 import table from './front-matter-table.json'
-import { writeProperty } from './property-edits'
+import { readProperties } from './properties'
+import { writeList, writeProperty } from './property-edits'
 import { renderMarkdown } from './index'
 
 type Edit = ReturnType<typeof frontMatterEdit>
@@ -144,6 +146,32 @@ describe('reading', () => {
     const unclosed = (size: number) => front(Array.from({ length: size }, (_, at) => `k${at}: [a`).join('\n'))
     linearly((size) => frontMatterKeys(unclosed(size)), 4000)
   })
+})
+
+test.each(keysTable as [string, [string, string[]][]][])(
+  '%j says %j, and still does when one is changed',
+  (note, said) => {
+    const read = (text: string) => frontMatterKeys(text).map((key) => [key, frontMatterList(text, key)])
+    expect(read(note)).toEqual(said)
+    expect(read(set(note, 'added', 'x'))).toEqual([...said, ['added', ['x']]])
+    for (const [name] of said) {
+      const others = said.filter(([key]) => key !== name)
+      expect(read(set(note, name, 'x'))).toEqual(said.map(([key, items]) => [key, key === name ? ['x'] : items]))
+      expect(read(set(note, name, null))).toEqual(others)
+    }
+  },
+)
+test('a note whose properties are all indented has rows like any other (#2559)', () => {
+  const note = front('  two: 3\n  tags:\n    - a')
+  expect(readProperties(note)?.map((row) => [row.key, row.items])).toEqual([
+    ['two', []],
+    ['tags', ['a']],
+  ])
+  const written = applied(note, writeList(note, 'tags', ['a', { asWritten: "'#b'", block: true }]))
+  expect(written).toBe(front("  two: 3\n  tags:\n    - a\n    - '#b'"))
+})
+test('a property that would not read back is not written', () => {
+  expect(frontMatterEdit(front('{one: 1}'), 'two', '2')).toBeNull()
 })
 
 describe('setting a key', () => {

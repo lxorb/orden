@@ -1,0 +1,52 @@
+[
+  ["---\n  two: 3\n---\n", [["two", ["3"]]]],
+  [
+    "---\n  two: 3\n  tags: [a, b]\n---\nbody\n",
+    [
+      ["two", ["3"]],
+      ["tags", ["a", "b"]]
+    ]
+  ],
+  [
+    "---\n\n# said first\n  tags:\n    - a\n  - b\n  end: x\n---\n",
+    [
+      ["tags", ["a", "b"]],
+      ["end", ["x"]]
+    ]
+  ],
+  [
+    "---\n    one:\n      under: 1\n    \"my key\": 2\n---\n",
+    [
+      ["one", []],
+      ["my key", ["2"]]
+    ]
+  ],
+  [
+    "---\r\n  one: 1\r\n  two: [a,\r\n    b]\r\n---\r\n",
+    [
+      ["one", ["1"]],
+      ["two", ["a", "b"]]
+    ]
+  ],
+  [
+    "---\n  text: |\n    a: 1\n  last: 2\n---\n",
+    [
+      ["text", ["|"]],
+      ["last", ["2"]]
+    ]
+  ],
+  [
+    "---\none: 1\n  two: 2\nthree: 3\n---\n",
+    [
+      ["one", ["1"]],
+      ["three", ["3"]]
+    ]
+  ],
+  [
+    "---\n  one: 1\ntwo: 2\n---\n",
+    [
+      ["one", ["1"]],
+      ["two", ["2"]]
+    ]
+  ]
+]

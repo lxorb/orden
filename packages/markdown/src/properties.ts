@@ -30,14 +30,20 @@ function kindOf(value: string, quoted: boolean): PropertyKind {
   if (DATE.test(value)) return 'date'
   return 'text'
 }
-function linesOf(source: string, from: number, to: number): { text: string; from: number; to: number }[] {
+function linesOf(
+  source: string,
+  from: number,
+  to: number,
+  indent: string,
+): { text: string; from: number; to: number }[] {
   const out: { text: string; from: number; to: number }[] = []
   let at = from
   while (at < to) {
     const end = source.indexOf('\n', at)
     const stop = end === -1 || end > to ? to : end
-    const text = source.slice(at, stop).replace(/\r$/, '')
-    out.push({ text, from: at, to: at + text.length })
+    const start = source.startsWith(indent, at) ? at + indent.length : at
+    const text = source.slice(start, stop).replace(/\r$/, '')
+    out.push({ text, from: start, to: start + text.length })
     if (end === -1) break
     at = end + 1
   }
@@ -46,7 +52,7 @@ function linesOf(source: string, from: number, to: number): { text: string; from
 export function readProperties(source: string): Property[] | null {
   const block = frontMatterBlock(source)
   if (!block) return null
-  const lines = linesOf(source, block.body.from, block.body.to)
+  const lines = linesOf(source, block.body.from, block.body.to, block.indent)
   const out: Property[] = []
   for (let at = 0; at < lines.length; at++) {
     const line = lines[at]

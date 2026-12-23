@@ -961,7 +961,7 @@ mod tests {
             let body = front.unwrap_or_default() + &some();
             note_at("a.md".into(), &body);
             shortcut_note("a.url".into(), &body);
-            let whole = Block { from: 0, close: body.len(), end: body.len() };
+            let whole = Block { from: 0, close: body.len(), end: body.len(), indent: 0 };
             for key in ["a", "tags"] {
                 front_matter::list(&body, &whole, key);
                 front_matter::value(&body, &whole, key);

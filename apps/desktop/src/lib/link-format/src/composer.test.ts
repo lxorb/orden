@@ -51,6 +51,12 @@ describe('a merge into a note that has front matter', () => {
       '---\nstatus: done\n"my key": 1\nb: 2\n---\n# Into\n\n---\n\n# From\n',
     )
   })
+  test.each([
+    ['  two: 2', 'one:\n  - 1', '  two: 2\n  one:\n    - 1'],
+    ['two: 2', '    one: |\n      1', 'two: 2\none: |\n  1'],
+  ])('sets what it carries over as deep as the properties there: %j and %j', (into, from, both) => {
+    expect(merged(`---\n${into}\n---\n`, `---\n${from}\n---\n`)).toBe(`---\n${both}\n---`)
+  })
   test('closes front matter the moved note left without an ending line', () => {
     expect(merged('# Into\n', '---\na: 1\n---')).toBe('---\na: 1\n---\n# Into')
   })

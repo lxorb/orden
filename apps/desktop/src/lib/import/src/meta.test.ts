@@ -131,6 +131,11 @@ describe('a whole note', () => {
   test('a note whose own block is all it says still opens with it', () => {
     expect(noteText('Trip', '---\nstatus: draft\n---', {}, true)).toBe('---\nstatus: draft\n---\n\n# Trip\n\n')
   })
+  test('a block of the note’s own that is indented gets what is added at the same depth', () => {
+    expect(noteText('Trip', '---\n  status: draft\n---', { date: '2024-01-02' }, true)).toBe(
+      '---\n  status: draft\n  date: 2024-01-02\n---\n\n# Trip\n\n',
+    )
+  })
   test('a note with no words at all is its heading, the way a new note is', () => {
     expect(noteText('Empty', '   \n\n')).toBe('# Empty\n\n')
   })

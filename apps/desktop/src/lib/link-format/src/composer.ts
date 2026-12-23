@@ -24,8 +24,8 @@ function withMatterOf(into: string, from: string): string {
   for (const key of frontMatterKeys(from)) {
     const held = frontMatterKeys(out).find((one) => one.toLowerCase() === key.toLowerCase())
     if (held === undefined) {
-      const said = frontMatterEntry(from, key)
-      const close = frontMatterBlock(out)?.close ?? 0
+      const { close, indent } = frontMatterBlock(out) ?? { close: 0, indent: '' }
+      const said = frontMatterEntry(from, key, indent)
       if (said) out = `${out.slice(0, close)}${lineEnded(said)}${out.slice(close)}`
       continue
     }
