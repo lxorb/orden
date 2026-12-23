@@ -42,5 +42,5 @@ test('a chat pointer that is a link into another space places no chat where it i
   expect(found.get(chat('b'))).toEqual({ root: '/s/Work', path: '/s/Work/Own.chat' })
   expect(await places.read('/s/Work/Lunch.chat')).toBeNull()
   expect(await places.read('/s/Work/Own.chat')).toBe(chat('b'))
-  expect(await places.under('/s/Work')).toEqual([chat('b')])
+  expect(await places.under('/s/Work', () => undefined)).toEqual([chat('b')])
 })

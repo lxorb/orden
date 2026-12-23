@@ -23,6 +23,7 @@ const pointer = (chat: string) => `${JSON.stringify({ v: 1, chat })}\n`
 function tree(root: string, hidden: boolean): Node {
   const top: Node = { name: root, path: root, is_dir: true, children: [] }
   for (const path of disk.files.keys()) {
+    if (!path.startsWith(`${root}/`)) continue
     const parts = path.slice(root.length + 1).split('/')
     if (!hidden && parts.some((one) => one.startsWith('.'))) continue
     let at = top
@@ -149,6 +150,23 @@ describe('a chat whose pointer is deleted here (lxorb/orden-issues#2158)', () =>
     disk.treeFails = false
     await endOwed([])
     expect(disk.ended).toEqual([`/v2/chats/${PLANS}`])
+  })
+  test('is ended as the listed chat it is when its pointer cannot be read, and a chat nobody listed is said to stay (lxorb/orden-issues#2175)', async () => {
+    disk.locked.add('/space/Plans.chat')
+    await deleted('/space/Plans.chat')
+    expect([disk.ended, said.words]).toEqual([
+      [],
+      'Plans.chat could not be read, so the deleted chat stays open for its members',
+    ])
+    said.words = ''
+    disk.files.set('/space/Work/Plans.chat', pointer(PLANS))
+    disk.locked = new Set(['/space/Work/Plans.chat'])
+    chats.list = [{ id: PLANS, path: '/space/Work/Plans.chat' }] as typeof chats.list
+    const finish = await ending(['/space/Work', '/space/Notes.md'])
+    disk.files.clear()
+    await finish()
+    chats.list = []
+    expect([disk.ended, said.words]).toEqual([[`/v2/chats/${PLANS}`], ''])
   })
 })
 test('looking for the chats names every place that could not be read, and finds the rest (lxorb/orden-issues#2175)', async () => {

@@ -1,7 +1,7 @@
 import type { ChatRow } from '@orden/chats/wire'
 import { isChatTarget } from '@orden/markdown/links'
 import { account } from '../../accounts/src/api'
-import { nameOf, samePath } from '../../platform/src/api'
+import { nameOf, samePath, within } from '../../platform/src/api'
 import { holder, settled, Shelf } from '../../space-owed/src/api'
 import { prompt, said } from '../../ui-kit/src/api'
 import { endChat } from './http'
@@ -36,12 +36,21 @@ export function mayDeleteChat(entry: ChatEntry): Promise<boolean> {
     danger: true,
   })
 }
+const staysOpen = (path: string) =>
+  said.say(`${nameOf(path)} could not be read, so the deleted chat stays open for its members`)
 export async function ending(paths: readonly string[]): Promise<() => Promise<void>> {
-  const going = new Set((await Promise.all(paths.map(chatsUnder))).flat())
-  return () =>
-    endAll([...going], (path) =>
-      said.say(`${nameOf(path)} could not be read, so the deleted chat stays open for its members`),
-    )
+  const holes: string[] = []
+  const read = await Promise.all(paths.map((path) => chatsUnder(path, (hole) => holes.push(hole))))
+  const going = new Set(read.flat())
+  const unknown = holes.filter((hole) => {
+    const listed = chats.list.filter((one) => one.path !== null && within(hole, one.path) !== null)
+    for (const one of listed) going.add(one.id)
+    return !listed.length && (isChatTarget(hole) || !paths.includes(hole))
+  })
+  return async () => {
+    if (holder() !== null) unknown.slice(0, 1).forEach(staysOpen)
+    await endAll([...going], staysOpen)
+  }
 }
 async function endAll(chats: readonly string[], unread: (path: string) => void): Promise<void> {
   const who = holder()

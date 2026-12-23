@@ -54,12 +54,14 @@ async function walk(root: string, showHidden: boolean): Promise<Walked> {
     unread: [...notListed(tree), ...read.flatMap(({ path, chat }) => (chat ? [] : [path]))],
   }
 }
-async function under(path: string): Promise<string[]> {
+async function under(path: string, unread: (path: string) => void): Promise<string[]> {
   const own = await read(path)
   if (own) return [own]
-  const { pointers } = await walk(path, true)
-  const stay = await Promise.all(pointers.map((one) => staysInItsSpace(one.path)))
-  return pointers.filter((_, at) => stay[at]).map((one) => one.chat)
+  const walked = await walk(path, true)
+  const holes = isPointer(path) ? [path] : walked.unread
+  for (const hole of holes) if (await staysInItsSpace(hole)) unread(hole)
+  const stay = await Promise.all(walked.pointers.map((one) => staysInItsSpace(one.path)))
+  return walked.pointers.filter((_, at) => stay[at]).map((one) => one.chat)
 }
 async function left(unread: (path: string) => void): Promise<string[] | null> {
   await workspace.spacesKnown()
