@@ -383,43 +383,49 @@ export const routes = {
       token,
       body: { files },
     }),
-  saveBookmarks: (token: By, id: string, bookmarks: Bookmark[]) =>
+  saveBookmarks: (token: By, id: string, bookmarks: Bookmark[], was: unknown) =>
     request<{ bookmarks: Bookmark[] }>(`/v1/spaces/${id}/bookmarks`, {
       method: 'PUT',
       token,
-      body: { bookmarks },
+      body: { bookmarks, was },
     }),
-  saveFolderIcons: (token: By, id: string, icons: Record<string, string>, tints: Record<string, string>) =>
+  saveFolderIcons: (
+    token: By,
+    id: string,
+    icons: Record<string, string>,
+    tints: Record<string, string>,
+    was: unknown,
+  ) =>
     request<{ icons: Record<string, string>; tints: Record<string, string> }>(`/v1/spaces/${id}/icons`, {
       method: 'PUT',
       token,
-      body: { icons, tints },
+      body: { icons, tints, was },
     }),
-  saveGraphSettings: (token: By, id: string, graph: unknown) =>
+  saveGraphSettings: (token: By, id: string, graph: unknown, was: unknown) =>
     request<{ graph: unknown }>(`/v1/spaces/${id}/graph`, {
       method: 'PUT',
       token,
-      body: { graph },
+      body: { graph, was },
     }),
-  saveExcluded: (token: By, id: string, excluded: readonly string[]) =>
+  saveExcluded: (token: By, id: string, excluded: readonly string[], was: unknown) =>
     request<{ excluded: string[] }>(`/v1/spaces/${id}/excluded`, {
       method: 'PUT',
       token,
-      body: { excluded },
+      body: { excluded, was },
     }),
-  saveArranged: (token: By, id: string, arranged: Record<string, readonly string[]>) =>
+  saveArranged: (token: By, id: string, arranged: Record<string, readonly string[]>, was: unknown) =>
     request<{ arranged: Record<string, string[]> }>(`/v1/spaces/${id}/arranged`, {
       method: 'PUT',
       token,
-      body: { arranged },
+      body: { arranged, was },
     }),
   saveSort: (token: By, id: string, sort: string) =>
     request<{ sort: string }>(`/v1/spaces/${id}/sort`, { method: 'PUT', token, body: { sort } }),
-  saveArchived: (token: By, id: string, archived: Readonly<Record<string, number>>) =>
+  saveArchived: (token: By, id: string, archived: Readonly<Record<string, number>>, was: unknown) =>
     request<{ archived: Record<string, number> }>(`/v1/spaces/${id}/archived`, {
       method: 'PUT',
       token,
-      body: { archived },
+      body: { archived, was },
     }),
   deleteSpace: (token: By, id: string) => request<{ ok: true }>(`/v1/spaces/${id}`, { method: 'DELETE', token }),
   sharing: (token: By, id: string, item = '') => request<Sharing>(`/v1/spaces/${id}/share${about(item)}`, { token }),

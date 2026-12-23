@@ -225,12 +225,12 @@ describe('the archive', () => {
     expect(labels(loose)).not.toContain('Archive')
   })
   test('and a folder holding something archived is not deleted from its menu', async () => {
-    await workspace.archive.change('/s', ['Projects/plan.md'], [])
+    workspace.archive.change('/s', ['Projects/plan.md'], [])
     expect(workspace.keepsArchived('/s/Projects')).toBe(true)
     expect(workspace.keepsArchived('/s/loose.md')).toBe(false)
   })
   test('and a selection counts only the rows that can go', async () => {
-    await workspace.archive.change('/s', ['Projects/plan.md'], [])
+    workspace.archive.change('/s', ['Projects/plan.md'], [])
     workspace.select('/s/loose.md')
     workspace.toggleSelect('/s/Projects')
     expect(labels(loose)).toContain('Delete 1 item')

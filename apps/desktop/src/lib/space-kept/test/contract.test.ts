@@ -59,7 +59,7 @@ afterEach(() => {
 describe('what a space keeps beside its files', () => {
   test('an archived folder hides what is under it, and its mark moves with it', async () => {
     const archive = new Archive(() => '/s')
-    await archive.change('/s', ['Work'], [])
+    archive.change('/s', ['Work'], [])
     expect(archive.has('/s/Work/Plan.md')).toBe(true)
     expect(archive.has('/s/Workshop.md')).toBe(false)
     archive.moved('/s/Work', '/s/Old/Work')

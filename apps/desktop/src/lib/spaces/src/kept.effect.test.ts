@@ -78,7 +78,7 @@ async function client(
   await before(workspace, adoptKept)
   const said = remote(role)
   await adoptKept(ROOT, said, who)
-  workspace.bookmarks.adopt(ROOT, said.bookmarks, who)
+  void workspace.bookmarks.adopt(ROOT, said.bookmarks, who)
   return {
     rows: workspace.shownTree?.children.map((one) => one.name),
     archived: [...workspace.archive.keysOf(ROOT)],
@@ -104,7 +104,7 @@ test('clients with the same synced data show the same tree: an account, a guest,
     await client('u1', 'owner', async (workspace, adoptKept) => {
       const old = remote('owner', SENT)
       await adoptKept(ROOT, old, 'u1')
-      workspace.bookmarks.adopt(ROOT, old.bookmarks, 'u1')
+      void workspace.bookmarks.adopt(ROOT, old.bookmarks, 'u1')
     }),
   ).toEqual(account)
 })

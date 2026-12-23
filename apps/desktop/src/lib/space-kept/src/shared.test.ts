@@ -1,0 +1,286 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
+import { elapse } from '../../../../test/effects/settle'
+import { serveSyncStore } from '../../../../test/sync-store'
+
+type Wire = Record<string, unknown>
+interface Server {
+  held: Wire
+  meanwhile: (() => void) | null
+  lost: 'asked' | 'answer' | 'refused' | null
+  sent: number
+  drops: boolean
+  role: string
+  listed: (() => void) | null
+  answering: Promise<void> | null
+}
+const server = vi.hoisted((): Server => ({
+  held: {},
+  meanwhile: null,
+  lost: null,
+  sent: 0,
+  drops: false,
+  role: 'owner',
+  listed: null,
+  answering: null,
+}))
+const Refused = vi.hoisted(
+  () =>
+    class extends Error {
+      readonly status = 409
+      constructor(readonly body: unknown) {
+        super('refused')
+      }
+    },
+)
+vi.mock('../../accounts/src/api', () => {
+  const save = async (written: Wire, was: Wire): Promise<Wire> => {
+    server.sent++
+    const { meanwhile, lost } = server
+    server.meanwhile = server.lost = null
+    await server.answering
+    if (lost === 'asked') throw new Error('offline')
+    if (lost === 'refused') throw new Refused({ error: 'that has changed since', ...server.held })
+    meanwhile?.()
+    const names = Object.keys(written)
+    if (names.some((one) => JSON.stringify(was[one]) !== JSON.stringify(server.held[one])))
+      throw new Refused({ error: 'that has changed since', ...server.held })
+    if (server.drops) return structuredClone(server.held)
+    server.held = structuredClone(written)
+    if (lost === 'answer') throw new Error('offline')
+    return structuredClone(written)
+  }
+  return {
+    account: {
+      token: 'token',
+      get spaces() {
+        return [{ id: 'remote', role: server.role }]
+      },
+      loadSpaces: () => Promise.resolve(server.listed?.()),
+    },
+    fromServer: (error: unknown) => error instanceof Refused,
+    api: {
+      saveArranged: (_t: string, _id: string, arranged: unknown, was: Wire) => save({ arranged }, was),
+      saveArchived: (_t: string, _id: string, archived: unknown, was: Wire) => save({ archived }, was),
+      saveBookmarks: (_t: string, _id: string, bookmarks: unknown, was: Wire) => save({ bookmarks }, was),
+      saveExcluded: (_t: string, _id: string, excluded: unknown, was: Wire) => save({ excluded }, was),
+      saveFolderIcons: (_t: string, _id: string, icons: unknown, tints: unknown, was: Wire) =>
+        save({ icons, tints }, was),
+      saveGraphSettings: (_t: string, _id: string, graph: unknown, was: Wire) => save({ graph }, was),
+    },
+  }
+})
+vi.stubGlobal('localStorage', memoryStorage())
+const { Archive, Bookmarks, Excluded, FolderIcons, SpaceGraphSettings } = await import('./api')
+const { Arranged } = await import('../../tree/src/api')
+const ROOT = '/s'
+const DEFAULT_GRAPH = new SpaceGraphSettings(() => ROOT).here
+serveSyncStore({ remoteIdFor: () => 'remote' })
+interface Kind {
+  readers?: true
+  first: Wire
+  open: () => { adopt: () => unknown; turn: (at: number) => void }
+  there: (at: number) => void
+  on: (at: number) => boolean
+}
+const list = (key: string) => server.held[key] as unknown[]
+const listed = (key: string, one: (at: number) => unknown, is = one) => ({
+  there: (at: number) => {
+    const rest = list(key).filter((held) => JSON.stringify(held) !== JSON.stringify(one(at)))
+    server.held[key] = rest.length === list(key).length ? [...rest, one(at)] : rest
+  },
+  on: (at: number) => list(key).some((held) => JSON.stringify(held) === JSON.stringify(is(at))),
+})
+const mark = (at: number) => ({ kind: 'search', path: '', text: `${at}` }) as const
+const DIALS = ['orphans', 'attachments', 'gather', 'arrows', 'sized'] as const
+const map = (key: string) => server.held[key] as Record<string, unknown>
+const dial = (at: number) => ({ ...DEFAULT_GRAPH, ...map('graph') })[DIALS[at]!]
+const ROUNDS = Number(process.env.ROUNDS ?? 60)
+let clock = 0
+const kinds: Record<string, Kind> = {
+  excluded: {
+    first: { excluded: [] },
+    open: () => {
+      const store = new Excluded(() => ROOT)
+      return { adopt: () => store.adopt(ROOT, server.held.excluded, 'me'), turn: (at) => store.toggle(`${ROOT}/${at}`) }
+    },
+    ...listed('excluded', String),
+  },
+  bookmarks: {
+    readers: true,
+    first: { bookmarks: [] },
+    open: () => {
+      const store = new Bookmarks(() => ROOT)
+      return { adopt: () => store.adopt(ROOT, server.held.bookmarks as [], 'me'), turn: (at) => store.toggle(mark(at)) }
+    },
+    ...listed('bookmarks', mark),
+  },
+  icons: {
+    first: { icons: {}, tints: {} },
+    open: () => {
+      const store = new FolderIcons(() => ROOT)
+      return {
+        adopt: () => store.adopt(ROOT, server.held.icons, server.held.tints, 'me'),
+        turn: (at) => store.set(`${ROOT}/${at}`, store.iconOf(`${ROOT}/${at}`) ? null : 'rocket'),
+      }
+    },
+    there: (at) => {
+      const { [at]: held, ...rest } = map('icons')
+      server.held.icons = held ? rest : { ...rest, [at]: 'rocket' }
+    },
+    on: (at) => `${at}` in map('icons'),
+  },
+  arranged: {
+    first: { arranged: {} },
+    open: () => {
+      const store = new Arranged(() => ROOT)
+      return {
+        adopt: () => store.adopt(ROOT, server.held.arranged, 'me'),
+        turn: (at) => store.set(`${ROOT}/${at}`, store.of(ROOT)[at] ? [] : ['b.md', 'a.md']),
+      }
+    },
+    there: (at) => {
+      const { [at]: held, ...rest } = map('arranged')
+      server.held.arranged = held ? rest : { ...rest, [at]: ['b.md', 'a.md'] }
+    },
+    on: (at) => `${at}` in map('arranged'),
+  },
+  graph: {
+    first: { graph: {} },
+    open: () => {
+      const store = new SpaceGraphSettings(() => ROOT)
+      return {
+        adopt: () => store.adopt(ROOT, server.held.graph, 'me'),
+        turn: (at) => store.set({ [DIALS[at]!]: !store.here[DIALS[at]!] }),
+      }
+    },
+    there: (at) => {
+      server.held.graph = { ...map('graph'), [DIALS[at]!]: !dial(at) }
+    },
+    on: (at) => dial(at) !== DEFAULT_GRAPH[DIALS[at]!],
+  },
+  archive: {
+    first: { archived: {} },
+    open: () => {
+      const store = new Archive(() => ROOT)
+      return {
+        adopt: () => store.adopt(ROOT, server.held.archived, 'me'),
+        turn: (at) => {
+          vi.setSystemTime(++clock)
+          const on = store.has(`${ROOT}/${at}`)
+          store.change(ROOT, on ? [] : [`${at}`], on ? [`${at}`] : [])
+        },
+      }
+    },
+    there: (at) => {
+      const held = Number(map('archived')[at] ?? 0)
+      server.held.archived = { ...map('archived'), [at]: held > 0 ? -++clock : ++clock }
+    },
+    on: (at) => Number(map('archived')[at]) > 0,
+  },
+}
+beforeEach(() => {
+  vi.useFakeTimers()
+  localStorage.clear()
+  server.sent = 0
+  server.drops = false
+  server.role = 'owner'
+  server.listed = null
+  return () => vi.useRealTimers()
+})
+describe.each(Object.entries(kinds))('%s, changed here and on another device at once', (_name, kind) => {
+  const settled = () => elapse(2000)
+  test('keeps what was changed on both, whichever request or answer is lost, and a restart between', async () => {
+    let seed = 7
+    const upTo = (most: number) => (seed = (seed * 48271) % 2147483647) % most
+    for (let round = 0; round < ROUNDS; round++) {
+      localStorage.clear()
+      clock = 1000
+      server.held = structuredClone(kind.first)
+      const on = [false, false, false, false, false]
+      let here = kind.open()
+      await here.adopt()
+      const change = (at: number, who: (at: number) => void) => {
+        on[at] = !on[at]
+        who(at)
+      }
+      for (let step = 0; step < 8; step++) {
+        const act = upTo(6)
+        if (act < 3) change(upTo(3), here.turn)
+        else if (act === 3) change(3 + upTo(2), kind.there)
+        else if (act === 4) server.meanwhile = () => change(3 + upTo(2), kind.there)
+        else await here.adopt()
+        if (upTo(3) === 0) server.lost = upTo(2) ? 'asked' : 'answer'
+        if (upTo(3)) await settled()
+        if (upTo(8) === 0) {
+          await settled()
+          here = kind.open()
+        }
+      }
+      server.lost = server.meanwhile = null
+      await settled()
+      await here.adopt()
+      await settled()
+      expect(
+        on.map((_, at) => kind.on(at)),
+        `round ${round}`,
+      ).toEqual(on)
+    }
+  })
+  test('is not sent before the account was heard, nor again when it refuses what it has just said', async () => {
+    server.held = structuredClone(kind.first)
+    const here = kind.open()
+    here.turn(0)
+    await settled()
+    expect(server.sent).toBe(0)
+    server.lost = 'refused'
+    await here.adopt()
+    await settled()
+    expect(server.sent).toBe(1)
+    expect(kind.on(0)).toBe(false)
+    await here.adopt()
+    await settled()
+    expect(kind.on(0)).toBe(true)
+  })
+  test('is sent once and lists the spaces for nothing, when the account takes it and keeps something else', async () => {
+    server.held = structuredClone(kind.first)
+    server.drops = true
+    const here = kind.open()
+    let lists = 0
+    server.listed = () => {
+      lists += 1
+    }
+    await here.adopt()
+    here.turn(0)
+    await settled()
+    expect([server.sent, lists]).toEqual([1, 0])
+  })
+  test('is sent by who may only read the space where it is their own list, and else stays here', async () => {
+    server.held = structuredClone(kind.first)
+    server.role = 'read'
+    const here = kind.open()
+    await here.adopt()
+    here.turn(0)
+    await settled()
+    expect(server.sent).toBe(kind.readers ? 1 : 0)
+  })
+  test('is sent one request at a time, however often it changes and is heard meanwhile', async () => {
+    server.held = structuredClone(kind.first)
+    const here = kind.open()
+    await here.adopt()
+    let answer = (): void => undefined
+    server.answering = new Promise((done) => (answer = done))
+    for (const at of [0, 1, 2]) {
+      here.turn(at)
+      await settled()
+      void here.adopt()
+    }
+    await settled()
+    expect(server.sent).toBe(1)
+    server.answering = null
+    answer()
+    await settled()
+    expect([0, 1, 2].map(kind.on)).toEqual([true, true, true])
+    expect(server.sent).toBe(2)
+  })
+})

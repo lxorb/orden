@@ -18,7 +18,6 @@ const world = vi.hoisted(() => ({
   binned: [] as string[],
   holder: 'u1',
   adopted: [] as [string, string][],
-  saved: [] as string[],
 }))
 vi.mock('../../accounts/src/api', () => ({
   account: {
@@ -38,10 +37,6 @@ vi.mock('../../accounts/src/api', () => ({
       return Promise.resolve({ space: { id: `r-${name}` } })
     },
     setSpaceIcon: () => Promise.resolve(),
-    saveBookmarks: (_token: string, id: string) => {
-      world.saved.push(id)
-      return Promise.resolve()
-    },
   },
 }))
 vi.mock('../../left-spaces/src/api', () => ({
@@ -97,9 +92,8 @@ vi.mock('../../workspace/src/api', () => ({
     bookmarks: {
       adopt: (root: string, _theirs: unknown, who: string) => {
         world.adopted.push([root, who])
-        return [{ kind: 'note', path: 'A.md', text: '' }]
+        return Promise.resolve()
       },
-      said: () => undefined,
     },
     applySpaceOrder: (roots: string[]) => {
       world.order = roots
@@ -132,7 +126,6 @@ beforeEach(() => {
   world.binned = []
   world.holder = 'u1'
   world.adopted = []
-  world.saved = []
 })
 describe('pairing the spaces on this device with the account s', () => {
   test('brings a space of the account onto the device and pairs it', async () => {
@@ -261,12 +254,10 @@ describe('the Essentials of a paired space (#2556)', () => {
     world.remote = [{ id: 'r1', name: 'Work', role: 'write' }]
     await pairSpaces('t', engine().pairing)
     expect(world.adopted).toEqual([['/Work', 'guest:g1']])
-    expect(world.saved).toEqual(['r1'])
   })
-  test('are kept by a member who may only read as their own, and sent like anybody else’s', async () => {
+  test('are kept by a member who may only read as their own', async () => {
     world.remote = [{ id: 'r1', name: 'Work', role: 'read' }]
     await pairSpaces('t', engine().pairing)
     expect(world.adopted).toEqual([['/Work', 'u1']])
-    expect(world.saved).toEqual(['r1'])
   })
 })

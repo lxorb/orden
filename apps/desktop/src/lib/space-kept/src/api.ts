@@ -1,5 +1,4 @@
-export { Archive } from './archive.svelte'
-export { ArchivedSpaces } from './archived-spaces.svelte'
+export { Archive, ArchivedSpaces } from './archive.svelte'
 export { Bookmarks, isTile, MOST_BOOKMARKS, sameBookmark } from './bookmarks.svelte'
 export { Excluded } from './excluded.svelte'
 export { FolderIcons } from './folder-icons.svelte'
@@ -20,5 +19,5 @@ export {
   SpaceGraphSettings,
 } from './graph.svelte'
 export { ItemMetaStore } from './item-meta.svelte'
-export const push = async (...args: Parameters<typeof import('./pushing').push>): Promise<void> =>
-  (await import('./pushing')).push(...args)
+export { SharedBySpace } from './shared'
+export type { Calls, Said } from './pushing'
