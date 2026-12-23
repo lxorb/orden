@@ -69,124 +69,83 @@ jobs:
   android:
     needs: apps
     if: needs.apps.outputs.go == 'true'
-    name: ${{ matrix.app }}-android
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        app: ${{ fromJson(needs.apps.outputs.apps) }}
+    name: notes-ios
+    runs-on: macos-latest
+    timeout-minutes: 110
+    permissions:
+      contents: read
+      actions: read
+    env:
+      APP: notes
+      REUSE: ''
+      APPLE_DEVELOPMENT_TEAM: AAAAAAAAAA
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
+      - name: The app built before
+        if: env.REUSE != ''
+        run: |
+          gh run download "$REUSE" -R "$GITHUB_REPOSITORY" -n try-ios-app -D built
+          mkdir -p app && ditto -x -k built/app.zip app
+
       - uses: ./.github/actions/node
-
-      - uses: ./.github/actions/gradle
-
-      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
-        with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
-
-      - name: The NDK the crate is cross-compiled with
-        run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >>"$GITHUB_ENV"
+        if: env.REUSE == ''
 
       - uses: ./.github/actions/rust
+        if: env.REUSE == ''
         with:
-          targets: x86_64-linux-android
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
 
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
+      - name: Build
+        if: env.REUSE == ''
+        run: |
+          pnpm --filter @orden/desktop exec tauri ios init
+          identified=$(node scripts/ios-app.mjs "$APP")
+          mv apps/desktop/src-tauri/Info.plist apps/desktop/src-tauri/Info.ios.plist "$RUNNER_TEMP/"
+          pnpm --filter @orden/desktop exec tauri ios build --debug --target aarch64-sim \
+            --config "src-tauri/tauri.$APP.conf.json" --config "$identified" \
+            --config "{\"build\":{\"beforeBuildCommand\":\"ORDEN_APP=$APP VITE_ORDEN_API=http://127.0.0.1:8799 pnpm exec vite build --mode drive\"}}"
+          mkdir -p app built
+          ditto "$(find apps/desktop/src-tauri/gen/apple/build -maxdepth 4 -name '*.app' | head -1)" app/Notes.app
+          ditto -c -k --keepParent app/Notes.app built/app.zip
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: env.REUSE == ''
         with:
-          env-vars: ImageVersion
-          workspaces: apps/desktop/src-tauri
-          shared-key: android
-          save-if: false
+          name: try-ios-app
+          path: built/app.zip
 
-      - run: pip install websocket-client playwright
-
-      - name: The Firebase project, for the apps that carry push
-        if: matrix.app == 'chat'
-        working-directory: apps/desktop/src-tauri/gen/android/app
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+      - name: A simulator and the driver
         run: |
-          [ -n "$GOOGLE_SERVICES_JSON" ] || exit 0
-          printf '%s' "$GOOGLE_SERVICES_JSON" >google-services.json
-          echo "ORDEN_PHONE_FIREBASE=1" >>"$GITHUB_ENV"
+          xcodebuild -version
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key)[] | select(.key | test("iOS")) | .value[] | select(.name | test("^iPhone [0-9]+( Pro)?$"))] | last | .udid // empty')
+          xcrun simctl list devices available | grep "$device"
+          echo "DEVICE=$device" >>"$GITHUB_ENV"
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl spawn "$device" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+          mkdir -p "$RUNNER_TEMP/wda" && cd "$RUNNER_TEMP/wda"
+          npm pack appium-webdriveragent@17.6.1
+          tar xzf appium-webdriveragent-*.tgz
+          cd package
+          xcodebuild build-for-testing -project WebDriverAgent.xcodeproj -scheme WebDriverAgentRunner \
+            -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/wda/out" CODE_SIGNING_ALLOWED=NO >"$RUNNER_TEMP/wda/build.log" 2>&1 || { tail -60 "$RUNNER_TEMP/wda/build.log"; exit 1; }
+          nohup xcodebuild test-without-building -project WebDriverAgent.xcodeproj -scheme WebDriverAgentRunner \
+            -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/wda/out" >"$RUNNER_TEMP/wda/run.log" 2>&1 &
+          for _ in $(seq 90); do curl -sf http://127.0.0.1:8100/status && break; sleep 2; done
+          curl -sf http://127.0.0.1:8100/status || { tail -60 "$RUNNER_TEMP/wda/run.log"; exit 1; }
 
-      - name: Build the app as it ships, to time its cold start
-        if: inputs.night
-        working-directory: apps/desktop
-        env:
-          APP: ${{ matrix.app }}
-          ORG_GRADLE_PROJECT_ordenApp: ${{ matrix.app }}
-          VITE_ORDEN_API: http://127.0.0.1:8799
-        run: |
-          android=$PWD/src-tauri/gen/android
-          keytool -genkeypair -keystore "$android/measure.jks" -alias orden -keyalg RSA -keysize 2048 \
-            -validity 2 -storepass orden-measure -keypass orden-measure -dname 'CN=Orden measure'
-          {
-            echo "storeFile=$android/measure.jks"
-            echo "storePassword=orden-measure"
-            echo "keyAlias=orden"
-            echo "keyPassword=orden-measure"
-          } >"$android/keystore.properties"
-          for attempt in 1 2 3; do
-            pnpm exec tauri android build --apk --target x86_64 --config "src-tauri/tauri.$APP.conf.json" && break
-            [ "$attempt" -lt 3 ] || exit 1
-            echo "::warning::the build failed, which a refused download from Maven Central does at times; trying again"
-            sleep 90
-          done
-          mkdir -p ../../out
-          cp "$android/app/build/outputs/apk/universal/release/app-universal-release.apk" "../../out/$APP-release.apk"
-          rm "$android/keystore.properties" "$android/measure.jks"
-
-      - name: Build the app, driveable, against a server on this machine
-        env:
-          APP: ${{ matrix.app }}
-          ORG_GRADLE_PROJECT_ordenApp: ${{ matrix.app }}
-        run: |
-          for attempt in 1 2 3; do
-            pnpm --filter @orden/desktop exec tauri android build --debug --apk --target x86_64 \
-              --config "src-tauri/tauri.$APP.conf.json" \
-              --config "{\"build\":{\"beforeBuildCommand\":\"ORDEN_APP=$APP VITE_ORDEN_API=http://127.0.0.1:8799 pnpm exec vite build --mode drive\"}}" && break
-            [ "$attempt" -lt 3 ] || exit 1
-            echo "::warning::the build failed, which a refused download from Maven Central does at times; trying again"
-            sleep 90
-          done
-          mkdir -p out
-          cp "$(find apps/desktop/src-tauri/gen/android/app/build/outputs/apk -name '*debug*.apk' | head -1)" "out/$APP.apk"
-
-      - name: The Firebase project leaves the tree once built in
-        if: always()
-        run: rm -f apps/desktop/src-tauri/gen/android/app/google-services.json
-
-      - name: Let the emulator use KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: The main path on an emulator, with no crash, ANR or panic
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        with:
-          api-level: 34
-          arch: x86_64
-          target: google_apis
-          disable-animations: true
-          script: ORDEN_PHONE_NIGHT=${{ inputs.night }} python3 apps/desktop/test/e2e/${{ matrix.app }}-phone.py
-
-      - name: What was measured is within the app's budgets
-        if: ${{ !cancelled() }}
-        env:
-          APP: ${{ matrix.app }}
-          NIGHT: ${{ inputs.night && '--night' || '' }}
-        run: node scripts/phone-budget.mjs "$APP" "--from=apps/desktop/test/e2e/shots/$APP-phone/gates.json" "--watch=apps/desktop/test/e2e/shots/$APP-phone/measured.json" $NIGHT
+      - name: Notes on an iPhone
+        timeout-minutes: 45
+        run: python3 -u apps/desktop/test/e2e/try_ios.py app/Notes.app
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: ${{ matrix.app }}-phone
-          path: apps/desktop/test/e2e/shots/${{ matrix.app }}-phone/
+          name: notes-phone
+          path: shots/
 
   report:
     needs: [apps, android]

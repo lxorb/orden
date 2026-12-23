@@ -13,9 +13,11 @@ import './lib/features'
 import '@orden/themes'
 import { mount } from 'svelte'
 import App from './App.svelte'
+import { answersTheTrial } from './try-bridge'
 import { watchPresses } from './lib/downloads/src/api'
 
 mark('modules evaluated')
+void answersTheTrial()
 Object.assign(window, { ordenBuild: __ORDEN_BUILD__ })
 if (isMobile) {
   const meta = document.querySelector('meta[name="viewport"]')
