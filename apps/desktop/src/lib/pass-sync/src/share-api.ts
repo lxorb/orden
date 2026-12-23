@@ -18,9 +18,8 @@ import {
   type VaultRow,
 } from '@orden/pass/wire'
 import type { PersonKey } from './people'
-import { errorOf, PassApi, saidOf, withFrom, type Method, type PassCall } from './sync'
+import { errorOf, PassApi, saidOf } from './sync'
 
-const PREFIX = '/v2/pass'
 export interface Resealed {
   key: string
   body: string
@@ -68,12 +67,6 @@ export function refusalOf(error: unknown): Refusal | null {
 }
 const part = encodeURIComponent
 export class ShareApi extends PassApi {
-  constructor(
-    private readonly reach: PassCall,
-    private readonly sender: () => string | null = () => null,
-  ) {
-    super(reach, sender)
-  }
   async personKey(email: string): Promise<PersonKey | null> {
     const { pub, signPub } = fieldsOf(await this.ask(`/people/key?email=${part(email)}`))
     if (pub === null || pub === undefined) return null
@@ -131,9 +124,5 @@ export class ShareApi extends PassApi {
   async removeExpired(): Promise<number> {
     const { deleted } = fieldsOf(await this.ask('/links?expired=1', 'DELETE'))
     return isCount(deleted) ? deleted : 0
-  }
-  private async ask(path: string, method?: Method, body?: unknown): Promise<unknown> {
-    const sent = withFrom(path, method && method !== 'GET' ? this.sender() : null)
-    return await this.reach(`${PREFIX}${sent}`, method, body)
   }
 }

@@ -29,6 +29,9 @@ export function isFields(value: unknown): value is Fields {
 export function recordIn(value: unknown): Fields | null {
   return isFields(value) ? value : null
 }
+export function oneOf<T>(words: readonly T[], value: unknown, fallback: T): T {
+  return words.find((one) => one === value) ?? fallback
+}
 export function jsonIn(text: string): unknown {
   try {
     return JSON.parse(text)

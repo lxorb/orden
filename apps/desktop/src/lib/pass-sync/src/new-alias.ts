@@ -1,8 +1,9 @@
 import { siteOf } from '@orden/pass/urls'
 import type { Alias, Item } from '@orden/pass/types'
 import type { AliasAccount } from './alias-account'
+import type { AliasAsk, AliasOptions } from './alias-http'
 import { aliasContentOf, defaultAsk } from './alias-make'
-import { aliasClient, type AliasAsk, type AliasOptions } from './aliases'
+import { aliasClient } from './aliases'
 import { pass } from './store.svelte'
 
 function titleFor(hostname: string | undefined, address: string): string {
@@ -28,12 +29,10 @@ export async function newAlias(prefix?: string, hostname?: string): Promise<Item
   const content = aliasContentOf(made, account.provider, titleFor(hostname, made.address))
   return await pass.create(vault, content)
 }
-export async function aliasOptions(
-  hostname?: string,
-): Promise<{ account: AliasAccount; options: AliasOptions } | null> {
+export async function aliasOptions(): Promise<{ account: AliasAccount; options: AliasOptions } | null> {
   const account = await pass.aliasProvider()
   if (!account) return null
-  return { account, options: await aliasClient(account.provider, account.key).options(hostname) }
+  return { account, options: await aliasClient(account.provider, account.key).options() }
 }
 export async function providedAlias(ask: AliasAsk, content: Alias): Promise<Alias> {
   const account = await pass.aliasProvider()

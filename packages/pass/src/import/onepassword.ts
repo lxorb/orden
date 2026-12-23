@@ -120,7 +120,8 @@ function monthYearText(value: unknown): string {
 }
 function addressOf(value: unknown): IdentityValues {
   const raw = recordOf(value)
-  return Object.fromEntries(ADDRESS.map((key) => [key, stringOf(raw[key])]).filter(([, text]) => text !== ''))
+  const written = ADDRESS.map((key) => [key, stringOf(raw[key])] as const)
+  return Object.fromEntries(written.filter(([, text]) => text !== ''))
 }
 function typedField(
   type: string,

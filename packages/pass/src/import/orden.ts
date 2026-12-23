@@ -14,7 +14,7 @@ export function parseOrden(text: string): Imported {
   for (const [index, vault] of listOf(root.vaults).entries()) {
     const raw = recordOf(vault)
     const meta = vaultMetaIn(raw.meta)
-    const name = meta?.name.trim() || `Vault ${String(index + 1)}`
+    const name = (meta?.name ?? '').trim() || `Vault ${String(index + 1)}`
     if (meta === null) into.skip('The vault could not be read; its items came in anyway.', name)
     const paths = folderPaths(meta?.folders ?? [])
     for (const one of listOf(raw.items)) {

@@ -153,7 +153,7 @@ export function valuesOf(raw: Readonly<Fields>, keys: Readonly<Record<string, Id
 function writtenOf(values: IdentityValues): IdentityValues {
   return Object.fromEntries(
     Object.entries(values)
-      .map(([key, value]) => [key, value.trim()])
+      .map(([key, value]) => [key, value.trim()] as const)
       .filter(([, value]) => value !== ''),
   )
 }
@@ -249,7 +249,7 @@ export function folderPaths(
 }
 export function itemOf(content: Content, parts: Partial<Omit<ImportedItem, 'content'>> = {}): ImportedItem {
   const { created = null, modified = null, pinned = false, trashed = false, folder } = parts
-  return { content, created, modified, pinned, trashed, folder: folder?.trim() || null }
+  return { content, created, modified, pinned, trashed, folder: (folder ?? '').trim() || null }
 }
 const CHOICES = ['kind', 'brand', 'provider', 'enabled', 'security', 'template']
 function isEmptyContent(content: Content): boolean {
