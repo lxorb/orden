@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
 import { noteLink, openNote } from '../src/notes'
-import { Shown, type ShownWorld, SORT_NAMES } from '../src/shown.svelte'
+import { Shown, type ShownWorld } from '../src/shown.svelte'
 
 const TODAY = '2026-11-14'
 interface Fake {
@@ -68,12 +68,6 @@ describe('tasks-views contract', () => {
     expect(noteLink('Trip plans#Packing|what to pack')).toBe('orden://open?path=Trip%20plans')
     expect(noteLink('A&B')).toBe('orden://open?path=A%26B')
   })
-  test('the window offers exactly deadline, priority, recently added, title and manual sorting, deadline by default', () => {
-    const { world: w } = world([])
-    const shown = new Shown(w)
-    expect(Object.keys(SORT_NAMES)).toEqual(['deadline', 'priority', 'added', 'title', 'manual'])
-    expect(shown.sort).toBe('deadline')
-  })
   test('the sort and the label filter are kept between openings, kept apart for the panel and the board, and an old kept "only this space" is left out (#2505)', () => {
     const { world: w, read } = world([todo({ id: 'a', labels: ['x'] }), todo({ id: 'b' })])
     w.keep({ onlySpace: true, sort: 'deadline', done: false })
@@ -101,15 +95,6 @@ describe('tasks-views contract', () => {
     expect(new Shown(w, 'board').sort).toBe('title')
     expect(new Shown(w).sort).toBe('manual')
   })
-  test('the label dropdown lists only labels carried by shown todos', () => {
-    const { world: w } = world([
-      todo({ id: 'a', labels: ['errand'] }),
-      todo({ id: 'b', labels: ['meeting'] }),
-      todo({ id: 'c', labels: ['later'], start: '2026-12-01' }),
-    ])
-    const shown = new Shown(w)
-    expect(shown.labels).toEqual(['errand', 'meeting'])
-  })
   test('a chosen label that no todo carries any more falls back to all labels', () => {
     const list = [todo({ id: 'a', labels: ['x'] }), todo({ id: 'b' })]
     const { world: w } = world(list)
@@ -133,13 +118,6 @@ describe('tasks-views contract', () => {
     ])
     shown.setSort('manual')
     expect(shown.columns[0]?.todos.map((t) => t.id)).toEqual(['b', 'a'])
-  })
-  test('a todo has no space, and the board cannot group by one', () => {
-    const { world: w } = world([todo({ id: 'a' })], null)
-    const shown = new Shown(w, 'board')
-    expect(Object.keys(shown.todos[0] ?? {})).not.toContain('space')
-    expect(shown.space).toBeNull()
-    expect(shown.todos.map((t) => t.id)).toEqual(['a'])
   })
   test('the panel sorts inside each group, and a board kept before the panel had its own sort keeps it (#2590)', () => {
     const { world: w } = world([

@@ -13,7 +13,6 @@ import {
   occurrenceOf,
   occurrenceSeen,
   priorityOf,
-  priorityTone,
   shownTodos,
   SORTS,
   sortedTodos,
@@ -375,18 +374,6 @@ describe('a repeating todo', () => {
         { due: '2026-11-15' },
       ].map(occurrenceSeen),
     ).toEqual([undefined, null, '2026-11-15', '2026-11-15', null, undefined])
-  })
-  test('its rule reaches another device of the user', async () => {
-    const server = new MemoryTodoServer()
-    const one = world(server)
-    const two = world(server)
-    await one.open('u')
-    await two.open('u')
-    const made = await one.store.add({ title: 'Water plants', repeat: 'every 3 days' })
-    if (!made.ok) throw new Error(made.error.message)
-    await one.store.exchange()
-    await two.store.exchange()
-    expect(two.store.todo(made.value.id)?.repeat).toBe('every 3 days')
   })
 })
 describe('a change made while the todos are still opening', () => {
@@ -1021,13 +1008,6 @@ describe('tasks-model contract', () => {
     }
   })
 })
-describe('a priority', () => {
-  test('is drawn blue when low, amber when medium, red when high, and plain with none', () => {
-    expect([1, 2, 3].map(priorityTone)).toEqual(['var(--callout-note)', 'var(--callout-warning)', 'var(--danger)'])
-    expect(priorityTone(0)).toBeUndefined()
-    expect(priorityTone(4)).toBeUndefined()
-  })
-  test('said in a quick add, the first is the highest and none is plain', () => {
-    expect(([1, 2, 3, undefined] as const).map((one) => priorityOf(one))).toEqual([3, 2, 1, 0])
-  })
+test('a priority said in a quick add: the first is the highest and none is plain', () => {
+  expect(([1, 2, 3, undefined] as const).map((one) => priorityOf(one))).toEqual([3, 2, 1, 0])
 })

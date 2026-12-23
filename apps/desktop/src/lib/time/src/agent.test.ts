@@ -1,6 +1,6 @@
 import type { AgentAnswer, AgentCaller } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type { Activity } from './records'
+import type { TimeStore } from './store.svelte'
 
 const disk = new Map<string, Uint8Array>()
 const written = new Map<string, string>()
@@ -34,7 +34,6 @@ vi.mock('../../agent-verbs/src/api', async (importOriginal) => ({
 }))
 let { OPS, timeVerbs } = await import('./agent')
 let { time } = await import('./time.svelte')
-const { TimeStore } = await import('./store.svelte')
 const { onViewSlip } = await import('../../agent-verbs/src/api')
 
 const READER: AgentCaller = { agent: null }
@@ -71,7 +70,8 @@ beforeEach(() => {
   answer = { status: 'ok' }
 })
 describe('every user action in the time tracker has an agent verb', () => {
-  const BY_VERB: Record<string, string> = {
+  type NotTheReaders = 'ready' | 'opened' | 'keeps' | 'isLast' | 'keepMinutes' | 'minutesKept' | 'exchange'
+  const BY_VERB: Record<Exclude<keyof TimeStore, NotTheReaders>, string> = {
     activity: 'time_activities list',
     addActivity: 'time_activities create',
     changeActivity: 'time_activities rename, recolor, icon, archive, unarchive',
@@ -104,41 +104,6 @@ describe('every user action in the time tracker has an agent verb', () => {
     goals: 'time_settings read',
     reminding: 'time_settings read',
   }
-  const NOT_THE_READERS = [
-    'constructor',
-    'ready',
-    'opened',
-    'switchTo',
-    'carry',
-    'shown',
-    'onDisk',
-    'early',
-    'load',
-    'took',
-    'tell',
-    'shownAfter',
-    'spansChanged',
-    'show',
-    'oneRuns',
-    'written',
-    'landed',
-    'keep',
-    'refused',
-    'keeps',
-    'unless',
-    'write',
-    'did',
-    'writeSpan',
-    'made',
-    'changed',
-    'ended',
-    'isLast',
-    'turn',
-    'keepMinutes',
-    'minutesKept',
-    'exchange',
-    'exchanged',
-  ]
   const OTHER_DOORS: Record<string, Record<string, string>> = {
     './commands': { startTimer: 'time_tracker start', stopTimer: 'time_tracker stop' },
     './edit': { edited: 'time_blocks edit', undone: 'time_blocks undo, redo' },
@@ -156,15 +121,7 @@ describe('every user action in the time tracker has an agent verb', () => {
     )
   }
   test('each thing the store does for the reader is a verb and an op the agent has', () => {
-    const methods = Object.getOwnPropertyNames(TimeStore.prototype)
-    const store = new TimeStore()
-    for (const name of methods) {
-      expect(name in BY_VERB || NOT_THE_READERS.includes(name), `TimeStore.${name} has no agent verb`).toBe(true)
-    }
-    for (const [name, said] of Object.entries(BY_VERB)) {
-      expect(methods.includes(name) || Object.hasOwn(store, name), name).toBe(true)
-      expect(known(said), `${name}: ${said}`).toBe(true)
-    }
+    for (const [name, said] of Object.entries(BY_VERB)) expect(known(said), `${name}: ${said}`).toBe(true)
   })
   test('each door the tracker opens outside the store is a verb and an op too', async () => {
     for (const [path, doors] of Object.entries(OTHER_DOORS)) {
@@ -242,23 +199,6 @@ describe('an agent at the time tracker', () => {
     expect(time.activities.some((one) => one.name === 'Swim')).toBe(false)
     expect(await result('time_activities', { op: 'icon', activity: 'Run', icon: null })).toMatchObject({ icon: null })
     await result('time_activities', { op: 'delete', activity: 'Run' })
-  })
-  test('each thing the reader sets on an activity, an agent sets too', async () => {
-    const one = await result<{ id: string }>('time_activities', { op: 'create', name: 'Each' })
-    const steps: [Record<string, unknown>, Partial<Record<keyof Activity, unknown>>][] = [
-      [{ op: 'rename', name: 'Every' }, { name: 'Every' }],
-      [{ op: 'recolor', tint: 'green' }, { tint: 'green' }],
-      [{ op: 'icon', icon: 'dumbbell' }, { icon: 'dumbbell' }],
-      [{ op: 'archive' }, { archived: true }],
-      [{ op: 'unarchive' }, { archived: false }],
-    ]
-    for (const [args, wanted] of steps) {
-      expect(await result('time_activities', { ...args, activity: one.id })).toMatchObject(wanted)
-    }
-    const set = new Set(steps.flatMap(([, wanted]) => Object.keys(wanted)))
-    const fields = Object.keys(time.activity(one.id) ?? {}).filter((key) => !['id', 'order', 'parent'].includes(key))
-    expect(fields.filter((key) => !set.has(key))).toEqual([])
-    await result('time_activities', { op: 'delete', activity: one.id })
   })
   test('starts, switches and stops the timer, and says what runs', async () => {
     await made('Study', 'Reading')

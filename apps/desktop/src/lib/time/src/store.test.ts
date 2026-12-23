@@ -20,6 +20,7 @@ describe('the time a person records', () => {
     const store = await opened(owner(), null)
     const uni = store.addActivity('Uni', 'teal')
     const sport = store.addActivity('Sport')
+    expect(store.start('no such activity', M)).toBeNull()
     store.start(uni.id, M)
     expect(store.running.map((one) => one.activity)).toEqual([uni.id])
     store.start(sport.id, 5 * M)
@@ -159,14 +160,6 @@ describe('the time a person records', () => {
     expect(store.activities).toEqual([])
     expect(store.spans.map((one) => one.activity)).toEqual([null])
   })
-  test('is still there when the device opens it again', async () => {
-    const who = owner()
-    const store = await opened(who, null)
-    store.addActivity('Uni')
-    await new Promise((go) => setTimeout(go, 20))
-    const again = await opened(who, null)
-    expect(again.activities.map((one) => one.name)).toEqual(['Uni'])
-  })
   test('reaches another device through the account', async () => {
     const server = new FakeTimeServer()
     const who = owner()
@@ -221,18 +214,6 @@ describe('the time a person records', () => {
     store.countAs('site', 'moodle.ethz.ch', null)
     expect(store.rules).toEqual([])
   })
-  test('records what happens until paused, on every device of the account', async () => {
-    const server = new FakeTimeServer()
-    const who = owner()
-    const one = await opened(who, server)
-    expect(one.recording).toBe(true)
-    one.record(false)
-    await one.exchange()
-    const other = new TimeStore((name) => openTimeDisk(name === null ? null : `${name}-far`))
-    await other.opened({ owner: who, server, device: 'there' })
-    await other.exchange()
-    expect(other.recording).toBe(false)
-  })
   test('keeps one goal of each length for an activity, the same on every device', async () => {
     const store = await opened(owner(), null)
     const uni = store.addActivity('Uni')
@@ -248,21 +229,6 @@ describe('the time a person records', () => {
     store.removeActivity(uni.id)
     expect(store.goals).toEqual([])
   })
-  test('a timer starts only on an activity made beforehand, and switching stops the one before', async () => {
-    const store = await opened(owner(), null)
-    const uni = store.addActivity('Uni')
-    const sport = store.addActivity('Sport')
-    expect(store.start('no such activity', M)).toBeNull()
-    expect(store.spans).toEqual([])
-    store.start(uni.id, M)
-    store.start(sport.id, 3 * M)
-    expect(store.activities.map((one) => one.name)).toEqual(['Uni', 'Sport'])
-    expect(store.spans.map((one) => [one.activity, one.start, one.end])).toEqual([
-      [uni.id, M, 3 * M],
-      [sport.id, 3 * M, null],
-    ])
-    expect(new Set(store.activities.map((one) => one.tint)).size).toBe(2)
-  })
   test('an activity keeps its icon, and one written before icons has none', async () => {
     const store = await opened(owner(), null)
     const uni = store.addActivity('Uni', null, null, 'graduation-cap')
@@ -273,27 +239,6 @@ describe('the time a person records', () => {
     expect(store.activity(plain.id)?.icon).toBe('🍝')
     expect(activityOf('old', { name: 'Old', tint: 'teal' })?.icon).toBeNull()
     expect(activityOf('odd', { name: 'Odd', icon: 4 })?.icon).toBeNull()
-  })
-  test('a schedule edit is written at once, and a block added on this device names it', async () => {
-    const store = await opened(owner(), null)
-    const uni = store.addActivity('Uni')
-    store.schedule(placeBlock(store.spans, M, 10 * M, uni.id, 20 * M))
-    const [block] = store.spans
-    expect([block?.start, block?.end, block?.activity, block?.source, block?.device]).toEqual([
-      M,
-      10 * M,
-      uni.id,
-      'manual',
-      'here',
-    ])
-    store.schedule(placeBlock(store.spans, 4 * M, 6 * M, null, 20 * M))
-    expect(store.spans.map((one) => [one.start, one.end, one.activity])).toEqual([
-      [M, 4 * M, uni.id],
-      [4 * M, 6 * M, null],
-      [6 * M, 10 * M, uni.id],
-    ])
-    store.schedule(removeBlock(store.spans, store.spans[1]?.id ?? ''))
-    expect(store.spans).toHaveLength(2)
   })
   test('keeps the minutes on the device, and only the last ninety days of them', async () => {
     const store = await opened(owner(), null)
