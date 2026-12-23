@@ -143,13 +143,13 @@ test.each(cases)(
 test('a window picked before the overview was shut leaves the overview opened after it alone', async () => {
   let land: () => void = () => undefined
   const landing = new Promise<void>((done) => (land = done))
-  vi.spyOn(sets, 'reveal').mockReturnValue(landing)
+  const reveal = vi.spyOn(sets, 'reveal').mockReturnValue(landing)
   shown('all')
   await pressed('button')
   windows()
     .find((one) => one.getAttribute('aria-label') === 'Food')
     ?.click()
-  await vi.waitFor(() => expect(sets.reveal).toHaveBeenCalledOnce())
+  await vi.waitFor(() => expect(reveal).toHaveBeenCalledOnce())
   await pressed('button')
   looksShut()
   await pressed('button')
