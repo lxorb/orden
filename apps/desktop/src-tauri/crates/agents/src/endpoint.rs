@@ -37,64 +37,54 @@ struct Kept {
     pid: u32,
 }
 #[derive(Default)]
-pub struct Waiting(
-    Mutex<HashMap<u64, SyncSender<String>>>,
-    Mutex<HashSet<String>>,
-    Condvar,
-    Mutex<HashMap<u64, String>>,
-    Mutex<HashMap<String, u64>>,
-);
+struct Asks {
+    answers: HashMap<u64, SyncSender<String>>,
+    asked: HashMap<u64, String>,
+    heard: HashSet<String>,
+    pages: HashMap<String, u64>,
+}
+#[derive(Default)]
+pub struct Waiting(Mutex<Asks>, Condvar);
 impl Waiting {
     fn listens(&self, label: &str) {
-        self.1.held().insert(label.to_owned());
-        self.2.notify_all();
+        self.0.held().heard.insert(label.to_owned());
+        self.1.notify_all();
     }
     fn page_started(&self, label: &str) {
-        *self.4.held().entry(label.to_owned()).or_default() += 1;
+        *self.0.held().pages.entry(label.to_owned()).or_default() += 1;
         self.listens(label);
     }
     fn page_of(&self, label: &str) -> u64 {
-        self.4.held().get(label).copied().unwrap_or_default()
+        self.0.held().pages.get(label).copied().unwrap_or_default()
     }
     fn ask_of(&self, id: u64, label: &str) {
-        self.3.held().insert(id, label.to_owned());
+        self.0.held().asked.insert(id, label.to_owned());
     }
     fn claim(&self, id: u64, label: &str) -> bool {
+        let ours = self.0.held().asked.get(&id).is_some_and(|one| one == label);
+        let taken = ours && !self.gave_up(id);
         self.listens(label);
-        let mut asked = self.3.held();
-        if asked.get(&id).is_some_and(|one| one == label) {
-            asked.remove(&id);
-            self.2.notify_all();
-            return true;
-        }
-        false
+        taken
     }
     fn gave_up(&self, id: u64) -> bool {
-        self.3.held().remove(&id).is_none()
+        self.0.held().asked.remove(&id).is_none()
     }
     fn taken_within(&self, id: u64, patience: Duration) -> bool {
-        let deadline = Instant::now() + patience;
-        loop {
-            let Some(left) = deadline.checked_duration_since(Instant::now()) else {
-                return self.gave_up(id);
-            };
-            if !self.3.held().contains_key(&id) {
-                return true;
-            }
-            std::thread::sleep(left.min(Duration::from_millis(5)));
-        }
+        let still = |all: &mut Asks| all.asked.contains_key(&id);
+        drop(self.1.wait_timeout_while(self.0.held(), patience, still));
+        self.gave_up(id)
     }
     fn passed_over(&self, label: &str, page: u64) {
-        let mut heard = self.1.held();
-        if self.page_of(label) == page {
-            heard.remove(label);
+        let mut all = self.0.held();
+        if all.pages.get(label).copied().unwrap_or_default() == page {
+            all.heard.remove(label);
         }
     }
     pub fn forget(&self, label: &str) {
-        self.1.held().remove(label);
+        self.0.held().heard.remove(label);
     }
     pub fn hears(&self, label: &str) -> bool {
-        self.1.held().contains(label)
+        self.0.held().heard.contains(label)
     }
     fn listener_within(
         &self,
@@ -102,15 +92,15 @@ impl Waiting {
         windows: impl Fn() -> Vec<String>,
     ) -> Option<String> {
         let deadline = Instant::now() + patience;
-        let mut heard = self.1.held();
+        let mut all = self.0.held();
         loop {
-            if let Some(found) = windows().into_iter().find(|one| heard.contains(one)) {
+            if let Some(found) = windows().into_iter().find(|one| all.heard.contains(one)) {
                 return Some(found);
             }
             let left = deadline.checked_duration_since(Instant::now())?;
-            heard = self
-                .2
-                .wait_timeout(heard, left.min(Duration::from_millis(250)))
+            all = self
+                .1
+                .wait_timeout(all, left.min(Duration::from_millis(250)))
                 .unwrap_or_else(PoisonError::into_inner)
                 .0;
         }
@@ -178,7 +168,7 @@ pub fn automation_claim(
 }
 #[tauri::command]
 pub fn automation_result(waiting: tauri::State<'_, Waiting>, id: u64, result: serde_json::Value) {
-    if let Some(send) = waiting.0.held().remove(&id) {
+    if let Some(send) = waiting.0.held().answers.remove(&id) {
         let _ = send.try_send(result.to_string());
     }
 }
@@ -393,7 +383,7 @@ fn ask_the_window_within(
     else {
         return Err("the window is not listening yet".to_owned());
     };
-    waiting.0.held().insert(id, send);
+    waiting.0.held().answers.insert(id, send);
     let outcome = asked_of_one(
         &waiting,
         id,
@@ -410,7 +400,7 @@ fn ask_the_window_within(
         let page = waiting.page_of(&window);
         awaited(&answered, deadline, || waiting.hears(&window) && waiting.page_of(&window) == page)
     });
-    waiting.0.held().remove(&id);
+    waiting.0.held().answers.remove(&id);
     outcome
 }
 fn asked_of_one(
