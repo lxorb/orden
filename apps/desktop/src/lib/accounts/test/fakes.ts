@@ -15,6 +15,7 @@ export interface AccountDouble {
   readonly signedIn: boolean
   readonly noAccountForSure: boolean
   forgetWithSession(clear: Clear): void
+  askBeforeLeaving(ask: () => Promise<boolean>): void
   holdsNoAccount(clear: () => void): void
   loadSpaces(): Promise<void>
   signOut(kept?: boolean, pressed?: boolean): void
@@ -46,6 +47,7 @@ export function accountDouble(id: string | null = 'a'): AccountDouble {
       return !double.token
     },
     forgetWithSession: (clear) => void clears.add(clear),
+    askBeforeLeaving: () => undefined,
     holdsNoAccount: () => undefined,
     loadSpaces: () => Promise.resolve(),
     signOut: (kept = false, pressed = true) => {
