@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { cubicOut } from 'svelte/easing'
   import { keepFocus } from '../../ui-kit/src/api'
-  import { dur, fly } from '../../platform/src/api'
+  import { fly } from '../../platform/src/api'
   import MentionMark from './MentionMark.svelte'
+  import { rise } from './motion'
   import type { Row } from './chat-parts'
 
   interface Props {
@@ -14,12 +14,7 @@
   const { rows, active, onpick, onlight }: Props = $props()
 </script>
 
-<div
-  class="suggest orden-layer"
-  role="listbox"
-  tabindex="-1"
-  transition:fly={{ y: 6, duration: dur(130), easing: cubicOut }}
->
+<div class="suggest orden-layer" role="listbox" tabindex="-1" transition:fly={rise(6, 130)}>
   {#each rows as row, index (row.key)}
     <button
       class="row"
@@ -63,10 +58,8 @@
     border-radius: var(--radius-sm);
     background: none;
     color: var(--text);
-    font-family: var(--font-ui);
     font-size: var(--text-sm);
     text-align: start;
-    cursor: default;
   }
   .row.lit {
     background: var(--surface-hover);
@@ -75,7 +68,8 @@
   .row.dim {
     opacity: 0.5;
   }
-  .label {
+  .label,
+  .hint {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -83,11 +77,7 @@
   }
   .hint {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
     color: var(--muted);
     text-align: end;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 </style>
