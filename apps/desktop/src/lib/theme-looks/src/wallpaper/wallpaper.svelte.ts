@@ -1,4 +1,4 @@
-import { sayNotice, type Scheme } from '@orden/contracts'
+import { sayNotice, type Scheme, unawaited } from '@orden/contracts'
 import { theme, type ThemeValue } from '../../../theme/src/api'
 import { chooseFiles, PICTURES } from '../../../ui-controls/src/api'
 import { fileBytes, forget, heardElsewhere, inTurn, keepJson, afterQuiet, onceAFrame } from '../../../platform/src/api'
@@ -149,7 +149,7 @@ class Wallpaper {
       const held = this.held[slot]
       return held !== null && (held.span === undefined || held.tone !== toneKey(toneDial()))
     })
-    void inTurn(ORIGINALS, (turn) => turn.write(() => forgetOthers([...this.namedFirst, ...this.names()])))
+    unawaited(inTurn(ORIGINALS, (turn) => turn.write(() => forgetOthers([...this.namedFirst, ...this.names()]))))
     await this.inTurn(() => (stale ? this.keepMade() : this.wearSharp()))
   }
   async redial(): Promise<void> {

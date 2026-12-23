@@ -45,7 +45,7 @@ test.each(['note.due date', 'note.due-date', 'note.Priorität', 'note.a "b"', 'n
     if (column.startsWith('formula.')) base.formulas[name] = '"x"'
     const [row] = rowsOf(written).rows
     expect(row).toEqual(rowFor(column, '==', 'x'))
-    expect(cellValue(base, String(written), noteRow('A.md', { [name]: 'x' }), { today: '2026-10-04' } as never)).toBe(
+    expect(cellValue(base, written as string, noteRow('A.md', { [name]: 'x' }), { today: '2026-10-04' } as never)).toBe(
       true,
     )
   },

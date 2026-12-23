@@ -51,7 +51,7 @@
       <ToneDot tone={rule.tone} ontone={(tone: string | null) => change(at, { ...rule, tone: tone ?? '1' })} />
       {#if 'kept' in shown}
         <code class="kept">{rule.when}</code>
-      {:else}
+      {:else if 'property' in shown}
         <ConditionRow
           base={live.base}
           {properties}
