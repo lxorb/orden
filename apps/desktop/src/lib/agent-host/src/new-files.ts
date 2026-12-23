@@ -1,7 +1,7 @@
 import { shownPath } from '@orden/markdown/shown'
 import { isCanvasTarget, isPagesTarget, isWebTarget } from '@orden/markdown/links'
 import type { AgentAnswer } from '../../automation/src/api'
-import { shownName, onDisk as exists, nameOf } from '../../platform/src/api'
+import { shownName, takenOnDisk, nameOf } from '../../platform/src/api'
 import { pairOf } from '@orden/markdown/pages'
 import { canWriteAt } from '../../sharing/src/api'
 import { isWebAddress } from '@orden/scan/web-address'
@@ -56,7 +56,7 @@ async function firstWords(call: Call, kind: Exclude<FileKind, 'note'>, name: str
   }
 }
 export const taken = async (path: string): Promise<boolean> =>
-  workspace.documentAt(path) !== null || (await exists(path))
+  workspace.documentAt(path) !== null || (await takenOnDisk(path))
 export async function freshPath(place: Place, folder: string | null, stem: string): Promise<string> {
   for (let counter = 1; ; counter++) {
     const file = counter === 1 ? `${stem}.md` : `${stem} ${counter}.md`
@@ -79,7 +79,7 @@ export async function createFile(
     throw new Refused('exists', `${relative} is already there, and nothing is written over`)
   }
   const paper = pairOf(path)
-  if (paper !== null && (await exists(paper))) {
+  if (paper !== null && (await takenOnDisk(paper))) {
     throw new Refused('exists', `${nameOf(paper)} is already there, and would be taken for its paper`)
   }
   const words = await firstWords(call, kind, nameOf(relative))

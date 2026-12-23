@@ -1,9 +1,22 @@
 import type { Findable, Found } from '@orden/contracts'
 import { invoke, isNative } from './tauri'
 
-export async function onDisk(path: string): Promise<boolean> {
-  if (isNative && (await invoke<unknown>('file_stamp', { path }).catch(() => null))) return true
-  return (await invoke<unknown>(isNative ? 'root_there' : 'path_exists', { path }).catch(() => false)) === true
+export type Standing = Found<never>['kind']
+export async function onDisk(path: string): Promise<Standing> {
+  const asked = (command: string) =>
+    invoke<unknown>(command, { path }).then(
+      (said): Standing => (said ? 'there' : 'gone'),
+      (): Standing => 'unread',
+    )
+  if (!isNative) return asked('path_exists')
+  if ((await asked('file_stamp')) === 'there') return 'there'
+  const any = await asked('file_there')
+  return any === 'there' && (await asked('root_there')) !== 'there' ? 'unread' : any
+}
+export async function takenOnDisk(path: string): Promise<boolean> {
+  const stands = await onDisk(path)
+  if (stands === 'unread') throw new Error(`${path} could not be read`)
+  return stands === 'there'
 }
 export const VAULT_MARK = '.vault.json'
 type Args = Record<string, unknown>

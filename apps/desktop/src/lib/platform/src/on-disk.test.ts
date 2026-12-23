@@ -16,24 +16,32 @@ vi.mock('./tauri', () => ({
       : Promise.reject(new Error(`nothing at ${key}`))
   },
 }))
-const { isVault, kindOnDisk, onDisk, vaultTemplates } = await import('./api')
+const { isVault, kindOnDisk, onDisk, takenOnDisk, vaultTemplates } = await import('./api')
 beforeEach(() => state.answers.clear())
 describe('a file on the disk', () => {
   test('on the desktop, is what the crate stamps', async () => {
     state.native = true
     state.answers.set('file_stamp /s/a.md', { modified: 1, len: 1 })
     state.answers.set('file_stamp /s/b.md', null)
-    expect(await onDisk('/s/a.md')).toBe(true)
-    expect(await onDisk('/s/b.md')).toBe(false)
+    state.answers.set('file_there /s/b.md', false)
+    expect(await onDisk('/s/a.md')).toBe('there')
+    expect(await onDisk('/s/b.md')).toBe('gone')
   })
   test('on the desktop, is a folder that is there, without reading what it holds', async () => {
     state.native = true
     state.answers.set('file_stamp /s/Work', null)
     state.answers.set('root_there /s/Work', true)
+    state.answers.set('file_there /s/Work', true)
+    expect(await onDisk('/s/Work')).toBe('there')
+  })
+  test.each([true, false])('is not said to be gone while nobody can tell (native: %s)', async (on) => {
+    state.native = on
+    state.answers.set('file_there /s/Odd', true)
     state.answers.set('root_there /s/Odd', false)
-    expect(await onDisk('/s/Work')).toBe(true)
-    expect(await onDisk('/s/Odd')).toBe(false)
-    expect(await onDisk('/s/Gone')).toBe(false)
+    for (const path of ['/s/Odd', '/s/Silent']) {
+      expect(await onDisk(path)).toBe('unread')
+      await expect(takenOnDisk(path)).rejects.toThrow(`${path} could not be read`)
+    }
   })
   test('in the browser, is what the listing holds, folders and pictures too', async () => {
     state.native = false
@@ -41,10 +49,9 @@ describe('a file on the disk', () => {
     state.answers.set('path_exists /s/a.md', true)
     state.answers.set('path_exists /s/Work', true)
     state.answers.set('path_exists /s/gone.md', false)
-    expect(await onDisk('/s/a.md')).toBe(true)
-    expect(await onDisk('/s/Work')).toBe(true)
-    expect(await onDisk('/s/gone.md')).toBe(false)
-    expect(await onDisk('/s/unasked.md')).toBe(false)
+    expect(await onDisk('/s/a.md')).toBe('there')
+    expect(await onDisk('/s/Work')).toBe('there')
+    expect(await onDisk('/s/gone.md')).toBe('gone')
   })
   test.each([true, false])(
     'has a kind, or says it is gone or cannot be read, never silence (native: %s)',

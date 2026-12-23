@@ -12,7 +12,7 @@ vi.mock('../../platform/src/api', async (original) => ({
   ...(await original<typeof import('../../platform/src/api')>()),
   isNative: true,
   keptShaped: () => false,
-  onDisk: (path: string) => late(() => io.disk.has(path)),
+  onDisk: (path: string) => late(() => (io.disk.has(path) ? 'there' : 'gone')),
   staysInItsSpace: (path: string) => late(() => listed(path).length > 0 || io.disk.has(path)),
   readText: (path: string) => late(() => io.disk.get(path) ?? null),
   look: (path: string) =>

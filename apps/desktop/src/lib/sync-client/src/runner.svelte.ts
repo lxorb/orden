@@ -1339,7 +1339,7 @@ class Runner {
   }
   private hearsWrites(): () => void {
     const hearing = {
-      there: (path: string) => onDisk(path),
+      there: async (path: string) => (await onDisk(path)) === 'there',
       made: (path: string) => workspace().fileCame(path, 'file'),
       wrote: (path: string) => void this.wrote(path),
       changed: (path: string) => this.changed(path),

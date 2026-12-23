@@ -4,7 +4,7 @@ import { freePath } from '@orden/markdown/paths'
 import {
   movedTo,
   sha256,
-  onDisk,
+  takenOnDisk,
   fileThere,
   folderOf,
   isMarkdownPath,
@@ -290,7 +290,7 @@ async function freeBeside(path: string): Promise<string> {
   const found: string[] = []
   for (;;) {
     const at = freePath(path, (candidate) => found.includes(candidate))
-    if (!(await onDisk(at))) return at
+    if (!(await takenOnDisk(at))) return at
     found.push(at)
   }
 }

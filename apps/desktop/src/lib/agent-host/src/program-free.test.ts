@@ -6,7 +6,7 @@ vi.mock('../../platform/src/api', async (original) => ({
   onDisk: (path: string) => {
     const git = `${repository.at}/.git`
     const inside = ['HEAD', 'objects', 'refs'].map((one) => `${git}/${one}`)
-    return Promise.resolve(path === git || (repository.whole && inside.includes(path)))
+    return Promise.resolve(path === git || (repository.whole && inside.includes(path)) ? 'there' : 'gone')
   },
 }))
 const { memoryStorage } = await import('../../../../test/disk')

@@ -5,7 +5,7 @@ import { memoryStorage } from '../../../../test/disk'
 vi.mock('../../platform/src/tauri', (original) => machine(original, { isDesktop: false }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
-const { onDisk } = await import('../../platform/src/on-disk')
+const { takenOnDisk } = await import('../../platform/src/on-disk')
 const { hearWrites, changeText, writeBytes, writeIfAbsent } = await import('../../file-writes/src/api')
 const ROOT = '/space'
 const made: string[] = []
@@ -23,7 +23,7 @@ beforeEach(async () => {
   made.length = 0
   wrote.length = 0
   stop = hearWrites({
-    there: (path) => onDisk(path),
+    there: (path) => takenOnDisk(path),
     made: async (path) => void made.push(path),
     wrote: () => undefined,
     changed: async (path) => void wrote.push(path),
