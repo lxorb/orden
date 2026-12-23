@@ -5,6 +5,7 @@ const asked = vi.hoisted(() => ({
   excluded: null as string[] | null,
   hits: [] as Hit[],
   query: null as object | null,
+  early: 0,
 }))
 let told: ((event: { payload: { id: number; hits: Hit[] } }) => void) | null = null
 vi.mock('../../platform/src/api', async (importOriginal) => ({
@@ -15,8 +16,8 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     if (command !== 'search_space') return Promise.resolve(null)
     asked.excluded = args.excluded
     asked.query = args.query
-    told?.({ payload: { id: args.asked.id, hits: asked.hits } })
-    return Promise.resolve(null)
+    told?.({ payload: { id: args.asked.id, hits: asked.hits.slice(0, asked.early) } })
+    return Promise.resolve({ ended: 'whole', hits: asked.hits, loose: [] })
   },
 }))
 vi.mock('../../windows/src/api', async (importOriginal) => ({
@@ -47,6 +48,9 @@ beforeEach(() => {
   workspace.protection.set(ROOT, `${ROOT}/Diary`, null)
   workspace.protection.set(ROOT, ROOT, null)
   unlocks.lockAll()
+})
+test('every hit is shown once, however many of them came before the answer', async () => {
+  for (asked.early of [0, 1, 2]) expect(await found()).toEqual([`${ROOT}/Diary/a.md`, `${ROOT}/Plans.md`])
 })
 describe('a search', () => {
   test('neither reads nor shows what is protected and shut', async () => {
