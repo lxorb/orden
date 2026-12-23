@@ -30,12 +30,8 @@ hostChats({
   },
   showChat: (path, name, how) => {
     const open = workspace.tabHere((one) => one.kind === 'channel' && samePath(one.path, path))
-    if (!open) {
-      workspace.openView('', name, path, how, 'channel')
-      return false
-    }
-    if (how.activate !== false) workspace.activeTabId = open.id
-    return true
+    if (!open) workspace.openView('', name, path, how, 'channel')
+    else if (how.activate !== false) workspace.activeTabId = open.id
   },
   showChats: () => workspace.showPanel('chats'),
   activeRoot: () => workspace.activeSpace?.root ?? null,
