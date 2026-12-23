@@ -39,7 +39,7 @@ const { Disk } = await import('../disk')
 disk.current = new Disk()
 const { workspace, tabOverview, essentials } = await import('../../src/lib/workspace/src/api')
 await import('../../src/lib/workspace-ports')
-await import('../../src/lib/workspace/src/sets.svelte')
+const { sets } = await import('../../src/lib/workspace/src/sets.svelte')
 const { pane } = await import('../../src/lib/panes/src/api')
 const { settled } = await import('../../src/lib/overview/src/later')
 const { runTap } = await (await import('../../src/lib/shortcuts/src/api')).doubleTaps()
@@ -140,6 +140,23 @@ test.each(cases)(
     looksShut()
   },
 )
+test('a window picked before the overview was shut leaves the overview opened after it alone', async () => {
+  let land: () => void = () => undefined
+  const landing = new Promise<void>((done) => (land = done))
+  vi.spyOn(sets, 'reveal').mockReturnValue(landing)
+  shown('all')
+  await pressed('button')
+  windows()
+    .find((one) => one.getAttribute('aria-label') === 'Food')
+    ?.click()
+  await vi.waitFor(() => expect(sets.reveal).toHaveBeenCalledOnce())
+  await pressed('button')
+  looksShut()
+  await pressed('button')
+  land()
+  await idle(20)
+  looksOpen()
+})
 const fronts: Record<string, () => unknown> = {
   note: () => workspace.openEntry('/spaces/Work/Plan.md'),
   essential: () => openEssential('/spaces/Work/Pinned.md'),

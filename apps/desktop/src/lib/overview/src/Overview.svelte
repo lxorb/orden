@@ -960,6 +960,7 @@
   function leave() {
     held = null
     pressed = null
+    picked = null
     carrying = null
     aside = {}
     touching.clear()
@@ -1097,10 +1098,12 @@
   function relaid(now: Laid) {
     if (now.slots.length && untrack(() => shown)) untrack(aimAll)
   }
+  let picked: Tab | null = null
   async function open(tab: Tab) {
+    picked = tab
     if (workspace.panes.at(tab.paneId)) workspace.activate(tab.id)
     else await (await spaceSets()).sets.reveal(tab.id)
-    close()
+    if (picked === tab) close()
   }
   let pressed: { id: string; x: number; y: number; pointer: number } | null = null
   let dragged = false
