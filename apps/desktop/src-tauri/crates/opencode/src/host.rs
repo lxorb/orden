@@ -385,7 +385,7 @@ http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[-1])), Server).serve_
         let root = dir.path().join("opencode");
         std::fs::create_dir_all(&root).expect("made");
         let binary = dir.path().join("fake");
-        std::fs::write(&binary, FAKE).expect("written");
+        orden_base::paths::put(&binary, FAKE).expect("written");
         std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).expect("set");
         let busy = root.join("busy");
         let named = |name: &str| Launch {
@@ -418,7 +418,7 @@ http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[-1])), Server).serve_
         assert_eq!(restart(named("key")).state, State::Starting);
         assert_eq!(prompt(), "key");
 
-        std::fs::write(&busy, "").expect("busy");
+        orden_base::paths::put(&busy, "").expect("busy");
         long_unused();
         let refused = start_within(named("auto"), Duration::from_millis(300));
         assert!(refused.is_err_and(|why| why.contains("another chat")));

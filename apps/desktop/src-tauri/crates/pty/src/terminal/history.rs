@@ -162,9 +162,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("k.json");
         assert_eq!(read(&path), None);
-        fs::write(&path, b"{\"cols\": \"wide\"}").unwrap();
+        orden_base::paths::put(&path, b"{\"cols\": \"wide\"}").unwrap();
         assert_eq!(read(&path), None);
-        fs::write(&path, b"not json").unwrap();
+        orden_base::paths::put(&path, b"not json").unwrap();
         assert_eq!(read(&path), None);
     }
     #[test]
@@ -189,7 +189,7 @@ mod tests {
             }
         }
         let part = space.join("t0.7.part");
-        fs::write(&part, b"half").unwrap();
+        orden_base::paths::put(&part, b"half").unwrap();
         fs::File::options().write(true).open(&part).unwrap().set_modified(old).unwrap();
         prune(&space);
         let left = fs::read_dir(&space).unwrap().count();

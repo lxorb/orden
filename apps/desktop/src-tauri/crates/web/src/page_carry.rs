@@ -63,7 +63,7 @@ fn made_in(
             continue;
         };
         let into = orden_base::paths::claimed(&folder.join(name), Some(&[]), |_| false)?;
-        std::fs::copy(source, &into)
+        orden_base::carry::copy_file(source, &into)
             .map_err(|error| format!("{} could not be carried: {error}", source.display()))?;
         if is_note(source) {
             if let Ok(text) = std::fs::read_to_string(&into) {
@@ -220,9 +220,9 @@ mod tests {
         let space = carry_room("space");
         let root = carry_room("root");
         let note = space.join("Idea.md");
-        std::fs::write(&note, "# Idea\n\nwords").expect("the note");
+        orden_base::paths::put(&note, "# Idea\n\nwords").expect("the note");
         let paper = space.join("Paper.pdf");
-        std::fs::write(&paper, b"%PDF-1.4").expect("the PDF");
+        orden_base::paths::put(&paper, b"%PDF-1.4").expect("the PDF");
         let carried = made_in(&root, &[note.clone(), paper], Vec::new(), SystemTime::now())
             .expect("carried")
             .expect("something");
@@ -243,8 +243,8 @@ mod tests {
         let root = carry_room("twice-root");
         std::fs::create_dir_all(space.join("a")).unwrap();
         std::fs::create_dir_all(space.join("b")).unwrap();
-        std::fs::write(space.join("a/Idea.md"), "one").unwrap();
-        std::fs::write(space.join("b/Idea.md"), "two").unwrap();
+        orden_base::paths::put(space.join("a/Idea.md"), "one").unwrap();
+        orden_base::paths::put(space.join("b/Idea.md"), "two").unwrap();
         let carried = made_in(
             &root,
             &[space.join("a/Idea.md"), space.join("b/Idea.md")],
@@ -292,7 +292,7 @@ mod tests {
     fn files_no_page_took_are_gone_at_the_drag_s_end_and_taken_ones_stay() {
         let space = carry_room("end");
         let root = carry_room("end-root");
-        std::fs::write(space.join("Idea.md"), "x").unwrap();
+        orden_base::paths::put(space.join("Idea.md"), "x").unwrap();
         let left = made_in(&root, &[space.join("Idea.md")], Vec::new(), SystemTime::now())
             .unwrap()
             .unwrap();

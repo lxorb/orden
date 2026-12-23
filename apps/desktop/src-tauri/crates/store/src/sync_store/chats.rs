@@ -694,7 +694,8 @@ mod tests {
     fn a_file_that_is_not_a_store_is_set_aside() {
         let dir = tempfile::tempdir().expect("a folder");
         let path = dir.path().join("a.chats.db");
-        std::fs::write(&path, b"not a database at all, not even close to one").expect("written");
+        orden_base::paths::put(&path, b"not a database at all, not even close to one")
+            .expect("written");
         let mut store = opened(&path);
         assert_eq!(ask(&mut store, json!({ "t": "chats" })), json!([]));
     }

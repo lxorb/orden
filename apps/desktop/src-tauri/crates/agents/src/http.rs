@@ -263,7 +263,7 @@ async fn saved(
     let mut file = path
         .parent()
         .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|()| std::fs::File::create(&part))
+        .and_then(|()| orden_base::paths::draft_file(&part))
         .map_err(|why| failing(why.to_string()))?;
     drop(held);
     let mut size = 0_u64;

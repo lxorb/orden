@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use flate2::read::GzDecoder;
-use orden_base::paths::below;
+use orden_base::paths::{below, draft_file, write_atomically};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha512};
 
@@ -139,10 +139,8 @@ impl Engines {
     }
     pub fn set_background(&self, background: bool) -> io::Result<()> {
         fs::create_dir_all(&self.folder)?;
-        fs::write(
-            self.consent(),
-            serde_json::to_string(&Consent { background }).unwrap_or_default(),
-        )
+        write_atomically(&self.consent(), &serde_json::to_vec(&Consent { background })?)
+            .map_err(io::Error::other)
     }
     pub fn tidy(&self, keep: &[&Path]) {
         let kept = |path: &Path| keep.iter().any(|one| below(path, one).is_some());
@@ -164,7 +162,9 @@ pub fn unpacked(tgz: &Path, wanted: &str, out: &Path) -> io::Result<()> {
     for one in package.entries()? {
         let mut one = one?;
         if *one.path_bytes() == *wanted.as_bytes() {
-            return io::copy(&mut one, &mut fs::File::create(out)?).map(|_| ());
+            let mut file = draft_file(out)?;
+            io::copy(&mut one, &mut file)?;
+            return file.sync_all();
         }
     }
     Err(io::Error::new(io::ErrorKind::NotFound, format!("{wanted} is not in the package")))
@@ -414,7 +414,7 @@ mod tests {
         let again = fresh_case();
         let half = again.package.len() / 2;
         fs::create_dir_all(&again.engines.folder).expect("folder");
-        fs::write(again.engines.part("9.9.9"), &again.package[..half]).expect("part");
+        orden_base::paths::put(again.engines.part("9.9.9"), &again.package[..half]).expect("part");
         let sha512 = sha(&again.package);
         let server = registry(again.package.clone(), true, 200);
         let (done, _) = run(&asked(&again, &server.url, &sha512), &AtomicBool::new(false));
@@ -422,7 +422,7 @@ mod tests {
         assert_eq!(server.ranges.lock().expect("ranges").as_slice(), [Some(half.to_string())]);
         let stubborn = fresh_case();
         fs::create_dir_all(&stubborn.engines.folder).expect("folder");
-        fs::write(stubborn.engines.part("9.9.9"), b"stale bytes").expect("part");
+        orden_base::paths::put(stubborn.engines.part("9.9.9"), b"stale bytes").expect("part");
         let sha512 = sha(&stubborn.package);
         let server = registry(stubborn.package.clone(), false, 200);
         let (done, _) = run(&asked(&stubborn, &server.url, &sha512), &AtomicBool::new(false));
@@ -465,11 +465,11 @@ mod tests {
         assert!(!case.engines.background());
         let old = case.engines.binary_of("1.0.0");
         fs::create_dir_all(old.parent().expect("folder")).expect("folder");
-        fs::write(&old, "old").expect("old");
+        orden_base::paths::put(&old, "old").expect("old");
         assert_eq!(case.engines.usable("2.0.0"), Some(old.clone()));
         let new = case.engines.binary_of("2.0.0");
         fs::create_dir_all(new.parent().expect("folder")).expect("folder");
-        fs::write(&new, "new").expect("new");
+        orden_base::paths::put(&new, "new").expect("new");
         assert_eq!(case.engines.usable("2.0.0"), Some(new.clone()));
         case.engines.tidy(&[&new]);
         assert!(!old.exists() && new.exists());

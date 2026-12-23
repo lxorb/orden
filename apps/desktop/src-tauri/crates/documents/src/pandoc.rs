@@ -440,7 +440,7 @@ fn copied_in(real: &Path, into: &Path) -> Option<String> {
             _ => format!("{stem}-{count}{extension}"),
         })
         .find(|one| !into.join(one).exists())?;
-    fs::copy(real, into.join(&free)).ok()?;
+    orden_base::carry::copy_file(real, &into.join(&free)).ok()?;
     Some(free)
 }
 fn joined(option: &str, value: &std::ffi::OsStr) -> std::ffi::OsString {
@@ -524,21 +524,27 @@ mod tests {
         needs_pandoc!();
         let secrets = tempfile::tempdir().expect("a folder");
         let key = secrets.path().join("id_rsa");
-        fs::write(&key, "PRIVATE KEY 7f3a\n").expect("written");
+        orden_base::paths::put(&key, "PRIVATE KEY 7f3a\n").expect("written");
         let key = key.to_string_lossy().replace('\\', "/");
         let documents = tempfile::tempdir().expect("a folder");
         let beside = documents.path();
-        fs::write(
+        orden_base::paths::put(
             beside.join("paper.tex"),
             format!(
                 "\\documentclass{{article}}\n\\usepackage{{listings}}\n\\begin{{document}}\nHi\n\\lstinputlisting{{{key}}}\n\\end{{document}}\n"
             ),
         )
         .expect("written");
-        fs::write(beside.join("notes.rst"), format!("Hi\n\n.. include:: {key}\n   :literal:\n"))
-            .expect("written");
-        fs::write(beside.join("plan.org"), format!("Hi\n\n#+INCLUDE: \"{key}\" src text\n"))
-            .expect("written");
+        orden_base::paths::put(
+            beside.join("notes.rst"),
+            format!("Hi\n\n.. include:: {key}\n   :literal:\n"),
+        )
+        .expect("written");
+        orden_base::paths::put(
+            beside.join("plan.org"),
+            format!("Hi\n\n#+INCLUDE: \"{key}\" src text\n"),
+        )
+        .expect("written");
         for name in ["paper.tex", "notes.rst", "plan.org"] {
             let read = imported(beside, name);
             assert!(!read.markdown.contains("PRIVATE KEY"), "{name}: {read:?}");
@@ -546,7 +552,7 @@ mod tests {
         }
     }
     fn docx_with_picture(beside: &Path, name: &str) {
-        fs::write(beside.join("dot.png"), DOT).expect("written");
+        orden_base::paths::put(beside.join("dot.png"), DOT).expect("written");
         let made = pandoc()
             .current_dir(beside)
             .args(["--from", "markdown", "--to", "docx", "--output", name])
@@ -612,7 +618,7 @@ mod tests {
             .map(str::to_string)
             .collect();
         assert!(!pictures.is_empty());
-        let mut out = zip::ZipWriter::new(fs::File::create(to).expect("a file"));
+        let mut out = zip::ZipWriter::new(orden_base::paths::draft_file(to).expect("a file"));
         for at in 0..archive.len() {
             let mut entry = archive.by_index(at).expect("an entry");
             let mut bytes = Vec::new();
@@ -702,7 +708,7 @@ mod tests {
     }
     fn note_and_elsewhere() -> (tempfile::TempDir, tempfile::TempDir) {
         let note = tempfile::tempdir().expect("a folder");
-        fs::write(note.path().join("dot.png"), DOT).expect("written");
+        orden_base::paths::put(note.path().join("dot.png"), DOT).expect("written");
         (note, tempfile::tempdir().expect("a folder"))
     }
     fn alone(folder: &Path) -> Place<'_> {
@@ -720,9 +726,9 @@ mod tests {
         let space = top.path().join("spaces").join("Mine");
         let folder = space.join("notes");
         fs::create_dir_all(&folder).expect("folders");
-        fs::write(folder.join("dot.png"), DOT).expect("written");
+        orden_base::paths::put(folder.join("dot.png"), DOT).expect("written");
         let key = top.path().join("id_rsa.png");
-        fs::write(&key, KEY).expect("written");
+        orden_base::paths::put(&key, KEY).expect("written");
         Shared { top, space, folder, key }
     }
     impl Shared {
@@ -766,7 +772,7 @@ mod tests {
             assert_eq!(admitted(outside, &place), None, "{outside}");
         }
         fs::create_dir(shared.space.join(".sync")).expect("a folder");
-        fs::write(shared.space.join(".sync").join("token.png"), KEY).expect("written");
+        orden_base::paths::put(shared.space.join(".sync").join("token.png"), KEY).expect("written");
         assert_eq!(admitted("../.sync/token.png", &place), None);
         assert!(shared.top.path().exists());
     }
@@ -852,7 +858,8 @@ mod tests {
     fn two_pictures_of_one_name_are_both_kept() {
         let shared = shared();
         fs::create_dir(shared.folder.join("other")).expect("a folder");
-        fs::write(shared.folder.join("other").join("dot.png"), b"second").expect("written");
+        orden_base::paths::put(shared.folder.join("other").join("dot.png"), b"second")
+            .expect("written");
         let into = tempfile::tempdir().expect("a folder");
         let mut tree = tree_of(&["dot.png", "other/dot.png"], "dot.png");
         let refused = vetted(&mut tree, Some(&shared.place()), into.path());

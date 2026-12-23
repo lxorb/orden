@@ -310,8 +310,8 @@ mod tests {
     #[test]
     fn a_folder_lists_what_it_holds_and_says_what_each_is() {
         let dir = tempfile::tempdir().expect("a folder");
-        fs::write(dir.path().join("a.txt"), "four").expect("a file");
-        fs::write(dir.path().join(".hidden"), "").expect("a hidden file");
+        orden_base::paths::put(dir.path().join("a.txt"), "four").expect("a file");
+        orden_base::paths::put(dir.path().join(".hidden"), "").expect("a hidden file");
         fs::create_dir(dir.path().join("sub")).expect("a folder in it");
         let (mut found, cut) = entries(dir.path(), 10).expect("listed");
         found.sort_by(|one, other| one.name.cmp(&other.name));
@@ -326,7 +326,7 @@ mod tests {
     fn an_entry_says_when_it_was_made_or_else_when_it_was_changed() {
         let dir = tempfile::tempdir().expect("a folder");
         let path = dir.path().join("a.txt");
-        fs::write(&path, "four").expect("a file");
+        orden_base::paths::put(&path, "four").expect("a file");
         let meta = fs::metadata(&path).expect("its facts");
         let (found, _) = entries(dir.path(), 10).expect("listed");
         let made = meta.created().map_or(found[0].modified, super::clock::at);
@@ -337,7 +337,7 @@ mod tests {
     fn a_listing_past_its_bound_says_so() {
         let dir = tempfile::tempdir().expect("a folder");
         for one in 0..5 {
-            fs::write(dir.path().join(format!("{one}.txt")), "").expect("a file");
+            orden_base::paths::put(dir.path().join(format!("{one}.txt")), "").expect("a file");
         }
         let (found, cut) = entries(dir.path(), 3).expect("listed");
         assert_eq!(found.len(), 3);
@@ -360,8 +360,8 @@ mod tests {
 
         let dir = tempfile::tempdir().expect("a folder");
         fs::create_dir(dir.path().join("Folder")).expect("a folder");
-        fs::write(dir.path().join("a.txt"), "four").expect("a file");
-        fs::write(dir.path().join(".hidden"), "").expect("a hidden file");
+        orden_base::paths::put(dir.path().join("a.txt"), "four").expect("a file");
+        orden_base::paths::put(dir.path().join(".hidden"), "").expect("a hidden file");
         #[cfg(unix)]
         std::os::unix::fs::symlink(dir.path().join("Folder"), dir.path().join("to"))
             .expect("a link");

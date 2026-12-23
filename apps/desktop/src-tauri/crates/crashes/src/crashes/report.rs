@@ -333,7 +333,7 @@ mod tests {
     fn the_log_of_a_run_is_the_lines_written_during_it() {
         let dir = tempfile::tempdir().expect("a folder");
         let log = dir.path().join("orden.log");
-        std::fs::write(
+        orden_base::paths::put(
             &log,
             "2026-10-03T22:11:00.000Z INFO  before\n2026-10-03T22:11:03.685Z WARN  during\n2026-10-03T22:12:00.000Z INFO  after\n",
         )

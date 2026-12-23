@@ -90,7 +90,7 @@ apparmor_parser --replace --write-cache /etc/apparmor.d/orden-appimage"#;
         fn the_root_script_refuses_what_the_app_would_refuse() {
             let dir = tempfile::tempdir().expect("a folder");
             let odd = dir.path().join("a*b");
-            std::fs::write(&odd, "").expect("a file");
+            orden_base::paths::put(&odd, "").expect("a file");
             let script =
                 super::WRITE.replace("/etc/apparmor.d/", &format!("{}/", dir.path().display()));
             let ran = |path: &Path| {
@@ -106,7 +106,7 @@ apparmor_parser --replace --write-cache /etc/apparmor.d/orden-appimage"#;
             assert_eq!(ran(&dir.path().join("missing.AppImage")), Some(2));
             assert!(!dir.path().join("orden-appimage").exists());
             let image = dir.path().join("Orden 1.AppImage");
-            std::fs::write(&image, "").expect("a file");
+            orden_base::paths::put(&image, "").expect("a file");
             let script = script.replace("apparmor_parser", "true");
             let ran = Command::new("/bin/sh").args(["-c", &script, "sh"]).arg(&image).status();
             assert!(ran.expect("sh").success());

@@ -1,3 +1,4 @@
+use orden_base::paths::{made, write_atomically};
 use orden_base::Held as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -48,14 +49,12 @@ impl Gemini {
         output: Output,
     ) -> Result<Self, String> {
         let files = launch.folder.join("gemini").join(id);
-        orden_base::paths::made(&files)?;
+        made(&files)?;
         let mode = launch.mode.filter(|_| orden.is_some());
         let settings =
             args::gemini_settings(mode, &launch.without, orden.unwrap_or_else(|| Path::new("")));
-        std::fs::write(files.join("settings.json"), settings.to_string())
-            .map_err(|error| error.to_string())?;
-        std::fs::write(files.join("system.md"), args::session_system(launch.mode))
-            .map_err(|error| error.to_string())?;
+        write_atomically(&files.join("settings.json"), settings.to_string().as_bytes())?;
+        write_atomically(&files.join("system.md"), args::session_system(launch.mode).as_bytes())?;
         Ok(Self {
             launch,
             files,
@@ -255,8 +254,8 @@ mod tests {
     #[test]
     fn signed_in_with_google_names_the_account() {
         let dir = dir("google");
-        std::fs::write(dir.join("oauth_creds.json"), "{}").expect("creds");
-        std::fs::write(
+        orden_base::paths::put(dir.join("oauth_creds.json"), "{}").expect("creds");
+        orden_base::paths::put(
             dir.join("google_accounts.json"),
             r#"{"active":"heron@example.com","old":[]}"#,
         )
@@ -271,8 +270,8 @@ mod tests {
         let dir = dir("key");
         assert_eq!(standing_in(&dir, false)["signedIn"], false);
         assert_eq!(standing_in(&dir, true)["method"], "api-key");
-        std::fs::write(dir.join(".env"), "GEMINI_API_KEY=abc\n").expect("env");
-        std::fs::write(
+        orden_base::paths::put(dir.join(".env"), "GEMINI_API_KEY=abc\n").expect("env");
+        orden_base::paths::put(
             dir.join("settings.json"),
             r#"{"security":{"auth":{"selectedType":"gemini-api-key"}}}"#,
         )

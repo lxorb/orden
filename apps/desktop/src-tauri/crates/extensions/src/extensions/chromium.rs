@@ -648,16 +648,16 @@ mod tests {
             let mut settings = serde_json::Map::new();
             settings.insert("a".repeat(32), json!({ "path": path, "location": location }));
             let prefs = json!({ "extensions": { "settings": settings } });
-            std::fs::write(at, prefs.to_string()).expect("preferences");
+            orden_base::paths::put(at, prefs.to_string()).expect("preferences");
         };
         write(engine.path().join("Default").join("Preferences"), "/kept/a/1.0", 4);
         write(engine.path().join("store-note_x").join("Secure Preferences"), "/kept/a/0.9", 4);
         write(engine.path().join("app").join("Preferences"), "/kept/a/0.8", 8);
-        std::fs::write(engine.path().join("Local State"), "{}").expect("a file");
+        orden_base::paths::put(engine.path().join("Local State"), "{}").expect("a file");
         let mut still = held(&recorded(engine.path()).expect("every web data read"));
         still.sort();
         assert_eq!(still, [PathBuf::from("/kept/a/0.9"), PathBuf::from("/kept/a/1.0")]);
-        std::fs::write(engine.path().join("app").join("Preferences"), "{\"extensions\": {")
+        orden_base::paths::put(engine.path().join("app").join("Preferences"), "{\"extensions\": {")
             .expect("half written");
         assert!(recorded(engine.path()).is_none());
     }
@@ -668,7 +668,7 @@ mod tests {
         let root = root.path();
         let id = "a".repeat(32);
         let at = folder(&root.join(&id).join("1.0"));
-        std::fs::write(
+        orden_base::paths::put(
             at.join("manifest.json"),
             r#"{"manifest_version": 3, "name": "x", "version": "1.0"}"#,
         )
@@ -681,18 +681,18 @@ mod tests {
         };
         let library = root.join("library.json");
         let wanted = || super::super::wanted(root);
-        std::fs::write(&library, entry("1.0")).expect("a library");
+        orden_base::paths::put(&library, entry("1.0")).expect("a library");
         assert_eq!(steps(&held, &wanted().expect("read"), root, true), []);
         let bare = folder(&root.join("b".repeat(32)).join("1.0"));
         let both = [
             held[0].clone(),
             json!({ "id": "b".repeat(32), "enabled": true, "path": bare.to_string_lossy() }),
         ];
-        std::fs::write(&library, entry("1.0-beta")).expect("an entry it cannot take");
+        orden_base::paths::put(&library, entry("1.0-beta")).expect("an entry it cannot take");
         assert!(wanted().is_err());
         for damaged in [true, false] {
             if damaged {
-                std::fs::write(&library, "[{").expect("cut short");
+                orden_base::paths::put(&library, "[{").expect("cut short");
             } else {
                 std::fs::remove_file(&library).expect("gone");
             }
@@ -700,7 +700,7 @@ mod tests {
             assert!(super::super::library::made_again());
             assert_eq!(steps(&both, &wanted, root, false), []);
         }
-        std::fs::write(&library, "[]").expect("removed by the person");
+        orden_base::paths::put(&library, "[]").expect("removed by the person");
         assert_eq!(steps(&held, &wanted().expect("read"), root, true), [Step::Remove(id)]);
     }
     #[test]
@@ -717,7 +717,7 @@ mod tests {
         let profile = engine.path().join("Default");
         std::fs::create_dir_all(&profile).expect("a profile");
         let prefs = json!({ "extensions": { "settings": settings } }).to_string();
-        std::fs::write(profile.join("Preferences"), prefs).expect("preferences");
+        orden_base::paths::put(profile.join("Preferences"), prefs).expect("preferences");
         let mut on: Vec<String> = recorded(engine.path())
             .expect("read")
             .into_iter()
@@ -741,7 +741,7 @@ mod tests {
         assert!(there(&[wants(false)]));
         let keeps = |settings: Value| {
             let prefs = json!({ "extensions": { "settings": settings } }).to_string();
-            std::fs::write(profile.join("Preferences"), prefs).expect("preferences");
+            orden_base::paths::put(profile.join("Preferences"), prefs).expect("preferences");
         };
         let kept = |version: &str, location: u64, reasons: Value| {
             json!({
@@ -768,7 +768,7 @@ mod tests {
         assert_eq!(remembered(&profile, &other), None);
         keeps(json!({ other: { "path": "/somewhere/else", "location": 4 } }));
         assert!(there(&[]));
-        std::fs::write(profile.join("Preferences"), "{").expect("cut short");
+        orden_base::paths::put(profile.join("Preferences"), "{").expect("cut short");
         assert!(!there(&[wants(true)]));
     }
     #[test]

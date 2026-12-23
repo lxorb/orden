@@ -40,4 +40,5 @@ windows = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+orden-base = { path = ".", features = ["testing"] }
 tempfile.workspace = true

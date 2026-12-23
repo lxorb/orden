@@ -332,7 +332,7 @@ pub(crate) fn local_state_allows_debugging(root: &std::path::Path, allowed: bool
   let Some(written) = with_debugging(&text, allowed) else {
     return;
   };
-  let _ = std::fs::write(&path, written);
+  let _ = crate::downgrade::written_whole(&path, &written);
 }
 
 fn with_debugging(text: &str, allowed: bool) -> Option<String> {

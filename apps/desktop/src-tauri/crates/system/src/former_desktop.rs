@@ -57,7 +57,7 @@ pub(crate) fn carried(list: &Path, now: &str) -> Result<bool, String> {
     };
     let aside = aside_of(list);
     if !aside.exists() {
-        std::fs::write(&aside, &before)
+        orden_base::paths::write_atomically(&aside, before.as_bytes())
             .map_err(|error| orden_base::paths::cannot("keep a copy of", list, &error))?;
     }
     let written = orden_base::paths::write_atomically(list, after.as_bytes());
@@ -107,7 +107,7 @@ mod tests {
     fn the_list_is_rewritten_once_with_the_original_kept_beside_it() {
         let dir = tempfile::tempdir().expect("a folder");
         let list = dir.path().join("mimeapps.list");
-        fs::write(&list, OLD).expect("the list");
+        orden_base::paths::put(&list, OLD).expect("the list");
         assert_eq!(carried(&list, NOW), Ok(true));
         assert_eq!(fs::read_to_string(&list).expect("the list"), NEW);
         assert_eq!(fs::read_to_string(aside_of(&list)).expect("the copy"), OLD);
@@ -120,7 +120,7 @@ mod tests {
         let list = dir.path().join("mimeapps.list");
         assert_eq!(carried(&list, NOW), Ok(false));
         assert!(!list.exists());
-        fs::write(&list, NEW).expect("the list");
+        orden_base::paths::put(&list, NEW).expect("the list");
         assert_eq!(carried(&list, NOW), Ok(false));
         assert!(!aside_of(&list).exists());
     }
@@ -128,8 +128,8 @@ mod tests {
     fn an_earlier_copy_beside_the_list_is_not_written_over() {
         let dir = tempfile::tempdir().expect("a folder");
         let list = dir.path().join("mimeapps.list");
-        fs::write(&list, OLD).expect("the list");
-        fs::write(aside_of(&list), "an earlier copy").expect("an earlier copy");
+        orden_base::paths::put(&list, OLD).expect("the list");
+        orden_base::paths::put(aside_of(&list), "an earlier copy").expect("an earlier copy");
         assert_eq!(carried(&list, NOW), Ok(true));
         assert_eq!(fs::read_to_string(aside_of(&list)).expect("the copy"), "an earlier copy");
     }

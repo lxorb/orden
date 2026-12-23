@@ -200,11 +200,11 @@ mod tests {
         let words = "What is in Birds.md? Herons.";
         assert_eq!(heads[0], json!({"id": "t-1", "title": "Birds", "words": words}));
         let path = root.join("s").join("index.json");
-        fs::write(&path, r#"{"t-1": {"id""#).expect("cut short");
+        orden_base::paths::put(&path, r#"{"t-1": {"id""#).expect("cut short");
         assert_eq!(list(&root, "s").expect("made again"), heads);
         let copy = root.join("s").join("index.unread.json");
         assert_eq!(fs::read_to_string(copy).expect("the copy"), r#"{"t-1": {"id""#);
-        fs::write(&path, "[]").expect("another form");
+        orden_base::paths::put(&path, "[]").expect("another form");
         write(&root, "s", "t-1", "{}").expect_err("refused");
         assert!(list(&root, "s").is_err());
         assert_eq!(fs::read_to_string(&path).expect("left"), "[]");

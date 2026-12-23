@@ -355,7 +355,7 @@ mod tests {
             pours.begin().expect("begun");
             let log = pours.begun(&target, b"the old", b"a new text").expect("a log");
             if let Some(now) = now {
-                std::fs::write(&target, now).expect("what the cut left");
+                crate::paths::put(&target, now).expect("what the cut left");
             }
             pours.begin().expect("begun again");
             let finished = pours.finish(&log).map_err(|error| error.kind());
@@ -383,13 +383,13 @@ mod tests {
             let pours = Pours::new(dir.path().join("pours"), keeping(&kept, None));
             pours.begin().expect("begun");
             let log = pours.begun(&target, b"the old", b"a new text").expect("a log");
-            std::fs::write(log.with_extension("tmp"), "a log cut short").expect("a copy");
+            crate::paths::put(log.with_extension("tmp"), "a log cut short").expect("a copy");
             started_again(&pours);
             assert_eq!(kept.held().drain(..).collect::<Vec<_>>(), ["a new text"]);
             assert_eq!(pours.files().as_deref(), Ok([log].as_slice()));
             std::fs::create_dir(&space).expect("the drive is back");
             if let Some(now) = now {
-                std::fs::write(&target, now).expect("what the cut left");
+                crate::paths::put(&target, now).expect("what the cut left");
             }
             for _ in 0..2 {
                 started_again(&pours);
@@ -436,7 +436,7 @@ mod tests {
         pours.ended(&log);
         may(0o755);
         assert_eq!(std::fs::read(&log).expect("the log"), b"");
-        std::fs::write(&target, "a neold").expect("a text like a torn one");
+        crate::paths::put(&target, "a neold").expect("a text like a torn one");
         started_again(&pours);
         assert_eq!(std::fs::read(&target).expect("the note"), b"a neold");
         assert_eq!(pours.files(), Ok(Vec::new()));

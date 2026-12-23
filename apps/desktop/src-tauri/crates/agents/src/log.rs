@@ -231,7 +231,7 @@ mod tests {
     fn a_day_is_read_on_from_where_the_last_read_stopped() {
         let dir = tempfile::tempdir().expect("a folder");
         let path = dir.path().join("2026-11-07.jsonl");
-        fs::write(&path, "{\"n\":1}\n{\"n\":2}\n{\"n\":3").expect("written");
+        orden_base::paths::put(&path, "{\"n\":1}\n{\"n\":2}\n{\"n\":3").expect("written");
         let first = after_in(&path, 0);
         assert_eq!(first.lines, [json!({ "n": 1 }), json!({ "n": 2 })]);
         assert_eq!((first.to, first.fresh), (16, false));
@@ -244,7 +244,7 @@ mod tests {
         let more = after_in(&path, first.to);
         assert_eq!(more.lines, [json!({ "n": 3 }), json!({ "n": 4 })]);
         assert!(!more.fresh);
-        fs::write(&path, "{\"n\":5}\n").expect("cleared");
+        orden_base::paths::put(&path, "{\"n\":5}\n").expect("cleared");
         let again = after_in(&path, more.to);
         assert!(again.fresh);
         assert_eq!(again.lines, [json!({ "n": 5 })]);
@@ -271,7 +271,7 @@ mod tests {
     fn the_days_are_the_files_newest_first() {
         let folder = tempfile::tempdir().expect("folder");
         for name in ["2026-09-29.jsonl", "2026-09-30.jsonl", "notes.txt", "x.jsonl"] {
-            fs::write(folder.path().join(name), "{}\n").expect("write");
+            orden_base::paths::put(folder.path().join(name), "{}\n").expect("write");
         }
         assert_eq!(days_in(folder.path()), ["2026-09-30", "2026-09-29"]);
         assert!(days_in(&folder.path().join("missing")).is_empty());
@@ -280,12 +280,12 @@ mod tests {
     fn clearing_one_agent_keeps_everybody_else() {
         let folder = tempfile::tempdir().expect("folder");
         let day = |name: &str| folder.path().join(format!("{name}.jsonl"));
-        fs::write(
+        orden_base::paths::put(
             day("2026-09-29"),
             "{\"agent\":\"a\",\"verb\":\"read_note\"}\n{\"agent\":\"b\",\"verb\":\"read_note\"}\nnot json\n",
         )
         .expect("write");
-        fs::write(day("2026-09-30"), "{\"agent\":\"a\",\"verb\":\"browser_open\"}\n")
+        orden_base::paths::put(day("2026-09-30"), "{\"agent\":\"a\",\"verb\":\"browser_open\"}\n")
             .expect("write");
         clear_in(folder.path(), Some("a")).expect("clear");
         assert_eq!(
@@ -300,7 +300,8 @@ mod tests {
     fn clearing_one_agent_keeps_a_day_that_cannot_be_read_and_a_line_that_is_not_words() {
         let folder = tempfile::tempdir().expect("folder");
         let day = folder.path().join("2026-09-29.jsonl");
-        fs::write(&day, b"{\"agent\":\"a\"}\n\xff\xfe\n{\"agent\":\"b\"}\n").expect("write");
+        orden_base::paths::put(&day, b"{\"agent\":\"a\"}\n\xff\xfe\n{\"agent\":\"b\"}\n")
+            .expect("write");
         clear_in(folder.path(), Some("a")).expect("clear");
         assert_eq!(fs::read(&day).expect("read"), b"\xff\xfe\n{\"agent\":\"b\"}\n");
         #[cfg(unix)]
@@ -321,9 +322,10 @@ mod tests {
         let folder = tempfile::tempdir().expect("folder");
         let now = 1_790_726_400_000;
         for day in ["2026-08-30", "2026-08-31", "2026-09-29", "2026-09-30"] {
-            fs::write(folder.path().join(format!("{day}.jsonl")), "{}\n").expect("write");
+            orden_base::paths::put(folder.path().join(format!("{day}.jsonl")), "{}\n")
+                .expect("write");
         }
-        fs::write(folder.path().join("notes.txt"), "x").expect("write");
+        orden_base::paths::put(folder.path().join("notes.txt"), "x").expect("write");
         sweep(folder.path(), now);
         let mut left: Vec<String> = fs::read_dir(folder.path())
             .expect("read")

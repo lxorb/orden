@@ -298,7 +298,7 @@ mod tests {
         running.write_line(&long).unwrap();
         running.write_line("after").unwrap();
         running.close_input();
-        std::fs::write(&gate, "").unwrap();
+        orden_base::paths::put(&gate, "").unwrap();
         let lines: Vec<String> = heard
             .iter()
             .take_while(|one| matches!(one, Heard::Line(_)))

@@ -720,7 +720,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let note = dir.path().join("Alpha").join("read.md");
         fs::create_dir_all(note.parent().expect("a folder")).expect("a space");
-        fs::write(&note, "words").expect("a note");
+        orden_base::paths::put(&note, "words").expect("a note");
         let shown = note.to_string_lossy().into_owned();
         let trees = orden_base::trees::trees_in(Some(dir.path()), &[&shown]);
         let (holding, held) = std::sync::mpsc::channel::<()>();
@@ -750,7 +750,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let file = |name: &str, bytes: &[u8]| {
             let at = dir.path().join(name);
-            fs::write(&at, bytes).expect("a file");
+            orden_base::paths::put(&at, bytes).expect("a file");
             at
         };
         let (a, b, c) = (file("a.md", b"words"), file("b.md", b"words"), file("c.md", b"words"));
@@ -760,7 +760,7 @@ mod tests {
         let write =
             |at: &Path, was: &super::Was| super::written_if(dir.path(), at, "", "mine", was, none);
         let was = read_as(&a, none);
-        fs::write(&a, "wordz").expect("one byte changed in place");
+        orden_base::paths::put(&a, "wordz").expect("one byte changed in place");
         assert_eq!(write(&a, &was), Ok(Wrote::Changed));
         assert_eq!(super::removed_if(&a, &was, none), Ok(Wrote::Changed));
         assert_eq!(fs::read(&a).expect("left"), b"wordz");
@@ -788,7 +788,7 @@ mod tests {
         let here = HERE.with(|here| here.borrow().clone());
         for one in fs::read_dir(here).expect("the folder").filter_map(Result::ok) {
             if one.file_name().to_string_lossy().ends_with(".orden-aside") {
-                fs::write(one.path(), "never read").expect("bytes nobody read");
+                orden_base::paths::put(one.path(), "never read").expect("bytes nobody read");
             }
         }
     }
@@ -797,7 +797,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         HERE.with(|here| *here.borrow_mut() = dir.path().to_path_buf());
         let note = dir.path().join("a.md");
-        fs::write(&note, "words").expect("a note");
+        orden_base::paths::put(&note, "words").expect("a note");
         LOOKS.with(|looks| looks.set(0));
         let was = read_as(&note, meddler);
         LOOKS.with(|looks| looks.set(0));
@@ -837,8 +837,8 @@ mod tests {
     fn a_remove_that_fails_names_the_note_and_not_the_hidden_name_it_was_held_under() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let (aside, note) = (dir.path().join(".a.md.orden-aside"), dir.path().join("a.md"));
-        fs::write(&aside, "words").expect("a note held aside");
-        fs::write(&note, "theirs").expect("a new file at the name");
+        orden_base::paths::put(&aside, "words").expect("a note held aside");
+        orden_base::paths::put(&note, "theirs").expect("a new file at the name");
         let said = super::put_back(&aside, &note, &super::cannot("delete", &aside, &"busy"));
         assert_eq!(said, super::cannot("delete", &note, &"busy"));
         assert_eq!(fs::read(dir.path().join("a 2.md")).expect("the note, visible"), b"words");
@@ -849,7 +849,8 @@ mod tests {
             let at = look();
             if at == 1 {
                 let here = HERE.with(|here| here.borrow().clone());
-                fs::write(here.join("a.md"), "theirs").expect("a new file at the name");
+                orden_base::paths::put(here.join("a.md"), "theirs")
+                    .expect("a new file at the name");
             }
             Some(super::Held(if at == 0 { "read" } else { "another" }.to_owned()))
         };
@@ -885,7 +886,7 @@ mod tests {
         );
         let dir = tempfile::tempdir().expect("a temp folder");
         let note = dir.path().join("a.md");
-        fs::write(&note, "words").expect("a note");
+        orden_base::paths::put(&note, "words").expect("a note");
         assert_eq!(
             super::deleted(&note, Some(&Was::Nothing(super::Nothing::None))),
             Ok(Wrote::Changed)
@@ -920,7 +921,7 @@ mod tests {
     fn a_save_over_a_file_that_is_not_words_keeps_its_bytes_in_recently_deleted() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = path(&dir, "note.md");
-        fs::write(&target, [0xff, 0x00, b'x']).expect("a file that is not words");
+        orden_base::paths::put(&target, [0xff, 0x00, b'x']).expect("a file that is not words");
         write_note(target.clone(), "new\n".to_string()).expect("the write to land");
         assert_eq!(fs::read(&target).expect("the file back"), b"new\n");
         let kept = set_aside(&dir);
@@ -933,7 +934,7 @@ mod tests {
     fn a_save_over_a_note_too_large_to_read_keeps_it_in_recently_deleted() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = path(&dir, "huge.md");
-        fs::File::create(&target)
+        orden_base::paths::draft_file(&target)
             .and_then(|file| file.set_len(super::MOST_NOTE_BYTES + 1))
             .expect("a note past the limit");
         write_note(target.clone(), "small\n".to_string()).expect("the write to land");
@@ -945,8 +946,8 @@ mod tests {
     #[test]
     fn a_save_over_words_an_empty_file_or_nothing_sets_nothing_aside() {
         let dir = tempfile::tempdir().expect("a temp folder");
-        fs::write(path(&dir, "words.md"), "old words\n").expect("a note");
-        fs::write(path(&dir, "empty.md"), "").expect("an empty note");
+        orden_base::paths::put(path(&dir, "words.md"), "old words\n").expect("a note");
+        orden_base::paths::put(path(&dir, "empty.md"), "").expect("an empty note");
         for name in ["words.md", "empty.md", "none.md"] {
             write_note(path(&dir, name), "new\n".to_string()).expect("the write to land");
             assert_eq!(fs::read(path(&dir, name)).expect("the file back"), b"new\n");
@@ -956,9 +957,10 @@ mod tests {
     #[test]
     fn a_save_that_cannot_set_the_old_file_aside_writes_nothing() {
         let dir = tempfile::tempdir().expect("a temp folder");
-        fs::write(dir.path().join(orden_base::paths::TRASH), "").expect("a trash that cannot hold");
+        orden_base::paths::put(dir.path().join(orden_base::paths::TRASH), "")
+            .expect("a trash that cannot hold");
         let target = path(&dir, "note.md");
-        fs::write(&target, [0xff, b'x']).expect("a file that is not words");
+        orden_base::paths::put(&target, [0xff, b'x']).expect("a file that is not words");
         assert!(write_note(target.clone(), "new\n".to_string()).is_err());
         assert_eq!(fs::read(&target).expect("the file untouched"), [0xff, b'x']);
     }
@@ -975,7 +977,7 @@ mod tests {
     fn a_save_over_words_behind_a_mark_sets_nothing_aside() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = path(&dir, "marked.md");
-        fs::write(&target, b"\xEF\xBB\xBFold\n").expect("a marked note");
+        orden_base::paths::put(&target, b"\xEF\xBB\xBFold\n").expect("a marked note");
         write_note(target.clone(), "new\n".to_string()).expect("the write to land");
         assert_eq!(fs::read(&target).expect("the file back"), b"\xEF\xBB\xBFnew\n");
         assert!(set_aside(&dir).is_empty());
@@ -985,7 +987,7 @@ mod tests {
         use super::Wrote;
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = path(&dir, "old.md");
-        fs::write(&target, b"Caf\xe9\r\n").expect("a windows-1252 file");
+        orden_base::paths::put(&target, b"Caf\xe9\r\n").expect("a windows-1252 file");
         let at = Path::new(&target);
         let save = |words: &str| {
             let was = read_as(at, super::held);
@@ -1011,7 +1013,7 @@ mod tests {
         let entries = dir.path().join(super::KEPT).join("Plans").join(".entries");
         fs::create_dir_all(&entries).expect("a kept space");
         let entry = entries.join("k1.md");
-        fs::write(&entry, b"Caf\xe9").expect("a windows-1252 note");
+        orden_base::paths::put(&entry, b"Caf\xe9").expect("a windows-1252 note");
         let write = |words: &str| super::note_written(dir.path(), &entry, "k1.md", words);
         assert_eq!(write("Caf\u{e9}s"), Ok(super::Wrote::Landed(None)));
         assert_eq!(write("Caf\u{e9} \u{2615}"), Ok(super::Wrote::Changed));
@@ -1024,7 +1026,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let elsewhere = tempfile::tempdir().expect("another folder");
         let linked = elsewhere.path().join("raw.md");
-        fs::write(&linked, [0xff, b'x']).expect("a file that is not words");
+        orden_base::paths::put(&linked, [0xff, b'x']).expect("a file that is not words");
         let target = path(&dir, "note.md");
         std::os::unix::fs::symlink(&linked, &target).expect("a link");
         write_note(target.clone(), "new\n".to_string()).expect("the write to land");
@@ -1037,7 +1039,7 @@ mod tests {
     fn a_name_windows_keeps_lands_when_it_arrived_and_not_when_it_is_new() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let from = dir.path().join("plain.md");
-        fs::write(&from, "words").expect("the file");
+        orden_base::paths::put(&from, "words").expect("the file");
         let to = dir.path().join("Con.md");
         assert!(super::renamed(&from, &to, false, false).is_err());
         assert!(!super::may_arrive(None));
@@ -1054,7 +1056,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let file = dir.path().join("note.md");
         assert!(!super::there_or_unsure(&file));
-        fs::write(&file, b"words").expect("the file");
+        orden_base::paths::put(&file, b"words").expect("the file");
         assert!(super::there_or_unsure(&file));
         assert!(
             !super::there_or_unsure(&file.join("under.md")),
@@ -1089,7 +1091,7 @@ mod tests {
     #[test]
     fn a_name_is_taken_by_a_file_or_a_folder_and_free_otherwise() {
         let dir = tempfile::tempdir().expect("a temp folder");
-        fs::write(dir.path().join("image.png"), PNG).expect("the picture");
+        orden_base::paths::put(dir.path().join("image.png"), PNG).expect("the picture");
         fs::create_dir(dir.path().join("assets")).expect("the folder");
         assert!(super::taken(&dir.path().join("image.png")));
         assert!(super::taken(&dir.path().join("assets")));
@@ -1100,9 +1102,9 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let source = dir.path().join("Trip");
         fs::create_dir_all(source.join("assets")).expect("the folders");
-        fs::write(source.join("Trip.md"), "# Trip").expect("the note");
-        fs::write(source.join("assets/map.png"), PNG).expect("the picture");
-        fs::write(source.join(".hidden"), "kept").expect("the dotted file");
+        orden_base::paths::put(source.join("Trip.md"), "# Trip").expect("the note");
+        orden_base::paths::put(source.join("assets/map.png"), PNG).expect("the picture");
+        orden_base::paths::put(source.join(".hidden"), "kept").expect("the dotted file");
         let target = dir.path().join("Trip copy");
         copied(&source, &target).expect("the copy");
         assert_eq!(fs::read_to_string(target.join("Trip.md")).expect("note"), "# Trip");
@@ -1114,10 +1116,10 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let source = dir.path().join("Trip");
         fs::create_dir_all(source.join("assets")).expect("the folders");
-        fs::write(source.join("Trip.md"), "# Trip").expect("a note");
-        fs::write(source.join("assets/map.png"), PNG).expect("a picture");
+        orden_base::paths::put(source.join("Trip.md"), "# Trip").expect("a note");
+        orden_base::paths::put(source.join("assets/map.png"), PNG).expect("a picture");
         let held = source.join("assets/scan.png");
-        fs::write(&held, PNG).expect("a picture nobody may read");
+        orden_base::paths::put(&held, PNG).expect("a picture nobody may read");
         let Some(_held) = orden_base::carry::unreadable(&held) else {
             return;
         };
@@ -1191,7 +1193,8 @@ mod tests {
     fn reads_a_note_past_its_mark_and_writes_the_mark_back() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = path(&dir, "notepad.md");
-        fs::write(&target, b"\xEF\xBB\xBF# Title\r\nwords\r\n").expect("a marked file");
+        orden_base::paths::put(&target, b"\xEF\xBB\xBF# Title\r\nwords\r\n")
+            .expect("a marked file");
         let read = super::words_of(std::path::Path::new(&target)).expect("the words");
         assert_eq!(read, "# Title\r\nwords\r\n");
         assert_eq!(
@@ -1208,7 +1211,7 @@ mod tests {
         write_note(target.clone(), "one\n".to_string()).expect("a new note");
         write_note(target.clone(), "two\n".to_string()).expect("a second write");
         assert_eq!(fs::read(&target).expect("the file back"), b"two\n");
-        fs::write(&target, b"\xEF\xBB").expect("a file too short for one");
+        orden_base::paths::put(&target, b"\xEF\xBB").expect("a file too short for one");
         write_note(target.clone(), "three\n".to_string()).expect("a third write");
         assert_eq!(fs::read(&target).expect("the file back"), b"three\n");
     }
@@ -1216,7 +1219,7 @@ mod tests {
     fn a_file_takes_the_times_it_is_handed() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = dir.path().join("old.md");
-        fs::write(&target, b"words").expect("the file");
+        orden_base::paths::put(&target, b"words").expect("the file");
         super::times_set(&target, 1_600_000_000_000, Some(1_500_000_000_000)).expect("the times");
         let data = fs::metadata(&target).expect("the file's data");
         assert_eq!(orden_base::clock::of(data.modified().ok()), 1_600_000_000_000);
@@ -1229,7 +1232,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = path(&dir, "watched.md");
         assert!(file_stamp(&target).is_none());
-        fs::write(&target, b"words").expect("the file");
+        orden_base::paths::put(&target, b"words").expect("the file");
         let stamp = file_stamp(&target).expect("a file that is there");
         assert_eq!(stamp.len, 5);
         assert!(stamp.modified > 0);
@@ -1257,7 +1260,7 @@ mod tests {
     fn respells_a_note_through_a_name_of_its_own() {
         let dir = tempfile::tempdir().expect("a temp dir");
         let (from, to) = (dir.path().join("idea.md"), dir.path().join("Idea.md"));
-        fs::write(&from, "words").expect("the note");
+        orden_base::paths::put(&from, "words").expect("the note");
         move_entry(&from, &to, true).expect("the respelling");
         assert_eq!(fs::read_to_string(&to).expect("the note, renamed"), "words");
         let left: Vec<_> = fs::read_dir(dir.path()).expect("the folder").collect();
@@ -1268,7 +1271,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp dir");
         let (from, to) = (dir.path().join("work"), dir.path().join("Work"));
         fs::create_dir(&from).expect("the folder");
-        fs::write(from.join("plan.md"), "plan").expect("a note inside");
+        orden_base::paths::put(from.join("plan.md"), "plan").expect("a note inside");
         move_entry(&from, &to, true).expect("the respelling");
         assert_eq!(fs::read_to_string(to.join("plan.md")).expect("the note"), "plan");
     }
@@ -1276,8 +1279,8 @@ mod tests {
     fn refuses_to_move_onto_another_note() {
         let dir = tempfile::tempdir().expect("a temp dir");
         let (from, to) = (dir.path().join("a.md"), dir.path().join("b.md"));
-        fs::write(&from, "a").expect("one note");
-        fs::write(&to, "b").expect("another");
+        orden_base::paths::put(&from, "a").expect("one note");
+        orden_base::paths::put(&to, "b").expect("another");
         assert!(move_entry(&from, &to, false).is_err());
         assert_eq!(fs::read_to_string(&to).expect("the other note"), "b");
         fs::rename(&to, super::aside_of(&to).expect("a hidden name")).expect("held aside");
@@ -1290,7 +1293,7 @@ mod tests {
 
         let dir = tempfile::tempdir().expect("a temp dir");
         let (one, other) = (dir.path().join("a.md"), dir.path().join("b.md"));
-        fs::write(&one, "a").expect("the note");
+        orden_base::paths::put(&one, "a").expect("the note");
         assert!(same_entry(&one, &one));
         fs::hard_link(&one, &other).expect("a second link");
         assert!(!same_entry(&one, &other));
@@ -1303,7 +1306,7 @@ mod tests {
     #[cfg(unix)]
     fn ignores_case(dir: &tempfile::TempDir) -> bool {
         let probe = dir.path().join("case-probe");
-        fs::write(&probe, "").expect("the probe");
+        orden_base::paths::put(&probe, "").expect("the probe");
         let answer = dir.path().join("CASE-PROBE").exists();
         fs::remove_file(&probe).expect("the probe, gone");
         answer
@@ -1327,7 +1330,7 @@ mod tests {
             return;
         }
         let (from, to) = (dir.path().join("idea.md"), dir.path().join("Idea.md"));
-        fs::write(&from, "words").expect("the note");
+        orden_base::paths::put(&from, "words").expect("the note");
         assert!(respelled(&from, &to, same_entry));
         move_entry(&from, &to, true).expect("the rename");
         assert_eq!(names(dir.path()), ["Idea.md"]);
@@ -1344,7 +1347,7 @@ mod tests {
         }
         let (from, to) = (dir.path().join("work"), dir.path().join("Work"));
         fs::create_dir(&from).expect("the folder");
-        fs::write(from.join("plan.md"), "plan").expect("a note in it");
+        orden_base::paths::put(from.join("plan.md"), "plan").expect("a note in it");
         assert!(respelled(&from, &to, same_entry));
         move_entry(&from, &to, true).expect("the rename");
         assert_eq!(names(dir.path()), ["Work"]);
@@ -1361,7 +1364,7 @@ mod tests {
         }
         let decomposed = dir.path().join("U\u{308}bersicht.md");
         let composed = dir.path().join("\u{dc}bersicht.md");
-        fs::write(&decomposed, "overview").expect("the note");
+        orden_base::paths::put(&decomposed, "overview").expect("the note");
         assert!(respelled(&decomposed, &composed, same_entry));
         move_entry(&decomposed, &composed, true).expect("the rename");
         assert_eq!(names(dir.path()).len(), 1);
@@ -1372,8 +1375,9 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let was = dir.path().join("A.pdf");
         let now = dir.path().join("B.pdf");
-        fs::write(&was, "%PDF").expect("the PDF");
-        fs::write(dir.path().join("B.pdf.highlights.json"), "{}").expect("its highlights");
+        orden_base::paths::put(&was, "%PDF").expect("the PDF");
+        orden_base::paths::put(dir.path().join("B.pdf.highlights.json"), "{}")
+            .expect("its highlights");
         super::renamed(&was, &now, false, true).expect("the move");
         assert!(now.exists());
         assert_eq!(
@@ -1385,8 +1389,8 @@ mod tests {
     fn a_page_note_is_refused_over_a_pdf_of_its_paper_name_however_it_moves() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let was = dir.path().join("X.pages");
-        fs::write(&was, "{}").expect("the notebook");
-        fs::write(dir.path().join("Y.pages.pdf"), "%PDF").expect("somebody's own PDF");
+        orden_base::paths::put(&was, "{}").expect("the notebook");
+        orden_base::paths::put(dir.path().join("Y.pages.pdf"), "%PDF").expect("somebody's own PDF");
         for alone in [false, true] {
             assert!(super::renamed(&was, &dir.path().join("Y.pages"), false, alone).is_err());
             assert!(was.exists());
@@ -1396,7 +1400,7 @@ mod tests {
     fn a_device_name_is_never_given_to_a_note_or_a_folder() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let note = dir.path().join("Plan.md");
-        std::fs::write(&note, "words").expect("a note");
+        orden_base::paths::put(&note, "words").expect("a note");
         for name in ["nul.md", "CON .md", "COM¹.md", "conin$.md"] {
             assert!(renamed(&note, &dir.path().join(name), false, false).is_err(), "{name}");
             assert!(copied(&note, &dir.path().join(name)).is_err(), "{name}");
@@ -1406,7 +1410,7 @@ mod tests {
         assert!(!dir.path().join("Work").exists(), "nothing made on the way");
         folder_made(&dir.path().join("Work/Notes")).expect("an ordinary folder");
         let arrived = dir.path().join("aux.md");
-        std::fs::write(&arrived, "kept").expect("a note from elsewhere");
+        orden_base::paths::put(&arrived, "kept").expect("a note from elsewhere");
         renamed(&arrived, &dir.path().join("Work/aux.md"), false, false).expect("moved");
         assert_eq!(std::fs::read_to_string(dir.path().join("Work/aux.md")).expect("there"), "kept");
     }

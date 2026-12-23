@@ -159,7 +159,7 @@ mod tests {
     fn the_file_reads_as_the_app_writes_it() {
         let dir = tempfile::tempdir().expect("a folder");
         assert_eq!(endpoint(dir.path()), None);
-        std::fs::write(
+        orden_base::paths::put(
             dir.path().join("automation.json"),
             r#"{"port":4321,"secret":"ab","eval":false,"pid":77}"#,
         )

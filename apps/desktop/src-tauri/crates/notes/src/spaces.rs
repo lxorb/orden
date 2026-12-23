@@ -147,7 +147,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp dir");
         let (from, to) = (dir.path().join("work"), dir.path().join("Work"));
         fs::create_dir(&from).expect("the space");
-        fs::write(from.join("plan.md"), "plan").expect("a note in it");
+        orden_base::paths::put(from.join("plan.md"), "plan").expect("a note in it");
         rename_folder(&from, &to, |_, _| true).expect("the respelling");
         let names: Vec<_> = fs::read_dir(dir.path())
             .expect("the spaces folder")

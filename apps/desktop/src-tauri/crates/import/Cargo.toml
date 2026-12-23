@@ -23,4 +23,5 @@ rusqlite.workspace = true
 tempfile.workspace = true
 
 [dev-dependencies]
+orden-base = { path = "../base", features = ["testing"] }
 tempfile.workspace = true

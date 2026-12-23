@@ -280,7 +280,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let (old, new) = (root.path().join(OLD), root.path().join(NEW));
         fs::create_dir_all(old.join("Spaces/Work")).unwrap();
-        fs::write(old.join("Spaces/Work/Plan.md"), "# Plan").unwrap();
+        orden_base::paths::put(old.join("Spaces/Work/Plan.md"), "# Plan").unwrap();
         assert!(merged(&old, &new));
         assert_eq!(fs::read_to_string(new.join("Spaces/Work/Plan.md")).unwrap(), "# Plan");
         assert!(!old.exists());
@@ -291,9 +291,9 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let (old, new) = (root.path().join(OLD), root.path().join(NEW));
         fs::create_dir_all(old.join("Spaces")).unwrap();
-        fs::write(old.join("settings.json"), "old").unwrap();
+        orden_base::paths::put(old.join("settings.json"), "old").unwrap();
         fs::create_dir_all(&new).unwrap();
-        fs::write(new.join("settings.json"), "new").unwrap();
+        orden_base::paths::put(new.join("settings.json"), "new").unwrap();
         assert!(merged(&old, &new));
         assert!(new.join("Spaces").is_dir());
         assert_eq!(fs::read_to_string(new.join("settings.json")).unwrap(), "new");
@@ -304,10 +304,10 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let (old, new) = (root.path().join(OLD), root.path().join(NEW));
         fs::create_dir_all(old.join("Spaces/Work/Projects")).unwrap();
-        fs::write(old.join("Spaces/Work/Projects/Plan.md"), "- [ ] ship").unwrap();
-        fs::write(old.join("Spaces/Work/Same.md"), "old").unwrap();
+        orden_base::paths::put(old.join("Spaces/Work/Projects/Plan.md"), "- [ ] ship").unwrap();
+        orden_base::paths::put(old.join("Spaces/Work/Same.md"), "old").unwrap();
         fs::create_dir_all(new.join("Spaces/Work")).unwrap();
-        fs::write(new.join("Spaces/Work/Same.md"), "new").unwrap();
+        orden_base::paths::put(new.join("Spaces/Work/Same.md"), "new").unwrap();
         assert!(merged(&old, &new));
         assert_eq!(
             fs::read_to_string(new.join("Spaces/Work/Projects/Plan.md")).unwrap(),
@@ -322,7 +322,7 @@ mod tests {
         let (old, new) = (root.path().join(OLD), root.path().join(NEW));
         for (dir, said) in [(&old, "old"), (&new, "new")] {
             fs::create_dir_all(dir.join("EBWebView/Default")).unwrap();
-            fs::write(dir.join("EBWebView/Default/state"), said).unwrap();
+            orden_base::paths::put(dir.join("EBWebView/Default/state"), said).unwrap();
         }
         assert!(!merged(&old, &new));
         assert_eq!(fs::read_to_string(old.join("EBWebView/Default/state")).unwrap(), "old");
@@ -333,9 +333,9 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let (old, new) = (root.path().join(OLD), root.path().join(NEW));
         fs::create_dir_all(old.join("Spaces/web")).unwrap();
-        fs::write(old.join("Spaces/web/a.md"), "a").unwrap();
+        orden_base::paths::put(old.join("Spaces/web/a.md"), "a").unwrap();
         fs::create_dir_all(new.join("Spaces/web")).unwrap();
-        fs::write(new.join("Spaces/web/b.md"), "b").unwrap();
+        orden_base::paths::put(new.join("Spaces/web/b.md"), "b").unwrap();
         assert!(merged(&old, &new));
         assert!(new.join("Spaces/web/a.md").is_file());
         assert!(new.join("Spaces/web/b.md").is_file());
@@ -345,10 +345,10 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let (old, new) = (root.path().join(OLD), root.path().join(NEW));
         fs::create_dir_all(old.join("Spaces")).unwrap();
-        fs::write(old.join("Spaces/a.md"), "old words").unwrap();
-        fs::write(old.join("settings.json"), "{}").unwrap();
+        orden_base::paths::put(old.join("Spaces/a.md"), "old words").unwrap();
+        orden_base::paths::put(old.join("settings.json"), "{}").unwrap();
         fs::create_dir_all(new.join("Spaces")).unwrap();
-        fs::write(new.join("Spaces/a.md"), "new words").unwrap();
+        orden_base::paths::put(new.join("Spaces/a.md"), "new words").unwrap();
         assert!(merged(&old, &new));
         assert_eq!(fs::read_to_string(new.join("Spaces/a.md")).unwrap(), "new words");
         assert_eq!(fs::read_to_string(old.join("Spaces/a.md")).unwrap(), "old words");
@@ -370,16 +370,19 @@ mod tests {
         fs::create_dir_all(home.join("Work")).unwrap();
         fs::create_dir_all(home.join("Else")).unwrap();
         let was = old.join("Spaces/Work");
-        fs::write(home.join("Work/.from"), was.to_string_lossy().as_bytes()).unwrap();
-        fs::write(home.join("Else/.from"), "/home/ada/Notes").unwrap();
+        orden_base::paths::put(home.join("Work/.from"), was.to_string_lossy().as_bytes()).unwrap();
+        orden_base::paths::put(home.join("Else/.from"), "/home/ada/Notes").unwrap();
         let backup = home.join(".backups/Work 1");
-        fs::write(
+        orden_base::paths::put(
             home.join("Work/.converting"),
             format!("{}\n{}\n", was.display(), backup.display()),
         )
         .unwrap();
-        fs::write(home.join(".retired"), format!("{}\n", old.join("Spaces/Gone").display()))
-            .unwrap();
+        orden_base::paths::put(
+            home.join(".retired"),
+            format!("{}\n", old.join("Spaces/Gone").display()),
+        )
+        .unwrap();
         let pairs = vec![(old.clone(), new.clone())];
         rebase_spaces_home(&home, &pairs);
         rebase_spaces_home(&home, &pairs);
@@ -426,10 +429,10 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let (old, new) = (root.path().join(OLD), root.path().join(NEW));
         let file = root.path().join("spaces-folder");
-        fs::write(&file, old.join("Spaces").to_string_lossy().as_bytes()).unwrap();
+        orden_base::paths::put(&file, old.join("Spaces").to_string_lossy().as_bytes()).unwrap();
         repoint(root.path(), &old, &new);
         assert_eq!(fs::read_to_string(&file).unwrap(), new.join("Spaces").to_string_lossy());
-        fs::write(&file, "/home/ada/Notes").unwrap();
+        orden_base::paths::put(&file, "/home/ada/Notes").unwrap();
         repoint(root.path(), &old, &new);
         assert_eq!(fs::read_to_string(&file).unwrap(), "/home/ada/Notes");
     }

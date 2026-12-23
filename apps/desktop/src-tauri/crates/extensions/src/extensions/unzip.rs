@@ -37,7 +37,7 @@ pub fn unzip(zip: &[u8], into: &Path) -> Result<(), String> {
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         }
-        fs::write(&target, bytes).map_err(|error| error.to_string())?;
+        orden_base::paths::write_into_draft(&target, &bytes)?;
     }
     Ok(())
 }

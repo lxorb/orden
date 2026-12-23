@@ -19,7 +19,7 @@ const SAME_TO_SOME_DISK: [(&str, &str); 6] = [
 fn a_new_file_never_replaces_a_file_the_disk_holds_under_the_same_name() {
     for (there, new) in SAME_TO_SOME_DISK {
         let dir = tempfile::tempdir().expect("a folder");
-        std::fs::write(dir.path().join(there), "there").expect("a file there first");
+        orden_base::paths::put(dir.path().join(there), "there").expect("a file there first");
         let wanted = dir.path().join(new);
         let made = dir.path().join(fresh(&wanted, &wanted, b"new").expect("made"));
         assert_eq!(std::fs::read(dir.path().join(there)).expect("kept"), b"there", "{new}");
@@ -31,7 +31,7 @@ fn a_new_folder_never_merges_into_a_folder_the_disk_holds_under_the_same_name() 
     for (there, new) in SAME_TO_SOME_DISK {
         let dir = tempfile::tempdir().expect("a folder");
         std::fs::create_dir(dir.path().join(there)).expect("a folder there first");
-        std::fs::write(dir.path().join(there).join("a.md"), "there").expect("a file in it");
+        orden_base::paths::put(dir.path().join(there).join("a.md"), "there").expect("a file in it");
         let top = dir.path().join(new);
         let made = dir.path().join(fresh(&top.join("a.md"), &top, b"new").expect("made"));
         let kept = std::fs::read_dir(dir.path().join(there)).expect("kept").count();
@@ -43,7 +43,7 @@ fn a_new_folder_never_merges_into_a_folder_the_disk_holds_under_the_same_name() 
 #[test]
 fn a_new_file_or_folder_answers_where_it_landed_below_the_folder_it_was_asked_into() {
     let dir = tempfile::tempdir().expect("a folder");
-    std::fs::write(dir.path().join("plan.md"), "there").expect("a file there first");
+    orden_base::paths::put(dir.path().join("plan.md"), "there").expect("a file there first");
     std::fs::create_dir(dir.path().join("Trip")).expect("a folder there first");
     let plan = dir.path().join("plan.md");
     assert_eq!(fresh(&plan, &plan, b"new"), Ok("plan 2.md".to_owned()));
@@ -60,7 +60,7 @@ fn a_new_file_asked_for_by_exactly_its_name_is_refused_where_the_disk_holds_that
     };
     for (there, new) in SAME_TO_SOME_DISK {
         let dir = tempfile::tempdir().expect("a folder");
-        std::fs::write(dir.path().join(there), "there").expect("a file there first");
+        orden_base::paths::put(dir.path().join(there), "there").expect("a file there first");
         let answer = refused(&dir.path().join(new));
         let names = std::fs::read_dir(dir.path()).expect("the folder").count();
         let apart = names == 2 && answer == Ok(Some(new.to_owned()));
@@ -68,7 +68,8 @@ fn a_new_file_asked_for_by_exactly_its_name_is_refused_where_the_disk_holds_that
         assert_eq!(std::fs::read(dir.path().join(there)).expect("kept"), b"there", "{new}");
     }
     let dir = tempfile::tempdir().expect("a folder");
-    std::fs::write(dir.path().join("Talk.pages.pdf"), "paper").expect("the paper of a notebook");
+    orden_base::paths::put(dir.path().join("Talk.pages.pdf"), "paper")
+        .expect("the paper of a notebook");
     assert_eq!(refused(&dir.path().join("Talk.pages")), Ok(None));
     assert_eq!(refused(&dir.path().join("free.md")), Ok(Some("free.md".to_owned())));
 }
@@ -76,7 +77,7 @@ fn a_new_file_asked_for_by_exactly_its_name_is_refused_where_the_disk_holds_that
 fn the_paper_of_a_notebook_lands_where_nothing_was_read_and_never_over_a_paper_there() {
     let dir = tempfile::tempdir().expect("a folder");
     let (note, paper) = (dir.path().join("Talk.pages"), dir.path().join("Talk.pages.pdf"));
-    std::fs::write(&note, "{}").expect("a notebook");
+    orden_base::paths::put(&note, "{}").expect("a notebook");
     let new = |bytes: &[u8]| notes::bytes_over(&paper, "", bytes, Some(&NONE), notes::held);
     assert_eq!(new(b"paper"), Ok(notes::Wrote::Landed(None)));
     assert_eq!(new(b"other"), Ok(notes::Wrote::Changed));
@@ -106,7 +107,7 @@ fn a_new_file_or_folder_never_takes_a_name_windows_keeps_for_a_device() {
 fn a_note_reads_back_its_words_without_the_byte_order_mark() {
     let dir = tempfile::tempdir().expect("a folder");
     let note = dir.path().join("a.md");
-    std::fs::write(&note, "\u{feff}# A\n").expect("a note");
+    orden_base::paths::put(&note, "\u{feff}# A\n").expect("a note");
     assert_eq!(notes::words_of(&note).expect("read"), "# A\n");
     let (words, meta) = notes::words_stamped(&note).expect("read");
     assert_eq!(words, "# A\n");
@@ -117,7 +118,7 @@ fn a_fresh_folder_never_takes_a_name_already_there() {
     let dir = tempfile::tempdir().expect("a folder");
     let wanted = dir.path().join("New folder");
     std::fs::create_dir(&wanted).expect("a folder there first");
-    std::fs::write(dir.path().join("New folder 2"), "a file").expect("a file there first");
+    orden_base::paths::put(dir.path().join("New folder 2"), "a file").expect("a file there first");
     #[cfg(unix)]
     std::os::unix::fs::symlink(dir.path().join("gone"), dir.path().join("New folder 3"))
         .expect("a link to nothing");
@@ -138,7 +139,7 @@ fn token(note: &std::path::Path) -> String {
 fn a_look_answers_the_words_with_a_token_and_a_missing_file_as_gone() {
     let dir = tempfile::tempdir().expect("a folder");
     let note = dir.path().join("a.md");
-    std::fs::write(&note, "\u{feff}# A\n").expect("a note");
+    orden_base::paths::put(&note, "\u{feff}# A\n").expect("a note");
     let notes::Look::Text { text, token } = notes::looked(&note) else {
         panic!("words");
     };
@@ -151,19 +152,19 @@ fn a_look_answers_the_words_with_a_token_and_a_missing_file_as_gone() {
 fn the_same_words_in_another_file_have_another_token() {
     let dir = tempfile::tempdir().expect("a folder");
     let (one, two) = (dir.path().join("a.md"), dir.path().join("b.md"));
-    std::fs::write(&one, "words").expect("a note");
-    std::fs::write(&two, "words").expect("another note");
+    orden_base::paths::put(&one, "words").expect("a note");
+    orden_base::paths::put(&two, "words").expect("another note");
     assert_ne!(token(&one), token(&two));
 }
 #[test]
 fn a_token_changes_with_every_byte_and_comes_back_with_the_same_bytes_in_the_same_file() {
     let dir = tempfile::tempdir().expect("a folder");
     let note = dir.path().join("a.md");
-    std::fs::write(&note, "words").expect("a note");
+    orden_base::paths::put(&note, "words").expect("a note");
     let first = token(&note);
-    std::fs::write(&note, "wordz").expect("one byte changed in place");
+    orden_base::paths::put(&note, "wordz").expect("one byte changed in place");
     assert_ne!(token(&note), first);
-    std::fs::write(&note, "words").expect("changed back in place");
+    orden_base::paths::put(&note, "words").expect("changed back in place");
     assert_eq!(token(&note), first);
 }
 #[test]
@@ -175,7 +176,7 @@ fn a_token_ends_in_the_hash_of_the_bytes_on_disk() {
         [("a.md", b"abc".as_slice(), abc), ("b.md", b"\xef\xbb\xbfabc", marked)]
     {
         let file = dir.path().join(name);
-        std::fs::write(&file, bytes).expect("a file");
+        orden_base::paths::put(&file, bytes).expect("a file");
         let whole = token(&file);
         assert_eq!(whole.split_once('.').map(|(_, contents)| contents), Some(hash));
     }
@@ -184,7 +185,7 @@ fn a_token_ends_in_the_hash_of_the_bytes_on_disk() {
 fn a_renamed_file_keeps_its_token() {
     let dir = tempfile::tempdir().expect("a folder");
     let (before, after) = (dir.path().join("a.md"), dir.path().join("b.md"));
-    std::fs::write(&before, "words").expect("a note");
+    orden_base::paths::put(&before, "words").expect("a note");
     let first = token(&before);
     std::fs::rename(&before, &after).expect("renamed");
     assert_eq!(token(&after), first);
@@ -193,14 +194,14 @@ fn a_renamed_file_keeps_its_token() {
 fn a_file_that_does_not_read_as_words_is_unread_with_a_token() {
     let dir = tempfile::tempdir().expect("a folder");
     let (bytes, large) = (dir.path().join("a.md"), dir.path().join("b.md"));
-    std::fs::write(&bytes, [0x80, 0x80]).expect("not words");
+    orden_base::paths::put(&bytes, [0x80, 0x80]).expect("not words");
     let most = usize::try_from(notes::MOST_NOTE_BYTES).expect("a size");
-    std::fs::write(&large, vec![b'a'; most + 2]).expect("too large");
+    orden_base::paths::put(&large, vec![b'a'; most + 2]).expect("too large");
     for note in [&bytes, &large] {
         assert!(matches!(notes::looked(note), notes::Look::Unread { token: Some(_) }));
     }
     let first = token(&large);
-    std::fs::write(&large, [vec![b'a'; most + 1], vec![b'b']].concat())
+    orden_base::paths::put(&large, [vec![b'a'; most + 1], vec![b'b']].concat())
         .expect("its last byte changed");
     assert_ne!(token(&large), first);
 }
@@ -209,7 +210,7 @@ fn a_file_that_does_not_read_as_words_is_unread_with_a_token() {
 fn a_note_behind_a_link_has_the_token_of_the_file_it_links_to() {
     let dir = tempfile::tempdir().expect("a folder");
     let (file, link) = (dir.path().join("a.md"), dir.path().join("b.md"));
-    std::fs::write(&file, "words").expect("a note");
+    orden_base::paths::put(&file, "words").expect("a note");
     std::os::unix::fs::symlink(&file, &link).expect("a link");
     assert_eq!(token(&link), token(&file));
 }
@@ -261,7 +262,7 @@ fn bytes_a_delete_and_a_bin_land_over_the_file_that_was_read() {
     for (act, over, after) in acts() {
         let dir = tempfile::tempdir().expect("a folder");
         let note = dir.path().join("a.md");
-        std::fs::write(&note, "words").expect("a note");
+        orden_base::paths::put(&note, "words").expect("a note");
         assert_eq!(over(&note, &read(&note)), Ok(true), "{act}");
         assert_eq!(std::fs::read(&note).ok().as_deref(), after, "{act}");
     }
@@ -271,13 +272,13 @@ fn bytes_a_delete_and_a_bin_over_any_other_file_answer_changed_and_leave_it() {
     for (act, over, _) in acts() {
         let dir = tempfile::tempdir().expect("a folder");
         let (note, moved) = (dir.path().join("a.md"), dir.path().join("kept.md"));
-        std::fs::write(&note, "words").expect("a note");
+        orden_base::paths::put(&note, "words").expect("a note");
         let was = read(&note);
-        std::fs::write(&note, "wordz").expect("one byte changed in place");
+        orden_base::paths::put(&note, "wordz").expect("one byte changed in place");
         assert_eq!(over(&note, &was), Ok(false), "{act}");
         let was = read(&note);
         std::fs::rename(&note, &moved).expect("the read file moved away");
-        std::fs::write(&note, "wordz").expect("the same bytes in another file");
+        orden_base::paths::put(&note, "wordz").expect("the same bytes in another file");
         assert_eq!(over(&note, &was), Ok(false), "{act}");
         assert_eq!(over(&note, &NONE), Ok(false), "{act}");
         assert_eq!(over(&note, &notes::Was::Read { token: None }), Ok(false), "{act}");
@@ -293,7 +294,7 @@ fn a_write_over_what_was_read_lands_in_that_file_with_its_line_endings_and_mark(
     orden_base::pours::start(data.path(), Box::new(|_, _| Ok(None))).expect("started");
     let dir = tempfile::tempdir().expect("a folder");
     let note = dir.path().join("a.md");
-    std::fs::write(&note, "\u{feff}one\r\ntwo\r\n").expect("a note");
+    orden_base::paths::put(&note, "\u{feff}one\r\ntwo\r\n").expect("a note");
     let was = read(&note);
     let mut reader = std::fs::File::open(&note).expect("a reader holding the note");
     assert_eq!(write(&note, "three\nfour\n", &was), Ok(notes::Wrote::Landed(None)));
@@ -307,16 +308,16 @@ fn a_write_over_what_was_read_lands_in_that_file_with_its_line_endings_and_mark(
 fn a_write_over_a_file_changed_or_replaced_since_the_read_writes_nothing() {
     let dir = tempfile::tempdir().expect("a folder");
     let note = dir.path().join("a.md");
-    std::fs::write(&note, "words").expect("a note");
+    orden_base::paths::put(&note, "words").expect("a note");
     let was = read(&note);
-    std::fs::write(&note, "wordz").expect("one byte changed in place");
+    orden_base::paths::put(&note, "wordz").expect("one byte changed in place");
     assert_eq!(write(&note, "mine", &was), Ok(notes::Wrote::Changed));
     assert_eq!(std::fs::read(&note).expect("the note"), b"wordz");
-    std::fs::write(&note, "words").expect("changed back");
+    orden_base::paths::put(&note, "words").expect("changed back");
     let was = read(&note);
     let moved = dir.path().join("kept.md");
     std::fs::rename(&note, &moved).expect("the read file moved away");
-    std::fs::write(&note, "words").expect("the same words in another file");
+    orden_base::paths::put(&note, "words").expect("the same words in another file");
     assert_eq!(write(&note, "mine", &was), Ok(notes::Wrote::Changed));
     assert_eq!(std::fs::read(&note).expect("the new file"), b"words");
     assert_eq!(std::fs::read(&moved).expect("the read file"), b"words");
@@ -327,8 +328,8 @@ fn a_write_over_a_file_or_folder_gone_since_the_read_makes_neither_again() {
     let folder = dir.path().join("Trip");
     let (note, deep) = (dir.path().join("a.md"), folder.join("b.md"));
     std::fs::create_dir(&folder).expect("a folder");
-    std::fs::write(&note, "words").expect("a note");
-    std::fs::write(&deep, "words").expect("a note in the folder");
+    orden_base::paths::put(&note, "words").expect("a note");
+    orden_base::paths::put(&deep, "words").expect("a note in the folder");
     let (was, was_deep) = (read(&note), read(&deep));
     std::fs::remove_file(&note).expect("the note deleted");
     std::fs::remove_dir_all(&folder).expect("the folder deleted");
@@ -343,7 +344,7 @@ fn a_file_that_cannot_be_opened_is_an_error_and_not_a_change() {
     use std::os::unix::fs::PermissionsExt as _;
     let dir = tempfile::tempdir().expect("a folder");
     let note = dir.path().join("a.md");
-    std::fs::write(&note, "words").expect("a note");
+    orden_base::paths::put(&note, "words").expect("a note");
     let was = read(&note);
     let mode = |mode| {
         std::fs::set_permissions(&note, std::fs::Permissions::from_mode(mode)).expect("its mode");
@@ -361,7 +362,7 @@ fn a_file_that_cannot_be_opened_is_an_error_and_not_a_change() {
 fn a_write_over_a_link_that_was_read_lands_and_leaves_the_far_file_alone() {
     let dir = tempfile::tempdir().expect("a folder");
     let (far, link) = (dir.path().join("far.md"), dir.path().join("a.md"));
-    std::fs::write(&far, "words").expect("a note");
+    orden_base::paths::put(&far, "words").expect("a note");
     std::os::unix::fs::symlink(&far, &link).expect("a link");
     let was = read(&link);
     assert_eq!(write(&link, "mine", &was), Ok(notes::Wrote::Landed(None)));
@@ -421,8 +422,8 @@ fn notes_left_aside_by_an_orden_that_ended_come_back_to_their_names() {
     let deep = dir.path().join("Trip").join("Days");
     std::fs::create_dir_all(&deep).expect("folders");
     let (top, low) = (dir.path().join("a.md"), deep.join("b.md"));
-    std::fs::write(&top, "top").expect("a note");
-    std::fs::write(&low, "low").expect("a deep note");
+    orden_base::paths::put(&top, "top").expect("a note");
+    orden_base::paths::put(&low, "low").expect("a deep note");
     let test = "notes_left_aside_by_an_orden_that_ended_come_back_to_their_names";
     crashed(taker(test, &[&top, &low]));
     assert!(!top.exists() && !low.exists());
@@ -438,10 +439,10 @@ fn a_note_left_aside_whose_name_was_taken_since_comes_back_under_a_visible_new_n
     }
     let dir = tempfile::tempdir().expect("a space");
     let note = dir.path().join("a.md");
-    std::fs::write(&note, "words").expect("a note");
+    orden_base::paths::put(&note, "words").expect("a note");
     let test = "a_note_left_aside_whose_name_was_taken_since_comes_back_under_a_visible_new_name";
     crashed(taker(test, &[&note]));
-    std::fs::write(&note, "new").expect("a new note at its name");
+    orden_base::paths::put(&note, "new").expect("a new note at its name");
     for scan in ["first", "again"] {
         assert_eq!(restored(dir.path()), Ok(()), "{scan}");
         assert_eq!(names(dir.path()), ["a 2.md", "a.md"], "{scan}");
@@ -454,7 +455,8 @@ fn a_note_left_aside_whose_name_was_taken_since_comes_back_under_a_visible_new_n
 fn a_scan_that_cannot_put_a_note_back_names_the_note_and_not_its_hidden_name() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().expect("a space");
-    std::fs::write(dir.path().join(".a.md.7-0.orden.aside"), "words").expect("a note left aside");
+    orden_base::paths::put(dir.path().join(".a.md.7-0.orden.aside"), "words")
+        .expect("a note left aside");
     let may = |mode| {
         let mode = std::fs::Permissions::from_mode(mode);
         std::fs::set_permissions(dir.path(), mode).expect("the folder's mode");
@@ -474,7 +476,7 @@ fn a_note_that_cannot_be_put_back_is_there_unread_and_never_written_over_until_i
         let dir = tempfile::tempdir().expect("a space");
         let note = dir.path().join(name);
         let aside = aside::aside_of(&note).expect("a hidden name");
-        std::fs::write(&aside, "words").expect("a note left aside");
+        orden_base::paths::put(&aside, "words").expect("a note left aside");
         let may = |mode| {
             let mode = std::fs::Permissions::from_mode(mode);
             std::fs::set_permissions(dir.path(), mode).expect("the folder's mode");
@@ -487,7 +489,7 @@ fn a_note_that_cannot_be_put_back_is_there_unread_and_never_written_over_until_i
         assert_eq!(notes::looked(&dir.path().join("b.md")), notes::Look::Gone);
         let nothing = notes::Was::Nothing(notes::Nothing::None);
         assert_eq!(write(&note, "mine", &nothing), Ok(notes::Wrote::Changed));
-        std::fs::write(&note, "new").expect("a new note at its name");
+        orden_base::paths::put(&note, "new").expect("a new note at its name");
         let taken = notes::removed_if(&note, &read(&note), notes::held);
         assert_eq!(taken, Ok(notes::Wrote::Changed), "one file at a time lies aside for a name");
         assert_eq!((words(&note), words(&aside)), ("new".into(), "words".into()));
@@ -504,7 +506,7 @@ fn a_note_left_aside_comes_back_whatever_process_its_name_names() {
     }
     let dir = tempfile::tempdir().expect("a space");
     let note = dir.path().join("a.md");
-    std::fs::write(&note, "words").expect("a note");
+    orden_base::paths::put(&note, "words").expect("a note");
     let test = "a_note_left_aside_comes_back_whatever_process_its_name_names";
     let mut running = taker(test, &[&note]);
     assert_eq!(restored(dir.path()), Ok(()));
@@ -518,7 +520,7 @@ fn a_take_in_flight_in_this_process_is_waited_for_and_never_put_back() {
     let dir = tempfile::tempdir().expect("a space");
     let root = dir.path().to_path_buf();
     let note = root.join("a.md");
-    std::fs::write(&note, "words").expect("a note");
+    orden_base::paths::put(&note, "words").expect("a note");
     let (said, heard) = std::sync::mpsc::channel();
     let (go, waiting) = std::sync::mpsc::channel::<()>();
     let taking = {
@@ -547,7 +549,8 @@ fn an_aside_name_that_reads_as_dot_or_dot_dot_is_left() {
     let made = aside::aside_of(&dir.path().join("x")).expect("a hidden name");
     let made = made.file_name().expect("a name").to_string_lossy().into_owned();
     for dots in ["...", "...."] {
-        std::fs::write(dir.path().join(made.replacen(".x.", dots, 1)), "x").expect("an odd name");
+        orden_base::paths::put(dir.path().join(made.replacen(".x.", dots, 1)), "x")
+            .expect("an odd name");
     }
     let before = names(dir.path());
     assert_eq!(restored(dir.path()), Ok(()));
@@ -560,8 +563,8 @@ fn a_restore_moves_only_files_and_links_taken_aside_and_never_leaves_the_space()
         return;
     }
     let (dir, far) = (tempfile::tempdir().expect("a space"), tempfile::tempdir().expect("away"));
-    std::fs::write(far.path().join("c.md"), "c").expect("a note away");
-    std::fs::write(far.path().join("d.md"), "d").expect("another note away");
+    orden_base::paths::put(far.path().join("c.md"), "c").expect("a note away");
+    orden_base::paths::put(far.path().join("d.md"), "d").expect("another note away");
     let link = dir.path().join("link.md");
     std::os::unix::fs::symlink(far.path(), dir.path().join("Away")).expect("a folder link");
     std::os::unix::fs::symlink(far.path().join("d.md"), &link).expect("a note link");
@@ -585,7 +588,7 @@ fn a_note_whose_name_leaves_no_room_for_the_hidden_name_comes_back_under_a_short
     }
     let dir = tempfile::tempdir().expect("a space");
     let note = dir.path().join(format!("{}.md", "a".repeat(240)));
-    std::fs::write(&note, "long").expect("a note with a long name");
+    orden_base::paths::put(&note, "long").expect("a note with a long name");
     let test =
         "a_note_whose_name_leaves_no_room_for_the_hidden_name_comes_back_under_a_shorter_one";
     crashed(taker(test, &[&note]));

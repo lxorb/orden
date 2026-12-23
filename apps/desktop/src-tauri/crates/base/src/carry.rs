@@ -15,6 +15,22 @@ pub fn copy_whole(source: &Path, target: &Path) -> Result<(), String> {
 pub fn copy_kept(source: &Path, target: &Path) -> Result<(), String> {
     copy_kept_by(source, target, &mut plainly)
 }
+pub fn copy_over(source: &Path, target: &Path) -> Result<(), String> {
+    let temp = temp_beside(target)?;
+    copy_file(source, &temp).and_then(|()| replace(&temp, target)).map_err(|error| {
+        let _ = fs::remove_file(&temp);
+        cannot("copy", source, &error)
+    })
+}
+pub fn copy_file(source: &Path, target: &Path) -> io::Result<()> {
+    copied(source, target, None)
+}
+fn copied(source: &Path, target: &Path, kind: Option<&fs::Metadata>) -> io::Result<()> {
+    #[allow(clippy::disallowed_methods)]
+    fs::copy(source, target)?;
+    let own = fs::symlink_metadata(target)?;
+    finished(target, kind.unwrap_or(&own))
+}
 pub fn copy_kept_by<E: From<String>>(
     source: &Path,
     target: &Path,
@@ -25,8 +41,9 @@ pub fn copy_kept_by<E: From<String>>(
 pub fn move_whole(source: &Path, target: &Path, verb: &str) -> Result<(), String> {
     let copy = |source: &Path, target: &Path| {
         copy_kept_by(source, target, &mut |from, to, kind| {
-            plainly(from, to, kind)?;
-            finished(to, kind, true).map_err(|error| cannot("copy", from, &error))
+            let done =
+                if kind.is_dir() { finished(to, kind) } else { copied(from, to, Some(kind)) };
+            done.map_err(|error| cannot("copy", from, &error))
         })
     };
     moved_by(source, target, verb, rename_new, copy)
@@ -352,15 +369,14 @@ fn copy_all<E: From<String>>(
 }
 fn plainly(source: &Path, target: &Path, kind: &fs::Metadata) -> Result<(), String> {
     if kind.is_dir() {
+        settled_in(target);
         return Ok(());
     }
-    fs::copy(source, target).map(drop).map_err(|error| cannot("copy", source, &error))
+    copy_file(source, target).map_err(|error| cannot("copy", source, &error))
 }
-pub fn finished(file: &Path, kind: &fs::Metadata, sync: bool) -> io::Result<()> {
+pub fn finished(file: &Path, kind: &fs::Metadata) -> io::Result<()> {
     if kind.is_dir() {
-        if sync {
-            settled_in(file);
-        }
+        settled_in(file);
         let _ = fs::set_permissions(file, kind.permissions());
         return Ok(());
     }
@@ -376,10 +392,7 @@ pub fn finished(file: &Path, kind: &fs::Metadata, sync: bool) -> io::Result<()> 
         let _ = file.set_modified(modified);
     }
     let _ = file.set_permissions(kind.permissions());
-    if sync {
-        file.sync_all()?;
-    }
-    Ok(())
+    file.sync_all()
 }
 fn relinked(source: &Path, target: &Path, points: io::Result<PathBuf>) -> Result<(), String> {
     let points = points.map_err(|error| cannot("read", source, &error))?;
@@ -488,8 +501,8 @@ mod tests {
     fn trip(dir: &Path) -> std::path::PathBuf {
         let trip = dir.join("Trip");
         fs::create_dir_all(trip.join("assets")).expect("the folders");
-        fs::write(trip.join("Trip.md"), "# Trip").expect("a note");
-        fs::write(trip.join("assets").join("map.png"), "map").expect("a picture");
+        crate::paths::put(trip.join("Trip.md"), "# Trip").expect("a note");
+        crate::paths::put(trip.join("assets").join("map.png"), "map").expect("a picture");
         trip
     }
     fn whole_trip(at: &Path) {
@@ -516,7 +529,7 @@ mod tests {
             let copied = copy_kept_by(from, &target, &mut |one, to, kind| {
                 assert!(comes || !target.exists(), "half a copy had the name");
                 if comes {
-                    fs::write(&target, "theirs").map_err(|error| error.to_string())?;
+                    crate::paths::put(&target, "theirs").map_err(|error| error.to_string())?;
                 }
                 plainly(one, to, kind)
             });
@@ -570,7 +583,7 @@ mod tests {
     fn a_file_moves_across_disks_too() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let source = dir.path().join("Idea.md");
-        fs::write(&source, "an idea").expect("a note");
+        crate::paths::put(&source, "an idea").expect("a note");
         let target = dir.path().join("Idea moved.md");
         moved_by(&source, &target, "delete", across()).expect("the move");
         assert_eq!(fs::read_to_string(&target).expect("the note"), "an idea");
@@ -597,7 +610,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let source = trip(dir.path());
         let held = source.join("assets").join("scan.png");
-        fs::write(&held, "scan").expect("a picture nobody may read");
+        crate::paths::put(&held, "scan").expect("a picture nobody may read");
         let Some(_held) = unreadable(&held) else {
             return;
         };
@@ -632,7 +645,7 @@ mod tests {
             across(),
             |from, to| -> Result<(), String> {
                 copy_kept(from, to)?;
-                fs::write(from.join("late.md"), "late").map_err(|error| error.to_string())
+                crate::paths::put(from.join("late.md"), "late").map_err(|error| error.to_string())
             },
         );
         assert!(refused.is_err());
@@ -658,7 +671,7 @@ mod tests {
         let source = trip(dir.path());
         let elsewhere = dir.path().join("Elsewhere");
         fs::create_dir_all(&elsewhere).expect("somewhere else");
-        fs::write(elsewhere.join("Other.md"), "other").expect("a note elsewhere");
+        crate::paths::put(elsewhere.join("Other.md"), "other").expect("a note elsewhere");
         if !link_to(&elsewhere, &source.join("out")) {
             return;
         }
@@ -679,7 +692,7 @@ mod tests {
         let source = trip(dir.path());
         let elsewhere = dir.path().join("Elsewhere");
         fs::create_dir_all(&elsewhere).expect("somewhere else");
-        fs::write(elsewhere.join("Other.md"), "other").expect("a note elsewhere");
+        crate::paths::put(elsewhere.join("Other.md"), "other").expect("a note elsewhere");
         if !link_to(&elsewhere, &source.join("out")) {
             return;
         }
@@ -734,7 +747,7 @@ mod tests {
         let source = trip(dir.path());
         let target = dir.path().join("Taken");
         fs::create_dir_all(&target).expect("something already there");
-        fs::write(target.join("Mine.md"), "mine").expect("a note of its own");
+        crate::paths::put(target.join("Mine.md"), "mine").expect("a note of its own");
         assert!(copy_whole(&source, &target).is_err());
         assert_eq!(fs::read_to_string(target.join("Mine.md")).expect("still there"), "mine");
         assert!(!target.join("Trip.md").exists());
@@ -743,9 +756,9 @@ mod tests {
     fn a_move_never_writes_over_what_is_there() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let source = dir.path().join("Idea.md");
-        fs::write(&source, "new").expect("a note");
+        crate::paths::put(&source, "new").expect("a note");
         let target = dir.path().join("Plan.md");
-        fs::write(&target, "old").expect("a note already there");
+        crate::paths::put(&target, "old").expect("a note already there");
         assert!(move_whole(&source, &target, "move").is_err());
         assert!(rename_new(&source, &target).is_err());
         assert_eq!(fs::read_to_string(&target).expect("kept"), "old");
@@ -761,8 +774,8 @@ mod tests {
     fn a_disk_that_cannot_refuse_a_taken_name_never_has_one_replaced() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let (note, taken) = (dir.path().join("Idea.md"), dir.path().join("Plan.md"));
-        fs::write(&note, "mine").expect("a note");
-        fs::write(&taken, "theirs").expect("a note there");
+        crate::paths::put(&note, "mine").expect("a note");
+        crate::paths::put(&taken, "theirs").expect("a note there");
         let refused = renamed_into_claim(&note, &taken).expect_err("a taken name");
         assert_eq!(refused.kind(), io::ErrorKind::AlreadyExists);
         let free = dir.path().join("Free.md");
@@ -787,8 +800,8 @@ mod tests {
         for round in 0..500 {
             let at = |name: &str| dir.path().join(format!("{name} {round}"));
             let (note, saved, moved) = (at("Idea"), at("Saved"), at("Moved"));
-            fs::write(&note, "read").expect("a note");
-            fs::write(&saved, "newer").expect("the next save");
+            crate::paths::put(&note, "read").expect("a note");
+            crate::paths::put(&saved, "newer").expect("the next save");
             let start = std::sync::Barrier::new(2);
             std::thread::scope(|both| {
                 both.spawn(|| {
@@ -808,8 +821,8 @@ mod tests {
         let deep = (0..6).fold(dir.path().to_path_buf(), |at, _| at.join("d".repeat(60)));
         fs::create_dir_all(&deep).expect("a long way down");
         let (note, taken) = (deep.join("Idea.md"), deep.join("Plan.md"));
-        fs::write(&note, "mine").expect("a note");
-        fs::write(&taken, "theirs").expect("a note there");
+        crate::paths::put(&note, "mine").expect("a note");
+        crate::paths::put(&taken, "theirs").expect("a note there");
         let refused = renamed_unless_taken(&note, &taken).expect_err("a taken name");
         assert_eq!(refused.kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(fs::read_to_string(&taken).expect("kept"), "theirs");

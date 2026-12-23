@@ -473,7 +473,8 @@ mod tests {
     fn a_file_that_is_not_a_store_is_set_aside_and_a_new_one_made() {
         let dir = tempfile::tempdir().expect("a folder");
         let path = dir.path().join("a.db");
-        std::fs::write(&path, b"this was never a database, not even a little bit").expect("junk");
+        orden_base::paths::put(&path, b"this was never a database, not even a little bit")
+            .expect("junk");
         let store = opened(&path);
         assert!(store.opened.recovered);
         assert_eq!(store.opened.schema, MIGRATIONS.len());

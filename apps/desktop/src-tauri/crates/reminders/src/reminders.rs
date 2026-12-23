@@ -302,7 +302,7 @@ mod tests {
     #[test]
     fn a_damaged_list_is_kept_aside_and_every_reminder_is_handed_over_again() {
         let dir = tempfile::tempdir().expect("a folder");
-        std::fs::write(dir.path().join("reminders.json"), "[{").expect("cut short");
+        orden_base::paths::put(dir.path().join("reminders.json"), "[{").expect("cut short");
         let set = || {
             let plan = [planned("b", 3000), planned("a", 2000)];
             let (plan, saved) = super::set(dir.path(), &mut Vec::new(), &plan, 1000);

@@ -27,7 +27,7 @@ fn a_broken_invariant_stays_in_the_crash_reports_and_is_never_handed_out_to_send
     let invariant = crashes::invariant_report("a pane holds its tabs").expect("a report");
     let js = crashes::js_report("TypeError: kept to send", "").expect("a report");
     for one in [&invariant, &js] {
-        std::fs::write(
+        orden_base::paths::put(
             dir.path().join(format!("{}.json", one.id)),
             serde_json::to_vec(one).expect("json"),
         )

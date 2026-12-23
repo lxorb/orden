@@ -48,7 +48,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let former = dir.path().join(FORMER);
         fs::create_dir_all(former.join("Work")).expect("a space");
-        fs::write(former.join("Work").join("Plan.md"), "# Plan\n").expect("a note");
+        crate::paths::put(former.join("Work").join("Plan.md"), "# Plan\n").expect("a note");
         assert_eq!(chosen(dir.path(), std::path::Path::is_dir), former);
         fs::create_dir(dir.path().join(NOW)).expect("the new folder");
         assert_eq!(chosen(dir.path(), std::path::Path::is_dir), former);
@@ -60,7 +60,7 @@ mod tests {
     #[test]
     fn a_file_under_the_former_name_is_no_spaces_folder() {
         let dir = tempfile::tempdir().expect("a folder");
-        fs::write(dir.path().join(FORMER), "a file").expect("a file");
+        crate::paths::put(dir.path().join(FORMER), "a file").expect("a file");
         assert_eq!(chosen(dir.path(), std::path::Path::is_dir), dir.path().join(NOW));
     }
 }

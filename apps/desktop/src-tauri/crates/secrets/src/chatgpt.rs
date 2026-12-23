@@ -1,5 +1,6 @@
 mod oauth;
 
+use orden_base::paths::write_atomically;
 use orden_base::Held as _;
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
@@ -65,7 +66,7 @@ fn known(
     }
     let found = secret()?.and_then(|text| read(text.as_bytes()));
     if let Some(found) = &found {
-        let _ = std::fs::write(file, serde_json::to_vec(found).unwrap_or_default());
+        let _ = write_atomically(file, &serde_json::to_vec(found).unwrap_or_default());
     }
     Ok(found)
 }
@@ -86,7 +87,7 @@ fn keep(app: &AppHandle, installation: &Installation) -> Result<(), String> {
     if let Ok(words) = std::str::from_utf8(&text) {
         let _ = crate::secrets::set(app, KEPT, words);
     }
-    std::fs::write(installation_file(app)?, text).map_err(|error| error.to_string())
+    write_atomically(&installation_file(app)?, &text)
 }
 fn filed(name: &str) -> Result<String, String> {
     let made = name.len() == 36 && name.bytes().all(|one| one.is_ascii_hexdigit() || one == b'-');
@@ -339,7 +340,7 @@ mod tests {
         let file = dir.path().join("chatgpt.json");
         assert!(known(&file, || Ok(None)).unwrap().is_none());
         assert_eq!(known(&file, || Err("locked".to_owned())).err().as_deref(), Some("locked"));
-        std::fs::write(&file, "{").unwrap();
+        orden_base::paths::put(&file, "{").unwrap();
         assert!(known(&file, || Err("locked".to_owned())).is_err());
         let found = known(&file, || Ok(Some(r#"{"host":"h"}"#.to_owned()))).unwrap().unwrap();
         assert_eq!(found.host, "h");

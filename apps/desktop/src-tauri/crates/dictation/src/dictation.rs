@@ -160,7 +160,7 @@ async fn fetch_one(
         .await
         .and_then(reqwest::Response::error_for_status)
         .map_err(offline)?;
-    let mut file = fs::File::create(&part).map_err(|error| error.to_string())?;
+    let mut file = orden_base::paths::draft_file(&part).map_err(|error| error.to_string())?;
     let mut hash = Sha256::new();
     let mut size = 0u64;
     let mut unsaid = 0u64;
@@ -207,13 +207,17 @@ fn unpack(zip: &Path, runtime: &Runtime, into: &Path) -> Result<(), String> {
         let inside = format!("runtimes/{}/native/{}", runtime.rid, pin.name);
         let mut entry = archive.by_name(&inside).map_err(|error| format!("{inside}: {error}"))?;
         let path = into.join(pin.name);
-        let mut out = fs::File::create(&path).map_err(|error| error.to_string())?;
-        std::io::copy(&mut entry, &mut out).map_err(|error| error.to_string())?;
+        let part = path.with_extension("part");
+        let mut out = orden_base::paths::draft_file(&part).map_err(|error| error.to_string())?;
+        std::io::copy(&mut entry, &mut out)
+            .and_then(|_| out.sync_all())
+            .map_err(|error| error.to_string())?;
         drop(out);
-        if sha256_of(&path)? != pin.sha256 {
-            let _ = fs::remove_file(&path);
+        if sha256_of(&part)? != pin.sha256 {
+            let _ = fs::remove_file(&part);
             return Err(format!("{} is not the file it should be", pin.name));
         }
+        orden_base::carry::replace(&part, &path).map_err(|error| error.to_string())?;
     }
     Ok(())
 }
@@ -290,10 +294,10 @@ fn open_engine(root: &Path) -> Result<sherpa::Engine, String> {
     }
     let files = root.join(model().id);
     let vocab = files.join("bpe.vocab");
-    if !vocab.exists() {
-        let tokens =
-            fs::read_to_string(files.join("tokens.txt")).map_err(|error| error.to_string())?;
-        fs::write(&vocab, vocabulary(&tokens)).map_err(|error| error.to_string())?;
+    let tokens = fs::read_to_string(files.join("tokens.txt")).map_err(|error| error.to_string())?;
+    let words = vocabulary(&tokens);
+    if fs::read_to_string(&vocab).ok().as_ref() != Some(&words) {
+        orden_base::paths::write_atomically(&vocab, words.as_bytes())?;
     }
     sherpa::Engine::open(
         &libraries,
@@ -429,7 +433,7 @@ mod tests {
     fn a_file_is_present_only_at_its_size() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("tokens.txt");
-        fs::write(&path, "abc").unwrap();
+        orden_base::paths::put(&path, "abc").unwrap();
         let pin = Pinned {
             name: "tokens.txt",
             size: 3,

@@ -249,9 +249,9 @@ mod tests {
         let one = dir.path().join("one.txt");
         let missing = dir.path().join("missing.txt");
         let folder = dir.path().join("folder");
-        fs::write(&one, "1").expect("one");
+        orden_base::paths::put(&one, "1").expect("one");
         fs::create_dir(&folder).expect("a folder");
-        fs::write(folder.join("inside.txt"), "in").expect("inside");
+        orden_base::paths::put(folder.join("inside.txt"), "in").expect("inside");
         let failed = gone_each(&[one.clone(), missing.clone(), folder.clone()]);
         assert!(fs::symlink_metadata(&one).is_err());
         assert!(fs::symlink_metadata(&folder).is_err());
@@ -265,7 +265,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let mine = dir.path().join("Photos");
         fs::create_dir(&mine).expect("a folder of one's own");
-        fs::write(mine.join("a.png"), "mine").expect("a picture");
+        orden_base::paths::put(mine.join("a.png"), "mine").expect("a picture");
         let said = |under: &str, fresh: bool| Written {
             folder: String::new(),
             under: under.to_owned(),
@@ -347,7 +347,7 @@ mod tests {
         assert!(!documents.join("Orden 2").exists());
         assert!(!work.join("new.md").exists());
         let letters = documents.join("Letters");
-        fs::write(&letters, "letters").expect("a file to rename");
+        orden_base::paths::put(&letters, "letters").expect("a file to rename");
         let why = renamed(&letters, "Orden", &may).expect_err("onto the spaces");
         assert!(why.contains("is in your spaces"), "{why}");
         assert_eq!(fs::read_to_string(&letters).expect("kept"), "letters");
@@ -400,8 +400,8 @@ mod tests {
     fn a_rename_never_lands_on_another_file() {
         let dir = tempfile::tempdir().expect("a folder");
         let (one, other) = (dir.path().join("one.txt"), dir.path().join("other.txt"));
-        fs::write(&one, "1").expect("one");
-        fs::write(&other, "2").expect("other");
+        orden_base::paths::put(&one, "1").expect("one");
+        orden_base::paths::put(&other, "2").expect("other");
         let any = |_: &Path| Ok::<(), String>(());
         assert!(renamed(&one, "other.txt", &any).is_err());
         assert_eq!(fs::read_to_string(&other).expect("other"), "2");
@@ -413,7 +413,7 @@ mod tests {
     fn a_name_changes_only_its_case() {
         let dir = tempfile::tempdir().expect("a folder");
         let any = |_: &Path| Ok::<(), String>(());
-        fs::write(dir.path().join("one.txt"), "1").expect("a file");
+        orden_base::paths::put(dir.path().join("one.txt"), "1").expect("a file");
         fs::create_dir(dir.path().join("letters")).expect("a folder in it");
         renamed(&dir.path().join("one.txt"), "One.txt", &any).expect("the file");
         renamed(&dir.path().join("letters"), "Letters", &any).expect("the folder");
@@ -432,7 +432,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let real = dir.path().join("real");
         fs::create_dir(&real).expect("a folder");
-        fs::write(real.join("kept.txt"), "kept").expect("a file");
+        orden_base::paths::put(real.join("kept.txt"), "kept").expect("a file");
         let link = dir.path().join("link");
         std::os::unix::fs::symlink(&real, &link).expect("a link");
         gone(&link).expect("gone");

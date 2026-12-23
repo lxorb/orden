@@ -524,7 +524,7 @@ mod tests {
     fn put(root: &Path, path: &str, text: &str) {
         let file = root.join(path);
         std::fs::create_dir_all(file.parent().expect("a folder")).expect("folders");
-        std::fs::write(file, text).expect("a file");
+        orden_base::paths::put(file, text).expect("a file");
     }
     #[test]
     fn the_processor_is_as_busy_as_its_ticks_since_the_last_look() {

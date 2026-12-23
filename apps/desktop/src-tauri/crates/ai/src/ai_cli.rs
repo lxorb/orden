@@ -591,8 +591,10 @@ fn claude_command(
     let config = folder.join("orden-mcp.json");
     if opening.mode.is_some() {
         let orden = crate::mcp::program::program()?;
-        std::fs::write(&config, args::mcp_config(&orden).to_string())
-            .map_err(|error| error.to_string())?;
+        orden_base::paths::write_atomically(
+            &config,
+            args::mcp_config(&orden).to_string().as_bytes(),
+        )?;
     }
     let shape =
         Shape { mode: opening.mode, model, effort: opening.effort, without: &opening.without };
@@ -834,7 +836,7 @@ exec node '{}' {name} \"$@\"
                 fake_script().display()
             ),
         );
-        std::fs::write(&exe, text).expect("the shim");
+        orden_base::paths::put(&exe, text).expect("the shim");
         #[cfg(not(windows))]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -864,7 +866,8 @@ exec node '{}' {name} \"$@\"
             };
             let ours = || json!([orden.to_string_lossy(), "mcp"]);
             let elsewhere = || json!(["C:/elsewhere/orden.exe", "mcp"]);
-            let start = |with: Value| std::fs::write(&kept, with.to_string()).expect("kept");
+            let start =
+                |with: Value| orden_base::paths::put(&kept, with.to_string()).expect("kept");
             let on = || enroll::enroll(&program, tool, dir.path(), &orden, Some(&home));
             let off = || enroll::unenroll(&program, tool, dir.path(), &orden, Some(&home));
             let carry = || enroll::carry_over(&program, tool, dir.path(), &orden, Some(&home));
@@ -1032,7 +1035,7 @@ exec node '{}' {name} \"$@\"
     }
     fn claude_session(mode: &str, shape: Shape, folder: &Path) -> (Claude, Receiver<Message>) {
         let config = folder.join("orden-mcp.json");
-        std::fs::write(&config, args::mcp_config(Path::new("orden.exe")).to_string())
+        orden_base::paths::put(&config, args::mcp_config(Path::new("orden.exe")).to_string())
             .expect("config");
         let args = args::claude_session(shape, &full_caps(), &config).expect("args");
         let mut command = fake(Tool::ClaudeCode, mode, &args);
@@ -1337,8 +1340,11 @@ exec node '{}' {name} \"$@\"
         let dir = tempfile::tempdir().expect("a folder");
         let shim = |name: &str, tool: &str| {
             let shim = dir.path().join(name);
-            std::fs::write(&shim, format!("@node \"{}\" {tool} %*\r\n", fake_script().display()))
-                .expect("the shim");
+            orden_base::paths::put(
+                &shim,
+                format!("@node \"{}\" {tool} %*\r\n", fake_script().display()),
+            )
+            .expect("the shim");
             Program { exe: shim, path: std::env::var_os("PATH").unwrap_or_default() }
         };
         let program = shim("claude.cmd", "claude");

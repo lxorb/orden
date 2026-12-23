@@ -204,7 +204,7 @@ mod tests {
             .map(|name| {
                 let folder = root.path().join(name);
                 std::fs::create_dir(&folder).expect("a folder");
-                std::fs::write(folder.join(format!("{name}.txt")), name).expect("a file");
+                orden_base::paths::put(folder.join(format!("{name}.txt")), name).expect("a file");
                 orden_base::paths::folded(&folder)
             })
             .collect();
@@ -215,7 +215,10 @@ mod tests {
             std::thread::spawn(move || {
                 let mut at = 0u32;
                 while writing.load(Ordering::Relaxed) {
-                    let _ = std::fs::write(busy.join(format!("clip {}.mp4", at % 50)), [0u8; 4096]);
+                    let _ = orden_base::paths::put(
+                        busy.join(format!("clip {}.mp4", at % 50)),
+                        [0u8; 4096],
+                    );
                     at += 1;
                 }
             })
@@ -240,7 +243,7 @@ mod tests {
                 shown = next;
             }
             while heard.try_recv().is_ok() {}
-            std::fs::write(shown.join("arrived.txt"), "here").expect("a file");
+            orden_base::paths::put(shown.join("arrived.txt"), "here").expect("a file");
             let until = std::time::Instant::now() + Duration::from_secs(20);
             let mut seen = false;
             while !seen && std::time::Instant::now() < until {
@@ -335,7 +338,7 @@ mod tests {
         assert_eq!(counted(&gone), None);
         watching.add("main", next.clone(), |_| {}).expect("watched");
         while heard.try_recv().is_ok() {}
-        std::fs::write(next.join("arrived.txt"), "here").expect("a file");
+        orden_base::paths::put(next.join("arrived.txt"), "here").expect("a file");
         let mut seen = false;
         let until = std::time::Instant::now() + Duration::from_secs(20);
         while !seen && std::time::Instant::now() < until {

@@ -326,19 +326,19 @@ mod amo_tests {
         write(root, &[one("1.1", false)]).expect("written");
         tidy(root);
         assert!(there(&one("1.1", false)) && !there(&one("1.0", false)) && !looked_at.exists());
-        std::fs::write(root.join(super::LIST), "[{").expect("cut short");
+        orden_base::paths::put(root.join(super::LIST), "[{").expect("cut short");
         assert_eq!(read(root), Ok(vec![Kept { pinned: false, ..one("1.1", false) }]));
         write(root, &[one("1.1", true)]).expect("turned on");
         assert!(there(&one("1.1", true)) && !there(&one("1.1", false)));
         for on in [false, true] {
             let list = serde_json::to_string(&[one("1.1", on)]).expect("a list");
-            std::fs::write(root.join(super::LIST), list).expect("kept, and then stopped");
+            orden_base::paths::put(root.join(super::LIST), list).expect("kept, and then stopped");
             super::settle(root);
             assert!(there(&one("1.1", on)) && !there(&one("1.1", !on)), "{on}");
         }
         let twice = one("1.1", false).folder(root);
         std::fs::create_dir_all(&twice).expect("a folder");
-        std::fs::write(twice.join("manifest.json"), "{}").expect("a manifest");
+        orden_base::paths::put(twice.join("manifest.json"), "{}").expect("a manifest");
         super::settle(root);
         assert!(there(&one("1.1", true)) && !twice.exists());
         write(root, &[one("1.1", false)]).expect("turned off");
@@ -502,7 +502,8 @@ mod amo_tests {
             )
         };
         for other in ["{}".to_owned(), entry(&id, "1.0-beta"), entry("../x", "1.0")] {
-            std::fs::write(root.join(super::LIST), &other).expect("a library it cannot take");
+            orden_base::paths::put(root.join(super::LIST), &other)
+                .expect("a library it cannot take");
             assert!(read(root).is_err(), "{other}");
             tidy(root);
             assert!(folder_of(root, &id, "1.0").is_dir(), "{other}");
@@ -516,7 +517,7 @@ mod amo_tests {
         let made = |id: &str, version: &str, manifest: &str| {
             let folder = folder_of(root, id, version);
             std::fs::create_dir_all(&folder).expect("a folder");
-            std::fs::write(folder.join("manifest.json"), manifest).expect("a manifest");
+            orden_base::paths::put(folder.join("manifest.json"), manifest).expect("a manifest");
             folder
         };
         let plain = r#"{"manifest_version": 3, "version": "1"}"#;
@@ -531,10 +532,10 @@ mod amo_tests {
         );
         let converted = made(&firefox, "4.0", plain);
         std::fs::create_dir_all(converted.join("orden")).expect("the layer");
-        std::fs::write(converted.join("orden/host.js"), "").expect("the host");
+        orden_base::paths::put(converted.join("orden/host.js"), "").expect("the host");
         let earlier = root.join("library.unread.json");
-        std::fs::write(&earlier, "an earlier one").expect("set aside before");
-        std::fs::write(root.join(super::LIST), "[{\"id\": ").expect("half written");
+        orden_base::paths::put(&earlier, "an earlier one").expect("set aside before");
+        orden_base::paths::put(root.join(super::LIST), "[{\"id\": ").expect("half written");
         read(root).expect("made again");
         assert!(super::made_again());
         let aside = root.join("library.unread 2.json");
@@ -569,8 +570,8 @@ mod amo_tests {
         let root = root.path();
         let folder = folder_of(root, &"a".repeat(32), "1.0");
         std::fs::create_dir_all(&folder).expect("a folder");
-        std::fs::write(folder.join("manifest.json"), "{}").expect("a manifest");
-        std::fs::write(root.join(super::LIST), "[{\"id\": ").expect("half written");
+        orden_base::paths::put(folder.join("manifest.json"), "{}").expect("a manifest");
+        orden_base::paths::put(root.join(super::LIST), "[{\"id\": ").expect("half written");
         let mode = |mode: u32| {
             std::fs::set_permissions(root, std::fs::Permissions::from_mode(mode)).expect("mode");
         };
@@ -601,7 +602,8 @@ mod amo_tests {
         let elsewhere = home.path().join("elsewhere");
         for version in ["0.9", "1.0"] {
             std::fs::create_dir_all(elsewhere.join(version)).expect("a folder");
-            std::fs::write(elsewhere.join(version).join("manifest.json"), "{}").expect("a file");
+            orden_base::paths::put(elsewhere.join(version).join("manifest.json"), "{}")
+                .expect("a file");
         }
         std::fs::create_dir_all(&root).expect("a root");
         let archive = zip(&[(

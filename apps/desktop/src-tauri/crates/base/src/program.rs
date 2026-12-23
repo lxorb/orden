@@ -181,7 +181,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("orden-login-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a folder");
         let shell = dir.join("shell");
-        std::fs::write(
+        crate::paths::put(
             &shell,
             format!("#!/bin/sh\nsleep 30 &\nprintf '\\n{MARK}%s\\n' /from/the/shell\n"),
         )
@@ -238,7 +238,7 @@ mod tests {
             std::env::temp_dir().join(format!("orden-rc-{}-{}", std::process::id(), rc.len()));
         std::fs::create_dir_all(home.join("tools").join("bin")).expect("a folder");
         for name in [".zshrc", ".zprofile", ".zlogin", ".bash_profile", ".bashrc"] {
-            std::fs::write(home.join(name), rc).expect("an rc file");
+            crate::paths::put(home.join(name), rc).expect("an rc file");
         }
         home
     }

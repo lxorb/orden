@@ -1,3 +1,4 @@
+use orden_base::kept::Word;
 use orden_base::Held as _;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -31,7 +32,7 @@ static LISTING: Mutex<()> = Mutex::new(());
 static CHANGING: Mutex<()> = Mutex::new(());
 static PROBLEMS: Mutex<BTreeMap<(String, WebData), String>> = Mutex::new(BTreeMap::new());
 const PREINSTALLED: &str = "ublock-origin-lite";
-const DECIDED: &str = ".preinstalled";
+static DECIDED: Word = Word::new(".preinstalled");
 const FOLDER: &str = "extensions";
 pub fn before_the_engine(engine: &Path) {
     library::settle(&engine.with_file_name(FOLDER));
@@ -224,10 +225,10 @@ fn aligned_where_opened(app: &AppHandle) {
 }
 pub fn preinstall(app: &AppHandle) {
     aligned_where_opened(app);
-    let Ok(decided) = root(app).map(|root| root.join(DECIDED)) else {
+    let Ok(root) = root(app) else {
         return;
     };
-    if decided.exists() {
+    if !matches!(DECIDED.read(&root), Ok(None)) {
         return;
     }
     let app = app.clone();
@@ -239,7 +240,7 @@ pub fn preinstall(app: &AppHandle) {
         if listed == 0 && from_amo(app, PREINSTALLED, true).await.is_err() {
             return;
         }
-        let _ = std::fs::write(&decided, PREINSTALLED);
+        let _ = DECIDED.keep(&root, PREINSTALLED);
     });
 }
 fn went(id: &str, data: &WebData, problem: Option<String>) {
@@ -507,7 +508,7 @@ mod tests {
         }
     }
     fn row(folder: &Path, manifest: &str) -> Value {
-        fs::write(folder.join("manifest.json"), manifest).expect("a manifest");
+        orden_base::paths::put(folder.join("manifest.json"), manifest).expect("a manifest");
         serde_json::to_value(shown(kept(), folder)).expect("a row")
     }
     #[test]
@@ -515,7 +516,8 @@ mod tests {
         let folder = tempfile::tempdir().expect("a folder");
         let locale = folder.path().join("_locales/zh_CN");
         fs::create_dir_all(&locale).expect("a locale");
-        fs::write(locale.join("messages.json"), r#"{"extName": {"message": 5}}"#).expect("words");
+        orden_base::paths::put(locale.join("messages.json"), r#"{"extName": {"message": 5}}"#)
+            .expect("words");
         let deep = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));
         let large = json!({
             "name": "x".repeat(4 << 20),
@@ -569,9 +571,9 @@ mod tests {
     #[test]
     fn only_a_small_picture_is_carried() {
         let folder = tempfile::tempdir().expect("a folder");
-        fs::write(folder.path().join("small.png"), b"\x89PNG").expect("a picture");
+        orden_base::paths::put(folder.path().join("small.png"), b"\x89PNG").expect("a picture");
         fs::create_dir(folder.path().join("folder.png")).expect("a folder");
-        fs::File::create(folder.path().join("large.png"))
+        orden_base::paths::draft_file(folder.path().join("large.png"))
             .and_then(|file| file.set_len(LARGEST + 1))
             .expect("a large picture");
         let picture = |path: &str| {
@@ -591,7 +593,7 @@ mod tests {
         let pass = Kept { version: "1.2.3".to_owned(), ..kept() };
         let folder = root.join(&pass.id).join(&pass.version);
         fs::create_dir_all(&folder).expect("a folder");
-        fs::write(folder.join("manifest.json"), RUNS).expect("a manifest");
+        orden_base::paths::put(folder.join("manifest.json"), RUNS).expect("a manifest");
         let other = Kept { id: "b".repeat(32), ..kept() };
         let unpinned = Kept { pinned: false, ..other.clone() };
         let profile = PathBuf::from("profile");
@@ -657,21 +659,21 @@ mod tests {
         let id = "g".repeat(32);
         let library = root.join("library.json");
         let list = json!([Kept { id: id.clone(), enabled: false, ..kept() }]).to_string();
-        fs::write(&library, "{}").expect("another form");
+        orden_base::paths::put(&library, "{}").expect("another form");
         let unread = aligned_with(root, &WebData::GLOBAL, |_| {
-            fs::write(&library, &list).expect("made whole too late");
+            orden_base::paths::put(&library, &list).expect("made whole too late");
             Ok(Vec::new())
         });
         assert!(unread.is_err() && fs::read_to_string(&library).expect("a library") != list);
-        fs::write(&library, &list).expect("a library");
+        orden_base::paths::put(&library, &list).expect("a library");
         let unreached = aligned_with(root, &WebData::GLOBAL, |wanted| {
             assert!(wanted.iter().all(|one| one.id == id && !one.on) && wanted.len() == 1);
-            fs::write(&library, "[]").expect("another list");
+            orden_base::paths::put(&library, "[]").expect("another list");
             Err("unreached".to_owned())
         });
         assert_eq!(unreached, Err("unreached".to_owned()));
         assert_eq!(problem_of(&id), Some("unreached".to_owned()));
-        fs::write(&library, &list).expect("a library");
+        orden_base::paths::put(&library, &list).expect("a library");
         assert_eq!(aligned_with(root, &WebData::GLOBAL, |_| Ok(Vec::new())), Ok(()));
         assert_eq!(problem_of(&id), None);
     }
@@ -704,13 +706,14 @@ mod tests {
         let old = Kept { id: "k".repeat(32), version: "2026.1115.76.4".to_owned(), ..kept() };
         let folder = root.join(&old.id).join(&old.version);
         fs::create_dir_all(&folder).expect("a folder");
-        fs::write(
+        orden_base::paths::put(
             folder.join("manifest.json"),
             r#"{"manifest_version": 2, "name": "uBlock Origin"}"#,
         )
         .expect("a manifest");
         assert_eq!(merged(Vec::new(), std::slice::from_ref(&old), root).len(), 1);
-        fs::write(root.join("library.json"), json!([old]).to_string()).expect("a library");
+        orden_base::paths::put(root.join("library.json"), json!([old]).to_string())
+            .expect("a library");
         assert!(wanted(root).expect("read").iter().all(|one| !one.on));
         let said = serde_json::to_value(shown(old, &folder)).expect("a row");
         assert_eq!(said["cannotRun"], "It uses an old format this browser no longer runs");
@@ -810,7 +813,7 @@ mod tests {
     fn a_library_that_cannot_be_read_asks_no_web_data_for_anything() {
         let root = tempfile::tempdir().expect("a folder");
         assert_eq!(wanted(root.path()).map(|all| all.len()), Ok(0));
-        fs::write(root.path().join("library.json"), "{}").expect("another form");
+        orden_base::paths::put(root.path().join("library.json"), "{}").expect("another form");
         assert!(wanted(root.path()).is_err());
     }
 }

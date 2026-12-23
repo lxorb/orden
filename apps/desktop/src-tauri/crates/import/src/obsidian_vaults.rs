@@ -208,12 +208,12 @@ mod tests {
         let here = tempfile::tempdir().expect("a folder");
         let native = here.path().join("native.json");
         let flatpak = here.path().join("flatpak.json");
-        fs::write(
+        orden_base::paths::put(
             &native,
             r#"{"vaults":{"a":{"path":"/gone/Old","ts":1},"b":{"path":"/home/me/Work","ts":2}}}"#,
         )
         .expect("the native list");
-        fs::write(
+        orden_base::paths::put(
             &flatpak,
             r#"{"vaults":{"c":{"path":"/home/me/Notes","ts":3},"d":{"path":"/home/me/Work","ts":2}}}"#,
         )
@@ -232,12 +232,12 @@ mod tests {
         let here = tempfile::tempdir().expect("a folder");
         let native = here.path().join("native.json");
         let flatpak = here.path().join("flatpak.json");
-        fs::write(
+        orden_base::paths::put(
             &native,
             r#"{"vaults":{"a":{"path":"/home/me/Old","ts":1700000000000},"b":{"path":"/home/me/Work","ts":1600000000000}}}"#,
         )
         .expect("the native list");
-        fs::write(
+        orden_base::paths::put(
             &flatpak,
             r#"{"vaults":{"c":{"path":"/home/me/Notes","ts":1790000000000},"d":{"path":"/home/me/Work","ts":1800000000000}}}"#,
         )
@@ -258,10 +258,12 @@ mod tests {
 
         let here = tempfile::tempdir().expect("a folder");
         let vault = here.path();
-        if fs::write(vault.join(std::ffi::OsStr::from_bytes(b"Caf\xe9.md")), "# Cafe").is_err() {
+        if orden_base::paths::put(vault.join(std::ffi::OsStr::from_bytes(b"Caf\xe9.md")), "# Cafe")
+            .is_err()
+        {
             return;
         }
-        fs::write(vault.join("Read me.md"), "x").expect("a note");
+        orden_base::paths::put(vault.join("Read me.md"), "x").expect("a note");
         let files = files_of(vault);
         let paths: Vec<&str> = files.iter().map(|one| one.path.as_str()).collect();
         assert_eq!(paths, vec!["Read me.md"]);
@@ -283,8 +285,8 @@ mod tests {
         let here = tempfile::tempdir().expect("a folder");
         let vault = here.path().join("Vault");
         fs::create_dir_all(vault.join("Notes")).expect("folders");
-        fs::write(vault.join("Notes/A.md"), "# A").expect("a note");
-        fs::write(here.path().join("secret.txt"), "no").expect("a file beside it");
+        orden_base::paths::put(vault.join("Notes/A.md"), "# A").expect("a note");
+        orden_base::paths::put(here.path().join("secret.txt"), "no").expect("a file beside it");
         assert!(file_in(&vault, "Notes/A.md").is_ok());
         assert!(file_in(&vault, "../secret.txt").is_err());
         assert!(file_in(&vault, "/etc/passwd").is_err());
@@ -330,7 +332,7 @@ mod tests {
             "Projects/Sub/Plan.md",
             "Read me.md",
         ] {
-            fs::write(vault.join(file), "x").expect("a file");
+            orden_base::paths::put(vault.join(file), "x").expect("a file");
         }
         let paths: Vec<String> = files_of(vault).into_iter().map(|one| one.path).collect();
         assert_eq!(
@@ -355,8 +357,8 @@ mod tests {
     fn a_note_icloud_took_off_this_mac_is_listed_by_its_placeholder() {
         let here = tempfile::tempdir().expect("a folder");
         let vault = here.path();
-        fs::write(vault.join(".Plan.md.icloud"), "bplist00").expect("a placeholder");
-        fs::write(vault.join("Home.md"), "# Home").expect("a note");
+        orden_base::paths::put(vault.join(".Plan.md.icloud"), "bplist00").expect("a placeholder");
+        orden_base::paths::put(vault.join("Home.md"), "# Home").expect("a note");
         let paths: Vec<String> = files_of(vault).into_iter().map(|one| one.path).collect();
         assert_eq!(paths, vec![".Plan.md.icloud", "Home.md"]);
     }
@@ -364,7 +366,7 @@ mod tests {
     fn a_file_is_listed_with_when_it_was_last_written() {
         let here = tempfile::tempdir().expect("a folder");
         let note = here.path().join("Old.md");
-        fs::write(&note, "# Old").expect("a note");
+        orden_base::paths::put(&note, "# Old").expect("a note");
         let then = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
         fs::File::options()
             .write(true)

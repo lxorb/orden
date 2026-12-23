@@ -86,7 +86,9 @@ pub fn follow(identifier: &str) {
         let _ = writeln!(so_far, "{}", one.step);
     }
     let path = dir.join("startup-steps.log");
-    if fs::create_dir_all(&dir).is_ok() && fs::write(&path, so_far).is_ok() {
+    if fs::create_dir_all(&dir).is_ok()
+        && crate::paths::write_atomically(&path, so_far.as_bytes()).is_ok()
+    {
         let _ = FOLLOWED.set(path);
     }
 }

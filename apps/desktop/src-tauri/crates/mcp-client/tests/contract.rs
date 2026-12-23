@@ -265,7 +265,7 @@ fn hub() -> (Arc<Hub>, Arc<Shared>, PathBuf, tempfile::TempDir) {
 #[test]
 fn a_damaged_server_list_is_kept_aside_and_servers_can_be_added_again() {
     let (hub, _shared, file, dir) = hub();
-    std::fs::write(&file, r#"{"servers": [{"id""#).expect("cut short");
+    orden_base::paths::put(&file, r#"{"servers": [{"id""#).expect("cut short");
     let mut server = new_server("Again", stdio(&[]));
     server.on = false;
     hub.save(server, None).expect("saved");
@@ -628,7 +628,7 @@ fn placed(home: &Path, config: &Path) {
         ("gemini.json", home.join(".gemini").join("settings.json")),
     ] {
         std::fs::create_dir_all(at.parent().expect("a folder")).expect("made");
-        std::fs::write(at, fixture(name)).expect("written");
+        orden_base::paths::put(at, fixture(name)).expect("written");
     }
 }
 #[test]
@@ -764,7 +764,7 @@ fn an_imported_client_signs_in_without_registering_and_keeps_its_secret_apart() 
         "url": format!("http://127.0.0.1:{}/mcp", server.1),
         "oauth": { "clientId": "orden-preset", "clientSecret": "preset-secret-1" }
     } } });
-    std::fs::write(home.join(".claude.json"), entry.to_string()).expect("written");
+    orden_base::paths::put(home.join(".claude.json"), entry.to_string()).expect("written");
     let places = import::places(&home, &config, None);
     let (hub, shared, file, _dir) = hub();
     let pick = Pick { source: "claude-code".to_owned(), name: "preset".to_owned() };

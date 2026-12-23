@@ -114,7 +114,7 @@ mod tests {
         for file in files {
             let at = home.join(path).join(file);
             fs::create_dir_all(at.parent().expect("a folder")).expect("the folder");
-            fs::write(at, b"mozLz40\0").expect("a session");
+            orden_base::paths::put(at, b"mozLz40\0").expect("a session");
         }
     }
     #[test]
@@ -135,7 +135,7 @@ mod tests {
     #[test]
     fn the_profile_zen_opens_comes_first_and_one_without_a_session_not_at_all() {
         let here = tempfile::tempdir().expect("a folder");
-        fs::write(here.path().join("profiles.ini"), INI).expect("the list");
+        orden_base::paths::put(here.path().join("profiles.ini"), INI).expect("the list");
         profile(here.path(), "Profiles/a1.default", &["sessionstore-backups/recovery.jsonlz4"]);
         profile(here.path(), "Profiles/b2.Default (release)", &["zen-sessions.jsonlz4"]);
         fs::create_dir_all(here.path().join("Profiles/c3.Work")).expect("an empty profile");
@@ -225,7 +225,8 @@ mod tests {
     fn a_missing_or_broken_list_is_no_profiles() {
         let here = tempfile::tempdir().expect("a folder");
         assert!(profiles_in(here.path()).is_empty());
-        fs::write(here.path().join("profiles.ini"), "not an ini\0\u{1}").expect("a list");
+        orden_base::paths::put(here.path().join("profiles.ini"), "not an ini\0\u{1}")
+            .expect("a list");
         assert!(profiles_in(here.path()).is_empty());
     }
 }

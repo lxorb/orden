@@ -34,5 +34,6 @@ objc2-ui-kit = { version = "0.3", default-features = false, features = [
 ] }
 
 [dev-dependencies]
+orden-base = { path = "../base", features = ["testing"] }
 tempfile.workspace = true
 zip.workspace = true

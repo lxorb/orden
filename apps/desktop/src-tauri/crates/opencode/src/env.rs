@@ -212,7 +212,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let made = |name: &str| {
             let path = dir.path().join(name);
-            std::fs::write(&path, "").expect("made");
+            orden_base::paths::put(&path, "").expect("made");
             path
         };
         let path = std::env::join_paths([dir.path()]).expect("path").to_string_lossy().into_owned();

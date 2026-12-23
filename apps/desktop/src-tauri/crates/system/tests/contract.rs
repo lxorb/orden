@@ -4,7 +4,7 @@ use orden_system::{gpu, package_manager};
 #[test]
 fn the_gpu_is_on_unless_it_was_turned_off() {
     let dir = tempfile::tempdir().expect("a folder");
-    std::fs::write(dir.path().join("gpu.txt"), "off\n").expect("the choice");
+    orden_base::paths::put(dir.path().join("gpu.txt"), "off\n").expect("the choice");
     assert!(!gpu::accelerated(dir.path()));
     assert!(gpu::OFF.contains(&"--disable-gpu"));
     assert!(gpu::seen().is_none());

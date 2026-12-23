@@ -466,7 +466,7 @@ fn compared(
 ) {
     let file = snapshot_file(name);
     if writing() {
-        std::fs::write(&file, text).expect("snapshot written");
+        orden_base::paths::put(&file, text).expect("snapshot written");
         return;
     }
     let was: Value =
@@ -545,8 +545,8 @@ fn under_approve_the_engine_asks_runs_refuses_and_reports_as_orden_relies_on() {
     let work = drive.root.join("work");
     std::fs::create_dir_all(&work).expect("work");
     let (gone, kept) = (work.join("gone.txt"), work.join("kept.txt"));
-    std::fs::write(&gone, "x").expect("gone");
-    std::fs::write(&kept, "x").expect("kept");
+    orden_base::paths::put(&gone, "x").expect("gone");
+    orden_base::paths::put(&kept, "x").expect("kept");
     let session = drive.session();
     let from = drive.mark();
     drive.prompt(&session, None, "bash: rm work/gone.txt");
@@ -622,7 +622,7 @@ fn the_engine_reads_and_writes_nothing_in_the_reader_s_own_home() {
     ] {
         let file = home.join(path);
         std::fs::create_dir_all(file.parent().expect("a folder")).expect("folders");
-        std::fs::write(file, text).expect("written");
+        orden_base::paths::put(file, text).expect("written");
     }
     for folder in ["AppData/Roaming", "AppData/Local", "Library/Application Support"] {
         std::fs::create_dir_all(home.join(folder)).expect("a reader's own folders");
