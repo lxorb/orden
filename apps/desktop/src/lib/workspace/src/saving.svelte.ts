@@ -3,7 +3,6 @@ import { flushTableEdits } from '@orden/editor'
 import { freePath } from '@orden/markdown/paths'
 import {
   SAVE_DELAY,
-  saveRetryDelay,
   log,
   takenOnDisk,
   nameOf,
@@ -54,6 +53,7 @@ interface Writes {
   fileCame(path: string, kind: 'file' | 'folder', key?: string): Promise<void>
   keepPaper(note: NoteDoc, path: string): Promise<void>
 }
+const saveRetryDelay = (tries: number): number => Math.min(2_000 * 2 ** Math.max(0, tries - 1), 60_000)
 export const IN_THE_AIR_AT_MOST = 10_000
 const TOLD_AFTER = REFUSALS_TOLD * TURN_HUNG_AFTER
 export class Saving {

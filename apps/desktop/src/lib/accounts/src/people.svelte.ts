@@ -1,11 +1,12 @@
 import { account } from './account.svelte'
-import { InOrder, PRESENCE_EVERY } from '../../platform/src/api'
+import { InOrder } from '../../platform/src/api'
 import { fetchNicks, fetchPeople, fetchPresence } from './calls'
 import { presenceOfMine, wornAvailability } from './availability'
 import type { Presence } from './face'
 import type { Person } from './read'
 
 const AT_ONCE = 200
+const PRESENCE_EVERY = 60_000
 class People {
   known = $state.raw<Record<string, Person>>({})
   nicknames = $state.raw<Record<string, Record<string, string>>>({})

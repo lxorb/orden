@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { IDLE_AFTER, INPUT_EVERY } from '../../platform/src/backoff'
-import { Activity, readSystemInput, type SystemInput } from './activity'
+import { Activity, IDLE_AFTER, INPUT_EVERY, readSystemInput, type SystemInput } from './activity'
 
 let now: number
 let system: SystemInput | null

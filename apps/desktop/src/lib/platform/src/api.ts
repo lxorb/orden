@@ -5,23 +5,10 @@ import { invoke, isDesktop } from './tauri'
 
 hostsTrackedBy(createSubscriber((update) => onHostsRead(update)))
 export { assetType } from './asset-route'
-export {
-  BEAT_EVERY,
-  IDLE_AFTER,
-  INPUT_EVERY,
-  linkDelay,
-  nudgeDelay,
-  passing,
-  pollDelay,
-  PRESENCE_EVERY,
-  RECONCILE_INTERVAL,
-  roomDelay,
-  SAVE_DELAY,
-  saveRetryDelay,
-} from './backoff'
+export { BEAT_EVERY, linkDelay, passing, pollDelay, RECONCILE_INTERVAL, roomDelay, SAVE_DELAY } from './backoff'
 export { breathe, idle } from './breathe'
-export { decoded, fileBytes, fileHash, fromBase64, pageBytes, parseDataUri, sha256, toBase64, wordsHash } from './bytes'
-export { appleHandheld, deviceName, speechRecogniser } from './device'
+export { decoded, fileBytes, fileHash, fromBase64, parseDataUri, sha256, toBase64, wordsHash } from './bytes'
+export { appleHandheld, deviceName } from './device'
 export { insideOnly, namesByShortName } from './inside'
 export { stands, type Invariant } from './invariant'
 export { asked, quietly } from './asked'
@@ -126,7 +113,6 @@ export {
   isOwnLink,
   OWN_SCHEMES,
   platform,
-  whenScreenGivenBack,
 } from './tauri'
 export {
   InOrder,

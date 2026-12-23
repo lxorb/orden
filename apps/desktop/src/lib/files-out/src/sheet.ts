@@ -8,12 +8,11 @@ import {
   invoke,
   isNative,
   mimeOfPath,
-  pageBytes,
   pictureBytes,
   reachedAt,
   toBase64,
 } from '../../platform/src/api'
-import type { PaperInches } from './frame'
+import { type PaperInches, pageBytes } from './frame'
 import { type Linking, print } from './print'
 
 interface Placed {

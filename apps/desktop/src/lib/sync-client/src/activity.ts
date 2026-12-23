@@ -1,5 +1,5 @@
-import { IDLE_AFTER, INPUT_EVERY } from '../../platform/src/api'
-
+export const IDLE_AFTER = 5 * 60_000
+export const INPUT_EVERY = 30_000
 export interface SystemInput {
   idleMs: number
 }

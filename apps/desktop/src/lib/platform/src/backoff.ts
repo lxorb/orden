@@ -1,8 +1,6 @@
 const POLL_BUSY = 20_000
 const POLL_IDLE_MAX = 120_000
 const POLL_HIDDEN_MAX = 600_000
-export const NUDGE_DELAY = 2_000
-export const nudgeDelay = (left: number): number => Math.min(NUDGE_DELAY, Math.max(0, left))
 export const RECONCILE_INTERVAL = 300_000
 export const pollDelay = (quiet: number, hidden: boolean): number =>
   Math.min(POLL_BUSY * 2 ** quiet, hidden ? POLL_HIDDEN_MAX : POLL_IDLE_MAX)
@@ -22,9 +20,5 @@ export function linkDelay(tries: number, hidden: boolean, spread = Math.random()
 }
 export const SAVE_DELAY = 400
 export const SAVE_AT_MOST = 2000
-export const saveRetryDelay = (tries: number): number => Math.min(2_000 * 2 ** Math.max(0, tries - 1), 60_000)
 export const BEAT_EVERY = 10_000
-export const IDLE_AFTER = 5 * 60_000
-export const INPUT_EVERY = 30_000
-export const PRESENCE_EVERY = 60_000
 export const passing = (status: number): boolean => [408, 425, 429].includes(status) || status >= 500
