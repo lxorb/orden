@@ -41,10 +41,10 @@ export function spaceOf(path: string): string {
   return segment ? `/${segment}` : '/'
 }
 export function safeName(input: string): string | null {
-  const ends = /^[.\s]+|[.\s]+$/g
+  const ends = /^[.\p{White_Space}]+|[.\p{White_Space}]+$/gu
   const cleaned = input
     .replace(/[<>:"/\\|?*\p{Cc}]/gu, ' ')
-    .split(/\s+/)
+    .split(/\p{White_Space}+/u)
     .filter(Boolean)
     .join(' ')
     .replace(ends, '')

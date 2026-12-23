@@ -563,9 +563,10 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   async scratchpad_path() {
     const rows = rowsAt(SCRATCHPAD)
     if (await rows.holds(SCRATCHPAD)) return SCRATCHPAD
-    if (!(await rows.move(FORMER_SCRATCHPAD, SCRATCHPAD, []))) {
-      await rows.swap(SCRATCHPAD, null, { content: '' }, true)
-    }
+    await rows.move(FORMER_SCRATCHPAD, SCRATCHPAD, []).catch(async (error: unknown) => {
+      if (!(await rows.holds(SCRATCHPAD))) throw error
+    })
+    await rows.swap(SCRATCHPAD, null, { content: '' }, true)
     return SCRATCHPAD
   },
   new_window: () => void window.open(location.href, '_blank'),
