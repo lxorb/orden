@@ -78,7 +78,7 @@ const LAWS: Record<string, Law> = {
     ],
   },
   'writes over a file only through the gate that asks where the file really lies': {
-    names: /\.(?:writeNote|editNote)\(|\b(?:writeFile|writeBytes|writeTaking)\(|\b(?:write_note|write_bytes)\b/,
+    names: /\.(?:writeNote|editNote|changeNote)\(|\b(?:writeFile|writeBytes|writeTaking)\(|\b(?:write_note|write_bytes)\b/,
     gates: [WRITE_GATE],
     kept: [
       ['lib/agent-host/src/verbs.ts', 'write_note: writeNote,', NAME],

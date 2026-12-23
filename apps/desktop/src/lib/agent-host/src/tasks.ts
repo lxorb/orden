@@ -12,7 +12,6 @@ import {
 } from '@orden/bases/agent'
 import type { AgentAnswer } from '../../automation/src/api'
 import { folderOf, nameOf } from '../../platform/src/api'
-import { DocError } from '../../agent-docs/src/api'
 import {
   asked,
   stopWatch,
@@ -30,10 +29,9 @@ import {
   writableAt,
 } from '../../agent-verbs/src/api'
 import { noteWords, readerBases, readerTodos, unlocked } from '../../reader-verbs/src/api'
-import { at, made, noteWriting } from './notes'
+import { made, noteWriting } from './notes'
 import { taken } from './new-files'
-import { fileChanged, judgedNote, noteWritten, writing, type Writing } from './written'
-import { notes } from './docs'
+import { fileChanged, noteChanged, writing } from './written'
 
 type Refusing = (error: unknown) => never
 async function baseAt(call: Call, name = 'path') {
@@ -67,20 +65,6 @@ export async function updateTask(call: Call): Promise<AgentAnswer> {
 }
 function writableNote(call: Call, path: string) {
   return noteWriting({ ...call, args: { ...call.args, tab: null, path } })
-}
-async function rewritten<T>(call: Call, note: Writing, work: (text: string) => { text: string; said: T }): Promise<T> {
-  for (let tries = 0; ; tries++) {
-    const judged = judgedNote(note)
-    const read = await notes.readNote(at(judged), judged.reached, ['text'])
-    const { text, said } = work(read.text ?? '')
-    if (text === read.text) return said
-    try {
-      await noteWritten(call, note, text, read.rev)
-      return said
-    } catch (error) {
-      if (!(error instanceof DocError && error.code === 'rev_changed') || tries > 2) throw error
-    }
-  }
 }
 export async function queryBase(call: Call): Promise<AgentAnswer> {
   const place = placeOf(call)
@@ -155,11 +139,8 @@ export async function editRows(call: Call): Promise<AgentAnswer> {
   for (const note of named) {
     going(`changed ${changed.length ? changed.join(', ') : 'none'}`)
     try {
-      const wrote = await rewritten(call, note, (text) => {
-        const after = withProperties(text, properties as Record<string, unknown>)
-        return { text: after, said: after !== text }
-      })
-      if (wrote) changed.push(judgedNote(note).relative)
+      const wrote = await noteChanged(call, note, (text) => withProperties(text, properties as Record<string, unknown>))
+      if (wrote.edits) changed.push(wrote.path)
     } catch (error) {
       refused(error)
     }

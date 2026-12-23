@@ -310,10 +310,17 @@ interface At {
   space: string
 }
 const TASKS = [{ anchor: { task: 'Buy milk' }, done: false, line: 2 }]
+const fileAt = (at: At) => `${SPACES.find((one) => one.id === at.space)?.root ?? ''}/${at.path}`
 const docs = {
   readNote: vi.fn(async (at: At) => {
-    const text = files.get(`${SPACES.find((one) => one.id === at.space)?.root ?? ''}/${at.path}`) ?? ''
+    const text = files.get(fileAt(at)) ?? ''
     return { ...at, rev: 'r1', open: false, typing: false, text, tasks: TASKS }
+  }),
+  changeNote: vi.fn(async (_agent: unknown, at: At, make: (text: string) => string) => {
+    const was = files.get(fileAt(at)) ?? ''
+    const text = make(was)
+    files.set(fileAt(at), text)
+    return { path: at.path, rev: 'r2', edits: text === was ? 0 : 1, lines: [] }
   }),
   editNote: vi.fn(
     async (_agent: unknown, at: At, _edits?: unknown, _rev?: string, _due?: AbortSignal): Promise<unknown> => ({
@@ -620,7 +627,7 @@ const held = () => ({
   marks: JSON.stringify(marks),
   told: asked.filter((one) => CHANGES.includes(one.command)),
   kept: pictures.kept.length,
-  docs: docs.editNote.mock.calls.length + docs.writeNote.mock.calls.length,
+  docs: [docs.editNote, docs.writeNote, docs.changeNote].map((one) => one.mock.calls.length),
   removed: workspace.remove.mock.calls.length,
 })
 async function eachRefused(acts: [string, Args][], wanted: string, caller: () => Caller, before: () => void) {
@@ -1240,25 +1247,28 @@ describe('a note', () => {
   const SOUP = { path: 'Soup.md', space: 'home' }
   const inSoup = (verb: string, args: Args, caller?: Caller) =>
     call(verb, { space: 'Home', path: 'Soup', ...args }, caller)
-  test('property is one edit against the words it was read from: any name front matter reads back, words kept as words, null taking it off', async () => {
+  test('property is any name front matter reads back, words kept as words, null taking it off; an icon needs a file', async () => {
     const body = '# Soup\n\n- [ ] Buy milk\n'
+    const soup = '/s/Home/Soup.md'
     for (const [key, value, line] of [
       ['tags', ['food', 'warm'], 'tags: [food, warm]'],
       ['tags', ['012', 'salt, pepper', 3, true], "tags: ['012', 'salt, pepper', 3, true]"],
       ['status', 'yes', "status: 'yes'"],
       ['priorität', 'Hoch', 'priorität: Hoch'],
     ] as const) {
+      files.set(soup, body)
       await inSoup('set_property', { key, value })
-      expect(docs.writeNote.mock.lastCall?.slice(0, 4)).toEqual([WRITER, SOUP, `---\n${line}\n---\n${body}`, 'r1'])
+      expect(files.get(soup)).toBe(`---\n${line}\n---\n${body}`)
     }
-    files.set('/s/Home/Soup.md', '---\nstatus: draft\n---\n# Soup\n')
+    expect(docs.changeNote.mock.lastCall?.slice(0, 2)).toEqual([WRITER, SOUP])
+    files.set(soup, '---\nstatus: draft\n---\n# Soup\n')
     await inSoup('set_property', { key: 'status', value: null })
-    expect(docs.writeNote.mock.lastCall?.[2]).toBe('# Soup\n')
-    docs.writeNote.mockClear()
+    expect(files.get(soup)).toBe('# Soup\n')
     for (const key of ['a: b', '#tags', '- tags']) {
       expect(await inSoup('set_property', { key, value: 'x' })).toMatchObject({ code: 'bad_arguments' })
     }
-    expect(docs.writeNote).not.toHaveBeenCalled()
+    expect(await code('set_property', { tab: 'scratchpad', key: 'icon', value: 'x' })).toBe('bad_arguments')
+    expect(files.get(soup)).toBe('# Soup\n')
   })
   test('task is ticked on its own line, for the thread that asked; one written twice is named by its place, never picked', async () => {
     const tick = (at: Args, caller?: Caller) => inSoup('set_task', { at, done: true }, caller)
@@ -1606,17 +1616,17 @@ describe('a base', () => {
   test('rows are changed until the reader presses the stop', async () => {
     const change = { space: 'Home', paths: ['Soup.md', 'Recipes'], properties: { done: true } }
     expect(await resultOf('edit_rows', change)).toEqual({ changed: ['Soup.md', 'Recipes.md'] })
-    expect(docs.writeNote.mock.calls[0]?.[2]).toBe('---\ndone: true\n---\n# Soup\n\n- [ ] Buy milk\n')
-    docs.writeNote.mockClear()
-    docs.writeNote.mockImplementationOnce(async (_agent, at) => {
+    expect(files.get('/s/Home/Soup.md')).toBe('---\ndone: true\n---\n# Soup\n\n- [ ] Buy milk\n')
+    docs.changeNote.mockClear()
+    docs.changeNote.mockImplementationOnce(async (_agent, at) => {
       for (const on of heard) on({ kind: 'paused', agent: 'claude-code' })
-      return { path: at.path, rev: 'r2' }
+      return { path: at.path, rev: 'r2', edits: 1, lines: [] }
     })
     expect(await call('edit_rows', change)).toMatchObject({
       code: 'stopped',
       message: expect.stringContaining('changed Soup.md') as string,
     })
-    expect(docs.writeNote).toHaveBeenCalledTimes(1)
+    expect(docs.changeNote).toHaveBeenCalledTimes(1)
   })
 })
 describe('a picture an agent puts into a note', () => {

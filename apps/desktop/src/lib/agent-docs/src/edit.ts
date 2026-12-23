@@ -5,7 +5,7 @@ import { folderOf, movedTo, nameOf, samePath, within } from '../../platform/src/
 import type { NoteDoc } from '../../documents/src/api'
 import type { Selected } from './anchors'
 import { type Desk, type Located, type NoteAt, openNote, reachable, TYPING, wordsOf } from './desk'
-import { type Planned, plan, readEdits, type Replacement } from './edits'
+import { type Planned, plan, readEdits } from './edits'
 import { type Agent, showAgent } from './presence'
 import { DocError } from './problem'
 import { revOf } from './rev'
@@ -166,20 +166,29 @@ export async function editNote(
   deadline?: AbortSignal,
 ): Promise<NoteEdited> {
   const asked = readEdits(edits)
-  const note = reachable(desk, at)
-  const started = Date.now()
-  return inTurnBy(keyOf(agent.id, note.path), note, deadline, () =>
-    change(desk, agent, note, ifRev, { started, deadline }, (text, selected, _open, again) => {
-      try {
-        return plan(asked, text, selected)
-      } catch (error) {
-        if (again && error instanceof DocError && error.code !== 'overlapping') {
-          throw new DocError('reader_edited_here', error.about, `the reader edited there: ${error.message}`)
-        }
-        throw error
+  return changed(desk, agent, reachable(desk, at), { ifRev, deadline }, (text, selected, _open, again) => {
+    try {
+      return plan(asked, text, selected)
+    } catch (error) {
+      if (again && error instanceof DocError && error.code !== 'overlapping') {
+        throw new DocError('reader_edited_here', error.about, `the reader edited there: ${error.message}`)
       }
-    }),
-  )
+      throw error
+    }
+  })
+}
+export async function changeNote(
+  desk: Desk,
+  agent: Agent,
+  at: NoteAt,
+  make: (text: string) => string,
+  deadline?: AbortSignal,
+): Promise<NoteEdited> {
+  return changed(desk, agent, reachable(desk, at), { deadline }, (words) => between(words, make(words)))
+}
+function between(words: string, wanted: string): Planned {
+  const edit = oneEdit(words, wanted)
+  return { edits: edit ? [edit] : [], places: [] }
 }
 export async function writeNote(
   desk: Desk,
@@ -191,30 +200,34 @@ export async function writeNote(
 ): Promise<NoteEdited> {
   const note = reachable(desk, at)
   const wanted = text.replace(/\r\n?/g, '\n')
-  let first: { text: string; edits: Replacement[] } | null = null
-  const started = Date.now()
-  return inTurnBy(keyOf(agent.id, note.path), note, deadline, () =>
-    change(desk, agent, note, ifRev, { started, deadline }, (words, _selected, open) => {
-      if (first && open) {
-        const edits = open.live.carried(first.edits, first.text, true) ?? first.edits
-        return { edits, places: [] }
-      }
-      const edit = oneEdit(words, wanted)
-      first = { text: words, edits: edit ? [edit] : [] }
-      return { edits: first.edits, places: [] }
-    }),
-  )
+  let first: { text: string; planned: Planned } | null = null
+  return changed(desk, agent, note, { ifRev, deadline }, (words, _selected, open) => {
+    if (first) {
+      if (!open) throw stale(note)
+      const { edits } = first.planned
+      return { edits: open.live.carried(edits, first.text, true) ?? edits, places: [] }
+    }
+    first = { text: words, planned: between(words, wanted) }
+    return first.planned
+  })
 }
-interface Waits {
-  started: number
+interface Bounds {
+  ifRev?: string | undefined
   deadline: AbortSignal | undefined
 }
-function inTurnBy<T>(key: string, note: Located, deadline: AbortSignal | undefined, run: () => Promise<T>): Promise<T> {
+function changed(
+  desk: Desk,
+  agent: Agent,
+  note: Located,
+  { ifRev, deadline }: Bounds,
+  planner: Planner,
+): Promise<NoteEdited> {
+  const started = Date.now()
   return startsBefore(
     deadline,
     () => ranOut(note, false),
-    (go) => inTurn(key, go),
-    run,
+    (go) => inTurn(keyOf(agent.id, note.path), go),
+    () => change(desk, agent, note, { ifRev, deadline, started }, planner),
   )
 }
 function ranOut(note: Located, waitedOnTheReader: boolean): DocError {
@@ -232,8 +245,7 @@ async function change(
   desk: Desk,
   agent: Agent,
   note: Located,
-  ifRev: string | undefined,
-  { started, deadline }: Waits,
+  { ifRev, deadline, started }: Bounds & { started: number },
   planner: Planner,
 ): Promise<NoteEdited> {
   let again = false
@@ -257,8 +269,10 @@ function quiet(note: NoteDoc, deadline: AbortSignal | undefined): Promise<void> 
   return waitedUntil(Math.max(50, TYPING - (Date.now() - last) + 10), deadline)
 }
 function refuseStale(text: string, ifRev: string | undefined, note: Located) {
-  if (ifRev === undefined || revOf(text) === ifRev) return
-  throw new DocError('rev_changed', note.relative, `${note.relative} has changed since it was read`)
+  if (ifRev !== undefined && revOf(text) !== ifRev) throw stale(note)
+}
+function stale(note: Located): DocError {
+  return new DocError('rev_changed', note.relative, `${note.relative} has changed since it was read`)
 }
 function meet(one: { from: number; to: number }, other: { from: number; to: number }): boolean {
   return one.from <= other.to && other.from <= one.to
@@ -313,11 +327,11 @@ async function changeClosed(
   if (!wrote) {
     if (note.pad) return null
     if (snapshot) kept.delete(keyOf(agent.id, note.path))
-    await wordsOf(desk, note)
+    if ((await wordsOf(desk, note)) !== before) return null
     throw new DocError(
       'rev_changed',
       note.relative,
-      `nothing was written to ${note.relative}: it changed as the edit landed, or it cannot be written here`,
+      `nothing was written to ${note.relative}: it cannot be written here`,
     )
   }
   track.recordClosed(before, planned.edits, after, id)

@@ -9,6 +9,7 @@ import { workspace } from '../../workspace/src/api'
 import { isDraft } from '../../documents/src/api'
 import { type Desk, located, type NoteAt, SCRATCHPAD_TAB } from './desk'
 import {
+  changeNote,
   editNote,
   type NoteEdited,
   putBackAt,
@@ -39,6 +40,7 @@ export interface NoteDocs {
   readNote(at: NoteAt, reached: Reached | null, include?: unknown): Promise<NoteRead>
   editNote(agent: Agent, at: NoteAt, edits: unknown, ifRev?: string, deadline?: AbortSignal): Promise<NoteEdited>
   writeNote(agent: Agent, at: NoteAt, text: string, ifRev?: string, deadline?: AbortSignal): Promise<NoteEdited>
+  changeNote(agent: Agent, at: NoteAt, make: (text: string) => string, deadline?: AbortSignal): Promise<NoteEdited>
   undoAgent(agent: Agent, at: NoteAt): Promise<{ undone: number }>
 }
 const desk: Desk = {
@@ -85,6 +87,7 @@ export const notes: NoteDocs = {
     editNote(desk, agent, await padded(at), edits, ifRev, deadline),
   writeNote: async (agent, at, text, ifRev, deadline) =>
     writeNote(desk, agent, await padded(at), text, ifRev, deadline),
+  changeNote: async (agent, at, make, deadline) => changeNote(desk, agent, await padded(at), make, deadline),
   undoAgent: async (agent, at) => undoAgent(desk, agent, await padded(at)),
 }
 export async function undoAgentIn(agent: Agent, path: string): Promise<{ undone: number }> {

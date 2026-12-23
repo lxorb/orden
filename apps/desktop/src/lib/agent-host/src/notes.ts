@@ -8,7 +8,7 @@ import { bodyFor } from '@orden/markdown/note-name'
 import { notePath, joinPath, isMarkdownPath, isRecord, nameOf, shownName } from '../../platform/src/api'
 import { writeIfAbsent } from '../../file-writes/src/api'
 import { workspace } from '../../workspace/src/api'
-import { DocError, type NoteRead, SCRATCHPAD_TAB, startsBefore, taskIn } from '../../agent-docs/src/api'
+import { type NoteRead, SCRATCHPAD_TAB, startsBefore, taskIn } from '../../agent-docs/src/api'
 import { SCRATCHPAD } from '../../scratchpad/src/api'
 import {
   asked,
@@ -36,7 +36,17 @@ import { heldIndex, indexOf } from './links'
 import { openFile } from './reader-view'
 import { createFile, fileKindOf, taken } from './new-files'
 import { readable, seen } from '../../reader-verbs/src/api'
-import { at, type Judged, judgedNote, type Named, noteEdited, noteWritten, writing, type Writing } from './written'
+import {
+  at,
+  type Judged,
+  judgedNote,
+  type Named,
+  noteChanged,
+  noteEdited,
+  noteWritten,
+  writing,
+  type Writing,
+} from './written'
 import { notes } from './docs'
 import { pictureWritten } from '@orden/markdown/pictures-written'
 import {
@@ -272,19 +282,11 @@ export async function setProperty(call: Call): Promise<AgentAnswer> {
     workspace.itemMeta.set(joinPath(root, relative), { [own]: kept }, root)
     return done({ path: relative, key: own, value: kept, changed: true })
   }
-  for (let tries = 0; ; tries++) {
-    const read = await notes.readNote(at(named), named.reached, ['text'])
-    const words = read.text ?? ''
+  const wrote = await noteChanged(call, note, (words) => {
     const edit = frontMatterEdit(words, key, value)
-    if (!edit) return done({ path: relative, key, value, changed: false, rev: read.rev })
-    const after = words.slice(0, edit.from) + edit.insert + words.slice(edit.to)
-    try {
-      const wrote = await noteWritten(call, note, after, read.rev)
-      return done({ ...wrote, key, value, changed: true })
-    } catch (error) {
-      if (!(error instanceof DocError && error.code === 'rev_changed') || tries > 2) throw error
-    }
-  }
+    return edit ? words.slice(0, edit.from) + edit.insert + words.slice(edit.to) : words
+  })
+  return done({ ...wrote, key, value, changed: wrote.edits > 0 })
 }
 export async function setTask(call: Call): Promise<AgentAnswer> {
   const sealed = await noteWriting(call)

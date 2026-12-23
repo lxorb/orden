@@ -43,6 +43,8 @@ export const noteWritten = (call: Call, note: Writing, text: string, ifRev?: str
   notes.writeNote(writerOf(call), at(note.judged), text, ifRev, call.deadline)
 export const noteEdited = (call: Call, note: Writing, edits: unknown, ifRev?: string) =>
   notes.editNote(writerOf(call), at(note.judged), edits, ifRev, call.deadline)
+export const noteChanged = (call: Call, note: Writing, make: (text: string) => string) =>
+  notes.changeNote(writerOf(call), at(note.judged), make, call.deadline)
 export async function fileChanged(note: Writing, make: Make, keep = false): Promise<Changed> {
   const { place, relative } = note.judged
   const wrote = await changeText(workspace, onDisk(place, relative), make, { keep })

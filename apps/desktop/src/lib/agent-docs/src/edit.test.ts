@@ -1,6 +1,6 @@
 import { providePort } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { editNote, PATIENCE, undoAgent, writeNote } from './edit'
+import { changeNote, editNote, PATIENCE, undoAgent, writeNote } from './edit'
 import { readNote } from './read'
 import { SHOWN_FOR } from './presence'
 import { SCRATCHPAD_TAB } from './desk'
@@ -235,6 +235,23 @@ describe('an edit to a closed note', () => {
     }
     const edit = [{ at: { end: true }, insert_after: ' two' }]
     expect(await refusal(editNote(desk, anAgent(), LOG, edit))).toBe('no_such_note')
+  })
+  test('changed under the write is worked out again, and a whole text is refused rather than laid over it', async () => {
+    const { desk, disk, fileOf } = deskWith({ 'log.md': 'one' })
+    const write = desk.replaceInNotes.bind(desk)
+    const changedOnce = () => {
+      desk.replaceInNotes = () => {
+        disk.set('/space/log.md', 'two')
+        desk.replaceInNotes = write
+        return Promise.resolve(0)
+      }
+    }
+    changedOnce()
+    await changeNote(desk, anAgent(), LOG, (words) => `${words}!`)
+    expect(fileOf('log.md')).toBe('two!')
+    changedOnce()
+    expect(await refusal(writeNote(desk, anAgent(), LOG, 'mine'))).toBe('rev_changed')
+    expect(fileOf('log.md')).toBe('two')
   })
   test('says nothing was taken back when that write is refused', async () => {
     const { desk, fileOf, refusing } = deskWith({ 'log.md': 'one' })
