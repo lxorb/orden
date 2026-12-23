@@ -8,6 +8,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use orden_base::watched::Watched;
+use orden_base::Held as _;
 use orden_mcp_client::exposed::exposed;
 use orden_mcp_client::import::{self, Shape};
 use orden_mcp_client::kept;
@@ -230,7 +231,7 @@ impl Host for Fake {
         self.1.said.change(|said| said.push((id.to_owned(), state)));
     }
     fn open(&self, url: &str) -> Result<(), String> {
-        self.1.opened.lock().expect("opened").push(url.to_owned());
+        self.1.opened.held().push(url.to_owned());
         let url = url.to_owned();
         orden_base::lane::aside(move || {
             let (status, back) = fetched("GET", &url);
@@ -693,7 +694,7 @@ fn an_oauth_server_asks_for_a_sign_in_and_works_once_signed_in() {
     assert!(hub.offered().is_empty());
     let view = hub.sign_in("signed").expect("signed in");
     assert_eq!((view.state, view.sign_in), (State::Ready, SignIn::SignedIn));
-    assert_eq!(shared.opened.lock().expect("opened").len(), 1);
+    assert_eq!(shared.opened.held().len(), 1);
     assert!(shared.secrets.seen()["mcp-signed"].contains("access-1"));
     assert!(!std::fs::read_to_string(&file).expect("the list").contains("access-"));
     assert!(!serde_json::to_string(&view).expect("json").contains("access-"));
@@ -742,7 +743,7 @@ fn a_revoked_sign_in_asks_again_and_a_restart_signs_in() {
     assert_eq!((view.state, view.sign_in), (State::Failed, SignIn::Needed));
     let view = hub.restart("signed").expect("restarted");
     assert_eq!((view.state, view.sign_in), (State::Ready, SignIn::SignedIn));
-    assert_eq!(shared.opened.lock().expect("opened").len(), 2);
+    assert_eq!(shared.opened.held().len(), 2);
     hub.stop_all();
 }
 #[test]

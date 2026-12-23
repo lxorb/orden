@@ -9,6 +9,7 @@ pub mod handed;
 pub mod kept;
 pub mod labels;
 pub mod lane;
+pub use lane::Held;
 pub mod letters;
 #[cfg(target_os = "linux")]
 pub mod linux;
@@ -44,20 +45,4 @@ pub fn screens(app: &tauri::AppHandle<Engine>) -> Vec<tauri::Monitor> {
         screens.sort_by_key(|one| one.position() != primary.position());
     }
     screens
-}
-pub trait Held<T: ?Sized> {
-    fn held(&self) -> std::sync::MutexGuard<'_, T>;
-    fn held_now(&self) -> Option<std::sync::MutexGuard<'_, T>>;
-}
-impl<T: ?Sized> Held<T> for std::sync::Mutex<T> {
-    fn held(&self) -> std::sync::MutexGuard<'_, T> {
-        self.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-    fn held_now(&self) -> Option<std::sync::MutexGuard<'_, T>> {
-        match self.try_lock() {
-            Ok(held) => Some(held),
-            Err(std::sync::TryLockError::Poisoned(held)) => Some(held.into_inner()),
-            Err(std::sync::TryLockError::WouldBlock) => None,
-        }
-    }
 }

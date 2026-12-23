@@ -579,7 +579,7 @@ mod tests {
             &approval,
             true,
             |_| {
-                assert!(HELD.try_lock().is_err());
+                assert!(HELD.held_now().is_none());
                 kept = true;
             },
             |_| {},

@@ -291,6 +291,7 @@ pub async fn download(
 mod tests {
     use super::*;
     use flate2::write::GzEncoder;
+    use orden_base::Held as _;
     use std::io::{BufRead as _, BufReader};
     use std::net::{TcpListener, TcpStream};
     use std::sync::{Arc, Mutex};
@@ -341,7 +342,7 @@ mod tests {
                 range = Some(value.trim().trim_end_matches('-').to_owned());
             }
         }
-        ranges.lock().expect("ranges").push(range.clone());
+        ranges.held().push(range.clone());
         let mut stream = stream;
         if status != 200 {
             let _ = write!(
@@ -419,7 +420,7 @@ mod tests {
         let server = registry(again.package.clone(), true, 200);
         let (done, _) = run(&asked(&again, &server.url, &sha512), &AtomicBool::new(false));
         assert!(done.is_ok(), "{done:?}");
-        assert_eq!(server.ranges.lock().expect("ranges").as_slice(), [Some(half.to_string())]);
+        assert_eq!(server.ranges.held().as_slice(), [Some(half.to_string())]);
         let stubborn = fresh_case();
         fs::create_dir_all(&stubborn.engines.folder).expect("folder");
         orden_base::paths::put(stubborn.engines.part("9.9.9"), b"stale bytes").expect("part");

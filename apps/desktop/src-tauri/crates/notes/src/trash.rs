@@ -467,6 +467,7 @@ pub(crate) mod tests {
     };
     use orden_base::lane::off_the_runtime;
     use orden_base::trees::trees_in;
+    use orden_base::Held as _;
     use std::path::{Path, PathBuf};
     use tauri::async_runtime::{block_on, spawn};
 
@@ -828,9 +829,9 @@ pub(crate) mod tests {
         let (spaces, renamed, looked) = (base.to_path_buf(), beta.clone(), looks.clone());
         let trees = move |at: &[&Path]| {
             let trees = trees_in(Some(&spaces), at);
-            let mut looked = looked.lock().unwrap();
+            let mut looked = looked.held();
             if looked.is_empty() {
-                std::fs::rename(&alpha, &renamed).expect("renamed");
+                orden_base::carry::replace(&alpha, &renamed).expect("renamed");
                 follows(&trash, "Alpha", "Beta").expect("the trash follows");
             }
             looked.push(trees.clone());
@@ -841,7 +842,7 @@ pub(crate) mod tests {
         assert_eq!(back, Ok(note.to_string_lossy().into_owned()));
         assert_eq!(std::fs::read_to_string(&note).expect("back"), "words");
         let [alpha, beta] = ["Alpha", "Beta"].map(|name| trees_in(Some(base), &[base.join(name)]));
-        assert_eq!(*looks.lock().unwrap(), [alpha, beta.clone(), beta]);
+        assert_eq!(*looks.held(), [alpha, beta.clone(), beta]);
     }
     #[test]
     fn a_deleted_folder_goes_whole_or_not_at_all_and_what_a_stop_left_of_it_goes_at_the_next_purge()
@@ -851,7 +852,7 @@ pub(crate) mod tests {
         std::fs::create_dir(&folder).expect("a folder");
         orden_base::paths::put(folder.join("a.md"), "words").expect("a note");
         let trash = base.join(".trash");
-        std::fs::rename(&trash, base.join("Away")).expect("no trash");
+        orden_base::carry::replace(&trash, &base.join("Away")).expect("no trash");
         orden_base::paths::put(&trash, "").expect("a trash that cannot hold");
         assert!(super::gone_from(base, &folder).is_err());
         assert!(folder.join("a.md").exists());

@@ -256,6 +256,8 @@ mod tests {
         use std::sync::mpsc::channel;
         use std::time::Duration;
 
+        use orden_base::Held as _;
+
         use super::Missed;
 
         const PATIENCE: Duration = Duration::from_secs(10);
@@ -271,7 +273,7 @@ mod tests {
         let of = (slow.clone(), unreached.clone(), early.clone());
         super::when_a_web_data_opens(move |data, held| {
             if *data == of.0 {
-                let _ = waits.lock().expect("the only one").recv_timeout(PATIENCE);
+                let _ = waits.held().recv_timeout(PATIENCE);
             }
             let missed = match data {
                 one if *one == of.1 => Missed::Failed,

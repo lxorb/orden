@@ -1080,7 +1080,7 @@ mod tests {
         fs::create_dir(&drive).expect("a drive");
         orden_base::paths::link_to(&drive, &link);
         assert!(!super::there_or_unsure(&link.join("note.md")));
-        fs::rename(&drive, dir.path().join("away")).expect("the drive went");
+        orden_base::carry::replace(&drive, &dir.path().join("away")).expect("the drive went");
         assert!(super::there_or_unsure(&link.join("a").join("note.md")));
     }
     fn file_stamp(path: &str) -> Option<Stamp> {
@@ -1279,7 +1279,8 @@ mod tests {
         orden_base::paths::put(&to, "b").expect("another");
         assert!(move_entry(&from, &to, false).is_err());
         assert_eq!(fs::read_to_string(&to).expect("the other note"), "b");
-        fs::rename(&to, super::aside_of(&to).expect("a hidden name")).expect("held aside");
+        orden_base::carry::replace(&to, &super::aside_of(&to).expect("a hidden name"))
+            .expect("held aside");
         assert!(move_entry(&from, &to, false).is_err());
         assert!(from.exists() && !to.exists());
     }

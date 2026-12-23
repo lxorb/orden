@@ -1,5 +1,7 @@
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::channel;
+use std::sync::Arc;
 
 use orden_web_engine::policy::signs_in;
 use orden_web_engine::switches::OWN;
@@ -208,27 +210,26 @@ fn a_build_that_ships_reads_nothing_from_its_environment() {
 }
 #[test]
 fn a_page_handed_inline_is_used_once_the_runtime_lets_go() {
-    let lock = Arc::new(Mutex::new(()));
-    let held = Arc::clone(&lock);
-    let ran = Arc::new(Mutex::new(None));
-    let saw = Arc::clone(&ran);
+    let held = Arc::new(AtomicBool::new(false));
+    let holds = Arc::clone(&held);
+    let (said, heard) = channel();
     let asked: Result<(), ()> = handed_out(
         |f: Box<dyn FnOnce(u8) + Send>| {
-            let _runtime = held.lock().expect("the runtime's lock");
+            held.store(true, Ordering::SeqCst);
             f(7);
+            held.store(false, Ordering::SeqCst);
             Ok(())
         },
         move |platform| {
-            let free = lock.try_lock().is_ok();
-            *saw.lock().expect("saw") = Some((platform, free));
+            let _ = said.send((platform, holds.load(Ordering::SeqCst)));
         },
     );
     assert!(asked.is_ok());
-    assert_eq!(*ran.lock().expect("ran"), Some((7, true)));
+    assert_eq!(heard.try_recv(), Ok((7, false)));
 }
 #[test]
 fn a_page_handed_later_is_used_where_it_is_handed() {
-    let (said, heard) = std::sync::mpsc::channel();
+    let (said, heard) = channel();
     let elsewhere = said.clone();
     handed_out::<u8, ()>(
         |f: Box<dyn FnOnce(u8) + Send>| {
@@ -243,11 +244,10 @@ fn a_page_handed_later_is_used_where_it_is_handed() {
     let (platform, on) = heard.recv().expect("handed");
     assert_eq!(platform, 1);
     assert_ne!(on, std::thread::current().id());
-    let kept = Arc::new(Mutex::new(None::<Box<dyn FnOnce(u8) + Send>>));
-    let keeping = Arc::clone(&kept);
+    let mut kept = None;
     handed_out::<u8, ()>(
-        move |f: Box<dyn FnOnce(u8) + Send>| {
-            *keeping.lock().expect("kept") = Some(f);
+        |f: Box<dyn FnOnce(u8) + Send>| {
+            kept = Some(f);
             Ok(())
         },
         move |platform| {
@@ -256,7 +256,7 @@ fn a_page_handed_later_is_used_where_it_is_handed() {
     )
     .expect("asked");
     assert!(heard.try_recv().is_err(), "nothing ran yet");
-    let later = kept.lock().expect("kept").take().expect("posted");
+    let later = kept.expect("posted");
     later(2);
     assert_eq!(heard.try_recv().expect("handed"), (2, std::thread::current().id()));
 }
