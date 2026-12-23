@@ -10,6 +10,7 @@ import {
   done,
   maybe,
   need,
+  oneOf,
   short,
   Refused,
   judged,
@@ -40,7 +41,7 @@ export async function bookmarks(call: Call): Promise<AgentAnswer> {
   const place = placeOf(call)
   const root = place.space.root
   const held = workspace.bookmarks.of(root)
-  switch (need(call, 'op')) {
+  switch (oneOf('op', need(call, 'op'), ['list', 'add', 'remove'])) {
     case 'list':
       return done(held.map(shown), sharedSource(place))
     case 'add': {
@@ -73,7 +74,5 @@ export async function bookmarks(call: Call): Promise<AgentAnswer> {
       workspace.bookmarks.remove(found, root)
       return done({ ...shown(found), removed: true }, sharedSource(place))
     }
-    default:
-      throw new Refused('bad_arguments', 'op is one of list, add, remove')
   }
 }
