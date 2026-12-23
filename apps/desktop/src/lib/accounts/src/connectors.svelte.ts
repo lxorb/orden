@@ -65,7 +65,6 @@ class Connectors {
         readOnly: listed.readOnly,
         lastUsedAt: listed.lastUsedAt,
       }
-      if (listed.exists) this.setReadOnly(listed.readOnly)
     } catch {
       // A failed refresh keeps what was last known.
     }
@@ -105,7 +104,6 @@ class Connectors {
   createToken(): Promise<void> {
     return this.change(async (me) => {
       this.freshToken = (await api.issueConnector(me, this.readOnly)).token
-      this.setReadOnly(this.readOnly)
     }, 'could not create a token')
   }
   revokeToken(): Promise<void> {

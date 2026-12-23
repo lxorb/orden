@@ -32,7 +32,7 @@ export async function undeleted<T extends { path: string }>(
   const still = listed.filter(
     (one) => one.back === undefined || trashed?.kind !== 'there' || trashed.value.some((held) => held.id === one.back),
   )
-  const over = known.filter((one) => !still.includes(one)).map((one) => one.root)
-  deleted.change((all) => all.filter((one) => !over.includes(one.root)))
+  const over = known.filter((one) => !still.includes(one))
+  deleted.change((all) => all.filter((one) => !over.some((gone) => gone.root === one.root && gone.back === one.back)))
   return found.filter((entry) => !still.some((one) => samePath(one.root, entry.path)))
 }

@@ -15,7 +15,7 @@ function others<T>(marks: Record<string, T>, root: string): Record<string, T> {
 const markOf = (marks: Record<string, string>, root: string): string | null =>
   Object.entries(marks).find(([one]) => samePath(one, root))?.[1] ?? null
 export function leftBy(root: string): string | null {
-  return markOf(left.now, root)
+  return markOf(left.value, root)
 }
 export function leftByAnother(root: string, accountId: string | null): boolean {
   const by = leftBy(root)

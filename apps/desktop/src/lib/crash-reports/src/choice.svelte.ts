@@ -1,6 +1,7 @@
 import { Kept, KeptSwitch } from '../../platform/src/api'
 import { CRASH_REPORTS, crashAskDue, CRASHES_ASKED } from '../../surfaces/src/api'
 
+const asked = new Kept(CRASHES_ASKED, () => false)
 class CrashReports {
   private readonly kept = new KeptSwitch(CRASH_REPORTS, 'true', 'false', true)
   asking = $state(false)
@@ -23,7 +24,7 @@ class CrashReports {
     this.asking = false
     this.hung = false
     this.set(on)
-    new Kept(CRASHES_ASKED, () => false).change(() => true)
+    asked.change(() => true)
   }
 }
 export const crashReports = new CrashReports()

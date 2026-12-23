@@ -1,4 +1,4 @@
-import { isRecord, isString, Kept } from '../../platform/src/api'
+import { isRecord, isString, Kept, UNLESS_EMPTY } from '../../platform/src/api'
 
 export const ROOTS_MOVED = 'orden:roots-moved'
 export interface RootMoved {
@@ -6,10 +6,14 @@ export interface RootMoved {
   to: string
 }
 const isMove = (one: unknown): one is RootMoved => isRecord(one) && isString(one.from) && isString(one.to)
-const kept = new Kept(ROOTS_MOVED, (said) => (Array.isArray(said) ? said.filter(isMove) : []))
-export function rootsMoved(): RootMoved[] {
+const movesIn = (saved: unknown): readonly RootMoved[] => (Array.isArray(saved) ? saved.filter(isMove) : [])
+const kept = new Kept(ROOTS_MOVED, movesIn, undefined, 0, UNLESS_EMPTY)
+export function rootsMoved(): readonly RootMoved[] {
   kept.reread()
   return kept.now
+}
+export function forgetRootsMoved(): void {
+  kept.change(() => [])
 }
 export function noteRootsMoved(moves: readonly RootMoved[]): void {
   if (!moves.length) return

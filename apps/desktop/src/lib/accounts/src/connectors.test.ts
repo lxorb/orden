@@ -112,6 +112,12 @@ describe('the pasted token', () => {
     await connectors.createToken()
     expect(connectors.freshToken).toBe('mcp-secret')
   })
+  test('what the last one may do is not what the next one is asked for', async () => {
+    connectors.setReadOnly(false)
+    await connectors.load()
+    expect(connectors.token?.readOnly).toBe(true)
+    expect(connectors.readOnly).toBe(false)
+  })
   test('says why a mint did not happen', async () => {
     server.refuse = true
     await connectors.createToken()

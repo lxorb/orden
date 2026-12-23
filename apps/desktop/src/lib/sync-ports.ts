@@ -1,9 +1,9 @@
 import './sync-base-ports'
 import { protection } from './protect/src/api'
 import { providePort } from '@orden/contracts'
-import { folderOf, forget, within } from './platform/src/api'
+import { folderOf, within } from './platform/src/api'
 import { workspace, howFor } from './workspace/src/api'
-import { ROOTS_MOVED, rootsMoved } from './workspace/src/roots-moved'
+import { forgetRootsMoved, rootsMoved } from './workspace/src/roots-moved'
 import { hearWrites } from './file-writes/src/api'
 import { wroteHere } from './documents/src/api'
 import { isShared } from './sharing/src/api'
@@ -86,7 +86,7 @@ providePort('sync.workspace', {
   },
   hearWrites: (hearing) => hearWrites(hearing),
   rootMoves: () => rootsMoved(),
-  forgetRootMoves: () => forget(ROOTS_MOVED),
+  forgetRootMoves: () => forgetRootsMoved(),
   bookmarksOf: (root) => workspace.bookmarks.of(root),
   bookmarksSaid: (root, landed, list) => workspace.bookmarks.said(root, landed, list),
   archivedIn: (root, path) => workspace.archive.holdsIn(root, path),

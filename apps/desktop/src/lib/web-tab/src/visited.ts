@@ -48,7 +48,8 @@ class Visited {
     this.write(book, (rows) => typedTo(rows, url, Date.now()))
   }
   fold(from: Book, into: Book, folded: (into: readonly Visit[], from: readonly Visit[]) => readonly Visit[]) {
-    this.write(into, (rows) => folded(rows, this.rows(from)))
+    const old = this.rows(from)
+    this.write(into, (rows) => folded(rows, old))
     this.books.delete(from)
     forgetStored(from)
   }
