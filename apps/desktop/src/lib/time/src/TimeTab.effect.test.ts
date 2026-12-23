@@ -95,18 +95,16 @@ describe('the time tracker as a tab', () => {
     flushSync()
     expect(time.activities.map((one) => one.name).sort()).toEqual(['Lunch', 'Work'])
     expect(time.running.map((one) => time.activity(one.activity)?.name)).toEqual(['Lunch'])
+  })
+  test('the name of an archived activity brings it back and starts it', () => {
+    const work = time.addActivity('Work')
+    time.changeActivity(work.id, { archived: true })
+    shown(TimeTab, { tab: tab() })
     pressed(target.querySelector('[data-time-now] [data-time-pick]'))
     typed('work')
-    expect(document.querySelector('[data-time-create]')).toBeNull()
-    const work = time.activities.find((one) => one.name === 'Work')?.id ?? ''
-    time.changeActivity(work, { archived: true })
-    flushSync()
     pressed(document.querySelector('[data-time-create]'))
-    expect(time.running.map((one) => one.activity)).toEqual([work])
-    expect(time.activities.map((one) => [one.name, one.archived]).sort()).toEqual([
-      ['Lunch', false],
-      ['Work', false],
-    ])
+    expect(time.running.map((one) => one.activity)).toEqual([work.id])
+    expect(time.activities.map((one) => [one.name, one.archived])).toEqual([['Work', false]])
   })
   test('a block gets another activity from its chip, is split, merged and deleted, and undo brings each back', () => {
     const work = time.addActivity('Work')

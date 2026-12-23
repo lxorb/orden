@@ -43,8 +43,8 @@ function restyled({ type, target, attributeName, oldValue, addedNodes, removedNo
 }
 $effect.root(() => {
   $effect(() => {
-    void [shells.size, shells.themed]
-    repaint()
+    const { size, themed } = shells
+    if (size || themed) repaint()
   })
 })
 const page = new MutationObserver((records) => {
