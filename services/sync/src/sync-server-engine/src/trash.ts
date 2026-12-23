@@ -67,14 +67,16 @@ const noteHeld = (user: string) =>
   `s.user_id = ${user} and n.deleted = 1 and n.deleted_at is not null and not ${keptFrom('n', user)}`
 const folderHeld = (t: 'f' | 'p', user: string, since: string) =>
   `s.user_id = ${user} and ${t}.deleted = 1 and ${t}.deleted_at >= ${since}`
-async function deletedSpaces(env: Env, userId: string): Promise<Space[]> {
+async function deletedSpaces(env: Env, userId: string) {
   const { results } = await env.DB.prepare(
-    `select * from spaces
-      where user_id = ? and deleted = 1 and deleted_at is not null
-      order by deleted_at desc limit ?`,
+    `select id, name, deleted_at as deletedAt, deleted_at + ?3 as purgeAt,
+            (select count(*) from notes where space_id = spaces.id and deleted = 0) as notes
+       from spaces
+      where user_id = ?1 and deleted = 1 and deleted_at is not null
+      order by deleted_at desc limit ?2`,
   )
-    .bind(userId, AT_ONCE)
-    .all<Space>()
+    .bind(userId, AT_ONCE, KEEP_FOR)
+    .all<{ id: string; name: string; deletedAt: number; purgeAt: number; notes: number }>()
   return results
 }
 function deleterOf(n: string): string {
@@ -336,20 +338,6 @@ trash.get('/', async (context) => {
   const env = context.env
   const after = afterOf(context.req.query('after'))
   const spaces = after ? [] : await deletedSpaces(env, user.id)
-  const counted = await Promise.all(
-    spaces.map(async (space) => {
-      const count = await env.DB.prepare('select count(*) as notes from notes where space_id = ? and deleted = 0')
-        .bind(space.id)
-        .first<{ notes: number }>()
-      return {
-        id: space.id,
-        name: space.name,
-        deletedAt: space.deleted_at,
-        purgeAt: (space.deleted_at ?? 0) + KEEP_FOR,
-        notes: count?.notes ?? 0,
-      }
-    }),
-  )
   const [allNotes, allFolders] = await Promise.all([
     deletedNotes(env, user.id, after, AT_ONCE + 1),
     listed<DeletedFolder>(env, 'folders', user.id, after, AT_ONCE + 1),
@@ -373,9 +361,9 @@ trash.get('/', async (context) => {
     env,
     folders.map((one) => one.id),
   )
-  const listing = { spaces: counted, notes, folders: folders.map((one) => shown(one, paths.get(one.id) ?? one.name)) }
+  const listing = { spaces, notes, folders: folders.map((one) => shown(one, paths.get(one.id) ?? one.name)) }
   if (last) return context.json({ ...listing, more: true, next: cursorOf(last) })
-  if (counted.length === AT_ONCE) return context.json({ ...listing, more: true })
+  if (spaces.length === AT_ONCE) return context.json({ ...listing, more: true })
   return context.json(listing)
 })
 trash.post('/spaces/:id/restore', async (context) => {
@@ -383,23 +371,22 @@ trash.post('/spaces/:id/restore', async (context) => {
   const env = context.env
   const space = await deletedSpace(env, user.id, context.req.param('id'))
   if (!space) return context.json({ error: 'nothing to restore' }, 404)
-  const live = await env.DB.prepare('select name, position from spaces where user_id = ? and deleted = 0')
+  const live = await env.DB.prepare('select name from spaces where user_id = ? and deleted = 0')
     .bind(user.id)
-    .all<{ name: string; position: number }>()
-  const name = freeName(new Set(live.results.map((one) => one.name)), space.name)
-  const position = live.results.reduce((last, one) => Math.max(last, one.position), -1) + 1
-  const at = now()
+    .all<{ name: string }>()
   const back = await env.DB.prepare(
-    `update spaces set deleted = 0, deleted_at = null, name = ?1, position = ?2, updated_at = ?3
-      where id = ?4
-        and (select count(*) from spaces where user_id = ?5 and deleted = 0) < ?6`,
+    `update spaces set deleted = 0, deleted_at = null, name = ?1, updated_at = ?2,
+            position = (select coalesce(max(position), -1) + 1 from spaces where user_id = ?4 and deleted = 0)
+      where id = ?3
+        and (select count(*) from spaces where user_id = ?4 and deleted = 0) < ?5
+      returning *`,
   )
-    .bind(name, position, at, space.id, user.id, MOST_OWN_SPACES)
-    .run()
-  if (!back.meta.changes) return context.json({ error: TOO_MANY_SPACES }, 409)
+    .bind(freeName(new Set(live.results.map((one) => one.name)), space.name), now(), space.id, user.id, MOST_OWN_SPACES)
+    .first<Space>()
+  if (!back) return context.json({ error: TOO_MANY_SPACES }, 409)
   return context.json({
     space: presentSpace(
-      { ...space, deleted: 0, deleted_at: null, name, position, updated_at: at },
+      back,
       env,
       'owner',
       false,
