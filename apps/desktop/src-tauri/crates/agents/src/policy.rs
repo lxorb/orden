@@ -107,11 +107,8 @@ pub(crate) fn allowed_on(
 }
 pub fn frame_allowed(grant: &Grant, at: &[String], store: Store) -> Result<(), String> {
     let Some(host) = at.iter().find_map(|one| {
-        let web = made_by(one);
-        tauri::Url::parse(&web)
-            .ok()
-            .filter(|url| matches!(url.scheme(), "http" | "https"))
-            .and_then(|_| host_of(&web))
+        let web = tauri::Url::parse(&made_by(one)).ok();
+        web.filter(|url| matches!(url.scheme(), "http" | "https")).and_then(|url| host_key(&url))
     }) else {
         return Ok(());
     };
@@ -337,6 +334,16 @@ pub enum Act {
     Enter,
     Write,
 }
+fn asker<'a>(
+    grant: &'a Grant,
+    site: &'a str,
+) -> impl Fn(bool, Category, &str, &str) -> Option<Question> + 'a {
+    move |due, category, said, fallback| {
+        let what = if said.is_empty() { fallback } else { said };
+        (due && grant.asks(category) && !grant.always(site, category))
+            .then(|| Question { category, summary: format!("{what} on {site}") })
+    }
+}
 pub fn judge(
     grant: &Grant,
     facts: &Facts,
@@ -351,82 +358,54 @@ pub fn judge(
     } else {
         short(&facts.name)
     };
-    let ask = |category: Category, summary: String| {
-        (grant.asks(category) && !grant.always(&site, category))
-            .then_some(Question { category, summary })
-    };
-    if credential_act(facts, act) {
-        if let Some(question) = ask(Category::SigningIn, on(&label, "Sign in", &site)) {
-            return Some(question);
-        }
-    }
+    let ask = asker(grant, &site);
     let is_a_press = (facts.submit && !facts.default_button.is_empty()) || !facts.dialog.is_empty();
-    if act == Act::Enter && is_a_press && !body(&facts.field) {
-        let pressed = Facts {
-            name: facts.default_button.clone(),
-            editable: false,
-            link: false,
-            default_button: String::new(),
-            ..facts.clone()
-        };
-        if let Some(question) = judge(grant, &pressed, Act::Press, url, hosts) {
-            return Some(question);
-        }
-    }
-    if act != Act::Write {
-        let paying = facts.card_form()
-            || says(&facts.name, PAYING)
-            || (facts.submit && hosts.iter().any(|one| payment_host(one)));
-        if paying {
-            if let Some(question) = ask(Category::Paying, on(&label, "Pay", &site)) {
-                return Some(question);
-            }
-        }
-        if let Some(how) = sends(facts, act, &host) {
-            let said = if how == Sends::ByWords { label.as_str() } else { "" };
-            if let Some(question) = ask(Category::Sending, on(said, "Send", &site)) {
-                return Some(question);
-            }
-        }
-    }
-    if act == Act::Press && !facts.link && says(&facts.name, DELETING) {
-        if let Some(question) = ask(Category::Deleting, on(&label, "Delete", &site)) {
-            return Some(question);
-        }
-    }
-    if act == Act::Press && !facts.link && !facts.editable {
-        for (words, inflected, category, fallback) in [
-            (PAYING, DIALOG_PAYING, Category::Paying, "Pay"),
-            (DELETING, DIALOG_DELETING, Category::Deleting, "Delete"),
-        ] {
-            let Some(said) = mention(&facts.dialog, words, inflected) else {
-                continue;
-            };
-            if dismisses(&facts.name)
-                || (category == Category::Deleting && alone(&facts.name, KEEPING))
-            {
-                continue;
-            }
-            if let Some(question) = ask(category, on(&short(said), fallback, &site)) {
-                return Some(question);
-            }
-        }
-    }
-    if act == Act::Press && (facts.opaque || (facts.cut && facts.submit)) {
-        if let Some(question) = ask(Category::Unread, on("", "A press", &site)) {
-            return Some(question);
-        }
-    }
-    (grant.mode == Mode::Confirm)
-        .then(|| {
-            let what = if label.is_empty() {
-                "a change".to_string()
-            } else {
-                format!("\u{201c}{label}\u{201d}")
-            };
-            ask(Category::Writing, format!("{what} on {site}"))
+    let pressed = act == Act::Enter && is_a_press && !body(&facts.field);
+    let press = act == Act::Press && !facts.link;
+    let kept = |category: Category| category == Category::Deleting && alone(&facts.name, KEEPING);
+    ask(credential_act(facts, act), Category::SigningIn, &label, "Sign in")
+        .or_else(|| {
+            let button = pressed.then(|| Facts {
+                name: facts.default_button.clone(),
+                editable: false,
+                link: false,
+                default_button: String::new(),
+                ..facts.clone()
+            })?;
+            judge(grant, &button, Act::Press, url, hosts)
         })
-        .flatten()
+        .or_else(|| {
+            let paying = facts.card_form()
+                || says(&facts.name, PAYING)
+                || (facts.submit && hosts.iter().any(|one| payment_host(one)));
+            ask(act != Act::Write && paying, Category::Paying, &label, "Pay")
+        })
+        .or_else(|| {
+            let how = sends(facts, act, &host)?;
+            let said = if how == Sends::ByWords { label.as_str() } else { "" };
+            ask(true, Category::Sending, said, "Send")
+        })
+        .or_else(|| ask(press && says(&facts.name, DELETING), Category::Deleting, &label, "Delete"))
+        .or_else(|| {
+            [
+                (PAYING, DIALOG_PAYING, Category::Paying, "Pay"),
+                (DELETING, DIALOG_DELETING, Category::Deleting, "Delete"),
+            ]
+            .into_iter()
+            .filter(|_| press && !facts.editable && !dismisses(&facts.name))
+            .find_map(|(words, inflected, category, fallback)| {
+                let said = mention(&facts.dialog, words, inflected)?;
+                ask(!kept(category), category, &short(said), fallback)
+            })
+        })
+        .or_else(|| {
+            let unread = facts.opaque || (facts.cut && facts.submit);
+            ask(act == Act::Press && unread, Category::Unread, "", "A press")
+        })
+        .or_else(|| {
+            let what = if label.is_empty() { label } else { format!("\u{201c}{label}\u{201d}") };
+            ask(grant.mode == Mode::Confirm, Category::Writing, &what, "a change")
+        })
 }
 pub fn key_act(mut facts: Facts, key: &crate::keys::Key) -> Option<(Facts, Act)> {
     if key.presses() && facts.pressable() {
@@ -468,39 +447,18 @@ pub fn answering(
     url: &str,
     message: &str,
 ) -> Option<Question> {
-    if !accept {
-        return None;
-    }
     let site = site_of(&host_of(url).unwrap_or_default());
-    let ask = |category: Category, summary: String| {
-        (grant.asks(category) && !grant.always(&site, category))
-            .then_some(Question { category, summary })
-    };
-    if kind.signs_in() {
-        return ask(Category::SigningIn, on("", "Sign in", &site));
+    let ask = asker(grant, &site);
+    if !accept || kind.signs_in() {
+        return ask(accept, Category::SigningIn, "", "Sign in");
     }
     if !matches!(kind, DialogKind::Confirm | DialogKind::Prompt) {
         return None;
     }
     let said = format!("The page says \u{201c}{}\u{201d}", short(message));
-    if says(message, PAYING) {
-        if let Some(question) = ask(Category::Paying, on(&said, "Pay", &site)) {
-            return Some(question);
-        }
-    }
-    if says_sending(message) {
-        if let Some(question) = ask(Category::Sending, on(&said, "Send", &site)) {
-            return Some(question);
-        }
-    }
-    if says(message, DELETING) {
-        return ask(Category::Deleting, on(&said, "Delete", &site));
-    }
-    None
-}
-fn on(label: &str, fallback: &str, site: &str) -> String {
-    let what = if label.is_empty() { fallback } else { label };
-    format!("{what} on {site}")
+    ask(says(message, PAYING), Category::Paying, &said, "")
+        .or_else(|| ask(says_sending(message), Category::Sending, &said, ""))
+        .or_else(|| ask(says(message, DELETING), Category::Deleting, &said, ""))
 }
 fn short(name: &str) -> String {
     let flat = name.split_whitespace().collect::<Vec<_>>().join(" ");
