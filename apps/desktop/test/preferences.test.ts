@@ -1,5 +1,5 @@
 import { expect, onTestFinished, test, vi } from 'vitest'
-import type { Pane } from '../src/lib/settings/src/preferences'
+import type { Pane } from '../src/lib/settings/src/fields'
 import { memoryStorage } from './disk'
 
 vi.stubGlobal('localStorage', memoryStorage())

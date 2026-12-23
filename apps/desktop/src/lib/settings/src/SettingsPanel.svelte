@@ -1,6 +1,5 @@
 <script lang="ts">
   import {
-    SEARCH_MARK,
     BackButton,
     arrive,
     whileHere,
@@ -13,7 +12,7 @@
     Unloaded,
     held,
   } from '../../ui-kit/src/api'
-  import { tick } from 'svelte'
+  import { type Snippet, tick } from 'svelte'
   import LogOut from 'lucide/dist/esm/icons/log-out.mjs'
   import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
   import { cubicOut } from 'svelte/easing'
@@ -23,7 +22,7 @@
     EditRow,
     Glyph,
     Hint,
-    Outward,
+    SearchField,
     Segmented,
     Select,
     Swatches,
@@ -66,11 +65,12 @@
   import { type Place, search } from './settings-search'
   import ThemeStore from './ThemeStore.svelte'
   import { store } from '../../theme-looks/src/api'
-  import { type Field, type PictureSide, preferences } from './preferences'
+  import { type Field, type PictureSide, pressOf, type Segment } from './fields'
+  import { preferences } from './preferences'
   import { type Default, defaultOf, resettable } from './defaults'
   import { shortcutField, vimField } from './shortcut-fields'
   import { workspace } from '../../workspace/src/api'
-  import { dur, fly, openExternal, rootedAt, slide, waited } from '../../platform/src/api'
+  import { dur, fly, rootedAt, slide, waited } from '../../platform/src/api'
 
   const { paged = false, searching = false }: { paged?: boolean; searching?: boolean } = $props()
   let refused = $state<string | null>(null)
@@ -175,11 +175,9 @@
     landing.label = label || null
   }
   const listed = (field: Extract<Field, { kind: 'select' }>) =>
-    !field.open &&
-    field.options.length > 1 &&
-    field.options.length <= 4 &&
-    (!!field.hint || field.options.some((one) => one.note))
-  const offer = (field: Field) => resettable(() => defaultOf(field))
+    !field.open && field.options.length > 1 && field.options.length <= 4 && !!field.hint
+  const offer = (field: Field) =>
+    field.kind === 'value' || field.kind === 'picture' ? undefined : resettable(() => defaultOf(field))
   const fraction = (field: Extract<Field, { kind: 'slider' }>, value: number) =>
     ((value - field.min) / (field.max - field.min)) * 100
   function dialled(field: Extract<Field, { kind: 'slider' }>, input: HTMLInputElement, kept: boolean) {
@@ -235,20 +233,19 @@
     ['app', 'Orden'],
     ['shell', 'Terminal'],
   ] as const
-  const presetChoices = $derived([
-    ...presets.map((one) => ({ value: one.id, label: one.label() })),
-    ...(shortcuts.preset === 'custom' ? [{ value: 'custom', label: 'Custom' }] : []),
-  ])
-  const presetDefault = (): Default | null => {
-    const chosen = presets.find((one) => one.id === 'default')
-    if (!chosen) return null
-    return {
-      said: chosen.label(),
-      held: shortcuts.preset === 'default',
-      locked: false,
-      reset: () => void choosePreset('default'),
-    }
-  }
+  const presetField = $derived<Field>({
+    kind: 'select',
+    open: true,
+    label: 'Shortcuts',
+    hint: 'Which app’s keys Orden follows; any key below can still be changed.',
+    options: [
+      ...presets.map((one) => ({ value: one.id, label: one.label() })),
+      ...(shortcuts.preset === 'custom' ? [{ value: 'custom', label: 'Custom' }] : []),
+    ],
+    ...(presets.length ? { initial: 'default' } : {}),
+    get: () => shortcuts.preset,
+    set: (value: string) => void choosePreset(value),
+  })
   const sharedDefault = (keys: TerminalKeys, row: TerminalKeyRow): Default | null =>
     row.locked
       ? null
@@ -323,7 +320,6 @@
   bind:this={sheet}
   class="sheet"
   class:phone={stacked}
-  class:paged
   bind:clientWidth={width}
   role="region"
   aria-label="Settings"
@@ -345,21 +341,17 @@
         <h1>Settings</h1>
       {/if}
 
-      <label class="orden-field search">
-        <svg class="orden-field-mark" viewBox="0 0 13 13"><path d={SEARCH_MARK} /></svg>
-        <input
-          bind:value={query}
-          placeholder="Search settings"
-          spellcheck="false"
-          autocapitalize="off"
-          autocorrect="off"
-          onkeydown={(event) => {
-            if (event.key !== 'Enter' || found.length) return
-            event.preventDefault()
-            void asking?.ask()
-          }}
-        />
-      </label>
+      <SearchField
+        value={query}
+        onvalue={(typed: string) => (query = typed)}
+        placeholder="Search settings"
+        autocorrect="off"
+        onkeydown={(event: KeyboardEvent) => {
+          if (event.key !== 'Enter' || found.length) return
+          event.preventDefault()
+          void asking?.ask()
+        }}
+      />
 
       {#if stacked && wanted}
         {@render results()}
@@ -376,7 +368,9 @@
                 >
                   <svg class="glyph orden-row-mark" viewBox="0 0 16 16"><path d={ICONS[item.id]} /></svg>
                   <span class="orden-row-label">{item.label}</span>
-                  <svg class="chevron orden-mirror" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" /></svg>
+                  {#if stacked}
+                    <svg class="chevron orden-mirror" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" /></svg>
+                  {/if}
                 </button>
               {/each}
             </div>
@@ -438,15 +432,8 @@
       {#each found as hit, index (index)}
         {#if hit.kind === 'field'}
           {@render row(hit.field, hit.pane.label)}
-        {:else}
-          {@const label = hit.kind === 'place' ? hit.label : ''}
-          <button
-            class="orden-setting setting link"
-            onclick={() => {
-              go(hit.section)
-              landing.label = label
-            }}
-          >
+        {:else if hit.kind === 'place'}
+          <button class="orden-setting setting" onclick={() => goTo(hit.section, hit.label)}>
             <span class="name">{hit.label}<small>{titleOf(hit.section)}</small></span>
             <svg class="chevron orden-mirror" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" /></svg>
           </button>
@@ -459,7 +446,7 @@
   {@render asker()}
 {/snippet}
 
-{#snippet named(field: Field, where?: string)}
+{#snippet named(field: Pick<Field, 'label' | 'hint' | 'icon'>, where?: string)}
   {#if field.icon}
     <span class="glyph" aria-hidden="true"><Icon icon={null} fallback={field.icon} /></span>
   {/if}
@@ -471,216 +458,193 @@
   </span>
 {/snippet}
 
+{#snippet radios(
+  field: Extract<Field, { kind: 'segmented' | 'select' }>,
+  as: 'choices' | 'looks',
+  drawn: Snippet<[Segment]>,
+)}
+  <div class={as} role="radiogroup" aria-label={field.label}>
+    {#each field.options as one (one.value)}
+      {@const on = one.value === field.get()}
+      <button
+        type="button"
+        role="radio"
+        aria-checked={on}
+        class:on
+        disabled={'disabled' in one && one.disabled}
+        onclick={() => field.set(one.value)}>{@render drawn(one)}</button
+      >
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet look(one: Segment)}
+  <span class="view" aria-hidden="true">
+    {#each one.value === 'system' ? ['light', 'dark'] : [one.value] as scheme (scheme)}
+      <span class="half" data-theme={scheme}>
+        <i class="side"><b></b><b></b><b></b></i>
+        <i class="page"><b></b><b></b><b></b><b></b></i>
+      </span>
+    {/each}
+  </span>
+  <span class="said"><span class="ring" aria-hidden="true"></span>{one.label}</span>
+{/snippet}
+
+{#snippet choice(one: Segment)}
+  <span class="ring" aria-hidden="true"></span>
+  <span class="said">{one.label}</span>
+{/snippet}
+
 {#snippet row(field: Field, where?: string)}
-  {#if field.kind === 'switch'}
-    {@const held = field.get()}
-    {@const locked = field.locked?.() ?? false}
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div
+  {#if field.kind === 'value' && field.button}
+    <EditRow label={field.label} value={field.get()} word={field.does} onedit={() => field.press()} />
+  {:else}
+    {@const press = pressOf(field)}
+    <svelte:element
+      this={field.kind === 'text' && !field.font ? 'label' : 'div'}
       class="orden-setting setting"
-      class:pressable={!locked}
+      class:pressable={press}
+      class:sliding={field.kind === 'slider'}
+      title={field.kind === 'value' ? field.does : undefined}
       {@attach offer(field)}
-      onclick={() => {
-        if (!locked) field.set(!field.get())
-      }}
+      onclick={press}
     >
       {@render named(field, where)}
-      <Switch on={held} label={field.label} disabled={locked} onchange={(on: boolean) => field.set(on)} />
-    </div>
+      {@render control(field, where)}
+    </svelte:element>
+  {/if}
+{/snippet}
+
+{#snippet control(field: Field, where?: string)}
+  {#if field.kind === 'switch'}
+    <Switch
+      on={field.get()}
+      label={field.label}
+      disabled={field.locked?.() ?? false}
+      onchange={(on: boolean) => field.set(on)}
+    />
   {:else if field.kind === 'slider'}
     {@const held = field.get()}
-    <div class="orden-setting setting sliding" {@attach offer(field)}>
-      {@render named(field, where)}
-      <span class="value">{held}{field.unit ?? ''}</span>
-      <input
-        class="slider orden-slider"
-        type="range"
-        min={field.min}
-        max={field.max}
-        step={field.step}
-        value={held}
-        aria-label={field.label}
-        style:--fill="{fraction(field, held)}%"
-        oninput={(event) => dialled(field, event.currentTarget, false)}
-        onchange={(event) => dialled(field, event.currentTarget, true)}
+    <span class="value">{held}{field.unit ?? ''}</span>
+    <input
+      class="slider orden-slider"
+      type="range"
+      min={field.min}
+      max={field.max}
+      step={field.step}
+      value={held}
+      aria-label={field.label}
+      style:--fill="{fraction(field, held)}%"
+      oninput={(event) => dialled(field, event.currentTarget, false)}
+      onchange={(event) => dialled(field, event.currentTarget, true)}
+    />
+  {:else if field.kind === 'segmented' && field.key === 'appearance.mode' && !where}
+    {@render radios(field, 'looks', look)}
+  {:else if field.kind === 'segmented'}
+    <Segmented
+      label={field.label}
+      options={field.options}
+      value={field.get()}
+      onpick={(value: string) => field.set(value)}
+    />
+  {:else if field.kind === 'swatches'}
+    <div class="orden-setting-value is-wrapping">
+      <Swatches
+        options={field.options}
+        label={field.label}
+        chosen={field.get()}
+        onchoose={(value: string) => field.set(value)}
+        pair={field.pair}
       />
     </div>
-  {:else if field.kind === 'segmented'}
-    {@const held = field.get()}
-    <div class="orden-setting setting" {@attach offer(field)}>
-      {@render named(field, where)}
-      {#if field.key === 'appearance.mode' && !where}
-        <div class="looks" role="radiogroup" aria-label={field.label}>
-          {#each field.options as one (one.value)}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={one.value === held}
-              class:on={one.value === held}
-              disabled={one.disabled}
-              onclick={() => field.set(one.value)}
-            >
-              <span class="view" aria-hidden="true">
-                {#each one.value === 'system' ? ['light', 'dark'] : [one.value] as scheme (scheme)}
-                  <span class="half" data-theme={scheme}>
-                    <i class="side"><b></b><b></b><b></b></i>
-                    <i class="page"><b></b><b></b><b></b><b></b></i>
-                  </span>
-                {/each}
-              </span>
-              <span class="said"><span class="ring" aria-hidden="true"></span>{one.label}</span>
-            </button>
-          {/each}
-        </div>
-      {:else}
-        <Segmented
-          label={field.label}
-          options={field.options}
-          value={held}
-          onpick={(value: string) => field.set(value)}
-        />
-      {/if}
-    </div>
-  {:else if field.kind === 'swatches'}
-    <div class="orden-setting setting" {@attach offer(field)}>
-      {@render named(field, where)}
-      <div class="orden-setting-value is-wrapping">
-        <Swatches
-          options={field.options}
-          label={field.label}
-          chosen={field.get()}
-          onchoose={(value: string) => field.set(value)}
-          pair={field.pair}
-        />
-      </div>
-    </div>
   {:else if field.kind === 'picture'}
-    <div class="orden-setting setting">
-      {@render named(field, where)}
-      <span class="pictures">
-        {#each field.sides as side, index (index)}
-          {@const held = side.picture()}
-          {@const [x, y] = side.focus()}
-          <span class="picture" class:current={side.current}>
+    <span class="pictures">
+      {#each field.sides as side, index (index)}
+        {@const held = side.picture()}
+        {@const [x, y] = side.focus()}
+        <span class="picture" class:current={side.current}>
+          <button
+            type="button"
+            class="thumb"
+            class:field={!held}
+            style:background-image={held ? `url("${held}")` : undefined}
+            style:background-position="{x * 100}% {y * 100}%"
+            title={side.label}
+            aria-label="Choose a picture: {side.label}"
+            onpointerdown={(event) => placing(side, event)}
+            onkeydown={(event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              side.choose()
+            }}
+          >
+            {#if held}<span class="focus" style:left="{x * 100}%" style:top="{y * 100}%"></span>{/if}
+          </button>
+          {#if side.own()}
             <button
               type="button"
-              class="thumb"
-              class:field={!held}
-              style:background-image={held ? `url("${held}")` : undefined}
-              style:background-position="{x * 100}% {y * 100}%"
-              title={side.label}
-              aria-label="Choose a picture: {side.label}"
-              onpointerdown={(event) => placing(side, event)}
-              onkeydown={(event) => {
-                if (event.key !== 'Enter' && event.key !== ' ') return
-                event.preventDefault()
-                side.choose()
-              }}
+              class="orden-glyph drop"
+              title="Remove picture"
+              aria-label="Remove picture: {side.label}"
+              onclick={() => side.remove()}><Cross /></button
             >
-              {#if held}<span class="focus" style:left="{x * 100}%" style:top="{y * 100}%"></span>{/if}
-            </button>
-            {#if side.own()}
-              <button
-                type="button"
-                class="orden-glyph drop"
-                title="Remove picture"
-                aria-label="Remove picture: {side.label}"
-                onclick={() => side.remove()}><Cross /></button
-              >
-            {/if}
-          </span>
-        {/each}
-        {#if field.more}
-          {@const more = field.more}
-          <button type="button" class="orden-chip" onclick={() => more.choose()}>{more.label}</button>
-        {/if}
-      </span>
-    </div>
-  {:else if field.kind === 'value' && field.button}
-    <EditRow label={field.label} value={field.get()} word={field.does} onedit={() => field.press()} />
-  {:else if field.kind === 'value'}
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="orden-setting setting pressable" title={field.does} onclick={() => field.press()}>
-      {@render named(field, where)}
-      <span
-        class="value said"
-        role="button"
-        tabindex="0"
-        onkeydown={(event) => {
-          if (event.key !== ' ' && event.key !== 'Enter') return
-          event.preventDefault()
-          field.press()
-        }}>{field.get()}</span
-      >
-    </div>
-  {:else if field.kind === 'text'}
-    {#if field.font}
-      <div class="orden-setting setting" {@attach offer(field)}>
-        {@render named(field, where)}
-        <FontPicker
-          value={field.get()}
-          placeholder={field.placeholder}
-          mono={field.font.mono}
-          label={field.label}
-          onchange={(family: string) => field.set(family)}
-        />
-      </div>
-    {:else}
-      <label class="orden-setting setting" {@attach offer(field)}>
-        {@render named(field, where)}
-        <input
-          class="orden-field is-value is-plain"
-          type="text"
-          value={field.get()}
-          placeholder={field.placeholder}
-          spellcheck="false"
-          autocapitalize="off"
-          autocomplete="off"
-          aria-invalid={refused === field.label}
-          oninput={field.live ? (event) => typed(field, event.currentTarget.value) : undefined}
-          onchange={field.live ? undefined : (event) => typed(field, event.currentTarget.value)}
-        />
-      </label>
-    {/if}
-  {:else if field.kind === 'select'}
-    {@const held = field.get()}
-    <div class="orden-setting setting" {@attach offer(field)}>
-      {@render named(field, where)}
-      {#if listed(field) && !where}
-        <div class="choices" role="radiogroup" aria-label={field.label}>
-          {#each field.options as one (one.value)}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={one.value === held}
-              class:on={one.value === held}
-              onclick={() => field.set(one.value)}
-            >
-              <span class="ring" aria-hidden="true"></span>
-              <span class="said"
-                >{one.label}{#if one.note}<small>{one.note}</small>{/if}</span
-              >
-            </button>
-          {/each}
-        </div>
-      {:else}
-        <div class="orden-setting-value">
-          <Select
-            value={field.get()}
-            options={field.options}
-            onchange={(value: string) => field.set(value)}
-            label={field.label}
-            plain
-          />
-        </div>
+          {/if}
+        </span>
+      {/each}
+      {#if field.more}
+        {@const more = field.more}
+        <button type="button" class="orden-chip" onclick={() => more.choose()}>{more.label}</button>
       {/if}
+    </span>
+  {:else if field.kind === 'value'}
+    <span
+      class="value said"
+      role="button"
+      tabindex="0"
+      onkeydown={(event) => {
+        if (event.key !== ' ' && event.key !== 'Enter') return
+        event.preventDefault()
+        field.press()
+      }}>{field.get()}</span
+    >
+  {:else if field.kind === 'text' && field.font}
+    <FontPicker
+      value={field.get()}
+      placeholder={field.placeholder}
+      mono={field.font.mono}
+      label={field.label}
+      onchange={(family: string) => field.set(family)}
+    />
+  {:else if field.kind === 'text'}
+    <input
+      class="orden-field is-value is-plain"
+      type="text"
+      value={field.get()}
+      placeholder={field.placeholder}
+      spellcheck="false"
+      autocapitalize="off"
+      autocomplete="off"
+      aria-invalid={refused === field.label}
+      onchange={(event) => typed(field, event.currentTarget.value)}
+    />
+  {:else if field.kind === 'select' && listed(field) && !where}
+    {@render radios(field, 'choices', choice)}
+  {:else if field.kind === 'select'}
+    <div class="orden-setting-value">
+      <Select
+        value={field.get()}
+        options={field.options}
+        onchange={(value: string) => field.set(value)}
+        label={field.label}
+        plain
+      />
     </div>
   {/if}
 {/snippet}
 
 {#snippet defaultBrowser()}
   <div class="orden-setting setting">
-    <span class="name"><span class="what">Default browser</span></span>
+    {@render named({ label: 'Default browser' })}
     <DefaultBrowser />
   </div>
 {/snippet}
@@ -720,14 +684,7 @@
       </div>
 
       {#if group.caption}
-        {#if group.caption.url}
-          {@const url = group.caption.url}
-          <p class="hint caption">
-            <button class="link" onclick={() => void openExternal(url)}>{group.caption.text}<Outward /></button>
-          </p>
-        {:else}
-          <p class="hint caption">{group.caption.text}</p>
-        {/if}
+        <p class="hint caption">{group.caption}</p>
       {/if}
     {/each}
 
@@ -834,7 +791,7 @@
       <h3>Conflicts</h3>
       <div class="card">
         {#each clashes as clash (clash.ids.join(' '))}
-          <div class="orden-setting setting shortcut double">
+          <div class="orden-setting setting shortcut">
             <span class="key held">{shown(clash.key)}</span>
             <span class="name">
               {#each clash.ids as id (id)}
@@ -855,11 +812,9 @@
           {@const keys = terminalKeys}
           {#each shared as row (row.ids.join(' '))}
             {@const way = keys.wayOf(row)}
-            <div class="orden-setting setting shortcut shared" {@attach resettable(() => sharedDefault(keys, row))}>
+            <div class="orden-setting setting shortcut" {@attach resettable(() => sharedDefault(keys, row))}>
               <span class="key held">{row.keys}</span>
-              <span class="name">
-                <span class="what">{row.label}</span>
-              </span>
+              {@render named({ label: row.label })}
               <Segmented
                 label={row.keys}
                 options={OWNERS.map(([value, label]) => ({
@@ -875,7 +830,7 @@
             </div>
           {/each}
           <div class="orden-setting setting">
-            <span class="name"><span class="what">Ask the first time</span></span>
+            {@render named({ label: 'Ask the first time' })}
             <Switch
               on={keys.asksFirst()}
               label="Ask the first time"
@@ -888,36 +843,16 @@
   {/if}
 
   <div class="card">
-    <div class="orden-setting setting" {@attach resettable(presetDefault)}>
-      <span class="name"
-        ><span class="what"
-          >Shortcuts<Hint text="Which app’s keys Orden follows; any key below can still be changed." /></span
-        ></span
-      >
-      <div class="orden-setting-value">
-        <Select
-          value={shortcuts.preset}
-          options={presetChoices}
-          onchange={(value: string) => void choosePreset(value)}
-          label="Shortcuts"
-          plain
-        />
-      </div>
-    </div>
-
+    {@render row(presetField)}
     {@render row(vimField())}
   </div>
 
-  <label class="orden-field search">
-    <svg class="orden-field-mark" viewBox="0 0 13 13"><path d={SEARCH_MARK} /></svg>
-    <input
-      bind:value={keyFilter}
-      placeholder="Search shortcuts"
-      spellcheck="false"
-      autocapitalize="off"
-      autocorrect="off"
-    />
-  </label>
+  <SearchField
+    value={keyFilter}
+    onvalue={(typed: string) => (keyFilter = typed)}
+    placeholder="Search shortcuts"
+    autocorrect="off"
+  />
 
   <div class="shortcut-list">
     {#each keyGroups as group (group.id)}
@@ -1020,7 +955,7 @@
     letter-spacing: -0.01em;
     color: var(--text-strong);
   }
-  .search {
+  :is(nav, .pane) > :global(.search) {
     flex: none;
     margin-bottom: var(--space-5);
   }
@@ -1059,9 +994,6 @@
     stroke-width: 1.3;
     stroke-linecap: round;
     stroke-linejoin: round;
-  }
-  .item .chevron {
-    display: none;
   }
   .item .orden-row-label {
     white-space: normal;
@@ -1151,16 +1083,6 @@
   .sheet:not(.phone) .pane :global(.card .orden-action:not(.is-danger)) {
     color: var(--text-strong);
   }
-  .sheet:not(.phone)
-    .pane
-    :global(.card :is(.orden-setting, .orden-action) + :is(.orden-setting, .orden-action)::before) {
-    content: '';
-    position: absolute;
-    top: 0;
-    inset-inline: 0;
-    height: 1px;
-    background: var(--line);
-  }
   .sheet:not(.phone) .pane :global(.card .orden-setting > .name) {
     font-size: var(--text-row);
     font-weight: var(--weight-strong);
@@ -1235,14 +1157,6 @@
     align-items: center;
     gap: var(--space-3);
     min-height: calc(var(--row-height) + var(--space-1));
-  }
-  .choices .said {
-    display: flex;
-    flex-direction: column;
-  }
-  .choices .said small {
-    font-size: var(--text-sm);
-    color: var(--muted);
   }
   .looks {
     display: grid;
@@ -1510,24 +1424,6 @@
     color: var(--muted-strong);
     line-height: 1.6;
   }
-  .hint.caption .link {
-    padding-block: 0;
-    padding-inline-start: 0;
-    border: none;
-    background: none;
-    font-family: var(--font-ui);
-    font-size: inherit;
-    line-height: inherit;
-    color: var(--accent);
-    text-align: start;
-    cursor: default;
-    transition: color var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .hint.caption .link:hover {
-      color: var(--accent-hover);
-    }
-  }
   .orden-button {
     align-self: flex-start;
   }
@@ -1643,7 +1539,7 @@
     border-inline-end: none;
     background: none;
   }
-  .sheet.phone .search {
+  .sheet.phone :is(nav, .pane) > :global(.search) {
     margin-bottom: var(--space-4);
     background: var(--surface);
   }
@@ -1663,14 +1559,6 @@
     border-radius: 0;
     color: var(--text);
   }
-  .sheet.phone .item + .item::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    inset-inline: 0;
-    height: 1px;
-    background: var(--line);
-  }
   .sheet.phone .item .glyph {
     width: var(--touch-icon);
     height: var(--touch-icon);
@@ -1678,7 +1566,6 @@
     stroke-width: 1.2;
   }
   .sheet.phone .item .chevron {
-    display: block;
     width: var(--touch-mark);
     height: var(--touch-mark);
   }
@@ -1727,10 +1614,12 @@
   .sheet.phone .looks .said {
     font-size: var(--text-base);
   }
-  .sheet.phone :global(.orden-setting + .orden-setting::before),
-  .sheet.phone :global(.orden-setting + .orden-action::before),
-  .sheet.phone :global(.orden-action + .setting::before),
-  .sheet.phone :global(.orden-action + .orden-action::before) {
+  .sheet:not(.phone)
+    .pane
+    :global(.card :is(.orden-setting, .orden-action) + :is(.orden-setting, .orden-action)::before),
+  .sheet.phone :global(.orden-setting + :is(.orden-setting, .orden-action)::before),
+  .sheet.phone :global(.orden-action + :is(.setting, .orden-action)::before),
+  .sheet.phone .item + .item::before {
     content: '';
     position: absolute;
     top: 0;

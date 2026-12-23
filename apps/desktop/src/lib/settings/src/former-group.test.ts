@@ -24,7 +24,7 @@ describe('the group for what an old folder still holds', () => {
   test('is titled and captioned as it was told, with a row for each folder', () => {
     const [group] = formerGroups(['/old/a', '/old/b'], SAID)
     expect(group?.title).toBe('Old folders')
-    expect(group?.caption?.text).toBe('Still there.')
+    expect(group?.caption).toBe('Still there.')
     expect(group?.fields.map((one) => one.label)).toEqual(['/old/a', '/old/b'])
   })
   test('names each folder cut short, with the whole path in its hint and on its Show', () => {

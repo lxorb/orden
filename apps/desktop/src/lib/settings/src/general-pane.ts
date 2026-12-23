@@ -13,6 +13,7 @@ import { fitTabs, iconTabs, unloadTabs } from '../../tab-strip/src/api'
 import { swipeChoice } from '../../back-swipe/src/api'
 import { asChannel, switchWebChannel, updates, webChannel } from '../../updates/src/api'
 import type { Field, Group, Pane } from './fields'
+import { kept, labelled, mode } from './held'
 import { gpu } from './gpu.svelte'
 import { versionField } from './version.svelte'
 import { keptForGood } from '../../kept-for-good/src/api'
@@ -28,7 +29,7 @@ function gpuGroup(): Group {
   void gpu.ask()
   return {
     title: 'Hardware acceleration',
-    ...(gpu.line ? { caption: { text: gpu.line } } : {}),
+    ...(gpu.line ? { caption: gpu.line } : {}),
     fields: [
       {
         kind: 'switch',
@@ -74,9 +75,7 @@ function confirmFields(): Field[] {
     key: `general.${kind}`,
     label,
     words: ['confirm', 'confirmation', 'ask', 'several', 'many', 'multiple', 'files', 'modal'],
-    initial: DEFAULTS[kind],
-    get: () => modes[kind],
-    set: (on) => modes.set(kind, on),
+    ...mode(kind),
   }))
 }
 function reminderFields(): Field[] {
@@ -105,8 +104,7 @@ function reminderFields(): Field[] {
             label: 'Stay in the tray',
             hint: 'Keeps Orden running in the tray after its window closes, so chat notices still arrive.',
             words: ['tray', 'background', 'menu bar', 'close', 'quit'],
-            get: () => residency.on,
-            set: (on) => residency.set(on),
+            ...kept(residency),
           },
         ] satisfies Field[])
       : []),
@@ -141,6 +139,16 @@ function keptGroup(): Group {
     ],
   }
 }
+const channelField = (label: string, hint: string, get: () => string, set: (value: string) => void): Field => ({
+  kind: 'segmented',
+  label,
+  words: ['beta', 'updates', 'nightly', 'channel', 'edge'],
+  hint,
+  options: labelled({ stable: 'Stable', unstable: 'Unstable' }),
+  initial: 'stable',
+  get,
+  set,
+})
 export function generalPane(): Pane {
   return {
     id: 'general',
@@ -197,8 +205,7 @@ export function generalPane(): Pane {
             hint: 'A tab’s menu offers Unload tab, which lets go of its page and memory until it is chosen again.',
             words: ['unload', 'discard', 'sleep', 'memory', 'ram', 'free', 'tabs'],
             initial: false,
-            get: () => unloadTabs.on,
-            set: (on) => unloadTabs.set(on),
+            ...kept(unloadTabs),
           },
           ...(isMobile
             ? []
@@ -209,8 +216,7 @@ export function generalPane(): Pane {
                   label: 'Show other tabs as icons',
                   words: ['icon', 'compact', 'pinned', 'title', 'tabs'],
                   initial: true,
-                  get: () => iconTabs.on,
-                  set: (on) => iconTabs.set(on),
+                  ...kept(iconTabs),
                 },
                 {
                   kind: 'switch',
@@ -218,8 +224,7 @@ export function generalPane(): Pane {
                   label: 'Tabs as wide as their names',
                   words: ['width', 'wide', 'narrow', 'compact', 'fit', 'title', 'tabs'],
                   initial: false,
-                  get: () => fitTabs.on,
-                  set: (on) => fitTabs.set(on),
+                  ...kept(fitTabs),
                 },
                 {
                   kind: 'switch',
@@ -227,8 +232,7 @@ export function generalPane(): Pane {
                   label: 'Swipe between pages',
                   words: ['swipe', 'gesture', 'touchpad', 'trackpad', 'back', 'forward', 'history'],
                   initial: true,
-                  get: () => swipeChoice.on,
-                  set: (on) => swipeChoice.set(on),
+                  ...kept(swipeChoice),
                 },
               ] satisfies Field[])),
           ...settingFieldsIn('general', 'Tabs'),
@@ -262,38 +266,24 @@ export function generalPane(): Pane {
         title: 'Updates',
         fields: [
           ...(isDesktop
-            ? ([
-                {
-                  kind: 'segmented',
-                  label: 'Release channel',
-                  words: ['beta', 'updates', 'nightly'],
-                  hint: 'Stable follows released versions; Unstable follows edge builds and can break.',
-                  options: [
-                    { value: 'stable', label: 'Stable' },
-                    { value: 'unstable', label: 'Unstable' },
-                  ],
-                  initial: 'stable',
-                  get: () => updates.channel,
-                  set: (value) => updates.setChannel(asChannel(value)),
-                },
-              ] satisfies Field[])
+            ? [
+                channelField(
+                  'Release channel',
+                  'Stable follows released versions; Unstable follows edge builds and can break.',
+                  () => updates.channel,
+                  (value) => updates.setChannel(asChannel(value)),
+                ),
+              ]
             : []),
           ...(webChannel
-            ? ([
-                {
-                  kind: 'segmented',
-                  label: 'Web version',
-                  words: ['beta', 'updates', 'nightly', 'channel', 'edge'],
-                  hint: 'Stable is the released web app; Unstable is the newest build and can break.',
-                  options: [
-                    { value: 'stable', label: 'Stable' },
-                    { value: 'unstable', label: 'Unstable' },
-                  ],
-                  initial: 'stable',
-                  get: () => webChannel ?? 'stable',
-                  set: (value) => switchWebChannel(asChannel(value)),
-                },
-              ] satisfies Field[])
+            ? [
+                channelField(
+                  'Web version',
+                  'Stable is the released web app; Unstable is the newest build and can break.',
+                  () => webChannel ?? 'stable',
+                  (value) => switchWebChannel(asChannel(value)),
+                ),
+              ]
             : []),
           versionField(),
           ...settingFieldsIn('general', 'Updates'),

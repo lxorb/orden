@@ -1,3 +1,4 @@
+import { OPENCODE_GROUPS, settingFieldsIn } from '@orden/contracts'
 import type { EditorView } from '@orden/editor'
 import { generalPane } from './general-pane'
 import { editorPane } from './editor-pane'
@@ -7,14 +8,12 @@ import { markdownGroups } from './markdown-pane'
 import { appearancePane } from './appearance-pane'
 import { experimentalPane } from './experimental-pane'
 import { browserPane } from './browser-pane'
-import { terminalPane } from './terminal-pane'
-import { opencodePane } from './opencode-pane'
 import { syncPane } from './sync-pane'
 import { type Field, type Pane, put, type Value } from './fields'
 import { sections } from './sections'
 import { changed } from '../../usage/src/api'
+import { isDesktop } from '../../platform/src/api'
 
-export type { Caption, Field, Group, PairField, Pane, PictureSide, Segment, SwatchOption } from './fields'
 export function preferences(view?: EditorView): Pane[] {
   const offered = new Set<string>(sections().map((one) => one.id))
   return declaredPanes(view)
@@ -43,8 +42,16 @@ export function declaredPanes(view?: EditorView): Pane[] {
     kindsPane(),
     appearancePane(),
     browserPane(),
-    terminalPane(),
+    {
+      id: 'terminal',
+      label: 'Terminal',
+      groups: isDesktop ? [{ title: '', fields: settingFieldsIn('terminal', 'Terminal') }] : [],
+    },
     experimentalPane(),
-    opencodePane(),
+    {
+      id: 'opencode',
+      label: 'OpenCode',
+      groups: OPENCODE_GROUPS.map((title) => ({ title, fields: settingFieldsIn('opencode', title) })),
+    },
   ]
 }

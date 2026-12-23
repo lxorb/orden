@@ -1,8 +1,9 @@
 import type { EditorView } from '@orden/editor'
 import { systemLocale } from '../../platform/src/api'
-import { DEFAULTS, modes } from '../../modes/src/api'
+import { modes } from '../../modes/src/api'
 import { choosable, DICTIONARIES, dictionaryFor, inForceNow, machineLanguages, toggled } from '../../spelling/src/api'
 import type { Field, Group } from './fields'
+import { mode } from './held'
 
 function dictionaryGroups(view: EditorView | undefined): Group[] {
   if (!choosable) return []
@@ -40,9 +41,7 @@ export function spellingGroups(view: EditorView | undefined): Group[] {
           key: 'spelling.check',
           label: 'Check spelling',
           words: ['spellcheck', 'spell check', 'typos'],
-          initial: DEFAULTS.spellcheck,
-          get: () => modes.spellcheck,
-          set: (on) => modes.set('spellcheck', on, view),
+          ...mode('spellcheck', view),
         },
       ],
     },

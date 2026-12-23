@@ -1,7 +1,7 @@
-import { modes } from '../../modes/src/api'
 import { type Shortcut, shortcuts, SHORTCUTS } from '../../shortcuts/src/api'
 import { showCombination } from '../../ui-kit/src/api'
 import type { Field } from './fields'
+import { mode } from './held'
 
 function shortcutKey(id: string): string {
   return `shortcuts.${id.replaceAll('.', '-')}`
@@ -11,9 +11,7 @@ export function vimField(): Field {
     kind: 'switch',
     key: 'shortcuts.vim',
     label: 'Vim keys',
-    initial: false,
-    get: () => modes.vim,
-    set: (on) => modes.set('vim', on),
+    ...mode('vim'),
   }
 }
 export function shortcutField(one: Shortcut): Field {

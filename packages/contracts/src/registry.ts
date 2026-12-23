@@ -4,7 +4,6 @@ import type { SettingsSectionId } from './shell'
 export interface SettingOption {
   value: string
   label: string
-  note?: string
 }
 export interface SettingCommon {
   label: string
@@ -34,7 +33,6 @@ export type SettingControl =
   | {
       kind: 'text'
       placeholder: string
-      live?: boolean
       font?: { mono: boolean }
       initial?: string
       get(): string

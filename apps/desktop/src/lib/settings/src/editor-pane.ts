@@ -4,6 +4,7 @@ import { formerNames } from '@orden/contracts'
 import { middleButton, penButton, penWidth } from '../../pen-button/src/api'
 import { isMobile, platform } from '../../platform/src/api'
 import type { Pane } from './fields'
+import { labelled, mode } from './held'
 
 export function editorPane(view: EditorView | undefined): Pane {
   return {
@@ -34,9 +35,7 @@ export function editorPane(view: EditorView | undefined): Pane {
             min: 1.3,
             max: 2.2,
             step: 0.02,
-            initial: DEFAULTS.lineHeight,
-            get: () => modes.lineHeight,
-            set: (value) => modes.set('lineHeight', value, view),
+            ...mode('lineHeight', view),
           },
           {
             kind: 'slider',
@@ -47,9 +46,7 @@ export function editorPane(view: EditorView | undefined): Pane {
             max: 70,
             step: 1,
             unit: 'rem',
-            initial: DEFAULTS.width,
-            get: () => modes.width,
-            set: (value) => modes.set('width', value, view),
+            ...mode('width', view),
           },
           {
             kind: 'switch',
@@ -57,18 +54,14 @@ export function editorPane(view: EditorView | undefined): Pane {
             label: 'Colour headings by level',
             hint: 'Gives each heading level its own colour in notes and the reading view; off, headings take the text colour.',
             words: ['heading', 'colour', 'color', 'level', 'title'],
-            initial: DEFAULTS.headingColours,
-            get: () => modes.headingColours,
-            set: (on) => modes.set('headingColours', on),
+            ...mode('headingColours'),
           },
           {
             kind: 'switch',
             key: 'editor.codeLineNumbers',
             label: 'Line numbers in code blocks',
             words: ['gutter', 'code'],
-            initial: DEFAULTS.lineNumbers,
-            get: () => modes.lineNumbers,
-            set: (on) => modes.set('lineNumbers', on, view),
+            ...mode('lineNumbers', view),
           },
         ],
       },
@@ -80,9 +73,7 @@ export function editorPane(view: EditorView | undefined): Pane {
             key: 'editor.closeBrackets',
             label: 'Close brackets and quotes',
             words: ['auto pair', 'autoclose'],
-            initial: DEFAULTS.closeBrackets,
-            get: () => modes.closeBrackets,
-            set: (on) => modes.set('closeBrackets', on, view),
+            ...mode('closeBrackets', view),
           },
         ],
       },
@@ -94,24 +85,15 @@ export function editorPane(view: EditorView | undefined): Pane {
             key: 'editor.newPages',
             label: 'New pages',
             words: formerNames('pages'),
-            options: [
-              { value: 'a4', label: 'A4' },
-              { value: 'letter', label: 'Letter' },
-              { value: 'long', label: 'Long page' },
-            ],
-            initial: DEFAULTS.pagesPaper,
-            get: () => modes.pagesPaper,
-            set: (value) => modes.set('pagesPaper', value),
+            options: labelled({ a4: 'A4', letter: 'Letter', long: 'Long page' }),
+            ...mode('pagesPaper'),
           },
           {
             kind: 'select',
             key: 'editor.penWidth',
             label: 'Pen width',
             words: ['zoom', 'thickness', 'stroke', 'line', 'draw'],
-            options: [
-              { value: 'page', label: 'Same on the page' },
-              { value: 'screen', label: 'Same on screen' },
-            ],
+            options: labelled({ page: 'Same on the page', screen: 'Same on screen' }),
             initial: 'page',
             get: () => penWidth.does,
             set: (value) => penWidth.set(value),
@@ -122,12 +104,7 @@ export function editorPane(view: EditorView | undefined): Pane {
             label: 'Pen button',
             words: ['stylus', 'surface', 's pen', 'barrel', 'side button', 'draw'],
             shown: () => platform() !== 'ios',
-            options: [
-              { value: 'erase', label: 'Eraser' },
-              { value: 'lasso', label: 'Lasso' },
-              { value: 'hand', label: 'Pan' },
-              { value: 'none', label: 'None' },
-            ],
+            options: labelled({ erase: 'Eraser', lasso: 'Lasso', hand: 'Pan', none: 'None' }),
             initial: 'erase',
             get: () => penButton.does,
             set: (value) => penButton.set(value),
@@ -138,10 +115,7 @@ export function editorPane(view: EditorView | undefined): Pane {
             label: 'Middle mouse button',
             words: ['wheel', 'click', 'draw', 'select'],
             shown: () => !isMobile,
-            options: [
-              { value: 'hand', label: 'Pan' },
-              { value: 'lasso', label: 'Lasso' },
-            ],
+            options: labelled({ hand: 'Pan', lasso: 'Lasso' }),
             initial: 'hand',
             get: () => middleButton.does,
             set: (value) => middleButton.set(value),
