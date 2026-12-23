@@ -3,7 +3,7 @@ import { type Device, NETWORKS } from './minutes'
 
 export interface Sensed extends Partial<Device> {
   idleMs: number | null
-  front: boolean | null
+  front: boolean
   app: string | null
   lid: boolean | null
   locked: boolean | null
@@ -25,7 +25,7 @@ export function sensedOf(value: unknown): Sensed | null {
   if (!isRecord(value)) return null
   return {
     idleMs: numberOr(value.idleMs),
-    front: flagOr(value.front),
+    front: value.front === true,
     app: appOf(value.app),
     lid: flagOr(value.lid),
     locked: flagOr(value.locked),
