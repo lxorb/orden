@@ -71,7 +71,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
       )
     }
     if (command !== 'chat_store_write') return Promise.resolve()
-    if (world.full && asked.changes?.some((one) => one.t === 'queue')) return Promise.reject(new Error('disk full'))
+    if (world.full) return Promise.reject(new Error('disk full'))
     world.files.set(asked.account, file)
     for (const { t, ...change } of asked.changes ?? []) {
       const id = String(change.id)
@@ -229,6 +229,17 @@ describe('words and the draft they were written in change places in one write (l
     await expect(chats.edit(CHAT, 'm1', 'Rewritten', 'kim')).rejects.toThrow('disk full')
     expect([chats.drafts.of(CHAT), chats.drafts.of(edited)]).toEqual(['Dear all', 'Rewritten'])
     expect(onDisk()).toEqual([[], { [CHAT]: 'Dear all', [edited]: 'Rewritten' }])
+  })
+  test('so words the store refused once are written before leaving, with nothing typed since', async () => {
+    await signedIn('kim')
+    chats.drafts.keep(CHAT, 'Dear all')
+    world.full = true
+    writeOwed()
+    world.full = false
+    await vi.waitFor(() => {
+      writeOwed()
+      expect(onDisk()).toEqual([[], { [CHAT]: 'Dear all' }])
+    })
   })
 })
 test('nothing done on a page of one account enters the outbox of another (lxorb/orden-issues#2512)', async () => {

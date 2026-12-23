@@ -60,6 +60,7 @@ export class Drafts {
     })
     await this.cache.write(changes).catch((error: unknown) => {
       for (const key of keys) this.unsaved.add(key)
+      this.saveSoon()
       log('warn', `chats: a draft could not be kept: ${String(error)}`)
     })
   }
