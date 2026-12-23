@@ -1,6 +1,6 @@
 import { type Canvas, type CanvasNode, emptyCanvas } from '@orden/markdown/canvas'
 import { describe, expect, test } from 'vitest'
-import { divergePlane } from './plane-diverge'
+import { divergePlane, mergedPlane } from './plane-diverge'
 
 const LOCAL_NEWER = { local: 2, remote: 1 }
 const REMOTE_NEWER = { local: 1, remote: 2 }
@@ -83,21 +83,62 @@ describe('divergePlane', () => {
     expect(divergePlane(base, plane(), nudged, LOCAL_NEWER).resolution?.nodes).toEqual([])
     expect(divergePlane(base, plane(), nudged, REMOTE_NEWER).resolution?.nodes).toHaveLength(1)
   })
-  test('a card deleted on one side and untouched on the other is gone', () => {
-    const base = plane(card('a', 'Old'), card('b', 'Stays'))
-    const result = divergePlane(base, plane(card('b', 'Stays')), base, REMOTE_NEWER)
-    expect(result.verdict).toBe('clean')
-    expect(result.resolution?.nodes.map((node) => node.id)).toEqual(['b'])
+})
+type Step = (canvas: Canvas, side: string) => Canvas
+const onA =
+  (fields: (side: string) => object): Step =>
+  (canvas, side) => ({
+    ...canvas,
+    nodes: canvas.nodes.map((one) => (one.id === 'a' ? { ...one, ...fields(side) } : one)),
   })
-  test('cards added on both sides are all kept, and an edge to a card that went goes too', () => {
-    const base = plane(card('a', 'A'), card('b', 'B'))
-    const local: Canvas = {
-      ...plane(card('a', 'A'), card('b', 'B'), card('c', 'C')),
-      edges: [{ id: 'e', fromNode: 'a', toNode: 'b' }],
+const without =
+  (id: string): Step =>
+  (canvas) => ({
+    ...canvas,
+    nodes: canvas.nodes.filter((one) => one.id !== id),
+    edges: canvas.edges.filter((one) => ![one.id, one.fromNode, one.toNode].includes(id)),
+  })
+const STEPS: Step[] = [
+  (canvas) => canvas,
+  onA((side) => ({ x: side === 'left' ? 5 : 7 })),
+  onA((side) => ({ text: `Idea ${side}` })),
+  without('a'),
+  without('b'),
+  without('e'),
+  (canvas, side) => ({ ...canvas, nodes: [...canvas.nodes, card(`${side}-card`, side)] }),
+  (canvas, side) =>
+    ['a', 'b'].every((id) => canvas.nodes.some((one) => one.id === id))
+      ? { ...canvas, edges: [...canvas.edges, { id: `${side}-edge`, fromNode: 'b', toNode: 'a' }] }
+      : canvas,
+]
+test('of any two edits on each side mergedPlane keeps every new card, word and edge that still has its ends, and once', () => {
+  const base: Canvas = {
+    ...plane(card('a', 'Idea'), card('b', 'Old')),
+    edges: [{ id: 'e', fromNode: 'a', toNode: 'b' }],
+  }
+  const edited = (side: string) => STEPS.flatMap((one) => STEPS.map((then) => then(one(base, side), side)))
+  const ids = (canvas: Canvas) => [...canvas.nodes, ...canvas.edges].map((one) => one.id).sort()
+  for (const local of edited('left')) {
+    for (const remote of edited('right')) {
+      const merged = mergedPlane(base, local, remote)
+      const [mine, theirs, there] = [ids(local), ids(remote), ids(merged)]
+      const nodes = merged.nodes.map((one) => one.id)
+      const ends = new Map([...local.edges, ...remote.edges].map((one) => [one.id, [one.fromNode, one.toNode]]))
+      const stands = (id: string) => (ends.get(id) ?? []).every((end) => nodes.includes(end))
+      expect(there).toEqual([...new Set(there)])
+      expect(ids(mergedPlane(base, remote, local))).toEqual(there)
+      expect(mergedPlane(local, local, merged)).toEqual(merged)
+      for (const id of new Set([...mine, ...theirs])) {
+        const kept = mine.includes(id) && theirs.includes(id)
+        if ((kept || !ids(base).includes(id)) && stands(id)) expect(there).toContain(id)
+        if (there.includes(id)) expect(stands(id)).toBe(true)
+      }
+      for (const [canvas, word] of [
+        [local, 'left'],
+        [remote, 'right'],
+      ] as const) {
+        if (textOf(canvas, 'a')?.includes(word)) expect(textOf(merged, 'a')?.split(word)).toHaveLength(2)
+      }
     }
-    const remote = plane(card('a', 'A'), card('d', 'D'))
-    const result = divergePlane(base, local, remote, LOCAL_NEWER)
-    expect(result.resolution?.nodes.map((node) => node.id).sort()).toEqual(['a', 'c', 'd'])
-    expect(result.resolution?.edges).toEqual([])
-  })
+  }
 })
