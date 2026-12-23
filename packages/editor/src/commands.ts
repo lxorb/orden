@@ -865,7 +865,7 @@ function opensListUnderWords(state: EditorState, line: Line, at: number): boolea
   const item = enclosingNamed(syntaxTree(state).resolveInner(at, -1), 'ListItem')
   return item !== null && item.from >= line.from && item.prevSibling === null
 }
-function foldAfterCaret(state: EditorState): { from: number; to: number } | null {
+export function foldAfterCaret(state: EditorState): { from: number; to: number } | null {
   const head = loneCaret(state)?.head
   if (head === undefined || head !== state.doc.lineAt(head).to) return null
   let found: { from: number; to: number } | null = null

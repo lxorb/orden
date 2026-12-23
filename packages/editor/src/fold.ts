@@ -1,9 +1,28 @@
-import { codeFolding, ensureSyntaxTree, foldable, foldedRanges, foldEffect, syntaxTree } from '@codemirror/language'
-import type { EditorState, Extension, Line, StateCommand, TransactionSpec } from '@codemirror/state'
-import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import {
+  codeFolding,
+  ensureSyntaxTree,
+  foldable,
+  foldedRanges,
+  foldEffect,
+  syntaxTree,
+  unfoldEffect,
+} from '@codemirror/language'
+import {
+  EditorSelection,
+  EditorState,
+  type Extension,
+  type Line,
+  Prec,
+  type StateCommand,
+  type Transaction,
+  type TransactionSpec,
+} from '@codemirror/state'
+import { Decoration, type DecorationSet, EditorView, keymap, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { calloutHead } from '@orden/markdown/callouts'
 import { CHEVRON } from '@orden/markdown/icons'
 import { isHeading } from '@orden/markdown/lead'
+import { foldAfterCaret } from './commands'
+import { isExternal } from './external'
 import {
   foldMovement,
   type FoldRange,
@@ -300,4 +319,53 @@ function build(view: EditorView): DecorationSet {
   }
   return Decoration.set(marks, true)
 }
-export const folding = (): Extension => [codeFolding({ placeholderDOM: placeholder }), hinges, foldMovement()]
+function shutAfter({ startState, effects }: Transaction): FoldRange[] {
+  const open = effects.flatMap((effect) => (effect.is(unfoldEffect) ? [effect.value] : []))
+  const shut = effects.flatMap((effect) => (effect.is(foldEffect) ? [effect.value] : []))
+  foldedRanges(startState).between(0, startState.doc.length, (from, to) => {
+    if (!open.some((one) => one.from === from && one.to === to)) shut.push({ from, to })
+  })
+  return shut
+}
+const caretInSight = [
+  EditorState.transactionFilter.of((made) => {
+    if (made.docChanged || !(made.selection || made.effects.some((effect) => effect.is(foldEffect)))) return made
+    const shut = shutAfter(made)
+    const { ranges, mainIndex } = made.newSelection
+    const seen = ranges.map((range) => {
+      const { head } = range
+      const from = shut.reduce((least, one) => (one.to === head ? Math.min(least, one.from) : least), head)
+      return !range.empty || from === head ? range : EditorSelection.cursor(from)
+    })
+    if (seen.every((range, at) => range === ranges[at])) return made
+    return [made, { selection: EditorSelection.create(seen, mainIndex) }]
+  }),
+  EditorState.transactionExtender.of((made) => {
+    if (!made.docChanged || isExternal(made)) return null
+    const { head } = made.newSelection.main
+    const effects = shutAfter(made)
+      .map(({ from, to }) => ({ from: made.changes.mapPos(from, 1), to: made.changes.mapPos(to, -1) }))
+      .filter(({ from, to }) => from < to && to === head)
+      .map((range) => unfoldEffect.of(range))
+    return effects.length ? { effects } : null
+  }),
+  keymap.of([
+    {
+      key: 'Ctrl-ArrowRight',
+      mac: 'Alt-ArrowRight',
+      run: (view) => {
+        const fold = foldAfterCaret(view.state)
+        if (!fold) return false
+        const anchor = fold.to < view.state.doc.length ? fold.to + 1 : fold.from
+        view.dispatch({ selection: { anchor }, scrollIntoView: true, userEvent: 'select' })
+        return true
+      },
+    },
+  ]),
+]
+export const folding = (): Extension => [
+  codeFolding({ placeholderDOM: placeholder }),
+  Prec.high(caretInSight),
+  hinges,
+  foldMovement(),
+]

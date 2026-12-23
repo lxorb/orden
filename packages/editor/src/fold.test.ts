@@ -4,7 +4,7 @@ import type { EditorView } from '@codemirror/view'
 import '@orden/markdown/eager'
 import { describe, expect, test } from 'vitest'
 import { GROWS_AT_MOST, measuredGrowth, spent } from '../../../scripts/growth'
-import { noteState, noteView, shown } from '../test/notes'
+import { noteState, noteView, press, shown, typed } from '../test/notes'
 import {
   foldAtCaret,
   foldHeadings,
@@ -17,6 +17,7 @@ import {
   withFolds,
 } from './fold'
 import { moveLineOver } from './list-keys'
+import { undoEdit } from './shared'
 
 const CHAPTER = '# One\n\nfirst\n\n## Under one\n\nnested\n\n# Two\n\nsecond\n'
 const INDENTED = '# Notes\n\nPlain.\n\n  an indented block\n  a second line\n  a third\n\nAfter.\n'
@@ -206,6 +207,31 @@ describe('a folded block', () => {
     view.dispatch({ selection: { anchor: view.state.doc.length } })
     await expect.poll(() => view.contentDOM.querySelectorAll(drawn).length).toBe(1)
     expect(view.dom.querySelectorAll('.orden-folded')).toHaveLength(1)
+  })
+  test.each<[string, string, string, FoldLines[]]>([
+    ['# Plan‸\nhidden\n\n# Later', 'ends', '# Planx‸\nhidden\n\n# Later', [[1, 2]]],
+    ['# Plan‸\nhidden\n\n# Later', 'pressed', '# Planx‸\nhidden\n\n# Later', [[1, 2]]],
+    ['# Plan‸\nhidden\n\n# Later', 'steps on', '# Plan\nhidden\nx‸\n# Later', [[1, 2]]],
+    ['# Plan‸\nhidden', 'steps on', '# Planx‸\nhidden', [[1, 2]]],
+    ['# Plan\nhidden‸\n# Later', 'folds', '# Planx‸\nhidden\n# Later', [[1, 2]]],
+  ])('%j writes what is typed in sight when the caret %s at its end', (marked, how, wanted, folds) => {
+    const view = foldedAt(marked)
+    const [, last] = foldLines(view.state)[0]!
+    if (how === 'ends') view.dispatch({ selection: { anchor: 0 } })
+    if (how === 'steps on') press(view, 'ArrowRight', { ctrlKey: true })
+    else if (how !== 'folds')
+      view.dispatch({ selection: { anchor: view.state.doc.line(last).to }, userEvent: 'select' })
+    typed(view, 'x')
+    expect(shown(view.state)).toBe(wanted)
+    expect(foldLines(view.state)).toEqual(folds)
+  })
+  test('opens when undo puts the caret at its hidden end', () => {
+    const view = noteView('# Plan\nhidden‸\n# Later')
+    typed(view, ' words')
+    foldAtCaret(view)
+    undoEdit(view)
+    expect(shown(view.state)).toBe('# Plan\nhidden‸\n# Later')
+    expect(foldLines(view.state)).toEqual([])
   })
   test('shuts where its words now are, when the note changes while it is shutting', async () => {
     const view = noteView('intro\n\n# A‸\nwords\n\n# B\nend')
