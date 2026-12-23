@@ -149,6 +149,17 @@ function schemeOf(target: string): string {
   return /^([a-z][a-z\d+.-]*):/i.exec(target)?.[1]?.toLowerCase() ?? ''
 }
 export const foldName = (name: string): string => name.normalize('NFC').toLowerCase()
+export const endsAs = (path: string, written: string): boolean => `/${path}`.endsWith(`/${written.replace(/^\//, '')}`)
+export function asSpelled<T extends { path: string }>(found: T, twins: readonly T[] | undefined, written: string): T {
+  if (!twins || twins.length < 2) return found
+  const plain = (path: string) =>
+    path
+      .trim()
+      .replace(/\\/g, '/')
+      .replace(/\.(md|markdown|mdown|mkd|url|webloc)$/i, '')
+  const said = (one: T) => endsAs(plain(one.path), plain(written))
+  return said(found) ? found : (twins.find(said) ?? found)
+}
 export const isNoteTarget = (target: string): boolean => schemeOf(target) === ''
 export const PDF_SIDECAR = '.highlights.json'
 const ending = (pattern: RegExp) => (target: string) => pattern.test(target.trim())

@@ -1,4 +1,4 @@
-import { foldName } from '@orden/markdown/links'
+import { asSpelled, foldName } from '@orden/markdown/links'
 import type { Context, Row, Value } from './types'
 
 export type LinkContext = Required<Pick<Context, 'resolve' | 'row' | 'backlinks'>>
@@ -8,7 +8,7 @@ interface Held {
 }
 interface Lookups {
   byPath: Map<string, Row>
-  folded: Map<string, Row>
+  folded: Map<string, Row[]>
   byName: Map<string, Held[]>
   byAlias: Map<string, Held[]>
   shallowest: Map<string, Row | null>
@@ -57,7 +57,11 @@ function nearestOf(found: readonly Held[], here: string): Row | undefined {
 function reached(look: Lookups, target: string, from: Row): Row | undefined {
   const written = (target.split('#')[0] ?? target).trim().replace(/\\/g, '/')
   if (!written) return undefined
-  const exact = (path: string) => look.folded.get(keyOf(from.root, comparable(path)))
+  const twins = (path: string) => look.folded.get(keyOf(from.root, comparable(path)))
+  const exact = (path: string) => {
+    const [first] = twins(path) ?? []
+    return first && asSpelled(first, twins(path), path)
+  }
   const here = folderOf(from.path)
   if (/^\.\.?\//.test(written)) return exact(within(here, written))
   if (written.startsWith('/')) return exact(within('', written))
@@ -69,7 +73,7 @@ function reached(look: Lookups, target: string, from: Row): Row | undefined {
   const name = lastOf(wanted)
   const matches = (folded: string) => folded === wanted || folded.endsWith(`/${wanted}`)
   const beside = exact(here ? `${here}/${name}` : name)
-  if (beside && matches(comparable(beside.path))) return beside
+  if (beside && matches(comparable(beside.path))) return asSpelled(beside, twins(beside.path), written)
   const cached = keyOf(from.root, wanted)
   let best = look.shallowest.get(cached)
   if (best === undefined) {
@@ -80,7 +84,7 @@ function reached(look: Lookups, target: string, from: Row): Row | undefined {
     best = found?.row ?? null
     look.shallowest.set(cached, best)
   }
-  if (best) return best
+  if (best) return asSpelled(best, twins(best.path), written)
   return nearestOf(look.byAlias.get(cached) ?? [], here)
 }
 function lookups(rows: readonly Row[]): Lookups {
@@ -96,7 +100,7 @@ function lookups(rows: readonly Row[]): Lookups {
     if (row.kind !== 'note') continue
     const folded = comparable(row.path)
     look.byPath.set(keyOf(row.root, row.path), row)
-    if (!look.folded.has(keyOf(row.root, folded))) look.folded.set(keyOf(row.root, folded), row)
+    gathered(look.folded, keyOf(row.root, folded), row)
     gathered(look.byName, keyOf(row.root, lastOf(folded)), { row, folded })
     for (const alias of aliasesOf(row)) {
       gathered(look.byAlias, keyOf(row.root, comparable(alias)), { row, folded })

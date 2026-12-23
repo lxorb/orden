@@ -1,8 +1,10 @@
 import { type EditorState, type Extension, Facet, StateEffect, StateField } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import {
+  asSpelled,
   decodeFragment,
   decodeTarget,
+  endsAs,
   foldName,
   isTabFile,
   type LinkKind,
@@ -176,7 +178,10 @@ export function resolveNote(index: NoteIndex, target: string): NoteRef | null {
   if (!wanted) return null
   const lookup = lookupOf(index.notes)
   const found = (anchored ? lookup.paths : lookup.ends).get(wanted)
-  if (found) return nearest(found, index.path)
+  if (found) {
+    const best = nearest(found, index.path)
+    return best && asSpelled(best, lookup.paths.get(comparable(best.path)), target)
+  }
   if (anchored) return null
   const named = lookup.aliases.get(wanted)
   return named ? nearest(named, index.path) : null
@@ -237,10 +242,14 @@ function fileAt(index: NoteIndex, target: string): string | null {
     return held === wanted || (!anchored && held.endsWith(`/${wanted}`))
   })
   const beside = (path: string) => (folderOf(path) === here ? 0 : 1)
+  const respelled = (path: string) => (endsAs(path, target) ? 0 : 1)
   return (
     [...found].sort(
       (one, other) =>
-        beside(one) - beside(other) || one.split('/').length - other.split('/').length || (one < other ? -1 : 1),
+        beside(one) - beside(other) ||
+        one.split('/').length - other.split('/').length ||
+        respelled(one) - respelled(other) ||
+        (one < other ? -1 : 1),
     )[0] ?? null
   )
 }
