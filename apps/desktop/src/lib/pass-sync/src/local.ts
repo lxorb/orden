@@ -109,12 +109,7 @@ function read<T>(name: StoreName, ask: (store: IDBObjectStore) => IDBRequest<T>)
 }
 function together(names: StoreName[], run: (store: (name: StoreName) => IDBObjectStore) => void): Promise<void> {
   return within(database, names, 'readwrite', (tx) => {
-    try {
-      run((name) => tx.objectStore(name))
-    } catch (error) {
-      tx.abort()
-      throw error
-    }
+    run((name) => tx.objectStore(name))
     return { result: undefined }
   })
 }
