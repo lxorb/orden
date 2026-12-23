@@ -154,7 +154,7 @@ function additions(kit: Kit, columns: readonly string[]): MenuEntry[] {
     .map((one) => ({
       label: propertyName(one, displayName(base, one)),
       icon: columnIcon(base, one, live.rows),
-      run: () => kit.change((b, at) => showColumn(b, at, live.rows, one)),
+      run: () => kit.change(showColumn, live.rows, one),
     }))
   if (kinds !== 'notes') return others
   const shown = live.answer?.groups.flatMap((group) => group.rows) ?? []
@@ -162,7 +162,9 @@ function additions(kit: Kit, columns: readonly string[]): MenuEntry[] {
     label: `← ${offer.name}`,
     icon: Link,
     run: () =>
-      kit.change((b, at) => putFormula(b, at, live.rows, undefined, offer.name, reverseFormula(offer.property)).base),
+      void kit.changed(
+        (b, at) => putFormula(b, at, live.rows, undefined, offer.name, reverseFormula(offer.property)).base,
+      ),
   }))
   const ids = base.orden.id
     ? []
@@ -181,7 +183,7 @@ function additions(kit: Kit, columns: readonly string[]): MenuEntry[] {
             void asOneUndo([
               () =>
                 kit.changed((b, at) =>
-                  showColumn(setBaseOrden(b, 'id', { property, prefix: '' }), at, rows, `note.${property}`),
+                  showColumn(setBaseOrden(b, { id: { property, prefix: '' } }), at, rows, `note.${property}`),
                 ),
               () => writeEach(notes),
             ])
@@ -225,12 +227,12 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
     {
       label: 'Ascending',
       icon: ArrowUpNarrowWide,
-      run: () => kit.change((b, i) => setSort(b, i, () => [{ property: column, direction: 'ASC' }])),
+      run: () => kit.change(setSort, () => [{ property: column, direction: 'ASC' }]),
     },
     {
       label: 'Descending',
       icon: ArrowDownWideNarrow,
-      run: () => kit.change((b, i) => setSort(b, i, () => [{ property: column, direction: 'DESC' }])),
+      run: () => kit.change(setSort, () => [{ property: column, direction: 'DESC' }]),
     },
     DIVIDER,
     grouped(event, 'Summary', Calculator, () =>
@@ -239,13 +241,13 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
           label: 'None',
           icon: CircleOff,
           checked: !held(view?.summaries, column),
-          run: () => kit.change((b, i) => setSummary(b, i, column, null)),
+          run: () => kit.change(setSummary, column, null),
         },
         ...DEFAULT_SUMMARIES.map((name) => ({
           label: summaryName(name),
           icon: Sigma,
           checked: view?.summaries[column] === name,
-          run: () => kit.change((b, i) => setSummary(b, i, column, name)),
+          run: () => kit.change(setSummary, column, name),
         })),
       ]),
     ),
@@ -260,7 +262,7 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
             run: () => {
               if (!optionsAt(base, column).length && base.orden.id?.property !== bare(column)) {
                 const options = optionsFor(valuesOf(live.rows, column))
-                kit.change((b) => setOptions(b, column, (now) => (now.length ? now : options)))
+                kit.changeBase(setOptions, column, (now) => (now.length ? now : options))
               }
               live.panel = { kind: 'options', column }
             },
@@ -275,13 +277,13 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
                 label: 'None',
                 icon: CircleOff,
                 checked: format === undefined,
-                run: () => kit.change((b) => setProperty(b, keyOf(column), { format: undefined })),
+                run: () => kit.changeBase(setProperty, keyOf(column), { format: undefined }),
               },
               ...FORMATS.map((one) => ({
                 label: formatName(one),
                 icon: formatIcon(one),
                 checked: format === one,
-                run: () => kit.change((b) => setProperty(b, keyOf(column), { format: one })),
+                run: () => kit.changeBase(setProperty, keyOf(column), { format: one }),
               })),
             ]),
           ),
@@ -310,11 +312,11 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
             icon: Asterisk,
             checked: view.orden.required?.includes(bare(column)) === true,
             run: () =>
-              kit.change((b, i) => {
+              void kit.changed((b, i) => {
                 const was = b.views[i]?.orden.required ?? []
                 const key = bare(column)
                 const next = was.includes(key) ? was.filter((one) => one !== key) : [...was, key]
-                return setViewOrden(b, i, 'required', next.length ? next : undefined)
+                return setViewOrden(b, i, { required: next.length ? next : undefined })
               }),
           },
         ]
@@ -325,14 +327,14 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
             ? {
                 label: 'Unfreeze',
                 icon: CirclePlay,
-                run: () => kit.change((b, i) => setViewOrden(b, i, 'freeze', undefined)),
+                run: () => kit.change(setViewOrden, { freeze: undefined }),
               }
             : {
                 label: 'Freeze up to here',
                 icon: Snowflake,
                 run: () =>
-                  kit.change((b, i) =>
-                    setViewOrden(b, i, 'freeze', columnsOf(b, i, live.rows).indexOf(column) + 1 || undefined),
+                  void kit.changed((b, i) =>
+                    setViewOrden(b, i, { freeze: columnsOf(b, i, live.rows).indexOf(column) + 1 || undefined }),
                   ),
               },
         ]
@@ -343,7 +345,7 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
       label: 'Hide',
       icon: EyeOff,
       disabled: columns.length < 2,
-      run: () => kit.change((b, i) => hideColumn(b, i, live.rows, column)),
+      run: () => kit.change(hideColumn, live.rows, column),
     },
   ]
 }

@@ -133,9 +133,14 @@
     copy: {
       label: 'Duplicate view',
       icon: CopyPlus,
-      run: () => kit.change(addView, { at: place(), show: place() + 1 }),
+      run: () => void kit.changed(addView, { at: place(), show: place() + 1 }),
     },
-    remove: { label: 'Delete view', icon: Trash2, danger: true, run: () => kit.change(removeView, { at: place() }) },
+    remove: {
+      label: 'Delete view',
+      icon: Trash2,
+      danger: true,
+      run: () => void kit.changed(removeView, { at: place() }),
+    },
   })
   function viewRows(base: Base): MenuEntry[] {
     const views = base.views
@@ -156,9 +161,7 @@
           ]
         : []),
       ...(kit.writable && (kit.spec.builtin === undefined || views.length > 1) ? [acts.rename] : []),
-      ...(kit.writable
-        ? [{ label: 'New view', icon: Plus, run: () => kit.change((one, at) => addView(one, at, 'table')) }, acts.copy]
-        : []),
+      ...(kit.writable ? [{ label: 'New view', icon: Plus, run: () => kit.change(addView, 'table') }, acts.copy] : []),
       ...(kit.writable && views.length > 1 ? [acts.remove] : []),
       ...(kit.file === null && copiesToBase()
         ? [
@@ -192,8 +195,7 @@
                   label: one.label,
                   icon: one.icon,
                   checked: (view?.orden.lines ?? 1) === one.lines,
-                  run: () =>
-                    kit.change((b, at) => setViewOrden(b, at, 'lines', one.lines === 1 ? undefined : one.lines)),
+                  run: () => kit.change(setViewOrden, { lines: one.lines === 1 ? undefined : one.lines }),
                 })),
               ),
             ),
@@ -213,7 +215,7 @@
         ? [
             grouped(event, 'Default template', LayoutTemplate, () =>
               templateRows(view?.orden.template ?? base.orden.template, (link) =>
-                kit.change((b, at) => setViewOrden(b, at, 'template', link ?? undefined)),
+                kit.change(setViewOrden, { template: link ?? undefined }),
               ),
             ),
           ]
@@ -224,14 +226,15 @@
       {
         label: viewLocked ? 'Unlock view' : 'Lock view',
         icon: viewLocked ? LockOpen : Lock,
-        run: () => kit.change((b, at) => setViewOrden(b, at, 'locked', viewLocked ? undefined : true), UNLOCKING),
+        run: () =>
+          void kit.changed((b, at) => setViewOrden(b, at, { locked: viewLocked ? undefined : true }), UNLOCKING),
       },
       ...(kit.file !== null
         ? [
             {
               label: baseLocked ? 'Unlock base' : 'Lock base',
               icon: baseLocked ? LockOpen : Lock,
-              run: () => kit.change((b) => setBaseOrden(b, 'locked', baseLocked ? undefined : true), UNLOCKING),
+              run: () => void kit.changed((b) => setBaseOrden(b, { locked: baseLocked ? undefined : true }), UNLOCKING),
             },
           ]
         : []),
@@ -253,7 +256,7 @@
         label: layoutName(one),
         icon: LAYOUT_ICONS[one],
         run: () =>
-          kit.change(
+          void kit.changed(
             (b, at) => {
               const rows = b.views[at]?.orden.rows
               const fresh = blankView('table', freeViewName(b, layoutName(one)))
@@ -334,7 +337,7 @@
     ondone={(words: string | null) => {
       const at = renaming?.() ?? -1
       renaming = null
-      if (words !== null) kit.change((b, here) => renameView(b, here, words), { at })
+      if (words !== null) void kit.changed((b, here) => renameView(b, here, words), { at })
     }}
   />
 {/snippet}
@@ -349,7 +352,10 @@
         title="Unlock view"
         aria-label="Unlock view"
         onclick={() =>
-          kit.change((b, at) => setBaseOrden(setViewOrden(b, at, 'locked', undefined), 'locked', undefined), UNLOCKING)}
+          void kit.changed(
+            (b, at) => setBaseOrden(setViewOrden(b, at, { locked: undefined }), { locked: undefined }),
+            UNLOCKING,
+          )}
       >
         <svg viewBox="0 0 24 24" class="lock">
           {#each LOCK_MARK as [tag, attrs], index (index)}<svelte:element this={tag} {...attrs} />{/each}

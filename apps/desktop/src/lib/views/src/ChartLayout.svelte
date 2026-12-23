@@ -41,7 +41,7 @@
     if (!one) return ''
     return one.day ? dayWords(one.day, live.today) : localNumber(Math.round(one.value * 100) / 100)
   }
-  const set = (key: string, value: unknown) => kit.change((base, at) => setOrdenOption(base, at, key, value))
+  const set = (key: string, value: unknown) => kit.change(setOrdenOption, key, value)
   const numeric = $derived(live.base ? knownProperties(live.base, view?.orden.rows ?? 'notes', live.rows) : [])
   const W = 640
   const H = 260

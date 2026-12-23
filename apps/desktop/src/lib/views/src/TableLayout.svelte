@@ -111,12 +111,10 @@
     if (at?.line.id === line.id && at.column === column) at = { ...at, edits: false }
   }
   function sortBy(column: string) {
-    kit.change((base, index) =>
-      setSort(base, index, ([first]) => {
-        if (first?.property !== column) return [{ property: column, direction: 'ASC' }]
-        return first.direction === 'ASC' ? [{ property: column, direction: 'DESC' }] : []
-      }),
-    )
+    kit.change(setSort, ([first]) => {
+      if (first?.property !== column) return [{ property: column, direction: 'ASC' }]
+      return first.direction === 'ASC' ? [{ property: column, direction: 'DESC' }] : []
+    })
   }
   function headMenu(event: MouseEvent, column: string) {
     const base = live.base
@@ -144,7 +142,7 @@
         return
       }
       const width = Math.max(60, Math.round(was + one.clientX - start))
-      if (width !== was) kit.change((b, i) => setColumnSize(b, i, column, width))
+      if (width !== was) kit.change(setColumnSize, column, width)
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
@@ -173,7 +171,7 @@
       if (beside === undefined || beside === column) return
       const after = target > columns.indexOf(column)
       const rows = live.rows
-      kit.change((b, i) => setColumns(b, i, rows, (now) => placed(now, column, beside, after)))
+      kit.change(setColumns, rows, (now) => placed(now, column, beside, after))
       window.addEventListener('click', (click) => click.stopPropagation(), {
         capture: true,
         once: true,

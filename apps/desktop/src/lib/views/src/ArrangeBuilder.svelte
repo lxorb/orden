@@ -25,7 +25,7 @@
   const sorts = $derived(view?.sort ?? [])
   function change(at: number, next: Sort | null) {
     const shown = sorts
-    kit.change((base, index) => setSort(base, index, (now) => edited(now, shown, at, next)))
+    kit.change(setSort, (now) => edited(now, shown, at, next))
   }
 </script>
 
@@ -59,10 +59,7 @@
   <button
     type="button"
     class="orden-row is-short adder"
-    onclick={() =>
-      kit.change((base, index) =>
-        setSort(base, index, (now) => [...now, { property: properties[0] ?? 'file.name', direction: 'ASC' }]),
-      )}
+    onclick={() => kit.change(setSort, (now) => [...now, { property: properties[0] ?? 'file.name', direction: 'ASC' }])}
   >
     <span class="orden-row-label">Add a sort</span>
   </button>
@@ -75,12 +72,10 @@
       value={group?.property ?? NONE}
       options={[{ value: NONE, label: 'None' }, ...options(group?.property)]}
       onchange={(property: string) =>
-        kit.change((base, index) =>
-          setGroup(base, index, property === NONE ? undefined : { property, direction: group?.direction ?? 'ASC' }),
-        )}
+        kit.change(setGroup, property === NONE ? undefined : { property, direction: group?.direction ?? 'ASC' })}
     />
     {#if group}
-      {@render arrow(group, (next) => kit.change((base, index) => setGroup(base, index, next)))}
+      {@render arrow(group, (next) => kit.change(setGroup, next))}
     {/if}
   </div>
   {#if group}
@@ -90,17 +85,12 @@
         value={sub?.property ?? NONE}
         options={[{ value: NONE, label: 'None' }, ...options(sub?.property)]}
         onchange={(property: string) =>
-          kit.change((base, index) =>
-            setViewOrden(
-              base,
-              index,
-              'subGroupBy',
-              property === NONE ? undefined : { property, direction: sub?.direction ?? 'ASC' },
-            ),
-          )}
+          kit.change(setViewOrden, {
+            subGroupBy: property === NONE ? undefined : { property, direction: sub?.direction ?? 'ASC' },
+          })}
       />
       {#if sub}
-        {@render arrow(sub, (next) => kit.change((base, index) => setViewOrden(base, index, 'subGroupBy', next)))}
+        {@render arrow(sub, (next) => kit.change(setViewOrden, { subGroupBy: next }))}
       {/if}
     </div>
   {/if}

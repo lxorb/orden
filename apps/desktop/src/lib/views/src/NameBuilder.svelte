@@ -17,7 +17,7 @@
   autofocus
   onchange={(event) => {
     const words = event.currentTarget.value
-    kit.change((one) => setDisplayName(one, column, words))
+    kit.changeBase(setDisplayName, column, words)
   }}
   onkeydown={(event) => {
     if (event.key === 'Enter') event.currentTarget.blur()

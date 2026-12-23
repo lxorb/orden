@@ -1,31 +1,21 @@
 <script lang="ts">
-  import { type Automation, readAutomations, withAutomations } from '@orden/bases'
+  import { type Automation, type Base, readAutomations, withAutomations } from '@orden/bases'
   import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
-  import { bare, knownProperties } from './columns'
+  import { noteKeys } from './columns'
   import { edited } from './edit'
   import type { Kit } from './kit'
 
   const { kit }: { kit: Kit } = $props()
   const live = $derived(kit.live)
   const automations = $derived(live.base ? readAutomations(live.base) : [])
-  const keys = $derived(
-    live.base
-      ? knownProperties(live.base, 'notes', live.rows)
-          .filter((one) => one.startsWith('note.'))
-          .map(bare)
-      : [],
-  )
+  const keys = $derived(noteKeys(live.base, live.rows))
   const ADDED = ''
-  function change(at: number, next: Automation | null) {
-    const shown = automations
-    kit.change((base) => withAutomations(base, edited(readAutomations(base), shown, at, next)))
-  }
-  function add() {
-    kit.change((base) =>
-      withAutomations(base, [...readAutomations(base), { when: { added: true }, set: {}, kept: {} }]),
-    )
-  }
+  const replaced = (base: Base, shown: readonly Automation[], at: number, next: Automation | null) =>
+    withAutomations(base, edited(readAutomations(base), shown, at, next))
+  const change = (at: number, next: Automation | null) => kit.changeBase(replaced, automations, at, next)
+  const added = (base: Base) =>
+    withAutomations(base, [...readAutomations(base), { when: { added: true }, set: {}, kept: {} }])
   function said(automation: Automation, key: 'move' | 'notify', words: string): Automation {
     const next = { ...automation }
     if (words.trim()) next[key] = words.trim()
@@ -156,7 +146,7 @@
   </div>
 {/each}
 
-<button type="button" class="orden-row is-short adder" onclick={add}>
+<button type="button" class="orden-row is-short adder" onclick={() => kit.changeBase(added)}>
   <span class="orden-row-label">Add</span>
 </button>
 

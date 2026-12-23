@@ -19,9 +19,9 @@
   const kinds = $derived(view?.orden.rows ?? 'notes')
   const properties = $derived(live.base ? knownProperties(live.base, kinds, live.rows) : [])
   function write(change: (now: ColourRule[]) => ColourRule[]) {
-    kit.change((base, at) => {
+    void kit.changed((base, at) => {
       const now = colourRules(base.views[at]?.orden.colour)
-      return now === null ? base : setViewOrden(base, at, 'colour', colourExpression(change(now)))
+      return now === null ? base : setViewOrden(base, at, { colour: colourExpression(change(now)) })
     })
   }
   function change(at: number, rule: ColourRule | null) {
@@ -43,7 +43,7 @@
       class="orden-glyph"
       title="Remove"
       aria-label="Remove"
-      onclick={() => kit.change((base, at) => setViewOrden(base, at, 'colour', undefined))}><Cross small /></button
+      onclick={() => kit.change(setViewOrden, { colour: undefined })}><Cross small /></button
     >
   </div>
 {:else}

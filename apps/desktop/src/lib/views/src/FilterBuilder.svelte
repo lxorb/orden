@@ -29,7 +29,7 @@
   const EXAMPLE = 'today & #work | overdue'
   function write(change: (now: FilterRows) => FilterRows) {
     const asked = holds
-    kit.change((base, at) => setFilter(base, at, filterOf(change(rowsOf(base.views[at]?.filters, asked)), asked)))
+    void kit.changed((base, at) => setFilter(base, at, filterOf(change(rowsOf(base.views[at]?.filters, asked)), asked)))
   }
   function changeRow(at: number, row: FilterRow | null) {
     const shown = rows.rows
@@ -45,7 +45,7 @@
     try {
       const [first] = fromTodoist(words, { lang: region(), today: live.today })
       if (first !== undefined) {
-        kit.change((base, at) => setFilter(base, at, first))
+        kit.change(setFilter, first)
         typed = ''
       }
     } catch {
@@ -77,7 +77,7 @@
     aria-pressed={view?.orden.showCompleted === true}
     onclick={() => {
       const next = view?.orden.showCompleted === true ? undefined : true
-      kit.change((base, at) => setViewOrden(base, at, 'showCompleted', next))
+      kit.change(setViewOrden, { showCompleted: next })
     }}>Show completed</button
   >
 {/if}

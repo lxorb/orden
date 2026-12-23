@@ -43,12 +43,11 @@
     { kind: 'both', label: 'Both' },
   ]
   function shows(property: string, on: boolean) {
-    const rows = live.rows
-    kit.change((one, at) => (on ? showColumn : hideColumn)(one, at, rows, property))
+    kit.change(on ? showColumn : hideColumn, live.rows, property)
   }
   function place(moving: string, target: string, after: boolean) {
     const rows = live.rows
-    kit.change((base, at) => setColumns(base, at, rows, (now) => placed(now, moving, target, after)))
+    kit.change(setColumns, rows, (now) => placed(now, moving, target, after))
   }
   const toggle = (on: boolean, run: () => void) => ({
     onclick: run,
@@ -89,10 +88,10 @@
 
   {#if board}
     {@render setting('Colour columns', view?.orden.colourColumns !== false, (on) =>
-      kit.change((one, at) => setViewOrden(one, at, 'colourColumns', on ? undefined : false)),
+      kit.change(setViewOrden, { colourColumns: on ? undefined : false }),
     )}
     {@render setting('Hide empty groups', view?.orden.hideEmpty === true, (on) =>
-      kit.change((one, at) => setViewOrden(one, at, 'hideEmpty', on ? true : undefined)),
+      kit.change(setViewOrden, { hideEmpty: on ? true : undefined }),
     )}
     <p class="orden-section">Card size</p>
     <div class="orden-segmented" role="radiogroup" aria-label="Card size" use:segmented>
@@ -103,7 +102,7 @@
           role="radio"
           aria-checked={on}
           class:on
-          onclick={() => kit.change((one, at) => setViewOrden(one, at, 'cardSize', size))}>{SIZES[size]}</button
+          onclick={() => kit.change(setViewOrden, { cardSize: size })}>{SIZES[size]}</button
         >
       {/each}
     </div>
@@ -118,8 +117,7 @@
           role="radio"
           aria-checked={kinds === one.kind}
           class:on={kinds === one.kind}
-          onclick={() =>
-            kit.change((base, at) => setViewOrden(base, at, 'rows', one.kind === 'notes' ? undefined : one.kind))}
+          onclick={() => kit.change(setViewOrden, { rows: one.kind === 'notes' ? undefined : one.kind })}
           >{one.label}</button
         >
       {/each}

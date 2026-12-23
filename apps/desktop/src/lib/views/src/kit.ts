@@ -1,4 +1,4 @@
-import { BUTTON, groupName, type Row, type Value } from '@orden/bases'
+import { type Base, BUTTON, groupName, type Row, type Value } from '@orden/bases'
 import type { RowChange } from '../../rows/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { rootedAt } from '../../platform/src/api'
@@ -28,7 +28,8 @@ export interface Kit {
   press(row: Row, column: string): void
   drop(row: Row, key: Value, property?: string, from?: Taken): void
   add(group?: Place, template?: string | null): void
-  change(edit: BaseEdit, how?: Changing): void
+  change<Args extends unknown[]>(edit: (base: Base, at: number, ...args: Args) => Base, ...args: Args): void
+  changeBase<Args extends unknown[]>(edit: (base: Base, ...args: Args) => Base, ...args: Args): void
   changed(edit: BaseEdit, how?: Changing): Promise<boolean>
 }
 interface Changing {
@@ -103,8 +104,11 @@ export function kitFor(live: LiveView, spec: ViewSpec, file: string | null, comp
       const properties = valuesAt(base, live.rows, group ? [group] : [])
       void addNote(base, live.at, kit.home, { properties, ...(template === undefined ? {} : { template }) })
     },
-    change(edit, how) {
-      void kit.changed(edit, how)
+    change(edit, ...args) {
+      void kit.changed((base, at) => edit(base, at, ...args))
+    },
+    changeBase(edit, ...args) {
+      void kit.changed((base) => edit(base, ...args))
     },
     async changed(edit, { at = live.at, show, unlocking = false } = {}) {
       if (!kit.writable || at < 0) return false

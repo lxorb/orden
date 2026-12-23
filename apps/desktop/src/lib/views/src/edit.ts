@@ -162,17 +162,12 @@ export const setColumnSize = (base: Base, at: number, column: string, width: num
     const sizes = was && typeof was === 'object' && !Array.isArray(was) ? was : {}
     return { ...view, options: { ...view.options, columnSize: { ...sizes, [column]: width } } }
   })
-export const setViewOrden = <K extends Exclude<keyof OrdenView, 'kept'>>(
-  base: Base,
-  at: number,
-  key: K,
-  value: OrdenView[K] | undefined,
-): Base => withView(base, at, (view) => withOrden(view, { [key]: value }))
-export const setBaseOrden = <K extends 'template' | 'id' | 'locked'>(
-  base: Base,
-  key: K,
-  value: OrdenBase[K] | undefined,
-): Base => ({ ...base, orden: having(base.orden, { [key]: value }) })
+export const setViewOrden = (base: Base, at: number, change: Changes<Omit<OrdenView, 'kept'>>): Base =>
+  withView(base, at, (view) => withOrden(view, change))
+export const setBaseOrden = (base: Base, change: Changes<Pick<OrdenBase, 'template' | 'id' | 'locked'>>): Base => ({
+  ...base,
+  orden: having<OrdenBase>(base.orden, change),
+})
 export const setFormula = (base: Base, name: string, source: string | null): Base => ({
   ...base,
   formulas: having(base.formulas, { [name]: source ?? undefined }),
@@ -286,7 +281,7 @@ export function placeColumn(
   target: string,
   after: boolean,
 ): Base {
-  return moving === target ? base : setViewOrden(base, at, 'groups', placed(names, moving, target, after))
+  return moving === target ? base : setViewOrden(base, at, { groups: placed(names, moving, target, after) })
 }
 export const prunedOrder = (base: Base, at: number, group: string, alive: (id: string) => boolean) =>
   withView(base, at, (view) => {

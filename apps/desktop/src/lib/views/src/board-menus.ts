@@ -47,7 +47,7 @@ export function renameOption(kit: Kit, property: string, from: string, to: strin
   return true
 }
 const toneOption = (kit: Kit, property: string, value: string, tone: string | undefined) =>
-  kit.change((base) => setOption(base, property, value, { tone }))
+  kit.changeBase(setOption, property, value, { tone })
 function mergeInto(kit: Kit, property: string, from: string, to: string) {
   const base = kit.live.base
   if (!base || from === to) return
@@ -108,7 +108,7 @@ export function columnEntries(ask: ColumnAsk): MenuEntry[] {
       : []),
     ...(unlisted && valued
       ? [
-          { label: 'Add as option', icon: Plus, run: () => kit.change((one) => addOption(one, property, name)) },
+          { label: 'Add as option', icon: Plus, run: () => kit.changeBase(addOption, property, name) },
           ...(options.length
             ? [
                 grouped(event, 'Merge into', Merge, () =>
@@ -127,7 +127,7 @@ export function columnEntries(ask: ColumnAsk): MenuEntry[] {
     {
       label: 'Hide',
       icon: EyeOff,
-      run: () => kit.change((one, view) => setHidden(one, view, name, true)),
+      run: () => kit.change(setHidden, name, true),
     },
     DIVIDER,
     { label: 'Move left', icon: ArrowLeft, disabled: at <= 0, run: () => ask.move(-1) },

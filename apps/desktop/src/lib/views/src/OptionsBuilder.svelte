@@ -22,23 +22,20 @@
     { value: 'doing', label: 'Doing' },
     { value: 'done', label: 'Done' },
   ]
-  const change = (value: string, next: Changes<SelectOption>) =>
-    kit.change((base) => setOption(base, column, value, next))
+  const change = (value: string, next: Changes<SelectOption>) => kit.changeBase(setOption, column, value, next)
   function add() {
-    kit.change((base) => {
+    void kit.changed((base) => {
       let value = 'New option'
       for (let count = 2; optionAt(base, column, value); count++) value = `New option ${count}`
       return addOption(base, column, value)
     })
   }
   const place = (moving: string, target: string, after: boolean) =>
-    kit.change((base) =>
-      setOptions(base, column, (now) => {
-        const carried = now.find((option) => option.value === moving)
-        const beside = now.find((option) => option.value === target)
-        return carried && beside ? placed(now, carried, beside, after) : now
-      }),
-    )
+    kit.changeBase(setOptions, column, (now) => {
+      const carried = now.find((option) => option.value === moving)
+      const beside = now.find((option) => option.value === target)
+      return carried && beside ? placed(now, carried, beside, after) : now
+    })
   function prefix(words: string) {
     const base = live.base
     if (!base || !id) return
@@ -47,7 +44,7 @@
     const own = live.rows.filter((row) => inBase(base, row, live.context))
     const notes = reprefixed(own, id.property, id.prefix, next)
     void asOneUndo([
-      () => kit.changed((one) => setBaseOrden(one, 'id', { ...id, prefix: next })),
+      () => kit.changed((one) => setBaseOrden(one, { id: { ...id, prefix: next } })),
       () => writeEach(notes),
     ])
   }
@@ -96,7 +93,7 @@
           class="orden-glyph"
           title="Remove"
           aria-label="Remove"
-          onclick={() => kit.change((base) => removeOption(base, column, option.value))}><Cross small /></button
+          onclick={() => kit.changeBase(removeOption, column, option.value)}><Cross small /></button
         >
       </div>
     {/each}

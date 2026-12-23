@@ -136,14 +136,14 @@
     const at = names.indexOf(name)
     const target = names[at + step]
     if (at === -1 || target === undefined) return
-    kit.change((one, view) => placeColumn(one, view, names, name, target, step > 0))
+    kit.change(placeColumn, names, name, target, step > 0)
   }
   function columnMenu(event: MouseEvent, group: Group) {
     const name = groupName(group.key)
     const hide = {
       label: 'Hide',
       icon: EyeOff,
-      run: () => kit.change((one, at) => setHidden(one, at, name, true)),
+      run: () => kit.change(setHidden, name, true),
     }
     if (!property) {
       menu.show(event, [hide], { title: columnName(group) })
@@ -178,7 +178,7 @@
         checked: summaries[one] === summary,
         run: () => {
           const wanted = summaries[one] === summary ? null : summary
-          kit.change((next, at) => setSummary(next, at, one, wanted))
+          kit.change(setSummary, one, wanted)
         },
       }))
     })
@@ -483,7 +483,7 @@
     const value = words?.trim()
     naming = false
     const by = property
-    if (value && by) kit.change((one) => addOption(one, by, value))
+    if (value && by) kit.changeBase(addOption, by, value)
   }
   const groupable = $derived(grows && property?.startsWith('note.') === true)
 </script>
@@ -526,7 +526,7 @@
         id: name,
         among: 'column',
         across: true,
-        place: (moving, target, after) => kit.change((one, at) => placeColumn(one, at, names, moving, target, after)),
+        place: (moving, target, after) => kit.change(placeColumn, names, moving, target, after),
       }}
     >
       <BoardHead
@@ -663,7 +663,7 @@
           class="hidden-row"
           title="Show again"
           use:droppable={(row, _at, _place, from) => carryTo(row, takenHere(from), group, undefined, group.rows.length)}
-          onclick={() => kit.change((one, at) => setHidden(one, at, groupName(group.key), false))}
+          onclick={() => kit.change(setHidden, groupName(group.key), false)}
         >
           <span class="tag" class:toned={tone !== null} style:--pill={tone}>{columnName(group)}</span>
           <span class="count">{group.rows.length}</span>
