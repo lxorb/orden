@@ -91,7 +91,11 @@ async function changed(env: Env, user: User, second: string | null, to: Addresse
       UNDO_FOR,
     ),
   ])
-  const signsIn = added ? `${added} as well as` : `${to.email} instead of`
+  const signsIn = added
+    ? `${added} as well as this address`
+    : to.email === user.email
+      ? `this address only, no longer with ${second}`
+      : `${to.email} instead of this address`
   const said = addressMovedMessage(signsIn, `${env.APP_ORIGIN}/v1/account/undo/${token}`)
   await mailer(env).send(user.email, said.subject, said)
 }
@@ -152,7 +156,8 @@ addresses.post('/second/primary', async (context) => {
 })
 addresses.delete('/second', async (context) => {
   const user = context.get('user')
-  await context.env.DB.prepare('delete from user_addresses where user_id = ?').bind(user.id).run()
+  const second = await secondOf(context.env, user.id)
+  if (second) await changed(context.env, user, second, { email: user.email, second: null })
   return context.json(await shown(context.env, user.id))
 })
 export const addressUndo = new Hono<{ Bindings: Env }>()

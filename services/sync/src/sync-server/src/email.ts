@@ -116,7 +116,7 @@ export function addressMessage(code: string) {
   )
 }
 export function addressMovedMessage(signsIn: string, undo: string) {
-  const said = `Your Orden account now signs in with ${signsIn} this address.`
+  const said = `Your Orden account now signs in with ${signsIn}.`
   const unasked = 'If you did not do this, put it back within 7 days. Every device will be signed out.'
   return {
     subject: 'Your Orden address was changed',

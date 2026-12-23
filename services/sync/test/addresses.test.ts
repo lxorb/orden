@@ -90,11 +90,13 @@ describe('a second address (#2029)', () => {
   })
   test('is taken away, and then signs in to an account of its own', async () => {
     await confirmed('ann@work.example', 'second')
-    const removed = await call<Addresses>(env, '/v1/account/addresses/second', {
-      token,
-      method: 'DELETE',
+    const takenAway = () => call<Addresses>(env, '/v1/account/addresses/second', { token, method: 'DELETE' })
+    const mailed = await mail(async () => {
+      expect((await takenAway()).json.second).toBeNull()
     })
-    expect(removed.json.second).toBeNull()
+    expect(mailed).toContain('this address only, no longer with ann@work.example')
+    expect((await takenAway()).status).toBe(200)
+    expect(undoIn(mailed)).toMatch(/^\w+$/)
     expect(await idOf(await signIn(env, 'ann@work.example'))).not.toBe(await idOf(token))
   })
   test('that belongs to another account is refused, before the code and after it', async () => {
