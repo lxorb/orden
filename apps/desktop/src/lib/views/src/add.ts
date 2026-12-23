@@ -84,7 +84,7 @@ export async function addNote(
   const space = (file === null ? null : spaceHolding(workspace.spaces, file)) ?? workspace.activeSpace
   if (!space) return null
   const view = base.views[at]
-  const place = rowPlace(base, view?.name)
+  const place = rowPlace(base, view)
   const folder = place.folder !== undefined && place.folder !== '' ? insideOnly(place.folder) : undefined
   if (folder === null) return null
   const dir = folder !== undefined ? insideSpace(space.root, folder) : file ? folderOf(file) : space.root

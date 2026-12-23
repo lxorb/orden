@@ -2,6 +2,7 @@ import { followed } from '../../ui-kit/src/api'
 import { bare, columnsOf, optionsAt } from './columns'
 import {
   type Base,
+  blankView,
   type Filter,
   type OrdenBase,
   type OrdenProperty,
@@ -130,17 +131,7 @@ export function freeViewName(base: Base, wanted: string): string {
 export function addView(base: Base, at: number, type?: string): Base {
   const from = base.views[at]
   const name = freeViewName(base, from?.name.trim() ? from.name : 'View')
-  const made: View = from
-    ? { ...from, name, ...(type ? { type } : {}) }
-    : {
-        type: type ?? 'table',
-        name,
-        order: [],
-        sort: [],
-        summaries: {},
-        orden: { kept: {} },
-        options: {},
-      }
+  const made = from ? { ...from, name, ...(type ? { type } : {}) } : blankView(type, name)
   return { ...base, views: [...base.views.slice(0, at + 1), made, ...base.views.slice(at + 1)] }
 }
 export function renameView(base: Base, at: number, name: string): Base {

@@ -73,8 +73,7 @@ describe('a new row of a base', () => {
       `orden:\n  template: "[[Templates/Book]]"\n${TABLE}  - type: cards\n    name: Shelf\n    orden:\n      template: "[[Templates/Shelf|shelf]]"\n`,
     )
     expect(rowPlace(base).template).toBe('Templates/Book')
-    expect(rowPlace(base, 'Shelf').template).toBe('Templates/Shelf')
-    expect(rowPlace(base, 'Elsewhere').template).toBe('Templates/Book')
+    expect(rowPlace(base, base.views[1]).template).toBe('Templates/Shelf')
     expect(rowPlace(readBase(TABLE))).not.toHaveProperty('template')
     expect(
       filledTemplate(
@@ -130,8 +129,15 @@ describe('a base edited', () => {
     expect(edited.formulas.left).toBe('pages - read')
     expect(base.views).toHaveLength(1)
     expect(editedBase(edited, [{ op: 'remove_view', name: 'Board' }]).views).toHaveLength(1)
-    for (const op of [{ op: 'rename' }, { op: 'remove_view' }, { op: 'edit_view', type: 'list' }])
-      expect(() => editedBase(base, [op])).toThrow(AgentError)
+    for (const op of [
+      { op: 'rename' },
+      { op: 'remove_view' },
+      { op: 'edit_view', type: 'list' },
+      { op: 'add_view', name: 'Board' },
+      { op: 'edit_view', view: 'Everything', name: 'Board' },
+    ])
+      expect(() => editedBase(edited, [op])).toThrow(AgentError)
+    expect(() => queryBase(base, 'Board', [], context)).toThrow('there is no view called Board')
   })
   test('at most 500 ops a call', () => {
     const views = (n: number) => Array.from({ length: n }, (_, at) => ({ op: 'add_view', name: `V${at}` }))

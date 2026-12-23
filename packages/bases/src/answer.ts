@@ -105,17 +105,17 @@ export interface CompiledView {
   view: View
   answer: (rows: readonly Row[], context: Context) => Answer
 }
-const DEFAULT_VIEW: View = {
-  type: 'table',
-  name: '',
+export const blankView = (type = 'table', name = ''): View => ({
+  type,
+  name,
   order: [],
   sort: [],
   summaries: {},
   orden: { kept: {} },
   options: {},
-}
+})
 export function compileView(base: Base, which?: string | number): CompiledView {
-  const view = viewOf(base, which) ?? DEFAULT_VIEW
+  const view = viewOf(base, which) ?? blankView()
   const filter = compileFilters(base.filters, view.filters)
   const sorts = view.sort.map((sort) => ({
     get: getter(sort.property),
