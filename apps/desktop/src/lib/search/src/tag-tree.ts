@@ -54,8 +54,7 @@ export function renamedTo(path: string, name: string): string | null {
   const segments = path.split('/')
   segments.pop()
   const moved = [...segments, wanted].join('/')
-  if (moved === path || moved.startsWith(`${path}/`)) return null
-  return moved
+  return moved === path ? null : moved
 }
 export function liftedFrom(path: string): string | null {
   const segments = path.split('/')
