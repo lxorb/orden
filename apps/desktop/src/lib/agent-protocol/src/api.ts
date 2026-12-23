@@ -13,6 +13,7 @@ export {
   type Category,
   type Code,
   CRATE_ASKS,
+  type CrateAsk,
   type Grant,
   type Minted,
   type Overview,
