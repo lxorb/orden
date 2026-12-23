@@ -131,18 +131,20 @@
     {/if}
   {/if}
 
-  <div class="acts">
-    {#if calls.length}
-      <button class="orden-chip" onclick={() => void activity.addToNote(agent)}>
-        {front === null ? 'Save as a note' : `Add to ${front}`}
-      </button>
-    {/if}
-    {#if undoable}
-      <button class="orden-chip" onclick={() => void activity.undo(agent)}>
-        Undo edits by {name}
-      </button>
-    {/if}
-  </div>
+  {#if calls.length || undoable}
+    <div class="acts">
+      {#if calls.length}
+        <button class="orden-chip" onclick={() => void activity.addToNote(agent)}>
+          {front === null ? 'Save as a note' : `Add to ${front}`}
+        </button>
+      {/if}
+      {#if undoable}
+        <button class="orden-chip" onclick={() => void activity.undo(agent)}>
+          Undo edits by {name}
+        </button>
+      {/if}
+    </div>
+  {/if}
 </section>
 
 <style>
@@ -228,8 +230,5 @@
     flex-wrap: wrap;
     gap: var(--space-2);
     padding: 0 var(--row-pad);
-  }
-  .acts:empty {
-    display: none;
   }
 </style>
