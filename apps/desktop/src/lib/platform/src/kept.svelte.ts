@@ -41,9 +41,10 @@ export class Kept<T> {
   }
   private write(): void {
     this.reread()
-    this.unwritten = []
     const text = JSON.stringify(this.held)
-    if (text !== this.text && keep(this.key, text)) this.text = text
+    if (text !== this.text && !keep(this.key, text)) return
+    this.text = text
+    this.unwritten = []
   }
 }
 const alike = (one: unknown, other: unknown) => one === other || JSON.stringify(one) === JSON.stringify(other)

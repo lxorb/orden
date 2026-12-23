@@ -298,7 +298,7 @@ describe('what this machine keeps', () => {
     expect(stored('list')).toEqual(['mine', 'theirs', 'more'])
     expect(list.value).toEqual(['mine', 'theirs', 'more'])
   })
-  test('a change that waits is made again on what storage holds by then, and one refused stays until another window writes', async () => {
+  test('a change that waits, or that storage refused, is made again on what storage holds by then', async () => {
     const settled = new Kept('settled', (saved) => stringList(saved) ?? [], undefined, 1)
     settled.change((held) => [...held, 'mine'])
     expect(settled.value).toEqual(['mine'])
@@ -317,10 +317,10 @@ describe('what this machine keeps', () => {
     refused.mockImplementationOnce(() => {
       throw new Error('full')
     })
-    list.change((held) => [...held, 'lost'])
+    list.change((held) => [...held, 'late'])
     memory.set('list', '["theirs"]')
     list.change((held) => [...held, 'mine'])
-    expect(stored('list')).toEqual(['theirs', 'mine'])
+    expect(stored('list')).toEqual(['theirs', 'late', 'mine'])
   })
   test('a change is the only way to write one, and a store by space shows no map of them', () => {
     expectTypeOf<keyof Kept<string[]>>().toEqualTypeOf<'value' | 'reread' | 'change'>()
