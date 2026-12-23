@@ -69,7 +69,7 @@ beforeEach(() => {
   answer = agreed
 })
 describe('every user action in the time tracker has an agent verb', () => {
-  type NotTheReaders = 'ready' | 'opened' | 'keeps' | 'isLast' | 'keepMinutes' | 'minutesKept' | 'exchange'
+  type NotTheReaders = 'ready' | 'opened' | 'keeps' | 'isLast' | 'keepMinutes' | 'minutesRead' | 'exchange'
   const BY_VERB: Record<Exclude<keyof TimeStore, NotTheReaders>, string> = {
     activity: 'time_activities list',
     addActivity: 'time_activities create',
@@ -79,7 +79,6 @@ describe('every user action in the time tracker has an agent verb', () => {
     span: 'time_blocks list',
     addSpan: 'time_blocks add',
     changeSpan: 'time_blocks edit',
-    removeSpan: 'time_blocks delete',
     start: 'time_tracker start, switch',
     schedule: 'time_blocks add, edit, move, split, merge, delete, fill',
     undoSchedule: 'time_blocks undo',

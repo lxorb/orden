@@ -79,7 +79,7 @@ export function watchTrack(): () => void {
       if (time.ready) taken()
     })
     $effect(() => {
-      if (time.ready) tell(trackSeen(time.running[0] ?? null, time.activities, time.lastUsed()?.id ?? null, tintOf))
+      if (time.ready) tell(trackSeen(time.running[0] ?? null, time.activities, time.lastUsed?.id ?? null, tintOf))
     })
   })
   return () => {

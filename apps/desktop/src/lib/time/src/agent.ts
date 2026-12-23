@@ -179,7 +179,7 @@ async function tracker(call: Call): Promise<AgentAnswer> {
     time.stop()
     return done({ stopped })
   }
-  const activity = op === 'switch' || call.args.activity != null ? activityNamed(call) : time.lastUsed()
+  const activity = op === 'switch' || call.args.activity != null ? activityNamed(call) : time.lastUsed
   if (!activity) throw new Refused('bad_arguments', 'say activity: there is none to go on with')
   await permitted(call, null, `Start ${activity.name}`)
   const span = time.start(activity.id)

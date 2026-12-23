@@ -1,6 +1,7 @@
 import { dayNumber } from '@orden/bases/dates'
 import { dayOf } from '../../platform/src/api'
 import { daysAfter } from './days'
+import type { TimeDisk } from './disk'
 import type { Minute } from './minutes'
 
 const MOST = 16
@@ -14,25 +15,22 @@ export function besideOf(from: number, to: number): [number, number][] {
     [to, daysAfter(to, days)],
   ]
 }
-export class KeptMinutes {
-  readonly #kept = new Map<string, Minute[]>()
-  readonly #most: number
-  constructor(most = MOST) {
-    this.#most = most
-  }
+export class MinutesRead {
+  private readonly held = new Map<string, Minute[]>()
+  constructor(
+    private readonly disk: Pick<TimeDisk, 'minutes'> | null,
+    private readonly most = MOST,
+  ) {}
   of(from: number, to: number): Minute[] | null {
-    return this.#kept.get(keyOf(from, to)) ?? null
+    return this.held.get(keyOf(from, to)) ?? null
   }
-  clear(): void {
-    this.#kept.clear()
-  }
-  put(from: number, to: number, list: Minute[]): void {
+  async read(from: number, to: number): Promise<Minute[]> {
+    const list = (await this.disk?.minutes(from, to).catch(() => [])) ?? []
     const key = keyOf(from, to)
-    this.#kept.delete(key)
-    this.#kept.set(key, list)
-    for (const old of this.#kept.keys()) {
-      if (this.#kept.size <= this.#most) break
-      this.#kept.delete(old)
-    }
+    this.held.delete(key)
+    this.held.set(key, list)
+    const [oldest] = this.held.keys()
+    if (this.held.size > this.most && oldest !== undefined) this.held.delete(oldest)
+    return list
   }
 }
