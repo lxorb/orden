@@ -212,6 +212,10 @@ describe('an agent at the time tracker', () => {
     expect(await result('time_tracker', { op: 'status' })).toMatchObject({
       running: [{ activity: { name: 'Reading' } }],
     })
+    const { id = '' } = time.running[0] ?? {}
+    expect(await run('time_blocks', { op: 'edit', id, end: iso(Date.now() + H) })).toMatchObject({
+      code: 'bad_arguments',
+    })
     await result('time_tracker', { op: 'stop' })
     expect(await result('time_tracker', { op: 'status' })).toMatchObject({ running: [] })
   })
