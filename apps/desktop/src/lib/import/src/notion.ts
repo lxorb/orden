@@ -8,6 +8,7 @@ import type { ImportPlan } from './plan'
 import type { Source } from './sources'
 import { elements, closingOf, tagsIn, unescapeXml } from './xml'
 import { pageMarkdown } from './from-page'
+import { decoded } from './words'
 
 const HTML = /\.html?$/i
 const MARKDOWN = /\.(md|markdown)$/i
@@ -166,12 +167,7 @@ function isIndex(path: string): boolean {
 function viewsFollowed(text: string, from: string, paths: ReadonlySet<string>): string {
   const folder = parentOf(from)
   return text.replace(/\]\(((?:[^()\s]|\([^()\s]*\))+)\.csv\)/gi, (whole, target: string) => {
-    let said: string
-    try {
-      said = decodeURIComponent(target)
-    } catch {
-      return whole
-    }
+    const said = decoded(target)
     const at = folder ? `${folder}/${said}` : said
     if (paths.has(`${at}_all.csv`)) return `](${target}_all.csv)`
     if (paths.has(`${at}.csv`) || !paths.has(`${at}.md`)) return whole
@@ -452,12 +448,7 @@ function relationIn(cell: string): string[] | null {
   for (const one of elements(cell, 'a')) {
     const href = one.attributes.href ?? ''
     if (!HTML.test(href) || /^[a-z][a-z0-9+.-]*:/i.test(href)) return null
-    let name = href.split('/').pop() ?? href
-    try {
-      name = decodeURIComponent(name)
-    } catch {
-      // A stray percent sign is a character of the name.
-    }
+    const name = decoded(href.split('/').pop() ?? href)
     links.push(pageLink(safeName(withoutNotionId(name.replace(HTML, '')))))
   }
   return links.length ? links : null

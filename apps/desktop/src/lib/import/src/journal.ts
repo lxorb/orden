@@ -6,6 +6,7 @@ import type { ImportPlan } from './plan'
 import type { Source } from './sources'
 import { closingOf, tagsIn, unescapeXml } from './xml'
 import { counted } from './counted'
+import { decoded } from './words'
 import { attachmentsMissing } from '../../ui-kit/src/api'
 
 const ENTRY = /(^|\/)entries\/[^/]+\.html?$/i
@@ -86,11 +87,7 @@ function mediaNames(html: string): string[] {
     const source = (tag.attributes.src ?? '').trim()
     if (!/(^|\/)resources\//i.test(source)) continue
     const name = source.split(/[?#]/)[0]?.split('/').pop() ?? ''
-    try {
-      names.add(decodeURIComponent(name))
-    } catch {
-      names.add(name)
-    }
+    names.add(decoded(name))
   }
   return [...names].filter(Boolean)
 }

@@ -2,7 +2,7 @@ import { type Base, type PropertyConfig, writeBase } from '@orden/bases'
 import { recordsOf } from './csv'
 import { numberIn, type Property } from './meta'
 import { pageLink, safeName, withoutNotionId } from './names'
-import { monthOf } from './words'
+import { decoded, monthOf } from './words'
 
 export type Kind = 'text' | 'number' | 'checkbox' | 'date' | 'list' | 'pages'
 export interface Database {
@@ -97,13 +97,7 @@ export function pagesIn(value: string): string[] | null {
   return names.length && at === value.length ? names : null
 }
 function nameOf(path: string): string {
-  const last = path.split('/').pop() ?? path
-  let name = last
-  try {
-    name = decodeURIComponent(last)
-  } catch {
-    // A stray percent sign is a character of the name.
-  }
+  const name = decoded(path.split('/').pop() ?? path)
   return safeName(withoutNotionId(name).replace(/\.md$/i, ''))
 }
 export function baseBlock(database: Database, keyOf: (column: string) => string): string {

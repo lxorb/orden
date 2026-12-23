@@ -3,6 +3,7 @@ import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { encodeTarget, findLinks, foldName, type FoundLink, isWebTarget } from '@orden/markdown/links'
 import { linkTo } from '../../link-format/src/api'
 import { folderOf, isMarkdownPath, relativePath } from '../../platform/src/api'
+import { decoded } from './words'
 
 export interface Found {
   path: string
@@ -291,24 +292,18 @@ function holds(path: string, space: ReadonlyMap<string, string[]>): boolean {
 function captured(said: string, meant: string, from: string, space: ReadonlyMap<string, string[]>): boolean {
   if (said.startsWith('/')) return false
   const note = namesNote(meant)
-  const here = foldName(folderOf(from))
-  const depth = (path: string) => path.split('/').length
-  const beside = (path: string) => (foldName(folderOf(path)) === here ? 0 : 1)
-  return fitting(said, space).some(
-    (path) =>
-      namesNote(path) === note &&
-      (beside(path) - beside(meant) || depth(path) - depth(meant) || (path < meant ? -1 : 1)) < 0,
-  )
+  const closer = closerTo(from, (path) => foldName(folderOf(path)))
+  return fitting(said, space).some((path) => namesNote(path) === note && closer(path, meant) < 0)
 }
 const namesNote = (path: string): boolean => isMarkdownPath(path) || isWebTarget(path)
 function nearest(said: string, from: string, called: ReadonlyMap<string, string[]>): string | undefined {
-  const fits = fitting(said, called)
-  const here = folderOf(from)
+  return fitting(said, called).sort(closerTo(from))[0]
+}
+function closerTo(from: string, folder = folderOf): (one: string, other: string) => number {
+  const here = folder(from)
   const depth = (path: string) => path.split('/').length
-  const beside = (path: string) => (folderOf(path) === here ? 0 : 1)
-  return [...fits].sort(
-    (one, other) => beside(one) - beside(other) || depth(one) - depth(other) || (one < other ? -1 : 1),
-  )[0]
+  const beside = (path: string) => (folder(path) === here ? 0 : 1)
+  return (one, other) => beside(one) - beside(other) || depth(one) - depth(other) || (one < other ? -1 : 1)
 }
 function respelled(said: string, from: string, to: string): string | null {
   const lead = /^\/*/.exec(said)?.[0] ?? ''
@@ -421,13 +416,6 @@ function isAddress(target: string): boolean {
   if (/^file:/i.test(target)) return false
   return /^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('#') || target.startsWith('//')
 }
-function decoded(target: string): string {
-  try {
-    return decodeURIComponent(target)
-  } catch {
-    return target
-  }
-}
 export class ExportFiles {
   private readonly byPath = new Spellings()
   private readonly byName = new Map<string, [string, Found][]>()
@@ -464,12 +452,7 @@ export class ExportFiles {
       const said = foldName(withoutExtension(path))
       return said === wanted || said.endsWith(`/${wanted}`)
     })
-    const here = folderOf(from)
-    const depth = (path: string) => path.split('/').length
-    const beside = (path: string) => (folderOf(path) === here ? 0 : 1)
-    const nearest = [...fits].sort(
-      (one, other) => beside(one) - beside(other) || depth(one) - depth(other) || (one < other ? -1 : 1),
-    )[0]
+    const nearest = fits.sort(closerTo(from))[0]
     return nearest === undefined || nearest === found.path
   }
   readonly find: Resolver = (target, from) => {
@@ -509,12 +492,8 @@ export class ExportFiles {
       const last = (was.split('/').pop() ?? was).normalize('NFC')
       return last === spelled || (isMarkdownPath(found.path) && withoutExtension(last) === spelled)
     })
-    const here = folderOf(from)
-    const depth = (path: string) => path.split('/').length
-    const beside = (path: string) => (folderOf(path) === here ? 0 : 1)
-    return [...fits].sort(
-      ([one], [other]) => beside(one) - beside(other) || depth(one) - depth(other) || (one < other ? -1 : 1),
-    )[0]?.[1]
+    const closer = closerTo(from)
+    return fits.sort(([one], [other]) => closer(one, other))[0]?.[1]
   }
   private told(found: Found): Found {
     if ((this.named.get(found.name.toLowerCase()) ?? 0) < 2) return found

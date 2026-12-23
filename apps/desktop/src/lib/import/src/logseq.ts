@@ -6,9 +6,10 @@ import { folderPlan } from './folder'
 import { dayOf, type Meta } from './meta'
 import { Names, pageLink, safeName } from './names'
 import type { ImportPlan } from './plan'
+import { joined } from './rewrite'
 import type { Source } from './sources'
 import { counted } from './counted'
-import { MONTHS } from './words'
+import { decoded, MONTHS } from './words'
 
 const APP = /^logseq\//i
 const PROPERTY = /^\s*(?:-\s+)?([A-Za-z][\w -]{0,39}):: *(.*?)\r?$/
@@ -95,19 +96,9 @@ export async function readLogseq(sources: readonly Source[]): Promise<ImportPlan
 function followed(value: string, from: string, to: string, went: ReadonlyMap<string, string>): string {
   return value.replace(/\]\(([^)\n]+)\)/g, (whole, target: string) => {
     if (/^[a-z][\w+.-]*:/i.test(target) || target.startsWith('#')) return whole
-    const there = went.get(within(folderOf(from), decoded(target.trim())) ?? '')
+    const there = went.get(joined(folderOf(from), decoded(target.trim())))
     return there ? `](${encodeTarget(relativePath(folderOf(to), there))})` : whole
   })
-}
-function within(folder: string, relative: string): string | null {
-  const parts = folder ? folder.split('/') : []
-  for (const part of relative.split('/')) {
-    if (part === '..') {
-      if (!parts.length) return null
-      parts.pop()
-    } else if (part && part !== '.') parts.push(part)
-  }
-  return parts.join('/')
 }
 function graphRoot(sources: readonly Source[]): string {
   const paths = sources.map((one) => one.path)
@@ -186,13 +177,6 @@ function ordinal(day: number): string {
 function pageName(path: string): string {
   const name = stemOf(/^pages\/(.+)$/i.exec(path)?.[1] ?? path)
   return decoded(name.split('___').join('/'))
-}
-function decoded(name: string): string {
-  try {
-    return decodeURIComponent(name)
-  } catch {
-    return name
-  }
 }
 function placed(path: string, format: string): string {
   if (/^journals\/.+\.(md|markdown)$/i.test(path)) {
