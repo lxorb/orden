@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
@@ -9,12 +8,12 @@ use tauri::{
     WebviewWindowBuilder, Window, WindowEvent,
 };
 
-use orden_base::paths::{config_dir, made, write_atomically};
+use orden_base::kept::Word;
+use orden_base::paths::config_dir;
 use orden_base::Held as _;
 
-const FILE: &str = "window.json";
+static FILE: Word = Word::new("window.json");
 const STAYS: f64 = 64.0;
-const MOST: u64 = 512;
 const OFF_SCREEN: &str = "ORDEN_OFF_SCREEN";
 const OFF: f64 = -32000.0;
 static AWAY: OnceLock<(f64, f64)> = OnceLock::new();
@@ -98,9 +97,6 @@ impl Followed {
 }
 pub fn managed(builder: tauri::Builder<orden_base::Engine>) -> tauri::Builder<orden_base::Engine> {
     builder.manage(Placements::default()).on_window_event(noted)
-}
-fn file(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(config_dir(app)?.join(FILE))
 }
 pub fn restored(app: &AppHandle, config: &WindowConfig) -> WindowConfig {
     let config = named(config, asked_away());
@@ -350,11 +346,8 @@ pub fn take_keyboard(webview: Webview) {
     keyboard_to(&webview);
 }
 fn read(app: &AppHandle) -> Option<Placement> {
-    let path = file(app).ok()?;
-    if std::fs::metadata(&path).ok()?.len() > MOST {
-        return None;
-    }
-    let placed: Placement = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    let said = FILE.read(&config_dir(app).ok()?).ok()??;
+    let placed: Placement = serde_json::from_str(&said).ok()?;
     sane(&placed).then_some(placed)
 }
 fn sane(placed: &Placement) -> bool {
@@ -470,21 +463,10 @@ fn keep(window: &Window) {
         return;
     };
     let placed = kept.windows.held().get(window.label()).and_then(Followed::placement);
-    let Some(placed) = placed else {
-        return;
-    };
-    let Ok(text) = serde_json::to_string(&placed) else {
-        return;
-    };
-    let Ok(path) = file(window.app_handle()) else {
-        return;
-    };
-    if let Some(parent) = path.parent() {
-        if made(parent).is_err() {
-            return;
-        }
+    let text = placed.and_then(|placed| serde_json::to_string(&placed).ok());
+    if let (Some(text), Ok(dir)) = (text, config_dir(window.app_handle())) {
+        let _ = FILE.keep(&dir, &text);
     }
-    let _ = write_atomically(&path, text.as_bytes());
 }
 #[cfg(test)]
 mod tests {
