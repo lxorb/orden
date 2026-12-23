@@ -1,7 +1,7 @@
 import { scopeFor } from './expr/compile'
 import { refusing, underGuard } from './expr/pattern'
 import { compileFilters } from './filter'
-import { bare, isPlain, type Plain, present, rest, word, wordsAt } from './plain'
+import { bare, held, isPlain, type Plain, present, rest, word, wordsAt } from './plain'
 import { filledValues, fillTemplate, type Filling } from './templates'
 import type { Base, Context, Row, Value } from './types'
 import { text } from './expr/runtime'
@@ -72,8 +72,8 @@ function triggered(when: Trigger, before: Row | undefined, after: Row): boolean 
   if ('added' in when) return before === undefined
   if (before === undefined) return false
   const key = bare(when.property)
-  const was = before.note[key]
-  const now = after.note[key]
+  const was = held(before.note, key)
+  const now = held(after.note, key)
   if (when.is === undefined) return wordsOf(was).join('\n') !== wordsOf(now).join('\n')
   return matches(now, when.is) && !matches(was, when.is)
 }

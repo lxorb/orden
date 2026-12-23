@@ -1,5 +1,5 @@
 import { deadlineField, deadlineOf, startOf } from '@orden/markdown/task-dates'
-import { addDays, groupName, type Row, type TaskChange, todayOf, type Value } from '@orden/bases'
+import { addDays, groupName, held, type Row, type TaskChange, todayOf, type Value } from '@orden/bases'
 import type { RowChange } from '../../rows/src/api'
 import { bare, dateField, isNoteProperty, isWhen, statusChange } from './columns'
 import { dayIn } from './values'
@@ -64,7 +64,7 @@ export function dropInto(property: string, key: Value, row: Row, from?: Value, t
   }
   if (!isNoteProperty(property)) return null
   const name = bare(property)
-  const now = row.note[name] ?? null
+  const now = held(row.note, name) ?? null
   const next = Array.isArray(now) ? swapped(now, key, from) : key
   if (JSON.stringify(now) === JSON.stringify(next)) return null
   return { note: { [name]: next } }

@@ -1,6 +1,9 @@
-import { readBase } from '@orden/bases'
+import { answer, readBase } from '@orden/bases'
 import { describe, expect, test } from 'vitest'
-import { forgottenGroup, renamedGroup } from './edit'
+import { optionsAt } from './columns'
+import { forgottenGroup, renamedGroup, setManualOrder, setOptions } from './edit'
+import { noteRow } from './fixture'
+import { propertyName } from './words'
 
 const base = readBase(`views:
   - type: kanban
@@ -27,6 +30,17 @@ describe('a column renamed, merged or deleted', () => {
     expect(orden?.order).toEqual({ b: ['x.md', 'y.md', 'z.md'] })
     expect(orden?.hidden).toEqual([])
     expect(orden?.groups).toEqual(['b', 'c'])
+  })
+  test('a column and a property called constructor are like any other', () => {
+    const named = setOptions(renamedGroup(base, 'status', 'a', 'constructor'), 'constructor', () => [{ value: 'x' }])
+    const moved = setManualOrder(setManualOrder(base, 0, 'constructor', ['q.md']), 0, 'toString', ['r.md'])
+    expect(named.views[0]?.orden.order?.constructor).toEqual(['z.md'])
+    expect(optionsAt(named, 'constructor')).toEqual([{ value: 'x' }])
+    expect(propertyName('constructor')).toBe('constructor')
+    expect(Object.keys(moved.views[0]?.orden.order ?? {})).toEqual(['a', 'b', 'constructor', 'toString'])
+    const rows = [noteRow('q.md', 'status: constructor'), noteRow('s.md', 'status: valueOf')]
+    const context = { today: '2026-10-05', now: '2026-10-05T09:00:00' }
+    expect(answer(base, 0, rows, context).groups.map((one) => one.key)).toEqual(['constructor', 'valueOf'])
   })
   test('a deleted option leaves no key behind', () => {
     const orden = forgottenGroup(base, 'note.status', 'a').views[0]?.orden

@@ -10,6 +10,7 @@ import {
 import {
   bare,
   type Base,
+  held,
   isButton,
   readButtons,
   readReverse,
@@ -87,7 +88,7 @@ export const optionAt = (base: Base | null, property: string | undefined, value:
   base && property ? optionsAt(base, property).find((one) => one.value === value) : undefined
 function noteKind(key: string, rows: readonly Row[]): Editor {
   for (const row of rows) {
-    const value = row.note[key]
+    const value = held(row.note, key)
     if (value === undefined || value === null) continue
     if (typeof value === 'boolean') return 'checkbox'
     if (typeof value === 'number') return 'number'
@@ -126,7 +127,7 @@ function noteHolds(base: Base, key: string, rows: readonly Row[]): Holds | undef
   let link = false
   let other = false
   for (const row of rows) {
-    const value = row.note[key]
+    const value = held(row.note, key)
     if (value === undefined || value === null) continue
     if (typeof value === 'boolean') return 'truth'
     if (typeof value === 'number') return 'number'

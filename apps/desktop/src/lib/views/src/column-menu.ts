@@ -38,6 +38,7 @@ import type { IconNode } from 'lucide'
 import {
   type Base,
   DEFAULT_SUMMARIES,
+  held,
   idRepairs,
   inBase,
   isButton,
@@ -241,7 +242,7 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
         {
           label: 'None',
           icon: CircleOff,
-          checked: !view?.summaries[column],
+          checked: !held(view?.summaries, column),
           run: () => kit.change((b, i) => setSummary(b, i, column, null)),
         },
         ...DEFAULT_SUMMARIES.map((name) => ({

@@ -20,7 +20,8 @@
   const view = $derived(live.view)
   const columns = $derived(live.columns)
   const property = $derived(view?.groupBy?.property)
-  const summed = $derived(columns.some((column) => view?.summaries[column]))
+  const summaries = $derived(new Map(Object.entries(view?.summaries ?? {})))
+  const summed = $derived(columns.some((column) => summaries.get(column)))
   type Line =
     | { kind: 'head'; id: string; label: string; count: number }
     | { kind: 'row'; id: string; row: Row }
@@ -217,7 +218,7 @@
       style:inset-inline-start={place < frozen ? `${stuck[place]}px` : undefined}
       role="gridcell"
     >
-      {#if view?.summaries[column]}<span class="what">{summaryName(view.summaries[column] ?? '')}</span>
+      {#if summaries.get(column)}<span class="what">{summaryName(summaries.get(column) ?? '')}</span>
         {summaryOf(column, group)}{/if}
     </div>
   {/each}

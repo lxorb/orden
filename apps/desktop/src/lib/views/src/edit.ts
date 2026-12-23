@@ -4,6 +4,7 @@ import {
   type Base,
   blankView,
   type Filter,
+  held,
   type OrdenBase,
   type OrdenProperty,
   type OrdenView,
@@ -88,7 +89,7 @@ export const setManualOrder = (base: Base, at: number, group: string, ids: strin
   withView(base, at, (view) => {
     const order = {
       ...view.orden.order,
-      [group]: mergedOrder(view.orden.order?.[group] ?? [], ids),
+      [group]: mergedOrder(held(view.orden.order, group) ?? [], ids),
     }
     return withOrden(view, { order })
   })
@@ -165,12 +166,12 @@ export const setFormula = (base: Base, name: string, source: string | null): Bas
   formulas: having(base.formulas, { [name]: source ?? undefined }),
 })
 export function renameFormula(base: Base, from: string, to: string): Base {
-  const source = base.formulas[from]
+  const source = held(base.formulas, from)
   if (source === undefined) return base
   return renameColumn(setFormula(setFormula(base, from, null), to, source), `formula.${from}`, `formula.${to}`)
 }
 export function setProperty(base: Base, key: string, change: Changes<OrdenProperty>): Base {
-  const next = having(base.orden.properties[key] ?? { kept: {} }, change)
+  const next = having(held(base.orden.properties, key) ?? { kept: {} }, change)
   const empty = Object.keys(next).length === 1 && !Object.keys(next.kept).length
   const properties = having(base.orden.properties, { [key]: empty ? undefined : next })
   return { ...base, orden: { ...base.orden, properties } }
@@ -189,12 +190,13 @@ export const addOption = (base: Base, property: string, value: string): Base =>
   )
 export function freeFormulaName(base: Base, wanted: string): string {
   const name = wanted.trim() || 'Formula'
-  if (!(name in base.formulas)) return name
-  for (let count = 2; ; count++) if (!(`${name} ${count}` in base.formulas)) return `${name} ${count}`
+  const taken = new Set(Object.keys(base.formulas))
+  if (!taken.has(name)) return name
+  for (let count = 2; ; count++) if (!taken.has(`${name} ${count}`)) return `${name} ${count}`
 }
 export function setDisplayName(base: Base, column: string, words: string): Base {
   const key = bare(column)
-  const was = base.properties[key] ?? base.properties[column] ?? { kept: {} }
+  const was = held(base.properties, key) ?? held(base.properties, column) ?? { kept: {} }
   const next = having(was, { displayName: words.trim() || undefined })
   const empty = next.displayName === undefined && !Object.keys(next.kept).length
   const properties = having(base.properties, { [column]: undefined, [key]: empty ? undefined : next })
@@ -214,13 +216,12 @@ export function renamedGroup(base: Base, property: string, from: string, to: str
     const filtered = view.filters ? { ...view, filters: literal(view.filters) } : view
     if (!groupsBy(view, name)) return filtered
     const { order, hidden, groups } = view.orden
-    let moved = order
-    if (order && from in order) {
-      const { [from]: carried = [], ...rest } = order
-      moved = { ...rest, [to]: [...new Set([...(rest[to] ?? []), ...carried])] }
-    }
+    const carried = held(order, from)
     return withOrden(filtered, {
-      order: moved,
+      order:
+        order && carried
+          ? having(order, { [from]: undefined, [to]: [...new Set([...(held(order, to) ?? []), ...carried])] })
+          : order,
       hidden: merge ? hidden?.filter((one) => one !== from) : hidden && swap(hidden),
       groups: groups && swap(groups),
     })
@@ -254,7 +255,7 @@ export function placeColumn(
 }
 export const prunedOrder = (base: Base, at: number, group: string, alive: (id: string) => boolean) =>
   withView(base, at, (view) => {
-    const was = view.orden.order?.[group]
+    const was = held(view.orden.order, group)
     const kept = was?.filter(alive)
     if (!was || !kept || kept.length === was.length) return view
     const order = having(view.orden.order ?? {}, { [group]: kept.length ? kept : undefined })
