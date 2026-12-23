@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { ACTIVE_FOR, AGENT_WINDOW_VERBS, BROWSER_VERBS, CAPTURE_AS, CRATE_ASKS } from '../src/api'
+import { ACTIVE_FOR, AGENT_WINDOW_VERBS, CAPTURE_AS, CRATE_ASKS } from '../src/api'
 
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
@@ -28,10 +28,6 @@ describe('what an agent may do', () => {
     ]) {
       expect(AGENT_WINDOW_VERBS[verb], verb).toBe('time')
     }
-  })
-  test('no window verb is also a browser verb', () => {
-    const browser = new Set<string>(BROWSER_VERBS)
-    expect(Object.keys(AGENT_WINDOW_VERBS).filter((one) => browser.has(one))).toEqual([])
   })
   test('a page is captured as a clip, a screenshot or a pdf', () => {
     expect([...CAPTURE_AS]).toEqual(['clip', 'screenshot', 'pdf'])

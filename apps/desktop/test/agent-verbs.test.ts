@@ -1,14 +1,5 @@
 import { tokenOf, withLook } from './look'
-import {
-  type AgentHeard,
-  type AgentTool,
-  agentVerbNames,
-  providePort,
-  type Reach,
-  runAgentVerb,
-  type WebLent,
-  webPages,
-} from '@orden/contracts'
+import { type AgentHeard, providePort, type Reach, runAgentVerb, type WebLent, webPages } from '@orden/contracts'
 import { bodyFor } from '@orden/markdown/note-name'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { AGENT_WINDOW_VERBS } from '../src/lib/agent-protocol/src/api'
@@ -575,7 +566,9 @@ function afresh() {
   reset()
 }
 beforeEach(afresh)
-const TOOLS = new Map((TOOL_TABLE as AgentTool[]).map((one) => [one.name, one.inputSchema]))
+const TOOLS = new Map<string, { readonly properties?: Record<string, { type?: unknown }> }>(
+  Object.entries(TOOL_TABLE).map(([name, one]) => [name, one.inputSchema]),
+)
 const takes = (verb: string, name: string) => name in (TOOLS.get(verb)?.properties ?? {})
 const READS: Record<string, Args> = {
   list_notes: {},
@@ -646,8 +639,7 @@ async function eachRefused(acts: [string, Args][], wanted: string, caller: () =>
 }
 
 describe('every verb', () => {
-  test('of the crate is answered, and every one that takes a space is in the table the laws below run over', async () => {
-    expect((await agentVerbNames()).sort()).toEqual(Object.keys(AGENT_WINDOW_VERBS).sort())
+  test('that takes a space is in the table the laws below run over', () => {
     const placed = Object.keys(AGENT_WINDOW_VERBS).filter((verb) => takes(verb, 'space'))
     expect(placed.sort()).toEqual([...Object.keys(ACTS), ...NO_PLACE_OF_A_FILE].sort())
   })

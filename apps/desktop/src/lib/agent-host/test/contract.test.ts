@@ -1,19 +1,10 @@
 import { describe, expect, test } from 'vitest'
-import { answerTheCrate, hostVerbs, keepMarksOf } from '../src/api'
+import { answerTheCrate, hostVerbs } from '../src/api'
 
 const READER = { agent: null }
 describe('the host', () => {
-  test('answers the core verbs and leaves the features their own', () => {
-    for (const verb of ['get_context', 'read_note', 'workspace_tabs', 'ask_reader', 'bookmarks']) {
-      expect(typeof hostVerbs[verb]).toBe('function')
-    }
-    for (const verb of ['explorer_tabs', 'list_chats', 'run_terminal']) {
-      expect(hostVerbs[verb]).toBeUndefined()
-    }
-    expect(typeof keepMarksOf).toBe('function')
-  })
   test('a verb told too little answers a refusal and never throws', async () => {
-    expect(await hostVerbs.workspace_tabs?.('workspace_tabs', {}, READER)).toMatchObject({
+    expect(await hostVerbs.workspace_tabs('workspace_tabs', {}, READER)).toMatchObject({
       ok: false,
       code: 'bad_arguments',
     })

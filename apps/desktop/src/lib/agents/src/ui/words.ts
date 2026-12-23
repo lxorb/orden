@@ -1,3 +1,5 @@
+import type { ToolName } from '../../../agent-protocol/src/api'
+
 const OPENING = 'Opening'
 const READING = 'Reading'
 const PRESSING = 'Pressing'
@@ -5,7 +7,11 @@ const TYPING = 'Typing'
 const WRITING = 'Writing'
 const WAITING = 'Waiting'
 const RUNNING = 'Running'
-const WORDS: Readonly<Record<string, string>> = {
+const WORDS: Readonly<Record<ToolName, string | null>> = {
+  agent_status: null,
+  approval_status: null,
+  run_agent: null,
+  agent_result: null,
   browser_tabs: READING,
   browser_open: OPENING,
   browser_navigate: OPENING,
@@ -95,6 +101,5 @@ const WORDS: Readonly<Record<string, string>> = {
   react: WRITING,
 }
 export function wordFor(verb: string): string | null {
-  const word = WORDS[verb]
-  return word ?? null
+  return Object.hasOwn(WORDS, verb) ? WORDS[verb as ToolName] : null
 }

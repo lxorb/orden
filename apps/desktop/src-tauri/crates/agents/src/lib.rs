@@ -15,6 +15,7 @@ pub mod running;
 pub mod shell;
 pub mod stop;
 pub mod system;
+pub mod tools;
 pub mod verbs;
 pub mod working;
 
@@ -25,6 +26,7 @@ use serde_json::Value;
 use tauri::AppHandle;
 
 use grants::{Grant, Grants, Scope};
+use tools::AnsweredBy;
 use verbs::{Answer, Category, Code, Paired, Verb};
 
 pub struct Host {
@@ -234,18 +236,16 @@ pub fn may_ask_the_window(caller: &Caller, verb: &str) -> Result<(), String> {
     if stop::stopped_for(caller.id()) {
         return Err("the reader pressed the stop: nothing runs until they resume".into());
     }
-    let Some((_, needs)) = verbs::window::AGENT_VERBS.iter().find(|(name, _)| *name == verb) else {
-        return Err(format!("{verb} is not a verb an agent may call"));
-    };
-    match needs {
-        Some(scope) if !caller.holds(*scope) => Err(format!(
+    match tools::find(verb).map(|tool| tool.by) {
+        None | Some(AnsweredBy::Crate) => Err(format!("{verb} is not a verb an agent may call")),
+        Some(AnsweredBy::Window(Some(scope))) if !caller.holds(scope) => Err(format!(
             "{verb} needs {}, which this agent was not granted",
             serde_json::to_value(scope)
                 .ok()
                 .and_then(|one| one.as_str().map(str::to_string))
                 .unwrap_or_default()
         )),
-        _ => Ok(()),
+        Some(AnsweredBy::Window(_)) => Ok(()),
     }
 }
 const ALWAYS_IN_A_CHAT: [&str; 3] = ["agent_status", "agent_pair", "agent_bye"];

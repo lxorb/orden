@@ -137,20 +137,21 @@ test.each(Object.entries(LAWS))('agent code %s', (_name, { names, gates, kept, p
 })
 test('every module whose agent verbs are registered is in that scan', () => {
   const registered = (read: Source) => {
-    const calls = ALL.flatMap((path) => read(path).match(/registerAgentVerbs\(/g) ?? []).length
-    const modules = ALL.flatMap((path) =>
-      [...read(path).matchAll(/registerAgentVerbs\([^\n]*?import\(\s*'(\.{1,2}\/[^']+)'\s*\)/g)].map(([, name = '']) =>
-        moduleOf(join(dirname(path), name)),
-      ),
+    const calls = ALL.flatMap((path) => read(path).match(/registerAgentVerbs\(.*/g) ?? [])
+    const modules = [...read('lib/agent-verb-table.ts').matchAll(/import\('(\.\/[^']+)'\)/g)].map(([, name = '']) =>
+      moduleOf(join('lib', name)),
     )
-    return { modules, unnamed: calls - modules.length }
+    return { calls, modules }
   }
   const missed = (read: Source) => {
     const scanned = new Set(agentCode(read).map(moduleOf))
     return registered(source).modules.filter((one) => !scanned.has(one))
   }
   expect(registered(source).modules).toContain(moduleOf(WRITE_GATE))
-  expect([registered(source).unnamed, missed(source)]).toEqual([0, []])
+  expect(registered(source).calls).toEqual([
+    "registerAgentVerbs(async () => (await import('./agent-verb-table')).everyAgentVerb())",
+  ])
+  expect(missed(source)).toEqual([])
   const verbs = 'lib/time/src/agent.ts'
   const elsewhere = source(verbs).replace(/'(?:\.\.\/)+agent-verbs\/src\/api'/, "'./verbs-elsewhere'")
   expect(missed((path) => (path === verbs ? elsewhere : source(path)))).toEqual([moduleOf(verbs)])

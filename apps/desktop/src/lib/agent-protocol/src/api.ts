@@ -1,13 +1,11 @@
-export { agentArguments } from './tools'
+export { AGENT_WINDOW_VERBS, agentArguments, TOOL_NAMES, type ToolName, type WindowVerb } from './tools'
 export {
   ACTIVE_FOR,
   actOf,
   AGENT_EVENT,
-  AGENT_WINDOW_VERBS,
   type AgentEvent,
   type AgentTab,
   type Approval,
-  BROWSER_VERBS,
   CAPTURE_AS,
   type CaptureAs,
   type Category,
