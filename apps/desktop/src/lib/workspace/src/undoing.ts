@@ -3,7 +3,7 @@ import { pairOf } from '@orden/markdown/pages'
 import { freePath } from '@orden/markdown/paths'
 import {
   movedTo,
-  sha256,
+  fileHash,
   takenOnDisk,
   fileThere,
   folderOf,
@@ -206,8 +206,8 @@ async function binMade(ws: PutsBack, { path, folder }: Copied) {
 async function unimport(ws: PutsBack, { paths, wrote }: Extract<FileAction, { kind: 'import' }>) {
   await ws.savedUnder(paths)
   const asLanded = async (path: string) => {
-    const read = await invoke<ArrayBuffer | number[]>('read_file', { path }).catch(() => null)
-    return read && (wrote[path] ?? []).includes(await sha256(new Uint8Array(read)))
+    const hash = await fileHash(path).catch(() => null)
+    return hash && (wrote[path] ?? []).includes(hash)
   }
   const left: string[] = []
   for (const path of paths) {
