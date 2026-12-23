@@ -1,14 +1,9 @@
-import { door } from '@orden/markdown/door'
-import { identifier, isDesktop } from '../../platform/src/api'
-import { cancelJob, PROGRESS } from './commands'
+import { identifier } from '../../platform/src/api'
+import { cancelJob, hearing, type Progress } from './commands'
 
-interface Running {
+interface Running extends Progress {
   id: string
   label: string
-  bytes: number
-  total: number
-  items: number
-  count: number
   shown: boolean
 }
 export const labelled = (how: 'copy' | 'move', count: number): string =>
@@ -16,23 +11,13 @@ export const labelled = (how: 'copy' | 'move', count: number): string =>
 const SHOWN_AFTER = 400
 class Jobs {
   list = $state.raw<Running[]>([])
-  #hearing = door(() =>
-    import('@tauri-apps/api/event').then(({ listen }) =>
-      listen<{ job: string; bytes: number; total: number; items: number; count: number }>(PROGRESS, ({ payload }) => {
-        const { job, bytes, total, items, count } = payload
-        this.change(job, { bytes, total, items, count })
-      }),
-    ),
-  )
+  readonly #hear = hearing('explorer://progress', ({ job, bytes, total }) => this.#change(job, { bytes, total }))
   async run<T>(label: string, work: (id: string) => Promise<T>): Promise<T> {
-    const heard = this.hear()
     const id = identifier()
-    this.list = [...this.list, { id, label, bytes: 0, total: 0, items: 0, count: 0, shown: false }]
-    const showing = setTimeout(() => {
-      this.change(id, { shown: true })
-    }, SHOWN_AFTER)
+    this.list = [...this.list, { id, label, bytes: 0, total: 0, shown: false }]
+    const showing = setTimeout(() => this.#change(id, { shown: true }), SHOWN_AFTER)
     try {
-      await heard
+      await this.#hear()
       return await work(id)
     } finally {
       clearTimeout(showing)
@@ -42,12 +27,8 @@ class Jobs {
   cancel(id: string) {
     void cancelJob(id)
   }
-  private change(id: string, to: Partial<Running>) {
+  #change(id: string, to: Partial<Running>) {
     this.list = this.list.map((one) => (one.id === id ? { ...one, ...to } : one))
-  }
-  private hear(): Promise<unknown> {
-    if (!isDesktop) return Promise.resolve()
-    return this.#hearing().catch(() => undefined)
   }
 }
 export const jobs = new Jobs()

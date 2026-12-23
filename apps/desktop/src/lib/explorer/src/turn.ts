@@ -2,7 +2,7 @@ import { portOf } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
 import { samePath } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
-import { folderIn, terminalWords } from './twin'
+import { folderIn } from './spec'
 import { viewOf } from './view.svelte'
 
 export const turnLabel = (tab: Tab): string =>
@@ -12,7 +12,7 @@ export function turnTab(tab: Tab): Tab | null {
   const twin = workspace.twinOf(tab.id)
   const shown = twin
     ? workspace.turn(tab.id)
-    : workspace.turn(tab.id, { words: terminalWords(view.folder), title: 'Terminal' })
+    : workspace.turn(tab.id, { words: JSON.stringify({ folder: view.folder }), title: 'Terminal' })
   if (!shown) return null
   view.tuck()
   const folder = view.folder

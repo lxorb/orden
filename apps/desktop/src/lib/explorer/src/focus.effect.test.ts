@@ -6,22 +6,19 @@ import { settle } from '../../../../test/effects/settle'
 
 const BOX = '/home/me/Box'
 const disk: string[] = []
-vi.mock('./commands', () => ({
-  CHANGED: 'explorer://changed',
-  FOUND: 'explorer://found',
-  PROGRESS: 'explorer://progress',
-  listFolder: (path: string): Promise<Listing> => Promise.resolve(listing(path, path === BOX ? disk : [])),
-  watchFolder: () => Promise.resolve(),
-  unwatchFolder: () => Promise.resolve(),
-  listPlaces: () => Promise.resolve([{ kind: 'home', path: '/home/me', name: null }]),
-  trashPaths: (paths: string[]) => {
-    for (const path of paths) disk.splice(disk.indexOf(path.slice(BOX.length + 1)), 1)
-    return Promise.resolve(paths.map((path) => ({ path, back: path, at: 1 })))
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<typeof import('../../platform/src/tauri')>()),
+  invoke: (command: string, args: { paths: string[] }) => {
+    if (command !== 'explorer_trash') return Promise.resolve([])
+    for (const path of args.paths) disk.splice(disk.indexOf(path.slice(BOX.length + 1)), 1)
+    return Promise.resolve(args.paths.map((path) => ({ path, back: path, at: 1 })))
   },
-  cancelJob: () => Promise.resolve(),
+}))
+vi.mock('./commands', async (original) => ({
+  ...(await original<typeof import('./commands')>()),
+  listFolder: (path: string): Promise<Listing> => Promise.resolve(listing(path, path === BOX ? disk : [])),
   peekAt: () => Promise.resolve({ bytes: new Uint8Array(), cut: false }),
   factsOf: () => Promise.reject(new Error('no facts here')),
-  searchBelow: () => Promise.resolve({ found: 0, cut: false, cancelled: false }),
 }))
 const { workspace } = await import('../../workspace/src/api')
 const { prompt } = await import('../../ui-kit/src/api')

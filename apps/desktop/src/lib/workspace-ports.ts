@@ -77,9 +77,10 @@ if (__ORDEN_APP__ === 'orden') {
   })
   whenPortProvided('workspace.view', (view) =>
     view.follow((op) => {
-      if (op.op !== 'moved') return
+      if (op.op === 'created' || (op.op === 'removed' && (op.heard || op.kind === 'space'))) return
+      const change = op.op === 'moved' ? { from: op.from, to: op.to } : { from: op.path, to: null }
       return import('./explorer/src/api').then(
-        ({ moved }) => moved(op.from, op.to),
+        ({ went }) => went([change]),
         () => undefined,
       )
     }),

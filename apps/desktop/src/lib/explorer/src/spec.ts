@@ -1,4 +1,4 @@
-import { movedTo, samePath, isRecord, isString, stringList } from '../../platform/src/api'
+import { samePath, isRecord, isString, stringList } from '../../platform/src/api'
 
 export interface Spec {
   folder: string
@@ -21,7 +21,9 @@ export function readSpec(text: string): Spec | null {
   }
 }
 export const writeSpec = (spec: Spec): string => JSON.stringify(spec)
-export function wentTo(spec: Spec, folder: string): Spec {
+export const folderIn = (words: string): string | null => readSpec(words)?.folder ?? null
+export function wentTo(spec: Spec | null, folder: string): Spec {
+  if (!spec) return { folder, back: [], ahead: [] }
   if (samePath(folder, spec.folder)) return spec
   return { folder, back: [...spec.back, spec.folder].slice(-KEPT), ahead: [] }
 }
@@ -35,8 +37,7 @@ export function steppedForward(spec: Spec): Spec | null {
   if (folder === undefined) return null
   return { folder, back: [...spec.back, spec.folder], ahead: spec.ahead.slice(0, -1) }
 }
-export function specMoved(spec: Spec, from: string, to: string): Spec | null {
-  const at = (path: string) => movedTo(path, from, to) ?? path
-  const now = { folder: at(spec.folder), back: spec.back.map(at), ahead: spec.ahead.map(at) }
-  return writeSpec(now) === writeSpec(spec) ? null : now
+export function specAt(spec: Spec, now: (path: string) => string | null): Spec {
+  const at = (path: string) => now(path) ?? path
+  return { folder: at(spec.folder), back: spec.back.map(at), ahead: spec.ahead.map(at) }
 }

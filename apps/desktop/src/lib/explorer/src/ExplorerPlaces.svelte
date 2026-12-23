@@ -5,7 +5,8 @@
   import { dropOver, explorerDragged, isExplorerDrag, menu, roving } from '../../ui-kit/src/api'
   import { nameOf, samePath, within } from '../../platform/src/api'
   import { dropInto, over } from './drag'
-  import { placeMark, placeName, places } from './places.svelte'
+  import { pins } from './pins.svelte'
+  import { places, shownPlace } from './places.svelte'
   import type { ExplorerView } from './view.svelte'
 
   const { view }: { view: ExplorerView } = $props()
@@ -13,31 +14,17 @@
     void places.ask()
   })
   const rows = $derived([
-    ...places.list.map((one) => ({
-      path: one.path,
-      name: placeName(one),
-      mark: placeMark(one),
-      pinned: false,
-    })),
-    ...places.pinned
+    ...places.list.map((one) => ({ ...shownPlace(one), pinned: false })),
+    ...pins.list
       .filter((path) => !places.list.some((one) => samePath(one.path, path)))
-      .map((path) => ({
-        path,
-        name: nameOf(path) || path,
-        mark: Folder,
-        pinned: true,
-      })),
+      .map((path) => ({ path, name: nameOf(path) || path, mark: Folder, pinned: true })),
   ])
-  const here = $derived.by(() => {
-    const folder = view.folder
-    if (!folder) return null
-    let best: string | null = null
-    for (const one of rows) {
-      const holds = within(one.path, folder) !== null
-      if (holds && (best === null || one.path.length > best.length)) best = one.path
-    }
-    return best
-  })
+  const here = $derived(
+    rows
+      .map((one) => one.path)
+      .filter((path) => view.folder && within(path, view.folder) !== null)
+      .reduce<string | null>((best, path) => (best && best.length >= path.length ? best : path), null),
+  )
   let taking = $state<string | null>(null)
   function pinDropped(event: DragEvent) {
     const target = event.target instanceof Element ? event.target : null
@@ -45,14 +32,11 @@
     event.preventDefault()
     for (const path of explorerDragged(event.dataTransfer)) {
       const entry = view.rows.find((one) => samePath(view.pathOf(one.name), path))
-      if (entry?.folder) places.pin(path)
+      if (entry?.folder) pins.pin(path)
     }
-    taking = null
   }
   function rowMenu(event: MouseEvent, path: string, pinned: boolean) {
-    if (!pinned) return
-    event.preventDefault()
-    menu.show(event, [{ label: 'Unpin', icon: PinOff, run: () => places.unpin(path) }])
+    if (pinned) menu.show(event, [{ label: 'Unpin', icon: PinOff, run: () => pins.unpin(path) }])
   }
 </script>
 
@@ -77,7 +61,7 @@
       <li>
         <button
           class="orden-row place"
-          class:is-on={here !== null && samePath(row.path, here)}
+          class:is-on={row.path === here}
           class:is-taking={taking === row.path}
           title={row.path}
           onclick={() => view.go(row.path)}

@@ -1,6 +1,5 @@
 export const listing = (path: string, names: readonly string[]) => ({
   path,
-  parent: null,
   own: false,
   refused: [],
   cut: false,

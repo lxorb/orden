@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NOTHING, pickedAll, pickedAt, stillThere } from './picked'
+import { NOTHING, type Picked, pickedAfter, pickedAll, pickedAt } from './picked'
 
 const names = ['a', 'b', 'c', 'd', 'e']
 describe("a file explorer's pick", () => {
@@ -21,23 +21,21 @@ describe("a file explorer's pick", () => {
   })
   it('takes everything at once, and keeps what is still there after a listing', () => {
     expect(pickedAll(NOTHING, names).names.size).toBe(5)
-    const kept = stillThere(pickedAt(pickedAll(NOTHING, names), names, 'c', 'move'), ['a', 'c'])
+    const kept = pickedAfter(pickedAt(pickedAll(NOTHING, names), names, 'c', 'move'), names, ['a', 'c'])
     expect(kept.names).toEqual(new Set(['a', 'c']))
     expect(kept.cursor).toBe('c')
-    expect(stillThere(pickedAt(NOTHING, names, 'b', 'one'), ['a']).cursor).toBeNull()
   })
-  it('moves to the row after one that went, or before it at the end, picking it when nothing picked is left', () => {
-    const gone = stillThere(pickedAt(NOTHING, names, 'b', 'one'), ['a', 'c', 'd', 'e'], names)
-    expect(gone).toEqual({ names: new Set(['c']), cursor: 'c', anchor: 'c' })
-    const several = pickedAt(pickedAt(NOTHING, names, 'b', 'one'), names, 'c', 'range')
-    expect(stillThere(several, ['a', 'd', 'e'], names).cursor).toBe('d')
-    expect(stillThere(pickedAt(NOTHING, names, 'e', 'one'), ['a', 'b'], names).cursor).toBe('b')
-    const kept = stillThere(
-      pickedAt(pickedAt(NOTHING, names, 'a', 'one'), names, 'c', 'toggle'),
-      ['a', 'b', 'd', 'e'],
-      names,
-    )
-    expect(kept).toEqual({ names: new Set(['a']), cursor: 'd', anchor: null })
-    expect(stillThere(pickedAt(NOTHING, names, 'b', 'one'), [], names).cursor).toBeNull()
+  it('moves the keyboard to the row after one that went, or before it at the end, and picks nothing new', () => {
+    const after = (from: Picked, now: string[]) => pickedAfter(from, names, now)
+    const one = (name: string) => pickedAt(NOTHING, names, name, 'one')
+    expect(after(one('b'), ['a', 'c', 'd', 'e'])).toEqual({ names: new Set(), cursor: 'c', anchor: null })
+    expect(after(pickedAt(one('b'), names, 'c', 'range'), ['a', 'd', 'e']).cursor).toBe('d')
+    expect(after(one('e'), ['a', 'b']).cursor).toBe('b')
+    expect(after(pickedAt(one('a'), names, 'c', 'toggle'), ['a', 'b', 'd', 'e'])).toEqual({
+      names: new Set(['a']),
+      cursor: 'd',
+      anchor: null,
+    })
+    expect(after(one('b'), []).cursor).toBeNull()
   })
 })

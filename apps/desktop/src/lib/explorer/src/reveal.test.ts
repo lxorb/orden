@@ -23,7 +23,7 @@ vi.mock('./open', () => ({
 }))
 vi.mock('./prefs.svelte', () => ({ explorerPrefs: prefs }))
 vi.mock('./view.svelte', () => ({
-  viewOf: () => ({ pickOnArrival: (name: string) => picked.push(name) }),
+  viewOf: () => ({ pickPath: (path: string) => picked.push(path) }),
 }))
 const { showInExplorer } = await import('./reveal')
 beforeEach(() => {
@@ -35,7 +35,7 @@ describe('showing a file in the Orden explorer', () => {
   test('opens its folder with the file picked', async () => {
     expect(await showInExplorer('/home/me/Downloads/a.pdf')).toBe(true)
     expect(opened).toEqual(['/home/me/Downloads'])
-    expect(picked).toEqual(['a.pdf'])
+    expect(picked).toEqual(['/home/me/Downloads/a.pdf'])
   })
   test('says no for a folder it cannot list, or a file not there, opening nothing', async () => {
     expect(await showInExplorer('/root/secret/a.pdf')).toBe(false)
@@ -47,6 +47,6 @@ describe('showing a file in the Orden explorer', () => {
     expect(await showInExplorer('/home/me/Downloads/.cache')).toBe(false)
     prefs.hidden = true
     expect(await showInExplorer('/home/me/Downloads/.cache')).toBe(true)
-    expect(picked).toEqual(['.cache'])
+    expect(picked).toEqual(['/home/me/Downloads/.cache'])
   })
 })

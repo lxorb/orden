@@ -1,5 +1,6 @@
 import { listFolder } from './commands'
 import { folderName, parentOf } from './crumbs'
+import { under } from './follow'
 import { openExplorer } from './open'
 import { explorerPrefs } from './prefs.svelte'
 import { viewOf } from './view.svelte'
@@ -11,6 +12,6 @@ export async function showInExplorer(path: string): Promise<boolean> {
   const name = folderName(path)
   const entry = listing?.entries.find((one) => one.name === name)
   if (!listing || !entry || (entry.hidden && !explorerPrefs.hidden)) return false
-  viewOf(await openExplorer(listing.path)).pickOnArrival(name)
+  viewOf(await openExplorer(listing.path)).pickPath(under(listing.path, name))
   return true
 }

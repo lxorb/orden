@@ -25,7 +25,11 @@ vi.mock('../../platform/src/tauri', () => ({
   platform: () => 'linux',
 }))
 vi.mock('./commands', () => ({
-  listFolder: (path: string) => Promise.resolve({ path, parent: null, own: false, cut: false, entries: [] }),
+  hearing: () => () => Promise.resolve(),
+  listFolder: (path: string) =>
+    path === '/gone'
+      ? Promise.reject(new Error('this folder is gone'))
+      : Promise.resolve({ path, own: false, cut: false, entries: [] }),
 }))
 vi.mock('./open', () => ({ inASpace: (path: string) => path.startsWith('/home/me/Orden/') }))
 vi.mock('./changes', async (original) => ({
