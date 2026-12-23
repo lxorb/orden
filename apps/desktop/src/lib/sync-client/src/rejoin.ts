@@ -19,10 +19,12 @@ export async function rejoin(
     const merged = base === doc.confirmedText() ? { merged: fileOfUpdates(doc.shape, doc.whole(), update) } : {}
     return { shape: doc.shape, base, local: doc.text(), remote, times: { local: doc.pendingAt, remote: at }, ...merged }
   }
+  const { epoch } = doc
   const asked = read()
   let judged = await (core.world.classify ?? inline)(asked)
+  if (core.isHeld(doc.id) || !core.current(doc) || doc.epoch !== epoch) return 'held'
   const now = read()
-  if (now.local !== asked.local || now.base !== asked.base) {
+  if (JSON.stringify(now) !== JSON.stringify(asked)) {
     judged = judge(now.shape, now.base, now.local, now.remote, now.times, now.merged)
   }
   const { shape, base, local, remote, times } = now
