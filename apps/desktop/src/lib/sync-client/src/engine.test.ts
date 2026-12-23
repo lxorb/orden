@@ -2133,6 +2133,39 @@ describe('a note another device renames', () => {
     expect(found.length).toBeGreaterThan(0)
     expect(found.every((id) => id === PLAN)).toBe(true)
   })
+  test.each(['sync', 'the person'])(
+    'is written at its new name only, when words typed in it are put on the disk while %s moves its file (lxorb/orden-issues#2530)',
+    async (by) => {
+      const account = new ReferenceAccount(new Clock(), SEEDED)
+      const here = await device(account, 'd0')
+      const [from, to] = [`${ROOT}/Plan.md`, `${ROOT}/Renamed.md`]
+      const { core } = here.engine
+      const saves: Promise<void>[] = []
+      const move = here.disk.move.bind(here.disk)
+      here.disk.move = async (...args) => {
+        await move(...args)
+        await core.use(async () => {
+          const doc = await core.doc(PLAN)
+          doc?.write((live) => live.transact(() => live.getText(TEXT).insert(0, 'mk1z '), HERE))
+        })
+        saves.push(here.engine.pause())
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      }
+      if (by === 'sync') {
+        const there = await device(account, 'd1')
+        await there.disk.move(from, to)
+        await there.engine.moved(from, to)
+        await there.engine.pass(SPACE)
+      } else await here.engine.moving(from, to, () => here.disk.move(from, to))
+      await here.engine.pass(SPACE)
+      await Promise.all(saves)
+      await here.engine.pass(SPACE)
+      expect(saves).toHaveLength(1)
+      expect([...here.disk.files.keys()].sort()).toEqual([`${ROOT}/Ideas.md`, to])
+      expect(here.disk.files.get(to)).toContain('mk1z')
+      expect(core.entry(PLAN)?.local_path).toBe('Renamed.md')
+    },
+  )
 })
 describe('a note made here that the account already has', () => {
   async function madeTwice(here: string, open = false) {

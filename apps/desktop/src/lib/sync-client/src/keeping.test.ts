@@ -279,8 +279,8 @@ describe('a browser that keeps only the words it uses', () => {
     const passing = browser.engine.pass(SPACE)
     await wrote
     answered()
-    const here = await fetching
     written()
+    const here = await fetching
     await passing
     expect(here).toBe(true)
     expect(browser.disk.files.get(`${ROOT}/Plan.md`)).toBe(SEEDED[0]?.text)

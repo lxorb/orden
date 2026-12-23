@@ -57,8 +57,15 @@ export function notWritten(core: Core, space: SpaceState, entry: EntryRow, doc: 
   const why = error instanceof Error ? error.message : String(error)
   trouble(core, `${shownName(entry.name)} was not written here: ${why}`)
 }
-export async function project(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): Promise<void> {
+export function project(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): Promise<void> {
+  return space.placing([entry.id], () => projecting(core, space, entry, doc))
+}
+async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): Promise<void> {
   if (core.pinned.has(entry.id) || space.foreign(entry.id)) return
+  if (core.inHand.has(entry.id)) {
+    core.unfolded.add(entry.id)
+    return
+  }
   const path = entry.local_path || space.placeOf(entry.id)
   if (!path) return
   const holder = space.at(path)

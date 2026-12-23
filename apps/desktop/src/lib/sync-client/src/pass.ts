@@ -812,7 +812,7 @@ async function readOnly(core: Core, space: SpaceState, entry: EntryRow, doc: Doc
   doc.letPendingGo(core.freshClient())
   const theirs = doc.text()
   const lost = entry.local_path !== '' && local.trim() !== '' && local !== theirs
-  if (lost) await setAside(core, space, entry.local_path, local, theirs)
+  if (lost) await space.placing([entry.id], () => setAside(core, space, entry.local_path, local, theirs))
   await project(core, space, entry, doc)
 }
 async function newEpoch(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, epoch: number): Promise<void> {

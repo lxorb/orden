@@ -356,7 +356,10 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
       if (bytes === 'gone') continue
       const hash = await blobs.hash(bytes)
       try {
-        await space.disk.writeBytes(full, bytes, entry.local_path && here ? here.was : GONE)
+        await space.placing([entry.id], () => {
+          if (core.inHand.has(entry.id) || (entry.local_path || path) !== path) throw new ChangedSince(full)
+          return space.disk.writeBytes(full, bytes, entry.local_path && here ? here.was : GONE)
+        })
       } catch (error) {
         if (!(error instanceof ChangedSince)) continue
         if (entry.local_path) core.touched.add(entry.id)

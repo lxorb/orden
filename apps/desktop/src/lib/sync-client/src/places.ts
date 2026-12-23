@@ -187,6 +187,18 @@ export class SpaceState {
     Object.assign(entry, to)
     if (this.rows.get(entry.id) === entry) this.placed(entry.id, from, entry.local_path)
   }
+  async placing<T>(ids: readonly string[], work: () => Promise<T>): Promise<T> {
+    const taken = () => ids.flatMap((id) => this.settling.get(id) ?? []).at(0)
+    for (let at = taken(); at; at = taken()) await at
+    const mine = work()
+    const settled = mine.catch(() => undefined)
+    for (const id of ids) this.settling.set(id, settled)
+    try {
+      return await mine
+    } finally {
+      for (const id of ids) this.settling.delete(id)
+    }
+  }
   drop(id: string): void {
     const had = this.rows.get(id)
     if (!had) return
@@ -616,7 +628,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     const from = entry.local_path
     const ids = [entry, ...(entry.kind === 'folder' ? space.inside(from) : [])].map((one) => one.id)
     if (!from || from === to || ids.some(busy)) return false
-    const move = (async () => {
+    const move = async () => {
       await how.disk.move(full(from), full(to), entry.kind === 'folder' ? 'folder' : 'file')
       carry(space, entry, to, moved)
       for (const one of [...space.emptied].filter((path) => inside(from, path))) {
@@ -625,13 +637,8 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       }
       await leftBehind(space, how.disk, full, folderOf(from))
       return true
-    })()
-      .catch(() => false)
-      .finally(() => {
-        for (const id of ids) space.settling.delete(id)
-      })
-    for (const id of ids) space.settling.set(id, move)
-    const done = await move
+    }
+    const done = await space.placing(ids, move).catch(() => false)
     if (!done) await lostFrom(entry, from)
     return done
   }

@@ -993,14 +993,15 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
     let device: FreshDevice | null = null
     const point = async () => {
       const here = device
-      if (!here || state.over || state.acted || state.points++ !== at) return
+      const held = !!here?.space().settling.size
+      if (!here || state.over || state.acted || (held && act === 'delete') || state.points++ !== at) return
       state.acted = true
       const path = `${here.space().row.root}/Plan.md`
       if (act === 'delete') {
         await here.engine.removing(path, () => here.disk.remove(path))
       } else {
         await here.disk.typed(path, `${(await here.disk.read(path)) ?? ''}\nmk77z\n`)
-        await here.engine.foreign(path)
+        if (!held) await here.engine.foreign(path)
       }
       if (ending === 'restarts') here.engine.stop()
       state.failing = ending === 'fails'
