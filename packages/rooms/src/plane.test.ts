@@ -11,7 +11,7 @@ import {
 } from '@orden/markdown/canvas'
 import { merged } from '@orden/markdown/canvas-merge'
 import { stamped } from '@orden/markdown/canvas-stamp'
-import { buriedOf, EXTRAS, planeIsEmpty, planeOf, pushPlane, readPlane, seedExtras, seedPlane } from './plane'
+import { EXTRAS, planeIsEmpty, planeOf, pushPlane, readPlane, seedExtras, seedPlane } from './plane'
 
 type Step = (canvas: Canvas, side: string) => Canvas
 class Device {
