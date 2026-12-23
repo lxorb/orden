@@ -7,7 +7,6 @@ import { pens } from '../../src/lib/canvas/src/pens.svelte'
 import { CanvasStore } from '../../src/lib/canvas/src/store.svelte'
 import { tools } from '../../src/lib/canvas/src/tools.svelte'
 import { NoteDoc, Tab } from '../../src/lib/documents/src/api'
-import { judgeTouches } from '../../src/lib/ui-kit/src/api'
 import Pages from '../../src/lib/pages/src/Pages.svelte'
 import { settle } from './settle'
 
@@ -20,7 +19,6 @@ vi.mock('../../src/lib/workspace/src/api', async (actual) => ({
   },
 }))
 Element.prototype.hasPointerCapture = () => false
-judgeTouches()
 let host: HTMLElement
 let store: CanvasStore
 let close: () => void

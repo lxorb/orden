@@ -73,24 +73,11 @@ function heard(event: PointerEvent) {
   event.stopImmediatePropagation()
   event.preventDefault()
 }
-export function judgeTouches(): () => void {
-  const over = new AbortController()
-  const first = { capture: true, signal: over.signal }
-  const types = [
-    'pointerdown',
-    'pointermove',
-    'pointerup',
-    'pointercancel',
-    'click',
-    'dblclick',
-    'contextmenu',
-  ] as const
-  for (const type of types) window.addEventListener(type, (event) => heard(event as PointerEvent), first)
-  window.addEventListener('touchstart', (event) => byPalm && event.stopImmediatePropagation(), {
-    ...first,
-    passive: true,
-  })
-  return () => over.abort()
+export function judgeTouches(page: Pick<Window, 'addEventListener'>) {
+  const types = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'click', 'dblclick', 'contextmenu']
+  for (const type of types) page.addEventListener(type, (event) => heard(event as PointerEvent), true)
+  const first = { capture: true, passive: true }
+  page.addEventListener('touchstart', (event) => byPalm && event.stopImmediatePropagation(), first)
 }
 export function withoutPalms(glass: Glass): () => void {
   const paper: Paper = { ...glass, landed: new Map(), before: null }

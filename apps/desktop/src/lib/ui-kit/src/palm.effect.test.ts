@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { judgeTouches, withoutPalms } from './api'
+import { layer, withoutPalms } from './api'
 
 const HEARD = [
   'pointerdown',
@@ -21,7 +21,6 @@ let dropped: number
 let now: number
 let leave: () => void
 let heard: AbortController
-let stop: () => void
 beforeEach(() => {
   document.body.innerHTML = '<div id="host"><div id="paper"></div><div id="bar"></div></div><div id="beside"></div>'
   host = document.querySelector('#host')!
@@ -31,7 +30,6 @@ beforeEach(() => {
   view = 0
   dropped = 0
   now = 10_000
-  stop = judgeTouches()
   heard = new AbortController()
   for (const type of HEARD) {
     window.addEventListener(
@@ -55,7 +53,6 @@ beforeEach(() => {
 afterEach(() => {
   leave()
   heard.abort()
-  stop()
 })
 function sent(type: string, over: PropertyDescriptorMap, on: Element) {
   const event = new MouseEvent(type, { bubbles: true, cancelable: true })
@@ -207,6 +204,21 @@ test('a finger on the bars is no palm, whatever the pen does', () => {
   touch('pointerup', 3, 0, bar)
   touch('click', 3, 0, bar)
   expect(touches()).toEqual(['pointerdown touch 3', 'touchstart', 'pointerup touch 3', 'click touch 3'])
+})
+test('a palm closes no layer, and a finger beside it does', () => {
+  let open = true
+  const gone = layer(
+    true,
+    () => (open = false),
+    () => [bar],
+  )
+  pen('pointermove', 0)
+  touch('pointerdown', 2)
+  expect(open).toBe(true)
+  now += 600
+  touch('pointerdown', 3)
+  expect(open).toBe(false)
+  gone()
 })
 test('a glass that is gone hears nothing more', () => {
   leave()

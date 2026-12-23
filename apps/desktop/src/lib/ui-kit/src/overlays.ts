@@ -1,4 +1,5 @@
 import { imeTook } from './keys'
+import { judgeTouches } from './palm'
 import { layerHolds } from './portal'
 
 export const OPENED = 'data-opened'
@@ -191,4 +192,7 @@ function nodeOf(press: Pointed): Node | null {
   return typeof Node !== 'undefined' && press.target instanceof Node ? press.target : null
 }
 export const overlays = new Overlays()
-if (typeof window !== 'undefined' && 'addEventListener' in window) overlays.hear(window)
+if (typeof window !== 'undefined' && 'addEventListener' in window) {
+  judgeTouches(window)
+  overlays.hear(window)
+}
