@@ -1,3 +1,4 @@
+import { heldDatabase, within } from '../../held-database/src/api'
 import { inTurn, isRecord } from '../../platform/src/api'
 import type { DeviceSeal } from '@orden/pass/device'
 import { kdfParamsIn, type KdfParams } from '@orden/pass/kdf'
@@ -87,66 +88,35 @@ export interface Done<T> {
   change?: Change
   answer: T
 }
-type StoreName = 'keyring' | 'device' | 'vaults' | 'items' | 'versions' | 'meta' | 'files'
-let opening: Promise<IDBDatabase> | null = null
-function database(): Promise<IDBDatabase> {
-  opening ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(NAME, VERSION)
-    request.onupgradeneeded = () => {
-      const db = request.result
-      const has = (name: StoreName) => db.objectStoreNames.contains(name)
-      if (!has('keyring')) db.createObjectStore('keyring')
-      if (!has('device')) db.createObjectStore('device')
-      if (!has('vaults')) db.createObjectStore('vaults', { keyPath: 'id' })
-      if (!has('items')) db.createObjectStore('items', { keyPath: ['vault', 'id'] })
-      if (!has('versions')) db.createObjectStore('versions', { keyPath: ['vault', 'id', 'rev'] })
-      if (!has('meta')) db.createObjectStore('meta')
-      if (!has('files')) db.createObjectStore('files', { keyPath: ['item', 'file', 'part'] })
-    }
-    request.onsuccess = () => {
-      const db = request.result
-      db.onversionchange = () => {
-        db.close()
-        opening = null
-      }
-      resolve(db)
-    }
-    request.onerror = () => {
-      opening = null
-      reject(request.error ?? new Error('pass: the device store could not be opened'))
-    }
-  })
-  return opening
+const STORES = {
+  keyring: null,
+  device: null,
+  vaults: 'id',
+  items: ['vault', 'id'],
+  versions: ['vault', 'id', 'rev'],
+  meta: null,
+  files: ['item', 'file', 'part'],
 }
-function answer<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('pass: the device store failed'))
-  })
-}
-function finished(change: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    change.oncomplete = () => resolve()
-    change.onerror = () => reject(change.error ?? new Error('pass: the device store failed'))
-    change.onabort = () => reject(change.error ?? new Error('pass: a write was abandoned'))
-  })
-}
-async function read<T>(name: StoreName, ask: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const db = await database()
-  return await answer(ask(db.transaction(name, 'readonly').objectStore(name)))
-}
-async function together(names: StoreName[], run: (store: (name: StoreName) => IDBObjectStore) => void): Promise<void> {
-  const db = await database()
-  const writing = db.transaction(names, 'readwrite')
-  const done = finished(writing)
-  try {
-    run((name) => writing.objectStore(name))
-  } catch (error) {
-    writing.abort()
-    await done.catch(() => undefined)
-    throw error
+type StoreName = keyof typeof STORES
+const ALL = Object.keys(STORES) as StoreName[]
+const database = heldDatabase(NAME, VERSION, ({ result: db }) => {
+  for (const name of ALL) {
+    if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: STORES[name] })
   }
-  await done
+})
+function read<T>(name: StoreName, ask: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return within(database, name, 'readonly', (tx) => ask(tx.objectStore(name)))
+}
+function together(names: StoreName[], run: (store: (name: StoreName) => IDBObjectStore) => void): Promise<void> {
+  return within(database, names, 'readwrite', (tx) => {
+    try {
+      run((name) => tx.objectStore(name))
+    } catch (error) {
+      tx.abort()
+      throw error
+    }
+    return { result: undefined }
+  })
 }
 function changed(name: StoreName, run: (store: IDBObjectStore) => void): Promise<void> {
   return together([name], (store) => run(store(name)))
@@ -250,7 +220,7 @@ function prune(store: IDBObjectStore, ref: ItemRef): void {
   }
 }
 function write({ keyring, versions = [], ...change }: Change): Promise<void> {
-  return together(['keyring', 'device', 'vaults', 'items', 'versions', 'files', 'meta'], (store) => {
+  return together(ALL, (store) => {
     if (keyring) put(store('keyring'), keyring, THIS)
     if (change.device === null) put(store('device'), null, THIS)
     for (const row of change.vaults ?? []) store('vaults').put(row)
@@ -291,14 +261,9 @@ export async function inPassTurn<T extends { change?: Change }>(run: (keep: Keep
     PATIENCE,
   )
 }
-async function closeLocal(): Promise<void> {
-  const was = opening
-  opening = null
-  if (was) (await was.catch(() => null))?.close()
-}
-export async function forgetLocal(): Promise<void> {
-  await closeLocal()
-  await new Promise<void>((resolve, reject) => {
+export function forgetLocal(): Promise<void> {
+  database.close()
+  return new Promise((resolve, reject) => {
     const request = indexedDB.deleteDatabase(NAME)
     request.onsuccess = () => resolve()
     request.onerror = () => reject(request.error ?? new Error('pass: the device store stayed'))
