@@ -3,7 +3,7 @@ import { syntaxTree } from '@codemirror/language'
 import type { Command, EditorView } from '@codemirror/view'
 import { insertTable } from '../commands'
 import { loneCaret } from '../nodes'
-import type { BindingSpec } from '../shortcuts'
+import { besides, type BindingSpec } from '../shortcuts'
 import { stillOn } from '../shared'
 import { rowTyped, serializeTable } from './model'
 import { lineBeside, renderedTables, type Side, tableAt, tableCrossed, tableWrite } from './navigation'
@@ -84,16 +84,16 @@ const beginTable: Command = (view) => {
   return true
 }
 export const tableBindings: BindingSpec[] = [
-  { id: 'table.begin', key: 'Enter', run: beginTable, contextual: true },
-  { id: 'table.below', key: 'ArrowDown', run: walkInto('above', down, caretX), contextual: true },
-  { id: 'table.above', key: 'ArrowUp', run: walkInto('below', up, caretX), contextual: true },
-  { id: 'table.ahead', key: 'ArrowRight', run: ahead, contextual: true },
-  { id: 'table.behind', key: 'ArrowLeft', run: behind, contextual: true },
-  { id: 'table.delete', key: 'Delete', run: ahead, contextual: true },
-  {
-    id: 'table.backspace',
-    key: 'Backspace',
-    run: (view) => behind(view) || reachUp(view),
-    contextual: true,
-  },
+  besides('table.begin', 'Turn a typed row into a table', 'Enter', beginTable),
+  besides('table.below', 'Into the table below', 'ArrowDown', walkInto('above', down, caretX)),
+  besides('table.above', 'Into the table above', 'ArrowUp', walkInto('below', up, caretX)),
+  besides('table.ahead', 'Forward into the table', 'ArrowRight', ahead),
+  besides('table.behind', 'Back into the table', 'ArrowLeft', behind),
+  besides('table.delete', 'Forward into the table instead of deleting', 'Delete', ahead),
+  besides(
+    'table.backspace',
+    'Back into the table instead of deleting',
+    'Backspace',
+    (view) => behind(view) || reachUp(view),
+  ),
 ]

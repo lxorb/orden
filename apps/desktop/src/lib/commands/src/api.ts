@@ -1,2 +1,16 @@
-export { appCommands, blockCommands, blockRows, type Command, paletteCommands, runRow } from './commands'
+export {
+  accountCommands,
+  appCommands,
+  blockCommands,
+  blockRows,
+  type Command,
+  inFront,
+  mediaCommands,
+  paletteCommands,
+  plainRow,
+  rowOf,
+  runRow,
+  sourceRow,
+} from './commands'
 export { composerEntries } from './composer-commands'
+export { openRandomNote } from './random-note'

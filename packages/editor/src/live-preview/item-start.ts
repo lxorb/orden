@@ -18,7 +18,7 @@ import { Direction, EditorView } from '@codemirror/view'
 import { isExternal } from '../external'
 import { headingMark } from '../headings'
 import { loneCaret, nodesAt, RUN_MARKS, RUNS } from '../nodes'
-import { type BindingSpec, boundKeymap } from '../shortcuts'
+import { besides, type BindingSpec, boundKeymap } from '../shortcuts'
 import { readHighlight } from '@orden/markdown/highlights'
 import { leadOf, quoteEnd, quoteOf } from '@orden/markdown/lead'
 import { quietMarks } from './reveal'
@@ -445,34 +445,24 @@ const itemsTaken = EditorState.transactionFilter.of((transaction) => {
   }
 })
 export const itemStartBindings: BindingSpec[] = [
-  { id: 'marks.heading-down', key: 'Enter', run: pushHeadingDown, contextual: true },
-  { id: 'marks.backspace', key: 'Backspace', run: deleteBesideMarks(-1), contextual: true },
-  { id: 'marks.delete', key: 'Delete', run: deleteBesideMarks(1), contextual: true },
-  {
-    id: 'marks.delete-word-behind',
-    key: 'Mod-Backspace',
-    mac: 'Alt-Backspace',
-    run: deleteWordOverMarks(-1),
-    contextual: true,
-  },
-  {
-    id: 'marks.delete-word-ahead',
-    key: 'Mod-Delete',
+  besides('marks.heading-down', 'Push the heading down a line', 'Enter', pushHeadingDown),
+  besides('marks.backspace', 'Delete the letter behind past hidden marks', 'Backspace', deleteBesideMarks(-1)),
+  besides('marks.delete', 'Delete the letter ahead past hidden marks', 'Delete', deleteBesideMarks(1)),
+  besides(
+    'marks.delete-word-behind',
+    'Delete the word behind past hidden marks',
+    'Mod-Backspace',
+    deleteWordOverMarks(-1),
+    { mac: 'Alt-Backspace' },
+  ),
+  besides('marks.delete-word-ahead', 'Delete the word ahead past hidden marks', 'Mod-Delete', deleteWordOverMarks(1), {
     mac: 'Alt-Delete',
-    run: deleteWordOverMarks(1),
-    contextual: true,
-  },
-  {
-    id: 'marks.leave-left',
-    key: 'ArrowLeft',
-    run: (view) => backOutOfWords(view, Direction.LTR),
-    contextual: true,
-  },
-  {
-    id: 'marks.leave-right',
-    key: 'ArrowRight',
-    run: (view) => backOutOfWords(view, Direction.RTL),
-    contextual: true,
-  },
+  }),
+  besides('marks.leave-left', 'Leave the start of an item to the left', 'ArrowLeft', (view) =>
+    backOutOfWords(view, Direction.LTR),
+  ),
+  besides('marks.leave-right', 'Leave the start of an item to the right', 'ArrowRight', (view) =>
+    backOutOfWords(view, Direction.RTL),
+  ),
 ]
 export const itemStart = [wholeItems.of(true), snapped, leadKept, itemsTaken, Prec.high(boundKeymap(itemStartBindings))]
