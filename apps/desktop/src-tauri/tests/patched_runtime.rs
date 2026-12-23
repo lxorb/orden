@@ -159,11 +159,7 @@ fn a_tab_chrome_s_own_ui_opens_is_handed_over_before_it_is_closed() {
 #[test]
 fn the_eval_observer_never_lets_go_of_its_own_registration_from_inside_its_callback() {
     let source = read(&root().join("src/webview.rs"));
-    let start =
-        source.find("struct EvalScriptWithCallbackDevToolsObserver").expect("the eval observer");
-    let body = &source[start..];
-    let end = body.find("\n}\n").expect("the observer's end");
-    let observer = &body[..end];
+    let observer = body(&source, "struct EvalScriptWithCallbackDevToolsObserver", "\n}\n");
     assert!(
         !observer.contains("self.registration.lock().unwrap().take()"),
         "the observer drops the registration that keeps it alive while it is still running"
@@ -211,7 +207,8 @@ fn every_browser_chrome_makes_is_heard_and_closed_before_the_runtime_exits() {
     let left = done
         .find("if self.state.exiting && self.state.unhosted.is_empty() {")
         .expect("left once all closed");
-    assert!(asked < left && done[left..].contains("event_loop.exit();"), "{done}");
+    let gone = done.rfind("event_loop.exit();").expect("left at all");
+    assert!(asked < left && left < gone, "{done}");
     let heard = body(
         &runtime,
         "Message::Unhosted(browser_client::Unhosted::Closed(id)) => {",
