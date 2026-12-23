@@ -18,7 +18,8 @@ function forwarded(message: Message, author: string, from: string): string {
   return `${quoted}\n\nForwarded from ${author} in #${from}`
 }
 export async function forward(page: ChatPage, message: Message): Promise<void> {
-  const targets = forwardTargets(store().list.filter((one) => !host().retired(one.id)))
+  const account = store().accountId
+  const targets =forwardTargets(store().list.filter((one) => !host().retired(one.id)))
   const chosen = await prompt.find({
     title: 'Forward to',
     placeholder: 'Search chats',
@@ -27,6 +28,6 @@ export async function forward(page: ChatPage, message: Message): Promise<void> {
   if (!chosen) return
   const space = page.entry?.space ?? null
   const body = forwarded(message, nameOf(message.author, page.members, space), page.entry?.name ?? 'chat')
-  await store().post(chosen, { body })
+  await store().post(chosen, { body, account })
   said.say('Forwarded')
 }

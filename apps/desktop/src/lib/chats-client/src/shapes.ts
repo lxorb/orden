@@ -45,7 +45,7 @@ export interface Draft {
   preview?: Preview
   alsoToChat?: boolean
   via?: { agent: string }
-  account?: string
+  account: string | null
   kept?: boolean
 }
 export const draftKeyOf = (chat: string, parent?: string): string => (parent ? `${chat}/${parent}` : chat)
@@ -137,7 +137,7 @@ export interface Chats {
   scheduled(chat: string): Promise<Scheduled[]>
   edit(chat: string, message: string, body: string, files?: FileRef[]): Promise<void>
   remove(chat: string, message: string): Promise<void>
-  react(chat: string, message: string, emoji: string, on: boolean): Promise<void>
+  react(chat: string, message: string, emoji: string, on: boolean, account: string | null): Promise<void>
   pin(chat: string, message: string, on: boolean): Promise<void>
   vote(chat: string, message: string, answers: number[], close?: boolean): Promise<void>
   setMeta(chat: string, meta: Partial<Meta>): Promise<void>

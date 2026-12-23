@@ -523,14 +523,13 @@ class ChatsStore implements Chats {
     const text = joined(before, words)
     if (text !== before) await theirs.write([{ t: 'draft', draft: { chat: key, text, at: Date.now() } }])
   }
-  private async refused(as: string | null, chat: string, draft: Draft): Promise<never> {
-    if (as !== null && !draft.kept && draft.body) await this.keepFor(as, draftKeyOf(chat, draft.parent), draft.body)
+  private async refused(chat: string, { account: as, kept, body, parent }: Draft): Promise<never> {
+    if (as !== null && !kept && body) await this.keepFor(as, draftKeyOf(chat, parent), body)
     throw new OtherAccount()
   }
   async post(chat: string, draft: Draft): Promise<string> {
-    const as = draft.account ?? this.account
     const post = await this.postOf(chat, draft)
-    if (as === null || as !== this.account) return this.refused(as, chat, draft)
+    if (draft.account === null || draft.account !== this.account) return this.refused(chat, draft)
     await this.send(chat, post)
     return post.message
   }
@@ -544,9 +543,8 @@ class ChatsStore implements Chats {
     )
   }
   async schedule(chat: string, draft: Draft, sendAt: number): Promise<string> {
-    const as = draft.account ?? this.account
     const post = await this.postOf(chat, draft)
-    if (as === null || as !== this.account) return this.refused(as, chat, draft)
+    if (draft.account === null || draft.account !== this.account) return this.refused(chat, draft)
     await this.send(chat, { kind: 'schedule', id: newId(), sendAt, post })
     return post.message
   }
@@ -567,7 +565,8 @@ class ChatsStore implements Chats {
     if (!engine) throw new Error('chats have not started')
     await engine.takeBack(chat, { kind: 'delete', id: newId(), target: message })
   }
-  react(chat: string, message: string, emoji: string, on: boolean): Promise<void> {
+  react(chat: string, message: string, emoji: string, on: boolean, as: string | null): Promise<void> {
+    if (as !== this.account) return Promise.reject(new OtherAccount())
     return this.send(chat, { kind: 'react', id: newId(), target: message, emoji, on })
   }
   pin(chat: string, message: string, on: boolean): Promise<void> {

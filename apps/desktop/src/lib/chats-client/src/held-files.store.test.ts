@@ -41,8 +41,8 @@ test('a message never goes without its files: they wait with it, and all go once
   server.blobs = 503
   const { message = '', files = [] } = held(CHAT).send()
   expect(files).toEqual([ref])
-  await chats.post(CHAT, { body: 'Look', message, files })
-  await chats.post(CHAT, { body: 'Words alone' })
+  await chats.post(CHAT, { body: 'Look', message, files, account: 'ana' })
+  await chats.post(CHAT, { body: 'Words alone', account: 'ana' })
   void chats.reconnected()
   await vi.waitFor(() => expect(server.sent.map((one) => 'body' in one && one.body)).toEqual(['Words alone']))
   server.blobs = 413

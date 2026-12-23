@@ -10,6 +10,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
   },
 }))
 const { asked } = await import('./asks')
+const { account } = await import('../../accounts/src/api')
 const GRANT = {
   id: 'orden-cc',
   builtIn: false,
@@ -39,5 +40,20 @@ describe('a question names the thread that raised it', () => {
     await asked(call({ agent: GRANT }), 'writing', 'Write Plan.md')
     expect(sent.map((one) => one.args.thread)).toEqual(['thread-a', 'thread-b', undefined])
     expect(sent.map((one) => 'thread' in one.args)).toEqual([true, true, false])
+  })
+  test('what one person allowed is asked again of the next one who signs in (lxorb/orden-issues#2512)', async () => {
+    for (const id of ['ana', 'ana', 'bo']) {
+      account.user = { id, email: `${id}@example.com`, name: null }
+      await asked(call({ agent: GRANT }), 'publishing', 'Post')
+    }
+    const [first, again, other] = sent.map((one) => one.args.key)
+    expect([again === first, other === first]).toEqual([true, false])
+  })
+  test('one Allow covers only the verb it was shown for, whoever is signed in', async () => {
+    for (const user of [{ id: 'user:ana', email: 'ana@example.com', name: null }, null]) {
+      account.user = user
+      await asked(call({ agent: GRANT }), 'writing', 'Write Plan.md')
+    }
+    expect(sent.map((one) => String(one.args.key).split(':')[0])).toEqual(['write_note', 'write_note'])
   })
 })

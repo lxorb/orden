@@ -79,12 +79,12 @@ export class ChatPage {
   markUnread(message: Message): void {
     this.view.markUnread(message.seq)
   }
-  post(text: string, more: Omit<Draft, 'body' | 'quote' | 'via'> = {}): void {
+  post(text: string, more: Partial<Omit<Draft, 'body' | 'quote' | 'via'>> = {}): void {
     const body = trimmed(text)
     if (!body && !more.files?.length && !more.poll) return
     const quote = this.aside?.kind === 'quote' && !more.parent ? this.aside.message.id : undefined
     void store()
-      .post(this.id, { ...more, body, ...(quote ? { quote } : {}) })
+      .post(this.id, { account: store().accountId, ...more, body, ...(quote ? { quote } : {}) })
       .catch(unlessOtherAccount)
     if (!more.parent) this.aside = null
   }
@@ -92,14 +92,14 @@ export class ChatPage {
     const body = trimmed(text)
     if (body || more.files?.length) {
       void store()
-        .schedule(this.id, { ...more, body }, sendAt)
+        .schedule(this.id, { ...more, body, account: store().accountId }, sendAt)
         .catch(unlessOtherAccount)
     }
   }
   reschedule(held: Post, text: string, sendAt: number | null): void {
     const body = trimmed(text)
     if (!body && !held.files?.length && !held.poll) return
-    const draft: Draft = { ...held, body }
+    const draft: Draft = { ...held, body, account: store().accountId }
     void (sendAt === null ? store().post(this.id, draft) : store().schedule(this.id, draft, sendAt)).catch(
       unlessOtherAccount,
     )
@@ -131,7 +131,7 @@ export class ChatPage {
     const me = this.me
     const on = !(me && message.reactions[emoji]?.includes(me))
     if (on) quickReactions.reacted(emoji)
-    void store().react(this.id, message.id, emoji, on)
+    void store().react(this.id, message.id, emoji, on, store().accountId)
   }
   pin(message: Message): void {
     void store().pin(this.id, message.id, !message.pinned)

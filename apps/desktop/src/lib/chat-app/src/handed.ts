@@ -14,8 +14,9 @@ interface Listed {
 }
 interface Store {
   readonly ready: boolean
+  readonly accountId: string | null
   readonly list: readonly Listed[]
-  answer(chat: string, draft: { body: string; account?: string; parent?: string }): Promise<boolean>
+  answer(chat: string, draft: { body: string; account: string | null; parent?: string }): Promise<boolean>
 }
 const PATIENCE = 8000
 export function handedOf(json: string): Handed {
@@ -39,9 +40,8 @@ export async function openHanded(
   for (let spent = 0; !chats.ready && spent < PATIENCE; spent += 100) await waited(100)
   if (!nav.follow(handed.link, chats.list) || nav.chat === null) return false
   const reply = handed.reply.trim()
-  const { as, parent } = chatPushLinkOf(handed.link) ?? {}
-  if (reply)
-    await chats.answer(nav.chat, { body: reply, ...(as ? { account: as } : {}), ...(parent ? { parent } : {}) })
+  const { as: account = chats.accountId, parent } = chatPushLinkOf(handed.link) ?? {}
+  if (reply) await chats.answer(nav.chat, { body: reply, account, ...(parent ? { parent } : {}) })
   return true
 }
 export function watchHanded(nav: ChatNav, chats: Store & ShareChats): () => void {

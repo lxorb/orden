@@ -44,13 +44,16 @@ interface Seen {
   entry: ChatEntry
   name: string
   space: string
+  account: string | null
 }
 function seenBy(call: Call, store: Chats): Seen[] {
   const spaces = reachable(call)
   return store.list.flatMap((entry) => {
     const space = rootedAt(spaces, entry.root)
     if (!protection.agentsMay(entry.path ?? entry.root)) return []
-    return space && entry.name ? [{ entry, name: oneLine(entry.name), space: oneLine(space.name) }] : []
+    return space && entry.name
+      ? [{ entry, name: oneLine(entry.name), space: oneLine(space.name), account: store.accountId }]
+      : []
   })
 }
 function chatFor(call: Call, store: Chats): Seen {
@@ -168,12 +171,12 @@ function viaOf(call: Call): { via: { agent: string } } | Record<string, never> {
 export async function draftMessage(call: Call): Promise<AgentAnswer> {
   const { store, chat, words } = await writing(call)
   const parent = maybe(call, 'reply_to') ?? undefined
+  store.offer(chat.entry.id, words, parent ? { parent } : {})
   if (chat.entry.path) {
     await import('./view/host-here')
     const { openChat } = await import('./view/open')
     openChat(chat.entry.path, { activate: false })
   }
-  store.offer(chat.entry.id, words, parent ? { parent } : {})
   return done(`Drafted in #${chat.name}. The reader sends it.`)
 }
 export async function postMessage(call: Call): Promise<AgentAnswer> {
@@ -184,6 +187,8 @@ export async function postMessage(call: Call): Promise<AgentAnswer> {
   if (question) return question
   const id = await store.post(chat.entry.id, {
     body: words,
+    account: chat.account,
+    kept: true,
     ...(parent !== null ? { parent } : {}),
     ...(quote !== null ? { quote } : {}),
     ...viaOf(call),
@@ -200,7 +205,7 @@ export async function react(call: Call): Promise<AgentAnswer> {
   await seqOf(store, chat, message)
   const question = await askFirst(call, chat, `#${chat.name}: ${emoji} ${on ? '+' : '-'}`)
   if (question) return question
-  await store.react(chat.entry.id, message, emoji, on)
+  await store.react(chat.entry.id, message, emoji, on, chat.account)
   return done(`${on ? 'Reacted' : 'Took back'} ${emoji} on ${message} in #${chat.name}.`)
 }
 export const chatVerbs = verbsOf({

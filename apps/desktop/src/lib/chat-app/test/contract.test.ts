@@ -119,6 +119,7 @@ describe('the Orden Chat shell', () => {
     const posted: [string, string][] = []
     const store = {
       ready: false,
+      accountId: 'here',
       list: CHATS,
       answer: (chat: string, draft: { body: string }) => Promise.resolve(posted.push([chat, draft.body]) > 0),
     }
@@ -137,32 +138,21 @@ describe('the Orden Chat shell', () => {
     )
     expect(posted).toHaveLength(1)
   })
-  test('a reply typed on a push goes as the account the push was sent to, and an older push without one as the account here (lxorb/orden-issues#2194)', async () => {
+  test('a reply typed on a push goes as the account the push was sent to, into its thread, and an older push without one as the account here (lxorb/orden-issues#2194)', async () => {
     const nav = new ChatNav()
-    const answered: { body: string; account?: string }[] = []
+    const answered: unknown[] = []
     const store = {
       ready: true,
+      accountId: 'here',
       list: CHATS,
-      answer: (_chat: string, draft: { body: string; account?: string }) =>
-        Promise.resolve(answered.push(draft) > 0 && draft.account !== 'gone'),
+      answer: (_chat: string, draft: object) => Promise.resolve(answered.push(draft) < 2),
     }
-    await openHanded({ link: `orden-chat://chat/${B}?message=m9&as=u2`, reply: 'mine' }, nav, store)
-    await openHanded({ link: `orden-chat://chat/${B}?message=m9`, reply: 'older' }, nav, store)
-    expect(await openHanded({ link: `orden-chat://chat/${B}?message=m9&as=gone`, reply: 'kept' }, nav, store)).toBe(
-      true,
-    )
-    expect(answered).toEqual([{ body: 'mine', account: 'u2' }, { body: 'older' }, { body: 'kept', account: 'gone' }])
-  })
-  test('a reply typed on a push of a message in a thread goes into that thread (lxorb/orden-issues#2198)', async () => {
-    const nav = new ChatNav()
-    const answered: { body: string; account?: string; parent?: string }[] = []
-    const store = {
-      ready: true,
-      list: CHATS,
-      answer: (_chat: string, draft: { body: string; account?: string; parent?: string }) =>
-        Promise.resolve(answered.push(draft) > 0),
-    }
-    await openHanded({ link: `orden-chat://chat/${B}?message=m9&as=u2&parent=m1`, reply: 'in it' }, nav, store)
-    expect(answered).toEqual([{ body: 'in it', account: 'u2', parent: 'm1' }])
+    const push = `orden-chat://chat/${B}?message=m9`
+    await openHanded({ link: `${push}&as=u2&parent=m1`, reply: 'mine' }, nav, store)
+    expect(await openHanded({ link: push, reply: 'older' }, nav, store)).toBe(true)
+    expect(answered).toEqual([
+      { body: 'mine', account: 'u2', parent: 'm1' },
+      { body: 'older', account: 'here' },
+    ])
   })
 })

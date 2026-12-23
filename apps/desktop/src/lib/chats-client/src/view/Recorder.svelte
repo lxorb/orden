@@ -68,7 +68,7 @@
     try {
       const message = ulid(Date.now(), Math.random)
       const files = [await keep(one, message)]
-      onsend({ message, files, ...(at.who ? { account: at.who } : {}) })
+      onsend({ message, files, account: at.who })
     } catch (error) {
       refused = errorWords(error, 'Record')
       return

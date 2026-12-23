@@ -1,4 +1,5 @@
 import { type AgentAnswer, agentRefusal as refusal } from '@orden/contracts'
+import { account } from '../../accounts/src/api'
 import { fullPermissions } from '../../automation/src/api'
 import { invoke } from '../../platform/src/api'
 import type { Category } from '../../agent-protocol/src/api'
@@ -9,7 +10,7 @@ export function readersOwn(call: Call, why: string): void {
   if (!fullPermissions(call.caller.agent)) throw new Refused('by_hand', why)
 }
 function keyOf(call: Call): string {
-  return `${call.verb}:${JSON.stringify(ordered(call.args))}`
+  return `${call.verb}:${account.user?.id ?? ''}:${JSON.stringify(ordered(call.args))}`
 }
 function ordered(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(ordered)
