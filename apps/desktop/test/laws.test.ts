@@ -222,7 +222,7 @@ const ALWAYS_WITH: Pair[] = [
   },
   {
     law: 'a page opened inside another with a Back of its own is closed by the Back of a phone',
-    using: /\sonback=\{/,
+    using: /\sonback=\{|\bback: \{ shown:/,
     needs: /(?:closeOnBack|layer)\(/,
   },
   {
