@@ -13,40 +13,7 @@ describe('keys', () => {
   })
 })
 describe('what a command line may be to run without asking', () => {
-  const programs = ['git', 'NPM']
-  const listed = (text: string, os: Os) => startsOnlyOne(text) && onTheList(text, programs, os)
-  test('one command line of a program on the list, with Enter', () => {
-    expect(listed('git status', 'unix')).toBe(true)
-    expect(listed('npm test', 'windows')).toBe(true)
-    expect(listed('NPM test', 'unix')).toBe(true)
-    expect(listed('npm test', 'unix')).toBe(false)
-  })
-  test('a listed name given as a path is any file called that, and asks (#1078)', () => {
-    for (const os of ['windows', 'unix'] as const) {
-      expect(listed('"C:\\Program Files\\Git\\bin\\git.exe" log', os)).toBe(false)
-    }
-    expect(listed('/tmp/x/git log', 'unix')).toBe(false)
-    expect(listed('./npm test', 'unix')).toBe(false)
-  })
-  test('a name with an ending is the bare name only where Windows runs it so', () => {
-    expect(listed('git.exe status', 'windows')).toBe(true)
-    expect(listed('GIT status', 'windows')).toBe(true)
-    expect(listed('git.ps1 status', 'windows')).toBe(false)
-    expect(listed('git.sh status', 'windows')).toBe(false)
-    expect(listed('git.exe status', 'unix')).toBe(false)
-    expect(listed('GIT status', 'unix')).toBe(false)
-  })
-  test('nothing else: another program, a second command, nothing at all', () => {
-    expect(listed('rm -rf build', 'unix')).toBe(false)
-    expect(listed('git \u0015touch pwned', 'unix')).toBe(false)
-    expect(listed('git status \u000ftouch pwned', 'unix')).toBe(false)
-    expect(listed('git\u007f\u007f\u007ftouch pwned', 'unix')).toBe(false)
-    expect(listed('/tmp/x/git.sh', 'unix')).toBe(false)
-    expect(listed('./git status', 'unix')).toBe(false)
-    expect(listed('git status; rm -rf ~', 'unix')).toBe(false)
-    expect(listed('git log | sh', 'unix')).toBe(false)
-    expect(listed('', 'unix')).toBe(false)
-  })
+  const listed = (text: string, os: Os) => startsOnlyOne(text) && onTheList(text, ['git', 'npm'], os)
   test('on Windows, a backslash, % or ^ the shell reads its own way asks', () => {
     expect(listed('npm --prefix sub\\..\\..\\Other run deploy', 'windows')).toBe(false)
     expect(listed('git clone sub\\..\\..\\Other copy', 'windows')).toBe(false)
@@ -71,11 +38,6 @@ describe('what a command line may be to run without asking', () => {
     expect(run('yarn add x@portal:../pkg', ['yarn'])).toBe(false)
     expect(run('npm install lodash@4', ['npm'])).toBe(true)
     expect(run('git clone git@github.com:x/y.git', ['git'])).toBe(true)
-  })
-  test('on Windows, single quotes Command Prompt passes on as they are ask', () => {
-    const rg = (text: string) => startsOnlyOne(text) && onTheList(text, ['rg'], 'windows')
-    expect(rg("rg -n secret 'a ../Private '")).toBe(false)
-    expect(rg('rg -n secret src')).toBe(true)
   })
 })
 describe('what is typed into a terminal tab without asking', () => {

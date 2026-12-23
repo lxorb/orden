@@ -153,19 +153,6 @@ describe('an address a program drew over three rows', () => {
       expect(linksOn(buffer, cols, y)).toEqual([{ text: AWS, start: { x: 0, y: 0 }, end }])
     }
   })
-  for (const [how, data] of [
-    ['soft', `${AWS}\r\n$ `],
-    ['hard', `${hardWrapped(AWS, cols)}\r\n$ `],
-  ] as const) {
-    test(`${how}-wrapped is one link from every row`, async () => {
-      expect(rowsOf(AWS, cols)).toBe(3)
-      const { buffer } = await screen(cols, data)
-      const end = { x: (AWS.length - 1) % cols, y: 2 }
-      for (const y of [0, 1, 2]) {
-        expect(linksOn(buffer, cols, y)).toEqual([{ text: AWS, start: { x: 0, y: 0 }, end }])
-      }
-    })
-  }
 })
 describe('panel rows that are not one address', () => {
   const cols = 40

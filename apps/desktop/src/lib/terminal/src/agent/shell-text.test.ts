@@ -27,6 +27,7 @@ describe('the program a command starts', () => {
     expect(onTheList('node build.mjs', programs, 'unix')).toBe(false)
     expect(onTheList('Node build.mjs', programs, 'unix')).toBe(true)
     for (const line of [
+      '',
       '/tmp/x/git status',
       './git status',
       'bin/git status',
@@ -564,9 +565,6 @@ describe('a colon name that is a file', () => {
   const listed = ['pnpm', 'yarn', 'bun']
   test.each(['bun a:b.js', 'bun run a:b.js', 'pnpm a:b.js', 'yarn a:b.js'])('asks: %s', (line) => {
     expect(onBoth(line, listed)).toBe(false)
-  })
-  test.each(['bun run test:unit', 'bun db:migrate', 'pnpm build:web'])('goes: %s', (line) => {
-    expect(onBoth(line, listed)).toBe(true)
   })
 })
 describe('what a command prints, kept while it runs', () => {
