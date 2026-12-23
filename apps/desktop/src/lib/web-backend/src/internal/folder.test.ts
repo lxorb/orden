@@ -382,6 +382,24 @@ describe('a folder Orden keeps', () => {
       expect(listed).toHaveBeenCalledWith(['Goals.md', 'Plan.md'])
     })
   })
+  test('a window that is asked for its list while another one writes on and on answers before that ends', async () => {
+    const bytes = new MemoryBytes()
+    const windows = sharedWindows()
+    const one = await opened(bytes, windows.world())
+    const slow = Object.assign(new MemoryBytes(), { blobs: bytes.blobs, slots: bytes.slots })
+    const two = await opened(slow, windows.world())
+    const read = slow.slot.bind(slow)
+    let written = 0
+    slow.slot = async (at) => {
+      const slot = await read(at)
+      if (written < 50) await one.write(`${String((written += 1))}.md`, 'x')
+      return slot
+    }
+    await one.write('Plan.md', 'first')
+    expect((await two.list()).map((named) => named.path)).toContain('Plan.md')
+    expect(written).toBeLessThan(50)
+    await vi.waitFor(async () => expect(await two.list()).toHaveLength(51))
+  })
   test('a window that takes its turn before word of the last change reaches it reads and tells that change first', async () => {
     const bytes = new MemoryBytes()
     const windows = sharedWindows(true)
