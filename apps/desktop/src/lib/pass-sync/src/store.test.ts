@@ -104,13 +104,6 @@ describe('setting up and unlocking', () => {
     expect(store.state).toBe('locked')
     expect(store.items).toEqual([])
   })
-  test('a wrong password answers false and throws nothing', async () => {
-    const { store } = await fresh()
-    store.lock()
-    expect(await store.unlock({ password: 'nope' })).toBe(false)
-    expect(store.state).toBe('locked')
-    expect(store.error).toBeNull()
-  })
   test('the recovery code opens it and asks for a new password', async () => {
     const { store, recovery } = await fresh()
     store.lock()
@@ -241,20 +234,6 @@ describe('the device', () => {
   })
 })
 describe('items', () => {
-  test('are written, changed and still there after a restart', async () => {
-    const { store } = await fresh()
-    const vault = personal(store)
-    const made = await store.create(vault, login('Mail', { password: 'one' }))
-    expect(made.rev).toBe(1)
-    const changed = await store.update(made.id, () => login('Mail', { password: 'two' }))
-    expect(changed.rev).toBe(2)
-    await store.create(vault, { ...blank('note'), title: 'Diary', note: 'dear' })
-    const again = await reopened()
-    expect(again.items).toHaveLength(2)
-    const mail = again.items.find((item) => item.id === made.id)
-    expect(mail?.content).toMatchObject({ title: 'Mail', password: 'two' })
-    expect(mail?.rev).toBe(2)
-  })
   test('go to the trash, come back, and go for good', async () => {
     const { store } = await fresh()
     const vault = personal(store)

@@ -545,30 +545,17 @@ describe('signing in by itself', () => {
     await pause()
     expect(heard.filled).toHaveLength(1)
   })
-  test('a 2FA page on its own is not a sign-in to start', async () => {
-    await kept(login({ username: 'alice', password: 'pw', totp: TOTP }))
+  test.each([
+    ['a 2FA page on its own', forms(frameAt(`${BANK}/2fa`), 'totp', ['totp']), () => undefined],
+    ['a site left out of it', loginPage(), () => pausedAt('autoLogin')],
+    ['a site while it is off', loginPage(), () => store.setSetting('autoLogin', false)],
+    ['an insecure page', forms(frameAt('http://bank.com/login', { secure: false }), 'login', SIGN_IN), () => undefined],
+  ])('%s is not signed in', async (_name, page, set) => {
+    const websites = [site(BANK), site('http://bank.com')]
+    await kept(login({ username: 'alice', password: 'pw', totp: TOTP, websites }))
+    set()
     made()
-    await said('forms', forms(frameAt(`${BANK}/2fa`), 'totp', ['totp']))
-    await unsent()
-  })
-  test('a site left out of signing in by itself is not signed in', async () => {
-    await kept(login({ username: 'alice', password: 'pw' }))
-    pausedAt('autoLogin')
-    made()
-    await said('forms', loginPage())
-    await unsent()
-  })
-  test('with signing in by itself off, nothing is sent', async () => {
-    store.setSetting('autoLogin', false)
-    await kept(login({ username: 'alice', password: 'pw' }))
-    made()
-    await said('forms', loginPage())
-    await unsent()
-  })
-  test('an insecure page is never signed in', async () => {
-    await kept(login({ username: 'alice', password: 'pw', websites: [site('http://bank.com')] }))
-    made()
-    await said('forms', forms(frameAt('http://bank.com/login', { secure: false }), 'login', SIGN_IN))
+    await said('forms', page)
     await unsent()
   })
 })
