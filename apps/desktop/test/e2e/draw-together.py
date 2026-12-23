@@ -3,6 +3,7 @@ import canvas_kit as ck
 import harness
 import kit
 from harness import Drive
+from online_kit import OTHERS
 
 DRIVE = Drive(__file__, served=False)
 WORKER = harness.Worker(DRIVE)
@@ -18,7 +19,6 @@ OPENED = """async (name) => {
   if (file) await ws.openEntry(file.path, { activate: true })
   return !!file
 }"""
-OTHERS = "Object.values(window.ordenApp.rooms.present).some((count) => count > 0)"
 DOC = "window.ordenApp.workspace.active.doc"
 SHEETS = """(() => {
   const sheets = [...document.querySelectorAll('.pages .sheet')].filter((one) => one.getClientRects().length)

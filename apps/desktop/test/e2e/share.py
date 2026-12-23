@@ -4,7 +4,7 @@ import uuid
 
 import harness
 import kit
-from online_kit import AWAKE, JOIN, Online
+from online_kit import AWAKE, JOIN, OTHERS, Online
 
 from harness import Drive
 
@@ -68,6 +68,11 @@ def shared(page, note: str) -> None:
 
 def bare(page) -> None:
     DRIVE.check(not page.locator("[data-chrome], .strip").count(), "a guest with one file sees the app round it")
+
+
+def beside(*pages) -> None:
+    for page in pages:
+        DRIVE.wait_for(page, OTHERS, "the other in the note")
 
 
 def caret(page, name: str) -> None:
@@ -187,6 +192,7 @@ def at_the_same_time(browser) -> None:
     space, _ = WORKER.space(ann, "Office", {"together.md": OPENING, "long.md": long})
     WORKER.member(space, "Ivo")
     one, two = (WORKER.at(browser, token, "Office", "together.md") for token in (ann, ivo))
+    beside(one, two)
     for page, keys in ((one, "Control+End"), (two, "Control+Home")):
         page.locator(".cm-content").first.focus()
         page.keyboard.press(keys)
@@ -200,6 +206,7 @@ def at_the_same_time(browser) -> None:
     WORKER.agreed(ann, space, one, two)
     for page in (one, two):
         WORKER.opens(page, "long.md")
+    beside(one, two)
     held_caret(one, two, "below")
     held_caret(one, two, "above")
 
