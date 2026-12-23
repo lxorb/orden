@@ -51,13 +51,20 @@ function drawn() {
   const talk = target.querySelector<HTMLElement>('.talk')
   if (!talk) throw new Error('no talk')
   let tall = 300
+  let long = 2000
   Object.defineProperty(talk, 'clientHeight', { configurable: true, get: () => tall })
-  Object.defineProperty(talk, 'scrollHeight', { configurable: true, get: () => (tall ? 2000 : 0) })
+  Object.defineProperty(talk, 'scrollHeight', { configurable: true, get: () => (tall ? long : 0) })
   const resized = (height: number) => {
     tall = height
     for (const heard of sizing) heard()
   }
-  return { talk, resized, close: () => void unmount(shown).then(() => target.remove()) }
+  const scrolled = (top: number) => {
+    talk.scrollTop = top
+    talk.dispatchEvent(new Event('scroll'))
+    flushSync()
+  }
+  const grown = (height: number) => (long = height)
+  return { talk, resized, scrolled, grown, close: () => void unmount(shown).then(() => target.remove()) }
 }
 afterEach(() => {
   sizing.length = 0
@@ -65,24 +72,33 @@ afterEach(() => {
   panel.turns = []
 })
 test('a chat that followed its end is at its end again when its side panel comes back (#2505)', () => {
-  const { talk, resized, close } = drawn()
+  const { talk, resized, scrolled, close } = drawn()
   resized(300)
   resized(0)
-  talk.scrollTop = 300
-  talk.dispatchEvent(new Event('scroll'))
-  flushSync()
+  scrolled(300)
   resized(300)
   expect(talk.scrollTop).toBe(2000)
   close()
 })
 test('a chat scrolled up keeps its place when its side panel comes back (#2505)', () => {
-  const { talk, resized, close } = drawn()
+  const { talk, resized, scrolled, close } = drawn()
   resized(300)
-  talk.scrollTop = 400
-  talk.dispatchEvent(new Event('scroll'))
-  flushSync()
+  scrolled(1700)
+  scrolled(400)
   resized(0)
   resized(300)
   expect(talk.scrollTop).toBe(400)
+  close()
+})
+test('an answer that grew before its last scroll was heard is still followed, and a reader who went up is left alone', () => {
+  const { talk, scrolled, grown, close } = drawn()
+  scrolled(1700)
+  grown(2100)
+  scrolled(1700)
+  expect(talk.scrollTop).toBe(2100)
+  scrolled(1500)
+  grown(2200)
+  scrolled(1500)
+  expect(talk.scrollTop).toBe(1500)
   close()
 })
