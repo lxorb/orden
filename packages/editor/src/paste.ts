@@ -8,6 +8,7 @@ import {
 } from '@codemirror/state'
 import { type Command, EditorView } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
+import { isItem, type Lead, leadOf } from '@orden/markdown/lead'
 import { rangeWrittenAsIs } from './code'
 import { ourOwn } from './copy'
 import { fenceLead, fenceNear } from './fence'
@@ -75,11 +76,19 @@ function heldInCode(state: EditorState, text: string): TransactionSpec | null {
   }
   return everywhere(state, (range) => plainAt(range, text.replace(/\r\n?|\n/g, `\n${codeLead(state, range)}`)))
 }
-const AN_ITEM = /^(?:[-*+]|\d+[.)])[ \t]/
-const EMPTY_ITEM = /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?$/
-function endsAtLineStart(state: EditorState, range: SelectionRange, text: string): boolean {
-  if (range.empty || range.to === 0 || /\r?\n$/.test(text)) return false
-  return state.doc.lineAt(range.to).from === range.to
+const asText = (state: EditorState, text: string): TransactionSpec | null =>
+  text ? (heldInCode(state, text) ?? inserted(state, text)) : null
+export function emptyItemAt({ doc }: EditorState, range: SelectionRange): Lead | null {
+  const { from, text } = doc.lineAt(range.from)
+  const lead = leadOf(text)
+  const { indent, marker, item, words } = lead
+  const empty = marker && item > indent + marker.length && !text.slice(words).trim()
+  return empty && range.empty && range.from >= from + words ? lead : null
+}
+export function keptBreak(state: EditorState, range: SelectionRange, text: string): SelectionRange {
+  if (range.empty || range.to === 0 || text.endsWith('\n')) return range
+  if (state.doc.lineAt(range.to).from !== range.to) return range
+  return EditorSelection.range(range.from, range.to - 1)
 }
 export const ADDRESS = /^(?:https?:\/\/|mailto:|www\.)[^\s<>]+$/i
 const STYLED_BLOCK = /<div\b[^>]*\bstyle\s*=\s*(["'])(.*?)\1/gis
@@ -127,6 +136,26 @@ export async function pastedMarkdown(html: string, text: string): Promise<string
   const htmlToMarkdown = await converter()
   return htmlToMarkdown(html) || null
 }
+type Make = (state: EditorState) => TransactionSpec | null
+function pasting(view: EditorView) {
+  const land = later(view)
+  return (text: string, made: Promise<Make>) => made.catch((): Make => (state) => asText(state, text)).then(land)
+}
+const inWrittenAsIs = (state: EditorState): boolean =>
+  state.selection.ranges.some((range) => rangeWrittenAsIs(state, range))
+const overWords = (state: EditorState, text: string): boolean =>
+  ADDRESS.test(text.trim()) && state.selection.ranges.some((range) => !range.empty)
+async function written(html: string, text: string): Promise<Make> {
+  const [{ linkedPaste, placed, plainly }, markdown] = await Promise.all([
+    loadLineCommands(),
+    pastedMarkdown(html, text),
+  ])
+  return (state) => {
+    if (overWords(state, text)) return linkedPaste(state, text) ?? inserted(state, text)
+    if (inWrittenAsIs(state)) return asText(state, text)
+    return markdown ? placed(state, markdown) : text ? plainly(state, text) : null
+  }
+}
 export const richPaste = (): Extension =>
   EditorView.domEventHandlers({
     paste(event, view) {
@@ -136,82 +165,30 @@ export const richPaste = (): Extension =>
       const html = data.getData('text/html')
       const text = data.getData('text/plain')
       if (data.files.length && !wordsBesidePicture(html, text)) return false
-      if (ADDRESS.test(text.trim()) && view.state.selection.ranges.some((one) => !one.empty)) {
-        event.preventDefault()
-        const land = later(view)
-        void loadLineCommands().then(({ linkedPaste }) =>
-          land((state) => linkedPaste(state, text) ?? inserted(state, text)),
-        )
-        return true
-      }
-      if (view.state.selection.ranges.some((range) => rangeWrittenAsIs(view.state, range))) {
-        const held = heldInCode(view.state, text)
+      const { state } = view
+      const { main, ranges } = state.selection
+      if (inWrittenAsIs(state) && !overWords(state, text)) {
+        const held = heldInCode(state, text)
         if (!held) return false
         event.preventDefault()
         view.dispatch(held)
         return true
       }
-      if (
-        view.state.selection.ranges.length === 1 &&
-        (copiedHere(html, text) || !html.trim()) &&
-        AN_ITEM.test(text) &&
-        EMPTY_ITEM.test(view.state.doc.lineAt(view.state.selection.main.head).text)
-      ) {
-        event.preventDefault()
-        const land = later(view)
-        void loadLineCommands().then(({ plainly }) => land((state) => plainly(state, text)))
-        return true
-      }
-      const ready = copiedHere(html, text) ?? codeEditorPaste(html, text) ?? tablePaste(html, text)
-      if (ready) {
-        event.preventDefault()
-        const land = later(view)
-        void loadLineCommands().then(({ placed }) => land((state) => placed(state, ready)))
-        return true
-      }
-      if (!html.trim()) {
-        if (!view.state.selection.ranges.some((range) => endsAtLineStart(view.state, range, text))) {
-          return false
-        }
-        event.preventDefault()
-        const land = later(view)
-        void loadLineCommands().then(({ plainly }) => land((state) => plainly(state, text)))
-        return true
-      }
+      const listed = ranges.length === 1 && isItem(text) && emptyItemAt(state, main)
+      const asItIs = !listed && !overWords(state, text) && !delimitedToTable(text)
+      if (!html.trim() && asItIs && ranges.every((range) => keptBreak(state, range, text) === range)) return false
       event.preventDefault()
-      const land = later(view)
-      void Promise.all([converter(), loadLineCommands()])
-        .then(([htmlToMarkdown, { placed }]) => {
-          const words = htmlToMarkdown(html) || text
-          if (words) land((state) => placed(state, words))
-        })
-        .catch(() => {
-          if (text) land((state) => inserted(state, text))
-        })
+      void pasting(view)(text, written(html, text))
       return true
     },
   })
 export const pasteHere: Command = (view) => {
   if (view.state.readOnly) return false
-  const land = later(view)
-  void readClipboard()
-    .then(async (clipboard) => {
-      if (!clipboard) return
-      const { html, text } = clipboard
-      const { linkedPaste, placed, plainly } = await loadLineCommands()
-      const markdown = await pastedMarkdown(html, text)
-      land((state) => {
-        const linked = linkedPaste(state, text)
-        if (linked) return linked
-        if (state.selection.ranges.some((range) => rangeWrittenAsIs(state, range)))
-          return heldInCode(state, text) ?? inserted(state, text)
-        return markdown ? placed(state, markdown) : text ? plainly(state, text) : null
-      })
-    })
-    .catch(() => undefined)
+  const paste = pasting(view)
+  void readClipboard().then(({ html, text }) => paste(text, written(html, text)))
   return true
 }
-async function readClipboard(): Promise<{ html: string; text: string } | null> {
+async function readClipboard(): Promise<{ html: string; text: string }> {
   try {
     const items = await navigator.clipboard.read()
     let html = ''
@@ -225,16 +202,20 @@ async function readClipboard(): Promise<{ html: string; text: string } | null> {
     // Fall through to the text below, which some webviews allow when `read` is
     // refused outright.
   }
-  const text = await navigator.clipboard.readText().catch(() => '')
-  return text ? { html: '', text } : null
+  return { html: '', text: await navigator.clipboard.readText().catch(() => '') }
 }
 export const pastePlain: Command = (view) => {
   if (view.state.readOnly) return false
-  const land = later(view)
-  void Promise.all([navigator.clipboard.readText(), loadLineCommands()])
-    .then(([text, { plainly }]) => {
-      if (text) land((state) => heldInCode(state, text) ?? plainly(state, text))
-    })
-    .catch(() => undefined)
+  const paste = pasting(view)
+  void readClipboard().then(({ text }) =>
+    paste(
+      text,
+      loadLineCommands().then(
+        ({ plainly }) =>
+          (state) =>
+            heldInCode(state, text) ?? (text ? plainly(state, text) : null),
+      ),
+    ),
+  )
   return true
 }

@@ -1,10 +1,10 @@
 import { EditorSelection, type EditorState, type SelectionRange, type TransactionSpec } from '@codemirror/state'
 import { syntaxTree } from '@codemirror/language'
-import { calloutEnd, holdersEnd, isItem, leadOf, quoteEnd } from '@orden/markdown/lead'
+import { fenceMark } from '@orden/markdown/fences'
+import { calloutEnd, holdersEnd, isItem, leadOf, quoteEnd, underOf } from '@orden/markdown/lead'
 import { enclosingNamed } from './nodes'
-import { everywhere, type Landing, plainAt, withLineFeeds } from './paste'
+import { emptyItemAt, everywhere, keptBreak, type Landing, plainAt, withLineFeeds } from './paste'
 
-const ITEM_MARKS = /((?:[-*+]|\d+[.)])[ \t]+)(?:\[[ xX]\][ \t]+)?/g
 const INNERMOST = /(?:>[ \t]?|([-*+])[ \t]+(?:\[[ xX]\][ \t]+)?|\d+([.)])[ \t]+(?:\[[ xX]\][ \t]+)?)[ \t]*$/
 function sameKind(prefix: string): { outer: string; marks: RegExp } | null {
   const found = INNERMOST.exec(prefix)
@@ -13,20 +13,16 @@ function sameKind(prefix: string): { outer: string; marks: RegExp } | null {
   const marks = bullet ? new RegExp(`^\\${bullet}[ \t]`) : delimiter ? new RegExp(`^\\d+\\${delimiter}[ \t]`) : /^>/
   return { outer: prefix.slice(0, found.index), marks }
 }
-const FENCE = /^[ \t]*(?:`{3,}|~{3,})/
 function siblingIndent(lines: readonly string[], marks: RegExp, most: number): string | null {
   let fenced = false
   let found: string | null = null
   for (const one of lines) {
-    if (FENCE.test(one)) fenced = !fenced
+    if (fenceMark(one.trimStart())) fenced = !fenced
     if (fenced || !marks.test(one.trimStart())) continue
     const indent = /^[ \t]*/.exec(one)?.[0] ?? ''
     if (indent.length <= most && (found === null || indent.length < found.length)) found = indent
   }
   return found
-}
-function spaced(prefix: string): string {
-  return prefix.replace(ITEM_MARKS, (_all, mark: string) => ' '.repeat(mark.length))
 }
 const CLOSES_BLOCK = /^(?:#{1,6}[ \t]|\||`{3,}|~{3,}|\$\$)/
 const takesLazy = (text: string): boolean => text.trimStart().startsWith('>') || isItem(text.trimStart())
@@ -34,11 +30,9 @@ const opensBlock = (text: string): boolean =>
   text.startsWith('>') || isItem(text) || CLOSES_BLOCK.test(text) || /^(?:-{3,}|\*{3,}|_{3,})$/.test(text)
 function intoEmptyItem(state: EditorState, range: SelectionRange, text: string): Landing | null {
   const line = state.doc.lineAt(range.from)
-  if (!range.empty || !isItem(text)) return null
-  const { indent, marker, item, words } = leadOf(line.text)
-  if (!marker || item === indent + marker.length || line.text.slice(words).trim() || range.from < line.from + words)
-    return null
-  const kept = line.text.slice(0, indent)
+  const lead = isItem(text) ? emptyItemAt(state, range) : null
+  if (!lead) return null
+  const kept = line.text.slice(0, lead.indent)
   const body = text.replace(/\n/g, `\n${kept}`)
   const from = line.from + kept.length
   const under = lazyLineBelow(state, line.number + 1) ? `\n${kept.trimEnd()}` : ''
@@ -55,11 +49,6 @@ function lazyLineBelow(state: EditorState, number: number): boolean {
   const text = state.doc.line(number).text.trimStart()
   return text !== '' && !opensBlock(text)
 }
-function keptBreak(state: EditorState, range: SelectionRange, text: string): SelectionRange {
-  if (range.empty || range.to === 0 || text.endsWith('\n')) return range
-  if (state.doc.lineAt(range.to).from !== range.to) return range
-  return EditorSelection.range(range.from, range.to - 1)
-}
 export function placed(state: EditorState, written: string): TransactionSpec {
   const text = withLineFeeds(written)
   return everywhere(state, (range) => placedAt(state, keptBreak(state, range, text), text))
@@ -75,7 +64,7 @@ function placedAt(state: EditorState, range: SelectionRange, written: string): L
   const before = line.text.slice(0, range.from - line.from)
   const after = end.text.slice(range.to - end.from)
   const prefix = before.slice(0, holdersBefore(before))
-  const lead = spaced(prefix)
+  const lead = underOf(prefix)
   const gap = `\n${lead.trimEnd()}\n${lead}`
   const inFront = before.length === prefix.length
   const pastedDepth = inFront && quoteDepth(prefix) > 0 ? quoteDepth(written) : 0
@@ -106,7 +95,7 @@ function placedAt(state: EditorState, range: SelectionRange, written: string): L
   const kind = inFront && !opensBlock(first) ? sameKind(prefix) : null
   const held = (pasted: string) => {
     const [head = '', ...rest] = pasted.split('\n')
-    const outer = kind ? spaced(kind.outer) : lead
+    const outer = kind ? underOf(kind.outer) : lead
     const base = kind ? siblingIndent(rest, kind.marks, outer.length) : null
     const led = (one: string) => (base !== null && one.startsWith(base) ? outer + one.slice(base.length) : lead + one)
     const beforeWords = (at: number) => at === rest.length - 1 && after.trim() !== '' && !ahead && !opens

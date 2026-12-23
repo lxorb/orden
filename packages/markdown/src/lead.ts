@@ -28,6 +28,12 @@ export function leadOf(text: string, quote = quoteEnd(text)): Lead {
   const item = indent + marker.length + gap.length
   return { quotes: quotesIn(text.slice(0, quote)), quote, indent, marker, item, words: quote + whole.length }
 }
+export function underOf(holders: string): string {
+  const { indent, marker, item, words } = leadOf(holders)
+  const own = holders.slice(0, indent)
+  if (!marker) return own
+  return own + ' '.repeat(marker.length) + holders.slice(indent + marker.length, item) + underOf(holders.slice(words))
+}
 const CALLOUT = /^\[![^[\]\s]+\][+-]?[ \t]*/
 export const calloutEnd = (words: string): number => CALLOUT.exec(words)?.[0].length ?? 0
 export const isItem = (text: string): boolean => /^(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(text)
