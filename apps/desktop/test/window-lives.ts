@@ -17,9 +17,11 @@ export async function firstStart(workspace: Life): Promise<void> {
 export async function endLife(workspace: Life): Promise<void> {
   const { providePort } = await import('@orden/contracts')
   const { internal } = await import('../src/lib/platform/src/api')
+  const { loadWritten } = await import('../src/lib/session/src/api')
   vi.spyOn(workspace, 'persist').mockReturnValue(undefined)
   await workspace.writesSettled()
   await workspace.persisted
+  await (await loadWritten()).keysLeft(0)
   await onlyNames()
   providePort('backend.internal', { invoke: () => new Promise<never>(() => undefined) })
   internal.routed = () => true
