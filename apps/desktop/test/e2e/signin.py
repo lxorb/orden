@@ -19,6 +19,11 @@ def account_page(page) -> None:
     page.get_by_text("Second email").first.wait_for()
 
 
+def slowed(page) -> None:
+    slow = {"offline": False, "latency": 400, "downloadThroughput": 100_000, "uploadThroughput": 100_000}
+    page.context.new_cdp_session(page).send("Network.emulateNetworkConditions", slow)
+
+
 def asks_to_sign_in(page) -> None:
     page.evaluate("() => (window.ordenApp.account.open = true)")
 
@@ -33,8 +38,7 @@ def arrives(browser) -> None:
     files["Written first.md"] = "before there was an account\n\nand once more elsewhere\n"
     met, _ = WORKER.space(token, here, files)
     WORKER.space(token, "Uni", {f"uni {at}.md": f"# uni {at}\n\nlecture {at}\n" for at in range(6)})
-    slow = {"offline": False, "latency": 400, "downloadThroughput": 100_000, "uploadThroughput": 100_000}
-    page.context.new_cdp_session(page).send("Network.emulateNetworkConditions", slow)
+    slowed(page)
     asks_to_sign_in(page)
     WORKER.signs_in(page, "ann@example.com")
     page.get_by_text("This device already has notes.").wait_for(timeout=60_000)
@@ -70,7 +74,8 @@ def confirms(page, button: str, address: str, field: str) -> None:
 @DRIVE.part(bare=True)
 def addresses(browser) -> None:
     [token] = WORKER.people("Bea")
-    page = WORKER.page(browser, token, **kit.DESK)
+    page = WORKER.page(browser, token, service_workers="block", **kit.DESK)
+    slowed(page)
     account_page(page)
     confirms(page, "Edit second email", "bea@work.example", "Second email")
     page.get_by_text("bea@work.example").first.wait_for()
