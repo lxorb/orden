@@ -125,7 +125,7 @@
   }
   onMount(() => {
     if (!tab) chat.host = host
-    hearAgain(() => {
+    const unheard = hearAgain(() => {
       const at = document.activeElement
       const box = root
       if (!box?.contains(at) || listing || at?.tagName !== 'TEXTAREA') return false
@@ -141,7 +141,7 @@
       root?.querySelector<HTMLElement>(ready ? 'textarea' : '.empty-text .link')?.focus()
     }
     return () => {
-      hearAgain(null)
+      unheard()
       if (chat.host === host && !front) chat.host = 'side'
     }
   })

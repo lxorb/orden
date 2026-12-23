@@ -18,9 +18,10 @@ import { fullscreen, type Platform, viewport } from '../../ui-kit/src/api'
 import { type Toward, type Around, closeAfterLabel } from '../../panes/src/api'
 import type { UsageVia } from '@orden/sync-core'
 
-let askAgain: (() => boolean) | null = null
-export function hearAgain(answer: (() => boolean) | null): void {
-  askAgain = answer
+const askedAgain = new Set<() => boolean>()
+export function hearAgain(answer: () => boolean): () => void {
+  askedAgain.add(answer)
+  return () => void askedAgain.delete(answer)
 }
 export type Category =
   | 'file'
@@ -334,7 +335,7 @@ const APP_ENTRIES: Shortcut[] = [
   ...(__AI__
     ? [
         app('view', 'app.ask', 'Ask', 'Mod-Shift-a', () => {
-          if (!askAgain?.()) revealPanel('ask')
+          if (![...askedAgain].some((answer) => answer())) revealPanel('ask')
         }),
         app('view', 'app.ask-selection', 'Selection to the AI panel', 'Mod-Alt-k', () => {
           void runCommand('app.ask-selection')
