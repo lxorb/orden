@@ -74,7 +74,7 @@ vi.mock('../../files-out/src/api', async (importOriginal) => ({
     held.zipped = entries
     return Promise.resolve(new Uint8Array())
   },
-  printInFrame: () => {
+  print: () => {
     held.printed++
     return Promise.resolve()
   },

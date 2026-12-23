@@ -10,9 +10,9 @@ import {
   chooseTarget,
   deliver,
   inlineImages,
+  linkedSheet,
   localSources,
-  printsInFrame,
-  printWithPictures,
+  print,
   SHEET_POLICY,
   wholeSheet,
   writtenPdf,
@@ -411,22 +411,21 @@ function sheetOf(drawing: Drawing, faces: Faces, palette: Palette) {
   return { html, page: { width: width / 96, height: height / 96, margin: 0, landscape: false } }
 }
 async function printSheet(drawing: Drawing, faces: Faces, palette: Palette) {
-  if (!printsInFrame()) {
-    const { html, page } = sheetOf(drawing, faces, palette)
-    await printWithPictures(html, assetWithin(drawing.reach), page)
-    return
-  }
-  const links = new Map<string, string>()
-  try {
-    for (const [key, face] of faces) {
-      const bytes = await decoded(face)
-      links.set(key, URL.createObjectURL(new Blob([bytes.slice()], { type: 'image/png' })))
-    }
-    const { html, page } = sheetOf(drawing, links, palette)
-    await printWithPictures(html, assetWithin(drawing.reach), page)
-  } finally {
-    for (const link of links.values()) URL.revokeObjectURL(link)
-  }
+  const within = assetWithin(drawing.reach)
+  await print(
+    async (link) => {
+      const links = new Map<string, string>()
+      for (const [key, face] of faces) {
+        const bytes = await decoded(face)
+        links.set(key, link(new Blob([bytes.slice()], { type: 'image/png' })))
+      }
+      return linkedSheet(sheetOf(drawing, links, palette).html, within, link)
+    },
+    async () => {
+      const { html, page } = sheetOf(drawing, faces, palette)
+      return { html: await wholeSheet(html, within), page }
+    },
+  )
 }
 export async function printCanvas(drawing: Drawing) {
   await printSheet(drawing, await facesOf(drawing), paletteOf('light'))

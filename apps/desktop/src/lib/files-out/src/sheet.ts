@@ -13,7 +13,8 @@ import {
   reachedAt,
   toBase64,
 } from '../../platform/src/api'
-import { type PaperInches, printInFrame, printOnPhone, printsInFrame } from './frame'
+import type { PaperInches } from './frame'
+import { type Linking, print } from './print'
 
 interface Placed {
   src: string
@@ -148,13 +149,13 @@ async function pictureOf(path: string, mime: string): Promise<Blob | null> {
     .catch(() => null)
   return picture?.size ? picture : null
 }
-async function linked(sources: readonly string[], resolve: Resolve): Promise<Map<string, string>> {
+async function linked(sources: readonly string[], resolve: Resolve, link: Linking): Promise<Map<string, string>> {
   const links = new Map<string, string>()
   await Promise.all(
     sources.map(async (src) => {
       const path = await resolve(src)
       const picture = path === null ? null : await pictureOf(path, mimeOfPath(src) ?? 'image/png')
-      if (path === null || picture) links.set(src, picture ? URL.createObjectURL(picture) : '')
+      if (path === null || picture) links.set(src, picture ? link(picture) : '')
     }),
   )
   return links
@@ -169,35 +170,21 @@ export async function wholeSheet(given: string, resolve: Resolve | undefined): P
   if (!resolve || !sources.length) return html
   return new Blob(placed(html, await inlined(sources, resolve)), { type: 'text/html' })
 }
-export async function printWithPictures(
-  given: string,
-  resolve: Resolve | undefined,
-  page?: PaperInches,
-): Promise<void> {
+export async function linkedSheet(given: string, resolve: Resolve | undefined, link: Linking): Promise<string> {
   const html = await withKeptPictures(given)
-  const sources = resolve ? localOf(html) : []
-  if (!resolve || !sources.length) {
-    await printInFrame(html, page)
-    return
-  }
-  if (!printsInFrame()) {
-    await printOnPhone(await wholeSheet(html, resolve), page)
-    return
-  }
-  await printLinked(html, await linked(sources, resolve), page)
+  return resolve ? swapped(html, await linked(localOf(html), resolve, link)) : html
 }
-export async function printPlaced(html: string, pictures: readonly Placed[], page?: PaperInches): Promise<void> {
-  if (!printsInFrame()) {
-    await printOnPhone(pageWith(html, pictures), page)
-    return
-  }
-  const linkOf = ({ bytes, mime }: Placed) => URL.createObjectURL(new Blob([bytes.slice()], { type: mime }))
-  await printLinked(html, new Map(pictures.map((one) => [one.src, linkOf(one)])), page)
+export function printWithPictures(given: string, resolve: Resolve | undefined, page?: PaperInches): Promise<void> {
+  return print(
+    (link) => linkedSheet(given, resolve, link),
+    async () => ({ html: await wholeSheet(given, resolve), page }),
+  )
 }
-async function printLinked(html: string, links: ReadonlyMap<string, string>, page?: PaperInches): Promise<void> {
-  try {
-    await printInFrame(swapped(html, links), page)
-  } finally {
-    for (const link of links.values()) URL.revokeObjectURL(link)
-  }
+export function printPlaced(html: string, pictures: readonly Placed[], page?: PaperInches): Promise<void> {
+  const linkedBy = (link: Linking) =>
+    new Map(pictures.map(({ src, bytes, mime }) => [src, link(new Blob([bytes.slice()], { type: mime }))]))
+  return print(
+    (link) => Promise.resolve(swapped(html, linkedBy(link))),
+    () => Promise.resolve({ html: pageWith(html, pictures), page }),
+  )
 }

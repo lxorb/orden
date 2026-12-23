@@ -2,6 +2,8 @@ import base64
 import re
 import zipfile
 
+import kit
+from editor_kit import Note
 from harness import Drive
 
 DRIVE = Drive(__file__)
@@ -32,6 +34,8 @@ EACH = (
     ("html", True, ".html"),
     ("jpg", False, ".jpg .jpeg"),
 )
+PRINTED = """window.__sheets.some(({ contentDocument: sheet }) =>
+  sheet?.body?.innerText.includes('kestrel hangs') && sheet.querySelector('img')?.naturalWidth > 0)"""
 PREVIEW = "document.querySelector('iframe.preview')"
 PRINTS = """
 () => {
@@ -132,8 +136,10 @@ def every_format(page) -> None:
 @DRIVE.part(**DOWNLOADS)
 def paper(page) -> None:
     page.evaluate(PRINTS)
-    DRIVE.seed(page, KESTREL)
-    DRIVE.open_note(page, "Kestrel")
+    note = Note(DRIVE, page, f"{KESTREL}\n§")
+    page.locator(".cm-content").focus()
+    note.paste(files=[("perch.png", "image/png", kit.png(40, 30))])
+    page.locator(".cm-content img.orden-image").wait_for()
     dialog = page.locator('[role="dialog"][aria-label="Export as PDF"]')
     DRIVE.pick_export(page, "pdf").click()
     dialog.locator('[role="radio"]', has_text="Landscape").click()
@@ -148,8 +154,7 @@ def paper(page) -> None:
     DRIVE.pick_export(page, "pdf").click()
     check(dialog.locator('input[placeholder="${title}"]').input_value() == "Field notes", "the dialog forgot its page")
     dialog.locator(".go").click()
-    printed = "window.__sheets.some((one) => one.contentDocument?.body?.innerText.includes('kestrel hangs'))"
-    wait_for(page, printed, "the sheet that prints the note")
+    wait_for(page, PRINTED, "the sheet that prints the note with its picture")
 
 
 @DRIVE.part(**DOWNLOADS)

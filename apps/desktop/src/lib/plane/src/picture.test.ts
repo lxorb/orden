@@ -46,9 +46,8 @@ vi.mock('../../link-index/src/api', async () => {
 vi.mock('../../files-out/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../files-out/src/api')>()),
   writtenPdf: () => Promise.resolve(false),
-  printWithPictures: (html: string) => {
-    world.printed.push(html)
-    return Promise.resolve()
+  print: async (ofFrame: (link: () => string) => Promise<string>) => {
+    world.printed.push(await ofFrame(() => 'blob:here'))
   },
 }))
 vi.mock('../../modes/src/api', () => {
@@ -391,9 +390,9 @@ describe('the sheet a plane of one’s own is printed on', () => {
     expect(dom.querySelector('[data-frame]')?.getAttribute('data-frame')).toBe('https://x.test/page')
     expect(page).not.toContain('frame-src')
   })
-  test('hands a picture of the space to the printer by its place, not written into the sheet', async () => {
+  test('links a picture of the space, not written into the sheet', async () => {
     const page = await printed('<img src="pict" alt="p">')
-    expect(page).toMatch(/<img src="[^"]*pict" alt="p"/)
+    expect(page).toContain('<img src="blob:here" alt="p"')
     expect(page).not.toContain('data:image')
   })
   test('keeps markup of one’s own, handlers under that policy', async () => {

@@ -6,14 +6,13 @@ const world = vi.hoisted(() => ({
 }))
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
-  isMobile: true,
   printsOut: () => false,
   invoke: (command: string, args?: Record<string, unknown>) => {
     world.asked.push({ command, args })
     return world.refuse ? Promise.reject(new Error('no')) : Promise.resolve(undefined)
   },
 }))
-const { printInFrame, printOnPhone, printsInFrame } = await import('./frame')
+const { printOnPhone } = await import('./frame')
 const PAGE = { width: 8.27, height: 11.69, margin: 0.5, landscape: false }
 afterEach(() => {
   world.asked = []
@@ -21,8 +20,7 @@ afterEach(() => {
 })
 describe('printing on an iPhone', () => {
   test('hands the page and its paper to the system print sheet', async () => {
-    expect(printsInFrame()).toBe(false)
-    await printInFrame('<p>hello</p>', PAGE)
+    await printOnPhone('<p>hello</p>', PAGE)
     expect(world.asked).toEqual([
       {
         command: 'print_page',
@@ -38,11 +36,11 @@ describe('printing on an iPhone', () => {
     expect(new TextDecoder().decode(sent as Uint8Array)).toBe('<p>h\u00e9llo</p>')
   })
   test('says no paper when the caller knows none', async () => {
-    await printInFrame('<p>hello</p>')
+    await printOnPhone('<p>hello</p>')
     expect(world.asked[0]?.args?.page).toBeNull()
   })
   test('lets the caller go when the sheet cannot be shown', async () => {
     world.refuse = true
-    await expect(printInFrame('<p>hello</p>', PAGE)).resolves.toBeUndefined()
+    await expect(printOnPhone('<p>hello</p>', PAGE)).resolves.toBeUndefined()
   })
 })
