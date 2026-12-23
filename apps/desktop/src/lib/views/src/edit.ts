@@ -73,7 +73,10 @@ function calledIn(value: unknown, said: Said): unknown {
 export const renameColumns = (base: Base, said: Said): Base => ({
   ...base,
   properties: calledIn(base.properties, said) as Base['properties'],
-  views: base.views.map((view) => ({ ...(calledIn(view, said) as View), name: view.name })),
+  views: base.views.map((view) => {
+    const { order, hidden, groups, template } = view.orden
+    return { ...withOrden(calledIn(view, said) as View, { order, hidden, groups, template }), name: view.name }
+  }),
 })
 function expressed(filter: Filter, change: (source: string) => string): Filter {
   const each = (list: Filter[]) => list.map((one) => expressed(one, change))
