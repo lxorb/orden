@@ -61,7 +61,7 @@
   const MEMBERS = 'members'
   const deeper = $derived(stacked ? (page?.replying ?? (membersShown ? MEMBERS : null)) : null)
   function shallower() {
-    if (page?.replying) page.replying = null
+    if (page?.replying) page.reply(null)
     else sheetFor = null
   }
   const layered = $derived(deeper !== null)
@@ -106,7 +106,7 @@
   $effect(() => {
     const open = page
     return open?.drafts.offers((offer) => {
-      if (open.id === offer.chat && offer.parent) open.replying = offer.parent
+      if (open.id === offer.chat && offer.parent) open.reply(offer.parent)
     })
   })
   let wasEditing = false
@@ -175,7 +175,7 @@
       width={narrow ? width : Math.min(420, Math.max(320, width * 0.36))}
       pushed={stacked}
       onclose={() => {
-        open.replying = null
+        open.reply(null)
         if (!stacked) composer?.focus()
       }}
       onpicker={(from: HTMLElement, insert: (emoji: string) => void) => pickFor(open, from, insert)}
@@ -212,7 +212,7 @@
         bind:this={timeline}
         page={open}
         {space}
-        onreply={(message: Message) => (open.replying = message.id)}
+        onreply={(message: Message) => open.reply(message.id)}
         onquote={(message: Message) => {
           open.aside = { kind: 'quote', message }
           composer?.focus()

@@ -23,7 +23,7 @@ export class ChatPage {
   readonly view: View
   readonly account = store().accountId
   readonly drafts = store().drafts
-  replying = $state<string | null>(null)
+  private parent = $state<string | null>(null)
   aside = $state.raw<Aside>(null)
   editing = $state.raw<Editing | null>(null)
   flashed = $state<string | null>(null)
@@ -74,9 +74,16 @@ export class ChatPage {
     if (!this.view.messages.some((one) => one.id === message)) {
       const found = await this.view.jump(message)
       if (!found) return
-      if (found.parent && !found.alsoToChat) this.replying = found.parent
+      if (found.parent && !found.alsoToChat) this.reply(found.parent)
     }
     this.flashed = message
+  }
+  get replying(): string | null {
+    return this.parent
+  }
+  reply(parent: string | null): void {
+    this.parent = parent
+    this.flashed = null
   }
   bottom(): Promise<void> {
     return this.view.atEnd ? Promise.resolve() : this.view.latest()
