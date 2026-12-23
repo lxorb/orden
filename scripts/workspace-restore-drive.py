@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 from typing import Any, Callable
 from devtools import Session, targets
 from fresh_app import ended, fresh
@@ -64,17 +65,34 @@ def killed(process: subprocess.Popen[bytes]) -> None:
         os.killpg(process.pid, signal.SIGKILL)
     ended(process)
     time.sleep(2)
-def undrawn(process: subprocess.Popen[bytes]) -> None:
-    until = time.monotonic() + 60
-    while process.poll() is None:
-        if time.monotonic() > until:
-            raise SystemExit("the app outlived a minute in which every graphics process was killed")
-        for line in subprocess.run(["ps", "-eo", "pid=,pgid=,args="], capture_output=True, text=True, check=True).stdout.splitlines():
-            pid, group = line.split()[:2]
-            if "--type=gpu-process" in line and group == str(process.pid):
-                with contextlib.suppress(ProcessLookupError):
-                    os.kill(int(pid), signal.SIGKILL)
-    print(f"with every graphics process killed the engine ended the app with {process.returncode}", flush=True)
+def undrawn(process: subprocess.Popen[bytes], debug: int) -> None:
+    with urllib.request.urlopen(f"http://127.0.0.1:{debug}/json/version", timeout=10) as said:
+        tools = Session(json.loads(said.read()))
+    until, killed = time.monotonic() + 60, set[int]()
+    with contextlib.suppress(ConnectionError):
+        while time.monotonic() < until:
+            for one in tools.call("SystemInfo.getProcessInfo").get("processInfo", []):
+                if one["type"] == "GPU" and one["id"] not in killed:
+                    killed.add(one["id"])
+                    with contextlib.suppress(ProcessLookupError):
+                        os.kill(one["id"], signal.SIGKILL)
+    tools.close()
+    try:
+        process.wait(10)
+    except subprocess.TimeoutExpired:
+        raise SystemExit(f"the app outlived the end of {len(killed)} graphics processes") from None
+    print(f"after {len(killed)} graphics processes were killed the engine ended the app with {process.returncode}", flush=True)
+def started_again(process: subprocess.Popen[bytes], exe: pathlib.Path) -> None:
+    process.wait(20)
+    until = time.monotonic() + 20
+    while time.monotonic() < until:
+        for line in subprocess.run(["ps", "-axww", "-o", "pid=,args="], capture_output=True, text=True, check=True).stdout.splitlines():
+            pid, ran = line.strip().split(" ", 1)
+            if ran.strip() == str(exe):
+                os.kill(int(pid), signal.SIGKILL)
+                return
+        time.sleep(0.05)
+    raise SystemExit(f"Orden ended with {process.returncode} and did not start again")
 def crash(debug: int) -> None:
     for target in targets(debug):
         if target.get("type") == "page" and (target.get("url") or "").startswith(("http://tauri.localhost/", "tauri://localhost/")):
@@ -246,7 +264,7 @@ def main() -> int:
                 wrong.append(lost)
         ends = ["the page reloaded", "the window's page crashed", "the app was killed"]
         if sys.platform != "win32":
-            ends.append("every graphics mode failed")
+            ends += ["every graphics mode failed", "Orden restarted itself"]
         for turn, how in enumerate(ends):
             changed(app, url, turn)
             if how == "the page reloaded":
@@ -259,8 +277,12 @@ def main() -> int:
             if how == "the window's page crashed":
                 crash(debug)
             if how == "every graphics mode failed":
-                undrawn(process)
-            if how in ("the app was killed", "every graphics mode failed"):
+                undrawn(process, debug)
+            if how == "Orden restarted itself":
+                shape = app.eval(SHAPE)
+                words = str(app.eval(f"const said = ({DRAFT}).doc; void orden.invoke('plugin:process|restart'); return said"))
+                started_again(process, args.exe)
+            if how in ("the app was killed", "every graphics mode failed", "Orden restarted itself"):
                 killed(process)
                 process, app = launch(args.exe, config, spaces, debug, again=True)
             came_back(app)
@@ -277,7 +299,7 @@ def main() -> int:
         shutil.rmtree(spaces, ignore_errors=True)
     for one in wrong:
         print(f"::error::{one}", flush=True)
-    print("what was opened, split, moved and typed comes back after a reload, a crash, a kill and the end of every graphics mode: " + ("no" if wrong else "yes"), flush=True)
+    print("what was opened, split, moved and typed comes back after a reload, a crash, a kill, the end of every graphics mode and a restart: " + ("no" if wrong else "yes"), flush=True)
     return 1 if wrong else 0
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -30,12 +30,12 @@ impl Quitting {
     fn asks(&self) -> bool {
         self.0.compare_exchange(RUNNING, ASKING, Ordering::SeqCst, Ordering::SeqCst).is_ok()
     }
-    fn asked_by_the_system(&self) {
+    fn installs_nothing(&self) {
         orden_crashes::crashes::crash_leaving();
         self.1.store(true, Ordering::SeqCst);
     }
-    fn by_the_system(&self) -> bool {
-        self.1.load(Ordering::SeqCst)
+    fn may_install(&self) -> bool {
+        !self.1.load(Ordering::SeqCst)
     }
 }
 #[derive(Default)]
@@ -179,7 +179,7 @@ fn installer_may_start(closing: bool, now: u8, others: usize) -> bool {
     !closing || now == ASKING || others == 0
 }
 fn installs(quitting: &Quitting, windows: bool, installer: impl FnOnce() -> bool) -> bool {
-    !quitting.by_the_system() && (!windows || installer())
+    quitting.may_install() && (!windows || installer())
 }
 #[tauri::command]
 pub fn update_may_install(webview: tauri::Webview, closing: bool) -> bool {
@@ -395,7 +395,7 @@ fn asked_to_end(app: &AppHandle) {
 pub fn quit_as_the_system_asks(app: &AppHandle) {
     ends_in_time(app);
     orden_base::logs::say(app, "info", "lifecycle: asked to end by the system, quitting");
-    state(app).asked_by_the_system();
+    state(app).installs_nothing();
     quit(app);
 }
 fn turn(app: &AppHandle, to: u8) {
@@ -437,6 +437,11 @@ fn exit_requested(app: &AppHandle, code: Option<i32>, api: &ExitRequestApi) {
             api.prevent_exit();
             quit(app);
         }
+        Exit::Restart => {
+            api.prevent_exit();
+            state(app).installs_nothing();
+            quit(app);
+        }
     }
 }
 fn state(app: &AppHandle) -> tauri::State<'_, Quitting> {
@@ -450,12 +455,15 @@ enum Exit {
     Pass,
     Stay,
     Ask,
+    Restart,
 }
 fn on_exit(code: Option<i32>, now: u8, mac: bool) -> Exit {
-    if code == Some(tauri::RESTART_EXIT_CODE) || now == LEAVING {
+    if now == LEAVING {
         return Exit::Pass;
     }
     match code {
+        Some(tauri::RESTART_EXIT_CODE) if now == ASKING => Exit::Stay,
+        Some(tauri::RESTART_EXIT_CODE) => Exit::Restart,
         None if now == ASKING || !mac => Exit::Pass,
         None => Exit::Stay,
         Some(_) if mac => Exit::Ask,
@@ -589,7 +597,7 @@ mod tests {
     #[test]
     fn a_quit_the_system_asked_for_installs_no_update_it_could_cut_off() {
         let asked = Quitting::default();
-        asked.asked_by_the_system();
+        asked.installs_nothing();
         for windows in [false, true] {
             assert!(!installs(&asked, windows, || true));
         }
@@ -602,7 +610,11 @@ mod tests {
         assert!(!installs(&person, true, || false));
     }
     #[test]
-    fn a_restart_is_never_held() {
-        assert_eq!(on_exit(Some(tauri::RESTART_EXIT_CODE), RUNNING, true), Exit::Pass);
+    fn a_restart_closes_every_window_first_as_a_quit_does() {
+        for mac in [false, true] {
+            assert_eq!(on_exit(Some(tauri::RESTART_EXIT_CODE), RUNNING, mac), Exit::Restart);
+            assert_eq!(on_exit(Some(tauri::RESTART_EXIT_CODE), ASKING, mac), Exit::Stay);
+            assert_eq!(on_exit(Some(tauri::RESTART_EXIT_CODE), LEAVING, mac), Exit::Pass);
+        }
     }
 }

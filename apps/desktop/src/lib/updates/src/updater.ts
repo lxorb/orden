@@ -70,7 +70,7 @@ export async function discard() {
     // crate is still holding goes with the process.
   }
 }
-export async function settled(): Promise<void> {
+async function settled(): Promise<void> {
   settleUp()
   await Promise.race([written(), waited(GIVE_UP)])
 }
@@ -78,7 +78,6 @@ export async function restartToUpdate(install = true) {
   await settled()
   if (install && !installed && !(await installStaged())) return
   try {
-    await invoke('crash_leaving').catch(() => undefined)
     const { relaunch } = await import('@tauri-apps/plugin-process')
     await relaunch()
   } catch {

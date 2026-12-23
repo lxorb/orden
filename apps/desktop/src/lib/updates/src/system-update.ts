@@ -1,5 +1,5 @@
 import { log, isRecord, isString, invoke } from '../../platform/src/api'
-import { type Channel, settled } from './updater'
+import type { Channel } from './updater'
 
 function notUpdated(value: unknown): { refused: boolean; command: string | null; reason: string } {
   if (!isRecord(value)) return { refused: false, command: null, reason: String(value) }
@@ -18,7 +18,6 @@ export async function updateBySystem(version: string, channel: Channel): Promise
     log('error', `update: ${not.reason}`)
     return not.refused ? null : not.command
   }
-  await settled()
   try {
     const { relaunch } = await import('@tauri-apps/plugin-process')
     await relaunch()
