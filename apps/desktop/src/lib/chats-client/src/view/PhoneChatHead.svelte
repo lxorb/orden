@@ -1,7 +1,7 @@
 <script lang="ts">
   import { GLYPHS } from '../../../chat-kit/src/api'
   import { PhoneHeader } from '../../../phone-kit/src/api'
-  import { closeOnBack, menu } from '../../../ui-kit/src/api'
+  import { menu } from '../../../ui-kit/src/api'
   import type { ChatPage } from './chat.svelte'
   import ChatMark from './ChatMark.svelte'
   import { headMenu } from './head-menu'
@@ -16,7 +16,6 @@
   const back = $derived(host().back)
   const name = $derived(page.entry?.name ?? '')
   const backs = $derived(!!back?.shown())
-  $effect(() => closeOnBack(backs, () => back?.go()))
   function more(from: HTMLElement) {
     const box = from.getBoundingClientRect()
     const at = new MouseEvent('contextmenu', { clientX: box.left, clientY: box.bottom })
