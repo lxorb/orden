@@ -181,8 +181,8 @@ describe('making a document', () => {
   })
 })
 describe('an arrangement being read', () => {
-  const put = (documents: ReturnType<typeof open>['documents'], path: string, dirty = false) =>
-    documents.put(new Tab(documents.make(noteStart(path, '# a', dirty)), 'p1'))
+  const put = (documents: ReturnType<typeof open>['documents'], path: string) =>
+    documents.put(new Tab(documents.make(noteStart(path, '# a')), 'p1'))
   test('holds its tabs as open ones until its panes are in the window', async () => {
     const { documents, made } = open()
     await documents.arranging(async () => {
@@ -201,12 +201,12 @@ describe('an arrangement being read', () => {
     expect(made).toEqual(['/s/a.md'])
     expect(documents.at('/s/b.md')).toBeNull()
   })
-  test('lets a tab go whose file is removed, and keeps its unsaved words as a draft', async () => {
+  test('lets a tab go whose file is removed', async () => {
     const { documents } = open()
     await documents.arranging(() => {
-      const [read, typed] = [put(documents, '/s/F/a.md'), put(documents, '/s/F/b.md', true)]
+      const [gone, stays] = [put(documents, '/s/F/a.md'), put(documents, '/s/b.md')]
       documents.follow({ op: 'removed', path: '/s/F', kind: 'folder', root: '/s' }, () => undefined)
-      expect([documents.still(read), documents.still(typed), typed.path, typed.doc]).toEqual([null, typed, null, '# a'])
+      expect([documents.still(gone), documents.still(stays)]).toEqual([null, stays])
       return Promise.resolve()
     })
   })

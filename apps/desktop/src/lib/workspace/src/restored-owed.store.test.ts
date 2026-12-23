@@ -61,23 +61,40 @@ test('one note in two panes whose file has gone comes back as one draft', async 
 test('files renamed and removed while a layout is read back come back under their names, or not at all', async () => {
   const at = (name: string) => `${ROOT}/${name}`
   const clean = (name: string) => tab({ path: at(name), name, doc: '', base: undefined, dirty: false, share: name })
+  const typed = tab({ path: at('typed.md'), name: 'typed.md', share: 'k2' })
   for (const name of ['a.md', 'gone.md', 'last.md']) disk.files.set(at(name), name)
+  disk.files.set(at('typed.md'), 'base\n')
   const get = disk.files.get.bind(disk.files)
   const reads = vi.spyOn(disk.files, 'get').mockImplementation((path) => {
     if (path !== at('last.md') || !get(at('gone.md'))) return get(path)
     disk.files.set(at('b.md'), 'a.md')
     disk.files.delete(at('a.md'))
-    disk.files.delete(at('gone.md'))
+    for (const name of ['gone.md', 'typed.md']) disk.files.delete(at(name))
     void workspace.fileOps.tell({ op: 'moved', from: at('a.md'), to: at('b.md'), kind: 'file', root: ROOT })
-    void workspace.fileOps.tell({ op: 'removed', path: at('gone.md'), kind: 'file', root: ROOT })
+    for (const name of ['gone.md', 'typed.md'])
+      void workspace.fileOps.tell({ op: 'removed', path: at(name), kind: 'file', root: ROOT })
     return get(path)
   })
-  await workspace.applyLayout(split(clean('a.md'), clean('last.md'), clean('gone.md')), false)
+  await workspace.applyLayout(split(clean('a.md'), clean('last.md'), clean('gone.md'), typed), false)
   reads.mockRestore()
   expect(workspace.tabs.map((one) => [one.path, one.name, one.doc])).toEqual([
     [at('b.md'), 'b.md', 'a.md'],
+    [null, 'typed.md', 'base\ntyped\n'],
     [at('last.md'), 'last.md', 'last.md'],
   ])
+})
+test('words put back keep to their file though another opening of it found the disk silent', async () => {
+  disk.files.set(PATH, 'base\n')
+  let free = () => undefined as void
+  const silent = new Promise<void>((go) => (free = go))
+  const other = workspace.opened.opening(PATH, () => silent.then(() => () => null))
+  const asked = vi.spyOn(workspace.opened, 'opening')
+  const back = workspace.applyLayout(single(tab({})) as never, false)
+  await vi.waitFor(() => expect(asked).toHaveBeenCalled())
+  free()
+  await Promise.all([other, back])
+  asked.mockRestore()
+  expect(workspace.tabs.map((one) => [one.path, one.doc])).toEqual([[PATH, 'base\ntyped\n']])
 })
 test('a restored tab fetches across for its write, and takes in what the file said since', async () => {
   disk.files.set(PATH, 'base\n')
