@@ -24,6 +24,7 @@ import { untrack } from 'svelte'
 import { rooms } from '../../collab/src/api'
 import { modes } from '../../modes/src/api'
 import {
+  decidedHere,
   type Folded,
   type Joined,
   MIRRORS_KEY,
@@ -305,6 +306,9 @@ class Sync {
     } finally {
       if (moving.length) this.moving = this.moving.filter((one) => !moving.includes(one))
     }
+  }
+  decided(id: string, version: number) {
+    if (Object.values(this.mirrors).some((mirror) => decidedHere(mirror, id, version))) this.save()
   }
   private movingFrom(from: string, to: string): { path: string; tracked: Tracked }[] {
     const out: { path: string; tracked: Tracked }[] = []
@@ -703,6 +707,7 @@ providePort('sync.store', {
   pathOf: (id) => sync.pathOf(id),
   idOf: (path) => sync.tracked(path)?.id ?? null,
   moved: (from, to) => sync.moved(from, to),
+  decided: (id, version) => sync.decided(id, version),
   entryIdAt: (root, path) => sync.entryIdAt(root, path),
   entryPathOf: (root, id) => sync.entryPathOf(root, id),
 })

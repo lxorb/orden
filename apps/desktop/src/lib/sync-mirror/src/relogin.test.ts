@@ -87,7 +87,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
 }))
 const { call, signIn, testEnv, worker } = await import('../test/service')
 type Env = ReturnType<typeof testEnv>
-const { newMirror, readMirror } = await import('./mirror')
+const { decidedHere, newMirror, readMirror } = await import('./mirror')
 const { pull, push } = await import('./pass')
 const { meeting } = await import('./meeting')
 const { asksOnReturn, baseFor } = await import('./returning')
@@ -213,6 +213,24 @@ describe('signing back in to the same account', () => {
     expect(laptop.disk.get(NOTE)).toBe(merged)
     expect((await accountHolds(back.token, spaceId)).content).toBe(merged)
     expect([...laptop.disk.keys()].filter((one) => one.includes(COPY))).toEqual([])
+  })
+  test('a conflict nobody had decided is asked again, and its other side is not written over', async () => {
+    const { me, spaceId, laptop, mirror } = await syncedThenSignedOut('# Plan\n\nWe meet on Monday.\n')
+    const theirs = '# Plan\n\nWe celebrate on Friday.\n'
+    const mine = '# Plan\n\nWe argue on Thursday.\n'
+    const { token } = await person('me@orden.dev')
+    types(laptop, NOTE, mine)
+    await elsewhere(token, spaceId, theirs)
+    world.use(laptop)
+    await pull(mirror, token, NOBODY, { rule: 'ask' })
+    const back = storedThrough(mirror, me.id).mirror
+    const asked: string[] = []
+    await push(back, token, NOBODY, { rule: 'ask', clashed: (one) => asked.push(one.theirs) })
+    expect((await accountHolds(token, spaceId)).content).toBe(theirs)
+    expect(asked).toEqual([theirs])
+    expect(decidedHere(back, back.notes['plan.md']?.id ?? '', 2)).toBe(true)
+    await push(back, token, NOBODY, { rule: 'ask' })
+    expect((await accountHolds(token, spaceId)).content).toBe(mine)
   })
   test('and merged against the account’s version when this device kept none', async () => {
     const start = '# Plan\n\nfirst line\n\nsecond line\n'

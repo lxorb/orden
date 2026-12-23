@@ -104,6 +104,7 @@ class Record {
       const { keepBeside } = await import('./write-down')
       await keepBeside(path, clash.theirs)
     }
+    notes?.decided(clash.id, clash.version)
     this.forget(clash.path)
     if (followed) void notes.moved(recorded, path)
   }

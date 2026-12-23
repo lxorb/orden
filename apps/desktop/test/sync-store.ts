@@ -11,6 +11,7 @@ const QUIET: SyncStorePort = {
   pathOf: () => null,
   idOf: () => null,
   moved: () => undefined,
+  decided: () => undefined,
   entryIdAt: () => null,
   entryPathOf: () => null,
 }
