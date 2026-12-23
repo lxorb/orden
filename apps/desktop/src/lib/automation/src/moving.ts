@@ -1,4 +1,4 @@
-import { extensionOf, folderOf, insideSpace, joinPath, nameOf, nameToWrite, onDisk } from '../../platform/src/api'
+import { extensionOf, folderOf, insideSpace, joinPath, nameOf, nameToWrite, takenOnDisk } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 
 const MARKDOWN = /\.(md|markdown|mdown|mkd)$/i
@@ -23,9 +23,9 @@ export async function movedIn(root: string, from: string, to: string, undoing = 
     await carried(source)
     return to
   }
-  if (await onDisk(joinPath(into, name))) throw new Error(`${to} is already there`)
+  if (await takenOnDisk(joinPath(into, name))) throw new Error(`${to} is already there`)
   const here = folderOf(source)
-  const free = async (folderAt: string, called: string) => !(await onDisk(joinPath(folderAt, called)))
+  const free = async (folderAt: string, called: string) => !(await takenOnDisk(joinPath(folderAt, called)))
   if (await free(into, nameOf(from))) {
     await carried(source)
     await workspace.rename(joinPath(into, nameOf(from)), name)

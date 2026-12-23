@@ -497,7 +497,7 @@ class Links {
     const content = await readText(path)
     if (content !== null) this.heard(path, content, false)
     const words = content === null ? null : await this.words(path, relative, content)
-    const paper = isPagesTarget(relative) && (await onDisk(paperOf(path)))
+    const paper = isPagesTarget(relative) && (await onDisk(paperOf(path))) === 'there'
     return { ...words, files: [...(words?.files ?? []), ...(paper ? [paperOf(relative)] : [])] }
   }
   private async folderBack(path: string, relative: string): Promise<Found | null> {

@@ -55,8 +55,8 @@ async function wornBy(path: string, content: string): Promise<Worn> {
     bare: saysNothing(content, noteName(path)),
   }
 }
-function holdsItsPaper(path: string): Promise<boolean> {
-  return onDisk(paperOf(path))
+async function holdsItsPaper(path: string): Promise<boolean> {
+  return (await onDisk(paperOf(path))) === 'there'
 }
 class Elsewhere {
   private readonly held = new SvelteMap<string, Worn>()

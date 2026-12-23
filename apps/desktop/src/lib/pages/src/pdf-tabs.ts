@@ -10,7 +10,7 @@ export const keepPaper: typeof import('./drafts').keepPaper = async (ws, note, p
 export const heldBy = (path: string, root: string | null): Promise<string | null> =>
   noteHolding(path, {
     root,
-    exists: onDisk,
+    stands: onDisk,
     read: (one) => readText(one),
   })
 export const asItself = (path: string): Promise<string> => itself(path, pageSizes)

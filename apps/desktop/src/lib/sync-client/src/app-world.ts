@@ -10,6 +10,7 @@ import {
   isPictureCopy,
   keepVersion,
   onDisk,
+  type Standing,
   answered,
   oneWriteAt,
   readDisk,
@@ -42,14 +43,15 @@ function parentOf(path: string): string {
   return at > 0 ? path.slice(0, at) : path
 }
 const raw = () => (isNative() ? {} : { raw: true })
-const stamped = (path: string) =>
+const standing = (path: string): Promise<Standing> =>
   isNative()
     ? onDisk(path)
     : invoke<unknown>('path_exists', { path, ...raw() }).then(
-        (there) => there === true,
-        () => false,
+        (there) => (there === true ? 'there' : 'gone'),
+        () => 'unread',
       )
-const thereOrUnsure = (path: string): Promise<boolean> => (isNative() ? fileThere(path) : stamped(path))
+const thereOrUnsure = async (path: string): Promise<boolean> =>
+  isNative() ? fileThere(path) : (await standing(path)) !== 'gone'
 async function look(path: string): Promise<Read> {
   const seen = await lookOnDisk(path, !isNative())
   if (!isNative() || seen.kind !== 'unread' || seen.token) return seen
@@ -183,10 +185,10 @@ async function listedAll(root: string): Promise<{ path: string; dir: boolean }[]
   if (!tree || tree.unlisted) return null
   walk(tree)
   const inbox = `${base}/${INBOX_PATH}`
-  if (!out.some((one) => one.path === INBOX_PATH) && (await stamped(inbox).catch(() => false))) {
-    out.push({ path: INBOX_PATH, dir: false })
-  }
-  return out
+  if (out.some((one) => one.path === INBOX_PATH)) return out
+  const stands = await standing(inbox)
+  if (stands === 'there') out.push({ path: INBOX_PATH, dir: false })
+  return stands === 'unread' ? null : out
 }
 const BYTES = /^\/v2\/(blobs|files)\//
 function reachingOf(token: () => string | null, deviceId: () => string | null) {

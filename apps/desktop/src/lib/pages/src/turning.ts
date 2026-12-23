@@ -7,7 +7,7 @@ export function turningIn(root: string | null, move: (from: string, to: string) 
   warmPdf()
   return {
     root,
-    exists: onDisk,
+    stands: onDisk,
     read: (path) => readText(path),
     make: writeIfAbsent,
     move: async (from, to) => {

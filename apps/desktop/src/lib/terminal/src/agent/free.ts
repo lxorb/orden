@@ -6,13 +6,14 @@ import { type Os, programOf, runsOnTheList } from './shell-text'
 const REPOSITORY = ['HEAD', 'objects', 'refs']
 async function wholeRepository(git: string): Promise<boolean> {
   const held = await Promise.all(REPOSITORY.map((one) => onDisk(joinPath(git, one))))
-  return held.every(Boolean)
+  return held.every((one) => one === 'there')
 }
 async function repositoryTop(folder: string, root: string): Promise<string | null> {
   let at = folder
   while (within(root, at, root) !== null) {
     const git = joinPath(at, '.git')
-    if (await onDisk(git)) return (await wholeRepository(git)) ? at : null
+    const stands = await onDisk(git)
+    if (stands !== 'gone') return stands === 'there' && (await wholeRepository(git)) ? at : null
     if (at === root) return null
     at = folderOf(at)
   }

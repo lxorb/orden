@@ -24,6 +24,7 @@ vi.mock('../../platform/src/api', async (original) => ({
     }
     return null
   },
+  takenOnDisk: () => Promise.resolve(false),
 }))
 vi.mock('../../file-writes/src/api', () => ({
   writeIfAbsent: async (path: string) => {

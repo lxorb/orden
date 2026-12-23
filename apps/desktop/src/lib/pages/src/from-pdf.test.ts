@@ -8,7 +8,7 @@ function disk(start: Record<string, string>, refuse: boolean | 'after' = false) 
   const moves: string[] = []
   const how: Turning = {
     root: '/s',
-    exists: (path) => Promise.resolve(files.has(path)),
+    stands: (path) => Promise.resolve(files.has(path) ? 'there' : 'gone'),
     read: (path) => Promise.resolve(files.get(path) ?? null),
     make: (path, text) => Promise.resolve(!files.has(path) && !!files.set(path, text)),
     move: (from, to) => {
@@ -55,6 +55,18 @@ test('a PDF whose move happened and then failed (#537) is kept in its note: the 
   expect(files.get('/s/Lecture.pages.pdf')).toBe('%PDF')
   expect(files.has('/s/Lecture.pages')).toBe(true)
 })
+test.each(['/s/Lecture.pdf', '/s/Lecture.pages.pdf'])(
+  'a PDF whose move failed is not discarded with its note while nobody can tell where it is: %s',
+  async (unread) => {
+    const { files, how } = disk({ '/s/Lecture.pdf': '%PDF' }, 'after')
+    const move = (from: string, to: string) => {
+      how.stands = (path) => Promise.resolve(path === unread ? 'unread' : files.has(path) ? 'there' : 'gone')
+      return how.move(from, to)
+    }
+    await asPageNote('/s/Lecture.pdf', { ...how, stands: (path) => how.stands(path), move }).catch(() => undefined)
+    expect([...files.keys()].sort()).toEqual(['/s/Lecture.pages', '/s/Lecture.pages.pdf'])
+  },
+)
 describe('a PDF, as the notebook that holds it', () => {
   test('is a note of its name, in its folder, and the bytes move under the note', async () => {
     const { files, moves, how } = disk({ '/s/Week/Lecture.pdf': '%PDF' })

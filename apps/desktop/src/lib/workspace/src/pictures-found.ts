@@ -52,7 +52,7 @@ async function inSpace(root: string, note: string | null, target: string, fileFo
   for (const one of candidates) {
     if (one === null || tried.has(one) || withinSpace(root, one) === null) continue
     tried.add(one)
-    if (await onDisk(one)) return one
+    if ((await onDisk(one)) === 'there') return one
   }
   const found = fileFor(name, note)
   return found !== null && withinSpace(root, found) !== null ? found : null

@@ -29,7 +29,7 @@ export async function chatsCarried(path: string, folder: string): Promise<() => 
     ;(await notices()).failed.tell('Not moved', () => void workspace.move(path, folder).catch(() => undefined))
     throw error
   }
-  if (await onDisk(joinPath(folder, nameOf(path)))) {
+  if ((await onDisk(joinPath(folder, nameOf(path)))) !== 'gone') {
     await refuse(new Error('something already lives there'))
   }
   if (!mayCarry(path, to.root, pointers)) await refuse(new Error('only the owner can do that'))

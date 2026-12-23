@@ -31,6 +31,7 @@ import { links, type Retargeting } from '../../link-index/src/api'
 import {
   kindOnDisk,
   onDisk,
+  takenOnDisk,
   fileThere,
   insideOnly,
   askCase,
@@ -1130,7 +1131,7 @@ class Workspace {
     if (path === null || root === undefined) return
     const look = await lookedAt(
       () => rootIdentity(root),
-      async () => ((await onDisk(path)) ? {} : null),
+      async () => ((await onDisk(path)) === 'there' ? {} : null),
     )
     if (!look || !samePath(note.path, path)) return
     note.seenIn = look.now
@@ -3101,7 +3102,8 @@ class Workspace {
       const listed = this.nameTaken(dir)
       const name = freePath(wanted, (candidate) => found.includes(candidate) || listed(candidate))
       const other = pairOf(name)
-      const taken = (await onDisk(joinPath(dir, name))) || (other !== null && (await onDisk(joinPath(dir, other))))
+      const taken =
+        (await takenOnDisk(joinPath(dir, name))) || (other !== null && (await takenOnDisk(joinPath(dir, other))))
       if (taken) found.push(name)
       else if (!this.nameTaken(dir)(name)) return name
     }
@@ -3401,7 +3403,7 @@ class Workspace {
     const safe = insideOnly(isMarkdownPath(relative) ? relative : `${relative}.md`)
     if (safe === null) return null
     const path = insideSpace(root, safe)
-    if (await onDisk(path)) return path
+    if ((await onDisk(path)) === 'there') return path
     if (!(await this.takesWritesAt(path))) return null
     if ((await asked(() => writeIfAbsent(path, ''))) === null) return null
     await this.loadTree()

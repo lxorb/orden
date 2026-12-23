@@ -5,7 +5,7 @@ import {
   SAVE_DELAY,
   saveRetryDelay,
   log,
-  onDisk,
+  takenOnDisk,
   nameOf,
   samePath,
   within,
@@ -276,12 +276,16 @@ export class Saving {
         continue
       }
       const other = pairOf(name)
-      const taken = (await onDisk(path)) || (other !== null && (await onDisk(joinPath(folder, other))))
+      const names = other === null ? [path] : [path, joinPath(folder, other)]
+      const taken = await Promise.all(names.map(takenOnDisk)).catch((error: unknown) => {
+        release()
+        throw error
+      })
       if (note.path !== null) {
         release()
         return null
       }
-      if (taken) found.push(name)
+      if (taken.includes(true)) found.push(name)
       else if (!this.isClaimed(path) && !this.ws.nameTaken(folder)(name)) {
         note.path = path
         note.onDisk = null
