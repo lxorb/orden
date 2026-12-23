@@ -1,7 +1,7 @@
 mod cdp;
 pub mod cookies;
 mod merge;
-mod restore_view;
+pub(crate) mod restore_view;
 
 use tauri::Webview;
 

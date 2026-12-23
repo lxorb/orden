@@ -160,7 +160,7 @@ fn every_page_but_a_tab_is_named_as_orden_s_own_so_it_is_never_taken_for_one() {
             }
         }
     }
-    assert!(checked >= 5, "the scan found the pages it is about ({checked})");
+    assert!(checked >= 4, "the scan found the pages it is about ({checked})");
     assert!(found.is_empty(), "a page built past `web_tabs::own_page`: {found:?}");
 }
 #[test]

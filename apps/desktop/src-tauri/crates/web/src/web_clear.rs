@@ -1,9 +1,9 @@
 use std::time::Duration;
 
 use serde::Deserialize;
-use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager as _, Webview, WebviewBuilder, WebviewUrl,
-};
+use tauri::{Manager as _, Webview};
+
+use crate::web_state::restore_view::Hidden;
 
 const PATIENCE: Duration = Duration::from_secs(30);
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
@@ -32,13 +32,9 @@ pub async fn web_clear(
     if !clearing.any() {
         return Ok(());
     }
-    let app = webview.app_handle().clone();
     for store in stores {
-        let data = crate::engine::WebData::named(store.as_deref())?;
-        let page = page_in_store(&app, &webview.window(), &data).await?;
-        let cleared = engine::clear(&page, clearing, &sites).await;
-        let _ = page.close();
-        cleared?;
+        let page = Hidden::open(&webview.window(), store.as_deref()).await?;
+        engine::clear(page.view(), clearing, &sites).await?;
     }
     Ok(())
 }
@@ -59,37 +55,6 @@ pub async fn web_drop(
     let whole = Clearing { since: 0.0, site: true, cache: true };
     web_clear(webview, vec![Some(store)], whole, sites).await?;
     Ok(true)
-}
-async fn page_in_store(
-    app: &AppHandle,
-    window: &tauri::Window,
-    data: &crate::engine::WebData,
-) -> Result<Webview, String> {
-    let label = crate::web_tabs::own_page("clearing");
-    let blank: tauri::Url =
-        "about:blank".parse().map_err(|_| "the data could not be reached".to_string())?;
-    let builder = WebviewBuilder::new(&label, WebviewUrl::External(blank))
-        .focused(false)
-        .disable_drag_drop_handler();
-    let builder = crate::engine::web_store(builder, app, data).await?;
-    let (sending, mut waiting) = tauri::async_runtime::channel::<Result<(), String>>(1);
-    let building = window.clone();
-    app.run_on_main_thread(move || {
-        let made = crate::engine::add_child(
-            &building,
-            builder,
-            LogicalPosition::new(0.0, 0.0),
-            LogicalSize::new(1.0, 1.0),
-        )
-        .map(|view| {
-            let _ = view.hide();
-        })
-        .map_err(|error| format!("the data could not be reached: {error}"));
-        let _ = sending.try_send(made);
-    })
-    .map_err(|error| format!("the data could not be reached: {error}"))?;
-    waiting.recv().await.unwrap_or_else(|| Err("the data could not be reached".to_string()))?;
-    app.get_webview(&label).ok_or_else(|| "the data could not be reached".to_string())
 }
 mod engine {
     use serde_json::{json, Value};

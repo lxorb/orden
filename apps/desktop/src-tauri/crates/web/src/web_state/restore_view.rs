@@ -40,7 +40,7 @@ impl Hidden {
                 LogicalPosition::new(0.0, 0.0),
                 LogicalSize::new(1.0, 1.0),
             )
-            .map_err(|error| format!("no page could be made to restore into: {error}"));
+            .map_err(|error| format!("no hidden page could be made: {error}"));
             if let Ok(view) = &built {
                 let _ = view.hide();
             }
@@ -49,7 +49,7 @@ impl Hidden {
         .map_err(|error| error.to_string())?;
         let view = match tokio::time::timeout(PATIENCE, waiting.recv()).await {
             Ok(Some(built)) => built?,
-            _ => return Err("no page could be made to restore into".to_owned()),
+            _ => return Err("no hidden page could be made".to_owned()),
         };
         let hidden = Self { view, loads };
         engine::prepared(&hidden.view).await?;

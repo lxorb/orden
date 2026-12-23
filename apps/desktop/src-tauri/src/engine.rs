@@ -289,7 +289,7 @@ mod tests {
                 }
             }
         }
-        assert!(checked >= 3, "the scan found the pages it is about ({checked})");
+        assert!(checked >= 2, "the scan found the pages it is about ({checked})");
         assert!(seen.is_empty(), "a page of the app's own left in sight: {seen:?}");
     }
     #[test]
