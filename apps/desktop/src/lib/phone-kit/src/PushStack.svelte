@@ -3,6 +3,8 @@
   import { dur } from '../../platform/src/api'
   import { atBackEdge } from '../../ui-kit/src/api'
   import { claims, goesBack, keepsTouch, PUSH_MS, pushed, settleMs, UNDER_SHIFT } from './push'
+  import BackLayer from './BackLayer.svelte'
+  import Pushed from './Pushed.svelte'
 
   const {
     shown,
@@ -118,6 +120,7 @@
     {@render under()}
     <div class="shade" style:opacity={covered} aria-hidden="true"></div>
   </div>
+  <BackLayer open={shown !== null} {onback} />
   {#if shown !== null && held !== null}
     <div
       class="over"
@@ -130,7 +133,7 @@
       data-push-over
       data-pushed={name || undefined}
     >
-      {@render over(held)}
+      <Pushed {onback}>{@render over(held)}</Pushed>
     </div>
   {/if}
 </div>

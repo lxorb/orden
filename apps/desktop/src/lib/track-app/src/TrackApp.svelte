@@ -33,10 +33,7 @@
         : localDate(nav.day, { weekday: 'short', day: 'numeric', month: 'short' }),
   )
   $effect(() => providePort('time.open', { show: (spec) => nav.open(screens.readSpec(spec)) }))
-  $effect(() => {
-    const layered = nav.deep
-    return closeOnBack(signed && layered, () => void nav.back())
-  })
+  $effect.pre(() => closeOnBack(signed && nav.screen !== 'now', () => (nav.screen = 'now')))
   const tabs = $derived(beside ? SCREENS.filter((one) => one.id !== 'day') : SCREENS)
   $effect(() => (signed ? screens.watchTrack() : undefined))
   $effect(() => (signed ? followLinks((screen) => nav.show(screen)) : undefined))
@@ -131,7 +128,7 @@
                         {#snippet under()}{@render root()}{/snippet}
                         {#snippet over(day: number)}
                           {#await screens.loadTimeline() then { default: Timeline }}
-                            <Timeline {day} title={dated} {now} onback={() => (nav.timeline = false)} />
+                            <Timeline {day} title={dated} {now} />
                           {:catch}
                             <Unloaded />
                           {/await}
@@ -140,7 +137,7 @@
                     {/snippet}
                     {#snippet over(span: Span)}
                       {#await screens.loadPlaces() then { default: Places }}
-                        <Places {span} {now} onback={() => (nav.places = null)} />
+                        <Places {span} {now} />
                       {:catch}
                         <Unloaded />
                       {/await}
@@ -148,13 +145,7 @@
                   </PushStack>
                 {/snippet}
                 {#snippet over(drill: Drill)}
-                  <Spent
-                    {drill}
-                    {now}
-                    onback={() => (nav.drill = null)}
-                    onedit={() => (nav.activity = drill.activity)}
-                    onmanage={manage}
-                  />
+                  <Spent {drill} {now} onedit={() => (nav.activity = drill.activity)} onmanage={manage} />
                 {/snippet}
               </PushStack>
             {/snippet}
@@ -164,18 +155,17 @@
                 keeping={() => screens.loadData()}
                 onrefresh={() => screens.refreshed()}
                 onactivities={manage}
-                onback={() => (nav.settings = false)}
               />
             {/snippet}
           </PushStack>
         {/snippet}
         {#snippet over()}
-          <Activities onback={() => (nav.activities = false)} onopen={(activity) => (nav.activity = activity)} />
+          <Activities onopen={(activity) => (nav.activity = activity)} />
         {/snippet}
       </PushStack>
     {/snippet}
     {#snippet over(activity: string)}
-      <Activity {activity} onback={() => (nav.activity = null)} />
+      <Activity {activity} />
     {/snippet}
   </PushStack>
   {#snippet sheets()}

@@ -1,24 +1,26 @@
 <script lang="ts">
-  import { closeOnBack } from '../../ui-kit/src/api'
+  import PhoneHeader from '../src/PhoneHeader.svelte'
   import PushStack from '../src/PushStack.svelte'
 
   const { closed }: { closed: (which: string) => void } = $props()
-  let outer = $state(true)
-  let inner = $state(true)
-  function shut(which: 'outer' | 'inner') {
-    if (which === 'outer') outer = false
-    else inner = false
+  const open = $state({ below: true, outer: true, inner: true })
+  function shut(which: keyof typeof open) {
+    open[which] = false
     closed(which)
   }
-  $effect(() => closeOnBack(outer, () => shut('outer')))
-  $effect(() => closeOnBack(inner, () => shut('inner')))
 </script>
 
-<PushStack shown={outer ? true : null} onback={() => shut('outer')} name="outer">
-  {#snippet under()}root{/snippet}
+<PushStack shown={open.outer || null} onback={() => shut('outer')} name="outer">
+  {#snippet under()}
+    <PushStack shown={open.below || null} onback={() => shut('below')} name="below">
+      {#snippet under()}<PhoneHeader title="Root" />{/snippet}
+      {#snippet over()}<PhoneHeader title="Below" />{/snippet}
+    </PushStack>
+  {/snippet}
   {#snippet over()}
-    <PushStack shown={inner ? true : null} onback={() => shut('inner')} name="inner">
-      {#snippet under()}<p data-first>first</p>{/snippet}
+    <PushStack shown={open.inner || null} onback={() => shut('inner')} name="inner">
+      {#snippet under()}<PhoneHeader title="First" />
+        <p data-first>first</p>{/snippet}
       {#snippet over()}<p data-second>second</p>
         <p data-own>row</p>{/snippet}
     </PushStack>

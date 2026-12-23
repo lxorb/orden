@@ -56,7 +56,6 @@ export interface ChatsView {
   saveAsNote: ((page: ChatPage, message: Message, space: string | null) => Promise<void>) | null
   addAsTask: ((page: ChatPage, message: Message, space: string | null) => void) | null
   askOrden: ((chat: string, question: string, parent?: string) => Promise<boolean>) | null
-  back: { shown(): boolean; go(): void } | null
   remote: ChatsRemote | null
 }
 export interface ChatsRemote {
@@ -115,7 +114,6 @@ const NOWHERE: ChatsView = {
   saveAsNote: null,
   addAsTask: null,
   askOrden: null,
-  back: null,
   remote: null,
 }
 let held: ChatsView = NOWHERE

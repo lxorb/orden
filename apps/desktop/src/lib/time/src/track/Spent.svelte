@@ -10,13 +10,11 @@
   const {
     drill,
     now,
-    onback,
     onedit,
     onmanage,
   }: {
     drill: { activity: string; from: number; to: number }
     now: number
-    onback: () => void
     onedit: () => void
     onmanage: () => void
   } = $props()
@@ -34,7 +32,7 @@
   )
 </script>
 
-<PhonePage data-track-spent={drill.activity} title={nameOf(drill.activity, 'Not set')} {onback} name="spent">
+<PhonePage data-track-spent={drill.activity} title={nameOf(drill.activity, 'Not set')} name="spent">
   {#snippet actions()}
     <button type="button" class="orden-glyph" aria-label="Edit activity" data-track-spent-edit onclick={onedit}>
       <svg viewBox="0 0 13 13" aria-hidden="true"><path d={EDIT_MARK} /></svg>

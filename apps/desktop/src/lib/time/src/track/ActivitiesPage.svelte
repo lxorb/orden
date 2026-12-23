@@ -7,7 +7,7 @@
   import { time } from '../time.svelte'
   import { activityMenu } from './activity-menu'
 
-  const { onback, onopen }: { onback: () => void; onopen: (activity: string) => void } = $props()
+  const { onopen }: { onopen: (activity: string) => void } = $props()
   const reorder = new Reorder((id, to) => time.moveActivity(id, to))
   async function add() {
     const said = await prompt.ask({ title: 'New activity', placeholder: 'Name', confirmLabel: 'Add' })
@@ -43,7 +43,7 @@
   </button>
 {/snippet}
 
-<PhonePage data-track-activities-page title="Activities and goals" {onback} name="activities">
+<PhonePage data-track-activities-page title="Activities and goals" name="activities">
   {#snippet actions()}
     <button type="button" class="orden-glyph" aria-label="New activity" data-activity-add onclick={() => void add()}>
       <svg viewBox="0 0 13 13" aria-hidden="true"><path d={ADD_MARK} /></svg>

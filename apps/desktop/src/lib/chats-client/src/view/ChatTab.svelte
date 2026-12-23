@@ -1,7 +1,7 @@
 <script lang="ts">
   import { chatOf, type Message } from '@orden/chats'
   import { onDestroy, untrack } from 'svelte'
-  import { carriesFiles, closeOnBack, dropOver, filesCarried, isTreeDrag, viewport } from '../../../ui-kit/src/api'
+  import { carriesFiles, dropOver, filesCarried, isTreeDrag, viewport } from '../../../ui-kit/src/api'
   import { EmojiPicker } from '../../../emoji/src/api'
   import { PushStack } from '../../../phone-kit/src/api'
   import { samePath } from '../../../platform/src/api'
@@ -63,8 +63,6 @@
     if (page?.replying) page.reply(null)
     else if (page) page.membersOver = false
   }
-  const layered = $derived(deeper !== null)
-  $effect(() => closeOnBack(layered, shallower))
   function toggleMembers() {
     if (!page) return
     if (narrow) page.membersOver = !page.membersOver

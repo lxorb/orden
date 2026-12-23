@@ -78,23 +78,11 @@ describe('the Orden Chat shell', () => {
   test('goes back from a chat to the list, then out of the app, and switching space closes the chat', () => {
     const nav = new ChatNav()
     nav.open(A, 'home')
-    expect(nav.deep).toBe(true)
     expect(nav.back()).toBe(true)
     expect([nav.chat, nav.back()]).toEqual([null, false])
     nav.open(A, 'home')
     nav.show('work')
     expect(nav.chat).toBeNull()
-  })
-  test('the chat offers its own Back on a phone, and none while the list sits beside it', () => {
-    const nav = new ChatNav()
-    const { back } = hostFor(nav, () => CHATS)
-    nav.open(A, 'home')
-    expect(back.shown()).toBe(true)
-    nav.beside = true
-    expect(back.shown()).toBe(false)
-    nav.beside = false
-    back.go()
-    expect([nav.chat, back.shown()]).toEqual([null, false])
   })
   test('a push link and a chat link open the chat at its message, in its own space', () => {
     const nav = new ChatNav()

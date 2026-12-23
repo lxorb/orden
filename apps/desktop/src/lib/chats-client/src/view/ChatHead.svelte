@@ -8,6 +8,7 @@
   import Bell from '../Bell.svelte'
   import { people } from '../../../accounts/src/api'
   import type { ChatPage } from './chat.svelte'
+  import { wayBack } from '../../../phone-kit/src/api'
   import { Float, Glyph, type Box } from '../../../chat-kit/src/api'
   import { Mascot } from '../../../mascot/src/api'
   import ChatMark from './ChatMark.svelte'
@@ -31,6 +32,7 @@
     membersOn?: boolean
     onmembers: () => void
   } = $props()
+  const back = wayBack()
   let writing = $state(false)
   let topic = $state('')
   let showing = $state.raw<{ at: Box } | null>(null)
@@ -78,8 +80,8 @@
 </script>
 
 <header class="head" class:tight bind:clientWidth={wide}>
-  {#if host().back?.shown()}
-    <button type="button" class="orden-glyph back" aria-label="Back" data-chat-back onclick={() => host().back?.go()}
+  {#if back}
+    <button type="button" class="orden-glyph back" aria-label="Back" data-chat-back onclick={back}
       ><Glyph name="left" /></button
     >
   {/if}

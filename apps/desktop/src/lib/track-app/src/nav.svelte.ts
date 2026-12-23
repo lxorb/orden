@@ -1,6 +1,6 @@
 import type { TimeRange, TimeSpecSeen } from '@orden/contracts'
 import type { Component } from 'svelte'
-import { midnightOf, stepBack } from '../../platform/src/api'
+import { midnightOf } from '../../platform/src/api'
 
 export type Screen = 'now' | 'day' | 'stats'
 export const WIDE = 600
@@ -37,11 +37,11 @@ export interface TrackParts {
     exportJson(): Promise<string | null>
     importJson(): Promise<string | null>
   }>
-  loadPlaces(): Promise<{ default: Component<{ span: Span; now: number; onback: () => void }> }>
-  loadTimeline(): Promise<{ default: Component<{ day: number; title: string; now: number; onback: () => void }> }>
-  readonly Spent: Component<{ drill: Drill; now: number; onback: () => void; onedit: () => void; onmanage: () => void }>
-  readonly Activities: Component<{ onback: () => void; onopen: (activity: string) => void }>
-  readonly Activity: Component<{ activity: string; onback: () => void }>
+  loadPlaces(): Promise<{ default: Component<{ span: Span; now: number }> }>
+  loadTimeline(): Promise<{ default: Component<{ day: number; title: string; now: number }> }>
+  readonly Spent: Component<{ drill: Drill; now: number; onedit: () => void; onmanage: () => void }>
+  readonly Activities: Component<{ onopen: (activity: string) => void }>
+  readonly Activity: Component<{ activity: string }>
   readonly Asks: Component
   readonly reminders: { readonly on: boolean; set(on: boolean): void }
   ticking(): { readonly now: number }
@@ -51,7 +51,6 @@ export interface TrackParts {
   watchTrack(): () => void
 }
 const PAGES = { activity: null, activities: false, settings: false, drill: null, places: null, timeline: false }
-const REST = { ...PAGES, screen: 'now' } as const
 const KINDS = ['week', 'month', 'year'] as const
 export function specOf(spec: TimeSpecSeen): { screen: Screen; day: number | null; range: TimeRange | null } {
   if (spec.range === 'custom' && spec.from !== null && spec.to !== null)
@@ -75,20 +74,12 @@ export class TrackNav {
   settings = $state(false)
   activities = $state(false)
   activity = $state<string | null>(null)
-  get deep(): boolean {
-    return stepBack<TrackNav>(this, REST) !== null
-  }
   show(screen: Screen) {
     Object.assign(this, PAGES, { screen })
   }
   showDay(day: number) {
     this.show('day')
     this.day = midnightOf(day)
-  }
-  back(): boolean {
-    const step = stepBack<TrackNav>(this, REST)
-    Object.assign(this, step ?? {})
-    return step !== null
   }
   open(spec: TimeSpecSeen) {
     const to = specOf(spec)

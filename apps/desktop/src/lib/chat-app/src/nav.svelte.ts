@@ -1,7 +1,6 @@
 import { chatLinkOf } from '@orden/chats/links'
 import { chatPushLinkOf } from '@orden/chats/push'
 import { KeptText, openExternal } from '../../platform/src/api'
-import { closeOnBack } from '../../ui-kit/src/api'
 
 export const WIDE = 600
 const LIST_LEAST = 280
@@ -27,11 +26,7 @@ export class ChatNav {
   chat = $state<string | null>(null)
   message = $state.raw<{ readonly id: string } | null>(null)
   place = $state<Place | null>(null)
-  beside = $state(false)
   private asked = ''
-  get deep(): boolean {
-    return this.chat !== null
-  }
   show(space: string): void {
     this.asked = ''
     this.enter(space)
@@ -61,9 +56,6 @@ export class ChatNav {
     this.chat = null
     this.message = null
     return true
-  }
-  closesOnBack(signed: boolean) {
-    return closeOnBack(signed && this.deep, () => void this.back())
   }
   home(): void {
     this.place = null
@@ -102,6 +94,5 @@ export function hostFor<Remote>(
       if (nav.follow(href, chats())) return
       void openExternal(href).catch(() => undefined)
     },
-    back: { shown: () => !nav.beside && nav.deep, go: () => void nav.back() },
   }
 }

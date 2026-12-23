@@ -2,20 +2,19 @@
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import { occurrenceOf, tickTask, type Todo, type TodoChange } from '../../tasks-model/src/api'
   import { patchTodo, removeTodo, TodoEditor } from '../../tasks-views/src/api'
-  import { PhonePage, TICK_MARK } from '../../phone-kit/src/api'
+  import { PhonePage, TICK_MARK, wayBack } from '../../phone-kit/src/api'
   import { menu } from '../../ui-kit/src/api'
 
   const {
     todo,
     labels,
-    onback,
   }: {
     todo: Todo
     labels: readonly string[]
-    onback: () => void
   } = $props()
+  const back = wayBack()
   function remove() {
-    onback()
+    back?.()
     void removeTodo(todo.id)
   }
   function more(from: HTMLElement) {
@@ -28,7 +27,7 @@
   }
 </script>
 
-<PhonePage data-todo-page title="Todo" {onback} onmore={more} name="todo">
+<PhonePage data-todo-page title="Todo" onmore={more} name="todo">
   {#snippet actions()}
     <button
       type="button"
@@ -49,7 +48,7 @@
       bare
       onchange={(patch: TodoChange) => patchTodo(todo.id, patch)}
       onremove={remove}
-      onclose={onback}
+      onclose={() => back?.()}
     />
   </div>
 </PhonePage>

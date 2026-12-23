@@ -6,7 +6,7 @@
   import { NextRow, PhoneHeader, PushStack, YouPage } from '../../phone-kit/src/api'
   import { settings, settingsSections } from '../../settings/src/api'
   import { settingsSurface, showFeedback } from '../../surfaces/src/api'
-  import { closeOnBack, Unloaded } from '../../ui-kit/src/api'
+  import { Unloaded } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
 
   const { under }: { under: Snippet } = $props()
@@ -29,9 +29,6 @@
   }
   const pad = sidebarPart('scratchpad')
   const back = () => settings.back()
-  $effect(() => closeOnBack(you, back))
-  $effect(() => closeOnBack(search, back))
-  $effect(() => closeOnBack(section !== null, back))
   $effect(() => {
     if (workspace.settingsTab) workspace.closeSettings()
   })
@@ -57,7 +54,7 @@
 
 {#snippet panel(title: string, searching: boolean)}
   <div class="page" data-phone-page={searching ? 'search' : section}>
-    <PhoneHeader {title} onback={back} />
+    <PhoneHeader {title} />
     <div class="page">
       {#await settingsSurface() then Panel}
         <Panel paged {searching} />
@@ -75,7 +72,7 @@
         {#snippet under()}
           <PushStack shown={search ? true : null} onback={back} name="settings-search">
             {#snippet under()}
-              <YouPage onback={back}>
+              <YouPage>
                 <div class="card found">
                   <NextRow label="Search settings" onclick={() => settings.seek()} />
                 </div>

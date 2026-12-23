@@ -119,7 +119,7 @@
   }}
 >
   {#if pushed}
-    <PhoneHeader title="Replies" detail={page.entry?.name ?? ''} onback={onclose} />
+    <PhoneHeader title="Replies" detail={page.entry?.name ?? ''} />
   {:else}
     <header class="top">
       <Glyph name="replies" />

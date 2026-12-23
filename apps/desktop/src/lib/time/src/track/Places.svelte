@@ -9,14 +9,14 @@
   import type { Lane } from '../records'
   import { time } from '../time.svelte'
 
-  const { span, now, onback }: { span: { from: number; to: number }; now: number; onback: () => void } = $props()
+  const { span, now }: { span: { from: number; to: number }; now: number } = $props()
   const groups = $derived(placesIn(time.spans, span.from, span.to, now).filter((one) => one.list.length))
   let picked = $state<Lane | null>(null)
   const group = $derived(groups.find((one) => one.lane === picked) ?? groups[0])
   const most = $derived(group?.list[0]?.ms ?? 1)
 </script>
 
-<PhonePage data-track-places-page title="Where time went" {onback} name="places">
+<PhonePage data-track-places-page title="Where time went" name="places">
   {#if group}
     {#if groups.length > 1}
       <div class="orden-segmented lanes" role="radiogroup" aria-label="Places" use:segmented>

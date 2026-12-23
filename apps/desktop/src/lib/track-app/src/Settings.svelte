@@ -12,13 +12,11 @@
     keeping,
     onrefresh,
     onactivities,
-    onback,
   }: {
     reminders: { readonly on: boolean; set(on: boolean): void }
     keeping: () => Promise<Keeping>
     onrefresh: () => Promise<void>
     onactivities: () => void
-    onback: () => void
   } = $props()
   const DATA: readonly { id: string; label: string; run: (kept: Keeping) => Promise<string | null> }[] = [
     { id: 'csv', label: 'Export as CSV', run: (kept) => kept.exportCsv() },
@@ -37,7 +35,7 @@
   }
 </script>
 
-<YouPage data-track-settings {onrefresh} {onback}>
+<YouPage data-track-settings {onrefresh}>
   <h2 class="orden-section">Tracking</h2>
   <div class="card">
     <span class="activities" data-track-activities>

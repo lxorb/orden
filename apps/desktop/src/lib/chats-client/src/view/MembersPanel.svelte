@@ -124,7 +124,7 @@
     ></div>
   {/if}
   {#if pushed}
-    <PhoneHeader title="Members" detail={page.entry?.name ?? ''} onback={onclose} />
+    <PhoneHeader title="Members" detail={page.entry?.name ?? ''} />
   {/if}
   {#if !pushed || page.view.members.length >= FILTERED_FROM}
     <header class="top">

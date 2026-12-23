@@ -49,18 +49,13 @@
       opener: from,
     })
   }
-  $effect(() => {
-    nav.beside = beside
-  })
   const signed = $derived(signedIn())
   const groups = $derived(spaceGroups(account.spaces))
   const spaces = $derived(groups.flat())
   $effect(() => {
     if (signed) nav.settle(spaces.map((one) => one.id))
   })
-  $effect(() => closeOnBack(signed && settings, () => (settings = false)))
-  $effect(() => closeOnBack(signed && nav.place !== null, () => (nav.place = null)))
-  $effect(() => nav.closesOnBack(signed))
+  $effect.pre(() => closeOnBack(signed && beside && nav.chat !== null, () => void nav.back()))
 </script>
 
 <svelte:window bind:innerWidth={wide} />
@@ -84,14 +79,14 @@
             <div class="rooms"><ChatsPanel phone={places} /></div>
           {/snippet}
           {#snippet over(place: Place)}
-            <PhonePage title={PLACES[place]} onback={() => (nav.place = null)} name={place}>
+            <PhonePage title={PLACES[place]} name={place}>
               <Kept which={place} roomy />
             </PhonePage>
           {/snippet}
         </PushStack>
       {/snippet}
       {#snippet over()}
-        <Settings {quiet} {Blocked} onclose={() => (settings = false)} />
+        <Settings {quiet} {Blocked} />
       {/snippet}
     </PushStack>
   </section>
