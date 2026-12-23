@@ -28,7 +28,7 @@ class IconLibrary {
     })
   }
   loading(id: string): boolean {
-    return this.asked.has(id) && !Object.hasOwn(this.loaded, id) && !Object.hasOwn(this.absent, id)
+    return !Object.hasOwn(this.loaded, id) && !Object.hasOwn(this.absent, id)
   }
   spaceShape(chosen: string | null): IconNode | null {
     return shapeFor(this.set, chosen)

@@ -45,10 +45,10 @@ describe('asking for a set', () => {
     expect(asked.filter((one) => one === 'flat-color-icons')).toHaveLength(1)
     expect(iconLibrary.loaded['flat-color-icons']).toBeDefined()
   })
-  test('is not loading once it has arrived', async () => {
+  test('is loading until it has arrived, also before it is asked for', async () => {
     asked = []
-    iconLibrary.load('another')
     expect(iconLibrary.loading('another')).toBe(true)
+    iconLibrary.load('another')
     await settled()
     expect(iconLibrary.loading('another')).toBe(false)
   })
@@ -101,7 +101,6 @@ describe('what to draw for a written icon', () => {
       iconLibrary.load()
       await settled()
       expect(iconLibrary.drawing({ kind: 'set', set: name, name: 'x' })).toBeNull()
-      expect(iconLibrary.loading(name)).toBe(false)
       expect(iconLibrary.spaceShape(name)).toBeNull()
     },
   )

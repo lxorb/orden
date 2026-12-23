@@ -75,7 +75,8 @@
     return twin ? writtenIcon(EMOJI_OUTLINE, twin) : name
   }
   const shows = (name: string): boolean => !outlined || inOneColour(readIcon(variant(name)))
-  const pending = $derived(PICKER_SETS.some((id) => !LATER_SETS.has(id) && iconLibrary.loading(id)))
+  const asks = $derived(query.trim() !== '')
+  const pending = $derived(PICKER_SETS.some((id) => (asks || !LATER_SETS.has(id)) && iconLibrary.loading(id)))
   const absent = $derived(PICKER_SETS.every((id) => iconLibrary.absent[id]))
   const held = $derived.by(() => {
     if (pending || absent) return null
@@ -169,8 +170,7 @@
   })
   $effect(() => {
     if (!target) return
-    const all = wanted || query.trim() !== ''
-    for (const id of PICKER_SETS) if (all || !LATER_SETS.has(id)) iconLibrary.load(id)
+    for (const id of PICKER_SETS) if (wanted || asks || !LATER_SETS.has(id)) iconLibrary.load(id)
     if (signedIn) iconLibrary.load(SITE_ICONS)
     if (outlined) iconLibrary.load(EMOJI_OUTLINE)
     if (outlined && signedIn) iconLibrary.load(BRANDS)
