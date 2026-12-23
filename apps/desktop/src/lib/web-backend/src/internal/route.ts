@@ -126,7 +126,7 @@ export async function internalInvoke<T>(
   }
   if (named.size > 1) {
     const { across } = await import('./across')
-    await across(command, args, web, crate)
+    await across(command, args)
     return undefined as T
   }
   const [mount] = [...named]

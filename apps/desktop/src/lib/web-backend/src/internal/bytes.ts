@@ -3,7 +3,7 @@ import { invoke } from '../../../crate/src/api'
 import { asRead, joinPath, mustRead } from '../../../platform/src/api'
 import { MOST_NOTE_BYTES } from '../web/commands'
 import { readsAsText } from '../web/store'
-import type { InternalBytes, Piece } from './folder'
+import type { Arriving, InternalBytes, Piece } from './folder'
 
 const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 function isWords(bytes: Uint8Array): boolean {
@@ -21,20 +21,31 @@ export async function fromDisk(path: string): Promise<Uint8Array> {
   const read = asRead(path, filed)
   return read === filed ? bytes : new TextEncoder().encode(read)
 }
+export async function arrivingFrom(path: string): Promise<Arriving> {
+  const stamp = await mustRead('file_stamp', { path }, invoke)
+  return { bytes: await fromDisk(path), modified: stamp?.modified, made: stamp?.created }
+}
 interface Listed {
   path: string
   is_dir: boolean
   children?: Listed[]
 }
-export async function contents(root: string, beside: readonly string[]): Promise<{ path: string; dir: boolean }[]> {
-  const options = { every: true, papers: true, showHidden: false }
+interface Found {
+  path: string
+  dir: boolean
+}
+export async function below(root: string, showHidden: boolean): Promise<Found[]> {
+  const options = { every: true, papers: true, showHidden }
   const base = root.replace(/\\/g, '/').replace(/\/+$/, '')
-  const walk = (node: Listed): { path: string; dir: boolean }[] =>
+  const walk = (node: Listed): Found[] =>
     (node.children ?? []).flatMap((child) => [
       { path: child.path.replace(/\\/g, '/').slice(base.length + 1), dir: child.is_dir },
-      ...(child.is_dir ? walk(child) : []),
+      ...walk(child),
     ])
-  const out = walk(await invoke<Listed>('read_tree', { root, options }))
+  return walk(await invoke<Listed>('read_tree', { root, options }))
+}
+export async function contents(root: string, beside: readonly string[]): Promise<Found[]> {
+  const out = await below(root, false)
   for (const path of ['.Inbox.md', ...beside]) {
     if (await mustRead('file_stamp', { path: joinPath(root, path) }, invoke)) out.push({ path, dir: false })
   }
