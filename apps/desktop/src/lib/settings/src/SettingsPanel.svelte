@@ -1085,6 +1085,20 @@
     letter-spacing: -0.02em;
     color: var(--text-strong);
   }
+  :where(.sheet) :global(.card) {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
+  :where(.sheet) :global(.hint) {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--muted);
+    line-height: 1.5;
+  }
+  :where(.sheet) :global(.hint.bad) {
+    color: var(--danger);
+  }
   :where(.pane) :global(h3) {
     font-family: var(--font-ui);
     font-weight: var(--weight-strong);
@@ -1299,11 +1313,6 @@
   .half .page b:last-child {
     width: 70%;
   }
-  .card {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-  }
   .stack {
     display: flex;
     flex-direction: column;
@@ -1502,12 +1511,6 @@
     color: var(--muted-strong);
     line-height: 1.6;
   }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--muted);
-    line-height: 1.5;
-  }
   .hint.caption .link {
     padding-block: 0;
     padding-inline-start: 0;
@@ -1525,9 +1528,6 @@
     .hint.caption .link:hover {
       color: var(--accent-hover);
     }
-  }
-  .hint.bad {
-    color: var(--danger);
   }
   .orden-button {
     align-self: flex-start;

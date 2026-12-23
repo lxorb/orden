@@ -112,11 +112,6 @@
     gap: var(--space-4);
     width: 100%;
   }
-  .mcp :global(.card) {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-  }
   .mcp :global(.orden-setting .name) {
     flex: 1;
     display: flex;
@@ -129,15 +124,7 @@
     color: var(--muted);
     overflow-wrap: anywhere;
   }
-  .mcp :global(.hint),
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--muted);
-    line-height: 1.5;
-  }
-  .mcp :global(.bad),
-  .hint.bad {
+  .mcp :global(.bad) {
     color: var(--danger);
   }
   @media (hover: hover) {

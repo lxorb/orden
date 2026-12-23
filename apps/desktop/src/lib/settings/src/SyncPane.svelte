@@ -71,17 +71,6 @@
 {/if}
 
 <style>
-  .card {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--muted);
-    line-height: 1.5;
-  }
   :global(.sheet.phone) .clash {
     padding: var(--space-2) var(--touch-pad);
     font-size: var(--touch-text);

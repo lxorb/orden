@@ -221,18 +221,6 @@
   .agents {
     margin-top: var(--space-4);
   }
-  .agents :global(h3) {
-    margin: var(--space-3) 0 calc(-1 * var(--space-2));
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    color: var(--muted-strong);
-  }
-  .agents :global(.card) {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-  }
   .agents :global(.orden-setting .name) {
     flex: 1;
     display: flex;
@@ -265,15 +253,6 @@
     line-height: 1.6;
     overflow-x: auto;
     color: var(--muted-strong);
-  }
-  .agents :global(.hint) {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--muted);
-    line-height: 1.5;
-  }
-  .agents :global(.hint.bad) {
-    color: var(--danger);
   }
   @media (hover: hover) {
     .agents :global(button.orden-setting:hover),

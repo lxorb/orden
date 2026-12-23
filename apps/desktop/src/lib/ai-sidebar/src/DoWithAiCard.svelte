@@ -83,32 +83,7 @@
 </div>
 
 <style>
-  h3 {
-    margin: var(--space-3) 0 calc(-1 * var(--space-2));
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    font-weight: 600;
-    color: var(--muted-strong);
-  }
-  .card {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-  }
   .pressable {
     cursor: pointer;
-  }
-  :global(.sheet.phone) .card {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-    overflow: hidden;
-  }
-  :global(.sheet.phone) .setting {
-    position: relative;
-    gap: var(--touch-gap);
-    min-height: var(--touch-row);
-    padding: var(--space-2) var(--touch-pad);
-    font-size: var(--touch-text);
   }
 </style>
