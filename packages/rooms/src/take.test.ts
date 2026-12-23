@@ -1,9 +1,9 @@
 import { type Canvas, type CanvasNode, emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
-import { stamped } from '@orden/markdown/canvas-merge'
+import { stamped } from '@orden/markdown/canvas-stamp'
 import { expect, test } from 'vitest'
 import * as Y from 'yjs'
 import { pushPlane, readPlane, seedPlane } from './plane'
-import { take } from './take'
+import { rule, take } from './take'
 
 const EDITS = ['write', 'delete', 'put back', 'move'] as const
 type Edit = (typeof EDITS)[number]
@@ -41,7 +41,8 @@ function sent(world: World, at: number): World | null {
   room.on('update', (said: Uint8Array, origin: unknown) => {
     for (const [other, end] of next.ends.entries()) if (other !== origin) end.down.push(said)
   })
-  take(room, update, at)
+  const decided = rule(room, update, at)
+  if (decided) next.ends[at]?.down.push(decided)
   return { ...next, room: Y.encodeStateAsUpdate(room) }
 }
 function at(world: World, index: number, step: string, act: (doc: Y.Doc, next: World, end: End) => boolean) {
@@ -127,3 +128,100 @@ test('a card in which somebody wrote stays when another deletes it before hearin
   expect(seen.size).toBeGreaterThan(1000)
   expect(broken.slice(0, 3)).toEqual([])
 }, 60_000)
+interface Act {
+  at: number
+  by: number
+  nodes: (now: Canvas) => Canvas['nodes']
+}
+function together(begun: Canvas, clients: readonly number[], away: number, acts: readonly Act[]): Canvas[] {
+  const start = new Y.Doc()
+  start.clientID = 1
+  seedPlane(start, begun)
+  const [room = start, ...ends] = clients.map((client) => opened(Y.encodeStateAsUpdate(start), client))
+  const due = acts.map(({ at, by, nodes }) => ({ at, act: () => change(ends[by] ?? room, nodes) }))
+  let now = 0
+  const change = (doc: Y.Doc, nodes: Act['nodes']) => {
+    const before = readPlane(doc)
+    const kept = nodes(before)
+    const edges = before.edges.filter((edge) => kept.some((one) => one.id === edge.fromNode))
+    const after = stamped(before, { ...before, nodes: kept, edges }, 1000 + now)
+    doc.transact(() => pushPlane(doc, before, after), 'here')
+  }
+  const tell = (end: Y.Doc, said: Uint8Array) => due.push({ at: now + away, act: () => take(end, said, 'room') })
+  room.on('update', (said: Uint8Array, origin: unknown) => {
+    for (const end of ends) if (end !== origin) tell(end, said)
+  })
+  for (const end of ends) {
+    end.on('update', (said: Uint8Array, origin: unknown) => {
+      if (origin === 'room') return
+      const act = () => {
+        const decided = rule(room, said, end)
+        if (decided) tell(end, decided)
+      }
+      due.push({ at: now + away, act })
+    })
+  }
+  while (due.length) {
+    const next = due.reduce((first, one) => (one.at < first.at ? one : first))
+    due.splice(due.indexOf(next), 1)
+    now = next.at
+    next.act()
+  }
+  return [room, ...ends].map((doc) => readPlane(doc))
+}
+test.each([
+  [true, true],
+  [true, false],
+  [false, true],
+  [false, false],
+])('an arrow with a new label stays with both of its cards: written first %s, drawn before %s', (first, drawn) => {
+  const other = { ...card('other'), id: 'b' }
+  const arrow = (label: string) => ({ id: 'e', fromNode: 'a', toNode: 'b', label })
+  const start = new Y.Doc()
+  seedPlane(start, { ...emptyCanvas(), nodes: [card('base'), other], edges: drawn ? [arrow('was')] : [] })
+  const [room, writer, deleter] = [2, 3, 4].map((client) => opened(Y.encodeStateAsUpdate(start), client))
+  if (!room || !writer || !deleter) throw new Error('nobody is there')
+  const said = (doc: Y.Doc, change: Partial<Canvas>) => {
+    const [before, sv] = [readPlane(doc), Y.encodeStateVector(doc)]
+    doc.transact(() => pushPlane(doc, before, stamped(before, { ...before, ...change }, 1000)), 'here')
+    return Y.encodeStateAsUpdate(doc, sv)
+  }
+  const label = said(writer, { edges: [arrow('new')] })
+  const gone = said(deleter, { nodes: [other], edges: [] })
+  const shown = first ? room : writer
+  if (first) take(room, label, 'writer')
+  if (first) rule(room, gone, 'deleter')
+  else take(writer, gone, 'room')
+  expect(readPlane(shown).edges.map((edge) => edge.label)).toEqual(['new'])
+  expect(readPlane(shown).nodes.map((node) => node.id)).toHaveLength(2)
+})
+test.each([100, 300])(
+  'what two people type letter by letter while a third deletes the card is there whole, or the card is gone: %i ms away',
+  (away) => {
+    const begun = { ...emptyCanvas(), nodes: [card('base')] }
+    const typed = (by: number, words: string, write: (was: string, letter: string) => string): Act[] =>
+      Array.from(words, (letter, nth) => ({
+        at: 10 + by * 45 + nth * 110,
+        by,
+        nodes: (now) => (cardIn(now) ? [card(write(cardIn(now)?.text ?? '', letter))] : []),
+      }))
+    const acts = [
+      ...typed(0, ' hell🎈i<o', (was, letter) => (letter === '<' ? was.slice(0, -1) : was + letter)),
+      ...typed(1, 'oemor', (was, letter) => letter + was),
+    ]
+    const ends = new Set<string | undefined>()
+    for (const clients of [
+      [100, 20, 30, 40],
+      [10, 40, 30, 20],
+      [25, 30, 20, 27],
+    ]) {
+      for (let at = 5; at < 600; at += 23) {
+        const shown = together(begun, clients, away, [...acts, { at, by: 2, nodes: () => [] }])
+        expect(new Set(shown.map(writeCanvas)).size).toBe(1)
+        ends.add(shown[0] && cardIn(shown[0])?.text)
+      }
+    }
+    if (away > 100) expect([...ends]).toEqual(['romeobase hell🎈o'])
+    else expect([...ends].filter((text) => text && text !== 'romeobase hell🎈o')).toEqual([])
+  },
+)

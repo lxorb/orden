@@ -1,106 +1,151 @@
 import * as Y from 'yjs'
+import { fold } from './fold'
 import { buriedOf, planeOf } from './plane'
 
 export const MINE = 'mine'
 const LABEL = 'label'
-const MOST_COMPARED = 1_000_000
+const ENDS: readonly string[] = ['fromNode', 'toNode']
 type Card = Y.Map<unknown>
-type Named = Y.Snapshot['ds']
-interface Word {
-  text: string
-  unseen: boolean
+type Deleted = Y.Snapshot['ds']
+interface Letter {
+  said: string
+  known: boolean
 }
-interface Lost {
+interface Field {
+  now: unknown
+  known: boolean
+  letters?: Letter[]
+}
+interface Ended {
   id: string
-  fields: Map<string, unknown>
-  words: Map<string, Word[]>
+  fields: Map<string, Field>
+  written: boolean
 }
-const split = (text: string): string[] => text.match(/\s*\S+|\s+$/g) ?? []
-function wordsIn(text: Y.Text, stood: (item: Y.Item) => boolean, named: Named): Word[] {
-  let all = ''
-  const unseen: boolean[] = []
-  for (let item = text._start; item; item = item.right) {
-    if (!stood(item) || !(item.content instanceof Y.ContentString)) continue
-    const { client, clock } = item.id
-    for (const [at, char] of item.content.str.split('').entries()) {
-      all += char
-      unseen.push(!!char.trim() && !Y.isDeleted(named, Y.createID(client, clock + at)))
+const begun = new WeakMap<Card, Y.ID>()
+function begin(doc: Y.Doc, card: Card | undefined) {
+  const client = card?._item?.id.client
+  if (card && client !== undefined) begun.set(card, Y.createID(client, Y.getState(doc.store, client)))
+}
+const cardIn = (item: Y.Item | undefined): Card | undefined => {
+  const card: unknown = item?.content.getContent().at(-1)
+  return card instanceof Y.Map ? card : undefined
+}
+const joined = (letters: readonly Letter[]) => letters.map((one) => one.said).join('')
+function endedAs(id: string, card: Card, gone: Deleted, named: Deleted): Ended {
+  const from = begun.get(card)
+  const knows = (one: Y.ID) => Y.isDeleted(named, one) || (from?.client === one.client && one.clock < from.clock)
+  const stood = (item: Y.Item) => !item.deleted || Y.isDeleted(gone, item.id)
+  const lettersOf = (text: Y.Text): Letter[] => {
+    const letters: Letter[] = []
+    for (let item = text._start; item; item = item.right) {
+      const said = stood(item) && item.content instanceof Y.ContentString ? item.content.str : ''
+      for (let at = 0; at < item.length; at++) {
+        const known = knows(Y.createID(item.id.client, item.id.clock + at))
+        if (said || known) letters.push({ said: said.charAt(at), known })
+      }
     }
+    return letters
   }
-  let at = 0
-  return split(all).map((word) => ({ text: word, unseen: unseen.slice(at, (at += word.length)).includes(true) }))
-}
-function lostIn(id: string, card: Card, event: Y.YMapEvent<Card>, named: Named): Lost | null {
-  const stood = (item: Y.Item) => !item.deleted || event.deletes(item)
-  const lost: Lost = { id, fields: new Map(), words: new Map() }
+  const fields = new Map<string, Field>()
+  let written = false
   for (const [key, item] of card._map) {
     if (!stood(item)) continue
-    const value: unknown = item.content.getContent().at(-1)
-    if (value instanceof Y.Text) lost.words.set(key, wordsIn(value, stood, named))
-    else lost.fields.set(key, value)
-    if (key !== LABEL || typeof value !== 'string' || !value) continue
-    lost.words.set(key, [{ text: value, unseen: !Y.isDeleted(named, item.id) }])
+    const now: unknown = item.content.getContent().at(-1)
+    const known = knows(item.id)
+    if (now instanceof Y.Text) {
+      const letters = lettersOf(now)
+      fields.set(key, { now: joined(letters), known, letters })
+      written ||= letters.some((one) => !one.known && one.said.trim())
+    } else {
+      fields.set(key, { now, known })
+      written ||= key === LABEL && !known && !!now
+    }
   }
-  return [...lost.words.values()].flat().some((word) => word.unseen) ? lost : null
+  return { id, fields, written }
 }
-function added(text: Y.Text, words: readonly Word[]) {
-  const there = split(text.toJSON())
-  if (there.length * words.length > MOST_COMPARED) {
-    const unseen = words.filter((word) => word.unseen).map((word) => word.text)
-    text.insert(text.length, `\n${unseen.join('').trim()}`)
+function endedBy(doc: Y.Doc, update: Uint8Array, turn: Y.Transaction): Ended[] {
+  const plane = planeOf(doc)
+  const before = new Map(plane._map)
+  Y.applyUpdate(doc, update)
+  const touched = [...turn.changed].find(([type]) => Object.is(type, plane))
+  const changed = [...(touched?.[1] ?? [])].filter((id) => id !== null)
+  if (!changed.length) return []
+  const [gone, named] = [Y.mergeDeleteSets([turn.deleteSet]), Y.decodeUpdate(update).ds]
+  const cards = changed.flatMap((id) => {
+    const item = before.get(id)
+    const card = item && Y.isDeleted(gone, item.id) ? cardIn(item) : undefined
+    if (plane._map.get(id) !== item) begin(doc, plane.get(id))
+    return card ? [endedAs(id, card, gone, named)] : []
+  })
+  if (!cards.length) return []
+  const there = new Set<unknown>([...plane.keys(), ...cards.map((one) => one.id)])
+  const labelled = [...plane.values()].filter((one) => one.get(LABEL)).map((one) => ENDS.map((key) => one.get(key)))
+  const written = cards.filter((one) => one.written).map(({ fields }) => ENDS.map((key) => fields.get(key)?.now))
+  const ends = new Set([...labelled, ...written].filter((arrow) => arrow.every((end) => there.has(end))).flat())
+  return cards.filter((one) => plane.has(one.id) || one.written || ends.has(one.id))
+}
+function stand(doc: Y.Doc, ended: readonly Ended[]) {
+  const plane = planeOf(doc)
+  for (const { id, fields } of ended) {
+    if (plane.has(id)) continue
+    const card = new Y.Map<unknown>()
+    for (const [key, { now, known, letters }] of fields) {
+      if (known) card.set(key, letters ? new Y.Text(joined(letters.filter((one) => one.known))) : now)
+    }
+    plane.set(id, card)
+    buriedOf(doc).delete(id)
+    begin(doc, card)
+  }
+}
+function write(text: Y.Text, now: string, letters: readonly Letter[]) {
+  const there = text.toJSON()
+  const known = letters.filter((one) => one.known)
+  const dead = there.length === known.length && known.every((one, at) => !one.said || one.said === there.charAt(at))
+  if (!dead && there !== joined(known)) {
+    const change = fold(there, now)
+    if (change) text.insert(change.from, change.insert)
     return
   }
-  const same = (at: number, one: number) => there[at]?.trim() === words[one]?.text.trim()
-  const width = words.length + 1
-  const most = new Uint32Array((there.length + 1) * width)
-  const shared = (at: number, one: number) => most[at * width + one] ?? 0
-  for (let at = there.length - 1; at >= 0; at--) {
-    for (let one = words.length - 1; one >= 0; one--) {
-      most[at * width + one] = same(at, one)
-        ? shared(at + 1, one + 1) + 1
-        : Math.max(shared(at + 1, one), shared(at, one + 1))
-    }
-  }
   let at = 0
-  let place = 0
-  for (const [one, word] of words.entries()) {
-    while (at < there.length && !same(at, one) && shared(at + 1, one) > shared(at, one + 1))
-      place += there[at++]?.length ?? 0
-    if (at < there.length && same(at, one)) {
-      place += there[at++]?.length ?? 0
-    } else if (word.unseen) {
-      const put = `${place && !/^\s/.test(word.text) ? ' ' : ''}${word.text}${!place && /^\S/.test(there[0] ?? '') ? ' ' : ''}`
-      text.insert(place, put)
-      place += put.length
+  for (const one of letters) {
+    if (!one.known) text.insert(at, one.said)
+    else if (!one.said && dead) text.delete(at, 1)
+    at += one.said.length
+  }
+}
+function fill(doc: Y.Doc, ended: readonly Ended[]) {
+  for (const { id, fields } of ended) {
+    const card = planeOf(doc).get(id)
+    for (const [key, { now, known, letters }] of fields) {
+      const there = card?.get(key)
+      if (there instanceof Y.Text && letters) write(there, String(now), letters)
+      else if (!known && there !== now) card?.set(key, letters ? new Y.Text(String(now)) : now)
     }
   }
 }
-function putBack(doc: Y.Doc, { id, fields, words }: Lost) {
-  const card = planeOf(doc).get(id) ?? planeOf(doc).set(id, new Y.Map(fields))
-  buriedOf(doc).delete(id)
-  for (const [key, said] of words) {
-    const text = card.get(key)
-    if (text instanceof Y.Text) added(text, said)
-    else if (key !== LABEL) card.set(key, new Y.Text(said.map((word) => word.text).join('')))
-    else if (said[0]?.unseen) card.set(key, said[0].text)
-  }
+export function take(doc: Y.Doc, update: Uint8Array, origin: unknown): null {
+  const ended = doc.transact((turn) => endedBy(doc, update, turn), origin)
+  if (!ended.length) return null
+  doc.transact(() => stand(doc, ended), MINE)
+  doc.transact(() => fill(doc, ended), MINE)
+  return null
 }
-export function take(doc: Y.Doc, update: Uint8Array, origin: unknown) {
-  const plane = planeOf(doc)
-  const named = Y.decodeUpdate(update).ds
-  const lost: Lost[] = []
-  const heard = (event: Y.YMapEvent<Card>) => {
-    for (const [id, change] of event.changes.keys) {
-      const card: unknown = change.oldValue
-      const one = card instanceof Y.Map ? lostIn(id, card, event, named) : null
-      if (one) lost.push(one)
-    }
+export function rule(doc: Y.Doc, update: Uint8Array, origin: unknown): Uint8Array | null {
+  let said: Uint8Array | null = null
+  const saying = (one: Uint8Array) => {
+    said = one
   }
-  plane.observe(heard)
+  doc.on('update', saying)
   try {
-    Y.applyUpdate(doc, update, origin)
+    const decided = doc.transact((turn) => {
+      const ended = endedBy(doc, update, turn)
+      if (ended.length) turn.local = true
+      stand(doc, ended)
+      fill(doc, ended)
+      return ended.length > 0
+    }, origin)
+    return decided ? said : null
   } finally {
-    plane.unobserve(heard)
+    doc.off('update', saying)
   }
-  if (lost.length) doc.transact(() => lost.forEach((one) => putBack(doc, one)), MINE)
 }

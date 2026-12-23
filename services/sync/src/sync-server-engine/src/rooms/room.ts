@@ -580,9 +580,10 @@ export class NoteRoom implements DurableObject {
       return
     }
     this.outlasted()
-    const answer = receive(said, this.state.doc, this.awareness, socket, (client) =>
-      this.ctx.getWebSockets().every((one) => one === socket || !announcedBy(one).includes(client)),
-    )
+    const answer = receive(said, this.state.doc, this.awareness, socket, {
+      mayAnnounce: (client) =>
+        this.ctx.getWebSockets().every((one) => one === socket || !announcedBy(one).includes(client)),
+    })
     if (answer) socket.send(answer)
     if (isCatchUp(said) && speaksV2(socket) && this.held?.snapshot === this.state.seq) {
       socket.send(ackFrame(this.state.seq, Y.encodeStateVector(this.state.doc)))

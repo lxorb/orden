@@ -4,7 +4,7 @@ import type { Awareness } from 'y-protocols/awareness'
 import { applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 import { writeSyncStep1, writeSyncStep2, writeUpdate } from 'y-protocols/sync'
 import type * as Y from 'yjs'
-import { take } from './take'
+import { rule, take } from './take'
 
 export const TEXT = 'note'
 const SYNC = 0
@@ -63,15 +63,18 @@ export function awarenessState(awareness: Awareness): Uint8Array | null {
   const clients = [...awareness.getStates().keys()]
   return clients.length ? awarenessUpdate(awareness, clients) : null
 }
+export interface Room {
+  mayAnnounce: (client: number) => boolean
+}
 export function receive(
   message: Uint8Array,
   doc: Y.Doc,
   awareness: Awareness,
   origin: unknown,
-  mayAnnounce?: (client: number) => boolean,
+  room?: Room,
 ): Uint8Array | null {
   try {
-    return applied(message, doc, awareness, origin, mayAnnounce)
+    return applied(message, doc, awareness, origin, room)
   } catch {
     return null
   }
@@ -81,19 +84,21 @@ function applied(
   doc: Y.Doc,
   awareness: Awareness,
   origin: unknown,
-  mayAnnounce?: (client: number) => boolean,
+  room?: Room,
 ): Uint8Array | null {
   const decoder = decoding.createDecoder(message)
   const kind = decoding.readVarUint(decoder)
   if (kind === AWARENESS) {
     const update = decoding.readVarUint8Array(decoder)
-    applyAwarenessUpdate(awareness, mayAnnounce ? only(update, mayAnnounce) : update, origin)
+    applyAwarenessUpdate(awareness, room ? only(update, room.mayAnnounce) : update, origin)
     return null
   }
   const sync = readSync(message)
   if (sync?.kind === 'step1') return framed(SYNC, (encoder) => writeSyncStep2(encoder, doc, sync.sv))
-  if (sync) take(doc, sync.update, origin)
-  return null
+  if (!sync) return null
+  if (!room) return take(doc, sync.update, origin)
+  const decided = rule(doc, sync.update, origin)
+  return decided && syncUpdate(decided)
 }
 function only(update: Uint8Array, kept: (client: number) => boolean): Uint8Array {
   const decoder = decoding.createDecoder(update)
