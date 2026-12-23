@@ -54,7 +54,7 @@ export interface ChatPlaces {
   retired(chat: string): boolean
   find(
     rank: (chat: string, place: ChatPlace) => number,
-    unread: (root: string) => void,
+    unread: (path: string) => void,
   ): Promise<Map<string, ChatPlace>>
   read(path: string): Promise<string | null>
   make(folder: string, name: string): Promise<ChatPlace | null>

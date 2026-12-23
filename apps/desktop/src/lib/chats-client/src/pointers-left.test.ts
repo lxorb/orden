@@ -151,6 +151,24 @@ describe('a chat whose pointer is deleted here (lxorb/orden-issues#2158)', () =>
     expect(disk.ended).toEqual([`/v2/chats/${PLANS}`])
   })
 })
+test('looking for the chats names every place that could not be read, and finds the rest (lxorb/orden-issues#2175)', async () => {
+  const places = await (await import('./api')).chatPlaces()
+  await workspace.spacesKnown()
+  disk.files.set('/space/Held.chat', pointer(PLANS))
+  disk.files.set('/space/Far/Talk.chat', pointer(PLANS))
+  disk.locked.add('/space/Held.chat')
+  disk.unlisted.add('/space/Far')
+  const unread: string[] = []
+  const find = () =>
+    places.find(
+      () => 0,
+      (path) => unread.push(path),
+    )
+  expect((await find()).get(PLANS)?.path).toBe('/space/Plans.chat')
+  expect(unread.splice(0).sort()).toEqual(['/space/Far', '/space/Held.chat'])
+  disk.treeFails = true
+  expect([(await find()).size, unread]).toEqual([0, ['/space']])
+})
 describe('a chat deleted here whose ending the account did not hear (lxorb/orden-issues#2342)', () => {
   test.each([0, 401, 503])('is ended once the account lists its chats again, and only once (%s)', async (answer) => {
     await deletedUnheard(answer)
