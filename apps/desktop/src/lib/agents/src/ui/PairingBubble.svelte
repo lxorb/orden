@@ -4,7 +4,7 @@
   import { accentFor } from '../../../theme/src/api'
   import { initial } from '../../../ui-kit/src/api'
   import { dur, fly } from '../../../platform/src/api'
-  import { overlays } from '../../../ui-kit/src/api'
+  import { layer } from '../../../ui-kit/src/api'
   import { takeKeyboard } from '../../../platform/src/api'
   import { isDesktop } from '../../../platform/src/api'
   import { theme } from '../../../theme/src/api'
@@ -17,7 +17,7 @@
   function answer(allow: boolean) {
     if (asking) void activity.answer(asking, allow).catch(() => undefined)
   }
-  $effect(() => overlays.show(() => answer(false)))
+  $effect(() => layer(true, () => answer(false)))
   onMount(() => {
     card?.focus({ preventScroll: true })
     if (isDesktop && !document.hasFocus()) void takeKeyboard()

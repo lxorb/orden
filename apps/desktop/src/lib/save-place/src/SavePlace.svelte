@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { FileMark, SpaceMark } from '../../marks/src/api'
-  import { rank, overlays, selectAll } from '../../ui-kit/src/api'
+  import { rank, layer, selectAll } from '../../ui-kit/src/api'
   import { LAYER, scale } from '../../platform/src/api'
   import { canWriteAt } from '../../sharing/src/api'
   import { trap } from '../../ui-controls/src/api'
@@ -41,7 +41,7 @@
     }
   })
   let bubble = $state<HTMLElement>()
-  onMount(() => overlays.show(onclose, () => [bubble]))
+  onMount(() => layer(true, onclose, () => [bubble]))
   function pick(index = cursor) {
     const chosen = matches[index]
     if (!chosen) return

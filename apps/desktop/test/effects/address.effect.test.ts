@@ -1,7 +1,7 @@
 import type { HalfTyped } from '@orden/scan/typed'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { overlays } from '../../src/lib/ui-kit/src/api'
+import { layer } from '../../src/lib/ui-kit/src/api'
 import AddressField from '../../src/lib/web-tab/src/AddressField.svelte'
 import { idle } from './settle'
 
@@ -84,7 +84,7 @@ test('a new tab takes the keyboard to its address, but never from a menu', async
     menu.focus()
     window.dispatchEvent(new PointerEvent('pointerdown'))
     ;(app as unknown as { take(): void }).take()
-    const shut = opens ? overlays.show(() => undefined) : () => undefined
+    const shut = opens ? layer(true, () => undefined) : () => undefined
     if (opens) menu.focus()
     window.dispatchEvent(new PointerEvent('pointerup'))
     await idle(0)

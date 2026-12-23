@@ -6,7 +6,7 @@
   import Puzzle from 'lucide/dist/esm/icons/puzzle.mjs'
   import Settings from 'lucide/dist/esm/icons/settings.mjs'
   import { dur, fly } from '../../platform/src/api'
-  import { overlays } from '../../ui-kit/src/api'
+  import { layer } from '../../ui-kit/src/api'
   import { settingsWindow } from '@orden/contracts'
   import ExtensionGaps from './ExtensionGaps.svelte'
   import { extensions, NOT_WORKING, runs, type Extension } from './extensions.svelte'
@@ -22,7 +22,7 @@
   } = $props()
   let link = $state('')
   let bubble = $state<HTMLElement>()
-  $effect(() => overlays.show(onclose, () => [bubble, ...document.querySelectorAll('[data-opens="extensions"]')]))
+  $effect(() => layer(true, onclose, () => [bubble, ...document.querySelectorAll('[data-opens="extensions"]')]))
   async function add(event: SubmitEvent) {
     event.preventDefault()
     if (!link.trim()) return

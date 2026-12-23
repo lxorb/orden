@@ -1,6 +1,6 @@
 <script lang="ts">
   import { CanvasColours } from '../../ui-controls/src/api'
-  import { overlays } from '../../ui-kit/src/api'
+  import { layer } from '../../ui-kit/src/api'
   import { toneColour } from './chips'
 
   const { tone, ontone }: { tone: string | undefined; ontone: (tone: string | null) => void } = $props()
@@ -8,12 +8,11 @@
   let host = $state<HTMLElement>()
   const colour = $derived(toneColour(tone))
   $effect(() =>
-    open
-      ? overlays.show(
-          () => (open = false),
-          () => [host],
-        )
-      : undefined,
+    layer(
+      open,
+      () => (open = false),
+      () => [host],
+    ),
   )
 </script>
 

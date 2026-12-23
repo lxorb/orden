@@ -9,7 +9,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     return Promise.resolve()
   },
 }))
-const { overlays } = await import('../../ui-kit/src/api')
+const { layer, overlays } = await import('../../ui-kit/src/api')
 const { keysFollowLayers } = await import('./layer-keys')
 
 afterEach(() => {
@@ -20,7 +20,7 @@ test('a layer opened while a page holds the keyboard takes it for the app, once'
   vi.spyOn(document, 'hasFocus').mockReturnValue(false)
   const stopOne = keysFollowLayers()
   const stopTwo = keysFollowLayers()
-  const shut = overlays.show(() => undefined)
+  const shut = layer(true, () => undefined)
   expect(taken).toHaveBeenCalledTimes(1)
   shut()
   expect(taken).toHaveBeenCalledTimes(1)
@@ -30,7 +30,7 @@ test('a layer opened while a page holds the keyboard takes it for the app, once'
 test('a layer opened while the app has the keyboard leaves it where it is', () => {
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   const stop = keysFollowLayers()
-  const shut = overlays.show(() => undefined)
+  const shut = layer(true, () => undefined)
   shut()
   stop()
   expect(taken).not.toHaveBeenCalled()

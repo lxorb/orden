@@ -6,7 +6,7 @@
     stepped,
     type Spelling,
     spelled,
-    overlays,
+    layer,
     viewport,
     DIVIDER,
     menu,
@@ -127,11 +127,12 @@
     node.style.left = `${x - home.left - element.clientLeft}px`
     node.style.top = `${y - home.top - element.clientTop}px`
   }
-  function layer(node: HTMLElement, level: number) {
+  function covering(node: HTMLElement, level: number) {
     const from = sides[level - 1]?.from
     const row = from === undefined ? null : rowAt(level - 1, from)
     return {
-      destroy: overlays.show(
+      destroy: layer(
+        true,
         () => back(level - 1),
         () => [node, row],
         null,
@@ -149,13 +150,12 @@
     }
   }
   $effect(() =>
-    menu.open
-      ? overlays.show(
-          () => menu.hide(),
-          () => [element],
-          menu.opener ?? undefined,
-        )
-      : undefined,
+    layer(
+      menu.open,
+      () => menu.hide(),
+      () => [element],
+      menu.opener ?? undefined,
+    ),
   )
   $effect(() => {
     if (!menu.open || !element || sheet) return
@@ -342,7 +342,7 @@
         tabindex="-1"
         aria-label={side.title}
         use:place={at + 1}
-        use:layer={at + 1}
+        use:covering={at + 1}
         onpointermove={() => stayIn(at + 1)}
       >
         <div class="rows" data-level={at + 1}>

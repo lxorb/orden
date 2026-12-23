@@ -5,7 +5,7 @@
   import FolderOpen from 'lucide/dist/esm/icons/folder-open.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { dur, fly, opensFromOutside } from '../../platform/src/api'
-  import { carriedNothing, carryOutside, overlays } from '../../ui-kit/src/api'
+  import { carriedNothing, carryOutside, layer } from '../../ui-kit/src/api'
   import { showLabel } from '../../files-out/src/api'
   import { fileMark, MARKS } from '../../marks/src/api'
   import { downloads, type Download } from './downloads.svelte'
@@ -17,7 +17,7 @@
     return one.total === null ? null : Math.min(1, one.received / one.total)
   }
   let bubble = $state<HTMLElement>()
-  $effect(() => overlays.show(onclose, () => [bubble, ...document.querySelectorAll('[data-opens="downloads"]')]))
+  $effect(() => layer(true, onclose, () => [bubble, ...document.querySelectorAll('[data-opens="downloads"]')]))
 </script>
 
 <div
