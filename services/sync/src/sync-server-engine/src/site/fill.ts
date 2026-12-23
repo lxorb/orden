@@ -1,12 +1,12 @@
 import { keepAssets } from '../notes'
 import { noteText } from '../text'
-import { type Env, forgetWords, FRONT_REV, writeFront } from '../../../sync-server/src/api'
+import { type Env, forgetWords, FRONT_REV, UNREAD_CHAT, writeFront } from '../../../sync-server/src/api'
 
 const AT_ONCE = 200
 export async function fillFronts(env: Env): Promise<number> {
   const { results } = await env.DB.prepare(
     `select id, space_id, hash, front is null as fresh from notes
-      where (front is null or front_rev < ?) and (deleted = 0 or size > 0) and kind != 'file'
+      where (front is null or front_rev < ? or ${UNREAD_CHAT}) and (deleted = 0 or size > 0) and kind != 'file'
       order by front is null desc
       limit ?`,
   )

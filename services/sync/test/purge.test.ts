@@ -156,7 +156,7 @@ describe('a note purged from Recently deleted', () => {
       refused: 'gone',
     })
   })
-  test('ends the chat its file opened, then and at the nightly sweep', async () => {
+  test('ends the chat its file opened at the nightly sweep', async () => {
     const id = await heldInARoom('Talk.md', 'one\n', 'x')
     env.db.prepare("insert into chats (id, space_id, file_id, created_at) values ('c_file', ?, ?, 1)").run(space, id)
     await call(env, `/v1/notes/${id}`, { method: 'DELETE', token })
@@ -167,8 +167,7 @@ describe('a note purged from Recently deleted', () => {
           ended_at: number | null
         }
       ).ended_at
-    expect(ended()).not.toBeNull()
-    env.db.exec("update chats set ended_at = null where id = 'c_file'")
+    expect(ended()).toBeNull()
     await sweepChats(env, Date.now())
     expect(ended()).not.toBeNull()
   })
@@ -413,14 +412,6 @@ describe('a purge the database fails part way', () => {
       at,
     )
     run(
-      `insert into chats (id, space_id, file_id, created_at, last_seq, topic, posting, slowmode)
-       values (?, ?, ?, ?, 0, '', 'writers', 0)`,
-      `chat-${id}`,
-      space,
-      id,
-      at,
-    )
-    run(
       `insert into term_sessions (term, machine, session, user_id, created_at) values (?, 'machine', ?, 'u', ?)`,
       id,
       `session-${id}`,
@@ -443,7 +434,6 @@ describe('a purge the database fails part way', () => {
     requests: count('select count(*) as held from space_requests where item = ?', id),
     invited: count('select count(*) as held from guest_members where item = ?', id),
     guests: count('select count(*) as held from guests where id = ?', `guest-${id}`),
-    chats: count('select count(*) as held from chats where file_id = ? and ended_at is null', id),
     once: count('select count(*) as held from once_shared where item = ?', id),
     terms: count('select count(*) as held from term_sessions where term = ? and ended_at is null', id),
   })
@@ -459,7 +449,6 @@ describe('a purge the database fails part way', () => {
     requests: 0,
     invited: 0,
     guests: 0,
-    chats: 0,
     once: 0,
     terms: 0,
   }
@@ -490,7 +479,6 @@ describe('a purge the database fails part way', () => {
     ['its versions', /delete from note_versions/],
     ['the blobs it stops using', /insert into unused_blobs/],
     ['what is left in the bucket and the room', /insert or ignore into leftovers/],
-    ['its chat', /update chats set ended_at/],
     ['its form answers', /delete from form_answers/],
     ['its addresses', /delete from blog_paths/],
     ['its terminal session', /update term_sessions set ended_at/],

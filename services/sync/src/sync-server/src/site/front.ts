@@ -1,3 +1,4 @@
+import { chatOf } from '@orden/chats'
 import { noteWithoutComments, withoutComments } from '@orden/markdown'
 import { frontMatterValue, stripFrontMatter } from '@orden/markdown/front-matter'
 import { objectIn } from '../body'
@@ -87,5 +88,6 @@ export function readFront(raw: string | null): NoteFront {
 }
 export const FRONT_REV = 4
 export function writeFront(source: string): string {
-  return JSON.stringify(frontOf(source))
+  return JSON.stringify({ ...frontOf(source), chat: chatOf(source)?.chat ?? null })
 }
+export const UNREAD_CHAT = "(path like '%.chat' and kind != 'file' and json_type(front, '$.chat') is null)"

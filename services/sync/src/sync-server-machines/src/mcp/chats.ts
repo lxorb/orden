@@ -91,20 +91,19 @@ interface Known extends Listed {
 }
 async function chatsOf(env: Env, who: Whoever, most: number | null = MOST_LISTED): Promise<Known[]> {
   const rows = await listed(env, who, null, most)
-  const found = await among<{ id: string; path: string | null; spaceId: string; space: string }>(
+  const found = await among<{ id: string; path: string; spaceId: string; space: string }>(
     env,
-    rows.map((one) => one.id),
-    `select ch.id as id, f.path as path, sp.id as spaceId, sp.name as space from chats ch
-       join spaces sp on sp.id = ch.space_id
-       left join notes f on f.id = ch.file_id and f.deleted = 0
-      where ch.id in (select value from json_each(?1))`,
+    rows.flatMap((one) => one.file ?? []),
+    `select f.id as id, f.path as path, sp.id as spaceId, sp.name as space
+       from notes f join spaces sp on sp.id = f.space_id
+      where f.id in (select value from json_each(?1))`,
   )
   const shut = who.kind === 'user' ? await shutFor(env, who.user.id) : null
-  const named = new Map(found.filter((one) => !(one.path && shut?.(one.spaceId, one.path))).map((one) => [one.id, one]))
+  const named = new Map(found.filter((one) => !shut?.(one.spaceId, one.path)).map((one) => [one.id, one]))
   const me = personOf(who)
   return rows.flatMap((row): Known[] => {
-    const chat = named.get(row.id)
-    const name = oneLine((chat?.path?.split('/').pop() ?? '').replace(/\.chat$/i, ''))
+    const chat = named.get(row.file ?? '')
+    const name = oneLine((chat?.path.split('/').pop() ?? '').replace(/\.chat$/i, ''))
     if (!chat || !name.trim()) return []
     const behind = row.lastSeq > row.readSeq && row.lastBy !== me
     return [

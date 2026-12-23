@@ -1,5 +1,6 @@
-import type { Env } from '../../../sync-server/src/api'
+import { type Env, UNREAD_CHAT } from '../../../sync-server/src/api'
 import { noteChatFiles } from '../../../sync-server-engine/src/api'
+import { fileOf } from './pointer'
 
 const AT_ONCE = 80
 const KEPT_FOR = 30 * 24 * 60 * 60 * 1000
@@ -8,11 +9,10 @@ export async function sweepChats(env: Env, at: number): Promise<number> {
   await env.DB.prepare(
     `update chats set ended_at = ?1
       where ended_at is null
-        and ((file_id is not null and not exists (select 1 from notes n where n.id = chats.file_id
-                                                     and not (n.deleted = 1 and n.deleted_at is null)))
-             or exists (select 1 from spaces s where s.id = chats.space_id
-                           and s.deleted = 1 and s.deleted_at is null)
-             or (file_id is null and coalesce(last_at, created_at) < ?2))`,
+        and (exists (select 1 from spaces s where s.id = chats.space_id
+                        and s.deleted = 1 and s.deleted_at is null)
+             or ((file_id is not null or coalesce(last_at, created_at) < ?2)
+                 and ${fileOf('chats', '(f.deleted = 0 or f.deleted_at is not null)', UNREAD_CHAT)} is null))`,
   )
     .bind(at, at - ORPHANED_AFTER)
     .run()

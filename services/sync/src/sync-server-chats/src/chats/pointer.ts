@@ -1,6 +1,11 @@
 import { chatOf, CHAT_EXTENSION } from '@orden/chats'
 import type { Env, Note } from '../../../sync-server/src/api'
 
+export const fileOf = (chat: string, held: string, unread = 'false'): string =>
+  `coalesce(
+    (select f.id from notes f where f.id = ${chat}.file_id and f.space_id = ${chat}.space_id and ${held}),
+    (select min(f.id) from notes f where f.space_id = ${chat}.space_id and f.path like '%${CHAT_EXTENSION}'
+                                     and ${held} and (json_extract(f.front, '$.chat') = ${chat}.id or ${unread})))`
 export async function linkPointer(env: Env, note: Note, content: string): Promise<void> {
   if (!note.path.toLowerCase().endsWith(CHAT_EXTENSION)) return
   const pointer = chatOf(content)

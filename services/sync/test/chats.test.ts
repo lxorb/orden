@@ -8,6 +8,7 @@ import { sha256 } from '../src/sync-server/src/crypto'
 import { sweepChats } from '../src/sync-server-chats/src/chats/sweep'
 import { GRACE, NIGHTLY, sweepUnused } from '../src/sync-server-engine/src/unused'
 import { sweepLeftovers } from '../src/sync-server-engine/src/leftovers'
+import { fillFronts } from '../src/sync-server-engine/src/site/fill'
 import { chatLogs, type ChatSocket, fire, hangUp, open, say } from './chat-fakes'
 import { call, chatsOn, type Reply, type ShareView, signIn, stored, type TestEnv, testEnv, pastGuest } from './harness'
 import { connect, hubs } from './hub-fakes'
@@ -1455,6 +1456,43 @@ describe('chats', () => {
       expect(env.db.prepare('select id from chats').all()).toEqual([])
       expect(env.db.prepare('select what from leftovers').all()).toEqual([])
       expect(logs.of(chat).state.db.prepare("select name from sqlite_master where type = 'table'").all()).toEqual([])
+    })
+    test('a chat stands while any file of its space opens it, whatever becomes of the first one', async () => {
+      const chat = await newChat()
+      const first = await pointer('Thesis', chat)
+      await send('owner', chat, postOf('kept'))
+      const copy = await noteFile('Projects/Copied.chat', `{ "icon": "lucide:book", "chat": "${chat}", "v": 1 }`)
+      await noteFile('Quoted.md', chatText({ v: 1, chat }))
+      const row = { id: chat, name: 'Copied', file: copy }
+      await deleteFile(first)
+      for (const who of ['owner', 'reader'] as const) expect(await list(who), who).toMatchObject([row])
+      await ask('owner', `/v1/trash/notes/${first}`, undefined, 'DELETE')
+      await sweepChats(env, T0 + A_DAY)
+      expect(await sweepChats(env, T0 + 32 * A_DAY)).toBe(0)
+      expect(await list('owner')).toMatchObject([row])
+      expect(await events(chat)).toHaveLength(1)
+      await deleteFile(copy)
+      expect(await list('owner')).toEqual([])
+      await sweepChats(env, T0 + 33 * A_DAY)
+      expect(rowOf(chat)).toMatchObject({ ended_at: null })
+      await ask('owner', `/v1/trash/notes/${copy}`, undefined, 'DELETE')
+      await sweepChats(env, T0 + 34 * A_DAY)
+      expect(rowOf(chat)).toMatchObject({ ended_at: T0 + 34 * A_DAY })
+    })
+    test('the sweep ends no chat while a file of its space opens it or is still to be read', async () => {
+      const [unlinked, unread] = [await newChat(), await newChat()]
+      await pointer('Thesis', unlinked)
+      const first = await pointer('Plans', unread)
+      const copy = await pointer('Plans 2', unread)
+      env.db.prepare('update chats set file_id = null where id = ?').run(unlinked)
+      env.db.prepare("update notes set front = '{}' where id = ?").run(copy)
+      await deleteFile(first)
+      await ask('owner', `/v1/trash/notes/${first}`, undefined, 'DELETE')
+      await sweepChats(env, T0 + 8 * A_DAY)
+      expect(rowOf(unlinked)).toMatchObject({ ended_at: null })
+      expect(rowOf(unread)).toMatchObject({ ended_at: null })
+      await fillFronts(env)
+      expect((await listed('owner')).sort()).toEqual([unlinked, unread].sort())
     })
     test('a pointer is never a room', async () => {
       const file = await pointer('Thesis', await newChat())
