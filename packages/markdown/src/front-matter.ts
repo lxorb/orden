@@ -1,18 +1,19 @@
 import { endingOf, oneEdit, type TextEdit } from './edits'
-import { frontMatterLines, isKeyLine, valueClosesAt } from './front-matter-lines'
+import { frontMatterLines, isKeyLine, valueEnd } from './front-matter-lines'
 import { flowItem, flowItems, listItem, scalar, uncommented, unquoted, writtenListItem } from './yaml'
 
 export { oneLine } from './yaml'
-export { valueClosesAt }
 export interface FrontMatterBlock {
   from: number
   to: number
   body: { from: number; to: number }
   close: number
 }
-interface KeyLine {
+export interface KeyLine {
+  name: string
   from: number
   to: number
+  ends: number
   value: { from: number; to: number }
 }
 const KEY = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#-].*?)[ \t]*:(?=\s|$)/
@@ -57,10 +58,9 @@ export function frontMatterList(source: string, key: string): string[] {
   const line = keyLine(source, block, key)
   if (!line) return []
   const value = source.slice(line.value.from, line.value.to).trim()
-  const closes = valueClosesAt(source, line.value.from, block.body.to)
-  if (closes !== -1) {
+  if (line.ends > line.to) {
     const joined = source
-      .slice(line.value.from, closes)
+      .slice(line.value.from, line.ends)
       .split('\n')
       .map((one) => uncommented(one.trim()))
       .join(' ')
@@ -91,7 +91,9 @@ export function frontMatterKeys(source: string): string[] {
   const block = frontMatterBlock(source)
   return block ? Array.from(keyLines(source, block), (line) => line.name) : []
 }
-function* keyLines(source: string, block: FrontMatterBlock): Generator<KeyLine & { name: string }> {
+const MOST_UNCLOSED = 50
+export function* keyLines(source: string, block: FrontMatterBlock): Generator<KeyLine> {
+  let unclosed = 0
   let at = block.body.from
   while (at < block.body.to) {
     const line = at
@@ -102,9 +104,11 @@ function* keyLines(source: string, block: FrontMatterBlock): Generator<KeyLine &
     if (!found) continue
     const from = line + found[0].length
     const to = from + uncommented(text.slice(found[0].length)).length
-    yield { name: unquoted(found[1] ?? ''), from: line, to: stop, value: { from, to } }
-    const closes = valueClosesAt(source, from, block.body.to)
-    if (closes !== -1) at = closes + 1
+    const closes = unclosed < MOST_UNCLOSED ? valueEnd(source, from, block.body.to) : stop
+    if (closes === -1) unclosed++
+    const ends = closes === -1 ? stop : closes
+    at = ends + 1
+    yield { name: unquoted(found[1] ?? ''), from: line, to: stop, ends, value: { from, to } }
   }
 }
 function keyLine(source: string, block: FrontMatterBlock, key: string): KeyLine | null {
@@ -169,8 +173,7 @@ function readAs(value: string): string {
   return words !== said || scalar(said) === said ? `words ${words}` : `bare ${said}`
 }
 function withUnder(source: string, block: FrontMatterBlock, line: KeyLine): KeyLine {
-  const closes = valueClosesAt(source, line.value.from, block.body.to)
-  let to = closes === -1 ? line.to : closes
+  let to = line.ends
   let at = to
   while (at + 1 < block.body.to) {
     const stop = source.indexOf('\n', at + 1)

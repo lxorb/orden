@@ -159,22 +159,19 @@ fn stays_open(line: &[u8], open: &mut Open) -> bool {
         at += 1;
     }
 }
-pub fn value_closes_at(body: &str, from: usize, limit: usize) -> Option<usize> {
+fn value_end(rest: &str) -> Option<usize> {
     let mut open = Open::default();
-    let mut stop = from;
-    for whole in body.get(from..limit)?.split_inclusive('\n') {
+    let mut past = 0;
+    for whole in rest.split_inclusive('\n') {
         let line = whole.strip_suffix('\n').unwrap_or(whole);
         let mut said = line.strip_suffix('\r').unwrap_or(line);
-        if stop == from {
+        if past == 0 {
             said = without_properties(said.trim_start_matches(BLANKS));
-            if !said.starts_with(OPENS) {
-                return None;
-            }
         }
-        if !stays_open(said.as_bytes(), &mut open) {
-            return (stop > from).then_some(stop + line.len());
+        if (past == 0 && !said.starts_with(OPENS)) || !stays_open(said.as_bytes(), &mut open) {
+            return Some(past + line.len());
         }
-        stop += whole.len();
+        past += whole.len();
     }
     None
 }
@@ -282,52 +279,61 @@ fn closing_fence(body: &str, from: usize) -> Option<usize> {
     None
 }
 pub fn value(body: &str, block: &Block, key: &str) -> Option<String> {
-    let line = key_line(body, block, key)?;
-    unquoted(uncommented(key_of(lines_of(body, block).nth(line)?)?.1))
+    unquoted(uncommented(key_line(body, block, key)?.said))
 }
 pub fn list(body: &str, block: &Block, key: &str) -> Vec<String> {
-    let Some(at) = key_line(body, block, key) else {
-        return Vec::new();
-    };
-    let mut lines = lines_of(body, block).skip(at);
-    let Some(line) = lines.next() else {
-        return Vec::new();
-    };
-    let Some((_, said)) = key_of(line) else {
-        return Vec::new();
-    };
-    let from = line.as_ptr() as usize - body.as_ptr() as usize;
-    let past = said.as_ptr() as usize - line.as_ptr() as usize;
-    if let Some(close) = value_closes_at(body, from + past, block.close) {
-        let whole = body.get(from + past..close).unwrap_or_default();
-        let joined: Vec<&str> = whole.lines().map(|one| uncommented(one.trim())).collect();
-        return flow_items(&joined.join(" "));
-    }
-    if uncommented(said).is_empty() {
-        dash_items(lines)
-    } else {
-        flow_items(said)
+    key_line(body, block, key).map(|line| line.items()).unwrap_or_default()
+}
+pub struct KeyLine<'a> {
+    pub name: String,
+    said: &'a str,
+    pub whole: &'a str,
+    pub under: &'a str,
+}
+impl KeyLine<'_> {
+    pub fn items(&self) -> Vec<String> {
+        if self.whole.contains('\n') {
+            let joined: Vec<&str> = self.whole.lines().map(|one| uncommented(one.trim())).collect();
+            flow_items(&joined.join(" "))
+        } else if uncommented(self.said.trim()).is_empty() {
+            dash_items(self.under.lines())
+        } else {
+            flow_items(self.said)
+        }
     }
 }
-fn lines_of<'a>(body: &'a str, block: &Block) -> std::str::Lines<'a> {
-    body.get(block.from..block.close).unwrap_or_default().lines()
-}
-fn key_line(body: &str, block: &Block, key: &str) -> Option<usize> {
-    let mut other = None;
-    for (at, line) in lines_of(body, block).enumerate() {
-        let Some((name, _)) = key_of(line) else {
+const MOST_UNCLOSED: usize = 50;
+pub fn key_lines<'a>(body: &'a str, block: &Block) -> impl Iterator<Item = KeyLine<'a>> {
+    let mut rest = body.get(block.from..block.close).unwrap_or_default();
+    let mut unclosed = 0;
+    std::iter::from_fn(move || loop {
+        let line = rest.split_inclusive('\n').next()?;
+        let Some((name, said)) = key_of(line.trim_end_matches(['\r', '\n'])) else {
+            rest = rest.get(line.len()..)?;
             continue;
         };
-        if name == key {
-            return Some(at);
+        let from = said.as_ptr() as usize - line.as_ptr() as usize;
+        let value = rest.get(from..)?;
+        let ends = if unclosed < MOST_UNCLOSED { value_end(value) } else { Some(said.len()) };
+        unclosed += usize::from(ends.is_none());
+        let (whole, after) = value.split_at_checked(ends.unwrap_or(said.len()))?;
+        rest = after.split_once('\n').map_or("", |(_, under)| under);
+        return Some(KeyLine { name, said, whole, under: rest });
+    })
+}
+fn key_line<'a>(body: &'a str, block: &Block, key: &str) -> Option<KeyLine<'a>> {
+    let mut other = None;
+    for line in key_lines(body, block) {
+        if line.name == key {
+            return Some(line);
         }
-        if other.is_none() && name.to_lowercase() == key.to_lowercase() {
-            other = Some(at);
+        if other.is_none() && line.name.to_lowercase() == key.to_lowercase() {
+            other = Some(line);
         }
     }
     other
 }
-pub fn key_of(line: &str) -> Option<(String, &str)> {
+fn key_of(line: &str) -> Option<(String, &str)> {
     let (name, rest) = match line.chars().next()? {
         '"' | '\'' => {
             let (quoted, rest) = line.split_at_checked(past_quote(line.as_bytes(), 0)?)?;
@@ -339,11 +345,11 @@ pub fn key_of(line: &str) -> Option<(String, &str)> {
                 .match_indices(':')
                 .filter_map(|(at, _)| Some((line.get(..at)?, line.get(at + 1..)?)))
                 .find(|(_, said)| said_after(said))?;
-            return Some((name.trim_end_matches(BLANKS).to_string(), said.trim()));
+            return Some((name.trim_end_matches(BLANKS).to_string(), said));
         }
     };
     let said = rest.trim_start_matches(BLANKS).strip_prefix(':')?;
-    said_after(said).then(|| (name, said.trim()))
+    said_after(said).then_some((name, said))
 }
 fn said_after(rest: &str) -> bool {
     rest.chars().next().is_none_or(char::is_whitespace)

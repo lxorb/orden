@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { linearly } from '../../../scripts/growth'
 import { appliedEdits } from './edits'
 import {
   frontMatter,
@@ -138,6 +139,10 @@ describe('reading', () => {
     expect(frontMatterKeys(front('title: "a\nstatus: b"\nz: 1'))).toEqual(['title', 'z'])
     expect(frontMatterKeys('Words: no\n')).toEqual([])
     expect(frontMatterList('Words.\n', 'tags')).toEqual([])
+  })
+  test('a block of lists nobody closed is read in one pass', () => {
+    const unclosed = (size: number) => front(Array.from({ length: size }, (_, at) => `k${at}: [a`).join('\n'))
+    linearly((size) => frontMatterKeys(unclosed(size)), 4000)
   })
 })
 

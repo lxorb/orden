@@ -57,6 +57,9 @@ describe('the tags in the front matter', () => {
     expect(front('tags: a, b # c')).toEqual(['#a', '#b'])
     expect(tagsIn('---\r\ntags:\r\n  - project # active\r\n---\r\n')).toEqual(['#project'])
   })
+  test('and not from a line of another value', () => {
+    expect(front('title: "a\ntags: b"\ntag: c')).toEqual(['#c'])
+  })
   test('and from items past a blank line or a comment between them', () => {
     expect(front('tags:\n  - a\n\n  - b')).toEqual(['#a', '#b'])
     expect(front('tags:\n  - a\n  # c\n  - b\nother: x')).toEqual(['#a', '#b'])

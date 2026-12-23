@@ -84,16 +84,15 @@ function staysOpen(line: string, open: Open): boolean {
 }
 const BLOCK_SCALAR = /^[|>][-+0-9]*[ \t]*(?:#.*)?$/
 const PROPERTIES = /^(?:[&!][^ \t]*(?:[ \t]+|$))+/
-export function valueClosesAt(source: string, from: number, limit: number): number {
+export function valueEnd(source: string, from: number, limit: number): number {
   const lineEnd = (at: number) => {
     const end = source.indexOf('\n', at)
     return end === -1 || end > limit ? limit : end
   }
   let stop = lineEnd(from)
   const said = source.slice(from, stop).trimStart().replace(PROPERTIES, '')
-  if (!/^["'[{]/.test(said)) return -1
   const open: Open = { quote: '', depth: 0 }
-  if (!staysOpen(said.replace(/\r$/, ''), open)) return -1
+  if (!/^["'[{]/.test(said) || !staysOpen(said.replace(/\r$/, ''), open)) return stop
   while (stop + 1 < limit) {
     const at = stop + 1
     stop = lineEnd(at)

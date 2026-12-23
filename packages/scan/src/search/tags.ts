@@ -1,5 +1,5 @@
 import { CodeBlocks, WORDS } from '@orden/markdown/fences'
-import { type FrontMatterBlock, frontMatterBlock, valueClosesAt } from '@orden/markdown/front-matter'
+import { type FrontMatterBlock, frontMatterBlock, keyLines } from '@orden/markdown/front-matter'
 import { isHeading } from '@orden/markdown/lead'
 import { codeSpans, inCode, TAG_NAME, tagAt } from '@orden/markdown/tags'
 
@@ -10,7 +10,7 @@ export interface TagUse {
 }
 const NAME = new RegExp(`^${TAG_NAME}$`, 'u')
 const HASH = /#/g
-const KEY = /^tags?:(.*)$/i
+const KEY = /^tags?$/i
 const ITEM = /^\s*-\s*(.*?)\s*$/
 const VALUE = /[^\s,[\]'"]+/g
 export function tagUses(body: string): TagUse[] {
@@ -106,48 +106,23 @@ function spaces(body: string, at: number, stop: number): number {
   return over
 }
 function readFront(body: string, front: FrontMatterBlock, out: TagUse[]) {
-  let at = front.body.from
-  while (at > 0 && at < front.close) {
-    const end = body.indexOf('\n', at)
-    const stop = end === -1 || end > front.close ? front.close : end
-    const line = body.slice(at, stop).replace(/\r$/, '')
-    const found = KEY.exec(line)
-    if (found) {
-      const [, rest = ''] = found
-      const value = at + line.length - rest.length
-      const closes = valueClosesAt(body, value, front.close)
-      if (closes !== -1) {
-        readValues(value, blankedComments(body.slice(value, closes)), out)
-        at = closes + 1
-        continue
-      }
-      readValues(value, blankedComments(rest), out)
-      at = readItems(body, stop + 1, front, out)
-      continue
-    }
-    if (end === -1) break
-    at = end + 1
+  for (const { name, value, to, ends } of keyLines(body, front)) {
+    if (!KEY.test(name)) continue
+    readValues(value.from, blankedComments(body.slice(value.from, ends)), out)
+    if (ends === to) readItems(body, to + 1, front, out)
   }
 }
-function readItems(body: string, from: number, front: FrontMatterBlock, out: TagUse[]): number {
+function readItems(body: string, from: number, front: FrontMatterBlock, out: TagUse[]) {
   let at = from
-  while (at > 0 && at < front.close) {
-    const end = body.indexOf('\n', at)
-    const stop = end === -1 || end > front.close ? front.close : end
-    const line = body.slice(at, stop).replace(/\r$/, '')
-    if (!line.trim() || line.trimStart().startsWith('#')) {
-      if (end === -1) return front.close
-      at = end + 1
-      continue
+  while (at < front.close) {
+    const line = body.slice(at, body.indexOf('\n', at))
+    if (line.trim() && !line.trimStart().startsWith('#')) {
+      const value = ITEM.exec(line)?.[1]
+      if (value === undefined) return
+      readValues(at + line.indexOf(value), blankedComments(value), out)
     }
-    const item = ITEM.exec(line)
-    if (!item) return at
-    const [, value = ''] = item
-    readValues(at + line.indexOf(value), blankedComments(value), out)
-    if (end === -1) return front.close
-    at = end + 1
+    at += line.length + 1
   }
-  return at
 }
 const blankedComments = (text: string): string =>
   text.replace(/(^|\s)(#\s.*)$/gm, (_, gap: string, comment: string) => `${gap}${' '.repeat(comment.length)}`)

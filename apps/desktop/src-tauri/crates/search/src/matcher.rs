@@ -201,18 +201,10 @@ fn front_matter(body: &str) -> HashMap<String, Vec<String>> {
     let Some(block) = front_matter_block(body) else {
         return out;
     };
-    for line in body.get(block.from..block.close).unwrap_or_default().lines() {
-        if line.starts_with(char::is_whitespace) {
-            continue;
+    for line in crate::front_matter::key_lines(body, &block) {
+        if !line.name.is_empty() {
+            out.entry(line.name.to_lowercase()).or_insert_with(|| line.items());
         }
-        let Some((name, _)) = crate::front_matter::key_of(line) else {
-            continue;
-        };
-        if name.is_empty() {
-            continue;
-        }
-        out.entry(name.to_lowercase())
-            .or_insert_with(|| crate::front_matter::list(body, &block, &name));
     }
     out
 }

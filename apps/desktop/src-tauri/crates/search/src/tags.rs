@@ -6,40 +6,26 @@ use icu_properties::{CodePointMapData, CodePointSetData};
 #[must_use]
 pub fn tags_in(body: &str) -> Vec<String> {
     let mut found = Vec::new();
-    let (front, close) = front_matter::block(body).map_or((0, 0), |one| (one.end, one.close));
-    read_front(body, front, close, &mut found);
+    let block = front_matter::block(body);
+    if let Some(block) = &block {
+        read_front(body, block, &mut found);
+    }
+    let front = block.map_or(0, |one| one.end);
     read_inline(body, front, &mut found);
     found
 }
-fn read_front(body: &str, front: usize, close: usize, found: &mut Vec<String>) {
-    if front == 0 {
-        return;
-    }
-    let mut at = body.find('\n').map_or(front, |one| one + 1);
-    while at < front {
-        let line = line_at(body, at, front);
-        let end = at + line.len();
-        if let Some(rest) = key_value(line) {
-            let value = end - rest.len();
-            if let Some(closes) = front_matter::value_closes_at(body, value, close) {
-                for one in body.get(value..closes).unwrap_or_default().lines() {
-                    read_values(without_comment(one), found);
-                }
-                at = closes + 1;
-                continue;
-            }
-            read_values(without_comment(rest), found);
-            at = read_items(body, end + 1, front, found);
+fn read_front(body: &str, block: &front_matter::Block, found: &mut Vec<String>) {
+    for line in front_matter::key_lines(body, block) {
+        if !["tags", "tag"].iter().any(|key| line.name.eq_ignore_ascii_case(key)) {
             continue;
         }
-        if end >= front {
-            break;
+        for one in line.whole.lines() {
+            read_values(without_comment(one), found);
         }
-        at = end + 1;
+        if !line.whole.contains('\n') {
+            read_items(line.under, found);
+        }
     }
-}
-fn line_at(body: &str, at: usize, stop: usize) -> &str {
-    body.get(at..stop).and_then(|rest| rest.split('\n').next()).unwrap_or_default()
 }
 fn without_comment(line: &str) -> &str {
     line.match_indices("# ")
@@ -47,34 +33,16 @@ fn without_comment(line: &str) -> &str {
         .find(|before| before.chars().next_back().is_none_or(char::is_whitespace))
         .unwrap_or(line)
 }
-fn key_value(line: &str) -> Option<&str> {
-    ["tags:", "tag:"].into_iter().find_map(|key| {
-        let (name, said) = line.split_at_checked(key.len())?;
-        name.eq_ignore_ascii_case(key).then_some(said)
-    })
-}
-fn read_items(body: &str, from: usize, front: usize, found: &mut Vec<String>) -> usize {
-    let mut at = from;
-    while at < front {
-        let line = line_at(body, at, front);
-        let end = at + line.len();
-        if line.trim().is_empty() || line.trim_start().starts_with('#') {
-            if end >= front {
-                return front;
-            }
-            at = end + 1;
+fn read_items(under: &str, found: &mut Vec<String>) {
+    for line in under.lines().map(str::trim_start) {
+        if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let Some(item) = line.trim_start().strip_prefix('-') else {
-            return at;
+        let Some(item) = line.strip_prefix('-') else {
+            return;
         };
         read_values(without_comment(item), found);
-        if end >= front {
-            return front;
-        }
-        at = end + 1;
     }
-    at
 }
 fn read_values(text: &str, found: &mut Vec<String>) {
     for piece in text.split(|one: char| one.is_whitespace() || ",[]'\"".contains(one)) {
@@ -265,6 +233,7 @@ mod tests {
         let note = "---\ntags: [\n  work, # mine\n  # a comment\n  \"b\",\n]\nz: 1\n---\nrest\n";
         assert_eq!(tags_in(note), vec!["#work", "#b"]);
         assert_eq!(tags_in("---\ntags: [a\nz: b\n---\n"), vec!["#a"]);
+        assert_eq!(tags_in("---\ntitle: \"a\ntags: b\"\ntag: c\n---\n"), vec!["#c"]);
         assert_eq!(tags_in("---\ntags: [\n  a# b,\n]\n---\n"), vec!["#b"]);
         assert_eq!(tags_in("---\ntags: [a, b]\nz: 1\n---\n"), vec!["#a", "#b"]);
         assert_eq!(tags_in("---\ntags: [#work/orden]\n---\n\nwords\n"), vec!["#work/orden"]);
