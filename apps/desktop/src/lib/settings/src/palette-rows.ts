@@ -2,33 +2,18 @@ import type { PaletteSetting, PaletteSettings } from '@orden/contracts'
 import { EditorView } from '@orden/editor'
 import type { SettingsSectionId } from '@orden/contracts'
 import { settings } from './window.svelte'
-import type { Field, Pane } from './fields'
+import { choicesOf, type Field, type Pane, wordOf } from './fields'
 import { landing } from './landing.svelte'
 import { places } from './places'
 import { preferences } from './preferences'
 import { ICONS, sectionGroups } from './sections'
 import type { Place } from './settings-search'
 
-function choices(field: Field): string[] {
-  return field.kind === 'select' || field.kind === 'segmented' ? field.options.map((one) => one.label) : []
-}
+const names = (field: Field) => (field.kind === 'swatches' ? [] : choicesOf(field).map((one) => one.label))
 function fieldValue(field: Field): string | null {
-  switch (field.kind) {
-    case 'select':
-    case 'segmented':
-    case 'swatches': {
-      const held = field.get()
-      return field.options.find((one) => one.value === held)?.label ?? null
-    }
-    case 'slider':
-      return `${field.get()}${field.unit ?? ''}`
-    case 'value':
-      return field.get()
-    case 'switch':
-    case 'text':
-    case 'picture':
-      return null
-  }
+  const held = field.get()
+  if (field.kind === 'slider' || field.kind === 'value') return wordOf(field, held)
+  return choicesOf(field).find((one) => one.value === held)?.label ?? null
 }
 function pressOf(field: Field): (() => void) | null {
   if (field.kind === 'switch') return () => field.set(!field.get())
@@ -69,7 +54,7 @@ export function settingRows(
       for (const field of group.fields) {
         rows.push({
           ...plain(pane.id, field.label, pane.label, [group.title].filter(Boolean), true),
-          names: [...choices(field), ...(field.words ?? [])],
+          names: [...names(field), ...(field.words ?? [])],
           switched: () => (field.kind === 'switch' ? field.get() : null),
           value: () => fieldValue(field),
           press: pressOf(field),

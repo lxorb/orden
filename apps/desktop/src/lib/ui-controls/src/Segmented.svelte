@@ -8,19 +8,21 @@
     onpick,
   }: {
     label: string
-    options: { label: string; value: Value }[]
+    options: { label: string; value: Value; disabled?: boolean; title?: string }[]
     value: Value
     onpick: (value: Value) => void
   } = $props()
 </script>
 
 <div class="orden-segmented" role="radiogroup" aria-label={label} use:segmented>
-  {#each options as one (one.label)}
+  {#each options as one (one.value)}
     <button
       type="button"
       role="radio"
       class:on={value === one.value}
       aria-checked={value === one.value}
+      disabled={one.disabled}
+      title={one.title}
       onclick={() => onpick(one.value)}
     >
       {one.label}

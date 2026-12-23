@@ -1,5 +1,5 @@
 import type { SettingsSectionId } from '@orden/contracts'
-import type { Field, Group, Pane } from './preferences'
+import { choicesOf, type Field, type Group, type Pane } from './fields'
 
 export interface Place {
   section: SettingsSectionId
@@ -31,11 +31,6 @@ export function search(query: string, panes: Pane[], places: Place[]): Hit[] {
   return hits
 }
 function words(field: Field, group: Group, pane: Pane): string[] {
-  const own =
-    field.kind === 'select' || field.kind === 'segmented' || field.kind === 'swatches'
-      ? field.options.map((option) => option.label)
-      : field.kind === 'slider' && field.unit
-        ? [field.unit]
-        : []
+  const own = field.kind === 'slider' && field.unit ? [field.unit] : choicesOf(field).map((choice) => choice.label)
   return [field.label, group.title, pane.label, ...(field.hint ? [field.hint] : []), ...own, ...(field.words ?? [])]
 }

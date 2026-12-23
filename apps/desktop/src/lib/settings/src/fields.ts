@@ -49,6 +49,14 @@ export type Field = Common &
         more?: { label: string; choose(): void }
       }
   )
+export type Value = boolean | number | string
+export const choicesOf = (field: Field): readonly Segment[] => ('options' in field ? field.options : [])
+export const put = (field: Field, value: Value) => (field as { set(value: Value): void }).set(value)
+export function wordOf(field: Field, value: Value): string {
+  if (field.kind === 'switch') return value ? 'On' : 'Off'
+  if (field.kind === 'slider') return `${String(value)}${field.unit ?? ''}`
+  return choicesOf(field).find((one) => one.value === value)?.label ?? String(value)
+}
 export interface Caption {
   text: string
   url?: string
