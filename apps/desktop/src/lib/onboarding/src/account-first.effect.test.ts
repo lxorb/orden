@@ -32,12 +32,16 @@ beforeEach(() => {
 })
 afterEach(() => localStorage.clear())
 describe('the setup in a browser', () => {
-  test('waits for an account, so trying Orden out opens the app at once', async () => {
+  test('waits for an account and what its sign-in asks, so trying Orden out opens the app at once', async () => {
     const { account, gate, setup } = await fresh()
     setup.start(false)
     expect(gate.showing).toBe(false)
     expect(localStorage.getItem(KEY)).toBe('"waiting"')
+    account.settling = true
     await signIn(account)
+    expect(gate.showing).toBe(false)
+    account.settled()
+    await settle()
     expect(gate.showing).toBe(true)
     expect(setup.step).toBe('appearance')
   })
