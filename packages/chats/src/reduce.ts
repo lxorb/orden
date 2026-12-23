@@ -1,228 +1,103 @@
-import type { FileRef, Logged, Message, Meta, Placed, Post, Who, Wording } from './types'
+import type { Logged, Message, Meta, Placed, Poll, Post, Who } from './types'
 
-type LoggedPost = Post & Placed
-interface Register<T> {
-  seq: number
-  value: T
-}
-interface Version {
-  seq: number
-  at: number
-  author: Who
-  body: string
-  files?: FileRef[]
-}
-interface Marks {
-  post?: LoggedPost
-  edits: Map<number, Version>
-  deleted: boolean
-  pin?: Register<boolean>
-  reactions: Map<string, Register<boolean> & { emoji: string; who: Who }>
-  votes: Map<Who, Register<number[]> & { at: number }>
-  closed?: number
-  children: Set<string>
-}
 export interface ChatState {
   readonly messages: Map<string, Message>
+  readonly reactions: Map<string, readonly { emoji: string; who: Who }[]>
   meta: Meta
   seq: number
-  readonly marks: Map<string, Marks>
-  readonly metaSeqs: Record<keyof Meta, number>
 }
 export const chatState = (): ChatState => ({
   messages: new Map(),
+  reactions: new Map(),
   meta: { topic: '', posting: 'writers', slowmode: 0 },
   seq: 0,
-  marks: new Map(),
-  metaSeqs: { topic: 0, posting: 0, slowmode: 0 },
 })
 export function apply(state: ChatState, event: Logged): Message[] {
-  state.seq = Math.max(state.seq, event.seq)
+  if (event.seq <= state.seq) return []
+  state.seq = event.seq
+  if (event.kind === 'schedule') return []
+  if (event.kind === 'meta') {
+    const { topic, posting, slowmode } = event
+    state.meta = {
+      topic: topic ?? state.meta.topic,
+      posting: posting ?? state.meta.posting,
+      slowmode: slowmode ?? state.meta.slowmode,
+    }
+    return []
+  }
+  if (event.kind === 'post') {
+    if (state.messages.has(event.message)) return []
+    return kept(state, posted(event), event.parent)
+  }
+  const was = state.messages.get(event.target)
+  if (!was || was.deleted) return []
   switch (event.kind) {
-    case 'post':
-      return posted(state, event)
     case 'edit': {
-      const version: Version = {
-        seq: event.seq,
-        at: event.at,
-        author: event.author,
-        body: event.body,
-      }
-      if (event.files) version.files = event.files
-      marksOf(state, event.target).edits.set(event.seq, version)
-      return rebuilt(state, [event.target])
+      if (was.author !== event.author) return []
+      const history = [...was.history, { body: was.body, at: was.editedAt ?? was.at }]
+      return kept(state, { ...was, body: event.body, files: event.files ?? was.files, editedAt: event.at, history })
     }
-    case 'delete': {
-      const marks = marksOf(state, event.target)
-      marks.deleted = true
-      return rebuilt(state, [event.target, marks.post?.parent])
-    }
+    case 'delete':
+      return kept(state, emptied(was), was.parent)
     case 'react': {
-      const { reactions } = marksOf(state, event.target)
-      const key = `${event.emoji}\u0000${event.author}`
-      if (newer(reactions.get(key), event.seq)) {
-        reactions.set(key, {
-          seq: event.seq,
-          value: event.on,
-          emoji: event.emoji,
-          who: event.author,
-        })
-      }
-      return rebuilt(state, [event.target])
+      const { emoji, author: who } = event
+      const others = (state.reactions.get(was.id) ?? []).filter((one) => one.emoji !== emoji || one.who !== who)
+      const on = event.on ? [...others, { emoji, who }] : others
+      state.reactions.set(was.id, on)
+      const byEmoji = new Map<string, Who[]>()
+      for (const one of on) byEmoji.set(one.emoji, [...(byEmoji.get(one.emoji) ?? []), one.who])
+      return kept(state, { ...was, reactions: Object.fromEntries(byEmoji) })
     }
-    case 'pin': {
-      const marks = marksOf(state, event.target)
-      if (newer(marks.pin, event.seq)) marks.pin = { seq: event.seq, value: event.on }
-      return rebuilt(state, [event.target])
-    }
+    case 'pin':
+      return kept(state, { ...was, pinned: event.on })
     case 'vote': {
-      const { votes } = marksOf(state, event.target)
-      if (newer(votes.get(event.author), event.seq)) {
-        votes.set(event.author, { seq: event.seq, value: event.answers, at: event.at })
-      }
-      const marks = marksOf(state, event.target)
-      const first = marks.closed === undefined || event.at < marks.closed
-      if (event.close && marks.post?.author === event.author && first) marks.closed = event.at
-      return rebuilt(state, [event.target])
+      if (!was.poll) return []
+      const votes = Object.fromEntries(Object.entries(was.poll.votes).filter(([who]) => who !== event.author))
+      const answers = [...event.answers].sort((a, b) => a - b)
+      if (takes(was.poll, answers, event.at)) votes[event.author] = answers
+      const closes = event.close && event.author === was.author && event.at < (was.poll.ends ?? Infinity)
+      return kept(state, { ...was, poll: { ...was.poll, votes, ...(closes ? { ends: event.at } : {}) } })
     }
-    case 'meta':
-      metaSet(state, event.seq, 'topic', event.topic)
-      metaSet(state, event.seq, 'posting', event.posting)
-      metaSet(state, event.seq, 'slowmode', event.slowmode)
-      return []
-    case 'schedule':
-      return []
   }
 }
-function posted(state: ChatState, event: LoggedPost): Message[] {
-  const marks = marksOf(state, event.message)
-  const before = marks.post
-  if (before && before.seq <= event.seq) return []
-  marks.post = event
-  if (event.parent !== undefined) marksOf(state, event.parent).children.add(event.message)
-  return rebuilt(state, [event.message, event.parent, before?.parent])
-}
-function metaSet<K extends keyof Meta>(state: ChatState, seq: number, key: K, value: Meta[K] | undefined) {
-  if (value === undefined || state.metaSeqs[key] >= seq) return
-  state.metaSeqs[key] = seq
-  state.meta[key] = value
-}
-const newer = (register: Register<unknown> | undefined, seq: number): boolean =>
-  register === undefined || register.seq < seq
-function marksOf(state: ChatState, id: string): Marks {
-  let marks = state.marks.get(id)
-  if (!marks) {
-    marks = {
-      edits: new Map(),
-      deleted: false,
-      reactions: new Map(),
-      votes: new Map(),
-      children: new Set(),
-    }
-    state.marks.set(id, marks)
+function posted(post: Post & Placed): Message {
+  const { message: id, seq, at, author, body, poll, parent, quote, preview, via } = post
+  return {
+    ...{ id, seq, at, author, body, alsoToChat: post.alsoToChat === true },
+    ...{ files: post.files ?? [], mentions: post.mentions ?? [], reactions: {}, pinned: false, history: [] },
+    ...{ deleted: false, replies: 0 },
+    ...(parent === undefined ? {} : { parent }),
+    ...(quote === undefined ? {} : { quote }),
+    ...(preview ? { preview } : {}),
+    ...(via ? { via } : {}),
+    ...(poll ? { poll: { ...poll, votes: {} } } : {}),
   }
-  return marks
 }
-function rebuilt(state: ChatState, ids: readonly (string | undefined)[]): Message[] {
-  const out: Message[] = []
-  for (const id of new Set(ids)) {
-    if (id === undefined) continue
-    const message = built(state, id)
-    if (!message) continue
-    state.messages.set(id, message)
-    out.push(message)
+function emptied({ id, seq, at, author, alsoToChat, replies, parent, lastReplyAt }: Message): Message {
+  return {
+    ...{ id, seq, at, author, body: '', alsoToChat, files: [], mentions: [], reactions: {}, pinned: false },
+    ...{ history: [], deleted: true, replies },
+    ...(parent === undefined ? {} : { parent }),
+    ...(lastReplyAt === undefined ? {} : { lastReplyAt }),
   }
-  return out
 }
-function built(state: ChatState, id: string): Message | null {
-  const marks = state.marks.get(id)
-  const post = marks?.post
-  if (!marks || !post) return null
-  const message: Message = {
-    id,
-    seq: post.seq,
-    at: post.at,
-    author: post.author,
-    body: '',
-    alsoToChat: post.alsoToChat === true,
-    files: [],
-    mentions: [],
-    reactions: {},
-    pinned: false,
-    history: [],
-    deleted: marks.deleted,
-    replies: 0,
-  }
-  if (post.parent !== undefined) message.parent = post.parent
-  repliesOf(state, id, message)
-  if (marks.deleted) return message
-  const versions = wordings(post, marks)
-  const current = versions.at(-1) ?? post
-  message.body = current.body
-  message.files = filesOf(versions, post)
-  message.mentions = post.mentions ?? []
-  message.reactions = reactionsOf(marks)
-  message.pinned = marks.pin?.value === true
-  message.history = historyOf(post, versions)
-  if (versions.length > 0) message.editedAt = current.at
-  if (post.quote !== undefined) message.quote = post.quote
-  if (post.preview) message.preview = post.preview
-  if (post.via) message.via = post.via
-  if (post.poll) {
-    const poll = { ...post.poll, ...endsOf(post, marks) }
-    message.poll = { ...poll, votes: votesOf({ ...post, poll }, marks) }
-  }
-  return message
+function takes(poll: Poll, answers: readonly number[], at: number): boolean {
+  return (
+    answers.length > 0 &&
+    (poll.several || answers.length === 1) &&
+    new Set(answers).size === answers.length &&
+    answers.every((one) => Number.isInteger(one) && one >= 0 && one < poll.answers.length) &&
+    at <= (poll.ends ?? Infinity)
+  )
 }
-const wordings = (post: LoggedPost, marks: Marks): Version[] =>
-  [...marks.edits.values()]
-    .filter((edit) => edit.author === post.author && edit.seq > post.seq)
-    .sort((a, b) => a.seq - b.seq)
-function filesOf(versions: readonly Version[], post: LoggedPost): FileRef[] {
-  let files = post.files ?? []
-  for (const version of versions) if (version.files) files = version.files
-  return files
-}
-function historyOf(post: LoggedPost, versions: readonly Version[]): Wording[] {
-  if (versions.length === 0) return []
-  const earlier = [{ body: post.body, at: post.at }, ...versions.slice(0, -1)]
-  return earlier.map((one) => ({ body: one.body, at: one.at }))
-}
-function reactionsOf(marks: Marks): Record<string, Who[]> {
-  const reactions = new Map<string, Who[]>()
-  const on = [...marks.reactions.values()].filter((one) => one.value).sort((a, b) => a.seq - b.seq)
-  for (const one of on) reactions.set(one.emoji, [...(reactions.get(one.emoji) ?? []), one.who])
-  return Object.fromEntries(reactions)
-}
-function endsOf(post: LoggedPost, marks: Marks): { ends?: number } {
-  const closed = marks.closed
-  const ends = post.poll?.ends
-  if (closed === undefined) return ends === undefined ? {} : { ends }
-  return { ends: ends === undefined ? closed : Math.min(ends, closed) }
-}
-function votesOf(post: LoggedPost, marks: Marks): Record<Who, number[]> {
-  const poll = post.poll
-  const votes: Record<Who, number[]> = {}
-  if (!poll) return votes
-  const standing = [...marks.votes.entries()].sort(([, a], [, b]) => a.seq - b.seq)
-  for (const [who, vote] of standing) {
-    const answers = [...new Set(vote.value)].sort((a, b) => a - b)
-    if (answers.length === 0 || answers.length !== vote.value.length) continue
-    if (!poll.several && answers.length > 1) continue
-    if (answers.some((answer) => !Number.isInteger(answer) || answer < 0 || answer >= poll.answers.length)) continue
-    if (poll.ends !== undefined && vote.at > poll.ends) continue
-    votes[who] = answers
-  }
-  return votes
-}
-function repliesOf(state: ChatState, id: string, message: Message) {
-  const marks = state.marks.get(id)
-  if (!marks) return
-  for (const child of marks.children) {
-    const reply = state.marks.get(child)
-    const post = reply?.post
-    if (!reply || !post || reply.deleted || post.parent !== id) continue
-    message.replies += 1
-    message.lastReplyAt = Math.max(message.lastReplyAt ?? post.at, post.at)
-  }
+function kept(state: ChatState, message: Message, parent?: string): Message[] {
+  state.messages.set(message.id, message)
+  const above = parent === undefined ? undefined : state.messages.get(parent)
+  if (!above) return [message]
+  const replies = [...state.messages.values()].filter((one) => one.parent === above.id && !one.deleted)
+  const counted: Message = { ...above, replies: replies.length }
+  if (replies.length) counted.lastReplyAt = replies.reduce((last, one) => Math.max(last, one.at), 0)
+  else delete counted.lastReplyAt
+  state.messages.set(above.id, counted)
+  return [message, counted]
 }

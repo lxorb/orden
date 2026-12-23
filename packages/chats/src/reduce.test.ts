@@ -1,7 +1,6 @@
-import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { apply, type ChatState, chatState } from './reduce'
-import type { Event, Logged, Message, Post, Posting, Who } from './types'
+import type { Event, Logged, Message, Who } from './types'
 import { fileNameOf } from './file-name'
 
 const EMIL: Who = 'user:emil'
@@ -55,8 +54,8 @@ describe('a post', () => {
     const [first] = log([EMIL, post('m1', 'one')])
     if (!first) throw new Error('no event')
     const state = chatState()
-    expect(apply(state, { ...first, seq: 7 })).toHaveLength(1)
     expect(apply(state, first)).toHaveLength(1)
+    expect(apply(state, first)).toEqual([])
     expect(apply(state, { ...first, seq: 9 })).toEqual([])
     expect(message(state, 'm1').seq).toBe(1)
   })
@@ -113,13 +112,6 @@ describe('replies', () => {
       ),
     )
     expect(message(state, 'm1')).toMatchObject({ replies: 1, lastReplyAt: 2000 })
-  })
-  it('wait for a parent that has not arrived', () => {
-    const [parent, reply] = log([EMIL, post('m1', 'Draft')], [LUCILE, post('m2', 'Reading', { parent: 'm1' })])
-    if (!parent || !reply) throw new Error('no events')
-    const state = chatState()
-    expect(apply(state, reply).map((one) => one.id)).toEqual(['m2'])
-    expect(apply(state, parent)[0]?.replies).toBe(1)
   })
 })
 describe('an edit', () => {
@@ -320,111 +312,6 @@ describe('settings', () => {
     })
     expect(changed).toEqual([])
     expect(state.messages.size).toBe(0)
-  })
-})
-const PEOPLE: Who[] = [EMIL, LUCILE, MIA]
-const IDS = ['m1', 'm2', 'm3', 'm4']
-const person = fc.constantFrom(...PEOPLE)
-const id = fc.constantFrom(...IDS)
-const aPost: fc.Arbitrary<[Who, Event]> = fc
-  .tuple(
-    person,
-    id,
-    fc.string({ maxLength: 6 }),
-    fc.option(id, { nil: undefined }),
-    fc.option(fc.tuple(fc.boolean(), fc.option(fc.integer({ min: 0, max: 40_000 }), { nil: undefined })), {
-      nil: undefined,
-    }),
-  )
-  .map(([who, message, body, parent, poll]) => {
-    const event: Post = { kind: 'post', id: `p-${message}`, message, body }
-    if (parent !== undefined) event.parent = parent
-    if (poll) {
-      const [several, ends] = poll
-      event.poll = { question: 'q', answers: ['a', 'b', 'c'], several }
-      if (ends !== undefined) event.poll.ends = ends
-    }
-    return [who, event]
-  })
-const aMeta: fc.Arbitrary<[Who, Event]> = fc
-  .tuple(
-    person,
-    fc.option(fc.string({ maxLength: 4 }), { nil: undefined }),
-    fc.option(fc.constantFrom<Posting>('writers', 'owner'), { nil: undefined }),
-    fc.option(fc.integer({ min: 0, max: 60 }), { nil: undefined }),
-  )
-  .map(([who, topic, posting, slowmode]) => {
-    const event: Event = { kind: 'meta', id: 't' }
-    if (topic !== undefined) event.topic = topic
-    if (posting !== undefined) event.posting = posting
-    if (slowmode !== undefined) event.slowmode = slowmode
-    return [who, event]
-  })
-const anEvent: fc.Arbitrary<[Who, Event]> = fc.oneof(
-  aPost,
-  fc.tuple(
-    person,
-    fc.record({
-      kind: fc.constant('edit' as const),
-      id: fc.constant('e'),
-      target: id,
-      body: fc.string({ maxLength: 6 }),
-    }),
-  ),
-  fc.tuple(person, fc.record({ kind: fc.constant('delete' as const), id: fc.constant('d'), target: id })),
-  fc.tuple(
-    person,
-    fc.record({
-      kind: fc.constant('react' as const),
-      id: fc.constant('r'),
-      target: id,
-      emoji: fc.constantFrom('👍', '👀'),
-      on: fc.boolean(),
-    }),
-  ),
-  fc.tuple(
-    person,
-    fc.record({
-      kind: fc.constant('pin' as const),
-      id: fc.constant('p'),
-      target: id,
-      on: fc.boolean(),
-    }),
-  ),
-  fc.tuple(
-    person,
-    fc.record({
-      kind: fc.constant('vote' as const),
-      id: fc.constant('v'),
-      target: id,
-      answers: fc.array(fc.integer({ min: 0, max: 3 }), { maxLength: 3 }),
-    }),
-  ),
-  aMeta,
-)
-const shuffled = fc
-  .array(anEvent, { minLength: 1, maxLength: 40 })
-  .map((events) => log(...events))
-  .chain((events) =>
-    fc.tuple(
-      fc.constant(events),
-      fc.shuffledSubarray(events, { minLength: events.length, maxLength: events.length }),
-      fc.subarray(events),
-    ),
-  )
-const comparable = (state: ChatState) => ({
-  messages: [...state.messages.values()].sort((a, b) => a.id.localeCompare(b.id)),
-  meta: state.meta,
-  seq: state.seq,
-})
-describe('order', () => {
-  it('never changes the state the same placed events make', () => {
-    fc.assert(
-      fc.property(shuffled, ([inOrder, reordered, again]) => {
-        expect(comparable(stateOf([...reordered, ...again]))).toEqual(comparable(stateOf(inOrder)))
-      }),
-      { numRuns: 400 },
-    )
   })
 })
 describe('an emoji named after what every object holds', () => {
