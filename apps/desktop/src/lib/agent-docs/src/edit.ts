@@ -200,9 +200,9 @@ export async function writeNote(
   let first: { text: string; planned: Planned } | null = null
   return changed(desk, agent, note, { ifRev, deadline }, (words, _selected, open) => {
     if (first) {
-      if (!open) throw stale(note)
-      const { edits } = first.planned
-      return { edits: open.live.carried(edits, first.text, true) ?? edits, places: [] }
+      const edits = open?.live.carried(first.planned.edits, first.text)
+      if (!edits) throw stale(note)
+      return { edits, places: [] }
     }
     first = { text: words, planned: between(words, wanted) }
     return first.planned

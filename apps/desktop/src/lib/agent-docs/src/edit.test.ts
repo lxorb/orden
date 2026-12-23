@@ -253,6 +253,23 @@ describe('an edit to a closed note', () => {
     expect(await refusal(writeNote(desk, anAgent(), LOG, 'mine'))).toBe('rev_changed')
     expect(fileOf('log.md')).toBe('two')
   })
+  test('and a whole text is refused, not mixed in, when the note is opened with other words meanwhile', async () => {
+    const { desk, disk, open } = deskWith({ 'log.md': 'one' })
+    const read = desk.noteText.bind(desk)
+    let pane: ReturnType<typeof open> | undefined
+    desk.noteText = async (path) => {
+      desk.noteText = read
+      const words = await read(path)
+      desk.replaceInNotes = () => {
+        disk.set(path, 'two')
+        pane = open('log.md')
+        return Promise.resolve(0)
+      }
+      return words
+    }
+    expect(await refusal(writeNote(desk, anAgent(), LOG, 'mine'))).toBe('rev_changed')
+    expect(pane?.text).toBe('two')
+  })
   test('says nothing was taken back when that write is refused', async () => {
     const { desk, fileOf, refusing } = deskWith({ 'log.md': 'one' })
     const agent = anAgent()
