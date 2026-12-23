@@ -1,4 +1,4 @@
-import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
+import type { PDFDocumentProxy } from 'pdfjs-dist'
 import workerUrl from './pdf-worker?worker&url'
 import { door } from '@orden/markdown/door'
 import { fileBytes, forReader, mark, type Reached, sha256, whenQuiet } from '../../platform/src/api'
@@ -132,8 +132,4 @@ async function sizesOf(doc: PDFDocumentProxy): Promise<{ width: number; height: 
     }
   }
   return sizes
-}
-export async function textOf(page: PDFPageProxy): Promise<string[]> {
-  const content = await page.getTextContent()
-  return content.items.flatMap((item) => ('str' in item ? [item.str] : []))
 }

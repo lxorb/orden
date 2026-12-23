@@ -2263,8 +2263,8 @@ class Workspace {
         }, unfetched),
       )
       unawaited(services().warmSearch(root).catch(unfetched))
-      unawaited(services().readPapers(root, this.files, this.tree).catch(unfetched))
     } else unawaited(links.seeVault(root))
+    if (tree) unawaited(services().readPapers(root, this.files).catch(unfetched))
   }
   async settleOrder(heard = false) {
     const root = this.activeSpace?.root

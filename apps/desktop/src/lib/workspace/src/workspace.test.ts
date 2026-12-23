@@ -3808,11 +3808,17 @@ describe('the words of the paper a notebook holds', () => {
   }
   const settled = () => new Promise((done) => setTimeout(done, 0))
   beforeEach(async () => {
-    const { forgetPapers, paperRead } = await papers()
-    forgetPapers()
-    paperRead('/space/Lecture.pages.pdf', 1, ['entropy', 'of', 'a', 'system'])
+    const { papersListed, papersUnread, paperRead } = await papers()
+    const path = '/space/Lecture.pages.pdf'
+    await papersListed('/space', new Map([[path, 1]]))
+    const words = { path, hash: 'h', modified: 1, pages: [[1, 'entropy of a system']] as [number, string][] }
+    for (const paper of papersUnread('/space')) await paperRead(paper, { ...words, characters: 19 })
   })
-  afterEach(async () => (await papers()).forgetPapers())
+  afterEach(async () => {
+    const { paperGone } = await papers()
+    paperGone('/space')
+    paperGone('/renamed')
+  })
   test('follow the note renamed', async () => {
     await workspace.fileMoved('/space/Lecture.pages', '/space/Physics.pages', 'file')
     await settled()

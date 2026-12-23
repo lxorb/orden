@@ -529,6 +529,7 @@ export function paperRewritten(path: string): void {
     if (key.split('\n').some((place) => pathKey(place) === wanted)) forgetKey(key)
   }
   editions.set(wanted, (editions.get(wanted) ?? 0) + 1)
+  void import('./extract').then((index) => index.papersChanged())
 }
 export function forgetPaper(at: PaperAt) {
   forgetKey(keyOf(at))

@@ -70,7 +70,7 @@ export interface WorkspaceServices {
   readonly chatsCarried: (path: string, folder: string) => Promise<() => Promise<void>>
   readonly mayCarryBetween: (from: string, to: string) => boolean
   readonly papers: () => Promise<PaperFollowing>
-  readonly readPapers: (root: string, files: readonly Entry[], tree: Entry | null) => Promise<void>
+  readonly readPapers: (root: string, files: readonly Entry[]) => Promise<void>
   readonly sheets: () => Promise<PaperSheets>
   readonly pdfPages: () => Promise<PdfPages>
   readonly sites: WebSites
