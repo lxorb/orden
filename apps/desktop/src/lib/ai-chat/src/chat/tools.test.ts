@@ -26,7 +26,7 @@ describe('the crate is asked', () => {
     expect(await crateTools.context(CLAUDE, 'thread-1')).toBe(SCREEN)
     expect(asked.at(-1)).toEqual({
       command: 'ai_agent_context',
-      args: { agent: { id: 'anthropic', name: 'Claude', readerTabs: true }, thread: 'thread-1' },
+      args: { agent: { id: 'anthropic', name: 'Claude' }, thread: 'thread-1' },
     })
   })
   test('for a mode’s tools as the provider’s built-in agent, with the four questions’ answers', async () => {
@@ -46,7 +46,7 @@ describe('the crate is asked', () => {
     expect(asked.at(-1)).toEqual({
       command: 'ai_agent_tools',
       args: {
-        agent: { id: 'anthropic', name: 'Claude', readerTabs: true },
+        agent: { id: 'anthropic', name: 'Claude' },
         mode: 'approve',
       },
     })
@@ -149,6 +149,6 @@ describe('an account the vault moved to a fresh id', () => {
     keepMoves({ moved: 'moved-7' })
     answer = { instructions: '', tools: [] }
     await crateTools.list({ ...CLAUDE, id: 'moved-7' }, 'plan')
-    expect(asked.at(-1)?.args.agent).toEqual({ id: 'moved', name: 'Claude', readerTabs: true })
+    expect(asked.at(-1)?.args.agent).toEqual({ id: 'moved', name: 'Claude' })
   })
 })

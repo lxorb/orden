@@ -70,7 +70,7 @@ test('a session of an account the vault moved to a fresh id goes by the agent ri
     () => undefined,
   )
   expect(opened.at(-1)).toMatchObject({
-    agent: { id: 'cx', name: 'Codex', readerTabs: true },
+    agent: { id: 'cx', name: 'Codex' },
     home: 'its-own',
   })
 })

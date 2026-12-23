@@ -22,7 +22,7 @@ interface Listed {
   tools: ToolDef[]
 }
 function agentOf(provider: Provider) {
-  return { id: rightsKey(provider.id), name: provider.name, readerTabs: true }
+  return { id: rightsKey(provider.id), name: provider.name }
 }
 function toolIn(value: unknown): ToolDef | null {
   const row = record(value)

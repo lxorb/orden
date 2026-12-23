@@ -83,7 +83,7 @@ export async function openSession(opening: Opening, heard: (said: Heard) => void
     id,
     opening: {
       tool: opening.tool,
-      agent: { ...opening.agent, id: rightsKey(opening.agent.id), readerTabs: true },
+      agent: { ...opening.agent, id: rightsKey(opening.agent.id) },
       mode: opening.mode,
       model: opening.model,
       effort: opening.effort,

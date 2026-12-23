@@ -12,7 +12,7 @@ use crate::mcp::server::{defaults, INSTRUCTIONS};
 use crate::mcp::{host, tools};
 use orden_agents::approvals::{self, Asking};
 use orden_agents::grants::{
-    fresh_token, hashed, same, Grant, Lease, Mode as GrantMode, Scope, BUILT_IN, SIDEBAR,
+    fresh_token, hashed, same, Grant, Lease, Mode as GrantMode, BUILT_IN, SIDEBAR,
 };
 use orden_agents::verbs::{Answer, Category, Code};
 use orden_agents::{state, Caller};
@@ -32,11 +32,6 @@ pub enum Mode {
 pub struct Builtin {
     pub id: String,
     pub name: String,
-    #[serde(default = "yes")]
-    pub reader_tabs: bool,
-}
-fn yes() -> bool {
-    true
 }
 fn grant_id(provider: &str) -> Result<String, String> {
     if orden_base::words::is_id(provider, 48) {
@@ -45,13 +40,8 @@ fn grant_id(provider: &str) -> Result<String, String> {
         Err(format!("{provider} is not a provider"))
     }
 }
-fn made(id: String, client: &str, builtin: &Builtin) -> Grant {
-    let mut grant = Grant::own(id, client);
-    grant.built_in = true;
-    if !builtin.reader_tabs {
-        grant.scopes.retain(|one| *one != Scope::BrowserReader);
-    }
-    grant
+fn made(id: String, client: &str) -> Grant {
+    Grant { built_in: true, ..Grant::own(id, client) }
 }
 impl Mode {
     fn word(self) -> &'static str {
@@ -106,8 +96,7 @@ pub fn grant_for(app: &AppHandle, builtin: &Builtin) -> Result<Grant, String> {
         return Ok(found);
     }
     let client = format!("{SIDEBAR}{}", builtin.name.trim());
-    let (grant, _token) =
-        grants.mint(app, &client, |_, client| made(id.clone(), client, builtin))?;
+    let (grant, _token) = grants.mint(app, &client, |_, client| made(id.clone(), client))?;
     Ok(grant)
 }
 struct Lent {
@@ -146,9 +135,6 @@ const ENGINE_LEAVES: [Category; 11] = [
     Category::Pairing,
 ];
 static LENT: Mutex<Vec<Lent>> = Mutex::new(Vec::new());
-fn lent_now() -> std::sync::MutexGuard<'static, Vec<Lent>> {
-    LENT.held()
-}
 pub fn lend(app: &AppHandle, builtin: &Builtin, chat: Chat) -> Result<Loan, String> {
     lent_as(grant_for(app, builtin)?.id, chat, false)
 }
@@ -161,12 +147,12 @@ pub fn lend_engine(grant: String, mode: Mode) -> Result<Loan, String> {
 pub(crate) fn lent_as(grant: String, chat: Chat, hard_only: bool) -> Result<Loan, String> {
     let token = fresh_token()?;
     let hash = hashed(&token);
-    lent_now().push(Lent { grant, chat, hash: hash.clone(), hard_only, lease: Lease::default() });
+    LENT.held().push(Lent { grant, chat, hash: hash.clone(), hard_only, lease: Lease::default() });
     Ok(Loan { token, hash })
 }
 fn unlend(hash: &str) {
     let (gone, last) = {
-        let mut all = lent_now();
+        let mut all = LENT.held();
         let Some(at) = all.iter().position(|one| same(hash, &one.hash)) else { return };
         let gone = all.remove(at);
         let last = all.iter().all(|one| one.grant != gone.grant);
@@ -179,7 +165,7 @@ fn unlend(hash: &str) {
 }
 pub(crate) fn found(token: &str, named: Option<&str>) -> Option<(String, Chat, bool, Lease)> {
     let said = hashed(token);
-    let all = lent_now();
+    let all = LENT.held();
     let mut found = None;
     for one in all.iter() {
         if same(&said, &one.hash) && found.is_none() {
@@ -289,19 +275,8 @@ fn instructions_with(servers: &BTreeSet<String>) -> String {
         names.join(", ")
     )
 }
-fn sorted(value: &Value) -> Value {
-    match value {
-        Value::Object(fields) => {
-            let mut all: Vec<(&String, &Value)> = fields.iter().collect();
-            all.sort_by(|one, other| one.0.cmp(other.0));
-            Value::Object(all.into_iter().map(|(key, one)| (key.clone(), sorted(one))).collect())
-        }
-        Value::Array(all) => Value::Array(all.iter().map(sorted).collect()),
-        other => other.clone(),
-    }
-}
 fn outside_key(exposed: &str, args: &Value) -> approvals::Key {
-    let said = hashed(&sorted(args).to_string());
+    let said = hashed(&args.to_string());
     approvals::key(exposed, &[within(&said, 32)])
 }
 fn piece(words: &str) -> Value {
@@ -514,6 +489,7 @@ pub async fn ai_agent_context(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use orden_agents::grants::Scope;
     use std::cell::RefCell;
 
     const ASKED: [Category; 14] = [
@@ -580,11 +556,8 @@ mod tests {
         assert!(asked(&in_b, &always_of(&in_b)).is_none());
         assert!(asked(&in_a, &always_of(&in_a)).is_some());
     }
-    fn builtin(reader_tabs: bool) -> Builtin {
-        Builtin { id: "anthropic".into(), name: "Claude".into(), reader_tabs }
-    }
     fn grant() -> Grant {
-        made("orden-anthropic".into(), "Orden Claude", &builtin(true))
+        made("orden-anthropic".into(), "Orden Claude")
     }
     fn names(mode: Mode, grant: &Grant) -> BTreeSet<String> {
         let window: BTreeSet<String> = [
@@ -732,8 +705,7 @@ mod tests {
         assert_eq!(laid.mode, GrantMode::Unsupervised);
         assert!(laid.asks.is_empty());
         assert_eq!(CONTEXT, "get_context");
-        assert!(made("orden-a".into(), "Orden A", &builtin(true)).holds(Scope::BrowserReader));
-        assert!(!made("orden-a".into(), "Orden A", &builtin(false)).holds(Scope::BrowserReader));
+        assert!(laid.built_in && laid.holds(Scope::BrowserReader));
     }
     #[test]
     fn a_lent_caller_tells_the_window_its_whole_chat() {
@@ -905,7 +877,7 @@ mod tests {
         }
     }
     fn agent(id: &str) -> Grant {
-        made(format!("orden-{id}"), "Orden Test", &builtin(true))
+        made(format!("orden-{id}"), "Orden Test")
     }
     fn status(rendered: &Value) -> &str {
         rendered["_meta"][META]["status"].as_str().unwrap_or("ran")

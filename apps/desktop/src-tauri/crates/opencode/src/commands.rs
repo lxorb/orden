@@ -52,7 +52,7 @@ fn wrapper() -> Option<PathBuf> {
     }
 }
 fn launch(app: &AppHandle, config: Value, preset: Preset) -> Result<Launch, Failure> {
-    let engine = Builtin { id: "opencode".into(), name: "OpenCode".into(), reader_tabs: true };
+    let engine = Builtin { id: "opencode".into(), name: "OpenCode".into() };
     let work = root(app)?;
     let spaces = orden_base::paths::spaces_dir(app).ok().map(|folder| Spaces {
         folder,
