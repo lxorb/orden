@@ -6,8 +6,9 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter as _, Manager as _};
 
 use crate::grants::Lease;
-use crate::verbs::{Category, Event, EVENT};
+use crate::verbs::{Category, Event};
 
+const EVENT: &str = "orden://agent";
 const CONNECTED_FOR: Duration = Duration::from_secs(10 * 60);
 const LOOK_EVERY: Duration = Duration::from_secs(30);
 const LET_GO_AFTER: Duration = Duration::from_secs(2);
@@ -180,7 +181,7 @@ fn let_go(app: &AppHandle) {
         }
     });
 }
-pub(crate) fn tell(app: &AppHandle, event: Event) {
+pub fn tell(app: &AppHandle, event: Event) {
     let _ = app.emit(EVENT, &event);
     let question = matches!(event, Event::Asked { .. });
     let (title, body) = match event {

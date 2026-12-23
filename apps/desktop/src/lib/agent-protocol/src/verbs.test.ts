@@ -34,7 +34,7 @@ describe('the mirror of the crate agent verbs', () => {
     expect(Object.fromEntries(rows.map(([verb, variant]) => [verb, scopeOf(variant)]))).toEqual(AGENT_WINDOW_VERBS)
   })
   it('hears on the event the crate emits on', () => {
-    expect(crate('verbs.rs')).toContain(`pub const EVENT: &str = "${AGENT_EVENT}";`)
+    expect(crate('shell.rs')).toContain(`const EVENT: &str = "${AGENT_EVENT}";`)
   })
   it('names the commands the crate registers for the window', () => {
     const registered = readFileSync(fileURLToPath(new URL('../../../../src-tauri/src/lib.rs', import.meta.url)), 'utf8')

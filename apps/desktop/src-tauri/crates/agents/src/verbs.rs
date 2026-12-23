@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const EVENT: &str = "orden://agent";
 pub type TabId = String;
 pub type Ref = String;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
