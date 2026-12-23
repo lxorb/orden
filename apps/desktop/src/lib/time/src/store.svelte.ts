@@ -1,7 +1,7 @@
 import { ACCENTS } from '../../theme/src/api'
 import { sayNotice, turned, unawaited, unlike } from '@orden/contracts'
 import { putOrBack } from '../../held-database/src/api'
-import { log, whenQuiet } from '../../platform/src/api'
+import { log, oneAtATime, whenQuiet } from '../../platform/src/api'
 import { lastUsedOf } from './counted'
 import { openTimeDisk, type TimeDisk } from './disk'
 import { exchange, type TimeServer } from './exchange'
@@ -69,7 +69,6 @@ export class TimeStore {
   goals = $state.raw<Goal[]>([])
   reminding = $state(true)
   ready = $state(false)
-  kept = $state<boolean | null>(null)
   readonly running = $derived(this.spans.filter((span) => span.end === null))
   private undos = $state.raw<Step[]>([])
   private redos: Step[] = []
@@ -92,8 +91,6 @@ export class TimeStore {
   private device = ''
   private cursor = 0
   private opening: Promise<void> = Promise.resolve()
-  private exchanging: Promise<void> | null = null
-  private again = false
   private channel: BroadcastChannel | null = null
   private unheard: Heard[] | null = null
   private readonly sendSoon = whenQuiet(() => void this.exchange(), SEND_AFTER)
@@ -132,7 +129,6 @@ export class TimeStore {
     this.ledger = ledger
     this.undos = this.redos = []
     this.cursor = typeof cursor === 'number' ? cursor : 0
-    this.kept = null
     const unheard = this.unheard ?? []
     this.unheard = null
     ledger.heard(unheard)
@@ -168,27 +164,15 @@ export class TimeStore {
     }
   }
   private shown(): void {
-    this.activities = this.ledger
-      .live('activity')
-      .flatMap((row) => (row.value ? [activityOf(row.id, row.value)] : []))
-      .filter((one): one is Activity => one !== null)
-      .sort(byOrder)
-    this.spans = this.ledger
-      .live('span')
-      .flatMap((row) => (row.value ? [spanOf(row.id, row.value)] : []))
-      .filter((one): one is Span => one !== null)
-      .sort(byStart)
-    this.rules = this.ledger
-      .live('rule')
-      .flatMap((row) => (row.value ? [ruleOf(row.id, row.value)] : []))
-      .filter((one): one is Rule => one !== null)
+    this.activities = this.ledger.read('activity', activityOf).sort(byOrder)
+    this.spans = this.ledger.read('span', spanOf).sort(byStart)
+    this.rules = this.ledger.read('rule', ruleOf)
     this.recording = recordingOf(this.ledger.get('pref', TRACKING)?.value)
     const place: Record<string, number> = Object.fromEntries(this.activities.map((one, index) => [one.id, index]))
     const placeOf = (goal: Goal) => place[goal.activity] ?? 0
     this.goals = this.ledger
-      .live('goal')
-      .flatMap((row) => (row.value ? [goalOf(row.id, row.value)] : []))
-      .filter((one): one is Goal => one !== null && Object.hasOwn(place, one.activity))
+      .read('goal', goalOf)
+      .filter((one) => Object.hasOwn(place, one.activity))
       .sort((one, other) => placeOf(one) - placeOf(other) || one.per.localeCompare(other.per))
     this.reminding = this.ledger.get('pref', REMINDERS)?.value?.on !== false
   }
@@ -477,9 +461,7 @@ export class TimeStore {
     this.written([this.write('goal', id, ms && ms > 0 ? goalValue(goal) : null)])
   }
   everything(): TimeRecord[] {
-    return KINDS.flatMap((kind) =>
-      this.ledger.live(kind).flatMap((row) => (row.value ? [{ kind, id: row.id, value: row.value }] : [])),
-    )
+    return KINDS.flatMap((kind) => this.ledger.live(kind).map((row) => ({ kind, ...row })))
   }
   async bring(records: readonly TimeRecord[]): Promise<number> {
     const rows = records
@@ -507,20 +489,7 @@ export class TimeStore {
     this.recent = { activities, spans, last }
     return last
   }
-  exchange(): Promise<void> {
-    if (this.exchanging) {
-      this.again = true
-      return this.exchanging
-    }
-    this.exchanging = this.exchanged().finally(() => {
-      this.exchanging = null
-      if (this.again) {
-        this.again = false
-        void this.exchange()
-      }
-    })
-    return this.exchanging
-  }
+  readonly exchange = oneAtATime(() => this.exchanged())
   private async exchanged(): Promise<void> {
     await this.opening
     const { server, disk, ledger } = this
@@ -528,7 +497,6 @@ export class TimeStore {
     try {
       const done = await exchange(ledger, server, this.cursor)
       if (ledger !== this.ledger) return
-      this.kept = done.reached
       this.cursor = done.cursor
       await disk.put(done.written)
       await disk.keep(CURSOR, done.cursor)

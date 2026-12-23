@@ -182,7 +182,6 @@ describe('the time a person records', () => {
     await one.exchange()
     expect(one.running).toEqual([])
     expect(one.spans[0]?.end).toBe(20 * M)
-    expect(one.kept).toBe(true)
   })
   test('a span too large for the account keeps the rest from waiting behind it', async () => {
     const server = new FakeTimeServer()
@@ -204,12 +203,10 @@ describe('the time a person records', () => {
     const store = await opened(who, OLD_SERVER)
     store.addActivity('Uni')
     await store.exchange()
-    expect(store.kept).toBe(false)
     const server = new FakeTimeServer()
     const later = await opened(who, server)
     await later.exchange()
     expect([...server.entries.values()].map((one) => one.value?.name)).toEqual(['Uni'])
-    expect(later.kept).toBe(true)
   })
   test('counts a space as an activity, changes it, and lets it go with the activity', async () => {
     const store = await opened(owner(), null)

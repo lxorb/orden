@@ -57,6 +57,7 @@ export {
   TITLE_CHARS,
 } from '@orden/markdown/note-name'
 export { isVault, onDisk, VAULT_MARK, vaultTemplates } from './on-disk'
+export { oneAtATime } from './one-at-a-time'
 export { filledIn, meet, readSpaces, spacesOf, withOrWithout, without } from './records'
 export { Kept, merged } from './kept.svelte'
 export type { Folded, Folding } from './records'

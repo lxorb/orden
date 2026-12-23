@@ -1,7 +1,7 @@
 import type { FileRef } from '@orden/chats'
 import { ulid, ulidTime } from '@orden/chats/ids'
 import { account } from '../../accounts/src/api'
-import { heldDatabase } from '../../held-database/src/api'
+import { heldDatabase, within } from '../../held-database/src/api'
 import { log } from '../../platform/src/api'
 
 export interface ParcelFile {
@@ -33,16 +33,10 @@ const MOST_WAIT = 60 * 60 * 1000
 const held = heldDatabase('orden-chat-shares', 1, (request) => {
   request.result.createObjectStore(STORE, { keyPath: 'id' })
 })
-async function within<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const tx = await held.transaction(STORE, mode)
-  return new Promise((done, failed) => {
-    const request = run(tx.objectStore(STORE))
-    tx.oncomplete = () => done(request.result)
-    tx.onabort = () => failed(tx.error ?? new Error('the shares to send could not be kept'))
-  })
-}
+const asked = <T>(mode: IDBTransactionMode, ask: (store: IDBObjectStore) => IDBRequest<T>) =>
+  within(held, STORE, mode, (tx) => ask(tx.objectStore(STORE)))
 async function dropAll(user: string): Promise<void> {
-  await within('readwrite', (store) => {
+  await asked('readwrite', (store) => {
     const walking = store.openCursor()
     walking.onsuccess = () => {
       const at = walking.result
@@ -60,7 +54,7 @@ export async function leave(parcels: readonly Parcel[]): Promise<void> {
   const now = Date.now()
   for (const [at, one] of parcels.entries()) {
     const kept: Kept = { ...one, id: ulid(now + at, Math.random), account: who }
-    await within('readwrite', (store) => store.put(kept))
+    await asked('readwrite', (store) => store.put(kept))
   }
 }
 export function outbox(carrier: Carrier, gaveUp: () => void) {
@@ -83,14 +77,14 @@ export function outbox(carrier: Carrier, gaveUp: () => void) {
       log('error', `share: not sent in three days: ${String(error)}`)
       gaveUp()
     }
-    await within('readwrite', (store) => store.delete(one.id))
+    await asked('readwrite', (store) => store.delete(one.id))
     return true
   }
   async function sendAll(): Promise<boolean> {
     await dropped
     const who = account.user?.id
     if (!carrier.ready || !who) return false
-    const all = await within('readonly', (store) => store.getAll() as IDBRequest<Kept[]>)
+    const all = await asked('readonly', (store) => store.getAll() as IDBRequest<Kept[]>)
     let sent = true
     for (const one of all.filter((each) => each.account === who)) {
       if (account.user?.id !== who) return false

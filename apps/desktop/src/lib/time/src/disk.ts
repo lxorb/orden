@@ -1,4 +1,4 @@
-import { heldDatabase } from '../../held-database/src/api'
+import { heldDatabase, within } from '../../held-database/src/api'
 import type { Row } from './ledger'
 import { type Minute, minuteValue } from './minutes'
 
@@ -17,17 +17,6 @@ const ROWS = 'rows'
 const META = 'meta'
 const MINUTES = 'minutes'
 const nameFor = (owner: string | null): string => (owner === null ? 'orden-time' : `orden-time:${owner}`)
-const settled = <T>(request: IDBRequest<T>): Promise<T> =>
-  new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('the time store refused'))
-  })
-const finished = (tx: IDBTransaction): Promise<void> =>
-  new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => reject(tx.error ?? new Error('the time store did not write'))
-    tx.onabort = () => reject(tx.error ?? new Error('the time store did not write'))
-  })
 const rowOf = (value: unknown): Row | null => {
   if (typeof value !== 'object' || value === null) return null
   const { kind, id, value: held, dirty, at } = value as Record<string, unknown>
@@ -51,41 +40,38 @@ export async function openTimeDisk(owner: string | null): Promise<TimeDisk> {
   return {
     name: nameFor(owner),
     rows: async () => {
-      const all = await settled((await held.transaction(ROWS)).objectStore(ROWS).getAll())
+      const all = await within(held, ROWS, 'readonly', (tx) => tx.objectStore(ROWS).getAll())
       return all.map(rowOf).filter((one): one is Row => one !== null)
     },
     put: async (rows) => {
       if (!rows.length) return
-      const tx = await held.transaction(ROWS, 'readwrite')
-      const store = tx.objectStore(ROWS)
-      for (const row of rows) store.put({ ...row, key: `${row.kind}\u0000${row.id}` })
-      await finished(tx)
+      await within(held, ROWS, 'readwrite', (tx) => {
+        const store = tx.objectStore(ROWS)
+        for (const row of rows) store.put({ ...row, key: `${row.kind}\u0000${row.id}` })
+        return { result: undefined }
+      })
     },
-    read: async (key) => settled<unknown>((await held.transaction(META)).objectStore(META).get(key)),
+    read: (key) => within<unknown>(held, META, 'readonly', (tx) => tx.objectStore(META).get(key)),
     keep: async (key, value) => {
-      const tx = await held.transaction(META, 'readwrite')
-      tx.objectStore(META).put(value, key)
-      await finished(tx)
+      await within(held, META, 'readwrite', (tx) => tx.objectStore(META).put(value, key))
     },
-    clear: async () => {
-      const tx = await held.transaction([ROWS, META, MINUTES], 'readwrite')
-      tx.objectStore(ROWS).clear()
-      tx.objectStore(META).clear()
-      tx.objectStore(MINUTES).clear()
-      await finished(tx)
-    },
+    clear: () =>
+      within(held, [ROWS, META, MINUTES], 'readwrite', (tx) => {
+        tx.objectStore(ROWS).clear()
+        tx.objectStore(META).clear()
+        return tx.objectStore(MINUTES).clear()
+      }),
     minutes: async (from, to) => {
       const range = IDBKeyRange.bound(from, to, false, true)
-      const all = await settled((await held.transaction(MINUTES)).objectStore(MINUTES).getAll(range))
+      const all = await within(held, MINUTES, 'readonly', (tx) => tx.objectStore(MINUTES).getAll(range))
       return all.map(minuteValue).filter((one): one is Minute => one !== null)
     },
-    keepMinutes: async (minutes, before) => {
-      const tx = await held.transaction(MINUTES, 'readwrite')
-      const store = tx.objectStore(MINUTES)
-      for (const minute of minutes) store.put(minute)
-      store.delete(IDBKeyRange.upperBound(before, true))
-      await finished(tx)
-    },
+    keepMinutes: (minutes, before) =>
+      within(held, MINUTES, 'readwrite', (tx) => {
+        const store = tx.objectStore(MINUTES)
+        for (const minute of minutes) store.put(minute)
+        return store.delete(IDBKeyRange.upperBound(before, true))
+      }),
     close: () => held.close(),
   }
 }

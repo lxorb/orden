@@ -1,7 +1,8 @@
 import { otherOccurrence, timesWith, timeWithoutDay } from '@orden/bases'
 import { err, failure, ok, type Result, turned, unlike } from '@orden/contracts'
 import type { InboxFields } from '@orden/sync-core'
-import { type Kept, TodoRecords, type TodoDisk, type TodoServer } from './records'
+import { oneAtATime } from '../../platform/src/api'
+import { TodoRecords, type TodoDisk, type TodoServer } from './records'
 import { dayOf, nextOrder } from './query'
 import { type Board, type BoardChange, BOARD_ID, boardFields, boardOf } from './board'
 import {
@@ -18,17 +19,13 @@ import {
 } from './todo'
 
 const SEND_AFTER = 1500
-export interface OpenedDisk extends TodoDisk {
-  close(): void
-  clear(): Promise<void>
-}
 export interface Opening {
   readonly owner: string | null
   readonly server: TodoServer | null
   readonly device: string
 }
 export interface StoreWorld {
-  openDisk(owner: string | null): Promise<OpenedDisk>
+  openDisk(owner: string | null): Promise<TodoDisk>
   now(): number
   channel(name: string):
     | (Pick<BroadcastChannel, 'postMessage' | 'close'> & {
@@ -64,20 +61,16 @@ function checked(patch: TodoPatch, [{ parseRule, ruleText }]: Tools, was?: Todo)
 export class TodoStore {
   todos = $state<readonly Todo[]>([])
   board = $state<Board>(boardOf(null))
-  answers = $state<boolean | null>(null)
   openedFor = $state<string | null | undefined>(undefined)
   private records: TodoRecords | null = null
   private moved: readonly Moved[] = []
-  private disk: OpenedDisk | null = null
+  private disk: TodoDisk | null = null
   private owner: string | null | undefined = undefined
   private server: TodoServer | null = null
   private device = 'device'
   private opening: Promise<void> = Promise.resolve()
-  private exchanging: Promise<boolean> | null = null
-  private again = false
   private channel: ReturnType<StoreWorld['channel']> = null
   private cancelSend: () => void = () => undefined
-  private readonly listeners: (() => void)[] = []
   constructor(private readonly world: StoreWorld) {}
   opened(how: Opening): Promise<void> {
     this.server = how.server
@@ -100,7 +93,6 @@ export class TodoStore {
     this.disk?.close()
     this.disk = null
     this.records = null
-    this.answers = null
     this.openedFor = undefined
     this.todos = []
     const channel = this.world.channel(`orden-todos:${owner ?? ''}`)
@@ -124,7 +116,7 @@ export class TodoStore {
     this.disk = disk
     this.records = records
     this.channel = channel
-    records.hear(() => this.told())
+    records.told = () => this.told()
     loaded = records
     if (early.heard) void records.load()
     if (carried) channel?.postMessage('changed')
@@ -135,7 +127,7 @@ export class TodoStore {
   private async carry(into: TodoRecords): Promise<boolean> {
     const local = await this.world.openDisk(null)
     try {
-      const items: Kept[] = await local.items()
+      const items = await local.items()
       if (!items.length) return false
       await into.adopt(items)
       await local.clear()
@@ -153,14 +145,6 @@ export class TodoStore {
           .map(({ id, fields }) => todoOf(id, fields))
           .filter((one): one is Todo => one !== null)
       : []
-    for (const listener of [...this.listeners]) listener()
-  }
-  hear(listener: () => void): () => void {
-    this.listeners.push(listener)
-    return () => {
-      const at = this.listeners.indexOf(listener)
-      if (at !== -1) this.listeners.splice(at, 1)
-    }
   }
   private async write(records: TodoRecords, changes: Parameters<TodoRecords['change']>[0]): Promise<Result<void>> {
     try {
@@ -329,20 +313,7 @@ export class TodoStore {
     const wrote = await this.write(records, [{ id: BOARD_ID, fields }])
     return wrote.ok ? ok(this.board) : wrote
   }
-  exchange(): Promise<boolean> {
-    if (this.exchanging) {
-      this.again = true
-      return this.exchanging
-    }
-    this.exchanging = this.exchanged().finally(() => {
-      this.exchanging = null
-      if (this.again) {
-        this.again = false
-        void this.exchange()
-      }
-    })
-    return this.exchanging
-  }
+  readonly exchange = oneAtATime(() => this.exchanged())
   private async exchanged(): Promise<boolean> {
     const server = this.server
     const records = this.records
@@ -350,10 +321,7 @@ export class TodoStore {
     try {
       const before = this.todos
       const answered = await records.exchange(server)
-      if (records === this.records) {
-        this.answers = answered
-        if (this.todos !== before) this.channel?.postMessage('changed')
-      }
+      if (records === this.records && this.todos !== before) this.channel?.postMessage('changed')
       return answered
     } catch (error) {
       this.world.warn(`the todos did not reach the account: ${String(error)}`)

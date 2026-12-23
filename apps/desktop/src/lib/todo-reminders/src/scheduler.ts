@@ -1,3 +1,4 @@
+import { oneAtATime } from '../../platform/src/api'
 import { type Reminder, remindersOf, samePlan, type Todo } from '../../tasks-model/src/api'
 
 export const QUIET = 400
@@ -15,8 +16,6 @@ export class Scheduler {
   private handed: readonly Reminder[] | null = null
   private pending: (() => void) | null = null
   private next: (() => void) | null = null
-  private passing: Promise<void> | null = null
-  private again = false
   private readonly waiting = new Map<string, { one: Reminder; stop: () => void }>()
   private readonly rung = new Set<string>()
   constructor(private readonly host: Host) {}
@@ -33,20 +32,7 @@ export class Scheduler {
     for (const { stop } of this.waiting.values()) stop()
     this.waiting.clear()
   }
-  async pass(): Promise<void> {
-    if (this.passing) {
-      this.again = true
-      return this.passing
-    }
-    this.passing = this.run().finally(() => {
-      this.passing = null
-    })
-    await this.passing
-    if (this.again) {
-      this.again = false
-      await this.pass()
-    }
-  }
+  readonly pass = oneAtATime(() => this.run())
   private async run(): Promise<void> {
     const held = this.host.todos()
     if (held === null) return

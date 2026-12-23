@@ -1,21 +1,10 @@
-import { heldDatabase } from '../../held-database/src/api'
+import { heldDatabase, within } from '../../held-database/src/api'
 import { type Kept, keptOver, type TodoDisk } from './records'
 
 const ITEMS = 'items'
 const META = 'meta'
 const CURSOR = 'cursor'
 const nameFor = (owner: string | null): string => (owner === null ? 'orden-todos' : `orden-todos:${owner}`)
-const settled = <T>(request: IDBRequest<T>): Promise<T> =>
-  new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('the todo store refused'))
-  })
-const finished = (tx: IDBTransaction): Promise<void> =>
-  new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => reject(tx.error ?? new Error('the todo store did not write'))
-    tx.onabort = () => reject(tx.error ?? new Error('the todo store did not write'))
-  })
 const keptOf = (value: unknown): Kept | null => {
   if (typeof value !== 'object' || value === null) return null
   const { id, fields, stamps, dirty } = value as Record<string, unknown>
@@ -28,11 +17,7 @@ const keptOf = (value: unknown): Kept | null => {
     dirty: Array.isArray(dirty) ? dirty.filter((one): one is string => typeof one === 'string') : [],
   }
 }
-export interface ClosingDisk extends TodoDisk {
-  close(): void
-  clear(): Promise<void>
-}
-export async function openTodoDisk(owner: string | null): Promise<ClosingDisk> {
+export async function openTodoDisk(owner: string | null): Promise<TodoDisk> {
   const held = heldDatabase(nameFor(owner), 1, (request) => {
     const db = request.result
     if (!db.objectStoreNames.contains(ITEMS)) db.createObjectStore(ITEMS, { keyPath: 'id' })
@@ -41,40 +26,37 @@ export async function openTodoDisk(owner: string | null): Promise<ClosingDisk> {
   await held.transaction(META)
   return {
     items: async () => {
-      const all = await settled((await held.transaction(ITEMS)).objectStore(ITEMS).getAll())
+      const all = await within(held, ITEMS, 'readonly', (tx) => tx.objectStore(ITEMS).getAll())
       return all.map(keptOf).filter((one): one is Kept => one !== null)
     },
     put: async (items) => {
       if (!items.length) return []
-      const tx = await held.transaction(ITEMS, 'readwrite')
-      const store = tx.objectStore(ITEMS)
-      const out: Kept[] = []
-      for (const item of items) {
-        const read = store.get(item.id)
-        read.onsuccess = () => {
-          const kept = keptOver(keptOf(read.result) ?? undefined, item)
-          store.put(kept)
-          out.push(kept)
+      return within(held, ITEMS, 'readwrite', (tx) => {
+        const store = tx.objectStore(ITEMS)
+        const result: Kept[] = []
+        for (const item of items) {
+          const read = store.get(item.id)
+          read.onsuccess = () => {
+            const kept = keptOver(keptOf(read.result) ?? undefined, item)
+            store.put(kept)
+            result.push(kept)
+          }
         }
-      }
-      await finished(tx)
-      return out
+        return { result }
+      })
     },
     cursor: async () => {
-      const read = await settled<unknown>((await held.transaction(META)).objectStore(META).get(CURSOR))
+      const read = await within<unknown>(held, META, 'readonly', (tx) => tx.objectStore(META).get(CURSOR))
       return typeof read === 'number' ? read : 0
     },
     keepCursor: async (cursor) => {
-      const tx = await held.transaction(META, 'readwrite')
-      tx.objectStore(META).put(cursor, CURSOR)
-      await finished(tx)
+      await within(held, META, 'readwrite', (tx) => tx.objectStore(META).put(cursor, CURSOR))
     },
-    clear: async () => {
-      const tx = await held.transaction([ITEMS, META], 'readwrite')
-      tx.objectStore(ITEMS).clear()
-      tx.objectStore(META).clear()
-      await finished(tx)
-    },
+    clear: () =>
+      within(held, [ITEMS, META], 'readwrite', (tx) => {
+        tx.objectStore(ITEMS).clear()
+        return tx.objectStore(META).clear()
+      }),
     close: () => held.close(),
   }
 }

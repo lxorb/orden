@@ -108,7 +108,6 @@ describe('every user action in the time tracker has an agent verb', () => {
   const NOT_THE_READERS = [
     'constructor',
     'ready',
-    'kept',
     'opened',
     'switchTo',
     'carry',

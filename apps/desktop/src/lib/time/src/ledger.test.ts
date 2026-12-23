@@ -50,7 +50,6 @@ describe('trading time records with the account', () => {
     const ledger = new Ledger()
     ledger.write('span', 'mine', { start: 1 }, 0)
     const done = await exchange(ledger, server, 0)
-    expect(done.reached).toBe(true)
     expect(done.cursor).toBe(2)
     expect(ledger.pending(10)).toEqual([])
     expect(
@@ -74,7 +73,7 @@ describe('trading time records with the account', () => {
     const seen = (ledger: Ledger) =>
       ledger
         .live('span')
-        .map((row) => [row.id, row.value?.start])
+        .map((row) => [row.id, row.value.start])
         .sort()
     expect(seen(one)).toEqual([
       ['a', 9],
@@ -86,7 +85,7 @@ describe('trading time records with the account', () => {
     const ledger = new Ledger()
     ledger.write('span', 'a', { start: 1 }, 0)
     const done = await exchange(ledger, OLD_SERVER, 4)
-    expect(done).toEqual({ cursor: 4, written: [], reached: false })
+    expect(done).toEqual({ cursor: 4, written: [] })
     expect(ledger.pending(10)).toHaveLength(1)
   })
 })

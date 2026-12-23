@@ -1,4 +1,4 @@
-import { heldDatabase } from '../../held-database/src/api'
+import { heldDatabase, within } from '../../held-database/src/api'
 
 export interface Face {
   html: string | null
@@ -49,13 +49,8 @@ const held = heldDatabase(NAME, 2, (request, oldVersion) => {
   if (oldVersion < 1) request.result.createObjectStore(STORE)
   else request.transaction?.objectStore(STORE).delete(IDBKeyRange.bound('web:', 'web:\uffff'))
 })
-const settled = <T>(request: IDBRequest<T>): Promise<T> =>
-  new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('the faces store refused'))
-  })
-const asked = async <T>(mode: IDBTransactionMode, ask: (store: IDBObjectStore) => IDBRequest<T>) =>
-  settled(ask((await held.transaction(STORE, mode)).objectStore(STORE)))
+const asked = <T>(mode: IDBTransactionMode, ask: (store: IDBObjectStore) => IDBRequest<T>) =>
+  within(held, STORE, mode, (tx) => ask(tx.objectStore(STORE)))
 export async function upgradeFaces(): Promise<void> {
   await held.transaction(STORE).catch(() => undefined)
 }
@@ -83,8 +78,7 @@ export async function writeFace(key: string, face: Face): Promise<void> {
 export async function forgetFaces(keys: readonly string[]): Promise<void> {
   if (!keys.length) return
   try {
-    const store = (await held.transaction(STORE, 'readwrite')).objectStore(STORE)
-    await Promise.all(keys.map((key) => settled(store.delete(key))))
+    await Promise.all(keys.map((key) => asked('readwrite', (store) => store.delete(key))))
   } catch {
     // Nothing kept is what was asked for.
   }

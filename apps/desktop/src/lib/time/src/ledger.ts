@@ -23,8 +23,15 @@ export class Ledger {
   get(kind: string, id: string): Row | undefined {
     return this.rows.get(keyOf(kind, id))
   }
-  live(kind: string): Row[] {
-    return [...this.rows.values()].filter((row) => row.kind === kind && row.value !== null)
+  live(kind: string): { id: string; value: Record<string, unknown> }[] {
+    return [...this.rows.values()].flatMap(({ kind: its, id, value }) =>
+      its === kind && value !== null ? [{ id, value }] : [],
+    )
+  }
+  read<One>(kind: string, of: (id: string, value: Record<string, unknown>) => One | null): One[] {
+    return this.live(kind)
+      .map(({ id, value }) => of(id, value))
+      .filter((one) => one !== null)
   }
   write(kind: string, id: string, value: Value, at: number): Row {
     this.revision += 1
@@ -58,34 +65,19 @@ export class Ledger {
     return out
   }
   heard(entries: readonly Heard[]): Row[] {
-    const out: Row[] = []
-    for (const entry of entries) {
-      const own = this.get(entry.kind, entry.id)
-      if (own && !later(entry, own)) continue
-      const row: Row = {
-        kind: entry.kind,
-        id: entry.id,
-        value: entry.value,
-        dirty: 0,
-        at: entry.at,
-      }
-      this.rows.set(keyOf(entry.kind, entry.id), row)
-      out.push(row)
-    }
-    return out
+    return this.taken(entries, (entry, own) => later(entry, own))
   }
   pulled(entries: readonly TimeEntry[]): Row[] {
+    return this.taken(entries, (_entry, own) => own.dirty === 0)
+  }
+  private taken(entries: readonly Heard[], over: (entry: Heard, own: Row) => boolean): Row[] {
     const out: Row[] = []
     for (const entry of entries) {
-      if ((this.get(entry.kind, entry.id)?.dirty ?? 0) > 0) continue
-      const row: Row = {
-        kind: entry.kind,
-        id: entry.id,
-        value: entry.value,
-        dirty: 0,
-        at: entry.at,
-      }
-      this.rows.set(keyOf(entry.kind, entry.id), row)
+      const { kind, id, value, at } = entry
+      const own = this.get(kind, id)
+      if (own && !over(entry, own)) continue
+      const row: Row = { kind, id, value, dirty: 0, at }
+      this.rows.set(keyOf(kind, id), row)
       out.push(row)
     }
     return out

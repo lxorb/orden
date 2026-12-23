@@ -8,7 +8,6 @@ export interface TimeServer {
 export interface Exchanged {
   cursor: number
   written: Row[]
-  reached: boolean
 }
 const MOST_PAGES = 50
 export async function exchange(ledger: Ledger, server: TimeServer, since: number): Promise<Exchanged> {
@@ -16,16 +15,16 @@ export async function exchange(ledger: Ledger, server: TimeServer, since: number
   for (;;) {
     const sending = ledger.pending(MOST_TIME_CHANGES, (row) => timeChangeOf(changeOf(row)) !== null)
     if (!sending.length) break
-    if (!(await server.push(sending.map(changeOf)))) return { cursor: since, written, reached: false }
+    if (!(await server.push(sending.map(changeOf)))) return { cursor: since, written }
     written.push(...ledger.sent(sending))
   }
   let cursor = since
   for (let page = 0; page < MOST_PAGES; page += 1) {
     const got = await server.pull(cursor)
-    if (!got) return { cursor, written, reached: false }
+    if (!got) break
     written.push(...ledger.pulled(got.entries))
     cursor = Math.max(cursor, got.cursor)
     if (!got.more) break
   }
-  return { cursor, written, reached: true }
+  return { cursor, written }
 }

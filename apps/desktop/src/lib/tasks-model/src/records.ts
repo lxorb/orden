@@ -25,6 +25,8 @@ export interface TodoDisk {
   put(items: readonly Kept[]): Promise<Kept[]>
   cursor(): Promise<number>
   keepCursor(cursor: number): Promise<void>
+  clear(): Promise<void>
+  close(): void
 }
 export function keptOver(was: Kept | undefined, item: Kept): Kept {
   if (!was) return item
@@ -49,7 +51,7 @@ export class TodoRecords {
   private last = 0
   private count = 0
   private cursor = 0
-  private listeners = new Set<() => void>()
+  told: () => void = () => undefined
   constructor(
     private readonly disk: TodoDisk,
     private readonly device: string,
@@ -60,23 +62,11 @@ export class TodoRecords {
     this.cursor = Math.max(this.cursor, await this.disk.cursor())
     if (changed) this.told()
   }
-  hear(listener: () => void): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
-  }
-  private told(): void {
-    for (const listener of this.listeners) listener()
-  }
   entries(): readonly { id: string; fields: InboxFields }[] {
     return [...this.held.values()].map(({ id, fields }) => ({ id, fields }))
   }
   fieldsOf(id: string): InboxFields | null {
     return this.held.get(id)?.fields ?? null
-  }
-  get pending(): number {
-    let many = 0
-    for (const one of this.held.values()) if (one.dirty.length) many += 1
-    return many
   }
   private stamp(over: readonly (string | undefined)[] = []): string {
     const floor = over.reduce((most, one) => Math.max(most, justAfter(one)), 0)
