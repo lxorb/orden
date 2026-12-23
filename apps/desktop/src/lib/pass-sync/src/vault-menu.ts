@@ -17,7 +17,7 @@ async function newFolder(vault: Vault, parent: string | null): Promise<void> {
   const name = await prompt.ask({ until: pass.opened, title: 'New folder', confirmLabel: 'Create' })
   if (!name) return
   const folder: Folder = { id: newId(), name, parent }
-  await pass.updateVault(vault.id, { folders: [...vault.folders, folder] })
+  await pass.changeFolders(vault.id, (folders) => [...folders, folder])
 }
 async function moveAll(ui: PassUi, vault: Vault): Promise<void> {
   const others = pass.vaults.filter((one) => one.id !== vault.id)
@@ -65,6 +65,11 @@ export function vaultEntries(ui: PassUi, vault: Vault): MenuEntry[] {
     },
   ]
 }
+function changeFolder(vault: Vault, folder: Folder, change: Partial<Folder>): Promise<void> {
+  return pass.changeFolders(vault.id, (folders) =>
+    folders.map((one) => (one.id === folder.id ? { ...one, ...change } : one)),
+  )
+}
 async function renameFolder(vault: Vault, folder: Folder): Promise<void> {
   const name = await prompt.ask({
     until: pass.opened,
@@ -73,9 +78,7 @@ async function renameFolder(vault: Vault, folder: Folder): Promise<void> {
     confirmLabel: 'Rename',
   })
   if (!name || name === folder.name) return
-  await pass.updateVault(vault.id, {
-    folders: vault.folders.map((one) => (one.id === folder.id ? { ...one, name } : one)),
-  })
+  await changeFolder(vault, folder, { name })
 }
 async function deleteFolder(ui: PassUi, vault: Vault, folder: Folder): Promise<void> {
   const sure = await prompt.confirm({
@@ -86,20 +89,18 @@ async function deleteFolder(ui: PassUi, vault: Vault, folder: Folder): Promise<v
     danger: true,
   })
   if (!sure) return
-  const gone = subtreeOf(vault.folders, folder.id)
+  const now = pass.vaults.find((one) => one.id === vault.id)
+  const gone = subtreeOf(now?.folders ?? [], folder.id)
   const items = pass.items
     .filter((one) => one.vault === vault.id && one.folder !== null && gone.has(one.folder))
     .map((one) => one.id)
   await pass.move(items, vault.id, null)
-  await pass.updateVault(vault.id, { folders: vault.folders.filter((one) => !gone.has(one.id)) })
+  await pass.changeFolders(vault.id, (folders) => folders.filter((one) => !gone.has(one.id)))
   await ui.choose({ kind: 'vault', vault: vault.id, folder: null })
 }
 function chooseFolderIcon(vault: Vault, folder: Folder): void {
   iconChoice.pass(folder.mark ?? null, (mark) => {
-    const now = pass.vaults.find((one) => one.id === vault.id)
-    if (!now?.folders.some((one) => one.id === folder.id)) return
-    const folders = now.folders.map((one) => (one.id === folder.id ? { ...one, mark: mark ?? undefined } : one))
-    void pass.updateVault(vault.id, { folders })
+    void changeFolder(vault, folder, { mark: mark ?? undefined })
   })
 }
 export function folderEntries(ui: PassUi, vault: Vault, folder: Folder): MenuEntry[] {

@@ -304,13 +304,16 @@ describe('items', () => {
   test('a vault is renamed and its folders kept', async () => {
     const { store } = await fresh()
     const home = personal(store)
-    await store.updateVault(home, {
-      name: 'Home',
-      folders: [{ id: 'f1', name: 'Banks', parent: null }],
-    })
+    const banks = { id: 'f1', name: 'Banks', parent: null }
+    const shops = { id: 'f2', name: 'Shops', parent: null }
+    await Promise.all([
+      store.changeFolders(home, (folders) => [...folders, banks]),
+      store.changeFolders(home, (folders) => [...folders, shops]),
+      store.updateVault(home, { name: 'Home' }),
+    ])
     const again = await reopened()
-    expect(again.vaults[0]).toMatchObject({ name: 'Home', color: 'purple', rev: 2 })
-    expect(again.vaults[0]?.folders).toEqual([{ id: 'f1', name: 'Banks', parent: null }])
+    expect(again.vaults[0]).toMatchObject({ name: 'Home', color: 'purple', rev: 4 })
+    expect(again.vaults[0]?.folders).toEqual([banks, shops])
   })
   test('duplicate makes a copy with its own id', async () => {
     const { store } = await fresh()
@@ -387,7 +390,7 @@ describe('import and export', () => {
   test('what is exported comes back in', async () => {
     const { store } = await fresh()
     const home = personal(store)
-    await store.updateVault(home, { folders: [{ id: 'f1', name: 'Banks', parent: null }] })
+    await store.changeFolders(home, () => [{ id: 'f1', name: 'Banks', parent: null }])
     await store.create(home, login('Bank', { password: SECRET }), 'f1')
     const card = await store.create(home, { ...blank('card'), title: 'Visa', number: '4111' })
     await store.pin(card.id, true)
