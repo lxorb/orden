@@ -144,7 +144,6 @@
   "apps/desktop/src/lib/pane-tree/src/NoteHead.svelte": 1,
   "apps/desktop/src/lib/pane-tree/src/PaneTree.svelte": 1,
   "apps/desktop/src/lib/pane-tree/src/editor-states.ts": 2,
-  "apps/desktop/src/lib/pane-tree/src/front-watch.ts": 1,
   "apps/desktop/src/lib/pane-tree/src/placement.svelte.ts": 1,
   "apps/desktop/src/lib/panes/src/kept-scroll.ts": 2,
   "apps/desktop/src/lib/pass-links/src/link-page.ts": 2,
