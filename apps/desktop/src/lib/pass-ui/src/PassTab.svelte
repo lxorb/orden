@@ -83,9 +83,9 @@
   const step = $derived(wide && ui.column === 'item' ? 'list' : ui.column)
   const home = $derived(page === 'items' && ui.view.scope.kind === 'all')
   const goesBack = $derived.by(() => {
-    if (columns === 1 && step === 'item') return toList
+    if (columns < 3 && step === 'item') return toList
+    if (flagged && (columns > 1 || step !== 'side')) return () => (ui.flag = null)
     if (columns > 1 || (step === 'list' && home)) return null
-    if (flagged && step !== 'side') return () => (ui.flag = null)
     if (page !== 'items') return () => ui.goTo('items')
     if (step !== 'list') return () => (ui.column = 'list')
     return () => ui.choose({ kind: 'all' })
