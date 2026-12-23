@@ -8,7 +8,8 @@ const state = vi.hoisted(() => ({
   web: null as string | null,
   asked: [] as { command: string; args: unknown }[],
 }))
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   isDesktop: true,
   invoke: (command: string, args: unknown) => {
     state.asked.push({ command, args })

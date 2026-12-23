@@ -8,7 +8,8 @@ import { record } from '../../sync-mirror/src/api'
 const wrote: { command: string; path: string; content: string }[] = []
 const disk = new Map<string, string | null>()
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   invoke: withLook((command: string, args: Record<string, unknown>) => {
     const path = text(args.path)
     wrote.push({ command, path, content: text(args.content) })
@@ -21,9 +22,6 @@ vi.mock('../../platform/src/tauri', () => ({
     }
     return Promise.resolve(undefined)
   }),
-  joinPath: (...parts: string[]) => parts.join('/'),
-  isDesktop: false,
-  isNative: false,
   platform: () => 'linux',
 }))
 const NOTE = { path: '/Two hands/Plan.md', id: 'n1', version: 7 }

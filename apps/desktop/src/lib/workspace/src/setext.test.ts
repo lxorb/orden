@@ -4,8 +4,8 @@ import { withLook } from '../../../../test/look'
 const disk = new Map<string, string>()
 const read: string[] = []
 const kept = new Map<string, unknown>()
-vi.mock('../../platform/src/tauri', () => ({
-  isNative: false,
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   platform: () => 'linux',
   invoke: withLook((command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''

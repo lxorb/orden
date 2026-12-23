@@ -40,7 +40,8 @@ vi.mock('@tauri-apps/api/window', () => ({
     }
   },
 }))
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   isNative: true,
   isDesktop: true,
   invoke: (command: string, args?: { id: number; result: unknown }) => {

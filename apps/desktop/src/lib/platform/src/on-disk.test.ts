@@ -4,11 +4,11 @@ const state = vi.hoisted(() => ({
   native: true,
   answers: new Map<string, unknown>(),
 }))
-vi.mock('./tauri', () => ({
+vi.mock('./tauri', async (original) => ({
+  ...(await original<object>()),
   get isNative() {
     return state.native
   },
-  joinPath: (root: string, name: string) => `${root}/${name}`,
   invoke: (command: string, args?: { path?: string; root?: string }) => {
     const key = `${command} ${args?.path ?? args?.root ?? ''}`
     return state.answers.has(key)

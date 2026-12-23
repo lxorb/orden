@@ -28,7 +28,6 @@ const sent: { command: string; listed: boolean; frames: number }[] = []
 vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
   isNative: true,
-  isDesktop: false,
   invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const { workspace } = await import('../src/lib/workspace/src/api')
     sent.push({ command, listed: !!workspace.tree, frames })

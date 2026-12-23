@@ -6,7 +6,8 @@ const hearing = vi.hoisted(() => ({
   startup: [] as string[],
   meanwhile: [] as string[],
 }))
-vi.mock('./tauri', () => ({
+vi.mock('./tauri', async (original) => ({
+  ...(await original<object>()),
   isNative: true,
   invoke: (command: string) =>
     command === 'take_startup_uris'

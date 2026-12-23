@@ -14,11 +14,9 @@ let holding: { command: string; until: Promise<void> } | null = null
 const endings = { kept: false }
 const keptEndings = (was: string | undefined, content: string) =>
   /^[^\n]*\r\n/.test(was ?? '') ? content.replace(/\r?\n/g, '\r\n') : content
-vi.mock('../../platform/src/tauri', () => ({
-  isNative: false,
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   platform: () => 'linux',
-  isDesktop: false,
-  joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
   invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
     const content = typeof args?.content === 'string' ? args.content : ''

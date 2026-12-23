@@ -27,11 +27,11 @@ vi.mock('../../accounts/src/api', () => ({
     },
   },
 }))
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   isNative: true,
   isDesktop: true,
   platform: () => 'linux',
-  joinPath: (...parts: string[]) => parts.join('/'),
   invoke: (command: string, args: { root?: string; path?: string }) => {
     if (command === 'read_tree') {
       const root = args.root ?? ''

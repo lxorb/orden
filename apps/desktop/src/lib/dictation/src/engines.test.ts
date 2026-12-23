@@ -23,7 +23,8 @@ vi.mock('../../ai-providers/src/api', () => ({ transcriberNow: () => world.provi
 vi.mock('../../platform/src/mobile-bridge', () => ({
   method: (name: string) => (name === 'dictates' && world.phone ? () => true : undefined),
 }))
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   get isNative() {
     return world.native
   },

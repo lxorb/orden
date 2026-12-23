@@ -58,12 +58,12 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
     },
   }
 })
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   invoke: () => Promise.reject(new Error('no disk here')),
   isNative: true,
   isDesktop: true,
   platform: () => 'windows',
-  joinPath: (...parts: string[]) => parts.join('/'),
 }))
 vi.mock('../../seeded/src/api', () => ({
   seedSpaceRoot: () => null,

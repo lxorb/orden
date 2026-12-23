@@ -4,8 +4,6 @@ import type { EditorView } from '@orden/editor'
 
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: false,
   invoke: () => Promise.resolve(undefined),
 }))
 const guest = vi.hoisted(() => ({ viewOnly: false }))

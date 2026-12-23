@@ -2,7 +2,6 @@ import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const showing = new Map<string, { id: string }>()
-vi.mock('../../platform/src/tauri', () => ({ isDesktop: false, isMobile: false }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     tabs: [],

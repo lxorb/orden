@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const files = new Map<string, string>()
-vi.mock('../../platform/src/tauri', () => ({
-  isNative: false,
-  joinPath: (dir: string, rest: string) => `${dir}/${rest}`,
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   invoke: (command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
     if (command === 'file_stamp') return Promise.resolve(null)

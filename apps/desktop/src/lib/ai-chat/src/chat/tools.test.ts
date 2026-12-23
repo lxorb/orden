@@ -2,7 +2,8 @@ import { describe, expect, test, vi } from 'vitest'
 
 const asked: { command: string; args: Record<string, unknown> }[] = []
 let answer: unknown = null
-vi.mock('../../../platform/src/tauri', () => ({
+vi.mock('../../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   isNative: true,
   isDesktop: true,
   invoke: (command: string, args: Record<string, unknown>) => {

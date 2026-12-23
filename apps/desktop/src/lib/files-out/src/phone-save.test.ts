@@ -3,12 +3,10 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const calls: { command: string; args: Record<string, unknown> }[] = []
 const handed: { name: string; blob: Blob }[] = []
 let answer: boolean | null = true
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   isNative: true,
   isMobile: true,
-  isDesktop: false,
-  folderOf: (path: string) => path.replace(/[\\/][^\\/]*$/, ''),
-  joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     calls.push({ command, args })
     if (command === 'spaces_root') return Promise.resolve('/phone/spaces')

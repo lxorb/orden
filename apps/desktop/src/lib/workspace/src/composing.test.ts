@@ -11,7 +11,8 @@ const told: string[] = []
 const kept: string[] = []
 const buried: string[] = []
 const disk = new Map<string, string>()
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   platform: () => 'linux',
   invoke: withLook((command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
@@ -28,7 +29,6 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'delete_note') disk.delete(path)
     return Promise.resolve('')
   }),
-  joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
 }))
 const taking = new Set<string>()
 vi.mock('../../link-index/src/api', () => ({

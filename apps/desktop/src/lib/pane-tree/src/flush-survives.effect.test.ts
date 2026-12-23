@@ -3,8 +3,6 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: false,
   invoke: () => Promise.resolve(undefined),
 }))
 vi.mock('../../surfaces/src/api', async (importOriginal) => {

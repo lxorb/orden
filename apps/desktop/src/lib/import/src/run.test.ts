@@ -114,7 +114,8 @@ let unreadable = ''
 let inAccount: string | null = null
 const asked: string[] = []
 let garbled = ''
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   platform: () => 'linux',
   invoke: (command: string, args: Record<string, unknown>) => {
     const path = String(args.path)
@@ -148,8 +149,6 @@ vi.mock('../../platform/src/tauri', () => ({
     if (typeof args.fresh === 'string') return Promise.resolve(freshAnswer(args))
     return Promise.resolve()
   },
-  joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
-  isNative: false,
   isDesktop: true,
 }))
 vi.mock('../../workspace/src/api', () => ({

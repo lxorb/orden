@@ -3,10 +3,10 @@ import { beforeEach, expect, test, vi } from 'vitest'
 const { memoryStorage } = await import('../../../../test/disk')
 vi.stubGlobal('localStorage', memoryStorage())
 const machine = vi.hoisted(() => ({ os: 'macos', keys: new Set<string>(), signedIn: false }))
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   isDesktop: true,
   isNative: true,
-  isMobile: false,
   platform: () => machine.os,
   invoke: (command: string, args: { name?: string }) => {
     if (command === 'secret_read') return Promise.resolve(machine.keys.has(args.name ?? '') ? 'k' : null)

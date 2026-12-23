@@ -7,7 +7,8 @@ const disk = new Map<string, string>()
 const told: string[] = []
 let signedIn = true
 const open = new Set<string>()
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   invoke: withLook((command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
     const content = typeof args?.content === 'string' ? args.content : ''
@@ -24,9 +25,7 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'delete_note' || command === 'trash_item') disk.delete(path)
     return Promise.resolve('')
   }),
-  isNative: false,
   platform: () => 'linux',
-  joinPath: (dir: string, relative: string) => (dir ? `${dir}/${relative}` : relative),
 }))
 vi.mock('../../accounts/src/account.svelte', () => ({
   account: {

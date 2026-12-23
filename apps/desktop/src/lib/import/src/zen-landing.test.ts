@@ -19,7 +19,8 @@ const marks: { kind: string; path: string; text: string }[] = []
 let sidebar: unknown = SIDEBAR
 let firefoxSession: unknown = null
 let places: unknown = null
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   platform: () => 'linux',
   invoke: withLook((command: string, args: Record<string, unknown>) => {
     const packed = (said: unknown) =>
@@ -38,7 +39,6 @@ vi.mock('../../platform/src/tauri', () => ({
     }
     return Promise.reject(new Error(`no ${command} here`))
   }),
-  joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
   isDesktop: true,
 }))
 vi.mock('./apply', () => ({

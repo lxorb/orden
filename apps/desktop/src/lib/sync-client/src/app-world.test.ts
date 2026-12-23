@@ -15,7 +15,8 @@ const saved: unknown[][] = []
 const rootIs: { id: string | null; leaves?: boolean } = { id: 'disk' }
 const host = { native: false, desktop: false, unsure: false, full: false }
 const made: string[] = []
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   get isNative() {
     return host.native
   },
@@ -23,7 +24,6 @@ vi.mock('../../platform/src/tauri', () => ({
     return host.desktop
   },
   platform: () => 'web',
-  joinPath: (dir: string, name: string) => `${dir}/${name}`,
   invoke: withLook((command: string, args?: { path?: string; from?: string; to?: string; raw?: boolean }) => {
     const path = args?.path ?? ''
     if (['read_note', 'file_there', 'path_exists'].includes(command)) asked.push({ command, raw: args?.raw })

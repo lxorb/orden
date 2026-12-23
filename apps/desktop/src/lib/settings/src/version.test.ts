@@ -10,7 +10,8 @@ const world = vi.hoisted(() => {
   }
   return state
 })
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   get isDesktop() {
     return world.desktop
   },

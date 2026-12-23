@@ -22,8 +22,6 @@ vi.mock('../../platform/src/api', async (original) =>
 )
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isNative: false,
-  isDesktop: false,
   invoke: (command: string, args?: { root?: string }) =>
     Promise.resolve(command === 'read_tree' ? treeOf(args?.root ?? '') : undefined),
 }))

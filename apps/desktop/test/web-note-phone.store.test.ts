@@ -5,7 +5,6 @@ const SITE = '/space/Site.url'
 const handed = vi.fn((_url: string) => Promise.resolve())
 vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
-  isDesktop: false,
   isNative: true,
   isMobile: true,
   openExternal: handed,

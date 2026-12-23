@@ -7,7 +7,8 @@ const world = vi.hoisted(() => ({
   answers: new Map<string, (args: unknown) => unknown>(),
   stored: new Map<string, string>(),
 }))
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   get isDesktop() {
     return world.desktop
   },

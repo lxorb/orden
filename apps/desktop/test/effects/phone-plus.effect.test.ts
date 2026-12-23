@@ -4,8 +4,6 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 const written: string[] = []
 vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: false,
   invoke: (command: string, args?: Record<string, unknown>) => {
     if (command === 'write_note') written.push(String(args?.path))
     return Promise.resolve(undefined)

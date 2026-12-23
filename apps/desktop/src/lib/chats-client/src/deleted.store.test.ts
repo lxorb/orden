@@ -7,8 +7,6 @@ const account = vi.hoisted(() => ({ chats: [] as string[], unheard: 0, ended: fa
 const disk = vi.hoisted(() => ({ pointers: new Map<string, string>(), fails: 0 }))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isNative: false,
-  isDesktop: false,
   invoke: () => Promise.resolve(),
 }))
 vi.mock('./http', async (importOriginal) => ({

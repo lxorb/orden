@@ -7,8 +7,6 @@ const BINARY = '/space/Binary.webloc'
 const handed: string[] = []
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: false,
   openExternal: async (url: string) => void handed.push(url),
   invoke: withLook((command: string, args?: Record<string, unknown>) =>
     Promise.resolve(

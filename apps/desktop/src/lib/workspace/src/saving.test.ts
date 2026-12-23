@@ -8,7 +8,8 @@ let holding: Promise<void> | null = null
 let holdingVersion: Promise<void> | null = null
 const refusing = new Map<string, number>()
 let refusal = 'the disk is full'
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   platform: () => 'linux',
   invoke: async (command: string, args?: Record<string, unknown>) => {
     sent.push({
@@ -27,8 +28,6 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'read_note' || command === 'read_asset') throw new Error('nothing there')
     return ''
   },
-  isNative: false,
-  joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
 }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined, wrote: () => undefined } }))
 const { IN_THE_AIR_AT_MOST, Saving } = await import('./saving.svelte')

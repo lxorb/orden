@@ -44,7 +44,8 @@ vi.mock('../../link-index/src/api', () => ({
 }))
 const lands = vi.hoisted(() => new Map<string, string>())
 const themeFiles = vi.hoisted(() => new Map<string, string>())
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   invoke: (command: string, args?: { path?: string }) => {
     if (command === 'list_themes')
       return Promise.resolve(
@@ -57,7 +58,6 @@ vi.mock('../../platform/src/tauri', () => ({
     const root = (one: string) => /^\/s\/[^/]+(?=\/)/.exec(one)?.[0] ?? null
     return Promise.resolve({ root: root(path), written: root(args?.path ?? ''), path })
   },
-  isNative: false,
   assetPath: () => null,
 }))
 const { openTarget, renderOptions } = await import('./context')

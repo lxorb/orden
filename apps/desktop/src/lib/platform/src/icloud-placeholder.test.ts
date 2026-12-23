@@ -4,7 +4,8 @@ const crate = vi.hoisted(() => ({
   native: true,
   answer: (): Promise<unknown> => Promise.resolve(false),
 }))
-vi.mock('./tauri', () => ({
+vi.mock('./tauri', async (original) => ({
+  ...(await original<object>()),
   get isNative() {
     return crate.native
   },

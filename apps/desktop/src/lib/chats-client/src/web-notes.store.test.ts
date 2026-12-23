@@ -12,8 +12,6 @@ vi.mock('../../sync-store/src/api', () => ({ sync: store }))
 serveSyncStore(store)
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isNative: false,
-  isDesktop: false,
   invoke: () => Promise.resolve(),
 }))
 vi.mock('./http', async (importOriginal) => ({

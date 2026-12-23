@@ -6,8 +6,6 @@ const OTHER = `c_${'2'.repeat(32)}`
 const disk = vi.hoisted(() => ({ asked: [] as string[] }))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isNative: false,
-  isDesktop: false,
   invoke: (command: string) => {
     disk.asked.push(command)
     return Promise.resolve()

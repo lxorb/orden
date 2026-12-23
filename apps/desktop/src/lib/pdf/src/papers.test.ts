@@ -5,8 +5,8 @@ const store = vi.hoisted(() => ({
   reads: 0,
   reading: null as ((path: string) => void) | null,
 }))
-vi.mock('../../platform/src/tauri', () => ({
-  isNative: false,
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   platform: () => 'linux',
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     const at = args.path as string

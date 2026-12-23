@@ -6,12 +6,10 @@ vi.stubGlobal('localStorage', memoryStorage())
 const calls: { command: string; args: Record<string, unknown> }[] = []
 const onDisk = new Set<string>()
 let typed = ''
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   isNative: true,
-  isMobile: false,
   isDesktop: true,
-  folderOf: (path: string) => path.replace(/[\\/][^\\/]*$/, ''),
-  joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     if (command === 'look_note') return Promise.resolve({ kind: 'unread' })
     const fresh = typeof args.fresh === 'string'

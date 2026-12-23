@@ -7,8 +7,6 @@ import { settle } from './settle'
 
 vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: false,
   invoke: (command: string) =>
     Promise.resolve(command === 'list_themes' ? [] : command === 'read_custom_css' ? '' : undefined),
 }))

@@ -21,7 +21,8 @@ const written: { root: string; files: Planned[] }[] = []
 const spaces: { id: string; name: string; root: string }[] = []
 const marks: { path: string }[] = []
 const packed = (value: unknown) => toBase64(mozLz4Of(new TextEncoder().encode(JSON.stringify(value))))
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     asked.push(`${command} ${String(args.file ?? args.profile)}`)
     if (command === 'read_browser_file') {
@@ -47,7 +48,6 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'read_note') return Promise.reject(new Error('not found'))
     return Promise.reject(new Error(`no ${command} here`))
   },
-  joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
   isDesktop: true,
 }))
 vi.mock('./apply', () => ({

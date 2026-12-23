@@ -6,7 +6,6 @@ const MAIL = '/space/Mail.url'
 vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
   isDesktop: true,
-  isNative: false,
   invoke: withLook((command: string, args?: Record<string, unknown>) =>
     Promise.resolve(
       command === 'read_note'

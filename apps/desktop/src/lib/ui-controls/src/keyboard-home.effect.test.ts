@@ -10,7 +10,8 @@ const crate = vi.hoisted(() => ({
   heard: new Map<string, () => void>(),
   said: [] as string[],
 }))
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   isDesktop: true,
   invoke: async (command: string) => {
     crate.said.push(command)

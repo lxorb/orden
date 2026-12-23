@@ -2,7 +2,8 @@ import { providePort, WriteRefused } from '@orden/contracts'
 import { expect, test, vi } from 'vitest'
 
 const sent = vi.hoisted(() => [] as { command: string; args: Record<string, unknown> }[])
-vi.mock('./tauri', () => ({
+vi.mock('./tauri', async (original) => ({
+  ...(await original<object>()),
   isNative: true,
   isDesktop: true,
   invoke: (command: string, args: Record<string, unknown>) => {

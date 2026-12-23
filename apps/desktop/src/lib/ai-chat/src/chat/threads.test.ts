@@ -8,7 +8,8 @@ const carried: Record<string, unknown>[] = []
 const reads: string[] = []
 let carrying: Promise<void> = Promise.resolve()
 let slowly: Promise<void> = Promise.resolve()
-vi.mock('../../../platform/src/tauri', () => ({
+vi.mock('../../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   isNative: true,
   isDesktop: true,
   invoke: async (command: string, args: Record<string, unknown>) => {

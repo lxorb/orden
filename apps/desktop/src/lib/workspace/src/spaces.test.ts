@@ -9,8 +9,8 @@ let reading: (() => void) | null = null
 let filtering: (() => void) | null = null
 let theirs = new Set<string>()
 const who = vi.hoisted(() => ({ user: null as { id: string } | null }))
-vi.mock('../../platform/src/tauri', () => ({
-  isNative: false,
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
   invoke: (command: string, args?: Record<string, unknown>) => {
     sent.push({ command, args: args ?? {} })
     if (command === 'list_spaces') {
