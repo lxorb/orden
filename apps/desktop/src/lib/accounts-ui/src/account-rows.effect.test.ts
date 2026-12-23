@@ -2,12 +2,16 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 
-const server = vi.hoisted(() => ({ removed: 0, ended: 0, away: false }))
+const server = vi.hoisted(() => ({ removed: 0, ended: 0, away: false, changed: [] as unknown[] }))
 vi.mock('../../accounts/src/api', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../accounts/src/api')>()
   const answer = <T>(said: T) => (server.away ? Promise.reject(new TypeError('offline')) : Promise.resolve(said))
   return {
     ...original,
+    changeProfile: (change: unknown) => {
+      server.changed.push(change)
+      return Promise.resolve()
+    },
     removeFace: () => {
       server.removed++
       return Promise.resolve()
@@ -53,6 +57,7 @@ beforeEach(() => {
   server.removed = 0
   server.ended = 0
   server.away = false
+  server.changed = []
   target = document.createElement('div')
   document.body.append(target)
 })
@@ -108,6 +113,21 @@ describe('the picture in Settings › Account (lxorb/orden-issues#1910)', () => 
     await settle()
     expect(document.body.textContent).toContain('Profile picture')
   })
+})
+test('a status put right clears when it was to clear before', async () => {
+  const until = Date.now() + 3 * 24 * 60 * 60_000
+  signedIn(null)
+  account.user = { ...account.user!, status: { emoji: '', text: 'In Rmoe', until, quiet: false } }
+  profile()
+  target.querySelector<HTMLButtonElement>('button[aria-label="Edit status message"]')?.click()
+  await vi.waitFor(() => expect(document.querySelector('form.fields input')).not.toBeNull())
+  const field = document.querySelector<HTMLInputElement>('form.fields input')!
+  field.value = 'In Rome'
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+  flushSync()
+  document.querySelector<HTMLFormElement>('form.fields')?.requestSubmit()
+  await settle()
+  expect(server.changed).toEqual([{ status: { emoji: '', text: 'In Rome', until } }])
 })
 test('a name that could not be saved stays in its sheet with the reason, and no answer reaches the next opening', async () => {
   signedIn(null)

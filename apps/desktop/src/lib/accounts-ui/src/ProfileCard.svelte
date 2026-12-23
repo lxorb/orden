@@ -7,6 +7,7 @@
   import { openExternal } from '../../platform/src/api'
   import { Avatar } from '../../faces/src/api'
   import { card } from './card.svelte'
+  import { clearsOn } from './clears'
   import { people, shownAvailability } from '../../accounts/src/api'
   import { stands } from '../../accounts/src/api'
   import { farApart } from '../../accounts/src/api'
@@ -82,11 +83,7 @@
           <span>{status.text}</span>
           {#if status.until}
             <span class="soft">
-              until {localDate(status.until, {
-                weekday: 'short',
-                hour: 'numeric',
-                minute: '2-digit',
-              })}
+              until {clearsOn(status.until)}
             </span>
           {/if}
         </div>
