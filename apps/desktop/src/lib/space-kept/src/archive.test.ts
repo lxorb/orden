@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
-import { Archive, archiveMap, MOST_ARCHIVED, STORAGE_KEY } from './archive.svelte'
+import { Archive, archiveMap, MOST_ARCHIVED } from './archive.svelte'
 import { merged, REMEMBERED, trimmed } from './archive-map'
 
 vi.stubGlobal('localStorage', memoryStorage())
@@ -41,7 +41,7 @@ describe('putting a row away', () => {
   })
   test('is written down, and read back by a store made later', async () => {
     await changeAt(['Plan.md'], [], 1000)
-    expect(localStorage.getItem(STORAGE_KEY)).toContain('Plan.md')
+    expect(localStorage.getItem('orden:archived')).toContain('Plan.md')
     expect(new Archive(() => ROOT).has(at('Plan.md'))).toBe(true)
   })
   test('knows whether a folder holds something archived, which is what deleting asks', async () => {
