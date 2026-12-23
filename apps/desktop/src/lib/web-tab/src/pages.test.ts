@@ -34,6 +34,11 @@ let paints = true
 const lateBy = new Map<string, number>()
 const onSent = new Map<string, () => void>()
 let opensAtOnce = false
+let passes = false
+vi.mock('../../gates/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../gates/src/api')>()),
+  passOn: () => passes,
+}))
 let sweeps = 0
 vi.mock('./dropped', () => ({ sweep: () => (sweeps += 1) }))
 const closing = new Set<string>()
@@ -604,6 +609,19 @@ describe('where a page keeps what the site stores', () => {
     const before = sweeps
     pages.forget('a')
     await vi.waitFor(() => expect(sweeps).toBe(before + 1))
+  })
+  test('what was typed to sign in on a page goes as its tab closes, and stays when only the page is built again', async () => {
+    const { autofill } = await import('../../pass-sync/src/api')
+    const forgets = vi.spyOn(autofill, 'forget')
+    passes = true
+    await built()
+    opensAtOnce = true
+    await pages.rehouse('a', 'x')
+    opensAtOnce = false
+    expect(forgets).not.toHaveBeenCalled()
+    pages.forget('a')
+    await vi.waitFor(() => expect(forgets).toHaveBeenCalledWith('a'))
+    passes = false
   })
   test('a rehouse that leaves a page in the store it was built in loads nothing again', async () => {
     await built()
