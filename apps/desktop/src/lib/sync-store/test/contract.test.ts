@@ -25,7 +25,7 @@ describe('the sync store', () => {
     expect(store?.remoteIdFor('/spaces/Work')).toBeNull()
     expect(store?.idOf('/spaces/Work/Plan.md')).toBeNull()
     expect(store?.entryIdAt('/spaces/Work', 'Plan.md')).toBeNull()
-    expect(store?.engineReady).toBe(true)
+    expect(store?.engineReady).toBe(false)
     expect(store?.passing).toBe(false)
   })
 })

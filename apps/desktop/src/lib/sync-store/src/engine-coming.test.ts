@@ -38,11 +38,26 @@ afterEach(() => {
   sync.stop()
   vi.useRealTimers()
 })
+describe('a pass asked for before the account has said who is signed in', () => {
+  test('moves nothing, and the engine the account asks for then passes once (lxorb/orden-issues#2651)', async () => {
+    account.token = 'session'
+    account.user = null
+    sync.start()
+    expect(await sync.pass()).toBe(false)
+    sync.nudge()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect([paired, asked, held.has('orden:mirrors')]).toEqual([[], [], false])
+    signIn('session', 1)
+    sync.start()
+    await vi.waitFor(() => expect(paired).toEqual(['session']))
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(paired).toEqual(['session'])
+  })
+})
 describe('a pass asked for while the second sync engine is still loading', () => {
   test('waits for that engine instead of pairing and syncing as the first one', async () => {
     signIn('session', 2)
     sync.start()
-    expect(sync.version).toBe(2)
     expect(await sync.pass()).toBe(false)
     expect(paired).toEqual([])
     expect(asked).toEqual([])
@@ -51,11 +66,10 @@ describe('a pass asked for while the second sync engine is still loading', () =>
   test('runs as the first engine again once an account on it signs in after one on the second', async () => {
     signIn('session', 2)
     sync.start()
-    expect(sync.version).toBe(2)
     sync.stop()
     signIn('other', 1)
     sync.start()
     await vi.waitFor(() => expect(paired).toEqual(['other']))
-    expect(sync.version).toBe(1)
+    expect(sync.engine).toBeNull()
   })
 })

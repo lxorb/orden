@@ -52,7 +52,7 @@ describe('the first sync engine', () => {
     held.set('orden:mirrors', JSON.stringify(mirrorOf({})))
     sync.start()
     const sent = 'PATCH /v1/spaces/s1 {"name":"Plans"}'
-    await sync.renamed('/spaces/Work', '/spaces/Plans', 'Plans')
+    await sync.first?.renamed('/spaces/Work', '/spaces/Plans', 'Plans')
     expect(asked).toEqual([sent])
     expect(sync.remoteIdFor('/spaces/Plans')).toBe('s1')
     reachable = true
@@ -69,10 +69,10 @@ describe('the first sync engine', () => {
     const listed = (role: string, admin?: boolean) =>
       (account.spaces = [{ id: 's1', name: 'Work', role, ...(admin ? { admin } : {}) }] as never)
     listed('write')
-    await sync.renamed('/spaces/Work', '/spaces/Plans', 'Plans')
+    await sync.first?.renamed('/spaces/Work', '/spaces/Plans', 'Plans')
     expect(asked).toEqual([])
     listed('write', true)
-    await sync.renamed('/spaces/Plans', '/spaces/Ideas', 'Ideas')
+    await sync.first?.renamed('/spaces/Plans', '/spaces/Ideas', 'Ideas')
     expect(asked).toEqual(['PATCH /v1/spaces/s1 {"name":"Ideas"}'])
     account.spaces = []
     reachable = false

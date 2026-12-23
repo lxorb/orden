@@ -1,1 +1,2 @@
-export { type Status, sync } from './sync.svelte'
+export type { Status } from './status'
+export { sync } from './sync.svelte'

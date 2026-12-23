@@ -367,7 +367,7 @@
   $effect(() => rooms.rename(account.name ?? undefined, personFace()))
   $effect(() => {
     const open = account.syncable && startup.reached('rooms') ? workspace.openNotes : []
-    rooms.follow(inRooms(open, sync.version === 1 ? (path) => sync.tracked(path) : null))
+    rooms.follow(inRooms(open, sync.first ? (path) => sync.tracked(path) : null))
   })
   $effect(() => {
     rooms.repaint(theme.current)

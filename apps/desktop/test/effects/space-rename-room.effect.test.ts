@@ -79,12 +79,15 @@ async function begun(at: string) {
       },
     }),
   )
+  account.user = { id: 'u1', email: 'one@example.com', name: 'One' }
   sync.start()
 }
 afterEach(() => {
   stop?.()
   stop = undefined
+  sync.stop()
   account.token = null
+  account.user = null
 })
 test('the note is the account’s note at every moment of a space rename', async () => {
   await begun(OLD)
