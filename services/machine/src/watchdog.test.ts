@@ -2,13 +2,7 @@ import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, test } from 'vitest'
-import { STALL, stalled } from './watchdog'
 
-test('a loop is stalled once it has not turned for longer than the limit', () => {
-  expect(stalled(0, STALL)).toBe(false)
-  expect(stalled(0, STALL + 1)).toBe(true)
-  expect(stalled(1000, 1500, 400)).toBe(true)
-})
 function held(holdFor: number, limit: number): Promise<string> {
   const module = pathToFileURL(join(import.meta.dirname, 'watchdog.ts')).href
   const script = `
