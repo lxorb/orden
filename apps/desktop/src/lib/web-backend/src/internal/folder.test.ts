@@ -376,14 +376,21 @@ describe('a folder Orden keeps', () => {
       expect(listed).toHaveBeenCalledWith(['Goals.md', 'Plan.md'])
     })
   })
-  test('a window that takes its turn before word of the last change reaches it reads that change first', async () => {
+  test('a window that takes its turn before word of the last change reaches it reads and tells that change first', async () => {
     const bytes = new MemoryBytes()
     const windows = sharedWindows(true)
     const one = await opened(bytes, windows.world())
     const two = await opened(bytes, windows.world())
+    const heard: string[] = []
+    two.heard((changes) => heard.push(...changes.map((change) => change.path)))
     await one.write('Plan.md', 'from one')
+    const land = bytes.writeSlot.bind(bytes)
+    bytes.writeSlot = async (...slot) => {
+      await windows.settled()
+      return land(...slot)
+    }
     await two.write('Goals.md', 'from two')
-    await windows.settled()
+    expect(heard).toEqual(['Plan.md', 'Goals.md'])
     const after = await opened(bytes)
     expect(after.atNow('Plan.md')).not.toBeNull()
     expect(after.atNow('Goals.md')).not.toBeNull()
