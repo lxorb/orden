@@ -6,9 +6,9 @@ import { openItem, openVault, openVersion, sealedRevOf, sealItem, sealVersion, u
 import type { Envelope, Folder, Item, Vault, VaultMeta } from '@orden/pass/types'
 import { log } from '../../platform/src/api'
 import { attachmentsUnder } from './item-keys'
-import type { Change, ItemRef, ItemRow, VaultRow, VersionRow } from './local'
+import { refOf, type Change, type ItemRef, type ItemRow, type VaultRow, type VersionRow } from './local'
 import { same } from './merge'
-import { mayEdit } from './share-rules'
+import { isOwn, mayEdit } from './share-rules'
 import { NOT_YOUR_ROLE } from './sync'
 import { replacedMeta, replacedOf, type DeviceRows, type ItemBase } from './synced'
 
@@ -25,6 +25,7 @@ export interface HeldItem {
 export interface Held {
   opened: Opened
   vaults: ReadonlyMap<string, HeldVault>
+  places: ReadonlyMap<string, HeldItem>
   items: ReadonlyMap<string, HeldItem>
 }
 export type Rows = Pick<Change, 'vaults' | 'items'>
@@ -41,7 +42,7 @@ export function newId(): string {
   return globalThis.crypto.randomUUID()
 }
 export function nothingHeld(opened: Opened): Held {
-  return { opened, vaults: new Map(), items: new Map() }
+  return { opened, vaults: new Map(), places: new Map(), items: new Map() }
 }
 function vaultOf(row: VaultRow, meta: VaultMeta): Vault {
   return {
@@ -194,13 +195,23 @@ async function vaultHeld({ opened, vaults }: Held, row: VaultRow): Promise<HeldV
     return null
   }
 }
-async function itemHeld({ vaults, items }: Held, row: ItemRow): Promise<HeldItem | null> {
+async function itemHeld({ vaults, places }: Held, row: ItemRow): Promise<HeldItem | null> {
   const vault = vaults.get(row.vault)
-  const box = items.get(row.id)
+  const box = places.get(refOf(row))
   if (row.deleted || !vault) return null
   if (box && sameItem(box.row, row)) return box
   const opened = await openedRow(vault.key, row)
   return opened && { key: opened.itemKey, row, item: itemOf(row, opened.envelope) }
+}
+function shownOf(vaults: Held['vaults'], places: Held['places']): Held['items'] {
+  const items = new Map<string, HeldItem>()
+  const own = (box: HeldItem) => isOwn(vaults.get(box.row.vault)?.vault)
+  for (const box of places.values()) {
+    const other = items.get(box.row.id)
+    const isFirst = !other || (own(box) === own(other) ? box.row.vault < other.row.vault : own(box))
+    if (isFirst) items.set(box.row.id, box)
+  }
+  return items
 }
 export async function heldWith(was: Held, rows: Rows): Promise<Held> {
   const vaults = new Map(was.vaults)
@@ -209,21 +220,23 @@ export async function heldWith(was: Held, rows: Rows): Promise<Held> {
     if (box) vaults.set(row.id, box)
     else vaults.delete(row.id)
   }
-  const items = new Map([...was.items].filter(([, one]) => vaults.has(one.row.vault)))
-  const now = { opened: was.opened, vaults, items }
+  const places = new Map([...was.places].filter(([, one]) => vaults.has(one.row.vault)))
+  const now = { ...was, vaults, places }
   const opened = await Promise.all((rows.items ?? []).map(async (row) => ({ row, box: await itemHeld(now, row) })))
-  for (const { row, box } of opened) if (box) items.set(row.id, box)
-  for (const { row, box } of opened) if (!box && items.get(row.id)?.row.vault === row.vault) items.delete(row.id)
-  return now
+  for (const { row, box } of opened) {
+    if (box) places.set(refOf(row), box)
+    else places.delete(refOf(row))
+  }
+  return { ...now, items: shownOf(vaults, places) }
 }
 export async function rowsOn(rows: DeviceRows): Promise<Required<Rows>> {
   return { vaults: await rows.vaults(), items: await rows.items() }
 }
 function isAllHeld(held: Held, rows: Required<Rows>): boolean {
-  const { vaults, items } = held
+  const { vaults, places } = held
   return (
     rows.vaults.every((row) => row.deleted || vaults.has(row.id)) &&
-    rows.items.every((row) => row.deleted || items.get(row.id)?.row.vault === row.vault)
+    rows.items.every((row) => row.deleted || places.has(refOf(row)))
   )
 }
 export async function openedAll(rows: DeviceRows, opened: Opened): Promise<Held> {

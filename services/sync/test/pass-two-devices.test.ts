@@ -39,7 +39,7 @@ interface Device {
 type Opened = object
 interface Kit {
   TestDevice: new (kdf: typeof FAST) => Device
-  PassApi: new (call: unknown, from?: () => string | null) => unknown
+  PassApi: new (call: unknown, from?: () => string | null) => { putItem(...sent: unknown[]): Promise<unknown> }
   fetchCall(fetcher: (request: Request) => Promise<Response>, base: string, token: string): unknown
   syncOnce(world: unknown): Promise<string>
   adoptedChange(rows: Rows, held: unknown, account: object, opened: unknown, name: string): Promise<unknown>
@@ -101,6 +101,16 @@ function login(title: string, more: Partial<Login> = {}): Login {
   return { ...blank('login'), title, ...more }
 }
 const content = (device: Device, id: string) => device.item(id).content as Login
+const written = (one: Envelope, more: Partial<Login>): Envelope => ({
+  ...one,
+  content: { ...one.content, ...more } as Login,
+  modified: Date.now(),
+})
+const placesOf = (id: string) =>
+  env.db
+    .prepare('select vault_id from pass_items where id = ? and deleted_at is null')
+    .all(id)
+    .map((one) => (one as { vault_id: string }).vault_id)
 async function keysOf(device: Device, password = PASSWORD): Promise<{ row: KeyringRow; opened: Opened }> {
   const row = device.rows.keyringRow
   if (!row) throw new Error('no keyring')
@@ -251,6 +261,81 @@ describe('Pass on two devices of one account', () => {
     expect(b.item(id).vault).toBe(work)
     expect(b.vaultNamed('Work').id).toBe(work)
     expect(b.items).toHaveLength(1)
+  })
+  test('leaves an item in one place when one device moves it and the other edits it (lxorb/orden-issues#2689)', async () => {
+    const { a, b, id } = await twoDevices()
+    const home = a.vaultNamed('Personal').id
+    const work = await a.makeVault('Work')
+    await synced(a)
+    await synced(b)
+    const moved = async (first: Device, second: Device, to: string, password: string) => {
+      await (first === a ? a.move(id, to) : b.change(id, (one) => written(one, { password })))
+      await (first === a ? b.change(id, (one) => written(one, { password })) : a.move(id, to))
+      expect(await synced(first)).toBe('synced')
+      expect(await synced(second)).toBe('synced')
+      expect(await synced(first)).toBe('synced')
+      expect([a, b].map((one) => one.items)).toMatchObject(Array(2).fill([{ vault: to, content: { password } }]))
+      expect(placesOf(id)).toEqual([to])
+    }
+    await moved(a, b, work, 'after the move')
+    await moved(b, a, home, 'before the move')
+  })
+  test('meets an edit made while the item left its vault, although the exchange broke off (lxorb/orden-issues#2689)', async () => {
+    const { a, b, id } = await twoDevices()
+    const home = a.vaultNamed('Personal').id
+    let work = home
+    while (work >= home) work = await a.makeVault('Work')
+    const third = await a.makeVault('Third')
+    await synced(a)
+    await synced(b)
+    await b.move(id, work)
+    await synced(b)
+    await a.change(id, (one) => written(one, { password: 'two' }))
+    let writes = -Infinity
+    const api = new k.PassApi(
+      k.fetchCall(
+        (request) => {
+          if (request.url.includes('/changes')) writes = 0
+          return worker(request)
+        },
+        'https://orden.so',
+        token,
+      ),
+    )
+    const world = a.world(api, account, EMAIL) as { exclusive(run: unknown): Promise<unknown> }
+    const exclusive = (run: unknown) => (++writes === 2 ? Promise.reject(new Error('cut')) : world.exclusive(run))
+    await expect(k.syncOnce({ ...world, exclusive })).rejects.toThrow('cut')
+    await a.move(id, third)
+    expect(await synced(a)).toBe('synced')
+    expect(await synced(b)).toBe('synced')
+    expect(placesOf(id)).toHaveLength(1)
+    expect([a, b].map((one) => content(one, id).password)).toEqual(['two', 'two'])
+  })
+  async function twoPlaces(attachments: Envelope['attachments']): Promise<{ a: Device; b: Device; id: string }> {
+    const { a, b, id } = await twoDevices()
+    await a.change(id, (one) => ({ ...one, attachments }))
+    await synced(a)
+    await synced(b)
+    const work = await a.makeVault('Work')
+    await b.change(id, (one) => written(one, { password: 'hidden' }))
+    const { key, body } = b.pending()[0] as { key: string; body: string }
+    await a.move(id, work)
+    await synced(a)
+    const sent = { rev: 3, key, body, keyVersion: 1 }
+    await new k.PassApi(k.fetchCall(worker, 'https://orden.so', token)).putItem(a.vaultNamed('Personal').id, id, sent)
+    expect(placesOf(id)).toHaveLength(2)
+    expect(await synced(a)).toBe('synced')
+    expect(await synced(b)).toBe('synced')
+    return { a, b, id }
+  }
+  test('makes one of an item the account has in two vaults, with the last edit (lxorb/orden-issues#2689)', async () => {
+    const { a, b, id } = await twoPlaces([])
+    expect(placesOf(id)).toEqual([a.item(id).vault])
+    expect([a, b].map((one) => content(one, id).password)).toEqual(['hidden', 'hidden'])
+  })
+  test('deletes neither place of an item with files, whose files are in one of them (lxorb/orden-issues#2689)', async () => {
+    const { id } = await twoPlaces([{ id: 'f', name: 'scan.pdf', type: '', size: 1, key: '' }])
+    expect(placesOf(id)).toHaveLength(2)
   })
   test('takes what arrived while locked when it next opens, and keeps what it replaced', async () => {
     const { a, b, id } = await twoDevices()
