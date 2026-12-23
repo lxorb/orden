@@ -1,12 +1,13 @@
 import type { Changes, ItemRow as WireItem } from '@orden/pass/wire'
 import { inTurn } from '../../platform/src/api'
+import { waitingFiles } from './file-queue'
 import type { SyncWorld } from './sync-world'
 import { appliedChanges, type Pulled } from './pull'
 import { pushed } from './push'
 import { NoPass } from './sync'
 import { cursorOf } from './synced'
 
-export type Outcome = 'synced' | 'old-server' | 'conflict' | 'other-account'
+export type Outcome = 'synced' | 'unsent' | 'old-server' | 'conflict' | 'other-account'
 const ROUNDS = 3
 const PATIENCE = 60 * 60_000
 async function insideNew(world: SyncWorld, changes: Changes): Promise<WireItem[]> {
@@ -29,6 +30,10 @@ async function pulledAll(world: SyncWorld, from: number): Promise<Pulled> {
     if (!changes.more) return 'pulled'
   }
 }
+async function isAllSent({ rows }: SyncWorld): Promise<boolean> {
+  const own = [await rows.keyring(), ...(await rows.vaults()), ...(await rows.items())]
+  return !own.some((one) => one?.pending) && !(await waitingFiles(rows)).length
+}
 async function exchanged(world: SyncWorld): Promise<Outcome> {
   const cursor = await cursorOf(world.rows)
   if (cursor && cursor.account !== world.account) return 'other-account'
@@ -38,9 +43,9 @@ async function exchanged(world: SyncWorld): Promise<Outcome> {
     const seq = (await cursorOf(world.rows))?.seq ?? 0
     const took = await pulledAll(world, seq)
     if (took === 'conflict') return 'conflict'
-    if (sent !== 'again') return 'synced'
+    if (sent !== 'again') break
   }
-  return 'synced'
+  return (await isAllSent(world)) ? 'synced' : 'unsent'
 }
 export async function syncOnce(world: SyncWorld): Promise<Outcome> {
   try {

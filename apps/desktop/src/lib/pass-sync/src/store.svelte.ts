@@ -33,7 +33,7 @@ import type { Picked } from './attachments'
 import { copySecret } from './clipboard'
 import type { FileApi } from './file-api'
 import { deviceRows } from './device-rows'
-import { forgottenAttachment, forgottenItemFiles } from './file-queue'
+import { forgottenAttachment, forgottenItemFiles, refusedUploads } from './file-queue'
 import type { Change, DeviceRow, Done, KeyringRow, Meta, VaultRow } from './local'
 import {
   clearPinTries,
@@ -408,6 +408,9 @@ export class PassStore {
     const attachment = item.attachments.find((one) => one.id === file)
     if (!attachment) throw new Error('pass: no such file')
     return await (await files()).openedAttachment(key, item, attachment, this.fileSource)
+  }
+  refusedFiles(id: string): Promise<ReadonlyMap<string, string>> {
+    return refusedUploads(deviceRows, id)
   }
   createVault(meta: Partial<VaultMeta>): Promise<Vault> {
     return this.serial(async (held) => {

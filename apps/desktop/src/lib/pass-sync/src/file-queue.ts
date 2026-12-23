@@ -5,6 +5,7 @@ export interface FileWaiting {
   file: string
   parts: number
   gone: string | null
+  refused?: string
 }
 export interface QueueRows {
   read(key: string): Promise<unknown>
@@ -12,16 +13,20 @@ export interface QueueRows {
 const WAITING = 'files-waiting'
 function waitingIn(value: unknown): FileWaiting | null {
   if (typeof value !== 'object' || value === null) return null
-  const { item, file, parts, gone } = value as Record<string, unknown>
+  const { item, file, parts, gone, refused } = value as Record<string, unknown>
   if (typeof item !== 'string' || typeof file !== 'string') return null
   if (typeof parts !== 'number' || !Number.isInteger(parts) || parts < 1) return null
   if (gone !== null && typeof gone !== 'string') return null
-  return { item, file, parts, gone }
+  return { item, file, parts, gone, ...(typeof refused === 'string' ? { refused } : {}) }
 }
 const same = (a: FileWaiting, b: FileWaiting) => a.item === b.item && a.file === b.file && a.gone === b.gone
 export async function waitingFiles(rows: QueueRows): Promise<FileWaiting[]> {
   const kept = await rows.read(WAITING)
   return Array.isArray(kept) ? kept.flatMap((one) => waitingIn(one) ?? []) : []
+}
+export async function refusedUploads(rows: QueueRows, item: string): Promise<ReadonlyMap<string, string>> {
+  const waiting = await waitingFiles(rows)
+  return new Map(waiting.flatMap((one) => (one.item === item && one.refused ? [[one.file, one.refused] as const] : [])))
 }
 async function changed(rows: QueueRows, next: (all: FileWaiting[]) => FileWaiting[]): Promise<Meta> {
   const after = next(await waitingFiles(rows))
@@ -32,6 +37,9 @@ export function queuedUpload(rows: QueueRows, item: string, file: string, parts:
 }
 export function settledWaiting(rows: QueueRows, done: FileWaiting): Promise<Meta> {
   return changed(rows, (all) => all.filter((one) => !same(one, done)))
+}
+export function refusedWaiting(rows: QueueRows, one: FileWaiting, refused: string): Promise<Meta> {
+  return changed(rows, (all) => all.map((it) => (same(it, one) ? { ...it, refused } : it)))
 }
 export async function forgottenAttachment(
   rows: QueueRows,

@@ -115,7 +115,7 @@ async function itemGivenBack(world: SyncWorld, sent: ItemRow): Promise<Sent> {
     const mine = await openedRow(box.key, now)
     const kept = theirs && (await openedRow(box.key, theirs))
     const lost = mine && !(kept && sameContent(mine.envelope.content, kept.envelope.content))
-    const { dropFiles, meta } = await forgottenItemFiles(world.rows, theirs ? [] : [sent.id])
+    const { dropFiles, meta } = await forgottenItemFiles(world.rows, [sent.id])
     return {
       change: {
         items: [{ ...(theirs ?? { ...tombstoneOf(now, Date.now()), rev: now.rev }), pending: false }],

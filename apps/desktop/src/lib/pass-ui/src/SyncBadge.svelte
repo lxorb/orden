@@ -11,6 +11,7 @@
   const ICONS = {
     syncing: RefreshCw,
     synced: Cloud,
+    unsent: TriangleAlert,
     off: Cloud,
     offline: CloudOff,
     'old-server': TriangleAlert,

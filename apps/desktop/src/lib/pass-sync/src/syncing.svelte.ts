@@ -6,13 +6,13 @@ import { everyInFront, sentQuiet, roomDelay, log } from '../../platform/src/api'
 import { passOn } from '../../gates/src/api'
 import { hub } from '../../sync-client/src/api'
 import { deviceRows } from './device-rows'
-import { syncOnce } from './exchange'
+import { type Outcome, syncOnce } from './exchange'
 import { pass } from './store.svelte'
 import { PassApi, type PassCall } from './sync'
 import type { SyncWorld } from './sync-world'
 import { invitesOf } from './synced'
 
-export type PassSyncState = 'off' | 'syncing' | 'synced' | 'offline' | 'old-server' | 'conflict' | 'other-account'
+export type PassSyncState = 'off' | 'syncing' | 'offline' | Outcome
 const SETTLE = 800
 const EVERY = 5 * 60_000
 function callWith(token: SignIn): PassCall {

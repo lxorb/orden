@@ -190,6 +190,16 @@ describe('a file attached on one device', () => {
     expect(objects()).toEqual([])
     expect(await k.waitingFiles(a.rows)).toEqual([])
   })
+  test('that the account does not take is never called synced', async () => {
+    const a = new k.TestDevice(FAST)
+    const kept = new Kept()
+    const id = await a.create(await a.setup(PASSWORD), { ...blank('note'), title: 'Deed' })
+    const attachment = await attached(a, kept, id, new Uint8Array([1, 2, 3]))
+    kept.parts.length = 0
+    expect(await synced(a, kept)).toBe('unsent')
+    expect(await synced(a, kept)).toBe('unsent')
+    expect(await k.waitingFiles(a.rows)).toMatchObject([{ file: attachment.id, refused: 'not a file' }])
+  })
   test('goes with its item', async () => {
     const a = new k.TestDevice(FAST)
     const kept = new Kept()

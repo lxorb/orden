@@ -56,10 +56,13 @@ describe('an attachment the account will not take now', () => {
     expect(sent).toEqual(['b'])
     expect(await waitingFiles(rows)).toEqual([waiting('a')])
   })
-  test('that is refused for good is let go', async () => {
-    const { world, rows } = worldWith([waiting('a')], () => Promise.reject(new FileRefused(413, 'too big', true)))
-    await expect(pushedFiles(world)).resolves.toBe('sent')
-    expect(await waitingFiles(rows)).toEqual([])
+  test('that is refused for good stays with the reason and is not sent again', async () => {
+    const put = vi.fn(() => Promise.reject(new FileRefused(413, 'too big', true)))
+    const { world, rows } = worldWith([waiting('a')], put)
+    await pushedFiles(world)
+    await pushedFiles(world)
+    expect(put).toHaveBeenCalledOnce()
+    expect(await waitingFiles(rows)).toEqual([{ ...waiting('a'), refused: 'too big' }])
   })
   test.each([403, 413])('that something in the way answers %i for stays queued', async (status) => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('<html>blocked</html>', { status })))
@@ -67,15 +70,6 @@ describe('an attachment the account will not take now', () => {
     const { world, rows } = worldWith([waiting('a')], (...args) => real.put(...args))
     await expect(pushedFiles(world)).resolves.toBe('stuck')
     expect(await waitingFiles(rows)).toEqual([waiting('a')])
-  })
-  test('that the account refuses for good through the network is let go', async () => {
-    vi.stubGlobal('fetch', () =>
-      Promise.resolve(Response.json({ error: 'your role in this vault does not allow that' }, { status: 403 })),
-    )
-    const real = fileApi('https://orden.so', ME)
-    const { world, rows } = worldWith([waiting('a')], (...args) => real.put(...args))
-    await expect(pushedFiles(world)).resolves.toBe('sent')
-    expect(await waitingFiles(rows)).toEqual([])
   })
   test('for a fault of this device still stops the sync', async () => {
     const { world } = worldWith([waiting('a')], () => Promise.reject(new RangeError('broken')))

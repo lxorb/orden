@@ -86,6 +86,7 @@ export const syncWord = wordOf<PassSyncState, string | null>({
   off: null,
   syncing: 'Syncing…',
   synced: 'Synced',
+  unsent: 'Not uploaded yet',
   offline: 'Offline',
   'old-server': 'This account’s server does not have Pass yet',
   conflict: 'This account already has a Pass',
