@@ -134,7 +134,7 @@
   "scripts/overview-drive.py": 40,
   "scripts/overview-perf-drive.py": 37,
   "scripts/page-drive.py": 25,
-  "scripts/page-end-drive.py": 21,
+  "scripts/page-end-drive.py": 1,
   "scripts/pages-scroll-drive.py": 6,
   "scripts/pages-steady-drive.py": 12,
   "scripts/pages-words-drive.py": 22,

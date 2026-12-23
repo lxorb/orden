@@ -317,7 +317,6 @@
   "scripts/new-tabs-probe.py": 2,
   "scripts/overview-drive.py": 4,
   "scripts/overview-perf-drive.py": 3,
-  "scripts/page-end-drive.py": 2,
   "scripts/pages-scroll-drive.py": 2,
   "scripts/parity-keys-drive.py": 9,
   "scripts/parity-look-drive.py": 7,
