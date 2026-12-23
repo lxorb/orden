@@ -12,7 +12,7 @@
   $effect(() => layer(focused && (dialog ?? permission) !== null, refuse, undefined, null))
   function refuse() {
     if (dialog) asked.answerDialog(dialog, false)
-    else if (permission) asked.answerPermission(permission, false)
+    else if (permission) asked.answerPermission(permission, false, false)
   }
   let typed = $derived(dialog?.default ?? '')
   let user = $derived(dialog?.default ?? '')
