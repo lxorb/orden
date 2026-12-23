@@ -1,6 +1,6 @@
 import { baseUnder } from '@orden/bases'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
-import { encodeTarget, findLinks, foldName, type FoundLink, isWebTarget } from '@orden/markdown/links'
+import { encodeTarget, findLinks, foldName, type FoundLink } from '@orden/markdown/links'
 import { linkTo } from '../../link-format/src/api'
 import { folderOf, isMarkdownPath, relativePath } from '../../platform/src/api'
 import { decoded } from './words'
@@ -161,169 +161,11 @@ export function canvasFollowed(bytes: Uint8Array, moved: ReadonlyMap<string, str
   )
   return followed === text ? bytes : new TextEncoder().encode(followed)
 }
-export function linksFollowed(
-  text: string,
-  was: string,
-  moved: ReadonlyMap<string, string>,
-  paths: readonly string[],
-  under = '',
-  space: ReadonlyMap<string, string[]> = new Map(),
-): string {
-  const here = folderOf(was)
-  const movedFolded = new Map([...moved].map(([from, to]) => [foldName(from), to] as const))
-  const called = calledBy(paths)
-  const known = new Set(paths.map(foldName))
-  const movedTo = (path: string) => moved.get(path) ?? movedFolded.get(foldName(path))
-  const landed = (path: string) => `${under ? `${under}/` : ''}${movedTo(path) ?? path}`
-  let notesCalled: ReadonlyMap<string, string[]> | null = null
-  const alongFolder = (said: string) => {
-    notesCalled ??= calledBy(paths.filter(namesNote))
-    return nearest(joined(here, said), was, notesCalled)
-  }
-  const byName = (said: string): string | null => {
-    const meant = alongFolder(said) ?? nearest(said, was, called)
-    if (meant === undefined) return null
-    const landing = landed(meant)
-    const from = landed(was)
-    const held = (path: string) => path !== landing && holds(path, space)
-    const along = fitting(joined(folderOf(from), said), space)
-    const reachedAlong = namesNote(landing) && along.includes(landing)
-    const taken =
-      movedTo(meant) !== undefined ||
-      along.some((path) => path !== landing) ||
-      held(said) ||
-      (!reachedAlong && captured(said, landing, from, space))
-    return taken ? relativePath(folderOf(from), landing) : null
-  }
-  const follow = (path: string): string | null => {
-    const top = path.replace(/^\/+/, '')
-    const beside = joined(here, path)
-    const dotted = /^\.{1,2}(\/|$)/.test(path)
-    const fromTop = path.startsWith('/') || (!dotted && !known.has(foldName(beside)) && known.has(foldName(top)))
-    if (!fromTop) {
-      const now = movedTo(beside)
-      if (now !== undefined) return relativePath(here, now)
-      return dotted || known.has(foldName(beside)) ? null : byName(path)
-    }
-    if (!path.startsWith('/')) {
-      const landing = landed(top)
-      const from = folderOf(landed(was))
-      const near = joined(from, landing)
-      if (near !== landing && holds(near, space)) return relativePath(from, landing)
-    }
-    const now = movedTo(top) ?? (under && known.has(foldName(top)) ? top : undefined)
-    if (now === undefined) return null
-    if (path.startsWith('/') && !under) return relativePath(here, now)
-    return `${path.startsWith('/') ? '/' : ''}${under ? `${under}/` : ''}${now}`
-  }
-  const tables = tableRanges(text)
-  const properties = propertiesTo(text)
-  return linksWritten(text, (link, words, spot) => {
-    const whole = text.slice(link.from, link.to)
-    if (spot.defined) return definitionFollowed(text, link, properties, follow)
-    if (link.kind === 'markdown') {
-      const bang = link.embed ? '!' : ''
-      const label = text.slice(spot.labelFrom, spot.labelTo)
-      const inside = text.slice(spot.labelTo + 2, link.to - 1)
-      const kept = words === label ? whole : `${bang}[${words}](${inside})`
-      const { target, title } = splitTarget(inside)
-      if (!target || isAddress(target)) return kept
-      const { path: written, fragment } = splitFragment(target)
-      const now = follow(decoded(written))
-      if (now === null) return kept
-      const anchor = fragment === null ? '' : `#${fragment}`
-      return `${bang}[${words}](${encodeTarget(now)}${anchor}${title})`
-    }
-    const { target, shown } = wikilinkParts(whole)
-    const cell = shown !== undefined && target.endsWith('\\')
-    const named = cell ? target.slice(0, -1) : target
-    const { path, fragment } = splitFragment(named)
-    const said = path.trim()
-    const meant = nearest(said, was, called)
-    if (meant === undefined) return whole
-    const now = moved.get(meant)
-    const respelt = now === undefined ? said : respelled(said, meant, now)
-    if (respelt === null) return whole
-    const renamed = under && said.startsWith('/') ? `/${under}/${respelt.replace(/^\/+/, '')}` : respelt
-    const landing = landed(meant)
-    const top = isMarkdownPath(landing) ? withoutExtension(landing) : landing
-    const from = landed(was)
-    const reached = !captured(renamed, landing, from, space)
-      ? renamed
-      : captured(top, landing, from, space)
-        ? `/${top}`
-        : top
-    if (reached === said) return whole
-    const bang = link.embed ? '!' : ''
-    const anchor = fragment === null ? '' : `#${fragment}`
-    const pipe = inCode(tables, link.from) ? '\\|' : '|'
-    const shownWords = shown ?? (reached === renamed || bang || fragment !== null ? '' : `${pipe}${renamed}`)
-    return `${bang}[[${path.replace(said, () => reached)}${anchor}${cell ? '\\' : ''}${shownWords}]]`
-  })
-}
-export function calledBy(paths: readonly string[]): Map<string, string[]> {
-  const called = new Map<string, string[]>()
-  for (const path of paths) {
-    const name = path.split('/').pop() ?? path
-    const names = namesNote(path) ? [name, withoutExtension(name)] : [name]
-    for (const one of names) {
-      const key = foldName(one)
-      const gathered = called.get(key)
-      if (gathered) gathered.push(path)
-      else called.set(key, [path])
-    }
-  }
-  return called
-}
-function fitting(said: string, called: ReadonlyMap<string, string[]>): string[] {
-  const wanted = foldName(said.replace(/^\/+/, ''))
-  return (called.get(wanted.split('/').pop() ?? '') ?? []).filter((path) => {
-    const whole = foldName(path)
-    const bare = namesNote(path) ? foldName(withoutExtension(path)) : whole
-    return [whole, bare].some((one) => one === wanted || one.endsWith(`/${wanted}`))
-  })
-}
-function holds(path: string, space: ReadonlyMap<string, string[]>): boolean {
-  const wanted = foldName(path)
-  return fitting(path, space).some(
-    (one) => foldName(namesNote(one) ? withoutExtension(one) : one) === wanted || foldName(one) === wanted,
-  )
-}
-function captured(said: string, meant: string, from: string, space: ReadonlyMap<string, string[]>): boolean {
-  if (said.startsWith('/')) return false
-  const note = namesNote(meant)
-  const closer = closerTo(from, (path) => foldName(folderOf(path)))
-  return fitting(said, space).some((path) => namesNote(path) === note && closer(path, meant) < 0)
-}
-const namesNote = (path: string): boolean => isMarkdownPath(path) || isWebTarget(path)
-function nearest(said: string, from: string, called: ReadonlyMap<string, string[]>): string | undefined {
-  return fitting(said, called).sort(closerTo(from))[0]
-}
-function closerTo(from: string, folder = folderOf): (one: string, other: string) => number {
-  const here = folder(from)
+function closerTo(from: string): (one: string, other: string) => number {
+  const here = folderOf(from)
   const depth = (path: string) => path.split('/').length
-  const beside = (path: string) => (folder(path) === here ? 0 : 1)
+  const beside = (path: string) => (folderOf(path) === here ? 0 : 1)
   return (one, other) => beside(one) - beside(other) || depth(one) - depth(other) || (one < other ? -1 : 1)
-}
-function respelled(said: string, from: string, to: string): string | null {
-  const lead = /^\/*/.exec(said)?.[0] ?? ''
-  const parts = said.slice(lead.length).split('/')
-  const last = parts.pop() ?? said
-  const whole = from.split('/').pop() ?? from
-  const name = [whole, withoutExtension(whole)].find((one) => foldName(one) === foldName(last))
-  if (name === undefined) return null
-  const fresh = to.split('/').pop() ?? to
-  const after = name === whole ? fresh : withoutExtension(fresh)
-  const spelled = after.startsWith(name) ? last + after.slice(name.length) : after
-  const was = from.split('/').slice(0, -1)
-  const now = to.split('/').slice(0, -1)
-  const folders = parts.map((part, at) => {
-    const back = parts.length - at
-    const before = was[was.length - back]
-    const moved = now[now.length - back]
-    return moved === undefined || foldName(before ?? '') === foldName(moved) ? part : moved
-  })
-  return `${lead}${[...folders, spelled].join('/')}`
 }
 export function baseFollowed(bytes: Uint8Array, under: string, moved?: (path: string) => string): Uint8Array {
   let text: string
