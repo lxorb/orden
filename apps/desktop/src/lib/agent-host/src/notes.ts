@@ -8,7 +8,7 @@ import { bodyFor } from '@orden/markdown/note-name'
 import { notePath, joinPath, isMarkdownPath, isRecord, nameOf, shownName } from '../../platform/src/api'
 import { writeIfAbsent } from '../../file-writes/src/api'
 import { workspace } from '../../workspace/src/api'
-import { type NoteRead, SCRATCHPAD_TAB, startsBefore, taskIn } from '../../agent-docs/src/api'
+import { inTurn, type NoteRead, SCRATCHPAD_TAB, startsBefore, taskIn } from '../../agent-docs/src/api'
 import { SCRATCHPAD } from '../../scratchpad/src/api'
 import {
   asked,
@@ -321,7 +321,6 @@ export async function createNote(call: Call): Promise<AgentAnswer> {
   const answer = await made(place, relative, moved(said, carried), flag(call, 'open') ? call : null)
   return done({ ...answer, space: place.space.id, ...pictureNotes(carried) })
 }
-const making = new Map<string, Promise<unknown>>()
 export function madeOrChanged<Made, Changed>(
   place: Place,
   relative: string,
@@ -337,7 +336,7 @@ export function madeOrChanged<Made, Changed>(
   return startsBefore(
     deadline,
     late,
-    (go) => inTurnAt(path, go),
+    (go) => inTurn(path, go),
     async () => {
       const there = await taken(path)
       inTime()
@@ -350,16 +349,6 @@ export function madeOrChanged<Made, Changed>(
       })
     },
   )
-}
-function inTurnAt<T>(path: string, run: () => Promise<T>): Promise<T> {
-  const turn = (making.get(path) ?? Promise.resolve()).catch(() => undefined).then(run)
-  making.set(path, turn)
-  void turn
-    .catch(() => undefined)
-    .finally(() => {
-      if (making.get(path) === turn) making.delete(path)
-    })
-  return turn
 }
 export async function made(place: Place, relative: string, sent: string, open: Call | null) {
   const path = onDisk(place, relative)
