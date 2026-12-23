@@ -169,6 +169,7 @@
     motion.wake()
   }
   function press(event: PointerEvent) {
+    swallow = false
     if (locked || event.button > 0) return
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false }
   }

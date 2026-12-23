@@ -82,11 +82,15 @@
         })
     }
     choosing()
-    one.make(paneId)
+    const making = one.make(paneId)
     const gone = growing ? await growing : await leftBehind()
-    if (gone || !element?.isConnected) return
-    dial.aim = RESTING
-    launching = false
+    if (gone) return
+    try {
+      await making
+    } finally {
+      dial.aim = RESTING
+      launching = false
+    }
   }
   function overview() {
     if (!launching && !tabOverview.open) toggleTabOverview()

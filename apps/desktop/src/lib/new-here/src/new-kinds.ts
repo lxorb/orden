@@ -22,7 +22,7 @@ export interface NewKindRow {
   mark: FileMark
   icon?: IconNode
   letter: string
-  make: (paneId?: string) => void
+  make: (paneId?: string) => unknown
   others?: (paneId?: string) => Promise<MenuEntry[]>
   paintedApart?: boolean
   ready?: () => void
@@ -33,7 +33,7 @@ const making = () => {
 }
 function inPane(paneId: string | undefined, make: () => unknown) {
   if (paneId !== undefined) workspace.focusPane(paneId)
-  void make()
+  return make()
 }
 const opening =
   (open: () => unknown): NewKindRow['make'] =>
@@ -58,7 +58,7 @@ const ROWS: Record<KindName, Omit<NewKindRow, 'kind' | 'label'>> = {
     others: async (paneId) => (await making()?.shells((shell) => inPane(paneId, () => making()?.open(shell)))) ?? [],
     ready: () => void making()?.warm(),
   },
-  remote: { line: 'terminals', mark: 'remote', letter: 's', make: (paneId) => void making()?.pickHost(paneId) },
+  remote: { line: 'terminals', mark: 'remote', letter: 's', make: (paneId) => making()?.pickHost(paneId) },
   online: {
     line: 'terminals',
     mark: 'terminal',
