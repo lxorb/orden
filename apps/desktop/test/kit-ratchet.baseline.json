@@ -752,9 +752,6 @@
   "apps/desktop/src/lib/export/src/image.ts": {
     "icon": 1
   },
-  "apps/desktop/src/lib/export/src/pdf-preview.ts": {
-    "colour": 1
-  },
   "apps/desktop/src/lib/export/src/run.ts": {
     "colour": 2
   },
