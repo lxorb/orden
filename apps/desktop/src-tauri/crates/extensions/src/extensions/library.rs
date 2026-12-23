@@ -171,7 +171,7 @@ fn unpack_with(
         }
     };
     let target = home.join(&version);
-    if target.join("manifest.json").is_file() {
+    if manifest::fault(&target).is_none() {
         let _ = fs::remove_dir_all(&making);
     } else {
         let _ = fs::remove_dir_all(&target);
@@ -445,6 +445,21 @@ mod amo_tests {
         assert_eq!(crx::id_of_key(&checked.key), id);
         assert!(folder.join("popup.html").is_file());
         assert!(!folder.join("_metadata").exists());
+    }
+    #[test]
+    fn one_whose_files_are_incomplete_is_whole_again_once_it_is_installed_again() {
+        let root = tempfile::tempdir().expect("a folder");
+        let root = root.path();
+        let manifest =
+            br#"{"manifest_version": 3, "name": "x", "version": "1.0", "icons": {"16": "a.png"}}"#;
+        let (bytes, id) =
+            crx::tests::crx(&zip(&[("manifest.json", manifest.as_slice()), ("a.png", b"a")]));
+        let picture = folder_of(root, &id, "1.0").join("a.png");
+        for _ in 0..2 {
+            let checked = crx::checked(&bytes, &id, None).expect("checked");
+            assert_eq!(unpack_checked(root, &checked), Ok("1.0".to_owned()));
+            std::fs::remove_file(&picture).expect("a picture to lose");
+        }
     }
     #[test]
     fn a_store_file_in_an_old_format_is_refused_and_nothing_is_kept() {
