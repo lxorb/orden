@@ -307,7 +307,7 @@ export const routes = {
   warm: async (): Promise<void> => {
     await fetch(`${BASE}/health`, { method: 'GET', keepalive: true }).catch(() => undefined)
   },
-  askPiece: through(async (token, wav: Uint8Array<ArrayBuffer>, like = '') => {
+  askPiece: through(async (token, wav: Uint8Array<ArrayBuffer>, like?: string) => {
     const query = `?piece=1${like ? `&like=${encodeURIComponent(like.slice(0, 300))}` : ''}`
     const heard = await answered(`/v1/ask/heard${query}`, token, {
       method: 'POST',
