@@ -1,26 +1,21 @@
 <script lang="ts">
   import { type Base, BUTTON, type Button, readButtons, withButton } from '@orden/bases'
   import { commandRowsLoaded } from '@orden/contracts'
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { appCommands } from '../../commands/src/api'
   import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
-  import { bare, knownProperties } from './columns'
+  import { noteKeys } from './columns'
   import { renameColumns, showColumn } from './edit'
+  import { followedName } from './followed-name.svelte'
   import type { Kit } from './kit'
 
   const { kit, column }: { kit: Kit; column?: string | undefined } = $props()
   const live = $derived(kit.live)
-  let made = $state<string | undefined>(undefined)
-  const name = $derived(made ?? (column?.startsWith(BUTTON) ? column.slice(BUTTON.length) : ''))
+  const followed = untrack(() => followedName(kit, column?.slice(BUTTON.length)))
+  const name = $derived(followed.now ?? '')
   const button = $derived(live.base ? (readButtons(live.base).find((one) => one.name === name) ?? null) : null)
-  const keys = $derived(
-    live.base
-      ? knownProperties(live.base, 'notes', live.rows)
-          .filter((one) => one.startsWith('note.'))
-          .map(bare)
-      : [],
-  )
+  const keys = $derived(noteKeys(live.base, live.rows))
   let rowsIn = $state(false)
   onMount(() => void commandRowsLoaded().then(() => (rowsIn = true)))
   const commands = $derived(
@@ -32,15 +27,14 @@
   )
   const named = (base: Base, wanted: string) => readButtons(base).find((one) => one.name === wanted)
   function write(change: (now: Button) => Partial<Button>) {
-    const wanted = name
-    kit.change((base) => {
-      const now = named(base, wanted)
-      if (!now) return base
+    followed.write((base, _at, name = '') => {
+      const now = named(base, name)
+      if (!now) return null
       const next = { ...now, ...change(now) }
       for (const key of ['task', 'command', 'open'] as const) {
         if (next[key] === '') Reflect.deleteProperty(next, key)
       }
-      return withButton(base, wanted, next)
+      return { base: withButton(base, name, next), name }
     })
   }
   const setKey = (from: string, change: (value: string) => [string, string][]) =>
@@ -51,19 +45,22 @@
     }))
   function rename(words: string) {
     const next = words.trim()
-    if (!next || next === name || !live.base || named(live.base, next)) return
-    const old = name
+    if (!next || next === name) return
     const rows = live.rows
-    made = next
-    kit.change((base, at) => {
+    followed.write((base, at, old = '') => {
+      if (named(base, next)) return null
       const now = named(base, old) ?? { set: {}, kept: {} }
       const renamed = withButton(withButton(base, old, null), next, { ...now, name: next })
-      return showColumn(
-        renameColumns(renamed, (one) => (one === `${BUTTON}${old}` ? `${BUTTON}${next}` : one)),
-        at,
-        rows,
-        `${BUTTON}${next}`,
-      )
+      const [from, to] = [`${BUTTON}${old}`, `${BUTTON}${next}`]
+      return {
+        base: showColumn(
+          renameColumns(renamed, (one) => (one === from ? to : one)),
+          at,
+          rows,
+          to,
+        ),
+        name: next,
+      }
     })
   }
   const sets = $derived(Object.entries(button?.set ?? {}))
