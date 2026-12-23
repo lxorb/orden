@@ -634,6 +634,7 @@
         })),
       )
   }
+  $effect(() => said.say(workspace.saveTrouble ?? ''))
   $effect(() => {
     const status = sync.status
     if (status === 'syncing') said.say('Syncing')

@@ -1,4 +1,4 @@
-import { BUSY, type Saved, unawaited } from '@orden/contracts'
+import { type Saved, unawaited } from '@orden/contracts'
 import { flushTableEdits } from '@orden/editor'
 import { freePath } from '@orden/markdown/paths'
 import {
@@ -18,11 +18,8 @@ import {
 import { links } from '../../link-index/src/api'
 import { owes, surfacesToWords, writeOwed } from '../../parting/src/api'
 import { downFor, holdsWords, type NoteDoc, type Tab, isDraft, refusedSave, writer } from '../../documents/src/api'
-import type { Status } from '../../sync-store/src/api'
-import { AT_REST, next, type Said, type SaveEvent, type Step } from './owed-words'
+import { AT_REST, type Failed, next, type Said, type SaveEvent, type Step, untried } from './owed-words'
 
-const REFUSALS_TOLD = 3
-const BUSY_TOLD = 5
 const DEFERRED = { kind: 'deferred' } as const
 type Missed = Extract<Said, { kind: 'missed' }>
 type Told =
@@ -67,9 +64,9 @@ export class Saving {
         [...this.steps.values()].reduce((least, { failed }) => Math.min(least, failed?.times ?? least), Infinity),
       ),
   )
-  private lit: { error: string; was: Status } | null = null
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing renders from it
   private readonly steps = new Map<NoteDoc, Step<Write>>()
+  private failures = $state.raw<readonly (readonly [NoteDoc, Failed])[]>([])
   private holds: readonly Hold[] = []
   constructor(private readonly ws: Writes) {
     owes('last', () => this.ws.persist())
@@ -90,6 +87,7 @@ export class Saving {
     const now = next(this.steps.get(note) ?? AT_REST, event)
     if (now.owes === 'nothing' && !now.air.length && !now.placed) this.steps.delete(note)
     else this.steps.set(note, now)
+    this.failures = [...this.steps].flatMap(([one, { failed }]) => (failed ? [[one, failed] as const] : []))
   }
   private get owing(): NoteDoc[] {
     return [...this.steps].flatMap(([note, { owes }]) => (owes === 'write' ? note : []))
@@ -148,10 +146,8 @@ export class Saving {
   async settled(): Promise<void> {
     for (let round = 0; round < 4; round++) {
       await this.saveWaiting()
-      const untried = [...this.steps.values()].some(
-        ({ owes, air, failed }) => air.length || (owes === 'write' && !failed),
-      )
-      if (!untried && !this.holds.length) return
+      const more = [...this.steps.values()].some((step) => step.air.length || untried(step))
+      if (!more && !this.holds.length) return
       await Promise.all(this.holds.map((one) => one.done))
     }
   }
@@ -159,28 +155,15 @@ export class Saving {
     for (const note of this.owing.filter(under)) unawaited(this.write(note))
     await Promise.all(this.writes.filter((one) => under(one.note)).map((one) => one.done))
   }
-  private get failing(): string | null {
-    for (const [note, { failed }] of this.steps) {
-      if (!failed || failed.times < (String(failed.error) === BUSY ? BUSY_TOLD : REFUSALS_TOLD)) continue
-      return failed.error instanceof Error && failed.error.name === 'WillNotRead'
+  readonly trouble = $derived.by((): string | null => {
+    for (const [note, { told, error }] of this.failures) {
+      if (!told || note.path === null || !note.dirty) continue
+      return error instanceof Error && error.name === 'WillNotRead'
         ? `${note.shown} could not be written: its file can’t be read. It may be over 64 MB or not UTF-8 text.`
         : `${note.shown} could not be written.`
     }
     return null
-  }
-  private async light() {
-    if (this.failing === (this.lit?.error ?? null)) return
-    const { sync } = await import('../../sync-store/src/api')
-    const [error, lit] = [this.failing, this.lit]
-    if (lit && sync.status === 'error' && sync.lastError === lit.error) {
-      sync.status = lit.was
-      sync.lastError = null
-    }
-    this.lit = error === null ? null : { error, was: sync.status === 'error' ? 'off' : sync.status }
-    if (error === null) return
-    sync.status = 'error'
-    sync.lastError = error
-  }
+  })
   private async record(note: NoteDoc, run: (write: Write) => Promise<Told>): Promise<Told | Missed> {
     let landed: () => void = () => undefined
     const write: Write = { note, to: null, late: false, done: new Promise<void>((go) => (landed = go)) }
@@ -190,8 +173,7 @@ export class Saving {
     this.step(note, { kind: 'back', write, said, dirty: note.path !== null && note.dirty })
     landed()
     const left = this.steps.get(note)
-    if (left?.owes === 'write') (left.failed ? this.retry : this.soon)()
-    void this.light()
+    if (left?.owes === 'write') (untried(left) ? this.soon : this.retry)()
     if (said.kind === 'written') {
       await this.wrote(note, said.at, said.words, made).catch((error: unknown) => {
         log('error', `save: after ${said.at} was written - ${String(error)}`)

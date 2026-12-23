@@ -373,14 +373,13 @@ describe('a disk that answers after 40 seconds', () => {
   test.each(['write_note', 'look_note'])(
     'to %s gets the words of an open note and is then left alone',
     async (command) => {
-      const { sync } = await import('../../sync-store/src/api')
       const note = await opened('a\n')
       slow(command)
       await after(300_000, () => {
         note.replace('a b\n')
         return workspace.saveNow(note, PATH)
       })
-      expect([d.files.get(PATH), note.dirty, sync.lastError]).toEqual(['a b\n', false, null])
+      expect([d.files.get(PATH), note.dirty, workspace.saveTrouble]).toEqual(['a b\n', false, null])
       const asked = d.sent.length
       await after(300_000, () => Promise.resolve())
       expect(d.sent).toHaveLength(asked)

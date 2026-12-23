@@ -8,28 +8,29 @@
   const root = $derived(workspace.activeSpace?.root ?? null)
   const paired = $derived(root !== null && (account.signedIn ? sync.remoteIdFor(root) !== null : leftBy(root) !== null))
   const why = $derived.by(() => {
+    if (workspace.saveTrouble !== null) return workspace.saveTrouble
     if (!paired || account.unreached) return null
     if (!account.signedIn) return 'Not syncing. This is what this device last saw.'
     if (sync.status === 'error') return `Not syncing: ${sync.lastError ?? 'sync stopped'}.`
     if (sync.status === 'off') return 'Not syncing. Sync is off on this device.'
     return null
   })
-  let said = $state<string | null>(null)
+  const stands = $derived(why !== null)
+  let settled = $state(false)
   $effect(() => {
-    const now = why
-    if (now === null) {
-      said = null
-      return
+    if (!stands) return
+    const timer = setTimeout(() => (settled = true), SETTLES)
+    return () => {
+      clearTimeout(timer)
+      settled = false
     }
-    const timer = setTimeout(() => (said = now), SETTLES)
-    return () => clearTimeout(timer)
   })
 </script>
 
-{#if said}
+{#if settled && why !== null}
   <p class="notice" role="status">
-    <span>{said}</span>
-    {#if !account.signedIn}
+    <span>{why}</span>
+    {#if !account.signedIn && workspace.saveTrouble === null}
       <button class="orden-chip" onclick={() => (account.open = true)}>Sign in</button>
     {/if}
   </p>

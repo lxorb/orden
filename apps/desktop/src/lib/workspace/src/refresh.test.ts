@@ -1,7 +1,10 @@
 import { providePort, webPages } from '@orden/contracts'
 import { beforeEach, expect, test, vi } from 'vitest'
 
-const place = vi.hoisted(() => ({ active: null as { id: string; kind: string } | null }))
+const place = vi.hoisted(() => ({
+  active: null as { id: string; kind: string } | null,
+  saveTrouble: null as string | null,
+}))
 const steps = vi.hoisted(() => [] as string[])
 const syncing = vi.hoisted(() => ({ passes: 0, status: 'idle', lastError: null as string | null }))
 vi.mock('./workspace.svelte', () => ({ workspace: place }))
@@ -43,8 +46,12 @@ test('a note, or nothing in front, syncs now', async () => {
   expect(syncing.passes).toBe(2)
   expect(steps).toEqual([])
 })
-test('a pass that did not get through says so', async () => {
+test('a pass that did not get through, or a note that is not saved, says so', async () => {
   place.active = { id: 'n1', kind: 'note' }
   syncing.status = 'offline'
   await expect(refreshHere()).rejects.toThrow()
+  syncing.status = 'idle'
+  place.saveTrouble = 'Plan could not be written.'
+  await expect(refreshHere()).rejects.toThrow('Plan could not be written.')
+  place.saveTrouble = null
 })

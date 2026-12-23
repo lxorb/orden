@@ -73,11 +73,12 @@ export async function listCommands(): Promise<unknown> {
       })),
   }
 }
-export async function syncStatus(): Promise<unknown> {
+export async function syncStatus() {
   const { sync } = await import('../../sync-store/src/api')
+  const trouble = workspace.saveTrouble
   return {
-    status: sync.status,
-    lastError: sync.lastError,
+    status: trouble === null ? sync.status : 'error',
+    lastError: trouble ?? sync.lastError,
     lastSyncedAt: sync.lastSyncedAt,
   }
 }

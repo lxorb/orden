@@ -12,7 +12,7 @@ import { extensionOf, folderOf, insideSpace, isMarkdownPath, nameOf, nameToWrite
 import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Road, said, type Said, words, yes } from './args'
-import { publishStatus } from './answers'
+import { publishStatus, syncStatus } from './answers'
 import { ended } from './ended.svelte'
 import { keptFromAgents } from './front'
 import { movedIn, movedPath, withExtension } from './moving'
@@ -231,7 +231,8 @@ export async function setProperty(args: Said): Promise<unknown> {
 export async function syncNow(): Promise<unknown> {
   const { sync } = await import('../../sync-store/src/api')
   const moved = await sync.pass()
-  return { moved, status: sync.status, lastError: sync.lastError }
+  const { status, lastError } = await syncStatus()
+  return { moved, status, lastError }
 }
 export async function publishNow(args: Said): Promise<unknown> {
   const status = await publishStatus(args)

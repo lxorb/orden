@@ -2632,6 +2632,9 @@ class Workspace {
   get writing(): boolean {
     return this.saving.writing
   }
+  get saveTrouble(): string | null {
+    return this.saving.trouble
+  }
   close(id: string, reopenable = true, batch?: number) {
     this.closeEach([id], reopenable, batch)
   }

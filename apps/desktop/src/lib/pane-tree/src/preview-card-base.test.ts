@@ -46,7 +46,6 @@ Range.prototype.getBoundingClientRect = () => new DOMRect()
 const { acrossStarting, workspace } = await import('../../workspace/src/api')
 const across = await (await acrossStarting()).startAcross()
 await firstStart(workspace)
-const { sync } = await import('../../sync-store/src/api')
 const { loadWritten, readSession } = await import('../../session/src/api')
 const { mountPreview } = await import('./preview-card')
 const ROOT = '/spaces/One'
@@ -152,12 +151,12 @@ describe('words typed in the card', () => {
     expect(workspace.documentAt(LINKED)?.latest).toBe('# b\nonly here')
     await vi.waitFor(async () => {
       await workspace.writesSettled()
-      expect([sync.status, sync.lastError]).toEqual(['error', 'b could not be written.'])
+      expect(workspace.saveTrouble).toBe('b could not be written.')
     })
     held.refuse = 0
     await workspace.writesSettled()
     expect(words()).toBe('# b\nonly here')
-    await vi.waitFor(() => expect(sync.lastError).toBeNull())
+    expect(workspace.saveTrouble).toBeNull()
     expect(workspace.documentAt(LINKED)).toBeNull()
   })
   test('are in the tab the note is opened in while they wait to be written', async () => {

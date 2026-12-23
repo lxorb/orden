@@ -30,10 +30,7 @@ vi.mock('../../platform/src/tauri', () => ({
   joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
 }))
 vi.mock('../../link-index/src/api', () => ({ links: { noteSaved: () => undefined } }))
-const light = { status: 'off', lastError: null as string | null }
-vi.mock('../../sync-store/src/api', () => ({
-  sync: Object.assign(light, { nudge: () => undefined, wrote: () => undefined }),
-}))
+vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined, wrote: () => undefined } }))
 const { IN_THE_AIR_AT_MOST, Saving } = await import('./saving.svelte')
 const { owes, settleUp } = await import('../../parting/src/api')
 const { TURN_HUNG_AFTER } = await import('../../platform/src/api')
@@ -152,8 +149,6 @@ beforeEach(() => {
   holding = null
   refusing.clear()
   refusal = 'the disk is full'
-  light.status = 'off'
-  light.lastError = null
   vi.useRealTimers()
 })
 afterEach(async () => {
@@ -169,7 +164,7 @@ interface World {
   readonly asked: boolean
 }
 const TOLD = (['written', 'placed', 'deferred', 'refused', 'gone'] as const).map((kind): Said => ({ kind }))
-const MISSED: Said = { kind: 'missed', error: null }
+const MISSED = ['the disk is full', BUSY].map((error): Said => ({ kind: 'missed', error }))
 function after({ step, dirty, allowed, asked }: World): World[] {
   const owed = { step: next(step, { kind: 'owed' }), asked: true }
   const worlds: World[] = [
@@ -182,7 +177,7 @@ function after({ step, dirty, allowed, asked }: World): World[] {
     worlds.push({ ...sent, dirty: true, allowed: true }, { ...sent, dirty, allowed })
   }
   for (const write of step.air) {
-    for (const said of (step.failed?.times ?? 0) < 2 ? [...TOLD, MISSED] : TOLD) {
+    for (const said of (step.failed?.times ?? 0) < 4 ? [...TOLD, ...MISSED] : TOLD) {
       const { kind } = said
       for (const left of kind === 'written' && dirty ? [true, false] : [dirty]) {
         const back = next(step, { kind: 'back', write, said, dirty: left })
@@ -192,7 +187,7 @@ function after({ step, dirty, allowed, asked }: World): World[] {
   }
   return worlds
 }
-test('in every order of typing, writes and answers, words no file has are owed, asked about or in the air, a write asked for is made, and a failure is remembered only as long as it is tried again', () => {
+test('in every order of typing, writes and answers, words no file has are owed, asked about or in the air, a write asked for is made, and a failure is remembered, and told once it was told, exactly as long as the words wait', () => {
   const seen = new Map<string, World>()
   const due: World[] = [{ step: AT_REST, dirty: false, allowed: true, asked: false }]
   for (let world = due.pop(); world; world = due.pop()) {
@@ -206,6 +201,15 @@ test('in every order of typing, writes and answers, words no file has are owed, 
   expect(worlds.filter((one) => one.dirty && one.allowed && !held(one))).toEqual([])
   expect(worlds.filter((one) => one.asked && one.step.owes !== 'write')).toEqual([])
   expect(worlds.filter((one) => one.step.failed && !held(one))).toEqual([])
+  const unsaved = [...MISSED, ...TOLD.filter(({ kind }) => kind !== 'written' && kind !== 'gone')]
+  const forgets = ({ step }: World) =>
+    step.air.some((write) =>
+      unsaved.some((said) => {
+        const { failed } = next(step, { kind: 'back', write, said, dirty: true })
+        return !failed || (step.failed?.told && !failed.told)
+      }),
+    )
+  expect(worlds.filter((one) => one.step.failed && forgets(one))).toEqual([])
   expect(worlds.length).toBeGreaterThan(100)
 })
 describe('what the pause after the typing writes', () => {
@@ -440,34 +444,49 @@ describe('a write the disk refuses', () => {
   test.each([
     ['at the third refusal', 'the disk is full', [400, 2000, 4000]],
     ['at the fifth where the space is only busy', BUSY, [400, 2000, 4000, 8000, 16_000]],
-  ])('told on the light %s, and the light goes back when the write lands', async (_, why, waits) => {
+  ])('told %s, until the write lands', async (_, why, waits) => {
     vi.useFakeTimers()
     const { note, saving } = open(A)
     refusing.set(A, waits.length)
     refusal = why
     note.replace('# a\n\nrefused')
     for (const wait of waits) {
-      expect(light.status).toBe('off')
+      expect(saving.trouble).toBeNull()
       await vi.advanceTimersByTimeAsync(wait)
     }
-    expect(light.status).toBe('error')
+    expect(saving.trouble).toBe('a could not be written.')
     await vi.advanceTimersByTimeAsync(60_000)
     await saving.settled()
     expect(written(A).at(-1)?.content).toBe('# a\n\nrefused')
-    expect(light.status).toBe('off')
-    expect(light.lastError).toBe(null)
+    expect(saving.trouble).toBeNull()
+  })
+  test('and one put off after that because its note moved is made in the same settling', async () => {
+    const { note, saving } = open(A)
+    refusing.set(A, 1)
+    note.replace('# a\n\nmoved')
+    await saving.settled()
+    expect(note.dirty).toBe(true)
+    writer = {
+      ...writesAsTold,
+      writing: () => {
+        writer = writesAsTold
+        saving.owed(note)
+        return Promise.resolve(null)
+      },
+    }
+    await saving.settled()
+    expect([note.dirty, written(A).at(-1)?.content]).toEqual([false, '# a\n\nmoved'])
   })
   test('says why where the file has gone past reading: nothing in the tab mends that', async () => {
     vi.useFakeTimers()
-    const { note } = open(A)
+    const { note, saving } = open(A)
     writer = {
       ...writesAsTold,
       writing: () => Promise.reject(Object.assign(new Error(`${A} would not read`), { name: 'WillNotRead' })),
     }
     note.replace('# a\n\nrefused')
     await vi.advanceTimersByTimeAsync(400 + 2000 + 4000)
-    expect(light.status).toBe('error')
-    expect(light.lastError).toContain('64 MB')
+    expect(saving.trouble).toContain('64 MB')
     writer = writesAsTold
   })
   test('is tried again a moment later without another keystroke, whether the pause or a delete wrote it', async () => {
@@ -510,15 +529,13 @@ describe('a write the disk refuses', () => {
   test.each<[string, (it: ReturnType<typeof open>) => unknown, number]>([
     ['the pause', ({ note }) => note.replace('# a typed'), 400],
     ['an asked write', asked, 0],
-  ])('and the third refusal in a row is on the light, when %s began it', async (_, start, first) => {
+  ])('and the third refusal in a row is told, when %s began it', async (_, start, first) => {
     vi.useFakeTimers()
     const it = open(A)
     refusing.set(A, 10)
     await start(it)
     await vi.advanceTimersByTimeAsync(first + 2000 + 4000)
-    expect(light.status).toBe('error')
-    expect(light.lastError).toContain('a')
-    expect(it.note.dirty).toBe(true)
+    expect([it.saving.trouble, it.note.dirty]).toEqual(['a could not be written.', true])
   })
 })
 describe('a note renamed while its write was in the air', () => {
@@ -770,10 +787,14 @@ describe('what saving keeps of a note', () => {
       other.live.replace(`# b ${String(second)}`, true)
       await elapse(5000)
     }
-    expect([written(A).length, it.saving.unwritten, light.lastError]).toEqual([1, [it.note], 'a could not be written.'])
+    expect([written(A).length, it.saving.unwritten, it.saving.trouble]).toEqual([
+      1,
+      [it.note],
+      'a could not be written.',
+    ])
     move.go()
     await elapse(TURN_HUNG_AFTER)
-    expect([written(A).at(-1)?.content, light.status]).toEqual(['# a typed', 'off'])
+    expect([written(A).at(-1)?.content, it.saving.trouble]).toEqual(['# a typed', null])
   })
   test('A sync hold waits for two writes of one note in the air', async () => {
     const it = open(A)
@@ -829,30 +850,27 @@ describe('what saving keeps of a note', () => {
     expect(written(B)).toHaveLength(1)
     expect(it.came).toEqual([])
   })
-  test('A write that fails under a delete counts toward the light', async () => {
+  test('A write that fails under a delete counts toward the third refusal', async () => {
     const it = open(A)
     refusing.set(A, 10)
     it.type('# a typed')
     await it.saving.settledUnder([A])
     await it.saving.settled()
     await it.saving.settled()
-    await settle()
     expect(written(A)).toHaveLength(3)
-    expect(light.status).toBe('error')
+    expect(it.saving.trouble).toBe('a could not be written.')
   })
-  test('A write that lands under a delete leaves the light of another note on', async () => {
+  test('A write that lands under a delete leaves another note told', async () => {
     const it = open(A)
     const B = `${SPACE}/b.md`
     const other = it.beside(B)
     refusing.set(A, 10)
     it.type('# a typed')
     for (let round = 0; round < 3; round++) await it.saving.settled()
-    await settle()
-    expect(light.status).toBe('error')
     other.replace('# b typed')
     await it.saving.settledUnder([B])
     expect(written(B)).toHaveLength(1)
-    expect(light.status).toBe('error')
+    expect(it.saving.trouble).toBe('a could not be written.')
   })
   test('A refused write is not tried again until the roles change, and its words stay owed though the tab closes', async () => {
     const it = open(A)

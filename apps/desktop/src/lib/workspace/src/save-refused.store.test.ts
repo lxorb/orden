@@ -10,7 +10,6 @@ providePort('backend.web', {
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./api')
 await (await (await import('./api')).acrossStarting()).startAcross()
-const { sync } = await import('../../sync-store/src/api')
 const ROOT = '/spaces/Theirs'
 const PATH = `${ROOT}/a.md`
 test('words a save may not write, once the space became one shared to read, are not tried again and tell no failure', async () => {
@@ -30,7 +29,7 @@ test('words a save may not write, once the space became one shared to read, are 
     for (let round = 0; round < 4; round++) await workspace.writesSettled()
     expect(workspace.writing).toBe(false)
     expect(d.files.get(PATH)).toBe('mine\n')
-    expect(sync.status).not.toBe('error')
+    expect(workspace.saveTrouble).toBeNull()
   } finally {
     gate()
     providePort('writes.gate', { refuses: () => null, holdsSpaceAt: () => false })

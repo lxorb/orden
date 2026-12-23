@@ -9,6 +9,7 @@ export async function refreshHere(): Promise<void> {
   }
   const { sync } = await import('../../sync-store/src/api')
   await sync.pass()
+  if (workspace.saveTrouble !== null) throw new Error(workspace.saveTrouble)
   if (sync.status === 'error' || sync.status === 'offline') {
     throw new Error(sync.lastError ?? 'sync failed')
   }

@@ -11,6 +11,7 @@ function lastSynced(): string {
   return sync.lastSyncedAt ? when(sync.lastSyncedAt, 'short') : 'Not yet'
 }
 function standing(): string {
+  if (workspace.saveTrouble !== null) return workspace.saveTrouble
   if (sync.status === 'error') return `Not syncing: ${sync.lastError ?? 'sync stopped'}.`
   if (sync.status === 'offline') return 'Offline. Changes wait on this device until it is back online.'
   if (sync.status === 'off') return 'Sync is off on this device.'

@@ -34,8 +34,12 @@ const moves = vi.hoisted(() => ({
   rename: vi.fn(() => Promise.resolve()),
   moveMany: vi.fn(() => Promise.resolve(true)),
 }))
+let saveTrouble: string | null = null
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
+    get saveTrouble() {
+      return saveTrouble
+    },
     spaces: [space],
     rename: moves.rename,
     moveMany: moves.moveMany,
@@ -89,7 +93,14 @@ vi.mock('../../panes/src/api', async (importOriginal) => ({
   views: { of: () => undefined },
 }))
 vi.mock('../../sync-store/src/api', () => ({
-  sync: { mergeable: () => undefined, nudge: () => undefined },
+  sync: {
+    mergeable: () => undefined,
+    nudge: () => undefined,
+    pass: () => Promise.resolve(true),
+    status: 'idle',
+    lastError: null,
+    lastSyncedAt: 7,
+  },
 }))
 const laid: { path: string; content: string }[] = []
 vi.mock('../../file-writes/src/api', () => ({
@@ -104,9 +115,17 @@ const readOnly = new Set<string>()
 vi.mock('../../sharing/src/api', () => ({
   canWriteAt: (path: string) => ![...readOnly].some((root) => path === root || path.startsWith(`${root}/`)),
 }))
-const { appendNote, deleteFile, moveFile, newNote, openNote, runCommand, setProperty, writeFile } =
+const { appendNote, deleteFile, moveFile, newNote, openNote, runCommand, setProperty, syncNow, writeFile } =
   await import('./acts')
-const { listBacklinks, listLinks, listOrphans } = await import('./answers')
+const { listBacklinks, listLinks, listOrphans, syncStatus } = await import('./answers')
+test('sync names a note that is not saved, asked or run', async () => {
+  expect(await syncStatus()).toEqual({ status: 'idle', lastError: null, lastSyncedAt: 7 })
+  saveTrouble = 'Plan could not be written.'
+  const said = { status: 'error', lastError: saveTrouble }
+  expect(await syncStatus()).toMatchObject(said)
+  expect(await syncNow()).toEqual({ moved: true, ...said })
+  saveTrouble = null
+})
 beforeEach(() => {
   for (const one of [opened, written, laid, ran]) one.length = 0
   held.clear()
