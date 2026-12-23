@@ -668,8 +668,8 @@ mod tests {
             Ok(Out::Screen(screen, _, _)) => String::from_utf8_lossy(&screen).into_owned(),
             other => panic!("no screen came back: {other:?}"),
         };
-        let switched = screen.rfind("\u{1b}[?1049h").expect("the second screen");
-        assert!(screen[switched..].contains("full-screen"));
+        let (_, second) = screen.rsplit_once("\u{1b}[?1049h").expect("the second screen");
+        assert!(second.contains("full-screen"));
         taken(&again).end();
     }
     #[cfg(unix)]

@@ -145,11 +145,9 @@ where
 const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; \
      img-src data: http: https:; font-src data:; media-src data:";
 fn fenced(html: &str) -> String {
-    let at = policy_place(html);
+    let (before, after) = html.split_at_checked(policy_place(html)).unwrap_or(("", html));
     format!(
-        "{}<meta http-equiv=\"Content-Security-Policy\" content=\"{PAGE_POLICY}\">{}",
-        &html[..at],
-        &html[at..]
+        "{before}<meta http-equiv=\"Content-Security-Policy\" content=\"{PAGE_POLICY}\">{after}"
     )
 }
 fn policy_place(html: &str) -> usize {
@@ -157,7 +155,9 @@ fn policy_place(html: &str) -> usize {
     let mut at = 0;
     let mut place = 0;
     loop {
-        let rest = lower[at..]
+        let rest = lower
+            .get(at..)
+            .unwrap_or_default()
             .trim_start_matches(|one: char| one.is_ascii_whitespace() || one == '\u{feff}');
         at = lower.len() - rest.len();
         let past = if rest.starts_with("<!--") {

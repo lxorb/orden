@@ -282,10 +282,10 @@ mod tests {
     #[test]
     fn the_app_holds_itself_back_before_it_makes_anything() {
         let lib = include_str!("../../../src/lib.rs");
-        let start = lib.find("pub fn run_on(").expect("run_on");
-        let held = lib[start..].find("foreground::hold()").expect("run_on holds the process back");
+        let (_, run_on) = lib.split_once("pub fn run_on(").expect("run_on");
+        let held = run_on.find("foreground::hold()").expect("run_on holds the process back");
         for later in ["generate_context!", ".plugin("] {
-            let at = lib[start..].find(later).expect(later);
+            let at = run_on.find(later).expect(later);
             assert!(held < at, "{later} comes before the process is held back");
         }
     }

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use tauri::webview::DownloadEvent;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewBuilder};
 
-use orden_base::letters::{is_blank, is_format};
+use orden_base::letters::{is_blank, is_format, within};
 use orden_base::paths::{config_dir, is_reserved};
 use orden_base::Held as _;
 
@@ -278,27 +278,17 @@ pub fn clean_name(suggested: &OsStr) -> String {
     if stem.len() <= room {
         return format!("{stem}{ext}");
     }
-    let mut end = room;
-    while !stem.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}{ext}", stem[..end].trim_end_matches(['.', ' ']))
+    format!("{}{ext}", within(&stem, room).trim_end_matches(['.', ' ']))
 }
 fn split_extension(name: &str) -> (&str, &str) {
-    let Some(dot) = name.rfind('.').filter(|&at| at > 0) else {
-        return (name, "");
-    };
-    let (stem, ext) = name.split_at(dot);
+    let at_dot = |name: &str| name.rfind('.').filter(|&at| at > 0);
+    let (stem, ext) = at_dot(name).and_then(|at| name.split_at_checked(at)).unwrap_or((name, ""));
     let compressed =
         [".gz", ".bz2", ".xz", ".z", ".zst"].iter().any(|one| ext.eq_ignore_ascii_case(one));
-    if compressed {
-        if let Some(inner) = stem.rfind('.').filter(|&at| at > 0) {
-            if stem[inner..].eq_ignore_ascii_case(".tar") {
-                return name.split_at(inner);
-            }
-        }
-    }
-    (stem, ext)
+    let tar = at_dot(stem).filter(|&at| {
+        compressed && stem.get(at..).is_some_and(|one| one.eq_ignore_ascii_case(".tar"))
+    });
+    tar.and_then(|at| name.split_at_checked(at)).unwrap_or((stem, ext))
 }
 pub fn on_disk(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok()

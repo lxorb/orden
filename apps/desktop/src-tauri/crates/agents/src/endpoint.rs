@@ -607,7 +607,7 @@ mod tests {
     fn a_call_is_signed_and_a_withdrawn_token_refused_before_a_word_of_it_is_read() {
         let source = include_str!("endpoint.rs");
         let dispatch = source.split("pub fn dispatch(").nth(1).expect("dispatch");
-        let body = &dispatch[dispatch.find(") -> (u16, String) {").expect("its body")..];
+        let (_, body) = dispatch.split_once(") -> (u16, String) {").expect("its body");
         let first = body.lines().nth(1).map(str::trim);
         assert_eq!(first, Some("let caller = &match caller.sign(&mut asked) {"));
         let second = body.lines().nth(5).map(str::trim);

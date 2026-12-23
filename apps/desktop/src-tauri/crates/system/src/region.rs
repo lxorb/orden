@@ -11,10 +11,10 @@ fn language(name: &str) -> Option<String> {
         return None;
     }
     let mut said = language.to_lowercase();
-    if let Some(script) =
-        parts.next_if(|one| one.len() == 4 && one.bytes().all(|one| one.is_ascii_alphabetic()))
-    {
-        said = format!("{said}-{}{}", script[..1].to_uppercase(), script[1..].to_lowercase());
+    let script =
+        parts.next_if(|one| one.len() == 4 && one.bytes().all(|one| one.is_ascii_alphabetic()));
+    if let Some((first, rest)) = script.and_then(|one| one.split_at_checked(1)) {
+        said = format!("{said}-{}{}", first.to_uppercase(), rest.to_lowercase());
     }
     if let Some(country) = parts.next_if(|one| is_country(one)) {
         said = format!("{said}-{}", country.to_uppercase());

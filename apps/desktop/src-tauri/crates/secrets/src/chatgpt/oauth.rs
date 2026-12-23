@@ -176,18 +176,12 @@ pub fn host_id(random: &[u8; 16]) -> String {
     let mut bytes = *random;
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let mut hex = String::with_capacity(32);
-    for byte in bytes {
-        let _ = write!(hex, "{byte:02x}");
+    let mut said = String::from("urn:uuid:");
+    for (at, byte) in bytes.iter().enumerate() {
+        let dash = if matches!(at, 4 | 6 | 8 | 10) { "-" } else { "" };
+        let _ = write!(said, "{dash}{byte:02x}");
     }
-    format!(
-        "urn:uuid:{}-{}-{}-{}-{}",
-        &hex[..8],
-        &hex[8..12],
-        &hex[12..16],
-        &hex[16..20],
-        &hex[20..]
-    )
+    said
 }
 #[cfg(test)]
 mod tests {

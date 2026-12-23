@@ -26,26 +26,22 @@ pub(crate) fn resource(display: &str, package: &str) -> Option<String> {
     })
 }
 fn attribute(tag: &str, name: &str) -> Option<String> {
-    let at = tag.find(&format!(" {name}=\""))? + name.len() + 3;
-    let rest = &tag[at..];
-    Some(rest[..rest.find('"')?].to_owned())
+    let (_, value) = tag.split_once(&format!(" {name}=\""))?;
+    Some(value.split_once('"')?.0.to_owned())
 }
 fn tag<'a>(text: &'a str, name: &str) -> Option<&'a str> {
     let start = text.find(&format!("<{name} "))?;
-    let rest = &text[start..];
-    Some(&rest[..rest.find('>')?])
+    Some(text.get(start..)?.split_once('>')?.0)
 }
 pub(crate) fn manifest_app(
     xml: &str,
     app: Option<&str>,
 ) -> Option<(Option<String>, Option<String>)> {
-    let mut at = 0;
+    let mut rest = xml;
     let mut first = None;
-    while let Some(found) = xml[at..].find("<Application ") {
-        let start = at + found;
-        let end = xml[start..].find("</Application>").map_or(xml.len(), |one| start + one);
-        let body = &xml[start..end];
-        let head = &body[..body.find('>').unwrap_or(body.len())];
+    while let Some(found) = rest.find("<Application ").and_then(|at| rest.get(at..)) {
+        let (body, after) = found.split_once("</Application>").unwrap_or((found, ""));
+        let head = body.split('>').next().unwrap_or(body);
         let visual = tag(body, "uap:VisualElements").or_else(|| tag(body, "VisualElements"));
         let read = (
             visual.and_then(|one| attribute(one, "DisplayName")),
@@ -55,11 +51,11 @@ pub(crate) fn manifest_app(
             return Some(read);
         }
         first.get_or_insert(read);
-        at = end;
+        rest = after;
     }
     let logo = xml
-        .find("<Logo>")
-        .and_then(|one| Some(xml[one + 6..][..xml[one + 6..].find("</Logo>")?].trim().to_owned()));
+        .split_once("<Logo>")
+        .and_then(|(_, after)| Some(after.split_once("</Logo>")?.0.trim().to_owned()));
     match first {
         Some((display, None)) => Some((display, logo)),
         Some(found) => Some(found),

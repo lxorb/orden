@@ -1,3 +1,4 @@
+use orden_base::letters::within;
 use sha2::{Digest as _, Sha256};
 
 pub const LONGEST: usize = 64;
@@ -11,5 +12,6 @@ pub fn exposed(server: &str, tool: &str) -> String {
         return named;
     }
     let digest = Sha256::digest(format!("{server}\n{tool}").as_bytes());
-    format!("{}_{:02x}{:02x}{:02x}", &named[..LONGEST - 7], digest[0], digest[1], digest[2])
+    let start = within(&named, LONGEST - 7);
+    format!("{start}_{:02x}{:02x}{:02x}", digest[0], digest[1], digest[2])
 }

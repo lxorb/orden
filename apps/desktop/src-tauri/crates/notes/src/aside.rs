@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use orden_base::carry::rename_new;
 use orden_base::lane::off_the_runtime;
+use orden_base::letters::within;
 use orden_base::paths::{cannot, first_spot, MAX_DEPTH};
 use orden_base::trees::Trees;
 
@@ -31,12 +32,8 @@ fn fitted(name: &str, room: usize) -> Cow<'_, str> {
         return Cow::Borrowed(name);
     }
     let ending = name.rfind('.').filter(|&dot| dot > 0 && name.len() - dot <= room / 2);
-    let ending = ending.map_or("", |dot| &name[dot..]);
-    let mut end = room - ending.len();
-    while !name.is_char_boundary(end) {
-        end -= 1;
-    }
-    Cow::Owned(format!("{}{ending}", &name[..end]))
+    let ending = ending.and_then(|dot| name.get(dot..)).unwrap_or_default();
+    Cow::Owned(format!("{}{ending}", within(name, room - ending.len())))
 }
 fn taken_from(aside: &str) -> Option<&str> {
     let (name, mark) = aside.strip_prefix('.')?.strip_suffix(KIND)?.rsplit_once('.')?;

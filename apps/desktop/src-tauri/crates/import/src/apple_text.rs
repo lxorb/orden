@@ -253,13 +253,11 @@ fn same_marks(one: &Run, other: &Run) -> bool {
 }
 fn wrapped(run: &Run, said: &str) -> String {
     let said = said.replace(OBJECT, "");
-    if said.trim().is_empty() {
+    let words = said.trim();
+    if words.is_empty() {
         return said;
     }
-    let front = said.len() - said.trim_start().len();
-    let back = said.len() - said.trim_end().len();
-    let (before, rest) = said.split_at(front);
-    let (words, after) = rest.split_at(rest.len() - back);
+    let (before, after) = said.split_once(words).unwrap_or_default();
     let mut marked = escaped(words);
     marked = match run.weight {
         BOLD => format!("**{marked}**"),
@@ -326,23 +324,21 @@ fn escaped(words: &str) -> String {
 }
 fn opened(words: &str) -> String {
     let blank_or_end = |rest: &str| rest.chars().next().is_none_or(char::is_whitespace);
-    let hashes = words.len() - words.trim_start_matches('#').len();
-    if (1..=6).contains(&hashes) && blank_or_end(&words[hashes..]) {
+    let title = words.trim_start_matches('#');
+    if (1..=6).contains(&(words.len() - title.len())) && blank_or_end(title) {
         return format!("\\{words}");
     }
-    let digits = words.len() - words.trim_start_matches(|one: char| one.is_ascii_digit()).len();
-    if digits > 0 {
-        let rest = &words[digits..];
-        if let Some(after) = rest.strip_prefix(['.', ')']) {
-            if blank_or_end(after) {
-                return format!("{}\\{rest}", &words[..digits]);
-            }
+    let rest = words.trim_start_matches(|one: char| one.is_ascii_digit());
+    let digits = words.strip_suffix(rest).unwrap_or_default();
+    if !digits.is_empty() {
+        if rest.strip_prefix(['.', ')']).is_some_and(blank_or_end) {
+            return format!("{digits}\\{rest}");
         }
         return words.to_string();
     }
     let block = words.starts_with('>')
-        || (words.starts_with('-') && (blank_or_end(&words[1..]) || words[1..].starts_with('-')))
-        || (words.starts_with('+') && blank_or_end(&words[1..]));
+        || words.strip_prefix('-').is_some_and(|rest| blank_or_end(rest) || rest.starts_with('-'))
+        || words.strip_prefix('+').is_some_and(blank_or_end);
     if block {
         return format!("\\{words}");
     }

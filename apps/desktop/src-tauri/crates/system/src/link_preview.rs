@@ -167,27 +167,26 @@ struct Head {
 }
 impl Head {
     fn read(html: &str) -> Self {
+        let end = html.to_ascii_lowercase().find("</head");
+        let html = end.and_then(|end| html.get(..end)).unwrap_or(html);
         let lower = html.to_ascii_lowercase();
-        let end = lower.find("</head").unwrap_or(html.len());
-        let (html, lower) = (&html[..end], &lower[..end]);
-        let title = lower.find("<title").and_then(|at| {
-            let open = at + lower[at..].find('>')? + 1;
-            let close = open + lower[open..].find("</title")?;
-            Some(decoded(html[open..close].trim()))
+        let after = |from: usize, mark: &str| Some(from + lower.get(from..)?.find(mark)?);
+        let title = after(0, "<title").and_then(|at| {
+            let open = after(at, ">")? + 1;
+            Some(decoded(html.get(open..after(open, "</title")?)?.trim()))
         });
         let mut metas = Vec::new();
         let mut from = 0;
-        while let Some(at) = lower[from..].find("<meta") {
-            let start = from + at;
-            let Some(length) = lower[start..].find('>') else {
+        while let Some(start) = after(from, "<meta") {
+            let Some(end) = after(start, ">") else {
                 break;
             };
-            let tag = &html[start..start + length];
+            let tag = html.get(start..end).unwrap_or_default();
             let key = attribute(tag, "property").or_else(|| attribute(tag, "name"));
             if let (Some(key), Some(content)) = (key, attribute(tag, "content")) {
                 metas.push((key.to_ascii_lowercase(), decoded(&content)));
             }
-            from = start + length;
+            from = end;
         }
         Self { title: title.filter(|one| !one.is_empty()), metas }
     }
@@ -200,23 +199,18 @@ impl Head {
 }
 fn attribute(tag: &str, name: &str) -> Option<String> {
     let lower = tag.to_ascii_lowercase();
-    let mut from = 0;
-    while let Some(at) = lower[from..].find(name) {
-        let start = from + at;
-        from = start + name.len();
-        let before = lower[..start].chars().last();
+    for (at, _) in lower.match_indices(name) {
+        let before = tag.get(..at).and_then(|one| one.chars().next_back());
         if !before.is_some_and(char::is_whitespace) {
             continue;
         }
-        let rest = lower[from..].trim_start();
-        if !rest.starts_with('=') {
+        let rest = tag.get(at + name.len()..).unwrap_or_default().trim_start();
+        let Some(value) = rest.strip_prefix('=').map(str::trim_start) else {
             continue;
-        }
-        let value_at = tag.len() - rest.len() + 1;
-        let value = tag[value_at..].trim_start();
+        };
         let quote = value.chars().next()?;
         return Some(if quote == '"' || quote == '\'' {
-            value[1..].split(quote).next()?.to_owned()
+            value.split(quote).nth(1)?.to_owned()
         } else {
             value
                 .split(|one: char| one.is_whitespace() || one == '/' || one == '>')
@@ -229,16 +223,11 @@ fn attribute(tag: &str, name: &str) -> Option<String> {
 fn decoded(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
-    while let Some(at) = rest.find('&') {
-        out.push_str(&rest[..at]);
-        rest = &rest[at..];
-        let Some(end) = rest.find(';').filter(|end| *end <= 10) else {
-            out.push('&');
-            rest = &rest[1..];
-            continue;
-        };
-        let entity = &rest[1..end];
+    while let Some((before, after)) = rest.split_once('&') {
+        out.push_str(before);
+        let (entity, past) = after.split_once(';').unwrap_or_default();
         let named = match entity {
+            long if long.len() > 9 => None,
             "amp" => Some('&'),
             "lt" => Some('<'),
             "gt" => Some('>'),
@@ -254,10 +243,10 @@ fn decoded(text: &str) -> String {
         };
         if let Some(one) = named {
             out.push(one);
-            rest = &rest[end + 1..];
+            rest = past;
         } else {
             out.push('&');
-            rest = &rest[1..];
+            rest = after;
         }
     }
     out.push_str(rest);

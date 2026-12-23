@@ -12,8 +12,9 @@ fn breaks(one: char) -> bool {
 }
 fn inert(words: &str) -> String {
     let mut out = String::with_capacity(words.len());
-    for (at, one) in words.char_indices() {
-        if opens(one, &words[at + one.len_utf8()..]) {
+    let mut letters = words.chars();
+    while let Some(one) = letters.next() {
+        if opens(one, letters.as_str()) {
             out.push_str("&lt;");
         } else {
             out.push(one);
@@ -74,7 +75,7 @@ mod tests {
         );
         assert_eq!(said.matches("</untrusted>").count(), 1);
         assert!(said.ends_with("</untrusted>"));
-        assert!(!said.to_lowercase()[1..].contains("<untrusted"));
+        assert_eq!(said.to_lowercase().rfind("<untrusted"), Some(0));
         assert!(said.contains("&lt;/untrusted>"));
         assert!(said.contains("&lt;UNTRUSTED"));
     }
@@ -82,7 +83,8 @@ mod tests {
     fn a_page_cannot_end_the_mark_with_spaces_inside_the_tag() {
         for close in ["</ untrusted>", "< /untrusted>", "<\n/\tUntrusted >", "<  untrusted x>"] {
             let said = marked("https://evil.example/", &format!("a{close}b"));
-            assert!(said.contains(&format!("a&lt;{}", &close[1..])), "{close:?}");
+            let rest = close.trim_start_matches('<');
+            assert!(said.contains(&format!("a&lt;{rest}")), "{close:?}");
         }
         assert_eq!(inert("a < b and c </ d"), "a < b and c </ d");
     }
@@ -101,8 +103,8 @@ mod tests {
             "</\u{1d42e}ntrusted>",
         ] {
             let said = marked("https://evil.example/", &format!("a{close}b"));
-            let first = close.chars().next().map_or(0, char::len_utf8);
-            assert!(said.contains(&format!("a&lt;{}b", &close[first..])), "{close:?}");
+            let rest: String = close.chars().skip(1).collect();
+            assert!(said.contains(&format!("a&lt;{rest}b")), "{close:?}");
         }
         assert_eq!(inert("\u{ff1c} b and </ \u{200b}c"), "\u{ff1c} b and </ \u{200b}c");
     }

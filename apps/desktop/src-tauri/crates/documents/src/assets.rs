@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use tauri::AppHandle;
 
+use orden_base::letters::within;
 use orden_base::paths::{
     at_most, claimed, folded, held_paper, in_spaces, inside, is_reserved, made, piece_of,
     really_under, space_root, spaces_dir,
@@ -141,12 +142,9 @@ fn within_name(whole: &str) -> String {
     let ext = whole
         .rfind('.')
         .filter(|&at| at > 0 && whole.len() - at <= MOST_EXTENSION)
-        .map_or("", |at| &whole[at..]);
-    let mut end = MAX_NAME - ext.len();
-    while !whole.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}{ext}", &whole[..end])
+        .and_then(|at| whole.get(at..))
+        .unwrap_or_default();
+    format!("{}{ext}", within(whole, MAX_NAME - ext.len()))
 }
 pub(crate) fn safe_name(name: &str) -> Option<String> {
     let whole: String = name

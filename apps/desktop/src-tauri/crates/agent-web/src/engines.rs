@@ -1,3 +1,4 @@
+use orden_base::letters::shortened;
 use orden_base::Held as _;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -125,8 +126,8 @@ pub fn refused(verb: &str) -> Answer {
     )
 }
 pub fn cut(text: String, most: usize) -> String {
-    match text.char_indices().nth(most) {
-        Some((at, _)) => text[..at].to_string(),
+    match shortened(&text, most) {
+        Some(start) => start.to_string(),
         None => text,
     }
 }

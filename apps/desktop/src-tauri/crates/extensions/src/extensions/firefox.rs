@@ -328,10 +328,9 @@ fn pattern(said: &str) -> bool {
     if !["*", "http", "https", "ws", "wss", "ftp", "file", "urn"].contains(&scheme) {
         return false;
     }
-    let Some(slash) = rest.find('/') else {
+    let Some((host, _)) = rest.split_once('/') else {
         return false;
     };
-    let host = &rest[..slash];
     if scheme == "file" {
         return host.is_empty();
     }
@@ -667,13 +666,11 @@ fn named_plainly(value: &mut Value) {
         Value::String(text) if text.contains("__MSG_") => {
             let mut out = String::new();
             let mut rest = text.as_str();
-            while let Some(at) = rest.find("__MSG_") {
-                out.push_str(&rest[..at + 6]);
-                rest = &rest[at + 6..];
-                if let Some(end) = rest.find("__") {
-                    out.push_str(&message_name(&rest[..end]));
-                    rest = &rest[end..];
-                }
+            while let Some((before, after)) = rest.split_once("__MSG_") {
+                let end = after.find("__").unwrap_or_default();
+                let (name, past) = after.split_at_checked(end).unwrap_or(("", after));
+                out.extend([before, "__MSG_", &message_name(name)]);
+                rest = past;
             }
             out.push_str(rest);
             *text = out;
@@ -731,18 +728,15 @@ fn locales(folder: &Path) -> Result<(), String> {
 fn undefined_left_out(message: &str, defined: &[String]) -> String {
     let mut out = String::new();
     let mut rest = message;
-    while let Some(at) = rest.find('$') {
-        out.push_str(&rest[..at]);
-        let after = &rest[at + 1..];
-        let name_end = after
-            .find(|one: char| !(one.is_ascii_alphanumeric() || one == '_' || one == '@'))
-            .unwrap_or(after.len());
-        let name = &after[..name_end];
-        let place = !name.is_empty()
-            && !name.bytes().all(|byte| byte.is_ascii_digit())
-            && after[name_end..].starts_with('$');
-        if place && !defined.contains(&name.to_ascii_lowercase()) {
-            rest = &after[name_end + 1..];
+    while let Some((before, after)) = rest.split_once('$') {
+        out.push_str(before);
+        let name = after.split_once('$').filter(|(name, _)| {
+            message_name(name) == *name
+                && !name.bytes().all(|byte| byte.is_ascii_digit())
+                && !defined.contains(&name.to_ascii_lowercase())
+        });
+        if let Some((_, past)) = name {
+            rest = past;
         } else {
             out.push('$');
             rest = after;
@@ -756,12 +750,12 @@ fn replace_ignoring_case(text: &str, from: &str, to: &str) -> String {
     let from = from.to_ascii_lowercase();
     let mut out = String::new();
     let mut at = 0;
-    while let Some(found) = lower[at..].find(&from) {
-        out.push_str(&text[at..at + found]);
+    for (found, _) in lower.match_indices(&from) {
+        out.push_str(text.get(at..found).unwrap_or_default());
         out.push_str(to);
-        at += found + from.len();
+        at = found + from.len();
     }
-    out.push_str(&text[at..]);
+    out.push_str(text.get(at..).unwrap_or_default());
     out
 }
 pub fn gaps_in(folder: &Path) -> Option<Gaps> {
@@ -777,19 +771,15 @@ pub fn gaps_in(folder: &Path) -> Option<Gaps> {
 fn headed(html: &str, first: &str) -> String {
     let lower = html.to_ascii_lowercase();
     let after = |tag: &str| -> Option<usize> {
-        let mut from = 0;
-        while let Some(at) = lower[from..].find(tag) {
-            let at = from + at;
-            let next = lower.as_bytes().get(at + tag.len()).copied();
-            if matches!(next, Some(b'>' | b' ' | b'\t' | b'\n' | b'\r' | b'/')) {
-                return lower[at..].find('>').map(|end| at + end + 1);
-            }
-            from = at + tag.len();
-        }
-        None
+        let (at, _) = lower.match_indices(tag).find(|(at, _)| {
+            let next = lower.as_bytes().get(at + tag.len());
+            matches!(next, Some(b'>' | b' ' | b'\t' | b'\n' | b'\r' | b'/'))
+        })?;
+        Some(at + lower.get(at..)?.find('>')? + 1)
     };
     let at = after("<head").or_else(|| after("<html")).or_else(|| after("<!doctype")).unwrap_or(0);
-    format!("{}{first}{}", &html[..at], &html[at..])
+    let (before, rest) = html.split_at_checked(at).unwrap_or(("", html));
+    format!("{before}{first}{rest}")
 }
 fn page_scripts(folder: &Path, page: &str) -> Vec<String> {
     let Ok(html) = fs::read_to_string(folder.join(page)) else {
@@ -800,12 +790,12 @@ fn page_scripts(folder: &Path, page: &str) -> Vec<String> {
     let lower = html.to_ascii_lowercase();
     let mut out = Vec::new();
     let mut from = 0;
-    while let Some(at) = lower[from..].find("<script") {
-        let at = from + at;
-        let Some(end) = lower[at..].find('>').map(|end| at + end) else {
+    let after = |from: usize, mark: &str| Some(from + lower.get(from..)?.find(mark)?);
+    while let Some(at) = after(from, "<script") {
+        let Some(end) = after(at, ">") else {
             break;
         };
-        let tag = &html[at..end];
+        let tag = html.get(at..end).unwrap_or_default();
         from = end;
         let Some(src) = attribute(tag, "src") else {
             continue;
@@ -829,21 +819,18 @@ fn page_scripts(folder: &Path, page: &str) -> Vec<String> {
 }
 fn attribute(tag: &str, name: &str) -> Option<String> {
     let lower = tag.to_ascii_lowercase();
-    let mut from = 0;
-    while let Some(at) = lower[from..].find(name) {
-        let at = from + at;
-        from = at + name.len();
+    for (at, _) in lower.match_indices(name) {
         let before = lower.as_bytes().get(at.wrapping_sub(1)).copied();
         if !matches!(before, Some(b' ' | b'\t' | b'\n' | b'\r')) {
             continue;
         }
-        let rest = tag[at + name.len()..].trim_start();
+        let rest = tag.get(at + name.len()..).unwrap_or_default().trim_start();
         let Some(rest) = rest.strip_prefix('=') else {
             continue;
         };
         let rest = rest.trim_start();
         let value = match rest.chars().next()? {
-            quote @ ('"' | '\'') => rest[1..].split(quote).next()?.to_owned(),
+            quote @ ('"' | '\'') => rest.split(quote).nth(1)?.to_owned(),
             _ => rest.split(|one: char| one.is_whitespace() || one == '>').next()?.to_owned(),
         };
         return Some(value);

@@ -1,4 +1,4 @@
-use orden_base::Held as _;
+use orden_base::{letters, Held as _};
 use std::cell::Cell;
 use std::fs::{self, OpenOptions};
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
@@ -105,10 +105,10 @@ fn after_in(path: &Path, from: u64) -> After {
 }
 fn shortened(value: Value) -> Value {
     match value {
-        Value::String(said) => match said.char_indices().nth(MOST_SAID) {
-            Some((cut, _)) => {
+        Value::String(said) => match letters::shortened(&said, MOST_SAID) {
+            Some(start) => {
                 let count = said.chars().count();
-                Value::String(format!("{}… ({count} characters)", &said[..cut]))
+                Value::String(format!("{start}… ({count} characters)"))
             }
             None => Value::String(said),
         },

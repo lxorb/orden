@@ -472,10 +472,9 @@ fn decoded(link: &str) -> Option<String> {
 }
 fn copied_in(real: &Path, into: &Path) -> Option<String> {
     let name = safe_name(&real.file_name()?.to_string_lossy())?;
-    let (stem, extension) = match name.rfind('.') {
-        Some(dot) if dot > 0 => (&name[..dot], &name[dot..]),
-        _ => (name.as_str(), ""),
-    };
+    let dot = name.rfind('.').filter(|&dot| dot > 0);
+    let (stem, extension) =
+        dot.and_then(|dot| name.split_at_checked(dot)).unwrap_or((name.as_str(), ""));
     let free = (1..=10_000)
         .map(|count| match count {
             1 => name.clone(),
@@ -495,13 +494,9 @@ fn not_found(stderr: &[u8]) -> Vec<String> {
     let text = String::from_utf8_lossy(stderr);
     let mut out: Vec<String> = Vec::new();
     for line in text.lines() {
-        let Some(at) = line.find(SAID) else { continue };
-        let rest = &line[at + SAID.len()..];
-        let name = match rest.find("PandocResourceNotFound \"") {
-            Some(quoted) => {
-                let inner = &rest[quoted + "PandocResourceNotFound \"".len()..];
-                inner.split('"').next().unwrap_or(inner)
-            }
+        let Some((_, rest)) = line.split_once(SAID) else { continue };
+        let name = match rest.split_once("PandocResourceNotFound \"") {
+            Some((_, inner)) => inner.split('"').next().unwrap_or(inner),
             None => rest.rsplit_once(": ").map_or(rest, |(name, _)| name),
         };
         let name = name.trim().trim_matches('\'').to_string();

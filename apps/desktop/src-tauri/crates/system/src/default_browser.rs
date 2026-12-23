@@ -76,9 +76,8 @@ fn registration(app: &str, exe: &str) -> Vec<Value> {
 }
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 fn exe_of(command: &str) -> Option<String> {
-    let rest = command.strip_prefix('"')?;
-    let end = rest.find('"')?;
-    Some(rest[..end].to_owned()).filter(|exe| !exe.is_empty())
+    let (exe, _) = command.strip_prefix('"')?.split_once('"')?;
+    (!exe.is_empty()).then(|| exe.to_owned())
 }
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 const ENTRIES: [&str; 4] =

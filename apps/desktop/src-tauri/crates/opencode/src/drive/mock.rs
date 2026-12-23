@@ -120,7 +120,7 @@ fn streamed(stream: &mut TcpStream, said: Said) {
     let mut chunks = vec![chunk(json!({ "role": "assistant", "content": "" }), Value::Null)];
     let finish = match said {
         Said::Words(words) => {
-            let (head, tail) = words.split_at(words.len() / 2);
+            let (head, tail) = words.split_at_checked(words.len() / 2).unwrap_or((&words, ""));
             chunks.push(chunk(json!({ "content": head }), Value::Null));
             chunks.push(chunk(json!({ "content": tail }), Value::Null));
             "stop"

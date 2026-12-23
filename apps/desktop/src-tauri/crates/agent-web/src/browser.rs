@@ -417,7 +417,8 @@ fn steady(words: &str) -> String {
     };
     let whole = |word: &str| !word.is_empty() && word.chars().all(|one| one.is_ascii_digit());
     let counting = |word: &str| {
-        word.find(|one: char| !one.is_ascii_digit()).is_some_and(|at| at > 0 && unit(&word[at..]))
+        let past = word.trim_start_matches(|one: char| one.is_ascii_digit());
+        past.len() < word.len() && unit(past)
     };
     let mark = |word: &str| {
         word.chars().all(|one| {

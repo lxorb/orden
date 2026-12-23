@@ -23,7 +23,8 @@ fn xkb(key: &str) -> Option<String> {
     if key.len() == 1 && key.bytes().all(|b| b.is_ascii_alphanumeric()) {
         return Some(key.to_ascii_lowercase());
     }
-    if key.len() > 1 && key.starts_with('F') && key[1..].bytes().all(|b| b.is_ascii_digit()) {
+    let number = key.strip_prefix('F').unwrap_or_default();
+    if !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()) {
         return Some(key.to_owned());
     }
     let named = match key {

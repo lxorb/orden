@@ -3,4 +3,5 @@ disallowed-methods = [
   { path = "std::path::Path::strip_prefix", reason = "it takes one path in two cases for two paths: ask orden_base::paths::below" },
   { path = "tauri::Window::is_focused", reason = "on Windows it says no while a page has the keyboard: ask orden_base::labels::in_front" },
   { path = "tauri::WebviewWindow::is_focused", reason = "on Windows it says no while a page has the keyboard: ask orden_base::labels::in_front" },
+  { path = "str::split_at", reason = "it ends the app at a place that is no letter's start: split_at_checked or split_once" },
 ]

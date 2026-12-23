@@ -1,4 +1,5 @@
 use orden_base::kept::Kept;
+use orden_base::letters::within;
 use serde::{Deserialize, Serialize};
 
 use crate::types::{Server, Transport};
@@ -39,7 +40,7 @@ pub fn new_id(name: &str, taken: impl Fn(&str) -> bool) -> String {
         .map(|count| {
             let tail = format!("-{count}");
             let room = LONGEST_ID - tail.len();
-            format!("{}{tail}", slug[..slug.len().min(room)].trim_end_matches('-'))
+            format!("{}{tail}", within(&slug, room).trim_end_matches('-'))
         })
         .find(|candidate| !taken(candidate))
         .unwrap_or_default()

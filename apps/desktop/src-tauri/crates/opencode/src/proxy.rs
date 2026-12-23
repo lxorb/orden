@@ -52,7 +52,7 @@ pub fn allowed(method: &str, path: &str) -> bool {
     };
     let asked: Vec<&str> = asked.split('/').collect();
     ROUTES.iter().any(|(open, route)| {
-        let route: Vec<&str> = route[1..].split('/').collect();
+        let route: Vec<&str> = route.split('/').skip(1).collect();
         *open == method
             && route.len() == asked.len()
             && route.iter().zip(&asked).all(|(part, word)| {

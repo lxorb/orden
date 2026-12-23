@@ -73,12 +73,11 @@ pub fn busy_below(root: u32, processes: &[Process], born: Born<'_>) -> bool {
     first_below(root, processes, idle, |one| !idle(one), born).is_some()
 }
 fn program_name(file: &str) -> String {
-    let stem = file
-        .len()
-        .checked_sub(4)
-        .filter(|&at| file.is_char_boundary(at) && file[at..].eq_ignore_ascii_case(".exe"))
-        .map_or(file, |at| &file[..at]);
-    stem.to_owned()
+    let ending = file.len().checked_sub(".exe".len());
+    match ending.and_then(|at| file.split_at_checked(at)) {
+        Some((stem, ending)) if ending.eq_ignore_ascii_case(".exe") => stem.to_owned(),
+        _ => file.to_owned(),
+    }
 }
 #[cfg(windows)]
 pub fn busy(shell: Option<u32>) -> bool {

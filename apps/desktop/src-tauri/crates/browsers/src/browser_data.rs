@@ -137,8 +137,8 @@ fn chosen_marks<'a>(candidates: &[Candidate], pages: &[&'a str]) -> Vec<(&'a str
 }
 fn site_part(page: &str) -> &str {
     let after = page.find("://").map_or(0, |at| at + 3);
-    let end = page[after..].find(['/', '?', '#']).map_or(page.len(), |at| after + at);
-    &page[..end]
+    let end = page.get(after..).and_then(|rest| rest.find(['/', '?', '#']));
+    end.and_then(|end| page.get(..after + end)).unwrap_or(page)
 }
 fn data_address(bytes: &[u8]) -> Option<String> {
     if bytes.is_empty() || bytes.len() > LONGEST_MARK {

@@ -134,25 +134,21 @@ pub fn ssh_destination(program: &str, args: &[String]) -> Option<Destination> {
 fn ssh_setting(setting: &str) -> Option<(String, String)> {
     let setting = setting.trim_start();
     let at = setting.find(|one: char| one == '=' || one.is_whitespace())?;
-    let key = setting[..at].to_ascii_lowercase();
+    let (key, value) = setting.split_at_checked(at)?;
     if key.is_empty() || !key.bytes().all(|one| one.is_ascii_alphabetic()) {
         return None;
     }
-    let value = setting[at..]
-        .trim_start_matches(|one: char| one.is_whitespace())
-        .strip_prefix('=')
-        .unwrap_or_else(|| setting[at..].trim_start())
-        .trim()
-        .to_owned();
-    Some((key, value))
+    let value = value.trim_start();
+    let value = value.strip_prefix('=').unwrap_or(value).trim();
+    Some((key.to_ascii_lowercase(), value.to_owned()))
 }
 fn destination_of(target: &str) -> Option<Destination> {
     let (rest, uri) = match target.strip_prefix("ssh://") {
         Some(rest) => (rest, true),
         None => (target, false),
     };
-    let (user, address) = match rest.rfind('@') {
-        Some(at) => (Some(rest[..at].to_owned()), &rest[at + 1..]),
+    let (user, address) = match rest.rsplit_once('@') {
+        Some((user, address)) => (Some(user.to_owned()), address),
         None => (None, rest),
     };
     if !uri {
@@ -206,12 +202,9 @@ pub fn is_user(user: &str) -> bool {
         })
 }
 fn is_own_id(id: &str) -> bool {
-    id.starts_with(OWN)
-        && id.len() <= 64
-        && id[OWN.len()..]
-            .bytes()
-            .all(|one| one.is_ascii_alphanumeric() || one == b'-' || one == b'_')
-        && id.len() > OWN.len()
+    let word = |one: u8| one.is_ascii_alphanumeric() || one == b'-' || one == b'_';
+    id.len() <= 64
+        && id.strip_prefix(OWN).is_some_and(|rest| !rest.is_empty() && rest.bytes().all(word))
 }
 pub fn checked(kept: Kept) -> Result<Kept, String> {
     if kept.own.len() > MOST_HOSTS || kept.about.len() > MOST_HOSTS * 2 {

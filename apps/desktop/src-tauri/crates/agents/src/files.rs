@@ -874,7 +874,8 @@ mod tests {
         let fenced = [spaces.clone(), own.clone()];
         let shared = |path: &Path, host: &str| {
             let said = orden_base::real::plain(path).display().to_string();
-            PathBuf::from(format!(r"\\{host}\{}$\{}", &said[..1], &said[3..]))
+            let (drive, rest) = said.split_once(r":\").expect("a drive");
+            PathBuf::from(format!(r"\\{host}\{drive}$\{rest}"))
         };
         for host in ["localhost", "127.0.0.1"] {
             for path in [

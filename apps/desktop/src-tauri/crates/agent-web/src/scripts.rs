@@ -56,9 +56,9 @@ fn pixel(value: f64, most: u32) -> usize {
 fn strip_tags(html: &str) -> String {
     let mut kept = String::with_capacity(html.len());
     let mut rest = html;
-    while let Some(at) = rest.find('<') {
-        kept.push_str(&rest[..at]);
-        rest = &rest[at..];
+    while let Some((before, tag)) = rest.find('<').and_then(|at| rest.split_at_checked(at)) {
+        kept.push_str(before);
+        rest = tag;
         let lower = rest.get(..8).unwrap_or(rest).to_ascii_lowercase();
         let closing = if lower.starts_with("<script") {
             Some("</script>")
@@ -70,11 +70,10 @@ fn strip_tags(html: &str) -> String {
         let past = closing
             .and_then(|end| rest.to_ascii_lowercase().find(end).map(|found| found + end.len()));
         if let Some(past) = past {
-            rest = &rest[past..];
+            rest = rest.get(past..).unwrap_or_default();
         } else {
-            let end = rest.find('>').map_or(rest.len(), |found| found + 1);
             kept.push(' ');
-            rest = &rest[end..];
+            rest = rest.split_once('>').unwrap_or_default().1;
         }
     }
     kept.push_str(rest);

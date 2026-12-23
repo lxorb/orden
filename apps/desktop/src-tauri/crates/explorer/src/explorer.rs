@@ -69,14 +69,10 @@ mod tests {
     fn every_file_explorer_command_that_writes_asks_the_fence_about_what_it_writes() {
         let mut found = Vec::new();
         for (file, source) in SOURCES {
-            let mut rest = source;
-            while let Some(at) = rest.find("#[tauri::command") {
-                rest = &rest[at..];
-                let named = rest.find("fn ").expect("a command is a fn") + 3;
-                let name = rest[named..].split(['(', '<']).next().unwrap_or_default();
-                let end = rest.find("\n}\n").map_or(rest.len(), |at| at + 2);
-                found.push((file, name, &rest[..end]));
-                rest = &rest[end..];
+            for rest in source.split("#[tauri::command").skip(1) {
+                let (_, named) = rest.split_once("fn ").expect("a command is a fn");
+                let name = named.split(['(', '<']).next().unwrap_or_default();
+                found.push((file, name, rest.split("\n}\n").next().unwrap_or_default()));
             }
         }
         let mut named: Vec<&str> = found.iter().map(|(_, name, _)| *name).collect();

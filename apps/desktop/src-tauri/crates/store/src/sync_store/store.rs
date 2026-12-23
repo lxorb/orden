@@ -327,11 +327,12 @@ fn new_id() -> Result<String, Refused> {
         .map_err(|error| Refused::Other(format!("no randomness for a device id: {error}")))?;
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let hex = bytes.iter().fold(String::with_capacity(32), |mut hex, byte| {
-        let _ = write!(hex, "{byte:02x}");
-        hex
-    });
-    Ok(format!("{}-{}-{}-{}-{}", &hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..]))
+    let mut said = String::with_capacity(36);
+    for (at, byte) in bytes.iter().enumerate() {
+        let dash = if matches!(at, 4 | 6 | 8 | 10) { "-" } else { "" };
+        let _ = write!(said, "{dash}{byte:02x}");
+    }
+    Ok(said)
 }
 fn mark_clean(conn: &Connection, clean: bool) -> Result<bool, rusqlite::Error> {
     let before: Option<i64> = conn
@@ -437,7 +438,7 @@ mod tests {
         assert!(store.opened.was_clean, "a new store has nothing to rotate");
         let device = store.opened.device.clone();
         assert_eq!(device.len(), 36);
-        assert_eq!(&device[14..15], "4", "{device}");
+        assert_eq!(device.chars().nth(14), Some('4'), "{device}");
         store.close().expect("closed");
         let again = opened(&path);
         assert_eq!(again.opened.device, device, "the device id is kept");

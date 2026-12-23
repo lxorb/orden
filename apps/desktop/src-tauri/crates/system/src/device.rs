@@ -240,20 +240,10 @@ mod mac {
         let Some(line) = said.lines().find(|one| one.contains("InternalBattery")) else {
             return Supply { battery: None, charging: None, ac: ac.or(Some(true)) };
         };
-        let cut = line.find('%');
-        let battery = cut.and_then(|cut| {
-            let digits: String = line[..cut]
-                .chars()
-                .rev()
-                .take_while(char::is_ascii_digit)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .rev()
-                .collect();
-            share(digits.parse().ok()?, 100.0)
-        });
-        let state =
-            cut.and_then(|cut| line[cut..].split(';').nth(1)).map(str::trim).unwrap_or_default();
+        let (before, after) = line.split_once('%').unwrap_or_default();
+        let digits = before.rsplit(|one: char| !one.is_ascii_digit()).next();
+        let battery = digits.and_then(|one| one.parse().ok()).and_then(|one| share(one, 100.0));
+        let state = after.split(';').nth(1).map(str::trim).unwrap_or_default();
         let charging = (!state.is_empty())
             .then(|| state.starts_with("charging") || state.starts_with("finishing charge"));
         Supply { battery, charging, ac }

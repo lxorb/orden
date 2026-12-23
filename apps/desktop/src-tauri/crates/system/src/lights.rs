@@ -344,10 +344,10 @@ mod tests {
     const WIDEST_PITCH: f64 = 23.0;
     const LIGHT: f64 = 14.0;
     fn pixels(css: &str, token: &str) -> f64 {
-        let start = css
-            .find(&format!("{token}:"))
+        let (_, value) = css
+            .split_once(&format!("{token}:"))
             .unwrap_or_else(|| panic!("{token} is not in tokens.css"));
-        let value = css[start + token.len() + 1..].split(';').next().unwrap().trim();
+        let value = value.split(';').next().unwrap().trim();
         value
             .strip_suffix("px")
             .unwrap_or_else(|| panic!("{token} is not in pixels: {value}"))

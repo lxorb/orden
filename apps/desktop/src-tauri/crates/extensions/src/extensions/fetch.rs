@@ -49,12 +49,11 @@ pub async fn newer(store: Store, id: &str, version: &str) -> Result<Option<Strin
 }
 fn update_in(xml: &str) -> Result<Option<(String, String)>, String> {
     let unread = || "the store's answer about updates cannot be read".to_string();
-    let at = xml.find("<updatecheck").ok_or_else(unread)?;
-    let tag = &xml[at..at + xml[at..].find('>').ok_or_else(unread)?];
+    let (_, after) = xml.split_once("<updatecheck").ok_or_else(unread)?;
+    let (tag, _) = after.split_once('>').ok_or_else(unread)?;
     let attribute = |name: &str| {
-        let start = tag.find(&format!(" {name}=\""))? + name.len() + 3;
-        let end = start + tag[start..].find('"')?;
-        Some(tag[start..end].replace("&amp;", "&"))
+        let (_, value) = tag.split_once(&format!(" {name}=\""))?;
+        Some(value.split_once('"')?.0.replace("&amp;", "&"))
     };
     match attribute("status").as_deref() {
         Some("noupdate") => return Ok(None),

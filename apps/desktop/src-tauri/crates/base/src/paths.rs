@@ -937,12 +937,7 @@ fn staged(target: &Path, bytes: &[u8], private: bool) -> Result<PathBuf, String>
 }
 const TEMP_STEM: usize = 64;
 fn temp_stem(target: &Path) -> &str {
-    let name = target.file_name().and_then(OsStr::to_str).unwrap_or("file");
-    let mut end = name.len().min(TEMP_STEM);
-    while !name.is_char_boundary(end) {
-        end -= 1;
-    }
-    &name[..end]
+    crate::letters::within(target.file_name().and_then(OsStr::to_str).unwrap_or("file"), TEMP_STEM)
 }
 fn spill(temp: &Path, bytes: &[u8], private: bool) -> Result<(), String> {
     let mut options = fs::OpenOptions::new();
@@ -967,12 +962,9 @@ pub fn first_spot(path: &Path, is_file: bool, fits: impl Fn(&Path) -> bool) -> P
     let parent = path.parent().map_or_else(PathBuf::new, Path::to_path_buf);
     let file_name =
         path.file_name().map_or_else(String::new, |name| name.to_string_lossy().to_string());
-    let (stem, extension) = match file_name.rfind('.') {
-        Some(dot) if is_file && dot > 0 => {
-            (file_name[..dot].to_string(), file_name[dot..].to_string())
-        }
-        _ => (file_name.clone(), String::new()),
-    };
+    let dot = file_name.rfind('.').filter(|&dot| is_file && dot > 0);
+    let (stem, extension) =
+        dot.and_then(|dot| file_name.split_at_checked(dot)).unwrap_or((&file_name, ""));
     let mut counter = 2;
     loop {
         let candidate = parent.join(format!("{stem} {counter}{extension}"));

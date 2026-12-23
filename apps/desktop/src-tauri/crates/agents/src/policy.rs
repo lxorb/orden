@@ -2,7 +2,7 @@ use serde::Deserialize;
 
 use crate::grants::{Grant, Mode, SiteRule};
 use crate::verbs::{Category, DialogKind, Store};
-use orden_base::letters::seen;
+use orden_base::letters::{seen, shortened};
 
 pub fn host_of(url: &str) -> Option<String> {
     host_key(&url.parse().ok()?)
@@ -499,8 +499,8 @@ fn on(label: &str, fallback: &str, site: &str) -> String {
 }
 fn short(name: &str) -> String {
     let flat = name.split_whitespace().collect::<Vec<_>>().join(" ");
-    match flat.char_indices().nth(60) {
-        Some((at, _)) => format!("{}\u{2026}", &flat[..at]),
+    match shortened(&flat, 60) {
+        Some(start) => format!("{start}\u{2026}"),
         None => flat,
     }
 }
@@ -513,8 +513,8 @@ pub fn says(name: &str, words: &str) -> bool {
             return name.contains(word);
         }
         name.match_indices(word).any(|(at, found)| {
-            let before = name[..at].chars().next_back();
-            let after = name[at + found.len()..].chars().next();
+            let before = name.get(..at).and_then(|one| one.chars().next_back());
+            let after = name.get(at + found.len()..).and_then(|one| one.chars().next());
             before.is_none_or(|one| !one.is_alphanumeric())
                 && after.is_none_or(|one| !one.is_alphanumeric())
         })
@@ -608,9 +608,9 @@ fn talks_of(said: &str, words: &str, inflected: &str) -> bool {
 fn stops(dialog: &str) -> impl Iterator<Item = usize> + '_ {
     dialog.char_indices().filter_map(|(at, one)| {
         let end = at + one.len_utf8();
-        (matches!(one, '.' | '!' | '?' | '\u{ff1f}')
-            && dialog[end..].chars().next().is_none_or(char::is_whitespace))
-        .then_some(end)
+        let next = dialog.get(end..).and_then(|rest| rest.chars().next());
+        (matches!(one, '.' | '!' | '?' | '\u{ff1f}') && next.is_none_or(char::is_whitespace))
+            .then_some(end)
     })
 }
 fn mention<'d>(dialog: &'d str, words: &str, inflected: &str) -> Option<&'d str> {
@@ -619,13 +619,13 @@ fn mention<'d>(dialog: &'d str, words: &str, inflected: &str) -> Option<&'d str>
     }
     let mut start = 0;
     for end in stops(dialog) {
-        let sentence = dialog[start..end].trim();
+        let sentence = dialog.get(start..end)?.trim();
         if talks_of(sentence, words, inflected) {
             return Some(sentence);
         }
         start = end;
     }
-    Some(dialog[start..].trim())
+    dialog.get(start..).map(str::trim)
 }
 fn starts_with_any(line: &str, words: &str) -> bool {
     let line = seen(line).trim().to_lowercase();

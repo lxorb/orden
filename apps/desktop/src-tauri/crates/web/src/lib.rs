@@ -1,4 +1,5 @@
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
+#![cfg_attr(test, allow(clippy::string_slice))]
 #[cfg(target_os = "linux")]
 pub mod chromium_pump;
 pub mod downloads;

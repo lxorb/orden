@@ -33,7 +33,8 @@ fn title_of(html: &str) -> String {
     lower
         .find("<title>")
         .map(|at| at + "<title>".len())
-        .and_then(|from| lower[from..].find("</title>").map(|to| html[from..from + to].trim()))
+        .and_then(|from| html.get(from..from + lower.get(from..)?.find("</title>")?))
+        .map(str::trim)
         .filter(|title| !title.is_empty())
         .unwrap_or("Orden")
         .to_owned()

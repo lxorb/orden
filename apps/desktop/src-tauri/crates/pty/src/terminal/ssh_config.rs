@@ -136,8 +136,8 @@ fn is_name(pattern: &str) -> bool {
 }
 fn split(line: &str) -> Option<(String, Vec<String>)> {
     let end = line.find(|one: char| one.is_whitespace() || one == '=')?;
-    let keyword = line[..end].to_owned();
-    let rest = line[end..].trim_start();
+    let (keyword, rest) = line.split_at_checked(end)?;
+    let (keyword, rest) = (keyword.to_owned(), rest.trim_start());
     let rest = rest.strip_prefix('=').unwrap_or(rest).trim_start();
     let mut args = Vec::new();
     let mut word = String::new();

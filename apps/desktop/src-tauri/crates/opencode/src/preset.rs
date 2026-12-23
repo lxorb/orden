@@ -54,8 +54,8 @@ fn slashed(path: &Path) -> String {
     said.trim_end_matches('/').to_owned()
 }
 fn bare(path: &str) -> &str {
-    let after_drive = match path.as_bytes() {
-        [letter, b':', ..] if letter.is_ascii_alphabetic() => &path[2..],
+    let after_drive = match path.split_once(':') {
+        Some((drive, rest)) if drive.len() == 1 && drive.is_ascii_alphabetic() => rest,
         _ => path,
     };
     after_drive.trim_start_matches('/')

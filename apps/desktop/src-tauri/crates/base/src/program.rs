@@ -159,10 +159,8 @@ fn path_from_shell(
             Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
         let text = String::from_utf8_lossy(&printed);
-        if let Some(at) = text.find(MARK) {
-            if text[at..].contains('\n') {
-                break marked_path(&text).map(str::to_owned);
-            }
+        if text.split_once(MARK).is_some_and(|(_, said)| said.contains('\n')) {
+            break marked_path(&text).map(str::to_owned);
         }
     };
     if child.try_wait().ok().flatten().is_none() {

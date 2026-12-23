@@ -1,3 +1,4 @@
+#![cfg_attr(test, allow(clippy::string_slice))]
 #[cfg(target_os = "linux")]
 mod appearance;
 #[cfg(test)]

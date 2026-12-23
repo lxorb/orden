@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 use serde_json::Value;
 
 use orden_agents::verbs::Match;
+use orden_base::letters::shortened;
 
 const LONGEST_NAME: usize = 160;
 const SHORTEST_ECHO: usize = 3;
@@ -139,8 +140,8 @@ fn has_value(role: &str) -> bool {
 fn quoted(name: &str) -> String {
     let flat: String = name.chars().map(|one| if one.is_control() { ' ' } else { one }).collect();
     let flat = flat.split_whitespace().collect::<Vec<_>>().join(" ");
-    let cut = match flat.char_indices().nth(LONGEST_NAME) {
-        Some((at, _)) => format!("{}\u{2026}", &flat[..at]),
+    let cut = match shortened(&flat, LONGEST_NAME) {
+        Some(start) => format!("{start}\u{2026}"),
         None => flat,
     };
     format!("\"{}\"", cut.replace('\\', "\\\\").replace('"', "\\\""))

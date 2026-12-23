@@ -1,3 +1,4 @@
+use orden_base::letters::within;
 use orden_base::Held as _;
 use std::collections::BTreeSet;
 use std::sync::Mutex;
@@ -313,7 +314,7 @@ fn sorted(value: &Value) -> Value {
 }
 fn outside_key(exposed: &str, args: &Value) -> String {
     let said = hashed(&sorted(args).to_string());
-    format!("{exposed}:{}", &said[..said.len().min(32)])
+    format!("{exposed}:{}", within(&said, 32))
 }
 fn piece(words: &str) -> Value {
     json!({ "type": "text", "text": words })

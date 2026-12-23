@@ -132,7 +132,7 @@ fn unchunked_so_far(raw: &mut Vec<u8>, out: &mut Vec<u8>) -> bool {
         if size == 0 {
             return true;
         }
-        if raw.len() < end + 2 + size + 2 {
+        if raw.len() - (end + 2) < size.saturating_add(2) {
             return false;
         }
         out.extend_from_slice(&raw[end + 2..end + 2 + size]);
