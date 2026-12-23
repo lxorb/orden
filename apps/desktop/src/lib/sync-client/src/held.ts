@@ -21,8 +21,8 @@ interface Sides {
   remote: string
 }
 function sidesOf(doc: Doc, against: AgainstText): Sides {
-  const { whole, mine } = doc.asked(against)
-  return { base: against.t === 'moved' ? doc.confirmedText() : against.base, local: mine, remote: whole }
+  const { mine, theirs } = doc.asked(against)
+  return { base: against.t === 'moved' ? doc.confirmedText() : against.base, local: mine, remote: theirs }
 }
 function planeOf(text: string): string | undefined {
   try {

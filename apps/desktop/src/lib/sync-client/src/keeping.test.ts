@@ -603,6 +603,37 @@ describe('a browser that keeps only the words it uses', () => {
     expect(browser.disk.files.size).toBe(2)
     expect(browser.engine.awayFiles()).toEqual([])
   })
+  test.each([true, false])(
+    'a note deleted (told: %s) and put back has the words written elsewhere meanwhile, and sends its own',
+    async (told) => {
+      const account = new ReferenceAccount(new Clock(), SEEDED)
+      const browser = await fresh(account, 'b')
+      const other = await fresh(account, 'o', { lazy: false })
+      for (const one of [browser, other]) await one.engine.pass(SPACE)
+      const path = `${ROOT}/Plan.md`
+      await browser.engine.fetch(path)
+      const was = browser.disk.files.get(path) ?? ''
+      await browser.engine.removing(path, async () => {
+        await browser.disk.remove(path)
+        return PLAN
+      })
+      await other.disk.typed(path, `${was}\nmk77z\n`)
+      await other.engine.foreign(path)
+      await other.engine.pass(SPACE)
+      if (told) await browser.engine.pass(SPACE)
+      await browser.disk.typed(path, was)
+      expect(await browser.engine.restored(path, PLAN)).toBe(true)
+      await browser.engine.pass(SPACE)
+      expect(browser.disk.files.get(path)).toContain('mk77z')
+      await browser.disk.typed(path, `mk88z\n${browser.disk.files.get(path) ?? ''}`)
+      await browser.engine.foreign(path)
+      for (const one of [browser, other]) await one.engine.pass(SPACE)
+      for (const one of [browser, other]) {
+        expect(one.disk.files.get(path)).toContain('mk77z')
+        expect(one.disk.files.get(path)).toContain('mk88z')
+      }
+    },
+  )
 })
 const AWAY: Record<string, string> = {
   'Board.canvas':

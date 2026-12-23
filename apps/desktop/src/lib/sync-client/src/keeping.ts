@@ -14,7 +14,7 @@ function alwaysKept(space: SpaceState, entry: EntryRow): boolean {
   return path.split('/').some((part) => part.startsWith('.'))
 }
 export function keptHere(core: Core, space: SpaceState, entry: EntryRow): boolean {
-  if (!space.keepsFew) return true
+  if (!space.keepsFew || entry.local_path) return true
   return core.hasDoc(entry.id) || core.asked.has(entry.id) || alwaysKept(space, entry)
 }
 export function away(space: SpaceState, entry: EntryRow): boolean {

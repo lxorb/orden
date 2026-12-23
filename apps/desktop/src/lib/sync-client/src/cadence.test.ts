@@ -26,9 +26,9 @@ function passes(owed = () => true, unsent = () => false) {
     unsent,
   })
   cadence = made
-  const end = async () => {
+  const end = async (after = 0) => {
     ends.shift()?.()
-    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(after)
   }
   return { cadence: made, started, fired, end }
 }
@@ -47,6 +47,15 @@ describe('a change to the tree (#2280)', () => {
     expect(started).toEqual([])
     cadence.go()
     expect(started).toEqual([100])
+  })
+  test('a nudge comes in its time, however often there is another', async () => {
+    const { cadence, started, end } = passes(() => false)
+    for (let at = 0; at < 8; at += 1) {
+      cadence.nudge()
+      await end(NUDGE / 4)
+      await end()
+    }
+    expect(started).toEqual([NUDGE, 2 * NUDGE])
   })
   test('made during a pass starts the next one as that pass ends, not after the fallback', async () => {
     const { cadence, started, end } = passes()
