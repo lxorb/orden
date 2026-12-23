@@ -33,7 +33,7 @@ export async function retitle(ws: Retitles, path: string, typed: string): Promis
     const fault = nameFault({ typed, extension, taken: ws.namesBeside(at), current: nameOf(at) })
     if (fault) return faultSaid(fault)
     const there = joinPath(folderOf(at), nameToWrite(typed, extension))
-    return !samePath(there, at) && (await onDisk(there)) ? faultSaid('taken') : null
+    return !samePath(there, at) && (await onDisk(there)) === 'there' ? faultSaid('taken') : null
   }
   const fault = (await refused(path, wanted, extension)) ?? (folder && (await refused(folder, title, '')))
   if (fault) return fault

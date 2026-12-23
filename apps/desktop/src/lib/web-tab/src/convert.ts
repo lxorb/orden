@@ -40,7 +40,7 @@ export async function asShortcut(ws: Converts, path: string): Promise<string | n
   const title = webTitleOf(text) ?? shownName(nameOf(path))
   const written = writeShortcut(url, title, new Date())
   const shortcut = `${withoutExtension(path)}.url`
-  const taken = ws.entryAt(shortcut) !== null || (await onDisk(shortcut))
+  const taken = ws.entryAt(shortcut) !== null || (await onDisk(shortcut)) !== 'gone'
   const there = taken ? await readText(shortcut) : null
   const said = there === null ? null : readWebFile(shortcut, there)
   const already = said !== null && sameSite(said.home ?? said.url, url)

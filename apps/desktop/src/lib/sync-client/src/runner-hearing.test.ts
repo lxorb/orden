@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 const here = vi.hoisted((): { files: Set<string>; disk: unknown } => ({ files: new Set<string>(), disk: null }))
 vi.mock('../../platform/src/api', async (original) => ({
   ...(await original<typeof import('../../platform/src/api')>()),
-  onDisk: (path: string) => Promise.resolve(here.files.has(path)),
+  onDisk: (path: string) => Promise.resolve(here.files.has(path) ? 'there' : 'gone'),
 }))
 vi.mock('./store', async (original) => ({
   ...(await original<object>()),

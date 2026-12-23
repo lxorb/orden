@@ -1,6 +1,6 @@
 import { type Canvas, type CanvasNode, isPage, type PageNode, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { holderOf, pagesFromPdf, pagesOf, paperOf } from '@orden/markdown/pages'
-import { folderOf, nameOf, placesOf, samePath, joinPath } from '../../platform/src/api'
+import { folderOf, nameOf, placesOf, samePath, joinPath, type Standing } from '../../platform/src/api'
 import { shownName } from '@orden/markdown/note-name'
 
 type Sizes = (path: string) => Promise<{ width: number; height: number }[]>
@@ -11,7 +11,7 @@ async function sized(pdf: string, sizes: Sizes): Promise<{ width: number; height
 }
 export interface Turning {
   root: string | null
-  exists(path: string): Promise<boolean>
+  stands(path: string): Promise<Standing>
   read(path: string): Promise<string | null>
   make(path: string, text: string): Promise<boolean>
   move(from: string, to: string): Promise<void>
@@ -20,9 +20,9 @@ export interface Turning {
 }
 export async function asPageNote(pdf: string, how: Turning): Promise<string> {
   const holder = holderOf(pdf)
-  if (holder && (await how.exists(holder))) return holder
+  if (holder && (await how.stands(holder)) === 'there') return holder
   const wanted = holder ?? pdf.replace(/\.pdf$/i, '.pages')
-  if (!holder && (await how.exists(wanted)) && (await movedIn(pdf, wanted, how))) return wanted
+  if (!holder && (await how.stands(wanted)) === 'there' && (await movedIn(pdf, wanted, how))) return wanted
   const sizes = await sized(pdf, how.sizes)
   const make = (note: string) => how.make(note, writeCanvas(pagesFromPdf(nameOf(paperOf(note)), sizes)))
   if (holder) {
@@ -34,17 +34,17 @@ export async function asPageNote(pdf: string, how: Turning): Promise<string> {
   try {
     await how.move(pdf, paper)
   } catch (error) {
-    if ((await how.exists(paper)) && !(await how.exists(pdf))) return note
-    await how.discard(note).catch(() => undefined)
+    if ((await how.stands(pdf)) === 'there') await how.discard(note).catch(() => undefined)
+    else if ((await how.stands(paper)) === 'there') return note
     throw error
   }
   return note
 }
-export async function noteHolding(pdf: string, how: Pick<Turning, 'root' | 'exists' | 'read'>): Promise<string | null> {
+export async function noteHolding(pdf: string, how: Pick<Turning, 'root' | 'stands' | 'read'>): Promise<string | null> {
   const holder = holderOf(pdf)
-  if (holder) return (await how.exists(holder)) ? holder : null
+  if (holder) return (await how.stands(holder)) === 'there' ? holder : null
   const note = pdf.replace(/\.pdf$/i, '.pages')
-  if (!(await how.exists(note)) || (await how.exists(paperOf(note)))) return null
+  if ((await how.stands(note)) !== 'there' || (await how.stands(paperOf(note))) !== 'gone') return null
   const text = await how.read(note)
   return text !== null && besideIts(text, note, pdf, how.root) ? note : null
 }
@@ -75,10 +75,10 @@ function isAbsolute(path: string): boolean {
 }
 export async function adoptBeside(note: string, how: Turning): Promise<boolean> {
   const pdf = note.replace(/\.pages$/i, '.pdf')
-  return (await how.exists(pdf)) && (await movedIn(pdf, note, how))
+  return (await how.stands(pdf)) === 'there' && (await movedIn(pdf, note, how))
 }
 async function movedIn(pdf: string, note: string, how: Turning): Promise<boolean> {
-  if (await how.exists(paperOf(note))) return false
+  if ((await how.stands(paperOf(note))) !== 'gone') return false
   const text = await how.read(note)
   if (text === null || !besideIts(text, note, pdf, how.root)) return false
   await how.move(pdf, paperOf(note))
@@ -103,7 +103,7 @@ async function madeUnder(wanted: string, how: Turning, make: (note: string) => P
   for (let counter = 1; counter <= MOST_TRIED; counter += 1) {
     const name = counter === 1 ? `${stem}.pages` : `${stem} ${String(counter)}.pages`
     const path = folder ? joinPath(folder, name) : name
-    if (!(await how.exists(paperOf(path))) && (await make(path))) return path
+    if ((await how.stands(paperOf(path))) === 'gone' && (await make(path))) return path
   }
   throw new Error(`no name is free for ${wanted}`)
 }

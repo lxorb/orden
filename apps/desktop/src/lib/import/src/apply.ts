@@ -8,6 +8,7 @@ import {
   log,
   nameOf,
   onDisk,
+  takenOnDisk,
   joinPath,
   samePath,
   sha256,
@@ -98,7 +99,7 @@ async function claimed(mine: Imported, file: Planned, made: string): Promise<str
   mine.paths.push(made)
   if (file.kind === 'note' || !file.pages) return made
   const beside = holderOf(made) ?? made.replace(/\.pdf$/i, '.pages')
-  const stood = await onDisk(beside)
+  const stood = (await onDisk(beside)) !== 'gone'
   const note = await workspace.pageNoteForPdf(made)
   if (!note) return made
   const paper = paperOf(note)
@@ -137,7 +138,7 @@ async function placedOnDisk(plan: Files, target: ImportTarget): Promise<Placed> 
   const taken = await takenIn(target)
   const asked = new Map<string, Promise<boolean>>()
   const there = (path: string) => {
-    const known = asked.get(path) ?? onDisk(at(path))
+    const known = asked.get(path) ?? takenOnDisk(at(path))
     asked.set(path, known)
     return known
   }
@@ -170,7 +171,7 @@ async function placedOnDisk(plan: Files, target: ImportTarget): Promise<Placed> 
 async function standsAt(file: Planned, path: string, held: boolean): Promise<string | null> {
   if (file.kind === 'file' && file.pages) {
     const note = path.replace(/\.pdf$/i, '.pages')
-    if ((await onDisk(note)) && (await sameAs(file, paperOf(note)))) return note
+    if ((await onDisk(note)) === 'there' && (await sameAs(file, paperOf(note)))) return note
   }
   return held && (await sameAs(file, path)) ? path : null
 }
