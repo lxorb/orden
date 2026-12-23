@@ -67,14 +67,11 @@ export function modelsUrl(provider: Provider): string {
 export function geminiUrl(provider: Provider, model: string): string {
   return `${apiRoot(provider)}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`
 }
-export function askUrl(provider: Provider): string {
+export function conversationUrl(provider: Provider): string {
   if (provider.kind === 'gemini') return geminiUrl(provider, provider.model)
   if (provider.kind === 'anthropic') return `${apiRoot(provider)}/messages`
-  if (provider.kind === 'chatgpt') return `${apiRoot(provider)}/responses`
-  return `${apiRoot(provider)}/chat/completions`
-}
-export function conversationUrl(provider: Provider): string {
-  return provider.kind === 'openai' ? `${apiRoot(provider)}/responses` : askUrl(provider)
+  if (provider.kind === 'compatible') return `${apiRoot(provider)}/chat/completions`
+  return `${apiRoot(provider)}/responses`
 }
 export function compactUrl(provider: Provider): string {
   return `${apiRoot(provider)}/responses/compact`
@@ -170,20 +167,20 @@ export interface Message {
   role: 'system' | 'user' | 'assistant'
   content: string
 }
-export function bodyFor(provider: Provider, messages: readonly Message[], stream: boolean): string {
-  if (provider.kind === 'chatgpt') return responsesBody(provider.model, messages)
+export function bodyFor(provider: Provider, messages: readonly Message[]): string {
+  if (provider.kind === 'openai' || provider.kind === 'chatgpt') return responsesBody(provider.model, messages)
   if (provider.kind === 'gemini') return geminiBody(messages)
   if (provider.kind === 'anthropic') {
     const system = systemOf(messages)
     return JSON.stringify({
       model: provider.model,
       max_tokens: MOST_TOKENS,
-      stream,
+      stream: true,
       ...(system ? { system } : {}),
       messages: messages.filter((one) => one.role !== 'system'),
     })
   }
-  return JSON.stringify({ model: provider.model, stream, messages })
+  return JSON.stringify({ model: provider.model, stream: true, messages })
 }
 const systemOf = (messages: readonly Message[]) =>
   messages
@@ -221,7 +218,7 @@ function responsesBody(model: string, messages: readonly Message[]): string {
 }
 export function deltaIn(kind: ProviderKind, event: unknown): string {
   const { type, delta, choices } = record(event)
-  if (kind === 'chatgpt') return type === 'response.output_text.delta' ? text(delta) : ''
+  if (kind === 'openai' || kind === 'chatgpt') return type === 'response.output_text.delta' ? text(delta) : ''
   if (kind === 'gemini') return geminiText(event)
   if (kind === 'anthropic') return type === 'content_block_delta' ? text(record(delta).text) : ''
   return text(record(record(list(choices)[0]).delta).content)
