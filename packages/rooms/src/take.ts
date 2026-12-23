@@ -38,7 +38,8 @@ function lostIn(id: string, card: Card, event: Y.YMapEvent<Card>, named: Named):
     const value: unknown = item.content.getContent().at(-1)
     if (value instanceof Y.Text) lost.words.set(key, wordsIn(value, stood, named))
     else lost.fields.set(key, value)
-    if (key === LABEL && value) lost.words.set(key, [{ text: String(value), unseen: !Y.isDeleted(named, item.id) }])
+    if (key !== LABEL || typeof value !== 'string' || !value) continue
+    lost.words.set(key, [{ text: value, unseen: !Y.isDeleted(named, item.id) }])
   }
   return [...lost.words.values()].flat().some((word) => word.unseen) ? lost : null
 }

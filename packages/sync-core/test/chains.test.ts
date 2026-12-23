@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest'
-import { diverge } from '../src/diverge'
-import { ancestorOf, mergedOn } from '../src/merge3'
+import { ancestorOf, diverge, mergedOn } from '../src/api'
 
 const long = (text: string) => text.replace(/alpha|bravo|charlie|delta/g, (word) => word.repeat(4))
 const NOTE = long('alpha bravo\n\ncharlie delta\n')

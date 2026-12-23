@@ -1,7 +1,7 @@
 import { TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
 import { type Divergence, diverge, type Times } from '../../src/diverge'
-import { ancestorOf } from '../../src/merge3'
+import { ancestorOf } from '../../src/api'
 import { coalesce } from '../../src/outbox'
 import { seedUpdate } from '../../src/seed'
 import { textops } from '../../src/textops'

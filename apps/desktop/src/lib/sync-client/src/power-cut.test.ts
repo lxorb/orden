@@ -2,9 +2,10 @@ import { expect, test, vi } from 'vitest'
 import { TEXT } from '@orden/rooms'
 import { hash32 } from '@orden/sync-core'
 import { Clock, type Link, Random, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
+import * as Y from 'yjs'
 import { pageSaves } from '../test/page-saves'
 import { EngineDevice } from '../test/sim-device'
-import { HERE } from './docs'
+import { Doc, HERE, MINE } from './docs'
 import type { Engine } from './engine'
 import { fileOfUpdates } from './kinds'
 import type { MemoryDisk } from './memory-disk'
@@ -284,6 +285,26 @@ async function cut(at: number): Promise<{ whole: boolean; steps: number; wrong: 
     wrong: wrong.map((what) => `cut ${String(at)}, before ${power.steps[steps - 1] ?? ''}: ${what}`),
   }
 }
+test('a row written down at any moment holds the whole document', () => {
+  const [now, changed] = [() => 1, () => undefined]
+  const doc = Doc.fresh('n', 'words', 1, 7, now, changed)
+  const other = new Y.Doc()
+  const steps = [
+    () => doc.open().transact((one) => one.doc.getText(TEXT).insert(0, 'typed '), HERE),
+    () => {
+      other.getText(TEXT).insert(0, 'heard ')
+      Y.applyUpdate(doc.open(), Y.encodeStateAsUpdate(other), 'room')
+    },
+    () => doc.open().transact((one) => one.doc.getText(TEXT).insert(0, 'kept '), MINE),
+    () => void doc.flush(),
+  ]
+  for (const step of steps) {
+    step()
+    const again = Doc.fromRow(doc.row(), doc.numbers(), 'words', now, changed)
+    expect(again.text()).toBe(doc.text())
+    expect(again.hasPending).toBe(true)
+  }
+})
 test('in one script of two notes on two devices, power lost before any one write to the store or the disk loses no word that had landed, and both devices and the account end the same (lxorb/orden-issues#2530)', async () => {
   const wrong: string[] = []
   for (let at = 1; ; at += 1) {
