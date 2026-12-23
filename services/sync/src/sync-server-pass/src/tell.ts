@@ -1,6 +1,5 @@
 import type { Context } from 'hono'
-import { type App, type Env, tellHubs } from '../../sync-server/src/api'
-import { DEVICE } from '../../sync-server-engine/src/api'
+import { type App, DEVICE, type Env, tellHubs } from '../../sync-server/src/api'
 
 export async function membersOf(env: Env, vault: string): Promise<string[]> {
   const { results } = await env.DB.prepare(

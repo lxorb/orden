@@ -1,0 +1,31 @@
+import { chunks } from './bound'
+
+const AT_ONCE = 20
+export async function askObject(
+  namespace: DurableObjectNamespace | undefined,
+  id: string,
+  request: () => Request,
+): Promise<Response | null> {
+  if (!namespace) return null
+  for (let asked = 0; asked < 2; asked++) {
+    try {
+      return await namespace.get(namespace.idFromName(id)).fetch(request())
+    } catch {
+      // A reset object: the loop asks the one that replaced it.
+    }
+  }
+  return null
+}
+export async function erasedOf(
+  namespace: DurableObjectNamespace | undefined,
+  ids: readonly string[],
+  erase: (id: string) => Promise<Response | null>,
+): Promise<string[]> {
+  if (!namespace) return [...ids]
+  const erased: string[] = []
+  for (const some of chunks(ids, AT_ONCE)) {
+    const heard = await Promise.all(some.map(erase))
+    erased.push(...some.filter((_, at) => heard[at]?.ok === true))
+  }
+  return erased
+}

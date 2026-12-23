@@ -1,4 +1,4 @@
-import { chunks, type Env } from '../../../sync-server/src/api'
+import { askObject, type Env, erasedOf } from '../../../sync-server/src/api'
 export type MachineAsk =
   | 'join'
   | 'start'
@@ -23,26 +23,9 @@ export async function askMachine(
   if (!namespace) return null
   const place =
     typeof namespace.jurisdiction === 'function' && !env.MACHINE_DEV_ORDEND ? namespace.jurisdiction('eu') : namespace
-  for (let asked = 0; asked < 2; asked++) {
-    try {
-      const machine = place.get(place.idFromName(id))
-      return await machine.fetch(
-        new Request(`https://machine.invalid/${ask}`, {
-          headers: { ...headers, 'x-orden-machine': ask, 'x-orden-id': id },
-        }),
-      )
-    } catch {
-      // A reset object: the loop asks the one that replaced it.
-    }
-  }
-  return null
+  const asked = { ...headers, 'x-orden-machine': ask, 'x-orden-id': id }
+  return await askObject(place, id, () => new Request(`https://machine.invalid/${ask}`, { headers: asked }))
 }
 export async function eraseMachines(env: Env, ids: readonly string[]): Promise<string[]> {
-  if (!env.MACHINES) return [...ids]
-  const emptied: string[] = []
-  for (const round of chunks(ids, 20)) {
-    const heard = await Promise.all(round.map((id) => askMachine(env, id, 'erase')))
-    emptied.push(...round.filter((_, at) => heard[at]?.ok === true))
-  }
-  return emptied
+  return await erasedOf(env.MACHINES, ids, (id) => askMachine(env, id, 'erase'))
 }

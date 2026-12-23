@@ -1,8 +1,18 @@
 import { Hono } from 'hono'
 import { tokenOf } from '@orden/rooms'
-import { ASKED_WRONG, deviceOffered, NOT_YOURS, type OfferedDevice, SIGNED_OUT, TAKEN } from '@orden/sync-core'
-import { askHub, type Env, HUB_AWAY, note, now, sha256, shutDoor, SIGN_IN } from '../../../sync-server/src/api'
-import { DEVICE } from './frames'
+import { ASKED_WRONG, NOT_YOURS, SIGNED_OUT, TAKEN } from '@orden/sync-core'
+import {
+  askHub,
+  deviceAtDoor,
+  type Env,
+  HUB_AWAY,
+  note,
+  now,
+  openDoor,
+  sha256,
+  shutDoor,
+  SIGN_IN,
+} from '../../../sync-server/src/api'
 
 const WHO = `with me as (
   select s.user_id as user_id, s.id as session_id, null as guest_id
@@ -15,22 +25,16 @@ select me.user_id as user_id, me.session_id as session_id, me.guest_id as guest_
        d.user_id as owner, d.session_id as bound,
        (select 1 from sessions b where b.id = d.session_id and b.expires_at > ?2) as bound_alive
   from me left join devices d on d.id = ?3`
-function deviceProtocol(header: string | undefined): OfferedDevice | null {
-  const offered = deviceOffered(header)
-  return offered && DEVICE.test(offered.device) ? offered : null
-}
 export const hubDoor = new Hono<{ Bindings: Env }>()
 hubDoor.get('/', async (context) => {
   if (context.req.header('upgrade')?.toLowerCase() !== 'websocket') {
     return context.json({ error: 'a hub is a websocket' }, 426)
   }
   const offered = context.req.header('sec-websocket-protocol')
-  const token = tokenOf(offered)
-  const named = deviceProtocol(offered)
-  const device = named?.device ?? null
-  const tokenHash = await sha256(token ?? '')
+  const named = deviceAtDoor(offered)
+  const tokenHash = await sha256(tokenOf(offered) ?? '')
   const row = await context.env.DB.prepare(WHO)
-    .bind(tokenHash, now(), device ?? '')
+    .bind(tokenHash, now(), named?.device ?? '')
     .first<{
       user_id: string | null
       session_id: string | null
@@ -41,7 +45,7 @@ hubDoor.get('/', async (context) => {
     }>()
   const who = row?.user_id ?? row?.guest_id
   if (!row || !who) return shutDoor(offered, SIGNED_OUT, SIGN_IN)
-  if (!named || !device) return shutDoor(offered, ASKED_WRONG, 'a hub socket names its device')
+  if (!named) return shutDoor(offered, ASKED_WRONG, 'a hub socket names its device')
   if (row.user_id) {
     if (row.owner && row.owner !== row.user_id) {
       return shutDoor(offered, NOT_YOURS, 'that device belongs to another account')
@@ -52,23 +56,13 @@ hubDoor.get('/', async (context) => {
   }
   const answer = await askHub(context.env, who, 'join', {
     upgrade: 'websocket',
-    'x-orden-device': device,
+    'x-orden-device': named.device,
     'x-orden-who': who,
     'x-orden-session': row.session_id ?? tokenHash,
     'x-orden-guest': row.user_id ? 'no' : 'yes',
   })
-  if (!answer || (answer.status === 101 && !answer.webSocket)) {
-    if (context.env.HUB) note(`hub ${who}`, new Error('the hub did not take the socket'), null)
-    return context.json({ error: HUB_AWAY }, 503, {
-      'retry-after': '1',
-    })
-  }
-  const headers = new Headers(answer.headers)
-  headers.set('sec-websocket-protocol', named.protocol)
-  return new Response(answer.body, {
-    status: answer.status,
-    statusText: answer.statusText,
-    headers,
-    webSocket: answer.webSocket,
-  })
+  const opened = openDoor(answer, named.protocol)
+  if (opened) return opened
+  if (context.env.HUB) note(`hub ${who}`, new Error('the hub did not take the socket'), null)
+  return context.json({ error: HUB_AWAY }, 503, { 'retry-after': '1' })
 })

@@ -2,9 +2,9 @@ import { isWho } from '@orden/chats/wire'
 import { closedBack, type Env, guestSignedIn, note, steadyEnv } from '../../../sync-server/src/api'
 import { rollOn } from '../sync2/rollout'
 import { markSeen, register } from './devices'
-import { type FromDevice, readFrame, say } from './frames'
+import { type FromDevice, type FromHub, readFrame, say } from './frames'
 import { keepPresence, presenceOf } from '../people/presence'
-import { type Attached, attach, attachedTo, everySocket, socketOf } from './sockets'
+import { type Attached, attach, attachedTo, everySocket } from './sockets'
 
 const BEAT = 'beat'
 const BEAT_ANSWER = 'ok'
@@ -25,55 +25,59 @@ export class AccountHub implements DurableObject {
     this.env = steadyEnv(env)
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(BEAT, BEAT_ANSWER))
   }
-  async fetch(request: Request): Promise<Response> {
-    const headers = request.headers
-    switch (headers.get('x-orden-hub') ?? '') {
+  async fetch({ headers }: Request): Promise<Response> {
+    const ask = headers.get('x-orden-hub') ?? ''
+    const from = headers.get('x-orden-from') ?? ''
+    const space = headers.get('x-orden-space') ?? ''
+    const seq = Number(headers.get('x-orden-seq') ?? '')
+    switch (ask) {
       case 'join':
         return this.join(headers)
       case 'poke':
-        this.poke(headers)
-        return new Response(null, { status: 204 })
+        if (space && Number.isSafeInteger(seq)) this.tell({ t: 'poke', space, seq }, (one) => one.device !== from)
+        break
       case 'revoke':
-        return this.revoke(headers)
+        this.revoke(headers)
+        break
       case 'erase':
-        return await this.erase()
-      case 'machine':
-        this.machine(headers)
-        return new Response(null, { status: 204 })
-      case 'terms':
-        for (const { socket, attached } of everySocket(this.ctx)) {
-          if (!attached.guest) say(socket, { t: 'terms' })
+        await this.erase()
+        break
+      case 'machine': {
+        const state = headers.get('x-orden-state')
+        if (state === 'asleep' || state === 'starting' || state === 'awake' || state === 'stopping') {
+          this.tell({ t: 'machine', state }, (one) => !one.guest)
         }
-        return new Response(null, { status: 204 })
-      case 'chat':
-        this.chat(headers)
-        return new Response(null, { status: 204 })
-      case 'chats': {
-        const space = headers.get('x-orden-space') ?? ''
-        for (const { socket } of everySocket(this.ctx)) if (space) say(socket, { t: 'chats', space })
-        return new Response(null, { status: 204 })
+        break
       }
+      case 'terms':
+        this.tell({ t: 'terms' }, (one) => !one.guest)
+        break
+      case 'chat': {
+        const chat = headers.get('x-orden-chat') ?? ''
+        const at = Number(headers.get('x-orden-at') ?? '')
+        const by = headers.get('x-orden-by')
+        const mention = headers.get('x-orden-mention') === 'yes'
+        if (chat && isWho(by) && Number.isSafeInteger(seq) && Number.isSafeInteger(at)) {
+          this.tell({ t: 'chat', chat, seq, at, by, mention })
+        }
+        break
+      }
+      case 'chats':
+        if (space) this.tell({ t: 'chats', space })
+        break
       case 'ai':
-        this.others(headers, 'ai')
-        return new Response(null, { status: 204 })
       case 'pass':
-        this.others(headers, 'pass')
-        return new Response(null, { status: 204 })
       case 'settings':
-        this.others(headers, 'settings')
-        return new Response(null, { status: 204 })
       case 'me':
-        this.others(headers, 'me')
-        return new Response(null, { status: 204 })
+        this.tell({ t: ask }, (one) => !one.guest && one.device !== from)
+        break
       default:
         return new Response('not something a hub does', { status: 400 })
     }
+    return new Response(null, { status: 204 })
   }
-  private others(headers: Headers, t: 'ai' | 'pass' | 'settings' | 'me'): void {
-    const from = headers.get('x-orden-from') ?? ''
-    for (const { socket, attached } of everySocket(this.ctx)) {
-      if (!attached.guest && attached.device !== from) say(socket, { t })
-    }
+  private tell(frame: FromHub, hears: (one: Attached) => boolean = () => true): void {
+    for (const { socket, attached } of everySocket(this.ctx)) if (hears(attached)) say(socket, frame)
   }
   private join(headers: Headers): Response {
     const pair = new WebSocketPair()
@@ -119,11 +123,8 @@ export class AccountHub implements DurableObject {
     }
     const left = everySocket(this.ctx).filter(({ attached }) => !attached.guest)
     if (left.length) {
-      const oldest = left.reduce(
-        (least, { socket, attached }) => Math.min(least, this.heardFrom(socket, attached)),
-        now,
-      )
-      await this.ctx.storage.setAlarm(oldest + QUIET + 1000)
+      const heard = left.map(({ socket, attached }) => this.heardFrom(socket, attached))
+      await this.ctx.storage.setAlarm(Math.min(now, ...heard) + QUIET + 1000)
       return
     }
     const who = await this.ctx.storage.get(WHO)
@@ -139,19 +140,15 @@ export class AccountHub implements DurableObject {
   }
   private async hello(socket: WebSocket, me: Attached, frame: Extract<FromDevice, { t: 'hello' }>): Promise<void> {
     if (frame.device !== me.device) return
-    if (me.guest) {
-      if (!(await guestSignedIn(this.env, me.who, me.session))) {
-        socket.close(1008, 'this device was signed out')
-        return
-      }
-      attach(socket, { ...me, hello: true })
-      return
-    }
-    if (!(await register(this.env, me.who, me.session, frame))) {
+    const signedIn = me.guest
+      ? await guestSignedIn(this.env, me.who, me.session)
+      : await register(this.env, me.who, me.session, frame)
+    if (!signedIn) {
       socket.close(1008, 'this device was signed out')
       return
     }
     attach(socket, { ...me, hello: true })
+    if (me.guest) return
     await this.present(me.who)
     await this.watch(me.who)
     await rollOn(this.env, me.who).catch((error: unknown) => note('sync rollout', error, null))
@@ -165,59 +162,27 @@ export class AccountHub implements DurableObject {
   }
   private async gone(socket: WebSocket): Promise<void> {
     const me = attachedTo(socket)
-    if (me && !me.guest && me.hello && !socketOf(this.ctx, me.device, socket)) {
-      await markSeen(this.env, me.who, me.device)
-    }
-    if (me && !me.guest) await this.present(me.who, socket)
+    if (!me || me.guest) return
+    const here = everySocket(this.ctx, socket).some(({ attached }) => attached.device === me.device)
+    if (me.hello && !here) await markSeen(this.env, me.who, me.device)
+    await this.present(me.who, socket)
   }
   private async present(user: string, closing?: WebSocket): Promise<void> {
     const state = presenceOf(everySocket(this.ctx, closing).map(({ attached }) => attached))
     await keepPresence(this.env, user, state)
   }
-  private revoke(headers: Headers): Response {
-    const device = headers.get('x-orden-device') ?? ''
-    for (const socket of this.ctx.getWebSockets(device)) {
-      socket.close(1008, 'this device was signed out')
-    }
+  private revoke(headers: Headers): void {
+    const device = headers.get('x-orden-device')
     const sessions = headers.get('x-orden-sessions')?.split(',') ?? []
     for (const { socket, attached } of everySocket(this.ctx)) {
-      if (sessions.includes(attached.session)) socket.close(1008, 'this device was signed out')
+      if (attached.device === device || sessions.includes(attached.session)) {
+        socket.close(1008, 'this device was signed out')
+      }
     }
-    return new Response(null, { status: 204 })
   }
-  private async erase(): Promise<Response> {
+  private async erase(): Promise<void> {
     for (const socket of this.ctx.getWebSockets()) socket.close(1008, 'no longer an account')
     await this.ctx.storage.deleteAlarm()
     await this.ctx.storage.deleteAll()
-    return new Response(null, { status: 204 })
-  }
-  private poke(headers: Headers): void {
-    const space = headers.get('x-orden-space') ?? ''
-    const seq = Number(headers.get('x-orden-seq') ?? '')
-    const from = headers.get('x-orden-from') ?? ''
-    if (!space || !Number.isSafeInteger(seq)) return
-    for (const { socket, attached } of everySocket(this.ctx)) {
-      if (attached.device !== from) say(socket, { t: 'poke', space, seq })
-    }
-  }
-  private machine(headers: Headers): void {
-    const state = headers.get('x-orden-state')
-    if (state !== 'asleep' && state !== 'starting' && state !== 'awake' && state !== 'stopping') {
-      return
-    }
-    for (const { socket, attached } of everySocket(this.ctx)) {
-      if (!attached.guest) say(socket, { t: 'machine', state })
-    }
-  }
-  private chat(headers: Headers): void {
-    const chat = headers.get('x-orden-chat') ?? ''
-    const seq = Number(headers.get('x-orden-seq') ?? '')
-    const at = Number(headers.get('x-orden-at') ?? '')
-    const by = headers.get('x-orden-by')
-    if (!chat || !isWho(by) || !Number.isSafeInteger(seq) || !Number.isSafeInteger(at)) return
-    const mention = headers.get('x-orden-mention') === 'yes'
-    for (const { socket } of everySocket(this.ctx)) {
-      say(socket, { t: 'chat', chat, seq, at, by, mention })
-    }
   }
 }

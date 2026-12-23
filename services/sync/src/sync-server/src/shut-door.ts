@@ -1,6 +1,25 @@
-import { CLOSES_PROTOCOL, DEVICE_PROTOCOL, SIGNED_OUT, TOKEN_PROTOCOL } from '@orden/sync-core'
+import {
+  CLOSES_PROTOCOL,
+  DEVICE_PROTOCOL,
+  deviceOffered,
+  type OfferedDevice,
+  SIGNED_OUT,
+  TOKEN_PROTOCOL,
+} from '@orden/sync-core'
 
+export const DEVICE = /^[A-Za-z0-9_-]{8,64}$/
 const OLD_STATUS = 4000
+export function deviceAtDoor(offered: string | undefined): OfferedDevice | null {
+  const named = deviceOffered(offered)
+  return named && DEVICE.test(named.device) ? named : null
+}
+export function openDoor(answer: Response | null, protocol: string): Response | null {
+  if (!answer || (answer.status === 101 && !answer.webSocket)) return null
+  const headers = new Headers(answer.headers)
+  headers.set('sec-websocket-protocol', protocol)
+  const { body, status, statusText, webSocket } = answer
+  return new Response(body, { status, statusText, headers, webSocket })
+}
 function offeredOf(header: string | undefined): string[] {
   return (header ?? '').split(',').map((one) => one.trim())
 }

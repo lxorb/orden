@@ -1,4 +1,5 @@
 import { chunks } from '../bound'
+import { askObject, erasedOf } from '../objects'
 import type { Env } from '../types'
 
 export type HubAsk =
@@ -11,26 +12,11 @@ export async function askHub(
   ask: HubAsk,
   headers: Record<string, string> = {},
 ): Promise<Response | null> {
-  const namespace = env.HUB
-  if (!namespace) return null
-  for (let asked = 0; asked < 2; asked++) {
-    try {
-      const hub = namespace.get(namespace.idFromName(id))
-      return await hub.fetch(new Request(`https://hub.invalid/${ask}`, { headers: { ...headers, 'x-orden-hub': ask } }))
-    } catch {
-      // A reset object: the loop asks the one that replaced it.
-    }
-  }
-  return null
+  const asked = { ...headers, 'x-orden-hub': ask }
+  return await askObject(env.HUB, id, () => new Request(`https://hub.invalid/${ask}`, { headers: asked }))
 }
 export async function eraseHubs(env: Env, ids: readonly string[]): Promise<string[]> {
-  if (!env.HUB) return [...ids]
-  const emptied: string[] = []
-  for (const round of chunks(ids, AT_ONCE)) {
-    const heard = await Promise.all(round.map((id) => askHub(env, id, 'erase')))
-    emptied.push(...round.filter((_, at) => heard[at]?.ok === true))
-  }
-  return emptied
+  return await erasedOf(env.HUB, ids, (id) => askHub(env, id, 'erase'))
 }
 export async function tellHubs(
   env: Env,
