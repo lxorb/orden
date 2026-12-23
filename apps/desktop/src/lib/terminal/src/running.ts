@@ -3,7 +3,6 @@ import type { Session } from './sessions.svelte'
 
 export interface Run {
   readonly id: string
-  readonly since: number
   readonly source: Source | null
   readonly host: string | null
 }

@@ -294,7 +294,12 @@ export class FakeHolder {
         this.histories.delete(place)
         return null
       case 'terminal_sessions':
-        return [...this.shells.values()].map(({ key, program, exit }) => ({ key, label: { shell: 'bash' }, program, exit }))
+        return [...this.shells.values()].map(({ key, program, exit }) => ({
+          key,
+          label: { shell: 'bash' },
+          program,
+          exit,
+        }))
       case 'terminal_shells':
         return []
       case 'remote_hosts':

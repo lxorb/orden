@@ -48,6 +48,7 @@ vi.mock('../../src/lib/crate/src/native', () => ({
   invoke: () => Promise.resolve(null),
 }))
 let typing: ((data: string) => void) | null = null
+let tmuxAnswers = () => false
 const written: string[] = []
 let resets = 0
 vi.mock('@xterm/xterm', () => ({
@@ -65,7 +66,11 @@ vi.mock('@xterm/xterm', () => ({
       synchronizedOutputMode: false,
     }
     buffer = { active: { type: 'normal' } }
-    parser = { registerOscHandler: () => ({ dispose: () => undefined }) }
+    parser = {
+      registerOscHandler: (code: number, heard: (data: string) => boolean) => {
+        if (code === 7770) tmuxAnswers = () => heard('tmux')
+      },
+    }
     registerLinkProvider() {
       return { dispose: () => undefined }
     }
@@ -174,10 +179,6 @@ async function connected() {
   await vi.waitFor(() => expect(spawns()).toHaveLength(1))
   return tab
 }
-function later(by: number) {
-  const now = Date.now()
-  vi.spyOn(Date, 'now').mockReturnValue(now + by)
-}
 test('a shell still running after a restart is attached to, not replaced by its saved screen', async () => {
   stillHeld = true
   const tab = reopened('pwsh', 'k-held')
@@ -208,21 +209,20 @@ test('a remote tab whose session still runs attaches at once, with no Reconnect 
 test('a connection that drops after it was up comes back by itself, to the same session', async () => {
   const tab = await connected()
   const key = spawns()[0]?.args.key
-  later(11_000)
+  tmuxAnswers()
   said({ exit: 255 })
   flushSync()
   expect(sessionOf(tab).offline).toBe(true)
-  expect(written.join('')).toContain('Disconnected from pi, reconnecting')
+  await vi.waitFor(() => expect(written.join('')).toContain('Disconnected from pi, reconnecting'))
   await vi.waitFor(() => expect(spawns()).toHaveLength(2), { timeout: 3000 })
   expect(spawns()[1]?.args).toMatchObject({ shell: 'ssh:pi', key, plain: false })
   expect(sessionOf(tab).offline).toBe(false)
 })
 test('a connection that keeps failing goes on trying, slower each time', async () => {
   await connected()
-  later(11_000)
+  tmuxAnswers()
   said({ exit: 255 })
   await vi.waitFor(() => expect(spawns()).toHaveLength(2), { timeout: 3000 })
-  vi.restoreAllMocks()
   said({ exit: 255 })
   await idle(1500)
   expect(spawns()).toHaveLength(2)
@@ -265,6 +265,18 @@ test('a host without tmux is connected to plainly and said to be not persistent'
   expect(spawns()[1]?.args).toMatchObject({ shell: 'ssh:pi', plain: true })
   expect(written.join('')).toContain('pi has no tmux, so this session is not persistent')
   expect(sessionOf(tab).offline).toBe(false)
+})
+test.each([
+  ['whose session ended with an error', true, 1],
+  ['whose ssh was stopped before it was in', false, -1],
+])('a host %s is not taken for one without tmux', async (_what, answered, exit) => {
+  const tab = await connected()
+  if (answered) tmuxAnswers()
+  said({ exit })
+  await idle(50)
+  expect(spawns()).toHaveLength(1)
+  expect(sessionOf(tab).offline).toBe(true)
+  expect(plainHosts.size).toBe(0)
 })
 test('a tab another window took over only watches, until Take over gives it the keys back', async () => {
   const tab = reopened('pwsh', 'k-shared')

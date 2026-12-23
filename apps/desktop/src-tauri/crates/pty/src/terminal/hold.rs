@@ -426,7 +426,11 @@ fn read(holder: &Holder, mut reader: Box<dyn Read + Send>) {
     holder.changed.notify_all();
 }
 fn wait(holder: &Holder, mut child: Box<dyn Child + Send + Sync>) {
-    let code = child.wait().map_or(-1, |status| i64::from(status.exit_code()));
+    let code = child
+        .wait()
+        .ok()
+        .filter(|status| status.signal().is_none())
+        .map_or(-1, |status| i64::from(status.exit_code()));
     let until = Instant::now() + LINGER;
     let mut state = holder.lock();
     state.exit = Some(code);

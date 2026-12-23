@@ -50,7 +50,7 @@ const KERNEL_SAYS = ['linux', 'macos']
 const AFTER_ENTER = 500
 const NOTICE_EVERY = 4000
 const OFFERED_FOR = 60_000
-const CONNECTED_AFTER = 10_000
+const TMUX_HERE = 7770
 const FIRST_RETRY = 1000
 const LONGEST_RETRY = 15_000
 const MOST_RETRIES = 40
@@ -85,6 +85,7 @@ class Session implements Fronted, Taker {
   private mayType = $state(true)
   private applying = false
   private stillHeld = false
+  private tmux = false
   private tries = 0
   private readonly retrying = whenQuiet(
     () => this.tryAgain(),
@@ -211,6 +212,7 @@ class Session implements Fronted, Taker {
     )
     term.parser.registerOscHandler(777, (data) => this.noticed(osc777Notice(data)))
     term.parser.registerOscHandler(52, (data) => this.clipboard(data))
+    term.parser.registerOscHandler(TMUX_HERE, () => (this.tmux = true))
     term.onBell(() => this.noticed({ title: null, body: '' }))
     term.onTitleChange((title) => {
       if (this.online) return
@@ -583,7 +585,9 @@ class Session implements Fronted, Taker {
     const id = `${this.tab.id}-${this.started}`
     this.retrying.cancel()
     this.writer = true
-    const run: Run = { id, since: Date.now(), source: null, host: null }
+    this.tmux = this.stillHeld
+    this.stillHeld = false
+    const run: Run = { id, source: null, host: null }
     this.shell = { is: 'starting', joining: this.offline && !this.online, run }
     if (this.online) this.arrival.begin()
     this.typing.prompted(false)
@@ -780,27 +784,25 @@ class Session implements Fronted, Taker {
       }
     }
     this.broke()
-    if (run && run.host !== null) {
-      const lasted = Date.now() - run.since > CONNECTED_AFTER
-      if (lasted) this.tries = 0
-      if (code === 255 && (lasted || this.tries > 0)) {
-        this.reconnectSoon()
-        return
-      }
-      if (code !== 255 && !lasted) {
-        markPlain(run.host)
-        this.say(`${this.tab.shown} has no tmux, so this session is not persistent`)
-        void this.start()
-        return
-      }
-    }
     if (this.remote && !this.online) this.wait()
     else this.say(`Exited with code ${code}`)
+    const host = run?.host ?? null
+    if (host !== null) this.term.write('', () => this.parted(host, code))
+  }
+  private parted(host: string, code: number) {
+    if (!this.offline) return
+    if (this.tmux) this.tries = 0
+    if (code === 255) {
+      if (this.tmux || this.tries > 0) this.reconnectSoon()
+    } else if (code > 0 && !this.tmux) {
+      markPlain(host)
+      this.say(`${this.tab.shown} has no tmux, so this session is not persistent`)
+      void this.start()
+    }
   }
   private reconnectSoon() {
     this.tries += 1
     if (this.tries === 1) this.say(`Disconnected from ${this.tab.shown}, reconnecting`)
-    this.wait()
     if (this.tries > MOST_RETRIES) this.tries = 0
     else this.retrying()
   }

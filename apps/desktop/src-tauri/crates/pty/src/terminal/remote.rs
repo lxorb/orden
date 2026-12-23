@@ -13,6 +13,7 @@ const OWN: &str = "n-";
 pub(super) const CONNECT_TIMEOUT: &str = "ConnectTimeout=15";
 const ALIVE: [&str; 4] = ["-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3"];
 const FAREWELL: &str = "\u{1b}[9001~";
+const HERE: &str = r",*:smcup=\033]7770;tmux\007:rmcup@:Tc";
 const MOST_HOSTS: usize = 500;
 const MOST_WORDS: usize = 200;
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -359,7 +360,7 @@ pub fn held_command(key: &str) -> String {
         &["set", "-sq", "escape-time", "0"],
         &["set", "-sq", "set-clipboard", "on"],
         &["set", "-sq", "default-terminal", "screen-256color"],
-        &["set", "-saq", "terminal-overrides", ",*:smcup@:rmcup@:Tc"],
+        &["set", "-saq", "terminal-overrides", HERE],
         &["set", "-sq", "user-keys[0]", FAREWELL],
         &["bind", "-n", "User0", "kill-session"],
         &["setw", "-gq", "allow-passthrough", "on"],
@@ -684,7 +685,7 @@ mod tests {
             assert_eq!(words[..5], ["tmux", "-L", "orden", "-f", "/dev/null"], "{shell}");
             assert!(words.contains(&"user-keys[0]"), "{shell}: {words:?}");
             assert!(words.contains(&FAREWELL), "{shell}: {words:?}");
-            assert!(words.contains(&",*:smcup@:rmcup@:Tc"), "{shell}: {words:?}");
+            assert!(words.contains(&HERE), "{shell}: {words:?}");
             assert_eq!(words.last(), Some(&"orden-k1"), "{shell}");
         }
     }
@@ -780,6 +781,8 @@ mod tests {
         first.write(b"echo orden-\"\"kept\n").expect("typed");
         let (said, _) = heard_until(&heard, "orden-kept");
         assert!(said.contains("orden-kept"), "tmux printed: {said:?}");
+        let here = "\u{1b}]7770;tmux\u{7}";
+        assert!(said.contains(here), "tmux did not say it is here: {said:?}");
         assert!(listed(), "no tmux session of its own");
         let link = i32::try_from(first.pid().expect("a pid")).expect("a pid");
         std::process::Command::new("kill")
@@ -787,7 +790,7 @@ mod tests {
             .status()
             .expect("the link cut");
         let (_, code) = heard_until(&heard, "\u{0}never");
-        assert!(code.is_some(), "the cut link was not noticed");
+        assert_eq!(code, Some(-1), "a killed link has no exit code of its own");
         assert!(listed(), "the session went with its link");
         let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while super::super::session::held(&place, "r1") && std::time::Instant::now() < until {
@@ -797,6 +800,7 @@ mod tests {
         assert!(again.fresh());
         let (said, _) = heard_until(&heard, "orden-kept");
         assert!(said.contains("orden-kept"), "the same session was not shown again: {said:?}");
+        assert!(said.contains(here), "tmux did not say it is here again: {said:?}");
         again.end();
         let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while listed() && std::time::Instant::now() < until {
