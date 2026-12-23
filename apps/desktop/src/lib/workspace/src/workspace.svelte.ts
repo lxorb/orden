@@ -281,9 +281,12 @@ const SESSION_DELAY = 400
 const SESSION_AT_MOST = 1_000
 const PLAIN_TEXT = /\.(txt|text)$/i
 const TRAIL = 30
-const unread = (path: string, how: 'say' | 'there'): null => {
-  unawaited(import('./notices.svelte').then((one) => one.unread[how](path)))
-  return null
+async function unread(path: string, stands: boolean | Promise<boolean> = true): Promise<() => null> {
+  const [notices, there] = await Promise.all([import('./notices.svelte'), stands])
+  return () => {
+    if (there) notices.unread.say(path)
+    return null
+  }
 }
 const changes = () => import('./space-changes')
 const composing = () => import('./composing')
@@ -1205,10 +1208,13 @@ class Workspace {
     const made: Tab[] = []
     const ones = new Set<string>()
     const panes = panesOf(layout.frame)
-    const read: (Tab | null)[][] = []
-    for (const draft of panes) read.push(await this.tabsAlong(draft.tabs, draft.id))
+    const read = await this.opened.arranging(async () => {
+      const all: (Tab | null)[][] = []
+      for (const draft of panes) all.push(await this.tabsAlong(draft.tabs, draft.id))
+      return all.map((tabs) => tabs.map((tab) => this.opened.still(tab)))
+    })
     for (const [index, draft] of panes.entries()) {
-      const along = firstOnes(read[index]?.map((tab) => this.opened.still(tab)) ?? [], ones)
+      const along = firstOnes(read[index] ?? [], ones)
       const tabs = [...new Set(along)].filter((one) => one !== null)
       const order = (draft.recent ?? []).flatMap((at) => {
         const one = along[at]
@@ -1717,7 +1723,7 @@ class Workspace {
     }
     const pageNote = held ?? (await this.pageNoteForPdf(path))
     if (pageNote) await this.openPages(pageNote, page, how)
-    else unread(path, 'there')
+    else (await unread(path, fileThere(path)))()
   }
   private async heldBy(path: string): Promise<string | null> {
     return (await services().pdfPages()).heldBy(path, this.rootHolding(path))
@@ -1730,7 +1736,7 @@ class Workspace {
     const tab = this.showTab(
       await this.opened.opening(path, async (path) => {
         const read = await this.readAs(kind, path, null)
-        if (read.kind !== 'text') return () => unread(path, 'there')
+        if (read.kind !== 'text') return unread(path, fileThere(path))
         if (kind !== 'pdf') await waited()
         return () => {
           if (kind !== 'pdf') links.canvasRead(path, read.text)
@@ -1900,7 +1906,7 @@ class Workspace {
   private async openSite(opening: string, how: OpenHow): Promise<() => NoteDoc | null> {
     const text = await readText(opening)
     const said = readWebFile(opening, text)
-    if (said === null && /\.webloc$/i.test(opening.trim())) return () => unread(opening, 'there')
+    if (said === null && /\.webloc$/i.test(opening.trim())) return unread(opening, fileThere(opening))
     if (!isDesktop && (said || viewport.touch)) {
       return () => {
         if (said) unawaited(openExternal(said.url))
@@ -2388,9 +2394,15 @@ class Workspace {
   }
   private async openNote(path: string, options: OpenHow & { blank?: boolean }): Promise<() => NoteDoc | null> {
     const read = await look(path)
-    return () => this.noteOn(path, read, options)
+    const refused = read.kind === 'unread' ? await unread(path) : null
+    return () => this.noteOn(path, read, refused, options)
   }
-  private noteOn(path: string, read: Read, options: OpenHow & { blank?: boolean }): NoteDoc | null {
+  private noteOn(
+    path: string,
+    read: Read,
+    refused: (() => null) | null,
+    options: OpenHow & { blank?: boolean },
+  ): NoteDoc | null {
     const found = read.kind === 'text' ? read.text : null
     if (found === null && (arriving.coming.has(path) || keptAway.at(path))) {
       const waiting = this.document({
@@ -2406,7 +2418,7 @@ class Workspace {
       this.persist()
       return waiting
     }
-    if (read.kind === 'unread') return unread(path, 'say')
+    if (refused) return refused()
     const doc = found ?? (options.blank ? '' : null)
     if (doc === null) return null
     const note = this.document({ kind: 'note', path, name: nameOf(path), text: doc, dirty: false })
@@ -2491,6 +2503,7 @@ class Workspace {
   }
   private async stepped(tab: Tab, asked: string, path: string): Promise<() => NoteDoc | null> {
     const read = await this.lookAt(path, tab.note.seenIn)
+    const refused = read.kind === 'unread' ? await unread(path) : null
     return () => {
       const awaited = samePath(tab.going?.path ?? null, asked)
       if (read.kind === 'text') {
@@ -2499,7 +2512,7 @@ class Workspace {
         return note
       }
       if (!awaited) return null
-      if (read.kind === 'unread') return unread(path, 'say')
+      if (refused) return refused()
       const behind = tab.trail.slice(0, tab.at).filter((one) => samePath(one, path)).length
       tab.trail = tab.trail.filter((one) => !samePath(one, path))
       tab.at = Math.max(Math.min(tab.at - behind, tab.trail.length - 1), 0)
