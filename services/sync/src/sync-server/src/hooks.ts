@@ -46,7 +46,7 @@ interface MachineHooks {
   endTerms(env: Env, terms: readonly string[], who: string | null): Promise<void>
   endingTerm(env: Env, term: string, at: number): D1PreparedStatement
   tellEnded(env: Env, ended: readonly Ended[], who: string | null): Promise<void>
-  machinesRevoked(env: Env, spaceId: string, people: People, role: RevokedRole, item?: string): Promise<void>
+  machinesRevoked(env: Env, spaceId: string, item: string): Promise<void>
   machinesSignedOut(env: Env, who: string): Promise<void>
 }
 interface FeedbackHooks {

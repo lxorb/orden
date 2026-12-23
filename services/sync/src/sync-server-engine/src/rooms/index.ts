@@ -139,7 +139,7 @@ export async function roomsRevoked(
   item = '',
 ): Promise<void> {
   if (!people.length) return
-  await hooks().machines.machinesRevoked(env, spaceId, people, role, item)
+  await hooks().machines.machinesRevoked(env, spaceId, item)
   await hooks().chats.chatsRevoked(env, spaceId, people, role, item)
   const { results } = await env.DB.prepare(
     `select note_id, who from room_sockets

@@ -252,10 +252,11 @@ export class Machine implements DurableObject {
         this.retype(headers.get('x-orden-term') ?? '', headers.get('x-orden-typing'))
         return new Response(null, { status: 204 })
       case 'signedout':
-        await this.askSignIns()
-        return new Response(null, { status: 204 })
       case 'revoke':
-        await this.revoke(headers.get('x-orden-who') ?? '', headers.get('x-orden-role'), headers)
+        await this.recheck().catch((error: unknown) => {
+          note('machine recheck', error, null)
+          for (const { socket } of this.viewers()) socket.close(1012, 'ask at the door again')
+        })
         return new Response(null, { status: 204 })
       case 'end':
         await this.end(headers.get('x-orden-session') ?? '')
@@ -1229,24 +1230,6 @@ export class Machine implements DurableObject {
     const value: Typing = typing === 'writers' ? 'writers' : 'owner'
     for (const socket of this.ctx.getWebSockets()) {
       if (viewerOf(socket)?.term === term) this.reattach(socket, { typing: value })
-    }
-  }
-  private async revoke(who: string, role: string | null, headers: Headers): Promise<void> {
-    const terms = new Set((headers.get('x-orden-terms') ?? '').split(',').filter(Boolean))
-    const people = new Set(who.split(',').filter(Boolean))
-    const theirs = this.viewers().filter(
-      ({ viewer }) => !viewer.owns && terms.has(viewer.term) && (!people.size || people.has(viewer.who)),
-    )
-    if (!theirs.length) return
-    const me = await this.me()
-    const reached = me ? await this.reachedBy(me, theirs).catch(() => null) : null
-    if (reached) {
-      this.admitOnly(theirs, reached)
-      return
-    }
-    for (const { socket } of theirs) {
-      if (role === 'read') this.reattach(socket, { role: 'read' })
-      else socket.close(4403, UNREACHED)
     }
   }
   private async askSignIns(): Promise<void> {
