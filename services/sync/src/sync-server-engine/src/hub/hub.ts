@@ -122,8 +122,8 @@ export class AccountHub implements DurableObject {
     }
     const left = everySocket(this.ctx).filter(({ attached }) => !attached.guest)
     if (left.length) {
-      const heard = left.map(({ socket, attached }) => this.heardFrom(socket, attached))
-      await this.ctx.storage.setAlarm(Math.min(now, ...heard) + QUIET + 1000)
+      const oldest = left.reduce((least, one) => Math.min(least, this.heardFrom(one.socket, one.attached)), now)
+      await this.ctx.storage.setAlarm(oldest + QUIET + 1000)
       return
     }
     const who = await this.ctx.storage.get(WHO)

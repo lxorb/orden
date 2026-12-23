@@ -1,4 +1,3 @@
-import type { Row } from '@orden/bases'
 import { noteRowsOf } from '@orden/scan/rows'
 import { metaFromText } from '@orden/sync-core'
 import { type Env, type Note, type Space } from '../../sync-server/src/api'
@@ -27,8 +26,8 @@ export async function baseRowsOf(
   env: Env,
   space: Pick<Space, 'id' | 'name'>,
   notes: readonly ListedNote[],
-): Promise<Row[]> {
-  const rows: Row[] = []
+): Promise<ReturnType<typeof noteRowsOf>> {
+  const rows: ReturnType<typeof noteRowsOf> = []
   for (let at = 0; at < notes.length; at += AT_ONCE) {
     const batch = notes.slice(at, at + AT_ONCE)
     const bodies = await Promise.all(batch.map((one) => noteText(env, space.id, one)))

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { base64UrlOf, digestOf } from '../src/sync-server/src/crypto'
 import { expireClients } from '../src/sync-server-chats/src/oauth/clients'
 import { call, mail, type RpcView, signIn, testEnv, type TestEnv } from './harness'
 
@@ -55,12 +56,11 @@ interface Wanted {
 async function consent({ write = false, email = EMAIL, clientId, redirect = CHATGPT }: Wanted = {}) {
   const client_id = clientId ?? (await registered())
   const verifier = 'v'.repeat(20) + Math.random().toString(36).slice(2).padEnd(30, 'x')
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
   const ask = {
     client_id,
     redirect_uri: redirect,
     state: 'xyz',
-    code_challenge: Buffer.from(digest).toString('base64url'),
+    code_challenge: base64UrlOf(await digestOf(verifier)),
     resource: `${ORIGIN}/mcp`,
     email,
   }
@@ -157,12 +157,12 @@ describe('registering', () => {
     expect(json.client_secret).toMatch(/^[0-9a-f]{64}$/)
     expect(json.token_endpoint_auth_method).toBe('client_secret_post')
     const asked = { client_id: json.client_id, code: 'x', code_verifier: 'y'.repeat(43) }
-    for (const secret of [{}, { client_secret: 'nope' }]) {
-      const refused = await exchange({ ...asked, ...secret } as Record<string, string>)
+    for (const sent of [asked, { ...asked, client_secret: 'nope' }]) {
+      const refused = await exchange(sent)
       expect(refused.status).toBe(401)
       expect(refused.json.error).toBe('invalid_client')
     }
-    expect((await exchange({ ...asked, client_secret: json.client_secret! })).json.error).toBe('invalid_grant')
+    expect((await exchange({ ...asked, client_secret: json.client_secret })).json.error).toBe('invalid_grant')
   })
   test('stops at a number of new ones an hour from one machine, and at none it already knows', async () => {
     for (let at = 0; at < 20; at++) await registered([CHATGPT], { client_name: `One ${at}` })
@@ -179,7 +179,7 @@ describe('registering', () => {
     )
     for (let at = 0; at < 4999; at++) insert.run(`c-${at}`)
     env.justBefore(/insert into oauth_clients/, () => insert.run('quicker'))
-    for (const _ of ['raced', 'full']) expect((await register()).status).toBe(503)
+    for (const when of ['raced', 'full']) expect((await register()).status, when).toBe(503)
     expect(count('oauth_clients')).toBe(5000)
   })
 })
