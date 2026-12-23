@@ -60,17 +60,20 @@ export const showColumn = (base: Base, at: number, rows: readonly Row[], column:
   setColumns(base, at, rows, (now) => [...new Set([...now, column])])
 export const hideColumn = (base: Base, at: number, rows: readonly Row[], column: string): Base =>
   setColumns(base, at, rows, (now) => now.filter((one) => one !== column))
-function calledIn(value: unknown, from: string, to: string): unknown {
-  if (value === from) return to
-  if (Array.isArray(value)) return value.map((one) => calledIn(one, from, to))
+type Said = (words: string) => string
+function calledIn(value: unknown, said: Said): unknown {
+  if (typeof value === 'string') return said(value)
+  if (Array.isArray(value)) return value.map((one) => calledIn(one, said))
   if (value === null || typeof value !== 'object') return value
-  const kept = Object.entries(value).filter(([key]) => key !== to || !Object.hasOwn(value, from))
-  return Object.fromEntries(kept.map(([key, one]) => [key === from ? to : key, calledIn(one, from, to)]))
+  const all = Object.entries(value)
+  const moved = all.flatMap(([key]) => (said(key) === key ? [] : [said(key)]))
+  const kept = all.filter(([key]) => said(key) !== key || !moved.includes(key))
+  return Object.fromEntries(kept.map(([key, one]) => [said(key), calledIn(one, said)]))
 }
-export const renameColumn = (base: Base, from: string, to: string): Base => ({
+export const renameColumns = (base: Base, said: Said): Base => ({
   ...base,
-  properties: calledIn(base.properties, from, to) as Base['properties'],
-  views: base.views.map((view) => ({ ...(calledIn(view, from, to) as View), name: view.name })),
+  properties: calledIn(base.properties, said) as Base['properties'],
+  views: base.views.map((view) => ({ ...(calledIn(view, said) as View), name: view.name })),
 })
 function expressed(filter: Filter, change: (source: string) => string): Filter {
   const each = (list: Filter[]) => list.map((one) => expressed(one, change))
@@ -184,7 +187,10 @@ export function renameFormula(base: Base, from: string, wanted: string): Named {
   const to = freeFormulaName(setFormula(base, from, null), wanted)
   const [was, now] = [`formula.${from}`, `formula.${to}`]
   const said = (source: string) => renamedFormula(source, from, to)
-  const next = renameColumn(withFilters(base, said), was, now)
+  const names = new Set(Object.keys(base.formulas).map((name) => `formula.${name}`))
+  const next = renameColumns(withFilters(base, said), (column) =>
+    column === was ? now : names.has(column) ? column : said(column),
+  )
   const views = base.views.map((view, at) => {
     const { colour } = view.orden
     const { filters } = withFilters(view, said)

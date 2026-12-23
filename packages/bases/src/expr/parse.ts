@@ -167,8 +167,11 @@ export function parseExpression(source: string): Node {
   }
   const unary = (): Node => {
     if (is('!') || is('-') || is('+')) {
-      const op = next().text as '!' | '-' | '+'
-      return { type: 'unary', op, argument: unary() }
+      const { at, text } = next()
+      const argument = unary()
+      if (text === '-' && argument.type === 'literal' && typeof argument.value === 'number')
+        return { ...argument, value: -argument.value, at }
+      return { type: 'unary', op: text as '!' | '-' | '+', argument }
     }
     return postfix(primary())
   }
