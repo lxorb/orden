@@ -1,4 +1,4 @@
-import { DAYS_EN, MONTHS_EN } from '../day-names'
+import { DAYS_EN, MONTHS_EN, named, numbered } from '../day-names'
 import type { Grammar } from './grammar'
 
 export const EN: Grammar = {
@@ -19,7 +19,7 @@ export const EN: Grammar = {
   endOfMonth: [['end', 'of', 'month'], ['end', 'of', 'the', 'month'], ['eom']],
   weekend: [['this', 'weekend'], ['weekend']],
   within: new Set(['in']),
-  units: {
+  units: named({
     d: 'day',
     day: 'day',
     days: 'day',
@@ -30,39 +30,26 @@ export const EN: Grammar = {
     months: 'month',
     year: 'year',
     years: 'year',
-  },
-  numbers: {
-    a: 1,
-    an: 1,
-    one: 1,
-    two: 2,
-    three: 3,
-    four: 4,
-    five: 5,
-    six: 6,
-    seven: 7,
-    eight: 8,
-    nine: 9,
-    ten: 10,
-  },
+  }),
+  numbers: numbered(1, ['a an one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']),
   dayWords: new Set(['on', 'by', 'due']),
   deadlineWords: new Set(['by', 'due']),
   timeWords: new Set(['at', '@']),
-  meridiem: { am: 'am', pm: 'pm', 'a.m': 'am', 'p.m': 'pm' },
+  meridiem: named({ am: 'am', pm: 'pm', 'a.m': 'am', 'p.m': 'pm' }),
   oclock: new Set(["o'clock", 'oclock']),
-  times: { noon: '12:00', midday: '12:00', midnight: '00:00' },
-  partsOfDay: { morning: '09:00', afternoon: '15:00', evening: '19:00', night: '22:00' },
+  times: named({ noon: '12:00', midday: '12:00', midnight: '00:00' }),
+  partsOfDay: named({ morning: '09:00', afternoon: '15:00', evening: '19:00', night: '22:00' }),
   every: new Set(['every', 'each']),
   everyDone: new Set(['every!']),
   other: new Set(['other', 'second']),
   last: new Set(['last']),
-  rules: {
+  rules: named({
     daily: 'every day',
     weekly: 'every week',
     monthly: 'every month',
     yearly: 'every year',
     annually: 'every year',
-  },
+  }),
   ofTheMonth: [
     ['of', 'the', 'month'],
     ['of', 'month'],
@@ -74,7 +61,7 @@ export const EN: Grammar = {
   workdays: new Set(['weekday', 'weekdays', 'workday', 'workdays']),
   weekends: new Set(['weekend', 'weekends']),
   ordinal: /^(\d{1,2})(?:st|nd|rd|th)$/,
-  ordinals: { first: 1, third: 3, fourth: 4, fifth: 5 },
+  ordinals: named({ first: 1, third: 3, fourth: 4, fifth: 5 }),
   articles: new Set(['the']),
   monthFirst: false,
 }

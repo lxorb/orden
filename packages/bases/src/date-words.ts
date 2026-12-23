@@ -6,8 +6,8 @@ export interface DateWordOptions {
   today?: string
 }
 const quote = (text: string) => JSON.stringify(text)
-const DAYS = { ...DAYS_EN, ...DAYS_DE }
-const MONTHS = { ...MONTHS_EN, ...MONTHS_DE }
+const DAYS = new Map([...DAYS_EN, ...DAYS_DE])
+const MONTHS = new Map([...MONTHS_EN, ...MONTHS_DE])
 const TODAY = new Set(['today', 'tod', 'heute'])
 const TOMORROW = new Set(['tomorrow', 'tmr', 'tom', 'morgen'])
 const YESTERDAY = new Set(['yesterday', 'gestern'])
@@ -44,15 +44,15 @@ export function dateWords(words: string, options: DateWordOptions): { expression
     }
   }
   const next = /^(?:next|nächsten?|naechsten?) ([a-zäö]+)$/.exec(text)
-  const nextDay = next ? DAYS[next[1] ?? ''] : undefined
+  const nextDay = DAYS.get(next?.[1] ?? '')
   if (nextDay !== undefined) return { expression: weekdayFrom(nextDay, false), clock: false }
-  const day = DAYS[text]
+  const day = DAYS.get(text)
   if (day !== undefined) return { expression: weekdayFrom(day, true), clock: false }
   const year = Number((options.today ?? todayOf()).slice(0, 4))
   const named =
     /^(?:([a-zäö]+)\.? (\d{1,2})(?:st|nd|rd|th)?|(\d{1,2})(?:st|nd|rd|th|\.)? ([a-zäö]+)\.?)(?:,? (\d{4}))?$/.exec(text)
   if (named) {
-    const month = MONTHS[named[1] ?? named[4] ?? '']
+    const month = MONTHS.get(named[1] ?? named[4] ?? '')
     const dayOf = Number(named[2] ?? named[3])
     const iso = month ? isoOf(named[5] ? Number(named[5]) : year, month, dayOf) : ''
     if (civil(iso)) return { expression: `date(${quote(iso)})`, clock: false }

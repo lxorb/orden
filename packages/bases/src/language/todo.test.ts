@@ -205,6 +205,7 @@ test.each([
   'Mark p5 as done',
   'email anna@example.com',
   'Learn C#',
+  'Call in constructor',
   'Water plants at 9am',
   'Water plants tonight',
   'Water plants for 30 min',
