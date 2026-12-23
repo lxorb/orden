@@ -330,7 +330,7 @@ class Pages {
     this.closing.set(tab, going)
     await going
     if (this.closing.get(tab) === going) this.closing.delete(tab)
-    void dropped().then((one) => one.sweep())
+    unawaited(dropped().then((one) => one.sweep()))
   }
   private async open(tabId: string, page: Page, pane: Rect, tried: string | null) {
     page.pane = pane
@@ -729,7 +729,7 @@ class Pages {
     if (!isDesktop || typeof window === 'undefined') return
     const [windows, stills, asks, pointed, keys, loads, news] = await listeners()
     this.listening ??= (async () => {
-      void dropped().then((one) => one.sweep())
+      unawaited(dropped().then((one) => one.sweep()))
       const { hearHere: listen } = windows
       await listen('orden://web-open', (event) => {
         const said = readOpening(event.payload)
