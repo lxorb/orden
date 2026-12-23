@@ -5,7 +5,7 @@
   import { chatsUnreadBesides, commitSpaceName, SpaceBadge } from '../../spaces/src/api'
   import { spacesMenu } from '../../surfaces/src/api'
   import { isShared } from '../../sharing/src/api'
-  import { workspace } from '../../workspace/src/api'
+  import { type Space, workspace } from '../../workspace/src/api'
 
   let open = $state(false)
   const here = $derived(workspace.activeSpace)
@@ -39,11 +39,12 @@
   <div class="name" class:is-wrong={wrong}>
     {@render mark()}
     <NameField
+      of={here}
       value={here.name}
       taken={otherSpaces}
       bind:wrong
-      oncommit={(typed: string) => void commitSpaceName(here, typed)}
-      oncancel={() => workspace.cancelNaming()}
+      oncommit={(space: Space, typed: string) => void commitSpaceName(space, typed)}
+      oncancel={(space: Space) => workspace.naming?.path === space.root && workspace.cancelNaming()}
     />
     <svg class="chevron" viewBox="0 0 13 13"><path d="M3.6 5.2 6.5 8.1l2.9-2.9" /></svg>
   </div>

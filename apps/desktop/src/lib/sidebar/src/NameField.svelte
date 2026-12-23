@@ -1,4 +1,5 @@
-<script lang="ts">
+<script lang="ts" generics="Named">
+  import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { hang } from '../../ui-kit/src/api'
   import { dur, fly } from '../../platform/src/api'
@@ -6,18 +7,20 @@
   import { caretAtEnd, selectAll, selectStem } from '../../ui-kit/src/api'
 
   interface Props {
+    of: Named
     value: string
     extension?: string
     current?: string | undefined
     taken?: readonly string[]
     appending?: boolean
-    oncommit: (name: string) => void
-    oncancel: () => void
+    oncommit: (named: Named, name: string) => void
+    oncancel: (named: Named) => void
     wrong?: boolean
   }
   /* eslint-disable prefer-const, no-useless-assignment -- `wrong` is bindable: a
      $props() pattern cannot be split, and what reads it is the row outside */
   let {
+    of,
     value,
     extension = '',
     current,
@@ -28,8 +31,8 @@
     wrong = $bindable(false),
   }: Props = $props()
   /* eslint-enable prefer-const, no-useless-assignment */
-  // svelte-ignore state_referenced_locally
-  let typed = $state(value)
+  const named = untrack(() => of)
+  let typed = $state(untrack(() => value))
   const fault = $derived(nameFault({ typed, extension, taken, current }))
   const amiss = $derived(fault !== null && fault !== 'empty')
   $effect(() => {
@@ -44,13 +47,13 @@
     if (settled) return
     settled = true
     const name = nameToCommit({ typed, extension, taken, was: value, current })
-    if (name === null) oncancel()
-    else oncommit(name)
+    if (name === null) oncancel(named)
+    else oncommit(named, name)
   }
   function escape() {
     if (settled) return
     settled = true
-    oncancel()
+    oncancel(named)
   }
   function caret(node: HTMLInputElement) {
     if (appending) return caretAtEnd(node)

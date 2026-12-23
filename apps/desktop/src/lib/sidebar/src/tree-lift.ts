@@ -22,14 +22,13 @@ export interface Held {
   carry: (paths: readonly string[]) => void
   edge: (at: number | null) => void
   box: () => HTMLElement | null
-  takes: (entry: Entry, how?: 'move' | 'copy', into?: string) => boolean
+  takes: (entry: Entry, into: string) => boolean
 }
 export const aimFor = (path: string, isFolder: boolean, along: number, opened: boolean): string =>
   along < EDGE || (along > 1 - EDGE && !opened) ? folderOf(path) : targetFor(path, isFolder)
-export function aimed(event: DragEvent, entry: Entry): string {
-  const row = event.currentTarget
-  const box = row instanceof HTMLElement ? row.getBoundingClientRect() : null
-  const along = box?.height ? (event.clientY - box.top) / box.height : 0.5
+export function aimed(row: Element, y: number, entry: Entry): string {
+  const box = row.getBoundingClientRect()
+  const along = box.height ? (y - box.top) / box.height : 0.5
   return aimFor(entry.path, entry.is_dir, along, entry.is_dir && workspace.isExpanded(entry.path))
 }
 export function bandOf(y: number, top: number, height: number): Band {
@@ -215,26 +214,19 @@ function onLiftMove(held: Held, event: TouchEvent) {
     dwellOver(null, false)
     return
   }
-  const under = document.elementFromPoint(touch.clientX, touch.clientY)
-  const row = under instanceof Element ? under.closest('.row[data-path]') : null
-  const path = row instanceof HTMLElement ? row.dataset.path : undefined
-  const entry = path === undefined ? null : held.entryFor(path)
-  if (row instanceof HTMLElement && entry) {
-    if (aimAt(held, row, touch.clientY, entry)) {
-      dropTarget.clear()
-      dwellOver(null, false)
-    } else {
-      const box = row.getBoundingClientRect()
-      const along = box.height ? (touch.clientY - box.top) / box.height : 0.5
-      const into = aimFor(entry.path, entry.is_dir, along, entry.is_dir && workspace.isExpanded(entry.path))
-      if (!held.takes(entry, 'move', into)) return
-      slideBack(held)
-      dropTarget.over(into)
-      dwellOver(entry.path, entry.is_dir)
-    }
-  }
   const box = held.box()
   if (box) held.edge(touch.clientY - box.getBoundingClientRect().top)
+  const row = document.elementFromPoint(touch.clientX, touch.clientY)?.closest<HTMLElement>('.row[data-path]')
+  const entry = held.entryFor(row?.dataset.path ?? '')
+  const into = row && entry && !aimAt(held, row, touch.clientY, entry) ? aimed(row, touch.clientY, entry) : null
+  if (!entry || into === null || !held.takes(entry, into)) {
+    dropTarget.clear()
+    dwellOver(null, false)
+    return
+  }
+  slideBack(held)
+  dropTarget.over(into)
+  dwellOver(entry.path, entry.is_dir)
 }
 function onLiftEnd(held: Held, event: TouchEvent) {
   if (event.cancelable) event.preventDefault()

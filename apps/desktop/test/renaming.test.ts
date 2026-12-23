@@ -9,7 +9,14 @@ test.each([
   ['Beta', 'That name is taken'],
 ])('the field that renames says why "%s" cannot be written: %s', (value, why) => {
   const { body } = render(NameField, {
-    props: { value, extension: '.md', taken: ['Beta.md'], oncommit: () => undefined, oncancel: () => undefined },
+    props: {
+      of: null,
+      value,
+      extension: '.md',
+      taken: ['Beta.md'],
+      oncommit: () => undefined,
+      oncancel: () => undefined,
+    },
   })
   expect(body.includes('orden-bubble')).toBe(why !== undefined)
   if (why) expect(body).toContain(why)

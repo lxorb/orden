@@ -367,9 +367,15 @@
   function markPath(entry: Entry, own: Entry | null): string {
     return own?.path ?? entry.path
   }
-  function commit(entry: Entry, own: Entry | null, name: string) {
-    if (workspace.naming?.making) void workspace.makeNamed(name)
-    else void workspace.renameRow(own && isFolderNote(own.path) ? own.path : entry.path, name)
+  interface Named {
+    row: string
+    file: string
+    making: boolean
+  }
+  const stillNaming = ({ row }: Named) => workspace.naming?.path === row
+  function commit(named: Named, name: string) {
+    if (!named.making) void workspace.renameRow(named.file, name)
+    else if (stillNaming(named)) void workspace.makeNamed(name)
   }
   function startDrag(event: DragEvent, path: string) {
     if (!host.own) return
@@ -415,7 +421,7 @@
       rolling ??= requestAnimationFrame(rollOn)
     },
     box: () => where.box,
-    takes,
+    takes: (entry: Entry, into: string) => takes(entry, carrying, 'move', into),
   }
   let pressing = 0
   function onRowTouchStart(event: TouchEvent, entry: Entry) {
@@ -456,13 +462,15 @@
       listMotion.after = () => undefined
     }
   })
-  function takes(entry: Entry, how: 'move' | 'copy' = 'move', into = targetFor(entry.path, entry.is_dir)): boolean {
-    const paths = carried()
+  function takes(entry: Entry, paths: readonly string[], how: 'move' | 'copy', into: string): boolean {
     if (paths.includes(entry.path)) return false
     return paths.length === 0 || landsIn(paths, into, how)
   }
   function nesting(entry: Entry): boolean {
     return dropTarget.lit(entry.is_dir ? entry.path : folderFor(entry.path))
+  }
+  function aimed({ currentTarget: row, clientY }: DragEvent, entry: Entry): string {
+    return lift && row instanceof HTMLElement ? lift.aimed(row, clientY, entry) : targetFor(entry.path, entry.is_dir)
   }
   function overRow(event: DragEvent, entry: Entry) {
     const how = landing(event, shortcuts.platform)
@@ -476,8 +484,8 @@
       lift.dwellOver(null, false)
       return
     }
-    const into = lift?.aimed(event, entry) ?? targetFor(entry.path, entry.is_dir)
-    if (!takes(entry, how, into)) return
+    const into = aimed(event, entry)
+    if (!takes(entry, carried(), how, into)) return
     event.preventDefault()
     if (event.dataTransfer) event.dataTransfer.dropEffect = how
     lift?.slideBack(held)
@@ -498,7 +506,7 @@
       carrying = []
       return
     }
-    dropOnList(event, lift?.aimed(event, entry) ?? targetFor(entry.path, entry.is_dir))
+    dropOnList(event, aimed(event, entry))
   }
   function showRowMenu(event: MouseEvent, entry: Entry, title: string) {
     event.preventDefault()
@@ -816,14 +824,19 @@
     >
       <FileMark mark={markOf(entry, own)} path={markPath(entry, own)} />
       <NameField
+        of={{
+          row: entry.path,
+          file: own && isFolderNote(own.path) ? own.path : entry.path,
+          making: named.making !== null,
+        }}
         value={nameToEdit(entry)}
         extension={named.making === 'database' ? '' : extensionOf(entry.name, entry.is_dir)}
         current={named.making ? undefined : entry.name}
         taken={workspace.namesBeside(entry.path)}
         appending={named.appending}
         bind:wrong
-        oncommit={(typed: string) => commit(entry, own, typed)}
-        oncancel={() => workspace.cancelNaming()}
+        oncommit={commit}
+        oncancel={(of: Named) => stillNaming(of) && workspace.cancelNaming()}
       />
       {#if nested.length}{@render twist(entry)}{/if}
     </div>
