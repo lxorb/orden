@@ -254,6 +254,7 @@ interface Asking {
   me: SignIn
   id: string
   item: string
+  folder: string | undefined
 }
 export function addressesIn(typed: string): string[] {
   const said = typed.replace(/(?:"[^"]*"|[^,;<>"]*)\s*<([^<>\s]+)>/g, ' $1 ')
@@ -336,7 +337,11 @@ class Share {
       const address = left[0] ?? ''
       const role = this.item && this.role === 'admin' ? 'write' : this.role
       if (
-        !(await this.change((asking) => api.invite(asking.me, asking.id, address, role, asking.item), 'invite', false))
+        !(await this.change(
+          (asking) => api.invite(asking.me, asking.id, address, role, asking.item, asking.folder),
+          'invite',
+          false,
+        ))
       ) {
         break
       }
@@ -347,7 +352,7 @@ class Share {
   resend(person: Someone & { role: GivenRole; admin?: boolean }) {
     const role = person.admin ? 'admin' : person.role
     return this.change(
-      (asking) => api.invite(asking.me, asking.id, person.email ?? '', role, asking.item),
+      (asking) => api.invite(asking.me, asking.id, person.email ?? '', role, asking.item, asking.folder),
       whoIs(person),
     )
   }
@@ -369,7 +374,7 @@ class Share {
     )
   }
   setLink(role: GivenRole, mode: 'open' | 'approval') {
-    return this.change(({ me, id, item }) => api.setShareLink(me, id, role, mode, item), 'link')
+    return this.change(({ me, id, item, folder }) => api.setShareLink(me, id, role, mode, item, folder), 'link')
   }
   accept(person: Someone) {
     return this.change(
@@ -402,7 +407,7 @@ class Share {
     const id = this.spaceId
     if (!me || !id) return false
     if (this.working !== null) return false
-    const asking: Asking = { me, id, item: this.item ?? '' }
+    const asking: Asking = { me, id, item: this.item ?? '', folder: this.who?.folder }
     const sheet = this.sheet
     this.changes += 1
     this.working = about
@@ -410,7 +415,7 @@ class Share {
     try {
       return this.landed(sheet, await work(asking))
     } catch (error) {
-      if (gone(error) && (await this.reread(asking, sheet)) && goneIsDone) return true
+      if (outdated(error) && (await this.reread(asking, sheet)) && goneIsDone && gone(error)) return true
       if (sheet === this.sheet) this.error = message(error, 'could not reach the server')
       return false
     } finally {
@@ -435,6 +440,9 @@ export function whoIs(person: Someone): string {
 }
 function gone(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404
+}
+function outdated(error: unknown): boolean {
+  return gone(error) || (error instanceof ApiError && error.status === 409)
 }
 export const share = new Share()
 export const members = new Share()

@@ -79,22 +79,30 @@ export async function startsSharing(
   space: string,
   item: string,
   shares: readonly D1PreparedStatement[],
+  shown?: string,
 ): Promise<D1Result[]> {
   if (!item) return await env.DB.batch([...shares])
+  await placed(env, space, item)
+  const width = env.DB.prepare(
+    `update notes set shares_folder = ${widthOf('notes', '?1', '?3')} where id = ?2 and space_id = ?1`,
+  ).bind(space, item, shown ?? null)
+  return (await env.DB.batch([width, ...shares])).slice(1)
+}
+export async function placed(env: Env, space: string, item: string): Promise<void> {
   const unplaced = await env.DB.prepare(
     `select 1 from notes n where n.id = ? and n.name_key is null and ${namesItsFolder('n')}`,
   )
     .bind(item)
     .first()
   if (unplaced) await prepareSpace(env, space)
-  const width = env.DB.prepare(
-    `update notes set shares_folder =
-        case when case when ${isShared('?1', '?2')} then shares_folder = folder_id else ${namesItsFolder('notes')} end
-             then folder_id end
-      where id = ?2 and space_id = ?1`,
-  ).bind(space, item)
-  return (await env.DB.batch([width, ...shares])).slice(1)
 }
+export const widthOf = (n: string, space: string, shown = 'null'): string =>
+  `case when case when ${isShared(space, `${n}.id`)} then ${n}.shares_folder = ${n}.folder_id
+                  else ${namesItsFolder(n)} and ${n}.folder_id = coalesce(${shown}, ${n}.folder_id) end
+        then ${n}.folder_id end`
+export const asShown = (item: string, shown: string): string =>
+  `(${shown} is null or coalesce((select shares_folder from notes where id = ${item}), '') = ${shown})`
+export const WIDTH_CHANGED = 'what is shared with this note has changed, look again'
 export const MOST_MEMBERS = 200
 export function roomForMember(space: string, email: string, item: string, most: string): string {
   return `((select count(*) from space_members where space_id = ${space} and item = ${item}) < ${most}

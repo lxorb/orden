@@ -34,3 +34,20 @@ test('a share keeps the width it was made with', async () => {
   expect(renamed.status).toBe(200)
   expect([await reads(note), await reads(beside)]).toEqual([200, 200])
 })
+test('sharing a note answers that things changed when its sheet showed another width than it has now', async () => {
+  const at = (item: string, what = '') => `/v1/spaces/${space}/share${what}?item=${item}`
+  const invite = async (item: string, email: string, folder: string) =>
+    (await call(env, at(item, '/invite'), { token: owner, body: { email, role: 'read', folder } })).status
+  const link = async (item: string, folder: string) =>
+    (await call(env, at(item, '/link'), { method: 'PUT', token: owner, body: { role: 'read', mode: 'open', folder } }))
+      .status
+  for (const name of ['Alone', 'Whole']) {
+    const [note] = [await make(`${name}/${name}.md`), await make(`${name}/Beside.md`)]
+    const { json } = await call<{ folder: string; subnotes: number }>(env, at(note), { token: owner })
+    expect(json).toMatchObject({ folder: expect.stringMatching(/./) as string, subnotes: 1 })
+    const [now, shown] = name === 'Alone' ? ['', json.folder] : [json.folder, '']
+    expect(await invite(note, 'first@example.com', now)).toBe(200)
+    expect([await invite(note, 'second@example.com', shown), await link(note, shown)]).toEqual([409, 409])
+    expect([await invite(note, 'second@example.com', now), await link(note, now)]).toEqual([200, 200])
+  }
+})

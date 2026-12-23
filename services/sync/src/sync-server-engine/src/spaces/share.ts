@@ -8,8 +8,6 @@ import {
   folderOf,
   guestIsIn,
   inFolderOf,
-  isShared,
-  namesItsFolder,
   inviteMessage,
   isEmail,
   isWebNote,
@@ -37,6 +35,7 @@ import { byOf, keepDone } from '../activity'
 import { avatarIn } from '../people/avatar'
 import {
   admit,
+  asShown,
   atPlace,
   dropSeat,
   MOST_IN_A_SPACE,
@@ -44,6 +43,7 @@ import {
   noRoom,
   PERSON,
   type Place,
+  placed,
   roomForAnItem,
   roomForItem,
   roomForMember,
@@ -58,6 +58,8 @@ import {
   TOO_MANY_ITEMS,
   WAITING,
   whyFull,
+  WIDTH_CHANGED,
+  widthOf,
 } from './seats'
 import { placeText } from './seen'
 import {
@@ -163,17 +165,18 @@ export function ownerOf(env: Env, space: Space) {
     .bind(space.user_id)
     .first<Face & { email: string; name: string | null }>()
 }
-async function subnotesOf(env: Env, spaceId: string, item: string): Promise<number> {
-  if (!item) return 0
+async function widthShown(env: Env, spaceId: string, item: string) {
+  if (!item) return { subnotes: 0 }
+  await placed(env, spaceId, item)
   const row = await env.DB.prepare(
-    `select count(*) as many from notes r
-       join notes t on t.space_id = r.space_id and t.deleted = 0 and ${inFolderOf('r', 't')}
-      where r.id = ?2 and r.space_id = ?1 and t.id <> ?2 and ${sharesAlone('t')}
-        and case when ${isShared('?1', '?2')} then r.shares_folder = r.folder_id else ${namesItsFolder('r')} end`,
+    `select x.folder, (select count(*) from notes r
+         join notes t on t.space_id = r.space_id and t.deleted = 0 and ${inFolderOf('r', 't')}
+        where r.id = ?2 and x.folder is not null and t.id <> ?2 and ${sharesAlone('t')}) as subnotes
+       from (select ${widthOf('n', '?1')} as folder from notes n where n.id = ?2 and n.space_id = ?1) x`,
   )
     .bind(spaceId, item)
-    .first<{ many: number }>()
-  return row?.many ?? 0
+    .first<{ folder: string | null; subnotes: number }>()
+  return { folder: row?.folder ?? '', subnotes: row?.subnotes ?? 0 }
 }
 function presentMembers(space: Reached, members: readonly Person[], guests: readonly Person[]) {
   return [...members, ...guests.filter((one) => one.joined_at !== null)].map((one) => ({
@@ -220,14 +223,14 @@ async function sheet(context: Shared) {
   const { env } = context
   const space = spaceOf(context)
   const { id: item, path } = context.get('scope')
-  const [members, requests, guests, link, owner, used, subnotes, inherited] = await Promise.all([
+  const [members, requests, guests, link, owner, used, width, inherited] = await Promise.all([
     peopleOf(env, 'space_members', space.id, item),
     space.manages ? peopleOf(env, 'space_requests', space.id, item) : [],
     peopleOf(env, 'guest_members', space.id, item),
     space.manages ? linkOf(env, space.id, item) : null,
     ownerOf(env, space),
     item ? null : seatsUsed(env, space.id),
-    subnotesOf(env, space.id, item),
+    widthShown(env, space.id, item),
     inheritedOf(env, space, item),
   ])
   const waiting = space.manages ? guests.filter((one) => one.joined_at === null) : []
@@ -242,7 +245,7 @@ async function sheet(context: Shared) {
     requests: [...requests, ...waiting].map((one) => ({ ...presentPerson(one), at: one.created_at })),
     link: link && { url: joinUrl(env, link.token), role: link.role, mode: link.mode },
     seats: used === null ? null : { used, most: MOST_IN_A_SPACE },
-    subnotes,
+    ...width,
     inherited,
   })
 }
@@ -283,6 +286,7 @@ share.post('/:id/share/invite', manages(), about(true, true), async (context) =>
   const body = await readBody(context)
   const given = body.text('email', EMAIL_LIMIT)
   const asked = body.text('role', 16)
+  const shown = body.text('folder', ID_LIMIT)
   if (body.problem) return context.json({ error: body.problem }, 400)
   const email = await accountAddress(env, normaliseEmail(given ?? ''))
   const granted = grantedRole(asked, scope)
@@ -304,7 +308,7 @@ share.post('/:id/share/invite', manages(), about(true, true), async (context) =>
     `insert into space_members (space_id, item, email, role, admin, invite_hash, expires_at, created_at)
      select ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
       where ${roomForMember('?1', '?3', '?2', '?9')} and ${roomForItem('?1', '?2', '?10')}
-        and ${roomForPerson('?1', '?2', '?8', '?3')}
+        and ${roomForPerson('?1', '?2', '?8', '?3')} and ${asShown('?2', '?11')}
      on conflict(space_id, email, item) do update set
        role = excluded.role,
        admin = excluded.admin,
@@ -319,9 +323,10 @@ share.post('/:id/share/invite', manages(), about(true, true), async (context) =>
     now(),
     MOST_MEMBERS,
     MOST_ITEMS,
+    shown ?? null,
   )
-  const [invited] = await startsSharing(env, space.id, scope.id, [invite])
-  if (!invited?.meta.changes) return context.json({ error: await whyFull(env, place) }, 409)
+  const [invited] = await startsSharing(env, space.id, scope.id, [invite], shown)
+  if (!invited?.meta.changes) return context.json({ error: (await noRoom(env, place)) ?? WIDTH_CHANGED }, 409)
   await onceShared(env, space.id, scope.id)
   await dropSeat(env, 'space_requests', place)
   if (before?.role !== role) await told(context, 'shared', email, role)
@@ -375,6 +380,7 @@ share.put('/:id/share/link', manages(), about(true, true), async (context) => {
   const body = await readBody(context)
   const role = body.text('role', 16)
   const mode = body.text('mode', 16)
+  const shown = body.text('folder', ID_LIMIT)
   if (body.problem) return context.json({ error: body.problem }, 400)
   if (!isGiven(role)) return context.json({ error: 'say whether the link may write or read' }, 400)
   if (mode !== 'open' && mode !== 'approval') return context.json({ error: 'say whether the link asks first' }, 400)
@@ -382,11 +388,14 @@ share.put('/:id/share/link', manages(), about(true, true), async (context) => {
   const held = await linkOf(env, space.id, scope.id)
   const link = env.DB.prepare(
     `insert into space_links (space_id, item, token, role, mode, created_at)
-     select ?1, ?2, ?3, ?4, ?5, ?6 where ${roomForItem('?1', '?2', '?7')}
+     select ?1, ?2, ?3, ?4, ?5, ?6 where ${roomForItem('?1', '?2', '?7')} and ${asShown('?2', '?8')}
      on conflict(space_id, item) do update set role = excluded.role, mode = excluded.mode`,
-  ).bind(space.id, scope.id, held?.token ?? randomToken(), role, mode, now(), MOST_ITEMS)
-  const [linked] = await startsSharing(env, space.id, scope.id, [link])
-  if (!linked?.meta.changes) return context.json({ error: TOO_MANY_ITEMS }, 409)
+  ).bind(space.id, scope.id, held?.token ?? randomToken(), role, mode, now(), MOST_ITEMS, shown ?? null)
+  const [linked] = await startsSharing(env, space.id, scope.id, [link], shown)
+  if (!linked?.meta.changes) {
+    const room = await roomForAnItem(env, space.id, scope.id)
+    return context.json({ error: room ? WIDTH_CHANGED : TOO_MANY_ITEMS }, 409)
+  }
   const opened = held?.mode === 'open'
   if (mode === 'open' && (!opened || held.role !== role)) await told(context, 'shared', 'link', role)
   if (mode !== 'open' && opened) await told(context, 'unshared', 'link')

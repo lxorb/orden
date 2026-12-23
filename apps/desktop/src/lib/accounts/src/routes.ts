@@ -84,6 +84,7 @@ export interface Sharing {
   link: ShareLink | null
   seats?: Seats | null
   subnotes?: number
+  folder?: string
   inherited?: InheritedShare[]
 }
 export interface InheritedShare {
@@ -426,10 +427,10 @@ export const routes = {
     }),
   deleteSpace: (token: By, id: string) => request<{ ok: true }>(`/v1/spaces/${id}`, { method: 'DELETE', token }),
   sharing: (token: By, id: string, item = '') => request<Sharing>(`/v1/spaces/${id}/share${about(item)}`, { token }),
-  invite: (token: By, id: string, email: string, role: MemberRole, item = '') =>
+  invite: (token: By, id: string, email: string, role: MemberRole, item = '', folder?: string) =>
     request<Sharing>(`/v1/spaces/${id}/share/invite${about(item)}`, {
       token,
-      body: { email, role },
+      body: { email, role, folder },
     }),
   setMemberRole: (token: By, id: string, email: string, role: MemberRole, item = '') =>
     request<Sharing>(`/v1/spaces/${id}/share/members/${encodeURIComponent(email)}${about(item)}`, {
@@ -442,11 +443,11 @@ export const routes = {
       method: 'DELETE',
       token,
     }),
-  setShareLink: (token: By, id: string, role: GivenRole, mode: ShareLink['mode'], item = '') =>
+  setShareLink: (token: By, id: string, role: GivenRole, mode: ShareLink['mode'], item = '', folder?: string) =>
     request<Sharing>(`/v1/spaces/${id}/share/link${about(item)}`, {
       method: 'PUT',
       token,
-      body: { role, mode },
+      body: { role, mode, folder },
     }),
   acceptGuest: (token: By, id: string, guest: string, item = '') =>
     request<Sharing>(`/v1/spaces/${id}/share/guests/${encodeURIComponent(guest)}${about(item)}`, {
