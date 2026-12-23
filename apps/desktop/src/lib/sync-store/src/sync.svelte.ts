@@ -4,7 +4,7 @@ import {
   forget,
   log,
   keep,
-  keepJson,
+  amend,
   stored,
   storedText,
   inFront,
@@ -655,11 +655,7 @@ class Sync {
     log('error', 'sync: storage would take no cursors, so the next pass reads the account again')
   }
   private write(mirrors: Record<string, Mirror>): boolean {
-    return keepJson(MIRRORS_KEY, {
-      account: this.owner,
-      seen: this.seen,
-      mirrors,
-    })
+    return amend(MIRRORS_KEY, () => ({ account: this.owner, seen: this.seen, mirrors }))
   }
 }
 function withoutCaches(mirrors: Record<string, Mirror>): Record<string, Mirror> {

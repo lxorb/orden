@@ -1,4 +1,4 @@
-import { keepJson, localDate, stored } from '../../platform/src/api'
+import { amend, localDate, stored } from '../../platform/src/api'
 import { occurrenceOf, type Todo } from './todo'
 
 export const REMIND_AT = 9
@@ -92,7 +92,7 @@ export function setMoments(): Moments {
   return (stored(SET) ?? {}) as Moments
 }
 export function keepMoments(set: Moments): void {
-  if (JSON.stringify(setMoments()) !== JSON.stringify(set)) keepJson(SET, set)
+  if (JSON.stringify(setMoments()) !== JSON.stringify(set)) amend(SET, () => set)
 }
 export function samePlan(a: readonly Reminder[], b: readonly Reminder[]): boolean {
   return (

@@ -13,22 +13,22 @@ const { quickAdd } = await import('../../src/lib/quick-add/src/asked.svelte')
 let stop: (() => void) | undefined
 afterEach(() => {
   stop?.()
-  quickAdd.anywhere = true
+  quickAdd.setAnywhere(true)
 })
 test('is what the crate holds, not what the switch asks for', async () => {
-  quickAdd.anywhere = true
+  quickAdd.setAnywhere(true)
   answer = null
   stop = listen()
   await settle()
   expect(quickAdd.held).toBe(false)
   answer = 'Control+Alt+Space'
-  quickAdd.anywhere = false
+  quickAdd.setAnywhere(false)
   await settle()
-  quickAdd.anywhere = true
+  quickAdd.setAnywhere(true)
   await settle()
   expect(quickAdd.held).toBe(true)
   answer = null
-  quickAdd.anywhere = false
+  quickAdd.setAnywhere(false)
   await settle()
   expect(quickAdd.held).toBe(false)
 })

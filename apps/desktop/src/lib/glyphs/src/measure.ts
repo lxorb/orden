@@ -1,4 +1,4 @@
-import { forget, isRecord, keepJson, stored } from '../../platform/src/api'
+import { amend, forget, isRecord } from '../../platform/src/api'
 import { type Ink, inkIn } from './ink'
 
 export type Told = Record<string, Ink | 'own' | undefined>
@@ -12,9 +12,11 @@ export async function measure(src: string, id: string, seen: Told, keeps: boolea
   if (ink === undefined) return
   seen[id] = ink ?? 'own'
   if (!keeps) return
-  const kept = stored(KEY)
-  const all = { ...(isRecord(kept) ? kept : {}), [id]: ink ?? 'own' }
-  keepJson(KEY, Object.fromEntries(Object.entries(all).slice(-MOST)))
+  amend(KEY, (was) => {
+    const kept = was()
+    const all = { ...(isRecord(kept) ? kept : {}), [id]: ink ?? 'own' }
+    return Object.fromEntries(Object.entries(all).slice(-MOST))
+  })
 }
 export function forgetInks(): void {
   forget(KEY)

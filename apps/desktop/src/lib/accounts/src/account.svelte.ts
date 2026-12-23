@@ -15,7 +15,7 @@ import {
   pollDelay,
   forget,
   keep,
-  keepJson,
+  amend,
   parsed,
   storedText,
   waited,
@@ -107,8 +107,7 @@ class Holder {
     const who = user?.id ?? (this.guest && guestId(this.guest))
     const known = user && { id: user.id, email: user.email, name: user.name }
     this.held = token && who ? { token, who, known } : null
-    if (this.held) keepJson(LAST_KNOWN, this.held)
-    else forget(LAST_KNOWN)
+    amend(LAST_KNOWN, () => this.held ?? undefined)
   }
   private signedInAs(token: string, { user = null, guest = null }: SignedIn) {
     this.token = token

@@ -19,7 +19,7 @@ import {
   sortedTodos,
   type Todo,
 } from '../../tasks-model/src/api'
-import { keepJson, stored } from '../../platform/src/api'
+import { amend, stored } from '../../platform/src/api'
 import { momentNow } from './now'
 
 export const SORT_NAMES: Readonly<Record<Sort, string>> = {
@@ -185,7 +185,7 @@ export function shellWorld(todos: () => readonly Todo[]): ShownWorld {
     },
     now: momentNow,
     kept: () => stored(KEPT),
-    keep: (value) => void keepJson(KEPT, value),
+    keep: (value) => void amend(KEPT, () => value),
     board: () => held.board,
     arrange: (change) => held.arrange(change),
   }

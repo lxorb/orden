@@ -1,4 +1,4 @@
-import { isRecord, keepJson, stored } from '../../platform/src/api'
+import { amend, isRecord, isString, stored } from '../../platform/src/api'
 import type { Answers, Step } from './flow'
 import { isStep, STEPS } from './flow'
 import { PROGRESS_KEY } from './gate.svelte'
@@ -32,25 +32,21 @@ export function readProgress(): Kept {
   return keptProgress(stored(PROGRESS_KEY))
 }
 export function waitForAccount(): void {
-  keepJson(PROGRESS_KEY, 'waiting')
+  amend(PROGRESS_KEY, () => 'waiting')
 }
 export function keepProgress(progress: Progress): void {
-  keepJson(PROGRESS_KEY, progress)
+  amend(PROGRESS_KEY, () => progress)
 }
-function requested(): string[] {
-  const kept = stored(REQUESTS_KEY)
-  return Array.isArray(kept) ? kept.filter((one): one is string => typeof one === 'string') : []
-}
+const requested = (kept: unknown): string[] => (Array.isArray(kept) ? kept.filter(isString) : [])
 export function hasRequested(key: string): boolean {
-  return requested().includes(key)
+  return requested(stored(REQUESTS_KEY)).includes(key)
 }
 export function request(key: string): void {
-  const held = requested()
-  if (!held.includes(key)) keepJson(REQUESTS_KEY, [...held, key])
+  if (!hasRequested(key)) amend(REQUESTS_KEY, (was) => [...requested(was()), key])
 }
 export function heardBefore(): boolean {
   return stored(HEARD_KEY) !== null
 }
 export function keepHeard(answer: { id: string; said: string } | null): void {
-  keepJson(HEARD_KEY, answer)
+  amend(HEARD_KEY, () => answer)
 }

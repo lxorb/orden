@@ -19,8 +19,7 @@ export interface Carrying {
   up(hash: string, bytes: Uint8Array): Promise<void>
   hold(id: string, hash: string): Promise<void>
   down(id: string): Promise<Uint8Array | null>
-  carried: Map<string, string>
-  kept(): void
+  carried: { has(id: string): boolean; set(id: string, hash: string): void }
   said(words: string): void
 }
 const lacking = new Map<string, number>()
@@ -92,7 +91,6 @@ async function carryOne(note: Carried, how: Carrying): Promise<void> {
       await how.hold(note.id, hash)
       refused.delete(note.id)
       how.carried.set(note.id, hash)
-      how.kept()
     }
     settled.add(key)
     return
@@ -109,7 +107,6 @@ async function carryOne(note: Carried, how: Carrying): Promise<void> {
   if (!(await stillWanted(note.path, paper, how))) return
   await how.write(paper, bytes)
   how.carried.set(note.id, await how.hash(bytes))
-  how.kept()
   settled.add(key)
 }
 async function stillWanted(note: string, paper: string, how: Pick<Carrying, 'exists'>): Promise<boolean> {
@@ -126,14 +123,13 @@ export function namesAPaper(text: string | null): boolean {
 export async function paperFor(
   id: string,
   note: string | null,
-  how: Pick<Carrying, 'exists' | 'down' | 'write' | 'hash' | 'carried' | 'kept'>,
+  how: Pick<Carrying, 'exists' | 'down' | 'write' | 'hash' | 'carried'>,
 ): Promise<Uint8Array | null> {
   const bytes = await how.down(id).catch(() => null)
   if (!bytes) return null
   if (note && (await stillWanted(note, paperOf(note), how))) {
     await how.write(paperOf(note), bytes)
     how.carried.set(id, await how.hash(bytes))
-    how.kept()
   }
   return bytes
 }

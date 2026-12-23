@@ -15,7 +15,7 @@ import {
   isRecord,
   isString,
   keep,
-  keepJson,
+  amend,
   Kept,
   recordOf,
   heardElsewhere,
@@ -601,7 +601,7 @@ class Themes {
       forget(SHEET_KEY)
       return
     }
-    if (earlySheet()?.css !== css) keepJson(SHEET_KEY, { id: theme.id, css })
+    if (earlySheet()?.css !== css) amend(SHEET_KEY, () => ({ id: theme.id, css }))
   }
   private async readDeclarations(css: string) {
     const applying = this.applied

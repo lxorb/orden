@@ -7,7 +7,7 @@ import {
   isMobile,
   isNative,
   isRecord,
-  keepJson,
+  amend,
   platform,
   stored,
 } from '../../platform/src/api'
@@ -32,8 +32,7 @@ interface Past {
   at: number
 }
 const pastKey = () => `orden:feedback-sent:${account.user?.id ?? ''}`
-function readPast(): Past[] {
-  const kept: unknown = stored(pastKey())
+function pastIn(kept: unknown): Past[] {
   if (!Array.isArray(kept)) return []
   return (kept as unknown[]).filter(
     (one): one is Past =>
@@ -54,7 +53,7 @@ class Feedback {
   }
   show() {
     this.received = null
-    this.past = readPast()
+    this.past = pastIn(stored(pastKey()))
     this.open = true
   }
   close() {
@@ -77,8 +76,7 @@ class Feedback {
     this.received = { url }
     if (!url) return
     const title = body.text.split('\n')[0]?.slice(0, LONGEST_TITLE) ?? ''
-    this.past = [{ url, title, at: Date.now() }, ...readPast()].slice(0, MOST_PAST)
-    keepJson(pastKey(), this.past)
+    amend(pastKey(), (was) => (this.past = [{ url, title, at: Date.now() }, ...pastIn(was())].slice(0, MOST_PAST)))
   }
 }
 export const feedback = new Feedback()

@@ -1,7 +1,7 @@
 import type { Query } from '@orden/scan/search/query'
 import type { ItemMeta, MetaPatch } from '@orden/sync-core'
 import { type Change, changeOf, type Edit } from '@orden/scan/search/replace'
-import { relativeTo, samePath, keepJson, stored } from '../../platform/src/api'
+import { amend, isString, relativeTo, samePath, stored } from '../../platform/src/api'
 import { type HoldsNotes, noteText, replaceInNotes } from './note-text'
 
 export const SETEXT_GONE = 'orden:setext-gone'
@@ -34,12 +34,10 @@ export interface MarksNotes {
     setMany(root: string, patches: Readonly<Record<string, MetaPatch>>): void
   }
 }
-function spacesDone(how: Rewrite): string[] {
-  const said = stored(how.done)
-  return Array.isArray(said) ? said.filter((one): one is string => typeof one === 'string') : []
-}
+const rootsIn = (said: unknown): string[] => (Array.isArray(said) ? said.filter(isString) : [])
+const spacesDone = (how: Rewrite): string[] => rootsIn(stored(how.done))
 function markDone(how: Rewrite, root: string) {
-  keepJson(how.done, [...spacesDone(how), root])
+  amend(how.done, (was) => [...rootsIn(was()), root])
 }
 function beingWritten(ws: HoldsNotes, path: string): boolean {
   const open = ws.documentAt(path)

@@ -1,4 +1,4 @@
-import { isString, keepJson, Kept, recordOf, stored } from '../../../platform/src/api'
+import { isString, amend, Kept, recordOf, stored } from '../../../platform/src/api'
 
 const SINCE = 'orden:opencode-since'
 class OpenCodeSessions {
@@ -13,7 +13,7 @@ class OpenCodeSessions {
     const value = stored(SINCE)
     if (typeof value === 'number') return value
     const now = Date.now()
-    keepJson(SINCE, now)
+    amend(SINCE, () => now)
     return now
   }
   earlier(head: { id: string; updated: number }): boolean {

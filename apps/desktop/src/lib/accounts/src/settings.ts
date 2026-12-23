@@ -2,7 +2,7 @@ import { account, SETTINGS_HEARD } from './account.svelte'
 import { heardSettings } from './account-owed'
 import { type By, request } from './client'
 import type { AccountSettings, KeyState } from './routes'
-import { isRecord, keepJson } from '../../platform/src/api'
+import { isRecord, amend } from '../../platform/src/api'
 
 const ordered = (_: string, one: unknown) =>
   isRecord(one) ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => a.localeCompare(b))) : one
@@ -33,7 +33,7 @@ function merged(mine: unknown, base: unknown, theirs: unknown): unknown {
 
 function heard(settings: AccountSettings): void {
   const who = account.user?.id
-  if (who) keepJson(SETTINGS_HEARD, { who, settings })
+  if (who) amend(SETTINGS_HEARD, () => ({ who, settings }))
 }
 
 type Name = keyof AccountSettings

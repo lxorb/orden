@@ -2,7 +2,7 @@ import { needPort, type SyncNote, type SyncWorkspacePort } from '@orden/contract
 import type { SharedDoc } from '@orden/editor'
 import * as host from '../../platform/src/api'
 
-export { invokeArriving as invoke, joinPath, keepJson, platform, stored, waited } from '../../platform/src/api'
+export { amend, invokeArriving as invoke, joinPath, platform, stored, waited } from '../../platform/src/api'
 export interface LiveNote extends SyncNote {
   readonly live: SharedDoc
 }

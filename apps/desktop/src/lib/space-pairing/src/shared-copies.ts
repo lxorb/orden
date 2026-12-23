@@ -5,7 +5,7 @@ import {
   invoke,
   isRecord,
   joinPath,
-  keepJson,
+  amend,
   samePath,
   stored,
   stringList,
@@ -20,15 +20,14 @@ interface Pair {
   readonly root: string
   readonly spaceId: string
 }
-function mendedBy(who: string): string[] {
-  const saved = stored(MENDED)
-  return (isRecord(saved) ? stringList(saved[who]) : null) ?? []
-}
+const mendedBy = (who: string, saved = stored(MENDED)): string[] =>
+  (isRecord(saved) ? stringList(saved[who]) : null) ?? []
 function mended(who: string, spaceId: string) {
-  const saved = stored(MENDED)
-  const all = isRecord(saved) ? saved : {}
-  const ids = mendedBy(who).filter((one) => one !== spaceId)
-  keepJson(MENDED, { ...all, [who]: [...ids, spaceId].slice(-MOST) })
+  amend(MENDED, (was) => {
+    const all = was()
+    const ids = mendedBy(who, all).filter((one) => one !== spaceId)
+    return { ...(isRecord(all) ? all : {}), [who]: [...ids, spaceId].slice(-MOST) }
+  })
 }
 function copyName(name: string, of: string): boolean {
   if (name === of) return true

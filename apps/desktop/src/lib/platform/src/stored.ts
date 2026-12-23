@@ -26,42 +26,24 @@ export function keep(key: string, value: string, quiet = false): boolean {
     return false
   }
 }
-export const keepJson = (
-  key: string,
-  value: unknown,
-  change?: (key: string, value: unknown) => unknown,
-  quiet = false,
-): boolean => keep(key, JSON.stringify(value, change), quiet)
+interface Amending {
+  naming?: (key: string, value: unknown) => unknown
+  quiet?: boolean
+}
+export function amend(key: string, make: (was: () => unknown) => unknown, { naming, quiet }: Amending = {}): boolean {
+  const text = JSON.stringify(
+    make(() => stored(key)),
+    naming,
+  ) as string | undefined
+  if (text === undefined) forget(key)
+  return text === undefined || keep(key, text, quiet)
+}
 let told = false
 function lost() {
   if (told) return
   told = portProvided('shell.notice')
   sayNotice('Storage would take no more, so some of what this machine knows is not kept.')
   log('warn', 'storage would take no more, so some of what this machine knows is not kept')
-}
-export class Shared<T> {
-  private text: string | null | undefined = undefined
-  private value: T | undefined = undefined
-  constructor(
-    readonly key: string,
-    private readonly read: (value: unknown) => T,
-  ) {}
-  get(): T {
-    const now = storedText(this.key)
-    if (this.text === undefined || now !== this.text || this.value === undefined) {
-      this.text = now
-      this.value = this.read(parsed(now))
-    }
-    return this.value
-  }
-  set(value: T, text: string): void {
-    this.value = value
-    this.text = keep(this.key, text) ? text : storedText(this.key)
-  }
-  drop(): void {
-    this.text = undefined
-    this.value = undefined
-  }
 }
 export function heardElsewhere(keys: readonly string[], heard: (key: string | null) => void): () => void {
   if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {

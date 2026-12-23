@@ -28,7 +28,6 @@ function world(files: Record<string, string | Uint8Array>, account: Record<strin
   const disk = new Map(Object.entries(files))
   const sent: { id: string; hash: string }[] = []
   const asked: string[] = []
-  const kept = vi.fn()
   const stamps = new Map<string, string>()
   const said: string[] = []
   const how: Carrying = {
@@ -57,15 +56,14 @@ function world(files: Record<string, string | Uint8Array>, account: Record<strin
       return Promise.resolve(account[id] ?? null)
     },
     carried: new Map(),
-    kept,
     said: (words) => said.push(words),
   }
-  return { disk, sent, asked, how, kept, stamps, said }
+  return { disk, sent, asked, how, stamps, said }
 }
 beforeEach(() => forgetLacking())
 describe('carrying a notebook’s paper', () => {
   test('sends it up once, named by its bytes', async () => {
-    const { sent, how, kept } = world({
+    const { sent, how } = world({
       '/s/Lecture.pages': WITH_PAPER,
       '/s/Lecture.pages.pdf': PDF,
     })
@@ -73,8 +71,7 @@ describe('carrying a notebook’s paper', () => {
     await carryPapers(notes, how)
     await carryPapers(notes, how)
     expect(sent).toEqual([{ id: 'n1', hash: `hash-${String(PDF.byteLength)}` }])
-    expect(how.carried.get('n1')).toBe(`hash-${String(PDF.byteLength)}`)
-    expect(kept).toHaveBeenCalled()
+    expect((how.carried as Map<string, string>).get('n1')).toBe(`hash-${String(PDF.byteLength)}`)
   })
   test('does not send it from a space shared to read', async () => {
     const { sent, how } = world({ '/s/Lecture.pages': WITH_PAPER, '/s/Lecture.pages.pdf': PDF })

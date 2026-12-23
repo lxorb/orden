@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from 'vitest'
 import {
+  amend,
   assetType,
   copyName,
   coveredBy,
@@ -19,7 +20,6 @@ import {
   isNative,
   isReserved,
   isString,
-  keepJson,
   Kept,
   type KeptBySpace,
   type Folded,
@@ -34,7 +34,6 @@ import {
   samePath,
   secrets,
   sha256,
-  Shared,
   shownName,
   spaceOf,
   stands,
@@ -199,18 +198,21 @@ describe('what this machine keeps', () => {
     vi.stubGlobal('localStorage', fake)
   })
   afterEach(() => vi.unstubAllGlobals())
-  test('a shared value is read again only when its text changed', () => {
-    const read = vi.fn((value: unknown) => (typeof value === 'number' ? value : 0))
-    const shared = new Shared('n', read)
-    expect(shared.get()).toBe(0)
-    expect(shared.get()).toBe(0)
-    expect(read).toHaveBeenCalledTimes(1)
-    memory.set('n', '7')
-    expect(shared.get()).toBe(7)
-    shared.set(9, '9')
-    expect(memory.get('n')).toBe('9')
-    expect(shared.get()).toBe(9)
-    expect(read).toHaveBeenCalledTimes(2)
+  test('a record is changed from what storage holds then, and goes when nothing is left of it', () => {
+    const numbers = (saved: unknown) => (Array.isArray(saved) ? (saved as number[]) : [])
+    const more = (one: number) => amend('list', (was) => [...numbers(was()), one])
+    expect(more(1)).toBe(true)
+    memory.set('list', '[1,2]')
+    more(3)
+    expect(stored('list')).toEqual([1, 2, 3])
+    expect(() =>
+      amend('list', () => {
+        throw new Error('not now')
+      }),
+    ).toThrow('not now')
+    expect(stored('list')).toEqual([1, 2, 3])
+    expect(amend('list', () => undefined)).toBe(true)
+    expect(memory.has('list')).toBe(false)
   })
   test('a kept value hears what another window writes, and its own writes keep it', () => {
     vi.stubGlobal('window', new EventTarget())
@@ -284,7 +286,7 @@ describe('what this machine keeps', () => {
   })
   test('without storage nothing is kept and nothing throws', () => {
     vi.stubGlobal('localStorage', undefined)
-    expect(keepJson('k', 1)).toBe(false)
+    expect(amend('k', () => 1)).toBe(false)
     expect(stored('k')).toBeNull()
   })
   test('records fold with and without a key, and fill in what is missing', () => {

@@ -5,7 +5,7 @@ import { MOST_FILES, UNSEND_WITHIN } from '@orden/chats/limits'
 import { type ChatCategory, chatPokeOf, isWho } from '@orden/chats/wire'
 import { unawaited } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
-import { isNative, keepJson, stored, waited } from '../../platform/src/api'
+import { isNative, amend, stored, waited } from '../../platform/src/api'
 import { type ChatCache, isMain, leave, type RowChange } from './cache'
 import { Counts } from './counts'
 import { Drafts } from './drafts'
@@ -233,7 +233,7 @@ class Store {
     if (blocked.length === this.blocked.length && blocked.every((who) => this.hidden.has(who))) return
     this.blocked = [...blocked]
     this.hidden = new Set(blocked)
-    if (this.account) keepJson(`${BLOCKED}:${this.account}`, this.blocked)
+    if (this.account) amend(`${BLOCKED}:${this.account}`, () => blocked)
     for (const held of this.views.values()) held.view.seenAgain()
     this.here?.counts.clear()
     this.drawList()
