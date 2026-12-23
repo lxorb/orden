@@ -1,19 +1,20 @@
-import { account } from '../../accounts/src/api'
+import { account, type Presence } from '../../accounts/src/api'
 import { deviceActivity, startHere } from './here'
 import { hub } from './hub.svelte'
 
 const LOST_AFTER = 5_000
 let connected = false
+let here = $state<Presence>('active')
 function follow(): () => void {
   const activity = deviceActivity()
   const open = $derived(hub.state === 'open')
   const tell = () => {
-    if (open) account.here = activity.active ? 'active' : 'away'
+    if (open) here = activity.active ? 'active' : 'away'
   }
   $effect(() => {
     tell()
     if (open) return
-    const lost = setTimeout(() => (account.here = 'offline'), LOST_AFTER)
+    const lost = setTimeout(() => (here = 'offline'), LOST_AFTER)
     return () => clearTimeout(lost)
   })
   return activity.changed(tell)
@@ -21,6 +22,7 @@ function follow(): () => void {
 export function connect(): void {
   if (connected) return
   connected = true
+  account.hereFrom(() => here)
   hub.start()
   startHere()
   $effect.root(follow)
