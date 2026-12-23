@@ -89,23 +89,17 @@ pub enum Whose {
 }
 #[cfg(target_os = "linux")]
 fn totals(whose: Whose) -> Option<Totals> {
-    let mut all: Vec<(u32, u32, u32, u64)> = Vec::new();
-    for entry in std::fs::read_dir("/proc").ok()?.flatten() {
-        let Some(pid) = entry.file_name().to_str().and_then(|one| one.parse().ok()) else {
-            continue;
-        };
-        if let Some(stat) = crate::stat::read(pid) {
-            all.push((pid, stat.parent, stat.group, stat.ticks));
-        }
-    }
+    let all = crate::stat::all();
     let chosen: Vec<u32> = match whose {
-        Whose::Group(group) => all.iter().filter(|one| one.2 == group).map(|one| one.0).collect(),
+        Whose::Group(group) => {
+            all.iter().filter(|(_, stat)| stat.group == group).map(|(pid, _)| *pid).collect()
+        }
         Whose::Tree(root) => {
             let mut found = vec![root];
             let mut at = 0;
             while at < found.len() {
                 let parent = found[at];
-                found.extend(all.iter().filter(|one| one.1 == parent).map(|one| one.0));
+                found.extend(all.iter().filter(|one| one.1.parent == parent).map(|one| *one.0));
                 at += 1;
             }
             found
@@ -117,9 +111,7 @@ fn totals(whose: Whose) -> Option<Totals> {
     let mut totals = Totals::default();
     let mut clients: HashMap<String, Vec<(String, u64)>> = HashMap::new();
     for pid in &chosen {
-        if let Some(one) = all.iter().find(|one| one.0 == *pid) {
-            totals.ticks += one.3;
-        }
+        totals.ticks += all.get(pid).map_or(0, |stat| stat.ticks);
         if let Some(memory) = std::fs::read_to_string(format!("/proc/{pid}/status"))
             .ok()
             .and_then(|text| resident_of(&text))

@@ -30,6 +30,15 @@ pub fn of(text: &str) -> Option<Stat> {
 pub fn read(pid: impl std::fmt::Display) -> Option<Stat> {
     of(&std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?)
 }
+pub fn all() -> std::collections::HashMap<u32, Stat> {
+    let entries = std::fs::read_dir("/proc").into_iter().flatten().flatten();
+    entries
+        .filter_map(|entry| {
+            let pid = entry.file_name().to_str()?.parse().ok()?;
+            Some((pid, of(&std::fs::read_to_string(entry.path().join("stat")).ok()?)?))
+        })
+        .collect()
+}
 pub fn running(pid: u32) -> bool {
     if cfg!(windows) {
         let listed = crate::outside::command("tasklist")

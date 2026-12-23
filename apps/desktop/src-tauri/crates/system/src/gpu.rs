@@ -52,18 +52,9 @@ fn software(renderer: &str) -> bool {
         .any(|one| renderer.contains(one))
 }
 fn gpu_process() -> bool {
-    let own = std::process::id().to_string();
-    let Ok(all) = std::fs::read_dir("/proc") else {
-        return false;
-    };
-    all.flatten().any(|entry| {
-        let path = entry.path();
-        let parent = std::fs::read_to_string(path.join("stat"))
-            .ok()
-            .and_then(|stat| orden_base::stat::of(&stat))
-            .map(|stat| stat.parent.to_string());
-        parent.as_deref() == Some(own.as_str())
-            && std::fs::read(path.join("cmdline")).is_ok_and(|line| {
+    orden_base::stat::all().into_iter().any(|(pid, stat)| {
+        stat.parent == std::process::id()
+            && std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|line| {
                 line.split(|byte| *byte == 0).any(|arg| arg == b"--type=gpu-process")
             })
     })
