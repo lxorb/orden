@@ -45,14 +45,11 @@ function askedBy(card: HTMLElement, root: string): Drawn | null {
   const kind = card.dataset.kind
   if (kind !== 'pdf' && kind !== 'canvas') return null
   const href = card.querySelector('a[href]')?.getAttribute('href')
-  if (href === null || href === undefined || href === '') return null
-  const hash = href.indexOf('#')
-  const path = written(hash === -1 ? href : href.slice(0, hash))
+  const path = decodeTarget(href?.split('#', 1)[0] ?? '')
   if (!path) return null
   const page = Number(card.dataset.page)
   return { kind, path, root, page: Number.isInteger(page) && page >= 1 ? page : null }
 }
-const written = (target: string): string => decodeTarget(target)
 async function fill(card: HTMLElement, file: Drawn, showing: () => boolean): Promise<void> {
   const width = Math.round(card.clientWidth) || FALLBACK_WIDTH
   const drawing = await (file.kind === 'pdf' ? paperPage(file, width) : plane(file)).catch(() => null)

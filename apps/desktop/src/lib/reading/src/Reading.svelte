@@ -7,13 +7,12 @@
   import { keyElsewhere, menu, scrollbar } from '../../ui-kit/src/api'
   import { modes } from '../../modes/src/api'
   import { picturesDrawn } from '../../platform/src/api'
-  import { placesIn, type Words } from '@orden/scan/search/find'
+  import { placesIn } from '@orden/scan/search/find'
   import { inlineFiles } from './drawn'
   import { reachKey } from './reach'
   import { paint, rangeOf, wordsOf } from './find'
-  import { positionOf, type Section, sectionAt } from './places'
   import { readingHtml, tagAnchor, unreadableHtml } from './render'
-  import { carrySizes, placesOf, showSpot, sizesOf, spotIn } from './spot'
+  import { carrySizes, offsetIn, type Page, pageOf, showOffset, showSpot, sizesOf, spotIn } from './spot'
   import { trustsHtmlIn } from '../../sharing/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { followHref, MIDDLE, opensLink, workspace, tabAsk } from '../../workspace/src/api'
@@ -33,25 +32,22 @@
   let root = $state<HTMLDivElement>()
   let surface = $state<HTMLElement>()
   let html = $state('')
+  let page = $state.raw<Page | null>(null)
   let latest = 0
   let redraw: ReturnType<typeof setTimeout> | undefined
   let drawn = false
   let undrawn: (() => void) | undefined
-  function basesIn(page: HTMLElement, from: string | null): () => void {
-    if (!page.querySelector('[data-base-code], .embed-file[data-kind="base"]')) return () => undefined
+  function basesIn(surface: HTMLElement, from: string | null): () => void {
+    if (!surface.querySelector('[data-base-code], .embed-file[data-kind="base"]')) return () => undefined
     let stop: (() => void) | null = null
     let stopped = false
     void import('../../views/src/api')
       .then((one) => one.baseMounting())
       .then(({ mountBases }) => {
         if (stopped) return
-        stop = mountBases(
-          page,
-          from,
-          untrack(() => tab.note.shared !== null),
-        )
-        changed()
-        if (untrack(() => finding)) reveal()
+        stop = mountBases(surface, from, tab.note.shared !== null)
+        if (page) page = pageOf(surface, page.text)
+        if (finding) reveal()
       })
     return () => {
       stopped = true
@@ -64,13 +60,12 @@
     const shown = untrack(() => tab)
     return mountHead?.(head, shown)
   })
-  function placeHead(page: HTMLElement) {
-    const cover = page.querySelector(':scope > .orden-cover')
-    const after = cover ? cover.nextSibling : page.firstChild
-    if (head.parentNode !== page || head.previousSibling !== (cover ?? null)) page.insertBefore(head, after)
+  function placeHead(surface: HTMLElement) {
+    const cover = surface.querySelector(':scope > .orden-cover')
+    const after = cover ? cover.nextSibling : surface.firstChild
+    if (head.parentNode !== surface || head.previousSibling !== cover) surface.insertBefore(head, after)
   }
   const reach = $derived(reachKey(tab.drawn, tab.path, links))
-  let read = ''
   async function draw() {
     const mine = ++latest
     const source = untrack(() => ({ text: tab.doc, path: tab.path }))
@@ -79,42 +74,28 @@
       return unreadableHtml(source.text)
     })
     if (mine !== latest) return
-    const kept = html !== '' && scroller && surface ? (held ?? spotIn(scroller, surface)) : untrack(() => tab.spot)
+    const kept = page && scroller ? (held ?? spotIn(scroller, page)) : tab.spot
     const sizes = surface ? sizesOf(surface) : []
     html = next
-    read = source.text
     await tick()
-    if (surface) {
-      carrySizes(surface, sizes)
-      placeHead(surface)
-    }
-    changed()
+    if (!surface) return
+    carrySizes(surface, sizes)
+    placeHead(surface)
+    const { element } = (page = pageOf(surface, source.text))
     const place = () => {
       if (kept) hold(kept)
-      else show(untrack(() => tab.anchor) ?? 0)
+      else show(tab.anchor ?? 0)
     }
     place()
     requestAnimationFrame(() => {
       if (mine !== latest) return
       place()
       undrawn?.()
-      const papers = surface
-        ? inlineFiles(
-            surface,
-            untrack(() => workspace.rootHolding(tab.path)),
-          )
-        : undefined
-      const bases = surface
-        ? basesIn(
-            surface,
-            untrack(() => tab.path),
-          )
-        : undefined
+      const stops = [inlineFiles(element, workspace.rootHolding(tab.path)), basesIn(element, tab.path)]
       undrawn = () => {
-        papers?.()
-        bases?.()
+        for (const stop of stops) stop()
       }
-      if (untrack(() => finding)) reveal()
+      if (finding) reveal()
     })
   }
   $effect(() => {
@@ -138,67 +119,14 @@
   })
   const style = $derived(`--measure: ${modes.width}rem; --leading-content: ${modes.lineHeight}`)
   const direction = $derived(modes.rtl ? 'rtl' : 'ltr')
-  const drawnPlaces = () => (surface ? placesOf(surface, read) : { elements: [], offsets: [] })
-  function spanOf(
-    box: HTMLElement,
-    page: HTMLElement,
-    elements: readonly Element[],
-    index: number,
-  ): { from: number; to: number } {
-    const base = box.getBoundingClientRect().top - box.scrollTop
-    const at = (element: Element) => element.getBoundingClientRect().top - base
-    const target = elements[index]
-    const next = elements[index + 1]
-    const last = page.lastElementChild
-    const end = last ? last.getBoundingClientRect().bottom - base : box.scrollHeight
-    return { from: target ? at(target) : 0, to: next ? at(next) : end }
-  }
-  function show(position: number) {
-    const box = scroller
-    const page = surface
-    const { elements, offsets } = drawnPlaces()
-    if (!box) return
-    if (position <= 0) {
-      box.scrollTop = 0
-      return
-    }
-    const { index, fraction } = sectionAt(position, offsets, read.length)
-    const target = elements[index]
-    if (target && !fraction) {
-      target.scrollIntoView({ block: 'start' })
-      return
-    }
-    if (!page) {
-      box.scrollTop = 0
-      return
-    }
-    const { from, to } = spanOf(box, page, elements, index)
-    box.scrollTop = Math.max(0, Math.min(from + (to - from) * fraction, box.scrollHeight - box.clientHeight))
-  }
-  function placeNow(): { section: Section; offsets: number[] } {
-    const box = scroller
-    const page = surface
-    const { elements, offsets } = drawnPlaces()
-    if (!box || !page) return { section: { index: -1, fraction: 0 }, offsets }
-    const edge = box.getBoundingClientRect().top + 1
-    let index = -1
-    let past = elements.length
-    while (past - index > 1) {
-      const middle = (index + past) >> 1
-      const top = elements[middle]?.getBoundingClientRect().top ?? Infinity
-      if (top <= edge) index = middle
-      else past = middle
-    }
-    const { from, to } = spanOf(box, page, elements, index)
-    const span = to - from
-    const fraction = span > 0 ? Math.min(1, Math.max(0, (box.scrollTop - from) / span)) : 0
-    return { section: { index, fraction }, offsets }
+  function show(offset: number) {
+    if (scroller && page) showOffset(scroller, page, offset)
   }
   let held: Spot | null = null
   let heldAt = 0
   function keep() {
-    if (!held || !scroller || !surface) return
-    showSpot(scroller, surface, held)
+    if (!held || !scroller || !page) return
+    showSpot(scroller, page, held)
     heldAt = scroller.scrollTop
   }
   function hold(spot: Spot) {
@@ -206,10 +134,9 @@
     keep()
   }
   $effect(() => {
-    const page = surface
-    if (!page) return
+    if (!surface) return
     const sizes = new ResizeObserver(keep)
-    sizes.observe(page)
+    sizes.observe(surface)
     return () => sizes.disconnect()
   })
   let scheduled = 0
@@ -218,11 +145,9 @@
     if (scheduled) return
     scheduled = requestAnimationFrame(() => {
       scheduled = 0
-      const box = scroller
-      if (!box) return
-      const { section, offsets } = placeNow()
-      if (surface) tab.spot = spotIn(box, surface)
-      workspace.notePlace(tab.id, box.scrollTop, positionOf(section, offsets, read.length))
+      if (!scroller || !page) return
+      tab.spot = spotIn(scroller, page)
+      workspace.notePlace(tab.id, scroller.scrollTop, offsetIn(scroller, page))
     })
   }
   $effect(() => () => {
@@ -262,7 +187,7 @@
       return
     }
     const hash = href.indexOf('#')
-    const target = written(hash === -1 ? href : href.slice(0, hash))
+    const target = decodeTarget(hash === -1 ? href : href.slice(0, hash))
     const fragment = hash === -1 ? '' : href.slice(hash + 1)
     if (!target) {
       if (fragment && !middle) jump(fragment)
@@ -271,35 +196,20 @@
     const ask = tabAsk(event)
     const index = links.index(tab.path)
     const wiki = anchor.classList.contains('wikilink')
-    if (isTabFile(target)) {
-      const file = wiki ? target : resolveFile(index, target, 'markdown')
-      if (file === null) return
-      void workspace.followLink(
-        {
-          path: file,
-          target,
-          heading: null,
-          block: null,
-          page: pageFragment(fragment ? decodeFragment(fragment) : null),
-        },
-        ask,
-        tab.path,
-      )
-      return
-    }
-    const note = wiki ? { path: target } : (resolveRelative(index, target) ?? resolveNote(index, target))
-    const file = note ? null : resolveFile(index, target, 'markdown')
-    const path = note?.path ?? file
+    const file = isTabFile(target)
+    const found = file || wiki ? null : (resolveRelative(index, target) ?? resolveNote(index, target))
+    const note = wiki && !file ? target : (found?.path ?? null)
+    const path = note ?? (wiki ? target : resolveFile(index, target, 'markdown'))
     if (path === null) return
-    const said = fragment && file === null ? decodeFragment(fragment) : null
-    const block = said?.startsWith('^') ? said.slice(1) : null
+    const said = fragment ? decodeFragment(fragment) : null
+    const block = note !== null && said?.startsWith('^') ? said.slice(1) : null
     void workspace.followLink(
       {
         path,
         target,
-        heading: block === null ? said : null,
+        heading: note !== null && block === null ? said : null,
         block,
-        page: null,
+        page: file ? pageFragment(said) : null,
       },
       ask,
       tab.path,
@@ -312,25 +222,24 @@
     void tick().then(() => requestAnimationFrame(() => land(asked.line)))
   })
   function land(line: number) {
-    const named = blockIds(read).find((one) => one.line === line)
+    const named = page && blockIds(page.text).find((one) => one.line === line)
     if (named) jump(`^${named.id}`)
-    else show(offsetOf(line))
+    else showLine(line)
   }
-  const offsetOf = (line: number) => read.split('\n').slice(0, line).join('\n').length + (line ? 1 : 0)
-  const written = (target: string): string => decodeTarget(target)
+  function showLine(line: number) {
+    if (page) show(page.starts[line] ?? page.text.length)
+  }
   function jump(fragment: string) {
-    const page = surface
     if (!page) return
     const said = decodeFragment(fragment)
-    const found = page.querySelector(`[id="${CSS.escape(said)}"]`)
+    const found = page.element.querySelector(`[id="${CSS.escape(said)}"]`)
     if (found) {
       const block = said.startsWith('^') ? found.closest('p, li, blockquote') : null
       ;(block ?? found).scrollIntoView({ block: 'start' })
       return
     }
-    if (!said.startsWith('^')) return
-    const line = blockIds(read).find((one) => one.id === said.slice(1))?.line
-    if (line !== undefined) show(offsetOf(line))
+    const line = said.startsWith('^') ? blockIds(page.text).find((one) => one.id === said.slice(1))?.line : undefined
+    if (line !== undefined) showLine(line)
   }
   function showMenu(event: MouseEvent) {
     menu.show(
@@ -357,21 +266,8 @@
   let finding = $state(false)
   let query = $state('')
   let current = $state(0)
-  let words: Words | null = null
-  let drawnPage = $state(0)
-  function changed() {
-    words = null
-    drawnPage++
-  }
-  function wording(): Words {
-    const page = surface
-    if (!words && page) words = wordsOf(page)
-    return words ?? { text: '', pieces: [] }
-  }
-  const found = $derived.by(() => {
-    if (!finding || !query || !drawnPage) return []
-    return placesIn(wording(), query)
-  })
+  const words = $derived(finding && page ? wordsOf(page.element) : { text: '', pieces: [] })
+  const found = $derived(placesIn(words, query))
   function step(by: number) {
     if (!found.length) return
     current = (current + by + found.length) % found.length
@@ -386,7 +282,6 @@
     })
   }
   function repaint() {
-    const words = wording()
     const ranges = found.flatMap((place) => rangeOf(words, place) ?? [])
     if (current >= ranges.length) current = 0
     const here = ranges[current]
@@ -402,28 +297,24 @@
     current = 0
     reveal()
   }
-  function openFind() {
-    finding = true
-  }
-  function closeFind() {
-    finding = false
-    query = ''
+  function unpaint() {
     cancelAnimationFrame(painting)
     painting = 0
     paint(painter, 'orden-find', [])
     paint(painter, 'orden-find-here', [])
+  }
+  function closeFind() {
+    finding = false
+    query = ''
+    unpaint()
     scroller?.focus({ preventScroll: true })
   }
-  $effect(() => () => {
-    cancelAnimationFrame(painting)
-    paint(painter, 'orden-find', [])
-    paint(painter, 'orden-find-here', [])
-  })
+  $effect(() => unpaint)
   function onKeydown(event: KeyboardEvent) {
     if (!focused || event.defaultPrevented || keyElsewhere(event, root)) return
     if (shortcuts.pressed('edit.find', event)) {
       event.preventDefault()
-      openFind()
+      finding = true
     } else if (finding && event.key === 'Escape') {
       event.preventDefault()
       closeFind()
