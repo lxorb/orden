@@ -3715,7 +3715,7 @@ class Workspace {
   get rightShows(): Panel | 'scratchpad' | null {
     return services().scratchpad.on ? 'scratchpad' : this.openOn('right')
   }
-  private rightLast: Panel | 'scratchpad' | null = null
+  private padLast = false
   showRight(what: Panel | 'scratchpad', take = true) {
     if (what !== 'scratchpad') {
       this.showPanel(what)
@@ -3728,7 +3728,7 @@ class Workspace {
   closeRight() {
     const shows = this.rightShows
     if (shows === null) return
-    this.rightLast = shows
+    this.padLast = shows === 'scratchpad'
     this.sides = { ...this.sides, rightPanel: null, covered: false }
   }
   toggleSidebar(side: PanelSide = 'left') {
@@ -3739,7 +3739,7 @@ class Workspace {
         this.closeRight()
         return
       }
-      if (this.rightLast === 'scratchpad') {
+      if (this.padLast) {
         this.showRight('scratchpad')
         return
       }
