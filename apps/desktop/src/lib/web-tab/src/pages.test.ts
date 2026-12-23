@@ -61,6 +61,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       if (!looked) throw new Error('that page said nothing')
       return looked
     }
+    if (command === 'look_note') return { kind: 'gone' }
     if (command === 'web_place') return cuts
     if (command !== 'web_open') return undefined
     if (!opensAtOnce) await new Promise<void>((go) => (building = go))
