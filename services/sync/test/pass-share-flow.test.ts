@@ -1,4 +1,4 @@
-import type { Login, Role } from '@orden/pass/types'
+import type { Item, Login, Role } from '@orden/pass/types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { call, type TestEnv, testEnv } from './harness'
 import { content, type Device, FAST, Flow, kit, type Kit, login, names, ORIGIN, PASSWORD } from './pass-flow'
@@ -84,23 +84,24 @@ describe('sharing a vault', () => {
     expect(await k.invitesOf(b.rows)).toEqual([])
     expect((await apiOf(ada).members(vault)).map((one) => one.email)).toEqual([ada.email])
   })
-  test('to a viewer, who reads and whose writes the account refuses', async () => {
+  test('made a viewer, gives back what the account refuses, keeps it as a version and reads on', async () => {
     const { a, vault, id } = await family()
-    const b = await joined(a, vault, bob, 'viewer')
-    expect(content(b, id).password).toBe('one')
-    const mine = await b.create(vault, login('Sneaky'))
-    expect(await synced(b, bob)).toBe('synced')
-    expect(b.pending()).toHaveLength(1)
+    const kept = await a.create(vault, login('Kept'))
     expect(await synced(a, ada)).toBe('synced')
-    expect(a.items.map((one) => one.id)).not.toContain(mine)
-    const [row] = await apiOf(ada).allVaultItems(vault)
-    const answer = await apiOf(bob).putItem(vault, id, {
-      rev: row!.rev,
-      key: row!.key,
-      body: row!.body,
-      keyVersion: row!.keyVersion,
-    })
-    expect(answer).toMatchObject({ ok: false, status: 403 })
+    const b = await joined(a, vault, bob, 'editor')
+    await apiOf(ada).setRole(vault, bob.email, 'viewer')
+    const saying = (password: string) => (one: Item) => ({ ...one, content: { ...one.content, password } as Login })
+    await b.change(id, saying('mine'))
+    await b.remove(kept)
+    const made = await b.create(vault, login('Made'))
+    await a.change(id, saying('two'))
+    expect(await synced(a, ada)).toBe('synced')
+    expect(await synced(b, bob)).toBe('synced')
+    expect(b.pending()).toEqual([])
+    expect(content(b, id).password).toBe('two')
+    expect(b.items.map((one) => one.id).sort()).toEqual([id, kept].sort())
+    expect(b.rows.versionRows.map((one) => one.id)).toEqual(expect.arrayContaining([id, made]))
+    await expect(b.create(vault, login('More'))).rejects.toThrow()
   })
   test('roles change, and the change reaches the member', async () => {
     const { a, vault } = await family()

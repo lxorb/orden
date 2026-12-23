@@ -2,7 +2,7 @@
   import { guessSource, type Imported, SOURCES, type SourceId } from '@orden/pass/import/index'
   import { message } from '../../ui-kit/src/api'
   import { chooseFiles, Select } from '../../ui-controls/src/api'
-  import { importedFrom, isSealed, kindsOf, markOf, stepsOf, pass } from '../../pass-sync/src/api'
+  import { importedFrom, isSealed, kindsOf, markOf, mayManage, stepsOf, pass } from '../../pass-sync/src/api'
 
   let source = $state<SourceId>('proton')
   let asked = $state(false)
@@ -164,7 +164,7 @@
         value={into}
         options={[
           { value: 'new', label: 'A new vault for each' },
-          ...pass.vaults.map((one) => ({ value: one.id, label: one.name })),
+          ...pass.vaults.filter(mayManage).map((one) => ({ value: one.id, label: one.name })),
         ]}
         onchange={(value: string) => (into = value)}
       />

@@ -3,7 +3,7 @@
   import { localDate } from '../../platform/src/api'
   import { message, prompt } from '../../ui-kit/src/api'
   import { Sheet } from '../../ui-controls/src/api'
-  import { pass, type PassUi } from '../../pass-sync/src/api'
+  import { mayEditItem, pass, type PassUi } from '../../pass-sync/src/api'
 
   const { ui }: { ui: PassUi } = $props()
   const asked = $derived(ui.sheet?.kind === 'history' ? ui.sheet : null)
@@ -72,7 +72,14 @@
             <span class="title">{version.content.title || 'Untitled'}</span>
             <span class="when">{when(version.modified)}</span>
           </span>
-          <button class="orden-chip" type="button" onclick={() => void restored(version.rev)}> Restore </button>
+          <button
+            class="orden-chip"
+            type="button"
+            disabled={!mayEditItem(version, pass.vaults)}
+            onclick={() => void restored(version.rev)}
+          >
+            Restore
+          </button>
         </div>
       {/each}
     </div>

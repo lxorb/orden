@@ -1,16 +1,18 @@
 import { sealedRevOf, sealItem } from '@orden/pass/keys'
 import type { ItemRow as WireItem } from '@orden/pass/wire'
+import { forgottenItemFiles } from './file-queue'
 import type { ItemRow, KeyringRow, VaultRow, VersionRow } from './local'
 import { attachmentsUnder } from './item-keys'
 import { mergedEnvelope } from './merge'
 import { mergedMeta } from './pull'
-import { openedRow, pendingRow, versionOf } from './rows'
+import { openedRow, pendingRow, sameContent, tombstoneOf, versionOf } from './rows'
 import type { Answer, Landed } from './sync'
-import { currentItem, currentKeyring, currentVault, NO_SUCH_ITEM, ROTATED, STALE } from './sync'
+import { currentItem, currentKeyring, currentVault, NO_SUCH_ITEM, NOT_YOUR_ROLE, ROTATED, STALE } from './sync'
 import type { SyncWorld } from './sync-world'
 import {
   accountKeyringMeta,
   baseOf,
+  cursorMeta,
   itemBaseMeta,
   itemBaseOf,
   keyringBaseMeta,
@@ -94,6 +96,37 @@ async function mergedVault(
     }
   })
 }
+const readAgain = (world: SyncWorld) => cursorMeta({ account: world.account, seq: 0 })
+async function vaultGivenBack(world: SyncWorld, id: string): Promise<Sent> {
+  return await world.exclusive(async () => {
+    const now = (await world.rows.vaults()).find((one) => one.id === id)
+    const base = await vaultBaseOf(world.rows, id)
+    if (!now?.pending || !base) return { answer: 'stuck' }
+    return { change: { vaults: [{ ...now, ...base, pending: false }], meta: [readAgain(world)] }, answer: 'again' }
+  })
+}
+async function itemGivenBack(world: SyncWorld, sent: ItemRow): Promise<Sent> {
+  return await world.exclusive(async (held) => {
+    const box = held?.vaults.get(sent.vault)
+    const now = await world.rows.item(sent.vault, sent.id)
+    if (!box || !now?.pending) return { answer: 'stuck' }
+    const base = await itemBaseOf(world.rows, sent.vault, sent.id)
+    const theirs = base?.body ? { ...now, ...base, deleted: false } : null
+    const mine = await openedRow(box.key, now)
+    const kept = theirs && (await openedRow(box.key, theirs))
+    const lost = mine && !(kept && sameContent(mine.envelope.content, kept.envelope.content))
+    const { dropFiles, meta } = await forgottenItemFiles(world.rows, theirs ? [] : [sent.id])
+    return {
+      change: {
+        items: [{ ...(theirs ?? { ...tombstoneOf(now, Date.now()), rev: now.rev }), pending: false }],
+        versions: lost ? [await versionOf(box.key, now, now.rev, mine)] : [],
+        dropFiles,
+        meta: [...meta, readAgain(world)],
+      },
+      answer: 'again',
+    }
+  })
+}
 async function pushedVault(world: SyncWorld, first: VaultRow): Promise<Sent> {
   const { rows, api } = world
   let row = first
@@ -113,6 +146,7 @@ async function pushedVault(world: SyncWorld, first: VaultRow): Promise<Sent> {
         : { rev, meta: row.meta },
     )
     if (answer.ok) return await settledVault(world, row, answer.value)
+    if (answer.error === NOT_YOUR_ROLE) return await vaultGivenBack(world, row.id)
     if (answer.error !== STALE) return 'stuck'
     const current = currentVault(answer)
     if (!current || current.deleted) return 'again'
@@ -214,6 +248,7 @@ async function pushedItem(world: SyncWorld, first: ItemRow): Promise<Sent> {
       ...(trashed === undefined ? {} : { trashed }),
     })
     if (answer.ok) return await settledItem(world, row, answer.value)
+    if (answer.error === NOT_YOUR_ROLE) return await itemGivenBack(world, row)
     if (answer.error === ROTATED) return 'again'
     if (answer.error !== STALE) return 'stuck'
     const current = currentItem(answer)
@@ -238,6 +273,7 @@ async function pushedTombstone(world: SyncWorld, row: ItemRow): Promise<Sent> {
   if (!base || base.body === '') return await settledTombstone(world, row, null)
   const answer = await world.api.deleteItem(row.vault, row.id, base.rev)
   if (answer.ok) return await settledTombstone(world, row, answer.value.rev)
+  if (answer.error === NOT_YOUR_ROLE) return await itemGivenBack(world, row)
   if (answer.error === NO_SUCH_ITEM) return await settledTombstone(world, row, null)
   if (answer.error !== STALE) return 'stuck'
   const current = currentItem(answer)
@@ -260,6 +296,7 @@ async function pushedMove(world: SyncWorld, from: ItemRow, to: ItemRow): Promise
     return await settledItem(world, to, answer.value)
   }
   if (answer.error === ROTATED) return 'again'
+  if (answer.error === NOT_YOUR_ROLE) return worst(await itemGivenBack(world, from), await itemGivenBack(world, to))
   const made = await pushedItem(world, to)
   if (made !== 'sent') return made
   return await pushedTombstone(world, from)

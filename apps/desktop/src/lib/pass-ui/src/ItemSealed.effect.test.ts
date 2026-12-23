@@ -2,7 +2,7 @@ import { blank, newEnvelope } from '@orden/pass/envelope'
 import type { Content, Item } from '@orden/pass/types'
 import { flushSync } from 'svelte'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
-import { closed, showing, target, vaultAs } from '../test/drawn'
+import { button, closed, showing, target, vaultAs } from '../test/drawn'
 import { opened, pass } from '../test/opened'
 
 const { PassUi } = await import('../../pass-sync/src/ui.svelte')
@@ -29,10 +29,11 @@ afterEach(closed)
 const wifi = (): Content => ({ ...blank('wifi'), title: 'Home', ssid: 'Home', password: SECRET })
 const login = (): Content => ({ ...blank('login'), title: 'Bank', totp: TOTP })
 describe('an item in a vault that hides passwords from its viewers', () => {
-  test('shows a viewer no 2FA code, no WiFi QR code, and no Duplicate or History', () => {
+  test('shows a viewer no 2FA code, no WiFi QR code, no Edit, and no Duplicate or History', () => {
     viewing(itemIn('hidden', login()))
     expect(target.querySelector('.totp')).toBeNull()
     expect(target.querySelector('[data-field="2FA code"][data-sealed]')).not.toBeNull()
+    expect(button('Edit').disabled).toBe(true)
     const labels = menuLabels()
     expect(labels).toContain('Move to trash')
     expect(labels).not.toContain('Duplicate')

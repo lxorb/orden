@@ -2,7 +2,7 @@
   import FolderMark from 'lucide/dist/esm/icons/folder.mjs'
   import { Sheet } from '../../ui-controls/src/api'
   import Glyph from './Glyph.svelte'
-  import { foldersInOrder, pass, type PassUi } from '../../pass-sync/src/api'
+  import { foldersInOrder, mayEdit, pass, type PassUi } from '../../pass-sync/src/api'
   import VaultMark from './VaultMark.svelte'
 
   const { ui }: { ui: PassUi } = $props()
@@ -23,7 +23,7 @@
   onclose={close}
 >
   <div class="targets">
-    {#each pass.vaults as vault (vault.id)}
+    {#each pass.vaults.filter(mayEdit) as vault (vault.id)}
       <button class="orden-row vault" type="button" onclick={() => void moved(vault.id, null)}>
         <VaultMark color={vault.color} icon={vault.icon} mark={vault.mark} />
         <span class="orden-row-label">{vault.name}</span>

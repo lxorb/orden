@@ -5,10 +5,10 @@
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { localDate } from '../../platform/src/api'
   import Glyph from './Glyph.svelte'
-  import { mayEdit, pass } from '../../pass-sync/src/api'
+  import { mayEditItem, pass } from '../../pass-sync/src/api'
 
   const { item, content }: { item: Item; content: Login } = $props()
-  const editable = $derived(item.trashed === null && mayEdit(pass.vaults.find((one) => one.id === item.vault)))
+  const editable = $derived(item.trashed === null && mayEditItem(item, pass.vaults))
   async function remove(id: string, site: string) {
     const sure = await prompt.confirm({
       until: pass.opened,

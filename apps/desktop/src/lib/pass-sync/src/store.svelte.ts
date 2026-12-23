@@ -50,6 +50,7 @@ import {
 import { ownVaults } from './own-vaults'
 import type { Held, HeldItem, Put } from './rows'
 import {
+  editableItems,
   envelopeOf,
   heldItem,
   heldVault,
@@ -82,6 +83,7 @@ import {
   trustBackfilled,
 } from './share'
 import type { Signed } from './share-call'
+import { mayEdit, mayManage, vaultForNew } from './share-rules'
 import { accountKeyringOf } from './synced'
 import { trustWords, type TrustProblem } from './trust-problem'
 import { changedVaultRow, newVaultRow } from './vault-made'
@@ -420,7 +422,7 @@ export class PassStore {
   }
   private changeVault(id: string, make: (now: Vault) => Partial<VaultMeta>): Promise<void> {
     return this.serial(async (held) => {
-      const box = heldVault(held, id)
+      const box = heldVault(held, id, mayManage)
       return { change: { vaults: [await changedVaultRow(box, make(box.vault))] }, answer: undefined }
     })
   }
@@ -440,6 +442,9 @@ export class PassStore {
   moveAll(from: string, to: string): Promise<void> {
     return this.moveThose((item) => item.vault === from, to, null)
   }
+  vaultForNew(wanted: string | null = null): string {
+    return vaultForNew(this.vaults, wanted, this.settings.defaultVault)
+  }
   create(vault: string, content: Content, folder: string | null = null): Promise<Item> {
     return this.serial((held) => {
       const envelope = { ...newEnvelope(content, Date.now()), folder }
@@ -456,7 +461,8 @@ export class PassStore {
   duplicate(id: string): Promise<Item> {
     const { item } = heldItem(this.held(), id)
     const content = { ...item.content, title: `Copy of ${item.content.title}` }
-    return this.create(item.vault, content, item.folder)
+    const vault = this.vaultForNew(item.vault)
+    return this.create(vault, content, vault === item.vault ? item.folder : null)
   }
   async trash(ids: string[]): Promise<void> {
     const at = Date.now()
@@ -478,7 +484,7 @@ export class PassStore {
   }
   private removeThose(which: (item: Item) => boolean): Promise<void> {
     return this.serial(async (held) => {
-      const gone = [...held.items.values()].filter((one) => which(one.item))
+      const gone = editableItems(held).filter((one) => which(one.item))
       return { change: await removing(gone), answer: undefined }
     })
   }
@@ -487,8 +493,8 @@ export class PassStore {
   }
   private moveThose(which: (item: Item) => boolean, vault: string, folder: string | null): Promise<void> {
     return this.serial(async (held) => {
-      heldVault(held, vault)
-      const puts = [...held.items.values()].flatMap(({ item }) => {
+      heldVault(held, vault, mayEdit)
+      const puts = editableItems(held).flatMap(({ item }) => {
         if (!which(item) || (item.vault === vault && item.folder === folder)) return []
         return [{ vault, id: item.id, envelope: { ...envelopeOf(item), folder } }]
       })
@@ -540,7 +546,7 @@ export class PassStore {
           vaults.push(await newVaultRow(held.opened, { name: one.name, folders }, id))
         }
       } else {
-        const box = heldVault(held, into)
+        const box = heldVault(held, into, mayManage)
         const folders = [...box.vault.folders]
         puts.push(...given.flatMap((one) => importedPuts(into, folders, one, now)))
         if (folders.length !== box.vault.folders.length) vaults.push(await changedVaultRow(box, { folders }))
@@ -642,7 +648,8 @@ export class PassStore {
   restoreDeleted(item: Item): Promise<Item> {
     return this.serial(async (held) => {
       const envelope = { ...envelopeOf(item), attachments: [], trashed: null, modified: Date.now() }
-      const { change, answer } = await puttingOne(held, { vault: item.vault, id: newId(), envelope, fresh: true })
+      const vault = this.vaultForNew(item.vault)
+      const { change, answer } = await puttingOne(held, { vault, id: newId(), envelope, fresh: true })
       return { change: { ...change, dropVersions: [{ vault: item.vault, id: item.id }] }, answer }
     })
   }
@@ -849,10 +856,9 @@ export class PassStore {
   }
   private changeAll(ids: string[], next: (envelope: Envelope) => Envelope | null): Promise<Item[]> {
     return this.serial(async (held) => {
-      const puts = ids.flatMap((id) => {
-        const item = held.items.get(id)?.item
-        const envelope = item ? next(envelopeOf(item)) : null
-        return item && envelope ? [{ vault: item.vault, id, envelope }] : []
+      const puts = editableItems(held).flatMap(({ item }) => {
+        const envelope = ids.includes(item.id) ? next(envelopeOf(item)) : null
+        return envelope ? [{ vault: item.vault, id: item.id, envelope }] : []
       })
       const { change, made } = await sealPuts(deviceRows, held, puts)
       return { change, answer: made }

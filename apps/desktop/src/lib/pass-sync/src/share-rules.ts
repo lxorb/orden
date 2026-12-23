@@ -1,4 +1,4 @@
-import { atLeast, type Vault } from '@orden/pass/types'
+import { atLeast, type Item, type Vault } from '@orden/pass/types'
 import type { InvitedRole } from './share'
 
 export const INVITED_ROLES: readonly InvitedRole[] = ['viewer', 'editor', 'manager']
@@ -8,6 +8,13 @@ export function hidesPasswords(vault: Held): boolean {
 }
 export function mayEdit(vault: Pick<Vault, 'role'> | null | undefined): boolean {
   return atLeast(vault?.role ?? 'viewer', 'editor')
+}
+export function mayEditItem(item: Pick<Item, 'vault'>, vaults: readonly Vault[]): boolean {
+  return mayEdit(vaults.find((one) => one.id === item.vault))
+}
+export function vaultForNew(vaults: readonly Vault[], ...wanted: (string | null)[]): string {
+  const open = vaults.filter(mayEdit).map((one) => one.id)
+  return wanted.find((one) => one !== null && open.includes(one)) ?? open[0] ?? ''
 }
 export function mayManage(vault: Pick<Vault, 'role'>): boolean {
   return atLeast(vault.role, 'manager')

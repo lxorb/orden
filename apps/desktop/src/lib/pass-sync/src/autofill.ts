@@ -15,6 +15,7 @@ import { subtitleOf } from './list'
 import { newAlias } from './new-alias'
 import { PAUSES, type Pause, type Paused } from './settings'
 import { savingOf } from './saving'
+import { mayEditItem } from './share-rules'
 import { FLOW_WINDOW, flowGoes, isSignInKind, pageOf, type Flow, type Step } from './sign-in-flow'
 import { pass, type PassStore } from './store.svelte'
 import { passOn } from '../../gates/src/api'
@@ -151,8 +152,8 @@ export class Autofill {
       await this.store.update(item.id, (now) => ({ ...now, password: pending.password }))
       return
     }
-    const vault = this.vaultForSaving()
-    if (vault === null) return
+    const vault = this.store.vaultForNew()
+    if (vault === '') return
     const username = pending.username ?? ''
     const asUsername = this.store.settings.showUsernameField && !username.includes('@')
     const content: Login = {
@@ -253,7 +254,8 @@ export class Autofill {
     if (this.store.state !== 'open' || !settings.autosave || this.paused(said.origin, 'save')) return
     const username = said.username ?? this.typedOn(said.tab, said.origin, now)
     const old = said.newPassword === null ? null : said.password
-    const saving = savingOf(this.loginsFor(said), username, password, old)
+    const own = (one: LoginItem) => mayEditItem(one, this.store.vaults) || one.content.password === password
+    const saving = savingOf(this.loginsFor(said).filter(own), username, password, old)
     if (saving.do === 'none') return
     const update = saving.do === 'update' ? saving.id : null
     this.saves.set(said.tab, { origin: said.origin, username, password, update })
@@ -317,11 +319,6 @@ export class Autofill {
           ? form.fields.filter((one) => one.visible && one.role !== 'unknown').map((one) => one.role)
           : [],
     })
-  }
-  private vaultForSaving(): string | null {
-    const writable = this.store.vaults.filter((one) => one.role !== 'viewer')
-    const chosen = this.store.settings.defaultVault
-    return (writable.find((one) => one.id === chosen) ?? writable[0])?.id ?? null
   }
   private async totpOf(login: Login): Promise<string | null> {
     const totp = login.totp === '' ? null : totpIn(login.totp)

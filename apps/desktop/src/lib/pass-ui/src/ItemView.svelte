@@ -38,7 +38,8 @@
   const content = $derived(item.content)
   const vault = $derived(pass.vaults.find((one) => one.id === item.vault) ?? null)
   const sealed = $derived(vault !== null && hidesPasswords(vault))
-  const linkable = $derived(mayEdit(vault))
+  const editable = $derived(mayEdit(vault))
+  const disabled = $derived(!editable)
   const trashed = $derived(item.trashed !== null)
   const groups = $derived(groupsOf(content))
   const monitored = $derived(report(pass.items, ui.compromised))
@@ -115,38 +116,40 @@
   function entries(from: Element): MenuEntry[] {
     if (trashed) {
       return [
-        { label: 'Restore', icon: Undo2, run: () => void pass.restore([item.id]) },
-        { label: 'Delete permanently', icon: TRASH_X, danger: true, run: () => void removeForGood() },
+        { label: 'Restore', icon: Undo2, disabled, run: () => void pass.restore([item.id]) },
+        { label: 'Delete permanently', icon: TRASH_X, danger: true, disabled, run: () => void removeForGood() },
       ]
     }
     return [
       {
         label: item.pinned ? 'Unpin' : 'Pin',
         icon: item.pinned ? PinOff : Pin,
+        disabled,
         run: () => void pass.pin(item.id, !item.pinned),
       },
-      { label: 'Move to…', icon: FolderInput, run: () => (ui.sheet = { kind: 'move', ids: [item.id] }) },
+      { label: 'Move to…', icon: FolderInput, disabled, run: () => (ui.sheet = { kind: 'move', ids: [item.id] }) },
       ...(sealed
         ? []
         : [
             { label: 'Duplicate', icon: CopyPlus, run: () => void duplicated() },
             { label: 'History', icon: RotateCcwClock, run: () => (ui.sheet = { kind: 'history', item: item.id }) },
           ]),
-      ...(content.kind === 'custom' && linkable
+      ...(content.kind === 'custom' && editable
         ? [{ label: 'Choose an icon', icon: Sticker, run: () => chooseIcon() }]
         : []),
-      ...(linkable ? [{ label: 'Share', icon: Share, more: shareEntries, run: () => shareShown(from) }] : []),
+      ...(editable ? [{ label: 'Share', icon: Share, more: shareEntries, run: () => shareShown(from) }] : []),
       ...(content.kind === 'login'
         ? [
             {
               label: item.monitored ? 'Exclude from Monitor' : 'Include in Monitor',
               icon: item.monitored ? ShieldOff : ShieldCheck,
+              disabled,
               run: () => void pass.monitor(item.id, !item.monitored),
             },
           ]
         : []),
       DIVIDER,
-      { label: 'Move to trash', icon: Trash2, danger: true, run: () => void moveToTrash() },
+      { label: 'Move to trash', icon: Trash2, danger: true, disabled, run: () => void moveToTrash() },
     ]
   }
 </script>
@@ -173,11 +176,16 @@
     </div>
     <div class="acts">
       {#if trashed}
-        <button class="orden-button is-quiet is-soft" type="button" onclick={() => void pass.restore([item.id])}>
+        <button
+          class="orden-button is-quiet is-soft"
+          type="button"
+          {disabled}
+          onclick={() => void pass.restore([item.id])}
+        >
           Restore
         </button>
       {:else}
-        <button class="orden-button" type="button" onclick={() => void ui.edit(item.id)}>Edit</button>
+        <button class="orden-button" type="button" {disabled} onclick={() => void ui.edit(item.id)}>Edit</button>
       {/if}
       <button
         class="orden-glyph"

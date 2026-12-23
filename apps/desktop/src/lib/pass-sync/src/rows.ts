@@ -7,6 +7,7 @@ import type { Content, Envelope, Folder, Item, Vault, VaultMeta } from '@orden/p
 import { log } from '../../platform/src/api'
 import { attachmentsUnder } from './item-keys'
 import type { Change, ItemRef, ItemRow, VaultRow, VersionRow } from './local'
+import { mayEdit } from './share-rules'
 import type { DeviceRows, ItemBase } from './synced'
 
 export interface HeldVault {
@@ -226,10 +227,14 @@ async function versionsUnder(
   )
   return made.flat()
 }
-export function heldVault(held: Held, id: string): HeldVault {
+export function heldVault(held: Held, id: string, may?: (vault: Vault) => boolean): HeldVault {
   const box = held.vaults.get(id)
   if (!box) throw new Error('pass: no such vault')
+  if (may && !may(box.vault)) throw new Error('pass: your role in this vault does not allow that')
   return box
+}
+export function editableItems(held: Held): HeldItem[] {
+  return [...held.items.values()].filter((one) => mayEdit(held.vaults.get(one.row.vault)?.vault))
 }
 export function heldItem(held: Held, id: string): HeldItem {
   const box = held.items.get(id)
@@ -244,7 +249,7 @@ export async function sealPuts(rows: DeviceRows, held: Held, puts: readonly Put[
   const made: Item[] = []
   for (const put of puts) {
     const { vault, id, fresh } = put
-    const box = heldVault(held, vault)
+    const box = heldVault(held, vault, mayEdit)
     const was = held.items.get(id)
     const moved = was !== undefined && was.row.vault !== vault
     const prior = fresh || (was && !moved) ? null : await rows.item(vault, id)

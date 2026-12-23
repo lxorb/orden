@@ -13,8 +13,7 @@ function titleFor(hostname: string | undefined, address: string): string {
 export async function newAlias(prefix?: string, hostname?: string): Promise<Item | null> {
   if (pass.state !== 'open') return null
   const account = await pass.aliasProvider()
-  const chosen = pass.vaults.find((one) => one.id === pass.settings.defaultVault)
-  const vault = (chosen ?? pass.vaults[0])?.id
+  const vault = pass.vaultForNew()
   if (!account || !vault) return null
   const client = aliasClient(account.provider, account.key)
   const options = await client.options(hostname)

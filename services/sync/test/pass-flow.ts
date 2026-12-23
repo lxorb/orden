@@ -44,6 +44,7 @@ export interface Device {
   lock(): void
   create(vault: string, content: Content): Promise<string>
   change(id: string, next: (envelope: Item) => Item): Promise<void>
+  remove(id: string): Promise<void>
   item(id: string): Item
   pending(): unknown[]
 }
@@ -56,11 +57,6 @@ export interface Api {
   removeMember(vault: string, email: string): Promise<void>
   setOwner(vault: string, email: string): Promise<void>
   allVaultItems(vault: string): Promise<ItemRow[]>
-  putItem(
-    vault: string,
-    id: string,
-    sent: { rev: number; key: string; body: string; keyVersion: number },
-  ): Promise<{ ok: boolean; status?: number }>
   links(): Promise<LinkRow[]>
   removeLink(id: string): Promise<void>
   removeExpired(): Promise<number>

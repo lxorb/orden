@@ -3,7 +3,7 @@
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { Select } from '../../ui-controls/src/api'
   import Glyph from './Glyph.svelte'
-  import { pauseWord, type Paused, PAUSES, pass } from '../../pass-sync/src/api'
+  import { mayEdit, pauseWord, type Paused, PAUSES, pass } from '../../pass-sync/src/api'
   import SwitchRow from './SwitchRow.svelte'
 
   const FLAGS = [
@@ -52,7 +52,7 @@
       value={settings.defaultVault ?? ''}
       options={[
         { value: '', label: 'The vault you are in' },
-        ...pass.vaults.map((one) => ({ value: one.id, label: one.name })),
+        ...pass.vaults.filter(mayEdit).map((one) => ({ value: one.id, label: one.name })),
       ]}
       onchange={(value: string) => pass.setSetting('defaultVault', value === '' ? null : value)}
     />

@@ -3,6 +3,7 @@ import type { Content, Item } from '@orden/pass/types'
 import { prompt } from '../../ui-kit/src/api'
 import type { Tab } from '../../documents/src/api'
 import type { Scope } from './list'
+import { mayEditItem } from './share-rules'
 import { pass } from './store.svelte'
 import { type Page, type PassView, type SettingsTab, viewIn, writeView } from './view'
 
@@ -85,18 +86,15 @@ export class PassUi {
   }
   async newItem(content: Content): Promise<void> {
     if (!(await this.leave())) return
-    const scope = this.view.scope
-    this.editing = {
-      id: null,
-      content,
-      vault: this.defaultVault(),
-      folder: scope.kind === 'vault' ? scope.folder : null,
-    }
+    const { scope } = this.view
+    const shown = scope.kind === 'vault' ? scope : { vault: null, folder: null }
+    const vault = pass.vaultForNew(shown.vault)
+    this.editing = { id: null, content, vault, folder: vault === shown.vault ? shown.folder : null }
     this.column = 'item'
   }
   async edit(id: string): Promise<void> {
     const item = pass.items.find((one) => one.id === id)
-    if (!item || !(await this.leave())) return
+    if (!item || !mayEditItem(item, pass.vaults) || !(await this.leave())) return
     this.editing = {
       id,
       content: structuredClone(item.content),
@@ -118,13 +116,5 @@ export class PassUi {
         if (left) this.column = 'list'
       })
     } else this.column = 'side'
-  }
-  defaultVault(): string {
-    const scope = this.view.scope
-    const vaults = pass.vaults
-    if (scope.kind === 'vault' && vaults.some((one) => one.id === scope.vault)) return scope.vault
-    const chosen = pass.settings.defaultVault
-    if (chosen !== null && vaults.some((one) => one.id === chosen)) return chosen
-    return vaults[0]?.id ?? ''
   }
 }

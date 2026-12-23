@@ -5,13 +5,13 @@
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { message, prompt } from '../../ui-kit/src/api'
   import { readableSize } from '../../accounts/src/api'
-  import { mayEdit, pass, savedAttachment } from '../../pass-sync/src/api'
+  import { mayEditItem, pass, savedAttachment } from '../../pass-sync/src/api'
   import Glyph from './Glyph.svelte'
 
   const { item }: { item: Item } = $props()
   let busy = $state<string | null>(null)
   let wrong = $state<string | null>(null)
-  const editable = $derived(item.trashed === null && mayEdit(pass.vaults.find((one) => one.id === item.vault)))
+  const editable = $derived(item.trashed === null && mayEditItem(item, pass.vaults))
   async function download(id: string) {
     const attachment = item.attachments.find((one) => one.id === id)
     if (!attachment) return

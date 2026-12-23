@@ -11,6 +11,7 @@
     type Editing,
     FIELD_ICONS,
     foldersInOrder,
+    mayEdit,
     mergedFields,
     newField,
     pass,
@@ -65,7 +66,7 @@
   $effect(() => {
     ui.dirty = changed
   })
-  const vaults = $derived(pass.vaults.map((one) => ({ value: one.id, label: one.name })))
+  const vaults = $derived(pass.vaults.filter(mayEdit).map((one) => ({ value: one.id, label: one.name })))
   const folders = $derived([
     { value: '', label: 'No folder' },
     ...foldersInOrder(pass.vaults.find((one) => one.id === vault)?.folders ?? []).map((one) => ({

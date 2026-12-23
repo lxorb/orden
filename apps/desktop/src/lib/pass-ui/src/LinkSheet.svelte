@@ -4,7 +4,7 @@
   import { account } from '../../accounts/src/api'
   import { message, said } from '../../ui-kit/src/api'
   import { Select, Sheet } from '../../ui-controls/src/api'
-  import { createLink, lifeName, LINK_LIVES, type LinkLife, mayEdit, pass, type PassUi } from '../../pass-sync/src/api'
+  import { createLink, lifeName, LINK_LIVES, type LinkLife, mayEditItem, pass, type PassUi } from '../../pass-sync/src/api'
   import Glyph from './Glyph.svelte'
 
   const { ui }: { ui: PassUi } = $props()
@@ -53,7 +53,7 @@
   <div class="link">
     {#if !signedIn}
       <p class="pass-quiet" data-signed-out>{account.unreached ? 'Offline' : 'Sign in to share'}</p>
-    {:else if !item || !mayEdit(pass.vaults.find((one) => one.id === item.vault))}
+    {:else if !item || !mayEditItem(item, pass.vaults)}
       <p class="pass-quiet">Only editors of the vault can make secure links.</p>
     {:else if url !== null}
       <p class="pass-quiet">
