@@ -7,10 +7,10 @@
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import { deletesTyped } from './typed-delete'
   import { untrack } from 'svelte'
-  import { cubicOut } from 'svelte/easing'
+  import { SvelteSet } from 'svelte/reactivity'
   import { agentMarks } from '../../workspace/src/api'
   import { Lit, menu, scrollbar, Unloaded } from '../../ui-kit/src/api'
-  import { dur, fly } from '../../platform/src/api'
+  import { fly } from '../../platform/src/api'
   import type { Place } from '../../windows/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { agentRows } from '../../surfaces/src/api'
@@ -19,6 +19,9 @@
   import { opencodeOn } from '../../gates/src/api'
   import ChatRow from './ChatRow.svelte'
   import ChatWindow from './ChatWindow.svelte'
+  import Mark from './Mark.svelte'
+  import { rise } from './motion'
+  import { NEW } from './paths'
 
   const { rail = false, quiet = false }: { rail?: boolean; quiet?: boolean } = $props()
   let field = $state<HTMLInputElement>()
@@ -26,7 +29,7 @@
     const text = `${one.title} ${one.words} ${one.model}`.toLowerCase()
     return words.every((word) => text.includes(word))
   }
-  let archivedShown = $state(false)
+  const opened = new SvelteSet<string>()
   const stateIn = (one: ThreadHead) => chat.states.get(one.id) ?? stateOf(one)
   const found = $derived.by(() => {
     const words = chat.listQuery.toLowerCase().split(/\s+/).filter(Boolean)
@@ -38,22 +41,27 @@
   const current = $derived(openCode ? found.filter((one) => !openCodeSessions.earlier(one)) : found)
   const archived = $derived(current.filter((one) => stateIn(one) === 'archived').sort(latest))
   const active = $derived(ordered(current, chat.states, chat.unread))
-  let earlierShown = $state(false)
-  const shownArchived = $derived(archivedShown ? archived : [])
-  const shownEarlier = $derived(earlierShown ? before : [])
-  const rows = $derived([...active, ...shownArchived, ...shownEarlier])
+  const sections = $derived.by(() => {
+    let next = 0
+    const listed = [
+      { name: '', heads: active },
+      { name: 'Archived', heads: archived },
+      { name: 'Earlier chats', heads: before },
+    ].filter((one) => one.heads.length)
+    return listed.map((one) => {
+      const shown = !one.name || opened.has(one.name)
+      const from = next
+      if (shown) next += one.heads.length
+      return { ...one, shown, from }
+    })
+  })
+  const rows = $derived(sections.flatMap((one) => (one.shown ? one.heads : [])))
   const lit = new Lit(
     () => rows,
     (one) => one.id,
   )
-  let upper = $state<{ reach: (index: number) => void }>()
-  let lower = $state<{ reach: (index: number) => void }>()
-  let oldest = $state<{ reach: (index: number) => void }>()
-  function reach(index: number) {
-    if (index < active.length) upper?.reach(index)
-    else if (index < active.length + shownArchived.length) lower?.reach(index - active.length)
-    else oldest?.reach(index - active.length - shownArchived.length)
-  }
+  type List = { reach: (index: number) => void } | undefined
+  const lists: Record<string, List> = {}
   $effect(() => {
     if (!rail && !untrack(() => quiet)) requestAnimationFrame(() => field?.focus())
   })
@@ -82,7 +90,7 @@
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       lit.step(event.key)
-      reach(lit.at)
+      for (const one of sections) if (one.shown) lists[one.name]?.reach(lit.at - one.from)
     } else if (event.key === 'Enter') {
       event.preventDefault()
       const chosen = lit.chosen ? one : rows[0]
@@ -116,15 +124,7 @@
   />
 {/snippet}
 
-{#snippet archivedRow(one: ThreadHead, index: number, place: Place)}
-  {@render chatRow(one, active.length + index, place)}
-{/snippet}
-
-{#snippet earlierRow(one: ThreadHead, index: number, place: Place)}
-  {@render chatRow(one, active.length + shownArchived.length + index, place)}
-{/snippet}
-
-<div class="threads" in:fly={{ y: rail ? 0 : -6, duration: dur(150), easing: cubicOut }}>
+<div class="threads" in:fly={rise(rail ? 0 : -6)}>
   <div class="top">
     {#if rail}
       <button
@@ -133,11 +133,7 @@
         {@attach shortcuts.tip('New chat', 'ai.new')}
         onclick={() => chat.newThread()}
       >
-        <svg viewBox="0 0 13 13" aria-hidden="true"
-          ><path
-            d="M10.9 6.9v3.1a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.1a1 1 0 0 1 1-1h3.1M9.3 1.8l1.9 1.9-4.6 4.6-2.5.6.6-2.5z"
-          /></svg
-        >
+        <Mark path={NEW} size="var(--icon-md)" />
         <span>New chat</span>
       </button>
     {/if}
@@ -169,39 +165,28 @@
         <li role="presentation"><Unloaded /></li>
       {/await}
     {/if}
-    {#if rows.length}
-      {#if active.length}
-        <ChatWindow bind:this={upper} heads={active} role="group" row={chatRow} />
-      {/if}
-      {#if shownArchived.length}
-        <li class="group archived" role="presentation">Archived</li>
-        <ChatWindow bind:this={lower} heads={shownArchived} role="group" row={archivedRow} />
-      {/if}
-      {#if shownEarlier.length}
-        <li class="group archived" role="presentation">Earlier chats</li>
-        <ChatWindow bind:this={oldest} heads={shownEarlier} role="group" row={earlierRow} />
-      {/if}
+    {#each sections.filter((one) => one.shown) as one (one.name)}
+      {#if one.name}<li class="group" role="presentation">{one.name}</li>{/if}
+      <ChatWindow
+        bind:this={() => lists[one.name], (list: List) => (lists[one.name] = list)}
+        heads={one.heads}
+        from={one.from}
+        role="group"
+        row={chatRow}
+      />
     {:else}
       <li class="empty" role="presentation">
         {chat.listQuery ? 'No matches' : 'No chats yet'}
       </li>
-    {/if}
-    {#if archived.length && !archivedShown}
+    {/each}
+    {#each sections.filter((one) => !one.shown) as one (one.name)}
       <li role="presentation">
-        <button class="orden-row is-short shown-archived" onclick={() => (archivedShown = true)}>
-          <span class="orden-row-label">Archived</span>
-          <span class="orden-row-meta">{archived.length}</span>
+        <button class="orden-row is-short shown-archived" onclick={() => opened.add(one.name)}>
+          <span class="orden-row-label">{one.name}</span>
+          <span class="orden-row-meta">{one.heads.length}</span>
         </button>
       </li>
-    {/if}
-    {#if before.length && !earlierShown}
-      <li role="presentation">
-        <button class="orden-row is-short shown-archived" onclick={() => (earlierShown = true)}>
-          <span class="orden-row-label">Earlier chats</span>
-          <span class="orden-row-meta">{before.length}</span>
-        </button>
-      </li>
-    {/if}
+    {/each}
   </ul>
 </div>
 
@@ -230,26 +215,14 @@
     border-radius: var(--radius-row);
     background: none;
     color: var(--text);
-    font-family: var(--font-ui);
     font-size: var(--text-row);
     text-align: start;
-    cursor: default;
     transition: background var(--dur-fast) var(--ease-out);
   }
   @media (hover: hover) {
     .new:hover {
       background: var(--surface-hover);
     }
-  }
-  .new svg {
-    flex: none;
-    width: var(--icon-md);
-    height: var(--icon-md);
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.3;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .find {
     margin-top: 2px;
@@ -269,7 +242,6 @@
   .empty {
     padding: var(--space-3) var(--row-pad) var(--space-1);
     color: var(--muted);
-    font-family: var(--font-ui);
     font-size: var(--text-xs);
   }
   .group:first-child {

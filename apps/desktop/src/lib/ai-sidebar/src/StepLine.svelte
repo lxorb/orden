@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mark from './Mark.svelte'
   import Tally from './review/Tally.svelte'
 
   const {
@@ -25,7 +26,7 @@
 </script>
 
 <button class="line" class:going class:failed aria-expanded={open} onclick={onpress}>
-  <svg class="caret" class:open viewBox="0 0 13 13"><path d="M4.8 3.2l3.3 3.3-3.3 3.3" /></svg>
+  <Mark path="M4.8 3.2l3.3 3.3-3.3 3.3" />
   <span class="verb">{verb}</span>
   {#if server}<span class="server" dir="auto">{server}</span>{/if}
   {#if object}<span class="object" class:code dir="auto">{object}</span>{/if}
@@ -45,10 +46,8 @@
     border-radius: var(--radius-sm);
     background: none;
     color: var(--muted);
-    font-family: var(--font-ui);
     font-size: var(--text-sm);
     text-align: start;
-    cursor: default;
     transition: color var(--dur-fast) var(--ease-out);
   }
   @media (hover: hover) {
@@ -56,18 +55,10 @@
       color: var(--text);
     }
   }
-  .caret {
-    flex: none;
-    width: 11px;
-    height: 11px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+  .line > :global(svg) {
     transition: transform var(--dur-fast) var(--ease-out);
   }
-  .caret.open {
+  .line[aria-expanded='true'] > :global(svg) {
     transform: rotate(90deg);
   }
   .verb {

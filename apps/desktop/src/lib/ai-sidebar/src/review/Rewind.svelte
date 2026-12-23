@@ -1,10 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { cubicOut } from 'svelte/easing'
   import { layer, message } from '../../../ui-kit/src/api'
-  import { dur, fly } from '../../../platform/src/api'
+  import { fly } from '../../../platform/src/api'
   import { checkpoints, review } from '../chat-parts'
   import type { Choice } from '../chat-parts'
+  import Mark from '../Mark.svelte'
+  import { rise } from '../motion'
+  import { BACK } from '../paths'
   import Tally from './Tally.svelte'
 
   const { sheet, focused }: { sheet: NonNullable<typeof review.sheet>; focused: boolean } = $props()
@@ -55,10 +57,8 @@
     }
   }
   function toList() {
-    lit = Math.max(
-      0,
-      messages.findIndex((one) => one.id === picked),
-    )
+    const at = messages.findIndex((one) => one.id === picked)
+    lit = Math.max(0, at)
     picked = null
   }
   const close = () => review.closeRewind()
@@ -86,11 +86,11 @@
   bind:this={root}
   onkeydown={keys}
   class:is-busy={busy}
-  transition:fly={{ y: 8, duration: dur(150), easing: cubicOut }}
+  transition:fly={rise()}
 >
   {#if plan}
     <button class="orden-row is-short is-quiet asked" onclick={sheet.turn === null ? toList : close}>
-      <svg class="back" viewBox="0 0 13 13" aria-hidden="true"><path d="M8 3.2L4.7 6.5 8 9.8" /></svg>
+      <Mark path={BACK} size="var(--icon-sm)" />
       <span class="orden-row-label">{plan.turn.draft?.text ?? ''}</span>
       {#if plan.changes.length}
         <Tally
@@ -150,16 +150,6 @@
   }
   .asked {
     color: var(--muted);
-  }
-  .back {
-    flex: none;
-    width: var(--icon-sm);
-    height: var(--icon-sm);
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   kbd {
     font-family: var(--font-ui);
