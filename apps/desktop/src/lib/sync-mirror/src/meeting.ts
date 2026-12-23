@@ -2,9 +2,9 @@ import { isPdfTarget, isPlaneTarget, isWebTarget } from '@orden/markdown/links'
 import { inForeignCopy } from '@orden/sync-core'
 import { isUntouchedAgents } from '../../agents-seed/src/api'
 import { api, type By } from '../../accounts/src/api'
-import { sha256, relativeTo, invokeArriving, readText } from '../../platform/src/api'
+import { relativeTo, invokeArriving, readText } from '../../platform/src/api'
 import { type Entry, isUntouchedWelcome } from '@orden/contracts'
-import { behind, unixLines } from './ancestry'
+import { behind, hashesOf } from './ancestry'
 
 export interface Here {
   name: string
@@ -38,8 +38,7 @@ async function meets(token: By, root: string, spaceId: string): Promise<boolean>
     if (content === null || isUntouchedWelcome(path, content) || isUntouchedAgents(path, content)) {
       continue
     }
-    const hashes = [await sha256(content)]
-    if (content.includes('\r')) hashes.push(await sha256(unixLines(content)))
+    const hashes = await hashesOf(content)
     if (!hashes.includes(theirs.hash)) {
       for (const hash of hashes) differing.push({ id: theirs.id, hash })
     }
