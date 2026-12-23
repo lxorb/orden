@@ -43,7 +43,6 @@ export type Step = 'email' | 'code'
 export type Leaving = 'asked' | 'told' | 'deleted' | 'expired'
 type Ended = (kept: boolean, accountGone: boolean, user: string | null, pressed: boolean) => void
 const TRIES = [400, 1200, 2500]
-const ASK_BEFORE_LEAVING = 3000
 function rejected(error: unknown): boolean {
   return fromServer(error) && error.status === 401
 }
@@ -150,7 +149,7 @@ class Holder {
     try {
       const who = await api.me(stored).catch(() => null)
       if (storedText(STORAGE_KEY) !== stored || this.token === stored) return
-      if (who?.user || who?.guest) await this.arrive(stored, who, true)
+      if (who?.user || who?.guest) await this.arrive(stored, who, { heard: true })
       if (who?.user && this.token === stored) await this.follow(stored, who.user.id)
     } finally {
       if (this.hearing === stored) this.hearing = null
@@ -247,7 +246,10 @@ class Holder {
       this.error = 'that code is not right'
       return false
     }
-    await this.settleIn(token, user, session.deletionCancelled)
+    const staying = !!session.deletionCancelled
+    if (staying) forget(LEAVING)
+    void import('../../kept-for-good/src/api').then((one) => one.keptForGood.ask())
+    await this.arrive(token, { user }, { staying })
     return true
   }
   askForCode(email: string, resendIn: number) {
@@ -257,60 +259,32 @@ class Holder {
     this.open = true
     this.startResendTimer(resendIn)
   }
-  private async leaveFor(token: string, next: { user?: Account | null; guest?: Guest | null }) {
-    const unanswered = !this.signedAs && this.token !== token ? this.token : null
-    const heard = unanswered ? await this.heldBy(unanswered) : null
-    const was = this.signedAs ?? heard
-    const now = next.user ? next.user.id : next.guest ? `guest:${next.guest.id}` : null
-    if (was && was !== now && !(this.guest && next.user)) this.forget()
-    if (unanswered && !was) this.heardNoAccount()
-  }
-  private guestWas() {
-    if (this.guest) keep(GUEST_WAS, this.guest.id)
-  }
-  private get signedAs(): string | null {
-    return this.user ? this.user.id : this.guest ? `guest:${this.guest.id}` : null
-  }
-  private async heldBy(token: string): Promise<string | null> {
-    const who = await Promise.race([api.me(token).catch(() => null), waited(ASK_BEFORE_LEAVING).then(() => null)])
-    return who?.user ? who.user.id : who?.guest ? `guest:${who.guest.id}` : null
-  }
   private async whole(token: string, user: Account): Promise<Account> {
     if (user.syncVersion !== undefined) return user
     const who = (await api.me(token).catch(() => null))?.user
     return who?.id === user.id ? who : user
   }
-  private async settleIn(token: string, user: Account, staying = false): Promise<void> {
-    if (staying) forget(LEAVING)
-    user = await this.whole(token, user)
-    await this.leaveFor(token, { user })
-    this.guestWas()
-    this.guest = null
-    this.holdSettling(user.id)
-    keep(STORAGE_KEY, token)
-    this.stopResendTimer()
-    this.settling = true
-    this.token = token
-    this.user = user
-    this.staying = staying
-    this.open = false
-    this.step = 'email'
-    this.email = ''
-    arriving.begin()
-    void import('../../kept-for-good/src/api').then((one) => one.keptForGood.ask())
-    await this.loadSpaces().catch(() => undefined)
+  private leaveFor(token: string, next: string | undefined) {
+    if (!this.token || this.token === token) return
+    const was = this.guest?.id ?? this.known?.id
+    if (!was || was !== next) this.forget()
   }
-  async arrive(token: string, who: { user?: Account; guest?: Guest }, heard = false) {
-    if (who.user) who = { ...who, user: await this.whole(token, who.user) }
-    await this.leaveFor(token, who)
-    if (who.user) this.guestWas()
+  async arrive(
+    token: string,
+    { user, guest }: { user?: Account; guest?: Guest },
+    { heard = false, staying = false } = {},
+  ) {
+    if (user) user = await this.whole(token, user)
+    if (user && this.guest) keep(GUEST_WAS, this.guest.id)
+    else this.leaveFor(token, (user ?? guest)?.id)
     this.stopResendTimer()
-    if (who.user && !heard) this.holdSettling(who.user.id)
+    if (user && !heard) this.holdSettling(user.id)
     keep(STORAGE_KEY, token)
-    if (who.user) this.settling = true
+    if (user) this.settling = true
     this.token = token
-    this.user = who.user ?? null
-    this.guest = who.guest ?? null
+    this.user = user ?? null
+    this.guest = guest ?? null
+    this.staying = staying
     this.open = false
     this.step = 'email'
     this.email = ''

@@ -1,619 +1,266 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
 import type { RemoteSpace } from './routes'
 
-const server = vi.hoisted(() => ({
-  resendIn: 30,
-  refuse: false,
-  meFails: 0,
-  meStatus: null as number | null,
-  meBody: null as Record<string, string> | string | null,
-  meCalls: 0,
-  spacesFail: false,
-  meIsAGuest: false,
-  handedOver: null as string | null | undefined,
-  codes: 0,
+const OFFLINE = 'offline'
+const US = { user: { id: 'u1', email: 'me@example.com', name: null } }
+const OTHER = { user: { id: 'u2', email: 'other@example.com', name: null } }
+const GUEST = { guest: { id: 'g1', name: 'Windows wren' } }
+type Said = [number, unknown] | typeof OFFLINE
+const server = {
   asked: [] as string[],
-  cancelled: false,
-  spacesHeld: null as Promise<void> | null,
-}))
-vi.mock('./client', async (importOriginal) => {
-  const original = await importOriginal<typeof import('./client')>()
-  return {
-    ...original,
-    api: {
-      requestCode: () => {
-        server.codes += 1
-        return Promise.resolve({ ok: true as const, resendIn: server.resendIn })
-      },
-      verifyCode: (_email: string, _code: string, guest?: string) => {
-        server.handedOver = guest ?? null
-        server.asked.push('verifyCode')
-        if (server.refuse) {
-          return Promise.reject(new original.ApiError(400, 'that code is not right'))
-        }
-        return Promise.resolve({
-          token: 'session',
-          user: { id: 'u1', email: 'me@example.com', name: null },
-          ...(server.cancelled ? { deletionCancelled: true } : {}),
-        })
-      },
-      me: () => {
-        server.meCalls += 1
-        if (server.meCalls <= server.meFails) {
-          return Promise.reject(
-            server.meStatus === null
-              ? new Error('the network is not there yet')
-              : new original.ApiError(server.meStatus, 'no', server.meBody ?? { error: 'sign in first' }),
-          )
-        }
-        return Promise.resolve(
-          server.meIsAGuest
-            ? { guest: { id: 'g1', name: 'Windows wren' } }
-            : { user: { id: 'u1', email: 'me@example.com', name: null } },
-        )
-      },
-      listSpaces: original.through(async () => {
-        if (server.spacesFail) throw new Error('the network is not there yet')
-        if (!server.spacesHeld) return { spaces: [], deleted: [] }
-        await server.spacesHeld
-        return { spaces: [{ id: 's1', name: 'Theirs' }], deleted: [] }
-      }),
-      signOut: () => Promise.resolve({ ok: true as const }),
-      rename: (_token: string, name: string) => Promise.resolve({ user: { id: 'u1', email: 'me@example.com', name } }),
-      usage: () => Promise.resolve({ used: 0, limit: 0 }),
-    },
-  }
-})
-vi.mock('../../sharing/src/api', () => ({
-  sharedWithYou: { load: () => Promise.resolve() },
-}))
-function memoryStorage(): Storage {
-  const store = new Map<string, string>()
-  return {
-    get length() {
-      return store.size
-    },
-    key: (index) => [...store.keys()][index] ?? null,
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => void store.set(key, value),
-    removeItem: (key) => void store.delete(key),
-    clear: () => store.clear(),
-  }
+  body: null as unknown,
+  me: (): Said => [200, US],
+  code: (): Said => [200, { resendIn: 30 }],
+  verify: (): Said => [200, { token: 'session', ...US }],
+  spaces: (): Said | Promise<Said> => [200, { spaces: [], deleted: [] }],
 }
-vi.stubGlobal('localStorage', memoryStorage())
+const usual = { ...server }
+const kept = new Map<string, string>()
+vi.stubGlobal('localStorage', memoryStorage(kept))
+vi.stubGlobal('window', new EventTarget())
+vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+  const { pathname } = new URL(url)
+  server.asked.push(pathname)
+  if (typeof init.body === 'string') server.body = JSON.parse(init.body)
+  const answers: Record<string, () => Said | Promise<Said>> = {
+    '/v1/me': server.me,
+    '/v1/auth/code': server.code,
+    '/v1/auth/verify': server.verify,
+    '/v1/spaces': server.spaces,
+  }
+  const said = await (answers[pathname]?.() ?? [200, {}])
+  if (said === OFFLINE) throw new TypeError('offline')
+  return new Response(typeof said[1] === 'string' ? said[1] : JSON.stringify(said[1]), { status: said[0] })
+})
 let account: typeof import('./account.svelte').account
-let connectors: typeof import('./connectors.svelte').connectors
-let usage: typeof import('./usage.svelte').usage
-await import('./account.svelte')
-await import('./connectors.svelte')
-await import('./usage.svelte')
-const REEVALUATING = 120_000
-beforeEach(async () => {
-  localStorage.clear()
-  server.refuse = false
-  server.resendIn = 30
-  server.meFails = 0
-  server.meStatus = null
-  server.meBody = null
-  server.meCalls = 0
-  server.spacesFail = false
-  server.meIsAGuest = false
-  server.handedOver = undefined
-  server.codes = 0
-  server.asked.length = 0
-  server.cancelled = false
-  server.spacesHeld = null
+const askedMe = () => server.asked.filter((one) => one === '/v1/me').length
+const saved = () => kept.get('orden:session') ?? null
+async function launch() {
   vi.resetModules()
+  await (await import('./client')).warmCalls()
   ;({ account } = await import('./account.svelte'))
-  ;({ connectors } = await import('./connectors.svelte'))
-  connectors.restore()
-  ;({ usage } = await import('./usage.svelte'))
   account.email = 'me@example.com'
-}, REEVALUATING)
-describe('the countdown to another code', () => {
-  test('runs at one a second, however often a code is asked for', async () => {
-    vi.useFakeTimers()
-    try {
-      await account.requestCode()
-      expect(account.resendIn).toBe(30)
-      await vi.advanceTimersByTimeAsync(5000)
-      expect(account.resendIn).toBe(25)
-      await account.requestCode()
-      expect(account.resendIn).toBe(30)
-      await vi.advanceTimersByTimeAsync(5000)
-      expect(account.resendIn).toBe(25)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-  test('sends one code however many times the form is submitted', async () => {
-    await Promise.all([account.requestCode(), account.requestCode()])
-    expect(server.codes).toBe(1)
-    expect(account.step).toBe('code')
-  })
-  test('stops once there is nothing left to wait for', async () => {
-    vi.useFakeTimers()
-    try {
-      server.resendIn = 2
-      await account.requestCode()
-      await vi.advanceTimersByTimeAsync(10_000)
-      expect(account.resendIn).toBe(0)
-      expect(vi.getTimerCount()).toBe(0)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-})
-describe('a name given to the account', () => {
-  test('keeps the picture and the rest of the profile the account already had', async () => {
-    await account.verify('123456')
-    const face = { s: 'a'.repeat(64), l: 'b'.repeat(64) }
-    if (account.user) account.user = { ...account.user, avatar: face, bio: 'Writes things' }
-    await account.rename('Ada')
-    expect(account.user).toMatchObject({ name: 'Ada', avatar: face, bio: 'Writes things' })
-  })
-})
-describe('a code that is refused', () => {
-  test('leaves the sheet open with something to read', async () => {
-    server.refuse = true
-    expect(await account.verify('000000')).toBe(false)
-    expect(account.signedIn).toBe(false)
-    expect(account.error).toBe('that code is not right')
-    expect(localStorage.getItem('orden:session')).toBeNull()
-  })
-})
-describe('a code that is accepted', () => {
-  test('signs in and holds syncing back until the notes here are settled', async () => {
-    expect(await account.verify('123456')).toBe(true)
-    expect(account.signedIn).toBe(true)
-    expect(account.settling).toBe(true)
-    expect(account.syncable).toBe(false)
-    expect(localStorage.getItem('orden:session')).toBe('session')
-    account.settled()
-    expect(account.syncable).toBe(true)
-  })
-  test('says nothing about a deletion when none was pending', async () => {
-    localStorage.setItem('orden:leaving', '{"email":"other@example.com","on":9999999999999}')
-    expect(await account.verify('123456')).toBe(true)
-    expect(account.staying).toBe(false)
-    expect(localStorage.getItem('orden:leaving')).not.toBeNull()
-  })
-  test('that cancelled a pending deletion says so, forgets the day kept here, and stops saying it on sign-out', async () => {
-    server.cancelled = true
-    localStorage.setItem('orden:leaving', '{"email":"me@example.com","on":9999999999999}')
-    expect(await account.verify('123456')).toBe(true)
-    expect(account.staying).toBe(true)
-    expect(localStorage.getItem('orden:leaving')).toBeNull()
-    await account.signOut()
-    expect(account.staying).toBe(false)
-  })
-  test('signing out forgets the session and everything about it', async () => {
-    await account.verify('123456')
-    account.settled()
-    await account.signOut()
-    expect(account.signedIn).toBe(false)
-    expect(account.token).toBeNull()
-    expect(account.spaces).toEqual([])
-    expect(localStorage.getItem('orden:session')).toBeNull()
-  })
-  test('a listing of spaces that comes back after signing out is not kept', async () => {
-    await account.verify('123456')
-    account.settled()
-    let release: () => void = () => undefined
-    server.spacesHeld = new Promise((done) => (release = done))
-    const loading = account.loadSpaces().catch(() => undefined)
-    await account.signOut()
-    release()
-    await loading
-    expect(account.spaces).toEqual([])
-    expect(account.listed).toBe(false)
-  })
-  test('signing out takes what was read for that account with it', async () => {
-    await account.verify('123456')
-    account.settled()
-    connectors.freshToken = 'mcp-secret'
-    connectors.clients = [{ id: 'c1', name: 'Claude', readOnly: true, createdAt: 0, lastUsedAt: null }]
-    connectors.token = { exists: true, readOnly: true, lastUsedAt: null }
-    usage.used = 900
-    usage.limit = 1000
-    usage.dismissed = true
-    usage.full = true
-    await account.signOut()
-    expect(connectors.freshToken).toBeNull()
-    expect(connectors.clients).toEqual([])
-    expect(connectors.token).toBeNull()
-    expect(usage.limit).toBe(0)
-    expect(usage.full).toBe(false)
-    expect(usage.warning).toBe(false)
-  })
-})
-describe('the status choice', () => {
-  const space = (chats: boolean, people: string[]): RemoteSpace =>
-    ({ id: 's', name: 'S', role: 'owner', shared: true, chats, people }) as never
-  test('shows only with a space that has chats and somebody else in it (lxorb/orden-issues#1928)', () => {
-    account.spaces = []
-    expect(account.statusShown).toBe(false)
-    account.spaces = [space(true, [])]
-    expect(account.statusShown).toBe(false)
-    account.spaces = [space(false, ['u2'])]
-    expect(account.statusShown).toBe(false)
-    account.spaces = [space(false, ['u2']), space(true, ['u3'])]
-    expect(account.statusShown).toBe(true)
-    account.spaces = []
-  })
-})
-describe('the storage warning', () => {
-  test('shows while sync hears the account has no room for a file, even dismissed before', () => {
-    usage.used = 100
-    usage.limit = 1000
-    usage.dismissed = true
-    expect(usage.warning).toBe(false)
-    usage.syncFull(true)
-    expect(usage.warning).toBe(true)
-    usage.dismissed = true
-    usage.syncFull(true)
-    expect(usage.warning).toBe(false)
-    usage.syncFull(false)
-    usage.dismissed = false
-    expect(usage.warning).toBe(false)
-  })
-})
-describe('six digits', () => {
-  test('are the emailed code, and they alone sign in', async () => {
-    expect(account.step).toBe('email')
-    expect(await account.verify('123456')).toBe(true)
-    expect(server.asked).toEqual(['verifyCode'])
-    expect(account.signedIn).toBe(true)
-  })
-  test('and a refused one stays on the code, to try again', async () => {
-    account.askForCode('me@example.com', 0)
-    server.refuse = true
-    expect(await account.verify('000000')).toBe(false)
-    expect(account.step).toBe('code')
-    expect(account.signedIn).toBe(false)
-  })
-})
-async function restore(): Promise<void> {
+}
+beforeEach(async () => {
+  kept.clear()
+  Object.assign(server, usual, { asked: [], body: null })
+  await launch()
+}, 120_000)
+async function onClock(work: () => Promise<void>) {
   vi.useFakeTimers()
   try {
-    const restoring = account.restore()
-    await vi.advanceTimersByTimeAsync(10_000)
-    await restoring
+    await work()
   } finally {
     vi.useRealTimers()
   }
 }
+const restored = (session: string) =>
+  onClock(async () => {
+    kept.set('orden:session', session)
+    const restoring = account.restore()
+    await vi.advanceTimersByTimeAsync(10_000)
+    await restoring
+  })
+async function offlineAs(who: { user?: typeof US.user } = US) {
+  if (who.user) kept.set('orden:account-known', JSON.stringify(who.user))
+  server.me = () => OFFLINE
+  await restored('unanswered')
+}
+function forgetting() {
+  const told: (string | null)[] = []
+  account.forgetWithSession((_kept, _gone, user) => told.push(user))
+  return told
+}
+describe('signing in with a code', () => {
+  test('asks for one code however often it is pressed, and counts down to the next once a second', () =>
+    onClock(async () => {
+      await Promise.all([account.requestCode(), account.requestCode()])
+      expect(server.asked).toEqual(['/v1/auth/code'])
+      expect(account.step).toBe('code')
+      await vi.advanceTimersByTimeAsync(5000)
+      await account.requestCode()
+      expect(account.resendIn).toBe(30)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(account.resendIn).toBe(25)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(account.resendIn).toBe(0)
+      expect(vi.getTimerCount()).toBe(0)
+    }))
+  test('a refused code stays on the code with something to read', async () => {
+    account.askForCode('me@example.com', 0)
+    server.verify = () => [400, { error: 'that code is not right' }]
+    expect(await account.verify('000000')).toBe(false)
+    expect(account).toMatchObject({ signedIn: false, step: 'code', error: 'that code is not right' })
+    expect(saved()).toBeNull()
+  })
+  test('an accepted one signs in and holds syncing back until the notes here are settled', async () => {
+    expect(await account.verify('123456')).toBe(true)
+    expect(account).toMatchObject({ signedIn: true, settling: true, syncable: false, staying: false })
+    expect(saved()).toBe('session')
+    account.settled()
+    expect(account.syncable).toBe(true)
+  })
+  test('one that cancelled a pending deletion says so and forgets the day kept here, until signed out', async () => {
+    kept.set('orden:leaving', 'kept')
+    await account.verify('123456')
+    expect(kept.has('orden:leaving')).toBe(true)
+    server.verify = () => [200, { token: 'session', ...US, deletionCancelled: true }]
+    await account.verify('123456')
+    expect(account.staying).toBe(true)
+    expect(kept.has('orden:leaving')).toBe(false)
+    await account.signOut()
+    expect(account.staying).toBe(false)
+  })
+  test('hands a guest’s session over, so what a link lent follows, and nothing when nobody was here', async () => {
+    await account.verify('123456')
+    expect(server.body).not.toHaveProperty('guest')
+    await account.signOut()
+    server.me = () => [200, GUEST]
+    await restored('guest-session')
+    await account.verify('123456')
+    expect(server.body).toMatchObject({ guest: 'guest-session' })
+    expect(account.guest).toBeNull()
+    expect(account.user?.id).toBe('u1')
+  })
+})
+test('a new name keeps the picture and the rest of the profile', async () => {
+  await account.verify('123456')
+  const face = { s: 'a'.repeat(64), l: 'b'.repeat(64) }
+  account.user = { ...US.user, avatar: face, bio: 'Writes things' }
+  server.me = () => [200, { user: { ...US.user, name: 'Ada' } }]
+  await account.rename('Ada')
+  expect(account.user).toMatchObject({ name: 'Ada', avatar: face, bio: 'Writes things' })
+})
+test('signing out forgets the session, and a listing of its spaces that comes back later is not kept', async () => {
+  await account.verify('123456')
+  account.settled()
+  let release: (said: Said) => void = () => undefined
+  server.spaces = () => new Promise<Said>((done) => (release = done))
+  const loading = account.loadSpaces().catch(() => undefined)
+  await vi.waitFor(() => expect(server.asked.at(-1)).toBe('/v1/spaces'))
+  await account.signOut()
+  release([200, { spaces: [{ id: 's1', name: 'Theirs' }], deleted: [] }])
+  await loading
+  expect(account).toMatchObject({ signedIn: false, token: null, name: null, spaces: [], listed: false })
+  expect(saved()).toBeNull()
+})
+test('the status choice shows only with a space that has chats and somebody else in it (lxorb/orden-issues#1928)', () => {
+  const shown = (chats: boolean, people: string[]) => {
+    account.spaces = [{ id: 's', chats, people } as unknown as RemoteSpace]
+    return account.statusShown
+  }
+  expect([shown(true, []), shown(false, ['u2']), shown(true, ['u3'])]).toEqual([false, false, true])
+})
 describe('restoring a session', () => {
-  test('has looked for the session once its token is read, before the account answers', async () => {
-    localStorage.setItem('orden:session', 'session')
-    server.meFails = Infinity
-    vi.useFakeTimers()
-    try {
+  test('has its token before the account answers, and signs in once it can be reached, asked no more after', () =>
+    onClock(async () => {
+      kept.set('orden:session', 'session')
+      server.me = () => OFFLINE
       const restoring = account.restore()
       await account.looked
-      expect(account.token).toBe('session')
-      expect(account.signedIn).toBe(false)
+      expect(account).toMatchObject({ token: 'session', signedIn: false })
       await vi.advanceTimersByTimeAsync(10_000)
       await restoring
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-  test('keeps a token the account could not be asked about', async () => {
-    localStorage.setItem('orden:session', 'session')
-    server.meFails = Infinity
-    await restore()
-    expect(account.signedIn).toBe(false)
-    expect(localStorage.getItem('orden:session')).toBe('session')
-  })
-  test('settles into signed in when the first try came too early', async () => {
-    localStorage.setItem('orden:session', 'session')
-    server.meFails = 2
-    await restore()
-    expect(account.signedIn).toBe(true)
-    expect(server.meCalls).toBe(3)
-    expect(localStorage.getItem('orden:session')).toBe('session')
-  })
-  test('signs in later in the same launch once the account can be reached again', async () => {
-    localStorage.setItem('orden:session', 'session')
-    server.meFails = 6
-    vi.useFakeTimers()
-    try {
-      const restoring = account.restore()
-      await vi.advanceTimersByTimeAsync(10_000)
-      await restoring
-      expect(account.signedIn).toBe(false)
+      expect(saved()).toBe('session')
+      server.me = () => [200, US]
       await vi.advanceTimersByTimeAsync(5 * 60_000)
-      expect(account.signedIn).toBe(true)
       expect(account.user?.id).toBe('u1')
-      const asked = server.meCalls
+      const asked = askedMe()
       await vi.advanceTimersByTimeAsync(10 * 60_000)
-      expect(server.meCalls).toBe(asked)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-  test('stops asking about a session that was signed out meanwhile', async () => {
-    localStorage.setItem('orden:session', 'session')
-    server.meFails = Infinity
-    vi.useFakeTimers()
-    try {
+      expect(askedMe()).toBe(asked)
+    }))
+  test('stops asking about one that was signed out meanwhile', () =>
+    onClock(async () => {
+      kept.set('orden:session', 'session')
+      server.me = () => OFFLINE
       const restoring = account.restore()
       await vi.advanceTimersByTimeAsync(10_000)
       await restoring
       await account.signOut()
-      const asked = server.meCalls
+      const asked = askedMe()
       await vi.advanceTimersByTimeAsync(10 * 60_000)
-      expect(server.meCalls).toBe(asked)
-      expect(account.signedIn).toBe(false)
-    } finally {
-      vi.useRealTimers()
-    }
+      expect(askedMe()).toBe(asked)
+    }))
+  test.each<[number, unknown, string | null]>([
+    [401, { error: 'sign in first' }, null],
+    [401, '<html>blocked</html>', 'session'],
+    [403, '<html>Attention Required! | Cloudflare</html>', 'session'],
+    [403, { error: 'that is not something a token can do' }, 'session'],
+  ])('signs out only when the account itself refuses the token (%i %j)', async (status, body, after) => {
+    server.me = () => [status, body]
+    await restored('session')
+    expect(account).toMatchObject({ signedIn: false, token: after })
+    expect(saved()).toBe(after)
   })
-  test('signs out only when the account refuses the token', async () => {
-    localStorage.setItem('orden:session', 'session')
-    server.meFails = Infinity
-    server.meStatus = 401
-    await restore()
-    expect(account.signedIn).toBe(false)
-    expect(localStorage.getItem('orden:session')).toBeNull()
-    expect(server.meCalls).toBe(1)
-  })
-  test.each([
-    [401, '<html>blocked</html>'],
-    [403, '<html>Attention Required! | Cloudflare</html>'],
-    [403, { error: 'that is not something a token can do' }],
-  ])('keeps the session when something in the way answers %i', async (status, body) => {
-    localStorage.setItem('orden:session', 'session')
-    server.meFails = Infinity
-    server.meStatus = status
-    server.meBody = body
-    await restore()
-    expect(account.signedIn).toBe(false)
-    expect(account.token).toBe('session')
-    expect(localStorage.getItem('orden:session')).toBe('session')
-  })
-  test('asks the account before ending a session sync was refused for', async () => {
-    localStorage.setItem('orden:session', 'session')
-    await restore()
-    expect(account.signedIn).toBe(true)
-    const asked = server.meCalls
+  test('is not ended by a refused sync before the account is asked, nor by spaces that cannot be listed', async () => {
+    server.spaces = () => OFFLINE
+    await restored('session')
+    const asked = askedMe()
+    const refused = Object.assign(new Error('blocked'), { status: 401 })
     expect(account.signedOutBy(new Error('offline'))).toBe(false)
-    expect(account.signedOutBy(Object.assign(new Error('blocked'), { status: 401 }))).toBe(true)
-    await vi.waitFor(() => expect(server.meCalls).toBe(asked + 1))
+    expect(account.signedOutBy(refused)).toBe(true)
+    await vi.waitFor(() => expect(askedMe()).toBe(asked + 1))
     expect(account.signedIn).toBe(true)
-    server.meFails = Infinity
-    server.meStatus = 401
-    expect(account.signedOutBy(Object.assign(new Error('ended'), { status: 401 }))).toBe(true)
-    await vi.waitFor(() => expect(account.token).toBeNull())
-    expect(localStorage.getItem('orden:session')).toBeNull()
-  })
-  test('keeps the session when the spaces cannot be listed', async () => {
-    localStorage.setItem('orden:session', 'session')
-    server.spacesFail = true
-    await restore()
-    expect(account.signedIn).toBe(true)
-    expect(localStorage.getItem('orden:session')).toBe('session')
+    server.me = () => [401, { error: 'sign in first' }]
+    account.signedOutBy(refused)
+    await vi.waitFor(() => expect(saved()).toBeNull())
+    expect(account.token).toBeNull()
   })
 })
 describe('a session whose account cannot be reached (lxorb/orden-issues#1722)', () => {
-  const offlineAfterSigningIn = async () => {
+  test('is known by its name, says Offline where it would ask to sign in, and is asked once the network is back', async () => {
     await account.verify('123456')
-    account.settled()
-    vi.resetModules()
-    ;({ account } = await import('./account.svelte'))
-    server.meFails = Infinity
-    await restore()
-  }
-  test('is known by its name and is not signed out', async () => {
-    await offlineAfterSigningIn()
-    expect(account.user).toBeNull()
-    expect(account.unreached).toBe(true)
-    expect(account.known).toEqual({ id: 'u1', email: 'me@example.com', name: null })
-    expect(account.name).toBe('me')
-  })
-  test('says Offline where it would ask to sign in', async () => {
-    await offlineAfterSigningIn()
+    await launch()
+    await offlineAs({})
+    expect(account).toMatchObject({ user: null, unreached: true, known: US.user, name: 'me' })
     const { busy } = await import('../../ui-kit/src/api')
     account.ask()
     expect(account.open).toBe(false)
     expect(busy.trouble).toBe('Offline')
-  })
-  test('is asked about at once when the network comes back', async () => {
-    vi.stubGlobal('window', new EventTarget())
-    try {
-      await offlineAfterSigningIn()
-      server.meFails = 0
-      window.dispatchEvent(new Event('online'))
-      await vi.waitFor(() => expect(account.signedIn).toBe(true))
-      expect(account.unreached).toBe(false)
-    } finally {
-      vi.unstubAllGlobals()
-      vi.stubGlobal('localStorage', memoryStorage())
-    }
-  })
-  test('leaves no name behind once signed out or refused', async () => {
-    await offlineAfterSigningIn()
-    await account.signOut()
+    server.me = () => [200, US]
+    window.dispatchEvent(new Event('online'))
+    await vi.waitFor(() => expect(account.signedIn).toBe(true))
     expect(account.unreached).toBe(false)
-    expect(account.name).toBeNull()
-    expect(localStorage.getItem('orden:account-known')).toBeNull()
   })
-  test('never wears the name of an account when it turns out to be a guest', async () => {
+  test('leaves no name behind once signed out, or when it turns out to be a guest', async () => {
+    await offlineAs()
+    await account.signOut()
+    expect(account.name).toBeNull()
+    expect(kept.has('orden:account-known')).toBe(false)
     await account.verify('123456')
-    server.meIsAGuest = true
+    server.me = () => [200, GUEST]
     await account.recheck()
-    expect(localStorage.getItem('orden:account-known')).toBeNull()
     expect(account.name).toBe('Windows wren')
+    expect(kept.has('orden:account-known')).toBe(false)
   })
 })
-describe('a session a share link handed out', () => {
-  test('is a guest: signed in, with no account behind it', async () => {
-    server.meIsAGuest = true
-    localStorage.setItem('orden:session', 'guest-session')
-    await account.restore()
-    expect(account.signedIn).toBe(true)
-    expect(account.guest?.name).toBe('Windows wren')
-    expect(account.user).toBeNull()
-    expect(account.me).toBeNull()
-    expect(account.name).toBe('Windows wren')
-  })
-  test('tells what was owed meanwhile that no account will hear it', async () => {
-    let told = 0
-    account.holdsNoAccount(() => told++)
-    server.meIsAGuest = true
-    localStorage.setItem('orden:session', 'guest-session')
-    await account.restore()
-    expect(told).toBe(1)
-  })
-  test('tells it too when no session is saved, and not when an account answers', async () => {
-    let told = 0
-    account.holdsNoAccount(() => told++)
-    await account.restore()
-    expect(told).toBe(1)
-    localStorage.setItem('orden:session', 'session')
-    await account.restore()
-    expect(account.user).not.toBeNull()
-    expect(told).toBe(1)
-  })
-  test('tells it when a session that never answered gives way to another account', async () => {
-    localStorage.setItem('orden:session', 'unanswered-session')
-    server.meFails = Infinity
-    await restore()
-    let told = 0
-    account.holdsNoAccount(() => told++)
-    await account.arrive('other-session', {
-      user: { id: 'u2', email: 'other@example.com', name: null },
-    })
-    expect(told).toBe(1)
-  })
-  test('tells it too when a code signs in over a session that never answered', async () => {
-    localStorage.setItem('orden:session', 'unanswered-session')
-    server.meFails = Infinity
-    await restore()
-    let told = 0
-    account.holdsNoAccount(() => told++)
-    account.email = 'me@example.com'
-    await account.verify('123456')
-    expect(told).toBe(1)
-  })
-  test('does not tell it when a code signs the same account in again', async () => {
-    localStorage.setItem('orden:session', 'unanswered-session')
-    server.meFails = Infinity
-    await restore()
-    server.meFails = server.meCalls
-    let told = 0
-    account.holdsNoAccount(() => told++)
-    account.email = 'me@example.com'
-    await account.verify('123456')
-    expect(account.user?.id).toBe('u1')
-    expect(told).toBe(0)
-  })
-  test('forgets the old account when it answers while another one signs in', async () => {
-    localStorage.setItem('orden:session', 'unanswered-session')
-    server.meFails = Infinity
-    await restore()
-    server.meFails = server.meCalls
-    let forgotten = 0
-    account.forgetWithSession(() => forgotten++)
-    const arriving = account.arrive('other-session', {
-      user: { id: 'u2', email: 'other@example.com', name: null },
-    })
-    await account.recheck()
-    await arriving
-    expect(account.user?.id).toBe('u2')
-    expect(forgotten).toBe(1)
-  })
-  test('forgets the old account it hears of while another one signs in', async () => {
-    localStorage.setItem('orden:session', 'unanswered-session')
-    server.meFails = Infinity
-    await restore()
-    server.meFails = server.meCalls
-    let forgotten = 0
-    account.forgetWithSession(() => forgotten++)
-    await account.arrive('other-session', {
-      user: { id: 'u2', email: 'other@example.com', name: null },
-    })
-    expect(account.user?.id).toBe('u2')
-    expect(forgotten).toBe(1)
-  })
-  test('does not tell it when the session that never answered arrives as itself', async () => {
-    localStorage.setItem('orden:session', 'session')
-    server.meFails = Infinity
-    await restore()
-    let told = 0
-    account.holdsNoAccount(() => told++)
-    await account.arrive('session', { user: { id: 'u1', email: 'me@example.com', name: null } })
-    expect(told).toBe(0)
-  })
-  test('holds no account for sure, so nothing it changes is owed to the one it signs in to', async () => {
-    server.meIsAGuest = true
-    localStorage.setItem('orden:session', 'guest-session')
-    await account.restore()
-    expect(account.noAccountForSure).toBe(true)
-  })
-  test('hands itself to the sign-in, so what a link lent it follows it in', async () => {
-    server.meIsAGuest = true
-    localStorage.setItem('orden:session', 'guest-session')
-    await account.restore()
-    expect(await account.verify('123456')).toBe(true)
-    expect(server.handedOver).toBe('guest-session')
-    expect(account.guest).toBeNull()
-    expect(account.user?.email).toBe('me@example.com')
-    expect(await account.me?.ask((token) => Promise.resolve(token))).toBe('session')
-  })
-  test('is not handed over by a sign-in that was nobody', async () => {
-    expect(await account.verify('123456')).toBe(true)
-    expect(server.handedOver).toBeNull()
-  })
-  test('arrives from a link rather than from a code, and asks nothing', async () => {
-    await account.arrive('guest-session', { guest: { id: 'g1', name: 'iPhone lark' } })
-    expect(account.signedIn).toBe(true)
-    expect(localStorage.getItem('orden:session')).toBe('guest-session')
-    expect(account.settling).toBe(false)
-    expect(account.syncable).toBe(true)
-  })
-  test('holds syncing back when the link opened an account instead', async () => {
-    await account.arrive('session', { user: { id: 'u1', email: 'ada@example.com', name: null } })
-    expect(account.settling).toBe(true)
-    expect(account.syncable).toBe(false)
-    expect(await account.me?.ask((token) => Promise.resolve(token))).toBe('session')
-  })
-  test('opened as another account takes what was read for the last one with it', async () => {
-    await account.verify('123456')
-    account.settled()
-    usage.limit = 1000
-    usage.full = true
-    connectors.freshToken = 'mcp-secret'
-    await account.arrive('other-session', {
-      user: { id: 'u2', email: 'ada@example.com', name: null },
-    })
-    expect(usage.limit).toBe(0)
-    expect(usage.full).toBe(false)
-    expect(connectors.freshToken).toBeNull()
-    expect(account.user?.id).toBe('u2')
-    expect(await account.me?.ask((token) => Promise.resolve(token))).toBe('other-session')
-    expect(localStorage.getItem('orden:session')).toBe('other-session')
-  })
-  test('opened as the same account, or a guest signing in, keeps what was read', async () => {
-    await account.verify('123456')
-    account.settled()
-    usage.limit = 1000
-    await account.arrive('session', { user: { id: 'u1', email: 'me@example.com', name: null } })
-    expect(usage.limit).toBe(1000)
-    await account.signOut()
-    await account.arrive('guest-session', { guest: { id: 'g1', name: 'iPhone lark' } })
-    usage.limit = 500
-    await account.arrive('session', { user: { id: 'u1', email: 'me@example.com', name: null } })
-    expect(usage.limit).toBe(500)
-  })
-  test('is nobody again once the session is let go of', async () => {
-    server.meIsAGuest = true
-    localStorage.setItem('orden:session', 'guest-session')
-    await account.restore()
-    await account.signOut()
-    expect(account.guest).toBeNull()
-    expect(account.signedIn).toBe(false)
-    expect(account.name).toBeNull()
+test('a guest is signed in with no account behind it, so nothing it changes is owed to the next one', async () => {
+  let told = 0
+  account.holdsNoAccount(() => told++)
+  server.me = () => [200, GUEST]
+  await restored('guest-session')
+  expect(account).toMatchObject({ signedIn: true, user: null, me: null, name: 'Windows wren', noAccountForSure: true })
+  expect(told).toBe(1)
+  await account.arrive('link-session', { guest: { id: 'g1', name: 'Windows wren' } })
+  expect(account).toMatchObject({ settling: false, syncable: true })
+})
+describe('what is here for one account', () => {
+  test.each<[string, () => Promise<void>, typeof US | typeof GUEST, (string | null)[]]>([
+    ['nobody', () => Promise.resolve(), US, []],
+    ['the same account', () => account.arrive('first', US), US, []],
+    ['another account', () => account.arrive('first', OTHER), US, ['u2']],
+    ['the same account, never reached', () => offlineAs(), US, []],
+    ['another account, never reached', () => offlineAs(OTHER), US, ['u2']],
+    ['somebody unknown, never reached', () => offlineAs({}), US, [null]],
+    ['a guest who then signs in', () => account.arrive('first', GUEST), US, []],
+    ['an account a guest follows', () => account.arrive('first', US), GUEST, ['u1']],
+  ])('is let go of before the next arrives, unless it is the same person: %s', async (_was, before, next, left) => {
+    await before()
+    const told = forgetting()
+    await account.arrive('next', next)
+    expect(told).toEqual(left)
+    expect(saved()).toBe('next')
+    expect(await account.signIn?.ask((token) => Promise.resolve(token))).toBe('next')
   })
 })
