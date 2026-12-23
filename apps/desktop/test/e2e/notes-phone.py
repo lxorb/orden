@@ -255,6 +255,17 @@ def a_thousand_notes_are_flung() -> None:
     PHONE.stands("end of the long list", f'{LIST} [role=treeitem][data-path$="/Reed {ROWS:04}.md"]')
     PHONE.page.evaluate(f"{tree}.scrollTop = 0")
     PHONE.flung("the list of a thousand notes")
+def the_screen_ends_without_a_crash() -> None:
+    heron()
+    before = kept()
+    running = lambda: adb("shell", "pidof", PHONE.package, check=False).strip()
+    for _ in range(4):
+        own = running()
+        PHONE.home()
+        adb("shell", f"am start -W -f 0x10008000 -n {PHONE.package}/{phone_kit.ACTIVITY}")
+        check(until(20, lambda: running() not in ("", own)), "the app did not end with its screen, so nothing is shown")
+        PHONE.reconnect()
+        check(until(20, lambda: kept() == before), f"the note did not come back: {before!r} became {kept()!r}")
 def shares(row: str) -> None:
     page = PHONE.page
     page.press("[data-phone-share]")
@@ -447,6 +458,7 @@ def steps(worker: harness.Worker) -> None:
         the_note_outlives_its_screen,
         a_thousand_notes_are_flung,
         PHONE.starts,
+        the_screen_ends_without_a_crash,
         a_note_leaves_as_markdown_pdf_and_print,
     ):
         PHONE.step(step)
