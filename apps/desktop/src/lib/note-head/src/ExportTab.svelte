@@ -20,11 +20,6 @@
 
   const { path, kind, ondone }: { path: string; kind: string; ondone: () => void } = $props()
   const ICONS: Partial<Record<ExportId, IconNode>> = {
-    pdf: FileText,
-    md: FileText,
-    'md-assets': FileText,
-    textbundle: FileText,
-    rtf: FileText,
     txt: Text,
     html: Code,
     'html-bare': Code,
@@ -34,15 +29,14 @@
     jpg: ImageIcon,
     svg: Shapes,
   }
-  const NAMES: Partial<Record<ExportId, string>> = { svg: 'SVG' }
-  const ENDINGS: Partial<Record<ExportId, string>> = { svg: 'svg' }
-  const formats = [...EXPORT_FORMATS, ...EXPORT_VARIANTS]
-  const nameOf = (id: ExportId) => formats.find((one) => one.id === id)?.label ?? NAMES[id] ?? id
-  const endingOf = (id: ExportId) => formats.find((one) => one.id === id)?.extension ?? ENDINGS[id] ?? ''
+  const FORMATS = new Map<ExportId, { label: string; extension: string }>(
+    [...EXPORT_FORMATS, ...EXPORT_VARIANTS, { id: 'svg' as const, label: 'SVG', extension: 'svg' }].map((one) => [
+      one.id,
+      one,
+    ]),
+  )
   const exportKind = $derived(exportKindFor(kind))
   const outs = $derived(outsFor(kind))
-  const first = $derived(outs.first)
-  const rest = $derived(outs.rest)
   let more = $state(false)
   async function run(id: ExportId) {
     ondone()
@@ -58,17 +52,17 @@
 </script>
 
 <div class="rows">
-  {#each first as id (id)}
-    {@render row(id, ICONS[id] ?? FileText, nameOf(id), endingOf(id), () => void run(id))}
+  {#each more ? [...outs.first, ...outs.rest] : outs.first as id (id)}
+    {@const format = FORMATS.get(id)}
+    <button class="orden-row out" type="button" data-export-out={id} onclick={() => void run(id)}>
+      <Icon icon={ICONS[id] ?? FileText} size="md" /><span class="orden-row-label">{format?.label ?? id}</span
+      >{#if format}<span class="ext">.{format.extension}</span>{/if}
+    </button>
   {/each}
-  {#if more}
-    {#each rest as id (id)}
-      {@render row(id, ICONS[id] ?? FileText, nameOf(id), endingOf(id), () => void run(id))}
-    {/each}
-  {:else if rest.length}
+  {#if !more && outs.rest.length}
     <button class="orden-row out quiet" type="button" onclick={() => (more = true)}>
       <Icon icon={ChevronDown} size="md" /><span class="orden-row-label">More formats</span><span class="ext"
-        >{rest.length}</span
+        >{outs.rest.length}</span
       >
     </button>
   {/if}
@@ -98,13 +92,6 @@
     {/if}
   </div>
 {/if}
-
-{#snippet row(id: ExportId, icon: IconNode, name: string, ending: string, go: () => void)}
-  <button class="orden-row out" type="button" data-export-out={id} onclick={go}>
-    <Icon {icon} size="md" /><span class="orden-row-label">{name}</span>{#if ending}<span class="ext">.{ending}</span
-      >{/if}
-  </button>
-{/snippet}
 
 <style>
   .rows {
