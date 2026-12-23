@@ -48,55 +48,14 @@ export async function addSpace(
   name: string,
   icon: string | null = null,
 ): Promise<Space | null> {
-  const last = await env.DB.prepare('select max(position) as last from spaces where user_id = ? and deleted = 0')
-    .bind(userId)
-    .first<{ last: number | null }>()
-  const space: Space = {
-    id: newId(),
-    user_id: userId,
-    name,
-    position: (last?.last ?? -1) + 1,
-    icon,
-    tint: null,
-    deleted: 0,
-    deleted_at: null,
-    created_at: now(),
-    updated_at: now(),
-    blog_enabled: 0,
-    blog_subdomain: null,
-    blog_domain: null,
-    blog_domain_token: null,
-    blog_domain_verified_at: null,
-    blog_note: null,
-    blog_title: null,
-    bookmarks: '[]',
-    files: '[]',
-    icons: '{}',
-    tints: '{}',
-    graph: '{}',
-    arranged: '{}',
-    archived: '{}',
-    excluded: '[]',
-    site: '{}',
-    sort: '',
-  }
-  const added = await env.DB.prepare(
+  return await env.DB.prepare(
     `insert into spaces (id, user_id, name, position, icon, created_at, updated_at)
-     select ?1, ?2, ?3, ?4, ?5, ?6, ?7
-      where (select count(*) from spaces where user_id = ?2 and deleted = 0) < ?8`,
+     select ?1, ?2, ?3, coalesce(max(position), -1) + 1, ?4, ?5, ?5
+       from spaces where user_id = ?2 and deleted = 0 having count(*) < ?6
+     returning *`,
   )
-    .bind(
-      space.id,
-      space.user_id,
-      space.name,
-      space.position,
-      space.icon,
-      space.created_at,
-      space.updated_at,
-      MOST_OWN_SPACES,
-    )
-    .run()
-  return added.meta.changes ? space : null
+    .bind(newId(), userId, name, icon, now(), MOST_OWN_SPACES)
+    .first<Space>()
 }
 const REACHED = `select sp.*,
     case when sp.user_id = ?2 then 'owner' else m.role end as role,
