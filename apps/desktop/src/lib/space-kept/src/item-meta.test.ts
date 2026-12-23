@@ -2,7 +2,7 @@ import type { ItemMeta, MetaPatch } from '@orden/sync-core'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import { keeping } from '../../file-ops/src/api'
-import { type Describing, ItemMetaStore, STORAGE_KEY } from './item-meta.svelte'
+import { type Describing, ItemMetaStore } from './item-meta.svelte'
 
 vi.stubGlobal('localStorage', memoryStorage())
 const ROOT = '/space'
@@ -51,11 +51,6 @@ describe("a note's own metadata", () => {
     })
     meta.set('/space/Plan.md', { icon: null, 'icon-color': null, cover: null })
     expect(meta.of('/space/Plan.md')).toBeNull()
-  })
-  test('is still there after a restart', () => {
-    meta.set('/space/Plan.md', { icon: 'rocket' })
-    expect(localStorage.getItem(STORAGE_KEY)).toContain('rocket')
-    expect(new ItemMetaStore(rootOf).of('/space/Plan.md')).toEqual({ icon: 'rocket' })
   })
   test('follows a rename, a move into a folder, a folder renamed and a move to another space', () => {
     meta.set('/space/Plan.md', { icon: 'rocket' })

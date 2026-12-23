@@ -11,7 +11,7 @@ import {
 } from '../../platform/src/api'
 import { carried, moving } from '../../file-ops/src/api'
 
-export const STORAGE_KEY = 'orden:archived'
+const STORAGE_KEY = 'orden:archived'
 export type ArchiveMap = Record<string, number>
 export const MOST_ARCHIVED = 1000
 const SETTLING = 700

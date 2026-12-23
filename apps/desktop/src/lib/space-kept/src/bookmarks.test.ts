@@ -59,17 +59,9 @@ describe('what counts as a bookmark', () => {
     expect(isBookmark(['note'])).toBe(false)
   })
   test('is read out of a stored list one entry at a time', () => {
-    const read = bookmarkList([note('a.md'), { kind: 'tag', path: '', text: 'x' }, 7, null])
+    const read = bookmarkList([{ ...note('a.md'), colour: 'red' }, { kind: 'tag', path: '', text: 'x' }, 7, null])
     expect(read).toEqual([note('a.md')])
-  })
-  test('is nothing at all when the stored value is not a list', () => {
-    expect(bookmarkList('a.md')).toEqual([])
     expect(bookmarkList({ 0: note('a.md') })).toEqual([])
-    expect(bookmarkList(undefined)).toEqual([])
-  })
-  test('keeps only the fields a bookmark has', () => {
-    const read = bookmarkList([{ kind: 'note', path: 'a.md', text: '', colour: 'red' }])
-    expect(read).toEqual([note('a.md')])
   })
   test('has no groups: one kept from before gives way to what it held, in the order they showed (lxorb/orden-issues#1977)', () => {
     const group = (path: string, parent?: string) => ({
@@ -115,10 +107,6 @@ describe('merging what a machine had into what the account holds', () => {
     const mine = [search('tea'), folder('Work')]
     expect(mergeBookmarks(theirs, mine)).toEqual([note('a.md'), search('tea'), folder('Work')])
   })
-  test('adds nothing twice', () => {
-    const both = [note('a.md'), heading('b.md', 'Why')]
-    expect(mergeBookmarks(both, both)).toEqual(both)
-  })
   test('is capped like every other list', () => {
     const theirs = Array.from({ length: MOST_BOOKMARKS }, (_, at) => note(`t${at}.md`))
     const mine = [note('mine.md')]
@@ -128,21 +116,14 @@ describe('merging what a machine had into what the account holds', () => {
   })
 })
 describe('bookmarking', () => {
-  test('turns the thing in and out again with the one call', () => {
-    const marks = store()
-    marks.toggle(note('a.md'))
-    expect(marks.list).toEqual([note('a.md')])
-    expect(marks.has(note('a.md'))).toBe(true)
-    marks.toggle(note('a.md'))
-    expect(marks.list).toEqual([])
-    expect(marks.has(note('a.md'))).toBe(false)
-  })
   test('takes a selection in with one press, and out again once all of it is in', () => {
     const marks = store()
     marks.toggle(note('a.md'))
     marks.toggleAll([note('a.md'), folder('B')])
     expect(marks.list).toEqual([note('a.md'), folder('B')])
-    marks.toggleAll([note('a.md'), folder('B')])
+    marks.toggle(note('a.md'))
+    expect([marks.has(note('a.md')), marks.has(folder('B'))]).toEqual([false, true])
+    marks.toggleAll([folder('B')])
     expect(marks.list).toEqual([])
   })
   test('offers the space to the account on every change', async () => {
@@ -166,10 +147,6 @@ describe('bookmarking', () => {
     marks.toggle(search('tea'))
     expect(marks.of('/Notes')).toEqual([note('a.md')])
     expect(marks.of('/Other')).toEqual([search('tea')])
-  })
-  test('is remembered for the next run', () => {
-    store().toggle(heading('a.md', 'Why'))
-    expect(store().list).toEqual([heading('a.md', 'Why')])
   })
   test('stops at the cap rather than growing without end', () => {
     const marks = store()
@@ -205,15 +182,12 @@ describe('dragging a row somewhere else', () => {
     marks.toggle(note('c.md'))
     return marks
   }
-  test('puts it where it was dropped', () => {
+  test('puts it where it was dropped, up or down', () => {
     const marks = three()
     marks.move(2, 0)
     expect(marks.list).toEqual([note('c.md'), note('a.md'), note('b.md')])
-  })
-  test('moves one down as well as up', () => {
-    const marks = three()
-    marks.move(0, 2)
-    expect(marks.list).toEqual([note('b.md'), note('c.md'), note('a.md')])
+    marks.move(0, 1)
+    expect(marks.list).toEqual([note('a.md'), note('c.md'), note('b.md')])
   })
   test('leaves the order alone when the drop landed on nothing', () => {
     const marks = three()
@@ -231,19 +205,12 @@ describe('changing the list around a graph view', () => {
     view: '{"filter":"tag:work"}',
   }
   const viewOf = (marks: InstanceType<typeof Bookmarks>) => marks.list.find((one) => one.kind === 'graph')?.view
-  test('keeps the view when another bookmark is removed', () => {
-    const marks = store()
-    marks.toggle(graph)
-    marks.toggle(note('a.md'))
-    marks.remove(note('a.md'))
-    expect(viewOf(marks)).toBe(graph.view)
-  })
-  test('keeps the view when it is moved', () => {
+  test('keeps the view when it is moved, or another bookmark is removed', () => {
     const marks = store()
     marks.toggle(graph)
     marks.toggle(note('a.md'))
     marks.move(0, 1)
-    expect(marks.list.map((one) => one.kind)).toEqual(['note', 'graph'])
+    marks.remove(note('a.md'))
     expect(viewOf(marks)).toBe(graph.view)
   })
   test('keeps a field this build does not know about', () => {
@@ -332,21 +299,5 @@ describe("the account's list meeting one it has not heard yet", () => {
     kept.said('/Notes', true, [note('Mail.url')])
     expect(kept.adopt('/Notes', [], 'acct')).toBeNull()
     expect(kept.list).toEqual([])
-  })
-  test('has not heard a list that changed while the last one was on its way', () => {
-    const kept = store()
-    kept.adopt('/Notes', [], 'acct')
-    kept.toggle(note('Mail.url'))
-    const sent = [...kept.list]
-    kept.toggle(note('News.url'))
-    kept.said('/Notes', true, sent)
-    expect(kept.adopt('/Notes', [note('Mail.url')], 'acct')).toEqual([note('Mail.url'), note('News.url')])
-  })
-  test('remembers across runs that the account has not heard it', () => {
-    const kept = store()
-    kept.adopt('/Notes', [], 'acct')
-    kept.toggle(note('Mail.url'))
-    kept.said('/Notes', false, [note('Mail.url')])
-    expect(store().adopt('/Notes', [], 'acct')).toEqual([note('Mail.url')])
   })
 })

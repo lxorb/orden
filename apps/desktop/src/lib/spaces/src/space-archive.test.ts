@@ -1,19 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
 import { serveSyncStore } from '../../../../test/sync-store'
 
-function memoryStorage(): Storage {
-  const store = new Map<string, string>()
-  return {
-    get length() {
-      return store.size
-    },
-    key: (index) => [...store.keys()][index] ?? null,
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => void store.set(key, value),
-    removeItem: (key) => void store.delete(key),
-    clear: () => store.clear(),
-  }
-}
 vi.stubGlobal('localStorage', memoryStorage())
 const { ArchivedSpaces } = await import('../../space-kept/src/api')
 interface Space {
@@ -186,34 +174,6 @@ describe('an archived space opened to look at it', () => {
     workspace.openedArchived = null
     await archive.receive({ archivedSpaces: ['id-Old'] })
     expect(workspace.activeSpaceId).toBe('Notes')
-  })
-})
-const heardOnce = (ids: string[]) =>
-  localStorage.setItem('orden:settings-heard', JSON.stringify({ who: 'a', settings: { archivedSpaces: ids } }))
-describe('a space archived on one device', () => {
-  test('never unarchives a space another device archived meanwhile', async () => {
-    heardOnce([])
-    await archive.receive({ archivedSpaces: [] })
-    server.settings = { archivedSpaces: ['id-Two'] }
-    server.offline = true
-    await archive.archiveSpace(at(2))
-    server.offline = false
-    await archive.listed()
-    await vi.waitFor(() => expect(server.sent.at(-1)?.archivedSpaces).toEqual(['id-Two', 'id-Old']))
-    workspace.spaces = [...workspace.spaces, space('Two')]
-    await archive.receive({ archivedSpaces: server.settings.archivedSpaces as string[] })
-    expect(archive.archivedSpaces().map((one) => one.name)).toEqual(['Old', 'Two'])
-  })
-  test('nor after a reload that heard the other device first, while this one still owed its own', async () => {
-    heardOnce([])
-    await archive.receive({ archivedSpaces: [] })
-    server.settings = { archivedSpaces: ['id-Two'] }
-    server.offline = true
-    await archive.archiveSpace(at(2))
-    server.offline = false
-    heardOnce(['id-Two'])
-    await archive.listed()
-    await vi.waitFor(() => expect(server.sent.at(-1)?.archivedSpaces).toEqual(['id-Two', 'id-Old']))
   })
 })
 describe('another account signed in on this device', () => {

@@ -1,5 +1,6 @@
 import { providePort, type SyncStorePort } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
 import {
   Archive,
   ArchivedSpaces,
@@ -14,19 +15,6 @@ import {
   SpaceGraphSettings,
 } from '../src/api'
 
-function storage(): Storage {
-  const store = new Map<string, string>()
-  return {
-    get length() {
-      return store.size
-    },
-    key: (index) => [...store.keys()][index] ?? null,
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => void store.set(key, value),
-    removeItem: (key) => void store.delete(key),
-    clear: () => store.clear(),
-  }
-}
 const server = vi.hoisted(() => ({
   token: null as string | null,
   sent: 0,
@@ -50,7 +38,7 @@ vi.mock('../../accounts/src/api', () => ({
     },
   },
 }))
-vi.stubGlobal('localStorage', storage())
+vi.stubGlobal('localStorage', memoryStorage())
 beforeEach(() => {
   vi.useFakeTimers()
   localStorage.clear()

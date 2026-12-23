@@ -15,7 +15,7 @@ import {
 } from '../../platform/src/api'
 import { carriedKeys, type Moving, moving, rekeyed } from '../../file-ops/src/api'
 
-export const STORAGE_KEY = 'orden:item-meta'
+const STORAGE_KEY = 'orden:item-meta'
 const BURIED_KEY = 'orden:item-meta-buried'
 const MOST_BURIED = 200
 export interface Describing {
