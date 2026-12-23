@@ -8,13 +8,12 @@ export const RESTING: Aim = { open: null, index: null }
 export const escaped = (aim: Aim): Aim | null => (aim.open === null ? null : RESTING)
 const ARROWS: Readonly<Record<string, number>> = { ArrowUp: 0, ArrowRight: 90, ArrowDown: 180, ArrowLeft: 270 }
 const turnOf = (from: number, to: number): number => ((to - from + 540) % 360) - 180
-export function walked(aim: Aim, key: string, counts: readonly (number | null)[]): Aim | null {
+export function walked(aim: Aim, key: string, counts: readonly number[]): Aim | null {
   const angle = ARROWS[key]
   const slots = counts.length
   if (angle === undefined || slots === 0) return null
   if (aim.open === null) {
     const slot = Math.round(angle / (360 / slots)) % slots
-    if (counts[slot] == null) return null
     return { open: slot, index: null }
   }
   const count = counts[aim.open] ?? 0

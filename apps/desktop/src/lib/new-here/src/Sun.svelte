@@ -35,7 +35,6 @@
     hand,
     touch,
     locked = false,
-    letters = true,
     onpick,
     onready,
   }: {
@@ -45,7 +44,6 @@
     hand: SunHand
     touch: boolean
     locked?: boolean
-    letters?: boolean
     onpick: (slot: number, index: number, how: Picked) => void
     onready: (one: NewKindRow) => void
   } = $props()
@@ -327,7 +325,7 @@
             role="button"
             tabindex="-1"
             aria-label={one.label()}
-            aria-keyshortcuts={letters ? one.letter.toUpperCase() : undefined}
+            aria-keyshortcuts={one.letter.toUpperCase()}
             aria-hidden={!open}
             style:opacity={Math.min(1, grown * 2.2) *
               (1 - 0.65 * Math.max(0, Math.min(1, motion.pulled / PULL) - pull))}
@@ -359,9 +357,7 @@
               {#if labelled}
                 <text class="label" y={4}>{one.label()}</text>
               {/if}
-              {#if letters}
-                <text class="key" y={labelled ? 26 : 22}>{one.letter.toUpperCase()}</text>
-              {/if}
+              <text class="key" y={labelled ? 26 : 22}>{one.letter.toUpperCase()}</text>
             </g>
           </g>
         {/each}

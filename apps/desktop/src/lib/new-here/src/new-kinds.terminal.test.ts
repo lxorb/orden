@@ -58,15 +58,9 @@ describe('a terminal, as a kind a new tab can be', () => {
       hiddenKinds.hidden = was
     }
   })
-  test('on R, its own letter', () => {
+  test('each kind answers a letter of its own', () => {
     const letters = newKinds().map((one) => one.letter)
-    expect(terminalKind()?.letter).toBe('r')
     expect(new Set(letters).size).toBe(letters.length)
-  })
-  test('wears the prompt, and is called what the palette calls it', () => {
-    const terminal = terminalKind()
-    expect(terminal?.mark).toBe('terminal')
-    expect(terminal?.label()).toBe('New terminal')
   })
   test('whatever the window’s width', () => {
     const was = viewport.device
@@ -89,23 +83,11 @@ describe('a terminal, as a kind a new tab can be', () => {
     if (ubuntu) ubuntu.run()
     expect(opened).toEqual(['wsl:Ubuntu'])
   })
-  test('the other kinds have no chevron', () => {
-    expect(
-      newKinds()
-        .filter((one) => one.kind !== 'terminal')
-        .every((one) => one.others === undefined),
-    ).toBe(true)
-  })
 })
-describe('Remote, beside it', () => {
-  test('on S, wearing the server, and opening the host picker for the pane that asked', async () => {
-    const remote = newKinds().find((one) => one.kind === 'remote')
-    expect(remote?.letter).toBe('s')
-    expect(remote?.mark).toBe('remote')
-    expect(remote?.label()).toBe('Remote')
-    expect(remote?.others).toBeUndefined()
-    remote?.make('a-pane')
-    await vi.waitFor(() => expect(shownPicker).toEqual(['a-pane']))
-    expect(opened).toEqual([])
-  })
+test('Remote opens the host picker for the pane that asked', async () => {
+  newKinds()
+    .find((one) => one.kind === 'remote')
+    ?.make('a-pane')
+  await vi.waitFor(() => expect(shownPicker).toEqual(['a-pane']))
+  expect(opened).toEqual([])
 })

@@ -35,131 +35,64 @@ function inPane(paneId: string | undefined, make: () => unknown) {
   if (paneId !== undefined) workspace.focusPane(paneId)
   void make()
 }
-export function newKinds(): NewKindRow[] {
-  return kindsHere().map((kind) => ROWS[kind]())
-}
-export function offeredKinds(): NewKindRow[] {
-  const shown = hiddenKinds.shown
-  return newKinds().filter((one) => shown.includes(one.kind))
-}
-const ROWS: Record<KindName, () => NewKindRow> = {
-  note: () => ({
-    kind: 'note',
-    line: 'notes',
-    label: () => kindLabel('note'),
-    mark: 'note',
-    letter: 'n',
-    make: (paneId) => inPane(paneId, () => workspace.openBlank()),
-  }),
-  canvas: () => ({
-    kind: 'canvas',
-    line: 'notes',
-    label: () => kindLabel('canvas'),
-    mark: 'canvas',
-    letter: 'c',
-    make: (paneId) => inPane(paneId, () => workspace.newCanvas()),
-  }),
-  pages: () => ({
-    kind: 'pages',
-    line: 'notes',
-    label: () => kindLabel('pages'),
-    mark: 'pages',
-    letter: 'p',
-    make: (paneId) => inPane(paneId, () => workspace.newPages()),
-  }),
-  explorer: () => ({
-    kind: 'explorer',
-    line: 'apps',
-    label: () => kindLabel('explorer'),
-    mark: 'folder',
-    letter: 'f',
-    make: (paneId) => {
-      inPane(paneId, () => runCommand('app.explorer'))
-    },
-  }),
-  pass: () => ({
-    kind: 'pass',
-    line: 'apps',
-    label: () => kindLabel('pass'),
-    mark: 'key',
-    letter: 'k',
-    make: (paneId) => {
-      inPane(paneId, () => runCommand('pass.open'))
-    },
-  }),
-  terminal: () => terminalRow(),
-  remote: () => remoteRow(),
-  online: () => onlineRow(),
-  web: () => ({
-    kind: 'web',
-    line: 'browser',
-    label: () => kindLabel('web'),
-    mark: 'web',
-    paintedApart: true,
-    letter: 'w',
-    make: (paneId) =>
-      inPane(paneId, async () => {
-        const home = await webPages().searchHome()
-        if (home) workspace.openPage(home)
-      }),
-  }),
-  private: () => ({
-    kind: 'private',
-    line: 'browser',
-    label: () => kindLabel('private'),
-    mark: 'web',
-    paintedApart: true,
-    letter: 'i',
-    make: (paneId) => inPane(paneId, () => workspace.openWebsite(true)),
-  }),
-}
-export function kindLines(kinds: readonly NewKindRow[]): NewKindRow[][] {
-  return LINES.map((line) => kinds.filter((one) => one.line === line)).filter((line) => line.length > 0)
-}
+const opening =
+  (open: () => unknown): NewKindRow['make'] =>
+  (paneId) =>
+    inPane(paneId, open)
 const ONLINE: IconNode = [
   ['path', { d: 'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z' }],
   ['path', { d: 'm7.5 11.5 2 1.75-2 1.75' }],
   ['path', { d: 'M12 15h3' }],
 ]
-function onlineRow(): NewKindRow {
-  return {
-    kind: 'online',
+const ROWS: Record<KindName, Omit<NewKindRow, 'kind' | 'label'>> = {
+  note: { line: 'notes', mark: 'note', letter: 'n', make: opening(() => workspace.openBlank()) },
+  canvas: { line: 'notes', mark: 'canvas', letter: 'c', make: opening(() => workspace.newCanvas()) },
+  pages: { line: 'notes', mark: 'pages', letter: 'p', make: opening(() => workspace.newPages()) },
+  explorer: { line: 'apps', mark: 'folder', letter: 'f', make: opening(() => runCommand('app.explorer')) },
+  pass: { line: 'apps', mark: 'key', letter: 'k', make: opening(() => runCommand('pass.open')) },
+  terminal: {
     line: 'terminals',
-    label: () => kindLabel('online'),
+    mark: 'terminal',
+    letter: 'r',
+    make: opening(() => making()?.open()),
+    others: async (paneId) => (await making()?.shells((shell) => inPane(paneId, () => making()?.open(shell)))) ?? [],
+    ready: () => void making()?.warm(),
+  },
+  remote: { line: 'terminals', mark: 'remote', letter: 's', make: (paneId) => void making()?.pickHost(paneId) },
+  online: {
+    line: 'terminals',
     mark: 'terminal',
     icon: ONLINE,
     letter: 'o',
-    make: (paneId) => {
-      inPane(paneId, () => making()?.online())
-    },
-  }
+    make: opening(() => making()?.online()),
+  },
+  web: {
+    line: 'browser',
+    mark: 'web',
+    paintedApart: true,
+    letter: 'w',
+    make: opening(async () => {
+      const home = await webPages().searchHome()
+      if (home) workspace.openPage(home)
+    }),
+  },
+  private: {
+    line: 'browser',
+    mark: 'web',
+    paintedApart: true,
+    letter: 'i',
+    make: opening(() => workspace.openWebsite(true)),
+  },
 }
-function remoteRow(): NewKindRow {
-  return {
-    kind: 'remote',
-    line: 'terminals',
-    label: () => kindLabel('remote'),
-    mark: 'remote',
-    letter: 's',
-    make: (paneId) => {
-      void making()?.pickHost(paneId)
-    },
-  }
+export function newKinds(): NewKindRow[] {
+  return kindsHere().map((kind) => ({ kind, label: () => kindLabel(kind), ...ROWS[kind] }))
 }
-function terminalRow(): NewKindRow {
-  return {
-    kind: 'terminal',
-    line: 'terminals',
-    label: () => kindLabel('terminal'),
-    mark: 'terminal',
-    letter: 'r',
-    make: (paneId) => inPane(paneId, () => making()?.open()),
-    others: async (paneId) =>
-      (await making()?.shells((shell) => {
-        inPane(paneId, () => making()?.open(shell))
-      })) ?? [],
-    ready: () => void making()?.warm(),
-  }
+export function offeredKinds(): NewKindRow[] {
+  const shown = hiddenKinds.shown
+  return newKinds().filter((one) => shown.includes(one.kind))
+}
+export function kindLines(kinds: readonly NewKindRow[]): NewKindRow[][] {
+  return LINES.map((line) => kinds.filter((one) => one.line === line)).filter((line) => line.length > 0)
 }
 export function showOthers(one: NewKindRow, card: Element, paneId?: string, before?: () => void): boolean {
   const others = one.others

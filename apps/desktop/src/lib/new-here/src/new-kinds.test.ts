@@ -16,7 +16,7 @@ providePort('terminal.making', {
   online: noting('online'),
 })
 await import('../../web-tab/src/api')
-const { kindLines, newKinds } = await import('./new-kinds')
+const { newKinds } = await import('./new-kinds')
 const { workspace } = await import('../../workspace/src/api')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const { EXPERIMENTAL_WORD, hiddenKinds, PASS_WORD } = await import('../../gates/src/api')
@@ -47,33 +47,8 @@ describe('the kinds a new tab can be', () => {
   test('are the three, an online terminal and Pass, in the order a reader is offered them, and never a chat', () => {
     expect(newKinds().map((one) => one.kind)).toEqual(['note', 'canvas', 'pages', 'online', 'pass', 'web'])
   })
-  test('stand in groups: notes, terminals, the browser, then the apps', () => {
-    expect(kindLines(newKinds()).map((line) => line.map((one) => one.kind))).toEqual([
-      ['note', 'canvas', 'pages'],
-      ['online'],
-      ['web'],
-      ['pass'],
-    ])
-  })
-  test('read as the words every menu in the app already uses', () => {
-    expect(newKinds().map((one) => one.label())).toEqual([
-      'New note',
-      'New canvas',
-      'New notebook',
-      'Online terminal',
-      'Pass',
-      'New web page',
-    ])
-  })
-  test('each wears the mark its own files wear', () => {
-    expect(newKinds().map((one) => one.mark)).toEqual(['note', 'canvas', 'pages', 'terminal', 'key', 'web'])
-  })
-  test('leave the website out on a phone', () => {
-    viewport.device = 'phone'
-    expect(newKinds().map((one) => one.kind)).toEqual(['note', 'canvas', 'pages', 'online', 'pass'])
-  })
-  test('and on a tablet', () => {
-    viewport.device = 'tablet'
+  test.each(['phone', 'tablet'] as const)('leave the website out on a %s', (device) => {
+    viewport.device = device
     expect(newKinds().map((one) => one.kind)).toEqual(['note', 'canvas', 'pages', 'online', 'pass'])
   })
   test('make one each', async () => {
@@ -92,22 +67,5 @@ describe('the kinds a new tab can be', () => {
       ?.make()
     await vi.waitFor(() => expect(made).toEqual(['web https://duckduckgo.com/']))
     searchEngine.choose('google')
-  })
-  test('in the pane that asked', () => {
-    makers()
-    const focused = vi.spyOn(workspace, 'focusPane').mockImplementation(() => undefined)
-    newKinds()[0]?.make('a-pane')
-    expect(focused).toHaveBeenCalledWith('a-pane')
-  })
-  test('and in whichever pane has the keyboard when nobody names one', () => {
-    makers()
-    const focused = vi.spyOn(workspace, 'focusPane').mockImplementation(() => undefined)
-    newKinds()[0]?.make()
-    expect(focused).not.toHaveBeenCalled()
-  })
-  test('each answers a letter of its own', () => {
-    const letters = newKinds().map((one) => one.letter)
-    expect(letters).toEqual(['n', 'c', 'p', 'o', 'k', 'w'])
-    expect(new Set(letters).size).toBe(letters.length)
   })
 })

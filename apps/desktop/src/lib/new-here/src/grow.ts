@@ -10,23 +10,11 @@ export interface Piece {
   accent: string
   ground: string
 }
-export interface Growing {
-  arrived: Promise<boolean>
-  grown: Promise<void>
-}
 const PATIENCE = 1500
 const GROWING: Feel = { response: 0.62, damping: 0.94 }
 const SVG = 'http://www.w3.org/2000/svg'
 const EDGE_GONE = 0.85
 const GHOST_GONE = 0.7
-
-function promised<Value>() {
-  let settle: (value: Value) => void = () => undefined
-  const promise = new Promise<Value>((done) => {
-    settle = done
-  })
-  return { promise, settle: (value: Value) => settle(value) }
-}
 function boundsOf(points: readonly Point[]) {
   let left = Infinity
   let top = Infinity
@@ -68,7 +56,6 @@ function edgeOver(accent: string) {
 function ghostOf(here: HTMLElement, piece: Piece, pane: HTMLElement): HTMLElement {
   const ghost = here.cloneNode(true) as HTMLElement
   ghost.querySelector(`[data-slot="${piece.slot}"] [data-index="${piece.index}"]`)?.remove()
-  ghost.querySelector('.trail')?.remove()
   ghost.removeAttribute('data-new-here')
   ghost.setAttribute('inert', '')
   ghost.setAttribute('aria-hidden', 'true')
@@ -86,7 +73,7 @@ function ghostOf(here: HTMLElement, piece: Piece, pane: HTMLElement): HTMLElemen
   return ghost
 }
 
-export function growInto(card: HTMLElement, here: HTMLElement, piece: Piece): Growing {
+export function growInto(card: HTMLElement, here: HTMLElement, piece: Piece): Promise<boolean> {
   const target = frameOutline(piece.quarter, piece.each)
   const pane = card.parentElement ?? card
   const ghost = ghostOf(here, piece, pane)
@@ -98,22 +85,20 @@ export function growInto(card: HTMLElement, here: HTMLElement, piece: Piece): Gr
     willChange: card.style.willChange,
     background: card.style.background,
   }
-  const arriving = promised<boolean>()
-  const growing = promised<undefined>()
-  const arrive = arriving.settle
-  const finish = () => growing.settle(undefined)
-  const waiting = setTimeout(() => {
-    watching.disconnect()
-    arrive(false)
-    finish()
-  }, PATIENCE)
-  const watching = new MutationObserver(() => {
-    if (here.isConnected) return
-    watching.disconnect()
-    clearTimeout(waiting)
-    start()
+  const arrived = new Promise<boolean>((arrive) => {
+    const waiting = setTimeout(() => {
+      watching.disconnect()
+      arrive(false)
+    }, PATIENCE)
+    const watching = new MutationObserver(() => {
+      if (here.isConnected) return
+      watching.disconnect()
+      clearTimeout(waiting)
+      start()
+      arrive(true)
+    })
+    watching.observe(card, { childList: true, subtree: true })
   })
-  watching.observe(card, { childList: true, subtree: true })
 
   function start() {
     const box = card.getBoundingClientRect()
@@ -142,14 +127,12 @@ export function growInto(card: HTMLElement, here: HTMLElement, piece: Piece): Gr
       Object.assign(card.style, kept)
       layer.remove()
       ghost.remove()
-      finish()
     }
     pane.insertBefore(ghost, card)
     card.style.background = piece.ground
     card.style.pointerEvents = 'none'
     card.style.willChange = 'transform, clip-path'
     draw(0)
-    arrive(true)
     let last = performance.now()
     const frame = (now: number) => {
       if (!card.isConnected) {
@@ -164,5 +147,5 @@ export function growInto(card: HTMLElement, here: HTMLElement, piece: Piece): Gr
     }
     requestAnimationFrame(frame)
   }
-  return { arrived: arriving.promise, grown: growing.promise }
+  return arrived
 }

@@ -83,7 +83,7 @@
     }
     choosing()
     one.make(paneId)
-    const gone = growing ? await growing.arrived : await leftBehind()
+    const gone = growing ? await growing : await leftBehind()
     if (gone || !element?.isConnected) return
     dial.aim = RESTING
     launching = false
