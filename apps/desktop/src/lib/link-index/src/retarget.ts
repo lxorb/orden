@@ -15,7 +15,6 @@ import { type Placed, retargetLinks } from './link-rewrite'
 import {
   BREATHE_EVERY,
   comparable,
-  grouped,
   hearing,
   namesOf,
   nothing,
@@ -23,6 +22,7 @@ import {
   type Retargeting,
   stillReaches,
 } from './links.svelte'
+import { grouped } from './named'
 import { services } from './services'
 import { carried } from './told'
 

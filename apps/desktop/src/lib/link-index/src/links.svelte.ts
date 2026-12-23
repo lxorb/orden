@@ -59,6 +59,7 @@ import { parseQuery } from '@orden/scan/search/query'
 import { type ScannedNote, scanNote, scanShortcut, type SpaceLinks } from '@orden/scan/note'
 import { elsewhere } from './marks-elsewhere.svelte'
 import { type OpenNote, type SyncFileOp, unawaited, workspaceNotes } from '@orden/contracts'
+import { filesByName, grouped } from './named'
 import { services } from './services'
 import { carried, type Change, found, gone, ledAway, moved, Told } from './told'
 import { pressQueryRow, queryRowsHtml } from './query-door'
@@ -188,34 +189,7 @@ const scanLinks = (root: string): Promise<SpaceLinks | null> =>
     () => null,
   )
 export const BREATHE_EVERY = 500
-interface FilesNamed {
-  whole: ReadonlyMap<string, readonly string[]>
-  last: ReadonlyMap<string, readonly string[]>
-  keyed: ReadonlyMap<string, readonly string[]>
-}
-const byFiles = new WeakMap<readonly string[], FilesNamed>()
-export function grouped<Item>(items: readonly Item[], keysOf: (item: Item) => Iterable<string>): Map<string, Item[]> {
-  const groups = new Map<string, Item[]>()
-  for (const item of items) {
-    for (const key of keysOf(item)) {
-      const held = groups.get(key)
-      if (held) held.push(item)
-      else groups.set(key, [item])
-    }
-  }
-  return groups
-}
-function filesByName(files: readonly string[]): FilesNamed {
-  const known = byFiles.get(files)
-  if (known) return known
-  const named = {
-    whole: grouped(files, (path) => [foldName(path)]),
-    last: grouped(files, (path) => [foldName(nameOf(path))]),
-    keyed: grouped(files, (path) => [pathKeyAs(path, true)]),
-  }
-  byFiles.set(files, named)
-  return named
-}
+const filled = (said: string | null | undefined): string | null => (said === '' ? null : (said ?? null))
 function fileNamed(
   all: readonly string[],
   source: string | null,
@@ -395,17 +369,17 @@ class Links {
     return this.noteAt(path)?.bare === true
   }
   iconOf(path: string): string | null {
-    return this.noteAt(path)?.icon || null
+    return filled(this.noteAt(path)?.icon)
   }
   coverOf(path: string): string | null {
-    return this.noteAt(path)?.cover || null
+    return filled(this.noteAt(path)?.cover)
   }
   tintOf(path: string): string | null {
     const note = this.noteAt(path)
-    return (note?.icon && note.iconColor) || null
+    return note?.icon ? filled(note.iconColor) : null
   }
   urlOf(path: string): string | null {
-    return this.noteAt(path)?.url || null
+    return filled(this.noteAt(path)?.url)
   }
   faviconOf(path: string): string | null {
     return this.noteAt(path)?.favicon ?? null
@@ -415,7 +389,7 @@ class Links {
   }
   readonly websitesHere = $derived.by(
     (): ReadonlyMap<string, { address: string | null; favicon: string | null }> =>
-      new Map(this.notes.filter((one) => one.favicon || one.address).map((one) => [one.path, one])),
+      new Map(this.notes.filter((one) => [one.favicon, one.address].some(Boolean)).map((one) => [one.path, one])),
   )
   readonly websiteNotes = $derived.by(() => this.notes.some((one) => !!one.url))
   clear() {
