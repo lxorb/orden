@@ -3,7 +3,7 @@ import type { Draft, Session } from '../../session/src/api'
 import { memoryStorage } from '../../../../test/disk'
 
 vi.stubGlobal('localStorage', memoryStorage())
-const { firstScreen, frontOf, KEY, keptOf } = await import('./first-screen.svelte')
+const { firstScreen, frontOf, KEY } = await import('./first-screen.svelte')
 const { wordsHash } = await import('../../platform/src/api')
 const PATH = 'C:\\Orden\\Work\\Plan.md'
 const WORDS = '# Plan\n\nWhat we are doing.\n'
@@ -98,14 +98,6 @@ describe('the note in front of the sitting', () => {
     expect(frontOf(old)?.path).toBe(PATH)
   })
 })
-describe('what is kept', () => {
-  test('reads back as it was written, and not when anything is missing', () => {
-    expect(keptOf(JSON.parse(JSON.stringify(KEPT)))).toEqual(KEPT)
-    expect(keptOf({ ...KEPT, levels: KEPT.levels.slice(1) })).toBeNull()
-    expect(keptOf({ ...KEPT, box: null })).toBeNull()
-    expect(keptOf('a string')).toBeNull()
-  })
-})
 describe('the first frame', () => {
   const words = (text: string | null) => () => Promise.resolve(text)
   test('draws what was kept of the note in front, where its words are those words', async () => {
@@ -132,9 +124,11 @@ describe('the first frame', () => {
     expect(firstScreen.showing).not.toBeNull()
   })
   test('draws nothing kept by another build, or of another note', async () => {
-    localStorage.setItem(KEY, JSON.stringify({ ...KEPT, build: 'an older one' }))
-    await firstScreen.arm(lone(draft()), words(WORDS))
-    expect(firstScreen.showing).toBeNull()
+    for (const kept of [{ ...KEPT, build: 'an older one' }, null, 'a string']) {
+      localStorage.setItem(KEY, JSON.stringify(kept))
+      await firstScreen.arm(lone(draft()), words(WORDS))
+      expect(firstScreen.showing).toBeNull()
+    }
     localStorage.setItem(KEY, JSON.stringify(KEPT))
     await firstScreen.arm(lone(draft({ path: 'C:\\Orden\\Work\\Other.md' })), words(WORDS))
     expect(firstScreen.showing).toBeNull()
