@@ -88,22 +88,20 @@ export function columnEntries(ask: ColumnAsk): MenuEntry[] {
     ...(option || unlisted ? [{ label: 'Rename', icon: Pencil, run: ask.rename }] : []),
     ...(option
       ? [
-          grouped(event, 'Colour', Palette, () =>
-            Promise.resolve([
-              {
-                label: 'None',
-                icon: CircleOff,
-                checked: option.tone === undefined,
-                run: () => toneOption(kit, property, name, undefined),
-              },
-              ...TONES.map((one) => ({
-                label: one.label(),
-                dot: toneColour(one.tone) ?? 'currentColor',
-                checked: option.tone === one.tone,
-                run: () => toneOption(kit, property, name, one.tone),
-              })),
-            ]),
-          ),
+          grouped(event, 'Colour', Palette, () => [
+            {
+              label: 'None',
+              icon: CircleOff,
+              checked: option.tone === undefined,
+              run: () => toneOption(kit, property, name, undefined),
+            },
+            ...TONES.map((one) => ({
+              label: one.label(),
+              dot: toneColour(one.tone) ?? 'currentColor',
+              checked: option.tone === one.tone,
+              run: () => toneOption(kit, property, name, one.tone),
+            })),
+          ]),
         ]
       : []),
     ...(unlisted && valued
@@ -112,13 +110,11 @@ export function columnEntries(ask: ColumnAsk): MenuEntry[] {
           ...(options.length
             ? [
                 grouped(event, 'Merge into', Merge, () =>
-                  Promise.resolve(
-                    options.map((one) => ({
-                      label: one.value,
-                      icon: Tag,
-                      run: () => mergeInto(kit, property, name, one.value),
-                    })),
-                  ),
+                  options.map((one) => ({
+                    label: one.value,
+                    icon: Tag,
+                    run: () => mergeInto(kit, property, name, one.value),
+                  })),
                 ),
               ]
             : []),
@@ -164,21 +160,19 @@ export function cardEntries(ask: CardAsk): MenuEntry[] {
   const { kit, event, row, targets } = ask
   const path = notePath(row)
   return [
-    { label: 'Open', icon: SquareArrowOutUpRight, run: () => kit.choose(row) },
-    { label: 'Open in new tab', icon: AppWindow, run: () => kit.open(row, 'tab') },
+    { label: 'Open', icon: SquareArrowOutUpRight, run: () => kit.open(row) },
+    { label: 'Open in new tab', icon: AppWindow, run: () => kit.open(row, true) },
     DIVIDER,
     ...(targets.length
       ? [
           grouped(event, 'Move to', FolderInput, () =>
-            Promise.resolve(
-              targets.map((one) => ({
-                label: one.name,
-                icon: Kanban,
-                checked: one.here,
-                disabled: one.here,
-                run: () => ask.move(one.key),
-              })),
-            ),
+            targets.map((one) => ({
+              label: one.name,
+              icon: Kanban,
+              checked: one.here,
+              disabled: one.here,
+              run: () => ask.move(one.key),
+            })),
           ),
         ]
       : []),

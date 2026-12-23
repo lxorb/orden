@@ -2,12 +2,12 @@
   import { type ColourRule, colourExpression, colourRules } from '@orden/bases'
   import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
-  import { displayName, holdsOf, knownProperties } from './columns'
+  import { holdsOf, knownProperties } from './columns'
   import { edited, setViewOrden } from './edit'
   import { expressionOf, OPERATOR_CHOICES, OPERATORS, rowOf, takesValue, withProperty } from './filter-rows'
   import type { Kit } from './kit'
   import ToneDot from './ToneDot.svelte'
-  import { propertyName } from './words'
+  import { propertyChoices } from './words'
 
   const { kit }: { kit: Kit } = $props()
   const live = $derived(kit.live)
@@ -56,10 +56,7 @@
         <Select
           label="Property"
           value={shown.property}
-          options={(properties.includes(shown.property) ? properties : [shown.property, ...properties]).map((one) => ({
-            value: one,
-            label: propertyName(one, live.base ? displayName(live.base, one) : undefined),
-          }))}
+          options={propertyChoices(live.base, properties, shown.property)}
           onchange={(property: string) =>
             change(at, { ...rule, when: expressionOf(withProperty(shown, property), holds) })}
         />

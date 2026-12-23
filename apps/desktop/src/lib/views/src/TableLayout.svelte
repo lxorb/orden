@@ -6,7 +6,7 @@
   import Cell from './Cell.svelte'
   import { valueText } from './chips'
   import { columnMenu } from './column-menu'
-  import { displayName, editorOf, typedIn } from './columns'
+  import { editorOf, typedIn } from './columns'
   import { draggable } from './drag.svelte'
   import { placed, setColumns, setColumnSize, setSort } from './edit'
   import { plain } from './inline'
@@ -120,7 +120,7 @@
     const base = live.base
     if (!base) return
     menu.show(event, columnMenu(kit, column, columns, event), {
-      title: propertyName(column, displayName(base, column)),
+      title: propertyName(column, base),
     })
   }
   function resize(event: PointerEvent, column: string) {
@@ -243,7 +243,7 @@
         oncontextmenu={(event) => headMenu(event, column)}
       >
         <button type="button" class="name" disabled={!kit.writable} onclick={() => sortBy(column)}>
-          {propertyName(column, live.base ? displayName(live.base, column) : undefined)}
+          {propertyName(column, live.base)}
           {#if sort}<span class="arrow" aria-hidden="true">{sort.direction === 'ASC' ? '↑' : '↓'}</span>{/if}
         </button>
         <!-- svelte-ignore a11y_no_static_element_interactions -->

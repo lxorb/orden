@@ -4,7 +4,6 @@
   import { notePicture } from '../../link-index/src/api'
   import { notePath } from './act'
   import { valueText } from './chips'
-  import { displayName } from './columns'
   import { draggable, droppable } from './drag.svelte'
   import type { Kit } from './kit'
   import { rowKey } from './list-items'
@@ -67,9 +66,9 @@
           role="button"
           tabindex="0"
           use:draggable={{ row, label: title, from: { property, key: group.key } }}
-          onclick={(event) => kit.open(row, linkModifier(event) ? 'tab' : 'aside')}
+          onclick={(event) => kit.open(row, linkModifier(event))}
           onkeydown={(event) => {
-            if (event.key === 'Enter') kit.open(row, 'aside')
+            if (event.key === 'Enter') kit.open(row)
           }}
         >
           {#if image !== null}
@@ -88,7 +87,7 @@
             {@const value = live.base ? valueText(cellValue(live.base, one, row, live.context), live.today) : ''}
             {#if value}
               <div class="prop">
-                <span class="key">{propertyName(one, live.base ? displayName(live.base, one) : undefined)}</span>
+                <span class="key">{propertyName(one, live.base)}</span>
                 <span class="said">{value}</span>
               </div>
             {/if}

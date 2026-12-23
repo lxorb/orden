@@ -5,7 +5,7 @@
   import { workspace } from '../../workspace/src/api'
   import { addNote } from './add'
   import { columnMenu } from './column-menu'
-  import { bare, displayName, editorOf, isNoteProperty, optionsAt, valueAt } from './columns'
+  import { bare, editorOf, isNoteProperty, optionsAt, valueAt } from './columns'
   import type { Kit } from './kit'
   import { propertyName } from './words'
 
@@ -64,7 +64,7 @@
     if (!base) return
     event.preventDefault()
     menu.show(event, columnMenu(kit, field, live.columns, event), {
-      title: propertyName(field, displayName(base, field)),
+      title: propertyName(field, base),
     })
   }
 </script>
@@ -84,16 +84,13 @@
     {@const choices = base ? optionsAt(base, field).map((one) => one.value) : []}
     <div class="field" class:missing={missing.includes(field)}>
       <span class="name" role="presentation" oncontextmenu={(event) => fieldMenu(event, field)}>
-        {propertyName(field, base ? displayName(base, field) : undefined)}{#if required.has(key)}<span
-            class="needed"
-            aria-hidden="true">*</span
-          >{/if}
+        {propertyName(field, base)}{#if required.has(key)}<span class="needed" aria-hidden="true">*</span>{/if}
       </span>
       {#if kind === 'checkbox'}
         <input
           type="checkbox"
           class="orden-checkbox"
-          aria-label={propertyName(field, base ? displayName(base, field) : undefined)}
+          aria-label={propertyName(field, base)}
           checked={values[field] === true}
           onchange={(event) => (values = { ...values, [field]: event.currentTarget.checked })}
         />
@@ -106,7 +103,7 @@
         />
       {:else if kind === 'date'}
         <DateField
-          label={propertyName(field, base ? displayName(base, field) : undefined)}
+          label={propertyName(field, base)}
           placeholder=""
           value={typeof values[field] === 'string' ? values[field] : ''}
           onchange={(next: string) => (values = { ...values, [field]: next })}
@@ -114,7 +111,7 @@
       {:else}
         <input
           class="orden-field"
-          aria-label={propertyName(field, base ? displayName(base, field) : undefined)}
+          aria-label={propertyName(field, base)}
           type={kind === 'number' ? 'number' : 'text'}
           value={typeof values[field] === 'string' ? values[field] : ''}
           oninput={(event) => (values = { ...values, [field]: event.currentTarget.value })}

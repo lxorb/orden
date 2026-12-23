@@ -117,7 +117,7 @@
       const held = carrying
       done()
       if (!moved) {
-        if (part === 'move' && !(thumb && held)) kit.choose(bar.row, linkModifier(next))
+        if (part === 'move' && !(thumb && held)) kit.open(bar.row, linkModifier(next))
         return
       }
       const change = Object.entries(dragged(bar, part, days(next.clientX)))
@@ -150,7 +150,7 @@
     <div class="names">
       <div class="corner"></div>
       {#each bars as bar (rowKey(bar.row))}
-        <button type="button" class="name" onclick={(event) => kit.choose(bar.row, linkModifier(event))}>
+        <button type="button" class="name" onclick={(event) => kit.open(bar.row, linkModifier(event))}>
           {bar.row.task ? plain(bar.row.task.text) : bar.row.file.basename}
         </button>
       {/each}

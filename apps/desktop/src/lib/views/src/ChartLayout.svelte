@@ -4,11 +4,11 @@
   import { Select } from '../../ui-controls/src/api'
   import { CHART_KINDS, donutPaths, heights, linePath, MEASURES, seriesOf, settingsOf, totalOf } from './chart'
   import { toneColour } from './chips'
-  import { displayName, knownProperties, optionAt } from './columns'
+  import { knownProperties, optionAt } from './columns'
   import { setOrdenOption } from './edit'
   import type { Kit } from './kit'
   import { dayWords } from '@orden/editor/task-days'
-  import { chartName, groupLabel, measureName, noteNames, propertyName } from './words'
+  import { chartName, groupLabel, measureName, noteNames, propertyChoices } from './words'
 
   const { kit }: { kit: Kit } = $props()
   const live = $derived(kit.live)
@@ -73,10 +73,7 @@
         <Select
           label="Property"
           value={settings.of ?? ''}
-          options={numeric.map((one) => ({
-            value: one,
-            label: propertyName(one, live.base ? displayName(live.base, one) : undefined),
-          }))}
+          options={propertyChoices(live.base, numeric)}
           onchange={(value: string) => set('of', value)}
         />
       </span>

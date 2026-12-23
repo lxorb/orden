@@ -19,8 +19,7 @@ export interface Kit {
   file: string | null
   readonly home: string | null
   compact: boolean
-  open(row: Row, how?: 'aside' | 'tab'): void
-  choose(row: Row, tab?: boolean): void
+  open(row: Row, tab?: boolean): void
   writes(row: Row): boolean
   readonly writable: boolean
   readonly adds: boolean
@@ -70,20 +69,17 @@ export function kitFor(live: LiveView, spec: ViewSpec, file: string | null, comp
       const to = kit.home ?? workspace.activeSpace?.root
       return to === undefined || canWriteAt(to)
     },
-    open(row, how = 'aside') {
+    open(row, tab = false) {
       const path = notePath(row)
       const line = row.anchor?.line ?? 0
       const away = compact ? rootedAt(workspace.spaces, row.root) : undefined
       const there = away && away.id !== workspace.activeSpaceId ? workspace.selectSpace(away.id) : Promise.resolve()
       const opening = there.then(() =>
-        how === 'aside' ? import('./peek').then((one) => one.peek(path, walkOf(live))) : workspace.open(path),
+        tab ? workspace.open(path) : import('./peek').then((one) => one.peek(path, walkOf(live))),
       )
       void opening.then(() => {
         workspace.goto = { path, line }
       })
-    },
-    choose(row, tab = false) {
-      kit.open(row, tab ? 'tab' : 'aside')
     },
     write(row, change) {
       if (writes(row)) void writeRow(row, change)

@@ -62,7 +62,7 @@
       const modded = event.ctrlKey || event.metaKey
       event.preventDefault()
       event.stopPropagation()
-      kit.choose(row, modded)
+      kit.open(row, modded)
     } else if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
       event.preventDefault()
       event.stopPropagation()
@@ -104,7 +104,7 @@
     tabindex={focused ? 0 : -1}
     aria-label={title}
     use:draggable={{ row, label: title, disabled: !carry, from }}
-    onclick={(event) => kit.choose(row, linkModifier(event))}
+    onclick={(event) => kit.open(row, linkModifier(event))}
     onkeydown={keydown}
     oncontextmenu={(event) => onmenu(event, row)}
     {onfocus}

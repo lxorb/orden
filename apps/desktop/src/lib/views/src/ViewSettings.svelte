@@ -4,7 +4,7 @@
   import ArrangeBuilder from './ArrangeBuilder.svelte'
   import { CARD_SIZES, sizeOf } from './board'
   import { reorderDrag } from './reorder-drag'
-  import { displayName, knownProperties } from './columns'
+  import { knownProperties } from './columns'
   import { hideColumn, placed, setColumns, setViewOrden, showColumn } from './edit'
   import type { Kit } from './kit'
   import { layoutsFor, pickLayout } from './layout'
@@ -136,7 +136,7 @@
           use:reorderDrag={{ id: on ? one : '', among: 'shown', touch: true, place }}>⠿</span
         >
         <div class="orden-setting pressable" role="switch" tabindex="0" {...toggle(on, () => shows(one, !on))}>
-          <span class="name">{propertyName(one, live.base ? displayName(live.base, one) : undefined)}</span>
+          <span class="name">{propertyName(one, live.base)}</span>
           <span class="orden-switch" class:on aria-hidden="true"></span>
         </div>
       </div>

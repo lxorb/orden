@@ -1,6 +1,6 @@
 import type { Group, Row } from '@orden/bases'
 import { describe, expect, it } from 'vitest'
-import { indexWithout, nextCard, nextLaned, orderAfter, type Pending, withPending } from './board'
+import { indexWithout, nextCard, orderAfter, type Pending, withPending } from './board'
 import { mergedOrder } from './edit'
 import { noteRow } from './fixture'
 import { rowKey } from './list-items'
@@ -80,44 +80,23 @@ describe('withPending', () => {
     expect(names(out[1]?.rows ?? [])).toEqual(['C', 'A'])
   })
 })
-describe('nextCard and nextLaned', () => {
-  it('walks a column and across to the same height', () => {
-    expect(nextCard([3, 1], { column: 0, index: 2 }, 'ArrowRight')).toEqual({
-      column: 1,
-      index: 0,
-    })
-    expect(nextCard([3, 0], { column: 0, index: 2 }, 'ArrowRight')).toEqual({
-      column: 1,
-      index: 0,
-    })
-    expect(nextCard([3], { column: 0, index: 2 }, 'ArrowDown')).toBeNull()
-  })
-  it('goes on to the next lane with cards in the column', () => {
-    const counts = [
-      [2, 1],
-      [0, 3],
-      [1, 0],
-    ]
-    expect(nextLaned(counts, { lane: 0, column: 0, index: 1 }, 'ArrowDown')).toEqual({
-      lane: 2,
-      column: 0,
-      index: 0,
-    })
-    expect(nextLaned(counts, { lane: 2, column: 0, index: 0 }, 'ArrowUp')).toEqual({
-      lane: 0,
-      column: 0,
-      index: 1,
-    })
-    expect(nextLaned(counts, { lane: 2, column: 0, index: 0 }, 'ArrowDown')).toBeNull()
-    expect(nextLaned(counts, { lane: 0, column: 1, index: 0 }, 'ArrowLeft')).toEqual({
-      lane: 0,
-      column: 0,
-      index: 0,
-    })
-    expect(nextLaned(counts, { lane: 1, column: 1, index: 2 }, 'ArrowLeft')).toEqual({
-      lane: 1,
-      column: 0,
-      index: 0,
-    })
+describe('nextCard', () => {
+  const counts = [
+    [2, 1],
+    [0, 3],
+    [1, 0],
+  ]
+  it.each([
+    ['ArrowRight', [0, 0, 1], [0, 1, 0]],
+    ['ArrowRight', [2, 0, 0], [2, 1, 0]],
+    ['ArrowRight', [0, 1, 0], null],
+    ['ArrowDown', [0, 0, 1], [2, 0, 0]],
+    ['ArrowDown', [2, 0, 0], null],
+    ['ArrowUp', [2, 0, 0], [0, 0, 1]],
+    ['ArrowLeft', [1, 1, 2], [1, 0, 0]],
+    ['End', [1, 1, 0], [1, 1, 2]],
+  ] as const)('%s from %j', (key, [lane, column, index], to) => {
+    const there = to && { lane: to[0], column: to[1], index: to[2] }
+    expect(nextCard(counts, { lane, column, index }, key)).toEqual(there)
   })
 })

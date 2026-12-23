@@ -112,35 +112,25 @@ export function withPending(groups: readonly Group[], pending: readonly Pending[
   })
 }
 type BoardKey = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Home' | 'End'
-export function nextCard(
-  counts: readonly number[],
-  at: { column: number; index: number },
-  key: BoardKey,
-): { column: number; index: number } | null {
-  const count = counts[at.column] ?? 0
-  if (key === 'ArrowUp') return at.index > 0 ? { ...at, index: at.index - 1 } : null
-  if (key === 'ArrowDown') return at.index < count - 1 ? { ...at, index: at.index + 1 } : null
-  if (key === 'Home') return count ? { ...at, index: 0 } : null
-  if (key === 'End') return count ? { ...at, index: count - 1 } : null
-  const step = key === 'ArrowLeft' ? -1 : 1
-  const column = at.column + step
-  if (column < 0 || column >= counts.length) return null
-  const there = counts[column] ?? 0
-  return { column, index: Math.min(at.index, Math.max(0, there - 1)) }
+interface CardPlace {
+  lane: number
+  column: number
+  index: number
 }
-export function nextLaned(
-  counts: readonly (readonly number[])[],
-  at: { lane: number; column: number; index: number },
-  key: BoardKey,
-): { lane: number; column: number; index: number } | null {
-  const step = nextCard(counts[at.lane] ?? [], at, key)
-  if (step) return { ...step, lane: at.lane }
-  if (key !== 'ArrowUp' && key !== 'ArrowDown') return null
-  const by = key === 'ArrowUp' ? -1 : 1
-  for (let lane = at.lane + by; lane >= 0 && lane < counts.length; lane += by) {
-    const count = counts[lane]?.[at.column] ?? 0
-    if (count) return { lane, column: at.column, index: by < 0 ? count - 1 : 0 }
+export function nextCard(counts: readonly (readonly number[])[], at: CardPlace, key: BoardKey): CardPlace | null {
+  const cards = (lane: number, column = at.column) => counts[lane]?.[column] ?? 0
+  const last = cards(at.lane) - 1
+  if (key === 'Home' || key === 'End') return last < 0 ? null : { ...at, index: key === 'Home' ? 0 : last }
+  const step = key === 'ArrowUp' || key === 'ArrowLeft' ? -1 : 1
+  if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    const column = at.column + step
+    if (counts[at.lane]?.[column] === undefined) return null
+    return { ...at, column, index: Math.min(at.index, Math.max(0, cards(at.lane, column) - 1)) }
   }
+  const index = at.index + step
+  if (index >= 0 && index <= last) return { ...at, index }
+  for (let lane = at.lane + step; lane >= 0 && lane < counts.length; lane += step)
+    if (cards(lane)) return { ...at, lane, index: step < 0 ? cards(lane) - 1 : 0 }
   return null
 }
 export function orderAfter(ids: readonly string[], id: string, index: number): string[] {

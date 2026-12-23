@@ -26,7 +26,7 @@
     droppableBy,
     indexWithout,
     isDoneGroup,
-    nextLaned,
+    nextCard,
     noteKey,
     orderAfter,
     type Pending,
@@ -39,7 +39,7 @@
   import { cardEntries, columnEntries, renameOption } from './board-menus'
   import { toneColour, valueText } from './chips'
   import { EDITOR_ICONS } from './column-menu'
-  import { displayName, type Editor, editorOf, isWhen, keyWritten, optionAt, optionsAt } from './columns'
+  import { type Editor, editorOf, isWhen, keyWritten, optionAt, optionsAt } from './columns'
   import { dragging, droppable, placeAmong, type Point, type Taken, takenBy } from './drag.svelte'
   import { dropInto, inOne } from './drop'
   import {
@@ -115,9 +115,7 @@
     cardLines(sizeOf(view?.orden.cardSize, notes), notes ? shown.length : 0, !notes || anyChecklist),
   )
   const height = $derived(cardHeight(lines, viewport.touch))
-  const nothing = $derived(
-    property ? `No ${propertyName(property, base ? displayName(base, property) : undefined)}` : 'None',
-  )
+  const nothing = $derived(property ? `No ${propertyName(property, base)}` : 'None')
   function columnName(group: Group): string {
     if (!isWhen(property) && (group.key === null || group.key === '')) return nothing
     return groupLabel(property, group.key, live.today, noteCounts)
@@ -171,7 +169,7 @@
     const summaries = view?.summaries ?? {}
     const offered = shown.flatMap((one): MenuEntry[] => {
       const kind = editorOf(base, one, live.rows)
-      const label = propertyName(one, displayName(base, one))
+      const label = propertyName(one, base)
       return (SUMMARIES[kind] ?? []).map((summary) => ({
         label: `${label}: ${summaryName(summary)}`,
         icon: EDITOR_ICONS[kind],
@@ -454,7 +452,7 @@
     if (arrow && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
       event.preventDefault()
       const counts = walked.map((one) => shownGroups.map((each) => rowsOf(each, one).length))
-      const next = nextLaned(counts, { lane, column, index }, arrow)
+      const next = nextCard(counts, { lane, column, index }, arrow)
       if (next) void focusAt(next.column, next.lane, next.index)
       return
     }

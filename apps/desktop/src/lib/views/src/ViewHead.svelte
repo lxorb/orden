@@ -51,7 +51,6 @@
   import { copiesToBase, copyToBase } from './save'
   import NameField from './NameField.svelte'
   import { copyText } from '../../ui-controls/src/api'
-  import { displayName } from './columns'
   import ViewSettings from './ViewSettings.svelte'
   import { type Layout, layoutName, layoutOf, propertyName } from './words'
 
@@ -190,14 +189,12 @@
       ...(layout === 'table'
         ? [
             grouped(event, 'Row height', UnfoldVertical, () =>
-              Promise.resolve(
-                HEIGHTS.map((one) => ({
-                  label: one.label,
-                  icon: one.icon,
-                  checked: (view?.orden.lines ?? 1) === one.lines,
-                  run: () => kit.change(setViewOrden, { lines: one.lines === 1 ? undefined : one.lines }),
-                })),
-              ),
+              HEIGHTS.map((one) => ({
+                label: one.label,
+                icon: one.icon,
+                checked: (view?.orden.lines ?? 1) === one.lines,
+                run: () => kit.change(setViewOrden, { lines: one.lines === 1 ? undefined : one.lines }),
+              })),
             ),
           ]
         : []),
@@ -296,11 +293,7 @@
       { title: one?.name.trim() ? one.name : title },
     )
   }
-  const sortWords = $derived(
-    (view?.sort ?? [])
-      .map((one) => propertyName(one.property, base ? displayName(base, one.property) : undefined))
-      .join(', '),
-  )
+  const sortWords = $derived((view?.sort ?? []).map((one) => propertyName(one.property, base)).join(', '))
   const active = $derived({
     filter: view?.filters !== undefined,
     sort: (view?.sort.length ?? 0) > 0,

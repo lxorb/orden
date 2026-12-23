@@ -53,7 +53,7 @@ function taskRow(text: string, words: string): Row {
 }
 async function pick(label: string, row: Row) {
   const entries = cardEntries({
-    kit: { choose: () => undefined, open: () => undefined } as never,
+    kit: { open: () => undefined } as never,
     event: {} as MouseEvent,
     row,
     targets: [],

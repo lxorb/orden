@@ -1,6 +1,6 @@
-import { groupName, held, placeOfKey, type Value } from '@orden/bases'
+import { type Base, groupName, held, placeOfKey, type Value } from '@orden/bases'
 import { shownName } from '../../platform/src/api'
-import { bare, isWhen } from './columns'
+import { bare, displayName, isWhen } from './columns'
 import { dayWords } from '@orden/editor/task-days'
 import type { ChartKind, Measure } from './chart'
 import { dayIn } from './values'
@@ -54,10 +54,16 @@ const FIELD_NAMES: Record<string, string> = {
   'task.recurrence': 'Repeat',
   'task.completed': 'Done',
 }
-export function propertyName(property: string, displayName?: string): string {
-  if (displayName) return displayName
+export function propertyName(property: string, base: Base | null = null): string {
+  const given = base && displayName(base, property)
+  if (given) return given
   return held(FIELD_NAMES, property) ?? bare(property).replace(/^(formula|button)\./, '')
 }
+export const propertyChoices = (base: Base | null, properties: readonly string[], now?: string) =>
+  (!now || properties.includes(now) ? properties : [now, ...properties]).map((value) => ({
+    value,
+    label: propertyName(value, base),
+  }))
 const priorityName = (priority: number): string => `p${priority}`
 export type NoteNames = ReadonlyMap<string, number>
 const nameOf = (path: string) => shownName(path.split('/').pop() ?? path)

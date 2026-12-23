@@ -52,7 +52,6 @@ import { asOneUndo, writeEach } from './act'
 import {
   bare,
   columnsOf,
-  displayName,
   type Editor,
   editorOf,
   formatOf,
@@ -98,49 +97,20 @@ function columnIcon(base: Base, column: string, rows: readonly Row[]): IconNode 
   if (base.orden.id?.property === bare(column)) return IdCard
   return EDITOR_ICONS[editorOf(base, column, rows)]
 }
-function formatIcon(format: string): IconNode {
-  if (format.startsWith('currency:')) return Coins
-  switch (format) {
-    case 'number':
-      return Hash
-    case 'percent':
-      return Percent
-    case 'progress':
-      return Gauge
-    case 'url':
-      return Globe
-    case 'email':
-      return Mail
-    default:
-      return Phone
-  }
+const FORMAT_LOOKS: Record<string, { label: string; icon: IconNode }> = {
+  number: { label: 'Number with separators', icon: Hash },
+  percent: { label: 'Percent', icon: Percent },
+  progress: { label: 'Progress', icon: Gauge },
+  url: { label: 'Web address', icon: Globe },
+  email: { label: 'Email', icon: Mail },
+  phone: { label: 'Phone', icon: Phone },
 }
-function formatName(format: string): string {
-  if (format.startsWith('currency:')) {
-    const code = format.slice(9)
-    try {
-      return (
-        new Intl.NumberFormat(region(), { style: 'currency', currency: code })
-          .formatToParts(0)
-          .find((part) => part.type === 'currency')?.value ?? code
-      )
-    } catch {
-      return code
-    }
-  }
-  switch (format) {
-    case 'number':
-      return 'Number with separators'
-    case 'percent':
-      return 'Percent'
-    case 'progress':
-      return 'Progress'
-    case 'url':
-      return 'Web address'
-    case 'email':
-      return 'Email'
-    default:
-      return 'Phone'
+function currencyName(code: string): string {
+  try {
+    const parts = new Intl.NumberFormat(region(), { style: 'currency', currency: code }).formatToParts(0)
+    return parts.find((part) => part.type === 'currency')?.value ?? code
+  } catch {
+    return code
   }
 }
 const keyOf = (column: string) => (column.startsWith('formula.') ? column.slice(8) : bare(column))
@@ -152,7 +122,7 @@ function additions(kit: Kit, columns: readonly string[]): MenuEntry[] {
   const others = knownProperties(base, kinds, live.rows)
     .filter((one) => !columns.includes(one))
     .map((one) => ({
-      label: propertyName(one, displayName(base, one)),
+      label: propertyName(one, base),
       icon: columnIcon(base, one, live.rows),
       run: () => kit.change(showColumn, live.rows, one),
     }))
@@ -204,15 +174,18 @@ export const grouped = (
   event: MouseEvent | undefined,
   label: string,
   icon: IconNode,
-  more: () => Promise<MenuEntry[]>,
-): MenuEntry => ({
-  label,
-  icon,
-  more,
-  run: () => {
-    if (event) void more().then((rows) => menu.show(event, rows, { title: label }))
-  },
-})
+  entries: () => MenuEntry[] | Promise<MenuEntry[]>,
+): MenuEntry => {
+  const more = async () => entries()
+  return {
+    label,
+    icon,
+    more,
+    run: () => {
+      if (event) void more().then((rows) => menu.show(event, rows, { title: label }))
+    },
+  }
+}
 export function columnMenu(kit: Kit, column: string, columns: readonly string[], event?: MouseEvent): MenuEntry[] {
   const live = kit.live
   const base = live.base
@@ -235,23 +208,21 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
       run: () => kit.change(setSort, () => [{ property: column, direction: 'DESC' }]),
     },
     DIVIDER,
-    grouped(event, 'Summary', Calculator, () =>
-      Promise.resolve([
-        {
-          label: 'None',
-          icon: CircleOff,
-          checked: !held(view?.summaries, column),
-          run: () => kit.change(setSummary, column, null),
-        },
-        ...DEFAULT_SUMMARIES.map((name) => ({
-          label: summaryName(name),
-          icon: Sigma,
-          checked: view?.summaries[column] === name,
-          run: () => kit.change(setSummary, column, name),
-        })),
-      ]),
-    ),
-    grouped(event, 'Add a column', Plus, () => Promise.resolve(additions(kit, columns))),
+    grouped(event, 'Summary', Calculator, () => [
+      {
+        label: 'None',
+        icon: CircleOff,
+        checked: !held(view?.summaries, column),
+        run: () => kit.change(setSummary, column, null),
+      },
+      ...DEFAULT_SUMMARIES.map((name) => ({
+        label: summaryName(name),
+        icon: Sigma,
+        checked: view?.summaries[column] === name,
+        run: () => kit.change(setSummary, column, name),
+      })),
+    ]),
+    grouped(event, 'Add a column', Plus, () => additions(kit, columns)),
     DIVIDER,
     ...(note
       ? [
@@ -271,22 +242,19 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
       : []),
     ...(note || formula !== undefined
       ? [
-          grouped(event, 'Format', SlidersHorizontal, () =>
-            Promise.resolve([
-              {
-                label: 'None',
-                icon: CircleOff,
-                checked: format === undefined,
-                run: () => kit.changeBase(setProperty, keyOf(column), { format: undefined }),
-              },
-              ...FORMATS.map((one) => ({
-                label: formatName(one),
-                icon: formatIcon(one),
-                checked: format === one,
-                run: () => kit.changeBase(setProperty, keyOf(column), { format: one }),
-              })),
-            ]),
-          ),
+          grouped(event, 'Format', SlidersHorizontal, () => [
+            {
+              label: 'None',
+              icon: CircleOff,
+              checked: format === undefined,
+              run: () => kit.changeBase(setProperty, keyOf(column), { format: undefined }),
+            },
+            ...FORMATS.map((one) => ({
+              ...(FORMAT_LOOKS[one] ?? { label: currencyName(one.replace('currency:', '')), icon: Coins }),
+              checked: format === one,
+              run: () => kit.changeBase(setProperty, keyOf(column), { format: one }),
+            })),
+          ]),
         ]
       : []),
     ...(formula !== undefined

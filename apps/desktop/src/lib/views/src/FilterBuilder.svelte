@@ -3,7 +3,7 @@
   import { region } from '../../platform/src/api'
   import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
-  import { displayName, holdsOf, knownProperties } from './columns'
+  import { holdsOf, knownProperties } from './columns'
   import { edited, setFilter, setViewOrden } from './edit'
   import {
     type FilterRow,
@@ -16,7 +16,7 @@
     takesValue,
   } from './filter-rows'
   import type { Kit } from './kit'
-  import { propertyName } from './words'
+  import { propertyChoices } from './words'
 
   const { kit }: { kit: Kit } = $props()
   const live = $derived(kit.live)
@@ -109,10 +109,7 @@
       <Select
         label="Property"
         value={row.property}
-        options={(properties.includes(row.property) ? properties : [row.property, ...properties]).map((one) => ({
-          value: one,
-          label: propertyName(one, live.base ? displayName(live.base, one) : undefined),
-        }))}
+        options={propertyChoices(live.base, properties, row.property)}
         onchange={(property: string) => changeRow(at, withProperty(row, property))}
       />
       <Select

@@ -2,21 +2,17 @@
   import type { Sort } from '@orden/bases'
   import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
-  import { displayName, knownProperties } from './columns'
+  import { knownProperties } from './columns'
   import { edited, setGroup, setSort, setViewOrden } from './edit'
   import type { Kit } from './kit'
-  import { propertyName } from './words'
+  import { propertyChoices } from './words'
 
   const { kit, part }: { kit: Kit; part: 'sort' | 'group' } = $props()
   const live = $derived(kit.live)
   const view = $derived(live.view)
   const kinds = $derived(view?.orden.rows ?? 'notes')
   const properties = $derived(live.base ? knownProperties(live.base, kinds, live.rows) : [])
-  const options = (current?: string) =>
-    (current && !properties.includes(current) ? [current, ...properties] : properties).map((one) => ({
-      value: one,
-      label: propertyName(one, live.base ? displayName(live.base, one) : undefined),
-    }))
+  const options = (now?: string) => propertyChoices(live.base, properties, now)
   const NONE = ''
   const direction = (sort: Sort): Sort => ({
     ...sort,

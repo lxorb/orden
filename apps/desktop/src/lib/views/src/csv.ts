@@ -1,7 +1,6 @@
 import { cellValue, csvText, csvValue, isButton, sheetSafe } from '@orden/bases'
 import { copyText } from '../../ui-controls/src/api'
 import { deliver } from '../../files-out/src/api'
-import { displayName } from './columns'
 import { everyRow } from './list-items'
 import type { LiveView } from './live.svelte'
 import { propertyName } from './words'
@@ -11,7 +10,7 @@ function viewCsv(live: LiveView): string | null {
   const answer = live.answer
   if (!base || !answer) return null
   const columns = live.columns.filter((one) => !isButton(one))
-  const header = columns.map((one) => sheetSafe(propertyName(one, displayName(base, one))))
+  const header = columns.map((one) => sheetSafe(propertyName(one, base)))
   const rows = everyRow(answer.groups).map((row) =>
     columns.map((column) => sheetSafe(csvValue(cellValue(base, column, row, live.context)))),
   )
