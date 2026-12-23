@@ -11,7 +11,7 @@ import {
   VAULT_MARK,
   within,
 } from '../../platform/src/api'
-import { writeFile } from '../../file-writes/src/api'
+import { writeWhole } from '../../file-writes/src/api'
 import type { Tab } from '../../documents/src/api'
 import { busy, message } from '../../ui-kit/src/api'
 import { type Space, workspace } from '../../workspace/src/api'
@@ -219,7 +219,7 @@ export class ImportRun {
   }
   private async marked(sources: readonly Source[]) {
     const mark = await vaultMark(sources)
-    if (mark !== null) await writeFile(`${this.under}/${VAULT_MARK}`, mark, 'any').catch(quietly)
+    if (mark !== null) await writeWhole(workspace, `${this.under}/${VAULT_MARK}`, mark).catch(quietly)
   }
   private async written(plan: ImportPlan, folder: string) {
     const space = this.space

@@ -406,7 +406,6 @@
         text: () => tab.doc,
         url,
         icon,
-        wrote: (text: string) => tab.note.replace(text, false),
       }),
     )
   })

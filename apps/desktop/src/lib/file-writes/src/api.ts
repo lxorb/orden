@@ -1,16 +1,8 @@
 import { links } from '../../link-index/src/api'
-import {
-  hearNoteWrites,
-  landedAt,
-  invoke,
-  oneWriteAt,
-  type Onto,
-  writeBytesOver,
-  writeNoteNew,
-  writeTaking,
-} from '../../platform/src/api'
+import { hearNoteWrites, landedAt, invoke, oneWriteAt, writeBytesOver, writeNoteNew } from '../../platform/src/api'
 import { wroteHere } from '../../documents/src/api'
 import { PDF_SIDECAR } from '@orden/markdown/links'
+import { changeText, type HoldsOpen } from './change-text'
 
 export { type Changed, changeText, type HoldsOpen, type Make, turned, Unwritten, unwritten } from './change-text'
 export interface Hearing {
@@ -37,18 +29,16 @@ export async function writeBy(path: string, content: string | null, write: () =>
   else if (content === null) await ear.changed?.(path)
   else ear.wrote(path, content)
 }
-export async function writeFile(path: string, content: string, onto: Onto): Promise<void> {
-  await writeBy(path, content, async () => {
-    await writeTaking(path, content, onto)
-    links.noteSaved(path, content)
-  })
-  void wroteHere(path)
-}
 export async function writeIfAbsent(path: string, content: string): Promise<boolean> {
   const made = await oneWriteAt(path, (turn) => turn.write(() => writeNoteNew(path, content, 'refuse')))
   if (made === null) return false
   await told(made, content)
   return true
+}
+export async function writeWhole(ws: HoldsOpen, path: string, content: string): Promise<void> {
+  if (await writeIfAbsent(path, content)) return
+  const { kind } = await changeText(ws, path, () => content)
+  if (kind === 'left') throw new Error(`${path} could not be read`)
 }
 export async function writeBytesIfAbsent(path: string, bytes: Uint8Array): Promise<void> {
   await writeBytesOver(invoke, path, bytes, 'none')

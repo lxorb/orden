@@ -20,7 +20,7 @@ vi.mock('./windows', () => ({
   oneWriteAt: (_path: string, run: (turn: { write: (work: () => unknown) => unknown }) => Promise<unknown>) =>
     run({ write: (work) => work() }),
 }))
-const { hearNoteWrites, keepVersion, writeArrivedOver, writeInTurn, writeTaking } = await import('./note-files')
+const { hearNoteWrites, keepVersion, writeArrivedOver, writeInTurn } = await import('./note-files')
 afterEach(() => {
   order.length = 0
   sent.was.length = 0
@@ -31,8 +31,7 @@ describe('a note written over what was read', () => {
     await writeInTurn('/s/a.md', 'mine', { kind: 'text', text: 'theirs', token: 't1' })
     await writeInTurn('/s/b.md', 'mine', { kind: 'unread', token: 't2' })
     await writeInTurn('/s/c.md', 'mine', { kind: 'text', text: 'theirs' })
-    await writeInTurn('/s/d.md', 'mine', { kind: 'gone' })
-    await writeInTurn('/s/e.md', 'mine', { kind: 'unread' })
+    await writeInTurn('/s/d.md', 'mine', 'none')
     expect(sent.was).toEqual([{ token: 't1' }, { token: 't2' }, { token: undefined }, 'none'])
   })
   test('throws ChangedSince when the command says the file changed, and nobody hears a write', async () => {
@@ -56,23 +55,9 @@ describe('a note written over what was read', () => {
 describe('a note the app writes', () => {
   test('is heard once it is on the disk, so sync learns of it where no watcher runs', async () => {
     const deaf = hearNoteWrites((path) => order.push(`heard ${path}`))
-    await writeInTurn('/s/Plan.md', 'words', { kind: 'unread' })
-    sent.look = { kind: 'text', text: '- [ ] done', token: 't1' }
-    await writeTaking('/s/Tasks.md', '- [x] done', 'there')
+    await writeInTurn('/s/Plan.md', 'words', 'none')
     deaf()
-    expect(order).toEqual([
-      'write_note /s/Plan.md',
-      'heard /s/Plan.md',
-      'look_note /s/Tasks.md',
-      'write_note /s/Tasks.md',
-      'heard /s/Tasks.md',
-    ])
-    expect(sent.was).toEqual([{ token: 't1' }])
-  })
-  test('over a file that has to be there makes neither it nor its folder again once it is gone', async () => {
-    sent.look = { kind: 'gone' }
-    await expect(writeTaking('/s/F/a.url', 'words', 'there')).rejects.toBeInstanceOf(ChangedSince)
-    expect(order).toEqual(['look_note /s/F/a.url'])
+    expect(order).toEqual(['create_folder /s', 'write_note /s/Plan.md', 'heard /s/Plan.md'])
   })
   test('is not waited for by a version that never answers', async () => {
     vi.useFakeTimers()
@@ -86,9 +71,15 @@ describe('a note the app writes', () => {
     const first = hearNoteWrites((path) => order.push(`first ${path}`))
     const second = hearNoteWrites((path) => order.push(`second ${path}`))
     first()
-    await writeInTurn('/s/a.md', 'a', { kind: 'unread' })
+    await writeInTurn('/s/a.md', 'a', 'none')
     second()
-    await writeInTurn('/s/b.md', 'b', { kind: 'unread' })
-    expect(order).toEqual(['write_note /s/a.md', 'second /s/a.md', 'write_note /s/b.md'])
+    await writeInTurn('/s/b.md', 'b', 'none')
+    expect(order).toEqual([
+      'create_folder /s',
+      'write_note /s/a.md',
+      'second /s/a.md',
+      'create_folder /s',
+      'write_note /s/b.md',
+    ])
   })
 })

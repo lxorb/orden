@@ -28,8 +28,6 @@ vi.mock('../../platform/src/api', () => ({
   },
   oneWriteAt: <T>(_path: string, run: (turn: { write: (work: () => unknown) => unknown }) => Promise<T>) =>
     run({ write: (work) => work() }),
-  writeInTurn: (path: string, words: string) => void disk.set(path, words),
-  writeTaking: (path: string, words: string) => void disk.set(path, words),
 }))
 vi.mock('../../link-index/src/api', () => ({
   links: {
@@ -40,17 +38,8 @@ vi.mock('../../link-index/src/api', () => ({
 vi.mock('../../documents/src/api', () => ({
   wroteHere: (path: string) => told.push(`across ${path}`),
 }))
-const {
-  hearWrites,
-  saveAsset,
-  writeBy,
-  writeBytes,
-  writeFile,
-  writeFresh,
-  writeHighlights,
-  writeIfAbsent,
-  writeNewNote,
-} = await import('../src/api')
+const { hearWrites, saveAsset, writeBy, writeBytes, writeFresh, writeHighlights, writeIfAbsent, writeNewNote } =
+  await import('../src/api')
 beforeEach(() => {
   answers.clear()
   disk.clear()
@@ -72,7 +61,7 @@ const listening = () =>
   })
 test('the module stands on its own reads the index, the documents, the platform and the sidecar name through their apis only', () => {
   const text = readFileSync(join(import.meta.dirname, '../src/api.ts'), 'utf8')
-  expect([...text.matchAll(/from '([^']*)'/g)].map((found) => found[1]).sort()).toEqual([
+  expect([...new Set([...text.matchAll(/from '([^']*)'/g)].map((found) => found[1]))].sort()).toEqual([
     '../../documents/src/api',
     '../../link-index/src/api',
     '../../platform/src/api',
@@ -100,15 +89,11 @@ test('a free name is only a first try: no file both picks a name and writes plai
   const lib = join(import.meta.dirname, '../..')
   const allowed: Record<string, string> = {
     'sync-mirror/src/write-down.ts': 'keepBeside writes only where nothing is, and steps on when refused',
-    'views/src/running.ts': 'reads the list for a name; writeFile rewrites the template that is there',
     'web-backend/src/web/commands.ts': 'is the browser store, whose claim is the one this rule leans on',
-    'workspace/src/copying.ts': 'writeInTurn rewrites the links of copied notes that are there',
-    'workspace/src/placing.ts': 'writeFile rewrites a same-site shortcut on purpose (over)',
     'workspace/src/saving.svelte.ts': 'the save of a draft writes only where nothing is, and steps on when refused',
   }
   const picks = /\bfreeNameOnDisk\(|\bfreePath\(|\bfreeBeside\(|\.freeName\(|\b(conflictPath|keptBeside)\(/
-  const writes =
-    /\bwrite(File|Bytes|InTurn|Taking|Down)\(|\bdownFor\(|invoke(<[^>]*>)?\(\s*['"`]write_(note|bytes)['"`]/
+  const writes = /\bwrite(Bytes|InTurn|Down)\(|\bdownFor\(|invoke(<[^>]*>)?\(\s*['"`]write_(note|bytes)['"`]/
   const found = readdirSync(lib, { recursive: true, encoding: 'utf8' })
     .map((path) => path.split('\\').join('/'))
     .filter((path) => /\.(ts|svelte)$/.test(path) && !path.endsWith('.test.ts') && !path.includes('/test/'))
@@ -143,21 +128,6 @@ describe('a note written by the app in its turn', () => {
   })
 })
 describe('writing a file', () => {
-  test('tells the index, the ear that listens and sync, a new file as made', async () => {
-    const stop = listening()
-    await writeFile('/s/Plan.md', 'one', 'any')
-    await writeFile('/s/Plan.md', 'two', 'there')
-    stop()
-    expect(disk.get('/s/Plan.md')).toBe('two')
-    expect(told.splice(0)).toEqual([
-      'index /s/Plan.md',
-      'made /s/Plan.md',
-      'across /s/Plan.md',
-      'index /s/Plan.md',
-      'wrote /s/Plan.md two',
-      'across /s/Plan.md',
-    ])
-  })
   test('only if nothing is there yet', async () => {
     disk.set('/s/Kept.md', 'kept')
     expect(await writeIfAbsent('/s/Kept.md', 'new')).toBe(false)

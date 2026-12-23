@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { scanCanvas } from '@orden/scan/canvas'
 import { scanNote, scanShortcut, type ScannedNote } from '@orden/scan/note'
 import type { Hit } from '@orden/scan/search/match'
+import { providePort, workspaceNotes } from '@orden/contracts'
 import { fakeLocks } from './fake-locks'
 import { withLook } from './look'
 
@@ -136,6 +137,12 @@ serveLinks({
     onFound({ hits })
     return Promise.resolve()
   },
+})
+const { changeText } = await import('../src/lib/file-writes/src/api')
+const shut = { documentAt: () => null, saveNow: () => Promise.reject(new Error('no note is open')) }
+providePort('workspace.notes', {
+  ...workspaceNotes(),
+  changeText: (path, make, how) => changeText(shut, path, make, how),
 })
 const { startup } = await import('../src/lib/launch/src/api')
 void startup.shown()
@@ -657,9 +664,8 @@ describe('a rename or a move leaves every link reaching what it reached', () => 
   test('notes saved while a folder rename is rewriting the space keep what was saved', async () => {
     await space({ 'Journal/A.md': '', 'Foo.md': '', 'T0.md': '[[Journal/A]]', 'T1.md': '[[Journal/A]]' })
     afterWrite = (path) => {
-      if (path !== 'T0.md') return
-      save('T0.md', '[[Diary/A]] [[Foo]]')
-      save('T1.md', '[[Journal/A]] more')
+      if (path === 'T0.md') save('T1.md', '[[Journal/A]] more')
+      if (path === 'T1.md') save('T0.md', '[[Diary/A]] [[Foo]]')
     }
     await move('Journal', 'Diary')
     links.notesMoved(at('Journal'), at('Diary'))

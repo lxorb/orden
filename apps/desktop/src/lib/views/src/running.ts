@@ -24,7 +24,7 @@ import { notify } from '../../notify/src/api'
 import { rows, noteRowsOf, type RowsChange } from '../../rows/src/api'
 import { basesOn } from '../../gates/src/api'
 import { workspace } from '../../workspace/src/api'
-import { writeFile, writeIfAbsent } from '../../file-writes/src/api'
+import { changeText, writeIfAbsent } from '../../file-writes/src/api'
 import { writeEach } from './act'
 import { type HeldBase, planned } from './automate'
 import { guardedAt } from './guard'
@@ -263,7 +263,7 @@ async function makeRepeats(turn: Turn) {
       ) {
         await workspace.fileCame(at, 'file')
       }
-      await writeFile(path, withProperties(template, { made: due.day }), 'there').catch((error: unknown) => {
+      await changeText(workspace, path, (now) => withProperties(now, { made: due.day })).catch((error: unknown) => {
         quietly(error)
         log('warn', `repeat: ${path} does not say ${due.day} was made, so it is asked again - ${String(error)}`)
       })

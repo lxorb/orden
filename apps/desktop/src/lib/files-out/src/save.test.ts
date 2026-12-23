@@ -58,25 +58,17 @@ beforeEach(() => {
   revealed.length = 0
 })
 const written = (): Map<string, unknown> =>
-  new Map(
-    calls
-      .filter((one) => one.command === 'write_note' || one.command === 'write_bytes')
-      .map((one) => [String(one.args.path), one.args.content ?? one.args.bytes]),
-  )
+  new Map(calls.filter((one) => one.command === 'write_bytes').map((one) => [String(one.args.path), one.args.bytes]))
+const words = (path: string) => new TextDecoder().decode(written().get(path) as Uint8Array)
 describe('writing a file', () => {
-  test('text goes through the note writer, as text', async () => {
-    await writeFile('C:/notes/Note.md', 'the words')
-    expect(calls).toEqual([{ command: 'write_note', args: { path: 'C:/notes/Note.md', content: 'the words' } }])
-  })
-  test('bytes go through the byte writer, as bytes', async () => {
-    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1, 2])
-    await writeFile('C:/notes/Note.docx', bytes)
-    expect(calls).toEqual([{ command: 'write_bytes', args: { path: 'C:/notes/Note.docx', bytes } }])
-  })
-  test('either way the link index is told, so an export saved into a space is linkable', async () => {
-    await writeFile('C:/notes/Note.md', 'the words')
-    await writeFile('C:/notes/Note.docx', new Uint8Array([1]))
-    expect(heard).toEqual(['saved C:/notes/Note.md', 'came back C:/notes/Note.docx'])
+  test.each([
+    ['words', 'the wörds', new TextEncoder().encode('the wörds')],
+    ['bytes', new Uint8Array([0xff, 0xd8, 0]), new Uint8Array([0xff, 0xd8, 0])],
+    ['nothing', '', new Uint8Array()],
+  ])('%s land as exactly those bytes, and the link index is told', async (_, body, bytes) => {
+    await writeFile('C:/notes/Note.md', body)
+    expect(calls).toEqual([{ command: 'write_bytes', args: { path: 'C:/notes/Note.md', bytes } }])
+    expect(heard).toEqual(['came back C:/notes/Note.md'])
   })
 })
 describe('a path inside a package', () => {
@@ -115,7 +107,7 @@ describe('a note with files beside it', () => {
       undefined,
     )
     expect(target).toBe('/out/Trip (copy).md')
-    expect(written().get('/out/Trip (copy).md')).toBe(note)
+    expect(words('/out/Trip (copy).md')).toBe(note)
     expect(written().has('/out/Trip.md')).toBe(false)
   })
   test('the files it brings step aside, and the note is told where they landed', async () => {
@@ -136,7 +128,7 @@ describe('a note with files beside it', () => {
     )
     expect(written().has('/out/assets/image.png')).toBe(false)
     expect(written().get('/out/assets/image 2.png')).toEqual(picture)
-    expect(written().get('/out/Trip.md')).toBe('# Trip\n![](assets/image 2.png)\n')
+    expect(words('/out/Trip.md')).toBe('# Trip\n![](assets/image 2.png)\n')
   })
   test('the rest are named after the name typed, and never write over an earlier one', async () => {
     onDisk.add('/out/Holiday 2.png')

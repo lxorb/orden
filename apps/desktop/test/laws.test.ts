@@ -47,17 +47,8 @@ const ONLY_IN: Law[] = [
   },
   {
     law: 'the words of a note are written by anything but its editor only through the edit that passes a shut note by',
-    pattern: /import \{[^}]*\bwrite(InTurn|Taking)\b[^}]*\} from '|\.saveNow\(/,
-    only: [
-      'lib/file-writes/src/api.ts',
-      'lib/file-writes/src/change-text.ts',
-      'lib/link-index/src/links.svelte.ts',
-      'lib/link-index/src/retarget.ts',
-      'lib/scratchpad/src/pad.ts',
-      'lib/web-tab/src/keep.ts',
-      'lib/workspace/src/copying.ts',
-      'lib/workspace/src/workspace.svelte.ts',
-    ],
+    pattern: /import \{[^}]*\bwriteInTurn\b[^}]*\} from '|\.saveNow\(/,
+    only: ['lib/file-writes/src/change-text.ts', 'lib/scratchpad/src/pad.ts'],
   },
   {
     law: 'no read outside sync takes a failed read for an empty note',
@@ -148,7 +139,6 @@ const ONLY_IN: Law[] = [
       'lib/import/src/sidebar-plan.ts',
       'lib/web-tab/src/aimed.ts',
       'lib/web-tab/src/convert.ts',
-      'lib/web-tab/src/keep.ts',
       'lib/web-tab/src/new-site.ts',
       'lib/workspace/src/placing.ts',
       'packages/scan/src/shortcut.ts',

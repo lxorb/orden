@@ -15,7 +15,7 @@ disk.current = new Disk()
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { onDisk } = await import('../../platform/src/on-disk')
-const { hearWrites, writeBytes, writeFile } = await import('../../file-writes/src/api')
+const { hearWrites, changeText, writeBytes, writeIfAbsent } = await import('../../file-writes/src/api')
 const ROOT = '/space'
 const made: string[] = []
 const wrote: string[] = []
@@ -35,7 +35,8 @@ beforeEach(async () => {
   stop = hearWrites({
     there: (path) => onDisk(path),
     made: async (path) => void made.push(path),
-    wrote: (path, content) => void wrote.push(`${path}: ${content}`),
+    wrote: () => undefined,
+    changed: async (path) => void wrote.push(path),
   })
 })
 afterEach(() => stop())
@@ -48,18 +49,18 @@ describe('where no folder watcher hears what the app writes', () => {
     expect(wrote).toEqual([])
   })
   test('a file written new by any other part of the app says it was made', async () => {
-    await writeFile(`${ROOT}/Work/Split.md`, '# Split\n', 'any')
+    await writeIfAbsent(`${ROOT}/Work/Split.md`, '# Split\n')
     await writeBytes(`${ROOT}/Work/picture.png`, new Uint8Array([0, 0, 0]))
     expect(made).toEqual([`${ROOT}/Work/Split.md`, `${ROOT}/Work/picture.png`])
   })
-  test('writing over a file that is there says what it holds now, and nothing was made', async () => {
-    await writeFile(`${ROOT}/Plan.md`, '# Plan\n\nmore\n', 'there')
+  test('writing over a file that is there says that it changed, and nothing was made', async () => {
+    await changeText(workspace, `${ROOT}/Plan.md`, () => '# Plan\n\nmore\n')
     expect(made).toEqual([])
-    expect(wrote).toEqual([`${ROOT}/Plan.md: # Plan\n\nmore\n`])
+    expect(wrote).toEqual([`${ROOT}/Plan.md`])
   })
   test('once the engine stops hearing, a write says nothing', async () => {
     stop()
-    await writeFile(`${ROOT}/Work/Later.md`, '# Later\n', 'any')
+    await writeIfAbsent(`${ROOT}/Work/Later.md`, '# Later\n')
     expect(made).toEqual([])
   })
 })

@@ -8,7 +8,7 @@ RuleTester.describe = describe
 RuleTester.it = test
 const filename = join(import.meta.dirname, 'floating-command.test.ts')
 const HEAD = `import { unawaited } from '@orden/contracts'
-import { invoke, invokeArriving as arrive, writeTaking } from '../src/lib/platform/src/api'
+import { invoke, invokeArriving as arrive, writeNoteOver } from '../src/lib/platform/src/api'
 const pick = (id: number) => invoke('web_menu_pick', { id })
 const menu = { go: () => invoke('a') }
 declare const c: boolean
@@ -34,7 +34,7 @@ const CAUGHT: [string, string, string][] = [
   ['an async callback', `;[1].forEach(async () => {\n    void invoke('a')\n  })`, `'a'`],
   ['a wrapper', `void pick(1)`, 'pick()'],
   ['a method of an object', `void menu.go()`, 'go()'],
-  ['a platform write', `void writeTaking('a.md', '')`, 'writeTaking()'],
+  ['a platform write', `void writeNoteOver('a.md', '', 'none')`, 'writeNoteOver()'],
 ]
 const FREE: [string, string][] = [
   ['awaited', `async function f() {\n  await invoke('a')\n}`],

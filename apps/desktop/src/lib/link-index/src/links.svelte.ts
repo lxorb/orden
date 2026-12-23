@@ -9,7 +9,6 @@ import {
   type SpaceTag,
 } from '@orden/editor'
 import type { EmbeddedNote } from '@orden/markdown'
-import { oneEdit } from '@orden/markdown/edits'
 import {
   blockIdOf,
   blockIds,
@@ -46,13 +45,10 @@ import {
   isVault,
   onDisk,
   coveredBy,
-  keepVersion,
-  oneWriteAt,
   readText,
   look,
   keptShaped,
-  type Turn,
-  writeInTurn,
+  log,
   mark,
   staysInItsSpace,
   isNative,
@@ -62,7 +58,7 @@ import type { Hit } from '@orden/scan/search/match'
 import { parseQuery } from '@orden/scan/search/query'
 import { type ScannedNote, scanNote, scanShortcut, type SpaceLinks } from '@orden/scan/note'
 import { elsewhere } from './marks-elsewhere.svelte'
-import { absurd, type OpenNote, type Read, type SyncFileOp, unawaited, workspaceNotes } from '@orden/contracts'
+import { type OpenNote, type SyncFileOp, unawaited, workspaceNotes } from '@orden/contracts'
 import { services } from './services'
 import { pressQueryRow, queryRowsHtml } from './query-door'
 
@@ -1295,43 +1291,20 @@ class Links {
     const absolute = insideSpace(root, relative)
     const { canWriteAt } = await import('../../sharing/src/api')
     if (!canWriteAt(absolute)) return null
-    const open = (path: string) => workspaceNotes().documentAt(path)
     const { namedBlock } = await import('@orden/markdown/block-names')
-    const doc = open(absolute)
-    const name = async (turn?: Turn): Promise<string | null> => {
-      const read = await wordsOf(doc, absolute)
-      if (read.kind !== 'text') return null
-      const before = read.text
-      const named = namedBlock(before, line, () => freeBlockId(new Set(blockIds(before).map((one) => one.id))))
-      if (!named) return null
-      if (named.source === before) return named.id
-      const id = named.id
-      const after = named.source
-      const keepIt = () => keepVersion(absolute, before)
-      const edit = oneEdit(before, after)
-      if (doc) {
-        if (edit) doc.edited([edit], after)
-        const saved = await workspaceNotes().saveNow(doc, absolute, keepIt)
-        switch (saved.kind) {
-          case 'written':
-          case 'deferred':
-            return id
-          case 'refused':
-          case 'gone':
-            return null
-          default:
-            return absurd(saved)
-        }
-      }
-      const write = async () => {
-        await keepIt()
-        await writeInTurn(absolute, after, read)
-      }
-      await (turn ? turn.write(write) : write())
-      this.noteSaved(absolute, after)
-      return id
+    const named: { id: string | null } = { id: null }
+    const naming = (now: string) => {
+      const block = namedBlock(now, line, () => freeBlockId(new Set(blockIds(now).map((one) => one.id))))
+      named.id = block?.id ?? null
+      return block?.source ?? null
     }
-    return doc ? name() : oneWriteAt(absolute, (turn) => name(turn))
+    try {
+      await workspaceNotes().changeText(absolute, naming, { keep: true })
+      return named.id
+    } catch (error) {
+      log('warn', `a block in ${absolute} was not named: ${String(error)}`)
+      return null
+    }
   }
   async embedSource(target: string, from: string | null, inSpaceOf: string | null = from): Promise<string | null> {
     return (await this.embedded(target, from, inSpaceOf))?.text ?? null
@@ -1444,13 +1417,6 @@ function standsAlone(line: string, name: string): boolean {
     at = line.indexOf(name, at + 1)
   }
   return false
-}
-export async function wordsOf(doc: OpenNote | null, file: string): Promise<Read> {
-  if (doc) {
-    doc.flush()
-    return { kind: 'text', text: doc.text }
-  }
-  return look(file)
 }
 export const links = new Links()
 export const spaceLinks = (): Links => new Links()

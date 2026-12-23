@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import { changesIn } from '../../../../test/changes'
 import type { RemoteSpace } from '../../accounts/src/api'
 
 const disk = new Map<string, string>()
@@ -11,9 +12,7 @@ vi.mock('../../platform/src/api', async (original) => ({
     return (JSON.parse(text) as { folder?: string }).folder ?? ''
   },
 }))
-vi.mock('../../file-writes/src/api', () => ({
-  writeFile: async (path: string, text: string) => void disk.set(path, text),
-}))
+vi.mock('../../file-writes/src/api', () => changesIn(disk))
 const seen = vi.fn(async () => undefined)
 vi.mock('../../link-index/src/api', () => ({ links: { seeVault: seen } }))
 vi.mock('../../workspace/src/api', () => ({ workspace: { spaces: [{ root: '/a' }, { root: '/b' }] } }))

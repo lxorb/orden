@@ -434,12 +434,12 @@
                   import('./lib/views/src/api').then((one) => one.baseOpening()),
                   import('./lib/rows/src/api'),
                   import('./lib/file-writes/src/api'),
-                ]).then(([{ todos }, { openTodos, openBaseFile }, { rows }, { writeFile }]) => ({
+                ]).then(([{ todos }, { openTodos, openBaseFile }, { rows }, { writeWhole }]) => ({
                   todos,
                   openTodos,
                   openBaseFile,
                   rows,
-                  writeFile,
+                  writeFile: (path: string, text: string) => writeWhole(workspace, path, text),
                 })),
               chats: () =>
                 Promise.all([

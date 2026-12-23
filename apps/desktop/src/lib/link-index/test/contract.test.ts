@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
-import { type OpenNote, portOf, providePort, type SyncFileOp, workspaceNotes } from '@orden/contracts'
+import { portOf, providePort, type SyncFileOp, workspaceNotes } from '@orden/contracts'
+import { changesIn } from '../../../../test/changes'
 import { pressQueryRow, queryRowsHtml, readsWords, serveLinks, spaceLinks } from '../src/api'
 
 const HERE = join(import.meta.dirname, '..')
@@ -130,25 +131,10 @@ describe('the link index', () => {
     index.fileAdded(...papers())
     await vi.waitFor(() => expect(index.held()).toHaveLength(3))
     const saved = () => index.noteSaved('/s/Alpha.md', disk.get('/s/Alpha.md') ?? '')
-    const open = (path: string): OpenNote | null => {
-      const text = disk.get(path)
-      if (text === undefined) return null
-      const note = {
-        text,
-        onDisk: text,
-        flush: () => undefined,
-        edited: (_: unknown, words: string) => {
-          note.text = words
-        },
-      }
-      return note
-    }
-    const unsaving = providePort('workspace.notes', {
+    const { changeText } = changesIn(disk)
+    const unbind = providePort('workspace.notes', {
       ...workspaceNotes(),
-      saveNow: (note, at) => {
-        disk.set(at, note.text)
-        return Promise.resolve({ kind: 'written', words: note.text })
-      },
+      changeText: (path, make) => changeText(null, path, make),
     })
     const moved = async (from: string, to: string) => {
       for (const [path, text] of [...disk]) {
@@ -159,7 +145,7 @@ describe('the link index', () => {
       }
       const op: SyncFileOp = { op: 'moved', kind: 'file', from, to, root: '/s', into: '/s' }
       await index.follow(op)
-      await index.retarget(from, to, '/s', open, { moved: true })
+      await index.retarget(from, to, '/s', () => null, { moved: true })
     }
     const reached = () => index.outgoing('/s/Alpha.md').map((one) => one.to)
     await moved('/s/Paper.pages', '/s/Thesis.pages')
@@ -189,7 +175,7 @@ describe('the link index', () => {
       into: '/s',
     })
     expect(reached()).toEqual(['Paper.pages.pdf', 'Paper.pages.pdf', 'Paper.pages.pdf'])
-    unsaving()
+    unbind()
     if (backend.ok) providePort('backend.web', backend.value)
   })
   test('a chat in the space is no file it lists, no node of the graph and no suggestion', async () => {
@@ -241,28 +227,13 @@ describe('the link index', () => {
     void index.build('/s')
     for (const [path, text] of disk) index.noteSaved(path, text)
     await vi.waitFor(() => expect(index.held()).toHaveLength(4))
-    const open = (path: string): OpenNote | null => {
-      const text = disk.get(path)
-      if (text === undefined) return null
-      const note = {
-        text,
-        onDisk: text,
-        flush: () => undefined,
-        edited: (_: unknown, words: string) => {
-          note.text = words
-        },
-      }
-      return note
-    }
-    const unsaving = providePort('workspace.notes', {
+    const { changeText } = changesIn(disk)
+    const unbind = providePort('workspace.notes', {
       ...workspaceNotes(),
-      saveNow: (note, at) => {
-        disk.set(at, note.text)
-        return Promise.resolve({ kind: 'written', words: note.text })
-      },
+      changeText: (path, make) => changeText(null, path, make),
     })
     const how = { part, wrote: [] as { path: string; before: string; after: string }[], touched: [] as string[] }
-    await index.retarget('/s/Beta.md', '/s/Later.md', '/s', open, how)
+    await index.retarget('/s/Beta.md', '/s/Later.md', '/s', () => null, how)
     const after = '[[Later#Later]] and [[Later#^blk]] and [[Beta]] and [[Beta#intro-less-heading]]\n[m](Later.md#Later)'
     expect(disk.get('/s/Alpha.md')).toBe(after)
     const cards = JSON.parse(disk.get('/s/Board.canvas') ?? '') as { nodes: { file: string }[] }
@@ -270,7 +241,7 @@ describe('the link index', () => {
     expect(how.wrote).toContainEqual({ path: '/s/Alpha.md', before: alpha, after })
     expect(how.touched.sort()).toEqual(['/s/Alpha.md', '/s/Board.canvas'])
     expect(disk.get('/s/Beta.md')).toBe('# Beta\n\nintro\n')
-    unsaving()
+    unbind()
     if (backend.ok) providePort('backend.web', backend.value)
   })
   test('holds a path once, whichever of a save and a move onto it comes first', () => {

@@ -277,14 +277,14 @@ describe('a write that never answers', () => {
     expect([d.files.get(PATH), note.latest, note.dirty]).toEqual(['a\n', 'a\n', false])
   })
   test('answers whoever writes a file no tab shows, and comes too late to touch the words written next', async () => {
-    const { writeFile } = await import('../../file-writes/src/api')
+    const { changeText } = await import('../../file-writes/src/api')
     const { Unanswered } = await import('../../platform/src/api')
     await opened('a\n')
     workspace.tabs = []
     const land = hung('late')
-    const heard = await after(TURN_HUNG_AFTER, () => writeFile(PATH, 'old\n', 'there'))
+    const heard = await after(TURN_HUNG_AFTER, () => changeText(workspace, PATH, () => 'old\n'))
     expect(heard).toBeInstanceOf(Unanswered)
-    await writeFile(PATH, 'new\n', 'there')
+    await changeText(workspace, PATH, () => 'new\n')
     expect(await land()).toBe('changed')
     expect(d.files.get(PATH)).toBe('new\n')
   })

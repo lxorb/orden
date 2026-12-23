@@ -149,7 +149,7 @@ import {
 } from '../../space-kept/src/api'
 import { notesOnly, protection, unlocks } from '../../protect/src/api'
 import { DeviceView } from './device.svelte'
-import { writeIfAbsent, writeNewNote } from '../../file-writes/src/api'
+import { changeText, writeIfAbsent, writeNewNote } from '../../file-writes/src/api'
 import {
   type Along,
   type Frame,
@@ -3878,5 +3878,5 @@ providePort('workspace.notes', {
     await workspace.toggleTaskAt(path, line, hash)
   },
   settled: () => workspace.savingSettled(),
-  saveNow: (note, path, first) => workspace.saveNow(note, path, first),
+  changeText: (path, make, how) => changeText(workspace, path, make, how),
 })

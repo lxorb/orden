@@ -6,7 +6,7 @@ import { invoke, invokeArriving } from './writes'
 import { folderOf } from './space-paths'
 import { Unanswered } from './locks'
 import { waited } from './timing'
-import { oneWriteAt, turnsAt, windows } from './windows'
+import { turnsAt, windows } from './windows'
 
 const BASE: string = import.meta.env.VITE_ORDEN_API ?? 'https://orden.so'
 const HOSTS = ['orden.so', 'www.orden.so', 'api.orden.so', 'nibeditor.com', 'www.nibeditor.com', 'api.nibeditor.com']
@@ -66,7 +66,7 @@ async function noteOver(send: Call, path: string, content: string, was?: Was, ho
   if (landed !== null || how.taken === undefined) unawaited(picturesBeside(path, content, send))
   return landed
 }
-export const writeNoteOver = (path: string, content: string, was: Was | undefined): Promise<unknown> =>
+export const writeNoteOver = (path: string, content: string, was: Was): Promise<unknown> =>
   was === 'none' ? writeNoteMade(path, content) : noteOver(invoke, path, content, was)
 const folderFor = (send: Call, path: string, how: Sent = {}): Promise<unknown> =>
   send('create_folder', { path: folderOf(path), ...how }).catch(() => undefined)
@@ -114,18 +114,11 @@ export async function removedOver(
 export function saidElsewhere(path: string, text: string): void {
   if (!windows.alone) windows.say('words', { path, text })
 }
-export async function writeInTurn(path: string, content: string, read: Read): Promise<void> {
-  await writeNoteOver(path, content, seenOf(read))
+export async function writeInTurn(path: string, content: string, was: Was): Promise<void> {
+  await writeNoteOver(path, content, was)
   saidElsewhere(path, content)
   ear?.(path)
 }
-export type Onto = 'there' | 'any'
-export const writeTaking = (path: string, content: string, onto: Onto): Promise<void> =>
-  oneWriteAt(path, async (turn) => {
-    const read = await look(path)
-    if (read.kind === 'gone' && onto === 'there') throw new ChangedSince(path)
-    await turn.write(() => writeInTurn(path, content, read))
-  })
 export function answered<T>(paths: readonly string[], act: () => Promise<T>): Promise<T> {
   let acting: Promise<T> | undefined
   return turnsAt(paths, (turn) => turn.write(() => (acting = act()))).catch((error: unknown) => {

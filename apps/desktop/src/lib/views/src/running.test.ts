@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { changesIn } from '../../../../test/changes'
 
 const { written, listed, template, moved, plan, before, writing, trusted, ran, shut } = vi.hoisted(() => ({
   shut: new Set<string>(),
@@ -80,8 +81,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
 }))
 vi.mock('../../file-writes/src/api', async (original) => ({
   ...(await original<typeof import('../../file-writes/src/api')>()),
-  writeFile: async (path: string, content: string) => void written.set(path, content),
-  writeIfAbsent: async (path: string, content: string) => !written.has(path) && !!written.set(path, content),
+  ...changesIn(written),
 }))
 vi.mock('../../protect/src/api', () => ({
   protection: { locked: (path: string) => [...shut].some((one) => path.startsWith(one)) },
@@ -95,9 +95,11 @@ const { heard, heardChange, readHeld, repeatTemplates } = await import('./runnin
 const { EXPERIMENTAL_WORD, BASES_WORD, hiddenKinds } = await import('../../gates/src/api')
 hiddenKinds.hidden = [EXPERIMENTAL_WORD, BASES_WORD]
 const { inFlight: moving } = await import('../../file-ops/src/api')
+const TEMPLATE = '/s/Shared/Templates/Daily.md'
 beforeEach(() => {
   before.length = 0
   written.clear()
+  written.set(TEMPLATE, '---\nrepeat: daily\n---\n')
   moved.length = 0
 })
 test('a base somebody else could have written runs under the guard any other reader of it runs under', async () => {
@@ -193,7 +195,8 @@ describe("a repeating template's note", () => {
     } finally {
       shut.clear()
     }
-    expect([...written.keys()]).toEqual([])
+    expect([...written.keys()]).toEqual([TEMPLATE])
+    expect(written.get(TEMPLATE)).not.toContain('made')
   })
   test('is not made where that folder climbs out of the space', async () => {
     template.folder = '../Private'
@@ -207,7 +210,7 @@ describe("a repeating template's note", () => {
     expect([...written.keys()].filter((path) => !path.includes('/Templates/'))).toEqual([
       '/s/Shared/Journal/Daily 2026-10-24.md',
     ])
-    expect(written.get('/s/Shared/Templates/Daily.md')).toContain('made: 2026-10-24')
+    expect(written.get(TEMPLATE)).toContain('made: 2026-10-24')
   })
 })
 describe('a note renamed or moved', () => {

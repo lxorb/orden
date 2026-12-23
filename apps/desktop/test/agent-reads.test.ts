@@ -79,7 +79,7 @@ const LAWS: Record<string, Law> = {
   },
   'writes over a file only through the gate that asks where the file really lies': {
     names:
-      /\.(?:writeNote|editNote|changeNote)\(|\b(?:writeFile|writeBytes|writeTaking)\(|\b(?:write_note|write_bytes)\b/,
+      /\.(?:writeNote|editNote|changeNote)\(|\b(?:writeWhole|writeBytes|writeInTurn)\(|\b(?:write_note|write_bytes)\b/,
     gates: [WRITE_GATE],
     kept: [
       ['lib/agent-host/src/verbs.ts', 'write_note: writeNote,', NAME],
@@ -94,7 +94,7 @@ const LAWS: Record<string, Law> = {
         'the words an agent gave a tab it has just opened, before it has any file',
       ],
     ],
-    planted: ['await writeFile(path, words)', 'await notes.writeNote(who, place, words)'],
+    planted: ['await writeWhole(ws, path, words)', 'await notes.writeNote(who, place, words)'],
   },
   'makes no gate’s answer by itself': {
     names: /\bas\s+(?:Writing|Reached)\b|(?<![\w$.)\]])<(?:Writing|Reached)>/,

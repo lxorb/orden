@@ -15,22 +15,20 @@ import {
   invoke,
   joinPath,
   look,
-  oneWriteAt,
   parent,
   quietly,
   samePath,
   SHARED_TO_READ,
-  writeInTurn,
 } from '../../platform/src/api'
 import type { Protection } from '../../protect/src/api'
 import type { ItemMetaStore } from '../../space-kept/src/api'
 import type { Copied, FileActions } from '../../file-undo/src/api'
-import { copyPath, writeFresh } from '../../file-writes/src/api'
+import { changeText, copyPath, type HoldsOpen, turned, writeFresh } from '../../file-writes/src/api'
 import { each } from './left'
 import { services } from './services'
 import { filesOf } from './space-files.svelte'
 
-export interface Copies {
+export interface Copies extends HoldsOpen {
   readonly undone: FileActions
   readonly protection: Pick<Protection, 'copied' | 'moved'>
   rootHolding(path: string | null): string | null
@@ -99,7 +97,7 @@ async function copyEntry(ws: Copies, entry: Entry, path: string): Promise<void> 
     ws.heardGone(path)
     throw error
   }
-  await notesCopied(entry, path)
+  await notesCopied(ws, entry, path)
   ws.itemMeta.copied(entry.path, path)
   ws.protection.copied(entry.path, path, ws.rootHolding(entry.path), ws.rootHolding(path))
   const own = ownNoteRenamed(entry, path)
@@ -115,7 +113,7 @@ async function copyEntry(ws: Copies, entry: Entry, path: string): Promise<void> 
   }
   await ws.fileCame(path, entry.is_dir ? 'folder' : 'file')
 }
-async function notesCopied(entry: Entry, path: string) {
+async function notesCopied(ws: HoldsOpen, entry: Entry, path: string) {
   const { numbersAt, withoutIds } = await services().rowsCopied()
   const numbered = numbersAt(path)
   if (!numbered && samePath(parent(entry.path), parent(path))) return
@@ -128,7 +126,7 @@ async function notesCopied(entry: Entry, path: string) {
     const kept = (numbered ? withoutIds(at, text) : null) ?? text
     const words = (await links.rebased(kept, note.path, at, entry.is_dir ? entry.path : undefined)) ?? kept
     if (words === text || protection.locked(at)) continue
-    await oneWriteAt(at, (turn) => turn.write(() => writeInTurn(at, words, read).catch(quietly))).catch(quietly)
+    await changeText(ws, at, turned(text, words)).catch(quietly)
   }
 }
 function partsOf(file: PickedFile): string[] {

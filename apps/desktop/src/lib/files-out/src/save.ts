@@ -12,7 +12,7 @@ import {
   handOut,
   handsOut,
 } from '../../platform/src/api'
-import { writeBytes, writeFile as writeText, writeFresh } from '../../file-writes/src/api'
+import { writeBytes, writeFresh } from '../../file-writes/src/api'
 import { stemOf } from '@orden/markdown/shown'
 import { fileNameFor } from './naming'
 import { revealed } from './reveal'
@@ -43,15 +43,12 @@ export async function chooseTarget(
   if (target) downloadStarted(nameOf(target))
   return target
 }
-export async function writeFile(path: string, body: string | Uint8Array): Promise<void> {
-  if (typeof body === 'string') return writeText(path, body, 'any')
-  return writeBytes(path, body)
-}
 export function insideFolder(path: string): boolean {
   if (/^(?:[A-Za-z]:|[\\/])/.test(path)) return false
   return !path.split(/[\\/]/).includes('..')
 }
 const bytesOf = (body: string | Uint8Array) => (typeof body === 'string' ? new TextEncoder().encode(body) : body)
+export const writeFile = (path: string, body: string | Uint8Array): Promise<void> => writeBytes(path, bytesOf(body))
 type Files = Extract<Payload, { files: unknown }>
 type Single = Exclude<Payload, Files>
 async function bodyOf(payload: Single): Promise<string | Uint8Array> {

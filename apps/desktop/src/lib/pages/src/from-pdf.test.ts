@@ -10,7 +10,7 @@ function disk(start: Record<string, string>, refuse: boolean | 'after' = false) 
     root: '/s',
     exists: (path) => Promise.resolve(files.has(path)),
     read: (path) => Promise.resolve(files.get(path) ?? null),
-    write: (path, text) => Promise.resolve(void files.set(path, text)),
+    write: (path, text) => Promise.resolve(!files.has(path) && !!files.set(path, text)),
     move: (from, to) => {
       if (refuse === true) return Promise.reject(new Error('held by another program'))
       moves.push(`${from} -> ${to}`)

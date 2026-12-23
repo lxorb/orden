@@ -697,7 +697,7 @@ function underSources(): string[] {
 const SYNC = ['sync-client/src', 'sync-mirror/src'].map((one) => join(LIB, one))
 const LANE = /\b(invokeArriving|writeArrivedOver|removedOver)\b/
 const GATED_WRITERS =
-  /import\s*\{[^}]*\b(invoke|writeTaking|writeInTurn|writeNoteOver|removeTaking|writeNoteNew|writeFile|writeBytes|writeIfAbsent|writeNewNote|writeFresh|saveAsset|copyPath|writeHighlights)\b[^}]*\}\s*from\s*'[./]*(platform|file-writes)\/src\/api'/
+  /import\s*\{[^}]*\b(invoke|writeInTurn|writeNoteOver|removeTaking|writeNoteNew|writeWhole|changeText|writeBytes|writeIfAbsent|writeNewNote|writeFresh|saveAsset|copyPath|writeHighlights)\b[^}]*\}\s*from\s*'[./]*(platform|file-writes)\/src\/api'/
 const OPEN: WriteGate = { refuses: () => null, holdsSpaceAt: () => false }
 const READ_ONLY: WriteGate = {
   refuses: (path) => (path.startsWith('/Shared/') ? 'read' : null),

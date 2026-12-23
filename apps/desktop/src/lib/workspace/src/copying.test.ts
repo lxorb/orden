@@ -39,7 +39,6 @@ vi.mock('../../file-writes/src/api', async (original) => ({
     told.push(`copy ${from} -> ${to}`)
   },
   writeBytes: async () => undefined,
-  writeFile: async (path: string, content: string) => void disk.set(path, content),
 }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { serveWorkspace } = await import('./services')
@@ -71,6 +70,7 @@ function rig(entries: Entry[]) {
   reads.length = 0
   listed.all = entries
   return {
+    documentAt: () => null,
     undone: { record: () => undefined },
     itemMeta: meta,
     protection: { copied: () => undefined, moved: () => undefined },

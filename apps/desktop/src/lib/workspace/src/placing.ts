@@ -15,10 +15,10 @@ import { readWebFile, writeShortcut } from '@orden/scan/shortcut'
 import type { Space } from './workspace.svelte'
 import type { ClosedTabs } from '../../session/src/api'
 import { type NoteDoc, type Tab, UNTITLED, draftFile } from '../../documents/src/api'
-import { writeFile, writeNewNote } from '../../file-writes/src/api'
+import { changeText, type HoldsOpen, writeNewNote } from '../../file-writes/src/api'
 import { services } from './services'
 
-export interface Places {
+export interface Places extends HoldsOpen {
   readonly spaces: readonly Space[]
   readonly activeSpace: Space | null
   readonly closed: ClosedTabs
@@ -49,12 +49,15 @@ export async function keepWeb(ws: Places, claim: Claim, tab: Tab, dir: string, f
   }
   let landed = target
   const kept = await claim(target, async () => {
-    const own = over ? (readWebFile(target, over.text)?.own ?? null) : await ownFor(tab, url)
-    const fresh = writeShortcut(url, title, new Date(), undefined, page.kept ?? undefined, own)
-    const text = over ? settleShortcuts(target, over.text, fresh, true) : fresh
+    const fresh = (own: string | null) => writeShortcut(url, title, new Date(), undefined, page.kept ?? undefined, own)
+    let text: string
     if (over) {
-      if ((await asked(() => writeFile(target, text, 'there'))) === null) return null
+      const settled = (now: string) => settleShortcuts(target, now, fresh(readWebFile(target, now)?.own ?? null), true)
+      const wrote = await asked(() => changeText(ws, target, settled))
+      if (!wrote || wrote.kind === 'left') return null
+      text = wrote.after
     } else {
+      text = fresh(await ownFor(tab, url))
       const made = await asked(() => writeNewNote(target, text))
       if (made === null) return null
       landed = made

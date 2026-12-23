@@ -17,6 +17,15 @@ export type Saved =
   | { readonly kind: 'deferred' }
   | { readonly kind: 'refused'; readonly why: string }
   | { readonly kind: 'gone'; readonly why: string }
+interface ChangeHow {
+  readonly keep: boolean
+  readonly at?: string
+}
+interface TextChanged {
+  readonly kind: Saved['kind'] | 'left'
+  readonly before: string
+  readonly after: string
+}
 export interface WorkspaceNotesPort {
   readonly activeRoot: string | null
   documentAt(path: string): OpenNote | null
@@ -24,7 +33,7 @@ export interface WorkspaceNotesPort {
   openAt(path: string, line: number): Promise<void>
   toggleTaskAt(path: string, line: number, hash?: string): Promise<void>
   settled(): Promise<void>
-  saveNow(note: OpenNote, path: string, first?: () => Promise<unknown>): Promise<Saved>
+  changeText(path: string, make: (now: string) => string | null, how: ChangeHow): Promise<TextChanged>
 }
 export interface WorkspaceSpace {
   readonly id: string
@@ -64,7 +73,7 @@ export const NO_WORKSPACE_NOTES: WorkspaceNotesPort = {
   openAt: () => Promise.resolve(),
   toggleTaskAt: () => Promise.resolve(),
   settled: () => Promise.resolve(),
-  saveNow: () => Promise.resolve({ kind: 'gone', why: 'no workspace' }),
+  changeText: () => Promise.resolve({ kind: 'left', before: '', after: '' }),
 }
 export const NO_WORKSPACE_VIEW: WorkspaceViewPort = {
   spaces: [],

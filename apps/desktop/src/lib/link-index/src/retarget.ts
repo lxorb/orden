@@ -1,5 +1,4 @@
 import { type NoteIndex, type NoteRef, resolveFile, resolveNote, resolveRelative } from '@orden/editor'
-import { oneEdit } from '@orden/markdown/edits'
 import {
   isCanvasTarget,
   isPagesTarget,
@@ -10,18 +9,8 @@ import {
   type Wikilink,
 } from '@orden/markdown/links'
 import type { ScannedNote } from '@orden/scan/note'
-import { absurd, type OpenNote, workspaceNotes } from '@orden/contracts'
-import {
-  breathe,
-  folderOf,
-  insideSpace,
-  keepVersion,
-  log,
-  nameOf,
-  oneWriteAt,
-  samePath,
-  writeInTurn,
-} from '../../platform/src/api'
+import { type OpenNote, workspaceNotes } from '@orden/contracts'
+import { breathe, folderOf, insideSpace, keepVersion, log, nameOf, samePath } from '../../platform/src/api'
 import { type Placed, retargetLinks } from './link-rewrite'
 import {
   BREATHE_EVERY,
@@ -33,7 +22,6 @@ import {
   refOf,
   type Retargeting,
   stillReaches,
-  wordsOf,
 } from './links.svelte'
 import { services } from './services'
 
@@ -202,66 +190,33 @@ export async function retargetIn(
     const target = went === null ? absolute : insideSpace(root, went)
     const doc = open(absolute)
     const drawn = doc && rewrite && !isPagesTarget(note.path) ? await services().plane(doc) : null
-    let read = listed?.(note.path) ?? note
-    const drawing = { relinked: false, before: '' }
     const file = card ?? cardTo
-    const fresh = async () => {
-      const seen = await wordsOf(doc, target)
-      if (seen.kind !== 'text') return null
-      const before = seen.text
-      drawing.before = before
+    let read = note
+    let was: string | null = null
+    if (doc && drawn && rewrite) {
+      doc.flush()
+      const before = doc.text
+      if (drawn.relinked((canvas) => rewrite.retargetPlane(canvas, source, file, to))) was = before
+    }
+    const retargeted = (now: string) => {
       read = listed?.(note.path) ?? note
-      const words = rewrite ? rewrite.retargetCanvas(before, source, file, to) : retargetLinks(before, source, to)
-      return words === null || words === before ? null : { seen, before, words }
+      const words = rewrite ? rewrite.retargetCanvas(now, source, file, to) : retargetLinks(now, source, to)
+      return words ?? (was === null ? null : now)
     }
-    const keepIt = (before: string) => keepVersion(target, before)
-    const refused = (error: unknown) => {
-      log('warn', `a link in ${target} could not be rewritten: ${String(error)}`)
-      return null
-    }
-    const after = doc
-      ? await (async () => {
-          const got = await fresh()
-          if (!got) return null
-          const { before } = got
-          let { words } = got
-          drawing.relinked =
-            drawn !== null &&
-            rewrite !== null &&
-            drawn.relinked((canvas) => rewrite.retargetPlane(canvas, source, file, to))
-          const edit = drawing.relinked ? null : oneEdit(before, words)
-          if (drawing.relinked) words = doc.text
-          if (edit) doc.edited([edit], words)
-          const saved = await workspaceNotes().saveNow(doc, target, () => keepIt(before))
-          switch (saved.kind) {
-            case 'written':
-              return saved.words
-            case 'deferred':
-              return words
-            case 'refused':
-            case 'gone':
-              return refused(saved.why)
-            default:
-              return absurd(saved)
-          }
-        })().catch(refused)
-      : await oneWriteAt(target, async (turn) => {
-          const got = await fresh()
-          if (!got) return null
-          const { seen, before, words } = got
-          await turn.write(async () => {
-            await keepIt(before)
-            await writeInTurn(target, words, seen)
-            const late = open(absolute)
-            const edit = oneEdit(before, words)
-            if (late && edit && late.text === before.replace(/\r\n?/g, '\n')) late.edited([edit], words, words)
-          })
-          return words
-        }).catch(refused)
-    if (after === null) continue
+    if (was !== null) await keepVersion(target, was)
+    const wrote = await workspaceNotes()
+      .changeText(target, retargeted, { keep: was === null, at: absolute })
+      .catch((error: unknown) => {
+        log('warn', `a link in ${target} could not be rewritten: ${String(error)}`)
+        return null
+      })
+    if (!wrote || wrote.kind === 'left') continue
+    const { after } = wrote
+    const before = was ?? wrote.before
+    if (after === before) continue
     for (const hear of hearing) hear(target, after, false)
     told?.push(target)
-    how.wrote?.push({ path: target, before: drawing.before, after })
+    how.wrote?.push({ path: target, before, after })
     rewritten(read, after)
     touched++
   }

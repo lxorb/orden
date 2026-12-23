@@ -40,14 +40,14 @@ test('the pipe hands on the words of the file, a reader of the note gets the add
 })
 test('old addresses of the account are filed too, other pictures and other kinds of file stay as they are', async () => {
   const others = `![](https://example.com/i/${OTHER}.png) ![](assets/${HASH.slice(0, 16)}.png) ![](../assets/${OTHER}.png)`
-  await writeNoteOver(NOTE, `![](https://nibeditor.com/i/${OTHER.toUpperCase()}.jpg) ${others}`, undefined)
+  await writeNoteOver(NOTE, `![](https://nibeditor.com/i/${OTHER.toUpperCase()}.jpg) ${others}`, 'none')
   expect(disk.get(NOTE)).toBe(`![](assets/${OTHER}.jpg) ${others}`)
   expect(await look(NOTE)).toMatchObject({ text: `![](https://orden.so/i/${OTHER}.jpg) ${others}` })
-  await writeNoteOver('/Trips/data.base', words, undefined)
+  await writeNoteOver('/Trips/data.base', words, 'none')
   expect(disk.get('/Trips/data.base')).toBe(words)
 })
 test('a picture lands beside a note that is written or opened, and in a space shared to read only by sync', async () => {
-  await writeNoteOver(NOTE, words, undefined)
+  await writeNoteOver(NOTE, words, 'none')
   await vi.waitFor(() => expect(disk.get(PICTURE)).toEqual(new Uint8Array([9])))
   await picturesBeside('/Shared/Plan.md', words)
   expect(disk.has(`/Shared/assets/${HASH}.png`)).toBe(false)

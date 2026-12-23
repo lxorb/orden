@@ -38,7 +38,7 @@ vi.mock('../../platform/src/windows', () => ({
     return answer
   },
 }))
-const { writeFile, writeIfAbsent } = await import('./api')
+const { writeIfAbsent } = await import('./api')
 afterEach(() => {
   order.length = 0
   said.length = 0
@@ -47,16 +47,15 @@ afterEach(() => {
   appears = false
 })
 describe('a file written', () => {
-  test('in its turn, and said within it', async () => {
-    await writeFile('/s/a.md', 'words', 'any')
-    expect(order).toEqual(['turn /s/a.md', 'look_note', 'write_note', 'said', 'turn over /s/a.md', 'index /s/a.md'])
-    expect(said).toEqual([{ kind: 'words', path: '/s/a.md', text: 'words' }])
-  })
   test('says nothing to nobody', async () => {
     alone = true
-    await writeFile('/s/a.md', 'words', 'any')
+    expect(await writeIfAbsent('/s/a.md', 'words')).toBe(true)
     expect(said).toEqual([])
     expect(order).toContain('write_note')
+  })
+  test('is said to the other windows within its turn', async () => {
+    await writeIfAbsent('/s/a.md', 'words')
+    expect(said).toEqual([{ kind: 'words', path: '/s/a.md', text: 'words' }])
   })
   test('only if absent: the write itself says whether a note is there, and nothing looks before it', async () => {
     expect(await writeIfAbsent('/s/a.md', '')).toBe(true)
