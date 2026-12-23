@@ -751,7 +751,6 @@
       <p class="site">{address}</p>
       <div class="rows">
         <button class="orden-button" onclick={() => void pages.step(tab.id, 'reload')}> Reload </button>
-        <button class="orden-button is-quiet" onclick={() => void openExternal(address)}> Open in the browser </button>
       </div>
     </div>
   {:else if isDesktop && page.openable}
@@ -803,9 +802,11 @@
 
         <div class="rows">
           <button class="orden-button" onclick={() => (page.framing = 'frame')}> Show it here </button>
-          <button class="orden-button is-quiet" onclick={() => void openExternal(address)}>
-            Open in the browser
-          </button>
+          {#if !isDesktop}
+            <button class="orden-button is-quiet" onclick={() => void openExternal(address)}>
+              Open in the browser
+            </button>
+          {/if}
         </div>
       {:else}
         <p class="site">Address</p>
