@@ -3,7 +3,7 @@ import { carryIntoEditors, type SharedDoc, StateEffect } from '@orden/editor'
 import { type ReviewMark, reviewMarks, setReviewActions, setReviewMarks, setReviewSource } from '@orden/editor/review'
 import { agentDocs } from '../../../agent-docs/src/api'
 import { busy } from '../../../ui-kit/src/api'
-import { asked, insideSpace, notePath, withinSpace, dur, onDisk, onceAFrame } from '../../../platform/src/api'
+import { asked, insideSpace, notePath, withinSpace, dur, fileThere, onceAFrame } from '../../../platform/src/api'
 import { unawaited } from '@orden/contracts'
 import { workspace } from '../../../workspace/src/api'
 import { type NoteDoc } from '../../../documents/src/api'
@@ -388,12 +388,9 @@ class Review {
     const relative = notePath(one.path) ?? one.path
     const path = insideSpace(space.root, relative)
     const words = await workspace.noteText(path).catch(() => null)
-    if (words === null) return (await onDisk(path)) ? 'stayed' : null
-    const gone = await workspace.remove(path, false).then(
-      () => true,
-      () => false,
-    )
-    if (!gone) return 'stayed'
+    if (words !== null) await workspace.remove(path, false).catch(() => undefined)
+    if ((await fileThere(path)) || !(await fileThere(space.root))) return 'stayed'
+    if (words === null) return null
     markUnmade(path)
     return { path, words }
   }

@@ -11,6 +11,7 @@ const fake = vi.hoisted(() => ({
   removed: [] as string[],
   opened: [] as string[],
   unreadable: new Set<string>(),
+  away: false,
   moves: [] as string[][],
   undone: { stack: [] as { kind: string; path: string; content: string }[] },
   unwritable: new Set<string>(),
@@ -59,6 +60,7 @@ vi.mock('../../../workspace/src/api', () => ({
     ],
     noteText: (path: string) => (fake.unreadable.has(path) ? Promise.resolve(null) : fake.desk.desk.noteText(path)),
     remove: (path: string) => {
+      if (fake.shared.has(path)) return Promise.resolve()
       fake.removed.push(path)
       fake.undone.stack.push({ kind: 'delete', path, content: fake.desk.disk.get(path) ?? '' })
       fake.desk.disk.delete(path)
@@ -100,8 +102,10 @@ vi.mock('../../../agent-docs/src/api', async (original) => {
     agentDocs: () => Promise.resolve(docs),
   }
 })
-vi.mock('../../../platform/src/on-disk', () => ({
-  onDisk: (path: string) => Promise.resolve(fake.desk.disk.has(path)),
+vi.mock('../../../platform/src/root-there', async (original) => ({
+  ...(await original<typeof import('../../../platform/src/root-there')>()),
+  fileThere: (path: string) =>
+    Promise.resolve(fake.unreadable.has(path) || (path.endsWith('.md') ? fake.desk.disk.has(path) : !fake.away)),
 }))
 vi.mock('../chat/sends', () => ({
   answeringAt: (provider: string) => (provider.startsWith('p') ? `t-${provider}` : null),
@@ -294,6 +298,24 @@ describe('a rewind', () => {
     expect(fake.removed).toEqual(['/space/Made.md'])
     await review.putBack(thread, null)
     expect(fake.desk.fileOf('Made.md')).toBe('new words')
+  })
+  test.each<[string, () => unknown]>([
+    ['cannot be read', () => fake.desk.disk.delete('/space/Made.md') && fake.unreadable.add('/space/Made.md')],
+    ['is on a drive that is away', () => fake.desk.disk.delete('/space/Made.md') && (fake.away = true)],
+    ['may not be removed', () => fake.shared.add('/space/Made.md')],
+  ])('says that a note stayed which %s, and offers it again', async (_, now) => {
+    const thread = await madeNote()
+    busy.clear()
+    now()
+    try {
+      await review.rewind(thread, 'make', 'notes', null)
+    } finally {
+      fake.unreadable.clear()
+      fake.shared.clear()
+      fake.away = false
+    }
+    expect(busy.trouble).toBeTruthy()
+    expect(review.plan(thread, 'make')?.made).toHaveLength(1)
   })
   test('and puts back nothing in a folder shared to be read, telling so', async () => {
     const thread = await madeNote()
