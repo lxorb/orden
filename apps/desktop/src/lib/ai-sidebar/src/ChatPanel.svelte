@@ -116,10 +116,10 @@
     turning = true
     void chat.openThread(want, false).finally(() => {
       turning = false
-      if (chat.head?.id !== want) {
-        tab.address = undefined
-        chat.newThread()
-      }
+      const gone = !chat.threadOf(want)
+      if (gone) tab.address = undefined
+      if (chat.host !== host) return
+      if (gone) chat.newThread()
       chat.listing = true
     })
   }
