@@ -1,5 +1,5 @@
 import { followed } from '../../ui-kit/src/api'
-import { bare, columnsOf, optionsAt } from './columns'
+import { bare, columnsOf, formatOf, optionsAt } from './columns'
 import {
   type Base,
   blankView,
@@ -8,6 +8,7 @@ import {
   type OrdenBase,
   type OrdenProperty,
   type OrdenView,
+  renamedFormula,
   renamedLiteral,
   type Row,
   type SelectOption,
@@ -59,22 +60,27 @@ export const showColumn = (base: Base, at: number, rows: readonly Row[], column:
   setColumns(base, at, rows, (now) => [...new Set([...now, column])])
 export const hideColumn = (base: Base, at: number, rows: readonly Row[], column: string): Base =>
   setColumns(base, at, rows, (now) => now.filter((one) => one !== column))
-export function renameColumn(base: Base, from: string, to: string): Base {
-  const said = (one: string) => (one === from ? to : one)
-  const sorted = (sort: Sort | undefined) => sort && { ...sort, property: said(sort.property) }
-  const views = base.views.map((view) =>
-    withOrden(
-      {
-        ...having(view, { groupBy: sorted(view.groupBy) }),
-        order: view.order.map(said),
-        sort: view.sort.map((sort) => ({ ...sort, property: said(sort.property) })),
-        summaries: Object.fromEntries(Object.entries(view.summaries).map(([key, name]) => [said(key), name])),
-      },
-      { subGroupBy: sorted(view.orden.subGroupBy) },
-    ),
+function calledIn(value: unknown, from: string, to: string): unknown {
+  if (value === from) return to
+  if (Array.isArray(value)) return value.map((one) => calledIn(one, from, to))
+  if (value === null || typeof value !== 'object') return value
+  return Object.fromEntries(
+    Object.entries(value).map(([key, one]) => [key === from ? to : key, calledIn(one, from, to)]),
   )
-  return { ...base, views }
 }
+export const renameColumn = (base: Base, from: string, to: string): Base => ({
+  ...base,
+  properties: calledIn(base.properties, from, to) as Base['properties'],
+  views: base.views.map((view) => ({ ...(calledIn(view, from, to) as View), name: view.name })),
+})
+function expressed(filter: Filter, change: (source: string) => string): Filter {
+  const each = (list: Filter[]) => list.map((one) => expressed(one, change))
+  if (typeof filter === 'string') return change(filter)
+  if ('and' in filter) return { and: each(filter.and) }
+  return 'or' in filter ? { or: each(filter.or) } : { not: each(filter.not) }
+}
+const withFilters = <T extends { filters?: Filter }>(of: T, change: (source: string) => string): T =>
+  of.filters === undefined ? of : { ...of, filters: expressed(of.filters, change) }
 export const setSummary = (base: Base, at: number, property: string, name: string | null): Base =>
   withView(base, at, (view) => ({ ...view, summaries: having(view.summaries, { [property]: name ?? undefined }) }))
 export const clearSummaries = (base: Base, at: number): Base =>
@@ -166,9 +172,19 @@ export const setFormula = (base: Base, name: string, source: string | null): Bas
   formulas: having(base.formulas, { [name]: source ?? undefined }),
 })
 export function renameFormula(base: Base, from: string, to: string): Base {
-  const source = held(base.formulas, from)
-  if (source === undefined) return base
-  return renameColumn(setFormula(setFormula(base, from, null), to, source), `formula.${from}`, `formula.${to}`)
+  if (held(base.formulas, from) === undefined) return base
+  const [was, now] = [`formula.${from}`, `formula.${to}`]
+  const said = (source: string) => renamedFormula(source, from, to)
+  const next = renameColumn(withFilters(base, said), was, now)
+  const views = base.views.map((view, at) => {
+    const { colour } = view.orden
+    const { filters } = withFilters(view, said)
+    return withOrden(having(next.views[at] ?? view, { filters }), { colour: colour && said(colour) })
+  })
+  const formulas = Object.entries(base.formulas).map(([name, source]) => [name === from ? to : name, said(source)])
+  const named = { ...next, views, formulas: Object.fromEntries(formulas) as Record<string, string> }
+  const format = formatOf(base, was)
+  return format === undefined ? named : setProperty(named, to, { format })
 }
 export function setProperty(base: Base, key: string, change: Changes<OrdenProperty>): Base {
   const next = having(held(base.orden.properties, key) ?? { kept: {} }, change)
@@ -206,14 +222,9 @@ export function renamedGroup(base: Base, property: string, from: string, to: str
   if (from === to) return base
   const name = bare(property)
   const swap = (list: readonly string[]) => [...new Set(list.map((one) => (one === from ? to : one)))]
-  const literal = (filter: Filter): Filter => {
-    if (typeof filter === 'string') return renamedLiteral(filter, name, from, to)
-    if ('and' in filter) return { and: filter.and.map(literal) }
-    if ('or' in filter) return { or: filter.or.map(literal) }
-    return { not: filter.not.map(literal) }
-  }
+  const literal = (source: string) => renamedLiteral(source, name, from, to)
   const views = base.views.map((view): View => {
-    const filtered = view.filters ? { ...view, filters: literal(view.filters) } : view
+    const filtered = withFilters(view, literal)
     if (!groupsBy(view, name)) return filtered
     const { order, hidden, groups } = view.orden
     const carried = held(order, from)
@@ -226,7 +237,7 @@ export function renamedGroup(base: Base, property: string, from: string, to: str
       groups: groups && swap(groups),
     })
   })
-  return { ...base, views, ...(base.filters ? { filters: literal(base.filters) } : {}) }
+  return withFilters({ ...base, views }, literal)
 }
 const groupsBy = (view: View, name: string): boolean =>
   [view.groupBy, view.orden.subGroupBy].some((one) => one !== undefined && bare(one.property) === name)

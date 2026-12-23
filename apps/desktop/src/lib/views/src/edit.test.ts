@@ -35,24 +35,28 @@ test('a change made to a list on the screen lands on the thing that was shown, w
   expect(placed(['x', 'a', 'b', 'c'], 'c', 'a', true)).toEqual(['x', 'a', 'c', 'b'])
   expect(placed(['x', 'a'], 'gone', 'a', true)).toEqual(['x', 'a'])
 })
-test('a formula that gets a new name keeps its column in every view', () => {
-  const two = readBase(`formulas:
-  Pages: pages * 2
+test('a formula that gets a new name has it everywhere the base names the formula, and nowhere else', () => {
+  const said = (column: string, member: string, key: string) => `formulas:
+  ${key}: pages * 2
+  Later: '${member} + note.Pages + formula["${key}"]'
+filters: '${member} > 1 && file.name != "formula.Pages"'
+properties:
+  ${column}: { displayName: Twice }
 views:
   - type: table
-    name: One
-    order: [file.name, formula.Pages]
-  - type: table
-    name: Two
-    order: [formula.Pages]
-    sort: [{ property: formula.Pages, direction: DESC }]
-    summaries: { formula.Pages: Sum }
-`)
-  const [one, other] = renameFormula(two, 'Pages', 'Double').views
-  expect(one?.order).toEqual(['file.name', 'formula.Double'])
-  expect(other).toMatchObject({
-    order: ['formula.Double'],
-    sort: [{ property: 'formula.Double', direction: 'DESC' }],
-    summaries: { 'formula.Double': 'Sum' },
-  })
+    name: formula.Pages
+    filters: { and: [ '${member}', { not: [ '!${member}' ] } ] }
+    order: [ file.name, ${column} ]
+    sort: [ { property: ${column}, direction: DESC } ]
+    groupBy: { property: ${column}, direction: ASC }
+    summaries: { ${column}: Sum }
+    columnSize: { ${column}: 120 }
+    orden:
+      colour: 'if(${member} > 3, "1", null)'
+      date: ${column}
+      value: ${column}
+`
+  const before = readBase(said('formula.Pages', 'formula.Pages', 'Pages'))
+  const after = readBase(said('formula.Two times', 'formula["Two times"]', 'Two times'))
+  expect(renameFormula(before, 'Pages', 'Two times')).toEqual(after)
 })

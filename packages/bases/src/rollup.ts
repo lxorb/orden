@@ -20,7 +20,7 @@ export interface RollupSpec {
   calc: Rollup
 }
 const NAME = /^[A-Za-z_][\w]*$/
-const member = (object: string, key: string): string =>
+export const member = (object: string, key: string): string =>
   NAME.test(key) ? `${object}.${key}` : `${object}[${JSON.stringify(key)}]`
 function columnOf(column: string): string {
   if (column.startsWith('formula.')) return member('formula', column.slice(8))

@@ -38,4 +38,4 @@ export { type Automation, fired, inBase, rowsInBase, readAutomations, withAutoma
 export { csvText, csvValue, sheetSafe } from './csv'
 export { compile } from './expr/compile'
 export { GLOBALS } from './expr/globals'
-export { baseUnder, renamedLiteral } from './expr/rename'
+export { baseUnder, renamedFormula, renamedLiteral } from './expr/rename'

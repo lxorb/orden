@@ -1,5 +1,6 @@
 import { isMap, isScalar, isSeq, parseDocument } from 'yaml'
 import { bare } from '../plain'
+import { member } from '../rollup'
 import { type Node, parseExpression } from './parse'
 
 const COMPARE = new Set(['==', '!=', '<', '>', '<=', '>='])
@@ -23,7 +24,7 @@ export function renamedLiteral(source: string, property: string, from: string, t
   const take = (node: Node) => {
     if (node.type === 'list') node.items.forEach(take)
     else if (node.type === 'literal' && node.value === from && node.at !== undefined)
-      spans.push([node.at, node.end ?? node.at, to])
+      spans.push([node.at, node.end ?? node.at, JSON.stringify(to)])
   }
   const walk = (node: Node): void => {
     if (node.type === 'binary' && COMPARE.has(node.op)) {
@@ -42,11 +43,33 @@ export function renamedLiteral(source: string, property: string, from: string, t
   walk(tree)
   return respelled(source, spans)
 }
-type Span = [at: number, end: number, value: string]
+export function renamedFormula(source: string, from: string, to: string): string {
+  let tree: Node
+  try {
+    tree = parseExpression(source)
+  } catch {
+    return source
+  }
+  const spans: Span[] = []
+  const walk = (node: Node): void => {
+    if ((node.type === 'member' || node.type === 'index') && isFormula(node.object)) {
+      if (node.type === 'member' && node.name === from)
+        spans.push([node.object.at, node.at + from.length, member('formula', to)])
+      if (node.type === 'index' && node.index.type === 'literal' && node.index.value === from && node.index.at)
+        spans.push([node.index.at, node.index.end ?? node.index.at, JSON.stringify(to)])
+    }
+    children(node).forEach(walk)
+  }
+  walk(tree)
+  return respelled(source, spans)
+}
+const isFormula = (node: Node): node is Extract<Node, { type: 'name' }> =>
+  node.type === 'name' && node.name === 'formula'
+type Span = [at: number, end: number, words: string]
 const respelled = (source: string, spans: Span[]): string =>
   spans
     .sort((one, other) => other[0] - one[0])
-    .reduce((text, [at, end, value]) => text.slice(0, at) + JSON.stringify(value) + text.slice(end), source)
+    .reduce((text, [at, end, words]) => text.slice(0, at) + words + text.slice(end), source)
 const PLACES = new Set(['folder', 'path'])
 const isFile = (node: Node) => node.type === 'name' && node.name === 'file'
 const isPlace = (node: Node) => node.type === 'member' && PLACES.has(node.name) && isFile(node.object)
@@ -101,7 +124,7 @@ export function placedUnder(source: string, under: string, moved = unmoved): str
     const written = node.value.replace(/^\/+/, '')
     const now = moved(written)
     if (!folder && now === written) return []
-    return [[node.at, node.end ?? node.at, folder ? (now ? `${folder}/${now}` : folder) : now]]
+    return [[node.at, node.end ?? node.at, JSON.stringify(folder ? (now ? `${folder}/${now}` : folder) : now)]]
   })
   return respelled(source, spans)
 }
