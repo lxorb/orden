@@ -77,7 +77,7 @@ export async function replyTo(id: string, given: string[][] | null): Promise<voi
   const { opencode } = await import('../../../opencode-client/src/api')
   await (given ? opencode.answer(id, given) : opencode.dismiss(id))
 }
-type Asker = (id: string, approval: Record<string, unknown>) => void
+type Asker = (kind: string, id: string, approval: Record<string, unknown>) => void
 const askers = new Set<Asker>()
 interface Verdict {
   said: Promise<boolean>
@@ -99,9 +99,9 @@ const listening = door(() =>
     listen<unknown>('orden://agent', ({ payload }) => {
       const { kind, approval } = questionIn(payload)
       if (typeof approval.id !== 'string') return
-      if (kind === 'asked') for (const ask of askers) ask(approval.id, approval)
-      else if (kind === 'answered')
-        verdictOf(approval.id).say(approval.answer === 'allowed' || approval.answer === 'done')
+      for (const ask of askers) ask(kind, approval.id, approval)
+      if (kind === 'answered')
+        verdicts.get(approval.id)?.say(approval.answer === 'allowed' || approval.answer === 'done')
     }),
   ),
 )
@@ -136,15 +136,20 @@ export const crateAnswers: Answers = {
       return !signal.aborted
     }
     unawaited(listens().catch(() => undefined))
-    return Promise.race([verdictOf(id).said, aborted(signal)]).finally(() => verdicts.delete(id))
+    const heard = verdicts.has(id)
+    return Promise.race([verdictOf(id).said, aborted(signal)]).finally(() => heard || verdicts.delete(id))
   },
   async asked(of, on) {
     const theirs = (one: { agent?: unknown; thread?: unknown }) => one.agent === of.agent && one.thread === of.thread
     const unasked = await reader()?.asked((one) => {
       if (theirs(one)) on(readerAsked(one))
     })
-    const ask: Asker = (id, approval) => {
+    const heard = new Set<string>()
+    const ask: Asker = (kind, id, approval) => {
       if (!theirs(approval)) return
+      heard.add(id)
+      verdictOf(id)
+      if (kind !== 'asked') return
       const words = (value: unknown) => (typeof value === 'string' ? value : '')
       on({
         id,
@@ -158,6 +163,7 @@ export const crateAnswers: Answers = {
     const end = () => {
       unasked?.()
       askers.delete(ask)
+      for (const id of heard) verdicts.delete(id)
     }
     await listens().catch((error: unknown) => {
       end()
