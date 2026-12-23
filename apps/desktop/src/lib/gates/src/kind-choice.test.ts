@@ -117,11 +117,11 @@ describe('turning a kind off', () => {
     expect(hiddenKinds.shown).toEqual(['web'])
     expect(locked('web')).toBe(true)
   })
-  test('is read back by the next run', () => {
+  test('is read back by the next run', async () => {
     setKind('pages', false)
-    hiddenKinds.hidden = []
-    hiddenKinds.restore()
-    expect(hiddenKinds.offers('pages')).toBe(false)
+    vi.resetModules()
+    const next = await import('./api')
+    expect(next.hiddenKinds.offers('pages')).toBe(false)
   })
 })
 describe('the account', () => {
@@ -223,7 +223,7 @@ describe('somebody who once said they write no code', () => {
 describe('an app that holds one part of Orden (#2286)', () => {
   test('Orden Notes offers notes, canvases and Pages, whatever else is switched on', () => {
     token = 'a'
-    hiddenKinds.hidden = [EXPERIMENTAL_WORD, PASS_WORD]
+    hiddenKinds.change(() => [EXPERIMENTAL_WORD, PASS_WORD])
     for (const app of ['notes', 'todo', 'chat', 'track'] as const) {
       expect(kindsHere(app), app).toEqual(['note', 'canvas', 'pages'])
     }

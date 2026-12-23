@@ -76,7 +76,7 @@ async function aWindow() {
   vi.resetModules()
   const running = await import('./running')
   const { EXPERIMENTAL_WORD, BASES_WORD, hiddenKinds } = await import('../../gates/src/api')
-  hiddenKinds.hidden = [EXPERIMENTAL_WORD, BASES_WORD]
+  hiddenKinds.change(() => [EXPERIMENTAL_WORD, BASES_WORD])
   return running
 }
 const settle = () => new Promise((done) => setTimeout(done, 150))

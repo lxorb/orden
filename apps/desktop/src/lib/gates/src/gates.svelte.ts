@@ -1,6 +1,6 @@
 import { syncStore, workspaceView } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
-import { heardElsewhere, isDesktop, spaceHolding, stored, stringList } from '../../platform/src/api'
+import { isDesktop, Kept, spaceHolding, stringList, UNLESS_EMPTY } from '../../platform/src/api'
 import { viewport } from '../../ui-kit/src/api'
 
 export const KINDS_KEY = 'orden:hidden-kinds'
@@ -39,7 +39,19 @@ export function shownOf(here: readonly KindName[], hidden: readonly string[]): K
   return shown.length ? shown : here.slice(0, 1)
 }
 class HiddenKinds {
-  hidden = $state<readonly string[]>([])
+  private readonly kept = new Kept<readonly string[]>(
+    KINDS_KEY,
+    (saved) => stringList(saved) ?? [],
+    undefined,
+    0,
+    UNLESS_EMPTY,
+  )
+  get hidden(): readonly string[] {
+    return this.kept.value
+  }
+  change(make: (hidden: readonly string[]) => readonly string[]): void {
+    this.kept.change(make)
+  }
   get shown(): KindName[] {
     return shownOf(kindsHere(), this.hidden)
   }
@@ -47,11 +59,10 @@ class HiddenKinds {
     return this.shown.includes(kind)
   }
   restore() {
-    this.hidden = stringList(stored(KINDS_KEY)) ?? []
+    this.kept.reread()
   }
 }
 export const hiddenKinds = new HiddenKinds()
-heardElsewhere([KINDS_KEY], () => hiddenKinds.restore())
 export const EXPERIMENTAL_WORD = 'experimental'
 export function experimentalOn(): boolean {
   return hiddenKinds.hidden.includes(EXPERIMENTAL_WORD)

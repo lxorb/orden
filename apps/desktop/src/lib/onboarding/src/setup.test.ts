@@ -113,7 +113,7 @@ describe('the setup on Linux', () => {
       import('../../modes/src/api'),
       import('../../gates/src/api'),
     ])
-    hiddenKinds.hidden = ['terminal', 'remote', 'online']
+    hiddenKinds.change(() => ['terminal', 'remote', 'online'])
     modes.set('quietMarks', true)
     setup.linux = linux
     setup.begin(true)

@@ -36,7 +36,7 @@ vi.mock('../../sharing/src/api', () => ({
 vi.mock('../reminders/platform', () => ({ show: () => undefined }))
 const { readHeld } = await import('./running')
 const { EXPERIMENTAL_WORD, BASES_WORD, hiddenKinds } = await import('../../gates/src/api')
-hiddenKinds.hidden = [EXPERIMENTAL_WORD, BASES_WORD]
+hiddenKinds.change(() => [EXPERIMENTAL_WORD, BASES_WORD])
 const { withoutIds } = await import('./copied')
 test("a copy is written without the ids its space's bases number by, and nothing else", async () => {
   await readHeld('/s/Notes/Bugs.base')

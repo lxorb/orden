@@ -52,8 +52,6 @@ test.each([
   field(key).set(true)
   expect(shown()).not.toContain(false)
   expect(kept()).toEqual([EXPERIMENTAL_WORD, 'canvas', word])
-  hiddenKinds.hidden = []
-  hiddenKinds.restore()
   expect(on()).toBe(true)
   expect(hiddenKinds.offers('canvas')).toBe(false)
   field(key).set(false)

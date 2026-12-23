@@ -145,7 +145,7 @@ describe('the menu bar, as the tab in front changes between a page and a note', 
       expect(calls.filter((one) => one.startsWith('accelerator ')).map((one) => one.split(' ')[2])).toContain(key)
     }
     calls.length = 0
-    hiddenKinds.hidden = ['note']
+    hiddenKinds.change(() => ['note'])
     flushSync()
     expect(calls).toEqual([])
     await vi.waitFor(() => expect(calls).toContain('append main/file'))
@@ -155,6 +155,6 @@ describe('the menu bar, as the tab in front changes between a page and a note', 
     expect(new Set(calls.flatMap((one) => (/^(append|remove) /.test(one) ? [one] : [])))).toEqual(
       new Set(['remove main/file', 'append main/file']),
     )
-    hiddenKinds.hidden = []
+    hiddenKinds.change(() => [])
   })
 })

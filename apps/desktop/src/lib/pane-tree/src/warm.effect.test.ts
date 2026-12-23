@@ -38,7 +38,7 @@ const done: (() => void)[] = []
 let target: HTMLElement
 beforeEach(() => {
   viewport.device = 'desktop'
-  hiddenKinds.hidden = [EXPERIMENTAL_WORD, EXPLORER_WORD]
+  hiddenKinds.change(() => [EXPERIMENTAL_WORD, EXPLORER_WORD])
   workspace.panes.collapse()
   workspace.tabs = []
   workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
@@ -90,7 +90,7 @@ test('a terminal opened after warming began warms the explorer it turns into, on
 test('an explorer tab with the explorer switched off is neither drawn nor fetched', async () => {
   const explorer = slow()
   done.push(registerTabSurfaces({ explorer: explorer.load }))
-  hiddenKinds.hidden = []
+  hiddenKinds.change(() => [])
   const tab = opened('explorer')
   shown()
   done.push(warmSurfaces())

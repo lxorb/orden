@@ -25,7 +25,7 @@ beforeEach(() => {
   was = viewport.device
   viewport.device = 'desktop'
   localStorage.clear()
-  hiddenKinds.hidden = [EXPERIMENTAL_WORD, PASS_WORD]
+  hiddenKinds.change(() => [EXPERIMENTAL_WORD, PASS_WORD])
 })
 afterEach(() => {
   viewport.device = was

@@ -53,8 +53,6 @@ describe('databases, until they are turned on', () => {
     expect(openBaseFile('/s/B.base')?.kind).toBe('view')
     expect(opened()).toHaveLength(1)
     expect(JSON.parse(store.get(KINDS_KEY) ?? '[]')).toEqual([EXPERIMENTAL_WORD, BASES_WORD])
-    hiddenKinds.hidden = []
-    hiddenKinds.restore()
     expect(basesOn()).toBe(true)
     field().set(false)
     expect(basesOn()).toBe(false)
@@ -62,7 +60,7 @@ describe('databases, until they are turned on', () => {
     expect(JSON.parse(store.get(KINDS_KEY) ?? '[]')).toEqual([EXPERIMENTAL_WORD])
   })
   test('follow the account, beside the other switches', () => {
-    hiddenKinds.hidden = [EXPERIMENTAL_WORD, PASS_WORD]
+    hiddenKinds.change(() => [EXPERIMENTAL_WORD, PASS_WORD])
     receive({ hiddenKinds: [EXPERIMENTAL_WORD, PASS_WORD, BASES_WORD] })
     expect(basesOn()).toBe(true)
     receive({ hiddenKinds: [EXPERIMENTAL_WORD, PASS_WORD] })

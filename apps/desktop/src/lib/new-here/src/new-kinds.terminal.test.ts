@@ -28,7 +28,7 @@ providePort('terminal.making', {
 })
 const { kindLines, newKinds, offeredKinds } = await import('./new-kinds')
 const { EXPERIMENTAL_WORD, EXPLORER_WORD, hiddenKinds, PASS_WORD } = await import('../../gates/src/api')
-hiddenKinds.hidden = [EXPERIMENTAL_WORD, EXPLORER_WORD, PASS_WORD]
+hiddenKinds.change(() => [EXPERIMENTAL_WORD, EXPLORER_WORD, PASS_WORD])
 const terminalKind = () => newKinds().find((one) => one.kind === 'terminal')
 const { workspace } = await import('../../workspace/src/api')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
@@ -47,7 +47,7 @@ describe('a terminal, as a kind a new tab can be', () => {
   })
   test('is left out, with Remote and Online, once Note types turns them off, the explorer staying', () => {
     const was = hiddenKinds.hidden
-    hiddenKinds.hidden = [...was, 'terminal', 'remote', 'online']
+    hiddenKinds.change(() => [...was, 'terminal', 'remote', 'online'])
     try {
       expect(kindLines(offeredKinds()).map((line) => line.map((one) => one.kind))).toEqual([
         ['note', 'canvas', 'pages'],
@@ -55,7 +55,7 @@ describe('a terminal, as a kind a new tab can be', () => {
         ['explorer', 'pass'],
       ])
     } finally {
-      hiddenKinds.hidden = was
+      hiddenKinds.change(() => was)
     }
   })
   test('each kind answers a letter of its own', () => {

@@ -44,7 +44,7 @@ beforeEach(() => {
   workspace.rightPanel = start.rightPanel
   workspace.right = [...start.right]
   workspace.lastRight = start.lastRight
-  hiddenKinds.hidden = [...start.hidden]
+  hiddenKinds.change(() => [...start.hidden])
   chatSpaces.everywhere = start.everywhere
   agentMarks.heard = start.heard
   agentMarks.waiting = start.waiting
@@ -102,10 +102,10 @@ describe('the panel tabs', () => {
     workspace.right = [...panels.STARTS_RIGHT]
   })
   test('hold the time tracker on the right, beside Todos, only once Settings turns it on', () => {
-    hiddenKinds.hidden = [EXPERIMENTAL_WORD, TIME_WORD]
+    hiddenKinds.change(() => [EXPERIMENTAL_WORD, TIME_WORD])
     expect(strip('right')).toEqual(['Outline', 'Links', 'Ask', 'Todos', 'Time tracker', 'Scratchpad'])
     expect(strip('left')).toEqual([])
-    hiddenKinds.hidden = []
+    hiddenKinds.change(() => [])
     expect(strip('right')).toEqual(['Outline', 'Links', 'Ask', 'Todos', 'Scratchpad'])
   })
   test('show a panel only where they offer its tab: chats wait for an account', () => {

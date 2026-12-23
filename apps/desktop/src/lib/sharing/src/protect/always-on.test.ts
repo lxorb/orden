@@ -12,7 +12,7 @@ const LOCK = { root: ROOT, key: 'Diary.md', way: 'password' as const }
 const ids = (path: string) => protectEntries(path).map((one) => one.id)
 beforeEach(() => {
   workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: ROOT }])
-  hiddenKinds.hidden = []
+  hiddenKinds.change(() => [])
 })
 afterEach(() => {
   unlocks.lockAll()
@@ -29,7 +29,7 @@ describe('protection is always on (#1855)', () => {
     expect(keys).not.toContain('general.relockAfter')
   })
   test('for someone who had turned it off, keeps what was protected locked and lets it be removed', () => {
-    hiddenKinds.hidden = ['hidden-protection']
+    hiddenKinds.change(() => ['hidden-protection'])
     workspace.protection.set(ROOT, DIARY, 'password')
     expect(workspace.protection.locked(DIARY)).toBe(true)
     expect(workspace.protection.covering(DIARY)).toEqual([LOCK])
@@ -42,7 +42,7 @@ describe('protection is always on (#1855)', () => {
     expect(workspace.protection.locked(DIARY)).toBe(true)
   })
   test('ignores the word an older Orden stored to show it', () => {
-    hiddenKinds.hidden = ['shown-protection']
+    hiddenKinds.change(() => ['shown-protection'])
     expect(ids(PLANS)).toEqual(['protect'])
   })
 })

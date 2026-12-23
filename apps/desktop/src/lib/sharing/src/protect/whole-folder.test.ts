@@ -21,7 +21,7 @@ const ids = (path: string) => protectEntries(path).map((one) => one.id)
 const keys = () => Object.keys(workspace.protection.ways(ROOT)).sort()
 beforeEach(() => {
   workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: ROOT }])
-  hiddenKinds.hidden = []
+  hiddenKinds.change(() => [])
   asked.answer = true
   asked.titles = []
 })

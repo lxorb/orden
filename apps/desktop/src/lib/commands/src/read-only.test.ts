@@ -8,7 +8,7 @@ vi.mock('../../sharing/src/api', async (importOriginal) => ({
 const { workspace } = await import('../../workspace/src/api')
 const { appCommands } = await import('./api')
 const { EXPERIMENTAL_WORD, BASES_WORD, hiddenKinds } = await import('../../gates/src/api')
-hiddenKinds.hidden = [EXPERIMENTAL_WORD, BASES_WORD]
+hiddenKinds.change(() => [EXPERIMENTAL_WORD, BASES_WORD])
 const SPACE = '/Theirs'
 const MAKING = ['new-unique', 'new-canvas', 'new-pages', 'new-database', 'new-from-template']
 function offered(): string[] {

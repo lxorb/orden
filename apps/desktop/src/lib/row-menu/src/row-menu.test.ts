@@ -43,7 +43,7 @@ function labels(entry: Entry): string[] {
   return rowMenu(entry).flatMap((one) => (one === null ? [] : [one.label]))
 }
 beforeEach(() => {
-  hiddenKinds.hidden = []
+  hiddenKinds.change(() => [])
   workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/s' }])
   workspace.activeSpaceId = 's'
   workspace.tree = tree

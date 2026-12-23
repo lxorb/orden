@@ -1,14 +1,11 @@
 import { AccountOwed, type AccountSettings } from '../../accounts/src/api'
-import { chosenOn, gated, hiddenKinds, KINDS_KEY, type KindName, kindsHere, shownOf } from './gates.svelte'
-import { forget, isRecord, isString, keepJson, stored } from '../../platform/src/api'
+import { chosenOn, gated, hiddenKinds, type KindName, kindsHere, shownOf } from './gates.svelte'
+import { isRecord, isString, Kept } from '../../platform/src/api'
 
 const OWED_KEY = 'orden:kinds-owed'
 let owed: AccountOwed | null = null
 const owing = () =>
-  (owed ??= new AccountOwed(OWED_KEY, undefined, (theirs) => {
-    hiddenKinds.hidden = hiddenOf(theirs.hiddenKinds)
-    settle()
-  }))
+  (owed ??= new AccountOwed(OWED_KEY, undefined, (theirs) => hiddenKinds.change(() => hiddenOf(theirs.hiddenKinds))))
 const MOST_KINDS = 32
 const KIND = /^[a-z][a-z-]{0,23}$/
 export function hiddenOf(value: unknown): string[] {
@@ -30,35 +27,21 @@ export function setKind(kind: KindName, on: boolean) {
   const hidden = hiddenKinds.hidden
   if (gated(kind) || on === chosenOn(kind, hidden)) return
   if (!on && !mayHide(kind, kindsHere(), hidden)) return
-  const rest = hidden.filter((one) => one !== kind)
-  hiddenKinds.hidden = on ? rest : [...rest, kind]
-  settle()
-  share()
+  hide([kind], !on)
 }
 export function setWord(word: string, on: boolean) {
-  const hidden = hiddenKinds.hidden
-  if (on === hidden.includes(word)) return
-  hiddenKinds.hidden = on ? [...hidden, word] : hidden.filter((one) => one !== word)
-  settle()
-  share()
+  if (on !== hiddenKinds.hidden.includes(word)) hide([word], on)
 }
 const CODING: readonly KindName[] = ['terminal', 'remote', 'online']
 const MODES_KEY = 'orden:modes'
 export function setCoding(on: boolean) {
-  const hidden = hiddenKinds.hidden
-  const next = on
-    ? hidden.filter((one) => !CODING.some((kind) => kind === one))
-    : [...hidden, ...CODING.filter((kind) => !hidden.includes(kind))]
-  if (next.length === hidden.length) return
-  hiddenKinds.hidden = next
-  settle()
-  share()
+  if (CODING.some((kind) => hiddenKinds.hidden.includes(kind) === on)) hide(CODING, !on)
 }
 export function forgetDeveloper() {
-  const kept = stored(MODES_KEY)
-  if (!isRecord(kept) || !('developer' in kept)) return
-  const { developer, ...rest } = kept
-  keepJson(MODES_KEY, rest)
+  const kept = new Kept(MODES_KEY, (saved) => saved)
+  if (!isRecord(kept.now) || !('developer' in kept.now)) return
+  const { developer, ...rest } = kept.now
+  kept.change(() => rest)
   if (developer === false) setCoding(false)
 }
 export function receive(remote: AccountSettings) {
@@ -72,19 +55,18 @@ export function receive(remote: AccountSettings) {
     if (hiddenKinds.hidden.length) share()
   } else {
     const taken = hiddenOf(theirs)
-    if (taken.join('\0') !== hiddenKinds.hidden.join('\0')) {
-      hiddenKinds.hidden = taken
-      settle()
-    }
+    if (taken.join('\0') !== hiddenKinds.hidden.join('\0')) hiddenKinds.change(() => taken)
   }
   if (remote.developer !== false) return
   setCoding(false)
   owing().send({ developer: true })
 }
-function settle() {
-  const hidden = hiddenKinds.hidden
-  if (hidden.length) keepJson(KINDS_KEY, hidden)
-  else forget(KINDS_KEY)
+function hide(words: readonly string[], away: boolean) {
+  hiddenKinds.change((hidden) => {
+    const rest = hidden.filter((one) => !words.includes(one))
+    return away ? [...rest, ...words] : rest
+  })
+  share()
 }
 function share() {
   const hidden = hiddenKinds.hidden

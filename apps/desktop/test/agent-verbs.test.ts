@@ -561,7 +561,7 @@ function emptied() {
   workspace.activeSpaceId = 'work'
   answerThreadSpaces(() => null)
   forgetIndexes()
-  hiddenKinds.hidden = [EXPERIMENTAL_WORD, BASES_WORD]
+  hiddenKinds.change(() => [EXPERIMENTAL_WORD, BASES_WORD])
   vi.clearAllMocks()
   for (const one of Object.values(docs)) one.mockReset()
 }
@@ -1561,7 +1561,7 @@ describe('a base', () => {
     }
   })
   test('is refused while databases are off, and left as it was', async () => {
-    hiddenKinds.hidden = []
+    hiddenKinds.change(() => [])
     const was = held()
     for (const verb of ['query_base', 'add_row', 'edit_base']) {
       expect(await call(verb, ACTS[verb] ?? {}), verb).toMatchObject({

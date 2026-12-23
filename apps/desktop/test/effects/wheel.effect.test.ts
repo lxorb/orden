@@ -23,7 +23,7 @@ await import('../../src/lib/web-tab/src/api')
 let shown: ReturnType<typeof mount> | undefined
 beforeEach(() => {
   made.length = 0
-  hiddenKinds.hidden = [EXPERIMENTAL_WORD, PASS_WORD]
+  hiddenKinds.change(() => [EXPERIMENTAL_WORD, PASS_WORD])
   vi.spyOn(workspace, 'openBlank').mockImplementation(() => void made.push('note'))
   vi.spyOn(workspace, 'newCanvas').mockImplementation(async () => void made.push('canvas'))
   vi.spyOn(workspace, 'newPages').mockImplementation(async () => void made.push('pages'))

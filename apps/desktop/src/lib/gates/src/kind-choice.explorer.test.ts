@@ -101,8 +101,6 @@ describe('the file explorer, under Experimental', () => {
   test('stays on for the next run, and goes when turned off', () => {
     field().set(true)
     expect(JSON.parse(localStorage.getItem(KINDS_KEY) ?? '[]')).toEqual([EXPERIMENTAL_WORD, EXPLORER_WORD])
-    hiddenKinds.hidden = []
-    hiddenKinds.restore()
     expect(hiddenKinds.offers('explorer')).toBe(true)
     field().set(false)
     expect(hiddenKinds.offers('explorer')).toBe(false)

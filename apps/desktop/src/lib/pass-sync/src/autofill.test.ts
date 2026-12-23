@@ -148,7 +148,7 @@ beforeEach(async () => {
   heard.fills = true
   heard.aliasFor = []
   clock = 59_000
-  hiddenKinds.hidden = [EXPERIMENTAL_WORD, PASS_WORD]
+  hiddenKinds.change(() => [EXPERIMENTAL_WORD, PASS_WORD])
   passBubbles.clear(TAB)
   store = new PassStore()
   await store.start()
@@ -566,7 +566,7 @@ describe('with the password manager turned off in Settings', () => {
   test('a page shows no mark, asks to save nothing and signs nobody in', async () => {
     await kept(login({ username: 'alice', password: 'pw' }))
     made()
-    hiddenKinds.hidden = []
+    hiddenKinds.change(() => [])
     await marked(frameAt(`${BANK}/login`), 'login', SIGN_IN)
     await said('submitted', submitted(frameAt(`${BANK}/login`), { username: 'bob', password: 'x' }))
     await pause()
@@ -578,7 +578,7 @@ describe('with the password manager turned off in Settings', () => {
     const autofill = made(80)
     await said('forms', loginPage())
     expect(shown()?.kind).toBe('signing')
-    hiddenKinds.hidden = []
+    hiddenKinds.change(() => [])
     autofill.quiet()
     await pause(150)
     expect(shown()).toBeNull()
@@ -587,9 +587,9 @@ describe('with the password manager turned off in Settings', () => {
   test('turned on again, the logins it kept fill as before', async () => {
     const item = await kept(login({ username: 'alice', password: 'pw' }))
     const autofill = made()
-    hiddenKinds.hidden = []
+    hiddenKinds.change(() => [])
     store.lock()
-    hiddenKinds.hidden = [EXPERIMENTAL_WORD, PASS_WORD]
+    hiddenKinds.change(() => [EXPERIMENTAL_WORD, PASS_WORD])
     expect(await store.unlock({ password: 'correct horse battery staple' })).toBe(true)
     store.setSetting('autoLogin', false)
     await marked(frameAt(`${BANK}/login`), 'login', SIGN_IN)
