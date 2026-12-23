@@ -74,7 +74,6 @@ const {
   newThread,
   otherWindowDeleted,
   readThread,
-  renewed,
   storedThread,
   threadIn,
   unclaimAnswer,
@@ -204,7 +203,7 @@ describe('a thread kept', () => {
       async (read: Thread) => {
         let wrote = (): void => undefined
         slowly = new Promise((resolve) => (wrote = resolve))
-        const kept = keepThread({ ...read, title: 'Newer' })
+        const kept = keepThread(Object.assign(read, { title: 'Newer' }))
         return async () => {
           wrote()
           await kept
@@ -217,7 +216,7 @@ describe('a thread kept', () => {
         const failing = Promise.reject(new Error('the disk is full'))
         failing.catch(() => undefined)
         slowly = failing
-        await keepThread({ ...read, title: 'Newer' }).catch(() => undefined)
+        await keepThread(Object.assign(read, { title: 'Newer' })).catch(() => undefined)
         slowly = Promise.resolve()
         return async () => {
           await Promise.all(keepOwed())
@@ -346,7 +345,7 @@ describe('a thread on a send’s own mode', () => {
       model: 'other',
     })
     await keepThread(thread)
-    const read = await readThread('work', thread.id)
+    const read = threadIn(JSON.parse(writes.at(-1) ?? '{}'))
     expect(read).toMatchObject({ mode: 'approve', model: 'm' })
     expect(read).not.toHaveProperty('own')
     const copy = branchThread(thread, 'y1')
@@ -466,9 +465,9 @@ describe('whether anybody is answering is asked, not read off the clock', () => 
       if (!read) throw new Error('no thread')
       expect(read.elsewhere).toBe(true)
       const before = writes.length
-      const { pinned, ...unpinned } = { ...read, title: 'Herons' }
-      expect(pinned).toBe(7)
-      await keepThread(unpinned)
+      expect(read.pinned).toBe(7)
+      delete read.pinned
+      await keepThread(Object.assign(read, { title: 'Herons' }))
       await elapse(5_000)
       expect(writes).toHaveLength(before)
       expect(told.map((one) => one.fields)).toEqual([{ title: 'Herons', pinned: null }])
@@ -531,7 +530,7 @@ describe('a file another window is still answering in', () => {
     thread.turns = [{ id: 'm1', role: 'model', at: 2, parts: [] }]
     thread.answering = 'm1'
     await keepThread(thread)
-    const read = await readThread('work', thread.id)
+    const read = threadIn(JSON.parse(writes.at(-1) ?? '{}'))
     expect(read?.turns[0]?.parts).toEqual([{ kind: 'notice', code: 'stopped', text: '' }])
     expect(read?.elsewhere).toBeUndefined()
   })
@@ -593,14 +592,12 @@ describe('writing while a write is on its way', () => {
     const { pinned, ...theirs } = { ...thread, title: 'theirs' }
     expect(pinned).toBe(7)
     await writeThread(theirs)
-    const read = await storedThread('space-1', thread.id)
-    if (!read) throw new Error('no thread')
-    expect(renewed(read)).toBe(thread)
-    expect(thread).toEqual(read)
-    const late = await storedThread('space-1', thread.id)
-    if (!late) throw new Error('no thread')
+    expect(await storedThread('space-1', thread.id)).toBe(thread)
+    expect(thread).toEqual(theirs)
+    const reading = readThread('space-1', thread.id)
     await keepThread(Object.assign(thread, { title: 'mine' }))
-    expect(renewed(late).title).toBe('mine')
+    expect(await reading).toBe(thread)
+    expect(thread.title).toBe('mine')
   })
 })
 describe('a helper’s thread (#1062)', () => {

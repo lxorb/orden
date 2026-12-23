@@ -223,9 +223,17 @@ async function asked(spaces = ['work'], provider = 'p', more: Turn[] = []) {
   await chat.openThread(thread.id, false)
   return chat
 }
+async function heldBy(chat: Awaited<ReturnType<typeof launched>>, id: string): Promise<Thread> {
+  await chat.openThread(id, false)
+  return chat.thread!
+}
 function answerTurns(thread: Thread, draft: Draft) {
   thread.turns.push({ id: crypto.randomUUID(), role: 'you', at: 1, parts: [], draft })
   thread.turns.push({ id: crypto.randomUUID(), role: 'model', at: 1, parts: [] })
+}
+function onDisk(id: string): Thread | null {
+  const body = kept.get('work')?.get(id)?.body
+  return body ? (JSON.parse(body) as Thread) : null
 }
 async function had(space: string, title: string, updated: number) {
   const { keepThread, newThread } = await import('../chat/threads')
@@ -1082,8 +1090,8 @@ describe('a chat while it answers', () => {
     async (_, act, trouble) => {
       const chat = await asked(['work', 'home'], 'p', [{ id: 'm1', role: 'model', at: 2, parts: [] }])
       const thread = chat.thread!
-      const { keepThread, readThread } = await import('../chat/threads')
-      const inFile = async () => (await readThread('work', thread.id))?.turns.map((one) => one.id)
+      const { keepThread } = await import('../chat/threads')
+      const inFile = () => onDisk(thread.id)?.turns.map((one) => one.id)
       let refuse: () => void = () => undefined
       engine.send.mockImplementationOnce(
         (_thread, _draft, _on, signal?: AbortSignal) =>
@@ -1097,12 +1105,12 @@ describe('a chat while it answers', () => {
       await waitFor(() => expect(engine.send).toHaveBeenCalled())
       expect(thread.turns).toEqual([])
       await keepThread(thread)
-      expect(await inFile()).toEqual(['u1', 'm1'])
+      expect(inFile()).toEqual(['u1', 'm1'])
       act(refuse, () => chat.stop())
       await waitFor(() => expect(chat.busy).toBe(false))
       expect(chat.trouble).toBe(trouble)
       expect(thread.turns.map((one) => one.id)).toEqual(['u1', 'm1'])
-      expect(await inFile()).toEqual(['u1', 'm1'])
+      expect(inFile()).toEqual(['u1', 'm1'])
     },
   )
   function held(): () => void {
@@ -1444,7 +1452,7 @@ describe('a chat’s unread mark (#1064)', () => {
     const chat = await opened()
     await waitFor(() => expect(chat.every).toHaveLength(2))
     expect(chat.unread.size).toBe(0)
-    chat.answered(helper)
+    chat.answered(await heldBy(chat, helper.id))
     expect([...chat.unread]).toEqual([parent.id])
     await chat.saw(parent.id)
     expect(chat.unread.size).toBe(0)
@@ -1458,8 +1466,7 @@ describe('a chat’s unread mark (#1064)', () => {
     const listed = await had('work', 'Serie 7', 4_000)
     const chat = await opened()
     await waitFor(() => expect(chat.every).toHaveLength(2))
-    chat.answered(shelved)
-    chat.answered(listed)
+    for (const { id } of [shelved, listed]) chat.answered(await heldBy(chat, id))
     expect(chat.unread.size).toBe(2)
     chat.archive(shelved.id)
     await waitFor(() => expect([...chat.unread]).toEqual([listed.id]))
@@ -1486,10 +1493,7 @@ describe('an answer on its way', () => {
     await waitFor(() => expect(engaged).toHaveLength(1))
     const [one] = engaged
     if (!one) throw new Error('never asked')
-    const written = async () => {
-      const body = kept.get('work')?.get(one.thread.id)?.body
-      return body ? (JSON.parse(body) as Thread) : null
-    }
+    const written = () => onDisk(one.thread.id)
     const word = (text: string) => {
       const part = { kind: 'text', text } as const
       model.parts[0] = part
@@ -1499,8 +1503,8 @@ describe('an answer on its way', () => {
   }
   test('has the message written down as it begins, and that it is still answering', async () => {
     const { written } = await answering()
-    await waitFor(async () => {
-      const thread = await written()
+    await waitFor(() => {
+      const thread = written()
       expect(thread?.turns.map((one) => one.id)).toEqual(['message', 'answer'])
       expect(thread?.answering).toBe('answer')
     })
@@ -1510,13 +1514,11 @@ describe('an answer on its way', () => {
     word('Herons stand')
     const { settleUp } = await import('../../../parting/src/api')
     settleUp()
-    await waitFor(async () =>
-      expect((await written())?.turns[1]?.parts[0]).toEqual({ kind: 'text', text: 'Herons stand' }),
-    )
+    await waitFor(() => expect(written()?.turns[1]?.parts[0]).toEqual({ kind: 'text', text: 'Herons stand' }))
   })
   test('has its words written every few seconds as they arrive', async () => {
     const { written, word } = await answering()
-    await waitFor(async () => expect((await written())?.answering).toBe('answer'))
+    await waitFor(() => expect(written()?.answering).toBe('answer'))
     vi.useFakeTimers()
     try {
       word('Herons')
@@ -1524,7 +1526,7 @@ describe('an answer on its way', () => {
     } finally {
       vi.useRealTimers()
     }
-    await waitFor(async () => expect((await written())?.turns[1]?.parts[0]).toEqual({ kind: 'text', text: 'Herons' }))
+    await waitFor(() => expect(written()?.turns[1]?.parts[0]).toEqual({ kind: 'text', text: 'Herons' }))
   })
   test('has what a finished call changed written at once', async () => {
     const { model, one, written } = await answering()
@@ -1538,25 +1540,24 @@ describe('an answer on its way', () => {
     } as const
     model.parts[0] = part
     one.on({ type: 'part', turn: model.id, index: 0, part })
-    await waitFor(async () => expect((await written())?.turns[1]?.parts[0]).toEqual(part))
+    await waitFor(() => expect(written()?.turns[1]?.parts[0]).toEqual(part))
   })
   test('reads back cut off, in the same thread, after a reload', async () => {
-    const { one, word } = await answering()
+    const { written, word } = await answering()
     word('Herons stand')
     const { settleUp } = await import('../../../parting/src/api')
     settleUp()
-    const { readThread } = await import('../chat/threads')
-    await waitFor(async () => {
-      const again = await readThread('work', one.thread.id)
-      expect(again?.turns[1]?.parts).toEqual([
+    const { threadIn } = await import('../chat/threads')
+    await waitFor(() =>
+      expect(threadIn(written())?.turns[1]?.parts).toEqual([
         { kind: 'text', text: 'Herons stand' },
         { kind: 'notice', code: 'stopped', text: '' },
-      ])
-    })
+      ]),
+    )
   })
   test('is written with the thread’s own mode and model, not a one-shot send’s, and a mode chosen meanwhile stays', async () => {
     const chat = await opened()
-    const { newThread, readThread } = await import('../chat/threads')
+    const { newThread } = await import('../chat/threads')
     const thread = newThread('work', 'p', 'm', 'auto', 'approve')
     const model: Turn = { id: 'answer', role: 'model', at: 2, parts: [] }
     const engaged: (() => void)[] = []
@@ -1573,14 +1574,13 @@ describe('an answer on its way', () => {
     chat.adopt(thread, true)
     const ended = chat.turn(thread, 'Review this', { mode: 'auto', model: 'other', effort: 'high' })
     await waitFor(() => expect(engaged).toHaveLength(1))
-    await waitFor(async () => {
-      const again = await readThread('work', thread.id)
-      expect(again?.turns).toHaveLength(2)
-      expect(again).toMatchObject({ mode: 'approve', model: 'm', effort: 'auto' })
+    await waitFor(() => {
+      expect(onDisk(thread.id)?.turns).toHaveLength(2)
+      expect(onDisk(thread.id)).toMatchObject({ mode: 'approve', model: 'm', effort: 'auto' })
     })
     expect(thread).toMatchObject({ mode: 'auto', model: 'other', effort: 'high' })
     chat.setMode('plan')
-    await waitFor(async () => expect(await readThread('work', thread.id)).toMatchObject({ mode: 'plan', model: 'm' }))
+    await waitFor(() => expect(onDisk(thread.id)).toMatchObject({ mode: 'plan', model: 'm' }))
     engaged[0]?.()
     await ended
     expect(thread).toMatchObject({ mode: 'plan', model: 'm', effort: 'auto' })
@@ -1590,11 +1590,11 @@ describe('an answer on its way', () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
     try {
       const { one, written } = await answering()
-      await waitFor(async () => expect((await written())?.answering).toBe('answer'))
-      const first = (await written()) as Thread & { answeringAt: number }
+      await waitFor(() => expect(written()?.answering).toBe('answer'))
+      const first = written() as Thread & { answeringAt: number }
       await vi.advanceTimersByTimeAsync(60_000)
-      await waitFor(async () => {
-        const now = (await written()) as Thread & { answeringAt: number }
+      await waitFor(() => {
+        const now = written() as Thread & { answeringAt: number }
         expect(now.answeringAt).toBeGreaterThan(first.answeringAt)
       })
       one.end()
@@ -1762,9 +1762,9 @@ describe('an answer on its way', () => {
     const { model, one, written } = await answering()
     one.on({ type: 'done', stop: 'end' })
     one.end()
-    await waitFor(async () => {
-      expect((await written())?.answering).toBeUndefined()
-      expect((await written())?.turns[1]?.id).toBe(model.id)
+    await waitFor(() => {
+      expect(written()?.answering).toBeUndefined()
+      expect(written()?.turns[1]?.id).toBe(model.id)
     })
   })
 })
