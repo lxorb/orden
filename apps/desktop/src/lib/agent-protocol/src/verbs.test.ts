@@ -51,9 +51,8 @@ describe('the mirror of the crate agent verbs', () => {
     expect(written).toEqual(Object.keys(read))
   })
   it('names the window verbs the crate asks as the crate does', () => {
-    const source = crate('verbs.rs')
-    for (const verb of Object.values(CRATE_ASKS)) {
-      expect(source).toContain(`&str = "${verb}";`)
-    }
+    const source = crate('verbs.rs') + crate('working.rs')
+    const named = [...source.matchAll(/&str = "(agent\.[a-z_]+)";/g)].map((one) => one[1])
+    expect(named).toEqual([...CRATE_ASKS])
   })
 })

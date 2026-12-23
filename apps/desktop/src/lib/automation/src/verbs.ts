@@ -27,7 +27,8 @@ import {
   syncStatus,
   windowRect,
 } from './answers'
-import { type AgentScope as Scope, needPort, portOf, runAgentVerb } from '@orden/contracts'
+import { needPort, runAgentVerb } from '@orden/contracts'
+import { AGENT_WINDOW_VERBS, CRATE_ASKS } from '../../agent-protocol/src/api'
 import { said as wordsOf, type Road, type Said, yes } from './args'
 import { type AgentAnswer, type Caller, holds, READER, refusal } from './caller'
 
@@ -36,30 +37,9 @@ interface Verb {
   oneWordEach?: boolean
   byLink?: 'quiet' | 'back'
   confirms?: boolean
-  run?: (args: Said, road: Road) => unknown
-  agent?: Scope | null
+  run: (args: Said, road: Road) => unknown
 }
-const SCOPED: [Scope | null, string][] = [
-  [null, 'list_spaces read_setting'],
-  ['context', 'get_context read_terminal'],
-  ['notes.read', 'list_notes search_notes list_backlinks read_note list_versions read_canvas note_screenshot'],
-  ['notes.read', 'read_pdf pdf_highlights list_tasks query_base'],
-  ['notes.write', 'edit_note write_note append_note add_picture set_property set_task add_task update_task'],
-  ['notes.write', 'add_row edit_rows edit_base create_note restore_version edit_canvas'],
-  ['notes.write', 'capture_to_note attach_agent_log'],
-  ['tree', 'move_file trash_file create_folder recently_deleted'],
-  ['workspace', 'workspace_tabs run_command'],
-  ['settings', 'write_setting'],
-  ['terminal', 'run_terminal type_terminal'],
-  ['clipboard', 'system_clipboard'],
-  ['ask', 'ask_reader'],
-  ['editor', 'note_editor'],
-  ['files', 'explorer_tabs'],
-  ['chats.read', 'list_chats read_chat search_chats'],
-  ['chats.write', 'draft_message post_message react'],
-  ...(__AI__ ? ([['agents', 'run_agent agent_result']] satisfies [Scope, string][]) : []),
-  ['time', 'time_tracker time_blocks time_activities time_summary time_files time_settings'],
-]
+const AGENT_VERBS = new Map(Object.entries(AGENT_WINDOW_VERBS).filter(([, scope]) => __AI__ || scope !== 'agents'))
 const VERBS: Record<string, Verb> = {
   open: { takes: ['path'], byLink: 'quiet', run: openNote },
   new: { takes: ['name'], byLink: 'back', run: newNote },
@@ -85,7 +65,7 @@ const VERBS: Record<string, Verb> = {
   tags: { run: listTags },
   'properties.read': { takes: ['path'], run: readNoteProperties },
   outline: { takes: ['path'], run: readOutline },
-  bookmarks: { run: listBookmarks, agent: 'workspace' },
+  bookmarks: { run: listBookmarks },
   words: { takes: ['path'], run: countWords },
   'sync.status': { run: syncStatus },
   'publish.status': { run: publishStatus },
@@ -98,14 +78,12 @@ const VERBS: Record<string, Verb> = {
   'files.delete': { takes: ['path'], confirms: true, run: deleteFile },
   'properties.set': { takes: ['key', 'value'], confirms: true, run: setProperty },
   eval: { takes: ['code'], confirms: true, run: runEval },
-  ...Object.fromEntries(SCOPED.flatMap(([scope, names]) => names.split(' ').map((name) => [name, { agent: scope }]))),
-  'agent.reader_tabs': { run: (args) => fromTheCrate('agent.reader_tabs', args) },
-  'agent.lend': { run: (args) => fromTheCrate('agent.lend', args) },
-  'agent.store_for': { run: (args) => fromTheCrate('agent.store_for', args) },
-  'agent.markdown': { run: (args) => fromTheCrate('agent.markdown', args) },
-  'agent.may_hand': { run: (args) => fromTheCrate('agent.may_hand', args) },
-  'agent.program_free': { run: (args) => fromTheCrate('agent.program_free', args) },
-  'agent.working_folder': { run: (args) => fromTheCrate('agent.working_folder', args) },
+  ...Object.fromEntries(
+    (__AI__ ? CRATE_ASKS : []).map((name): [string, Verb] => [
+      name,
+      { run: (args) => needPort('agents.crate').answer(name, args) },
+    ]),
+  ),
 }
 const BY_LINK: Record<string, string> = { command: 'commands.run', 'add-task': 'tasks.add' }
 export function verbForAction(action: string): string | null {
@@ -117,10 +95,11 @@ export function linkHearsFrom(verb: string): boolean {
   return VERBS[verb]?.byLink === 'back'
 }
 export function isVerb(action: string): boolean {
-  return (BY_LINK[action] ?? action) in VERBS
+  return isName(BY_LINK[action] ?? action)
 }
+const isName = (name: string): boolean => name in VERBS || AGENT_VERBS.has(name)
 function verbNames(): string[] {
-  return Object.keys(VERBS).sort()
+  return [...new Set([...Object.keys(VERBS), ...AGENT_VERBS.keys()])].sort()
 }
 export type Plain = { ok: true; value: unknown } | { ok: false; error: string }
 export type Answered = Plain | AgentAnswer
@@ -143,14 +122,9 @@ export async function dispatch(
 ): Promise<Answered> {
   const [name, words] = twoWords(verb, rest)
   const found = VERBS[name]
+  if (AGENT_VERBS.has(name) && (caller.agent !== null || !found)) return agentVerb(name, args, caller, deadline)
   if (!found) return { ok: false, error: `there is no verb called ${name}` }
-  const run = found.run
-  if (found.agent !== undefined && (caller.agent !== null || run === undefined)) {
-    return agentVerb(name, found.agent, args, caller, deadline)
-  }
-  if (caller.agent !== null || run === undefined) {
-    return refusal('not_granted', `${name} is not a verb an agent may call`)
-  }
+  if (caller.agent !== null) return refusal('not_granted', `${name} is not a verb an agent may call`)
   const takes = found.takes ?? []
   if (found.oneWordEach === true && words.length > takes.length) {
     return {
@@ -163,19 +137,19 @@ export async function dispatch(
     return { ok: false, error: `${name} changes something: say yes to go ahead` }
   }
   try {
-    return { ok: true, value: await run(said, road) }
+    return { ok: true, value: await found.run(said, road) }
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
 }
 async function agentVerb(
   name: string,
-  scope: Scope | null,
   args: Said,
   caller: Caller,
   deadline: AbortSignal | undefined,
 ): Promise<Answered> {
-  if (scope !== null && !holds(caller, scope)) {
+  const scope = AGENT_VERBS.get(name)
+  if (scope && !holds(caller, scope)) {
     return refusal('not_granted', `${name} needs ${scope}, which this agent was not granted`)
   }
   const answer = await runAgentVerb(name, args, caller, deadline)
@@ -196,15 +170,10 @@ async function addTask(args: Said, road: Road): Promise<unknown> {
 function spaceless(args: Said): Said {
   return Object.fromEntries(Object.entries(args).filter(([name]) => name !== 'space'))
 }
-async function fromTheCrate(name: string, args: Said): Promise<unknown> {
-  const crate = portOf('agents.crate')
-  if (!crate.ok) throw new Error(`there is no verb called ${name}`)
-  return crate.value.answer(name, args)
-}
 function twoWords(verb: string, rest: readonly string[]): [string, readonly string[]] {
   const [next, ...after] = rest
-  if (verb in VERBS || next === undefined) return [verb, rest]
-  return `${verb}.${next}` in VERBS ? [`${verb}.${next}`, after] : [verb, rest]
+  if (isName(verb) || next === undefined) return [verb, rest]
+  return isName(`${verb}.${next}`) ? [`${verb}.${next}`, after] : [verb, rest]
 }
 function withPositions(takes: readonly string[], rest: readonly string[]): Said {
   const out: Said = {}

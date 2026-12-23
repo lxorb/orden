@@ -37,7 +37,7 @@ describe('what an agent may do', () => {
     expect([...CAPTURE_AS]).toEqual(['clip', 'screenshot', 'pdf'])
   })
   test('the crate asks under the agent namespace, and a touch counts as acting for a while', () => {
-    expect(Object.values(CRATE_ASKS).every((one) => one.startsWith('agent.'))).toBe(true)
+    expect(CRATE_ASKS.every((one) => one.startsWith('agent.'))).toBe(true)
     expect(ACTIVE_FOR).toBeGreaterThan(0)
   })
 })
