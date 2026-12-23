@@ -134,8 +134,6 @@ describe('the board', () => {
         openDisk: async () => new MemoryTodoDisk(),
         now: () => (clock += 1),
         channel: () => null,
-        warn: () => undefined,
-        later: () => () => undefined,
       }
       return new TodoStore(world)
     }
@@ -157,8 +155,6 @@ describe('the board', () => {
       openDisk: async () => new MemoryTodoDisk(),
       now: () => Date.now(),
       channel: () => null,
-      warn: () => undefined,
-      later: () => () => undefined,
     }
     const store = new TodoStore(world)
     await store.opened({ owner: null, server: null, device: 'd' })

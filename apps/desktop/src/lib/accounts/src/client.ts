@@ -54,6 +54,15 @@ interface Options {
 export function request<T>(path: string, { token = '', ...options }: Options & { token?: By } = {}): Promise<T> {
   return through((own) => requested<T>(path, own, options))(token)
 }
+const MISSING = new Set([404, 405])
+export async function unlessMissing<T>(asked: Promise<T>): Promise<T | null> {
+  try {
+    return await asked
+  } catch (error) {
+    if (error instanceof ApiError && MISSING.has(error.status)) return null
+    throw error
+  }
+}
 export async function answered(
   path: string,
   token: string,

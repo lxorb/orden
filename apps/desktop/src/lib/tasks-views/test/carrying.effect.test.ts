@@ -1,5 +1,4 @@
 import 'fake-indexeddb/auto'
-import { providePort } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { addTask, type Board, type Todo, todos } from '../../tasks-model/src/api'
 import { linkNotes, patchTodo, removeTodo } from '../src/acts'
@@ -8,17 +7,6 @@ import { Shown, type ShownWorld } from '../src/shown.svelte'
 import { previewed } from '../src/todo-drag.svelte'
 import { prompt, slotOf } from '../../ui-kit/src/api'
 
-providePort('sync.account', {
-  token: null,
-  user: null,
-  spaces: [],
-  signedIn: false,
-  loadSpaces: async () => undefined,
-  recheck: async () => undefined,
-  signedOutBy: () => false,
-  forgetWithSession: () => undefined,
-  askBeforeLeaving: () => undefined,
-})
 const prefix = () => `t${String(Math.random()).slice(2, 8)}`
 function shownOf(mine: string, where: 'panel' | 'board' = 'board', group?: (id: string) => readonly Todo[]) {
   let board: Board = {

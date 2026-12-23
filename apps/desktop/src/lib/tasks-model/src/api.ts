@@ -64,7 +64,6 @@ export {
   REMIND_AT,
   type Reminder,
   REMINDERS_MOST,
-  remindersOf,
   samePlan,
   setMoments,
 } from './reminders'

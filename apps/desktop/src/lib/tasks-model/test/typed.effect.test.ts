@@ -1,19 +1,7 @@
 import 'fake-indexeddb/auto'
-import { providePort } from '@orden/contracts'
 import { expect, test } from 'vitest'
 import { addTask, dayAfter, dayOf, todos } from '../src/api'
 
-providePort('sync.account', {
-  token: null,
-  user: null,
-  spaces: [],
-  signedIn: false,
-  loadSpaces: async () => undefined,
-  recheck: async () => undefined,
-  signedOutBy: () => false,
-  forgetWithSession: () => undefined,
-  askBeforeLeaving: () => undefined,
-})
 test('a todo added by text starts at the time beside its day, and keeps a time alone in its title', async () => {
   const added = await addTask('call at 4pm tomorrow')
   const made = todos.todos.find((one) => one.id === added?.id)

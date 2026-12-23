@@ -64,6 +64,7 @@ export function forget(key: string): void {
 }
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
+export const asRecord = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {})
 export function stringList(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null
   return value.every((one) => typeof one === 'string') ? value : null

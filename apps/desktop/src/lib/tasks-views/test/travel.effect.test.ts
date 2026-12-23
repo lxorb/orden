@@ -1,21 +1,9 @@
 import 'fake-indexeddb/auto'
-import { providePort } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { addTask, dayAfter, dayOf, todos } from '../../tasks-model/src/api'
 import BoardTab from './BoardTab.svelte'
 
-providePort('sync.account', {
-  token: null,
-  user: null,
-  spaces: [],
-  signedIn: false,
-  loadSpaces: async () => undefined,
-  recheck: async () => undefined,
-  signedOutBy: () => false,
-  forgetWithSession: () => undefined,
-  askBeforeLeaving: () => undefined,
-})
 const NOW = new Date(2026, 11, 7, 12)
 const TODAY = dayOf(NOW)
 const DAY = dayAfter(TODAY, 3)

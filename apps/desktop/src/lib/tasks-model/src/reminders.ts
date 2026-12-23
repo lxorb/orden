@@ -56,8 +56,6 @@ function reminderOf({ key, todo: { id, title, deadline }, day, time, written, at
   return { id: idOf(id, at), key, at, title, body, until, after, space: '', path: id, hash: day, line: 0 }
 }
 const soonest = (moments: readonly Moment[]) => moments.slice(0, REMINDERS_MOST).map(reminderOf)
-export const remindersOf = (todos: readonly Todo[], now: number, before: number): Reminder[] =>
-  soonest(momentsOf(todos, now, before))
 export type Moments = Readonly<Record<string, number>>
 export interface LaidOut {
   coming: Reminder[]

@@ -7,17 +7,6 @@ import { addTask, todos } from '../src/lib/tasks-model/src/api'
 import { TodosBoard, TodosPanel } from '../src/lib/tasks-views/src/api'
 import { prompt } from '../src/lib/ui-kit/src/api'
 
-providePort('sync.account', {
-  token: null,
-  user: null,
-  spaces: [],
-  signedIn: false,
-  loadSpaces: async () => undefined,
-  recheck: async () => undefined,
-  signedOutBy: () => false,
-  forgetWithSession: () => undefined,
-  askBeforeLeaving: () => undefined,
-})
 providePort('sync.workspace', { activeSpace: { id: 'home', name: 'Home' } } as unknown as SyncWorkspacePort)
 const { chat } = await chatStore()
 const started = vi.spyOn(chat, 'startAside').mockImplementation(() => Promise.reject(new Error('not here')))

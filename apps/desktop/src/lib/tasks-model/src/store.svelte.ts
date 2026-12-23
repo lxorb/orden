@@ -1,7 +1,7 @@
 import { otherOccurrence, timesWith, timeWithoutDay } from '@orden/bases'
 import { err, failure, ok, type Result, turned, unlike, unawaited } from '@orden/contracts'
 import type { InboxFields } from '@orden/sync-core'
-import { oneAtATime } from '../../platform/src/api'
+import { log, oneAtATime, sentQuiet } from '../../platform/src/api'
 import { TodoRecords, type TodoDisk, type TodoServer } from './records'
 import { dayOf, nextOrder } from './query'
 import { type Board, type BoardChange, BOARD_ID, boardFields, boardOf } from './board'
@@ -32,8 +32,6 @@ export interface StoreWorld {
         onmessage: ((event: MessageEvent) => void) | null
       })
     | null
-  warn(message: string): void
-  later(run: () => void, ms: number): () => void
 }
 const missing = (what: string) => err(failure('tasks-model', 'missing', what))
 const refused = (what: string) => err(failure('tasks-model', 'invalid', what))
@@ -72,7 +70,7 @@ export class TodoStore {
   private server: TodoServer | null = null
   private device = 'device'
   private opening: Promise<void> = Promise.resolve()
-  private cancelSend: () => void = () => undefined
+  private readonly sendSoon = sentQuiet(() => void this.exchange(), SEND_AFTER)
   constructor(private readonly world: StoreWorld) {}
   get openedFor(): string | null | undefined {
     return this.open?.owner
@@ -89,7 +87,7 @@ export class TodoStore {
     this.opening = this.opening
       .then(() => (owner === undefined || owner === this.openedFor ? undefined : this.switchTo(owner)))
       .catch((error: unknown) => {
-        this.world.warn(`the todos did not open: ${String(error)}`)
+        log('warn', `the todos did not open: ${String(error)}`)
       })
     return this.opening
   }
@@ -109,7 +107,7 @@ export class TodoStore {
     const read = () =>
       records
         .load()
-        .catch((error: unknown) => this.world.warn(`the todos of another window were not read: ${String(error)}`))
+        .catch((error: unknown) => log('warn', `the todos of another window were not read: ${String(error)}`))
     if (channel) channel.onmessage = () => void read()
     const close = () => {
       channel?.close()
@@ -155,13 +153,10 @@ export class TodoStore {
     try {
       await records.change(changes)
     } catch (error) {
-      this.world.warn(`the todos were not kept: ${String(error)}`)
+      log('warn', `the todos were not kept: ${String(error)}`)
       return err(failure('tasks-model', 'failed', 'the todo was not kept'))
     }
-    if (this.server) {
-      this.cancelSend()
-      this.cancelSend = this.world.later(() => void this.exchange(), SEND_AFTER)
-    }
+    if (this.server) this.sendSoon()
     return ok(undefined)
   }
   private async wrote(
@@ -296,7 +291,7 @@ export class TodoStore {
     try {
       return await open.records.exchange(server)
     } catch (error) {
-      this.world.warn(`the todos did not reach the account: ${String(error)}`)
+      log('info', `the todos did not reach the account: ${String(error)}`)
       return false
     }
   }

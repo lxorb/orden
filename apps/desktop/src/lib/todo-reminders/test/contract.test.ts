@@ -1,8 +1,9 @@
 import { describe, expect, test, vi } from 'vitest'
-import { MOST, REMIND_AT, remindersOf } from '../src/api'
+import { laidOut, REMIND_AT, REMINDERS_MOST } from '../src/api'
 
-type Todo = Parameters<typeof remindersOf>[0][number]
+type Todo = Parameters<typeof laidOut>[0][number]
 
+const remindersOf = (todos: readonly Todo[], now: number, before: number) => laidOut(todos, now, before, {}).coming
 const DAY = '2026-12-04'
 const DAWN = new Date(2026, 11, 4, 6, 0).getTime()
 const todo = (over: Partial<Todo>): Todo => ({
@@ -58,11 +59,11 @@ describe('the reminders of the account todos', () => {
     expect(remindersOf([todo({ deadline: '2026-12-05' })], DAWN, 0)[0]?.id).not.toBe(first)
   })
   test('hand the soonest first and no more than the most', () => {
-    const many = Array.from({ length: MOST + 5 }, (_, at) =>
+    const many = Array.from({ length: REMINDERS_MOST + 5 }, (_, at) =>
       todo({ id: `t${String(at)}`, deadline: `2026-12-${String(5 + (at % 20)).padStart(2, '0')}` }),
     )
     const plan = remindersOf(many, DAWN, 0)
-    expect(plan).toHaveLength(MOST)
+    expect(plan).toHaveLength(REMINDERS_MOST)
     expect(plan.every((one, at) => at === 0 || (plan[at - 1]?.at ?? 0) <= one.at)).toBe(true)
   })
 })

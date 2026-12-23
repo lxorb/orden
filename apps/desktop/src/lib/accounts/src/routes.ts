@@ -1,5 +1,5 @@
 import type { Bookmark } from '@orden/contracts'
-import { answered, ApiError, BASE, type By, request, through } from './client'
+import { answered, BASE, type By, request, through, unlessMissing } from './client'
 import { type Absent, parsed } from '../../platform/src/api'
 import type { Availability } from './availability'
 import type { Avatar, Status } from './face'
@@ -359,10 +359,7 @@ export const routes = {
     },
   ),
   notePaper: through(async (token, id: string): Promise<Uint8Array | null> => {
-    const paper = await answered(`/v1/notes/${id}/paper`, token).catch((error: unknown) => {
-      if (error instanceof ApiError && error.status === 404) return null
-      throw error
-    })
+    const paper = await unlessMissing(answered(`/v1/notes/${id}/paper`, token))
     return paper && new Uint8Array(await paper.arrayBuffer())
   }),
   reorderSpaces: (token: By, order: string[]) =>

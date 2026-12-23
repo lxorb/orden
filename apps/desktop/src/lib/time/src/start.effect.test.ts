@@ -1,5 +1,6 @@
 import { flushSync } from 'svelte'
 import { expect, test, vi } from 'vitest'
+import { signedInOffline } from '../../../../test/signed-in-offline'
 
 const opened = vi.hoisted(() => [] as { owner: string | null; server: boolean }[])
 vi.mock('./time.svelte', () => ({
@@ -13,11 +14,9 @@ vi.mock('./time.svelte', () => ({
 }))
 vi.mock('./sense.svelte', () => ({}))
 vi.mock('./reminding', () => ({}))
-localStorage.setItem('orden:session-owner', 'u_ana')
-const { account } = await import('../../accounts/src/account.svelte')
 await import('./start.svelte')
-test('started offline while signed in, the account’s own time records open, not the signed-out ones', () => {
-  account.token = 'the session'
+test('started offline while signed in, the account’s own time records open, not the signed-out ones', async () => {
+  const account = await signedInOffline('u_ana')
   flushSync()
   expect(opened.at(-1)).toEqual({ owner: 'u_ana', server: true })
   account.token = null

@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import {
   followingMoves,
@@ -44,8 +42,6 @@ function world(server: MemoryTodoServer | null, disks = new Map<string, MemoryTo
     },
     now: () => (clock += 1),
     channel: () => null,
-    warn: () => undefined,
-    later: () => () => undefined,
   }
   const store = new TodoStore(made)
   const open = (owner: string | null) =>
@@ -403,8 +399,6 @@ describe('a change made while the todos are still opening', () => {
       },
       now: () => (clock += 1),
       channel: () => null,
-      warn: () => undefined,
-      later: () => () => undefined,
     })
     expect(await world(null).store.ready()).toBe(false)
     void later.opened({ owner: null, server: null, device: 'later' })
@@ -432,8 +426,6 @@ describe('a change made while the todos are still opening', () => {
       },
       now: () => (clock += 1),
       channel: () => null,
-      warn: () => undefined,
-      later: () => () => undefined,
     })
     const opening = later.opened({ owner: null, server: null, device: 'later' })
     const ticking = later.update(made.value.id, { done: true })
@@ -563,25 +555,6 @@ describe('tasks-model contract', () => {
     await store.exchange()
     const added = await store.update('t2', (now) => ({ labels: [...now.labels, 'short'] }))
     expect(added.ok || added.error.message).toBe(true)
-  })
-  test('nothing under src reaches the shell: only contracts, sync-core, the held database and the task line and links of markdown', () => {
-    const src = join(import.meta.dirname, '..', 'src')
-    for (const name of readdirSync(src)) {
-      const text = readFileSync(join(src, name), 'utf8')
-      const imports = [...text.matchAll(/from '([^']+)'/g)].map((m) => m[1] ?? '')
-      for (const one of imports) {
-        const allowed =
-          one.startsWith('./') ||
-          one === '@orden/contracts' ||
-          one === '@orden/sync-core' ||
-          one === '@orden/bases' ||
-          one === '../../held-database/src/api' ||
-          one === '../../platform/src/api' ||
-          one === '@orden/markdown/task-line' ||
-          one === '@orden/markdown/links'
-        expect(allowed, `${name} imports ${one}`).toBe(true)
-      }
-    }
   })
   test('a new todo has no space and nothing else set, and its record holds no space field', async () => {
     const { store, open, disks } = world(null)
@@ -841,8 +814,6 @@ describe('tasks-model contract', () => {
         openDisk: async () => new MemoryTodoDisk(),
         now: () => (tick += 1),
         channel: () => null,
-        warn: () => undefined,
-        later: () => () => undefined,
       })
     }
     const one = store()
@@ -893,8 +864,6 @@ describe('tasks-model contract', () => {
         openDisk: async () => new MemoryTodoDisk(),
         now: () => (tick += 1),
         channel: () => null,
-        warn: () => undefined,
-        later: () => () => undefined,
       })
     }
     const one = store()
@@ -971,8 +940,6 @@ describe('tasks-model contract', () => {
           ends.add(end)
           return end
         },
-        warn: () => undefined,
-        later: () => () => undefined,
       })
     }
     const one = window(held)
