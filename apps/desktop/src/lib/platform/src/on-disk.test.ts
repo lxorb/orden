@@ -26,11 +26,11 @@ describe('a file on the disk', () => {
     expect(await onDisk('/s/a.md')).toBe(true)
     expect(await onDisk('/s/b.md')).toBe(false)
   })
-  test('on the desktop, is a folder the tree reads', async () => {
+  test('on the desktop, is a folder that is there, without reading what it holds', async () => {
     state.native = true
     state.answers.set('file_stamp /s/Work', null)
-    state.answers.set('read_tree /s/Work', { is_dir: true, children: [] })
-    state.answers.set('read_tree /s/Odd', undefined)
+    state.answers.set('root_there /s/Work', true)
+    state.answers.set('root_there /s/Odd', false)
     expect(await onDisk('/s/Work')).toBe(true)
     expect(await onDisk('/s/Odd')).toBe(false)
     expect(await onDisk('/s/Gone')).toBe(false)

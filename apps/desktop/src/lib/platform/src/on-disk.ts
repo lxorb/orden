@@ -2,14 +2,8 @@ import type { Findable, Found } from '@orden/contracts'
 import { invoke, isNative } from './tauri'
 
 export async function onDisk(path: string): Promise<boolean> {
-  if (isNative) {
-    if (await invoke<unknown>('file_stamp', { path }).catch(() => null)) return true
-    return invoke<{ is_dir?: boolean } | null>('read_tree', { root: path }).then(
-      (tree) => tree?.is_dir === true,
-      () => false,
-    )
-  }
-  return (await invoke<unknown>('path_exists', { path }).catch(() => false)) === true
+  if (isNative && (await invoke<unknown>('file_stamp', { path }).catch(() => null))) return true
+  return (await invoke<unknown>(isNative ? 'root_there' : 'path_exists', { path }).catch(() => false)) === true
 }
 export const VAULT_MARK = '.vault.json'
 type Args = Record<string, unknown>
