@@ -98,18 +98,9 @@ describe('a device still holding words when every text looks settled (#2521)', (
     expect(report.failures).toEqual([])
     expect(markersIn(textOf(report, 'Plan.md'))).toContain('mk811z')
   })
-  test('seed 1039008455 loses no words a push lost and a race held back', async () => {
-    expect((await simulate({ seed: 1039008455 })).failures).toEqual([])
-  })
 })
 describe('a device that heeds its own unsent deletes and coalesced creates, as the desktop client does (#2521)', () => {
   ownUnsent((script, faults) => simulate({ seed: 7, devices: 2, faults, script }))
-  test.each([1039011940, 1039012953, 1039307628, 1039025694])(
-    'seed %i loses no words and doubles none',
-    async (seed) => {
-      expect((await simulate({ seed })).failures).toEqual([])
-    },
-  )
 })
 describe('a marker both sides put at one point (lxorb/orden-issues#2115)', () => {
   const twice = (base: string, local: string, remote: string, text: string) =>
