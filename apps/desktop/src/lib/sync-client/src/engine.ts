@@ -73,7 +73,9 @@ export class Engine implements AskedEngine {
     names: Names,
   ) {
     this.held = new HeldList(core, names)
-    core.events.resurrected = (event) => this.emit('resurrected', event)
+    core.events.resurrected = (event) => {
+      void names(event.device).then((device) => this.emit('resurrected', { ...event, device }))
+    }
     core.events.unsynced = (event) => this.emit('unsynced', event)
     core.events.said = (words) => this.emit('said', { words })
     core.events.file = (event) => this.emit('file', event)
