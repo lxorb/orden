@@ -24,6 +24,9 @@ describe('renaming a tag in one note', () => {
     )
     expect(change('projectx/notes', 'projectx', body)?.after).toContain('#ProjectX and')
   })
+  test('to a place under itself, once', () => {
+    expect(change('work', 'work/orden', '#Work and #work/plan\n')?.after).toBe('#Work/orden and #work/orden/plan\n')
+  })
   test('and leaves a tag that only starts the same way', () => {
     expect(change('work/orden', 'work/core')?.after).toContain('#working')
   })
