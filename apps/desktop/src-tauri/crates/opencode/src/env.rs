@@ -64,12 +64,13 @@ pub fn config_of(given: &Value, dirs: &Dirs, real: &Path, orden: Option<&Orden>)
     config.insert("autoupdate".into(), json!(false));
     config.insert("share".into(), json!("disabled"));
     config.insert("shell".into(), json!(dirs.shell(real).to_string_lossy()));
-    let mut plugins = config.get("plugin").and_then(Value::as_array).cloned().unwrap_or_default();
-    plugins.push(json!(dirs.plugin().to_string_lossy()));
-    config.insert("plugin".into(), Value::Array(plugins));
     if let Some(orden) = orden {
         preset::joined(&mut config, orden);
     }
+    let server = config.get_mut("mcp").and_then(|all| all.as_object_mut()?.remove(preset::SERVER));
+    let mut plugins = config.get("plugin").and_then(Value::as_array).cloned().unwrap_or_default();
+    plugins.push(json!([dirs.plugin().to_string_lossy(), { "server": server }]));
+    config.insert("plugin".into(), Value::Array(plugins));
     Value::Object(config)
 }
 pub fn shell_name(shell: &Path) -> String {
@@ -199,8 +200,12 @@ mod tests {
         let real = Path::new("/bin/zsh");
         let said = config_of(&json!("nonsense"), &dirs, real, None);
         assert_eq!(said["shell"], dirs.shell(real).to_string_lossy().as_ref());
-        let given = config_of(&json!({ "plugin": ["theirs"] }), &dirs, real, None);
-        assert_eq!(given["plugin"], json!(["theirs", dirs.plugin().to_string_lossy()]));
+        let servers = json!({ "orden": { "type": "local" }, "other": { "type": "remote" } });
+        let given = json!({ "plugin": ["theirs"], "mcp": servers });
+        let given = config_of(&given, &dirs, real, None);
+        let ours = json!([dirs.plugin().to_string_lossy(), { "server": servers["orden"] }]);
+        assert_eq!(given["plugin"], json!(["theirs", ours]));
+        assert_eq!(given["mcp"], json!({ "other": servers["other"] }));
     }
     #[test]
     fn the_agent_s_shell_is_the_one_opencode_itself_would_pick_and_named_so() {
