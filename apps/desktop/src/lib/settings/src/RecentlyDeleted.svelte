@@ -238,9 +238,6 @@
     flex: 1 1 14rem;
     width: auto;
   }
-  .tools > :global(.orden-segmented) {
-    flex: none;
-  }
   .picking {
     padding: 0 var(--space-2) 0 var(--space-5);
     border: 1px solid var(--accent);
@@ -256,11 +253,10 @@
   :global(.sheet.phone) .chosen {
     order: 1;
     flex: 1 0 100%;
-    flex-wrap: nowrap;
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
     padding-inline-end: var(--space-1);
-  }
-  :global(.sheet.phone) .chosen .orden-chip {
-    flex: 1;
   }
   .count {
     margin-inline-end: auto;
