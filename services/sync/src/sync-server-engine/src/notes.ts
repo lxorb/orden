@@ -252,26 +252,27 @@ export async function saveNote(
   if (hash === note.hash && path === note.path) return note
   if (path !== note.path) await keepMarks(env, note.space_id, [note.id])
   const words = hash !== note.hash
+  const staysDeleted = !!saving.staysDeleted && !!note.deleted
   const updated: Note = {
     ...note,
     path,
     seq: 0,
     version: note.version + 1,
     updated_at: now(),
-    deleted: saving.staysDeleted ? note.deleted : 0,
+    deleted: staysDeleted ? 1 : 0,
     size,
     hash,
     front: writeFront(content),
     doc_seq: words ? 0 : (note.doc_seq ?? null),
     doc_by: words ? (saving.docBy ?? null) : (note.doc_by ?? null),
-    updated_by: saving.docBy ?? null,
+    updated_by: staysDeleted ? (note.updated_by ?? null) : (saving.docBy ?? null),
   }
   const update = env.DB.prepare(
     `update notes set path = ?2, seq = ${TAKEN_SEQ}, version = ?3, updated_at = ?4,
-                      deleted = ${saving.staysDeleted ? 'deleted' : '0'},
+                      deleted = ${staysDeleted ? 'deleted' : '0'},
                       size = ?5, hash = ?6, front = ?7, front_rev = ?8,
                       doc_seq = case when ?9 then ${TAKEN_SEQ} else ?10 end, doc_by = ?11,
-                      updated_by = ?12, ${changesBy('?12')},
+                      updated_by = ?16, ${changesBy('?12')},
                       ${PLACED_ON_WORDS}
       where id = ?13 and version = ?14 and epoch = ?15`,
   ).bind(
@@ -286,10 +287,11 @@ export async function saveNote(
     words ? 1 : 0,
     note.doc_seq ?? null,
     updated.doc_by ?? null,
-    updated.updated_by ?? null,
+    saving.docBy ?? null,
     note.id,
     note.version,
     saving.epoch ?? note.epoch ?? 0,
+    updated.updated_by ?? null,
   )
   const written = await storedFirst(env, updated.hash, content, async () => {
     const version = versionOf(env, updated, content, by, versionDevice(saving))

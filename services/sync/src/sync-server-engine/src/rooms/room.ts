@@ -927,6 +927,7 @@ export class NoteRoom implements DurableObject {
       else if (!words || !inside(carried, text)) await this.besideTheNote(held, carried)
     }
     await this.closeForEpoch(epoch, base)
+    const wroteAt = this.state.changedAt
     await this.state.clear()
     this.startEmpty()
     Y.applyUpdateV2(this.state.doc, seedOf(held.kind, held.noteId, epoch, seed), PUSHED)
@@ -940,6 +941,7 @@ export class NoteRoom implements DurableObject {
     delete held.snapshot
     const update = ingested(held.kind, this.state.doc, held.noteId, seeded, target)
     if (update) Y.applyUpdateV2(this.state.doc, update, PUSHED)
+    if (carried !== null) this.state.changedAt = wroteAt
     await this.state.compact()
     await this.ctx.storage.put('note', held)
   }
@@ -1010,7 +1012,7 @@ export class NoteRoom implements DurableObject {
     if (crossing || (await sha256(settled)) !== held.hash) {
       const back = !!file.deleted
       if (back) {
-        await revive(this.env, held.spaceId, this.settlingDevice, held.noteId, 'stays deleted')
+        await revive(this.env, held.spaceId, this.settlingDevice, held.noteId, this.state.changedAt)
         file = await this.env.DB.prepare(`select * from notes where id = ? and ${KEPT}`).bind(held.noteId).first<Note>()
         if (!file) return false
       }

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { type Canvas, type CanvasNode, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { hash32, type PullResponse, type PushResponse, roomNews, seedPlane, seedUpdate } from '@orden/sync-core'
 import { receive, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
@@ -19,7 +19,10 @@ beforeEach(async () => {
   token = await signIn(env, 'rooms@example.com')
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Rooms' } })).json.space.id
 })
-afterEach(() => env.close())
+afterEach(() => {
+  vi.useRealTimers()
+  env.close()
+})
 async function made(path: string, content: string): Promise<string> {
   const answer = await call(env, `/v1/spaces/${space}/notes`, { token, body: { path, content } })
   return answer.json.note.id
@@ -29,6 +32,9 @@ async function prepare() {
 }
 function row(id: string): { version: number; hash: string; path: string; deleted: number } {
   return env.db.prepare('select * from notes where id = ?').get(id) as never
+}
+function updatedBy(id: string): string {
+  return (env.db.prepare('select updated_by from notes where id = ?').get(id) as { updated_by: string }).updated_by
 }
 async function body(id: string): Promise<string> {
   const object = await env.NOTES.get(`spaces/${space}/${id}`)
@@ -143,6 +149,45 @@ describe('a room holding a note on sync v2', () => {
     expect(await body(id)).toBe('one\nkept\n')
     const pokes = running.asked.filter((one) => one.ask === 'poke')
     expect(pokes.map((one) => one.headers.get('x-orden-from'))).toEqual([''])
+  })
+  test('comes back only for words another device wrote after the delete, in every order of words, delete and settle, and keeps every word (lxorb/orden-issues#2519)', async () => {
+    const phone = await signIn(env, 'rooms@example.com')
+    await made('First.md', 'one\n')
+    await prepare()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const seen: object[] = []
+    const wanted: object[] = []
+    for (const deleter of [phone, token])
+      for (const deletedAfter of [0, 1, 2])
+        for (const settles of [0, 1, 2, 3]) {
+          const id = await made(`${String(seen.length)}.md`, 'one\n')
+          const device = new Device(id, 'one\n', id)
+          const steps = ['two\n', 'three\n'].map((words) => async () => {
+            const { value } = await device.push(device.type(device.words.length, words))
+            device.seq = (value.docs[0] as { seq: number }).seq
+          })
+          steps.splice(deletedAfter, 0, async () => {
+            await call(env, `/v1/notes/${id}`, { method: 'DELETE', token: deleter })
+          })
+          let by = ''
+          for (const [at, step] of steps.entries()) {
+            vi.setSystemTime(Date.now() + 1_000)
+            await step()
+            if (at === deletedAfter) by = updatedBy(id)
+            if (settles & (1 << at)) await rooms.settle()
+          }
+          await rooms.settle()
+          const order = { own: deleter === token, deletedAfter, settles }
+          const stays = deleter === token || deletedAfter === 2
+          seen.push({
+            ...order,
+            deleted: row(id).deleted,
+            words: await body(id),
+            deleterKept: !stays || by === updatedBy(id),
+          })
+          wanted.push({ ...order, deleted: stays ? 1 : 0, words: 'one\ntwo\nthree\n', deleterKept: true })
+        }
+    expect(seen).toEqual(wanted)
   })
   test('leaves a note deleted when the words are the deleting device’s own, and keeps them in it (#413)', async () => {
     const id = await made('Plan.md', 'one\n')

@@ -248,21 +248,34 @@ export async function deleteById(
   const { value } = await changeTree(env, spaceId, device, (tree) => tree.apply(op, context), [], reachOf([op]))
   return value
 }
+interface Act {
+  at: number
+  by: string | undefined
+}
+function comesBack(deleted: Act, wrote: Act): boolean {
+  const own = wrote.by !== undefined && wrote.by === deleted.by
+  return !own && wrote.at >= deleted.at
+}
 export async function revive(
   env: Env,
   spaceId: string,
   device: string | undefined,
   id: string,
-  own: 'stays deleted' | 'comes back' = 'comes back',
+  wroteAt?: number,
 ): Promise<void> {
   await changeTree(
     env,
     spaceId,
     device,
-    (tree) => {
+    async (tree) => {
       const entry = tree.entry(id)
       if (!entry?.deleted) return
-      if (own === 'stays deleted' && device !== undefined && entry.by === device) return
+      if (wroteAt !== undefined) {
+        const row = await env.DB.prepare('select deleted_at from notes where id = ?')
+          .bind(id)
+          .first<{ deleted_at: number | null }>()
+        if (!comesBack({ at: row?.deleted_at ?? 0, by: entry.by }, { at: wroteAt, by: device })) return
+      }
       tree.touch(id, device)
     },
     [],
