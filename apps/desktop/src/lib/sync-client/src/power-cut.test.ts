@@ -19,7 +19,7 @@ vi.mock('../../crate/src/api', async (original) => ({
 }))
 const { scanned } = await import('./watching')
 const NEVER = new Promise<never>(() => undefined)
-const WRITES = ['write', 'typed', 'keep', 'move', 'remove', 'mkdir'] as const
+const WRITES = ['write', 'typed', 'keep', 'move', 'remove', 'rmdir', 'mkdir'] as const
 const READS = ['read', 'look', 'exists', 'holds', 'folder', 'evicted'] as const
 const turn = () => new Promise((resolve) => setTimeout(resolve, 0))
 type Act = (...args: unknown[]) => Promise<unknown>
@@ -42,7 +42,7 @@ class Power {
     if (!this.counting) return run()
     this.steps.push(`${on.id} ${what}`)
     if (this.changed || !this.afterChange) this.count += 1
-    this.changed = /^(move|write|remove)/.test(what)
+    this.changed = /^(move|write|remove|rmdir)/.test(what)
     if (this.count === this.at) {
       this.dead = on
       this.gone()

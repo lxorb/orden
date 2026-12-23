@@ -134,7 +134,7 @@ export class RootDisk implements Required<Disk> {
   move(from: string, to: string, kind: FileKind): Promise<void> {
     return this.does([from, to], () => this.bare.disk.move(from, to, kind))
   }
-  remove(path: string, was: Read | 'folder'): Promise<void> {
+  remove(path: string, was: Read): Promise<void> {
     return this.does([path], () => this.bare.disk.remove(path, was))
   }
   removeCopy(path: string, was: Read, of: string): Promise<void> {

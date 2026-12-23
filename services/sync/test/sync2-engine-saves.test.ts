@@ -36,7 +36,7 @@ function binnedFolders(one: Device, justSaved: () => boolean): () => boolean {
 function between(one: Device, step: () => Promise<void> | void): () => void {
   const core = inside(one)
   const seams: [object, string[]][] = [
-    [one.disk, ['look', 'exists', 'readBytes', 'writeBytes', 'remove', 'move', 'mkdir']],
+    [one.disk, ['look', 'exists', 'readBytes', 'writeBytes', 'remove', 'rmdir', 'move', 'mkdir']],
     [core.world.blobs, ['up', 'down', 'replace']],
     [core.world.account, ['ask']],
     [core.store, ['write']],

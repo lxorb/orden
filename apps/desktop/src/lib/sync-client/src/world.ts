@@ -13,7 +13,7 @@ export interface Disk {
   write(path: string, text: string, was: Read): Promise<void>
   keep(path: string, text: string): Promise<unknown>
   move(from: string, to: string, kind: FileKind): Promise<void>
-  remove(path: string, was: Read | 'folder'): Promise<void>
+  remove(path: string, was: Read): Promise<void>
   mkdir(path: string): Promise<void>
   rmdir(path: string): Promise<void>
   exists(path: string): Promise<boolean>

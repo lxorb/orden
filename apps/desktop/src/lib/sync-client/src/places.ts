@@ -762,9 +762,9 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       if (!path || entry.local_path !== path || ids.some(inHand)) return
       if (!was) return
       const gone = act(entry.id, { t: 'remove', from: path }, (hands) =>
-        removes(path, () => hands.remove(full(path), was)),
+        removes(path, () => (was === 'folder' ? hands.rmdir(full(path)) : hands.remove(full(path), was))),
       )
-      if (await gone) left(entry)
+      if ((await gone) || (was === 'folder' && (await strays(path)))) left(entry)
     })
   }
   const makes = async (path: string, still = () => true, made: () => void = () => undefined) => {
@@ -794,15 +794,12 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     const near = (one: string) => `${mine}/`.startsWith(`${one}/`) || one.startsWith(`${mine}/`)
     return there?.every((one) => near(slashed(one))) ?? false
   }
-  const clears = async (folder: string) => {
+  const clears = async (folder: EntryRow) => {
     const tracked = space
-      .inside(folder)
-      .filter((one) => one.local_path !== folder && !hiddenPath(one.local_path))
+      .inside(folder.local_path)
+      .filter((one) => !hiddenPath(one.local_path))
       .sort((a, b) => depth(b.local_path) - depth(a.local_path))
-    for (const one of tracked) {
-      if (!one.local_path || !(await disk.exists(full(one.local_path)))) continue
-      if (one.kind !== 'folder' || !(await strays(one.local_path))) await takes(one)
-    }
+    for (const one of [...tracked, folder]) if (await disk.exists(full(one.local_path))) await takes(one)
   }
   const loose = space.looseIds()
   const looked = (): EntryRow[] => {
@@ -836,10 +833,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     const mine =
       inForeignCopy(entry.local_path) || (hiddenPath(entry.local_path) && !nameOf(entry.local_path).startsWith(ASIDE))
     if (mine || !(await disk.exists(full(entry.local_path)))) left(entry)
-    else if (entry.kind === 'folder' && (await strays(entry.local_path))) {
-      await clears(entry.local_path)
-      left(entry)
-    } else await takes(entry)
+    else await (entry.kind === 'folder' ? clears(entry) : takes(entry))
   }
   const cleared = async (folder: string) => {
     for (let at = folder; at; at = folderOf(at)) {
