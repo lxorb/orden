@@ -123,7 +123,7 @@ test('an undo of a deletion the gate refuses is put back once, however often it 
   expect(note()?.text).toBe(WORDS)
   expect(disk.files.get(PLAN)).toBe(WORDS)
 })
-test('an undo the gate refused, whose note was closed without its words and opened again, is put back again', async () => {
+test('an undo the gate refused, whose note was closed and opened again, is still there and still owed', async () => {
   await workspace.open(PLAN)
   expect(await workspace.writeNoteText(PLAN, WORDS, AFTER)).toBe(true)
   refusing.gate = true
@@ -132,7 +132,7 @@ test('an undo the gate refused, whose note was closed without its words and open
   await workspace.writesSettled()
   refusing.gate = false
   await workspace.open(PLAN)
-  expect(note()?.text).toBe(AFTER)
+  expect(note()?.text).toBe(WORDS)
   await workspace.undoFileAction()
   await workspace.writesSettled()
   expect(note()?.text).toBe(WORDS)

@@ -180,13 +180,15 @@ describe('an open note in a space shared to be read', () => {
       '# Plan for May',
       true,
     ],
-  ])('%s', async (_what, act, onDisk, shown, dirty) => {
+  ])('%s', async (what, act, onDisk, shown, dirty) => {
     fakeTime()
-    const note = await opened(PLAN)
+    const path = `/theirs/${what}.md`
+    files.set(path, '# Plan')
+    const note = await opened(path)
     theirsShut = true
     await act(note)
     await settle()
-    expect([files.get(PLAN), note.latest, note.dirty]).toEqual([onDisk, shown, dirty])
+    expect([files.get(path), note.latest, note.dirty]).toEqual([onDisk, shown, dirty])
   })
   test('in any order of arrivals, the person’s changes, takings in and late saves, the file only ever holds what arrived, in order', async () => {
     fakeTime()
