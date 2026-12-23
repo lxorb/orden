@@ -1,4 +1,16 @@
-import { isCollection, isMap, isNode, isPair, isScalar, isSeq, type Document, parseDocument, type YAMLMap } from 'yaml'
+import {
+  isCollection,
+  isMap,
+  isNode,
+  isPair,
+  isScalar,
+  isSeq,
+  type Document,
+  type Node,
+  parseDocument,
+  visit,
+  type YAMLMap,
+} from 'yaml'
 import { BasesError } from './errors'
 import { readFilter } from './filter'
 import { held, isPlain, type Plain, present, rest, word, wordsAt } from './plain'
@@ -326,6 +338,21 @@ function changed(document: Document, node: unknown, was: unknown, now: unknown):
   }
   return document.createNode(now)
 }
+function spelledOut(document: Document): void {
+  visit(document, {
+    Alias(_key, alias) {
+      const node = document.createNode(alias.toJS(document), { aliasDuplicateObjects: false }) as Node
+      node.comment = alias.comment ?? null
+      node.commentBefore = alias.commentBefore ?? null
+      return node
+    },
+  })
+  const views = document.get('views')
+  for (const one of [document.contents, ...(isSeq(views) ? views.items : [])]) if (isMap(one)) renamed(one)
+  if (!isSeq(views)) return
+  for (const [at, one] of views.items.entries())
+    if (isMap(one) && !scalar(one.get('name'))) one.set('name', readView(one.toJS(document), at).name)
+}
 const OUTPUT = { lineWidth: 0, singleQuote: true } as const
 export function writeBase(base: Base, before = ''): string {
   const now = basePlain(base)
@@ -333,8 +360,7 @@ export function writeBase(base: Base, before = ''): string {
   if (isMap(document.contents)) {
     const was = basePlain(readBase(before))
     if (same(was, now)) return before
-    const views = document.contents.get('views')
-    for (const one of [document.contents, ...(isSeq(views) ? views.items : [])]) if (isMap(one)) renamed(one)
+    spelledOut(document)
     changed(document, document.contents, was, now)
   } else document.contents = document.createNode(now)
   return document.toString(OUTPUT)

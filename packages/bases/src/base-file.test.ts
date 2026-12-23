@@ -332,6 +332,29 @@ orden:
       .replace('group: blocked\n', "group: blocked\n        - value: Done\n        - tone: '3'\n"),
   )
 })
+test('a view keeps its name and its filter when the view that said them for both goes or changes', () => {
+  const source = `views:
+  - type: table
+    filters: &mine
+      and:
+        - a == 1
+  - type: board
+    filters: *mine # as above
+`
+  const base = readBase(source)
+  const [first, second] = base.views
+  if (!first || !second) throw new Error('no views')
+  const changed = readBase(writeBase({ ...base, views: [{ ...first, filters: 'b == 2' }, second] }, source))
+  expect(changed.views.map((one) => one.filters)).toEqual(['b == 2', { and: ['a == 1'] }])
+  expect(writeBase({ ...base, views: [second] }, source)).toBe(`views:
+  - type: board
+    filters:
+      and:
+        - a == 1
+      # as above
+    name: View 2
+`)
+})
 describe('keys this version does not know', () => {
   test('stay on an option and on the id when the base is written again', () => {
     const yaml = `views:
