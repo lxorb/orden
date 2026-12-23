@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { diverge } from '../src/diverge'
-import { ancestorOf } from '../src/merge3'
+import { ancestorOf, mergedOn } from '../src/merge3'
 
 const NOTE = 'alpha bravo\n\ncharlie delta\n'
 const EDITS: ((word: string) => string)[] = [
@@ -17,6 +17,34 @@ const EDITS: ((word: string) => string)[] = [
   (word) => `${word}\n\ncharlie delta\n`,
   (word) => `alpha bravo\n\n${word}\n\ncharlie delta\n`,
 ]
+test('a word of one line that two sides keep stands once, whatever each cuts and types around it', () => {
+  const BASE = ['alpha', 'bravo', 'charlie']
+  const sides = (typed: readonly [string, string]) =>
+    [0, 1, 2, 3, 4, 5, 6, 7].flatMap((cut) => {
+      const kept = BASE.filter((_, at) => !(cut & (1 << at)))
+      const places = Array.from({ length: kept.length + 1 }, (_, at) => at)
+      return places.flatMap((one) =>
+        places
+          .filter((other) => other >= one)
+          .map((other) => {
+            const [before, between, after] = [kept.slice(0, one), kept.slice(one, other), kept.slice(other)]
+            return [...before, typed[0], ...between, typed[1], ...after]
+          }),
+      )
+    })
+  const broken: string[] = []
+  for (const mine of sides(['kilo', 'lima'])) {
+    for (const theirs of sides(['romeo', 'sierra'])) {
+      const said = mergedOn(BASE.join(' '), mine.join(' '), theirs.join(' '))
+      const owed = [...mine, ...theirs].filter(
+        (word) => !BASE.includes(word) || (mine.includes(word) && theirs.includes(word)),
+      )
+      const words = said.split(/\s+/).filter(Boolean)
+      if (words.sort().join() !== [...new Set(owed)].sort().join()) broken.push(JSON.stringify([mine, theirs, said]))
+    }
+  }
+  expect(broken.slice(0, 3)).toEqual([])
+}, 60_000)
 interface Side {
   account: string
   root: string
