@@ -403,15 +403,24 @@
           : {}),
       },
     })
-    const withAi = <T,>(load: () => Promise<T>): Promise<Partial<T>> => (__AI__ ? load() : Promise.resolve({}))
     void Promise.all([
       import('./lib/import/src/api').then((one) => one.importingStore()),
-      withAi(() => import('./lib/ai-providers/src/api')),
-      withAi(rewritingStore),
       import('./lib/sync-client/test/fake-engine.svelte'),
-      withAi(() => import('./lib/agents/src/api').then((one) => one.agentStandIn())),
       import('./lib/theme-looks/src/api'),
-    ]).then(([{ importing }, { ai }, { rewriting }, sync2, { standIn }, { wallpaper, store }]) => {
+      __AI__
+        ? Promise.all([
+            import('./lib/ai-providers/src/api'),
+            rewritingStore(),
+            import('./lib/agents/src/api').then((one) => one.agentStandIn()),
+          ]).then(([{ ai, vault, writeKey, readSecret }, { rewriting }, { standIn }]) => ({
+            agents: { standIn },
+            ai,
+            aiChats: () => chatStore().then(({ chat }) => chat),
+            aiVault: () => Promise.resolve({ vault, writeKey, readSecret }),
+            rewriting,
+          }))
+        : {},
+    ]).then(([{ importing }, sync2, { wallpaper, store }, withAi]) => {
       Object.assign((window as unknown as { ordenApp: object }).ordenApp, {
         ...(__ORDEN_APP__ === 'orden'
           ? {
@@ -436,17 +445,8 @@
               time: () => import('./lib/time/src/api').then(({ time }) => time),
             }
           : {}),
-        agents: { standIn },
-        ai,
-        aiChats: () => chatStore().then(({ chat }) => chat),
-        aiVault: () =>
-          import('./lib/ai-providers/src/api').then(({ vault, writeKey, readSecret }) => ({
-            vault,
-            writeKey,
-            readSecret,
-          })),
+        ...withAi,
         importing,
-        rewriting,
         sync2,
         wallpaper,
         themeStore: store,
