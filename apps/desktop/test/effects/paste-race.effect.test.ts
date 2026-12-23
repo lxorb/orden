@@ -1,7 +1,6 @@
-import { afterEach, expect, test } from 'vitest'
-import { createEditor, type EditorView, loadLineCommands, SharedDoc } from '@orden/editor'
+import { afterEach, expect, test, vi } from 'vitest'
+import { createEditor, type EditorView, SharedDoc } from '@orden/editor'
 
-const landed = () => loadLineCommands()
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 Range.prototype.getBoundingClientRect = () => new DOMRect()
 let view: EditorView | null = null
@@ -26,8 +25,7 @@ test('an address pasted over words is linked in that note though the pane moved 
   view.dispatch({ selection: { anchor: 9, head: 20 } })
   paste(view, 'https://example.com/notes')
   second.join(view)
-  await landed()
-  expect(first.text.toString()).toBe('Read the [field notes](https://example.com/notes) today.')
+  await vi.waitFor(() => expect(first.text.toString()).toBe('Read the [field notes](https://example.com/notes) today.'))
   expect(second.text.toString()).toBe('A different note entirely.')
   expect(view.state.doc.toString()).toBe('A different note entirely.')
 })
@@ -39,8 +37,7 @@ test('a paste that lands on the note it was made in is written where the caret i
   note.join(view)
   view.dispatch({ selection: { anchor: 9, head: 20 } })
   paste(view, 'https://example.com/notes')
-  await landed()
-  expect(note.text.toString()).toBe('Read the [field notes](https://example.com/notes) today.')
+  await vi.waitFor(() => expect(note.text.toString()).toBe('Read the [field notes](https://example.com/notes) today.'))
   expect(view.state.doc.toString()).toBe(note.text.toString())
 })
 function pastePicture(into: EditorView, file: File) {
