@@ -28,7 +28,7 @@ export function followHanded(host: PhoneHost): () => void {
       if (gone) return
       const asked = askedOf(handed(word))
       went(host, asked.link, asked.command)
-      if (asked.tick) host.tick(asked.tick, occurrenceSeen({ occurrence: asked.tickOccurrence }))
+      if (asked.tick) host.tick(asked.tick, occurrenceSeen(asked.tickOccurrence))
       if (asked.open) host.open(asked.open)
       const shared = asking ? '' : (method('shared')?.(word) ?? '')
       if (!shared) return

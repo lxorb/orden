@@ -12,13 +12,15 @@
       if (typeof value !== 'object' || value === null || !('tasks' in value)) return null
       const { tasks, total, filter } = value as Record<string, unknown>
       if (!Array.isArray(tasks)) return null
-      const rows = tasks.filter(
-        (one): one is Task =>
-          typeof one === 'object' &&
-          one !== null &&
-          typeof (one as Task).at === 'string' &&
-          typeof (one as Task).text === 'string',
-      )
+      const rows = tasks
+        .filter(
+          (one): one is Task =>
+            typeof one === 'object' &&
+            one !== null &&
+            typeof (one as Task).at === 'string' &&
+            typeof (one as Task).text === 'string',
+        )
+        .map((one) => (one.repeat && one.due ? { occurrence: one.due, ...one } : one))
       return {
         tasks: rows,
         total: typeof total === 'number' ? total : rows.length,
@@ -37,7 +39,7 @@
     const place = placeOf(one)
     ticked = { ...ticked, [place]: done }
     void import('../../tasks-model/src/api')
-      .then(({ occurrenceSeen, tickTask }) => tickTask(one.at, done, occurrenceSeen(one)))
+      .then(({ occurrenceSeen, tickTask }) => tickTask(one.at, done, occurrenceSeen(one.occurrence)))
       .catch(() => false)
       .then((landed) => {
         if (!landed && ticked[place] === done) ticked = { ...ticked, [place]: !done }

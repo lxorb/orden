@@ -46,12 +46,8 @@ export type TodoPatch = Partial<Omit<Todo, 'id' | 'created' | 'doneAt'>>
 export type TodoChange = TodoPatch | ((now: Todo) => TodoPatch)
 export const occurrenceField = (todo: Pick<Todo, 'start' | 'deadline' | 'repeat'>): { occurrence?: string } =>
   todo.repeat === null ? {} : { occurrence: occurrenceOf(todo) ?? '' }
-export const occurrenceSeen = (row: {
-  occurrence?: string | undefined
-  repeat?: string | undefined
-  due?: string | undefined
-}): string | null | undefined =>
-  row.occurrence !== undefined ? row.occurrence || null : row.repeat ? (row.due ?? null) : undefined
+export const occurrenceSeen = (occurrence: string | undefined): string | null | undefined =>
+  occurrence === '' ? null : occurrence
 export const LIMITS = TODO_LIMITS
 export const KIND = 'todo'
 const DESCRIPTION_BYTES = 12_000

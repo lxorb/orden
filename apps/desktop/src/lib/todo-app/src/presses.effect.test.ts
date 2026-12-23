@@ -1,8 +1,8 @@
 import 'fake-indexeddb/auto'
 import { providePort } from '@orden/contracts'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { addTask, occurrenceSeen, tickTask, todos } from '../../tasks-model/src/api'
-import { askedOf, planOf, pressesOf, widgetOf } from './api'
+import { addTask, tickTask, todos } from '../../tasks-model/src/api'
+import { followHanded, planOf, pressesOf, widgetOf } from './api'
 
 providePort('sync.account', {
   token: null,
@@ -42,9 +42,19 @@ test('Done pressed twice on the widget row of a repeating todo ticks the date th
   const row = widget.today.tasks.find((one) => one.at === made.id)
   expect(row?.occurrence).toBe(TODAY)
   const handed = JSON.stringify({ tick: row?.at, tickSpace: '', tickOccurrence: row?.occurrence })
-  for (const asked of [askedOf(handed), askedOf(handed)]) {
-    await tickTask(asked.tick, true, occurrenceSeen({ occurrence: asked.tickOccurrence }))
-  }
+  const page = window as unknown as Record<'__ordenFrame', (word: string) => void> & Record<'__ordenHanded', () => void>
+  vi.stubGlobal('__ORDEN_SYSTEM__', { askForTheFrame: () => page.__ordenFrame('word'), handed: () => handed })
+  const ticks: Promise<boolean>[] = []
+  const none = () => undefined
+  const tick = (id: string, seen?: string | null) => void ticks.push(tickTask(id, true, seen))
+  const stop = followHanded({ add: none, open: none, go: none, tick })
+  await vi.waitFor(() => expect(ticks).toHaveLength(1))
+  expect(await ticks[0]).toBe(true)
+  page.__ordenHanded()
+  await vi.waitFor(() => expect(ticks).toHaveLength(2))
+  expect(await ticks[1]).toBe(false)
+  stop()
+  vi.unstubAllGlobals()
   expect(todos.todos.filter((one) => one.title === 'Water plants' && one.done).map((one) => one.deadline)).toEqual([
     TODAY,
   ])

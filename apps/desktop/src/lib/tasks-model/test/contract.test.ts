@@ -383,16 +383,7 @@ describe('a repeating todo', () => {
     })
     expect(occurrenceField(todo({ start: '2026-11-10', repeat: 'every month' }))).toEqual({ occurrence: '2026-11-10' })
     expect(occurrenceField(todo({ repeat: 'every week' }))).toEqual({ occurrence: '' })
-    expect(
-      [
-        {},
-        { occurrence: '' },
-        { occurrence: '2026-11-15' },
-        { repeat: 'every month', due: '2026-11-15' },
-        { repeat: 'every month' },
-        { due: '2026-11-15' },
-      ].map(occurrenceSeen),
-    ).toEqual([undefined, null, '2026-11-15', '2026-11-15', null, undefined])
+    expect([undefined, '', '2026-11-15'].map(occurrenceSeen)).toEqual([undefined, null, '2026-11-15'])
   })
 })
 describe('a change made while the todos are still opening', () => {

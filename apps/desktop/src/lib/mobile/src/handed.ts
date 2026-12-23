@@ -83,7 +83,7 @@ async function take(): Promise<void> {
 async function ticked(at: string, occurrence: string | undefined): Promise<void> {
   if (__ORDEN_APP__ !== 'orden') return
   const { occurrenceSeen, tickTask } = await import('../../tasks-model/src/api')
-  const kept = await tickTask(at, true, occurrenceSeen({ occurrence })).catch((error: unknown) => {
+  const kept = await tickTask(at, true, occurrenceSeen(occurrence)).catch((error: unknown) => {
     log('error', `handed: a task could not be ticked: ${String(error)}`)
     return null
   })
