@@ -192,6 +192,6 @@ describe('the questions an agent is asked', () => {
     )
     expect(crate).toContain('tools')
     expect(Object.keys(CATEGORY_WORDS).sort()).toEqual([...crate].sort())
-    expect(CATEGORY_WORDS.tools()).toBe('Tools from MCP servers')
+    expect(CATEGORY_WORDS.tools).toBe('Tools from MCP servers')
   })
 })

@@ -27,7 +27,7 @@ export const SCOPE_GROUPS = [
   { id: 'helpers', scopes: ['agents'] },
 ] as const satisfies readonly { id: string; scopes: readonly Scope[] }[]
 export type ScopeGroup = (typeof SCOPE_GROUPS)[number]['id']
-export const ALL_SCOPES: readonly Scope[] = [
+const ALL_SCOPES: readonly Scope[] = [
   'context',
   'notes.read',
   'notes.write',

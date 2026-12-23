@@ -51,7 +51,7 @@
   const ruleChoices = $derived(
     (['allow', 'deny', 'agent-store'] as const).map((value) => ({
       value,
-      label: RULE_WORDS[value](),
+      label: RULE_WORDS[value],
     })),
   )
   const siteTyped = async (typed: string) => typedSite(typed, await registrable())
@@ -141,10 +141,10 @@
 {/if}
 
 {#each sidebars(grant) ? SCOPE_GROUPS : [] as group (group.id)}
-  <h3>{GROUP_WORDS[group.id]()}</h3>
+  <h3>{GROUP_WORDS[group.id]}</h3>
   <div class="card">
     {#each group.scopes as scope (scope)}
-      {@render toggle(SCOPE_WORDS[scope](), grant.scopes.includes(scope), () => {
+      {@render toggle(SCOPE_WORDS[scope], grant.scopes.includes(scope), () => {
         toggleScope(scope)
       })}
     {/each}
@@ -200,7 +200,7 @@
                   change((one) => withoutAlways(one, site, category))
                 }}
               >
-                {CATEGORY_WORDS[category]()}<Cross small />
+                {CATEGORY_WORDS[category]}<Cross small />
               </button>
             {/each}
           </span>
@@ -238,7 +238,7 @@
 <div class="card">
   {#each LIMIT_NAMES as limit (limit)}
     <div class="orden-setting sliding">
-      <span class="name">{LIMIT_WORDS[limit]()}</span>
+      <span class="name">{LIMIT_WORDS[limit]}</span>
       <span class="value">{limitValue(limit, limitOf(limit))}</span>
       <input
         class="slider orden-slider"
@@ -247,7 +247,7 @@
         max={LIMITS[limit].max}
         step={LIMITS[limit].step}
         value={limitOf(limit)}
-        aria-label={LIMIT_WORDS[limit]()}
+        aria-label={LIMIT_WORDS[limit]}
         style:--fill="{fraction(limit)}%"
         oninput={(event) => {
           moving = { limit, value: Number(event.currentTarget.value) }
