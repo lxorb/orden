@@ -35,7 +35,6 @@
   import { TabMark, chosenIcon, initialOf } from '../../marks/src/api'
   import { askPlace } from '../../save-place/src/api'
   import { arrival, handOver, keyOf, picks, register, stripOf, TabDrag } from './drag.svelte'
-  import type { Block } from './picking.svelte'
   import {
     type Bounds,
     crossTakes,
@@ -44,7 +43,6 @@
     holds,
     keptWidths,
     MAGNETISM,
-    moved,
     OPENING,
     partsFor,
     placed,
@@ -124,7 +122,7 @@
   const plus = $derived(!viewport.touch && plusFits(stripWidth, lead))
   const room = $derived(stripWidth > 0 ? Math.max(0, stripWidth - lead - (plus ? PLUS : 0)) : null)
   const here = whileHere()
-  const drag = new TabDrag()
+  const drag: TabDrag = new TabDrag(() => ({ order: sized, widths, room: room ?? endOf(base) }))
   let closing = $state<ClosingWidths | null>(null)
   onMount(() => {
     void here(tabClosing()).then((one) => (closing = new one.ClosingWidths()))
@@ -229,8 +227,7 @@
   const picking = $derived(picks.loaded)
   const picked = $derived(new Set(picking?.chosen.of(paneId).map((one) => one.id)))
   let plainOnPick = false
-  let block = $state<Block | null>(null)
-  const lifted = $derived(drag.tabId === null ? [] : (block?.ids ?? [drag.tabId]))
+  const lifted = $derived(drag.ids)
   const landing = $derived(workspace.panes.landing)
   const incoming = $derived(landing?.kind === 'strip' && landing.paneId === paneId && !drag.on ? landing.at : null)
   const behind = (one: (typeof sized)[number]) => ({ ...one, active: false, icon: icons })
@@ -255,22 +252,17 @@
   })
   const layout = $derived.by(() => {
     const boxes: Record<string, Bounds> = {}
-    const carried = drag.tabId
-    if (carried) {
-      if (block) return block.layout(room, drag)
-      const from = drag.from
-      const own = { x: drag.x, width: widths[from] ?? 0 }
-      if (drag.out) {
-        const rest = sized.filter((_, at) => at !== from)
-        const bounds = placed(widthsFor(rest, room))
-        for (const [at, one] of rest.entries()) boxes[one.id] = bounds[at] ?? own
-        boxes[carried] = own
-        return { boxes, end: endOf(bounds) }
-      }
-      const order = moved(sized, from, drag.slot)
-      const bounds = placed(moved(widths, from, drag.slot))
-      for (const [at, one] of order.entries()) {
-        boxes[one.id] = one.id === carried ? own : (bounds[at] ?? own)
+    if (drag.on) {
+      const left = sized.filter((one) => !lifted.includes(one.id))
+      const { order, widths: wide } = drag.out ? { order: left, widths: widthsFor(left, room) } : drag.laid
+      const bounds = placed(wide)
+      for (const [at, one] of order.entries()) boxes[one.id] = bounds[at] ?? { x: 0, width: 0 }
+      let { x } = drag
+      for (const [at, one] of sized.entries()) {
+        if (!lifted.includes(one.id)) continue
+        const width = widths[at] ?? 0
+        boxes[one.id] = { x, width }
+        x += width
       }
       return { boxes, end: endOf(bounds) }
     }
@@ -299,8 +291,8 @@
   const lines = $derived.by(() => {
     const ids =
       drag.on && !drag.out
-        ? (block?.order(drag) ?? moved(sized, drag.from, drag.slot).map((one) => one.id))
-        : sized.filter((one) => !(drag.out && lifted.includes(one.id))).map((one) => one.id)
+        ? drag.laid.order.flatMap((one) => (one.id === drag.tabId ? lifted : [one.id]))
+        : sized.filter((one) => !lifted.includes(one.id)).map((one) => one.id)
     if (incoming !== null) ids.splice(incoming, 0, '')
     const filled = new Set([...lifted, ...picked, '', drag.on ? (activeId ?? '') : '', hovered ?? ''])
     return separated(ids, filled)
@@ -380,8 +372,7 @@
     const press = drag.pressing
     if (!press) return null
     const width = widths[sized.findIndex((one) => one.id === drag.tabId)] ?? 0
-    const grab = press.grab - (block?.strip.before ?? 0)
-    const left = drag.pointer.x - grab
+    const left = drag.pointer.x - press.grab
     const target = landing?.kind === 'strip' ? stripOf(landing.paneId) : undefined
     return { left, top: target ? target.top() : drag.pointer.y - grabY, width }
   })
@@ -424,18 +415,17 @@
       if (!finger && !plainOnPick) picking?.chosen.clear()
       if (!finger) workspace.activate(tab.id)
     }
-    block = finger ? null : (picking?.Block.of(paneId, tab, sized, widths) ?? null)
     const node = event.currentTarget as HTMLElement
     const top = node.closest('.tab')?.getBoundingClientRect().top ?? event.clientY
     const along = alongOf(event.clientX)
     grabY = event.clientY - (top + TOP)
     drag.down({
       tabId: tab.id,
-      from: block?.strip.from ?? at,
+      ids: !finger && picked.has(tab.id) ? [...picked] : [tab.id],
       along,
       x: event.clientX,
       y: event.clientY,
-      grab: along - (base[at]?.x ?? 0) + (block?.strip.before ?? 0),
+      grab: along - (base[at]?.x ?? 0),
       finger,
     })
     if (!finger) capture(node, event.pointerId)
@@ -454,7 +444,6 @@
         event.clientY,
         press.finger ? MAGNETISM.touch : MAGNETISM.mouse,
       ),
-      block?.frame(room ?? endOf(base)) ?? { widths, room: room ?? endOf(base) },
     )
     if (!up) return
     event.preventDefault()
@@ -474,8 +463,6 @@
     if (!drag.pressing) return
     const from = chip
     const where = workspace.panes.landing
-    const carried = block
-    block = null
     const ending = drag.release()
     unfollow()
     if (ending.kind === 'click') {
@@ -485,14 +472,15 @@
     if (!workspace.tabs.some((one) => one.id === ending.tabId)) return
     event.preventDefault()
     settle(ending.tabId)
+    const many = ending.ids.length > 1 ? picking : null
     if (ending.kind === 'moved') {
-      if (carried) carried.moved(paneId, ending.from, ending.to)
+      if (many) many.landBlock(ending.ids, ending.tabId, paneId, ending.before)
       else if (ending.to !== ending.from) workspace.moveTab(ending.tabId, paneId, ending.to)
       return
     }
     if (where) {
       if (from) handOver(ending.tabId, from.left, from.top)
-      if (carried) carried.dropped(where)
+      if (many) many.dropBlock(ending.ids, ending.tabId, where)
       else workspace.dropTab(ending.tabId, where)
     } else {
       carry?.droppedOnList(ending.tabId)
@@ -509,7 +497,6 @@
   function giveUp() {
     const tabId = drag.tabId
     const from = chip
-    block = null
     drag.cancel()
     unfollow()
     if (!tabId) return

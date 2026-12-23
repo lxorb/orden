@@ -1,11 +1,11 @@
 import { without } from '../../platform/src/api'
 import type { Landing } from '../../panes/src/api'
-import { clampedStart, nearestSlot, reorderSlack } from './layout'
+import { clampedStart, gathered, moved, type Named, nearestSlot, reorderSlack } from './layout'
 
 export const THRESHOLD = 10
 export interface Press {
   tabId: string
-  from: number
+  ids: readonly string[]
   along: number
   x: number
   y: number
@@ -13,72 +13,99 @@ export interface Press {
   finger: boolean
 }
 export interface Frame {
+  order: readonly Named[]
   widths: readonly number[]
   room: number
 }
 export type Ending =
-  { kind: 'click' } | { kind: 'moved'; tabId: string; from: number; to: number } | { kind: 'out'; tabId: string }
+  | { kind: 'click' }
+  | { kind: 'moved'; tabId: string; ids: string[]; from: number; to: number; before: string | null }
+  | { kind: 'out'; tabId: string; ids: string[] }
 export class TabDrag {
   tabId = $state<string | null>(null)
-  from = $state(0)
-  slot = $state(0)
-  x = $state(0)
   out = $state(false)
   pointer = $state({ x: 0, y: 0 })
+  private along = $state(0)
+  private before = $state<string | null>(null)
   private press: Press | null = null
   private turned = 0
+  constructor(private readonly frame: () => Frame) {}
   get on(): boolean {
     return this.tabId !== null
   }
   get pressing(): Press | null {
     return this.press
   }
+  get ids(): string[] {
+    if (this.tabId === null) return []
+    const carried = this.press?.ids ?? []
+    return this.frame().order.flatMap((one) => (carried.includes(one.id) ? [one.id] : []))
+  }
+  private get strip() {
+    const { order, widths } = this.frame()
+    return gathered(order, widths, this.ids, this.tabId ?? '')
+  }
+  get x(): number {
+    const { widths, from, before } = this.strip
+    return clampedStart(this.along - (this.press?.grab ?? 0) - before, widths[from] ?? 0, this.frame().room)
+  }
+  get slot(): number {
+    const { order, widths, from } = this.strip
+    const rest = order.filter((_, at) => at !== from)
+    const at = this.before === null ? rest.length : rest.findIndex((one) => one.id === this.before)
+    return at < 0 ? nearestSlot(widths, from, this.x) : at
+  }
+  get laid(): { order: Named[]; widths: number[] } {
+    const { order, widths, from } = this.strip
+    const { slot } = this
+    return { order: moved(order, from, slot), widths: moved(widths, from, slot) }
+  }
+  private aim(slot: number) {
+    const { order, from } = this.strip
+    this.before = order.filter((_, at) => at !== from)[slot]?.id ?? null
+  }
   down(press: Press) {
     this.press = press
     this.turned = press.along
   }
-  move(along: number, x: number, y: number, inside: boolean, frame: Frame): boolean {
+  move(along: number, x: number, y: number, inside: boolean): boolean {
     const press = this.press
     if (!press) return false
     this.pointer = { x, y }
+    this.along = along
     if (!this.on) {
       if (Math.hypot(x - press.x, y - press.y) <= THRESHOLD) return false
       this.tabId = press.tabId
-      this.from = press.from
-      this.slot = press.from
+      this.aim(this.strip.from)
     }
-    const width = frame.widths[press.from] ?? 0
-    this.x = clampedStart(along - press.grab, width, frame.room)
     if (!inside) {
       this.out = true
       return true
     }
-    const nearest = nearestSlot(frame.widths, press.from, this.x, this.slot)
-    if (this.out) {
-      this.out = false
-      this.slot = nearest
-      this.turned = along
-    } else if (nearest !== this.slot && Math.abs(along - this.turned) > reorderSlack(width)) {
-      this.slot = nearest
+    const { widths, from } = this.strip
+    const { slot } = this
+    const nearest = nearestSlot(widths, from, this.x, slot)
+    const turns = nearest !== slot && Math.abs(along - this.turned) > reorderSlack(widths[from] ?? 0)
+    if (this.out || turns) {
+      this.aim(nearest)
       this.turned = along
     }
+    this.out = false
     return true
   }
   release(): Ending {
-    const tabId = this.tabId
-    const ending: Ending =
-      tabId === null
-        ? { kind: 'click' }
-        : this.out
-          ? { kind: 'out', tabId }
-          : { kind: 'moved', tabId, from: this.from, to: this.slot }
-    this.clear()
+    const { tabId, ids, out } = this
+    let ending: Ending = { kind: 'click' }
+    if (tabId !== null && out) ending = { kind: 'out', tabId, ids }
+    else if (tabId !== null) {
+      const { slot, laid } = this
+      const before = laid.order[slot + 1]?.id ?? null
+      ending = { kind: 'moved', tabId, ids, from: this.strip.from, to: slot, before }
+    }
+    this.cancel()
     return ending
   }
   cancel() {
-    this.clear()
-  }
-  private clear() {
     this.press = null
     this.tabId = null
     this.out = false
