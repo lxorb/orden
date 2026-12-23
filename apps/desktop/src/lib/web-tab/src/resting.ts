@@ -42,7 +42,8 @@ export function rest(
   const away = now - page.looked
   const saving = saver === 'off' ? null : SAVING[saver]
   if (saving && away >= saving.after && mayPark(page, now)) return { act: 'park', again: FROZEN_AFTER }
-  const freezing = away >= FROZEN_AFTER && mayFreeze(page, now)
+  const answered = saving === null || page.edited !== null
+  const freezing = away >= FROZEN_AFTER && answered && mayFreeze(page, now)
   const waits = [page.frozen || freezing ? null : FROZEN_AFTER - away, saving ? saving.after - away : null].filter(
     (wait) => wait !== null,
   )

@@ -75,7 +75,7 @@ interface Looked {
   y: number
   trail: string[]
   at: number
-  edited?: boolean
+  edited?: boolean | null
 }
 interface Clipped {
   url: string
@@ -516,7 +516,7 @@ class Pages {
     const page = this.held.get(tabId)
     if (!page?.live || page.frozen) return
     const said = await this.whereIs(tabId)
-    page.edited = said ? said.edited === true : null
+    page.edited = said?.edited ?? null
     if (!said || !page.path || page.inPrivate) return
     placeKept(page.path, {
       url: said.url,
@@ -568,6 +568,7 @@ class Pages {
     clearTimeout(page.resting)
     page.resting = undefined
     page.looked = Date.now()
+    page.edited = null
   }
   private async bound(): Promise<void> {
     ;(await sleeping()).bound(this)
@@ -598,12 +599,7 @@ class Pages {
     }
     if (page.opening) this.goingTo.set(page, url)
     if (!page.live) return
-    try {
-      await invoke('web_navigate', { tab: tabId, url })
-    } catch {
-      // Not a page that has gone: the next placement finds that out, and opens the
-      // address the tab already holds. See `place`.
-    }
+    await invoke('web_navigate', { tab: tabId, url }).catch(() => undefined)
   }
   async step(tabId: string, step: Step, by = 1): Promise<void> {
     const page = this.held.get(tabId)

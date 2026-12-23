@@ -99,6 +99,11 @@ describe('with Memory saver on', () => {
     const pages = [page('a', 10 * 60, more), ...Array.from({ length: 6 }, (_, at) => page(`p${String(at)}`, at))]
     expect(overCap(pages, 'maximum', NOW)).not.toContain('a')
   })
+  test('a page that has not said whether it was typed into is asked again before it is frozen', () => {
+    const silent = page('a', 29, { edited: null })
+    expect(rest(silent, 'maximum', NOW)).toEqual({ act: null, again: FROZEN_AFTER })
+    expect(rest(silent, 'off', NOW).act).toBe('freeze')
+  })
   test('a page that cannot be taken down yet is asked about again a freeze later', () => {
     expect(rest(page('a', 60, { frozen: true, edited: true }), 'maximum', NOW)).toEqual({
       act: null,

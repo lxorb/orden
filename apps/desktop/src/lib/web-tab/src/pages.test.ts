@@ -939,20 +939,29 @@ describe('a page out of sight', () => {
       expect(commands()).not.toContain('web_close')
     })
     test.each([
-      ['with something typed into it', { ...UNTOUCHED, edited: true }],
-      ['that does not say whether something was', null],
-    ])('never one %s', async (_, said) => {
+      ['with something typed into it', { ...UNTOUCHED, edited: true }, [true]],
+      ['that cannot tell whether something was', { ...UNTOUCHED, edited: null }, []],
+      ['that does not answer', null, []],
+    ])('never one %s', async (_, said, lulled) => {
       await memorySaver('maximum')
       await built('t0')
       looked = said
       away('t0', 60)
-      await vi.waitFor(() => expect(lulls('t0')).toEqual([true]))
-      looked = UNTOUCHED
-      await built('t2')
-      away('t2', 60)
+      await vi.waitFor(() => expect(pages.of('t0').resting).toBeDefined())
       pages.retime()
-      await vi.waitFor(() => expect(last('web_close')).toEqual({ tab: 't2', keep: true }))
-      expect(calls.filter((one) => one.command === 'web_close')).toHaveLength(1)
+      await settle()
+      expect(lulls('t0')).toEqual(lulled)
+      expect(commands()).not.toContain('web_close')
+    })
+    test('one that did not answer is asked again, and goes once it says nothing was typed', async () => {
+      await memorySaver('maximum')
+      await built('t0')
+      looked = null
+      away('t0', 60)
+      await vi.waitFor(() => expect(pages.of('t0').resting).toBeDefined())
+      looked = UNTOUCHED
+      pages.retime()
+      await vi.waitFor(() => expect(last('web_close')).toEqual({ tab: 't0', keep: true }))
     })
   })
 })
