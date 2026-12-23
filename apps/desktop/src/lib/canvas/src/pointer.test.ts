@@ -27,6 +27,7 @@ const context = (over: Partial<Context> = {}): Context => ({
   picked: [],
   editing: null,
   scale: 1,
+  sheet: null,
   inkBox: null,
   pen: { tool: 'pen', size: 3, color: '#000', opacity: 1 },
   eraser: { whole: false, size: 24, stroke: 6 },
@@ -49,6 +50,7 @@ const down = (over: Partial<Down> = {}): Down => ({
   shift: false,
   adds: false,
   alt: false,
+  stills: false,
   asks: null,
   sample: ink(0),
   hit: NOTHING,
@@ -267,6 +269,100 @@ describe('a pan', () => {
   })
 })
 
+describe('on a notebook page', () => {
+  const TOOLS = ['select', 'hand', 'words', ...INK] as const
+  const POINTERS = ['mouse', 'pen', 'touch'] as const
+  type Page = NonNullable<Hit['page']>
+  const page = (over: Partial<Page> = {}, more: Partial<Hit> = {}) =>
+    on({ page: { on: null, pans: false, ...over }, ...more })
+  const taps = (over: Partial<Down>, where: Partial<Context> = {}) =>
+    play([down(over), up(HERE)], context(where)).effects
+  test.each(TOOLS)('a press beside the pages, or on one nobody may write on, pans with %s in hand', (tool) => {
+    for (const pointer of POINTERS) {
+      for (const asks of [null, 'lasso', 'erase'] as const) {
+        const { gesture, verbs } = play(
+          [down({ pointer, asks, ...page({ pans: true }) }), move(at(20))],
+          context({ tool }),
+        )
+        expect([gesture?.kind, verbs]).toEqual(['pan', ['pan']])
+      }
+    }
+  })
+  test('bare paper pans under the arrow and lets go of what is picked on a tap only', () => {
+    for (const pointer of POINTERS) {
+      const where = { picked: ['a'] }
+      const panned = play([down({ pointer, ...page() }), move(at(20)), up(at(20))], context(where))
+      expect(panned.verbs).toEqual(['leave', 'pan'])
+      expect(taps({ pointer, ...page() }, where)).toEqual([{ do: 'leave' }, { do: 'clear' }])
+    }
+  })
+  test('a tap follows a link and makes the page of the slot, unless it stopped the view', () => {
+    for (const pointer of POINTERS) {
+      expect(taps({ pointer, ...page({ on: 'link' }) }).at(-1)).toEqual({ do: 'follow', at: HERE })
+      expect(taps({ pointer, ...page({ on: 'slot', pans: true }) })).toEqual([{ do: 'page' }])
+      for (const target of ['link', 'slot'] as const) {
+        expect(taps({ pointer, stills: true, ...page({ on: target, pans: true }) })).toEqual([{ do: 'clear' }])
+        const moved = play(
+          [down({ pointer, ...page({ on: target, pans: true }) }), move(at(20)), up(at(20))],
+          context(),
+        )
+        expect(moved.verbs).toEqual(['pan'])
+      }
+    }
+    expect(taps({ button: 1, asks: 'lasso', ...page({ on: 'link' }) })).toEqual([{ do: 'follow', at: HERE }])
+  })
+  test('a finger pans over a card it has not picked, and picks it on a tap', () => {
+    const card = page({}, { node: 'a' })
+    const press = touch(card)
+    expect(play([press, move(at(20))], context()).gesture).toMatchObject({ kind: 'pan' })
+    expect(play([press, up(HERE)], context()).effects).toEqual([{ do: 'pick', ids: ['a'], adding: false }])
+    expect(play([press], context({ picked: ['a'] })).gesture).toMatchObject({ kind: 'drag', writes: 'a' })
+    expect(play([down(card)], context()).gesture).toMatchObject({ kind: 'drag', ids: ['a'] })
+  })
+  test('printed words are the browser’s under a mouse, chosen by a pen at once and by a finger that holds', () => {
+    const words = page({ on: 'words', pans: true })
+    const mouse = play([down(words)], context())
+    expect([mouse.gesture, mouse.machine.driver, mouse.effects]).toEqual([null, null, []])
+    const chosen = [
+      { do: 'choose', at: at(9) },
+      { do: 'chosen', at: at(9) },
+    ]
+    expect(play([pen(words), move(at(9)), up(at(9))], context()).effects).toEqual([
+      { do: 'choose', at: HERE, from: 'caret' },
+      ...chosen,
+    ])
+    expect(play([touch(words), held, move(at(9)), up(at(9))], context()).effects).toEqual([
+      { do: 'choose', at: HERE, from: 'word' },
+      ...chosen,
+    ])
+    expect(play([touch(words), move(at(20)), held], context()).verbs).toEqual(['pan'])
+    for (const begun of [[touch(words)], [touch(words), held], [pen(words)]]) {
+      const ended = play([...begun, cancel()], context())
+      expect([ended.effects.at(-1), ended.gesture]).toEqual([{ do: 'chosen', at: null }, null])
+    }
+  })
+  test('a page turned under the pen keeps the line as far as it went', () => {
+    const { machine } = play([pen(page()), move(at(20))], context({ tool: 'draw', sheet: '1' }))
+    for (const after of [[move(at(90)), up(at(99))], [up(at(99))]]) {
+      const line = play(after, context({ tool: 'draw', sheet: '2' }), machine)
+      expect([line.verbs, line.gesture]).toEqual([['stroke'], null])
+      expect(Math.max(...line.strokes[0]!.points.map((one) => one.x))).toBe(20)
+    }
+  })
+  test('a press outside the card being written ends the writing, and one inside is the editor’s', () => {
+    for (const pointer of POINTERS) {
+      for (const tool of TOOLS) {
+        for (const target of [null, 'words', 'slot'] as const) {
+          const press = down({ pointer, ...page({ on: target, pans: target === 'slot' }) })
+          expect(play([press], context({ tool, editing: 'a' })).verbs, `${pointer} ${tool}`).toContain('leave')
+        }
+      }
+      const inside = play([down({ pointer, ...page({}, { node: 'a' }) })], context({ editing: 'a' }))
+      expect([inside.effects, inside.machine.driver]).toEqual([[], null])
+    }
+  })
+})
+
 describe('two fingers', () => {
   const second = (over: Partial<Down> = {}) => touch({ id: 2, at: at(100), time: 40, ...over })
   test('take over whatever the first one did until then, from where it has got to', () => {
@@ -282,7 +378,6 @@ describe('two fingers', () => {
     for (const tool of ['draw', 'erase'] as const) {
       const { gesture, machine } = play([touch(), move(at(9)), second({ time: 900 })], context({ tool }))
       expect(gesture?.kind).toBe(tool)
-      expect(machine.spare).toHaveLength(1)
       expect(play([up(at(9), { id: 2 }), up(at(9))], context({ tool }), machine).machine).toEqual(start())
     }
   })

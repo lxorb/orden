@@ -85,7 +85,7 @@
   import { middleDrag } from './middle-drag'
   import { drawnWidth, pens, shownWidth } from './pens.svelte'
   import { hitAt, HANDLE, PORT, roomFor } from './hit'
-  import { type Effect, type Hit, NOTHING, puts } from './pointer'
+  import { type Asked, type Hit, NOTHING, puts } from './pointer'
   import { Pointing } from './pointing.svelte'
   import { NO_SNAP, snapMove, snapPoint, snapResize } from './snap'
   import { CanvasStore } from './store.svelte'
@@ -201,11 +201,12 @@
     thinning = requestAnimationFrame(frame)
   })
   $effect(() => () => cancelAnimationFrame(thinning))
-  const pointing = new Pointing({
+  const pointing: Pointing = new Pointing({
     store,
     host: () => host,
     paper: () => paper,
     size: () => ({ width, height }),
+    sheet: () => null,
     inkBox: () => box,
     aspect: () => holdsShape,
     hit: (point, coarse) => hitFor(point, coarse),
@@ -215,6 +216,7 @@
     pan: (dx, dy) => (store.camera = panned(camera, dx, dy)),
     apply,
     menu: (point, buttons) => showMenu(point, false, buttons),
+    drop: () => menu.hide(),
   })
   const gesture = $derived(pointing.gesture)
   const pulled = $derived(gesture && 'dx' in gesture && (gesture.dx || gesture.dy) ? gesture : null)
@@ -557,7 +559,7 @@
       point,
     )
   const putting = () => ({ colour: tools.colour })
-  function apply(effect: Effect) {
+  function apply(effect: Asked) {
     switch (effect.do) {
       case 'connect':
         run.connect(store, effect.from, effect.fromSide, effect.to, effect.toSide, effect.head)
@@ -580,6 +582,11 @@
         break
       case 'turn':
         twist(effect.at.x, effect.at.y, effect.by)
+        break
+      case 'follow':
+      case 'page':
+      case 'choose':
+      case 'chosen':
         break
     }
   }
