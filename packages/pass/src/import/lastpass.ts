@@ -60,11 +60,14 @@ function folderOf(grouping: string): string | null {
   const folder = grouping.trim().replace(/\\/g, '/')
   return folder === '(none)' ? null : folder
 }
+function goesOn(key: string, value: string): boolean {
+  return key === 'Notes' || (value.includes('-----BEGIN') && !value.includes('-----END'))
+}
 function noteValuesOf(extra: string): Map<string, string> | null {
   const values = new Map<string, string>()
   let last = ''
   for (const line of extra.split(/\r?\n/)) {
-    const [, key = '', value = ''] = (last === 'Notes' ? null : KEY.exec(line)) ?? []
+    const [, key = '', value = ''] = (goesOn(last, values.get(last) ?? '') ? null : KEY.exec(line)) ?? []
     values.set(key || last, key === '' ? `${values.get(last) ?? ''}\n${line}` : value)
     last = key || last
     if (!values.has('NoteType')) return null
