@@ -66,8 +66,8 @@ export function vaultBaseMeta(id: string, base: VaultBase | null): Meta {
 export async function keyringBaseOf(rows: DeviceRows): Promise<AccountKeyring | null> {
   return keyringRowIn(await rows.read(KEYRING))
 }
-export function keyringBaseMeta({ keyring, rev }: AccountKeyring): Meta {
-  return [KEYRING, { keyring, rev }]
+export function keyringBaseMeta(row: AccountKeyring | null): Meta {
+  return [KEYRING, row && { keyring: row.keyring, rev: row.rev }]
 }
 export function changedKeyring(row: KeyringRow, keyring: Keyring): Change {
   return {

@@ -1,6 +1,7 @@
 import { mergedKeyring } from '@orden/pass/keyring'
 import { sealItem } from '@orden/pass/keys'
 import type { ItemRow as WireItem, KeyringRow as AccountKeyring } from '@orden/pass/wire'
+import { itemRowIn, keyringRowIn, vaultRowIn } from '@orden/pass/wire'
 import type { ItemRow, KeyringRow, VaultRow } from './local'
 import { attachmentsUnder } from './item-keys'
 import { mergedEnvelope } from './merge'
@@ -9,7 +10,6 @@ import { mergedMeta } from './pull'
 import { itemsBack } from './removed'
 import { historyUnder, holdsAll, keptUnder, nextRevOf, openedRow, pendingRow, tombstoneOf, versionsOf } from './rows'
 import type { Answer, Landed } from './sync'
-import { currentItem, currentKeyring, currentVault } from './sync'
 import { NO_SUCH_ITEM, NOT_YOUR_ROLE, OWNER_STAYS, ROTATED, STALE } from './sync'
 import type { SyncWorld } from './sync-world'
 import {
@@ -23,81 +23,71 @@ import {
   supersededMeta,
   vaultBaseMeta,
   vaultBaseOf,
+  type VaultBase,
 } from './synced'
 
-export type Pushed = 'pushed' | 'again' | 'conflict' | 'stuck'
-const TRIES = 3
 type Sent = 'sent' | 'again' | 'stuck'
+export type Pushed = Sent | 'conflict'
 async function pushedKeyring(world: SyncWorld): Promise<Pushed> {
   const { rows, api } = world
-  let row = await rows.keyring()
-  if (!row?.pending) return 'pushed'
-  let rev = (await keyringBaseOf(rows))?.rev ?? 0
-  for (let tries = 0; tries < TRIES; tries++) {
-    const answer = await api.putKeyring(row.keyring, rev)
-    if (answer.ok) {
-      await settledKeyring(world, row, answer.value.rev)
-      return 'pushed'
-    }
-    if (answer.error !== STALE) return 'stuck'
-    const current = currentKeyring(answer)
-    if (!current) {
-      rev = 0
-      continue
-    }
-    if (current.keyring.pub !== row.keyring.pub) {
-      await world.exclusive(() =>
-        Promise.resolve({ change: { meta: [accountKeyringMeta(current)] }, answer: undefined }),
-      )
-      return 'conflict'
-    }
-    row = await mergedRow(world, current)
-    rev = current.rev
-  }
-  return 'stuck'
+  const row = await rows.keyring()
+  if (!row?.pending) return 'sent'
+  const answer = await api.putKeyring(row.keyring, (await keyringBaseOf(rows))?.rev ?? 0)
+  if (answer.ok) return await settledKeyring(world, row, answer.value.rev)
+  const theirs = keyringRowIn(answer.current)
+  if (answer.error !== STALE || (!theirs && answer.current !== null)) return 'stuck'
+  return await mergedRow(world, theirs)
 }
-async function mergedRow(world: SyncWorld, theirs: AccountKeyring): Promise<KeyringRow> {
+async function mergedRow(world: SyncWorld, theirs: AccountKeyring | null): Promise<Pushed> {
   return await world.exclusive(async () => {
+    if (!theirs) return { change: { meta: [keyringBaseMeta(null)] }, answer: 'again' }
     const now = await world.rows.keyring()
     if (!now) throw new Error('pass: the keyring of this device is gone')
+    if (theirs.keyring.pub !== now.keyring.pub) {
+      return { change: { meta: [accountKeyringMeta(theirs)] }, answer: 'conflict' }
+    }
     const was = await keyringBaseOf(world.rows)
     const { keyring, lost } = mergedKeyring(was?.keyring ?? null, now.keyring, theirs.keyring)
-    const row = { keyring, rev: theirs.rev + 1, pending: true }
     const meta = [keyringBaseMeta(theirs), ...(lost.length ? [supersededMeta(lost)] : [])]
-    return { change: { keyring: row, meta }, answer: row }
+    return { change: { keyring: { keyring, rev: theirs.rev + 1, pending: true }, meta }, answer: 'again' }
   })
 }
-async function settledKeyring(world: SyncWorld, sent: KeyringRow, rev: number): Promise<void> {
-  await world.exclusive(async () => {
+async function settledKeyring(world: SyncWorld, sent: KeyringRow, rev: number): Promise<Sent> {
+  return await world.exclusive(async () => {
     const meta = [keyringBaseMeta({ keyring: sent.keyring, rev }), accountKeyringMeta(null)]
     const now = await world.rows.keyring()
     const settled = now && JSON.stringify(now.keyring) === JSON.stringify(sent.keyring)
-    return { change: { meta, ...(settled && { keyring: { ...now, rev, pending: false } }) }, answer: undefined }
+    return { change: { meta, ...(settled && { keyring: { ...now, rev, pending: false } }) }, answer: 'sent' }
   })
 }
-async function settledVault(world: SyncWorld, sent: VaultRow, landed: Landed): Promise<'sent'> {
+async function pushedVault(world: SyncWorld, row: VaultRow): Promise<Sent> {
+  const { meta, key, keyVersion, proof = null, accepted = null } = row
+  const rev = (await vaultBaseOf(world.rows, row.id))?.rev ?? 0
+  const made = rev === 0 ? { key, keyVersion, proof, accepted } : {}
+  const answer = await world.api.putVault(row.id, { rev, meta, ...made })
+  if (answer.ok) return await settledVault(world, row, answer.value)
+  if (answer.error === NOT_YOUR_ROLE) return await vaultGivenBack(world, row.id)
+  if (answer.error !== STALE) return 'stuck'
+  const current = vaultRowIn(answer.current)
+  return current && !current.deleted ? await mergedVault(world, row, current) : 'again'
+}
+async function settledVault(world: SyncWorld, sent: VaultRow, { rev }: Landed): Promise<Sent> {
   return await world.exclusive(async () => {
-    const meta = [vaultBaseMeta(sent.id, { rev: landed.rev, meta: sent.meta })]
+    const meta = [vaultBaseMeta(sent.id, { rev, meta: sent.meta })]
     const now = (await world.rows.vaults()).find((one) => one.id === sent.id)
     const settled = now?.pending && !now.deleted && now.meta === sent.meta
-    return { change: { meta, vaults: settled ? [{ ...now, rev: landed.rev, pending: false }] : [] }, answer: 'sent' }
+    return { change: { meta, vaults: settled ? [{ ...now, rev, pending: false }] : [] }, answer: 'sent' }
   })
 }
-async function mergedVault(
-  world: SyncWorld,
-  sent: VaultRow,
-  theirs: { rev: number; meta: string },
-): Promise<VaultRow | null> {
+async function mergedVault(world: SyncWorld, sent: VaultRow, theirs: VaultBase): Promise<Sent> {
   return await world.exclusive(async (held) => {
     const box = held?.vaults.get(sent.id)
-    if (!box?.row.pending || box.row.meta !== sent.meta) return { answer: null }
+    if (!box?.row.pending || box.row.meta !== sent.meta) return { answer: 'again' }
+    const base = { rev: theirs.rev, meta: theirs.meta }
     const meta = await mergedMeta(box, await vaultBaseOf(world.rows, sent.id), { key: box.key, meta: theirs.meta })
-    if (meta === null) return { answer: null }
-    const row = { ...box.row, rev: theirs.rev + 1, meta }
-    return {
-      change: { vaults: [row], meta: [vaultBaseMeta(sent.id, { rev: theirs.rev, meta: theirs.meta })] },
-      answer: row,
-    }
+    if (meta === null) return { answer: 'again' }
+    const vaults = [{ ...box.row, rev: theirs.rev + 1, meta }]
+    return { change: { vaults, meta: [vaultBaseMeta(sent.id, base)] }, answer: 'again' }
   })
 }
 const readAgain = (world: SyncWorld) => cursorMeta({ account: world.account, seq: 0 })
@@ -146,38 +136,8 @@ async function itemGivenBack(world: SyncWorld, sent: ItemRow, moved?: ItemRow): 
     }
   })
 }
-async function pushedVault(world: SyncWorld, first: VaultRow): Promise<Sent> {
-  const { rows, api } = world
-  let row = first
-  let rev = (await vaultBaseOf(rows, row.id))?.rev ?? 0
-  for (let tries = 0; tries < TRIES; tries++) {
-    const answer = await api.putVault(
-      row.id,
-      rev === 0
-        ? {
-            rev,
-            meta: row.meta,
-            key: row.key,
-            keyVersion: row.keyVersion,
-            proof: row.proof ?? null,
-            accepted: row.accepted ?? null,
-          }
-        : { rev, meta: row.meta },
-    )
-    if (answer.ok) return await settledVault(world, row, answer.value)
-    if (answer.error === NOT_YOUR_ROLE) return await vaultGivenBack(world, row.id)
-    if (answer.error !== STALE) return 'stuck'
-    const current = currentVault(answer)
-    if (!current || current.deleted) return 'again'
-    const merged = await mergedVault(world, row, current)
-    if (!merged) return 'again'
-    row = merged
-    rev = current.rev
-  }
-  return 'again'
-}
-async function settledVaultGone(world: SyncWorld, sent: VaultRow): Promise<void> {
-  await world.exclusive(async () => {
+async function settledVaultGone(world: SyncWorld, sent: VaultRow): Promise<Sent> {
+  return await world.exclusive(async () => {
     const inside = (await world.rows.items()).filter((one) => one.vault === sent.id)
     return {
       change: {
@@ -185,7 +145,7 @@ async function settledVaultGone(world: SyncWorld, sent: VaultRow): Promise<void>
         items: inside.filter((one) => one.pending).map((one) => ({ ...one, pending: false })),
         meta: [vaultBaseMeta(sent.id, null), ...inside.map((one) => itemBaseMeta(one.vault, one.id, null))],
       },
-      answer: undefined,
+      answer: 'sent',
     }
   })
 }
@@ -199,10 +159,9 @@ async function pushedVaultGone(world: SyncWorld, row: VaultRow): Promise<Sent> {
     }
     if (!answer.ok && answer.status !== 404) return 'stuck'
   }
-  await settledVaultGone(world, row)
-  return 'sent'
+  return await settledVaultGone(world, row)
 }
-async function settledItem(world: SyncWorld, sent: ItemRow, landed: Landed): Promise<'sent'> {
+async function settledItem(world: SyncWorld, sent: ItemRow, landed: Landed): Promise<Sent> {
   return await world.exclusive(async () => {
     const meta = [itemBaseMeta(sent.vault, sent.id, { ...baseOf(sent), rev: landed.rev })]
     const now = await world.rows.item(sent.vault, sent.id)
@@ -211,7 +170,7 @@ async function settledItem(world: SyncWorld, sent: ItemRow, landed: Landed): Pro
     return { change: { meta, items }, answer: 'sent' }
   })
 }
-async function settledTombstone(world: SyncWorld, sent: ItemRow, rev: number | null): Promise<'sent'> {
+async function settledTombstone(world: SyncWorld, sent: ItemRow, rev: number | null): Promise<Sent> {
   return await world.exclusive(async () => {
     const meta = [itemBaseMeta(sent.vault, sent.id, null)]
     const now = await world.rows.item(sent.vault, sent.id)
@@ -219,18 +178,18 @@ async function settledTombstone(world: SyncWorld, sent: ItemRow, rev: number | n
     return { change: { meta, items }, answer: 'sent' }
   })
 }
-async function mergedItem(world: SyncWorld, sent: ItemRow, current: WireItem): Promise<ItemRow | null> {
+async function mergedItem(world: SyncWorld, sent: ItemRow, current: WireItem): Promise<Sent> {
   return await world.exclusive(async (held) => {
     const box = held?.vaults.get(sent.vault)
     const now = await world.rows.item(sent.vault, sent.id)
-    if (!box || !now?.pending || now.body !== sent.body) return { answer: null }
+    if (!box || !now?.pending || now.body !== sent.body) return { answer: 'again' }
     if (current.deleted) {
       const meta = [itemBaseMeta(sent.vault, sent.id, { ...baseOf(current), key: '', body: '' })]
-      return { change: { meta }, answer: { ...now, rev: current.rev + 1 } }
+      return { change: { meta }, answer: 'again' }
     }
     const mine = await openedRow(box.key, now)
     const theirs = await openedRow(box.key, current)
-    if (!mine || !theirs) return { answer: null }
+    if (!mine || !theirs) return { answer: 'again' }
     const base = await itemBaseOf(world.rows, sent.vault, sent.id)
     const was = base ? await openedRow(box.key, { ...sent, ...base }) : null
     const merged = mergedEnvelope(was?.envelope ?? null, mine.envelope, theirs.envelope)
@@ -242,7 +201,7 @@ async function mergedItem(world: SyncWorld, sent: ItemRow, current: WireItem): P
     const lost = { mine: { ...mine, at: now.at }, theirs: { ...theirs, at: current.at } }
     const versions = await versionsOf(world.rows, box.key, sent, merged.lost ? [lost[merged.lost]] : [])
     const meta = [itemBaseMeta(sent.vault, sent.id, baseOf(current))]
-    return { change: { items: [row], versions, meta }, answer: row }
+    return { change: { items: [row], versions, meta }, answer: 'again' }
   })
 }
 async function trashedOf(world: SyncWorld, row: ItemRow): Promise<boolean | undefined> {
@@ -252,38 +211,24 @@ async function trashedOf(world: SyncWorld, row: ItemRow): Promise<boolean | unde
     return { answer: opened ? opened.envelope.trashed !== null : undefined }
   })
 }
-async function pushedItem(world: SyncWorld, first: ItemRow): Promise<Sent> {
-  const { rows, api } = world
-  let row = first
-  let rev = (await itemBaseOf(rows, row.vault, row.id))?.rev ?? 0
-  for (let tries = 0; tries < TRIES; tries++) {
-    const trashed = await trashedOf(world, row)
-    const answer = await api.putItem(row.vault, row.id, {
-      rev,
-      key: row.key,
-      body: row.body,
-      keyVersion: row.keyVersion,
-      ...(trashed === undefined ? {} : { trashed }),
-    })
-    if (answer.ok) return await settledItem(world, row, answer.value)
-    if (answer.error === NOT_YOUR_ROLE) return await itemGivenBack(world, row)
-    if (answer.error === ROTATED) return 'again'
-    if (answer.error !== STALE) return 'stuck'
-    const current = currentItem(answer)
-    if (!current) return 'stuck'
-    const merged = await mergedItem(world, row, current)
-    if (!merged) return 'again'
-    row = merged
-    rev = current.rev
-  }
-  return 'again'
+async function pushedItem(world: SyncWorld, row: ItemRow): Promise<Sent> {
+  const { key, body, keyVersion } = row
+  const rev = (await itemBaseOf(world.rows, row.vault, row.id))?.rev ?? 0
+  const trashed = await trashedOf(world, row)
+  const sent = { rev, key, body, keyVersion, ...(trashed === undefined ? {} : { trashed }) }
+  const answer = await world.api.putItem(row.vault, row.id, sent)
+  if (answer.ok) return await settledItem(world, row, answer.value)
+  if (answer.error === NOT_YOUR_ROLE) return await itemGivenBack(world, row)
+  if (answer.error === ROTATED) return 'again'
+  const current = answer.error === STALE ? itemRowIn(answer.current) : null
+  return current ? await mergedItem(world, row, current) : 'stuck'
 }
-async function revived(world: SyncWorld, sent: ItemRow, current: WireItem): Promise<void> {
-  await world.exclusive(async () => {
+async function revived(world: SyncWorld, sent: ItemRow, current: WireItem): Promise<Sent> {
+  return await world.exclusive(async () => {
     const now = await world.rows.item(sent.vault, sent.id)
-    if (!now?.pending || !now.deleted) return { answer: undefined }
+    if (!now?.pending || !now.deleted) return { answer: 'sent' }
     const meta = [itemBaseMeta(sent.vault, sent.id, baseOf(current))]
-    return { change: { items: [{ ...current, pending: false }], meta }, answer: undefined }
+    return { change: { items: [{ ...current, pending: false }], meta }, answer: 'sent' }
   })
 }
 async function pushedTombstone(world: SyncWorld, row: ItemRow): Promise<Sent> {
@@ -294,10 +239,9 @@ async function pushedTombstone(world: SyncWorld, row: ItemRow): Promise<Sent> {
   if (answer.error === NOT_YOUR_ROLE) return await itemGivenBack(world, row)
   if (answer.error === NO_SUCH_ITEM) return await settledTombstone(world, row, null)
   if (answer.error !== STALE) return 'stuck'
-  const current = currentItem(answer)
+  const current = itemRowIn(answer.current)
   if (!current || current.deleted) return await settledTombstone(world, row, current?.rev ?? null)
-  await revived(world, row, current)
-  return 'sent'
+  return await revived(world, row, current)
 }
 async function pushedMove(world: SyncWorld, from: ItemRow, to: ItemRow): Promise<Sent> {
   const base = await itemBaseOf(world.rows, from.vault, from.id)
@@ -319,9 +263,9 @@ async function pushedMove(world: SyncWorld, from: ItemRow, to: ItemRow): Promise
   if (made !== 'sent') return made
   return await pushedTombstone(world, from)
 }
-function worst(a: Sent, b: Sent): Sent {
-  if (a === 'stuck' || b === 'stuck') return 'stuck'
-  return a === 'again' || b === 'again' ? 'again' : 'sent'
+function both(a: Sent, b: Sent): Sent {
+  if (a === 'again' || b === 'again') return 'again'
+  return a === 'stuck' || b === 'stuck' ? 'stuck' : 'sent'
 }
 async function pushedItems(world: SyncWorld, gone: ReadonlySet<string>): Promise<Sent> {
   const waiting = (await world.rows.items()).filter((one) => one.pending && !gone.has(one.vault))
@@ -331,28 +275,28 @@ async function pushedItems(world: SyncWorld, gone: ReadonlySet<string>): Promise
   for (const row of waiting) {
     if (!row.deleted) continue
     const to = live.get(row.id)
-    if (to && to.vault !== row.vault && !(await itemBaseOf(world.rows, to.vault, to.id))) {
+    if (to && to.vault !== row.vault && !(await itemBaseOf(world.rows, to.vault, to.id))?.body) {
       moved.add(row.id)
-      all = worst(all, await pushedMove(world, row, to))
+      all = both(all, await pushedMove(world, row, to))
       continue
     }
-    all = worst(all, await pushedTombstone(world, row))
+    all = both(all, await pushedTombstone(world, row))
   }
   for (const row of live.values()) {
-    if (!moved.has(row.id)) all = worst(all, await pushedItem(world, row))
+    if (!moved.has(row.id)) all = both(all, await pushedItem(world, row))
   }
   return all
 }
 export async function pushed(world: SyncWorld): Promise<Pushed> {
   const keyring = await pushedKeyring(world)
-  if (keyring !== 'pushed') return keyring
+  if (keyring !== 'sent') return keyring
   const vaults = (await world.rows.vaults()).filter((one) => one.pending)
   let all: Sent = 'sent'
   for (const row of vaults) {
-    all = worst(all, row.deleted ? await pushedVaultGone(world, row) : await pushedVault(world, row))
+    all = both(all, row.deleted ? await pushedVaultGone(world, row) : await pushedVault(world, row))
   }
   const gone = new Set(vaults.filter((one) => one.deleted).map((one) => one.id))
-  all = worst(all, await pushedItems(world, gone))
-  if (world.files) all = worst(all, await (await import('./file-sync')).pushedFiles(world))
-  return all === 'sent' ? 'pushed' : all
+  all = both(all, await pushedItems(world, gone))
+  if (world.files) all = both(all, await (await import('./file-sync')).pushedFiles(world))
+  return all
 }
