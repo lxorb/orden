@@ -326,6 +326,19 @@ describe('the stock themes', () => {
     expect([...folder.files.keys()].sort()).toEqual(['mono', 'newsprint', 'solar'])
   })
 })
+test('a theme another window gave while this one was giving stays given', async () => {
+  serving(GIVEN_THEMES.map((id) => entry({ id, name: id })))
+  const served = fetch
+  vi.stubGlobal('fetch', (url: string) => {
+    if (!url.endsWith('index.json') && !localStorage.getItem('orden:themes-given'))
+      localStorage.setItem('orden:themes-given', JSON.stringify(['elsewhere']))
+    return served(url)
+  })
+  await store.keepUp()
+  expect(JSON.parse(localStorage.getItem('orden:themes-given') ?? '[]')).toEqual(
+    expect.arrayContaining(['elsewhere', ...GIVEN_THEMES]),
+  )
+})
 describe('a retired theme', () => {
   const copy = (id: string, name: string) =>
     stamped({ id, name, author: 'Orden', version: '2.0.0' }, PAIR.replace('#fff', '#f6f8fa'))

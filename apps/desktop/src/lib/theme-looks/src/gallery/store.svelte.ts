@@ -1,5 +1,5 @@
 import { message } from '../../../ui-kit/src/api'
-import { log, keepJson, stored, stringList, invoke } from '../../../platform/src/api'
+import { log, Kept, stringList, invoke } from '../../../platform/src/api'
 import { isBuiltIn, theme, stamped } from '../../../theme/src/api'
 import { indexUrl, isNewer, readIndex, type StoreTheme, styleUrl } from './registry'
 import { review } from './validate'
@@ -9,7 +9,8 @@ type Order = 'newest' | 'name'
 const FRESH_FOR = 5 * 60 * 1000
 export const GIVEN_THEMES = ['mono', 'newsprint', 'rose', 'solar', 'warm-paper'] as const
 export const RETIRED_THEMES = ['github', 'pixyll'] as const
-const GIVEN_KEY = 'orden:themes-given'
+const given = new Kept<string[]>('orden:themes-given', (saved) => stringList(saved) ?? [])
+const gave = (id: string) => given.change((all) => (all.includes(id) ? all : [...all, id]))
 const isRetired = (id: string): boolean => RETIRED_THEMES.some((one) => one === id)
 export function unretired(look: Look): Look {
   return isRetired(look.theme.replace(/^file:/, '')) ? { ...look, theme: 'default', css: '' } : look
@@ -117,24 +118,23 @@ class Store {
       this.error = null
       return
     }
-    const given = [...(stringList(stored(GIVEN_KEY)) ?? [])]
+    given.reread()
     let wrote = false
     for (const one of this.themes) {
-      const owed = GIVEN_THEMES.some((id) => id === one.id) && !given.includes(one.id)
+      const owed = GIVEN_THEMES.some((id) => id === one.id) && !given.now.includes(one.id)
       if (!this.updatable(one) && !(owed && !this.installed(one.id))) {
-        if (owed) given.push(one.id)
+        if (owed) gave(one.id)
         continue
       }
       if (this.working === one.id) continue
       try {
         await this.write(one)
         wrote = true
-        if (owed) given.push(one.id)
+        if (owed) gave(one.id)
       } catch (error) {
         log('warn', `themes: could not keep ${one.id} up: ${String(error)}`)
       }
     }
-    keepJson(GIVEN_KEY, given)
     if (wrote) await theme.reload()
   }
   private async retire() {
