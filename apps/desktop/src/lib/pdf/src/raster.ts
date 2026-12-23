@@ -1,4 +1,4 @@
-import { pngData, pngDrawn } from './png-off'
+import { pngOf } from './png-off'
 import { type PaperAt, paperOf, sharpness } from './paper'
 
 export async function svgToPng(
@@ -19,17 +19,16 @@ export async function svgToPng(
     const sharp = sharpness(width, height, 2)
     const wide = Math.max(1, Math.round(width * sharp))
     const high = Math.max(1, Math.round(height * sharp))
-    return await pngDrawn(wide, high, async () => {
+    const png = await pngOf(wide, high, async (drawing) => {
       const under = paper ? await paper() : null
-      return (drawing) => {
-        if (paper) {
-          drawing.fillStyle = '#ffffff'
-          drawing.fillRect(0, 0, wide, high)
-        }
-        if (under) drawing.drawImage(under, 0, 0, wide, high)
-        drawing.drawImage(image, 0, 0, wide, high)
+      if (paper) {
+        drawing.fillStyle = '#ffffff'
+        drawing.fillRect(0, 0, wide, high)
       }
+      if (under) drawing.drawImage(under, 0, 0, wide, high)
+      drawing.drawImage(image, 0, 0, wide, high)
     })
+    return png && new Uint8Array(await png.arrayBuffer())
   } finally {
     URL.revokeObjectURL(url)
   }
@@ -42,22 +41,19 @@ export async function paperUnder(at: PaperAt, number: number): Promise<ImageBitm
 export async function paperPicture(at: PaperAt, number: number): Promise<string | null> {
   const image = await paperUnder(at, number)
   if (!image) return null
-  const sheet = document.createElement('canvas')
-  sheet.width = image.width
-  sheet.height = image.height
-  const ctx = sheet.getContext('2d')
-  if (!ctx) return null
-  ctx.drawImage(image, 0, 0)
-  return pngData(sheet)
+  const png = await pngOf(image.width, image.height, (drawing) => drawing.drawImage(image, 0, 0))
+  return png && dataUrl(png)
 }
-let measuring: CanvasRenderingContext2D | null | undefined
-function context(): CanvasRenderingContext2D | null {
-  if (typeof document === 'undefined') return null
-  measuring ??= document.createElement('canvas').getContext('2d')
-  return measuring
-}
+const dataUrl = (png: Blob): Promise<string | null> =>
+  new Promise((done) => {
+    const reader = new FileReader()
+    reader.onloadend = () => done(reader.result as string | null)
+    reader.readAsDataURL(png)
+  })
+let measuring: CanvasRenderingContext2D | null = null
 export function cssColour(colour: string): string {
-  const ctx = context()
+  if (typeof document === 'undefined') return colour
+  const ctx = (measuring ??= document.createElement('canvas').getContext('2d'))
   if (!ctx) return colour
   ctx.fillStyle = '#000000'
   ctx.fillStyle = colour
