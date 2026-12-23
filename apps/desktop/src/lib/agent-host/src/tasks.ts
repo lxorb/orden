@@ -30,7 +30,7 @@ import {
 } from '../../agent-verbs/src/api'
 import { noteWords, readerBases, readerTodos, unlocked } from '../../reader-verbs/src/api'
 import { made, noteWriting } from './notes'
-import { taken } from './new-files'
+import { freshPath } from './new-files'
 import { fileChanged, noteChanged, writing } from './written'
 
 type Refusing = (error: unknown) => never
@@ -71,15 +71,6 @@ export async function queryBase(call: Call): Promise<AgentAnswer> {
   const { answer, source } = await (await readerBases()).queryBaseAt(call, place, call.args)
   return done(answer, source)
 }
-async function freePath(place: Place, folder: string, name: string): Promise<string> {
-  for (let counter = 1; counter < 100; counter++) {
-    const file = counter === 1 ? `${name}.md` : `${name} ${counter}.md`
-    const relative = folder ? `${folder}/${file}` : file
-    const path = onDisk(place, relative)
-    if (!(await taken(path))) return relative
-  }
-  throw new Refused('exists', `${name} is taken a hundred times over in ${folder || 'the space'}`)
-}
 async function templateOf(call: Call, place: Place, link: string | undefined, rows: readonly Row[]): Promise<string> {
   if (!link) return ''
   const wanted = link.toLowerCase().replace(/\.md$/i, '')
@@ -105,7 +96,7 @@ export async function addRow(call: Call): Promise<AgentAnswer> {
   const rows = await bases.rowsStore()
   const template = await templateOf(call, place, where.template, rows.of(place.space.name))
   const name = judgedForWriting(noteName(maybe(call, 'title') ?? 'Untitled'))
-  const path = await freePath(place, folder, name)
+  const path = await freshPath(place, folder, name)
   unlocked(onDisk(place, path), path)
   writableAt(place, onDisk(place, path))
   const question = await asked(call, null, `Make ${shownPath(path)} in ${place.space.name}`)

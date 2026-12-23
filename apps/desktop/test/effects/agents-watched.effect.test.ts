@@ -1,14 +1,14 @@
 import { mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import AgentSession from '../../src/lib/agents/src/ui/AgentSession.svelte'
-import { FakeCrate } from '../../src/lib/agents/src/ui/fake'
+import { FakeSource } from '../../src/lib/agents/src/ui/fake'
 import { ended, start, started } from '../../src/lib/agents/src/ui/index'
 import { agentMarks, workspace } from '../../src/lib/workspace/src/api'
 import { settle } from './settle'
 
-let fake: FakeCrate
+let fake: FakeSource
 beforeEach(async () => {
-  fake = new FakeCrate()
+  fake = new FakeSource()
   fake.listen(start(fake))
   await settle()
   fake.connect('claude', 'Claude Code')

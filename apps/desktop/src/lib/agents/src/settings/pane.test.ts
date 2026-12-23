@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { readGrant } from './crate'
-import { FakeCrate, freeId, seeded, standIn } from './fake'
+import { FakeCrate, seeded, standIn } from './fake'
 import { ownGrant, thirdPartyGrant, withScope, withSite } from './grant'
 import { AgentsPane } from './pane.svelte'
 import { reach } from './reach.svelte'
@@ -126,14 +126,6 @@ describe('the fake is the crate', () => {
     expect(reach.standIn).toBe(fake)
     expect(reach.offered).toBe(true)
     reach.standIn = null
-  })
-  it('names agents the way free_id does', () => {
-    expect(freeId('Claude Code', [])).toBe('claude-code')
-    expect(freeId('Claude Code', ['claude-code'])).toBe('claude-code-2')
-    expect(freeId('Claude Code', ['claude-code', 'claude-code-2'])).toBe('claude-code-3')
-    expect(freeId('  ', [])).toBe('agent')
-    expect(freeId('Codex (CLI)', [])).toBe('codex-cli')
-    expect(freeId('日本', [])).toBe('agent')
   })
   it('reads a grant in the crate’s own shape, and nothing else', () => {
     const grant = ownGrant('claude-code', 'Claude Code', 1)

@@ -21,7 +21,7 @@ export {
   tabsInReach,
   writableAt,
 } from './spaces'
-export { readerPort, stopRefused, stopSignal, stopWatch } from './stopping'
+export { readerPort, stopRefused, stopSignal, stopWatch, threadOf } from './stopping'
 export { namedTab, tabsOwnSpace, tabWithId } from './tab-target'
 export { gatedBy, type Verb, verbsOf } from './table'
 export { onViewSlip } from './view'

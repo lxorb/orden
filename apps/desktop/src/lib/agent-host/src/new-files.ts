@@ -57,6 +57,13 @@ async function firstWords(call: Call, kind: Exclude<FileKind, 'note'>, name: str
 }
 export const taken = async (path: string): Promise<boolean> =>
   workspace.documentAt(path) !== null || (await exists(path))
+export async function freshPath(place: Place, folder: string | null, stem: string): Promise<string> {
+  for (let counter = 1; ; counter++) {
+    const file = counter === 1 ? `${stem}.md` : `${stem} ${counter}.md`
+    const relative = folder ? `${folder}/${file}` : file
+    if (!(await taken(onDisk(place, relative)))) return relative
+  }
+}
 export async function createFile(
   call: Call,
   place: Place,

@@ -35,7 +35,7 @@ function heedStops(): Promise<unknown> {
     })
   return hearing
 }
-function threadOf(call: Call): string | null {
+export function threadOf(call: Call): string | null {
   const caller = call.caller
   return caller.agent === null ? null : (caller.thread ?? null)
 }

@@ -16,7 +16,7 @@ vi.mock('../../../workspace/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../workspace/src/api')>()),
   openAgentSession: (agent: string) => shown.opened.push(agent),
 }))
-const { FakeCrate } = await import('./fake')
+const { FakeSource } = await import('./fake')
 const { ended, start } = await import('./live.svelte')
 afterEach(() => {
   ended()
@@ -26,7 +26,7 @@ afterEach(() => {
 })
 describe("an agent's question", () => {
   test('is a notification, once, with the agent and what it asks', async () => {
-    const fake = new FakeCrate()
+    const fake = new FakeSource()
     fake.listen(start(fake))
     fake.connect('claude-code', 'Claude Code')
     await Promise.resolve()
@@ -42,7 +42,7 @@ describe("an agent's question", () => {
     ])
   })
   test('opens the agent session in the Ask panel when pressed', () => {
-    const fake = new FakeCrate()
+    const fake = new FakeSource()
     fake.listen(start(fake))
     fake.connect('claude-code', 'Claude Code')
     fake.ask('claude-code', 'paying', 'Place order')
@@ -51,7 +51,7 @@ describe("an agent's question", () => {
     expect(shown.opened).toEqual(['claude-code'])
   })
   test('is taken back once it has been answered', async () => {
-    const fake = new FakeCrate()
+    const fake = new FakeSource()
     fake.listen(start(fake))
     fake.connect('claude-code', 'Claude Code')
     const asked = fake.ask('claude-code', 'paying', 'Place order')
@@ -61,7 +61,7 @@ describe("an agent's question", () => {
     expect(shown.taken).toEqual([`agent-question-${asked.id}`])
   })
   test('is no notification when it is a client asking to pair, which has a bubble', () => {
-    const fake = new FakeCrate()
+    const fake = new FakeSource()
     fake.listen(start(fake))
     fake.pair('Codex')
     flushSync()

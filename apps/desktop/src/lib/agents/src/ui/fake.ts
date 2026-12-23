@@ -8,26 +8,10 @@ import type {
   Picture,
   ShellWords,
 } from '../../../agent-protocol/src/api'
+import { ownGrant } from '../settings/grant'
 import type { LogRead, Source } from './source'
 
-function grantFor(id: string, name: string): Grant {
-  return {
-    id,
-    name,
-    client: name,
-    scopes: ['context', 'notes.read', 'notes.write', 'tree', 'workspace', 'browser', 'browser.reader'],
-    spaces: 'all',
-    sites: {},
-    scripts: [],
-    mode: 'unsupervised',
-    asks: {},
-    always: {},
-    programs: [],
-    limits: { tabs: 4, calls: 600, navigations: 60, memory: 0 },
-    created: 0,
-  }
-}
-export class FakeCrate implements Source {
+export class FakeSource implements Source {
   readonly overview: Overview = {
     agents: [],
     tabs: [],
@@ -50,7 +34,7 @@ export class FakeCrate implements Source {
     this.hearing?.(event)
   }
   connect(id: string, name: string): Grant {
-    const grant = this.overview.agents.find((one) => one.id === id) ?? grantFor(id, name)
+    const grant = this.overview.agents.find((one) => one.id === id) ?? ownGrant(id, name, 0)
     if (!this.overview.agents.includes(grant)) this.overview.agents.push(grant)
     if (!this.overview.connected.includes(id)) this.overview.connected.push(id)
     this.emit({ kind: 'connected', agents: [...this.overview.connected] })

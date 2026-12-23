@@ -1,14 +1,13 @@
 import { shownPath } from '@orden/markdown/shown'
 import { pictureWritten } from '@orden/markdown/pictures-written'
 import { webPages } from '@orden/contracts'
-import { freePath } from '@orden/markdown/paths'
 import { stripFrontMatter, writeFrontMatter } from '@orden/markdown/front-matter'
 import { asWords } from '@orden/markdown/words'
 import type { AgentAnswer } from '../../automation/src/api'
 import { choices } from '../../modes/src/api'
 import { paperInches } from '../../files-out/src/api'
-import { notePath, relativeTo, invoke, isPicturePath, decoded } from '../../platform/src/api'
-import { type Entry, storeBeside, workspace } from '../../workspace/src/api'
+import { notePath, invoke, isPicturePath, decoded } from '../../platform/src/api'
+import { storeBeside, workspace } from '../../workspace/src/api'
 import { noteEdited, writing } from './written'
 import { CAPTURE_AS, type CaptureAs, type Code, type Overview } from '../../agent-protocol/src/api'
 import {
@@ -30,7 +29,7 @@ import {
   writableAt,
 } from '../../agent-verbs/src/api'
 import { made, madeOrChanged } from './notes'
-import { treeOf } from './tree'
+import { freshPath } from './new-files'
 import { readable } from '../../reader-verbs/src/api'
 import { noteBehind } from '../../protect/src/api'
 
@@ -142,25 +141,12 @@ function frontMatter(page: Page, title: string): string {
 function body(words: string): string {
   return stripFrontMatter(words).trim()
 }
-async function freshPath(place: Place, folder: string | null, title: string): Promise<string> {
-  const tree = await treeOf(place)
-  const taken = new Set<string>()
-  const walk = (entry: Entry) => {
-    for (const child of entry.children) {
-      taken.add(relativeTo(place.space.root, child.path))
-      walk(child)
-    }
-  }
-  if (tree) walk(tree)
-  const stem =
-    title
-      .replace(/[\\/:*?"<>|#^[\]]+/g, ' ')
-      .replace(/\s+/g, ' ')
-      .replace(/^[\s.]+/, '')
-      .trim()
-      .slice(0, 80) || 'Untitled'
-  const inside = (name: string) => (folder ? `${folder}/${name}` : name)
-  return inside(freePath(`${stem}.md`, (candidate) => taken.has(inside(candidate))))
+function stemOf(title: string): string {
+  const words = title
+    .replace(/[\\/:*?"<>|#^[\]]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s.]+/, '')
+  return words.trim().slice(0, 80) || 'Untitled'
 }
 export async function captureToNote(call: Call): Promise<AgentAnswer> {
   const shape = maybe(call, 'as') ?? 'clip'
@@ -172,7 +158,7 @@ export async function captureToNote(call: Call): Promise<AgentAnswer> {
   if (!page.url) throw new Refused('failed', 'that tab has no page to capture')
   const named = maybe(call, 'note')
   const target = named === null ? null : judgedForWriting(named)
-  const relative = target === null ? await freshPath(place, within, page.title || page.url) : notePath(target)
+  const relative = target === null ? await freshPath(place, within, stemOf(page.title || page.url)) : notePath(target)
   if (relative === null) throw new Refused('bad_arguments', `${target} is not a markdown note`)
   const path = onDisk(place, relative)
   writableAt(place, path)

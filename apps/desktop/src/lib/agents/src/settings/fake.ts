@@ -4,19 +4,15 @@ import type { AgentsCrate, Heard } from './crate'
 import { ownGrant, thirdPartyGrant } from './grant'
 import { reach } from './reach.svelte'
 
-export function freeId(client: string, taken: readonly string[]): string {
-  let stem = ''
-  for (const one of client.toLowerCase()) {
-    if (/^[a-z0-9]$/.test(one)) stem += one
-    else if (stem && !stem.endsWith('-')) stem += '-'
-    if (stem.length >= 32) break
-  }
-  stem = stem.replace(/-+$/, '') || 'agent'
-  if (!taken.includes(stem)) return stem
-  for (let n = 2; n < 10_000; n++) {
-    if (!taken.includes(`${stem}-${n}`)) return `${stem}-${n}`
-  }
-  return stem
+function freeId(client: string, taken: readonly string[]): string {
+  const stem =
+    client
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'agent'
+  let id = stem
+  for (let n = 2; taken.includes(id); n++) id = `${stem}-${n}`
+  return id
 }
 const copy = <T>(value: T): T => structuredClone(value)
 export class FakeCrate implements AgentsCrate {

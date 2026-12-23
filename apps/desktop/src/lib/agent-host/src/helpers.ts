@@ -2,7 +2,7 @@ import { type AgentAnswer, holds } from '../../automation/src/api'
 import { helperRun } from '../../ai-chat/src/api'
 import { type Mode, modeOfGrant } from '../../ai-providers/src/api'
 import type { AgentScope as Scope } from '@orden/contracts'
-import { type Call, done, answerOf, Refused } from '../../agent-verbs/src/api'
+import { type Call, done, answerOf, Refused, threadOf } from '../../agent-verbs/src/api'
 
 const BUILT_IN: readonly Scope[] = [
   'context',
@@ -39,9 +39,6 @@ function modeOf(call: Call): Mode {
   if (!caller.agent.builtIn) return modeOfGrant(caller.agent.mode)
   if (caller.chat) return caller.chat.mode
   throw new Refused('not_granted', 'the mode of the chat that asked is not known, so no helper was started')
-}
-function threadOf(call: Call): string | null {
-  return 'thread' in call.caller ? (call.caller.thread ?? null) : null
 }
 function askerOf(call: Call) {
   const agent = call.caller.agent

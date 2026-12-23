@@ -11,7 +11,7 @@ vi.spyOn(workspace, 'openPage').mockImplementation((url: string) => {
   opened.pages.push(url)
   return `reader-${String(opened.pages.length)}`
 })
-const { FakeCrate } = await import('./fake')
+const { FakeSource } = await import('./fake')
 const { ended, start, started } = await import('./live.svelte')
 const { MOST_LOG_LINES } = await import('./activity.svelte')
 const AgentSession = (await import('./AgentSession.svelte')).default
@@ -21,7 +21,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 async function drawn(holding = true) {
-  const fake = new FakeCrate()
+  const fake = new FakeSource()
   fake.holding = holding
   fake.listen(start(fake))
   fake.connect('claude-code', 'Claude Code')
