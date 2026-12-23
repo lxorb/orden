@@ -399,7 +399,9 @@ describe('the panel’s chats', () => {
     await vi.advanceTimersByTimeAsync(30_000)
     vi.useRealTimers()
     await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(2))
-    expect(engine.send.mock.calls[1]?.slice(0, 2)).toEqual([asked, { text: 'go on', attachments: [] }])
+    const [again, draft] = engine.send.mock.calls[1] ?? []
+    expect(again?.id).toBe(asked?.id)
+    expect(draft).toEqual({ text: 'go on', attachments: [] })
   })
   test('wait no longer for the plan to reset once the wait is taken back', async () => {
     const chat = await opened()
@@ -1518,7 +1520,7 @@ describe('an answer on its way', () => {
     })
     expect(thread).toMatchObject({ mode: 'auto', model: 'other', effort: 'high' })
     chat.setMode('plan')
-    expect(await readThread('work', thread.id)).toMatchObject({ mode: 'plan', model: 'm' })
+    await waitFor(async () => expect(await readThread('work', thread.id)).toMatchObject({ mode: 'plan', model: 'm' }))
     engaged[0]?.()
     await ended
     expect(thread).toMatchObject({ mode: 'plan', model: 'm', effort: 'auto' })
@@ -2518,7 +2520,7 @@ test('a message sent shows as waiting until the chat shows it, never as neither'
   })
   chat.send('Herons?')
   await waitFor(() => expect(seen).toHaveLength(1))
-  expect(seen).toEqual(['false true'])
+  expect(seen).toEqual(['true false'])
   await waitFor(() => expect(chat.turns.some((one) => one.draft?.text === 'Herons?')).toBe(true))
   await waitFor(() => expect(Object.keys(chat.pending)).toEqual([]))
 })

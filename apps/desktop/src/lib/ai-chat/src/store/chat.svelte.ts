@@ -285,7 +285,12 @@ class Chat implements Panel {
       if (Object.keys(rest).length) keepJson(OLD_KEY, { spaces: rest })
       else forget(OLD_KEY)
     }
-    if (left()[space] !== undefined) await inTurn(() => OLD_KEY, adopt, ANSWER_BEAT).catch(() => undefined)
+    if (left()[space] === undefined) return
+    await inTurn(
+      () => OLD_KEY,
+      (turn) => turn.write(adopt),
+      ANSWER_BEAT,
+    ).catch(() => undefined)
   }
   private spared = 0
   private async listed(spaces: readonly string[]): Promise<Listed[]> {

@@ -42,7 +42,9 @@ export function nextAnswer(now: Answer | undefined, event: AnswerEvent): Answer 
     }
     case 'end':
       return event.until === null ? undefined : { at: 'limited', until: event.until }
-    default:
+    case 'wait':
+    case 'unwait':
+    case 'forget':
       return now
   }
 }
