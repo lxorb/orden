@@ -26,7 +26,7 @@ const sockets = vi.hoisted(() => {
     stopped = false
     constructor(
       readonly noteId: string,
-      readonly token: string,
+      readonly signIn: unknown,
       readonly wire: Wire,
     ) {
       opened.push(this)

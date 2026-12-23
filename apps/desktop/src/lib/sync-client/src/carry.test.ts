@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const rooms = vi.hoisted(() => ({ carried: new Map<string, { room: { leave(): void } }>(), heard: vi.fn() }))
 const made = vi.hoisted(() => ({ rooms: 0, left: 0 }))
-const session = vi.hoisted(() => ({ token: 'token', recheck: () => Promise.resolve() }))
-vi.mock('./ports', () => ({ account: () => session }))
+const session = vi.hoisted(() => ({ stood: true, recheck: () => Promise.resolve() }))
+const signIn = { stands: () => session.stood }
+vi.mock('./ports', () => ({ account: () => ({ ...session, signIn }) }))
 vi.mock('../../collab/src/api', () => ({
   rooms,
   demoted: () => Promise.resolve(),
@@ -71,8 +72,9 @@ describe('a note opened and closed again and again', () => {
   })
   test('whose room did not open says so, and its next try opens it', async () => {
     const coming = carry('tab', carried('heron'))
-    session.token = 'renewed'
+    session.stood = false
     await expect(coming).rejects.toThrow('its room did not open')
+    session.stood = true
     expect(await carry('tab', carried('heron'))).not.toBeNull()
     uncarry('tab')
   })

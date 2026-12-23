@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
 const world = vi.hoisted(() => ({
-  account: { token: 'first', user: { id: 'u1' } },
+  account: { signIn: { stands: (): boolean => true }, user: { id: 'u1' } },
   puts: 0,
   answer: (): Promise<unknown> => Promise.resolve({}),
 }))
@@ -35,7 +35,8 @@ test('a new sign-in carries at once what the old session was refused or failed a
   vi.setSystemTime(Date.now() + 3_001)
   await carryNow(NOTES)
   expect(world.puts).toBe(1)
-  world.account.token = 'second'
+  world.account.signIn.stands = () => false
+  world.account.signIn = { stands: () => true }
   world.answer = () => Promise.resolve({})
   vi.setSystemTime(Date.now() + 3_001)
   await carryNow(NOTES)

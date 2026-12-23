@@ -10,7 +10,7 @@ import {
   within,
 } from '../../platform/src/api'
 import { carried, moving } from '../../file-ops/src/api'
-import type { Calls, Said } from './pushing'
+import type { By, Calls, Said } from './pushing'
 import { SharedBySpace } from './shared'
 
 const STORAGE_KEY = 'orden:archived'
@@ -141,8 +141,8 @@ export class Archive extends SharedBySpace<Rows> {
   protected heard(_root: string, { archived }: Said) {
     return { map: archiveMap(archived) }
   }
-  protected send(calls: Calls, token: string, spaceId: string, { map }: Rows, was: Said) {
-    return calls.saveArchived(token, spaceId, map, was)
+  protected send(calls: Calls, by: By, spaceId: string, { map }: Rows, was: Said) {
+    return calls.saveArchived(by, spaceId, map, was)
   }
 }
 export class ArchivedSpaces {

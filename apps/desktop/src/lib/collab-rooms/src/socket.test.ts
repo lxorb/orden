@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { signedIn } from '../../../../test/signed-in'
 import { BEAT, BEAT_ANSWER } from '@orden/sync-core'
 class FakeWebSocket {
   static readonly CONNECTING = 0
@@ -51,7 +52,7 @@ function last(): FakeWebSocket {
 }
 function dialled() {
   const closed: number[] = []
-  const room = new RoomSocket('n1', 'session', {
+  const room = new RoomSocket('n1', signedIn('session'), {
     opened: () => undefined,
     heard: () => undefined,
     closed: (code) => closed.push(code),

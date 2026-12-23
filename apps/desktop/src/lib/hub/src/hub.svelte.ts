@@ -1,3 +1,4 @@
+import type { SyncSignIn } from '@orden/contracts'
 import { CLOSES_PROTOCOL, DEVICE_PROTOCOL, shutOut, TOKEN_PROTOCOL, turnedAway } from '@orden/sync-core'
 import { untrack } from 'svelte'
 import { BEAT_EVERY, heldForLife, inFront, linkDelay, retrying } from '../../platform/src/api'
@@ -39,7 +40,7 @@ type Listener = (frame: FromHub) => void
 export class Hub {
   state = $state<HubState>('off')
   device: string | null = null
-  private token: string | null = null
+  private signIn: SyncSignIn | null = null
   private socket: HubSocket | null = null
   private readonly retry = retrying(() => this.connect(), { after: inFront })
   private stopBeat: (() => void) | null = null
@@ -58,8 +59,8 @@ export class Hub {
     if (typeof window !== 'undefined') window.addEventListener('online', back)
     const stop = $effect.root(() => {
       $effect(() => {
-        const token = account().signedIn ? account().token : null
-        untrack(() => this.follow(token))
+        const signIn = account().signedIn ? account().signIn : null
+        untrack(() => this.follow(signIn))
       })
     })
     return () => {
@@ -72,16 +73,16 @@ export class Hub {
     this.lost(this.socket)
     this.retry.now()
   }
-  follow(token: string | null): void {
-    if (token === this.token) return
-    this.token = token
+  follow(signIn: SyncSignIn | null): void {
+    if (signIn === this.signIn) return
+    this.signIn = signIn
     this.join()
     if (!this.leading) {
       this.elect()
       return
     }
     this.drop()
-    if (token) this.connect()
+    if (signIn) this.connect()
   }
   on<T extends HubType>(type: T, listener: (frame: HubFrame<T>) => void): () => void {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- likewise
@@ -117,7 +118,7 @@ export class Hub {
     this.electing = true
     this.world.elect(() => {
       this.leading = true
-      if (this.token) this.connect()
+      if (this.signIn) this.connect()
     })
     this.channel?.post({ k: 'ask' } satisfies Relayed)
   }
@@ -135,25 +136,30 @@ export class Hub {
     }
   }
   private connect(): void {
-    const token = this.token
-    if (!token || this.socket) return
+    const { signIn } = this
+    if (!signIn || this.socket) return
     this.setState('connecting')
     void this.world.device().then(
       (device) => {
-        if (this.token !== token || this.socket) return
+        if (this.signIn !== signIn || this.socket) return
         this.device = device
-        this.open(token, device)
+        this.open(signIn, device)
       },
       () => {
         this.again()
       },
     )
   }
-  private open(token: string, device: string): void {
+  private open(signIn: SyncSignIn, device: string): void {
     const url = `${remote().base.replace(/^http/, 'ws')}/v2/hub`
     let socket: HubSocket | null = null
     try {
-      socket = this.world.socket(url, [`${TOKEN_PROTOCOL}${token}`, `${DEVICE_PROTOCOL}${device}`, CLOSES_PROTOCOL], {
+      const protocols = signIn.lend((token) => [
+        `${TOKEN_PROTOCOL}${token}`,
+        `${DEVICE_PROTOCOL}${device}`,
+        CLOSES_PROTOCOL,
+      ])
+      socket = this.world.socket(url, protocols, {
         opened: () => {
           clearTimeout(this.opening)
           this.quiet = 0
@@ -249,15 +255,15 @@ export class Hub {
     this.channel?.post({ k: 'state', state } satisfies Relayed)
   }
   private shut(): void {
-    const token = this.token
+    const { signIn } = this
     void account()
       .recheck()
       .then(() => {
-        if (token && this.token === token && account().token === token) this.again(true)
+        if (signIn && this.signIn === signIn && signIn.stands()) this.again(true)
       })
   }
   private again(shut = false): void {
-    if (!this.token) return
+    if (!this.signIn) return
     const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
     this.retry.again(shut ? undefined : (tries) => linkDelay(tries, hidden))
   }

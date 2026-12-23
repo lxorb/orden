@@ -1,4 +1,4 @@
-import { account, api, turnedDown } from '../../accounts/src/api'
+import { account, api, type By, turnedDown } from '../../accounts/src/api'
 import { isRecord, amend, recordOf, stored, without, withOrWithout } from '../../platform/src/api'
 
 const MOST = 200
@@ -51,18 +51,18 @@ const ORDER = 'order'
 export async function settled(asking: Promise<unknown>): Promise<boolean> {
   return await asking.then(() => true, turnedDown)
 }
-async function told(token: string, accountId: string, spaceId: string, how: Ending) {
+async function told(token: By, accountId: string, spaceId: string, how: Ending) {
   const asking = how === 'leave' ? api.leaveSpace(token, spaceId) : api.deleteSpace(token, spaceId)
   if (await settled(asking)) ends.paid(accountId, spaceId, how)
 }
 export function endsOwed(accountId: string): Set<string> {
   return new Set(Object.keys(ends.of(accountId)))
 }
-export async function endSpace(token: string, accountId: string, spaceId: string, how: Ending): Promise<void> {
+export async function endSpace(token: By, accountId: string, spaceId: string, how: Ending): Promise<void> {
   ends.put(accountId, spaceId, how)
   await told(token, accountId, spaceId, how)
 }
-export async function settleEnds(token: string, accountId: string): Promise<void> {
+export async function settleEnds(token: By, accountId: string): Promise<void> {
   for (const [spaceId, how] of Object.entries(ends.of(accountId))) {
     await told(token, accountId, spaceId, how)
   }
@@ -77,7 +77,7 @@ function keeps(said: unknown, icon: Icon): boolean {
 }
 const refusedIcons = new Map<string, string>()
 const slot = (accountId: string, spaceId: string) => JSON.stringify([accountId, spaceId])
-export async function sendIcon(token: string, accountId: string, spaceId: string, icon: Icon): Promise<void> {
+export async function sendIcon(token: By, accountId: string, spaceId: string, icon: Icon): Promise<void> {
   icons.put(accountId, spaceId, icon)
   const answer = await api.setSpaceIcon(token, spaceId, icon.icon, icon.tint).then(
     (said: unknown) => (keeps(said, icon) ? 'kept' : 'refused'),
@@ -88,7 +88,7 @@ export async function sendIcon(token: string, accountId: string, spaceId: string
 }
 const iconRefused = (accountId: string, spaceId: string, icon: Icon) =>
   refusedIcons.get(slot(accountId, spaceId)) === JSON.stringify(icon)
-export async function iconSent(token: string, accountId: string, spaceId: string): Promise<boolean> {
+export async function iconSent(token: By, accountId: string, spaceId: string): Promise<boolean> {
   const owed = iconOwed(accountId, spaceId)
   if (!owed) return false
   if (!iconRefused(accountId, spaceId, owed)) await sendIcon(token, accountId, spaceId, owed)
@@ -100,20 +100,20 @@ export function spacesOwe(): boolean {
   if ([ends, names, orders].some((shelf) => Object.keys(shelf.of(who)).length)) return true
   return Object.entries(icons.of(who)).some(([spaceId, icon]) => !iconRefused(who, spaceId, icon))
 }
-export async function sendName(token: string, accountId: string, spaceId: string, name: string): Promise<void> {
+export async function sendName(token: By, accountId: string, spaceId: string, name: string): Promise<void> {
   names.put(accountId, spaceId, name)
   if (await settled(api.renameSpace(token, spaceId, name))) names.paid(accountId, spaceId, name)
 }
-export async function settleNames(token: string, accountId: string): Promise<void> {
+export async function settleNames(token: By, accountId: string): Promise<void> {
   for (const [spaceId, name] of Object.entries(names.of(accountId))) {
     await sendName(token, accountId, spaceId, name)
   }
 }
-export async function sendOrder(token: string, accountId: string, order: string[]): Promise<void> {
+export async function sendOrder(token: By, accountId: string, order: string[]): Promise<void> {
   orders.put(accountId, ORDER, order)
   if (await settled(api.reorderSpaces(token, order))) orders.paid(accountId, ORDER, order)
 }
-export async function orderSent(token: string, accountId: string): Promise<boolean> {
+export async function orderSent(token: By, accountId: string): Promise<boolean> {
   const owed = orders.of(accountId)[ORDER]
   if (!owed) return false
   await sendOrder(token, accountId, owed)

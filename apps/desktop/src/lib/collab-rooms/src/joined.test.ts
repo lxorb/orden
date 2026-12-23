@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
+import { signedIn } from '../../../../test/signed-in'
 
 vi.mock('./socket', () => ({
   RoomSocket: class {
@@ -29,7 +30,7 @@ class Probe extends JoinedRoom {
 function probe(onFile = () => true): Probe {
   return new Probe({
     noteId: 'n1',
-    token: 'session',
+    signIn: signedIn('session'),
     who: { name: 'Mac', accent: 'blue' },
     scheme: 'dark',
     onPeers: () => undefined,

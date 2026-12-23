@@ -31,19 +31,19 @@ export async function carry(
   hand?: (at: Point | null, drawing: InkStroke | null) => void
   awareness?: Awareness
 } | null> {
-  const token = account().token
-  if (!token || rooms.carried.has(key) || coming.has(key)) return null
+  const { signIn } = account()
+  if (!signIn || rooms.carried.has(key) || coming.has(key)) return null
   const mine = {}
   coming.set(key, mine)
   const code = await import('../../collab-rooms/src/api').catch(() => null)
   const wanted = coming.get(key) === mine
   if (wanted) coming.delete(key)
   if (!wanted || rooms.carried.has(key)) return null
-  if (!code || account().token !== token) throw new Error('its room did not open')
+  if (!code || !signIn.stands()) throw new Error('its room did not open')
   const { CarriedRoom, CarriedPlaneRoom } = code
   const entering = {
     noteId: carried.noteId,
-    token,
+    signIn,
     who: whoHere(),
     scheme: theme.current,
     onPeers: (count: number, seen?: Seen) => {

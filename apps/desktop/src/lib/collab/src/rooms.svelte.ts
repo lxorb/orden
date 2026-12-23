@@ -1,7 +1,7 @@
 import { door } from '@orden/markdown/door'
 import { untrack } from 'svelte'
 import { documentOf, type EditorView } from '@orden/editor'
-import { account } from '../../accounts/src/api'
+import { account, type SignIn } from '../../accounts/src/api'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import { busy } from '../../ui-kit/src/api'
 import { sha256, whenQuiet, without } from '../../platform/src/api'
@@ -30,7 +30,7 @@ export function inRooms(
 }
 type Joined = {
   noteId: string
-  token: string
+  signIn: SignIn
   note: NoteDoc
   hash: string | null
 } & Entered
@@ -67,7 +67,7 @@ class Rooms {
   private readonly held = new Map<string, Joined>()
   private readonly lent = new WeakMap<NoteDoc, LentWords>()
   private readonly lentPlanes = new WeakMap<NoteDoc, LentPlane>()
-  private readonly shut = new Map<string, { noteId: string; token: string }>()
+  private readonly shut = new Map<string, { noteId: string; signIn: SignIn }>()
   get planes(): ReadonlyMap<string, PlaneSurface> {
     return untrack(() => this.surfaces)
   }
@@ -95,20 +95,20 @@ class Rooms {
     if (left.length) this.follow(this.open)
   }
   follow(open: readonly Open[]) {
-    const token = account.token
-    untrack(() => this.followAs(open, token))
+    const { signIn } = account
+    untrack(() => this.followAs(open, signIn))
   }
-  private followAs(open: readonly Open[], token: string | null) {
+  private followAs(open: readonly Open[], signIn: SignIn | null) {
     this.open = open
-    const wanted = new Map(token ? open.map((one) => [one.key, one]) : [])
+    const wanted = new Map(signIn ? open.map((one) => [one.key, one]) : [])
     for (const [key, out] of this.shut) {
-      if (wanted.get(key)?.noteId !== out.noteId || out.token !== token) this.shut.delete(key)
+      if (wanted.get(key)?.noteId !== out.noteId || !out.signIn.stands()) this.shut.delete(key)
     }
     for (const [key, joined] of this.held) {
       const still = wanted.get(key)
       if (
         still?.noteId === joined.noteId &&
-        joined.token === token &&
+        joined.signIn.stands() &&
         kindOf(still.note) === joined.kind &&
         this.ready(still) &&
         !this.answered(joined, still)
@@ -117,13 +117,13 @@ class Rooms {
       }
       this.letGo(key)
     }
-    if (!token) return
+    if (!signIn) return
     if (!this.engine) {
       void this.reach().catch(() => undefined)
       return
     }
     for (const [key, one] of wanted) {
-      if (!this.held.has(key) && !this.shut.has(key) && this.ready(one)) this.join(key, one, token)
+      if (!this.held.has(key) && !this.shut.has(key) && this.ready(one)) this.join(key, one, signIn)
     }
   }
   reach(): Promise<void> {
@@ -223,21 +223,21 @@ class Rooms {
     this.lentPlanes.set(note, lent)
     return lent
   }
-  private join(key: string, open: Open, token: string) {
+  private join(key: string, open: Open, signIn: SignIn) {
     if (!this.engine) return
     const { note, noteId, hash } = open
-    this.held.set(key, { ...this.enter(key, open, token, this.engine), noteId, token, note, hash })
+    this.held.set(key, { ...this.enter(key, open, signIn, this.engine), noteId, signIn, note, hash })
   }
-  private enter(key: string, open: Open, token: string, engine: Engine): Entered {
+  private enter(key: string, open: Open, signIn: SignIn, engine: Engine): Entered {
     const { note, noteId, hash } = open
     const letGo = () => this.letGo(key)
     const shutOut = () => {
       letGo()
-      this.shut.set(key, { noteId, token })
+      this.shut.set(key, { noteId, signIn })
     }
     const shape = {
       noteId,
-      token,
+      signIn,
       who: {
         name: deviceName('Browser'),
         accent: ownAccent(),

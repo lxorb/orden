@@ -1,7 +1,7 @@
 import { isOwnFile as carriedOwn, OWN_FILE as INBOX_PATH, withBlocksOf as withTasksOf } from '@orden/sync-core'
 import { isPdfTarget, isPlaneTarget, isWebTarget } from '@orden/markdown/links'
 import { inForeignCopy, hash32, isEntryId, syncDeletes } from '@orden/sync-core'
-import { api, ApiError, type RemoteNote, type SpaceFile, turnedDown } from '../../accounts/src/api'
+import { api, ApiError, type By, type RemoteNote, type SpaceFile, turnedDown } from '../../accounts/src/api'
 import {
   absentFrom,
   judgeDrive,
@@ -293,13 +293,13 @@ async function whileThere(mirror: Mirror, run: () => Promise<boolean>): Promise<
     return true
   }
 }
-export async function pull(mirror: Mirror, token: string, joined: Joined, waiting?: Waiting): Promise<boolean> {
+export async function pull(mirror: Mirror, token: By, joined: Joined, waiting?: Waiting): Promise<boolean> {
   return whileThere(mirror, async () => {
     const there = await rootOf(mirror, true)
     return there !== null && (await pulled(there, mirror, token, joined, waiting))
   })
 }
-async function pulled(there: Root, mirror: Mirror, token: string, joined: Joined, waiting?: Waiting): Promise<boolean> {
+async function pulled(there: Root, mirror: Mirror, token: By, joined: Joined, waiting?: Waiting): Promise<boolean> {
   const root = mirror.root
   let moved = false
   await journalled(mirror)
@@ -635,7 +635,7 @@ export async function asidesBack(
   return record.notes
 }
 const unsettled = new WeakMap<Mirror, ReadonlySet<string>>()
-async function onlyBehind(token: string, id: string, local: string): Promise<boolean> {
+async function onlyBehind(token: By, id: string, local: string): Promise<boolean> {
   const hashes = [await sha256(local)]
   if (local.includes('\r')) hashes.push(await sha256(unixLines(local)))
   const found = await behind(
@@ -684,7 +684,7 @@ async function deletedThere(
 }
 export async function movedHere(
   mirror: Mirror,
-  token: string,
+  token: By,
   from: string,
   to: string,
   held: ReadonlySet<string> = new Set(),
@@ -719,7 +719,7 @@ export async function movedHere(
 async function toldAgain(
   there: Root,
   mirror: Mirror,
-  token: string,
+  token: By,
   asked: Asked = () => undefined,
   clashed?: (clash: Clash) => void,
 ): Promise<boolean> {
@@ -820,7 +820,7 @@ function letGo(mirror: Mirror, id: string, from: string, to: string, why: string
 }
 async function movedOne(
   mirror: Mirror,
-  token: string,
+  token: By,
   was: string,
   now: string,
   held: ReadonlySet<string>,
@@ -857,7 +857,7 @@ async function movedOne(
   mirror.offered = without(mirror.offered, was)
   return true
 }
-async function renamedUpThere(token: string, tracked: Tracked, path: string, content: string): Promise<Tracked> {
+async function renamedUpThere(token: By, tracked: Tracked, path: string, content: string): Promise<Tracked> {
   try {
     const { note } = await api.writeNote(token, tracked.id, path, content, tracked.version)
     return { id: note.id, version: note.version, hash: note.hash }
@@ -898,7 +898,7 @@ function linesOf(words: string): Set<string> {
       .filter(Boolean),
   )
 }
-async function wordsWaitIn(token: string, id: string, hash: string, unplaced: readonly Unplaced[]): Promise<boolean> {
+async function wordsWaitIn(token: By, id: string, hash: string, unplaced: readonly Unplaced[]): Promise<boolean> {
   if (!unplaced.length) return false
   if (unplaced.some((one) => one.hash === hash)) return true
   let lines: Set<string>
@@ -959,12 +959,12 @@ function noteRefused(
   notInTheAir(mirror, path, earlier)
   sending.refused?.(path)
 }
-export async function push(mirror: Mirror, token: string, joined: Joined, sending: Sending = {}): Promise<boolean> {
+export async function push(mirror: Mirror, token: By, joined: Joined, sending: Sending = {}): Promise<boolean> {
   const there = await rootOf(mirror, false)
   if (!there) return removedAway(mirror, token, sending)
   return whileThere(mirror, () => pushed(there, mirror, token, joined, sending))
 }
-async function removedAway(mirror: Mirror, token: string, sending: Sending): Promise<boolean> {
+async function removedAway(mirror: Mirror, token: By, sending: Sending): Promise<boolean> {
   let moved = false
   for (const [path, { id }] of Object.entries(mirror.notes)) {
     const now = mirror.notes[path]
@@ -981,7 +981,7 @@ async function removedAway(mirror: Mirror, token: string, sending: Sending): Pro
   mirror.files = Object.fromEntries(left)
   return true
 }
-async function pushed(there: Root, mirror: Mirror, token: string, joined: Joined, sending: Sending): Promise<boolean> {
+async function pushed(there: Root, mirror: Mirror, token: By, joined: Joined, sending: Sending): Promise<boolean> {
   const held = sending.held ?? new Set<string>()
   const root = mirror.root
   const look = await listedIn(mirror)
@@ -1131,7 +1131,7 @@ async function pushFiles(
   there: Root,
   mirror: Mirror,
   listed: readonly Placed[],
-  token: string,
+  token: By,
   unread: readonly string[],
   sending: Sending,
 ): Promise<boolean> {
@@ -1239,7 +1239,7 @@ function same(was: Record<string, TrackedFile>, now: Record<string, TrackedFile>
 async function create(
   there: Root,
   mirror: Mirror,
-  token: string,
+  token: By,
   path: string,
   content: string,
   sending: Sending,
@@ -1297,11 +1297,7 @@ async function create(
     return true
   }
 }
-async function wordsOf(
-  token: string,
-  id: string,
-  body: Record<string, unknown>,
-): Promise<Record<string, unknown> | null> {
+async function wordsOf(token: By, id: string, body: Record<string, unknown>): Promise<Record<string, unknown> | null> {
   try {
     const { content } = await api.readNote(token, id)
     return { ...body, content }
@@ -1324,7 +1320,7 @@ async function keepBoth(
   path: string,
   tracked: Tracked,
   conflict: unknown,
-  token: string,
+  token: By,
   base: string | null,
   how: Sending,
 ) {

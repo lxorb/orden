@@ -8,6 +8,9 @@ import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import { elapse } from '../../../../test/effects/settle'
+import { SignIn } from '../../accounts/src/client'
+import { signedIn } from '../../../../test/signed-in'
+import type { SyncSignIn } from '@orden/contracts'
 
 const sockets = vi.hoisted(() => {
   interface Wire {
@@ -21,7 +24,7 @@ const sockets = vi.hoisted(() => {
     stopped = false
     constructor(
       readonly noteId: string,
-      readonly token: string,
+      readonly signIn: SyncSignIn,
       readonly wire: Wire,
     ) {
       opened.push(this)
@@ -66,7 +69,8 @@ vi.mock('./who', () => ({
   personName: () => undefined,
   personFace: () => ({}),
 }))
-const session = vi.hoisted(() => ({ token: 'session', name: null, rechecked: 0, listed: 0 }))
+let ended = false
+const session = vi.hoisted(() => ({ signIn: null as SyncSignIn | null, name: null, rechecked: 0, listed: 0 }))
 vi.mock('../../accounts/src/account.svelte', () => ({
   account: Object.assign(session, {
     forgetWithSession: () => undefined,
@@ -183,7 +187,8 @@ beforeAll(async () => {
 beforeEach(() => {
   rooms.clear()
   sockets.opened.length = 0
-  session.token = 'session'
+  ended = false
+  session.signIn = new SignIn('session', () => (ended ? null : 'session'))
   session.rechecked = 0
   session.listed = 0
 })
@@ -660,10 +665,11 @@ describe('a room that will not have this device', () => {
   test('a room is dialled again with the session that took over, not the one it was opened with', async () => {
     const note = documentOn('/Notes/a.md', '# A\n')
     const socket = await following(note, new Server('# A\n'))
-    session.token = 'upgraded'
+    ended = true
+    session.signIn = signedIn('upgraded')
     open(note)
     expect(socket.stopped).toBe(true)
-    expect(latest().token).toBe('upgraded')
+    expect(latest().signIn).toBe(session.signIn)
   })
 })
 describe('a file shared on its own', () => {

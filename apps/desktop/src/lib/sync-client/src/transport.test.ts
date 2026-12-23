@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
+import { signedIn } from '../../../../test/signed-in'
 import { unframe } from '@orden/sync-core'
 import { testDevice } from '../test/test-device'
 import { accountOver, readingOver, Refused, remoteFiles } from './transport'
@@ -81,7 +82,7 @@ describe('which device asks (#2280)', () => {
   function reaching(asked: Request[], deviceId?: () => string | null) {
     return {
       base: 'https://sync.test',
-      token: () => 'token-1',
+      signIn: () => signedIn('token-1'),
       device: () => 'Laptop',
       ...(deviceId ? { deviceId } : {}),
       fetch: (request: Request) => {
@@ -116,7 +117,7 @@ describe('a file’s bytes over the network', () => {
   const over = (status: number) =>
     remoteFiles({
       base: 'https://sync.test',
-      token: () => 'token-1',
+      signIn: () => signedIn('token-1'),
       device: () => 'one',
       fetch: () => Promise.resolve(Response.json({ error: 'out of space' }, { status })),
     })
@@ -134,7 +135,7 @@ describe('a file’s bytes over the network', () => {
     const answering = (status: number, body: string) =>
       remoteFiles({
         base: 'https://sync.test',
-        token: () => 'token-1',
+        signIn: () => signedIn('token-1'),
         device: () => 'one',
         fetch: () => Promise.resolve(new Response(body, { status })),
       })
@@ -146,7 +147,7 @@ describe('a file’s bytes over the network', () => {
   test('an account that lacks the new bytes says so apart from a file that has gone', async () => {
     const lacking = remoteFiles({
       base: 'https://sync.test',
-      token: () => 'token-1',
+      signIn: () => signedIn('token-1'),
       device: () => 'one',
       fetch: () => Promise.resolve(Response.json({ error: 'no such file', blob: 'h' }, { status: 404 })),
     })
@@ -156,7 +157,7 @@ describe('a file’s bytes over the network', () => {
     const bodies: unknown[] = []
     const asking = remoteFiles({
       base: 'https://sync.test',
-      token: () => 'token-1',
+      signIn: () => signedIn('token-1'),
       device: () => 'one',
       fetch: async (request) => {
         bodies.push(await request.json())
@@ -175,7 +176,7 @@ describe('what a browser asks about the notes it keeps no words of (#1126)', () 
   const over = (answer: () => Promise<Response>) =>
     readingOver({
       base: 'https://account.test',
-      token: () => 'token-1',
+      signIn: () => signedIn('token-1'),
       device: () => 'Browser',
       fetch: answer,
     })

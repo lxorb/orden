@@ -15,20 +15,20 @@ import {
 } from '../src/api'
 
 const server = vi.hoisted(() => ({
-  token: null as string | null,
+  signIn: null as object | null,
   sent: 0,
   keeps: (icon: string) => !icon.startsWith('data:'),
 }))
 vi.mock('../../accounts/src/api', () => ({
   account: {
-    get token() {
-      return server.token
+    get signIn() {
+      return server.signIn
     },
     spaces: [],
     loadSpaces: () => Promise.resolve(),
   },
   api: {
-    saveFolderIcons: (_token: string, _id: string, icons: Record<string, string>, tints: Record<string, string>) => {
+    saveFolderIcons: (_by: unknown, _id: string, icons: Record<string, string>, tints: Record<string, string>) => {
       server.sent++
       return Promise.resolve({
         icons: Object.fromEntries(Object.entries(icons).filter(([, one]) => server.keeps(one))),
@@ -179,11 +179,11 @@ describe('a push to the account', () => {
     await vi.advanceTimersByTimeAsync(1)
   }
   beforeEach(() => {
-    server.token = 'token'
+    server.signIn = {}
     server.keeps = (icon) => !icon.startsWith('data:')
   })
   afterEach(() => {
-    server.token = null
+    server.signIn = null
   })
   test('lands only when the answer keeps what was sent, so what the account dropped is offered again', async () => {
     const gone = providePort('sync.store', { remoteIdFor: () => 'remote' } as unknown as SyncStorePort)

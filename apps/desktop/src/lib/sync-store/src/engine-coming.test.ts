@@ -14,8 +14,8 @@ providePort('sync.workspace', {
   spaces: [{ id: 'n', root: '/spaces/Notes', name: 'Notes' }],
 } as unknown as SyncWorkspacePort)
 providePort('sync.pairing', {
-  pairSpaces: (token: string) => {
-    paired.push(token)
+  pairSpaces: (signIn) => {
+    paired.push(signIn.lend((token) => token))
     return Promise.resolve()
   },
 })

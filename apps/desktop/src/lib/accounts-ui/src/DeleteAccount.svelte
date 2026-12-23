@@ -58,17 +58,15 @@
     }
   }
   async function leave() {
-    const { me, token } = account
+    const { me } = account
     const email = account.user?.email
-    if (!me || !token || !email || !ticket || busy) return
+    if (!me || !email || !ticket || busy) return
     busy = true
     wrong = null
     try {
-      const set = await request<{ ok: true; deleteAfter?: unknown }>('/v1/account', {
-        method: 'DELETE',
-        token,
-        body: { ticket },
-      })
+      const set = await me.lend((token) =>
+        request<{ ok: true; deleteAfter?: unknown }>('/v1/account', { method: 'DELETE', token, body: { ticket } }),
+      )
       markLeaving(email, set.deleteAfter)
     } catch (error) {
       if (!(fromServer(error) && error.status === 401)) {

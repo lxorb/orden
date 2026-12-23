@@ -1,3 +1,4 @@
+import type { SyncSignIn } from '@orden/contracts'
 import { awarenessUpdate, forget, isCatchUp, receive, saysReading, syncStep1, syncUpdate } from '@orden/rooms'
 import { NOW_READS, shutOut, SIGNED_OUT } from '@orden/sync-core'
 import { Awareness } from 'y-protocols/awareness'
@@ -19,7 +20,7 @@ export interface Who {
 export type Worn = Pick<Who, 'id' | 'face'>
 export interface Opening {
   noteId: string
-  token: string
+  signIn: SyncSignIn
   who: Who
   caughtUp: () => Promise<void> | void
   present: () => void
@@ -49,7 +50,7 @@ export class RoomDoor {
     this.who = opening.who
     this.socket = new RoomSocket(
       opening.noteId,
-      opening.token,
+      opening.signIn,
       {
         opened: () => this.greet(),
         heard: (message) => this.came(message),

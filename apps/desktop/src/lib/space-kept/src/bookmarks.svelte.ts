@@ -1,7 +1,7 @@
 import { BOOKMARK_KINDS, type Bookmark, type BookmarkKind, type SyncStorePort, syncStore } from '@orden/contracts'
 import { relativeTo, samePath, within, isRecord, isString, listTurned, pathKey } from '../../platform/src/api'
 import { carried, moving } from '../../file-ops/src/api'
-import type { Calls, Said } from './pushing'
+import type { By, Calls, Said } from './pushing'
 import { SharedBySpace } from './shared'
 
 const STORAGE_KEY = 'orden:bookmarks'
@@ -235,7 +235,7 @@ export class Bookmarks extends SharedBySpace<List> {
     const list = bookmarkList(bookmarks)
     return { list: this.ids ? located(root, list, this.ids) : list }
   }
-  protected send(calls: Calls, token: string, spaceId: string, { list }: List, was: Said) {
-    return calls.saveBookmarks(token, spaceId, list, was)
+  protected send(calls: Calls, by: By, spaceId: string, { list }: List, was: Said) {
+    return calls.saveBookmarks(by, spaceId, list, was)
   }
 }

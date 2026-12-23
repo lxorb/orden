@@ -1,6 +1,6 @@
 import { insideItsSpace, isString, listTurned, movedTo, relativeTo, samePath, within } from '../../platform/src/api'
 import { carried, moving } from '../../file-ops/src/api'
-import type { Calls, Said } from './pushing'
+import type { By, Calls, Said } from './pushing'
 import { SharedBySpace } from './shared'
 
 const STORAGE_KEY = 'orden:excluded'
@@ -108,7 +108,7 @@ export class Excluded extends SharedBySpace<Paths> {
   protected heard(_root: string, { excluded }: Said) {
     return { paths: excludedPaths(excluded) }
   }
-  protected send(calls: Calls, token: string, spaceId: string, { paths }: Paths, was: Said) {
-    return calls.saveExcluded(token, spaceId, paths, was)
+  protected send(calls: Calls, by: By, spaceId: string, { paths }: Paths, was: Said) {
+    return calls.saveExcluded(by, spaceId, paths, was)
   }
 }

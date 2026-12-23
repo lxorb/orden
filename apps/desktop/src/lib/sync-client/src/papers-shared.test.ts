@@ -10,7 +10,7 @@ const WITH_PAPER = JSON.stringify({
 })
 vi.mock('../../accounts/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../accounts/src/api')>()),
-  account: { token: 'token', user: { id: 'u1' } },
+  account: { signIn: { stands: () => true }, user: { id: 'u1' } },
   api: { notePaper: () => Promise.resolve(new Uint8Array([1, 2, 3])) },
 }))
 const { carryNow } = await (await import('./api')).papersCarrying()

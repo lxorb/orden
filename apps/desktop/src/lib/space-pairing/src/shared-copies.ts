@@ -1,5 +1,5 @@
 import type { SyncPairing } from '@orden/contracts'
-import { account, api } from '../../accounts/src/api'
+import { account, api, type By } from '../../accounts/src/api'
 import {
   fileBytes,
   invoke,
@@ -44,7 +44,7 @@ async function sameBytes(one: string, other: string): Promise<boolean> {
   return true
 }
 type Heard = (path: string) => Promise<string | null>
-async function listing(token: string, spaceId: string): Promise<Map<string, string>> {
+async function listing(token: By, spaceId: string): Promise<Map<string, string>> {
   const out = new Map<string, string>()
   for (let since = 0, more = true; more;) {
     const page = await api.changes(token, spaceId, since)
@@ -57,7 +57,7 @@ async function listing(token: string, spaceId: string): Promise<Map<string, stri
   }
   return out
 }
-function heard(token: string, spaceId: string): Heard {
+function heard(token: By, spaceId: string): Heard {
   let held: Promise<Map<string, string>> | null = null
   return async (path) => {
     held ??= listing(token, spaceId)
@@ -80,7 +80,7 @@ async function twinned(
   return await sameBytes(file.path, twin).catch(() => false)
 }
 async function mendCopy(
-  token: string,
+  token: By,
   who: string,
   pairing: SyncPairing,
   original: Pair,
@@ -118,7 +118,7 @@ async function mendCopy(
   return true
 }
 export async function mendSharedCopies(
-  token: string,
+  token: By,
   who: string,
   pairing: SyncPairing,
   before: readonly Pair[],

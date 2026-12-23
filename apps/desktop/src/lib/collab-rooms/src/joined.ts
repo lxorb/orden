@@ -1,3 +1,4 @@
+import type { SyncSignIn } from '@orden/contracts'
 import { setPeers, type SharedDoc } from '@orden/editor'
 import { TEXT } from '@orden/rooms'
 import type { Awareness } from 'y-protocols/awareness'
@@ -7,7 +8,7 @@ import { peersIn, relative, type Seen } from './peers'
 
 export interface Entering {
   noteId: string
-  token: string
+  signIn: SyncSignIn
   who: Who
   scheme: 'dark' | 'light'
   onPeers: (present: number, seen?: Seen) => void
@@ -32,7 +33,7 @@ export abstract class JoinedRoom {
     this.scheme = entering.scheme
     this.door = opened({
       noteId: entering.noteId,
-      token: entering.token,
+      signIn: entering.signIn,
       who: entering.who,
       caughtUp: () => this.together(),
       present: () => this.showPresent(),

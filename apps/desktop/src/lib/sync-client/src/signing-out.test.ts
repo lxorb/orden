@@ -1,5 +1,7 @@
 import '../../sync-ports'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { signedIn } from '../../../../test/signed-in'
+import type { SignIn } from '../../accounts/src/client'
 import { memoryStorage } from '../../../../test/disk'
 
 const forgotten = vi.hoisted(() => [] as string[])
@@ -134,7 +136,7 @@ describe("a device's name", () => {
   test('is asked for once by everyone who wants it at once, and a failure is not kept', async () => {
     const names = new DeviceNames(
       () => 'u1',
-      () => 't1',
+      () => signedIn('t1'),
     )
     devices.asked = 0
     let answer: (value: unknown) => void = () => undefined
@@ -147,29 +149,29 @@ describe("a device's name", () => {
     expect(devices.asked).toBe(1)
     const later = new DeviceNames(
       () => 'u1',
-      () => 't1',
+      () => signedIn('t1'),
     )
     devices.answer = () => Promise.reject(new Error('offline'))
     expect(await later.of('u1', 'd1')).toBe('')
     devices.answer = () => Promise.resolve({ devices: [{ id: 'd1', name: 'Laptop' }] })
     expect(await later.of('u1', 'd1')).toBe('Laptop')
   })
-  test('is asked only for the account signed in, again once another is, and never with no token', async () => {
-    const signedIn = { id: 'u1', token: 't1' as string | null }
+  test('is asked only for the account signed in, again once another is, and never with no sign-in', async () => {
+    const who = { id: 'u1', signIn: signedIn('t1') as SignIn | null }
     const names = new DeviceNames(
-      () => signedIn.id,
-      () => signedIn.token,
+      () => who.id,
+      () => who.signIn,
     )
     devices.asked = 0
     devices.answer = () => Promise.resolve({ devices: [{ id: 'd1', name: 'Laptop' }] })
     expect(await names.of('u1', 'd1')).toBe('Laptop')
-    Object.assign(signedIn, { id: 'u2', token: 't2' })
+    Object.assign(who, { id: 'u2', signIn: signedIn('t2') })
     expect(await names.of('u1', 'd1')).toBe('')
     expect(devices.asked).toBe(1)
-    signedIn.token = null
+    who.signIn = null
     expect(await names.of('u2', 'd1')).toBe('')
     expect(devices.asked).toBe(1)
-    signedIn.token = 't2'
+    who.signIn = signedIn('t2')
     devices.answer = () => Promise.resolve({ devices: [{ id: 'd1', name: 'Phone' }] })
     expect(await names.of('u2', 'd1')).toBe('Phone')
   })

@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
+import { signedIn } from '../../../../test/signed-in'
 import { EditorState } from '@orden/editor'
 import { receive, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
@@ -15,7 +16,7 @@ const sockets = vi.hoisted(() => {
     private up = false
     constructor(
       readonly noteId: string,
-      readonly token: string,
+      readonly signIn: unknown,
       readonly wire: Wire,
     ) {
       opened.push(this)
@@ -97,7 +98,7 @@ function previewing(path: string, words: string): InstanceType<typeof NoteDoc> {
 function joining(note: InstanceType<typeof NoteDoc>, server: Server, hash: string | null) {
   const room = new Room({
     noteId: server.path,
-    token: 'session',
+    signIn: signedIn('session'),
     note: note.live,
     hash,
     who: { name: 'Windows', accent: 'blue' },

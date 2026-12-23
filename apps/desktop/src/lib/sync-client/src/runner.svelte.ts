@@ -23,6 +23,7 @@ import {
   type SyncFileDoer,
   type SyncFileOp,
   type SyncPairing,
+  type SyncSignIn,
   unawaited,
   whenPortProvided,
 } from '@orden/contracts'
@@ -330,7 +331,7 @@ class Runner {
   private async running(user: { id: string }, live: () => boolean): Promise<Engine | null> {
     const store = await openSyncStore(user.id, true, madeDeviceId(user.id))
     const deviceId = () => hubDeviceOf(store.opened.device, user.id)
-    const engine = await Engine.start(appWorld(tokenOf(user.id), this.telling, deviceId), store, {
+    const engine = await Engine.start(appWorld(signInOf(user.id), this.telling, deviceId), store, {
       names: (device) => this.nameOf(device),
     })
     if (!live() || this.accountId !== user.id) {
@@ -341,7 +342,7 @@ class Runner {
     await followRoots(engine.core)
     if (!isNative()) {
       const store = await openIndex(user.id).catch(() => null)
-      if (store) this.indexing = new Indexing(engine, readingFor(tokenOf(user.id), deviceId), store)
+      if (store) this.indexing = new Indexing(engine, readingFor(signInOf(user.id), deviceId), store)
       this.indexStore = store
     }
     await this.carriedIn(engine)
@@ -566,12 +567,11 @@ class Runner {
     })
   }
   private async rollBackNow(): Promise<boolean> {
-    const user = account().user
-    const token = account().token
-    if (!user || !token) return false
+    const { user, signIn } = account()
+    if (!user || !signIn) return false
     const store = await openSyncStore(user.id, true, madeDeviceId(user.id))
     const engine = await Engine.start(
-      appWorld(tokenOf(user.id), this.telling, () => hubDeviceOf(store.opened.device, user.id)),
+      appWorld(signInOf(user.id), this.telling, () => hubDeviceOf(store.opened.device, user.id)),
       store,
     )
     let back = false
@@ -581,8 +581,8 @@ class Runner {
       if (!(await sentAll(engine, kept, SENDING_ROUNDS, () => waited(SETTLING)))) return false
       const { listings, gone } = await reachable(
         kept,
-        (id) => listingOf(token, id),
-        async () => (await remote().listSpaces(token)).spaces.map((one) => one.id),
+        (id) => listingOf(signIn, id),
+        async () => (await remote().listSpaces(signIn)).spaces.map((one) => one.id),
       )
       const done = new Set([...kept].filter((id) => !gone.has(id)))
       const mirrors = await this.mirrorsNow(engine, user.id, listings, done, gone)
@@ -903,10 +903,10 @@ class Runner {
     for (const id of core.spaces.keys()) this.due.add(id)
   }
   private async reconcile(engine: Engine) {
-    const token = account().token
-    if (!token || this.holderNow() !== this.accountId) return
+    const { signIn } = account()
+    if (!signIn || this.holderNow() !== this.accountId) return
     await account().loadSpaces()
-    if (account().token !== token) return
+    if (!signIn.stands()) return
     this.reconciledAt = Date.now()
     const core = engine.core
     const pairing: SyncPairing = {
@@ -946,9 +946,9 @@ class Runner {
         core.addSpace(one.spaceId, one.root, one.role)
       }
     }
-    await spacePairing().pairSpaces(token, pairing)
+    await spacePairing().pairSpaces(signIn, pairing)
     await core.commit()
-    if (account().token !== token) return
+    if (!signIn.stands()) return
     this.watched?.follow()
     for (const id of core.spaces.keys()) this.due.add(id)
     unawaited(
@@ -1177,12 +1177,12 @@ class Runner {
     this.nudge()
   }
   private async named(spaceId: string, root: string) {
-    const token = account().token
+    const { signIn } = account()
     const accountId = holder()
     const listed = account().spaces.find((one) => one.id === spaceId)
     const name = workspace().spaces.find((one) => samePath(one.root, root))?.name ?? nameOf(root)
-    if (!token || !accountId || !listed || !manages(listed) || !name || listed.name === name) return
-    await sendName(token, accountId, spaceId, name)
+    if (!signIn || !accountId || !listed || !manages(listed) || !name || listed.name === name) return
+    await sendName(signIn, accountId, spaceId, name)
     await account()
       .loadSpaces()
       .catch(() => undefined)
@@ -1260,7 +1260,7 @@ class Runner {
   }
   private readonly names = new DeviceNames(
     () => this.holderNow(),
-    () => account().token,
+    () => account().signIn,
   )
   private nameOf(device: string | null): Promise<string> {
     return this.names.of(this.accountId, device)
@@ -1815,7 +1815,7 @@ class Runner {
           ? 'it waits for an answer'
           : doc.epoch < (core.epochs.get(id) ?? doc.epoch)
             ? 'it waits for a newer start'
-            : account().token
+            : account().signIn
               ? null
               : 'nobody is signed in'
     if (why !== null || !doc?.live || !space) {
@@ -1969,19 +1969,19 @@ function isAway(value: unknown): value is { id: string; path: string; size: numb
     typeof one.modified === 'number'
   )
 }
-async function listingOf(token: string, spaceId: string): Promise<V1Listing> {
+async function listingOf(signIn: SyncSignIn, spaceId: string): Promise<V1Listing> {
   const notes: V1Listing['notes'][number][] = []
   let cursor = 0
   for (;;) {
-    const page = await remote().changes(token, spaceId, cursor)
+    const page = await remote().changes(signIn, spaceId, cursor)
     notes.push(...page.notes)
     const asked = cursor
     cursor = page.cursor
     if (!page.more || cursor === asked) return { cursor, notes }
   }
 }
-function tokenOf(id: string): () => string | null {
-  return () => (runner.holderNow() === id ? account().token : null)
+function signInOf(id: string): () => SyncSignIn | null {
+  return () => (runner.holderNow() === id ? account().signIn : null)
 }
 whenPortProvided('sync.account', (signedIn) => {
   signedIn.forgetWithSession((keepHere) => {

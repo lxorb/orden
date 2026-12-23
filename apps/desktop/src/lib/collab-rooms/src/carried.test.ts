@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
+import { signedIn } from '../../../../test/signed-in'
 import { SharedDoc } from '@orden/editor'
 import { awarenessUpdate, forget, readingFrame, readSync, receive, syncStep1, TEXT, unattended } from '@orden/rooms'
 import { ackFrame, epochFrame, NEW_EPOCH } from '@orden/sync-core'
@@ -19,7 +20,7 @@ const sockets = vi.hoisted(() => {
     stopped = false
     constructor(
       readonly noteId: string,
-      readonly token: string,
+      readonly signIn: unknown,
       readonly wire: Wire,
       readonly offers: readonly string[] = [],
     ) {
@@ -106,7 +107,7 @@ function join(device: Device) {
   const note = new SharedDoc(device.doc.getText(TEXT).toJSON())
   const room = new CarriedRoom({
     noteId: 'note-1',
-    token: 'token',
+    signIn: signedIn('token'),
     who: { name: 'Laptop', accent: '#000' },
     scheme: 'light',
     onPeers: () => undefined,
@@ -211,7 +212,7 @@ describe('a room carrying the engine’s document', () => {
     const told: unknown[] = []
     const room = new CarriedRoom({
       noteId: 'note-1',
-      token: 'token',
+      signIn: signedIn('token'),
       who: { name: 'Laptop', accent: '#000' },
       scheme: 'light',
       onPeers: () => undefined,
@@ -303,7 +304,7 @@ describe('a room carrying the engine’s document', () => {
     const hands: unknown[] = []
     const room = new CarriedPlaneRoom({
       noteId: 'board-1',
-      token: 'token',
+      signIn: signedIn('token'),
       who: { name: 'Laptop', accent: '#000' },
       scheme: 'light',
       onPeers: () => undefined,
@@ -342,7 +343,7 @@ describe('a carried room for a note the room says may only be read (lxorb/orden-
     const one = device(account)
     const room = new CarriedPlaneRoom({
       noteId: 'board-1',
-      token: 'token',
+      signIn: signedIn('token'),
       who: { name: 'Laptop', accent: '#000' },
       scheme: 'light',
       onPeers: () => undefined,

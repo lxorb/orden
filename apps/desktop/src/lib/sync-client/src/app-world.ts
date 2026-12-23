@@ -28,7 +28,7 @@ import { windowsPath } from './places'
 import { invoke, isDesktop, isNative, joinPath, platform, remote } from './ports'
 import { classifier } from './classify'
 import { accountOver, type Reading, readingOver, remoteFiles } from './transport'
-import { wasOf, type Read } from '@orden/contracts'
+import { type Read, type SyncSignIn, wasOf } from '@orden/contracts'
 import type { Disk, FileKind, World } from './world'
 
 export interface Telling {
@@ -191,26 +191,26 @@ async function listedAll(root: string): Promise<{ path: string; dir: boolean }[]
   return stands === 'unread' ? null : out
 }
 const BYTES = /^\/v2\/(blobs|files)\//
-function reachingOf(token: () => string | null, deviceId: () => string | null) {
+function reachingOf(signIn: () => SyncSignIn | null, deviceId: () => string | null) {
   return {
     base: remote().base,
-    token,
+    signIn,
     device: deviceName,
     deviceId,
     fetch: (request: Request) =>
       remote().fetchInTime(request, {}, BYTES.test(new URL(request.url).pathname) ? remote().bytesWithin : undefined),
   }
 }
-export function readingFor(token: () => string | null, deviceId: () => string | null = () => null): Reading {
-  return readingOver(reachingOf(token, deviceId))
+export function readingFor(signIn: () => SyncSignIn | null, deviceId: () => string | null = () => null): Reading {
+  return readingOver(reachingOf(signIn, deviceId))
 }
 export function appWorld(
-  token: () => string | null,
+  signIn: () => SyncSignIn | null,
   telling: Telling,
   deviceId: () => string | null = () => null,
 ): World {
   const os = platform()
-  const reaching = reachingOf(token, deviceId)
+  const reaching = reachingOf(signIn, deviceId)
   return {
     disk: diskOf(telling),
     account: accountOver(reaching),
@@ -243,11 +243,11 @@ export function appWorld(
       ...remoteFiles(reaching),
     },
     async said(copies) {
-      const session = token()
+      const session = signIn()
       return session ? (await ancestry()).behind(session, copies).catch(() => null) : null
     },
     async ancestor(id, hash) {
-      const session = token()
+      const session = signIn()
       if (!session) return null
       const { versions } = await remote()
         .noteVersions(session, id)

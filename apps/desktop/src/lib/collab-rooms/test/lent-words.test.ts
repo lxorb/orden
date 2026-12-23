@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test, vi } from 'vitest'
+import { signedIn } from '../../../../test/signed-in'
 import { SharedDoc } from '@orden/editor'
 import { receive, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
 import { ackFrame } from '@orden/sync-core'
@@ -105,7 +106,15 @@ class Window {
     const who = { name: this.name, accent: 'blue' }
     const heard = { onPeers: nothing, gone: nothing, refused: nothing, shut: nothing, holds: () => true }
     const { live: note, lent: carrying } = this
-    this.room = new CarriedRoom({ noteId: this.name, token: 'it', who, scheme: 'dark', ...heard, note, carrying })
+    this.room = new CarriedRoom({
+      noteId: this.name,
+      signIn: signedIn('it'),
+      who,
+      scheme: 'dark',
+      ...heard,
+      note,
+      carrying,
+    })
   }
   private leave() {
     this.server.leaves(this.line)

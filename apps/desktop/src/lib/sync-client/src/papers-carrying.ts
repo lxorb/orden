@@ -1,3 +1,4 @@
+import type { SyncSignIn } from '@orden/contracts'
 import { account, api } from '../../accounts/src/api'
 import {
   fileBytes,
@@ -22,7 +23,7 @@ const EVERY = 3000
 const KEY = 'orden:papers-carried:'
 let carrying: Promise<void> | null = null
 let lastAt = 0
-let lastToken: string | null = null
+let last: SyncSignIn | null = null
 const records: Record<string, Kept<Record<string, string>>> = {}
 function carriedFor(whose: string): Carrying['carried'] {
   const record = (records[whose] ??= new Kept(KEY + whose, (saved) => recordOf(saved, isString)))
@@ -31,7 +32,7 @@ function carriedFor(whose: string): Carrying['carried'] {
     set: (id, hash) => record.change((held) => ({ ...held, [id]: hash })),
   }
 }
-function how(token: string, whose: string): Carrying {
+function how(by: SyncSignIn, whose: string): Carrying {
   return {
     exists: onDisk,
     async stamp(path) {
@@ -47,12 +48,12 @@ function how(token: string, whose: string): Carrying {
     text: readText,
     hash: (bytes) => sha256(bytes),
     async up(hash, bytes) {
-      await api.putBlob(token, hash, 'application/pdf', bytes.slice().buffer)
+      await api.putBlob(by, hash, 'application/pdf', bytes.slice().buffer)
     },
     async hold(id, hash) {
-      await api.holdPaper(token, id, hash)
+      await api.holdPaper(by, id, hash)
     },
-    down: (id) => api.notePaper(token, id),
+    down: (id) => api.notePaper(by, id),
     carried: carriedFor(whose),
     said: troubleToast,
   }
@@ -83,17 +84,17 @@ export function mirroredPages(
   return out
 }
 export function carryNow(notes: () => Carried[]): Promise<void> {
-  const token = account.token
+  const { signIn } = account
   const whose = account.user?.id
-  if (!token || !whose || carrying || Date.now() - lastAt < EVERY) return Promise.resolve()
+  if (!signIn || !whose || carrying || Date.now() - lastAt < EVERY) return Promise.resolve()
   lastAt = Date.now()
-  if (token !== lastToken) forgetLacking()
-  lastToken = token
-  carrying = carryPapers(notes(), how(token, whose)).finally(() => (carrying = null))
+  if (!last?.stands()) forgetLacking()
+  last = signIn
+  carrying = carryPapers(notes(), how(signIn, whose)).finally(() => (carrying = null))
   return carrying
 }
 export async function paperFromAccount(id: string, note: string | null): Promise<Uint8Array | null> {
-  const token = account.token
-  if (!token) return null
-  return await paperFor(id, note, how(token, account.user?.id ?? 'guest'))
+  const { signIn } = account
+  if (!signIn) return null
+  return await paperFor(id, note, how(signIn, account.user?.id ?? 'guest'))
 }

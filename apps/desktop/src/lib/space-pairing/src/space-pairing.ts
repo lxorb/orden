@@ -1,5 +1,5 @@
 import type { SyncPairing } from '@orden/contracts'
-import { account, api } from '../../accounts/src/api'
+import { account, api, type By } from '../../accounts/src/api'
 import { forgetHome, homeOf, keepHomes, leaveSpaces, leftByAnother } from '../../left-spaces/src/api'
 import { forgetSeedSpace, seedSpaceRoot } from '../../seeded/src/api'
 import { untouchedSeedSpace } from './seed-space'
@@ -11,7 +11,7 @@ import { endsOwed, holder, iconSent, orderSent, settleEnds, settleNames } from '
 
 const inTheAir = new WeakMap<SyncPairing, Promise<void>>()
 let last: Promise<unknown> = Promise.resolve()
-export function pairSpaces(token: string, pairing: SyncPairing): Promise<void> {
+export function pairSpaces(token: By, pairing: SyncPairing): Promise<void> {
   const running = inTheAir.get(pairing)
   if (running) return running
   const made: string[] = []
@@ -39,7 +39,7 @@ async function untouchedDefault(): Promise<string | null> {
     },
   )
 }
-async function endsSettled(token: string, who: string): Promise<Set<string>> {
+async function endsSettled(token: By, who: string): Promise<Set<string>> {
   await settleNames(token, who)
   const owed = endsOwed(who)
   if (owed.size) await settleEnds(token, who)
@@ -51,7 +51,7 @@ async function removed(root: string): Promise<boolean> {
   if (space) await workspace.deleteSpace(space.id, true)
   return !held()
 }
-async function pairOnce(token: string, pairing: SyncPairing, made: string[]): Promise<void> {
+async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promise<void> {
   const { me } = account
   const who = account.user?.id ?? null
   await workspace.spacesKnown()

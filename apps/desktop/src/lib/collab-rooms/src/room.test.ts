@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
+import { signedIn } from '../../../../test/signed-in'
 import { SharedDoc, setPeers } from '@orden/editor'
 import { awarenessUpdate, readingFrame, receive, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
@@ -16,7 +17,7 @@ const sockets = vi.hoisted(() => {
     private up = false
     constructor(
       readonly noteId: string,
-      readonly token: string,
+      readonly signIn: unknown,
       readonly wire: Wire,
     ) {
       opened.push(this)
@@ -96,7 +97,7 @@ function joining(
   const asked: string[] = []
   const room = new Room({
     noteId: 'n1',
-    token: 'session',
+    signIn: signedIn('session'),
     note,
     hash: held,
     who: { name: 'Mac', accent: 'blue' },
