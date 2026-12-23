@@ -51,9 +51,11 @@ const ssh = [
   'Bit Strength:256',
   'Format:OpenSSH',
   'Passphrase:pp',
-  'Private Key:-----BEGIN OPENSSH PRIVATE KEY-----',
+  'Private Key:-----BEGIN RSA PRIVATE KEY-----',
+  'Proc-Type: 4,ENCRYPTED',
+  '',
   'b3BlbnNzaC1rZXk',
-  '-----END OPENSSH PRIVATE KEY-----',
+  '-----END RSA PRIVATE KEY-----',
   'Public Key:ssh-ed25519 AAAA',
   'Hostname:host.example.com',
   'Date:',
@@ -147,7 +149,7 @@ describe('parseLastPass', () => {
     expect(home.sections[0]?.fields.map((one) => one.name)).toEqual(['Title', 'Username'])
     const key = as(find(result, 'Key').content, 'ssh')
     expect(key.privateKey).toBe(
-      '-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----',
+      '-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\n\nb3BlbnNzaC1rZXk\n-----END RSA PRIVATE KEY-----',
     )
     expect(key.publicKey).toBe('ssh-ed25519 AAAA')
     expect(key.fields.find((one) => one.name === 'Passphrase')?.kind).toBe('hidden')
