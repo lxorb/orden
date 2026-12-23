@@ -399,6 +399,7 @@
     font-size: var(--text-head);
     font-weight: var(--weight-strong);
     color: var(--text-strong);
+    touch-action: pan-y;
   }
   .name {
     min-width: 0;

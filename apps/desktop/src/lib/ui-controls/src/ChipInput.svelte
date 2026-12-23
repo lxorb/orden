@@ -38,6 +38,7 @@
     oninput?: ((event: Event) => void) | undefined
   } = $props()
   /* eslint-enable prefer-const */
+  const listed = $props.id()
   let mirror = $state<HTMLElement>()
   let seen = untrack(() => value)
   let caret = $state(-1)
@@ -162,6 +163,8 @@
       bind:this={input}
       bind:value
       class="field"
+      role="combobox"
+      aria-controls={listed}
       aria-autocomplete="list"
       aria-expanded={offered.length > 0}
       onkeydown={keyed}
@@ -170,7 +173,7 @@
     />
   </div>
   {#if offered.length}
-    <div class="orden-layer offers" data-covers role="listbox" aria-label={rest['aria-label'] ?? undefined}>
+    <div id={listed} class="orden-layer offers" data-covers role="listbox" aria-label={rest['aria-label'] ?? undefined}>
       {#each offered as one, index (one.value)}
         <button
           type="button"

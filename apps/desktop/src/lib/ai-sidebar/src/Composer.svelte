@@ -561,6 +561,7 @@
                   'Full permissions: nothing is asked or handed back to you, not even signing in, paying, sending or deleting',
                 )
               : shortcuts.tip('Next mode', 'ai.mode')}
+            aria-label={modeWord(mode)}
             aria-haspopup="menu"
             onclick={modeMenu}
             disabled={!head}
@@ -573,6 +574,7 @@
             <button
               class="mode agent"
               {@attach shortcuts.tip(agentAbout || 'Agent')}
+              aria-label={agentName(agent)}
               aria-haspopup="menu"
               onclick={(event) => void agentMenu(event)}
               disabled={!head}
