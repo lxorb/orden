@@ -36,6 +36,7 @@ import {
   type ListedSpace as Space,
 } from '../../../sync-server-engine/src/api'
 export { type Space, spacesFor }
+import { integer, object, string, tool } from './tool'
 import type { TokenRow } from './tokens'
 import { pictureKept, picturesWritten, Refusal } from './note-pictures'
 import { pictureWritten } from '@orden/markdown/pictures-written'
@@ -48,92 +49,30 @@ const LONGEST_QUERY = 1000
 function lineAt(body: string, at: number): number {
   return body.slice(0, at).split('\n').length - 1
 }
+const inSpace = { space: string, path: { ...string, description: 'Path inside the space, such as ideas/plan.md' } }
 export const TOOLS = [
-  {
-    name: 'list_spaces',
-    description: 'List the spaces in this account.',
-    inputSchema: { type: 'object', additionalProperties: false, properties: {} },
-  },
-  {
-    name: 'list_notes',
-    description: 'List the notes and folders in a space. A folder ends in /.',
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: { space: { type: 'string', description: 'Space name or id.' } },
-      required: ['space'],
-    },
-  },
-  {
-    name: 'read_note',
-    description: 'Read one note.',
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        space: { type: 'string' },
-        path: { type: 'string', description: 'Path inside the space, such as ideas/plan.md' },
-      },
-      required: ['space', 'path'],
-    },
-  },
-  {
-    name: 'search_notes',
-    description: 'Find notes containing some text.',
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: { query: { type: 'string' }, space: { type: 'string' } },
-      required: ['query'],
-    },
-  },
-  {
-    name: 'list_backlinks',
-    description: 'List the notes that link to one note.',
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        space: { type: 'string' },
-        path: { type: 'string', description: 'Path inside the space, such as ideas/plan.md' },
-      },
-      required: ['space', 'path'],
-    },
-  },
-  {
-    name: 'write_note',
-    description:
-      'Create or replace a note. Its title is its file name, so do not start a new note with a heading that repeats it. A picture goes in with add_picture, or as ![description](data:image/png;base64,…): it is uploaded like a paste and written as its https://orden.so/i/ address, which read_picture shows. A picture named by a path on your own computer never reaches Orden, so the note is not saved. Refused while the token is read-only, and in a space that was shared to read.',
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        space: { type: 'string' },
-        path: { type: 'string' },
-        content: { type: 'string' },
-      },
-      required: ['space', 'path', 'content'],
-    },
-  },
-  {
-    name: 'add_picture',
-    description:
-      'Put a picture into a note, the one way a picture goes in: it is stored in Orden like a paste and written as its https://orden.so/i/ address. data is its bytes in base64 or a data: address. It goes after `at` ({heading}, {quote}, {start: true} or {end: true}), at the end when left out; alt says what it shows, width and height are pixels.',
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        space: { type: 'string' },
-        path: { type: 'string' },
-        data: { type: 'string' },
-        alt: { type: 'string' },
-        width: { type: 'integer' },
-        height: { type: 'integer' },
-        at: { type: 'object' },
-      },
-      required: ['space', 'path', 'data'],
-    },
-  },
+  tool('list_spaces', 'List the spaces in this account.'),
+  tool(
+    'list_notes',
+    'List the notes and folders in a space. A folder ends in /.',
+    { space: { ...string, description: 'Space name or id.' } },
+    ['space'],
+  ),
+  tool('read_note', 'Read one note.', inSpace, ['space', 'path']),
+  tool('search_notes', 'Find notes containing some text.', { query: string, space: string }, ['query']),
+  tool('list_backlinks', 'List the notes that link to one note.', inSpace, ['space', 'path']),
+  tool(
+    'write_note',
+    'Create or replace a note. Its title is its file name, so do not start a new note with a heading that repeats it. A picture goes in with add_picture, or as ![description](data:image/png;base64,…): it is uploaded like a paste and written as its https://orden.so/i/ address, which read_picture shows. A picture named by a path on your own computer never reaches Orden, so the note is not saved. Refused while the token is read-only, and in a space that was shared to read.',
+    { space: string, path: string, content: string },
+    ['space', 'path', 'content'],
+  ),
+  tool(
+    'add_picture',
+    'Put a picture into a note, the one way a picture goes in: it is stored in Orden like a paste and written as its https://orden.so/i/ address. data is its bytes in base64 or a data: address. It goes after `at` ({heading}, {quote}, {start: true} or {end: true}), at the end when left out; alt says what it shows, width and height are pixels.',
+    { space: string, path: string, data: string, alt: string, width: integer, height: integer, at: object },
+    ['space', 'path', 'data'],
+  ),
 ]
 export function spaceSource(space: Space): string | null {
   return space.shared || space.items ? `shared space ${space.name}` : null
@@ -355,22 +294,14 @@ export async function wordsAt(env: Env, spaceId: string, path: string): Promise<
   const note = await wordsNoteAt(env, spaceId, path)
   return note && noteText(env, spaceId, note)
 }
-async function writeNote(
-  env: Env,
-  space: Space,
-  args: Record<string, unknown>,
-  device: string | undefined,
-  maker: string,
-): Promise<string> {
-  const path = cleanPath(text(args, 'path') ?? '')
-  if (!path) return 'That is not a note path.'
+type Args = Record<string, unknown>
+async function writeNote(env: Env, space: Space, path: string, args: Args, token: TokenRow): Promise<string> {
   if (hiddenPath(path)) return HIDDEN(path)
   const before = (await wordsAt(env, space.id, path)) ?? ''
-  const content = await picturesWritten(env, space.id, maker, path, text(args, 'content') ?? '', before)
-  const put = await putNote(env, space, path, content, device, undefined, undefined, maker)
+  const content = await picturesWritten(env, space.id, token.user_id, path, text(args, 'content') ?? '', before)
+  const put = await putNote(env, space, path, content, token.device, undefined, undefined, token.user_id)
   if (put === MOVED) return changedWhileWriting(path)
-  if (typeof put === 'string') return put
-  return `Saved ${put.path}.`
+  return typeof put === 'string' ? put : `Saved ${put.path}.`
 }
 const MOST_SIDE = 10_000
 function side(args: Record<string, unknown>, name: string): number | undefined | string {
@@ -416,15 +347,7 @@ function pictureAt(body: string, at: unknown, line: string): string | { text: st
   if (place.end === true || Object.keys(place).length === 0) return { text: between(body, body.length, line) }
   return 'at is {heading}, {quote}, {start: true} or {end: true}.'
 }
-async function addPicture(
-  env: Env,
-  space: Space,
-  args: Record<string, unknown>,
-  device: string | undefined,
-  maker: string,
-): Promise<string> {
-  const path = cleanPath(text(args, 'path') ?? '')
-  if (!path) return 'That is not a note path.'
+async function addPicture(env: Env, space: Space, path: string, args: Args, token: TokenRow): Promise<string> {
   if (!isMarkdown(path)) return `${path} is not a markdown note such as ideas/plan.md.`
   if (hiddenPath(path)) return HIDDEN(path)
   const data = text(args, 'data')
@@ -438,13 +361,12 @@ async function addPicture(
   const body = read ? await noteText(env, space.id, read) : ''
   const checked = pictureAt(body, args.at, '![]()')
   if (typeof checked === 'string') return checked
-  const address = await pictureKept(env, space.id, maker, data)
+  const address = await pictureKept(env, space.id, token.user_id, data)
   const placed = pictureAt(body, args.at, pictureWritten(address, text(args, 'alt') ?? '', width, height))
   if (typeof placed === 'string') return placed
-  const put = await putNote(env, space, path, placed.text, device, read, undefined, maker)
+  const put = await putNote(env, space, path, placed.text, token.device, read, undefined, token.user_id)
   if (put === MOVED) return changedWhileWriting(path)
-  if (typeof put === 'string') return put
-  return `Added the picture to ${put.path} as ${address}.`
+  return typeof put === 'string' ? put : `Added the picture to ${put.path} as ${address}.`
 }
 function changedWhileWriting(path: string): string {
   return `${path} changed while I was writing it. Read it again first.`
@@ -560,11 +482,10 @@ async function toolCalled(env: Env, token: TokenRow, name: string, args: Record<
       if (typeof space === 'string') return space
       if (space.role === 'read') return `${space.name} was shared with you to read, not to write.`
       const path = cleanPath(text(args, 'path') ?? '')
-      if (path && (await shutFor(env, userId))(space.id, path)) return PROTECTED(path)
-      if (path && (await webNotesKeptFrom(env, userId, [space.id]))(space.id, path)) return `No note at ${path}.`
-      return name === 'write_note'
-        ? writeNote(env, space, args, token.device, userId)
-        : addPicture(env, space, args, token.device, userId)
+      if (!path) return 'That is not a note path.'
+      if ((await shutFor(env, userId))(space.id, path)) return PROTECTED(path)
+      if ((await webNotesKeptFrom(env, userId, [space.id]))(space.id, path)) return `No note at ${path}.`
+      return (name === 'write_note' ? writeNote : addPicture)(env, space, path, args, token)
     }
     default:
       return `No tool called ${name}.`
