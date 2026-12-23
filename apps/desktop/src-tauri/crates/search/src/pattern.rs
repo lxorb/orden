@@ -355,6 +355,7 @@ mod tests {
             ("[^a]", "A", &[]),
             (r"(a)\1(?!b)", "aA", &["aA"]),
             (r"\x41", "a", &["a"]),
+            (r"\b\w+\b", "k\u{212a} \u{17f}s", &["k\u{212a}", "\u{17f}s"]),
         ];
         for &(source, text, hits) in cases {
             assert_eq!(found(source, true, text), hits, "{source} in {text:?}");

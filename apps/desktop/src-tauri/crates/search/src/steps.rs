@@ -266,7 +266,11 @@ impl Run<'_> {
         }
     }
     fn in_a_word(&self, at: usize, back: bool) -> bool {
-        self.past(at, back).is_some_and(|(one, _)| one.is_ascii_alphanumeric() || one == '_')
+        self.past(at, back).is_some_and(|(one, _)| {
+            one.is_ascii_alphanumeric()
+                || one == '_'
+                || (self.pattern.fold && matches!(one, '\u{17f}' | '\u{212a}'))
+        })
     }
     fn said_again(&mut self, group: usize, back: bool, at: usize) -> Result<Option<usize>, Spent> {
         let (Some(from), Some(to)) = (self.slot(2 * group - 2), self.slot(2 * group - 1)) else {
