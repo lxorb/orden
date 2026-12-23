@@ -24,10 +24,13 @@ STORM = (
 )
 TABS = 3
 WATCHED = 10.0
+PAST_THE_CACHE: list[str] = []
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_: Any) -> None:
         pass
     def do_GET(self) -> None:  # noqa: N802 - the standard library's name
+        if "no-cache" in self.headers.get("cache-control", ""):
+            PAST_THE_CACHE.append(self.path)
         body = STORM if self.path == "/storm" else PAGE
         if self.path.startswith("/step"):
             body = f"<!doctype html><title>{self.path[1:]}</title><body style='margin:0;height:100vh'><p>{self.path[1:]}".encode()
@@ -144,6 +147,12 @@ def steps(app: App, pid: int, url: str) -> list[str]:
     time.sleep(2)
     if why := stepped(app, tab, "step", (False, False)):
         wrong.append(f"back on a tab's first page leaves it: {why}")
+    for step, past in (("reload", False), ("fresh", True)):
+        PAST_THE_CACHE.clear()
+        app.eval(f"orden.pages.step({json.dumps(tab)}, {json.dumps(step)}); return true")
+        time.sleep(3)
+        if ("/step" in PAST_THE_CACHE) != past:
+            wrong.append(f"the step '{step}' asked past the cache for {PAST_THE_CACHE}, wanted: {past}")
     for number, way in enumerate(WAYS):
         if hand is None and number:
             continue

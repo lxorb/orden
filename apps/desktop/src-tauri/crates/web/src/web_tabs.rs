@@ -787,7 +787,10 @@ pub async fn web_step(
     let steps = isize::try_from(by.unwrap_or(1).max(1)).unwrap_or(1);
     let by = match step {
         Step::Reload => return view.reload().map_err(|error| error.to_string()),
-        Step::Fresh => return crate::web_reload::fresh(&view),
+        Step::Fresh => {
+            crate::web_reload::fresh(&view);
+            return Ok(());
+        }
         Step::Stop => return crate::web_reload::stop(&view),
         Step::Back => -steps,
         Step::Forward => steps,
