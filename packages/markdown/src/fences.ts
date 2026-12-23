@@ -59,6 +59,9 @@ export class CodeBlocks {
     copy.leaf = this.leaf
     return copy
   }
+  get standing(): string {
+    return JSON.stringify([this.containers, this.leaf])
+  }
   get openedItem(): boolean {
     return this.item
   }

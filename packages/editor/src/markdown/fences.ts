@@ -1,9 +1,8 @@
 import { TreeFragment, type Input, type PartialParse, type Tree } from '@lezer/common'
 import type { BlockContext, Element, Line, MarkdownConfig, MarkdownParser } from '@lezer/markdown'
 import { fenceName } from '@orden/markdown/fences'
-import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { enclosing } from '../nodes'
-import { commentStateAt, sameTextUpTo } from './comment-state'
+import { commentsAt, frontMatterEnd, sameTextUpTo } from './comment-state'
 import { BACKTICK, isSpace, TILDE } from './syntax'
 
 function fenceEnd(line: Line): number {
@@ -135,7 +134,6 @@ function leafBlockAt(tree: Tree, pos: number): { from: number; to: number } {
 }
 function withoutUnclosedFences(fragments: readonly TreeFragment[], input: Input): readonly TreeFragment[] {
   const out: TreeFragment[] = []
-  let changed = false
   for (const fragment of fragments) {
     const { tree, offset } = fragment
     const open = openFences.get(tree) ?? scanForOpenFences(tree, input)
@@ -149,43 +147,27 @@ function withoutUnclosedFences(fragments: readonly TreeFragment[], input: Input)
         out.push(new TreeFragment(from, blockFrom, tree, offset, from === fragment.from && fragment.openStart, true))
       }
       from = blockTo
-      changed = true
     }
     if (from === fragment.from) out.push(fragment)
     else if (from < fragment.to) out.push(new TreeFragment(from, fragment.to, tree, offset, true, fragment.openEnd))
-  }
-  return changed ? out : fragments
-}
-function withoutFrontMatter(fragments: readonly TreeFragment[], input: Input): readonly TreeFragment[] {
-  const opening = input.read(0, Math.min(4, input.length))
-  if (!opening.startsWith('---') && !opening.startsWith('\uFEFF---')) return fragments
-  const text = input.read(0, input.length)
-  const line = text.indexOf('\n')
-  const to = frontMatterBlock(text)?.to ?? (line === -1 ? text.length : line + 1)
-  const out: TreeFragment[] = []
-  for (const fragment of fragments) {
-    if (fragment.from >= to) out.push(fragment)
-    else if (fragment.to > to) {
-      out.push(new TreeFragment(to, fragment.to, fragment.tree, fragment.offset, true, fragment.openEnd))
-    }
   }
   return out
 }
 function startsLine(input: Input, at: number): boolean {
   return at === 0 || input.read(at - 1, at) === '\n'
 }
-function lineStartIn(fragment: TreeFragment, input: Input, before: Input): number | null {
-  const { from, to, offset } = fragment
-  if (startsLine(input, from) && startsLine(before, from + offset)) return from
-  const lineEnd = input.read(from, to).indexOf('\n')
-  return lineEnd < 0 ? null : from + lineEnd + 1
+function readsAlikeFrom(from: number, to: number, offset: number, input: Input, before: Input): number {
+  if (startsLine(input, from) && startsLine(before, from + offset) && standsAlike(from)) return from
+  const text = input.read(from, to)
+  for (let end = text.indexOf('\n'); end >= 0; end = text.indexOf('\n', end + 1)) {
+    if (standsAlike(from + end + 1)) return from + end + 1
+  }
+  return to
+  function standsAlike(at: number): boolean {
+    return commentsAt(input, at).standing === commentsAt(before, at + offset).standing
+  }
 }
-function sameCommentState(fragment: TreeFragment, input: Input, before: Input): boolean {
-  const at = lineStartIn(fragment, input, before)
-  if (at === null) return true
-  return commentStateAt(input, at) === commentStateAt(before, at + fragment.offset)
-}
-function withoutStaleComments(fragments: readonly TreeFragment[], input: Input): readonly TreeFragment[] {
+function withoutStaleStarts(fragments: readonly TreeFragment[], input: Input): readonly TreeFragment[] {
   const kept: TreeFragment[] = []
   let end = 0
   let shift = 0
@@ -195,20 +177,34 @@ function withoutStaleComments(fragments: readonly TreeFragment[], input: Input):
   if (first && earlier && first.from === 0 && first.offset === 0) {
     sameTextUpTo(input, earlier, first.to)
   }
-  for (const fragment of fragments) {
-    const { from, offset } = fragment
-    const before = parsedFrom.get(fragment.tree)
+  for (const { from, to, tree, offset, openStart, openEnd } of fragments) {
+    const before = parsedFrom.get(tree)
     const unchanged: boolean =
       trusted &&
       before !== undefined &&
       offset === shift &&
       input.read(end, from) === before.read(end + shift, from + shift)
-    trusted = before !== undefined && (unchanged || sameCommentState(fragment, input, before))
-    if (trusted) kept.push(fragment)
-    end = fragment.to
+    const words = before ? Math.max(from, frontMatterEnd(input), frontMatterEnd(before) - offset) : to
+    const alike: number = unchanged || !before || words >= to ? words : readsAlikeFrom(words, to, offset, input, before)
+    trusted = alike < to
+    if (trusted) kept.push(new TreeFragment(alike, to, tree, offset, openStart || alike > from, openEnd))
+    end = to
     shift = offset
   }
-  return kept.length === fragments.length ? fragments : kept
+  return kept
+}
+function lineStart(input: Input, at: number): number {
+  let from = at
+  while (!startsLine(input, from)) from--
+  return from
+}
+function withoutLineAboveEdit(fragments: readonly TreeFragment[], input: Input): readonly TreeFragment[] {
+  return fragments.flatMap((fragment) => {
+    const { from, tree, offset, openStart, openEnd } = fragment
+    if (!openEnd) return [fragment]
+    const to = lineStart(input, fragment.to) - 1
+    return to > from ? [new TreeFragment(from, to, tree, offset, openStart, true)] : []
+  })
 }
 function parserOf(parse: PartialParse): MarkdownParser | null {
   const own = (parse as { parser?: MarkdownParser }).parser
@@ -220,8 +216,8 @@ const FencedCode: MarkdownConfig = {
   wrap(inner, input, fragments, ranges) {
     if (alreadyCut.has(fragments)) return inner
     if (fragments.length === 0) return watchDeclines(inner, input)
-    const cut = withoutStaleComments(withoutUnclosedFences(withoutFrontMatter(fragments, input), input), input)
-    if (cut === fragments) return watchDeclines(inner, input)
+    const cuts = [withoutUnclosedFences, withoutStaleStarts, withoutLineAboveEdit]
+    const cut = cuts.reduce((left, one) => one(left, input), fragments)
     const parser = parserOf(inner)
     if (!parser) return watchDeclines(inner, input)
     alreadyCut.add(cut)

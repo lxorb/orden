@@ -5,7 +5,7 @@ import { stripLine } from '@orden/markdown/comments'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { parseWikilink, shownSpan } from '@orden/markdown/links'
 import { tagAt } from '@orden/markdown/tags'
-import { commentStateAt } from './comment-state'
+import { commentsAt } from './comment-state'
 import { insideContainers } from './fences'
 import { markTags } from './tags'
 import {
@@ -65,7 +65,7 @@ const PercentComment: MarkdownConfig = {
 function opensPercentBlock(cx: BlockContext, rest: string): boolean {
   if (!rest.startsWith('%%') || stripLine(rest, null).inside !== '%%') return false
   const { input } = cx as unknown as { input: Input }
-  return commentStateAt(input, cx.lineStart) === null
+  return commentsAt(input, cx.lineStart).inside === null
 }
 const HIGHLIGHT_DELIMITER = { resolve: 'Highlight', mark: 'HighlightMark' }
 const Highlight: MarkdownConfig = {
