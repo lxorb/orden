@@ -1,6 +1,6 @@
 import type { Camera } from '../../camera/src/api'
 import type { InkStroke } from '@orden/markdown/canvas'
-import type { Box } from './geometry'
+import { type Box, overlaps } from './geometry'
 import { INK_STYLES, inkOpacity, outlineOf, strokeBox, traceInk } from './ink'
 
 export type Paintable = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -68,14 +68,6 @@ export function seen(view: View): Box {
     width: width / camera.scale,
     height: height / camera.scale,
   }
-}
-function meets(box: Box, other: Box): boolean {
-  return (
-    box.x < other.x + other.width &&
-    other.x < box.x + box.width &&
-    box.y < other.y + other.height &&
-    other.y < box.y + box.height
-  )
 }
 function inkStyle(ctx: Paintable, stroke: InkStroke, palette: Palette) {
   const style = INK_STYLES[stroke.tool]
@@ -158,7 +150,7 @@ export function paintSketch(ctx: Paintable, strokes: readonly InkStroke[], view:
   const order = firstSeen(strokes)
   const batches = new Map<string, { stroke: InkStroke; path: Path2D }>()
   for (const stroke of strokes) {
-    if (!meets(strokeBox(stroke), box)) continue
+    if (!overlaps(strokeBox(stroke), box)) continue
     const kind = `${inkKind(stroke)}\n${stroke.size}`
     let batch = batches.get(kind)
     if (!batch) {
