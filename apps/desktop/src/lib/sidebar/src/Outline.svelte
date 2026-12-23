@@ -8,23 +8,23 @@
     menu,
     type MenuEntry,
     type OutlineDrag,
-    type outlineKit,
     Twist,
     viewport,
   } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
   import { headingAt, headingNames, lineOf, movesSection } from '../../documents/src/api'
   import { bookmarkEntry } from '../../row-menu/src/api'
-  import { onMount } from 'svelte'
-  import { FOOTNOTES_KEY, foldTool, outlineNote } from './outline-note.svelte'
+  import { FOOTNOTES_KEY, type OutlineKit, outlineNote } from './outline-note'
 
   const {
     kit,
+    name,
     shown,
     ongoto,
     onmovesection,
   }: {
-    kit: Awaited<ReturnType<typeof outlineKit>>
+    kit: OutlineKit
+    name: (heading: string) => string
     shown: boolean
     ongoto?: ((line: number) => void) | undefined
     onmovesection?: ((from: Followed, to: Followed) => void) | undefined
@@ -34,29 +34,9 @@
     if (tab && tab.id !== workspace.activeTabId) workspace.activate(tab.id)
     ongoto?.(line)
   }
-  let headingWords = $state<(text: string) => string>()
-  onMount(() => {
-    import('@orden/markdown/escapes').then(
-      (one) => (headingWords = one.headingWords),
-      () => undefined,
-    )
-  })
-  const headingName = (text: string): string => headingWords?.(text) ?? text
   const note = $derived(outlineNote())
   const folded = $derived(kit.outlineFolds().of(note))
   const notesShut = $derived(folded.has(FOOTNOTES_KEY))
-  function foldAll() {
-    const keep = [...folded].filter((key) => key === FOOTNOTES_KEY)
-    kit.outlineFolds().set(note, foldTool.folded ? keep : [...keep, ...kit.foldable(workspace.headings)])
-  }
-  $effect(() => {
-    foldTool.shown = kit.foldable(workspace.headings).length > 0
-    foldTool.folded = kit.foldedAll(workspace.headings, folded)
-    foldTool.run = foldAll
-    return () => {
-      foldTool.shown = false
-    }
-  })
   let byTop = $state(false)
   let seen: { id?: string | undefined; cursor?: number | undefined; anchor?: number | undefined } = {}
   $effect.pre(() => {
@@ -98,7 +78,7 @@
   function moveSectionEntries(at: number): MenuEntry[] {
     if (!viewport.touch) return []
     const targets = workspace.headings
-      .map((heading, index) => ({ id: String(index), label: headingName(heading.text), index }))
+      .map((heading, index) => ({ id: String(index), label: name(heading.text), index }))
       .filter((one) => movesSection(workspace.headings, at, one.index))
     if (!targets.length) return []
     const was = names
@@ -139,7 +119,7 @@
   }
   function about(index: number, event: MouseEvent) {
     const heading = workspace.headings[index]
-    if (heading) menu.show(event, headingMenu(index, heading.text), { title: headingName(heading.text) })
+    if (heading) menu.show(event, headingMenu(index, heading.text), { title: name(heading.text) })
   }
 </script>
 
@@ -152,7 +132,7 @@
     {folded}
     place={current}
     label="Headings"
-    name={headingName}
+    {name}
     ontoggle={(key: string) => kit.outlineFolds().toggle(note, key)}
     onopen={open}
     onmenu={about}

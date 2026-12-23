@@ -288,7 +288,7 @@
         void liftCode().then((then) => then.moveInOrder(here, moving))
         return
       }
-      const was = code.placesOf(held)
+      const was = held.places()
       if (code.moveInOrder(here, moving)) void code.slideInto(held, was)
     }
   }
@@ -407,6 +407,7 @@
   }
   const held = {
     rows: () => list?.querySelectorAll<HTMLElement>('.row[data-path]') ?? [],
+    places: () => new Map([...held.rows()].map((row) => [row.dataset.path ?? '', row.getBoundingClientRect().top])),
     entryFor,
     carrying: () => carrying,
     carry: (paths: readonly string[]) => {
@@ -452,8 +453,7 @@
   $effect(() => () => lift?.dropLift(held))
   $effect(() => {
     if (!host.own) return
-    listMotion.before = () =>
-      new Map([...held.rows()].map((row) => [row.dataset.path ?? '', row.getBoundingClientRect().top]))
+    listMotion.before = held.places
     listMotion.after = (was) => {
       if (was) void liftCode().then((code) => code.arrive(held, was))
     }

@@ -67,7 +67,7 @@
   import { SidebarToggle } from '../../titlebar/src/api'
   import SpaceSwitcher from './SpaceSwitcher.svelte'
   import Tree from './Tree.svelte'
-  import { foldTool } from './outline-note.svelte'
+  import { folding, type OutlineKit } from './outline-note'
   import { startup } from '../../launch/src/api'
 
   const {
@@ -83,7 +83,12 @@
   } = $props()
   const syncNotice = retried(() => import('./SyncNotice.svelte'))
   const mascot = retried(() => import('../../mascot/src/api'))
-  const outline = retried(() => Promise.all([import('./Outline.svelte'), outlineKit()]))
+  let outlineCode = $state.raw<OutlineKit | null>(null)
+  const outline = retried(async () => {
+    const [Outline, kit] = await Promise.all([import('./Outline.svelte'), outlineKit()])
+    outlineCode = kit
+    return [Outline, kit] as const
+  })
   const rootDrop = $derived.by(() => {
     const root = workspace.activeSpace?.root
     return root !== undefined && dropTarget.lit(root)
@@ -325,8 +330,11 @@
   $effect(() => {
     if (showing === 'search') void workspace.loadTags()
   })
-  const foldsHere = $derived(showing === 'outline' && !outlined?.covers?.() && foldTool.shown)
-  const allFolded = $derived(foldTool.folded)
+  const folds = $derived(
+    showing === 'outline' && !outlined?.covers?.() && workspace.panelFilling?.markdown && outlineCode
+      ? folding(outlineCode)
+      : null,
+  )
   const held = $derived(workspace.held)
   const holdable = $derived(showing !== 'scratchpad' && workspace.holdable(showing))
   const picking = $derived(!phoneTabs && mine.length > 1)
@@ -479,15 +487,15 @@
             </button>
           {/if}
         {/if}
-        {#if foldsHere}
+        {#if folds}
           <button
             class="orden-glyph tool"
             data-tool="fold-all"
-            title={allFolded ? 'Expand all' : 'Collapse all'}
-            aria-label={allFolded ? 'Expand all' : 'Collapse all'}
-            onclick={() => foldTool.run()}
+            title={folds.all ? 'Expand all' : 'Collapse all'}
+            aria-label={folds.all ? 'Expand all' : 'Collapse all'}
+            onclick={folds.turn}
           >
-            <svg viewBox="0 0 13 13"><path d={allFolded ? UNFOLD_MARK : FOLD_MARK} /></svg>
+            <svg viewBox="0 0 13 13"><path d={folds.all ? UNFOLD_MARK : FOLD_MARK} /></svg>
           </button>
         {/if}
         {#if showing === 'search'}
@@ -699,7 +707,7 @@
               {@render part(pagesNavigator)}
             {:else if workspace.panelFilling?.markdown}
               {#await outline() then [Outline, kit]}
-                <Outline.default {kit} shown={showing === 'outline'} {ongoto} {onmovesection} />
+                <Outline.default {kit} name={headingName} shown={showing === 'outline'} {ongoto} {onmovesection} />
               {:catch}
                 <Unloaded />
               {/await}

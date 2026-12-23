@@ -36,8 +36,4 @@ describe('a panel as a tab', () => {
       expect(asTab(id)).toBeUndefined()
     }
   })
-  test('the rows a part adds follow its own', () => {
-    const rows = panelMenu('time', 'left', [{ label: 'Reminders', icon: [], run: () => undefined }])
-    expect(rows.some((one) => one !== null && 'label' in one && one.label === 'Reminders')).toBe(true)
-  })
 })

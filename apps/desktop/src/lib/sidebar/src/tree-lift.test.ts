@@ -1,32 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { aimFor, bandOf, slides } from './tree-lift'
+import { aimFor, slides } from './tree-lift'
 
-const TOP = 100
-const TALL = 28
-describe('which part of a row the pointer is in', () => {
-  test('the thin band at the top is the space above the row', () => {
-    expect(bandOf(TOP, TOP, TALL)).toBe('before')
-    expect(bandOf(TOP + 6, TOP, TALL)).toBe('before')
-  })
-  test('the thin band at the bottom is the space below it', () => {
-    expect(bandOf(TOP + TALL - 1, TOP, TALL)).toBe('after')
-    expect(bandOf(TOP + 22, TOP, TALL)).toBe('after')
-  })
-  test('the middle of it is the row itself, which a drop goes into', () => {
-    expect(bandOf(TOP + 8, TOP, TALL)).toBe('on')
-    expect(bandOf(TOP + 14, TOP, TALL)).toBe('on')
-    expect(bandOf(TOP + 20, TOP, TALL)).toBe('on')
-  })
-  test('half the row is still the row, at either scale the list is drawn at', () => {
-    for (const height of [28, 56]) {
-      const middle = [...Array(height).keys()].filter((along) => bandOf(TOP + along, TOP, height) === 'on')
-      expect(middle.length / height, `${height}`).toBeGreaterThanOrEqual(0.5)
-    }
-  })
-  test('a row of no height is all middle, since there is nothing to divide', () => {
-    expect(bandOf(TOP, TOP, 0)).toBe('on')
-  })
-})
 describe('how far each row has to slide', () => {
   const was = new Map([
     ['a.md', 0],

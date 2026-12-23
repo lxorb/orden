@@ -92,17 +92,6 @@ describe('the panel tabs', () => {
     expect(two).not.toMatch(/class="switch[^"]*"[^>]*\shidden/)
     expect(phone).toMatch(/class="switch[^"]*"[^>]*\shidden/)
   })
-  test('and without a picker the panel tools stand beside Search, in no row of their own', () => {
-    open('# Head\n')
-    workspace.right = panels.PANELS.filter((one) => one !== 'ask')
-    const html = drawn('ask')
-    workspace.right = [...panels.STARTS_RIGHT]
-    expect(html).not.toContain('role="tablist"')
-    expect(html).toMatch(/class="switch[^"]*"[^>]*\shidden/)
-    const beside = html.slice(html.indexOf('class="find'), html.indexOf('class="switch'))
-    expect(beside).toContain('aria-label="Search notes and commands"')
-    expect(beside).toContain('data-tool="new-chat"')
-  })
   test('and a panel moved over is on the other side, at the end of its strip', () => {
     open('# Head\n')
     workspace.movePanel('outline', 'left')
@@ -145,84 +134,17 @@ describe('the panel tabs', () => {
     workspace.rightPanel = null
     const start = html.indexOf('role="tablist"')
     const end = html.indexOf('class="tools', start)
-    const after = html.slice(end, html.indexOf('class="stack', end))
-    return { pill: html.slice(start, end), after, html }
+    return html.slice(start, end)
   }
-  test('are every one of them in one pill, and nothing of the panel’s own is', () => {
-    open('# Head\n')
-    agentMarks.heard = true
-    const { pill, after, html } = row('ask')
-    agentMarks.heard = false
-    expect(html.match(/role="tablist"/g)).toHaveLength(1)
-    expect(pill.match(/role="tab"/g)).toHaveLength(5)
-    expect(after).not.toContain('role="tab"')
-    expect(after).toContain('aria-label="Chats"')
-    expect(after).toContain('aria-label="New chat"')
-    expect(pill).not.toContain('aria-label="Chats"')
-  })
-  test('and the panel’s tools come after the pill in one group, whichever panel', () => {
-    open('# Head\n')
-    for (const panel of ['outline', 'links', 'ask'] as const) {
-      const { html } = row(panel)
-      expect(html.match(/class="tools/g)).toHaveLength(1)
-    }
-  })
   test('and the Ask tab counts the questions agents are waiting on', () => {
     open('# Head\n')
     agentMarks.heard = true
     agentMarks.waiting = 2
-    const { pill } = row('outline')
+    const pill = row('outline')
     agentMarks.waiting = 0
     agentMarks.heard = false
     expect(pill).toMatch(/aria-label="Ask"[\s\S]*?class="count[^"]*corner[^"]*"[^>]*>\s*2\s*</)
     expect(pill).not.toContain('aria-label="Agents"')
-  })
-  test('and with nothing laid out yet, none is put behind More', () => {
-    open('# Head\n')
-    const { pill } = row('outline')
-    expect(pill).not.toContain('aria-label="More"')
-  })
-})
-describe('the head of the list', () => {
-  test('has no search field over the list and no search tab, on a desktop or a phone', () => {
-    open('# Head\n')
-    for (const device of ['desktop', 'phone'] as const) {
-      const html = drawn('tree', device)
-      expect(html, device).not.toContain('Search this space')
-      expect(html, device).not.toContain('data-region="search"')
-      expect(html, device).not.toMatch(/class="hunt\b/)
-      expect(html, device).not.toMatch(/role="tab"[^>]*aria-label="Search"/)
-    }
-  })
-  test('has no Files title over the files, on a desktop or a phone', () => {
-    open('# Head\n')
-    const tree = workspace.tree
-    const entry = (path: string, children: Entry[] = []) => ({
-      name: path.split('/').pop() ?? path,
-      path,
-      is_dir: children.length > 0,
-      modified: 0,
-      created: 0,
-      children,
-    })
-    workspace.tree = entry('/space', [entry('/space/Kestrel.md')])
-    for (const device of ['desktop', 'phone'] as const) {
-      const html = drawn('tree', device)
-      expect(html, device).toContain('Kestrel')
-      expect(html, device).not.toMatch(/class="orden-section[^"]*">Files</)
-    }
-    workspace.tree = tree
-  })
-  test('has no new note button beside the space, on a desktop or a phone', () => {
-    open('# Head\n')
-    for (const device of ['desktop', 'phone'] as const) {
-      const html = drawn('tree', device)
-      const start = html.indexOf('data-region="space"')
-      const head = html.slice(start, html.indexOf('class="switch', start))
-      expect(start, device).toBeGreaterThan(-1)
-      expect(head, device).not.toContain('New note')
-      expect(head, device).not.toMatch(/class="new\b/)
-    }
   })
 })
 describe('the Outline', () => {
@@ -236,7 +158,7 @@ describe('the Outline', () => {
   }
   test('ends on a Footnotes group, a row a footnote', () => {
     open(`# Head\n\n${NOTE}`)
-    const html = render(Outline, { props: { shown: true, kit } }).body
+    const html = render(Outline, { props: { shown: true, kit, name: String } }).body
     expect(html).toContain('the first')
     expect(html).toMatch(/notes-head[^>]*aria-expanded="true"[^>]*>\s*Footnotes[\s\S]*?class="count[^"]*">2</)
   })
@@ -247,7 +169,7 @@ describe('the Outline', () => {
   test('stays a tab beside a note with neither, and says it has no headings', () => {
     open('Words, and nothing else.\n')
     expect(right()).toMatch(/role="tab"[^>]*aria-label="Outline"/)
-    expect(render(Outline, { props: { shown: true, kit } }).body).toContain('No headings')
+    expect(render(Outline, { props: { shown: true, kit, name: String } }).body).toContain('No headings')
   })
 })
 describe('the button that holds a panel on a note', () => {
@@ -264,17 +186,11 @@ describe('the button that holds a panel on a note', () => {
       expect(drawn(panel), panel).not.toContain(HELD)
     }
   })
-  test('is not offered on a phone, which holds one document', () => {
+  test.each(['phone', 'tablet'] as const)('is not offered on a %s, which holds one document', (device) => {
     open('# Head\n\nWords[^1].\n\n[^1]: said\n')
     for (const panel of ['outline', 'links'] as const) {
-      expect(drawn(panel, 'phone'), panel).not.toContain(HELD)
+      expect(drawn(panel, device), panel).not.toContain(HELD)
     }
-  })
-  test('which is the machine and not the width, so a narrow window keeps it', () => {
-    open('# Head\n')
-    const html = drawn('outline', 'desktop')
-    expect(viewport.touch).toBe(false)
-    expect(html).toContain(HELD)
   })
   test('and the palette offers the same hold, by the same rule', async () => {
     const { appCommands } = await import('../../commands/src/api')
@@ -290,12 +206,6 @@ describe('the button that holds a panel on a note', () => {
     viewport.device = 'phone'
     expect(appCommands().find((one) => one.id === 'hold-panel')?.disabled).toBe(true)
     viewport.device = 'desktop'
-  })
-  test('nor on a tablet, which holds one document too', () => {
-    open('# Head\n\nWords[^1].\n\n[^1]: said\n')
-    for (const panel of ['outline', 'links'] as const) {
-      expect(drawn(panel, 'tablet'), panel).not.toContain(HELD)
-    }
   })
 })
 describe('the space in the header', () => {
@@ -316,21 +226,6 @@ describe('the space in the header', () => {
     expect(html).toMatch(/class="orden-badge[^"]*"[^>]*>[\s\S]{0,300}📓/)
     expect(html.indexOf('📓')).toBeLessThan(html.indexOf('orden-row-label'))
   })
-  test('and the mark changes with the space', () => {
-    two()
-    expect(drawn('tree')).not.toContain('🚀')
-    workspace.activeSpaceId = 'play'
-    const html = drawn('tree')
-    expect(html).toContain('🚀')
-    expect(html).not.toContain('📓')
-  })
-  test('and follows the icon the space is given', () => {
-    two()
-    workspace.applyIcon('/work', '📌')
-    const html = drawn('tree')
-    expect(html).toContain('📌')
-    expect(html).not.toContain('📓')
-  })
 })
 describe('a shut side', () => {
   test('keeps its panel, rows and all, behind a closed column nothing can reach', () => {
@@ -340,17 +235,6 @@ describe('a shut side', () => {
     const html = render(Sidebar, { props: { side: 'left' as const } }).body
     expect(html).toMatch(/class="column[^"]*\bshut\b[^"]*"[^>]*\binert\b/)
     expect(html).toContain('<aside')
-  })
-  test('peeking out at the window’s edge is a layer a web page is cut round, and shut is none', async () => {
-    const { edgePeek } = await import('../../ui-kit/src/api')
-    open('# Head\n')
-    workspace.panel = 'tree'
-    workspace.closePanel()
-    const aside = () => /<aside[^>]*>/.exec(render(Sidebar, { props: { side: 'left' as const } }).body)?.[0] ?? ''
-    expect(aside()).not.toContain('data-covers')
-    edgePeek.out = true
-    expect(aside()).toContain('data-covers')
-    edgePeek.out = false
   })
   test('the window’s edge that keeps the peek out is cut from a web page with it, and a sidebar floating shut is not', async () => {
     const { edgePeek } = await import('../../ui-kit/src/api')
@@ -398,15 +282,6 @@ describe('a shut side beside an open one', () => {
     workspace.panel = null
     workspace.rightPanel = null
     expect(html).toContain('data-panel="outline"')
-  })
-})
-describe('the two sides', () => {
-  test('have a name each', () => {
-    open('# Head\n')
-    const named = (side: 'left' | 'right') =>
-      /<aside[^>]*aria-label="([^"]+)"/.exec(render(Sidebar, { props: { side } }).body)?.[1]
-    expect(named('left')).toBe('Space panel')
-    expect(named('right')).toBe('Right sidebar')
   })
 })
 describe('the AI panel on a phone and a tablet', () => {

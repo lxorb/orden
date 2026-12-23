@@ -7,7 +7,7 @@ import { carryThumb } from '../../ui-kit/src/api'
 import { placedBeside, stepped, trimmed } from './tree-arranging'
 import { workspace } from '../../workspace/src/api'
 
-export type Band = 'before' | 'on' | 'after'
+type Band = 'before' | 'on' | 'after'
 const EDGE = 0.25
 const SLIDING = 180
 const HOLD_TO_LIFT = 250
@@ -17,6 +17,7 @@ let drop: Awaited<ReturnType<typeof spaceDropping>> | null = null
 void spaceDropping().then((one) => (drop = one))
 export interface Held {
   rows: () => Iterable<HTMLElement>
+  places: () => Map<string, number>
   entryFor: (path: string) => Entry | null
   carrying: () => readonly string[]
   carry: (paths: readonly string[]) => void
@@ -24,20 +25,20 @@ export interface Held {
   box: () => HTMLElement | null
   takes: (entry: Entry, into: string) => boolean
 }
-export const aimFor = (path: string, isFolder: boolean, along: number, opened: boolean): string =>
-  along < EDGE || (along > 1 - EDGE && !opened) ? folderOf(path) : targetFor(path, isFolder)
-export function aimed(row: Element, y: number, entry: Entry): string {
-  const box = row.getBoundingClientRect()
-  const along = box.height ? (y - box.top) / box.height : 0.5
-  return aimFor(entry.path, entry.is_dir, along, entry.is_dir && workspace.isExpanded(entry.path))
-}
-export function bandOf(y: number, top: number, height: number): Band {
-  if (height <= 0) return 'on'
-  const along = (y - top) / height
+function bandOf(along: number): Band {
   if (along < EDGE) return 'before'
-  if (along > 1 - EDGE) return 'after'
-  return 'on'
+  return along > 1 - EDGE ? 'after' : 'on'
 }
+export function aimFor(path: string, isFolder: boolean, along: number, opened: boolean): string {
+  const band = bandOf(along)
+  return band === 'before' || (band === 'after' && !opened) ? folderOf(path) : targetFor(path, isFolder)
+}
+function alongIn(row: Element, y: number): number {
+  const box = row.getBoundingClientRect()
+  return box.height ? (y - box.top) / box.height : 0.5
+}
+export const aimed = (row: Element, y: number, entry: Entry): string =>
+  aimFor(entry.path, entry.is_dir, alongIn(row, y), entry.is_dir && workspace.isExpanded(entry.path))
 export function slides(
   was: ReadonlyMap<string, number>,
   now: ReadonlyMap<string, number>,
@@ -50,19 +51,11 @@ export function slides(
     }),
   )
 }
-export function placesOf(held: Held): Map<string, number> {
-  return new Map(
-    [...held.rows()].flatMap((row) => {
-      const path = row.dataset.path
-      return path === undefined ? [] : [[path, row.getBoundingClientRect().top] as const]
-    }),
-  )
-}
 const sliding = () => ({ duration: dur(SLIDING), easing: 'cubic-bezier(0.215, 0.61, 0.355, 1)' })
 export async function slideInto(held: Held, was: Map<string, number>): Promise<void> {
   if (dur(SLIDING) === 0) return
   await tick()
-  const moving = slides(was, placesOf(held), held.carrying())
+  const moving = slides(was, held.places(), held.carrying())
   for (const row of held.rows()) {
     const from = moving.get(row.dataset.path ?? '')
     if (from === undefined) continue
@@ -94,7 +87,7 @@ function canArrange(moving: readonly string[], target: string): boolean {
   const folder = folderOf(target)
   return moving.every((path) => folderOf(path) === folder)
 }
-export function showArrange(moving: readonly string[], target: string, after: boolean): boolean {
+function showArrange(moving: readonly string[], target: string, after: boolean): boolean {
   if (!canArrange(moving, target)) return false
   const folder = folderOf(target)
   const children = childrenIn(folder)
@@ -107,9 +100,6 @@ export function showArrange(moving: readonly string[], target: string, after: bo
   )
   workspace.arranged.show(folder, names)
   return true
-}
-export function holdArrange(moving: readonly string[], target: string): boolean {
-  return workspace.arranged.dragging && moving.includes(target)
 }
 export function moveInOrder(path: string, by: number): boolean {
   const entry = workspace.entryAt(path)
@@ -131,11 +121,10 @@ let dwellOn: string | null = null
 export function aimAt(held: Held, row: HTMLElement, y: number, entry: Entry): boolean {
   const carrying = held.carrying()
   if (!carrying.length) return false
-  if (holdArrange(carrying, entry.path)) return true
-  const box = row.getBoundingClientRect()
-  const band: Band = bandOf(y, box.top, box.height)
+  if (workspace.arranged.dragging && carrying.includes(entry.path)) return true
+  const band = bandOf(alongIn(row, y))
   if (band === 'on') return false
-  const was = placesOf(held)
+  const was = held.places()
   if (!showArrange(carrying, entry.path, band === 'after')) return false
   void slideInto(held, was)
   return true
@@ -153,7 +142,7 @@ export function dwellOver(path: string | null, folder: boolean): void {
 }
 export function slideBack(held: Held): void {
   if (!workspace.arranged.dragging) return
-  const was = placesOf(held)
+  const was = held.places()
   workspace.arranged.unshow()
   void slideInto(held, was)
 }
