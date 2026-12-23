@@ -169,7 +169,7 @@ orden-web-engine = { path = "crates/web-engine" }
 tauri = { version = "=3.0.0-alpha.5", features = ["protocol-asset", "unstable", "custom-protocol"] }
 tauri-runtime-cef = { version = "=3.0.0-alpha.6", features = ["unstable"] }
 tauri-runtime = "=3.0.0-alpha.4"
-cef = { version = "=154.5.0", default-features = false }
+cef = { version = "=156.7.0", default-features = false }
 tauri-plugin-opener.workspace = true
 tauri-plugin-os.workspace = true
 tauri-plugin-deep-link.workspace = true
