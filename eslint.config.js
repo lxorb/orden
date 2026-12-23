@@ -8,35 +8,11 @@ import { check as checkModules, moduleOf, ROOT } from './scripts/modules.mjs'
 import { floatingCommand } from './scripts/floating-command.mjs'
 import { deepLists } from './scripts/deep-lists.mjs'
 import { privateReach } from './scripts/private-reach.mjs'
+import { syntaxBlocks, syntaxRules } from './scripts/syntax-laws.mjs'
 
 const DIRECTIVE =
   /^\s*(?:eslint(?:-disable|-enable)?(?:-next-line|-line)?\s|global\s|@ts-(?:expect-error|ignore|nocheck|check)\b|@vitest-environment\s|prettier-ignore\b|svelte-ignore\s|@vite-ignore\s*$|[@#]__PURE__\s*$|__[A-Z_]+__\s*$|kept\s*$|\*\s*@(?:public|internal)\s*$|\/\s*<reference\s)/
 const rule = (type, messages, create) => ({ meta: { type, schema: [], messages }, create })
-const banned = (said, ...selectors) =>
-  rule('problem', { said }, (context) =>
-    Object.fromEntries(selectors.map((one) => [one, (node) => context.report({ node, messageId: 'said' })])),
-  )
-const noteWrites = banned(
-  'Write in a note through later() or runHere() of @orden/editor: they know where the person is.',
-  "CallExpression[callee.property.name='dispatch'] > ObjectExpression > Property[key.name='changes']",
-  "CallExpression[callee.property.name='dispatch'] > CallExpression[callee.property.name='replaceSelection']",
-)
-const storedFetch = banned(
-  'Wrap a stored fetch: (input, init) => fetch(input, init).',
-  "AssignmentPattern > Identifier.right[name='fetch']",
-  "AssignmentExpression > Identifier.right[name='fetch']",
-  "Property > Identifier.value[name='fetch']",
-  "PropertyDefinition > Identifier.value[name='fetch']",
-)
-const bareToken = banned(
-  'Ask through account.me or account.signIn: a token does not know that its person has left.',
-  "MemberExpression[object.name='account'][property.name='token']",
-  "VariableDeclarator[init.name='account'] > ObjectPattern > Property[key.name='token']",
-)
-const namedFiles = banned(
-  'Name a file a test reads with join(import.meta.dirname, …): knip takes new URL(…, import.meta.url) for an entry and stops checking what the file exports.',
-  "NewExpression[callee.name='URL'][arguments.1.object.type='MetaProperty'][arguments.0.value=/\\.(ts|js|mjs|svelte)$/]:not(MemberExpression > NewExpression.object)",
-)
 const noComments = rule(
   'suggestion',
   { prose: 'No comments in code: a directive to a tool, or nothing.' },
@@ -553,49 +529,6 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/desktop/src/**/*.{ts,svelte}'],
-    ignores: [
-      '**/*.test.ts',
-      'apps/desktop/src/App.svelte',
-      'apps/desktop/src/lib/ai-chat/src/{quick,rewriting}.svelte.ts',
-      'apps/desktop/src/lib/chats-client/src/view/Composer.svelte',
-      'apps/desktop/src/lib/demo/src/talk.ts',
-      'apps/desktop/src/lib/first-screen/src/first-screen.svelte.ts',
-      'apps/desktop/src/lib/scratchpad/src/pad.ts',
-    ],
-    rules: {
-      'orden/note-writes': 'error',
-    },
-  },
-  {
-    files: ['services/sync/src/**/*.ts'],
-    ignores: ['**/*.test.ts'],
-    rules: {
-      'orden/stored-fetch': 'error',
-    },
-  },
-  {
-    files: ['apps/desktop/src/**/*.{ts,svelte}'],
-    ignores: [
-      'apps/desktop/src/lib/accounts/**',
-      'apps/desktop/src/lib/accounts-ui/src/DeleteAccount.svelte',
-      'apps/desktop/src/lib/ai-providers/src/vault/test-device.ts',
-      'apps/desktop/src/lib/chats-client/src/server.ts',
-      'apps/desktop/src/lib/collab/src/rooms.svelte.ts',
-      'apps/desktop/src/lib/space-kept/src/pushing.ts',
-      'apps/desktop/src/lib/sync-base-ports.ts',
-      'apps/desktop/src/lib/sync-client/src/papers-carrying.ts',
-      'apps/desktop/src/lib/sync-store/src/sync.svelte.ts',
-      'apps/desktop/src/lib/tasks-model/src/start.svelte.ts',
-      'apps/desktop/src/lib/terminal/src/online/source.ts',
-      '**/*.test.ts',
-      '**/test/**/*.ts',
-    ],
-    rules: {
-      'orden/bare-token': 'error',
-    },
-  },
-  {
     files: ['**/*.test.ts', '**/test/**/*.ts'],
     rules: {
       '@typescript-eslint/require-await': 'off',
@@ -605,17 +538,12 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-argument': 'off',
       '@typescript-eslint/no-explicit-any': 'off',
       'no-console': 'off',
-      'orden/named-files': 'error',
     },
   },
   {
     plugins: {
       orden: {
         rules: {
-          'note-writes': noteWrites,
-          'stored-fetch': storedFetch,
-          'bare-token': bareToken,
-          'named-files': namedFiles,
           'no-comments': noComments,
           'no-spread-math': noSpreadMath,
           'no-copy-append': noCopyAppend,
@@ -632,11 +560,13 @@ export default tseslint.config(
           'private-reach': privateReach,
           'floating-command': floatingCommand,
           'deep-lists': deepLists,
+          ...syntaxRules,
         },
       },
     },
     rules: { 'orden/no-comments': 'error', 'orden/effect-imports': 'error' },
   },
+  ...syntaxBlocks,
   {
     files: ['apps/desktop/src/**/*.{ts,svelte}', 'packages/**/*.{ts,svelte}'],
     ignores: ['**/*.test.ts', '**/test/**'],

@@ -1,0 +1,86 @@
+const DESKTOP = 'apps/desktop/src/**/*.{ts,svelte}'
+const TESTS = ['**/*.test.ts', '**/test/**/*.ts']
+const LAWS = {
+  'note-writes': {
+    files: [DESKTOP],
+    ignores: [
+      ...TESTS,
+      'apps/desktop/src/App.svelte',
+      'apps/desktop/src/lib/ai-chat/src/{quick,rewriting}.svelte.ts',
+      'apps/desktop/src/lib/chats-client/src/view/Composer.svelte',
+      'apps/desktop/src/lib/demo/src/talk.ts',
+      'apps/desktop/src/lib/first-screen/src/first-screen.svelte.ts',
+      'apps/desktop/src/lib/scratchpad/src/pad.ts',
+    ],
+    message: 'Write in a note through later() or runHere() of @orden/editor: they know where the person is.',
+    broken: {
+      "CallExpression[callee.property.name='dispatch'] > ObjectExpression > Property[key.name='changes']":
+        'view.dispatch({ changes: [] })',
+      "CallExpression[callee.property.name='dispatch'] > CallExpression[callee.property.name='replaceSelection']":
+        "view.dispatch(view.state.replaceSelection('a'))",
+    },
+  },
+  'account-token': {
+    files: [DESKTOP],
+    ignores: [
+      ...TESTS,
+      'apps/desktop/src/lib/accounts/**',
+      'apps/desktop/src/lib/accounts-ui/src/DeleteAccount.svelte',
+      'apps/desktop/src/lib/ai-providers/src/vault/test-device.ts',
+      'apps/desktop/src/lib/chats-client/src/server.ts',
+      'apps/desktop/src/lib/collab/src/rooms.svelte.ts',
+      'apps/desktop/src/lib/space-kept/src/pushing.ts',
+      'apps/desktop/src/lib/sync-base-ports.ts',
+      'apps/desktop/src/lib/sync-client/src/papers-carrying.ts',
+      'apps/desktop/src/lib/sync-store/src/sync.svelte.ts',
+      'apps/desktop/src/lib/tasks-model/src/start.svelte.ts',
+      'apps/desktop/src/lib/terminal/src/online/source.ts',
+    ],
+    message: 'Ask through account.me or account.signIn: a token does not know that its person has left.',
+    broken: {
+      "MemberExpression[object.name='account'][property.name='token']": 'send(account.token)',
+      "VariableDeclarator[init.name='account'] > ObjectPattern > Property[key.name='token']":
+        'const { token } = account',
+    },
+  },
+  'stored-fetch': {
+    files: ['services/sync/src/**/*.ts'],
+    ignores: TESTS,
+    message: 'Wrap a stored fetch: (input, init) => fetch(input, init).',
+    broken: {
+      "AssignmentPattern > Identifier.right[name='fetch']": 'function f(ask = fetch) {}',
+      "AssignmentExpression > Identifier.right[name='fetch']": 'this.ask = fetch',
+      "Property > Identifier.value[name='fetch']": 'const ports = { ask: fetch }',
+      "PropertyDefinition > Identifier.value[name='fetch']": 'class Port { ask = fetch }',
+    },
+  },
+  'read-by-path': {
+    files: TESTS,
+    message:
+      'Name a file a test reads with join(import.meta.dirname, …): knip takes new URL(…, import.meta.url) for an entry and stops checking what the file exports.',
+    broken: {
+      "NewExpression[callee.name='URL'][arguments.1.object.type='MetaProperty'][arguments.0.value=/\\.(ts|js|mjs|svelte)$/]:not(MemberExpression > NewExpression.object)":
+        "read(new URL('./a.ts', import.meta.url))",
+    },
+  },
+}
+export const syntaxRules = Object.fromEntries(
+  Object.entries(LAWS).map(([name, { message, broken }]) => [
+    name,
+    {
+      meta: { type: 'problem', schema: [], messages: { law: message } },
+      create: (context) =>
+        Object.fromEntries(
+          Object.keys(broken).map((selector) => [selector, (node) => context.report({ node, messageId: 'law' })]),
+        ),
+    },
+  ]),
+)
+export const syntaxBlocks = Object.entries(LAWS).map(([name, { files, ignores = [] }]) => ({
+  files,
+  ignores,
+  rules: { [`orden/${name}`]: 'error' },
+}))
+export const syntaxBroken = Object.entries(LAWS).flatMap(([name, { broken }]) =>
+  Object.values(broken).map((code) => ({ name, code })),
+)
