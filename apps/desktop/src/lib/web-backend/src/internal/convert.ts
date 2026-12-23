@@ -14,7 +14,7 @@ import {
   VAULT_MARK,
 } from '../../../platform/src/api'
 import { invoke as crate } from '../../../crate/src/api'
-import { arrivingFrom, below, contents, folderBytes, freeIn, fromDisk, whole } from './bytes'
+import { arrivingFrom, below, contents, folderBytes, freeIn, fromDisk, notRead, whole } from './bytes'
 import { InternalFolder, parentsOf } from './folder'
 import { mountOf } from './roots'
 import { CONVERTING, foldsCase, freeName, keptFolders, keptFrom, mountKept } from './spaces'
@@ -73,12 +73,6 @@ async function carry(from: string, into: InternalFolder, told: Told, known?: Roo
     await into.bring('', some, gone.splice(0))
   }
 }
-async function backUp(from: string, name: string): Promise<void> {
-  const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', ' ')
-  const backups = joinPath(joinPath(await crate<string>('spaces_root'), KEPT_HOME), '.backups')
-  const at = await freeIn(backups, `${name} ${stamp}`)
-  await crate('copy_path', { from, to: at })
-}
 let turn: Promise<unknown> = Promise.resolve()
 const CONVERTING_LOCK = 'orden:converting'
 export function convertSpace(ws: HoldsSpaces, id: string, told: Told = quiet): Promise<boolean> {
@@ -93,22 +87,36 @@ export function convertSpace(ws: HoldsSpaces, id: string, told: Told = quiet): P
   return mine
 }
 async function begun(space: Space, ws: HoldsSpaces): Promise<string> {
-  const taken = ws.spaces.filter((one) => one !== space).map((one) => one.name)
-  for (const { name, path } of await keptFolders()) {
-    const said = await lookThrough(crate, joinPath(path, CONVERTING))
-    if (said.kind === 'text' && said.text.split('\n')[0] === space.root) return path
-    taken.push(name)
-  }
-  await backUp(space.root, space.name)
   const home = joinPath(await crate<string>('spaces_root'), KEPT_HOME)
-  for (;;) {
-    const free = freeName(space.name, taken)
-    taken.push(free)
-    const path = joinPath(home, free)
-    if (await crate<boolean>('path_taken', { path })) continue
-    await crate('write_note', { path: joinPath(path, CONVERTING), content: `${space.root}\n` })
-    return path
+  const taken = ws.spaces.filter((one) => one !== space).map((one) => one.name)
+  let [folder, backup]: (string | undefined)[] = []
+  for (const { name, path, children } of await keptFolders()) {
+    const marker = joinPath(path, CONVERTING)
+    const said = await lookThrough(crate, marker)
+    if (said.kind === 'unread') throw notRead([marker])
+    const [from, kept] = said.kind === 'text' ? said.text.split('\n') : []
+    if (from === space.root) [folder, backup] = [path, kept]
+    else if (!from || ws.spaces.some((one) => one.root === from) || children?.some((one) => one.name === name))
+      taken.push(name)
+    else await crate('delete_folder', { path })
   }
+  if (!folder || !backup) {
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', ' ')
+    backup = await freeIn(joinPath(home, '.backups'), `${space.name} ${stamp}`)
+    while (!folder || (await crate<boolean>('path_taken', { path: folder }))) {
+      const free = freeName(space.name, taken)
+      taken.push(free)
+      folder = joinPath(home, free)
+    }
+    await crate('write_note', { path: joinPath(folder, CONVERTING), content: `${space.root}\n${backup}\n` })
+  }
+  if (!(await crate<boolean>('path_taken', { path: backup }))) {
+    const part = `${backup}.part`
+    await crate('delete_folder', { path: part })
+    await crate('copy_path', { from: space.root, to: part })
+    await crate('rename_note', { from: part, to: backup })
+  }
+  return folder
 }
 async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<boolean> {
   const space = ws.spaces.find((one) => one.id === id)
@@ -127,8 +135,9 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
     const world = { now: () => Date.now(), key: () => crypto.randomUUID(), foldsCase: foldsCase() }
     into = await InternalFolder.open(folder, bytes, world)
     if (into.now.kind === 'unreadable') {
-      await crate('delete_folder', { path: folder })
-      throw new Error(`what had been moved cannot be read, so the next start begins again: ${into.now.why}`)
+      into.close()
+      for (const one of [0, 1]) await crate('delete_note', { path: joinPath(folder, `.index.${String(one)}.json`) })
+      into = await InternalFolder.open(folder, bytes, world)
     }
     const named = new Set((await into.list()).map((one) => one.entry.key))
     const landed = await below(joinPath(folder, '.entries'), true).catch(() => ({ all: [] }))
@@ -140,7 +149,6 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
       await carry(from, filling, quiet, before)
       filling.close()
       const root = await mountKept(folder, name, from)
-      await crate('delete_note', { path: joinPath(folder, CONVERTING) })
       ws.changeSpaces((all) => all.map((one) => (one.id === space.id ? { ...one, name, root } : one)))
       await ws.fileMoved(from, root, 'space')
       await crate('rehome_snapshots', { from, to: root }).catch(() => 0)
