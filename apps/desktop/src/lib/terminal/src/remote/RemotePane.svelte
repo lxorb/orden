@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { dropOver, Facts, closeOnBack, prompt, arrive, viewport } from '../../../ui-kit/src/api'
+  import { dropOver, Facts, prompt, arrive, viewport } from '../../../ui-kit/src/api'
   import { invoke } from '../../../platform/src/api'
   import HostDetail from './HostDetail.svelte'
   import HostMark from './HostMark.svelte'
@@ -12,7 +12,6 @@
   })
   let chosen = $state<string | null>(null)
   const host = $derived(chosen === null ? null : (remote.byId(chosen) ?? null))
-  $effect(() => closeOnBack(host !== null, () => (chosen = null)))
   let problem = $state('')
   async function add() {
     problem = ''

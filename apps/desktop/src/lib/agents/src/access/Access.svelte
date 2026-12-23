@@ -1,6 +1,6 @@
 <script lang="ts">
   import { localDate, dur, slide, keep, storedText, invoke, isDesktop, platform } from '../../../platform/src/api'
-  import { Facts, closeOnBack, arrive, segmented, held, Unloaded } from '../../../ui-kit/src/api'
+  import { Facts, arrive, segmented, held, Unloaded } from '../../../ui-kit/src/api'
   import { onMount } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { account, connectors } from '../../../accounts/src/api'
@@ -31,7 +31,6 @@
   })
   let chosen = $state<string | null>(null)
   const agent = $derived(pane?.grants.find((one) => one.id === chosen) ?? null)
-  $effect(() => closeOnBack(agent !== null, () => (chosen = null)))
   $effect(() => {
     ondetail?.(agent !== null)
   })

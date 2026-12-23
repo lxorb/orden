@@ -4,7 +4,7 @@
   import { Facts } from '../../../ui-kit/src/api'
   import TriangleAlert from 'lucide/dist/esm/icons/triangle-alert.mjs'
   import { Cross, prompt } from '../../../ui-kit/src/api'
-  import { Select, Switch } from '../../../ui-controls/src/api'
+  import { DetailHead, Select, Switch } from '../../../ui-controls/src/api'
   import { workspace } from '../../../workspace/src/api'
   import type { Grant, Scope } from '../../../agent-protocol/src/api'
   import AgentLog from './AgentLog.svelte'
@@ -90,12 +90,9 @@
   </div>
 {/snippet}
 
-<header class="who">
-  <button class="orden-glyph back" aria-label="Back" title="Back" onclick={onback}>
-    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" /></svg>
-  </button>
+<DetailHead {onback}>
   <AgentMark name={grant.name} />
-  <span class="name">
+  <span class="called">
     <input
       class="title orden-title-field"
       value={grant.name}
@@ -117,7 +114,7 @@
       />
     </small>
   </span>
-</header>
+</DetailHead>
 
 {#if trifecta(grant)}
   <p class="trifecta">
@@ -267,22 +264,14 @@
 </div>
 
 <style>
-  .back {
-    margin-inline-start: -6px;
-  }
-  .who {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-  }
-  .who .name {
+  .called {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 1px;
   }
-  .who small {
+  .called small {
     font-family: var(--font-ui);
     font-size: var(--text-xs);
     color: var(--muted);
