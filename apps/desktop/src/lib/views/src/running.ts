@@ -1,6 +1,5 @@
 import { idNumber, inBase, readBase, readAutomations, repeatDue, type Row } from '@orden/bases'
 import { withProperties } from '@orden/bases/agent'
-import { frontMatterValue } from '@orden/markdown'
 import {
   insideOnly,
   heldForLife,
@@ -128,6 +127,11 @@ function withoutIds(path: string, text: string): string | null {
   }
   return Object.keys(gone).length ? withProperties(text, gone) : null
 }
+function folderAt(root: string, said: string): string | null {
+  const named = said.replace(/^\/+|\/+$/g, '')
+  const inside = named ? insideOnly(named) : ''
+  return inside ? insideSpace(root, inside) : inside === null ? null : root
+}
 leaveIdsBy({ numbers: (path) => numbering(path).bases.length > 0, without: withoutIds })
 async function run(root: string, path: string, removed: readonly Row[]) {
   const bases = heldIn(root, true)
@@ -141,10 +145,8 @@ async function run(root: string, path: string, removed: readonly Row[]) {
   if (await writeEach(plan.writes, changing)) await joinLast(workspace.undone)
   else for (const { row } of plan.writes) ours.delete(keyOf(row.root, row.path))
   for (const move of plan.moves) {
-    const said = move.folder.replace(/^\/+|\/+$/g, '')
-    const inside = said ? insideOnly(said) : ''
-    if (inside === null) continue
-    const folder = inside ? insideSpace(root, inside) : root
+    const folder = folderAt(root, move.folder)
+    if (folder === null) continue
     await invoke('create_folder', { path: folder }).catch(quietly)
     await workspace.move(insideSpace(root, move.row.path), folder).catch(() => undefined)
   }
@@ -226,16 +228,10 @@ async function makeRepeats(turn: Turn) {
     if (within(folder, path, space.root) === null || workspace.documentAt(path) || protection.locked(path)) continue
     const template = await workspace.noteText(path)
     if (template === null) continue
-    const note = { ...row.note }
-    const made = frontMatterValue(template, 'made')
-    if (made === null) delete note.made
-    else note.made = made
+    const note = noteRowsOf(space, row.path, template)[0]?.note ?? {}
     const due = repeatDue(note, today)
-    if (!due) continue
-    const said = typeof row.note.folder === 'string' ? row.note.folder.trim().replace(/^\/+|\/+$/g, '') : ''
-    const inside = said ? insideOnly(said) : ''
-    if (inside === null) continue
-    const to = inside ? insideSpace(space.root, inside) : space.root
+    const to = folderAt(space.root, typeof note.folder === 'string' ? note.folder.trim() : '')
+    if (!due || to === null) continue
     await turn.write(async () => {
       await invoke('create_folder', { path: to }).catch(quietly)
       const title = `${row.file.basename} ${due.day}`

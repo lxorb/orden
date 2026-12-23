@@ -5,14 +5,13 @@ import { changesIn } from '../../../../test/changes'
 vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 
-const { written, listed, template, moved, plan, before, writing, ran, shut } = vi.hoisted(() => ({
+const { written, listed, moved, plan, before, writing, ran, shut } = vi.hoisted(() => ({
   shut: new Set<string>(),
   ran: [] as { base: { guarded?: boolean } }[][],
   writing: { pairs: [] as unknown[], now: 0, most: 0, hold: Promise.resolve() },
   before: [] as unknown[][],
   written: new Map<string, string>(),
   listed: new Set<string>(),
-  template: { folder: '' },
   moved: [] as string[],
   plan: { folder: '' },
 }))
@@ -71,7 +70,7 @@ vi.mock('../../rows/src/rows.svelte', () => ({
         kind: 'note',
         path: 'Templates/Daily.md',
         file: { basename: 'Daily' },
-        note: { repeat: 'daily', folder: template.folder },
+        note: { repeat: 'daily', folder: 'Before' },
       },
     ],
   },
@@ -98,10 +97,11 @@ const { EXPERIMENTAL_WORD, BASES_WORD, hiddenKinds } = await import('../../gates
 hiddenKinds.change(() => [EXPERIMENTAL_WORD, BASES_WORD])
 const { inFlight: moving } = await import('../../file-ops/src/api')
 const TEMPLATE = '/s/Shared/Templates/Daily.md'
+const names = (folder: string) => written.set(TEMPLATE, `---\nrepeat: daily\nfolder: ${folder}\n---\n`)
 beforeEach(() => {
   before.length = 0
   written.clear()
-  written.set(TEMPLATE, '---\nrepeat: daily\n---\n')
+  names('')
   moved.length = 0
 })
 test('a base somebody else could have written runs under the guard any other reader of it runs under', async () => {
@@ -179,14 +179,14 @@ describe("a base's automation that writes a note", () => {
 })
 describe("a repeating template's note", () => {
   test('is not made where the list holds its name though the disk does not, as a note kept away does', async () => {
-    template.folder = 'Journal'
+    names('Journal')
     listed.add('/s/Shared/Journal/Daily 2026-10-24.md')
     await repeatTemplates()
     listed.clear()
     expect(written.has('/s/Shared/Journal/Daily 2026-10-24.md')).toBe(false)
   })
   test('is not made, nor the template written, while the template is behind a lock', async () => {
-    template.folder = 'Journal'
+    names('Journal')
     shut.add('/s/Shared/Templates/')
     try {
       await repeatTemplates()
@@ -197,12 +197,12 @@ describe("a repeating template's note", () => {
     expect(written.get(TEMPLATE)).not.toContain('made')
   })
   test('is not made where that folder climbs out of the space', async () => {
-    template.folder = '../Private'
+    names('../Private')
     await repeatTemplates()
     expect([...written.keys()].filter((path) => !path.includes('/Templates/'))).toEqual([])
   })
   test('is made once in the folder the template names, while two windows make them at once or one still holds the old rows', async () => {
-    template.folder = 'Journal'
+    names('Journal')
     await Promise.all([repeatTemplates(), repeatTemplates()])
     await repeatTemplates()
     expect([...written.keys()].filter((path) => !path.includes('/Templates/'))).toEqual([
