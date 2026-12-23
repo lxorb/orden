@@ -1,9 +1,21 @@
 <script lang="ts">
+  import { GROUPING_NAMES, GROUPINGS, isGrouping, SORTS } from '../../tasks-model/src/api'
   import ChipPick from './ChipPick.svelte'
-  import type { Shown } from './shown.svelte'
+  import { type Shown, SORT_NAMES } from './shown.svelte'
   import Travel from './Travel.svelte'
 
   const { shown }: { shown: Shown } = $props()
+  const NONE = 'none'
+  const board = $derived(shown.where === 'board')
+  const groupings = $derived([
+    ...(board ? [] : [{ value: NONE, label: 'None' }]),
+    ...GROUPINGS.map((one) => ({ value: one, label: GROUPING_NAMES[one] })),
+  ])
+  function group(next: string) {
+    const picked = isGrouping(next) ? next : null
+    if (!board) shown.setGroup(picked)
+    else if (picked) shown.setGrouping(picked)
+  }
 </script>
 
 <div class="filters">
@@ -15,7 +27,7 @@
     data-todos-show-done
     onclick={() => shown.setShowDone(!shown.showDone)}>Show done</button
   >
-  {#if shown.where === 'board'}
+  {#if board}
     <Travel {shown} />
   {/if}
   <ChipPick
@@ -29,6 +41,22 @@
     onchange={(next: string) => shown.setLabel(next === '' ? null : next)}
   />
 </div>
+<ChipPick
+  name="Group"
+  label="Group"
+  data-todos-group
+  value={board ? shown.grouping : (shown.group ?? NONE)}
+  options={groupings}
+  onchange={group}
+/>
+<ChipPick
+  name="Sort"
+  label="Sort"
+  data-todos-sort
+  value={shown.sort}
+  options={SORTS.map((sort) => ({ value: sort, label: SORT_NAMES[sort] }))}
+  onchange={(next: string) => shown.setSort(next as (typeof SORTS)[number])}
+/>
 
 <style>
   .filters {

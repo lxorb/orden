@@ -3,22 +3,11 @@
   import { cubicOut } from 'svelte/easing'
   import { dur, slide } from '../../platform/src/api'
   import { Mascot } from '../../mascot/src/api'
-  import {
-    GROUPING_NAMES,
-    GROUPINGS,
-    type Grouping,
-    SORTS,
-    startTodos,
-    todos,
-    type TodoChange,
-  } from '../../tasks-model/src/api'
-  import { addTodo, doWithAi, patchTodo, removeTodo, type Typing } from './acts'
-  import { Carrying } from './carrying.svelte'
+  import { startTodos, todos } from '../../tasks-model/src/api'
+  import { addTodo, type Typing } from './acts'
   import { away, glider } from './glide'
   import Filters from './Filters.svelte'
-  import ChipPick from './ChipPick.svelte'
-  import { openNote } from './notes'
-  import { shellWorld, Shown, SORT_NAMES } from './shown.svelte'
+  import { shellWorld, Shown } from './shown.svelte'
   import TodoEditor from './TodoEditor.svelte'
   import TodoField from './TodoField.svelte'
   import { previewed, edgeScroll } from './todo-drag.svelte'
@@ -30,26 +19,17 @@
   let field = $state<Typing>()
   let openId = $state<string | null>(null)
   const LIST = 'panel:'
-  const NONE = 'none'
   const groups = $derived(
     shown.group === null ? [{ key: LIST, name: '', todos: shown.todos, takes: true }] : shown.groups,
   )
-  const order = () => groups.flatMap((one) => one.todos).filter((one, at, all) => all.indexOf(one) === at)
-  const groupOf = (id: string) => groups.find((one) => one.todos.some((todo) => todo.id === id))?.key ?? null
-  const carrying: Carrying = new Carrying({
+  const rows = new TodoRows({
     shown,
-    list: (key) => groups.find((one) => one.key === key)?.todos ?? [],
+    lists: () => groups,
     grouping: () => shown.group,
-    group: (id) => rows.group(id),
-    columnOf: groupOf,
-  })
-  const rows: TodoRows = new TodoRows({
-    shown,
-    order,
     opened: () => openId,
     open: (id) => (openId = id),
-    move: (id, by) => carrying.step(groupOf(id) ?? LIST, id, by),
   })
+  const { carrying } = rows
   $effect(() => rows.keep())
   const open = $derived(openId === null ? null : todos.todo(openId))
   const lists = $derived(groups.map((one) => previewed(one.todos, one.key, carrying.drag)))
@@ -76,25 +56,6 @@
     <button type="button" class="orden-chip" data-todos-open onclick={() => void runCommand('views.todos')}>Open</button
     >
     <Filters {shown} />
-    <ChipPick
-      name="Group"
-      label="Group"
-      data-todos-group
-      value={shown.group ?? NONE}
-      options={[
-        { value: NONE, label: 'None' },
-        ...GROUPINGS.map((one) => ({ value: one, label: GROUPING_NAMES[one] })),
-      ]}
-      onchange={(next: string) => shown.setGroup(next === NONE ? null : (next as Grouping))}
-    />
-    <ChipPick
-      name="Sort"
-      label="Sort"
-      data-todos-sort
-      value={shown.sort}
-      options={SORTS.map((sort) => ({ value: sort, label: SORT_NAMES[sort] }))}
-      onchange={(next: string) => shown.setSort(next as (typeof SORTS)[number])}
-    />
   </div>
   <form
     class="adder"
@@ -143,37 +104,10 @@
             {#each listed as todo (todo.id)}
               {@const here = open?.id === todo.id ? open : null}
               <li out:away>
-                <div use:carrying.card={{ todo, column: group.key }}>
-                  <TodoRow
-                    {todo}
-                    now={shown.filter.now}
-                    open={openId === todo.id}
-                    showLabels={shown.group !== 'label' || todo.labels.length > 1}
-                    lifted={carrying.drag.carries(todo.id)}
-                    taking={carrying.taking === todo.id}
-                    ontoggle={(done: boolean) => void rows.tick(todo.id, done)}
-                    picked={rows.picking.has(todo.id)}
-                    onopen={() => (openId = openId === todo.id ? null : todo.id)}
-                    onpick={(event: MouseEvent) => rows.click(event, todo.id)}
-                    onmenu={(event: MouseEvent) => rows.menu(event, todo)}
-                    onaway={() => void rows.remove([todo.id])}
-                    onai={() => void doWithAi(todo, shown.space?.id ?? null)}
-                    onnote={openNote}
-                  />
-                </div>
+                <TodoRow {todo} column={group.key} {rows} />
                 {#if here}
                   <div class="sheet" in:slide={{ duration: dur(180), easing: cubicOut }}>
-                    <TodoEditor
-                      todo={here}
-                      knownLabels={shown.labels}
-                      onchange={(patch: TodoChange) => patchTodo(here.id, patch)}
-                      onremove={() => {
-                        void removeTodo(here.id)
-                        openId = null
-                      }}
-                      onclose={() => (openId = null)}
-                      onai={() => void doWithAi(here, shown.space?.id ?? null)}
-                    />
+                    <TodoEditor todo={here} {shown} onclose={() => (openId = null)} />
                   </div>
                 {/if}
               </li>

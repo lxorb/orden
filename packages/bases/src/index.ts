@@ -19,6 +19,7 @@ export {
   todoTimes,
 } from './todo-times'
 export { parseRule, ruleText } from './recurrence'
+export { countedRule, writtenRule } from './when-done'
 export {
   cleanLabel,
   labelsChanged,

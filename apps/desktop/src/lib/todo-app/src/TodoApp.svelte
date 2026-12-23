@@ -3,8 +3,8 @@
   import { account } from '../../accounts/src/api'
   import { PhoneApp, signedIn } from '../../phone-app/src/api'
   import { PhoneBar, PhoneHeader, PushStack } from '../../phone-kit/src/api'
-  import { dayIn, startTodos, tickTask, type Todo, todos, type TodoChange } from '../../tasks-model/src/api'
-  import { patchTodo, removeTodo, shellWorld, Shown, TodoEditor, TodosBoard, Travel } from '../../tasks-views/src/api'
+  import { dayIn, startTodos, tickTask, type Todo, todos } from '../../tasks-model/src/api'
+  import { shellWorld, Shown, TodoEditor, TodosBoard, Travel } from '../../tasks-views/src/api'
   import { BottomSheet } from '../../ui-controls/src/api'
   import { BackLayer, TASKS_MARK } from '../../ui-kit/src/api'
   import { pageOf, type TodoPage as Page, type TodoScreen, TodoNav, WIDE } from './nav.svelte'
@@ -99,16 +99,7 @@
           {#if beside}
             <aside class="side" aria-label="Todo" data-todos-side>
               {#if open}
-                <TodoEditor
-                  todo={open}
-                  knownLabels={shown.labels}
-                  onchange={(patch: TodoChange) => patchTodo(open.id, patch)}
-                  onremove={() => {
-                    void removeTodo(open.id)
-                    nav.open = null
-                  }}
-                  onclose={() => (nav.open = null)}
-                />
+                <TodoEditor todo={open} {shown} onclose={() => (nav.open = null)} />
               {:else}
                 <p class="none">Pick a todo to see it here</p>
               {/if}
@@ -130,7 +121,7 @@
       {:else if at === 'sorting'}
         <Sorting {shown} board={nav.screen === 'board'} />
       {:else if held}
-        <TodoPage todo={held} labels={shown.labels} />
+        <TodoPage todo={held} {shown} />
       {/if}
     {/snippet}
   </PushStack>

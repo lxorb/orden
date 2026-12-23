@@ -16,16 +16,14 @@ import { keyHint, keyPressed } from '@orden/contracts'
 import { dueOn, labelsChanged, PRIORITIES, PRIORITY_NAMES, type Todo, type TodoChange } from '../../tasks-model/src/api'
 import { Selection } from '../../tree/src/api'
 import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
-import { patchTodos, removeTodos, tickTodos } from './acts'
+import { distinct, patchTodos, removeTodos, tickTodos } from './acts'
+import { Carrying, type ListsHost } from './carrying.svelte'
 import { listening } from './listening'
-import type { Shown } from './shown.svelte'
 
-export interface RowsHost {
-  shown: Shown
-  order: () => readonly Todo[]
-  opened: () => string | null
-  open: (id: string | null) => void
-  move?: (id: string, by: number) => Promise<void>
+export interface RowsHost extends ListsHost {
+  readonly phone?: boolean
+  opened(): string | null
+  open(id: string | null): void
 }
 const DAYS: readonly [string, number | null, IconNode][] = [
   ['Today', 0, Sun],
@@ -37,18 +35,21 @@ const rowOf = (event: Event): HTMLElement | null =>
   event.target instanceof Element ? event.target.closest<HTMLElement>('[data-todo]') : null
 export class TodoRows {
   readonly picking = new Selection()
-  constructor(private readonly host: RowsHost) {}
+  readonly carrying: Carrying
+  constructor(readonly host: RowsHost) {
+    this.carrying = new Carrying(host, (id) => this.drawn(this.picking.dragging(id)))
+  }
+  private all(): Todo[] {
+    return distinct(this.host.lists().flatMap((list) => list.todos))
+  }
   private ids(): string[] {
-    return this.host
-      .order()
-      .map((one) => one.id)
-      .filter((one, at, all) => all.indexOf(one) === at)
+    return this.all().map((one) => one.id)
   }
   keep() {
     const shown = this.ids()
     if (!this.picking.paths.every((id) => shown.includes(id))) this.picking.keepOnly((id) => shown.includes(id))
   }
-  click(event: MouseEvent, id: string): boolean {
+  private click(event: MouseEvent, id: string): boolean {
     if (event.shiftKey) this.picking.range(id, this.ids())
     else if (event.altKey || event.metaKey || event.ctrlKey) this.picking.toggle(id)
     else {
@@ -57,13 +58,13 @@ export class TodoRows {
     }
     return true
   }
-  group(id: string): Todo[] {
-    return this.drawn(this.picking.dragging(id))
+  press(event: MouseEvent, id: string): void {
+    const { host } = this
+    if (host.phone) host.open(id)
+    else if (!this.click(event, id)) host.open(host.opened() === id ? null : id)
   }
   private drawn(ids: readonly string[]): Todo[] {
-    return this.host
-      .order()
-      .filter((one, at, all) => ids.includes(one.id) && all.findIndex((other) => other.id === one.id) === at)
+    return this.all().filter((one) => ids.includes(one.id))
   }
   private targets(id: string | null): string[] {
     if (id !== null && !this.picking.has(id)) return [id]
@@ -192,8 +193,8 @@ export class TodoRows {
     } else if ((keyPressed('tree.move-up', event) || keyPressed('tree.move-down', event)) && here !== null) {
       event.preventDefault()
       const by = keyPressed('tree.move-down', event) ? 1 : -1
-      void this.host
-        .move?.(here, by)
+      void this.carrying
+        .step(here, by)
         .then(() =>
           requestAnimationFrame(() =>
             list.querySelector<HTMLElement>(`[data-todo="${CSS.escape(here)}"] .body`)?.focus(),
