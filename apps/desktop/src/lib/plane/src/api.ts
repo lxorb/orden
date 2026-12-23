@@ -92,7 +92,6 @@ export {
   fillInk,
   firstSeen,
   inkColour,
-  inkKind,
   outlined,
   type Paintable,
   outlinePicked,

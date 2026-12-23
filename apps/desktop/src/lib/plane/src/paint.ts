@@ -91,7 +91,7 @@ export function wipe(ctx: Paintable, width: number, height: number) {
   ctx.clearRect(0, 0, width, height)
 }
 const kinds = new WeakMap<InkStroke, string>()
-export function inkKind(stroke: InkStroke): string {
+function inkKind(stroke: InkStroke): string {
   const held = kinds.get(stroke)
   if (held !== undefined) return held
   const kind = `${stroke.tool}
