@@ -456,6 +456,132 @@ def far():
     say("   dragged", ev(PLACE), "keyboard", bool(keyboard()))
 
 
+LOG = """(() => {
+  if (window.logged) return
+  window.logged = []
+  const view = () => window.orden
+  const put = (event) => window.logged.push([Math.round(performance.now()), event.type, event.key ?? event.inputType ?? '', event.data ?? null, event.isComposing, event.defaultPrevented, view()?.state.doc.lines, event.getTargetRanges?.().map((one) => [one.startOffset, one.endOffset]) ?? null])
+  for (const type of ['keydown', 'keyup', 'beforeinput', 'input', 'compositionstart', 'compositionend']) window.addEventListener(type, put, true)
+  let was = 0
+  window.addEventListener('keydown', () => { was = view().state.doc.lines }, true)
+  window.addEventListener('beforeinput', (event) => {
+    if (window.cured && event.inputType === 'insertParagraph' && view().state.doc.lines !== was) { event.preventDefault(); window.saved = (window.saved ?? 0) + 1 }
+  }, true)
+})()"""
+
+
+def now_keys():
+    KEYS.clear()
+    return keys(f"now", True)
+
+
+def sign(letter):
+    for _ in range(4):
+        where = now_keys()
+        if letter in where:
+            finger(where[letter])
+            time.sleep(0.4)
+            return
+        finger(where["more"] if "more" in where and (letter not in "[]{}#%^*+=_\\|~<>" or "shift" not in where or "a" in where) else where["shift"])
+        time.sleep(0.6)
+    raise RuntimeError(f"no key {letter!r}")
+
+
+def events():
+    ev(LOG)
+    for title, load, cured in (("Calm", 0, False), ("Busy", 90, False), ("Cured", 90, True)):
+        made(title, "")
+        into()
+        KEYS.clear()
+        ev(f"void (window.cured = {json.dumps(cured)}, window.saved = 0)")
+        if load:
+            ev(f"void (window.busy = setInterval(() => {{ const end = performance.now() + {load}; while (performance.now() < end); }}, {load + 10}))")
+        bad = 0
+        for at in range(30):
+            ev("void (window.logged.length = 0)")
+            before = ev("window.orden.state.doc.lines")
+            typed("heron\n")
+            time.sleep(0.3)
+            after = ev("window.orden.state.doc.lines")
+            if after != before + 1 or at == 0:
+                bad += after != before + 1
+                said = [one for one in ev("window.logged") if one[2] in ("Enter", "insertParagraph", "insertLineBreak")]
+                say(f"   {title} {at}: {before} became {after}: {said}")
+        ev("void clearInterval(window.busy)")
+        say(f"   {title}: {bad} of 30 wrong, saved {ev('window.saved')}")
+        time.sleep(1)
+        shot(f"events-{title.lower()}")
+
+
+def marks():
+    ev(LOG)
+    ev("void (window.cured = false)")
+    for title, body in (("Dashes", ""), ("Code marks", "```\nlet a = \n```")):
+        made(title, body)
+        into()
+        if body:
+            at = ev("(() => { const view = window.orden, box = view.coordsAtPos(view.state.doc.line(2).to); return [box.left - 4, (box.top + box.bottom) / 2] })()")
+            touch(*at)
+            time.sleep(1)
+            ev("void window.orden.dispatch({ selection: { anchor: window.orden.state.doc.line(2).to } })")
+        say("   caret", ev("[window.orden.state.selection.main.head, ...['autocapitalize', 'autocorrect', 'inputmode', 'spellcheck'].map((one) => window.orden.contentDOM.getAttribute(one))]"))
+        ev("void (window.logged.length = 0)")
+        for letter in "---\"a\"'b'...":
+            sign(letter)
+        said = [one for one in ev("window.logged") if one[1] == "beforeinput"]
+        say(f"   {title}: {ev(DOC)!r}\n   {said}")
+        shot(f"marks-{title.split()[0].lower()}")
+    for checked in ("true", "false"):
+        ev(f"(() => {{ const field = document.createElement('textarea'); field.id = 'plain'; field.spellcheck = {checked}; field.setAttribute('style', 'position:fixed;top:130px;left:20px;width:300px;height:120px;z-index:99999;background:white;color:black'); document.body.append(field) }})()")
+        press("#plain")
+        time.sleep(1)
+        for letter in "--":
+            sign(letter)
+        sign(" ")
+        KEYS.clear()
+        where = now_keys()
+        if "t" not in where:
+            finger(where["more"])
+            time.sleep(0.6)
+        KEYS.clear()
+        typed("teh reed ")
+        say(f"   plain field, spellcheck {checked}: {ev('document.querySelector(`#plain`).value')!r}")
+        shot(f"plain-{checked}")
+        ev("document.querySelector('#plain').remove()")
+
+
+def lists():
+    made("Links again", "see ")
+    into()
+    for _ in range(2):
+        sign("[")
+    until(6, lambda: box(".cm-tooltip-autocomplete"))
+    time.sleep(0.5)
+    say("   ", box(".cm-tooltip-autocomplete"), box(".cm-tooltip-autocomplete ul"), ev("[visualViewport.offsetTop, document.querySelector('.cm-tooltip-autocomplete').getAttribute('style')]"))
+    say("   over 90:", ev("document.elementsFromPoint(200, 90).slice(0, 12).map((one) => one.tagName + '.' + one.className)"))
+    say("   clips:", ev("(() => { const out = []; for (let one = document.querySelector('.cm-tooltip-autocomplete').parentElement; one; one = one.parentElement) { const s = getComputedStyle(one), b = one.getBoundingClientRect(); if (s.overflow !== 'visible' || s.transform !== 'none' || s.contain !== 'none' || s.willChange !== 'auto' || s.filter !== 'none' || s.zIndex !== 'auto') out.push([one.tagName + '.' + one.className, s.overflow, s.transform, s.contain, s.willChange, s.zIndex, Math.round(b.top), Math.round(b.bottom)]) } return out })()"))
+    ev("(() => { const one = document.querySelector('.cm-tooltip-autocomplete'), b = one.getBoundingClientRect(); one.style.position = 'fixed'; one.style.top = b.top + 'px'; one.style.left = b.left + 'px' })()")
+    time.sleep(0.3)
+    shot("list-fixed")
+    say("   fixed", box(".cm-tooltip-autocomplete"), ev("document.elementsFromPoint(200, 90).slice(0, 4).map((one) => one.tagName + '.' + one.className)"))
+
+
+def held():
+    made("Held", "heron stands in the reeds and waits for a long time")
+    time.sleep(1)
+    spot = "(() => { const view = window.orden, box = view.coordsAtPos(view.state.doc.toString().indexOf('stands') + 3); return [box.left, (box.top + box.bottom) / 2] })()"
+    at = ev(spot)
+    for name, way in (("cold", 1.0), ("again", 1.0), ("tapped", 0.05)):
+        touch(at[0], at[1], way)
+        if name == "tapped":
+            touch(at[0], at[1], way)
+        for wait in (0.4, 1.0, 1.5):
+            time.sleep(wait)
+            shot(f"held-{name}-{wait}")
+        tree = json.dumps(s("GET", "/source?format=json"))
+        say(f"   {name}: selected {ev('window.orden.state.sliceDoc(window.orden.state.selection.main.from, window.orden.state.selection.main.to)')!r}", [one for one in ("Copy", "Paste", "Select All", "Look Up", "Cut") if f'"{one}"' in tree], ev("[!!document.querySelector('.menu'), document.activeElement?.className]"))
+
+
 def relaunch():
     simctl("terminate", DEVICE, BUNDLE, check=False)
     with TURN:
@@ -477,7 +603,7 @@ if not until(90, lambda: ev("!!window.ordenApp", 5)):
     shot("dead")
     say("the page never answered")
     sys.exit(1)
-for step in (starts, words, enters, smart, links, menus, turns, looks, leaves, bars, far):
+for step in (starts, events, marks, lists, held):
     say(f"== {step.__name__}")
     try:
         step()
