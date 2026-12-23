@@ -35,6 +35,8 @@ describe('asks that come while another is open', () => {
     await settle()
     expect(prompt.tick).toBe('Remember')
     prompt.ticked = true
+    prompt.value = 'typed, not chosen'
+    prompt.submit()
     prompt.pick('b')
     expect(await ticking).toEqual({ id: 'b', ticked: true })
   })
