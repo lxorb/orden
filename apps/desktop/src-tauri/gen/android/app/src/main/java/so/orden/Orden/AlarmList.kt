@@ -2,6 +2,7 @@ package so.orden.Orden
 
 data class Alarm(
   val id: String,
+  val key: String,
   val at: Long,
   val title: String,
   val body: String,
@@ -32,11 +33,11 @@ object AlarmList {
     held: List<Alarm>,
     plan: List<Alarm>,
     late: List<Alarm>,
-    due: Set<String>,
+    asked: Set<String>,
     now: Long,
   ): Turn {
     val set = wanted(plan, now)
-    val kept = held.filter { it.at <= now && it.id in due } + late + set
+    val kept = held.filter { it.at <= now && it.key in asked } + late + set
     return Turn(set, kept, cancelled(held, kept))
   }
 

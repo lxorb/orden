@@ -93,10 +93,17 @@ final class PlanTests: XCTestCase {
   }
 
   func testOnlyOwnRequestsThatAreNoLongerPlannedAreTakenAway() {
-    let held = ["reminder:a", "reminder:b", "snoozed:b", "snoozed:c", "chat:1"]
-    XCTAssertEqual(Times.gone(held: held, wanted: [Alarm(id: "a", at: 1)]), ["reminder:b", "snoozed:b", "snoozed:c"])
-    XCTAssertEqual(
-      Times.gone(held: held, wanted: [Alarm(id: "a", at: 1)], due: ["b"]), ["snoozed:c"])
+    let now = Date(timeIntervalSince1970: 1)
+    let rang = Alarm(id: "b", key: "nine", at: 500)
+    let held: [(identifier: String, alarm: Alarm?)] = [
+      ("reminder:a", Alarm(id: "a", key: "ten", at: 2000)), ("reminder:b", rang), ("snoozed:b", rang),
+      ("reminder:c", Alarm(id: "c", key: "nine", at: 3000)), ("snoozed:d", nil), ("chat:1", nil),
+    ]
+    let gone = { (wanted: [Alarm], asked: [String]) in
+      Times.gone(held: held, wanted: wanted, asked: asked, now: now)
+    }
+    XCTAssertEqual(gone([Alarm(id: "a", at: 2000)], ["ten"]), ["reminder:b", "snoozed:b", "reminder:c", "snoozed:d"])
+    XCTAssertEqual(gone([Alarm(id: "moved", key: "nine", at: 4000)], ["nine"]), ["reminder:a", "reminder:c", "snoozed:d"])
     XCTAssertEqual(Times.idOf("snoozed:x"), "x")
     XCTAssertNil(Times.idOf("chat:1"))
   }
@@ -114,10 +121,10 @@ final class PlanTests: XCTestCase {
 
   func testThePlanThePageSendsIsRead() throws {
     let json = """
-      {"due":["t0"],"late":[{"id":"t0","key":"t0 2026-12-03 ","at":3,"title":"Call the bank"}],"reminders":[{"id":"t1","at":1764748800000,"title":"Pay rent","body":"Due today","space":"","path":"t1","hash":"","line":0},{"id":"t2","at":5,"every":"week"}],"words":{"done":"Done","snooze":"Later","channel":"Reminders"}}
+      {"asked":["t0 2026-12-03 "],"late":[{"id":"t0","key":"t0 2026-12-03 ","at":3,"title":"Call the bank"}],"reminders":[{"id":"t1","at":1764748800000,"title":"Pay rent","body":"Due today","space":"","path":"t1","hash":"","line":0},{"id":"t2","at":5,"every":"week"}],"words":{"done":"Done","snooze":"Later","channel":"Reminders"}}
       """
     let plan = try JSONDecoder().decode(Plan.self, from: Data(json.utf8))
-    XCTAssertEqual(plan.late.map(\.title), ["Call the bank"])
+    XCTAssertEqual(plan.late.map(\.key), plan.asked)
     XCTAssertEqual(plan.reminders.map(\.id), ["t1", "t2"])
     XCTAssertEqual(plan.reminders.first?.at, 1_764_748_800_000)
     XCTAssertEqual(plan.reminders.last?.every, .week)

@@ -6,6 +6,7 @@ public enum Every: String, Codable, Equatable {
 
 public struct Alarm: Codable, Equatable {
   public let id: String
+  public let key: String
   public let at: Double
   public var title: String
   public var body: String
@@ -16,10 +17,11 @@ public struct Alarm: Codable, Equatable {
   public var every: Every?
 
   public init(
-    id: String, at: Double, title: String = "", body: String = "", space: String = "",
+    id: String, key: String = "", at: Double, title: String = "", body: String = "", space: String = "",
     path: String = "", hash: String = "", line: Int = 0, every: Every? = nil
   ) {
     self.id = id
+    self.key = key
     self.at = at
     self.title = title
     self.body = body
@@ -33,6 +35,7 @@ public struct Alarm: Codable, Equatable {
   public init(from decoder: Decoder) throws {
     let held = try decoder.container(keyedBy: CodingKeys.self)
     id = try held.decode(String.self, forKey: .id)
+    key = try held.decodeIfPresent(String.self, forKey: .key) ?? ""
     at = try held.decode(Double.self, forKey: .at)
     title = try held.decodeIfPresent(String.self, forKey: .title) ?? ""
     body = try held.decodeIfPresent(String.self, forKey: .body) ?? ""
@@ -63,19 +66,19 @@ public struct Words: Codable, Equatable {
 public struct Plan: Decodable {
   public let reminders: [Alarm]
   public let words: Words
-  public let due: [String]
+  public let asked: [String]
   public let late: [Alarm]
 
   public init(from decoder: Decoder) throws {
     let held = try decoder.container(keyedBy: CodingKeys.self)
     reminders = try held.decodeIfPresent([Alarm].self, forKey: .reminders) ?? []
     words = try held.decodeIfPresent(Words.self, forKey: .words) ?? Words()
-    due = try held.decodeIfPresent([String].self, forKey: .due) ?? []
+    asked = try held.decodeIfPresent([String].self, forKey: .asked) ?? []
     late = try held.decodeIfPresent([Alarm].self, forKey: .late) ?? []
   }
 
   enum CodingKeys: String, CodingKey {
-    case reminders, words, due, late
+    case reminders, words, asked, late
   }
 }
 
@@ -103,9 +106,19 @@ public enum Times {
     return nil
   }
 
-  public static func gone(held: [String], wanted: [Alarm], due: [String] = []) -> [String] {
-    let keep = Set(wanted.map(\.id) + due)
-    return held.filter { one in idOf(one).map { !keep.contains($0) } ?? false }
+  public static func gone(
+    held: [(identifier: String, alarm: Alarm?)], wanted: [Alarm], asked: [String], now: Date
+  ) -> [String] {
+    let after = now.timeIntervalSince1970 * 1000
+    let set = Set(wanted.map { planned + $0.id })
+    let keys = Set(asked)
+    return
+      held
+      .filter { one in
+        guard idOf(one.identifier) != nil, !set.contains(one.identifier) else { return false }
+        return one.alarm.map { $0.at > after || !keys.contains($0.key) } ?? true
+      }
+      .map { $0.identifier }
   }
 
   public static func calendar(in zone: TimeZone) -> Calendar {

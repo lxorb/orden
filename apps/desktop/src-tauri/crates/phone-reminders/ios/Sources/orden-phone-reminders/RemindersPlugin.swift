@@ -91,19 +91,20 @@ class RemindersPlugin: Plugin, UNUserNotificationCenterDelegate {
       center.add(
         UNNotificationRequest(identifier: Times.planned + alarm.id, content: content(alarm), trigger: nil))
     }
-    guard !wanted.isEmpty else { return place(wanted, plan.due, mine, invoke) }
+    guard !wanted.isEmpty else { return place(wanted, plan.asked, mine, invoke) }
     let ask: UNAuthorizationOptions = probing ? [.alert, .sound, .provisional] : [.alert, .sound]
-    center.requestAuthorization(options: ask) { _, _ in self.place(wanted, plan.due, mine, invoke) }
+    center.requestAuthorization(options: ask) { _, _ in self.place(wanted, plan.asked, mine, invoke) }
   }
 
-  private func place(_ wanted: [Alarm], _ due: [String], _ mine: Int, _ invoke: Invoke) {
+  private func place(_ wanted: [Alarm], _ asked: [String], _ mine: Int, _ invoke: Invoke) {
     keeping.lock()
     let stale = mine != turn
     keeping.unlock()
     if stale { return invoke.resolve() }
     center.getPendingNotificationRequests { held in
       self.center.removePendingNotificationRequests(
-        withIdentifiers: Times.gone(held: held.map(\.identifier), wanted: wanted, due: due))
+        withIdentifiers: Times.gone(
+          held: held.map { ($0.identifier, self.alarmOf($0)) }, wanted: wanted, asked: asked, now: Date()))
       let group = DispatchGroup()
       let failing = NSLock()
       var failed: String?

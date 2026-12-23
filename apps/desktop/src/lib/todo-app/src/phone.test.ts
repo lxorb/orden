@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { laidOut, REMINDERS_MOST, remindersOf, type Todo } from '../../tasks-model/src/api'
 import { planOf, REMIND_BEFORE } from './phone'
 
@@ -29,15 +29,20 @@ describe('the reminders a phone hands its system', () => {
     expect(planned(many, 15)).toHaveLength(REMINDERS_MOST)
     expect(planned(many, -1)).toEqual([])
   })
-  test('go with the ids of those that came due in the last week, so one still to ring or snoozed is not withdrawn', () => {
-    const due = (one: Todo, before = 0) =>
-      (JSON.parse(planOf(laidOut([one], NOW, before, {}))) as { due: string[] }).due
-    const late = { ...todo(1), deadline: '2026-11-27' }
-    const set = remindersOf([late], new Date(2026, 10, 26).getTime(), 0)
-    expect(due(late)).toEqual(set.map((one) => one.id))
-    expect(due(late, -1)).toEqual([])
-    expect(due({ ...late, done: true })).toEqual([])
-    expect(due({ ...late, deadline: '2026-11-20' })).toEqual([])
-    expect(due({ ...late, deadline: '2026-12-01' })).toEqual([])
+  test('go with what the todos still ask for, the same in any time zone and for any notice, so a snoozed one stays', () => {
+    const asked = (one: Todo, before = 0) =>
+      (JSON.parse(planOf(laidOut([one], NOW, before, {}))) as { asked: string[] }).asked
+    const rang = { ...todo(1), deadline: '2026-11-28', deadlineTime: '10:00' }
+    const said = asked(rang)
+    expect(said).toHaveLength(1)
+    vi.stubEnv('TZ', 'America/New_York')
+    expect([asked(rang), asked(rang, 60)]).toEqual([said, said])
+    vi.stubEnv('TZ', 'Asia/Tokyo')
+    expect([asked(rang), asked(rang, 60)]).toEqual([said, said])
+    vi.unstubAllEnvs()
+    expect(asked(rang, -1)).toEqual([])
+    expect(asked({ ...rang, done: true })).toEqual([])
+    expect(asked({ ...rang, deadline: '2026-11-20' })).toEqual([])
+    expect(asked({ ...rang, deadlineTime: '11:00' })).not.toEqual(said)
   })
 })

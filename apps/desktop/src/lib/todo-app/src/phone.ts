@@ -65,8 +65,8 @@ export function remindWords(before: number): string {
 export function planOf({ coming, due, late }: LaidOut): string {
   return JSON.stringify({
     reminders: coming,
-    due: due.map((one) => one.id),
     late,
+    asked: [...due, ...coming].map((one) => one.key),
     words: { done: 'Done', snooze: 'Snooze', channel: 'Reminders' },
   })
 }

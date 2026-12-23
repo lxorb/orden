@@ -6,8 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AlarmListTest {
-  private fun alarm(id: String, at: Long) =
-    Alarm(id, at, "Call the bank", "Plan", "Work", "Plan.md", "abc", 2)
+  private fun alarm(id: String, at: Long, key: String = id) =
+    Alarm(id, key, at, "Call the bank", "Plan", "Work", "Plan.md", "abc", 2)
 
   @Test
   fun aPlanSetsWhatIsStillToComeSoonestFirst() {
@@ -46,8 +46,8 @@ class AlarmListTest {
       pending[id] = AlarmList.snoozed(now)
     }
 
-    fun plan(plan: List<Alarm>, due: Set<String>, now: Long, late: List<Alarm> = emptyList()) {
-      val turn = AlarmList.turn(held, plan, late, due, now)
+    fun plan(plan: List<Alarm>, asked: Set<String>, now: Long, late: List<Alarm> = emptyList()) {
+      val turn = AlarmList.turn(held, plan, late, asked, now)
       pending -= turn.cancelled.toSet()
       for (one in turn.set) pending[one.id] = one.at
       held = turn.kept
@@ -76,13 +76,13 @@ class AlarmListTest {
 
   @Test
   fun anAlarmWhoseMomentSlippedIntoThePastRingsOnceAndItsSnoozeGoesWithTheTodo() {
-    val phone = Phone(listOf(alarm("at-nine-in-zurich", 500)))
-    val late = alarm("at-nine-in-tokyo", 50)
-    phone.plan(emptyList(), setOf(late.id), now = 100, late = listOf(late))
-    phone.plan(emptyList(), setOf(late.id), now = 110)
+    val phone = Phone(listOf(alarm("at-nine-in-zurich", 500, "nine")))
+    val late = alarm("at-nine-in-tokyo", 50, "nine")
+    phone.plan(emptyList(), setOf("nine"), now = 100, late = listOf(late))
+    phone.plan(emptyList(), setOf("nine"), now = 110)
     phone.boot(now = 120)
     phone.snooze(late.id, now = 130)
-    phone.plan(emptyList(), setOf(late.id), now = 140)
+    phone.plan(emptyList(), setOf("nine"), now = 140)
     assertEquals(setOf(late.id), phone.pending.keys)
     phone.plan(emptyList(), emptySet(), now = 150)
     phone.ring(now = Long.MAX_VALUE)
@@ -115,6 +115,18 @@ class AlarmListTest {
     phone.boot(now = AlarmList.snoozed(80))
     phone.ring(now = Long.MAX_VALUE)
     assertEquals(listOf("one", "one"), phone.rang)
+  }
+
+  @Test
+  fun aSnoozeRingsAtItsOwnMomentWhereverThePhoneMoves() {
+    val phone = Phone(listOf(alarm("at-nine-in-zurich", 50, "nine")))
+    phone.ring(now = 50)
+    phone.snooze("at-nine-in-zurich", now = 60)
+    phone.plan(emptyList(), setOf("nine"), now = 70)
+    val west = alarm("at-nine-in-new-york", AlarmList.snoozed(1_000), "nine")
+    phone.plan(listOf(west), setOf("nine"), now = 80)
+    assertEquals(AlarmList.snoozed(60), phone.pending["at-nine-in-zurich"])
+    assertEquals(west.at, phone.pending[west.id])
   }
 
   @Test

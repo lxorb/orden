@@ -48,9 +48,9 @@ object Reminders {
       }
     val plan = alarmsOf(read.optJSONArray("reminders") ?: JSONArray())
     val late = alarmsOf(read.optJSONArray("late") ?: JSONArray())
-    val due = read.optJSONArray("due") ?: JSONArray()
-    val ids = (0 until due.length()).map { due.optString(it) }.toSet()
-    val turn = AlarmList.turn(held(activity), plan, late, ids, System.currentTimeMillis())
+    val asked = read.optJSONArray("asked") ?: JSONArray()
+    val keys = (0 until asked.length()).map { asked.optString(it) }.toSet()
+    val turn = AlarmList.turn(held(activity), plan, late, keys, System.currentTimeMillis())
 
     val manager = activity.getSystemService(AlarmManager::class.java) ?: return
     for (id in turn.cancelled) manager.cancel(ringing(activity, id, null))
@@ -274,6 +274,7 @@ object Reminders {
       out.add(
         Alarm(
           id = id,
+          key = one.optString("key"),
           at = one.optLong("at"),
           title = one.optString("title"),
           body = one.optString("body"),
@@ -293,6 +294,7 @@ object Reminders {
       out.put(
         JSONObject()
           .put("id", one.id)
+          .put("key", one.key)
           .put("at", one.at)
           .put("title", one.title)
           .put("body", one.body)
