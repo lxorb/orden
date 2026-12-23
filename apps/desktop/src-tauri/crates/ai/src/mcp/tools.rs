@@ -28,10 +28,10 @@ impl Tool {
         said
     }
 }
-pub const TABLE: &str = include_str!("tools.json");
+pub const TABLE: &str = include_str!("../../../../../src/lib/agent-protocol/src/tools.json");
 pub fn table() -> &'static [Tool] {
-    static TABLE_READ: OnceLock<Vec<Tool>> = OnceLock::new();
-    TABLE_READ.get_or_init(|| serde_json::from_str(TABLE).unwrap_or_default())
+    static READ: OnceLock<Vec<Tool>> = OnceLock::new();
+    READ.get_or_init(|| serde_json::from_str(TABLE).unwrap_or_default())
 }
 pub fn find(name: &str) -> Option<&'static Tool> {
     table().iter().find(|tool| tool.name == name)
@@ -157,8 +157,7 @@ mod tests {
     }
     #[test]
     fn the_table_reads_whole_with_one_row_a_name() {
-        let raw: Vec<Value> =
-            serde_json::from_str(include_str!("tools.json")).expect("tools.json is JSON");
+        let raw: Vec<Value> = serde_json::from_str(TABLE).expect("tools.json is JSON");
         assert_eq!(table().len(), raw.len(), "a row did not read");
         assert_eq!(names().len(), table().len(), "a name is in the table twice");
         for tool in table() {

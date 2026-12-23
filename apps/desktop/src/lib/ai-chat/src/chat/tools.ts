@@ -84,7 +84,7 @@ export const crateTools: Tools = {
   async call(provider, mode, name, args, thread) {
     try {
       if (name === 'run_agent' || name === 'agent_result') {
-        const checked = await agentArguments(name, record(args))
+        const checked = agentArguments(name, record(args))
         if ('refused' in checked) return { text: checked.refused, images: [], error: true }
         const { answerText, helperHere } = await import('../helpers/run')
         const answered = await helperHere(name, checked.args, { thread: thread?.id ?? null, mode, ...reachOf(thread) })

@@ -10,7 +10,7 @@ function ran(verb: Verb): AgentVerb {
     keepingView(name, async () => {
       try {
         const aliased = aliasedArgs(name, sent)
-        const checked = caller.agent ? await agentArguments(name, aliased) : { args: aliased }
+        const checked = caller.agent ? agentArguments(name, aliased) : { args: aliased }
         if ('refused' in checked) throw new Refused(checked.code, checked.refused)
         const { args } = checked
         return await verb(deadline ? { verb: name, args, caller, deadline } : { verb: name, args, caller })

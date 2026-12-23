@@ -179,7 +179,6 @@ macro_rules! desktop_commands {
             orden_mcp_client::commands::mcp_servers,
             orden_mcp_client::commands::mcp_tool_permission,
             orden_ai::ai_agent::ai_agent_tools,
-            orden_ai::ai_agent::ai_tool_table,
             orden_ai::ai_agent::ai_agent_call,
             orden_ai::ai_agent::ai_agent_context,
             orden_ai::ai_cli::ai_cli_status,

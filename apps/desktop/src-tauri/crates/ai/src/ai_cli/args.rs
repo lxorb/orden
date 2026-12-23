@@ -109,7 +109,7 @@ struct Row {
     annotations: Value,
 }
 fn table() -> Vec<Row> {
-    serde_json::from_str(include_str!("../mcp/tools.json")).unwrap_or_default()
+    serde_json::from_str(crate::mcp::tools::TABLE).unwrap_or_default()
 }
 pub fn kept_out(without: &[String], only: Option<&[String]>) -> Vec<String> {
     let mut out = without.to_vec();

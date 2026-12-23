@@ -14,7 +14,6 @@ import { answerThreadSpaces, callerOf, type Caller, READER } from '../src/lib/au
 import { AGENT_WINDOW_VERBS } from '../src/lib/agent-protocol/src/api'
 import { type FileOp, FileOps, keeping, type Kind } from '../src/lib/file-ops/src/api'
 import { freshAnswer, memoryStorage } from './disk'
-import { TOOL_TABLE } from './tool-table'
 
 vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
@@ -284,9 +283,7 @@ function crate(command: string, args: Record<string, unknown> = {}): Promise<unk
 }
 vi.mock('../src/lib/platform/src/tauri', async (original) => ({
   ...(await original<typeof import('../src/lib/platform/src/tauri')>()),
-  invoke: withLook((command: string, args?: Record<string, unknown>) =>
-    command === 'ai_tool_table' ? Promise.resolve(TOOL_TABLE) : crate(command, args),
-  ),
+  invoke: withLook(crate),
 }))
 vi.mock('../src/lib/crate/src/native', async (original) => ({
   ...(await original<typeof import('../src/lib/crate/src/native')>()),

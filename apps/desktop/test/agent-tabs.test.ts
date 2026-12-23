@@ -2,7 +2,6 @@ import { type AgentHeard, providePort, runAgentVerb, settingsWindow, webPages } 
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from './disk'
 import { callerOf, type Caller } from '../src/lib/automation/src/api'
-import { TOOL_TABLE } from './tool-table'
 
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const work = { id: 'work', name: 'Work', root: '/s/Work' }
@@ -123,7 +122,6 @@ const others = new Set(['/s/Work/Report.pages.pdf', '/s/Work/Plan.md'])
 vi.mock('../src/lib/platform/src/tauri', async (original) => ({
   ...(await original<typeof import('../src/lib/platform/src/tauri')>()),
   invoke: (command: string, args: Record<string, unknown> = {}) => {
-    if (command === 'ai_tool_table') return Promise.resolve(TOOL_TABLE)
     asked.push({ command, args })
     if (command === 'path_exists') return Promise.resolve(others.has(String(args.path)))
     if (command === 'held_at') {

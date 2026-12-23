@@ -18,7 +18,7 @@ interface Tool {
   inputSchema: { properties?: Record<string, unknown> }
 }
 const TOOLS = new Map(
-  (JSON.parse(readFileSync(join(SOURCE, '../src-tauri/crates/ai/src/mcp/tools.json'), 'utf8')) as Tool[]).map((one) => [
+  (JSON.parse(readFileSync(join(SOURCE, 'lib/agent-protocol/src/tools.json'), 'utf8')) as Tool[]).map((one) => [
     one.name,
     Object.keys(one.inputSchema.properties ?? {}),
   ]),

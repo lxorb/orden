@@ -23,7 +23,7 @@ describe('the former names of notebooks and web pages', () => {
     const paths = shown()
     expect(paths.length).toBeGreaterThan(1000)
     expect(paths).toContain('apps/desktop/src/lib/new-here/src/kind-words.ts')
-    expect(paths).toContain('apps/desktop/src-tauri/crates/ai/src/mcp/tools.json')
+    expect(paths).toContain('apps/desktop/src/lib/agent-protocol/src/tools.json')
     expect(paths).toContain('README.md')
   })
   test('are never written again in what the app, the server, the site or the agents show', () => {

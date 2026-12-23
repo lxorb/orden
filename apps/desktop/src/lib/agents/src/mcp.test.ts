@@ -30,7 +30,7 @@ describe('the line that adds Orden to a client', () => {
 })
 describe("the MCP server's tools", () => {
   const table = JSON.parse(
-    readFileSync(fileURLToPath(new URL('../../../../src-tauri/crates/ai/src/mcp/tools.json', import.meta.url)), 'utf8'),
+    readFileSync(fileURLToPath(new URL('../../agent-protocol/src/tools.json', import.meta.url)), 'utf8'),
   ) as { name: string }[]
   it('are every verb an agent may call, and nothing else', () => {
     const own = new Set(['agent_pair', 'agent_bye'])

@@ -5,13 +5,13 @@ import { ACTIVE_FOR, AGENT_WINDOW_VERBS, BROWSER_VERBS, CAPTURE_AS, CRATE_ASKS }
 
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
-  test('reaches no other file of the app, only the contracts and the platform, for the table of tools', () => {
+  test('reaches no other file of the app, only the contracts', () => {
     const reached = readdirSync(SRC)
       .filter((name) => name.endsWith('.ts') && !name.includes('.test.'))
       .flatMap((name) =>
         [...readFileSync(join(SRC, name), 'utf8').matchAll(/from '([^']*)'/g)].map((found) => found[1]),
       )
-    expect([...new Set(reached)].sort()).toEqual(['../../platform/src/api', './tools', './verbs', '@orden/contracts'])
+    expect([...new Set(reached)].sort()).toEqual(['./tools', './tools.json', './verbs', '@orden/contracts'])
   })
 })
 describe('what an agent may do', () => {

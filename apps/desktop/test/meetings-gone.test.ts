@@ -57,7 +57,7 @@ describe('no surface offers to make one', () => {
     expect(offering).toEqual([])
   })
   test('no agent tool offers the kind', () => {
-    const tools = read(join(ROOT, 'apps/desktop/src-tauri/crates/ai/src/mcp/tools.json'))
+    const tools = read(join(ROOT, 'apps/desktop/src/lib/agent-protocol/src/tools.json'))
     expect(tools.toLowerCase()).not.toContain('meeting')
   })
   test('the account offers no meeting summary', () => {

@@ -3,6 +3,7 @@ const isSaid = (value: unknown): value is Said => typeof value === 'object' && v
 export interface AgentArgument {
   readonly type?: string | readonly string[]
   readonly items?: { readonly type?: string }
+  readonly description?: string
 }
 export interface AgentTool {
   readonly name: string

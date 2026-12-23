@@ -420,14 +420,6 @@ fn outside_call(
     Ok((rendered, answer))
 }
 #[tauri::command]
-pub fn ai_tool_table(webview: tauri::Webview) -> Result<Value, String> {
-    orden_base::labels::from_the_app(&webview)?;
-    tool_table()
-}
-fn tool_table() -> Result<Value, String> {
-    serde_json::from_str(crate::mcp::tools::TABLE).map_err(|error| error.to_string())
-}
-#[tauri::command]
 pub async fn ai_agent_tools(
     webview: tauri::Webview,
     app: AppHandle,
@@ -532,20 +524,6 @@ pub async fn ai_agent_context(
 mod tests {
     use super::*;
     use std::cell::RefCell;
-
-    #[test]
-    fn the_tool_table_answered_is_the_one_the_tools_are_read_from() {
-        let answered = super::tool_table().expect("the table");
-        let names: Vec<&str> = answered
-            .as_array()
-            .expect("a list")
-            .iter()
-            .filter_map(|one| one["name"].as_str())
-            .collect();
-        let read: Vec<&str> =
-            crate::mcp::tools::table().iter().map(|one| one.name.as_str()).collect();
-        assert_eq!(names, read);
-    }
 
     const ASKED: [Category; 14] = [
         Category::Paying,

@@ -15,7 +15,7 @@ interface Tool {
   name: string
   inputSchema: Schema
 }
-const LOCAL = fileURLToPath(new URL('../../../apps/desktop/src-tauri/crates/ai/src/mcp/tools.json', import.meta.url))
+const LOCAL = fileURLToPath(new URL('../../../apps/desktop/src/lib/agent-protocol/src/tools.json', import.meta.url))
 const local = JSON.parse(readFileSync(LOCAL, 'utf8')) as Tool[]
 describe('the local server beside the connector', () => {
   test.each(TOOLS.map((tool) => [tool.name, tool as Tool] as const))(
