@@ -6,7 +6,6 @@ const UNSEEN: Room = { ...NOTHING, pane: { x: 0, y: 0, width: 1280, height: 800 
 export async function lend(tabId: string, as: WebLent): Promise<void> {
   const page = pages.of(tabId)
   page.url ??= as.url
-  page.space ??= as.space
   page.path = as.path
   if (!page.live) page.own = as.own
   page.lent = true

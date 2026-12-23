@@ -14,21 +14,8 @@ export interface Held {
 function resting(id: string, page: Page): Resting {
   const site = siteOf(page.url)
   const allowed = (ask: 'camera' | 'microphone' | 'notifications') => grants.said(site, ask, page.inPrivate) === 'allow'
-  return {
-    id,
-    live: page.live,
-    onScreen: page.onScreen,
-    frozen: page.frozen,
-    looked: page.looked,
-    loading: page.loading,
-    playing: page.playing,
-    heard: page.heard,
-    acting: id in agentMarks.on || page.lent,
-    calling: allowed('camera') || allowed('microphone'),
-    notifying: allowed('notifications'),
-    edited: page.edited,
-    inPrivate: page.inPrivate,
-  }
+  const acting = id in agentMarks.on || page.lent
+  return { id, page, busy: acting || allowed('camera') || allowed('microphone') || allowed('notifications') }
 }
 function park(pages: Held, tabId: string): void {
   void pages.park(tabId, (page) => mayPark(resting(tabId, page), Date.now()))

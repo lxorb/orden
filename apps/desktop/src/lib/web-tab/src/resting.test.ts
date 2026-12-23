@@ -4,23 +4,21 @@ import { FROZEN_AFTER, isSaver, overCap, rest, type Resting, SAVING } from './re
 const NOW = 1_000_000_000
 const MINUTES = 60_000
 const HOURS = 60 * MINUTES
-function page(id: string, minutes: number, more: Partial<Resting> = {}): Resting {
-  return {
-    id,
+function page(
+  id: string,
+  minutes: number,
+  { busy = false, ...more }: Partial<Resting['page'] & Resting> = {},
+): Resting {
+  const quiet = {
     live: true,
     onScreen: false,
     frozen: false,
-    looked: NOW - minutes * MINUTES,
     loading: false,
     playing: false,
     heard: 0,
-    acting: false,
-    calling: false,
-    notifying: false,
-    edited: false,
     inPrivate: false,
-    ...more,
   }
+  return { id, busy, page: { ...quiet, looked: NOW - minutes * MINUTES, edited: false, ...more } }
 }
 describe('with Memory saver off, which is where it starts', () => {
   test('a page out of sight is frozen at five minutes and asked about again then', () => {
@@ -48,9 +46,7 @@ describe('what is never frozen', () => {
     ['playing', { playing: true }],
     ['heard two minutes ago', { heard: NOW - 2 * MINUTES }],
     ['loading', { loading: true }],
-    ['in a call', { calling: true }],
-    ['waiting to notify', { notifying: true }],
-    ['acted in by an agent', { acting: true }],
+    ['acted in by an agent, in a call or waiting to notify', { busy: true }],
   ])('a page %s, asked about again a freeze later', (_, more) => {
     expect(rest(page('a', 60, more), 'off', NOW)).toEqual({ act: null, again: FROZEN_AFTER })
   })
@@ -88,9 +84,7 @@ describe('with Memory saver on', () => {
   })
   test.each([
     ['playing', { playing: true }],
-    ['in a call', { calling: true }],
-    ['waiting to notify', { notifying: true }],
-    ['acted in by an agent', { acting: true }],
+    ['acted in by an agent, in a call or waiting to notify', { busy: true }],
     ['typed into', { edited: true }],
     ['that does not say whether it was typed into', { edited: null }],
     ['private', { inPrivate: true }],
