@@ -279,20 +279,9 @@ function sectionsOf(fields: readonly OneField[]): Section[] {
   const names = [...new Set(fields.map((one) => one.section))]
   return names.map((name) => sectionOf(name, extraOf(fields.filter((one) => one.section === name))))
 }
-function identityContent(shared: { title: string; note: string }, fields: readonly OneField[]): Content {
-  const values: IdentityValues = {}
-  const rest: OneField[] = []
-  for (const field of fields) {
-    const key = IDENTITY[field.id]
-    if (field.address) Object.assign(values, { ...field.address, ...values })
-    else if (key !== undefined && values[key] === undefined) values[key] = field.value
-    else rest.push(field)
-  }
-  return identityOf({
-    ...shared,
-    values,
-    extra: rest.map((one) => ({ name: one.title || one.id, value: one.value, kind: one.kind })),
-  })
+function placesOf(field: OneField): IdentityValues {
+  const key = IDENTITY[field.id]
+  return field.address ?? (key ? { [key]: field.value } : {})
 }
 function contentOf(item: OneItem): Content {
   const shared = { title: item.title, note: item.note }
@@ -324,7 +313,10 @@ function contentOf(item: OneItem): Content {
         fields: extraOf(fields.filter((one) => one.id !== 'type')),
       })
     case 'identity':
-      return identityContent(shared, fields)
+      return identityOf({
+        ...shared,
+        extra: fields.map((one) => ({ ...one, name: one.title || one.id, places: placesOf(one) })),
+      })
     case 'wifi':
       return wifiOf({
         ...shared,

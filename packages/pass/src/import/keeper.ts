@@ -3,6 +3,8 @@ import type { FieldKind, IdentityKey } from '../types'
 import {
   Collector,
   type Extra,
+  type IdentityEntry,
+  type IdentityValues,
   cardOf,
   dateOf,
   dayOf,
@@ -17,6 +19,7 @@ import {
   recordOf,
   sshOf,
   stringOf,
+  valuesOf,
   wifiOf,
 } from './build'
 import { csvRows } from './csv'
@@ -31,6 +34,7 @@ const IDENTITY_TYPES = new Set(
   `address contact passport driverLicense ssnCard birthCertificate
   healthInsurance membership`.split(/\s+/),
 )
+const ACCOUNT_NUMBERS: Record<string, IdentityKey> = { passport: 'passport', driverLicense: 'license', ssnCard: 'ssn' }
 const HIDDEN_TYPES = new Set(['secret', 'pinCode', 'password', 'accountNumber', 'licenseNumber'])
 const DATE_TYPES = new Set(['date', 'birthDate', 'expirationDate'])
 function keeperFolderOf(path: string): string {
@@ -71,57 +75,36 @@ function extraOf(custom: Custom): Extra {
         : fieldKindOf(custom.type)
   return { name: labelOf(custom), value: textOfValue(custom.type, custom.value), kind }
 }
-function identityValues(
-  customs: readonly Custom[],
-  type: string,
-): {
-  values: Partial<Record<IdentityKey, string>>
-  rest: Custom[]
-} {
-  const values: Partial<Record<IdentityKey, string>> = {}
-  const rest: Custom[] = []
-  const set = (key: IdentityKey, value: string): void => {
-    if (value !== '' && values[key] === undefined) values[key] = value
-  }
-  for (const custom of customs) {
-    const one = recordOf(custom.value)
-    switch (custom.type) {
-      case 'name':
-        set('firstName', stringOf(one.first))
-        set('middleName', stringOf(one.middle))
-        set('lastName', stringOf(one.last))
-        break
-      case 'address':
-        set('street', [stringOf(one.street1), stringOf(one.street2)].filter(Boolean).join(', '))
-        set('city', stringOf(one.city))
-        set('state', stringOf(one.state))
-        set('zip', stringOf(one.zip))
-        set('country', stringOf(one.country))
-        break
-      case 'phone':
-        set('phone', stringOf(one.number) || stringOf(custom.value))
-        break
-      case 'email':
-        set('email', textOfValue('email', custom.value))
-        break
-      case 'birthDate':
-        set('birthdate', textOfValue('birthDate', custom.value))
-        break
-      case 'accountNumber':
-        if (type === 'passport') set('passport', stringOf(custom.value))
-        else if (type === 'driverLicense') set('license', stringOf(custom.value))
-        else if (type === 'ssnCard') set('ssn', stringOf(custom.value))
-        else rest.push(custom)
-        break
-      default:
-        if (custom.type === 'text' && custom.label.toLowerCase() === 'company') {
-          set('company', stringOf(custom.value))
-        } else {
-          rest.push(custom)
-        }
+function placesOf(custom: Custom, type: string): IdentityValues {
+  const one = recordOf(custom.value)
+  const text = textOfValue(custom.type, custom.value)
+  switch (custom.type) {
+    case 'name':
+      return valuesOf(one, { first: 'firstName', middle: 'middleName', last: 'lastName' })
+    case 'address':
+      return {
+        ...valuesOf(one, { city: 'city', state: 'state', zip: 'zip', country: 'country' }),
+        street: [one.street1, one.street2].map(stringOf).filter(Boolean).join(', '),
+      }
+    case 'phone':
+      return { phone: [one.number, one.ext].map(stringOf).filter(Boolean).join(' ') || text }
+    case 'email':
+      return { email: text }
+    case 'birthDate':
+      return { birthdate: text }
+    case 'accountNumber': {
+      const place = ACCOUNT_NUMBERS[type]
+      return place ? { [place]: text } : {}
     }
+    default:
+      return custom.type === 'text' && custom.label.toLowerCase() === 'company' ? { company: text } : {}
   }
-  return { values, rest }
+}
+function identityEntries(custom: Custom, type: string): IdentityEntry[] {
+  const values: unknown[] = Array.isArray(custom.value) ? custom.value : [custom.value]
+  return values
+    .map((value) => ({ ...custom, value }))
+    .map((one) => ({ ...extraOf(one), places: placesOf(one, type) }))
 }
 function recordInto(into: Collector, raw: unknown, sharedFolders: Map<string, string>): void {
   const record = recordOf(raw)
@@ -166,8 +149,7 @@ function recordInto(into: Collector, raw: unknown, sharedFolders: Map<string, st
     return
   }
   if (IDENTITY_TYPES.has(type)) {
-    const { values, rest } = identityValues(customs, type)
-    add(identityOf({ title, note, values, extra: rest.map(extraOf) }))
+    add(identityOf({ title, note, extra: customs.flatMap((one) => identityEntries(one, type)) }))
     return
   }
   if (type === 'sshKeys') {
