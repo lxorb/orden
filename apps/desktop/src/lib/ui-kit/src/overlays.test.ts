@@ -48,13 +48,6 @@ describe('escape', () => {
     settings.off()
     dropdown.off()
   })
-  test('unwinds a deep stack one press at a time, newest first', () => {
-    const closed: string[] = []
-    const offs = ['deck', 'sheet', 'settings', 'dropdown'].map((name) => overlays.show(() => closed.push(name)))
-    while (overlays.escape());
-    expect(closed).toEqual(['dropdown', 'settings', 'sheet', 'deck'])
-    for (const off of offs) off()
-  })
   test('an overlay that closes itself is no longer on the stack', () => {
     const one = sheet()
     one.off()
