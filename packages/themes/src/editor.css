@@ -78,6 +78,13 @@
   font-size: 1.22em;
   padding: 0.82em 0 0.25em;
 }
+.orden-on-card .cm-line:is(.orden-h1, .orden-h2, .orden-h3) {
+  padding: 0;
+  font-family: inherit;
+  font-size: 1.15em;
+  line-height: 1.3;
+  letter-spacing: normal;
+}
 .cm-line.orden-h4 {
   color: var(--heading-4);
   font-size: 1.06em;

@@ -6,8 +6,11 @@ export {
   connected,
   copied,
   grouped,
+  grownWithWords,
+  growsWithWords,
   idSet,
   locking,
+  loneText,
   movedBy,
   pasted,
   pickedBox,
@@ -21,6 +24,7 @@ export {
   rubbedOut,
   rubbedStroke,
   sized,
+  type TextNode,
   type WordsChange,
   wordsChanged,
   wordsLook,
@@ -35,6 +39,7 @@ export {
   withShape,
   withStroke,
   withText,
+  withWidth,
 } from './edits'
 export { type Faces, pdfFaces } from './faces'
 export { inkOnPaper, isPaper, liveOnPaper, onPaper, paperInk, paperPalette } from './ground'

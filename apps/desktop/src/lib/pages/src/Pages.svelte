@@ -43,7 +43,6 @@
     matches,
     middleDrag,
     pens,
-    putWords,
     RightPan,
     Rubbing,
     rubReach,
@@ -51,10 +50,11 @@
     shownWidth,
     takesOver,
     tapped,
+    textHeight,
     type Tool,
     toolPressed,
     tools,
-    wordsAt,
+    writeText,
   } from '../../canvas/src/api'
   import PagesPage from './PagesPage.svelte'
   import PagesTemplate from './PagesTemplate.svelte'
@@ -103,7 +103,6 @@
     Stylus,
     tidied,
     withStroke,
-    withText,
   } from '../../plane/src/api'
   import { freshId, type InkPoint, type InkStroke, type Pattern, type Spacing } from '@orden/markdown/canvas'
   import { copyText, tick } from '../../ui-controls/src/api'
@@ -430,6 +429,12 @@
   })
   $effect(() => () => papers.release())
   $effect(() => {
+    const element = host
+    if (!element) return
+    store.heightOf = (node) => textHeight(element, node, { path: tab.note.path, trusted })
+    return () => (store.heightOf = null)
+  })
+  $effect(() => {
     if (focused && store.editing === null) host?.focus({ preventScroll: true })
   })
   $effect(() => () => {
@@ -697,7 +702,7 @@
     }
     if (tool === 'words') {
       event.preventDefault()
-      putWords(store, wordsAt(point))
+      writeText(store, point, { x: event.clientX, y: event.clientY })
       return
     }
     if (tool === 'draw') {
@@ -1404,7 +1409,7 @@
         offset={store.isPicked(node.id) ? dragging : { x: 0, y: 0 }}
         scale={camera.scale}
         {seen}
-        ontext={(text: string) => store.edit((canvas) => withText(canvas, node.id, text))}
+        ontext={(text: string) => store.write(node.id, text)}
         onleave={() => (store.editing = null)}
       />
     {/each}

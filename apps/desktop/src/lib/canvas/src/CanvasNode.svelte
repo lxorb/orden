@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { holdEdits, portOf } from '@orden/contracts'
+  import { portOf } from '@orden/contracts'
   import { onDestroy } from 'svelte'
   import {
     createEditor,
@@ -14,6 +14,7 @@
   import type { CanvasNode } from '@orden/markdown/canvas'
   import {
     cardHtml,
+    growsWithWords,
     fileShown,
     fileSource,
     fileUrl,
@@ -140,23 +141,14 @@
     }
   })
   let editor: EditorView | undefined
-  let typed = ''
-  let handed: string | null = null
-  function hand() {
-    if (typed === handed) return
-    handed = typed
-    ontext?.(typed)
-  }
   function edit(host: HTMLElement) {
     if (node.type !== 'text' && node.type !== 'shape') return
-    typed = words ?? ''
-    handed = null
+    const doc = words ?? ''
     const view = createEditor({
       parent: host,
-      doc: typed,
-      onChange: (doc: Text) => {
-        typed = doc.toString()
-      },
+      doc,
+      onCard: true,
+      onChange: (now: Text) => ontext?.(now.toString()),
       notes: links.index(canvasPath, canvasPath === null && !trusted && (vault ? 'vault' : true)),
       writeLink: pickedLink,
       trustedMarkup: trusted,
@@ -164,7 +156,7 @@
       ...(onfollow ? { openNote: (jump: NoteJump, press?: LinkPress) => onfollow(jump, press, canvasPath) } : {}),
       openLink: followHref,
       shortcuts: shortcuts.forEditor,
-      selection: { anchor: typed.length },
+      selection: { anchor: doc.length },
       onSelection: (one: EditorView) => views.moved(one),
     })
     editor = view
@@ -194,11 +186,8 @@
     if (clicked !== null) view.dispatch({ selection: { anchor: clicked } })
     view.focus()
     views.hold(view)
-    const release = holdEdits(hand)
     return {
       destroy: () => {
-        release()
-        hand()
         host.removeEventListener('contextmenu', menu)
         host.removeEventListener('pointerdown', pressed)
         host.removeEventListener('focusin', focused)
@@ -301,6 +290,7 @@
   class:group={node.type === 'group'}
   class:shape={node.type === 'shape'}
   class:bare={node.type === 'text' && node.bare}
+  class:grows={growsWithWords(node)}
   class:editing
   class:coloured={colour !== null}
   data-id={node.id}
@@ -308,7 +298,8 @@
   style:left="{node.x}px"
   style:top="{node.y}px"
   style:width="{node.width}px"
-  style:height="{node.height}px"
+  style:height={editing && growsWithWords(node) ? 'auto' : `${node.height}px`}
+  style:min-height="{node.height}px"
   style:translate="{offset.x}px {offset.y}px"
   style:--card-colour={colour}
   style:--card-size={sized}
@@ -499,6 +490,31 @@
     color: var(--card-colour, var(--text));
     font-size: var(--card-size, 16px);
   }
+  .node.grows {
+    contain: layout style;
+    overflow: visible;
+  }
+  .node.grows > .page {
+    height: auto;
+    min-height: max(100%, calc(1.55em + 8px));
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+  .node.grows > .page :global(> *) {
+    content-visibility: visible;
+  }
+  .node.grows .editor,
+  .node.grows .editor :global(.cm-editor),
+  .node.grows .editor :global(.cm-scroller) {
+    height: auto;
+    overflow: visible;
+  }
+  .node.bare .card :global(:is(p, ul, ol, h1, h2, h3)) {
+    margin-block: 0;
+  }
+  .node.bare .card :global(:is(p, ul, ol) + p) {
+    margin-top: 1.55em;
+  }
   .node.bare .card,
   .node.shape .card.inside {
     text-shadow:
@@ -575,12 +591,10 @@
     line-height: 1.3;
     color: var(--text-strong);
   }
-  .card.page :global(p) {
+  .card.page :global(:is(p, ul, ol)) {
     margin: 0 0 6px;
   }
-  .card.page :global(ul),
-  .card.page :global(ol) {
-    margin: 0 0 6px;
+  .card.page :global(:is(ul, ol)) {
     padding-inline-start: 1.2em;
   }
   .card.page :global(img) {

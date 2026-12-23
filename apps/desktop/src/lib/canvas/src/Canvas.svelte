@@ -40,7 +40,7 @@
     wheelEase,
     zoomed,
   } from '../../camera/src/api'
-  import { actualSize, canvasMenu, isPdfFile, place, pull, run } from './actions'
+  import { actualSize, canvasMenu, isPdfFile, LEAST_TEXT, place, pull, run, writeText } from './actions'
   import {
     coloured,
     movedBy,
@@ -50,9 +50,8 @@
     type WordsChange,
     wordsChanged,
     wordsLook,
-    subset,
     turnedInk,
-    withText,
+    withWidth,
     Contacts,
     hovering,
     Stylus,
@@ -79,13 +78,15 @@
     GRID,
     HANDLES,
     isLineShape,
+    loneText,
     nodeAt,
     overlaps,
     type Point,
     rectBetween,
     shapePath,
   } from '../../plane/src/api'
-  import { type Canvas as Plane, type InkPoint, readCanvas, type Shape, writeCanvas } from '@orden/markdown/canvas'
+  import { type Canvas as Plane, type InkPoint, type Shape } from '@orden/markdown/canvas'
+  import { clips, copyPicked, pasteText, typing } from './clip'
   import { cursorFor, type Over } from './cursor'
   import { hand, kindOf } from './hand.svelte'
   import { aimed, fading, latticeLayers, latticeLevel, settled, stepped } from './lattice'
@@ -108,11 +109,13 @@
   import { CanvasStore } from './store.svelte'
   import { InkIndex } from './ink-grid'
   import { Rubbing } from './rub'
+  import { textHeight } from './text-height'
   import { tools } from './tools.svelte'
   import { followNote, workspace } from '../../workspace/src/api'
   import { dur, fade } from '../../platform/src/api'
+  import { SideGrips } from '../../ui-controls/src/api'
   import { rooms } from '../../collab/src/api'
-  import { trustsHtmlIn, pastesMarkup, sharedFromVault } from '../../sharing/src/api'
+  import { trustsHtmlIn, sharedFromVault } from '../../sharing/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import type { Tab } from '../../documents/src/api'
@@ -393,6 +396,7 @@
     return cards.length === store.pickedSet.size && cards.every((node) => node.type === 'file' && isPicture(node.file))
   })
   const box = $derived(pickedBox(shown, store.picked))
+  const lone = $derived(loneText(shown, store.picked))
   const inked = $derived(store.picked.length ? new Set(store.canvas.ink.map((stroke) => stroke.id)) : null)
   const describes = $derived(
     `Canvas: ${store.canvas.nodes.length} cards, ${store.canvas.edges.length} links, ${store.canvas.ink.length} drawings`,
@@ -524,6 +528,12 @@
     shared.hand(pointing, live)
   })
   $effect(() => {
+    const element = host
+    if (!element) return
+    store.heightOf = (node) => textHeight(element, node, { path: tab.path, trusted: trustsHtmlIn(tab.note) })
+    return () => (store.heightOf = null)
+  })
+  $effect(() => {
     if (focused && store.editing === null && !finding) host?.focus({ preventScroll: true })
   })
   $effect(() => {
@@ -573,6 +583,11 @@
     if (arrow) return planeAt(arrow)
     return graphPoint(camera, width, height, width / 2, height / 2)
   }
+  function inWindow(point: Point): Point {
+    const rect = host?.getBoundingClientRect()
+    const at = onScreen(point)
+    return { x: (rect?.left ?? 0) + at.x, y: (rect?.top ?? 0) + at.y }
+  }
   function screenAt(event: { clientX: number; clientY: number }): Point {
     const rect = glassNow()
     return { x: event.clientX - rect.left, y: event.clientY - rect.top }
@@ -582,7 +597,7 @@
       {
         canvas: shown,
         picked: store.picked,
-        box,
+        box: lone ? null : box,
         scale: camera.scale,
         ported,
         ports: porting,
@@ -683,9 +698,7 @@
         break
       case 'edit':
         if (!store.readOnly) {
-          const rect = host?.getBoundingClientRect()
-          const at = onScreen(effect.at)
-          run.writeAt(store, effect.id, { x: (rect?.left ?? 0) + at.x, y: (rect?.top ?? 0) + at.y })
+          run.writeAt(store, effect.id, inWindow(effect.at))
         }
         break
       case 'move':
@@ -719,7 +732,8 @@
         tools.done()
         break
       case 'place':
-        void place(store, effect.tool, effect.at, putting())
+        if (effect.tool === 'words') writeText(store, effect.at, inWindow(effect.at))
+        else void place(store, effect.tool, effect.at, putting())
         tools.done()
         break
       case 'stroke':
@@ -1097,10 +1111,6 @@
     if (lastPen || (hand.penSeen && viewport.touch)) return
     showMenu(planeAt(event), false, event.buttons)
   }
-  function typing(target: EventTarget | null): boolean {
-    if (!(target instanceof HTMLElement)) return false
-    return target.isContentEditable || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
-  }
   function onKeyDown(event: KeyboardEvent) {
     if (typing(event.target)) return
     if (event.key === ' ' && store.editing === null) {
@@ -1155,18 +1165,8 @@
     const going = event.relatedTarget
     if (!(going instanceof Node && host?.contains(going))) letGoOfSpace()
   }
-  function onCopy(event: ClipboardEvent) {
-    if (typing(event.target) || store.editing !== null || !store.picked.length) return
-    event.preventDefault()
-    event.clipboardData?.setData('text/plain', writeCanvas(subset(store.canvas, store.picked)))
-  }
-  function onCut(event: ClipboardEvent) {
-    if (typing(event.target) || store.editing !== null || !store.picked.length) return
-    onCopy(event)
-    run.remove(store)
-  }
   function onPaste(event: ClipboardEvent) {
-    if (typing(event.target) || store.editing !== null) return
+    if (!clips(store, event)) return
     const data = event.clipboardData
     const files = filesIn(data).filter(isCanvasFile)
     const words = wordsBesidePicture(data?.getData('text/html') ?? '', data?.getData('text/plain') ?? '')
@@ -1175,12 +1175,7 @@
       placeFiles(files, pasteSpot())
       return
     }
-    const text = event.clipboardData?.getData('text/plain').trim()
-    if (!text) return
-    const types = [...(event.clipboardData?.types ?? [])]
-    if (pastesMarkup(types, text)) tab.note.pasted = true
-    event.preventDefault()
-    run.paste(store, readCanvas(text), text, pasteSpot())
+    pasteText(store, event, pasteSpot())
   }
   function onDrop(event: DragEvent) {
     const point = planeAt(event)
@@ -1329,8 +1324,8 @@
   ondblclick={onDoubleClick}
   {@attach tabKeys(() => focused, onKeyDown, onKeyUp)}
   onfocusout={onFocusOut}
-  oncopy={onCopy}
-  oncut={onCut}
+  oncopy={(event) => copyPicked(store, event)}
+  oncut={(event) => copyPicked(store, event) && run.remove(store)}
   onpaste={onPaste}
   oncontextmenu={onContextMenu}
   use:middleDrag
@@ -1402,7 +1397,7 @@
           offset={STILL}
           scale={camera.scale}
           seen={watched}
-          ontext={(text: string) => store.edit((canvas) => withText(canvas, node.id, text))}
+          ontext={(text: string) => store.write(node.id, text)}
           onleave={() => (store.editing = null)}
           onfollow={followNote}
           onplaying={(on: boolean) => heard(node.id, on)}
@@ -1424,7 +1419,18 @@
         {/each}
       {/if}
 
-      {#if box}
+      {#if lone && !gesture}
+        <SideGrips
+          box={lone}
+          {unit}
+          {turn}
+          least={LEAST_TEXT}
+          onwide={(wide: { x: number; width: number }, pull: string) =>
+            store.edit((canvas) => withWidth(canvas, lone.id, wide), pull)}
+        />
+      {/if}
+
+      {#if box && !lone}
         <div
           class="frame"
           style:left="{box.x}px"

@@ -48,10 +48,12 @@ import {
   exportCanvasSvg,
   facingSide,
   GRID,
+  growsWithWords,
   grouped,
   INK_STYLES,
   locking,
   movedBy,
+  nodeAt,
   type Palette,
   pasted,
   placedAt,
@@ -64,6 +66,7 @@ import {
   strokeBox,
   strokesInLasso,
   tidied,
+  type TextNode,
   ungrouped,
   withCropped,
   withEnds,
@@ -109,6 +112,7 @@ import { drawScale, loading, PDF_TO_CSS, pdfjs } from '../../pdf/src/api'
 import { croppable, cropPicture } from '../../picture-crop/src/api'
 
 const NUDGE = 1
+export const LEAST_TEXT = GRID * 2
 export const run = {
   connect(store: CanvasStore, from: string, fromSide: Side, to: string, toSide: Side | 'auto', head = true) {
     const made = store.make((canvas) => {
@@ -214,7 +218,7 @@ export const run = {
   ends(store: CanvasStore, from: boolean, to: boolean) {
     store.edit((canvas) => withEnds(canvas, store.picked, from, to))
   },
-  paste(store: CanvasStore, incoming: Canvas, text: string, at: Point) {
+  paste(store: CanvasStore, incoming: Canvas, text: string, at: Point, bare = false) {
     if (incoming.nodes.length || incoming.ink.length) {
       const box = bounds([...incoming.nodes, ...incoming.ink.map(strokeBox)])
       const dx = box ? Math.round(at.x - box.x - box.width / 2) : 0
@@ -225,6 +229,8 @@ export const run = {
     }
     if (/^[a-z][a-z\d+.-]*:\/\/\S*$/i.test(text)) {
       putCard(store, linkCard(text, placedAt(at, DEFAULT_WIDTH, GRID * 4)))
+    } else if (bare) {
+      putCard(store, { ...wordsAt(at), id: freshId(), type: 'text', text, bare: true })
     } else {
       putText(store, text, placedAt(at, DEFAULT_WIDTH, DEFAULT_HEIGHT))
     }
@@ -458,14 +464,7 @@ export const run = {
       tools.pressed(tool, event)
       return true
     }
-    const step = event.shiftKey ? GRID : NUDGE
-    const arrow = { ...keystroke(event), shiftKey: false }
-    const nudge = NUDGES.find(([id]) => shortcuts.pressed(id, arrow))
-    if (nudge) {
-      if (!store.picked.length) return false
-      run.nudge(store, nudge[1] * step, nudge[2] * step)
-      return true
-    }
+    if (nudged(store, event)) return true
     if (shortcuts.pressed('canvas.delete', event) || shortcuts.pressed('canvas.delete.alt', event)) {
       if (!store.picked.length) return false
       run.remove(store)
@@ -477,6 +476,13 @@ export const run = {
     }
     return false
   },
+}
+export function nudged(store: CanvasStore, event: KeyboardEvent): boolean {
+  const step = event.shiftKey ? GRID : NUDGE
+  const arrow = { ...keystroke(event), shiftKey: false }
+  const nudge = store.picked.length ? NUDGES.find(([id]) => shortcuts.pressed(id, arrow)) : undefined
+  if (nudge) run.nudge(store, nudge[1] * step, nudge[2] * step)
+  return nudge !== undefined
 }
 export const toolPressed = (event: KeyboardEvent): Tool | null =>
   TOOL_KEYS.find(([id]) => shortcuts.pressed(id, event))?.[1] ?? null
@@ -607,16 +613,26 @@ function putCard(store: CanvasStore, card: CanvasNode) {
 }
 function putText(store: CanvasStore, text: string, box: Box, writing = false) {
   if (store.readOnly) return
-  const id = freshId()
-  putCard(store, { ...box, id, type: 'text', text })
-  if (writing) store.editing = id
+  if (writing) begin(store, { ...box, id: freshId(), type: 'text', text })
+  else putCard(store, { ...box, id: freshId(), type: 'text', text })
+}
+function begin(store: CanvasStore, node: TextNode) {
+  store.place(node)
+  keepTheCaret()
 }
 export function putWords(store: CanvasStore, box: Box) {
   if (store.readOnly) return
-  const id = freshId()
-  putCard(store, { ...box, id, type: 'text', text: '', bare: true })
-  store.editing = id
+  const width = Math.max(LEAST_TEXT, box.width)
+  begin(store, { ...box, width, id: freshId(), type: 'text', text: '', bare: true })
   tools.choose('select')
+}
+export function writeText(store: CanvasStore, at: Point, screen: Point) {
+  const texts = store.canvas.nodes.filter((node) => growsWithWords(node) && !node.locked)
+  const under = nodeAt(texts, at, 0)
+  if (under && !store.readOnly) {
+    run.writeAt(store, under.id, screen)
+    tools.choose('select')
+  } else putWords(store, wordsAt(at))
 }
 type Spot = Point | Box | ((width: number, height: number) => Box)
 function spotted(where: Spot, width: number, height: number): Box {
@@ -694,9 +710,9 @@ function storedFile(store: CanvasStore, notePath: string | null, stored: string)
 }
 export async function place(store: CanvasStore, tool: PutTool, at: Point, putting: Putting) {
   const size = ownSize(tool)
-  await putDown(store, tool, tool === 'words' ? wordsAt(at) : placedAt(at, size.width, size.height), putting)
+  await putDown(store, tool, placedAt(at, size.width, size.height), putting)
 }
-export function wordsAt(at: Point): Box {
+function wordsAt(at: Point): Box {
   const { width, height } = ownSize('words')
   return { x: Math.round(at.x), y: Math.round(at.y - height / 2), width, height }
 }

@@ -300,6 +300,29 @@ export function withText(canvas: Canvas, id: string, text: string): Canvas {
   if (node.type !== 'text' || node.text === text) return canvas
   return replacing(canvas, [{ ...node, text }])
 }
+export type TextNode = CanvasNode & { type: 'text' }
+export const growsWithWords = (node: CanvasNode): node is TextNode =>
+  node.type === 'text' && node.bare === true && !node.fit
+export function grownWithWords(before: Canvas, after: Canvas, heightOf: (node: TextNode) => number): Canvas {
+  if (after.nodes === before.nodes) return after
+  const held = new Map(before.nodes.map((node) => [node.id, node]))
+  return restyled(after, (node) => {
+    if (!growsWithWords(node)) return node
+    const was = held.get(node.id)
+    if (was?.type === 'text' && WORDS_FILL.every((key) => was[key] === node[key])) return node
+    const height = heightOf(node)
+    return height && height !== node.height ? { ...node, height } : node
+  })
+}
+const WORDS_FILL = ['text', 'width', 'height', 'size', 'bare'] as const
+export function loneText(canvas: Canvas, picked: readonly string[]): TextNode | null {
+  const node = picked.length === 1 && picked[0] ? nodeById(canvas, picked[0]) : undefined
+  return node && growsWithWords(node) ? node : null
+}
+export const withWidth = (canvas: Canvas, id: string, wide: { x: number; width: number }): Canvas =>
+  restyled(canvas, (node) =>
+    node.id === id && (node.x !== wide.x || node.width !== wide.width) ? { ...node, ...wide } : node,
+  )
 export function withCropped(
   canvas: Canvas,
   { id, file: was }: { id: string; file: string },

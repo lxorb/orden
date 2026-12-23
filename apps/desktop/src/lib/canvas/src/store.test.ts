@@ -27,7 +27,7 @@ const { NoteDoc, Tab } = await import('../../documents/src/api')
 const { CanvasStore } = await import('./store.svelte')
 const { blankCanvas, readCanvas, writeCanvas } = await import('@orden/markdown/canvas')
 const { canvasMenu, run } = await import('./actions')
-const { locking } = await import('../../plane/src/api')
+const { locking, withWidth, wordsChanged } = await import('../../plane/src/api')
 const { pens } = await import('./pens.svelte')
 type Canvas = import('@orden/markdown/canvas').Canvas
 type CanvasNode = import('@orden/markdown/canvas').CanvasNode
@@ -845,19 +845,49 @@ test('what is picked, asked by id answers what the list says, through every way 
   expect(answers()).toEqual([])
   expect([...store.pickedSet]).toEqual([])
 })
-test('leaving the card being written in asks it for its words first', async () => {
-  const { holdEdits } = await import('@orden/contracts')
-  const { store } = opened(writeCanvas({ ...readCanvas(blankCanvas()), nodes: [card('a')] }))
-  const handed: string[] = []
-  const release = holdEdits(() => handed.push('handed'))
-  try {
-    store.editing = 'a'
-    expect(handed).toEqual([])
+describe('a text written on a plane', () => {
+  const text = (id: string, words = '') =>
+    ({ id, type: 'text', x: 0, y: 0, width: 250, height: 60, text: words, bare: true }) as const
+  test.each([
+    ['is one step to undo from the first press to the last key', ['one', 'one two'], ['one two'], []],
+    ['leaves nothing behind when it was never written, not even a step', [], [], null],
+    ['leaves nothing behind when its words were taken out again', ['one', ''], [], null],
+  ] as const)('%s', (_what, keys, left, undone) => {
+    const { store } = opened(writeCanvas({ ...readCanvas(blankCanvas()), nodes: [card('a')] }))
+    const words = () => store.canvas.nodes.slice(1).map((node) => (node.type === 'text' ? node.text : ''))
+    store.place(text('t'))
+    for (const now of keys) store.write('t', now)
     store.editing = null
-    expect(handed).toEqual(['handed'])
-  } finally {
-    release()
-  }
+    expect(words()).toEqual(left)
+    expect(store.canUndo).toBe(undone !== null)
+    store.undo()
+    expect(words()).toEqual([])
+    expect(store.canvas.nodes).toHaveLength(1)
+  })
+  test('is gone when a later visit empties it, and one undo brings its words back', () => {
+    const { store } = opened(writeCanvas({ ...readCanvas(blankCanvas()), nodes: [text('t', 'kept')] }))
+    store.editing = 't'
+    store.write('t', '')
+    store.editing = null
+    expect(store.canvas.nodes).toEqual([])
+    store.undo()
+    expect(store.canvas.nodes).toMatchObject([{ id: 't', text: 'kept' }])
+  })
+  test('is as tall as its words after every change of them, their size or their width, and no other card is', () => {
+    const { store } = opened(writeCanvas({ ...readCanvas(blankCanvas()), nodes: [card('a')] }))
+    store.heightOf = (node) => node.text.length * (node.size ?? 1) + node.width
+    const height = (id: string) => store.canvas.nodes.find((node) => node.id === id)?.height
+    const was = height('a')
+    store.place(text('t'))
+    store.write('t', 'four')
+    expect(height('t')).toBe(4 + text('t').width)
+    store.edit((canvas) => wordsChanged(canvas, ['t', 'a'], { size: 36 }))
+    expect(height('t')).toBe(4 * 36 + text('t').width)
+    store.edit((canvas) => withWidth(canvas, 't', { x: 0, width: 50 }))
+    expect(height('t')).toBe(4 * 36 + 50)
+    store.write('a', 'other words')
+    expect(height('a')).toBe(was)
+  })
 })
 describe('ink deleted while picked', () => {
   const points = [{ x: 0, y: 0, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 }]

@@ -1,6 +1,5 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
-import { flushHeldEdits } from '@orden/contracts'
 import { createEditor, EditorView, noteIndexEffect } from '@orden/editor'
 import { scanNote, scanShortcut } from '@orden/scan/note'
 import { withLook } from '../look'
@@ -115,7 +114,7 @@ test('a sized picture embed exports as the picture, not its name or its size', (
   expect(words).toContain('![](kept/beach.png)')
   expect(words.split('\n')).not.toContain('300')
 })
-test('words written in two cards at once are both handed over, and still by the one left open', () => {
+test('words are handed over at every key, also with two cards written in at once', () => {
   const given: string[] = []
   const [one, two] = ['one', 'two'].map((words) => {
     const target = shown(
@@ -127,12 +126,6 @@ test('words written in two cards at once are both handed over, and still by the 
   const type = (view: EditorView, insert: string) => view.dispatch({ changes: { from: view.state.doc.length, insert } })
   type(one!, ' more')
   type(two!, ' more')
-  expect(given).toEqual([])
-  flushHeldEdits()
-  expect([...given].sort()).toEqual(['one more', 'two more'])
-  open.pop()?.()
-  flushSync()
   type(one!, ' again')
-  flushHeldEdits()
-  expect(given.at(-1)).toBe('one more again')
+  expect(given).toEqual(['one more', 'two more', 'one more again'])
 })

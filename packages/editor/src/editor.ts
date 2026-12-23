@@ -79,6 +79,7 @@ export interface StateOptions {
   shortcuts?: KeyOverrides
   notes?: NoteIndex
   openNote?: NoteOpener
+  onCard?: boolean
   openTag?: TagOpener
   nameBlock?: (path: string, line: number) => Promise<string | null>
   writeLink?: (target: LinkWrite) => string
@@ -130,7 +131,7 @@ export function editorState(options: StateOptions): EditorState {
       sharing(),
       listsNumbered,
       folding(),
-      blockHandles(),
+      options.onCard ? EditorView.editorAttributes.of({ class: 'orden-on-card' }) : blockHandles(),
       landing(),
       remoteCarets(),
       ...carried,

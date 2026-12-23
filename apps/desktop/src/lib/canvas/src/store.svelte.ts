@@ -1,4 +1,3 @@
-import { flushHeldEdits } from '@orden/contracts'
 import { type Camera, clampScale, CLOSEST, framingBox, turnOf, zoomed, zoomGlide } from '../../camera/src/api'
 import { eachAlone, owes } from '../../parting/src/api'
 import {
@@ -12,7 +11,16 @@ import {
 } from '@orden/markdown/canvas'
 import { merged, stamped, stampedArrival, weighs } from '@orden/markdown/canvas-merge'
 import { changesBetween, type Written, written } from './written'
-import { idSet, pickedBox, planeBox } from '../../plane/src/api'
+import {
+  grownWithWords,
+  idSet,
+  pickedBox,
+  planeBox,
+  removed,
+  type TextNode,
+  withNode,
+  withText,
+} from '../../plane/src/api'
 import { type KeptView, viewKept, viewOf } from './place'
 import { afterQuiet, idle, stillness } from '../../platform/src/api'
 import { CanvasHistory } from './history'
@@ -25,6 +33,7 @@ const WRITE_AT_MOST = 10_000
 const LATE_DELAY = 50
 const PRINTED_AT_ONCE = 10_000
 const FEW_PICKED = 16
+const writingOf = (id: string): string => `writing:${id}`
 export interface Sighted {
   x: number
   y: number
@@ -41,9 +50,33 @@ export class CanvasStore implements PlaneSurface {
   }
   set editing(id: string | null) {
     const next = this.readOnly ? null : id
-    if (this.#editing !== null && next !== this.#editing) flushHeldEdits()
-    if (next !== this.#editing) this.caret = null
+    const was = this.#editing
+    if (next === was) return
+    this.caret = null
     this.#editing = next
+    if (was !== null) this.left(was)
+  }
+  heightOf: ((node: TextNode) => number) | null = null
+  private placed: string | null = null
+  place(node: TextNode) {
+    this.editing = null
+    this.edit((canvas) => withNode(canvas, node), writingOf(node.id))
+    this.pick(node.id)
+    this.editing = node.id
+    this.placed = node.id
+  }
+  write(id: string, text: string) {
+    this.edit((canvas) => withText(canvas, id, text), writingOf(id))
+  }
+  private left(id: string) {
+    const placed = this.placed === id
+    this.placed = null
+    const node = this.canvas.nodes.find((one) => one.id === id)
+    const blank = node?.type === 'text' && node.bare && !node.text.trim()
+    if (blank && !(placed && this.takeBack(writingOf(id)))) {
+      this.edit((canvas) => removed(canvas, [id]), writingOf(id))
+    }
+    this.during = null
   }
   caret = $state.raw<{ id: string; x: number; y: number } | null>(null)
   #shared = $state.raw<SharedPlane | null>(null)
@@ -174,7 +207,8 @@ export class CanvasStore implements PlaneSurface {
     const before = this.canvas
     const made = change(before)
     if (made.canvas !== before) {
-      this.canvas = stamped(before, this.fitting(made.canvas), Date.now())
+      const grown = this.heightOf ? grownWithWords(before, made.canvas, this.heightOf) : made.canvas
+      this.canvas = stamped(before, this.fitting(grown), Date.now())
       this.keepPicked()
     }
     return { made, before }
@@ -261,12 +295,12 @@ export class CanvasStore implements PlaneSurface {
     this.local = { undo: this.history.canUndo, redo: this.history.canRedo }
   }
   gone() {
+    this.editing = null
     this.part()
     drawn.delete(this.mine)
   }
   part() {
     this.holding = false
-    flushHeldEdits()
     this.writing.flush()
     LEFT.set(this.tab, { note: this.note, revision: this.at, history: this.history })
     if (this.framed) viewKept(this.tab.path, this.keptView)
