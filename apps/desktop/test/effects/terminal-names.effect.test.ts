@@ -1,6 +1,7 @@
 import { tabKindLoaded } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { titling, typing } from './terminal'
 
 let front: string | null = null
 const asked: string[] = []
@@ -32,72 +33,6 @@ vi.mock('../../src/lib/crate/src/native', () => ({
   },
   invoke: () => Promise.resolve(null),
 }))
-let typing: ((data: string) => void) | null = null
-let titling: ((title: string) => void) | null = null
-vi.mock('@xterm/xterm', () => ({
-  Terminal: class {
-    cols = 80
-    rows = 24
-    options: Record<string, unknown> = {}
-    unicode = { activeVersion: '' }
-    modes = {
-      mouseTrackingMode: 'none',
-      sendFocusMode: false,
-      applicationCursorKeysMode: false,
-      applicationKeypadMode: false,
-      bracketedPasteMode: false,
-      synchronizedOutputMode: false,
-    }
-    buffer = { active: { type: 'normal' } }
-    parser = { registerOscHandler: () => ({ dispose: () => undefined }) }
-    registerLinkProvider() {
-      return { dispose: () => undefined }
-    }
-    loadAddon(addon: { activate?: (term: unknown) => void }) {
-      addon.activate?.(this)
-    }
-    onData(listener: (data: string) => void) {
-      typing = listener
-    }
-    onBinary = () => undefined
-    onBell = () => ({ dispose: () => undefined })
-    onTitleChange(listener: (title: string) => void) {
-      titling = listener
-    }
-    onResize = () => undefined
-    attachCustomKeyEventHandler = () => undefined
-    open = () => undefined
-    resize = () => undefined
-    write(_data: unknown, then?: () => void) {
-      if (then) setTimeout(then, 0)
-    }
-    focus = () => undefined
-    dispose = () => undefined
-    clear = () => undefined
-  },
-}))
-vi.mock('@xterm/xterm/css/xterm.css', () => ({}))
-vi.mock('@xterm/addon-fit', () => ({
-  FitAddon: class {
-    proposeDimensions = () => ({ cols: 80, rows: 24 })
-    fit = () => undefined
-  },
-}))
-vi.mock('@xterm/addon-search', () => ({
-  SearchAddon: class {
-    onDidChangeResults = () => undefined
-  },
-}))
-vi.mock('@xterm/addon-serialize', () => ({
-  SerializeAddon: class {
-    serialize = () => ''
-  },
-}))
-vi.mock('@xterm/addon-unicode11', () => ({
-  Unicode11Addon: class {
-    activate = () => undefined
-  },
-}))
 const STRIP = 900
 class Measured {
   constructor(private readonly told: ResizeObserverCallback) {}
@@ -117,10 +52,6 @@ Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
   get(this: HTMLElement) {
     return this.classList.contains('tabs') ? STRIP : 0
   },
-})
-Object.defineProperty(document, 'fonts', {
-  configurable: true,
-  value: { load: () => Promise.resolve([]) },
 })
 Element.prototype.animate = () =>
   ({
@@ -250,17 +181,17 @@ test('the tab says what runs in it, the title its program set, and the shell aga
   await sessionOf(tab).attach(place, false)
   await vi.waitFor(() => expect(asked).toContain('pty_spawn'))
   await vi.waitFor(() => expect(tab.shown).toBe('PowerShell, work'))
-  titling?.('C:\\Program Files\\PowerShell\\7\\pwsh.exe')
+  await titling('C:\\Program Files\\PowerShell\\7\\pwsh.exe')
   flushSync()
   expect(tab.shown).toBe('PowerShell, work')
   front = 'claude'
-  typing?.('claude\r')
+  typing('claude\r')
   await vi.waitFor(() => expect(tab.shown).toBe('claude, work'))
   expect(tab.running?.program).toBe('claude')
-  titling?.('⠐ Fix the parser')
+  await titling('⠐ Fix the parser')
   await vi.waitFor(() => expect(tab.shown).toBe('Fix the parser'))
   await renameTerminal(tab, 'mine')
-  titling?.('✳ Fix the parser')
+  await titling('✳ Fix the parser')
   await vi.waitFor(() => expect(tab.shown).toBe('mine'))
   await renameTerminal(tab, '')
   await vi.waitFor(() => expect(tab.shown).toBe('Fix the parser'))

@@ -2,6 +2,7 @@ import { flushSync } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Said } from '../../src/lib/terminal/src/source'
 import { withLook } from '../look'
+import { typing } from './terminal'
 
 vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
@@ -37,88 +38,6 @@ vi.mock('../../src/lib/terminal/src/online/source', async (importOriginal) => ({
     take: () => asked.push('take'),
   }),
 }))
-let typing: ((data: string) => void) | null = null
-const written: string[] = []
-vi.mock('@xterm/xterm', () => ({
-  Terminal: class {
-    cols = 80
-    rows = 24
-    options: Record<string, unknown> = {}
-    unicode = { activeVersion: '' }
-    modes = {
-      mouseTrackingMode: 'none',
-      sendFocusMode: false,
-      applicationCursorKeysMode: false,
-      applicationKeypadMode: false,
-      bracketedPasteMode: false,
-      synchronizedOutputMode: false,
-    }
-    buffer = {
-      active: {
-        type: 'normal',
-        viewportY: 0,
-        baseY: 0,
-        cursorX: 0,
-        cursorY: 0,
-        getLine: () => undefined,
-      },
-      onBufferChange: () => ({ dispose: () => undefined }),
-    }
-    element = undefined
-    onRender = () => ({ dispose: () => undefined })
-    parser = { registerOscHandler: () => ({ dispose: () => undefined }) }
-    registerLinkProvider() {
-      return { dispose: () => undefined }
-    }
-    loadAddon(addon: { activate?: (term: unknown) => void }) {
-      addon.activate?.(this)
-    }
-    onData(listener: (data: string) => void) {
-      typing = listener
-    }
-    onBinary = () => undefined
-    onBell = () => ({ dispose: () => undefined })
-    onTitleChange = () => ({ dispose: () => undefined })
-    onResize = () => ({ dispose: () => undefined })
-    attachCustomKeyEventHandler = () => undefined
-    open = () => undefined
-    resize = () => undefined
-    write(data: unknown, then?: () => void) {
-      if (typeof data === 'string') written.push(data)
-      if (then) setTimeout(then, 0)
-    }
-    focus = () => undefined
-    dispose = () => undefined
-    clear = () => undefined
-    reset = () => undefined
-  },
-}))
-vi.mock('@xterm/xterm/css/xterm.css', () => ({}))
-vi.mock('@xterm/addon-fit', () => ({
-  FitAddon: class {
-    proposeDimensions = () => ({ cols: 80, rows: 24 })
-    fit = () => undefined
-  },
-}))
-vi.mock('@xterm/addon-search', () => ({
-  SearchAddon: class {
-    onDidChangeResults = () => undefined
-  },
-}))
-vi.mock('@xterm/addon-serialize', () => ({
-  SerializeAddon: class {
-    serialize = () => ''
-  },
-}))
-vi.mock('@xterm/addon-unicode11', () => ({
-  Unicode11Addon: class {
-    activate = () => undefined
-  },
-}))
-Object.defineProperty(document, 'fonts', {
-  configurable: true,
-  value: { load: () => Promise.resolve([]) },
-})
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { sessionOf } = await import('../../src/lib/terminal/src/sessions.svelte')
 const { shellRunning } = await import('../../src/lib/terminal/src/api')
@@ -161,7 +80,7 @@ test('a relink keeps the screen, says nothing, and sends what was typed once it 
   said?.({ link: false })
   flushSync()
   expect(line(session)).toBeNull()
-  typing?.('ls\r')
+  typing('ls\r')
   await new Promise((settle) => setTimeout(settle, 0))
   expect(sent).toEqual([])
   said?.({ link: true })
@@ -172,7 +91,7 @@ test('a relink keeps the screen, says nothing, and sends what was typed once it 
 test('what was typed while the link was down is sent once Reconnect has brought the screen back', async () => {
   const session = await live()
   said?.({ link: false })
-  typing?.('ls\r')
+  typing('ls\r')
   const before = said
   session.reconnect()
   await vi.waitFor(() => expect(said).not.toBe(before))
@@ -184,7 +103,7 @@ test('an older server\'s "starting" for a relink is held the same, and never sho
   said?.({ machine: 'starting' })
   flushSync()
   expect(line(session)).toBeNull()
-  typing?.('pwd\r')
+  typing('pwd\r')
   said?.({ machine: 'awake' })
   await vi.waitFor(() => expect(sent).toEqual(['pwd\r']))
   expect(session.live).toBe(true)
@@ -223,16 +142,16 @@ test('a shell that ended offers Restart, until it prints again, whoever started 
   const session = await live()
   said?.({ exit: 0 })
   expect(line(session)).toBe('Restart')
-  typing?.('\r')
+  typing('\r')
   expect(asked).toEqual([])
   later(1000)
-  typing?.('\r')
+  typing('\r')
   expect(asked).toEqual(['again'])
   expect(line(session)).toBeNull()
   said?.({ exit: 0 })
   said?.({ out: new Uint8Array([36]) })
   expect(line(session)).toBeNull()
-  typing?.('ls')
+  typing('ls')
   await vi.waitFor(() => expect(sent).toEqual(['ls']))
 })
 test('a session is ended once its shell exits or its machine says it is gone, and not while it runs', async () => {
@@ -255,11 +174,11 @@ test('a shell that ended offers no Restart to somebody who may only watch', asyn
 })
 test('the Enter of a line being typed as another device takes over does not take it back', async () => {
   await live()
-  typing?.('ls')
+  typing('ls')
   said?.({ held: { by: 'Phone', since: 0, taken: true } })
-  typing?.('\r')
+  typing('\r')
   expect(asked).toEqual([])
   later(1000)
-  typing?.('\r')
+  typing('\r')
   expect(asked).toEqual(['take'])
 })
