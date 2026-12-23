@@ -63,8 +63,7 @@ fn made_in(
             continue;
         };
         let into = orden_base::paths::claimed(&folder.join(name), Some(&[]), |_| false)?;
-        orden_base::carry::copy_file(source, &into)
-            .map_err(|error| format!("{} could not be carried: {error}", source.display()))?;
+        orden_base::carry::copy_over(source, &into)?;
         if is_note(source) {
             if let Ok(text) = std::fs::read_to_string(&into) {
                 words.push(text);

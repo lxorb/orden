@@ -3778,6 +3778,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "windows 0.58.0",
+ "xattr",
 ]
 
 [[package]]
