@@ -31,12 +31,10 @@ export function remindersOf(todos: readonly Todo[], now: number, before: number,
       const due = one.deadline !== null
       const time = due ? one.deadlineTime : one.startTime
       const [hour = REMIND_AT, minute = 0] = time?.split(':').map(Number) ?? []
-      const at = new Date(year, month - 1, date, hour, minute - before).getTime()
+      const moment = new Date(year, month - 1, date, hour, minute)
+      const at = moment.getTime() - before * 60_000
       if (!(at > now)) return []
-      const when =
-        time === null
-          ? 'today'
-          : `at ${localDate(new Date(year, month - 1, date, hour, minute), { hour: 'numeric', minute: '2-digit' })}`
+      const when = time === null ? 'today' : `at ${localDate(moment, { hour: 'numeric', minute: '2-digit' })}`
       const body = `${due ? 'Due' : 'Starts'} ${when}`
       return [{ id: idOf(one.id, at), at, title: one.title, body, space: '', path: one.id, hash: day, line: 0 }]
     })

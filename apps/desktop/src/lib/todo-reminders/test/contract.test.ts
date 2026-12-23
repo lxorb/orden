@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { MOST, REMIND_AT, remindersOf } from '../src/api'
 
 type Todo = Parameters<typeof remindersOf>[0][number]
@@ -40,6 +40,13 @@ describe('the reminders of the account todos', () => {
     expect(starts?.body).toMatch(/^Starts at /)
     const [early] = remindersOf([todo({ deadline: '2026-12-05', deadlineTime: '00:05' })], DAWN, 15)
     expect(early?.at).toBe(new Date(2026, 11, 4, 23, 50).getTime())
+  })
+  test('ring as long before a time as asked when the clocks change in between', () => {
+    vi.stubEnv('TZ', 'Europe/Zurich')
+    const [spring] = remindersOf([todo({ deadline: '2026-03-29', deadlineTime: '03:00' })], 0, 30)
+    const [autumn] = remindersOf([todo({ deadline: '2026-10-25', deadlineTime: '03:00' })], 0, 30)
+    vi.unstubAllEnvs()
+    expect([spring?.at, autumn?.at]).toEqual([Date.UTC(2026, 2, 29, 0, 30), Date.UTC(2026, 9, 25, 1, 30)])
   })
   test('leave out done, undated and passed todos, and all of them when reminders are off', () => {
     expect(remindersOf([todo({ done: true }), todo({ deadline: null })], DAWN, 0)).toEqual([])
