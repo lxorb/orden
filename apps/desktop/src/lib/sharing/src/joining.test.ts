@@ -33,27 +33,30 @@ interface World {
   treeGate: Promise<void> | null
   withdrawFails: 'network' | number | null
 }
-const world = vi.hoisted((): World => ({
-  about: null,
-  through: {},
-  refuse: null,
-  busy: null,
-  blocked: null,
-  unreachable: false,
-  invitationDown: false,
-  asked: [],
-  shown: null,
-  passes: 0,
-  path: '/',
-  shared: [],
-  trees: {},
-  opened: [],
-  holding: () => false,
-  withdrawn: [],
-  gate: null,
-  treeGate: null,
-  withdrawFails: null,
-}))
+const { fresh, world } = vi.hoisted(() => {
+  const fresh = (): World => ({
+    about: null,
+    through: {},
+    refuse: null,
+    busy: null,
+    blocked: null,
+    unreachable: false,
+    invitationDown: false,
+    asked: [],
+    shown: null,
+    passes: 0,
+    path: `/join/${'a'.repeat(64)}`,
+    shared: [],
+    trees: {},
+    opened: [],
+    holding: () => false,
+    withdrawn: [],
+    gate: null,
+    treeGate: null,
+    withdrawFails: null,
+  })
+  return { fresh, world: fresh() }
+})
 vi.mock('../../accounts/src/client', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../accounts/src/client')>()
   const said = original.through((token) => Promise.resolve(token))
@@ -161,24 +164,7 @@ const space = { id: 'space-1', name: 'Plans', role: 'write' }
 beforeEach(async () => {
   localStorage.clear()
   vi.stubGlobal('window', new Page())
-  world.about = null
-  world.through = {}
-  world.refuse = null
-  world.busy = null
-  world.blocked = null
-  world.unreachable = false
-  world.invitationDown = false
-  world.asked = []
-  world.shown = null
-  world.passes = 0
-  world.path = `/join/${TOKEN}`
-  world.shared = []
-  world.trees = {}
-  world.opened = []
-  world.withdrawn = []
-  world.gate = null
-  world.treeGate = null
-  world.withdrawFails = null
+  Object.assign(world, fresh())
   vi.resetModules()
   const contracts = await import('@orden/contracts')
   contracts.providePort('workspace.view', { ...contracts.workspaceView(), ...shown })
@@ -213,6 +199,13 @@ const open = {
   from: 'Emil',
 }
 const approval = { ...open, asks: true }
+const letIn = { guest: { id: 'g1', name: 'Ada' }, space }
+const waiting = { token: 'guest-session', guest: { id: 'g1', name: 'Ada' }, waiting: true }
+async function asksAsAda() {
+  await joining.start()
+  joining.told = 'Ada'
+  await joining.tell()
+}
 describe('a mailed invitation', () => {
   beforeEach(() => {
     world.about = invite
@@ -316,7 +309,7 @@ describe('a link to a whole space, followed with no account (lxorb/orden-issues#
 describe('a link that asks first', () => {
   beforeEach(() => {
     world.about = approval
-    world.through = { token: 'guest-session', guest: { id: 'g1', name: 'Ada' }, waiting: true }
+    world.through = waiting
   })
   test('asks one field, and nothing is sent while it is empty', async () => {
     await joining.start()
@@ -336,23 +329,19 @@ describe('a link that asks first', () => {
     expect({ name, email }).toEqual(sent)
   })
   test('waits on the owner with the session it was given and the link kept, until the owner accepts', async () => {
-    await joining.start()
-    joining.told = 'Ada'
-    await joining.tell()
+    await asksAsAda()
     expect(joining.step).toBe('waiting')
     expect(account.guest?.name).toBe('Ada')
     expect(world.shown).toBeNull()
     expect(localStorage.getItem('orden:waiting')).toBe(TOKEN)
-    world.through = { guest: { id: 'g1', name: 'Ada' }, space }
+    world.through = letIn
     await joining.walkThrough()
     expect(joining.step).toBeNull()
     expect(world.shown).toBe('here')
     expect(localStorage.getItem('orden:waiting')).toBeNull()
   })
   test('keeps waiting when something in the way answers instead of the account', async () => {
-    await joining.start()
-    joining.told = 'Ada'
-    await joining.tell()
+    await asksAsAda()
     world.blocked = 403
     await joining.walkThrough()
     expect(joining.step).toBe('waiting')
@@ -392,10 +381,8 @@ describe('a link that asks first', () => {
 describe('waiting on the owner', () => {
   beforeEach(async () => {
     world.about = approval
-    world.through = { token: 'guest-session', guest: { id: 'g1', name: 'Ada' }, waiting: true }
-    await joining.start()
-    joining.told = 'Ada'
-    await joining.tell()
+    world.through = waiting
+    await asksAsAda()
   })
   test('keeps waiting when a request never arrives, and is let in by the next', async () => {
     world.unreachable = true
@@ -404,7 +391,7 @@ describe('waiting on the owner', () => {
     expect(localStorage.getItem('orden:waiting')).toBe(TOKEN)
     expect(joining.error).toBe('the network is not there')
     world.unreachable = false
-    world.through = { guest: { id: 'g1', name: 'Ada' }, space }
+    world.through = letIn
     await joining.walkThrough()
     expect(joining.step).toBeNull()
     expect(world.shown).toBe('here')
@@ -421,7 +408,7 @@ describe('waiting on the owner', () => {
     expect(joining.shown).toBe(false)
     expect(joining.step).toBe('waiting')
     expect(localStorage.getItem('orden:waiting')).toBe(TOKEN)
-    world.through = { guest: { id: 'g1', name: 'Ada' }, space }
+    world.through = letIn
     await joining.walkThrough()
     expect(joining.step).toBeNull()
     expect(world.shown).toBe('here')
@@ -472,7 +459,7 @@ describe('waiting on the owner', () => {
     world.gate = new Promise<void>((done) => (letGo = done))
     const asking = joining.walkThrough()
     void joining.cancel()
-    world.through = { guest: { id: 'g1', name: 'Ada' }, space }
+    world.through = letIn
     letGo()
     await asking
     expect(joining.step).toBeNull()
@@ -494,10 +481,8 @@ describe('the asking behind a wait', () => {
   beforeEach(async () => {
     vi.useFakeTimers()
     world.about = approval
-    world.through = { token: 'guest-session', guest: { id: 'g1', name: 'Ada' }, waiting: true }
-    await joining.start()
-    joining.told = 'Ada'
-    await joining.tell()
+    world.through = waiting
+    await asksAsAda()
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -536,7 +521,7 @@ describe('the asking behind a wait', () => {
 describe('a link that asks first, put aside before anything is typed', () => {
   beforeEach(() => {
     world.about = approval
-    world.through = { token: 'guest-session', guest: { id: 'g1', name: 'Ada' }, waiting: true }
+    world.through = waiting
   })
   test('keeps the name and the link for when it is opened again', async () => {
     await joining.start()
