@@ -18,7 +18,7 @@ describe('the host', () => {
       code: 'bad_arguments',
     })
   })
-  test('the crate asks only what the host answers', async () => {
-    await expect(answerTheCrate('agent.nothing', {})).rejects.toThrow('there is no verb called')
+  test('the crate asks only what the host answers', () => {
+    expect(() => answerTheCrate('agent.nothing', {})).toThrow('there is no verb called')
   })
 })

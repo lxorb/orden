@@ -39,7 +39,7 @@ interface Verb {
   confirms?: boolean
   run: (args: Said, road: Road) => unknown
 }
-const AGENT_VERBS = new Map(Object.entries(AGENT_WINDOW_VERBS).filter(([, scope]) => __AI__ || scope !== 'agents'))
+const AGENT_VERBS = new Map(__AI__ ? Object.entries(AGENT_WINDOW_VERBS) : [])
 const VERBS: Record<string, Verb> = {
   open: { takes: ['path'], byLink: 'quiet', run: openNote },
   new: { takes: ['name'], byLink: 'back', run: newNote },

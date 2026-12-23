@@ -21,7 +21,6 @@ const SURFACES = [
 ]
 const ALLOWED: Record<string, { count: number; why: string }> = {
   'time/src/reminding.ts': { count: 1, why: 'reminds of tracked time for the whole app, shown or not' },
-  'time/src/start.svelte.ts': { count: 1, why: 'reconciles tracked time for the whole app' },
   'time/src/sense.svelte.ts': { count: 1, why: 'senses activity for the whole app' },
   'views/src/runner.svelte.ts': { count: 1, why: "runs every view's repeats in the background" },
   'chats-client/src/socket.ts': { count: 1, why: "the connection's heartbeat" },

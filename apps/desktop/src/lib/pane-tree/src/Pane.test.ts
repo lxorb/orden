@@ -50,7 +50,7 @@ describe('a column of a stacked pane', () => {
       /<section\s+class="column"\s+class:is-active=\{[^}]*\}\s+onfocusin=\{\(\) => takeColumn\(one\.id\)\}\s*>/,
     )
     expect(SOURCE).toMatch(
-      /function takeColumn\(id: string\) \{\s*if \(id === pane\.activeTabId && workspace\.panes\.focusedId === pane\.id\) return\s*workspace\.focusPane\(pane\.id\)\s*workspace\.activate\(id\)/,
+      /function takeColumn\(id: string\) \{\s*if \(id === pane\.activeTabId && inUse\) return\s*workspace\.focusPane\(pane\.id\)\s*workspace\.activate\(id\)/,
     )
   })
 })

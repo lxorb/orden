@@ -51,6 +51,7 @@ vi.mock('./local.svelte', () => ({
   },
 }))
 vi.mock('./device', () => ({
+  speechRecogniser: () => (globalThis as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition,
   listenOnDevice: () => {
     world.started.push({ engine: 'device', words: [] })
     return Promise.resolve({
