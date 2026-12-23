@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import ts from 'typescript'
 import { perFile, ROOT } from '../per-file.mjs'
 
 export const RULES = {
@@ -184,6 +185,25 @@ function rules(css: string): { selector: string; body: string; at: number; bodyA
     }
   })
 }
+function templates(text: string): { at: number; body: string }[] {
+  const source = ts.createSourceFile('scanned.ts', text, ts.ScriptTarget.Latest)
+  const out: { at: number; body: string }[] = []
+  const visit = (node: ts.Node) => {
+    if (ts.isTemplateLiteral(node)) {
+      const at = node.getStart(source) + 1
+      let body = text.slice(at, node.end - 1)
+      for (const { expression, literal } of ts.isTemplateExpression(node) ? node.templateSpans : []) {
+        const from = expression.pos - 2 - at
+        const to = literal.getStart(source) + 1 - at
+        body = body.slice(0, from) + blank(body.slice(from, to)) + body.slice(to)
+      }
+      out.push({ at, body })
+    }
+    ts.forEachChild(node, visit)
+  }
+  if (text.includes('`')) visit(source)
+  return out
+}
 
 function regionsOf(path: string, text: string): { regions: Region[]; markup: string; code: string } {
   const noComments = masked(text, /<!--[\s\S]*?-->/g)
@@ -214,9 +234,7 @@ function regionsOf(path: string, text: string): { regions: Region[]; markup: str
   } else {
     code = noComments
     markup = noComments
-    for (const one of noComments.matchAll(/`([^`]*)`/g)) {
-      const body = (one[1] ?? '').replace(/\$\{[^}]*\}/g, (whole) => blank(whole))
-      const at = (one.index ?? 0) + 1
+    for (const { at, body } of templates(noComments)) {
       if (/<style\b/.test(body)) {
         for (const inner of body.matchAll(/(<style\b[^>]*>)([\s\S]*?)<\/style>/g)) {
           regions.push({ at: at + (inner.index ?? 0) + (inner[1] ?? '').length, body: inner[2] ?? '', inline: false })
