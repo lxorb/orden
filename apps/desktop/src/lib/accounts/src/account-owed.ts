@@ -15,7 +15,7 @@ export const only = (settings: AccountSettings, names: string[]): AccountSetting
   Object.fromEntries(Object.entries(settings).filter(([name]) => names.includes(name)))
 export function heardSettings(): AccountSettings | undefined {
   const kept = stored(SETTINGS_HEARD)
-  const who = account.user?.id
+  const who = account.known?.id
   return isRecord(kept) && who && kept.who === who && isRecord(kept.settings) ? kept.settings : undefined
 }
 export class AccountOwed {

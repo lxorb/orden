@@ -254,6 +254,14 @@ describe('a session whose account cannot be reached (lxorb/orden-issues#1722)', 
     expect(account).toMatchObject({ name: 'Windows wren', known: null, who: 'guest:g1' })
     expect(kept.get('orden:account-known')).not.toContain('me@example.com')
   })
+  test('still has the settings it last said, and never those said to another', async () => {
+    kept.set('orden:settings-heard', JSON.stringify({ who: 'u1', settings: { archivedSpaces: ['s1'] } }))
+    await offlineAs()
+    const { heardSettings } = await import('./account-owed')
+    expect(heardSettings()).toEqual({ archivedSpaces: ['s1'] })
+    kept.set('orden:settings-heard', JSON.stringify({ who: 'u2', settings: { archivedSpaces: ['s2'] } }))
+    expect(heardSettings()).toBeUndefined()
+  })
   test('is nobody while the record on the device is of another session', async () => {
     kept.set('orden:account-known', JSON.stringify({ token: 'earlier', who: 'u2', known: OTHER.user }))
     await offlineAs({})
