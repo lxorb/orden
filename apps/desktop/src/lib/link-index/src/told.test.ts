@@ -1,6 +1,11 @@
 import { expect, test, vi } from 'vitest'
 
-const io = vi.hoisted(() => ({ disk: new Map<string, string>(), held: null as (() => void)[] | null, later: false }))
+const io = vi.hoisted(() => ({
+  disk: new Map<string, string>(),
+  out: new Set<string>(),
+  held: null as (() => void)[] | null,
+  later: false,
+}))
 const late = async <T>(look: () => T): Promise<T> => {
   const said = io.later ? null : { now: look() }
   await new Promise<void>((go) => (io.held ? io.held.push(go) : go()))
@@ -13,7 +18,7 @@ vi.mock('../../platform/src/api', async (original) => ({
   isNative: true,
   keptShaped: () => false,
   onDisk: (path: string) => late(() => (io.disk.has(path) ? 'there' : 'gone')),
-  staysInItsSpace: (path: string) => late(() => listed(path).length > 0 || io.disk.has(path)),
+  staysInItsSpace: (path: string) => late(() => !io.out.has(path)),
   readText: (path: string) => late(() => io.disk.get(path) ?? null),
   look: (path: string) =>
     late(() => (io.disk.has(path) ? { kind: 'text', text: io.disk.get(path) } : { kind: 'gone' })),
@@ -23,7 +28,11 @@ vi.mock('../../platform/src/api', async (original) => ({
     return late(() => {
       const all = listed(root) as [string, string][]
       const notes = all.flatMap(([path, words]) => indexed(path, words, { size: 1, mtime: 1, ctime: 1 }) ?? [])
-      return { notes, files: all.flatMap(([path]) => (path.endsWith('.md') ? [] : [path])), away: [] }
+      return {
+        notes,
+        files: all.flatMap(([path]) => (path.endsWith('.md') ? [] : [path])),
+        away: [...io.out].flatMap((path) => (path.startsWith(`${root}/`) ? [path.slice(root.length + 1)] : [])),
+      }
     })
   },
 }))
@@ -32,6 +41,7 @@ vi.mock('../../crate/src/api', () => ({
     late(() => listed('/w').map(([path, mark]) => ({ path: `/w/${path}`, dir: false, size: 1, mtime: 1, mark }))),
 }))
 const { spaceLinks } = await import('./api')
+const { Told } = await import('./told')
 const { startup } = await import('../../launch/src/api')
 void startup.shown()
 type Links = ReturnType<typeof spaceLinks>
@@ -47,23 +57,30 @@ function changed(roll: (most: number) => number, tag: string): ((links: Links) =
   const one = (all: readonly string[]) => all[roll(all.length)]!
   const path = one(PLACES) + one(NAMES)
   const words = wordsOf(path, tag)
-  const kind = roll(6)
+  const kind = roll(7)
   if (kind === 0) return (links) => links.catchUp('/w')
   if (kind === 1 || kind === 5) {
     io.disk.delete(path)
     return (links) => (kind === 1 ? links.noteGone(path) : links.catchUp('/w'))
   }
+  if (kind === 6) {
+    io.disk.delete(path)
+    io.out.add(path)
+    return (links) => links.cameBack(path, false)
+  }
   if (kind < 4) {
     io.disk.set(path, words)
-    return (links) => (kind === 2 ? links.noteSaved(path, words) : links.cameBack(path, false))
+    const known = !io.out.delete(path)
+    return (links) => (kind === 2 && known ? links.noteSaved(path, words) : links.cameBack(path, false))
   }
   const folder = roll(2) === 0
   const from = folder ? one(['/w/Sub', '/w/Sup', '/w/Sub/In']) : path
   const to = folder ? one(['/w/Sub', '/w/Sup', '/w/New']) : `${one(PLACES)}${roll(9)}${path.replace(/.*\//, '')}`
   const goes = [...io.disk].filter(([held]) => held === from || held.startsWith(`${from}/`))
-  const taken = [...io.disk.keys()].some((held) => held === to || held.startsWith(`${to}/`))
+  const taken = [...io.disk.keys(), ...io.out].some((held) => held === to || held.startsWith(`${to}/`))
   if (!goes.length || taken || `${to}/`.startsWith(`${from}/`)) return null
   for (const [held] of goes) io.disk.delete(held)
+  for (const held of [...io.out]) if (held.startsWith(`${from}/`)) io.out.add(to + held.slice(from.length)).delete(held)
   for (const [held, said] of goes) io.disk.set(to + held.slice(from.length), said)
   return (links) => links.follow({ op: 'moved', kind: folder ? 'folder' : 'file', from, to, root: '/w' })
 }
@@ -80,6 +97,7 @@ test('whatever is saved, moved or deleted while answers are on their way, the in
     io.held = null
     io.later = roll(2) === 0
     io.disk.clear()
+    io.out.clear()
     for (const path of PLACES.flatMap((place) => NAMES.map((name) => place + name)))
       if (roll(2)) io.disk.set(path, wordsOf(path, 'first'))
     const links = spaceLinks()
@@ -98,3 +116,12 @@ test('whatever is saved, moved or deleted while answers are on their way, the in
     expect(state(links), `seed ${seed}`).toEqual(state(fresh))
   }
 }, 60_000)
+test('a file found deleted goes, though its folder was asked about since and says nothing of it', () => {
+  const told = new Told((path) => path)
+  told.say({ files: ['Sup/a.png', 'Sup/b.png'] })
+  const whole = told.ask('')
+  const folder = told.ask('Sup')
+  folder({ files: ['Sup/a.png'], away: [] })
+  whole({ gone: ['Sup/a.png', 'Sup/b.png'] })
+  expect(told.files.list()).toEqual(['Sup/a.png'])
+})
