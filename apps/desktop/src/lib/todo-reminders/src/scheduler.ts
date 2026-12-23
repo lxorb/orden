@@ -21,14 +21,14 @@ export class Scheduler {
   private readonly rung = new Set<string>()
   constructor(private readonly host: Host) {}
   changed(): void {
-    this.pending?.()
-    this.pending = this.host.later(() => {
+    this.pending ??= this.host.later(() => {
       this.pending = null
       void this.pass()
     }, QUIET)
   }
   stop(): void {
     this.pending?.()
+    this.pending = null
     for (const stop of this.waiting.values()) stop()
     this.waiting.clear()
   }

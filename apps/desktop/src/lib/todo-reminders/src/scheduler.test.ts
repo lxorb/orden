@@ -125,6 +125,17 @@ describe('the scheduler of todo reminders', () => {
     expect(handed).toEqual([])
     scheduler.stop()
   })
+  test('rings at its time however often the todos change right up to it', async () => {
+    vi.setSystemTime(NINE - 1_000)
+    const scheduler = made()
+    for (let change = 0; change < 10; change += 1) {
+      scheduler.changed()
+      await vi.advanceTimersByTimeAsync(QUIET / 2)
+    }
+    await looks(scheduler)
+    expect(shown).toEqual(['Water the plants'])
+    scheduler.stop()
+  })
   test.each([
     ['the system rings', true, false],
     ['the app rings itself', false, false],
