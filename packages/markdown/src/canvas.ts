@@ -160,30 +160,37 @@ function colour(value: unknown): { color?: CanvasColour } {
   const found = colourOf(value)
   return found === undefined ? {} : { color: found }
 }
-const placed = (value: Record<string, unknown>, width = DEFAULT_WIDTH, height = DEFAULT_HEIGHT) => ({
+type Identified = Record<string, unknown> & { id: string }
+const isIdentified = (value: unknown): value is Identified => isRecord(value) && isString(value.id) && !!value.id
+const placed = (value: Identified, width = DEFAULT_WIDTH, height = DEFAULT_HEIGHT) => ({
   x: pixels(value.x, 0),
   y: pixels(value.y, 0),
   width: Math.max(1, pixels(value.width, width)),
   height: Math.max(1, pixels(value.height, height)),
   ...colour(value.color),
 })
-function readNode(value: unknown): CanvasNode | null {
-  if (!isRecord(value) || !isString(value.id) || !value.id) return null
-  const base: NodeBase = {
-    id: value.id,
-    ...placed(value),
-    ...(value.locked === true ? { locked: true } : {}),
-  }
+export function nodeOf(value: unknown): CanvasNode | null {
+  const node = isIdentified(value) ? unlocked(value) : null
+  return node && isRecord(value) && value.locked === true ? { ...node, locked: true } : node
+}
+function unlocked(value: Identified): CanvasNode | null {
+  const { id } = value
+  const base = { id, ...placed(value) }
   switch (value.type) {
-    case 'text':
-      return isString(value.text)
-        ? {
-            ...base,
-            type: 'text',
-            text: value.text,
-            ...(value.bare === true ? { bare: true } : {}),
-          }
-        : null
+    case 'text': {
+      if (!isString(value.text)) return null
+      const size = textSized(value.size)
+      const align = textAligned(value.align)
+      return {
+        ...base,
+        type: 'text',
+        text: value.text,
+        ...(value.bare === true ? { bare: true } : {}),
+        ...(size === undefined ? {} : { size }),
+        ...(value.fit === true ? { fit: true } : {}),
+        ...(align === undefined ? {} : { align }),
+      }
+    }
     case 'file':
       if (!isString(value.file) || !value.file) return null
       return {
@@ -203,6 +210,29 @@ function readNode(value: unknown): CanvasNode | null {
         ...(isString(value.label) ? { label: value.label } : {}),
         ...(isString(value.background) ? { background: value.background } : {}),
         ...(style ? { backgroundStyle: style } : {}),
+      }
+    }
+    case 'shape':
+      if (!isShape(value.shape)) return null
+      return {
+        id,
+        type: 'shape',
+        shape: value.shape,
+        ...placed(value),
+        ...(value.fill === true ? { fill: true } : {}),
+        ...(value.up === true ? { up: true } : {}),
+        ...(isString(value.text) && value.text ? { text: value.text } : {}),
+      }
+    case 'page': {
+      const page = isNumber(value.page) ? Math.floor(value.page) : 0
+      return {
+        id,
+        type: 'page',
+        ...placed(value, PAPERS.a4.width, PAPERS.a4.height),
+        paper: isPaper(value.paper) ? value.paper : 'a4',
+        pattern: isPattern(value.pattern) ? value.pattern : 'blank',
+        ...spacingOf(value.spacing),
+        ...(isString(value.file) && value.file && page > 0 ? { file: value.file, page } : {}),
       }
     }
     default:
@@ -311,72 +341,17 @@ export function clampOpacity(value: number): number {
   if (!Number.isFinite(value)) return 1
   return Math.min(1, Math.max(0.05, Math.round(value * 100) / 100))
 }
-function readShape(value: unknown): ShapeNode | null {
-  if (!isRecord(value) || !isString(value.id) || !value.id) return null
-  const shape = one(value.shape, SHAPES)
-  if (!shape) return null
-  return {
-    id: value.id,
-    type: 'shape',
-    shape,
-    ...placed(value),
-    ...(value.locked === true ? { locked: true } : {}),
-    ...(value.fill === true ? { fill: true } : {}),
-    ...(value.up === true ? { up: true } : {}),
-    ...(isString(value.text) && value.text ? { text: value.text } : {}),
-  }
-}
-interface PageRecord {
-  id: string
-  paper: Paper
-  pattern: Pattern
-  spacing?: Spacing
-}
-function readPageRecord(value: unknown): PageRecord | null {
-  if (!isRecord(value) || !isString(value.id) || !value.id) return null
-  return {
-    id: value.id,
-    paper: isPaper(value.paper) ? value.paper : 'a4',
-    pattern: isPattern(value.pattern) ? value.pattern : 'blank',
-    ...spacingOf(value.spacing),
-  }
-}
-function asPage(node: CanvasNode, record: PageRecord): PageNode | null {
-  if (node.type !== 'file' && node.type !== 'group') return null
+function asPage(node: CanvasNode | null, record: Identified | undefined): CanvasNode | null {
+  if (!record || (node?.type !== 'file' && node?.type !== 'group')) return node
+  const { paper, pattern, spacing } = record
   const page = node.type === 'file' ? pageOfSubpath(node.subpath) : null
-  return {
-    id: node.id,
-    type: 'page',
-    x: node.x,
-    y: node.y,
-    width: node.width,
-    height: node.height,
-    ...(node.color === undefined ? {} : { color: node.color }),
-    paper: record.paper,
-    pattern: record.pattern,
-    ...(record.spacing ? { spacing: record.spacing } : {}),
-    ...(node.type === 'file' && page !== null ? { file: node.file, page } : {}),
-  }
+  return nodeOf({ ...node, type: 'page', paper, pattern, spacing, page })
 }
 export function pageOfSubpath(subpath: string | undefined): number | null {
   const digits = /^#page=(\d+)$/i.exec((subpath ?? '').trim())?.[1]
   if (digits === undefined) return null
   const page = Number(digits)
   return Number.isInteger(page) && page > 0 ? page : null
-}
-function readPage(value: unknown): PageNode | null {
-  if (!isRecord(value) || !isString(value.id) || !value.id) return null
-  const page = isNumber(value.page) ? Math.floor(value.page) : 0
-  const file = isString(value.file) ? value.file : ''
-  return {
-    id: value.id,
-    type: 'page',
-    ...placed(value, PAPERS.a4.width, PAPERS.a4.height),
-    paper: isPaper(value.paper) ? value.paper : 'a4',
-    pattern: isPattern(value.pattern) ? value.pattern : 'blank',
-    ...spacingOf(value.spacing),
-    ...(file && page > 0 ? { file, page } : {}),
-  }
 }
 function asSpecNode(page: PageNode, at: number): CanvasNode {
   const base = {
@@ -399,12 +374,11 @@ const writtenPage = (page: PageNode): Record<string, unknown> => ({
   ...spacingOf(page.spacing),
 })
 export const noTimes = (): Record<string, number> => Object.create(null) as Record<string, number>
-export const timeIn = (times: Readonly<Record<string, number>>, id: string): number | undefined =>
+export const timeIn = <T>(times: Readonly<Record<string, T>>, id: string): T | undefined =>
   Object.hasOwn(times, id) ? times[id] : undefined
 function readTimes(value: unknown): Record<string, number> {
-  if (!isRecord(value)) return noTimes()
   const out = noTimes()
-  for (const [id, when] of Object.entries(value)) {
+  for (const [id, when] of Object.entries(isRecord(value) ? value : {})) {
     if (id && isNumber(when) && when > 0) out[id] = Math.round(when)
   }
   return out
@@ -422,31 +396,17 @@ function inOrder(nodes: readonly CanvasNode[], order: readonly string[]): Canvas
     .map((one) => one.node)
 }
 export type Thing = CanvasNode | CanvasEdge | InkStroke
-export function nodeOf(value: unknown): CanvasNode | null {
-  if (isRecord(value) && value.type === 'shape') return readShape(value)
-  if (isRecord(value) && value.type === 'page') return readPage(value)
-  const node = readNode(value)
-  if (node?.type !== 'text' || !isRecord(value)) return node
-  const size = textSized(value.size)
-  const align = textAligned(value.align)
-  return {
-    ...node,
-    ...(size === undefined ? {} : { size }),
-    ...(value.fit === true ? { fit: true } : {}),
-    ...(align === undefined ? {} : { align }),
+export const readCanvas = (text: string): Canvas => canvasIn(text) ?? emptyCanvas()
+function recordIn(text: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return isRecord(parsed) ? parsed : null
+  } catch {
+    return null
   }
 }
-export const readCanvas = (text: string): Canvas => canvasIn(text) ?? emptyCanvas()
 export function holdsCanvas(text: string): boolean {
-  if (!text.trim()) return false
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text) as unknown
-  } catch {
-    return false
-  }
-  if (!isRecord(parsed)) return false
-  const { nodes, edges } = parsed
+  const { nodes, edges } = recordIn(text) ?? {}
   if (nodes === undefined && edges === undefined) return false
   return (nodes === undefined || Array.isArray(nodes)) && (edges === undefined || Array.isArray(edges))
 }
@@ -494,7 +454,7 @@ function firstOfEach<T extends { id: string }>(
   into: T[],
 ): void {
   if (!Array.isArray(list)) return
-  for (const entry of list) {
+  for (const entry of list as unknown[]) {
     const one = read(entry)
     if (one && !ids.has(one.id)) {
       ids.add(one.id)
@@ -502,43 +462,39 @@ function firstOfEach<T extends { id: string }>(
     }
   }
 }
+const SPEC_NODES = ['text', 'file', 'link', 'group'] as const
+const namedIn = (list: unknown): Set<unknown> => new Set(Array.isArray(list) ? list : [])
 export function canvasIn(text: string): Canvas | null {
   if (!text.trim()) return emptyCanvas()
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text) as unknown
-  } catch {
-    return null
-  }
-  if (!isRecord(parsed)) return null
+  const parsed = recordIn(text)
+  if (!parsed) return null
   const file = apart(parsed)
-  const nodes: CanvasNode[] = []
-  const ids = new Set<string>()
-  firstOfEach(file.nodes, readNode, ids, nodes)
   const own = ownOf(file) ?? {}
-  if (Array.isArray(own.words)) {
-    const bare = new Set(own.words.filter(isString))
-    for (const [at, node] of nodes.entries()) {
-      if (node.type === 'text' && bare.has(node.id)) nodes[at] = { ...node, bare: true }
-    }
-  }
+  const [words, fit, locked] = [namedIn(own.words), namedIn(own.fit), namedIn(own.locked)]
   const sizes = isRecord(own.sizes) ? own.sizes : {}
   const aligns = isRecord(own.align) ? own.align : {}
-  const fit = new Set(Array.isArray(own.fit) ? own.fit.filter(isString) : [])
-  for (const [at, node] of nodes.entries()) {
-    if (node.type !== 'text') continue
-    const size = Object.hasOwn(sizes, node.id) ? textSized(sizes[node.id]) : undefined
-    const align = Object.hasOwn(aligns, node.id) ? textAligned(aligns[node.id]) : undefined
-    if (size !== undefined || align !== undefined || fit.has(node.id)) {
-      nodes[at] = {
-        ...node,
-        ...(size === undefined ? {} : { size }),
-        ...(fit.has(node.id) ? { fit: true } : {}),
-        ...(align === undefined ? {} : { align }),
-      }
-    }
+  const pages = new Map<string, Identified>()
+  for (const page of Array.isArray(own.pages) ? own.pages.filter(isIdentified) : []) {
+    if (!pages.has(page.id)) pages.set(page.id, page)
   }
-  firstOfEach(own.shapes, readShape, ids, nodes)
+  const read = (entry: unknown, type?: 'shape'): CanvasNode | null => {
+    if (!isIdentified(entry) || !(type ?? one(entry.type, SPEC_NODES))) return null
+    const { id } = entry
+    const node = nodeOf({
+      ...entry,
+      type: type ?? entry.type,
+      bare: entry.bare === true || words.has(id),
+      size: timeIn(sizes, id),
+      fit: fit.has(id),
+      align: timeIn(aligns, id),
+      locked: entry.locked === true || locked.has(id),
+    })
+    return asPage(node, pages.get(id))
+  }
+  const nodes: CanvasNode[] = []
+  const ids = new Set<string>()
+  firstOfEach(file.nodes, read, ids, nodes)
+  firstOfEach(own.shapes, (entry) => read(entry, 'shape'), ids, nodes)
   const ink: InkStroke[] = []
   const inked = new Set<string>()
   firstOfEach(own.ink, strokeOf, inked, ink)
@@ -546,24 +502,6 @@ export function canvasIn(text: string): Canvas | null {
   const seen = new Set<string>()
   firstOfEach(file.edges, (entry) => edgeOf(entry, ids), seen, edges)
   const order = Array.isArray(own.order) ? own.order.filter((id): id is string => isString(id) && !!id) : []
-  if (Array.isArray(own.pages)) {
-    const paged = new Map<string, PageRecord>()
-    for (const entry of own.pages) {
-      const record = readPageRecord(entry)
-      if (record && !paged.has(record.id)) paged.set(record.id, record)
-    }
-    for (const [at, node] of nodes.entries()) {
-      const record = paged.get(node.id)
-      const page = record ? asPage(node, record) : null
-      if (page) nodes[at] = page
-    }
-  }
-  if (Array.isArray(own.locked)) {
-    const held = new Set(own.locked.filter(isString))
-    for (const [at, node] of nodes.entries()) {
-      if (held.has(node.id)) nodes[at] = { ...node, locked: true }
-    }
-  }
   const extras = extrasFrom(file, ids, seen, inked)
   return {
     nodes: inOrder(nodes, order),
@@ -582,33 +520,10 @@ function iconWritten(value: unknown): string | null {
   return value.trim() || null
 }
 function writtenNode(node: CanvasNode): Record<string, unknown> {
-  const base = {
-    id: node.id,
-    type: node.type,
-    x: node.x,
-    y: node.y,
-    width: node.width,
-    height: node.height,
-    color: node.color,
-  }
-  switch (node.type) {
-    case 'text':
-      return { ...base, text: node.text }
-    case 'file':
-      return { ...base, file: node.file, ...(node.subpath ? { subpath: node.subpath } : {}) }
-    case 'link':
-      return { ...base, url: node.url }
-    case 'group':
-      return {
-        ...base,
-        label: node.label,
-        background: node.background,
-        backgroundStyle: node.backgroundStyle,
-      }
-    case 'shape':
-    case 'page':
-      return base
-  }
+  const { id, type, x, y, width, height, color, ...rest } = node
+  const { text, file, subpath, url, label, background, backgroundStyle } = rest as Record<string, unknown>
+  const own = { text, file, subpath: subpath || undefined, url, label, background, backgroundStyle }
+  return { id, type, x, y, width, height, color, ...own }
 }
 const writtenShape = (node: ShapeNode): Record<string, unknown> => ({
   id: node.id,
@@ -699,29 +614,41 @@ function ownRuns(canvas: Canvas): string[][] {
     .filter((node) => node.type !== 'shape')
     .map((node) => (isPage(node) ? printed(writtenNode(asSpecNode(node, ++numbered)), 2) : cardText(node)))
   const edges = canvas.edges.map(edgeText)
-  const order = shapes.length ? canvas.nodes.map((node) => node.id) : []
-  const words = canvas.nodes.filter((node) => node.type === 'text' && node.bare).map((node) => node.id)
-  const sized = canvas.nodes.flatMap((node) =>
-    node.type === 'text' && node.size ? [[node.id, node.size] as const] : [],
-  )
-  const sizes = sized.length ? `,\n\t\t"sizes": ${printed(Object.fromEntries(sized), 2)}` : ''
-  const aligned = canvas.nodes.flatMap((node) =>
-    node.type === 'text' && node.align ? [[node.id, node.align] as const] : [],
-  )
-  const aligns = aligned.length ? `,\n\t\t"align": ${printed(Object.fromEntries(aligned), 2)}` : ''
-  const fit = canvas.nodes.filter((node) => node.type === 'text' && node.fit).map((node) => node.id)
-  const locked = canvas.nodes.filter((node) => node.locked).map((node) => node.id)
+  const texts = canvas.nodes.filter((node) => node.type === 'text')
+  const field = (key: string, value: unknown) => `,\n\t\t"${key}": ${printed(value, 2)}`
+  const named = (key: string, nodes: readonly CanvasNode[]) =>
+    nodes.length
+      ? field(
+          key,
+          nodes.map((node) => node.id),
+        )
+      : ''
+  const valued = (key: 'size' | 'align', as: string) => {
+    const said = texts.filter((node) => node[key])
+    return said.length ? field(as, Object.fromEntries(said.map((node) => [node.id, node[key]]))) : ''
+  }
+  const about =
+    named('order', shapes.length ? canvas.nodes : []) +
+    named(
+      'words',
+      texts.filter((node) => node.bare),
+    ) +
+    valued('size', 'sizes') +
+    valued('align', 'align') +
+    named(
+      'fit',
+      texts.filter((node) => node.fit),
+    ) +
+    named(
+      'locked',
+      canvas.nodes.filter((node) => node.locked),
+    )
   const at = Object.keys(canvas.at).length ? timeLines(canvas.at) : null
   const gone = Object.keys(canvas.gone).length ? timeLines(canvas.gone) : null
   const moved = canvas.moved && Object.keys(canvas.moved).length ? timeLines(canvas.moved) : null
-  const icon = canvas.icon ? `,\n\t\t"icon": ${JSON.stringify(canvas.icon)}` : ''
-  const tint = canvas.icon && canvas.iconColor ? `,\n\t\t"iconColor": ${JSON.stringify(canvas.iconColor)}` : ''
-  const owned =
-    icon !== '' ||
-    [pages, canvas.ink, shapes, order, words, sized, aligned, fit, locked].some((list) => list.length > 0) ||
-    at !== null ||
-    gone !== null ||
-    moved !== null
+  const icon = canvas.icon ? field('icon', canvas.icon) : ''
+  const tint = canvas.icon && canvas.iconColor ? field('iconColor', canvas.iconColor) : ''
+  const owned = !!(icon || about || pages.length || canvas.ink.length || at || gone || moved)
   const opens = (key: string, depth: number, count: number, always = false) =>
     count ? `,\n${TABS[depth]}"${key}": [\n${TABS[depth + 1]}` : always ? `,\n\t"${key}": []` : ''
   const closes = (depth: number, count: number) => (count ? `\n${TABS[depth]}]` : '')
@@ -740,16 +667,7 @@ function ownRuns(canvas: Canvas): string[][] {
     listed(canvas.ink.map(strokeText), 2),
     [closes(2, canvas.ink.length) + opens('shapes', 2, shapes.length)],
     listed(shapes.map(shapeText), 2),
-    [
-      closes(2, shapes.length) +
-        (order.length ? `,\n\t\t"order": ${printed(order, 2)}` : '') +
-        (words.length ? `,\n\t\t"words": ${printed(words, 2)}` : '') +
-        sizes +
-        aligns +
-        (fit.length ? `,\n\t\t"fit": ${printed(fit, 2)}` : '') +
-        (locked.length ? `,\n\t\t"locked": ${printed(locked, 2)}` : '') +
-        (at ? ',\n\t\t"at": ' : ''),
-    ],
+    [closes(2, shapes.length) + about + (at ? ',\n\t\t"at": ' : '')],
     at ?? [],
     [gone ? ',\n\t\t"gone": ' : ''],
     [...(gone ?? []), ...(moved ? [',\n\t\t"moved": ', ...moved] : [])],
@@ -762,12 +680,12 @@ export const writeCanvas = (canvas: Canvas): string =>
     .join('')
 export const blankCanvas = (): string => writeCanvas(emptyCanvas())
 export function canvasIconEdit(text: string, name: string | null, tint: string | null = null): TextEdit | null {
-  if (text.trim() && !isCanvasJson(text)) return null
+  const file = recordIn(text)
+  if (text.trim() && !file) return null
   const canvas = readCanvas(text)
   const wanted = tint === null || name === null ? null : tint
   if (canvas.icon === name && (canvas.iconColor ?? null) === wanted) return null
-  if (!text.trim()) return oneEdit(text, writeCanvas({ ...canvas, icon: name, iconColor: wanted }))
-  const file = JSON.parse(text) as Record<string, unknown>
+  if (!file) return oneEdit(text, writeCanvas({ ...canvas, icon: name, iconColor: wanted }))
   const rest: Record<string, unknown> = { ...ownOf(file) }
   const version = rest.version ?? ORDEN_VERSION
   delete rest.version
@@ -781,13 +699,6 @@ export function canvasIconEdit(text: string, name: string | null, tint: string |
   }
   keptOwn(file, Object.keys(own).length > 1 ? own : null)
   return oneEdit(text, `${JSON.stringify(file, null, '\t')}\n`)
-}
-function isCanvasJson(text: string): boolean {
-  try {
-    return isRecord(JSON.parse(text))
-  } catch {
-    return false
-  }
 }
 const ID_LENGTH = 16
 export function freshId(): string {
