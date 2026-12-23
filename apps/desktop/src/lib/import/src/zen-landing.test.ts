@@ -20,6 +20,7 @@ let sidebar: unknown = SIDEBAR
 let firefoxSession: unknown = null
 let places: unknown = null
 vi.mock('../../platform/src/tauri', () => ({
+  platform: () => 'linux',
   invoke: withLook((command: string, args: Record<string, unknown>) => {
     const packed = (said: unknown) =>
       Promise.resolve(toBase64(mozLz4Of(new TextEncoder().encode(JSON.stringify(said)))))
