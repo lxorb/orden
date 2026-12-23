@@ -49,6 +49,10 @@ interface Redo {
   turns: Turn[] | null
   compaction?: Thread['compaction']
 }
+interface Went {
+  more: number
+  short: boolean
+}
 function saidShort(): void {
   busy.failed('Part of this could not be undone')
 }
@@ -152,12 +156,14 @@ class Review {
     }, dur(FADE))
   }
   async undo(changes: readonly Edit[], token?: string): Promise<number> {
-    const { more, short } = await this.take(changes, token)
+    return this.told(await this.take(changes, token))
+  }
+  private told({ more, short }: Went): number {
     if (more) this.say(more === 1 ? 'and 1 after it' : `and ${more} after it`)
     if (short) saidShort()
     return more
   }
-  private async take(changes: readonly Edit[], token?: string): Promise<{ more: number; short: boolean }> {
+  private async take(changes: readonly Edit[], token?: string): Promise<Went> {
     let more = 0
     let short = false
     for (const [key, group] of this.grouped(changes)) {
@@ -175,8 +181,12 @@ class Review {
     return { more, short }
   }
   async undoAll(thread: Reviewed & Thread, files: readonly FileChange[]): Promise<void> {
-    await this.undoFiles(thread, files)
-    await this.undo(this.shown(thread))
+    const back = await this.filesBack(thread, files)
+    const went = await this.take(this.shown(thread))
+    this.told({ ...went, short: went.short || back.short })
+  }
+  async undoFiles(thread: Thread, files: readonly FileChange[]): Promise<void> {
+    this.told({ more: 0, short: (await this.filesBack(thread, files)).short })
   }
   keepAll(thread: Reviewed, files: readonly FileChange[]): void {
     this.keep(this.shown(thread, true))
@@ -185,14 +195,13 @@ class Review {
   keepFiles(files: readonly FileChange[]): void {
     for (const one of files) this.filesDone.add(one.id)
   }
-  async undoFiles(thread: Thread, files: readonly FileChange[]): Promise<FileChange[]> {
-    const undone: FileChange[] = []
+  private async filesBack(thread: Thread, files: readonly FileChange[]): Promise<{ short: boolean }> {
+    let short = false
     for (const one of [...files].reverse()) {
-      if (!(await undoFile(one, thread))) continue
-      this.filesDone.add(one.id)
-      undone.unshift(one)
+      if (await undoFile(one, thread)) this.filesDone.add(one.id)
+      else short = true
     }
-    return undone
+    return { short }
   }
   private grouped(changes: readonly Edit[]): [string, Edit[]][] {
     const groups: Record<string, Edit[]> = {}
@@ -360,9 +369,9 @@ class Review {
           agents: [...new Set(step.changes.map((one) => one.agent))],
         })
       } else if (step.kind === 'file') {
-        const [back] = await this.undoFiles(thread, [step.file])
-        if (back) taken.push({ kind: 'file', file: back })
-        else short = true
+        const back = await this.filesBack(thread, [step.file])
+        if (back.short) short = true
+        else taken.push({ kind: 'file', file: step.file })
       } else {
         const gone = await this.unmake(thread, step.made)
         if (gone === 'stayed') short = true
