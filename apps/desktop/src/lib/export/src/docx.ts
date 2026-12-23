@@ -30,10 +30,10 @@ import {
   WidthType,
 } from 'docx'
 import { fromBase64 } from '../../platform/src/api'
-import { type PaperTwips, TWIPS_PER_INCH } from '../../files-out/src/api'
-import { type Align, type Block, type Doc, type Entry, type Item, type Size, type Span, sizedPicture } from './document'
+import type { PaperTwips } from '../../files-out/src/api'
+import type { Align, Block, Doc, Entry, Item, Span } from './document'
 import { ommlFor } from './omml'
-import { pixelsOf } from './picture-size'
+import { columnOf, drawnPicture, pictureWords, TWIPS_PER_PIXEL } from './picture-size'
 import type { Picture } from './pictures'
 import { legalXml } from './xhtml'
 
@@ -46,7 +46,6 @@ const LINE = 'BFBFBF'
 const STEP = 720
 const RUNGS = [0, 1, 2, 3, 4, 5, 6, 7, 8]
 const DEEPEST_RUNG = RUNGS.length - 1
-const PER_INCH = 96
 const CHECKS = { open: '☐ ', done: '☑ ' }
 const HEADINGS = [
   HeadingLevel.HEADING_1,
@@ -141,21 +140,7 @@ const numbered = (start: number, at: number): INumberingOptions['config'][number
     style: { paragraph: { indent: { left: STEP * (level + 1), hanging: 360 } } },
   })),
 })
-const IMAGE_TYPES: Record<string, 'png' | 'jpg' | 'gif' | 'bmp'> = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/gif': 'gif',
-  'image/bmp': 'bmp',
-}
-function fitted(size: Size, column: number): Size {
-  if (size.width <= column) return size
-  return { width: column, height: Math.round((size.height * column) / size.width) }
-}
-interface Drawn {
-  readonly picture: Picture
-  readonly type: 'png' | 'jpg' | 'gif' | 'bmp'
-  readonly size: Size
-}
+const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/bmp': 'bmp' } as const
 interface Writer {
   readonly pictures: ReadonlyMap<string, Picture>
   readonly notes: ReadonlyMap<string, number>
@@ -167,26 +152,17 @@ interface Nesting {
   readonly style: string | null
 }
 const OUTERMOST: Nesting = { level: 0, style: null }
-function drawnPicture(span: Span, writer: Writer): Drawn | null {
-  const picture = writer.pictures.get(span.picture ?? '')
-  if (picture === undefined) return null
-  const type = IMAGE_TYPES[picture.mime]
-  if (type === undefined) return null
-  const size = pixelsOf(picture)
-  if (size === null) return null
-  return { picture, type, size: fitted(sizedPicture(size, span), writer.column) }
-}
-const pictureWords = (span: Span): string => (span.text ? `[${span.text}]` : '[picture]')
-function pictureRun(span: Span, drawn: Drawn | null): ParagraphChild {
-  if (drawn === null) return new TextRun({ text: pictureWords(span) })
+function pictureOf(span: Span, writer: Writer): ImageRun | null {
+  const drawn = drawnPicture(span, writer.pictures, IMAGE_TYPES, writer.column)
+  if (drawn === null) return null
   return new ImageRun({
-    type: drawn.type,
+    type: drawn.kind,
     data: drawn.picture.bytes,
-    transformation: drawn.size,
-    altText: {
-      name: legalXml(drawn.picture.name),
-      ...(span.text ? { description: span.text } : {}),
+    transformation: {
+      width: Math.round(drawn.twips.width / TWIPS_PER_PIXEL),
+      height: Math.round(drawn.twips.height / TWIPS_PER_PIXEL),
     },
+    altText: { name: legalXml(drawn.picture.name), ...(span.text ? { description: span.text } : {}) },
   })
 }
 const HIGHLIGHTS: Record<number, (typeof HighlightColor)[keyof typeof HighlightColor]> = {
@@ -209,10 +185,9 @@ function textRuns(span: Span): TextRun[] {
   const marks = marksOf(span)
   return span.text.split('\n').map((line, at) => new TextRun({ text: line, ...marks, ...(at > 0 ? { break: 1 } : {}) }))
 }
-function mathsRuns(span: Span): ParagraphChild[] {
-  const omml = ommlFor(span.text)
-  if (omml !== null) return [new Maths({ children: omml })]
-  return [new TextRun({ text: span.text, style: 'Code' })]
+function mathsRun(tex: string): ParagraphChild {
+  const omml = ommlFor(tex)
+  return omml === null ? new TextRun({ text: tex, style: 'Code' }) : new Maths({ children: omml })
 }
 function noteRuns(span: Span, writer: Writer): ParagraphChild[] {
   const label = span.note ?? ''
@@ -223,11 +198,11 @@ function noteRuns(span: Span, writer: Writer): ParagraphChild[] {
 function runsOf(spans: readonly Span[], writer: Writer): ParagraphChild[] {
   return spans.flatMap((span) => {
     if (span.picture !== undefined) {
-      const drawn = pictureRun(span, drawnPicture(span, writer))
+      const drawn = pictureOf(span, writer) ?? new TextRun({ text: pictureWords(span) })
       return [span.href === undefined ? drawn : new ExternalHyperlink({ children: [drawn], link: span.href })]
     }
     if (span.note !== undefined) return noteRuns(span, writer)
-    if (span.maths === true) return mathsRuns(span)
+    if (span.maths === true) return [mathsRun(span.text)]
     if (span.href !== undefined) {
       return [new ExternalHyperlink({ children: textRuns(span), link: span.href })]
     }
@@ -276,10 +251,10 @@ function itemChildren(item: Item, reference: string | null, nesting: Nesting, wr
 }
 function paragraphChildren(spans: readonly Span[], writer: Writer, nesting: Nesting): FileChild[] {
   const only = spans.length === 1 ? spans[0] : undefined
-  const drawn = only?.picture === undefined ? null : drawnPicture(only, writer)
+  const drawn = only?.picture === undefined ? null : pictureOf(only, writer)
   if (only !== undefined && drawn !== null) {
     const caption = only.text ? [new Paragraph({ style: 'Caption', children: [new TextRun({ text: only.text })] })] : []
-    return [new Paragraph({ alignment: AlignmentType.CENTER, children: [pictureRun(only, drawn)] }), ...caption]
+    return [new Paragraph({ alignment: AlignmentType.CENTER, children: [drawn] }), ...caption]
   }
   return [new Paragraph({ ...nested(nesting), children: runsOf(spans, writer) })]
 }
@@ -295,15 +270,6 @@ function entryChildren(entry: Entry, writer: Writer, nesting: Nesting): FileChil
           children: runsOf(detail, writer),
         }),
     ),
-  ]
-}
-function mathsChildren(tex: string): FileChild[] {
-  const omml = ommlFor(tex)
-  return [
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      children: omml === null ? [new TextRun({ text: tex, style: 'Code' })] : [new Maths({ children: omml })],
-    }),
   ]
 }
 function blockChildren(block: Block, writer: Writer, nesting: Nesting): FileChild[] {
@@ -325,7 +291,7 @@ function blockChildren(block: Block, writer: Writer, nesting: Nesting): FileChil
         .split('\n')
         .map((line) => new Paragraph({ style: 'CodeBlock', children: [new TextRun({ text: line })] }))
     case 'maths':
-      return mathsChildren(block.tex)
+      return [new Paragraph({ alignment: AlignmentType.CENTER, children: [mathsRun(block.tex)] })]
     case 'quote': {
       const label =
         block.label === null
@@ -374,10 +340,6 @@ function footnotesOf(doc: Doc, writer: Writer): Record<string, { children: Parag
     ]),
   )
 }
-function columnPixels(paper: PaperTwips): number {
-  const width = paper.landscape ? paper.height : paper.width
-  return Math.max(PER_INCH, Math.round(((width - 2 * paper.margin) * PER_INCH) / TWIPS_PER_INCH))
-}
 const pageOf = (paper: PaperTwips): ISectionPropertiesOptions => ({
   page: {
     size: {
@@ -419,7 +381,7 @@ export async function toDocx(written: Doc, pictures: readonly Picture[], sheet: 
     pictures: new Map(pictures.map((picture) => [picture.src, picture])),
     notes: new Map(doc.notes.map((note, at) => [note.label, at + 1])),
     lists: [],
-    column: columnPixels(paper),
+    column: columnOf(paper),
   }
   const children = [...titleChildren(doc), ...childrenOf(doc.blocks, writer, OUTERMOST)]
   const footnotes = footnotesOf(doc, writer)

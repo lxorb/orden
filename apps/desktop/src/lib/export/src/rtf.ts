@@ -1,6 +1,6 @@
 import type { PaperTwips } from '../../files-out/src/api'
-import { type Align, type Block, type Doc, type Item, type Size, type Span, sizedPicture } from './document'
-import { pixelsOf } from './picture-size'
+import type { Align, Block, Doc, Item, Span } from './document'
+import { columnOf, drawnPicture, pictureWords } from './picture-size'
 import type { Picture } from './pictures'
 
 const BLACK = 1
@@ -64,10 +64,6 @@ function running(paper: PaperTwips): string {
   const line = (word: string, text: string) => `{\\${word}\\pard\\plain\\qc\\f0\\fs18\\cf${GREY} ${escaped(text)}\\par}`
   return (paper.header ? line('header', paper.header) : '') + (paper.footer ? line('footer', paper.footer) : '')
 }
-function columnOf(paper: PaperTwips): number {
-  const width = paper.landscape ? paper.height : paper.width
-  return Math.max(STEP, width - 2 * paper.margin)
-}
 interface Mark {
   of: (span: Span) => boolean
   on: string | ((span: Span) => string)
@@ -117,13 +113,6 @@ function footnote(label: string, sheet: Sheet): string {
   return `{\\super\\chftn}{\\footnote\\pard\\plain\\fs20\\chftn\\space\\tab ${words}}`
 }
 const BLIPS: Record<string, string> = { 'image/png': '\\pngblip', 'image/jpeg': '\\jpegblip' }
-const PER_PIXEL = 1440 / 96
-function goal(size: Size, column: number): Size {
-  const width = Math.round(size.width * PER_PIXEL)
-  const height = Math.round(size.height * PER_PIXEL)
-  if (width <= column) return { width, height }
-  return { width: column, height: Math.round((height * column) / width) }
-}
 const HEX_WIDTH = 120
 function hex(bytes: Uint8Array): string {
   const digits: string[] = []
@@ -134,13 +123,11 @@ function hex(bytes: Uint8Array): string {
   return lines.join('\n')
 }
 function pictureRun(span: Span, sheet: Sheet): string {
-  const found = sheet.pictures.get(span.picture ?? '')
-  const blip = found ? BLIPS[found.mime] : undefined
-  const size = found && blip ? pixelsOf(found) : null
-  if (!found || !blip || !size) return `[${escaped(span.text === '' ? 'picture' : span.text)}]`
-  const drawn = goal(sizedPicture(size, span), sheet.column)
-  const props = `${blip}\\picw${size.width}\\pich${size.height}`
-  return `{\\pict${props}\\picwgoal${drawn.width}\\pichgoal${drawn.height}\n${hex(found.bytes)}}`
+  const drawn = drawnPicture(span, sheet.pictures, BLIPS, sheet.column)
+  if (!drawn) return escaped(pictureWords(span))
+  const { picture, kind, pixels, twips } = drawn
+  const size = `\\picw${pixels.width}\\pich${pixels.height}\\picwgoal${twips.width}\\pichgoal${twips.height}`
+  return `{\\pict${kind}${size}\n${hex(picture.bytes)}}`
 }
 function runOf(span: Span, sheet: Sheet): string {
   if (span.picture !== undefined) {
