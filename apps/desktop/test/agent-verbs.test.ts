@@ -900,7 +900,7 @@ describe('the tree', () => {
   test('a folder is made once, and told to sync', async () => {
     expect(await resultOf('create_folder', { path: 'Ideas' })).toMatchObject({ made: true })
     expect(await resultOf('create_folder', { path: 'Ideas' })).toMatchObject({ made: false })
-    expect(workspace.fileCame.mock.calls).toEqual([['/s/Work/Ideas', 'folder']])
+    expect(workspace.fileCame.mock.calls).toEqual([['/s/Work/Ideas', 'folder', null]])
   })
   test('a search that did not read everything says so after what it found, and is no answer without', async () => {
     try {

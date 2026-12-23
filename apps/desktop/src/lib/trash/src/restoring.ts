@@ -21,7 +21,7 @@ async function fileBack(item: TrashItem, kind: 'file' | 'folder'): Promise<void>
     const at = await outOfTrash(item)
     if (at === null) return
     await workspace.loadSpaces()
-    await workspace.fileCame(at, kind, undefined, item.ref)
+    await workspace.fileCame(at, kind, item.ref)
   })
   await workspace.loadTree()
 }

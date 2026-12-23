@@ -6,7 +6,7 @@ import { filesOf } from './space-files.svelte'
 
 interface Leaves extends HoldsOpen {
   noteText(path: string): Promise<string | null>
-  fileCame(path: string, kind: 'file' | 'folder'): Promise<void>
+  fileCame(path: string, kind: 'file' | 'folder', back: null): Promise<void>
 }
 export interface Wrote {
   path: string
@@ -27,7 +27,7 @@ export async function leavingSpace(ws: Leaves, from: string, folder: string, to:
   const carry = async (): Promise<{ wrote?: Wrote[] }> => {
     for (const one of plans.flatMap((plan) => plan.carry)) {
       await copyPath(one.from, one.to).then(
-        () => ws.fileCame(one.to, 'file'),
+        () => ws.fileCame(one.to, 'file', null),
         () => undefined,
       )
     }

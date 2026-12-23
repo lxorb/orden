@@ -3,6 +3,7 @@ import {
   insideItsSpace,
   isNumber,
   isRecord,
+  isString,
   Kept,
   relativeTo,
   samePath,
@@ -10,10 +11,12 @@ import {
   within,
 } from '../../platform/src/api'
 import { carried, moving } from '../../file-ops/src/api'
+import { Buried } from './item-meta.svelte'
 import type { By, Calls, Said } from './pushing'
 import { SharedBySpace } from './shared'
 
 const STORAGE_KEY = 'orden:archived'
+const BURIED_KEY = 'orden:archived-buried'
 const SETTLING = 700
 const SPACES_KEY = 'orden:archived-spaces'
 const MOST_SPACES = 500
@@ -67,11 +70,13 @@ function sameMap(one: ArchiveMap, other: ArchiveMap): boolean {
 function under(path: string, key: string, root: string): boolean {
   return !!key && within(key, path, root) !== null
 }
+const gravesOf = (saved: unknown): string[] | null => (Array.isArray(saved) ? saved.filter(isString) : null)
 interface Rows {
   map: ArchiveMap
 }
 export class Archive extends SharedBySpace<Rows> {
   private live = new WeakMap<ArchiveMap, ReadonlySet<string>>()
+  private readonly buried = new Buried(BURIED_KEY, gravesOf)
   constructor(private readonly root: () => string | null) {
     super(
       STORAGE_KEY,
@@ -131,6 +136,24 @@ export class Archive extends SharedBySpace<Rows> {
     } else {
       this.change(root, went, taken)
     }
+  }
+  gone(path: string, root = this.root(), back?: string): void {
+    if (root === null || !back) return
+    const top = relativeTo(root, path)
+    const keys = [...this.keysOf(root)].filter((one) => under(one, top, root))
+    if (!top || !keys.length) return
+    this.buried.put(
+      back,
+      keys.map((one) => within(top, one, root) ?? ''),
+    )
+    this.change(root, [], keys)
+  }
+  cameBack(path: string, root = this.root(), back?: string): void {
+    const rests = back ? this.buried.take(back) : null
+    if (root === null || !rests) return
+    const top = relativeTo(root, path)
+    const keys = rests.map((rest) => (rest ? `${top}/${rest}` : top))
+    this.change(root, keys, [])
   }
   change(root: string, archive: readonly string[], restore: readonly string[]) {
     this.mine(root, ({ map }) => ({ map: changed(map, archive, restore, Date.now()) }))

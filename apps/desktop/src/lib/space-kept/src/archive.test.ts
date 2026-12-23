@@ -82,6 +82,13 @@ describe('a row that moves', () => {
     archive.moved(at('Work'), at('Jobs'))
     expect(archive.has(at('Jobs/Old/Plan.md'))).toBe(true)
   })
+  test('goes with a deleted note, so a new one of its name is not away, and comes back with it', async () => {
+    changeAt(['Work', 'Work/Old.md', 'Plan.md'], [], 1000)
+    archive.gone(at('Work'), ROOT, 't1')
+    expect([...archive.keysOf(ROOT)]).toEqual(['Plan.md'])
+    archive.cameBack(at('Work 2'), ROOT, 't1')
+    expect([...archive.keysOf(ROOT)].sort()).toEqual(['Plan.md', 'Work 2', 'Work 2/Old.md'])
+  })
   test("into another space, the archive goes into that space's map", async () => {
     const HOME = '/home'
     changeAt(['Projects/Old.md', 'Plan.md'], [], 1000)

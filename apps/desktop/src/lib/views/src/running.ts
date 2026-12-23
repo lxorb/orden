@@ -242,7 +242,7 @@ async function makeRepeats(turn: Turn) {
           quietly,
         ))
       ) {
-        await workspace.fileCame(at, 'file')
+        await workspace.fileCame(at, 'file', null)
       }
       await changeText(workspace, path, (now) => withProperties(now, { made: due.day })).catch((error: unknown) => {
         quietly(error)

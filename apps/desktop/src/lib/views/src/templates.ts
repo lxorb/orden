@@ -84,7 +84,7 @@ export async function pickTemplate(): Promise<void> {
     const path = await asked(() => writeNewNote(joinPath(dir, name), words))
     if (path === null) return
     await workspace.loadTree()
-    await workspace.fileCame(path, 'file')
+    await workspace.fileCame(path, 'file', null)
     await workspace.open(path)
   }
   const at = new MouseEvent('contextmenu', {

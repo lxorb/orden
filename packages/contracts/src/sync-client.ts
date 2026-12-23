@@ -14,7 +14,6 @@ export type SyncFileOp = (
       root: string | null
       key?: string
       back?: string
-      putBack?: true
     }
   | {
       op: 'moved'
@@ -100,12 +99,13 @@ export interface SyncWorkspacePort<Note extends SyncNote = SyncNote> {
   writeNow(): Promise<unknown>
   writesSettled(): Promise<unknown>
   arrived(path: string): Promise<unknown>
-  fileCame(path: string, kind: Exclude<SyncFileKind, 'space'>): Promise<void>
+  fileCame(path: string, kind: Exclude<SyncFileKind, 'space'>, back: string | null): Promise<void>
   fileWritten(path: string): void
   fileMoved(from: string, to: string, kind: SyncFileKind): Promise<unknown>
   fileGone(path: string, kind: SyncFileKind, back?: string): Promise<unknown>
   showsMove(from: string, to: string): () => void
   heardGone(path: string): void
+  revived(path: string, back: string): void
   undoneMoved(from: string, to: string): Promise<unknown>
   holdingWrites<T>(path: string, run: () => Promise<T>, stalled: () => Promise<T>): Promise<T>
   doneBy(doer: SyncFileDoer): () => void

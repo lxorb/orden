@@ -111,7 +111,7 @@ async function claimed(mine: Imported, file: Planned, made: string): Promise<str
 }
 async function told(paths: string[], mine: Imported) {
   workspace.undone.record(mine)
-  for (const path of paths) await workspace.fileCame(path, 'file')
+  for (const path of paths) await workspace.fileCame(path, 'file', null)
   await workspace.loadTree()
   const { sync } = await import('../../sync-store/src/api')
   sync.nudge()

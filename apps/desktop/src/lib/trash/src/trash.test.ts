@@ -362,7 +362,7 @@ describe('signed out', () => {
     deaf()
     expect(calls).toContain('write_note')
     expect(notes.get('/space/Idea.md')).toBe('# Idea')
-    expect(told).toMatchObject([{ op: 'created', path: '/space/Idea.md', putBack: true }])
+    expect(told).toMatchObject([{ op: 'created', path: '/space/Idea.md', back: expect.any(String) }])
     expect(workspace.undone.stack).toEqual([])
   })
   test('an undo that could not happen stays on the stack to be tried again', async () => {

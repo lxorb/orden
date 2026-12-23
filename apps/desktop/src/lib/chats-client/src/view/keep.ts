@@ -43,6 +43,6 @@ export async function saveAsNote(page: ChatPage, message: Message, space: string
   }
   const path = await asked(() => writeNewNote(wanted, `${parts.join('\n\n')}\n\n${linkBack(page, message)}\n`))
   if (path === null) return
-  await workspace.fileCame(path, 'file')
+  await workspace.fileCame(path, 'file', null)
   await workspace.open(path)
 }

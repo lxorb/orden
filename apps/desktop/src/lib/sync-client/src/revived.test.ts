@@ -70,3 +70,14 @@ describe('the deleted copy of a locked note that sync brought back', () => {
     expect(protection.locked('/s/Diary 2.md')).toBe(true)
   })
 })
+test('every entry that comes back, and the folders above it, are told by their own ids', async () => {
+  const ids: Record<string, string> = { '/s/Trip': 'f1', '/s/Trip/Plan.md': 'n1' }
+  const told: string[] = []
+  await revived(
+    '/s/Trip/Plan.md',
+    (path) => ids[path],
+    ['/s'],
+    (path, id) => told.push(`${id} ${path}`),
+  )
+  expect(told).toEqual(['n1 /s/Trip/Plan.md', 'f1 /s/Trip'])
+})

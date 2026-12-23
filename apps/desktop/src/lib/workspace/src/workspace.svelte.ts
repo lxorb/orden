@@ -3024,6 +3024,10 @@ class Workspace {
     const tree = this.diskTree
     if (tree && !samePath(tree.path, path) && entryAt(tree, path)) this.hideEntry(path)
   }
+  revived(path: string, back: string) {
+    const root = this.rootHolding(path)
+    for (const store of [this.bookmarks, this.itemMeta, this.archive]) store.cameBack(path, root, back)
+  }
   freshEntry(path: string, isFolder: boolean): Entry {
     const at = Date.now()
     return { name: nameOf(path), path, is_dir: isFolder, modified: at, created: at, children: [] }
@@ -3280,7 +3284,7 @@ class Workspace {
     const root = this.rootHolding(path)
     await this.fileOps.tell({ op: 'removed', path, kind, root, ...(back ? { back } : {}) })
   }
-  async fileCame(path: string, kind: 'file' | 'folder', key?: string, back?: string, putBack = !!back) {
+  async fileCame(path: string, kind: 'file' | 'folder', back: string | null, key?: string) {
     const root = this.rootHolding(path)
     await this.fileOps.tell({
       op: 'created',
@@ -3288,8 +3292,7 @@ class Workspace {
       kind,
       root,
       ...(key ? { key } : {}),
-      ...(back ? { back } : {}),
-      ...(putBack ? { putBack } : {}),
+      ...(back === null ? {} : { back }),
     })
   }
   puttingBack(path: string, kind: 'file' | 'folder', run: () => Promise<void>): Promise<void> {

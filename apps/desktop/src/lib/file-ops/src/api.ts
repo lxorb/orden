@@ -55,7 +55,7 @@ export const keeping =
     } else if (op.op === 'moved') {
       if (op.kind === 'space') store.spaceMoved?.(op.from, op.to)
       else store.moved?.(op.from, op.to, op.root, op.into === undefined ? op.root : op.into)
-    } else if (op.putBack && op.back) {
+    } else if (op.back) {
       return store.cameBack?.(op.path, op.root, op.back)
     }
     return undefined

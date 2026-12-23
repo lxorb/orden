@@ -230,6 +230,9 @@ describe('a bookmark found by the id of what it points at (#1068)', () => {
       ).map((one) => one.path),
     ).toEqual(['Notes/Plan.md', 'Notes/Plan.md#^a1', 'Notes/Plan.md'])
   })
+  test('one whose path another note has taken follows its own note', () => {
+    expect(located(ROOT, [{ ...note('Notes'), id: 'p' }], ids)).toEqual([{ ...note('Notes/Plan.md'), id: 'p' }])
+  })
   test('one with no id is given the id of what its path names', () => {
     expect(located(ROOT, [note('Notes/Plan.md'), folder('Notes')], ids)).toEqual([
       { ...note('Notes/Plan.md'), id: 'p' },
@@ -266,6 +269,33 @@ describe('a bookmark found by the id of what it points at (#1068)', () => {
     const store = new Bookmarks(() => ROOT)
     store.toggle(note('Notes/Plan.md'))
     expect(store.of(ROOT)).toEqual([{ ...note('Notes/Plan.md'), id: 'p' }])
+  })
+})
+describe('a bookmark whose note is deleted', () => {
+  const ROOT = '/Notes'
+  test('goes with it, and comes back to the same place wherever the note comes back', () => {
+    const marks = store()
+    marks.put(ROOT, [note('a.md'), note('Other.md'), heading('Other.md', 'Goals'), note('z.md')])
+    marks.gone('/Notes/Other.md', ROOT, 't1')
+    expect(marks.of(ROOT)).toEqual([note('a.md'), note('z.md')])
+    marks.cameBack('/Notes/Other 2.md', ROOT, 't1')
+    expect(marks.of(ROOT)).toEqual([note('a.md'), note('Other 2.md'), heading('Other 2.md', 'Goals'), note('z.md')])
+    marks.cameBack('/Notes/Third.md', ROOT, 't1')
+    expect(marks.of(ROOT)).toHaveLength(4)
+  })
+  test('goes and comes back with its folder', () => {
+    const marks = store()
+    marks.put(ROOT, [folder('Work'), note('Work/x.md'), note('Workshop.md')])
+    marks.gone('/Notes/Work', ROOT, 't2')
+    expect(marks.of(ROOT)).toEqual([note('Workshop.md')])
+    store().cameBack('/Notes/Job', ROOT, 't2')
+    expect(store().of(ROOT)).toEqual([folder('Job'), note('Job/x.md'), note('Workshop.md')])
+  })
+  test('stays where another program wrote the file anew', () => {
+    const marks = store()
+    marks.put(ROOT, [note('a.md')])
+    marks.gone('/Notes/a.md', ROOT)
+    expect(marks.of(ROOT)).toEqual([note('a.md')])
   })
 })
 describe("the account's list meeting one it has not heard yet", () => {

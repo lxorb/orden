@@ -54,7 +54,8 @@ providePort('sync.workspace', {
   writeNow: () => workspace.writeNow(),
   writesSettled: () => workspace.writesSettled(),
   arrived: (path) => workspace.arrived(path),
-  fileCame: (path, kind) => workspace.fileCame(path, kind),
+  fileCame: (path, kind, back) => workspace.fileCame(path, kind, back),
+  revived: (path, back) => workspace.revived(path, back),
   fileWritten: (path) => {
     void import('./pdf/src/api').then((pdf) => pdf.sheetArrived(path))
   },

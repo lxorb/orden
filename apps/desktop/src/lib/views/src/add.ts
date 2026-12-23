@@ -81,7 +81,7 @@ export async function addNote(base: Base, at: number, file: string | null, made:
   const path = await asked(() => writeNewNote(joinPath(dir, name), withProperties(words, props)))
   if (path === null) return null
   await workspace.loadTree()
-  await workspace.fileCame(path, 'file')
+  await workspace.fileCame(path, 'file', null)
   if (made.open !== false) await workspace.open(path)
   return path
 }
