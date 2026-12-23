@@ -1,12 +1,2 @@
 {
-  "apps/desktop/src/lib/canvas/src/CanvasNode.svelte": {
-    "orden/deep-lists": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/lib/session/src/closed.svelte.ts": {
-    "orden/deep-lists": {
-      "count": 1
-    }
-  }
 }
