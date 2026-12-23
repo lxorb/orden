@@ -241,11 +241,13 @@ export function nodeAt(
   screenX: number,
   screenY: number,
   slack = 3,
+  shown?: Uint8Array,
 ): number {
   const count = Math.min(x.length, y.length, radii.length)
   let found = -1
   let nearest = Infinity
   for (let one = 0; one < count; one++) {
+    if (shown && !shown[one]) continue
     const dx = ((x[one] ?? 0) - camera.x) * camera.scale + width / 2 - screenX
     const dy = ((y[one] ?? 0) - camera.y) * camera.scale + height / 2 - screenY
     const away = Math.sqrt(dx * dx + dy * dy)
