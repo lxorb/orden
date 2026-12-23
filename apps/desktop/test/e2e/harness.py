@@ -596,7 +596,7 @@ class _Closing:
             return
         for one in list(SPAWNED):
             end(one)
-        code = self.drive.verdict() if self.clean else 1
+        code = self.drive.verdict() if self.clean and not fresh_app.BROKEN else 1
         sys.stdout.flush()
         os._exit(code)
 ASYNC = re.compile(r"\s*async\b")

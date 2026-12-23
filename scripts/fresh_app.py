@@ -49,11 +49,16 @@ _told = set() if __name__ == "__main__" else _kept()
 def heard() -> None:
     for path in sorted(_kept() - _told):
         _told.add(path)
-        with contextlib.suppress(FileNotFoundError):
+        try:
             report = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
-            print(f"the app kept a report of kind {report['kind']}: {report['summary']}", flush=True)
-            if report["kind"] == "invariant":
-                BROKEN.add(report["summary"])
+            kind, summary = report["kind"], report["summary"]
+        except FileNotFoundError:
+            continue
+        except Exception as error:
+            kind, summary = "invariant", f"a report that cannot be read, {path}: {error!r}"
+        print(f"the app kept a report of kind {kind}: {summary}", flush=True)
+        if kind == "invariant":
+            BROKEN.add(summary)
 def emptied(reports: pathlib.Path) -> None:
     heard()
     shutil.rmtree(reports, ignore_errors=True)
