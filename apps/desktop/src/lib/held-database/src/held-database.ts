@@ -14,6 +14,16 @@ interface HeldDatabase {
   close(): void
 }
 const ANSWERS_WITHIN = 5_000
+export async function whole<Result>(tx: IDBTransaction, work: () => Result | Promise<Result>): Promise<Result> {
+  const over = new Promise<void>((landed, failed) => {
+    tx.oncomplete = () => landed()
+    tx.onabort = () => failed(tx.error ?? new Error(`${tx.db.name} took the change back`))
+  })
+  const worked = (async () => work())()
+  worked.catch(() => tx.abort()).catch(() => undefined)
+  const [result] = await Promise.all([worked, over])
+  return result
+}
 type Upgrade = (request: IDBOpenDBRequest, oldVersion: number) => void
 export function heldDatabase(name: string, version: number, upgrade: Upgrade): HeldDatabase {
   let open: Promise<IDBDatabase> | null = null
@@ -68,12 +78,7 @@ export function heldDatabase(name: string, version: number, upgrade: Upgrade): H
             transaction.abort()
             return
           }
-          const done = new Promise<void>((landed, failed) => {
-            transaction.oncomplete = () => landed()
-            transaction.onabort = () => failed(transaction.error ?? new Error(`${name} gave up`))
-          })
-          const [result] = await Promise.all([work(transaction.objectStore(store)), done])
-          resolve(result)
+          resolve(await whole(transaction, () => work(transaction.objectStore(store))))
         }
         run()
           .catch(reject)
