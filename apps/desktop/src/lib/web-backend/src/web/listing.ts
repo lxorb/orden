@@ -133,7 +133,7 @@ export async function tree(root: string, options: TreeOptions = {}, raw = false)
       continue
     }
     if (!options.every && !listed(row.path)) continue
-    if (!options.papers && held(row.path)) continue
+    if (!options.papers && !options.every && held(row.path)) continue
     make(parent(row.path)).children.push({
       name: basename(row.path),
       path: row.path,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { basename, isMarkdown, join, normalise, parent, safeName, spaceOf, under } from './web-paths'
+import { basename, isMarkdown, join, normalise, parent, spaceOf, under } from './web-paths'
 
 describe('normalising a path', () => {
   test('always starts at the root and never ends in a slash', () => {
@@ -67,34 +67,5 @@ describe('recognising markdown', () => {
   test('refuses anything else', () => {
     expect(isMarkdown('a.txt')).toBe(false)
     expect(isMarkdown('a.md.bak')).toBe(false)
-  })
-})
-describe('making a name safe', () => {
-  test('keeps an ordinary one', () => {
-    expect(safeName('Work notes')).toBe('Work notes')
-  })
-  test('drops what a filesystem would refuse', () => {
-    expect(safeName('a/b\\c:d')).toBe('a b c d')
-    expect(safeName('a<b>c|d*e"f')).toBe('a b c d e f')
-  })
-  test('trims dots and spaces from the ends', () => {
-    expect(safeName('  Notes.  ')).toBe('Notes')
-  })
-  test('gives nothing back when nothing is left', () => {
-    expect(safeName('   ')).toBeNull()
-    expect(safeName('///')).toBeNull()
-    expect(safeName('...')).toBeNull()
-  })
-  test('caps the length', () => {
-    expect(safeName('x'.repeat(200))?.length).toBe(64)
-  })
-  test('never cuts a character in half', () => {
-    expect(safeName(`${'x'.repeat(63)}😀😀`)).toBe(`${'x'.repeat(63)}😀`)
-  })
-  test('and drops control characters past the first few', () => {
-    expect(safeName('a\u007fb\u0085c')).toBe('a b c')
-  })
-  test('keeps letters other languages use', () => {
-    expect(safeName('Notizen über Bücher')).toBe('Notizen über Bücher')
   })
 })

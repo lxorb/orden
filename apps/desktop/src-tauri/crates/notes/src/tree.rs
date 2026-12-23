@@ -45,15 +45,22 @@ pub fn read_tree(
 ) -> Result<Entry, String> {
     let spaces = spaces_dir(&app)?;
     let path = walked_in_spaces(&app, &root)?;
+    let space = space_root(&spaces, &path).unwrap_or_else(|| path.clone());
+    tree_at(&space, &path, &options.unwrap_or_default(), MAX_ENTRIES)
+}
+pub(crate) fn tree_at(
+    space: &Path,
+    path: &Path,
+    options: &TreeOptions,
+    most: usize,
+) -> Result<Entry, String> {
     if !path.is_dir() {
         return Err("root is not a directory".into());
     }
-    let space = space_root(&spaces, &path).unwrap_or_else(|| path.clone());
-    let space = fs::canonicalize(&space).map_err(|error| cannot("resolve", &space, &error))?;
-    let mut left = MAX_ENTRIES;
-    let tree =
-        walk(&space, &path, &options.unwrap_or_default(), 0, &mut Seen::default(), &mut left);
-    orden_base::trace::mark(&format!("tree walked: {} entries", MAX_ENTRIES - left));
+    let space = fs::canonicalize(space).map_err(|error| cannot("resolve", space, &error))?;
+    let mut left = most;
+    let tree = walk(&space, path, options, 0, &mut Seen::default(), &mut left);
+    orden_base::trace::mark(&format!("tree walked: {} entries", most - left));
     tree
 }
 fn walk(
@@ -177,119 +184,18 @@ fn sort_children(children: &mut [Entry]) {
 }
 #[cfg(test)]
 mod tests {
-    use super::{sort_children, walk, Entry, TreeOptions, MAX_ENTRIES};
-    use orden_base::paths::{link_to, Seen};
+    use super::{tree_at, Entry, TreeOptions, MAX_ENTRIES};
+    use orden_base::paths::link_to;
     use std::path::Path;
 
     fn read(here: &Path, options: &TreeOptions) -> Entry {
-        tree_of(here, options, MAX_ENTRIES).expect("a tree")
-    }
-    fn tree_of(here: &Path, options: &TreeOptions, most: usize) -> Result<Entry, String> {
-        let space = std::fs::canonicalize(here).expect("a real path");
-        let mut left = most;
-        walk(&space, here, options, 0, &mut Seen::default(), &mut left)
-    }
-    fn entry(name: &str, is_dir: bool, modified: u64) -> Entry {
-        Entry {
-            name: name.into(),
-            path: format!("/notes/{name}"),
-            is_dir,
-            modified,
-            created: modified,
-            children: Vec::new(),
-            evicted: false,
-            unlisted: false,
-            paper: false,
-            drive: None,
-        }
+        tree_at(here, here, options, MAX_ENTRIES).expect("a tree")
     }
     fn names(entries: &[Entry]) -> Vec<&str> {
         entries.iter().map(|one| one.name.as_str()).collect()
     }
     fn options() -> TreeOptions {
         TreeOptions::default()
-    }
-    #[test]
-    fn folders_come_before_notes() {
-        let mut children = vec![
-            entry("beta.md", false, 1),
-            entry("Alpha", true, 2),
-            entry("alpha.md", false, 3),
-            entry("Beta", true, 4),
-        ];
-        sort_children(&mut children);
-        assert_eq!(names(&children), ["Alpha", "Beta", "alpha.md", "beta.md"]);
-    }
-    #[test]
-    fn a_name_sorts_the_same_in_either_case() {
-        let mut children = vec![entry("b.md", false, 1), entry("A.md", false, 2)];
-        sort_children(&mut children);
-        assert_eq!(names(&children), ["A.md", "b.md"]);
-    }
-    #[test]
-    fn a_space_lists_what_a_tab_can_hold_and_nothing_else() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let here = dir.path();
-        std::fs::create_dir_all(here.join("Reading")).expect("a folder");
-        orden_base::paths::put(here.join("Idea.md"), "").expect("a note");
-        orden_base::paths::put(here.join("Board.canvas"), "{}").expect("a canvas");
-        orden_base::paths::put(here.join("Journal.pages"), "{}").expect("a notebook");
-        orden_base::paths::put(here.join("Svelte docs.url"), "[InternetShortcut]")
-            .expect("a website");
-        orden_base::paths::put(here.join("Team.chat"), "{}").expect("a chat");
-        orden_base::paths::put(here.join("Build.term"), "{}").expect("an online terminal");
-        orden_base::paths::put(here.join("GIMP.application"), "{}").expect("an application");
-        orden_base::paths::put(here.join("paper.pdf"), "").expect("a pdf");
-        orden_base::paths::put(here.join("paper.pdf.highlights.json"), "{}")
-            .expect("its highlights");
-        orden_base::paths::put(here.join("Site.html"), "").expect("a page");
-        orden_base::paths::put(here.join("shot.png"), "").expect("a picture");
-        orden_base::paths::put(here.join("Reading").join("Deep.PDF"), "").expect("a nested pdf");
-        let top = read(here, &options());
-        assert_eq!(
-            names(&top.children),
-            [
-                "Reading",
-                "Board.canvas",
-                "Build.term",
-                "Idea.md",
-                "Journal.pages",
-                "paper.pdf",
-                "Site.html",
-                "Svelte docs.url",
-                "Team.chat"
-            ]
-        );
-        let nested = &top.children[0];
-        assert_eq!(names(&nested.children), ["Deep.PDF"]);
-    }
-    #[test]
-    fn a_page_note_is_listed_and_the_paper_it_holds_is_not() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let here = dir.path();
-        orden_base::paths::put(here.join("Lecture.pages"), "{}").expect("a notebook");
-        orden_base::paths::put(here.join("Lecture.pages.pdf"), "%PDF").expect("its paper");
-        orden_base::paths::put(here.join("Orphan.pages.pdf"), "%PDF")
-            .expect("a paper with no note");
-        let top = read(here, &options());
-        assert_eq!(names(&top.children), ["Lecture.pages", "Orphan.pages.pdf"]);
-        assert!(top.children[0].paper);
-        let every = read(here, &TreeOptions { papers: true, ..options() });
-        assert_eq!(
-            names(&every.children),
-            ["Lecture.pages", "Lecture.pages.pdf", "Orphan.pages.pdf"]
-        );
-    }
-    #[test]
-    fn every_file_is_listed_when_asked_for() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let here = dir.path();
-        orden_base::paths::put(here.join("Idea.md"), "").expect("a note");
-        orden_base::paths::put(here.join("shot.png"), "").expect("a picture");
-        orden_base::paths::put(here.join("paper.pdf.highlights.json"), "{}").expect("highlights");
-        assert_eq!(names(&read(here, &options()).children), ["Idea.md"]);
-        let every = read(here, &TreeOptions { every: true, ..options() });
-        assert_eq!(names(&every.children), ["Idea.md", "paper.pdf.highlights.json", "shot.png"]);
     }
     #[test]
     fn a_folder_already_read_is_read_as_empty() {
@@ -306,18 +212,6 @@ mod tests {
         assert_eq!(names(&notes.children), ["over", "up", "Idea.md"]);
         for link in notes.children.iter().filter(|child| child.is_dir) {
             assert!(link.children.is_empty(), "{} was read twice", link.name);
-        }
-    }
-    #[test]
-    fn a_listing_reads_no_note() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let here = dir.path();
-        orden_base::paths::put(here.join("Unreadable.md"), [0x80, 0x80, 0x80]).expect("a note");
-        orden_base::paths::put(here.join("Plain.md"), "icon: rocket\n").expect("a second note");
-        let top = read(here, &options());
-        assert_eq!(names(&top.children), ["Plain.md", "Unreadable.md"]);
-        for child in &top.children {
-            assert!(child.modified > 0, "{} has no time", child.name);
         }
     }
     #[test]
@@ -376,24 +270,11 @@ mod tests {
         std::fs::create_dir_all(here.join("Reading")).expect("a folder");
         orden_base::paths::put(here.join("Reading").join("Deep.md"), "").expect("a nested note");
         orden_base::paths::put(here.join("Idea.md"), "").expect("a note");
-        let whole = tree_of(here, &options(), 3).expect("a tree");
+        let whole = tree_at(here, here, &options(), 3).expect("a tree");
         assert_eq!(names(&whole.children), ["Reading", "Idea.md"]);
-        let Err(refused) = tree_of(here, &options(), 2) else {
+        let Err(refused) = tree_at(here, here, &options(), 2) else {
             panic!("a space larger than the tree was read anyway");
         };
         assert!(refused.contains("notes and folders"), "{refused}");
-    }
-    #[test]
-    fn the_listing_has_one_order_whatever_a_window_sends() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let here = dir.path();
-        let old = orden_base::paths::draft_file(here.join("a.md")).expect("an old note");
-        old.set_modified(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1))
-            .expect("an old time");
-        orden_base::paths::put(here.join("b.md"), "").expect("a new note");
-        let asked: TreeOptions =
-            serde_json::from_str(r#"{"showHidden":false,"sort":"modified","descending":true}"#)
-                .expect("what an older window sends");
-        assert_eq!(names(&read(here, &asked).children), ["a.md", "b.md"]);
     }
 }

@@ -253,14 +253,6 @@ describe('what goes with a file', () => {
     await rename(paper, '/Notes/New.pages.pdf', { hold: true })
     expect(await got('/Notes/New.pages.pdf')).toBe('paper')
   })
-  test('belongs to a PDF and to nothing else, and goes with its last mark', async () => {
-    await expect(highlights('/Notes/Idea.md')).rejects.toThrow()
-    await expect(highlight('/Notes/Idea.md', '{}')).rejects.toThrow()
-    await highlight(paper, '')
-    expect(await held()).not.toHaveProperty(marks)
-    await put(marks, '\u00ff\u00fe')
-    await expect(highlights(paper)).rejects.toThrow('not words')
-  })
 })
 describe('spaces', () => {
   const names = async () => (await webInvoke<{ path: string }[]>('list_spaces')).map((one) => one.path)
@@ -352,7 +344,7 @@ describe('the trash', () => {
   })
 })
 describe('the tree', () => {
-  test('holds folders first, then every kind a tab can hold, sorted, and hidden or other files only when asked', async () => {
+  test('holds every kind a tab can hold, and a page only in the desktop app, which alone can show it', async () => {
     const kinds = {
       note: 'a.md',
       web: 'Docs.url',
@@ -366,31 +358,12 @@ describe('the tree', () => {
       expect(openerFor(name, () => false)).toBe(kind)
       await write(`/Notes/${name}`, '{}')
     }
-    await webInvoke('create_folder', { path: '/Notes/Work' })
-    for (const name of ['.private.md', 'Site.html', '.git/a.md']) await write(`/Notes/${name}`)
-    await webInvoke('create_folder', { path: '/Notes/.git/refs' })
-    await put('/Notes/paper.pdf', 'pdf')
-    await put('/Notes/shot.png', 'png')
-    const names = async (options = {}) => (await treeOf({ options })).children.map((one) => one.name)
-    const shown = [
-      'Work',
-      'a.md',
-      'Board.canvas',
-      'Bugs.base',
-      'Build.term',
-      'Docs.url',
-      'Journal.pages',
-      'paper.pdf',
-      'Team.chat',
-    ]
-    expect(await names()).toEqual(shown)
-    expect(await names({ showHidden: true })).toEqual(['.git', 'Work', '.private.md', ...shown.slice(1)])
-    expect(await names({ every: true })).toContain('shot.png')
+    const names = async () => (await treeOf()).children.map((one) => one.name)
+    await write('/Notes/Site.html')
+    expect((await names()).sort()).toEqual(Object.values(kinds).sort())
     desk.yes = true
     expect(await names()).toContain('Site.html')
     desk.yes = false
-    for (const root of ['/Notes/Gone', '/Notes/a.md', '/Gone'])
-      await expect(treeOf({ root })).rejects.toThrow('not a folder')
   })
 })
 describe('a pasted picture', () => {

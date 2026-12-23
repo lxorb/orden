@@ -8,13 +8,13 @@ use orden_base::paths::{
 use orden_base::trees::trees_of;
 
 const LIMIT: u64 = 8 * 1024 * 1024;
-fn sidecar_of(pdf: &Path) -> Result<PathBuf, String> {
+pub(crate) fn sidecar_of(pdf: &Path) -> Result<PathBuf, String> {
     if !is_pdf(pdf) {
         return Err(format!("{} is not a PDF", pdf.display()));
     }
     Ok(highlights_of(pdf))
 }
-fn read_sidecar(target: &Path) -> Result<String, String> {
+pub(crate) fn read_sidecar(target: &Path) -> Result<String, String> {
     match fs::metadata(target) {
         Err(_) => return Ok(String::new()),
         Ok(meta) if meta.len() > LIMIT => {
@@ -30,7 +30,7 @@ fn read_sidecar(target: &Path) -> Result<String, String> {
         }
     })
 }
-fn write_sidecar(target: &Path, content: &str) -> Result<(), String> {
+pub(crate) fn write_sidecar(target: &Path, content: &str) -> Result<(), String> {
     if content.len() > usize::try_from(LIMIT).unwrap_or(usize::MAX) {
         return Err(format!("{} would hold too much", target.display()));
     }
@@ -55,44 +55,7 @@ pub async fn write_highlights(app: AppHandle, path: String, content: String) -> 
 #[cfg(test)]
 mod tests {
     use super::{read_sidecar, sidecar_of, write_sidecar, LIMIT};
-    use std::path::Path;
 
-    #[test]
-    fn only_a_pdf_has_a_sidecar_named_after_it() {
-        assert_eq!(
-            sidecar_of(Path::new("Notes/paper.pdf")),
-            Ok(Path::new("Notes/paper.pdf.highlights.json").to_path_buf())
-        );
-        assert!(sidecar_of(Path::new("Notes/Idea.md")).is_err());
-        assert!(sidecar_of(Path::new("Notes/shot.png")).is_err());
-        assert!(sidecar_of(Path::new("Notes/paper.pdf.highlights.json")).is_err());
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let target = sidecar_of(&dir.path().join("paper.pdf")).expect("a sidecar path");
-        assert_eq!(read_sidecar(&target), Ok(String::new()));
-    }
-    #[test]
-    fn what_is_written_is_what_is_read_back() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let target = sidecar_of(&dir.path().join("paper.pdf")).expect("a sidecar path");
-        let marks = r#"{"version":1,"highlights":[{"page":3,"text":"Bücher"}]}"#;
-        write_sidecar(&target, marks).expect("the write");
-        assert_eq!(read_sidecar(&target), Ok(marks.to_string()));
-        let left: Vec<String> = std::fs::read_dir(dir.path())
-            .expect("the folder")
-            .flatten()
-            .map(|entry| entry.file_name().to_string_lossy().to_string())
-            .collect();
-        assert_eq!(left, vec!["paper.pdf.highlights.json".to_string()]);
-    }
-    #[test]
-    fn the_last_highlight_removed_takes_the_sidecar_with_it() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let target = sidecar_of(&dir.path().join("paper.pdf")).expect("a sidecar path");
-        write_sidecar(&target, "{}").expect("the write");
-        write_sidecar(&target, "").expect("the clearing");
-        assert!(!target.exists());
-        assert_eq!(write_sidecar(&target, ""), Ok(()));
-    }
     #[test]
     fn marks_too_large_to_read_back_are_refused_on_the_way_in() {
         let dir = tempfile::tempdir().expect("a temp folder");

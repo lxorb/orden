@@ -7,9 +7,11 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf, MAIN_SEPARATOR};
 
+use crate::highlights::{read_sidecar, sidecar_of, write_sidecar};
 use crate::notes::{self, held, Was};
 use crate::space_watch::folder_there;
 use crate::trash;
+use crate::tree::{tree_at, TreeOptions, MAX_ENTRIES};
 
 const TABLE: &str = include_str!("../../../../../src/lib/web-backend/test/file-commands.json");
 const FIELDS: [&str; 6] = ["token", "id", "from", "trashedAt", "modified", "created"];
@@ -28,6 +30,8 @@ struct Case {
 #[serde(default, deny_unknown_fields)]
 struct Args {
     path: String,
+    root: String,
+    options: TreeOptions,
     from: String,
     to: String,
     content: String,
@@ -62,6 +66,22 @@ fn files_in(folder: &Path, above: &str, into: &mut Files) {
         into.insert(above.to_owned(), Value::Null);
     }
 }
+fn inside(root: &Path, said: &Value) -> Option<String> {
+    let rel = said.as_str()?.strip_prefix(&format!("{}{MAIN_SEPARATOR}", root.display()))?;
+    Some(rel.replace(MAIN_SEPARATOR, "/"))
+}
+fn listed(root: &Path, folder: &Value, into: &mut Vec<String>) {
+    for child in folder["children"].as_array().into_iter().flatten() {
+        let rel = inside(root, &child["path"]).expect("a path in the space");
+        let ends = match (&child["is_dir"], &child["paper"]) {
+            (Value::Bool(true), _) => "/",
+            (_, Value::Bool(true)) => " with its paper",
+            _ => "",
+        };
+        into.push(format!("{rel}{ends}"));
+        listed(root, child, into);
+    }
+}
 fn asked(base: &Path, root: &Path, command: &str, args: Value) -> Result<Value, String> {
     fn told(answer: impl Serialize) -> Result<Value, String> {
         serde_json::to_value(answer).map_err(|error| error.to_string())
@@ -78,6 +98,14 @@ fn asked(base: &Path, root: &Path, command: &str, args: Value) -> Result<Value, 
         "read_note" => told(notes::words_of(&path)?),
         "look_note" => told(notes::looked(&path)),
         "file_stamp" => told(notes::stamp_of(&path)?),
+        "read_tree" => {
+            let tree = tree_at(root, &under(root, &args.root), &args.options, MAX_ENTRIES)?;
+            let mut lines = Vec::new();
+            listed(root, &told(tree)?, &mut lines);
+            told(lines.join(", "))
+        }
+        "read_highlights" => told(read_sidecar(&sidecar_of(&path)?)?),
+        "write_highlights" => told(write_sidecar(&sidecar_of(&path)?, &args.content)?),
         "file_there" => told(notes::there_or_unsure(&path)),
         "root_there" => told(folder_there(&path)),
         "write_note" => {
@@ -105,11 +133,7 @@ fn bare(root: &Path, mut said: Value) -> Value {
     if let Value::Object(fields) = &mut said {
         fields.retain(|name, _| !FIELDS.contains(&name.as_str()));
     }
-    let inside = format!("{}{MAIN_SEPARATOR}", root.display());
-    match said.as_str().and_then(|path| path.strip_prefix(&inside)) {
-        Some(rel) => json!(rel.replace(MAIN_SEPARATOR, "/")),
-        None => said,
-    }
+    inside(root, &said).map_or(said, Value::String)
 }
 #[test]
 fn the_commands_on_files_answer_as_the_table_the_browser_is_held_to() {
