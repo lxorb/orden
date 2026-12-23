@@ -3,7 +3,6 @@ import canvas_kit as ck
 import harness
 import kit
 from harness import Drive
-from online_kit import OTHERS
 
 DRIVE = Drive(__file__, served=False)
 WORKER = harness.Worker(DRIVE)
