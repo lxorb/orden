@@ -8,5 +8,9 @@
   [{ "kind": "regex", "source": "bar\\nend", "fold": false }, "LONG\nend", true],
   [{ "kind": "regex", "source": "^foo", "fold": false }, "LONG", true],
   [{ "kind": "regex", "source": "^foo", "fold": false }, "x\nLONG", false],
-  [{ "kind": "regex", "source": "bar$", "fold": false }, "LONG\nx", false]
+  [{ "kind": "regex", "source": "bar$", "fold": false }, "LONG\nx", false],
+  [{ "kind": "text", "text": "übung", "fold": true }, "eine U\u0308bung", true],
+  [{ "kind": "text", "text": "U\u0308bung", "fold": false }, "eine Übung", true],
+  [{ "kind": "regex", "source": "^.bung", "fold": false }, "U\u0308bung", true],
+  [{ "kind": "tag", "tag": "übung" }, "#U\u0308bung/eins", true]
 ]

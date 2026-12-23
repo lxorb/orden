@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::matcher::{fold, utf16_at, Note, Range};
+use crate::matcher::{composed, fold, utf16_at, Note, Range};
 use crate::query::Query;
 
 const LETTER: i32 = 16;
@@ -29,7 +29,7 @@ struct Fit {
     next: Option<usize>,
 }
 fn letters_of(term: &str) -> Vec<char> {
-    fold(term).chars().collect()
+    fold(&composed(term)).chars().collect()
 }
 fn letter_at(body: &str, at: usize) -> Option<char> {
     body.get(at..).and_then(|rest| rest.chars().next())
@@ -203,7 +203,7 @@ impl Fuzzy {
         if words.is_empty() {
             return None;
         }
-        let body: &str = &note.seen;
+        let body = note.seen();
         let folded = note.folded();
         let mut next = Vec::with_capacity(words.len());
         for word in words {
@@ -297,7 +297,7 @@ fn row(
     let mut found = positions.to_vec();
     found.sort_unstable();
     let mut moved: Vec<Span> = Vec::new();
-    for span in ranges(note.body, &found) {
+    for span in ranges(&note.body, &found) {
         let start = span.from.saturating_sub(from + lead);
         let to = span.to.saturating_sub(from + lead).min(text.len());
         if start >= to {

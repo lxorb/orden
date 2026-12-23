@@ -1,4 +1,5 @@
-import { blanked, fold, type Range, type SearchNote } from './match'
+import { composed, type Range } from './composed'
+import { blanked, fold, type SearchNote } from './match'
 import type { Query } from './query'
 
 const LETTER = 16
@@ -136,9 +137,10 @@ function fitAt(
   }
   return score === null ? null : { score, next }
 }
-export function fit(term: string, line: string): { score: number; ranges: Range[] } | null {
+export function fit(term: string, written: string): { score: number; ranges: Range[] } | null {
   const letters = lettersOf(term)
   if (!letters.length) return null
+  const line = composed(written)
   const text = line.length > SCORED ? line.slice(0, SCORED) : line
   const folded = fold(text)
   const first = seek(folded, letters[0] ?? '', 0)
@@ -147,7 +149,7 @@ export function fit(term: string, line: string): { score: number; ranges: Range[
   const found = fitAt(letters, text, folded, text.length, first, kept, [])
   return found ? { score: found.score, ranges: ranges(text, kept) } : null
 }
-const lettersOf = (term: string): string[] => Array.from(fold(term))
+const lettersOf = (term: string): string[] => Array.from(fold(composed(term)))
 function ranges(text: string, at: readonly number[]): Range[] {
   const out: Range[] = []
   for (const position of at) {
@@ -277,22 +279,22 @@ export class Fuzzy {
       line++
     }
     if (bestLine === -1) return null
-    return this.row(note, bestLine, bestFrom, bestEnd, bestScore, bestPositions)
+    return this.row(seen, bestLine, bestFrom, bestEnd, bestScore, bestPositions)
   }
   private row(
-    note: SearchNote,
+    note: ReturnType<typeof blanked>,
     line: number,
     from: number,
     end: number,
     score: number,
     positions: readonly number[],
   ): FuzzyHit {
-    const raw = note.body.slice(from, end)
+    const raw = note.raw.slice(from, end)
     const lead = raw.length - raw.trimStart().length
     const text = Array.from(raw.trim()).slice(0, SHOWN).join('')
     const moved: Range[] = []
     for (const range of ranges(
-      note.body,
+      note.raw,
       [...positions].sort((a, b) => a - b),
     )) {
       const start = Math.max(range.from - from - lead, 0)

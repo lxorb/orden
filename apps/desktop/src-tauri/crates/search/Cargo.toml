@@ -16,6 +16,7 @@ orden-web-engine = { path = "../web-engine" }
 tauri.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+icu_normalizer = "2"
 icu_properties = "2"
 percent-encoding.workspace = true
 regex = "1"

@@ -1,18 +1,19 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { locate, placesIn, placesOf, type Piece, type Words } from '@orden/scan/search/find'
 
+const from = (places: readonly { from: number }[]) => places.map((one) => one.from)
 const text = 'The word, and the word again, and a wordy one.'
 describe('every place a word appears', () => {
   test('is found however it was capitalised', () => {
-    expect(placesOf(text, 'word')).toEqual([4, 18, 36])
-    expect(placesOf(text, 'WORD')).toEqual([4, 18, 36])
-    expect(placesOf(text, 'The')).toEqual([0, 14])
+    expect(from(placesOf(text, 'word'))).toEqual([4, 18, 36])
+    expect(from(placesOf(text, 'WORD'))).toEqual([4, 18, 36])
+    expect(from(placesOf(text, 'The'))).toEqual([0, 14])
   })
   test('includes one inside a longer word, which is what a find bar does', () => {
-    expect(placesOf('a wordy word', 'word')).toEqual([2, 8])
+    expect(from(placesOf('a wordy word', 'word'))).toEqual([2, 8])
   })
   test('overlaps count, since each is a place a reader can be taken to', () => {
-    expect(placesOf('aaaa', 'aa')).toEqual([0, 1, 2])
+    expect(from(placesOf('aaaa', 'aa'))).toEqual([0, 1, 2])
   })
   test('is nothing at all for an empty query', () => {
     expect(placesOf(text, '')).toEqual([])
@@ -21,8 +22,14 @@ describe('every place a word appears', () => {
     expect(placesOf(text, 'sentence')).toEqual([])
   })
   test('stays where the words are after a letter that lowercases into two', () => {
-    expect(placesOf('İstanbul beta', 'beta')).toEqual([9])
-    expect(placesIn({ text: 'İİ beta İ beta', pieces: [] }, 'BETA')).toEqual([3, 10])
+    expect(from(placesOf('İstanbul beta', 'beta'))).toEqual([9])
+    expect(from(placesIn({ text: 'İİ beta İ beta', pieces: [] }, 'BETA'))).toEqual([3, 10])
+  })
+})
+describe('a letter stored with its mark apart', () => {
+  test('is found by the letter typed, over the whole of it', () => {
+    expect(placesOf('fu\u0308r u\u0308ber', 'über')).toEqual([{ from: 5, to: 10 }])
+    expect(placesOf('für über', 'u\u0308ber')).toEqual([{ from: 4, to: 8 }])
   })
 })
 describe('the same over a page read once', () => {
@@ -33,12 +40,11 @@ describe('the same over a page read once', () => {
   })
   test('folds the page once, however many letters are typed after it', () => {
     const words: Words = { text, pieces: [] }
-    expect(words.folded).toBeUndefined()
     placesIn(words, 'wo')
-    const first = words.folded
+    const first = words.read
     placesIn(words, 'wor')
-    expect(first).toBe(text.toLowerCase())
-    expect(words.folded).toBe(first)
+    expect(first).toBeDefined()
+    expect(words.read).toBe(first)
   })
 })
 const pieces = (...offsets: number[]): Piece[] => offsets.map((at) => ({ node: { at } as unknown as Text, at }))

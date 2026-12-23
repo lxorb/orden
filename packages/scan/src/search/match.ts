@@ -4,6 +4,7 @@ import { taskAt } from '@orden/markdown/tasks'
 import { CodeBlocks, WORDS } from '@orden/markdown/fences'
 import { isHeading } from '@orden/markdown/lead'
 import { lineAt, lineStarts } from './lines'
+import { composed, inWritten, type Range } from './composed'
 import { type Ended, isEmpty, type Query, type Unit } from './query'
 import { tagPath, tagsIn } from './tags'
 
@@ -19,10 +20,7 @@ export function foldedOnce(body: string): () => string {
   let made: string | null = null
   return () => (made ??= fold(body))
 }
-export interface Range {
-  from: number
-  to: number
-}
+export type { Range }
 export interface Span extends Range {
   groups?: readonly string[]
 }
@@ -33,7 +31,8 @@ interface Seen extends SearchNote {
 const PICTURE = /data:image\/[A-Za-z0-9_.+;=-]{1,99};base64,/g
 const PAST_DATA = /[^A-Za-z0-9+/=]/g
 export function blanked(note: SearchNote): Seen {
-  const raw = note.body
+  const raw = composed(note.body)
+  const asWritten = raw === note.body
   const pictures: Range[] = []
   let seen = ''
   let at = 0
@@ -47,9 +46,17 @@ export function blanked(note: SearchNote): Seen {
     at = to
     PICTURE.lastIndex = to
   }
-  if (!pictures.length) return { ...note, raw, pictures }
   const body = seen + raw.slice(at)
-  return { ...note, body, folded: foldedOnce(body), raw, pictures }
+  return {
+    path: note.path,
+    relative: composed(note.relative),
+    name: composed(note.name),
+    body,
+    raw,
+    pictures,
+    folded: asWritten && !pictures.length ? note.folded : foldedOnce(body),
+    starts: asWritten ? note.starts : undefined,
+  }
 }
 const touches = (span: Range, { pictures }: Seen): boolean =>
   pictures.some(({ from, to }) => span.to > from && span.from < to)
@@ -67,9 +74,11 @@ export interface Hit {
   score?: number
 }
 const LINE = 200
+const asComposed = (query: Query): Query =>
+  JSON.parse(JSON.stringify(query), (_, held: unknown) => (typeof held === 'string' ? composed(held) : held)) as Query
 const shownLine = (raw: string): string => Array.from(raw.trim()).slice(0, LINE).join('')
 export function lineNow({ text, line }: Pick<Hit, 'text' | 'line'>, body: string): number {
-  const same = body.split('\n').flatMap((raw, at) => (shownLine(raw) === text ? [at] : []))
+  const same = body.split('\n').flatMap((raw, at) => (shownLine(composed(raw)) === text ? [at] : []))
   return same.sort((one, other) => Math.abs(one - line) - Math.abs(other - line))[0] ?? line
 }
 export const shownWhole = (text: string): boolean => Array.from(text).length < LINE
@@ -309,8 +318,10 @@ export class Matcher {
   private readonly wildLines = new Map<string, boolean>()
   private readonly needles = new Map<string, string>()
   private slow = false
-  constructor(private readonly query: Query) {
-    this.judge(query)
+  private readonly query: Query
+  constructor(asked: Query) {
+    this.query = asComposed(asked)
+    this.judge(this.query)
   }
   get ended(): Ended {
     return this.slow ? 'slow' : 'whole'
@@ -320,8 +331,12 @@ export class Matcher {
     else if ('of' in query) for (const one of [query.of].flat()) this.judge(one)
   }
   spans(note: SearchNote): Span[] | null {
+    const seen = blanked(note)
+    return this.found(seen)?.map(inWritten(note.body, seen.raw)) ?? null
+  }
+  private found(note: Seen): Span[] | null {
     const facts: Facts = {
-      note: blanked(note),
+      note,
       folded: null,
       starts: null,
       tags: null,
@@ -335,15 +350,16 @@ export class Matcher {
     const found = this.walk(this.query, facts, { from: 0, to: note.body.length })
     return typeof found === 'string' ? null : found
   }
-  hits(note: SearchNote, most: number): Hit[] {
-    const spans = this.spans(note)
+  hits(written: SearchNote, most: number): Hit[] {
+    const note = blanked(written)
+    const spans = this.found(note)
     if (!spans || most <= 0) return []
-    const starts = note.starts?.() ?? lineStarts(note.body)
-    const past = pastFrontMatter(note.body, starts)
+    const starts = note.starts?.() ?? lineStarts(note.raw)
+    const past = pastFrontMatter(note.raw, starts)
     if (!spans.length) {
       const line = starts.findIndex((start, index) => {
         if (index < past) return false
-        return note.body.slice(start, starts[index + 1] ?? note.body.length).trim()
+        return note.raw.slice(start, starts[index + 1] ?? note.raw.length).trim()
       })
       return [this.row(note, starts, Math.max(line, 0), [])]
     }
@@ -356,10 +372,10 @@ export class Matcher {
     }
     return [...byLine.entries()].slice(0, most).map(([line, ranges]) => this.row(note, starts, line, ranges))
   }
-  private row(note: SearchNote, starts: readonly number[], line: number, ranges: Range[]): Hit {
+  private row(note: Seen, starts: readonly number[], line: number, ranges: Range[]): Hit {
     const from = starts[line] ?? 0
     const next = starts[line + 1]
-    const raw = note.body.slice(from, next === undefined ? note.body.length : next - 1)
+    const raw = note.raw.slice(from, next === undefined ? note.raw.length : next - 1)
     const lead = raw.length - raw.trimStart().length
     const text = shownLine(raw)
     const moved: Range[] = []

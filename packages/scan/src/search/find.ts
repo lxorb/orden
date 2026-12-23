@@ -1,3 +1,4 @@
+import { composed, inWritten, type Range } from './composed'
 import { fold } from './match'
 
 export interface Piece {
@@ -7,23 +8,27 @@ export interface Piece {
 export interface Words {
   text: string
   pieces: Piece[]
-  folded?: string
+  read?: Read
 }
-function scan(haystack: string, needle: string): number[] {
-  const found: number[] = []
-  for (let at = haystack.indexOf(needle); at !== -1; at = haystack.indexOf(needle, at + 1)) {
-    found.push(at)
+interface Read {
+  folded: string
+  inWritten: (place: Range) => Range
+}
+function readOf(text: string): Read {
+  const said = composed(text)
+  return { folded: fold(said), inWritten: inWritten(text, said) }
+}
+function scan(read: Read, query: string): Range[] {
+  const needle = fold(composed(query))
+  const found: Range[] = []
+  for (let at = read.folded.indexOf(needle); at !== -1; at = read.folded.indexOf(needle, at + 1)) {
+    found.push(read.inWritten({ from: at, to: at + needle.length }))
   }
   return found
 }
-export function placesOf(text: string, query: string): number[] {
-  if (!query) return []
-  return scan(fold(text), fold(query))
-}
-export function placesIn(words: Words, query: string): number[] {
-  if (!query) return []
-  return scan((words.folded ??= fold(words.text)), fold(query))
-}
+export const placesOf = (text: string, query: string): Range[] => (query ? scan(readOf(text), query) : [])
+export const placesIn = (words: Words, query: string): Range[] =>
+  query ? scan((words.read ??= readOf(words.text)), query) : []
 export function locate(pieces: readonly Piece[], offset: number): { piece: Piece; into: number } | null {
   let low = 0
   let high = pieces.length - 1
