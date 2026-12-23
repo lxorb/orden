@@ -90,7 +90,9 @@ const RUNS: Record<string, Run> = {
   },
   jobs: (context, host) => listJobs(host, threadOf(context)),
   focus: ({ panel }) => panel.toggleFolded(),
-  help: ({ panel }) => void (panel.text = '/'),
+  help: ({ panel }) => {
+    panel.text = '/'
+  },
   model: ({ args, panel }) => {
     if (!args || !panel.modelNamed(args)) panel.openModels()
   },

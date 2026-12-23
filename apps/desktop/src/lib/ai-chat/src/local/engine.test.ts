@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { settle } from '../../../../../test/effects/settle'
-import type { Draft, Engine, EngineEvent, Thread } from '../../../ai-providers/src/chat/types'
+import type { Draft, EngineEvent, Thread } from '../../../ai-providers/src/chat/types'
 import type { Asked } from '../chat/approvals'
 import type { Provider } from '../../../ai-providers/src/providers'
 
