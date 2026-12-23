@@ -6,11 +6,11 @@
   import {
     copyField,
     generated,
-    keepPrefs,
+    generatorPrefs,
     MODES,
     type PassUi,
-    readPrefs,
     separatorLabel,
+    setRule,
   } from '../../pass-sync/src/api'
   import GeneratedText from './GeneratedText.svelte'
   import Glyph from './Glyph.svelte'
@@ -20,15 +20,13 @@
   const { ui }: { ui: PassUi } = $props()
   const asked = $derived(ui.sheet?.kind === 'generator' ? ui.sheet : null)
   const open = $derived(asked !== null)
-  const prefs = $state(readPrefs())
-  const rule = $derived(prefs.mode === 'username' ? prefs.username : prefs.memorable)
+  const prefs = $derived(generatorPrefs.value)
+  const words = $derived(prefs.mode === 'username' ? 'username' : 'memorable')
+  const rule = $derived(prefs[words])
   let turn = $state(0)
   let result = $state('')
   $effect(() => {
-    if (!open || turn < 0) return
-    const now = $state.snapshot(prefs)
-    keepPrefs(now)
-    result = generated(now)
+    if (open && turn >= 0) result = generated(prefs)
   })
   const MODE_NAMES = { random: 'Random', memorable: 'Memorable', username: 'Username' }
   const separators = $derived(SEPARATORS.map((one) => ({ value: one, label: separatorLabel(one) })))
@@ -79,7 +77,7 @@
           role="radio"
           aria-checked={prefs.mode === mode}
           class:on={prefs.mode === mode}
-          onclick={() => (prefs.mode = mode)}>{MODE_NAMES[mode]}</button
+          onclick={() => generatorPrefs.change((now) => ({ ...now, mode }))}>{MODE_NAMES[mode]}</button
         >
       {/each}
     </div>
@@ -94,16 +92,13 @@
 
     <div class="card">
       {#if prefs.mode === 'random'}
-        {@render slider('Characters', prefs.random.length, RANDOM_LENGTH, (next) => (prefs.random.length = next))}
-        <SwitchRow
-          label="Capital letters"
-          on={prefs.random.upper}
-          onchange={(on: boolean) => (prefs.random.upper = on)}
-        />
-        <SwitchRow label="Numbers" on={prefs.random.digits} onchange={(on: boolean) => (prefs.random.digits = on)} />
-        <SwitchRow label="Symbols" on={prefs.random.symbols} onchange={(on: boolean) => (prefs.random.symbols = on)} />
+        {@const { length, upper, digits, symbols } = prefs.random}
+        {@render slider('Characters', length, RANDOM_LENGTH, (next) => setRule('random', { length: next }))}
+        <SwitchRow label="Capital letters" on={upper} onchange={(on: boolean) => setRule('random', { upper: on })} />
+        <SwitchRow label="Numbers" on={digits} onchange={(on: boolean) => setRule('random', { digits: on })} />
+        <SwitchRow label="Symbols" on={symbols} onchange={(on: boolean) => setRule('random', { symbols: on })} />
       {:else}
-        {@render slider('Words', rule.words, MEMORABLE_WORDS, (next) => (rule.words = next))}
+        {@render slider('Words', rule.words, MEMORABLE_WORDS, (next) => setRule(words, { words: next }))}
         <div class="choice">
           <span class="name">Separator</span>
           <Select
@@ -111,18 +106,26 @@
             value={rule.separator}
             options={prefs.mode === 'username' ? usernameSeparators : separators}
             onchange={(next: string) => {
-              if (next === 'none') prefs.username.separator = next
-              else rule.separator = SEPARATORS.find((one) => one === next) ?? 'hyphen'
+              if (next === 'none') setRule('username', { separator: next })
+              else setRule(words, { separator: SEPARATORS.find((one) => one === next) ?? 'hyphen' })
             }}
           />
         </div>
-        <SwitchRow label="Capitalize" on={rule.capitalize} onchange={(on: boolean) => (rule.capitalize = on)} />
-        <SwitchRow label="Include numbers" on={rule.numbers} onchange={(on: boolean) => (rule.numbers = on)} />
+        <SwitchRow
+          label="Capitalize"
+          on={rule.capitalize}
+          onchange={(on: boolean) => setRule(words, { capitalize: on })}
+        />
+        <SwitchRow
+          label="Include numbers"
+          on={rule.numbers}
+          onchange={(on: boolean) => setRule(words, { numbers: on })}
+        />
         {#if prefs.mode === 'username'}
           <SwitchRow
             label="Letters as numbers"
             on={prefs.username.leet}
-            onchange={(on: boolean) => (prefs.username.leet = on)}
+            onchange={(on: boolean) => setRule('username', { leet: on })}
           />
         {/if}
       {/if}

@@ -13,7 +13,7 @@ import {
 import { recordIn, type Fields } from '@orden/pass/shape'
 import { DEFAULT_USERNAME, username, type UsernameRule } from '@orden/pass/username'
 import { WORDS } from '@orden/pass/words'
-import { keepJson, stored } from '../../platform/src/api'
+import { Kept } from '../../platform/src/api'
 
 export const MODES = ['random', 'memorable', 'username'] as const
 export type GeneratorMode = (typeof MODES)[number]
@@ -23,7 +23,6 @@ export interface GeneratorPrefs {
   memorable: MemorableRule
   username: UsernameRule
 }
-const KEY = 'orden:pass-generator'
 function fieldsOf(value: unknown): Fields {
   return recordIn(value) ?? {}
 }
@@ -51,8 +50,8 @@ function wordsIn<T extends WordsRule>(raw: Fields, standard: T) {
     numbers: flag(raw.numbers, standard.numbers),
   }
 }
-export function readPrefs(): GeneratorPrefs {
-  const raw = fieldsOf(stored(KEY))
+function prefsIn(saved: unknown): GeneratorPrefs {
+  const raw = fieldsOf(saved)
   const username = fieldsOf(raw.username)
   return {
     mode: MODES.find((one) => one === raw.mode) ?? 'random',
@@ -61,8 +60,9 @@ export function readPrefs(): GeneratorPrefs {
     username: { ...wordsIn(username, DEFAULT_USERNAME), leet: flag(username.leet, DEFAULT_USERNAME.leet) },
   }
 }
-export function keepPrefs(prefs: GeneratorPrefs): void {
-  keepJson(KEY, prefs)
+export const generatorPrefs = new Kept('orden:pass-generator', prefsIn)
+export function setRule<K extends GeneratorMode>(kind: K, change: Partial<GeneratorPrefs[K]>): void {
+  generatorPrefs.change((now) => ({ ...now, [kind]: { ...now[kind], ...change } }))
 }
 export function generated(prefs: GeneratorPrefs): string {
   switch (prefs.mode) {
