@@ -302,7 +302,7 @@ class Holder {
     }
     const staying = !!session.deletionCancelled
     if (staying) forget(LEAVING)
-    void import('../../kept-for-good/src/api').then((one) => one.keptForGood.ask())
+    unawaited(import('../../kept-for-good/src/api').then((one) => one.keptForGood.ask()))
     await this.arrive(token, { user }, { staying })
     return true
   }

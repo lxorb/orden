@@ -14,6 +14,7 @@ function dropped(node) {
   if (one.type === 'LogicalExpression') return [...dropped(one.left), ...dropped(one.right)]
   if (one.type === 'ConditionalExpression') return [...dropped(one.consequent), ...dropped(one.alternate)]
   if (one.type === 'SequenceExpression') return one.expressions.flatMap(dropped)
+  if (one.type === 'ImportExpression') return [one]
   if (one.type !== 'CallExpression') return []
   const callee = unwrapped(one.callee)
   if (CHAINED.has(method(callee))) return dropped(callee.object)

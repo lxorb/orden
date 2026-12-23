@@ -863,8 +863,10 @@ class Workspace {
     const shared = this.sharedSpaces.value
     const state = read && shared.length ? sameIds(read, shared, read.spaces) : read
     if (isRecord(kept) && holdsRetiredTab(kept.layout))
-      void import('./notices.svelte').then(({ gateNote }) =>
-        gateNote.show('Chats from other services are gone, so their tabs were closed'),
+      unawaited(
+        import('./notices.svelte').then(({ gateNote }) =>
+          gateNote.show('Chats from other services are gone, so their tabs were closed'),
+        ),
       )
     this.layouts.restore()
     this.arriving = state && arrangementIn(state)
