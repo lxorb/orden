@@ -37,7 +37,7 @@ while IFS= read -r p; do
 done <<<"$reached"
 pkg services/sync
 parts=()
-scans=$(if [ -f scripts/scanning-tests.txt ]; then cat scripts/scanning-tests.txt; fi)
+scans=$(node "$tools/neighbour-tests.mjs" scans)
 guards='git fetch -q --depth=1 origin "$GITHUB_SHA"
 git show "$GITHUB_SHA:scripts/guard-failures.mjs" >"$RUNNER_TEMP/guard-failures.mjs"
 node "$RUNNER_TEMP/guard-failures.mjs" landcheck'

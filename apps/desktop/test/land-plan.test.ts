@@ -18,7 +18,10 @@ const TREE: Record<string, string> = {
   'packages/p/package.json': TESTED,
   'packages/p/src/z.ts': 'export const z = 1\n',
 }
-const SYNC = { 'services/sync/package.json': TESTED, 'scripts/scanning-tests.txt': `${LIB}/b/src/y.test.ts\n` }
+const SYNC = {
+  'services/sync/package.json': TESTED,
+  [`${LIB}/b/src/y.test.ts`]: "readFileSync('../../../../../../scripts/modules.mjs')\n",
+}
 
 const made: string[] = []
 afterEach(() => {
@@ -130,7 +133,7 @@ describe('the landing plan reads the tree that lands, whatever it lacks (lxorb/o
     expect(linted(plan(dir))).toEqual(['.'])
   })
 
-  test.each(['list', 'packages'])('fails when neighbour-tests %s fails', (mode) => {
+  test.each(['list', 'packages', 'scans'])('fails when neighbour-tests %s fails', (mode) => {
     const dir = fork({ ...TREE, ...SYNC })
     commit(dir, { [`${LIB}/a/src/x.ts`]: 'export const x = 2\n' })
     const tools = mkdtempSync(join(tmpdir(), 'orden-land-plan-tools-'))
