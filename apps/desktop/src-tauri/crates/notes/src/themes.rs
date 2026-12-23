@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
 use orden_base::paths::{
-    cannot, config_dir, folded, made, same_path, write_atomically, CUSTOM_CSS_FILE,
+    cannot, config_dir, folded, made, same_path, unless_missing, write_atomically, CUSTOM_CSS_FILE,
     SCRATCHPAD_FILE, SNIPPETS_FILE,
 };
 
@@ -79,11 +79,7 @@ pub fn remove_theme(app: AppHandle, id: String) -> Result<(), String> {
         return Err(format!("{id} is not a theme id"));
     }
     let path = themes_root(&app)?.join(format!("{id}.css"));
-    match fs::remove_file(&path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(cannot("remove", &path, &error)),
-    }
+    unless_missing(fs::remove_file(&path)).map_err(|error| cannot("remove", &path, &error))
 }
 #[tauri::command(async)]
 pub fn custom_css_path(app: AppHandle) -> Result<String, String> {

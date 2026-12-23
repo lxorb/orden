@@ -541,29 +541,6 @@ mod platform {
         mac::link(interface.as_deref(), ports)
     }
 }
-#[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
-mod platform {
-    use super::{Link, Supply, Ticks};
-
-    pub fn ticks() -> Option<Ticks> {
-        None
-    }
-    pub fn boot() -> Option<u64> {
-        None
-    }
-    pub fn memory() -> Option<f32> {
-        None
-    }
-    pub fn supply() -> Supply {
-        Supply::default()
-    }
-    pub fn screen() -> Option<bool> {
-        None
-    }
-    pub fn link() -> Link {
-        Link::default()
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::{busy_share, linux, mac, win, Device, Link, Network, Supply, Ticks};

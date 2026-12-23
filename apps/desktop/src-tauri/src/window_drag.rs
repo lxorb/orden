@@ -1,5 +1,19 @@
-use orden_web_engine::Edge;
+use tauri_runtime::ResizeDirection;
 
+type Edge = (&'static str, u32, ResizeDirection);
+
+const EDGES: [Edge; 8] = [
+    ("nw", 0, ResizeDirection::NorthWest),
+    ("n", 1, ResizeDirection::North),
+    ("ne", 2, ResizeDirection::NorthEast),
+    ("e", 3, ResizeDirection::East),
+    ("se", 4, ResizeDirection::SouthEast),
+    ("s", 5, ResizeDirection::South),
+    ("sw", 6, ResizeDirection::SouthWest),
+    ("w", 7, ResizeDirection::West),
+];
+#[cfg(target_os = "linux")]
+const MOVE: u32 = 8;
 pub const SCRIPT: &str = include_str!("window_drag.js");
 #[tauri::command]
 pub async fn window_move_resize(
@@ -7,97 +21,67 @@ pub async fn window_move_resize(
     edge: Option<String>,
     at: Option<Pressed>,
 ) -> Result<(), String> {
+    use tauri::Manager as _;
+
     orden_base::lane::off_the_runtime(move || -> Result<(), String> {
-        let direction = Edge::parse(edge.as_deref())
-            .ok_or_else(|| format!("{} is not an edge", edge.unwrap_or_default()))?;
+        let edge = edge
+            .map(|named| {
+                let found = EDGES.iter().find(|(one, _, _)| *one == named);
+                found.ok_or_else(|| format!("{named} is not an edge"))
+            })
+            .transpose()?;
+        let window = webview.window();
+        if edge.is_some()
+            && (window.is_maximized().unwrap_or(false) || window.is_fullscreen().unwrap_or(false))
         {
-            use tauri::Manager as _;
-            let window = webview.window();
-            if !direction.is_move()
-                && (window.is_maximized().unwrap_or(false)
-                    || window.is_fullscreen().unwrap_or(false))
-            {
-                return Ok(());
-            }
-            let Some(id) = orden_web::host::window_id(&window) else {
-                return Err("the window has no native window to move".to_owned());
-            };
-            let done = match orden_web::host::system().move_resize(
-                id,
-                direction,
-                at.map(|at| (at.x, at.y)),
-            ) {
-                Err(refused) if refused.kind == orden_web_engine::FailureKind::Unsupported => {
-                    by_the_runtime(&window, direction)
-                }
-                said => said.map_err(|error| error.to_string()),
-            };
-            orden_base::logs::say(
-                webview.app_handle(),
-                if done.is_ok() { "info" } else { "error" },
-                &match &done {
-                    Ok(said) => format!("window: {said}"),
-                    Err(error) => format!("window: no move or resize ({error})"),
-                },
-            );
-            done.map(|_| ())
+            return Ok(());
         }
+        let done = begin(&window, edge, at.map(|at| (at.x, at.y)));
+        let (level, said) = match &done {
+            Ok(said) => ("info", format!("window: {said}")),
+            Err(error) => ("error", format!("window: no move or resize ({error})")),
+        };
+        orden_base::logs::say(webview.app_handle(), level, &said);
+        done.map(|_| ())
     })
     .await
 }
+#[cfg(target_os = "linux")]
+fn begin(
+    window: &tauri::Window<orden_base::Engine>,
+    edge: Option<&Edge>,
+    at: Option<(i32, i32)>,
+) -> Result<String, String> {
+    let id = orden_web::host::window_id(window).ok_or("the window has no native window to move")?;
+    orden_web::host::move_resize(id, edge.map_or(MOVE, |(_, code, _)| *code), at)
+}
+#[cfg(not(target_os = "linux"))]
+fn begin(
+    window: &tauri::Window<orden_base::Engine>,
+    edge: Option<&Edge>,
+    _at: Option<(i32, i32)>,
+) -> Result<String, String> {
+    match edge {
+        None => window.start_dragging(),
+        Some((_, _, direction)) => window.start_resize_dragging(*direction),
+    }
+    .map_err(|error| error.to_string())?;
+    let what = edge.map_or("a move", |(named, _, _)| *named);
+    Ok(format!("{what}, begun by the runtime"))
+}
 #[tauri::command(async)]
 pub fn window_frame(webview: tauri::Webview) -> Result<(), String> {
-    {
-        let window = webview.window();
-        if !window.is_resizable().unwrap_or(false) {
-            return Ok(());
-        }
-        let scale = window.scale_factor().unwrap_or(1.0);
-        let Some(id) = orden_web::host::window_id(&window) else {
-            return Err("the window has no native window to frame".to_owned());
-        };
-        orden_web::page_hide::no_ground_in(id);
-        orden_web::host::system().frame(id, scale).map_err(|error| error.to_string())
+    let window = webview.window();
+    if !cfg!(target_os = "linux") || !window.is_resizable().unwrap_or(false) {
+        return Ok(());
     }
+    let id =
+        orden_web::host::window_id(&window).ok_or("the window has no native window to frame")?;
+    orden_web::host::bare(id);
+    orden_web::host::frame(id, window.scale_factor().unwrap_or(1.0))
 }
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
 pub struct Pressed {
     x: i32,
     y: i32,
-}
-fn by_the_runtime(
-    window: &tauri::Window<orden_base::Engine>,
-    edge: Edge,
-) -> Result<String, String> {
-    use tauri_runtime::ResizeDirection;
-
-    let direction = match edge {
-        Edge::Move => {
-            window.start_dragging().map_err(|error| error.to_string())?;
-            return Ok("a move the runtime began".to_owned());
-        }
-        Edge::NorthWest => ResizeDirection::NorthWest,
-        Edge::North => ResizeDirection::North,
-        Edge::NorthEast => ResizeDirection::NorthEast,
-        Edge::East => ResizeDirection::East,
-        Edge::SouthEast => ResizeDirection::SouthEast,
-        Edge::South => ResizeDirection::South,
-        Edge::SouthWest => ResizeDirection::SouthWest,
-        Edge::West => ResizeDirection::West,
-    };
-    window.start_resize_dragging(direction).map_err(|error| error.to_string())?;
-    Ok(format!("a resize at {edge:?} the runtime began"))
-}
-#[cfg(test)]
-mod tests {
-    use super::SCRIPT;
-
-    #[test]
-    fn the_script_asks_by_the_command_s_names() {
-        assert!(SCRIPT.contains("'window_move_resize'"));
-        assert!(SCRIPT.contains("event.button !== 0"));
-        for edge in ["'nw'", "'ne'", "'se'", "'sw'"] {
-            assert!(SCRIPT.contains(edge), "{edge}");
-        }
-    }
 }

@@ -53,7 +53,7 @@ fn bring_up(app: &AppHandle, token: Option<String>) {
         None => match quick_window(app) {
             Ok(window) => {
                 if let Some(id) = orden_web::host::window_id(&window.as_ref().window()) {
-                    let _ = orden_web::host::system().float(id);
+                    orden_web::host::float(id);
                 }
                 window
             }

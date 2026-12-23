@@ -8,7 +8,7 @@ use tauri::AppHandle;
 use orden_base::carry::entries_of;
 use orden_base::clock;
 use orden_base::paths::{
-    cannot, config_dir, folded, inside, kept_folder, made, write_atomically, ORIGIN,
+    cannot, config_dir, folded, kept_folder, lies, made, write_atomically, Place, ORIGIN,
 };
 
 const KEEP: usize = 40;
@@ -169,10 +169,10 @@ fn moment(file: &Path) -> Option<u64> {
 #[tauri::command(async)]
 pub fn read_snapshot(app: AppHandle, path: String) -> Result<String, String> {
     let kept = folded(Path::new(&path));
-    if !inside(&history_dir(&app)?, &kept) {
-        return Err(format!("{path} is not a kept version of a note"));
+    match lies(&history_dir(&app)?, &kept) {
+        Place::In => fs::read_to_string(&kept).map_err(|error| cannot("read", &kept, &error)),
+        Place::Out | Place::Unsure => Err(format!("{path} is not a kept version of a note")),
     }
-    fs::read_to_string(&kept).map_err(|error| cannot("read", &kept, &error))
 }
 fn history_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(config_dir(app)?.join("history"))

@@ -15,19 +15,6 @@ use orden_agents::verbs::{Answer, Code, Store};
 
 pub use crate::page::Element;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ReaderStore {
-    Twin,
-    Blocked,
-}
-pub const READER_STORE: ReaderStore = ReaderStore::Twin;
-pub fn reader_store() -> ReaderStore {
-    match std::env::var("ORDEN_AGENT_READER_STORE").as_deref() {
-        Ok("blocked") => ReaderStore::Blocked,
-        Ok("twin") => ReaderStore::Twin,
-        _ => READER_STORE,
-    }
-}
 const TWIN: &str = "agent__twin";
 pub fn twin_of(reader: Option<&str>) -> String {
     match reader {
@@ -55,6 +42,7 @@ pub trait Windowless: Send + Sync {
         params: &Value,
     ) -> Result<crate::cdp::Answering, String>;
     fn hear(&self, heard: Heard);
+    fn answer_dialog(&self, said: crate::quiet::Said);
 }
 pub type Build = fn(
     &AppHandle,
@@ -66,7 +54,6 @@ pub type Build = fn(
 pub struct Pages {
     pub page: fn(&str) -> Option<Arc<dyn Windowless>>,
     pub build: Build,
-    pub answer_dialog: fn(&AppHandle, &str, crate::quiet::Said) -> Result<(), String>,
 }
 static PAGES: OnceLock<Pages> = OnceLock::new();
 pub fn hand(pages: Pages) {
@@ -111,19 +98,11 @@ pub fn view(app: &AppHandle, label: &str) -> Option<View> {
 pub fn opened(label: &str, tab: &str) {
     crate::cdp::heard(label).held().opened.push(tab.to_string());
 }
-pub const NAME: &str = "Chromium";
-const CANNOT: &[(&str, &str)] = &[];
-pub fn cannot(verb: &str) -> Option<&'static str> {
-    CANNOT.iter().find(|(name, _)| *name == verb).map(|(_, why)| *why)
+pub fn failed(why: impl Into<String>) -> Answer {
+    Answer::error(Code::Failed, why)
 }
-pub fn refused(verb: &str) -> Answer {
-    Answer::error(
-        Code::UnsupportedOnThisEngine,
-        format!(
-            "{verb} is not available on {NAME}: {}",
-            cannot(verb).unwrap_or("this engine has no way to do it")
-        ),
-    )
+pub fn bad(why: impl Into<String>) -> Answer {
+    Answer::error(Code::BadArguments, why)
 }
 pub fn cut(text: String, most: usize) -> String {
     match shortened(&text, most) {

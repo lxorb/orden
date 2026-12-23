@@ -1,3 +1,4 @@
+use orden_base::family::{self, Family};
 use orden_base::Held as _;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -8,8 +9,6 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-
-use orden_agents::family::{self, Family};
 
 const LONGEST_LINE: u64 = 8 << 20;
 const ERR_TAIL: usize = 16 << 10;
@@ -52,7 +51,7 @@ impl Shared {
         self.child().as_mut().is_none_or(|child| matches!(child.try_wait(), Ok(Some(_))))
     }
     fn touch(&self) {
-        let now = u64::try_from(self.born.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let now = orden_base::clock::millis(self.born.elapsed());
         self.last.store(now, Ordering::SeqCst);
     }
     fn quiet_for(&self) -> Duration {
@@ -153,7 +152,7 @@ fn launch(
             });
         }
         reading.input().take();
-        let code = reap(&reading);
+        let code = family::reaped(&reading.child);
         let _ = done.send(());
         let err = err.and_then(|one| one.join().ok()).unwrap_or_default();
         heard(Heard::End(Ended {
@@ -269,26 +268,6 @@ fn tail(mut err: impl Read) -> String {
     }
     let from = kept.len().saturating_sub(ERR_TAIL);
     String::from_utf8_lossy(&kept[from..]).into_owned()
-}
-fn reap(shared: &Shared) -> Option<i32> {
-    loop {
-        {
-            let mut held = shared.child();
-            let child = held.as_mut()?;
-            match child.try_wait() {
-                Ok(Some(status)) => {
-                    *held = None;
-                    return status.code();
-                }
-                Ok(None) => {}
-                Err(_) => {
-                    *held = None;
-                    return None;
-                }
-            }
-        }
-        thread::sleep(Duration::from_millis(15));
-    }
 }
 #[cfg(all(test, unix))]
 mod tests {

@@ -118,10 +118,6 @@ fn front_group(shell: u32) -> Option<u32> {
     let info = unsafe { info.assume_init() };
     Some(info.e_tpgid).filter(|one| *one > 0)
 }
-#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
-fn front_group(_shell: u32) -> Option<u32> {
-    None
-}
 pub fn program(shell: Option<u32>) -> Option<String> {
     front(shell).map(|(_, name)| name)
 }
@@ -261,10 +257,6 @@ fn arguments_of(pid: u32) -> Option<Vec<String>> {
         Some(found)
     }
 }
-#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
-fn arguments_of(_pid: u32) -> Option<Vec<String>> {
-    None
-}
 #[cfg(target_os = "linux")]
 fn name_of(pid: u32) -> Option<String> {
     let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
@@ -281,10 +273,6 @@ fn name_of(pid: u32) -> Option<String> {
     let written = usize::try_from(written).ok().filter(|&length| length > 0)?;
     let path = String::from_utf8_lossy(&buffer[..written.min(buffer.len())]).into_owned();
     path.rsplit('/').next().filter(|name| !name.is_empty()).map(str::to_owned)
-}
-#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
-fn name_of(_pid: u32) -> Option<String> {
-    None
 }
 #[cfg(windows)]
 #[allow(unsafe_code)]
@@ -435,15 +423,10 @@ pub fn folder(shell: Option<u32>) -> Option<String> {
     let _ = unsafe { CloseHandle(handle) };
     found
 }
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-pub fn folder(_shell: Option<u32>) -> Option<String> {
-    None
-}
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     #[test]
     fn a_process_s_folder_is_where_it_works() {
         let here = std::env::current_dir().unwrap();
@@ -532,7 +515,6 @@ mod tests {
         assert_eq!(procargs(&buffer), Some(vec!["-A".to_owned(), "pi".to_owned()]));
         assert_eq!(procargs(&buffer[..6]), None);
     }
-    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     #[test]
     fn the_kernel_says_what_a_process_was_started_with() {
         let (program, args) = if cfg!(windows) {
@@ -558,7 +540,6 @@ mod tests {
         let _ = child.wait();
         assert_eq!(found, Some(wanted));
     }
-    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     #[test]
     fn the_kernel_says_a_command_line_near_the_longest_windows_takes() {
         let long = "x".repeat(30_000);

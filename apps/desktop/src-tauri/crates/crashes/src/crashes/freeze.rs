@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 use super::load;
 use super::report::{self, Report};
 use super::stacks;
+use orden_base::clock::millis;
 
 const REWRITTEN: Duration = Duration::from_secs(5);
 const WALK: Duration = Duration::from_secs(5);
@@ -68,9 +69,6 @@ pub fn summary(doing: &str, held: Duration, busy: Option<u64>) -> String {
     let seconds = held.as_secs();
     let core = busy.map_or_else(String::new, |busy| format!(", {busy}% of a core busy"));
     format!("The window did not answer for {seconds} s ({doing}){core}")
-}
-fn millis(span: Duration) -> u64 {
-    u64::try_from(span.as_millis()).unwrap_or(u64::MAX)
 }
 #[cfg(test)]
 mod tests {

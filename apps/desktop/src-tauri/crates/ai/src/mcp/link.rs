@@ -1,6 +1,5 @@
 use orden_base::Held as _;
 use std::collections::BTreeSet;
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
@@ -159,7 +158,7 @@ impl Link {
                 "verb": "agent_pair",
                 "args": {
                     "client": self.client.name,
-                    "wait_ms": u64::try_from(PAIRING_WAIT.as_millis()).unwrap_or(u64::MAX),
+                    "wait_ms": orden_base::clock::millis(PAIRING_WAIT),
                 },
             });
             let said = match app::post(
@@ -412,11 +411,7 @@ fn fresh_session() -> String {
     if getrandom::fill(&mut bytes).is_err() {
         return format!("p{}", std::process::id());
     }
-    let mut hex = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        let _ = write!(hex, "{byte:02x}");
-    }
-    hex
+    orden_base::words::hex(&bytes)
 }
 fn patience_for(verb: &str, args: &Value) -> Duration {
     PATIENCE + orden_agents::endpoint::declared_wait(verb, args)

@@ -42,10 +42,6 @@ pub struct Answer {
     pub status: u16,
     pub body: Value,
 }
-fn safe(word: &str) -> bool {
-    (1..=128).contains(&word.len())
-        && word.bytes().all(|one| one.is_ascii_alphanumeric() || one == b'_' || one == b'-')
-}
 pub fn allowed(method: &str, path: &str) -> bool {
     let Some(asked) = path.strip_prefix('/') else {
         return false;
@@ -57,7 +53,7 @@ pub fn allowed(method: &str, path: &str) -> bool {
             && route.len() == asked.len()
             && route.iter().zip(&asked).all(|(part, word)| {
                 if part.starts_with('{') {
-                    safe(word)
+                    orden_base::words::is_id(word, 128)
                 } else {
                     part == word
                 }

@@ -29,18 +29,8 @@ rustls.workspace = true
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
 tauri = { workspace = true, features = ["tray-icon"] }
 
-[target.'cfg(all(unix, not(any(target_os = "android", target_os = "ios"))))'.dependencies]
-libc.workspace = true
-
 [target.'cfg(target_os = "macos")'.dependencies]
 png.workspace = true
-
-[target.'cfg(target_os = "windows")'.dependencies]
-windows = { workspace = true, features = [
-  "Win32_Foundation",
-  "Win32_Security",
-  "Win32_System_JobObjects",
-] }
 
 [dev-dependencies]
 png.workspace = true

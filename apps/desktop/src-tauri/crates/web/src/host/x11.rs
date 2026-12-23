@@ -2,7 +2,6 @@ use orden_base::Held as _;
 use std::collections::HashSet;
 use std::sync::{LazyLock, Mutex};
 
-use orden_web_engine::{Edge, Failure, FailureKind, NativeWindow, Outcome, WindowSystem};
 use x11rb::connection::Connection as _;
 use x11rb::protocol::xproto::{
     AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ConfigureWindowAux,
@@ -13,104 +12,74 @@ use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 use x11rb::CURRENT_TIME;
 
-pub(super) struct X11;
-fn failed(message: impl Into<String>) -> Failure {
-    Failure::new("web-engine", FailureKind::Failed, message)
-}
-fn id_of(window: NativeWindow) -> Outcome<u32> {
-    window
-        .as_x11()
-        .ok_or_else(|| Failure::new("web-engine", FailureKind::Invalid, "not an X11 window"))
-}
 static X: LazyLock<Option<RustConnection>> =
     LazyLock::new(|| x11rb::connect(None).ok().map(|(x, _)| x));
-impl WindowSystem for X11 {
-    fn name(&self) -> &'static str {
-        "x11"
+fn atom(x: &RustConnection, name: &str) -> Option<u32> {
+    Some(x.intern_atom(false, name.as_bytes()).ok()?.reply().ok()?.atom)
+}
+pub fn window_id(window: &tauri::Window<orden_base::Engine>) -> Option<u32> {
+    use raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+
+    match window.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Xlib(x) => u32::try_from(x.window).ok().filter(|id| *id != 0),
+        RawWindowHandle::Xcb(x) => Some(x.window.get()),
+        _ => None,
     }
-    fn move_resize(
-        &self,
-        window: NativeWindow,
-        edge: Edge,
-        from: Option<(i32, i32)>,
-    ) -> Outcome<String> {
-        move_resize(id_of(window)?, edge.ewmh(), from).map_err(failed)
+}
+pub fn float(window: u32) {
+    let Some(x) = X.as_ref() else {
+        return;
+    };
+    if let (Some(kind), Some(utility)) =
+        (atom(x, "_NET_WM_WINDOW_TYPE"), atom(x, "_NET_WM_WINDOW_TYPE_UTILITY"))
+    {
+        let _ = x.change_property32(PropMode::REPLACE, window, kind, AtomEnum::ATOM, &[utility]);
+        let _ = x.sync();
     }
-    fn frame(&self, window: NativeWindow, scale: f64) -> Outcome<()> {
-        frame(id_of(window)?, scale).map_err(failed)
-    }
-    fn float(&self, window: NativeWindow) -> Outcome<()> {
-        let xid = id_of(window)?;
-        let Some(x) = X.as_ref() else {
-            return Err(failed("no X server"));
-        };
-        let atom = |name: &[u8]| {
-            x.intern_atom(false, name)
-                .ok()
-                .and_then(|cookie| cookie.reply().ok())
-                .map(|reply| reply.atom)
-        };
-        if let (Some(kind), Some(utility)) =
-            (atom(b"_NET_WM_WINDOW_TYPE"), atom(b"_NET_WM_WINDOW_TYPE_UTILITY"))
-        {
-            let _ = x.change_property32(PropMode::REPLACE, xid, kind, AtomEnum::ATOM, &[utility]);
-            let _ = x.flush();
-            let _ = x.sync();
+}
+pub fn bare(window: u32) {
+    let Some(x) = X.as_ref() else {
+        return;
+    };
+    let none = ChangeWindowAttributesAux::new().background_pixmap(x11rb::NONE);
+    let mut todo = vec![window];
+    let mut seen = 0;
+    while let Some(one) = todo.pop() {
+        seen += 1;
+        if seen > 256 {
+            break;
         }
-        Ok(())
-    }
-    fn bare(&self, page: NativeWindow) {
-        let (Some(window), Some(x)) = (page.as_x11(), X.as_ref()) else {
-            return;
+        let _ = x.change_window_attributes(one, &none);
+        let Ok(asked) = x.query_tree(one) else {
+            continue;
         };
-        let none = ChangeWindowAttributesAux::new().background_pixmap(x11rb::NONE);
-        let mut todo = vec![window];
-        let mut seen = 0;
-        while let Some(one) = todo.pop() {
-            seen += 1;
-            if seen > 256 {
-                break;
-            }
-            let _ = x.change_window_attributes(one, &none);
-            let Ok(asked) = x.query_tree(one) else {
-                continue;
-            };
-            if let Ok(tree) = asked.reply() {
-                todo.extend(tree.children);
-            }
+        if let Ok(tree) = asked.reply() {
+            todo.extend(tree.children);
         }
-        let _ = x.flush();
     }
-    fn hide(&self, page: NativeWindow) {
-        let (Some(window), Some(x)) = (page.as_x11(), X.as_ref()) else {
-            return;
-        };
+    let _ = x.flush();
+}
+pub fn hide(window: u32) {
+    if let Some(x) = X.as_ref() {
         let _ = x.unmap_window(window);
         let _ = x.sync();
     }
-    fn desktop_scale(&self) -> Option<f64> {
-        let (x, screen) = x11rb::connect(None).ok()?;
-        let atom = |name: &str| {
-            x.intern_atom(false, name.as_bytes()).ok()?.reply().ok().map(|reply| reply.atom)
-        };
-        let owner = x
-            .get_selection_owner(atom(&format!("_XSETTINGS_S{screen}"))?)
-            .ok()?
-            .reply()
-            .ok()?
-            .owner;
-        if owner == x11rb::NONE {
-            return None;
-        }
-        let settings = atom("_XSETTINGS_SETTINGS")?;
-        let data = x
-            .get_property(false, owner, settings, AtomEnum::ANY, 0, u32::MAX / 4)
-            .ok()?
-            .reply()
-            .ok()?
-            .value;
-        crate::page_scale::scale_of_dpi(crate::page_scale::xsettings_int(&data, "Xft/DPI")?)
+}
+pub fn desktop_scale() -> Option<f64> {
+    let (x, screen) = x11rb::connect(None).ok()?;
+    let manager = atom(&x, &format!("_XSETTINGS_S{screen}"))?;
+    let owner = x.get_selection_owner(manager).ok()?.reply().ok()?.owner;
+    if owner == x11rb::NONE {
+        return None;
     }
+    let settings = atom(&x, "_XSETTINGS_SETTINGS")?;
+    let data = x
+        .get_property(false, owner, settings, AtomEnum::ANY, 0, u32::MAX / 4)
+        .ok()?
+        .reply()
+        .ok()?
+        .value;
+    crate::page_scale::scale_of_dpi(crate::page_scale::xsettings_int(&data, "Xft/DPI")?)
 }
 static FRAMED: LazyLock<Mutex<HashSet<u32>>> = LazyLock::new(Mutex::default);
 fn framed<T>(look: impl FnOnce(&mut HashSet<u32>) -> T) -> T {

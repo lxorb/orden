@@ -1,10 +1,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::mpsc::channel;
-use std::sync::Mutex;
 
 use orden_base::kept::{Kept, Start};
-use orden_base::{carry, clock, invariant, labels, lane, one_app, paths, real, sent, Held as _};
+use orden_base::{carry, clock, labels, lane, one_app, paths, real, sent};
 use tauri::ipc::InvokeBody;
 
 #[test]
@@ -24,8 +23,9 @@ fn work_off_the_runtime_hands_back_what_it_made() {
 #[test]
 fn a_folded_path_stays_inside_its_root_and_climbing_out_is_seen() {
     let root = Path::new("/spaces/Work");
-    assert!(paths::inside(root, &paths::folded(Path::new("/spaces/Work/a/../b.md"))));
-    assert!(!paths::inside(root, &paths::folded(Path::new("/spaces/Work/../Home/b.md"))));
+    let lies = |path| paths::lies(root, &paths::folded(Path::new(path)));
+    assert!(matches!(lies("/spaces/Work/a/../b.md"), paths::Place::In));
+    assert!(matches!(lies("/spaces/Work/../Home/b.md"), paths::Place::Out));
     assert!(paths::is_markdown(Path::new("a/b.md")));
     assert!(!paths::is_markdown(Path::new("a/b.pdf")));
 }
@@ -227,36 +227,6 @@ fn bytes_come_raw_or_as_numbers() {
 fn a_moment_is_written_the_iso_way() {
     assert_eq!(clock::iso(0), "1970-01-01T00:00:00.000Z");
     assert!(clock::now() > 1_700_000_000_000);
-}
-static HEARD: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
-fn heard(name: &'static str) {
-    HEARD.held().push(name);
-}
-fn times(name: &str) -> usize {
-    HEARD.held().iter().filter(|one| **one == name).count()
-}
-#[cfg(debug_assertions)]
-#[test]
-fn in_a_debug_build_a_broken_invariant_fails_loudly_and_its_name_is_reported_once() {
-    invariant::reported_by(heard);
-    for _ in 0..2 {
-        let broke = std::panic::catch_unwind(|| invariant::stands(false, "a debug invariant"));
-        let said = broke.expect_err("a panic").downcast::<String>().expect("a message");
-        assert!(said.contains("a debug invariant"));
-    }
-    assert_eq!(times("a debug invariant"), 1);
-    assert!(invariant::stands(true, "a kept invariant"));
-    assert_eq!(times("a kept invariant"), 0);
-}
-#[cfg(not(debug_assertions))]
-#[test]
-fn in_a_release_build_a_broken_invariant_answers_false_and_its_name_is_reported_once() {
-    invariant::reported_by(heard);
-    assert!(!invariant::stands(false, "a release invariant"));
-    assert!(!invariant::stands(false, "a release invariant"));
-    assert_eq!(times("a release invariant"), 1);
-    assert!(invariant::stands(true, "a kept invariant"));
-    assert_eq!(times("a kept invariant"), 0);
 }
 #[test]
 fn a_real_path_is_inside_a_root_as_the_file_system_names_it_and_a_sibling_never_is() {

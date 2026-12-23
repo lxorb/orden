@@ -753,13 +753,9 @@ fn spawned(command: &mut Command) -> std::io::Result<std::process::Child> {
     command.spawn()
 }
 pub fn token() -> Result<String, String> {
-    use std::fmt::Write as _;
     let mut random = [0u8; 32];
     getrandom::fill(&mut random).map_err(|error| error.to_string())?;
-    Ok(random.iter().fold(String::new(), |mut out, byte| {
-        let _ = write!(out, "{byte:02x}");
-        out
-    }))
+    Ok(orden_base::words::hex(&random))
 }
 #[cfg(unix)]
 #[allow(unsafe_code)]
@@ -833,10 +829,6 @@ fn zombie(pid: i32) -> bool {
         libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, info.as_mut_ptr().cast(), size)
     };
     written != size || unsafe { info.assume_init() }.pbi_status == ZOMBIE
-}
-#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
-pub fn members(_session: i32) -> Vec<i32> {
-    Vec::new()
 }
 #[cfg(test)]
 pub mod tests {

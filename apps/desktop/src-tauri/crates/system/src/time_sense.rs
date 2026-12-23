@@ -254,18 +254,6 @@ mod platform {
         Some((app.localizedName()?.to_string(), Source { path, class: None }))
     }
 }
-#[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
-mod platform {
-    use super::Power;
-    use crate::app_icon::Source;
-
-    pub fn power() -> Power {
-        Power::default()
-    }
-    pub fn front_app() -> Option<(String, Source)> {
-        None
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::{app_name, Sensed};

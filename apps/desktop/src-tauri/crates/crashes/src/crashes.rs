@@ -96,9 +96,6 @@ pub fn start(app: &AppHandle) {
     stacks::start();
     stacks::mark_main();
     panics::install();
-    orden_base::invariant::reported_by(|name| {
-        let _ = invariants().send(name);
-    });
     native::install(&dir, &version);
     let before =
         exit::Before { last: exit::read(&dir), booted: exit::booted(), version: version.clone() };
@@ -172,12 +169,6 @@ const OUTLIVED: Duration = Duration::from_secs(2);
 fn ends() -> &'static std::sync::mpsc::Sender<Ended> {
     static ENDS: OnceLock<std::sync::mpsc::Sender<Ended>> = OnceLock::new();
     ENDS.get_or_init(|| orden_base::lane::lane(ended_report))
-}
-fn invariants() -> &'static std::sync::mpsc::Sender<&'static str> {
-    static INVARIANTS: OnceLock<std::sync::mpsc::Sender<&'static str>> = OnceLock::new();
-    INVARIANTS.get_or_init(|| {
-        orden_base::lane::lane(|name| report::keep_now(&invariant_report(name), false))
-    })
 }
 fn ended_report(ended: Ended) {
     std::thread::sleep(OUTLIVED);

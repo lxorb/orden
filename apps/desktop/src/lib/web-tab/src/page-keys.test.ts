@@ -5,17 +5,21 @@ import { describe, expect, test } from 'vitest'
 const source = readFileSync(new URL('../../../../src-tauri/crates/web/src/web_opens.rs', import.meta.url), 'utf8')
 const script = /pub const SCRIPT: &str = r"([\s\S]*?)";/.exec(source)?.[1] ?? ''
 type Listening = 'bare' | 'stops' | 'takes'
-function page(listening: Listening, mac = false) {
-  const dom = new JSDOM('<input id="field">', { runScripts: 'outside-only' })
+function running(html: string, { mac = false, active, url }: { mac?: boolean; active?: boolean | undefined; url?: string } = {}) {
+  const dom = new JSDOM(html, { runScripts: 'outside-only', url })
   const asked: string[] = []
   const inside = dom.window as unknown as Window & typeof globalThis
-  inside.open = (_url?: string | URL, name?: string) => {
-    asked.push(name ?? '')
-    return null
-  }
+  if (active !== undefined) Object.defineProperty(inside.navigator, 'userActivation', { value: { isActive: active } })
+  Object.assign(inside, {
+    ordenAsked: (said: string) => asked.push((JSON.parse(said) as [string, string])[1]),
+  })
   inside.eval(
     script.replaceAll('!event.isTrusted', 'false').replaceAll('/Mac/.test(navigator.platform)', mac ? 'true' : 'false'),
   )
+  return { asked, inside }
+}
+function page(listening: Listening, mac = false) {
+  const { asked, inside } = running('<input id="field">', { mac })
   const field = inside.document.getElementById('field') as HTMLInputElement
   for (const type of ['keydown', 'keyup']) {
     field.addEventListener(type, (event) => {
@@ -80,55 +84,21 @@ describe('Shift twice in a page', () => {
     expect(await shiftTwice('takes')).toEqual([])
   })
 })
-describe('the keys an engine or a page has its own use for', () => {
-  test("Ctrl+F kept from the page is the engine's, whose own find opens", async () => {
-    expect(await pressedWithCtrl('stops', 70)).toEqual([])
-    expect(await pressedWithCtrl('bare', 70)).toEqual(['orden-find'])
-  })
-  test("Ctrl+0 kept from the page is the engine's", async () => {
-    expect(await pressedWithCtrl('stops', 48)).toEqual([])
+describe('a key a field in the page heard', () => {
+  test.each([
+    [70, 'orden-find'],
+    [71, 'orden-find-next'],
+    [48, 'orden-actual-size'],
+    [76, 'orden-address'],
+  ])('%i asks %s where it only kept it from the page, and not where it took it', async (code, name) => {
+    expect(await pressedWithCtrl('stops', code)).toEqual([name])
+    expect(await pressedWithCtrl('takes', code)).toEqual([])
   })
   test("an Escape kept from the page closed something of the page's", async () => {
     const { asked, press, settled } = page('stops')
     press('keydown', { key: 'Escape', keyCode: 27 })
     await settled()
     expect(asked).toEqual([])
-  })
-})
-describe('the same keys on the engine with no answer of its own', () => {
-  const onChromium = /const STOPPED_ENGINE_KEYS: &str = "(.*?)";/.exec(source)?.[1] ?? ''
-  test.each([
-    [70, 'orden-find'],
-    [71, 'orden-find-next'],
-    [48, 'orden-actual-size'],
-  ])('key %i kept from the page asks %s', async (code, name) => {
-    expect(onChromium).not.toBe('')
-    const dom = new JSDOM('<input id="field">', { runScripts: 'outside-only' })
-    const asked: string[] = []
-    const inside = dom.window as unknown as Window & typeof globalThis
-    inside.open = (_url?: string | URL, called?: string) => {
-      asked.push(called ?? '')
-      return null
-    }
-    inside.eval(script.replaceAll('!event.isTrusted', 'false').replace(onChromium, '/^$/'))
-    const field = inside.document.getElementById('field') as HTMLInputElement
-    field.addEventListener('keydown', (event) => event.stopPropagation())
-    const init: KeyboardEventInit & { keyCode: number } = {
-      bubbles: true,
-      cancelable: true,
-      key: 'x',
-      keyCode: code,
-      ctrlKey: true,
-    }
-    field.dispatchEvent(new inside.KeyboardEvent('keydown', init))
-    await new Promise((done) => inside.setTimeout(done, 5))
-    expect(asked).toEqual([name])
-  })
-})
-describe('the address key, which only a preventDefault keeps', () => {
-  test('asks where a field kept it from the page, and not where it took it', async () => {
-    expect(await pressedWithCtrl('stops', 76)).toEqual(['orden-address'])
-    expect(await pressedWithCtrl('takes', 76)).toEqual([])
   })
   test("leaves the app's own keys to the table every page hands over", async () => {
     for (const code of [66, 68, 72, 75, 32, 46]) {
@@ -137,17 +107,51 @@ describe('the address key, which only a preventDefault keeps', () => {
     }
   })
 })
-describe('a tab a page asks to open in front', () => {
-  function opening(active: boolean | null = null) {
-    const dom = new JSDOM('<button id="press">', { runScripts: 'outside-only' })
-    const asked: string[] = []
-    const inside = dom.window as unknown as Window & typeof globalThis
-    if (active !== null) Object.defineProperty(inside.navigator, 'userActivation', { value: { isActive: active } })
-    inside.open = (_url?: string | URL, name?: string) => {
-      asked.push(name ?? '')
-      return null
+describe('a press on a link', () => {
+  test.each<[string, MouseEventInit, string[]]>([
+    ['auxclick', { button: 1 }, ['orden-behind']],
+    ['auxclick', { button: 1, shiftKey: true }, ['orden-front']],
+    ['auxclick', { button: 2 }, []],
+    ['click', { ctrlKey: true }, ['orden-behind']],
+    ['click', { shiftKey: true }, ['orden-front']],
+    ['click', { ctrlKey: true, altKey: true }, []],
+    ['click', {}, []],
+  ])('%s with %o asks %o', (type, held, names) => {
+    const { asked, inside } = running('<a href="https://a.example/"><b>a link</b></a>')
+    const link = inside.document.querySelector('b')
+    link?.dispatchEvent(new inside.MouseEvent(type, { bubbles: true, cancelable: true, ...held }))
+    expect(asked).toEqual(names)
+  })
+})
+describe("a store's button", () => {
+  function pressed(url: string, button: string) {
+    const { asked, inside } = running(button, { url })
+    const one = inside.document.querySelector('button')
+    if (one) one.innerText = one.textContent
+    one?.addEventListener('click', () => asked.push("the store's own"))
+    one?.click()
+    return asked
+  }
+  const add = '<button>Add to Chrome</button>'
+  test("asks for Orden's install in place of the store's own", () => {
+    expect(pressed('https://chromewebstore.google.com/detail/a/b', add)).toEqual(['orden-install-extension'])
+    expect(
+      pressed('https://microsoftedge.microsoft.com/addons/detail/a/b', '<button id="getOrRemoveButton-b">'),
+    ).toEqual(['orden-install-extension'])
+  })
+  test('is left alone where it adds nothing, and on every other page', () => {
+    for (const [url, button] of [
+      ['https://chromewebstore.google.com/detail/a/b', '<button>Share</button>'],
+      ['https://chromewebstore.google.com/category', add],
+      ['https://a.example/detail/a/b', add],
+    ] as const) {
+      expect(pressed(url, button), url).toEqual(["the store's own"])
     }
-    inside.eval(script.replaceAll('!event.isTrusted', 'false'))
+  })
+})
+describe('a tab a page asks to open in front', () => {
+  function opening(active?: boolean) {
+    const { asked, inside } = running('<button id="press">', { active })
     const asks = (url: string) => inside.dispatchEvent(new inside.CustomEvent('orden-open-tab', { detail: url }))
     const happens = (type: string) =>
       inside.document.getElementById('press')?.dispatchEvent(new inside.MouseEvent(type, { bubbles: true }))

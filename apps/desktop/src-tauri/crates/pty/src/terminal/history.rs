@@ -1,6 +1,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use orden_base::paths::unless_missing;
+use orden_base::words::is_id;
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, Webview};
 
@@ -20,14 +22,7 @@ fn root(webview: &Webview) -> Result<PathBuf, String> {
     Ok(data.join("terminal"))
 }
 fn name(id: &str) -> Result<&str, String> {
-    let fits = !id.is_empty()
-        && id.len() <= 80
-        && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
-    if fits {
-        Ok(id)
-    } else {
-        Err(format!("{id:?} is not a terminal's name"))
-    }
+    is_id(id, 80).then_some(id).ok_or_else(|| format!("{id:?} is not a terminal's name"))
 }
 fn folder(root: &Path, space: Option<&str>) -> Result<PathBuf, String> {
     Ok(root.join(match space {
@@ -123,10 +118,7 @@ pub fn terminal_history_forget(
         Some(key) => fs::remove_file(file(&root, space.as_deref(), &key)?),
         None => fs::remove_dir_all(&root),
     };
-    match gone {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.to_string()),
-        _ => Ok(()),
-    }
+    unless_missing(gone).map_err(|error| error.to_string())
 }
 #[cfg(test)]
 mod tests {

@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Emitter as _};
 
-use crate::engines::{self, Element, Page, ReaderStore, View};
+use crate::engines::{self, bad, failed, Element, Page, View};
 use crate::snapshot::{self, Asked, Wanted};
 use crate::tabs::{self, Tab};
 use orden_agents::approvals::{self, Asking};
@@ -12,12 +12,12 @@ use orden_agents::grants::{Grant, Scope, SiteRule, Spaces};
 use orden_agents::keys;
 use orden_agents::policy::{self, Act, Facts};
 use orden_agents::verbs::{
-    Acted, Answer, Category, Closed, Code, Dialog, DownloadList, Evaluated, Event, FieldValue,
-    Found, Opened, PageText, Picture, Snapped, StorageOp, Store, Stored, TabList, Verb, Waited,
-    World, EVENT,
+    Acted, Answer, ApprovalAnswer, Category, Closed, Code, Dialog, DownloadList, Evaluated, Event,
+    FieldValue, Found, Opened, PageText, Picture, Snapped, StorageOp, Store, Stored, TabList, Verb,
+    Waited, World, EVENT,
 };
 use orden_agents::Caller;
-use orden_base::paths::{below, placed, Place as Placed};
+use orden_base::paths::{below, lies, placed, Place as Placed};
 use orden_base::real::{plain, real_spelling};
 
 const WAIT: Duration = Duration::from_secs(30);
@@ -48,9 +48,6 @@ pub fn answer(
 ) -> Answer {
     if !caller.holds(Scope::Browser) && !caller.holds(Scope::BrowserReader) {
         return Answer::error(Code::NotGranted, "this agent was not granted the browser");
-    }
-    if engines::cannot(verb.name()).is_some() {
-        return engines::refused(verb.name());
     }
     match verb {
         Verb::Tabs(_) => tabs_of(app, caller),
@@ -111,10 +108,7 @@ fn open_tab(app: &AppHandle, caller: &Caller, open: &orden_agents::verbs::Open) 
         }
     }
     if store == Store::Space && open.space.is_none() {
-        return Answer::error(Code::BadArguments, "store \"space\" needs the space");
-    }
-    if store != Store::Agent && engines::reader_store() == ReaderStore::Blocked {
-        store = Store::Agent;
+        return bad("store \"space\" needs the space");
     }
     let store_name = match store {
         Store::Agent => Some(format!("agent_{}", caller.id())),
@@ -124,15 +118,13 @@ fn open_tab(app: &AppHandle, caller: &Caller, open: &orden_agents::verbs::Open) 
         }
     };
     let most = match caller {
-        Caller::Agent(grant) => usize::try_from(grant.limits.tabs).unwrap_or(4),
-        Caller::Reader => 4,
-    };
-    let ceiling = match caller {
-        Caller::Agent(grant) => grant.limits.memory,
-        Caller::Reader => 0,
+        Caller::Agent(grant) => {
+            (usize::try_from(grant.limits.tabs).unwrap_or(4), grant.limits.memory)
+        }
+        Caller::Reader => (4, 0),
     };
     let size = (open.width.unwrap_or(tabs::WIDTH), open.height.unwrap_or(tabs::HEIGHT));
-    match tabs::open(app, caller.id(), &open.url, store, store_name, size, (most, ceiling)) {
+    match tabs::open(app, caller.id(), &open.url, store, store_name, size, most) {
         Ok(tab) => Answer::ok(Opened { tab: tab.id, store }),
         Err(refused) => refused,
     }
@@ -189,37 +181,31 @@ fn gate<'a>(
     place: &Place,
     since: orden_agents::stop::Since,
 ) -> Result<Page<'a>, Answer> {
-    let label = view.label();
     let own = matches!(place, Place::Own(_));
-    let tab = place.id();
     let _ = app.emit(
         EVENT,
         Event::Acting {
             agent: caller.id().to_string(),
-            tab: tab.to_string(),
+            tab: place.id().to_string(),
             verb: verb.to_string(),
         },
     );
-    let cleared = match caller {
-        Caller::Agent(grant) => !grant.asks(Category::SigningIn),
-        Caller::Reader => true,
+    let (limits, cleared) = match caller {
+        Caller::Agent(grant) => {
+            (Some((Grant::clone(grant), place.store())), !grant.asks(Category::SigningIn))
+        }
+        Caller::Reader => (None, true),
     };
-    let limits = match caller {
-        Caller::Agent(grant) => Some((Grant::clone(grant), place.store())),
-        Caller::Reader => None,
-    };
-    let page = page_on(view, label, own, since, limits, cleared);
+    let page = page_on(view, own, since, limits, cleared);
     page.wake();
     if let Caller::Agent(grant) = caller {
-        if let Err(why) = policy::site_allowed(grant, &page.url(), place.store()) {
-            return Err(Answer::error(Code::SiteDenied, why));
-        }
+        policy::site_allowed(grant, &page.url(), place.store())
+            .map_err(|why| Answer::error(Code::SiteDenied, why))?;
     }
     Ok(page)
 }
 fn page_on(
     view: &View,
-    label: String,
     own: bool,
     since: orden_agents::stop::Since,
     limits: Option<(Grant, Store)>,
@@ -227,7 +213,7 @@ fn page_on(
 ) -> Page<'_> {
     Page {
         view,
-        label,
+        label: view.label(),
         own,
         since,
         limits,
@@ -240,7 +226,7 @@ fn page_on(
 pub fn peek(app: &AppHandle, tab: &str) -> Result<Picture, String> {
     let held = tabs::held(tab).ok_or("there is no such agent tab")?;
     let view = engines::view(app, &held.label()).filter(|_| !held.parked).ok_or(tabs::PARKED)?;
-    let page = page_on(&view, view.label(), true, orden_agents::stop::generation(), None, true);
+    let page = page_on(&view, true, orden_agents::stop::generation(), None, true);
     page.wake();
     page.screenshot(None, false, None).map_err(|refused| match refused {
         Answer::Error { message, .. } => message,
@@ -255,14 +241,14 @@ fn on_a_tab(
 ) -> Answer {
     let name = verb.name();
     let Some(tab) = tab_of(&verb) else {
-        return Answer::error(Code::BadArguments, format!("{name} needs a tab"));
+        return bad(format!("{name} needs a tab"));
     };
     let lets_through = matches!(
         verb,
         Verb::Dialog(_) | Verb::Console(_) | Verb::Network(_) | Verb::Takeover(_) | Verb::Show(_)
     );
     on_tab(app, caller, &tab, name, since, lets_through, |place, page| {
-        act(app, caller, place, page, verb)
+        act(Doing { app, caller, place, page }, verb)
     })
 }
 pub fn on_tab(
@@ -284,11 +270,8 @@ pub fn on_tab(
     };
     let held = crate::quiet::dialog_of(&page.label);
     if held.is_some() && !lets_through {
-        return Answer::error(
-            Code::Failed,
-            "the page is holding a dialog: answer it with browser_dialog first",
-        )
-        .with_dialog(seen(page.limits.as_ref(), held));
+        return failed("the page is holding a dialog: answer it with browser_dialog first")
+            .with_dialog(seen(page.limits.as_ref(), held));
     }
     let answered = act(&place, &page);
     answered.with_dialog(seen(page.limits.as_ref(), crate::quiet::dialog_of(&page.label)))
@@ -340,50 +323,73 @@ fn tab_of(verb: &Verb) -> Option<String> {
 fn acted(page: &Page<'_>) -> Answer {
     Answer::ok(Acted { url: page.url(), opened: page.opened() })
 }
-fn judged(
-    app: &AppHandle,
-    caller: &Caller,
-    page: &Page<'_>,
-    place: &Place,
-    facts: &Facts,
-    act: Act,
-    key: &str,
-) -> Result<(), Answer> {
-    judged_times(app, caller, page, place, facts, act, key, 1)
+#[derive(Clone, Copy)]
+struct Doing<'a, 'p> {
+    app: &'a AppHandle,
+    caller: &'a Caller,
+    place: &'a Place,
+    page: &'a Page<'p>,
 }
-#[allow(clippy::too_many_arguments)]
-fn judged_times(
-    app: &AppHandle,
-    caller: &Caller,
-    page: &Page<'_>,
-    place: &Place,
-    facts: &Facts,
-    act: Act,
-    key: &str,
-    times: u8,
-) -> Result<(), Answer> {
-    let cleared = || -> Result<(), Answer> {
+impl<'a, 'p> Doing<'a, 'p> {
+    fn key(&self, verb: &str, what: Option<&str>) -> String {
+        approvals::key(verb, Some(self.place.id()), what)
+    }
+    fn press(self, verb: &str, what: &str) -> OnePress<'a, 'p> {
+        OnePress {
+            key: self.key(verb, Some(what)),
+            doing: self,
+            graver_only: false,
+            times: 1,
+            answered: std::cell::RefCell::new(Vec::new()),
+        }
+    }
+    fn judged(&self, facts: &Facts, act: Act, key: &str, times: u8) -> Result<(), Answer> {
+        if let Caller::Agent(grant) = self.caller {
+            self.page.may_act_in(facts)?;
+            let url = self.page.url();
+            if let Some(question) = policy::judge(grant, facts, act, &url, &self.page.hosts()) {
+                let summary = said_times(question.summary.clone(), times);
+                let key = approvals::on_page(key, &url, &question_key(&question, &summary, facts));
+                self.ask(grant, question.category, summary, &url, &key)?;
+            }
+        }
         if policy::credential_act(facts, act) {
-            page.clear_credentials();
+            self.page.clear_credentials();
         }
         Ok(())
-    };
-    let Caller::Agent(grant) = caller else {
-        return cleared();
-    };
-    page.may_act_in(facts)?;
-    let hosts = page.hosts();
-    let Some(question) = policy::judge(grant, facts, act, &page.url(), &hosts) else {
-        return cleared();
-    };
-    let summary = said_times(question.summary.clone(), times);
-    let key = approvals::on_page(key, &page.url(), &question_key(&question, &summary, facts));
-    if let Some(answer) =
-        ask(app, grant, question.category, summary, Some(&page.url()), place.id(), &key)
-    {
-        return Err(answer);
     }
-    cleared()
+    fn ask(
+        &self,
+        grant: &Grant,
+        category: Category,
+        summary: String,
+        url: &str,
+        key: &str,
+    ) -> Result<(), Answer> {
+        approvals::unless_allowed(self.app, self.asking(grant, category, summary, url, key))
+            .map_or(Ok(()), Err)
+    }
+    fn asking<'g>(
+        &self,
+        grant: &'g Grant,
+        category: Category,
+        summary: String,
+        url: &str,
+        key: &str,
+    ) -> Asking<'g> {
+        Asking {
+            site: policy::host_of(url).map(|host| policy::site_of(&host)),
+            tab: Some(self.place.id().to_string()),
+            ..Asking::of(grant, category, summary, key.to_string())
+        }
+    }
+    fn shown(&self, grant: &Grant, own: &Tab, summary: String, key: &str) {
+        approvals::granted(
+            self.app,
+            self.asking(grant, Category::Showing, summary, &own.url, key),
+            ApprovalAnswer::Allowed,
+        );
+    }
 }
 fn said_times(summary: String, times: u8) -> String {
     if times > 1 {
@@ -464,110 +470,41 @@ fn steady(words: &str) -> String {
     kept.join(" ")
 }
 struct OnePress<'a, 'p> {
-    app: &'a AppHandle,
-    caller: &'a Caller,
-    page: &'a Page<'p>,
-    place: &'a Place,
+    doing: Doing<'a, 'p>,
     key: String,
     graver_only: bool,
     times: u8,
     answered: std::cell::RefCell<Vec<String>>,
 }
-impl<'a, 'p> OnePress<'a, 'p> {
-    fn new(
-        app: &'a AppHandle,
-        caller: &'a Caller,
-        page: &'a Page<'p>,
-        place: &'a Place,
-        key: String,
-    ) -> Self {
-        Self {
-            app,
-            caller,
-            page,
-            place,
-            key,
-            graver_only: false,
-            times: 1,
-            answered: std::cell::RefCell::new(Vec::new()),
-        }
-    }
+impl OnePress<'_, '_> {
     fn landed(&self, on: &Element) -> Result<(), Answer> {
-        self.judge(&self.page.facts_of_press(on)?)
+        self.judge(&self.doing.page.facts_of_press(on)?)
     }
     fn judge(&self, facts: &Facts) -> Result<(), Answer> {
-        let judged = |times| {
-            judged_times(
-                self.app,
-                self.caller,
-                self.page,
-                self.place,
-                facts,
-                Act::Press,
-                &self.key,
-                times,
-            )
-        };
-        let Caller::Agent(grant) = self.caller else {
-            return judged(1);
-        };
-        self.page.may_act_in(facts)?;
-        let hosts = self.page.hosts();
-        let Some(question) = policy::judge(grant, facts, Act::Press, &self.page.url(), &hosts)
-        else {
-            return if self.graver_only { Ok(()) } else { judged(1) };
-        };
-        if self.graver_only && question.category == Category::Writing {
-            return Ok(());
+        let Doing { caller, page, .. } = self.doing;
+        if let Caller::Agent(grant) = caller {
+            page.may_act_in(facts)?;
+            let asked = policy::judge(grant, facts, Act::Press, &page.url(), &page.hosts());
+            if self.graver_only
+                && asked.as_ref().is_none_or(|one| one.category == Category::Writing)
+            {
+                return Ok(());
+            }
+            if let Some(question) = asked {
+                let said = question_key(&question, &question.summary, facts);
+                if !self.answered.borrow().contains(&said) {
+                    self.doing.judged(facts, Act::Press, &self.key, self.times)?;
+                    self.answered.borrow_mut().push(said);
+                }
+                return Ok(());
+            }
         }
-        let said = question_key(&question, &question.summary, facts);
-        if self.answered.borrow().contains(&said) {
-            return Ok(());
-        }
-        judged(self.times)?;
-        self.answered.borrow_mut().push(said);
-        Ok(())
+        self.doing.judged(facts, Act::Press, &self.key, 1)
     }
-}
-fn ask(
-    app: &AppHandle,
-    grant: &Grant,
-    category: Category,
-    summary: String,
-    url: Option<&str>,
-    tab: &str,
-    key: &str,
-) -> Option<Answer> {
-    approvals::unless_allowed(app, asking(grant, category, summary, url, tab, key))
-}
-fn asking<'a>(
-    grant: &'a Grant,
-    category: Category,
-    summary: String,
-    url: Option<&str>,
-    tab: &str,
-    key: &str,
-) -> Asking<'a> {
-    Asking {
-        site: url.and_then(policy::host_of).map(|host| policy::site_of(&host)),
-        tab: Some(tab.to_string()),
-        ..Asking::of(grant, category, summary, key.to_string())
-    }
-}
-fn shown(app: &AppHandle, grant: &Grant, own: &Tab, summary: String, key: &str) {
-    approvals::granted(
-        app,
-        Asking {
-            site: policy::host_of(&own.url).map(|host| policy::site_of(&host)),
-            tab: Some(own.id.clone()),
-            ..Asking::of(grant, Category::Showing, summary, key.to_string())
-        },
-        orden_agents::verbs::ApprovalAnswer::Allowed,
-    );
 }
 #[allow(clippy::too_many_lines)]
-fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: Verb) -> Answer {
-    let tab = place.id().to_string();
+fn act(doing: Doing<'_, '_>, verb: Verb) -> Answer {
+    let Doing { app, caller, place, page } = doing;
     let from_page = |result: Answer| match result {
         Answer::Ok { result, dialog, .. } => {
             Answer::Ok { result, untrusted: Some(page.url()), dialog }
@@ -589,10 +526,7 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                     crate::count_navigation(caller, page.since)?;
                     page.step(if go.back { -1 } else { i64::from(go.forward) })?;
                 } else {
-                    return Err(Answer::error(
-                        Code::BadArguments,
-                        "say url, back, forward or reload",
-                    ));
+                    return Err(bad("say url, back, forward or reload"));
                 }
                 acted(page)
             }
@@ -641,16 +575,10 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
             }
             Verb::Find(asked) => {
                 if asked.text.is_none() && asked.role.is_none() && asked.name.is_none() {
-                    return Err(Answer::error(
-                        Code::BadArguments,
-                        "say text, or a role and a name",
-                    ));
+                    return Err(bad("say text, or a role and a name"));
                 }
-                let (text, role, name) = (
-                    asked.text.as_deref().map(str::to_lowercase),
-                    asked.role.as_deref().map(str::to_lowercase),
-                    asked.name.as_deref().map(str::to_lowercase),
-                );
+                let [text, role, name] = [&asked.text, &asked.role, &asked.name]
+                    .map(|one| one.as_deref().map(str::to_lowercase));
                 let matches = page.find(&Wanted {
                     text: text.as_deref(),
                     role: role.as_deref(),
@@ -676,31 +604,22 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                 match (&click.element, click.x, click.y) {
                     (Some(reference), None, None) => {
                         let target = page.element(reference)?;
-                        let key = approvals::key("browser_click", Some(&tab), Some(reference));
-                        let press = OnePress {
-                            times: count,
-                            ..OnePress::new(app, caller, page, place, key)
-                        };
+                        let press =
+                            OnePress { times: count, ..doing.press("browser_click", reference) };
                         page.click(&target, button, count, held, &|on| press.landed(on))?;
                     }
                     (None, Some(x), Some(y)) => {
                         let target = page.element_at((x, y))?;
                         let reference = format!("e{}", target.backend);
-                        let key = approvals::key("browser_click", Some(&tab), Some(&reference));
-                        let press = OnePress {
-                            times: count,
-                            ..OnePress::new(app, caller, page, place, key)
-                        };
+                        let press =
+                            OnePress { times: count, ..doing.press("browser_click", &reference) };
                         press.landed(&target)?;
                         page.click_at((x, y), &target, button, count, held, &|on| {
                             press.landed(on)
                         })?;
                     }
                     _ => {
-                        return Err(Answer::error(
-                            Code::BadArguments,
-                            "say a ref, or an x and a y in the tab: one of the two",
-                        ));
+                        return Err(bad("say a ref, or an x and a y in the tab: one of the two"));
                     }
                 }
                 acted(page)
@@ -708,27 +627,21 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
             Verb::Type(typing) => {
                 let target = page.element(&typing.element)?;
                 let mut facts = page.facts(&target)?;
-                let key = approvals::key("browser_type", Some(&tab), Some(&typing.element));
-                judged(app, caller, page, place, &facts, Act::Write, &key)?;
+                let key = doing.key("browser_type", Some(&typing.element));
+                doing.judged(&facts, Act::Write, &key, 1)?;
                 if typing.submit {
                     facts.submit = facts.in_form;
-                    let key =
-                        approvals::key("browser_type_submit", Some(&tab), Some(&typing.element));
-                    judged(app, caller, page, place, &facts, Act::Enter, &key)?;
+                    let key = doing.key("browser_type_submit", Some(&typing.element));
+                    doing.judged(&facts, Act::Enter, &key, 1)?;
                 }
                 page.type_text(&target, &typing.text, typing.replace)?;
                 if typing.submit {
-                    press(
-                        page,
-                        place,
-                        &keys::chord("Enter").map_err(|why| Answer::error(Code::Failed, why))?,
-                    )?;
+                    press(page, place, &keys::chord("Enter").map_err(failed)?)?;
                 }
                 acted(page)
             }
             Verb::Press(pressing) => {
-                let key = keys::chord(&pressing.keys)
-                    .map_err(|why| Answer::error(Code::BadArguments, why))?;
+                let key = keys::chord(&pressing.keys).map_err(bad)?;
                 if page.limits_sites() {
                     if let Ok(Some(facts)) = page.active_facts() {
                         page.may_act_in(&facts)?;
@@ -739,14 +652,13 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                     if let Some(facts) = facts.as_ref().filter(|one| {
                         (one.editable || !key.presses()) && (one.password() || one.sign_in())
                     }) {
-                        let asked =
-                            approvals::key("browser_press_words", Some(&tab), Some(&pressing.keys));
-                        judged(app, caller, page, place, facts, Act::Write, &asked)?;
+                        let asked = doing.key("browser_press_words", Some(&pressing.keys));
+                        doing.judged(facts, Act::Write, &asked, 1)?;
                     }
                 }
                 if let Some((facts, act)) = facts.and_then(|one| policy::key_act(one, &key)) {
-                    let asked = approvals::key("browser_press", Some(&tab), Some(&pressing.keys));
-                    judged(app, caller, page, place, &facts, act, &asked)?;
+                    let asked = doing.key("browser_press", Some(&pressing.keys));
+                    doing.judged(&facts, act, &asked, 1)?;
                 }
                 press(page, place, &key)?;
                 acted(page)
@@ -762,8 +674,8 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
             Verb::Select(select) => {
                 let target = page.element(&select.element)?;
                 let facts = page.facts(&target)?;
-                let key = approvals::key("browser_select", Some(&tab), Some(&select.element));
-                judged(app, caller, page, place, &facts, Act::Write, &key)?;
+                let key = doing.key("browser_select", Some(&select.element));
+                doing.judged(&facts, Act::Write, &key, 1)?;
                 page.select(&target, &select.values)?;
                 acted(page)
             }
@@ -780,22 +692,15 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                     .find(|(_, facts)| facts.password() || facts.sign_in())
                     .or_else(|| targets.first());
                 if let Some((_, facts)) = judged_by {
-                    let key = approvals::key("browser_fill_form", Some(&tab), None);
-                    judged(app, caller, page, place, facts, Act::Write, &key)?;
+                    let key = doing.key("browser_fill_form", None);
+                    doing.judged(facts, Act::Write, &key, 1)?;
                 }
                 let ticks: Vec<OnePress<'_, '_>> = form
                     .fields
                     .iter()
-                    .map(|field| {
-                        let key = approvals::key(
-                            "browser_fill_form_tick",
-                            Some(&tab),
-                            Some(&field.element),
-                        );
-                        OnePress {
-                            graver_only: true,
-                            ..OnePress::new(app, caller, page, place, key)
-                        }
+                    .map(|field| OnePress {
+                        graver_only: true,
+                        ..doing.press("browser_fill_form_tick", &field.element)
                     })
                     .collect();
                 for (((target, _), field), press) in targets.iter().zip(&form.fields).zip(&ticks) {
@@ -835,8 +740,7 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                     Caller::Reader => &from_facts,
                 };
                 let ends = format!("{}>{}", drag.from, drag.to);
-                let key = approvals::key("browser_drag", Some(&tab), Some(&ends));
-                let press = OnePress::new(app, caller, page, place, key);
+                let press = doing.press("browser_drag", &ends);
                 press.judge(judged_by)?;
                 let at_start = |landed: &Element| -> Result<(), Answer> {
                     let mut facts = page.facts_of_press(landed)?;
@@ -871,15 +775,8 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                     {
                         return Err(no);
                     }
-                    let key = approvals::on_page(
-                        &approvals::key(
-                            "browser_upload",
-                            Some(&tab),
-                            Some(&upload.files.join("|")),
-                        ),
-                        &page.url(),
-                        "",
-                    );
+                    let key = doing.key("browser_upload", Some(&upload.files.join("|")));
+                    let key = approvals::on_page(&key, &page.url(), "");
                     if !outside.is_empty() && grant.asks(Category::Files) {
                         let named: Vec<String> =
                             outside.iter().map(|(path, _)| path.display().to_string()).collect();
@@ -888,21 +785,16 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                             named.join(", "),
                             policy::host_of(&page.url()).unwrap_or_default()
                         );
-                        if let Some(answer) =
-                            ask(app, grant, Category::Files, summary, Some(&page.url()), &tab, &key)
-                        {
-                            return Err(answer);
-                        }
+                        doing.ask(grant, Category::Files, summary, &page.url(), &key)?;
                     }
                     let facts = page.facts(&target)?;
                     if facts.kind == "file" {
-                        judged(app, caller, page, place, &facts, Act::Write, &key)?;
+                        doing.judged(&facts, Act::Write, &key, 1)?;
                     }
                 }
                 let paths: Vec<String> =
                     files.iter().map(|(path, _)| path.to_string_lossy().into_owned()).collect();
-                let key = approvals::key("browser_upload_press", Some(&tab), Some(&upload.element));
-                let press = OnePress::new(app, caller, page, place, key);
+                let press = doing.press("browser_upload_press", &upload.element);
                 page.upload(&target, &paths, &|on| press.landed(on))?;
                 acted(page)
             }
@@ -956,22 +848,10 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                     if let Some(question) =
                         policy::answering(grant, held.kind, answer.accept, &held.url, &held.message)
                     {
-                        let key = approvals::on_page(
-                            &approvals::key("browser_dialog", Some(place.id()), None),
-                            &held.url,
-                            &held.message,
-                        );
-                        if let Some(answer) = ask(
-                            app,
-                            grant,
-                            question.category,
-                            question.summary,
-                            Some(&held.url),
-                            place.id(),
-                            &key,
-                        ) {
-                            return Err(answer);
-                        }
+                        let policy::Question { category, summary, .. } = question;
+                        let key = doing.key("browser_dialog", None);
+                        let key = approvals::on_page(&key, &held.url, &held.message);
+                        doing.ask(grant, category, summary, &held.url, &key)?;
                     }
                 }
                 let said = crate::quiet::Said {
@@ -980,8 +860,7 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                     username: answer.username,
                     password: answer.password,
                 };
-                crate::quiet::answer_dialog(app, &page.label, said)
-                    .map_err(|why| Answer::error(Code::Failed, why))?;
+                crate::quiet::answer_dialog(&page.label, said).map_err(failed)?;
                 std::thread::sleep(Duration::from_millis(50));
                 page.settle(page.navigations());
                 acted(page)
@@ -999,9 +878,10 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                         Answer::ok(Stored { cookies: Some(page.cookies()?), local: None })
                     }
                     StorageOp::SetCookie => {
-                        let cookie = storage.cookie.as_ref().ok_or_else(|| {
-                            Answer::error(Code::BadArguments, "set_cookie needs the cookie")
-                        })?;
+                        let cookie = storage
+                            .cookie
+                            .as_ref()
+                            .ok_or_else(|| bad("set_cookie needs the cookie"))?;
                         page.set_cookie(cookie)?;
                         Answer::ok(Stored::default())
                     }
@@ -1016,73 +896,40 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
             }
             Verb::Show(_) => {
                 let Place::Own(own) = place else {
-                    return Err(Answer::error(
-                        Code::BadArguments,
-                        "that is already the reader's tab",
-                    ));
+                    return Err(bad("that is already the reader's tab"));
                 };
                 let Caller::Agent(grant) = caller else {
                     return Ok(acted(page));
                 };
                 let asked = approvals::waiting_on(&grant.id, &own.id, Category::Showing);
-                if asked
-                    .as_ref()
-                    .is_some_and(|one| one.answer == orden_agents::verbs::ApprovalAnswer::Allowed)
-                {
+                if asked.is_some_and(|one| one.answer == ApprovalAnswer::Allowed) {
                     return Ok(acted(page));
                 }
-                let key = approvals::key("browser_show", Some(&own.id), None);
-                let title = if own.title.is_empty() { own.url.clone() } else { own.title.clone() };
-                if grant.asks_nothing() {
-                    shown(app, grant, own, format!("Show {title}"), &key);
-                    return Ok(acted(page));
+                let key = doing.key("browser_show", None);
+                let title = if own.title.is_empty() { &own.url } else { &own.title };
+                let summary = format!("Show {title}");
+                if !grant.asks_nothing() {
+                    doing.ask(grant, Category::Showing, summary.clone(), &own.url, &key)?;
                 }
-                if let Some(answer) = ask(
-                    app,
-                    grant,
-                    Category::Showing,
-                    format!("Show {title}"),
-                    Some(&own.url),
-                    &own.id,
-                    &key,
-                ) {
-                    answer
-                } else {
-                    shown(app, grant, own, format!("Show {title}"), &key);
-                    acted(page)
-                }
+                doing.shown(grant, own, summary, &key);
+                acted(page)
             }
             Verb::Takeover(takeover) => {
                 let Caller::Agent(grant) = caller else {
-                    return Err(Answer::error(
-                        Code::BadArguments,
-                        "the command line is the reader already",
-                    ));
+                    return Err(bad("the command line is the reader already"));
                 };
-                let key = approvals::key("browser_takeover", Some(&tab), Some(&takeover.reason));
+                let key = doing.key("browser_takeover", Some(&takeover.reason));
                 if grant.asks_nothing() {
                     if let Place::Own(own) = place {
-                        shown(app, grant, own, takeover.reason.clone(), &key);
+                        doing.shown(grant, own, takeover.reason, &key);
                     }
                     return Ok(acted(page));
                 }
-                approvals::ask_unoffered(
-                    app,
-                    approvals::Unoffered::Takeover,
-                    asking(
-                        grant,
-                        Category::Takeover,
-                        takeover.reason.clone(),
-                        Some(&page.url()),
-                        &tab,
-                        &key,
-                    ),
-                )
+                let asking =
+                    doing.asking(grant, Category::Takeover, takeover.reason, &page.url(), &key);
+                approvals::ask_unoffered(app, approvals::Unoffered::Takeover, asking)
             }
-            other => Answer::error(
-                Code::BadArguments,
-                format!("{} is not a verb on a tab", other.name()),
-            ),
+            other => bad(format!("{} is not a verb on a tab", other.name())),
         })
     };
     run().unwrap_or_else(|refused| refused)
@@ -1105,17 +952,10 @@ fn modifiers(held: &[orden_agents::verbs::Modifier]) -> u8 {
     })
 }
 fn handing_granted(caller: &Caller, inside: bool) -> Result<(), Answer> {
-    let (scope, why) = if inside {
-        (
-            Scope::NotesRead,
-            "handing a note to a page needs notes.read, which the reader grants in Settings > Agents",
-        )
-    } else {
-        (
-            Scope::Files,
-            "handing a file from outside the spaces to a page needs the files scope, which the reader grants in Settings > Agents",
-        )
-    };
+    const NOTE: &str =
+        "handing a note to a page needs notes.read, which the reader grants in Settings > Agents";
+    const FILE: &str = "handing a file from outside the spaces to a page needs the files scope, which the reader grants in Settings > Agents";
+    let (scope, why) = if inside { (Scope::NotesRead, NOTE) } else { (Scope::Files, FILE) };
     if caller.holds(scope) {
         Ok(())
     } else {
@@ -1128,14 +968,13 @@ fn files_of(
     asked: &[String],
 ) -> Result<Vec<(PathBuf, bool)>, Answer> {
     if asked.is_empty() {
-        return Err(Answer::error(Code::BadArguments, "say which files"));
+        return Err(bad("say which files"));
     }
     let root = orden_base::paths::spaces_dir(app).ok();
     asked
         .iter()
         .map(|one| {
-            orden_agents::files::on_this_computer(one.trim())
-                .map_err(|why| Answer::error(Code::BadArguments, why))?;
+            orden_agents::files::on_this_computer(one.trim()).map_err(bad)?;
             let given = PathBuf::from(one);
             let path = if given.is_absolute() {
                 given
@@ -1146,12 +985,10 @@ fn files_of(
             let twin =
                 root.as_deref().and_then(|root| orden_agents::working::kept_twin(root, &logical));
             let path = match &twin {
-                Some(twin) => orden_agents::working::on_disk(app, twin)
-                    .map_err(|why| Answer::error(Code::BadArguments, why))?,
+                Some(twin) => orden_agents::working::on_disk(app, twin).map_err(bad)?,
                 None => logical.clone(),
             };
-            let absent =
-                || Answer::error(Code::BadArguments, format!("{} is not a file", path.display()));
+            let absent = || bad(format!("{} is not a file", path.display()));
             if !path.is_file() {
                 return Err(absent());
             }
@@ -1170,7 +1007,10 @@ fn files_of(
                 let (Some(root), Some(real)) = (real_spelling(root), real_spelling(&path)) else {
                     return Ok((path, false));
                 };
-                inside = inside && orden_base::paths::inside(&root, &real);
+                inside = match lies(&root, &real) {
+                    Placed::In => inside,
+                    Placed::Out | Placed::Unsure => false,
+                };
                 if inside && beyond_the_grant(&root, &real, &grant.spaces) {
                     return Err(absent());
                 }

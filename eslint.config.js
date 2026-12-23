@@ -529,7 +529,6 @@ export default tseslint.config(
       'apps/desktop/src-tauri/crates/web/src/page_scheme.js',
       'apps/desktop/src-tauri/crates/carry/src/kept.js',
       'apps/desktop/src-tauri/crates/carry/src/former.js',
-      'apps/desktop/src-tauri/crates/agent-web/src/snapshot.js',
       'apps/desktop/src-tauri/crates/extensions/src/extensions/firefox/*.js',
       'apps/desktop/src-tauri/crates/extensions/src/extensions/popup_target.js',
       'apps/desktop/src-tauri/crates/mcp-client/tests/fake-server.mjs',

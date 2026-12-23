@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager as _};
 
-use orden_base::paths::{folded, path_key, unnamed, Named, Place, Rooted};
+use orden_base::paths::{folded, lies, path_key, unnamed, Place, Rooted};
 use orden_base::Held as _;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -149,11 +149,13 @@ fn changeable(
     path: &Rooted,
 ) -> Result<(), String> {
     let spelled = path.spelled();
-    let named = Named::of(spelled).map_err(|why| format!("{} {why}", spelled.display()))?;
+    if let Some(why) = unnamed(spelled) {
+        return Err(format!("{} {why}", spelled.display()));
+    }
     if fences.spaces.is_none() {
         return Err(format!("{}: the spaces folder is not decided yet", spelled.display()));
     }
-    if is_top(fences, &named) {
+    if is_top(fences, spelled) {
         return Err(format!("{} is not something to change", spelled.display()));
     }
     stored(fences, real, path)?;
@@ -207,14 +209,17 @@ fn stored(fences: &Fences, real: &impl Fn(&Path) -> PathBuf, path: &Rooted) -> R
     Ok(())
 }
 const SHALLOWEST: usize = if cfg!(windows) { 1 } else { 2 };
-fn is_top(fences: &Fences, path: &Named) -> bool {
-    let depth =
-        path.path().components().filter(|part| matches!(part, Component::Normal(_))).count();
-    depth < SHALLOWEST || fences.home.as_deref().is_some_and(|home| path.holds(home))
+fn is_top(fences: &Fences, path: &Path) -> bool {
+    let depth = path.components().filter(|part| matches!(part, Component::Normal(_))).count();
+    depth < SHALLOWEST
+        || fences.home.as_deref().is_some_and(|home| match lies(path, home) {
+            Place::In => true,
+            Place::Out | Place::Unsure => false,
+        })
 }
 fn meets(fence: &Path, path: &Rooted, real: &impl Fn(&Path) -> PathBuf, whole: bool) -> bool {
     let fence = Rooted::found(fence, real(fence));
-    path.within(&fence) != Place::Out || (whole && fence.within(path) != Place::Out)
+    !path.clear_of(&fence) || (whole && !fence.clear_of(path))
 }
 fn own_refusal(path: &Path) -> String {
     format!(
@@ -413,6 +418,8 @@ mod tests {
         assert!(look(direct).is_ok());
         assert!(lend("/home/me/Desktop/k1.md").is_err());
         assert!(look("/home/me/Desktop/k1.md").is_err());
+        assert!(lend("/home/me/Desktop/agents.json").is_err());
+        assert!(look("/home/me/Desktop/agents.json").is_ok());
         for ordinary in ["/home/me/Desktop/a.png", "/home/me/Desktop/letter.odt"] {
             assert_eq!(lend(ordinary), Ok(PathBuf::from(ordinary)), "{ordinary}");
         }
@@ -420,20 +427,6 @@ mod tests {
         assert!(lend("/home/me/Music/a.mp3").is_err());
         assert!(lend("//host/share/a.png").is_err());
         assert_eq!(asked.get(), 0);
-    }
-    #[test]
-    fn a_link_in_a_shown_folder_to_a_file_in_orden_s_own_folder_is_not_lent() {
-        let seen = Explored::default();
-        seen.saw(Path::new("/home/me/Desktop"));
-        let real = |path: &Path| match path.to_str() {
-            Some("/home/me/Desktop/agents.json") => {
-                PathBuf::from("/home/me/.config/orden/agents.json")
-            }
-            _ => path.to_path_buf(),
-        };
-        let asked = "/home/me/Desktop/agents.json";
-        assert!(lent(&fences(), &|one| seen.seen(one), &real, asked).is_err());
-        assert!(judged(&fences(), &|one| seen.seen(one), &real, asked, Use::Look).is_ok());
     }
     #[test]
     fn a_link_to_a_file_in_a_space_is_lent_though_the_spaces_lie_in_orden_s_own_folder() {
@@ -455,14 +448,6 @@ mod tests {
         let lend = |path: &str| lent(&fences, &|one| seen.seen(one), &real, path);
         assert_eq!(lend("/home/me/Desktop/plan.md"), Ok(PathBuf::from("/home/me/Desktop/plan.md")));
         assert!(lend("/home/me/.local/share/orden/grants.json").is_err());
-    }
-    #[test]
-    fn a_folder_is_seen_once_the_explorer_saw_it() {
-        let explored = Explored::default();
-        let folder = Path::new("/somewhere/else");
-        assert!(!explored.seen(folder));
-        explored.saw(folder);
-        assert!(explored.seen(folder));
     }
     #[test]
     fn the_top_of_a_disk_and_the_home_folder_are_not_changed() {

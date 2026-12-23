@@ -1,3 +1,4 @@
+use orden_base::words::hex;
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 
@@ -82,13 +83,6 @@ pub fn checked(bytes: &[u8], listing: &Listing) -> Result<(), String> {
         return Err("that add-on's file is not signed by Mozilla".into());
     }
     Ok(())
-}
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes.iter().fold(String::new(), |mut out, byte| {
-        let _ = write!(out, "{byte:02x}");
-        out
-    })
 }
 #[cfg(test)]
 mod tests {

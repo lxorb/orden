@@ -2,7 +2,6 @@
 pub mod approvals;
 pub mod commands;
 pub mod endpoint;
-pub mod family;
 pub mod files;
 mod former_grants;
 pub mod grants;
@@ -151,9 +150,7 @@ pub fn session_of(asked: &Value) -> String {
         .to_owned()
 }
 pub fn is_thread(thread: &str) -> bool {
-    !thread.is_empty()
-        && thread.len() <= 80
-        && thread.bytes().all(|one| one.is_ascii_alphanumeric() || one == b'-' || one == b'_')
+    orden_base::words::is_id(thread, 80)
 }
 #[allow(clippy::too_many_arguments)]
 pub fn logged(
@@ -185,7 +182,7 @@ pub fn logged(
             args,
             status: answered.status(),
             code,
-            ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            ms: orden_base::clock::millis(started.elapsed()),
         },
     );
 }

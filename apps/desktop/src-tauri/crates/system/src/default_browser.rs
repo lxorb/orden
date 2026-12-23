@@ -300,17 +300,6 @@ mod platform {
         (!entry.is_empty()).then_some(entry)
     }
 }
-#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
-mod platform {
-    use tauri::AppHandle;
-
-    pub fn is_default(_app: &AppHandle) -> bool {
-        false
-    }
-    pub fn make_default(_app: &AppHandle) -> Result<(), String> {
-        Err("this system has no default browser to be".into())
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::{exe_of, is_ours, kept, registration, Value, ENTRIES, PROG_ID};

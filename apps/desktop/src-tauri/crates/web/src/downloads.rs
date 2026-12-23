@@ -121,7 +121,7 @@ impl Downloads {
             }
         };
         let made = Download {
-            id: held.last().map_or(1, |last| last.id + 1).max(now_ms()),
+            id: held.last().map_or(1, |last| last.id + 1).max(orden_base::clock::now()),
             tab: crate::web_tabs::opened_for(page).unwrap_or_default().to_string(),
             url: url.to_string(),
             name: path
@@ -375,11 +375,6 @@ fn settle(app: &AppHandle, page: &str) {
             crate::web_tabs::close_page(&closing, &page);
         }
     });
-}
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
 }
 #[tauri::command(async)]
 pub fn web_downloads(app: AppHandle) -> Vec<Download> {

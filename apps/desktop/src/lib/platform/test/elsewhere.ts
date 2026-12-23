@@ -217,7 +217,6 @@ export const ELSEWHERE: readonly string[] = [
   'quick_add_key',
   'quick_add_tall',
   'quit_confirmed',
-  'raise_window',
   'read_apple_notes',
   'read_arc_sidebar',
   'read_asset',

@@ -1,15 +1,16 @@
 pub type Switch = (String, Option<String>);
-pub const ENGINE_SWIPE: (&str, &str, &str) =
-    ("TouchpadOverscrollHistoryNavigation", "overscroll-history-navigation", "0");
-pub const POINTER_HIDING: &str = "HideCursorWhileTyping";
-#[must_use]
-pub fn draws_out_of_the_way() -> Option<Switch> {
-    cfg!(target_os = "linux").then(|| ("--disable-backgrounding-occluded-windows".to_owned(), None))
-}
-#[must_use]
-pub fn overlay_scrollbars() -> Option<&'static str> {
-    (cfg!(target_os = "linux") || cfg!(windows)).then_some("OverlayScrollbar:mode/overlay")
-}
+pub const DISABLED_FEATURES: [&str; 2] =
+    ["TouchpadOverscrollHistoryNavigation", "HideCursorWhileTyping"];
+pub const ENABLED_FEATURES: &[&str] =
+    if cfg!(any(target_os = "linux", windows)) { &["OverlayScrollbar:mode/overlay"] } else { &[] };
+pub const OWN: &str = if cfg!(target_os = "linux") {
+    concat!(
+        "overscroll-history-navigation=0,noerrdialogs,disable-backgrounding-occluded-windows,",
+        "--force-device-scale-factor=1",
+    )
+} else {
+    "overscroll-history-navigation=0,noerrdialogs"
+};
 #[must_use]
 pub fn switches(written: &str) -> Vec<Switch> {
     written
@@ -25,4 +26,8 @@ pub fn switches(written: &str) -> Vec<Switch> {
 #[must_use]
 pub fn from_run(drive: bool, name: &str) -> Option<String> {
     drive.then(|| std::env::var(name).ok()).flatten()
+}
+#[must_use]
+pub fn debug_port(asked: Option<&str>) -> Option<u16> {
+    asked.and_then(|port| port.parse::<u16>().ok()).filter(|port| *port >= 1024)
 }

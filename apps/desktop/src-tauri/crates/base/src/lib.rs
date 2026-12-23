@@ -1,8 +1,9 @@
 pub mod carry;
 pub mod clock;
+#[cfg(desktop)]
+pub mod family;
 mod former_spaces;
 pub mod handed;
-pub mod invariant;
 pub mod kept;
 pub mod labels;
 pub mod lane;
@@ -25,6 +26,7 @@ pub mod trace;
 pub mod trees;
 #[cfg(desktop)]
 pub mod usage;
+pub mod words;
 
 #[cfg(mobile)]
 pub type Engine = tauri::Wry;

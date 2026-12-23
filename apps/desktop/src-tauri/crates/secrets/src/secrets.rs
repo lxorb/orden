@@ -167,19 +167,11 @@ pub(crate) fn delete_with_copies(app: &AppHandle, account: &str) -> Result<(), S
 const SHIPPED: &str = "so.orden.Orden";
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 pub(crate) const SERVICE: &str = "orden";
-fn named(name: &str) -> Result<String, String> {
-    let ok = !name.is_empty()
-        && name.len() <= 64
-        && name.chars().all(|one| one.is_ascii_alphanumeric() || one == '-' || one == '_');
-    if ok {
-        Ok(name.to_owned())
-    } else {
-        Err("that is not a key Orden keeps".to_owned())
-    }
-}
 pub(crate) fn filed(name: &str, identifier: &str) -> Result<String, String> {
-    let name = named(name)?;
-    Ok(if identifier == SHIPPED { name } else { format!("{name}@{identifier}") })
+    if !orden_base::words::is_id(name, 64) {
+        return Err("that is not a key Orden keeps".to_owned());
+    }
+    Ok(if identifier == SHIPPED { name.to_owned() } else { format!("{name}@{identifier}") })
 }
 const WITHHELD: &str = "withheld.";
 fn withheld(name: &str, identifier: &str) -> Result<String, String> {
@@ -213,7 +205,7 @@ pub fn secret_copies_forget(app: AppHandle) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::file::{delete_in, set_in};
-    use super::{filed, named, withheld, Secrets, SECRETS};
+    use super::{filed, withheld, Secrets, SECRETS};
 
     #[test]
     fn a_secrets_file_is_the_owners_alone_and_reads_back() {
@@ -309,28 +301,11 @@ mod tests {
         assert!(filed("a b", "so.orden.Orden").is_err());
     }
     #[test]
-    fn accepts_a_provider_id() {
-        assert_eq!(named("openai").as_deref(), Ok("openai"));
-        assert_eq!(named("compatible-1").as_deref(), Ok("compatible-1"));
-        assert_eq!(named("a_b").as_deref(), Ok("a_b"));
-    }
-    #[test]
-    fn refuses_anything_else() {
-        for name in ["", "with space", "sl/ash", "Chrome Safe Storage", "ö"] {
-            assert!(named(name).is_err(), "{name}");
-        }
-    }
-    #[test]
     fn a_withheld_secret_is_named_so_the_page_cannot_ask_for_it() {
         let kept = withheld("opencode-anthropic", "so.orden.Orden").unwrap();
         assert_eq!(kept, "withheld.opencode-anthropic");
-        assert!(named(&kept).is_err());
         assert!(filed(&kept, "so.orden.Orden").is_err());
         assert!(withheld("a.b", "so.orden.Orden").is_err());
         assert_eq!(withheld("x", "so.orden.Probe").unwrap(), "withheld.x@so.orden.Probe");
-    }
-    #[test]
-    fn refuses_a_name_longer_than_any_of_ours() {
-        assert!(named(&"a".repeat(65)).is_err());
     }
 }

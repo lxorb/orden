@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use tauri::{AppHandle, Manager as _};
+use tauri::AppHandle;
 
 const SIDECAR_SECRET: &str = "sidecar-signal-cli";
 fn sidecars_under(local: &Path) -> PathBuf {
@@ -10,7 +10,7 @@ fn retire_sidecars(sidecars: &Path) -> bool {
     sidecars.exists() && std::fs::remove_dir_all(sidecars).is_ok()
 }
 pub fn clear_leftovers(app: &AppHandle) {
-    let Ok(local) = app.path().app_local_data_dir() else {
+    let Ok(local) = orden_base::paths::data_dir(app) else {
         return;
     };
     let sidecars = sidecars_under(&local);

@@ -376,7 +376,6 @@ fn opened(builder: WebviewWindowBuilder<'_, orden_base::Engine, AppHandle>) -> R
     let building = orden_system::appearance::own_frame(builder);
     let window = orden_placement::placement::built(building)
         .map_err(|error| format!("could not open another window: {error}"))?;
-    orden_web::pinch::let_through(window.as_ref());
     #[cfg(target_os = "macos")]
     {
         orden_system::lights::hold(&window);

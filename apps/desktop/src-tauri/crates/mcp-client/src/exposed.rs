@@ -13,5 +13,5 @@ pub fn exposed(server: &str, tool: &str) -> String {
     }
     let digest = Sha256::digest(format!("{server}\n{tool}").as_bytes());
     let start = within(&named, LONGEST - 7);
-    format!("{start}_{:02x}{:02x}{:02x}", digest[0], digest[1], digest[2])
+    format!("{start}_{}", orden_base::words::hex(&digest[..3]))
 }

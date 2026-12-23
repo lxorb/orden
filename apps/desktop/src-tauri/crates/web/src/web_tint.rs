@@ -35,13 +35,7 @@ fn read(answer: &str) -> Tinted {
 #[tauri::command]
 pub async fn web_tint(app: AppHandle, tab: String) -> Result<Tinted, String> {
     let view = crate::web_tabs::found(&app, &tab)?;
-    let (sending, mut waiting) = tauri::async_runtime::channel::<String>(1);
-    view.eval_with_callback(TINT, move |answer| {
-        let _ = sending.try_send(answer);
-    })
-    .map_err(|error| format!("that page could not be read: {error}"))?;
-    let answer = waiting.recv().await.ok_or_else(|| "that page said nothing".to_string())?;
-    Ok(read(&answer))
+    Ok(read(&crate::web_tabs::said_by(&view, TINT).await?))
 }
 #[cfg(test)]
 mod tests {

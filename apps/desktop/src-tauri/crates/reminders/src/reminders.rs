@@ -142,16 +142,10 @@ fn fresh_nonce() -> String {
     if getrandom::fill(&mut bytes).is_err() {
         bytes = now_ms().to_le_bytes();
     }
-    bytes.iter().fold(String::with_capacity(16), |mut out, byte| {
-        use std::fmt::Write as _;
-        let _ = write!(out, "{byte:02x}");
-        out
-    })
+    orden_base::words::hex(&bytes)
 }
 fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
+    orden_base::clock::now().try_into().unwrap_or(i64::MAX)
 }
 fn may_schedule() -> bool {
     if orden_placement::placement::away().is_some() {

@@ -1,4 +1,54 @@
 #[test]
+fn a_command_on_the_window_s_thread_waits_for_nothing_itself() {
+    let waits = [
+        "fs::",
+        "File::",
+        "outside::command(",
+        ".recv(",
+        ".recv_timeout(",
+        ".wait(",
+        ".wait_timeout(",
+        ".join()",
+        "WebviewWindowBuilder::",
+        "WebviewBuilder::",
+    ];
+    let (mut late, mut checked) = (Vec::new(), 0);
+    for (name, path) in crate::sources() {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        for command in text.split("#[tauri::command]\n").skip(1) {
+            let body = command.split("\n}\n").next().unwrap_or_default();
+            let signature = body.split('{').next().unwrap_or_default().trim();
+            if signature.contains("async fn ") {
+                continue;
+            }
+            checked += 1;
+            late.extend(
+                waits
+                    .iter()
+                    .filter(|one| body.contains(*one))
+                    .map(|one| format!("{name}: {one} in {signature}")),
+            );
+        }
+    }
+    assert!(checked > 50, "the scan found the commands it is about ({checked})");
+    assert!(late.is_empty(), "waits on the window's thread, say async: {late:#?}");
+}
+#[test]
+fn nothing_blocks_on_the_runtime_but_what_an_agent_s_own_thread_runs() {
+    let own_thread = ["crates/agents/src/files.rs", "crates/agents/src/http.rs"];
+    let blocks = ["block_on(", ".blocking_recv(", ".blocking_send(", ".blocking_lock("];
+    let found: Vec<String> = crate::sources()
+        .into_iter()
+        .filter(|(name, path)| {
+            let text = std::fs::read_to_string(path).unwrap_or_default();
+            let code = text.split("mod tests {").next().unwrap_or("");
+            !own_thread.contains(&&**name) && blocks.iter().any(|one| code.contains(one))
+        })
+        .map(|(name, _)| name)
+        .collect();
+    assert!(found.is_empty(), "blocks a worker of the runtime: {found:?}");
+}
+#[test]
 fn every_window_is_built_where_the_run_sends_them() {
     let excused = ["crates/documents/src/pdf.rs", "engine.rs"];
     let mut unplaced = Vec::new();

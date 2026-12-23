@@ -1,33 +1,28 @@
 use orden_web_engine::NativeWindow;
-use orden_web_engine::WindowSystem;
 
 #[cfg(target_os = "linux")]
 mod x11;
+#[cfg(target_os = "linux")]
+pub use x11::{bare, desktop_scale, float, frame, hide, move_resize, window_id};
 
-pub fn system() -> &'static dyn WindowSystem {
-    #[cfg(target_os = "linux")]
-    {
-        &x11::X11
+#[cfg(not(target_os = "linux"))]
+mod no_x11 {
+    pub fn window_id(_window: &tauri::Window<orden_base::Engine>) -> Option<u32> {
+        None
     }
-    #[cfg(not(target_os = "linux"))]
-    {
-        &orden_web_engine::Plain
+    pub fn float(_window: u32) {}
+    pub fn bare(_window: u32) {}
+    pub fn hide(_window: u32) {}
+    pub fn frame(_window: u32, _scale: f64) -> Result<(), String> {
+        Ok(())
+    }
+    pub fn desktop_scale() -> Option<f64> {
+        None
     }
 }
-#[allow(clippy::cast_sign_loss, clippy::useless_conversion)]
-pub fn window_id(window: &tauri::Window<orden_base::Engine>) -> Option<NativeWindow> {
-    use raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+#[cfg(not(target_os = "linux"))]
+pub use no_x11::{bare, desktop_scale, float, frame, hide, window_id};
 
-    let handle = window.window_handle().ok()?;
-    let raw = match handle.as_raw() {
-        RawWindowHandle::Xlib(x) => u64::from(x.window),
-        RawWindowHandle::Xcb(x) => u64::from(x.window.get()),
-        RawWindowHandle::AppKit(view) => view.ns_view.as_ptr() as usize as u64,
-        RawWindowHandle::Win32(window) => window.hwnd.get() as usize as u64,
-        _ => return None,
-    };
-    (raw != 0).then_some(NativeWindow(raw))
-}
 pub fn page_id(webview: &tauri::webview::PlatformWebview) -> Option<NativeWindow> {
     crate::engine::engine().ok().and_then(|engine| (engine.page_id)(webview))
 }

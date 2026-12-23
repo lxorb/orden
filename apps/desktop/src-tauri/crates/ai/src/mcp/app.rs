@@ -85,18 +85,15 @@ pub fn start(dir: &Path) -> Result<Endpoint, String> {
 fn launch() -> Result<(), String> {
     use std::os::windows::process::CommandExt as _;
 
-    const NO_WINDOW: u32 = 0x0800_0000;
-    orden_agents::family::keep_the_pipes();
+    orden_base::family::keep_the_pipes();
     let program = super::program::program()?;
     let shell = std::env::var_os("ComSpec").unwrap_or_else(|| "cmd.exe".into());
     let mut command = orden_base::outside::command(shell);
-    command
-        .raw_arg(format!(
-            "/d /c start \"\" /min \"{}\" {}",
-            program.display(),
-            orden_base::handed::BACKGROUND_FLAG
-        ))
-        .creation_flags(NO_WINDOW);
+    command.raw_arg(format!(
+        "/d /c start \"\" /min \"{}\" {}",
+        program.display(),
+        orden_base::handed::BACKGROUND_FLAG
+    ));
     if let Some(folder) = program.parent() {
         command.current_dir(folder);
     }

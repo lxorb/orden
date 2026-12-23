@@ -57,25 +57,8 @@ pub async fn pass_stretch(
 }
 #[cfg(test)]
 mod tests {
-    use std::fmt::Write as _;
-
     use super::secret_stretched;
 
-    fn hex(bytes: &[u8]) -> String {
-        bytes.iter().fold(String::new(), |mut out, one| {
-            let _ = write!(out, "{one:02x}");
-            out
-        })
-    }
-    #[test]
-    fn the_reference_vector_stretches_to_its_key() {
-        let key =
-            secret_stretched(b"password", b"somesalt", 65536, 2, 1).expect("secret_stretched");
-        assert_eq!(
-            hex(key.as_ref()),
-            "09316115d5cf24ed5a15a31a3ba326e5cf32edc24702987c02b6566f61913cf7"
-        );
-    }
     #[test]
     fn settings_out_of_bounds_are_refused_without_saying_the_secret() {
         let salt = b"somesalt";

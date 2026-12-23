@@ -1,14 +1,14 @@
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager as _};
+use tauri::AppHandle;
 
-use orden_base::paths::{at_most, inside, MOST_PICTURE};
+use orden_base::paths::{at_most, data_dir, lies, Place, MOST_PICTURE};
 use orden_base::real::{real_inside, real_spelling};
 
 const WORK_FOLDERS: [&str; 2] = ["opencode", "ai"];
 const PICTURES: [&str; 9] = ["png", "apng", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg"];
 #[tauri::command(async)]
 pub fn agent_work_picture(app: AppHandle, target: String) -> Result<tauri::ipc::Response, String> {
-    let local = app.path().app_local_data_dir().map_err(|why| why.to_string())?;
+    let local = data_dir(&app)?;
     let roots: Vec<PathBuf> = WORK_FOLDERS.iter().map(|one| local.join(one)).collect();
     let found = work_picture(&roots, &target)
         .ok_or_else(|| format!("{target} is not a picture in an agent's working folder"))?;
@@ -37,7 +37,12 @@ pub fn work_picture(roots: &[PathBuf], target: &str) -> Option<PathBuf> {
         } else {
             vec![root.join(asked), root.join("assets").join(name), root.join(name)]
         };
-        let named_inside = |one: &PathBuf| inside(root, one) || inside(&within, one);
+        let named_inside = |one: &PathBuf| {
+            [root, &within].into_iter().any(|root| match lies(root, one) {
+                Place::In => true,
+                Place::Out | Place::Unsure => false,
+            })
+        };
         let found = candidates
             .into_iter()
             .filter(named_inside)

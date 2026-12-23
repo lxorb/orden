@@ -2,7 +2,6 @@
 pub mod client;
 pub mod commands;
 pub mod exposed;
-mod family;
 mod http;
 pub mod hub;
 pub mod import;

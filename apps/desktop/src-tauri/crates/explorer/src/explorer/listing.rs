@@ -1,12 +1,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Manager as _};
 
 use super::reach::{self, judged, refusals, Explored, Fences, Refusal, Use};
+use orden_base::clock;
 
 const MOST_LISTED: usize = 100_000;
 const MOST_PEEKED: u64 = 48 * 1024 * 1024;
@@ -35,10 +35,6 @@ pub struct Listing {
     pub own: bool,
     pub cut: bool,
     pub refused: Vec<Refusal>,
-}
-pub(super) fn millis(at: SystemTime) -> u64 {
-    at.duration_since(UNIX_EPOCH)
-        .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
 }
 fn is_hidden(name: &str, meta: &fs::Metadata) -> bool {
     if name.starts_with('.') {
@@ -79,7 +75,7 @@ fn described(path: &Path, meta: &fs::Metadata) -> Option<Entry> {
     } else {
         Kind::File
     };
-    let modified = meta.modified().map_or(0, millis);
+    let modified = meta.modified().map_or(0, clock::at);
     Some(Entry {
         hidden: is_hidden(&name, meta),
         name,
@@ -87,7 +83,7 @@ fn described(path: &Path, meta: &fs::Metadata) -> Option<Entry> {
         folder,
         size: if kind == Kind::File { meta.len() } else { 0 },
         modified,
-        created: meta.created().map_or(modified, millis),
+        created: meta.created().map_or(modified, clock::at),
     })
 }
 pub(super) fn entries(folder: &Path, most: usize) -> Result<(Vec<Entry>, bool), String> {
@@ -241,8 +237,8 @@ pub async fn explorer_facts(app: AppHandle, path: String) -> Result<Facts, Strin
         Ok(Facts {
             entry,
             path: path.display().to_string(),
-            born: meta.created().ok().map(millis),
-            accessed: meta.accessed().ok().map(millis),
+            born: meta.created().ok().map(clock::at),
+            accessed: meta.accessed().ok().map(clock::at),
             readonly: meta.permissions().readonly(),
             mode,
             link: fs::read_link(&path).ok().map(|to| to.display().to_string()),
@@ -333,7 +329,7 @@ mod tests {
         fs::write(&path, "four").expect("a file");
         let meta = fs::metadata(&path).expect("its facts");
         let (found, _) = entries(dir.path(), 10).expect("listed");
-        let made = meta.created().map_or(found[0].modified, super::millis);
+        let made = meta.created().map_or(found[0].modified, super::clock::at);
         assert_eq!(found[0].created, made);
         assert!(found[0].created > 0);
     }

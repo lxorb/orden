@@ -22,7 +22,7 @@ const GUARD: &str = "orden-shell.exe";
 const ENGINE_EVENT: &str = "opencode-engine";
 static DOWNLOADING: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
 fn root(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_local_data_dir().map_err(|why| why.to_string())?.join("opencode"))
+    Ok(orden_base::paths::data_dir(app)?.join("opencode"))
 }
 fn engines(app: &AppHandle) -> Result<Engines, String> {
     Ok(Engines { folder: root(app)?.join("engine") })

@@ -4,7 +4,6 @@ use rusqlite::{
 };
 use serde::Serialize;
 use serde_json::{Map, Value as Json};
-use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -13,6 +12,7 @@ use super::tables::{table, Table};
 use super::wire::{from_sql, to_sql, Change, Parts, Query, MOST_PARTS};
 use orden_base::carry::replace;
 use orden_base::paths::{cannot, made};
+use orden_base::words::{is_id, uuid};
 
 const MIGRATIONS: [&str; 1] = [include_str!("1.sql")];
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -310,29 +310,16 @@ fn device(conn: &Connection, preferred: Option<&str>) -> Result<String, Refused>
     if let Some(kept) = kept {
         return Ok(kept);
     }
-    let made = match preferred.filter(|one| is_device_id(one)) {
-        Some(one) => one.to_owned(),
-        None => new_id()?,
+    let made = if let Some(one) = preferred.filter(|one| one.len() >= 8 && is_id(one, 64)) {
+        one.to_owned()
+    } else {
+        let mut random = [0_u8; 16];
+        getrandom::fill(&mut random)
+            .map_err(|error| Refused::Other(format!("no randomness for a device id: {error}")))?;
+        uuid(random)
     };
     conn.execute("insert into meta (key, value) values ('device', ?1)", [&made])?;
     Ok(made)
-}
-fn is_device_id(word: &str) -> bool {
-    (8..=64).contains(&word.len())
-        && word.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
-}
-fn new_id() -> Result<String, Refused> {
-    let mut bytes = [0_u8; 16];
-    getrandom::fill(&mut bytes)
-        .map_err(|error| Refused::Other(format!("no randomness for a device id: {error}")))?;
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let mut said = String::with_capacity(36);
-    for (at, byte) in bytes.iter().enumerate() {
-        let dash = if matches!(at, 4 | 6 | 8 | 10) { "-" } else { "" };
-        let _ = write!(said, "{dash}{byte:02x}");
-    }
-    Ok(said)
 }
 fn mark_clean(conn: &Connection, clean: bool) -> Result<bool, rusqlite::Error> {
     let before: Option<i64> = conn
@@ -375,7 +362,6 @@ mod tests {
     use std::io::{BufRead, BufReader};
     use std::path::Path;
     use std::process::{Command, Stdio};
-    use std::time::Instant;
 
     fn opened(path: &Path) -> Store {
         match Store::open(path) {
@@ -687,59 +673,5 @@ mod tests {
         assert!(!store.opened.was_clean, "a kill is not a clean exit");
         let (answer, _) = read(&mut store, json!([{ "t": "scan", "table": "files" }]));
         assert_eq!(answer[0].as_array().map(Vec::len), Some(50));
-    }
-    #[test]
-    #[ignore = "a measurement, run by hand in release"]
-    fn measured() {
-        let dir = tempfile::tempdir().expect("a folder");
-        let path = dir.path().join("a.db");
-        let confirmed = vec![7_u8; 4096];
-        let sv = vec![1_u8; 24];
-        let doc = |id: usize, parts: &mut Parts| {
-            json!({ "t": "put", "table": "docs", "row": {
-                "id": format!("doc-{id:06}"), "epoch": 1, "client_id": id,
-                "confirmed": parts.add(&confirmed), "confirmed_sv": parts.add(&sv),
-                "pending": null, "pending_at": null,
-            } })
-        };
-        let mut store = opened(&path);
-        for thousand in 0..10 {
-            let mut parts = Parts::default();
-            let rows: Vec<Json> =
-                (0..1000).map(|at| doc(thousand * 1000 + at, &mut parts)).collect();
-            store.write(&changes(Json::Array(rows)), &slices(&parts.into_parts())).expect("rows");
-        }
-        store.mark_clean(true).expect("clean");
-        store.close().expect("closed");
-        let started = Instant::now();
-        let mut store = opened(&path);
-        let open = started.elapsed();
-        assert!(store.opened.was_clean);
-        let mut parts = Parts::default();
-        let rows: Vec<Json> = (0..500).map(|at| doc(20_000 + at, &mut parts)).collect();
-        let batch = changes(Json::Array(rows));
-        let tail = parts.into_parts();
-        let started = Instant::now();
-        store.write(&batch, &slices(&tail)).expect("500 rows");
-        let write = started.elapsed();
-        let bytes: Vec<u8> = (0..500 * (4096 + 24_u32)).map(|at| (at % 251) as u8).collect();
-        let started = Instant::now();
-        let framed = frame(&json!({ "one": { "$part": 0 } }), std::slice::from_ref(&bytes));
-        let (_, tail) = unframe(&framed).expect("an envelope");
-        let raw = started.elapsed();
-        assert_eq!(tail[0].len(), bytes.len());
-        let started = Instant::now();
-        let spelled = serde_json::to_string(&bytes).expect("json");
-        let back: Vec<u8> = serde_json::from_str(&spelled).expect("json back");
-        let as_json = started.elapsed();
-        assert_eq!(back.len(), bytes.len());
-        println!("open with 10,000 docs: {open:?}; a batch of 500 docs: {write:?}");
-        println!(
-            "500 docs' bytes ({} B): framed {raw:?}, as JSON numbers {as_json:?} ({} B)",
-            bytes.len(),
-            spelled.len()
-        );
-        assert!(open.as_millis() < 20, "{open:?}");
-        assert!(write.as_millis() < 50, "{write:?}");
     }
 }

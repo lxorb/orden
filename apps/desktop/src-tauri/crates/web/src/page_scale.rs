@@ -1,12 +1,4 @@
-pub const SWITCH: (&str, &str) = ("--force-device-scale-factor", "1");
-pub const CHROMIUM_SCALES_ITSELF: bool = !cfg!(target_os = "linux");
-pub fn switches() -> Vec<(String, Option<String>)> {
-    if CHROMIUM_SCALES_ITSELF {
-        Vec::new()
-    } else {
-        vec![(SWITCH.0.to_owned(), Some(SWITCH.1.to_owned()))]
-    }
-}
+const CHROMIUM_SCALES_ITSELF: bool = !cfg!(target_os = "linux");
 fn zoom_is_off(ratio: f64, native: f64, zoom: f64) -> bool {
     (ratio / native - zoom).abs() > 0.01
 }
@@ -60,22 +52,16 @@ fn zoom_of(factor: f64) -> Option<f64> {
 }
 #[tauri::command(async)]
 pub fn interface_zoom_chosen() -> f64 {
-    {
-        engine::in_force()
-    }
+    engine::in_force()
 }
 #[tauri::command(async)]
 pub fn interface_zoom_choose(
     app: tauri::AppHandle<orden_base::Engine>,
     factor: f64,
 ) -> Result<(), String> {
-    {
-        engine::choose(&app, factor)
-    }
+    engine::choose(&app, factor)
 }
-pub fn read_chosen(app: &tauri::AppHandle<orden_base::Engine>) {
-    engine::read_chosen(app);
-}
+pub use engine::read_chosen;
 mod engine {
     use orden_base::Held as _;
     use std::collections::HashMap;
@@ -117,10 +103,7 @@ mod engine {
         READ.get().copied().unwrap_or(1.0)
     }
     pub fn start() -> f64 {
-        *READ.get_or_init(|| read().unwrap_or(1.0))
-    }
-    fn read() -> Option<f64> {
-        crate::host::system().desktop_scale()
+        *READ.get_or_init(|| crate::host::desktop_scale().unwrap_or(1.0))
     }
     static SAID: LazyLock<Mutex<HashMap<String, f64>>> = LazyLock::new(Mutex::default);
     static NATIVE: LazyLock<Mutex<HashMap<String, f64>>> = LazyLock::new(Mutex::default);
@@ -182,30 +165,14 @@ pub fn page_scale_seen(webview: tauri::Webview<orden_base::Engine>, ratio: f64) 
     }
     engine::heard(&webview, ratio);
 }
-#[allow(clippy::unnecessary_wraps)]
-pub fn of(window: &tauri::Window<orden_base::Engine>) -> tauri::Result<f64> {
-    {
-        Ok(engine::of(window))
-    }
-}
+pub use engine::of;
 pub fn web(factor: f64) -> f64 {
-    {
-        factor * engine::desktop()
-    }
+    factor * engine::desktop()
 }
 #[cfg(test)]
 mod tests {
-    use super::{
-        scale_of_dpi, switches, xsettings_int, zoom_is_off, zoom_of, CHROMIUM_SCALES_ITSELF, RUNGS,
-        SCRIPT, SWITCH,
-    };
+    use super::{scale_of_dpi, xsettings_int, zoom_is_off, zoom_of, RUNGS, SCRIPT};
 
-    #[test]
-    fn chromium_keeps_its_own_scale_outside_linux() {
-        let forced = switches().iter().any(|(name, _)| name == SWITCH.0);
-        assert_eq!(forced, cfg!(target_os = "linux"));
-        assert_eq!(CHROMIUM_SCALES_ITSELF, !cfg!(target_os = "linux"));
-    }
     #[test]
     fn a_retina_page_at_its_zoom_is_left_alone() {
         assert!(!zoom_is_off(2.0, 2.0, 1.0));

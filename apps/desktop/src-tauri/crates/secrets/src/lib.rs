@@ -8,3 +8,5 @@ pub mod pass_stretch;
 #[cfg(desktop)]
 pub mod retired_chats;
 pub mod secrets;
+#[cfg(desktop)]
+pub mod signing_in;

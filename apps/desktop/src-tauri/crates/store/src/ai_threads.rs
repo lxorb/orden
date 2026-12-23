@@ -9,7 +9,8 @@ use tauri::AppHandle;
 
 use crate::ai_accounts::ours;
 use orden_base::kept::Kept;
-use orden_base::paths::{made, write_privately};
+use orden_base::paths::{made, unless_missing, write_privately};
+use orden_base::words::is_id;
 
 const MOST_BYTES: usize = 64 * 1024 * 1024;
 const MOST_WORDS: usize = 2_000;
@@ -39,21 +40,11 @@ fn heads_in(dir: &Path) -> BTreeMap<String, Value> {
     fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|one| head(one.path())).collect()
 }
 fn named(id: &str) -> Result<&str, String> {
-    let fits = !id.is_empty()
-        && id.len() <= 64
-        && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
-    if fits {
-        Ok(id)
-    } else {
-        Err(format!("{id} is not an id"))
-    }
+    is_id(id, 64).then_some(id).ok_or_else(|| format!("{id} is not an id"))
 }
 fn thread_named(id: &str) -> Result<&str, String> {
-    let id = named(id)?;
-    if id.eq_ignore_ascii_case("index") {
-        return Err(format!("{id} is not an id"));
-    }
-    Ok(id)
+    let kept = named(id).ok().filter(|one| !one.eq_ignore_ascii_case("index"));
+    kept.ok_or_else(|| format!("{id} is not an id"))
 }
 fn root(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(crate::ai_accounts::root(app)?.join("threads"))
@@ -92,11 +83,8 @@ pub fn delete(root: &Path, space: &str, id: &str) -> Result<(), String> {
     let dir = space_dir(root, space)?;
     let path = dir.join(format!("{}.json", thread_named(id)?));
     let _held = LISTS.held();
-    match fs::remove_file(&path) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(format!("could not delete that thread: {error}")),
-    }
+    unless_missing(fs::remove_file(&path))
+        .map_err(|error| format!("could not delete that thread: {error}"))?;
     if !LIST.read(&dir)?.contains_key(id) {
         return Ok(());
     }
@@ -108,11 +96,8 @@ pub fn delete(root: &Path, space: &str, id: &str) -> Result<(), String> {
 pub fn forget(root: &Path, space: &str) -> Result<(), String> {
     let dir = space_dir(root, space)?;
     let _held = LISTS.held();
-    match fs::remove_dir_all(&dir) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!("could not delete those threads: {error}")),
-    }
+    unless_missing(fs::remove_dir_all(&dir))
+        .map_err(|error| format!("could not delete those threads: {error}"))
 }
 #[tauri::command(async)]
 pub fn ai_threads_list(

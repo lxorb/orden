@@ -28,6 +28,22 @@ pub fn output(command: &mut Command, patience: Duration) -> io::Result<Output> {
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
     wait_output(child, patience)
 }
+pub fn said(command: &mut Command, patience: Duration) -> io::Result<Option<Vec<u8>>> {
+    let mut child =
+        command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
+    let heard = chunks(child.stdout.take().ok_or(io::ErrorKind::BrokenPipe)?);
+    let until = Instant::now() + patience;
+    let mut said = Vec::new();
+    let whole = loop {
+        match heard.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Ok(more) => said.extend(more),
+            Err(why) => break why == RecvTimeoutError::Disconnected,
+        }
+    };
+    let _ = child.kill();
+    let _ = child.wait();
+    Ok(whole.then_some(said))
+}
 pub fn wait_output(mut child: Child, patience: Duration) -> io::Result<Output> {
     let mut out = Heard::new(child.stdout.take());
     let mut err = Heard::new(child.stderr.take());
@@ -174,6 +190,16 @@ mod tests {
         let said = output(&mut sh("echo first; exec sleep 30"), Duration::from_millis(400));
         assert_eq!(said.map_err(|error| error.kind()).err(), Some(io::ErrorKind::TimedOut));
         assert!(started.elapsed() < Duration::from_secs(5));
+    }
+    #[test]
+    fn what_a_program_said_is_kept_though_it_hangs_once_it_has_said_it() {
+        let started = Instant::now();
+        let hangs = "echo all; exec sleep 30 >&-";
+        let heard = said(&mut sh(hangs), Duration::from_secs(20)).expect("it ran");
+        assert_eq!(heard.as_deref(), Some(&b"all\n"[..]));
+        assert!(started.elapsed() < Duration::from_secs(5));
+        let silent = said(&mut sh("exec sleep 30"), Duration::from_millis(400)).expect("it ran");
+        assert_eq!(silent, None);
     }
     #[test]
     fn a_spawned_program_fed_its_input_is_read_to_its_end() {

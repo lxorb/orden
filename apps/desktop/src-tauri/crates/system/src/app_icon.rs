@@ -570,17 +570,6 @@ mod platform {
         (!bytes.is_empty()).then(|| data_url("image/png", &bytes))
     }
 }
-#[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
-mod platform {
-    use super::Source;
-
-    pub fn find(_app: &str) -> Option<Source> {
-        None
-    }
-    pub fn drawn(_source: &Source) -> Option<String> {
-        None
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::freedesktop::{chosen, entries, names, Themes};

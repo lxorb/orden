@@ -2,6 +2,7 @@ pub mod catalog;
 mod device;
 mod sherpa;
 
+use orden_base::words::hex;
 use orden_base::Held as _;
 use std::fs;
 use std::io::{Read as _, Write as _};
@@ -46,10 +47,7 @@ fn model() -> &'static Model {
     &PARAKEET
 }
 fn folder(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_local_data_dir()
-        .map(|dir| dir.join("dictation"))
-        .map_err(|error| error.to_string())
+    Ok(orden_base::paths::data_dir(app)?.join("dictation"))
 }
 fn runtime_folder(root: &Path, runtime: &Runtime) -> PathBuf {
     root.join(format!("runtime-{}-{}", runtime.rid, catalog::RUNTIME_VERSION))
@@ -69,13 +67,6 @@ fn sha256_of(path: &Path) -> Result<String, String> {
         hash.update(&buffer[..read]);
     }
     Ok(hex(&hash.finalize()))
-}
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes.iter().fold(String::new(), |mut out, b| {
-        let _ = write!(out, "{b:02x}");
-        out
-    })
 }
 fn installed(root: &Path) -> bool {
     let Some(runtime) = catalog::this_runtime() else {
@@ -240,11 +231,8 @@ pub async fn dictation_local_remove(app: AppHandle) -> Result<(), String> {
         }
         *lock(&app.state::<Arc<Loaded>>()) = None;
         let root = folder(&app)?;
-        match fs::remove_dir_all(&root) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error.to_string()),
-        }
+        orden_base::paths::unless_missing(fs::remove_dir_all(&root))
+            .map_err(|error| error.to_string())
     })
     .await
 }

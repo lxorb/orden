@@ -80,9 +80,8 @@ fn extent(width: u32, height: u32, scale: f64) -> Option<Extent> {
     Some(Extent { width: f64::from(width) / scale, height: f64::from(height) / scale })
 }
 pub fn extent_of(window: &Window) -> Option<Extent> {
-    let scale = crate::page_scale::of(window).ok()?;
     let size = window.inner_size().ok()?;
-    extent(size.width, size.height, scale)
+    extent(size.width, size.height, crate::page_scale::of(window))
 }
 pub fn placed(
     window: &Window,
@@ -130,16 +129,11 @@ pub fn heard(window: &Window, event: &WindowEvent) {
     if !FOLLOWS_THE_WINDOW {
         return;
     }
-    let (now, scale) = match event {
-        WindowEvent::Resized(_) => {
-            let Ok(scale) = crate::page_scale::of(window) else {
-                return;
-            };
-            (extent_of(window), scale)
-        }
-        WindowEvent::ScaleFactorChanged { scale_factor, new_inner_size, .. } => {
-            let scale = crate::page_scale::of(window).unwrap_or(*scale_factor);
-            (extent(new_inner_size.width, new_inner_size.height, scale), scale)
+    let scale = crate::page_scale::of(window);
+    let now = match event {
+        WindowEvent::Resized(_) => extent_of(window),
+        WindowEvent::ScaleFactorChanged { new_inner_size, .. } => {
+            extent(new_inner_size.width, new_inner_size.height, scale)
         }
         _ => return,
     };

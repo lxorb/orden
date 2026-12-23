@@ -1,5 +1,7 @@
 use std::path::{Component, Path, PathBuf, Prefix};
 
+use crate::paths::{lies, Place};
+
 pub fn plain(path: &Path) -> PathBuf {
     let mut parts = path.components();
     let Some(Component::Prefix(prefix)) = parts.next() else {
@@ -22,7 +24,11 @@ pub fn real_spelling(path: &Path) -> Option<PathBuf> {
 }
 pub fn real_inside(root: &Path, path: &Path) -> Option<PathBuf> {
     let root = real_spelling(root)?;
-    real_spelling(path).filter(|real| crate::paths::inside(&root, real))
+    let real = real_spelling(path)?;
+    match lies(&root, &real) {
+        Place::In => Some(real),
+        Place::Out | Place::Unsure => None,
+    }
 }
 #[derive(serde::Serialize, Debug, PartialEq, Eq)]
 pub struct Held {
@@ -44,7 +50,10 @@ pub fn held_at(path: &Path, spaces: &Path, roots: &[PathBuf]) -> Option<Held> {
     let real = real_spelling(path)?;
     let written = roots
         .iter()
-        .filter(|root| crate::paths::inside(root, path))
+        .filter(|root| match lies(root, path) {
+            Place::In => true,
+            Place::Out | Place::Unsure => false,
+        })
         .max_by_key(|root| root.components().count())
         .cloned();
     let holders: Vec<_> = roots

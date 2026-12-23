@@ -261,7 +261,7 @@
   "apps/desktop/src/lib/web-tab/src/covers.ts": 1,
   "apps/desktop/src/lib/web-tab/src/extensions.svelte.ts": 2,
   "apps/desktop/src/lib/web-tab/src/lending.ts": 1,
-  "apps/desktop/src/lib/web-tab/src/pages.svelte.ts": 7,
+  "apps/desktop/src/lib/web-tab/src/pages.svelte.ts": 5,
   "apps/desktop/src/lib/web-tab/src/shifts.ts": 1,
   "apps/desktop/src/lib/web-tab/src/sleeping.ts": 1,
   "apps/desktop/src/lib/web-tab/src/still.ts": 11,

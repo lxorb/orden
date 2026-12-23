@@ -72,73 +72,6 @@ pub fn authorize_url(attempt: &Attempt, port: u16, host: &str, client: Option<&s
     }
     format!("{AUTHORIZE}?{}", form(&pairs))
 }
-pub fn decoded(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        match bytes[at] {
-            b'+' => out.push(b' '),
-            b'%' if at + 2 < bytes.len() => {
-                let hex = std::str::from_utf8(&bytes[at + 1..at + 3]).unwrap_or("");
-                if let Ok(byte) = u8::from_str_radix(hex, 16) {
-                    out.push(byte);
-                    at += 3;
-                    continue;
-                }
-                out.push(b'%');
-            }
-            other => out.push(other),
-        }
-        at += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-#[derive(Debug, PartialEq, Eq)]
-pub enum Callback {
-    Code { code: String, client: Option<String> },
-    Refused(String),
-    Other,
-}
-pub fn callback(request_line: &str, state: &str) -> Callback {
-    let mut parts = request_line.split_whitespace();
-    let (Some("GET"), Some(target)) = (parts.next(), parts.next()) else {
-        return Callback::Other;
-    };
-    let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    if path != CALLBACK_PATH {
-        return Callback::Other;
-    }
-    let mut code = None;
-    let mut client = None;
-    let mut said_state = None;
-    let mut error = None;
-    let mut description = None;
-    for pair in query.split('&') {
-        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
-        let value = decoded(value);
-        match name {
-            "code" => code = Some(value),
-            "client_id" => client = Some(value),
-            "state" => said_state = Some(value),
-            "error" => error = Some(value),
-            "error_description" => description = Some(value),
-            _ => {}
-        }
-    }
-    if said_state.as_deref() != Some(state) {
-        return Callback::Other;
-    }
-    if let Some(error) = error {
-        return Callback::Refused(description.unwrap_or(error));
-    }
-    match code {
-        Some(code) if !code.is_empty() => {
-            Callback::Code { code, client: client.filter(|one| !one.is_empty()) }
-        }
-        _ => Callback::Refused("no code came back".to_owned()),
-    }
-}
 #[derive(Debug, Deserialize)]
 pub struct Tokens {
     pub access_token: String,
@@ -171,17 +104,6 @@ pub fn email_in(id_token: &str) -> Option<String> {
     let bytes = URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).ok()?;
     let claims: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
     claims.get("email").and_then(serde_json::Value::as_str).map(str::to_owned)
-}
-pub fn host_id(random: &[u8; 16]) -> String {
-    let mut bytes = *random;
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let mut said = String::from("urn:uuid:");
-    for (at, byte) in bytes.iter().enumerate() {
-        let dash = if matches!(at, 4 | 6 | 8 | 10) { "-" } else { "" };
-        let _ = write!(said, "{dash}{byte:02x}");
-    }
-    said
 }
 #[cfg(test)]
 mod tests {
@@ -224,34 +146,6 @@ mod tests {
         assert!(attempt().verifier.len() >= 43);
     }
     #[test]
-    fn the_callback_is_read_only_with_this_attempt_s_state() {
-        let state = attempt().state;
-        let line =
-            format!("GET /auth/callback?code=abc%2Fd&state={state}&client_id=oaiapp_9 HTTP/1.1");
-        assert_eq!(
-            callback(&line, &state),
-            Callback::Code { code: "abc/d".to_owned(), client: Some("oaiapp_9".to_owned()) }
-        );
-        assert_eq!(
-            callback("GET /auth/callback?code=abc&state=other HTTP/1.1", &state),
-            Callback::Other
-        );
-        assert_eq!(callback("GET /favicon.ico HTTP/1.1", &state), Callback::Other);
-        assert_eq!(
-            callback(
-                &format!("GET /auth/callback?error=access_denied&error_description=You+said+no&state={state} HTTP/1.1"),
-                &state
-            ),
-            Callback::Refused("You said no".to_owned())
-        );
-    }
-    #[test]
-    fn decoding_leaves_a_stray_percent_alone() {
-        assert_eq!(decoded("a%20b+c"), "a b c");
-        assert_eq!(decoded("100%"), "100%");
-        assert_eq!(decoded("%zz"), "%zz");
-    }
-    #[test]
     fn an_id_token_names_whose_plan_it_is() {
         let payload = URL_SAFE_NO_PAD.encode(br#"{"email":"reader@example.com","sub":"x"}"#);
         assert_eq!(email_in(&format!("h.{payload}.s")), Some("reader@example.com".to_owned()));
@@ -267,10 +161,5 @@ mod tests {
         assert!(grant_gone("invalid_grant"));
         assert!(!grant_gone("invalid_client"));
         assert_eq!(token_error(b"<html>"), None);
-    }
-    #[test]
-    fn a_host_id_is_a_version_four_uuid() {
-        let id = host_id(&[0xff; 16]);
-        assert_eq!(id, "urn:uuid:ffffffff-ffff-4fff-bfff-ffffffffffff");
     }
 }

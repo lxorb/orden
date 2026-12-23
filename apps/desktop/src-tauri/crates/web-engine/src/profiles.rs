@@ -1,9 +1,4 @@
-use std::fmt;
-use std::path::{Path, PathBuf};
-
-use orden_contracts::{Failure, FailureKind, Outcome};
-
-use crate::MODULE;
+use std::path::Path;
 
 pub const ROOT: &str = "chromium";
 pub const APP_PROFILE: &str = "app";
@@ -13,7 +8,7 @@ const STORE_PREFIXES: [&str; 3] = ["note_", "space_", "site_"];
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct StoreName(String);
 impl StoreName {
-    pub fn parse(asked: Option<&str>) -> Outcome<Option<Self>> {
+    pub fn parse(asked: Option<&str>) -> Result<Option<Self>, String> {
         let Some(name) = asked.filter(|one| !one.is_empty()) else {
             return Ok(None);
         };
@@ -30,11 +25,7 @@ impl StoreName {
         if fine {
             Ok(Some(Self(name.to_owned())))
         } else {
-            Err(Failure::new(
-                MODULE,
-                FailureKind::Invalid,
-                "that is not a store a web tab can be in",
-            ))
+            Err("that is not a store a web tab can be in".to_owned())
         }
     }
     #[must_use]
@@ -45,35 +36,5 @@ impl StoreName {
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
-    }
-}
-impl fmt::Display for StoreName {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Profiles {
-    root: PathBuf,
-}
-impl Profiles {
-    #[must_use]
-    pub fn under(config: &Path) -> Self {
-        Self { root: config.join(ROOT) }
-    }
-    #[must_use]
-    pub fn root(&self) -> &Path {
-        &self.root
-    }
-    #[must_use]
-    pub fn app(&self) -> PathBuf {
-        self.root.join(APP_PROFILE)
-    }
-    #[must_use]
-    pub fn of(&self, store: Option<&StoreName>) -> PathBuf {
-        match store {
-            None => self.root.clone(),
-            Some(name) => self.root.join(format!("{STORE_PROFILE}{name}")),
-        }
     }
 }

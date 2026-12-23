@@ -1,6 +1,5 @@
 use std::ffi::{c_char, CStr};
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::OnceLock;
@@ -9,7 +8,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use security_framework::os::macos::code_signing::{Flags, SecCode, SecRequirement};
 use tauri::{AppHandle, Emitter as _};
 
-use orden_base::paths::{config_dir, inside, made, spaces_dir, write_atomically, TRASH};
+use orden_base::paths::{
+    config_dir, made, not_thrown_away, spaces_dir, unless_missing, write_atomically,
+};
 
 const INBOX: &str = ".Inbox.md";
 const FRONT: &str = "inbox.txt";
@@ -109,12 +110,8 @@ fn gone(folder: &Path, id: &str) -> Result<(), String> {
     if !one_of_ours(id) {
         return Err(format!("{id} is not a task Shortcuts added"));
     }
-    match fs::remove_file(folder.join(id)) {
-        Err(error) if error.kind() != ErrorKind::NotFound => {
-            Err(format!("could not let go of {id}: {error}"))
-        }
-        _ => Ok(()),
-    }
+    unless_missing(fs::remove_file(folder.join(id)))
+        .map_err(|error| format!("could not let go of {id}: {error}"))
 }
 pub fn left_inbox(app: &AppHandle) -> Option<PathBuf> {
     let front = config_dir(app)
@@ -125,8 +122,7 @@ pub fn left_inbox(app: &AppHandle) -> Option<PathBuf> {
 }
 fn inbox_in(spaces: &Path, front: Option<&Path>) -> Result<PathBuf, String> {
     let named = front.filter(|path| {
-        inside(spaces, path)
-            && !inside(&spaces.join(TRASH), path)
+        not_thrown_away(spaces, path)
             && path.parent().is_some_and(|folder| folder != spaces && folder.is_dir())
     });
     match named {

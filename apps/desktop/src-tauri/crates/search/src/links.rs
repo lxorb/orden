@@ -428,9 +428,7 @@ fn clipped(text: &str, most: usize) -> &str {
 }
 fn stamp_of(meta: &Metadata) -> Stamp {
     let millis = |time: std::io::Result<SystemTime>| {
-        time.ok()
-            .and_then(|one| one.duration_since(UNIX_EPOCH).ok())
-            .map(|one| u64::try_from(one.as_millis()).unwrap_or(u64::MAX))
+        time.ok().and_then(|one| one.duration_since(UNIX_EPOCH).ok()).map(orden_base::clock::millis)
     };
     let mtime = millis(meta.modified()).unwrap_or_default();
     Stamp {

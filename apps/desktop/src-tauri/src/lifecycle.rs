@@ -129,9 +129,6 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
             ..
         } => orden_documents::dropped_paths::dropped(app, &paths),
         RunEvent::WindowEvent { label, event: WindowEvent::Focused(true), .. } => {
-            if let Some(window) = app.get_window(&label) {
-                orden_web::keyboard::no_hidden_menu(&window);
-            }
             orden_web::keyboard::window_came_back(app, &label);
         }
         RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } => {

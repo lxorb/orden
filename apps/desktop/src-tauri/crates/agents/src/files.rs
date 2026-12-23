@@ -1,7 +1,6 @@
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use tauri::{AppHandle, Manager as _};
@@ -10,6 +9,7 @@ use crate::approvals::{self, Asking};
 use crate::grants::{Grant, Mode, Scope};
 use crate::verbs::{Answer, Category, Code, FileEntry, FileKind, Files, FilesDone, FilesOp};
 use crate::Caller;
+use orden_base::clock;
 use orden_base::paths::{
     at_most, below, own_folders, placed, real, real_entry, relative_to, unnamed, Place, Rooted,
     MOST_PICTURE,
@@ -141,10 +141,10 @@ pub fn fenced_out(app: &AppHandle, path: &Path) -> Option<Answer> {
     behind_but_spaces(orden_base::paths::spaces_dir(app).ok().as_deref(), &own_folders(app), path)
 }
 pub fn behind_but_spaces(spaces: Option<&Path>, own: &[PathBuf], path: &Path) -> Option<Answer> {
-    if spaces.is_some_and(|spaces| placed(spaces, path) == Place::In) {
-        return None;
+    match spaces.map(|spaces| placed(spaces, path)) {
+        Some(Place::In) => None,
+        Some(Place::Out | Place::Unsure) | None => behind(own, path),
     }
-    behind(own, path)
 }
 pub fn behind(fenced: &[PathBuf], path: &Path) -> Option<Answer> {
     match met(&rooted(fenced), path, false) {
@@ -165,9 +165,7 @@ fn rooted(fenced: &[PathBuf]) -> Vec<Rooted> {
 }
 fn met(walls: &[Rooted], path: &Path, whole: bool) -> Result<Option<usize>, Answer> {
     let asked = here(path).map_err(|why| Answer::error(Code::BadArguments, why))?;
-    Ok(walls.iter().position(|wall| {
-        asked.within(wall) != Place::Out || (whole && wall.within(&asked) != Place::Out)
-    }))
+    Ok(walls.iter().position(|wall| !asked.clear_of(wall) || (whole && !wall.clear_of(&asked))))
 }
 fn reads(op: FilesOp) -> bool {
     matches!(op, FilesOp::Read | FilesOp::List | FilesOp::Search | FilesOp::Changes)
@@ -356,10 +354,6 @@ fn summary(op: FilesOp, path: &Path, to: Option<&Path>) -> String {
         FilesOp::Changes => format!("Watch {path}"),
     }
 }
-fn millis(at: SystemTime) -> u64 {
-    at.duration_since(UNIX_EPOCH)
-        .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
-}
 fn entry(path: &Path) -> Result<FileEntry, String> {
     let meta = fs::symlink_metadata(path).map_err(|why| format!("{}: {why}", path.display()))?;
     let kind = if meta.file_type().is_symlink() {
@@ -373,7 +367,7 @@ fn entry(path: &Path) -> Result<FileEntry, String> {
         path: path.display().to_string(),
         kind,
         size: if kind == FileKind::File { meta.len() } else { 0 },
-        modified: meta.modified().map_or(0, millis),
+        modified: meta.modified().map_or(0, clock::at),
     })
 }
 fn touched<'a>(op: FilesOp, path: &'a Path, to: Option<&'a Path>) -> Vec<&'a Path> {
@@ -424,7 +418,7 @@ fn done(
         }
         FilesOp::Changes => {
             let since = asked.since.unwrap_or(0);
-            out.now = Some(millis(SystemTime::now()));
+            out.now = Some(clock::now());
             walk(path, fenced, &mut out, |_, file| file.modified > since)?;
         }
     }

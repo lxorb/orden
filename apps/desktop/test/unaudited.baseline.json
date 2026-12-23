@@ -5,7 +5,6 @@
   "apps/desktop/src-tauri/crates/base/module.json": 1,
   "apps/desktop/src-tauri/crates/browsers/module.json": 1,
   "apps/desktop/src-tauri/crates/carry/module.json": 1,
-  "apps/desktop/src-tauri/crates/contracts/module.json": 1,
   "apps/desktop/src-tauri/crates/crashes/module.json": 1,
   "apps/desktop/src-tauri/crates/dictation/module.json": 1,
   "apps/desktop/src-tauri/crates/documents/module.json": 1,

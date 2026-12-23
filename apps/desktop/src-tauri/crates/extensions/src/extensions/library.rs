@@ -359,11 +359,7 @@ mod amo_tests {
             ("bg.js", b"browser.runtime.onInstalled.addListener(() => {})"),
             ("META-INF/cose.sig", b"signed"),
         ]);
-        let hash = Sha256::digest(&bytes).iter().fold(String::new(), |mut out, byte| {
-            use std::fmt::Write as _;
-            let _ = write!(out, "{byte:02x}");
-            out
-        });
+        let hash = orden_base::words::hex(&Sha256::digest(&bytes));
         let listing = Listing {
             guid: "fixture@example.com".into(),
             slug: "fixture".into(),

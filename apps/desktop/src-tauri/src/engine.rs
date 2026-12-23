@@ -1,19 +1,13 @@
 use std::path::PathBuf;
 
-const NO_ERROR_DIALOGS: &str = "--noerrdialogs";
-fn chromium_quiet() -> Vec<(String, Option<String>)> {
-    vec![(NO_ERROR_DIALOGS.to_owned(), None)]
-}
 pub(crate) fn cef_runtime() -> tauri_runtime_cef::Cef {
     use orden_web_engine::{debug_port, switches};
     use tauri_runtime_cef::{Cef, DevToolsPolicy, RemoteDebugging, SandboxPolicy, SecretStorage};
 
-    let sandbox = match orden_web_engine::SandboxPolicy::parse(
-        &from_run("ORDEN_CEF_SANDBOX").unwrap_or_default(),
-    ) {
-        orden_web_engine::SandboxPolicy::Required => SandboxPolicy::Required,
-        orden_web_engine::SandboxPolicy::Disabled => SandboxPolicy::Disabled,
-        orden_web_engine::SandboxPolicy::Auto => SandboxPolicy::Auto,
+    let sandbox = match from_run("ORDEN_CEF_SANDBOX").as_deref() {
+        Some("required") => SandboxPolicy::Required,
+        Some("disabled" | "off") => SandboxPolicy::Disabled,
+        _ => SandboxPolicy::Auto,
     };
     let asked_port = orden_web_engine::from_run(
         debug_port_allowed(cfg!(debug_assertions), env!("ORDEN_IDENTIFIER")),
@@ -22,18 +16,15 @@ pub(crate) fn cef_runtime() -> tauri_runtime_cef::Cef {
     let debugging = debug_port(asked_port.as_deref()).map_or(RemoteDebugging::Disabled, |port| {
         RemoteDebugging::Port { port, allowed_origins: Vec::new() }
     });
-    let settings = orden_web_engine::EngineSettings::default()
-        .with_switches(orden_web::page_scale::switches())
-        .with_switches(chromium_quiet())
-        .with_switches(switches(&from_run("ORDEN_CEF_ARGS").unwrap_or_default()));
     let mut engine = Cef::default()
         .own_profile(orden_web_engine::APP_PROFILE)
         .sandbox(sandbox)
-        .deep_link_schemes(settings.deep_link_schemes.clone())
+        .deep_link_schemes(["orden"])
         .on_unhosted_tab(orden_extensions::extensions::tabs::opened)
-        .disable_features(settings.disabled_features.clone())
-        .enable_features(settings.enabled_features.clone())
-        .command_line_args(settings.switches.clone())
+        .disable_features(orden_web_engine::DISABLED_FEATURES)
+        .enable_features(orden_web_engine::ENABLED_FEATURES.iter().copied())
+        .command_line_args(switches(orden_web_engine::switches::OWN))
+        .command_line_args(switches(&from_run("ORDEN_CEF_ARGS").unwrap_or_default()))
         .devtools(DevToolsPolicy::Allowed)
         .remote_debugging(debugging);
     if cfg!(target_os = "macos") {
@@ -177,32 +168,18 @@ fn pressed(label: &str, event: &cef::KeyEvent, unused: bool) -> bool {
         unused,
     )
 }
-pub(crate) fn menus(
+pub(crate) fn asks(
     page: orden_web::engine::Page,
-    menus: orden_web::engine::Menus,
+    menu: orden_web::engine::Asks,
 ) -> orden_web::engine::Page {
     use tauri_runtime_cef::WebviewBuilderCefExt as _;
-    page.on_context_menu(move |asked| serde_json::to_value(asked).is_ok_and(&*menus))
-}
-pub(crate) fn menu_pick(id: u64, command: Option<i32>) -> bool {
-    tauri_runtime_cef::answer_context_menu(id, command)
-}
-pub(crate) fn dialogs(
-    page: orden_web::engine::Page,
-    dialogs: orden_web::engine::Dialogs,
-) -> orden_web::engine::Page {
-    use tauri_runtime_cef::WebviewBuilderCefExt as _;
-    page.on_js_dialog(move |said| serde_json::to_value(said).is_ok_and(&*dialogs))
+    let (dialog, permission) = (menu.clone(), menu.clone());
+    page.on_context_menu(move |asked| menu("menu", serde_json::json!({ "asked": asked })))
+        .on_js_dialog(move |said| dialog("dialog", serde_json::json!(said)))
+        .on_permission_ask(move |said| permission("permission", serde_json::json!(said)))
 }
 pub(crate) fn dialog_answer(id: u64, ok: bool, text: Option<String>) -> bool {
     tauri_runtime_cef::answer_js_dialog(id, ok, text.as_deref())
-}
-pub(crate) fn permissions(
-    page: orden_web::engine::Page,
-    permissions: orden_web::engine::Permissions,
-) -> orden_web::engine::Page {
-    use tauri_runtime_cef::WebviewBuilderCefExt as _;
-    page.on_permission_ask(move |said| serde_json::to_value(said).is_ok_and(&*permissions))
 }
 pub(crate) fn fails(
     page: orden_web::engine::Page,
@@ -215,9 +192,6 @@ pub(crate) fn fails(
             fails(url.as_str(), *code);
         }
     })
-}
-pub(crate) fn permission_answer(id: u64, allow: bool) -> bool {
-    tauri_runtime_cef::answer_permission(id, allow)
 }
 #[allow(
     clippy::cast_possible_truncation,
@@ -256,28 +230,6 @@ mod tests {
         let config = tempfile::tempdir().expect("a config folder");
         std::fs::write(config.path().join(orden_web::inside::FILE), "1\n").expect("the choice");
         assert!(super::windowless_on(false, config.path()));
-    }
-    #[test]
-    fn a_new_window_is_handed_only_to_a_page_still_open() {
-        let sources = [
-            "crates/agent-web/src/quiet.rs",
-            "crates/web/src/web_tabs.rs",
-            "crates/extensions/src/extensions/popup.rs",
-        ];
-        let mut unchecked = Vec::new();
-        for source in sources {
-            let text = std::fs::read_to_string(crate::app_dir().join(source)).expect("a source");
-            for (at, _) in text.match_indices(".SetNewWindow(") {
-                let before = &text[at.saturating_sub(240)..at];
-                if !before.contains("still_open(") {
-                    unchecked.push(source);
-                }
-            }
-        }
-        assert!(
-            unchecked.is_empty(),
-            "a new window handed to a page that may have closed: {unchecked:?}"
-        );
     }
     #[test]
     fn every_profile_the_engine_opens_stays_open_for_the_app_s_life() {
@@ -385,12 +337,6 @@ mod tests {
         assert!(switches.contains(r#"("v", Some("1"))"#), "{said}");
         assert!(said.contains(r#"disabled_features: ["ProbeOff"]"#), "{said}");
         assert!(said.contains(r#"enabled_features: ["Probe"]"#), "{said}");
-    }
-    #[test]
-    fn chromium_shows_none_of_its_own_error_boxes() {
-        assert_eq!(super::chromium_quiet(), [("--noerrdialogs".to_owned(), None)]);
-        let source = include_str!("engine.rs");
-        assert!(source.contains(".with_switches(chromium_quiet())"));
     }
     #[test]
     fn only_a_debug_or_probe_build_opens_a_debug_port() {

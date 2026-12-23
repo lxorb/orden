@@ -174,9 +174,6 @@ tauri-plugin-os.workspace = true
 tauri-plugin-deep-link.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-flate2.workspace = true
-getrandom.workspace = true
-percent-encoding.workspace = true
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 orden-secrets = { path = "crates/secrets" }
@@ -202,8 +199,6 @@ orden-pty = { path = "crates/pty" }
 orden-reminders = { path = "crates/reminders" }
 orden-system = { path = "crates/system" }
 orden-web = { path = "crates/web" }
-fontdb.workspace = true
-png.workspace = true
 tauri = { version = "2", features = ["protocol-asset", "devtools"] }
 tauri-plugin-dialog.workspace = true
 tauri-plugin-process = "2"
@@ -211,33 +206,21 @@ tempfile.workspace = true
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater.workspace = true
 tauri-plugin-global-shortcut = "~2.3"
-sha2.workspace = true
 dirs.workspace = true
-reqwest.workspace = true
-rustls.workspace = true
-ring = "0.17"
-tokio.workspace = true
-libloading.workspace = true
-raw-window-handle.workspace = true
 
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
 tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"
-libc.workspace = true
 objc2.workspace = true
-block2.workspace = true
 objc2-foundation.workspace = true
 objc2-app-kit.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus.workspace = true
-x11rb.workspace = true
-libc.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
-file-id.workspace = true
 windows = { workspace = true, features = [
   "Wdk_System_Threading",
   "Win32_UI_Shell",
@@ -278,9 +261,6 @@ windows = { workspace = true, features = [
 
 [dev-dependencies]
 orden-base = { path = "crates/base", features = ["testing"] }
-proc-macro2 = "1"
-quote = "1"
-syn = { version = "2", features = ["full", "visit", "visit-mut"] }
 tempfile.workspace = true
 
 

@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::{Map, Value};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 const EVENT: &str = "orden://ai-accounts";
 const MOST_BYTES: usize = 256 * 1024;
@@ -21,11 +21,7 @@ pub(crate) fn ours(webview: &tauri::Webview) -> Result<(), String> {
     }
 }
 pub fn root(app: &AppHandle) -> Result<PathBuf, String> {
-    let folder = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|error| format!("could not find the app's data folder: {error}"))?;
-    Ok(folder.join("ai"))
+    Ok(orden_base::paths::data_dir(app)?.join("ai"))
 }
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Kept {
@@ -59,10 +55,7 @@ pub fn write(root: &Path, text: &str, over: &str) -> Result<String, String> {
 }
 #[cfg(desktop)]
 pub fn home_dir(root: &Path, name: &str) -> Result<PathBuf, String> {
-    let fits = !name.is_empty()
-        && name.len() <= 64
-        && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
-    if fits {
+    if orden_base::words::is_id(name, 64) {
         Ok(root.join("homes").join(name))
     } else {
         Err(format!("{name} is not a sign-in"))

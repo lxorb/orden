@@ -3,11 +3,7 @@ use std::time::Duration;
 use super::report::Resources;
 
 pub fn resources(uptime: u64) -> Resources {
-    Resources {
-        memory: memory(),
-        cpu: cpu().map(|spent| u64::try_from(spent.as_millis()).unwrap_or(u64::MAX)),
-        uptime: Some(uptime),
-    }
+    Resources { memory: memory(), cpu: cpu().map(orden_base::clock::millis), uptime: Some(uptime) }
 }
 pub fn cpu() -> Option<Duration> {
     #[cfg(windows)]

@@ -135,14 +135,8 @@ pub enum Layering {
     Cuts(bool),
     Hollows(&'static str),
 }
-pub fn layering(label: &str) -> Layering {
-    let _ = label;
-    if HOLLOWS {
-        Layering::Hollows("hollows")
-    } else {
-        Layering::Cuts(CUTS)
-    }
-}
+pub const LAYERING: Layering =
+    if HOLLOWS { Layering::Hollows("hollows") } else { Layering::Cuts(CUTS) };
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub(crate) fn at_once<T>(change: impl FnOnce() -> T) -> T {
@@ -552,14 +546,6 @@ mod engine {
         }
     }
 }
-#[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
-mod engine {
-    use tauri::Webview;
-
-    use super::Shape;
-
-    pub fn shape(_view: &Webview, _shape: Shape) {}
-}
 #[cfg(test)]
 mod tests {
     use super::{lower, rectangles, shape_of, Cut, Foot, Hollow};
@@ -622,15 +608,8 @@ mod tests {
     }
     #[test]
     fn each_system_says_how_a_page_meets_what_lies_over_it() {
-        let said = serde_json::to_value(super::layering("page")).expect("said");
-        let wanted = if cfg!(target_os = "linux") {
-            serde_json::json!(true)
-        } else if cfg!(any(windows, target_os = "macos")) {
-            serde_json::json!("hollows")
-        } else {
-            serde_json::json!(false)
-        };
-        assert_eq!(said, wanted);
+        let said = serde_json::to_string(&super::LAYERING).expect("said");
+        assert_eq!(said, if cfg!(target_os = "linux") { "true" } else { "\"hollows\"" });
     }
     #[test]
     fn a_page_is_rounded_at_each_bottom_corner_its_card_rounds() {

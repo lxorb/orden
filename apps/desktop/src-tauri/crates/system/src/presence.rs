@@ -107,17 +107,6 @@ mod platform {
         None
     }
 }
-#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
-mod platform {
-    use super::Input;
-
-    pub fn system_input() -> Option<Input> {
-        None
-    }
-    pub fn computer_name() -> Option<String> {
-        None
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::shown;

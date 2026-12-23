@@ -1,11 +1,11 @@
-use std::io::{BufRead as _, BufReader, Write as _};
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine as _;
 use orden_base::Held as _;
+use orden_secrets::signing_in::SigningIn;
 use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE};
 use reqwest::{Client as Web, Url};
 use serde::{Deserialize, Serialize};
@@ -15,7 +15,6 @@ use sha2::{Digest as _, Sha256};
 use crate::http::run;
 
 pub const SIGN_IN: &str = "This server signs in with OAuth. Sign in to use it.";
-const SIGNING_IN: Duration = Duration::from_secs(300);
 const EARLY: u64 = 60;
 const CALLBACK: &str = "/callback";
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -364,7 +363,10 @@ pub fn sign_in(
         }
     }
     open(link.as_str())?;
-    let code = waited_for(&listener, &state)?;
+    let code = SigningIn { path: CALLBACK, state: &state, to: "" }
+        .waited_for(&listener, || false)?
+        .ok_or("the sign-in was not finished within 5 minutes")?
+        .code;
     let got = run({
         let (web, grant) = (web.clone(), grant.clone());
         async move {
@@ -390,66 +392,6 @@ pub fn sign_in(
         Err(Refusal::Gone) => Err("the sign-in service did not take the sign-in".to_owned()),
         Err(Refusal::Failed(why)) => Err(why),
     }
-}
-fn waited_for(listener: &TcpListener, state: &str) -> Result<String, String> {
-    listener.set_nonblocking(true).map_err(|error| error.to_string())?;
-    let started = Instant::now();
-    while started.elapsed() < SIGNING_IN {
-        match listener.accept() {
-            Ok((stream, _)) => {
-                if let Some(said) = answered(stream, state) {
-                    return said;
-                }
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(100));
-            }
-            Err(error) => return Err(error.to_string()),
-        }
-    }
-    Err("the sign-in was not finished within 5 minutes".to_owned())
-}
-pub fn called_back(line: &str, state: &str) -> Option<Result<String, String>> {
-    let mut parts = line.split_whitespace();
-    let (Some("GET"), Some(target)) = (parts.next(), parts.next()) else {
-        return None;
-    };
-    let url = Url::parse(&format!("http://localhost{target}")).ok()?;
-    if url.path() != CALLBACK {
-        return None;
-    }
-    let said = |name: &str| {
-        url.query_pairs().find(|(key, _)| key == name).map(|(_, value)| value.into_owned())
-    };
-    if said("state").as_deref() != Some(state) {
-        return None;
-    }
-    if let Some(error) = said("error") {
-        return Some(Err(said("error_description").unwrap_or(error)));
-    }
-    Some(said("code").filter(|code| !code.is_empty()).ok_or_else(|| "no code came back".to_owned()))
-}
-fn answered(mut stream: TcpStream, state: &str) -> Option<Result<String, String>> {
-    let _ = stream.set_nonblocking(false);
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-    let mut line = String::new();
-    BufReader::new(&stream).read_line(&mut line).ok()?;
-    let said = called_back(&line, state);
-    let (status, words) = match &said {
-        Some(Ok(_)) => ("200 OK", "Orden is signed in. This tab can be closed."),
-        Some(Err(_)) => ("200 OK", "Orden was not signed in."),
-        None => ("404 Not Found", ""),
-    };
-    let page = format!(
-        "<!doctype html><meta charset=utf-8><title>Orden</title>\
-         <p style=\"font:16px system-ui;margin:3em;text-align:center\">{words}</p>"
-    );
-    let _ = write!(
-        stream,
-        "HTTP/1.1 {status}\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{page}",
-        page.len()
-    );
-    said
 }
 pub(crate) struct Auth {
     web: Option<Web>,
@@ -516,7 +458,7 @@ impl Auth {
 }
 #[cfg(test)]
 mod tests {
-    use super::{called_back, challenged, form};
+    use super::{challenged, form};
 
     #[test]
     fn a_challenge_names_where_the_sign_in_is_described() {
@@ -527,19 +469,6 @@ mod tests {
         );
         assert_eq!(challenged(said, "scope").as_deref(), Some("read write"));
         assert_eq!(challenged("Bearer", "scope"), None);
-    }
-    #[test]
-    fn only_this_sign_in_s_callback_is_taken() {
-        assert_eq!(
-            called_back("GET /callback?code=a%2Fb&state=s1 HTTP/1.1", "s1"),
-            Some(Ok("a/b".to_owned()))
-        );
-        assert_eq!(called_back("GET /callback?code=a&state=other HTTP/1.1", "s1"), None);
-        assert_eq!(called_back("GET /favicon.ico HTTP/1.1", "s1"), None);
-        assert_eq!(
-            called_back("GET /callback?error=access_denied&state=s1 HTTP/1.1", "s1"),
-            Some(Err("access_denied".to_owned()))
-        );
     }
     #[test]
     fn a_form_is_encoded() {

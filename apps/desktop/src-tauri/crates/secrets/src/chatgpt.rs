@@ -2,8 +2,7 @@ mod oauth;
 
 use orden_base::Held as _;
 use std::collections::HashMap;
-use std::io::{BufRead as _, BufReader, Write as _};
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -12,12 +11,12 @@ use std::time::{Duration, Instant};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Webview};
 
-use oauth::{Attempt, Callback, Tokens};
+use crate::signing_in::{CameBack, SigningIn};
+use oauth::{Attempt, Tokens};
 
 const EARLIER: &str = "refresh";
 const KEPT: &str = "chatgpt.installation";
 const PORT: u16 = 1455;
-const SIGNING_IN: Duration = Duration::from_secs(300);
 const EARLY: Duration = Duration::from_secs(120);
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,8 +48,8 @@ fn owner(webview: &Webview) -> Result<(), String> {
     orden_base::labels::own_window(webview).map(drop)
 }
 fn installation_file(app: &AppHandle) -> Result<PathBuf, String> {
-    let folder = app.path().app_local_data_dir().map_err(|error| error.to_string())?;
-    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+    let folder = orden_base::paths::data_dir(app)?;
+    orden_base::paths::made(&folder)?;
     Ok(folder.join("chatgpt.json"))
 }
 fn read_in<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
@@ -77,7 +76,8 @@ fn installation(app: &AppHandle) -> Result<Installation, String> {
     }
     let mut random = [0_u8; 16];
     getrandom::fill(&mut random).map_err(|error| error.to_string())?;
-    let made = Installation { host: oauth::host_id(&random), ..Installation::default() };
+    let host = format!("urn:uuid:{}", orden_base::words::uuid(random));
+    let made = Installation { host, ..Installation::default() };
     keep(app, &made)?;
     Ok(made)
 }
@@ -151,59 +151,6 @@ async fn tokens(form: &[(&str, &str)]) -> Result<Tokens, String> {
     }
     serde_json::from_slice(&body).map_err(|error| error.to_string())
 }
-fn wait_for_callback(
-    listener: &TcpListener,
-    state: &str,
-    stop: &AtomicBool,
-) -> Result<(String, Option<String>), String> {
-    listener.set_nonblocking(true).map_err(|error| error.to_string())?;
-    let started = Instant::now();
-    while started.elapsed() < SIGNING_IN {
-        if stop.load(Ordering::SeqCst) {
-            return Err("stopped".to_owned());
-        }
-        match listener.accept() {
-            Ok((stream, _)) => {
-                if let Some(result) = answer_callback(stream, state) {
-                    return result;
-                }
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(100));
-            }
-            Err(error) => return Err(error.to_string()),
-        }
-    }
-    Err("timed out".to_owned())
-}
-fn answer_callback(
-    mut stream: TcpStream,
-    state: &str,
-) -> Option<Result<(String, Option<String>), String>> {
-    let _ = stream.set_nonblocking(false);
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-    let mut line = String::new();
-    BufReader::new(&stream).read_line(&mut line).ok()?;
-    let (status, words, result) = match oauth::callback(&line, state) {
-        Callback::Code { code, client } => (
-            "200 OK",
-            "Orden is signed in to ChatGPT. This tab can be closed.",
-            Some(Ok((code, client))),
-        ),
-        Callback::Refused(why) => ("200 OK", "Orden was not signed in to ChatGPT.", Some(Err(why))),
-        Callback::Other => ("404 Not Found", "", None),
-    };
-    let page = format!(
-        "<!doctype html><meta charset=utf-8><title>Orden</title>\
-         <p style=\"font:16px system-ui;margin:3em;text-align:center\">{words}</p>"
-    );
-    let _ = write!(
-        stream,
-        "HTTP/1.1 {status}\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{page}",
-        page.len()
-    );
-    result
-}
 #[tauri::command]
 pub async fn chatgpt_sign_in(webview: Webview, name: String) -> Result<Account, String> {
     owner(&webview)?;
@@ -230,12 +177,14 @@ pub async fn chatgpt_sign_in(webview: Webview, name: String) -> Result<Account, 
         .map_err(|error| error.to_string())?;
     let expected = attempt.state.clone();
     let waiting = Arc::clone(&stop);
-    let (code, issued) = tauri::async_runtime::spawn_blocking(move || {
-        wait_for_callback(&listener, &expected, &waiting)
+    let came = tauri::async_runtime::spawn_blocking(move || {
+        SigningIn { path: oauth::CALLBACK_PATH, state: &expected, to: " to ChatGPT" }
+            .waited_for(&listener, || waiting.load(Ordering::SeqCst))
     })
     .await
     .map_err(|error| error.to_string())??;
-    let client = issued.or(known).ok_or_else(|| "OpenAI issued no client".to_owned())?;
+    let CameBack { code, client } = came.ok_or_else(|| "timed out".to_owned())?;
+    let client = client.or(known).ok_or_else(|| "OpenAI issued no client".to_owned())?;
     let redirect = oauth::redirect(port);
     let got = tokens(&[
         ("grant_type", "authorization_code"),

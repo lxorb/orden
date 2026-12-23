@@ -18,9 +18,7 @@ pub struct Ticket {
     pub at: i64,
 }
 fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(i64::MAX))
+    i64::try_from(orden_base::clock::now() / 1000).unwrap_or(i64::MAX)
 }
 static GIVEN: Mutex<Option<HashSet<Ticket>>> = Mutex::new(None);
 fn given() -> MutexGuard<'static, Option<HashSet<Ticket>>> {
@@ -50,7 +48,13 @@ pub fn untrash(ticket: &Ticket) -> Result<PathBuf, String> {
     if !take_back(ticket) {
         return Err(format!("{} was not put in the trash here", ticket.path));
     }
-    restored(ticket).inspect_err(|_| {
+    let path = PathBuf::from(&ticket.path);
+    let back = if std::fs::symlink_metadata(&path).is_ok() {
+        Err(format!("{} is there again", path.display()))
+    } else {
+        restored(ticket, &path)
+    };
+    back.map(|()| path).inspect_err(|_| {
         hand_out(ticket.clone());
     })
 }
@@ -70,15 +74,9 @@ fn trashed(path: &Path) -> Result<Ticket, Stays> {
     Ok(Ticket { path: path.display().to_string(), back, at: now() })
 }
 #[cfg(target_os = "macos")]
-fn restored(ticket: &Ticket) -> Result<PathBuf, String> {
-    let back = Path::new(&ticket.back);
-    let path = PathBuf::from(&ticket.path);
-    if std::fs::symlink_metadata(&path).is_ok() {
-        return Err(format!("{} is there again", path.display()));
-    }
-    orden_base::carry::rename_new(back, &path)
-        .map_err(|why| format!("{}: {why}", path.display()))?;
-    Ok(path)
+fn restored(ticket: &Ticket, path: &Path) -> Result<(), String> {
+    orden_base::carry::rename_new(Path::new(&ticket.back), path)
+        .map_err(|why| format!("{}: {why}", path.display()))
 }
 #[cfg(target_os = "linux")]
 fn binned(path: &Path) -> Result<(), Stays> {
@@ -96,33 +94,19 @@ fn trashed(path: &Path) -> Result<Ticket, Stays> {
     Ok(Ticket { path: path.display().to_string(), back: back.display().to_string(), at })
 }
 #[cfg(any(target_os = "linux", windows))]
-fn restored(ticket: &Ticket) -> Result<PathBuf, String> {
-    let path = PathBuf::from(&ticket.path);
-    if std::fs::symlink_metadata(&path).is_ok() {
-        return Err(format!("{} is there again", path.display()));
-    }
+fn restored(ticket: &Ticket, path: &Path) -> Result<(), String> {
     let listed = trash::os_limited::list().map_err(|why| why.to_string())?;
-    let back = Path::new(&ticket.back);
     let found = newest_from(
         listed.into_iter().map(|item| {
             let from = item.original_path();
             let at = item.time_deleted;
             (item, from, at)
         }),
-        back,
+        Path::new(&ticket.back),
         ticket.at,
     )
     .ok_or_else(|| format!("{} is no longer in the trash", path.display()))?;
-    trash::os_limited::restore_all([found]).map_err(|why| why.to_string())?;
-    Ok(path)
-}
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-fn trashed(path: &Path) -> Result<Ticket, Stays> {
-    Err(format!("{}: this system has no trash Orden reaches", path.display()).into())
-}
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-fn restored(ticket: &Ticket) -> Result<PathBuf, String> {
-    Err(format!("{}: this system has no trash Orden reaches", ticket.path))
+    trash::os_limited::restore_all([found]).map_err(|why| why.to_string())
 }
 #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 fn newest_from<T>(

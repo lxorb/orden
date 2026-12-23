@@ -76,11 +76,8 @@ pub fn of(app: &AppHandle, tool: Tool, name: Option<&str>) -> Result<Option<Home
     Ok(Some(home))
 }
 pub fn removed(home: &Home) -> Result<(), String> {
-    match std::fs::remove_dir_all(&home.dir) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!("could not remove that sign-in: {error}")),
-    }
+    orden_base::paths::unless_missing(std::fs::remove_dir_all(&home.dir))
+        .map_err(|error| format!("could not remove that sign-in: {error}"))
 }
 #[cfg(test)]
 mod tests {

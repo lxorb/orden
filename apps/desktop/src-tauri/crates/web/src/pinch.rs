@@ -1,13 +1,5 @@
 use serde_json::{json, Value};
 
-pub fn first_window(app: &tauri::AppHandle) {
-    use tauri::Manager as _;
-
-    if let Some(window) = app.get_webview_window("main") {
-        let_through(window.as_ref());
-    }
-}
-pub fn let_through(_webview: &tauri::Webview) {}
 #[cfg(target_os = "linux")]
 pub use gestures::web_page;
 

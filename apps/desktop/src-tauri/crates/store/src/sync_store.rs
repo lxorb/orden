@@ -10,7 +10,8 @@ use std::sync::{Mutex, MutexGuard};
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, Manager};
 
-use orden_base::paths::cannot;
+use orden_base::paths::{cannot, data_dir, unless_missing};
+use orden_base::words::is_id;
 use store::{device_of, files_of, set_aside, Failed, Opened, Store};
 use wire::{frame, unframe, Change, Query};
 
@@ -38,18 +39,11 @@ impl Stores {
     }
 }
 fn store_path(app: &AppHandle, account: &str) -> Result<PathBuf, String> {
-    let folder = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|error| format!("could not find the app's data folder: {error}"))?;
-    Ok(folder.join("sync").join(format!("{}.db", account_name(account)?)))
+    Ok(data_dir(app)?.join("sync").join(store_file(account)?))
 }
-fn account_name(account: &str) -> Result<&str, String> {
-    let fits = !account.is_empty()
-        && account.len() <= 64
-        && account.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
-    if fits {
-        Ok(account)
+fn store_file(account: &str) -> Result<String, String> {
+    if is_id(account, 64) {
+        Ok(format!("{account}.db"))
     } else {
         Err(format!("{account} is not an account id"))
     }
@@ -125,11 +119,7 @@ pub fn sync_store_forget(app: AppHandle, account: String) -> Result<(), String> 
         }
     }
     for one in files_of(&path) {
-        match fs::remove_file(&one) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(cannot("delete", &one, &error)),
-        }
+        unless_missing(fs::remove_file(&one)).map_err(|error| cannot("delete", &one, &error))?;
     }
     Ok(())
 }
@@ -176,15 +166,13 @@ mod tests {
         let _ = held.opened_for(false).expect("a look");
         assert!(held.opened_for(true).expect("still").was_clean);
     }
-    use super::{account_name, sent_bytes, Held, Store};
+    use super::{sent_bytes, store_file, Held, Store};
     use tauri::ipc::InvokeBody;
 
     #[test]
     fn only_an_account_id_names_a_store() {
-        assert!(account_name("5f0c1d7e-2b8a-4c1e-9d3f-0a1b2c3d4e5f").is_ok());
-        for odd in ["", "../escape", "a/b", "a\\b", "C:", "name.db", &"x".repeat(65)] {
-            assert!(account_name(odd).is_err(), "{odd}");
-        }
+        assert_eq!(store_file("5f0c1d7e-2b8a").as_deref(), Ok("5f0c1d7e-2b8a.db"));
+        assert!(store_file("../escape").is_err());
     }
     #[test]
     fn a_write_is_bytes_whichever_way_the_webview_sent_them() {

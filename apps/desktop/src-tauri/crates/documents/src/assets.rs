@@ -7,8 +7,8 @@ use tauri::AppHandle;
 
 use orden_base::letters::within;
 use orden_base::paths::{
-    at_most, claimed, folded, held_paper, in_spaces, inside, is_reserved, made, piece_of,
-    really_under, space_root, spaces_dir,
+    at_most, claimed, folded, held_paper, in_spaces, is_reserved, lies, made, piece_of,
+    really_under, space_root, spaces_dir, Place,
 };
 use orden_base::trees::trees_of;
 
@@ -129,11 +129,10 @@ fn asset_dir(note_folder: &Path, folder: &str, limit: &Path) -> Result<PathBuf, 
         return Err(format!("{folder} is not a folder inside the space"));
     }
     let target = folded(&note_folder.join(asked));
-    if !inside(limit, &target) {
-        return Err(format!("{folder} is not a folder inside the space"));
+    match lies(limit, &target) {
+        Place::In => really_under(limit, &target).map(|()| target),
+        Place::Out | Place::Unsure => Err(format!("{folder} is not a folder inside the space")),
     }
-    really_under(limit, &target)?;
-    Ok(target)
 }
 fn within_name(whole: &str) -> String {
     if whole.len() <= MAX_NAME {

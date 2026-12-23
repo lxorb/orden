@@ -17,9 +17,7 @@ pub type Call =
     fn(&Webview, Option<&str>, &str, &Value, std::time::Duration) -> Result<Value, String>;
 pub type Tell = fn(&Webview, Option<&str>, Vec<(&'static str, Value)>);
 pub type Zooms = Box<dyn Fn(crate::web_page::Step) + Send + Sync>;
-pub type Menus = Box<dyn Fn(serde_json::Value) -> bool + Send + Sync>;
-pub type Dialogs = Box<dyn Fn(serde_json::Value) -> bool + Send + Sync>;
-pub type Permissions = Box<dyn Fn(serde_json::Value) -> bool + Send + Sync>;
+pub type Asks = std::sync::Arc<dyn Fn(&'static str, Value) -> bool + Send + Sync>;
 pub type Fails = Box<dyn Fn(&str, i32) + Send + Sync>;
 pub type Page = WebviewBuilder<orden_base::Engine>;
 pub type ChromePage = Box<dyn Fn(&str, std::time::Duration) -> Option<Value> + Send>;
@@ -34,11 +32,9 @@ pub struct Engine {
     pub wear: fn(&PlatformWebview, crate::page_scheme::Scheme),
     pub served: fn(&PlatformWebview) -> Option<crate::web_certificate::Served>,
     pub zooms: fn(Page, Zooms) -> Page,
-    pub menus: fn(Page, Menus) -> Page,
+    pub asks: fn(Page, Asks) -> Page,
     pub menu_pick: fn(u64, Option<i32>) -> bool,
-    pub dialogs: fn(Page, Dialogs) -> Page,
     pub dialog_answer: fn(u64, bool, Option<String>) -> bool,
-    pub permissions: fn(Page, Permissions) -> Page,
     pub permission_answer: fn(u64, bool) -> bool,
     pub fails: fn(Page, Fails) -> Page,
     pub chrome_page: fn(&PlatformWebview, &str, &str) -> Option<ChromePage>,
@@ -49,21 +45,9 @@ static ENGINE: std::sync::OnceLock<Engine> = std::sync::OnceLock::new();
 pub fn hand(engine: Engine) {
     let _ = ENGINE.set(engine);
 }
-pub fn menus(page: Page, menus: Menus) -> Page {
+pub fn asks(page: Page, asks: Asks) -> Page {
     match engine() {
-        Ok(engine) => (engine.menus)(page, menus),
-        Err(_) => page,
-    }
-}
-pub fn dialogs(page: Page, dialogs: Dialogs) -> Page {
-    match engine() {
-        Ok(engine) => (engine.dialogs)(page, dialogs),
-        Err(_) => page,
-    }
-}
-pub fn permissions(page: Page, permissions: Permissions) -> Page {
-    match engine() {
-        Ok(engine) => (engine.permissions)(page, permissions),
+        Ok(engine) => (engine.asks)(page, asks),
         Err(_) => page,
     }
 }
@@ -172,7 +156,7 @@ pub struct WebData(Option<StoreName>);
 impl WebData {
     pub const GLOBAL: Self = Self(None);
     pub fn named(store: Option<&str>) -> Result<Self, String> {
-        StoreName::parse(store).map(Self).map_err(|refused| refused.message)
+        StoreName::parse(store).map(Self)
     }
     #[must_use]
     pub fn store(&self) -> Option<&str> {

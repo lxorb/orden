@@ -1,12 +1,5 @@
 use serde::Serialize;
 
-use crate::web_keys::Held;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Asked {
-    Behind,
-    Front,
-}
 const BEHIND: &str = "orden-behind";
 const FRONT: &str = "orden-front";
 const FIND: &str = "orden-find";
@@ -234,8 +227,11 @@ pub const PAGE_SCRIPT: &str = r"(function () {
   guard(window)
 })()";
 pub const SCRIPT: &str = r"(function () {
-  var open = window.open.bind(window)
   var windows = window.open.bind(window)
+  function open(url, name) {
+    if (typeof ordenAsked === 'function') ordenAsked(JSON.stringify([url, name]))
+    else if (url !== 'about:blank') windows(url, name)
+  }
 
   var came = new WeakSet()
 
@@ -322,19 +318,12 @@ pub const SCRIPT: &str = r"(function () {
     lent = at
     return true
   }
-  function blocked(url) {
-    var asking = globalThis.ordenAsked
-    if (typeof asking === 'function') asking(JSON.stringify([url, 'orden-popup-blocked']))
-    else open(url, 'orden-popup-blocked')
-  }
-
   addEventListener('orden-open-tab', function (event) {
     if (typeof event.detail !== 'string') return
-    if (pressSpent()) open(event.detail, 'orden-front')
-    else blocked(event.detail)
+    open(event.detail, pressSpent() ? 'orden-front' : 'orden-popup-blocked')
   })
   addEventListener('orden-popup-blocked', function (event) {
-    if (typeof event.detail === 'string') blocked(event.detail)
+    if (typeof event.detail === 'string') open(event.detail, 'orden-popup-blocked')
   })
 
   last('keydown', function (event, stopped) {
@@ -355,7 +344,7 @@ pub const SCRIPT: &str = r"(function () {
     else if (mod && (code === 48 || code === 96) && !back) name = 'orden-actual-size'
     else if (mod && code === 71) name = back ? 'orden-find-previous' : 'orden-find-next'
     else if (!ctrl && !mod && code === 114) name = back ? 'orden-find-previous' : 'orden-find-next'
-    if (!name || (stopped && /^orden-(find|actual)/.test(name))) return
+    if (!name) return
     event.preventDefault()
     open('about:blank', name)
   }, true)
@@ -444,39 +433,7 @@ pub fn sought(name: &str) -> Option<Passed> {
 pub fn actual(name: &str) -> bool {
     name == ACTUAL
 }
-pub fn placed(name: &str, user: bool, held: Held, menu: bool) -> Option<Asked> {
-    match name {
-        BEHIND => return Some(Asked::Behind),
-        FRONT => return Some(Asked::Front),
-        _ => {}
-    }
-    if !user {
-        return None;
-    }
-    if held.ctrl {
-        return Some(if held.shift { Asked::Front } else { Asked::Behind });
-    }
-    if held.shift {
-        return Some(Asked::Front);
-    }
-    menu.then_some(Asked::Behind)
-}
 pub const BINDING: &str = "ordenAsked";
-pub fn script() -> String {
-    SCRIPT
-        .replacen(
-            "var open = window.open.bind(window)",
-            concat!(
-                "var opening = window.open.bind(window)\n  ",
-                "var open = function (url, name) {\n    ",
-                "if (typeof ordenAsked === 'function') ordenAsked(JSON.stringify([url, name]))\n    ",
-                "else if (url !== 'about:blank') opening(url, name)\n  }",
-            ),
-            1,
-        )
-        .replacen(STOPPED_ENGINE_KEYS, "/^$/", 1)
-}
-const STOPPED_ENGINE_KEYS: &str = "/^orden-(find|actual)/";
 pub fn heard_on_chromium(app: &tauri::AppHandle, window: &str, tab: &str, payload: &str) {
     let Ok((url, name)) = serde_json::from_str::<(String, String)>(payload) else {
         return;
@@ -506,65 +463,14 @@ pub fn heard_on_chromium(app: &tauri::AppHandle, window: &str, tab: &str, payloa
         }
         return;
     }
-    if let Some(asked) = placed(&name, true, Held::default(), false) {
-        crate::web_tabs::opened_beside(app, window, tab, &url, asked == Asked::Behind);
+    if name == BEHIND || name == FRONT {
+        crate::web_tabs::opened_beside(app, window, tab, &url, name == BEHIND);
     }
 }
 #[cfg(test)]
 mod tests {
-    use super::{actual, placed, sought, Ask, Asked, Held, Passed, SCRIPT};
+    use super::{actual, sought, Ask, Passed, BINDING, SCRIPT};
 
-    const NONE: Held = Held { ctrl: false, shift: false, alt: false };
-    const CTRL: Held = Held { ctrl: true, ..NONE };
-    const SHIFT: Held = Held { shift: true, ..NONE };
-    const BOTH: Held = Held { ctrl: true, shift: true, alt: false };
-    #[test]
-    fn the_script_opens_its_windows_through_the_line_chromium_swaps() {
-        assert_eq!(SCRIPT.matches("var open = window.open.bind(window)").count(), 1);
-    }
-    #[test]
-    fn on_chromium_the_script_asks_through_the_binding_where_there_is_one() {
-        let script = super::script();
-        assert!(script.contains("typeof ordenAsked === 'function'"));
-        assert!(script.contains(super::BINDING));
-        assert!(!script.contains("var open = window.open.bind(window)"));
-        assert!(!script.contains("var open = typeof ordenAsked"));
-        assert!(SCRIPT.contains(super::STOPPED_ENGINE_KEYS));
-        assert!(!script.contains(super::STOPPED_ENGINE_KEYS));
-    }
-    #[test]
-    fn a_window_is_placed_by_its_name_then_by_the_keys_of_a_press_and_the_page_s_menu() {
-        for (name, pressed, held, menu, asked) in [
-            ("orden-behind", true, NONE, false, Some(Asked::Behind)),
-            ("orden-front", true, SHIFT, false, Some(Asked::Front)),
-            ("orden-behind", true, BOTH, false, Some(Asked::Behind)),
-            ("orden-behind", true, SHIFT, true, Some(Asked::Behind)),
-            ("orden-front", true, NONE, false, Some(Asked::Front)),
-            ("orden-front", true, CTRL, true, Some(Asked::Front)),
-            ("", true, CTRL, false, Some(Asked::Behind)),
-            ("", true, BOTH, false, Some(Asked::Front)),
-            ("", true, SHIFT, false, Some(Asked::Front)),
-            ("", true, NONE, true, Some(Asked::Behind)),
-            ("", true, NONE, false, None),
-            ("_blank", true, NONE, false, None),
-            ("", false, CTRL, false, None),
-            ("", false, NONE, true, None),
-            ("orden-behind", false, NONE, false, Some(Asked::Behind)),
-        ] {
-            assert_eq!(placed(name, pressed, held, menu), asked, "{name} {pressed} {menu}");
-        }
-    }
-    #[test]
-    fn the_script_answers_the_middle_button_and_ctrl_or_shift_on_a_link() {
-        assert!(SCRIPT.contains("last('auxclick'"));
-        assert!(SCRIPT.contains("last('click'"));
-        assert!(SCRIPT.contains("event.ctrlKey || event.shiftKey"));
-        assert!(SCRIPT.contains("!event.altKey && !event.metaKey"));
-        for name in ["'orden-behind'", "'orden-front'"] {
-            assert!(SCRIPT.contains(name), "{name}");
-            assert!(placed(name.trim_matches('\''), true, NONE, false).is_some(), "{name}");
-        }
-    }
     #[test]
     fn eight_names_ask_for_orden_s_answer_and_nothing_else_does() {
         for (name, passed) in [
@@ -605,31 +511,21 @@ mod tests {
             "'orden-twice-ctrl'",
             "'orden-twice-alt'",
             "'orden-install-extension'",
+            "'orden-behind'",
+            "'orden-front'",
+            "'orden-popup-blocked'",
+            "'orden-pressed'",
+            "'orden-escape'",
+            BINDING,
         ] {
             assert!(SCRIPT.contains(name), "{name}");
         }
     }
     #[test]
-    fn chromium_takes_the_store_s_add_button_for_orden_s_own_install() {
-        let script = super::script();
-        assert!(script.contains("'orden-install-extension'"));
-        assert!(script.contains("chromewebstore\\.google\\.com|microsoftedge\\.microsoft\\.com"));
-        assert!(script.contains("/\\/detail\\//.test(here.pathname)"));
-        assert!(script.contains("event.preventDefault()\n      event.stopImmediatePropagation()"));
-        assert!(script
-            .contains("addEventListener('click', function (event) {\n      if (!event.isTrusted"));
-        assert!(!script.contains("webstorePrivate"));
-        assert!(script.trim_end().ends_with("})()"));
-    }
-    #[test]
     fn ctrl_0_asks_by_a_name_of_its_own() {
         assert!(actual("orden-actual-size"));
         assert_eq!(sought("orden-actual-size"), None);
-        assert_eq!(placed("orden-actual-size", true, NONE, false), None);
-        for name in ["", "orden-find", "orden-actual", "ORDEN-ACTUAL-SIZE", "_blank"] {
-            assert!(!actual(name), "{name:?}");
-        }
-        assert!(SCRIPT.contains("mod && (code === 48 || code === 96) && !back"));
+        assert!(!actual("orden-find"));
     }
     #[test]
     fn an_ask_reaches_the_window_as_one_of_eight_words_for_its_tab() {

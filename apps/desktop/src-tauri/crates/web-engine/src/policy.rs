@@ -2,20 +2,6 @@ use url::Url;
 
 pub const APP_HOSTS: [&str; 3] = ["tauri.localhost", "ipc.localhost", "asset.localhost"];
 pub const INTERNAL_MARK: &str = "data-tauri-cef-internal";
-pub trait ExtensionUrls {
-    fn is_extension(&self, url: &Url) -> bool;
-}
-impl<F: Fn(&Url) -> bool> ExtensionUrls for F {
-    fn is_extension(&self, url: &Url) -> bool {
-        self(url)
-    }
-}
-pub struct NoExtensions;
-impl ExtensionUrls for NoExtensions {
-    fn is_extension(&self, _url: &Url) -> bool {
-        false
-    }
-}
 #[must_use]
 pub fn app_host(host: &str) -> bool {
     let plain = host.trim_end_matches('.').to_ascii_lowercase();
@@ -46,18 +32,8 @@ pub fn local_page(url: &Url) -> bool {
                 ending.eq_ignore_ascii_case("html") || ending.eq_ignore_ascii_case("htm")
             })
 }
-pub fn tab_may_open(url: &Url, extensions: &impl ExtensionUrls) -> bool {
-    allowed(url) || extensions.is_extension(url)
-}
-pub fn frame_may_open(url: &Url, extensions: &impl ExtensionUrls) -> bool {
-    match url.scheme() {
-        "about" => matches!(url.path(), "blank" | "srcdoc"),
-        "data" => true,
-        "blob" => {
-            Url::parse(url.path()).is_ok_and(|inner| inner.scheme() != "blob" && allowed(&inner))
-        }
-        _ => tab_may_open(url, extensions),
-    }
+pub fn tab_may_open(url: &Url, an_extension_s: impl Fn(&Url) -> bool) -> bool {
+    allowed(url) || an_extension_s(url)
 }
 #[must_use]
 pub fn internal(url: &str) -> bool {
@@ -77,20 +53,17 @@ pub enum Becomes {
     Window,
     Nothing,
 }
-pub fn becomes(url: &Url, sized: bool, extensions: &impl ExtensionUrls) -> Becomes {
-    if matches!(url.scheme(), "blob" | "data")
-        && frame_may_open(url, extensions)
-        && !internal(url.as_str())
-    {
-        return Becomes::Window;
-    }
-    if extensions.is_extension(url) {
-        return Becomes::Tab(url.to_string());
-    }
-    if sized || blank(url) || signs_in(url) {
-        return Becomes::Window;
-    }
-    if tab_may_open(url, extensions) {
+pub fn becomes(url: &Url, sized: bool, an_extension_s: impl Fn(&Url) -> bool) -> Becomes {
+    let made_by_a_page = match url.scheme() {
+        "data" => !internal(url.as_str()),
+        "blob" => Url::parse(url.path()).is_ok_and(|inner| allowed(&inner)),
+        _ => false,
+    };
+    if an_extension_s(url) {
+        Becomes::Tab(url.to_string())
+    } else if made_by_a_page || sized || blank(url) || signs_in(url) {
+        Becomes::Window
+    } else if allowed(url) {
         Becomes::Tab(url.to_string())
     } else {
         Becomes::Nothing

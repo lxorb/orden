@@ -512,41 +512,17 @@ impl Machine for ThisMachine {
 }
 #[cfg(windows)]
 fn wsl_list() -> Vec<String> {
-    use std::io::Read;
-    use std::os::windows::process::CommandExt;
-    use std::process::Stdio;
-    use std::sync::mpsc;
-    use std::time::Duration;
-
-    const NO_WINDOW: u32 = 0x0800_0000;
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
-    let Ok(mut child) = orden_base::outside::command(Path::new(&root).join(r"System32\wsl.exe"))
-        .args(["-l", "-q"])
-        .env("WSL_UTF8", "1")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .creation_flags(NO_WINDOW)
-        .spawn()
-    else {
-        return Vec::new();
-    };
-    let Some(mut out) = child.stdout.take() else {
-        return Vec::new();
-    };
-    let (sent, heard) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut printed = Vec::new();
-        let _ = out.read_to_end(&mut printed);
-        let _ = sent.send(printed);
-    });
-    let printed = heard.recv_timeout(Duration::from_secs(3)).unwrap_or_else(|_| {
-        WSL_SILENT.store(true, Ordering::SeqCst);
-        Vec::new()
-    });
-    let _ = child.kill();
-    let _ = child.wait();
-    distributions(&printed)
+    let mut asked = orden_base::outside::command(Path::new(&root).join(r"System32\wsl.exe"));
+    asked.args(["-l", "-q"]).env("WSL_UTF8", "1");
+    match orden_base::printed::said(&mut asked, std::time::Duration::from_secs(3)) {
+        Ok(Some(said)) => distributions(&said),
+        Ok(None) => {
+            WSL_SILENT.store(true, Ordering::SeqCst);
+            Vec::new()
+        }
+        Err(_) => Vec::new(),
+    }
 }
 #[cfg(not(windows))]
 fn wsl_list() -> Vec<String> {

@@ -10,6 +10,7 @@ use tauri::AppHandle;
 use crate::verbs::Category;
 use orden_base::kept::Start;
 use orden_base::paths::config_dir;
+use orden_base::words::hex;
 use orden_base::Held as _;
 
 const TOKEN_BYTES: usize = 32;
@@ -661,14 +662,6 @@ pub fn fresh_token() -> Result<String, String> {
 }
 pub fn hashed(token: &str) -> String {
     hex(&Sha256::digest(token.as_bytes()))
-}
-pub(crate) fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
 }
 pub fn same(one: &str, other: &str) -> bool {
     if one.len() != other.len() {

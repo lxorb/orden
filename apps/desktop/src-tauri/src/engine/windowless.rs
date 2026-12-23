@@ -59,6 +59,35 @@ enum Answering {
     Certificate(SelectClientCertificateCallback, Vec<(X509Certificate, String)>),
 }
 impl Page {
+    fn new(app: &AppHandle, owner: Owner, size: (u32, u32), url: String) -> Self {
+        Self {
+            owner,
+            app: app.clone(),
+            size,
+            going: Mutex::default(),
+            built: Mutex::default(),
+            host: Mutex::default(),
+            observing: Mutex::default(),
+            url: Mutex::new(url),
+            waiting: Mutex::default(),
+            lost: AtomicBool::new(false),
+            hearing: Mutex::default(),
+            dialog: Mutex::default(),
+        }
+    }
+    fn whole(&self) -> Rect {
+        Rect {
+            x: 0,
+            y: 0,
+            width: i32::try_from(self.size.0).unwrap_or(1280),
+            height: i32::try_from(self.size.1).unwrap_or(800),
+        }
+    }
+    fn tell_its_tab(&self) {
+        if let Some(tab) = tabs::find(&self.owner.agent, &self.owner.tab) {
+            tabs::said(&self.app, &tab);
+        }
+    }
     fn host(&self) -> Option<BrowserHost> {
         self.host.held().clone()
     }
@@ -126,6 +155,9 @@ impl orden_agent_web::engines::Windowless for Windowless {
     fn hear(&self, heard: orden_agent_web::engines::Heard) {
         self.page.hearing.held().push(Arc::from(heard));
     }
+    fn answer_dialog(&self, said: Said) {
+        settle(&self.page, None, said);
+    }
 }
 impl Windowless {
     pub fn tell(&self, method: &str, params: &Value) {
@@ -169,21 +201,11 @@ pub fn build(
     }
     let profile = orden_web::engine::profile_of_an_agent_s_page(app, store)?;
     let (built, waiting) = sync_channel(1);
-    let page = Arc::new(Page {
-        owner: owner.clone(),
-        app: app.clone(),
-        size,
+    let making = Arc::new(Page {
         going: Mutex::new(going.map(str::to_string)),
         built: Mutex::new(Some(built)),
-        host: Mutex::new(None),
-        observing: Mutex::new(None),
-        url: Mutex::new("about:blank".into()),
-        waiting: Mutex::new(HashMap::new()),
-        lost: AtomicBool::new(false),
-        hearing: Mutex::new(Vec::new()),
-        dialog: Mutex::new(None),
+        ..Page::new(app, owner.clone(), size, "about:blank".into())
     });
-    let making = Arc::clone(&page);
     let posted = on_ui(move || {
         let settings = RequestContextSettings {
             cache_path: profile.to_string_lossy().as_ref().into(),
@@ -426,11 +448,6 @@ fn answer(message: &Value) -> Result<Value, String> {
     }
     Ok(message.get("result").cloned().unwrap_or(Value::Null))
 }
-pub fn answer_dialog(_app: &AppHandle, label: &str, said: Said) -> Result<(), String> {
-    let found = page(label).ok_or("the page has closed")?;
-    settle(&found.page, None, said);
-    Ok(())
-}
 fn settle(page: &Arc<Page>, number: Option<u64>, said: Said) {
     let held = {
         let mut dialog = page.dialog.held();
@@ -544,13 +561,7 @@ wrap_render_handler! {
     impl RenderHandler {
         fn view_rect(&self, _browser: Option<&mut Browser>, rect: Option<&mut Rect>) {
             if let Some(rect) = rect {
-                let (width, height) = self.page.size;
-                *rect = Rect {
-                    x: 0,
-                    y: 0,
-                    width: i32::try_from(width).unwrap_or(1280),
-                    height: i32::try_from(height).unwrap_or(800),
-                };
+                *rect = self.page.whole();
             }
         }
         fn screen_info(
@@ -561,29 +572,12 @@ wrap_render_handler! {
             let Some(screen) = screen_info else {
                 return 0;
             };
-            let (width, height) = self.page.size;
-            let whole = Rect {
-                x: 0,
-                y: 0,
-                width: i32::try_from(width).unwrap_or(1280),
-                height: i32::try_from(height).unwrap_or(800),
-            };
             screen.device_scale_factor = 1.0;
             screen.depth = 24;
             screen.depth_per_component = 8;
-            screen.rect.clone_from(&whole);
-            screen.available_rect = whole;
+            screen.rect = self.page.whole();
+            screen.available_rect = self.page.whole();
             1
-        }
-        fn on_paint(
-            &self,
-            _browser: Option<&mut Browser>,
-            _type_: PaintElementType,
-            _dirty_rects: Option<&[Rect]>,
-            _buffer: *const u8,
-            _width: ::std::os::raw::c_int,
-            _height: ::std::os::raw::c_int,
-        ) {
         }
     }
 }
@@ -620,39 +614,22 @@ wrap_life_span_handler! {
             let Some(tab) = tabs::reserve_popup(owner, &url) else {
                 return 1;
             };
-            let popup = Arc::new(Page {
-                owner: Owner {
-                    agent: owner.agent.clone(),
-                    tab: tab.clone(),
-                    label: format!("{}{tab}", tabs::LABEL),
-                },
-                app: self.page.app.clone(),
-                size: self.page.size,
-                going: Mutex::new(None),
-                built: Mutex::new(None),
-                host: Mutex::new(None),
-                observing: Mutex::new(None),
-                url: Mutex::new(url),
-                waiting: Mutex::new(HashMap::new()),
-                lost: AtomicBool::new(false),
-                hearing: Mutex::new(Vec::new()),
-                dialog: Mutex::new(None),
-            });
+            let owner = Owner {
+                agent: owner.agent.clone(),
+                label: format!("{}{tab}", tabs::LABEL),
+                tab,
+            };
+            let popup = Page::new(&self.page.app, owner, self.page.size, url);
             *window_info = windowless();
             *settings = browser_settings();
-            *client = Some(Agent::new(popup));
+            *client = Some(Agent::new(Arc::new(popup)));
             0
         }
         fn on_after_created(&self, browser: Option<&mut Browser>) {
             if let Some(browser) = browser {
                 made(&self.page, browser);
-                if let Some(tab) = tabs::find(&self.page.owner.agent, &self.page.owner.tab) {
-                    tabs::said(&self.page.app, &tab);
-                }
+                self.page.tell_its_tab();
             }
-        }
-        fn do_close(&self, _browser: Option<&mut Browser>) -> ::std::os::raw::c_int {
-            0
         }
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
             closed(&self.page);
@@ -981,9 +958,7 @@ wrap_display_handler! {
         fn on_title_change(&self, _browser: Option<&mut Browser>, title: Option<&CefString>) {
             let title = text(title);
             tabs::set(&self.page.owner.tab, |one| one.title = title);
-            if let Some(tab) = tabs::find(&self.page.owner.agent, &self.page.owner.tab) {
-                tabs::said(&self.page.app, &tab);
-            }
+            self.page.tell_its_tab();
         }
         fn on_console_message(
             &self,
@@ -1013,9 +988,7 @@ wrap_load_handler! {
             tabs::set(&self.page.owner.tab, |one| one.loading = loading);
             if !loading {
                 self.page.lost.store(false, Ordering::SeqCst);
-                if let Some(tab) = tabs::find(&self.page.owner.agent, &self.page.owner.tab) {
-                    tabs::said(&self.page.app, &tab);
-                }
+                self.page.tell_its_tab();
             }
         }
         fn on_load_error(

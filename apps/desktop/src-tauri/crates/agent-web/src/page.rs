@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 use crate::cdp::{self, Heard, Whence};
-use crate::engines::{self, Gate, Page, Tree, SETTLED, UNREAD};
+use crate::engines::{self, failed, Gate, Page, Tree, SETTLED, UNREAD};
 use crate::scripts::{self, paint_over, png_size, CARET_ALL, CARET_END};
 use crate::snapshot::{self, Part};
 use orden_agents::grants::Grant;
@@ -498,19 +498,28 @@ impl Page<'_> {
     fn heard(&self) -> Arc<Mutex<Heard>> {
         cdp::heard(&self.label)
     }
-    fn call(&self, method: &str, params: &Value) -> Result<Value, Answer> {
-        cdp::call_until(self.view, None, method, params, || {
+    fn ask(&self, session: Option<&str>, method: &str, params: &Value) -> Result<Value, String> {
+        cdp::call_until(self.view, session, method, params, || {
             crate::quiet::dialog_of(&self.label).is_some()
         })
         .map(Option::unwrap_or_default)
-        .map_err(|why| Answer::error(Code::Failed, why))
+    }
+    fn call(&self, method: &str, params: &Value) -> Result<Value, Answer> {
+        self.ask(None, method, params).map_err(failed)
     }
     fn call_on(&self, element: &Element, method: &str, params: &Value) -> Result<Value, Answer> {
-        cdp::call_until(self.view, element.session.as_deref(), method, params, || {
-            crate::quiet::dialog_of(&self.label).is_some()
-        })
-        .map(Option::unwrap_or_default)
-        .map_err(|why| stale(&why))
+        self.ask(element.session.as_deref(), method, params).map_err(|why| stale(&why))
+    }
+    fn call_through(
+        &self,
+        holder: Option<&Element>,
+        method: &str,
+        params: &Value,
+    ) -> Result<Value, Answer> {
+        match holder {
+            Some(holder) => self.call_on(holder, method, params),
+            None => self.call(method, params),
+        }
     }
     fn asked_in(&self, session: Option<&str>, method: &str, params: &Value) -> Option<Value> {
         cdp::call_in(self.view, session, method, params, cdp::PATIENCE).ok()
@@ -552,11 +561,7 @@ impl Page<'_> {
                 FRAME_PATIENCE,
             )
             .ok()
-            .and_then(|said| {
-                said.pointer("/object/objectId")
-                    .and_then(Value::as_str)
-                    .map(str::to_string)
-            })
+            .and_then(|said| text_in(&said, "/object/objectId"))
         };
         let started = Instant::now();
         for fresh in [false, true] {
@@ -583,12 +588,9 @@ impl Page<'_> {
         if let Some(known) = self.frame_lists.held().get(&key) {
             return known.clone();
         }
-        let tree =
-            cdp::call_in(self.view, session, "Page.getFrameTree", &json!({}), patience_in(session));
-        let mut frames = Vec::new();
-        if let Ok(tree) = tree {
-            frames_under(tree.get("frameTree").unwrap_or(&Value::Null), &mut frames);
-        }
+        let tree = cdp::call_in(self.view, session, FRAMES, &json!({}), patience_in(session));
+        let frames = tree.as_ref().map(frames_in).unwrap_or_default();
+        let frames: Vec<String> = frames.into_iter().map(|(id, _)| id).collect();
         self.frame_lists.held().insert(key, frames.clone());
         frames
     }
@@ -605,23 +607,16 @@ impl Page<'_> {
             "DOM.resolveNode",
             &json!({ "backendNodeId": element.backend, "objectGroup": WORLD }),
         )?;
-        resolved
-            .pointer("/object/objectId")
-            .and_then(Value::as_str)
-            .map(str::to_string)
-            .ok_or_else(|| stale("the element has no object"))
+        text_in(&resolved, "/object/objectId").ok_or_else(|| stale("the element has no object"))
     }
     fn world_in(&self, session: Option<&str>) -> Result<i64, Answer> {
-        let frame = match session {
-            None => self.main_frame()?,
-            Some(_) => {
-                cdp::call_in(self.view, session, "Page.getFrameTree", &json!({}), FRAME_PATIENCE)
-                    .map_err(|why| stale(&why))?
-                    .pointer("/frameTree/frame/id")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| Answer::error(Code::Failed, "the frame has no world for Orden"))?
-                    .to_string()
-            }
+        let frame = if session.is_none() {
+            self.main_frame()?
+        } else {
+            let tree = cdp::call_in(self.view, session, FRAMES, &json!({}), FRAME_PATIENCE)
+                .map_err(|why| stale(&why))?;
+            text_in(&tree, "/frameTree/frame/id")
+                .ok_or_else(|| failed("the frame has no world for Orden"))?
         };
         self.world_of_frame(session, &frame)
     }
@@ -641,7 +636,7 @@ impl Page<'_> {
         let world = made
             .get("executionContextId")
             .and_then(Value::as_i64)
-            .ok_or_else(|| Answer::error(Code::Failed, "the page has no world for Orden"))?;
+            .ok_or_else(|| failed("the page has no world for Orden"))?;
         self.worlds.held().insert(key, world);
         Ok(world)
     }
@@ -655,7 +650,7 @@ impl Page<'_> {
         function: &str,
         arguments: &[Value],
     ) -> Result<Value, Answer> {
-        self.run_with(element, &self.object(element)?, function, arguments)
+        self.run_with(element, &self.object(element)?, function, &by_value(arguments))
     }
     fn run_in_page(
         &self,
@@ -663,7 +658,7 @@ impl Page<'_> {
         function: &str,
         arguments: &[Value],
     ) -> Result<Value, Answer> {
-        self.run_with(element, &self.page_object(element)?, function, arguments)
+        self.run_with(element, &self.page_object(element)?, function, &by_value(arguments))
     }
     fn run_with(
         &self,
@@ -672,20 +667,7 @@ impl Page<'_> {
         function: &str,
         arguments: &[Value],
     ) -> Result<Value, Answer> {
-        let arguments: Vec<Value> = arguments.iter().map(|one| json!({ "value": one })).collect();
-        let answered = self.call_on(
-            element,
-            "Runtime.callFunctionOn",
-            &json!({
-                "objectId": object,
-                "functionDeclaration": function,
-                "arguments": arguments,
-                "returnByValue": true,
-                "awaitPromise": true,
-            }),
-        )?;
-        thrown(&answered)?;
-        Ok(answered.pointer("/result/value").cloned().unwrap_or_default())
+        returned(&self.call_on(element, CALL, &calling(object, function, arguments))?)
     }
     pub(crate) fn facts(&self, element: &Element) -> Result<Facts, Answer> {
         let said = self.run_on(element, &FACTS, &[])?;
@@ -709,18 +691,8 @@ impl Page<'_> {
         let Some(listening) = self.listening(element) else {
             return Ok(named(facts));
         };
-        let answered = self.call_on(
-            element,
-            "Runtime.callFunctionOn",
-            &json!({
-                "objectId": self.object(element)?,
-                "functionDeclaration": FACTS.as_str(),
-                "arguments": [{ "objectId": listening }],
-                "returnByValue": true,
-            }),
-        )?;
-        thrown(&answered)?;
-        let said = answered.pointer("/result/value").cloned().unwrap_or_default();
+        let object = self.object(element)?;
+        let said = self.run_with(element, &object, &FACTS, &[json!({ "objectId": listening })])?;
         Ok(named(self.facts_from(element, &said)))
     }
     fn link_listens(&self, element: &Element) -> bool {
@@ -730,43 +702,23 @@ impl Page<'_> {
         self.through(element, &self.object(element).ok()?, &PRESSED)
     }
     fn through(&self, element: &Element, object: &str, function: &str) -> Option<String> {
-        let found = self
-            .call_on(
-                element,
-                "Runtime.callFunctionOn",
-                &json!({ "objectId": object, "functionDeclaration": function }),
-            )
-            .ok()?;
-        found.pointer("/result/objectId")?.as_str().map(str::to_string)
+        let asked = json!({ "objectId": object, "functionDeclaration": function });
+        text_in(&self.call_on(element, CALL, &asked).ok()?, "/result/objectId")
     }
     fn hears(&self, element: &Element, object: &str) -> bool {
-        let page_side = (|| {
-            let node =
-                self.call_on(element, "DOM.describeNode", &json!({ "objectId": object })).ok()?;
-            let backend = node.pointer("/node/backendNodeId")?.as_u64()?;
-            let handle = self
-                .call_on(
-                    element,
-                    "DOM.resolveNode",
-                    &json!({ "backendNodeId": backend, "objectGroup": WORLD }),
-                )
-                .ok()?;
-            handle.pointer("/object/objectId")?.as_str().map(str::to_string)
-        })();
-        page_side.is_some_and(|handle| {
-            self.call_on(element, "DOMDebugger.getEventListeners", &json!({ "objectId": handle }))
-                .is_ok_and(|said| hears_a_press(&said))
-        })
+        self.call_on(element, DESCRIBE, &json!({ "objectId": object }))
+            .ok()
+            .and_then(|said| id_in(&said, "/node/backendNodeId"))
+            .and_then(|backend| self.page_object(&Element { backend, ..element.clone() }).ok())
+            .and_then(|handle| {
+                let asked = json!({ "objectId": handle });
+                self.call_on(element, "DOMDebugger.getEventListeners", &asked).ok()
+            })
+            .is_some_and(|said| hears_a_press(&said))
     }
     fn engine_control_round(&self, element: &Element) -> Option<String> {
-        let tree = self
-            .call_on(
-                element,
-                "Accessibility.getPartialAXTree",
-                &json!({ "objectId": self.object(element).ok()?, "fetchRelatives": true }),
-            )
-            .ok()?;
-        control_in_tree(tree.get("nodes")?.as_array()?)
+        let tree = self.engine_tree(element, &self.object(element).ok()?, true)?;
+        control_in_tree(list_in(&tree, "/nodes"))
     }
     fn listening(&self, element: &Element) -> Option<String> {
         let mut object = self.object(element).ok()?;
@@ -794,32 +746,19 @@ impl Page<'_> {
         facts
     }
     fn engine_name(&self, element: &Element) -> Option<String> {
-        let control = self.control_of(element)?;
-        let tree = self
-            .call_on(
-                element,
-                "Accessibility.getPartialAXTree",
-                &json!({ "objectId": control, "fetchRelatives": false }),
-            )
-            .ok()?;
-        tree.pointer("/nodes/0/name/value")?.as_str().map(str::to_string)
+        let tree = self.engine_tree(element, &self.control_of(element)?, false)?;
+        text_in(&tree, "/nodes/0/name/value")
+    }
+    fn engine_tree(&self, element: &Element, object: &str, relatives: bool) -> Option<Value> {
+        let asked = json!({ "objectId": object, "fetchRelatives": relatives });
+        self.call_on(element, "Accessibility.getPartialAXTree", &asked).ok()
     }
     fn may_read_frame(&self, at: &[String]) -> bool {
         engines::frame_readable(self.limits.as_ref(), at)
     }
     fn closed_fields(&self, element: &Element) -> Option<Vec<Field>> {
         let session = element.session.as_deref();
-        let call = |method: &str, params: &Value| self.asked_in(session, method, params);
-        let object = self.object(element).ok()?;
-        let scope = call(
-            "Runtime.callFunctionOn",
-            &json!({ "objectId": object, "functionDeclaration": FIELDS_SCOPE.as_str() }),
-        )?;
-        let scope = call(
-            "DOM.describeNode",
-            &json!({ "objectId": scope.pointer("/result/objectId")?.as_str()? }),
-        )?;
-        let scope = scope.pointer("/node/backendNodeId")?.as_u64()?;
+        let scope = self.led_to(session, &self.object(element).ok()?, &FIELDS_SCOPE)?;
         let backends = fields_in_capture(&self.capture(session)?, Some(scope));
         if backends.len() > 200 {
             return None;
@@ -828,15 +767,8 @@ impl Page<'_> {
             .into_iter()
             .map(|backend| {
                 let field = self.handle_in_world(session, backend, WORLD)?;
-                let said = call(
-                    "Runtime.callFunctionOn",
-                    &json!({
-                        "objectId": field,
-                        "functionDeclaration": DESCRIBED_ONLY.as_str(),
-                        "returnByValue": true,
-                    }),
-                )?;
-                serde_json::from_value(said.pointer("/result/value")?.clone()).ok()
+                let said = self.asked_in(session, CALL, &calling(&field, &DESCRIBED_ONLY, &[]))?;
+                serde_json::from_value(value_in(&said)?).ok()
             })
             .collect()
     }
@@ -851,7 +783,7 @@ impl Page<'_> {
         .ok()
     }
     pub(crate) fn active_facts(&self) -> Result<Option<Facts>, Answer> {
-        let Some((facts, object)) = self.active_in(None, None)? else {
+        let Some((facts, object)) = self.active_in(None, self.world_in(None)?)? else {
             return Ok(None);
         };
         if matches!(facts.tag.as_str(), "body" | "html") {
@@ -861,63 +793,39 @@ impl Page<'_> {
             return Ok(Some(facts));
         };
         let session = self.frame_session(&frame);
-        let inner = match &session {
-            Some(session) => self.active_in(Some(session), None)?,
-            None => match self.frame_world(&frame) {
-                Some(world) => self.active_in(None, Some(world))?,
-                None => None,
-            },
+        let session = session.as_deref();
+        let inner = match self.world_of_frame(session, &frame) {
+            Ok(world) => self.active_in(session, world)?,
+            Err(_) => None,
         };
         match inner {
-            Some((facts, object)) if self.frame_held(session.as_deref(), &object).is_none() => {
+            Some((facts, object)) if self.frame_held(session, &object).is_none() => {
                 Ok(Some(facts))
             }
-            _ => Err(Answer::error(
-                Code::Failed,
-                "the keyboard is in a frame Orden cannot read: take a snapshot, and press or type there by ref",
-            )),
+            _ => Err(failed("the keyboard is in a frame Orden cannot read: take a snapshot, and press or type there by ref")),
         }
     }
     fn frame_held(&self, session: Option<&str>, object: &str) -> Option<String> {
-        cdp::call_in(
-            self.view,
-            session,
-            "DOM.describeNode",
-            &json!({ "objectId": object }),
-            cdp::PATIENCE,
-        )
-        .ok()
-        .and_then(|said| said.get("node").and_then(frame_of_holder))
-    }
-    fn frame_world(&self, frame: &str) -> Option<u64> {
-        self.call("Page.createIsolatedWorld", &json!({ "frameId": frame, "worldName": WORLD }))
-            .ok()?
-            .get("executionContextId")?
-            .as_u64()
+        let said = self.asked_in(session, DESCRIBE, &json!({ "objectId": object }))?;
+        frame_of_holder(said.get("node")?)
     }
     fn active_in_a_frame(&self) -> Option<Facts> {
         let frames = self.heard().held().frames();
         let mut held = None;
         for (_, frame) in frames {
-            let Ok(Some((facts, _))) = self.active_in(Some(&frame.session), None) else {
+            let session = Some(frame.session.as_str());
+            let Ok(world) = self.world_in(session) else {
+                continue;
+            };
+            let Ok(Some((facts, _))) = self.active_in(session, world) else {
                 continue;
             };
             if !facts.pressable() && !facts.editable {
                 continue;
             }
-            let Ok(world) = self.world_in(Some(&frame.session)) else {
-                continue;
-            };
-            let focused = cdp::call_in(
-                self.view,
-                Some(&frame.session),
-                "Runtime.evaluate",
-                &json!({ "expression": "document.hasFocus()", "returnByValue": true, "contextId": world }),
-                cdp::PATIENCE,
-            )
-            .ok()
-            .and_then(|said| said.pointer("/result/value").and_then(Value::as_bool));
-            if focused == Some(true) {
+            let focused =
+                self.asked_in(session, EVALUATE, &evaluating("document.hasFocus()", world));
+            if focused.and_then(|said| value_in(&said)) == Some(json!(true)) {
                 return Some(facts);
             }
             held.get_or_insert(facts);
@@ -927,29 +835,18 @@ impl Page<'_> {
     fn active_in(
         &self,
         session: Option<&str>,
-        world: Option<u64>,
+        world: i64,
     ) -> Result<Option<(Facts, String)>, Answer> {
-        let call = |method: &str, params: &Value| -> Result<Value, Answer> {
+        let call = |method: &str, params: &Value| {
             cdp::call_in(self.view, session, method, params, cdp::PATIENCE)
                 .map_err(|why| stale(&why))
         };
-        let world = match world {
-            Some(world) => i64::try_from(world).unwrap_or_default(),
-            None => self.world_in(session)?,
-        };
-        let asked = json!({ "expression": ACTIVE, "returnByValue": false, "contextId": world });
-        let found = call("Runtime.evaluate", &asked)?;
-        let Some(object) = found.pointer("/result/objectId").and_then(Value::as_str) else {
+        let found = call(EVALUATE, &json!({ "expression": ACTIVE, "contextId": world }))?;
+        let Some(object) = text_in(&found, "/result/objectId") else {
             return Ok(None);
         };
-        let said = call(
-            "Runtime.callFunctionOn",
-            &json!({ "objectId": object, "functionDeclaration": FACTS.as_str(), "returnByValue": true }),
-        )?;
-        Ok(said
-            .pointer("/result/value")
-            .cloned()
-            .map(|value| (facts_read(&value), object.to_string())))
+        let said = call(CALL, &calling(&object, &FACTS, &[]))?;
+        Ok(value_in(&said).map(|value| (facts_read(&value), object)))
     }
     fn frame_session(&self, frame: &str) -> Option<String> {
         self.heard()
@@ -960,76 +857,38 @@ impl Page<'_> {
             .map(|(_, one)| one.session)
     }
     pub fn isolated(&self, expression: &str) -> Result<Value, Answer> {
-        let run = |context: i64| {
-            self.call(
-                "Runtime.evaluate",
-                &json!({
-                    "expression": expression,
-                    "contextId": context,
-                    "returnByValue": true,
-                    "awaitPromise": true,
-                }),
-            )
-        };
-        let answered = run(self.world()?).or_else(|_| {
+        let run = |world: i64| self.call(EVALUATE, &evaluating(expression, world));
+        returned(&run(self.world_in(None)?).or_else(|_| {
             self.forget_worlds(None);
-            run(self.world()?)
-        })?;
-        thrown(&answered)?;
-        Ok(answered.pointer("/result/value").cloned().unwrap_or_default())
-    }
-    fn world(&self) -> Result<i64, Answer> {
-        self.world_in(None)
+            run(self.world_in(None)?)
+        })?)
     }
     fn main_frame(&self) -> Result<String, Answer> {
         if let Some(frame) = self.heard().held().main_frame.clone() {
             return Ok(frame);
         }
-        let tree = self.call("Page.getFrameTree", &json!({}))?;
-        let frame = tree
-            .pointer("/frameTree/frame/id")
-            .and_then(Value::as_str)
-            .map(str::to_string)
-            .ok_or_else(|| Answer::error(Code::Failed, "the page has no frame"))?;
+        let tree = self.call(FRAMES, &json!({}))?;
+        let frame =
+            text_in(&tree, "/frameTree/frame/id").ok_or_else(|| failed("the page has no frame"))?;
         self.heard().held().main_frame = Some(frame.clone());
         Ok(frame)
     }
     pub(crate) fn settle(&self, navigations_before: u64) {
-        let started = Instant::now();
-        let navigated = loop {
-            let navigations = self.heard().held().navigations;
-            if navigations > navigations_before {
-                break true;
-            }
-            if started.elapsed() >= NAVIGATION_STARTS || self.interrupted() {
-                break false;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        };
-        if navigated {
-            let loads = self.heard().held().loads;
-            let waiting = Instant::now();
-            while waiting.elapsed() < SETTLES && !self.interrupted() {
-                if self.heard().held().loads > loads {
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(20));
-            }
+        let navigated = self.came(NAVIGATION_STARTS, |heard| {
+            (heard.navigations > navigations_before).then_some(heard.loads)
+        });
+        if let Some(loads) = navigated {
+            self.loaded_after(loads, SETTLES);
         }
         if self.interrupted() {
             return;
         }
-        let Ok(context) = self.world() else {
+        let Ok(world) = self.world_in(None) else {
             return;
         };
-        let expression = format!("({SETTLED})({}, {})", STILL.as_millis(), SETTLES.as_millis());
-        let _ = cdp::call_in(
-            self.view,
-            None,
-            "Runtime.evaluate",
-            &json!({ "expression": expression, "contextId": context, "awaitPromise": true, "returnByValue": true }),
-            SETTLES + Duration::from_millis(500),
-        );
+        let settled = format!("({SETTLED})({}, {})", STILL.as_millis(), SETTLES.as_millis());
+        let patience = SETTLES + Duration::from_millis(500);
+        let _ = cdp::call_in(self.view, None, EVALUATE, &evaluating(&settled, world), patience);
     }
     fn interrupted(&self) -> bool {
         orden_agents::stop::cancelled(self.since) || crate::quiet::dialog_of(&self.label).is_some()
@@ -1041,48 +900,39 @@ impl Page<'_> {
         Ok(self.points(element)?[0])
     }
     fn points(&self, element: &Element) -> Result<Vec<(f64, f64)>, Answer> {
-        let _ = self.call_on(
-            element,
-            "DOM.scrollIntoViewIfNeeded",
-            &json!({ "backendNodeId": element.backend }),
-        );
-        let quads = self.call_on(
-            element,
-            "DOM.getContentQuads",
-            &json!({ "backendNodeId": element.backend }),
-        )?;
-        let quad = quads
-            .get("quads")
-            .and_then(Value::as_array)
-            .and_then(|all| {
-                all.iter().find_map(|quad| {
-                    let at: Vec<f64> = quad.as_array()?.iter().filter_map(Value::as_f64).collect();
-                    (at.len() == 8 && area(&at) > 1.0).then_some(at)
-                })
-            })
-            .ok_or_else(|| {
-                Answer::error(
-                    Code::Failed,
-                    "the element is not visible: nothing of it is on the page",
-                )
-            })?;
+        let _ = self.shown(element);
+        let quads = self.quads(element)?;
+        let quad = list_in(&quads, "/quads")
+            .iter()
+            .filter_map(Value::as_array)
+            .map(|quad| numbers(quad))
+            .find(|quad| quad.len() == 8 && area(quad) > 1.0)
+            .ok_or_else(|| failed(UNSEEN))?;
         let map = self.frame_map(element)?;
         Ok(pressable(&quad).into_iter().map(|point| map.to_page(point)).collect())
     }
+    fn quads(&self, element: &Element) -> Result<Value, Answer> {
+        self.call_on(element, "DOM.getContentQuads", &json!({ "backendNodeId": element.backend }))
+    }
+    fn shown(&self, element: &Element) -> Result<(), Answer> {
+        self.call_on(
+            element,
+            "DOM.scrollIntoViewIfNeeded",
+            &json!({ "backendNodeId": element.backend }),
+        )
+        .map(|_| ())
+    }
     fn landing(&self, element: &Element) -> Result<(f64, f64), Answer> {
-        let points = self.points(element)?;
         let mut first = None;
-        for point in &points {
-            match self.lands_on(element, *point) {
-                Ok(()) => return Ok(*point),
+        for point in self.points(element)? {
+            match self.lands_on(element, point) {
+                Ok(()) => return Ok(point),
                 Err(covered) => {
                     first.get_or_insert(covered);
                 }
             }
         }
-        Err(first.unwrap_or_else(|| {
-            Answer::error(Code::Failed, "the element is not visible: nothing of it is on the page")
-        }))
+        Err(first.unwrap_or_else(|| failed(UNSEEN)))
     }
     pub fn aim(&self, element: &Element) -> Result<Aim, Answer> {
         let point = self.landing(element)?;
@@ -1090,68 +940,65 @@ impl Page<'_> {
         Ok(Aim { point, on })
     }
     fn struck(&self, element: &Element, point: (f64, f64)) -> Result<Element, Answer> {
-        if self.node_at(point).is_some() {
-            self.element_at(point)
-        } else {
-            Ok(element.clone())
+        match self.node_at(point) {
+            Some(backend) => self.element_of(backend, point),
+            None => Ok(element.clone()),
         }
     }
     pub(crate) fn at_first_point(&self, element: &Element) -> Result<Element, Answer> {
         let point = self.point(element)?;
         self.struck(element, point)
     }
-    fn scrolled(&self) -> (f64, f64) {
-        let Ok(metrics) = self.call("Page.getLayoutMetrics", &json!({})) else {
-            return (0.0, 0.0);
-        };
-        let get = |path: &str| number(&metrics, path);
-        (get("/cssLayoutViewport/pageX"), get("/cssLayoutViewport/pageY"))
+    fn node_at(&self, point: (f64, f64)) -> Option<u64> {
+        self.hit(None, point)
     }
-    fn node_at(&self, (x, y): (f64, f64)) -> Option<u64> {
-        let (left, top) = self.scrolled();
-        let hit = self
-            .call(
-                "DOM.getNodeForLocation",
-                &json!({ "x": whole(x + left), "y": whole(y + top), "includeUserAgentShadowDOM": false, "ignorePointerEventsNone": false }),
-            )
-            .ok()?;
-        let backend = hit.get("backendNodeId").and_then(Value::as_u64)?;
-        Some(self.originating(None, backend))
+    fn hit(&self, session: Option<&str>, (x, y): (f64, f64)) -> Option<u64> {
+        let metrics = self.ask(session, METRICS, &json!({})).ok()?;
+        let (left, top) = (
+            number(&metrics, "/cssLayoutViewport/pageX"),
+            number(&metrics, "/cssLayoutViewport/pageY"),
+        );
+        let asked = json!({
+            "x": whole(x + left),
+            "y": whole(y + top),
+            "includeUserAgentShadowDOM": false,
+            "ignorePointerEventsNone": false,
+        });
+        let hit = self.ask(session, "DOM.getNodeForLocation", &asked).ok()?;
+        Some(self.originating(session, id_in(&hit, "/backendNodeId")?))
     }
     fn originating(&self, session: Option<&str>, backend: u64) -> u64 {
-        let call = |method: &str, params: &Value| self.asked_in(session, method, params);
-        let hangs =
-            call("DOM.describeNode", &json!({ "backendNodeId": backend })).is_some_and(|said| {
+        let hangs = self
+            .asked_in(session, DESCRIBE, &json!({ "backendNodeId": backend }))
+            .is_some_and(|said| {
                 said.pointer("/node/pseudoType").is_some()
-                    || said.pointer("/node/nodeName").and_then(Value::as_str)
-                        == Some("#document-fragment")
+                    || text_in(&said, "/node/nodeName").as_deref() == Some("#document-fragment")
             });
         if !hangs {
             return backend;
         }
-        let holder = || {
-            let handle = self.handle_in_world(session, backend, WORLD)?;
-            let on = call(
-                "Runtime.callFunctionOn",
-                &json!({
-                    "objectId": handle,
-                    "functionDeclaration": "function () { return this.element || this.host || null }",
-                }),
-            )?;
-            let said = call(
-                "DOM.describeNode",
-                &json!({ "objectId": on.pointer("/result/objectId")?.as_str()? }),
-            )?;
-            said.pointer("/node/backendNodeId")?.as_u64()
-        };
-        holder().unwrap_or(backend)
+        let holder = "function () { return this.element || this.host || null }";
+        self.handle_in_world(session, backend, WORLD)
+            .and_then(|handle| self.led_to(session, &handle, holder))
+            .unwrap_or(backend)
+    }
+    fn led_to(&self, session: Option<&str>, object: &str, function: &str) -> Option<u64> {
+        let asked = json!({ "objectId": object, "functionDeclaration": function });
+        let said = self.asked_in(session, CALL, &asked)?;
+        self.backend_of(session, &text_in(&said, "/result/objectId")?)
+    }
+    fn backend_of(&self, session: Option<&str>, object: &str) -> Option<u64> {
+        let said = self.asked_in(session, DESCRIBE, &json!({ "objectId": object }))?;
+        id_in(&said, "/node/backendNodeId")
     }
     pub(crate) fn element_at(&self, point: (f64, f64)) -> Result<Element, Answer> {
-        let backend = self
-            .node_at(point)
-            .ok_or_else(|| Answer::error(Code::Failed, "nothing of the page is at that point"))?;
+        let backend =
+            self.node_at(point).ok_or_else(|| failed("nothing of the page is at that point"))?;
+        self.element_of(backend, point)
+    }
+    fn element_of(&self, backend: u64, point: (f64, f64)) -> Result<Element, Answer> {
         let element = Element { session: None, frame: None, backend };
-        let described = self.call("DOM.describeNode", &json!({ "backendNodeId": backend }))?;
+        let described = self.call(DESCRIBE, &json!({ "backendNodeId": backend }))?;
         let node = described.get("node").cloned().unwrap_or_default();
         let Some(frame) = frame_of_holder(&node) else {
             return Ok(element);
@@ -1160,32 +1007,15 @@ impl Page<'_> {
             return Ok(element);
         }
         self.element_in_frame(&frame, point).ok_or_else(|| {
-            Answer::error(
-                Code::Failed,
-                "that point is in a frame Orden cannot read: take a snapshot and press by ref",
-            )
+            failed("that point is in a frame Orden cannot read: take a snapshot and press by ref")
         })
     }
     fn element_in_frame(&self, frame: &str, (x, y): (f64, f64)) -> Option<Element> {
         let session = self.frame_session(frame)?;
         let inner =
             Element { session: Some(session.clone()), frame: Some(frame.to_string()), backend: 0 };
-        let (x, y) = self.frame_map(&inner).ok()?.to_frame((x, y))?;
-        let call = |method: &str, params: &Value| self.asked_in(Some(&session), method, params);
-        let metrics = call("Page.getLayoutMetrics", &json!({}))?;
-        let scrolled = |path: &str| number(&metrics, path);
-        let hit = call(
-            "DOM.getNodeForLocation",
-            &json!({
-                "x": whole(x + scrolled("/cssLayoutViewport/pageX")),
-                "y": whole(y + scrolled("/cssLayoutViewport/pageY")),
-                "includeUserAgentShadowDOM": false,
-                "ignorePointerEventsNone": false,
-            }),
-        )?;
-        let backend = hit.get("backendNodeId").and_then(Value::as_u64)?;
-        let backend = self.originating(Some(&session), backend);
-        let held = call("DOM.describeNode", &json!({ "backendNodeId": backend }))?;
+        let backend = self.hit(Some(&session), self.frame_map(&inner).ok()?.to_frame((x, y))?)?;
+        let held = self.asked_in(Some(&session), DESCRIBE, &json!({ "backendNodeId": backend }))?;
         held.get("node").and_then(frame_of_holder).is_none().then_some(Element { backend, ..inner })
     }
     fn frame_map(&self, element: &Element) -> Result<FrameMap, Answer> {
@@ -1193,41 +1023,29 @@ impl Page<'_> {
             return Ok(FrameMap::same());
         };
         let holder = self.frame_holding(frame)?;
-        let ask = |method: &str, params: &Value| match &holder {
-            Some(holder) => self.call_on(holder, method, params),
-            None => self.call(method, params),
-        };
-        let owner = ask("DOM.getFrameOwner", &json!({ "frameId": frame }))?;
-        let Some(backend) = owner.get("backendNodeId").and_then(Value::as_u64) else {
+        let Some(backend) = self.frame_owner(holder.as_ref(), frame)? else {
             return if holder.is_some() {
                 Err(stale("the frame has no owner"))
             } else {
                 Ok(FrameMap::same())
             };
         };
-        let boxes = ask("DOM.getBoxModel", &json!({ "backendNodeId": backend }))?;
-        let quad: Vec<f64> = boxes
-            .pointer("/model/content")
-            .and_then(Value::as_array)
-            .map(|all| all.iter().filter_map(Value::as_f64).collect())
-            .unwrap_or_default();
-        let session = element.session.as_deref();
-        let said = self.call_on(
-            element,
-            "Runtime.evaluate",
-            &json!({ "expression": "[innerWidth, innerHeight]", "returnByValue": true, "contextId": self.world_of_frame(session, frame)? }),
+        let boxes = self.call_through(
+            holder.as_ref(),
+            "DOM.getBoxModel",
+            &json!({ "backendNodeId": backend }),
         )?;
-        let size = |at: &str| number(&said, at);
-        let (width, height) = (size("/result/value/0"), size("/result/value/1"));
+        let quad = numbers(list_in(&boxes, "/model/content"));
+        let world = self.world_of_frame(element.session.as_deref(), frame)?;
+        let said =
+            self.call_on(element, EVALUATE, &evaluating("[innerWidth, innerHeight]", world))?;
+        let (width, height) = (number(&said, "/result/value/0"), number(&said, "/result/value/1"));
         let map = FrameMap::of(&quad, width, height).ok_or_else(|| {
-            Answer::error(
-                Code::Failed,
-                if FrameMap::nothing_drawn(&quad, width, height) {
-                    "that frame is not on the page"
-                } else {
-                    "that frame is drawn in a way Orden cannot follow: press something else"
-                },
-            )
+            failed(if FrameMap::nothing_drawn(&quad, width, height) {
+                "that frame is not on the page"
+            } else {
+                "that frame is drawn in a way Orden cannot follow: press something else"
+            })
         })?;
         match &holder {
             Some(holder) => Ok(map.within(self.frame_map(holder)?)),
@@ -1284,10 +1102,7 @@ impl Page<'_> {
             .ok()
             .and_then(|value| value.as_str().map(str::to_string))
             .unwrap_or_default();
-        Err(Answer::error(
-            Code::Failed,
-            format!("e{} is covered by e{hit} (a {what}) where it would be pressed: deal with that first, or, where the element is what shows there, press there with browser_click's x and y", element.backend),
-        ))
+        Err(failed(format!("e{} is covered by e{hit} (a {what}) where it would be pressed: deal with that first, or, where the element is what shows there, press there with browser_click's x and y", element.backend)))
     }
     fn light(&self, element: &Element) {
         if element.session.is_some() {
@@ -1422,19 +1237,13 @@ impl Page<'_> {
         Ok(())
     }
     fn pointer_over(&self, element: &Element) -> Option<Element> {
+        const OVER: &str = "(() => { const all = [...document.querySelectorAll(':hover')]; const over = all.filter((one) => !all.some((label) => label.tagName === 'LABEL' && label.control === one && !label.contains(one))); return over[over.length - 1] || null })()";
         let (session, frame) = (element.session.as_deref()?, element.frame.as_deref()?);
         let world = self.world_of_frame(Some(session), frame).ok()?;
-        let call = |method: &str, params: &Value| self.asked_in(Some(session), method, params);
-        let said = call(
-            "Runtime.evaluate",
-            &json!({
-                "expression": "(() => { const all = [...document.querySelectorAll(':hover')]; const over = all.filter((one) => !all.some((label) => label.tagName === 'LABEL' && label.control === one && !label.contains(one))); return over[over.length - 1] || null })()",
-                "contextId": world,
-            }),
-        )?;
-        let object = said.pointer("/result/objectId")?.as_str()?;
-        let node = call("DOM.describeNode", &json!({ "objectId": object }))?;
-        Some(Element { backend: node.pointer("/node/backendNodeId")?.as_u64()?, ..element.clone() })
+        let asked = json!({ "expression": OVER, "contextId": world });
+        let said = self.asked_in(Some(session), EVALUATE, &asked)?;
+        let backend = self.backend_of(Some(session), &text_in(&said, "/result/objectId")?)?;
+        Some(Element { backend, ..element.clone() })
     }
     fn same_press(&self, one: &Element, other: &Element) -> bool {
         if one == other {
@@ -1446,17 +1255,8 @@ impl Page<'_> {
         self.inside(one, &one_held, &other_held)
     }
     fn inside(&self, on: &Element, object: &str, target: &str) -> bool {
-        self.call_on(
-            on,
-            "Runtime.callFunctionOn",
-            &json!({
-                "objectId": object,
-                "functionDeclaration": INSIDE.as_str(),
-                "arguments": [{ "objectId": target }],
-                "returnByValue": true,
-            }),
-        )
-        .is_ok_and(|said| said.pointer("/result/value").and_then(Value::as_bool) != Some(false))
+        self.call_on(on, CALL, &calling(object, &INSIDE, &[json!({ "objectId": target })]))
+            .is_ok_and(|said| value_in(&said) != Some(json!(false)))
     }
     pub(crate) fn hover(&self, element: &Element) -> Result<(), Answer> {
         let point = self.point(element)?;
@@ -1503,9 +1303,7 @@ impl Page<'_> {
         self.run_in_page(element, placing, &[])?;
         if text.is_empty() {
             if replace {
-                self.press_key(
-                    &keys::chord("Delete").map_err(|why| Answer::error(Code::Failed, why))?,
-                )?;
+                self.press_key(&keys::chord("Delete").map_err(failed)?)?;
             }
             return Ok(());
         }
@@ -1551,11 +1349,7 @@ impl Page<'_> {
         if let Some(error) = said.get("error").and_then(Value::as_str) {
             return Err(Answer::error(Code::BadArguments, error));
         }
-        Ok(said
-            .get("chosen")
-            .and_then(Value::as_array)
-            .map(|all| all.iter().filter_map(Value::as_str).map(str::to_string).collect())
-            .unwrap_or_default())
+        Ok(list_in(&said, "/chosen").iter().filter_map(Value::as_str).map(str::to_string).collect())
     }
     pub(crate) fn fill(
         &self,
@@ -1601,25 +1395,14 @@ impl Page<'_> {
     }
     pub(crate) fn press_in_page(&self, key: &Key) -> Result<(), Answer> {
         self.may_press(key)?;
-        let found = self.call(
-            "Runtime.evaluate",
-            &json!({ "expression": format!("{ACTIVE} || document.body"), "returnByValue": false }),
-        )?;
-        let Some(object) = found.pointer("/result/objectId").and_then(Value::as_str) else {
-            return Err(Answer::error(Code::Failed, "the page has nothing to press a key in"));
-        };
+        let found =
+            self.call(EVALUATE, &json!({ "expression": format!("{ACTIVE} || document.body") }))?;
+        let object = text_in(&found, "/result/objectId")
+            .ok_or_else(|| failed("the page has nothing to press a key in"))?;
         let before = self.navigations();
-        let said = self.call(
-            "Runtime.callFunctionOn",
-            &json!({
-                "objectId": object,
-                "functionDeclaration": IN_PAGE_KEY,
-                "arguments": [{ "value": key.name }, { "value": key.code }, { "value": key.modifiers }],
-                "returnByValue": true,
-            }),
-        )?;
-        let went = said.pointer("/result/value").and_then(Value::as_str).unwrap_or_default();
-        if went == "type" {
+        let pressed = by_value(&[json!(key.name), json!(key.code), json!(key.modifiers)]);
+        let said = self.call(CALL, &calling(&object, IN_PAGE_KEY, &pressed))?;
+        if value_in(&said).is_some_and(|went| went == "type") {
             if let Some(text) = key.text.as_deref() {
                 let text = if text == "\r" { "\n" } else { text };
                 self.call("Input.insertText", &json!({ "text": text }))?;
@@ -1636,13 +1419,13 @@ impl Page<'_> {
     }
     pub(crate) fn scroll(&self, element: Option<&Element>, dx: f64, dy: f64) -> Result<(), Answer> {
         if let Some(element) = element {
-            self.call_on(
-                element,
-                "DOM.scrollIntoViewIfNeeded",
-                &json!({ "backendNodeId": element.backend }),
-            )?;
-            return Ok(());
+            return self.shown(element);
         }
+        let by_script = || {
+            let asked =
+                format!("window.scrollBy({{ left: {dx}, top: {dy}, behavior: 'instant' }})");
+            self.isolated(&asked).map(|_| ())
+        };
         let (width, height, x, y) = self.viewport()?;
         let middle = (width / 2.0, height / 2.0);
         let under = if self.limits_sites() {
@@ -1651,10 +1434,7 @@ impl Page<'_> {
             None
         };
         if !wheels(self.limits.as_ref(), under.as_ref()) {
-            self.isolated(&format!(
-                "window.scrollBy({{ left: {dx}, top: {dy}, behavior: 'instant' }})"
-            ))?;
-            return Ok(());
+            return by_script();
         }
         self.call(
             "Input.dispatchMouseEvent",
@@ -1668,10 +1448,7 @@ impl Page<'_> {
                 return Ok(());
             }
         }
-        self.isolated(&format!(
-            "window.scrollBy({{ left: {dx}, top: {dy}, behavior: 'instant' }})"
-        ))?;
-        Ok(())
+        by_script()
     }
     pub(crate) fn drag(
         &self,
@@ -1729,23 +1506,11 @@ impl Page<'_> {
         } else {
             self.heard().held().chooser = None;
             self.click(element, "left", 1, 0, gate)?;
-            let waiting = Instant::now();
-            let chosen = loop {
-                if let Some(node) = self.heard().held().chooser.take() {
-                    break Some(node);
-                }
-                if waiting.elapsed() > Duration::from_secs(3) || self.interrupted() {
-                    break None;
-                }
-                std::thread::sleep(Duration::from_millis(25));
-            };
-            let Some(backend) = chosen else {
-                return Err(Answer::error(
-                    Code::Failed,
-                    "pressing it opened no file chooser: pass the file input's ref",
-                ));
-            };
-            Element { session: element.session.clone(), frame: element.frame.clone(), backend }
+            let chosen = self.came(Duration::from_secs(3), |heard| heard.chooser.take());
+            let backend = chosen.ok_or_else(|| {
+                failed("pressing it opened no file chooser: pass the file input's ref")
+            })?;
+            Element { backend, ..element.clone() }
         };
         self.call_on(
             &input,
@@ -1755,25 +1520,19 @@ impl Page<'_> {
         Ok(())
     }
     fn viewport(&self) -> Result<(f64, f64, f64, f64), Answer> {
-        let metrics = self.call("Page.getLayoutMetrics", &json!({}))?;
-        let get = |path: &str| number(&metrics, path);
-        Ok((
-            get("/cssVisualViewport/clientWidth"),
-            get("/cssVisualViewport/clientHeight"),
-            get("/cssVisualViewport/pageX"),
-            get("/cssVisualViewport/pageY"),
-        ))
+        let metrics = self.call(METRICS, &json!({}))?;
+        let seen = |key: &str| number(&metrics["cssVisualViewport"], key);
+        Ok((seen("/clientWidth"), seen("/clientHeight"), seen("/pageX"), seen("/pageY")))
     }
     fn ratio(&self) -> f64 {
-        self.call("Page.getLayoutMetrics", &json!({}))
-            .ok()
-            .and_then(|metrics| {
-                let device = metrics.pointer("/layoutViewport/clientWidth")?.as_f64()?;
-                let css = metrics.pointer("/cssLayoutViewport/clientWidth")?.as_f64()?;
-                (css > 0.0).then_some(device / css)
-            })
-            .filter(|ratio| *ratio > 0.0)
-            .unwrap_or(1.0)
+        let metrics = self.call(METRICS, &json!({})).unwrap_or_default();
+        let device = number(&metrics, "/layoutViewport/clientWidth");
+        let css = number(&metrics, "/cssLayoutViewport/clientWidth");
+        if device > 0.0 && css > 0.0 {
+            device / css
+        } else {
+            1.0
+        }
     }
     pub(crate) fn screenshot(
         &self,
@@ -1792,30 +1551,21 @@ impl Page<'_> {
         let (width, height, x, y) = self.viewport()?;
         let clip = match (element, full) {
             (Some(element), _) => {
-                let _ = self.call_on(
-                    element,
-                    "DOM.scrollIntoViewIfNeeded",
-                    &json!({ "backendNodeId": element.backend }),
-                );
+                let _ = self.shown(element);
                 let [left, top, right, bottom] = self.page_rect(element)?;
                 (left, top, right - left, bottom - top)
             }
             (None, true) => {
-                let metrics = self.call("Page.getLayoutMetrics", &json!({}))?;
-                let content_width = metrics
-                    .pointer("/cssContentSize/width")
-                    .and_then(Value::as_f64)
-                    .unwrap_or(width);
-                let content_height = metrics
-                    .pointer("/cssContentSize/height")
-                    .and_then(Value::as_f64)
-                    .unwrap_or(height);
-                (0.0, 0.0, content_width, content_height.min(TALLEST))
+                let metrics = self.call(METRICS, &json!({}))?;
+                let content = |side: &str, seen: f64| {
+                    metrics["cssContentSize"].get(side).and_then(Value::as_f64).unwrap_or(seen)
+                };
+                (0.0, 0.0, content("width", width), content("height", height).min(TALLEST))
             }
             (None, false) => (x, y, width, height),
         };
         if clip.2 < 1.0 || clip.3 < 1.0 {
-            return Err(Answer::error(Code::Failed, "nothing of it is on the page to photograph"));
+            return Err(failed("nothing of it is on the page to photograph"));
         }
         let wanted = scale.unwrap_or(1.0).clamp(0.1, 4.0);
         for _ in 0..2 {
@@ -1833,79 +1583,57 @@ impl Page<'_> {
                 continue;
             }
             rects.extend(later);
-            let png = shot.get("data").and_then(Value::as_str).unwrap_or_default().to_string();
+            let png = text(&shot, "data");
             let (width, height) = png_size(&png).unwrap_or_default();
             let png = painted_over(png, clip, (width, height), &rects)?;
             return Ok(Picture { png, width, height });
         }
-        Err(Answer::error(
-            Code::Failed,
-            "this page's secret fields keep changing, so there is no picture of it",
-        ))
+        Err(failed("this page's secret fields keep changing, so there is no picture of it"))
     }
     fn page_rect(&self, element: &Element) -> Result<[f64; 4], Answer> {
         let model =
             self.call_on(element, "DOM.getBoxModel", &json!({ "backendNodeId": element.backend }))?;
-        let border: Vec<f64> = model
-            .pointer("/model/border")
-            .and_then(Value::as_array)
-            .map(|all| all.iter().filter_map(Value::as_f64).collect())
-            .unwrap_or_default();
+        let border = numbers(list_in(&model, "/model/border"));
         if border.len() != 8 {
-            return Err(Answer::error(Code::Failed, "the element is not on the page"));
+            return Err(failed("the element is not on the page"));
         }
         let map = self.frame_map(element)?;
         let (_, _, x, y) = self.viewport()?;
-        let corners: Vec<(f64, f64)> =
-            border.chunks(2).map(|one| map.to_page((one[0], one[1]))).collect();
-        let xs: Vec<f64> = corners.iter().map(|one| one.0).collect();
-        let ys: Vec<f64> = corners.iter().map(|one| one.1).collect();
-        let (left, right) = (
-            xs.iter().copied().fold(f64::INFINITY, f64::min),
-            xs.iter().copied().fold(f64::NEG_INFINITY, f64::max),
-        );
-        let (top, bottom) = (
-            ys.iter().copied().fold(f64::INFINITY, f64::min),
-            ys.iter().copied().fold(f64::NEG_INFINITY, f64::max),
-        );
+        let nowhere = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+        let [left, top, right, bottom] = border
+            .chunks(2)
+            .map(|one| map.to_page((one[0], one[1])))
+            .fold(nowhere, |[left, top, right, bottom], (x, y)| {
+                [left.min(x), top.min(y), right.max(x), bottom.max(y)]
+            });
         Ok([left + x, top + y, right + x, bottom + y])
     }
     fn hidden_rects(&self) -> Result<Hidden, Answer> {
-        let secrets: Vec<Secret> =
-            self.secrets(self.every_part()?).into_iter().filter(|one| one.filled).collect();
+        let (mut secrets, _) = self.scanned(self.every_part()?);
+        secrets.retain(|one| one.filled);
         if secrets.iter().any(|one| one.backend == UNREAD) {
-            return Err(Answer::error(
-                Code::Failed,
+            return Err(failed(
                 "a part of this page's fields could not be read, so there is no picture of it",
             ));
         }
         if secrets.len() > MOST_PAINTED {
-            return Err(Answer::error(
-                Code::Failed,
+            return Err(failed(
                 "this page has too many secret fields to hide in a picture, so there is none",
             ));
         }
         let mut drawn = Vec::with_capacity(secrets.len());
-        let which = secrets.iter().map(|one| (one.prefix.clone(), one.backend)).collect();
-        for one in secrets {
-            let Ok(element) = self.element(&format!("{}e{}", one.prefix, one.backend)) else {
-                continue;
-            };
-            match self.page_rect(&element) {
-                Ok(rect) => drawn.push(rect),
-                Err(Answer::Error { message, .. }) if undrawn(&message) => {}
-                Err(refused) => return Err(refused),
+        for one in &secrets {
+            if let Ok(element) = self.element(&format!("{}e{}", one.prefix, one.backend)) {
+                drawn.extend(self.drawn_rect(&element)?);
             }
         }
+        let which = secrets.into_iter().map(|one| (one.prefix, one.backend)).collect();
         drawn.extend(self.denied_frames()?);
         Ok((which, drawn))
     }
     fn nested_followed(&self) -> Result<(), Answer> {
         cdp::follow_nested(self.view, &self.label, FRAME_PATIENCE).map_err(|why| {
-            Answer::error(
-                Code::Failed,
-                format!("a part of this page could not be reached, so there is no picture or print of it: {why}"),
-            )
+            failed(format!("a part of this page could not be reached, so there is no picture or print of it: {why}"))
         })
     }
     fn every_part(&self) -> Result<Vec<String>, Answer> {
@@ -1919,65 +1647,54 @@ impl Page<'_> {
     pub(crate) fn parts(&self) -> Result<Tree, Answer> {
         let started = Instant::now();
         let _ = self.nested_followed();
+        let nodes_of = |tree: &Value| list_in(tree, "/nodes").to_vec();
         let own = self.call("Accessibility.getFullAXTree", &json!({}))?;
         let mut parts = vec![Part { prefix: String::new(), nodes: nodes_of(&own), owner: None }];
-        let away: Vec<(usize, cdp::Frame)> = self.heard().held().frames();
-        let away_ids: HashSet<String> = away.iter().map(|(_, frame)| frame.id.clone()).collect();
+        let away = self.heard().held().frames();
         let mut whole = away.iter().all(|(_, frame)| frame.parent.is_empty());
-        let away = away.into_iter().filter(|(_, frame)| frame.parent.is_empty());
-        let tree = self.call("Page.getFrameTree", &json!({}))?;
-        let mut same = Vec::new();
-        collect_frames(tree.get("frameTree").unwrap_or(&Value::Null), true, &mut same);
-        let places = places_in(&tree);
-        for frame in same.into_iter().filter(|one| !away_ids.contains(one)) {
-            if !places.get(&frame).is_none_or(|at| self.may_read_frame(at)) {
-                continue;
-            }
+        let same = frames_in(&self.call(FRAMES, &json!({}))?)
+            .into_iter()
+            .skip(1)
+            .filter(|(id, _)| !away.iter().any(|(_, frame)| frame.id == *id))
+            .map(|(id, at)| (String::new(), id, at, None));
+        let apart = away
+            .iter()
+            .filter(|(_, frame)| frame.parent.is_empty())
+            .map(|(number, one)| (format!("f{number}"), one.id.clone(), Vec::new(), Some(one)));
+        for (prefix, frame, at, apart) in same.chain(apart) {
             if started.elapsed() > MOST_ON_FRAMES {
                 whole = false;
                 break;
             }
+            if !self.may_read_frame(&apart.map_or(at, |one| self.frame_address(one))) {
+                continue;
+            }
+            let (session, asked) = match apart {
+                Some(one) => (Some(one.session.as_str()), json!({})),
+                None => (None, json!({ "frameId": frame })),
+            };
             let Ok(nodes) = cdp::call_in(
                 self.view,
-                None,
+                session,
                 "Accessibility.getFullAXTree",
-                &json!({ "frameId": frame }),
+                &asked,
                 FRAME_PATIENCE,
             ) else {
                 whole = false;
                 continue;
             };
             let owner = self.owner_in(&parts, &frame);
-            parts.push(Part { prefix: String::new(), nodes: nodes_of(&nodes), owner });
+            parts.push(Part { prefix, nodes: nodes_of(&nodes), owner });
         }
-        for (number, frame) in away {
-            if started.elapsed() > MOST_ON_FRAMES {
-                whole = false;
-                break;
-            }
-            let at = self.frame_address(&frame);
-            if !self.may_read_frame(&at) {
-                continue;
-            }
-            let Ok(nodes) = cdp::call_in(
-                self.view,
-                Some(&frame.session),
-                "Accessibility.getFullAXTree",
-                &json!({}),
-                FRAME_PATIENCE,
-            ) else {
-                whole = false;
-                continue;
-            };
-            let owner = self.owner_in(&parts, &frame.id);
-            parts.push(Part { prefix: format!("f{number}"), nodes: nodes_of(&nodes), owner });
-        }
-        let mut secret = self.secret_fields(&parts);
+        let prefixes: HashSet<String> = parts.iter().map(|part| part.prefix.clone()).collect();
+        let (found, seen) = self.scanned(prefixes);
+        let mut secret: HashSet<(String, u64)> = found
+            .into_iter()
+            .map(|one| (one.prefix, one.backend))
+            .chain(gone_fields(&parts, &seen))
+            .collect();
         if secret.contains(&(String::new(), UNREAD)) {
-            return Err(Answer::error(
-                Code::Failed,
-                "this page's fields could not be read, so neither can it be",
-            ));
+            return Err(failed("this page's fields could not be read, so neither can it be"));
         }
         parts.retain(|part| !secret.contains(&(part.prefix.clone(), UNREAD)));
         if !whole {
@@ -1990,10 +1707,7 @@ impl Page<'_> {
             return Ok(Vec::new());
         }
         self.nested_followed()?;
-        let mut frames: Vec<(String, Vec<String>)> = Vec::new();
-        if let Ok(tree) = self.call("Page.getFrameTree", &json!({})) {
-            frames.extend(places_in(&tree));
-        }
+        let mut frames = self.call(FRAMES, &json!({})).as_ref().map(frames_in).unwrap_or_default();
         let away = self.heard().held().frames();
         for (_, frame) in away {
             frames.push((frame.id.clone(), self.frame_address(&frame)));
@@ -2001,43 +1715,38 @@ impl Page<'_> {
         let mut rects = Vec::new();
         for (id, _) in frames.iter().filter(|(_, at)| !self.may_read_frame(at)) {
             let holder = self.frame_holding(id)?;
-            let params = json!({ "frameId": id });
-            let owner = match &holder {
-                Some(holder) => self.call_on(holder, "DOM.getFrameOwner", &params),
-                None => self.call("DOM.getFrameOwner", &params),
-            }?;
-            let backend = owner
-                .get("backendNodeId")
-                .and_then(Value::as_u64)
+            let backend = self
+                .frame_owner(holder.as_ref(), id)?
                 .ok_or_else(|| stale("the frame has no owner"))?;
             let (session, frame) = holder.map_or((None, None), |one| (one.session, one.frame));
-            match self.page_rect(&Element { session, frame, backend }) {
-                Ok(rect) => rects.push(rect),
-                Err(Answer::Error { message, .. }) if undrawn(&message) => {}
-                Err(refused) => return Err(refused),
-            }
+            rects.extend(self.drawn_rect(&Element { session, frame, backend })?);
         }
         Ok(rects)
     }
+    fn drawn_rect(&self, element: &Element) -> Result<Option<[f64; 4]>, Answer> {
+        match self.page_rect(element) {
+            Err(Answer::Error { message, .. }) if undrawn(&message) => Ok(None),
+            found => found.map(Some),
+        }
+    }
     fn frame_address(&self, frame: &cdp::Frame) -> Vec<String> {
-        let world = self.world_in(Some(&frame.session)).ok();
-        world
+        const ADDRESSES: &str = "[location.href, ...Array.from(location.ancestorOrigins || [])]";
+        let session = Some(frame.session.as_str());
+        self.world_in(session)
+            .ok()
             .and_then(|world| {
-                cdp::call_in(
-                    self.view,
-                    Some(&frame.session),
-                    "Runtime.evaluate",
-                    &json!({ "expression": "[location.href, ...Array.from(location.ancestorOrigins || [])]", "returnByValue": true, "contextId": world }),
-                    FRAME_PATIENCE,
-                )
-                .ok()
+                let asked = evaluating(ADDRESSES, world);
+                cdp::call_in(self.view, session, EVALUATE, &asked, FRAME_PATIENCE).ok()
             })
-        .and_then(|said| serde_json::from_value(said.pointer("/result/value")?.clone()).ok())
-        .unwrap_or_else(|| vec![frame.url.clone()])
+            .and_then(|said| serde_json::from_value(value_in(&said)?).ok())
+            .unwrap_or_else(|| vec![frame.url.clone()])
+    }
+    fn frame_owner(&self, holder: Option<&Element>, frame: &str) -> Result<Option<u64>, Answer> {
+        let said = self.call_through(holder, "DOM.getFrameOwner", &json!({ "frameId": frame }))?;
+        Ok(id_in(&said, "/backendNodeId"))
     }
     fn owner_in(&self, parts: &[Part], frame: &str) -> Option<(usize, u64)> {
-        let owner = self.call("DOM.getFrameOwner", &json!({ "frameId": frame })).ok()?;
-        let backend = owner.get("backendNodeId")?.as_u64()?;
+        let backend = self.frame_owner(None, frame).ok()??;
         let part = parts.iter().position(|part| {
             part.prefix.is_empty()
                 && part.nodes.iter().any(|node| {
@@ -2046,24 +1755,12 @@ impl Page<'_> {
         })?;
         Some((part, backend))
     }
-    fn secret_fields(&self, parts: &[Part]) -> HashSet<(String, u64)> {
-        let prefixes: HashSet<String> = parts.iter().map(|part| part.prefix.clone()).collect();
-        let (found, seen) = self.scanned(prefixes);
-        found
-            .into_iter()
-            .map(|one| (one.prefix, one.backend))
-            .chain(gone_fields(parts, &seen))
-            .collect()
-    }
     fn session_of_part(&self, prefix: &str) -> Option<String> {
         if prefix.is_empty() {
             return None;
         }
         let number = prefix.trim_start_matches('f').parse::<usize>().ok()?;
         self.heard().held().frame(number).map(|frame| frame.session)
-    }
-    fn secrets(&self, prefixes: impl IntoIterator<Item = String>) -> Vec<Secret> {
-        self.scanned(prefixes).0
     }
     fn scanned(
         &self,
@@ -2100,22 +1797,14 @@ impl Page<'_> {
                 let said = (at < MOST_FIELDS_ASKED && started.elapsed() <= MOST_ON_FRAMES)
                     .then(|| self.handle_in_world(session.as_deref(), backend, SECRETS))
                     .flatten()
-                    .and_then(|field| {
-                        call(
-                            "Runtime.callFunctionOn",
-                            &json!({ "objectId": field, "functionDeclaration": DESCRIBED.as_str(), "returnByValue": true }),
-                        )
-                        .ok()
-                    })
-                    .and_then(|value| value.pointer("/result/value").cloned())
+                    .and_then(|field| call(CALL, &calling(&field, &DESCRIBED, &[])).ok())
+                    .and_then(|value| value_in(&value))
                     .filter(Value::is_object);
                 let Some(said) = said else {
                     found.push(Secret { prefix: prefix.clone(), backend, filled: true });
                     continue;
                 };
-                if serde_json::from_value::<Field>(said.clone())
-                    .map_or(true, |field| policy::secret(&field))
-                {
+                if secret_as_said(&said) {
                     found.push(Secret {
                         prefix: prefix.clone(),
                         backend,
@@ -2130,19 +1819,13 @@ impl Page<'_> {
     fn secret_regions(&self) -> Result<Vec<usize>, Answer> {
         let said = self.isolated(&REGIONS_SAID)?;
         let all = said.as_array().ok_or_else(|| {
-            Answer::error(
-                Code::Failed,
-                "the page's fields could not be read, so neither can its words",
-            )
+            failed("the page's fields could not be read, so neither can its words")
         })?;
         Ok(all
             .iter()
             .enumerate()
             .filter(|(_, one)| one.get("filled").and_then(Value::as_bool) == Some(true))
-            .filter(|(_, one)| {
-                serde_json::from_value::<Field>((*one).clone())
-                    .map_or(true, |field| policy::secret(&field))
-            })
+            .filter(|(_, one)| secret_as_said(one))
             .map(|(at, _)| at)
             .collect())
     }
@@ -2154,10 +1837,7 @@ impl Page<'_> {
                 return Ok(said);
             }
         }
-        Err(Answer::error(
-            Code::Failed,
-            "the page's fields keep changing, so its words cannot be read",
-        ))
+        Err(failed("the page's fields keep changing, so its words cannot be read"))
     }
     pub(crate) fn read(
         &self,
@@ -2190,7 +1870,7 @@ impl Page<'_> {
             ));
         }
         if !self.may_touch_credentials()
-            && self.secrets(self.every_part()?).iter().any(|one| one.filled)
+            && self.scanned(self.every_part()?).0.iter().any(|one| one.filled)
         {
             return Err(Answer::error(
                 Code::PasswordField,
@@ -2205,12 +1885,9 @@ impl Page<'_> {
                 ),
                 other => other,
             })?;
-        printed
-            .get("data")
-            .and_then(Value::as_str)
+        text_in(&printed, "/data")
             .filter(|data| !data.is_empty())
-            .map(str::to_string)
-            .ok_or_else(|| Answer::error(Code::Failed, "the engine printed nothing"))
+            .ok_or_else(|| failed("the engine printed nothing"))
     }
     pub(crate) fn wait(&self, until: &Until, most: Duration) -> Result<u64, Answer> {
         let started = Instant::now();
@@ -2234,19 +1911,11 @@ impl Page<'_> {
                             .is_ok_and(|said| self::text(&said, "text").contains(text.as_str()))
                 }
                 Until::Element { element } => self.element(element).is_ok_and(|element| {
-                    self.call_on(
-                        &element,
-                        "DOM.getContentQuads",
-                        &json!({ "backendNodeId": element.backend }),
-                    )
-                    .ok()
-                    .and_then(|quads| {
-                        quads.get("quads").and_then(Value::as_array).map(|all| !all.is_empty())
-                    }) == Some(true)
+                    self.quads(&element).is_ok_and(|said| !list_in(&said, "/quads").is_empty())
                 }),
                 Until::Url { url } => self.url().contains(url.as_str()),
             };
-            let spent = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+            let spent = orden_base::clock::millis(started.elapsed());
             if done {
                 return Ok(spent);
             }
@@ -2254,10 +1923,7 @@ impl Page<'_> {
                 return Err(Answer::error(Code::Stopped, "the reader pressed the stop"));
             }
             if crate::quiet::dialog_of(&self.label).is_some() {
-                return Err(Answer::error(
-                    Code::Failed,
-                    "the page is holding a dialog: answer it with browser_dialog",
-                ));
+                return Err(failed("the page is holding a dialog: answer it with browser_dialog"));
             }
             if started.elapsed() >= most {
                 let waiting = match until {
@@ -2280,23 +1946,16 @@ impl Page<'_> {
         if !page_world {
             return self.isolated(expression);
         }
-        let answered = self.call(
-            "Runtime.evaluate",
+        returned(&self.call(
+            EVALUATE,
             &json!({ "expression": expression, "returnByValue": true, "awaitPromise": true }),
-        )?;
-        thrown(&answered)?;
-        Ok(answered.pointer("/result/value").cloned().unwrap_or_default())
+        )?)
     }
     pub(crate) fn navigate(&self, url: &str) -> Result<(), Answer> {
         let loads = self.heard().held().loads;
         let went = self.call("Page.navigate", &json!({ "url": url }))?;
-        if let Some(error) =
-            went.get("errorText").and_then(Value::as_str).filter(|one| !one.is_empty())
-        {
-            return Err(Answer::error(
-                Code::Failed,
-                format!("the page could not be reached: {error}"),
-            ));
+        if let Some(error) = text_in(&went, "/errorText").filter(|one| !one.is_empty()) {
+            return Err(failed(format!("the page could not be reached: {error}")));
         }
         self.loaded_after(loads, Duration::from_secs(10));
         Ok(())
@@ -2308,10 +1967,10 @@ impl Page<'_> {
         } else {
             let history = self.call("Page.getNavigationHistory", &json!({}))?;
             let at = history.get("currentIndex").and_then(Value::as_i64).unwrap_or_default() + by;
-            let found = history
-                .get("entries")
-                .and_then(Value::as_array)
-                .and_then(|all| all.get(usize::try_from(at).ok()?))
+            let (found, entry) = usize::try_from(at)
+                .ok()
+                .and_then(|at| list_in(&history, "/entries").get(at))
+                .and_then(|found| Some((found, found.get("id")?)))
                 .ok_or_else(|| Answer::error(Code::BadArguments, "there is nowhere to step to"))?;
             if let (Some((grant, store)), Some(url)) =
                 (&self.limits, found.get("url").and_then(Value::as_str))
@@ -2319,31 +1978,28 @@ impl Page<'_> {
                 policy::site_allowed(grant, url, *store)
                     .map_err(|why| Answer::error(Code::SiteDenied, why))?;
             }
-            let entry = found
-                .get("id")
-                .cloned()
-                .ok_or_else(|| Answer::error(Code::BadArguments, "there is nowhere to step to"))?;
             self.call("Page.navigateToHistoryEntry", &json!({ "entryId": entry }))?;
         }
         self.loaded_after(loads, Duration::from_secs(10));
         Ok(())
     }
     fn loaded_after(&self, loads: u64, most: Duration) {
+        self.came(most, |heard| (heard.loads > loads).then_some(()));
+    }
+    fn came<T>(&self, most: Duration, what: impl Fn(&mut Heard) -> Option<T>) -> Option<T> {
         let started = Instant::now();
-        while started.elapsed() < most && !self.interrupted() {
-            if self.heard().held().loads > loads {
-                return;
+        loop {
+            let found = what(&mut self.heard().held());
+            if found.is_some() || started.elapsed() >= most || self.interrupted() {
+                return found;
             }
-            std::thread::sleep(Duration::from_millis(25));
+            std::thread::sleep(Duration::from_millis(10));
         }
     }
     pub(crate) fn cookies(&self) -> Result<Vec<Cookie>, Answer> {
         let said = self.call("Network.getCookies", &json!({ "urls": [self.url()] }))?;
-        Ok(said
-            .get("cookies")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        Ok(list_in(&said, "/cookies")
+            .iter()
             .map(|one| Cookie {
                 name: text(one, "name"),
                 value: text(one, "value"),
@@ -2377,7 +2033,7 @@ impl Page<'_> {
         }
         let said = self.call("Network.setCookie", &params)?;
         if said.get("success").and_then(Value::as_bool) == Some(false) {
-            return Err(Answer::error(Code::Failed, "the engine refused that cookie"));
+            return Err(failed("the engine refused that cookie"));
         }
         Ok(())
     }
@@ -2413,7 +2069,7 @@ impl Page<'_> {
         cdp::awake(self.view, &self.label, self.own);
     }
     pub(crate) fn aimed(&self, element: &Element) -> Result<Element, Answer> {
-        Ok(Page::aim(self, element)?.on)
+        Ok(self.aim(element)?.on)
     }
     pub(crate) fn opened(&self) -> Vec<String> {
         std::mem::take(&mut self.heard().held().opened)
@@ -2466,10 +2122,8 @@ impl Page<'_> {
                         &json!({ "requestId": id }),
                         Duration::from_secs(5),
                     ) {
-                        row.body = body
-                            .get("body")
-                            .and_then(Value::as_str)
-                            .map(|text| cdp::cut(text.to_string(), LONGEST_BODY));
+                        row.body =
+                            text_in(&body, "/body").map(|text| engines::cut(text, LONGEST_BODY));
                     }
                 }
             }
@@ -2496,7 +2150,7 @@ fn stale(why: &str) -> Answer {
     if gone {
         Answer::error(Code::NoSuchRef, "that element is gone: take a snapshot again")
     } else {
-        Answer::error(Code::Failed, why.to_string())
+        failed(why)
     }
 }
 fn thrown(answered: &Value) -> Result<(), Answer> {
@@ -2508,7 +2162,7 @@ fn thrown(answered: &Value) -> Result<(), Answer> {
         .and_then(Value::as_str)
         .or_else(|| details.get("text").and_then(Value::as_str))
         .unwrap_or("the script threw");
-    Err(Answer::error(Code::Failed, cdp::cut(said.to_string(), 2_000)))
+    Err(failed(engines::cut(said.to_string(), 2_000)))
 }
 fn frame_of_holder(node: &Value) -> Option<String> {
     let name = node.get("nodeName").and_then(Value::as_str)?;
@@ -2567,19 +2221,13 @@ fn painted_over(
         })
         .collect();
     paint_over(&png, &rects).map_err(|why| {
-        Answer::error(
-            Code::Failed,
-            format!("a secret field could not be hidden in the picture, so there is none: {why}"),
-        )
+        failed(format!(
+            "a secret field could not be hidden in the picture, so there is none: {why}"
+        ))
     })
 }
-fn frames_under(tree: &Value, out: &mut Vec<String>) {
-    if let Some(id) = tree.pointer("/frame/id").and_then(Value::as_str) {
-        out.push(id.to_string());
-    }
-    for child in tree.get("childFrames").and_then(Value::as_array).into_iter().flatten() {
-        frames_under(child, out);
-    }
+fn secret_as_said(field: &Value) -> bool {
+    serde_json::from_value::<Field>(field.clone()).map_or(true, |field| policy::secret(&field))
 }
 fn facts_read(said: &Value) -> Facts {
     let named = said.get("tag").and_then(Value::as_str).is_some();
@@ -2593,11 +2241,47 @@ fn facts_read(said: &Value) -> Facts {
         _ => Facts { opaque: true, ..Facts::default() },
     }
 }
+const CALL: &str = "Runtime.callFunctionOn";
+const EVALUATE: &str = "Runtime.evaluate";
+const DESCRIBE: &str = "DOM.describeNode";
+const FRAMES: &str = "Page.getFrameTree";
+const METRICS: &str = "Page.getLayoutMetrics";
+const UNSEEN: &str = "the element is not visible: nothing of it is on the page";
+fn calling(object: &str, function: &str, arguments: &[Value]) -> Value {
+    json!({
+        "objectId": object,
+        "functionDeclaration": function,
+        "arguments": arguments,
+        "returnByValue": true,
+    })
+}
+fn by_value(arguments: &[Value]) -> Vec<Value> {
+    arguments.iter().map(|one| json!({ "value": one })).collect()
+}
+fn evaluating(expression: &str, world: i64) -> Value {
+    json!({ "expression": expression, "contextId": world, "returnByValue": true, "awaitPromise": true })
+}
+fn value_in(said: &Value) -> Option<Value> {
+    said.pointer("/result/value").cloned()
+}
+fn returned(said: &Value) -> Result<Value, Answer> {
+    thrown(said)?;
+    Ok(value_in(said).unwrap_or_default())
+}
+fn text_in(value: &Value, path: &str) -> Option<String> {
+    value.pointer(path)?.as_str().map(str::to_string)
+}
+fn id_in(value: &Value, path: &str) -> Option<u64> {
+    value.pointer(path)?.as_u64()
+}
+fn list_in<'a>(value: &'a Value, path: &str) -> &'a [Value] {
+    value.pointer(path).and_then(Value::as_array).map_or(&[], Vec::as_slice)
+}
+fn numbers(all: &[Value]) -> Vec<f64> {
+    all.iter().filter_map(Value::as_f64).collect()
+}
 fn text(value: &Value, key: &str) -> String {
     value.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
-}
-fn nodes_of(tree: &Value) -> Vec<Value> {
-    tree.get("nodes").and_then(Value::as_array).cloned().unwrap_or_default()
 }
 fn joined_name(read: &str, engine: &str) -> String {
     let (read, engine) = (read.trim(), engine.trim());
@@ -2616,23 +2300,20 @@ fn cookie_fits(domain: &str, host: &str) -> bool {
     (domain == host || host.ends_with(&format!(".{domain}")))
         && (domain == site || domain.ends_with(&format!(".{site}")))
 }
-fn places_in(tree: &Value) -> HashMap<String, Vec<String>> {
-    let mut places = HashMap::new();
-    frame_places(tree.get("frameTree").unwrap_or(&Value::Null), &[], &mut places);
-    places
-}
-fn frame_places(tree: &Value, around: &[String], out: &mut HashMap<String, Vec<String>>) {
-    let mut at = Vec::with_capacity(around.len() + 1);
-    if let Some(url) = tree.pointer("/frame/url").and_then(Value::as_str) {
-        at.push(url.to_string());
+fn frames_in(said: &Value) -> Vec<(String, Vec<String>)> {
+    fn walk(tree: &Value, around: &[String], out: &mut Vec<(String, Vec<String>)>) {
+        let at: Vec<String> =
+            text_in(tree, "/frame/url").into_iter().chain(around.iter().cloned()).collect();
+        if let Some(id) = text_in(tree, "/frame/id") {
+            out.push((id, at.clone()));
+        }
+        for child in list_in(tree, "/childFrames") {
+            walk(child, &at, out);
+        }
     }
-    at.extend_from_slice(around);
-    if let Some(id) = tree.pointer("/frame/id").and_then(Value::as_str) {
-        out.insert(id.to_string(), at.clone());
-    }
-    for child in tree.get("childFrames").and_then(Value::as_array).into_iter().flatten() {
-        frame_places(child, &at, out);
-    }
+    let mut frames = Vec::new();
+    walk(said.get("frameTree").unwrap_or(&Value::Null), &[], &mut frames);
+    frames
 }
 fn nodes_in_capture(capture: &Value) -> Vec<u64> {
     capture
@@ -2758,16 +2439,6 @@ fn takes_words(attributes: &[&str]) -> bool {
         .to_ascii_lowercase();
     !["hidden", "submit", "button", "image", "reset", "checkbox", "radio", "file", "range", "color"]
         .contains(&kind.as_str())
-}
-fn collect_frames(tree: &Value, top: bool, out: &mut Vec<String>) {
-    if !top {
-        if let Some(id) = tree.pointer("/frame/id").and_then(Value::as_str) {
-            out.push(id.to_string());
-        }
-    }
-    for child in tree.get("childFrames").and_then(Value::as_array).into_iter().flatten() {
-        collect_frames(child, false, out);
-    }
 }
 fn pressable(quad: &[f64]) -> Vec<(f64, f64)> {
     let corners: Vec<(f64, f64)> = quad.as_chunks::<2>().0.iter().map(|&[x, y]| (x, y)).collect();
@@ -3001,20 +2672,7 @@ mod tests {
         assert!(area(&[3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0]) < 1.0);
     }
     #[test]
-    fn a_print_is_on_the_readers_paper_with_no_line_of_the_browsers() {
-        let a4 = PdfPage { width: 8.27, height: 11.69, margin: 0.787, landscape: false };
-        let asked = printing(&a4);
-        assert_eq!(asked["paperWidth"], 8.27);
-        assert_eq!(asked["paperHeight"], 11.69);
-        assert_eq!(asked["marginLeft"], 0.787);
-        assert_eq!(asked["landscape"], false);
-        assert_eq!(asked["printBackground"], true);
-        assert_eq!(asked["displayHeaderFooter"], false);
-        assert_eq!(asked["transferMode"], "ReturnAsBase64");
-        let turned = printing(&PdfPage { margin: -1.0, landscape: true, ..a4 });
-        assert_eq!(turned["paperWidth"], 8.27);
-        assert_eq!(turned["landscape"], true);
-        assert_eq!(turned["marginTop"], 0.0);
+    fn an_engine_without_printing_is_told_from_a_print_that_failed() {
         assert!(unprintable("PrintToPDF is not implemented"));
         assert!(unprintable("'Page.printToPDF' wasn't found"));
         assert!(!unprintable("Printing failed"));
@@ -3040,26 +2698,6 @@ mod tests {
         assert_eq!(control_in_tree(&plain), None);
         let round = [json!({ "nodeId": "3", "parentId": "3", "role": { "value": "generic" } })];
         assert_eq!(control_in_tree(&round), None);
-    }
-    #[test]
-    fn every_frame_of_a_tree_is_tried_the_top_one_first() {
-        let tree = json!({
-            "frame": { "id": "a" },
-            "childFrames": [
-                { "frame": { "id": "b" }, "childFrames": [{ "frame": { "id": "c" } }] },
-                { "frame": { "id": "d" } },
-            ],
-        });
-        let mut frames = Vec::new();
-        frames_under(&tree, &mut frames);
-        assert_eq!(frames, ["a", "b", "c", "d"]);
-    }
-    #[test]
-    fn a_frames_size_with_its_bars_lands_where_the_quad_says() {
-        let map = FrameMap::of(&[0.0, 0.0, 300.0, 0.0, 300.0, 200.0, 0.0, 200.0], 300.0, 200.0)
-            .expect("a straight quad");
-        assert_eq!(map.to_page((200.0, 20.0)), (200.0, 20.0));
-        assert_eq!(map.to_frame((200.0, 20.0)), Some((200.0, 20.0)));
     }
     #[test]
     fn only_what_holds_a_frame_holds_one() {
@@ -3227,27 +2865,18 @@ mod tests {
         assert_eq!(fields_in_capture(&read, None), [7]);
     }
     #[test]
-    fn a_frame_with_no_address_of_its_own_is_where_it_sits() {
+    fn every_frame_is_told_the_top_one_first_and_where_it_sits() {
         let tree = json!({ "frame": { "id": "top", "url": "https://a.example/" }, "childFrames": [
             { "frame": { "id": "denied", "url": "https://denied.example/" }, "childFrames": [
                 { "frame": { "id": "blank", "url": "about:blank" } },
             ] },
+            { "frame": { "id": "beside", "url": "https://b.example/" } },
         ] });
-        let places = places_in(&json!({ "frameTree": tree }));
-        assert_eq!(
-            places["blank"],
-            ["about:blank", "https://denied.example/", "https://a.example/"]
-        );
-    }
-    #[test]
-    fn frames_are_every_one_under_the_page() {
-        let tree = json!({ "frame": { "id": "top" }, "childFrames": [
-            { "frame": { "id": "a" }, "childFrames": [{ "frame": { "id": "b" } }] },
-            { "frame": { "id": "c" } },
-        ]});
-        let mut out = Vec::new();
-        collect_frames(&tree, true, &mut out);
-        assert_eq!(out, ["a", "b", "c"]);
+        let frames = frames_in(&json!({ "frameTree": tree }));
+        let order: Vec<&str> = frames.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(order, ["top", "denied", "blank", "beside"]);
+        assert_eq!(frames[2].1, ["about:blank", "https://denied.example/", "https://a.example/"]);
+        assert_eq!(frames[3].1, ["https://b.example/", "https://a.example/"]);
     }
     #[test]
     fn a_gone_element_says_to_look_again() {

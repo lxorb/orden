@@ -68,15 +68,16 @@ pub struct Owner {
 }
 pub fn dialog_of(label: &str) -> Option<Dialog> {
     DIALOGS.held().as_ref()?.get(label).map(|held| Dialog {
-        open_ms: u64::try_from(held.since.elapsed().as_millis()).unwrap_or(u64::MAX),
+        open_ms: orden_base::clock::millis(held.since.elapsed()),
         ..held.dialog.clone()
     })
 }
-pub fn answer_dialog(app: &AppHandle, label: &str, said: Said) -> Result<(), String> {
+pub fn answer_dialog(label: &str, said: Said) -> Result<(), String> {
     if dialog_of(label).is_none() {
         return Err("the page is holding no dialog".into());
     }
-    (crate::engines::pages()?.answer_dialog)(app, label, said)
+    (crate::engines::pages()?.page)(label).ok_or("the page has closed")?.answer_dialog(said);
+    Ok(())
 }
 pub fn hold(label: &str, dialog: Dialog) {
     DIALOGS

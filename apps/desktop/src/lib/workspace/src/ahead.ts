@@ -6,7 +6,6 @@ export interface Plan {
   root: string | null
   options: TreeOptions
   notes: string[]
-  web: boolean
 }
 interface Answer {
   plan: Plan
@@ -23,7 +22,6 @@ function answerOf(value: unknown): Answer | null {
       root: isString(root) ? root : null,
       options: { showHidden: isRecord(options) && options.showHidden === true },
       notes: Array.isArray(notes) ? notes.filter(isString) : [],
-      web: value.plan.web === true,
     },
     spaces: Array.isArray(value.spaces) ? (value.spaces as Answer['spaces']) : null,
     tree: isRecord(value.tree) ? (value.tree as unknown as Entry) : null,

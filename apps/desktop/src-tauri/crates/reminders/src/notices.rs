@@ -5,6 +5,7 @@ mod toast;
 #[cfg(windows)]
 mod windows;
 
+use orden_base::words::is_id;
 use orden_base::Held as _;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -57,12 +58,7 @@ fn in_windows<T>(alter: impl FnOnce(&mut HashMap<String, String>) -> T) -> T {
 }
 const KEPT: usize = 64;
 fn plain(notice: &Notice) -> bool {
-    let word = |text: &str, most: usize| {
-        !text.is_empty()
-            && text.len() <= most
-            && text.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
-    };
-    word(&notice.id, 64) && word(&notice.tag, LONGEST_TAG)
+    is_id(&notice.id, 64) && is_id(&notice.tag, LONGEST_TAG)
 }
 fn probing() -> bool {
     orden_placement::placement::away().is_some()

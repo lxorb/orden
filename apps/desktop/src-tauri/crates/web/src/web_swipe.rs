@@ -1,10 +1,6 @@
-#![cfg_attr(not(windows), allow(dead_code))]
 use serde::{Deserialize, Serialize};
 
-const SCRIPT: &str = include_str!("web_swipe.js");
-pub fn script() -> &'static str {
-    SCRIPT.trim().trim_start_matches(';')
-}
+pub const SCRIPT: &str = include_str!("web_swipe.js");
 pub const BINDING: &str = "ordenSwiped";
 const SWIPED: &str = "orden://web-swipe";
 const LONGEST: f64 = 10_000.0;

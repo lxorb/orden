@@ -127,9 +127,7 @@ fn open() -> Open {
     Open { windows: *WINDOWS.held(), kinds: KINDS.held().clone() }
 }
 pub fn uptime() -> u64 {
-    STARTED
-        .get()
-        .map_or(0, |started| u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX))
+    STARTED.get().map_or(0, |started| orden_base::clock::millis(started.elapsed()))
 }
 pub fn fresh_id() -> String {
     let mut bytes = [0u8; 16];
@@ -138,11 +136,7 @@ pub fn fresh_id() -> String {
         bytes[..8].copy_from_slice(&now);
         bytes[8..12].copy_from_slice(&std::process::id().to_le_bytes());
     }
-    bytes.iter().fold(String::with_capacity(32), |mut out, byte| {
-        use std::fmt::Write as _;
-        let _ = write!(out, "{byte:02x}");
-        out
-    })
+    orden_base::words::hex(&bytes)
 }
 pub fn fresh(kind: &str, summary: &str) -> Report {
     let (app, system) =
@@ -259,11 +253,8 @@ pub fn drop_in(dir: &Path, id: &str) -> Result<(), String> {
     if id.len() != 32 || !id.chars().all(|one| one.is_ascii_hexdigit()) {
         return Err("that is not a report".to_owned());
     }
-    match fs::remove_file(path_of(dir, id, false)) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error.to_string()),
-    }
+    orden_base::paths::unless_missing(fs::remove_file(path_of(dir, id, false)))
+        .map_err(|error| error.to_string())
 }
 pub fn prune(dir: &Path, most: usize, days: u64) {
     let Ok(entries) = fs::read_dir(dir) else {

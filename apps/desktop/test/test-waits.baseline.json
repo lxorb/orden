@@ -225,7 +225,7 @@
   "apps/desktop/src/lib/web-tab/src/latest.test.ts": 1,
   "apps/desktop/src/lib/web-tab/src/listening.test.ts": 3,
   "apps/desktop/src/lib/web-tab/src/own-data.test.ts": 1,
-  "apps/desktop/src/lib/web-tab/src/page-keys.test.ts": 2,
+  "apps/desktop/src/lib/web-tab/src/page-keys.test.ts": 1,
   "apps/desktop/src/lib/web-tab/src/pages.test.ts": 5,
   "apps/desktop/src/lib/web-tab/src/seek.test.ts": 1,
   "apps/desktop/src/lib/web-tab/src/switching.test.ts": 4,

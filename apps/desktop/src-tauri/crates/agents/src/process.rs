@@ -1,3 +1,4 @@
+use orden_base::family::{self, Family};
 use orden_base::real::{held_at, real_spelling, space_roots, Held};
 use orden_base::Held as _;
 use std::ffi::OsStr;
@@ -12,7 +13,6 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager as _};
 
 use crate::approvals::{self, Asking};
-use crate::family::{self, Family};
 use crate::grants::{Grant, Lease, Mode, Scope, Spaces};
 use crate::stop::{self, Since};
 use crate::verbs::{Answer, Category, Code, Ended, Process, ProcessDone, ProcessEntry, ProcessOp};
@@ -603,26 +603,7 @@ fn listen(one: Arc<Started>, mut pipe: impl std::io::Read + Send + 'static, apar
     });
 }
 fn reap(one: &Started) {
-    let code = loop {
-        {
-            let mut held = one.child.held();
-            let Some(child) = held.as_mut() else {
-                break None;
-            };
-            match child.try_wait() {
-                Ok(Some(status)) => {
-                    *held = None;
-                    break status.code();
-                }
-                Ok(None) => {}
-                Err(_) => {
-                    *held = None;
-                    break None;
-                }
-            }
-        }
-        std::thread::sleep(Duration::from_millis(15));
-    };
+    let code = family::reaped(&one.child);
     let until = Instant::now() + DRAINING;
     let mut said = one.said();
     while said.open > 0 {

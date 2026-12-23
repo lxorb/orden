@@ -1,6 +1,5 @@
 use orden_base::Held as _;
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Mutex, OnceLock};
@@ -38,11 +37,7 @@ fn kept_writer() -> &'static Mutex<Sender<Write>> {
     })
 }
 fn kept_file(folder: &Path, key: &str) -> PathBuf {
-    let mut name = String::with_capacity(key.len() * 2);
-    for byte in key.bytes() {
-        let _ = write!(name, "{byte:02x}");
-    }
-    folder.join(name)
+    folder.join(orden_base::words::hex(key.as_bytes()))
 }
 fn kept_key(name: &str) -> Option<String> {
     if !name.len().is_multiple_of(2) || name.is_empty() {

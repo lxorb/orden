@@ -53,13 +53,6 @@ type Pressed = Required<Key> & {
 function page(own: number | null = null) {
   const opened: string[] = []
   const heard: Heard[] = []
-  const window = {
-    open(this: unknown, _url: string, name: string) {
-      if (this !== window) throw new Error('open called off the window')
-      opened.push(name)
-      return null
-    },
-  }
   const at = (type: string, handler: Heard['handler'], capture: boolean) =>
     heard.findIndex((one) => one.type === type && one.handler === handler && one.capture === capture)
   const addEventListener = (type: string, handler: Heard['handler'], capture = false) => {
@@ -70,15 +63,17 @@ function page(own: number | null = null) {
     if (index >= 0) heard.splice(index, 1)
   }
   runInNewContext(pageScript(), {
-    window,
+    window: {
+      open: () => {
+        throw new Error('a key opened a window')
+      },
+    },
+    ordenAsked: (said: string) => opened.push((JSON.parse(said) as [string, string])[1]),
     addEventListener,
     removeEventListener,
     setTimeout,
     Element: Object,
   })
-  window.open = () => {
-    throw new Error("the page's own open")
-  }
   let ownFind = 0
   if (own !== null) {
     addEventListener('keydown', (event) => {
@@ -122,7 +117,7 @@ function page(own: number | null = null) {
     addEventListener('keyup', (event) => {
       if (event.key === 'Shift') event.preventDefault()
     })
-  return { press, own: () => ownFind, window, takeShift }
+  return { press, own: () => ownFind, takeShift }
 }
 describe('the script in every page', () => {
   test('asks for the find on Ctrl+F nothing in the page took, and keeps the engine off it', () => {

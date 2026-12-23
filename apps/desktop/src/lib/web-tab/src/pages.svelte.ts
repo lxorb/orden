@@ -4,7 +4,6 @@ import { landed } from '../../theme/src/api'
 import { replay } from '../../ui-kit/src/api'
 import { isNumber, isRecord, isString, Kept, recordOf, storedText, invoke, isDesktop } from '../../platform/src/api'
 import { isExtensionPage, isWebAddress, keysOf } from '@orden/scan/web-address'
-import { ASK_AGAIN, NOT_ANSWERING } from './answering'
 import type { Cut } from './covers'
 import type { NotArrived } from './heard'
 import { Latest } from './latest'
@@ -400,15 +399,7 @@ class Pages {
       page.shown = false
       if (stillBlank(page)) page.blanking ??= setTimeout(() => this.painted(tabId, page), BLANK_WAITS)
       void this.bound()
-    } catch (error) {
-      if (error === NOT_ANSWERING) {
-        setTimeout(() => {
-          const asking = this.held.get(tabId) === page && !page.live && !page.opening && page.onScreen
-          const { meant } = page
-          if (asking && meant) void this.build(tabId, page, meant.pane, meant.visible, meant.over)
-        }, ASK_AGAIN)
-        return
-      }
+    } catch {
       await shut(tabId, false)
       if (page.rebuilding) {
         page.rebuilding = false
@@ -516,7 +507,7 @@ class Pages {
     if (one.visible && !one.away && !page.onScreen && !page.lent) return
     const wide = one.plain !== undefined && page.groundedIn(one.pane)
     const cut = wide || one.plain === undefined ? one.cut : one.plain
-    const sent = (page.sent = { ...one, cut })
+    page.sent = { ...one, cut }
     try {
       const said = await invoke<boolean | 'hollows' | undefined>('web_place', {
         tab: tabId,
@@ -528,12 +519,6 @@ class Pages {
       })
       heard(page, said)
     } catch (error) {
-      if (error === NOT_ANSWERING) {
-        setTimeout(() => {
-          if (this.held.get(tabId) === page && page.sent === sent) void this.put(tabId, page, one)
-        }, ASK_AGAIN)
-        throw error
-      }
       if (one.visible && !one.away) page.live = false
       throw error
     }

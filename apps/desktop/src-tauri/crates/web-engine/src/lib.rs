@@ -1,22 +1,21 @@
-pub const MODULE: &str = "web-engine";
-mod engine;
-pub mod host;
 pub mod policy;
 pub mod profiles;
 pub mod sequence;
 pub mod switches;
 
-pub use engine::{
-    debug_port, embed_allowed, Cookie, Download, Embed, EngineSettings, Heard, Listener, Picture,
-    SandboxPolicy, WebEngine, WebPage, LOWEST_DEBUG_PORT,
-};
-pub use host::{left_to_the_platform, Edge, NativeWindow, Plain, WindowSystem};
-pub use orden_contracts::{Failure, FailureKind, Outcome};
 pub use policy::{
-    allowed, app_host, becomes, blank, frame_may_open, from_a_site, internal, local_page, signs_in,
-    tab_may_open, Becomes, ExtensionUrls, NoExtensions,
+    allowed, app_host, becomes, from_a_site, internal, local_page, tab_may_open, Becomes,
 };
-pub use profiles::{Profiles, StoreName, APP_PROFILE, LONGEST_STORE_NAME, ROOT, STORE_PROFILE};
-pub use sequence::{handed_out, Outbox, Sending};
-pub use switches::{from_run, overlay_scrollbars, switches, Switch, ENGINE_SWIPE, POINTER_HIDING};
+pub use profiles::{StoreName, APP_PROFILE, LONGEST_STORE_NAME, ROOT, STORE_PROFILE};
+pub use sequence::handed_out;
+pub use switches::{debug_port, from_run, switches, DISABLED_FEATURES, ENABLED_FEATURES};
 pub use url::Url;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct NativeWindow(pub u64);
+impl NativeWindow {
+    #[must_use]
+    pub fn as_x11(self) -> Option<u32> {
+        u32::try_from(self.0).ok().filter(|id| *id != 0)
+    }
+}

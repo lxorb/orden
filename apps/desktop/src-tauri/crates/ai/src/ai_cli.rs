@@ -176,10 +176,7 @@ fn owner(webview: &Webview) -> Result<String, String> {
     orden_base::labels::own_window(webview)
 }
 fn usable(id: &str) -> Result<(), String> {
-    let fits = !id.is_empty()
-        && id.len() <= 80
-        && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
-    fits.then_some(()).ok_or_else(|| "not a question's name".to_owned())
+    orden_base::words::is_id(id, 80).then_some(()).ok_or_else(|| "not a question's name".to_owned())
 }
 fn offered(tool: Tool) -> Result<(), String> {
     if tool == Tool::ClaudeCode && !claude_code_offered() {
@@ -201,8 +198,8 @@ fn command(
     command
 }
 fn workroom(app: &AppHandle) -> Result<PathBuf, String> {
-    let folder = app.path().app_local_data_dir().map_err(|error| error.to_string())?.join("ai");
-    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+    let folder = orden_store::ai_accounts::root(app)?;
+    orden_base::paths::made(&folder)?;
     Ok(folder)
 }
 fn caps_of(program: &Program, folder: &Path) -> args::Caps {

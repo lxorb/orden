@@ -14,7 +14,7 @@ import threading
 import time
 from typing import Any
 from fresh_app import ended, fresh
-from native_app import INNER, App, config_of, endpoint
+from native_app import INNER, App, config_of, endpoint, waited
 
 PAGE = b"<!doctype html><title>a page</title><p>a page"
 STORM = (
@@ -24,13 +24,13 @@ STORM = (
 )
 TABS = 3
 WATCHED = 10.0
-PAST_THE_CACHE: list[str] = []
+STEP_ASKED: list[str] = []
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_: Any) -> None:
         pass
     def do_GET(self) -> None:  # noqa: N802 - the standard library's name
-        if "no-cache" in self.headers.get("cache-control", ""):
-            PAST_THE_CACHE.append(self.path)
+        if self.path == "/step":
+            STEP_ASKED.append(self.headers.get("cache-control", ""))
         body = STORM if self.path == "/storm" else PAGE
         if self.path.startswith("/step"):
             body = f"<!doctype html><title>{self.path[1:]}</title><body style='margin:0;height:100vh'><p>{self.path[1:]}".encode()
@@ -148,11 +148,11 @@ def steps(app: App, pid: int, url: str) -> list[str]:
     if why := stepped(app, tab, "step", (False, False)):
         wrong.append(f"back on a tab's first page leaves it: {why}")
     for step, past in (("reload", False), ("fresh", True)):
-        PAST_THE_CACHE.clear()
+        STEP_ASKED.clear()
         app.eval(f"orden.pages.step({json.dumps(tab)}, {json.dumps(step)}); return true")
-        time.sleep(3)
-        if ("/step" in PAST_THE_CACHE) != past:
-            wrong.append(f"the step '{step}' asked past the cache for {PAST_THE_CACHE}, wanted: {past}")
+        asked = waited(lambda: STEP_ASKED[:1] or None, 10)
+        if not asked or ("no-cache" in asked[0]) != past:
+            wrong.append(f"the step '{step}' asked with the cache rule {asked}, past the cache wanted: {past}")
     for number, way in enumerate(WAYS):
         if hand is None and number:
             continue

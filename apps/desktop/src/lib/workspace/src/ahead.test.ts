@@ -12,7 +12,7 @@ function arrived(answer: unknown) {
 const ROOT = 'C:\\Orden\\Work'
 const TREE = { name: 'Work', path: ROOT, is_dir: true, modified: 0, created: 0, children: [] }
 const READ = {
-  plan: { root: ROOT, options: { showHidden: false }, notes: [`${ROOT}\\Plan.md`], web: false },
+  plan: { root: ROOT, options: { showHidden: false }, notes: [`${ROOT}\\Plan.md`] },
   spaces: [{ name: 'Work', path: ROOT }],
   tree: TREE,
   notes: { [`${ROOT}\\Plan.md`]: '# Plan' },
@@ -69,7 +69,6 @@ describe('what the next launch asks for first', () => {
       root: ROOT,
       options: { showHidden: false },
       notes: [`${ROOT}\\Plan.md`],
-      web: false,
     }
     ahead.plan(plan)
     ahead.plan({ ...plan, notes: [...plan.notes] })

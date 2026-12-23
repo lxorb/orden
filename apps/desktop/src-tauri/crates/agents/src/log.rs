@@ -7,7 +7,7 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 use serde_json::Value;
-use tauri::{AppHandle, Manager as _};
+use tauri::AppHandle;
 
 const KEPT_DAYS: u64 = 30;
 const MOST_SAID: usize = 1_000;
@@ -169,12 +169,7 @@ fn is_day(day: &str) -> bool {
     day.len() == 10 && day.bytes().all(|one| one.is_ascii_digit() || one == b'-')
 }
 fn folder(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|error| error.to_string())?
-        .join("agents")
-        .join("log");
+    let dir = orden_base::paths::data_dir(app)?.join("agents").join("log");
     orden_base::paths::made(&dir)?;
     Ok(dir)
 }
@@ -207,17 +202,9 @@ fn sweep(folder: &Path, now: u64) {
     }
 }
 pub fn date(ms: u64) -> String {
-    let days = i64::try_from(ms / 86_400_000).unwrap_or(0);
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02}")
+    let mut day = orden_base::clock::iso(ms);
+    day.truncate(day.find('T').unwrap_or(day.len()));
+    day
 }
 #[cfg(test)]
 mod tests {

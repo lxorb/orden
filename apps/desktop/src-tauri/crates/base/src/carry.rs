@@ -2,7 +2,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::paths::{cannot, made, temp_beside};
+use crate::paths::{cannot, lies, made, temp_beside, unnamed, Place};
 
 #[derive(Clone, Copy)]
 enum Links {
@@ -197,14 +197,16 @@ fn moved_by(
 }
 pub fn into_itself(source: &Path, target: &Path) -> Result<(), String> {
     let real_target = crate::paths::real_entry(target);
-    if let Some(why) = crate::paths::unnamed(&real_target) {
+    if let Some(why) = unnamed(&real_target) {
         return Err(format!("{} {why}", target.display()));
     }
     let folder = fs::symlink_metadata(source).is_ok_and(|kind| kind.is_dir());
-    if crate::paths::inside(source, target)
-        || (folder
-            && fs::canonicalize(source)
-                .is_ok_and(|source| crate::paths::inside(&source, &real_target)))
+    let holds = |source: &Path, target: &Path| match lies(source, target) {
+        Place::In => true,
+        Place::Out | Place::Unsure => false,
+    };
+    if holds(source, target)
+        || (folder && fs::canonicalize(source).is_ok_and(|source| holds(&source, &real_target)))
     {
         return Err(format!("{} cannot go inside itself", source.display()));
     }

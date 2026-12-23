@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use super::report::{self, Report};
+use orden_base::clock::millis;
 
 pub const HUNG: Duration = Duration::from_secs(10);
 const LATE_TICK: Duration = Duration::from_secs(3);
@@ -87,9 +88,6 @@ impl Pages {
 }
 fn summary(whose: &str, held: u64) -> String {
     format!("{whose} page did not answer for {} s", held / 1000)
-}
-fn millis(span: Duration) -> u64 {
-    u64::try_from(span.as_millis()).unwrap_or(u64::MAX)
 }
 static PAGES: Mutex<Option<Pages>> = Mutex::new(None);
 fn with<T>(work: impl FnOnce(&mut Pages) -> T) -> T {

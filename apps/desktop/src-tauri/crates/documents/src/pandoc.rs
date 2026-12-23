@@ -1,12 +1,9 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
+use std::process::{Command, Stdio};
+use std::time::Duration;
 use tauri::AppHandle;
-
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
 
 use crate::assets::safe_name;
 use orden_base::paths::{below, cannot, chosen, in_spaces, space_root, spaces_dir, MOST_PICTURE};
@@ -18,15 +15,10 @@ const READ_AS: &str =
 const CONVERTING: Duration = Duration::from_secs(10 * 60);
 const WRITE_FROM: &str =
     "markdown+tex_math_dollars+pipe_tables+task_lists+footnotes+strikeout+hard_line_breaks";
-#[cfg_attr(not(windows), allow(unused_mut))]
 fn pandoc() -> Command {
-    let mut command = orden_base::outside::command(program());
-    #[cfg(windows)]
-    command.creation_flags(0x0800_0000);
-    command
-}
-fn program() -> PathBuf {
-    orden_base::program::which("pandoc").unwrap_or_else(|| PathBuf::from("pandoc"))
+    orden_base::outside::command(
+        orden_base::program::which("pandoc").unwrap_or_else(|| PathBuf::from("pandoc")),
+    )
 }
 #[tauri::command]
 pub async fn has_pandoc() -> bool {
@@ -75,29 +67,15 @@ fn copying(mut command: Command, patience: Duration) -> Copying {
     if let Some(mut sink) = child.stdin.take() {
         let _ = sink.write_all(CLIMBING.as_bytes());
     }
-    match waited(&mut child, patience) {
-        None => {
+    match orden_base::printed::wait_output(child, patience) {
+        Err(_) => {
             Copying::Unknown(format!("pandoc gave no answer within {} seconds", patience.as_secs()))
         }
-        Some(false) => Copying::Unknown("pandoc failed on the pictures it was given".to_string()),
-        Some(true) if wrote_outside(probe.path(), &inside) => Copying::Unsafe,
-        Some(true) => Copying::Safe,
-    }
-}
-fn waited(child: &mut Child, patience: Duration) -> Option<bool> {
-    let deadline = Instant::now() + patience;
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => return Some(status.success()),
-            Ok(None) if Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(25));
-            }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
+        Ok(done) if !done.status.success() => {
+            Copying::Unknown("pandoc failed on the pictures it was given".to_string())
         }
+        Ok(_) if wrote_outside(probe.path(), &inside) => Copying::Unsafe,
+        Ok(_) => Copying::Safe,
     }
 }
 fn wrote_outside(folder: &Path, inside: &Path) -> bool {
@@ -430,7 +408,7 @@ fn admitted(link: &str, place: &Place) -> Option<PathBuf> {
     let space = real_spelling(place.space)?;
     let bare = link.split(['?', '#']).next().unwrap_or(link);
     [link, bare].into_iter().find_map(|one| {
-        let name = decoded(one)?;
+        let name = String::from_utf8(orden_base::words::percent_decoded(one)).ok()?;
         let mut start = name.chars().take(2);
         if start.clone().count() == 2 && start.all(|one| one == '/' || one == '\\') {
             return None;
@@ -450,25 +428,6 @@ fn has_scheme(link: &str) -> bool {
         && scheme
             .chars()
             .all(|one| one.is_ascii_alphanumeric() || one == '+' || one == '-' || one == '.')
-}
-fn decoded(link: &str) -> Option<String> {
-    let bytes = link.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        let hex = |one: u8| (one as char).to_digit(16);
-        match (bytes[at], bytes.get(at + 1), bytes.get(at + 2)) {
-            (b'%', Some(&high), Some(&low)) if hex(high).is_some() && hex(low).is_some() => {
-                out.push(u8::try_from(hex(high)? * 16 + hex(low)?).ok()?);
-                at += 3;
-            }
-            (one, _, _) => {
-                out.push(one);
-                at += 1;
-            }
-        }
-    }
-    String::from_utf8(out).ok()
 }
 fn copied_in(real: &Path, into: &Path) -> Option<String> {
     let name = safe_name(&real.file_name()?.to_string_lossy())?;

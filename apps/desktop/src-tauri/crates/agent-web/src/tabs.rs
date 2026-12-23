@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter as _, Url};
 
 use crate::cdp;
-use crate::engines::{self, View};
+use crate::engines::{self, bad, failed, View};
 use crate::quiet::{self, Owner};
 use orden_agents::verbs::{AgentTab, Answer, Code, Event, Store, EVENT};
 use orden_agents::Caller;
@@ -33,6 +33,26 @@ pub struct Tab {
     pub size: (u32, u32),
 }
 impl Tab {
+    fn new(
+        kind: char,
+        agent: &str,
+        (store, store_name): (Store, Option<String>),
+        url: &str,
+        size: (u32, u32),
+    ) -> Self {
+        Self {
+            id: format!("{kind}{}", NEXT.fetch_add(1, Ordering::Relaxed)),
+            agent: agent.to_string(),
+            store,
+            store_name,
+            url: url.to_string(),
+            title: String::new(),
+            loading: true,
+            parked: false,
+            used: Instant::now(),
+            size,
+        }
+    }
     pub fn label(&self) -> String {
         format!("{LABEL}{}", self.id)
     }
@@ -94,23 +114,13 @@ pub fn open(
         return Err(Answer::error(Code::Limit, why));
     }
     make_room(app, agent, most, None);
-    let tab = Tab {
-        id: format!("a{}", NEXT.fetch_add(1, Ordering::Relaxed)),
-        agent: agent.to_string(),
-        store,
-        store_name,
-        url: address.to_string(),
-        title: String::new(),
-        loading: true,
-        parked: false,
-        used: Instant::now(),
-        size: (size.0.clamp(320, 3840), size.1.clamp(240, 2400)),
-    };
+    let size = (size.0.clamp(320, 3840), size.1.clamp(240, 2400));
+    let tab = Tab::new('a', agent, (store, store_name), address.as_str(), size);
     tabs().push(tab.clone());
     start_ticking(app);
     if let Err(why) = build(app, &tab, Some(&address)) {
         tabs().retain(|one| one.id != tab.id);
-        return Err(Answer::error(Code::Failed, why));
+        return Err(failed(why));
     }
     said(app, &tab);
     Ok(tab)
@@ -128,7 +138,7 @@ pub fn page(app: &AppHandle, agent: &str, id: &str) -> Result<(Tab, View), Answe
     }
     let address = web_address(&tab.url)?;
     make_room(app, agent, usize::MAX, Some(id));
-    build(app, &tab, Some(&address)).map_err(|why| Answer::error(Code::Failed, why))?;
+    build(app, &tab, Some(&address)).map_err(failed)?;
     tab.parked = false;
     set(id, |one| {
         one.parked = false;
@@ -136,7 +146,7 @@ pub fn page(app: &AppHandle, agent: &str, id: &str) -> Result<(Tab, View), Answe
     });
     crate::engines::view(app, &tab.label())
         .map(|view| (tab, view))
-        .ok_or_else(|| Answer::error(Code::Failed, "the tab's page could not be built again"))
+        .ok_or_else(|| failed("the tab's page could not be built again"))
 }
 fn touch(id: &str) {
     set(id, |one| one.used = Instant::now());
@@ -147,14 +157,13 @@ pub fn set(id: &str, change: impl FnOnce(&mut Tab)) {
     }
 }
 pub fn web_address(url: &str) -> Result<Url, Answer> {
-    let address: Url = url.trim().parse().map_err(|error| {
-        Answer::error(Code::BadArguments, format!("that is not an address: {error}"))
-    })?;
+    let address: Url =
+        url.trim().parse().map_err(|error| bad(format!("that is not an address: {error}")))?;
     let web = orden_web::web_tabs::allowed(&address) && address.scheme() != "view-source";
     if web || address.as_str() == "about:blank" {
         Ok(address)
     } else {
-        Err(Answer::error(Code::BadArguments, "an agent's tab opens http and https addresses"))
+        Err(bad("an agent's tab opens http and https addresses"))
     }
 }
 fn make_room(app: &AppHandle, agent: &str, most: usize, keep: Option<&str>) {
@@ -208,18 +217,8 @@ pub fn close_all(app: &AppHandle, agent: Option<&str>) {
     }
 }
 pub fn bare(app: &AppHandle, store: Option<&str>) -> Result<View, String> {
-    let tab = Tab {
-        id: format!("c{}", NEXT.fetch_add(1, Ordering::Relaxed)),
-        agent: String::new(),
-        store: Store::Reader,
-        store_name: store.map(str::to_string),
-        url: "about:blank".into(),
-        title: String::new(),
-        loading: false,
-        parked: false,
-        used: Instant::now(),
-        size: (WIDTH, HEIGHT),
-    };
+    let store = (Store::Reader, store.map(str::to_string));
+    let tab = Tab::new('c', "", store, "about:blank", (WIDTH, HEIGHT));
     build_page(app, &tab, None)?;
     crate::engines::view(app, &tab.label()).ok_or_else(|| "the page was never built".into())
 }
@@ -295,18 +294,7 @@ pub fn reserve_popup(opener: &Owner, url: &str) -> Option<String> {
         let one = all.iter().find(|one| one.id == opener.tab)?;
         (one.store, one.store_name.clone(), one.size)
     };
-    let tab = Tab {
-        id: format!("a{}", NEXT.fetch_add(1, Ordering::Relaxed)),
-        agent: opener.agent.clone(),
-        store,
-        store_name,
-        url: url.to_string(),
-        title: String::new(),
-        loading: true,
-        parked: false,
-        used: Instant::now(),
-        size,
-    };
+    let tab = Tab::new('a', &opener.agent, (store, store_name), url, size);
     let id = tab.id.clone();
     tabs().push(tab);
     engines::opened(&opener.label, &id);

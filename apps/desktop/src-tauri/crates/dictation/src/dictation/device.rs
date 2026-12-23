@@ -69,10 +69,6 @@ fn memory() -> Option<u64> {
     unsafe { GlobalMemoryStatusEx(&raw mut status) }.ok()?;
     Some(status.ullTotalPhys)
 }
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-fn memory() -> Option<u64> {
-    None
-}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,7 +101,6 @@ mod tests {
     fn this_machine_is_read() {
         let here = this();
         assert!(here.cores >= 1);
-        #[cfg(any(target_os = "linux", target_os = "macos", windows))]
         assert!(here.memory.is_some_and(|gb| gb >= 1));
     }
 }

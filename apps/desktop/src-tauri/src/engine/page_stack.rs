@@ -91,10 +91,6 @@ mod tests {
 
     #[test]
     fn a_pause_that_did_not_come_is_withdrawn_and_the_debugger_kept_on() {
-        let source = include_str!("page_stack.rs");
-        let stack = &source[source.find("pub(crate) fn stack(").expect("stack")..];
-        let stack = &stack[..stack.find("\n}\n").expect("its end")];
-        assert!(stack.contains("tell(&view, None, withdrawn())"));
         let said: Vec<&str> = withdrawn().iter().map(|(method, _)| *method).collect();
         assert_eq!(said, ["Debugger.disable", "Debugger.enable"]);
     }

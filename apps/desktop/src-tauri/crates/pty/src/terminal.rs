@@ -9,6 +9,7 @@ mod ssh_config;
 mod tmux;
 mod wire;
 
+use orden_base::words::is_id;
 use orden_base::Held as _;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -135,14 +136,7 @@ fn owner(webview: &Webview) -> Result<String, String> {
     orden_base::labels::own_window(webview)
 }
 fn usable(id: &str) -> Result<(), String> {
-    let fits = !id.is_empty()
-        && id.len() <= 80
-        && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
-    if fits {
-        Ok(())
-    } else {
-        Err("not a terminal name".to_owned())
-    }
+    is_id(id, 80).then_some(()).ok_or_else(|| "not a terminal name".to_owned())
 }
 #[tauri::command]
 pub async fn terminal_shells(webview: Webview) -> Result<Vec<shells::Offered>, String> {

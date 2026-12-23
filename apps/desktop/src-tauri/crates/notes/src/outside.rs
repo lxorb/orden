@@ -9,7 +9,7 @@ use tauri::AppHandle;
 
 use orden_base::carry::copy_whole;
 use orden_base::paths::{
-    self, cannot, config_dir, inside, made, write_atomically, SPACES_KEPT, SPACES_OUTSIDE,
+    self, cannot, config_dir, lies, made, write_atomically, Place, SPACES_KEPT, SPACES_OUTSIDE,
 };
 
 const TAKEN: &str = "spaces-taken-in";
@@ -128,7 +128,10 @@ fn spaces_outside(folder: &Path, own: &Path) -> Vec<(PathBuf, PathBuf, bool)> {
         }
         out.push((space, own.to_path_buf(), false));
     }
-    out.retain(|(from, _, _)| !inside(from, own));
+    out.retain(|(from, _, _)| match lies(from, own) {
+        Place::In => false,
+        Place::Out | Place::Unsure => true,
+    });
     out
 }
 fn lines_in_file(path: &Path) -> Vec<String> {
@@ -263,6 +266,16 @@ mod tests {
         assert_eq!(again.moved, taken.moved);
         assert!(!own.join("Work 3").exists());
         assert!(!own.join("Home 2").exists());
+    }
+    #[test]
+    fn a_space_whose_folder_windows_could_know_by_another_name_is_copied_in_too() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let vault = dir.path().join("VAULT~1");
+        let own = dir.path().join("Spaces");
+        put_text(&vault.join("Work").join("Plans.md"), "# Plans");
+        let taken = take_in_from(&vault, &own, &dir.path().join(TAKEN));
+        assert_eq!((taken.moved.len(), taken.left.len()), (1, 0));
+        assert_eq!(said_in(&own.join("Work").join("Plans.md")), "# Plans");
     }
     #[test]
     fn a_kept_space_comes_whole_and_the_folder_it_was_made_of_does_not() {

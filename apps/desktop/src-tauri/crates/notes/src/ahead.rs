@@ -23,7 +23,6 @@ pub struct Plan {
     root: Option<String>,
     options: serde_json::Value,
     notes: Vec<String>,
-    web: bool,
 }
 #[derive(Serialize)]
 pub struct Answer {
@@ -50,11 +49,10 @@ fn planned(app: &AppHandle) -> Option<Plan> {
     }
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
-pub fn start(app: &AppHandle) -> bool {
+pub fn start(app: &AppHandle) {
     let Some(plan) = planned(app) else {
-        return false;
+        return;
     };
-    let web = plan.web;
     *READING.held() = Reading::Busy;
     let app = app.clone();
     let spawned = std::thread::Builder::new().name("launch ahead".into()).spawn(move || {
@@ -69,7 +67,6 @@ pub fn start(app: &AppHandle) -> bool {
     if spawned.is_err() {
         *READING.held() = Reading::Idle;
     }
-    web
 }
 fn read(app: &AppHandle, plan: Plan) -> Answer {
     let spaces = list_spaces(app.clone()).ok();
@@ -154,7 +151,6 @@ mod tests {
             root: Some("C:\\".repeat(100)),
             options: serde_json::json!({ "sort": "modified", "descending": true }),
             notes: vec!["C:\\Users\\somebody\\Documents\\Orden\\Space\\note.md".repeat(4); 24],
-            web: true,
         };
         let bytes = serde_json::to_vec(&plan).expect("written");
         assert!((bytes.len() as u64) < LONGEST_PLAN);

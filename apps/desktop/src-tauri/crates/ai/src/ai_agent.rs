@@ -38,12 +38,7 @@ fn yes() -> bool {
     true
 }
 fn grant_id(provider: &str) -> Result<String, String> {
-    let fits = !provider.is_empty()
-        && provider.len() <= 48
-        && provider
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
-    if fits {
+    if orden_base::words::is_id(provider, 48) {
         Ok(format!("{BUILT_IN}{provider}"))
     } else {
         Err(format!("{provider} is not a provider"))

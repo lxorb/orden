@@ -1,6 +1,4 @@
 use std::io::Write;
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, SystemTime};
@@ -33,15 +31,9 @@ fn end_of(kind: &str) -> Option<&'static str> {
     KINDS.iter().find(|(one, _)| *one == kind).map(|(_, end)| *end)
 }
 fn fresh_name(end: &str) -> Result<String, String> {
-    use std::fmt::Write as _;
-
     let mut random = [0u8; 8];
     getrandom::fill(&mut random).map_err(|error| error.to_string())?;
-    let mut name = String::from("orden-");
-    for byte in random {
-        let _ = write!(name, "{byte:02x}");
-    }
-    Ok(format!("{name}.{end}"))
+    Ok(format!("orden-{}.{end}", orden_base::words::hex(&random)))
 }
 fn script(name: &str) -> String {
     format!(
@@ -52,8 +44,6 @@ fn script(name: &str) -> String {
 fn carried(program: &Path, args: &[String], bytes: Vec<u8>) -> Result<String, String> {
     let mut command = orden_base::outside::command(program);
     command.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    #[cfg(windows)]
-    command.creation_flags(0x0800_0000);
     let mut child = command.spawn().map_err(|error| format!("could not start ssh: {error}"))?;
     if let Some(mut input) = child.stdin.take() {
         std::thread::spawn(move || {
@@ -92,8 +82,6 @@ fn said_shell(out: &str) -> Option<&'static str> {
 fn shell_of(program: &Path, args: &[String]) -> Option<&'static str> {
     let mut command = orden_base::outside::command(program);
     command.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
-    #[cfg(windows)]
-    command.creation_flags(0x0800_0000);
     let output = orden_base::printed::wait_output(command.spawn().ok()?, ASKING).ok()?;
     said_shell(&String::from_utf8_lossy(&output.stdout))
 }

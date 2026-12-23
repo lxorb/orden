@@ -212,7 +212,7 @@ fn fresh_secret() -> Result<String, String> {
     let mut bytes = [0_u8; SECRET_BYTES];
     getrandom::fill(&mut bytes)
         .map_err(|error| format!("no randomness to make a secret from: {error}"))?;
-    Ok(crate::grants::hex(&bytes))
+    Ok(orden_base::words::hex(&bytes))
 }
 fn answer(
     app: &AppHandle,
@@ -384,7 +384,7 @@ fn answer_within(left: Duration) -> Duration {
 }
 fn stamped(asked: &mut serde_json::Value, deadline: Instant) {
     let left = deadline.saturating_duration_since(Instant::now());
-    let within = u64::try_from(answer_within(left).as_millis()).unwrap_or(u64::MAX);
+    let within = orden_base::clock::millis(answer_within(left));
     if let Some(body) = asked.as_object_mut() {
         body.insert("within_ms".to_owned(), serde_json::Value::from(within));
     }
@@ -615,7 +615,7 @@ mod tests {
         let withdrawn = body.lines().nth(6).map(str::trim);
         assert_eq!(withdrawn, Some("return (401, refused(\"that token is withdrawn\"));"));
     }
-    use crate::grants::hex;
+    use orden_base::words::hex;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc::sync_channel;
     use std::time::{Duration, Instant};
@@ -767,11 +767,6 @@ mod tests {
         assert!(!same_secret(Some(&format!("Bearer {wrong}")), &secret));
     }
     #[test]
-    fn a_secret_is_two_characters_a_byte() {
-        assert_eq!(hex(&[0_u8, 15, 16, 255]), "000f10ff");
-        assert_eq!(hex(&[0_u8; SECRET_BYTES]).len(), SECRET_BYTES * 2);
-    }
-    #[test]
     fn every_status_it_answers_with_has_a_word() {
         for status in [200_u16, 400, 401, 403, 405, 415, 503] {
             assert!(!reason(status).is_empty());
@@ -871,7 +866,7 @@ mod tests {
     }
     #[test]
     fn the_window_is_told_how_long_it_has_to_answer_with_time_left_to_carry_it_back() {
-        let millis = |one: Duration| u64::try_from(one.as_millis()).expect("short");
+        use orden_base::clock::millis;
         let mut asked = serde_json::json!({ "verb": "append_note", "within_ms": 999_999_999 });
         stamped(&mut asked, Instant::now() + PATIENCE);
         let within = asked["within_ms"].as_u64().expect("told");

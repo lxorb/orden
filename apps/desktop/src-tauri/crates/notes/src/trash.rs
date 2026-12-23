@@ -12,7 +12,7 @@ use orden_base::clock;
 use orden_base::kept::Kept;
 use orden_base::lane::off_the_runtime;
 use orden_base::paths::{
-    below, folded, free_spot, in_spaces, inside, is_reserved, made, move_held, move_paper,
+    below, folded, free_spot, in_spaces, is_reserved, made, move_held, move_paper, not_thrown_away,
     rejoins_highlights, restore_held, spaces_dir, stays_in_space, write_atomically, HIGHLIGHTS,
     TRASH,
 };
@@ -395,7 +395,7 @@ fn restore_target(base: &Path, entry: &TrashEntry) -> Result<PathBuf, String> {
         return Err("that is not a name Orden stored".into());
     }
     let wanted = folded(&home_of(base, entry));
-    if !inside(base, &wanted) || inside(&base.join(TRASH), &wanted) || wanted == folded(base) {
+    if !not_thrown_away(base, &wanted) || wanted == folded(base) {
         return Err("that did not come from the notes folder".into());
     }
     if entry.apart && entry.kind == "note" && rejoins_highlights(&wanted) {

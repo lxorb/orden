@@ -197,6 +197,12 @@ pub fn drop_held(file: &Path) {
 pub fn cannot(verb: &str, path: &Path, error: &impl Display) -> String {
     format!("could not {verb} {}: {error}", path.display())
 }
+pub fn unless_missing(gone: std::io::Result<()>) -> std::io::Result<()> {
+    gone.or_else(|error| match error.kind() {
+        std::io::ErrorKind::NotFound => Ok(()),
+        _ => Err(error),
+    })
+}
 pub fn made(dir: &Path) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|error| cannot("create", dir, &error))
 }
@@ -309,25 +315,43 @@ pub fn folded(path: &Path) -> PathBuf {
     }
     out
 }
-pub fn inside(root: &Path, path: &Path) -> bool {
-    inside_as(NAMING, root, path)
+pub fn lies(root: &Path, path: &Path) -> Place {
+    lies_as(NAMING, root, path)
 }
-fn inside_as(naming: Naming, root: &Path, path: &Path) -> bool {
-    below_as(naming, root, &folded(path))
-        .is_some_and(|rest| !rest.components().any(|part| unspoken(naming, part)))
+fn lies_as(naming: Naming, root: &Path, path: &Path) -> Place {
+    let (root, path) = (folded(root), folded(path));
+    if root.as_os_str().is_empty() {
+        return Place::Unsure;
+    }
+    let last = path.components().count();
+    let mut rest = path.components();
+    for (at, ours) in root.components().enumerate() {
+        let Some(mine) = rest.next() else {
+            return Place::Out;
+        };
+        if !same_part(naming, ours, mine, at + 1 == last) {
+            let alias = unspoken(naming, ours) || unspoken(naming, mine) || shared_from_here(&path);
+            return if alias { Place::Unsure } else { Place::Out };
+        }
+    }
+    if rest.any(|part| unspoken(naming, part)) {
+        Place::Unsure
+    } else {
+        Place::In
+    }
 }
 pub fn same_path(one: &Path, other: &Path) -> bool {
-    inside(one, other) && inside(other, one)
+    match (lies(one, other), lies(other, one)) {
+        (Place::In, Place::In) => true,
+        (Place::Out | Place::Unsure, _) | (_, Place::Out | Place::Unsure) => false,
+    }
 }
 pub fn below<'a>(root: &Path, path: &'a Path) -> Option<&'a Path> {
-    below_as(NAMING, root, path)
-}
-fn below_as<'a>(naming: Naming, root: &Path, path: &'a Path) -> Option<&'a Path> {
     let root = folded(root);
     let last = path.components().count();
     let mut rest = path.components();
     for (at, ours) in root.components().enumerate() {
-        rest.next().filter(|mine| same_part(naming, ours, *mine, at + 1 == last))?;
+        rest.next().filter(|mine| same_part(NAMING, ours, *mine, at + 1 == last))?;
     }
     let climbs = rest.clone().any(|part| part == Component::ParentDir);
     (!root.as_os_str().is_empty() && !climbs).then_some(rest.as_path())
@@ -346,12 +370,15 @@ pub fn really_under(space: &Path, folder: &Path) -> Result<(), String> {
     let Some(there) = folder.ancestors().find(|one| one.symlink_metadata().is_ok()) else {
         return Ok(());
     };
-    if there == space || !inside(space, there) {
+    if there == space {
         return Ok(());
     }
-    match crate::real::real_inside(space, there) {
-        Some(_) => Ok(()),
-        None => Err(format!("{} goes through a link out of its space", folder.display())),
+    match lies(space, there) {
+        Place::Out => Ok(()),
+        Place::In | Place::Unsure => match crate::real::real_inside(space, there) {
+            Some(_) => Ok(()),
+            None => Err(format!("{} goes through a link out of its space", folder.display())),
+        },
     }
 }
 pub fn space_root(spaces: &Path, path: &Path) -> Option<PathBuf> {
@@ -427,7 +454,8 @@ fn short_alias(name: &str) -> bool {
         && !number.is_empty()
         && number.chars().all(|one| one.is_ascii_digit())
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(PartialEq, Eq))]
+#[derive(Clone, Copy, Debug)]
 pub enum Place {
     In,
     Out,
@@ -465,10 +493,18 @@ impl Rooted {
         if unnamed(&self.real).is_some() || self.looped {
             return Place::Unsure;
         }
-        match (inside(&root.spelled, &self.spelled), inside(&root.real, &self.real)) {
-            (true, true) => Place::In,
-            (false, false) => Place::Out,
-            _ => Place::Unsure,
+        match (lies(&root.spelled, &self.spelled), lies(&root.real, &self.real)) {
+            (Place::In, Place::In) => Place::In,
+            (Place::Out | Place::Unsure, Place::Out | Place::Unsure) => Place::Out,
+            (Place::In, Place::Out | Place::Unsure) | (Place::Out | Place::Unsure, Place::In) => {
+                Place::Unsure
+            }
+        }
+    }
+    pub fn clear_of(&self, root: &Rooted) -> bool {
+        match self.within(root) {
+            Place::Out => true,
+            Place::In | Place::Unsure => false,
         }
     }
 }
@@ -486,21 +522,6 @@ pub fn unnamed(path: &Path) -> Option<&'static str> {
         );
     }
     None
-}
-pub struct Named(PathBuf);
-impl Named {
-    pub fn of(path: &Path) -> Result<Self, &'static str> {
-        match unnamed(path) {
-            Some(why) => Err(why),
-            None => Ok(Self(path.to_path_buf())),
-        }
-    }
-    pub fn path(&self) -> &Path {
-        &self.0
-    }
-    pub fn holds(&self, path: &Path) -> bool {
-        inside(&self.0, path)
-    }
 }
 fn stripped_by_win32(part: Component) -> bool {
     matches!(part, Component::Normal(name) if name.to_string_lossy().ends_with(['.', ' ']))
@@ -608,15 +629,27 @@ pub fn below_spaces(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
 }
 fn judged_below(root: &Path, path: &str) -> Result<PathBuf, String> {
     let target = judged(root, path)?;
-    let kept = root.join(ORDEN_DIR);
-    if inside(&target, root) || inside(&target, &kept) {
+    let holds = [root, &root.join(ORDEN_DIR)].into_iter().any(|one| match lies(&target, one) {
+        Place::In => true,
+        Place::Out | Place::Unsure => false,
+    });
+    if holds {
         return Err(format!("{path} is not a folder to take away"));
     }
     Ok(target)
 }
+pub fn not_thrown_away(spaces: &Path, path: &Path) -> bool {
+    not_thrown_away_as(NAMING, spaces, path)
+}
+fn not_thrown_away_as(naming: Naming, spaces: &Path, path: &Path) -> bool {
+    match (lies_as(naming, spaces, path), lies_as(naming, &spaces.join(TRASH), path)) {
+        (Place::In, Place::Out | Place::Unsure) => true,
+        (Place::In, Place::In) | (Place::Out | Place::Unsure, _) => false,
+    }
+}
 fn judged_as(naming: Naming, root: &Path, path: &str) -> Result<PathBuf, String> {
     let target = folded(Path::new(path));
-    if !inside_as(naming, root, &target) || inside_as(naming, &root.join(TRASH), &target) {
+    if !not_thrown_away_as(naming, root, &target) {
         return Err(format!("{path} is outside the notes folder"));
     }
     if naming == Naming::Win32
@@ -663,10 +696,16 @@ fn judged_beyond(
     beyond: impl FnOnce(&Path) -> bool,
 ) -> Result<PathBuf, String> {
     let target = folded(Path::new(path));
-    if inside(root, &target) || !beyond(&target) {
-        return judged(root, path);
+    match lies(root, &target) {
+        Place::In => judged(root, path),
+        Place::Out | Place::Unsure => {
+            if beyond(&target) {
+                Ok(target)
+            } else {
+                judged(root, path)
+            }
+        }
     }
-    Ok(target)
 }
 pub const CUSTOM_CSS_FILE: &str = "custom.css";
 pub const SNIPPETS_FILE: &str = "snippets.json";
@@ -694,7 +733,10 @@ impl Picked {
         self.0.held().insert(reach);
     }
     fn reach(&self, target: &Path) -> bool {
-        self.0.held().iter().any(|one| inside(one, target))
+        self.0.held().iter().any(|one| match lies(one, target) {
+            Place::In => true,
+            Place::Out | Place::Unsure => false,
+        })
     }
 }
 #[cfg(desktop)]
@@ -1194,11 +1236,11 @@ pub fn pipe_in(folder: &Path) -> PathBuf {
 mod tests {
     use super::{
         a_shareable_folder, at_most, copy_held, drop_held, fnv1a, folded, folder_key,
-        folder_key_as, folder_named, free_spot, held_paper, highlights_of, inside, inside_as,
-        is_base, is_canvas, is_markdown, is_pages, is_pdf, is_shortcut, judged, judged_as,
-        judged_below, judged_beyond, judged_space, kept_folder_named, move_held, paper_of,
-        path_key_as, piece_of, same_path, space_root, stripped_by_win32, this_computer, unspoken,
-        upcased, write_atomically, Naming, Picked, ORIGIN,
+        folder_key_as, folder_named, free_spot, held_paper, highlights_of, is_base, is_canvas,
+        is_markdown, is_pages, is_pdf, is_shortcut, judged, judged_as, judged_below, judged_beyond,
+        judged_space, kept_folder_named, lies, lies_as, move_held, paper_of, path_key_as, piece_of,
+        same_path, space_root, stripped_by_win32, this_computer, unspoken, upcased,
+        write_atomically, Naming, Picked, Place, ORIGIN,
     };
     #[cfg(unix)]
     use super::{link_to, stays_in_space, walked};
@@ -1468,6 +1510,9 @@ mod tests {
         assert_eq!(folded(&path(&["a", "b", "..", "c"])), path(&["a", "c"]));
         assert_eq!(folded(&path(&["a", "..", "..", "b"])), path(&["b"]));
     }
+    fn inside(root: &Path, path: &Path) -> bool {
+        lies(root, path) == Place::In
+    }
     #[test]
     fn a_path_is_inside_the_folder_it_starts_with() {
         let root = path(&["notes", "Orden"]);
@@ -1485,7 +1530,7 @@ mod tests {
     }
     #[test]
     fn nothing_is_inside_a_folder_with_no_name() {
-        assert!(!inside(Path::new(""), &path(&["a"])));
+        assert_eq!(lies(Path::new(""), &path(&["a"])), Place::Unsure);
     }
     #[test]
     fn the_gate_takes_a_path_inside_the_spaces_folder_and_nothing_else() {
@@ -1579,19 +1624,41 @@ mod tests {
         let under = path(&["Users", "RUNNER~1", "Temp", "Orden", "Work", "Plan.md"]);
         let alias = path(&["Users", "RUNNER~1", "Temp", "Orden", "WORK~1", "Plan.md"]);
         let stream = path(&["Users", "RUNNER~1", "Temp", "Orden", "Plan.md:hidden"]);
-        assert!(inside_as(Naming::Win32, &root, &under));
-        assert!(inside_as(Naming::Win32, &root, &root));
-        assert!(!inside_as(Naming::Win32, &root, &alias));
-        assert!(!inside_as(Naming::Win32, &root, &stream));
+        let beside = path(&["Users", "RUNNER~1", "Temp", "Else"]);
+        let other = path(&["Users", "runneradmin", "Temp", "Orden"]);
+        for (path, place) in [
+            (&under, Place::In),
+            (&root, Place::In),
+            (&alias, Place::Unsure),
+            (&stream, Place::Unsure),
+            (&beside, Place::Out),
+            (&other, Place::Unsure),
+        ] {
+            assert_eq!(lies_as(Naming::Win32, &root, path), place, "{}", path.display());
+        }
+        assert_eq!(lies_as(Naming::Win32, &other, &under), Place::Unsure);
+        assert_eq!(lies_as(Naming::Win32, &under, &root), Place::Out);
+    }
+    #[cfg(windows)]
+    #[test]
+    fn spaces_on_a_share_of_this_computer_are_read_and_their_trash_is_not() {
+        for root in [r"\\localhost\notes\Orden", r"\\?\UNC\localhost\notes\Orden"] {
+            let root = Path::new(root);
+            let said =
+                |one: &str| judged_as(Naming::Win32, root, &format!(r"{}\{one}", root.display()));
+            assert!(said(r"Work\Plan.md").is_ok(), "{}", root.display());
+            assert!(said(r".trash\1-0\a.md").is_err(), "{}", root.display());
+            assert!(judged_below(root, &root.join("Work").to_string_lossy()).is_ok());
+        }
     }
     #[test]
     fn containment_folds_case_no_wider_than_the_file_system() {
         let root = path(&["Users", "kim", "Orden"]);
         let kelvin = path(&["Users", "\u{212a}im", "Orden", "x.md"]);
         let upper = path(&["Users", "KIM", "Orden", "x.md"]);
-        assert!(!inside_as(Naming::Win32, &root, &kelvin));
-        assert!(inside_as(Naming::Win32, &root, &upper));
-        assert!(!inside_as(Naming::Exact, &root, &upper));
+        assert_eq!(lies_as(Naming::Win32, &root, &kelvin), Place::Out);
+        assert_eq!(lies_as(Naming::Win32, &root, &upper), Place::In);
+        assert_eq!(lies_as(Naming::Exact, &root, &upper), Place::Out);
         assert_eq!(upcased("stra\u{df}e"), "STRA\u{df}E");
     }
     #[test]

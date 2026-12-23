@@ -982,23 +982,6 @@ mod tests {
         assert!(asked(0x12, Held::default(), false, false));
     }
     #[test]
-    fn every_engine_takes_the_chords_the_window_asks_for() {
-        let source = include_str!("web_keys.rs");
-        let body = |mark: &str| {
-            let from = source.find(mark).expect(mark);
-            let rest = &source[from..];
-            &rest[..rest.find("\n}\n").expect("its end")]
-        };
-        let webview2 =
-            body("pub fn listen(webview: &tauri::webview::PlatformWebview, app: tauri::AppHandle");
-        assert!(webview2.contains("app_s(vk, now, down, repeat, &app_chords(&window))"));
-        let cef = body("mod grabbed {");
-        assert!(cef.contains("app_s(vk, held, true, false, &app_chords(&holder))"));
-        assert!(cef.contains("chords(&app_chords(&holder))"));
-        assert!(cef.contains("heard_raw("));
-        assert!(include_str!("../../../src/lib.rs").contains("orden_web::web_keys::web_keys_take,"));
-    }
-    #[test]
     fn a_page_takes_the_keyboard_on_a_real_focus_in_only() {
         for mode in [0, 3] {
             for detail in 0..=4 {

@@ -39,18 +39,12 @@ fn taken() -> Option<String> {
 fn is_shown(label: &str) -> bool {
     SHOWN.held().as_deref() == Some(label)
 }
-fn answering(app: &AppHandle) -> Option<Webview> {
+fn shown(app: &AppHandle) -> Option<Webview> {
     let label = SHOWN.held().clone()?;
-    let view = app.get_webview(&label)?;
-    let _doing = orden_crashes::stall::doing("extension popup: asked");
-    if orden_web::web_answers::answers(&view) {
-        Some(view)
-    } else {
-        orden_web::web_answers::said(app);
-        None
-    }
+    app.get_webview(&label)
 }
 const SAID: &str = "orden://extension-popup";
+const NOT_ANSWERING: &str = "that page is not answering";
 const SMALLEST: f64 = 25.0;
 const WIDEST: f64 = 800.0;
 const TALLEST: f64 = 600.0;
@@ -149,22 +143,17 @@ pub async fn extension_popup_open(
             return;
         }
         if orden_web::web_tabs::label_of(&tab) != under {
-            let _ = sending.try_send(Err(orden_web::web_answers::NOT_ANSWERING.to_owned()));
+            let _ = sending.try_send(Err(NOT_ANSWERING.to_owned()));
             return;
         }
         closed(&building);
         let mut over = None;
         if let Some(page) = under.and_then(|page| building.get_webview(&page)) {
-            if !orden_web::web_answers::answers(&page) {
-                orden_web::web_answers::said(&building);
-                let _ = sending.try_send(Err(orden_web::web_answers::NOT_ANSWERING.to_owned()));
-                return;
-            }
             if !orden_web::web_tabs::is_private(page.label()) {
                 over = page.url().ok().map(|url| (page, String::from(url)));
             }
         }
-        let scale = orden_web::page_scale::of(&window).unwrap_or(1.0);
+        let scale = orden_web::page_scale::of(&window);
         let at = PhysicalPosition::new(rect.x * scale, rect.y * scale);
         place_at(&label, at);
         let made = orden_web::engine::add_child(
@@ -189,9 +178,9 @@ pub fn extension_popup_place(app: AppHandle, rect: Rect) {
     if !laid(&rect) {
         return;
     }
-    if let Some(view) = answering(&app) {
+    if let Some(view) = shown(&app) {
         let _doing = orden_crashes::stall::doing("extension_popup_place");
-        let scale = orden_web::page_scale::of(&view.window()).unwrap_or(1.0);
+        let scale = orden_web::page_scale::of(&view.window());
         let at = PhysicalPosition::new(rect.x * scale, rect.y * scale);
         place_at(view.label(), at);
         let size = PhysicalSize::new(
@@ -215,9 +204,7 @@ pub async fn extension_popup_close(app: AppHandle, label: Option<String>) {
     });
 }
 pub fn app_reloaded(app: &AppHandle, window: &str) {
-    let shown = SHOWN.held().clone();
-    let view = shown.and_then(|label| app.get_webview(&label));
-    if view.is_some_and(|view| view.window().label() == window) {
+    if shown(app).is_some_and(|view| view.window().label() == window) {
         want(None);
         closed(app);
     }
@@ -231,13 +218,7 @@ fn closed(app: &AppHandle) {
         return;
     };
     let _doing = orden_crashes::stall::doing("extension popup: closing");
-    if orden_web::web_answers::answers(&view) {
-        let _ = view.close();
-    } else {
-        orden_web::web_answers::said(app);
-        orden_web::web_answers::put_away(&view);
-        orden_web::web_answers::close_when_answering(app, label);
-    }
+    let _ = view.close();
 }
 fn went(app: &AppHandle, label: &str) {
     if is_shown(label) {
@@ -363,7 +344,7 @@ fn measure(app: &AppHandle, view: &Webview) {
         }
         shown = wanted;
         resized(app, view.label(), PhysicalSize::new(shown.0, shown.1));
-        let ui = orden_web::page_scale::of(&view.window()).unwrap_or(1.0);
+        let ui = orden_web::page_scale::of(&view.window());
         let (width, height) = panel(shown, ui);
         let _ = app.emit(SAID, Said::Size { width, height });
     }
@@ -385,7 +366,7 @@ fn sane(ratio: f64) -> f64 {
 fn resized(app: &AppHandle, label: &str, size: PhysicalSize<u32>) {
     let (sizing, label) = (app.clone(), label.to_owned());
     let _ = app.run_on_main_thread(move || {
-        if let Some(view) = answering(&sizing).filter(|view| view.label() == label) {
+        if let Some(view) = shown(&sizing).filter(|view| view.label() == label) {
             match placed_at(&label) {
                 Some(at) => {
                     let _ = view.set_bounds(bounds(at, size));
@@ -447,38 +428,6 @@ mod tests {
         assert!(!is_shown(&open));
     }
     #[test]
-    fn a_reload_of_the_window_closes_the_popup_open_over_it() {
-        let source = include_str!("popup.rs").replace('\r', "");
-        let reloaded = &source[source.find("pub fn app_reloaded(").expect("app_reloaded")..];
-        let reloaded = &reloaded[..reloaded.find("\n}\n").expect("its end")];
-        assert!(reloaded.contains("view.window().label() == window"));
-        assert!(reloaded.contains("want(None);") && reloaded.contains("closed(app);"));
-        let lib = include_str!("../../../../src/lib.rs").replace('\r', "");
-        let orphans = lib.find("orden_web::web_orphans::app_reloaded(").expect("the reload");
-        let after = &lib[orphans..orphans + 300];
-        assert!(after.contains("orden_extensions::extensions::popup::app_reloaded("));
-    }
-    #[test]
-    fn nothing_reaches_the_popup_without_asking_its_browser_first() {
-        let source = include_str!("popup.rs").replace('\r', "");
-        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        let calls = ["add_child(", ".set_position(", ".set_size(", ".set_bounds(", ".close()"];
-        let mut checked = 0;
-        let starts = ["\nfn ", "\npub fn ", "\npub async fn "];
-        for body in starts.iter().flat_map(|start| code.split(start).skip(1)) {
-            let body = body.split("\n}\n").next().unwrap_or(body);
-            if calls.iter().any(|call| body.contains(call)) {
-                checked += 1;
-                assert!(
-                    body.contains("answering(") || body.contains("answers("),
-                    "a call into the popup's browser that does not ask it first: {}",
-                    body.lines().next().unwrap_or_default()
-                );
-            }
-        }
-        assert!(checked >= 4, "the scan found the calls it is about ({checked})");
-    }
-    #[test]
     fn a_popup_closed_or_opened_again_before_it_was_built_is_never_built() {
         let first = fresh_label();
         want(Some(first.clone()));
@@ -535,43 +484,10 @@ mod tests {
         );
         assert!(!told.contains("a.example"));
         let source = include_str!("popup.rs").replace('\r', "");
-        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        assert!(code.contains("\"Browser.getWindowForTarget\""));
-        let opening = code.split("pub async fn extension_popup_open(").nth(1).unwrap_or_default();
-        let opening = opening.split("\n}\n").next().unwrap_or_default();
+        let opening = source.split("pub async fn extension_popup_open(").nth(1).unwrap_or_default();
         let private =
             opening.find("is_private(page.label())").expect("a private page is told nothing");
-        let told = opening.find("over = page.url()").expect("the page under the popup");
-        assert!(private < told);
-    }
-    #[test]
-    fn a_popup_that_closes_itself_closes_its_panel_instead_of_leaving_it_black() {
-        assert!(closes_itself(Some(CLOSES)));
-        assert!(!closes_itself(Some("__ordenOther")) && !closes_itself(None));
-        let source = include_str!("popup.rs").replace('\r', "");
-        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        let body = code.split("\nfn sent(").nth(1).unwrap_or_default();
-        let body = body.split("\n}\n").next().unwrap_or(body);
-        let heard = body.find("devtools::hear(").expect("the popup's own close is heard");
-        let gone =
-            body.find("if !is_shown(view.label())").expect("a popup closed meanwhile is let go");
-        let kept = body.find("\"Runtime.enable\"").expect("its close outlives the page's process");
-        let bound = body.find("\"Runtime.addBinding\"").expect("the popup is given its close");
-        let scripted = body.find("Page.addScriptToEvaluateOnNewDocument").expect("its script");
-        let navigated = body.find("view.navigate(address)").expect("its page");
-        assert!(
-            heard < gone && gone < kept && kept < bound && bound < scripted && scripted < navigated
-        );
-        let after = &body[navigated..];
-        let again = after.find("if !is_shown(view.label())").expect("closed while it was told");
-        let freed = after.find("devtools::let_go_of(view.label())").expect("its agent is let go");
-        assert!(again < freed, "{after}");
-        assert!(body.contains("went(&closing, &label)"));
-        let closing = code.split("\nfn closed(").nth(1).unwrap_or_default();
-        let closing = closing.split("\n}\n").next().unwrap_or_default();
-        let taken = closing.find("taken()").expect("the popup shown");
-        let released = closing.find("devtools::let_go_of(&label)").expect("its agent is let go");
-        assert!(taken < released);
+        assert!(private < opening.find("over = page.url()").expect("the page under the popup"));
     }
     #[test]
     fn the_panel_under_the_button_is_as_large_as_the_popup_at_every_scale_the_two_can_have() {
@@ -593,20 +509,6 @@ mod tests {
         assert_eq!(panel((100, 50), 0.0), (100, 50));
     }
     #[test]
-    fn a_popup_is_never_moved_or_sized_by_half_so_where_its_window_was_never_wins() {
-        let source = include_str!("popup.rs").replace('\r', "");
-        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        assert!(!code.contains(".set_position("));
-        assert_eq!(code.matches(".set_size(").count(), 1);
-        assert!(code.contains("match placed_at(&label)"));
-        assert!(code.contains("place_at(&label, at);"));
-        assert!(code.contains("place_at(view.label(), at);"));
-        let (one, other) = (fresh_label(), fresh_label());
-        place_at(&one, PhysicalPosition::new(10.0, 20.0));
-        assert_eq!(placed_at(&one), Some(PhysicalPosition::new(10.0, 20.0)));
-        assert_eq!(placed_at(&other), None);
-    }
-    #[test]
     fn a_popup_is_never_put_where_its_panel_is_not_drawn() {
         let rect = |x: f64, y: f64, width: f64, height: f64| Rect { x, y, width, height };
         assert!(laid(&rect(640.0, 75.0, 25.0, 25.0)));
@@ -619,13 +521,6 @@ mod tests {
             rect(640.0, 75.0, f64::INFINITY, 25.0),
         ] {
             assert!(!laid(&hidden), "{hidden:?}");
-        }
-        let source = include_str!("popup.rs").replace('\r', "");
-        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        for name in ["pub async fn extension_popup_open(", "pub fn extension_popup_place("] {
-            let body = code.split(name).nth(1).unwrap_or_default();
-            let start = body.split_once(") ").map(|(_, rest)| rest).unwrap_or_default();
-            assert!(start.lines().nth(1).unwrap_or_default().contains("if !laid(&rect)"), "{name}");
         }
     }
     #[test]

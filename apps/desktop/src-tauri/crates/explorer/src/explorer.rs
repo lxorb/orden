@@ -19,28 +19,6 @@ mod tests {
         ("reach.rs", include_str!("explorer/reach.rs")),
         ("watch.rs", include_str!("explorer/watch.rs")),
     ];
-    const QUICK: [&str; 1] = ["explorer_cancel"];
-    #[test]
-    fn no_file_explorer_command_waits_on_a_disk_on_the_runtime_or_the_window_s_thread() {
-        for (file, source) in SOURCES {
-            let lines: Vec<&str> = source.lines().collect();
-            for (at, line) in lines.iter().enumerate() {
-                if !line.trim_start().starts_with("#[tauri::command") {
-                    continue;
-                }
-                let next = lines.get(at + 1).copied().unwrap_or_default();
-                if next.starts_with("pub async fn ") {
-                    continue;
-                }
-                let name =
-                    next.trim_start_matches("pub fn ").split(['(', '<']).next().unwrap_or_default();
-                assert!(
-                    *line == "#[tauri::command]" && QUICK.contains(&name),
-                    "{file}: {next}: a disk can take minutes to answer; make it an async fn that hands its work off_the_runtime"
-                );
-            }
-        }
-    }
     const WRITES: [(&str, &str); 8] = [
         ("explorer_make", "touches(&app)"),
         ("explorer_write", "touches(&app)"),
@@ -66,7 +44,7 @@ mod tests {
         "explorer_search",
     ];
     #[test]
-    fn every_file_explorer_command_that_writes_asks_the_fence_about_what_it_writes() {
+    fn every_file_explorer_command_leaves_the_runtime_and_asks_the_fence_about_what_it_writes() {
         let mut found = Vec::new();
         for (file, source) in SOURCES {
             for rest in source.split("#[tauri::command").skip(1) {
@@ -80,6 +58,12 @@ mod tests {
         named.sort_unstable();
         listed.sort_unstable();
         assert_eq!(named, listed, "say of each command whether it writes");
+        for (file, name, body) in &found {
+            assert!(
+                *name == "explorer_cancel" || body.contains("off_the_runtime("),
+                "{file} {name}: a disk can take minutes to answer; make it an async fn that hands its work off_the_runtime"
+            );
+        }
         let unasked: Vec<String> = found
             .iter()
             .filter(|(_, name, body)| {

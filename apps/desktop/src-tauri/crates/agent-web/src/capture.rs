@@ -38,12 +38,8 @@ fn no_paper() -> Answer {
     Answer::error(Code::BadArguments, "a PDF needs the paper it is printed on")
 }
 fn taken(app: &AppHandle, caller: &Caller, tab: &str, asked: Asked) -> Answer {
-    use crate::engines;
     use orden_agents::verbs::Captured;
 
-    if engines::cannot(VERB).is_some() {
-        return engines::refused(VERB);
-    }
     if crate::tabs::find(caller.id(), tab).is_some() && !caller.holds(Scope::Browser) {
         return Answer::error(Code::NotGranted, "this agent was not granted tabs of its own");
     }

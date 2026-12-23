@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
-use orden_base::paths::{cannot, highlights_of, in_spaces, is_pdf, write_in_place};
+use orden_base::paths::{cannot, highlights_of, in_spaces, is_pdf, unless_missing, write_in_place};
 use orden_base::trees::trees_of;
 
 const LIMIT: u64 = 8 * 1024 * 1024;
@@ -33,12 +33,8 @@ fn write_sidecar(target: &Path, content: &str) -> Result<(), String> {
         return Err(format!("{} would hold too much", target.display()));
     }
     if content.is_empty() {
-        return match fs::remove_file(target) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                Err(cannot("delete", target, &error))
-            }
-            _ => Ok(()),
-        };
+        return unless_missing(fs::remove_file(target))
+            .map_err(|error| cannot("delete", target, &error));
     }
     write_in_place(target, content.as_bytes())
 }

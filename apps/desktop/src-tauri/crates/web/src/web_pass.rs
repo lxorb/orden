@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter as _, Manager as _};
 
 pub const BINDING: &str = "ordenPass";
-const SCRIPT: &str = include_str!("web_pass.js");
+pub const SCRIPT: &str = include_str!("web_pass.js");
 const LONGEST: usize = 64 * 1024;
 const LONGEST_ID: usize = 64;
 const LONGEST_VALUE: usize = 4096;
@@ -50,9 +50,6 @@ const ROLES: [&str; 25] = [
     "bday",
     "unknown",
 ];
-pub fn script() -> &'static str {
-    SCRIPT.trim().trim_start_matches(';')
-}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Place {
     pub frame: String,
@@ -543,8 +540,8 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        event_told, fill_asked, fill_checked, frames_in, message_read, place_in, placed_by, script,
-        secure, Place, Queues, Said, MOST_FRAMES,
+        event_told, fill_asked, fill_checked, frames_in, message_read, place_in, placed_by, secure,
+        Place, Queues, Said, MOST_FRAMES,
     };
 
     #[test]
@@ -809,10 +806,8 @@ mod tests {
         assert_eq!(with["doc"], "ab12");
     }
     #[test]
-    fn the_script_is_handed_over_whole_and_answers_to_the_binding() {
-        assert!(script().starts_with("(function ()"));
-        assert!(script().contains("globalThis.ordenPass"));
-        assert!(script().contains("__ordenPass"));
-        assert!(super::FILL.contains("__ordenPass"));
+    fn the_script_answers_to_the_binding() {
+        assert!(super::SCRIPT.contains(&format!("globalThis.{}", super::BINDING)));
+        assert!(super::SCRIPT.contains("__ordenPass") && super::FILL.contains("__ordenPass"));
     }
 }

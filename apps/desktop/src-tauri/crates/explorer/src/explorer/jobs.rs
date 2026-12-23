@@ -13,7 +13,7 @@ use super::bin::{self, Ticket};
 use super::changes::gone;
 use super::listing::{asked, listed, touches, Entry};
 use super::reach::{Explored, Use};
-use orden_base::paths::{first_spot, inside, path_key, same_path, taken};
+use orden_base::paths::{first_spot, lies, path_key, same_path, taken, Place};
 use orden_base::Held as _;
 
 const PROGRESS: &str = "explorer://progress";
@@ -172,48 +172,60 @@ pub async fn explorer_transfer(
         let mut out = Transferred::default();
         let item_how = |from: &Path| hows.get(from).copied().unwrap_or(how);
         let plan = planned_by(&froms, &folder, &item_how, clash, &touches(&app), &mut out);
-        let mut meter = Meter {
-            app: Some(&app),
-            job: &job,
-            total: plan.iter().map(|(from, _)| weight(from, &running)).sum(),
-            bytes: 0,
-            items: 0,
-            count: plan.len(),
-            said: None,
-        };
-        for (from, to) in plan {
-            if running.stopped() {
-                out.cancelled = true;
-                break;
+        let mut replaced = Vec::new();
+        carried_each(&app, &running, plan, &mut out, |from, to, meter| {
+            if clash == Clash::Replace && fs::symlink_metadata(to).is_ok() {
+                replaced.push(bin::trash(to).map_err(|stays| stays.why)?);
             }
-            if clash == Clash::Replace && fs::symlink_metadata(&to).is_ok() {
-                match bin::trash(&to) {
-                    Ok(ticket) => out.replaced.push(ticket),
-                    Err(stays) => {
-                        out.failed.push(failed(&from, stays.why));
-                        continue;
-                    }
-                }
-            }
-            let item = item_how(&from);
-            match carried(&from, &to, item, &running, &mut meter) {
-                Ok(()) => out.done.push(Moved {
-                    from: from.display().to_string(),
-                    to: to.display().to_string(),
-                    stayed: item != how,
-                }),
-                Err(Stop::Cancelled) => {
-                    out.cancelled = true;
-                    break;
-                }
-                Err(Stop::Failed(why)) => out.failed.push(failed(&from, why)),
-            }
-            meter.items += 1;
-        }
-        meter.say(true);
+            let item = item_how(from);
+            carried(from, to, item, &running, meter)?;
+            Ok(item != how)
+        });
+        out.replaced = replaced;
         Ok(out)
     })
     .await
+}
+fn carried_each(
+    app: &AppHandle,
+    running: &Job,
+    plan: Vec<(PathBuf, PathBuf)>,
+    out: &mut Transferred,
+    mut each: impl FnMut(&Path, &Path, &mut Meter) -> Result<bool, Stop>,
+) {
+    let mut meter = Meter {
+        app: Some(app),
+        job: &running.id,
+        total: plan.iter().map(|(from, _)| weight(from, running)).sum(),
+        bytes: 0,
+        items: 0,
+        count: plan.len(),
+        said: None,
+    };
+    for (from, to) in plan {
+        if running.stopped() {
+            out.cancelled = true;
+            break;
+        }
+        match each(&from, &to, &mut meter) {
+            Ok(stayed) => out.done.push(Moved {
+                from: from.display().to_string(),
+                to: to.display().to_string(),
+                stayed,
+            }),
+            Err(Stop::Cancelled) => {
+                out.cancelled = true;
+                break;
+            }
+            Err(Stop::Failed(why)) => out.failed.push(failed(&from, why)),
+        }
+        meter.items += 1;
+    }
+    meter.emit("");
+}
+const INTO_ITSELF: &str = "a folder cannot go inside itself";
+fn into_itself(from: &Path, folder: &Path) -> bool {
+    orden_base::carry::into_itself(from, folder).is_err()
 }
 fn failed(path: &Path, why: String) -> Failed {
     Failed { path: path.display().to_string(), why }
@@ -247,8 +259,8 @@ fn planned_by(
             first_spot(to, is_file, |one| !taken(one, is_file) && !landing.contains(&path_key(one)))
         };
         let mut to = folder.join(name);
-        if orden_base::carry::into_itself(from, folder).is_err() {
-            out.failed.push(failed(from, "a folder cannot go inside itself".to_owned()));
+        if into_itself(from, folder) {
+            out.failed.push(failed(from, INTO_ITSELF.to_owned()));
             continue;
         }
         if same(from, &to) {
@@ -264,7 +276,7 @@ fn planned_by(
             to = free(&to);
         } else if fs::symlink_metadata(&to).is_ok() {
             match clash {
-                Clash::Replace if froms.iter().any(|one| inside(&to, one)) => {
+                Clash::Replace if froms.iter().any(|one| holds(&to, one)) => {
                     out.failed.push(failed(
                         from,
                         format!(
@@ -291,6 +303,12 @@ fn planned_by(
     }
     plan
 }
+fn holds(folder: &Path, one: &Path) -> bool {
+    match lies(folder, one) {
+        Place::In => true,
+        Place::Out | Place::Unsure => false,
+    }
+}
 fn weight(path: &Path, running: &Job) -> u64 {
     let Ok(meta) = fs::symlink_metadata(path) else {
         return 0;
@@ -299,22 +317,34 @@ fn weight(path: &Path, running: &Job) -> u64 {
         return meta.len();
     }
     let mut total = 0;
-    let mut waiting = vec![path.to_path_buf()];
-    while let Some(folder) = waiting.pop() {
-        if running.stopped() {
-            break;
+    every_below(path, running, |kind, one| {
+        if kind.is_file() {
+            total += one.metadata().map_or(0, |meta| meta.len());
         }
+    });
+    total
+}
+fn every_below(
+    root: &Path,
+    running: &Job,
+    mut each: impl FnMut(fs::FileType, &fs::DirEntry),
+) -> bool {
+    let mut waiting = vec![root.to_path_buf()];
+    while let Some(folder) = waiting.pop() {
         for one in fs::read_dir(&folder).into_iter().flatten().flatten() {
-            match one.file_type() {
-                Ok(kind) if kind.is_dir() => waiting.push(one.path()),
-                Ok(kind) if kind.is_file() => {
-                    total += one.metadata().map_or(0, |meta| meta.len());
-                }
-                _ => {}
+            if running.stopped() {
+                return false;
             }
+            let Ok(kind) = one.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                waiting.push(one.path());
+            }
+            each(kind, &one);
         }
     }
-    total
+    true
 }
 enum Stop {
     Cancelled,
@@ -342,12 +372,6 @@ impl Meter<'_> {
             self.emit(name);
         }
     }
-    fn say(&mut self, last: bool) {
-        if last || self.said.is_none_or(|at| at.elapsed() >= EVERY) {
-            self.said = Some(Instant::now());
-            self.emit("");
-        }
-    }
     fn emit(&self, name: &str) {
         let Some(app) = self.app else {
             return;
@@ -367,7 +391,10 @@ impl Meter<'_> {
 }
 fn carried(from: &Path, to: &Path, how: How, running: &Job, meter: &mut Meter) -> Result<(), Stop> {
     if fs::symlink_metadata(to).is_ok() {
-        return Err(Stop::Failed(format!("{} is already there", to.display())));
+        return Err(Stop::Failed(format!("{} is there already", to.display())));
+    }
+    if to.parent().is_some_and(|folder| into_itself(from, folder)) {
+        return Err(Stop::Failed(INTO_ITSELF.to_owned()));
     }
     if how == How::Move {
         let bytes = weight(from, running);
@@ -442,56 +469,12 @@ pub async fn explorer_put(
             .collect::<Result<_, String>>()?;
         let running = Job::begin(&job);
         let mut out = Transferred::default();
-        let mut meter = Meter {
-            app: Some(&app),
-            job: &job,
-            total: judged.iter().map(|(from, _)| weight(from, &running)).sum(),
-            bytes: 0,
-            items: 0,
-            count: judged.len(),
-            said: None,
-        };
-        put_all(judged, how, &running, &mut meter, &mut out);
-        meter.say(true);
+        carried_each(&app, &running, judged, &mut out, |from, to, meter| {
+            carried(from, to, how, &running, meter).map(|()| false)
+        });
         Ok(out)
     })
     .await
-}
-fn put_all(
-    judged: Vec<(PathBuf, PathBuf)>,
-    how: How,
-    running: &Job,
-    meter: &mut Meter,
-    out: &mut Transferred,
-) {
-    for (from, to) in judged {
-        if running.stopped() {
-            out.cancelled = true;
-            break;
-        }
-        if fs::symlink_metadata(&to).is_ok() {
-            out.failed.push(failed(&from, format!("{} is there already", to.display())));
-            continue;
-        }
-        if to.parent().is_some_and(|folder| orden_base::carry::into_itself(&from, folder).is_err())
-        {
-            out.failed.push(failed(&from, "a folder cannot go inside itself".to_owned()));
-            continue;
-        }
-        match carried(&from, &to, how, running, meter) {
-            Ok(()) => out.done.push(Moved {
-                from: from.display().to_string(),
-                to: to.display().to_string(),
-                stayed: false,
-            }),
-            Err(Stop::Cancelled) => {
-                out.cancelled = true;
-                break;
-            }
-            Err(Stop::Failed(why)) => out.failed.push(failed(&from, why)),
-        }
-        meter.items += 1;
-    }
 }
 #[derive(Serialize, Default)]
 pub struct Count {
@@ -506,26 +489,15 @@ pub async fn explorer_count(app: AppHandle, job: String, path: String) -> Result
         let root = asked(&app, &path, Use::Look)?;
         let running = Job::begin(&job);
         let mut out = Count::default();
-        let mut waiting = vec![root];
-        while let Some(folder) = waiting.pop() {
-            if running.stopped() {
-                out.cancelled = true;
-                break;
+        let whole = every_below(&root, &running, |kind, one| {
+            if kind.is_dir() {
+                out.folders += 1;
+            } else {
+                out.files += 1;
+                out.bytes += one.metadata().map_or(0, |meta| meta.len());
             }
-            for one in fs::read_dir(&folder).into_iter().flatten().flatten() {
-                match one.file_type() {
-                    Ok(kind) if kind.is_dir() => {
-                        out.folders += 1;
-                        waiting.push(one.path());
-                    }
-                    Ok(_) => {
-                        out.files += 1;
-                        out.bytes += one.metadata().map_or(0, |meta| meta.len());
-                    }
-                    Err(_) => {}
-                }
-            }
-        }
+        });
+        out.cancelled = !whole;
         Ok(out)
     })
     .await
@@ -625,8 +597,8 @@ fn walk_matching(
 #[cfg(test)]
 mod tests {
     use super::{
-        carried, planned, planned_by, put_all, walk_matching, Clash, How, Job, Meter, Searched,
-        Stop, Transferred,
+        carried, planned, planned_by, walk_matching, Clash, How, Job, Meter, Searched, Stop,
+        Transferred,
     };
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -742,7 +714,13 @@ mod tests {
         assert!(inner.join("a.jpg").exists());
         assert!(outer.join("kept.txt").exists());
     }
-    fn nothing_replaces_the_spaces_or_a_folder_holding_them(how: How) {
+    #[test]
+    fn nothing_replaces_the_spaces_or_a_folder_holding_them() {
+        for how in [How::Copy, How::Move] {
+            nothing_replaces_them(how);
+        }
+    }
+    fn nothing_replaces_them(how: How) {
         let dir = tempfile::tempdir().expect("a folder");
         let (root, fences) = super::super::reach::fenced_tree(dir.path());
         let may = |to: &Path| super::super::reach::touched(&fences, &orden_base::paths::real, to);
@@ -763,14 +741,6 @@ mod tests {
         }
         assert!(fences.spaces.expect("spaces").join("Work").join("plan.md").is_file());
     }
-    #[test]
-    fn a_copy_never_replaces_the_spaces_or_a_folder_holding_them() {
-        nothing_replaces_the_spaces_or_a_folder_holding_them(How::Copy);
-    }
-    #[test]
-    fn a_move_never_replaces_the_spaces_or_a_folder_holding_them() {
-        nothing_replaces_the_spaces_or_a_folder_holding_them(How::Move);
-    }
     fn meter() -> Meter<'static> {
         Meter { app: None, job: "test", total: 0, bytes: 0, items: 0, count: 0, said: None }
     }
@@ -780,17 +750,10 @@ mod tests {
         let folder = dir.path().join("f");
         fs::create_dir_all(folder.join("deeper")).expect("folders");
         let running = Job::begin("test-put-inside");
-        let mut out = Transferred::default();
-        put_all(
-            vec![(folder.clone(), folder.join("deeper").join("f"))],
-            How::Copy,
-            &running,
-            &mut meter(),
-            &mut out,
-        );
-        assert_eq!(out.failed.len(), 1);
-        assert!(out.done.is_empty());
-        assert!(!folder.join("deeper").join("f").exists());
+        let inside = folder.join("deeper").join("f");
+        let put = carried(&folder, &inside, How::Copy, &running, &mut meter());
+        assert!(matches!(put, Err(Stop::Failed(_))));
+        assert!(!inside.exists());
     }
     #[test]
     fn a_folder_is_copied_whole_and_moved_with_nothing_left_behind() {

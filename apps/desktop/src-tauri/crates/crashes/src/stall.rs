@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use tauri::AppHandle;
 use tauri::Manager as _;
 
+use orden_base::clock::millis;
 use orden_base::logs::say;
 
 const STALL: Duration = Duration::from_secs(1);
@@ -132,9 +133,6 @@ fn last_run(marker: &Path) -> Option<String> {
         left.doing,
         orden_base::clock::iso(left.since)
     ))
-}
-fn millis(span: Duration) -> u64 {
-    u64::try_from(span.as_millis()).unwrap_or(u64::MAX)
 }
 fn seconds(span: Duration) -> String {
     let tenths = span.as_millis() / 100;

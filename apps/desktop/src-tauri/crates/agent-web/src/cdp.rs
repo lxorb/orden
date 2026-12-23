@@ -260,7 +260,7 @@ impl Heard {
             return;
         };
         if let Some((row, _)) = self.requests.iter_mut().find(|(one, _)| one.seq == seq) {
-            row.ms = u64::try_from(at.elapsed().as_millis()).ok();
+            row.ms = Some(orden_base::clock::millis(at.elapsed()));
             row.failed = failed;
         }
     }
@@ -471,23 +471,21 @@ const EVENTS: &str = concat!(
     "|Input.dragIntercepted|Target.detachedFromTarget",
 );
 pub fn follow_view(view: &View, label: &str) {
-    {
-        let page = heard(label);
-        if std::mem::replace(&mut page.held().followed, true) {
-            return;
+    let page = heard(label);
+    if std::mem::replace(&mut page.held().followed, true) {
+        return;
+    }
+    let hearing = move |method: &str, session: Option<&str>, params: &Value| {
+        if EVENTS.split('|').any(|one| one == method) {
+            let mut held = page.held();
+            heard_event(&mut held, method, session.unwrap_or_default(), params.clone());
         }
-        let hearing = move |method: &str, session: Option<&str>, params: &Value| {
-            if EVENTS.split('|').any(|one| one == method) {
-                let mut held = page.held();
-                heard_event(&mut held, method, session.unwrap_or_default(), params.clone());
-            }
-        };
-        match view {
-            View::Webview(webview) => {
-                let _ = orden_web::engine::devtools::hear(webview, hearing);
-            }
-            View::Windowless(windowless) => windowless.hear(Box::new(hearing)),
+    };
+    match view {
+        View::Webview(webview) => {
+            let _ = orden_web::engine::devtools::hear(webview, hearing);
         }
+        View::Windowless(windowless) => windowless.hear(Box::new(hearing)),
     }
 }
 fn heard_event(held: &mut Heard, method: &str, session: &str, event: Value) {

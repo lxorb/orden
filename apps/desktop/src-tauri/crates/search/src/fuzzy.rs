@@ -147,36 +147,6 @@ fn ranges(body: &str, at: &[usize]) -> Vec<Span> {
     }
     out
 }
-#[allow(dead_code)]
-#[must_use]
-fn fuzzy_terms(query: &Query) -> Vec<String> {
-    let mut out = Vec::new();
-    if gather(query, &mut out) {
-        out
-    } else {
-        Vec::new()
-    }
-}
-fn gather(query: &Query, out: &mut Vec<String>) -> bool {
-    match query {
-        Query::All { of } => of.iter().all(|one| gather(one, out)),
-        Query::Text { text, fold: folded } => {
-            if !folded || text.chars().any(char::is_whitespace) {
-                return false;
-            }
-            out.push(fold(text));
-            true
-        }
-        Query::Path { .. } | Query::File { .. } | Query::Tag { .. } | Query::Property { .. } => {
-            true
-        }
-        Query::Any { .. }
-        | Query::Not { .. }
-        | Query::Regex { .. }
-        | Query::Scope { .. }
-        | Query::Content { .. } => false,
-    }
-}
 #[must_use]
 pub fn without_words(query: &Query) -> Query {
     match query {
@@ -348,48 +318,10 @@ fn row(
 mod tests {
     use std::cmp::Reverse;
 
-    use super::{
-        fit_at, fuzzy_terms, letters_of, ranges, without_words, Fuzzy, FuzzyHit, Word, SCORED,
-    };
+    use super::{fit_at, letters_of, ranges, without_words, Fuzzy, FuzzyHit, Word, SCORED};
     use crate::matcher::Note;
     use crate::query::Query;
 
-    fn query(json: &str) -> Query {
-        serde_json::from_str(json).expect("a query the app could have sent")
-    }
-    fn text(word: &str) -> String {
-        format!(r#"{{"kind":"text","text":"{word}","fold":true}}"#)
-    }
-    fn exact(word: &str) -> String {
-        format!(r#"{{"kind":"text","text":"{word}","fold":false}}"#)
-    }
-    fn all(parts: &[String]) -> String {
-        format!(r#"{{"kind":"all","of":[{}]}}"#, parts.join(","))
-    }
-    fn any(parts: &[String]) -> String {
-        format!(r#"{{"kind":"any","of":[{}]}}"#, parts.join(","))
-    }
-    fn without(part: &str) -> String {
-        format!(r#"{{"kind":"not","of":{part}}}"#)
-    }
-    fn scope(unit: &str, part: &str) -> String {
-        format!(r#"{{"kind":"scope","unit":"{unit}","of":{part}}}"#)
-    }
-    fn pattern(source: &str) -> String {
-        format!(r#"{{"kind":"regex","source":"{source}","fold":false}}"#)
-    }
-    fn path(one: &str) -> String {
-        format!(r#"{{"kind":"path","text":"{one}","fold":true}}"#)
-    }
-    fn file(one: &str) -> String {
-        format!(r#"{{"kind":"file","text":"{one}","fold":true}}"#)
-    }
-    fn tag(one: &str) -> String {
-        format!(r#"{{"kind":"tag","tag":"{one}"}}"#)
-    }
-    fn property(one: &str) -> String {
-        format!(r#"{{"kind":"property","name":"{one}","value":null}}"#)
-    }
     fn fit(term: &str, line: &str) -> Option<(i32, Vec<usize>)> {
         let letters = letters_of(term);
         let head = *letters.first()?;
@@ -424,15 +356,15 @@ mod tests {
             }
         }
     }
-    fn terms(json: &str) -> Vec<String> {
-        fuzzy_terms(&query(json))
+    fn asking(words: &str) -> Fuzzy {
+        Fuzzy::new(&words.split(' ').map(String::from).collect::<Vec<_>>())
     }
     const NOTE: &str = "# Meeting notes\n\nAlpha met Beta on Monday.\n\n## The quarter plan\n\nBeta wrote it up.\n";
     fn note<'a>(path: &'a str, body: &'a str) -> Note<'a> {
         Note::new(path, "Work/Meeting.md", "Meeting.md", body)
     }
-    fn best(json: &str, body: &str) -> Option<FuzzyHit> {
-        Fuzzy::new(&terms(json)).best(&note("/space/Work/Meeting.md", body))
+    fn best(words: &str, body: &str) -> Option<FuzzyHit> {
+        asking(words).best(&note("/space/Work/Meeting.md", body))
     }
     fn lit(hit: &FuzzyHit) -> String {
         let units: Vec<u16> = hit.text.encode_utf16().collect();
@@ -480,57 +412,29 @@ mod tests {
         assert_eq!(marks.first().map(|span| (span.from, span.to)), Some((0, 4)));
     }
     #[test]
-    fn bare_words_are_relaxed_folded() {
-        assert_eq!(terms(&all(&[text("meting"), text("notes")])), ["meting", "notes"]);
-        assert_eq!(terms(&text("MeTing")), ["meting"]);
-        assert!(terms(&all(&[])).is_empty());
-        assert!(terms(&path("Work")).is_empty());
-        let left = without_words(&query(&all(&[text("meting"), text("notes")])));
-        assert_eq!(left, Query::All { of: Vec::new() });
-    }
-    #[test]
-    fn and_words_narrowed_by_an_operator_that_asks_about_the_note() {
-        assert_eq!(terms(&all(&[text("meting"), path("Work")])), ["meting"]);
-        assert_eq!(
-            terms(&all(&[text("meting"), tag("work"), file("a"), property("status")])),
-            ["meting"]
-        );
-    }
-    #[test]
-    fn but_nothing_the_reader_asked_to_be_exact() {
-        assert!(terms(&text("a phrase")).is_empty());
-        assert!(terms(&pattern("re")).is_empty());
-        assert!(terms(&all(&[text("a"), without(&text("b"))])).is_empty());
-        assert!(terms(&any(&[text("a"), text("b")])).is_empty());
-        assert!(terms(&scope("line", &all(&[text("a"), text("b")]))).is_empty());
-        assert!(terms(&exact("Alpha")).is_empty());
-        assert!(terms(r#"{"kind":"content","text":"meting","fold":true}"#).is_empty());
-        assert!(terms(&all(&[text("meting"), text("a phrase")])).is_empty());
-    }
-    #[test]
     fn a_note_still_answers_the_operators_when_there_were_any() {
-        let left = without_words(&query(&all(&[text("meting"), path("Work")])));
+        let text = |text: &str| Query::Text { text: text.to_string(), fold: true };
+        let path = Query::Path { text: "Work".to_string(), fold: true };
+        assert_eq!(without_words(&text("meting")), Query::All { of: Vec::new() });
         assert_eq!(
-            left,
-            Query::All { of: vec![Query::Path { text: "Work".to_string(), fold: true }] }
+            without_words(&Query::All { of: vec![text("meting"), path.clone()] }),
+            Query::All { of: vec![path] }
         );
     }
     #[test]
     fn a_note_offers_one_best_line_that_holds_every_term() {
-        let found = best(&all(&[text("quater"), text("plan")]), NOTE).expect("a hit");
+        let found = best("quater plan", NOTE).expect("a hit");
         assert_eq!(found.text, "## The quarter plan");
         assert_eq!(found.line, 4);
         assert!(!found.ranges.is_empty());
-        let found = best(&text("bta"), NOTE).expect("a hit");
-        assert!(found.score() > 0);
-        assert!(best(&all(&[text("alpha"), text("plan")]), NOTE).is_none());
-        assert!(best(&all(&[text("alpha"), text("monday")]), NOTE).is_some());
-        assert!(best(&text("zzz"), NOTE).is_none());
-        assert!(best(&text("quarter plan"), NOTE).is_none());
+        assert!(best("bta", NOTE).expect("a hit").score() > 0);
+        assert!(best("alpha plan", NOTE).is_none());
+        assert!(best("alpha monday", NOTE).is_some());
+        assert!(best("zzz", NOTE).is_none());
     }
     #[test]
     fn marks_where_the_letters_are_in_the_row_not_in_the_note() {
-        let found = best(&text("meting"), NOTE).expect("a hit");
+        let found = best("meting", NOTE).expect("a hit");
         assert_eq!(found.text, "# Meeting notes");
         let units = found.text.encode_utf16().count();
         for range in &found.ranges {
@@ -538,43 +442,27 @@ mod tests {
         }
         assert_eq!(lit(&found), "Meting");
     }
-    fn ranked(json: &str, bodies: &[(&str, &str)]) -> Vec<String> {
-        let fuzzy = Fuzzy::new(&terms(json));
-        let mut found: Vec<FuzzyHit> =
-            bodies.iter().filter_map(|(one, body)| fuzzy.best(&note(one, body))).collect();
-        found.sort_by_key(|hit| Reverse(hit.score()));
-        found.into_iter().map(|hit| hit.path).collect()
-    }
     #[test]
     fn puts_the_note_that_says_the_words_first() {
-        assert_eq!(
-            ranked(
-                &all(&[text("quater"), text("plan")]),
-                &[
-                    ("/exact.md", "The quarter plan for the year"),
-                    ("/scattered.md", "q u a t e r and a plan"),
-                    ("/middle.md", "inequater complan"),
-                ]
-            ),
-            ["/exact.md", "/middle.md", "/scattered.md"]
-        );
-    }
-    #[test]
-    fn and_a_note_that_answers_nothing_is_not_in_the_list() {
-        assert_eq!(
-            ranked(
-                &text("quater"),
-                &[("/yes.md", "the quarter"), ("/no.md", "nothing of the kind here"),]
-            ),
-            ["/yes.md"]
-        );
+        let fuzzy = asking("quater plan");
+        let mut found: Vec<FuzzyHit> = [
+            ("/exact.md", "The quarter plan for the year"),
+            ("/scattered.md", "q u a t e r and a plan"),
+            ("/no.md", "nothing of the kind here"),
+            ("/middle.md", "inequater complan"),
+        ]
+        .iter()
+        .filter_map(|(one, body)| fuzzy.best(&note(one, body)))
+        .collect();
+        found.sort_by_key(|hit| Reverse(hit.score()));
+        let paths: Vec<String> = found.into_iter().map(|hit| hit.path).collect();
+        assert_eq!(paths, ["/exact.md", "/middle.md", "/scattered.md"]);
     }
     #[test]
     fn a_letter_the_note_has_not_got_is_looked_for_on_the_line_only() {
         let body = "a\n".repeat(400_000);
-        let fuzzy = Fuzzy::new(&terms(&text("az")));
         let started = std::time::Instant::now();
-        let found = fuzzy.best(&note("/long.md", &body));
+        let found = best("az", &body);
         let spent = started.elapsed();
         assert!(found.is_none(), "no line holds the term");
         assert!(spent.as_secs() < 5, "{spent:?} for 800 KB of lines");
@@ -584,12 +472,12 @@ mod tests {
         let line = "の".repeat(SCORED);
         let body = format!("{line}\n");
         assert_eq!(super::cut(&body, 0, body.len() - 1) % "の".len(), 0);
-        assert!(best(&text("のの"), &body).is_some());
+        assert!(best("のの", &body).is_some());
     }
     #[test]
     fn a_long_line_is_scored_as_far_as_it_is_shown() {
         let line = format!("{}めも{}", "の".repeat(150), "の".repeat(300));
-        let found = best(&text("めも"), &line).expect("the letters are on the line");
+        let found = best("めも", &line).expect("the letters are on the line");
         assert!(found.text.contains('め'), "{}", found.text);
     }
 }

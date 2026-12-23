@@ -349,12 +349,6 @@ pub fn keyboard_to<R: Runtime>(webview: &Webview<R>) {
 pub fn take_keyboard(webview: Webview) {
     keyboard_to(&webview);
 }
-#[tauri::command]
-pub fn raise_window(app: AppHandle, label: String) {
-    if let Some(window) = app.get_window(&label) {
-        raised(&window);
-    }
-}
 fn read(app: &AppHandle) -> Option<Placement> {
     let path = file(app).ok()?;
     if std::fs::metadata(&path).ok()?.len() > MOST {

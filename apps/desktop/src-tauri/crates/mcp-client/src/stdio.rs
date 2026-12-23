@@ -5,10 +5,10 @@ use std::process::{Child, ChildStdin, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use orden_base::family::{self, Family};
 use orden_base::Held as _;
 use serde_json::Value;
 
-use crate::family::{self, Family};
 use crate::rpc::{Peer, Wire};
 
 const KEPT_LINES: usize = 12;

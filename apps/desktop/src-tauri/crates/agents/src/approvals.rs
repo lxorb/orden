@@ -132,6 +132,22 @@ impl<'a> Asking<'a> {
             call: grant.call.clone(),
         }
     }
+    fn held(self, answer: ApprovalAnswer, spent: Spent) -> Held {
+        let approval = Approval {
+            id: format!("q{}", NEXT.fetch_add(1, Ordering::Relaxed)),
+            agent: self.agent.to_string(),
+            name: spelled_out(self.name),
+            category: self.category,
+            summary: spelled_out(&self.summary),
+            site: self.site,
+            tab: self.tab,
+            verb: verb_of(&self.key).to_owned(),
+            thread: self.thread,
+            asked: orden_base::clock::now(),
+            answer,
+        };
+        Held { approval, key: self.key, at: Instant::now(), spent }
+    }
 }
 pub fn unless_allowed(app: &AppHandle, asking: Asking<'_>) -> Option<Answer> {
     if allowed(&asking) {
@@ -179,25 +195,9 @@ fn told(app: &AppHandle) -> impl FnOnce(Event) + '_ {
     }
 }
 pub fn granted(app: &AppHandle, asking: Asking<'_>, answer: ApprovalAnswer) -> Approval {
-    let approval = Approval {
-        id: format!("q{}", NEXT.fetch_add(1, Ordering::Relaxed)),
-        agent: asking.agent.to_string(),
-        name: spelled_out(asking.name),
-        category: asking.category,
-        summary: spelled_out(&asking.summary),
-        site: asking.site,
-        tab: asking.tab,
-        verb: verb_of(&asking.key).to_owned(),
-        thread: asking.thread.clone(),
-        asked: orden_base::clock::now(),
-        answer,
-    };
-    held().push(Held {
-        approval: approval.clone(),
-        key: asking.key,
-        at: Instant::now(),
-        spent: Spent::By(None),
-    });
+    let one = asking.held(answer, Spent::By(None));
+    let approval = one.approval.clone();
+    held().push(one);
     let _ = app.emit(EVENT, Event::Answered { approval: approval.clone() });
     approval
 }
@@ -224,25 +224,9 @@ fn ask_telling(asking: Asking<'_>, tell: impl FnOnce(Event)) -> Answer {
             _ => {}
         }
     }
-    let approval = Approval {
-        id: format!("q{}", NEXT.fetch_add(1, Ordering::Relaxed)),
-        agent: asking.agent.to_string(),
-        name: spelled_out(asking.name),
-        category: asking.category,
-        summary: spelled_out(&asking.summary),
-        site: asking.site,
-        tab: asking.tab,
-        verb: verb_of(&asking.key).to_owned(),
-        thread: asking.thread.clone(),
-        asked: orden_base::clock::now(),
-        answer: ApprovalAnswer::Pending,
-    };
-    all.push(Held {
-        approval: approval.clone(),
-        key: asking.key,
-        at: Instant::now(),
-        spent: Spent::No,
-    });
+    let one = asking.held(ApprovalAnswer::Pending, Spent::No);
+    let approval = one.approval.clone();
+    all.push(one);
     drop(all);
     tell(Event::Asked { approval: approval.clone() });
     Answer::NeedsApproval { approval: approval.id, summary: approval.summary }

@@ -1,6 +1,11 @@
 use std::io;
 use std::process::{Child, Command};
+use std::sync::Mutex;
+use std::time::Duration;
 
+use crate::Held as _;
+
+const LOOK: Duration = Duration::from_millis(15);
 pub struct Family {
     pid: u32,
     #[cfg(windows)]
@@ -8,13 +13,7 @@ pub struct Family {
 }
 pub fn spawn(command: &mut Command) -> io::Result<(Child, Family)> {
     #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-
-        const NO_WINDOW: u32 = 0x0800_0000;
-        keep_the_pipes();
-        command.creation_flags(NO_WINDOW);
-    }
+    keep_the_pipes();
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt as _;
@@ -28,54 +27,51 @@ pub fn spawn(command: &mut Command) -> io::Result<(Child, Family)> {
     };
     Ok((child, family))
 }
-impl Family {
-    pub fn end(&self) {
-        #[cfg(windows)]
+pub fn reaped(child: &Mutex<Option<Child>>) -> Option<i32> {
+    loop {
         {
-            if let Some(job) = &self.job {
-                end_job(job);
-                return;
+            let mut held = child.held();
+            match held.as_mut()?.try_wait() {
+                Ok(None) => {}
+                ended => {
+                    *held = None;
+                    return ended.ok().flatten().and_then(|status| status.code());
+                }
             }
-            let pid = self.pid.to_string();
-            std::thread::spawn(move || {
-                let _ = quiet(
-                    orden_base::outside::command("taskkill").args(["/T", "/F", "/PID", &pid]),
-                )
-                .status();
-            });
         }
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
-        end_group(self.pid);
-        #[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
-        {
-            let group = format!("-{}", self.pid);
-            std::thread::spawn(move || {
-                let _ = quiet(orden_base::outside::command("kill").args(["-KILL", "--", &group]))
-                    .status();
-            });
-        }
+        std::thread::sleep(LOOK);
     }
 }
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-#[allow(unsafe_code)]
-fn end_group(pid: u32) {
-    let Ok(group) = libc::pid_t::try_from(pid) else {
-        return;
-    };
-    if group > 0 {
-        let _ = unsafe { libc::killpg(group, libc::SIGKILL) };
+impl Family {
+    #[cfg(unix)]
+    #[allow(unsafe_code)]
+    pub fn end(&self) {
+        if let Some(group) = libc::pid_t::try_from(self.pid).ok().filter(|group| *group > 0) {
+            let _ = unsafe { libc::killpg(group, libc::SIGKILL) };
+        }
     }
-}
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-fn quiet(command: &mut Command) -> &mut Command {
-    use std::process::Stdio;
-
     #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        command.creation_flags(0x0800_0000);
+    #[allow(unsafe_code)]
+    pub fn end(&self) {
+        use std::os::windows::io::AsRawHandle as _;
+        use std::process::Stdio;
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::System::JobObjects::TerminateJobObject;
+
+        if let Some(job) = &self.job {
+            let _ = unsafe { TerminateJobObject(HANDLE(job.as_raw_handle()), 1) };
+            return;
+        }
+        let pid = self.pid.to_string();
+        std::thread::spawn(move || {
+            let _ = crate::outside::command("taskkill")
+                .args(["/T", "/F", "/PID", &pid])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        });
     }
-    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
 }
 #[cfg(windows)]
 #[allow(unsafe_code)]
@@ -108,16 +104,7 @@ fn job_for(child: &Child) -> Option<std::os::windows::io::OwnedHandle> {
 }
 #[cfg(windows)]
 #[allow(unsafe_code)]
-fn end_job(job: &std::os::windows::io::OwnedHandle) {
-    use std::os::windows::io::AsRawHandle as _;
-    use windows::Win32::Foundation::HANDLE;
-    use windows::Win32::System::JobObjects::TerminateJobObject;
-
-    let _ = unsafe { TerminateJobObject(HANDLE(job.as_raw_handle()), 1) };
-}
-#[allow(unsafe_code)]
-#[cfg(windows)]
-fn keep_the_pipes() {
+pub fn keep_the_pipes() {
     use std::os::windows::io::AsRawHandle as _;
     use windows::Win32::Foundation::{
         SetHandleInformation, HANDLE, HANDLE_FLAGS, HANDLE_FLAG_INHERIT,

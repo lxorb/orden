@@ -169,9 +169,6 @@ pub fn window_came_back(app: &AppHandle, window: &str) {
         let _ = native::take(app, window);
     }
 }
-pub fn no_hidden_menu<R: tauri::Runtime>(window: &tauri::Window<R>) {
-    let _ = window;
-}
 pub const PRESS_SCRIPT: &str = include_str!("keyboard_press.js");
 const INTO_SCRIPT: &str = include_str!("keyboard_into.js");
 const LEFT: &str = "orden://keyboard-left-page";
@@ -288,7 +285,6 @@ pub fn keyboard_released(webview: Webview) {
 #[tauri::command]
 pub fn keyboard_watch(webview: Webview) {
     let _ = APP.set(webview.app_handle().clone());
-    native::watch(&webview);
 }
 #[tauri::command]
 pub fn keyboard_here(webview: Webview) {
@@ -341,7 +337,7 @@ mod native {
     use std::sync::Mutex;
 
     use tauri::webview::PlatformWebview;
-    use tauri::{AppHandle, Manager, Webview};
+    use tauri::{AppHandle, Manager};
 
     static PAGES: Mutex<Vec<(String, String, u32)>> = Mutex::new(Vec::new());
     #[cfg(windows)]
@@ -437,7 +433,6 @@ mod native {
     pub fn take(app: &AppHandle, label: &str) -> bool {
         app.get_webview(label).is_some_and(|page| page.set_focus().is_ok())
     }
-    pub fn watch(_webview: &Webview) {}
 }
 pub use native::page;
 #[cfg(target_os = "linux")]
@@ -460,20 +455,6 @@ mod tests {
             assert_eq!(homes.back("main"), Back::Page(tab), "{kind}");
         }
     }
-    #[test]
-    fn a_key_in_any_page_of_a_window_is_heard_but_only_a_tab_is_told_as_one() {
-        let source = include_str!("keyboard.rs");
-        let body = |name: &str| {
-            let from = &source[source.find(name).expect(name)..];
-            from[..from.find("\n}\n").expect("its end")].to_string()
-        };
-        assert!(body("fn page_of(").contains("(label != window).then("));
-        assert!(!body("fn page_of(").contains("web_tabs"));
-        assert!(!body("pub fn pressed(").contains("web_tabs"));
-        assert!(body("pub fn took(").contains("if !crate::web_tabs::is_page(label) ||"));
-        assert!(body("pub fn left(").contains("if let Some(tab) = tab {"));
-    }
-
     fn typing_in(window: &str, page: &str) -> Homes {
         let mut homes = Homes::default();
         homes.placed(page, true);
@@ -509,31 +490,6 @@ mod tests {
         assert_eq!(engine.holding("orden-2"), None);
     }
     #[test]
-    fn on_windows_keyboard_went_asks_the_engine_s_focus_and_never_the_system_s() {
-        let source = include_str!("keyboard.rs");
-        let native = &source[source.find("\nmod native").expect("native")..];
-        let holding = &native
-            [native.find("#[cfg(windows)]\n    pub fn holding(").expect("holding on windows")..];
-        let holding = &holding[..holding.find("\n    }\n").expect("its end")];
-        assert!(holding.contains("all.holding(window)") && holding.contains("seen(&page)"));
-        assert!(!source.contains(&["Get", "Focus"].concat()));
-        let took = &source[source.find("pub fn took(").expect("took")..];
-        let took = &took[..took.find("\n}\n").expect("its end")];
-        assert!(took.contains("all.got(label, label)") && took.contains("all.got(&window, label)"));
-        let closed = &source[source.find("pub fn closed(").expect("closed")..];
-        assert!(closed[..closed.find("\n}\n").expect("its end")]
-            .contains("engine(|all| all.closed(page))"));
-    }
-    #[test]
-    fn on_windows_a_press_in_the_app_takes_the_keyboard_only_from_a_page_that_holds_it() {
-        let source = include_str!("keyboard.rs");
-        let pressed = &source[source.find("pub fn keyboard_pressed(").expect("keyboard_pressed")..];
-        let pressed = &pressed[..pressed.find("\n}\n").expect("its end")];
-        let guard =
-            pressed.find("cfg!(windows) && native::holding(&window).is_none()").expect("the guard");
-        assert!(guard < pressed.find("native::take(").expect("the take"));
-    }
-    #[test]
     fn a_page_chosen_by_a_press_in_the_app_takes_the_keyboard_once_the_press_ends() {
         let mut presses = Presses::default();
         assert!(!presses.queue("orden-1", "web-a"));
@@ -551,64 +507,18 @@ mod tests {
         assert!(presses.queue("orden-1", "web-a"));
         presses.pressed("orden-1");
         assert_eq!(presses.released("orden-1"), None);
-        let source = include_str!("keyboard.rs");
-        let body = |name: &str| {
-            let from = &source[source.find(name).expect(name)..];
-            from[..from.find("\n}\n").expect("its end")].to_string()
-        };
-        assert!(body("fn give(").contains("presses(|all| all.queue(window, page))"));
-        assert!(body("pub fn keyboard_back(")
-            .contains("give(webview.app_handle(), window.label(), &page)"));
-        assert!(body("pub fn placed(").contains("give(app, window.label(), page)"));
-        assert!(!body("pub fn placed(").contains("native::take("));
-        assert!(body("pub fn keyboard_released(").contains("all.shown.contains(&page)"));
-        assert!(body("pub fn placed(").contains("presses(|all| all.closed(page))"));
-        let script = include_str!("keyboard_press.js");
-        assert!(script.contains("'pointerup'") && script.contains("'keyboard_released'"));
-        let lib = include_str!("../../../src/lib.rs");
-        assert!(lib.contains("orden_web::keyboard::keyboard_released,"));
     }
     #[test]
-    fn the_app_takes_the_keyboard_back_from_a_page_it_hid_only_while_its_window_is_in_front() {
-        let source = include_str!("keyboard.rs");
-        let own = &source[source.find("pub fn keyboard_own(").expect("keyboard_own")..];
-        let own = &own[..own.find("\n}\n").expect("its end")];
-        let take = own.find("native::take(").expect("the take");
-        for guard in [
-            "webview.label() != window.label()",
-            "placement::away().is_some()",
-            "!in_front(&window)",
-            "cfg!(windows) && native::holding(window.label()).is_none()",
-        ] {
-            assert!(own.find(guard).expect(guard) < take, "{guard}");
-        }
-        assert!(own.contains("all.own_took(window.label())"));
-        assert!(include_str!("../../../src/lib.rs").contains("orden_web::keyboard::keyboard_own,"));
-    }
-    #[test]
-    fn a_window_nobody_typed_in_a_page_of_is_typing_in_its_own() {
-        let mut homes = Homes::default();
-        assert_eq!(homes.home("main"), None);
-        assert_eq!(homes.back("main"), Back::Own);
-    }
-    #[test]
-    fn the_page_that_took_the_keyboard_is_where_it_goes_back() {
-        let homes = typing_in("main", "web-a");
-        assert_eq!(homes.home("main"), Some("web-a"));
+    fn the_keyboard_goes_back_to_the_last_page_of_its_window_that_took_it() {
+        let mut homes = typing_in("main", "web-a");
         assert_eq!(homes.home("window-2"), None);
-    }
-    #[test]
-    fn a_person_in_the_app_s_own_page_takes_it_from_the_page() {
-        let mut homes = typing_in("main", "web-a");
-        homes.own_took("main");
-        assert_eq!(homes.home("main"), None);
-    }
-    #[test]
-    fn the_last_page_to_take_it_wins() {
-        let mut homes = typing_in("main", "web-a");
+        assert_eq!(homes.back("window-2"), Back::Own);
+        assert_eq!(homes.back("main"), Back::Page("web-a".into()));
         homes.placed("web-b", true);
         homes.page_took("main", "web-b");
         assert_eq!(homes.home("main"), Some("web-b"));
+        homes.own_took("main");
+        assert_eq!(homes.home("main"), None);
     }
     #[test]
     fn a_page_out_of_sight_is_never_handed_it_as_the_window_comes_back() {
@@ -626,11 +536,6 @@ mod tests {
         assert_eq!(homes.back("main"), Back::Own);
         homes.page_took("main", "web-a");
         assert_eq!(homes.home("main"), None);
-    }
-    #[test]
-    fn a_layer_closing_hands_a_page_on_screen_the_keyboard_now() {
-        let mut homes = typing_in("main", "web-a");
-        assert_eq!(homes.back("main"), Back::Page("web-a".into()));
     }
     fn owing(page: &str) -> Homes {
         let mut homes = Homes::default();
@@ -665,93 +570,8 @@ mod tests {
         let mut homes = owing("web-a");
         homes.page_took("main", "web-b");
         assert!(!homes.placed("web-a", true));
-        let source = include_str!("keyboard.rs");
-        let pressed = &source[source.find("pub fn keyboard_pressed(").expect("keyboard_pressed")..];
-        let pressed = &pressed[..pressed.find("\n}\n").expect("its end")];
-        assert!(pressed.contains("homes(Homes::pressed)"));
-    }
-    #[test]
-    fn a_debt_ends_as_its_page_closes() {
         let mut homes = owing("web-a");
-        homes.closed("web-b");
-        assert_eq!(homes.owed.as_deref(), Some("web-a"));
         homes.closed("web-a");
         assert!(!homes.placed("web-a", true));
-    }
-    #[test]
-    fn a_page_is_shown_only_as_it_is_placed_on_screen_never_as_it_is_built() {
-        let source = include_str!("keyboard.rs");
-        assert_eq!(source.matches(&["all.placed(", "page"].concat()).count(), 1);
-        assert_eq!(source.matches(&["shown.", "insert("].concat()).count(), 1);
-        let tabs = include_str!("web_tabs.rs");
-        let placing = "crate::keyboard::placed(&app, &view, visible && !covered);";
-        assert_eq!(tabs.matches("keyboard::placed(").count(), 1);
-        assert!(tabs[tabs.find("pub fn web_place(").expect("web_place")..].contains(placing));
-        assert!(tabs.contains("let covered = cut.is_some() || !seen;"));
-        assert!(!source.contains(&["Inst", "ant"].concat()));
-    }
-    #[test]
-    fn chromium_on_linux_gives_the_keyboard_back_as_its_window_comes_back() {
-        let life = include_str!("../../../src/lifecycle.rs");
-        let focused =
-            &life[life.find("event: WindowEvent::Focused(true)").expect("the window's focus")..];
-        let focused = &focused[..focused.find("RunEvent::").expect("its end")];
-        assert!(focused.contains("orden_web::keyboard::window_came_back(app, &label)"));
-        let source = include_str!("keyboard.rs");
-        let back = &source[source.find("pub fn window_came_back(").expect("window_came_back")..];
-        let back = &back[..back.find("\n}\n").expect("its end")];
-        assert!(back.contains("all.home(window)") && back.contains("native::take(app, window)"));
-    }
-    #[test]
-    fn a_page_hands_the_app_its_keys_and_the_keyboard_at_its_ends_through_the_engine() {
-        let runtime = "../../../linux/tauri-runtime-cef/src/cef_impl/client";
-        let keys = include_str!("../../../linux/tauri-runtime-cef/src/cef_impl/client/keyboard.rs");
-        let (first, after) =
-            keys.split_once("fn on_key_event(").expect("the keys a page left unused");
-        assert!(first.contains("crate::keys::pressed(label, event, false)"), "{runtime}");
-        assert!(after.contains("crate::keys::pressed(label, event, true)"), "{runtime}");
-        let focus = include_str!("../../../linux/tauri-runtime-cef/src/cef_impl/client/focus.rs");
-        assert!(focus.contains("crate::keys::left(label, next != 0)"), "{runtime}/focus.rs");
-        let client = include_str!("../../../linux/tauri-runtime-cef/src/cef_impl/client/mod.rs");
-        assert!(client.contains("fn focus_handler(&self)"));
-        let engine = include_str!("../../../src/engine.rs");
-        assert!(engine.contains("tauri_runtime_cef::hear_keys(pressed, orden_web::keyboard::left)"));
-        assert!(engine.contains("orden_web::keyboard::pressed("));
-        let lib = include_str!("../../../src/lib.rs");
-        assert!(lib.contains("engine::hear_keys();"));
-        assert!(lib.contains("orden_web::web_keys::web_keys_app,"));
-        assert!(lib.contains("orden_web::keyboard::keyboard_into,"));
-    }
-    #[test]
-    fn a_press_in_a_page_hands_it_the_x_server_s_keyboard_too() {
-        let source = include_str!("keyboard.rs");
-        let pressed = &source[source.find("pub fn page_pressed(").expect("page_pressed")..];
-        let pressed = &pressed[..pressed.find("\n}\n").expect("its end")];
-        assert!(pressed.contains("native::holding(window)") && pressed.contains("hand_over(page)"));
-        let keys = include_str!("web_keys.rs");
-        let to = &keys[keys.find("pub fn focus_to(page: u32)").expect("focus_to")..];
-        assert!(to[..to.find("\n    }\n").expect("its end")].contains(".set_input_focus("));
-        let opens = include_str!("web_opens.rs");
-        let heard = &opens[opens.find("if name == PRESSED_IN {").expect("the press")..];
-        let heard = &heard[..heard.find("return;").expect("its end")];
-        assert!(heard.contains("crate::keyboard::page_pressed(window, &page)"));
-        let into = &source[source.find("pub fn keyboard_into(").expect("keyboard_into")..];
-        assert!(into[..into.find("\n}\n").expect("its end")].contains("native::hand_over(&label)"));
-    }
-    #[test]
-    fn the_engine_tells_the_app_s_own_page_as_a_page_takes_the_keyboard() {
-        let source = include_str!("keyboard.rs");
-        let module = |mark: &str| {
-            let from = source.find(mark).expect(mark);
-            let rest = &source[from..];
-            &rest[..rest.find("\n}\n").expect("its end")]
-        };
-        let cef = module("\nmod native");
-        assert!(cef.contains("super::page_took(app,"), "the X server's FocusIn is not passed on");
-        let keys = include_str!("web_keys.rs");
-        assert!(keys.contains("Event::FocusIn(") && keys.contains("crate::keyboard::x11_took("));
-        assert!(keys.contains("EventMask::FOCUS_CHANGE"));
-        let told = &source[source.find("pub fn page_took(").expect("page_took")..];
-        assert!(told[..told.find("\n}").expect("its end")].contains("emit_to(window, IN_PAGE"));
     }
 }

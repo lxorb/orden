@@ -1,9 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-const SCRIPT: &str = include_str!("web_pointer.js");
-pub fn script() -> &'static str {
-    SCRIPT.trim().trim_start_matches(';')
-}
+pub const SCRIPT: &str = include_str!("web_pointer.js");
 pub const BINDING: &str = "ordenPointed";
 const POINTED: &str = "orden://web-pointer";
 #[derive(Deserialize)]
