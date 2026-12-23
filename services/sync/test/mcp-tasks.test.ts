@@ -565,6 +565,13 @@ describe('bases, with Orden closed', () => {
     await tool(key, 'add_row', { space: 'Work', base: 'Books.base', title: 'Emma' })
     expect(await read(key, 'Books/Emma.md')).toBe('A book.\n')
   })
+  test('a row whose template is gone is refused, and no note is made', async () => {
+    await baseFile('Books.base', ['filters: file.inFolder("Books")', 'orden:', '  template: "[[Gone]]"', ''].join('\n'))
+    await basesTurned(true)
+    const key = await connector()
+    expect(await tool(key, 'add_row', { space: 'Work', base: 'Books.base', title: 'Emma' })).toContain('no note at')
+    expect(await tool(key, 'list_notes', { space: 'Work' })).not.toContain('Emma')
+  })
   test('a template named by its name passes over a protected namesake, in any case of its letters', async () => {
     for (const [path, content] of [
       ['Diary/Ärzte.md', 'the secret words\n'],

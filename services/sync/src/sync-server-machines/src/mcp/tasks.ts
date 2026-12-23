@@ -36,6 +36,7 @@ import {
   queryBase,
   readBase,
   rowPlace,
+  rowTemplate,
   rowWords,
   viewNamed,
 } from '@orden/bases/agent'
@@ -502,7 +503,7 @@ async function addRow(env: Env, token: TokenRow, args: Args, seen: Space[]): Pro
   }
   const where = rowPlace(base, viewNamed(base, words(args, 'view')))
   const folder = where.folder ?? basePath.slice(0, Math.max(0, basePath.lastIndexOf('/')))
-  const template = where.template ? ((await templateAt(env, space, where.template)) ?? '') : ''
+  const template = await rowTemplate(where.template, (link) => templateAt(env, space, link))
   const clock = contextNow(space.zone)
   const name = noteName(words(args, 'title') ?? 'Untitled')
   for (let counter = 1; counter < 100; counter++) {

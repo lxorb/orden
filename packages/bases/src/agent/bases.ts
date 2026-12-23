@@ -74,6 +74,14 @@ function linkName(link: string | undefined): string | undefined {
     ?.trim()
   return name === '' ? undefined : name
 }
+export async function rowTemplate(
+  link: string | undefined,
+  read: (link: string) => Promise<string | null>,
+): Promise<string> {
+  const words = link === undefined ? '' : await read(link)
+  if (words === null) throw new AgentError('not_found', 'there is no note at the template this view names')
+  return words
+}
 export function filledTemplate(text: string, title: string, clock: Pick<Context, 'today' | 'now'>): string {
   return withoutTemplateKeys(fillTemplate(text, { title, today: clock.today, time: clock.now.slice(11, 16) }))
 }

@@ -6,6 +6,7 @@ import {
   filledTemplate,
   noteName,
   rowPlace,
+  rowTemplate,
   rowWords,
   viewNamed,
   withProperties,
@@ -72,16 +73,14 @@ export async function queryBase(call: Call): Promise<AgentAnswer> {
   const { answer, source } = await (await readerBases()).queryBaseAt(call, place, call.args)
   return done(answer, source)
 }
-async function templateOf(call: Call, place: Place, link: string | undefined, rows: readonly Row[]): Promise<string> {
-  if (!link) return ''
+async function templateAt(call: Call, place: Place, link: string, rows: readonly Row[]): Promise<string | null> {
   const wanted = link.toLowerCase().replace(/\.md$/i, '')
   const found = rows.find(
     (row) =>
       row.kind === 'note' &&
       (row.path.toLowerCase().replace(/\.md$/i, '') === wanted || row.file.basename.toLowerCase() === wanted),
   )
-  if (!found) return ''
-  return (await noteWords(call, onDisk(place, found.path), found.path)) ?? ''
+  return found ? noteWords(call, onDisk(place, found.path), found.path) : null
 }
 export async function addRow(call: Call): Promise<AgentAnswer> {
   const { place, relative, base } = await baseAt(call, 'base')
@@ -98,7 +97,9 @@ export async function addRow(call: Call): Promise<AgentAnswer> {
   const looksIn = (where.folder ?? folderOf(relative)).trim().replace(/^\/+/, '')
   const folder = looksIn === '' || looksIn === '.' ? '' : judgedForWriting(looksIn)
   const rows = await bases.rowsStore()
-  const template = await templateOf(call, place, where.template, rows.of(place.space.root))
+  const template = await rowTemplate(where.template, (link) =>
+    templateAt(call, place, link, rows.of(place.space.root)),
+  ).catch(refused)
   const name = judgedForWriting(noteName(maybe(call, 'title') ?? 'Untitled'))
   const path = await freshPath(place, folder, name)
   unlocked(onDisk(place, path), path)
