@@ -93,7 +93,7 @@ async function card({ from = `${ROOT}/a.md`, readOnly = false } = {}) {
   return { release, view, type }
 }
 const closedInSession = async () =>
-  (readSession(await (await loadWritten()).keptSession('orden:workspace'))?.closed ?? []).map(({ draft }) => [
+  (readSession((await (await loadWritten()).leftSession('orden:workspace')).session)?.closed ?? []).map(({ draft }) => [
     draft.path,
     draft.doc,
     draft.dirty,
