@@ -16,7 +16,7 @@ const draft = (fields: Partial<Draft> & { path?: string } = {}): Draft & { path:
   ...fields,
 })
 function disk(says: string | null, gone = says === null) {
-  const keepVersion = vi.fn(() => Promise.resolve())
+  const keepVersion = vi.fn(() => Promise.resolve(true))
   return {
     keepVersion,
     desk: {
@@ -55,6 +55,16 @@ describe('a tab with unwritten words', () => {
     expect(came.text).toContain('OLD-FROM-A')
     expect(came.text).toContain('NEWER-IN-B')
     expect(came).toMatchObject({ path: '/s/Both.md', dirty: true, onDisk: newer })
+  })
+  test('where both were rewritten: the words, and the file as a version', async () => {
+    const newer = 'A note rewritten in another program, start to end, by its person.\n'
+    const { desk, keepVersion } = disk(newer)
+    const words = {
+      base: 'The plan is to ship on Monday, once the review is done and signed.\n',
+      doc: 'Nothing ships at all this week, the whole board has said so twice.\n',
+    }
+    expect(await cameBack(draft(words), desk)).toMatchObject({ text: words.doc, dirty: true, onDisk: newer })
+    expect(keepVersion).toHaveBeenCalledWith('/s/Both.md', newer)
   })
   test('where the file went on with those words in it: the file, clean', async () => {
     const newer = `${OLD}A PARAGRAPH FROM THE OTHER DEVICE\n`

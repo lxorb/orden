@@ -84,6 +84,7 @@ import {
   type RootId,
   rootIdentity,
   readText,
+  keepVersion,
   picturesBeside,
 } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
@@ -1036,7 +1037,7 @@ class Workspace {
       { ...draft, path },
       {
         read: (one) => readText(one),
-        keepVersion: (one, content) => invoke('snapshot_note', { path: one, content }),
+        keepVersion,
         spaceOf: (one) => this.spaceIdAt(one),
         gone: (one) => this.goneFrom(draft.seenIn, one),
       },

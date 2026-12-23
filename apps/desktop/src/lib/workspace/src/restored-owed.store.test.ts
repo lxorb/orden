@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import type { Session } from '../../session/src/api'
 
 const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
@@ -13,6 +14,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
 const { Disk, memoryStorage } = await import('../../../../test/disk')
 disk.current = new Disk()
 vi.stubGlobal('localStorage', memoryStorage())
+vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 const { workspace } = await import('./workspace.svelte')
 const ROOT = '/spaces/One'
 const PATH = `${ROOT}/a.md`
@@ -56,6 +58,7 @@ beforeEach(async () => {
   workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: ROOT }])
   workspace.activeSpaceId = 'one'
   workspace.tabs = []
+  workspace.closed.stack = []
   await workspace.loadTree()
 })
 test('one note in two panes whose file has gone comes back as one draft', async () => {
@@ -126,5 +129,31 @@ test('a tab closed within the pause: once the write has landed the entry holds n
   } | null
   if (session?.closed?.length) {
     expect(session.closed.at(-1)?.draft).toMatchObject({ dirty: false, doc: '' })
+  }
+})
+test('words whose write waits for an answer are in the session once another note takes their tab', async () => {
+  const { acrossNow, meetAcross } = await import('../../documents/src/api')
+  const { viewport } = await import('../../ui-kit/src/api')
+  const { writesAsTold } = await import('../../../../test/writes-as-told')
+  const [touch, was] = [vi.spyOn(viewport, 'touch', 'get').mockReturnValue(true), acrossNow()]
+  await workspace.restore()
+  disk.current?.files.set(PATH, 'base\n').set(`${ROOT}/b.md`, 'other\n')
+  await workspace.loadTree()
+  try {
+    meetAcross({ ...writesAsTold, writing: () => Promise.resolve(null) })
+    await workspace.open(PATH)
+    workspace.tabs[0]?.note.replace('base\ntyped\n')
+    await workspace.writesSettled()
+    await workspace.open(`${ROOT}/b.md`, { preview: true })
+    await workspace.writesSettled()
+    expect(workspace.tabs.map((one) => one.path)).toEqual([`${ROOT}/b.md`])
+    workspace.persist()
+    const kept = JSON.parse(localStorage.getItem('orden:workspace') ?? 'null') as Session | null
+    expect(kept?.closed?.map((one) => one.draft)).toMatchObject([
+      { path: PATH, doc: 'base\ntyped\n', base: 'base\n', dirty: true },
+    ])
+  } finally {
+    touch.mockRestore()
+    if (was) meetAcross(was)
   }
 })

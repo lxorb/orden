@@ -67,6 +67,8 @@ export class Saving {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing renders from it
   private readonly owing = new Set<NoteDoc>()
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing renders from it
+  private readonly waiting = new Set<NoteDoc>()
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing renders from it
   private readonly writes = new Set<Write>()
   private holds: readonly Hold[] = []
   private readonly making = new WeakSet<NoteDoc>()
@@ -97,7 +99,9 @@ export class Saving {
     return true
   }
   get unwritten(): NoteDoc[] {
-    return [...this.owing, ...[...this.writes].map((one) => one.note)].filter((note) => note.path !== null)
+    const writing = [...this.writes].map((one) => one.note)
+    const waiting = [...this.waiting].filter((note) => note.dirty)
+    return [...this.owing, ...writing, ...waiting].filter((note) => note.path !== null)
   }
   flush() {
     for (const note of this.ws.documents) note.flush()
@@ -374,7 +378,12 @@ export class Saving {
     })
     write.landed = sent.catch(() => undefined)
     const landed = await sent
-    if (landed === null) return note.path === null ? { kind: 'gone', why: 'its file went' } : DEFERRED
+    if (landed === null) {
+      if (note.path === null) return { kind: 'gone', why: 'its file went' }
+      this.waiting.add(note)
+      return DEFERRED
+    }
+    this.waiting.delete(note)
     const made = fresh && this.making.delete(note)
     await this.wrote(note, path, landed.words, made).catch((error: unknown) => {
       log('error', `save: after ${path} was written - ${String(error)}`)
