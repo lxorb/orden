@@ -15,7 +15,7 @@ pub struct Sensed {
     #[serde(flatten)]
     device: crate::device::Device,
 }
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Power {
     lid: Option<bool>,
     locked: Option<bool>,
@@ -44,16 +44,18 @@ fn sensed() -> Sensed {
     }
 }
 fn power() -> Power {
-    let mut held = HELD.held();
-    if let Some((at, power)) = *held {
-        if at.elapsed() < POWER_EVERY {
-            return power;
-        }
+    kept(&HELD, platform::power)
+}
+fn kept(held: &Mutex<Option<(Instant, Power)>>, ask: impl FnOnce() -> Power) -> Power {
+    let mut last = held.held();
+    match last.as_mut() {
+        None => return last.insert((Instant::now(), ask())).1,
+        Some((at, power)) if at.elapsed() < POWER_EVERY => return *power,
+        Some((at, _)) => *at = Instant::now(),
     }
-    *held = Some((Instant::now(), Power::default()));
-    drop(held);
-    let power = platform::power();
-    *HELD.held() = Some((Instant::now(), power));
+    drop(last);
+    let power = ask();
+    *held.held() = Some((Instant::now(), power));
     power
 }
 fn app_name(path: &str) -> Option<String> {
@@ -74,8 +76,9 @@ fn app_name(path: &str) -> Option<String> {
 #[cfg(target_os = "linux")]
 mod platform {
     use std::path::Path;
+    use std::time::Duration;
 
-    use zbus::blocking::Connection;
+    use zbus::blocking::{connection::Builder, Connection};
     use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
     use super::Power;
@@ -94,6 +97,7 @@ mod platform {
         None
     }
     const LOGIND: &str = "org.freedesktop.login1";
+    const ANSWERS_WITHIN: Duration = Duration::from_secs(1);
     fn ask(
         bus: &Connection,
         name: &str,
@@ -139,7 +143,7 @@ mod platform {
         bool::try_from(property(bus, path, "org.freedesktop.login1.Session", "LockedHint")?).ok()
     }
     fn logind_locked() -> Option<bool> {
-        let bus = Connection::system().ok()?;
+        let bus = Builder::system().ok()?.method_timeout(ANSWERS_WITHIN).build().ok()?;
         [own_session(&bus), display_session(&bus)]
             .into_iter()
             .flatten()
@@ -147,7 +151,7 @@ mod platform {
             .find_map(|path| locked_hint(&bus, &path))
     }
     fn screensaver_locked() -> Option<bool> {
-        let bus = Connection::session().ok()?;
+        let bus = Builder::session().ok()?.method_timeout(ANSWERS_WITHIN).build().ok()?;
         [
             ("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver"),
             ("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver"),
@@ -256,7 +260,9 @@ mod platform {
 }
 #[cfg(test)]
 mod tests {
-    use super::{app_name, Sensed};
+    use super::{app_name, kept, Power, Sensed, POWER_EVERY};
+    use std::sync::Mutex;
+    use std::time::Instant;
 
     #[test]
     fn an_app_is_named_by_its_file_without_the_ending() {
@@ -282,6 +288,18 @@ mod tests {
                 "locked", "memory", "network", "online", "screen"
             ]
         );
+    }
+    #[test]
+    fn while_one_window_asks_anew_another_hears_what_was_last_known() {
+        let locked = |locked| Power { lid: None, locked: Some(locked) };
+        let before = Instant::now().checked_sub(POWER_EVERY).expect("half a minute ago");
+        let held = Mutex::new(Some((before, locked(true))));
+        let now = kept(&held, || {
+            assert_eq!(kept(&held, || unreachable!("asked twice")), locked(true));
+            locked(false)
+        });
+        assert_eq!(now, locked(false));
+        assert_eq!(kept(&held, || unreachable!("asked again")), locked(false));
     }
     #[test]
     fn the_system_is_asked_without_trouble() {
