@@ -1,15 +1,7 @@
 import type { Fields } from '@orden/pass/shape'
 import { siteOf } from '@orden/pass/urls'
-import type {
-  AliasAsk,
-  AliasClient,
-  AliasFetcher,
-  AliasMade,
-  AliasMailbox,
-  AliasOptions,
-  AliasStats,
-} from './alias-http'
-import { answerOf, countOf, fieldsOf, idOf, listOf, textOf, unreadable } from './alias-http'
+import type { AliasClient, AliasFetcher, AliasMade, AliasMailbox } from './alias-http'
+import { askedAt, countOf, fieldsOf, idOf, listOf, textOf, unreadable } from './alias-http'
 
 const BASE = 'https://app.addy.io/api/v1'
 function madeOf(value: unknown): AliasMade {
@@ -31,17 +23,8 @@ function prefixFor(hostname: string | undefined): string {
   return (site.split('.')[0] ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
 }
 export function addy(key: string, fetcher: AliasFetcher): AliasClient {
-  const asked = (path: string, method = 'GET', body?: unknown) =>
-    answerOf(fetcher, `${BASE}${path}`, {
-      method,
-      headers: {
-        Authorization: `Bearer ${key}`,
-        'X-Requested-With': 'XMLHttpRequest',
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    })
+  const wanted = { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/json' }
+  const asked = askedAt(BASE, { Authorization: `Bearer ${key}`, ...wanted }, fetcher)
   const mailboxes = async (): Promise<AliasMailbox[]> => {
     const [recipients, account] = await Promise.all([
       asked('/recipients?filter%5Bverified%5D=true'),
@@ -64,19 +47,17 @@ export function addy(key: string, fetcher: AliasFetcher): AliasClient {
   const made = async (body: Fields): Promise<AliasMade> => madeOf(await asked('/aliases', 'POST', body))
   return {
     mailboxes,
-    async options(hostname?: string): Promise<AliasOptions> {
-      const [found, boxes] = await Promise.all([domains(), mailboxes()])
-      const ordered = [found.fallback, ...found.all.filter((one) => one !== found.fallback)]
+    async options(hostname) {
+      const [{ all, fallback }, boxes] = await Promise.all([domains(), mailboxes()])
+      const ordered = [...new Set([fallback, ...all])].filter((one) => one !== '')
       return {
         prefix: prefixFor(hostname),
-        suffixes: ordered
-          .filter((one) => one !== '')
-          .map((domain) => ({ value: domain, label: `@${domain}`, premium: false })),
+        suffixes: ordered.map((domain) => ({ value: domain, label: `@${domain}`, premium: false })),
         mailboxes: boxes,
-        canCreate: ordered.some((one) => one !== ''),
+        canCreate: ordered.length > 0,
       }
     },
-    async create(ask: AliasAsk): Promise<AliasMade> {
+    async create(ask) {
       const body: Fields = { domain: ask.suffix, description: ask.note }
       if (ask.prefix !== '') {
         body.format = 'custom'
@@ -90,20 +71,20 @@ export function addy(key: string, fetcher: AliasFetcher): AliasClient {
         () => alias,
       )
     },
-    async random(note: string): Promise<AliasMade> {
+    async random(note) {
       const { fallback } = await domains()
       if (fallback === '') throw unreadable()
       return await made({ domain: fallback, description: note })
     },
-    async setEnabled(remoteId: string, on: boolean): Promise<boolean> {
+    async setEnabled(remoteId, on) {
       if (on) return madeOf(await asked('/active-aliases', 'POST', { id: remoteId })).enabled
       await asked(`/active-aliases/${encodeURIComponent(remoteId)}`, 'DELETE')
       return false
     },
-    async remove(remoteId: string): Promise<void> {
+    async remove(remoteId) {
       await asked(`/aliases/${encodeURIComponent(remoteId)}`, 'DELETE')
     },
-    async stats(remoteId: string): Promise<AliasStats> {
+    async stats(remoteId) {
       const alias = fieldsOf(fieldsOf(await asked(`/aliases/${encodeURIComponent(remoteId)}`)).data)
       return {
         forwarded: countOf(alias.emails_forwarded),
