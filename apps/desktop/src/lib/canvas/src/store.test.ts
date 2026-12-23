@@ -422,6 +422,29 @@ test('a card taken back by undo stays away when another program writes before th
   store.follow()
   expect(ids(store.canvas)).toEqual(['theirs'])
 })
+test('what a program that writes no times changed and deleted stands, beside what was drawn here since (#2538)', () => {
+  const { store, note } = opened()
+  const names = ['a', 'b', 'c', 'd', 'e', 'f']
+  draw(store, { ...store.canvas, nodes: names.map((id, at) => card(id, at * 300)) })
+  store.part()
+  const early = note.text
+  draw(store, { ...store.canvas, nodes: [...store.canvas.nodes, card('g', 1800)] })
+  store.part()
+  const file = JSON.parse(note.text) as { nodes: { id: string; text: string }[] }
+  const nodes = file.nodes.filter((node) => node.id !== 'e')
+  const changed: Record<string, string> = { a: 'a changed', b: 'Before b', c: 'changed', d: 'Down' }
+  for (const node of nodes) node.text = changed[node.id] ?? node.text
+  const words = () => Object.fromEntries(store.canvas.nodes.map((node) => [node.id, 'text' in node && node.text]))
+  const typed = (id: string) =>
+    store.canvas.nodes.map((node) => (node.id === id ? { ...card(id, node.x), text: 'typed here' } : node))
+  draw(store, { ...store.canvas, nodes: typed('f') })
+  note.replace(JSON.stringify({ ...file, nodes }))
+  store.follow()
+  expect(words()).toEqual({ ...changed, f: 'typed here', g: 'g' })
+  note.replace(early)
+  store.follow()
+  expect(words()).toEqual({ ...changed, f: 'typed here', g: 'g' })
+})
 describe('a version put back from the history (#533)', () => {
   function laterThanTheVersion() {
     const version = writeCanvas({ ...readCanvas(blankCanvas()), nodes: [card('kept')] })
