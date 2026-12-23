@@ -24,7 +24,7 @@
     account.step = 'email'
     account.error = null
   }
-  $effect(() => layer(account.open, () => (account.open = false)))
+  $effect(() => layer(account.open, close))
   const Toast = $derived(toastDoor.one)
   $effect(() => {
     if (account.staying) void toastDoor.ask()
