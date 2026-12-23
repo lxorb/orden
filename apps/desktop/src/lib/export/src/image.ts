@@ -1,5 +1,5 @@
 import { escapeAll } from '@orden/markdown/html'
-import { toXhtml } from './epub'
+import { wellFormed, written } from './xhtml'
 
 export interface ImageOptions {
   mime: string
@@ -11,7 +11,6 @@ export interface ImageOptions {
 }
 const DEFAULT_WIDTH = 800
 const DEFAULT_SCALE = 2
-const XHTML = 'http://www.w3.org/1999/xhtml'
 export interface Page {
   top: number
   height: number
@@ -26,21 +25,14 @@ export function pagesOf(totalHeight: number, pageHeight: number | null | undefin
     return { top, height: Math.min(pageHeight, total - top) }
   })
 }
-function namespaced(xhtml: string): string {
-  if (/<html\b[^>]*\sxmlns=/.test(xhtml)) return xhtml
-  if (/<html\b/.test(xhtml)) return xhtml.replace(/<html\b/, `<html xmlns="${XHTML}"`)
-  return `<div xmlns="${XHTML}">${xhtml}</div>`
-}
-function schemeOf(html: string): string {
-  const scheme = /<html\b[^>]*\sdata-theme="([^"]*)"/.exec(html)?.[1]
-  return scheme ? ` data-theme="${escapeAll(scheme)}"` : ''
-}
 export function svgOf(html: string, size: { width: number; height: number }, background: string) {
+  const page = wellFormed(html).documentElement
+  const scheme = escapeAll(page.dataset.theme ?? 'light')
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg"${schemeOf(html)} width="${size.width}" height="${size.height}" viewBox="0 0 ${size.width} ${size.height}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" data-theme="${scheme}" width="${size.width}" height="${size.height}" viewBox="0 0 ${size.width} ${size.height}">`,
     `<rect width="100%" height="100%" fill="${escapeAll(background)}" />`,
     '<foreignObject width="100%" height="100%">',
-    namespaced(toXhtml(html)),
+    written(page),
     '</foreignObject>',
     '</svg>',
   ].join('')
