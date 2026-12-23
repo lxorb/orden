@@ -15,6 +15,10 @@ and again while Orden and every process under it are ended by force (lxorb/orden
     python scripts/terminal-start-drive.py --exe <probe orden> --identifier <probe id> --out <folder> [--rounds N] [--shell powershell|cmd|zsh|<path>|every]
 
 --shell every drives each shell the app offers, but terminal multiplexers such as tmux.
+
+With --setup, on Windows, --exe is the installed program and only the counting is driven: the count goes
+on in the same shell while that setup updates the app it runs from, and an uninstall ends the shell and
+takes away the programs that held it (lxorb/orden-issues#2152).
 """
 from __future__ import annotations
 import argparse
@@ -31,7 +35,7 @@ from collections.abc import Callable
 from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from fresh_app import ended, fresh  # noqa: E402
+from fresh_app import ended, fresh, places  # noqa: E402
 from native_app import SHELL_ROWS, App, at_prompt, config_of, endpoint, quit_as_a_person, shells_ended, waited  # noqa: E402
 
 WINDOWS = sys.platform == "win32"
@@ -125,8 +129,7 @@ def last_count(app: App) -> int | None:
         return None
     counts = [int(one) for one in said if isinstance(one, str) and one.strip().isdigit()]
     return counts[-1] if counts else None
-def kept(launch: Callable[[], App], running: list[subprocess.Popen[bytes]], shell: str, folder: pathlib.Path, how: str) -> None:
-    app = launch()
+def counting(app: App, shell: str, folder: pathlib.Path, how: str) -> Callable[[], int]:
     key, written = f"kept-{how}", folder / f"{how}.txt"
     written.touch()
     counted = lambda: written.stat().st_size
@@ -139,17 +142,39 @@ def kept(launch: Callable[[], App], running: list[subprocess.Popen[bytes]], shel
     app.eval(f"await orden.invoke('pty_write', {{ id: {json.dumps(f'{tab}-1')}, data: {json.dumps(line)}, binary: false }}); return true")
     if not waited(lambda: counted() > 3):
         raise SystemExit(f"4. {how}: no command counts in the terminal ({rows(app)})")
+    return counted
+def over_a_while(counted: Callable[[], int]) -> tuple[int, int]:
+    at = counted()
+    time.sleep(3)
+    return at, counted()
+def updated(setup: pathlib.Path, process: subprocess.Popen[bytes]) -> None:
+    update = subprocess.Popen([str(setup), "/P", "/UPDATE"])
+    ended(process)
+    code = update.wait(240)
+    check(code == 0, f"4. update: the setup finishes with 0 ({code})")
+def uninstalled(exe: pathlib.Path, holders: pathlib.Path, counted: Callable[[], int], process: subprocess.Popen[bytes]) -> None:
+    there = [one.name for one in holders.glob("*.exe")]
+    check(len(there) == 1, f"5. one program holds the terminals ({there})")
+    ended(process)
+    subprocess.run([str(exe.parent / "uninstall.exe"), "/S"], check=True)
+    check(bool(waited(lambda: not exe.exists() and not holders.exists(), 120)), "5. uninstalled, the app and the programs that held its terminals are gone")
+    at, later = over_a_while(counted)
+    check(later == at, f"5. uninstalled, no shell runs on ({at}, then {later})")
+def kept(launch: Callable[[], App], running: list[subprocess.Popen[bytes]], shell: str, folder: pathlib.Path, how: str, setup: pathlib.Path | None = None) -> None:
+    app = launch()
+    key = f"kept-{how}"
+    counted = counting(app, shell, folder, how)
     before = listed(app, key)["shell"]
     app.eval("await orden.workspace.writesSettled?.(); return true")
     time.sleep(1)
     process = running.pop()
+    if setup is not None:
+        updated(setup, process)
     if how == "quit":
         why = quit_as_a_person(process)
         check(why is None, f"4. {how}: the app ends ({why})")
     ended(process)
-    at = counted()
-    time.sleep(3)
-    later = counted()
+    at, later = over_a_while(counted)
     check(later > at, f"4. {how}: the count goes on while the app is closed ({at}, then {later})")
     app = launch()
     again = app.until(
@@ -191,12 +216,14 @@ def main() -> int:
     parser.add_argument("--out", required=True, type=pathlib.Path)
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--shell", default="powershell" if WINDOWS else "posix")
+    parser.add_argument("--setup", type=pathlib.Path)
     args = parser.parse_args()
-    if "probe" not in args.identifier:
+    real = args.setup is not None and os.environ.get("GITHUB_ACTIONS") == "true"
+    if "probe" not in args.identifier and not real:
         raise SystemExit(f"{args.identifier} is not a probe identifier")
     args.out.mkdir(parents=True, exist_ok=True)
     config = config_of(args.identifier)
-    fresh(config)
+    fresh(config, real=real)
     spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-start-spaces-"))
     folder = pathlib.Path(tempfile.mkdtemp(prefix="orden-start-"))
     log = open(args.out / "app.log", "wb")
@@ -224,7 +251,7 @@ def main() -> int:
         if left:
             raise SystemExit(f"the shells {left} left by an earlier drive did not end")
         shells = chosen(app, args.shell)
-        for one, shell in enumerate(shells):
+        for one, shell in enumerate(shells if args.setup is None else []):
             print(f"\n{shell}", flush=True)
             for lap in range(one * args.rounds + 1, (one + 1) * args.rounds + 1):
                 after_reload(app, shell, folder, lap)
@@ -232,8 +259,11 @@ def main() -> int:
                 at_once(app, shell, folder, lap)
                 closed(app)
         ended(running.pop(), gentle=True)
-        for how in ("quit", "forced"):
-            kept(launch, running, shells[0], folder, how)
+        for how in ("quit", "forced") if args.setup is None else ("update",):
+            kept(launch, running, shells[0], folder, how, args.setup)
+        if args.setup is not None:
+            counted = counting(launch(), shells[0], folder, "uninstall")
+            uninstalled(args.exe, places(args.identifier)["local data"] / "holder", counted, running.pop())
     finally:
         for process in running:
             if app is not None and process.poll() is None:

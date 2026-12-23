@@ -18,11 +18,13 @@ on:
       - apps/desktop/src-tauri/crates/system/src/bundle_name.rs
       - apps/desktop/src-tauri/crates/system/src/default_browser.rs
       - apps/desktop/src-tauri/tauri.windows.conf.json
+      - apps/desktop/src-tauri/src/bin/orden-hold.rs
       - apps/desktop/src-tauri/Info.plist
       - apps/desktop/src-tauri/icons/documents/**
       - apps/desktop/src-tauri/crates/system/src/updates.rs
       - scripts/windows-upgrade.ps1
       - scripts/windows-arch-move.ps1
+      - scripts/terminal-start-drive.py
       - scripts/stop-app.sh
       - .github/workflows/upgrade.yml
 
@@ -133,6 +135,26 @@ jobs:
           New-Item -ItemType Directory -Force flat | Out-Null
           Copy-Item $setup.FullName, $msi.FullName flat
           ./scripts/windows-upgrade.ps1 -Scenario ${{ matrix.scenario }} -Old old -New flat -Sfta ./SFTA.ps1
+
+  windows-terminal:
+    if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || contains(format(' {0} ', inputs.platforms), ' windows ')) }}
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: new-windows
+          path: new
+
+      - name: A terminal lives through an update and ends with an uninstall
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem new -Recurse -Filter '*-setup.exe' | Select-Object -First 1).FullName
+          Start-Process -FilePath $setup -ArgumentList '/S' -Wait
+          python scripts/terminal-start-drive.py --exe "$env:LOCALAPPDATA\Orden\orden.exe" --identifier so.orden.Orden --out terminals --setup $setup
+          exit $LASTEXITCODE
 
   windows-arm64:
     if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || contains(format(' {0} ', inputs.platforms), ' windows-arm64 ')) }}
