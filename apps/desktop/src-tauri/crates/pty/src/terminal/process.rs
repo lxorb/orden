@@ -105,17 +105,16 @@ fn front_group(shell: u32) -> Option<u32> {
 }
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
+fn info_of<T: Copy>(pid: u32, kind: libc::c_int) -> Option<T> {
+    let pid = libc::c_int::try_from(pid).ok()?;
+    let size = libc::c_int::try_from(std::mem::size_of::<T>()).ok()?;
+    let mut info = std::mem::MaybeUninit::<T>::zeroed();
+    let written = unsafe { libc::proc_pidinfo(pid, kind, 0, info.as_mut_ptr().cast(), size) };
+    (written == size).then(|| unsafe { info.assume_init() })
+}
+#[cfg(target_os = "macos")]
 fn front_group(shell: u32) -> Option<u32> {
-    let pid = libc::c_int::try_from(shell).ok()?;
-    let size = libc::c_int::try_from(std::mem::size_of::<libc::proc_bsdinfo>()).ok()?;
-    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
-    let written = unsafe {
-        libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, info.as_mut_ptr().cast(), size)
-    };
-    if written != size {
-        return None;
-    }
-    let info = unsafe { info.assume_init() };
+    let info = info_of::<libc::proc_bsdinfo>(shell, libc::PROC_PIDTBSDINFO)?;
     Some(info.e_tpgid).filter(|one| *one > 0)
 }
 pub fn program(shell: Option<u32>) -> Option<String> {
@@ -344,18 +343,8 @@ pub fn folder(shell: Option<u32>) -> Option<String> {
     Some(link.to_string_lossy().into_owned())
 }
 #[cfg(target_os = "macos")]
-#[allow(unsafe_code)]
 pub fn folder(shell: Option<u32>) -> Option<String> {
-    let pid = libc::c_int::try_from(shell?).ok()?;
-    let size = libc::c_int::try_from(std::mem::size_of::<libc::proc_vnodepathinfo>()).ok()?;
-    let mut info = std::mem::MaybeUninit::<libc::proc_vnodepathinfo>::zeroed();
-    let written = unsafe {
-        libc::proc_pidinfo(pid, libc::PROC_PIDVNODEPATHINFO, 0, info.as_mut_ptr().cast(), size)
-    };
-    if written != size {
-        return None;
-    }
-    let info = unsafe { info.assume_init() };
+    let info = info_of::<libc::proc_vnodepathinfo>(shell?, libc::PROC_PIDVNODEPATHINFO)?;
     let path: Vec<u8> = info
         .pvi_cdir
         .vip_path
