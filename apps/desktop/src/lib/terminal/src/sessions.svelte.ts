@@ -359,7 +359,7 @@ class Session implements Fronted, Taker {
   private replay(history: History | null) {
     this.replaying = history !== null
     const fitted = () => {
-      this.record.whole = history !== null || !this.stillHeld
+      this.record.begins(history !== null || !this.stillHeld)
       this.replaying = false
       this.fit()
     }
@@ -678,8 +678,7 @@ class Session implements Fronted, Taker {
       if (this.online && !this.live) this.landed()
       this.through(bytes, () => {
         this.source?.seen(bytes.length)
-        this.record.whole = true
-        this.printed()
+        if (!this.closed) this.record.heard()
       })
       this.waitingIdle()
     } else if ('exit' in what) this.exitedWith(what.exit ?? -1)

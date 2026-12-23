@@ -7,7 +7,7 @@ import { shells } from './shells.svelte'
 const QUIET = 2000
 const FLOOD = 10_000
 export class Recording {
-  whole = false
+  private whole = false
   private changed = false
   private retelling = 0
   private readonly serializing = new SerializeAddon()
@@ -20,6 +20,13 @@ export class Recording {
   }
   get retold(): boolean {
     return this.retelling > 0
+  }
+  begins(whole: boolean) {
+    this.whole = whole
+  }
+  heard() {
+    this.whole = true
+    this.printed()
   }
   retell(screen: string, drawn: () => void) {
     this.retelling += 1
