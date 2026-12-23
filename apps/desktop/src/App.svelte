@@ -5,6 +5,7 @@
   import {
     busy,
     closeOnBack,
+    cover,
     currentPlatform,
     type Followed,
     menu,
@@ -304,21 +305,13 @@
   })
   const covered = $derived(!!workspace.panel)
   const coveredRight = $derived(rightOpen)
-  $effect(() => (viewport.drawer && covered ? overlays.show(() => workspace.closePanel(), undefined, null) : undefined))
-  $effect(() =>
-    viewport.drawer && coveredRight ? overlays.show(() => workspace.closeRight(), undefined, null) : undefined,
-  )
+  $effect(() => cover(viewport.drawer && covered, () => workspace.closePanel()))
+  $effect(() => cover(viewport.drawer && coveredRight, () => workspace.closeRight()))
   $effect(() => closeOnBack(covered && !onPhone, () => workspace.closePanel()))
   $effect(() => closeOnBack(coveredRight, () => workspace.closeRight()))
-  $effect(() =>
-    closeOnBack(palette, () => {
-      palette = false
-    }),
-  )
   $effect(() => {
     if (paletteWords.words !== null) palette = true
   })
-  $effect(() => closeOnBack(menu.open, () => menu.hide()))
   $effect(() => closeOnBack(fullscreen.hides, () => void fullscreen.leave()))
   const phoneShell = retried(() => import('./lib/phone/src/api').then((one) => one.loadPhoneShell()))
   const screens = new Screens()

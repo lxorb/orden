@@ -2,13 +2,13 @@
   import { cubicOut } from 'svelte/easing'
   import { transcriberNow } from '../../ai-providers/src/api'
   import { dur, fly } from '../../platform/src/api'
-  import { overlays } from '../../ui-kit/src/api'
+  import { layer } from '../../ui-kit/src/api'
   import { type Engine, engines, whereTo } from './engines.svelte'
   import { local } from './local.svelte'
   import { type Dictates, voice } from './voice.svelte'
 
   const { owner, button, below }: { owner: Dictates; button: HTMLButtonElement; below: boolean } = $props()
-  let layer = $state<HTMLElement>()
+  let chooser = $state<HTMLElement>()
   const place = $derived.by(() => {
     const at = button.getBoundingClientRect()
     const gap = 6
@@ -21,11 +21,12 @@
     }
   })
   $effect(() =>
-    overlays.show(
+    layer(
+      true,
       () => {
         if (voice.asking === owner) voice.asking = null
       },
-      () => [layer, button],
+      () => [chooser, button],
     ),
   )
   function said(engine: Engine): { name: string; where: string } {
@@ -72,7 +73,7 @@
 </script>
 
 <div
-  bind:this={layer}
+  bind:this={chooser}
   class="orden-layer chooser"
   style:right={place.right}
   style:top={place.top}

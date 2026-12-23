@@ -78,6 +78,8 @@ export function closeOnBack(open: boolean, close: () => void, under = false): ((
   return backstack.open(close, under)
 }
 type Rest = Parameters<typeof overlays.show> extends [unknown, ...infer More] ? More : never
+export function layer(open: true, close: () => void, ...rest: Rest): () => void
+export function layer(open: boolean, close: () => void, ...rest: Rest): (() => void) | undefined
 export function layer(open: boolean, close: () => void, ...rest: Rest): (() => void) | undefined {
   if (!open) return
   return untrack(() => {
@@ -88,4 +90,7 @@ export function layer(open: boolean, close: () => void, ...rest: Rest): (() => v
       stay?.()
     }
   })
+}
+export function cover(open: boolean, close: () => void): (() => void) | undefined {
+  return open ? overlays.show(close, undefined, null) : undefined
 }

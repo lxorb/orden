@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
   import { dur, fade, invoke } from '../../platform/src/api'
-  import { overlays } from '../../ui-kit/src/api'
+  import { layer } from '../../ui-kit/src/api'
   import { extensions, type Popped } from './extensions.svelte'
 
   const { popped, right, from }: { popped: Popped; right: number; from?: HTMLElement | null } = $props()
@@ -10,7 +10,8 @@
   let bubble = $state<HTMLElement>()
   let label: string | null = null
   $effect(() =>
-    overlays.show(
+    layer(
+      true,
       () => extensions.close(popped),
       () => [bubble],
       untrack(() => from) ?? undefined,

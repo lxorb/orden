@@ -3,7 +3,7 @@
   import { account } from '../../accounts/src/api'
   import { joining } from './joining.svelte'
   import { dur, fade, LAYER, scale, shownName } from '../../platform/src/api'
-  import { overlays } from '../../ui-kit/src/api'
+  import { layer } from '../../ui-kit/src/api'
   import { trap } from '../../ui-controls/src/api'
 
   const invitation = $derived(joining.invitation)
@@ -15,7 +15,7 @@
     if (joining.step === 'waiting' || joining.step === 'asking') joining.close()
     else joining.dismiss()
   }
-  $effect(() => (joining.shown ? overlays.show(close) : undefined))
+  $effect(() => layer(joining.shown, close))
 </script>
 
 {#if joining.shown}

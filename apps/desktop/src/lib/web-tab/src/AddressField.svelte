@@ -28,9 +28,9 @@
 </script>
 
 <script lang="ts">
-  import { onMount, untrack } from 'svelte'
+  import { onMount } from 'svelte'
   import { FileMark } from '../../marks/src/api'
-  import { overlays } from '../../ui-kit/src/api'
+  import { layer, overlays } from '../../ui-kit/src/api'
   import { Suggest, frecency, pieces } from '../../matching/src/api'
   import { links } from '../../link-index/src/api'
   import { dotCom, type HalfTyped } from '@orden/scan/typed'
@@ -104,10 +104,7 @@
     const half = held.halfTyped
     return half?.over === address ? half.value : resting
   }
-  $effect(() => {
-    if (!listing) return
-    return untrack(() => overlays.show(() => (shut = true)))
-  })
+  $effect(() => layer(listing, () => (shut = true)))
   export function take() {
     afterPress(() => {
       if (!here() || overlays.layers > 0) return

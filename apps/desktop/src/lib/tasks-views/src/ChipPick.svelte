@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { hang, layerHolds, overlays } from '../../ui-kit/src/api'
+  import { hang, layerHolds, layer } from '../../ui-kit/src/api'
 
   interface Choice {
     value: string
@@ -72,12 +72,11 @@
     open = false
   }
   $effect(() =>
-    open
-      ? overlays.show(
-          () => (open = false),
-          () => [root, list],
-        )
-      : undefined,
+    layer(
+      open,
+      () => (open = false),
+      () => [root, list],
+    ),
   )
 </script>
 

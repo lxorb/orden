@@ -1,7 +1,7 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
   import { fade, LAYER, scale } from '../../platform/src/api'
-  import { overlays } from '../../ui-kit/src/api'
+  import { layer } from '../../ui-kit/src/api'
   import { trap } from '../../ui-controls/src/api'
   import { crashAskDue } from '../../surfaces/src/api'
   import { usageChoice } from '../../usage/src/api'
@@ -17,7 +17,7 @@
     if (first && helping !== usageChoice.helping) usageChoice.setHelping(helping)
     crashReports.answer(sending)
   }
-  $effect(() => (crashReports.asking ? overlays.show(go) : undefined))
+  $effect(() => layer(crashReports.asking, go))
 </script>
 
 {#if crashReports.asking}

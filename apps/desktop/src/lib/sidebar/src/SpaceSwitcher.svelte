@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { arrive, leave, SharedMark, overlays, Door } from '../../ui-kit/src/api'
+  import { arrive, leave, SharedMark, layer, Door } from '../../ui-kit/src/api'
   import NameField from './NameField.svelte'
   import { shortcuts } from '../../shortcuts/src/api'
   import { chatsUnreadBesides, SpaceBadge } from '../../spaces/src/api'
@@ -13,12 +13,11 @@
   const otherSpaces = $derived(workspace.spaces.filter((space) => space.id !== here?.id).map((space) => space.name))
   let wrong = $state(false)
   $effect(() =>
-    open
-      ? overlays.show(
-          () => (open = false),
-          () => [...document.querySelectorAll('[data-spaces-open], [data-space-drop="switcher"]')],
-        )
-      : undefined,
+    layer(
+      open,
+      () => (open = false),
+      () => [...document.querySelectorAll('[data-spaces-open], [data-space-drop="switcher"]')],
+    ),
   )
 </script>
 

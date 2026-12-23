@@ -1,6 +1,6 @@
 <script lang="ts">
   import { dur, fade } from '../../platform/src/api'
-  import { hang, overlays } from '../../ui-kit/src/api'
+  import { hang, layer } from '../../ui-kit/src/api'
   import ActivityFind from './ActivityFind.svelte'
 
   const {
@@ -19,7 +19,7 @@
   let list = $state<HTMLElement | null>(null)
   $effect(() => {
     const anchor = from
-    return overlays.show(onclose, () => [list, anchor])
+    return layer(true, onclose, () => [list, anchor])
   })
 </script>
 

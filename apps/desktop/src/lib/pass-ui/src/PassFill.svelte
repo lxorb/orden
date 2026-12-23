@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { dur, fly, takeKeyboard, isDesktop } from '../../platform/src/api'
-  import { overlays } from '../../ui-kit/src/api'
+  import { layer } from '../../ui-kit/src/api'
   import { autofill, type FillChoice, openPass, orSaid, pass, passBubbles, roleWord } from '../../pass-sync/src/api'
 
   const { tab }: { tab: string } = $props()
@@ -22,7 +22,7 @@
     }
   })
   $effect(() =>
-    overlays.show(() => {
+    layer(true, () => {
       if (bubble) autofill.dismiss(bubble.tab)
     }),
   )

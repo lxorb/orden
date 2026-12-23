@@ -2,7 +2,7 @@
   import ArrowUp from 'lucide/dist/esm/icons/arrow-up.mjs'
   import { onMount, tick } from 'svelte'
   import { dur, fade } from '../../platform/src/api'
-  import { overlays } from '../../ui-kit/src/api'
+  import { layer } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
   import { gate } from './gate.svelte'
   import { allBut, type Box, EDGE, placeCard, placePointer, shownBox, STOPS, type Stop, stopAfter } from './guide'
@@ -97,7 +97,7 @@
     const before = workspace.active
     workspace.newTab()
     if (before?.path) workspace.close(before.id)
-    const uncover = overlays.show(end, undefined, null)
+    const uncover = layer(true, end, undefined, null)
     void go(0)
     let frame = requestAnimationFrame(function again() {
       look()

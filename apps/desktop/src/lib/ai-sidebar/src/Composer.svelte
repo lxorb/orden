@@ -7,7 +7,7 @@
   import { untrack } from 'svelte'
   import type { Entry } from '@orden/contracts'
   import { shownPath } from '@orden/markdown/shown'
-  import { Facts, Cross, DIVIDER, Lit, menu, overlays } from '../../ui-kit/src/api'
+  import { Facts, Cross, DIVIDER, Lit, menu, layer } from '../../ui-kit/src/api'
   import { cubicOut } from 'svelte/easing'
   import { region, dur, fly, samePath, withinSpace } from '../../platform/src/api'
   import { chooseFiles, longPaste } from '../../ui-controls/src/api'
@@ -166,12 +166,11 @@
   }
   let foot = $state<HTMLElement>()
   $effect(() =>
-    chat.popover
-      ? overlays.show(
-          () => (chat.popover = null),
-          () => [...(foot?.querySelectorAll('.pop, .tray, .picker .chip, .knob') ?? [])],
-        )
-      : undefined,
+    layer(
+      chat.popover !== null,
+      () => (chat.popover = null),
+      () => [...(foot?.querySelectorAll('.pop, .tray, .picker .chip, .knob') ?? [])],
+    ),
   )
   function footKey(event: KeyboardEvent) {
     if (event.key !== 'Escape' || !chat.popover) return

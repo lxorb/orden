@@ -5,7 +5,7 @@
   import { dayOf, dur, fly, localDate, midnightOf } from '../../platform/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { DateField } from '../../ui-controls/src/api'
-  import { DIVIDER, hang, menu, overlays, segmented, tabKeys } from '../../ui-kit/src/api'
+  import { DIVIDER, hang, menu, layer, segmented, tabKeys } from '../../ui-kit/src/api'
   import type { TimeTabHeld } from '@orden/contracts'
   import Activities from './Activities.svelte'
   import Blocks from './Blocks.svelte'
@@ -104,12 +104,11 @@
     customOpen = false
   }
   $effect(() =>
-    customOpen
-      ? overlays.show(
-          () => (customOpen = false),
-          () => [customLayer, customChip],
-        )
-      : undefined,
+    layer(
+      customOpen,
+      () => (customOpen = false),
+      () => [customLayer, customChip],
+    ),
   )
   function keyed(event: KeyboardEvent) {
     if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
