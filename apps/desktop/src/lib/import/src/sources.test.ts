@@ -57,4 +57,17 @@ describe('the files behind what was picked', () => {
     expect(fromZip.map((each) => each.path).sort()).toEqual(['Kit.md', 'Plan.md'])
     expect(fromFolder.map((each) => each.path).sort()).toEqual(['.DS_Store', 'Kit.md', 'Plan.md'])
   })
+  test('are not read from a zip of 2 GB, which is told as too big, while a film of that size comes in unread', async () => {
+    const huge = (name: string, head: string): PickedFile => ({
+      name,
+      webkitRelativePath: '',
+      size: 2 ** 31,
+      slice: () => ({ arrayBuffer: async () => words(head).slice().buffer }),
+      arrayBuffer: () => Promise.reject(new Error('The requested file could not be read')),
+    })
+    await expect(sourcesFrom([huge('Export.zip', 'PK\u0003\u0004')])).rejects.toThrow(
+      'That export is too big to read in one go.',
+    )
+    expect((await sourcesFrom([huge('Trip.mp4', 'ftyp')])).map((one) => one.path)).toEqual(['Trip.mp4'])
+  })
 })

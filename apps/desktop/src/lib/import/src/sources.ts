@@ -14,6 +14,7 @@ export interface Source {
   bytes: () => Promise<Uint8Array>
 }
 const DEEPEST = 3
+const MOST_OF_A_ZIP = 2 ** 31
 export const bytesFrom = async (command: string, args: Record<string, unknown>): Promise<Uint8Array> =>
   new Uint8Array(await invoke<ArrayBuffer | number[]>(command, args))
 export const sourceOf = (path: string, bytes: Uint8Array): Source =>
@@ -34,6 +35,8 @@ export function insideFolder(picked: readonly PickedFile[]): PickedFile[] {
     name: one.name,
     webkitRelativePath: tidyPath((one.webkitRelativePath ?? '').trim()).slice(folder.length + 1),
     ...(one.lastModified ? { lastModified: one.lastModified } : {}),
+    ...(one.size === undefined ? {} : { size: one.size }),
+    ...(one.slice ? { slice: one.slice.bind(one) } : {}),
     arrayBuffer: () => one.arrayBuffer(),
   }))
 }
@@ -49,6 +52,8 @@ export async function sourcesFrom(picked: readonly PickedFile[]): Promise<Source
       one.lastModified ? { modified: one.lastModified } : undefined,
     )
     if (inside.length && (!parts || !path.toLowerCase().endsWith('.zip'))) found.push(file)
+    else if (!isZip(path, new Uint8Array(await (one.slice?.(0, 4) ?? one).arrayBuffer()))) found.push(file)
+    else if ((one.size ?? 0) >= MOST_OF_A_ZIP) throw new Error('That export is too big to read in one go.')
     else for (const source of await expand(file, 0)) found.push(source)
   }
   return found
