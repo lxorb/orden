@@ -394,7 +394,7 @@ describe('the panel’s chats', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     chat.waitForReset(true)
     chat.newThread()
-    await vi.advanceTimersByTimeAsync(3_600_000)
+    await vi.advanceTimersByTimeAsync(until - Date.now())
     expect(engine.send).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(30_000)
     vi.useRealTimers()
@@ -1129,6 +1129,47 @@ describe('a chat while it answers', () => {
   }
   const words = (thread: Thread | null) =>
     (thread?.turns ?? []).filter((one) => one.role === 'you').map((one) => one.draft?.text)
+  const writtenThere = async (chat: Awaited<ReturnType<typeof asked>>) => {
+    const { id } = chat.thread!
+    const { head, body } = kept.get('work')!.get(id)!
+    const newer = JSON.parse(body) as Thread
+    newer.turns.push({ id: 'b1', role: 'you', at: 9, parts: [], draft: { text: 'from B', attachments: [] } })
+    kept.get('work')?.set(id, { head, body: JSON.stringify(newer) })
+    fromWindowB('thread-written', { id })
+    await waitFor(() => expect(words(chat.thread)).toContain('from B'))
+    await settled()
+  }
+  test.each(['queued', 'steered'])('words %s before Stop stay when another window writes in the chat', async (how) => {
+    const chat = await asked()
+    await settled()
+    engine.steer = vi.fn(() => new Promise<boolean>(() => undefined))
+    engine.send.mockClear()
+    stoppable()
+    chat.send('first')
+    await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(1))
+    chat.text = 'later'
+    if (how === 'steered') chat.steer()
+    else chat.submit(around)
+    chat.stop()
+    await waitFor(() => expect(chat.running).toEqual([]))
+    await settled()
+    await writtenThere(chat)
+    expect(chat.queue.map((one) => one.text)).toEqual(['later'])
+    expect(engine.send).toHaveBeenCalledTimes(1)
+  })
+  test('words written after Stop go once the stopped answer has ended, after those from before it', async () => {
+    const chat = await asked()
+    await settled()
+    engine.send.mockClear()
+    stoppable()
+    chat.send('first')
+    await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(1))
+    chat.send('before')
+    chat.stop()
+    chat.send('after')
+    await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(3))
+    expect(engine.send.mock.calls.map(([, draft]) => draft.text)).toEqual(['first', 'before', 'after'])
+  })
   test('keeps a message stopped while it is gathered', async () => {
     const chat = await asked(['work', 'home'])
     await settled()

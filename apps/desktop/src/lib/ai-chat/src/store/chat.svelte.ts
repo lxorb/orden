@@ -116,7 +116,6 @@ const AFTER_RESET = 30_000
 const KEEP_QUIET = 1_000
 const KEEP_AT_MOST = 3_000
 const ANSWER_BEAT = 30_000
-const LOST = 'lost'
 const NO_PROVIDER = 'Add an AI provider in Settings first.'
 export interface Queued {
   id: string
@@ -778,8 +777,7 @@ class Chat implements Panel {
   around: (() => Around) | null = null
   private say(thread: Thread, text: string, chips: Mention[], around: Around, once?: Way): void {
     this.choices++
-    const back = this.queued[thread.id]
-    if (back?.length) this.queued = { ...this.queued, [thread.id]: back.map((one) => ({ ...one, back: false })) }
+    this.hold(thread.id, false)
     this.enqueue(thread, { ...queuedWords(text), chips, around, ...(once ? { once } : {}) })
     writing(this.keepWaiting())
   }
@@ -834,7 +832,7 @@ class Chat implements Panel {
       given?.({ stop: 'stopped', turn: null, usage: null })
       return
     }
-    const stop = () => stopper.abort()
+    const stop = () => this.abort(thread.id, 'stop')
     signal?.addEventListener('abort', stop)
     if (signal?.aborted) stop()
     lend(thread, {
@@ -848,23 +846,23 @@ class Chat implements Panel {
       .catch(refused)
     if (readOutside(thread.turns)) ended.outside = true
     signal?.removeEventListener('abort', stop)
-    const queued = this.unsent(thread, ended, send)
-    await this.ended(thread, stopper, ended, !queued)
+    this.unsent(thread, ended, send)
+    await this.ended(thread, stopper, ended)
     this.left(thread, send)
     send.settle?.(ended)
   }
   private left({ id }: Thread, send: Queued | undefined): void {
     if (send && this.leaving[id] === send) this.leaving = without(this.leaving, id)
   }
-  private unsent(thread: Thread, { stop, turn, error }: Ended, send?: Queued): boolean {
-    if (stop !== 'error' || turn || !error) return false
+  private unsent(thread: Thread, { stop, turn, error }: Ended, send?: Queued): void {
+    if (stop !== 'error' || turn || !error) return
     if (thread === this.open) this.trouble = error
-    return !!send && !send.settle && this.giveBack(thread, send)
+    if (send && !send.settle && this.giveBack(thread, send)) this.hold(thread.id)
   }
   private giveBack(thread: Thread, send: Queued): boolean {
     const away = thread !== this.open || !!send.once
     this.left(thread, send)
-    if (away) this.queueFirst(thread, [{ ...send, back: true }])
+    if (away) this.queueFirst(thread, [send], true)
     else this.backInField(send)
     return away
   }
@@ -934,12 +932,13 @@ class Chat implements Panel {
   private answerLost(id: string): void {
     const thread = this.live.get(id)
     if (thread) leaveTo(thread)
-    this.step(id, { type: 'lost' })
-    this.abort(id, LOST)
+    this.abort(id, 'lost')
   }
-  private abort(id: string, why?: string): void {
-    const now = this.lives[id]
-    if (isLive(now)) now.stopper.abort(why)
+  private abort(id: string, type: 'stop' | 'lost'): void {
+    const life = this.step(id, { type })
+    if (!isLive(life)) return
+    if (type === 'stop') this.hold(id)
+    life.stopper.abort()
   }
   private step(id: string, event: AnswerEvent): Answer | undefined {
     const was = this.lives[id]
@@ -976,14 +975,7 @@ class Chat implements Panel {
     const { id } = thread
     const was = this.step(id, { type: 'end', until: null })
     takeBack(thread)
-    if (isLive(was)) {
-      const back = was.stopper.signal.aborted
-      const words = was.steering.map(queuedWords)
-      this.queueFirst(
-        thread,
-        (send ? [send, ...words] : words).map((one) => ({ ...one, back })),
-      )
-    }
+    if (isLive(was)) this.queueFirst(thread, [...(send ? [send] : []), ...was.steering.map(queuedWords)], was.stopped)
     this.relist()
     if (thread === this.open) this.redraw()
     if (!thread.elsewhere) void this.readAgain(id)
@@ -1001,7 +993,7 @@ class Chat implements Panel {
     return isLive(was) ? was.stopper : stopper
   }
   private readonly closing = new Map<string, Promise<void>>()
-  private ended(thread: Thread, stopper: AbortController, ended: Ended, onward = true): Promise<void> {
+  private ended(thread: Thread, stopper: AbortController, ended: Ended): Promise<void> {
     const { id } = thread
     const stopped = stopper.signal.aborted
     takeBack(thread)
@@ -1011,7 +1003,7 @@ class Chat implements Panel {
       if (this.closing.get(id) === done) this.closing.delete(id)
     })
     this.closing.set(id, done)
-    if (onward && !stopped) this.next(thread)
+    this.next(thread)
     return done
   }
   private async finished(thread: Thread, { stop, limit }: Ended): Promise<void> {
@@ -1022,11 +1014,11 @@ class Chat implements Panel {
     this.relist()
     this.move(thread, { type: 'end', stop, busy: tasks.of(thread.id).length > 0 })
     const life = isLive(was) ? was : null
-    this.queueFirst(thread, (life?.steering ?? []).map(queuedWords))
+    if (life) this.queueFirst(thread, life.steering.map(queuedWords), life.stopped)
     const unkept = this.leaving[thread.id]
     if (life?.lost && unkept && !unkept.settle) {
       this.left(thread, unkept)
-      this.queueFirst(thread, [{ ...unkept, back: life.stopper.signal.reason !== LOST }])
+      this.queueFirst(thread, [unkept], life.stopped)
     }
     this.everything = true
     if (thread === this.open) this.redraw()
@@ -1103,6 +1095,7 @@ class Chat implements Panel {
     return ended
   }
   private next(thread: Thread): void {
+    if (thread.elsewhere) return
     const queue = this.queued[thread.id] ?? []
     const first = queue.find((one) => !one.back)
     if (!first || first.id === this.holding) {
@@ -1127,7 +1120,9 @@ class Chat implements Panel {
       .then((engine) => engine.steer(thread, text))
       .catch(() => false)
       .then((took) => {
-        if (!took && this.tookSteered(thread, text)) this.queueFirst(thread, [queuedWords(text)])
+        const life = this.lives[thread.id]
+        if (!took && this.tookSteered(thread, text))
+          this.queueFirst(thread, [queuedWords(text)], isLive(life) && life.stopped)
       })
   }
   private tookSteered(thread: Thread, text: string): boolean {
@@ -1135,8 +1130,13 @@ class Chat implements Panel {
     this.step(thread.id, { type: 'steered', text })
     return this.lives[thread.id] !== was
   }
-  private queueFirst({ id }: Thread, sends: readonly Queued[]): void {
-    if (sends.length && !isDeleted(id)) this.queued = { ...this.queued, [id]: [...sends, ...(this.queued[id] ?? [])] }
+  private queueFirst({ id }: Thread, sends: readonly Queued[], back: boolean): void {
+    if (!sends.length || isDeleted(id)) return
+    this.queued = { ...this.queued, [id]: [...sends.map((one) => ({ ...one, back })), ...(this.queued[id] ?? [])] }
+  }
+  private hold(id: string, back = true): void {
+    const queue = this.queued[id]
+    if (queue?.length) this.queued = { ...this.queued, [id]: queue.map((one) => ({ ...one, back })) }
   }
   stop(): void {
     const id = this.open?.id
@@ -1370,7 +1370,6 @@ class Chat implements Panel {
   }
   async alone(thread: Thread, work: (signal: AbortSignal) => Promise<Stop>): Promise<Stop | undefined> {
     if (this.answers(thread)) return
-    const held = !!this.queued[thread.id]?.length
     const stopper = this.begin(thread, null)
     if (!(await this.claimed(thread))) {
       this.yielded(thread)
@@ -1383,7 +1382,7 @@ class Chat implements Panel {
       if (!stopper.signal.aborted) throw error
     } finally {
       if (stopper.signal.aborted) stop = 'stopped'
-      await this.ended(thread, stopper, { stop, turn: null, usage: null }, !held)
+      await this.ended(thread, stopper, { stop, turn: null, usage: null })
     }
     return stop
   }
@@ -1520,7 +1519,7 @@ class Chat implements Panel {
       () => false,
     )
     this.relist()
-    this.abort(id)
+    this.abort(id, 'stop')
     if (!(await deleting)) {
       this.relist()
       await this.refreshHeads()
@@ -1536,7 +1535,7 @@ class Chat implements Panel {
     this.relist()
   }
   private end(id: string, how: 'stop' | 'archive' | 'delete', tell = true): void {
-    this.abort(id)
+    this.abort(id, 'stop')
     if (tell) void invoke('agents_stop', { thread: id, gone: how === 'delete' }).catch(() => undefined)
     void import('../helpers/helpers.svelte').then(({ helpers }) => helpers.stopUnder(id))
     if (tell && how !== 'delete') sayStopped(id)
