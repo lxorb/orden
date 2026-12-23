@@ -108,12 +108,11 @@ function diskOf(telling: Telling): Disk {
       )
     },
     async remove(path, was) {
-      const kind = was === 'folder' ? was : 'file'
-      const to = syncDeletes(path, kind) ? 'gone' : 'bin'
+      const to = syncDeletes(path, 'file') ? 'gone' : 'bin'
       await acting(
         path,
         () => answered([path], () => removedOver(path, was, to, { alone: true, arrived: true })),
-        (binned) => (binned ? telling.gone(path, kind, binned.id) : telling.gone(path, kind)),
+        (binned) => (binned ? telling.gone(path, 'file', binned.id) : telling.gone(path, 'file')),
       )
     },
     async rmdir(path) {

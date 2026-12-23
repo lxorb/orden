@@ -93,15 +93,14 @@ export async function picturesBeside(path: string, text: string, send: Call = in
 }
 export async function removedOver(
   path: string,
-  was: Read | 'folder',
+  was: Read,
   to: 'gone' | 'bin',
   how: Sent = {},
 ): Promise<{ id: string } | null> {
-  const read: Read = was === 'folder' ? { kind: 'unread' } : was
-  const kept = read.kind !== 'text' || !read.text.trim() || (await keepVersion(path, read.text))
-  const seen = seenOf(read)
-  if (to === 'gone' && kept && read.kind !== 'unread') return over(invokeArriving, 'delete_note', { path }, seen)
-  return over(invokeArriving, 'trash_item', { path, kind: was === 'folder' ? 'folder' : 'note', ...how }, seen)
+  const kept = was.kind !== 'text' || !was.text.trim() || (await keepVersion(path, was.text))
+  const seen = seenOf(was)
+  if (to === 'gone' && kept && was.kind !== 'unread') return over(invokeArriving, 'delete_note', { path }, seen)
+  return over(invokeArriving, 'trash_item', { path, kind: 'note', ...how }, seen)
 }
 export function saidElsewhere(path: string, text: string): void {
   if (!windows.alone) windows.say('words', { path, text })

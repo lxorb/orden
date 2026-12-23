@@ -99,7 +99,7 @@ async function world(names: readonly string[] = NAMES, device = 'here', id = 'si
   here.world.drives = true
   here.world.rootIdentity = rootIdentity
   here.world.said = id === LOCAL ? () => Promise.resolve(null) : saidIn(account)
-  for (const op of ['look', 'exists', 'holds', 'folder', 'write', 'move', 'remove', 'mkdir'] as const) {
+  for (const op of ['look', 'exists', 'holds', 'folder', 'write', 'move', 'remove', 'rmdir', 'mkdir'] as const) {
     const real = disk[op].bind(disk) as (...args: unknown[]) => Promise<never>
     Object.assign(disk, { [op]: (...args: unknown[]) => (step(), real(...args)) })
   }
@@ -712,6 +712,7 @@ test('the disk of a space says nothing of another root and changes nothing in it
     (hands: RootDisk) => hands.move(note, `${one.root}/Moved.md`, 'file'),
     (hands: RootDisk) => hands.remove(note, was),
     (hands: RootDisk) => hands.mkdir(`${one.root}/Folder`),
+    (hands: RootDisk) => hands.rmdir(`${one.root}/Folder`),
   ])
     await expect(one.space().changes('one', { t: 'make', to: 'Note 1.md' }, change)).rejects.toThrow('is not there')
   expect([...one.disk.files]).toEqual([[note, 'older words\n']])

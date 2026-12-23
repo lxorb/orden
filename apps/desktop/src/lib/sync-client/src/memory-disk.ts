@@ -122,12 +122,12 @@ export class MemoryDisk implements Disk {
     this.trashed.push({ path: at, text: this.files.get(at) ?? '', ...(bytes ? { bytes } : {}) })
     this.removeNow(at)
   }
-  remove(path: string, was?: Read | 'folder'): Promise<void> {
+  remove(path: string, was?: Read): Promise<void> {
     return settled(() => {
       const at = this.found(path) ?? path
       const now = this.lookNow(path)
       if (now.kind === 'gone') throw new Error(`nothing is at ${path}`)
-      const read = was === undefined || was === 'folder' ? now : was
+      const read = was ?? now
       const unjudged = read.kind === 'unread' && read.token === undefined
       if (read.kind === 'gone' || (!unjudged && read.token !== now.token)) throw new ChangedSince(path)
       if (read.kind === 'text' && read.text.trim()) this.kept.push({ path: at, text: read.text })
