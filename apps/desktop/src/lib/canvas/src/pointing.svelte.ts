@@ -73,14 +73,15 @@ export class Pointing {
   lastPen = false
   touchUpAt = 0
   idleTaps = 0
-  readonly gesture = $derived(this.machine.gesture)
+  readonly gesture = $derived(this.machine.press?.gesture ?? null)
   readonly live = $derived(this.gesture?.kind === 'draw' ? { id: 'live', ...this.gesture.stroke } : null)
   readonly ahead = $derived(this.gesture?.kind === 'draw' ? this.gesture.ahead : [])
   readonly lasso = $derived(this.gesture?.kind === 'lasso' ? this.gesture.points : [])
   readonly eraser = $derived.by(() => {
-    const { gesture: one, driver } = this.machine
-    if (one?.kind !== 'erase') return null
-    return { at: one.last, whole: one.whole, reach: rubReach(pens.eraser, one.whole, driver?.kind === 'touch') }
+    const { press } = this.machine
+    if (press?.gesture?.kind !== 'erase') return null
+    const { last, whole } = press.gesture
+    return { at: last, whole, reach: rubReach(pens.eraser, whole, press.kind === 'touch') }
   })
   readonly #erasing = $derived(this.gesture?.kind === 'erase')
   readonly #inking = $derived(
@@ -96,8 +97,8 @@ export class Pointing {
     const rubs = this.#rubs
     return (base) => (rubs.touched ? { ...base, ink: rubs.over(base.ink) } : base)
   })
-  readonly #rest = $derived(this.machine.driver?.rest)
-  readonly #doubted = $derived(this.machine.driver?.doubted ? this.machine.driver.id : null)
+  readonly #rest = $derived(this.machine.press?.rest)
+  readonly #doubted = $derived(this.machine.press?.doubted ? this.machine.press.id : null)
   constructor(on: Surface) {
     this.#on = on
     this.#rubs = new Rubbing(this.index)
@@ -105,7 +106,7 @@ export class Pointing {
     $effect(() => () => {
       this.#coast.stop()
       window.clearTimeout(this.#floating)
-      if (this.machine.driver) this.send({ kind: 'cancel', id: this.machine.driver.id })
+      if (this.machine.press) this.send({ kind: 'cancel', id: this.machine.press.id })
     })
     $effect(() => {
       if (!this.#rest) return
@@ -162,7 +163,7 @@ export class Pointing {
     const on = this.#on
     const { store } = on
     const [sketch, aim] = [on.sketch(), on.aim()]
-    if (!this.machine.gesture && input.kind === 'down') tools.used()
+    if (!this.gesture && input.kind === 'down') tools.used()
     const { scale } = store.camera
     const { box: lassoBox, straighten } = pens.held
     const next = step(this.machine, input, {
@@ -177,13 +178,13 @@ export class Pointing {
       },
     })
     this.machine = next.machine
-    store.holding = this.machine.gesture !== null
+    store.holding = this.gesture !== null
     if (input.kind === 'up') this.idleTaps = next.effects.every((one) => IDLE.has(one.do)) ? this.idleTaps + 1 : 0
     for (const effect of next.effects) {
       this.#apply(effect.do === 'pull' && aim ? { ...effect, to: aim } : effect, sketch, event)
     }
     if (this.machine.caught && !store.picked.length) this.machine = { ...this.machine, caught: false }
-    return this.machine.gesture !== null || next.effects.some((one) => one.do !== 'leave')
+    return this.gesture !== null || next.effects.some((one) => one.do !== 'leave')
   }
   #apply(effect: Effect, sketch: Sketch, event?: PointerEvent) {
     const { store, pan, apply, menu: show } = this.#on
@@ -293,8 +294,8 @@ export class Pointing {
       ...{ shift: event.shiftKey, adds: event.ctrlKey || event.metaKey, alt: event.altKey, stills },
       ...{ sample: this.#sample(event, time), hit: this.#on.hit(at, kind === 'touch', event.target) },
     })
-    if (this.machine.driver?.id === id) this.#capture(id)
-    else if (!this.machine.driver) this.#contacts.went(id)
+    if (this.machine.press?.id === id) this.#capture(id)
+    else if (!this.machine.press) this.#contacts.went(id)
     return answered
   }
   #repairPen(event: PointerEvent, at: Point) {
@@ -316,7 +317,8 @@ export class Pointing {
       if (by) this.#on.pan(by.dx, by.dy)
       return
     }
-    const mine = this.machine.driver?.id === id
+    const { press } = this.machine
+    const mine = press?.id === id
     if (hovering(event) && mine && this.#contacts.has(id)) {
       this.up(event)
       return
@@ -328,15 +330,14 @@ export class Pointing {
     this.arrow = { clientX, clientY, coarse: kind === 'touch' }
     this.at = at
     this.lastPen = kind === 'pen'
-    const { driver, gesture } = this.machine
-    const began = !afloat && driver?.id === id && gesture?.kind === 'draw' ? driver.since : null
+    const began = !afloat && mine && press.gesture?.kind === 'draw' ? press.since : null
     const sampled = (events: PointerEvent[]) => (began === null ? [] : events.map((one) => this.#sample(one, began)))
     const samples = sampled(samplesOf(event))
     if (!afloat) this.#repairPen(event, at)
     else if (kind === 'pen') this.#floats()
     const guessed = sampled(typeof event.getPredictedEvents === 'function' ? event.getPredictedEvents() : [])
     this.send({ kind: 'move', id, at, screen: this.screenAt(event), samples, guessed })
-    if (this.machine.gesture?.kind === 'pan' && mine && kind !== 'mouse') {
+    if (this.gesture?.kind === 'pan' && mine && kind !== 'mouse') {
       this.#coast.track(id, clientX, clientY, event.timeStamp)
     }
   }
@@ -354,7 +355,7 @@ export class Pointing {
     const hit = this.#on.hit(at, pointerType === 'touch', null)
     const lift = event.type === 'pointerup' ? at : null
     this.send({ kind: 'up', id, at, screen: this.screenAt(event), hit, lift }, event)
-    if (this.machine.gesture === null) this.#coast.release(id, event.timeStamp)
+    if (this.gesture === null) this.#coast.release(id, event.timeStamp)
     else this.#coast.forget()
     if (pointerType === 'touch') this.gone()
     else if (pointerType === 'pen') this.#floats()

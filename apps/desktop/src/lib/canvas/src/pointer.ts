@@ -169,21 +169,22 @@ type Gesture =
   | { kind: 'lasso'; from: Point; points: Point[]; box: boolean; cards?: boolean; sprung?: boolean; tap?: Effect }
   | { kind: 'ink'; how: 'move' | HandleId | 'turn'; box: Box; from: Point; to: Point }
 type Of<Kind extends Gesture['kind']> = Extract<Gesture, { kind: Kind }>
-interface Driver {
+export interface Press {
   id: number
   kind: PointerKind
   screen: Point
   since: number
   rest: { at: Point; screen: Point } | null
   doubted?: true
+  gesture: Gesture | null
 }
 export interface Machine {
-  gesture: Gesture | null
-  driver: Driver | null
+  press: Press | null
   spacing: boolean
   caught: boolean
 }
-export const start = (): Machine => ({ gesture: null, driver: null, spacing: false, caught: false })
+type Pressed = Machine & { press: Press }
+export const start = (): Machine => ({ press: null, spacing: false, caught: false })
 export const SLOP = 3
 const A_TWITCH = 6
 export const FORGIVING = 8
@@ -208,10 +209,12 @@ export interface Context {
   fingerDraws: boolean
 }
 const stay = (machine: Machine): Step => ({ machine, effects: [] })
-const go = (machine: Machine, gesture: Gesture | null, ...effects: Effect[]): Step => ({
-  machine: { ...machine, gesture },
+const go = ({ press, ...rest }: Pressed, gesture: Gesture | null, ...effects: Effect[]): Step => ({
+  machine: { ...rest, press: { ...press, gesture } },
   effects,
 })
+const end = (machine: Machine, ...effects: Effect[]): Step => ({ machine: { ...machine, press: null }, effects })
+const pressing = (machine: Machine): machine is Pressed => machine.press !== null
 const between = (one: Point, other: Point): number => Math.hypot(one.x - other.x, one.y - other.y)
 const middle = (one: Point, other: Point): Point => ({ x: (one.x + other.x) / 2, y: (one.y + other.y) / 2 })
 const angleOf = (one: Point, other: Point): number => Math.atan2(other.y - one.y, other.x - one.x)
@@ -241,8 +244,8 @@ export function grasp(
   if (held.picked.includes(card)) return pointer === 'mouse' ? 'carry' : 'write'
   return face === 'pages' && pointer === 'touch' ? 'pan' : 'carry'
 }
-function drives({ gesture, driver }: Machine, id: number): boolean {
-  return driver === null || driver.id === id || (gesture?.kind === 'pinch' && gesture.ids.includes(id))
+function drives({ press }: Machine, id: number): boolean {
+  return press === null || press.id === id || (press.gesture?.kind === 'pinch' && press.gesture.ids.includes(id))
 }
 const REPICKS: ReadonlySet<Effect['do']> = new Set<Effect['do']>(['clear', 'pick', 'band'])
 export function step(machine: Machine, input: Input, context: Context): Step {
@@ -258,52 +261,50 @@ function taken(machine: Machine, input: Input, context: Context): Step {
       return onDown(machine, input, context)
     case 'move': {
       const next = onMove(machine, input, context)
-      const { driver, gesture } = next.machine
-      if (driver?.id !== input.id) return next
-      const rest = resting(driver.rest, input, gesture)
-      const { id, kind, since } = driver
-      return { ...next, machine: { ...next.machine, driver: { id, kind, since, screen: input.screen, rest } } }
+      if (next.machine.press?.id !== input.id) return next
+      const { id, kind, since, gesture, rest: was } = next.machine.press
+      const press = { id, kind, since, gesture, screen: input.screen, rest: resting(was, input, gesture) }
+      return { ...next, machine: { ...next.machine, press } }
     }
     case 'penned':
       return onPenned(machine, input, context)
     case 'up':
       return onUp(machine, input, context)
-    case 'doubt':
-      if (!machine.gesture || machine.driver?.kind !== 'pen' || machine.driver.id !== input.id) {
-        return onCancel(machine, input.id, context)
-      }
-      return stay({ ...machine, driver: { ...machine.driver, doubted: true } })
+    case 'doubt': {
+      const { press } = machine
+      if (!press?.gesture || press.kind !== 'pen' || press.id !== input.id) return onCancel(machine, input.id, context)
+      return stay({ ...machine, press: { ...press, doubted: true } })
+    }
     case 'cancel':
       return onCancel(machine, input.id, context)
     case 'held':
       return onHeld(machine, context)
   }
 }
-function resting(rest: Driver['rest'], { at, screen }: Move, gesture: Gesture | null): Driver['rest'] {
+function resting(rest: Press['rest'], { at, screen }: Move, gesture: Gesture | null): Press['rest'] {
   if (rest && between(rest.screen, screen) <= A_TWITCH) return rest
   return gesture?.kind === 'draw' ? { at, screen } : null
 }
-function rubbing(one: Of<'erase'>, driver: Driver, to: { at: Point; screen: Point }, context: Context): Effect[] {
+function rubbing(one: Of<'erase'>, press: Press, to: { at: Point; screen: Point }, context: Context): Effect[] {
   const { whole, last } = one
-  const reach = rubReach(context.eraser, whole, driver.kind === 'touch') / context.scale
-  const ats = rubbedBetween({ at: last, screen: driver.screen }, to, context.scale, reach)
+  const reach = rubReach(context.eraser, whole, press.kind === 'touch') / context.scale
+  const ats = rubbedBetween({ at: last, screen: press.screen }, to, context.scale, reach)
   return ats.length ? [{ do: 'rub', ats, reach, whole }] : []
 }
 function inked(one: Of<'draw'>, lift: Point | null, context: Context): Effect[] {
   const stroke = drawnTo(one, one.sheet === context.sheet ? lift : null)
   return one.leaves && tapped(stroke.points, context.scale) ? [] : [{ do: 'stroke', stroke }]
 }
-function brokenOff({ gesture, driver }: Machine, context: Context): Effect[] {
-  if (driver?.kind === 'touch') return []
-  if (gesture?.kind === 'erase') return [{ do: 'write' }]
-  return gesture?.kind === 'draw' ? inked({ ...gesture, leaves: true }, null, context) : []
+function brokenOff({ press }: Machine, context: Context): Effect[] {
+  const one = press?.kind === 'touch' ? null : press?.gesture
+  if (one?.kind === 'erase') return [{ do: 'write' }]
+  return one?.kind === 'draw' ? inked({ ...one, leaves: true }, null, context) : []
 }
 function onCancel(machine: Machine, id: number, context: Context): Step {
   if (!drives(machine, id)) return stay(machine)
-  const { gesture: one } = machine
+  const one = machine.press?.gesture
   const chose = one?.kind === 'choose' || (one?.kind === 'pan' && one.words)
-  const effects = chose ? [{ do: 'chosen', at: null } as const] : brokenOff(machine, context)
-  return go({ ...machine, driver: null }, null, ...effects)
+  return end(machine, ...(chose ? [{ do: 'chosen', at: null } as const] : brokenOff(machine, context)))
 }
 function begun(one: Gesture): boolean {
   switch (one.kind) {
@@ -331,15 +332,13 @@ function begun(one: Gesture): boolean {
   }
 }
 function onPenned(machine: Machine, input: Penned, context: Context): Step {
-  const { gesture, driver } = machine
-  if (driver?.id !== input.id) return stay(machine)
-  const now: Machine = {
-    ...machine,
-    driver: { ...driver, kind: 'pen', rest: { at: input.at, screen: driver.screen } },
-  }
+  const { press } = machine
+  if (press?.id !== input.id) return stay(machine)
+  const { gesture, screen } = press
+  const now: Machine = { ...machine, press: { ...press, kind: 'pen', rest: { at: input.at, screen } } }
   const redrawn = input.asks !== null && gesture?.kind === 'draw'
   if ((!redrawn && gesture && begun(gesture)) || !(input.asks || INK.has(context.tool))) return stay(now)
-  const pen = { pointer: 'pen', screen: driver.screen, button: 0 } as const
+  const pen = { pointer: 'pen', screen, button: 0 } as const
   const bare = { shift: false, adds: false, alt: false, stills: false }
   return landing(now, { ...input, ...pen, ...bare, kind: 'down' }, context)
 }
@@ -349,34 +348,33 @@ function onDown(machine: Machine, input: Down, context: Context): Step {
 }
 function landing(before: Machine, input: Down, context: Context): Step {
   const { id, pointer: kind, at, screen, time: since } = input
-  const machine: Machine = kind === 'pen' ? { ...before, gesture: null, driver: null } : before
-  const { gesture, driver: first } = machine
-  if (gesture) {
-    if (kind !== 'touch' || first?.kind !== 'touch' || !takesOver(gesture.kind, first.since, since)) {
+  const machine: Machine = kind === 'pen' ? { ...before, press: null } : before
+  const { press: first } = machine
+  if (first?.gesture) {
+    if (kind !== 'touch' || first.kind !== 'touch' || !takesOver(first.gesture.kind, first.since, since)) {
       return stay(machine)
     }
     const angle = angleOf(first.screen, screen)
-    return go(
-      { ...machine, driver: { id, kind, screen, since, rest: null } },
-      {
-        kind: 'pinch',
-        ids: [first.id, id],
-        screens: [first.screen, screen],
-        apart: between(first.screen, screen),
-        began: angle,
-        angle,
-        turning: false,
-      },
-    )
+    const gesture: Gesture = {
+      kind: 'pinch',
+      ids: [first.id, id],
+      screens: [first.screen, screen],
+      apart: between(first.screen, screen),
+      began: angle,
+      angle,
+      turning: false,
+    }
+    return stay({ ...machine, press: { id, kind, screen, since, rest: null, gesture } })
   }
-  const next = pressed({ ...machine, driver: { id, kind, screen, since, rest: { at, screen } } }, input, context)
+  const press = { id, kind, screen, since, rest: { at, screen }, gesture: null }
+  const next = pressed({ ...machine, press }, input, context)
   const outside = input.hit.page && context.editing !== null && context.editing !== input.hit.node
   return outside ? { ...next, effects: [{ do: 'leave' }, ...next.effects] } : next
 }
-function pressed(held: Machine, input: Down, context: Context): Step {
+function pressed(held: Pressed, input: Down, context: Context): Step {
   const { pointer: kind, at, asks, hit } = input
   if (hit.page?.on === 'words' && !asks && kind !== 'touch') {
-    if (kind === 'mouse') return stay({ ...held, driver: null })
+    if (kind === 'mouse') return end(held)
     return go(held, { kind: 'choose' }, { do: 'choose', at, from: 'caret' })
   }
   if (asks === 'erase') return holding(held, input, context, 'erase')
@@ -386,11 +384,13 @@ function pressed(held: Machine, input: Down, context: Context): Step {
   if (!held.caught || !context.inkBox || kind === 'touch') return holding(held, input, context, tool)
   const carried = carrying(held, input, context, context.inkBox)
   if (carried) return carried
-  const next = holding({ ...held, caught: false }, input, context, tool)
-  const one = next.machine.gesture
-  return go(next.machine, one?.kind === 'draw' ? { ...one, leaves: true } : one, { do: 'clear' }, ...next.effects)
+  const { machine, effects } = holding({ ...held, caught: false }, input, context, tool)
+  const cleared: Effect[] = [{ do: 'clear' }, ...effects]
+  const one = machine.press?.gesture
+  if (!pressing(machine) || one?.kind !== 'draw') return { machine, effects: cleared }
+  return go(machine, { ...one, leaves: true }, ...cleared)
 }
-function carrying(held: Machine, input: Down, context: Context, box: Box): Step | null {
+function carrying(held: Pressed, input: Down, context: Context, box: Box): Step | null {
   if (input.hit.ink) return inkHeld(held, input, context)
   if (input.hit.handle) return select(held, input, context)
   const slack = FORGIVING / context.scale
@@ -398,7 +398,7 @@ function carrying(held: Machine, input: Down, context: Context, box: Box): Step 
   if (!within(around, input.at)) return null
   return go(held, { kind: 'drag', ids: [...context.picked], from: input.at, screen: input.screen, dx: 0, dy: 0 })
 }
-function inkHeld(held: Machine, { hit, at }: Down, context: Context): Step {
+function inkHeld(held: Pressed, { hit, at }: Down, context: Context): Step {
   const how = hit.ink === 'inside' || !hit.ink ? 'move' : hit.ink
   const box = context.inkBox ?? { x: 0, y: 0, width: 0, height: 0 }
   return go(held, { kind: 'ink', how, box, from: at, to: at })
@@ -411,7 +411,7 @@ function tapOf({ hit, at, stills }: Down): Effect {
 const panOver = (input: Down): Of<'pan'> => ({
   ...{ kind: 'pan', pressed: input.screen, words: input.hit.page?.on === 'words', tap: tapOf(input) },
 })
-function holding(held: Machine, input: Down, context: Context, tool: Tool): Step {
+function holding(held: Pressed, input: Down, context: Context, tool: Tool): Step {
   const { at, asks, hit } = input
   if (tool === 'hand' || hit.page?.pans) return go(held, panOver(input))
   if (puts(tool)) return go(held, { kind: 'pull', tool, from: at, to: at, fromNode: hit.node }, { do: 'leave' })
@@ -437,7 +437,7 @@ function holding(held: Machine, input: Down, context: Context, tool: Tool): Step
       return select(held, input, context)
   }
 }
-function select(machine: Machine, input: Down, context: Context): Step {
+function select(machine: Pressed, input: Down, context: Context): Step {
   const { hit, at, screen, pointer } = input
   const { picked } = context
   const adding = input.adds || input.shift
@@ -461,7 +461,7 @@ function select(machine: Machine, input: Down, context: Context): Step {
     return go(machine, { kind: 'band', from: at, to: at, was, adding }, { do: 'leave' }, ...clears)
   }
   const held = grasp(node, context, pointer, hit.page ? 'pages' : 'cards')
-  if (held === 'own') return stay({ ...machine, driver: null })
+  if (held === 'own') return end(machine)
   if (held === 'pan') {
     return go(machine, { ...panOver(input), bare: true, tap: { do: 'pick', ids: [node], adding: false } })
   }
@@ -470,21 +470,23 @@ function select(machine: Machine, input: Down, context: Context): Step {
   if (adding || !has) effects.push({ do: 'pick', ids: [node], adding })
   const others = picked.filter((one) => one !== node)
   const ids = adding ? (has ? others : [...others, node]) : has ? [...picked] : [node]
-  if (!ids.length) return go({ ...machine, driver: null }, null, ...effects)
+  if (!ids.length) return end(machine, ...effects)
   return go(machine, { kind: 'drag', ids, ...still, ...writing(node), copies: input.alt }, ...effects)
 }
-const slopOf = ({ kind }: Driver): number => (kind === 'mouse' ? SLOP : A_TWITCH)
+const slopOf = ({ kind }: Press): number => (kind === 'mouse' ? SLOP : A_TWITCH)
 const carriedTo = (from: Point, at: Point, moves: boolean): Point => (moves && between(from, at) > 0 ? at : from)
 function onMove(machine: Machine, input: Move, context: Context): Step {
-  const { gesture: one, driver } = machine
+  if (!pressing(machine)) return stay(machine)
+  const { press } = machine
+  const { gesture: one } = press
   if (one?.kind === 'pinch') return onPinch(machine, one, input)
-  if (!one || driver?.id !== input.id) return stay(machine)
+  if (!one || press.id !== input.id) return stay(machine)
   const { at, screen } = input
-  const slop = slopOf(driver)
+  const slop = slopOf(press)
   switch (one.kind) {
     case 'pan': {
       const pressed = one.pressed && between(one.pressed, screen) <= slop ? one.pressed : null
-      const by = { dx: screen.x - driver.screen.x, dy: screen.y - driver.screen.y }
+      const by = { dx: screen.x - press.screen.x, dy: screen.y - press.screen.y }
       return go(machine, { ...one, pressed }, { do: 'pan', ...by })
     }
     case 'choose':
@@ -503,14 +505,14 @@ function onMove(machine: Machine, input: Move, context: Context): Step {
     case 'pull':
       return go(machine, { ...one, to: at })
     case 'draw': {
-      if (one.sheet !== context.sheet) return go({ ...machine, driver: null }, null, ...inked(one, null, context))
+      if (one.sheet !== context.sheet) return end(machine, ...inked(one, null, context))
       if (one.shaped || !input.samples.length) return stay(machine)
       const drawn = drawnOn(one, input.samples)
       const ahead = leadPoint(drawn.samples.at(-2), drawn.samples.at(-1), input.guessed)
       return go(machine, { ...one, ...drawn, ahead })
     }
     case 'erase':
-      return go(machine, { ...one, last: at }, ...rubbing(one, driver, input, context))
+      return go(machine, { ...one, last: at }, ...rubbing(one, press, input, context))
     case 'lasso':
       return go(machine, { ...one, points: one.box ? ring(one.from, at) : [...one.points, at] })
     case 'armed':
@@ -526,7 +528,7 @@ function onMove(machine: Machine, input: Move, context: Context): Step {
     }
   }
 }
-function onPinch(machine: Machine, one: Of<'pinch'>, input: Move): Step {
+function onPinch(machine: Pressed, one: Of<'pinch'>, input: Move): Step {
   const which = one.ids.indexOf(input.id)
   if (which < 0) return stay(machine)
   const screens: [Point, Point] = which === 0 ? [input.screen, one.screens[1]] : [one.screens[0], input.screen]
@@ -550,18 +552,24 @@ export function inkBy({ how, box, from, to }: Of<'ink'>): Partial<InkTransform> 
   return { about, sx: scale, sy: scale }
 }
 function onUp(machine: Machine, input: Up, context: Context): Step {
-  const { gesture: one, driver } = machine
-  if (one?.kind === 'pinch' && one.ids.includes(input.id)) {
+  const { press } = machine
+  const one = press?.gesture
+  if (!one) return end(machine)
+  if (one.kind === 'pinch' && one.ids.includes(input.id)) {
     const left = one.ids[0] === input.id ? 1 : 0
-    const now = { id: one.ids[left], kind: 'touch', screen: one.screens[left], since: driver?.since ?? 0 } as const
-    return go({ ...machine, driver: { ...now, rest: null } }, { kind: 'pan', pressed: null })
+    const gesture: Gesture = { kind: 'pan', pressed: null }
+    const { since } = press
+    return stay({
+      ...machine,
+      press: { id: one.ids[left], kind: 'touch', screen: one.screens[left], since, rest: null, gesture },
+    })
   }
-  if (one && driver && driver.id !== input.id) return stay(machine)
-  const effects = one && driver ? released(one, driver, input, context) : []
-  const caught = one?.kind === 'lasso' && effects.some((each) => each.do === 'catch') ? !!one.sprung : machine.caught
-  return go({ ...machine, driver: null, caught }, null, ...effects)
+  if (press.id !== input.id) return stay(machine)
+  const effects = released(one, press, input, context)
+  const caught = one.kind === 'lasso' && effects.some((each) => each.do === 'catch') ? !!one.sprung : machine.caught
+  return end({ ...machine, caught }, ...effects)
 }
-function released(one: Gesture, driver: Driver, { at, screen, hit, lift }: Up, context: Context): Effect[] {
+function released(one: Gesture, press: Press, { at, screen, hit, lift }: Up, context: Context): Effect[] {
   switch (one.kind) {
     case 'pan':
       return one.pressed && one.tap ? [one.tap] : []
@@ -576,7 +584,7 @@ function released(one: Gesture, driver: Driver, { at, screen, hit, lift }: Up, c
       if (one.dx || one.dy) return [{ do: 'write' }]
       return one.writes ? [{ do: 'edit', id: one.writes, at }] : []
     case 'connect':
-      if (one.writes && tapped([one.from, at], context.scale, slopOf(driver)))
+      if (one.writes && tapped([one.from, at], context.scale, slopOf(press)))
         return [{ do: 'edit', id: one.writes, at }]
       if (!hit.node || hit.node === one.id) return []
       return [{ do: 'connect', from: one.id, fromSide: one.side, to: hit.node, toSide: 'auto' }]
@@ -584,7 +592,7 @@ function released(one: Gesture, driver: Driver, { at, screen, hit, lift }: Up, c
       return hit.node ? [{ do: 'reconnect', edge: one.edge, end: one.end, to: hit.node }] : []
     case 'pull': {
       const { tool, from, to, fromNode } = one
-      if (tapped([from, to], context.scale, slopOf(driver))) return [{ do: 'place', tool, at: from }]
+      if (tapped([from, to], context.scale, slopOf(press))) return [{ do: 'place', tool, at: from }]
       if (!JOINS.has(tool) || !fromNode || !hit.node || hit.node === fromNode) return [{ do: 'pull', tool, from, to }]
       const fromSide = facing(from, to)
       return [{ do: 'connect', from: fromNode, fromSide, to: hit.node, toSide: 'auto', head: tool === 'arrow' }]
@@ -593,7 +601,7 @@ function released(one: Gesture, driver: Driver, { at, screen, hit, lift }: Up, c
       return inked(one, lift, context)
     case 'erase': {
       const moved = at.x !== one.last.x || at.y !== one.last.y
-      return [...(moved ? rubbing(one, driver, { at, screen }, context) : []), { do: 'write' }]
+      return [...(moved ? rubbing(one, press, { at, screen }, context) : []), { do: 'write' }]
     }
     case 'lasso': {
       if (one.tap && tapped(one.points, context.scale)) return [one.tap]
@@ -612,15 +620,16 @@ function facing(from: Point, to: Point): Side {
 }
 const HOLDS: ReadonlySet<Gesture['kind']> = new Set<Gesture['kind']>(['pan', 'drag', 'ink'])
 function onHeld(machine: Machine, context: Context): Step {
-  const { gesture: one, driver } = machine
+  if (!pressing(machine)) return stay(machine)
+  const { gesture: one, kind, rest, screen } = machine.press
   if (one?.kind === 'draw') return context.straighten ? go(machine, shaped(one)) : stay(machine)
-  if (!driver?.rest || driver.kind !== 'touch' || !one || !HOLDS.has(one.kind)) return stay(machine)
-  const { at } = driver.rest
+  if (!rest || kind !== 'touch' || !one || !HOLDS.has(one.kind)) return stay(machine)
+  const { at } = rest
   if (one.kind === 'pan' && one.words && one.pressed) {
     return go(machine, { kind: 'choose' }, { do: 'choose', at, from: 'word' })
   }
   const lassoes = one.kind === 'pan' && one.bare && one.pressed
-  return go(machine, lassoes ? { kind: 'armed', at, screen: driver.screen } : null, { do: 'menu', at })
+  return go(machine, lassoes ? { kind: 'armed', at, screen } : null, { do: 'menu', at })
 }
 function shaped(one: Of<'draw'>): Gesture {
   const hand = { id: 'live', ...one.stroke, points: [...one.samples] }
