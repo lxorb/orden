@@ -35,6 +35,11 @@ export interface Front {
   name: string
   text: string
 }
+export interface Around {
+  front: Front | null
+  selection: string
+  picked?: Picked | null
+}
 async function markedFrom(one: Attachment | null, paths: readonly string[]): Promise<Attachment | null> {
   if (!one) return null
   const theirs = await Promise.all(paths.map((path) => fromOthers(path)))
@@ -45,6 +50,14 @@ function agentsMayPicked(picked: Picked | null): boolean {
   if (picked) return protection.agentsMay(picked.path)
   const open = workspace.activeSpace?.root
   return open ? protection.agentsMayAll(open) : !protection.any
+}
+export const chipsMay = (chips: readonly Mention[]) => chips.filter((one) => protection.agentsMay(one.from))
+export function aroundMay({ front, selection, picked = null }: Around, root: string | undefined): Around {
+  return {
+    front: front && root !== undefined && agentsMay(insideSpace(root, front.path)) ? front : null,
+    selection: agentsMayPicked(picked) ? selection : '',
+    picked,
+  }
 }
 async function noteAttachment(root: string, path: string): Promise<Attachment | null> {
   if (!agentsMay(path)) return null

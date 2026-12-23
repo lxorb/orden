@@ -7,7 +7,7 @@ import { carried, type ContextKind, insertion } from './quick'
 import { type Part, type Thread, type Turn, ai } from '../../ai-providers/src/api'
 import type { Ended } from './commands/types'
 import { noteInFront, SELECTION_CHIP, selectionHere } from './store/around'
-import type { Around } from './store/chat.svelte'
+import type { Around } from './store/gather'
 import type { Mention } from './store/mentions'
 
 type Chat = (typeof import('./store/chat.svelte'))['chat']

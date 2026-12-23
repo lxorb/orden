@@ -14,6 +14,7 @@ import {
   invoke,
   locksWork,
   onceAFrame,
+  log,
 } from '../../../platform/src/api'
 import { unawaited } from '@orden/contracts'
 import { message, prompt } from '../../../ui-kit/src/api'
@@ -87,7 +88,7 @@ import { chatsUnread, panelKeepsUnread } from '../unread.svelte'
 import { threadMarkdown } from './export'
 import { readOutside } from '../chat/transcript'
 import { type Answer, type AnswerEvent, isLive, nextAnswer } from './answer'
-import { draftOf, type Front, type Picked } from './gather'
+import { type Around, aroundMay, chipsMay, draftOf } from './gather'
 import type { Mention } from './mentions'
 import { OLD_KEY, oldSpaces, threadFromAsk } from './migrate'
 import {
@@ -103,6 +104,7 @@ import {
 import type { Attached, Ended, Once, Panel } from '../commands/types'
 import { engineOf } from './setup'
 import { snapshot } from './snapshot'
+import { keepWaiting, takeWaiting, type Waiting } from './waiting'
 import { tokens } from './numbers'
 import { switchCost } from '../switch-cost'
 import { editMessage, lastMessage, openRewind, switchBranch } from '../review/index'
@@ -118,7 +120,14 @@ export interface Queued {
   around: Around
   once?: Once
   settle?: (ended: Ended) => void
+  back?: boolean
 }
+const queuedWords = (text: string): Queued => ({
+  id: crypto.randomUUID(),
+  text,
+  chips: [],
+  around: { front: null, selection: '' },
+})
 export interface Head {
   id: string
   title: string
@@ -135,11 +144,6 @@ export interface Head {
   elsewhere: boolean
 }
 export type ChatHost = string
-export interface Around {
-  front: Front | null
-  selection: string
-  picked?: Picked | null
-}
 function headOf(thread: Thread): Head {
   return {
     id: thread.id,
@@ -230,7 +234,7 @@ class Chat implements Panel {
       return
     this.spaces = [...spaces]
     if (this.started) {
-      void this.arrive(false)
+      void this.arrive()
       return
     }
     this.started = true
@@ -241,7 +245,7 @@ class Chat implements Panel {
     this.listing = false
     this.popover = null
     if (!this.open) this.show(this.fresh())
-    void this.arrive(true)
+    void this.arrive()
   }
   here(space: string): void {
     this.space = space
@@ -258,7 +262,8 @@ class Chat implements Panel {
     this.every = this.merged(this.every.map((one) => ({ ...one, provider: movedTo(one.provider, moves) })))
     this.redraw()
   }
-  private async arrive(opening: boolean): Promise<void> {
+  private arrived = false
+  private async arrive(): Promise<void> {
     const spaces = this.spaces
     for (const space of spaces) await this.adoptOldAsk(space)
     const read = await this.listed(spaces)
@@ -266,8 +271,10 @@ class Chat implements Panel {
     this.every = this.merged(read)
     const heads = this.every
     unawaited(this.findParentsOnce(spaces))
-    if (!opening) return
-    const { last, before } = lastOpen()
+    if (this.arrived || !spaces.length) return
+    this.arrived = true
+    const from = await this.wordsBack(heads)
+    const { last, before } = from === undefined ? lastOpen() : { last: from, before: [] }
     const id =
       heads.find((one) => one.id === last)?.id ?? heads.find((one) => before.includes(one.id) && !one.archived)?.id
     const open = this.open
@@ -605,7 +612,10 @@ class Chat implements Panel {
     this.beat ??= setInterval(() => this.answersAlive(), ANSWER_BEAT)
     this.unkept.delete(thread)
     const listed = this.every.some((one) => one.id === thread.id)
-    const kept = keepThread(thread).catch(() => undefined)
+    const sent = this.leaving[thread.id]
+    const kept = keepThread(thread)
+      .then(() => this.left(thread, sent))
+      .catch(() => undefined)
     if (thread === this.open) rememberOpen(thread.id)
     if (!listed) void kept.then(() => this.refreshHeads())
   }
@@ -768,7 +778,9 @@ class Chat implements Panel {
   around: (() => Around) | null = null
   private say(thread: Thread, text: string, chips: Mention[], around: Around): void {
     this.choices++
-    this.enqueue(thread, { id: crypto.randomUUID(), text, chips, around })
+    const back = this.queued[thread.id]
+    if (back?.length) this.queued = { ...this.queued, [thread.id]: back.map((one) => ({ ...one, back: false })) }
+    this.enqueue(thread, { ...queuedWords(text), chips, around })
   }
   private enqueue(thread: Thread, send: Queued): void {
     this.live.set(thread.id, thread)
@@ -809,11 +821,13 @@ class Chat implements Panel {
       return
     }
     if (thread === this.open) this.trouble = null
+    this.leaving = { ...this.leaving, [thread.id]: send }
     const stopper = this.begin(thread, {
       text,
       attachments: chips.flatMap(({ label, image }) => (image ? [{ label, image }] : [])),
     })
     if (!(await this.claimed(thread))) {
+      this.left(thread, send)
       this.yielded(thread, send)
       return
     }
@@ -833,7 +847,11 @@ class Chat implements Panel {
     once?.signal?.removeEventListener('abort', stop)
     const queued = this.unsent(thread, ended, send)
     await this.ended(thread, stopper, ended, !queued)
+    this.left(thread, send)
     send.settle?.(ended)
+  }
+  private left({ id }: Thread, send: Queued | undefined): void {
+    if (send && this.leaving[id] === send) this.leaving = without(this.leaving, id)
   }
   private unsent(thread: Thread, { stop, turn, error }: Ended, send?: Queued): boolean {
     if (stop !== 'error' || turn || !error) return false
@@ -843,10 +861,53 @@ class Chat implements Panel {
       this.queued = { ...this.queued, [thread.id]: [send, ...(this.queued[thread.id] ?? [])] }
       return true
     }
-    const now = this.text.trim()
-    if (now !== send.text.trim()) this.text = now ? `${send.text}\n\n${this.text}` : send.text
-    this.chips = [...send.chips, ...this.chips.filter((one) => !send.chips.includes(one))]
+    this.backInField(send)
     return false
+  }
+  private backInField({ text, chips }: { text: string; chips: readonly Mention[] }): void {
+    const now = this.text.trim()
+    if (text.trim() && now !== text.trim()) this.text = now ? `${text}\n\n${this.text}` : text
+    this.chips = [...chips, ...this.chips.filter((one) => !chips.includes(one))]
+  }
+  private leaving = $state.raw<Readonly<Record<string, Queued>>>({})
+  private readonly field = crypto.randomUUID()
+  waiting(): Waiting[] {
+    const { leaving, steering, queued, text, chips } = this
+    const sends = Object.keys({ ...leaving, ...steering, ...queued }).flatMap((chat) =>
+      [...(leaving[chat] ? [leaving[chat]] : []), ...(steering[chat] ?? []).map(queuedWords), ...(queued[chat] ?? [])]
+        .filter((one) => !one.settle)
+        .map(({ id, text, chips, around }) => ({ id, chat, text, chips, around })),
+    )
+    const field = { id: this.field, chat: this.head?.id ?? '', text, chips }
+    return text.trim() || chips.length ? [...sends, field] : sends
+  }
+  readonly waitingSoon = afterQuiet(() => writing(this.keepWaiting()), KEEP_QUIET, KEEP_AT_MOST)
+  private keepWaiting(): Promise<void> {
+    const kept = this.waiting().map(({ around, ...one }) => {
+      const root = workspace.spaces.find((space) => space.id === this.spaceOf(one.chat))?.root
+      return { ...one, chips: chipsMay(one.chips), ...(around ? { around: aroundMay(around, root) } : {}) }
+    })
+    return keepWaiting(workspace.windowSlot, $state.snapshot(kept))
+  }
+  private async wordsBack(heads: readonly Listed[]): Promise<string | undefined> {
+    let from: string | undefined
+    try {
+      await workspace.spacesKnown()
+      for (const { id, chat, text, chips: held, around } of (await takeWaiting(workspace.windowSlot)).reverse()) {
+        const chips = held.filter((one) => one.kind !== 'tab')
+        if (around && heads.some((one) => one.id === chat)) {
+          const one: Queued = { id, text, chips, around, back: true }
+          this.queued = { ...this.queued, [chat]: [one, ...(this.queued[chat] ?? [])] }
+        } else {
+          this.backInField({ text, chips })
+          from = chat
+        }
+      }
+      this.waitingSoon()
+    } catch (error) {
+      log('warn', `ai: what waited to be sent could not be read: ${String(error)}`)
+    }
+    return from
   }
   private async claimed(thread: Thread): Promise<boolean> {
     const { id } = thread
@@ -1019,12 +1080,13 @@ class Chat implements Panel {
     return ended
   }
   private next(thread: Thread): void {
-    const [first, ...rest] = this.queued[thread.id] ?? []
+    const queue = this.queued[thread.id] ?? []
+    const first = queue.find((one) => !one.back)
     if (!first || first.id === this.holding) {
       if (first) this.owed.add(thread.id)
       return
     }
-    this.queued = { ...this.queued, [thread.id]: rest }
+    this.queued = { ...this.queued, [thread.id]: queue.filter((one) => one !== first) }
     void this.run(thread, first)
   }
   steer(): void {
@@ -1052,13 +1114,7 @@ class Chat implements Panel {
   }
   private queueFirst(thread: Thread, texts: readonly string[]): void {
     if (!texts.length || isDeleted(thread.id)) return
-    const sends: Queued[] = texts.map((text) => ({
-      id: crypto.randomUUID(),
-      text,
-      chips: [],
-      around: { front: null, selection: '' },
-    }))
-    this.queued = { ...this.queued, [thread.id]: [...sends, ...(this.queued[thread.id] ?? [])] }
+    this.queued = { ...this.queued, [thread.id]: [...texts.map(queuedWords), ...(this.queued[thread.id] ?? [])] }
   }
   stop(): void {
     const id = this.open?.id
@@ -1509,6 +1565,10 @@ $effect.root(() => {
   $effect(() => {
     const provider = ai.providerFor('ask')
     untrack(() => chat.follow(provider))
+  })
+  $effect(() => {
+    chat.waiting()
+    untrack(() => chat.waitingSoon())
   })
 })
 answerThreadSpaces((id) => chat.threadOf(id)?.space ?? chat.every.find((one) => one.id === id)?.space ?? null)
