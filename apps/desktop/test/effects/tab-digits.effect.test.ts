@@ -113,10 +113,10 @@ test('AltGr typing a character is the character, not a tab', () => {
   expect(inFront()).toBe('One')
   expect(at.defaultPrevented).toBe(false)
 })
-test('a press an input method is composing is its own', () => {
+test('a press an input method takes is its own', () => {
   const note = writing()
   altDigit(note, 1)
-  pressOn(note, '3', { altKey: true, code: 'Digit3', isComposing: true })
+  pressOn(note, '3', { altKey: true, code: 'Digit3', isComposing: true, keyCode: 229 })
   expect(inFront()).toBe('One')
 })
 test('Ctrl+Alt and a digit are still there beside it', () => {
