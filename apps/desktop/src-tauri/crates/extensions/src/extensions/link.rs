@@ -39,15 +39,15 @@ pub fn named(said: &str) -> Option<(Store, String)> {
         return None;
     }
     let store = store_of(&url)?;
-    let parts: Vec<&str> = url.path_segments()?.filter(|one| !one.is_empty()).collect();
-    if store == Store::Firefox {
-        let addon = parts.iter().position(|one| *one == "addon")?;
-        let slug = parts.get(addon + 1).filter(|one| is_slug(one))?;
-        return Some((store, (*slug).to_owned()));
-    }
-    let detail = parts.iter().position(|one| *one == "detail")?;
-    let id = parts[detail + 1..].iter().rev().find(|one| is_id(one))?;
-    Some((store, (*id).to_owned()))
+    let mut parts = url.path_segments()?.filter(|one| !one.is_empty());
+    let name = if store == Store::Firefox {
+        parts.by_ref().find(|one| *one == "addon")?;
+        parts.next().filter(|one| is_slug(one))
+    } else {
+        parts.by_ref().find(|one| *one == "detail")?;
+        parts.rfind(|one| is_id(one))
+    };
+    name.map(|name| (store, name.to_owned()))
 }
 fn store_of(url: &Url) -> Option<Store> {
     let host = url.host_str()?.to_ascii_lowercase();
@@ -60,16 +60,9 @@ fn store_of(url: &Url) -> Option<Store> {
         _ => None,
     }
 }
-pub fn page_of(store: Store, id: &str) -> String {
-    match store {
-        Store::Chrome => format!("https://chromewebstore.google.com/detail/{id}"),
-        Store::Edge => format!("https://microsoftedge.microsoft.com/addons/detail/{id}"),
-        Store::Firefox => format!("https://addons.mozilla.org/firefox/addon/{id}/"),
-    }
-}
 #[cfg(test)]
 mod tests {
-    use super::{is_id, is_slug, named, page_of, Store};
+    use super::{is_id, is_slug, named, Store};
 
     const UBLOCK: &str = "ddkjiahejlhfcafbddmgiahcphecmpfh";
     #[test]
@@ -150,11 +143,5 @@ mod tests {
         assert!(is_id(UBLOCK));
         assert!(!is_id(&UBLOCK.to_uppercase()));
         assert!(!is_id("../../../../../../../../../../../"));
-    }
-    #[test]
-    fn the_store_page_round_trips() {
-        for store in [Store::Chrome, Store::Edge, Store::Firefox] {
-            assert_eq!(named(&page_of(store, UBLOCK)), Some((store, UBLOCK.to_owned())));
-        }
     }
 }
