@@ -230,10 +230,12 @@ test('a rewound message goes before the draft in the field, and Redo takes only 
   expect(chat.text).toBe('my long draft')
   expect(thread.turns.map((one) => one.id)).toEqual(['u1'])
 })
-const declining = 'data: {"choices":[{"delta":{},"finish_reason":"content_filter"}]}\n\ndata: [DONE]\n\n'
+const wordless = (why: string) =>
+  new Response(`data: {"choices":[{"delta":{},"finish_reason":"${why}"}]}\n\ndata: [DONE]\n\n`)
 test.each([
   ['offline', () => Response.json({ error: { message: 'offline' } }, { status: 400 })],
-  ['Declined', () => new Response(declining)],
+  ['Declined', () => wordless('content_filter')],
+  ['Length limit', () => wordless('length')],
 ])('Ask again that brings no answer leaves the one that was there and says why: %s', async (why, answer) => {
   const { chat, id, say, idle } = await start()
   say('What do herons eat?')

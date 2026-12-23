@@ -1095,7 +1095,8 @@ class Chat implements Panel {
     if (thread.own?.turns) {
       if (ended.stop === 'end' && !stopper.signal.aborted) delete thread.own.turns
       else {
-        if (ended.stop === 'refusal') ended.error = declined(ended.turn)
+        const why = cutShort(ended)
+        if (why) ended.error = why
         ended.turn = null
         engine.rewound?.(thread)
       }
@@ -1582,7 +1583,10 @@ const answerIn = (turns: readonly Turn[] = []): boolean => {
 function refused(error: unknown): Ended {
   return { stop: 'error', error: message(error, 'The model did not answer.'), turn: null, usage: null }
 }
-function declined(turn: Turn | null): string {
+function cutShort({ stop, turn }: Ended): string | null {
+  if (stop === 'max_tokens') return 'Length limit'
+  if (stop === 'steps') return 'Step limit'
+  if (stop !== 'refusal') return null
   const why = turn?.parts.flatMap((one) => (one.kind === 'notice' && one.code === 'refusal' ? one.text : [])).join('')
   return why ? `Declined: ${why}` : 'Declined'
 }
