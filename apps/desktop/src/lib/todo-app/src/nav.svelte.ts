@@ -1,5 +1,3 @@
-import { stepBack } from '../../platform/src/api'
-
 export type TodoScreen = 'list' | 'board'
 export type TodoView = 'today' | 'upcoming' | 'all'
 export type TodoPage = 'todo' | 'sorting' | 'you'
@@ -13,6 +11,10 @@ const REST = {
   screen: 'list',
   view: 'today',
 } as const
+function stepBack(shown: TodoNav): Partial<TodoNav> | null {
+  const open = (Object.keys(REST) as (keyof typeof REST)[]).find((name) => shown[name] !== REST[name])
+  return open === undefined ? null : { [open]: REST[open] }
+}
 export function pageOf(shown: TodoNav, beside: boolean): TodoPage | null {
   if (shown.settings) return 'you'
   if (shown.sorting) return 'sorting'
@@ -28,7 +30,7 @@ export class TodoNav {
   reminders = $state(false)
   sorting = $state(false)
   get deep(): boolean {
-    return stepBack<TodoNav>(this, REST) !== null
+    return stepBack(this) !== null
   }
   show(screen: TodoScreen) {
     this.leave()
@@ -48,7 +50,7 @@ export class TodoNav {
     this.adding = words
   }
   back(): boolean {
-    const step = stepBack<TodoNav>(this, REST)
+    const step = stepBack(this)
     Object.assign(this, step ?? {})
     return step !== null
   }

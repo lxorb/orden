@@ -46,10 +46,6 @@ export function meet<T>(
   if (held && !ours && same(mine, value)) return null
   return { value, tell: ours && !same(value, theirs) }
 }
-export function stepBack<Shown extends object>(shown: Shown, rest: Partial<Shown>): Partial<Shown> | null {
-  const open = (Object.keys(rest) as (keyof Shown)[]).find((name) => shown[name] !== rest[name])
-  return open === undefined ? null : ({ [open]: rest[open] } as Partial<Shown>)
-}
 export function listTurned<T>(mine: readonly T[], base: readonly T[], theirs: readonly T[], key: (one: T) => string) {
   const keyed = (list: readonly T[]) => Object.fromEntries(list.map((one) => [key(one), one]))
   const [now, from, to] = [keyed(mine), keyed(base), keyed(theirs)] as const
