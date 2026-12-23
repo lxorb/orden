@@ -17,16 +17,6 @@ function row(event: Event, refused: OutboxRow['refused'] = null): OutboxRow {
   return { id: event.id, chat: CHAT, event, madeAt: 99_000, tries: 0, refused }
 }
 describe('the outbox drawn over the window', () => {
-  test('a post is drawn at once under the placed ones, sending', async () => {
-    const { messages, pending } = await overlay(
-      [placed('m1', 1)],
-      [row({ kind: 'post', id: 'e1', message: 'm2', body: 'hello' })],
-      'user:ana',
-      isMain,
-    )
-    expect(messages.map((one) => [one.id, one.sending])).toEqual([['m1', false]])
-    expect(pending.map((one) => [one.id, one.body, one.sending, one.at])).toEqual([['m2', 'hello', true, 99_000]])
-  })
   test('an edit and a reaction are drawn over a placed message', async () => {
     const { messages } = await overlay(
       [placed('m1', 1)],

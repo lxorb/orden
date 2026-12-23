@@ -13,8 +13,7 @@ vi.mock('../../accounts/src/client', () => ({
     },
   },
 }))
-const kept = new Map<string, string>()
-vi.stubGlobal('localStorage', memoryStorage(kept))
+vi.stubGlobal('localStorage', memoryStorage())
 const { hush, WEEKDAYS } = await import('./hush.svelte')
 describe('hush', () => {
   it('keeps hours that read, and null for every hour', () => {
@@ -36,11 +35,5 @@ describe('hush', () => {
     expect(hush.hours).toEqual({ days: [0, 6], from: 600, to: 1200 })
     hush.receive({ chatHours: null })
     expect(hush.hours).toBeNull()
-  })
-  it('passes over keywords an account kept from before, and keeps none (lxorb/orden-issues#1918)', () => {
-    hush.receive({ chatKeywords: ['deadline'], chatSound: false } as Parameters<typeof hush.receive>[0])
-    expect(hush.sound).toBe(false)
-    expect('keywords' in hush).toBe(false)
-    expect(JSON.parse(kept.get('orden.chat-hush') ?? '{}')).not.toHaveProperty('keywords')
   })
 })

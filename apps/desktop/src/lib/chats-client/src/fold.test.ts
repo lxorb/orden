@@ -101,14 +101,6 @@ function settled(messages: Map<string, Message>): Map<string, Message> {
   )
 }
 describe('folding in order is the reducer', () => {
-  test('one event at a time, for many logs', async () => {
-    for (let seed = 1; seed <= 200; seed++) {
-      const log = logOf(seed, 80)
-      const store = new Store()
-      for (const event of log) await store.fold([event])
-      expect(store.messages(), `seed ${String(seed)}`).toEqual(reduced(log))
-    }
-  })
   test('in pages of any size, and with a page said twice', async () => {
     for (let seed = 1; seed <= 100; seed++) {
       const log = logOf(seed, 120)

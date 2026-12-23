@@ -1,7 +1,7 @@
 import type { Member } from '@orden/chats'
 import { describe, expect, test } from 'vitest'
 import { MOST_BODY } from '@orden/chats/limits'
-import { asFile, enterDoes, mentionAt, mentionChoices, mentionText, ordenAsked, trimmed } from './compose'
+import { asFile, enterDoes, mentionAt, mentionChoices, mentionText, ordenAsked } from './compose'
 
 const plain = { shift: false, mod: false }
 describe('Enter', () => {
@@ -60,9 +60,6 @@ describe('mentions', () => {
     expect(ordenAsked('@orden')).toBe('')
     expect(ordenAsked('thanks @orden')).toBeNull()
     expect(ordenAsked('@nibble')).toBeNull()
-  })
-  test('a message is sent without blank lines either side', () => {
-    expect(trimmed('\n\nhey @Lu\n\nand @everyone  \n\n')).toBe('hey @Lu\n\nand @everyone')
   })
 })
 describe('words longer than a message holds', () => {

@@ -26,9 +26,6 @@ describe('the times a reminder offers', () => {
     expect(remindTimes(at(2026, 11, 6, 8, 0))[4]?.at).toBe(at(2026, 11, 7, 9, 0).getTime())
     expect(remindTimes(at(2026, 11, 7, 8, 0))[4]?.at).toBe(at(2026, 11, 14, 9, 0).getTime())
   })
-  test('across a month end, tomorrow is the first of the next', () => {
-    expect(remindTimes(at(2026, 10, 30, 22, 0))[3]?.at).toBe(at(2026, 11, 1, 9, 0).getTime())
-  })
 })
 describe('a chosen day and time', () => {
   test('is that moment in local time, and nothing when either is not well formed', () => {

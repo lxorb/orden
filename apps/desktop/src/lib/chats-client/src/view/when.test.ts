@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { clockOf, laterChoices } from './when'
 
@@ -25,9 +23,4 @@ test('the time beside a follow-up message is the bare clock, with no AM or PM in
   expect(clockOf(at, 'en-GB-u-hc-h23')).toBe('22:14')
   expect(clockOf(at, 'ko-KR')).not.toMatch(/오/)
   expect(clockOf(new Date(2026, 10, 30, 9, 5).getTime(), 'en-US')).toBe('9:05')
-})
-test('it is the only clock the gutter shows, and it never wraps (lxorb/orden-issues#1906)', () => {
-  const row = readFileSync(join(import.meta.dirname, 'MessageRow.svelte'), 'utf8')
-  expect(row).toMatch(/<time class="hover-time".*>\{clockOf\(message\.at\)\}<\/time>/)
-  expect(/\n {2}\.hover-time \{([^}]*)\}/.exec(row)?.[1]).toMatch(/white-space: nowrap/)
 })

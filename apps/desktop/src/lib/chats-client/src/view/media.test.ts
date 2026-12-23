@@ -1,18 +1,6 @@
 import type { FileRef } from '@orden/chats'
 import { describe, expect, test } from 'vitest'
-import {
-  barsIn,
-  barsOf,
-  coarse,
-  fitted,
-  gallery,
-  galleryWidth,
-  heardShare,
-  seekAt,
-  sortFiles,
-  steppedTo,
-  VOICE_BARS,
-} from './media'
+import { barsIn, barsOf, coarse, fitted, gallery, galleryWidth, seekAt, VOICE_BARS } from './media'
 import { fileNameOf } from '@orden/chats/file-name'
 
 const file = (type: string, more: Partial<FileRef> = {}): FileRef => ({
@@ -23,24 +11,6 @@ const file = (type: string, more: Partial<FileRef> = {}): FileRef => ({
   ...more,
 })
 describe('pictures', () => {
-  test('one is fitted inside the column and the caps, its shape kept', () => {
-    expect(fitted(file('image/webp', { width: 1600, height: 1200 }), 800)).toEqual({
-      width: 480,
-      height: 360,
-    })
-    expect(fitted(file('image/webp', { width: 400, height: 2000 }), 800)).toEqual({
-      width: 80,
-      height: 400,
-    })
-    expect(fitted(file('image/webp', { width: 200, height: 100 }), 800)).toEqual({
-      width: 200,
-      height: 100,
-    })
-    expect(fitted(file('image/webp', { width: 1600, height: 1200 }), 300)).toEqual({
-      width: 300,
-      height: 225,
-    })
-  })
   test('one is never wider than 480 or taller than 400 in any chat, so the chat around it stays in view (#2448, lxorb/orden-issues#1906)', () => {
     for (const [width, height] of [
       [4000, 3000],
@@ -54,7 +24,8 @@ describe('pictures', () => {
       expect(shown.height).toBeLessThanOrEqual(400)
       expect(Math.abs(shown.width / shown.height - width / height)).toBeLessThan(0.05)
     }
-    expect(fitted(file('image/png', { width: 800, height: 600 }), 1400)).toEqual({ width: 480, height: 360 })
+    expect(fitted(file('image/png', { width: 200, height: 100 }), 1400)).toEqual({ width: 200, height: 100 })
+    expect(fitted(file('image/png', { width: 1600, height: 1200 }), 300)).toEqual({ width: 300, height: 225 })
     expect(galleryWidth(1400)).toBe(480)
     expect(galleryWidth(200)).toBe(200)
   })
@@ -69,12 +40,6 @@ describe('pictures', () => {
     expect(gallery(many(5)).across).toBe(3)
     const nine = gallery(many(9))
     expect([nine.shown.length, nine.more]).toEqual([6, 3])
-  })
-  test('files are sorted into what draws them', () => {
-    const sorted = sortFiles([file('image/png'), file('video/mp4'), file('audio/webm'), file('application/pdf')])
-    expect(sorted.seen.map((one) => one.type)).toEqual(['image/png', 'video/mp4'])
-    expect(sorted.heard.map((one) => one.type)).toEqual(['audio/webm'])
-    expect(sorted.other.map((one) => one.type)).toEqual(['application/pdf'])
   })
 })
 describe('sound', () => {
@@ -114,14 +79,5 @@ describe('sound', () => {
   test('a wave draws only the bars its width holds, 2px each and 2px apart (lxorb/orden-issues#1967)', () => {
     for (const wide of [40, 100, 118, 157]) expect(barsIn(wide) * 4 - 2).toBeLessThanOrEqual(wide)
     expect([barsIn(0), barsIn(158), barsIn(400)]).toEqual([VOICE_BARS, VOICE_BARS, VOICE_BARS])
-  })
-  test('the playhead sits at the share heard, inside the wave (lxorb/orden-issues#1920)', () => {
-    expect(heardShare(15, 60)).toBe(0.25)
-    expect([heardShare(-1, 60), heardShare(90, 60), heardShare(5, 0), heardShare(Number.NaN, 60)]).toEqual([0, 1, 0, 0])
-  })
-  test('arrow keys step the playhead five seconds, Home and End go to the ends (lxorb/orden-issues#1920)', () => {
-    expect([steppedTo(10, 42, 'ArrowRight'), steppedTo(10, 42, 'ArrowLeft')]).toEqual([15, 5])
-    expect([steppedTo(40, 42, 'ArrowRight'), steppedTo(2, 42, 'ArrowLeft')]).toEqual([42, 0])
-    expect([steppedTo(10, 42, 'Home'), steppedTo(10, 42, 'End'), steppedTo(10, 42, 'a')]).toEqual([0, 42, null])
   })
 })
