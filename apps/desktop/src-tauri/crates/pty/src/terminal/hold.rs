@@ -791,14 +791,10 @@ fn end_tree(shell: Option<u32>) {
 fn end_tree(_shell: Option<u32>) {}
 #[cfg(target_os = "linux")]
 pub fn members(session: i32) -> Vec<i32> {
-    let Ok(listed) = std::fs::read_dir("/proc") else {
-        return Vec::new();
-    };
-    listed
-        .filter_map(|one| one.ok()?.file_name().to_str()?.parse::<i32>().ok())
-        .filter(|pid| {
-            orden_base::stat::read(pid).is_some_and(|stat| !stat.gone() && stat.session == session)
-        })
+    orden_base::stat::all()
+        .into_iter()
+        .filter(|(_, stat)| !stat.gone() && stat.session == session)
+        .filter_map(|(pid, _)| i32::try_from(pid).ok())
         .collect()
 }
 #[cfg(target_os = "macos")]
@@ -813,22 +809,12 @@ pub fn members(session: i32) -> Vec<i32> {
         .unwrap_or(libc::c_int::MAX);
     let found = unsafe { libc::proc_listallpids(pids.as_mut_ptr().cast(), bytes) };
     pids.truncate(usize::try_from(found).unwrap_or(0).min(pids.len()));
-    pids.into_iter()
-        .filter(|pid| *pid > 0 && unsafe { libc::getsid(*pid) } == session && !zombie(*pid))
-        .collect()
-}
-#[cfg(target_os = "macos")]
-#[allow(unsafe_code)]
-fn zombie(pid: i32) -> bool {
-    const ZOMBIE: u32 = 5;
-    let Ok(size) = libc::c_int::try_from(std::mem::size_of::<libc::proc_bsdinfo>()) else {
-        return true;
+    let runs = |pid: i32| {
+        super::process::info_of::<libc::proc_bsdinfo>(pid, libc::PROC_PIDTBSDINFO)
+            .is_some_and(|info| info.pbi_status != libc::SZOMB)
     };
-    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
-    let written = unsafe {
-        libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, info.as_mut_ptr().cast(), size)
-    };
-    written != size || unsafe { info.assume_init() }.pbi_status == ZOMBIE
+    pids.retain(|&pid| pid > 0 && unsafe { libc::getsid(pid) } == session && runs(pid));
+    pids
 }
 #[cfg(test)]
 pub mod tests {
