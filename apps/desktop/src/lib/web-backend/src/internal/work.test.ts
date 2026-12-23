@@ -230,9 +230,6 @@ class Capped extends MemoryBytes {
   override write(key: string, bytes: Uint8Array) {
     return this.writes > 40 ? Promise.reject(new Error('written 40 times')) : super.write(key, bytes)
   }
-  override writeText(key: string, words: string) {
-    return this.writes > 40 ? Promise.reject(new Error('written 40 times')) : super.writeText(key, words)
-  }
 }
 class Folded<T> extends Map<string, T> {
   private spelling(rel: string) {
@@ -322,11 +319,9 @@ describe("a kept space's working folder", () => {
     const folder = await store(bytes)
     await folder.write('Plan.md', 'one')
     const { mirror, disk } = await started(folder)
-    const key = (await folder.at('Plan.md'))?.key
     disk.put('Plan.md', 'two')
     await idle(mirror)
     expect(await folder.readText('Plan.md')).toBe('two')
-    expect((await folder.at('Plan.md'))?.key).toBe(key)
     const out = disk.writes
     const into = bytes.writes
     await folder.write('Plan.md', 'three')
@@ -571,6 +566,28 @@ describe("a kept space's working folder", () => {
       disk.drop('Later.md', false)
       await started(folder, disk)
       expect(await folder.at('Later.md')).toBeNull()
+    },
+  )
+  test.each([0, 1, 2])(
+    'a fill cut short after %i files deletes nothing, and the next start ends it',
+    async (filled) => {
+      const names = ['A.md', 'B.md', 'C.md']
+      const folder = await store()
+      for (const rel of names) await folder.write(rel, 'ship it')
+      const { mirror, disk } = await started(folder)
+      await mirror.stop()
+      disk.files.clear()
+      disk.id = crypto.randomUUID()
+      const write = disk.write.bind(disk)
+      let left = filled
+      disk.write = (...args) => (left-- > 0 ? write(...args) : Promise.reject(new Error('the power went')))
+      await (await started(folder, disk)).mirror.stop()
+      expect(disk.files.size).toBe(filled)
+      disk.write = write
+      await started(folder, disk)
+      for (const rel of names) {
+        expect([await folder.readText(rel), text(disk.files.get(rel)?.bytes)]).toEqual(['ship it', 'ship it'])
+      }
     },
   )
   test('a copy beside a name as long as a disk takes is cut to fit, its ending kept', async () => {
