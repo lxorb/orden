@@ -132,29 +132,38 @@ function surfaces() {
   }
   return { made, shelves, tiles: new InkTiles(make) }
 }
-function reaches(stroke: InkStroke, px: number, py: number, scale: number, x: number, y: number) {
-  const box = strokeBox(stroke)
-  const middle = { x: px + 0.5, y: py + 0.5 }
-  return (
-    middle.x >= box.x * scale + x - 1 &&
-    middle.x <= (box.x + box.width) * scale + x + 1 &&
-    middle.y >= box.y * scale + y - 1 &&
-    middle.y <= (box.y + box.height) * scale + y + 1
-  )
+type Reach = Rect & { id: string }
+interface Look {
+  where: readonly Rect[]
+  ink: Reach[] | null
 }
+function reachOf(stroke: InkStroke, scale: number, x: number, y: number): Reach {
+  const box = strokeBox(stroke)
+  return {
+    id: stroke.id,
+    left: box.x * scale + x - 1,
+    top: box.y * scale + y - 1,
+    right: (box.x + box.width) * scale + x + 1,
+    bottom: (box.y + box.height) * scale + y + 1,
+  }
+}
+const lookOf = (mark: Mark): Look =>
+  mark.kind === 'clear'
+    ? { where: [mark.rect], ink: null }
+    : { where: mark.clip, ink: mark.strokes.map((one) => reachOf(one, mark.scale, mark.x, mark.y)) }
+const under = (ink: readonly Reach[], px: number, py: number): string[] =>
+  ink
+    .filter((one) => px + 0.5 >= one.left && px + 0.5 <= one.right && py + 0.5 >= one.top && py + 0.5 <= one.bottom)
+    .map((one) => one.id)
 const inside = (rect: Rect, px: number, py: number) =>
   px >= rect.left && px < rect.right && py >= rect.top && py < rect.bottom
-function shown(marks: readonly Mark[], px: number, py: number): string[] {
-  const out: string[] = []
-  for (let at = marks.length - 1; at >= 0; at--) {
-    const mark = marks[at]
-    if (!mark || !(mark.kind === 'clear' ? [mark.rect] : mark.clip).some((rect) => inside(rect, px, py))) continue
-    if (mark.kind === 'clear') break
-    for (const stroke of mark.strokes) {
-      if (reaches(stroke, px, py, mark.scale, mark.x, mark.y)) out.push(stroke.id)
-    }
-  }
-  return out.sort()
+function shown(looks: readonly Look[], px: number, py: number): string[] {
+  const over = looks.filter((one) => one.where.some((rect) => inside(rect, px, py)))
+  const wiped = over.map((one) => one.ink).lastIndexOf(null)
+  return over
+    .slice(wiped + 1)
+    .flatMap((one) => under(one.ink ?? [], px, py))
+    .sort()
 }
 function check(
   made: readonly Surface[],
@@ -163,7 +172,7 @@ function check(
   gone: readonly InkStroke[] = [],
 ) {
   const scale = at.camera.scale * at.ratio
-  const held = new Map<string, Mark[]>()
+  const held = new Map<string, Look[]>()
   for (const one of made) {
     let wiped = 0
     one.marks.forEach((mark, at) => {
@@ -175,44 +184,25 @@ function check(
     const since = one.marks.slice(wiped)
     const last = since.filter((mark) => mark.kind === 'fill').at(-1)
     if (last?.kind !== 'fill') continue
-    held.set(`${(BLEED - last.x) / TILE},${(BLEED - last.y) / TILE}`, since)
+    held.set(`${(BLEED - last.x) / TILE},${(BLEED - last.y) / TILE}`, since.map(lookOf))
   }
-  const middle = (stroke: InkStroke, across: number, down: number) => {
-    const box = strokeBox(stroke)
-    return [
-      Math.floor((box.x + box.width / 2) * scale - across * TILE + BLEED),
-      Math.floor((box.y + box.height / 2) * scale - down * TILE + BLEED),
-    ] as const
-  }
+  const middle = (one: Reach) =>
+    [Math.floor((one.left + one.right) / 2), Math.floor((one.top + one.bottom) / 2)] as const
   for (const tile of expected(strokes, at).keys()) {
-    const marks = held.get(tile)
-    expect(marks, `tile ${tile} has no pixels`).toBeDefined()
-    if (!marks) continue
+    const looks = held.get(tile)
+    expect(looks, `tile ${tile} has no pixels`).toBeDefined()
+    if (!looks) continue
     const [across = 0, down = 0] = tile.split(',').map(Number)
-    const x = BLEED - across * TILE
-    const y = BLEED - down * TILE
-    const near = strokes.filter((one) => reachesTile(one, scale, x, y))
+    const here = (one: InkStroke) => reachOf(one, scale, BLEED - across * TILE, BLEED - down * TILE)
+    const near = strokes.map(here).filter((one) => one.left < SIDE && one.right > 0 && one.top < SIDE && one.bottom > 0)
     const samples: (readonly [number, number])[] = []
     for (let py = 0; py < SIDE; py += 16) for (let px = 0; px < SIDE; px += 16) samples.push([px, py])
-    for (const one of [...near, ...gone]) samples.push(middle(one, across, down))
+    for (const one of [...near, ...gone.map(here)]) samples.push(middle(one))
     for (const [px, py] of samples) {
       if (px < 0 || py < 0 || px >= SIDE || py >= SIDE) continue
-      const truth = near
-        .filter((one) => reaches(one, px, py, scale, x, y))
-        .map((one) => one.id)
-        .sort()
-      expect(shown(marks, px, py), `tile ${tile} at ${px},${py}`).toEqual(truth)
+      expect(shown(looks, px, py), `tile ${tile} at ${px},${py}`).toEqual(under(near, px, py).sort())
     }
   }
-}
-function reachesTile(stroke: InkStroke, scale: number, x: number, y: number) {
-  const box = strokeBox(stroke)
-  return (
-    box.x * scale + x - 1 < SIDE &&
-    (box.x + box.width) * scale + x + 1 > 0 &&
-    box.y * scale + y - 1 < SIDE &&
-    (box.y + box.height) * scale + y + 1 > 0
-  )
 }
 const line = (id: string, count: number, at: (step: number) => { x: number; y: number }): InkStroke => ({
   ...{ id, tool: 'pen', color: 'ink', size: 3 },
