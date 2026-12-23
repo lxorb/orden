@@ -232,6 +232,52 @@ describe('a store that will not take them', () => {
     expect(await writeSession(KEY, session([draft('a', 'x'.repeat(ROOM))]))).toBe(true)
     expect((await wordsBack())[0]?.doc).toHaveLength(ROOM)
   })
+  test('gives back at the next start what the session says, and none that it no longer names', async () => {
+    await writeApart(KEY, session([draft('was', 'OLD', { path: null })]))
+    const broken = refusing()
+    await writeSession(KEY, session([draft('was', 'EDITED', { path: null })]))
+    await vi.waitFor(() => expect(broken).toHaveBeenCalledTimes(1))
+    await writeSession(KEY, session([draft('now', 'EDITED', { path: null })]))
+    await vi.waitFor(() => expect(broken).toHaveBeenCalledTimes(2))
+    broken.mockRestore()
+    await startAgain()
+    expect([...(await wordsBack()), ...(await takenAsDrafts())].map((one) => one.doc)).toEqual(['EDITED'])
+  })
+  test('gives back words that were done with once and are owed again, though the session could not say so', async () => {
+    await writeApart(KEY, session([draft('a', 'WORDS', { path: null })]))
+    const put = localStorage.setItem.bind(localStorage)
+    const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    full.mockImplementationOnce(put)
+    await writeSession(KEY, session([]))
+    await vi.waitFor(() => expect(full).toHaveBeenCalledTimes(2))
+    expect(await writeSession(KEY, session([draft('a', 'WORDS', { path: null })]))).toBe(true)
+    full.mockRestore()
+    await startAgain()
+    expect([...(await wordsBack()), ...(await takenAsDrafts())].map((one) => one.doc)).toEqual(['WORDS'])
+  })
+  test('says that words are not kept while the next start would read older ones', async () => {
+    const broken = refusing()
+    await writeSession(KEY, session([draft('a', 'OLD', { path: null })]))
+    await vi.waitFor(() => expect(broken).toHaveBeenCalled())
+    broken.mockRestore()
+    vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    expect(await writeSession(KEY, session([draft('a', 'NEW', { path: null })]))).toBe(false)
+  })
+  test('says that words are not kept while the next start would take them for done with', async () => {
+    const words = session([draft('a', 'WORDS', { path: null })])
+    await writeApart(KEY, words)
+    const broken = refusing()
+    await writeSession(KEY, session([]))
+    await vi.waitFor(() => expect(broken).toHaveBeenCalled())
+    vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    expect(await writeSession(KEY, words)).toBe(false)
+  })
   test('costs only the longest words where not all fit, and says so', async () => {
     refusing()
     const tabs = [draft('long', 'x'.repeat(ROOM)), draft('short', 'SHORT'), draft('none', 'DRAFT', { path: null })]
@@ -263,6 +309,22 @@ describe('a store that will not take them', () => {
     }
     await vi.waitFor(() => expect(waiting.size).toBe(1))
   })
+})
+test('words another window left are there once, when the storage is full while they are taken over', async () => {
+  await writeApart(OTHER, session([draft('b', 'LEFT', { path: null })]))
+  await startAgain()
+  await wordsBack()
+  const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new DOMException('full', 'QuotaExceededError')
+  })
+  const { takeSessionsLeft } = await loadSessionsLeft()
+  const taking = async (drafts: Draft[]) => {
+    if (!(await writeSession(KEY, session(drafts)))) throw new Error('no room')
+  }
+  await takeSessionsLeft(0, taking, locks)
+  full.mockRestore()
+  await startAgain()
+  expect([...(await wordsBack()), ...(await takenAsDrafts())].map((one) => one.doc)).toEqual(['LEFT'])
 })
 test.each([
   ['', locks],
