@@ -11,6 +11,7 @@
       ["look_note", { "path": "gone.md" }, { "kind": "gone" }],
       ["read_note", { "path": "gone.md" }, { "refused": true }],
       ["file_stamp", { "path": "a.md" }, { "len": 11 }],
+      ["file_stamp", { "path": "odd.md" }, { "len": 3 }],
       ["file_stamp", { "path": "Trip" }, null],
       ["file_stamp", { "path": "gone.md" }, null]
     ],

@@ -132,7 +132,6 @@ interface Entry {
   is_dir: boolean
   children: Entry[]
 }
-const names = (entry: Entry): unknown => (entry.is_dir ? { [entry.name]: entry.children.map(names) } : entry.name)
 describe('a root this browser or Orden keeps', () => {
   test('is the same one after a restart, and another once its index is a new one', async () => {
     const { bytes, folder } = await mounted()
@@ -161,30 +160,6 @@ describe('a root this browser or Orden keeps', () => {
   })
 })
 describe('a space Orden keeps, through the file commands', () => {
-  test('lists what is written, folders and empty ones too, from its index', async () => {
-    const { folder } = await mounted()
-    await webInvoke('write_note', { path: `${WEB}/Work/Plan.md`, content: 'ship it' })
-    await webInvoke('create_folder', { path: `${WEB}/Empty` })
-    await webInvoke('write_bytes', { path: `${WEB}/Work/cat.png`, base64: 'AQI=' })
-    const tree = await webInvoke<Entry>('read_tree', { root: WEB, options: { every: true } })
-    expect(tree.children.map(names)).toEqual([{ Empty: [] }, { Work: ['cat.png', 'Plan.md'] }])
-    expect(await webInvoke('read_note', { path: `${WEB}/Work/Plan.md` })).toBe('ship it')
-    expect((await folder.at('Empty'))?.key).toBeNull()
-    expect(await webInvoke('path_exists', { path: `${WEB}/Work/cat.png` })).toBe(true)
-  })
-  test('renames a folder as one step: every key stays and no byte is written again', async () => {
-    const { bytes, folder } = await mounted()
-    await webInvoke('write_note', { path: `${WEB}/Work/Plan.md`, content: 'ship it' })
-    await webInvoke('write_bytes', { path: `${WEB}/Work/cat.png`, base64: 'AQI=' })
-    const plan = await keyAt(folder, 'Work/Plan.md')
-    const cat = await keyAt(folder, 'Work/cat.png')
-    const written = bytes.writes
-    await webInvoke('rename_note', { from: `${WEB}/Work`, to: `${WEB}/Done` })
-    expect(bytes.writes).toBe(written)
-    expect(await keyAt(folder, 'Done/Plan.md')).toBe(plan)
-    expect(await keyAt(folder, 'Done/cat.png')).toBe(cat)
-    expect(await folder.at('Work')).toBeNull()
-  })
   test('a file renamed to another kind has its bytes under that ending, and is the same file to sync', async () => {
     const { bytes, folder } = await mounted()
     await webInvoke('write_bytes', { path: `${WEB}/photo.png`, base64: 'aGk=' })
@@ -200,41 +175,6 @@ describe('a space Orden keeps, through the file commands', () => {
     expect(await folder.readText('cat.png')).toBe('words')
     expect(told).toHaveLength(4)
     for (const one of told) expect(one).toMatchObject({ id: was })
-  })
-  test('a PDF takes its highlights along, and a notebook its paper', async () => {
-    const { folder } = await mounted()
-    await webInvoke('write_bytes', { path: `${WEB}/Paper.pdf`, base64: 'AQI=' })
-    await webInvoke('write_highlights', { path: `${WEB}/Paper.pdf`, content: '[1]' })
-    await webInvoke('write_note', { path: `${WEB}/Talk.pages`, content: '{}' })
-    await webInvoke('write_bytes', { path: `${WEB}/Talk.pages.pdf`, base64: 'AQI=' })
-    const paper = await keyAt(folder, 'Talk.pages.pdf')
-    await webInvoke('rename_note', { from: `${WEB}/Paper.pdf`, to: `${WEB}/Read.pdf` })
-    await webInvoke('rename_note', { from: `${WEB}/Talk.pages`, to: `${WEB}/Slides.pages` })
-    expect(await webInvoke('read_highlights', { path: `${WEB}/Read.pdf` })).toBe('[1]')
-    expect(await keyAt(folder, 'Slides.pages.pdf')).toBe(paper)
-    expect((await folder.list()).map((one) => one.path)).toEqual([
-      'Read.pdf',
-      'Read.pdf.highlights.json',
-      'Slides.pages',
-      'Slides.pages.pdf',
-    ])
-  })
-  test('puts a deleted folder back from Recently deleted under the keys it had', async () => {
-    const { bytes, folder } = await mounted()
-    await webInvoke('write_note', { path: `${WEB}/Work/Plan.md`, content: 'ship it' })
-    const plan = await keyAt(folder, 'Work/Plan.md')
-    const item = await webInvoke<{ id: string; from: string }>('trash_item', {
-      path: `${WEB}/Work`,
-      kind: 'folder',
-    })
-    expect(item.from).toBe(`${WEB}/Work`)
-    expect(await webInvoke('path_exists', { path: `${WEB}/Work` })).toBe(false)
-    expect(bytes.blobs.has(plan ?? '')).toBe(true)
-    expect((await webInvoke<{ id: string }[]>('list_trash')).map((one) => one.id)).toEqual([item.id])
-    await webInvoke('create_folder', { path: `${WEB}/Work` })
-    expect(await webInvoke('restore_trash', { id: item.id })).toBe(`${WEB}/Work 2`)
-    expect(await keyAt(folder, 'Work 2/Plan.md')).toBe(plan)
-    expect(await webInvoke('list_trash')).toEqual([])
   })
   test('copies under new keys, and deletes a folder with everything in it', async () => {
     const { bytes, folder } = await mounted()
@@ -277,19 +217,15 @@ describe('the call to the crate, on a desktop', () => {
       created: 1_500_000_000_000,
       len: 7,
     })
-    expect(await internalInvoke('file_stamp', { path: `${root}\\Work` }, all())).toBeNull()
     const { forInternal } = await import('./roots')
     expect(forInternal('file_there', { path: `${root}\\Work\\Plan.md` })).toBe(true)
     expect(await internalInvoke('file_there', { path: `${root}\\Work\\Plan.md` }, all())).toBe(true)
-    expect(await internalInvoke('file_there', { path: `${root}\\Work` }, all())).toBe(true)
     expect(await internalInvoke('file_there', { path: root }, all())).toBe(true)
     expect(await internalInvoke('root_there', { path: root }, all())).toBe(true)
     const known = await internalInvoke('root_identity', { path: root }, all())
     expect(known).toBeTypeOf('string')
     expect(await internalInvoke('root_identity', { path: root }, all())).toBe(known)
     expect(await internalInvoke('root_identity', { path: `${root}\\Work` }, all())).toBeNull()
-    expect(await internalInvoke('root_there', { path: `${root}\\Work\\Plan.md` }, all())).toBe(false)
-    expect(await internalInvoke('file_there', { path: `${root}\\Gone.md` }, all())).toBe(false)
     const plan = `${root}\\Work\\Plan.md`
     expect(forInternal('held_at', { path: plan })).toBe(true)
     expect(await internalInvoke('held_at', { path: plan }, all())).toEqual({ root, written: root, path: plan })

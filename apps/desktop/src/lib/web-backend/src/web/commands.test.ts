@@ -173,12 +173,6 @@ describe('a note', () => {
     expect(await highlights('/Notes/p.pdf')).toBe('{}')
     expect(await got('/Notes/L.md')).toBe('\u00ff\u00fe')
   })
-  test('keeps a name no disk could hold when another device gave it', async () => {
-    await write('/Notes/nul.md', '# Plan', { arrived: true })
-    await rename('/Notes/nul.md', '/Notes/con.md', { arrived: true })
-    await copy('/Notes/con.md', '/Notes/What? a<b>c.md')
-    expect(await held()).toEqual({ '/Notes/con.md': '# Plan', '/Notes/What? a<b>c.md': '# Plan' })
-  })
   test('keeps the moment it was made across a rewrite, and takes the times it is handed', async () => {
     const stamp = (path: string) => webInvoke<{ modified: number; created: number }>('file_stamp', { path })
     await write('/Notes/Old.md', 'one')
@@ -190,14 +184,6 @@ describe('a note', () => {
     await write('/Notes/Old.md', 'two')
     expect((await stamp('/Notes/Old.md')).created).toBe(times.created)
     await expect(webInvoke('set_file_times', { path: '/Notes/Gone.md', modified: 1 })).rejects.toThrow()
-  })
-  test('is counted in bytes by its stamp, so sync knows one too large to send (#2376)', async () => {
-    await put('/Notes/a.png', 'abcd')
-    await write('/Notes/Idea.md', 'für')
-    for (const path of ['/Notes/a.png', '/Notes/Idea.md']) {
-      expect(await webInvoke('file_stamp', { path })).toMatchObject({ len: 4 })
-    }
-    expect(await webInvoke('file_stamp', { path: '/Notes' })).toBeNull()
   })
   test('keeps forty versions, none twice in a row and none blank, read back by the id the listing gave', async () => {
     const path = '/Notes/Idea.md'

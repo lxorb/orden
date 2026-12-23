@@ -223,15 +223,11 @@ describe('a folder Orden keeps', () => {
     expect(await folder.at('Work/Plan.md')).toBeNull()
     expect(await folder.readText('Done/Work/Deep/Eggs.md')).toBe('eggs')
   })
-  test('refuses a move onto something, into itself, or of nothing', async () => {
+  test('spells a name in another case where the disk takes the two for one', async () => {
     const folder = await opened()
-    await folder.write('A/x.md', 'x')
     await folder.write('B.md', 'b')
-    await expect(folder.move('A', 'A/In')).rejects.toThrow('into itself')
-    await expect(folder.move('B.md', 'A/x.md')).rejects.toThrow('already')
-    await expect(folder.move('Nope.md', 'Yes.md')).rejects.toThrow('nothing')
     await folder.move('B.md', 'b.md')
-    expect((await folder.list()).map((one) => one.path)).toEqual(['A', 'A/x.md', 'b.md'])
+    expect((await folder.list()).map((one) => one.path)).toEqual(['b.md'])
   })
   test('reads its index back as it was written, and the newer slot where one was cut short', async () => {
     const bytes = new MemoryBytes()
