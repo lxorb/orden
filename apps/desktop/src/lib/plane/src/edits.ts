@@ -29,21 +29,21 @@ import { erased, type InkTransform, nearStroke, strokeBox, transformed } from '.
 
 function restyled(
   canvas: Canvas,
-  {
-    node,
-    edge,
-    stroke,
-  }: {
+  picked: Iterable<string>,
+  how: {
     node?: (node: CanvasNode) => CanvasNode
     edge?: (edge: CanvasEdge) => CanvasEdge
     stroke?: (stroke: InkStroke) => InkStroke
   },
 ): Canvas {
+  const chosen = new Set(picked)
+  const each = <T extends { id: string }>(all: T[], change?: (one: T) => T): T[] =>
+    change ? all.map((one) => (chosen.has(one.id) ? change(one) : one)) : all
   return {
     ...canvas,
-    nodes: node ? canvas.nodes.map(node) : canvas.nodes,
-    edges: edge ? canvas.edges.map(edge) : canvas.edges,
-    ink: stroke ? canvas.ink.map(stroke) : canvas.ink,
+    nodes: each(canvas.nodes, how.node),
+    edges: each(canvas.edges, how.edge),
+    ink: each(canvas.ink, how.stroke),
   }
 }
 function put<T extends object, K extends keyof T & string>(one: T, key: K, value: T[K] | null): T {
@@ -109,9 +109,9 @@ export function movedBy(canvas: Canvas, picked: readonly string[], dx: number, d
   const step = whole ? 1 : INK_STEPS
   const across = Math.round(dx * step) / step
   const down = Math.round(dy * step) / step
-  return restyled(canvas, {
-    node: (node) => (moving.has(node.id) ? { ...node, x: node.x + across, y: node.y + down } : node),
-    stroke: (stroke) => (moving.has(stroke.id) ? transformed(stroke, { dx: across, dy: down }) : stroke),
+  return restyled(canvas, moving, {
+    node: (node) => ({ ...node, x: node.x + across, y: node.y + down }),
+    stroke: (stroke) => transformed(stroke, { dx: across, dy: down }),
   })
 }
 const LEAST = GRID * 2
@@ -129,26 +129,20 @@ export function resizedPick(
   const now = aspect ? keptAspect(was, pulled, handle, LEAST) : pulled
   const sx = now.width / was.width
   const sy = now.height / was.height
-  const wanted = new Set(picked)
   const by = { dx: now.x - was.x * sx, dy: now.y - was.y * sy, sx, sy }
-  return restyled(canvas, {
-    node: (node) => {
-      if (!wanted.has(node.id)) return node
-      return {
-        ...node,
-        x: Math.round(now.x + (node.x - was.x) * sx),
-        y: Math.round(now.y + (node.y - was.y) * sy),
-        width: Math.max(1, Math.round(node.width * sx)),
-        height: Math.max(1, Math.round(node.height * sy)),
-      }
-    },
-    stroke: (stroke) => (wanted.has(stroke.id) ? transformed(stroke, by) : stroke),
+  return restyled(canvas, picked, {
+    node: (node) => ({
+      ...node,
+      x: Math.round(now.x + (node.x - was.x) * sx),
+      y: Math.round(now.y + (node.y - was.y) * sy),
+      width: Math.max(1, Math.round(node.width * sx)),
+      height: Math.max(1, Math.round(node.height * sy)),
+    }),
+    stroke: (stroke) => transformed(stroke, by),
   })
 }
-export function inkCarried(canvas: Canvas, picked: readonly string[], how: Partial<InkTransform>): Canvas {
-  const wanted = new Set(picked)
-  return restyled(canvas, { stroke: (stroke) => (wanted.has(stroke.id) ? transformed(stroke, how) : stroke) })
-}
+export const inkCarried = (canvas: Canvas, picked: readonly string[], how: Partial<InkTransform>): Canvas =>
+  restyled(canvas, picked, { stroke: (stroke) => transformed(stroke, how) })
 export function withNode(canvas: Canvas, node: CanvasNode): Canvas {
   return { ...canvas, nodes: [...canvas.nodes, node] }
 }
@@ -248,9 +242,8 @@ export function rubbedStroke(
   return pieces
 }
 export const withText = (canvas: Canvas, id: string, text: string): Canvas =>
-  restyled(canvas, {
+  restyled(canvas, [id], {
     node: (node) => {
-      if (node.id !== id) return node
       if (node.type === 'text') return put(node, 'text', text)
       return node.type === 'shape' ? put(node, 'text', text.trim() ? text : null) : node
     },
@@ -261,14 +254,13 @@ export const growsWithWords = (node: CanvasNode): node is TextNode =>
 export function grownWithWords(before: Canvas, after: Canvas, heightOf: (node: TextNode) => number): Canvas {
   if (after.nodes === before.nodes) return after
   const held = new Map(before.nodes.map((node) => [node.id, node]))
-  return restyled(after, {
-    node: (node) => {
-      if (!growsWithWords(node)) return node
-      const was = held.get(node.id)
-      if (was?.type === 'text' && WORDS_FILL.every((key) => was[key] === node[key])) return node
-      return put(node, 'height', heightOf(node) || node.height)
-    },
+  const nodes = after.nodes.map((node) => {
+    if (!growsWithWords(node)) return node
+    const was = held.get(node.id)
+    if (was?.type === 'text' && WORDS_FILL.every((key) => was[key] === node[key])) return node
+    return put(node, 'height', heightOf(node) || node.height)
   })
+  return { ...after, nodes }
 }
 const WORDS_FILL = ['text', 'width', 'height', 'size', 'bare'] as const
 export function loneText(canvas: Canvas, picked: readonly string[]): TextNode | null {
@@ -276,70 +268,52 @@ export function loneText(canvas: Canvas, picked: readonly string[]): TextNode | 
   return node && growsWithWords(node) ? node : null
 }
 export const withWidth = (canvas: Canvas, id: string, wide: { x: number; width: number }): Canvas =>
-  restyled(canvas, {
-    node: (node) => (node.id === id ? put(put(node, 'x', wide.x), 'width', wide.width) : node),
-  })
+  restyled(canvas, [id], { node: (node) => put(put(node, 'x', wide.x), 'width', wide.width) })
 export function withCropped(
   canvas: Canvas,
   { id, file: was }: { id: string; file: string },
   file: string,
   size: { width: number; height: number },
 ): Canvas {
-  return restyled(canvas, {
+  return restyled(canvas, [id], {
     node: (node) =>
-      node.id === id && node.type === 'file' && node.file === was
+      node.type === 'file' && node.file === was
         ? { ...node, file, height: Math.max(1, Math.round((node.width * size.height) / size.width)) }
         : node,
   })
 }
 export function withLabel(canvas: Canvas, id: string, label: string): Canvas {
   const words = label.trim() || null
-  return restyled(canvas, {
-    node: (node) => (node.id === id && node.type === 'group' ? put(node, 'label', words) : node),
-    edge: (edge) => (edge.id === id ? put(edge, 'label', words) : edge),
+  return restyled(canvas, [id], {
+    node: (node) => (node.type === 'group' ? put(node, 'label', words) : node),
+    edge: (edge) => put(edge, 'label', words),
   })
 }
-export function withEnds(canvas: Canvas, picked: readonly string[], from: boolean, to: boolean): Canvas {
-  const chosen = new Set(picked)
-  return restyled(canvas, {
-    edge: (edge) =>
-      chosen.has(edge.id) ? put(put(edge, 'fromEnd', from ? 'arrow' : null), 'toEnd', to ? null : 'none') : edge,
+export const withEnds = (canvas: Canvas, picked: readonly string[], from: boolean, to: boolean): Canvas =>
+  restyled(canvas, picked, {
+    edge: (edge) => put(put(edge, 'fromEnd', from ? 'arrow' : null), 'toEnd', to ? null : 'none'),
   })
-}
-export function coloured(canvas: Canvas, picked: readonly string[], colour: string | null): Canvas {
-  const chosen = new Set(picked)
-  return restyled(canvas, {
-    node: (node) => (chosen.has(node.id) ? put(node, 'color', colour) : node),
-    edge: (edge) => (chosen.has(edge.id) ? put(edge, 'color', colour) : edge),
-    stroke: (stroke) => (colour && chosen.has(stroke.id) ? put(stroke, 'color', colour) : stroke),
+export const coloured = (canvas: Canvas, picked: readonly string[], colour: string | null): Canvas =>
+  restyled(canvas, picked, {
+    node: (node) => put(node, 'color', colour),
+    edge: (edge) => put(edge, 'color', colour),
+    stroke: (stroke) => (colour ? put(stroke, 'color', colour) : stroke),
   })
-}
-export function locking(canvas: Canvas, ids: readonly string[], locked: boolean): Canvas {
-  const chosen = new Set(ids)
-  return restyled(canvas, { node: (node) => (chosen.has(node.id) ? put(node, 'locked', locked || null) : node) })
-}
-export function sized(canvas: Canvas, picked: readonly string[], size: number): Canvas {
-  const chosen = new Set(picked)
-  return restyled(canvas, { stroke: (stroke) => (chosen.has(stroke.id) ? put(stroke, 'size', size) : stroke) })
-}
+export const locking = (canvas: Canvas, ids: readonly string[], locked: boolean): Canvas =>
+  restyled(canvas, ids, { node: (node) => put(node, 'locked', locked || null) })
+export const sized = (canvas: Canvas, picked: readonly string[], size: number): Canvas =>
+  restyled(canvas, picked, { stroke: (stroke) => put(stroke, 'size', size) })
 const plainSize = (node: CanvasNode): number => (node.type === 'text' && node.bare ? 16 : 13)
 export const shownSize = (node: CanvasNode): number => (node.type === 'text' ? node.size : undefined) ?? plainSize(node)
-function wordsSized(canvas: Canvas, picked: readonly string[], size: number): Canvas {
-  const chosen = new Set(picked)
-  return restyled(canvas, {
-    node: (node) =>
-      node.type === 'text' && chosen.has(node.id) ? put(node, 'size', size === plainSize(node) ? null : size) : node,
-  })
-}
-function wordsAligned(canvas: Canvas, picked: readonly string[], align: TextAlign | null): Canvas {
-  const chosen = new Set(picked)
-  return restyled(canvas, {
-    node: (node) => (node.type === 'text' && chosen.has(node.id) ? put(node, 'align', align) : node),
-  })
-}
 export type WordsChange = { size: number } | { align: TextAlign | null }
 export const wordsChanged = (canvas: Canvas, picked: readonly string[], change: WordsChange): Canvas =>
-  'size' in change ? wordsSized(canvas, picked, change.size) : wordsAligned(canvas, picked, change.align)
+  restyled(canvas, picked, {
+    node: (node) => {
+      if (node.type !== 'text') return node
+      if ('align' in change) return put(node, 'align', change.align)
+      return put(node, 'size', change.size === plainSize(node) ? null : change.size)
+    },
+  })
 export function wordsLook(canvas: Canvas, picked: readonly string[]): { size: number; align: TextAlign | null } | null {
   const chosen = new Set(picked)
   const first = canvas.nodes.find((node) => node.type === 'text' && chosen.has(node.id))
