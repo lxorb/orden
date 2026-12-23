@@ -104,6 +104,9 @@ importers:
       '@iconify-json/simple-icons':
         specifier: ^1.2.100
         version: 1.2.100
+      '@noble/hashes':
+        specifier: ^2.0.1
+        version: 2.4.0
       '@orden/bases':
         specifier: workspace:*
         version: link:../../packages/bases
