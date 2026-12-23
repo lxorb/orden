@@ -31,7 +31,8 @@ async function onceGuest() {
     name: 'guest',
   })
   const core = made.engine.core
-  await core.commit(core.addSpace(at.space, made.root, 'write'))
+  core.addSpace(at.space, made.root, 'write')
+  await core.commit()
   expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
   await at.rooms.settle()
   await passed(made)
@@ -60,7 +61,8 @@ async function signedInOver(made: Device, guest: { token: string }) {
     name: 'account',
     files,
   })
-  await next.engine.core.commit(next.engine.core.addSpace(at.space, next.root, 'write'))
+  next.engine.core.addSpace(at.space, next.root, 'write')
+  await next.engine.core.commit()
   expect(await k.firstPass(next.engine.core, next.engine.core.spaces.get(at.space), v1)).toBe(true)
   await at.rooms.settle()
   await passed(next)

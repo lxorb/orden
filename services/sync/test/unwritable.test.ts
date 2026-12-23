@@ -38,7 +38,8 @@ async function newDevice(name: string, refused: (path: string) => boolean) {
   })
   refusing(made, refused)
   const core = made.engine.core
-  await core.commit(core.addSpace(at.space, made.root, 'owner'))
+  core.addSpace(at.space, made.root, 'owner')
+  await core.commit()
   expect(await k.firstPass(core, core.spaces.get(at.space), null)).toBe(true)
   return made
 }
@@ -152,7 +153,8 @@ test('a note moved on Windows keeps the name the account has for it', async () =
   const world = desk.engine.core.world as { platform: string }
   world.platform = 'windows'
   const core = desk.engine.core
-  await core.commit(core.addSpace(at.space, desk.root, 'owner'))
+  core.addSpace(at.space, desk.root, 'owner')
+  await core.commit()
   expect(await k.firstPass(core, core.spaces.get(at.space), null)).toBe(true)
   await desk.engine.pass(at.space)
   expect(desk.disk.files.has(`${desk.root}/_Con.md`)).toBe(true)
@@ -225,7 +227,8 @@ async function firstPassOverShut(words: string) {
   desk.disk.exists = (path) => (state.locked && path.startsWith(shut) ? Promise.resolve(true) : exists(path))
   const open = core.world.list.bind(core.world)
   core.world.list = async (root) => (await open(root)).filter((one) => !state.locked || !one.path.startsWith('shut/'))
-  await core.commit(core.addSpace(at.space, desk.root, 'owner'))
+  core.addSpace(at.space, desk.root, 'owner')
+  await core.commit()
   const v1 = { cursor: 1000, notes, untold: {} }
   const first = () => k.firstPass(core, core.spaces.get(at.space), v1)
   return { k, desk, core, state, first }
@@ -274,13 +277,14 @@ test('a file met in step that has no place yet keeps the place it is given over 
     id: string
     local_path: string
   }
-  entry.local_path = ''
   const live = core as unknown as {
     wanted(space: string): Map<string, { docSeq: number; epoch: number }>
-    commit(changes: unknown[]): Promise<void>
-    entryChanges(rows: unknown[]): unknown[]
+    commit(): Promise<void>
+    spaces: Map<string, { put(row: typeof entry, to: { local_path: string }): void }>
   }
-  await live.commit(live.entryChanges([entry]))
+  live.spaces.get(at.space)?.put(entry, { local_path: '' })
+  await live.commit()
+  expect(entry.local_path).toBe('')
   live.wanted(at.space).set(entry.id, { docSeq: 0, epoch: 1 })
   await desk.engine.pass(at.space)
   expect(entry.local_path).toBe('one.md')

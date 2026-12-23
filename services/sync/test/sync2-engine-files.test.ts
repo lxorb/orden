@@ -38,7 +38,8 @@ describe('a file that is not a note, under v2', () => {
       files: { 'photo.png': picture(3) },
     })
     const core = made.engine.core
-    await core.commit(core.addSpace(at.space, made.root, 'owner'))
+    core.addSpace(at.space, made.root, 'owner')
+    await core.commit()
     expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
     await passed(made)
     await made.disk.writeBytes(`${made.root}/photo.png`, picture(5))
@@ -258,7 +259,8 @@ describe('a file whose bytes on this disk cannot be judged', () => {
       files: { 'p.png': picture(3) },
     })
     const core = made.engine.core
-    await core.commit(core.addSpace(at.space, made.root, 'owner'))
+    core.addSpace(at.space, made.root, 'owner')
+    await core.commit()
     expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
     await at.rooms.settle()
     await made.engine.pass(at.space)
@@ -293,7 +295,8 @@ describe('a file whose bytes on this disk cannot be judged', () => {
       files: { 'p.png': picture(3) },
     })
     const core = made.engine.core
-    await core.commit(core.addSpace(at.space, made.root, 'owner'))
+    core.addSpace(at.space, made.root, 'owner')
+    await core.commit()
     expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
     await at.rooms.settle()
     await made.engine.pass(at.space)
@@ -401,7 +404,8 @@ describe('a new file the account answers as gone', () => {
       files,
     })
     const core = made.engine.core
-    await core.commit(core.addSpace(at.space, made.root, 'owner'))
+    core.addSpace(at.space, made.root, 'owner')
+    await core.commit()
     expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
     await passed(made)
     return { made, state }
@@ -440,7 +444,8 @@ describe('a new file the account answers as gone', () => {
       files: {},
     })
     const core = made.engine.core
-    await core.commit(core.addSpace(at.space, made.root, 'owner'))
+    core.addSpace(at.space, made.root, 'owner')
+    await core.commit()
     expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
     made.engine.on('unsynced', (event) => told.push(event.name))
     await made.disk.writeBytes(`${made.root}/photo.png`, picture(3))
@@ -495,7 +500,8 @@ describe('a new file the account answers as gone', () => {
       files: { 'p.png': picture(3), 'Plan.md': 'one\n' },
     })
     const core = made.engine.core
-    await core.commit(core.addSpace(at.space, made.root, 'owner'))
+    core.addSpace(at.space, made.root, 'owner')
+    await core.commit()
     expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
     const phone = await device('phone')
     await passed(made, phone)
@@ -530,7 +536,8 @@ describe('an account too full for a file', () => {
       files,
     })
     const core = made.engine.core
-    await core.commit(core.addSpace(at.space, made.root, 'owner'))
+    core.addSpace(at.space, made.root, 'owner')
+    await core.commit()
     expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
     await passed(made)
     return { made, state }

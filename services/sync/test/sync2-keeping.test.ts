@@ -11,8 +11,8 @@ interface Device {
   disk: { files: Map<string, string> }
   engine: {
     core: {
-      addSpace(id: string, root: string, role: string): unknown[]
-      commit(changes: unknown[]): Promise<void>
+      addSpace(id: string, root: string, role: string): void
+      commit(): Promise<void>
       spaces: Map<string, unknown>
     }
     pass(space: string): Promise<{ finished: boolean } | null>
@@ -98,7 +98,8 @@ async function browser(
     lazy: true,
   })
   const core = device.engine.core
-  await core.commit(core.addSpace(space, device.root, 'owner'))
+  core.addSpace(space, device.root, 'owner')
+  await core.commit()
   expect(await engine.firstPass(core, core.spaces.get(space), null)).toBe(true)
   await rooms.settle()
   expect((await device.engine.pass(space))?.finished).toBe(true)

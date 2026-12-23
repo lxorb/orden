@@ -6,8 +6,8 @@ import { type Live, live } from './sync2'
 export interface Core {
   spaces: Map<string, { outbox: unknown[]; entries: Map<string, { name: string }> }>
   held: Map<string, unknown>
-  addSpace(id: string, root: string, role: string): unknown[]
-  commit(changes: unknown[]): Promise<void>
+  addSpace(id: string, root: string, role: string): void
+  commit(): Promise<void>
 }
 export interface Device {
   root: string
@@ -90,7 +90,8 @@ export function engineSpace() {
       files,
     })
     const core = made.engine.core
-    await core.commit(core.addSpace(at.space, made.root, as.role))
+    core.addSpace(at.space, made.root, as.role)
+    await core.commit()
     expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
     await at.rooms.settle()
     return made

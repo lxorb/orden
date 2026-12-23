@@ -25,12 +25,18 @@ interface SpaceState {
   entries: Map<string, Entry>
   outbox: unknown[]
 }
+interface Change {
+  table: string
+  row?: { key?: string }
+}
 interface Core {
   spaces: Map<string, SpaceState>
   held: Map<string, unknown>
   world: { list?: (root: string) => Promise<unknown> } & object
-  addSpace(id: string, root: string, role: string): unknown[]
-  commit(changes: unknown[]): Promise<void>
+  store: { write(changes: readonly Change[]): Promise<unknown> }
+  life: number
+  addSpace(id: string, root: string, role: string): void
+  commit(): Promise<void>
 }
 interface Device {
   root: string
@@ -76,13 +82,7 @@ interface Engine {
     token: string
     files?: Record<string, string>
   }): Promise<Device>
-  firstPass(
-    core: Core,
-    space: SpaceState,
-    v1: V1Space | null,
-    carried?: ReadonlyMap<string, string>,
-    done?: never[],
-  ): Promise<boolean>
+  firstPass(core: Core, space: SpaceState, v1: V1Space | null, carried?: ReadonlyMap<string, string>): Promise<boolean>
   Engine: {
     start(world: unknown, store: unknown): Promise<Device['engine']>
   }
@@ -109,6 +109,7 @@ beforeEach(async () => {
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Moving' } })).json.space.id
 })
 afterEach(() => env.close())
+const isDone = ({ table, row }: Change) => table === 'meta' && row?.key === `first:${space}`
 async function v1Note(path: string, content: string): Promise<{ id: string; version: number }> {
   const made = await call(env, `/v1/spaces/${space}/notes`, { token, body: { path, content } })
   expect(made.status).toBe(201)
@@ -159,7 +160,8 @@ async function migrated(
     files,
   })
   const core = device.engine.core
-  await core.commit(core.addSpace(space, device.root, 'owner'))
+  core.addSpace(space, device.root, 'owner')
+  await core.commit()
   const state = core.spaces.get(space)
   if (!state) throw new Error('the space was not added')
   const v1 = { cursor, notes, rootId: 'disk', ...(untold ? { untold } : {}) }
@@ -232,7 +234,8 @@ describe('a device moving to v2', () => {
       files: { 'Plan.md': 'First line.\n\nSecond line, edited here.\n' },
     })
     const core = device.engine.core
-    await core.commit(core.addSpace(space, device.root, 'owner'))
+    core.addSpace(space, device.root, 'owner')
+    await core.commit()
     const state = core.spaces.get(space)
     if (!state) throw new Error('the space was not added')
     const v1 = { cursor: 0, notes: { 'Plan.md': { ...note, hash: await sha256(base) } } }
@@ -381,7 +384,8 @@ describe('a first pass that does not get through', () => {
       notes: { 'Plan.md': { ...note, hash: await sha256('We ship on Monday.\n') } },
     }
     const before = device.engine.core
-    await before.commit(before.addSpace(space, device.root, 'owner'))
+    before.addSpace(space, device.root, 'owner')
+    await before.commit()
     const state = before.spaces.get(space)
     if (!state) throw new Error('the space was not added')
     reachable = false
@@ -400,26 +404,26 @@ describe('a first pass that does not get through', () => {
     expect(device.disk.files.get(`${device.root}/Plan.md`)).toBe(offline)
     expect(await textOnAccount(note.id)).toBe(offline)
   })
-  test('what the caller writes when it is done is written with its last commit', async () => {
+  test('that the first pass is done is written with its last commit', async () => {
     const kit = await engine()
     const device = await kit.testDevice({
       fetch: async (request) => await app.fetch(request, env),
       token,
     })
     const core = device.engine.core
-    await core.commit(core.addSpace(space, device.root, 'owner'))
+    core.addSpace(space, device.root, 'owner')
+    await core.commit()
     const state = core.spaces.get(space)
     if (!state) throw new Error('the space was not added')
-    const commit = core.commit.bind(core)
-    const commits: unknown[][] = []
-    core.commit = async (changes) => {
-      commits.push(changes)
-      await commit(changes)
+    const write = core.store.write.bind(core.store)
+    const writes: boolean[] = []
+    core.store.write = async (changes) => {
+      writes.push(changes.some(isDone))
+      return await write(changes)
     }
-    const done = { t: 'put', table: 'meta', row: { key: 'first:done', value: 1 } }
-    expect(await kit.firstPass(core, state, null, undefined, [done as never])).toBe(true)
-    expect(commits.at(-1)).toContain(done)
-    expect(commits.slice(0, -1).flat()).not.toContain(done)
+    expect(await kit.firstPass(core, state, null)).toBe(true)
+    expect(writes.at(-1)).toBe(true)
+    expect(writes.slice(0, -1)).not.toContain(true)
   })
   test('an engine stopped while its last commit lands still passed: the commit is the pass', async () => {
     const kit = await engine()
@@ -428,16 +432,19 @@ describe('a first pass that does not get through', () => {
       token,
     })
     const core = device.engine.core
-    await core.commit(core.addSpace(space, device.root, 'owner'))
+    core.addSpace(space, device.root, 'owner')
+    await core.commit()
     const state = core.spaces.get(space)
     if (!state) throw new Error('the space was not added')
-    const done = { t: 'put', table: 'meta', row: { key: 'first:done', value: 1 } }
-    const commit = core.commit.bind(core)
-    core.commit = async (changes) => {
-      await commit(changes)
-      if ((changes as readonly unknown[]).includes(done)) (core as unknown as { life: number }).life += 1
+    const { life } = core
+    const write = core.store.write.bind(core.store)
+    core.store.write = async (changes) => {
+      const written = await write(changes)
+      if (changes.some(isDone)) core.life += 1
+      return written
     }
-    expect(await kit.firstPass(core, state, null, undefined, [done as never])).toBe(true)
+    expect(await kit.firstPass(core, state, null)).toBe(true)
+    expect(core.life).toBe(life + 1)
   })
   test('a listing that failed sends no deletes', async () => {
     const note = await v1Note('Plan.md', 'We ship on Monday.\n')
@@ -449,7 +456,8 @@ describe('a first pass that does not get through', () => {
     })
     const core = device.engine.core
     core.world.list = () => Promise.resolve(null)
-    await core.commit(core.addSpace(space, device.root, 'owner'))
+    core.addSpace(space, device.root, 'owner')
+    await core.commit()
     const state = core.spaces.get(space)
     if (!state) throw new Error('the space was not added')
     const passed = await kit.firstPass(core, state, {
