@@ -36,8 +36,6 @@ const unescaped = (text: string): string =>
   text
     .replace(/[^\0-\x7f]+/g, encodeURIComponent)
     .replace(/%([\da-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
-export const pageBytes = async (page: string | Blob): Promise<Uint8Array> =>
-  typeof page === 'string' ? new TextEncoder().encode(page) : new Uint8Array(await page.arrayBuffer())
 export async function fileBytes(path: string): Promise<Uint8Array> {
   if (isNative) return new Uint8Array(await invoke<ArrayBuffer>('read_file', { path }))
   return await decoded(await invoke<string>('read_asset', { path }))

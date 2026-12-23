@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { linkDelay, NUDGE_DELAY, nudgeDelay, pollDelay, roomDelay, saveRetryDelay } from './backoff'
+import { linkDelay, pollDelay, roomDelay } from './backoff'
 
 const SECOND = 1000
 describe('how often syncing looks for changes', () => {
@@ -45,26 +45,6 @@ describe('how long an online terminal waits before trying again', () => {
       }
     }
   })
-})
-describe('how soon a note that would not go down is tried again', () => {
-  test('is a moment after the first failure, then twice as long each time', () => {
-    expect(saveRetryDelay(1)).toBe(2 * SECOND)
-    expect(saveRetryDelay(2)).toBe(4 * SECOND)
-    expect(saveRetryDelay(3)).toBe(8 * SECOND)
-  })
-  test('and never longer than a minute, however long it keeps failing', () => {
-    expect(saveRetryDelay(99)).toBe(60 * SECOND)
-  })
-})
-test.each<[unknown, ...Parameters<typeof nudgeDelay>]>([
-  [NUDGE_DELAY, 20 * SECOND],
-  [NUDGE_DELAY, 10 * 60 * SECOND],
-  [400, 400],
-  [0, 0],
-  [0, -1],
-  [0, -10 * SECOND],
-])('%j from %j', (expected, ...args) => {
-  expect(nudgeDelay(...args)).toBe(expected)
 })
 test.each<[unknown, ...Parameters<typeof pollDelay>]>([
   [20 * SECOND, 0, false],

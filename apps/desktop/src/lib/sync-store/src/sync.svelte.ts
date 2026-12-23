@@ -8,7 +8,6 @@ import {
   stored,
   storedText,
   inFront,
-  nudgeDelay,
   pollDelay,
   RECONCILE_INTERVAL,
   isDesktop,
@@ -58,6 +57,7 @@ interface Light {
   lastSyncedAt: number | null
 }
 const VERSION = 'orden:sync-version'
+const NUDGE_DELAY = 2_000
 type Runner = (typeof import('../../sync-client/src/api'))['runner']
 const workspace = (): SyncWorkspacePort => needPort('sync.workspace')
 class Sync {
@@ -371,7 +371,7 @@ class Sync {
     if (!this.timer) return
     this.quiet = 0
     this.owed = true
-    if (!this.ticking) this.schedule(nudgeDelay(this.dueAt - Date.now()))
+    if (!this.ticking) this.schedule(Math.min(NUDGE_DELAY, Math.max(0, this.dueAt - Date.now())))
   }
   private readonly onVisibility = () => {
     if (!document.hidden) this.onReturn()
@@ -416,7 +416,7 @@ class Sync {
     const nudged = this.owed
     this.owed ||= sending && (this.light.status === 'error' || this.light.status === 'offline')
     this.quiet = moved || nudged ? 0 : Math.min(this.quiet + 1, 8)
-    this.schedule(nudged ? nudgeDelay(Infinity) : undefined)
+    this.schedule(nudged ? NUDGE_DELAY : undefined)
   }
   get engineComing(): boolean {
     return this.version === 2 && !this.v2

@@ -1,4 +1,4 @@
-import { pageBytes, invoke, printOut, printsOut } from '../../platform/src/api'
+import { invoke, printOut, printsOut } from '../../platform/src/api'
 
 export interface PaperInches {
   width: number
@@ -6,6 +6,8 @@ export interface PaperInches {
   margin: number
   landscape: boolean
 }
+export const pageBytes = async (page: string | Blob): Promise<Uint8Array> =>
+  typeof page === 'string' ? new TextEncoder().encode(page) : new Uint8Array(await page.arrayBuffer())
 export function printOnPhone(html: string | Blob, page?: PaperInches): Promise<void> {
   if (printsOut()) return printOut(html, page).then(() => undefined)
   return pageBytes(html)
