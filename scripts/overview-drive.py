@@ -261,9 +261,8 @@ class Film:
         self.going = False
         self.thread.join()
         return self.frames
-LOG = """
-(() => {
-  window.__ov = { frames: [], puts: [] }
+LOG = "(() => {" + overview_pick.HEAR + """
+  window.__ov = { frames: [] }
   let last = 0
   const look = (now) => {
     const html = document.documentElement
@@ -276,19 +275,10 @@ LOG = """
     if (window.__ov) requestAnimationFrame(look)
   }
   requestAnimationFrame(look)
-  const pages = orden.pages
-  if (!pages.__heard) {
-    const put = pages.put
-    pages.put = function (id, page, one) {
-      window.__ov?.puts.push([Date.now(), one.visible, one.cut && one.cut.all, one.pane, one.opacity])
-      return put.call(this, id, page, one)
-    }
-    pages.__heard = true
-  }
   return true
 })()
 """
-TAKE = "(() => { const got = window.__ov; window.__ov = null; return got })()"
+TAKE = "(() => { const got = window.__ov; window.__ov = null; return { ...got, puts: window.__puts } })()"
 TOGGLE = "button.orden-glyph.overview"
 def shown(up: bool) -> str:
     return f"document.querySelector('{TOGGLE}')?.getAttribute('aria-pressed') === '{json.dumps(up)}'"
@@ -391,6 +381,8 @@ def judged(name: str, frames: list[tuple[float, Image.Image]], log: dict[str, An
     elif up and up[-1][1]:
         wrong.append(f"[{name}] the overview never went away")
     if hole:
+        if not log.get("puts"):
+            wrong.append(f"[{name}] no placing of the page was heard, so nothing can be said of how often it was told")
         told = [one for one in log.get("puts", []) if up_at(one[0])]
         if len(told) > 2:
             wrong.append(f"[{name}] the page was told where it is {len(told)} times while the overview was up")

@@ -117,7 +117,7 @@ STATE = """
 const ws = orden.workspace
 return { focus: document.hasFocus(), active: document.activeElement?.tagName, pane: ws.panes.focusedId, still: orden.pages.still,
   heard: (window.__driveHeard || []).slice(-30).map(([at, ...rest]) => [at - Date.now(), ...rest]),
-  pages: orden.pages.each().map(([id, one]) => [id, one.live, one.frozen, one.onScreen, one.shown, one.stowed, one.lent, one.sent && [one.sent.visible, one.sent.away, one.sent.cut, Math.round(one.sent.pane.x), Math.round(one.sent.pane.width)], one.heldAt ? 'held' : '']),
+  pages: orden.pages.each().map(([id, one]) => [id, one.live, one.frozen, one.onScreen, one.shown, one.dozing, one.lent, one.sent && [one.sent.visible, one.sent.away, one.sent.cut, Math.round(one.sent.pane.x), Math.round(one.sent.pane.width)]]),
   covers: [...document.querySelectorAll('.orden-layer, .orden-bubble, .orden-screen, .orden-swipe, .cm-tooltip, .orden-scrim, [data-covers], [data-notices] > *')].map((one) => {
     const box = one.getBoundingClientRect()
     return [String(one.className).slice(0, 40), one.getAttribute('data-covers'), Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height), getComputedStyle(one).display, getComputedStyle(one).visibility]
