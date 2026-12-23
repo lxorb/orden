@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest'
-import { SignIn, through } from '../../accounts/src/api'
+import { ApiError, SignIn, through } from '../../accounts/src/api'
 import { type Kept, type PushWorld, registrar } from './registrar'
 
 interface Server {
@@ -89,11 +89,16 @@ describe('the phone’s push token', () => {
     await one.settle()
     token = 'fcm-2'
     server.down = true
-    await one.settle()
+    expect(await one.settle()).toBe(true)
     expect(tokens()).toEqual(['fcm-1'])
     server.down = false
-    await one.settle()
+    expect(await one.settle()).toBe(false)
     expect(tokens()).toEqual(['fcm-2'])
+  })
+  test('that the server turns down for good is not owed another try', async () => {
+    const refusing = world()
+    refusing.register = () => Promise.reject(new ApiError(400, 'no', { error: 'no' }))
+    expect(await registrar(refusing).settle()).toBe(false)
   })
   test('is forgotten here on sign-out, and the next account registers it as its own', async () => {
     const one = registrar(world())

@@ -1,5 +1,5 @@
 {
   "name": "chat-push",
   "layer": "foundation",
-  "dependsOn": ["accounts", "chats", "hub", "platform"]
+  "dependsOn": ["accounts", "chats", "platform"]
 }

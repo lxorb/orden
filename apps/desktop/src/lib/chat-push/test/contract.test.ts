@@ -5,7 +5,7 @@ import { watchPush } from '../src/api'
 
 const SRC = join(import.meta.dirname, '..', 'src')
 describe('the module stands on its own', () => {
-  test('reaches no app module but accounts, the hub and the platform', () => {
+  test('reaches no app module but accounts and the platform', () => {
     const reached = readdirSync(SRC)
       .filter((name) => !name.includes('.test.'))
       .flatMap((name) =>
@@ -13,7 +13,7 @@ describe('the module stands on its own', () => {
           (found) => found[1],
         ),
       )
-    expect([...new Set(reached)].sort()).toEqual(['accounts', 'hub', 'platform'])
+    expect([...new Set(reached)].sort()).toEqual(['accounts', 'platform'])
   })
 })
 describe('where there is no phone to ask for a token', () => {
