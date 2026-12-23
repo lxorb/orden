@@ -84,7 +84,7 @@ export class PassApi {
     private readonly from: () => string | null = () => null,
   ) {}
   async changes(since: number): Promise<Changes> {
-    const read = changesIn(await this.asked(`/changes?since=${String(since)}`))
+    const read = changesIn(await this.asked(`/changes?since=${String(since)}&closed=1`))
     if (!read) throw new Error('pass: unreadable changes')
     return read
   }
