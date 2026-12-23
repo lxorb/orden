@@ -54,8 +54,8 @@ describe('stamping an edit', () => {
     ['the bottom one brought to the front', 'abc', 'bca', { a: 200 }],
     ['nothing moved', 'abc', 'abc', undefined],
   ])('records a move even where every thing is the very same one: %s', (_, from, to, expected) => {
-    const start = base(...from)
-    const after = stamped(start, moved(start, ...to), 200)
+    const start = base(...Array.from(from))
+    const after = stamped(start, moved(start, ...Array.from(to)), 200)
     expect(after.moved).toEqual(expected)
     expect(after.at).toEqual(start.at)
   })
@@ -158,7 +158,7 @@ describe('the order of the stack', () => {
   const start = base('a', 'b', 'c')
   const add = (canvas: Canvas, at: number, ...nodes: string[]) =>
     stamped(canvas, { ...canvas, nodes: [...canvas.nodes, ...nodes.map((id) => card(id))] }, at)
-  const shift = (at: number, to: string) => stamped(start, moved(start, ...to), at)
+  const shift = (at: number, to: string) => stamped(start, moved(start, ...Array.from(to)), at)
   test.each([
     ['a swap', shift(200, 'bac'), start, 'bac'],
     ['one sent to the back', shift(200, 'cab'), start, 'cab'],
