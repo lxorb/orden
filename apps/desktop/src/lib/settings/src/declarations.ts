@@ -4,12 +4,16 @@ import { declaredPanes } from './preferences'
 import { themeDeclarations } from './appearance-pane'
 import { exportFields } from './export-fields'
 import { shortcutFields } from './shortcut-fields'
-import type { Field } from './fields'
+import { type Field, rowsOf } from './fields'
 
 export async function declarations(view?: EditorView): Promise<Field[]> {
   await registered()
-  const rows = declaredPanes(view).flatMap((pane) => pane.groups.flatMap((group) => group.fields))
-  const all = [...rows, ...(await themeDeclarations()), ...shortcutFields(), ...exportFields()]
+  const all = [
+    ...rowsOf(declaredPanes(view)).map((one) => one.field),
+    ...(await themeDeclarations()),
+    ...shortcutFields(),
+    ...exportFields(),
+  ]
   const seen = new Set<string>()
   return all.filter((one) => {
     if (!one.key) return false

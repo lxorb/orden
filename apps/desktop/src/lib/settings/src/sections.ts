@@ -39,33 +39,37 @@ function terminals(): boolean {
   return local || (account.user !== null && hiddenKinds.offers('online'))
 }
 const members = () => settingsPartsIn('members').some((part) => part.shown())
-export const GROUP_NAMES = ['Account', 'Space', 'App', 'Data']
-export function sectionGroups(): Item[][] {
+const only = (on: boolean, id: SettingsSectionId, label: string): Item[] => (on ? [{ id, label }] : [])
+export function sectionGroups(): { name: string; items: Item[] }[] {
   return [
-    [
-      { id: 'account', label: 'Account' },
-      ...(account.user ? [{ id: 'sync' as SettingsSectionId, label: 'Sync' }] : []),
-    ],
-    [
-      { id: 'space', label: 'General', title: 'Space' },
-      ...(members() ? [{ id: 'members' as SettingsSectionId, label: 'Members' }] : []),
-    ],
-    [
-      { id: 'general', label: 'General' },
-      { id: 'editor', label: 'Editor' },
-      { id: 'kinds', label: 'Note types' },
-      { id: 'shortcuts', label: 'Shortcuts' },
-      { id: 'appearance', label: 'Appearance' },
-      ...(isDesktop ? [{ id: 'browser' as SettingsSectionId, label: 'Browser' }] : []),
-      ...(__AI__ ? [{ id: 'ai' as SettingsSectionId, label: 'AI' }] : []),
-      ...(__AI__ && opencodeOn() ? [{ id: 'opencode' as SettingsSectionId, label: 'OpenCode' }] : []),
-      ...(terminals() ? [{ id: 'terminal' as SettingsSectionId, label: 'Terminal' }] : []),
-      { id: 'experimental', label: 'Experimental' },
-    ],
-    [
-      { id: 'trash', label: 'Recently deleted' },
-      { id: 'archived', label: 'Archived spaces' },
-      { id: 'import', label: 'Import files' },
-    ],
+    { name: 'Account', items: [{ id: 'account', label: 'Account' }, ...only(account.user !== null, 'sync', 'Sync')] },
+    {
+      name: 'Space',
+      items: [{ id: 'space', label: 'General', title: 'Space' }, ...only(members(), 'members', 'Members')],
+    },
+    {
+      name: 'App',
+      items: [
+        { id: 'general', label: 'General' },
+        { id: 'editor', label: 'Editor' },
+        { id: 'kinds', label: 'Note types' },
+        { id: 'shortcuts', label: 'Shortcuts' },
+        { id: 'appearance', label: 'Appearance' },
+        ...only(isDesktop, 'browser', 'Browser'),
+        ...only(__AI__, 'ai', 'AI'),
+        ...only(__AI__ && opencodeOn(), 'opencode', 'OpenCode'),
+        ...only(terminals(), 'terminal', 'Terminal'),
+        { id: 'experimental', label: 'Experimental' },
+      ],
+    },
+    {
+      name: 'Data',
+      items: [
+        { id: 'trash', label: 'Recently deleted' },
+        { id: 'archived', label: 'Archived spaces' },
+        { id: 'import', label: 'Import files' },
+      ],
+    },
   ]
 }
+export const sections = (): Item[] => sectionGroups().flatMap((group) => group.items)

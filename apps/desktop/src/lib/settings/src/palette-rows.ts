@@ -2,11 +2,11 @@ import type { PaletteSetting, PaletteSettings } from '@orden/contracts'
 import { EditorView } from '@orden/editor'
 import type { SettingsSectionId } from '@orden/contracts'
 import { settings } from './window.svelte'
-import { choicesOf, type Field, type Pane, wordOf } from './fields'
+import { choicesOf, type Field, type Pane, rowsOf, wordOf } from './fields'
 import { landing } from './landing.svelte'
 import { places } from './places'
 import { preferences } from './preferences'
-import { ICONS, sectionGroups } from './sections'
+import { ICONS, sections } from './sections'
 import type { Place } from './settings-search'
 
 const names = (field: Field) => (field.kind === 'swatches' ? [] : choicesOf(field).map((one) => one.label))
@@ -49,18 +49,14 @@ export function settingRows(
   const named = panes.map((one) => ({ id: one.id, name: one.title ?? one.label }))
   const nameOf = (id: SettingsSectionId) => named.find((one) => one.id === id)?.name ?? ''
   const rows = named.map((one) => plain(one.id, one.name, settingsWord, [], false))
-  for (const pane of generated) {
-    for (const group of pane.groups) {
-      for (const field of group.fields) {
-        rows.push({
-          ...plain(pane.id, field.label, pane.label, [group.title].filter(Boolean), true),
-          names: [...names(field), ...(field.words ?? [])],
-          switched: () => (field.kind === 'switch' ? field.get() : null),
-          value: () => fieldValue(field),
-          press: pressOf(field),
-        })
-      }
-    }
+  for (const { pane, group, field } of rowsOf(generated)) {
+    rows.push({
+      ...plain(pane.id, field.label, pane.label, [group.title].filter(Boolean), true),
+      names: [...names(field), ...(field.words ?? [])],
+      switched: () => (field.kind === 'switch' ? field.get() : null),
+      value: () => fieldValue(field),
+      press: pressOf(field),
+    })
   }
   for (const place of places) {
     rows.push(plain(place.section, place.label, nameOf(place.section), place.text.filter(Boolean), true))
@@ -69,12 +65,7 @@ export function settingRows(
 }
 export const paletteSettings: PaletteSettings = {
   rows: (view) =>
-    settingRows(
-      sectionGroups().flat(),
-      preferences(view instanceof EditorView ? view : undefined),
-      places(),
-      'Settings',
-    ),
+    settingRows(sections(), preferences(view instanceof EditorView ? view : undefined), places(), 'Settings'),
   show: (section, label) => {
     settings.show(section)
     landing.label = label

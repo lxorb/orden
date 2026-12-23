@@ -54,7 +54,7 @@
   import { landing } from './landing.svelte'
   import { places as paneRows } from './places'
   import { offers } from './ask-settings'
-  import { GROUP_NAMES, ICONS, sectionGroups } from './sections'
+  import { ICONS, sectionGroups } from './sections'
   import { type Place, search } from './settings-search'
   import { openExternal } from '../../platform/src/api'
   import ThemeStore from './ThemeStore.svelte'
@@ -71,7 +71,7 @@
   let leaving = $state(false)
   const LIT = 1400
   const GROUPS = $derived(sectionGroups())
-  const SECTIONS = $derived(GROUPS.flat())
+  const SECTIONS = $derived(GROUPS.flatMap((group) => group.items))
   const titleOf = (id: SettingsSectionId) => {
     const one = SECTIONS.find((item) => item.id === id)
     return one?.title ?? one?.label ?? ''
@@ -359,11 +359,11 @@
       {#if stacked && wanted}
         {@render results()}
       {:else if !searching}
-        {#each GROUPS as group, index (index)}
+        {#each GROUPS as group (group.name)}
           <section class="group">
-            <h2 class="over">{GROUP_NAMES[index]}</h2>
+            <h2 class="over">{group.name}</h2>
             <div class="rows">
-              {#each group as item (item.id)}
+              {#each group.items as item (item.id)}
                 <button
                   class="item orden-row is-tall"
                   class:is-on={!stacked && !wanted && settings.section === item.id}
@@ -467,7 +467,7 @@
 {/snippet}
 
 {#snippet row(field: Field, where?: string)}
-  {#if field.shown?.() === false}{:else if field.kind === 'switch'}
+  {#if field.kind === 'switch'}
     {@const held = field.get()}
     {@const locked = field.locked?.() ?? false}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -706,15 +706,13 @@
     {#if current.id === 'sync'}<SyncPane />{/if}
     {#each current.groups as group, index (index)}
       {#if group.title}<h3>{group.title}</h3>{/if}
-      {#if group.fields.length || (current.id === 'browser' && index === 0)}
-        <div class="card">
-          {#if current.id === 'browser' && index === 0}{@render defaultBrowser()}{/if}
-          {#each group.fields as field, index (index)}
-            {@render row(field)}
-            {#if field.key === 'appearance.mode'}{@render themeTools()}{/if}
-          {/each}
-        </div>
-      {/if}
+      <div class="card">
+        {#if current.id === 'browser' && index === 0}{@render defaultBrowser()}{/if}
+        {#each group.fields as field, index (index)}
+          {@render row(field)}
+          {#if field.key === 'appearance.mode'}{@render themeTools()}{/if}
+        {/each}
+      </div>
 
       {#if group.caption}
         {#if group.caption.url}
