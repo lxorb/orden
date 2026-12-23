@@ -97,7 +97,10 @@ describe('reading', () => {
   })
   test('an empty file is an empty base, and a broken one an error', () => {
     expect(readBase('').views).toEqual([])
-    expect(() => readBase('views: [\n')).toThrow()
+    for (const broken of ['views: [\n', 'some words\n', '- a list\n']) {
+      expect(() => readBase(broken)).toThrow()
+      expect(() => writeBase(readBase(''), broken)).toThrow()
+    }
   })
   test('keys nobody knows are kept, at every level', () => {
     const base = readBase(
@@ -244,6 +247,39 @@ describe('writing a change', () => {
     if (!first) throw new Error('no view')
     first.name = 'Everything'
     expect(writeBase(base, source)).toBe('# my bugs\nviews:\n  - type: table # the main one\n    name: Everything\n')
+  })
+  test('a comment stays with its view, sort or filter when another one goes or they change places', () => {
+    const source = `filters:
+  and:
+    - a == 1 # first
+    - b == 2 # second
+views:
+  - type: table # all of them
+    name: All
+  - type: board # by state
+    name: Board
+    sort:
+      - due # soonest
+      - property: name # then by name
+`
+    const base = readBase(source)
+    base.filters = { and: ['b == 2'] }
+    base.views.reverse()
+    base.views[0]?.sort.reverse()
+    expect(writeBase(base, source)).toBe(`filters:
+  and:
+    - b == 2 # second
+views:
+  - type: board # by state
+    name: Board
+    sort:
+      - property: name # then by name
+        direction: ASC
+      - property: due
+        direction: ASC
+  - type: table # all of them
+    name: All
+`)
   })
 })
 describe('keys this version does not know', () => {
