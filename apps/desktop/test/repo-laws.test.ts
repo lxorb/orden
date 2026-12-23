@@ -76,10 +76,18 @@ test('no two files differ in case alone, nor a component from the module beside 
   })
   expect(met).toEqual([])
 })
-test('a lint rule takes its options in one block alone: the last block would silently replace the ones before', async () => {
-  const lint = (await import(pathToFileURL(join(ROOT, 'eslint.config.js')).href)) as {
-    default: { rules?: Record<string, unknown>; plugins?: Record<string, unknown> }[]
-  }
+const lint = (await import(pathToFileURL(join(ROOT, 'eslint.config.js')).href)) as {
+  default: { files?: (string | string[])[]; ignores?: string[]; rules?: Record<string, unknown> }[]
+}
+test('a file the lint config names is there, so no exemption waits for a new file of an old name', () => {
+  const named = lint.default
+    .filter((block) => block.rules)
+    .flatMap(({ files = [], ignores = [] }) => [...files.flat(), ...ignores])
+    .map((path) => path.replace(/[^/]*[*{[].*$/, ''))
+  expect(named.filter(Boolean).length).toBeGreaterThan(5)
+  expect(named.filter((path) => !existsSync(join(ROOT, path)))).toEqual([])
+})
+test('a lint rule takes its options in one block alone: the last block would silently replace the ones before', () => {
   const own = lint.default.slice(lint.default.findIndex((block) => block.rules && 'no-console' in block.rules))
   const told = own.flatMap((block) =>
     Object.entries(block.rules ?? {}).flatMap(([name, said]) => (Array.isArray(said) ? [name] : [])),

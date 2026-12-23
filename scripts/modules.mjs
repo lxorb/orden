@@ -47,7 +47,6 @@ export function findModules(root = ROOT) {
       lang,
       api: json.api ?? (lang === 'rust' ? 'src/lib.rs' : 'src/api.ts'),
       dependsOn: Array.isArray(json.dependsOn) ? json.dependsOn : [],
-      pending: Array.isArray(json.pending) ? json.pending : [],
       host: enclosingPackage(dir, root),
       json,
       broken,
@@ -183,8 +182,6 @@ function reachesOnlyApis(module, root, problems, modules) {
           )
         continue
       }
-      const path = ENDINGS.map((one) => target + one).find((one) => existsSync(one)) ?? target
-      if (module.pending.includes(relative(root, path).split(sep).join('/'))) continue
       problems.push(`${relative(root, file).split(sep).join('/')}: reaches '${specifier}', past a module api`)
     }
   }
@@ -233,7 +230,7 @@ export function check(root = ROOT) {
     }
     const { json } = module
     for (const key of Object.keys(json)) {
-      if (!['name', 'layer', 'lang', 'api', 'dependsOn', 'pending'].includes(key)) {
+      if (!['name', 'layer', 'lang', 'api', 'dependsOn'].includes(key)) {
         problems.push(`${module.file}: unknown field '${key}'`)
       }
     }
@@ -252,16 +249,6 @@ export function check(root = ROOT) {
       problems.push(`${module.file}: 'dependsOn' must be a list of module names`)
     } else if (new Set(json.dependsOn).size !== json.dependsOn.length) {
       problems.push(`${module.file}: 'dependsOn' names a module twice`)
-    }
-    if (json.pending !== undefined) {
-      if (!Array.isArray(json.pending) || json.pending.some((one) => typeof one !== 'string')) {
-        problems.push(`${module.file}: 'pending' must be a list of repo paths not yet extracted`)
-      } else {
-        for (const path of json.pending) {
-          if (!existsSync(join(root, path)))
-            problems.push(`${module.file}: pending path '${path}' does not exist; drop it`)
-        }
-      }
     }
     const folder = module.dir.split('/').at(-1)
     if (folder !== json.name) problems.push(`${module.file}: module '${json.name}' lives in a folder named '${folder}'`)
@@ -314,14 +301,6 @@ export function check(root = ROOT) {
     if (module.test) standsAlone(module, module.test, problems, [...byName.values()])
     reachesOnlyApis(module, root, problems, [...byName.values()])
     doorsStayShut(module, root, problems)
-    for (const path of module.pending) {
-      const inside = moduleOf(join(root, path), [...byName.values()])
-      if (inside && inside !== module) {
-        problems.push(
-          `${module.file}: pending path '${path}' is inside module '${inside.name}'; import its api and declare the dependency instead`,
-        )
-      }
-    }
   }
   const state = new Map()
   const trail = []
