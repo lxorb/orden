@@ -34,7 +34,6 @@ vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
     },
   },
 }))
-vi.mock('./keep', () => ({ keepNow: () => undefined }))
 vi.mock('./clearing', () => ({ sitesSince: () => [] }))
 let moving = Promise.resolve()
 vi.mock('./pages.svelte', () => ({ pages: { rehouse: () => moving } }))

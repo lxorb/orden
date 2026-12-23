@@ -39,8 +39,6 @@ vi.mock('../../gates/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../gates/src/api')>()),
   passOn: () => passes,
 }))
-let sweeps = 0
-vi.mock('./dropped', () => ({ sweep: () => (sweeps += 1) }))
 const closing = new Set<string>()
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
@@ -605,10 +603,13 @@ describe('where a page keeps what the site stores', () => {
     expect(commands().filter((one) => one === 'web_open' || one === 'web_close')).toEqual(['web_close', 'web_open'])
   })
   test('data given up is looked over at each page that closes', async () => {
-    await built()
-    const before = sweeps
-    pages.forget('a')
-    await vi.waitFor(() => expect(sweeps).toBe(before + 1))
+    for (const tab of ['a', 'second']) await built(tab)
+    localStorage.setItem('orden:web-data-dropped', '{"x":"/s/A.url"}')
+    for (const tab of ['a', 'second']) {
+      calls.length = 0
+      pages.forget(tab)
+      await vi.waitFor(() => expect(calls.map((one) => one.args.path)).toContain('/s/A.url'))
+    }
   })
   test('what was typed to sign in on a page goes as its tab closes, and stays when only the page is built again', async () => {
     const { autofill } = await import('../../pass-sync/src/api')
