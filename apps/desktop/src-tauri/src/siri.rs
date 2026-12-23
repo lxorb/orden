@@ -144,6 +144,7 @@ fn default_space(spaces: &Path) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use orden_base::paths::TRASH;
 
     #[test]
     fn a_task_waits_for_the_app_and_writes_into_no_space() {
