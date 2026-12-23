@@ -94,7 +94,3 @@ export function clearedInBase(
     return change ? [{ row, change }] : []
   })
 }
-export function holdsLists(rows: readonly Row[], property: string): boolean {
-  const key = bare(property)
-  return rows.some((row) => Array.isArray(row.note[key]))
-}

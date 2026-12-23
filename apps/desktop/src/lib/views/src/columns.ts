@@ -148,7 +148,8 @@ export function holdsOf(base: Base, rows: readonly Row[]): HoldsOf {
     return holds
   }
 }
-export const holdsLists = (property: string, rows: readonly Row[]): boolean => noteKind(bare(property), rows) === 'list'
+export const holdsLists = (property: string, rows: readonly Row[]): boolean =>
+  isNoteProperty(property) && rows.some((row) => Array.isArray(row.note[bare(property)]))
 const readsAsNumber = (words: string) => words !== '' && String(Number(words)) === words
 function holdsNumbers(base: Base, property: string, value: Value, rows: readonly Row[]): boolean {
   if (value !== null) return typeof value === 'number'

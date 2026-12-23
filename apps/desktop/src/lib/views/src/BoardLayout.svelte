@@ -33,7 +33,7 @@
   import { cardEntries, columnEntries, optionFor, renameOption } from './board-menus'
   import { toneColour, valueText } from './chips'
   import { EDITOR_ICONS } from './column-menu'
-  import { editorOf, displayName, isWhen, keyWritten } from './columns'
+  import { editorOf, displayName, holdsLists, isWhen, keyWritten } from './columns'
   import { dragging, droppable, placeAmong, type Point } from './drag.svelte'
   import { dropInto, inOne } from './drop'
   import {
@@ -49,7 +49,7 @@
   import { claimsGesture, drawer, isFinger, notices, rightDrawer } from '../../workspace/src/api'
   import { laneKeys } from './list-items'
   import type { Kit } from './kit'
-  import { holdsLists, optionsAt } from './options'
+  import { optionsAt } from './options'
   import { groupLabel, noteNames, propertyName, summaryName } from './words'
   import { reorderDrag } from './reorder-drag'
   import { ADD_MARK } from './marks'
@@ -72,7 +72,7 @@
   const coloured = $derived(view?.orden.colourColumns !== false)
   const phone = $derived(viewport.device === 'phone')
   const options = $derived(base && property ? optionsAt(base, property) : [])
-  const lists = $derived(property?.startsWith('note.') ? holdsLists(live.rows, property) : false)
+  const lists = $derived(property !== undefined && holdsLists(property, live.rows))
   let pending = $state.raw<Pending[]>([])
   let shuffled = $state.raw<{ column: string; order: string[] } | null>(null)
   const groups = $derived.by(() => {
@@ -100,7 +100,7 @@
   const noteCounts = $derived(noteNames(groups.map((one) => one.key)))
   const laneNames = $derived(noteNames(lanes))
   const walked = $derived<(Value | undefined)[]>(lanes.length ? lanes : [undefined])
-  const laneLists = $derived(sub?.startsWith('note.') ? holdsLists(live.rows, sub) : false)
+  const laneLists = $derived(sub !== undefined && holdsLists(sub, live.rows))
   const laneOf = (lane: string | null): Value | undefined =>
     lane === null ? undefined : lanes.find((one) => groupName(one) === lane)
   const placeKey = (column: string, lane: string | null) => (lane === null ? column : `${column}\n${lane}`)
