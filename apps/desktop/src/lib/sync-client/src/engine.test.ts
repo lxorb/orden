@@ -2736,6 +2736,13 @@ describe('a change to the disk is written down before it is made (lxorb/orden-is
     await here.engine.moving(FROM, last, () => here.disk.move(FROM, last))
     expect(at()).toBe('Final.md')
   })
+  test('and words that land after their space was forgotten are not written down', async () => {
+    const { core } = (await device()).engine
+    core.forgetSpace(SPACE)
+    core.landed(PLAN, 'late words')
+    await core.commit()
+    expect(await core.store.read([scan('written')])).toEqual([[]])
+  })
   test('and one cut short in a space whose disk never answers keeps no other space waiting', async () => {
     const { here, at, start } = await cutShort()
     const store = here.store.open()
