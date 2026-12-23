@@ -68,7 +68,6 @@ macro_rules! commands {
             orden_notes::papers::write_paper_text,
             orden_notes::papers::list_paper_texts,
             orden_search::search::search_space,
-            orden_search::search::space_tags,
             orden_search::search::warm_search,
             orden_search::links::scan_links,
             orden_notes::themes::theme_dir,
@@ -974,7 +973,7 @@ mod space_locks {
         "space_scan",
         "working_scan",
     ];
-    const READ_A_SPACE: [&str; 28] = [
+    const READ_A_SPACE: [&str; 27] = [
         "held_at",
         "read_asset",
         "same_pdf",
@@ -999,7 +998,6 @@ mod space_locks {
         "scan_links",
         "warm_search",
         "search_space",
-        "space_tags",
         "page_carry",
         "read_note",
         "look_note",

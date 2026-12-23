@@ -26,7 +26,6 @@ import {
 import { markedPlane, type PlaneMarks, planeMarks } from '@orden/scan/canvas'
 import { rehomed, unread } from '@orden/scan/indexed'
 import { scanNote, scanShortcut, type SpaceLinks } from '@orden/scan/note'
-import { tagsIn } from '@orden/scan/search/tags'
 import { keptAway } from '../../../away/src/api'
 import { KEEP, rowsAt } from './store'
 
@@ -166,32 +165,6 @@ export async function spaceList(): Promise<{ name: string; path: string }[]> {
   return [...names]
     .sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1))
     .map((path) => ({ name: basename(path), path }))
-}
-export async function spaceTags(root: string): Promise<{ tag: string; count: number }[]> {
-  const base = normalise(root)
-  const rows = rowsAt(base)
-  const paths = (await rows.words.paths()).filter((path) => under(base, path))
-  const sizes = new Map<string, number>()
-  for (const row of await rows.stats()) {
-    if (row.size !== undefined && under(base, row.path)) sizes.set(row.path, row.size)
-  }
-  const counts = new Map<string, number>()
-  for (const chunk of chunksOf(paths, sizes, isMarkdown)) {
-    for (const row of await rows.words.between(chunk[0] ?? '', chunk.at(-1) ?? '')) {
-      if (!under(base, row.path) || !isMarkdown(row.path)) continue
-      for (const tag of tagsIn(row.content)) counts.set(tag, (counts.get(tag) ?? 0) + 1)
-    }
-    await breathe()
-  }
-  for (const away of keptAway.under(root)) {
-    for (const one of keptAway.scanOf(away.id)?.tags ?? []) {
-      const tag = one.startsWith('#') ? one : `#${one}`
-      counts.set(tag, (counts.get(tag) ?? 0) + 1)
-    }
-  }
-  return [...counts.entries()]
-    .map(([tag, count]) => ({ tag, count }))
-    .sort((a, b) => b.count - a.count || (a.tag < b.tag ? -1 : 1))
 }
 export async function scanLinks(root: string): Promise<SpaceLinks> {
   const base = normalise(root)

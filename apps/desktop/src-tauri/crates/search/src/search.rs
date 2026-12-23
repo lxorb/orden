@@ -9,7 +9,6 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::fuzzy::{without_words, Fuzzy, FuzzyHit};
 use crate::matcher::{Ended, Hit, Matcher, Note};
 use crate::query::Query;
-use crate::tags::tags_in;
 use crate::turn::{Asked, Turn};
 use orden_base::mark::mark_of;
 use orden_base::paths::{is_markdown, is_shortcut, relative_to, walked_in_spaces};
@@ -140,11 +139,6 @@ pub fn warm_search(app: AppHandle, root: String) -> Result<Warmth, String> {
 }
 const BATCH: usize = 24;
 const HITS: &str = "orden://search-hits";
-#[derive(Serialize)]
-pub struct Tag {
-    tag: String,
-    count: usize,
-}
 #[derive(Serialize, Clone)]
 struct Batch {
     id: u32,
@@ -236,22 +230,6 @@ fn send(window: &tauri::Window, id: u32, pending: &mut Vec<Hit>, loose: Vec<Fuzz
         HITS,
         Batch { id, hits: std::mem::take(pending), loose },
     );
-}
-#[tauri::command(async)]
-pub fn space_tags(app: AppHandle, root: String) -> Result<Vec<Tag>, String> {
-    let dir = walked_in_spaces(&app, &root)?;
-    let mut counts: HashMap<String, usize> = HashMap::new();
-    for path in notes_in(&dir)?.0 {
-        let Ok(Some(body)) = body_of(&path) else {
-            continue;
-        };
-        for tag in tags_in(&body) {
-            *counts.entry(tag).or_default() += 1;
-        }
-    }
-    let mut tags: Vec<Tag> = counts.into_iter().map(|(tag, count)| Tag { tag, count }).collect();
-    tags.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.tag.cmp(&b.tag)));
-    Ok(tags)
 }
 fn left_out(relative: &str, excluded: &HashSet<&str>) -> bool {
     if excluded.is_empty() {
