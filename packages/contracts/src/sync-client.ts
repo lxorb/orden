@@ -1,3 +1,4 @@
+import type { SpaceNews } from './space-news'
 import type { Entry, ItemMeta, MetaPatch } from './item'
 
 export interface SyncSignIn {
@@ -123,6 +124,7 @@ export interface SyncWorkspacePort<Note extends SyncNote = SyncNote> {
   archivedIn(root: string, path: string): boolean
   shownText(path: string): string | null
   wroteHere(path: string): Promise<unknown>
+  heardOutside(news: SpaceNews): void
   leaveTheWelcomeNote(): Promise<unknown>
 }
 export interface SyncStorePort {

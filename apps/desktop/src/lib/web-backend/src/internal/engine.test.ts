@@ -116,9 +116,8 @@ describe('the engine over a space Orden keeps', () => {
       engine: here,
       ready: () => true,
       changed: () => undefined,
-      moved: (from, to, kind) => {
-        moves.push(`${kind} ${from} -> ${to}`)
-        return Promise.resolve()
+      tell: ({ changes }) => {
+        for (const one of changes) if (one.kind === 'renamed') moves.push(`${one.from} -> ${one.path}`)
       },
     })
     await settled()
@@ -135,7 +134,7 @@ describe('the engine over a space Orden keeps', () => {
     await webInvoke('rename_note', { from: `${root}/Work`, to: `${root}/Done` })
     await settled()
     expect(here.entryAt(`${root}/Done/Ideas.md`)?.id).toBe(ideas?.id)
-    expect(moves).toEqual([`folder ${root}/Work -> ${root}/Done`])
+    expect(moves).toEqual([`${root}/Work -> ${root}/Done`])
     watched.stop()
   })
   test('is searched over its rows, and the held words follow every change', async () => {
@@ -173,6 +172,7 @@ describe('the engine over a space Orden keeps', () => {
       engine: here,
       ready: () => true,
       changed: () => undefined,
+      tell: () => undefined,
     })
     await settled()
     await webInvoke('write_note', { path: `${root}/.Inbox.md`, content: '- [ ] buy kumquats' })
@@ -206,6 +206,7 @@ describe('the engine over a space Orden keeps', () => {
       engine: here,
       ready: () => true,
       changed: () => undefined,
+      tell: () => undefined,
     })
     await settled()
     expect(watch.roots.flat()).not.toContain(root)

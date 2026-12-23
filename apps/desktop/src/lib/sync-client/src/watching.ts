@@ -55,6 +55,7 @@ export interface Watching {
   ready(spaceId: string): boolean
   told?(): Promise<unknown>
   changed(tree: boolean): void
+  tell(news: SpaceNews): void
   moved?(from: string, to: string, kind: 'file' | 'folder'): Promise<void>
 }
 export interface Watched {
@@ -100,7 +101,7 @@ export async function watchFolders(how: Watching): Promise<Watched> {
       queue.push({
         run: () => {
           if (again) behind(spaceAt(how.engine, news.root)?.id)
-          return scanned(how, news.root)
+          return scanned(how, news.root).finally(() => how.tell({ ...news, changes: [] }))
         },
         tree: true,
       })
@@ -112,7 +113,10 @@ export async function watchFolders(how: Watching): Promise<Watched> {
         run: () => {
           if (to !== undefined) lockedAlike(change.path, to)
           behind(how.engine.placed(change.path)?.space.id)
-          return changed(how, change)
+          return changed(how, change).finally(() => {
+            const stands = change.kind === 'removed' && how.engine.entryAt(change.path)
+            if (!stands) how.tell({ ...news, changes: [change], scan: false })
+          })
         },
         tree: change.kind !== 'modified' || !how.engine.entryAt(change.path),
       })
@@ -195,7 +199,6 @@ async function changed(how: Watching, change: SpaceChange): Promise<void> {
     if (left && there && !engine.ownWork(change.from) && !engine.ownWork(change.path)) {
       if (entry) {
         await engine.moved(change.from, change.path)
-        await how.moved?.(change.from, change.path, change.dir ? 'folder' : 'file')
         return
       }
     }
@@ -246,7 +249,7 @@ async function made(engine: Engine, space: SpaceState, path: string, dir: boolea
   const kept = await wordsToKeep(space.disk, path)
   if (kept) await engine.created(path, dir, kept.text)
 }
-export async function scanned(how: Watching, root: string): Promise<void> {
+export async function scanned(how: Omit<Watching, 'tell'>, root: string): Promise<void> {
   const engine = how.engine
   const space = spaceAt(engine, root)
   if (!space || !how.ready(space.id) || !(await engine.rooted(space))) return

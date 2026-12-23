@@ -1474,6 +1474,7 @@ describe('the folder watcher', () => {
       engine: here.engine,
       ready: () => true,
       changed: () => undefined,
+      tell: () => undefined,
     })
     const mkdir = here.disk.mkdir.bind(here.disk)
     let echoed: Promise<void> = Promise.resolve()
@@ -1505,6 +1506,7 @@ describe('the folder watcher', () => {
       engine: here.engine,
       ready: () => true,
       changed: () => undefined,
+      tell: () => undefined,
     })
     await here.disk.typed(`${ROOT}/Late.md`, 'late\n')
     await here.disk.mkdir(`${ROOT}/Quiet`)
@@ -1536,6 +1538,7 @@ describe('the folder watcher', () => {
         engine: here.engine,
         ready: () => false,
         changed: () => undefined,
+        tell: () => undefined,
       })
       await here.disk.typed(`${ROOT}/Late.md`, 'late\n')
       const change = {
@@ -1563,9 +1566,8 @@ describe('the folder watcher', () => {
       engine,
       ready: () => true,
       changed: () => undefined,
-      moved: (from, to, kind) => {
-        moves.push(`${kind} ${from} -> ${to}`)
-        return Promise.resolve()
+      tell: ({ changes }) => {
+        for (const one of changes) if (one.kind === 'renamed') moves.push(`${one.from} -> ${one.path}`)
       },
     })
     const say = async (...changes: SpaceChange[]) => {
@@ -1674,7 +1676,7 @@ describe('the folder watcher', () => {
     await say({ ...created(`${ROOT}/Goals.md`), kind: 'renamed', from: `${ROOT}/Plan.md` })
     stop()
     expect(here.engine.entryAt(`${ROOT}/Goals.md`)?.id).toBe(PLAN)
-    expect(moves).toEqual([`file ${ROOT}/Plan.md -> ${ROOT}/Goals.md`])
+    expect(moves).toEqual([`${ROOT}/Plan.md -> ${ROOT}/Goals.md`])
   })
   test('hears a day’s note the file list makes, first, as the day’s note still (#1068)', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
@@ -1767,6 +1769,7 @@ describe('the folder watcher', () => {
       engine: here.engine,
       ready: () => true,
       changed: () => undefined,
+      tell: () => undefined,
     })
     await here.disk.typed(`${ROOT}/.Inbox.md`, '- [ ] Call the bank\n')
     await here.disk.typed(`${ROOT}/.secret.md`, 'not for anybody')
@@ -1802,6 +1805,7 @@ describe('the folder watcher', () => {
       engine: here.engine,
       ready: () => true,
       changed: () => undefined,
+      tell: () => undefined,
     })
     for (const hear of heard) hear({ root: ROOT, changes: [], scan: true, gone: false })
     for (let once = 0; once < 2; once += 1) {
@@ -1822,6 +1826,7 @@ describe('the folder watcher', () => {
       engine: here.engine,
       ready: () => true,
       changed: () => undefined,
+      tell: () => undefined,
     })
     const watchedRoots = () => watch.mock.calls.map((call: unknown[]) => call[0])
     expect(watchedRoots()).toEqual([[ROOT]])

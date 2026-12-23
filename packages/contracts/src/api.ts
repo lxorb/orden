@@ -174,6 +174,7 @@ export type {
   SyncSignIn,
   SyncWorkspacePort,
 } from './sync-client'
+export type { Listed, SpaceChange, SpaceNews } from './space-news'
 export { BOOKMARK_KINDS, type Bookmark, type BookmarkKind } from './bookmark'
 export type { OpenNote, Saved, SharedNote, WorkspaceSpace } from './workspace'
 export { NO_TIME_PLACES, type TimeRange, type TimeSpecSeen, type TimeSpaceSeen, type TimeTabHeld } from './time'

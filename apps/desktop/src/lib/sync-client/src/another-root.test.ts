@@ -88,7 +88,7 @@ async function space(names: readonly string[]) {
   here.world.drives = true
   here.world.rootIdentity = rootIdentity
   let scannedOnce: () => void = () => undefined
-  await watchFolders({ engine, ready: () => true, changed: () => scannedOnce() })
+  await watchFolders({ engine, ready: () => true, tell: () => undefined, changed: () => scannedOnce() })
   const { heard } = at
   const scan = () =>
     new Promise<void>((done) => {

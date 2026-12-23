@@ -1,7 +1,7 @@
 import { protection } from './protect/src/api'
 import { providePort, unawaited } from '@orden/contracts'
 import { folderOf, within } from './platform/src/api'
-import { workspace, howFor } from './workspace/src/api'
+import { outsideHearing, workspace, howFor } from './workspace/src/api'
 import { forgetRootsMoved, rootsMoved } from './workspace/src/roots-moved'
 import { hearWrites } from './file-writes/src/api'
 import { wroteHere } from './documents/src/api'
@@ -96,5 +96,6 @@ providePort('sync.workspace', {
     return note && !note.dirty ? note.text : null
   },
   wroteHere,
+  heardOutside: (news) => unawaited(outsideHearing().then(({ heardNews }) => heardNews(news))),
   leaveTheWelcomeNote: () => workspace.leaveTheWelcomeNote(),
 })
