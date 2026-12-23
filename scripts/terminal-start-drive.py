@@ -32,16 +32,7 @@ from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fresh_app import ended, fresh  # noqa: E402
-from native_app import (  # noqa: E402
-    SHELL_ROWS,
-    App,
-    at_prompt,
-    config_of,
-    endpoint,
-    quit_as_a_person,
-    shells_ended,
-    waited,
-)
+from native_app import SHELL_ROWS, App, at_prompt, config_of, endpoint, quit_as_a_person, shells_ended, waited  # noqa: E402
 
 WINDOWS = sys.platform == "win32"
 SHELLS = {"posix": os.environ.get("SHELL") or "/bin/bash", "powershell": "powershell", "cmd": "cmd"}
