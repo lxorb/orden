@@ -1,3 +1,4 @@
+import { ancestorOf } from '@orden/sync-core'
 import * as Y from 'yjs'
 import { fileOf, fileOfUpdates, type Shape, unixLines } from './kinds'
 import { type Asked, type Conflict, type DocNumbers, type Flight, pendingBytes, pendingOf } from './records'
@@ -36,6 +37,7 @@ export class Doc {
     public pulled: number,
     public flight: Flight | null,
     private behind: boolean,
+    private root: string | null,
     private readonly now: () => number,
     private readonly changed: (doc: Doc) => void,
   ) {}
@@ -49,7 +51,7 @@ export class Doc {
     confirmed: Uint8Array = EMPTY,
     seq = 0,
   ): Doc {
-    return new Doc(id, shape, epoch, client, confirmed, [], 0, seq, 0, null, true, now, changed)
+    return new Doc(id, shape, epoch, client, confirmed, [], 0, seq, 0, null, true, null, now, changed)
   }
   static fromRow(row: DocRow, numbers: DocNumbers, shape: Shape, now: () => number, changed: (doc: Doc) => void): Doc {
     return new Doc(
@@ -64,6 +66,7 @@ export class Doc {
       numbers.pulled,
       numbers.flight,
       numbers.behind === true,
+      numbers.root ?? null,
       now,
       changed,
     )
@@ -87,6 +90,7 @@ export class Doc {
       pending: this.pending.length > 0,
       flight: this.flight,
       ...(this.behind ? { behind: true } : {}),
+      ...(this.root === null ? {} : { root: this.root }),
     }
   }
   get hasPending(): boolean {
@@ -124,6 +128,17 @@ export class Doc {
   }
   confirmedText(): string {
     return fileOfUpdates(this.shape, this.confirmedNow())
+  }
+  baseAgainst(remote: string): string {
+    const account = this.confirmedText()
+    return this.root === null ? account : ancestorOf(this.root, account, this.text(), remote)
+  }
+  joined(base: string) {
+    if (this.shape !== 'words') return
+    const account = this.confirmedText()
+    const root = ancestorOf(base, account, this.text())
+    this.root = root === account ? null : root
+    this.changed(this)
   }
   confirmedSv(): Uint8Array {
     return Y.encodeStateVectorFromUpdateV2(this.confirmedNow())
@@ -171,6 +186,7 @@ export class Doc {
     const count = this.flight?.count ?? 0
     this.confirmed = merged([this.confirmedNow(), ...this.pending.slice(0, count)])
     this.pending = this.pending.slice(count)
+    this.root = null
     this.flight = null
     this.seq = seq
     this.changed(this)
@@ -192,6 +208,7 @@ export class Doc {
       this.confirmed = merged([this.confirmedNow(), ...this.pending.slice(0, covered)])
       this.pending = this.pending.slice(covered)
       if (this.flight) this.flight = null
+      if (!this.pending.length) this.root = null
     }
     this.seq = Math.max(this.seq, seq)
     this.changed(this)
@@ -221,6 +238,7 @@ export class Doc {
     this.confirmed = confirmed
     this.pending = []
     this.unsaved = []
+    this.root = null
     this.flight = null
     this.seq = seq
     this.epoch = epoch
