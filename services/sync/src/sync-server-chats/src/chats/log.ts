@@ -121,7 +121,8 @@ function wholeIn(value: string | null): number | null {
 const placedAt = (id: string, seq: number, at: number): Answer => ({ t: 'placed', id, seq, at })
 const refusedAs = (id: string, error: Refusal): Answer => ({ t: 'refused', id, error })
 export class ChatLog implements DurableObject {
-  private ready = false
+  private leaving: Promise<void> | null = null
+  private readonly under = new Set<Promise<unknown>>()
   private signInsAskedAt = 0
   private readonly inTurn = turns()
   private readonly followsInTurn = turns()
@@ -132,36 +133,46 @@ export class ChatLog implements DurableObject {
   ) {
     this.env = steadyEnv(env)
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(BEAT, BEAT_ANSWER))
+    if (this.started()) this.sql.exec(SCHEMA)
   }
   private get sql(): SqlStorage {
-    if (!this.started()) throw new Error('this chat is gone, or never began')
     return this.ctx.storage.sql
   }
   private started(): boolean {
-    const { sql } = this.ctx.storage
-    if (!this.ready && sql.exec("select 1 from sqlite_master where name = 'meta'").toArray().length) {
-      sql.exec(SCHEMA)
-      this.ready = true
-    }
-    return this.ready
+    return this.sql.exec("select 1 from sqlite_master where name = 'meta'").toArray().length > 0
   }
-  private async start(chat: string): Promise<boolean> {
-    if (this.started()) return true
-    return await this.inTurn(async () => {
+  private async start(chat: string): Promise<void> {
+    if (this.started()) return
+    await this.inTurn(async () => {
       const row = await this.env.DB.prepare('select 1 as yes from chats where id = ?').bind(chat).first()
-      if (row) this.ctx.storage.sql.exec(SCHEMA)
-      return row !== null
+      if (row) this.sql.exec(SCHEMA)
     })
+  }
+  private async inside<T>(work: () => Promise<T>): Promise<T | null> {
+    if (this.leaving || !this.started()) return null
+    const under = work()
+    this.under.add(under)
+    return await under.finally(() => this.under.delete(under))
   }
   async fetch(request: Request): Promise<Response> {
     const headers = request.headers
     const ask = (headers.get('x-orden-chat-ask') ?? '') as ChatAsk
-    if (ask === 'erase') return await this.inTurn(() => this.followsInTurn(() => this.erase()))
+    if (ask === 'erase') {
+      this.leaving ??= this.erase().finally(() => {
+        this.leaving = null
+      })
+      await this.leaving
+      return new Response(null, { status: 204 })
+    }
     if (ask === 'open') return openAnswer(this.hasSocketOf(headers.get(OPEN_HEADER) ?? ''))
     if (ask === 'revoke') {
       return await this.inTurn(() => this.revoke(headers.get('x-orden-revoked') ?? '', headers.get('x-orden-role')))
     }
-    if (!(await this.start(headers.get('x-orden-chat') ?? ''))) return new Response(NO_SUCH_CHAT, { status: 404 })
+    await this.start(headers.get('x-orden-chat') ?? '')
+    return (await this.inside(() => this.answer(ask, request))) ?? new Response(NO_SUCH_CHAT, { status: 404 })
+  }
+  private async answer(ask: Exclude<ChatAsk, 'erase' | 'open' | 'revoke'>, request: Request): Promise<Response> {
+    const headers = request.headers
     if (ask === 'held-files') {
       return Response.json({ hashes: filesHeldBy(this.sql, headers.get('x-orden-held-by') ?? '') })
     }
@@ -228,7 +239,9 @@ export class ChatLog implements DurableObject {
     this.sayHere()
   }
   async webSocketMessage(socket: WebSocket, message: ArrayBuffer | string): Promise<void> {
-    if (typeof message !== 'string') return
+    if (typeof message === 'string') await this.inside(() => this.hear(socket, message))
+  }
+  private async hear(socket: WebSocket, message: string): Promise<void> {
     if ((await this.askSignIns()).has(socket)) return
     const me = attachedTo(socket)
     if (!me) return
@@ -800,11 +813,13 @@ export class ChatLog implements DurableObject {
     )
   }
   async alarm(): Promise<void> {
+    await this.inside(() => this.doDue())
+  }
+  private async doDue(): Promise<void> {
     await this.askSignIns()
     const now = Date.now()
     await this.placeDue(now).catch(this.failing('scheduled'))
     await this.followsInTurn(async () => {
-      if (!this.started()) return
       if ((this.flushDue() ?? Infinity) <= now) await this.flush().catch(this.failing('flush'))
       await this.sendOwedPokes(now).catch(this.failing('pokes'))
       await this.plan()
@@ -937,12 +952,15 @@ export class ChatLog implements DurableObject {
     }
     return new Response(null, { status: 204 })
   }
-  private async erase(): Promise<Response> {
-    for (const socket of this.ctx.getWebSockets()) socket.close(1008, 'this chat is gone')
-    await this.ctx.storage.deleteAlarm()
-    await this.ctx.storage.deleteAll()
-    this.ready = false
-    return new Response(null, { status: 204 })
+  private async erase(): Promise<void> {
+    await Promise.allSettled(this.under)
+    await this.inTurn(() =>
+      this.followsInTurn(async () => {
+        for (const socket of this.ctx.getWebSockets()) socket.close(1008, 'this chat is gone')
+        await this.ctx.storage.deleteAlarm()
+        await this.ctx.storage.deleteAll()
+      }),
+    )
   }
   private async writeSocketRow(who: string): Promise<void> {
     const chat = this.chatId()

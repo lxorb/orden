@@ -4,6 +4,7 @@ import { expect, test } from 'vitest'
 import { AccountHub, AppRelay, ChatLog, NoteRoom } from '../src'
 import { Machine } from '../src/sync-server-machines/src/machines/machine'
 import type { Env } from '../src/sync-server/src/types'
+import { ChatState } from './chat-fakes'
 import { HubState } from './hub-fakes'
 
 const WRANGLER = fileURLToPath(new URL('../wrangler.jsonc', import.meta.url))
@@ -11,7 +12,7 @@ const state = () => new HubState() as unknown as DurableObjectState
 const MADE: Record<string, (env: Env) => object> = {
   NoteRoom: (env) => new NoteRoom(state(), env),
   AccountHub: (env) => new AccountHub(state(), env),
-  ChatLog: (env) => new ChatLog(state(), env),
+  ChatLog: (env) => new ChatLog(new ChatState() as unknown as DurableObjectState, env),
   AppRelay: (env) => new AppRelay(state(), env),
   Machine: (env) => new Machine(state(), env),
 }
