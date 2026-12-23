@@ -46,6 +46,9 @@ export class PassUi {
     const id = this.view.item
     return id === null ? null : (pass.items.find((one) => one.id === id) ?? null)
   }
+  shut(sheet: PassSheet): void {
+    if (this.sheet === sheet) this.sheet = null
+  }
   show(change: Partial<PassView>): void {
     this.view = { ...this.view, ...change }
     this.tab?.note.replace(writeView(this.view), false)

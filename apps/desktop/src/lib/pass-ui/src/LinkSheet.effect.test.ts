@@ -112,6 +112,23 @@ describe('making a secure link', () => {
     button('Copy').click()
     await vi.waitFor(() => expect(fake.pass.copy).toHaveBeenCalledWith(URL_MADE))
   })
+  test('an address made late is not shown for the item asked about next', async () => {
+    const link = Promise.withResolvers<{ url: string }>()
+    fake.createLink.mockReturnValue(link.promise)
+    fake.pass.items = [ITEM, { ...ITEM, id: 'i2' }]
+    const ui = sheet()
+    button('Create').click()
+    ui.sheet = null
+    flushSync()
+    ui.sheet = { kind: 'link', item: 'i2' }
+    flushSync()
+    expect(button('Create').disabled).toBe(false)
+    link.resolve({ url: URL_MADE })
+    await link.promise
+    await new Promise((done) => setTimeout(done, 0))
+    flushSync()
+    expect(target.querySelector('[data-link-url]')).toBe(null)
+  })
   test('refuses a view limit out of range', () => {
     sheet()
     typed(views(), '101')

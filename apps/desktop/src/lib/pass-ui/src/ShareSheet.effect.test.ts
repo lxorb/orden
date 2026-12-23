@@ -120,6 +120,21 @@ describe('sharing a vault', () => {
     )
     await vi.waitFor(() => expect(fake.pass.members).toHaveBeenCalledTimes(2))
   })
+  test('members read late are not shown for the vault opened next', async () => {
+    const late = Promise.withResolvers<Member[]>()
+    fake.pass.vaults = [vaultAs('owner'), { ...vaultAs('owner'), id: 'v2' }]
+    fake.pass.members.mockImplementation((id: string) => (id === 'v1' ? late.promise : Promise.resolve([MEMBERS[0]])))
+    const ui = new PassUi(null)
+    ui.sheet = { kind: 'share', vault: 'v1' }
+    draw(ShareSheet, { ui })
+    ui.sheet = { kind: 'share', vault: 'v2' }
+    await vi.waitFor(() => member('ada@example.com'))
+    late.resolve(MEMBERS)
+    await late.promise
+    await new Promise((done) => setTimeout(done, 0))
+    flushSync()
+    expect(target.querySelectorAll('[data-member]')).toHaveLength(1)
+  })
   test('warns when somebody’s key is not the one this device knew', async () => {
     fake.pass.person.mockResolvedValue(personAt('eve@example.com', 'changed'))
     await shown()

@@ -19,34 +19,33 @@
   const { ui }: { ui: PassUi } = $props()
   const A_WEEK: LinkLife = LINK_LIVES[2]
   const asked = $derived(ui.sheet?.kind === 'link' ? ui.sheet : null)
-  const itemId = $derived(asked?.item ?? null)
-  const item = $derived(itemId === null ? null : (pass.items.find((one) => one.id === itemId) ?? null))
+  class Opening {
+    readonly item: string | null
+    expires = $state<LinkLife>(A_WEEK)
+    views = $state('')
+    url = $state<string | null>(null)
+    readonly doing = new Doing()
+    constructor(sheet: typeof asked) {
+      this.item = sheet?.item ?? null
+    }
+  }
+  const now = $derived(new Opening(asked))
+  const item = $derived(pass.items.find((one) => one.id === now.item) ?? null)
   const signedIn = $derived(account.user !== null)
   const lives = $derived(LINK_LIVES.map((one) => ({ value: String(one), label: lifeName(one) })))
-  let expires = $state<LinkLife>(A_WEEK)
-  let views = $state('')
-  let url = $state<string | null>(null)
-  const doing = new Doing()
-  const limit = $derived(views.trim() === '' ? null : Number(views.trim()))
+  const limit = $derived(now.views.trim() === '' ? null : Number(now.views.trim()))
   const fits = $derived(limit === null || (Number.isInteger(limit) && limit >= 1 && limit <= MOST_LINK_VIEWS))
-  $effect(() => {
-    if (itemId === null) return
-    expires = A_WEEK
-    views = ''
-    url = null
-    doing.wrong = ''
-  })
   const close = () => (ui.sheet = null)
   function made(event: SubmitEvent) {
     event.preventDefault()
     const shared = item
+    const here = now
     if (!shared || !fits) return
-    void doing.run(async () => {
-      url = (await createLink(shared, { expires, views: limit })).url
+    void here.doing.run(async () => {
+      here.url = (await createLink(shared, { expires: here.expires, views: limit })).url
     }, 'The link could not be made.')
   }
-  async function copied() {
-    if (url === null) return
+  async function copied(url: string) {
     await pass.copy(url)
     said.say('Link copied')
   }
@@ -58,7 +57,8 @@
       <p class="pass-quiet" data-signed-out>{account.unreached ? 'Offline' : 'Sign in to share'}</p>
     {:else if !item || !mayEditItem(item, pass.vaults)}
       <p class="pass-quiet">Only editors of the vault can make secure links.</p>
-    {:else if url !== null}
+    {:else if now.url !== null}
+      {@const url = now.url}
       <p class="pass-quiet">
         Anybody with this link can see {item.content.title || 'Untitled'}. It is shown only now.
       </p>
@@ -71,7 +71,7 @@
           data-link-url
           onfocus={(event) => event.currentTarget.select()}
         />
-        <button class="orden-button" type="button" onclick={() => void copied()}>
+        <button class="orden-button" type="button" onclick={() => void copied(url)}>
           <Glyph icon={Copy} />
           Copy
         </button>
@@ -87,9 +87,9 @@
           <div class="pick">
             <Select
               label="Expires after"
-              value={String(expires)}
+              value={String(now.expires)}
               options={lives}
-              onchange={(next: string) => (expires = Number(next))}
+              onchange={(next: string) => (now.expires = Number(next))}
             />
           </div>
         </div>
@@ -102,7 +102,7 @@
             autocomplete="off"
             placeholder="Unlimited"
             aria-label="Max views"
-            bind:value={views}
+            bind:value={now.views}
           />
         </label>
         {#if !fits}
@@ -110,10 +110,10 @@
             Choose 1 to {MOST_LINK_VIEWS} views, or leave it empty.
           </p>
         {/if}
-        {#if doing.wrong}<p class="wrong" role="alert">{doing.wrong}</p>{/if}
+        {#if now.doing.wrong}<p class="wrong" role="alert">{now.doing.wrong}</p>{/if}
         <div class="pass-buttons">
           <button class="orden-button is-quiet" type="button" onclick={close}>Cancel</button>
-          <button class="orden-button" type="submit" disabled={doing.busy || !fits}>Create</button>
+          <button class="orden-button" type="submit" disabled={now.doing.busy || !fits}>Create</button>
         </div>
       </form>
     {/if}

@@ -30,10 +30,11 @@
   const close = () => (ui.sheet = null)
   const when = (stamp: number) => localDate(stamp, { dateStyle: 'medium', timeStyle: 'short' })
   async function restored(rev: number) {
-    if (!asked) return
+    const sheet = asked
+    if (!sheet) return
     try {
-      await pass.restoreVersion(asked.item, rev)
-      close()
+      await pass.restoreVersion(sheet.item, rev)
+      ui.shut(sheet)
     } catch (error) {
       wrong = message(error, 'The item could not be restored.')
     }
