@@ -40,18 +40,13 @@ if (__ORDEN_APP__ === 'orden') {
   })
   providePort('terminal.lines', {
     typeIn: async (line, pick) => {
-      const [{ openTerminal, shells, ptyOf }, { workspace }] = await Promise.all([
-        import('./terminal/src/api'),
-        import('./workspace/src/api'),
-      ])
+      const { openTerminal, shells, ptyOf } = await terminal()
       const shell = pick(await shells.ask(), shells.chosen)
-      if (!shell) return false
-      await openTerminal(shell.id, { folder: null })
-      const tab = workspace.activeTabId
+      const tab = shell && (await openTerminal(shell.id, { folder: null }))
       if (!tab) return false
       const started = Date.now()
       while (Date.now() - started < STARTING) {
-        const pty = ptyOf(tab)
+        const pty = ptyOf(tab.id)
         const typed =
           pty !== undefined &&
           (await invoke('pty_write', { id: pty, data: line, binary: false }).then(
