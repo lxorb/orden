@@ -191,6 +191,31 @@ describe('three devices in one chat', () => {
     expect(await ana.cache.outbox()).toEqual([])
     expect([...account.messages().values()].map((one) => one.body)).toEqual(['mended'])
   })
+  test.each([
+    ['tried again while the chat is away', 1, true],
+    ['to a message older than the first page', 12, false],
+  ])('an edit %s changes its message once the chat is back (lxorb/orden-issues#2178)', async (_, posts, early) => {
+    const account = new Account()
+    const ana = await device(account, 'user:ana')
+    const written = Array.from({ length: posts }, (_one, at) => `m${String(at)}`)
+    for (const id of written) account.place('user:ana', { kind: 'post', id: `p${id}`, message: id, body: id })
+    await settle([ana])
+    ana.online = false
+    await ana.engine.queue(CHAT, { kind: 'edit', id: 'e1', target: 'm0', body: 'mended' })
+    ana.online = true
+    account.listed = false
+    await ana.engine.refresh()
+    if (early) {
+      await ana.engine.retry(CHAT, 'm0')
+      await vi.waitFor(() => expect(ana.engine.pending(CHAT).map((row) => row.refused)).toEqual(['role']))
+    }
+    account.listed = true
+    await ana.engine.refresh()
+    await ana.engine.retry(CHAT, 'm0')
+    await settle([ana])
+    expect(await ana.cache.outbox()).toEqual([])
+    expect([...account.messages().values()].map((one) => one.body)).toEqual(['mended', ...written.slice(1)])
+  })
   test('a row let go while its batch is on the way is not kept again by the answer (lxorb/orden-issues#2158)', async () => {
     const account = new Account()
     const ana = await device(account, 'user:ana')

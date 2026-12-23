@@ -47,6 +47,7 @@ export function random(seed: number): () => number {
 export class Account extends MemoryChat {
   row: Partial<ChatRow> = {}
   refusesRow = false
+  listed = true
   constructor() {
     let clock = 1_000_000
     super(() => (clock += 1000), { events: 7, messages: 5 })
@@ -58,10 +59,11 @@ export class Account extends MemoryChat {
     }
     const reach = <T>(answer: () => T): Promise<T | null> => Promise.resolve(online() ? answer() : null)
     return {
-      list: () => reach(() => ({ chats: [head()] })),
+      list: () => reach(() => ({ chats: this.listed ? [head()] : [] })),
       events: (_chat, after) => reach(() => this.eventsAfter(after, hides)),
       state: (_chat, before) => reach(() => this.stateBefore(before, hides)),
-      post: (_chat, events) => reach(() => ({ results: events.map((event) => this.place(who, event)) })),
+      post: (_chat, events) =>
+        reach(() => (this.listed ? { results: events.map((event) => this.place(who, event)) } : 'gone')),
       row: (_chat, change) =>
         reach(() => {
           if (!this.refusesRow) this.row = { ...this.row, ...change }

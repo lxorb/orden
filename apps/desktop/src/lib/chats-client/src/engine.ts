@@ -111,7 +111,7 @@ export class ChatEngine {
     for (const id of left) {
       const words = this.events(id).filter((row) => asPost(row.event))
       for (const row of words.filter((one) => !one.refused)) {
-        row.refused = 'gone'
+        row.refused = 'role'
         changes.push(markOf(row))
       }
       changes.push({ t: 'forget', chat: id })
@@ -444,8 +444,8 @@ export class ChatEngine {
         const stays = ({ event }: OutboxRow) => mayStay(event) && (event.kind !== 'delete' || seen.has(event.target))
         const changes: CacheChange[] = []
         const dropped: string[] = []
-        const gone = batch.map(({ id }): Result => ({ id, refused: 'gone' }))
-        const results = new Map((answer === 'gone' ? gone : answer.results).map((one) => [one.id, one]))
+        const shut = batch.map(({ id }): Result => ({ id, refused: 'role' }))
+        const results = new Map((answer === 'gone' ? shut : answer.results).map((one) => [one.id, one]))
         for (const row of batch.filter((one) => this.outbox.includes(one))) {
           const result = results.get(row.id)
           if (!result) {

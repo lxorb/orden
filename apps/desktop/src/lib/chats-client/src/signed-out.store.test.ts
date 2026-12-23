@@ -209,7 +209,7 @@ describe('a chat the account stops listing (lxorb/orden-issues#2158)', () => {
     world.listed = false
     await chats.reconnected()
     await chats.reconnected()
-    expect([...(world.files.get('ana')?.outbox.values() ?? [])].map((one) => one.refused)).toEqual(['gone'])
+    expect([...(world.files.get('ana')?.outbox.values() ?? [])].map((one) => one.refused)).toEqual(['role'])
     Object.assign(world, { listed: true, posting: true })
     await chats.reconnected()
     await chats.retry(CHAT, message)
