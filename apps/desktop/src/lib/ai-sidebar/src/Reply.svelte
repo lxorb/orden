@@ -7,19 +7,19 @@
   import { type EditorView, later, typedOver } from '@orden/editor'
   import { dollarMaths } from '@orden/markdown/streamed'
   import { shownPath } from '@orden/markdown/shown'
-  import { cubicOut } from 'svelte/easing'
   import AnswerText from './AnswerText.svelte'
   import { chat, citedIn, lasted, linkedAnswer, noticeWords, type Source } from './chat-parts'
   import { ai, type Turn } from '../../ai-providers/src/api'
   import { Copied, when } from '../../ui-controls/src/api'
-  import { region, dur, fly, slide, insideSpace, withinSpace } from '../../platform/src/api'
+  import { region, fly, slide, insideSpace, withinSpace } from '../../platform/src/api'
   import { DIVIDER, menu, type MenuEntry, viewport } from '../../ui-kit/src/api'
   import { howFor, tabAsk, workspace } from '../../workspace/src/api'
   import { views } from '../../panes/src/api'
   import { settingsWindow } from '@orden/contracts'
   import Explored from './Explored.svelte'
   import PartRow from './PartRow.svelte'
-  import { COPY, DONE, INSERT } from './paths'
+  import { eased, rise } from './motion'
+  import { COPY, DONE, INSERT, MORE } from './paths'
   import Spawned from './Spawned.svelte'
   import StepLine from './StepLine.svelte'
   import { type Block, blocksOf, foldOf } from './steps'
@@ -121,22 +121,24 @@
       class:wrong={block.notice.code === 'error'}
       class:model={block.notice.code === 'model'}
       class:said={block.notice.code === 'command'}
-      in:fly={{ y: 8, duration: dur(150), easing: cubicOut }}
+      in:fly={rise()}
     >
       {noticeWords(block.notice)}
       {#if block.notice.code === 'error' && last && !live}
-        <button class="link" onclick={() => chat.retry()}>Ask again</button>
+        <button class="orden-text link" onclick={() => chat.retry()}>Ask again</button>
         {#if reset?.waiting}
           Continues at {when(reset.until, 'medium')}
-          <button class="link" onclick={() => chat.waitForReset(false)}>Cancel</button>
+          <button class="orden-text link" onclick={() => chat.waitForReset(false)}>Cancel</button>
         {:else if reset}
-          <button class="link" onclick={() => chat.waitForReset(true)}> Continue when the limit resets </button>
+          <button class="orden-text link" onclick={() => chat.waitForReset(true)}>
+            Continue when the limit resets
+          </button>
         {/if}
         {#if reset}
           {#each others as one (one.id)}
-            <button class="link" onclick={() => chat.retryWith(one.id)}>Ask {one.name}</button>
+            <button class="orden-text link" onclick={() => chat.retryWith(one.id)}>Ask {one.name}</button>
           {:else}
-            <button class="link" onclick={() => settingsWindow().show('ai')}>Add a provider</button>
+            <button class="orden-text link" onclick={() => settingsWindow().show('ai')}>Add a provider</button>
           {/each}
         {/if}
       {/if}
@@ -145,11 +147,11 @@
       <Spawned threads={block.notice.threads} />
     {/if}
   {:else if block.kind === 'explored'}
-    <div in:fly={{ y: 8, duration: dur(150), easing: cubicOut }}>
+    <div in:fly={rise()}>
       <Explored rows={block.rows} {live} />
     </div>
   {:else}
-    <div in:fly={{ y: 8, duration: dur(150), easing: cubicOut }}>
+    <div in:fly={rise()}>
       <PartRow part={block.row} {live} />
     </div>
   {/if}
@@ -164,7 +166,7 @@
       <StepLine verb={worked} open={showWork} onpress={() => (working = !working)} />
     </div>
     {#if showWork}
-      <div class="work" transition:slide={{ duration: dur(150), easing: cubicOut }}>
+      <div class="work" transition:slide={eased()}>
         {#each fold.work as block (block.at)}
           {@render one(block)}
         {/each}
@@ -192,7 +194,7 @@
       {#if last && ai.providers.length && !chat.answeredElsewhere}
         <Tool label="Ask again" path="M10.6 6.5a4.1 4.1 0 1 1-1.2-2.9M10.6 2v2.6H8" menu onpress={againMenu} />
       {/if}
-      <Tool label="More" path="M3 6.5h.01M6.5 6.5h.01M10 6.5h.01" menu dots onpress={moreMenu} />
+      <Tool label="More" path={MORE} menu onpress={moreMenu} />
     </div>
   {/if}
 </div>
@@ -230,7 +232,6 @@
   .notice {
     margin: 0;
     color: var(--muted);
-    font-family: var(--font-ui);
     font-size: var(--text-sm);
     overflow-wrap: anywhere;
   }
@@ -266,12 +267,10 @@
     border-radius: 999px;
     background: var(--ink-wash);
     color: var(--muted-strong);
-    font-family: var(--font-ui);
     font-size: var(--text-xs);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    cursor: default;
     transition:
       border-color var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
@@ -294,17 +293,8 @@
     opacity: 1;
   }
   .link {
-    padding: 0;
     margin-inline-start: var(--space-1);
-    border: 0;
-    background: none;
     color: var(--accent);
-    font: inherit;
-    cursor: default;
-  }
-  @media (hover: hover) {
-    .link:hover {
-      text-decoration: underline;
-    }
+    text-underline-offset: auto;
   }
 </style>

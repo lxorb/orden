@@ -1,10 +1,12 @@
 <script lang="ts">
   import { ASK_MARK, SCRATCHPAD_MARK } from '../../ui-kit/src/api'
   import type { MentionKind } from './chat-parts'
+  import Mark from './Mark.svelte'
+  import { NOTE } from './paths'
 
   const { kind }: { kind: MentionKind } = $props()
   const PATHS: Record<MentionKind, string> = {
-    note: 'M7.5 1.8H3.6a1 1 0 0 0-1 1v7.4a1 1 0 0 0 1 1h5.8a1 1 0 0 0 1-1V4.7zM7.5 1.8v2.9h2.9',
+    note: NOTE,
     folder: 'M1.8 3.4a1 1 0 0 1 1-1h2.4l1.2 1.3h3.8a1 1 0 0 1 1 1v4.9a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1z',
     tag: 'M5 2.2L4 10.8M9 2.2l-1 8.6M2.3 4.8h8.6M2 8.2h8.6',
     tab: 'M6.5 11.2a4.7 4.7 0 1 0 0-9.4 4.7 4.7 0 0 0 0 9.4zM1.8 6.5h9.4M6.5 1.8c-2.4 2.6-2.4 6.8 0 9.4M6.5 1.8c2.4 2.6 2.4 6.8 0 9.4',
@@ -18,17 +20,4 @@
   }
 </script>
 
-<svg class="mark" viewBox="0 0 13 13" aria-hidden="true"><path d={PATHS[kind]} /></svg>
-
-<style>
-  .mark {
-    flex: none;
-    width: 12px;
-    height: 12px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.3;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-</style>
+<Mark path={PATHS[kind]} size="12px" weight={1.3} />
