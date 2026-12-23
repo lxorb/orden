@@ -6,6 +6,7 @@ import {
   type ChangeSpec,
   EditorState,
   EditorSelection,
+  type Extension,
   type Line,
   MapMode,
   type SelectionRange,
@@ -14,6 +15,7 @@ import {
   type Transaction,
   type TransactionSpec,
 } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
 import { type Callout, calloutHead } from '@orden/markdown/callouts'
 import { blockIdOf } from '@orden/markdown/links'
 import {
@@ -28,7 +30,7 @@ import {
   quoteOf,
   quotesIn,
 } from '@orden/markdown/lead'
-import { fenceMark } from '@orden/markdown/fences'
+import { closesFence, fenceMark } from '@orden/markdown/fences'
 import { taskAt } from '@orden/markdown/tasks'
 import { isWritten, writtenLine } from './block/span'
 import {
@@ -52,6 +54,7 @@ import { fenceCode, fenceLead, opensFence } from './fence'
 import { marksAcross } from './line-door'
 import { headingLevel } from './headings'
 import { enclosing, enclosingNamed, linkAddress, loneCaret } from './nodes'
+import { COMPOSITION_SETTLES } from './shared'
 
 const SPACE = /^\s?$/u
 const PUNCTUATION = /^[\p{P}\p{S}]$/u
@@ -665,24 +668,38 @@ export const closeFence: StateCommand = ({ state, dispatch }) => {
   )
   return true
 }
-const CLOSER = /^[ \t]*(`{3,}|~{3,})$/
-export function ontoCloser(state: EditorState, from: number, to: number, typed: string): TransactionSpec | null {
-  const { doc, selection } = state
-  const line = doc.lineAt(from)
-  if (!/^[`~]+$/.test(typed) || selection.ranges.length > 1 || to !== line.to || line.number === doc.lines) return null
-  const words = state.sliceDoc(line.from, from) + typed
-  const mark = CLOSER.exec(words.slice(holdersEnd(words)))?.[1]
-  const code = mark && enclosingNamed(syntaxTree(state).resolveInner(line.from, -1), 'FencedCode')
-  const [opens, closes] = code ? code.getChildren('CodeMark') : []
-  if (!opens || !closes || doc.lineAt(closes.from).number !== line.number + 1) return null
-  if (opens.from >= line.from || !mark?.startsWith(state.sliceDoc(opens.from, opens.to))) return null
-  return {
-    changes: { from: line.from - 1, to: line.to },
-    selection: { anchor: closes.to - (line.to - line.from + 1) },
-    scrollIntoView: true,
-    userEvent: 'input.type',
-  }
+function ontoCloser(state: EditorState): TransactionSpec | null {
+  const head = loneCaret(state)?.head
+  if (head === undefined) return null
+  const line = state.doc.lineAt(head)
+  const code = enclosingNamed(treeTo(state, head).resolveInner(head, -1), 'FencedCode')
+  const [opens, closes] = code?.getChildren('CodeMark') ?? []
+  if (!opens || closes?.to !== head || head !== line.to || line.number === state.doc.lines) return null
+  const mark = state.sliceDoc(opens.from, opens.to)
+  const below = state.doc.line(line.number + 1)
+  const { under } = placeOf(state, state.doc.lineAt(opens.from))
+  const closed = below.text.startsWith(under) && closesFence(below.text.slice(under.length), mark)
+  if (!closed || state.sliceDoc(closes.from, head) !== mark) return null
+  const gone = line.to - line.from + 1
+  return { changes: { from: line.from - 1, to: line.to }, selection: { anchor: below.to - gone } }
 }
+export const oneCloser: Extension = [
+  EditorState.transactionFilter.of((made) => {
+    if (!made.isUserEvent('input.type') || made.isUserEvent('input.type.compose')) return made
+    const { head } = made.newSelection.main
+    const onto = /[`~]/.test(made.newDoc.sliceString(head - 1, head)) ? ontoCloser(made.state) : null
+    return onto ? [made, { ...onto, sequential: true }] : made
+  }),
+  EditorView.domEventObservers({
+    compositionend({ data }, view) {
+      if (!/[`~]$/.test(data)) return
+      setTimeout(() => {
+        const onto = view.compositionStarted ? null : ontoCloser(view.state)
+        if (onto) view.dispatch({ ...onto, userEvent: 'input.type' })
+      }, COMPOSITION_SETTLES)
+    },
+  }),
+]
 const HOLDERS = new Set(['Blockquote', 'ListItem'])
 function heldCode(state: EditorState, pos: number): SyntaxNode | null {
   const code = enclosingNamed(syntaxTree(state).resolveInner(pos, -1), 'FencedCode')
