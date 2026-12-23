@@ -87,11 +87,19 @@ function said(body: unknown, status: number): string {
   const words = [error, message].find((one) => typeof one === 'string' && one !== '') as string | undefined
   return words ?? `the alias service refused (${String(status)})`
 }
-export async function answerOf(fetcher: AliasFetcher, url: string, init: RequestInit): Promise<unknown> {
+async function answerOf(fetcher: AliasFetcher, url: string, init: RequestInit): Promise<unknown> {
   const response = await fetcher(url, init)
   const body = jsonIn(await response.text())
   if (!response.ok) throw new AliasRefused(response.status, said(body, response.status))
   return body
+}
+export function askedAt(base: string, own: Record<string, string>, fetcher: AliasFetcher) {
+  return (path: string, method = 'GET', body?: unknown): Promise<unknown> => {
+    const json = { Accept: 'application/json', ...own }
+    if (body === undefined) return answerOf(fetcher, `${base}${path}`, { method, headers: json })
+    const headers = { 'Content-Type': 'application/json', ...json }
+    return answerOf(fetcher, `${base}${path}`, { method, headers, body: JSON.stringify(body) })
+  }
 }
 export function withQuery(url: string, query: Record<string, string | undefined>): string {
   const pairs = Object.entries(query).filter((one): one is [string, string] => one[1] !== undefined && one[1] !== '')

@@ -1,14 +1,6 @@
 import type { Fields } from '@orden/pass/shape'
-import type {
-  AliasAsk,
-  AliasClient,
-  AliasFetcher,
-  AliasMade,
-  AliasMailbox,
-  AliasOptions,
-  AliasStats,
-} from './alias-http'
-import { answerOf, fieldsOf, idOf, listOf, textOf, unreadable, withQuery } from './alias-http'
+import type { AliasClient, AliasFetcher, AliasMade, AliasMailbox, AliasStats } from './alias-http'
+import { askedAt, fieldsOf, idOf, listOf, textOf, unreadable, withQuery } from './alias-http'
 
 const BASE = 'https://app.simplelogin.io'
 const DAY = 24 * 60 * 60 * 1000
@@ -37,16 +29,7 @@ function suffixOf(value: unknown): { value: string; label: string; premium: bool
   return { value: signed, label: one.suffix, premium: one.is_premium === true }
 }
 export function simpleLogin(key: string, fetcher: AliasFetcher): AliasClient {
-  const asked = (path: string, method = 'GET', body?: unknown) =>
-    answerOf(fetcher, `${BASE}${path}`, {
-      method,
-      headers: {
-        Authentication: key,
-        Accept: 'application/json',
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    })
+  const asked = askedAt(BASE, { Authentication: key }, fetcher)
   const mailboxes = async (): Promise<AliasMailbox[]> =>
     listOf(fieldsOf(await asked('/api/v2/mailboxes')).mailboxes).map(mailboxOf)
   const toggled = async (remoteId: string): Promise<boolean> => {
@@ -56,7 +39,7 @@ export function simpleLogin(key: string, fetcher: AliasFetcher): AliasClient {
   }
   return {
     mailboxes,
-    async options(hostname?: string): Promise<AliasOptions> {
+    async options(hostname) {
       const [answer, boxes] = await Promise.all([asked(withQuery('/api/v5/alias/options', { hostname })), mailboxes()])
       const options = fieldsOf(answer)
       return {
@@ -66,7 +49,7 @@ export function simpleLogin(key: string, fetcher: AliasFetcher): AliasClient {
         canCreate: options.can_create === true,
       }
     },
-    async create(ask: AliasAsk, hostname?: string): Promise<AliasMade> {
+    async create(ask, hostname) {
       const body: Fields = {
         alias_prefix: ask.prefix,
         signed_suffix: ask.suffix,
@@ -76,17 +59,17 @@ export function simpleLogin(key: string, fetcher: AliasFetcher): AliasClient {
       }
       return madeOf(await asked(withQuery('/api/v3/alias/custom/new', { hostname }), 'POST', body))
     },
-    async random(note: string, hostname?: string): Promise<AliasMade> {
+    async random(note, hostname) {
       return madeOf(await asked(withQuery('/api/alias/random/new', { hostname }), 'POST', { note }))
     },
-    async setEnabled(remoteId: string, on: boolean): Promise<boolean> {
+    async setEnabled(remoteId, on) {
       const first = await toggled(remoteId)
       return first === on ? first : await toggled(remoteId)
     },
-    async remove(remoteId: string): Promise<void> {
+    async remove(remoteId) {
       await asked(`/api/aliases/${encodeURIComponent(remoteId)}`, 'DELETE')
     },
-    async stats(remoteId: string, now = Date.now(), days = 14): Promise<AliasStats> {
+    async stats(remoteId, now = Date.now(), days = 14) {
       const since = (now - days * DAY) / 1000
       const stats: AliasStats = { forwarded: 0, replied: 0, blocked: 0, days }
       for (let page = 0; page < MOST_PAGES; page++) {

@@ -1,4 +1,4 @@
-import type { Content, Folder, Item, ItemKind, Vault } from '@orden/pass/types'
+import type { Content, Folder, Item, Vault } from '@orden/pass/types'
 import { hostOf } from '@orden/pass/urls'
 
 export type Scope =
@@ -16,19 +16,8 @@ export interface Listed {
   rows: Item[]
   counts: Record<TypeFilter, number>
 }
-function filterOf(kind: ItemKind): Exclude<TypeFilter, 'all'> {
-  switch (kind) {
-    case 'login':
-    case 'alias':
-    case 'card':
-    case 'note':
-    case 'identity':
-      return kind
-    case 'custom':
-    case 'ssh':
-    case 'wifi':
-      return 'other'
-  }
+function filterOf({ content }: Item): TypeFilter {
+  return TYPE_FILTERS.find((one) => one === content.kind) ?? 'other'
 }
 export function subtreeOf(folders: readonly Folder[], root: string): Set<string> {
   const inside = new Set([root])
@@ -108,18 +97,12 @@ function matchesQuery(query: string): (item: Item) => boolean {
   }
 }
 const recency = (item: Item) => Math.max(item.modified, item.used ?? 0)
-function compare(sort: Sort): (a: Item, b: Item) => number {
-  switch (sort) {
-    case 'recent':
-      return (a, b) => recency(b) - recency(a)
-    case 'title':
-      return (a, b) =>
-        a.content.title.localeCompare(b.content.title, undefined, { sensitivity: 'base' }) || b.created - a.created
-    case 'newest':
-      return (a, b) => b.created - a.created
-    case 'oldest':
-      return (a, b) => a.created - b.created
-  }
+const ORDERS: Record<Sort, (a: Item, b: Item) => number> = {
+  recent: (a, b) => recency(b) - recency(a),
+  title: (a, b) =>
+    a.content.title.localeCompare(b.content.title, undefined, { sensitivity: 'base' }) || b.created - a.created,
+  newest: (a, b) => b.created - a.created,
+  oldest: (a, b) => a.created - b.created,
 }
 export function listed(
   items: readonly Item[],
@@ -130,19 +113,9 @@ export function listed(
   query: string,
 ): Listed {
   const within = items.filter(inScope(scope, vaults)).filter(matchesQuery(query))
-  const counts: Record<TypeFilter, number> = {
-    all: within.length,
-    login: 0,
-    alias: 0,
-    card: 0,
-    note: 0,
-    identity: 0,
-    other: 0,
-  }
-  for (const item of within) counts[filterOf(item.content.kind)]++
-  const rows = (filter === 'all' ? within : within.filter((item) => filterOf(item.content.kind) === filter)).sort(
-    compare(sort),
-  )
+  const of = (one: TypeFilter) => (one === 'all' ? within : within.filter((item) => filterOf(item) === one))
+  const counts = Object.fromEntries(TYPE_FILTERS.map((one) => [one, of(one).length])) as Listed['counts']
+  const rows = of(filter).sort(ORDERS[sort])
   const pinned = scope.kind === 'trash' ? [] : rows.filter((item) => item.pinned)
   return { pinned, rows, counts }
 }
@@ -158,11 +131,10 @@ export function subtitleOf(item: Item): string {
       return four ? `•••• ${four}` : content.holder
     }
     case 'note':
+    case 'custom':
       return firstLine(content.note)
     case 'identity':
       return [content.values.fullName, content.values.email].find(Boolean) ?? ''
-    case 'custom':
-      return firstLine(content.note)
     case 'ssh':
       return content.publicKey.trim().split(/\s+/)[0] ?? ''
     case 'wifi':
