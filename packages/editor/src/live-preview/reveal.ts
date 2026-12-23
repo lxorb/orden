@@ -1,5 +1,6 @@
 import { type EditorState, Facet, StateField } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
+import { RUN_MARKS } from '../nodes'
 
 export const noReveal = Facet.define<boolean, boolean>({
   combine: (values) => values.some(Boolean),
@@ -7,16 +8,7 @@ export const noReveal = Facet.define<boolean, boolean>({
 export const quietMarks = Facet.define<boolean, boolean>({
   combine: (values) => values.some(Boolean),
 })
-const QUIET = new Set([
-  'EmphasisMark',
-  'StrikethroughMark',
-  'SubscriptMark',
-  'SuperscriptMark',
-  'HighlightMark',
-  'CodeMark',
-  'HeaderMark',
-  'QuoteMark',
-])
+const QUIET = new Set([...RUN_MARKS, 'CodeMark', 'HeaderMark', 'QuoteMark'])
 function quiet(state: EditorState, node: SyntaxNode): boolean {
   if (!QUIET.has(node.name) || !state.facet(quietMarks)) return false
   return node.name !== 'CodeMark' || node.parent?.name === 'InlineCode'

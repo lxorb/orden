@@ -3,6 +3,9 @@ import type { EditorState } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 
 export const LISTS: ReadonlySet<string> = new Set(['BulletList', 'OrderedList'])
+const MARKED = ['Emphasis', 'Strikethrough', 'Subscript', 'Superscript', 'Highlight']
+export const RUNS: ReadonlySet<string> = new Set([...MARKED, 'StrongEmphasis'])
+export const RUN_MARKS: ReadonlySet<string> = new Set(MARKED.map((name) => `${name}Mark`))
 export function* enclosing(node: SyntaxNode): Generator<SyntaxNode> {
   for (let found: SyntaxNode | null = node; found; found = found.parent) yield found
 }
@@ -19,6 +22,7 @@ export function enclosingNamed(node: SyntaxNode, wanted: ReadonlySet<string> | s
   }
   return null
 }
+export const labelKey = (label: string) => label.trim().replace(/\s+/g, ' ').toLowerCase().toUpperCase()
 export function linkAddress(node: SyntaxNode): SyntaxNode | null {
   const opening = node.getChildren('LinkMark')[2]
   if (!opening) return null

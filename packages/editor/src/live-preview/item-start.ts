@@ -16,7 +16,7 @@ import { deleteMarkupBackward } from '@codemirror/lang-markdown'
 import type { SyntaxNode } from '@lezer/common'
 import { Direction, EditorView } from '@codemirror/view'
 import { isExternal } from '../external'
-import { nodesAt } from '../nodes'
+import { nodesAt, RUN_MARKS, RUNS } from '../nodes'
 import { type BindingSpec, boundKeymap } from '../shortcuts'
 import { readHighlight } from '@orden/markdown/highlights'
 import { leadOf, quoteEnd, quoteOf } from '@orden/markdown/lead'
@@ -137,10 +137,9 @@ const snapped = EditorState.transactionFilter.of((transaction) => {
     },
   ]
 })
-const INLINE_MARKS = new Set(['EmphasisMark', 'StrikethroughMark', 'SubscriptMark', 'SuperscriptMark', 'HighlightMark'])
 function hiddenMarkAt(state: EditorState, pos: number, side: -1 | 1): Run | null {
   const node = syntaxTree(state).resolveInner(pos, side)
-  const inline = INLINE_MARKS.has(node.name) || (node.name === 'CodeMark' && node.parent?.name === 'InlineCode')
+  const inline = RUN_MARKS.has(node.name) || (node.name === 'CodeMark' && node.parent?.name === 'InlineCode')
   if (!inline || (side < 0 ? node.to : node.from) !== pos) return null
   return { from: node.from, to: node.to }
 }
@@ -189,12 +188,7 @@ function deleteBesideMarks(side: -1 | 1) {
   }
 }
 const INLINE_RUNS = new Set([
-  'Emphasis',
-  'StrongEmphasis',
-  'Strikethrough',
-  'Highlight',
-  'Subscript',
-  'Superscript',
+  ...RUNS,
   'InlineCode',
   'InlineMath',
   'Link',
@@ -230,7 +224,6 @@ function atHiddenEdge(view: EditorView, pos: number, side: -1 | 1): boolean {
 interface MarkedRun extends Run {
   inner: Run | null
 }
-const WORDY_RUNS = new Set(['Emphasis', 'StrongEmphasis', 'Strikethrough', 'Highlight', 'Subscript', 'Superscript'])
 function innerOf(node: SyntaxNode): Run | null {
   const open = node.firstChild
   const close = node.lastChild
@@ -245,7 +238,7 @@ function runAt(state: EditorState, pos: number, side: -1 | 1): MarkedRun | null 
       run = {
         from: node.from,
         to: node.to,
-        inner: WORDY_RUNS.has(node.name) ? innerOf(node) : null,
+        inner: RUNS.has(node.name) ? innerOf(node) : null,
       }
     } else if (node.name === 'HTMLTag') {
       run = tagPair(state, node, side) ?? run
@@ -298,7 +291,7 @@ function wordIn(state: EditorState, run: MarkedRun, side: -1 | 1): ChangeSpec[] 
   const broken = state.sliceDoc(unit, gap).includes('\n')
   return [...(broken ? [{ from: run.from, insert: '\n' }] : []), { from: start, to: gap }]
 }
-const HELD_RUNS = new Set([...WORDY_RUNS, 'InlineCode'])
+const HELD_RUNS = new Set([...RUNS, 'InlineCode'])
 function runHolding(state: EditorState, pos: number): MarkedRun | null {
   for (const node of nodesAt(state, pos)) {
     if (!HELD_RUNS.has(node.name)) continue

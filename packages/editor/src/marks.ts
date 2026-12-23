@@ -13,6 +13,7 @@ import { blockIdOf, ownLine } from '@orden/markdown/links'
 import { verbatimLines } from './block/verbatim'
 import { inVerbatimBlock } from './code'
 import { inside, openingEnd } from './commands'
+import { RUN_MARKS, RUNS } from './nodes'
 
 function blocksApart(text: string): boolean {
   const lines = text.split('\n').map((line) => {
@@ -176,8 +177,6 @@ export function highlightAcross(colour: HighlightColour): StateCommand {
     return true
   }
 }
-const MARKS = new Set(['EmphasisMark', 'StrikethroughMark', 'HighlightMark'])
-const RUNS = new Set(['Emphasis', 'StrongEmphasis', 'Strikethrough', 'Highlight'])
 function colourAfter(state: EditorState, mark: SyntaxNode): number {
   const highlight = mark.parent
   if (mark.name !== 'HighlightMark' || highlight?.name !== 'Highlight') return 0
@@ -210,7 +209,7 @@ function runsOver(state: EditorState, from: number, to: number): Run[] {
       }
       const open = node.node.firstChild
       const close = node.node.lastChild
-      if (RUNS.has(node.name) && open && close && open !== close && MARKS.has(open.name)) {
+      if (RUNS.has(node.name) && open && close && open !== close && RUN_MARKS.has(open.name)) {
         runs.push({
           open: { from: open.from, to: open.to + colourAfter(state, open) },
           close: { from: close.from, to: close.to },

@@ -187,7 +187,7 @@ describe('a mark started at a caret', () => {
 })
 describe('clear formatting', () => {
   turns(clearFormatting, [
-    ['«**a** *b* ~~c~~ `e`»', 'a b c e'],
+    ['«**a** *b* ~~c~~ `e` H~2~O x^2^»', 'a b c e H2O x2'],
     ['**keep** «**drop**»', '**keep** drop'],
     ['«see my_file_name.txt and __b__ _i_»', 'see my_file_name.txt and b i'],
     ['«`**b**` **c**»', '**b** c'],

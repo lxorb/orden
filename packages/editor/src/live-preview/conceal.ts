@@ -1,15 +1,11 @@
 import { Decoration } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import { linkAddress } from '../nodes'
+import { linkAddress, RUN_MARKS } from '../nodes'
 
 export const hide = Decoration.replace({})
 export const meta = Decoration.mark({ class: 'md-meta' })
 const INLINE_MARKS = new Set([
-  'EmphasisMark',
-  'StrikethroughMark',
-  'SubscriptMark',
-  'SuperscriptMark',
-  'HighlightMark',
+  ...RUN_MARKS,
   'MathMark',
   'FootnoteMark',
   'DefinitionMark',
