@@ -500,7 +500,7 @@ class Chat implements Panel {
   }
   sendIn(thread: Thread, text: string, chips: Mention[], around: Around): Promise<Ended> {
     return new Promise((settle) => {
-      this.enqueue(thread, { id: crypto.randomUUID(), text, chips, around, settle })
+      this.enqueue(thread, { id: crypto.randomUUID(), text, chips, around, at: 'next', settle })
     })
   }
   watched = $state.raw<Readonly<Record<string, readonly Turn[]>>>({})
