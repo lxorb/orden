@@ -8,7 +8,7 @@
   import Regex from 'lucide/dist/esm/icons/regex.mjs'
   import WholeWord from 'lucide/dist/esm/icons/whole-word.mjs'
   import { dur, fly } from '../../platform/src/api'
-  import { SEARCH_MARK, arrive, Cross } from '../../ui-kit/src/api'
+  import { SEARCH_MARK, arrive, Cross, type IconNode } from '../../ui-kit/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
 
   type FindFlags = Pick<FindSpec, 'caseSensitive' | 'regexp' | 'wholeWord'>
@@ -75,19 +75,35 @@
     if (!flags || !onflags) return
     onflags({ ...flags, [which]: !flags[which] })
   }
-  function onKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
-      event.preventDefault()
+  function keyed(event: KeyboardEvent, enter: () => void) {
+    if (event.key !== 'Escape' && event.key !== 'Enter') return
+    event.preventDefault()
+    if (event.key === 'Enter') enter()
+    else {
       event.stopPropagation()
       onclose()
-      return
     }
-    if (event.key !== 'Enter') return
-    event.preventDefault()
-    if (event.altKey && onselectall) onselectall()
-    else onstep(event.shiftKey ? -1 : 1)
+  }
+  function onKeydown(event: KeyboardEvent) {
+    keyed(event, () => {
+      if (event.altKey && onselectall) onselectall()
+      else onstep(event.shiftKey ? -1 : 1)
+    })
   }
 </script>
+
+{#snippet drawn(icon: IconNode, name = '')}
+  <svg class={name} viewBox="0 0 24 24" aria-hidden="true">
+    {#each icon as [tag, attrs], index (index)}
+      <svelte:element this={tag} {...attrs} />
+    {/each}
+  </svg>
+{/snippet}
+{#snippet flag(name: string, icon: IconNode, on: boolean, press: () => void)}
+  <button class="flag" class:on title={name} aria-label={name} aria-pressed={on} onclick={press}>
+    {@render drawn(icon)}
+  </button>
+{/snippet}
 
 <div class="findbar" class:floating transition:arrive>
   <div class="line">
@@ -112,64 +128,12 @@
 
       <span class="inside">
         {#if flags}
-          <button
-            class="flag"
-            class:on={flags.caseSensitive}
-            title="Match case"
-            aria-label="Match case"
-            aria-pressed={flags.caseSensitive}
-            onclick={() => flip('caseSensitive')}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              {#each CaseSensitive as [tag, attrs], index (index)}
-                <svelte:element this={tag} {...attrs} />
-              {/each}
-            </svg>
-          </button>
-          <button
-            class="flag"
-            class:on={flags.wholeWord}
-            title="Whole word"
-            aria-label="Whole word"
-            aria-pressed={flags.wholeWord}
-            onclick={() => flip('wholeWord')}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              {#each WholeWord as [tag, attrs], index (index)}
-                <svelte:element this={tag} {...attrs} />
-              {/each}
-            </svg>
-          </button>
-          <button
-            class="flag"
-            class:on={flags.regexp}
-            title="Regular expression"
-            aria-label="Regular expression"
-            aria-pressed={flags.regexp}
-            onclick={() => flip('regexp')}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              {#each Regex as [tag, attrs], index (index)}
-                <svelte:element this={tag} {...attrs} />
-              {/each}
-            </svg>
-          </button>
+          {@render flag('Match case', CaseSensitive, flags.caseSensitive, () => flip('caseSensitive'))}
+          {@render flag('Whole word', WholeWord, flags.wholeWord, () => flip('wholeWord'))}
+          {@render flag('Regular expression', Regex, flags.regexp, () => flip('regexp'))}
         {/if}
         {#if onmarking}
-          <button
-            class="flag"
-            class:on={marking}
-            title="Highlight all"
-            aria-label="Highlight all"
-            aria-pressed={marking}
-            onclick={() => onmarking(!marking)}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              {#each Highlighter as [tag, attrs], index (index)}
-                <svelte:element this={tag} {...attrs} />
-              {/each}
-            </svg>
-          </button>
+          {@render flag('Highlight all', Highlighter, marking, () => onmarking(!marking))}
         {/if}
       </span>
     </div>
@@ -207,11 +171,7 @@
           aria-expanded={replacing}
           onclick={() => onreplacing?.(!replacing)}
         >
-          <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">
-            {#each ChevronDown as [tag, attrs], index (index)}
-              <svelte:element this={tag} {...attrs} />
-            {/each}
-          </svg>
+          {@render drawn(ChevronDown, 'chevron')}
         </button>
       {/if}
 
@@ -240,17 +200,7 @@
           autocapitalize="off"
           autocorrect="off"
           oninput={(event: Event & { currentTarget: HTMLInputElement }) => onreplacement?.(event.currentTarget.value)}
-          onkeydown={(event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              event.stopPropagation()
-              onclose()
-            } else if (event.key === 'Enter') {
-              event.preventDefault()
-              if (event.shiftKey) onreplaceall?.()
-              else onreplace?.()
-            }
-          }}
+          onkeydown={(event: KeyboardEvent) => keyed(event, () => (event.shiftKey ? onreplaceall?.() : onreplace?.()))}
         />
       </div>
 
@@ -283,9 +233,6 @@
     flex-wrap: wrap;
     gap: var(--space-1);
   }
-  .box {
-    flex: 1 1 14rem;
-  }
   .acts {
     flex: none;
     margin-inline-start: auto;
@@ -294,6 +241,7 @@
     gap: var(--space-1);
   }
   .box {
+    flex: 1 1 14rem;
     position: relative;
     min-width: 0;
   }

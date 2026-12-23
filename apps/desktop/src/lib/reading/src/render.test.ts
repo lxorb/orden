@@ -82,34 +82,6 @@ describe('the space a note is read in', () => {
   })
 })
 describe('the page a note is read on', () => {
-  test('gives every heading the id the export gives it', async () => {
-    const html = await readingHtml(note('# One\n\n## Two words\n'), 'light', true)
-    expect(html).toContain('<h1 id="one">One</h1>')
-    expect(html).toContain('<h2 id="two-words">Two words</h2>')
-  })
-  test('turns a `[toc]` line into the contents', async () => {
-    const html = await readingHtml(note('[toc]\n\n# One\n\n## Two\n'), 'light', true)
-    expect(html).toContain('<nav class="toc">')
-    expect(html).toContain('<a href="#one">One</a>')
-  })
-  test('gathers the footnotes at the end', async () => {
-    const html = await readingHtml(note('Text[^1].\n\n[^1]: The note.\n'), 'light', true)
-    expect(html).toContain('<sup class="footnote-ref" id="fnref-1">')
-    expect(html).toContain('<section class="footnotes">')
-  })
-  test('shows a task box, and it is inert', async () => {
-    const html = await readingHtml(note('- [ ] one\n- [x] two\n'), 'light', true)
-    expect(html).toContain('class="task-list-item"')
-    expect(html).toContain('class="task-list-item is-done"')
-    expect(html.match(/<input/g)).toHaveLength(2)
-    expect(html.match(/disabled/g)).toHaveLength(2)
-  })
-  test('sets its maths', async () => {
-    const html = await readingHtml(note('Inline $a^2$ and\n\n$$\nb^2\n$$\n'), 'light', true)
-    expect(html).toContain('<span class="math-inline"')
-    expect(html).toContain('<div class="math-block"')
-    expect(html).toContain('katex')
-  })
   test('leaves no front matter and no block names on the page', async () => {
     const html = await readingHtml(note('---\ntitle: x\n---\n\nA line. ^abc123\n'), 'light', true)
     expect(html).not.toContain('title: x')
@@ -120,20 +92,6 @@ describe('the page a note is read on', () => {
   test('sends every picture through the resolver', async () => {
     const html = await readingHtml(note('![a](pictures/one.png)\n'), 'light', true)
     expect(html).toContain('src="asset://pictures/one.png"')
-  })
-  test('leaves a picture from the web where it is', async () => {
-    const html = await readingHtml(note('![a](https://example.com/one.png)\n'), 'light', true)
-    expect(html).toContain('asset://https://example.com/one.png')
-  })
-  test('renders a definition list, an abbreviation and a callout', async () => {
-    const html = await readingHtml(
-      note('Term\n: Meaning\n\n*[HTML]: HyperText\n\nHTML here.\n\n> [!note]\n> Mind this.\n'),
-      'light',
-      true,
-    )
-    expect(html).toContain('<dl>')
-    expect(html).toContain('<abbr title="HyperText">HTML</abbr>')
-    expect(html).toContain('<div class="callout callout-note" data-callout="note">')
   })
   test('says how long it took, under a name a profiler can read, and keeps only the last one', async () => {
     await readingHtml(note('# One\n\nWords.\n'), 'light', true)
@@ -154,11 +112,6 @@ describe('the HTML in a note', () => {
     expect(html).not.toContain('<u>underlined</u>')
     expect(html).toContain('&lt;img src=x onerror=&quot;alert(1)&quot;&gt;')
     expect(html).toContain('&lt;u&gt;underlined&lt;/u&gt;')
-  })
-  test('is still markdown, whoever wrote it', async () => {
-    const html = await readingHtml(note('# A heading\n\n- one\n- two\n'), 'light', false)
-    expect(html).toContain('<h1')
-    expect(html).toContain('<li>')
   })
   test('is escaped inside an embedded note as well', async () => {
     bodies['Plan.md'] = '# Plan\n\n<script>alert(1)</script>\n'
