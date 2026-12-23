@@ -1,5 +1,5 @@
-import { unawaited } from '@orden/contracts'
-import type { PDFPageProxy } from 'pdfjs-dist'
+import { type Reach, unawaited } from '@orden/contracts'
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import { lentRewritten, type OpenPdf, openBytes, openDocument } from './document'
 import { matrixOf, type Transform } from './highlights'
 import { layLines } from './lines'
@@ -9,7 +9,6 @@ import { inEveryWindow } from './sheets.svelte'
 import { PDF_TO_CSS, sheetOf } from './pages'
 import { runsOfItems, textOfRuns } from './find'
 import type { AwayDraw } from './paper-away'
-import type { Reach } from '@orden/contracts'
 import {
   fileBytes,
   fileThere,
@@ -21,6 +20,7 @@ import {
   samePath,
   idle,
   mark,
+  whenQuiet,
 } from '../../platform/src/api'
 import { repaints } from '../../repaints/src/api'
 import { isPagesTarget, isPdfTarget } from '@orden/markdown/links'
@@ -38,6 +38,7 @@ const CLOSE_PIXELS = 64 * 1024 * 1024
 const KEPT = 24
 const SIDE = 16384
 const KEPT_PIXELS = 64 * 1024 * 1024
+const UNHELD_FOR = 10_000
 export function paperPlaces(file: string, note: string | null, root: string | null): string[] {
   const named = placesOf(file, note, root).map(foldedPath)
   if (!named.length || !note || !isPagesTarget(note)) return named
@@ -49,29 +50,35 @@ export interface Paper {
   width: number
   height: number
 }
-interface Held {
-  open: Promise<OpenPdf>
-  place: Promise<string | null>
-  bytes: () => Promise<Uint8Array | null>
-  away?: Promise<number | null> | undefined
-  local: boolean
-  drawn: Map<string, Promise<Paper | null>>
-  recent: string[]
-  pixels: Map<string, number>
-  gone: boolean
-  texts?: Promise<string[]> | undefined
+interface Opened {
+  pdf: OpenPdf
+  path: string | null
+  bytes: () => Promise<Uint8Array>
 }
-interface Job {
+interface Held {
+  key: string
+  open: Promise<Opened>
+  away?: Promise<number | null>
+  drawn: Map<string, Drawing>
+  texts?: Promise<string[]>
+  reads: number
+  unheld: ReturnType<typeof whenQuiet>
+}
+interface Drawing {
   one: Held
+  key: string
   number: number
   density: number
-  wanted: number
-  forever: boolean
   aside: boolean
+  wanted: number
+  pixels: number
+  stop: AbortController
+  paper: Promise<Paper | null>
   settle: (paper: Paper | null) => void
 }
 const held = new Map<string, Held>()
-const queue: Job[] = []
+const holders = new Map<string, Set<symbol>>()
+const queue: Drawing[] = []
 let pumping = false
 export interface PaperAt {
   file: string
@@ -99,184 +106,57 @@ export function drawScale(width: number, height: number, density: number): numbe
   return sharpness(width, height, area > MOST_PIXELS ? density * Math.sqrt(MOST_PIXELS / area) : density)
 }
 export const densityFor = (onScreen: number): number => DENSITIES.find((one) => onScreen <= one) ?? SHARP
-export function paperOf(
-  at: PaperAt,
-  number: number,
-  signal?: AbortSignal,
-  aside = false,
-  density = SCALE,
-): Promise<Paper | null> {
-  const one = heldOf(at)
-  if (!one || signal?.aborted) return Promise.resolve(null)
-  forgetLost()
-  const key = `${String(number)}@${String(density)}`
-  const waiting = queue.find((job) => job.one === one && keyOfJob(job) === key)
-  const already = one.drawn.get(key)
-  if (already) {
-    if (waiting) {
-      wants(waiting, signal)
-      waiting.aside &&= aside
-    } else touch(one, key)
-    return already
-  }
-  const asked = new Promise<Paper | null>((settle) => {
-    const job: Job = { one, number, density, wanted: 0, forever: false, aside, settle }
-    wants(job, signal)
-    queue.push(job)
-  })
-  one.drawn.set(key, asked)
-  unawaited(pump())
-  return asked
-}
-let drawnSince = 0
-function forgetLost() {
-  if (drawnSince === repaints.now) return
-  drawnSince = repaints.now
-  for (const one of held.values()) {
-    const waiting = new Set(queue.filter((job) => job.one === one).map(keyOfJob))
-    for (const [key, drawing] of one.drawn) {
-      if (waiting.has(key)) continue
-      one.drawn.delete(key)
-      void drawing.then((paper) => paper?.image.close())
-    }
-    one.recent = []
-    one.pixels.clear()
-  }
-}
-function wants(job: Job, signal: AbortSignal | undefined) {
-  if (!signal) {
-    job.forever = true
-    return
-  }
-  job.wanted++
-  signal.addEventListener('abort', () => letGo(job), { once: true })
-}
-function letGo(job: Job) {
-  job.wanted--
-  if (job.forever || job.wanted > 0) return
-  const at = queue.indexOf(job)
-  if (at < 0) return
-  queue.splice(at, 1)
-  job.one.drawn.delete(keyOfJob(job))
-  job.settle(null)
-}
-const keyOfJob = (job: Job): string => `${String(job.number)}@${String(job.density)}`
-function next(): Job | undefined {
-  const at = queue.findIndex((job) => !job.aside)
-  return queue.splice(at < 0 ? 0 : at, 1)[0]
-}
-async function pump() {
-  if (pumping) return
-  pumping = true
-  try {
-    for (let job = next(); job; job = next()) {
-      const paper = await draw(job.one, job.number, job.density).catch(() => null)
-      if (job.one.gone) {
-        paper?.image.close()
-        job.settle(null)
-        continue
-      }
-      if (!paper) job.one.drawn.delete(keyOfJob(job))
-      else {
-        job.one.pixels.set(keyOfJob(job), paper.image.width * paper.image.height)
-        touch(job.one, keyOfJob(job))
-        forgetOldest(job.one)
-      }
-      job.settle(paper)
-    }
-  } finally {
-    pumping = false
-  }
-}
-export function paperAhead(at: PaperAt): void {
-  heldOf(at)
-}
-export async function outlineOf(at: PaperAt): Promise<PdfHeading[]> {
-  const opened = await heldOf(at)?.open.catch(() => null)
-  return opened ? await readOutline(opened.doc) : []
-}
-export const paperPathOf = async (at: PaperAt): Promise<string | null> => (await heldOf(at)?.place) ?? null
-export interface PaperView {
-  transform: Transform
-  width: number
-  height: number
-}
-export async function viewOf(at: PaperAt, number: number): Promise<PaperView | null> {
-  const opened = await heldOf(at)?.open.catch(() => null)
-  if (!opened || number < 1 || number > opened.doc.numPages) return null
-  const page = await opened.doc.getPage(number)
-  const view = page.getViewport({ scale: 1 })
-  return { transform: matrixOf(view.transform), width: view.width, height: view.height }
-}
-export async function linksOf(at: PaperAt, number: number): Promise<PaperLink[]> {
-  const opened = await heldOf(at)?.open.catch(() => null)
-  if (!opened || number < 1 || number > opened.doc.numPages) return []
-  const page = await opened.doc.getPage(number).catch(() => null)
-  const annotations = await page?.getAnnotations({ intent: 'display' }).catch(() => null)
-  if (!page || !annotations) return []
-  const view = page.getViewport({ scale: 1 })
-  const sized = { transform: matrixOf(view.transform), width: view.width, height: view.height }
-  const found = await Promise.all(
-    pointingIn(annotations).map(async (one) => {
-      const box = placed(one, sized)
-      if (!box) return null
-      const paper = one.url ? null : await paperOfDest(opened.doc, one.dest)
-      return box.url || paper ? { ...box, paper } : null
-    }),
-  )
-  return found.filter((one): one is PaperLink => one !== null)
-}
-export async function paperIsLocked(at: PaperAt): Promise<boolean> {
-  const one = heldOf(at)
-  if (!one) return false
-  const opened = await one.open.catch(() => null)
-  return !!opened && (await opened.doc.getPermissions()) !== null
-}
 function heldOf(at: PaperAt): Held | null {
   const key = keyOf(at)
   if (!key) return null
   const known = held.get(key)
   if (known) return known
-  const opening = opened(at)
+  const open = opened(at)
   const made: Held = {
-    open: opening.then((one) => one.pdf),
-    place: opening.then(
-      (one) => one.path,
-      () => null,
-    ),
-    bytes: () =>
-      opening.then(
-        (one) => one.copy ?? (one.path ? fileBytes(one.path) : null),
-        () => null,
-      ),
-    local: false,
+    key,
+    open,
     drawn: new Map(),
-    recent: [],
-    pixels: new Map(),
-    gone: false,
+    reads: 0,
+    unheld: whenQuiet(() => {
+      if (!made.reads && !holders.has(key)) forget(made)
+    }, UNHELD_FOR),
   }
-  made.open.catch(() => {
-    if (held.get(key) === made) held.delete(key)
-  })
   held.set(key, made)
+  open.catch(() => forget(made))
   return made
 }
-async function opened(at: PaperAt): Promise<{ pdf: OpenPdf; path: string | null; copy?: Uint8Array }> {
-  const places = paperPlaces(at.file, at.note, at.root)
-  let last: unknown = new Error(`${at.file} is nowhere this space can read`)
-  for (const path of places) {
-    try {
-      return { pdf: await openDocument(forReader(path)), path }
-    } catch (error) {
-      last = error
-    }
+async function reading<T>(at: PaperAt, none: T, read: (one: Held) => Promise<T>): Promise<T> {
+  const one = heldOf(at)
+  if (!one) return none
+  one.reads += 1
+  try {
+    return await read(one)
+  } catch {
+    return none
+  } finally {
+    one.reads -= 1
+    if (!one.reads) one.unheld()
+  }
+}
+const readingPage = <T>(
+  at: PaperAt,
+  number: number,
+  none: T,
+  read: (page: PDFPageProxy, one: Held, doc: PDFDocumentProxy) => Promise<T> | T,
+): Promise<T> =>
+  reading(at, none, async (one) => {
+    const { doc } = (await one.open).pdf
+    return number < 1 || number > doc.numPages ? none : read(await doc.getPage(number), one, doc)
+  })
+async function opened(at: PaperAt): Promise<Opened> {
+  for (const path of paperPlaces(at.file, at.note, at.root)) {
+    const pdf = await openDocument(forReader(path)).catch(() => null)
+    if (pdf) return { pdf, path, bytes: () => fileBytes(path) }
   }
   const fetched = await fromAccount(at).catch(() => null)
-  if (fetched) {
-    const copy = fetched.slice()
-    return { pdf: await openBytes(fetched), path: null, copy }
-  }
-  throw last instanceof Error ? last : new Error(String(last))
+  if (!fetched) throw new Error(`${at.file} is nowhere this space can read`)
+  const copy = fetched.slice()
+  return { pdf: await openBytes(fetched), path: null, bytes: () => Promise.resolve(copy) }
 }
 export async function paperBytesOf(at: PaperAt, reach: Reach): Promise<Uint8Array | null> {
   if (!(await paperInReach(at, reach))) return null
@@ -287,57 +167,150 @@ export async function paperBytesOf(at: PaperAt, reach: Reach): Promise<Uint8Arra
   return fromAccount(at).catch(() => null)
 }
 async function fromAccount(at: PaperAt): Promise<Uint8Array | null> {
-  const id = at.shared ?? (at.note && isPagesTarget(at.note) ? await accountIdOf(at.note) : null)
+  const idOf = async (note: string) => (await import('../../sync-store/src/api')).sync.tracked(note)?.id
+  const id = at.shared ?? (at.note && isPagesTarget(at.note) ? await idOf(at.note) : null)
   if (!id) return null
   const { paperFromAccount } = await import('../../sync-client/src/api')
   return await paperFromAccount(id, at.shared ? null : at.note)
 }
-async function accountIdOf(note: string): Promise<string | null> {
-  const { sync } = await import('../../sync-store/src/api')
-  return sync.tracked(note)?.id ?? null
+export function paperOf(
+  at: PaperAt,
+  number: number,
+  signal?: AbortSignal,
+  aside = false,
+  density = SCALE,
+): Promise<Paper | null> {
+  if (signal?.aborted) return Promise.resolve(null)
+  return reading(at, null, (one) => {
+    const key = `${number}@${density}#${repaints.now}`
+    const drawing = one.drawn.get(key) ?? asked(one, key, number, density)
+    drawing.aside &&= aside
+    if (drawing.pixels) keep(drawing)
+    wants(drawing, signal)
+    return drawing.paper
+  })
 }
-function touch(one: Held, key: string) {
-  const at = one.recent.indexOf(key)
-  if (at >= 0) one.recent.splice(at, 1)
-  one.recent.push(key)
+function asked(one: Held, key: string, number: number, density: number): Drawing {
+  let settle: Drawing['settle'] = () => undefined
+  const paper = new Promise<Paper | null>((done) => (settle = done))
+  const stop = new AbortController()
+  const made: Drawing = { one, key, number, density, aside: true, wanted: 0, pixels: 0, stop, paper, settle }
+  one.drawn.set(key, made)
+  void one.open.then(
+    () => {
+      if (stop.signal.aborted) return
+      queue.push(made)
+      unawaited(pump())
+    },
+    () => drop(made),
+  )
+  return made
 }
-function pixelsOf(one: Held): number {
-  let all = 0
-  for (const key of one.recent) all += one.pixels.get(key) ?? 0
-  return all
+function wants(drawing: Drawing, signal: AbortSignal | undefined) {
+  drawing.wanted += signal ? 1 : Infinity
+  signal?.addEventListener(
+    'abort',
+    () => {
+      drawing.wanted -= 1
+      if (!drawing.wanted && !drawing.pixels) drop(drawing)
+    },
+    { once: true },
+  )
 }
-function forgetOldest(one: Held) {
-  while (one.recent.length > KEPT || (one.recent.length > 1 && pixelsOf(one) > KEPT_PIXELS)) {
-    const oldest = one.recent.shift()
-    if (oldest === undefined) return
-    const going = one.drawn.get(oldest)
-    one.drawn.delete(oldest)
-    one.pixels.delete(oldest)
-    void going?.then((paper) => paper?.image.close())
+function drop(drawing: Drawing) {
+  if (drawing.one.drawn.get(drawing.key) === drawing) drawing.one.drawn.delete(drawing.key)
+  if (queue.includes(drawing)) queue.splice(queue.indexOf(drawing), 1)
+  drawing.stop.abort()
+  if (drawing.pixels) void drawing.paper.then((paper) => paper?.image.close())
+  else drawing.settle(null)
+}
+function keep(drawing: Drawing) {
+  const { drawn } = drawing.one
+  drawn.delete(drawing.key)
+  drawn.set(drawing.key, drawing)
+  const done = [...drawn.values()].filter((one) => one.pixels)
+  let pixels = done.reduce((sum, one) => sum + one.pixels, 0)
+  for (const [index, oldest] of done.slice(0, -1).entries()) {
+    if (done.length - index <= KEPT && pixels <= KEPT_PIXELS) return
+    pixels -= oldest.pixels
+    drop(oldest)
   }
 }
-async function draw(one: Held, number: number, density: number): Promise<Paper | null> {
-  const opened = await one.open
-  if (number < 1 || number > opened.doc.numPages) return null
-  const page = await opened.doc.getPage(number)
+function next(): Drawing | undefined {
+  const at = queue.findIndex((one) => !one.aside)
+  return queue.splice(at < 0 ? 0 : at, 1)[0]
+}
+async function pump() {
+  if (pumping) return
+  pumping = true
+  for (let drawing = next(); drawing; drawing = next()) {
+    const paper = await draw(drawing).catch(() => null)
+    if (drawing.stop.signal.aborted || !paper) {
+      paper?.image.close()
+      drop(drawing)
+      continue
+    }
+    drawing.pixels = paper.image.width * paper.image.height
+    keep(drawing)
+    drawing.settle(paper)
+  }
+  pumping = false
+}
+async function draw({ one, number, density, stop }: Drawing): Promise<Paper | null> {
+  const { doc } = (await one.open).pdf
+  if (number < 1 || number > doc.numPages) return null
+  const page = await doc.getPage(number)
   const wanted = page.getViewport({ scale: PDF_TO_CSS })
   const scale = PDF_TO_CSS * drawScale(wanted.width, wanted.height, density)
   const view = page.getViewport({ scale })
-  const image = await rendered(one, page, {
-    number,
-    scale,
-    offsetX: 0,
-    offsetY: 0,
-    width: Math.max(1, Math.round(view.width)),
-    height: Math.max(1, Math.round(view.height)),
-  })
-  if (!image) return null
-  return { image, width: Math.round(wanted.width), height: Math.round(wanted.height) }
+  const [width, height] = [view.width, view.height].map((side) => Math.max(1, Math.round(side))) as [number, number]
+  const image = await rendered(one, page, { number, scale, offsetX: 0, offsetY: 0, width, height }, stop.signal)
+  return image && { image, width: Math.round(wanted.width), height: Math.round(wanted.height) }
 }
+export function paperAhead(at: PaperAt): void {
+  void reading(at, null, (one) => one.open)
+}
+export const outlineOf = (at: PaperAt): Promise<PdfHeading[]> =>
+  reading(at, [], async (one) => readOutline((await one.open).pdf.doc))
+export const paperPathOf = (at: PaperAt): Promise<string | null> =>
+  reading(at, null, async (one) => (await one.open).path)
+export interface PaperView {
+  transform: Transform
+  width: number
+  height: number
+}
+function viewIn(page: PDFPageProxy): PaperView {
+  const view = page.getViewport({ scale: 1 })
+  return { transform: matrixOf(view.transform), width: view.width, height: view.height }
+}
+export const viewOf = (at: PaperAt, number: number): Promise<PaperView | null> => readingPage(at, number, null, viewIn)
+export const linksOf = (at: PaperAt, number: number): Promise<PaperLink[]> =>
+  readingPage(at, number, [], async (page, _one, doc) => {
+    const view = viewIn(page)
+    const found = await Promise.all(
+      pointingIn(await page.getAnnotations({ intent: 'display' })).map(async (one) => {
+        const box = placed(one, view)
+        if (!box) return []
+        const paper = one.url ? null : await paperOfDest(doc, one.dest)
+        return box.url || paper ? [{ ...box, paper }] : []
+      }),
+    )
+    return found.flat()
+  })
+export const paperIsLocked = (at: PaperAt): Promise<boolean> =>
+  reading(at, false, async (one) => {
+    const { doc } = (await one.open).pdf
+    return doc.getPermissions().then(
+      (allowed) => allowed !== null,
+      () => true,
+    )
+  })
 function awayOf(one: Held): Promise<number | null> {
-  one.away ??= one
-    .bytes()
-    .then(async (bytes) => (bytes && !one.gone ? ((await paperAway())?.openAway(bytes) ?? null) : null))
+  one.away ??= one.open
+    .then(async ({ bytes }) => {
+      const data = await bytes()
+      return held.get(one.key) === one ? ((await paperAway())?.openAway(data) ?? null) : null
+    })
     .catch(() => null)
   return one.away
 }
@@ -345,49 +318,43 @@ async function rendered(
   one: Held,
   page: PDFPageProxy,
   asked: AwayDraw,
-  signal?: AbortSignal,
+  signal: AbortSignal,
 ): Promise<ImageBitmap | null> {
-  const door = one.local ? null : paperAway()
-  const away = door ? await door : null
-  const doc = away ? await awayOf(one) : null
+  const away = await paperAway()
+  const doc = away && (await awayOf(one))
   if (away && doc !== null) {
     const drawn = await away.drawAway(doc, asked, signal)
-    if (drawn !== away.HERE) {
+    if (drawn || signal.aborted) {
       page.cleanup()
       return drawn
     }
-    one.local = true
+    away.closeAway(doc)
+    one.away = Promise.resolve(null)
     mark('paper drawn here')
   }
   return await drawnHere(page, asked, signal)
 }
-async function drawnHere(page: PDFPageProxy, asked: AwayDraw, signal?: AbortSignal): Promise<ImageBitmap | null> {
+async function drawnHere(page: PDFPageProxy, asked: AwayDraw, signal: AbortSignal): Promise<ImageBitmap | null> {
   const sheet = sheetOf(asked.width, asked.height)
   const ctx = sheet?.getContext('2d') ?? null
-  if (!sheet || !ctx || signal?.aborted) {
+  if (!sheet || !ctx || signal.aborted) {
     page.cleanup()
     return null
   }
+  const { scale, offsetX, offsetY } = asked
   const task = page.render({
     canvas: sheet as HTMLCanvasElement,
     canvasContext: ctx as CanvasRenderingContext2D,
-    viewport: page.getViewport({
-      scale: asked.scale,
-      offsetX: asked.offsetX,
-      offsetY: asked.offsetY,
-    }),
+    viewport: page.getViewport({ scale, offsetX, offsetY }),
   })
   const stop = () => task.cancel()
-  signal?.addEventListener('abort', stop, { once: true })
+  signal.addEventListener('abort', stop, { once: true })
   try {
     await task.promise
-  } catch {
-    return null
   } finally {
-    signal?.removeEventListener('abort', stop)
+    signal.removeEventListener('abort', stop)
     page.cleanup()
   }
-  if (signal?.aborted) return null
   return 'transferToImageBitmap' in sheet ? sheet.transferToImageBitmap() : await createImageBitmap(sheet)
 }
 export interface Part {
@@ -396,60 +363,44 @@ export interface Part {
   width: number
   height: number
 }
-export async function closeUpOf(
+export const closeUpOf = (
   at: PaperAt,
   number: number,
   part: Part,
   across: number,
   signal: AbortSignal,
-): Promise<ImageBitmap | null> {
-  const gone = () => signal.aborted
-  const one = heldOf(at)
-  if (!one || gone()) return null
-  const opened = await one.open.catch(() => null)
-  if (!opened || gone() || number < 1 || number > opened.doc.numPages) return null
-  const page = await opened.doc.getPage(number)
-  const whole = page.getViewport({ scale: 1 })
-  const wide = part.width * whole.width
-  const tall = part.height * whole.height
-  const wanted = across / whole.width
-  const scale = sharpness(wide, tall, Math.min(wanted, Math.sqrt(CLOSE_PIXELS / Math.max(1, wide * tall))))
-  const image = await rendered(
-    one,
-    page,
-    {
+): Promise<ImageBitmap | null> =>
+  readingPage(at, number, null, async (page, one) => {
+    const whole = page.getViewport({ scale: 1 })
+    const wide = part.width * whole.width
+    const tall = part.height * whole.height
+    const most = Math.sqrt(CLOSE_PIXELS / Math.max(1, wide * tall))
+    const scale = sharpness(wide, tall, Math.min(across / whole.width, most))
+    const asked = {
       number,
       scale,
       offsetX: -part.x * whole.width * scale,
       offsetY: -part.y * whole.height * scale,
       width: Math.max(1, Math.floor(wide * scale)),
       height: Math.max(1, Math.floor(tall * scale)),
-    },
-    signal,
-  )
-  if (gone()) {
+    }
+    const image = await rendered(one, page, asked, signal)
+    if (!signal.aborted) return image
     image?.close()
     return null
-  }
-  return image
-}
-const READ_AT_ONCE = 20
-export function textsOf(at: PaperAt): Promise<string[]> {
-  const one = heldOf(at)
-  if (!one) return Promise.resolve([])
-  one.texts ??= readTexts(one).catch(() => {
-    one.texts = undefined
-    return []
   })
-  return one.texts
-}
+const READ_AT_ONCE = 20
+export const textsOf = (at: PaperAt): Promise<string[]> =>
+  reading(at, [], (one) => {
+    one.texts ??= readTexts(one)
+    return one.texts
+  })
 async function readTexts(one: Held): Promise<string[]> {
-  const opened = await one.open
+  const { doc } = (await one.open).pdf
   const texts: string[] = []
-  for (let number = 1; number <= opened.doc.numPages; number++) {
-    if (one.gone) return texts
+  for (let number = 1; number <= doc.numPages && held.get(one.key) === one; number++) {
     if (number % READ_AT_ONCE === 0) await idle()
-    const content = await opened.doc
+    const content = await doc
       .getPage(number)
       .then((page) => page.getTextContent())
       .catch(() => null)
@@ -461,59 +412,39 @@ export interface Words {
   runs: string[]
   divs: HTMLElement[]
 }
-export async function wordsInto(
+export const wordsInto = (
   at: PaperAt,
   number: number,
   width: number,
   into: HTMLElement,
   signal: AbortSignal,
-): Promise<Words | null> {
-  const gone = () => signal.aborted
-  const one = heldOf(at)
-  if (!one || gone()) return null
-  const opened = await one.open.catch(() => null)
-  if (!opened || gone() || number < 1 || number > opened.doc.numPages) return null
-  const read = await opened.doc
-    .getPage(number)
-    .then(async (page) => ({ page, content: await page.getTextContent() }))
-    .catch(() => null)
-  if (!read || gone()) return null
-  const { page, content } = read
-  const view = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width })
-  return { runs: runsOfItems(content.items), divs: layLines(content, matrixOf(view.transform), view.scale, into) }
-}
-const holders = new Map<string, number>()
+): Promise<Words | null> =>
+  readingPage(at, number, null, async (page) => {
+    const content = await page.getTextContent()
+    if (signal.aborted) return null
+    const view = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width })
+    return { runs: runsOfItems(content.items), divs: layLines(content, matrixOf(view.transform), view.scale, into) }
+  })
 export function holdPaper(at: PaperAt): () => void {
   const key = keyOf(at)
-  holders.set(key, (holders.get(key) ?? 0) + 1)
-  let holding = true
+  const hold = Symbol(key)
+  const all = holders.get(key) ?? new Set()
+  holders.set(key, all.add(hold))
   return () => {
-    if (!holding) return
-    holding = false
-    const left = (holders.get(key) ?? 1) - 1
-    if (left > 0) {
-      holders.set(key, left)
-      return
-    }
+    if (!all.delete(hold) || all.size) return
     holders.delete(key)
-    forgetPaper(at)
+    forget(held.get(key))
   }
 }
 export class PapersHeld {
-  private held = new Map<string, () => void>()
+  release: () => void = () => undefined
   keep(papers: readonly PaperAt[]): void {
-    const wanted = new Map(papers.map((at) => [keyOf(at), at]))
-    for (const [key, at] of wanted) {
-      if (!this.held.has(key)) this.held.set(key, holdPaper(at))
+    const before = this.release
+    const taken = papers.map(holdPaper)
+    this.release = () => {
+      for (const release of taken) release()
     }
-    for (const [key, release] of this.held) {
-      if (wanted.has(key)) continue
-      this.held.delete(key)
-      release()
-    }
-  }
-  release(): void {
-    this.keep([])
+    before()
   }
 }
 const editions = new SvelteMap<string, number>()
@@ -527,8 +458,8 @@ export function paperEdition(at: PaperAt): number {
 const rewritten = inEveryWindow('paper-written', (path) => {
   const wanted = pathKey(path)
   lentRewritten(path)
-  for (const key of [...held.keys()]) {
-    if (key.split('\n').some((place) => pathKey(place) === wanted)) forgetKey(key)
+  for (const one of [...held.values()]) {
+    if (one.key.split('\n').some((place) => pathKey(place) === wanted)) forget(one)
   }
   editions.set(wanted, (editions.get(wanted) ?? 0) + 1)
   void import('./extract').then((index) => index.papersChanged())
@@ -536,23 +467,13 @@ const rewritten = inEveryWindow('paper-written', (path) => {
 export function paperRewritten(path: string): void {
   if (isPdfTarget(path)) rewritten(path)
 }
-export function forgetPaper(at: PaperAt) {
-  forgetKey(keyOf(at))
-}
-function forgetKey(key: string) {
-  const one = held.get(key)
-  if (!one) return
-  held.delete(key)
-  one.gone = true
-  for (let at = queue.length - 1; at >= 0; at--) {
-    const job = queue[at]
-    if (job?.one !== one) continue
-    queue.splice(at, 1)
-    job.settle(null)
-  }
-  for (const drawing of one.drawn.values()) void drawing.then((paper) => paper?.image.close())
+function forget(one: Held | undefined) {
+  if (!one || held.get(one.key) !== one) return
+  held.delete(one.key)
+  one.unheld.cancel()
+  for (const drawing of [...one.drawn.values()]) drop(drawing)
   void one.away?.then(async (doc) => {
     if (doc !== null) (await paperAway())?.closeAway(doc)
   })
-  void one.open.then((opened) => opened.close()).catch(() => undefined)
+  void one.open.then(({ pdf }) => pdf.close()).catch(() => undefined)
 }
