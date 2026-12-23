@@ -177,11 +177,6 @@ export interface Engine {
   release?(thread: Thread): void
 }
 /** @public */
-export interface Checkpoint {
-  turn: string
-  notes: { path: string; rev: number; steps: number }[]
-}
-/** @public */
 export interface Command<Context = unknown> {
   name: string
   synonyms: string[]

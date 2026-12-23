@@ -18,8 +18,7 @@ export function askQuickly(): void {
   void import('./quick.svelte').then(({ quick }) => quick.show())
 }
 export const chatStore = () => import('./store/chat.svelte')
-export const chatSends = () => import('./chat/sends')
-export const chatReveal = () => import('./store/reveal')
+const chatReveal = () => import('./store/reveal')
 export const chatQuoting = () => import('./store/quote')
 export const chatReplies = () => import('./commands/chats')
 export const helperRun = () => import('./helpers/run')

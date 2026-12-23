@@ -1,6 +1,5 @@
 import { identifier, invoke } from '../../../platform/src/api'
 import { Channel } from '../../../crate/src/api'
-import { READER_TABS } from '../chat/choices'
 import { rightsKey } from '../moves'
 import type { Mode } from '../modes'
 import type { LocalKind } from '../providers'
@@ -84,7 +83,7 @@ export async function openSession(opening: Opening, heard: (said: Heard) => void
     id,
     opening: {
       tool: opening.tool,
-      agent: { ...opening.agent, id: rightsKey(opening.agent.id), readerTabs: READER_TABS },
+      agent: { ...opening.agent, id: rightsKey(opening.agent.id), readerTabs: true },
       mode: opening.mode,
       model: opening.model,
       effort: opening.effort,

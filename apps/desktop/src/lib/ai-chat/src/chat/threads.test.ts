@@ -83,7 +83,6 @@ const {
   unreadOf,
   writeThread,
 } = await import('./threads')
-const choices = await import('../../../ai-providers/src/chat/choices')
 import type { Thread } from '../../../ai-providers/src/chat/types'
 function had(): Thread {
   const thread = newThread('space-1', 'anthropic', 'claude-opus-5-5', 'high', 'full')
@@ -279,11 +278,6 @@ describe('a thread kept', () => {
     await writeThread(thread)
     await deleteThread('space-1', thread.id)
     expect(await readThread('space-1', thread.id)).toBeNull()
-  })
-  test('is kept on this device, which is the fourth question’s default', () => {
-    expect(choices.THREADS_SYNCED).toBe(false)
-    expect(choices.ASK_IS_A_MODE).toBe(true)
-    expect(choices.READER_TABS).toBe(true)
   })
 })
 describe('a file read back', () => {

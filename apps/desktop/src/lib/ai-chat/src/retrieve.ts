@@ -3,7 +3,6 @@ import type { Hit } from '@orden/scan/search/match'
 import type { Query } from '@orden/scan/search/query'
 import { searched } from '../../search/src/api'
 import { shownName } from '../../platform/src/api'
-import type { Message } from '../../ai-providers/src/api'
 
 export interface Passage {
   path: string
@@ -16,7 +15,6 @@ const MOST_PASSAGES = 10
 const BUDGET = 3000
 const PER_NOTE = 700
 const FRONT_BUDGET = 1500
-const SELECTION_BUDGET = 800
 const MOST_LINES = 400
 const DEADLINE = 1500
 const AROUND = 3
@@ -191,26 +189,6 @@ export async function retrieve(
   }
   return out
 }
-export function contextFor(passages: readonly Passage[], selection: string): Message[] {
-  const out: Message[] = []
-  if (passages.length) {
-    const blocks = passages.map(
-      (one, at) =>
-        `<passage n="${at + 1}" note="${one.name.replace(/"/g, "'")}" line="${one.line + 1}">\n${one.text}\n</passage>`,
-    )
-    out.push({
-      role: 'system',
-      content: `Passages from the reader's notes:\n\n${blocks.join('\n\n')}`,
-    })
-  }
-  if (selection.trim()) {
-    out.push({
-      role: 'system',
-      content: `What the reader has selected in the note in front:\n\n<selection>\n${fitted(selection, SELECTION_BUDGET)}\n</selection>`,
-    })
-  }
-  return out
-}
 const CITATION = /\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\](?!\()/g
 const CODE = /(```[\s\S]*?(?:```|$)|`[^`\n]*`)/
 export function citationLinks(answer: string, count: number): string {
@@ -238,9 +216,6 @@ export function citedIn(answer: string, count: number): number[] {
     }
   }
   return out
-}
-export function uncited(answer: string): string {
-  return answer.replace(/ ?\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\](?!\()/g, '')
 }
 function linkTo(source: { path: string; name: string }): string {
   const stem = source.path.replace(/\.(?:md|markdown)$/i, '')

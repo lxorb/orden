@@ -1,7 +1,7 @@
 import { agentArguments } from '../../../agent-protocol/src/api'
 import { isDesktop, invoke } from '../../../platform/src/api'
 import type { Provider } from '../../../ai-providers/src/api'
-import { READER_TABS, rightsKey } from '../../../ai-providers/src/api'
+import { rightsKey } from '../../../ai-providers/src/api'
 import type { Mode, Thread, ToolOutput } from '../../../ai-providers/src/api'
 import { heardTools } from './outside'
 import { record, text, type ToolDef } from './wire'
@@ -22,7 +22,7 @@ interface Listed {
   tools: ToolDef[]
 }
 function agentOf(provider: Provider) {
-  return { id: rightsKey(provider.id), name: provider.name, readerTabs: READER_TABS }
+  return { id: rightsKey(provider.id), name: provider.name, readerTabs: true }
 }
 function toolIn(value: unknown): ToolDef | null {
   const row = record(value)

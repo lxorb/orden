@@ -3,12 +3,10 @@ import type { Hit } from '@orden/scan/search/match'
 import {
   citationLinks,
   citedIn,
-  contextFor,
   fitted,
   frontPassages,
   linesSaying,
   linkedAnswer,
-  type Passage,
   passagesOf,
   queryFor,
   ranked,
@@ -16,7 +14,6 @@ import {
   searchWords,
   type Space,
   tokensIn,
-  uncited,
 } from './retrieve'
 
 function hit(path: string, line: number, text: string, ranges = [{ from: 0, to: 1 }]): Hit {
@@ -132,22 +129,6 @@ describe('the note in front', () => {
     expect(linesSaying('anything', [])).toEqual([])
   })
 })
-describe('what the model is shown', () => {
-  const passages: Passage[] = [
-    { path: 'a.md', name: 'A "quoted"', line: 4, text: 'first' },
-    { path: 'b/c.md', name: 'C', line: 0, text: 'second' },
-  ]
-  test('is the passages numbered from one, each with its note and line', () => {
-    const [message] = contextFor(passages, '')
-    expect(message?.role).toBe('system')
-    expect(message?.content).toContain('<passage n="1" note="A \'quoted\'" line="5">\nfirst\n</passage>')
-    expect(message?.content).toContain('<passage n="2" note="C" line="1">')
-  })
-  test('with the selection as a message of its own, and nothing where there is none', () => {
-    expect(contextFor([], '')).toEqual([])
-    expect(contextFor([], 'picked')[0]?.content).toContain('<selection>\npicked\n</selection>')
-  })
-})
 describe('the citations in an answer', () => {
   const heron = { path: 'Birds/Herons.md', name: 'Herons' }
   const birds = [heron, { path: 'Kestrels.md', name: 'Kestrels' }]
@@ -163,9 +144,6 @@ describe('the citations in an answer', () => {
   })
   test('are read back in the order first cited, once each', () => {
     expect(citedIn('b [2] a [1] b again [2][3] `[1]`', 2)).toEqual([2, 1])
-  })
-  test('are taken out of an answer that goes back as history', () => {
-    expect(uncited('It is so [1]. And so [2, 3].')).toBe('It is so. And so.')
   })
   test('become wikilinks once the answer leaves the panel, the same one once', () => {
     expect(linkedAnswer('Still [1][1]. Hovers [2]. Nothing [7].', birds)).toBe(

@@ -105,13 +105,6 @@ export function compactsAt(window: number | null, auto: AutoCompact = 'auto'): n
   if (!window) return null
   return window - Math.min(33_000, Math.round(window * 0.2))
 }
-export function fraction(usage: Usage, draft = 0): number | null {
-  if (!usage.window) return null
-  return Math.min(1, (filled(usage) + draft) / usage.window)
-}
-export function warns(usage: Usage, draft = 0): boolean {
-  return (fraction(usage, draft) ?? 0) >= 0.8
-}
 export function shouldCompact(usage: Usage, draft: number, auto: AutoCompact = 'auto'): boolean {
   const at = compactsAt(usage.window, auto)
   return at !== null && filled(usage) > 0 && filled(usage) + draft >= at

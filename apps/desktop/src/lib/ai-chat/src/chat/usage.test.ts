@@ -7,10 +7,8 @@ import {
   estimate,
   estimateText,
   filled,
-  fraction,
   responsesUsage,
   shouldCompact,
-  warns,
 } from './usage'
 
 describe('the providers’ counts', () => {
@@ -60,13 +58,8 @@ describe('the providers’ counts', () => {
   })
 })
 describe('the ring', () => {
-  test('is filled by what was sent and what came back, against a window somebody said', () => {
-    const usage = { input: 400_000, cached: 0, output: 12_000, reasoning: 0, window: 1_000_000 }
-    expect(filled(usage)).toBe(412_000)
-    expect(fraction(usage)).toBeCloseTo(0.412)
-    expect(fraction({ ...usage, window: null })).toBeNull()
-    expect(warns(usage)).toBe(false)
-    expect(warns(usage, 400_000)).toBe(true)
+  test('is filled by what was sent and what came back', () => {
+    expect(filled({ input: 400_000, cached: 0, output: 12_000, reasoning: 0, window: 1_000_000 })).toBe(412_000)
   })
   test('compacts at Claude Code’s 967K of 1M, a fifth below a small window, as set, or never', () => {
     expect(compactsAt(1_000_000)).toBe(967_000)
