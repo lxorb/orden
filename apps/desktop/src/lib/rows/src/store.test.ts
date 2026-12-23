@@ -165,6 +165,14 @@ describe('the rows of every space', () => {
     expect(store.of(HOME)).toBe(store.of(HOME))
     expect(store.ready).toBe(true)
   })
+  test('the rows are read once every space was asked, one that would not be read too', async () => {
+    const { store } = rig({}, WORK, [], {
+      open: () => ({ root: WORK, scanned: () => Promise.reject(new Error('the disk went')), notes: () => [] }),
+    })
+    store.spacesAre([{ root: WORK, name: 'Work' }])
+    await store.whenRead()
+    expect(store.ready).toBe(true)
+  })
   test('a note saved is read again from what was written, and said once', async () => {
     const { store, heard, settled } = rig({ [`${WORK}/Plan.md`]: '- [ ] One\n' }, WORK)
     store.spacesAre([{ root: WORK, name: 'Work' }])

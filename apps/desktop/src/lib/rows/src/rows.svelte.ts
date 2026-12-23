@@ -3,7 +3,7 @@ import type { Row } from '@orden/bases'
 import { untrack } from 'svelte'
 import { links } from '../../link-index/src/api'
 import type { SpaceLinks } from '@orden/scan/note'
-import { invoke, isVault, breathe, readDisk, readText } from '../../platform/src/api'
+import { invoke, inTime, isVault, breathe, readDisk, readText } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type RowsListener, RowsStore } from './store'
 
@@ -35,6 +35,7 @@ $effect.root(() => {
     untrack(() => store.spacesAre(spaces))
   })
 })
+const READ_AT_MOST = 8000
 export const rows = {
   of: (root?: string): readonly Row[] => store.of(root),
   shown: (root?: string): readonly Row[] =>
@@ -45,4 +46,6 @@ export const rows = {
   get ready(): boolean {
     return store.ready
   },
+  whenRead: (): Promise<void> => store.whenRead(),
+  readSoon: (): Promise<boolean> => inTime(store.whenRead(), READ_AT_MOST),
 }

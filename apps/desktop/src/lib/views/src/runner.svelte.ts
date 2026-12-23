@@ -20,12 +20,5 @@ $effect.root(() => {
 })
 rows.watch(heardChange)
 const repeat = () => void repeatTemplates().catch(() => undefined)
-if (rows.ready) repeat()
-else {
-  const ready = rows.watch(() => {
-    if (!rows.ready) return
-    ready()
-    repeat()
-  })
-}
+void rows.whenRead().then(repeat)
 setInterval(repeat, 30 * 60_000)

@@ -46,7 +46,7 @@ export class RowsStore {
   private readonly spaces = new Map<string, Held>()
   private readonly listeners = new Set<RowsListener>()
   private readonly queue: Held[] = []
-  private draining = false
+  private draining: Promise<void> | null = null
   constructor(private readonly host: Host) {}
   of(root?: string): readonly Row[] {
     if (root === undefined) return [...this.spaces.values()].flatMap((held) => this.flat(held))
@@ -64,6 +64,9 @@ export class RowsStore {
   }
   get ready(): boolean {
     return [...this.spaces.values()].every((one) => !one.reading) && !this.queue.length
+  }
+  whenRead(): Promise<void> {
+    return this.draining ?? Promise.resolve()
   }
   watch(listener: RowsListener): () => void {
     this.listeners.add(listener)
@@ -191,7 +194,7 @@ export class RowsStore {
     }
     this.spaces.set(pathKey(root), held)
     this.queue.push(held)
-    void this.drain()
+    this.drain()
   }
   private forget(key: string) {
     const held = this.spaces.get(key)
@@ -270,7 +273,7 @@ export class RowsStore {
     if (!held || held.reading) return
     held.reading = true
     this.queue.push(held)
-    void this.drain()
+    this.drain()
   }
   described(path: string): void {
     void this.fileCame(path)
@@ -296,9 +299,10 @@ export class RowsStore {
       this.edit(held, pathKey(relative, held.root), () => this.rowsIn(held, readOf({ ...note, path: relative })))
     }
   }
-  private async drain() {
-    if (this.draining) return
-    this.draining = true
+  private drain() {
+    if (this.queue.length) this.draining ??= this.drained()
+  }
+  private async drained() {
     try {
       for (let held = this.queue.shift(); held; held = this.queue.shift()) {
         await this.read(held).catch(() => undefined)
@@ -306,7 +310,7 @@ export class RowsStore {
         await this.host.breathe()
       }
     } finally {
-      this.draining = false
+      this.draining = null
     }
   }
   private async read(held: Held) {

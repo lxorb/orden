@@ -486,7 +486,7 @@ vi.mock('../src/lib/rows/src/rows.svelte', async () => {
       .flatMap(([at, text]) => noteRowsOf({ root, name }, at.slice(root.length + 1), text))
       .filter((row) => row.kind !== 'task')
   }
-  return { rows: { shown: of, ready: true, of } }
+  return { rows: { shown: of, ready: true, readSoon: () => Promise.resolve(true), of } }
 })
 await import('./agent-verbs-wired')
 const { answerTheCrate } = await import('../src/lib/agent-host/src/api')
