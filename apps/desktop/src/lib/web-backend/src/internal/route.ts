@@ -165,12 +165,8 @@ export async function internalInvoke<T>(
       return (!at || (await mount.folder.at(at))?.key === null) as T
     case 'root_identity':
       return (at ? null : await mount.folder.identity()) as T
-    case 'read_tree': {
-      const entry = await mount.folder.at(at)
-      if (at && (!entry || entry.key)) throw new Error(`${String(args.root)} is not a folder`)
-      const tree = await web<Entry>(command, inWeb)
-      return treeOut(mount, tree, true) as T
-    }
+    case 'read_tree':
+      return treeOut(mount, await web<Entry>(command, inWeb), true) as T
     case 'fresh_folder':
       return outOf(mount, await web<string>(command, inWeb)) as T
     case 'trash_item':

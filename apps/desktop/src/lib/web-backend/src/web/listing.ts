@@ -88,10 +88,15 @@ function listed(path: string): boolean {
 }
 export async function tree(root: string, options: TreeOptions = {}, raw = false): Promise<Entry> {
   const base = normalise(root)
-  const rows = (await rowsAt(base).stats()).filter((row) => under(base, row.path))
+  const store = rowsAt(base)
+  const rows = (await store.stats()).filter((row) => under(base, row.path))
+  const gone = keptAway.under(base)
+  if (base !== '/' && !rows.length && !gone.length && ((await store.at(base)) || !(await store.holds(base)))) {
+    throw new Error(`${root} is not a folder`)
+  }
   const present = new Set(rows.map((row) => row.path))
   const away = new Set<string>()
-  for (const one of raw ? [] : keptAway.under(base)) {
+  for (const one of raw ? [] : gone) {
     const path = normalise(one.path)
     if (present.has(path)) continue
     away.add(path)
@@ -120,12 +125,14 @@ export async function tree(root: string, options: TreeOptions = {}, raw = false)
     return holder !== null && present.has(holder)
   }
   for (const row of rows) {
-    if (basename(row.path) === KEEP) {
-      make(parent(row.path))
+    const keeps = basename(row.path) === KEEP
+    const path = keeps ? parent(row.path) : row.path
+    if (!options.showHidden && hiddenUnder(base, path)) continue
+    if (keeps) {
+      make(path)
       continue
     }
     if (!options.every && !listed(row.path)) continue
-    if (!options.showHidden && basename(row.path).startsWith('.')) continue
     if (!options.papers && held(row.path)) continue
     make(parent(row.path)).children.push({
       name: basename(row.path),
