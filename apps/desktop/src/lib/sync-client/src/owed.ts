@@ -16,9 +16,7 @@ export async function takeOwed(
     return
   }
   const { op } = what
-  if (op.op === 'created') {
-    if (engine.entryAt(op.path)) return
-  } else if (op.kind !== 'space') {
+  if (op.op !== 'created' && op.kind !== 'space') {
     const there = engine.entryAt(op.op === 'moved' ? op.from : op.path)
     if (!there || (what.entry !== undefined && there.id !== what.entry)) return
   }
