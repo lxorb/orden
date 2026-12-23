@@ -1,5 +1,5 @@
 import { stemOf } from '@orden/markdown/shown'
-import { faceMaking } from '../../../accounts/src/api'
+import { withoutMetadata } from '../../../accounts/src/api'
 import { barsOf } from './media'
 
 export interface Prepared {
@@ -14,15 +14,21 @@ export interface Prepared {
 }
 const PREVIEW_SIDE = 480
 const WEBP_MOVES = 0x02
-const AS_THEY_ARE = new Set(['image/gif', 'image/svg+xml'])
+const WEBP_SIDE = 16_383
+const CANVAS_PIXELS = 4096 * 4096
+const PICTURES = new Set(['image/gif', 'image/jpeg', 'image/png', 'image/webp'])
 export async function prepared(file: File): Promise<Prepared> {
+  if (file.type.startsWith('image/') && file.type !== 'image/svg+xml') {
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null)
+    if (bitmap) return picture(file, bitmap)
+    if (PICTURES.has(file.type)) return cleaned(file)
+  }
   const plain: Prepared = {
     blob: file,
     name: file.name,
     type: file.type || 'application/octet-stream',
   }
   try {
-    if (file.type.startsWith('image/') && !AS_THEY_ARE.has(file.type)) return await picture(file)
     if (file.type.startsWith('video/')) return { ...plain, ...(await videoFrame(file)) }
     if (file.type.startsWith('audio/')) return { ...plain, ...(await sound(await file.arrayBuffer())) }
   } catch {
@@ -30,32 +36,34 @@ export async function prepared(file: File): Promise<Prepared> {
   }
   return plain
 }
-async function picture(file: File): Promise<Prepared> {
-  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+async function picture(file: File, bitmap: ImageBitmap): Promise<Prepared> {
   try {
-    const moving = file.type === 'image/webp' ? await movingWebp(file) : null
-    if (moving) return { blob: moving, name: file.name, type: file.type, width: bitmap.width, height: bitmap.height }
-    const blob = await encoded(bitmap, bitmap.width, bitmap.height, 0.92)
+    const moving = (await moves(file)) && (await cleaned(file).catch(() => null))
+    if (moving) return { ...moving, width: bitmap.width, height: bitmap.height }
+    const drawn = await atScale(bitmap, 1).catch(() => atScale(bitmap, scaleToFit(bitmap)))
     const preview = await previewOf(bitmap, bitmap.width, bitmap.height)
-    return {
-      blob,
-      name: `${stemOf(file.name)}.webp`,
-      type: 'image/webp',
-      width: bitmap.width,
-      height: bitmap.height,
-      preview,
-    }
+    return { ...drawn, name: `${stemOf(file.name)}.webp`, type: 'image/webp', preview }
   } finally {
     bitmap.close()
   }
 }
-async function movingWebp(file: File): Promise<Blob | null> {
-  const bytes = new Uint8Array(await file.arrayBuffer())
-  const extended = String.fromCharCode(...bytes.subarray(12, 16)) === 'VP8X'
-  if (!extended || !((bytes[20] ?? 0) & WEBP_MOVES)) return null
-  const { withoutMetadata } = await faceMaking()
-  const kept = withoutMetadata(bytes)
-  return kept && new Blob([kept.slice()], { type: file.type })
+function scaleToFit({ width, height }: ImageBitmap): number {
+  return Math.min(1, WEBP_SIDE / Math.max(width, height), Math.sqrt(CANVAS_PIXELS / (width * height)))
+}
+async function atScale(bitmap: ImageBitmap, scale: number) {
+  const width = Math.floor(bitmap.width * scale)
+  const height = Math.floor(bitmap.height * scale)
+  return { blob: await encoded(bitmap, width, height, 0.92), width, height }
+}
+async function moves(file: File): Promise<boolean> {
+  if (file.type !== 'image/webp') return file.type === 'image/gif'
+  const head = new Uint8Array(await file.slice(0, 21).arrayBuffer())
+  return String.fromCharCode(...head.subarray(12, 16)) === 'VP8X' && ((head[20] ?? 0) & WEBP_MOVES) !== 0
+}
+async function cleaned(file: File): Promise<Prepared> {
+  const kept = withoutMetadata(new Uint8Array(await file.arrayBuffer()))
+  if (!kept) throw new Error('the picture could not be read')
+  return { blob: new Blob([kept.slice()], { type: file.type }), name: file.name, type: file.type }
 }
 async function encoded(source: CanvasImageSource, width: number, height: number, quality: number): Promise<Blob> {
   const canvas = document.createElement('canvas')

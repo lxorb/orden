@@ -123,7 +123,16 @@ test('a WebP that moves goes as it is, without where it was taken', async () => 
   await draft.add([webp('\x0a', chunk('EXIF', '47N'))])
   const { sha256 } = await import('../../platform/src/api')
   const hash = await sha256(await webp('\x02').arrayBuffer())
-  expect(draft.files).toEqual([{ hash, name: 'wave.webp', size: 50, type: 'image/webp', width: 4, height: 3 }])
+  const moving = { hash, name: 'wave.webp', size: 50, type: 'image/webp' }
+  expect(draft.files.map((one) => one.ref)).toEqual([{ ...moving, width: 4, height: 3 }])
+  vi.stubGlobal('createImageBitmap', () => Promise.reject(new Error('cannot be decoded')))
+  const unread = held('unread')
+  const scan = new File(['II*'], 'scan.tiff', { type: 'image/tiff' })
+  const cut = new File(['\x89PNG\r\n\x1a\n'], 'cut.png', { type: 'image/png' })
+  await unread.add([webp('\x0a', chunk('EXIF', '47N')), scan, cut])
+  const asFile = { name: 'scan.tiff', size: 3, type: 'image/tiff' }
+  expect(unread.files.map((one) => one.ref)).toMatchObject([moving, asFile])
+  expect(unread.list.map((one) => [one.name, one.failed])).toContainEqual(['cut.png', true])
 })
 test('a file this device has no room for never becomes a file of the draft, and says that it failed', async () => {
   const { held } = await begun()

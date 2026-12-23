@@ -37,6 +37,7 @@ export {
 } from './client'
 export { readSeats } from './read'
 export const faceMaking = () => import('./encode')
+export { withoutMetadata } from './without-metadata'
 export type { Face, Presence, Status } from './face'
 export {
   AVAILABILITIES,

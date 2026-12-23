@@ -38,12 +38,16 @@ export async function takeOldShares(): Promise<void> {
   opening.onupgradeneeded = () => opening.transaction?.abort()
   const old = await answered(opening).catch(() => null)
   if (!old) return
+  const parcels = () => old.transaction('parcels', 'readwrite').objectStore('parcels')
+  const stays = (error: unknown) => log('warn', `chats: a share left to send stays where it was: ${String(error)}`)
   try {
-    const shares = old.transaction('parcels').objectStore('parcels').getAll() as IDBRequest<Share[]>
-    for (const share of await answered(shares)) await take(share)
-    indexedDB.deleteDatabase(OLD)
+    for (const share of await answered(parcels().getAll() as IDBRequest<Share[]>))
+      await take(share)
+        .then(() => answered(parcels().delete(share.id)))
+        .catch(stays)
+    if (!(await answered(parcels().count()))) indexedDB.deleteDatabase(OLD)
   } catch (error) {
-    log('warn', `chats: the shares left to send stay where they were: ${String(error)}`)
+    stays(error)
   } finally {
     old.close()
   }

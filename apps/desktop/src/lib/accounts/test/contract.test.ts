@@ -12,8 +12,8 @@ import {
   heardSettings,
   readSeats,
   turnedDown,
+  withoutMetadata,
 } from '../src/api'
-import { withoutMetadata } from '../src/encode'
 import { readPerson } from '../src/read'
 
 const SRC = join(import.meta.dirname, '../src')
@@ -68,10 +68,10 @@ describe('a person', () => {
 })
 describe('a picture for a face', () => {
   test('loses its metadata by its container, and anything unknown is no picture of this app', () => {
-    const jpegPlain = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2])
-    const jpegExif = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 2])
+    const jpegPlain = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2, 0xff, 0xd9])
+    const jpegExif = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 2, 0xff, 0xda, 0, 2, 0xff, 0xd9])
     expect(withoutMetadata(jpegPlain)).toEqual(jpegPlain)
-    expect(withoutMetadata(jpegExif)).toEqual(new Uint8Array([0xff, 0xd8]))
+    expect(withoutMetadata(jpegExif)).toEqual(jpegPlain)
     expect(withoutMetadata(new Uint8Array([1, 2, 3]))).toBeNull()
   })
 })
