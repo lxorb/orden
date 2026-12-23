@@ -21,6 +21,9 @@
 #write :is(.orden-block-slot, .orden-fold) + img + img + span:empty:not([class]) + img {
   position: absolute;
 }
+#write :is(.orden-block-slot, .orden-fold)::after {
+  content: '\2060';
+}
 @property --box-gap {
   syntax: '<length>';
   inherits: true;

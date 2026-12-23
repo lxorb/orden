@@ -117,6 +117,20 @@ def every_block(page) -> None:
     page.locator(".cm-line", has_text="After the box.").click()
     DRIVE.waited(page, "/^> \\| Draft +\\| Ana Lee +\\|$/m.test(window.orden.state.doc.toString())", "a quoted cell to keep its quote", 5)
 @DRIVE.part(**kit.DESK)
+def marks_alone(page) -> None:
+    note = Note(DRIVE, page)
+    page.evaluate("() => window.ordenApp.modes.set('quietMarks', true)")
+    tall = "() => [...document.querySelectorAll('.cm-content > .cm-line')].map((one) => one.offsetHeight)"
+    note.write("# w\n\n## w\n\n> w\n\nend§")
+    wanted = page.evaluate(tall)
+    note.write("# \n\n## \n\n> \n\nend§")
+    got = page.evaluate(tall)
+    check(got == wanted, f"lines of marks alone are {got} tall, not {wanted}")
+    for lead in ("# ", "## ", "> "):
+        note.write(f"{lead}§\n\nend")
+        caret = page.evaluate("() => { const box = window.orden.coordsAtPos(window.orden.state.selection.main.head); return box ? box.bottom - box.top : 0 }")
+        check(caret > 10, f"the caret after {lead!r} is {caret} tall")
+@DRIVE.part(**kit.DESK)
 def arrows_open_blocks(page) -> None:
     note = Note(DRIVE, page)
     for block, drawn in (("$$\nE = mc^2\n$$", ".orden-math-block"), ("```mermaid\ngraph TD\n  A --> B\n```", ".orden-diagram"), ("[toc]", ".orden-toc")):
