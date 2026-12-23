@@ -117,6 +117,7 @@ class Asking {
       const over = setTimeout(unheard, patience)
       signal?.addEventListener('abort', unheard, { once: true })
       one.hearing.add(heard)
+      if (signal?.aborted) heard(null)
     })
   }
   forget(agent: string): void {
