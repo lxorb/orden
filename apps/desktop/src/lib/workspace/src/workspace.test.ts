@@ -1552,8 +1552,9 @@ describe('the sides a pane offers a drop', () => {
       expect(workspace.canLand(side, only.id, moving.id)).toBe(true)
     }
   })
-  test('offers none where the window has no room for another pane', async () => {
+  test('offers none where the window has no room for a third pane', async () => {
     const { only, moving } = await twoTabs()
+    workspace.split('row')
     workspace.panes.wide = 600
     expect(workspace.canLand('left', only.id, moving.id)).toBe(false)
     expect(workspace.canLand('bottom', only.id, moving.id)).toBe(true)
