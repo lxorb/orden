@@ -1,4 +1,3 @@
-import type { Role } from '@orden/pass/types'
 import { type Changes, type Invite, keyProofIn, LONGEST_NAME, MOST_PAGE, personKeyIn, pinIn } from '@orden/pass/wire'
 import { Hono } from 'hono'
 import { type App, objectIn } from '../../sync-server/src/api'
@@ -6,19 +5,7 @@ import { ITEM_COLUMNS, type ItemDb, itemRowOf, keyringRowOf, VAULT_SELECT, type 
 import { seqNow } from './seq'
 
 export const changes = new Hono<App>()
-interface InviteDb {
-  vault_id: string
-  role: Role
-  key: string | null
-  meta: string
-  from_email: string | null
-  from_name: string | null
-  key_version: number
-  from_pub: string | null
-  from_sign_pub: string | null
-  key_proof: string | null
-  pin: string | null
-}
+type InviteDb = Omit<Invite, 'fromKey' | 'proof' | 'pin'> & Record<'pub' | 'signPub' | 'proof' | 'pin', string | null>
 function sinceIn(raw: string | undefined): number | null {
   const since = Number(raw ?? '0')
   return Number.isSafeInteger(since) && since >= 0 ? since : null
@@ -30,15 +17,13 @@ changes.get('/changes', async (context) => {
   const env = context.env
   const top = await seqNow(env.DB)
   const { results: rows } = await env.DB.prepare(
-    `select ${ITEM_COLUMNS.split(', ')
-      .map((one) => `i.${one}`)
-      .join(', ')}, i.seq
-       from pass_items i
-      where i.vault_id in (select m.vault_id from pass_members m
-                             join pass_vaults v on v.id = m.vault_id
-                            where m.email = ?1 and m.state = 'active' and v.deleted_at is null)
-        and i.seq > ?2 and i.seq <= ?3
-      order by i.seq limit ?4`,
+    `select ${ITEM_COLUMNS}, seq
+       from pass_items
+      where vault_id in (select m.vault_id from pass_members m
+                           join pass_vaults v on v.id = m.vault_id
+                          where m.email = ?1 and m.state = 'active' and v.deleted_at is null)
+        and seq > ?2 and seq <= ?3
+      order by seq limit ?4`,
   )
     .bind(user.email, since, top, MOST_PAGE + 1)
     .all<ItemDb & { seq: number }>()
@@ -58,8 +43,9 @@ changes.get('/changes', async (context) => {
       .bind(user.id, since)
       .first<{ keyring: string; rev: number }>(),
     env.DB.prepare(
-      `select m.vault_id, m.role, m.key, v.meta, u.email as from_email, u.name as from_name,
-              m.key_version, k.pub as from_pub, k.sign_pub as from_sign_pub, v.key_proof, m.pin
+      `select m.vault_id as vault, m.role, m.key, v.meta, coalesce(u.email, '') as "from",
+              coalesce(u.name, '') as fromName, m.key_version as keyVersion, k.pub, k.sign_pub as signPub,
+              v.key_proof as proof, m.pin
          from pass_members m
          join pass_vaults v on v.id = m.vault_id
          left join users u on u.id = m.invited_by
@@ -75,17 +61,12 @@ changes.get('/changes', async (context) => {
     more,
     keyring: keyring ? keyringRowOf(keyring) : null,
     vaults: vaults.results.map((one) => vaultRowOf(one, user.id)),
-    items: page.map(itemRowOf),
-    invites: invites.results.map((one): Invite => ({
-      vault: one.vault_id,
-      from: one.from_email ?? '',
-      fromName: (one.from_name ?? '').slice(0, LONGEST_NAME),
-      role: one.role,
-      key: one.key,
-      meta: one.meta,
-      keyVersion: one.key_version,
-      fromKey: personKeyIn({ pub: one.from_pub, signPub: one.from_sign_pub }),
-      proof: keyProofIn(objectIn(one.key_proof)),
+    items: page.map((one) => ({ ...itemRowOf(one), seq: undefined })),
+    invites: invites.results.map(({ pub, signPub, ...one }): Invite => ({
+      ...one,
+      fromName: one.fromName.slice(0, LONGEST_NAME),
+      fromKey: personKeyIn({ pub, signPub }),
+      proof: keyProofIn(objectIn(one.proof)),
       pin: pinIn(objectIn(one.pin)),
     })),
   }

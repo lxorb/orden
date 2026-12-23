@@ -2,6 +2,7 @@ import {
   isCount,
   isPassId,
   isSealed,
+  type LinkRow,
   LONGEST_LINK,
   MOST_ITEM_BYTES,
   MOST_LINK_VIEWS,
@@ -12,7 +13,6 @@ import { type App, type Env, NOT_AN_OBJECT, now, objectBody } from '../../sync-s
 import { holdsSql, vaultFor } from './access'
 import { itemOf } from './items'
 import { NO_SUCH_ITEM, NO_SUCH_LINK, NOT_A_LINK, TAKEN, TOO_MANY_LINKS } from './refusals'
-import { LINK_COLUMNS, type LinkDb, linkRowOf } from './rows'
 
 export const links = new Hono<App>()
 const USED_UP = 'max_views is not null and views >= max_views'
@@ -41,7 +41,7 @@ links.post('/links', async (context) => {
   const held = await vaultFor(context, vault, 'editor')
   if (held instanceof Response) return held
   const target = await itemOf(context.env, vault, item)
-  if (target?.deleted_at !== null) return context.json({ error: NO_SUCH_ITEM }, 404)
+  if (target?.deleted !== false) return context.json({ error: NO_SUCH_ITEM }, 404)
   const written = await context.env.DB.prepare(
     `insert into pass_links
        (id, user_id, vault_id, item_id, body, expires_at, max_views, views, created_at)
@@ -61,29 +61,22 @@ links.post('/links', async (context) => {
     const after = await vaultFor(context, vault, 'editor')
     if (after instanceof Response) return after
     const still = await itemOf(context.env, vault, item)
-    if (still?.deleted_at !== null) return context.json({ error: NO_SUCH_ITEM }, 404)
+    if (still?.deleted !== false) return context.json({ error: NO_SUCH_ITEM }, 404)
     return context.json({ error: TOO_MANY_LINKS }, 409)
   }
-  return context.json({
-    link: linkRowOf({
-      id,
-      vault_id: vault,
-      item_id: item,
-      expires_at: expires,
-      max_views: views,
-      views: 0,
-      created_at: at,
-    }),
-  })
+  const link: LinkRow = { id, vault, item, expires, views, seen: 0, created: at }
+  return context.json({ link })
 })
 links.get('/links', async (context) => {
   const user = context.get('user')
   const { results } = await context.env.DB.prepare(
-    `select ${LINK_COLUMNS} from pass_links where user_id = ? order by created_at desc`,
+    `select id, vault_id as vault, item_id as item, expires_at as expires, max_views as views, views as seen,
+            created_at as created
+       from pass_links where user_id = ? order by created_at desc`,
   )
     .bind(user.id)
-    .all<LinkDb>()
-  return context.json({ links: results.map(linkRowOf) })
+    .all<LinkRow>()
+  return context.json({ links: results })
 })
 links.delete('/links/:id', async (context) => {
   const user = context.get('user')
