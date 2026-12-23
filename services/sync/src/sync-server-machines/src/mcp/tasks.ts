@@ -1,6 +1,5 @@
 import {
   type Context,
-  doneCopyId,
   labelsChanged,
   occurrenceOf,
   otherOccurrence,
@@ -8,10 +7,10 @@ import {
   TICK_NOT_AGAIN,
   dueMoment,
   isClock,
-  nextRepeat,
   parseRule,
   type Row,
   ruleText,
+  tickedOver,
   timesWith,
   timeWithoutDay,
   todoTimes,
@@ -442,25 +441,23 @@ async function update(env: Env, token: TokenRow, args: Args): Promise<unknown> {
   if (!was || !before) throw new Said(`There is no todo ${id}.`)
   const patch = patchOf(args, before)
   const seen = args.occurrence === null ? undefined : dayArg(args, 'occurrence')
-  if (patch.done === true && !before.done && before.repeat) {
+  const to = todoOf(id, { ...was, ...patch })
+  if (patch.done === true && !before.done && to) {
     const day = occurrenceOf(before)
-    if (seen !== undefined && seen !== day) throw new Said(`${otherOccurrence(day)}; ${TICK_NOT_AGAIN}.`)
-    const today = clockOf(new Date(), await zoneOf(env, token.user_id)).today
-    const next = nextRepeat({ repeat: before.repeat, start: before.start, deadline: before.deadline }, today)
-    if (next) {
-      await keep(env, token.user_id, doneCopyId(before, today), {
+    if (before.repeat && seen !== undefined && seen !== day) {
+      throw new Said(`${otherOccurrence(day)}; ${TICK_NOT_AGAIN}.`)
+    }
+    const over = to.repeat === null ? null : tickedOver(to, clockOf(new Date(), await zoneOf(env, token.user_id)).today)
+    if (over) {
+      await keep(env, token.user_id, over.copy, {
         ...was,
+        ...patch,
         done: true,
         doneAt: Date.now(),
         repeat: null,
         gone: false,
       })
-      const moved: Fields = {
-        ...patch,
-        ...timesWith({ start: next.start, deadline: next.deadline }, before),
-        repeat: next.repeat,
-        subtasks: undone(before.subtasks),
-      }
+      const moved: Fields = { ...patch, ...over.next, subtasks: undone(to.subtasks) }
       delete moved.done
       await keep(env, token.user_id, id, moved)
       return todoOf(id, { ...was, ...moved })

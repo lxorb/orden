@@ -18,6 +18,7 @@ import {
   sortedTodos,
   type StoreWorld,
   type Todo,
+  type TodoPatch,
   type TodoServer,
   TodoStore,
 } from '../src/api'
@@ -323,6 +324,24 @@ describe('a repeating todo', () => {
       expect((await store.update(id, edit)).ok).toBe(false)
     }
     expect(store.todo(id)).toEqual(before)
+  })
+  test.each<TodoPatch>([
+    { repeat: null },
+    { repeat: 'every day' },
+    { deadline: '2026-11-20' },
+    { start: '2026-11-03', startTime: '10:00' },
+    { deadline: null, start: null },
+    { subtasks: [{ id: 'n', title: 'Pay', done: false }] },
+    { title: 'Pay the rent', priority: 3 },
+  ])('a change sent along with the tick counts as made just before it: %o', async (patch) => {
+    const shown = async (...changes: TodoPatch[]) => {
+      const { store, add } = await opened()
+      const id = await add('every month', '2026-11-01', '2026-11-15')
+      for (const change of changes) await store.update(id, change)
+      const seen = ({ created: _, doneAt: __, ...one }: Todo) => ({ ...one, id: one.id.replace(id, 'id') })
+      return store.todos.map(seen).sort((one, other) => one.id.localeCompare(other.id))
+    }
+    expect(await shown({ ...patch, done: true })).toEqual(await shown(patch, { done: true }))
   })
   test('ticked, it shows its next date and its one done copy before the disk has the tick', async () => {
     const disk = new HeldDisk()

@@ -254,6 +254,18 @@ describe('the todos, with Orden closed', () => {
       const moved = await onTheDay(() => json(key, 'update_task', { id: added.id, done: true }))
       expect(moved).toMatchObject({ done: false, start: '2026-11-30' })
     })
+    test('a rule or a date sent along with the tick counts as given just before it', async () => {
+      const key = await connector()
+      const ticked = async (more: Record<string, unknown>) => {
+        const { id } = await json(key, 'add_task', { title: 'Pay rent', deadline: '2026-11-15', repeat: 'every month' })
+        const now = await onTheDay(() => json(key, 'update_task', { id, done: true, ...more }))
+        const all = (await json(key, 'list_tasks', { done: true })).todos as { id: string; deadline?: unknown }[]
+        const copies = all.filter((one) => one.id.startsWith(`${String(id)}-`)).map((one) => one.deadline)
+        return [now.done, now.deadline, now.repeat, copies]
+      }
+      expect(await ticked({ repeat: null })).toEqual([true, '2026-11-15', null, []])
+      expect(await ticked({ deadline: '2026-11-25' })).toEqual([false, '2026-12-25', 'every month', ['2026-11-25']])
+    })
     test('a rule that does not read is refused, and an empty one stops it repeating', async () => {
       const key = await connector()
       const said = 'repeat is a rule like "every 3 days", or "every! 10 days" to count from when it is done.'

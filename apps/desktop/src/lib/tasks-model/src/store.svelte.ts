@@ -220,58 +220,37 @@ export class TodoStore {
     const back = this.moved.find((one) => one.was.id === id)
     const only = Object.keys(patch).length === 1
     if (only && patch.done === false && !was.done && back) return this.moveBack(records, was, back)
-    if (patch.done === true && !was.done && was.repeat !== null) {
-      const day = occurrenceOf(was)
-      if (saw !== undefined && saw !== day) return stale(otherOccurrence(day))
-      const { doneCopyId, nextRepeat } = loaded[1]
-      const today = dayOf(this.world.now())
-      const next = nextRepeat({ repeat: was.repeat, start: was.start, deadline: was.deadline }, today)
-      if (next) return this.moveOn(records, was, patch, { ...next, copy: doneCopyId(was, today) })
-    }
     const fields = fieldsOf(patch)
     if (patch.done !== undefined && patch.done !== was.done) fields.doneAt = patch.done ? this.world.now() : null
     if (!Object.keys(fields).length) return ok(was)
     const fits = fitsOneChange(id, { ...records.fieldsOf(id), ...fields }, this.device)
-    return fits.ok ? this.wrote(records, id, fields) : fits
+    if (!fits.ok) return fits
+    if (patch.done !== true || was.done) return this.wrote(records, id, fields)
+    const day = occurrenceOf(was)
+    if (was.repeat !== null && saw !== undefined && saw !== day) return stale(otherOccurrence(day))
+    const to = { ...was, ...patch }
+    const over = loaded[1].tickedOver(to, dayOf(this.world.now()))
+    return over ? this.moveOn(records, was, patch, to, over) : this.wrote(records, id, fields)
   }
   private async moveOn(
     records: TodoRecords,
     was: Todo,
     patch: TodoPatch,
-    next: { repeat: string; start: string | null; deadline: string | null; copy: string },
+    to: Todo,
+    { copy, next }: { copy: string; next: TodoPatch },
   ): Promise<Result<Todo>> {
     const now = this.world.now()
-    const { title, description, labels, start, startTime, deadline, deadlineTime, priority, subtasks, order } = was
-    const kept = fieldsOf({
-      title,
-      description,
-      labels,
-      start,
-      startTime,
-      deadline,
-      deadlineTime,
-      priority,
-      subtasks,
-      order,
-      done: true,
-      repeat: null,
-    })
-    const fields = fieldsOf({
-      ...patch,
-      ...timesWith({ start: next.start, deadline: next.deadline }, was),
-      done: false,
-      repeat: next.repeat,
-      subtasks: subtasks.map((one) => ({ ...one, done: false })),
-    })
+    const subtasks = to.subtasks.map((one) => ({ ...one, done: false }))
+    const fields = fieldsOf({ ...patch, ...next, done: false, subtasks })
     const before = records.fieldsOf(was.id)
     const wrote = await this.wrote(records, was.id, fields, {
-      id: next.copy,
-      fields: { ...kept, kind: KIND, created: now, doneAt: now, gone: false },
+      id: copy,
+      fields: { ...fieldsOf({ ...to, done: true, repeat: null }), kind: KIND, created: now, doneAt: now, gone: false },
     })
     if (wrote.ok) {
       this.moved = [
         ...this.moved.filter((one) => one.was.id !== was.id),
-        { was, copy: next.copy, before, after: { ...before, ...fields } },
+        { was, copy, before, after: { ...before, ...fields } },
       ]
     }
     return wrote

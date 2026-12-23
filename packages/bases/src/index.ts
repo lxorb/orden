@@ -1,7 +1,7 @@
 export * from './types'
 export { listAsWritten, noteValues } from './note-values'
 export { lineOfTask, taskHash } from './task-hash'
-export { doneCopyId, nextRepeat, tick } from './occurrence'
+export { doneCopyId, tick, tickedOver } from './occurrence'
 export { answer, blankView, cellValue, groupName, orderId, placeOfKey, rowId } from './answer'
 export { readBase, writeBase } from './base-file'
 export { bare, held } from './plain'

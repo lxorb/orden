@@ -3,6 +3,7 @@ import { changedTask, type TaskChange, writeTask } from '@orden/markdown/task-ed
 import { NO_PRIORITY, parseTask, readTask, type TaskFields } from '@orden/markdown/task-line'
 import { addDays, civil, dayNumber, todayOf } from './dates'
 import { fewerTimes, nextDate, parseRule, type Rule, ruleText } from './recurrence'
+import { timesWith, type TodoTimes } from './todo-times'
 
 function referenceOf(task: TaskFields, rule: Rule): string | undefined {
   const dates = [task.due, task.scheduled, task.deadline, task.start].filter((one) => one !== undefined)
@@ -73,6 +74,13 @@ export function doneCopyId(
 ): string {
   const day = todo.deadline ?? todo.start ?? today
   return `${todo.id.slice(0, COPY_ID_MOST - day.length - 1)}-${day}`
+}
+export function tickedOver(
+  todo: TodoTimes & { readonly id: string; readonly repeat: string | null },
+  today: string,
+): { copy: string; next: Repeating & Partial<TodoTimes> } | null {
+  const next = todo.repeat === null ? null : nextRepeat({ ...todo, repeat: todo.repeat }, today)
+  return next && { copy: doneCopyId(todo, today), next: timesWith(next, todo) }
 }
 function shiftedBy(task: TaskFields, days: number): TaskFields {
   const moved = { ...task }
