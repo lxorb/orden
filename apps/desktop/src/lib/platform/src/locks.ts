@@ -338,15 +338,13 @@ export function heldForLife(name: string, run: () => Promise<unknown>, signal?: 
   })().catch(() => void go())
 }
 export async function heldUntilTaken(name: string, held: () => void, steal: boolean): Promise<void> {
-  let had = false
   const forLife = () => {
-    had = true
     held()
     return new Promise<never>(() => undefined)
   }
   const locks = locksHere()
-  if (!locks || !(await locksWork(locks))) return forLife()
-  await locks.request(name, { steal }, forLife).catch(() => (had ? undefined : forLife()))
+  if (!locks) return forLife()
+  await locks.request(name, { steal }, forLife).catch(() => undefined)
 }
 export async function holdIfFree(name: string): Promise<(() => void) | null> {
   const locks = locksHere()
