@@ -3,7 +3,7 @@ import svelte from 'eslint-plugin-svelte'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { dirname, relative, resolve, sep } from 'node:path'
+import { dirname, resolve, sep } from 'node:path'
 import { check as checkModules, moduleOf, ROOT } from './scripts/modules.mjs'
 import { floatingCommand } from './scripts/floating-command.mjs'
 import { deepLists } from './scripts/deep-lists.mjs'
@@ -367,23 +367,14 @@ const ownApi = rule(
     })
   },
 )
-const pendingImports = rule(
+const outsideImports = rule(
   'problem',
-  {
-    pending:
-      "Module '{{own}}' imports {{what}}, which is not a module yet; reach it through a port or list '{{path}}' under pending in {{file}} until it is extracted.",
-  },
+  { outside: "Module '{{own}}' imports {{what}}, which is in no module; reach it through a port or put it in one." },
   (context) => {
     return eachImport(context, (node, specifier, own, found) => {
       if (found.module || !found.file) return
       if (!found.file.startsWith(ROOT + sep) || found.file.includes(`${sep}node_modules${sep}`)) return
-      const path = relative(ROOT, found.file).split(sep).join('/')
-      if (own.pending.some((one) => path === one || path.startsWith(one))) return
-      context.report({
-        node,
-        messageId: 'pending',
-        data: { own: own.name, what: specifier, path, file: own.file },
-      })
+      context.report({ node, messageId: 'outside', data: { own: own.name, what: specifier } })
     })
   },
 )
@@ -549,7 +540,7 @@ export default tseslint.config(
           'no-copy-append': noCopyAppend,
           'no-deep-imports': noDeepImports,
           'declared-dependencies': declaredDependencies,
-          'pending-imports': pendingImports,
+          'outside-imports': outsideImports,
           'own-api': ownApi,
           'effect-imports': effectImports,
           'timed-waits': timedWaits,
@@ -597,7 +588,7 @@ export default tseslint.config(
     rules: {
       'orden/no-deep-imports': 'error',
       'orden/declared-dependencies': 'error',
-      'orden/pending-imports': 'error',
+      'orden/outside-imports': 'error',
       'orden/own-api': 'error',
     },
   },
@@ -614,7 +605,6 @@ export default tseslint.config(
   {
     files: [
       'services/sync/src/sync-server-blog/src/math.ts',
-      'services/sync/src/sync-server-blog/src/script.ts',
       'services/sync/src/sync-server-blog/src/style.ts',
       'packages/markdown/src/embeddable.ts',
     ],
