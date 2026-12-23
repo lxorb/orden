@@ -27,3 +27,7 @@ export function expiryOf(text: string): string {
   const { year = '', month = '' } = EXPIRY.map((shape) => shape.exec(trimmed)?.groups).find((one) => one) ?? {}
   return yearMonthOf(year, month)
 }
+export function shortExpiry(text: string): string {
+  const [year = '', month = ''] = expiryOf(text).split('-')
+  return month ? `${month}/${year.slice(2)}` : text
+}

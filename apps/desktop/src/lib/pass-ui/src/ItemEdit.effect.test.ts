@@ -66,6 +66,17 @@ describe('editing an item', () => {
       content: { title: 'Lease 2027' },
     })
   })
+  test('shows the expiry of an imported card as it is typed', async () => {
+    const ui = new PassUi(null)
+    await ui.newItem({ ...blank('card'), title: 'Imported', expiry: '2029-04' })
+    shownWith(ui)
+    const expiry = target.querySelector<HTMLInputElement>('input[placeholder="MM/YY"]')
+    expect(expiry?.value).toBe('04/29')
+    typed(expiry, '04/28')
+    await saved(ui)
+    const card = pass.items.find((one) => one.content.title === 'Imported')?.content
+    expect(card?.kind === 'card' && card.expiry).toBe('04/28')
+  })
   test('says a 2FA secret it cannot read', async () => {
     const ui = new PassUi(null)
     await ui.newItem(blank('login'))

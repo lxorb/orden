@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { brandOf } from '@orden/pass/card'
+  import { brandOf, shortExpiry } from '@orden/pass/card'
   import { CARD_BRANDS, type Card } from '@orden/pass/types'
   import { Select } from '../../ui-controls/src/api'
   import EditCard from './EditCard.svelte'
@@ -46,7 +46,7 @@
   <EditField
     label="Expiration date"
     icon={FIELD_ICONS.expiry}
-    bind:value={content.expiry}
+    bind:value={() => shortExpiry(content.expiry), (next: string) => (content.expiry = next)}
     inputmode="numeric"
     placeholder="MM/YY"
     oninput={expiryTyped}

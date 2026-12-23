@@ -1,4 +1,4 @@
-import { expiryOf } from '@orden/pass/card'
+import { expiryOf, shortExpiry } from '@orden/pass/card'
 import type { Card, Identity, IdentityKey, Login } from '@orden/pass/types'
 import type { FieldRole, FormKind, PassForm } from './channel'
 
@@ -61,7 +61,7 @@ function cardPick(card: Card): RolePick {
   const by: Partial<Record<FieldRole, () => string | null>> = {
     'cc-name': () => firstOf(card.holder),
     'cc-number': () => firstOf(card.number.replace(/[\s-]/g, '')),
-    'cc-exp': () => (month ? `${month}/${year.slice(2)}` : firstOf(card.expiry)),
+    'cc-exp': () => firstOf(shortExpiry(card.expiry)),
     'cc-exp-month': () => firstOf(month),
     'cc-exp-year': () => firstOf(year),
     'cc-csc': () => firstOf(card.code),
