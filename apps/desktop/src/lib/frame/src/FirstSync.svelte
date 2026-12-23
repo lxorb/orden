@@ -19,7 +19,7 @@
     <p class="said">{arriving.said}</p>
 
     {#if arriving.stuck}
-      <button type="button" transition:fade={{ duration: dur(130) }} onclick={() => arriving.giveUp()}>
+      <button type="button" transition:fade={{ duration: dur(130) }} onclick={() => arriving.settled()}>
         Continue
       </button>
     {/if}

@@ -64,7 +64,7 @@ describe('the way out', () => {
     arriving.begin()
     arriving.expect(400)
     vi.advanceTimersByTime(6000)
-    arriving.giveUp()
+    arriving.settled()
     expect(arriving.showing).toBe(false)
     expect(arriving.stuck).toBe(false)
   })
