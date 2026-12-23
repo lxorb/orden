@@ -57,6 +57,10 @@ unstable = ["tauri/unstable"]
 name = "tauri_runtime_cef"
 path = "src/lib.rs"
 
+[[bin]]
+name = "tauri-cef-helper"
+path = "src/bin/tauri-cef-helper.rs"
+
 [[test]]
 name = "macos-application-bootstrap"
 path = "tests/macos-application-bootstrap.rs"

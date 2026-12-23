@@ -140,7 +140,7 @@ pub fn end_within(within: Duration, last_words: impl FnOnce() + Send + 'static) 
     });
 }
 #[cfg(unix)]
-pub use native::{asked_to_end, ignore_asks_to_end};
+pub use native::asked_to_end;
 pub fn window_gone(label: &str) {
     renderer::gone(label);
     if let Some(seen) = PAGES_SEEN.held().as_mut() {

@@ -116,10 +116,6 @@ def ended_by(it: Drive, how: str, sig: signal.Signals | None, then: signal.Signa
         wrong.append(f"{how}: took {took:.2f} s, more than its {WITHIN} s")
     if ASKED not in dictionaries(it.config):
         wrong.append(f"{how}: the dictionaries the engine was given just before the end are not in its preferences: {dictionaries(it.config)}")
-    if sys.platform == "darwin" and sig is not None:
-        if not wrong:
-            print(f"{how}: ended with {code} after {took:.2f} s by the engine's own handler, and the engine kept its change", flush=True)
-        return wrong
     if sig is not None and SAID not in it.logged():
         wrong.append(f"{how}: the log does not say the app took the quit's road")
     if sig is None and SAID in it.logged():
@@ -238,11 +234,9 @@ def main() -> int:
         if sys.platform == "win32":
             wrong += ended_by(it, "a person", None)
         else:
-            ending = (signal.SIGTERM,) if sys.platform == "darwin" else (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
-            for sig in ending:
+            for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
                 wrong += ended_by(it, f"the group by {sig.name}", sig)
-            if sys.platform.startswith("linux"):
-                wrong += ended_by(it, "the group by SIGTERM and SIGHUP at once", signal.SIGTERM, signal.SIGHUP)
+            wrong += ended_by(it, "the group by SIGTERM and SIGHUP at once", signal.SIGTERM, signal.SIGHUP)
             wrong += ended_by(it, "the app alone by SIGTERM", signal.SIGTERM)
             wrong += ended_by(it, "a person", None)
             wrong += killed(it)

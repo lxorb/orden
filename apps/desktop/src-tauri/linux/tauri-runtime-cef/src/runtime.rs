@@ -2882,11 +2882,11 @@ pub fn run_cef_helper_process() {
   });
 
   #[cfg(target_os = "macos")]
-  let _loader = {
+  {
     let loader = cef::library_loader::LibraryLoader::new(&std::env::current_exe().unwrap(), true);
     assert!(loader.load());
-    loader
-  };
+    std::mem::forget(loader);
+  }
 
   // Declare the version the browser process passed, if any.
   let version = child_process_api_version(std::env::args_os()).unwrap_or(sys::CEF_API_VERSION_LAST);
@@ -2907,6 +2907,17 @@ wrap_app! {
   struct TauriCefHelperApp;
 
   impl App {
+    fn on_before_command_line_processing(
+      &self,
+      _process_type: Option<&CefString>,
+      _command_line: Option<&mut CommandLine>,
+    ) {
+      #[cfg(unix)]
+      for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
+        unsafe { libc::signal(signal, libc::SIG_IGN) };
+      }
+    }
+
     fn render_process_handler(&self) -> Option<RenderProcessHandler> {
       Some(ipc::TauriRenderProcessHandler::new())
     }

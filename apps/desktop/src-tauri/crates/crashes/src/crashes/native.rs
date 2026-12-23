@@ -19,9 +19,9 @@ pub fn install(dir: &Path, version: &str) {
     }
     here::install(&dir.join(STUB));
 }
-pub use here::end_now;
 #[cfg(unix)]
-pub use here::{asked_to_end, ignore_asks_to_end};
+pub use here::asked_to_end;
+pub use here::end_now;
 struct Out<'a> {
     room: &'a mut [u8],
     len: usize,
@@ -211,11 +211,6 @@ mod here {
             }
         }
         heard
-    }
-    pub fn ignore_asks_to_end() {
-        for signal in ENDING {
-            unsafe { libc::signal(signal, libc::SIG_IGN) };
-        }
     }
     fn ignored(signal: c_int) -> bool {
         unsafe {

@@ -195,8 +195,8 @@ describe('what a build is called', () => {
       'Orden-1.0.0-linux-x64.deb.sig',
     ])
   })
-  test.skipIf(process.platform === 'win32')('a Mac build without its icon with the dark look fails', () => {
-    const built = (car: string, plist: string, ...asked: string[]) => {
+  test.skipIf(process.platform === 'win32')('a Mac build without its dark icon or our own helper fails', () => {
+    const built = (car: string, plist: string, helper: string, ...asked: string[]) => {
       const at = folder('mac')
       const crate = join(at, 'apps', 'desktop', 'src-tauri')
       for (const one of [join(at, 'scripts'), join(at, 'bin'), join(crate, 'linux'), join(crate, 'target')])
@@ -207,11 +207,12 @@ describe('what a build is called', () => {
         writeFileSync(join(one, 'Cargo.lock'), '')
       }
       const app = 'src-tauri/target/release/bundle/macos/Orden.app/Contents'
+      const helpers = `"${app}/Frameworks/Orden Helper (Renderer).app/Contents/MacOS"`
       for (const [name, body] of [
         ['uname', 'echo Darwin'],
         [
           'npx',
-          `mkdir -p ${app}/Resources; printf '${car}' >${app}/Resources/Assets.car; echo '${plist}' >${app}/Info.plist`,
+          `mkdir -p ${app}/Resources ${helpers}; echo '${helper}' >${helpers}/helper; printf '${car}' >${app}/Resources/Assets.car; echo '${plist}' >${app}/Info.plist`,
         ],
       ] as const) {
         writeFileSync(join(at, 'bin', name), `#!/bin/sh\n${body}\n`)
@@ -223,10 +224,12 @@ describe('what a build is called', () => {
         env,
       }).status
     }
-    expect(built('car', '<key>CFBundleIconName</key>')).toBe(0)
-    expect(built('', '<key>CFBundleIconName</key>')).toBe(1)
-    expect(built('car', '<key>CFBundleIconFile</key>')).toBe(1)
-    expect(built('', '', '--no-bundle')).toBe(0)
+    const ours = 'tauri-runtime-cef/src/runtime.rs'
+    expect(built('car', '<key>CFBundleIconName</key>', ours)).toBe(0)
+    expect(built('', '<key>CFBundleIconName</key>', ours)).toBe(1)
+    expect(built('car', '<key>CFBundleIconFile</key>', ours)).toBe(1)
+    expect(built('car', '<key>CFBundleIconName</key>', '')).toBe(1)
+    expect(built('', '', '', '--no-bundle')).toBe(0)
   })
 })
 describe('the workflows', () => {

@@ -505,7 +505,7 @@ pub fn cef_helper() -> bool {
     if !std::env::args_os().any(|arg| arg.as_encoded_bytes().starts_with(b"--type=")) {
         return false;
     }
-    engine::renderer::run();
+    tauri_runtime_cef::run_cef_helper_process();
     true
 }
 pub fn run_on(builder: tauri::Builder<Engine>, #[cfg(desktop)] claim: one_app::Claim) {

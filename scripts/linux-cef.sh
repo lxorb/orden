@@ -107,6 +107,7 @@ case "${1:-use}" in
         [ -n "$files" ] && set -- "$@" --config "{\"bundle\":{\"linux\":{\"appimage\":{\"files\":{$files}}}}}"
         ;;
     esac
+    [ "$(uname -s)" != Darwin ] || export CARGO="$here/scripts/mac-helper-cargo.sh"
     cd "$here/apps/desktop"
     if [[ "$(uname -s):${1:-}" == Darwin:bu* && " $* " != *" --no-bundle "* ]]; then
       started=$(mktemp)
@@ -114,6 +115,8 @@ case "${1:-use}" in
       built=$(find "$app/target" -path '*/bundle/macos/*.app' -prune -newer "$started")
       [ -s "$built/Contents/Resources/Assets.car" ] && grep -q CFBundleIconName "$built/Contents/Info.plist" ||
         { echo "the app '$built' lacks icons/Assets.car or its CFBundleIconName, so its dark icon would be the one macOS makes up" >&2; exit 1; }
+      grep -q 'tauri-runtime-cef/src/runtime.rs' "$built/Contents/Frameworks/"*'Helper (Renderer).app/Contents/MacOS/'* ||
+        { echo "the engine's processes of '$built' do not run the program of linux/tauri-runtime-cef" >&2; exit 1; }
       exit
     fi
     if [ "$(uname -s)" != Linux ] || { [ "${1:-}" != build ] && [ "${1:-}" != bundle ]; } || ! appimage_asked "$@"; then

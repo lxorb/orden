@@ -30,7 +30,6 @@ impl Quitting {
     fn asks(&self) -> bool {
         self.0.compare_exchange(RUNNING, ASKING, Ordering::SeqCst, Ordering::SeqCst).is_ok()
     }
-    #[cfg(not(target_os = "macos"))]
     fn asked_by_the_system(&self) {
         orden_crashes::crashes::crash_leaving();
         self.1.store(true, Ordering::SeqCst);
@@ -103,8 +102,8 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
         RunEvent::Ready => {
             #[cfg(target_os = "macos")]
             asked_to_quit::listen(app);
-            #[cfg(all(unix, not(target_os = "macos")))]
-            asked_to_end::listen(app);
+            #[cfg(unix)]
+            asked_to_end(app);
         }
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { has_visible_windows: false, .. } => launch::reopen(app),
@@ -388,17 +387,11 @@ mod asked_to_quit {
         true
     }
 }
-#[cfg(all(unix, not(target_os = "macos")))]
-mod asked_to_end {
-    use tauri::AppHandle;
-
-    pub fn listen(app: &AppHandle) {
-        let app = app.clone();
-        let _heard =
-            orden_crashes::crashes::asked_to_end(move || super::quit_as_the_system_asks(&app));
-    }
+#[cfg(unix)]
+fn asked_to_end(app: &AppHandle) {
+    let app = app.clone();
+    let _heard = orden_crashes::crashes::asked_to_end(move || quit_as_the_system_asks(&app));
 }
-#[cfg(not(target_os = "macos"))]
 pub fn quit_as_the_system_asks(app: &AppHandle) {
     ends_in_time(app);
     orden_base::logs::say(app, "info", "lifecycle: asked to end by the system, quitting");
@@ -593,7 +586,6 @@ mod tests {
         assert!(helpers_stay(true, RUNNING, 0, false));
         assert!(helpers_stay(false, LEAVING, 0, false));
     }
-    #[cfg(not(target_os = "macos"))]
     #[test]
     fn a_quit_the_system_asked_for_installs_no_update_it_could_cut_off() {
         let asked = Quitting::default();
