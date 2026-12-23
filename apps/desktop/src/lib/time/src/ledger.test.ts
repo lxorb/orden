@@ -154,6 +154,17 @@ describe('trading time records with the account', () => {
       expect((await disk.rows()).map((one) => [one.value, one.own])).toEqual([[ends, null]])
     },
   )
+  test('a record deleted here is deleted in the account where the disk does not say what it was made on, as v0.23.4 left it', async () => {
+    const server = new FakeTimeServer()
+    const disk = memoryDisk('one')
+    await server.push([{ kind: 'span', id: 'a', value: V }])
+    await disk.put([row(null)])
+    await traded(disk, server)
+    expect([server.entries.get('span:a')?.value, (await disk.rows())[0]]).toMatchObject([
+      null,
+      { value: null, own: null },
+    ])
+  })
   test('a change taken back while its answer was lost is taken back in the account too', async () => {
     const server = new FakeTimeServer()
     const disk = memoryDisk('one')

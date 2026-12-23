@@ -26,8 +26,10 @@ export const changedFrom = (base: Value | undefined, row: Omit<Row, 'seq' | 'own
   seq: 0,
   own: [base],
 })
-function parts(one: Value | undefined, other: Value | undefined): string[] {
-  const keys = unlike(one ?? null, other ?? null)
+const TAKEN_AWAY = ['']
+function parts(one: Value, other: Value | undefined): string[] {
+  if (!one && other === undefined) return TAKEN_AWAY
+  const keys = unlike(one, other ?? null)
   return keys.some((key) => RANGE.includes(key)) ? [...new Set([...keys, ...RANGE])] : keys
 }
 const changed = (value: Value, known: Own): string[] => [...new Set(known.flatMap((one) => parts(value, one)))]
