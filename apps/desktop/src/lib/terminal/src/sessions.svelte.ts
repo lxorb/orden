@@ -54,6 +54,7 @@ const TMUX_HERE = 7770
 const FIRST_RETRY = 1000
 const LONGEST_RETRY = 15_000
 const MOST_RETRIES = 40
+const STEADY = 10_000
 const STILL_TYPING = 1000
 function windowsPty(): { backend: 'conpty'; buildNumber: number } | undefined {
   if (platform() !== 'windows') return undefined
@@ -91,6 +92,7 @@ class Session implements Fronted, Taker {
     () => this.tryAgain(),
     () => Math.min(LONGEST_RETRY, FIRST_RETRY * 2 ** (this.tries - 1)),
   )
+  private readonly steady = whenQuiet(() => (this.tries = 0), STEADY)
   resumable = $state<string | null>(null)
   offered = $state<string | null>(null)
   private readonly offerGoes = whenQuiet(() => (this.offered = null), OFFERED_FOR)
@@ -212,7 +214,11 @@ class Session implements Fronted, Taker {
     )
     term.parser.registerOscHandler(777, (data) => this.noticed(osc777Notice(data)))
     term.parser.registerOscHandler(52, (data) => this.clipboard(data))
-    term.parser.registerOscHandler(TMUX_HERE, () => (this.tmux = true))
+    term.parser.registerOscHandler(TMUX_HERE, () => {
+      this.tmux = true
+      this.steady()
+      return true
+    })
     term.onBell(() => this.noticed({ title: null, body: '' }))
     term.onTitleChange((title) => {
       if (this.online) return
@@ -539,6 +545,7 @@ class Session implements Fronted, Taker {
   }
   end() {
     this.retrying.cancel()
+    this.steady.cancel()
     this.waitingIdle.cancel()
     this.offerGoes.cancel()
     this.unwatch()
@@ -791,7 +798,7 @@ class Session implements Fronted, Taker {
   }
   private parted(host: string, code: number) {
     if (!this.offline) return
-    if (this.tmux) this.tries = 0
+    this.steady.cancel()
     if (code === 255) {
       if (this.tmux || this.tries > 0) this.reconnectSoon()
     } else if (code > 0 && !this.tmux) {

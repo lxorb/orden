@@ -218,11 +218,12 @@ test('a connection that drops after it was up comes back by itself, to the same 
   expect(spawns()[1]?.args).toMatchObject({ shell: 'ssh:pi', key, plain: false })
   expect(sessionOf(tab).offline).toBe(false)
 })
-test('a connection that keeps failing goes on trying, slower each time', async () => {
+test('a connection that keeps failing, also right after it was up, goes on trying, slower each time', async () => {
   await connected()
   tmuxAnswers()
   said({ exit: 255 })
   await vi.waitFor(() => expect(spawns()).toHaveLength(2), { timeout: 3000 })
+  tmuxAnswers()
   said({ exit: 255 })
   await idle(1500)
   expect(spawns()).toHaveLength(2)
