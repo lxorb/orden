@@ -23,6 +23,20 @@ afterEach(() => {
   unlocks.lockAll()
   workspace.protection.set(ROOT, NOTE, null)
 })
+test('a message that came before the note it links to gets its card once the note is here', async () => {
+  vi.spyOn(links, 'targetOf').mockRestore()
+  void links.build(ROOT)
+  const target = document.createElement('div')
+  links.targetOf(`${ROOT}/Chat.md`, { kind: 'wikilink', target: 'Plan' })
+  const shown = mount(NoteCard, { target, props: { target: 'Plan', from: `${ROOT}/Chat.md` } })
+  await settle()
+  expect(target.textContent).toBe('')
+  links.noteSaved(`${ROOT}/Plan.md`, '# Plan\n')
+  await settle()
+  expect(target.textContent).toContain('Plan')
+  void unmount(shown)
+  links.clear()
+})
 describe('a chat card for a protected note', () => {
   test('shows none of its words while the note is shut, and them once it opens and none when it shuts again', async () => {
     const target = document.createElement('div')

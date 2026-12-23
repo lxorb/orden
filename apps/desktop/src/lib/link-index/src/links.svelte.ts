@@ -265,6 +265,7 @@ export const refOf = (note: ScannedNote): NoteRef => ({
   blocks: note.blocks,
   aliases: note.aliases,
 })
+const noAnswersYet = (_names: unknown, _files: unknown) => new Map<string, string | null>()
 class Links {
   private notes = $state.raw<ScannedNote[]>([])
   private files = $state.raw<readonly string[]>([])
@@ -511,7 +512,6 @@ class Links {
   }
   private changed() {
     this.read.clear()
-    this.resolved.clear()
     this.filesFound.clear()
     this.version++
   }
@@ -570,7 +570,10 @@ class Links {
   indexed(root: string, scans: readonly ScannedNote[]) {
     if (!scans.length) return
     if (this === links) for (const hear of indexing) hear(root, scans)
-    if (this.root !== null && samePath(root, this.root)) this.put(...scans)
+    if (this.root !== null && samePath(root, this.root)) {
+      this.fileAdded(...scans.map((one) => one.path).filter((path) => !isMarkdownPath(path)))
+      this.put(...scans)
+    } else if (this.others.delete(root)) this.changed()
   }
   hearIndexed(hear: (root: string, scans: readonly ScannedNote[]) => void): () => void {
     indexing.add(hear)
@@ -598,12 +601,9 @@ class Links {
     })
   }
   private put(...scanned: ScannedNote[]) {
-    this.edit((notes) =>
-      scanned.reduce<ScannedNote[]>((held, one) => {
-        const at = held.findIndex((note) => this.keyOf(note.path) === this.keyOf(one.path))
-        return at === -1 ? [...held, one] : [...held.slice(0, at), one, ...held.slice(at + 1)]
-      }, notes.slice()),
-    )
+    this.edit((notes) => [
+      ...new Map([...notes, ...scanned].map((note) => [this.keyOf(note.path), note] as const)).values(),
+    ])
   }
   noteGone(path: string) {
     const relative = this.relative(path)
@@ -869,7 +869,6 @@ class Links {
     this.read.set(relative, text)
     return text
   }
-  private resolved = new Map<string, string | null>()
   private readonly byName = $derived.by(() => {
     this.namesBuilt++
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and thrown away inside the derived
@@ -883,6 +882,7 @@ class Links {
     }
     return map
   })
+  private readonly resolved = $derived(noAnswersYet(this.byName, this.files))
   private readonly notesByPath = $derived.by(() => new Map(this.notes.map((one) => [one.path, one])))
   async rebased(text: string, from: string, to: string, along?: string): Promise<string | null> {
     const was = this.otherHolding(from) === null ? this.relative(from) : null
