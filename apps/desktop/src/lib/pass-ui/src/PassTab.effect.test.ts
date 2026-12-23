@@ -4,7 +4,7 @@ import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { forgetLocal } from '../../pass-sync/src/local'
 import { asked } from '../../pass-sync/src/api'
-import { prompt, reloading } from '../../ui-kit/src/api'
+import { prompt, reloading, viewport } from '../../ui-kit/src/api'
 import { button, closed, showing, target, typed, until } from '../test/drawn'
 import { opened, PASSWORD, pass } from '../test/opened'
 
@@ -149,6 +149,24 @@ describe('the Pass tab', () => {
     flushSync()
     expect(field?.textContent).toContain(SECRET)
     copied.mockRestore()
+  })
+  test('Back on a tablet leaves an item for the list, as the arrow over the item does', async () => {
+    closed()
+    viewport.device = 'tablet'
+    const wide = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(700)
+    showing(PassTab, { tab: null, focused: true })
+    const made = await pass.create(await setUp(), login('Shop'))
+    const row = () => target.querySelector<HTMLButtonElement>(`[data-item="${made.id}"]`)
+    for (const back of [() => history.back(), () => button('Back').click()]) {
+      await until(() => row() !== null, 'the row')
+      row()?.click()
+      await until(() => target.querySelector('article.item') !== null, 'the item')
+      expect(target.querySelector('[data-columns="2"]')).not.toBeNull()
+      back()
+      await until(() => target.querySelector('article.item') === null, 'the list again')
+    }
+    wide.mockRestore()
+    viewport.device = 'desktop'
   })
   test('locks, refuses a wrong password and opens for the right one', async () => {
     const vault = await setUp()
