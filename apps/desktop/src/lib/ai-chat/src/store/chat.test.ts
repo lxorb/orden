@@ -399,7 +399,7 @@ describe('the panel’s chats', () => {
     chat.submit({ front: null, selection: '' })
     const asked = chat.thread
     await waitFor(() => expect(chat.resets[String(asked?.id)]).toEqual({ until, waiting: false }))
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    vi.useFakeTimers({ now: until - 3_600_000, toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     chat.waitForReset(true)
     chat.newThread()
     await vi.advanceTimersByTimeAsync(until - Date.now())
@@ -417,7 +417,7 @@ describe('the panel’s chats', () => {
     chat.text = 'go on'
     chat.submit({ front: null, selection: '' })
     await waitFor(() => expect(chat.resets[String(chat.thread?.id)]?.waiting).toBe(false))
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    vi.useFakeTimers({ now: until - 3_600_000, toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     chat.waitForReset(true)
     chat.waitForReset(false)
     await vi.advanceTimersByTimeAsync(7_200_000)

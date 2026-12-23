@@ -94,3 +94,15 @@ test('a lint rule takes its options in one block alone: the last block would sil
   expect(told.length).toBeGreaterThan(5)
   expect(told.filter((name, at) => told.indexOf(name) !== at)).toEqual([])
 })
+test('every vitest config takes the one moment of scripts/test-clock.ts for its fake clock, and every package with tests has one', () => {
+  const configs = tracked.filter((path) => /\/vitest[^/]*\.config\.ts$/.test(path))
+  const homes = tracked.flatMap((path) => /^((?:apps|packages|services)\/[^/]+)\/.*\.test\.ts$/.exec(path)?.[1] ?? [])
+  const pinned = /import \{ fakeTimers \} from '\.\.\/\.\.\/scripts\/test-clock'[^]*\btest: \{\s*fakeTimers\b/
+  const own = configs.filter((path) => {
+    const text = readFileSync(join(ROOT, path), 'utf8')
+    return !pinned.test(text) || text.includes('fakeTimers:')
+  })
+  expect(own).toEqual([])
+  expect([...new Set(homes)].filter((home) => !configs.includes(`${home}/vitest.config.ts`))).toEqual([])
+  expect(configs.length).toBeGreaterThan(10)
+})

@@ -23,11 +23,11 @@ const boxOf = (said: string, title: string) =>
 test('a repeating todo with a start and no deadline is ticked from a list kept from before lists named the date', async () => {
   const made = await addTask('Water plants', { typed: false })
   if (!made) throw new Error('no todo')
-  await todos.update(made.id, { start: '2026-11-15', repeat: 'every month' })
+  await todos.update(made.id, { start: '2026-01-15', repeat: 'every month' })
   boxOf(older(JSON.stringify(await listed())), 'Water plants')?.click()
-  await vi.waitFor(() => expect(todos.todo(made.id)?.start).not.toBe('2026-11-15'))
+  await vi.waitFor(() => expect(todos.todo(made.id)?.start).not.toBe('2026-01-15'))
   const done = todos.todos.filter((one) => one.title === 'Water plants' && one.done)
-  expect(done.map((one) => one.start)).toEqual(['2026-11-15'])
+  expect(done.map((one) => one.start)).toEqual(['2026-01-15'])
 })
 test.each([
   ['', 'Pay rent', (said: string) => said],

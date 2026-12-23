@@ -10,8 +10,9 @@ const today = new Date().toISOString().slice(0, 10)
 const CLOCKS = [
   { zone: 'UTC', at: `${today}T00:05:00Z` },
   { zone: 'America/New_York', at: '2026-11-01T03:55:00Z' },
+  { zone: 'Europe/Zurich', at: '2026-03-28T22:55:00Z' },
 ]
-const projects = ['apps/desktop', ...globSync('packages/*/', { cwd: ROOT })]
+const projects = ['apps/desktop', ...globSync('{packages,services}/*/', { cwd: ROOT })]
 let failed = 0
 for (const project of projects) {
   const cwd = `${ROOT}${project}`

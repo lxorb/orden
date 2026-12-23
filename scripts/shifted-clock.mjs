@@ -6,7 +6,8 @@ if (at && !globalThis[SHIFTED]) {
   const target = Real.parse(at)
   if (Number.isNaN(target)) throw new Error(`ORDEN_TEST_CLOCK is not a date: ${at}`)
   const realNow = Real.now
-  const offset = target - realNow()
+  process.env.ORDEN_TEST_CLOCK_SHIFT ??= String(target - realNow())
+  const offset = Number(process.env.ORDEN_TEST_CLOCK_SHIFT)
   const now = () => realNow() + offset
   Real.now = now
   globalThis.Date = new Proxy(Real, {

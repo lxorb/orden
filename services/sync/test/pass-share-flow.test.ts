@@ -505,9 +505,9 @@ describe('a secure link', () => {
     expect(listed).toMatchObject({ id: made.link.id, views: 2, seen: 2 })
   })
   test('stops opening once it expires, and is swept with the others', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
     const { made } = await linked(null, HOUR)
     expect((await opened(made.link.id)).status).toBe(200)
-    vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(Date.now() + 2 * HOUR)
     expect((await opened(made.link.id)).status).toBe(410)
     expect(await apiOf(ada).removeExpired()).toBe(1)

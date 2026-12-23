@@ -100,6 +100,7 @@ async function opened(): Promise<void> {
     await vi.waitFor(() => expect(shown).toEqual(new Set([tab])), { timeout: 10_000 })
   }
   vi.useFakeTimers()
+  frames.length = 0
 }
 function switched(from: string, order: string[]): Promise<void> {
   return order.reduce(async (before, tab, at) => {

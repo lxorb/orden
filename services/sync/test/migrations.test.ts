@@ -25,6 +25,9 @@ function seed(database: DatabaseSync): void {
      values ('sp', 'u', 'Space', 1, 1)`,
   )
 }
+function nowOf(database: DatabaseSync): number {
+  return Number(database.prepare('select unixepoch() * 1000 as now').get()?.now)
+}
 function indexes(database: DatabaseSync, table: string): string[] {
   return database
     .prepare(`select name from sqlite_master where type = 'index' and tbl_name = ?`)
@@ -293,7 +296,7 @@ describe('0064, the versions kept as they are', () => {
       `insert into notes (id, space_id, path, seq, updated_at, deleted, size, hash)
        values ('n', 'sp', 'n.md', 1, 1, 0, 2, 'abc')`,
     )
-    const now = Date.now()
+    const now = nowOf(database)
     database.exec(
       `insert into note_versions (note_id, at, hash, size)
        values ('n', ${now - 60 * 60 * 1000}, 'old', 2), ('n', ${now - 60 * 1000}, 'new', 2)`,
@@ -469,7 +472,7 @@ describe('0103, members who were in a space but still showed as invited', () => 
 describe('0106, one availability in place of Appear offline and Do not disturb', () => {
   test('takes appear offline first, then a standing Do not disturb, and keeps every status line', () => {
     const database = upTo('0105_homed_pictures.sql')
-    const later = Date.now() + 3_600_000
+    const later = nowOf(database) + 3_600_000
     const user = database.prepare('insert into users (id, email, created_at, hidden, status) values (?, ?, 1, ?, ?)')
     user.run('both', 'both@b.c', 1, JSON.stringify({ emoji: '', text: '', until: null, quiet: true }))
     user.run('quiet', 'quiet@b.c', 0, JSON.stringify({ emoji: '🎧', text: 'Focus', until: later, quiet: true }))

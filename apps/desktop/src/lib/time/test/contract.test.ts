@@ -368,9 +368,13 @@ describe('a block split or merged, and the time of any range with and without th
     expect(notSet(spans, used(12.5 * H, 12.75 * H), 0, 24 * H, 18 * H)).toEqual([])
     const night = [...minutes, ...used(23 * H, 23 * H + 10 * M), ...used(31 * H, 31 * H + 10 * M)]
     const twoDays = [...spans, block('d', 32 * H, 33 * H, 'work')]
-    expect(rangeTotals(twoDays, night, 0, 48 * H, 40 * H, { untracked: true }).untracked).toBe(
-      H + 2 * H + 8 * H + 10 * M + H,
-    )
+    const midnight = new Date(1970, 0, 1).getTime()
+    const spansHere = twoDays.map((one) => ({ ...one, start: midnight + one.start, end: midnight + (one.end ?? 0) }))
+    const nightHere = night.map((one) => ({ ...one, at: midnight + one.at }))
+    const totals = rangeTotals(spansHere, nightHere, midnight, midnight + 48 * H, midnight + 40 * H, {
+      untracked: true,
+    })
+    expect(totals.untracked).toBe(H + 2 * H + 8 * H + 10 * M + H)
     const timer = [block('t', 10 * H + 30_000, null, 'work')]
     expect(notSet(timer, used(9.5 * H, 18 * H), 0, 24 * H, 18 * H)).toEqual([{ from: 9.5 * H, to: 10 * H + 30_000 }])
     const filled = applied(spans, placeBlock(spans, 10 * H, 12 * H, 'read', 18 * H))
