@@ -1,5 +1,5 @@
 import { account } from '../../accounts/src/api'
-import { log, isNative } from '../../platform/src/api'
+import { log, isNative, reload } from '../../platform/src/api'
 import { HANDOFF_PATH, isEmpty, isHandoff, LEGACY_WEBS, unpack, WEB } from '../../handoff/src/api'
 import { firstVisiting } from '../../workspace/src/api'
 
@@ -56,7 +56,7 @@ class TakingOver {
       unpack(handoff)
         .then(() => {
           this.visit?.answered()
-          location.reload()
+          return reload()
         })
         .catch((error: unknown) => {
           log('warn', `the notes from the old address could not be written here: ${String(error)}`)

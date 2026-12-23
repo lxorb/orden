@@ -3,7 +3,7 @@
   import Pane from './Pane.svelte'
   import PaneTree from './PaneTree.svelte'
   import { dividerAt, dividerReach, type Frame, paneIn, type Split, tracks } from '../../panes/src/api'
-  import { log } from '../../platform/src/api'
+  import { log, reload } from '../../platform/src/api'
 
   const { frame }: { frame: Frame } = $props()
   const split = $derived(frame.kind === 'split' ? frame : null)
@@ -132,7 +132,7 @@
   </div>
 {:else if lost}
   <div class="lost" role="alert">
-    <button class="orden-button" onclick={() => location.reload()}>Reload</button>
+    <button class="orden-button" onclick={() => void reload()}>Reload</button>
   </div>
 {:else if frame.kind === 'pane'}
   <svelte:boundary onerror={rebuilt}>

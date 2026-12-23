@@ -239,6 +239,12 @@ const ONLY_IN: Law[] = [
     wrong: ["keep('key', JSON.stringify(said))"],
   },
   {
+    law: 'the page is left only by what waits until the words typed are kept',
+    pattern:
+      /(?<!(?<!\b(?:window|globalThis|document))\.)\blocation(?:\.(?:reload\(|assign\(|replace\(|href\s*=(?!=))|\s*=(?!=))/,
+    only: ['lib/platform/src/reload.ts', 'lib/ui-kit/src/reload-when.ts', 'lib/updates/src/updater.ts', 'main.ts'],
+  },
+  {
     law: 'bytes cross to the crate raw, never as base64 or an array of numbers',
     pattern:
       /\(\s*'[a-z][a-z0-9_]*'\s*,\s*\{[^{}]*(?:\bbase64\s*[:,}]|toBase64\(|\[\.\.\.\s*(?:new Uint8Array|bytes\b)|Array\.from\(\s*(?:new Uint8Array|bytes\b))/,
