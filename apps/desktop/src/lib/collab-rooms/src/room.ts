@@ -62,7 +62,6 @@ export class Room extends WordsRoom {
   private async startedFrom(): Promise<Base | undefined> {
     const { hash, digest } = this.joining
     const before = sharedBefore(this.joining.noteId)
-    if (this.left) return undefined
     const asked = this.note.text.toString()
     const asksRoom = this.words
     const [mine, theirs] = await Promise.all([writtenAs(asked, hash, digest), writtenAs(asksRoom, hash, digest)])
