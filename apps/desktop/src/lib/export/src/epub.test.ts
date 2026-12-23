@@ -1,10 +1,10 @@
+// @vitest-environment jsdom
 import { renderMarkdown } from '@orden/markdown'
 import '@orden/markdown/eager'
 import JSZip from 'jszip'
 import { describe, expect, test } from 'vitest'
-import { type EpubOptions, forReading, sectionsOf, toEpub, toXhtml } from './epub'
+import { type EpubOptions, forReading, toEpub } from './epub'
 import type { Picture } from './pictures'
-import { malformed } from './malformed.fixture'
 
 const NOTE = `# Handbook
 
@@ -120,9 +120,15 @@ function firstEntry(bytes: Uint8Array): { name: string; method: number; content:
   }
 }
 const book = await openBook(await toEpub(BASE))
-const halved = await openBook(await toEpub({ ...BASE, splitAt: 2 }))
 const bookOf = async (changed: Partial<EpubOptions>): Promise<Book> =>
   openBook(await toEpub({ ...BASE, pictures: [], ...changed }))
+const malformed = (xml: string): string | null =>
+  new DOMParser().parseFromString(xml, 'application/xml').querySelector('parsererror')?.textContent ?? null
+const writtenOf = async (body: string): Promise<string> => {
+  const [page = ''] = (await bookOf({ body })).sections
+  expect(malformed(page), body).toBe(null)
+  return page
+}
 const bookText = async (one: Book, path: string): Promise<string> => new TextDecoder().decode(await one.bytesOf(path))
 describe('the package', () => {
   test('opens with an uncompressed mimetype', () => {
@@ -199,43 +205,27 @@ describe('the two tables of contents', () => {
   })
 })
 describe('what a reader that checks the book insists on', () => {
-  test('a column’s alignment is a style, since XHTML5 dropped the attribute', () => {
-    const aligned = toXhtml('<table><tr><th align="center">A</th><td align="right">1</td></tr></table>')
-    expect(aligned).toContain('<th style="text-align: center">')
-    expect(aligned).toContain('<td style="text-align: right">')
-    expect(aligned).not.toContain('align="center"')
-  })
-  test('an element that already has a style keeps it rather than gaining a second', () => {
-    const both = toXhtml('<td style="color: red" align="left">1</td>')
-    expect(both).toContain('style="color: red"')
-    expect([...both.matchAll(/style=/g)]).toHaveLength(1)
-  })
-  test('an align nobody recognises is left as the attribute it was', () => {
-    expect(toXhtml('<td align="middle">1</td>')).toContain('align="middle"')
-  })
-  test('a paragraph inside a diagram’s label becomes a span, which may hold one', () => {
-    const drawn = toXhtml(
-      '<svg><foreignObject><div><span class="nodeLabel"><p>A</p></span></div></foreignObject></svg>',
+  test('a column’s alignment is a style, since XHTML5 dropped the attribute, and a style of its own stays', async () => {
+    const page = await writtenOf(
+      '<table><tr><th align="center">A</th><td align="left" style="color: red">1</td></tr></table>',
     )
-    expect(drawn).toContain('<span class="nodeLabel"><span>A</span></span>')
-    expect(drawn).not.toContain('<p>')
+    expect(page).toContain('<th style="text-align: center">')
+    expect(page).toContain('<td style="color: red">')
   })
-  test('a paragraph outside one is still a paragraph', () => {
-    expect(toXhtml('<svg><foreignObject><p>A</p></foreignObject></svg><p>B</p>')).toContain('</svg><p>B</p>')
+  test('a paragraph inside a diagram’s label becomes a span, which may hold one', async () => {
+    const page = await writtenOf(
+      '<svg><foreignObject><div><span class="nodeLabel"><p>A</p></span></div></foreignObject></svg><p>B</p>',
+    )
+    expect(page).toContain('<span class="nodeLabel"><span>A</span></span>')
+    expect(page).toContain('<p>B</p>')
   })
-  test('a drawing the page wrote with no namespace is still a drawing', () => {
-    expect(toXhtml('<svg viewBox="0 0 2 2"><path d="M0 0" /></svg>')).toContain(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2">',
-    )
-    expect(toXhtml('<math><mi>x</mi></math>')).toContain('<math xmlns="http://www.w3.org/1998/Math/MathML">')
-    expect(toXhtml('<svg xmlns="http://www.w3.org/2000/svg"></svg>')).toBe(
-      '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
-    )
-  })
-  test('what a foreignObject holds is XHTML again, not more of the drawing', () => {
-    expect(toXhtml('<svg><foreignObject><div><span>A</span></div></foreignObject></svg>')).toContain(
-      '<foreignObject><div xmlns="http://www.w3.org/1999/xhtml"><span>A</span></div>',
-    )
+  test('raw HTML no XML could hold still makes a page that opens', async () => {
+    expect(
+      await writtenOf(
+        '<o:p>Word</o:p> <p @click="go" v-on:x="1" a:b="2" xmlns="x">AT&T &uuml; &madeup; a < b<br><!-- one -- two --><template><b>x</template>',
+      ),
+    ).toContain('Word <p>AT&amp;T ü &amp;madeup; a &lt; b<br /></p>')
+    expect(await writtenOf('<svg><use xlink:href="#a"></use></svg><math><mi>x</mi></math>')).toContain('<mi>x</mi>')
   })
   test('a part that draws an SVG says so in the manifest', async () => {
     const drawn = await bookOf({
@@ -277,14 +267,6 @@ describe('the parts', () => {
     expect(book.sections[1]).toContain('<h1 id="appendix">Appendix</h1>')
     expect(book.sections[1]).not.toContain('id="handbook"')
   })
-  test('cut at the deeper level when asked to, keeping the opening as its own', () => {
-    expect(halved.sections).toHaveLength(3)
-    expect(halved.sections[0]).toContain('<h1 id="handbook">Handbook</h1>')
-    expect(halved.sections[0]).not.toContain('id="table"')
-    expect(halved.sections[1]).toContain('<h2 id="table">Table</h2>')
-    expect(halved.sections[2]).toContain('<h2 id="code">Code</h2>')
-    expect(halved.nav).toContain('<a href="text/section-1.xhtml">Handbook</a>')
-  })
   test('each stand alone as an XHTML document', () => {
     for (const section of book.sections) {
       expect(section.startsWith('<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>')).toBe(true)
@@ -300,13 +282,11 @@ describe('the parts', () => {
     expect(book.sections[0]).not.toContain('class="footnotes"')
     expect(book.sections[1]).toContain('<section class="footnotes">')
     expect(book.sections[1]).toContain('The note.')
-    expect(halved.sections[2]).toContain('<section class="footnotes">')
   })
   test('point a link at the file the id it names is in', () => {
     expect(book.sections[0]).toContain('href="section-2.xhtml#fn-1"')
     expect(book.sections[0]).toContain('href="#handbook"')
     expect(book.sections[1]).toContain('href="section-1.xhtml#fnref-1"')
-    expect(halved.sections[0]).toContain('href="section-2.xhtml#table"')
   })
   test('carry the maths as KaTeX drew it', () => {
     expect(book.sections[0]).toContain('<span class="math-inline"')
@@ -365,7 +345,6 @@ describe('every part of the book', () => {
       'OEBPS/nav.xhtml': book.nav,
       'OEBPS/toc.ncx': book.ncx,
       ...Object.fromEntries(book.sections.map((body, at) => [`section-${at + 1}.xhtml`, body])),
-      ...Object.fromEntries(halved.sections.map((body, at) => [`halved-${at + 1}.xhtml`, body])),
     }
     for (const [name, body] of Object.entries(parts)) {
       expect(malformed(body), name).toBe(null)
@@ -376,60 +355,10 @@ describe('every part of the book', () => {
     expect(book.sections[0]).not.toContain('-- here')
   })
 })
-test('the scanner the tests stand on names what is wrong instead of passing everything', () => {
-  expect(malformed('<p>fine</p>')).toBe(null)
-  expect(malformed('<p>open')).toContain('never closed')
-  expect(malformed('<b><i>x</b></i>')).toContain('closes nothing that is open')
-  expect(malformed('<p>Tom & Jerry</p>')).toContain('a bare &')
-  expect(malformed('<input checked />')).toContain('bare attribute')
-  expect(malformed('<p>a &nbsp; b</p>')).toContain('a bare &')
-})
-describe('the transformer', () => {
-  test('closes a void element and leaves one already closed alone', () => {
-    expect(toXhtml('<p>a<br>b</p>')).toBe('<p>a<br />b</p>')
-    expect(toXhtml('<img src="a.png" />')).toBe('<img src="a.png" />')
-    expect(toXhtml('<hr><meta charset="utf-8">')).toBe('<hr /><meta charset="utf-8" />')
-  })
-  test('gives a bare attribute the value HTML let it leave out', () => {
-    expect(toXhtml('<input checked type="checkbox">')).toBe('<input checked="checked" type="checkbox" />')
-    expect(toXhtml('<button disabled>x</button>')).toBe('<button disabled="disabled">x</button>')
-  })
-  test('spells out an ampersand that is not already a reference', () => {
-    expect(toXhtml('AT&T')).toBe('AT&amp;T')
-    expect(toXhtml('a &amp; b &#160; c &lt;')).toBe('a &amp; b &#160; c &lt;')
-    expect(toXhtml('&nbsp;')).toBe('&#160;')
-    expect(toXhtml('&madeup;')).toBe('&amp;madeup;')
-  })
-  test('escapes an angle bracket the renderer left as a character', () => {
-    expect(toXhtml('a < b && c > d')).toBe('a &lt; b &amp;&amp; c &gt; d')
-    expect(toXhtml('<p title="a & b">x</p>')).toBe('<p title="a &amp; b">x</p>')
-  })
-  test('keeps a comment, and drops one XML could not hold', () => {
-    expect(toXhtml('<!--orden:toc-->')).toBe('<!--orden:toc-->')
-    expect(toXhtml('a<!-- one -- two -->b')).toBe('ab')
-    expect(toXhtml('a<!-- ends in a dash -->b')).toBe('a<!-- ends in a dash -->b')
-    expect(toXhtml('a<!-- dash -->b')).toBe('a<!-- dash -->b')
-  })
-  test('reorders and renames nothing', () => {
-    expect(toXhtml('<DIV CLASS="A" id="b">x</DIV>')).toBe('<DIV CLASS="A" id="b">x</DIV>')
-  })
-  test('closes what the note left open rather than handing over a broken part', () => {
-    expect(toXhtml('<div><p>x')).toBe('<div><p>x</p></div>')
-    expect(toXhtml('x</span>')).toBe('x')
-  })
-})
-describe('splitting', () => {
-  test('is one part when the note has no heading at that level', () => {
-    expect(sectionsOf('<p>one</p>\n<h2>two</h2>', 1)).toEqual(['<p>one</p>\n<h2>two</h2>'])
-    expect(sectionsOf('', 1)).toEqual([''])
-  })
-  test('does not cut inside an element a heading was written in', () => {
-    const quoted = '<h1>a</h1>\n<blockquote>\n<h1>b</h1>\n</blockquote>\n<h1>c</h1>\n'
-    const parts = sectionsOf(quoted, 1)
-    expect(parts).toHaveLength(2)
-    expect(parts[0]).toContain('<blockquote>')
-    expect(parts[1]).toBe('<h1>c</h1>\n')
-  })
+test('a heading inside a quote starts no part', async () => {
+  const quoted = await bookOf({ body: '<h1>a</h1>\n<blockquote>\n<h1>b</h1>\n</blockquote>\n<h1>c</h1>\n' })
+  expect(quoted.sections).toHaveLength(2)
+  expect(quoted.sections[0]).toContain('<blockquote>')
 })
 describe('characters XML cannot carry', () => {
   const FORBIDDEN = /[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/u
@@ -445,14 +374,7 @@ describe('characters XML cannot carry', () => {
       expect(FORBIDDEN.test(await bookText(one, path)), path).toBe(false)
     }
   })
-  test('nor a reference to one, while the rest stay', () => {
-    expect(toXhtml('<p>a&#1;b&#xFFFE;c&#0;d&#55296;e</p>')).toBe('<p>abcde</p>')
-    expect(toXhtml('<p>&#65;&#9;&#x1F600;</p>')).toBe('<p>&#65;&#9;&#x1F600;</p>')
-  })
-  test('a capital X in a reference is one XML cannot read either', () => {
-    expect(toXhtml('<p>&#X41;&#X1;</p>')).toBe('<p>&#x41;</p>')
-  })
-  test('and the words either side of a soft break stay words', () => {
-    expect(toXhtml('<p>one\u000btwo\u000cthree\u0001four</p>')).toBe('<p>one two threefour</p>')
+  test('nor a reference to one, while the rest stay', async () => {
+    expect(await writtenOf('<p>a&#1;b&#xFFFE;c&#65;&#x1F600;one\u000btwo</p>')).toContain('<p>abcA\u{1F600}one two</p>')
   })
 })

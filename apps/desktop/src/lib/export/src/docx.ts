@@ -35,7 +35,7 @@ import { type Align, type Block, type Doc, type Entry, type Item, type Size, typ
 import { ommlFor } from './omml'
 import { pixelsOf } from './picture-size'
 import type { Picture } from './pictures'
-import { legalXml } from './xml-legal'
+import { legalXml } from './xhtml'
 
 const MONOSPACE = 'Consolas'
 const INK = '1A1A1A'

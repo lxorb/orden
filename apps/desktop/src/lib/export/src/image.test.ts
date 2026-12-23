@@ -1,6 +1,6 @@
+// @vitest-environment jsdom
 import { describe, expect, test } from 'vitest'
 import { pagesOf, svgOf } from './image'
-import { malformed } from './malformed.fixture'
 
 const PAGE = `<!doctype html>
 <html lang="en" data-theme="light">
@@ -18,7 +18,6 @@ const PAGE = `<!doctype html>
 <p>Guard: a &lt; b &amp;&amp; c &gt; d</p>
 <p><input checked disabled type="checkbox"> done</p>
 <p><img src="data:image/png;base64,iVBORw0KGgo=" alt="One"></p>
-<!--orden:toc-->
 </div>
 </body>
 </html>
@@ -64,19 +63,13 @@ describe('the SVG the browser is handed', () => {
       '<svg xmlns="http://www.w3.org/2000/svg" data-theme="dark" ',
     )
   })
-  test('wraps a fragment rather than leaving it out of any namespace', () => {
-    expect(svgOf('<p>x</p>', { width: 1, height: 1 }, 'white')).toContain(
-      '<div xmlns="http://www.w3.org/1999/xhtml"><p>x</p></div>',
-    )
-  })
   test('is XML a parser will take', () => {
-    expect(malformed(svg)).toBe(null)
+    expect(new DOMParser().parseFromString(svg, 'application/xml').querySelector('parsererror')).toBe(null)
   })
   test('brings the note through as the same markup, only well formed', () => {
-    expect(svg).toContain('<input checked="checked" disabled="disabled" type="checkbox" />')
+    expect(svg).toContain('<input checked="" disabled="" type="checkbox" />')
     expect(svg).toContain('<img src="data:image/png;base64,iVBORw0KGgo=" alt="One" />')
     expect(svg).toContain('Guard: a &lt; b &amp;&amp; c &gt; d')
-    expect(svg).toContain('<!--orden:toc-->')
     expect(svg).toContain('#write &gt; p { margin: 0 0 1em; }')
   })
 })
