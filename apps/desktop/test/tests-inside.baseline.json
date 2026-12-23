@@ -1555,7 +1555,6 @@
   "apps/desktop/test/effects/plane-room-kept.effect.test.ts": 5,
   "apps/desktop/test/effects/planes.effect.test.ts": 6,
   "apps/desktop/test/effects/quick-add-held.effect.test.ts": 4,
-  "apps/desktop/test/effects/quitting.effect.test.ts": 1,
   "apps/desktop/test/effects/reading.effect.test.ts": 4,
   "apps/desktop/test/effects/refused-tasks.effect.test.ts": 6,
   "apps/desktop/test/effects/remote-terminal.effect.test.ts": 10,

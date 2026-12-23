@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
-import { takeSessionsLeft } from './sessions-left'
+import { loadSessionsLeft } from './api'
 import { FIRST_SESSION, sessionOf, slotOf, takeSlot } from './slot'
 
 let beside = 0
@@ -55,6 +55,7 @@ describe('a window takes a session of its own', () => {
       )
     }
     expect([slots[0], new Set(slots).size]).toEqual([0, 3])
+    const { takeSessionsLeft } = await loadSessionsLeft()
     const take = vi.fn(() => Promise.resolve())
     living = [0, 2, 3]
     await takeSessionsLeft(0, take)
