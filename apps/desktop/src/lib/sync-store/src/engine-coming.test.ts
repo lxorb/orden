@@ -1,6 +1,7 @@
 import { providePort, type SyncWorkspacePort } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
+import { elapse } from '../../../../test/effects/settle'
 
 const held = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(held))
@@ -45,12 +46,12 @@ describe('a pass asked for before the account has said who is signed in', () => 
     sync.start()
     expect(await sync.pass()).toBe(false)
     sync.nudge()
-    await vi.advanceTimersByTimeAsync(10_000)
+    await elapse(10_000)
     expect([paired, asked, held.has('orden:mirrors')]).toEqual([[], [], false])
     signIn('session', 1)
     sync.start()
     await vi.waitFor(() => expect(paired).toEqual(['session']))
-    await vi.advanceTimersByTimeAsync(1_000)
+    await elapse(1_000)
     expect(paired).toEqual(['session'])
   })
 })
@@ -59,7 +60,7 @@ test.each([null, '2'])('an account that has not named its engine starts none, wi
   signIn('session')
   sync.start()
   expect(await sync.pass()).toBe(false)
-  await vi.advanceTimersByTimeAsync(10_000)
+  await elapse(10_000)
   expect([sync.engineReady, paired, held.get('orden:sync-version') ?? null]).toEqual([false, [], stored])
 })
 describe('a pass asked for while the second sync engine is still loading', () => {
