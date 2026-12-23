@@ -188,9 +188,8 @@ export class Across {
       await this.takeIn(note, path, seen.disk, seen.read.text)
     }
     if (this.letGo(note, path)) return null
-    const words = note.latest
-    const revision = note.revision
-    const now = unixLines(words)
+    let { latest: words, revision } = note
+    let now = unixLines(words)
     const said = await joined?.landing(seen.disk, now)
     if (said === 'again') return this.met(note, path, write, turn, seen, alone)
     if (said === 'asked') {
@@ -199,7 +198,9 @@ export class Across {
     }
     if (said === 'unread') {
       if (asText(note)) throw new Error(`${path} is not read by sync yet`)
-      await this.takeIn(note, path, seen.disk ?? '', seen.read.kind === 'text' ? seen.read.text : '')
+      if (seen.disk !== null) await this.takeIn(note, path, seen.disk, seen.read.text)
+      ;({ latest: words, revision } = note)
+      now = unixLines(words)
       await joined?.landing(null, now)
     }
     if (this.elsewhere(note, path)) return null
@@ -254,7 +255,11 @@ export class Across {
     if (this.sentBefore(note, disk)) return
     if (note.onDisk === null || !asText(note)) {
       await this.desk.keepVersion(path, raw)
+      const merge = asText(note) ? null : (await import('@orden/markdown/canvas-merge')).mergeCanvasFiles
       if (!samePath(note.path, path)) return
+      const mine = unixLines(note.latest)
+      const words = mine === note.onDisk ? disk : (merge?.(note.onDisk ?? '', mine, disk) ?? mine)
+      if (words !== mine) this.into(note, mine, words)
       note.onDisk = disk
       return
     }

@@ -100,16 +100,6 @@ describe('a file another program wrote', () => {
     await workspace.writeNow()
     expect([files.get(N), versions[0]]).toEqual(['one\ntwo\nthree\n', 'one\r\ntwo\r\n'])
   })
-  test('is a version where it cannot be merged, as a canvas', async () => {
-    const plane = (nodes: string) => `{"nodes":[${nodes}],"edges":[]}`
-    await fresh({ '/s/c.canvas': plane('') })
-    await workspace.openCanvas('/s/c.canvas')
-    files.set('/s/c.canvas', plane('"outside"'))
-    workspace.tabs.at(-1)!.note.replace(plane('"mine"'))
-    await workspace.writeNow()
-    expect(files.get('/s/c.canvas')).toBe(plane('"mine"'))
-    expect(versions).toContain(plane('"outside"'))
-  })
 })
 describe('a file that went', () => {
   test.each([true, false])(

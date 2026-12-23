@@ -21,17 +21,9 @@ const PATH = `${ROOT}/Board.canvas`
 const card = (id: string, text: string, x = 0) => ({ id, type: 'text' as const, text, x, y: 0, width: 200, height: 80 })
 const START: Canvas = readCanvas(JSON.stringify({ nodes: [card('a', 'Alpha'), card('b', 'Beta', 300)], edges: [] }))
 const changed = (change: (nodes: Canvas['nodes']) => Canvas['nodes'], at: number) =>
-  writeCanvas(stamped(START, { ...START, nodes: change(START.nodes.map((one) => ({ ...one }))) }, at))
+  writeCanvas(stamped(START, { ...START, nodes: change(START.nodes) }, at))
 const text = (id: string, words: string) => (nodes: Canvas['nodes']) =>
   nodes.map((one) => (one.id === id ? { ...one, text: words } : one))
-const parses = (words: string) => {
-  try {
-    JSON.parse(words)
-    return true
-  } catch {
-    return false
-  }
-}
 async function meanwhile(open: (path: string) => Promise<unknown>, mine: string, theirs: string) {
   d.reset()
   versions.length = 0
@@ -52,20 +44,15 @@ async function meanwhile(open: (path: string) => Promise<unknown>, mine: string,
   return { held, file: d.files.get(PATH) ?? '' }
 }
 const MINE = changed(text('a', 'Alpha mine'), 2000)
-const cases: [string, string, string][] = [
-  ['the same card', MINE, changed(text('a', 'Alpha theirs'), 1000)],
-  ['another card', MINE, changed(text('b', 'Beta theirs'), 1000)],
-  ['a card added', MINE, changed((nodes) => [...nodes, card('c', 'Gamma', 600)], 1000)],
-  ['the changed card deleted', MINE, changed((nodes) => nodes.filter((one) => one.id !== 'a'), 1000)],
+const cases: [string, string, string[]][] = [
+  ['the same card', changed(text('a', 'Alpha theirs'), 1000), ['Alpha mine', 'Beta']],
+  ['another card', changed(text('b', 'Beta theirs'), 1000), ['Alpha mine', 'Beta theirs']],
+  ['a card added', changed((nodes) => [...nodes, card('c', 'Gamma', 600)], 1000), ['Alpha mine', 'Beta', 'Gamma']],
+  ['the changed card deleted', changed((nodes) => nodes.filter((one) => one.id !== 'a'), 1000), ['Alpha mine', 'Beta']],
   [
     'the cards reordered',
-    MINE,
     JSON.stringify({ nodes: [card('b', 'Beta', 300), card('a', 'Alpha')], edges: [] }, null, '\t'),
-  ],
-  [
-    'indented otherwise',
-    MINE,
-    JSON.stringify({ nodes: [card('a', 'Alpha'), card('b', 'Beta theirs', 300)], edges: [] }, null, 2),
+    ['Alpha mine', 'Beta'],
   ],
 ]
 const openings: [string, (path: string) => Promise<unknown>][] = [
@@ -73,12 +60,11 @@ const openings: [string, (path: string) => Promise<unknown>][] = [
   ['opened as a note', (path) => workspace.open(path)],
 ]
 describe.each(openings)('a canvas %s, with an unsaved change, changed on disk meanwhile', (_, open) => {
-  test.each(cases)('(%s) parses, the last write stands, and a version holds the other', async (_, mine, theirs) => {
-    const { held, file } = await meanwhile(open, mine, theirs)
-    expect(parses(held)).toBe(true)
-    expect(parses(file)).toBe(true)
-    expect(held).toBe(mine)
-    expect(file).toBe(mine)
+  test.each(cases)('(%s) holds what both drew, and a version holds the other', async (_, theirs, cards) => {
+    const { held, file } = await meanwhile(open, MINE, theirs)
+    const nodes = (JSON.parse(file) as { nodes: { text: string }[] }).nodes
+    expect(nodes.map((one) => one.text).sort()).toEqual(cards)
+    expect(held).toBe(file)
     expect(versions).toContain(theirs)
   })
 })

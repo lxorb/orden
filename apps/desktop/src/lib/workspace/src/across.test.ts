@@ -337,20 +337,21 @@ describe('one note in two windows', () => {
     await b.save(inB)
     expect(b.versions).toEqual(['{\r\n"nodes":[1]\r\n}'])
   })
-  test('a plane does not merge as text: the words a write replaces are kept as a version', async () => {
-    const before = '{"nodes":[]}'
-    const { wires, disk, a, b } = twoWindows(before)
-    const inA = a.open(before, 'canvas')
-    const inB = b.open(before, 'canvas')
-    inA.replace('{"nodes":[1]}')
+  test('a card added in each of two windows is in both, and what a write replaces is kept as a version', async () => {
+    const plane = (...ids: string[]) =>
+      JSON.stringify({ nodes: ids.map((id) => ({ id, type: 'text', text: id, x: 0, y: 0, width: 100, height: 60 })) })
+    const cards = (text = '') => (JSON.parse(text) as { nodes: { id: string }[] }).nodes.map((one) => one.id).sort()
+    const { wires, disk, a, b } = twoWindows(plane('old'))
+    const inA = a.open(plane('old'), 'canvas')
+    const inB = b.open(plane('old'), 'canvas')
+    inA.replace(plane('old', 'a'))
     await a.save(inA)
-    inB.replace('{"nodes":[2]}')
+    inB.replace(plane('old', 'b'))
     await b.save(inB)
-    expect(disk.get(PATH)).toBe('{"nodes":[2]}')
-    expect(b.versions).toEqual(['{"nodes":[1]}'])
+    expect(cards(disk.get(PATH))).toEqual(['a', 'b', 'old'])
+    expect(b.versions).toEqual([plane('old', 'a')])
     await wires.deliver()
-    expect(inA.latest).toBe('{"nodes":[2]}')
-    expect(inA.dirty).toBe(false)
+    expect([inA.latest, inA.dirty, inB.latest]).toEqual([disk.get(PATH), false, disk.get(PATH)])
   })
   test('a save whose turn another window took while this one was stuck writes nothing stale, and saves again in its next turn', async () => {
     let steal: (() => void) | undefined
