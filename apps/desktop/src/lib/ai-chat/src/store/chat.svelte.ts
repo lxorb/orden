@@ -823,7 +823,10 @@ class Chat implements Panel {
   private async run(thread: Thread, given: Queued): Promise<void> {
     const send: Queued = { ...given, at: 'leaving' }
     const { text, chips, around, once, signal } = send
-    this.line(thread.id, (was) => [...was.filter((one) => one.id !== send.id), send])
+    this.line(thread.id, (was) => {
+      const others = was.filter((one) => one.id !== send.id)
+      return [...others.filter(isLeaving), send, ...others.filter(isQueued)]
+    })
     if (!ai.provider(thread.provider)) {
       const ended = refused(new Error(NO_PROVIDER))
       this.unsent(thread, ended, send)
@@ -851,7 +854,11 @@ class Chat implements Panel {
       return ended
     }
     const ended = await this.answering(thread, sent, work, send)
-    if (!onceKept(thread.id, () => this.left(thread, send))) this.left(thread, send)
+    const over = (written: boolean) => {
+      if (written || send.settle) this.left(thread, send)
+      else this.line(thread.id, (was) => was.map((one) => (one === send ? { ...one, at: 'back' } : one)))
+    }
+    if (!onceKept(thread.id, over)) over(true)
     if (ended) send.settle?.(ended)
   }
   private async answering(
