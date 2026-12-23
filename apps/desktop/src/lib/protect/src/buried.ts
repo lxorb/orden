@@ -1,27 +1,29 @@
-import { insideSpace, invoke, isRecord, keepJson, stored, within, without } from '../../platform/src/api'
+import {
+  insideSpace,
+  invoke,
+  isRecord,
+  isString,
+  Kept,
+  readEach,
+  recordOf,
+  within,
+  withNewest,
+} from '../../platform/src/api'
 import { syncStore } from '@orden/contracts'
 import { fitted, lockable, type Way } from './protection.svelte'
 
-const BURIED_KEY = 'orden:protected-buried'
 const MOST_BURIED = 1000
-const HISTORY_KEY = 'orden:protected-buried-history'
 const HISTORY_AWAY = '/.orden-locked-history'
-type Buried = Record<string, Record<string, Way>>
 const isWay = (value: unknown): value is Way => value === 'password' || value === 'device'
 const inSpace = (at: string) => at === '' || lockable(fitted(at))
-function readBuried(): Buried {
-  const saved = stored(BURIED_KEY)
-  if (!isRecord(saved)) return {}
-  const out: Buried = {}
-  for (const [back, ways] of Object.entries(saved)) {
-    if (!isRecord(ways)) continue
-    const kept = Object.entries(ways)
-      .map(([rest, way]) => [fitted(rest), way] as const)
-      .filter(([rest, way]) => inSpace(rest) && isWay(way))
-    if (kept.length) out[back] = Object.fromEntries(kept) as Record<string, Way>
-  }
-  return out
+function waysIn(saved: unknown): Record<string, Way> | null {
+  const ways = Object.entries(isRecord(saved) ? saved : {})
+    .map(([rest, way]) => [fitted(rest), way] as const)
+    .filter((one): one is [string, Way] => inSpace(one[0]) && isWay(one[1]))
+  return ways.length ? Object.fromEntries(ways) : null
 }
+const buried = new Kept('orden:protected-buried', (saved) => readEach(saved, waysIn))
+const histories = new Kept('orden:protected-buried-history', (saved) => recordOf(saved, isString))
 function placeOf(root: string, at: string): string {
   return `${root}\n${at}`
 }
@@ -30,19 +32,6 @@ function folderIn(name: string, root: string): string | null {
   const rest = name.slice(root.length + 1)
   const end = rest.lastIndexOf('\n')
   return end < 0 ? null : rest.slice(0, end)
-}
-function keepBuried(back: string, ways: Record<string, Way>): void {
-  const buried = Object.entries({ ...without(readBuried(), back), [back]: ways })
-  keepJson(BURIED_KEY, Object.fromEntries(buried.slice(-MOST_BURIED)))
-}
-function readHistories(): Record<string, string> {
-  const saved = stored(HISTORY_KEY)
-  if (!isRecord(saved)) return {}
-  return Object.fromEntries(Object.entries(saved).filter((one): one is [string, string] => typeof one[1] === 'string'))
-}
-function keepHistory(name: string, away: string): void {
-  const kept = Object.entries({ ...without(readHistories(), name), [name]: away })
-  keepJson(HISTORY_KEY, Object.fromEntries(kept.slice(-MOST_BURIED)))
 }
 const pathOf = (root: string, at: string) => (at ? insideSpace(root, at) : root)
 const rehome = (from: string, to: string) => invoke<number>('rehome_snapshots', { from, to }).catch(() => 0)
@@ -69,8 +58,8 @@ export async function bury(
   if (back) aliases.delete(back)
   for (const name of [`${placeOf(root, at)}\n${id}`, back ?? null, account ?? null]) {
     if (name === null) continue
-    keepBuried(name, ways)
-    keepHistory(name, away)
+    buried.change((all) => withNewest(all, name, ways, MOST_BURIED))
+    histories.change((all) => withNewest(all, name, away, MOST_BURIED))
   }
   await rehome(pathOf(root, at), away)
 }
@@ -84,14 +73,14 @@ async function exactly(
   held: Record<string, Way>,
   kept: boolean,
 ): Promise<Record<string, Way> | null> {
-  const histories = readHistories()
-  const away = histories[named]
-  const twins = (name: string) => !kept && (name === named || (away !== undefined && histories[name] === away))
-  keepJson(HISTORY_KEY, Object.fromEntries(Object.entries(histories).filter(([name]) => !twins(name))))
+  const known = histories.now
+  const away = known[named]
+  const twins = (name: string) => !kept && (name === named || (away !== undefined && known[name] === away))
+  const others = <T>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([name]) => !twins(name)))
+  histories.change(others)
   if (away !== undefined) await rehome(away, pathOf(root, at))
-  const buried = readBuried()
-  const ways = buried[named]
-  keepJson(BURIED_KEY, Object.fromEntries(Object.entries(buried).filter(([name]) => !twins(name))))
+  const ways = buried.now[named]
+  buried.change(others)
   const came: Record<string, Way> = {}
   for (const [rest, way] of Object.entries(ways ?? {})) {
     const landed = fitted(landedAt(at, rest))
@@ -101,9 +90,9 @@ async function exactly(
 }
 async function under(root: string, was: string, at: string, held: Record<string, Way>): Promise<Record<string, Way>> {
   const came: Record<string, Way> = {}
-  const histories = readHistories()
+  const known = histories.now
   const there = pathOf(root, was)
-  for (const [name, ways] of Object.entries(readBuried())) {
+  for (const [name, ways] of Object.entries(buried.now)) {
     const folder = folderIn(name, root)
     if (folder === null || folder === was || within(folder, was, root) === null) continue
     for (const [rest, way] of Object.entries(ways)) {
@@ -113,7 +102,7 @@ async function under(root: string, was: string, at: string, held: Record<string,
       const near = inside !== null || within(key, was, root) !== null
       if (near && inSpace(landed) && !(landed in held)) came[landed] = way
     }
-    const away = histories[name]
+    const away = known[name]
     const from = `${away}${there.slice(pathOf(root, folder).length)}`
     if (away !== undefined) await rehome(from, pathOf(root, at))
   }
@@ -128,12 +117,11 @@ export async function unburied(
   only = false,
 ): Promise<Record<string, Way> | null> {
   if (!inSpace(at) || !inSpace(was)) return null
-  const buried = Object.keys(readBuried())
-  const histories = readHistories()
-  const alone = (name: string) =>
-    back === null || buried.every((one) => one === name || histories[one] !== histories[name])
-  const place = buried.filter((name) => folderIn(name, root) === was && alone(name)).at(-1) ?? null
-  const named = back !== null && buried.includes(back) ? back : only ? null : place
+  const names = Object.keys(buried.now)
+  const known = histories.now
+  const alone = (name: string) => back === null || names.every((one) => one === name || known[one] !== known[name])
+  const place = names.filter((name) => folderIn(name, root) === was && alone(name)).at(-1) ?? null
+  const named = back !== null && names.includes(back) ? back : only ? null : place
   const came = {
     ...(await under(root, was, at, held)),
     ...(named === null ? {} : await exactly(named, root, at, held, only)),
@@ -148,18 +136,18 @@ export function moveSpace(from: string, to: string): void {
         one,
       ]),
     )
-  keepJson(BURIED_KEY, moved(readBuried()))
-  keepJson(HISTORY_KEY, moved(readHistories()))
+  buried.change(moved)
+  histories.change(moved)
 }
 export function waits(back: string | null, root: string | null, at: string): boolean {
-  return Object.keys(readBuried()).some((name) => {
+  return Object.keys(buried.now).some((name) => {
     if (back === null || name === back) return true
     const folder = root === null ? null : folderIn(name, root)
     return folder !== null && within(folder, at, root ?? undefined) !== null
   })
 }
 export function buriedWithin(root: string, at: string): boolean {
-  return Object.keys(readBuried()).some((name) => {
+  return Object.keys(buried.now).some((name) => {
     const gone = folderIn(name, root)
     return gone !== null && (at === '' || within(at, gone, root) !== null)
   })

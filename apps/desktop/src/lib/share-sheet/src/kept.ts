@@ -1,4 +1,4 @@
-import { isRecord, keepJson, stored } from '../../platform/src/api'
+import { isRecord, isString, Kept, readEach, recordOf } from '../../platform/src/api'
 
 export const KEPT = 'orden:share-last'
 export interface SharePlace {
@@ -15,21 +15,12 @@ export interface LastShared {
   readonly space: string | null
   readonly places: Readonly<Record<string, string>>
 }
-function keptOf(app: string): LastShared {
-  const all = stored(KEPT)
-  const one = isRecord(all) ? all[app] : null
-  if (!isRecord(one)) return { space: null, places: {} }
-  const places: Record<string, string> = {}
-  if (isRecord(one.places))
-    for (const [key, value] of Object.entries(one.places)) if (typeof value === 'string') places[key] = value
-  return { space: typeof one.space === 'string' ? one.space : null, places }
-}
-export const lastShared = (app: string): LastShared => keptOf(app)
+const lastIn = (one: unknown): LastShared | null =>
+  isRecord(one) ? { space: isString(one.space) ? one.space : null, places: recordOf(one.places, isString) } : null
+const kept = new Kept(KEPT, (saved) => readEach(saved, lastIn))
+export const lastShared = (app: string): LastShared => kept.now[app] ?? { space: null, places: {} }
 export function keepShared(app: string, space: string, place: string): void {
-  const all = stored(KEPT)
-  const others = isRecord(all) ? all : {}
-  const own = keptOf(app)
-  keepJson(KEPT, { ...others, [app]: { space, places: { ...own.places, [space]: place } } })
+  kept.change((all) => ({ ...all, [app]: { space, places: { ...all[app]?.places, [space]: place } } }))
 }
 export function spaceFor(
   spaces: readonly ShareSpace[],

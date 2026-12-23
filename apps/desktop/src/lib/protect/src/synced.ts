@@ -1,6 +1,6 @@
 import { syncStore } from '@orden/contracts'
 import { account, request, type SignIn } from '../../accounts/src/api'
-import { isRecord, keepJson, stored } from '../../platform/src/api'
+import { isNumber, isRecord, isString, Kept, readEach, recordOf } from '../../platform/src/api'
 import { hashedOf, protectedMap, type Way, protection } from './protection.svelte'
 
 interface Remote {
@@ -11,45 +11,29 @@ function remoteOf(value: unknown): Remote | null {
   if (!isRecord(value) || !isRecord(value.spaces)) return null
   return { password: value.password, spaces: value.spaces }
 }
-const BASE_KEY = 'orden:protected-base'
 interface Base {
   space: string
   ways: Record<string, Way>
 }
-function bases(): Record<string, Base> {
-  const saved = stored(BASE_KEY)
-  if (!isRecord(saved)) return {}
-  const out: Record<string, Base> = {}
-  for (const [root, one] of Object.entries(saved)) {
-    if (isRecord(one) && typeof one.space === 'string') {
-      out[root] = { space: one.space, ways: protectedMap(one.ways) }
-    }
-  }
-  return out
-}
+const baseIn = (one: unknown): Base | null =>
+  isRecord(one) && isString(one.space) ? { space: one.space, ways: protectedMap(one.ways) } : null
+const bases = new Kept('orden:protected-base', (saved) => readEach(saved, baseIn))
 const baseOf = (root: string, space: string) => {
-  const known = bases()[root]
+  const known = bases.now[root]
   return known?.space === space ? known.ways : null
 }
 const keepBase = (root: string, space: string, ways: Record<string, Way>) =>
-  keepJson(BASE_KEY, { ...bases(), [root]: { space, ways } })
+  bases.change((all) => ({ ...all, [root]: { space, ways } }))
 export function heldThere(root: string): Record<string, Way> | null {
   const spaceId = syncStore()?.remoteIdFor(root) ?? null
   return spaceId === null ? null : baseOf(root, spaceId)
 }
 const queued = new Map<string, Promise<void>>()
-const STIRRED_KEY = 'orden:protected-stirred'
-function stirredOf(root: string): number {
-  const all = stored(STIRRED_KEY)
-  const one = isRecord(all) ? all[root] : undefined
-  return typeof one === 'number' ? one : 0
-}
+const stirred = new Kept('orden:protected-stirred', (saved) => recordOf(saved, isNumber))
+const stirredOf = (root: string): number => stirred.now[root] ?? 0
 const alike = (one: Record<string, Way>, other: Record<string, Way>) =>
   Object.keys(one).length === Object.keys(other).length && Object.entries(one).every(([key, way]) => other[key] === way)
-function stir(root: string): void {
-  const all = stored(STIRRED_KEY)
-  keepJson(STIRRED_KEY, { ...(isRecord(all) ? all : {}), [root]: stirredOf(root) + 1 })
-}
+const stir = (root: string): void => stirred.change((all) => ({ ...all, [root]: (all[root] ?? 0) + 1 }))
 export function pushWays(root: string): Promise<void> {
   stir(root)
   const next = (queued.get(root) ?? Promise.resolve()).then(() => pushNow(root))

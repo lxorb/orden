@@ -1,7 +1,5 @@
-import { heardElsewhere, isNumber, isRecord, isString, keepJson } from '../../platform/src/api'
-import { stored } from '../../platform/src/api'
+import { isNumber, isRecord, isString, Kept } from '../../platform/src/api'
 
-const KEY = 'orden:ai-moves'
 export interface Move {
   from: string
   to: string
@@ -10,7 +8,6 @@ export interface Move {
 }
 type Heard = (moves: readonly Move[]) => void
 const heard = new Set<Heard>()
-let ledger: Move[] | null = null
 function isMove(value: unknown): value is Move {
   return (
     isRecord(value) &&
@@ -20,21 +17,12 @@ function isMove(value: unknown): value is Move {
     (value.who === undefined || isString(value.who))
   )
 }
-const same = (one: Move, other: Move) =>
-  one.from === other.from && one.to === other.to && one.at === other.at && one.who === other.who
-function kept(): Move[] {
-  if (ledger) return ledger
-  const value = stored(KEY)
-  ledger = Array.isArray(value) ? value.filter(isMove) : []
-  return ledger
-}
-function readAgain(): void {
-  const held = ledger ?? []
-  ledger = null
-  const read = kept()
-  const missing = held.filter((one) => !read.some((other) => same(one, other)))
-  if (missing.length) ledger = [...read, ...missing].sort((one, other) => one.at - other.at)
-}
+const ledger = new Kept(
+  'orden:ai-moves',
+  (saved) => (Array.isArray(saved) ? saved.filter(isMove) : []),
+  () => told(movesAfter(known)),
+)
+const kept = (): Move[] => ledger.now
 export function lastMove(moves: readonly Move[]): number {
   return moves.reduce((latest, one) => Math.max(latest, one.at), 0)
 }
@@ -44,23 +32,18 @@ function told(moves: readonly Move[]): void {
   known = Math.max(known, lastMove(moves))
   for (const listener of heard) listener(moves)
 }
-heardElsewhere([KEY], () => {
-  readAgain()
-  told(movesAfter(known))
-})
 function saidAgain(move: Move): boolean {
   return kept().some((one) => one.from === move.from && one.to === move.to && one.who === move.who)
 }
 export function keepMoves(moved: Record<string, string>, at = Date.now(), who: Record<string, string> = {}): void {
-  readAgain()
+  ledger.reread()
   const added = Object.entries(moved)
     .filter(([from, to]) => from !== to)
     .map(([from, to]): Move => ({ from, to, at, ...(who[from] ? { who: who[from] } : {}) }))
     .filter((one) => !saidAgain(one))
   if (!added.length) return
   const before = known
-  ledger = [...kept(), ...added]
-  keepJson(KEY, ledger)
+  ledger.change((all) => [...all, ...added])
   told([...movesAfter(before), ...added.filter((one) => one.at <= before)])
 }
 export function onMoves(listener: Heard): () => void {

@@ -1,4 +1,4 @@
-import { isRecord, isString, keepJson, stored } from '../../platform/src/api'
+import { isRecord, isString, Kept } from '../../platform/src/api'
 
 export const ROOTS_MOVED = 'orden:roots-moved'
 export interface RootMoved {
@@ -6,12 +6,12 @@ export interface RootMoved {
   to: string
 }
 const isMove = (one: unknown): one is RootMoved => isRecord(one) && isString(one.from) && isString(one.to)
+const kept = new Kept(ROOTS_MOVED, (said) => (Array.isArray(said) ? said.filter(isMove) : []))
 export function rootsMoved(): RootMoved[] {
-  const said = stored(ROOTS_MOVED)
-  return Array.isArray(said) ? said.filter(isMove) : []
+  kept.reread()
+  return kept.now
 }
 export function noteRootsMoved(moves: readonly RootMoved[]): void {
   if (!moves.length) return
-  const kept = rootsMoved().filter((one) => !moves.some((move) => move.from === one.from))
-  keepJson(ROOTS_MOVED, [...kept, ...moves])
+  kept.change((all) => [...all.filter((one) => !moves.some((move) => move.from === one.from)), ...moves])
 }

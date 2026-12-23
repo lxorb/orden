@@ -1,6 +1,5 @@
-import { isRecord, keepJson, stored } from '../../platform/src/api'
+import { isRecord, Kept, readEach, withNewest } from '../../platform/src/api'
 
-const STORAGE_KEY = 'orden:web-places'
 const KEEPS = 200
 export interface Place {
   url: string
@@ -22,31 +21,19 @@ function readPlace(value: unknown): Place | null {
     ...(typeof at === 'number' ? { at } : {}),
   }
 }
-function all(): Record<string, Place> {
-  const read = stored(STORAGE_KEY)
-  if (!isRecord(read)) return {}
-  const out: Record<string, Place> = {}
-  for (const [path, value] of Object.entries(read)) {
-    const said = readPlace(value)
-    if (said) out[path] = said
-  }
-  return out
-}
+const places = new Kept('orden:web-places', (saved) => readEach(saved, readPlace))
 export function placeOf(path: string | null): Place | null {
-  if (!path) return null
-  return all()[path] ?? null
+  return path ? (places.now[path] ?? null) : null
 }
 export function placeKept(path: string | null, place: Place) {
-  if (!path) return
-  const held = all()
-  const others = Object.entries(held).filter(([one]) => one !== path)
-  const kept = [...others.slice(Math.max(0, others.length + 1 - KEEPS)), [path, place] as const]
-  keepJson(STORAGE_KEY, Object.fromEntries(kept))
+  if (path) places.change((held) => withNewest(held, path, place, KEEPS))
 }
 export function placesForgotten(urls: ReadonlySet<string> | null) {
-  const held = all()
-  const left = Object.entries(held).filter(
-    ([, place]) => urls !== null && !urls.has(place.url) && !(place.trail ?? []).some((one) => urls.has(one)),
+  places.change((held) =>
+    Object.fromEntries(
+      Object.entries(held).filter(
+        ([, place]) => urls !== null && !urls.has(place.url) && !(place.trail ?? []).some((one) => urls.has(one)),
+      ),
+    ),
   )
-  if (left.length !== Object.keys(held).length) keepJson(STORAGE_KEY, Object.fromEntries(left))
 }
