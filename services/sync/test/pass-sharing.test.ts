@@ -1,5 +1,6 @@
 import { type Member, MOST_MEMBERS, memberIn } from '@orden/pass/wire'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { eraseAccount } from '../src/sync-server-engine/src/api'
 import { type TestEnv, testEnv } from './harness'
 import { hubs } from './hub-fakes'
 import { aKeyring, anId, pass, passCall, type Person, person, sealed, sharedVault } from './pass-fakes'
@@ -46,7 +47,7 @@ describe('an invitation with a key', () => {
         pin: null,
       },
     ])
-    expect(changes.vaults).toEqual([])
+    expect(changes.vaults).toMatchObject([{ id: vault, deleted: true, meta: '', key: null, members: 0 }])
     const accepted = await api.accept(bob, vault)
     expect(accepted.status).toBe(200)
     const after = await api.changes(bob)
@@ -322,6 +323,19 @@ describe('a new vault key', () => {
     expect((await rotate(ada, { ...body, members: { [bob.email]: sealed() } })).status).toBe(409)
     expect((await rotate(bob, { ...body, members: { [ada.email]: sealed(), [bob.email]: sealed() } })).status).toBe(200)
   })
+  test.each([
+    ['still waits', () => Promise.resolve()],
+    ['is removed', () => passCall(env, ada, 'DELETE', `/vaults/${vault}/members/${bob.email}`)],
+    ['declines', () => passCall(env, bob, 'POST', `/invites/${vault}/decline`)],
+    ['sees the vault deleted', () => passCall(env, ada, 'DELETE', `/vaults/${vault}`)],
+    ['sees the owner’s account erased', () => eraseAccount(env, { ...ada, name: null, created_at: 1 })],
+  ])('closes the vault on the devices of a member it leaves out, also when the member %s', async (_, then) => {
+    vault = await sharedVault(env, ada, bob)
+    const { seq } = await api.changes(bob)
+    await rotate(ada, { rev: 1, keyVersion: 2, meta: sealed(), members: { [ada.email]: sealed() }, items: {} })
+    await then()
+    expect((await api.changes(bob, seq)).vaults).toMatchObject([{ id: vault, deleted: true, meta: '', key: null }])
+  })
   test('puts a member it leaves out back to be confirmed, without a key', async () => {
     vault = await sharedVault(env, ada, bob)
     await api.keyring(bob, 0, aKeyring())
@@ -338,7 +352,10 @@ describe('a new vault key', () => {
     })
     const bobs = await api.changes(bob)
     expect(bobs.invites[0]).toMatchObject({ vault, key: null })
-    expect(bobs.vaults).toEqual([])
+    const key = { key: sealed(), keyVersion: 2 }
+    await passCall(env, ada, 'PUT', `/vaults/${vault}/members/${bob.email}/key`, key)
+    await api.accept(bob, vault)
+    expect((await api.changes(bob, bobs.seq)).vaults).toMatchObject([{ id: vault, deleted: false, ...key }])
   })
   test.each([
     ['was taken out', () => passCall(env, ada, 'DELETE', `/vaults/${vault}/members/${bob.email}`)],

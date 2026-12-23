@@ -48,8 +48,7 @@ changes.get('/changes', async (context) => {
   const [vaults, keyring, invites] = await Promise.all([
     env.DB.prepare(
       `${VAULT_SELECT}
-        where m.email = ?1 and m.state in ('active', 'removed')
-          and (v.seq > ?2 or m.seq > ?2)`,
+        where m.email = ?1 and (v.seq > ?2 or m.seq > ?2)`,
     )
       .bind(user.email, since)
       .all<VaultDb>(),

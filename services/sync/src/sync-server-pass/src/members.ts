@@ -243,7 +243,7 @@ members.put('/vaults/:id/members/:email', async (context) => {
 interface Ended {
   ended?: string | null
 }
-function membershipEnded(
+export function membershipEnded(
   db: D1Database,
   vault: string,
   email: string,
@@ -254,7 +254,7 @@ function membershipEnded(
   return [
     `delete from pass_links
       where vault_id = ?1 and user_id = (select user_id from pass_members where ${theirs})`,
-    `delete from pass_members where ${theirs} and state <> 'active' returning user_id as ended`,
+    `delete from pass_members where ${theirs} and user_id is null`,
     `update pass_members set state = 'removed', key = null, seq = ${SEQ} where ${theirs}
       returning user_id as ended`,
   ].map((sql) => db.prepare(sql).bind(vault, email, by))

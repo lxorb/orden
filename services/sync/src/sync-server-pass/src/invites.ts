@@ -2,6 +2,7 @@ import { acceptedIn } from '@orden/pass/wire'
 import { Hono } from 'hono'
 import { type App, readBody } from '../../sync-server/src/api'
 import { membershipOf } from './access'
+import { membershipEnded } from './members'
 import { NO_SUCH_INVITE, NOT_A_PROOF, NOT_READY } from './refusals'
 import { vaultRowOf } from './rows'
 import { bump, SEQ } from './seq'
@@ -47,15 +48,10 @@ invites.post('/invites/:vault/decline', async (context) => {
   const db = context.env.DB
   const results = await db.batch([
     bump(db),
-    db
-      .prepare(
-        `delete from pass_members
-          where vault_id = ? and email = ? and state in ('pending', 'confirm')`,
-      )
-      .bind(vault, user.email),
+    ...membershipEnded(db, vault, user.email, `email = ?3 and state in ('pending', 'confirm')`, user.email),
     db.prepare(`update pass_vaults set seq = ${SEQ} where id = ?`).bind(vault),
   ])
-  if (!results[1]?.meta.changes) return context.json({ error: NO_SUCH_INVITE }, 404)
+  if (!results.slice(1, -1).some((one) => one.meta.changes)) return context.json({ error: NO_SUCH_INVITE }, 404)
   await tellVault(context, vault)
   return context.json({ ok: true })
 })

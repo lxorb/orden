@@ -146,7 +146,7 @@ vaults.delete('/vaults/:id', async (context) => {
       )
       .bind(now(), id),
     db.prepare('update pass_members set key = null where vault_id = ?').bind(id),
-    db.prepare(`delete from pass_members where vault_id = ? and state in ('pending', 'confirm')`).bind(id),
+    db.prepare('delete from pass_members where vault_id = ? and user_id is null').bind(id),
     db.prepare('delete from pass_items where vault_id = ?').bind(id),
     db.prepare('delete from pass_versions where vault_id = ?').bind(id),
     db.prepare('delete from pass_links where vault_id = ?').bind(id),

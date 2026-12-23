@@ -69,7 +69,7 @@ export function itemRowOf(row: ItemDb): ItemRow {
   }
 }
 export function vaultRowOf(row: VaultDb, user: string): VaultRow {
-  const gone = row.deleted_at !== null || row.state === 'removed'
+  const gone = row.deleted_at !== null || row.state !== 'active'
   return {
     id: row.id,
     rev: row.rev,
@@ -78,7 +78,7 @@ export function vaultRowOf(row: VaultDb, user: string): VaultRow {
     keyVersion: row.key_version,
     role: row.role,
     owner: row.owner_id === user,
-    members: row.members,
+    members: gone ? 0 : row.members,
     deleted: gone,
     proof: gone ? null : keyProofIn(objectIn(row.key_proof)),
     handovers: gone ? [] : (handoversIn(listIn(row.handovers)) ?? []),

@@ -199,6 +199,34 @@ describe('a secure link', () => {
     expect((await open(theirs.id)).status).toBe(404)
     expect((await open(mine.id)).status).toBe(200)
   })
+  test.each(['removed', 'declining'])(
+    'keeps the words it was made with while its maker waits to be confirmed, and goes once they are %s',
+    async (how) => {
+      const bob = await person(env, 'bob@example.com')
+      vault = await sharedVault(env, ada, bob, 'editor')
+      item = anId()
+      await api.item(ada, vault, item)
+      const body = sealed(200)
+      const link = (await makeLink(bob, { body })).json.link!
+      const rotated = await passCall(env, ada, 'POST', `/vaults/${vault}/rotate`, {
+        rev: 1,
+        keyVersion: 2,
+        meta: sealed(),
+        members: { [ada.email]: sealed() },
+        items: { [item]: { key: sealed(), body: sealed(120), rev: 1 } },
+      })
+      expect(rotated.status).toBe(200)
+      expect((await api.item(ada, vault, item, 2, 2)).status).toBe(200)
+      expect((await makeLink(bob)).status).toBe(404)
+      expect((await open(link.id)).json.body).toBe(body)
+      const ended =
+        how === 'removed'
+          ? await passCall(env, ada, 'DELETE', `/vaults/${vault}/members/${bob.email}`)
+          : await passCall(env, bob, 'POST', `/invites/${vault}/decline`)
+      expect(ended.status).toBe(200)
+      expect((await open(link.id)).status).toBe(404)
+    },
+  )
   test('is not made by a viewer, or for an item that is not there', async () => {
     const bob = await person(env, 'bob@example.com')
     vault = await sharedVault(env, ada, bob, 'viewer')
