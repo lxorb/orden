@@ -1,5 +1,6 @@
 import json
 import time
+from native_app import press
 
 ACCOUNT = "[data-region=foot] button.who"
 MENU = "[role=menu] [role=menuitem]"
@@ -71,23 +72,12 @@ def switch(run, box, press, want, seconds=4):
     if not waited(run, GONE, seconds):
         return "Escape left the picker open"
     return "switched" if switched else f"{NAMES[want]} in the picker left the app {run(SCHEME)}"
-def clicked(run, want, seconds=4):
-    said = run(
-        "(async () => { const wait = (ms) => new Promise((done) => setTimeout(done, ms));"
-        " const account = document.querySelector(%s); if (!account) return 'no account button';"
-        " account.click(); let row = null;"
-        " for (let i = 0; i < 40 && !row; i++) { await wait(50);"
-        " row = [...document.querySelectorAll(%s)].find((one) => one.textContent.trim() === 'Themes') }"
-        " if (!row) return 'no Themes in the account menu'; row.click();"
-        " for (let i = 0; i < 40 && !document.querySelector(%s); i++) await wait(50);"
-        " const choice = document.querySelector(%s); if (!choice) return 'no choice in the picker';"
-        " choice.click(); return 'pressed' })()"
-        % (json.dumps(ACCOUNT), json.dumps(MENU), json.dumps(PICKER), json.dumps(mode(want)))
-    )
-    if said != "pressed":
-        return said
-    switched = waited(run, kept(want), seconds)
-    run(CLOSE)
-    if not waited(run, GONE, seconds):
-        return "Escape left the picker open"
-    return "switched" if switched else f"{NAMES[want]} in the picker left the app {run(SCHEME)}"
+def clicked(app, want):
+    if app.eval(SCHEME) == want:
+        return
+    press(app, ACCOUNT, f"!!document.querySelector({json.dumps(MENU)})")
+    press(app, MENU, f"!{GONE}", words="Themes")
+    press(app, mode(want), kept(want))
+    app.eval(CLOSE)
+    if app.until(GONE, 4) is not True:
+        raise SystemExit("Escape left the picker open")

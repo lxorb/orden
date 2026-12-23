@@ -62,7 +62,7 @@ class App:
     def up(self, seconds: float = 90) -> None:
         if self.until("orden.workspace ? true : null", seconds) is not True:
             raise SystemExit(f"the app never answered in {seconds:g} s: {unanswered(self)}")
-PRESS = """((what) => {
+PRESS = """((what, words) => {
   const named = (it) => it ? it.tagName.toLowerCase() + String(it.className?.baseVal ?? it.className ?? '').replace(/svelte-\\S+/g, '').trim().split(/\\s+/).filter(Boolean).map((part) => '.' + part).join('') : 'nothing'
   const why = (one) => {
     const box = one.getBoundingClientRect()
@@ -73,7 +73,7 @@ PRESS = """((what) => {
     const top = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2)
     return top === one || one.contains(top) ? '' : `its middle shows ${named(top)}`
   }
-  const all = [...document.querySelectorAll(what)]
+  const all = [...document.querySelectorAll(what)].filter((one) => !words || one.textContent.trim() === words)
   let first = ''
   for (const one of all) {
     const not = why(one)
@@ -85,10 +85,11 @@ PRESS = """((what) => {
   }
   return all.length ? `the first of the ${all.length} it names cannot be pressed: ${first}` : 'nothing on the screen is it'
 })"""
-def press(app: App, what: str, then: str, seconds: float = 10) -> None:
+def press(app: App, what: str, then: str, seconds: float = 10, words: str = "") -> None:
     if not failed(app.eval(then)):
         raise SystemExit(f"{what}: what pressing it should do ({then}) holds before it is pressed, so the press would show nothing")
-    code = f"return {PRESS}({json.dumps(what)})"
+    code = f"return {PRESS}({json.dumps(what)}, {json.dumps(words)})"
+    what = f"{what} {words}".strip()
     said: list[Any] = [None]
     def pressed() -> bool | None:
         said[0] = app.eval(code)

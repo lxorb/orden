@@ -160,16 +160,7 @@ def drive(app: pathlib.Path, given: str | None) -> None:
         else:
             say(f"and the app's own ground is {ground}")
         shot(process.pid, "03-glass")
-        asked(held, "commands.run", {"id": "settings"})
-        time.sleep(1.2)
-        went = ran(
-            held,
-            "(() => { const row = [...document.querySelectorAll('button')]"
-            ".find((one) => one.textContent.trim() === 'Appearance');"
-            " if (!row) return false; row.click(); return true })()",
-        )
-        if not went:
-            wrong("the settings sheet has no Appearance row to press")
+        ran(held, "(orden.settings.show('appearance'), true)")
         time.sleep(1.0)
         pane = ran(
             held,

@@ -11,7 +11,8 @@ import threading
 import time
 from pathlib import Path
 from urllib.parse import unquote
-from linux_app import run
+import native_app
+from linux_app import APP as DRIVEN, run
 
 DESK, OUT, APP = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
 POINTER = OUT / "pointer.fifo"
@@ -237,10 +238,7 @@ for case, wanted in CASES.items():
         if offered != f"{SITE}/landing?blocked":
             failures.append(f"{case}: the tab's bar offered {offered!r}")
             print(f"::error::{case}: the tab's bar offered {offered!r}")
-        run(
-            "(() => { const open = [...document.querySelectorAll('[role=status] button')]"
-            ".find((one) => one.textContent.trim() === 'Open'); open && open.click(); return !!open })()"
-        )
+        native_app.press(DRIVEN, "[role=status] button", f"!orden.pages.of({json.dumps(OWN)}).blocked", words="Open")
     missing = wanted
     strange = set()
     for _ in range(25):

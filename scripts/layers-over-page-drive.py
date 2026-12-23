@@ -18,7 +18,7 @@ from typing import Any, Callable
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fresh_app import ended, fresh  # noqa: E402
-from native_app import config_of, endpoint, forward  # noqa: E402
+from native_app import LAUNCHED, config_of, endpoint, forward  # noqa: E402
 import tab_press  # noqa: E402
 
 pk = importlib.import_module("parity-keys-drive")
@@ -361,9 +361,8 @@ def main() -> int:
     process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent), stdout=said, stderr=subprocess.STDOUT)
     try:
         app = endpoint(config, process.pid, secret, 30)
-        until = time.monotonic() + 90
-        while time.monotonic() < until and app.eval("!!orden.workspace") is not True:
-            time.sleep(1)
+        if app.until(LAUNCHED, 90) is not True:
+            raise SystemExit("the app never finished its launch")
         if PLATFORM == "windows":
             import ctypes
             from ctypes import wintypes
@@ -375,8 +374,6 @@ def main() -> int:
             user32.ShowWindow(hwnd, 9)
             user32.SetWindowPos(hwnd, None, desk.left, desk.top, min(1280, desk.right - desk.left), min(800, desk.bottom - desk.top), 0x0004)
         forward(app, process.pid)
-        time.sleep(22)
-        app.eval("document.querySelector('.orden-screen.sheet[role=\"dialog\"] button[data-lands]')?.click(); return true")
         drive = pk.Drive(app, process.pid, url, args.out)
         drive.build()
         forward(app, process.pid)
