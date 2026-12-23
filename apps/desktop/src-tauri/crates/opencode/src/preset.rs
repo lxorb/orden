@@ -55,7 +55,7 @@ fn slashed(path: &Path) -> String {
 }
 fn bare(path: &str) -> &str {
     let after_drive = match path.split_once(':') {
-        Some((drive, rest)) if drive.len() == 1 && drive.is_ascii_alphabetic() => rest,
+        Some((drive, rest)) if matches!(drive.as_bytes(), [b'a'..=b'z' | b'A'..=b'Z']) => rest,
         _ => path,
     };
     after_drive.trim_start_matches('/')
