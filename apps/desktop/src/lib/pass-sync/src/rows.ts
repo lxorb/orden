@@ -191,7 +191,7 @@ export async function heldWith(was: Held, rows: Rows): Promise<Held> {
 export async function rowsOn(rows: DeviceRows): Promise<Required<Rows>> {
   return { vaults: await rows.vaults(), items: await rows.items() }
 }
-export function isAllHeld(held: Held, rows: Required<Rows>): boolean {
+function isAllHeld(held: Held, rows: Required<Rows>): boolean {
   const { vaults, items } = held
   return (
     rows.vaults.every((row) => row.deleted || vaults.has(row.id)) &&

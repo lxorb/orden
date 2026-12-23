@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import '../test/fake-device'
 import { deviceRows } from './device-rows'
-import { forgetLocal, inPassTurn, readItems, readKeyring, type Meta } from './local'
+import { forgetLocal, inPassTurn, readItems, readKeyring, readMeta, readVaults, type Meta } from './local'
 import { appliedChanges } from './pull'
 import { configurePass, PassStore } from './store.svelte'
 import { accountKeyringMeta, accountKeyringOf, cursorMeta, cursorOf } from './synced'
@@ -112,6 +112,24 @@ describe('the store under sync', () => {
     await kept(accountKeyringMeta({ keyring: account.keyring, rev: 1 }))
     expect(await store.adoptAccountPass(MINE)).toBe(true)
     expect(store.items.map((one) => one.content.title)).toEqual(['Mail'])
+  })
+  test('folds in what opens, and leaves a row that does not where it is, with the keyring it was sealed for', async () => {
+    const store = await opened()
+    const vault = store.vaults[0]?.id ?? ''
+    await store.create(vault, { ...blank('login'), title: 'Mail' })
+    const broken = await store.create(vault, { ...blank('login'), title: 'Broken' })
+    const row = (await readItems()).find((one) => one.id === broken.id)
+    const mine = await readKeyring()
+    if (!row || !mine) throw new Error('nothing was kept')
+    const kind = { ...row, body: 'cut short' }
+    await store.exclusive(() => Promise.resolve({ change: { items: [kind] }, answer: null }))
+    const account = await newKeyring(ACCOUNT, FAST)
+    await kept(accountKeyringMeta({ keyring: account.keyring, rev: 1 }))
+    expect(await store.adoptAccountPass(ACCOUNT)).toBe(true)
+    expect(store.items.map((one) => one.content.title)).toEqual(['Mail'])
+    expect((await readItems()).find((one) => one.id === broken.id)).toEqual({ ...kind, pending: false })
+    expect((await readVaults()).find((one) => one.id === vault)).toMatchObject({ deleted: false, pending: false })
+    expect(await readMeta(`left:${mine.keyring.pub}`)).toEqual(mine)
   })
   test('folds everything in on the next try when the device could not write the first time', async () => {
     const store = await opened()

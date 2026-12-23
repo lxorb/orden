@@ -72,6 +72,7 @@ export interface FilePartRow {
 export type Meta = readonly [key: string, value: unknown]
 export interface Change {
   keyring?: KeyringRow
+  device?: null
   vaults?: VaultRow[]
   items?: ItemRow[]
   versions?: VersionRow[]
@@ -247,8 +248,9 @@ function prune(store: IDBObjectStore, ref: ItemRef): void {
   }
 }
 function write({ keyring, versions = [], ...change }: Change): Promise<void> {
-  return together(['keyring', 'vaults', 'items', 'versions', 'files', 'meta'], (store) => {
+  return together(['keyring', 'device', 'vaults', 'items', 'versions', 'files', 'meta'], (store) => {
     if (keyring) put(store('keyring'), keyring, THIS)
+    if (change.device === null) put(store('device'), null, THIS)
     for (const row of change.vaults ?? []) store('vaults').put(row)
     for (const row of change.items ?? []) store('items').put(row)
     for (const ref of change.dropVersions ?? []) store('versions').delete(versionsOf(ref.vault, ref.id))

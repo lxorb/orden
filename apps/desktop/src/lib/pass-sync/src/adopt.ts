@@ -1,8 +1,8 @@
 import type { Opened } from '@orden/pass/keys'
 import type { Folder } from '@orden/pass/types'
 import type { KeyringRow as AccountKeyring } from '@orden/pass/wire'
-import type { Change } from './local'
-import { envelopeOf, heldWith, isAllHeld, nothingHeld, rowsOn, sealPuts, tombstoneOf, type Held } from './rows'
+import type { Change, Meta } from './local'
+import { envelopeOf, heldWith, nothingHeld, rowsOn, sealPuts, tombstoneOf, type Held } from './rows'
 import { accountKeyringMeta, cursorMeta, keyringBaseMeta, type DeviceRows } from './synced'
 import { newVaultRow } from './vault-made'
 
@@ -32,18 +32,26 @@ export async function adoptedChange(
 ): Promise<Change> {
   const at = Date.now()
   const before = await rowsOn(rows)
-  if (!isAllHeld(held, before)) {
-    throw new Error('pass: something on this device could not be opened, so nothing was changed')
-  }
+  const leftItems = before.items.filter((row) => !row.deleted && held.items.get(row.id)?.row.vault !== row.vault)
+  const leftVaults = new Set(leftItems.map((row) => row.vault))
+  for (const row of before.vaults) if (!row.deleted && !held.vaults.has(row.id)) leftVaults.add(row.id)
   const { vaults = [], items = [], ...change } = await carried(rows, held, opened, name)
+  const left: Meta[] = leftVaults.size ? [[`left:${held.opened.pair.pub}`, await rows.keyring()]] : []
   return {
     ...change,
     keyring: { keyring, rev, pending: false },
-    vaults: [...before.vaults.map((row) => ({ ...row, pending: false, deleted: true })), ...vaults],
+    device: null,
+    vaults: [
+      ...before.vaults.map((row) => ({ ...row, pending: false, deleted: row.deleted || !leftVaults.has(row.id) })),
+      ...vaults,
+    ],
     items: [
-      ...before.items.map((row) => ({ ...(row.deleted ? row : tombstoneOf(row, at)), pending: false })),
+      ...before.items.map((row) => ({
+        ...(row.deleted || leftItems.includes(row) ? row : tombstoneOf(row, at)),
+        pending: false,
+      })),
       ...items,
     ],
-    meta: [keyringBaseMeta(rev), accountKeyringMeta(null), cursorMeta(null)],
+    meta: [...left, keyringBaseMeta(rev), accountKeyringMeta(null), cursorMeta(null)],
   }
 }

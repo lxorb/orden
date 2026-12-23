@@ -28,7 +28,7 @@ export type Pulled = 'pulled' | 'conflict' | 'deferred'
 interface Applying {
   world: SyncWorld
   held: Held | null
-  change: Required<Omit<Change, 'keyring' | 'files' | 'dropFiles'>>
+  change: Required<Pick<Change, 'vaults' | 'items' | 'versions' | 'dropVersions' | 'meta'>>
   pub: string
   was: Map<string, Uint8Array<ArrayBuffer>>
 }
