@@ -1,11 +1,22 @@
-import { codeFolding, foldable, foldedRanges, foldEffect, syntaxTree, unfoldEffect } from '@codemirror/language'
+import {
+  codeFolding,
+  ensureSyntaxTree,
+  foldable,
+  foldedRanges,
+  foldEffect,
+  syntaxTree,
+  unfoldEffect,
+} from '@codemirror/language'
 import {
   EditorSelection,
   EditorState,
   type Extension,
   type Line,
+  MapMode,
   Prec,
   type StateCommand,
+  StateEffect,
+  StateField,
   type Text,
   Transaction,
   type TransactionSpec,
@@ -37,7 +48,8 @@ import {
 } from './fold-motion'
 import { iconElement } from './icon'
 import { OrdenWidget } from './live-preview/widget'
-import { foldAt } from './nodes'
+import { foldAt, isRead } from './nodes'
+import { topLine } from './scroll'
 
 export type FoldLines = readonly [head: number, last: number]
 const COULD_FOLD = /^(?:[ \t]*(?:#{1,6}[ \t]|>|[-*+][ \t]|\d+[.)][ \t]|```|~~~)|(?: {2}|\t)[ \t]*\S)/
@@ -160,7 +172,7 @@ export const unfoldEverything: StateCommand = (target) => {
     open.push({ from, to })
   })
   if (!open.length) return false
-  openFolds(target, open)
+  openFolds(target, open, [shutThrough.of(Infinity)])
   return true
 }
 export const cycleAllFolds: StateCommand = (target) => unfoldEverything(target) || foldHeadings(target)
@@ -189,25 +201,69 @@ function shutMarkers(state: EditorState): number[] {
   }
   return out
 }
-function markerFolds(state: EditorState, markers: readonly number[]): FoldRange[] {
-  const out: FoldRange[] = []
+function holds(doc: Text, marker: number, pos: number): boolean {
+  const title = doc.lineAt(marker)
+  let last = title
+  while (last.to < pos && last.text.trim() && last.number < doc.lines) last = doc.line(last.number + 1)
+  return pos > title.to && pos <= last.to && last.text.trim() !== ''
+}
+const shutThrough = StateEffect.define<number>()
+const waiting = StateField.define<readonly number[]>({
+  create: shutMarkers,
+  update(value, made) {
+    if (!value.length) return value
+    for (const effect of made.effects) if (effect.is(shutThrough)) return value.slice(effect.value)
+    const moved = value.flatMap((at) => made.changes.mapPos(at, 1, MapMode.TrackAfter) ?? [])
+    const { doc } = made.state
+    const placed = made.selection ? made.newSelection.ranges.map(({ head }) => head) : []
+    if (!isExternal(made)) made.changes.iterChangedRanges((_fromA, _toA, _fromB, toB) => placed.push(toB))
+    const pressed = made.effects.flatMap((one) =>
+      one.is(foldEffect) || one.is(unfoldEffect) ? [doc.lineAt(one.value.from).number] : [],
+    )
+    if (!placed.length && !pressed.length) return moved
+    return moved.filter((at) => !pressed.includes(doc.lineAt(at).number) && !placed.some((pos) => holds(doc, at, pos)))
+  },
+})
+function shutWhereRead(state: EditorState): { count: number; ranges: FoldRange[] } {
+  const ranges: FoldRange[] = []
+  let count = 0
   let past = 0
-  for (const from of markers) {
-    if (from < past) continue
-    const range = foldAt(state, state.doc.lineAt(from))
+  for (const at of state.field(waiting)) {
+    const line = state.doc.lineAt(at)
+    if (!isRead(state, line.to)) break
+    count++
+    if (at < past || !calloutHead(line.text)?.callout.folded) continue
+    const range = foldAt(state, line)
     if (!range) continue
-    out.push(range)
+    ranges.push(range)
     past = state.doc.lineAt(range.to).to + 1
   }
-  return out
+  return { count, ranges }
 }
-export function withFolds(state: EditorState, lines: readonly FoldLines[]): EditorState {
-  const ranges = [...foldsFor(state, lines), ...markerFolds(state, shutMarkers(state))].sort(
-    (one, other) => one.from - other.from || one.to - other.to,
-  )
-  if (!ranges.length) return state
+const shutAsRead = EditorView.updateListener.of(({ view }) => {
+  if (!shutWhereRead(view.state).count) return
+  queueMicrotask(() => {
+    const { count, ranges } = shutWhereRead(view.state)
+    if (!count) return
+    const { head } = view.state.selection.main
+    const apart = ranges.filter(({ from, to }) => head <= from || head > to)
+    const top = topLine(view)
+    const held = apart.some(({ from }) => from < top) ? [view.scrollSnapshot()] : []
+    view.dispatch({ effects: [shutThrough.of(count), ...apart.map((range) => foldEffect.of(range)), ...held] })
+  })
+})
+const READ_BEFORE_DRAWN = 25
+export function withFolds(given: EditorState, lines: readonly FoldLines[]): EditorState {
+  let state = given
+  if (state.field(waiting).length) {
+    ensureSyntaxTree(state, state.doc.length, READ_BEFORE_DRAWN)
+    state = state.update({}).state
+  }
+  const { count, ranges } = shutWhereRead(state)
+  const all = [...foldsFor(state, lines), ...ranges].sort((one, other) => one.from - other.from || one.to - other.to)
+  if (!count && !all.length) return state
   return state.update({
-    effects: ranges.map((range) => foldEffect.of(range)),
+    effects: [shutThrough.of(count), ...all.map((range) => foldEffect.of(range))],
     selection: state.selection,
   }).state
 }
@@ -383,5 +439,7 @@ export const folding = (): Extension => [
   Prec.high(caretInSight),
   hiddenKept,
   hinges,
+  waiting,
+  shutAsRead,
   foldMovement(),
 ]

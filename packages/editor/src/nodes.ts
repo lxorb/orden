@@ -11,11 +11,14 @@ import { type EditorState, type Line, type SelectionRange, type StateCommand, Tr
 import type { KeyBinding } from '@codemirror/view'
 import type { SyntaxNode, Tree } from '@lezer/common'
 
+const covers = (tree: Tree, { doc }: EditorState, to: number): boolean =>
+  tree.length >= doc.length || (tree.topNode.lastChild?.from ?? 0) > to
+export const isRead = (state: EditorState, to: number): boolean => covers(syntaxTree(state), state, to)
 const trees = new WeakMap<EditorState, Tree>()
 export function treeTo(state: EditorState, to: number): Tree {
   const { length } = state.doc
   let tree = trees.get(state) ?? syntaxTree(state)
-  for (let end = to; tree.length < length && (tree.topNode.lastChild?.from ?? 0) <= to; end = 2 * end + 1000) {
+  for (let end = to; !covers(tree, state, to); end = 2 * end + 1000) {
     tree = ensureSyntaxTree(state, Math.min(end, length), Infinity) ?? tree
     trees.set(state, tree)
     if (end >= length) break
