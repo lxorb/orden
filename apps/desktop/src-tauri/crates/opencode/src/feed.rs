@@ -22,8 +22,8 @@ struct Following {
 static FOLLOWING: Mutex<Option<HashMap<String, Arc<Following>>>> = Mutex::new(None);
 pub(crate) fn follow(
     stop: &AtomicBool,
-    lookup: impl Fn() -> Option<Line>,
-    mut send: impl FnMut(Value) -> bool,
+    lookup: impl Fn() -> Option<Line> + Sync,
+    mut send: impl FnMut(Value) -> bool + Send,
 ) {
     while !stop.load(Ordering::Relaxed) {
         let Some(line) = lookup() else {
@@ -31,7 +31,7 @@ pub(crate) fn follow(
             continue;
         };
         let mut quiet = Instant::now();
-        let _ = http::stream(line.port, "/event", &line.password, TICK, |data| {
+        http::stream(line.port, "/event", &line.password, TICK, |data| {
             if stop.load(Ordering::Relaxed) {
                 return false;
             }
@@ -194,14 +194,14 @@ mod tests {
         let closed = refused.local_addr().expect("addr").port();
         drop(refused);
         let stop = AtomicBool::new(false);
-        let asked = std::cell::Cell::new(0);
+        let asked = AtomicU16::new(0);
         let mut heard = Vec::new();
         follow(
             &stop,
             || {
-                asked.set(asked.get() + 1);
+                let before = asked.fetch_add(1, Ordering::Relaxed);
                 Some(Line {
-                    port: if asked.get() < 3 { closed } else { port },
+                    port: if before < 2 { closed } else { port },
                     password: "pw".to_owned(),
                     token: None,
                     keys: Vec::new(),
@@ -213,6 +213,6 @@ mod tests {
             },
         );
         assert_eq!(heard.len(), 2);
-        assert!(asked.get() >= 3);
+        assert!(asked.into_inner() >= 3);
     }
 }

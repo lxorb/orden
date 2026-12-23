@@ -1,3 +1,4 @@
+use orden_base::lane::waited;
 use orden_base::paths::MOST_PICTURE;
 use orden_base::trees::{trees_of, Trees};
 use orden_base::Held as _;
@@ -79,12 +80,8 @@ fn fetched(
         }
         reachable(app, grant, hop)
     };
-    std::thread::scope(|scope| {
-        scope
-            .spawn(|| tauri::async_runtime::block_on(sent(url, request, &check)))
-            .join()
-            .unwrap_or_else(|_| Answer::error(Code::Failed, "the request broke off"))
-    })
+    waited(|| sent(url, request, &check))
+        .unwrap_or_else(|| Answer::error(Code::Failed, "the request broke off"))
 }
 fn request(
     app: &AppHandle,

@@ -1,4 +1,5 @@
 use std::any::Any;
+use std::future::Future;
 use std::sync::mpsc::{channel, Sender};
 
 type Made = Box<dyn Any + Send>;
@@ -7,6 +8,9 @@ pub fn lane<T: Send + 'static>(work: impl Fn(T) + Send + 'static) -> Sender<T> {
     let (send, taken) = channel::<T>();
     std::thread::spawn(move || taken.into_iter().for_each(work));
     send
+}
+pub fn waited<T: Send, F: Future<Output = T>>(work: impl FnOnce() -> F + Send) -> Option<T> {
+    std::thread::scope(|on| on.spawn(|| tauri::async_runtime::block_on(work())).join().ok())
 }
 pub async fn off_the_runtime<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
     match blocking(Box::new(move || Box::new(work()) as Made)).await.downcast::<T>() {

@@ -35,7 +35,7 @@ fn a_command_on_the_window_s_thread_waits_for_nothing_itself() {
 }
 #[test]
 fn nothing_blocks_on_the_runtime_but_what_an_agent_s_own_thread_runs() {
-    let own_thread = ["crates/agents/src/files.rs", "crates/agents/src/http.rs"];
+    let own_thread = ["crates/agents/src/files.rs", "crates/base/src/lane.rs"];
     let blocks = ["block_on(", ".blocking_recv(", ".blocking_send(", ".blocking_lock("];
     let found: Vec<String> = crate::sources()
         .into_iter()
