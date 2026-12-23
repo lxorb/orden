@@ -1,0 +1,116 @@
+import { flushSync, mount, unmount } from 'svelte'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { added, NONE } from '../../src/lib/ai-providers/src/accounts'
+import { ai } from '../../src/lib/ai-providers/src/store.svelte'
+import AiPane from '../../src/lib/ai-sidebar/src/AiPane.svelte'
+import { settle } from './settle'
+
+const world = vi.hoisted(() => ({
+  asked: [] as { command: string; args: unknown }[],
+  keys: new Map<string, string>(),
+  file: { text: null as string | null, stamp: 0 },
+}))
+vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+  isDesktop: true,
+  invoke: (command: string, args: unknown) => {
+    world.asked.push({ command, args })
+    return Promise.resolve(command === 'chatgpt_sign_in' ? { email: 'me@example.com' } : null)
+  },
+}))
+vi.mock('../../src/lib/ai-providers/src/accounts-file', () => ({
+  COPY: 'orden:ai-accounts',
+  STALE: 'stale',
+  readKept: () => Promise.resolve({ text: world.file.text, stamp: String(world.file.stamp) }),
+  writeKept: (text: string) => {
+    world.file = { text, stamp: world.file.stamp + 1 }
+    return Promise.resolve(String(world.file.stamp))
+  },
+  hearChanges: () => Promise.resolve(),
+}))
+vi.mock('../../src/lib/ai-providers/src/keys', async (original) => ({
+  ...(await original<typeof import('../../src/lib/ai-providers/src/keys')>()),
+  keysMoved: () => () => undefined,
+  hasKey: (id: string) => Promise.resolve(world.keys.has(id)),
+  readKey: () => Promise.resolve(''),
+  writeKey: (id: string, secret: string) => Promise.resolve(void world.keys.set(id, secret)),
+  forgetKey: (id: string) => Promise.resolve(void world.keys.delete(id)),
+  readSecret: () => Promise.resolve(null),
+}))
+vi.mock('../../src/lib/ai-providers/src/complete', () => ({ listModels: () => Promise.resolve(['model-a']) }))
+vi.mock('../../src/lib/ai-providers/src/vault/start.svelte', () => ({
+  vault: { standing: 'open' },
+  startVault: () => undefined,
+}))
+let shown: ReturnType<typeof mount>
+async function open(...kinds: Parameters<typeof added>[1][]) {
+  const accounts = kinds.reduce((state, kind) => added(state, kind).state, NONE)
+  void ai.change(({ tables, ...shelf }) => ({
+    ...shelf,
+    tables: Object.fromEntries(Object.entries(tables).map(([id, table]) => [id, { ...table, accounts }])),
+  }))
+  shown = mount(AiPane, { target: document.body })
+  flushSync()
+  await settle()
+}
+beforeEach(() => {
+  world.asked = []
+  world.keys = new Map()
+})
+afterEach(async () => {
+  await unmount(shown)
+  document.body.replaceChildren()
+})
+const button = (account: string, words: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>(`[data-account="${account}"] button`)].find(
+    (one) => one.textContent.trim() === words,
+  )
+async function add(maker: string, road: string | null, ...words: string[]) {
+  await open()
+  const steps = ['[data-add-account]', `[data-maker="${maker}"]`, ...(road ? [`[data-road="${road}"]`] : [])]
+  for (const step of steps) {
+    document.querySelector<HTMLButtonElement>(step)!.click()
+    flushSync()
+  }
+  const form = document.querySelector<HTMLFormElement>('[data-step="connect"]')!
+  for (const [at, word] of words.entries()) {
+    const field = form.querySelectorAll('input')[at]!
+    field.value = word
+    field.dispatchEvent(new Event('input'))
+    flushSync()
+  }
+  form.requestSubmit()
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+  await settle()
+  return ai.accounts[0]!
+}
+test('Remove takes the key and the copies of a damaged secrets file with it', async () => {
+  world.keys.set('anthropic', 'made-up')
+  await open('anthropic')
+  await vi.waitFor(() => expect(button('anthropic', 'Remove')).toBeDefined())
+  button('anthropic', 'Remove')!.click()
+  await settle()
+  expect(world.keys.size).toBe(0)
+  expect(world.asked.map((one) => one.command)).toContain('secret_copies_forget')
+})
+test('one account is the default, and Make default moves it', async () => {
+  await open('claude-code', 'codex')
+  expect(button('claude-code', 'Make default')).toBeUndefined()
+  button('codex', 'Make default')?.click()
+  flushSync()
+  expect(ai.defaultAccount?.id).toBe('codex')
+  expect(button('codex', 'Make default')).toBeUndefined()
+})
+test('an account is added with its key, a server with its address, and ChatGPT once signed in', async () => {
+  const keyed = await add('openai', 'openai', 'secret-key')
+  expect(world.keys.get(keyed.id)).toBe('secret-key')
+  await unmount(shown)
+  expect(await add('compatible', null, 'Home', 'http://localhost:11434')).toMatchObject({
+    name: 'Home',
+    baseUrl: 'http://localhost:11434',
+  })
+  await unmount(shown)
+  expect((await add('openai', 'chatgpt')).kind).toBe('chatgpt')
+  const { name } = world.asked.find((one) => one.command === 'chatgpt_sign_in')!.args as { name: string }
+  expect(ai.logins).toEqual({ chatgpt: `chatgpt/${name}` })
+})

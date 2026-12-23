@@ -1,0 +1,284 @@
+import { flushSync, mount, unmount } from 'svelte'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import type { Cut } from '../../src/lib/web-tab/src/covers'
+import type { Tab } from '../../src/lib/workspace/src/api'
+import { brokeAsMeant } from '../invariants'
+import { kept } from './kept.svelte'
+import { elapseAnswered } from './settle'
+
+const world = vi.hoisted(() => ({
+  asked: [] as { command: string; args: Record<string, unknown> }[],
+  hears: new Map<string, (event: { payload: unknown }) => void>(),
+  owed: new Set<Promise<unknown>>(),
+  building: null as Promise<void> | null,
+  refuses: '',
+  cuts: false,
+}))
+const { asked } = world
+vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+  isDesktop: true,
+  isNative: true,
+  invoke: (command: string, args: Record<string, unknown>) => {
+    asked.push({ command, args })
+    if (command === 'web_open') {
+      world.hears.get('orden://web-painted')?.({ payload: { tab: args.tab, url: args.url } })
+      if (world.building) return world.building
+    }
+    if (command === world.refuses) return Promise.reject(new Error('refused'))
+    const answer = Promise.resolve(command === 'web_place' ? world.cuts : undefined)
+    if (command === 'web_place') {
+      world.owed.add(answer)
+      void answer.finally(() => world.owed.delete(answer))
+    }
+    return answer
+  },
+}))
+vi.mock('@tauri-apps/api/event', () => ({ listen: () => Promise.resolve(() => undefined) }))
+vi.mock('../../src/lib/windows/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/windows/src/api')>()),
+  hearHere: (name: string, tell: (event: { payload: unknown }) => void) => {
+    world.hears.set(name, tell)
+    return Promise.resolve(() => undefined)
+  },
+}))
+const observers = new Set<() => void>()
+globalThis.ResizeObserver = class {
+  constructor(heard: ResizeObserverCallback) {
+    observers.add(() => heard([], this))
+  }
+  observe = () => undefined
+  unobserve = () => undefined
+  disconnect = () => undefined
+}
+const ROOM = { x: 0, y: 40, width: 800, height: 560 }
+Element.prototype.getBoundingClientRect = function box(this: Element) {
+  const given = this.getAttribute('data-box')
+  const { x, y, width, height } = given
+    ? (JSON.parse(given) as typeof ROOM)
+    : this.classList.contains('hole')
+      ? ROOM
+      : { x: 0, y: 0, width: 0, height: 0 }
+  return new DOMRect(x, y, width, height)
+}
+Element.prototype.getAnimations = () => []
+let over: Element | null = null
+document.elementFromPoint = () => over ?? document.querySelector('.hole')
+document.hasFocus = () => true
+const { startup } = await import('../../src/lib/launch/src/api')
+const { OUT_OF_THE_WAY, pages } = await import('../../src/lib/web-tab/src/pages.svelte')
+const { default: WebTab } = await import('../../src/lib/web-tab/src/WebTab.svelte')
+const { workspace } = await import('../../src/lib/workspace/src/api')
+await Promise.all([
+  import('../../src/lib/web-tab/src/visited'),
+  import('../../src/lib/web-tab/src/web-data.svelte'),
+  import('../../src/lib/web-tab/src/merged'),
+  import('../../src/lib/web-tab/src/keys'),
+  import('../../src/lib/web-tab/src/downloads.svelte'),
+])
+beforeEach(() => {
+  const clocks = ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] as const
+  vi.useFakeTimers({ toFake: [...clocks, 'requestAnimationFrame', 'cancelAnimationFrame'] })
+  over = null
+  Object.assign(world, { building: null, refuses: '', cuts: false })
+  kept.shown = true
+})
+afterEach(() => {
+  document.body.replaceChildren()
+  observers.clear()
+  vi.useRealTimers()
+})
+const frames = (ms = 300) => {
+  flushSync()
+  return elapseAnswered(ms, world.owed)
+}
+const soon = (holds: () => void) => vi.waitFor(holds, { timeout: 10_000, interval: 0 })
+const commands = () => asked.map((one) => one.command)
+const placed = () => asked.filter((one) => one.command === 'web_place').at(-1)?.args
+const cut = () => (placed()?.cut ?? null) as Cut | null
+const away = () => (placed()?.pane as { x: number } | undefined)?.x === -OUT_OF_THE_WAY
+const whole = () => placed()?.visible === true && !cut() && !away()
+function draw(tab: Tab) {
+  const props = {
+    tab,
+    focused: true,
+    get shown() {
+      return kept.shown
+    },
+  }
+  const app = mount(WebTab, { target: document.body, props })
+  let gone = false
+  const leave = async () => {
+    if (!gone) await unmount(app)
+    gone = true
+  }
+  onTestFinished(leave)
+  flushSync()
+  return leave
+}
+async function opened(address: string | null = 'https://example.com/') {
+  startup.reset()
+  const ready = startup.shown()
+  await frames()
+  await ready
+  if (address) workspace.openPage(address)
+  else workspace.openWebsite()
+  const tab = workspace.tabs.at(-1)!
+  const leave = draw(tab)
+  await frames()
+  if (address && !world.building) await soon(() => expect(pages.of(tab.id).shown).toBe(true))
+  await frames()
+  asked.length = 0
+  return { tab, leave, field: document.querySelector<HTMLInputElement>('.web input')! }
+}
+function layer(kind: string, box = { x: 100, y: 140, width: 240, height: 200 }): HTMLElement {
+  const made = document.body.appendChild(document.createElement('div'))
+  made.className = kind
+  made.setAttribute('data-box', JSON.stringify(box))
+  return made
+}
+test('a tab left keeps its page out of sight, and comes back to it without building one', async () => {
+  const { tab, leave } = await opened()
+  await leave()
+  await frames()
+  expect(placed()?.visible).toBe(false)
+  expect(commands()).not.toContain('web_close')
+  draw(tab)
+  await frames()
+  expect(whole()).toBe(true)
+  expect(commands()).not.toContain('web_open')
+  kept.shown = false
+  await frames()
+  expect(placed()?.visible).toBe(false)
+  kept.shown = true
+  await frames()
+  expect(whole()).toBe(true)
+})
+test('a page that arrives after its pane has gone is never shown', async () => {
+  let land!: () => void
+  world.building = new Promise((go) => (land = go))
+  const { tab, leave } = await opened()
+  await leave()
+  await frames()
+  land()
+  await soon(() => expect(pages.of(tab.id).live).toBe(true))
+  await frames()
+  expect(asked.filter((one) => one.command === 'web_place' && one.args.visible)).toEqual([])
+  expect(pages.of(tab.id).shown).toBe(false)
+})
+test('a page the window gave up on is opened and shown again, with nothing else to set it going', async () => {
+  const { tab } = await opened()
+  world.refuses = 'web_place'
+  await pages.place(tab.id, ROOM, true)
+  world.refuses = ''
+  expect(pages.of(tab.id).live).toBe(false)
+  await frames()
+  await soon(() => expect(commands()).toContain('web_open'))
+  await soon(() => expect(whole()).toBe(true))
+})
+test('a build that is refused leaves no page behind it', async () => {
+  world.refuses = 'web_open'
+  world.building = null
+  workspace.openPage('https://example.com/refused')
+  const tab = workspace.tabs.at(-1)!
+  draw(tab)
+  await frames()
+  await soon(() => expect(pages.of(tab.id).openable).toBe(false))
+  expect(pages.of(tab.id).live).toBe(false)
+  expect(asked.filter((one) => one.command === 'web_close').at(-1)?.args.keep).toBe(false)
+})
+test.each([
+  ['a menu', 'orden-layer', { hollows: [{ x: 100, y: 100, width: 240, height: 200 }] }],
+  ['a dimming scrim', 'orden-scrim', { all: true }],
+])('%s over a page is never under it, and the page is whole again as it goes', async (_, kind, hollow) => {
+  for (const cuts of [true, false]) {
+    world.cuts = cuts
+    const { leave } = await opened()
+    for (const stays of [0, 5_000]) {
+      const shown = layer(kind)
+      await frames()
+      if (cuts) expect(cut()).toMatchObject(hollow)
+      else expect(away()).toBe(true)
+      await frames(stays)
+      shown.remove()
+      await frames()
+      expect(whole()).toBe(true)
+    }
+    layer(kind, { x: 820, y: 10, width: 200, height: 120 })
+    await frames()
+    expect(whole()).toBe(true)
+    await leave()
+  }
+})
+test('something over a page that is no layer is said as a broken rule', async () => {
+  await opened()
+  over = document.body.appendChild(document.createElement('div'))
+  const law = 'everything over a web page that shows is a layer'
+  expect(() => observers.forEach((tell) => tell())).toThrow(`invariant broken: ${law}`)
+  brokeAsMeant(law)
+  over = null
+})
+test('a page makes way for a drag over the panes and comes back when it ends', async () => {
+  const { tab } = await opened()
+  workspace.panes.dragging = { tabId: tab.id }
+  await frames()
+  expect(away()).toBe(true)
+  workspace.panes.dropped()
+  await frames()
+  expect(whole()).toBe(true)
+})
+test('a half-typed address comes back with the keyboard and the caret where they were', async () => {
+  window.dispatchEvent(new Event('pointerup'))
+  const { field } = await opened()
+  field.focus()
+  field.value = 'exam'
+  field.setSelectionRange(2, 2)
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+  kept.shown = false
+  flushSync()
+  field.blur()
+  await frames()
+  kept.shown = true
+  await frames()
+  expect(document.activeElement).toBe(field)
+  expect([field.value, field.selectionStart]).toEqual(['exam', 2])
+})
+test.each([
+  ['https://example.com/loaded', true],
+  [null, false],
+])('a tab of %s shown gives the keyboard to its page: %s, or else to its address', async (address, page) => {
+  window.dispatchEvent(new Event('pointerup'))
+  kept.shown = false
+  startup.reset()
+  const ready = startup.shown()
+  await frames()
+  await ready
+  if (address) workspace.openPage(address)
+  else workspace.openWebsite()
+  draw(workspace.tabs.at(-1)!)
+  await frames()
+  asked.length = 0
+  kept.shown = true
+  await frames()
+  const field = document.querySelector('.web input')
+  if (page) expect(document.activeElement).not.toBe(field)
+  else await soon(() => expect(document.activeElement).toBe(field))
+  expect(commands().includes('keyboard_back')).toBe(page)
+})
+test('a key pressed in a dialog over the page, or already taken, is not for the page', async () => {
+  await opened()
+  const dialog = document.body.appendChild(document.createElement('div'))
+  dialog.setAttribute('role', 'dialog')
+  const press = (on: EventTarget, taken = false) => {
+    const event = new KeyboardEvent('keydown', { key: 'F12', bubbles: true, cancelable: true })
+    if (taken) event.preventDefault()
+    on.dispatchEvent(event)
+  }
+  press(dialog)
+  press(window, true)
+  await frames()
+  expect(commands()).not.toContain('web_devtools')
+  press(window)
+  await frames()
+  expect(commands()).toContain('web_devtools')
+})
