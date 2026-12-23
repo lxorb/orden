@@ -394,7 +394,7 @@ export function mergeCanvasFiles(ours: string, theirs: string, now = Date.now())
   if (!weighs(yours)) return ours
   return writeCanvas(merged(mine, yours, now))
 }
-const weighs = (canvas: Canvas): boolean =>
+export const weighs = (canvas: Canvas): boolean =>
   holdsExtras(canvas.extras) ||
   canvas.nodes.length > 0 ||
   canvas.ink.length > 0 ||
