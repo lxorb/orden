@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{self, Read as _, Write as _};
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
@@ -155,16 +155,8 @@ impl Engines {
     }
 }
 fn sha512_of(path: &Path) -> io::Result<String> {
-    let mut file = fs::File::open(path)?;
     let mut hash = Sha512::new();
-    let mut piece = vec![0u8; 1 << 16];
-    loop {
-        let size = file.read(&mut piece)?;
-        if size == 0 {
-            break;
-        }
-        hash.update(&piece[..size]);
-    }
+    io::copy(&mut fs::File::open(path)?, &mut hash)?;
     Ok(base64::engine::general_purpose::STANDARD.encode(hash.finalize()))
 }
 pub fn unpacked(tgz: &Path, wanted: &str, out: &Path) -> io::Result<()> {

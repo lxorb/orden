@@ -5,7 +5,7 @@ mod sherpa;
 use orden_base::words::hex;
 use orden_base::Held as _;
 use std::fs;
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -56,16 +56,10 @@ fn present(path: &Path, pin: &Pinned) -> bool {
     fs::metadata(path).is_ok_and(|found| found.len() == pin.size)
 }
 fn sha256_of(path: &Path) -> Result<String, String> {
-    let mut file = fs::File::open(path).map_err(|error| error.to_string())?;
     let mut hash = Sha256::new();
-    let mut buffer = vec![0u8; 1 << 20];
-    loop {
-        let read = file.read(&mut buffer).map_err(|error| error.to_string())?;
-        if read == 0 {
-            break;
-        }
-        hash.update(&buffer[..read]);
-    }
+    fs::File::open(path)
+        .and_then(|mut file| std::io::copy(&mut file, &mut hash))
+        .map_err(|error| error.to_string())?;
     Ok(hex(&hash.finalize()))
 }
 fn installed(root: &Path) -> bool {
