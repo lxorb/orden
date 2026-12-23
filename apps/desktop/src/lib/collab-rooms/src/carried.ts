@@ -1,6 +1,6 @@
 import type { SharedDoc } from '@orden/editor'
-import { readSync, receive, syncStep1Of, syncStep2Of, take } from '@orden/rooms'
-import { DEVICE_PROTOCOL, NEW_EPOCH, roomNews, ROOM_V2 } from '@orden/sync-core'
+import { readSync, syncStep1Of, syncStep2Of, take } from '@orden/rooms'
+import { DEVICE_PROTOCOL, roomNews, ROOM_V2 } from '@orden/sync-core'
 import * as Y from 'yjs'
 import { type InkStroke, writeCanvas } from '@orden/markdown/canvas'
 import { type PlaneSurface, type Point } from '@orden/markdown/plane'
@@ -20,11 +20,13 @@ export interface Carrying {
   live(on: boolean): void
   parted?(): void
 }
+interface Meeting {
+  asked?: Uint8Array
+  answer?: Uint8Array
+  waiting: Uint8Array[]
+}
 class CarryingDoor extends RoomDoor {
-  private meeting = false
-  private asked: Uint8Array | null = null
-  private answer: Uint8Array | null = null
-  private waiting: Uint8Array[] = []
+  private meeting: Meeting | null = null
   constructor(
     opening: Opening,
     private readonly carrying: Carrying,
@@ -32,67 +34,45 @@ class CarryingDoor extends RoomDoor {
     const { doc, device } = carrying
     super(opening, doc, [ROOM_V2, ...(device === undefined ? [] : [`${DEVICE_PROTOCOL}${device}`])])
   }
-  protected override greet() {
-    this.meeting = this.carrying.pending()
-    this.asked = null
-    this.answer = null
-    this.waiting = []
-    this.greeted = false
-    this.settled = false
-    super.greet()
-  }
   protected override question(): Uint8Array {
+    this.meeting = this.carrying.pending() ? { waiting: [] } : null
     return this.meeting ? syncStep1Of(this.carrying.confirmedSv()) : super.question()
   }
   protected override sending(): boolean {
     return !this.meeting
   }
-  protected override went(code: number, said: string) {
-    this.carrying.live(false)
-    if (code === NEW_EPOCH) {
-      this.socket.stop()
-      this.opening.gone()
-      return
-    }
-    super.went(code, said)
-  }
-  protected override async hear(message: Uint8Array) {
+  protected override hear(message: Uint8Array): boolean {
     const news = roomNews(message)
     if (news?.t === 'ack') this.carrying.acked(news.seq, news.sv)
     if (news?.t === 'epoch') this.carrying.epoch(news.epoch, news.epochBase)
-    if (news) return
-    if (this.meeting) await this.meet(message)
-    else await super.hear(message)
+    if (news) return false
+    const { meeting } = this
+    const sync = meeting && readSync(message)
+    if (!sync) return super.hear(message)
+    if (sync.kind === 'update') meeting.waiting.push(sync.update)
+    else if (sync.kind === 'step1') meeting.asked = sync.sv
+    else meeting.answer ??= sync.update
+    return !!meeting.asked && !!meeting.answer
   }
-  protected override async together() {
-    await super.together()
+  protected override async meets(): Promise<boolean> {
+    const { asked, answer } = this.meeting ?? {}
+    return !asked || !answer || (await this.carrying.met(answer, asked, this.reads)) === 'go'
+  }
+  protected override together() {
+    const { meeting } = this
+    this.meeting = null
+    if (meeting) {
+      for (const update of meeting.waiting) take(this.doc, update, ROOM)
+      this.socket.send(syncStep2Of(Y.encodeStateAsUpdate(this.doc, meeting.asked)))
+    }
+    super.together()
     this.carrying.live(true)
   }
-  protected override dropped() {
+  protected override apart() {
     this.carrying.live(false)
-    this.carrying.parted?.()
   }
-  private async meet(message: Uint8Array) {
-    const sync = readSync(message)
-    if (!sync) {
-      receive(message, this.doc, this.awareness, ROOM)
-      return
-    }
-    if (sync.kind === 'update') this.waiting.push(sync.update)
-    else if (sync.kind === 'step1') this.asked = sync.sv
-    else this.answer ??= sync.update
-    if (!this.asked || !this.answer || this.greeted) return
-    this.greeted = true
-    if ((await this.carrying.met(this.answer, this.asked, this.reads)) === 'hold') {
-      this.socket.stop()
-      this.alone()
-      return
-    }
-    for (const update of this.waiting) take(this.doc, update, ROOM)
-    this.waiting = []
-    this.meeting = false
-    this.socket.send(syncStep2Of(Y.encodeStateAsUpdate(this.doc, this.asked)))
-    await this.together()
+  protected override dropped() {
+    this.carrying.parted?.()
   }
 }
 export interface Carried extends Entering {
