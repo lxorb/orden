@@ -7,8 +7,7 @@ use tauri::AppHandle;
 
 use crate::notes::{move_entry, respelled};
 use crate::trash::folder_deleted;
-use orden_base::paths::same_entry;
-use orden_base::paths::{self, a_space, cannot, is_reserved};
+use orden_base::paths::{self, a_space, cannot, is_reserved, judged_space, same_entry};
 use orden_base::trees::trees_of;
 
 const MAX_NAME: usize = 64;
@@ -25,23 +24,20 @@ pub fn spaces_root(app: AppHandle) -> Result<String, String> {
 }
 #[tauri::command(async)]
 pub fn list_spaces(app: AppHandle) -> Result<Vec<Space>, String> {
-    let mut spaces: Vec<Space> = orden_base::real::space_roots(&paths::spaces_root(&app)?)?
-        .into_iter()
-        .map(|path| Space {
-            name: path
-                .file_name()
-                .map(|name| name.to_string_lossy().to_string())
-                .unwrap_or_default(),
-            path: path.to_string_lossy().to_string(),
-        })
-        .collect();
+    listed(&paths::spaces_root(&app)?)
+}
+pub(crate) fn listed(dir: &Path) -> Result<Vec<Space>, String> {
+    let mut spaces: Vec<Space> =
+        orden_base::real::space_roots(dir)?.iter().map(|path| space_at(path)).collect();
     spaces.sort_by_key(|space| space.name.to_lowercase());
     Ok(spaces)
 }
 #[tauri::command(async)]
 pub fn create_space(app: AppHandle, name: String) -> Result<Space, String> {
-    let dir = paths::spaces_root(&app)?;
-    let wanted = folder_name(&name).ok_or("that name cannot be used for a folder")?;
+    created(&paths::spaces_root(&app)?, &name)
+}
+pub(crate) fn created(dir: &Path, name: &str) -> Result<Space, String> {
+    let wanted = folder_name(name).ok_or("that name cannot be used for a folder")?;
     let mut candidate = wanted.clone();
     for counter in 2..=MAX_TRIES {
         let path = dir.join(&candidate);
@@ -61,48 +57,38 @@ pub async fn rename_space(app: AppHandle, from: String, name: String) -> Result<
     let to = Path::new(&from).with_file_name(&wanted).to_string_lossy().into_owned();
     trees_of(&app, &[&from, &to])
         .held_off(move || -> Result<Space, String> {
-            let source = a_space(&app, &from)?;
-            let target = source.with_file_name(&wanted);
-            rename_folder(&source, &target, same_entry)?;
-            crate::trash::space_renamed(&app, &source, &target);
-            Ok(space_at(&target))
+            renamed(&paths::spaces_dir(&app)?, &from, &wanted)
         })
         .await
 }
-fn rename_folder(
-    source: &Path,
-    target: &Path,
-    same: impl Fn(&Path, &Path) -> bool,
-) -> Result<(), String> {
-    if source == target {
-        return Ok(());
+pub(crate) fn renamed(base: &Path, from: &str, wanted: &str) -> Result<Space, String> {
+    let source = judged_space(base, from)?;
+    let target = source.with_file_name(wanted);
+    if !source.is_dir() {
+        return Err(format!("{from} is not a space"));
     }
-    let respelling = respelled(source, target, same);
-    if !respelling && target.exists() {
-        return Err("a space with that name already exists".into());
+    if source != target {
+        let respelling = respelled(&source, &target, same_entry);
+        if !respelling && target.exists() {
+            return Err("a space with that name already exists".into());
+        }
+        move_entry(&source, &target, respelling)?;
+        crate::trash::space_renamed(base, &source, &target);
     }
-    move_entry(source, target, respelling)
+    Ok(space_at(&target))
 }
 #[tauri::command]
 pub async fn delete_space(app: AppHandle, path: String) -> Result<(), String> {
     let (trees, base) = (trees_of(&app, &[&path]), paths::spaces_dir(&app)?);
-    folder_deleted(trees, base, move || {
-        let target = a_space(&app, &path)?;
-        if target.is_dir() {
-            Ok(target)
-        } else {
-            Err(format!("{path} is not a space"))
-        }
-    })
-    .await
+    folder_deleted(trees, base, move || a_space(&app, &path)).await
 }
 fn space_at(path: &Path) -> Space {
     Space {
-        name: path.file_name().and_then(OsStr::to_str).unwrap_or_default().to_string(),
+        name: path.file_name().map(OsStr::to_string_lossy).unwrap_or_default().into_owned(),
         path: path.to_string_lossy().to_string(),
     }
 }
-fn folder_name(input: &str) -> Option<String> {
+pub(crate) fn folder_name(input: &str) -> Option<String> {
     let cleaned: String = input
         .chars()
         .map(
@@ -139,41 +125,9 @@ fn folder_name(input: &str) -> Option<String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{folder_name, rename_folder};
+    use super::folder_name;
     use std::collections::BTreeMap;
-    use std::fs;
 
-    #[test]
-    fn respells_a_space_in_another_case() {
-        let dir = tempfile::tempdir().expect("a temp dir");
-        let (from, to) = (dir.path().join("work"), dir.path().join("Work"));
-        fs::create_dir(&from).expect("the space");
-        orden_base::paths::put(from.join("plan.md"), "plan").expect("a note in it");
-        rename_folder(&from, &to, |_, _| true).expect("the respelling");
-        let names: Vec<_> = fs::read_dir(dir.path())
-            .expect("the spaces folder")
-            .map(|one| one.expect("an entry").file_name())
-            .collect();
-        assert_eq!(names, vec!["Work"]);
-        assert_eq!(fs::read_to_string(to.join("plan.md")).expect("the note"), "plan");
-    }
-    #[test]
-    fn refuses_a_name_another_space_has() {
-        let dir = tempfile::tempdir().expect("a temp dir");
-        let (from, to) = (dir.path().join("work"), dir.path().join("home"));
-        fs::create_dir(&from).expect("one space");
-        fs::create_dir(&to).expect("another");
-        assert!(rename_folder(&from, &to, |_, _| false).is_err());
-        assert!(from.is_dir());
-    }
-    #[test]
-    fn the_same_name_is_nothing_to_do() {
-        let dir = tempfile::tempdir().expect("a temp dir");
-        let from = dir.path().join("work");
-        fs::create_dir(&from).expect("the space");
-        rename_folder(&from, &from, |_, _| true).expect("no change");
-        assert!(from.is_dir());
-    }
     #[test]
     fn a_space_is_called_what_the_table_the_browser_is_held_to_says() {
         let table = include_str!("../../../../src/lib/web-backend/test/space-names.json");
