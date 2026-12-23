@@ -73,6 +73,15 @@ const LAWS = {
       "TSAsExpression CallExpression[callee.name='from'][arguments.0.type='Literal']": "held(from('web') as Web)",
     },
   },
+  'stand-ins': {
+    files: TESTS,
+    message:
+      'A mock of our own module stands on the real one: spread what its factory is given and change only what the test asks, or fake the call below it.',
+    broken: {
+      "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock)$/][arguments.0.value=/^(\\.|@orden)/][arguments.1.params.length=0]":
+        "vi.mock('../../platform/src/tauri', () => ({ isNative: true }))",
+    },
+  },
   'read-by-path': {
     files: TESTS,
     message:
