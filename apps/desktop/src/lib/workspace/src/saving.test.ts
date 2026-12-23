@@ -869,7 +869,7 @@ describe('what saving keeps of a note', () => {
     expect(written(B)).toHaveLength(1)
     expect(light.status).toBe('error')
   })
-  test('A WriteRefused under a delete is dropped and not tried again', async () => {
+  test('A WriteRefused under a delete is dropped and not tried again until the roles change', async () => {
     const it = open(A)
     writer = refusedOnce()
     it.type('# a typed')
@@ -878,6 +878,9 @@ describe('what saving keeps of a note', () => {
     expect(writer).toBe(writesAsTold)
     expect(written(A)).toEqual([])
     expect(it.saving.writing).toBe(false)
+    it.saving.rolesChanged()
+    await it.saving.settled()
+    expect(written(A)).toHaveLength(1)
   })
   test('An app move waits for a write asked by now() that is in the air', async () => {
     const it = open(A)

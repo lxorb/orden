@@ -102,6 +102,9 @@ export class Saving {
       note.path !== null && (air.length > 0 || owes === 'write' || (owes === 'answer' && note.dirty)) ? note : [],
     )
   }
+  rolesChanged() {
+    for (const note of this.ws.documents) if (note.dirty && !this.steps.has(note)) this.owed(note)
+  }
   flush() {
     for (const note of this.ws.documents) note.flush()
   }

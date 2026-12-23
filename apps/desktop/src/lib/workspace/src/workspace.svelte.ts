@@ -581,10 +581,14 @@ class Workspace {
     $effect.root(() => {
       let was: string | undefined
       $effect(() => {
-        const who = `${account.user?.id ?? ''} ${account.spaces.map((one) => `${one.id}:${one.name}`).join(' ')}`
+        const who = `${account.user?.id ?? ''} ${account.spaces.map((one) => `${one.id}:${one.name}:${one.role}`).join(' ')}`
         const first = was === undefined
         was = who
-        if (!first && untrack(() => this.restored)) void untrack(() => this.loadSpaces())
+        if (first) return
+        untrack(() => {
+          this.saving.rolesChanged()
+          if (this.restored) void this.loadSpaces()
+        })
       })
       $effect(() => {
         if (account.who !== null || account.noAccountForSure) untrack(() => unawaited(this.sharedFor()))
