@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { afterEach, beforeAll, expect, test } from 'vitest'
 import '@orden/markdown/eager'
 import { loadCompletion } from './modes'
 import { createEditor } from './editor'
@@ -32,14 +32,9 @@ function typedAfter(doc: string, words: string): string {
   }
   return view.state.doc.toString()
 }
-describe('edit76 an apostrophe typed after a link or marked words', () => {
-  test('after a wiki link adds no closing quote', () => {
-    expect(typedAfter('Met [[John]]', "'s dog")).toBe("Met [[John]]'s dog")
-  })
-  test('after bold words adds no closing quote', () => {
-    expect(typedAfter('Met **John**', "'s dog")).toBe("Met **John**'s dog")
-  })
-  test('after a link adds no closing quote', () => {
-    expect(typedAfter('Read [the guide](https://x.com)', "'s end")).toBe("Read [the guide](https://x.com)'s end")
-  })
-})
+test.each(['Met [[John]]', 'Met **John**', 'Met [John](https://x.com)'])(
+  'an apostrophe typed after %j adds no closing quote',
+  (words) => {
+    expect(typedAfter(words, "'s dog")).toBe(`${words}'s dog`)
+  },
+)

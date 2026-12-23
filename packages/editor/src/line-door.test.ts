@@ -2,9 +2,10 @@ import { EditorSelection, EditorState, type TransactionSpec } from '@codemirror/
 import type { EditorView } from '@codemirror/view'
 import { expect, test } from 'vitest'
 import { joinLines, loadLineCommands, sortLines } from './line-door'
+import { SharedDoc, sharing } from './shared'
 
 function standIn(doc: string, caret: number) {
-  let state = EditorState.create({ doc, selection: EditorSelection.cursor(caret) })
+  let state = EditorState.create({ doc, selection: EditorSelection.cursor(caret), extensions: sharing() })
   const view = {
     get state() {
       return state
@@ -15,12 +16,16 @@ function standIn(doc: string, caret: number) {
   } as unknown as EditorView
   return { view, text: () => state.doc.toString() }
 }
-test('a key pressed before the commands land spends the press, and runs as they do', async () => {
-  const { view, text } = standIn('b\na', 0)
-  expect(sortLines(view)).toBe(true)
-  expect(text()).toBe('b\na')
+test('a key pressed before the commands land runs as they do, but never in the note shown by then', async () => {
+  const stayed = standIn('b\na', 0)
+  const moved = standIn('b\na', 0)
+  const first = new SharedDoc('b\na')
+  first.join(moved.view)
+  expect([sortLines(stayed.view), sortLines(moved.view)]).toEqual([true, true])
+  expect(stayed.text()).toBe('b\na')
+  new SharedDoc('d\nc').join(moved.view)
   await loadLineCommands()
-  expect(text()).toBe('a\nb')
+  expect([stayed.text(), moved.text(), first.text.toString()]).toEqual(['a\nb', 'd\nc', 'b\na'])
 }, 30_000)
 test('once they are here, a press runs in the turn it is made', async () => {
   await loadLineCommands()
