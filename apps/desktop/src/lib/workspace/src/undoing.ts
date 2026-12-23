@@ -462,12 +462,11 @@ async function uncarve(ws: PutsBack, action: Extract<FileAction, { kind: 'split'
   if (!(await saysAgain(ws, action.from, action.fromAfter, action.fromContent))) {
     throw new Error(`${action.from} has been written in since it was carved`)
   }
-  const others = (path: string) => !samePath(path, action.from) && !samePath(path, action.created)
-  const relinks = (action.relinks ?? []).filter((one) => others(one.path))
-  const left = await linksBack(ws, relinks)
   if (untouched) {
     await removeTaking(action.created, untouched)
     await ws.fileGone(action.created, 'file')
   }
-  return left
+  const others = (path: string) => !samePath(path, action.from) && !samePath(path, action.created)
+  const relinks = (action.relinks ?? []).filter((one) => others(one.path))
+  return linksBack(ws, relinks)
 }

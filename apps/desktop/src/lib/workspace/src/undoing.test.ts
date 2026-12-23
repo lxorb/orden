@@ -638,6 +638,7 @@ describe('a merge and a carve put back', () => {
     refused.add('delete_note /s/b.md')
     disk.set('/s/a.md', '[[b]]')
     disk.set('/s/b.md', '')
+    disk.set('/s/c.md', 'see [[b]]')
     const ws = store({
       kind: 'extract',
       from: '/s/a.md',
@@ -645,6 +646,7 @@ describe('a merge and a carve put back', () => {
       fromAfter: '[[b]]',
       created: '/s/b.md',
       createdContent: '',
+      relinks: [{ path: '/s/c.md', before: 'see [[a]]', after: 'see [[b]]' }],
     })
     await undoLastFileAction(ws)
     expect(ws.undone.last?.kind).toBe('extract')
@@ -652,7 +654,9 @@ describe('a merge and a carve put back', () => {
     refused.clear()
     await undoLastFileAction(ws)
     expect(ws.undone.stack).toEqual([])
-    expect(told.at(-1)).toBe('gone /s/b.md')
+    expect(told).toContain('gone /s/b.md')
+    const linked = sent.filter((one) => one.command === 'write_note' && one.path === '/s/c.md')
+    expect(linked.map((one) => one.content)).toEqual(['see [[a]]'])
   })
 })
 describe('an archiving put back', () => {
