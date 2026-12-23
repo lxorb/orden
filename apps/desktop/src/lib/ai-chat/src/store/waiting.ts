@@ -40,7 +40,7 @@ export async function takeWaiting(window: number): Promise<Waiting[]> {
 }
 export async function keepWaiting(window: number, now: readonly Waiting[]): Promise<void> {
   const was = written
-  const words = JSON.stringify(now)
+  const words = JSON.stringify([window, now])
   if (!was || words === last) return
   last = words
   const ids = (written = now.map((one) => one.id))

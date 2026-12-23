@@ -114,6 +114,7 @@ const AFTER_RESET = 30_000
 const KEEP_QUIET = 1_000
 const KEEP_AT_MOST = 3_000
 const ANSWER_BEAT = 30_000
+const LOST = 'lost'
 export interface Queued {
   id: string
   text: string
@@ -607,13 +608,12 @@ class Chat implements Panel {
   private readonly keepSoon = afterQuiet(() => this.keepAnswers(), KEEP_QUIET, KEEP_AT_MOST)
   private answeringIn(thread: Thread, turn: Turn): void {
     thread.answering = turn.id
-    delete thread.elsewhere
     this.beat ??= setInterval(() => this.answersAlive(), ANSWER_BEAT)
     this.unkept.delete(thread)
     const listed = this.every.some((one) => one.id === thread.id)
     const sent = this.leaving[thread.id]
     const kept = keepThread(thread)
-      .then(() => this.left(thread, sent))
+      .then(() => thread.elsewhere || this.left(thread, sent))
       .catch(() => undefined)
     if (thread === this.open) rememberOpen(thread.id)
     if (!listed) void kept.then(() => this.refreshHeads())
@@ -770,6 +770,7 @@ class Chat implements Panel {
     const back = this.queued[thread.id]
     if (back?.length) this.queued = { ...this.queued, [thread.id]: back.map((one) => ({ ...one, back: false })) }
     this.enqueue(thread, { ...queuedWords(text), chips, around })
+    writing(this.keepWaiting())
   }
   private enqueue(thread: Thread, send: Queued): void {
     this.live.set(thread.id, thread)
@@ -851,6 +852,7 @@ class Chat implements Panel {
   }
   private giveBack(thread: Thread, send: Queued): boolean {
     const away = thread !== this.open
+    this.left(thread, send)
     if (away) this.queueFirst(thread, [{ ...send, back: true }])
     else this.backInField(send)
     return away
@@ -907,6 +909,7 @@ class Chat implements Panel {
     const won = await claimAnswer(id, () => this.answerLost(id))
     this.step(id, { type: 'claimed' })
     if (won && !this.writtenThere.has(id)) {
+      delete thread.elsewhere
       if (thread.turns.length) unawaited(keepThread(thread).catch(() => undefined))
       return true
     }
@@ -921,11 +924,11 @@ class Chat implements Panel {
     const thread = this.live.get(id)
     if (thread) leaveTo(thread)
     this.step(id, { type: 'lost' })
-    this.abort(id)
+    this.abort(id, LOST)
   }
-  private abort(id: string): void {
+  private abort(id: string, why?: string): void {
     const now = this.lives[id]
-    if (isLive(now)) now.stopper.abort()
+    if (isLive(now)) now.stopper.abort(why)
   }
   private step(id: string, event: AnswerEvent): Answer | undefined {
     const was = this.lives[id]
@@ -1008,6 +1011,11 @@ class Chat implements Panel {
     this.move(thread, { type: 'end', stop, busy: tasks.of(thread.id).length > 0 })
     const life = isLive(was) ? was : null
     this.queueFirst(thread, (life?.steering ?? []).map(queuedWords))
+    const unkept = this.leaving[thread.id]
+    if (life?.lost && unkept && !unkept.settle) {
+      this.left(thread, unkept)
+      this.queueFirst(thread, [{ ...unkept, back: life.stopper.signal.reason !== LOST }])
+    }
     this.everything = true
     if (thread === this.open) this.redraw()
     if (this.watching.has(thread)) this.drawWatched()

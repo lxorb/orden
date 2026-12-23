@@ -80,10 +80,13 @@ async function start(slot = 0, locks = fakeLocks()) {
     chat.submit(nothing)
   }
   const quit = async () => {
-    flushSync()
     const { writeOwed, written } = await import('../../parting/src/api')
-    writeOwed()
-    await written()
+    await vi.waitFor(async () => {
+      flushSync()
+      writeOwed()
+      await written()
+      expect((await onDisk()).sort()).toEqual(texts(chat.waiting()).sort())
+    })
   }
   return { chat, say, quit }
 }
@@ -151,6 +154,15 @@ test('a message on its way waits after a start until its chat holds it on disk',
   await before.quit()
   const { chat } = await start()
   await vi.waitFor(() => expect(texts(chat.queue)).toEqual(['asked just now']))
+})
+test('a message sent is on the disk at once, before anything is gathered for it', async () => {
+  engine.begins = false
+  const { chat, quit, say } = await start()
+  await quit()
+  say('asked just now')
+  flushSync()
+  chat.waitingSoon.cancel()
+  await vi.waitFor(async () => expect(await onDisk()).toEqual(['asked just now']))
 })
 test('the first message of a chat that never reached the disk comes back to the field', async () => {
   engine.begins = false
