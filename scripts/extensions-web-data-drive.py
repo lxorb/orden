@@ -380,12 +380,17 @@ def drive(it: Drive, base: str) -> None:
     it.step("the extension's shortcut and its row in the page's menu act in both web data")
     for name, (tab, _) in tabs.items():
         it.acted(tab)
-        if (acts := it.popup(tab).get("acts")) == ["key", "row"]:
+        until = time.monotonic() + 10
+        while (acts := it.popup(tab).get("acts")) != ["key", "row"] and time.monotonic() < until:
+            time.sleep(0.5)
+        if acts == ["key", "row"]:
+            if ALLOY_ONLY:
+                print(f"::warning::on macOS the extension's shortcut and its row now act in the {name} web data: #2591 is gone, take its note out of this drive", flush=True)
             continue
         said = f"in the {name} web data the extension heard {acts}, not its shortcut and then its row"
         if not ALLOY_ONLY:
             it.fail(said)
-        known(2370, f"{said}; on macOS every page is an Alloy view")
+        known(2591, f"{said}; on macOS every page is an Alloy view")
     it.step("turned off, it stops in both web data")
     it.turned("extensions_set", {"id": ID, "enabled": False})
     everywhere(tabs, False, "turned off")

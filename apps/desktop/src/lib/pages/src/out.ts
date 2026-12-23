@@ -43,7 +43,7 @@ import {
   sharpness,
   svgToPng,
 } from '../../pdf/src/api'
-import { deliver, printInFrame, printOnPhone, printsInFrame, zipOf } from '../../files-out/src/api'
+import { deliver, print, zipOf } from '../../files-out/src/api'
 import { laidOut, localFaces, type Run, type TextCard } from './laid'
 import { escapeAll } from '@orden/markdown/html'
 import { stemOf } from '@orden/markdown/shown'
@@ -585,60 +585,65 @@ const PRINT_SCALE = 2
 export async function printPages(out: PagesOut): Promise<void> {
   const bytes = await pagesPdf(out)
   if (!bytes) return
-  const linked = printsInFrame()
+  await print(
+    async (link) => {
+      const sheet = async (canvas: HTMLCanvasElement, open: string, close: string) =>
+        `${open}${link(await pngOf(canvas))}${close}`
+      const drawn = await drawnSheets(out, bytes, sheet)
+      return drawn?.parts.join('') ?? null
+    },
+    async () => {
+      const sheet = async (canvas: HTMLCanvasElement, open: string, close: string) =>
+        new Blob([open, (await pngData(canvas)) ?? 'data:,', close])
+      const drawn = await drawnSheets(out, bytes, sheet)
+      return drawn && { html: new Blob(drawn.parts, { type: 'text/html' }), page: drawn.page }
+    },
+  )
+}
+async function drawnSheets<T>(
+  out: PagesOut,
+  bytes: Uint8Array,
+  sheet: (canvas: HTMLCanvasElement, open: string, close: string) => Promise<T>,
+) {
   const library = await pdfjs()
   const task = loading(library, bytes)
   const doc = await task.promise
-  const texts: string[] = []
-  const pieces: Blob[] = []
-  const links: string[] = []
+  const sheets: T[] = []
   const sizes: Size[] = []
   try {
-    try {
-      for (let number = 1; number <= doc.numPages; number += 1) {
-        const page = await doc.getPage(number)
-        const natural = page.getViewport({ scale: PDF_TO_CSS })
-        const sharp = sharpness(natural.width, natural.height, PRINT_SCALE)
-        const viewport = page.getViewport({ scale: PDF_TO_CSS * sharp })
-        const canvas = document.createElement('canvas')
-        canvas.width = Math.max(1, Math.round(viewport.width))
-        canvas.height = Math.max(1, Math.round(viewport.height))
-        const context = canvas.getContext('2d')
-        if (context) {
-          await page.render({ canvas, canvasContext: context, viewport }).promise
-          const size = { width: Math.round(natural.width), height: Math.round(natural.height) }
-          const open = `<div class="sheet ${sizeName(sizes, size)}"><img src="`
-          const close = `" alt="Page ${texts.length + pieces.length + 1}" width="${size.width}" height="${size.height}"></div>`
-          if (linked) {
-            const link = await linkOf(canvas)
-            links.push(link)
-            texts.push(`${open}${link}${close}`)
-          } else {
-            pieces.push(new Blob([open, (await pngData(canvas)) ?? 'data:,', close]))
-          }
-          canvas.width = 0
-          canvas.height = 0
-        }
-        page.cleanup()
+    for (let number = 1; number <= doc.numPages; number += 1) {
+      const page = await doc.getPage(number)
+      const natural = page.getViewport({ scale: PDF_TO_CSS })
+      const sharp = sharpness(natural.width, natural.height, PRINT_SCALE)
+      const viewport = page.getViewport({ scale: PDF_TO_CSS * sharp })
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(viewport.width))
+      canvas.height = Math.max(1, Math.round(viewport.height))
+      const context = canvas.getContext('2d')
+      if (context) {
+        await page.render({ canvas, canvasContext: context, viewport }).promise
+        const size = { width: Math.round(natural.width), height: Math.round(natural.height) }
+        const open = `<div class="sheet ${sizeName(sizes, size)}"><img src="`
+        const close = `" alt="Page ${sheets.length + 1}" width="${size.width}" height="${size.height}"></div>`
+        sheets.push(await sheet(canvas, open, close))
+        canvas.width = 0
+        canvas.height = 0
       }
-    } finally {
-      await task.destroy().catch(() => undefined)
+      page.cleanup()
     }
-    const first = sizes[0]
-    if (!first) return
-    const head = [
-      '<!doctype html><html><head><meta charset="utf-8">',
-      `<title>${escaped(stem(out.name))}</title><style>`,
-      sheetStyle(sizes),
-      '</style></head><body>',
-    ].join('')
-    const tail = '</body></html>'
-    const paper = { width: first.width / 96, height: first.height / 96, margin: 0, landscape: false }
-    if (linked) await printInFrame([head, ...texts, tail].join(''), paper)
-    else await printOnPhone(new Blob([head, ...pieces.splice(0), tail], { type: 'text/html' }), paper)
   } finally {
-    for (const link of links) URL.revokeObjectURL(link)
+    await task.destroy().catch(() => undefined)
   }
+  const first = sizes[0]
+  if (!first) return null
+  const head = [
+    '<!doctype html><html><head><meta charset="utf-8">',
+    `<title>${escaped(stem(out.name))}</title><style>`,
+    sheetStyle(sizes),
+    '</style></head><body>',
+  ].join('')
+  const page = { width: first.width / 96, height: first.height / 96, margin: 0, landscape: false }
+  return { parts: [head, ...sheets, '</body></html>'], page }
 }
 interface Size {
   width: number
@@ -663,12 +668,12 @@ export function sheetStyle(sizes: readonly Size[]): string {
     ),
   ].join('')
 }
-async function linkOf(canvas: HTMLCanvasElement): Promise<string> {
+async function pngOf(canvas: HTMLCanvasElement): Promise<Blob> {
   const blob = await new Promise<Blob | null>((resolve) => {
     canvas.toBlob(resolve, 'image/png')
   })
   if (!blob) throw new Error('a page could not be turned into a picture')
-  return URL.createObjectURL(blob)
+  return blob
 }
 function escaped(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')

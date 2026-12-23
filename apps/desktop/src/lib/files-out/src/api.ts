@@ -1,7 +1,7 @@
 export { chooseTarget, deliver, type Payload, writeFile } from './save'
 export { saveCopy } from './copy'
 export { remotePath, reveal, showLabel } from './reveal'
-export { printInFrame, printOnPhone, printsInFrame } from './frame'
+export { print } from './print'
 export { claimName, fileNameFor } from './naming'
 export { stemOf } from '@orden/markdown/shown'
 export {
@@ -12,6 +12,7 @@ export {
   inlinedOnly,
   policyFor,
   inlineImages,
+  linkedSheet,
   localSources,
   pageWith,
   printingInstead,

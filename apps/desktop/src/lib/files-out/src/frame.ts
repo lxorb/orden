@@ -1,4 +1,4 @@
-import { pageBytes, invoke, isMobile, printOut, printsOut } from '../../platform/src/api'
+import { pageBytes, invoke, printOut, printsOut } from '../../platform/src/api'
 
 export interface PaperInches {
   width: number
@@ -6,7 +6,6 @@ export interface PaperInches {
   margin: number
   landscape: boolean
 }
-export const printsInFrame = (): boolean => !isMobile && !printsOut()
 export function printOnPhone(html: string | Blob, page?: PaperInches): Promise<void> {
   if (printsOut()) return printOut(html, page).then(() => undefined)
   return pageBytes(html)
@@ -16,8 +15,7 @@ export function printOnPhone(html: string | Blob, page?: PaperInches): Promise<v
       () => undefined,
     )
 }
-export function printInFrame(html: string, page?: PaperInches): Promise<void> {
-  if (!printsInFrame()) return printOnPhone(html, page)
+export function printInFrame(html: string): Promise<void> {
   return new Promise((resolve) => {
     const from = document.activeElement
     const frame = document.createElement('iframe')
