@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { takesHanded } from './handed'
 import { isRecord, isString, parsed } from './stored'
 import { isMobile, isNative } from './tauri'
@@ -81,7 +82,7 @@ export function frameWord(): Promise<string> {
   return asking
 }
 export function wordSaid(): Promise<string> {
-  void frameWord()
+  unawaited(frameWord())
   return spoken
 }
 export function telling(name: 'widgets' | 'pushQuiet' | 'trackState'): ((state: unknown) => void) | undefined {
