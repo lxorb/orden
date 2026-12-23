@@ -3,7 +3,7 @@ import { oneEdit } from '@orden/markdown/edits'
 import { applied, appliedToFile, type Edit, reverse } from '@orden/scan/search/replace'
 import { inEditorCount, type NoteDoc, unixLines, wroteHere } from '../../documents/src/api'
 import { links } from '../../link-index/src/api'
-import { keepVersion, look, oneWriteAt, writeInTurn } from '../../platform/src/api'
+import { keepVersion, look, oneWriteAt, saidElsewhere, writeNoteOver } from '../../platform/src/api'
 
 export interface HoldsOpen {
   documentAt(path: string): NoteDoc | null
@@ -24,6 +24,20 @@ export class Unwritten extends Error {
     path: string,
   ) {
     super(`${path} was not written: ${wrote.why}`)
+  }
+}
+export interface Hearing {
+  there(path: string): Promise<boolean>
+  made(path: string): Promise<void>
+  wrote(path: string, content: string): void
+  changed?: Hearing['made']
+}
+let hearing: Hearing | null = null
+export const heard = (): Hearing | null => hearing
+export function hearWrites(one: Hearing): () => void {
+  hearing = one
+  return () => {
+    if (hearing === one) hearing = null
   }
 }
 const TRIES = 10
@@ -54,7 +68,9 @@ export async function changeText(
       const words = appliedToFile(read.text, edits)
       await turn.write(async () => {
         await keep(read.text)
-        await writeInTurn(path, words, wasOf(read))
+        await writeNoteOver(path, words, wasOf(read))
+        saidElsewhere(path, words)
+        unawaited(Promise.resolve(hearing?.changed?.(path)))
       })
       links.noteSaved(path, words)
       unawaited(wroteHere(path))

@@ -109,9 +109,14 @@ describe('a copied note in a base that numbers its rows', () => {
     disk.clear()
     disk.set('/s/Bugs/A.md', '---\nid: BUG-2\nstatus: Doing\n---\nText\n')
     const ws = rig([entry('/s/Bugs/A.md')])
-    const { hearNoteWrites } = await import('../../platform/src/api')
+    const { hearWrites } = await import('../../file-writes/src/api')
     const heard: string[] = []
-    const deaf = hearNoteWrites((path) => heard.push(path))
+    const deaf = hearWrites({
+      there: () => Promise.resolve(true),
+      made: () => Promise.resolve(),
+      wrote: () => undefined,
+      changed: (path) => Promise.resolve(void heard.push(path)),
+    })
     await copyRows(ws as never, ['/s/Bugs/A.md'], () => '/s/Bugs/2025')
     deaf()
     expect(heard).toEqual(['/s/Bugs/2025/A.md'])

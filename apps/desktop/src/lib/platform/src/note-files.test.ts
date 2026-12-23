@@ -20,7 +20,7 @@ vi.mock('./windows', () => ({
   oneWriteAt: (_path: string, run: (turn: { write: (work: () => unknown) => unknown }) => Promise<unknown>) =>
     run({ write: (work) => work() }),
 }))
-const { hearNoteWrites, keepVersion, writeArrivedOver, writeInTurn } = await import('./note-files')
+const { keepVersion, writeArrivedOver, writeNoteOver } = await import('./note-files')
 afterEach(() => {
   order.length = 0
   sent.was.length = 0
@@ -28,37 +28,27 @@ afterEach(() => {
 })
 describe('a note written over what was read', () => {
   test('hands the token of the read, or that no file was seen, to the command', async () => {
-    await writeInTurn('/s/a.md', 'mine', { kind: 'text', text: 'theirs', token: 't1' })
-    await writeInTurn('/s/b.md', 'mine', { kind: 'unread', token: 't2' })
-    await writeInTurn('/s/c.md', 'mine', { kind: 'text', text: 'theirs' })
-    await writeInTurn('/s/d.md', 'mine', 'none')
+    await writeNoteOver('/s/a.md', 'mine', { kind: 'text', text: 'theirs', token: 't1' })
+    await writeNoteOver('/s/b.md', 'mine', { kind: 'unread', token: 't2' })
+    await writeNoteOver('/s/c.md', 'mine', { kind: 'text', text: 'theirs' })
+    await writeNoteOver('/s/d.md', 'mine', 'none')
     expect(sent.was).toEqual([{ token: 't1' }, { token: 't2' }, { token: undefined }, 'none'])
   })
-  test('throws ChangedSince when the command says the file changed, and nobody hears a write', async () => {
-    const deaf = hearNoteWrites((path) => order.push(`heard ${path}`))
+  test('throws ChangedSince when the command says the file changed', async () => {
     sent.answer = 'changed'
-    const wrote = writeInTurn('/s/a.md', 'mine', { kind: 'text', text: 'theirs', token: 't1' })
+    const wrote = writeNoteOver('/s/a.md', 'mine', { kind: 'text', text: 'theirs', token: 't1' })
     await expect(wrote).rejects.toBeInstanceOf(ChangedSince)
-    deaf()
     expect(order).toEqual(['write_note /s/a.md'])
   })
-  test('that arrived hands its read on as well, makes a folder only where no file was seen, and nobody hears it', async () => {
-    const deaf = hearNoteWrites((path) => order.push(`heard ${path}`))
+  test('that arrived hands its read on as well and makes a folder only where no file was seen', async () => {
     await writeArrivedOver('/s/a.md', 'theirs', { kind: 'text', text: 'mine', token: 't1' })
     sent.answer = 'changed'
     await expect(writeArrivedOver('/s/a.md', 'theirs', 'none')).rejects.toBeInstanceOf(ChangedSince)
-    deaf()
     expect(sent.was).toEqual([{ token: 't1' }, 'none'])
     expect(order).toEqual(['write_note /s/a.md arrived', 'create_folder /s arrived', 'write_note /s/a.md arrived'])
   })
 })
 describe('a note the app writes', () => {
-  test('is heard once it is on the disk, so sync learns of it where no watcher runs', async () => {
-    const deaf = hearNoteWrites((path) => order.push(`heard ${path}`))
-    await writeInTurn('/s/Plan.md', 'words', 'none')
-    deaf()
-    expect(order).toEqual(['create_folder /s', 'write_note /s/Plan.md', 'heard /s/Plan.md'])
-  })
   test('is not waited for by a version that never answers', async () => {
     vi.useFakeTimers()
     sent.answer = new Promise(() => undefined)
@@ -66,20 +56,5 @@ describe('a note the app writes', () => {
     await elapse(10_000)
     vi.useRealTimers()
     expect(await kept).toBe(false)
-  })
-  test('is heard by nobody once the ear went away, and a newer ear outlives an older one', async () => {
-    const first = hearNoteWrites((path) => order.push(`first ${path}`))
-    const second = hearNoteWrites((path) => order.push(`second ${path}`))
-    first()
-    await writeInTurn('/s/a.md', 'a', 'none')
-    second()
-    await writeInTurn('/s/b.md', 'b', 'none')
-    expect(order).toEqual([
-      'create_folder /s',
-      'write_note /s/a.md',
-      'second /s/a.md',
-      'create_folder /s',
-      'write_note /s/b.md',
-    ])
   })
 })
