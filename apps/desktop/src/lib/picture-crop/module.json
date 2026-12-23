@@ -1,6 +1,5 @@
 {
   "name": "picture-crop",
   "layer": "shell",
-  "dependsOn": ["platform", "protect", "ui-controls", "ui-kit", "workspace"],
-  "audited": true
+  "dependsOn": ["platform", "protect", "ui-controls", "ui-kit", "workspace"]
 }
