@@ -47,13 +47,14 @@ export async function textAtMost(source: Request | Response, limit: number): Pro
   const bytes = await bytesAtMost(source, limit)
   return bytes === null ? null : new TextDecoder().decode(bytes)
 }
+const FIRST_ROOM = 64 * 1024
 export async function bytesAtMost(source: Request | Response, limit: number): Promise<ArrayBuffer | null> {
   const declared = Number(source.headers.get('content-length') ?? '')
   if (declared > limit) return null
   if (!source.body) return new ArrayBuffer(0)
   const reader: { read(): Promise<{ done: boolean; value?: unknown }>; cancel(): Promise<void> } =
     source.body.getReader()
-  let kept = new Uint8Array(declared || 0)
+  let kept = new Uint8Array(Math.min(declared || 0, FIRST_ROOM))
   let held = 0
   try {
     for (;;) {
@@ -63,7 +64,7 @@ export async function bytesAtMost(source: Request | Response, limit: number): Pr
       const next = held + value.length
       if (next > limit) return null
       if (next > kept.length) {
-        const wider = new Uint8Array(Math.min(limit, Math.max(next, kept.length * 2)))
+        const wider = new Uint8Array(Math.max(next, Math.min(declared || limit, kept.length * 2)))
         wider.set(kept)
         kept = wider
       }

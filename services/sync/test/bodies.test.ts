@@ -56,6 +56,20 @@ test('a body is read no further than the ceiling, whether or not it says how lon
   expect(read).toBeLessThanOrEqual(MOST_BODY_BYTES + 3 * piece.length)
   expect(MOST_BODY_BYTES).toBeGreaterThan(MAX_NOTE_BYTES)
 })
+test('a body takes room for the bytes that arrived', async () => {
+  const many = 256 * 1024 * 1024
+  const room = [process.memoryUsage().arrayBuffers]
+  const body = new ReadableStream<Uint8Array>({
+    pull: (into) => {
+      room.push(process.memoryUsage().arrayBuffers)
+      if (room.length < 5) into.enqueue(new Uint8Array(1))
+      else into.close()
+    },
+  })
+  const whole = await bytesAtMost(new Response(body, { headers: { 'content-length': String(many) } }), many)
+  expect(whole?.byteLength).toBe(3)
+  expect(Math.max(...room) - (room[0] ?? 0)).toBeLessThan(many / 2)
+})
 test('bytes of any length up to the ceiling arrive whole, however they are cut and whatever length is said', async () => {
   const cut = (sizes: number[], headers = {}) =>
     new Response(
@@ -70,6 +84,10 @@ test('bytes of any length up to the ceiling arrive whole, however they are cut a
   const whole = [1, 2, 2, 3, 3, 3]
   for (const headers of [{}, { 'content-length': '6' }, { 'content-length': '2' }, { 'content-length': '8' }]) {
     expect([...new Uint8Array((await bytesAtMost(cut([1, 2, 3], headers), 8)) ?? [])]).toEqual(whole)
+  }
+  const long = [100_000, 1, 200_000]
+  for (const headers of [{}, { 'content-length': '300001' }]) {
+    expect((await bytesAtMost(cut(long, headers), 1_000_000))?.byteLength).toBe(300_001)
   }
   expect(await bytesAtMost(cut([1, 2, 3]), 5)).toBeNull()
   expect((await bytesAtMost(new Response(null), 5))?.byteLength).toBe(0)

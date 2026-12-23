@@ -35,7 +35,12 @@ interface CpuUsage {
   user: number
   system: number
 }
-declare const process: { argv: string[]; cpuUsage(): CpuUsage; threadCpuUsage(): CpuUsage }
+declare const process: {
+  argv: string[]
+  cpuUsage(): CpuUsage
+  threadCpuUsage(): CpuUsage
+  memoryUsage(): { arrayBuffers: number }
+}
 declare module 'node:url' {
   export function fileURLToPath(url: string | URL): string
   export function pathToFileURL(path: string): URL
