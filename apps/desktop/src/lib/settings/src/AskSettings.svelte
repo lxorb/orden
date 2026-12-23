@@ -1,7 +1,7 @@
 <script lang="ts">
   import { portOf, type SettingsSectionId } from '@orden/contracts'
   import { dur, slide } from '../../platform/src/api'
-  import { answerOf, apply, brief, type Answer, type Change, type Offer } from './ask-settings'
+  import { answerOf, apply, brief, made, type Answer, type Change, type Offer } from './ask-settings'
 
   const {
     said,
@@ -18,7 +18,7 @@
   let answer = $state.raw<Answer | null>(null)
   let trouble = $state<string | null>(null)
   let unready = $state(false)
-  let settled = $state<Record<string, 'changed' | 'skipped'>>({})
+  let skipped = $state<string[]>([])
   let session = 0
   $effect(() => {
     if (said !== asked) clear()
@@ -33,7 +33,7 @@
     trouble = null
     unready = false
     answer = null
-    settled = {}
+    skipped = []
     try {
       const reply = await port.value.ask(brief(all), said)
       if (mine !== session) return
@@ -52,12 +52,8 @@
       return { say: reply.trim(), show: [], changes: [] }
     }
   }
-  function settle(change: Change, how: 'changed' | 'skipped') {
-    if (how === 'changed' && !apply(change)) {
-      trouble = `${change.offer.label} could not be changed.`
-      return
-    }
-    settled = { ...settled, [change.offer.id]: how }
+  function change(one: Change) {
+    if (!apply(one)) trouble = `${one.offer.label} could not be changed.`
   }
   function clear() {
     session += 1
@@ -98,15 +94,16 @@
           <svg class="chevron orden-mirror" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" /></svg>
         </button>
       {/each}
-      {#each answer.changes as change (change.offer.id)}
-        {@const done = settled[change.offer.id]}
+      {#each answer.changes as one (one.offer.id)}
         <div class="row change">
-          <span class="name">{change.offer.label}<small>{change.from} → {change.shown}</small></span>
-          {#if done}
-            <span class="done">{done === 'changed' ? 'Changed' : 'Skipped'}</span>
+          <span class="name">{one.offer.label}<small>{one.from} → {one.shown}</small></span>
+          {#if made(one)}
+            <span class="done">Changed</span>
+          {:else if skipped.includes(one.offer.id)}
+            <span class="done">Skipped</span>
           {:else}
-            <button class="orden-button is-quiet" onclick={() => settle(change, 'skipped')}>Skip</button>
-            <button class="orden-button" onclick={() => settle(change, 'changed')}>Change</button>
+            <button class="orden-button is-quiet" onclick={() => skipped.push(one.offer.id)}>Skip</button>
+            <button class="orden-button" onclick={() => change(one)}>Change</button>
           {/if}
         </div>
       {/each}

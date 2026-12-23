@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { answerOf, apply, brief, offers } from './ask-settings'
+import { answerOf, apply, brief, made, offers } from './ask-settings'
 import type { Field, Pane } from './fields'
 
 function world() {
@@ -84,7 +84,9 @@ describe("an agent's answer", () => {
       ['Check spelling', 'On', 'Off'],
     ])
     expect(held).toMatchObject({ theme: 'light', spell: true })
+    expect(answer.changes.map(made)).toEqual([false, false])
     for (const change of answer.changes) expect(apply(change)).toBe(true)
+    expect(answer.changes.map(made)).toEqual([true, true])
     expect(held).toMatchObject({ theme: 'dark', spell: false })
   })
   test('drops a change to a value not offered, a field that only says where it is, a locked one, or one already so', () => {
