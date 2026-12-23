@@ -126,7 +126,7 @@ vi.mock('../../workspace/src/api', () => ({
 }))
 const { account } = await import('../../accounts/src/account.svelte')
 const { pairSpaces } = await import('./space-pairing')
-const { leaveSpaces, leftBy } = await import('../../left-spaces/src/api')
+const { forgetAccount, leaveSpaces, leftBy } = await import('../../left-spaces/src/api')
 const { endSpace, endsOwed, holder, iconOwed, sendIcon, sendOrder } = await import('../../space-owed/src/api')
 function pairing() {
   const pairs: { root: string; spaceId: string; shared: boolean }[] = []
@@ -148,6 +148,7 @@ function signedIn(id: string, spaces: string[]) {
 }
 beforeEach(() => {
   localStorage.clear()
+  for (const one of ['a', 'b', 'u1']) forgetAccount(one)
   world.spaces = [
     { id: '1', name: 'Hunt out', root: '/Hunt out' },
     { id: '2', name: 'Fresh', root: '/Fresh' },
