@@ -2,6 +2,7 @@ import { type FieldToken, type ParsedTask, parseTask, type Priority, type TaskFi
 import { dayWords, timeWords, todayHere } from '../task-days'
 import { deadlineOf, type DueReads, startOf } from '@orden/markdown/task-dates'
 import { taskAt } from '@orden/markdown/tasks'
+import { element } from '../element'
 import { OrdenWidget } from './widget'
 
 export interface TaskChip {
@@ -77,23 +78,13 @@ export function chipsOf(fields: TaskFields, today: string, due: DueReads = 'star
 }
 export class TaskChipsWidget extends OrdenWidget {
   constructor(private readonly chips: readonly TaskChip[]) {
-    super()
-  }
-  override eq(other: TaskChipsWidget) {
-    return JSON.stringify(other.chips) === JSON.stringify(this.chips)
+    super(JSON.stringify(chips))
   }
   toDOM() {
-    const row = document.createElement('span')
-    row.className = 'orden-task-chips orden-task-chips-still'
-    for (const chip of this.chips) {
-      const one = document.createElement('span')
-      one.className = 'orden-task-chip'
-      one.dataset.field = chip.field
-      if (chip.tone) one.dataset.tone = chip.tone
-      one.textContent = chip.text
-      row.append(one)
-    }
-    return row
+    const drawn = this.chips.map(({ field, tone, text }) =>
+      element('span', 'orden-task-chip', { 'data-field': field, 'data-tone': tone }, text),
+    )
+    return element('span', 'orden-task-chips orden-task-chips-still', {}, ...drawn)
   }
 }
 export function taskDrawing(
@@ -127,20 +118,10 @@ export function commentDrawing(
 export class CommentChipsWidget extends OrdenWidget {
   override readonly pressedThrough = true
   constructor(readonly chips: readonly string[]) {
-    super()
-  }
-  override eq(other: CommentChipsWidget) {
-    return other.chips.join('\n') === this.chips.join('\n')
+    super(chips.join('\n'))
   }
   toDOM() {
-    const row = document.createElement('span')
-    row.className = 'orden-task-chips orden-comment-chips'
-    for (const text of this.chips) {
-      const one = document.createElement('span')
-      one.className = 'orden-task-chip'
-      one.textContent = text
-      row.append(one)
-    }
-    return row
+    const drawn = this.chips.map((text) => element('span', 'orden-task-chip', {}, text))
+    return element('span', 'orden-task-chips orden-comment-chips', {}, ...drawn)
   }
 }

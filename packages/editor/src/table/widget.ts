@@ -5,7 +5,8 @@ import { door } from '@orden/markdown/door'
 import { OrdenWidget } from '../live-preview/widget'
 import { trustChanged } from '../markup'
 import { noteIndex } from '../wikilink/notes'
-import { drawStill, element, PASTE_TEXT } from './cells'
+import { element } from '../element'
+import { drawStill, PASTE_TEXT } from './cells'
 import { parseLedTable } from './model'
 import { noteChanges, tablesKeptApart, tableWrite } from './navigation'
 import type { TableLink, TableMenu, TableView } from './view'
@@ -40,7 +41,7 @@ function raise(dom: HTMLElement, editor: EditorView, text: TableWidget, from: nu
 export function editableCellAt(view: EditorView, target: EventTarget | null): HTMLElement | null {
   if (!(target instanceof Element)) return null
   const cell = target.closest('td, th')
-  if (!(cell instanceof HTMLElement) || cell.contentEditable !== 'true') return null
+  if (!(cell instanceof HTMLElement) || cell.getAttribute('contenteditable') !== 'true') return null
   return view.contentDOM.contains(cell) ? cell : null
 }
 export function pasteIntoCell(cell: HTMLElement, text: string): void {
@@ -139,15 +140,11 @@ export class TableWidget extends OrdenWidget {
     readonly to: number,
     readonly writable = true,
   ) {
-    super()
-  }
-  override eq(other: TableWidget) {
-    return other.source === this.source && other.writable === this.writable
+    super(source, writable)
   }
   toDOM(view: EditorView) {
     const model = parseLedTable(this.source)
-    const wrap = element('div', 'orden-table-wrap')
-    wrap.contentEditable = 'false'
+    const wrap = element('div', 'orden-table-wrap', { contenteditable: 'false' })
     if (!model) wrap.textContent = this.source
     else if (Made) raise(wrap, view, this, this.from)
     else {

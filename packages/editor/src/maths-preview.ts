@@ -3,6 +3,7 @@ import type { EditorState } from '@codemirror/state'
 import { EditorView, type PluginValue, type Rect, type ViewUpdate } from '@codemirror/view'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import { loadMaths, mathsEngine } from '@orden/markdown/engines'
+import { element } from './element'
 import { drawMaths } from './live-preview/render'
 import { noReveal } from './live-preview/reveal'
 import { ordenMarkdownParser } from './markdown/extensions'
@@ -102,9 +103,9 @@ function cellRange(cell: HTMLElement, from: number, to: number): Range {
   return range
 }
 class Preview implements PluginValue {
-  readonly dom: HTMLElement
-  private readonly body: HTMLElement
-  private readonly error: HTMLElement
+  private readonly body = element('div', 'orden-maths-preview-body')
+  private readonly error = element('div', 'orden-maths-preview-error', { hidden: '' })
+  readonly dom = element('div', 'orden-maths-preview', { 'aria-hidden': 'true', hidden: '' }, this.body, this.error)
   private target: Target | null = null
   private drawnFor: number | HTMLElement | null = null
   private drawnTex: string | null = null
@@ -116,18 +117,7 @@ class Preview implements PluginValue {
   private timer: ReturnType<typeof setTimeout> | undefined
   private readonly life = new AbortController()
   constructor(private readonly view: EditorView) {
-    const dom = document.createElement('div')
-    dom.className = 'orden-maths-preview'
-    dom.setAttribute('aria-hidden', 'true')
-    dom.hidden = true
-    this.body = document.createElement('div')
-    this.body.className = 'orden-maths-preview-body'
-    this.error = document.createElement('div')
-    this.error.className = 'orden-maths-preview-error'
-    this.error.hidden = true
-    dom.append(this.body, this.error)
-    view.dom.append(dom)
-    this.dom = dom
+    view.dom.append(this.dom)
     const doc = view.dom.ownerDocument
     const win = doc.defaultView
     const measure = () => this.measure()

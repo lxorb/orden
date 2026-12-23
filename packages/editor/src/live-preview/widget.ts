@@ -1,4 +1,5 @@
 import { type EditorView, ViewPlugin, WidgetType } from '@codemirror/view'
+import { element } from '../element'
 
 export interface Place {
   readonly at: number
@@ -13,6 +14,14 @@ export const keptPlaces = ViewPlugin.define(() => ({
 
 export abstract class OrdenWidget extends WidgetType {
   readonly pressedThrough: boolean = false
+  private readonly drawnFrom: readonly unknown[]
+  constructor(...drawnFrom: readonly unknown[]) {
+    super()
+    this.drawnFrom = drawnFrom
+  }
+  override eq(other: OrdenWidget): boolean {
+    return this.drawnFrom.every((one, at) => one === other.drawnFrom[at])
+  }
   override ignoreEvent(event: Event) {
     return event.type.startsWith('key') || !this.pressedThrough
   }
@@ -37,9 +46,4 @@ export abstract class OrdenWidget extends WidgetType {
   }
 }
 const TEARDOWN = new WeakMap<HTMLElement, (() => void)[]>()
-export function roomFor(inner: HTMLElement): HTMLElement {
-  const room = document.createElement('div')
-  room.className = 'orden-block-room'
-  room.append(inner)
-  return room
-}
+export const roomFor = (inner: HTMLElement): HTMLElement => element('div', 'orden-block-room', {}, inner)

@@ -1,5 +1,6 @@
 import { type EditorState, type Extension, type Range, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, hoverTooltip, type Tooltip } from '@codemirror/view'
+import { element } from '../element'
 import { OrdenWidget } from '../live-preview/widget'
 import { type SharedDoc, sharedOf } from '../shared'
 
@@ -26,19 +27,12 @@ class Removed extends OrdenWidget {
     private readonly words: string,
     private readonly fading: boolean,
   ) {
-    super()
-  }
-  override eq(other: Removed): boolean {
-    return other.words === this.words && other.fading === this.fading
+    super(words, fading)
   }
   override toDOM(): HTMLElement {
-    const struck = document.createElement('del')
-    struck.className = 'cm-review-removed'
-    if (this.fading) struck.classList.add('is-fading')
     const flat = this.words.replace(/\s+/g, ' ').trim()
-    struck.textContent = flat.length > SHOWN ? `${flat.slice(0, SHOWN)}…` : flat || '¶'
-    struck.title = this.words
-    return struck
+    const said = flat.length > SHOWN ? `${flat.slice(0, SHOWN)}…` : flat || '¶'
+    return element('del', `cm-review-removed${this.fading ? ' is-fading' : ''}`, { title: this.words }, said)
   }
 }
 interface Held {
@@ -106,22 +100,16 @@ const offer = hoverTooltip(
       end: mark.to,
       above: true,
       create() {
-        const bar = document.createElement('div')
-        bar.className = 'cm-review-offer'
-        for (const keep of [false, true]) {
-          const button = bar.appendChild(document.createElement('button'))
-          button.type = 'button'
-          button.textContent = keep ? 'Keep' : 'Undo'
-          button.className = keep ? 'is-keep' : 'is-undo'
-          button.addEventListener('mousedown', (event) => {
-            event.preventDefault()
-          })
+        const choice = (keep: boolean) => {
+          const button = element('button', keep ? 'is-keep' : 'is-undo', { type: 'button' }, keep ? 'Keep' : 'Undo')
+          button.addEventListener('mousedown', (event) => event.preventDefault())
           button.addEventListener('click', () => {
             act(mark.id, keep)
             view.focus()
           })
+          return button
         }
-        return { dom: bar }
+        return { dom: element('div', 'cm-review-offer', {}, choice(false), choice(true)) }
       },
     }
   },

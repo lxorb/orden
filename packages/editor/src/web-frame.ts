@@ -1,3 +1,5 @@
+import { element } from './element'
+
 const SANDBOX = new Set([
   'allow-scripts',
   'allow-same-origin',
@@ -49,14 +51,13 @@ export const framePermissions = (written: string | undefined): string => allowed
 function pageFrame(card: HTMLElement, title: string): HTMLIFrameElement | null {
   const source = framedPage(card.dataset.frame ?? '')
   if (source === null) return null
-  const frame = document.createElement('iframe')
-  frame.className = 'embed-frame'
+  const frame = element('iframe', 'embed-frame', {
+    allow: framePermissions(card.dataset.allow) || null,
+    referrerpolicy: FRAME_REFERRER,
+    loading: 'lazy',
+    title,
+  })
   frame.setAttribute('sandbox', known(frame, frameSandbox(card.dataset.sandbox)))
-  const permissions = framePermissions(card.dataset.allow)
-  if (permissions) frame.setAttribute('allow', permissions)
-  frame.referrerPolicy = FRAME_REFERRER
-  frame.loading = 'lazy'
-  frame.title = title
   frame.src = source
   return frame
 }
@@ -106,10 +107,7 @@ async function ownFrame(html: string, title: string): Promise<HTMLIFrameElement 
     import('./loop-guard'),
   ])
   if (script === null) return null
-  const frame = document.createElement('iframe')
-  frame.className = 'embed-frame'
-  frame.setAttribute('sandbox', 'allow-scripts')
-  frame.title = title
+  const frame = element('iframe', 'embed-frame', { sandbox: 'allow-scripts', title })
   frame.srcdoc = htmlFrameDocument(guardedBlock(html), script)
   return frame
 }

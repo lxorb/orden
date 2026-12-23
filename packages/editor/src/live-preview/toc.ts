@@ -3,6 +3,7 @@ import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { withoutBlockIds } from '@orden/markdown/links'
+import { element } from '../element'
 import { headingLevel, headingText } from '../headings'
 
 export interface Heading {
@@ -34,27 +35,14 @@ export function headings(state: EditorState): Heading[] {
 }
 export class TocWidget extends OrdenWidget {
   constructor(private readonly entries: Heading[]) {
-    super()
-  }
-  override eq(other: TocWidget) {
-    if (other.entries.length !== this.entries.length) return false
-    return this.entries.every((mine, index) => {
-      const theirs = other.entries[index]
-      return !!theirs && theirs.text === mine.text && theirs.level === mine.level
-    })
+    super(JSON.stringify(entries.map(({ level, text }) => [level, text])))
   }
   toDOM(view: EditorView) {
-    const nav = document.createElement('nav')
-    nav.className = 'orden-toc'
-    if (!this.entries.length) {
-      nav.classList.add('orden-toc-empty')
-      return nav
-    }
+    if (!this.entries.length) return element('nav', 'orden-toc orden-toc-empty')
+    const nav = element('nav', 'orden-toc')
     const top = this.entries.reduce((least, entry) => Math.min(least, entry.level), Infinity)
     for (const [index, entry] of this.entries.entries()) {
-      const link = document.createElement('a')
-      link.textContent = entry.text
-      link.href = '#'
+      const link = element('a', '', { href: '#' }, entry.text)
       link.style.paddingLeft = `${(entry.level - top) * 1.1}em`
       link.addEventListener('mousedown', (event) => {
         event.preventDefault()

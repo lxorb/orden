@@ -1,23 +1,14 @@
+import { element } from '../../element'
+
 export function openLightbox(src: string, alt: string, back: { focus: () => void } | null = null) {
-  const backdrop = document.createElement('div')
-  backdrop.className = 'orden-lightbox'
-  backdrop.dataset.covers = 'all'
-  backdrop.setAttribute('role', 'dialog')
-  backdrop.setAttribute('aria-modal', 'true')
-  backdrop.setAttribute('aria-label', alt || 'Picture')
-  const figure = document.createElement('figure')
-  figure.className = 'orden-lightbox-figure'
-  backdrop.append(figure)
-  const image = document.createElement('img')
-  image.src = src
-  image.alt = alt
-  image.draggable = false
-  figure.append(image)
-  if (alt) {
-    const caption = document.createElement('figcaption')
-    caption.textContent = alt
-    figure.append(caption)
-  }
+  const image = element('img', '', { src, alt, draggable: 'false' })
+  const caption = alt ? [element('figcaption', '', {}, alt)] : []
+  const backdrop = element(
+    'div',
+    'orden-lightbox',
+    { 'data-covers': 'all', role: 'dialog', 'aria-modal': 'true', 'aria-label': alt || 'Picture' },
+    element('figure', 'orden-lightbox-figure', {}, image, ...caption),
+  )
   let closing = false
   const close = () => {
     if (closing) return

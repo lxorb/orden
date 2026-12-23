@@ -1,5 +1,6 @@
 import { type Transaction, type EditorState, type Range, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView } from '@codemirror/view'
+import { element } from '../element'
 import { opensFence } from '../fence'
 import { glyph } from '../icon'
 import { pressed } from '../press'
@@ -100,36 +101,15 @@ export function formatElapsed(ms: number): string {
 }
 class RunPanelWidget extends OrdenWidget {
   constructor(private readonly panel: RunPanel) {
-    super()
-  }
-  override eq(other: RunPanelWidget) {
-    const mine = this.panel
-    const theirs = other.panel
-    return (
-      theirs.run === mine.run &&
-      theirs.status === mine.status &&
-      theirs.elapsed === mine.elapsed &&
-      theirs.truncated === mine.truncated &&
-      theirs.lines.length === mine.lines.length
-    )
+    super(panel.run, panel.status, panel.elapsed, panel.truncated, panel.lines.length)
   }
   toDOM(view: EditorView) {
     const panel = this.panel
-    const host = document.createElement('div')
-    host.className = 'orden-run-panel'
-    host.dataset.status = panel.status
-    host.contentEditable = 'false'
-    const room = roomFor(host)
-    const bar = document.createElement('div')
-    bar.className = 'orden-run-bar'
-    host.append(bar)
-    const state = document.createElement('span')
-    state.className = 'orden-run-state'
-    state.textContent = this.stateText()
-    bar.append(state)
-    const time = document.createElement('span')
-    time.className = 'orden-run-time'
-    bar.append(time)
+    const time = element('span', 'orden-run-time')
+    const bar = element('div', 'orden-run-bar', {}, element('span', 'orden-run-state', {}, this.stateText()), time)
+    const output = element('div', 'orden-run-output')
+    const attributes = { 'data-status': panel.status, contenteditable: 'false' }
+    const room = roomFor(element('div', 'orden-run-panel', attributes, bar, output))
     const tick = () => {
       time.textContent = formatElapsed(panel.status === 'running' ? Date.now() - panel.startedAt : panel.elapsed)
     }
@@ -137,51 +117,27 @@ class RunPanelWidget extends OrdenWidget {
     if (panel.status === 'running') {
       const ticker = window.setInterval(tick, 100)
       this.onDestroy(room, () => window.clearInterval(ticker))
-      const stop = document.createElement('button')
-      stop.className = 'orden-run-stop'
-      stop.type = 'button'
-      stop.textContent = 'Stop'
-      pressed(stop, () =>
-        view.dispatch({
-          effects: closeRun.of({
-            run: panel.run,
-            status: 'stopped',
-            elapsed: Date.now() - panel.startedAt,
-          }),
-        }),
-      )
+      const stop = element('button', 'orden-run-stop', { type: 'button' }, 'Stop')
+      pressed(stop, () => {
+        const elapsed = Date.now() - panel.startedAt
+        view.dispatch({ effects: closeRun.of({ run: panel.run, status: 'stopped', elapsed }) })
+      })
       bar.append(stop)
     }
-    const dismiss = document.createElement('button')
-    dismiss.className = 'orden-run-dismiss'
-    dismiss.type = 'button'
-    dismiss.title = 'Dismiss'
-    dismiss.setAttribute('aria-label', 'Dismiss')
-    dismiss.append(glyph(['M4 4l6 6', 'M10 4l-6 6']))
+    const dismiss = element(
+      'button',
+      'orden-run-dismiss',
+      { type: 'button', title: 'Dismiss', 'aria-label': 'Dismiss' },
+      glyph(['M4 4l6 6', 'M10 4l-6 6']),
+    )
     pressed(dismiss, () => view.dispatch({ effects: dropRun.of(panel.run) }))
     bar.append(dismiss)
-    const output = document.createElement('div')
-    output.className = 'orden-run-output'
-    host.append(output)
-    for (const line of panel.lines) {
-      const row = document.createElement('div')
-      row.className = 'orden-run-line'
-      row.dataset.level = line.level
-      if (line.level === 'result') {
-        const tag = document.createElement('span')
-        tag.className = 'orden-run-tag'
-        tag.textContent = 'Result'
-        row.append(tag)
-      }
-      row.append(document.createTextNode(line.text))
-      output.append(row)
+    for (const { level, text } of panel.lines) {
+      const tag = level === 'result' ? [element('span', 'orden-run-tag', {}, 'Result')] : []
+      output.append(element('div', 'orden-run-line', { 'data-level': level }, ...tag, text))
     }
-    if (panel.truncated) {
-      const note = document.createElement('div')
-      note.className = 'orden-run-note'
-      note.textContent = `Only the first ${MAX_RUN_LINES} lines are kept`
-      output.append(note)
-    }
+    if (panel.truncated)
+      output.append(element('div', 'orden-run-note', {}, `Only the first ${MAX_RUN_LINES} lines are kept`))
     return room
   }
   private stateText(): string {

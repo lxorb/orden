@@ -8,12 +8,13 @@ import {
   type TooltipView,
 } from '@codemirror/view'
 import { isTabFile, linkTarget, sectionLine, sectionOf } from '@orden/markdown/links'
+import { element } from '../element'
 import { isExternal } from '../external'
-import { followAnchors, modifierHeld } from '../links'
+import { modifierHeld } from '../links'
 import { type LinkSpan, linkAt } from './at'
 import { noteIndex, resolveLink, shownTarget } from './notes'
 import { pointedAt, shownBeside } from './pointed'
-import { renderNote } from './preview'
+import { previewCard, renderNote } from './preview'
 
 const DELAY = 300
 const MOST_PREVIEWED = 4000
@@ -74,17 +75,7 @@ export const notePreviews = hoverTooltip(
 const cardFor =
   (link: LinkSpan, path: string | null, side: -1 | 1) =>
   (view: EditorView): TooltipView => {
-    const dom = document.createElement('div')
-    dom.className = 'orden-note-preview'
-    const name = document.createElement('div')
-    name.className = 'orden-note-preview-name'
-    name.textContent = shownTarget(link, path)
-    dom.append(name)
-    const body = document.createElement('div')
-    body.className = 'orden-note-preview-body orden-write'
-    body.textContent = 'Loading…'
-    followAnchors(body, () => view, true)
-    dom.append(body)
+    const { dom, body } = previewCard(view, shownTarget(link, path), 'Loading…')
     let release: (() => void) | null = null
     const close = () => {
       view.dispatch({ effects: closeHoverTooltip(notePreviews) })
@@ -133,7 +124,7 @@ const cardFor =
           return
         }
         if (source.length <= MOST_EDITED) {
-          const host = document.createElement('div')
+          const host = element('div')
           const mount = view.state.facet(previewEditor)
           const mounted = await mount(host, previewNoteOf(view.state, path, source, section, link))
           if (!showing()) return mounted?.()

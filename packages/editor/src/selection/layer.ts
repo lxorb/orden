@@ -1,23 +1,16 @@
 import type { Extension } from '@codemirror/state'
 import { drawSelection, EditorView, type LayerMarker, layer, RectangleMarker } from '@codemirror/view'
+import { element } from '../element'
 import { type SelectionArea, selectionArea, type SelectionRect } from './shape'
 
 class Shape implements LayerMarker {
   constructor(private readonly area: SelectionArea) {}
   eq(other: LayerMarker): boolean {
     if (!(other instanceof Shape)) return false
-    const { left, top, width, height, path } = other.area
-    return (
-      left === this.area.left &&
-      top === this.area.top &&
-      width === this.area.width &&
-      height === this.area.height &&
-      path === this.area.path
-    )
+    return JSON.stringify(other.area) === JSON.stringify(this.area)
   }
   draw(): HTMLElement {
-    const dom = document.createElement('div')
-    dom.className = 'cm-orden-selection-block'
+    const dom = element('div', 'cm-orden-selection-block')
     this.place(dom)
     return dom
   }

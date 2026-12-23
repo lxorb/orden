@@ -9,6 +9,7 @@ import {
   ViewPlugin,
   type ViewUpdate,
 } from '@codemirror/view'
+import { element } from './element'
 
 export interface Peer {
   id: number
@@ -110,20 +111,15 @@ class CaretMarker implements LayerMarker {
   }
   draw(): HTMLElement {
     const { name, face: picture, passing } = this.drawn
-    const caret = document.createElement('div')
-    caret.className = 'cm-orden-caret'
-    if (passing) caret.classList.add('is-passing')
-    const tag = caret.appendChild(document.createElement('span'))
-    tag.className = 'cm-orden-caret-name'
+    const tag = element('span', 'cm-orden-caret-name')
     if (picture) {
-      const face = tag.appendChild(document.createElement('img'))
-      face.className = 'cm-orden-caret-face'
-      face.alt = ''
-      face.draggable = false
+      const face = element('img', 'cm-orden-caret-face', { alt: '', draggable: 'false' })
       face.onerror = () => face.remove()
       face.src = picture
+      tag.append(face)
     }
     tag.append(name)
+    const caret = element('div', `cm-orden-caret${passing ? ' is-passing' : ''}`, {}, tag)
     this.place(caret)
     return caret
   }
@@ -327,19 +323,11 @@ interface Held {
   bottom: number
   left: number
 }
-function heldRow(side: 'above' | 'below'): HTMLElement {
-  const one = document.createElement('div')
-  one.className = `cm-orden-held is-${side}`
-  one.setAttribute('aria-hidden', 'true')
-  return one
-}
+const heldRow = (side: Side) => element('div', `cm-orden-held is-${side}`, { 'aria-hidden': 'true' })
 function pill(one: Peer): HTMLElement {
-  const tag = document.createElement('span')
-  tag.className = 'cm-orden-held-name'
-  tag.dataset.peer = String(one.id)
+  const tag = element('span', 'cm-orden-held-name', { 'data-peer': one.id }, one.name)
   tag.style.setProperty('--peer', one.colour)
   tag.style.setProperty('--peer-ink', inkOn(one.colour))
-  tag.append(one.name)
   return tag
 }
 function heldCarets(): Extension {

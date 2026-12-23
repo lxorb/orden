@@ -1,5 +1,5 @@
+import { element } from '../element'
 import { glyph, gripDots } from '../icon'
-import { element } from './cells'
 import type { CellAddress } from './navigation'
 
 export type Axis = 'row' | 'column'
@@ -21,15 +21,8 @@ export interface ChromeHost {
 }
 const A_DRAG = 4
 const SCREEN_EDGE = 8
-function pressable(className: string, said: string, drawn: SVGElement): HTMLButtonElement {
-  const node = element('button', className)
-  node.type = 'button'
-  node.tabIndex = -1
-  node.contentEditable = 'false'
-  node.setAttribute('aria-label', said)
-  node.append(drawn)
-  return node
-}
+const pressable = (className: string, said: string, drawn: SVGElement): HTMLButtonElement =>
+  element('button', className, { type: 'button', tabindex: -1, contenteditable: 'false', 'aria-label': said }, drawn)
 const plus = () => glyph(['M5 1.5v7M1.5 5h7'], '0 0 10 10')
 export class TableChrome {
   private readonly grips: Record<Axis, HTMLButtonElement>
