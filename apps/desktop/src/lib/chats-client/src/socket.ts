@@ -3,7 +3,7 @@ import { serverFrameOf, socketPath, text, type ClientFrame } from '@orden/chats/
 import { subprotocol } from '@orden/rooms'
 import { BEAT, CLOSES_PROTOCOL, DEVICE_PROTOCOL, shutOut } from '@orden/sync-core'
 import { BASE } from '../../accounts/src/api'
-import { BEAT_EVERY, inFront, roomDelay } from '../../platform/src/api'
+import { BEAT_EVERY, inFront, retrying } from '../../platform/src/api'
 
 const SILENT_BEATS = 3
 const OPEN_WITHIN = 10_000
@@ -52,9 +52,8 @@ export class ChatSocket implements Live {
   private wire: Wire | null = null
   private greeted = false
   private stopped = false
-  private tries = 0
   private quiet = 0
-  private retry: (() => void) | undefined
+  private readonly retry = retrying(() => this.connect(), { after: inFront })
   private opening: ReturnType<typeof setTimeout> | undefined
   private beat: ReturnType<typeof setInterval> | undefined
   constructor(
@@ -78,7 +77,7 @@ export class ChatSocket implements Live {
   }
   close(): void {
     this.stopped = true
-    this.retry?.()
+    this.retry.rest()
     this.drop()
   }
   private say(frame: ClientFrame): boolean {
@@ -117,7 +116,7 @@ export class ChatSocket implements Live {
               this.again()
               return
             }
-            this.tries = 0
+            this.retry.rest()
             try {
               wire?.send(BEAT)
             } catch {
@@ -193,11 +192,6 @@ export class ChatSocket implements Live {
     wire?.close()
   }
   private again(): void {
-    if (this.stopped || this.retry) return
-    this.tries += 1
-    this.retry = inFront(() => {
-      this.retry = undefined
-      this.connect()
-    }, roomDelay(this.tries))
+    if (!this.stopped) this.retry.again()
   }
 }
