@@ -16,11 +16,11 @@ const ids = () => workspace.shownSpaces.map((one) => one.id)
 function offered(id: string): string[] {
   const space = workspace.spaces.find((one) => one.id === id)
   if (!space) throw new Error(id)
-  return spaceMenu(space).flatMap((one) => (one && 'label' in one ? [one.label] : []))
+  return spaceMenu(space, () => undefined).flatMap((one) => (one && 'label' in one ? [one.label] : []))
 }
 async function nudge(id: string, label: 'Move up' | 'Move down') {
   const space = workspace.spaces.find((one) => one.id === id)
-  const entry = space && spaceMenu(space).find((one) => one && 'label' in one && one.label === label)
+  const entry = space && spaceMenu(space, () => undefined).find((one) => one && 'label' in one && one.label === label)
   if (!entry || !('run' in entry)) throw new Error(`${id} ${label}`)
   entry.run()
   await vi.waitFor(() => expect(pushed.orders).toBeGreaterThan(0))
