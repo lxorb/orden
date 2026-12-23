@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { cubicOut } from 'svelte/easing'
-  import { dur, fly } from '../../../platform/src/api'
+  import { fly } from '../../../platform/src/api'
   import type { Thread } from '../../../ai-providers/src/api'
   import Changes from './Changes.svelte'
   import { review } from '../chat-parts'
+  import { rise } from '../motion'
   import Tally from './Tally.svelte'
 
   const { thread }: { thread: Thread } = $props()
@@ -20,7 +20,7 @@
 </script>
 
 {#if waiting}
-  <div class="card" transition:fly={{ y: 8, duration: dur(150), easing: cubicOut }}>
+  <div class="card" transition:fly={rise()}>
     <div class="bar">
       <button class="orden-row is-short what" aria-expanded={listing} onclick={toggle}>
         <span class="orden-row-label"

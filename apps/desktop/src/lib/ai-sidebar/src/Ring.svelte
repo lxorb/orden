@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { cubicOut } from 'svelte/easing'
-  import { region, dur, fly } from '../../platform/src/api'
+  import { region, fly } from '../../platform/src/api'
   import { chat, tokens, instructionsSent } from './chat-parts'
   import { hostHere } from './host'
+  import { rise } from './motion'
   import { attachedIn, bandsOf } from './ring'
 
   const { next }: { next: number } = $props()
@@ -71,13 +71,7 @@
       {/if}
     </button>
     {#if open}
-      <div
-        class="tray orden-layer"
-        role="dialog"
-        aria-label="Context"
-        tabindex="-1"
-        transition:fly={{ y: 6, duration: dur(150), easing: cubicOut }}
-      >
+      <div class="tray orden-layer" role="dialog" aria-label="Context" tabindex="-1" transition:fly={rise(6)}>
         <div class="top">
           <span class="whole">{whole}</span>
           {#if bands.compacts !== null}
@@ -150,7 +144,6 @@
   }
   .count {
     color: var(--muted);
-    font-family: var(--font-ui);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }
@@ -164,7 +157,6 @@
     gap: 6px;
     width: min(16rem, calc(100% - var(--space-2)));
     padding: var(--space-3);
-    font-family: var(--font-ui);
     font-size: var(--text-sm);
     outline: none;
   }

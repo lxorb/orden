@@ -27,7 +27,6 @@
   p {
     margin: 0;
     color: var(--muted);
-    font-family: var(--font-ui);
     font-size: var(--text-row);
   }
 </style>

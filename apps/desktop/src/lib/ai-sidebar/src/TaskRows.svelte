@@ -1,8 +1,8 @@
 <script lang="ts">
   import { runCommand } from '@orden/contracts'
-  import { cubicOut } from 'svelte/easing'
-  import { dur, fly } from '../../platform/src/api'
+  import { fly } from '../../platform/src/api'
   import type { Listed } from './chat-parts'
+  import { rise } from './motion'
 
   const { said }: { said: string } = $props()
   type Task = Listed['tasks'][number]
@@ -31,35 +31,30 @@
     }
   }
   const listed = $derived(read(said))
-  let ticked = $state<Record<string, boolean>>({})
-  const placeOf = (one: Task) => one.at
-  const isDone = (one: Task) => ticked[placeOf(one)] ?? (one.status === 'x' || one.status === 'X')
+  const ticked = $state<Record<string, boolean>>({})
+  const isDone = (one: Task) => ticked[one.at] ?? one.status?.toLowerCase() === 'x'
   function tick(one: Task) {
     const done = !isDone(one)
-    const place = placeOf(one)
-    ticked = { ...ticked, [place]: done }
+    ticked[one.at] = done
     void import('../../tasks-model/src/api')
       .then(({ occurrenceSeen, tickTask }) => tickTask(one.at, done, occurrenceSeen(one.occurrence)))
       .catch(() => false)
       .then((landed) => {
-        if (!landed && ticked[place] === done) ticked = { ...ticked, [place]: !done }
+        if (!landed && ticked[one.at] === done) ticked[one.at] = !done
       })
   }
   const when = (one: Task) => [one.due, one.time].filter(Boolean).join(' ')
 </script>
 
 {#if listed}
-  <div class="tasks" in:fly={{ y: 8, duration: dur(150), easing: cubicOut }}>
+  <div class="tasks" in:fly={rise()}>
     {#if listed.filter}
       <code class="filter">{listed.filter}</code>
     {/if}
     {#each listed.tasks as one, at (at)}
       <div class="task" class:done={isDone(one)}>
         <button
-          class="box"
-          class:p1={one.priority === 1}
-          class:p2={one.priority === 2}
-          class:p3={one.priority === 3}
+          class={['box', one.priority && `p${one.priority}`]}
           role="checkbox"
           aria-checked={isDone(one)}
           aria-label="Done"
@@ -84,7 +79,6 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    font-family: var(--font-ui);
     font-size: var(--text-sm);
   }
   .filter {
