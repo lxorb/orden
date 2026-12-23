@@ -77,7 +77,7 @@ export { machineOf, mailCeilings, mailNotSent, within } from './limits'
 export { deviceName } from './locks/device-name'
 export { closedBack } from './locks/closing'
 export { SocketLock } from './locks/sockets'
-export { amended, askObject, erasedOf } from './objects'
+export { amended, askObject, erasedOf, turns } from './objects'
 export { ITEM_HEADER, OPEN_HEADER, openAnswer, openIn, PUSHER_HEADER, sweepOpened, WRITTEN_HEADER } from './opened'
 export { LONGEST_PATH, staysInside } from './paths'
 export {

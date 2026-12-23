@@ -1,6 +1,6 @@
 import { HOLD_GRACE, HOLD_QUIET } from '@orden/online/wire'
 import { note } from '../failed'
-import { amended } from '../objects'
+import { amended, turns } from '../objects'
 import { claimed, type Hold, holdKey, holdOf, standing } from './holding'
 
 const OPEN = 1
@@ -23,17 +23,12 @@ export interface LockHost<V extends Holder> {
   handed?(session: string): void
 }
 export class SocketLock<V extends Holder> {
-  private holding: Promise<unknown> = Promise.resolve()
+  private readonly inTurn = turns()
   private readonly heardAt = new WeakMap<WebSocket, number>()
   private readonly freeing = new Map<string, ReturnType<typeof setTimeout>>()
   constructor(private readonly host: LockHost<V>) {}
   heard(socket: WebSocket): void {
     this.heardAt.set(socket, Date.now())
-  }
-  inTurn<T>(work: () => Promise<T>): Promise<T> {
-    const turn = this.holding.then(work)
-    this.holding = turn.catch(() => undefined)
-    return turn
   }
   private present(session: string, device: string, except?: WebSocket): boolean {
     const now = Date.now()

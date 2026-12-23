@@ -16,6 +16,15 @@ export async function askObject(
   }
   return null
 }
+export type InTurn = <T>(work: () => Promise<T>) => Promise<T>
+export function turns(): InTurn {
+  let last: Promise<unknown> = Promise.resolve()
+  return (work) => {
+    const turn = last.then(work)
+    last = turn.catch(() => undefined)
+    return turn
+  }
+}
 export function amended<Held extends object>(
   socket: WebSocket,
   heldBy: (socket: WebSocket) => Held | null,
