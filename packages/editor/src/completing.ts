@@ -2,6 +2,7 @@ import {
   autocompletion,
   closeBrackets,
   closeBracketsKeymap,
+  closeCompletion,
   type Completion,
   completionKeymap,
   completionStatus,
@@ -20,7 +21,16 @@ import { wikilinkCompletions } from './wikilink/complete'
 const PROSE_PAIRS = Prec.lowest(
   EditorState.languageData.of(() => [{ closeBrackets: { brackets: ['(', '[', '{', '"'] } }]),
 )
-const popupKeys = completionKeymap.filter((binding) => binding.key !== 'Ctrl-Space')
+const popupKeys = [
+  ...completionKeymap.filter(({ key }) => key !== 'Ctrl-Space' && key !== 'Escape'),
+  {
+    key: 'Escape',
+    run: (view: EditorView) => {
+      const shown = shownList(view.state)
+      return closeCompletion(view) && shown
+    },
+  },
+]
 function iconOf(completion: Completion): Node | null {
   const shape = slashShape(completion)
   if (shape === undefined) return null
