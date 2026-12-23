@@ -36,18 +36,16 @@ pub(crate) fn waited(
     heard: &Answer,
     method: &str,
     patience: Duration,
+    late: impl FnOnce(),
 ) -> Result<Value, String> {
-    match heard.recv_timeout(patience) {
-        Ok(answer) => answer,
-        Err(RecvTimeoutError::Timeout) => {
-            peer.forget(id);
-            Err(late(method, patience))
+    heard.recv_timeout(patience).unwrap_or_else(|why| {
+        if why == RecvTimeoutError::Disconnected {
+            return Err(peer.why());
         }
-        Err(RecvTimeoutError::Disconnected) => Err(peer.why()),
-    }
-}
-fn late(method: &str, patience: Duration) -> String {
-    format!("{method} had no answer within {} s", patience.as_secs())
+        peer.forget(id);
+        late();
+        Err(format!("{method} had no answer within {} s", patience.as_secs()))
+    })
 }
 fn asked(
     peer: &Peer,
@@ -62,19 +60,13 @@ fn asked(
         peer.forget(id);
         return Err(ended.ok().and_then(Result::err).unwrap_or(why));
     }
-    match heard.recv_timeout(patience) {
-        Ok(answer) => answer,
-        Err(RecvTimeoutError::Timeout) => {
-            peer.forget(id);
-            let _ = wire.send(json!({
-                "jsonrpc": "2.0",
-                "method": "notifications/cancelled",
-                "params": { "requestId": id, "reason": "timed out" }
-            }));
-            Err(late(method, patience))
-        }
-        Err(RecvTimeoutError::Disconnected) => Err(peer.why()),
-    }
+    waited(peer, id, &heard, method, patience, || {
+        let _ = wire.send(json!({
+            "jsonrpc": "2.0",
+            "method": "notifications/cancelled",
+            "params": { "requestId": id, "reason": "timed out" }
+        }));
+    })
 }
 impl Client {
     pub fn connect(

@@ -346,7 +346,7 @@ pub(crate) fn open(
         }
     }
     let wire = Http(Arc::clone(&link));
-    let init = waited(peer, id, &answer, "initialize", STARTING)?;
+    let init = waited(peer, id, &answer, "initialize", STARTING, || {})?;
     *link.protocol.held() = init.get("protocolVersion").and_then(Value::as_str).map(str::to_owned);
     link.listen();
     Ok((Box::new(wire), init))
@@ -393,7 +393,7 @@ fn legacy(tried: &Link, peer: &Arc<Peer>) -> Result<(Box<dyn Wire>, Value), Stri
     }
     let (id, message, answer) = peer.ask("initialize", hello())?;
     link.sent(message);
-    let init = waited(peer, id, &answer, "initialize", STARTING)?;
+    let init = waited(peer, id, &answer, "initialize", STARTING, || {})?;
     Ok((Box::new(wire), init))
 }
 #[cfg(test)]
