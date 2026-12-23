@@ -1,4 +1,4 @@
-import { edits, remembering, wordEdits, wordsKept } from './diff'
+import { edits, oneWordEdit, remembering, wordEdits, wordsKept } from './diff'
 
 export interface Span {
   from: number
@@ -349,15 +349,18 @@ function keptIn(base: string, side: readonly Edit[]): Uint8Array {
   return out
 }
 function splitAt(base: string, edit: Edit, kept: Uint8Array): Edit[] {
+  const words = wordsKept(base.slice(edit.from, edit.to), edit.insert).filter(({ at }) => kept[edit.from + at])
+  if (!words.length) return [edit]
   const out: Edit[] = []
   let { from } = edit
   let said = 0
   const upTo = (to: number, until: number) => {
-    const insert = edit.insert.slice(said, until)
-    if (insert !== base.slice(from, to)) out.push({ from, to, insert })
+    const start = from
+    for (const one of oneWordEdit(base.slice(start, to), edit.insert.slice(said, until))) {
+      out.push({ from: start + one.from, to: start + one.to, insert: one.insert })
+    }
   }
-  for (const { at, other, length } of wordsKept(base.slice(edit.from, edit.to), edit.insert)) {
-    if (!kept[edit.from + at]) continue
+  for (const { at, other, length } of words) {
     upTo(edit.from + at, other)
     from = edit.from + at + length
     said = other + length
