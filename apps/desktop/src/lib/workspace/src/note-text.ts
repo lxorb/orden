@@ -3,10 +3,8 @@ import { oneEdit } from '@orden/markdown/edits'
 import { CodeBlocks, WORDS } from '@orden/markdown/fences'
 import { isTagName } from '@orden/markdown/tags'
 import { taskAt } from '@orden/markdown/tasks'
-import type { SpaceTag } from '@orden/editor'
-import { links } from '../../link-index/src/api'
 import { lineStarts } from '@orden/scan/search/lines'
-import { asked, isMarkdownPath, samePath, readText, withinSpace } from '../../platform/src/api'
+import { asked, isMarkdownPath, readText, withinSpace } from '../../platform/src/api'
 import { type Change, changeOf } from '@orden/scan/search/replace'
 import { changeText, type HoldsOpen, type Make, unwritten } from '../../file-writes/src/api'
 import type { Space } from './workspace.svelte'
@@ -18,7 +16,6 @@ export interface HoldsNotes extends HoldsOpen {
   readonly notes: Entry[]
   readonly documents: NoteDoc[]
   readonly undone: FileActions
-  tags: SpaceTag[]
   flush(): void
   loadTree(): Promise<void>
   persist(): unknown
@@ -29,14 +26,6 @@ export function mergeable(root: string | null, path: string, writable: (path: st
 export function carvable(path: string, writable: (path: string) => boolean): boolean {
   return isMarkdownPath(path) && writable(path)
 }
-export async function loadTags(ws: HoldsNotes): Promise<void> {
-  const root = ws.activeSpace?.root
-  if (!root) return
-  ws.tags = links.spaceTags
-  if (!links.scanning) return
-  await links.scanned()
-  if (samePath(ws.activeSpace.root, root)) ws.tags = links.spaceTags
-}
 export async function retagNotes(ws: HoldsNotes, from: string, to: string | null): Promise<number> {
   if (to !== null && !isTagName(to)) return 0
   const { tagChanges } = await import('./tag-edits')
@@ -46,9 +35,7 @@ export async function retagNotes(ws: HoldsNotes, from: string, to: string | null
     to,
     (path) => noteText(ws, path),
   )
-  const written = await replaceInNotes(ws, changes)
-  await loadTags(ws)
-  return written
+  return replaceInNotes(ws, changes)
 }
 export async function noteText(ws: HoldsNotes, path: string): Promise<string | null> {
   ws.flush()

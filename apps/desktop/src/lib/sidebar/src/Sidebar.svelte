@@ -325,9 +325,6 @@
   function runBookmarked(text: string) {
     searching()?.show(text)
   }
-  $effect(() => {
-    if (showing === 'search') void workspace.loadTags()
-  })
   const folds = $derived(
     showing === 'outline' && !outlined?.covers?.() && workspace.panelFilling?.markdown && outlineCode
       ? folding(outlineCode)

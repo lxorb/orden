@@ -47,8 +47,8 @@ export async function listOrphans(args: Said): Promise<unknown> {
 }
 export async function listTags(args: Said): Promise<unknown> {
   await spaceFor(args)
-  await workspace.loadTags()
-  return { tags: workspace.tags }
+  await links.scanned()
+  return { tags: links.spaceTags }
 }
 export const readNoteProperties = onNote((note) => ({
   properties: readProperties(note.text) ?? [],

@@ -537,7 +537,9 @@ class Workspace {
   readonly undone = new FileActions()
   readonly closed = new ClosedTabs()
   private away: ClosedTab[] = []
-  tags = $state.raw<SpaceTag[]>([])
+  get tags(): SpaceTag[] {
+    return links.spaceTags
+  }
   readonly device = new DeviceView()
   readonly bookmarks = new Bookmarks(
     () => this.activeSpace?.root ?? null,
@@ -3152,9 +3154,6 @@ class Workspace {
     const doc = this.tabs.find((tab) => samePath(tab.path, path))?.doc ?? ''
     const line = lineOfHeading(scanHeadings(doc), heading)
     if (line !== null) this.goto = { path, line }
-  }
-  async loadTags() {
-    await text.loadTags(this)
   }
   async retagNotes(from: string, to: string | null): Promise<number> {
     return text.retagNotes(this, from, to)

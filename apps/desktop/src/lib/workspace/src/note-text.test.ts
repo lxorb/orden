@@ -32,9 +32,6 @@ vi.mock('../../platform/src/tauri', () => ({
 vi.mock('../../link-index/src/api', () => ({
   links: {
     noteSaved: (path: string) => void told.push(`saved ${path}`),
-    spaceTags: [{ path: 'work', count: 2 }],
-    scanning: false,
-    scanned: () => Promise.resolve(),
   },
 }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => void told.push('nudged'), wrote: () => undefined } }))
@@ -42,7 +39,7 @@ const readOnly = new Set<string>()
 vi.mock('../../sharing/src/api', () => ({
   canWriteAt: (path: string) => ![...readOnly].some((root) => path === root || path.startsWith(`${root}/`)),
 }))
-const { loadTags, noteText, replaceInNotes, retagNotes, toggleTaskAt, writeNoteText } = await import('./note-text')
+const { noteText, replaceInNotes, retagNotes, toggleTaskAt, writeNoteText } = await import('./note-text')
 const { FileActions } = await import('../../file-undo/src/api')
 const { undoLastFileAction } = await import('./undoing')
 type PutsBack = import('./undoing').PutsBack
@@ -86,7 +83,6 @@ function space(notes: Record<string, string>, openAt?: string) {
     documents: open,
     documentAt: (path: string) => open.find((one) => one.path === path) ?? null,
     undone: new FileActions(),
-    tags: [],
     flushed: 0,
     flush() {
       this.flushed += 1
@@ -359,13 +355,6 @@ describe('a tag renamed everywhere', () => {
     disk.set(`${SPACE}/a.md`, 'Saved\n')
     expect(await retagNotes(ws, 'work', null)).toBe(1)
     expect(edits).toEqual(['Typed\n'])
-  })
-})
-describe("the space's tags", () => {
-  test('come off the index', async () => {
-    const { ws } = space({})
-    await loadTags(ws)
-    expect(ws.tags).toEqual([{ path: 'work', count: 2 }])
   })
 })
 describe('a note written from a hover card', () => {
