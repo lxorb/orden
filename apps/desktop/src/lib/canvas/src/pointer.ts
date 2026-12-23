@@ -216,9 +216,9 @@ const between = (one: Point, other: Point): number => Math.hypot(one.x - other.x
 const middle = (one: Point, other: Point): Point => ({ x: (one.x + other.x) / 2, y: (one.y + other.y) / 2 })
 const angleOf = (one: Point, other: Point): number => Math.atan2(other.y - one.y, other.x - one.x)
 const ring = (from: Point, to: Point): Point[] => [from, { x: to.x, y: from.y }, to, { x: from.x, y: to.y }]
-export function tapped(points: readonly Point[], scale: number): boolean {
+export function tapped(points: readonly Point[], scale: number, slop = SLOP): boolean {
   const [first] = points
-  return !first || points.every((one) => between(one, first) * scale <= SLOP)
+  return !first || points.every((one) => between(one, first) * scale <= slop)
 }
 export function rubReach(eraser: Context['eraser'], whole: boolean, touch: boolean): number {
   return whole ? eraser.stroke + (touch ? FORGIVING : 0) : eraser.size
@@ -473,12 +473,14 @@ function select(machine: Machine, input: Down, context: Context): Step {
   if (!ids.length) return go({ ...machine, driver: null }, null, ...effects)
   return go(machine, { kind: 'drag', ids, ...still, ...writing(node), copies: input.alt }, ...effects)
 }
+const slopOf = ({ kind }: Driver): number => (kind === 'mouse' ? SLOP : A_TWITCH)
+const carriedTo = (from: Point, at: Point, moves: boolean): Point => (moves && between(from, at) > 0 ? at : from)
 function onMove(machine: Machine, input: Move, context: Context): Step {
   const { gesture: one, driver } = machine
   if (one?.kind === 'pinch') return onPinch(machine, one, input)
   if (!one || driver?.id !== input.id) return stay(machine)
   const { at, screen } = input
-  const slop = driver.kind === 'mouse' ? SLOP : A_TWITCH
+  const slop = slopOf(driver)
   switch (one.kind) {
     case 'pan': {
       const pressed = one.pressed && between(one.pressed, screen) <= slop ? one.pressed : null
@@ -489,7 +491,7 @@ function onMove(machine: Machine, input: Move, context: Context): Step {
       return go(machine, one, { do: 'choose', at })
     case 'drag':
     case 'resize': {
-      const to = between(one.screen, screen) > slop ? at : one.from
+      const to = carriedTo(one.from, at, one.dx !== 0 || one.dy !== 0 || between(one.screen, screen) > slop)
       return go(machine, { ...one, dx: to.x - one.from.x, dy: to.y - one.from.y })
     }
     case 'band': {
@@ -518,8 +520,10 @@ function onMove(machine: Machine, input: Move, context: Context): Step {
         { kind: 'lasso', from: one.at, points: [one.at, at], box: false, cards: true },
         { do: 'unmenu' },
       )
-    case 'ink':
-      return go(machine, { ...one, to: between(one.from, at) * context.scale > slop ? at : one.from })
+    case 'ink': {
+      const moves = one.to !== one.from || between(one.from, at) * context.scale > slop
+      return go(machine, { ...one, to: carriedTo(one.from, at, moves) })
+    }
   }
 }
 function onPinch(machine: Machine, one: Of<'pinch'>, input: Move): Step {
@@ -572,14 +576,15 @@ function released(one: Gesture, driver: Driver, { at, screen, hit, lift }: Up, c
       if (one.dx || one.dy) return [{ do: 'write' }]
       return one.writes ? [{ do: 'edit', id: one.writes, at }] : []
     case 'connect':
-      if (one.writes && tapped([one.from, at], context.scale)) return [{ do: 'edit', id: one.writes, at }]
+      if (one.writes && tapped([one.from, at], context.scale, slopOf(driver)))
+        return [{ do: 'edit', id: one.writes, at }]
       if (!hit.node || hit.node === one.id) return []
       return [{ do: 'connect', from: one.id, fromSide: one.side, to: hit.node, toSide: 'auto' }]
     case 'reconnect':
       return hit.node ? [{ do: 'reconnect', edge: one.edge, end: one.end, to: hit.node }] : []
     case 'pull': {
       const { tool, from, to, fromNode } = one
-      if (tapped([from, to], context.scale)) return [{ do: 'place', tool, at: from }]
+      if (tapped([from, to], context.scale, slopOf(driver))) return [{ do: 'place', tool, at: from }]
       if (!JOINS.has(tool) || !fromNode || !hit.node || hit.node === fromNode) return [{ do: 'pull', tool, from, to }]
       const fromSide = facing(from, to)
       return [{ do: 'connect', from: fromNode, fromSide, to: hit.node, toSide: 'auto', head: tool === 'arrow' }]
