@@ -372,7 +372,11 @@ export function createApiEngine(setup: Setup): Engine {
         for (let asked = 0; output.approval && asked < MOST_ASKS; asked++) {
           const approval = output.approval
           written(call, output)
-          if (!(await answers.answered(approval, signal))) {
+          const allowed = await answers.answered(approval, signal).catch(async (error: unknown) => {
+            await answers.answer(approval, false)
+            throw error
+          })
+          if (!allowed) {
             if (signal.aborted) await answers.answer(approval, false)
             output = { text: 'The reader said no.', images: [], error: true }
             break
