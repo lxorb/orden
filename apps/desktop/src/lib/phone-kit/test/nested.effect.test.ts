@@ -54,14 +54,14 @@ describe('a page pushed over a pushed page', () => {
     expect(closed).toEqual(['inner'])
     expect(at('[data-first]')).not.toBeNull()
   })
-  test("goes back on the phone's Back, the topmost page first, though all were opened at once", async () => {
+  test("goes back on the phone's Back, the topmost first, and one that turned into another page goes back again", async () => {
     vi.useRealTimers()
-    for (const count of [1, 2, 3]) {
+    for (const count of [1, 2, 3, 4]) {
       const heard = new Promise((done) => window.addEventListener('popstate', done, { once: true }))
       history.back()
       await heard
       flushSync()
-      expect(closed).toEqual(['inner', 'outer', 'below'].slice(0, count))
+      expect(closed).toEqual(['inner', 'outer', 'below', 'below'].slice(0, count))
     }
   })
   test('has an arrow of its own that goes back, and the page at the root has none', () => {

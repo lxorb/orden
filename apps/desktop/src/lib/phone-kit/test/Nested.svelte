@@ -3,9 +3,9 @@
   import PushStack from '../src/PushStack.svelte'
 
   const { closed }: { closed: (which: string) => void } = $props()
-  const open = $state({ below: true, outer: true, inner: true })
+  const open = $state({ below: 2, outer: 1, inner: 1 })
   function shut(which: keyof typeof open) {
-    open[which] = false
+    open[which] -= 1
     closed(which)
   }
 </script>
