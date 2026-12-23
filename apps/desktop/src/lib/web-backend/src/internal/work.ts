@@ -4,18 +4,24 @@ import { ChangedSince, contentsOf, type Read, wasOf } from '@orden/contracts'
 import {
   absentFrom,
   afterQuiet,
+  copyName,
   deletedOver,
+  folderOf,
   heldForLife,
   holdIfFree,
-  log,
+  isRecord,
   joinPath,
+  log,
   lookedAt,
   lookThrough,
+  nameOf,
   ONE,
+  parsed,
   readDisk,
   type RootId,
   rootIdentity,
   sha256,
+  within,
   writeBytesOver,
 } from '../../../platform/src/api'
 import {
@@ -44,19 +50,18 @@ export interface Stamp {
   size: number
   mtime: number
 }
+export type There = Stamp | 'dir' | 'unread' | null
 export interface WorkDisk {
   readonly root: string
   list(): Promise<Listed[]>
   read(rel: string): Promise<Uint8Array | null>
   write(rel: string, bytes: Uint8Array, over: string | null): Promise<unknown>
-  stamp(rel: string): Promise<Stamp | null>
-  isDir(rel: string): Promise<boolean>
+  look(rel: string): Promise<There>
   identity(): Promise<RootId | null>
-  maybeThere(rel: string): Promise<boolean>
   mkdir(rel: string): Promise<void>
   remove(rel: string, over: string | null): Promise<unknown>
   rmdir(rel: string): Promise<void>
-  rename(from: string, to: string): Promise<Stamp | null>
+  rename(from: string, to: string): Promise<unknown>
   watch(heard: (news: SpaceNews) => void): Promise<() => void>
   loadSeen(): Promise<Read>
   saveSeen(text: string): Promise<void>
@@ -66,21 +71,10 @@ export function carried(rel: string): boolean {
   if (rel === '.Inbox.md') return true
   return rel.split('/').every((part) => !!part && !part.startsWith('.') && !JUNK.test(part))
 }
-const spelled = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '')
-function relOf(root: string, path: string): string | null {
-  const base = spelled(root)
-  const at = spelled(path)
-  if (at === base) return ''
-  return at.startsWith(`${base}/`) ? at.slice(base.length + 1) : null
-}
 const encoder = new TextEncoder()
-const LONGEST_NAME = 255
 function copyBeside(rel: string, counter: number): string {
-  const [, folder = '', name = '', ending = ''] = /^(.*\/)?\.?(.*?)(\.[^.\s]{1,16})?$/su.exec(rel) ?? []
-  const tail = numbered(' copy', counter) + ending
-  const stem = Array.from(name)
-  while (encoder.encode(diskPath(stem.join('') + tail)).length > LONGEST_NAME) stem.pop()
-  return folder + stem.join('') + tail
+  const at = rel.lastIndexOf('/') + 1
+  return rel.slice(0, at) + numbered(copyName(rel.slice(at).replace(/^\./, '')), counter)
 }
 interface Words {
   bytes: Uint8Array | null
@@ -100,45 +94,23 @@ function next(base: string | null, store: string | null, work: string | null): S
   if (work === null) return 'to work'
   return store === null ? 'to store' : 'both'
 }
-function parsed(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
-}
 const ROOT = '.root'
 interface Base {
   root: RootId | null
   seen: Seen
 }
 function baseOf(read: Read): Base {
-  const out: Base = { root: null, seen: {} }
-  if (read.kind === 'gone' || (read.kind === 'text' && !read.text.trim())) return out
+  if (read.kind === 'gone' || (read.kind === 'text' && !read.text.trim())) return { root: null, seen: {} }
   const value = read.kind === 'text' ? parsed(read.text) : null
-  if (typeof value !== 'object' || value === null) {
+  if (!isRecord(value)) {
     log(
       'warn',
       `work: the kept record will not ${read.kind === 'unread' ? 'read' : 'parse'}, so this pass merges without it`,
     )
-    return out
+    return { root: null, seen: {} }
   }
-  const { [ROOT]: root, ...rels } = value as Record<string, unknown>
-  if (typeof root === 'object' && root && 'id' in root && typeof root.id === 'string') out.root = root.id
-  for (const [rel, was] of Object.entries(rels)) {
-    if (typeof was !== 'object' || was === null) continue
-    const one = was as Record<string, unknown>
-    if (typeof one.size !== 'number' || typeof one.mtime !== 'number') continue
-    if (typeof one.modified !== 'number') continue
-    out.seen[rel] = {
-      size: one.size,
-      mtime: one.mtime,
-      modified: one.modified,
-      ...(typeof one.hash === 'string' ? { hash: one.hash } : {}),
-      ...(one.dir === true ? { dir: true } : {}),
-    }
-  }
-  return out
+  const { [ROOT]: root, ...seen } = value as { [ROOT]?: { id: RootId } } & Seen
+  return { root: root?.id ?? null, seen }
 }
 function parentsOf(rel: string): string[] {
   const out: string[] = []
@@ -203,9 +175,6 @@ export class Mirror {
   settled(): Promise<void> {
     return this.turn.then(() => undefined)
   }
-  private keep() {
-    this.saving()
-  }
   private async save() {
     this.saving.cancel()
     const kept = this.root === null ? this.seen : { [ROOT]: { id: this.root }, ...this.seen }
@@ -224,20 +193,17 @@ export class Mirror {
       return (bytes && (await sha256(bytes))) === hash
     }
   }
-  private record(rel: string, hash: string | null, stamps = { size: -1, mtime: 0, modified: 0 }) {
-    if (hash === null) Reflect.deleteProperty(this.seen, rel)
-    else this.seen[rel] = { ...stamps, hash }
-    this.keep()
+  private put(rel: string, was: Was | null) {
+    if (was) this.seen[rel] = was
+    else Reflect.deleteProperty(this.seen, rel)
+    this.saving()
   }
-  private forget(rel: string) {
-    Reflect.deleteProperty(this.seen, rel)
-    this.keep()
+  private record(rel: string, hash: string | null, stamps = { size: -1, mtime: 0, modified: 0 }) {
+    this.put(rel, hash === null ? null : { ...stamps, hash })
   }
   private recordDir(rel: string) {
     const entry = this.folder.atNow(rel)
-    if (entry) this.seen[rel] = { size: 0, mtime: 0, modified: entry.modified, dir: true }
-    else Reflect.deleteProperty(this.seen, rel)
-    this.keep()
+    this.put(rel, entry && { size: 0, mtime: 0, modified: entry.modified, dir: true })
   }
   private async settle(only: ReadonlySet<string> | null, aligned = false): Promise<void> {
     const store = new Map<string, { dir: boolean; modified: number }>()
@@ -258,7 +224,7 @@ export class Mirror {
       if (this.root !== null) this.seen = {}
     }
     for (const one of looked.files) {
-      const rel = relOf(this.disk.root, one.path)
+      const rel = within(this.disk.root, one.path)
       if (!rel || !carried(rel)) continue
       if (one.unlisted) unread.push(rel)
       if (one.dir || !one.unlisted) work.set(rel, one)
@@ -269,10 +235,10 @@ export class Mirror {
     const missing = held.filter((rel) => !work.has(rel) && !unknown(rel))
     const lost = only ? missing : await this.nowhere(missing, work)
     const missed = only ? ONE : { lost: this.files(lost), of: this.files(held) }
-    if (!absentFrom(this.root, looked.now, missed)) for (const rel of lost) this.forget(rel)
+    if (!absentFrom(this.root, looked.now, missed)) for (const rel of lost) this.put(rel, null)
     if (this.root !== looked.now) {
       this.root = looked.now
-      this.keep()
+      this.saving()
     }
     const paths = new Set(
       [...store.keys(), ...work.keys(), ...Object.keys(this.seen).filter((rel) => !only || only.has(rel))].filter(
@@ -333,12 +299,10 @@ export class Mirror {
   private async stamped(only: ReadonlySet<string>): Promise<Listed[]> {
     const out: Listed[] = []
     for (const rel of only) {
-      const stamp = await this.disk.stamp(rel)
-      const path = joinPath(this.disk.root, rel)
-      if (stamp) out.push({ path, dir: false, id: null, ...stamp })
-      else if (await this.disk.isDir(rel)) out.push({ path, dir: true, id: null, size: 0, mtime: 0 })
-      else if (await this.disk.maybeThere(rel))
-        out.push({ path, dir: false, id: null, size: 0, mtime: 0, unlisted: true })
+      const there = await this.disk.look(rel)
+      const none = { path: joinPath(this.disk.root, rel), dir: there === 'dir', id: null, size: 0, mtime: 0 }
+      if (there)
+        out.push(there === 'unread' ? { ...none, unlisted: true } : there === 'dir' ? none : { ...none, ...there })
     }
     return out
   }
@@ -375,12 +339,12 @@ export class Mirror {
       else await this.folder.mkdir(rel)
     }
     if (store || work) this.recordDir(rel)
-    else this.forget(rel)
+    else this.put(rel, null)
   }
   private async keepBeside(rel: string, { bytes, hash }: Words) {
     for (let counter = 1; bytes; counter += 1) {
       const at = copyBeside(rel, counter)
-      if (!(await this.disk.stamp(at)) && (await this.folder.write(at, bytes, null)) !== null) return
+      if (!(await this.disk.look(at)) && (await this.folder.write(at, bytes, null)) !== null) return
       if (await this.over(hash)(this.folder.atNow(at))) return
     }
   }
@@ -389,9 +353,9 @@ export class Mirror {
       const modified = await this.folder.write(rel, bytes, this.over(over))
       if (modified === null) throw new ChangedSince(rel)
       this.record(rel, hash, { size: work.size, mtime: work.mtime, modified })
-    } else if (!(await this.disk.maybeThere(rel))) {
+    } else if (!(await this.disk.look(rel))) {
       if (!(await this.folder.remove(rel, this.over(over)))) throw new ChangedSince(rel)
-      this.forget(rel)
+      this.put(rel, null)
     }
   }
   private async toWork(rel: string, { bytes, hash }: Words, over: string | null) {
@@ -424,10 +388,14 @@ export class Mirror {
   private async renamedInStore(from: string, to: string, dir: boolean): Promise<boolean> {
     const was = this.seen[from]
     if (!was || !carried(from) || !carried(to) || this.seen[to]) return false
-    const stamp = await this.disk.stamp(from)
-    if (!dir && (stamp?.size !== was.size || stamp.mtime !== was.mtime)) return false
-    const moved = await this.disk.rename(from, to).catch(() => undefined)
-    if (moved === undefined) return false
+    const there = dir ? null : await this.disk.look(from)
+    const same = typeof there === 'object' && there?.size === was.size && there.mtime === was.mtime
+    if (!dir && !same) return false
+    const moved = await this.disk.rename(from, to).then(
+      () => true,
+      () => false,
+    )
+    if (!moved) return false
     this.moveSeen(from, to)
     return true
   }
@@ -438,17 +406,17 @@ export class Mirror {
       Reflect.deleteProperty(this.seen, rel)
       if (was) this.seen[`${to}${rel.slice(from.length)}`] = was
     }
-    this.keep()
+    this.saving()
   }
   private async fromWork(news: SpaceNews) {
     if (this.stopped) return
     if (news.scan) return this.settle(null)
     const touched = new Set<string>()
     for (const one of news.changes) {
-      const rel = relOf(this.disk.root, one.path)
+      const rel = within(this.disk.root, one.path)
       if (rel === null || !rel) continue
       if (one.kind === 'renamed') {
-        const from = relOf(this.disk.root, one.from)
+        const from = within(this.disk.root, one.from)
         if (from && (await this.renamedInWork(from, rel))) continue
         if (from && carried(from)) touched.add(from)
       }
@@ -468,24 +436,14 @@ export class Mirror {
     return true
   }
 }
-export function workFolderOf(folder: string): string {
-  const cut = folder.replace(/[\\/]+$/, '')
-  const at = Math.max(cut.lastIndexOf('/'), cut.lastIndexOf('\\'))
-  const home = at < 0 ? '' : cut.slice(0, at)
-  return joinPath(home ? joinPath(home, WORK) : WORK, spelled(cut).split('/').pop() ?? '')
-}
+export const workFolderOf = (folder: string): string => joinPath(joinPath(folderOf(folder), WORK), nameOf(folder))
 const taken = (path: string) => crate<boolean>('path_taken', { path }).catch(() => false)
 function crateDisk(folder: string): WorkDisk {
   const root = workFolderOf(folder)
   const at = (rel: string) => (rel ? joinPath(root, diskPath(rel)) : root)
   const back = (path: string) => {
-    const rel = relOf(root, path)
+    const rel = within(root, path)
     return rel ? joinPath(root, ordenPath(rel)) : path
-  }
-  const stampAt = (rel: string) => readDisk('file_stamp', { path: at(rel) }, crate)
-  const stamp = async (rel: string): Promise<Stamp | null> => {
-    const read = await stampAt(rel)
-    return read.kind === 'there' ? { size: read.value.len, mtime: read.value.modified } : null
   }
   const holding = async (rel: string, over: string | null) => {
     const there = await lookThrough(crate, at(rel))
@@ -501,17 +459,18 @@ function crateDisk(folder: string): WorkDisk {
         () => null,
       ),
     write: async (rel, bytes, over) => writeBytesOver(crate, at(rel), bytes, await holding(rel, over)),
-    stamp,
-    isDir: async (rel) => (await stampAt(rel)).kind === 'gone' && (await taken(at(rel))),
+    async look(rel) {
+      const path = at(rel)
+      const read = await readDisk('file_stamp', { path }, crate)
+      if (read.kind === 'there') return { size: read.value.len, mtime: read.value.modified }
+      if (read.kind === 'gone' && (await taken(path))) return 'dir'
+      return (await crate<boolean>('file_there', { path }).catch(() => true)) ? 'unread' : null
+    },
     identity: () => rootIdentity(root),
-    maybeThere: (rel) => crate<boolean>('file_there', { path: at(rel) }).catch(() => true),
     mkdir: (rel) => crate('create_folder', { path: at(rel) }),
     remove: async (rel, over) => deletedOver(crate, at(rel), await holding(rel, over)),
     rmdir: (rel) => crate<undefined>('remove_empty_folder', { path: at(rel) }).catch(() => undefined),
-    async rename(from, to) {
-      await crate('rename_note', { from: at(from), to: at(to) })
-      return stamp(to)
-    },
+    rename: (from, to) => crate('rename_note', { from: at(from), to: at(to) }),
     async watch(heard) {
       await watchWorking(root, (news) =>
         heard({
@@ -544,6 +503,7 @@ function keep({ folder }: Mounted): Held {
   const had = held.get(key)
   if (had) return had
   const stop = new AbortController()
+  const stopped = new Promise((done) => stop.signal.addEventListener('abort', done, { once: true }))
   let begun: () => void = () => undefined
   const ready = new Promise<void>((done) => (begun = done))
   let life = Promise.resolve()
@@ -553,7 +513,7 @@ function keep({ folder }: Mounted): Held {
     const mirror = new Mirror(folder, working)
     await mirror.start().catch((error: unknown) => log('warn', `working folder ${working.root}: ${String(error)}`))
     begun()
-    if (!stop.signal.aborted) await new Promise((done) => stop.signal.addEventListener('abort', done, { once: true }))
+    await stopped
     await mirror.stop()
   }
   const run = () => (life = live())
@@ -590,9 +550,8 @@ export async function workingFolder(path: string): Promise<string | null> {
   return workingPath(entry && !entry.key ? path : (found?.mount.root ?? path))
 }
 export async function keepWorking(root?: string): Promise<void> {
-  const found = root === undefined ? null : mountOf(root)
-  for (const mount of found ? [found.mount] : root === undefined ? mounts() : []) {
-    if (await taken(workFolderOf(mount.folder.name))) keep(mount)
+  for (const mount of root === undefined ? mounts() : [mountOf(root)?.mount]) {
+    if (mount && (await taken(workFolderOf(mount.folder.name)))) keep(mount)
   }
 }
 export async function letGoWorking(folder: string, then?: 'gone') {
