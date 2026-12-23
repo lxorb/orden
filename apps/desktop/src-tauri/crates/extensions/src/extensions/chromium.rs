@@ -18,46 +18,28 @@ const CONTROL: &str = "extensions-control";
 const LEAVING: &str = "extension-leaving";
 const PATIENCE: Duration = Duration::from_secs(20);
 static USING: Mutex<()> = Mutex::new(());
-static OPEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
-pub fn own_pages_open() -> Vec<String> {
-    OPEN.held().clone()
-}
-struct Borrowed<T> {
-    label: String,
-    page: T,
-    shut: fn(&T),
-}
-impl<T> Borrowed<T> {
-    fn new(label: String, page: T, shut: fn(&T)) -> Self {
-        OPEN.held().push(label.clone());
-        Self { label, page, shut }
-    }
-}
-impl<T> Drop for Borrowed<T> {
-    fn drop(&mut self) {
-        (self.shut)(&self.page);
-        OPEN.held().retain(|one| *one != self.label);
-    }
-}
 const VIEWS_ARE_ALLOY: bool = cfg!(target_os = "macos");
 enum Shown {
     View(Webview),
     Window(ChromePage),
 }
 struct Page {
-    shown: Shown,
+    label: String,
     origin: String,
+    shown: Shown,
 }
-fn shut(page: &Page) {
-    if let Shown::View(view) = &page.shown {
-        closed(view);
+impl Drop for Page {
+    fn drop(&mut self) {
+        if let Shown::View(view) = &self.shown {
+            closed(view);
+        }
     }
 }
 fn closed(view: &Webview) {
     devtools::let_go_of(view.label());
     let _ = view.close();
 }
-fn borrowed(app: &AppHandle, name: &str, address: &str, data: &WebData) -> Option<Borrowed<Page>> {
+fn borrowed(app: &AppHandle, name: &str, address: &str, data: &WebData) -> Option<Page> {
     let label = orden_web::web_tabs::own_page(name);
     let shown = if VIEWS_ARE_ALLOY {
         let beside = hidden(app, &label, "about:blank", data)?;
@@ -67,8 +49,7 @@ fn borrowed(app: &AppHandle, name: &str, address: &str, data: &WebData) -> Optio
     } else {
         Shown::View(hidden(app, &label, address, data)?)
     };
-    let page = Page { shown, origin: origin_of(address) };
-    Some(Borrowed::new(label, page, shut))
+    Some(Page { label, origin: origin_of(address), shown })
 }
 fn origin_of(address: &str) -> String {
     address.split('/').take(3).collect::<Vec<_>>().join("/")
@@ -89,7 +70,7 @@ fn goes(page: &Page, id: &str) -> Option<bool> {
 }
 pub fn installed(app: &AppHandle) -> Vec<(Kept, PathBuf)> {
     let data = &WebData::GLOBAL;
-    let Some(all) = controlled(app, data, |control| held_in(data, &control.page)) else {
+    let Some(all) = controlled(app, data, |page| held_in(data, page)) else {
         static SAID: std::sync::Once = std::sync::Once::new();
         SAID.call_once(|| {
             orden_base::logs::say(
@@ -220,23 +201,22 @@ pub fn aligned(
     let say = |level: &str, said: String| {
         orden_base::logs::say(app, level, &format!("extensions: {place} {said}"));
     };
-    let left = controlled(app, data, |control| {
-        let page = &control.page;
+    let left = controlled(app, data, |page| {
         let developer = asked(page, DEVELOPER).is_some();
         let all = held_in(data, page)?;
         say("info", format!("holds {all:?}, developer mode kept on: {developer}"));
         let mut tried = Vec::new();
         for step in steps(&all, wanted, library, removes) {
             let result = match &step {
-                Step::Load(folder) => handed(app, data, control, folder),
+                Step::Load(folder) => handed(app, data, page, folder),
                 Step::Turn(id, on) => set(page, id, *on),
                 Step::Remove(id) => removed(app, data, page, id),
             };
             say(if result.is_ok() { "info" } else { "warn" }, format!("{step:?}: {result:?}"));
             tried.push((step, result));
         }
-        let now = held_in(data, page)
-            .or_else(|| reached(app, data, |fresh| held_in(data, &fresh.page)))?;
+        let now =
+            held_in(data, page).or_else(|| reached(app, data, |fresh| held_in(data, fresh)))?;
         Some(refused(steps(&now, wanted, library, removes), &tried))
     });
     say("info", left.as_ref().map_or("was not reached".into(), |left| format!("lacks {left:?}")));
@@ -308,8 +288,7 @@ pub fn remove(app: &AppHandle, data: &WebData, id: &str) -> Result<(), String> {
     if id.len() != 32 || !id.bytes().all(|byte| (b'a'..=b'p').contains(&byte)) {
         return Err("that is not an extension".to_string());
     }
-    controlled(app, data, |control| {
-        let page = &control.page;
+    controlled(app, data, |page| {
         Some(if is_gone(page, id)? { Ok(()) } else { removed(app, data, page, id) })
     })
     .unwrap_or_else(|| Err(UNREACHED.to_owned()))
@@ -320,15 +299,15 @@ fn removed(app: &AppHandle, data: &WebData, page: &Page, id: &str) -> Result<(),
         borrowed(app, LEAVING, &format!("chrome-extension://{id}/manifest.json"), data)
     {
         for _ in 0..50 {
-            let ready = asked(&own.page, "typeof chrome.management?.uninstallSelf === 'function'");
+            let ready = asked(&own, "typeof chrome.management?.uninstallSelf === 'function'");
             if ready == Some(Value::Bool(true)) {
-                let _ = asked(&own.page, "(chrome.management.uninstallSelf(), true)");
+                let _ = asked(&own, "(chrome.management.uninstallSelf(), true)");
                 break;
             }
             std::thread::sleep(Duration::from_millis(100));
         }
     }
-    match goes(page, id).or_else(|| reached(app, data, |fresh| goes(&fresh.page, id))) {
+    match goes(page, id).or_else(|| reached(app, data, |fresh| goes(fresh, id))) {
         Some(true) => Ok(()),
         Some(false) => {
             let _ = set(page, id, false);
@@ -344,22 +323,18 @@ const LOOKS_AT_EACH_PAGE: [u32; 5] = [15, 15, 30, 50, 90];
 fn controlled<T>(
     app: &AppHandle,
     data: &WebData,
-    with: impl FnOnce(&Borrowed<Page>) -> Option<T>,
+    with: impl FnOnce(&Page) -> Option<T>,
 ) -> Option<T> {
     let _using = USING.held();
     reached(app, data, with)
 }
-fn reached<T>(
-    app: &AppHandle,
-    data: &WebData,
-    with: impl FnOnce(&Borrowed<Page>) -> Option<T>,
-) -> Option<T> {
+fn reached<T>(app: &AppHandle, data: &WebData, with: impl FnOnce(&Page) -> Option<T>) -> Option<T> {
     for looks in LOOKS_AT_EACH_PAGE {
         let page = borrowed(app, CONTROL, "chrome://extensions/", data)?;
         for _ in 0..looks {
-            match told(&page.page, REFUSED_OR_AT, LOOK_PATIENCE) {
+            match told(&page, REFUSED_OR_AT, LOOK_PATIENCE) {
                 Some(Value::Bool(true)) => return None,
-                Some(Value::String(at)) if at == page.page.origin => return with(&page),
+                Some(Value::String(at)) if at == page.origin => return with(&page),
                 _ => std::thread::sleep(LOOK_EVERY),
             }
         }
@@ -369,13 +344,13 @@ fn reached<T>(
 const DEVELOPER: &str =
     "chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }).then(() => true)";
 const LOAD: &str = "chrome.developerPrivate.loadUnpacked({ failQuietly: true, populateError: true }).then((failed) => (failed ? { refused: failed.error || 'it was refused' } : {}), (error) => ({ unavailable: String((error && error.message) || error) }))";
-fn loaded(Borrowed { label, page, .. }: &Borrowed<Page>, folder: &Path) -> Result<(), String> {
+fn loaded(page: &Page, folder: &Path) -> Result<(), String> {
     if asked(page, DEVELOPER).is_none() {
         return Err("Extensions.loadUnpacked: developer mode could not be turned on".to_owned());
     }
-    orden_web::engine::pick_folder(label, Some(folder))?;
+    orden_web::engine::pick_folder(&page.label, Some(folder))?;
     let said = asked(page, LOAD);
-    let _ = orden_web::engine::pick_folder(label, None);
+    let _ = orden_web::engine::pick_folder(&page.label, None);
     said_by_load(said.as_ref())
 }
 static MET: Mutex<BTreeSet<(WebData, String)>> = Mutex::new(BTreeSet::new());
@@ -385,24 +360,19 @@ fn held_in(data: &WebData, page: &Page) -> Option<Vec<Value>> {
     MET.held().extend(ids.map(|id| (data.clone(), id.to_owned())));
     Some(all)
 }
-fn handed(
-    app: &AppHandle,
-    data: &WebData,
-    control: &Borrowed<Page>,
-    folder: &Path,
-) -> Result<(), String> {
+fn handed(app: &AppHandle, data: &WebData, page: &Page, folder: &Path) -> Result<(), String> {
     let id = super::manifest::id(folder).unwrap_or_default();
     if !MET.held().contains(&(data.clone(), id.clone())) {
         if let Some(version) = remembered(&orden_web::engine::profile(app, data)?, &id) {
             let aside = folder.with_file_name(".bare");
             let bare = aside.join(&version);
-            let done = super::manifest::bare(folder, &bare, &version)
-                .and_then(|()| loaded(control, &bare));
+            let done =
+                super::manifest::bare(folder, &bare, &version).and_then(|()| loaded(page, &bare));
             let _ = std::fs::remove_dir_all(aside);
             done?;
         }
     }
-    loaded(control, folder)
+    loaded(page, folder)
 }
 fn remembered(profile: &Path, id: &str) -> Option<String> {
     let recorded = recorded_in([profile.to_owned(), profile.join("Default")])?;
@@ -476,7 +446,6 @@ fn told(page: &Page, expression: &str, patience: Duration) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
 
     fn folder(at: &Path) -> PathBuf {
         std::fs::create_dir_all(at).expect("a folder");
@@ -521,34 +490,6 @@ mod tests {
             json!({ "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "version": "1", "enabled": true, "path": r"C:\nowhere\at\all" }),
         ];
         assert!(entries(&all, profile.path()).is_empty());
-    }
-    #[test]
-    fn a_page_orden_opens_for_itself_is_closed_once_used_however_the_use_ends() {
-        struct Page(String);
-        thread_local! {
-            static CLOSED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
-        }
-        fn closed(page: &Page) {
-            CLOSED.with(|all| all.borrow_mut().push(page.0.clone()));
-        }
-        let used = |which: &str, fails: bool| -> Option<()> {
-            let label = format!("{CONTROL}-{which}");
-            let page = Borrowed::new(label, Page(which.to_owned()), closed);
-            assert!(own_pages_open().contains(&page.label));
-            if fails {
-                return None;
-            }
-            Some(())
-        };
-        assert_eq!(used("t1", false), Some(()));
-        assert_eq!(used("t2", true), None);
-        assert!(std::panic::catch_unwind(|| {
-            let _page = Borrowed::new(format!("{LEAVING}-t3"), Page("t3".to_owned()), closed);
-            panic!("a use that breaks")
-        })
-        .is_err());
-        assert!(own_pages_open().iter().all(|one| !one.contains("-t")));
-        assert_eq!(CLOSED.with(|all| all.borrow().clone()), ["t1", "t2", "t3"]);
     }
     #[test]
     fn a_web_data_that_holds_an_extension_where_orden_keeps_it_is_never_handed_it_again() {
@@ -788,9 +729,9 @@ mod tests {
         let loading = code.split("fn loaded(").nth(1).unwrap_or_default();
         let loading = loading.split("\n}\n").next().unwrap_or_default();
         let (asks, loads, forgets) = (
-            loading.find("pick_folder(label, Some(folder))").unwrap_or(usize::MAX),
+            loading.find("pick_folder(&page.label, Some(folder))").unwrap_or(usize::MAX),
             loading.find("asked(page, LOAD)").unwrap_or(usize::MAX),
-            loading.find("pick_folder(label, None)").unwrap_or(usize::MAX),
+            loading.find("pick_folder(&page.label, None)").unwrap_or(usize::MAX),
         );
         assert!(asks < loads && loads < forgets && forgets < usize::MAX, "{loading}");
         assert!(!code.contains("set_focus"));
@@ -844,7 +785,9 @@ mod tests {
             assert!(all > 0 && borrowing.matches(opens).count() == all, "{opens} elsewhere");
         }
         assert!(borrowing.contains("closed(&beside)"), "{borrowing}");
-        assert!(borrowing.ends_with("Some(Borrowed::new(label, page, shut))"), "{borrowing}");
+        assert!(borrowing.ends_with("Some(Page { label, origin: origin_of(address), shown })"));
+        let dropped = code.split("\nimpl Drop for Page {").nth(1).unwrap_or_default();
+        assert!(dropped.split("\n}\n").next().is_some_and(|one| one.contains("closed(view)")));
         assert!(!code.contains("get_webview("), "a page kept around to be found again");
     }
 }

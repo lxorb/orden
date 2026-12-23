@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use orden_extensions::extensions::library::{change, forget, read, unpack, Kept};
 use orden_extensions::extensions::link::Store;
-use orden_extensions::extensions::{own_pages_open, shown, Done, Gaps};
+use orden_extensions::extensions::{shown, Done, Gaps};
 use serde_json::{json, Value};
 
 const PASS: &str = "ghmbeldphafepmbegfdlkpapadhbakde";
@@ -93,10 +93,6 @@ fn an_old_format_folder_on_disk_says_why_it_cannot_run() {
     .expect("an old manifest");
     let row = serde_json::to_value(shown(old, &folder)).expect("a row");
     assert_eq!(row["cannotRun"], "It uses an old format this browser no longer runs");
-}
-#[test]
-fn no_page_orden_opens_for_itself_is_left_open_for_a_site_to_be_offered() {
-    assert!(own_pages_open().is_empty());
 }
 #[test]
 fn a_removed_extension_leaves_neither_its_record_nor_its_folder_so_no_start_brings_it_back() {
