@@ -1,5 +1,5 @@
 diff --git a/dist/index.js b/dist/index.js
-index 1021312cb249ef4c52559c82500ce061e9d66b17..0b1acfd0b41bc7ab81b7cc64de19206913ffd3a7 100644
+index 1021312cb249ef4c52559c82500ce061e9d66b17..9783e2d3a813f73d1705cc17635891d294af79c9 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -1662,9 +1662,18 @@ class ViewUpdate {
@@ -129,7 +129,60 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..0b1acfd0b41bc7ab81b7cc64de192069
          this.select(this.lastEvent = event);
          let sx = 0, sy = 0;
          let left = 0, top = 0, right = this.view.win.innerWidth, bottom = this.view.win.innerHeight;
-@@ -9163,7 +9218,9 @@ function buildKeymap(bindings, platform = currentPlatform) {
+@@ -7634,6 +7689,10 @@ class EditContextManager {
+             if ((browser.mac || browser.android) && change.from == head - 1 &&
+                 /^\. ?$/.test(e.text) && view.contentDOM.getAttribute("autocorrect") == "off")
+                 change = { from, to, insert: Text.of([e.text.replace(".", " ")]) };
++            // Patched (pnpm patch): this is what the waiting key did, so nothing waits any more.
++            let waiting = view.observer.delayedAndroidKey;
++            if (waiting && (waiting.key == "Enter" ? change.insert.lines > 1 : change.to > change.from))
++                view.observer.clearDelayedAndroidKey();
+             this.pendingContextChange = change;
+             if (!view.state.readOnly) {
+                 let newLen = this.to - this.from + (change.to - change.from + change.insert.length);
+@@ -7976,12 +8035,21 @@ class EditorView {
+         // apply it after the given transactions.
+         let pendingKey = this.observer.delayedAndroidKey, domChange = null;
+         if (pendingKey) {
+-            this.observer.clearDelayedAndroidKey();
+-            domChange = this.observer.readChange();
+-            // Only try to apply DOM changes if the transactions didn't
+-            // change the doc or selection.
+-            if (domChange && !this.state.doc.eq(state.doc) || !this.state.selection.eq(state.selection))
+-                domChange = null;
++            // Patched (pnpm patch): the update takes the waiting key only together with
++            // what the key did to the DOM. Otherwise the key stays for its own frame.
++            let read = this.observer.readChange();
++            if (read && read.bounds &&
++                this.state.doc.sliceString(read.bounds.from, read.bounds.to, LineBreakPlaceholder) != read.text) {
++                // Only try to apply DOM changes if the transactions didn't
++                // change the doc or selection.
++                if (this.state.doc.eq(state.doc) && this.state.selection.eq(state.selection)) {
++                    this.observer.clearDelayedAndroidKey();
++                    domChange = read;
++                }
++                else {
++                    pendingKey.force = true;
++                }
++            }
+         }
+         else {
+             this.observer.clear();
+@@ -8042,7 +8110,12 @@ class EditorView {
+                 if (dispatchFocus && this.state == dispatchFocus.startState)
+                     this.dispatch(dispatchFocus);
+                 if (domChange) {
+-                    if (!applyDOMChange(this, domChange) && pendingKey.force)
++                    // Patched (pnpm patch): the update forgot the last key, by which
++                    // applyDOMChange knows the second line break of an Enter.
++                    this.inputState.lastKeyCode = pendingKey.keyCode;
++                    this.inputState.lastKeyTime = Date.now();
++                    // A further update may have drawn over the change by now.
++                    if (!this.state.doc.eq(state.doc) || !applyDOMChange(this, domChange) && pendingKey.force)
+                         dispatchKey(this.contentDOM, pendingKey.key, pendingKey.keyCode);
+                 }
+             });
+@@ -9163,7 +9236,9 @@ function buildKeymap(bindings, platform = currentPlatform) {
  let currentKeyEvent = null;
  function runHandlers(map, event, view, scope) {
      currentKeyEvent = event;
@@ -140,7 +193,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..0b1acfd0b41bc7ab81b7cc64de192069
      let charCode = codePointAt(name, 0), isChar = codePointSize(charCode) == name.length && name != " ";
      let prefix = "", handled = false, prevented = false, stopPropagation = false;
      if (storedPrefix && storedPrefix.view == view && storedPrefix.scope == scope) {
-@@ -9552,9 +9609,13 @@ const cursorLayer = /*@__PURE__*/layer({
+@@ -9552,9 +9627,13 @@ const cursorLayer = /*@__PURE__*/layer({
      above: true,
      markers(view) {
          let { state } = view, conf = state.facet(selectionConfig);
@@ -155,7 +208,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..0b1acfd0b41bc7ab81b7cc64de192069
              if (r.empty || conf.drawRangeCursor && !(prim && browser.ios && conf.iosSelectionHandles)) {
                  let className = prim ? "cm-cursor cm-cursor-primary" : "cm-cursor cm-cursor-secondary";
                  let cursor = r.empty ? r : EditorSelection.cursor(r.head, r.assoc);
-@@ -9570,7 +9631,8 @@ const cursorLayer = /*@__PURE__*/layer({
+@@ -9570,7 +9649,8 @@ const cursorLayer = /*@__PURE__*/layer({
          let confChange = configChanged(update);
          if (confChange)
              setBlinkRate(update.state, dom);
@@ -165,7 +218,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..0b1acfd0b41bc7ab81b7cc64de192069
      },
      mount(dom, view) {
          setBlinkRate(view.state, dom);
-@@ -9583,9 +9645,9 @@ function setBlinkRate(state, dom) {
+@@ -9583,9 +9663,9 @@ function setBlinkRate(state, dom) {
  const selectionLayer = /*@__PURE__*/layer({
      above: false,
      markers(view) {
