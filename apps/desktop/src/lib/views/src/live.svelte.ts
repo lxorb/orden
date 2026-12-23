@@ -1,12 +1,11 @@
 import { answer as answered, type Answer, type Base, cellValue, type Context, type Row, type View } from '@orden/bases'
 import { untrack } from 'svelte'
-import { rows as store } from '../../rows/src/api'
+import { guardedAt, rows as store } from '../../rows/src/api'
 import { whenQuiet } from '../../platform/src/api'
 import { followed, menu } from '../../ui-kit/src/api'
 import { toneColour } from './chips'
 import { columnsOf } from './columns'
 import { contextFor } from './context'
-import { guardedAt } from './guard'
 import { day } from './day.svelte'
 import { nowHere, todayHere } from './days'
 

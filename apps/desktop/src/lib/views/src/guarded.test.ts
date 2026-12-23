@@ -7,7 +7,7 @@ vi.mock('../../sharing/src/api', () => ({
   canWriteAt: () => true,
 }))
 const { LiveView } = await import('./live.svelte')
-const { guardedAt } = await import('./guard')
+const { guardedAt } = await import('../../rows/src/api')
 const risky = readBase(`formulas:
   f: /(a+)+$/.matches(note.x)
 views:

@@ -4,7 +4,6 @@ import { linkContext } from '@orden/bases/links'
 import { said, type Said } from '../../automation/src/api'
 import { insideSpace, until } from '../../platform/src/api'
 import { reachedByOthersIn } from '../../sharing/src/api'
-import { guardedAt } from './guard'
 import { noteWords, seen } from './guarded'
 import { need } from './need'
 import { judgedForWriting, type Place, type Reaching } from './places'
@@ -48,6 +47,7 @@ export function baseOf(text: string, relative: string): Base {
   }
 }
 async function baseToAnswer(call: Reaching, place: Place, asked: string) {
+  const { guardedAt } = await import('../../rows/src/api')
   const found = await baseAt(call, place, asked)
   const base = guardedAt(found.base, insideSpace(found.place.space.root, found.relative))
   if (!base) throw new Refused('bad_arguments', `${found.relative} could take too long to answer`)
