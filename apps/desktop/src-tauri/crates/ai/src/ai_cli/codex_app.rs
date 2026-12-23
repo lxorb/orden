@@ -155,13 +155,7 @@ impl Host {
             return;
         };
         if let Some(thread) = &route.thread {
-            let _ = send(
-                &mut state,
-                &self.running,
-                "thread/unsubscribe",
-                &json!({ "threadId": thread }),
-                Waiter::Nobody,
-            );
+            leave(&mut state, &self.running, thread);
         }
         drop(state);
         (route.output)(Message::End(Ended { stopped: true, ..Ended::default() }));
@@ -206,6 +200,10 @@ fn send(
         state.waiting.remove(&id);
         format!("Codex is not listening: {error}")
     })
+}
+fn leave(state: &mut State, running: &Running, thread: &str) {
+    let params = json!({ "threadId": thread });
+    let _ = send(state, running, "thread/unsubscribe", &params, Waiter::Nobody);
 }
 fn input(text: &str, images: &[Image]) -> Value {
     let mut items: Vec<Value> = images
@@ -358,6 +356,7 @@ fn started(
         return;
     };
     let Some(route) = state.routes.get_mut(orden) else {
+        leave(state, running, &thread);
         return;
     };
     route.thread = Some(thread);
@@ -426,6 +425,18 @@ mod tests {
         assert_eq!(opened, Err("Codex ended".to_owned()));
         assert!(host.say("late", Say::Interrupt).is_err());
         assert_eq!(host.models(Duration::from_secs(30)), Err("Codex ended".to_owned()));
+    }
+    #[test]
+    fn a_thread_that_starts_after_its_session_closed_is_left() {
+        let host = unready();
+        host.open("one", Arc::new(|_| {}), None, None, None, From::default()).expect("opened");
+        host.close("one");
+        let mut state = host.state.held();
+        started(&mut state, &host.running, "one", json!({ "thread": { "id": "t1" } }), None);
+        let last: Value =
+            serde_json::from_str(state.backlog.last().expect("a line")).expect("JSON");
+        assert_eq!(last["method"], "thread/unsubscribe");
+        assert_eq!(last["params"]["threadId"], "t1");
     }
     #[test]
     fn every_request_of_the_server_s_is_answered_no() {
