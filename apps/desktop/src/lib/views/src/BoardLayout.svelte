@@ -21,11 +21,13 @@
     cardHeight,
     cardLines,
     cardProperties,
+    type Cell,
     checklists,
     sizeOf,
     droppableBy,
     indexWithout,
     isDoneGroup,
+    nameOf,
     nextCard,
     noteKey,
     orderAfter,
@@ -104,7 +106,6 @@
   const laneNames = $derived(noteNames(lanes))
   const walked = $derived<(Value | undefined)[]>(lanes.length ? lanes : [undefined])
   const laneOf = (lane: string | null): Value | undefined => lanes.find((one) => groupName(one) === lane)
-  const laneName = (key: Value | undefined): string | null => (key === undefined ? null : groupName(key))
   const called = (among: readonly Group[], name: string | null) => among.find((one) => groupName(one.key) === name)
   const placeKey = (column: string, lane: string | null) => (lane === null ? column : `${column}\n${lane}`)
   const placeSelector = (column: string, lane: string | null) =>
@@ -185,10 +186,6 @@
     Object.keys(view?.summaries ?? {})
       .map((one) => valueText(group.summaries[one] ?? null, live.today))
       .filter(Boolean)
-  interface Where {
-    column: string | null
-    lane: string | null
-  }
   function indexAt(place: HTMLElement, at: Point): number {
     const slots = [...place.querySelectorAll<HTMLElement>('[data-index]')]
     const found = placeAmong(slots, at)
@@ -204,17 +201,13 @@
     if (!base || on === undefined || Array.isArray(cellValue(base, on, row, live.context))) return undefined
     return among?.find((one) => has(one.rows, row))
   }
-  function whereIs(row: Row, taken: Where | null, to: Group, toLane: Value | undefined): Where {
-    const picked = taken && called(groups, taken.column)
-    if (picked && has(rowsOf(picked, laneOf(taken.lane)), row)) return taken
+  function whereIs(row: Row, taken: Cell | null, to: Group, toLane: Value | undefined): Cell {
+    const picked = taken && called(groups, nameOf(taken.key))
+    if (picked && has(rowsOf(picked, taken.lane), row)) return taken
     const there = has(rowsOf(to, toLane), row)
     const group = there ? to : onlyPlace(row, property, groups)
     const lane = there && toLane !== undefined ? toLane : onlyPlace(row, sub, group?.sub)?.key
-    return { column: laneName(group?.key), lane: laneName(lane) }
-  }
-  function takenHere(from: Taken | undefined): Where | null {
-    const own = takenBy(property, from)
-    return own && { column: groupName(own.key), lane: laneName(own.lane) }
+    return { key: group?.key, lane }
   }
   function land(
     row: Row,
@@ -226,53 +219,39 @@
   ) {
     const key = rowKey(row)
     const was = rowsOf(group, laneKey).findIndex((one) => rowKey(one) === key)
-    carryTo(row, takenHere(from), group, laneKey, indexWithout(indexAt(place, at), was), at)
+    carryTo(row, takenBy(property, from), group, laneKey, indexWithout(indexAt(place, at), was), at)
   }
   function carryTo(
     row: Row,
-    taken: Where | null,
+    taken: Cell | null,
     group: Group,
     laneKey: Value | undefined,
     index: number,
     at: Point | null = null,
   ) {
-    const by = property
-    if (by === undefined) return
+    if (!base || property === undefined) return
     const name = groupName(group.key)
     const from = whereIs(row, taken, group, laneKey)
-    const toLane = laneKey === undefined ? laneOf(from.lane) : laneKey
-    const lane = laneName(toLane)
-    const ids = rowsOf(group, toLane).map(orderId)
+    const lane = laneKey === undefined ? from.lane : laneKey
+    const sameColumn = nameOf(from.key) === name
+    const sameLane = lane === undefined || nameOf(from.lane) === nameOf(lane)
+    const ids = rowsOf(group, lane).map(orderId)
     const id = orderId(row)
     const laneOrder = orderAfter(ids, id, index)
-    const order = toLane === undefined ? laneOrder : mergedOrder(group.rows.map(orderId), laneOrder)
-    if (from.column === name && (lane === null || from.lane === lane)) {
+    const order = lane === undefined ? laneOrder : mergedOrder(group.rows.map(orderId), laneOrder)
+    if (sameColumn && sameLane) {
       if (laneOrder.join('\n') === ids.join('\n')) return
       reorder(name, order, at)
       return
     }
     if (!carries) return
-    const fromKey = called(groups, from.column)?.key
-    const written = (on: string, key: Value) => (base ? keyWritten(base, on, key, live.rows) : key)
-    const first = from.column === name ? null : dropInto(by, written(by, group.key), row, fromKey)
-    const second =
-      toLane !== undefined && sub !== undefined && from.lane !== lane
-        ? dropInto(sub, written(sub, toLane), row, laneOf(from.lane))
-        : null
-    const change = inOne(first, second)
+    const change = inOne(
+      sameColumn ? null : dropInto(property, keyWritten(base, property, group.key, live.rows), row, from.key),
+      sameLane || sub === undefined ? null : dropInto(sub, keyWritten(base, sub, lane, live.rows), row, from.lane),
+    )
     if (!change) return
-    const card = rowKey(row)
-    const moving: Pending = {
-      card,
-      row,
-      from: from.column,
-      to: name,
-      key: group.key,
-      ...(from.lane === null ? {} : { fromLane: from.lane }),
-      ...(toLane === undefined ? {} : { lane: toLane }),
-      index,
-    }
-    moves = [...pending.filter((one) => one.card !== card), moving]
+    const moving: Pending = { row, from, to: { key: group.key, lane }, index }
+    moves = [...pending.filter((one) => rowKey(one.row) !== rowKey(row)), moving]
     said = `${row.file.basename} moved to ${columnName(group)}`
     const others = ids.filter((one) => one !== id).length
     const stored = (held(view?.orden.order, name)?.length ?? 0) > 0
@@ -320,7 +299,7 @@
     )
   }
   let said = $state('')
-  function cardMenu(event: MouseEvent, row: Row, from: Where) {
+  function cardMenu(event: MouseEvent, row: Row, from: Cell) {
     menu.show(
       event,
       cardEntries({
@@ -331,7 +310,7 @@
           ? [...shownGroups, ...hiddenGroups].map((group) => ({
               key: group.key,
               name: columnName(group),
-              here: groupName(group.key) === from.column,
+              here: groupName(group.key) === nameOf(from.key),
             }))
           : [],
         move: (key) => {
@@ -345,7 +324,7 @@
   let focus = $state.raw<{ column: string; lane: string | null; card: string } | null>(null)
   const columns: Record<string, { reveal: (index: number) => void } | undefined> = {}
   const fresh: Record<string, { open: () => void } | undefined> = {}
-  const openNew = (group: Group) => fresh[placeKey(groupName(group.key), laneName(lanes[0]))]?.open()
+  const openNew = (group: Group) => fresh[placeKey(groupName(group.key), nameOf(lanes[0]))]?.open()
   export function add() {
     const first = phone ? phoneColumn : shownGroups[0]
     if (first) openNew(first)
@@ -359,7 +338,7 @@
     for (const laneKey of walked) {
       for (const group of columnsShown) {
         const first = rowsOf(group, laneKey)[0]
-        if (first) return { column: groupName(group.key), lane: laneName(laneKey), card: rowKey(first) }
+        if (first) return { column: groupName(group.key), lane: nameOf(laneKey), card: rowKey(first) }
       }
     }
     return null
@@ -368,7 +347,7 @@
     rover?.column === column && rover.lane === lane && rover.card === rowKey(row)
   async function focusIn(name: string, laneKey: Value | undefined, row: Row | undefined) {
     await tick()
-    const lane = laneName(laneKey)
+    const lane = nameOf(laneKey)
     const place = placeSelector(name, lane)
     if (!row) {
       board?.querySelector<HTMLElement>(`${place} [data-new-page]`)?.focus()
@@ -403,7 +382,7 @@
       if (arrow === 'ArrowLeft' || arrow === 'ArrowRight') {
         const to = shownGroups[column + (arrow === 'ArrowLeft' ? -1 : 1)]
         if (!to || !carries) return
-        carryTo(row, from, to, laneKey, Math.min(index, rowsOf(to, laneKey).length))
+        carryTo(row, { key: group.key, lane: laneKey }, to, laneKey, Math.min(index, rowsOf(to, laneKey).length))
         void focusIn(groupName(to.key), laneKey, row)
       } else if (arrow === 'ArrowUp' || arrow === 'ArrowDown') {
         const next = index + (arrow === 'ArrowUp' ? -1 : 1)
@@ -451,7 +430,7 @@
 
 {#snippet card(row: Row, group: Group, laneKey: Value | undefined)}
   {@const column = groupName(group.key)}
-  {@const lane = laneName(laneKey)}
+  {@const lane = nameOf(laneKey)}
   <BoardCard
     {kit}
     {row}
@@ -459,11 +438,11 @@
     {shown}
     checklist={checked.get(noteKey(row))}
     done={isDoneGroup(base, property, group.key)}
-    pending={moves.some((one) => one.card === rowKey(row) && one.until === undefined)}
+    pending={moves.some((one) => rowKey(one.row) === rowKey(row) && one.until === undefined)}
     focused={isFocus(column, lane, row)}
     carry={carries || !sorted}
     from={{ property, key: group.key, lane: laneKey }}
-    onmenu={(event: MouseEvent, one: Row) => cardMenu(event, one, { column, lane })}
+    onmenu={(event: MouseEvent, one: Row) => cardMenu(event, one, { key: group.key, lane: laneKey })}
     onfocus={() => (focus = { column, lane, card: rowKey(row) })}
   />
 {/snippet}
@@ -508,7 +487,7 @@
 
 {#snippet column(group: Group, laneKey: Value | undefined, rows: readonly Row[])}
   {@const name = groupName(group.key)}
-  {@const lane = laneName(laneKey)}
+  {@const lane = nameOf(laneKey)}
   {@const tone = toneOfGroup(group)}
   <div
     class="column orden-place is-across"
@@ -622,7 +601,8 @@
           type="button"
           class="hidden-row"
           title="Show again"
-          use:droppable={(row, _at, _place, from) => carryTo(row, takenHere(from), group, undefined, group.rows.length)}
+          use:droppable={(row, _at, _place, from) =>
+            carryTo(row, takenBy(property, from), group, undefined, group.rows.length)}
           onclick={() => kit.change(setHidden, groupName(group.key), false)}
         >
           <span class="tag" class:toned={tone !== null} style:--pill={tone}>{columnName(group)}</span>

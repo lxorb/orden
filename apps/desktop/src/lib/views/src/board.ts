@@ -52,65 +52,49 @@ export function droppableBy(property: string | undefined, rows: 'notes' | 'tasks
   if (property === 'file.path' || property === 'file.basename') return rows !== 'notes'
   return isNoteProperty(property)
 }
+export interface Cell {
+  key: Value | undefined
+  lane?: Value | undefined
+}
 export interface Pending {
-  card: string
   row: Row
-  from: string | null
-  to: string
-  key: Value
-  fromLane?: string
-  lane?: Value
+  from: Cell
+  to: Cell
   index: number
 }
-export function withPending(groups: readonly Group[], pending: readonly Pending[]): Group[] {
-  if (!pending.length) return [...groups]
-  const moving = new Map(pending.map((one) => [one.card, one]))
+export const nameOf = (key: Value | undefined): string | null => (key === undefined ? null : groupName(key))
+const without = (rows: readonly Row[], row: Row) => rows.filter((one) => rowKey(one) !== rowKey(row))
+const leaving = (group: Group, row: Row): Group => ({ ...group, rows: without(group.rows, row) })
+function into(rows: readonly Row[], row: Row, index: number): Row[] {
+  const out = without(rows, row)
+  out.splice(index, 0, row)
+  return out
+}
+function moved(groups: readonly Group[], { row, from, to, index }: Pending): Group[] {
+  const lane = nameOf(to.lane)
+  const left = nameOf(from.lane)
   return groups.map((group) => {
     const name = groupName(group.key)
-    const isMoving = (row: Row) => {
-      const one = moving.get(rowKey(row))
-      return one !== undefined && (one.from === name || one.to === name)
-    }
-    if (!group.rows.some(isMoving) && !pending.some((one) => one.to === name)) return group
-    const rows = group.rows.filter((row) => !isMoving(row))
-    let sub = group.sub?.map((lane) => {
-      const laneName = groupName(lane.key)
-      const kept = lane.rows.filter((row) => {
-        const one = moving.get(rowKey(row))
-        if (!one) return true
-        if (one.to !== name) return one.from !== name
-        return (
-          one.lane === undefined ||
-          (one.fromLane !== undefined && laneName !== one.fromLane && laneName !== groupName(one.lane))
-        )
-      })
-      return kept.length === lane.rows.length ? lane : { ...lane, rows: kept }
+    const lands = name === nameOf(to.key)
+    if (!lands && name !== nameOf(from.key)) return group
+    const rows = without(group.rows, row)
+    if (!lands) return { ...group, rows, ...(group.sub && { sub: group.sub.map((one) => leaving(one, row)) }) }
+    if (to.lane === undefined || !group.sub) return { ...group, rows: into(rows, row, index) }
+    const known = group.sub.find((one) => groupName(one.key) === lane)
+    const among = into(known?.rows ?? [], row, index)
+    const at = among.indexOf(row)
+    const [before, after] = [among[at - 1], among[at + 1]]
+    const place = after ? rows.indexOf(after) : before ? rows.indexOf(before) + 1 : rows.length
+    const sub = (known ? group.sub : [...group.sub, { key: to.lane, rows: [], summaries: {} }]).map((one) => {
+      const here = groupName(one.key)
+      if (here === lane) return { ...one, rows: among }
+      return left === null || here === left ? leaving(one, row) : one
     })
-    for (const one of pending) {
-      if (one.to !== name) continue
-      if (one.lane === undefined || !sub) {
-        rows.splice(Math.min(one.index, rows.length), 0, one.row)
-        continue
-      }
-      const laneName = groupName(one.lane)
-      let at = sub.findIndex((lane) => groupName(lane.key) === laneName)
-      if (at === -1) {
-        sub = [...sub, { key: one.lane, rows: [], summaries: {} }]
-        at = sub.length - 1
-      }
-      const lane = sub[at]
-      if (!lane) continue
-      const laneRows = [...lane.rows]
-      const before = laneRows[one.index]
-      const after = laneRows.at(-1)
-      const place = before ? rows.indexOf(before) : after ? rows.indexOf(after) + 1 : rows.length
-      rows.splice(place === -1 ? rows.length : place, 0, one.row)
-      laneRows.splice(Math.min(one.index, laneRows.length), 0, one.row)
-      sub = sub.map((each, index) => (index === at ? { ...each, rows: laneRows } : each))
-    }
-    return sub ? { ...group, rows, sub } : { ...group, rows }
+    return { ...group, rows: into(rows, row, place), sub }
   })
 }
+export const withPending = (groups: readonly Group[], pending: readonly Pending[]): readonly Group[] =>
+  pending.reduce(moved, groups)
 type BoardKey = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Home' | 'End'
 interface CardPlace {
   lane: number
