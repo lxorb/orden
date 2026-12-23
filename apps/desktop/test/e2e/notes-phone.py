@@ -138,6 +138,7 @@ def notes_sync_both_ways() -> None:
 def a_table_holds_still_under_the_finger() -> None:
     shows(SPACE)
     page = PHONE.page
+    PHONE.keys_down("before the table")
     page.evaluate(f"{WS}.noteFrom({json.dumps('Lifts' + HERON + TABLE)}, {WS}.activeSpace.root).then((path) => {WS}.openEntry(path))")
     drawn = f"(document.querySelectorAll('.cm-scroller').forEach((one) => {{ one.scrollTop = one.scrollHeight }}), !!{CELL}?.isContentEditable)"
     page.wait_for(drawn, "the table under the long note to draw")
@@ -176,11 +177,17 @@ def stays(what: str) -> None:
         PHONE.front()
 def back_closes_one_layer_at_a_time() -> None:
     heron()
+    opens("Alpha")
     page = PHONE.page
     PHONE.back()
-    page.wait_for(f"{WS}.panel === 'tree'", "Back from a note showing the list")
-    page.press(f'{LIST} [role=treeitem][data-path$="/Alpha.md"]')
-    page.wait_for(f"{WS}.panel === null && {WS}.active?.path?.endsWith('/Alpha.md')", "Alpha opened from the list")
+    page.wait_for(f"{WS}.panel === null && {WS}.active?.path?.endsWith('/Heron.md')", "Back from a note that another note led to")
+    page.evaluate(f"{WS}.showPanel('tree')")
+    for turn in range(2):
+        page.press(f'{LIST} [role=treeitem][data-path$="/Alpha.md"]')
+        page.wait_for(f"{WS}.panel === null && {WS}.active?.path?.endsWith('/Alpha.md')", "Alpha opened from the list")
+        if turn == 0:
+            PHONE.back()
+            page.wait_for(f"{WS}.panel === 'tree'", "Back from a note showing the list")
     asks()
     PHONE.keys_down("over the prompt sheet")
     PHONE.back()
@@ -208,7 +215,11 @@ def a_thousand_notes_are_flung() -> None:
     shows(LONG)
     PHONE.page.wait_for(f"{WS}.files.length > {ROWS}", f"{ROWS} notes to come down", 600)
     PHONE.page.evaluate(f"{WS}.showPanel('tree')")
-    PHONE.stands("long list", f"{LIST} [role=treeitem]")
+    tree = f"document.querySelector(\"{LIST} [data-panel='tree']\")"
+    PHONE.page.shows(f"{LIST} [role=treeitem]", "the long list")
+    PHONE.page.evaluate(f"{tree}.scrollTop = {tree}.scrollHeight")
+    PHONE.stands("end of the long list", f'{LIST} [role=treeitem][data-path$="/Reed {ROWS:04}.md"]')
+    PHONE.page.evaluate(f"{tree}.scrollTop = 0")
     PHONE.flung("the list of a thousand notes")
 def shares(row: str) -> None:
     page = PHONE.page
@@ -217,8 +228,8 @@ def shares(row: str) -> None:
     page.press("[data-share-tab=export]")
     page.shows(row, "the Export tab")
     page.press(row)
-def prints(shot: str) -> bool:
-    ready = lambda: any(one.get("resource-id", "").endswith(":id/print_button") for one in PHONE.drawn(shot))
+def prints(shot: str, shown: str = "destination_spinner") -> bool:
+    ready = lambda: any(one.get("resource-id", "").endswith(f":id/{shown}") for one in PHONE.drawn(shot))
     if until(30, lambda: on_top("printspooler"), 1) and until(30, ready, 2):
         return True
     wrong(f"{shot} opened no system print screen")
@@ -237,8 +248,7 @@ def a_note_leaves_as_markdown_pdf_and_print() -> None:
         if not any(one.get("text") == "Save as PDF" for one in PHONE.drawn("print-pdf")):
             pressed("print-pdf", lambda one: one.get("resource-id", "").endswith(":id/destination_spinner") or one.get("text") == "Select a printer")
             pressed("print-to", lambda one: one.get("text") == "Save as PDF")
-            prints("print-pdf")
-        if pressed("print-pdf", lambda one: one.get("resource-id", "").endswith(":id/print_button") and one.get("enabled") == "true"):
+        if prints("print-pdf", "print_button") and pressed("print-pdf", lambda one: one.get("resource-id", "").endswith(":id/print_button") and one.get("enabled") == "true"):
             PHONE.saves_out("the PDF", "save-pdf", r"Heron.*\.pdf", "%PDF")
     shares("[data-export-print]")
     if prints("print"):

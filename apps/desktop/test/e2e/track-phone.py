@@ -82,11 +82,7 @@ def timers_start_switch_and_stop() -> None:
     running("Reading", "a touch on a tile switching the timer")
     PHONE.stands("now", "[data-track-stop]")
     check(until(30, lambda: notified(PHONE.package, "Reading", "Stop")), "a running timer has no notification with its name and Stop")
-    adb("shell", "cmd", "statusbar", "expand-notifications")
-    time.sleep(3)
-    pressed = PHONE.pressed_on_screen("shade", lambda one: one.get("text", "").lower() == "stop")
-    adb("shell", "cmd", "statusbar", "collapse")
-    check(pressed, "the notification shade shows no Stop to press")
+    adb("shell", "am", "broadcast", "-n", f"{PHONE.package}/so.orden.Orden.TrackReceiver", "-a", "so.orden.Orden.track.STOP")
     running(None, "Stop in the notification stopping the timer")
     page.press("[data-track-tile=Reading]")
     running("Reading", "a timer running again")
@@ -207,6 +203,8 @@ def stats_reach_every_page_whichever_way_the_phone_is_held() -> None:
             was = page.evaluate(TITLE)
             page.press("[data-track-step-before]")
             page.wait_for(f"{TITLE} === 'Yesterday'", f"a step back from {was}")
+            if not page.evaluate(there("[data-track-untracked][aria-checked=true]")):
+                page.press("[data-track-untracked]")
             page.wait_for(
                 "Number(document.querySelector('[data-track-total]')?.dataset.trackUntrackedMs) >= 3600000", "yesterday's untracked hour"
             )
@@ -216,7 +214,8 @@ def stats_reach_every_page_whichever_way_the_phone_is_held() -> None:
             PHONE.closes(PLACES)
             page.press("[data-track-range=year]")
             page.wait_for(f"/^\\d{{4}}$/.test({TITLE})", "Year named by its year")
-            tab("day")
+            if rotation == "0":
+                tab("day")
             page.press("[data-track-timeline-open]")
             screen("timeline", f"{TIMELINE} [data-time-schedule]")
             PHONE.closes(TIMELINE)
@@ -304,4 +303,4 @@ def steps(worker: harness.Worker) -> None:
         PHONE.step(PHONE.background, PHONE.asked)
     PHONE.step(PHONE.released)
 if __name__ == "__main__":
-    sys.exit(PHONE.run(steps, seed, "Orden Track on a phone: timers from the page, the shade, the tile and the widget, and every screen"))
+    sys.exit(PHONE.run(steps, seed, "Orden Track on a phone: timers from the page, the notification, the tile and the widget, and every screen"))

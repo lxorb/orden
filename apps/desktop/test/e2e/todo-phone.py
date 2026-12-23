@@ -124,12 +124,23 @@ def a_reminder_outlives_a_restart() -> None:
     adb("shell", "am", "broadcast", "-a", *booted, check=False)
     check(until(20, lambda: due in rings(), 2), "the reminders were not set again after the phone started")
     PHONE.again()
+def reminds_before(minutes: int) -> None:
+    page = PHONE.page
+    page.press("[data-phone-you]")
+    PHONE.stands("settings", "[data-todo-settings]")
+    page.press("[data-todo-reminders] button")
+    PHONE.stands("reminders", "[data-todo-reminders-page]")
+    page.press(f"[data-todo-remind-at='{minutes}']")
+    asked = lambda: harness.request("/v1/settings", SEEDED["token"]).get("settings", {}).get("remindBefore")
+    check(until(30, lambda: asked() == minutes, 1), f"a reminder {minutes} minutes before, picked on the phone, reached the account as {asked()}")
+    PHONE.swipes_back("[data-todo-reminders-page]", "a swipe to the right closing Reminders")
+    check(page.evaluate(there("[data-todo-settings]")), "a swipe back from Reminders took Settings with it")
 def reminders_ring_open_closed_and_late() -> None:
     today()
     page = PHONE.page
     adb("shell", "settings", "put", "global", "auto_time", "0", check=False)
-    harness.request("/v1/settings", SEEDED["token"], {"remindBefore": 0}, "PATCH")
-    page.evaluate("window.ordenApp.modes.set('remindBefore', 0)")
+    reminds_before(0)
+    PHONE.closes("[data-todo-settings]")
     cases = [("open", 5, 5), ("in the background", 6, 6), ("closed", 7, 7), ("told a day late", 8, 9)]
     stamps = [page.evaluate(f"{RING}({when})") for _, _, when in cases]
     days = [page.evaluate(f"{DAY}({ahead})") for _, ahead, _ in cases]
@@ -137,7 +148,8 @@ def reminders_ring_open_closed_and_late() -> None:
         page.evaluate(f"void {TODOS}.add({{ title: 'Ring {what}', deadline: '{day}' }})")
     check(until(30, lambda: set(days) <= set(rings()), 2), f"exact alarms are set for {rings()}, not all of {days}")
     try:
-        for (what, _, _), stamp in zip(cases, stamps):
+        for (what, _, _), day, stamp in zip(cases, days, stamps):
+            check(until(30, lambda day=day: day in rings(), 2), f"the reminder of {day} was not set again after the app was started again")
             if what in ("in the background", "closed"):
                 PHONE.home()
             if what == "closed":
@@ -160,15 +172,7 @@ def every_screen_opens_and_closes() -> None:
     PHONE.stands("board", "[data-todos-column] [data-todo]")
     PHONE.back()
     page.wait_for(f"{SCREEN} === 'list'", "Back from the board going to the list")
-    page.press("[data-phone-you]")
-    PHONE.stands("settings", "[data-todo-settings]")
-    page.press("[data-todo-reminders] button")
-    PHONE.stands("reminders", "[data-todo-reminders-page]")
-    page.press("[data-todo-remind-at='30']")
-    asked = lambda: harness.request("/v1/settings", SEEDED["token"]).get("settings", {}).get("remindBefore")
-    check(until(30, lambda: asked() == 30, 1), f"a reminder time picked on the phone reached the account as {asked()}")
-    PHONE.swipes_back("[data-todo-reminders-page]", "a swipe to the right closing Reminders")
-    check(page.evaluate(there("[data-todo-settings]")), "a swipe back from Reminders took Settings with it")
+    reminds_before(30)
     page.press("[data-phone-leave]")
     PHONE.stands("log out", "[data-sheet-prompt=confirm]")
     PHONE.closes("[data-sheet-prompt=confirm]")
