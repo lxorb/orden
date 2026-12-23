@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { closeOnBack, overlays, Twist } from '../../ui-kit/src/api'
+  import { layer, Twist } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
   import {
     DEEPEST,
@@ -44,14 +44,12 @@
   let forcing = $state(false)
   let corner = $state<HTMLElement>()
   $effect(() =>
-    open
-      ? overlays.show(
-          () => onopen(false),
-          () => [corner],
-        )
-      : undefined,
+    layer(
+      open,
+      () => onopen(false),
+      () => [corner],
+    ),
   )
-  $effect(() => closeOnBack(open, () => onopen(false)))
   function addGroup() {
     const held = settings.groups
     const colour = (held.length % MOST_GROUPS) + 1
