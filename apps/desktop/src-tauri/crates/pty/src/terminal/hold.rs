@@ -1,5 +1,6 @@
 use orden_base::Held as _;
 use std::collections::{BTreeMap, VecDeque};
+use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -19,6 +20,7 @@ pub const MODE: &str = "terminal-hold";
 pub const SPEC: &str = "ORDEN_HOLD";
 #[cfg(windows)]
 const LEFT: &str = "ORDEN_HOLD_LEFT";
+const COPY: &str = "orden-hold-";
 const SAID: &str = "orden-hold ";
 const REFUSED: &str = "orden-hold-refused ";
 const KEPT: usize = 4 << 20;
@@ -70,7 +72,13 @@ pub struct Record {
     pub label: Label,
 }
 #[derive(Clone, Debug)]
+pub struct Apart {
+    pub folder: PathBuf,
+    pub bundled: PathBuf,
+}
+#[derive(Clone, Debug)]
 pub struct Starter {
+    pub apart: Option<Apart>,
     pub program: PathBuf,
     pub args: Vec<String>,
 }
@@ -275,8 +283,7 @@ fn left() -> std::io::Result<()> {
 pub fn serve() -> i32 {
     #[cfg(windows)]
     if std::env::var_os(LEFT).is_none() {
-        let left = left().inspect_err(|error| println!("{REFUSED}{error}"));
-        return i32::from(left.is_err());
+        return i32::from(left().is_err());
     }
     let Some(spec) =
         std::env::var(SPEC).ok().and_then(|one| serde_json::from_str::<Spec>(&one).ok())
@@ -331,6 +338,7 @@ fn hold(spec: Spec, say: impl Fn(String)) -> Result<(), String> {
             return Err(error);
         }
     };
+    let _ = spec.file.parent().map(std::env::set_current_dir);
     say(format!("{SAID}{port}"));
     let reading = Arc::clone(&holder);
     orden_base::lane::aside(move || read(&reading, reader));
@@ -826,11 +834,51 @@ fn kill(holder: u32) {
         }
     }
 }
+impl Apart {
+    fn copied(&self) -> Result<PathBuf, String> {
+        use orden_base::paths::{cannot, fnv1a, made, made_new, write_atomically};
+        let bytes =
+            std::fs::read(&self.bundled).map_err(|error| cannot("read", &self.bundled, &error))?;
+        let program = self.folder.join(format!("{COPY}{:016x}.exe", fnv1a(&bytes)));
+        let whole = || std::fs::read(&program).is_ok_and(|there| there == bytes);
+        if !whole() {
+            made(&self.folder)?;
+            made_new(&program, &bytes)?;
+            if !whole() {
+                write_atomically(&program, &bytes)?;
+            }
+        }
+        let all = std::fs::read_dir(&self.folder).into_iter().flatten().flatten();
+        for old in all.filter(|one| is_copy(&one.file_name())).map(|one| one.path()) {
+            if old != program {
+                let _ = std::fs::remove_file(old);
+            }
+        }
+        Ok(program)
+    }
+}
+fn is_copy(name: &OsStr) -> bool {
+    name.to_str()
+        .and_then(|name| name.strip_prefix(COPY)?.strip_suffix(".exe"))
+        .is_some_and(|hash| hash.len() == 16 && hash.bytes().all(|one| one.is_ascii_hexdigit()))
+}
 pub fn start(how: &Starter, spec: &Spec) -> Result<u16, String> {
     let told = serde_json::to_string(spec).map_err(|error| error.to_string())?;
-    let mut command = orden_base::outside::command(&how.program);
+    if let Some(apart) = &how.apart {
+        match apart.copied().and_then(|program| begun(&program, &[], &told)) {
+            Ok(said) => return said,
+            Err(why) => orden_base::logs::note(
+                "warn",
+                &format!("a terminal starts from the app, whose next update ends it: {why}"),
+            ),
+        }
+    }
+    begun(&how.program, &how.args, &told)?
+}
+fn begun(program: &Path, args: &[String], told: &str) -> Result<Result<u16, String>, String> {
+    let mut command = orden_base::outside::command(program);
     command
-        .args(&how.args)
+        .args(args)
         .env(SPEC, told)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -851,11 +899,11 @@ pub fn start(how: &Starter, spec: &Spec) -> Result<u16, String> {
                 return;
             }
         }
-        let _ = tell.send(Err("the session did not start".to_owned()));
     });
-    heard
-        .recv_timeout(STARTED_WITHIN)
-        .map_err(|_| "the session did not start in time".to_owned())?
+    heard.recv_timeout(STARTED_WITHIN).map_err(|why| {
+        let late = if why == mpsc::RecvTimeoutError::Timeout { " in time" } else { "" };
+        format!("the session did not start{late}")
+    })
 }
 #[cfg(windows)]
 fn spawned(command: &mut Command) -> std::io::Result<std::process::Child> {
@@ -954,6 +1002,7 @@ pub mod tests {
     }
     pub fn starter() -> Starter {
         Starter {
+            apart: None,
             program: std::env::current_exe().expect("the test binary"),
             args: [
                 "--exact",
@@ -966,6 +1015,80 @@ pub mod tests {
             .map(str::to_owned)
             .to_vec(),
         }
+    }
+    #[test]
+    fn the_copy_a_holder_runs_from_is_the_bundled_program_and_old_ones_go_unless_they_run() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let apart =
+            Apart { folder: dir.path().join("holder"), bundled: dir.path().join("orden-hold.exe") };
+        let there = || {
+            let all = std::fs::read_dir(&apart.folder).expect("the folder").flatten();
+            all.filter(|one| is_copy(&one.file_name())).count()
+        };
+        assert!(apart.copied().is_err(), "nothing is bundled");
+        let shell = std::env::var_os("ComSpec").unwrap_or_else(|| "/bin/sh".into());
+        let program = std::fs::read(shell).expect("a program");
+        orden_base::paths::put(&apart.bundled, &program).expect("a bundle");
+        let first = apart.copied().expect("a copy");
+        orden_base::paths::put(&first, "cut short").expect("a broken copy");
+        let strange = ["mine.exe", "orden-hold-mine.exe", "orden-hold-0123456789abcdef.txt"];
+        for one in strange {
+            orden_base::paths::put(apart.folder.join(one), "kept").expect("another file");
+        }
+        assert_eq!(apart.copied(), Ok(first.clone()));
+        assert_eq!((std::fs::read(&first).ok().as_ref(), there()), (Some(&program), 1));
+        let mut running = cfg!(windows).then(|| {
+            let mut copy = Command::new(&first);
+            copy.stdin(Stdio::piped()).stdout(Stdio::null()).spawn().expect("a running copy")
+        });
+        assert_eq!(apart.copied(), Ok(first.clone()));
+        orden_base::paths::put(&apart.bundled, "the next version").expect("an update");
+        let second = apart.copied().expect("a copy while the old one runs");
+        assert_eq!((second != first, there()), (true, if running.is_some() { 2 } else { 1 }));
+        if let Some(running) = &mut running {
+            assert!(running.try_wait().expect("its state").is_none());
+            drop(running.stdin.take());
+            running.wait().expect("its end");
+        }
+        assert_eq!((apart.copied(), there()), (Ok(second), 1));
+        assert!(strange.iter().all(|one| apart.folder.join(one).exists()), "a stranger went");
+    }
+    #[test]
+    fn a_holder_that_refuses_is_told_from_a_program_that_ends_without_a_word() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let spec = Spec {
+            program: dir.path().join("no-shell"),
+            args: Vec::new(),
+            folder: None,
+            env: Vec::new(),
+            cols: 80,
+            rows: 24,
+            file: dir.path().join("held").join("t1.json"),
+            token: "t".to_owned(),
+            farewell: Vec::new(),
+            label: Label::default(),
+        };
+        let told = serde_json::to_string(&spec).expect("a spec");
+        let how = starter();
+        let refused = begun(&how.program, &how.args, &told);
+        assert!(refused.as_ref().is_ok_and(Result::is_err), "{refused:?}");
+        let silent = begun(Path::new("hostname"), &[], &told);
+        assert!(silent.is_err(), "{silent:?}");
+    }
+    #[test]
+    fn two_apps_that_make_the_copy_at_once_both_have_it() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let apart =
+            Apart { folder: dir.path().join("holder"), bundled: dir.path().join("orden-hold.exe") };
+        orden_base::paths::put(&apart.bundled, vec![7; 4 << 20]).expect("a bundle");
+        let made: Vec<_> = (0..8)
+            .map(|_| {
+                let apart = apart.clone();
+                orden_base::lane::beside(move || apart.copied())
+            })
+            .collect();
+        let made: Vec<_> = made.into_iter().map(orden_base::lane::Beside::join).collect();
+        assert!(made.iter().all(|one| one.is_ok() && *one == made[0]), "{made:?}");
     }
     #[test]
     fn a_holder_no_port_here_leads_to_is_not_ended_by_its_number() {

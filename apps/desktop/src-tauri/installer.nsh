@@ -5,6 +5,7 @@
 
 Var OrdenOldDir
 Var OrdenOldAsked
+Var OrdenHolders
 
 !define MUI_CUSTOMFUNCTION_GUIINIT OrdenFindOldInstall
 
@@ -36,7 +37,7 @@ FunctionEnd
   StrCpy $R8 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
   IfFileExists $R8 +2
     StrCpy $R8 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
-  StrCpy $R8 '"$R8" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\orden-close.ps1" -Dirs "$INSTDIR|$OrdenOldDir"'
+  StrCpy $R8 '"$R8" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\orden-close.ps1" -Dirs "$INSTDIR|$OrdenOldDir|$OrdenHolders"'
   nsExec::ExecToStack $R8
   Pop $R6
   Pop $R5
@@ -144,7 +145,15 @@ FunctionEnd
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
+  StrCmp $UpdateMode "1" orden_pre_holders_kept
+    StrCpy $OrdenHolders "$LOCALAPPDATA\${BUNDLEID}\holder"
+  orden_pre_holders_kept:
   !insertmacro ORDEN_CLOSE_RUNNING
+  StrCmp $OrdenHolders "" +4
+    Delete "$OrdenHolders\orden-hold-*.exe"
+    Delete "$OrdenHolders\.orden-hold-*.tmp"
+    RMDir $OrdenHolders
+  ClearErrors
 !macroend
 
 !macro ORDEN_FORGET_EXTENSION EXT

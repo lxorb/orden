@@ -131,6 +131,7 @@ zbus = { version = "5", default-features = false, features = ["async-io", "block
 [package]
 name = "orden"
 version = "0.16.0"
+default-run = "orden"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
@@ -139,12 +140,17 @@ rust-version.workspace = true
 name = "orden_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[[bin]]
+name = "orden-hold"
+required-features = ["holder"]
+
 [lints]
 workspace = true
 
 [features]
 default = ["cef"]
 cef = []
+holder = []
 reminders-probe = ["orden-phone-reminders/probe"]
 
 [build-dependencies]

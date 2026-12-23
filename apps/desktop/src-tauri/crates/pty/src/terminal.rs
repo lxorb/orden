@@ -127,9 +127,13 @@ pub fn end_all(app: &AppHandle) {
 fn place(webview: &Webview) -> Result<Place, String> {
     let data = orden_base::paths::data_dir(webview.app_handle())?;
     let program = std::env::current_exe().map_err(|error| error.to_string())?;
+    let apart = cfg!(windows).then(|| hold::Apart {
+        folder: data.join("holder"),
+        bundled: program.with_file_name("orden-hold.exe"),
+    });
     Ok(Place {
         folder: data.join("terminal-held"),
-        starter: hold::Starter { program, args: vec![hold::MODE.to_owned()] },
+        starter: hold::Starter { apart, program, args: vec![hold::MODE.to_owned()] },
     })
 }
 fn owner(webview: &Webview) -> Result<String, String> {
