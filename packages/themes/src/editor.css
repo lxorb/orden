@@ -1023,6 +1023,8 @@
   border-top: 1px solid var(--line);
 }
 .cm-tooltip.cm-tooltip-autocomplete {
+  display: flex;
+  flex-direction: column;
   padding: var(--space-1);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
