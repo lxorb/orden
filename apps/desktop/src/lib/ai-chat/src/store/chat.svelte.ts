@@ -105,7 +105,7 @@ import { engineOf } from './setup'
 import { snapshot } from './snapshot'
 import { tokens } from './numbers'
 import { switchCost } from '../switch-cost'
-import { editMessage, lastMessage, openRewind } from '../review/index'
+import { editMessage, lastMessage, openRewind, switchBranch } from '../review/index'
 
 const AFTER_RESET = 30_000
 const KEEP_QUIET = 1_000
@@ -760,6 +760,8 @@ class Chat implements Panel {
     const thread = this.open
     if (thread && !this.answers(thread)) openRewind(thread, this, turn)
   }
+  readonly switchBranch = (thread: Thread, turn: string, step: number): boolean =>
+    !this.answers(thread) && switchBranch(thread, turn, step)
   send(text: string, thread = this.ensure()): void {
     this.say(thread, text, [], this.around?.() ?? { front: null, selection: '' })
   }

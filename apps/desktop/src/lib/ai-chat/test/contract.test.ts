@@ -88,6 +88,7 @@ vi.mock('../src/review/index', () => ({
   editMessage: () => Promise.resolve(),
   lastMessage: () => null,
   openRewind: (...args: unknown[]) => void rewinds.push(args),
+  switchBranch: () => true,
 }))
 vi.mock('../src/commands/found', () => ({
   rootOfSpace: () => '/n',
@@ -234,14 +235,16 @@ describe('a chat that runs', () => {
     chat.adopt(thread, true)
     return { chat, thread }
   }
-  test('refuses a rewind while it answers', async () => {
+  test('refuses a rewind and another branch while it answers', async () => {
     const { chat, thread } = await opened()
     rewinds.length = 0
     chat.running = [thread.id]
     expect(chat.answers(thread)).toBe(true)
     chat.rewind('u1')
+    expect(chat.switchBranch(thread, 'u1', 1)).toBe(false)
     expect(rewinds).toEqual([])
     chat.running = []
+    expect(chat.switchBranch(thread, 'u1', 1)).toBe(true)
     chat.rewind('u1')
     expect(rewinds).toHaveLength(1)
   })

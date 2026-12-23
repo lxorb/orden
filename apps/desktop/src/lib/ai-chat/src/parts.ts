@@ -1,3 +1,5 @@
+import { chat } from './store/chat.svelte'
+
 export { alwaysOffered, crateAnswers, replyTo } from './chat/approvals'
 export { ordered } from './chat/effort'
 export { outsideTool } from './chat/outside'
@@ -8,10 +10,11 @@ export { forkAt } from './review/branches'
 export { checkpoints } from './review/changes'
 export { spaceNamed, verbOf } from './review/files'
 export { following, toggleFollow } from './review/index'
-export { review, switchBranch } from './review/review.svelte'
+export { review } from './review/review.svelte'
 export { noteInFront, SELECTION_CHIP, selectionHere } from './store/around'
 export { chatPaths, followPath, pathMenu } from './store/path-open'
-export { chat } from './store/chat.svelte'
+export { chat }
+export const { switchBranch } = chat
 export { sourcesFor } from './store/citations'
 export { dictation } from './store/dictate.svelte'
 export { mentionAt, mentionOf, ranked, sameMention } from './store/mentions'

@@ -2,7 +2,7 @@ import type { Thread, Turn } from '../../../ai-providers/src/api'
 import { checkpoints } from './changes'
 import { review, type ReviewPanel } from './review.svelte'
 
-export type { ReviewPanel } from './review.svelte'
+export { type ReviewPanel, switchBranch } from './review.svelte'
 export function openRewind(thread: Thread, panel: ReviewPanel, turn?: string): void {
   if (thread.turns.length) review.openRewind(thread, panel, turn ?? null)
 }
