@@ -19,6 +19,11 @@ export const surfacesToWords = () => write('words')
 export const writeOwed = () => write('words', 'work', 'last')
 export const settleUp = () => write('words', 'work', 'last', 'end')
 export const GIVE_UP = 3000
+let leaving = false
+export function leave(gone: boolean): void {
+  leaving = gone
+}
+export const isLeaving = () => leaving
 const underway = new Set<Promise<unknown>>()
 export function writing(work: Promise<unknown>): void {
   const done = work.then(

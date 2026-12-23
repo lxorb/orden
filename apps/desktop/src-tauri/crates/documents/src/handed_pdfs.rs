@@ -100,15 +100,6 @@ pub fn pdfs_in<A: AsRef<OsStr>>(args: &[A], cwd: &Path) -> Vec<PathBuf> {
     }
     found
 }
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn pdfs_among(urls: &[Url]) -> Vec<PathBuf> {
-    urls.iter()
-        .filter(|url| url.scheme() == "file")
-        .filter_map(|url| url.to_file_path().ok())
-        .map(|path| folded(&path))
-        .filter(|path| handed_kind(path) && path.is_file())
-        .collect()
-}
 fn handed_kind(path: &Path) -> bool {
     is_pdf(path)
         || is_markdown(path)
@@ -161,7 +152,7 @@ fn same_bytes(one: &Path, other: &Path) -> Result<bool, String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{keep_handed, pdfs_among, pdfs_in, read_handed_list, same_in, Handed, MOST_KEPT};
+    use super::{keep_handed, pdfs_in, read_handed_list, same_in, Handed, MOST_KEPT};
     use std::fs;
     use std::path::Path;
     use tauri::Url;
@@ -223,29 +214,7 @@ mod tests {
         let paper = dir.path().join("with space.pdf");
         file(&paper, b"%PDF");
         let address = Url::from_file_path(&paper).expect("an address").to_string();
-        assert_eq!(pdfs_in(&line(&[&address]), dir.path()), vec![paper.clone()]);
-        assert_eq!(
-            pdfs_among(&[
-                Url::parse(&address).expect("an address"),
-                Url::parse("https://example.com/b.pdf").expect("an address"),
-            ]),
-            vec![paper]
-        );
-    }
-    #[test]
-    fn a_mac_hands_over_text_and_markdown_files_too_but_no_picture() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let list = dir.path().join("list.txt");
-        let idea = dir.path().join("Idea.markdown");
-        let picture = dir.path().join("cat.png");
-        for one in [&list, &idea, &picture] {
-            file(one, b"words");
-        }
-        let addresses: Vec<Url> = [&list, &idea, &picture]
-            .iter()
-            .map(|one| Url::from_file_path(one).expect("an address"))
-            .collect();
-        assert_eq!(pdfs_among(&addresses), vec![list, idea]);
+        assert_eq!(pdfs_in(&line(&[&address]), dir.path()), vec![paper]);
     }
     #[test]
     fn nothing_but_a_pdf_that_is_there() {

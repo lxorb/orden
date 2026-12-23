@@ -12,27 +12,28 @@ import tempfile
 import threading
 import time
 from fresh_app import fresh, places
-from native_app import App, _close_on_linux, _close_on_windows, config_of, endpoint, quit_as_a_person
+from native_app import App, _close_on_linux, _close_on_windows, config_of, endpoint, quit_as_a_person, waited
 
 ROUNDS = 10
 SPACE = "Kept through ends"
 LOCKS = ("app.lock", "app-ready.lock", "app-starting.lock")
-ENDS = ("tree", "main", "unwaited", "quit", "leaving") if sys.platform == "win32" else ("main", "group", "unwaited", "quit", "leaving")
+ENDS = ("tree", "main", "unwaited", "quit") if sys.platform == "win32" else ("main", "group", "unwaited", "quit")
 GONE = 90
-BESIDE = 2 if sys.platform == "darwin" else 0
+STAYS = 20
+QUITS = ("just asked to quit", "ending") * 4
 class Drive:
     def __init__(self, exe: pathlib.Path, identifier: str, out: pathlib.Path) -> None:
         self.exe, self.out, self.count, self.quits, self.ends = exe, out, 0, [], {}
         self.config, self.data, self.logs = config_of(identifier), places(identifier)["local data"], {}
         self.spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-start-after-kill-"))
         self.env = {**os.environ, "ORDEN_SPACES_DIR": str(self.spaces)}
-    def started(self, fresh_secret: bool = True) -> tuple[subprocess.Popen[bytes], str]:
+    def started(self, *args: str, fresh_secret: bool = True) -> tuple[subprocess.Popen[bytes], str]:
         secret = secrets.token_hex(32)
         if fresh_secret:
             (self.config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
         self.count += 1
         log = open(self.out / f"app-{self.count}.log", "wb")
-        process = subprocess.Popen([str(self.exe)], env=self.env, cwd=str(self.exe.parent), stdout=log, stderr=subprocess.STDOUT, start_new_session=sys.platform != "win32")
+        process = subprocess.Popen([str(self.exe), *args], env=self.env, cwd=str(self.exe.parent), stdout=log, stderr=subprocess.STDOUT, start_new_session=sys.platform != "win32")
         self.logs[process.pid] = self.out / f"app-{self.count}.log"
         return process, secret
     def gone(self, process: subprocess.Popen[bytes]) -> str:
@@ -71,6 +72,32 @@ class Drive:
         return [" ".join(one.split()[:3]) for one in listed if str(self.exe) in one and one.split()[0] != str(pid)]
     def stale(self) -> str:
         return f"held once the start had ended: {self.held() or 'nothing'}"
+    def handed(self, when: str) -> str:
+        first, secret = self.started()
+        app, why = self.up(first, secret)
+        if app is None:
+            return f"no Orden came up to be quit: {why}"
+        title = f"Handed {self.count}"
+        page = self.spaces / f"{title}.html"
+        page.write_text(f"<!doctype html><title>{title}</title><p>{title}", encoding="utf-8")
+        if failed := asked_to_quit(first.pid):
+            return failed
+        if when == "ending" and not waited(lambda: "app-ready.lock" not in self.held(), GONE, 0.01):
+            return f"the Orden asked to quit was not ending after {GONE} s"
+        _, secret = self.started(str(page))
+        try:
+            first.wait(STAYS)
+            later = endpoint(self.config, 0, secret, 20, 60, key=False)
+        except subprocess.TimeoutExpired:
+            later = app
+        except SystemExit as error:
+            return f"no Orden came up with the file: {error}"
+        print(f"the Orden asked to quit {'stayed, with a new window' if later is app else 'ended'}", flush=True)
+        shown = later.until(f"return orden.workspace?.tabs.some((tab) => tab.kind === 'web' && orden.pages.of(tab.id).title === {json.dumps(title)}) || null", 60)
+        failed = asked_to_quit(later.pid)
+        if not waited(lambda: not self.held(), GONE):
+            return f"the Orden that came up did not end: {failed or self.held()}"
+        return "" if shown is True else f"the Orden that came up does not show the file: {shown}"
 def locked(path: pathlib.Path) -> bool:
     with open(path, "r+b") as one:
         if sys.platform == "win32":
@@ -93,15 +120,17 @@ def locked(path: pathlib.Path) -> bool:
             return True
         fcntl.flock(one, fcntl.LOCK_UN)
         return False
+def asked_to_quit(pid: int) -> str:
+    if sys.platform == "darwin":
+        from AppKit import NSRunningApplication
+        running = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+        asked = running is not None and running.terminate()
+    else:
+        asked = (_close_on_windows if sys.platform == "win32" else _close_on_linux)(pid) > 0
+    return "" if asked else "the Orden could not be asked to quit"
 def end(process: subprocess.Popen[bytes], how: str) -> str:
-    if how in ("quit", "leaving"):
-        if sys.platform == "darwin":
-            from AppKit import NSRunningApplication
-            running = NSRunningApplication.runningApplicationWithProcessIdentifier_(process.pid)
-            asked = running is not None and running.terminate()
-        else:
-            asked = (_close_on_windows if sys.platform == "win32" else _close_on_linux)(process.pid) > 0
-        return "" if asked else "the Orden could not be asked to quit"
+    if how == "quit":
+        return asked_to_quit(process.pid)
     if how == "unwaited":
         if sys.platform == "win32":
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True, check=False)
@@ -124,7 +153,7 @@ def main() -> int:
     parser.add_argument("--identifier", required=True)
     parser.add_argument("--out", required=True, type=pathlib.Path)
     parser.add_argument("--rounds", type=int, default=ROUNDS)
-    parser.add_argument("--phases", default=",".join(one for one in ENDS if one not in ("quit", "leaving")))
+    parser.add_argument("--phases", default=",".join(one for one in ENDS if one != "quit"))
     args = parser.parse_args()
     phases = [one for one in args.phases.split(",") if one]
     if unknown := [one for one in phases if one not in ENDS]:
@@ -163,12 +192,6 @@ def main() -> int:
                 held, others = drive.held(), drive.others(old.pid)
                 process, secret = drive.started()
                 app, why = drive.up(process, secret)
-                if how in ("leaving", "unwaited"):
-                    try:
-                        old.wait(60)
-                    except subprocess.TimeoutExpired:
-                        ending = "the Orden asked to quit did not end in 60 s, so it was killed"
-                        end(old, "tree" if sys.platform == "win32" else "group")
                 watch.join(60)
                 drive.ends.setdefault(how, []).extend(ended)
                 if ending:
@@ -195,12 +218,19 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             wrong.append(f"a start beside a running Orden did not end in 60 s: {drive.said()}")
         print(f"a start beside a running Orden ended with {second.poll()}: {drive.said() or 'it said nothing'}", flush=True)
-        if second.poll() != BESIDE:
-            wrong.append(f"a start beside a running Orden ended with {second.poll()}, not {BESIDE}")
+        if second.poll() != 0:
+            wrong.append(f"a start beside a running Orden ended with {second.poll()}, not 0")
         if process.poll() is not None or app is None or app.eval("return !!orden.workspace") is not True:
             wrong.append(f"the running Orden did not keep running beside the second start: {process.poll()}")
         if second.poll() is None:
             end(second, "tree" if sys.platform == "win32" else "group")
+        if failed := quit_as_a_person(process):
+            raise SystemExit(f"::error::the running Orden did not quit: {failed}")
+        for when in QUITS:
+            why = drive.handed(when)
+            print(f"a file opened beside an Orden {when}: {why or 'it is shown'}", flush=True)
+            if why:
+                wrong.append(f"a file opened beside an Orden {when}: {why}")
     finally:
         if process.poll() is None:
             end(process, "tree" if sys.platform == "win32" else "group")

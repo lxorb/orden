@@ -4,7 +4,7 @@ import { plainWords } from '@orden/markdown/escapes'
 interface World {
   asked: string[]
   waiting: unknown
-  heard: ((event: { payload: unknown }) => void) | null
+  heard: (() => void) | null
   done: string[]
   active: string | null
   same: string | null
@@ -78,7 +78,7 @@ vi.mock('../../sharing/src/api', () => ({
 }))
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
-    listen: (event: string, handler: (event: { payload: unknown }) => void) => {
+    listen: (event: string, handler: () => void) => {
       world.asked.push(`listen ${event}`)
       world.heard = handler
       return Promise.resolve(() => undefined)
@@ -119,7 +119,8 @@ test('one the open space already holds opens as that copy', async () => {
 })
 test('one in another space opens where it is, in that space, while the app runs', async () => {
   await hearPdfs()
-  world.heard?.({ payload: ['C:\\Orden\\Home\\Papers\\b.pdf'] })
+  world.waiting = ['C:\\Orden\\Home\\Papers\\b.pdf']
+  world.heard?.()
   await vi.waitFor(() => expect(world.done).toHaveLength(2))
   expect(world.done).toEqual(['space home', 'open C:\\Orden\\Home\\Papers\\b.pdf'])
 })

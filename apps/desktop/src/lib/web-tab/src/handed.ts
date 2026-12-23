@@ -1,3 +1,4 @@
+import { isLeaving } from '../../parting/src/api'
 import { log, invoke, isRecord } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { isExtensionPage, isWebAddress } from '@orden/scan/web-address'
@@ -5,11 +6,12 @@ import { ownOf } from './web-data.svelte'
 
 export async function hearPages(): Promise<() => void> {
   const { getCurrentWindow } = await import('@tauri-apps/api/window')
-  const stop = await getCurrentWindow().listen<unknown>('orden://open-pages', (event) => {
-    showPages(event.payload)
-  })
-  showPages(await invoke<unknown>('take_startup_pages').catch(() => []))
+  const stop = await getCurrentWindow().listen('orden://open-pages', () => void takePages())
+  await takePages()
   return stop
+}
+async function takePages() {
+  if (!isLeaving()) showPages(await invoke<unknown>('take_startup_pages').catch(() => []))
 }
 const openable = (url: unknown): url is string => typeof url === 'string' && (isWebAddress(url) || isExtensionPage(url))
 function kept(said: unknown): { url: string; apart: string | null; inPrivate: boolean } | null {

@@ -11,6 +11,7 @@ const world = vi.hoisted(() => ({
   here: 'main',
   listeners: [] as Heard[],
   ran: [] as string[],
+  links: [] as string[],
   claims: true,
   hangs: false,
   deadlines: [] as (AbortSignal | undefined)[],
@@ -47,6 +48,7 @@ vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args?: { id: number; result: unknown }) => {
     if (command === 'automation_result' && args) world.results.push(args)
     world.steps.push(command)
+    if (command === 'take_startup_uris') return Promise.resolve(world.links.splice(0))
     return Promise.resolve(command === 'automation_claim' ? world.claims : [])
   },
   openExternal: () => Promise.resolve(),
@@ -134,9 +136,9 @@ describe('with two windows open', () => {
     ])
   })
   test('a link runs once, in the window it was sent to', async () => {
-    sendTo('main', 'orden://open-url', ['orden://new?title=x'])
-    await Promise.resolve()
-    expect(world.ran).toEqual(['new'])
+    world.links = ['orden://new?title=x']
+    sendTo('main', 'orden://open-url', null)
+    await vi.waitFor(() => expect(world.ran).toEqual(['new']))
   })
 })
 const here = join(import.meta.dirname, '..')

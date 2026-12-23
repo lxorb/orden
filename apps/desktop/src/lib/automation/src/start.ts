@@ -1,4 +1,5 @@
 import { portOf, startHearings } from '@orden/contracts'
+import { isLeaving } from '../../parting/src/api'
 import { busy } from '../../ui-kit/src/api'
 import { log, invoke, isDesktop, isNative, openExternal, isRecord } from '../../platform/src/api'
 import { hearHere } from '../../windows/src/api'
@@ -20,16 +21,17 @@ export async function startAutomation(): Promise<() => void> {
     return () => undefined
   }
   const stopping: (() => void)[] = []
+  const followAll = async (uris: string[]) => {
+    for (const uri of uris) await follow(uri)
+  }
   const takeStartup = async () => {
-    for (const uri of await invoke<string[]>('take_startup_uris').catch(() => [])) await follow(uri)
+    if (!isLeaving()) await followAll(await invoke<string[]>('take_startup_uris').catch(() => []))
   }
   if (isDesktop) stopping.push(...(await startHearings()))
   await takeStartup()
   stopping.push(
     await hearHere<string[]>('orden://open-url', (event) => {
-      void (async () => {
-        for (const uri of event.payload) await follow(uri)
-      })()
+      void (isDesktop ? takeStartup() : followAll(event.payload))
     }),
   )
   if (isDesktop) {

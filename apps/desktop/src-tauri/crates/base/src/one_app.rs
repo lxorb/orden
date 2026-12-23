@@ -16,7 +16,7 @@ pub enum Claim {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Turn {
-    Start(Duration),
+    Start,
     Relaunch,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,38 +73,39 @@ impl DataFolder {
         }
     }
 }
-pub fn claim(data: Option<&Path>, turn: Turn, ask: impl FnOnce() -> Answer) -> Claim {
+pub fn claim(
+    data: Option<&Path>,
+    turn: Turn,
+    within: Duration,
+    ask: impl FnMut() -> Answer,
+) -> Claim {
     let Some(data) = data else {
         return Claim::Ours(DataFolder::Unheld(Unheld::NoFolder));
     };
-    claimed(data, turn, ask)
+    claimed(data, turn, within, ask)
         .unwrap_or_else(|error| Claim::Ours(DataFolder::Unheld(Unheld::Broken(error))))
 }
-fn claimed(data: &Path, turn: Turn, ask: impl FnOnce() -> Answer) -> io::Result<Claim> {
+fn claimed(
+    data: &Path,
+    turn: Turn,
+    within: Duration,
+    mut ask: impl FnMut() -> Answer,
+) -> io::Result<Claim> {
     std::fs::create_dir_all(data)?;
     let starting = opened(&data.join(STARTING))?;
     locked(&starting)?;
     let mut held = opened(&data.join(FILE))?;
     if !tried(&held)? {
-        let within = match turn {
-            Turn::Relaunch => None,
-            Turn::Start(within) => {
-                let ready = opened(&data.join(READY))?;
-                if tried(&ready)? {
-                    ready.unlock()?;
-                } else {
-                    match ask() {
-                        Answer::Taken => return Ok(Claim::HandedOver),
-                        Answer::Unasked => return Ok(Claim::Guest),
-                        Answer::Unheard => {}
-                    }
-                }
-                Some(within)
-            }
-        };
+        let asks = turn == Turn::Start && !free(&opened(&data.join(READY))?)?;
+        match if asks { ask() } else { Answer::Unheard } {
+            Answer::Taken => return Ok(Claim::HandedOver),
+            Answer::Unasked => return Ok(Claim::Guest),
+            Answer::Unheard => {}
+        }
         eprintln!("orden: waiting for the Orden before this one on {} to end", data.display());
         let Some(ended) = awaited(held, within)? else {
-            return Ok(Claim::Guest);
+            let taken = !asks && ask() == Answer::Taken;
+            return Ok(if taken { Claim::HandedOver } else { Claim::Guest });
         };
         held = ended;
     }
@@ -115,15 +116,19 @@ fn claimed(data: &Path, turn: Turn, ask: impl FnOnce() -> Answer) -> io::Result<
         starting: Mutex::new(Some(starting)),
     })))
 }
-fn awaited(file: File, within: Option<Duration>) -> io::Result<Option<File>> {
-    let Some(within) = within else {
-        return locked(&file).map(|()| Some(file));
-    };
+fn awaited(file: File, within: Duration) -> io::Result<Option<File>> {
     let (tell, heard) = mpsc::channel();
     std::thread::spawn(move || {
         let _ = tell.send(locked(&file).map(|()| file));
     });
     heard.recv_timeout(within).map_or(Ok(None), |got| got.map(Some))
+}
+fn free(file: &File) -> io::Result<bool> {
+    let free = tried(file)?;
+    if free {
+        file.unlock()?;
+    }
+    Ok(free)
 }
 fn tried(file: &File) -> io::Result<bool> {
     match file.try_lock() {

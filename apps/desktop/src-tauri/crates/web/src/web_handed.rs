@@ -10,10 +10,6 @@ pub fn pages_in(args: &[String]) -> Vec<String> {
     }
     given.iter().filter_map(|one| page(one)).collect()
 }
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn pages_among(urls: &[Url]) -> Vec<String> {
-    urls.iter().filter_map(|url| page(url.as_str())).collect()
-}
 fn page(said: &str) -> Option<String> {
     if said.len() > LONGEST {
         return None;
@@ -23,9 +19,8 @@ fn page(said: &str) -> Option<String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{pages_among, pages_in};
+    use super::pages_in;
     use orden_base::handed::{for_a_link, LINK_FLAG};
-    use tauri::Url;
 
     fn line(args: &[&str]) -> Vec<String> {
         std::iter::once("orden.exe").chain(args.iter().copied()).map(str::to_owned).collect()
@@ -100,15 +95,5 @@ mod tests {
     fn an_address_longer_than_a_command_line_is_refused() {
         let long = format!("https://example.com/{}", "a".repeat(40 * 1024));
         assert!(pages_in(&line(&[&long])).is_empty());
-    }
-    #[test]
-    fn a_mac_hands_over_its_pages_and_keeps_its_files() {
-        let urls = [
-            Url::parse("file:///Users/me/Notes/Idea.md").expect("an address"),
-            Url::parse("https://example.com/").expect("an address"),
-            Url::parse("orden://search").expect("an address"),
-            Url::parse("http://example.org/x").expect("an address"),
-        ];
-        assert_eq!(pages_among(&urls), vec!["https://example.com/", "http://example.org/x"]);
     }
 }
