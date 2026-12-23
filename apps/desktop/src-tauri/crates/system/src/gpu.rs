@@ -4,17 +4,7 @@ use std::sync::OnceLock;
 use orden_base::kept::Word;
 
 pub const SCRIPT: &str = include_str!("gpu.js");
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Seen {
-    pub hardware: bool,
-    pub renderer: String,
-}
-impl Seen {
-    fn said(&self) -> String {
-        format!("{} ({})", if self.hardware { "hardware" } else { "software" }, self.renderer)
-    }
-}
-static SEEN: OnceLock<Seen> = OnceLock::new();
+static SEEN: OnceLock<String> = OnceLock::new();
 static CHOICE: Word = Word::new("gpu.txt");
 pub const OFF: [&str; 2] = ["--disable-gpu", "--disable-gpu-compositing"];
 static ACCELERATED: OnceLock<bool> = OnceLock::new();
@@ -23,9 +13,6 @@ pub fn accelerated(config: &Path) -> bool {
 }
 fn chosen(config: &Path) -> bool {
     !CHOICE.is(config, "off")
-}
-pub fn seen() -> Option<&'static Seen> {
-    SEEN.get()
 }
 #[tauri::command(async)]
 pub fn gpu_chosen(app: tauri::AppHandle<orden_base::Engine>) -> Result<bool, String> {
@@ -37,7 +24,7 @@ pub fn gpu_choose(app: tauri::AppHandle<orden_base::Engine>, on: bool) -> Result
 }
 #[tauri::command(async)]
 pub fn gpu_line() -> Option<String> {
-    seen().map(Seen::said)
+    SEEN.get().cloned()
 }
 fn software(renderer: &str) -> bool {
     let renderer = renderer.to_lowercase();
@@ -45,30 +32,31 @@ fn software(renderer: &str) -> bool {
         .iter()
         .any(|one| renderer.contains(one))
 }
+fn said(renderer: Option<&str>) -> String {
+    match renderer.filter(|one| !one.trim().is_empty()) {
+        Some(one) if software(one) => format!("software ({one})"),
+        Some(one) => format!("hardware ({one})"),
+        None => "software (no WebGL)".to_owned(),
+    }
+}
 #[tauri::command(async)]
 pub fn gpu_seen(app: tauri::AppHandle<orden_base::Engine>, renderer: Option<String>) {
-    if SEEN.get().is_some() {
-        return;
-    }
-    let seen = match renderer {
-        Some(renderer) if !renderer.trim().is_empty() => {
-            Seen { hardware: !software(&renderer), renderer }
-        }
-        _ => Seen { hardware: false, renderer: "no WebGL".to_owned() },
-    };
-    let line = format!("gpu: {}", seen.said());
+    let seen = said(renderer.as_deref());
+    let line = format!("gpu: {seen}");
     if SEEN.set(seen).is_ok() {
         orden_base::logs::say(&app, "info", &line);
     }
 }
 #[cfg(test)]
 mod tests {
-    use super::{chosen, software, Seen, CHOICE, SCRIPT};
+    use super::{chosen, said, software, CHOICE, SCRIPT};
 
     #[test]
     fn what_draws_is_said_as_the_log_says_it() {
-        let seen = Seen { hardware: false, renderer: "no WebGL".to_owned() };
-        assert_eq!(seen.said(), "software (no WebGL)");
+        assert_eq!(said(None), "software (no WebGL)");
+        assert_eq!(said(Some(" ")), "software (no WebGL)");
+        assert_eq!(said(Some("llvmpipe")), "software (llvmpipe)");
+        assert_eq!(said(Some("Radeon")), "hardware (Radeon)");
     }
     #[test]
     fn only_off_in_the_file_turns_hardware_acceleration_off() {
