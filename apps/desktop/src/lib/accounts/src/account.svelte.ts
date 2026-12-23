@@ -114,7 +114,13 @@ class Holder {
     this.guest = guest
     this.hold()
   }
-  here = $state<Presence>('active')
+  private presence = $state.raw<() => Presence>(() => 'active')
+  get here(): Presence {
+    return this.presence()
+  }
+  hereFrom(presence: () => Presence) {
+    this.presence = presence
+  }
   spaces = $state.raw<RemoteSpace[]>([])
   listed = $state(false)
   private readonly listings = new InOrder()
