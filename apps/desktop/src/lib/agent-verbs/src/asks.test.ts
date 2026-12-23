@@ -59,4 +59,10 @@ describe('a question names the thread that raised it', () => {
     }
     expect(sent.map((one) => String(one.args.key).split(':')[0])).toEqual(['write_note', 'write_note'])
   })
+  test('a command is named with its question, so an Always for one is none for another', async () => {
+    for (const id of ['theme:dark', 'archive']) {
+      await asked({ verb: 'run_command', args: { id }, caller: { agent: GRANT, thread: 'thread-a' } }, null, id)
+    }
+    expect(sent.map((one) => one.args.verb)).toEqual(['run_command@theme:dark', 'run_command@archive'])
+  })
 })

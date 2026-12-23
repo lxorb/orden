@@ -1,6 +1,7 @@
 export { agentArguments } from './tools'
 export {
   ACTIVE_FOR,
+  actOf,
   AGENT_EVENT,
   AGENT_WINDOW_VERBS,
   type AgentEvent,

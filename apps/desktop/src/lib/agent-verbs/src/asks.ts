@@ -2,7 +2,7 @@ import { type AgentAnswer, agentRefusal as refusal } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { fullPermissions, threadSpaceOf } from '../../automation/src/api'
 import { invoke } from '../../platform/src/api'
-import type { Category } from '../../agent-protocol/src/api'
+import { actOf, type Category } from '../../agent-protocol/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Call, maybe } from './call'
 import { Refused } from './problem'
@@ -11,7 +11,7 @@ export function readersOwn(call: Call, why: string): void {
   if (!fullPermissions(call.caller.agent)) throw new Refused('by_hand', why)
 }
 function keyOf(call: Call): string {
-  return `${call.verb}:${account.user?.id ?? ''}:${JSON.stringify(ordered(call.args))}`
+  return `${actOf(call.verb, call.args)}:${account.user?.id ?? ''}:${JSON.stringify(ordered(call.args))}`
 }
 function ordered(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(ordered)
@@ -45,7 +45,7 @@ export async function asked(
     agent: agent.id,
     category: about,
     summary,
-    verb: call.verb,
+    verb: actOf(call.verb, call.args),
     key: keyOf(call) + meant(call, summary, site),
     ...(site ? { site } : {}),
     ...(caller.thread ? { thread: caller.thread } : {}),

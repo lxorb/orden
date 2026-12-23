@@ -106,6 +106,8 @@ export const CRATE_ASKS = {
   mayHand: 'agent.may_hand',
   programFree: 'agent.program_free',
 } as const
+export const actOf = (verb: string, args: Readonly<Record<string, unknown>>): string =>
+  verb === 'run_command' ? `${verb}@${String(args.id)}` : verb
 export type { Scope }
 export type Category =
   | 'paying'

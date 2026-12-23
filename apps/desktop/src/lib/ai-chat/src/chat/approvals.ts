@@ -1,4 +1,5 @@
 import { type AgentAsked, portOf } from '@orden/contracts'
+import { actOf } from '../../../agent-protocol/src/api'
 import { invoke, isDesktop } from '../../../platform/src/api'
 import type { Part, Question, ToolOutput } from '../../../ai-providers/src/api'
 
@@ -33,7 +34,11 @@ export function askedAt(parts: readonly Part[], asked: Asked): number {
   const said = asked.questions?.[0]?.question.trim()
   const at = (fits: (args: Record<string, unknown>) => boolean) =>
     parts.findIndex(
-      (part) => part.kind === 'tool' && part.state === 'running' && part.verb === asked.verb && fits(record(part.args)),
+      (part) =>
+        part.kind === 'tool' &&
+        part.state === 'running' &&
+        actOf(part.verb, record(part.args)) === asked.verb &&
+        fits(record(part.args)),
     )
   if (said === undefined) return at(() => true)
   const named = at(({ id, message }) => id === asked.id || (typeof message === 'string' && message.trim()) === said)
