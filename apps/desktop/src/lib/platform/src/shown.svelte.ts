@@ -1,6 +1,6 @@
 import { getContext, setContext, untrack } from 'svelte'
 
-const SHOWN = Symbol('tab shown')
+export const SHOWN = Symbol('tab shown')
 export function giveTabShown(shown: () => boolean): void {
   setContext(SHOWN, shown)
 }

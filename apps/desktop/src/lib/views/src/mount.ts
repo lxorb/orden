@@ -1,5 +1,4 @@
-import { mount, unmount } from 'svelte'
-import { nameOf, shownName } from '../../platform/src/api'
+import { mountInTab, nameOf, shownName } from '../../platform/src/api'
 import BaseBlock from './BaseBlock.svelte'
 import { embeddedPath } from './source'
 
@@ -12,8 +11,7 @@ export function mountBase(host: HTMLElement, ask: BaseAsk, from: string | null, 
     'code' in ask
       ? { code: ask.code, from, stranger, title }
       : { file, from, title, ...(ask.view ? { view: ask.view } : {}) }
-  const made = mount(BaseBlock, { target: host, props })
-  return () => void unmount(made)
+  return mountInTab(BaseBlock, host, props)
 }
 export function mountBases(surface: HTMLElement, from: string | null, stranger = false): () => void {
   const stops: (() => void)[] = []

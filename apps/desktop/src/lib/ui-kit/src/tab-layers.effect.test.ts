@@ -1,7 +1,9 @@
 import { mount, unmount } from 'svelte'
 import { afterEach, expect, test } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
+import { mountInTab, tabRoom } from '../../platform/src/api'
 import { tabLayers } from '../test/tab-layers.svelte'
+import TabLayer from '../test/TabLayer.svelte'
 import TabLayers from '../test/TabLayers.svelte'
 import { viewport } from './api'
 
@@ -44,4 +46,25 @@ test.each([
   await press()
   const passed = [['bubble', 'list'], ...(way === 'Escape' ? [['bubble', 'list']] : [])]
   expect(left).toEqual([...passed, ['bubble'], []])
+})
+test('Escape passes over what is open in a part mounted into a hidden tab, taken off the page or not', async () => {
+  tabLayers.open = ['list']
+  tabLayers.shown = true
+  const room = document.createElement('div')
+  const place = document.createElement('div')
+  tabRoom(room, () => tabLayers.shown)
+  room.append(place)
+  document.body.append(room)
+  const stop = mountInTab(TabLayer, place, { name: 'list' })
+  await settle()
+  tabLayers.shown = false
+  room.remove()
+  await settle()
+  WAYS.Escape()
+  expect(tabLayers.open).toEqual(['list'])
+  tabLayers.shown = true
+  await settle()
+  WAYS.Escape()
+  expect(tabLayers.open).toEqual([])
+  stop()
 })
