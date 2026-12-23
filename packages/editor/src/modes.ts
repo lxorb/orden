@@ -1,11 +1,10 @@
 import { Compartment, EditorState, type Extension, type StateEffect } from '@codemirror/state'
-import { Decoration, type DecorationSet, Direction, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
-import { syntaxTree } from '@codemirror/language'
+import { Decoration, Direction, EditorView } from '@codemirror/view'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { calloutEnd, quoteEnd } from '@orden/markdown/lead'
 import { taskAt } from '@orden/markdown/tasks'
 import { isExternal } from './external'
-import { enclosingNamed } from './nodes'
+import { drawnAsRead, enclosingNamed, linesIn } from './nodes'
 import { fenceLanguage } from './languages'
 import { livePreview } from './live-preview'
 import { measureAgain } from './measure-again'
@@ -111,49 +110,22 @@ function shownText(line: string): string {
   const words = text.slice(taskAt(text)?.marker ?? 0).trimStart()
   return words.slice(calloutEnd(words)).replace(HIDDEN_WRITING, ' ')
 }
-const keepsItsOwn = (state: EditorState, pos: number): boolean =>
-  enclosingNamed(syntaxTree(state).resolveInner(pos, 1), OWN_DIRECTION) !== null
 const asWritten = {
   [Direction.LTR]: Decoration.line({ attributes: { dir: 'ltr' } }),
   [Direction.RTL]: Decoration.line({ attributes: { dir: 'rtl' } }),
 }
-function directions(view: EditorView, base: Direction): DecorationSet {
-  const { state } = view
-  const marks = []
-  for (const { from, to } of view.visibleRanges) {
-    for (let pos = from; pos <= to;) {
-      const line = state.doc.lineAt(pos)
-      const said = firstStrong(shownText(line.text))
-      if (said !== null && said !== base && !keepsItsOwn(state, line.from)) marks.push(asWritten[said].range(line.from))
-      if (line.to >= state.doc.length) break
-      pos = line.to + 1
-    }
-  }
-  return Decoration.set(marks)
-}
-function lineDirections(base: Direction): Extension {
-  return [
-    EditorView.perLineTextDirection.of(true),
-    ViewPlugin.fromClass(
-      class {
-        decorations: DecorationSet
-        constructor(view: EditorView) {
-          this.decorations = directions(view, base)
-        }
-        update(update: ViewUpdate) {
-          if (
-            update.docChanged ||
-            update.viewportChanged ||
-            syntaxTree(update.startState) !== syntaxTree(update.state)
-          ) {
-            this.decorations = directions(update.view, base)
-          }
-        }
-      },
-      { decorations: (plugin) => plugin.decorations },
+const lineDirections = (base: Direction): Extension => [
+  EditorView.perLineTextDirection.of(true),
+  drawnAsRead(({ state, visible, tree }) =>
+    Decoration.set(
+      linesIn(state, visible).flatMap(({ from, text }) => {
+        const said = firstStrong(shownText(text))
+        if (said === null || said === base || enclosingNamed(tree.resolveInner(from, 1), OWN_DIRECTION)) return []
+        return [asWritten[said].range(from)]
+      }),
     ),
-  ]
-}
+  ),
+]
 export const leftToRightLines = lineDirections(Direction.LTR)
 const directionFor = once((rtl: boolean): Extension =>
   rtl

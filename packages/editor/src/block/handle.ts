@@ -1,17 +1,9 @@
-import { syntaxTree } from '@codemirror/language'
 import { type EditorState, type Extension, type Line, StateEffect, StateField } from '@codemirror/state'
-import {
-  type BlockInfo,
-  BlockType,
-  Decoration,
-  type DecorationSet,
-  EditorView,
-  ViewPlugin,
-  type ViewUpdate,
-} from '@codemirror/view'
+import { type BlockInfo, BlockType, Decoration, EditorView } from '@codemirror/view'
 import { element } from '../element'
 import { gripDots } from '../icon'
 import { OrdenWidget } from '../live-preview/widget'
+import { drawnAsRead } from '../nodes'
 import { landing, moveBlock } from './move'
 import { blockAt, blocksIn, type BlockSpan, withListIds, writtenLine } from './span'
 
@@ -148,31 +140,13 @@ function carry(view: EditorView, mark: HTMLElement, span: BlockSpan, start: Mous
   view.dom.ownerDocument.addEventListener('mousemove', move)
   view.dom.ownerDocument.addEventListener('mouseup', up)
 }
-const handles = ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet
-    constructor(view: EditorView) {
-      this.decorations = build(view)
-    }
-    update(update: ViewUpdate) {
-      if (update.docChanged || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) {
-        this.decorations = build(update.view)
-      }
-    }
-  },
-  { decorations: (plugin) => plugin.decorations },
-)
-function build(view: EditorView): DecorationSet {
-  const marks = []
-  const taken = new Set<number>()
-  for (const { from, to } of view.visibleRanges) {
-    for (const span of blocksIn(view.state, from, to, () => Infinity, syntaxTree(view.state))) {
-      const line = view.state.doc.lineAt(span.from).from
-      if (taken.has(line)) continue
-      taken.add(line)
-      marks.push(Decoration.widget({ widget: new BlockHandleWidget(), side: -2 }).range(line))
-    }
-  }
-  return Decoration.set(marks, true)
-}
+const handles = drawnAsRead(({ state, visible, tree }) => {
+  const spans = visible.flatMap(({ from, to }) => blocksIn(state, from, to, () => Infinity, tree))
+  const lines = new Set(spans.map((span) => state.doc.lineAt(span.from).from))
+  const handle = Decoration.widget({ widget: new BlockHandleWidget(), side: -2 })
+  return Decoration.set(
+    [...lines].map((line) => handle.range(line)),
+    true,
+  )
+})
 export const blockHandles = (): Extension => [carrying, handles]
