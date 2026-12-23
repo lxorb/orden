@@ -141,15 +141,15 @@ describe('the limits', () => {
       refused: `a helper ${DEPTH} deep may not start another; do the work yourself`,
     })
   })
-  test(`at most ${PER_ROOT} run under one thread at once`, async () => {
+  test(`at most ${PER_ROOT} run under one thread at once, asked for in one breath too`, async () => {
     const { made, runs } = roads()
     const root = parent('busy')
-    for (let one = 0; one < PER_ROOT; one++) {
-      expect('refused' in (await helpers.start(asked(root, 'opus'), made))).toBe(false)
-    }
-    expect(await helpers.start(asked(root, 'opus'), made)).toEqual({
-      refused: `${PER_ROOT} helpers are already running; wait for one with agent_result`,
-    })
+    const started = await Promise.all(
+      Array.from({ length: PER_ROOT + 1 }, () => helpers.start(asked(root, 'opus'), made)),
+    )
+    expect(started.filter((one) => 'refused' in one)).toEqual([
+      { refused: `${PER_ROOT} helpers are already running; wait for one with agent_result` },
+    ])
     expect('refused' in (await helpers.start(asked(parent('other'), 'opus'), made))).toBe(false)
     runs[0]?.end(answered('done'))
     await helpers.wait(runs[0]?.thread.id ?? '', 1000)

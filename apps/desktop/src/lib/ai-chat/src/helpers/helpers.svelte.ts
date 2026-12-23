@@ -80,6 +80,7 @@ class Helpers {
     if (depth > DEPTH) {
       return { refused: `a helper ${DEPTH} deep may not start another; do the work yourself` }
     }
+    const offered = await roads.offered()
     const root = from ? this.rootOf(from) : null
     const running = this.all.filter(
       (one) => one.state === 'running' && (root === null ? one.parent === null : one.root === root),
@@ -89,7 +90,6 @@ class Helpers {
         refused: `${PER_ROOT} helpers are already running; wait for one with agent_result`,
       }
     }
-    const offered = await roads.offered()
     const parentProvider = parent
       ? (offered.find((one) => one.provider.id === parent.provider)?.provider ?? null)
       : null
