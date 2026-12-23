@@ -2,7 +2,7 @@ import { type Event, matches, parseSearch, type Post, ulid, type Who } from '@or
 import { hiddenEvent } from '@orden/chats/hidden'
 import type { ChatCategory, ChatList, ChatRow, Results } from '@orden/chats/wire'
 import type { ChatPlaces, ChatPlacesHeard } from '@orden/contracts'
-import { spaceHolding, waited } from '../../platform/src/api'
+import { spaceHolding } from '../../platform/src/api'
 import { MemoryCache, type RowChange } from './cache'
 import { MemoryChat } from './memory-chat'
 import { type ChatServer, idOf } from './server'
@@ -21,9 +21,8 @@ interface Room {
 }
 const hex = () => crypto.randomUUID().replaceAll('-', '')
 export class MemoryServer implements ChatServer {
-  delay = 0
   readonly rooms = new Map<string, Room>()
-  private readonly files = new Map<string, Blob | string>()
+  private readonly files = new Map<string, Blob>()
   private categories: readonly ChatCategory[] = []
   private blocked: readonly Who[] = []
   private shown: ChatsStore | null = null
@@ -109,11 +108,6 @@ export class MemoryServer implements ChatServer {
     for (const hear of this.room(chat).hearing) hear.typing(who, undefined)
   }
   readonly at = (path: string) => [...this.rooms.values()].find((one) => one.path === path)?.row.id ?? null
-  filed(file: Blob | string): string {
-    const hash = hex() + hex()
-    this.files.set(hash, file)
-    return hash
-  }
   private readonly rootHolding = (path: string) => spaceHolding([...this.rooms.values()], path)?.root ?? null
   readonly places: ChatPlaces = {
     rootHolding: this.rootHolding,
@@ -144,9 +138,8 @@ export class MemoryServer implements ChatServer {
   stateOf(chat: string, before?: number) {
     return Promise.resolve(this.room(chat).chat.stateBefore(before, this.blocked.length ? this.hides : undefined))
   }
-  async sendEvents(chat: string, events: readonly Event[]): Promise<Results> {
-    if (this.delay) await waited(this.delay)
-    return { results: events.map((event) => this.place(chat, this.me, event)) }
+  sendEvents(chat: string, events: readonly Event[]): Promise<Results> {
+    return Promise.resolve({ results: events.map((event) => this.place(chat, this.me, event)) })
   }
   private setRow(chat: string, change: Partial<ChatRow>): Promise<boolean> {
     const room = this.room(chat)
@@ -212,9 +205,8 @@ export class MemoryServer implements ChatServer {
     this.files.set(hash, new Blob([new Uint8Array(bytes)]))
     return Promise.resolve(true)
   }
-  async fileOf(_chat: string, hash: string): Promise<Blob | null> {
-    const file = this.files.get(hash) ?? null
-    return typeof file === 'string' ? (await fetch(file)).blob() : file
+  fileOf(_chat: string, hash: string): Promise<Blob | null> {
+    return Promise.resolve(this.files.get(hash) ?? null)
   }
   live(chat: string, _since: () => number, heard: Heard): Promise<Live> {
     const { hearing } = this.room(chat)

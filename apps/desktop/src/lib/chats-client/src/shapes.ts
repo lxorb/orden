@@ -52,7 +52,10 @@ export interface Draft {
   via?: { agent: string }
   account: string | null
   from?: string
+  sendAt?: number
 }
+type Unnamed<E extends Event> = E extends Event ? Omit<E, 'id'> : never
+export type Act = Unnamed<Exclude<Event, { kind: 'post' | 'schedule' }>> | ({ kind: 'post' } & Omit<Draft, 'account'>)
 export const draftKeyOf = (chat: string, parent?: string): string => (parent ? `${chat}/${parent}` : chat)
 export const editKeyOf = (chat: string, message: string): string => `${chat}/edit/${message}`
 export const pollKeyOf = (chat: string): string => `${chat}/poll/`
@@ -77,9 +80,6 @@ export class OtherAccount extends Error {
   constructor() {
     super('written as another account')
   }
-}
-export function unlessOtherAccount(error: unknown): void {
-  if (!(error instanceof OtherAccount)) throw error
 }
 export interface Scheduled {
   id: string

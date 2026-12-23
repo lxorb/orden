@@ -364,9 +364,9 @@
           ]),
     ])
   }
-  function scheduleAt(when: number) {
+  function scheduleAt(sendAt: number) {
     void once(async () => {
-      if (schedulable()) await page.schedule(text(), when, { files: attachments.files, from: place })
+      if (schedulable()) await page.post(text(), { sendAt, files: attachments.files, from: place })
     })
   }
   function later(event: MouseEvent) {

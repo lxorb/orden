@@ -106,7 +106,7 @@ async function editSent(): Promise<HTMLTextAreaElement> {
 }
 test('the draft, a scheduled message and a sent one each keep the words written for them until they are sent or cancelled', async () => {
   await chats.post(chat, { body: 'Sent', account: 'me' })
-  await chats.schedule(chat, { body: 'Later', account: 'me' }, Date.now() + 3_600_000)
+  await chats.post(chat, { body: 'Later', account: 'me', sendAt: Date.now() + 3_600_000 })
   open()
   await vi.waitFor(() => expect(editorText()).toBe(''))
   const sent = await editSent()

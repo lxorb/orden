@@ -3,7 +3,7 @@ import { MOST_BODY } from '@orden/chats/limits'
 import { chatsText, hitsText, type Listed, messagesText, oneLine, type Reading } from '@orden/chats/agent'
 import type { AgentAnswer } from '@orden/contracts'
 import { threadSpaceOf } from '../../automation/src/api'
-import type { ChatEntry } from './shapes'
+import { type ChatEntry, OtherAccount } from './shapes'
 import type { ChatsStore } from './store.svelte'
 import { chatsOn } from '../../gates/src/api'
 import { rootedAt, until } from '../../platform/src/api'
@@ -203,7 +203,8 @@ export async function react(call: Call): Promise<AgentAnswer> {
   mayPost(chat)
   await seqOf(store, chat, message)
   await permittedIn(call, chat, `#${chat.name}: ${emoji} ${on ? '+' : '-'}`)
-  await store.react(chat.entry.id, message, emoji, on, chat.account)
+  const act = { kind: 'react', target: message, emoji, on } as const
+  if (!(await store.write(chat.entry.id, act, chat.account))) throw new OtherAccount()
   return done(`${on ? 'Reacted' : 'Took back'} ${emoji} on ${message} in #${chat.name}.`)
 }
 export const chatVerbs = verbsOf({
