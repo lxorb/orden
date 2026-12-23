@@ -4,56 +4,55 @@ import { type Dictates, voice } from './voice.svelte'
 import type { Field } from './spot'
 
 export const HOLD = 350
-export function dictating(field: Field, owner: Dictates) {
-  let held: { at: number; started: boolean } | null = null
-  const down = (event: KeyboardEvent) => {
-    if (imeTook(event)) return
-    const now = voice.of(owner)
-    if (shortcuts.pressed('field.dictate', event)) {
-      event.preventDefault()
-      event.stopPropagation()
-      if (event.repeat) return
-      held = { at: performance.now(), started: now === 'idle' }
-      void (now === 'idle' ? voice.start(owner) : voice.finish())
-      return
-    }
-    if (now === 'idle') return
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      event.stopPropagation()
-      voice.cancel()
-      return
-    }
-    if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault()
-      event.stopPropagation()
-      const again = {
-        key: 'Enter',
-        code: 'Enter',
-        ctrlKey: event.ctrlKey,
-        metaKey: event.metaKey,
-        altKey: event.altKey,
-      }
-      void voice.finish().then(() => {
-        field.dispatchEvent(new KeyboardEvent('keydown', { ...again, bubbles: true, cancelable: true }))
-      })
-    }
+export function tapOrHold(owner: () => Dictates) {
+  let since: number | null = null
+  return {
+    down: () => {
+      const idle = voice.of(owner()) === 'idle'
+      since = idle ? performance.now() : null
+      void (idle ? voice.start(owner()) : voice.finish())
+    },
+    up: () => {
+      if (since !== null && performance.now() - since >= HOLD) void voice.finish()
+      since = null
+    },
   }
-  const up = () => {
-    const was = held
-    held = null
-    if (was?.started && performance.now() - was.at >= HOLD) void voice.finish()
+}
+export function dictating(field: Field, owner: Dictates) {
+  const press = tapOrHold(() => owner)
+  const taken = (event: KeyboardEvent): boolean => {
+    if (shortcuts.pressed('field.dictate', event)) {
+      if (!event.repeat) press.down()
+      return true
+    }
+    if (voice.of(owner) === 'idle') return false
+    if (event.key === 'Escape') {
+      voice.cancel()
+      return true
+    }
+    if (event.key !== 'Enter' || event.shiftKey) return false
+    const { ctrlKey, metaKey, altKey } = event
+    const again = { key: 'Enter', code: 'Enter', ctrlKey, metaKey, altKey, bubbles: true, cancelable: true }
+    void voice.finish().then((written) => {
+      if (written) field.dispatchEvent(new KeyboardEvent('keydown', again))
+    })
+    return true
+  }
+  const down = (event: KeyboardEvent) => {
+    if (imeTook(event) || !taken(event)) return
+    event.preventDefault()
+    event.stopPropagation()
   }
   const element: HTMLElement = field
   element.addEventListener('keydown', down)
-  element.addEventListener('keyup', up)
+  element.addEventListener('keyup', press.up)
   return {
     update(next: Dictates) {
       owner = next
     },
     destroy() {
       element.removeEventListener('keydown', down)
-      element.removeEventListener('keyup', up)
+      element.removeEventListener('keyup', press.up)
       voice.gone(owner)
     },
   }

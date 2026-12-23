@@ -53,6 +53,7 @@ export class Spot {
   restore(): void {
     this.mark.hide()
     const value = this.field.value
+    if (value !== this.written) return
     this.write(value.slice(0, this.from) + this.original + value.slice(this.to))
     this.to = this.from + this.original.length
     this.field.setSelectionRange(this.to, this.to)

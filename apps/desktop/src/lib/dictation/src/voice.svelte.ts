@@ -1,34 +1,47 @@
 import { account } from '../../accounts/src/api'
-import { message } from '../../ui-kit/src/api'
-import { sayNotice, unawaited } from '@orden/contracts'
-import { engines, showsDictateButton as offersButton } from './engines.svelte'
-import type { Hooks, Kept, Listening } from './listening'
+import { message, reloading } from '../../ui-kit/src/api'
+import { sayNotice } from '@orden/contracts'
+import { engines, showsDictateButton as offersButton, type Taken } from './engines.svelte'
+import type { Hooks, Listening, Place } from './listening'
 import type { Field } from './spot'
 
-type Hearing = 'idle' | 'opening' | 'listening' | 'finishing'
+type Hearing = 'idle' | 'listening' | 'finishing'
 export interface Dictates {
   field: () => Field | undefined
   words?: () => readonly string[]
   trouble?: (said: string) => void
 }
+class Run {
+  finishing = $state.raw<Promise<boolean> | null>(null)
+  constructor(
+    readonly owner: Dictates,
+    readonly opened: Promise<Listening>,
+  ) {}
+}
+async function opening(engine: Taken, field: Field, words: readonly string[], hooks: Hooks): Promise<Listening> {
+  if (engine === 'device') return (await import('./device')).listenOnDevice(field, hooks)
+  return (await import('./listening')).listen(field, engine, words, hooks)
+}
 class Voice {
-  state = $state<Hearing>('idle')
-  level = $state(0)
-  owner = $state.raw<Dictates | null>(null)
+  private run = $state.raw<Run | null>(null)
+  failed = $state.raw<Run | null>(null)
   asking = $state.raw<Dictates | null>(null)
-  failed = $state.raw<Kept | null>(null)
-  private running: Listening | null = null
-  private session: object | null = null
-  private settling: Promise<void> | null = null
-  private finishWhenOpen = false
+  level = $state(0)
+  get running(): boolean {
+    return this.run !== null
+  }
   of(owner: Dictates): Hearing {
-    return this.owner === owner ? this.state : 'idle'
+    if (this.run?.owner !== owner) return 'idle'
+    return this.run.finishing ? 'finishing' : 'listening'
+  }
+  levelOf(owner: Dictates): number {
+    return this.run?.owner === owner ? this.level : 0
   }
   async start(owner: Dictates): Promise<void> {
-    if (this.owner === owner && this.state !== 'idle') return
-    if (this.state !== 'idle') {
+    if (this.run?.owner === owner) return
+    if (this.run) {
       await this.finish()
-      if (this.failed) return
+      if (this.running || this.failed) return
     }
     const engine = engines.now()
     if (!engine) {
@@ -37,109 +50,90 @@ class Voice {
     }
     const field = owner.field()
     if (!field) return
-    const session = {}
     this.asking = null
-    this.owner = owner
-    this.session = session
-    this.finishWhenOpen = false
     const words = owner.words?.() ?? []
-    const { failed } = this
-    if (failed) {
+    if (this.failed) {
+      this.run = new Run(owner, this.failed.opened)
       this.failed = null
       owner.trouble?.('')
-      const finish = () => failed.again(field, engine, words)
-      return this.settle(owner, { finish, cancel: () => failed.cancel(), kept: failed })
+      await this.finish({ field, engine, words })
+      return
     }
-    this.state = 'opening'
-    const hooks: Hooks = {
-      level: (level) => {
-        if (this.session === session) this.level = level
-      },
-      full: () => {
-        if (this.session === session) void this.finish()
-      },
-      ended: () => {
-        if (this.session === session) this.reset()
-      },
-      trouble: (said) => this.say(owner, said),
-    }
+    const mine = () => this.run === run
+    const run = new Run(
+      owner,
+      opening(engine, field, words, {
+        level: (level) => {
+          if (mine()) this.level = level
+        },
+        over: () => {
+          if (mine()) void this.finish()
+        },
+        ended: (trouble) => {
+          if (mine()) this.leave()
+          if (trouble) this.say(owner, trouble)
+        },
+      }),
+    )
+    this.run = run
     try {
-      const running =
-        engine === 'device'
-          ? await (await import('./device')).listenOnDevice(field, hooks)
-          : await (await import('./listening')).listen(field, engine, words, hooks)
-      if (!this.stillOpening(session)) {
-        running.cancel()
-        return
-      }
-      this.running = running
-      this.state = 'listening'
-      if (this.finishAsked()) unawaited(this.finish())
+      await run.opened
     } catch (error) {
-      if (this.session === session) this.reset()
+      if (mine()) this.end()
       this.say(owner, message(error, 'That microphone could not be opened.'))
     }
   }
-  finish(): Promise<void> {
-    if (this.state === 'opening') {
-      this.finishWhenOpen = true
-      return Promise.resolve()
-    }
-    if (this.state !== 'listening' || !this.running || !this.owner) return this.settling ?? Promise.resolve()
-    return this.settle(this.owner, this.running)
+  async finish(again?: Place): Promise<boolean> {
+    const { run } = this
+    const running = await run?.opened.catch(() => null)
+    if (!run || !running || this.run !== run) return false
+    return (run.finishing ??= this.written(run, running, again))
   }
-  private settle(owner: Dictates, running: Listening): Promise<void> {
-    const { session } = this
-    this.running = running
-    this.state = 'finishing'
-    this.level = 0
-    this.settling = running
-      .finish()
-      .catch((error: unknown) => {
-        if (this.session !== session) return
-        this.failed = running.kept ?? null
-        this.say(owner, message(error, 'That recording could not be turned into words.'))
-      })
-      .finally(() => {
-        if (this.session === session) this.reset()
-      })
-    return this.settling
+  private async written(run: Run, running: Listening, again?: Place): Promise<boolean> {
+    try {
+      await running.finish(again)
+      if (this.run !== run) return false
+      this.end()
+      return true
+    } catch (error) {
+      if (this.run !== run) return false
+      this.failed = run
+      this.end()
+      this.say(run.owner, message(error, 'That recording could not be turned into words.'))
+      return false
+    }
   }
   cancel(): void {
-    this.running?.cancel()
-    this.reset()
+    void this.end()?.opened.then(
+      (running) => running.cancel(),
+      () => undefined,
+    )
   }
   gone(owner: Dictates): void {
-    if (this.owner !== owner) return
-    const kept = this.state === 'finishing' ? this.running?.kept : undefined
-    if (!kept) {
-      this.cancel()
-      return
-    }
-    kept.leave()
-    this.failed = kept
-    this.reset()
+    if (this.run?.owner === owner) this.leave()
+    else if (this.failed?.owner === owner) void this.failed.opened.then((running) => running.leave())
+  }
+  private leave(): void {
+    const run = this.end()
+    void run?.opened.then(
+      (running) => {
+        if (running.leave()) this.failed = run
+      },
+      () => undefined,
+    )
+  }
+  private end(): Run | null {
+    const { run } = this
+    this.run = null
+    this.level = 0
+    return run
   }
   discard(): void {
-    this.failed?.leave()
+    void this.failed?.opened.then((running) => running.release())
     this.failed = null
   }
-  toggle(owner: Dictates): Promise<void> {
+  toggle(owner: Dictates): Promise<unknown> {
     return this.of(owner) === 'idle' ? this.start(owner) : this.finish()
-  }
-  private stillOpening(session: object): boolean {
-    return this.session === session && this.state === 'opening'
-  }
-  private finishAsked(): boolean {
-    return this.finishWhenOpen
-  }
-  private reset(): void {
-    this.state = 'idle'
-    this.level = 0
-    this.owner = null
-    this.running = null
-    this.session = null
-    this.settling = null
   }
   private say(owner: Dictates, said: string): void {
     if (owner.trouble) owner.trouble(said)
@@ -148,6 +142,7 @@ class Voice {
 }
 export const voice = new Voice()
 export const showsDictateButton = (): boolean => voice.failed !== null || offersButton()
+reloading.holds(() => voice.running)
 account.forgetWithSession(() => {
   voice.cancel()
   voice.discard()
