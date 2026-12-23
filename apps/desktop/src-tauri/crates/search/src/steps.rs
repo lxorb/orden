@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crate::pattern::Node;
 
 const MOST_STEPS: usize = 10_000;
-const MOST_HELD: usize = 1 << 20;
+const MOST_HELD: usize = 4 << 20;
 const LARGEST_TABLE: usize = 1 << 28;
 
 pub(crate) type Letters = [(char, char)];
@@ -34,7 +34,11 @@ impl Pattern {
         let mut made = Pattern { steps: Vec::new(), slots: 2 * groups.len(), splits: 0, fold };
         made.emit(node, false, groups)?;
         made.add(Step::Done)?;
-        if made.steps.iter().any(|step| matches!(step, Step::Called { .. })) {
+        let has = |one: fn(&Step) -> bool| made.steps.iter().any(one);
+        let looks = has(|step| matches!(step, Step::Look { .. }));
+        if has(|step| matches!(step, Step::Called { .. }))
+            || (looks && has(|step| matches!(step, Step::Moved(_))))
+        {
             made.splits = 0;
         }
         Some(made)
@@ -98,12 +102,16 @@ impl Pattern {
                         self.emit(within, back, groups)?;
                         continue;
                     }
-                    let mark = self.slots;
-                    self.slots += 1;
-                    self.add(Step::Keep(mark))?;
+                    let mark = (!within.moves()).then_some(self.slots);
+                    if let Some(mark) = mark {
+                        self.slots += 1;
+                        self.add(Step::Keep(mark))?;
+                    }
                     self.add(Step::Clear(inside.clone()))?;
                     self.emit(within, back, groups)?;
-                    self.add(Step::Moved(mark))?;
+                    if let Some(mark) = mark {
+                        self.add(Step::Moved(mark))?;
+                    }
                 }
                 if let (None, Some(first)) = (most, splits.first()) {
                     self.add(Step::Jump(*first))?;
@@ -142,9 +150,10 @@ impl Pattern {
         Some(())
     }
     pub(crate) fn spans(&self, text: &str, budget: &Cell<usize>) -> Vec<Range<usize>> {
-        let left = budget.replace(0);
-        let table = self.splits.saturating_mul(text.len() + 1);
-        if left == 0 || table > LARGEST_TABLE {
+        let table = Some(self.splits.saturating_mul(text.len() + 1));
+        let table = table.filter(|table| *table <= LARGEST_TABLE).unwrap_or(0).div_ceil(64);
+        let left = budget.replace(0).saturating_sub(self.slots + table);
+        if left == 0 {
             return Vec::new();
         }
         let mut run = Run {
@@ -152,7 +161,7 @@ impl Pattern {
             text,
             slots: vec![None; self.slots],
             held: Vec::new(),
-            failed: vec![0; table.div_ceil(64)],
+            failed: vec![0; table],
             left,
         };
         let mut found = Vec::new();
@@ -172,11 +181,13 @@ impl Pattern {
     }
 }
 enum Held {
-    Slot(usize, Option<usize>),
-    Try { split: usize, second: usize, at: usize },
-    Tried { split: usize, at: usize },
-    Look { not: bool, after: usize, at: usize },
+    Slot(u32, Option<u32>),
+    Try(u32, u32),
+    Tried(u32, u32),
+    Look(u32, u32),
+    Not(u32, u32),
 }
+const _: () = assert!(MOST_HELD * size_of::<Held>() <= 48 << 20);
 struct Spent;
 struct Run<'a> {
     pattern: &'a Pattern,
@@ -216,22 +227,25 @@ impl Run<'_> {
                     Some(on)
                 }
                 Some(Step::Moved(slot)) => (self.slot(*slot) != Some(at)).then_some(on),
-                Some(&Step::Split { split, first, second }) => {
+                Some(&Step::Split { split, first, .. }) => {
                     let (word, bit) = self.place(split, at);
                     let open = self.failed.get(word).is_none_or(|failed| failed & bit == 0);
                     open.then(|| {
-                        self.held.push(Held::Try { split, second, at });
+                        self.held.push(Held::Try(short(step), short(at)));
                         (first, at)
                     })
                 }
                 Some(Step::Jump(to)) => Some((*to, at)),
                 Some(Step::Look { not, after }) => {
-                    self.held.push(Held::Look { not: *not, after: *after, at });
+                    let look = if *not { Held::Not } else { Held::Look };
+                    self.held.push(look(short(*after), short(at)));
                     Some(on)
                 }
                 Some(Step::Done) | None => {
-                    let look = self.held.iter().rposition(|one| matches!(one, Held::Look { .. }));
+                    let a_look = |one: &Held| matches!(one, Held::Look(..) | Held::Not(..));
+                    let look = self.held.iter().rposition(a_look);
                     let Some(look) = look else {
+                        self.spend(self.slots.len())?;
                         self.held.clear();
                         self.slots.fill(None);
                         return Ok(Some(at));
@@ -251,7 +265,7 @@ impl Run<'_> {
     }
     fn spend(&mut self, steps: usize) -> Result<(), Spent> {
         self.left = self.left.saturating_sub(steps);
-        if self.left == 0 || self.held.len() > MOST_HELD {
+        if self.left == 0 || self.held.len() >= MOST_HELD {
             return Err(Spent);
         }
         Ok(())
@@ -298,19 +312,20 @@ impl Run<'_> {
     }
     fn keep(&mut self, slot: usize, now: Option<usize>) {
         if let Some(held) = self.slots.get_mut(slot).filter(|held| **held != now) {
-            self.held.push(Held::Slot(slot, std::mem::replace(held, now)));
+            let was = std::mem::replace(held, now);
+            self.held.push(Held::Slot(short(slot), was.map(short)));
         }
     }
-    fn restore(&mut self, slot: usize, was: Option<usize>) {
-        if let Some(held) = self.slots.get_mut(slot) {
-            *held = was;
+    fn restore(&mut self, slot: u32, was: Option<u32>) {
+        if let Some(held) = self.slots.get_mut(long(slot)) {
+            *held = was.map(long);
         }
     }
     fn looked(&mut self, from: usize) -> Option<(usize, usize)> {
         let mut since = self.held.split_off(from).into_iter();
-        if let Some(Held::Look { not: false, after, at }) = since.next() {
+        if let Some(Held::Look(after, at)) = since.next() {
             self.held.extend(since.filter(|one| matches!(one, Held::Slot(..))));
-            return Some((after, at));
+            return Some((long(after), long(at)));
         }
         for one in since.rev() {
             if let Held::Slot(slot, was) = one {
@@ -323,22 +338,32 @@ impl Run<'_> {
         while let Some(one) = self.held.pop() {
             match one {
                 Held::Slot(slot, was) => self.restore(slot, was),
-                Held::Try { split, second, at } => {
-                    self.held.push(Held::Tried { split, at });
-                    return Some((second, at));
+                Held::Try(step, at) => {
+                    if let Some(&Step::Split { split, second, .. }) =
+                        self.pattern.steps.get(long(step))
+                    {
+                        self.held.push(Held::Tried(short(split), at));
+                        return Some((second, long(at)));
+                    }
                 }
-                Held::Tried { split, at } => {
-                    let (word, bit) = self.place(split, at);
+                Held::Tried(split, at) => {
+                    let (word, bit) = self.place(long(split), long(at));
                     if let Some(failed) = self.failed.get_mut(word) {
                         *failed |= bit;
                     }
                 }
-                Held::Look { not: true, after, at } => return Some((after, at)),
-                Held::Look { .. } => {}
+                Held::Look(..) => {}
+                Held::Not(after, at) => return Some((long(after), long(at))),
             }
         }
         None
     }
+}
+fn short(place: usize) -> u32 {
+    u32::try_from(place).unwrap_or(u32::MAX)
+}
+fn long(place: u32) -> usize {
+    place as usize
 }
 fn holds(letters: &Letters, one: char) -> bool {
     let after = letters.partition_point(|(_, last)| *last < one);

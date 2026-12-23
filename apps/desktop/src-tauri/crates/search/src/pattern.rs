@@ -56,6 +56,22 @@ pub(crate) enum Node<'a> {
         within: Box<Node<'a>>,
     },
 }
+impl Node<'_> {
+    pub(crate) fn moves(&self) -> bool {
+        match self {
+            Node::One(_) => true,
+            Node::Either(branches) => branches.iter().all(|one| one.iter().any(Node::moves)),
+            Node::Group(_, within) => within.moves(),
+            Node::Repeat { least, within, .. } => *least > 0 && within.moves(),
+            Node::Start
+            | Node::End
+            | Node::Border(_)
+            | Node::Called(_)
+            | Node::Named(_)
+            | Node::Look { .. } => false,
+        }
+    }
+}
 fn literal(c: char) -> String {
     if c.is_ascii() && !c.is_ascii_alphanumeric() {
         format!(r"\x{{{:X}}}", u32::from(c))
@@ -342,6 +358,9 @@ mod tests {
             ("(?:b?(?:q|(?:|a)))*", "ba", &["ba", ""]),
             ("(?:|a){0,2}", "a", &["a", ""]),
             ("(?:(?=(?:a|ab)*c)a|b)+", "abac", &["aba"]),
+            ("(?=(?:a*){0,2}b)a", "aab", &["a", "a"]),
+            (r"(?=(?: ?\w*){0,3}!)\w+", "so be it!", &["so", "be", "it"]),
+            (r"(?<=to(?: ?\w*){0,3}) do", "to go do do", &[" do", " do"]),
         ];
         for &(source, text, hits) in cases {
             assert_eq!(found(source, false, text), hits, "{source} in {text:?}");
@@ -379,8 +398,9 @@ mod tests {
         assert!(Pattern::compile("(?!b)(((){999}){999}){999}", false).is_none());
     }
     #[test]
-    fn a_pattern_that_calls_no_group_takes_steps_in_line_with_the_text() {
+    fn a_pattern_with_a_table_takes_steps_in_line_with_the_text() {
         for (source, text) in [
+            ("(?:(?!foo).)*zzz", "quick fo"),
             ("(a|b|ab)*c", "ab"),
             ("(a*)*b", "a"),
             (".*foo", "fo"),
@@ -419,5 +439,8 @@ mod tests {
     fn a_word_after_a_long_line_with_none_is_found() {
         let text = format!("{}\nabc9Q!", "aB3xY9+k".repeat(40_000));
         assert_eq!(found(r"[a-z]+\d(?!x)Q!", false, &text), ["abc9Q!"]);
+        let picture = format!("{}\nabc9Q!", "aB3xY9+k".repeat(250_000));
+        assert_eq!(found(".*Q!", false, &picture), ["abc9Q!"]);
+        assert_eq!(found("Q.{0,1000}!", false, &picture), ["Q!"]);
     }
 }
