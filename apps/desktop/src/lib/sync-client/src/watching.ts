@@ -225,7 +225,7 @@ async function gone(engine: Engine, path: string): Promise<void> {
 }
 async function came(engine: Engine, path: string, dir: boolean): Promise<void> {
   const space = engine.placed(path)?.space
-  if (!space || engine.ownWork(path) || engine.entryAt(path) || !(await space.disk.exists(path))) return
+  if (!space || !(await engine.isNews(path)) || !(await space.disk.exists(path))) return
   await made(engine, space, path, dir)
 }
 function wantedFolder(engine: Engine, path: string): boolean {
@@ -268,7 +268,7 @@ export async function scanned(how: Watching, root: string): Promise<void> {
     if (one.unlisted && !one.dir) {
       if (entry) await engine.foreign(one.path)
     } else if (!entry) {
-      if (!engine.ownWork(one.path)) await made(engine, space, one.path, one.dir)
+      if (await engine.isNews(one.path)) await made(engine, space, one.path, one.dir)
     } else if ((entry.mtime !== one.mtime || entry.size !== one.size) && !one.dir) {
       await engine.foreign(one.path)
       await engine.stamped(one.path, one.mtime, one.size)

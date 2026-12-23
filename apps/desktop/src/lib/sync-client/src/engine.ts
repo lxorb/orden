@@ -59,6 +59,7 @@ export interface Placed {
 }
 export class Engine implements AskedEngine {
   readonly held: HeldList
+  private readonly comingBack = new Set<Promise<void>>()
   private readonly listeners: Listeners = {
     resurrected: new Set(),
     unsynced: new Set(),
@@ -457,8 +458,14 @@ export class Engine implements AskedEngine {
       await this.core.use(() => this.remove(path, 'person', typeof back === 'string' ? back : undefined))
     })
   }
-  making(path: string, run: () => Promise<unknown>): Promise<void> {
-    return this.inHand(null, undefined, [path], run)
+  async making(path: string, run: () => Promise<unknown>): Promise<void> {
+    const back = this.inHand(null, undefined, [path], run)
+    this.comingBack.add(back)
+    await back.finally(() => this.comingBack.delete(back))
+  }
+  async isNews(path: string): Promise<boolean> {
+    await Promise.allSettled(this.comingBack)
+    return !this.ownWork(path) && !this.entryAt(path)
   }
   private async going<T>({ space, path }: Placed, run: () => Promise<T>): Promise<T> {
     const { core } = this

@@ -101,6 +101,7 @@ describe('a launch scan', () => {
         created: () => Promise.resolve(null),
         placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
         ownWork: () => false,
+        isNews: () => Promise.resolve(true),
         core: {
           spaces: new Map([['s', space]]),
           world: {
@@ -171,6 +172,7 @@ describe('a whole scan of a space that is there', () => {
     placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
     entryAt: (path: string) => space.entries.get(path) ?? null,
     ownWork: () => false,
+    isNews: () => Promise.resolve(true),
     core: {
       spaces: new Map([['s', space]]),
       mountSeen: () => Promise.resolve(),
@@ -227,6 +229,7 @@ describe('what is heard while a first pass runs', () => {
         placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
         entryAt: () => null,
         ownWork: () => false,
+        isNews: () => Promise.resolve(true),
         core: {
           spaces: new Map([['s', space]]),
           world: {
@@ -313,6 +316,7 @@ describe('a rename another program makes', () => {
         placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
         entryAt: () => null,
         ownWork: () => false,
+        isNews: () => Promise.resolve(true),
         core: {
           spaces: new Map([['s', space]]),
           world: {
@@ -381,6 +385,7 @@ describe('a note another program moves', () => {
         },
         entryAt: (path: string) => (there.includes(path) ? null : { id: path }),
         ownWork: () => false,
+        isNews: () => Promise.resolve(true),
         core: {
           spaces,
           world: {
@@ -483,6 +488,7 @@ describe('a space whose folder is gone', () => {
         placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
         entryAt: (path: string) => entries.get(path) ?? null,
         ownWork: () => false,
+        isNews: () => Promise.resolve(true),
         core: {
           spaces: new Map([['s', space]]),
           world: {
@@ -562,6 +568,7 @@ describe('a space whose folder came back', () => {
         placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
         entryAt: (path: string) => entries.get(path) ?? null,
         ownWork: () => false,
+        isNews: () => Promise.resolve(true),
         core: {
           spaces: new Map([['s', space]]),
           world: {
