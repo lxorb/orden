@@ -1,6 +1,6 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
-import { EditorView, type PluginValue, type ViewUpdate } from '@codemirror/view'
+import { EditorView, type PluginValue, type Rect, type ViewUpdate } from '@codemirror/view'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import { loadMaths, mathsEngine } from '@orden/markdown/engines'
 import { drawMaths } from './live-preview/render'
@@ -39,17 +39,11 @@ export interface Placement {
   above: boolean
   maxHeight: number | null
 }
-interface Box {
-  top: number
-  bottom: number
-  left: number
-  right: number
-}
 export const GAP = 6
 export function place(
-  caret: Box,
+  caret: Rect,
   startLeft: number,
-  visible: Box,
+  visible: Rect,
   size: { width: number; height: number },
   wasAbove: boolean | null,
 ): Placement | null {
@@ -58,18 +52,12 @@ export function place(
   const roomBelow = visible.bottom - caret.bottom - GAP
   const fitsAbove = size.height <= roomAbove
   const fitsBelow = size.height <= roomBelow
-  const above =
-    wasAbove === true && fitsAbove
-      ? true
-      : wasAbove === false && fitsBelow
-        ? false
-        : fitsAbove || (!fitsBelow && roomAbove >= roomBelow)
+  const staysBelow = wasAbove === false && fitsBelow
+  const above = !staysBelow && (fitsAbove || (!fitsBelow && roomAbove >= roomBelow))
   const room = above ? roomAbove : roomBelow
-  const height = Math.min(size.height, room)
-  const left = Math.max(visible.left + GAP, Math.min(startLeft, visible.right - GAP - size.width))
   return {
-    top: above ? caret.top - GAP - height : caret.bottom + GAP,
-    left,
+    top: above ? caret.top - GAP - Math.min(size.height, room) : caret.bottom + GAP,
+    left: Math.max(visible.left + GAP, Math.min(startLeft, visible.right - GAP - size.width)),
     above,
     maxHeight: size.height > room ? Math.max(0, room) : null,
   }
@@ -77,8 +65,7 @@ export function place(
 const SLOW_MS = 12
 const PAUSE_MS = 140
 type Target =
-  | (MathsSpan & { kind: 'note'; head: number; start: number })
-  | (MathsSpan & { kind: 'cell'; cell: HTMLElement; caret: number })
+  (MathsSpan & { kind: 'note'; head: number; start: number }) | (MathsSpan & { kind: 'cell'; cell: HTMLElement })
 function focusedCell(view: EditorView): HTMLElement | null {
   const active = view.root.activeElement
   if (!(active instanceof HTMLElement) || active === view.contentDOM) return null
@@ -114,12 +101,6 @@ function cellRange(cell: HTMLElement, from: number, to: number): Range {
   }
   return range
 }
-const boxOf = (rect: DOMRect | { top: number; bottom: number; left: number; right: number }): Box => ({
-  top: rect.top,
-  bottom: rect.bottom,
-  left: rect.left,
-  right: rect.right,
-})
 class Preview implements PluginValue {
   readonly dom: HTMLElement
   private readonly body: HTMLElement
@@ -133,7 +114,7 @@ class Preview implements PluginValue {
   private slow = false
   private frame = 0
   private timer: ReturnType<typeof setTimeout> | undefined
-  private readonly unlisten: (() => void)[] = []
+  private readonly life = new AbortController()
   constructor(private readonly view: EditorView) {
     const dom = document.createElement('div')
     dom.className = 'orden-maths-preview'
@@ -150,11 +131,9 @@ class Preview implements PluginValue {
     const doc = view.dom.ownerDocument
     const win = doc.defaultView
     const measure = () => this.measure()
-    const listen = (target: EventTarget | null | undefined, type: string, run: EventListener) => {
-      if (!target) return
-      target.addEventListener(type, run, true)
-      this.unlisten.push(() => target.removeEventListener(type, run, true))
-    }
+    const { signal } = this.life
+    const listen = (target: EventTarget | null | undefined, type: string, run: EventListener) =>
+      target?.addEventListener(type, run, { capture: true, signal })
     listen(view.scrollDOM, 'scroll', measure)
     listen(win, 'resize', measure)
     listen(win?.visualViewport, 'resize', measure)
@@ -173,6 +152,7 @@ class Preview implements PluginValue {
       this.hide()
     })
     listen(view.contentDOM, 'focusout', () => queueMicrotask(() => this.follow()))
+    this.follow()
   }
   update(update: ViewUpdate) {
     if (update.docChanged) {
@@ -213,7 +193,7 @@ class Preview implements PluginValue {
       if (view.state.readOnly) return null
       const caret = caretIn(cell)
       const span = caret === null ? null : mathsInText(cell.textContent, caret)
-      return span && caret !== null ? { ...span, kind: 'cell', cell, caret } : null
+      return span && { ...span, kind: 'cell', cell }
     }
     if (!view.hasFocus) return null
     const span = mathsAtCaret(view.state)
@@ -259,7 +239,7 @@ class Preview implements PluginValue {
     cancelAnimationFrame(this.frame)
     clearTimeout(this.timer)
     this.wantedTex = null
-    if (!this.dom.hidden) this.dom.hidden = true
+    this.dom.hidden = true
   }
   private measure() {
     if (!this.target || this.dismissed) return
@@ -268,22 +248,21 @@ class Preview implements PluginValue {
   private read() {
     const { view, target } = this
     if (!target) return null
-    let caret: Box
+    let caret: Rect
     let startLeft: number
     if (target.kind === 'note') {
       const at = view.coordsAtPos(target.head, -1) ?? view.coordsAtPos(target.head, 1)
       const start = view.coordsAtPos(target.start, 1)
       if (!at) return null
-      caret = boxOf(at)
+      caret = at
       startLeft = start && Math.abs(start.bottom - at.bottom) < 2 ? start.left : at.left
     } else {
       if (!target.cell.isConnected) return null
-      const rect = cellRange(target.cell, target.from, target.to).getBoundingClientRect()
-      caret = boxOf(rect)
-      startLeft = rect.left
+      caret = cellRange(target.cell, target.from, target.to).getBoundingClientRect()
+      startLeft = caret.left
     }
-    const scroller = boxOf(view.scrollDOM.getBoundingClientRect())
-    const visible = { ...scroller }
+    const { top, bottom, left, right } = view.scrollDOM.getBoundingClientRect()
+    const visible = { top, bottom, left, right }
     for (const margins of view.state.facet(EditorView.scrollMargins)) {
       const given = margins(view)
       if (!given) continue
@@ -330,12 +309,8 @@ class Preview implements PluginValue {
   destroy() {
     cancelAnimationFrame(this.frame)
     clearTimeout(this.timer)
-    for (const stop of this.unlisten) stop()
+    this.life.abort()
     this.dom.remove()
   }
 }
-export function openPreview(view: EditorView): PluginValue & { update(update: ViewUpdate): void } {
-  const preview = new Preview(view)
-  preview.follow()
-  return preview
-}
+export const openPreview = (view: EditorView) => new Preview(view)
