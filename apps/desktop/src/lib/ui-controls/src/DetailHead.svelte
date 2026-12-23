@@ -1,11 +1,11 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { closeOnBack } from '../../ui-kit/src/api'
+  import { BackLayer } from '../../ui-kit/src/api'
 
   const { onback, title = '', children }: { onback: () => void; title?: string; children?: Snippet } = $props()
-  $effect(() => closeOnBack(true, () => onback()))
 </script>
 
+<BackLayer {onback} />
 <header>
   <button class="orden-glyph back" aria-label="Back" title="Back" onclick={onback}>
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" /></svg>

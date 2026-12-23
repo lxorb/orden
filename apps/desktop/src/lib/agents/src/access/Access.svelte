@@ -1,6 +1,6 @@
 <script lang="ts">
   import { localDate, dur, slide, keep, storedText, invoke, isDesktop, platform } from '../../../platform/src/api'
-  import { Facts, arrive, segmented, held, Unloaded } from '../../../ui-kit/src/api'
+  import { BackLayer, Facts, arrive, segmented, held, Unloaded } from '../../../ui-kit/src/api'
   import { onMount } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { account, connectors } from '../../../accounts/src/api'
@@ -94,6 +94,7 @@
     settingsWindow().at = null
     requestAnimationFrame(() => root?.scrollIntoView({ block: 'start' }))
   })
+  const leave = () => (chosen = null)
   const agentDetail = held(() => import('../settings/AgentDetail.svelte'))
 </script>
 
@@ -118,9 +119,12 @@
   {#key agent?.id}
     <div class="page" in:arrive>
       {#if agent && pane}
-        {#await agentDetail() then AgentDetail}
-          <AgentDetail {pane} grant={agent} onback={() => (chosen = null)} />
+        {#await agentDetail()}
+          <BackLayer onback={leave} />
+        {:then AgentDetail}
+          <AgentDetail {pane} grant={agent} onback={leave} />
         {:catch}
+          <BackLayer onback={leave} />
           <Unloaded />
         {/await}
       {:else}

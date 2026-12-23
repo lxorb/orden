@@ -182,6 +182,7 @@ export { escapeLeaves, fullscreen, holdsKeys, type KeyHolder } from './fullscree
 export { keyboardStays, staysOn, takesCaret } from './caret'
 export { keyElsewhere, tabKeys } from './layer-keys'
 export { default as Door } from './Door.svelte'
+export { default as BackLayer } from './BackLayer.svelte'
 export { default as Unloaded } from './Unloaded.svelte'
 export const toastDoor = readied(() => import('./Toast.svelte'))
 export { guardDrops } from './drops'
