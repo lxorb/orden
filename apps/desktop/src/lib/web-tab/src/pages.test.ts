@@ -192,17 +192,6 @@ describe('while a page is being built', () => {
     await settle()
     expect(commands()).not.toContain('web_navigate')
   })
-  test('a second placement asks for no second page', async () => {
-    const shown = pages.show('a', SITE, PANE)
-    const arrive = await asked()
-    void pages.show('a', SITE, MOVED)
-    await settle()
-    expect(commands().filter((one) => one === 'web_open')).toHaveLength(1)
-    arrive()
-    await shown
-    await settle()
-    expect(last('web_place')).toMatchObject({ tab: 'a', pane: MOVED, visible: true })
-  })
   test('a tab switched away from does not have its page appear over the next one', async () => {
     const shown = pages.show('a', SITE, PANE)
     const arrive = await asked()
@@ -230,13 +219,6 @@ test('a page the crate will not build leaves the pane its card', async () => {
   const page = pages.of('a')
   expect(page.openable).toBe(false)
   expect(page.live).toBe(false)
-})
-test('a page that was built is placed and shown', async () => {
-  await built()
-  expect(pages.of('a').live).toBe(true)
-  expect(last('web_open')).toMatchObject({ tab: 'a', url: SITE, pane: { x: -OUT_OF_THE_WAY, y: -OUT_OF_THE_WAY } })
-  await settle()
-  expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, visible: true })
 })
 describe('a new page before it first paints', () => {
   const placedIn = () =>
@@ -578,20 +560,6 @@ describe('where a page keeps what the site stores', () => {
     })
     pages.forget('private')
   })
-  test('in the store every page shares, until its web note keeps its own', async () => {
-    pages.of('a').space = 'w'
-    await built()
-    expect(last('web_open')).toMatchObject({ tab: 'a', profile: { store: null, private: false } })
-  })
-  test('a web note kept apart is built in its own store', async () => {
-    pages.of('apart').own = '3f9a0c17e2b4d685'
-    await built('apart')
-    expect(last('web_open')).toMatchObject({
-      tab: 'apart',
-      profile: { store: 'note_3f9a0c17e2b4d685', private: false },
-    })
-    pages.forget('apart')
-  })
   test('a note turned apart builds its open page again in its own store, and says so', async () => {
     for (const tab of ['a', 'b']) {
       const shown = pages.show(tab, SITE, PANE)
@@ -613,83 +581,6 @@ describe('where a page keeps what the site stores', () => {
     expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, visible: true })
     expect(pages.of('a').notice).toBe(APART_NOW)
     pages.of('a').own = null
-  })
-  test('a note turned apart twice at once is moved once, and its new page stays', async () => {
-    const shown = pages.show('a', SITE, PANE)
-    ;(await asked())()
-    building = null
-    await shown
-    calls.length = 0
-    holdingLooks = true
-    const fromMenu = pages.rehouse('a', '3f9a0c17e2b4d685')
-    const fromPane = pages.rehouse('a', '3f9a0c17e2b4d685')
-    ;(await looks())()
-    const rebuilt = await asked()
-    holdingLooks = false
-    for (const go of heldLooks.splice(0)) go()
-    await settle()
-    rebuilt()
-    await Promise.all([fromMenu, fromPane])
-    await settle()
-    const said = commands()
-    expect(said.filter((one) => one === 'web_open')).toHaveLength(1)
-    expect(said.filter((one) => one === 'web_close')).toHaveLength(1)
-    expect(said.lastIndexOf('web_close')).toBeLessThan(said.lastIndexOf('web_open'))
-    expect(last('web_open')).toMatchObject({ profile: { store: 'note_3f9a0c17e2b4d685' } })
-    expect(pages.of('a').live).toBe(true)
-    expect(pages.of('a').notice).toBe(APART_NOW)
-  })
-  test('a pane that looks again while its page moves gets the one page', async () => {
-    const shown = pages.show('a', SITE, PANE)
-    ;(await asked())()
-    building = null
-    await shown
-    calls.length = 0
-    holdingLooks = true
-    const moving = pages.rehouse('a', '3f9a0c17e2b4d685')
-    ;(await looks())()
-    holdingLooks = false
-    await vi.waitFor(() => expect(pages.of('a').live).toBe(false))
-    const looking = pages.show('a', SITE, MOVED)
-    ;(await asked())()
-    await Promise.all([moving, looking])
-    await settle()
-    expect(commands().filter((one) => one === 'web_open')).toHaveLength(1)
-    expect(last('web_open')).toMatchObject({ profile: { store: 'note_3f9a0c17e2b4d685' } })
-    expect(pages.of('a').live).toBe(true)
-  })
-  test('a note turned apart again while its page moves is moved once', async () => {
-    holdingLooks = true
-    const shown = pages.show('a', SITE, PANE)
-    const first = await asked()
-    building = null
-    pages.keepsOwn('a', '3f9a0c17e2b4d685')
-    first()
-    const looking = () => vi.waitFor(() => expect(heldLooks).not.toEqual([]), PATIENCE)
-    await looking()
-    const look = heldLooks.splice(0)
-    const again = pages.rehouse('a', '3f9a0c17e2b4d685')
-    await Promise.race([again, looking()])
-    for (const go of [...look, ...heldLooks.splice(0)]) go()
-    ;(await asked())()
-    await Promise.all([shown, again])
-    await settle()
-    expect(commands().filter((one) => one === 'web_open' || one === 'web_close')).toEqual([
-      'web_open',
-      'web_close',
-      'web_open',
-    ])
-    expect(pages.of('a').live).toBe(true)
-  })
-  test('a page the crate will not build in its new store leaves the pane its card', async () => {
-    await built()
-    refuse = true
-    building = null
-    const moving = pages.rehouse('a', '3f9a0c17e2b4d685')
-    ;(await asked())()
-    await moving
-    expect(pages.of('a').live).toBe(false)
-    expect(pages.of('a').openable).toBe(false)
   })
   test('a page holding typed text stays as it is when its note is turned apart, and moves once it goes on', async () => {
     await built()
@@ -1185,7 +1076,9 @@ describe('a page whose process died', () => {
   test('comes back with Reload', async () => {
     await built('reloading')
     await crash('reloading')
+    calls.length = 0
     await pages.step('reloading', 'reload')
+    expect(calls).toContainEqual({ command: 'web_close', args: { tab: 'reloading', keep: true } })
     expect(pages.of('reloading').crashed).toBe(false)
     calls.length = 0
     building = null
@@ -1213,14 +1106,6 @@ describe('a page whose process died', () => {
     expect(page.crashed).toBe(true)
     expect(page.live).toBe(false)
     expect(calls).toContainEqual({ command: 'web_close', args: { tab: 'early', keep: true } })
-  })
-  test('Reload closes what may be left of it first', async () => {
-    await built('left')
-    await crash('left')
-    calls.length = 0
-    await pages.step('left', 'reload')
-    expect(calls).toContainEqual({ command: 'web_close', args: { tab: 'left', keep: true } })
-    expect(pages.of('left').crashed).toBe(false)
   })
   test('one that did not arrive goes the same way, says why, and comes back with Reload', async () => {
     await built('failing')
@@ -1307,16 +1192,6 @@ describe('a page parked out of sight', () => {
     expect(pages.of('chosen').live).toBe(true)
     expect(commands()).not.toContain('web_close')
     pages.forget('chosen')
-  })
-  test('goes, its trail kept, when nobody chose it in the meantime', async () => {
-    await built('left')
-    pages.hide('left')
-    await settle()
-    calls.length = 0
-    await webPages().park('left', true)
-    expect(pages.of('left').live).toBe(false)
-    expect(calls).toContainEqual({ command: 'web_close', args: { tab: 'left', keep: true } })
-    pages.forget('left')
   })
   test('says first whether something typed into it would be lost', async () => {
     await built('typed')
@@ -1600,9 +1475,16 @@ describe('each command answering late', () => {
     await pages.show('a', SITE, PANE)
     await quiet()
   }
+  const turnApartAndAgain = () =>
+    Promise.all([pages.rehouse('a', '3f9a0c17e2b4d685'), pages.rehouse('a', '3f9a0c17e2b4d685')]).then(() => undefined)
   const flows: [string, () => Promise<void>, { pane: typeof PANE | null; store: string | null } | null][] = [
     ['opened', opened, { pane: PANE, store: null }],
     ['moved', () => opened().then(() => pages.show('a', SITE, MOVED)), { pane: MOVED, store: null }],
+    [
+      'moved while it opens',
+      () => (onSent.set('web_open', () => void pages.show('a', SITE, MOVED)), opened()),
+      { pane: MOVED, store: null },
+    ],
     ['closed', () => opened().then(() => pages.forget('a')), null],
     [
       'put to rest and opened again',
@@ -1622,6 +1504,25 @@ describe('each command answering late', () => {
       { pane: PANE, store: null },
     ],
     ['turned apart once open', () => opened().then(turnApart), { pane: PANE, store: APART }],
+    ['turned apart twice at once', () => opened().then(turnApartAndAgain), { pane: PANE, store: APART }],
+    [
+      'turned apart again while it is taken down for that',
+      async () => {
+        await opened()
+        onSent.set('web_close', () => void turnApartAndAgain())
+        turnApart()
+      },
+      { pane: PANE, store: APART },
+    ],
+    [
+      'moved while it is taken down to be turned apart',
+      async () => {
+        await opened()
+        onSent.set('web_close', () => void pages.show('a', SITE, MOVED))
+        turnApart()
+      },
+      { pane: MOVED, store: APART },
+    ],
     ['turned apart while it opens', () => (onSent.set('web_open', turnApart), opened()), { pane: PANE, store: APART }],
     [
       'turned apart while it is placed',
@@ -1647,6 +1548,8 @@ describe('each command answering late', () => {
         }
         expect(pages.of('a').live).toBe(true)
         expect(pages.of('a').store).toBe(ends.store)
+        expect(last('web_open')).toMatchObject({ profile: { store: ends.store, private: false } })
+        if (flow.startsWith('turned apart twice')) expect(views).toHaveLength(3)
         const said = mine.map((one) => one.command)
         if (ends.pane) expect(said.lastIndexOf('web_place')).toBeGreaterThan(said.lastIndexOf('web_open'))
         if (ends.pane) expect(last('web_place')).toMatchObject({ pane: ends.pane, visible: true })
