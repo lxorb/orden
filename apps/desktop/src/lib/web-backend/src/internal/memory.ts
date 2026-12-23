@@ -1,6 +1,7 @@
 import type { Read, Was } from '@orden/contracts'
 import { shaped, unmarked } from '../web/store'
-import type { InternalBytes, InternalWorld, Piece } from './folder'
+import { nameOf } from '../../../platform/src/api'
+import { type InternalBytes, type InternalFolder, type InternalWorld, parentsOf, type Piece } from './folder'
 
 const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 function words(bytes: Uint8Array): string | null {
@@ -97,5 +98,180 @@ export function sharedWindows(late = false) {
       for (const delivery of waiting.splice(0)) delivery()
       return Promise.resolve()
     },
+  }
+}
+type Args = Record<string, unknown>
+type Held = string | Uint8Array | null
+interface Node {
+  name: string
+  path: string
+  is_dir: boolean
+  children: Node[]
+}
+const under = (root: string, path: string) => path === root || path.startsWith(`${root}/`)
+const bytesOf = (held: string | Uint8Array) => (typeof held === 'string' ? new TextEncoder().encode(held) : held)
+export async function insideOf(folder: InternalFolder): Promise<Record<string, string | null>> {
+  const all = await folder.list()
+  const text = async (path: string) => new TextDecoder().decode((await folder.read(path)) ?? undefined)
+  const told = all.map(async ({ path, entry }) => [path, entry.key ? await text(path) : null] as const)
+  return Object.fromEntries(await Promise.all(told))
+}
+export class MemoryCrate {
+  readonly files = new Map<string, string | Uint8Array>()
+  readonly dirs = new Set<string>()
+  readonly times = new Map<string, { modified: number; created: number }>()
+  readonly calls: { command: string; args: Args }[] = []
+  readonly trash: { id: string; kind: string; name: string; from: string; trashedAt: number }[] = []
+  before: ((command: string, args: Args) => unknown) | null = null
+  constructor(private readonly root: string) {}
+  readonly invoke = async (command: string, args: Args = {}): Promise<unknown> => {
+    this.calls.push({ command, args })
+    return this.answer(command, ((await this.before?.(command, args)) as Args | undefined) ?? args)
+  }
+  async during<T>(before: NonNullable<MemoryCrate['before']>, run: () => Promise<T>): Promise<T> {
+    this.before = before
+    try {
+      return await run()
+    } finally {
+      this.before = null
+    }
+  }
+  clear() {
+    for (const held of [this.files, this.dirs, this.times]) held.clear()
+    for (const held of [this.calls, this.trash]) held.length = 0
+  }
+  put(path: string, what: Held) {
+    for (const at of parentsOf(path)) {
+      if (this.files.has(at)) throw new Error(`${at} is a file`)
+      this.dirs.add(at)
+    }
+    if (what === null) this.dirs.add(path)
+    else this.files.set(path, what)
+  }
+  fill(root: string, all: Record<string, Held>) {
+    this.put(root, null)
+    for (const [path, what] of Object.entries(all)) this.put(`${root}/${path}`, what)
+  }
+  has(path: string) {
+    return this.files.has(path) || this.dirs.has(path)
+  }
+  inside(folder: string): Record<string, string | null> {
+    const all = [...this.dirs, ...this.files.keys()].filter((one) => one.startsWith(`${folder}/`)).sort()
+    const told = all.map((one) => [one.slice(folder.length + 1), this.dirs.has(one) ? null : this.words(one)] as const)
+    return Object.fromEntries(told)
+  }
+  private words(path: string) {
+    return new TextDecoder().decode(bytesOf(this.files.get(path) ?? ''))
+  }
+  private children(folder: string) {
+    return [...this.dirs, ...this.files.keys()].filter((one) => parentsOf(one)[0] === folder).sort()
+  }
+  private tree(path: string, hidden: boolean): Node {
+    const shown = this.children(path).filter((one) => hidden || !nameOf(one).startsWith('.'))
+    return {
+      name: nameOf(path),
+      path,
+      is_dir: this.dirs.has(path),
+      children: shown.map((one) => this.tree(one, hidden)),
+    }
+  }
+  private drop(path: string) {
+    for (const held of [this.files, this.dirs, this.times])
+      for (const one of [...held.keys()]) if (under(path, one)) held.delete(one)
+  }
+  private copy(from: string, to: string) {
+    if (this.has(to)) throw new Error('something already lives there')
+    for (const one of [...this.dirs]) if (under(from, one)) this.put(`${to}${one.slice(from.length)}`, null)
+    for (const [one, held] of [...this.files]) if (under(from, one)) this.put(`${to}${one.slice(from.length)}`, held)
+  }
+  private move(from: string, to: string) {
+    const times = [...this.times].filter(([one]) => under(from, one))
+    this.copy(from, to)
+    this.drop(from)
+    for (const [one, when] of times) this.times.set(`${to}${one.slice(from.length)}`, when)
+  }
+  private answer(command: string, args: Args): unknown {
+    const [path, from, to] = [args.path, args.from, args.to] as [string, string, string]
+    const held = this.files.get(path)
+    const was = args.was as 'none' | { token?: string } | undefined
+    if (was && (held === undefined ? 'none' : this.words(path)) !== (was === 'none' ? was : was.token)) return 'changed'
+    switch (command) {
+      case 'spaces_root':
+        return this.root
+      case 'list_spaces': {
+        const folders = this.children(this.root).filter((one) => this.dirs.has(one) && !nameOf(one).startsWith('.'))
+        return folders.map((one) => ({ name: nameOf(one), path: one }))
+      }
+      case 'read_tree': {
+        const root = args.root as string
+        if (!this.dirs.has(root)) throw new Error(`${root} is not a folder`)
+        return this.tree(root, (args.options as { showHidden?: boolean }).showHidden === true)
+      }
+      case 'write_note':
+        this.put(path, args.content as string)
+        break
+      case 'write_bytes':
+        this.put(path, args.bytes as Uint8Array)
+        break
+      case 'look_note': {
+        if (held === undefined) return { kind: 'gone' }
+        const text = words(bytesOf(held))
+        return { ...(text === null ? { kind: 'unread' } : { kind: 'text', text }), token: this.words(path) }
+      }
+      case 'read_file':
+        if (held === undefined) throw new Error('no such file')
+        return bytesOf(held).slice().buffer
+      case 'file_stamp':
+        return held === undefined
+          ? null
+          : { modified: 1, created: 2, ...this.times.get(path), len: bytesOf(held).length }
+      case 'set_file_times':
+        this.times.set(path, { modified: args.modified as number, created: args.created as number })
+        break
+      case 'root_identity':
+        return this.dirs.has(path) ? 'disk' : null
+      case 'path_taken':
+      case 'file_there':
+        return this.has(path)
+      case 'create_folder':
+        this.put(path, null)
+        break
+      case 'remove_empty_folder':
+        if (this.children(path).length) return 'filled'
+        this.drop(path)
+        break
+      case 'delete_note':
+      case 'delete_folder':
+        this.drop(path)
+        break
+      case 'copy_path':
+        this.copy(from, to)
+        break
+      case 'rename_note':
+        this.move(from, to)
+        break
+      case 'trash_item': {
+        const entry = {
+          id: crypto.randomUUID(),
+          kind: args.kind as string,
+          name: nameOf(path),
+          from: path,
+          trashedAt: 1,
+        }
+        this.move(path, `${this.root}/.trash/${entry.id}`)
+        this.trash.push(entry)
+        return entry
+      }
+      case 'list_trash':
+        return [...this.trash]
+      case 'restore_trash': {
+        const entry = this.trash.find((one) => one.id === args.id)
+        if (!entry) throw new Error('nothing to restore')
+        this.trash.splice(this.trash.indexOf(entry), 1)
+        this.move(`${this.root}/.trash/${entry.id}`, entry.from)
+        return entry.from
+      }
+    }
+    return null
   }
 }
