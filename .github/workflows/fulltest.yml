@@ -88,6 +88,7 @@ jobs:
       - uses: ./.github/actions/node
 
       - name: The programs the tests run
+        if: ${{ startsWith(matrix.name, 'desktop') }}
         run: bash scripts/test-tools.sh
 
       - name: ${{ matrix.name }}

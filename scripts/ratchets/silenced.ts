@@ -16,7 +16,7 @@ const KINDS: [RegExp, RegExp[]][] = [
       /#!?\[\s*(?:cfg_attr\s*\([^\]]*?\b)?(?:allow|expect)\s*\(/g,
       /#\[\s*(?:cfg_attr\s*\([^\]]*?\b)?ignore\b/g,
       /#!?\[\s*rustfmt::skip\b/g,
-      /^( *)(?:#\[(?:tokio::)?test\]|macro_rules!).*\n(?:(?!\1\}).*\n)*?(?:.*[{>])? *return(?=;| \})/gm,
+      /^( *)(?:#\[(?:tokio::)?test\]|macro_rules!).*\n(?:(?!\1\}).*\n)*?(?:.*[{>])? *return(?=[;,]| \})/gm,
     ],
   ],
   [
@@ -32,9 +32,5 @@ const KINDS: [RegExp, RegExp[]][] = [
 
 const marks = (path: string) => KINDS.find(([files]) => files.test(path))?.[1] ?? []
 
-export const count = () =>
-  perFile(
-    ['.'],
-    (text: string, path: string) => matches(text, marks(path)),
-    (path: string) => !AWAY.test(path) && marks(path).length > 0,
-  )
+export const silenced = (text: string, path: string) => matches(text, marks(path)) as number
+export const count = () => perFile(['.'], silenced, (path: string) => !AWAY.test(path) && marks(path).length > 0)

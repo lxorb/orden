@@ -1,7 +1,10 @@
 const DESKTOP = 'apps/desktop/src/**/*.{ts,svelte}'
 const TESTS = ['**/*.test.ts', '**/test/**/*.ts']
-const IN_A_TEST =
-  'CallExpression:matches([callee.name=/^(test|it)$/], [callee.object.name=/^(test|it)$/], [callee.callee.object.name=/^(test|it)$/]) > :function'
+const TEST = ['', '.object', '.callee.object', '.callee.object.object', '.callee.object.callee.object']
+  .map((path) => `[callee${path}.name=/^(test|it)$/]`)
+  .join(', ')
+const IN_A_TEST = `CallExpression:matches(${TEST}) > :function`
+const SKIPS = 'CallExpression[callee.property.name=/^(skipIf|runIf)$/]'
 const LAWS = {
   'note-writes': {
     files: [DESKTOP],
@@ -93,8 +96,9 @@ const LAWS = {
     broken: {
       [`${IN_A_TEST} ReturnStatement[argument=null]:not(${IN_A_TEST} :function ReturnStatement)`]:
         "test.each(all)('a', () => { if (!tool) return })",
-      "CallExpression[callee.property.name=/^(skipIf|runIf)$/]:not(:has(MemberExpression[object.name='process'][property.name='platform']))":
-        "suite.skipIf(!tool)('a', () => {})",
+      [`${SKIPS}:not([arguments.0.type='BinaryExpression'][arguments.0.left.object.name='process'][arguments.0.left.property.name='platform'])`]:
+        "suite.skipIf(process.platform === 'win32' || !tool)('a', () => {})",
+      [`VariableDeclarator > ${SKIPS}`]: "const linux = suite.runIf(process.platform === 'linux')",
     },
   },
 }

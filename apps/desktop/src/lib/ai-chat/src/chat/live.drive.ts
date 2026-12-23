@@ -1,13 +1,12 @@
 import { describe, expect, test, vi } from 'vitest'
 
 vi.mock('../../../ai-providers/src/keys', async (original) => ({
-  ...(await original<typeof import('../../../ai-providers/src/keys')>()),
+  ...(await original<Record<string, unknown>>()),
   readKey: () => Promise.resolve(process.env.ORDEN_OPENAI_LIVE_KEY ?? ''),
 }))
 const { createApiEngine } = await import('./engine')
 const { newThread } = await import('./threads')
-import type { Provider } from '../../../ai-providers/src/providers'
-import type { EngineEvent, Thread } from '../../../ai-providers/src/chat/types'
+import type { EngineEvent, Provider, Thread } from '../../../ai-providers/src/api'
 import type { Tools } from './tools'
 const PROVIDERS: Provider[] = [
   { id: 'openai', kind: 'openai', name: 'OpenAI', model: '' },
