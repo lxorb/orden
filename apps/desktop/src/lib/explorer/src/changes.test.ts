@@ -25,10 +25,10 @@ const crate = {
       }),
   ),
   put: vi.fn((_job: string, pairs: { from: string; to: string }[]) => Promise.resolve({ done: pairs, failed: [] })),
-  deleteForGood: vi.fn(() => Promise.resolve()),
+  deleteForGood: vi.fn((): Promise<{ path: string; why: string }[]> => Promise.resolve([])),
   listFolder: vi.fn((_path: string): Promise<unknown> => Promise.reject(new Error('not a folder'))),
 }
-vi.mock('./commands', () => crate)
+vi.mock('./commands', async (original) => ({ ...(await original<typeof import('./commands')>()), ...crate }))
 const recorded: unknown[] = []
 const workspace = {
   tabs: [],
@@ -201,7 +201,7 @@ describe("a file explorer's changes", () => {
     })
   })
   test('delete for good every picked file past ones that will not go, naming each that stayed', async () => {
-    crate.deleteForGood.mockRejectedValueOnce([
+    crate.deleteForGood.mockResolvedValueOnce([
       { path: '/home/me/Downloads/a.zip', why: '/home/me/Downloads/a.zip: in use' },
       { path: '/home/me/Downloads/c.zip', why: '/home/me/Downloads/c.zip: denied' },
     ])

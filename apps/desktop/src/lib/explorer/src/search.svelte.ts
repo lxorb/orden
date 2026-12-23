@@ -1,31 +1,20 @@
-import { door } from '@orden/markdown/door'
-import { identifier, within, isDesktop } from '../../platform/src/api'
-import { cancelJob, type Entry, FOUND, type Found, searchBelow } from './commands'
+import { identifier, within } from '../../platform/src/api'
+import { cancelJob, type Entry, type Found, hearing, searchBelow } from './commands'
+import { type Now, renamed, renamesIn, type Went } from './follow'
 
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- the searches by job, never drawn
 const running = new Map<string, Search>()
-const hearing = door(() =>
-  import('@tauri-apps/api/event').then(({ listen }) =>
-    listen<{ job: string; found: Found[] }>(FOUND, ({ payload }) => {
-      running.get(payload.job)?.heard(payload.found)
-    }),
-  ),
-)
-function hear(): Promise<unknown> {
-  if (!isDesktop) return Promise.resolve()
-  return hearing().catch(() => undefined)
-}
+const hear = hearing('explorer://found', ({ job, found }) => running.get(job)?.heard(found))
 function relativeName(root: string, one: Found): string {
   const folder = within(root, one.within) ?? ''
   return folder ? `${folder}/${one.name}` : one.name
 }
 export class Search {
-  readonly root: string
+  root: string
   readonly query: string
   readonly job = identifier()
   found = $state.raw<Entry[]>([])
   done = $state(false)
-  cut = $state(false)
   constructor(root: string, query: string) {
     this.root = root
     this.query = query
@@ -34,8 +23,7 @@ export class Search {
     running.set(this.job, this)
     try {
       await hear()
-      const said = await searchBelow(this.job, this.root, this.query, hidden)
-      this.cut = said.cut
+      await searchBelow(this.job, this.root, this.query, hidden)
     } finally {
       running.delete(this.job)
       this.done = true
@@ -44,24 +32,9 @@ export class Search {
   heard(batch: readonly Found[]) {
     this.found = [...this.found, ...batch.map((one) => ({ ...one, name: relativeName(this.root, one) }))]
   }
-  moved(from: string, to: string): string | null {
-    const was = within(this.root, from)
-    const now = within(this.root, to)
-    if (!was || !now) return null
-    this.found = this.found.map((one) => (one.name === was ? { ...one, name: now } : one))
-    return now
-  }
-  movedAll(pairs: readonly { from: string; to: string }[]) {
-    const names = pairs.flatMap(({ from, to }) => {
-      const was = within(this.root, from)
-      const now = within(this.root, to)
-      return was && now ? [{ was, now }] : []
-    })
-    if (!names.length) return
-    this.found = this.found.map((one) => {
-      const now = names.find(({ was }) => was === one.name)?.now
-      return now === undefined ? one : { ...one, name: now }
-    })
+  follow(all: readonly Went[], now: Now) {
+    this.found = renamed(this.found, renamesIn(this.root, all, now, true))
+    this.root = now(this.root) ?? this.root
   }
   stop() {
     if (!this.done) void cancelJob(this.job)

@@ -11,6 +11,7 @@ const ears = vi.hoisted(() => ({ heard: new Map<string, Heard>() }))
 vi.mock('../../platform/src/tauri', async (original) => ({
   ...(await original<typeof import('../../platform/src/tauri')>()),
   isDesktop: true,
+  invoke: () => Promise.resolve(),
 }))
 vi.mock('@tauri-apps/api/event', () => ({
   listen: (event: string, heard: Heard) => {
@@ -43,14 +44,11 @@ vi.mock('./commands', async (original) => ({
   listFolder: (path: string): Promise<Listing> =>
     Promise.resolve({
       path,
-      parent: null,
       own: false,
       refused: [],
       cut: false,
       entries: readdirSync(path).map((name) => described(join(path, name), name)),
     }),
-  watchFolder: () => Promise.resolve(),
-  unwatchFolder: () => Promise.resolve(),
   listPlaces: () => Promise.resolve([]),
   peekAt: () => Promise.resolve({ bytes: new Uint8Array(), cut: false }),
   searchBelow: (job: string, root: string, query: string) => {

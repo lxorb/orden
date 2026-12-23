@@ -1,68 +1,46 @@
 <script lang="ts">
-  import { joinPath, samePath } from '../../platform/src/api'
-  import { type Entry, listFolder } from './commands'
+  import { type Entry, type Listing, listFolder, watchFolder } from './commands'
   import EntryMark from './EntryMark.svelte'
+  import { under } from './follow'
+  import { between, linesDrawn } from './keys'
   import { openFile } from './open'
   import { ordered, sortShown } from './order'
   import { explorerPrefs } from './prefs.svelte'
-  import { type ExplorerView, watchHeard } from './view.svelte'
+  import type { ExplorerView } from './view.svelte'
 
   const { view, folder, lit = null }: { view: ExplorerView; folder: string; lit?: string | null } = $props()
-  let entries = $state.raw<Entry[]>([])
-  let listed = $state<string | null>(null)
+  let listing = $state.raw<Listing | null>(null)
   const SETTLED_MS = 120
   $effect(() => {
     const at = folder
-    let gone = false
-    let reading = 0
+    let latest: Promise<Listing> | null = null
     let stopWatching: (() => void) | null = null
-    const read = () => {
-      const turn = ++reading
-      return listFolder(at).then(
-        (listing) => {
-          if (gone || turn !== reading) return null
-          entries = listing.entries
-          listed = listing.path
-          return listing.path
-        },
-        () => {
-          if (!gone && turn === reading) entries = []
-          return null
-        },
-      )
+    const read = async () => {
+      const asked = (latest = listFolder(at))
+      const found = await asked.catch(() => null)
+      if (latest !== asked) return
+      listing = found
+      if (found) stopWatching ??= watchFolder(found.path, () => void read())
     }
-    const waiting = setTimeout(() => {
-      void read().then((path) => {
-        if (gone || path === null) return
-        stopWatching = watchHeard(path, (folders) => {
-          if (folders.some((one) => samePath(one, path))) void read()
-        })
-      })
-    }, SETTLED_MS)
+    const waiting = setTimeout(() => void read(), SETTLED_MS)
     return () => {
-      gone = true
+      latest = null
       clearTimeout(waiting)
       stopWatching?.()
     }
   })
-  const rows = $derived(ordered(entries, sortShown(explorerPrefs.sort, false), explorerPrefs.hidden))
-  const SPARE = 8
+  const rows = $derived(ordered(listing?.entries ?? [], sortShown(explorerPrefs.sort, false), explorerPrefs.hidden))
   let scrollTop = $state(0)
   let height = $state(0)
   let rowHeight = $state(28)
   let scroller = $state<HTMLElement>()
-  const drawn = $derived.by(() => {
-    const first = Math.max(0, Math.floor(scrollTop / rowHeight) - SPARE)
-    const last = Math.min(rows.length, Math.ceil((scrollTop + height) / rowHeight) + SPARE)
-    const at: number[] = []
-    for (let one = first; one < last; one++) at.push(one)
-    return at
-  })
+  const drawn = $derived(between(...linesDrawn(rows.length, rowHeight, scrollTop, height)))
   function measure(node: HTMLElement) {
     if (node.offsetHeight > 0) rowHeight = node.offsetHeight
   }
+  const pathOf = (entry: Entry) => under(listing?.path ?? folder, entry.name)
   function press(entry: Entry) {
-    const path = joinPath(listed ?? folder, entry.name)
+    const path = pathOf(entry)
     if (entry.folder) void view.go(path)
     else void openFile(path)
   }
@@ -86,7 +64,7 @@
             tabindex="-1"
             onclick={() => press(entry)}
           >
-            <EntryMark path={joinPath(listed ?? folder, entry.name)} folder={entry.folder} />
+            <EntryMark path={pathOf(entry)} folder={entry.folder} />
             <span class="orden-row-label">{entry.name}</span>
           </button>
         </li>

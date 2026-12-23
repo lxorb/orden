@@ -49,43 +49,52 @@
     const size = readableSize(picked.reduce((sum, one) => sum + one.size, 0))
     return picked.length === 1 ? `${all}, 1 selected (${size})` : `${all}, ${picked.length} selected (${size})`
   })
+  function rename() {
+    if (!takesChanges(view)) return
+    const chosen = view.chosen
+    if (chosen.length > 1) view.renamingMany = chosen
+    else view.renaming = view.picked.cursor
+  }
+  function clear() {
+    view.showWhole()
+    filtering = false
+  }
+  function find() {
+    if (view.filter.trim()) view.searchBelow(view.filter)
+    else filtering = true
+  }
+  const some = () => view.picked.names.size > 0
+  const onOne = () => view.picked.cursor !== null
+  const KEYS: [ids: string[], run: () => unknown, when?: () => boolean][] = [
+    [['explorer.filter'], () => (filtering = true)],
+    [['explorer.search'], find],
+    [['explorer.look'], () => (looking = true), onOne],
+    [['explorer.preview'], () => explorerPrefs.toggle('preview')],
+    [['explorer.list'], () => explorerPrefs.show('list')],
+    [['explorer.grid'], () => explorerPrefs.show('grid')],
+    [['explorer.columns'], () => explorerPrefs.show('columns')],
+    [['explorer.parent', 'explorer.parent.alt'], () => view.up()],
+    [['explorer.location'], () => (typing = true)],
+    [['explorer.hidden'], () => explorerPrefs.toggle('hidden')],
+    [['explorer.new-folder'], () => newFolder(view)],
+    [['explorer.delete'], () => removeForGood(view, view.chosen)],
+    [['tree.delete'], () => trash(view, view.chosen)],
+    [['tree.rename'], rename, () => some() || onOne()],
+    [['fixed.copy'], () => fileClipboard.hold(view.chosen, false), some],
+    [['fixed.cut'], () => takesChanges(view) && fileClipboard.hold(view.chosen, true), some],
+    [['fixed.paste'], () => paste(view)],
+    [['edit.undo'], () => workspace.undoFileAction()],
+    [['edit.redo', 'edit.redo.alt'], () => workspace.redoFileAction()],
+  ]
   function onkey(event: KeyboardEvent) {
     if (event.defaultPrevented || event.target instanceof HTMLInputElement) return
-    const pressed = (id: string) => shortcuts.pressed(id, event)
-    let run: (() => unknown) | null = null
-    const chosen = view.chosen
-    if (event.key === 'Escape' && (view.search || view.filter)) {
-      run = () => {
-        view.filter = ''
-        view.endSearch()
-        filtering = false
-      }
-    } else if (pressed('explorer.filter')) run = () => (filtering = true)
-    else if (pressed('explorer.search')) {
-      run = () => {
-        if (view.filter.trim()) view.searchBelow(view.filter)
-        else filtering = true
-      }
-    } else if (pressed('explorer.look') && view.picked.cursor !== null) run = () => (looking = true)
-    else if (pressed('explorer.preview')) run = () => explorerPrefs.togglePreview()
-    else if (pressed('explorer.list')) run = () => explorerPrefs.show('list')
-    else if (pressed('explorer.grid')) run = () => explorerPrefs.show('grid')
-    else if (pressed('explorer.columns')) run = () => explorerPrefs.show('columns')
-    else if (pressed('explorer.parent') || pressed('explorer.parent.alt')) run = () => view.up()
-    else if (pressed('explorer.location')) run = () => (typing = true)
-    else if (pressed('explorer.hidden')) run = () => explorerPrefs.toggleHidden()
-    else if (pressed('explorer.new-folder')) run = () => newFolder(view)
-    else if (pressed('explorer.delete')) run = () => removeForGood(view, chosen)
-    else if (pressed('tree.delete')) run = () => trash(view, chosen)
-    else if (pressed('tree.rename') && chosen.length > 1) run = () => takesChanges(view) && (view.renamingMany = chosen)
-    else if (pressed('tree.rename') && view.picked.cursor !== null)
-      run = () => takesChanges(view) && (view.renaming = view.picked.cursor)
-    else if (pressed('fixed.copy') && chosen.length) run = () => fileClipboard.hold(chosen, false)
-    else if (pressed('fixed.cut') && chosen.length) run = () => takesChanges(view) && fileClipboard.hold(chosen, true)
-    else if (pressed('fixed.paste')) run = () => paste(view)
-    else if (pressed('edit.undo')) run = () => workspace.undoFileAction()
-    else if (pressed('edit.redo') || pressed('edit.redo.alt')) run = () => workspace.redoFileAction()
-    else if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) run = () => list?.menuHere()
+    const known = () =>
+      KEYS.find(([ids, , when]) => ids.some((id) => shortcuts.pressed(id, event)) && (!when || when()))?.[1]
+    const menus = event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)
+    const run =
+      event.key === 'Escape' && (view.search || view.filter)
+        ? clear
+        : (known() ?? (menus ? () => list?.menuHere() : null))
     if (!run) return
     event.preventDefault()
     void run()

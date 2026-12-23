@@ -66,9 +66,10 @@ const fences: boolean[] = []
 let carries = true
 vi.mock('./changes', () => ({
   changeable: () => true,
-  trash: (_view: unknown, paths: string[]) => {
+  trash: async (_view: unknown, paths: string[], _asked: boolean, tell: (said: string) => void) => {
     trashed.push(paths)
-    return Promise.resolve()
+    await Promise.resolve()
+    if (paths[0]?.endsWith('in-use.zip')) tell(`${paths[0]} is in use`)
   },
   carry: (_view: unknown, paths: string[], to: string, how: string, options: { fenced?: boolean } = {}) => {
     carried.push({ paths, to, how })

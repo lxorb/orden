@@ -1,6 +1,7 @@
-import { invoke } from '../../platform/src/api'
+import { door } from '@orden/markdown/door'
+import { invoke, isDesktop, samePath } from '../../platform/src/api'
 import type { OutsideTicket } from '../../file-undo/src/api'
-import { moved } from './follow'
+import { leftOf, went } from './follow'
 
 export interface Entry {
   name: string
@@ -13,7 +14,6 @@ export interface Entry {
 }
 export interface Listing {
   path: string
-  parent: string | null
   entries: Entry[]
   own: boolean
   cut: boolean
@@ -29,26 +29,46 @@ export interface Place {
 export const listFolder = (path: string): Promise<Listing> => invoke<Listing>('explorer_list', { path })
 export const listPlaces = (): Promise<Place[]> => invoke<Place[]>('explorer_places')
 export const openWithSystem = (path: string): Promise<void> => invoke<undefined>('explorer_open', { path })
-const watchTurns = new Map<string, Promise<void>>()
-function inTurn(folder: string, command: string): Promise<void> {
-  const before = watchTurns.get(folder) ?? Promise.resolve()
-  const turn = before.then(() => invoke<undefined>(command, { folder }))
-  const settled = turn.then(
-    () => undefined,
-    () => undefined,
-  )
-  watchTurns.set(folder, settled)
-  void settled.then(() => {
-    if (watchTurns.get(folder) === settled) watchTurns.delete(folder)
-  })
-  return turn
+export interface Progress {
+  bytes: number
+  total: number
 }
-export const watchFolder = (folder: string): Promise<void> => inTurn(folder, 'explorer_watch')
-export const unwatchFolder = (folder: string): Promise<void> => inTurn(folder, 'explorer_unwatch')
-export const CHANGED = 'explorer://changed'
+interface Told {
+  'explorer://changed': { folders: string[] }
+  'explorer://progress': Progress & { job: string }
+  'explorer://found': { job: string; found: Found[] }
+}
+export function hearing<Name extends keyof Told>(event: Name, heard: (payload: Told[Name]) => void) {
+  const listening = door(() =>
+    import('@tauri-apps/api/event').then(({ listen }) => listen<Told[Name]>(event, ({ payload }) => heard(payload))),
+  )
+  const quiet = () => undefined
+  return (): Promise<void> => (isDesktop ? listening().then(quiet, quiet) : Promise.resolve())
+}
+const hearers = new Set<(folders: readonly string[]) => void>()
+const hearChanges = hearing('explorer://changed', ({ folders }) => {
+  for (const hear of hearers) hear(folders)
+})
+export function watchFolder(folder: string, changed: () => void): () => void {
+  const hear = (folders: readonly string[]) => {
+    if (folders.some((one) => samePath(one, folder))) changed()
+  }
+  hearers.add(hear)
+  const watched = hearChanges()
+    .then(() => hearers.has(hear) && invoke<undefined>('explorer_watch', { folder }).then(() => true))
+    .catch(() => false)
+  return () => {
+    hearers.delete(hear)
+    void watched.then((on) => on && invoke<undefined>('explorer_unwatch', { folder }))
+  }
+}
 export interface Pair {
   from: string
   to: string
+}
+export interface Failed {
+  path: string
+  why: string
 }
 export interface Transferred {
   done: (Pair & { stayed?: boolean })[]
@@ -60,32 +80,49 @@ export interface Transferred {
 export type Clash = 'replace' | 'skip' | 'keep'
 export const makeIn = (folder: string, name: string, file: boolean): Promise<string> =>
   invoke<string>('explorer_make', { folder, name, file })
-export async function renameTo(path: string, name: string): Promise<string> {
-  const to = await invoke<string>('explorer_rename', { path, name })
-  moved(path, to)
+export async function renameTo(from: string, name: string): Promise<string> {
+  const to = await invoke<string>('explorer_rename', { path: from, name })
+  went([{ from, to }])
   return to
 }
-function carried(done: Transferred, how: 'copy' | 'move'): Transferred {
-  if (how === 'move') for (const one of done.done) if (!one.stayed) moved(one.from, one.to)
-  return done
-}
-export interface Failed {
-  path: string
-  why: string
-}
+const gone = (paths: readonly string[]) => went(paths.map((from) => ({ from, to: null })))
+const binned = (tickets: readonly OutsideTicket[]) => gone(tickets.map((one) => one.path))
 export interface Trashing {
   went: OutsideTicket[]
   failed: Failed[]
   binless: string[]
 }
-export const trashPaths = (paths: readonly string[]): Promise<OutsideTicket[]> =>
-  invoke<OutsideTicket[]>('explorer_trash', { paths })
+export async function trashPaths(paths: readonly string[]): Promise<OutsideTicket[]> {
+  try {
+    const tickets = await invoke<OutsideTicket[]>('explorer_trash', { paths })
+    binned(tickets)
+    return tickets
+  } catch (error) {
+    binned((error as Partial<Trashing>).went ?? [])
+    throw error
+  }
+}
 export const untrash = (tickets: readonly OutsideTicket[]): Promise<string[]> =>
   invoke<string[]>('explorer_untrash', { tickets })
-export const deleteForGood = (paths: readonly string[]): Promise<void> =>
-  invoke<undefined>('explorer_delete', { paths })
+export async function deleteForGood(paths: readonly string[]): Promise<Failed[]> {
+  const stayed = await invoke<undefined>('explorer_delete', { paths }).then(
+    () => [],
+    (error: unknown) => {
+      if (Array.isArray(error)) return error as Failed[]
+      throw error
+    },
+  )
+  const kept = stayed.map((one) => one.path)
+  gone(leftOf(paths, kept))
+  return stayed
+}
 export const clashesIn = (sources: readonly string[], folder: string): Promise<string[]> =>
   invoke<string[]>('explorer_clashes', { sources, folder })
+async function carried(command: string, args: { how: 'copy' | 'move' } & Record<string, unknown>) {
+  const done = await invoke<Transferred>(command, args)
+  if (args.how === 'move') went(done.done.filter((one) => !one.stayed))
+  return done
+}
 export const transfer = (
   job: string,
   sources: readonly string[],
@@ -95,19 +132,10 @@ export const transfer = (
   staying: readonly string[] = [],
   fenced = false,
 ): Promise<Transferred> =>
-  invoke<Transferred>('explorer_transfer', {
-    job,
-    sources,
-    folder,
-    how,
-    clash,
-    staying,
-    ...(fenced ? { fenced } : {}),
-  }).then((done) => carried(done, how))
+  carried('explorer_transfer', { job, sources, folder, how, clash, staying, ...(fenced ? { fenced } : {}) })
 export const put = (job: string, pairs: readonly Pair[], how: 'copy' | 'move'): Promise<Transferred> =>
-  invoke<Transferred>('explorer_put', { job, pairs, how }).then((done) => carried(done, how))
+  carried('explorer_put', { job, pairs, how })
 export const cancelJob = (job: string): Promise<void> => invoke<undefined>('explorer_cancel', { job })
-export const PROGRESS = 'explorer://progress'
 export interface Facts extends Entry {
   path: string
   born: number | null
@@ -142,4 +170,3 @@ export interface Searched {
 }
 export const searchBelow = (job: string, folder: string, query: string, hidden: boolean): Promise<Searched> =>
   invoke<Searched>('explorer_search', { job, folder, query, hidden })
-export const FOUND = 'explorer://found'

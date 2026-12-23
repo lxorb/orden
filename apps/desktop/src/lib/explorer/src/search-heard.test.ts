@@ -10,8 +10,8 @@ vi.mock('@tauri-apps/api/event', () => ({
     return () => undefined
   },
 }))
-vi.mock('./commands', () => ({
-  FOUND: 'explorer://found',
+vi.mock('./commands', async (original) => ({
+  ...(await original<typeof import('./commands')>()),
   cancelJob: () => Promise.resolve(),
   searchBelow: (job: string) => {
     ears.heard?.({

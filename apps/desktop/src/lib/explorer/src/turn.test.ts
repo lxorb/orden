@@ -8,14 +8,13 @@ const DISK: Record<string, string[]> = {
   '/home/me/Music': ['a.mp3'],
 }
 vi.mock('./commands', () => ({
-  CHANGED: 'explorer://changed',
+  hearing: () => () => Promise.resolve(),
   listFolder: (path: string): Promise<Listing> => {
     const names = DISK[path]
     if (!names) return Promise.reject(new Error(`${path}: No such file or directory`))
     return Promise.resolve(listing(path, names))
   },
-  watchFolder: () => Promise.resolve(),
-  unwatchFolder: () => Promise.resolve(),
+  watchFolder: () => () => undefined,
   listPlaces: () => Promise.resolve([{ kind: 'home', path: '/home/me', name: null }]),
 }))
 interface Shown {

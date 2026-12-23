@@ -36,14 +36,14 @@ vi.mock('../../platform/src/tauri', (original) =>
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 await import('../../workspace-ports')
-const { places } = await import('./places.svelte')
+const { pins } = await import('./pins.svelte')
 const { put, renameTo, transfer } = await import('./commands')
 const { openExplorer } = await import('./open')
 const { readSpec } = await import('./spec')
 const { viewOf } = await import('./view.svelte')
 function pinned(...paths: string[]) {
-  for (const one of [...places.pinned]) places.unpin(one)
-  for (const one of paths) places.pin(one)
+  for (const one of [...pins.list]) pins.unpin(one)
+  for (const one of paths) pins.pin(one)
 }
 const kept = (): unknown => JSON.parse(localStorage.getItem('orden:explorer-pinned') ?? 'null')
 describe('a pinned folder follows a rename or move made in Orden', () => {
@@ -62,42 +62,42 @@ describe('a pinned folder follows a rename or move made in Orden', () => {
   test('renaming a pinned folder outside a space', async () => {
     pinned('/home/me/Projects', '/home/me/Music')
     await renameTo('/home/me/Projects', 'Work')
-    expect(places.pinned).toEqual(['/home/me/Work', '/home/me/Music'])
+    expect(pins.list).toEqual(['/home/me/Work', '/home/me/Music'])
     expect(kept()).toEqual(['/home/me/Work', '/home/me/Music'])
   })
   test('renaming the folder that holds a pinned one', async () => {
     pinned('/home/me/Projects/orden')
     await renameTo('/home/me/Projects', 'Work')
-    expect(places.pinned).toEqual(['/home/me/Work/orden'])
+    expect(pins.list).toEqual(['/home/me/Work/orden'])
   })
   test('moving a pinned folder, and taking the move back', async () => {
     pinned('/home/me/Projects')
     await transfer('job', ['/home/me/Projects'], '/mnt/disk', 'move', 'keep')
-    expect(places.pinned).toEqual(['/mnt/disk/Projects'])
+    expect(pins.list).toEqual(['/mnt/disk/Projects'])
     await put('job', [{ from: '/mnt/disk/Projects', to: '/home/me/Projects' }], 'move')
-    expect(places.pinned).toEqual(['/home/me/Projects'])
+    expect(pins.list).toEqual(['/home/me/Projects'])
   })
   test('a copy, or a move that stayed, leaves the pin where it is', async () => {
     pinned('/home/me/Projects')
     await transfer('job', ['/home/me/Projects'], '/mnt/disk', 'copy', 'keep')
     await transfer('job', ['/home/me/Projects'], '/mnt/disk', 'move', 'keep', ['/home/me/Projects'])
-    expect(places.pinned).toEqual(['/home/me/Projects'])
+    expect(pins.list).toEqual(['/home/me/Projects'])
   })
   test('renaming a pinned folder in a space', async () => {
     pinned('/s/Trips/Rome')
     await workspace.rename('/s/Trips', 'Travel')
-    expect(places.pinned).toEqual(['/s/Travel/Rome'])
+    expect(pins.list).toEqual(['/s/Travel/Rome'])
     expect(kept()).toEqual(['/s/Travel/Rome'])
   })
   test('renaming the space that holds a pinned folder', async () => {
     pinned('/s/Trips')
     await workspace.fileMoved('/s', '/t', 'space')
-    expect(places.pinned).toEqual(['/t/Trips'])
+    expect(pins.list).toEqual(['/t/Trips'])
   })
   test('a pin moved onto one already pinned is kept once', async () => {
     pinned('/home/me/A', '/home/me/B')
     await renameTo('/home/me/A', 'B')
-    expect(places.pinned).toEqual(['/home/me/B'])
+    expect(pins.list).toEqual(['/home/me/B'])
   })
   test('an explorer tab in or past a renamed folder goes along, its way back too', async () => {
     const tab = await openExplorer('/home/me/Projects/orden', false)
