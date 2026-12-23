@@ -300,11 +300,11 @@ function askingOf(answer: (id: string) => boolean | null, category = 'writing') 
         given.push({ id, allow })
         return Promise.resolve(true)
       },
-      answered: (id) => {
+      answered: async (id) => {
         waited.push(id)
         const said = answer(id)
         if (said !== null) given.push({ id, allow: said })
-        return Promise.resolve(said === true)
+        return said === true
       },
       asked: () => Promise.resolve(() => undefined),
     },
@@ -323,6 +323,16 @@ describe('a call that asks the reader first', () => {
     )
     return heard
   }
+  test('ends with the reason, and its question is put away, when no answer can be heard', async () => {
+    answers = [stream('anthropic-1')]
+    const { engine, given, waited } = asking(() => {
+      throw new Error('no ears')
+    })
+    const heard = await sent(engine, newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'approve'))
+    expect(heard.at(-1)).toEqual({ type: 'done', stop: 'error', error: 'no ears' })
+    expect(given).toEqual(waited.map((id) => ({ id, allow: false })))
+    expect(waited).toHaveLength(1)
+  })
   test('waits in its row for Approve, then goes through', async () => {
     answers = [stream('anthropic-1'), stream('anthropic-2')]
     const { engine, waited } = asking(() => true)
