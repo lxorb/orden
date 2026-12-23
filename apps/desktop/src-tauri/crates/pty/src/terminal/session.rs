@@ -470,6 +470,27 @@ mod tests {
         let (held, heard) = opened(&place, "t1", cols, rows);
         (held, heard, folder)
     }
+    #[test]
+    fn a_copy_that_ends_at_once_or_does_not_run_leaves_the_start_to_the_app() {
+        let named = if cfg!(windows) { r"System32\hostname.exe" } else { "bin/true" };
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "/usr".into());
+        let ends = std::fs::read(PathBuf::from(root).join(named)).expect("a program");
+        for (key, bytes) in [("ends", ends), ("no-program", b"not a program".to_vec())] {
+            let (folder, mut place) = place();
+            let apart = hold::Apart {
+                folder: folder.path().join("holder"),
+                bundled: folder.path().join("orden-hold.exe"),
+            };
+            orden_base::paths::put(&apart.bundled, bytes).expect("a bundle");
+            place.starter.apart = Some(apart);
+            let (held, heard) = opened(&place, key, 80, 24);
+            line(&held, SAYS_OK);
+            let (said, _) = printed_until(&held, &heard, "orden-ok");
+            assert!(said.contains("orden-ok"), "{key}: {said:?}");
+            assert!(folder.path().join("holder").is_dir(), "{key}: no copy was tried");
+            taken(&held).end();
+        }
+    }
     fn typed(held: &Held, bytes: &str) {
         if let Some(session) = held.lock().expect("the session").as_ref() {
             let _ = session.write(bytes.as_bytes());
