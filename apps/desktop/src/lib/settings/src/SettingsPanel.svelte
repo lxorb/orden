@@ -17,9 +17,18 @@
   import LogOut from 'lucide/dist/esm/icons/log-out.mjs'
   import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
   import { cubicOut } from 'svelte/easing'
-  import { Swatches } from '../../ui-controls/src/api'
   import { account, readableSize, usage } from '../../accounts/src/api'
-  import { accelerator, EditRow, Glyph, Hint, Segmented, Switch, Select } from '../../ui-controls/src/api'
+  import {
+    accelerator,
+    EditRow,
+    Glyph,
+    Hint,
+    Outward,
+    Segmented,
+    Select,
+    Swatches,
+    Switch,
+  } from '../../ui-controls/src/api'
   import DefaultBrowser from './DefaultBrowser.svelte'
   import { doubles } from './doubles'
   import FontPicker from './FontPicker.svelte'
@@ -27,17 +36,16 @@
     portOf,
     type SettingsPart,
     type SettingsPartHost,
+    type SettingsSectionId,
     settingsPartsIn,
     type TerminalKeyRow,
     type TerminalKeys,
     whenLoaded,
   } from '@orden/contracts'
-  import { Outward } from '../../ui-controls/src/api'
   import { Icon } from '../../glyphs/src/api'
   import { Addresses, Leaving, NameRow, Security } from '../../accounts-ui/src/api'
   import SyncPane from './SyncPane.svelte'
   import { holdScroll } from '../../panes/src/api'
-  import type { SettingsSectionId } from '@orden/contracts'
   import { settings } from './window.svelte'
   import {
     BY_ID,
@@ -56,15 +64,13 @@
   import { offers } from './ask-settings'
   import { ICONS, sectionGroups } from './sections'
   import { type Place, search } from './settings-search'
-  import { openExternal } from '../../platform/src/api'
   import ThemeStore from './ThemeStore.svelte'
   import { store } from '../../theme-looks/src/api'
   import { type Field, type PictureSide, preferences } from './preferences'
   import { type Default, defaultOf, resettable } from './defaults'
   import { shortcutField, vimField } from './shortcut-fields'
   import { workspace } from '../../workspace/src/api'
-  import { dur, fly, slide } from '../../platform/src/api'
-  import { rootedAt, waited } from '../../platform/src/api'
+  import { dur, fly, openExternal, rootedAt, slide, waited } from '../../platform/src/api'
 
   const { paged = false, searching = false }: { paged?: boolean; searching?: boolean } = $props()
   let refused = $state<string | null>(null)
@@ -998,7 +1004,6 @@
   nav {
     display: flex;
     flex-direction: column;
-    gap: 0;
     padding: var(--space-5) var(--space-3);
     border-inline-end: 1px solid var(--line);
     background: var(--page-ground, var(--bg));
@@ -1026,6 +1031,7 @@
     flex-direction: column;
   }
   .sheet:not(.phone) .item {
+    gap: var(--space-3);
     border-block: 1px solid transparent;
     background-clip: padding-box;
   }
@@ -1040,9 +1046,6 @@
     font-weight: var(--weight-strong);
     letter-spacing: 0.02em;
     color: var(--muted);
-  }
-  .sheet:not(.phone) .item {
-    gap: var(--space-3);
   }
   .item.is-on .glyph {
     color: var(--accent);
@@ -1075,34 +1078,22 @@
     max-width: var(--screen-pair);
   }
   .pane h2 {
-    margin: 0 0 var(--space-2);
+    margin: 0 0 var(--space-3);
     font-family: var(--font-ui);
-    font-size: 1.15em;
-    font-weight: var(--weight-strong);
+    font-size: calc(var(--text-base) * 1.75);
+    font-weight: 700;
+    letter-spacing: -0.02em;
     color: var(--text-strong);
   }
-  .pane h3 {
-    margin: var(--space-3) 0 calc(-1 * var(--space-2));
+  :where(.pane) :global(h3) {
     font-family: var(--font-ui);
-    font-size: var(--text-sm);
     font-weight: var(--weight-strong);
-    color: var(--muted-strong);
-  }
-  .pane h3:first-child,
-  .pane .orden-pane-head + h3 {
-    margin-top: 0;
   }
   .part {
     display: contents;
   }
   .sheet:not(.phone) .pane {
     gap: var(--space-3);
-  }
-  .sheet:not(.phone) .pane h2 {
-    margin: 0 0 var(--space-3);
-    font-size: calc(var(--text-base) * 1.75);
-    font-weight: 700;
-    letter-spacing: -0.02em;
   }
   .sheet:not(.phone) .pane :global(h3) {
     margin: var(--space-5) 0 0;
@@ -1354,24 +1345,23 @@
     color: var(--muted);
   }
   .setting .value.said {
-    flex: none;
     width: auto;
-    font-family: var(--font-mono);
     font-size: var(--text-sm);
     color: var(--muted-strong);
-    unicode-bidi: isolate;
     user-select: text;
     -webkit-user-select: text;
   }
-  .setting .chevron {
+  .chevron {
     flex: none;
-    width: 14px;
-    height: 14px;
     fill: none;
     stroke: var(--muted);
     stroke-width: 1.5;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+  .setting .chevron {
+    width: 14px;
+    height: 14px;
   }
   @media (hover: hover) {
     button.setting:hover,
@@ -1476,26 +1466,20 @@
   .conflicts .setting.shortcut {
     gap: var(--space-3);
   }
-  .conflicts .name .link {
+  .setting .name .link {
     padding: 0;
-    margin-inline-start: var(--space-2);
     border: none;
     background: none;
     font: inherit;
-    font-size: var(--text-xs);
     color: var(--accent);
     cursor: default;
+  }
+  .conflicts .name .link {
+    margin-inline-start: var(--space-2);
+    font-size: var(--text-xs);
   }
   .setting .name small.reach {
     overflow-wrap: anywhere;
-  }
-  .setting .name small.reach .link {
-    padding: 0;
-    border: none;
-    background: none;
-    font: inherit;
-    color: var(--accent);
-    cursor: default;
   }
   .setting .name small.caution {
     color: var(--muted-strong);
@@ -1523,9 +1507,6 @@
     font-size: var(--text-sm);
     color: var(--muted);
     line-height: 1.5;
-  }
-  .hint.caption {
-    margin-top: calc(-1 * var(--space-2));
   }
   .hint.caption .link {
     padding-block: 0;
@@ -1659,7 +1640,6 @@
     text-overflow: ellipsis;
   }
   .sheet.phone nav {
-    gap: 0;
     padding: var(--space-3) var(--space-4) calc(var(--space-5) + var(--touch-bottom));
     border-inline-end: none;
     background: none;
@@ -1674,17 +1654,10 @@
     font-size: 13px;
   }
   .sheet.phone .rows {
-    gap: 0;
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     background: var(--surface);
     overflow: clip;
-  }
-  .sheet.phone .group + .group {
-    margin-top: var(--space-5);
-  }
-  .sheet.phone .item.is-on .glyph {
-    color: var(--accent);
   }
   .sheet.phone .item {
     position: relative;
@@ -1707,20 +1680,11 @@
   }
   .sheet.phone .item .chevron {
     display: block;
-    flex: none;
     width: var(--touch-mark);
     height: var(--touch-mark);
-    fill: none;
-    stroke: var(--muted);
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .sheet.phone .body {
     padding: var(--space-3) var(--space-4) calc(var(--space-6) + var(--touch-bottom));
-  }
-  .sheet.phone .pane {
-    gap: var(--space-4);
   }
   .sheet.phone .pane :global(h3) {
     margin: var(--space-3) 0 calc(-1 * var(--space-2)) 14px;

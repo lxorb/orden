@@ -37,31 +37,18 @@ interface Feature {
   label: string
   hint: string
   words: string[]
-  more?: () => Field[]
 }
-function featureFields(one: Feature): Field[] {
-  return [
-    {
-      kind: 'switch',
-      key: `experimental.${one.key}`,
-      label: one.label,
-      hint: one.hint,
-      words: [...EXPERIMENTAL_WORDS, ...one.words],
-      initial: false,
-      get: () => experimentalOn() && hiddenKinds.hidden.includes(one.word),
-      set: (on) => void turnFeature(one.word, on),
-    },
-    ...(one.more?.() ?? []),
-  ]
-}
+const featureField = (one: Feature): Field => ({
+  kind: 'switch',
+  key: `experimental.${one.key}`,
+  label: one.label,
+  hint: one.hint,
+  words: [...EXPERIMENTAL_WORDS, ...one.words],
+  initial: false,
+  get: () => experimentalOn() && hiddenKinds.hidden.includes(one.word),
+  set: (on) => void turnFeature(one.word, on),
+})
 function features(): Feature[] {
-  const bases: Feature = {
-    key: 'databases',
-    word: BASES_WORD,
-    label: 'Databases',
-    hint: 'Adds databases, notes that show other notes as a table, board or calendar; turning them off keeps the files.',
-    words: ['database', 'databases', 'base', 'bases', 'table', 'board', 'kanban', 'notion'],
-  }
   return [
     ...(isDesktop
       ? [
@@ -95,13 +82,19 @@ function features(): Feature[] {
       hint: 'Adds a timer and records the app, site and tab in front and how busy the computer is.',
       words: ['time', 'tracking', 'timer', 'hours', 'activity', 'screen time', 'toggl'],
     },
-    bases,
+    {
+      key: 'databases',
+      word: BASES_WORD,
+      label: 'Databases',
+      hint: 'Adds databases, notes that show other notes as a table, board or calendar; turning them off keeps the files.',
+      words: ['database', 'databases', 'base', 'bases', 'table', 'board', 'kanban', 'notion'],
+    },
   ]
 }
 export function experimentalPane(): Pane {
   return {
     id: 'experimental',
     label: 'Experimental',
-    groups: [{ title: '', fields: features().flatMap(featureFields) }],
+    groups: [{ title: '', fields: features().map(featureField) }],
   }
 }

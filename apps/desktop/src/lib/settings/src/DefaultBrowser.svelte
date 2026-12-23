@@ -1,9 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { message } from '../../ui-kit/src/api'
-  import { dur, fade } from '../../platform/src/api'
+  import { dur, fade, invoke } from '../../platform/src/api'
   import { settings } from './window.svelte'
-  import { invoke } from '../../platform/src/api'
 
   let is = $state<boolean | null>(null)
   async function check() {
