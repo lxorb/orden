@@ -3398,10 +3398,12 @@ class Workspace {
       await oneWriteAt(path, async (turn) => {
         const read = await this.readAs(kind, path, note.seenIn)
         await turn.write(() => {
+          if (note.path !== path) return
           if (read.kind === 'text') this.opened.make({ kind, path, name, text: read.text, dirty: false })
           else if (read.kind === 'gone' && note.waits === 'folder') this.fileWentFrom(note)
         })
       }).catch((error: unknown) => log('error', `arrived: ${path} - ${String(error)}`))
+      if (note.path !== null && note.path !== path) await this.arrived(note.path)
     }
   }
   async lookAgain() {
