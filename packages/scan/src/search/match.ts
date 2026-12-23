@@ -68,6 +68,10 @@ export interface Hit {
 }
 const LINE = 200
 const shownLine = (raw: string): string => Array.from(raw.trim()).slice(0, LINE).join('')
+export function lineNow({ text, line }: Pick<Hit, 'text' | 'line'>, body: string): number {
+  const same = body.split('\n').flatMap((raw, at) => (shownLine(raw) === text ? [at] : []))
+  return same.sort((one, other) => Math.abs(one - line) - Math.abs(other - line))[0] ?? line
+}
 export const shownWhole = (text: string): boolean => Array.from(text).length < LINE
 export interface Work {
   notes: number

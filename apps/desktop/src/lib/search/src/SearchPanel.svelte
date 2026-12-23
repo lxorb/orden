@@ -8,7 +8,7 @@
   import { OPERATORS, toldOf } from '@orden/scan/search/query'
   import { searchWarmth, type Warming } from './api'
   import { chosen, completing, naming, nearest, offered } from '@orden/scan/search/suggest'
-  import type { Hit, Range } from '@orden/scan/search/match'
+  import { type Hit, lineNow, type Range } from '@orden/scan/search/match'
   import { pieces, taskOf, taskWordsOf } from '@orden/scan/search/task'
   import { Suggest } from '../../matching/src/api'
   import { nodesIn, tagTree } from './tag-tree'
@@ -183,7 +183,8 @@
       return
     }
     await workspace.open(hit.path, how)
-    if (ask !== 'behind') ongoto?.(hit.line)
+    const note = workspace.documentAt(hit.path)
+    if (note && ask !== 'behind') workspace.goto = { path: hit.path, line: lineNow(hit, note.text) }
   }
 </script>
 
