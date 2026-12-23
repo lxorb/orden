@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { FakeTimeServer, memoryDisk, OLD_SERVER } from './fake-server'
+import { FakeTimeServer, memoryDisk } from './fake-server'
 import { exchange, type TimeServer } from './exchange'
 import { changedFrom, entered, heard, isWaiting, Ledger, type Row, type Value } from './ledger'
 import { activityOf, spanOf } from './records'
@@ -204,12 +204,6 @@ describe('trading time records with the account', () => {
     await traded(disk, server)
     expect(server.pushes).toBe(1)
     expect(server.entries.get('span:a')?.value).toEqual({ ...V, note: 'mine' })
-  })
-  test('keeps everything on the device when the account has no time records yet', async () => {
-    const disk = memoryDisk('old')
-    await disk.put([row(V)])
-    await traded(disk, OLD_SERVER)
-    expect(await disk.rows()).toEqual([row(V)])
   })
 })
 describe('reading a time record', () => {

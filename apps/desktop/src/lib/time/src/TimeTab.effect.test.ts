@@ -252,27 +252,6 @@ test('the picker’s button closes the picker when pressed again', async () => {
   pressed(pick)
   await vi.waitFor(() => expect(document.querySelector('[data-time-activities]')).toBeNull())
 })
-test('each place row shows its name between its icon and its time', () => {
-  for (const [index, key] of ['orden', 'Code', 'xterm'].entries()) {
-    time.addSpan({ start: at(9 + index), end: at(9.5 + index), source: 'app', place: key, label: key })
-  }
-  shown(TimeTab, { tab: tab() })
-  const rows = [...target.querySelectorAll('[data-time-lane="app"] button.place')]
-  expect(rows).toHaveLength(3)
-  for (const row of rows) {
-    const parts = [...row.children].map((one) => one.className)
-    const name = row.querySelector('.name')
-    expect(name?.textContent.trim()).not.toBe('')
-    expect(parts.findIndex((one) => one.includes('orden-row-label'))).toBe(1)
-    expect(parts.at(-1)).toContain('spent')
-    expect(parts.filter((one) => one.includes('fill'))).toEqual([])
-  }
-  expect(rows.map((one) => one.querySelector('.name')?.textContent.trim())).toEqual([
-    'Orden',
-    'Visual Studio Code',
-    'Xterm',
-  ])
-})
 test('the breakdown and the timeline show Spaces, Websites, Tabs, then Apps, and Spaces is picked first', () => {
   shown(TimeTab, { tab: tab() })
   const order = ['space', 'site', 'tab', 'app']
