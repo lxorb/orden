@@ -1,5 +1,4 @@
 import { bodyOf, forgetBodies, storedFirst } from './bodies'
-import { among } from './bound'
 import { byteLength, cleanPersonName, now, sha256 } from './crypto'
 import { assetsNamedIn, picturesOf } from './pictures'
 import type { Env, Note } from './types'
@@ -15,6 +14,7 @@ const AFTER_THREE = 90 * DAY
 export const MOST_VERSION_BYTES = 2 * 1024 * 1024 * 1024
 const ACCOUNTS_AT_ONCE = 20
 const AT_ONCE = 400
+const MOST_CAPPED = 1600
 const MOST_SHOWN = 300
 export const MOST_KEPT = 1024
 const DEVICE_LIMIT = 40
@@ -214,45 +214,30 @@ export async function sweepVersions(env: Env, at: number): Promise<number> {
   return (await forgetBodies(env, freed)) + (await capVersions(env))
 }
 async function capVersions(env: Env): Promise<number> {
-  const { results: over } = await env.DB.prepare(
-    `select s.user_id as user_id, sum(v.size) as bytes
-       from note_versions v
-       join notes n on n.id = v.note_id
-       join spaces s on s.id = n.space_id
-      group by s.user_id
-     having bytes > ?1
-      limit ?2`,
-  )
-    .bind(MOST_VERSION_BYTES, ACCOUNTS_AT_ONCE)
-    .all<{ user_id: string; bytes: number }>()
-  const freed = new Set<string>()
-  for (const account of over) {
-    let held = account.bytes
-    for (let round = 0; round < 4 && held > MOST_VERSION_BYTES; round++) {
-      const { results: oldest } = await env.DB.prepare(
-        `select v.rowid as id, v.hash as hash, v.size as size
-           from note_versions v
-           join notes n on n.id = v.note_id
-           join spaces s on s.id = n.space_id
-          where s.user_id = ?1 and not ${saysNow('v')}
-          order by v.at
-          limit ?2`,
+  const { results } = await env.DB.prepare(
+    `with held as (
+       select v.rowid as id, v.at as at, v.size as size, s.user_id as account, ${saysNow('v')} as current
+         from note_versions v
+         join notes n on n.id = v.note_id
+         join spaces s on s.id = n.space_id
+     ),
+     over as (select account from held group by account having sum(size) > ?1 limit ?2)
+     delete from note_versions
+      where rowid in (
+        select id from (select id, current, sum(size) over (partition by account
+                                                            order by current desc, at desc, id desc) as bytes
+                          from held where account in over)
+         where bytes > ?1 and not current
+         order by bytes desc limit ?3
       )
-        .bind(account.user_id, AT_ONCE)
-        .all<{ id: number; hash: string; size: number }>()
-      if (!oldest.length) break
-      const going: number[] = []
-      for (const row of oldest) {
-        if (held <= MOST_VERSION_BYTES) break
-        going.push(row.id)
-        freed.add(row.hash)
-        held -= row.size
-      }
-      if (!going.length) break
-      await among(env, going, 'delete from note_versions where rowid in (select value from json_each(?1))')
-    }
-  }
-  return await forgetBodies(env, freed)
+      returning hash`,
+  )
+    .bind(MOST_VERSION_BYTES, ACCOUNTS_AT_ONCE, MOST_CAPPED)
+    .all<{ hash: string }>()
+  return await forgetBodies(
+    env,
+    results.map((one) => one.hash),
+  )
 }
 export function forgetVersions(env: Env, noteId: string): D1PreparedStatement {
   return env.DB.prepare('delete from note_versions where note_id = ? returning hash').bind(noteId)
