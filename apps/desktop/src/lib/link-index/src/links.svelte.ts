@@ -59,10 +59,8 @@ import { parseQuery } from '@orden/scan/search/query'
 import { type ScannedNote, scanNote, scanShortcut, type SpaceLinks } from '@orden/scan/note'
 import { elsewhere } from './marks-elsewhere.svelte'
 import { type OpenNote, type SyncFileOp, unawaited, workspaceNotes } from '@orden/contracts'
-import { filesByName, grouped } from './named'
-import { services } from './services'
-import { carried, type Change, found, gone, ledAway, moved, Told } from './told'
-import { pressQueryRow, queryRowsHtml } from './query-door'
+import { pressQueryRow, queryRowsHtml, services } from './services'
+import { type Change, carried, filesByName, found, gone, grouped, ledAway, moved, Told } from './told'
 
 export interface Reference {
   path: string
