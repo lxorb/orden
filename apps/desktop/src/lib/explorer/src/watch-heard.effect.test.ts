@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Listing } from './commands'
+import { listing } from '../test/listing'
 
 type Heard = (event: { payload: { folders: string[] } }) => void
 const ears = vi.hoisted(() => ({
@@ -25,22 +26,7 @@ vi.mock('./commands', () => ({
   listFolder: (path: string): Promise<Listing> => {
     ears.calls.push(`list ${path}`)
     const names = ears.disk.get(path) ?? []
-    return Promise.resolve({
-      path,
-      parent: null,
-      own: false,
-      refused: [],
-      cut: false,
-      entries: names.map((name) => ({
-        name,
-        kind: 'file',
-        folder: false,
-        size: 1,
-        modified: 0,
-        created: 0,
-        hidden: false,
-      })),
-    })
+    return Promise.resolve(listing(path, names))
   },
   watchFolder: (folder: string) => {
     ears.calls.push(`watch ${folder}`)

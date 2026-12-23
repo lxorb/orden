@@ -1,6 +1,7 @@
 import { providePort } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Listing } from './commands'
+import { listing } from '../test/listing'
 
 const DISK: Record<string, string[]> = {
   '/home/me': ['Music', 'notes.txt'],
@@ -11,22 +12,7 @@ vi.mock('./commands', () => ({
   listFolder: (path: string): Promise<Listing> => {
     const names = DISK[path]
     if (!names) return Promise.reject(new Error(`${path}: No such file or directory`))
-    return Promise.resolve({
-      path,
-      parent: null,
-      own: false,
-      refused: [],
-      cut: false,
-      entries: names.map((name) => ({
-        name,
-        kind: name.includes('.') ? 'file' : 'folder',
-        folder: !name.includes('.'),
-        size: 1,
-        modified: 0,
-        created: 0,
-        hidden: false,
-      })),
-    })
+    return Promise.resolve(listing(path, names))
   },
   watchFolder: () => Promise.resolve(),
   unwatchFolder: () => Promise.resolve(),

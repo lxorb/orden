@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Listing } from './commands'
+import { listing } from '../test/listing'
 
 const DISK: Record<string, string[]> = {
   '/home/me': ['Music', 'Pictures', 'notes.txt'],
@@ -30,22 +31,7 @@ vi.mock('./commands', () => ({
     const names = DISK[path]
     const waited = slow.get(path) ?? Promise.resolve()
     if (!names) return waited.then(() => Promise.reject(new Error(`${path}: No such file or directory`)))
-    return waited.then(() => ({
-      path,
-      parent: null,
-      own: false,
-      refused: [],
-      cut: false,
-      entries: names.map((name) => ({
-        name,
-        kind: name.includes('.') ? 'file' : 'folder',
-        folder: !name.includes('.'),
-        size: 1,
-        modified: 0,
-        created: 0,
-        hidden: false,
-      })),
-    }))
+    return waited.then(() => listing(path, names))
   },
   watchFolder: (path: string) => {
     watched.push(path)
