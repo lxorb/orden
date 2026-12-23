@@ -2625,6 +2625,22 @@ describe('a chat not written yet', () => {
     await chat.openThread(id)
     expect(says(chat.thread)).toContain('Herons fish.')
   })
+  test('given its parent keeps what another window wrote in it', async () => {
+    const chat = await asked()
+    const { id } = chat.thread!
+    await settled()
+    const { head, body } = kept.get('work')!.get(id)!
+    const newer = JSON.parse(body) as Thread
+    newer.turns.push({ id: 'b1', role: 'you', at: 9, parts: [], draft: { text: 'from B', attachments: [] } })
+    kept.get('work')?.set(id, { head, body: JSON.stringify(newer) })
+    const above = { ...newer, id: 'above', title: 'Above', turns: [], helpers: [id] }
+    kept.get('work')?.set('above', { head: { ...above, turns: undefined }, body: JSON.stringify(above) })
+    const { findParents } = await import('../chat/threads')
+    expect(await findParents('work')).toBe(1)
+    await settled()
+    expect(JSON.parse(kept.get('work')?.get(id)?.body ?? '')).toMatchObject({ parent: 'above' })
+    expect(kept.get('work')?.get(id)?.body).toContain('from B')
+  })
   test('in another window opens with what that window wrote while it was read here', async () => {
     const thread = await had('work', 'Herons', 1_000)
     const chat = await opened()

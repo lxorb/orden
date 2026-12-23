@@ -49,7 +49,7 @@ function theOne(thread: Thread): Thread {
 }
 export function renewed(read: Thread): Thread {
   const one = theOne(read)
-  if (one === read || keptSince(read)) return one
+  if (one === read || one.answering || one.own || keptSince(read)) return one
   if (owed.has(read.id) && read.turns.every((turn) => one.turns.some(({ id }) => id === turn.id))) {
     if (read.elsewhere) one.elsewhere = true
     else delete one.elsewhere
@@ -654,7 +654,7 @@ export async function findParents(space: string): Promise<number> {
     if (title !== undefined && child.title === title && !child.title.startsWith('↳')) continue
     const read = await latestThread(space, id)
     if (!read) continue
-    const now = theOne(read)
+    const now = renewed(read)
     now.parent = parent
     await keepThread(now)
     wrote++
@@ -690,7 +690,7 @@ function carryAlways(value: unknown, text: string, thread: Thread): void {
     .then(async () => {
       const now = await invoke<string | null>('ai_thread_read', { space: thread.space, id: thread.id })
       const since = now !== text || owedThread(thread.id)
-      if (!since) await keepThread(theOne(thread))
+      if (!since) await keepThread(renewed(thread))
     })
     .catch(() => undefined)
 }
