@@ -122,7 +122,7 @@ impl Store {
                         "select {} from {} where {} = ?1",
                         table.listed(),
                         table.name,
-                        table.keyed()?
+                        table.key
                     );
                     let mut rows =
                         rows(&snapshot, table, &sql, &[Sql::Text(key.clone())], &mut parts)?;
@@ -143,7 +143,7 @@ impl Store {
                         "select {} from {}{filter} order by {}",
                         table.listed(),
                         table.name,
-                        table.order
+                        table.order.unwrap_or(table.key)
                     );
                     Json::Array(rows(&snapshot, table, &sql, &values, &mut parts)?)
                 }
@@ -169,7 +169,7 @@ impl Store {
                 }
                 Change::Delete { table: name, key } => {
                     let table = table(name)?;
-                    let sql = format!("delete from {} where {} = ?1", table.name, table.keyed()?);
+                    let sql = format!("delete from {} where {} = ?1", table.name, table.key);
                     run(&batch, &sql, vec![Sql::Text(key.clone())])?
                 }
                 Change::Clear { table: name, space } => {
@@ -227,8 +227,8 @@ fn put(
         values.push(to_sql(table, column, value, parts)?);
     }
     let slots = vec!["?"; values.len()].join(", ");
-    let verb = if table.key.is_some() { "insert or replace" } else { "insert" };
-    let sql = format!("{verb} into {} ({}) values ({slots})", table.name, table.listed());
+    let sql =
+        format!("insert or replace into {} ({}) values ({slots})", table.name, table.listed());
     run(conn, &sql, values)
 }
 fn patch(
@@ -238,7 +238,7 @@ fn patch(
     set: &Map<String, Json>,
     parts: &[&[u8]],
 ) -> Result<usize, Failed> {
-    let keyed = table.keyed()?;
+    let keyed = table.key;
     if set.is_empty() {
         return Err(format!("a patch of {} changes nothing", table.name).into());
     }

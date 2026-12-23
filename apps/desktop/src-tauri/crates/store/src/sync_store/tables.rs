@@ -16,9 +16,9 @@ pub struct Column {
 #[derive(Debug)]
 pub struct Table {
     pub name: &'static str,
-    pub key: Option<&'static str>,
+    pub key: &'static str,
     pub space: Option<&'static str>,
-    pub order: &'static str,
+    pub order: Option<&'static str>,
     pub columns: &'static [Column],
 }
 const fn maybe(name: &'static str, kind: Kind) -> Column {
@@ -27,19 +27,17 @@ const fn maybe(name: &'static str, kind: Kind) -> Column {
 const fn always(name: &'static str, kind: Kind) -> Column {
     Column { name, kind, required: true }
 }
+const BY_ID: Table = Table { name: "", key: "id", space: None, order: None, columns: &[] };
 pub const TABLES: [Table; 9] = [
     Table {
         name: "meta",
-        key: Some("key"),
-        space: None,
-        order: "key",
+        key: "key",
         columns: &[always("key", Kind::Text), maybe("value", Kind::Any)],
+        ..BY_ID
     },
     Table {
         name: "spaces",
-        key: Some("space_id"),
-        space: None,
-        order: "space_id",
+        key: "space_id",
         columns: &[
             always("space_id", Kind::Text),
             always("root", Kind::Text),
@@ -47,12 +45,11 @@ pub const TABLES: [Table; 9] = [
             maybe("role", Kind::Text),
             maybe("store", Kind::Text),
         ],
+        ..BY_ID
     },
     Table {
         name: "entries",
-        key: Some("id"),
         space: Some("space_id"),
-        order: "id",
         columns: &[
             always("id", Kind::Text),
             always("space_id", Kind::Text),
@@ -67,19 +64,15 @@ pub const TABLES: [Table; 9] = [
             maybe("seq", Kind::Integer),
             always("deleted", Kind::Bool),
         ],
+        ..BY_ID
     },
     Table {
         name: "written",
-        key: Some("id"),
-        space: None,
-        order: "id",
         columns: &[always("id", Kind::Text), always("text", Kind::Packed)],
+        ..BY_ID
     },
     Table {
         name: "docs",
-        key: Some("id"),
-        space: None,
-        order: "id",
         columns: &[
             always("id", Kind::Text),
             always("epoch", Kind::Integer),
@@ -89,12 +82,13 @@ pub const TABLES: [Table; 9] = [
             maybe("pending", Kind::Blob),
             maybe("pending_at", Kind::Integer),
         ],
+        ..BY_ID
     },
     Table {
         name: "outbox",
-        key: Some("op_id"),
+        key: "op_id",
         space: Some("space_id"),
-        order: "made_at, op_id",
+        order: Some("made_at, op_id"),
         columns: &[
             always("op_id", Kind::Text),
             always("space_id", Kind::Text),
@@ -105,9 +99,6 @@ pub const TABLES: [Table; 9] = [
     },
     Table {
         name: "held",
-        key: Some("id"),
-        space: None,
-        order: "id",
         columns: &[
             always("id", Kind::Text),
             always("remote", Kind::Blob),
@@ -115,25 +106,24 @@ pub const TABLES: [Table; 9] = [
             maybe("device", Kind::Text),
             always("at", Kind::Integer),
         ],
+        ..BY_ID
     },
     Table {
         name: "files",
-        key: Some("hash"),
-        space: None,
-        order: "hash",
+        key: "hash",
         columns: &[always("hash", Kind::Text), always("state", Kind::Text)],
+        ..BY_ID
     },
     Table {
         name: "web",
-        key: Some("key"),
-        space: None,
-        order: "key",
+        key: "key",
         columns: &[
             always("key", Kind::Text),
             maybe("fence", Kind::Integer),
             maybe("version", Kind::Integer),
             maybe("applied", Kind::Integer),
         ],
+        ..BY_ID
     },
 ];
 pub fn table(name: &str) -> Result<&'static Table, String> {
@@ -148,9 +138,6 @@ impl Table {
             .iter()
             .find(|one| one.name == name)
             .ok_or_else(|| format!("{} has no column {name}", self.name))
-    }
-    pub fn keyed(&self) -> Result<&'static str, String> {
-        self.key.ok_or_else(|| format!("{} rows have no key to find one by", self.name))
     }
     pub fn listed(&self) -> String {
         self.columns.iter().map(|one| one.name).collect::<Vec<_>>().join(", ")
@@ -184,7 +171,7 @@ mod tests {
             assert_eq!(names, listed, "{}", one.name);
             for (column, (name, declared, not_null, key)) in one.columns.iter().zip(&made) {
                 assert_eq!(column.required, *not_null || *key, "{}.{name}", one.name);
-                assert_eq!(one.key == Some(column.name), *key, "{}.{name}", one.name);
+                assert_eq!(one.key == column.name, *key, "{}.{name}", one.name);
                 let fits = match column.kind {
                     Kind::Text => declared == "TEXT",
                     Kind::Integer | Kind::Bool => declared == "INTEGER",
