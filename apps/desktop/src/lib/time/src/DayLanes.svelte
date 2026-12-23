@@ -1,15 +1,27 @@
 <script lang="ts">
-  import { dayOf, instantAt, localDate } from '../../platform/src/api'
+  import { instantAt, localDate } from '../../platform/src/api'
+  import { held, Unloaded } from '../../ui-kit/src/api'
   import ActivityMark from './ActivityMark.svelte'
   import { isOwn } from './counted'
-  import { HOUR, piecesIn } from './days'
-  import { NAMED_LANES } from './lanes'
+  import { HOUR, piecesIn, spanAt } from './days'
+  import { hoursShown, NAMED_LANES } from './lanes'
   import { clock, length, nameOf, placeTint, tintOf } from './look'
-  import type { Minute } from './minutes'
+  import { sensesDevice } from './machine'
   import { barsOf, levelsOf, slotsFor } from './slots'
   import { time } from './time.svelte'
+  import { watchedMinutes } from './watched.svelte'
 
-  const { from, to, minutes, now }: { from: number; to: number; minutes: readonly Minute[]; now: number } = $props()
+  const { day: dated, now }: { day: string; now: number } = $props()
+  const [day, next] = $derived(spanAt('day', dated))
+  const minutes = watchedMinutes(() => [day, next])
+  const [from, to] = $derived(
+    hoursShown(day, next, [
+      ...piecesIn(time.spans, day, next, now).flatMap((one) => [one.from, one.to]),
+      ...minutes.list.map((one) => one.at),
+      ...(now >= day && now < next ? [now] : []),
+    ]),
+  )
+  const deviceLanes = held(() => import('./DeviceLanes.svelte'))
   let width = $state(0)
   const whole = $derived(to - from)
   const slots = $derived(slotsFor(width))
@@ -20,19 +32,18 @@
   const rows = $derived(
     NAMED_LANES.map((one) => ({ ...one, bars: barsOf(time.spans, one.lane, from, to, slots, now) })),
   )
-  const levels = $derived(levelsOf(minutes, from, to, slots))
+  const levels = $derived(levelsOf(minutes.list, from, to, slots))
   const nowShown = $derived(from <= now && now < to)
   const hours = $derived.by(() => {
-    const day = dayOf(from)
     const step = [1, 2, 3, 4, 6].find((one) => pixels(one * HOUR) >= 56) ?? 12
     const marks = Array.from({ length: 24 / step + 1 }, (_, index) =>
-      instantAt(day, `${String(index * step).padStart(2, '0')}:00`),
+      instantAt(dated, `${String(index * step).padStart(2, '0')}:00`),
     )
     return [...new Set(marks)].filter((one) => from <= one && one <= to)
   })
 </script>
 
-<div class="frame">
+<section class="timeline" aria-label="Timeline" data-time-timeline>
   <div class="day" dir="ltr">
     <div class="labels" aria-hidden="true">
       <span class="axis"></span>
@@ -103,9 +114,30 @@
       {#if nowShown}<span class="now" style:left={at(now)}></span>{/if}
     </div>
   </div>
-</div>
+  {#if sensesDevice(minutes.list)}
+    {#await deviceLanes() then DeviceLanes}
+      <DeviceLanes {from} {to} minutes={minutes.list} />
+    {:catch}
+      <Unloaded />
+    {/await}
+  {/if}
+</section>
 
 <style>
+  .timeline {
+    container: time-day / inline-size;
+    min-width: 0;
+    padding: var(--space-4);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+  }
+  @container time-tab (max-width: 879px) {
+    .timeline {
+      padding: var(--space-3);
+    }
+  }
   .day {
     --axis: 18px;
     --schedule: 56px;
@@ -160,10 +192,6 @@
   .axis span {
     position: absolute;
     white-space: nowrap;
-  }
-  .frame {
-    container: time-day / inline-size;
-    min-width: 0;
   }
   .tag {
     display: none;

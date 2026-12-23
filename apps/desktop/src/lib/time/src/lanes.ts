@@ -20,15 +20,10 @@ export function placesIn(
   const pieces = piecesIn(spans, from, to, now)
   return NAMED_LANES.map((one) => ({ ...one, list: placesOf(pieces, one.lane) }))
 }
-export function hoursShown(
-  from: number,
-  to: number,
-  moments: readonly number[],
-  least: readonly [number, number] = [8, 18],
-): [number, number] {
+export function hoursShown(from: number, to: number, moments: readonly number[]): [number, number] {
   const inside = moments.filter((one) => one >= from && one <= to)
-  const early = inside.reduce((low, one) => Math.min(low, one), from + least[0] * HOUR)
-  const late = inside.reduce((high, one) => Math.max(high, one), from + least[1] * HOUR)
+  const early = inside.reduce((low, one) => Math.min(low, one), from + 8 * HOUR)
+  const late = inside.reduce((high, one) => Math.max(high, one), from + 18 * HOUR)
   const start = Math.max(from, from + Math.floor((early - from) / HOUR) * HOUR)
   const end = Math.min(to, from + Math.ceil((late - from) / HOUR) * HOUR)
   return [start, Math.max(end, start + HOUR)]

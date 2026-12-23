@@ -111,8 +111,6 @@
     border: none;
     background: none;
     box-shadow: none;
-  }
-  .bare .editor {
     gap: var(--space-4);
   }
   .bare :global(button) {

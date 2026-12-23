@@ -1,10 +1,10 @@
 <script lang="ts">
   import { PhonePage } from '../../../phone-kit/src/api'
-  import TimelineView from '../TimelineView.svelte'
+  import DayLanes from '../DayLanes.svelte'
 
   const { day, title, now }: { day: string; title: string; now: number } = $props()
 </script>
 
 <PhonePage data-track-timeline {title} name="timeline">
-  <TimelineView {day} {now} />
+  <DayLanes {day} {now} />
 </PhonePage>

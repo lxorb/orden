@@ -8,6 +8,7 @@
   import type { TimeRange, TimeTabHeld } from '@orden/contracts'
   import Activities from './Activities.svelte'
   import Blocks from './Blocks.svelte'
+  import DayLanes from './DayLanes.svelte'
   import { firstDay, stepped } from './days'
   import { undone } from './edit'
   import { length } from './look'
@@ -19,7 +20,6 @@
   import './start.svelte'
   import Summary from './Summary.svelte'
   import { time } from './time.svelte'
-  import TimelineView from './TimelineView.svelte'
   import { daysIn, dayWords, holdsToday, shifted, shortDay, spanOf } from './track/range'
   import { ticking, watchedMinutes } from './watched.svelte'
 
@@ -168,7 +168,7 @@
     </div>
 
     {#if timeline}
-      <TimelineView {day} {now} />
+      <DayLanes {day} {now} />
     {:else}
       <div class="main" class:alone={!single}>
         <aside class="left">
@@ -285,12 +285,12 @@
   .main.alone {
     grid-template-columns: minmax(0, 1fr);
   }
-  .alone .left {
-    position: static;
-  }
   .left {
     position: sticky;
     top: 0;
+  }
+  .alone .left {
+    position: static;
   }
   .right {
     min-width: 0;
