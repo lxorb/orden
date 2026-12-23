@@ -97,17 +97,14 @@
     const before = workspace.active
     workspace.newTab()
     if (before?.path) workspace.close(before.id)
-    const uncover = layer(true, end, undefined, null)
     void go(0)
     let frame = requestAnimationFrame(function again() {
       look()
       frame = requestAnimationFrame(again)
     })
-    return () => {
-      cancelAnimationFrame(frame)
-      uncover()
-    }
+    return () => cancelAnimationFrame(frame)
   })
+  $effect(() => layer(true, end, undefined, null))
 </script>
 
 <svelte:window onkeydowncapture={pressed} />
