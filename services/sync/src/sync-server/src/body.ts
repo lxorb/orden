@@ -9,10 +9,10 @@ function overlong(source: HasJson): boolean {
 export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
-export async function objectBody(source: HasJson): Promise<Record<string, unknown> | null> {
+export async function objectBody(source: HasJson): Promise<Record<string, unknown> | null | undefined> {
   if (overlong(source)) return null
-  const parsed = await source.req.json<unknown>().catch(() => null)
-  return isObject(parsed) ? parsed : null
+  const parsed = await source.req.json<unknown>().catch(() => undefined)
+  return parsed === undefined || isObject(parsed) ? parsed : null
 }
 export function cursorIn(asked: string | undefined): number {
   const cursor = Math.floor(Number(asked ?? 0))

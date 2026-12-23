@@ -1,5 +1,14 @@
 import { Hono } from 'hono'
-import { type App, type Env, now, objectBody, randomToken, sha256, tokenIn } from '../../../sync-server/src/api'
+import {
+  type App,
+  type Env,
+  NOT_AN_OBJECT,
+  now,
+  objectBody,
+  randomToken,
+  sha256,
+  tokenIn,
+} from '../../../sync-server/src/api'
 import { programDevice } from '../../../sync-server-engine/src/api'
 import { grantForToken } from '../../../sync-server-chats/src/api'
 export interface TokenRow {
@@ -81,7 +90,9 @@ mcpAdmin.get('/token', async (context) => {
   })
 })
 mcpAdmin.post('/token', async (context) => {
-  const asked = (await objectBody(context))?.readOnly
+  const body = await objectBody(context)
+  if (body === null) return context.json({ error: NOT_AN_OBJECT }, 400)
+  const asked = body?.readOnly
   if (asked !== undefined && typeof asked !== 'boolean') {
     return context.json({ error: 'readOnly must be true or false' }, 400)
   }

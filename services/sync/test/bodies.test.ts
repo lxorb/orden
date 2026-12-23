@@ -28,6 +28,10 @@ test('a connector token is read-only unless the body says otherwise', async () =
     expect((await mint(sent)).status).toBe(200)
     expect(await readOnly()).toBe(true)
   }
+  for (const raw of ['[1, 2]', '7', '"name"', 'null']) {
+    const answer = await mint({ raw })
+    expect([answer.status, answer.json], raw).toEqual([400, { error: 'send an object' }])
+  }
   expect((await mint({ body: { readOnly: 'yes' } })).json.error).toBe('readOnly must be true or false')
   await mint({ body: { readOnly: false } })
   expect(await readOnly()).toBe(false)
