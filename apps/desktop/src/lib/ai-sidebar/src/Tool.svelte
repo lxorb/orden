@@ -6,23 +6,29 @@
     path?: string
     title?: string
     menu?: boolean
-    dots?: boolean
+    round?: boolean
+    small?: boolean
+    on?: boolean | undefined
     disabled?: boolean
     onpress: (event: MouseEvent) => void
     children?: Snippet
   }
-  const { label, path, title = label, menu, dots, disabled, onpress, children }: Props = $props()
+  const { label, path, title = label, menu, round, small, on, disabled, onpress, children }: Props = $props()
 </script>
 
 <button
   class="orden-glyph tool"
+  class:is-on={on}
+  class:round
+  class:small
   {title}
   aria-label={label}
+  aria-pressed={on}
   aria-haspopup={menu ? 'menu' : undefined}
   {disabled}
   onclick={onpress}
 >
-  {#if path}<svg class:dots viewBox="0 0 13 13"><path d={path} /></svg>{/if}
+  {#if path}<svg viewBox="0 0 13 13" aria-hidden="true"><path d={path} /></svg>{/if}
   {@render children?.()}
 </button>
 
@@ -31,10 +37,14 @@
     width: var(--row-height-sm);
     height: var(--row-height-sm);
   }
-  .tool svg {
-    stroke-width: 1.3;
+  .tool.is-on {
+    color: var(--accent);
   }
-  .tool .dots {
-    stroke-width: 2.2;
+  .round {
+    border-radius: 50%;
+  }
+  .small svg {
+    width: var(--icon-sm);
+    height: var(--icon-sm);
   }
 </style>

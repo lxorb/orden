@@ -4,7 +4,10 @@
   import AnswerText from './AnswerText.svelte'
   import { type ContextKind, quick as sheet } from './chat-parts'
   import { dollarMaths } from '@orden/markdown/streamed'
-  import { COPY, DONE, INSERT, SEND } from './paths'
+  import Go from './Go.svelte'
+  import Mark from './Mark.svelte'
+  import { rise } from './motion'
+  import { COPY, DONE, INSERT, NOTE } from './paths'
   import Waiting from './review/Waiting.svelte'
   import Thinking from './Thinking.svelte'
   import { Cross, enterSends, layer, scrollbar } from '../../ui-kit/src/api'
@@ -66,7 +69,7 @@
   const pictures = new SvelteSet<string>()
   const copied = new Copied()
   const MARKS: Record<ContextKind, string> = {
-    note: 'M7.5 1.8H3.6a1 1 0 0 0-1 1v7.4a1 1 0 0 0 1 1h5.8a1 1 0 0 0 1-1V4.7zM7.5 1.8v2.9h2.9',
+    note: NOTE,
     selection: 'M2.5 3.5h8M2.5 6.5h8M2.5 9.5h5',
     thread: 'M2.5 3.5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H6l-2.5 2v-2h0a1 1 0 0 1-1-1z',
     page: 'M6.5 1.8a4.7 4.7 0 1 0 0 9.4 4.7 4.7 0 1 0 0-9.4zM1.8 6.5h9.4M6.5 1.8c1.3 1.3 1.9 2.9 1.9 4.7s-.6 3.4-1.9 4.7c-1.3-1.3-1.9-2.9-1.9-4.7s.6-3.4 1.9-4.7z',
@@ -85,21 +88,18 @@
   )}
 {/snippet}
 
-{#snippet chip(name: string, kind: ContextKind, drop: () => void, quoted = kind === 'selection')}
+{#snippet drop(title: string, label: string, run: () => void)}
+  <button class="drop" {title} aria-label={label} onclick={run}><Cross small /></button>
+{/snippet}
+
+{#snippet chip(name: string, kind: ContextKind, remove: () => void, quoted = kind === 'selection')}
   <span class="chip" class:quoted title={name}>
-    <svg viewBox="0 0 13 13"><path d={MARKS[kind]} /></svg>
+    <Mark path={MARKS[kind]} size="12px" weight={1.3} />
     <span class="what" dir="auto">{name}</span>
-    <button
-      class="drop"
-      title="Remove"
-      aria-label="Remove"
-      onclick={() => {
-        drop()
-        field?.focus()
-      }}
-    >
-      <Cross small />
-    </button>
+    {@render drop('Remove', 'Remove', () => {
+      remove()
+      field?.focus()
+    })}
   </span>
 {/snippet}
 
@@ -122,21 +122,14 @@
       {#if showsDictateButton()}
         <span class="voice"><DictateButton owner={voiceField} below /></span>
       {/if}
-      {#if quick.running}
-        <button class="go" title="Stop" aria-label="Stop" onclick={() => quick.stop()}>
-          <svg viewBox="0 0 13 13"><rect class="square" x="4" y="4" width="5" height="5" rx="0.8" /></svg>
-        </button>
-      {:else}
-        <button
-          class="go"
-          title="Ask"
-          aria-label="Ask"
-          disabled={!quick.question.trim() && !quick.texts.length}
-          onclick={() => void quick.ask()}
-        >
-          <svg viewBox="0 0 13 13"><path d={SEND} /></svg>
-        </button>
-      {/if}
+      <Go
+        label="Ask"
+        square={5}
+        stops={quick.running}
+        disabled={!quick.question.trim() && !quick.texts.length}
+        onstop={() => quick.stop()}
+        onsend={() => void quick.ask()}
+      />
     </div>
     {#if quick.context !== null || quick.texts.length > 0}
       <div class="chips" transition:fade={{ duration: dur(120) }}>
@@ -152,7 +145,7 @@
     <p class="empty-text">
       Add an AI provider in Settings first.
       <button
-        class="link"
+        class="orden-text link"
         data-lands
         onclick={() => {
           quick.close()
@@ -166,7 +159,7 @@
       {#each turns as turn, at (at)}
         {#if turn.role === 'you'}
           {#if turn.text}
-            <p class="said" dir="auto" in:fly={{ y: 6, duration: dur(150), easing: cubicOut }}>
+            <p class="said" dir="auto" in:fly={rise(6)}>
               {turn.text}
             </p>
           {/if}
@@ -210,26 +203,17 @@
 {/snippet}
 
 {#if quick.open && docked}
-  <section
-    class="side"
-    data-chat-view
-    aria-label="Side chat"
-    transition:fly={{ y: 8, duration: dur(150), easing: cubicOut }}
-  >
+  <section class="side" data-chat-view aria-label="Side chat" transition:fly={rise()}>
     <header class="head">
       <span class="name">Side chat</span>
-      <button class="drop" title="Hide" aria-label="Hide the side chat" onclick={() => quick.close()}>
-        <Cross small />
-      </button>
+      {@render drop('Hide', 'Hide the side chat', () => quick.close())}
     </header>
     {@render body()}
   </section>
 {:else if docked && quick.of}
   <div class="tucked" transition:fade={{ duration: dur(120) }}>
     <button class="orden-chip" onclick={() => (quick.open = true)}>Side chat</button>
-    <button class="drop" title="End" aria-label="End the side chat" onclick={() => quick.end()}>
-      <Cross small />
-    </button>
+    {@render drop('End', 'End the side chat', () => quick.end())}
   </div>
 {:else if quick.open}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -253,6 +237,7 @@
   .quick {
     --screen-width: var(--screen-list);
     --quick-inset: var(--space-3);
+    --go: 28px;
     --go-inset: calc((var(--text-base) * 1.4 + 2 * var(--space-3) - 28px) / 2);
     z-index: var(--z-screen);
     display: flex;
@@ -278,62 +263,15 @@
     min-height: 0;
     max-height: 9rem;
     padding: var(--space-3);
-    color: var(--text-strong);
-    font-family: var(--font-ui);
     font-size: var(--text-base);
     line-height: 1.4;
     resize: none;
     field-sizing: content;
   }
-  textarea::placeholder {
-    color: var(--muted);
-  }
   .voice {
     flex: none;
     display: grid;
     margin: 0 2px calc(var(--go-inset) + 2px) 0;
-  }
-  .go {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    margin-bottom: var(--go-inset);
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: var(--text-strong);
-    color: var(--bg);
-    cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out),
-      scale var(--dur-fast) var(--ease-out);
-  }
-  .go:disabled {
-    background: var(--surface-hover);
-    color: var(--muted);
-  }
-  .go:active:not(:disabled) {
-    scale: 0.92;
-  }
-  .go svg {
-    width: 14px;
-    height: 14px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.6;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .go .square {
-    fill: currentColor;
-    stroke: none;
-  }
-  .act svg,
-  .chip svg {
-    stroke-width: 1.3;
   }
   .chips {
     flex: none;
@@ -355,17 +293,7 @@
     border: 1px solid var(--line);
     border-radius: var(--radius-row);
     color: var(--muted-strong);
-    font-family: var(--font-ui);
     font-size: var(--text-xs);
-  }
-  .chip svg {
-    flex: none;
-    width: 12px;
-    height: 12px;
-    fill: none;
-    stroke: currentColor;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .what {
     overflow: hidden;
@@ -389,7 +317,6 @@
     border-radius: var(--radius-sm);
     background: none;
     color: var(--muted);
-    cursor: default;
     transition:
       background var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
@@ -397,7 +324,6 @@
   .drop :global(svg) {
     width: 8px;
     height: 8px;
-    stroke-width: 1.4;
   }
   @media (hover: hover) {
     .drop:hover {
@@ -425,7 +351,6 @@
     border-radius: var(--radius-lg);
     background: var(--ink-wash);
     color: var(--text-strong);
-    font-family: var(--font-ui);
     font-size: var(--text-row);
     line-height: 1.5;
     white-space: pre-wrap;
@@ -435,23 +360,16 @@
     display: flex;
     margin: calc(var(--space-2) * -1) 0 0 -6px;
   }
-  .link {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--accent);
-    font: inherit;
-    cursor: default;
+  .act svg {
+    stroke-width: 1.3;
   }
-  @media (hover: hover) {
-    .link:hover {
-      text-decoration: underline;
-    }
+  .link {
+    color: var(--accent);
+    text-underline-offset: auto;
   }
   .empty-text,
   .wrong {
     margin: 0;
-    font-family: var(--font-ui);
     font-size: var(--text-row);
     color: var(--muted);
   }
@@ -463,6 +381,7 @@
   }
   .side {
     --quick-inset: var(--space-2);
+    --go: 28px;
     --go-inset: calc((var(--text-base) * 1.4 + 2 * var(--space-3) - 28px) / 2);
     flex: none;
     display: flex;
@@ -486,7 +405,6 @@
   .side .name {
     flex: 1;
     color: var(--muted);
-    font-family: var(--font-ui);
     font-size: var(--text-sm);
   }
   .side .talk {

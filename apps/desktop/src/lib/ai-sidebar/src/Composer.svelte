@@ -7,10 +7,9 @@
   import { untrack } from 'svelte'
   import type { Entry } from '@orden/contracts'
   import { shownPath } from '@orden/markdown/shown'
-  import { Facts, Cross, DIVIDER, enterSends, keepFocus, Lit, menu, layer } from '../../ui-kit/src/api'
-  import { cubicOut } from 'svelte/easing'
-  import { region, dur, fly, samePath, withinSpace } from '../../platform/src/api'
-  import { chooseFiles, longPaste } from '../../ui-controls/src/api'
+  import { Facts, Cross, DIVIDER, enterSends, Lit, menu, layer } from '../../ui-kit/src/api'
+  import { region, fly, samePath, withinSpace } from '../../platform/src/api'
+  import { chooseFiles, Glyph, longPaste } from '../../ui-controls/src/api'
   import { links } from '../../link-index/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { views, whileShown } from '../../panes/src/api'
@@ -23,7 +22,6 @@
   import { agentName, FIRST_AGENT, openCodeAgents, openCodeSessions } from './chat-parts'
   import { hostHere } from './host'
   import MentionMark from './MentionMark.svelte'
-  import ModeMark from './ModeMark.svelte'
   import { agentIcon, MODE_ICONS } from './mode-icons'
   import { opencodeOn } from '../../gates/src/api'
   import ModelPicker from './ModelPicker.svelte'
@@ -33,8 +31,12 @@
   import Rewinding from './review/Rewinding.svelte'
   import { commandIn, commandsFor, matching, rowNamed } from './seams'
   import Suggest from './Suggest.svelte'
+  import Tool from './Tool.svelte'
   import { grow } from './grow'
-  import { SEND } from './paths'
+  import Go from './Go.svelte'
+  import Mark from './Mark.svelte'
+  import { rise } from './motion'
+  import { CARET } from './paths'
   import { MODES, FIRST_MODE, type Mode, modeWord } from '../../ai-providers/src/api'
 
   let field = $state<HTMLTextAreaElement>()
@@ -93,18 +95,8 @@
   const next = $derived(estimateText(chat.text) + attached)
   const mention = $derived(mentionAt(chat.text, caret))
   const slash = $derived(/^\/[\w-]*$/.test(chat.text) ? chat.text.slice(1) : null)
-  function folders(): Entry[] {
-    const out: Entry[] = []
-    const walk = (entry: Entry) => {
-      for (const child of entry.children) {
-        if (!child.is_dir) continue
-        out.push(child)
-        walk(child)
-      }
-    }
-    if (workspace.tree) walk(workspace.tree)
-    return out
-  }
+  const foldersIn = (entry: Entry): Entry[] =>
+    entry.children.filter((one) => one.is_dir).flatMap((one) => [one, ...foldersIn(one)])
   function candidates(): Mention[] {
     const out: Mention[] = []
     if (views.chosen > 0) out.push({ kind: 'selection', id: 'selection', label: 'Selection', word: 'selection' })
@@ -115,7 +107,7 @@
     out.push({ kind: 'scratchpad', id: 'scratchpad', label: 'Scratchpad', word: 'scratchpad' })
     if (home) {
       for (const note of workspace.notes) out.push(mentionOf(note))
-      for (const folder of folders()) out.push(mentionOf(folder))
+      if (workspace.tree) out.push(...foldersIn(workspace.tree).map(mentionOf))
       for (const { tag } of links.spaceTags) out.push({ kind: 'tag', id: tag, label: `#${tag}` })
     }
     for (const one of chat.heads) {
@@ -437,11 +429,7 @@
     <Rewinding {thread} {focused} panel={chat} />
   {/if}
   {#if goal}
-    <div
-      class="goal"
-      class:paused={goal.state === 'paused'}
-      transition:fly={{ y: 6, duration: dur(150), easing: cubicOut }}
-    >
+    <div class="goal" class:paused={goal.state === 'paused'} transition:fly={rise(6)}>
       <button class="what" title={goal.condition} aria-expanded={reasoning} onclick={() => (reasoning = !reasoning)}>
         <span class="mark">◎</span>
         <span class="condition">{goal.condition}</span>
@@ -506,7 +494,7 @@
                 class="chip"
                 class:refused
                 title={refused ? 'This model takes no pictures' : shownPath(chip.label)}
-                transition:fly={{ y: 6, duration: dur(130), easing: cubicOut }}
+                transition:fly={rise(6, 130)}
               >
                 {#if chip.image}
                   {@const src = pictureSrc(chip.image)}
@@ -543,16 +531,7 @@
           onkeyup={onInput}
           onpaste={onPaste}></textarea>
         <div class="controls">
-          <button
-            class="orden-glyph plus"
-            title="Add"
-            aria-label="Add"
-            aria-haspopup="menu"
-            disabled={!head}
-            onclick={plusMenu}
-          >
-            <svg viewBox="0 0 13 13" aria-hidden="true"><path d="M6.5 2.5v8M2.5 6.5h8" /></svg>
-          </button>
+          <Tool label="Add" path="M6.5 2.5v8M2.5 6.5h8" round menu disabled={!head} onpress={plusMenu} />
           <button
             class="mode"
             {@attach mode === 'full'
@@ -565,9 +544,9 @@
             onclick={modeMenu}
             disabled={!head}
           >
-            <ModeMark {mode} />
+            <Glyph node={MODE_ICONS[mode]} />
             <span>{modeWord(mode)}</span>
-            <svg class="caret" viewBox="0 0 13 13"><path d="M3.8 5.2l2.7 2.7 2.7-2.7" /></svg>
+            <Mark path={CARET} />
           </button>
           {#if openCode}
             <button
@@ -578,13 +557,9 @@
               onclick={(event) => void agentMenu(event)}
               disabled={!head}
             >
-              <svg class="agent-mark" viewBox="0 0 24 24" aria-hidden="true">
-                {#each agentIcon(agent) as [tag, attrs], index (index)}
-                  <svelte:element this={tag} {...attrs} />
-                {/each}
-              </svg>
+              <Glyph node={agentIcon(agent)} />
               <span>{agentName(agent)}</span>
-              <svg class="caret" viewBox="0 0 13 13"><path d="M3.8 5.2l2.7 2.7 2.7-2.7" /></svg>
+              <Mark path={CARET} />
             </button>
           {/if}
           <span class="gap"></span>
@@ -593,23 +568,14 @@
           {#if showsDictateButton()}
             <DictateButton owner={voiceField} />
           {/if}
-          {#if chat.stoppable && !chat.text.trim()}
-            <button class="go" title="Stop" aria-label="Stop" onclick={() => chat.stop()}>
-              <svg viewBox="0 0 13 13"><rect class="square" x="2.5" y="2.5" width="8" height="8" rx="1.4" /></svg>
-            </button>
-          {:else}
-            <button
-              class="go"
-              title="Send"
-              aria-label="Send"
-              disabled={!chat.text.trim() && !chat.chips.length}
-              onpointerdown={keepFocus}
-              onmousedown={keepFocus}
-              onclick={() => void submit()}
-            >
-              <svg viewBox="0 0 13 13"><path d={SEND} /></svg>
-            </button>
-          {/if}
+          <Go
+            label="Send"
+            square={8}
+            stops={chat.stoppable && !chat.text.trim()}
+            disabled={!chat.text.trim() && !chat.chips.length}
+            onstop={() => chat.stop()}
+            onsend={() => void submit()}
+          />
         </div>
       </div>
     </div>
@@ -627,7 +593,6 @@
     border-radius: var(--radius-md);
     background: var(--surface);
     color: var(--muted-strong);
-    font-family: var(--font-ui);
     font-size: var(--text-sm);
   }
   .foot {
@@ -668,10 +633,8 @@
     border: 0;
     background: none;
     color: var(--text);
-    font-family: var(--font-ui);
     font-size: var(--text-sm);
     text-align: start;
-    cursor: default;
   }
   .goal .mark {
     flex: none;
@@ -691,7 +654,6 @@
     margin: 0;
     padding: 0 6px;
     color: var(--muted-strong);
-    font-family: var(--font-ui);
     font-size: var(--text-xs);
   }
   .box-wrap {
@@ -724,7 +686,6 @@
     border: 1px solid var(--line);
     border-radius: var(--radius-row);
     color: var(--muted-strong);
-    font-family: var(--font-ui);
     font-size: var(--text-xs);
     transition:
       opacity var(--dur-fast) var(--ease-out),
@@ -770,7 +731,6 @@
   .drop :global(svg) {
     width: 8px;
     height: 8px;
-    stroke-width: 1.4;
   }
   .drop {
     display: grid;
@@ -782,9 +742,6 @@
     border-radius: 50%;
     background: none;
     color: var(--muted);
-    font-size: var(--text-sm);
-    line-height: 1;
-    cursor: default;
   }
   @media (hover: hover) {
     .drop:hover {
@@ -798,13 +755,14 @@
     min-height: 1.45em;
     max-height: 12rem;
     padding: 2px var(--space-2) 4px;
-    color: var(--text-strong);
     font-size: var(--text-row);
     line-height: 1.45;
     resize: none;
     field-sizing: content;
   }
   .controls {
+    --go: 26px;
+    --go-gap: 2px;
     container-type: inline-size;
     display: flex;
     align-items: center;
@@ -814,25 +772,8 @@
   .gap {
     flex: 1;
   }
-  .plus {
-    width: var(--row-height-sm);
-    height: var(--row-height-sm);
-    border-radius: 50%;
-  }
-  .plus svg {
-    stroke-width: 1.4;
-  }
-  .agent-mark {
-    flex: none;
-    width: 12px;
-    height: 12px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2.2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
   .mode {
+    --mark: 12px;
     flex: none;
     display: inline-flex;
     align-items: center;
@@ -843,9 +784,7 @@
     border-radius: var(--radius-sm);
     background: none;
     color: var(--muted-strong);
-    font-family: var(--font-ui);
     font-size: var(--text-xs);
-    cursor: default;
     transition:
       background var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
@@ -860,53 +799,6 @@
     .mode span {
       display: none;
     }
-  }
-  .mode .caret {
-    width: 11px;
-    height: 11px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .go {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    margin-inline-start: 2px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: var(--text-strong);
-    color: var(--bg);
-    cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out),
-      scale var(--dur-fast) var(--ease-out);
-  }
-  .go:disabled {
-    background: var(--surface-hover);
-    color: var(--muted);
-  }
-  .go:active:not(:disabled) {
-    scale: 0.92;
-  }
-  .go svg {
-    width: 14px;
-    height: 14px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.6;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .go .square {
-    fill: currentColor;
-    stroke: none;
   }
   :global([data-touch]) .composer textarea {
     font-size: var(--text-base);
