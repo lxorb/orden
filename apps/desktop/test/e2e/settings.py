@@ -67,7 +67,8 @@ def ask_ai(page: Any) -> None:
         ]
         changes = [{"id": ids[0], "to": False}, {"id": ids[1], "to": "letter"}]
         words = json.dumps({"say": "It is under Editor.", "show": ids[:1], "change": changes})
-        route.fulfill(json={"choices": [{"message": {"role": "assistant", "content": words}}]})
+        event = {"choices": [{"delta": {"content": words}, "finish_reason": "stop"}]}
+        route.fulfill(content_type="text/event-stream", body=f"data: {json.dumps(event)}\n\ndata: [DONE]\n\n")
     page.route(f"{DRIVE.origin}/model/**", answer)
     page.wait_for_function("() => !!window.ordenApp?.ai")
     page.evaluate(kit.PROVIDER, f"{DRIVE.origin}/model")
