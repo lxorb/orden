@@ -1,32 +1,9 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { describe, expect, test } from 'vitest'
 
-interface Module {
-  dir: string
-  lang: string
-}
-const { packageNeighbours, scanningTests, testFiles } = await import('../../../scripts/neighbour-tests.mjs')
-const { findModules } = (await import('../../../scripts/modules.mjs')) as unknown as {
-  findModules: (root: string) => Module[]
-}
-
-const ROOT = resolve(import.meta.dirname, '../../..')
+const { packageNeighbours, scanningTests } = await import('../../../scripts/neighbour-tests.mjs')
 const LIB = 'apps/desktop/src/lib'
-const read = (file: string) => readFileSync(resolve(ROOT, file), 'utf8')
-const listed = read('scripts/scanning-tests.txt').split('\n').filter(Boolean)
 
 describe('the tests the landing check runs whatever changed', () => {
-  test('list every test that reads sources outside its own module', () => {
-    const modules = findModules(ROOT).filter((one) => one.lang === 'ts')
-    const found: string[] = scanningTests(testFiles(ROOT), modules, read)
-    expect(found.filter((one) => !listed.includes(one))).toEqual([])
-  })
-
-  test('name only tests that exist', () => {
-    expect(listed.filter((one) => !testFiles(ROOT).includes(one))).toEqual([])
-  })
-
   test('count a read of another module, and not a read of its own files or an import', () => {
     const modules = [{ dir: `${LIB}/a` }, { dir: `${LIB}/b` }]
     const files: Record<string, string> = {

@@ -107,23 +107,22 @@ function packageSources(root) {
   return sources
 }
 
-export const testFiles = (root) =>
+const testFiles = (root) =>
   execFileSync('git', ['ls-files', '-coz', '--exclude-standard', '*.test.ts'], { cwd: root, encoding: 'utf8' })
     .split('\0')
     .filter((file) => file && existsSync(join(root, file)))
 
-if (process.argv[2] === 'list') {
-  const root = process.cwd()
-  const { findModules } = await import(pathToFileURL(join(root, 'scripts/modules.mjs')).href)
-  const changed = readFileSync(0, 'utf8').split('\n').filter(Boolean)
-  const modules = findModules(root).filter((one) => one.lang === 'ts')
-  for (const one of neighbourTests(changed, desktopTests(root), modules)) console.log(one.slice(DESKTOP.length + 1))
+const MODES = {
+  list: (root, modules, changed) =>
+    neighbourTests(changed(), desktopTests(root), modules).map((one) => one.slice(DESKTOP.length + 1)),
+  packages: (root, modules, changed) => packageNeighbours(changed(), packageSources(root), modules),
+  scans: (root, modules) => scanningTests(testFiles(root), modules, (file) => readFileSync(join(root, file), 'utf8')),
 }
-
-if (process.argv[2] === 'packages') {
+const mode = MODES[process.argv[2]]
+if (mode) {
   const root = process.cwd()
   const { findModules } = await import(pathToFileURL(join(root, 'scripts/modules.mjs')).href)
-  const changed = readFileSync(0, 'utf8').split('\n').filter(Boolean)
   const modules = findModules(root).filter((one) => one.lang === 'ts')
-  for (const one of packageNeighbours(changed, packageSources(root), modules)) console.log(one)
+  const changed = () => readFileSync(0, 'utf8').split('\n').filter(Boolean)
+  for (const one of mode(root, modules, changed)) console.log(one)
 }
