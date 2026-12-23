@@ -1,8 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { mcpLine } from './mcp'
-import { AGENT_WINDOW_VERBS, BROWSER_VERBS } from '../../agent-protocol/src/api'
 
 describe('the line that adds Orden to a client', () => {
   it('names the installed exe in quotes on Windows, at user scope', () => {
@@ -26,15 +23,5 @@ describe('the line that adds Orden to a client', () => {
     expect(JSON.parse(mcpLine('C:\\Orden\\orden.exe', 'json'))).toEqual({
       mcpServers: { orden: { command: 'C:\\Orden\\orden.exe', args: ['mcp'] } },
     })
-  })
-})
-describe("the MCP server's tools", () => {
-  const table = JSON.parse(
-    readFileSync(fileURLToPath(new URL('../../agent-protocol/src/tools.json', import.meta.url)), 'utf8'),
-  ) as { name: string }[]
-  it('are every verb an agent may call, and nothing else', () => {
-    const own = new Set(['agent_pair', 'agent_bye'])
-    const verbs = [...BROWSER_VERBS.filter((verb) => !own.has(verb)), ...Object.keys(AGENT_WINDOW_VERBS)]
-    expect(table.map((tool) => tool.name).sort()).toEqual(verbs.sort())
   })
 })

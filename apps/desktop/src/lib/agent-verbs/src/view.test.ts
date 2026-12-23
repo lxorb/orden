@@ -13,23 +13,23 @@ test('a verb never moves what the reader sees: what it moved is put back and hea
   const shown = () => workspace.panes.all.find((one) => one.id === pane)?.activeTabId ?? null
   const before = shown()
   const verbs = verbsOf({
-    still: () => done(null),
-    jumps: () => {
+    list_spaces: () => done(null),
+    run_command: () => {
       tabOverview.open = true
       workspace.panes.activate(pane, 'a-tab-the-agent-opened')
       return done(null)
     },
-    fails: () => {
+    react: () => {
       tabOverview.open = true
       throw new Refused('failed', 'broke halfway')
     },
   })
-  expect(await verbs.still?.('still', {}, READER)).toEqual(done(null))
-  expect(await verbs.jumps?.('jumps', {}, READER)).toEqual(done(null))
+  expect(await verbs.list_spaces('list_spaces', {}, READER)).toEqual(done(null))
+  expect(await verbs.run_command('run_command', {}, READER)).toEqual(done(null))
   expect(tabOverview.open).toBe(false)
   expect(shown()).toBe(before)
-  expect(await verbs.fails?.('fails', {}, READER)).toMatchObject({ code: 'failed' })
+  expect(await verbs.react('react', {}, READER)).toMatchObject({ code: 'failed' })
   expect(tabOverview.open).toBe(false)
-  expect(slips).toEqual(['jumps', 'fails'])
+  expect(slips).toEqual(['run_command', 'react'])
   unhear()
 })

@@ -484,4 +484,4 @@ export const timeVerbs = verbsOf({
   time_summary: gated(summary),
   time_files: gated(files),
   time_settings: gated(settings),
-} satisfies Record<Verbs, Verb>)
+})

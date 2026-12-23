@@ -53,12 +53,10 @@ const CONFIRMING: AgentCaller = {
 const H = 3_600_000
 const M = 60_000
 const DAY = Date.UTC(2026, 10, 20)
-async function run(verb: string, args: Record<string, unknown>, caller = READER) {
-  const one = timeVerbs[verb]
-  if (!one) throw new Error(`no verb ${verb}`)
-  return (await one(verb, args, caller)) as AgentAnswer & { result?: Record<string, unknown> }
+async function run(verb: keyof typeof OPS, args: Record<string, unknown>, caller = READER) {
+  return (await timeVerbs[verb](verb, args, caller)) as AgentAnswer & { result?: Record<string, unknown> }
 }
-async function result<T = Record<string, unknown>>(verb: string, args: Record<string, unknown>): Promise<T> {
+async function result<T = Record<string, unknown>>(verb: keyof typeof OPS, args: Record<string, unknown>): Promise<T> {
   const said = await run(verb, args)
   if (!said.ok || said.status !== 'ok') throw new Error(JSON.stringify(said))
   return said.result as T

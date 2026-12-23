@@ -1,11 +1,18 @@
 import { type AgentTool, refusedArguments, withoutNulls } from '@orden/contracts'
 import table from './tools.json'
 
-const TOOLS: readonly AgentTool[] = table
+type Table = typeof table
+export type ToolName = keyof Table
+export type WindowVerb = { [Name in ToolName]: Table[Name] extends { scope: unknown } ? Name : never }[ToolName]
+export const TOOL_NAMES = Object.keys(table)
+export const AGENT_WINDOW_VERBS: Readonly<Record<string, string | null>> = Object.fromEntries(
+  Object.entries(table).flatMap(([name, row]) => ('scope' in row ? [[name, row.scope]] : [])),
+)
+const TOOLS: readonly AgentTool[] = Object.entries(table).map(([name, { inputSchema }]) => ({ name, inputSchema }))
 type Checked =
   { readonly args: Record<string, unknown> } | { readonly refused: string; readonly code: 'bad_arguments' | 'failed' }
 export function agentArguments(name: string, args: Readonly<Record<string, unknown>>): Checked {
-  if (!TOOLS.some((one) => one.name === name)) {
+  if (!Object.hasOwn(table, name)) {
     return { refused: `${name} has no schema in the table of tools, so it was not run`, code: 'failed' }
   }
   const kept = withoutNulls(TOOLS, name, args)
