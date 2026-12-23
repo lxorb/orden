@@ -248,19 +248,28 @@ test('a press on an old message goes there once, and the chat can then be read t
   expect(jumps).toHaveBeenCalledOnce()
   jumps.mockRestore()
 })
-test('older messages that do not come are not asked for again until something changes (lxorb/orden-issues#2590)', async () => {
-  if (drawn) void unmount(drawn)
-  const server = new MemoryServer('user:me')
-  const long = server.add('/spaces/Team/Long.chat', [{ who: 'user:me', name: 'Me', role: 'owner' }])
-  for (let at = 0; at < 130; at++) server.speak(long, 'user:me', `later ${String(at)}`)
-  const stateOf = server.stateOf.bind(server)
-  const older = vi.fn(() => new Promise<never>((_, refuse) => setTimeout(refuse, 0, new Error('refused'))))
-  server.stateOf = (id, before) => (before === undefined ? stateOf(id) : older())
-  useStore(await server.store())
-  drawn = mount(ChatTab, { target, props: { chat: long, framed: true } })
-  await vi.waitFor(() => expect(older).toHaveBeenCalled())
-  await settle()
-  const asked = older.mock.calls.length
-  await settle()
-  expect(older).toHaveBeenCalledTimes(asked)
-})
+test.each(['me', 'bo'] as const)(
+  'older messages that do not come are not asked for again until something changes, all by %s, who is blocked unless it is me (lxorb/orden-issues#2590)',
+  async (who) => {
+    if (drawn) void unmount(drawn)
+    const server = new MemoryServer('user:me')
+    const long = server.add('/spaces/Team/Long.chat', [
+      { who: 'user:me', name: 'Me', role: 'owner' },
+      { who: 'user:bo', name: 'Bo', role: 'write' },
+    ])
+    for (let at = 0; at < 130; at++) server.speak(long, `user:${who}`, `later ${String(at)}`)
+    server.putBlock = () => Promise.resolve(true)
+    const stateOf = server.stateOf.bind(server)
+    const older = vi.fn(() => new Promise<never>((_, refuse) => setTimeout(refuse, 0, new Error('refused'))))
+    server.stateOf = (id, before) => (before === undefined ? stateOf(id) : older())
+    const store = await server.store()
+    await store.block('user:bo')
+    useStore(store)
+    drawn = mount(ChatTab, { target, props: { chat: long, framed: true } })
+    await vi.waitFor(() => expect(older).toHaveBeenCalled())
+    await settle()
+    const asked = older.mock.calls.length
+    await settle()
+    expect(older).toHaveBeenCalledTimes(asked)
+  },
+)
