@@ -1,5 +1,5 @@
 import type { Scheme } from '@orden/contracts'
-import { AA, hexOf, type Lift, over, type Rgb, rgbOf, scrimFloor, type Span } from '../../../ui-controls/src/api'
+import { AA, hexOf, type Lift, over, type Rgb, rgbOf, scrimFloor, type Span } from '../../../theme/src/api'
 import type { Palette } from '../wallpaper/floors'
 import { along, type Stops } from './pairs'
 

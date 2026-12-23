@@ -1,4 +1,4 @@
-import { hexOf, rgbOf } from './legibility'
+import { hexOf, rgbOf } from '../../theme/src/api'
 
 export interface Hsv {
   hue: number

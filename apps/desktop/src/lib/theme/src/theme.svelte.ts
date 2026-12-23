@@ -488,7 +488,6 @@ class Themes {
     if (setting) {
       this.tried = { ...this.tried, values: without(this.tried.values, id) }
       this.paintSettings()
-      if (setting.reapplies === true) this.apply()
     }
     this.tellPicked()
   }
