@@ -521,8 +521,8 @@ class Pages {
   }
   async failed(tabId: string, not: NotArrived): Promise<void> {
     const page = this.held.get(tabId)
-    if (!page?.live) return
-    if (isWebAddress(not.url)) page.url = not.url
+    if (!page || !('loading' in page.life)) return
+    if (isWebAddress(not.url) && page.standing) page.url = not.url
     await this.ended(tabId, { ...not, url: page.url ?? not.url })
   }
   private async look(tabId: string): Promise<void> {

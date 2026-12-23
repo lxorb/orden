@@ -1164,6 +1164,51 @@ describe('a page whose process died', () => {
     await pages.step('failing', 'reload')
     expect(failed.life.at).toBe('none')
   })
+  test('one that did not arrive while it was being built says why, and an address given meanwhile is built instead', async () => {
+    const page = await hearing('orden://web-page')
+    const lost = (tab: string) =>
+      page({ payload: { tab, said: 'arrived', url: SITE, failure: 'offline', bare: true, reason: null } })
+    const shown = pages.show('offline', SITE, PANE)
+    const arrive = await asked()
+    lost('offline')
+    arrive()
+    await shown
+    expect(pages.of('offline').life).toMatchObject({ at: 'over', failure: { url: SITE, failure: 'offline' } })
+    building = null
+    const again = pages.show('moved on', SITE, PANE)
+    const first = await asked()
+    await pages.go('moved on', 'https://example.org/')
+    lost('moved on')
+    building = null
+    first()
+    ;(await asked())()
+    await again
+    expect(pages.of('moved on').live).toBe(true)
+    expect(last('web_open')).toMatchObject({ tab: 'moved on', url: 'https://example.org/' })
+  })
+  test.each([
+    ['before', false],
+    ['after', true],
+  ])(
+    'an address given %s the one being built was lost is the one built, whatever the lost one still says',
+    async (_when, lostFirst) => {
+      const [moved, page] = [await hearing('orden://web-tab'), await hearing('orden://web-page')]
+      const lost = () =>
+        page({ payload: { tab: 'late', said: 'arrived', url: SITE, failure: 'offline', bare: true, reason: null } })
+      const shown = pages.show('late', SITE, PANE)
+      const first = await asked()
+      if (lostFirst) lost()
+      await pages.go('late', 'https://example.org/')
+      moved({ payload: { tab: 'late', url: SITE, title: '', loading: !lostFirst, back: false, forward: false } })
+      if (!lostFirst) lost()
+      building = null
+      first()
+      ;(await asked())()
+      await shown
+      expect(last('web_open')).toMatchObject({ tab: 'late', url: 'https://example.org/' })
+      expect(pages.of('late').url).toBe('https://example.org/')
+    },
+  )
   test('one the engine could not say the address of keeps the tab where it was going', async () => {
     await built('nameless')
     const page = await hearing('orden://web-page')
