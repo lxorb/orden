@@ -1,7 +1,6 @@
 <script lang="ts">
   import { type Family, installedFamilies, isInstalled, offered } from './font-families'
-  import { overlays } from '../../ui-kit/src/api'
-  import { hang } from '../../ui-kit/src/api'
+  import { hang, layer } from '../../ui-kit/src/api'
 
   const {
     value,
@@ -18,7 +17,6 @@
   } = $props()
   const id = $props.id()
   let host = $state<HTMLElement>()
-  let field = $state<HTMLInputElement>()
   let list = $state<HTMLElement>()
   let typed = $state<string | null>(null)
   let open = $state(false)
@@ -27,7 +25,7 @@
   const MOST = 200
   const shown = $derived(offered(families, typed ?? '', mono).slice(0, MOST))
   const missing = $derived(value !== '' && !isInstalled(value))
-  $effect(() => (open ? overlays.show(close, () => [host, list].filter((one) => one !== undefined)) : undefined))
+  $effect(() => layer(open, leave, () => [host, list]))
   function show() {
     open = true
     active = -1
@@ -39,8 +37,11 @@
   }
   function choose(family: string) {
     onchange(family.trim())
-    if (field) field.value = family.trim()
     close()
+  }
+  function leave() {
+    if (typed === null) close()
+    else choose(typed)
   }
   function keyed(event: KeyboardEvent) {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -53,12 +54,11 @@
     }
     if (event.key === 'Enter') {
       event.preventDefault()
-      choose(active >= 0 ? (shown[active]?.name ?? '') : (field?.value ?? ''))
+      choose(shown[active]?.name ?? typed ?? value)
       return
     }
     if (event.key === 'Escape' && open) {
       event.stopPropagation()
-      if (field) field.value = value
       close()
     }
   }
@@ -66,7 +66,6 @@
 
 <span class="picker orden-setting-value" bind:this={host}>
   <input
-    bind:this={field}
     class="orden-field is-value"
     type="text"
     role="combobox"
@@ -75,7 +74,7 @@
     aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
     aria-label={label}
     aria-invalid={missing || undefined}
-    {value}
+    value={typed ?? value}
     {placeholder}
     spellcheck="false"
     autocapitalize="off"
@@ -87,10 +86,7 @@
       active = -1
       if (!open) show()
     }}
-    onblur={(event) => {
-      if (typed !== null) choose(event.currentTarget.value)
-      else close()
-    }}
+    onblur={leave}
     onkeydown={keyed}
   />
 
