@@ -1,23 +1,22 @@
 type Hand = (words: string) => Promise<boolean>
 
 export function handing(typed: () => string, cut: (length: number) => void): (hand: Hand) => Promise<boolean> {
-  let asked = ''
+  let asked: readonly string[] = []
   let by: Hand
   let going: Promise<boolean> | null = null
-  const after = (all: string, words: string) => (all.startsWith(words) ? all.slice(words.length) : all)
   async function each(): Promise<boolean> {
     let ok = false
-    while (asked.trim()) {
-      const words = asked
+    for (let words = asked[0]; words !== undefined; words = asked[0]) {
       ok = await by(words)
-      if (!ok) return false
-      asked = after(asked, words)
-      if (typed().startsWith(words)) cut(words.length)
+      asked = ok ? asked.slice(1) : []
+      if (ok && typed().startsWith(words)) cut(words.length)
     }
     return ok
   }
   return (hand) => {
-    asked = typed()
+    const [all, before] = [typed(), asked.join('')]
+    const words = all.startsWith(before) ? all.slice(before.length) : all
+    if (words.trim()) asked = [...asked, words]
     by = hand
     return (going ??= each().finally(() => (going = null)))
   }

@@ -221,6 +221,17 @@ test('words typed while the todo before is being kept are a todo of their own', 
   expect(field().value).toBe(' and Bo')
   expect(handed).toHaveLength(2)
 })
+test('each Enter is one todo, however many are waiting for the one before', async () => {
+  const answer = slowly()
+  shown()
+  for (const words of ['One', 'OneTwo', 'OneTwoThree']) {
+    type(words)
+    press('Enter')
+  }
+  for (let kept = 0; kept < 3; kept++) await answer(true)
+  expect(titles()).toEqual(['One', 'Two', 'Three'])
+  expect(field().value).toBe('')
+})
 test('a todo that was not kept stays typed, and nothing typed after it is added with it', async () => {
   const answer = slowly()
   shown()
