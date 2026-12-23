@@ -1,5 +1,5 @@
 import { TIME_ID, TIME_KIND } from '@orden/sync-core'
-import { isRecord } from '../../platform/src/api'
+import { asRecord, isRecord, parsed } from '../../platform/src/api'
 import { type Activity, placeLabel, type Span } from './records'
 
 const HEAD = ['start', 'end', 'minutes', 'activity', 'tags', 'note', 'source', 'place']
@@ -33,16 +33,9 @@ export interface TimeRecord {
 export const jsonOf = (records: readonly TimeRecord[]): string =>
   `${JSON.stringify({ format: TIME_FORMAT, version: 1, records }, null, 2)}\n`
 export function recordsIn(text: string): TimeRecord[] | null {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text)
-  } catch {
-    return null
-  }
-  if (!isRecord(parsed) || parsed.format !== TIME_FORMAT || !Array.isArray(parsed.records)) {
-    return null
-  }
-  return (parsed.records as unknown[]).flatMap((one) =>
+  const { format, records } = asRecord(parsed(text))
+  if (format !== TIME_FORMAT || !Array.isArray(records)) return null
+  return (records as unknown[]).flatMap((one) =>
     isRecord(one) &&
     typeof one.kind === 'string' &&
     TIME_KIND.test(one.kind) &&

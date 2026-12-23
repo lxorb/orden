@@ -10,6 +10,7 @@ import {
 } from '@orden/bases'
 import { err, failure, ok, type Result } from '@orden/contracts'
 import { inboxChangeOf, inboxStamp, type InboxFields, type InboxValue } from '@orden/sync-core'
+import { asRecord, parsed } from '../../platform/src/api'
 
 export const PRIORITIES = [0, 1, 2, 3] as const
 export type Priority = (typeof PRIORITIES)[number]
@@ -87,15 +88,8 @@ const text = (value: InboxValue | undefined, fallback = ''): string => (typeof v
 const texts = (value: InboxValue | undefined): string[] =>
   Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : []
 function subtaskOf(value: string): Subtask | null {
-  try {
-    const read: unknown = JSON.parse(value)
-    if (typeof read !== 'object' || read === null || Array.isArray(read)) return null
-    const { id, title, done } = read as Record<string, unknown>
-    if (typeof id !== 'string' || typeof title !== 'string') return null
-    return { id, title, done: done === true }
-  } catch {
-    return null
-  }
+  const { id, title, done } = asRecord(parsed(value))
+  return typeof id === 'string' && typeof title === 'string' ? { id, title, done: done === true } : null
 }
 export function todoOf(id: string, fields: InboxFields): Todo | null {
   if (fields.kind !== KIND || fields.gone === true || typeof fields.title !== 'string') return null
