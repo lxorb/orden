@@ -27,6 +27,8 @@ function boxOf(name: Region): HTMLElement | null {
   for (const found of document.querySelectorAll<HTMLElement>(`[data-region="${name}"]`)) {
     if (!standing(found)) continue
     if (found.dataset.panel !== undefined && found.dataset.panel !== workspace.panel) continue
+    const pane = found.dataset.strip ?? found.closest<HTMLElement>('[data-pane]')?.dataset.pane
+    if (pane !== undefined && pane !== workspace.panes.focused.id) continue
     return found
   }
   return null

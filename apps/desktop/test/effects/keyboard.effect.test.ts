@@ -18,7 +18,7 @@ Element.prototype.getClientRects = () => [new DOMRect(0, 0, 10, 10)] as unknown 
 const { overlays } = await import('../../src/lib/ui-kit/src/overlays')
 await import('../../src/lib/ui-controls/src/keyboard-home')
 const { caretAfterPaint } = await import('../../src/lib/app-support')
-const { stepRegionFocus } = await import('../../src/lib/workspace/src/api')
+const { focusEditor, stepRegionFocus, workspace } = await import('../../src/lib/workspace/src/api')
 let editor: EditorView
 let terminal: HTMLTextAreaElement
 const focused = () => document.activeElement
@@ -106,6 +106,33 @@ test.each([
   expect(taken).toHaveBeenCalledOnce()
   expect(gone).not.toHaveBeenCalled()
   stop()
+})
+test('with three panes the keyboard goes to the note and the tabs of the one in use', () => {
+  document.body.replaceChildren()
+  workspace.panes.split('row')
+  workspace.panes.split('row')
+  const panes = workspace.panes.all.map((one) => one.id)
+  expect(panes).toHaveLength(3)
+  for (const id of panes) {
+    const box = added('div')
+    box.dataset.pane = id
+    for (const region of ['tabs', 'editor']) {
+      const part = box.appendChild(document.createElement('div'))
+      part.dataset.region = region
+      part.append(document.createElement('button'))
+    }
+  }
+  const at = () => {
+    const part = focused()?.closest<HTMLElement>('[data-region]')
+    return [part?.closest<HTMLElement>('[data-pane]')?.dataset.pane, part?.dataset.region]
+  }
+  for (const id of panes) {
+    workspace.panes.focus(id)
+    expect(focusEditor()).toBe(true)
+    expect(at()).toEqual([id, 'editor'])
+    stepRegionFocus(-1)
+    expect(at()).toEqual([id, 'tabs'])
+  }
 })
 test('F6 walks the regions round, past one that is shut, with the note and its header one stop', () => {
   const region = (name: string) => {
