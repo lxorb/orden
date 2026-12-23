@@ -941,6 +941,10 @@
     dimmed = []
     slides = []
   }
+  $effect(() => () => {
+    cancelAnimationFrame(frameAsked)
+    if (shown) gone()
+  })
   const close = () => (tabOverview.open = false)
   $effect(() => {
     if (out) untrack(enter)
