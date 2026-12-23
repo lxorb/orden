@@ -36,7 +36,7 @@ export interface ReviewPanel {
   send(text: string, thread: Thread): void
   alone(thread: Thread, work: (signal: AbortSignal) => Promise<'end'>): Promise<unknown>
   fill(thread: Thread, text: string): void
-  touched(thread: Thread): void
+  touched?(thread: Thread): void
 }
 type Taken =
   | { kind: 'edits'; token: string; agents: string[] }
@@ -345,7 +345,7 @@ class Review {
       }
       thread.turns.splice(place, 0, marker)
       thread.compaction = { upTo: marker.id, kind: 'summary', model: thread.model, summary }
-      panel?.touched(thread)
+      panel?.touched?.(thread)
     }
     if (redo.taken.length || redo.turns) this.redo = redo
   }
@@ -355,7 +355,7 @@ class Review {
     thread.updated = Date.now()
     void rewound(thread)
     panel?.fill(thread, wordsOf(turn))
-    panel?.touched(thread)
+    panel?.touched?.(thread)
   }
   private async stepsBack(thread: Thread, steps: readonly Step[]): Promise<{ taken: Taken[]; short: boolean }> {
     const taken: Taken[] = []
@@ -421,7 +421,7 @@ class Review {
         if (redo.compaction) thread.compaction = redo.compaction
         unawaited(rewound(thread))
         panel?.fill(thread, '')
-        panel?.touched(thread)
+        panel?.touched?.(thread)
       }
       this.redo = null
       if (short) saidShort()
@@ -479,7 +479,7 @@ class Review {
       const upTo = thread.compaction?.upTo
       if (upTo && !thread.turns.some((one) => one.id === upTo)) delete thread.compaction
       await rewound(thread)
-      panel.touched(thread)
+      panel.touched?.(thread)
     })
     if (thread.turns.some((one) => one.id === turn)) panel.fill(thread, text)
     else panel.send(text, thread)
