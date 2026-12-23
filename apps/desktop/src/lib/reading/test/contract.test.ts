@@ -1,21 +1,36 @@
 import { expect, test } from 'vitest'
-import { positionOf, sectionAt } from '../src/places'
+import { offsetIn, type Page, showOffset } from '../src/spot'
 
-const OFFSETS = [0, 100, 260, 470]
-test.each([
-  [0, OFFSETS, { index: 0, fraction: 0 }],
-  [100, OFFSETS, { index: 1, fraction: 0 }],
-  [180, OFFSETS, { index: 1, fraction: 0.5 }],
-  [365, OFFSETS, { index: 2, fraction: 0.5 }],
-  [470, OFFSETS, { index: 3, fraction: 0 }],
-  [600, OFFSETS, { index: 3, fraction: 1 }],
-  [20, [40, 100], { index: -1, fraction: 0.5 }],
-  [-40, [40, 100], { index: -1, fraction: 0 }],
-  [150, [], { index: -1, fraction: 0.25 }],
-])('the place %i among %j is %j, and that place again', (position, offsets, section) => {
-  expect(sectionAt(position, offsets, 600)).toEqual(section)
-  expect(positionOf(section, offsets, 600)).toBe(Math.max(0, position))
+const box = { scrollTop: 0, scrollHeight: 6000, clientHeight: 0, getBoundingClientRect: () => ({ top: 0 }) }
+const block = (from: number, line: number) => ({
+  element: {
+    getBoundingClientRect: () => ({ top: from * 10 - box.scrollTop }),
+    scrollIntoView: () => (box.scrollTop = from * 10),
+  },
+  line,
+  from,
 })
-test('a fraction outside nought and one is held to them', () => {
-  expect([-3, 9].map((fraction) => positionOf({ index: 1, fraction }, OFFSETS, 600))).toEqual([100, 260])
+const pageWith = (offsets: readonly number[]) =>
+  ({
+    element: { lastElementChild: { getBoundingClientRect: () => ({ bottom: 6000 - box.scrollTop }) } },
+    text: 'x'.repeat(600),
+    starts: offsets,
+    blocks: offsets.map(block),
+  }) as unknown as Page
+test.each([
+  [
+    [0, 100, 260, 470],
+    [0, 100, 180, 365, 470, 600],
+  ],
+  [
+    [40, 100],
+    [-40, 20, 40, 150],
+  ],
+  [[], [150]],
+])('a page with blocks at %j shown at each of %j is at that place', (offsets, places) => {
+  const host = box as unknown as HTMLElement
+  for (const place of places) {
+    showOffset(host, pageWith(offsets), place)
+    expect(offsetIn(host, pageWith(offsets))).toBe(Math.max(0, place))
+  }
 })
