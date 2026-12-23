@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { WrongSecret, type KdfParams } from './crypto'
+import { WrongSecret } from './crypto'
 import { blank, newEnvelope } from './envelope'
 import { exportCsv, exportJson, isSealedExport, openExport, sealExport } from './export'
 import { cardOf, fieldOf, identityOf, loginOf, noteOf } from './import/build'
@@ -7,7 +7,7 @@ import { csvRecords } from './import/csv'
 import { importFile, guessSource } from './import/index'
 import type { Envelope, VaultMeta } from './types'
 
-const FAST: KdfParams = { m: 64, t: 1, p: 1 }
+const FAST = { m: 64, t: 1, p: 1 }
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text)
 const meta = (name: string, folders: VaultMeta['folders'] = []): VaultMeta => ({
   v: 1,

@@ -1,5 +1,6 @@
-import { base64, joined, randomBytes, unbase64 } from './bytes'
-import { open, PIN_KDF, seal, stretch, subkey, WrongSecret, type KdfParams } from './crypto'
+import { base64, joined, randomBytes } from './bytes'
+import { bytesIn, open, seal, stretch, subkey, WrongSecret } from './crypto'
+import { type KdfParams, PIN_KDF } from './kdf'
 
 export interface DeviceSeal {
   way: 'device' | 'pin'
@@ -35,14 +36,6 @@ export async function sealForDevice(
   const key = await deviceKey(deviceSecret, { pin: checked, salt, params })
   return { way: 'pin', salt: base64(salt), sealed: await seal(key, root, 'local', 'pin'), tries: 0 }
 }
-function saltOf(text: string | null): Uint8Array<ArrayBuffer> {
-  if (text === null) throw new WrongSecret()
-  try {
-    return unbase64(text)
-  } catch {
-    throw new WrongSecret()
-  }
-}
 export async function openForDevice(
   deviceSeal: DeviceSeal,
   deviceSecret: Uint8Array<ArrayBuffer>,
@@ -52,7 +45,7 @@ export async function openForDevice(
   if (deviceSeal.way === 'device')
     return await open(await deviceKey(deviceSecret, null), deviceSeal.sealed, 'local', 'device')
   const checked = pin === undefined ? null : pinIn(pin)
-  if (checked === null) throw new WrongSecret()
-  const key = await deviceKey(deviceSecret, { pin: checked, salt: saltOf(deviceSeal.salt), params })
+  if (checked === null || deviceSeal.salt === null) throw new WrongSecret()
+  const key = await deviceKey(deviceSecret, { pin: checked, salt: bytesIn(deviceSeal.salt), params })
   return await open(key, deviceSeal.sealed, 'local', 'pin')
 }

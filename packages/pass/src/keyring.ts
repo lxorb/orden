@@ -1,5 +1,5 @@
 import { writtenKdfIn } from './kdf'
-import { isBase64, isSignPub } from './shape'
+import { isBase64, isCount, isSignPub, recordIn } from './shape'
 
 export interface PasswordSeal {
   salt: string
@@ -22,26 +22,20 @@ export interface Keyring {
   recovery: string | null
   at: number
 }
-function isTime(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-}
 function passwordSealIn(value: unknown): PasswordSeal | null {
   const params = writtenKdfIn(value)
-  if (params === null) return null
-  const { salt, sealed, at } = value as Record<string, unknown>
-  if (!isBase64(salt, 8) || !isBase64(sealed, 1)) return null
+  const { salt, sealed, at } = recordIn(value) ?? {}
+  if (params === null || !isBase64(salt, 8) || !isBase64(sealed, 1)) return null
   if (at === undefined) return { salt, ...params, sealed }
-  return isTime(at) ? { salt, ...params, sealed, at } : null
+  return isCount(at) ? { salt, ...params, sealed, at } : null
 }
 function signSealIn(value: unknown): SignSeal | null | undefined {
   if (value === undefined) return undefined
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
-  const { pub, private: sealed } = value as Record<string, unknown>
+  const { pub, private: sealed } = recordIn(value) ?? {}
   return isSignPub(pub) && isBase64(sealed, 1) ? { pub, private: sealed } : null
 }
 export function keyringIn(value: unknown): Keyring | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
-  const raw = value as Record<string, unknown>
+  const raw = recordIn(value) ?? {}
   const password = passwordSealIn(raw.password)
   const sign = signSealIn(raw.sign)
   if (

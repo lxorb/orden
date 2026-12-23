@@ -1,7 +1,6 @@
 import { envelopeIn, vaultMetaIn } from '../envelope'
 import { EXPORT_FORMAT, isSealedExport } from '../export'
-import { Collector, ImportError, itemOf, jsonOf, listOf, recordOf, stringOf } from './build'
-import { folderPaths } from './content'
+import { Collector, ImportError, folderPaths, itemOf, jsonOf, listOf, recordOf, stringOf } from './build'
 import type { Imported } from './types'
 
 export function parseOrden(text: string): Imported {
@@ -15,10 +14,8 @@ export function parseOrden(text: string): Imported {
   for (const [index, vault] of listOf(root.vaults).entries()) {
     const raw = recordOf(vault)
     const meta = vaultMetaIn(raw.meta)
-    const named = meta?.name.trim() ?? ''
-    const name = named === '' ? `Vault ${String(index + 1)}` : named
+    const name = meta?.name.trim() || `Vault ${String(index + 1)}`
     if (meta === null) into.skip('The vault could not be read; its items came in anyway.', name)
-    into.vault(name)
     const paths = folderPaths(meta?.folders ?? [])
     for (const one of listOf(raw.items)) {
       const envelope = envelopeIn(one)
@@ -29,11 +26,9 @@ export function parseOrden(text: string): Imported {
       }
       into.add(
         itemOf(envelope.content, {
-          created: envelope.created,
-          modified: envelope.modified,
-          pinned: envelope.pinned,
+          ...envelope,
           trashed: envelope.trashed !== null,
-          folder: envelope.folder === null ? null : (paths.get(envelope.folder) ?? null),
+          folder: paths.get(envelope.folder ?? '') ?? null,
         }),
         name,
       )

@@ -1,16 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { randomBytes } from './bytes'
 import { newKey, WrongSecret } from './crypto'
-import {
-  FILE_PART,
-  MOST_FILE_BYTES,
-  MOST_SEALED_PART,
-  openFile,
-  openFileKey,
-  partsOf,
-  rewrappedFileKey,
-  sealFile,
-} from './files'
+import { FILE_PART, MOST_FILE_BYTES, MOST_SEALED_PART } from './file-sizes'
+import { openFile, openFileKey, partsOf, sealFile, sealFileKey } from './files'
 
 const ITEM = 'item-1'
 const FILE = 'file-1'
@@ -64,7 +56,7 @@ describe('a sealed file', () => {
     const to = newKey()
     const bytes = randomBytes(64)
     const sealed = await sealFile(from, ITEM, FILE, bytes)
-    const key = await rewrappedFileKey(from, to, ITEM, FILE, sealed.key)
+    const key = await sealFileKey(to, ITEM, FILE, await openFileKey(from, ITEM, FILE, sealed.key))
     expect(await openFile(to, ITEM, FILE, key, sealed.parts, 64)).toEqual(bytes)
     await expect(openFileKey(from, ITEM, FILE, key)).rejects.toThrow(WrongSecret)
   })

@@ -1,23 +1,26 @@
-import type { Content, Field, FieldKind, MatchRule, Passkey, Website } from '../types'
+import { yearMonthOf } from '../card'
+import type { Fields } from '../shape'
+import type { Content, Field, FieldKind, IdentityKey, MatchRule } from '../types'
 import {
   Collector,
   ImportError,
   cardOf,
   dateOf,
-  expiryOf,
   fieldOf,
+  fieldsOf,
   identityOf,
   itemOf,
   jsonOf,
   listOf,
   loginOf,
   noteOf,
+  passkeyOf,
   recordOf,
   skippedOnly,
+  sshOf,
   stringOf,
-  websitesMatched,
+  valuesOf,
 } from './build'
-import { passkeyOf, sshOf } from './content'
 import { csvRecords, type CsvRecord } from './csv'
 import type { Imported } from './types'
 
@@ -32,61 +35,53 @@ const MATCH: Record<number, MatchRule> = {
   5: 'never',
 }
 const FIELD_KINDS: Record<number, FieldKind> = { 0: 'text', 1: 'hidden', 2: 'text' }
+const IDENTITY: Record<string, IdentityKey> = {
+  firstName: 'firstName',
+  middleName: 'middleName',
+  lastName: 'lastName',
+  email: 'email',
+  phone: 'phone',
+  city: 'city',
+  state: 'state',
+  postalCode: 'zip',
+  country: 'country',
+  company: 'company',
+  ssn: 'ssn',
+  passportNumber: 'passport',
+  licenseNumber: 'license',
+}
 export function parseBitwarden(text: string): Imported {
-  const body = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
-  return body.trimStart().startsWith('{') ? parseBitwardenJson(body) : parseBitwardenCsv(body)
+  return text.trimStart().startsWith('{') ? parseBitwardenJson(text) : parseBitwardenCsv(text)
 }
-function fieldsOf(raw: unknown): Field[] {
-  const fields: Field[] = []
-  for (const one of listOf(raw)) {
-    const field = recordOf(one)
-    const kind = FIELD_KINDS[Number(field.type ?? 0)]
-    const value = stringOf(field.value)
-    const name = stringOf(field.name)
-    if (kind === undefined || (value === '' && name === '')) continue
-    fields.push(fieldOf(name, value, kind))
-  }
-  return fields
-}
-function websitesWithMatch(raw: unknown): Website[] {
-  return websitesMatched(listOf(raw), (entry) => [entry.uri, MATCH[Number(entry.match ?? 0)]])
-}
-function passkeysOf(raw: unknown): Passkey[] {
-  return listOf(raw).map((one) => {
-    const key = recordOf(one)
-    return passkeyOf({
-      rpId: stringOf(key.rpId),
-      rpName: stringOf(key.rpName),
-      userName: stringOf(key.userName),
-      userDisplayName: stringOf(key.userDisplayName),
-      userHandle: stringOf(key.userHandle),
-      credentialId: stringOf(key.credentialId),
-      privateKey: stringOf(key.keyValue),
-      counter: Number(stringOf(key.counter)) || 0,
-      created: dateOf(key.creationDate),
+function customFieldsOf(raw: unknown): Field[] {
+  return listOf(raw)
+    .map(recordOf)
+    .flatMap((field) => {
+      const kind = FIELD_KINDS[Number(field.type ?? 0)]
+      return kind === undefined ? [] : [fieldOf(stringOf(field.name), stringOf(field.value), kind)]
     })
-  })
+    .filter((field) => field.name !== '' || field.value !== '')
 }
-function contentOf(item: Record<string, unknown>): Content {
+function contentOf(item: Fields): Content {
   const title = stringOf(item.name)
   const note = stringOf(item.notes)
-  const fields = fieldsOf(item.fields)
+  const fields = customFieldsOf(item.fields)
   switch (Number(item.type)) {
     case 1: {
       const login = recordOf(item.login)
-      const content = loginOf({
+      const uris = listOf(login.uris).map(recordOf)
+      const passkeys = listOf(login.fido2Credentials).map(recordOf)
+      return loginOf({
         title,
         note,
         fields,
         username: stringOf(login.username),
         password: stringOf(login.password),
         totp: stringOf(login.totp),
-        passkeys: passkeysOf(login.fido2Credentials),
+        urls: uris.map((one) => ({ url: stringOf(one.uri), match: MATCH[Number(one.match ?? 0)] })),
+        passkeys: passkeys.map((key) => passkeyOf(key, stringOf(key.keyValue), key.creationDate)),
       })
-      return { ...content, websites: websitesWithMatch(login.uris) }
     }
-    case 2:
-      return noteOf(title, note, fields)
     case 3: {
       const card = recordOf(item.card)
       return cardOf({
@@ -95,7 +90,7 @@ function contentOf(item: Record<string, unknown>): Content {
         fields,
         holder: stringOf(card.cardholderName),
         number: stringOf(card.number),
-        expiry: expiryOf(stringOf(card.expMonth), stringOf(card.expYear)),
+        expiry: yearMonthOf(stringOf(card.expYear), stringOf(card.expMonth)),
         code: stringOf(card.code),
       })
     }
@@ -109,22 +104,7 @@ function contentOf(item: Record<string, unknown>): Content {
         title,
         note,
         fields,
-        values: {
-          firstName: stringOf(id.firstName),
-          middleName: stringOf(id.middleName),
-          lastName: stringOf(id.lastName),
-          email: stringOf(id.email),
-          phone: stringOf(id.phone),
-          street,
-          city: stringOf(id.city),
-          state: stringOf(id.state),
-          zip: stringOf(id.postalCode),
-          country: stringOf(id.country),
-          company: stringOf(id.company),
-          ssn: stringOf(id.ssn),
-          passport: stringOf(id.passportNumber),
-          license: stringOf(id.licenseNumber),
-        },
+        values: { ...valuesOf(id, IDENTITY), street },
         extra: [
           { name: 'Title', value: stringOf(id.title) },
           { name: 'Username', value: stringOf(id.username) },
@@ -133,11 +113,10 @@ function contentOf(item: Record<string, unknown>): Content {
     }
     case 5: {
       const ssh = recordOf(item.sshKey)
-      const fingerprint = stringOf(ssh.keyFingerprint)
       return sshOf({
         title,
         note,
-        fields: fingerprint === '' ? fields : [...fields, fieldOf('Fingerprint', fingerprint)],
+        fields: [...fields, ...fieldsOf([{ name: 'Fingerprint', value: stringOf(ssh.keyFingerprint) }])],
         privateKey: stringOf(ssh.privateKey),
         publicKey: stringOf(ssh.publicKey),
       })
@@ -146,21 +125,24 @@ function contentOf(item: Record<string, unknown>): Content {
       return noteOf(title, note, fields)
   }
 }
+function namesOf(raw: unknown): Map<string, string> {
+  return new Map(
+    listOf(raw)
+      .map(recordOf)
+      .map((one) => [stringOf(one.id), stringOf(one.name)]),
+  )
+}
 function parseBitwardenJson(text: string): Imported {
   const root = recordOf(jsonOf(text))
   if (root.encrypted === true) return skippedOnly(NAME, ENCRYPTED)
   if (!Array.isArray(root.items)) throw new ImportError('This is not a Bitwarden export.')
-  const names = (raw: unknown): Map<string, string> =>
-    new Map<string, string>(listOf(raw).map((one) => [stringOf(recordOf(one).id), stringOf(recordOf(one).name)]))
-  const folders = names(root.folders)
-  const collections = names(root.collections)
+  const folders = namesOf(root.folders)
+  const collections = namesOf(root.collections)
   const into = new Collector(NAME)
-  for (const raw of listOf(root.items)) {
-    const item = recordOf(raw)
+  for (const item of root.items.map(recordOf)) {
     const content = contentOf(item)
-    const kind = stringOf(item.type)
     if (![1, 2, 3, 4, 5].includes(Number(item.type)))
-      into.skip(`Kept as a note: Orden has no kind for Bitwarden's type ${kind}.`, content.title)
+      into.skip(`Kept as a note: Orden has no kind for Bitwarden's type ${stringOf(item.type)}.`, content.title)
     const collection = listOf(item.collectionIds)
       .map((id) => collections.get(stringOf(id)))
       .find((name) => name !== undefined)
@@ -172,7 +154,7 @@ function parseBitwardenJson(text: string): Imported {
         trashed: dateOf(item.deletedDate) !== null,
         folder: folders.get(stringOf(item.folderId)) ?? null,
       }),
-      collection ?? '',
+      collection,
     )
   }
   return into.result()
@@ -190,7 +172,7 @@ function csvContentOf(row: CsvRecord): Content {
   const title = row.name ?? ''
   const note = row.notes ?? ''
   const fields = csvFieldsOf(row.fields ?? '')
-  if ((row.type ?? 'login') === 'note') return noteOf(title, note, fields)
+  if (row.type === 'note') return noteOf(title, note, fields)
   return loginOf({
     title,
     note,
@@ -207,12 +189,12 @@ function parseBitwardenCsv(text: string): Imported {
   if (first && !('login_password' in first)) throw new ImportError('This is not a Bitwarden CSV export.')
   const into = new Collector(NAME)
   for (const row of rows) {
-    const type = row.type ?? 'login'
+    const type = row.type ?? ''
     const content = csvContentOf(row)
-    if (type !== 'login' && type !== 'note' && type !== '') {
+    if (!['', 'login', 'note'].includes(type)) {
       into.skip(`Kept as a login: Bitwarden's CSV has no type "${type}".`, content.title)
     }
-    const collection = (row.collections ?? '').split(',')[0] ?? ''
+    const collection = row.collections?.split(',')[0]
     into.add(itemOf(content, { pinned: row.favorite === '1', folder: row.folder ?? null }), collection)
   }
   return into.result()

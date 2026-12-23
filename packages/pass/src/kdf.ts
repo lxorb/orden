@@ -1,3 +1,5 @@
+import { recordIn } from './shape'
+
 export interface KdfParams {
   m: number
   t: number
@@ -13,8 +15,7 @@ function within(value: unknown, low: number, high: number): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= low && value <= high
 }
 function paramsWithin(value: unknown, memory: number, passes: number): KdfParams | null {
-  if (typeof value !== 'object' || value === null) return null
-  const { m, t, p } = value as Record<string, unknown>
+  const { m, t, p } = recordIn(value) ?? {}
   if (!within(m, 8, memory) || !within(t, 1, passes) || !within(p, 1, 4) || m < 8 * p) return null
   return { m, t, p }
 }

@@ -1,4 +1,5 @@
-import { ImportError, textOf, type Files } from './build'
+import { jsonIn } from '../shape'
+import { ImportError, recordOf, textOf, type Files } from './build'
 import { parseBitwarden } from './bitwarden'
 import { parseBrave, parseChrome, parseEdge } from './chromium'
 import { csvHeader } from './csv'
@@ -51,7 +52,7 @@ const PARSERS: Record<SourceId, Parser> = {
   orden: textOnly(parseOrden),
   csv: textOnly(parseCsv),
 }
-export function importFile(source: SourceId, name: string, data: Uint8Array | Record<string, Uint8Array>): Imported {
+export function importFile(source: SourceId, name: string, data: Uint8Array | Files): Imported {
   if (data instanceof Uint8Array) {
     if (needsZip(source, name)) throw new ImportError('Open the archive before reading it.')
     return PARSERS[source](textOf(data))
@@ -59,14 +60,7 @@ export function importFile(source: SourceId, name: string, data: Uint8Array | Re
   return PARSERS[source](data)
 }
 function jsonSource(text: string): SourceId | null {
-  let value: unknown
-  try {
-    value = JSON.parse(text)
-  } catch {
-    return null
-  }
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
-  const root = value as Record<string, unknown>
+  const root = recordOf(jsonIn(text))
   const has = (key: string): boolean => key in root
   if (root.format === 'orden-pass' || root.format === 'orden-pass-sealed') return 'orden'
   if (has('vaults') && (has('userId') || has('version'))) return 'proton'
@@ -75,8 +69,7 @@ function jsonSource(text: string): SourceId | null {
   }
   if (has('records') || has('shared_folders')) return 'keeper'
   if (Array.isArray(root.items)) {
-    const first: unknown = root.items[0]
-    const item = first !== null && typeof first === 'object' ? (first as Record<string, unknown>) : {}
+    const item = recordOf(root.items[0])
     if ('template_type' in item || 'category' in item) return 'enpass'
     if ('login' in item || 'type' in item) return 'bitwarden'
   }
@@ -118,8 +111,7 @@ export function guessSource(name: string, text: string): SourceId | null {
     if (lower.includes('1password')) return 'onepassword'
     return 'proton'
   }
-  const body = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
-  const start = body.trimStart()
+  const start = text.trimStart()
   if (start.includes('***5642bee8-a5ff-11dc-8314-0800200c9a66***')) return 'onepassword'
   if (start.startsWith('<')) return /<KeePassFile[\s>]/.test(start.slice(0, 4096)) ? 'keepass' : null
   if (start.startsWith('-----BEGIN PGP')) return 'proton'

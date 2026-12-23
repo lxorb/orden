@@ -1,10 +1,14 @@
-import type { Content, FieldKind, IdentityKey } from '../types'
+import type { Fields } from '../shape'
+import type { Content, IdentityKey } from '../types'
 import {
   Collector,
   type Extra,
+  type IdentityValues,
   cardOf,
   dateOf,
+  fieldKindOf,
   fieldsOf,
+  folderPaths,
   identityOf,
   itemOf,
   jsonOf,
@@ -13,9 +17,7 @@ import {
   noteOf,
   recordOf,
   stringOf,
-  unknownKind,
 } from './build'
-import { folderPaths } from './content'
 import type { Imported } from './types'
 
 interface EnpassField {
@@ -48,7 +50,7 @@ const IDENTITY_LABELS: Record<string, IdentityKey> = {
   occupation: 'jobTitle',
   website: 'website',
 }
-function fieldsIn(item: Record<string, unknown>): EnpassField[] {
+function fieldsIn(item: Fields): EnpassField[] {
   return listOf(item.fields)
     .map(recordOf)
     .filter((one) => !one.deleted && stringOf(one.type) !== 'section')
@@ -61,100 +63,83 @@ function fieldsIn(item: Record<string, unknown>): EnpassField[] {
     .filter((one) => one.value !== '')
 }
 function extraOf(field: EnpassField): Extra {
-  const kind: FieldKind =
-    field.type === 'totp'
-      ? 'totp'
-      : field.type === 'date'
-        ? 'date'
-        : field.sensitive || field.type === 'password' || field.type === 'pin'
-          ? 'hidden'
-          : 'text'
-  return { name: field.label || field.type, value: field.value, kind }
+  const kind = fieldKindOf(field.type)
+  return {
+    name: field.label || field.type,
+    value: field.value,
+    kind: kind === 'text' && field.sensitive ? 'hidden' : kind,
+  }
 }
-function takeFirst(fields: EnpassField[], ...types: string[]): string {
-  const at = fields.findIndex((one) => types.includes(one.type))
+function takeFirst(fields: EnpassField[], type: string): string {
+  const at = fields.findIndex((one) => one.type === type)
   return at < 0 ? '' : (fields.splice(at, 1)[0]?.value ?? '')
+}
+function identityIn(shared: { title: string; note: string }, fields: readonly EnpassField[]): Content {
+  const values: IdentityValues = {}
+  const extra: Extra[] = []
+  for (const field of fields) {
+    const key = IDENTITY_LABELS[field.label.trim().toLowerCase()]
+    if (key !== undefined && values[key] === undefined) values[key] = field.value
+    else extra.push(extraOf(field))
+  }
+  return identityOf({ ...shared, values, extra })
+}
+function contentOf(item: Fields, into: Collector): Content {
+  const category = stringOf(item.category)
+  const title = stringOf(item.title)
+  const note = stringOf(item.note)
+  const fields = fieldsIn(item)
+  if (category === 'creditcard') {
+    return cardOf({
+      title,
+      note,
+      holder: takeFirst(fields, 'ccName'),
+      number: takeFirst(fields, 'ccNumber'),
+      code: takeFirst(fields, 'ccCvc'),
+      pin: takeFirst(fields, 'ccPin'),
+      expiry: takeFirst(fields, 'ccExpiry'),
+      fields: fieldsOf(fields.map(extraOf)),
+    })
+  }
+  if (category === 'identity') return identityIn({ title, note }, fields)
+  const isLogin = category === 'login' || category === 'password'
+  if (isLogin || (category !== 'note' && fields.some((one) => one.type === 'password' || one.type === 'username'))) {
+    if (!isLogin) into.skip(`Kept as a login: Orden has no kind for Enpass's "${category}".`, title)
+    return loginOf({
+      title,
+      note,
+      username: takeFirst(fields, 'username'),
+      email: takeFirst(fields, 'email'),
+      password: takeFirst(fields, 'password'),
+      totp: takeFirst(fields, 'totp'),
+      urls: fields.filter((one) => one.type === 'url').map((one) => one.value),
+      fields: fieldsOf(fields.filter((one) => one.type !== 'url').map(extraOf)),
+    })
+  }
+  if (category !== 'note') into.keptAsNote(category || 'item', title)
+  return noteOf(title, note, fieldsOf(fields.map(extraOf)))
 }
 export function parseEnpass(text: string): Imported {
   const root = recordOf(jsonOf(text))
   const into = new Collector('Enpass')
+  const folders = listOf(root.folders).map(recordOf)
   const paths = folderPaths(
-    listOf(root.folders).map((one) => {
-      const folder = recordOf(one)
-      return {
-        id: stringOf(folder.uuid),
-        name: stringOf(folder.title),
-        parent: stringOf(folder.parent_uuid) || null,
-      }
-    }),
+    folders.map((folder) => ({
+      id: stringOf(folder.uuid),
+      name: stringOf(folder.title),
+      parent: stringOf(folder.parent_uuid),
+    })),
   )
-  for (const raw of listOf(root.items)) {
-    const item = recordOf(raw)
-    const category = stringOf(item.category)
-    const title = stringOf(item.title)
-    const note = stringOf(item.note)
-    const fields = fieldsIn(item)
-    const folderId = stringOf(listOf(item.folders)[0])
-    const parts = {
-      created: dateOf(item.createdAt),
-      modified: dateOf(item.updated_at),
-      pinned: Boolean(item.favorite),
-      trashed: Boolean(item.trashed),
-      folder: paths.get(folderId) ?? null,
-    }
-    const add = (content: Content): void => {
-      into.add(itemOf(content, parts))
-    }
-    const hasLogin = fields.some((one) => one.type === 'password' || one.type === 'username')
-    if (category === 'creditcard') {
-      add(
-        cardOf({
-          title,
-          note,
-          holder: takeFirst(fields, 'ccName'),
-          number: takeFirst(fields, 'ccNumber'),
-          code: takeFirst(fields, 'ccCvc'),
-          pin: takeFirst(fields, 'ccPin'),
-          expiry: takeFirst(fields, 'ccExpiry'),
-          fields: fieldsOf(fields.map(extraOf)),
-        }),
-      )
-    } else if (category === 'note') {
-      add(noteOf(title, note, fieldsOf(fields.map(extraOf))))
-    } else if (category === 'identity') {
-      const values: Partial<Record<IdentityKey, string>> = {}
-      const rest: Extra[] = []
-      for (const field of fields) {
-        const key = IDENTITY_LABELS[field.label.trim().toLowerCase()]
-        if (key !== undefined && values[key] === undefined) values[key] = field.value
-        else rest.push(extraOf(field))
-      }
-      add(identityOf({ title, note, values, extra: rest }))
-    } else if (category === 'login' || category === 'password' || hasLogin) {
-      const username = takeFirst(fields, 'username')
-      const email = takeFirst(fields, 'email')
-      const password = takeFirst(fields, 'password')
-      const totp = takeFirst(fields, 'totp')
-      const urls: string[] = []
-      for (let url = takeFirst(fields, 'url'); url !== ''; url = takeFirst(fields, 'url')) urls.push(url)
-      add(
-        loginOf({
-          title,
-          note,
-          username,
-          email,
-          password,
-          totp,
-          urls,
-          fields: fieldsOf(fields.map(extraOf)),
-        }),
-      )
-      if (category !== 'login' && category !== 'password') {
-        into.skip(`Kept as a login: Orden has no kind for Enpass's "${category}".`, title)
-      }
-    } else {
-      unknownKind(into, category || 'item', title, note, fields.map(extraOf), parts)
-    }
+  for (const item of listOf(root.items).map(recordOf)) {
+    into.add(
+      itemOf(contentOf(item, into), {
+        created: dateOf(item.createdAt),
+        modified: dateOf(item.updated_at),
+        pinned: Boolean(item.favorite),
+        trashed: Boolean(item.trashed),
+        folder: paths.get(stringOf(listOf(item.folders)[0])) ?? null,
+      }),
+    )
   }
   return into.result()
 }

@@ -1,3 +1,4 @@
+import { recordIn, type Fields as Raw } from './shape'
 import {
   ALIAS_PROVIDERS,
   CARD_BRANDS,
@@ -22,12 +23,12 @@ import {
   type Website,
 } from './types'
 
-type Raw = Record<string, unknown>
 class Malformed extends Error {}
 const IDENTITY_KEYS: readonly IdentityKey[] = Object.values(IDENTITY_FIELDS).flat()
 function recordOf(value: unknown): Raw {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Malformed()
-  return value as Raw
+  const raw = recordIn(value)
+  if (raw === null) throw new Malformed()
+  return raw
 }
 function textOf(raw: Raw, key: string, fallback = ''): string {
   const value = raw[key]

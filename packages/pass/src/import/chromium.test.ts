@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseBrave, parseChrome, parseEdge } from './chromium'
 
 const CSV =
-  '﻿name,url,username,password,note\r\n' +
+  'name,url,username,password,note\r\n' +
   'GitHub,https://github.com/login,me@example.com,"pa,ss""word",\r\n' +
   'Bank,https://bank.example.com,jörg,s3cret,"line 1\nline 2"\r\n' +
   ',https://www.example.org/,,,\r\n' +

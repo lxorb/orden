@@ -72,6 +72,7 @@ async function kit(): Promise<Kit> {
         (file) => `apps/desktop/src/lib/pass-sync/src/${file}.ts`,
       ),
       'packages/pass/src/files.ts',
+      'packages/pass/src/file-sizes.ts',
     ].map((file) => import(/* @vite-ignore */ at(file)) as Promise<object>),
   )
   return Object.assign({}, ...loaded) as Kit

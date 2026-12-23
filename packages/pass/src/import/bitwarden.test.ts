@@ -229,7 +229,7 @@ describe('parseBitwarden CSV', () => {
     ',,login,,,,0,,,,',
     'Ünï,,login,Café,,,0,https://café.example.com,barista,,',
   ].join('\n')
-  const result = parseBitwarden(`\uFEFF${csv}`)
+  const result = parseBitwarden(csv)
   it('reads logins and notes with folders and fields', () => {
     const mastodon = find(result, 'Mastodon')
     const login = as(mastodon.content, 'login')

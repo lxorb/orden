@@ -3,13 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { base64, unbase64, utf8 } from './bytes'
 import {
   fingerprintOf,
-  kdfParamsIn,
   newKey,
   newPair,
   open,
   openText,
-  PASSWORD_KDF,
-  PIN_KDF,
   seal,
   stretch,
   subkey,
@@ -18,6 +15,7 @@ import {
   WrongSecret,
   wrapTo,
 } from './crypto'
+import { kdfParamsIn, PASSWORD_KDF, PIN_KDF } from './kdf'
 
 const SMALL = { m: 64, t: 1, p: 1 }
 function hex(bytes: Uint8Array): string {

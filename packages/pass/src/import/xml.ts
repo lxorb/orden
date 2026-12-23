@@ -21,8 +21,7 @@ const ATTRIBUTE = /\s+([A-Za-z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/y
 function malformed(): ImportError {
   return new ImportError('The file is not well-formed XML.')
 }
-export function parseXml(text: string): XmlElement {
-  const source = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
+export function parseXml(source: string): XmlElement {
   const top: XmlElement = { name: '', attributes: {}, children: [], text: '' }
   const stack: XmlElement[] = [top]
   let at = 0

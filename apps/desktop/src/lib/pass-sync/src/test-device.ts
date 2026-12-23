@@ -1,5 +1,6 @@
-import { newKey, type KdfParams } from '@orden/pass/crypto'
+import { newKey } from '@orden/pass/crypto'
 import { newEnvelope } from '@orden/pass/envelope'
+import type { KdfParams } from '@orden/pass/kdf'
 import {
   newKeyring,
   openItem,

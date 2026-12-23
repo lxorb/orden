@@ -1,7 +1,7 @@
-import { kdfParamsIn, type KdfParams } from '@orden/pass/crypto'
 import { isRecord } from '../../platform/src/api'
 import type { DeviceSeal } from '@orden/pass/device'
-import { keyringIn, type Keyring } from '@orden/pass/keys'
+import { kdfParamsIn, type KdfParams } from '@orden/pass/kdf'
+import { keyringIn, type Keyring } from '@orden/pass/keyring'
 import type { Role } from '@orden/pass/types'
 import type { Accepted, Handover, KeyProof } from '@orden/pass/wire'
 

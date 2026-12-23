@@ -2,7 +2,6 @@ import { joined } from './bytes'
 import { newKey, open, openBytes, seal, sealBytes, WrongSecret } from './crypto'
 import { FILE_PART, MOST_FILE_BYTES } from './file-sizes'
 
-export { FILE_PART, MOST_FILE_BYTES, MOST_SEALED_PART } from './file-sizes'
 export interface SealedFile {
   key: string
   parts: Uint8Array<ArrayBuffer>[]
@@ -69,13 +68,4 @@ export async function openFile(
   }
   if (at !== size) throw new WrongSecret()
   return all
-}
-export async function rewrappedFileKey(
-  from: Uint8Array<ArrayBuffer>,
-  to: Uint8Array<ArrayBuffer>,
-  itemId: string,
-  fileId: string,
-  sealed: string,
-): Promise<string> {
-  return await sealFileKey(to, itemId, fileId, await openFileKey(from, itemId, fileId, sealed))
 }

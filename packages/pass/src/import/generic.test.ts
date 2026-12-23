@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { totpOf } from './build'
-import { columnsOf, csvLooksLike, parseCsv } from './generic'
+import { csvLooksLike, parseCsv } from './generic'
 
 describe('parseCsv', () => {
   it('finds the columns by their names', () => {
@@ -32,6 +32,5 @@ describe('parseCsv', () => {
   it('refuses a file with no password column', () => {
     expect(csvLooksLike(['a', 'b'])).toBe(false)
     expect(() => parseCsv('a,b\n1,2\n')).toThrow()
-    expect(columnsOf(['Name', 'URL', 'Password'])).toEqual({ title: 0, url: 1, password: 2 })
   })
 })

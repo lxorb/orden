@@ -1,11 +1,12 @@
 import { base64, randomBytes, unbase64 } from '@orden/pass/bytes'
-import type { KdfParams } from '@orden/pass/crypto'
-import { kdfParamsIn, newKey, openText, PASSWORD_KDF, PIN_KDF, seal, WrongSecret } from '@orden/pass/crypto'
+import { newKey, openText, seal, WrongSecret } from '@orden/pass/crypto'
 import { openForDevice, pinIn, sealForDevice } from '@orden/pass/device'
 import { newEnvelope, vaultMetaIn } from '@orden/pass/envelope'
 import { exportCsv, exportJson, sealExport } from '@orden/pass/export'
 import type { Imported, ImportedVault } from '@orden/pass/import/types'
-import type { Keyring, Opened } from '@orden/pass/keys'
+import { kdfParamsIn, PASSWORD_KDF, PIN_KDF, type KdfParams } from '@orden/pass/kdf'
+import type { Keyring } from '@orden/pass/keyring'
+import type { Opened } from '@orden/pass/keys'
 import {
   changePassword,
   isOldPasswordSeal,

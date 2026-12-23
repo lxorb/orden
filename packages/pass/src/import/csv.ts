@@ -3,24 +3,15 @@ export function csvRows(text: string): string[][] {
   let row: string[] = []
   let cell = ''
   let quoted = false
-  let i = text.charCodeAt(0) === 0xfeff ? 1 : 0
-  while (i < text.length) {
+  for (let i = 0; i < text.length; i++) {
     const c = text.charAt(i)
-    if (quoted) {
-      if (c === '"') {
-        if (text[i + 1] === '"') {
-          cell += '"'
-          i += 2
-          continue
-        }
-        quoted = false
-      } else {
-        cell += c
-      }
+    if (quoted && c === '"' && text[i + 1] === '"') {
+      cell += '"'
       i++
-      continue
-    }
-    if (c === '"' && cell === '') {
+    } else if (quoted) {
+      if (c === '"') quoted = false
+      else cell += c
+    } else if (c === '"' && cell === '') {
       quoted = true
     } else if (c === ',') {
       row.push(cell)
@@ -34,7 +25,6 @@ export function csvRows(text: string): string[][] {
     } else {
       cell += c
     }
-    i++
   }
   if (cell !== '' || row.length > 0 || quoted) {
     row.push(cell)

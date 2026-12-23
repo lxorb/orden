@@ -1,8 +1,7 @@
 import { argon2idAsync } from '@noble/hashes/argon2.js'
-import { base64, fromUtf8, joined, randomBytes, unbase64, utf8 } from './bytes'
+import { base64, fromUtf8, hexOf, joined, randomBytes, unbase64, utf8 } from './bytes'
 import { type KdfParams, kdfParamsIn } from './kdf'
 
-export { kdfParamsIn, PASSWORD_KDF, PIN_KDF, type KdfParams } from './kdf'
 export type Label =
   | 'root'
   | 'private'
@@ -21,6 +20,19 @@ export class WrongSecret extends Error {
     super(message)
     this.name = 'WrongSecret'
   }
+}
+function orWrongSecret<T>(read: () => T): T {
+  try {
+    return read()
+  } catch {
+    throw new WrongSecret()
+  }
+}
+export function bytesIn(text: string): Uint8Array<ArrayBuffer> {
+  return orWrongSecret(() => unbase64(text))
+}
+export function textIn(bytes: Uint8Array): string {
+  return orWrongSecret(() => fromUtf8(bytes))
 }
 const KEY = 32
 const NONCE = 12
@@ -63,16 +75,6 @@ export async function seal(
 ): Promise<string> {
   return base64(await sealBytes(key, plain, label, ...context))
 }
-function sealedBytes(sealed: string, least: number): Uint8Array<ArrayBuffer> {
-  let all: Uint8Array<ArrayBuffer>
-  try {
-    all = unbase64(sealed)
-  } catch {
-    throw new WrongSecret()
-  }
-  if (all.length < least) throw new WrongSecret()
-  return all
-}
 export async function openBytes(
   key: Uint8Array<ArrayBuffer>,
   all: Uint8Array<ArrayBuffer>,
@@ -100,7 +102,7 @@ export async function open(
   label: Label,
   ...context: string[]
 ): Promise<Uint8Array<ArrayBuffer>> {
-  return await openBytes(key, sealedBytes(sealed, NONCE + TAG), label, ...context)
+  return await openBytes(key, bytesIn(sealed), label, ...context)
 }
 export async function openText(
   key: Uint8Array<ArrayBuffer>,
@@ -108,12 +110,7 @@ export async function openText(
   label: Label,
   ...context: string[]
 ): Promise<string> {
-  const opened = await open(key, sealed, label, ...context)
-  try {
-    return fromUtf8(opened)
-  } catch {
-    throw new WrongSecret()
-  }
+  return textIn(await open(key, sealed, label, ...context))
 }
 export async function subkey(
   key: Uint8Array<ArrayBuffer>,
@@ -201,7 +198,8 @@ export async function unwrapWith(
   ...context: string[]
 ): Promise<Uint8Array<ArrayBuffer>> {
   const info = contextOf('orden pass wrap', label, context)
-  const all = sealedBytes(wrapped, POINT + NONCE + TAG)
+  const all = bytesIn(wrapped)
+  if (all.length < POINT + NONCE + TAG) throw new WrongSecret()
   try {
     const ephemeral = all.slice(0, POINT)
     const secret = await subtle().importKey('jwk', pair.priv, CURVE, false, ['deriveBits'])
@@ -218,8 +216,7 @@ export async function unwrapWith(
     throw new WrongSecret()
   }
 }
-export async function fingerprintOf(pub: string): Promise<string> {
-  const digest = new Uint8Array(await subtle().digest('SHA-256', unbase64(pub)))
-  const hex = [...digest.slice(0, 16)].map((one) => one.toString(16).padStart(2, '0')).join('')
-  return hex.match(/.{4}/g)?.join(' ') ?? hex
+export async function fingerprintOf(...pubs: string[]): Promise<string> {
+  const digest = new Uint8Array(await subtle().digest('SHA-256', joined(...pubs.map(unbase64))))
+  return hexOf(digest.slice(0, 16)).replace(/.{4}(?=.)/g, '$& ')
 }

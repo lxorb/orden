@@ -271,7 +271,7 @@ describe('parseProton CSV', () => {
     note: 'card note',
   }).replace(/"/g, '""')
   const csv = [
-    '﻿type,name,url,email,username,password,note,totp,createTime,modifyTime,vault',
+    'type,name,url,email,username,password,note,totp,createTime,modifyTime,vault',
     `login,Mail,"https://mail.example.com, https://webmail.example.com",me@example.com,,pw1,"multi\r\nline, ""quoted""",${URI},1700000000,1700000100,Privat`,
     'login,,,,,,,,,,Privat',
     `creditCard,Master,,,,,"${card}",,,,Arbeit`,

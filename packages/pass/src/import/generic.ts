@@ -19,7 +19,7 @@ const HIDDEN = /pass|secret|pin|cvv|cvc|security code|key|token/i
 function normalized(name: string): string {
   return name.trim().toLowerCase().replace(/[_]+/g, ' ').replace(/\s+/g, ' ')
 }
-export function columnsOf(header: readonly string[]): Partial<Record<Role, number>> {
+function columnsOf(header: readonly string[]): Partial<Record<Role, number>> {
   const columns: Partial<Record<Role, number>> = {}
   const names = header.map(normalized)
   for (const role of Object.keys(ROLES) as Role[]) {
@@ -39,29 +39,19 @@ export function csvLooksLike(header: readonly string[]): boolean {
 }
 export function parseCsv(text: string): Imported {
   const [head, ...rows] = csvRows(text)
-  if (!head) return new Collector('Imported').result()
+  const into = new Collector('Imported')
+  if (!head) return into.result()
   const columns = columnsOf(head)
   if (!csvLooksLike(head)) {
     throw new ImportError('Orden could not tell which column holds the passwords.')
   }
   const used = new Set(Object.values(columns))
-  const into = new Collector('Imported')
   for (const row of rows) {
-    const cell = (role: Role): string => {
-      const at = columns[role]
-      return at === undefined ? '' : (row[at] ?? '')
-    }
-    const extra: Extra[] = head.flatMap((name, at) =>
-      used.has(at) || name.trim() === ''
-        ? []
-        : [
-            {
-              name: name.trim(),
-              value: row[at] ?? '',
-              kind: HIDDEN.test(name) ? 'hidden' : 'text',
-            },
-          ],
-    )
+    const cell = (role: Role): string => row[columns[role] ?? -1] ?? ''
+    const extra = head.map((name, at): Extra => {
+      const value = used.has(at) || name.trim() === '' ? '' : (row[at] ?? '')
+      return { name: name.trim(), value, kind: HIDDEN.test(name) ? 'hidden' : 'text' }
+    })
     const fields = fieldsOf(extra)
     const title = cell('title')
     const note = cell('note')

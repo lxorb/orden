@@ -1,10 +1,11 @@
+import { recordIn } from '../shape'
 import type { FieldKind, IdentityKey } from '../types'
 import {
   Collector,
   type Extra,
   cardOf,
   dateOf,
-  expiryOf,
+  dayOf,
   fieldKindOf,
   fieldsOf,
   identityOf,
@@ -14,10 +15,10 @@ import {
   loginOf,
   noteOf,
   recordOf,
+  sshOf,
   stringOf,
-  unknownKind,
+  wifiOf,
 } from './build'
-import { dayOf, sshOf, wifiOf } from './content'
 import { csvRows } from './csv'
 import type { Imported } from './types'
 
@@ -32,7 +33,7 @@ const IDENTITY_TYPES = new Set(
 )
 const HIDDEN_TYPES = new Set(['secret', 'pinCode', 'password', 'accountNumber', 'licenseNumber'])
 const DATE_TYPES = new Set(['date', 'birthDate', 'expirationDate'])
-export function keeperFolderOf(path: string): string {
+function keeperFolderOf(path: string): string {
   return path
     .split(/(?<!\\)\\(?!\\)/)
     .map((part) => part.replace(/\\\\/g, '\\').trim())
@@ -51,19 +52,14 @@ function labelOf(custom: Custom): string {
   return `${words[0]?.toUpperCase() ?? ''}${words.slice(1)}`
 }
 function textOfValue(type: string, value: unknown): string {
-  if (DATE_TYPES.has(type) && typeof value === 'number') return dayOf(dateOf(value))
+  if (DATE_TYPES.has(type) && typeof value === 'number') return dayOf(value)
   if (Array.isArray(value))
     return value
       .map((one) => textOfValue(type, one))
       .filter(Boolean)
       .join(', ')
-  if (value !== null && typeof value === 'object') {
-    return Object.values(value as Record<string, unknown>)
-      .map((one) => stringOf(one))
-      .filter((one) => one !== '')
-      .join(' ')
-  }
-  return stringOf(value)
+  const record = recordIn(value)
+  return record === null ? stringOf(value) : Object.values(record).map(stringOf).filter(Boolean).join(' ')
 }
 function extraOf(custom: Custom): Extra {
   const kind: FieldKind = HIDDEN_TYPES.has(custom.type)
@@ -161,7 +157,7 @@ function recordInto(into: Collector, raw: unknown, sharedFolders: Map<string, st
         note,
         holder,
         number: stringOf(card.cardNumber),
-        expiry: expiryOf(stringOf(card.cardExpirationDate)),
+        expiry: stringOf(card.cardExpirationDate),
         code: stringOf(card.cardSecurityCode),
         pin: stringOf(take('pinCode')?.value),
         fields: fieldsOf([...(url ? [{ name: 'URL', value: url }] : []), ...customs.map(extraOf)]),
@@ -216,7 +212,8 @@ function recordInto(into: Collector, raw: unknown, sharedFolders: Map<string, st
     if (type !== 'login') into.skip(`Kept as a login: Orden has no kind for Keeper's "${type}".`, title)
     return
   }
-  unknownKind(into, type, title, note, customs.map(extraOf), parts, vault)
+  add(noteOf(title, note, fieldsOf(customs.map(extraOf))))
+  into.keptAsNote(type, title)
 }
 function parseKeeperJson(text: string): Imported {
   const root = recordOf(jsonOf(text))

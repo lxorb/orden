@@ -17,8 +17,8 @@ describe('csvRows', () => {
     ])
     expect(csvRows('"aaa","b""bb","ccc"')).toEqual([['aaa', 'b"bb', 'ccc']])
   })
-  it('keeps empty cells, LF line ends, a BOM and non-ASCII', () => {
-    expect(csvRows('﻿a,,c\n,"",\nü,日本,😀\n')).toEqual([
+  it('keeps empty cells, LF line ends and non-ASCII', () => {
+    expect(csvRows('a,,c\n,"",\nü,日本,😀\n')).toEqual([
       ['a', '', 'c'],
       ['', '', ''],
       ['ü', '日本', '😀'],
