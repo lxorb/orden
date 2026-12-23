@@ -51,7 +51,7 @@ export async function asShortcut(ws: Converts, path: string): Promise<string | n
   if (!already) ws.showEntry(ws.freshEntry(target, false))
   ws.protection.copied(path, target, ws.rootHolding(path), ws.rootHolding(target))
   const now = await readText(path)
-  if (now !== null && webUrlOf(now) === url && keptBody(now) === null) {
+  if (!ws.isOpen(path) && now !== null && webUrlOf(now) === url && keptBody(now) === null) {
     const binned = await oldNoteGone(ws, path)
     if (binned) await ws.fileGone(path, 'file', binned.back)
   } else {
