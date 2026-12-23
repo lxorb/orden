@@ -82,7 +82,10 @@
         checked={todo.done}
         style:--tone={tone}
         class:toned={tone !== undefined}
-        onchange={(event) => ontoggle(event.currentTarget.checked)}
+        onchange={(event) => {
+          ontoggle(event.currentTarget.checked)
+          event.currentTarget.checked = todo.done
+        }}
       />
       <svg class="draw" viewBox="0 0 16 16" aria-hidden="true"><path pathLength="1" d="M3.8 8.3l2.7 2.7 5.6-6" /></svg>
     </label>

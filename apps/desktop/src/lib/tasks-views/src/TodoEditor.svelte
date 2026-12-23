@@ -318,7 +318,10 @@
               class="orden-checkbox"
               aria-label="Done"
               checked={subtask.done}
-              onchange={(event) => tickSubtask(subtask.id, event.currentTarget.checked)}
+              onchange={(event) => {
+                tickSubtask(subtask.id, event.currentTarget.checked)
+                event.currentTarget.checked = subtask.done
+              }}
             />
             <span class="words">{subtask.title}</span>
             <button

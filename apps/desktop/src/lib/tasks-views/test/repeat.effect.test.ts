@@ -71,7 +71,7 @@ test('ticking a repeating row moves its date and keeps it in the list, and Undo 
   await vi.waitFor(() => expect(todos.todo(id)?.deadline).toBe(dayAfter(deadline, 7)))
   expect(todos.todo(id)?.done).toBe(false)
   flushSync()
-  expect(target.querySelector(`[data-todo="${id}"]`)).not.toBeNull()
+  expect(target.querySelector<HTMLInputElement>(`[data-todo="${id}"] .tick`)?.checked).toBe(false)
   await vi.waitFor(() => expect(undoToast.own?.said).toBe('done'))
   await undoToast.own?.undo()
   await vi.waitFor(() => expect(todos.todo(id)?.deadline).toBe(deadline))
