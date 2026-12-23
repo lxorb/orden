@@ -14,41 +14,9 @@ export {
   sharing,
   undoEdit,
 } from './shared'
-export {
-  canRun,
-  focusHere,
-  inCell,
-  type Landing,
-  later,
-  runHere,
-  runSpec,
-  takesHere,
-  typedOver,
-  type WritingCommand,
-} from './writing'
+export { canRun, inCell, type Landing, later, runHere, runSpec, typedOver, type WritingCommand } from './writing'
 export { type AiAsk, setAiRunner } from './ai/run'
-export {
-  calloutSign,
-  insertAiBlock,
-  insertCallout,
-  insertChart,
-  insertCodeFence,
-  insertComment,
-  insertFootnote,
-  insertLink,
-  insertHorizontalRule,
-  insertMathBlock,
-  insertPageBreak,
-  insertToc,
-  setCalloutSign,
-  setHeading,
-  shiftHeading,
-  toggleBulletList,
-  toggleOrderedList,
-  toggleQuote,
-  toggleTaskList,
-  toggleWrap,
-} from './commands'
+export { calloutSign, insertAiBlock, setCalloutSign } from './commands'
 export {
   type FindAsk,
   findNext,
@@ -68,35 +36,10 @@ export {
   selectEveryMatch,
   setFind,
 } from './find'
-export {
-  foldHeadings,
-  type FoldLines,
-  foldLess,
-  foldLines,
-  foldMore,
-  sameFolds,
-  toggleFold,
-  unfoldEverything,
-} from './fold'
-export { highlightSelection, setHighlightColour, toggleHighlight } from './highlight'
-export {
-  deleteLine,
-  duplicateBlock,
-  expandSelection,
-  insertLineAbove,
-  joinLines,
-  loadLineCommands,
-  lowerCase,
-  moveBlockDown,
-  moveBlockUp,
-  reverseLines,
-  shrinkSelection,
-  sortLines,
-  titleCase,
-  upperCase,
-  clearFormatting,
-} from './line-door'
-export { pasteHere, pastePlain } from './paste'
+export { type FoldLines, foldLines, sameFolds } from './fold'
+export { setHighlightColour, toggleHighlight } from './highlight'
+export { loadLineCommands } from './line-door'
+export { pasteHere } from './paste'
 export { editableCellAt, pasteIntoCell } from './table/widget'
 export { CODE_PALETTE } from './code-theme'
 export type { BlockKind } from './block/span'
@@ -144,7 +87,6 @@ export {
 export { onVimMode, setVimCommands, type VimMode } from './vim'
 export { flushTableEdits, tableLinkAt, tableMenuAt } from './table/widget'
 export type { TableIcon } from './table/menu'
-export { insertTableToEdit } from './table/keymap'
 export { editorBindings, keylessCommands } from './keymap'
 export { type BindingSpec, defaultKeyFor, type KeyOverrides, setShortcutKeys, shortcutEffect } from './shortcuts'
 export { caretLine, placeAt, showLine, type Spot, spotOf, TOP, topLine, toSpot } from './scroll'

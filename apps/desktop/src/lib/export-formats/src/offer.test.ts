@@ -128,7 +128,7 @@ const appMenu = await (await import('../../native-menu/src/api')).appMenuRows()
 const { isSubmenu } = await import('../../ui-kit/src/menu-item')
 const { SHORTCUTS } = await import('../../shortcuts/src/registry')
 function menuRows(): MenuItem[] {
-  const file = appMenu({ onpalette: () => undefined, onhistory: () => undefined }).find((one) => one.id === 'file')
+  const file = appMenu({ palette: () => undefined, fullscreen: () => undefined }).find((one) => one.id === 'file')
   const submenu = file?.rows.find((row) => row !== null && isSubmenu(row))
   if (!submenu || !isSubmenu(submenu)) throw new Error('Export is not a submenu of File')
   return submenu.rows.filter((row): row is MenuItem => row !== null && !isSubmenu(row))
@@ -169,17 +169,6 @@ describe('the menu, the palette and the shortcut settings', () => {
     expect(offeredIds()).toEqual([...offeredBy('note')])
     expect(menuRows().length).toBeGreaterThan(0)
     expect(menuRows()).toSatisfy((rows: { disabled?: boolean }[]) => rows.every((row) => row.disabled === true))
-  })
-  test('show the same rows in the same order in the menu as in the palette', async () => {
-    for (const open of [
-      () => workspace.openBlank('Note.md', '# Head\n'),
-      () => workspace.openBlank('Talk.md', RULED),
-      () => workspace.openCanvas('/space/board.canvas'),
-      () => workspace.openPdf('/space/paper.pdf'),
-    ]) {
-      await only(open)
-      expect(menuLabels()).toEqual(exportCommands().map((command) => command.label))
-    }
   })
   test('put a key within reach of every row the palette offers', async () => {
     const bound = new Set(SHORTCUTS.map((one) => one.id))

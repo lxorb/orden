@@ -117,7 +117,7 @@ export function aimAt(view: EditorView, { clientX: x, clientY: y }: MouseEvent) 
   view.dispatch({ selection: { anchor: view.posAtCoords({ x, y }, false) } })
   view.focus()
 }
-export function focusHere(view: EditorView) {
+function focusHere(view: EditorView) {
   const cell = cellPlace(view)
   if (cell) caretInCell(view, cell, true)
   else view.focus()
@@ -127,7 +127,7 @@ function asks(state: EditorState, command: WritingCommand): { ran: boolean; spec
   const ran = command({ state, dispatch: (spec) => void specs.push(spec) })
   return { ran, spec: specs[0] ?? null }
 }
-export function takesHere(view: EditorView, command: WritingCommand): boolean {
+function takesHere(view: EditorView, command: WritingCommand): boolean {
   if (view.state.readOnly) return false
   const cell = cellPlace(view, false)
   if (!cell) return true

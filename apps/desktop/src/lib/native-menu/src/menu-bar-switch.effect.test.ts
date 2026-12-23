@@ -53,12 +53,7 @@ const { workspace } = await import('../../workspace/src/api')
 const { shortcuts, SHORTCUTS } = await import('../../shortcuts/src/api')
 const { hiddenKinds } = await import('../../gates/src/api')
 const { idle } = await import('../../../../test/effects/settle')
-const context = () => ({
-  view: undefined,
-  onpalette: () => undefined,
-  onhistory: () => undefined,
-  app: { view: undefined, palette: () => undefined, fullscreen: () => undefined },
-})
+const context = () => ({ palette: () => undefined, fullscreen: () => undefined })
 afterEach(() => {
   workspace.tabs = []
 })
