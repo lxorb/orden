@@ -15,6 +15,7 @@ import {
   startOpenCode,
 } from '../../opencode-client/src/api'
 import { unawaited } from '@orden/contracts'
+import { untrack } from 'svelte'
 import { invoke, openExternal } from '../../platform/src/api'
 import { prompt } from '../../ui-kit/src/api'
 
@@ -133,22 +134,22 @@ class Settings {
   keys = $state.raw<string[] | null>(null)
   waiting = $state<string | null>(null)
   wrong = $state<string | null>(null)
-  private asked = false
-  look(): void {
-    if (!this.schema)
-      void configSchema().then(
-        (one) => (this.schema = one.default as Schema),
-        () => undefined,
-      )
-    if (this.asked) return
-    this.asked = true
+  private readonly usable = $derived(engine.usable)
+  constructor() {
+    void configSchema().then(
+      (one) => (this.schema = one.default as Schema),
+      () => undefined,
+    )
     void this.lookKeys()
     void engine.look().catch(() => undefined)
-    void this.listen()
+    $effect.root(() => {
+      $effect(() => {
+        if (this.usable) untrack(() => void this.listen())
+      })
+    })
   }
-  async listen(): Promise<void> {
-    if (!engine.usable) await engine.look().catch(() => undefined)
-    if (!engine.usable) return
+  private async listen(): Promise<void> {
+    this.wrong = null
     try {
       if ((await openCodeStatus()).state === 'off') await startOpenCode(modes.opencode, 'approve')
       const [providers, methods, agents] = await Promise.all([
@@ -320,7 +321,7 @@ class Settings {
           hint: 'Providers can be set up once OpenCode is on this computer.',
           get: () => (engine.going ? 'Downloading' : 'Download'),
           does: 'Download OpenCode',
-          press: () => void engine.download().then(() => this.listen()),
+          press: () => void engine.download(),
         },
       ]
     const trouble: SettingField[] = this.wrong
@@ -331,10 +332,7 @@ class Settings {
             hint: this.wrong,
             get: () => 'Try again',
             does: 'Try again',
-            press: () => {
-              this.wrong = null
-              void this.listen()
-            },
+            press: () => void this.listen(),
           },
         ]
       : []
@@ -474,7 +472,6 @@ class Settings {
     ]
   }
   fieldsIn(group: OpenCodeGroup): () => readonly SettingField[] {
-    this.look()
     return () => {
       if (group === '') return this.engineFields()
       if (group === 'Providers') return this.providerFields()
