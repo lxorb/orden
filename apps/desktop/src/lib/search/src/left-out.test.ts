@@ -1,21 +1,23 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import type { Hit } from '@orden/scan/search/match'
+import { type Hit, Matcher } from '@orden/scan/search/match'
+import type { Query } from '@orden/scan/search/query'
 
 const NOTE = '/space/Garden.md'
+const path = NOTE
 let lines: string[] = []
-const hits = (): Hit[] =>
-  lines.flatMap((text, line) =>
-    text.includes('tulip') ? [{ path: NOTE, name: 'Garden.md', line, text, ranges: [] }] : [],
-  )
 vi.mock('../../web-backend/src/api', async (original) => ({
   ...(await original<typeof import('../../web-backend/src/api')>()),
   searchInWorker: async (
     _root: string,
-    _query: unknown,
+    query: Query,
     _terms: unknown,
     _most: number,
     found: (batch: { hits: Hit[]; loose: Hit[] }) => void,
-  ) => found({ hits: hits(), loose: [] }),
+  ) =>
+    found({
+      hits: new Matcher(query).hits({ path, relative: path, name: path, body: lines.join('\n') }, 9),
+      loose: [],
+    }),
 }))
 vi.mock('../../pdf/src/api', async (original) => ({
   ...(await original<typeof import('../../pdf/src/api')>()),
@@ -124,4 +126,13 @@ test('of two lines that say the same, none is changed when the note moved them a
   lines = ['a new first line', ...lines]
   await search.replace()
   expect(lines).toEqual(['a new first line', 'tulip', 'tulip', 'rose three'])
+})
+test('while replacing, only the lines Replace would change are listed', async () => {
+  lines = ['a tulip bed', 'a bed for a tulip']
+  await searched('tulip bed')
+  expect(ticked()).toEqual([0])
+  await search.replace()
+  expect(lines).toEqual(['a rose', 'a bed for a tulip'])
+  search.closeReplace()
+  await vi.waitFor(() => expect(search.found.map((hit) => hit.line)).toEqual([1]))
 })
