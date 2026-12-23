@@ -227,7 +227,6 @@
     inkBox: () => (writable ? pickedInk : null),
     aspect: () => false,
     hit: hitFor,
-    hover: () => undefined,
     sketch: () => sketched,
     aim: () => null,
     pan: (dx, dy) => {

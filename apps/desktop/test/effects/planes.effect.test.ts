@@ -181,6 +181,30 @@ describe.each(['canvas', 'pages'] as const)('on a %s', (kind) => {
     expect(store.canvas.nodes.some((node) => node.id === 'a')).toBe(true)
   })
 })
+test('the marks of a card are there only while the pointer is over it, whichever of the two moved', () => {
+  open('canvas')
+  store.edit((canvas) => ({ ...canvas, nodes: [text('a', 0, 0, 'one'), text('b', 0, 400, 'two')] }))
+  store.camera = { x: 0, y: 0, scale: 1 }
+  flushSync()
+  const marks = () => [...host.querySelectorAll<HTMLElement>('.port')].map((one) => one.style.top)
+  const [ofA, ofB] = [
+    ['0px', '50px', '100px', '50px'],
+    ['400px', '450px', '500px', '450px'],
+  ]
+  pointer('pointermove', 1, 'mouse', 100, 50, 0)
+  expect(marks()).toEqual(ofA)
+  store.camera = { x: 0, y: 400, scale: 1 }
+  flushSync()
+  expect(marks()).toEqual(ofB)
+  store.camera = { x: 0, y: 200, scale: 1 }
+  flushSync()
+  expect(marks()).toEqual([])
+  store.edit((canvas) => ({ ...canvas, nodes: [text('a', 0, 200, 'one')] }))
+  flushSync()
+  expect(marks()).toEqual(['200px', '250px', '300px', '250px'])
+  pointer('pointerleave', 1, 'mouse', 100, 50, 0)
+  expect(marks()).toEqual([])
+})
 test('a press on the words of a page is the browser’s, also while a text is written, and one beside lets go of them', () => {
   open('pages')
   const layer = host.querySelector('.sheet')!.appendChild(document.createElement('div'))
