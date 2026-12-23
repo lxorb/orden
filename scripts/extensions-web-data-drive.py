@@ -380,7 +380,7 @@ def drive(it: Drive, base: str) -> None:
     it.step("the extension's shortcut and its row in the page's menu act in both web data")
     for name, (tab, _) in tabs.items():
         it.acted(tab)
-        until = time.monotonic() + 10
+        until = time.monotonic() + (0 if ALLOY_ONLY else 10)
         while (acts := it.popup(tab).get("acts")) != ["key", "row"] and time.monotonic() < until:
             time.sleep(0.5)
         if acts == ["key", "row"]:
