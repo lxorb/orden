@@ -211,6 +211,7 @@ describe('what is heard while a first pass runs', () => {
     seen: { kind: 'text'; text: string } | { kind: 'unread' } = { kind: 'text', text: 'words' },
   ) => {
     const created = vi.fn(() => Promise.resolve())
+    const tell = vi.fn()
     const entries = new Map()
     const space = {
       id: 's',
@@ -245,13 +246,13 @@ describe('what is heard while a first pass runs', () => {
       },
       ready: () => ready,
       changed: () => undefined,
-      tell: () => undefined,
+      tell,
     } as unknown as Watching)
     const hear = async (news: object) => {
       watch.heard({ root: ROOT, changes: [], scan: false, gone: false, ...news })
       await new Promise((resolve) => setTimeout(resolve, 0))
     }
-    return { created, watched, hear, passed: () => (ready = true) }
+    return { created, tell, watched, hear, passed: () => (ready = true) }
   }
   const file = { path: `${ROOT}/late.md`, dir: false, size: 5, mtime: 1, id: null }
   test('a note that does not read is made without words, to wait for them', async () => {
@@ -263,14 +264,16 @@ describe('what is heard while a first pass runs', () => {
     await vi.waitFor(() => expect(created).toHaveBeenCalledWith(file.path, false, undefined))
   })
   test('is read once it is over, not at the next launch', async () => {
-    const { created, watched, hear, passed } = await started()
+    const { created, tell, watched, hear, passed } = await started()
     await hear({ scan: true })
     await hear({ changes: [{ kind: 'created', ...file }] })
     expect(created).not.toHaveBeenCalled()
     listing.answer = () => Promise.resolve([file])
     passed()
+    tell.mockClear()
     watched.caughtUp('s')
-    await vi.waitFor(() => expect(created).toHaveBeenCalledWith(file.path, false, 'words'))
+    await vi.waitFor(() => expect(tell).toHaveBeenCalledWith({ root: ROOT, changes: [], scan: true, gone: false }))
+    expect(created).toHaveBeenCalledWith(file.path, false, 'words')
     watched.stop()
   })
   test('a watch lost in the middle of it counts as well', async () => {
