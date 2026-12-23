@@ -36,6 +36,13 @@ export function trailSteps(urls: readonly string[], at: number, forward: boolean
   }
   return steps
 }
+export function stepsTo(urls: readonly string[], at: number, url: string, place: number): number {
+  const near = urls.reduce<number | null>((best, one, here) => {
+    const nearer = best === null || Math.abs(here - place) < Math.abs(best - place)
+    return one === url && nearer ? here : best
+  }, null)
+  return near === null ? 0 : near - at
+}
 export interface WebActions {
   newTab: () => void
   newPrivate?: (() => void) | undefined
