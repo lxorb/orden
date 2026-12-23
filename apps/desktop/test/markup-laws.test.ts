@@ -34,14 +34,16 @@ const classes = (element: Element) => [
   ...(said(element, 'class') ?? '').split(/\s+/),
   ...element.attributes.flatMap((one) => (one.type === 'ClassDirective' ? [one.name] : [])),
 ]
-const files = walk(SOURCE, svelte).map((path) => {
-  const text = readFileSync(path, 'utf8')
-  const style = text.slice(Math.max(0, text.lastIndexOf('<style')))
-  const name = relative(SOURCE, path).replaceAll('\\', '/')
-  return { name, style, elements: [...placed(parse(text, { modern: true }).fragment)] }
+const component = (name: string, text: string) => ({
+  name,
+  style: text.slice(Math.max(0, text.lastIndexOf('<style'))),
+  elements: [...placed(parse(text, { modern: true }).fragment)],
 })
-function breaking(wrong: (one: Placed, style: string) => boolean): string[] {
-  return files.flatMap(({ name, style, elements }) =>
+const files = walk(SOURCE, svelte).map((path) =>
+  component(relative(SOURCE, path).replaceAll('\\', '/'), readFileSync(path, 'utf8')),
+)
+function breaking(wrong: (one: Placed, style: string) => boolean, among = files): string[] {
+  return among.flatMap(({ name, style, elements }) =>
     elements
       .filter((one) => wrong(one, style))
       .map(({ element }) => `${name}: <${element.name} class="${classes(element).join(' ').trim()}">`),
@@ -56,15 +58,17 @@ function control(element: Element): boolean {
   return role === null ? CONTROLS.includes(element.name) : CONTROL_ROLES.test(role)
 }
 
-const LAWS: { law: string; wrong: (one: Placed, style: string) => boolean }[] = [
+const LAWS: { law: string; example: string; wrong: (one: Placed, style: string) => boolean }[] = [
   {
     law: 'no control holds another, which a screen reader cannot reach and a press reaches twice',
+    example: '<button><a href="/">Go</a></button>',
     wrong: ({ element, within }) =>
       control(element) &&
       within.some((one) => one.type === 'RegularElement' && control(one) && said(one, 'role') !== 'option'),
   },
   {
     law: 'every field a person types into has a name a screen reader can say',
+    example: '<input />',
     wrong: ({ element, within }) =>
       ['input', 'textarea', 'select'].includes(element.name) &&
       !/^(?:hidden|checkbox|radio|file|range|color)$/.test(said(element, 'type') ?? '') &&
@@ -74,22 +78,27 @@ const LAWS: { law: string; wrong: (one: Placed, style: string) => boolean }[] = 
   },
   {
     law: 'a field reads each line in the direction of its words, which dir="auto" would fix by the first',
+    example: '<textarea dir="auto"></textarea>',
     wrong: ({ element }) => ['input', 'textarea'].includes(element.name) && said(element, 'dir') === 'auto',
   },
   {
     law: 'a name is not in a bare bdi, whose clipped label would cut its start',
+    example: '<bdi>Name</bdi>',
     wrong: ({ element }) => element.name === 'bdi' && element.attributes.length === 0,
   },
   {
     law: 'no picture drags on its own',
+    example: '<img src="a.png" alt="" />',
     wrong: ({ element }) => element.name === 'img' && said(element, 'draggable') !== 'false',
   },
   {
     law: 'a place that hears dragover hears dragenter, where WebKit decides whether it takes a drop',
+    example: '<div ondragover={take}></div>',
     wrong: ({ element }) => element.type !== 'Component' && has(element, 'ondragover') && !has(element, 'ondragenter'),
   },
   {
     law: 'a row that answers a click is a button or pressable, so it gets the light and the hand',
+    example: '<div class="orden-setting" onclick={go}></div>',
     wrong: ({ element }) =>
       classes(element).includes('orden-setting') &&
       has(element, 'onclick') &&
@@ -98,6 +107,7 @@ const LAWS: { law: string; wrong: (one: Placed, style: string) => boolean }[] = 
   },
   {
     law: 'a button floating over a view carries data-float, so every drive shot checks it covers no control',
+    example: '<button class="up">Up</button>\n<style>\n  .up { z-index: var(--z-float) }\n</style>',
     wrong: ({ element }, style) =>
       element.name === 'button' &&
       !has(element, 'data-float') &&
@@ -109,7 +119,8 @@ const LAWS: { law: string; wrong: (one: Placed, style: string) => boolean }[] = 
 test('the scan reads the app', () => {
   expect(files.length).toBeGreaterThan(100)
 })
-test.each(LAWS)('$law', ({ wrong }) => {
+test.each(LAWS)('$law', ({ example, wrong }) => {
+  expect(breaking(wrong, [component('Part.svelte', example)])).toHaveLength(1)
   expect(breaking(wrong)).toEqual([])
 })
 
