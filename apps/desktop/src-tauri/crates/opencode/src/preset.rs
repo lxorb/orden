@@ -351,7 +351,7 @@ mod tests {
     }
     #[test]
     fn orden_s_tools_are_allowed_asked_or_denied_by_their_hints_and_the_preset() {
-        let all = hints();
+        let all = offered();
         let read = all.iter().find(|one| one.reads_only).expect("a read tool").name;
         let write =
             all.iter().find(|one| !one.reads_only && !one.destructive).expect("a write").name;
