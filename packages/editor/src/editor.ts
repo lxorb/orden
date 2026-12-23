@@ -59,6 +59,7 @@ import { openTail, openTailDown } from './tail'
 import { aiPlace } from './ai/run'
 import { completionExtensions, modeExtensions } from './modes'
 import { parseAhead } from './parse-ahead'
+import { popupRoom } from './popup-room'
 import { documentOf, fromInput, type SharedDoc, sharing, undoSteps } from './shared'
 import { boundKeymap, type KeyOverrides, shortcutExtensions } from './shortcuts'
 import { tableBindings } from './table/keymap'
@@ -155,6 +156,7 @@ export function editorState(options: StateOptions): EditorState {
       measuring,
       parseAhead,
       completionExtensions(),
+      popupRoom,
       ...(onImage ? [imageHandling(onImage, options.carriedFiles, options.whileStoring)] : []),
       richPaste(),
       richCopy(),
