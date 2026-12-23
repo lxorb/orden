@@ -20,14 +20,13 @@
   let unready = $state(false)
   let settled = $state<Record<string, 'changed' | 'skipped'>>({})
   let session = 0
-  const wanted = $derived(said.trim())
   $effect(() => {
-    if (wanted !== asked) clear()
+    if (said !== asked) clear()
   })
   export async function ask() {
     const port = portOf('settings.ask')
-    if (!wanted || busy || !port.ok) return
-    asked = wanted
+    if (busy || !port.ok) return
+    asked = said
     const all = offers()
     const mine = ++session
     busy = true
@@ -36,7 +35,7 @@
     answer = null
     settled = {}
     try {
-      const reply = await port.value.ask(brief(all), wanted)
+      const reply = await port.value.ask(brief(all), said)
       if (mine !== session) return
       if (reply === null) unready = true
       else answer = readable(reply, all)
@@ -71,12 +70,10 @@
 </script>
 
 <div class="asker">
-  {#if wanted}
-    <button class="orden-setting setting ask" disabled={busy} onclick={() => void ask()}>
-      <svg class="spark" viewBox="0 0 13 13" aria-hidden="true"><path d={SPARK} /></svg>
-      <span class="name">Ask AI “{wanted}”</span>
-    </button>
-  {/if}
+  <button class="orden-setting setting ask" disabled={busy} onclick={() => void ask()}>
+    <svg class="spark" viewBox="0 0 13 13" aria-hidden="true"><path d={SPARK} /></svg>
+    <span class="name">Ask AI “{said}”</span>
+  </button>
 
   {#if busy}
     <p class="note" transition:slide={{ duration: dur(140) }}>Looking</p>

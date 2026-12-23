@@ -82,6 +82,7 @@
   let width = $state(0)
   const stacked = $derived(viewport.touch || viewport.narrow || (width > 0 && width < SIDE_BY_SIDE))
   let query = $state('')
+  const wanted = $derived(query.trim())
   let detailed = $state.raw<SettingsPart | null>(null)
   const hostOf = (part: SettingsPart): SettingsPartHost => ({
     detail: (open) => {
@@ -107,7 +108,7 @@
     ]
     return all.map((place) => ({ ...place, text: [...place.text, titleOf(place.section)] }))
   })
-  const found = $derived(search(query, panes, places))
+  const found = $derived(search(wanted, panes, places))
   $effect(() => {
     if (!SECTIONS.some((one) => one.id === settings.section)) settings.section = 'account'
   })
@@ -355,7 +356,7 @@
         />
       </label>
 
-      {#if stacked && query}
+      {#if stacked && wanted}
         {@render results()}
       {:else if !searching}
         {#each GROUPS as group, index (index)}
@@ -365,7 +366,7 @@
               {#each group as item (item.id)}
                 <button
                   class="item orden-row is-tall"
-                  class:is-on={!stacked && !query && settings.section === item.id}
+                  class:is-on={!stacked && !wanted && settings.section === item.id}
                   onclick={() => go(item.id)}
                 >
                   <svg class="glyph orden-row-mark" viewBox="0 0 16 16"><path d={ICONS[item.id]} /></svg>
@@ -384,12 +385,12 @@
     <div
       class="body"
       data-scrolls
-      data-scroll-key={query && !stacked ? 'search' : settings.section}
+      data-scroll-key={wanted && !stacked ? 'search' : settings.section}
       bind:this={body}
       use:scrollbar={settings.section}
       in:fly={enter(24)}
     >
-      {#if query && !stacked}
+      {#if wanted && !stacked}
         <div class="pane">
           <h2 class="orden-pane-head">Search settings</h2>
           {@render results()}
@@ -419,7 +420,7 @@
 {#snippet asker()}
   {#if __AI__}
     {#await askSettings() then AskSettings}
-      <div class="card"><AskSettings bind:this={asking} said={query} offers={offered} ongo={goTo} /></div>
+      <div class="card"><AskSettings bind:this={asking} said={wanted} offers={offered} ongo={goTo} /></div>
     {:catch}
       <Unloaded />
     {/await}
@@ -1122,7 +1123,7 @@
     background: var(--page-ground, var(--bg));
     overflow: clip;
   }
-  .sheet:not(.phone) .pane :global(.card:empty) {
+  .pane :global(.card:not(:has(:not(.part)))) {
     display: none;
   }
   .sheet:not(.phone) .pane :global(.card :is(.orden-setting, .orden-action)) {

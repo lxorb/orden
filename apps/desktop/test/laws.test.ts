@@ -63,6 +63,11 @@ const ONLY_IN: Law[] = [
     ],
   },
   {
+    law: 'a box Svelte fills is never asked for :empty, which the space between two blocks defeats',
+    pattern: /(?<!class):empty\b/,
+    only: ['lib/pane-tree/src/NoteHead.svelte', 'packages/editor/src/carets.ts'],
+  },
+  {
     law: 'the icon sets that are data are reached only through a dynamic import',
     pattern:
       /(?<!import\()'(?:unicode-emoji-json\/|@iconify-json\/|virtual:noto-outlines|lucide-static\/tags|emojilib\/)[^']*'/,
