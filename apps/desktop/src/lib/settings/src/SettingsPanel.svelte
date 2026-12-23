@@ -730,12 +730,14 @@
     {@render parts(settings.section)}
   {:else if settings.section === 'account'}
     {#if account.user}
-      {#await profile()}
-        {@render accountCard()}
-      {:then rows}
-        <rows.default>{@render accountCard()}</rows.default>
+      {#await profile() then rows}
+        <rows.default>
+          <div class="card">
+            <NameRow />
+            <Addresses />
+          </div>
+        </rows.default>
       {:catch}
-        {@render accountCard()}
         <Unloaded />
       {/await}
 
@@ -802,13 +804,6 @@
   {:else}
     {@render parts(settings.section)}
   {/if}
-{/snippet}
-
-{#snippet accountCard()}
-  <div class="card">
-    <NameRow />
-    <Addresses />
-  </div>
 {/snippet}
 
 {#snippet revert(disabled: boolean, reset: () => void)}
