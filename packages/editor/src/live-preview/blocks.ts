@@ -16,7 +16,7 @@ import { Decoration, type DecorationSet, EditorView, type WidgetType } from '@co
 import { isExternal } from '../external'
 import { fenceCode, fenceLanguage } from '../fence'
 import { mathsOf } from '../markdown/maths'
-import { LISTS } from '../nodes'
+import { LISTS, type Span } from '../nodes'
 import { readChart } from '@orden/markdown/chart-read'
 import { htmlBlockCard } from '@orden/markdown/html-block'
 import { leadOf } from '@orden/markdown/lead'
@@ -82,10 +82,6 @@ function holdsEquations(tree: Tree, from: number, to: number): boolean {
     },
   })
   return found
-}
-interface Span {
-  from: number
-  to: number
 }
 interface Blocks {
   decorations: DecorationSet

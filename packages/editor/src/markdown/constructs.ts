@@ -1,6 +1,6 @@
 import type { Input } from '@lezer/common'
 import { tags } from '@lezer/highlight'
-import type { BlockContext, InlineContext, Line, MarkdownConfig } from '@lezer/markdown'
+import type { BlockContext, BlockParser, Element, InlineContext, Line, MarkdownConfig } from '@lezer/markdown'
 import { stripLine } from '@orden/markdown/comments'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { parseWikilink, shownSpan } from '@orden/markdown/links'
@@ -250,6 +250,33 @@ const BlockMath: MarkdownConfig = {
     },
   ],
 }
+const lineBlock = (
+  name: string,
+  before: string,
+  opens: RegExp,
+  parts: (cx: BlockContext, from: number, text: string, match: RegExpExecArray) => Element[],
+): BlockParser => ({
+  name,
+  before,
+  endLeaf: (_cx, line) => opens.test(line.text.slice(line.pos)),
+  parse(cx, line) {
+    const text = line.text.slice(line.pos)
+    const match = opens.exec(text)
+    if (!match) return false
+    const from = cx.lineStart + line.pos
+    cx.addElement(cx.elt(name, from, from + text.length, parts(cx, from, text, match)))
+    cx.nextLine()
+    return true
+  },
+})
+function labelled(cx: BlockContext, kind: string, from: number, [whole, label = '']: RegExpExecArray): Element[] {
+  const closes = from + 2 + label.length
+  return [
+    cx.elt(`${kind}Mark`, from, from + 2),
+    cx.elt(`${kind}Label`, from + 2, closes),
+    cx.elt(`${kind}Mark`, closes, from + whole.length),
+  ]
+}
 const Footnote: MarkdownConfig = {
   defineNodes: [
     { name: 'FootnoteRef', style: markTags.footnote },
@@ -294,30 +321,10 @@ const Footnote: MarkdownConfig = {
     },
   ],
   parseBlock: [
-    {
-      name: 'FootnoteDef',
-      before: 'LinkReference',
-      endLeaf(_cx: BlockContext, line: Line) {
-        return /^\[\^[^\]\s]+\]:/.test(line.text.slice(line.pos))
-      },
-      parse(cx: BlockContext, line: Line) {
-        const match = /^\[\^([^\]\s]+)\]:/.exec(line.text.slice(line.pos))
-        if (!match) return false
-        const [whole, label = ''] = match
-        const from = cx.lineStart + line.pos
-        const to = from + line.text.length - line.pos
-        cx.addElement(
-          cx.elt('FootnoteDef', from, to, [
-            cx.elt('FootnoteMark', from, from + 2),
-            cx.elt('FootnoteLabel', from + 2, from + 2 + label.length),
-            cx.elt('FootnoteMark', from + 2 + label.length, from + whole.length),
-            ...cx.parser.parseInline(line.text.slice(line.pos + whole.length), from + whole.length),
-          ]),
-        )
-        cx.nextLine()
-        return true
-      },
-    },
+    lineBlock('FootnoteDef', 'LinkReference', /^\[\^([^\]\s]+)\]:/, (cx, from, text, match) => [
+      ...labelled(cx, 'Footnote', from, match),
+      ...cx.parser.parseInline(text.slice(match[0].length), from + match[0].length),
+    ]),
   ],
 }
 const FrontMatter: MarkdownConfig = {
@@ -357,27 +364,10 @@ const DefinitionList: MarkdownConfig = {
     { name: 'DefinitionMark', style: tags.processingInstruction },
   ],
   parseBlock: [
-    {
-      name: 'DefinitionDetail',
-      before: 'SetextHeading',
-      endLeaf(_cx: BlockContext, line: Line) {
-        return /^:[ \t]+\S/.test(line.text.slice(line.pos))
-      },
-      parse(cx: BlockContext, line: Line) {
-        const match = /^:[ \t]+\S/.exec(line.text.slice(line.pos))
-        if (!match) return false
-        const from = cx.lineStart + line.pos
-        const to = cx.lineStart + line.text.length
-        cx.addElement(
-          cx.elt('DefinitionDetail', from, to, [
-            cx.elt('DefinitionMark', from, from + 1),
-            ...cx.parser.parseInline(line.text.slice(line.pos + 1), from + 1),
-          ]),
-        )
-        cx.nextLine()
-        return true
-      },
-    },
+    lineBlock('DefinitionDetail', 'SetextHeading', /^:[ \t]+\S/, (cx, from, text) => [
+      cx.elt('DefinitionMark', from, from + 1),
+      ...cx.parser.parseInline(text.slice(1), from + 1),
+    ]),
   ],
 }
 const Abbreviation: MarkdownConfig = {
@@ -387,29 +377,9 @@ const Abbreviation: MarkdownConfig = {
     { name: 'AbbrevLabel', style: tags.labelName },
   ],
   parseBlock: [
-    {
-      name: 'AbbrevDef',
-      before: 'LinkReference',
-      endLeaf(_cx: BlockContext, line: Line) {
-        return /^\*\[[^\]\n]+\]:/.test(line.text.slice(line.pos))
-      },
-      parse(cx: BlockContext, line: Line) {
-        const match = /^\*\[([^\]\n]+)\]:/.exec(line.text.slice(line.pos))
-        if (!match) return false
-        const [whole, label = ''] = match
-        const from = cx.lineStart + line.pos
-        const to = cx.lineStart + line.text.length
-        cx.addElement(
-          cx.elt('AbbrevDef', from, to, [
-            cx.elt('AbbrevMark', from, from + 2),
-            cx.elt('AbbrevLabel', from + 2, from + 2 + label.length),
-            cx.elt('AbbrevMark', from + 2 + label.length, from + whole.length),
-          ]),
-        )
-        cx.nextLine()
-        return true
-      },
-    },
+    lineBlock('AbbrevDef', 'LinkReference', /^\*\[([^\]\n]+)\]:/, (cx, from, _text, match) =>
+      labelled(cx, 'Abbrev', from, match),
+    ),
   ],
 }
 export {

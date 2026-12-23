@@ -1,16 +1,12 @@
 import { EditorSelection, type EditorState, type StateCommand } from '@codemirror/state'
 import { blockIdOf } from '@orden/markdown/links'
-import { treeTo } from './nodes'
+import { linesIn, type Span, treeTo } from './nodes'
 
 const WORD_START = /(^|[^\p{L}\p{N}'’])(\p{L})/gu
 const titled = (text: string): string =>
   text
     .toLocaleLowerCase()
     .replace(WORD_START, (_, before: string, letter: string) => before + letter.toLocaleUpperCase())
-interface Span {
-  from: number
-  to: number
-}
 const ADDRESSES = new Set(['URL', 'WikilinkMark'])
 const BLOCK_TARGET = /#\^[^|\]]*/
 function blockTarget(state: EditorState, from: number, to: number): Span[] {
@@ -27,9 +23,7 @@ function keptSpans(state: EditorState, from: number, to: number): Span[] {
       if (node.name === 'Wikilink') kept.push(...blockTarget(state, node.from, node.to))
     },
   })
-  const last = state.doc.lineAt(to).number
-  for (let number = state.doc.lineAt(from).number; number <= last; number++) {
-    const line = state.doc.line(number)
+  for (const line of linesIn(state, [{ from, to }])) {
     const id = blockIdOf(line.text)
     if (!id) continue
     const at = line.from + line.text.lastIndexOf(`^${id}`)

@@ -20,32 +20,19 @@ import { isHeading } from '@orden/markdown/lead'
 import { foldAfterCaret } from './commands'
 import { element } from './element'
 import { isExternal } from './external'
-import {
-  foldMovement,
-  type FoldRange,
-  openFolds,
-  shutFolds,
-  shuttingAt,
-  shuttingChanged,
-  stopShutting,
-} from './fold-motion'
+import { foldMovement, openFolds, shutFolds, shuttingAt, shuttingChanged, stopShutting } from './fold-motion'
 import { iconElement } from './icon'
 import { OrdenWidget } from './live-preview/widget'
-import { drawnAsRead, foldAt, isRead, linesIn, readWithin } from './nodes'
+import { drawnAsRead, foldAt, foldsIn, isRead, linesIn, readWithin, type Span } from './nodes'
 import { topLine } from './scroll'
 
 export type FoldLines = readonly [head: number, last: number]
 const COULD_FOLD = /^(?:[ \t]*(?:#{1,6}[ \t]|>|[-*+][ \t]|\d+[.)][ \t]|```|~~~)|(?: {2}|\t)[ \t]*\S)/
-const foldOpenedBy = (state: EditorState, line: Line): FoldRange | null =>
+const foldOpenedBy = (state: EditorState, line: Line): Span | null =>
   COULD_FOLD.test(line.text) ? foldAt(state, line) : null
-function foldedAtLine(state: EditorState, line: Line): FoldRange | null {
-  let found: FoldRange | null = null
-  foldedRanges(state).between(line.from, line.to, (from, to) => {
-    if (from >= line.from && from <= line.to && !found) found = { from, to }
-  })
-  return found
-}
-function enclosingFold(state: EditorState, pos: number): FoldRange | null {
+const foldedAtLine = (state: EditorState, line: Line): Span | null =>
+  foldsIn(state, line.from, line.to).find((fold) => fold.from >= line.from) ?? null
+function enclosingFold(state: EditorState, pos: number): Span | null {
   const start = state.doc.lineAt(pos)
   for (let number = start.number; number >= 1; number--) {
     const range = foldOpenedBy(state, state.doc.line(number))
@@ -53,9 +40,9 @@ function enclosingFold(state: EditorState, pos: number): FoldRange | null {
   }
   return null
 }
-function caretFor(state: EditorState, ranges: readonly FoldRange[]): TransactionSpec {
+function caretFor(state: EditorState, ranges: readonly Span[]): TransactionSpec {
   const head = state.selection.main.head
-  let holder: FoldRange | null = null
+  let holder: Span | null = null
   for (const range of ranges) {
     if (head <= range.from || head >= range.to) continue
     if (!holder || range.from > holder.from) holder = range
@@ -86,7 +73,7 @@ export const foldAtCaret: StateCommand = (target) => {
 export const toggleFold: StateCommand = (target) => unfoldAtCaret(target) || foldAtCaret(target)
 export const foldHeadings: StateCommand = (target) => {
   const { state } = target
-  const ranges: FoldRange[] = []
+  const ranges: Span[] = []
   for (let number = 1; number <= state.doc.lines; number++) {
     const line = state.doc.line(number)
     if (!isHeading(line.text)) continue
@@ -99,18 +86,15 @@ export const foldHeadings: StateCommand = (target) => {
   shutFolds(target, ranges, caretFor(state, ranges))
   return true
 }
-interface Block extends FoldRange {
+interface Block extends Span {
   depth: number
   folded: boolean
   hidden: boolean
 }
 function foldableBlocks(state: EditorState): Block[] {
-  const shut: FoldRange[] = []
-  foldedRanges(state).between(0, state.doc.length, (from, to) => {
-    shut.push({ from, to })
-  })
+  const shut = foldsIn(state)
   const blocks: Block[] = []
-  const holding: FoldRange[] = []
+  const holding: Span[] = []
   const shutFrom = new Set(shut.map((one) => one.from))
   let before = 0
   let reach = -1
@@ -150,24 +134,18 @@ export const foldLess: StateCommand = (target) => {
   return true
 }
 export const unfoldEverything: StateCommand = (target) => {
-  const open: FoldRange[] = []
-  foldedRanges(target.state).between(0, target.state.doc.length, (from, to) => {
-    open.push({ from, to })
-  })
+  const open = foldsIn(target.state)
   if (!open.length) return false
   openFolds(target, open, [shutThrough.of(Infinity)])
   return true
 }
 export const cycleAllFolds: StateCommand = (target) => unfoldEverything(target) || foldHeadings(target)
-export function foldLines(state: EditorState): FoldLines[] {
-  const out: FoldLines[] = []
-  foldedRanges(state).between(0, state.doc.length, (from, to) => {
-    out.push([state.doc.lineAt(from).number, state.doc.lineAt(to).number])
-  })
-  return out.sort((one, other) => one[0] - other[0] || one[1] - other[1])
-}
-function foldsFor(state: EditorState, lines: readonly FoldLines[]): FoldRange[] {
-  const out: FoldRange[] = []
+export const foldLines = (state: EditorState): FoldLines[] =>
+  foldsIn(state)
+    .map(({ from, to }): FoldLines => [state.doc.lineAt(from).number, state.doc.lineAt(to).number])
+    .sort((one, other) => one[0] - other[0] || one[1] - other[1])
+function foldsFor(state: EditorState, lines: readonly FoldLines[]): Span[] {
+  const out: Span[] = []
   for (const [head, last] of lines) {
     if (head < 1 || last <= head || last > state.doc.lines) continue
     out.push({ from: state.doc.line(head).to, to: state.doc.line(last).to })
@@ -207,8 +185,8 @@ const waiting = StateField.define<readonly number[]>({
     return moved.filter((at) => !pressed.includes(doc.lineAt(at).number) && !placed.some((pos) => holds(doc, at, pos)))
   },
 })
-function shutWhereRead(state: EditorState): { count: number; ranges: FoldRange[] } {
-  const ranges: FoldRange[] = []
+function shutWhereRead(state: EditorState): { count: number; ranges: Span[] } {
+  const ranges: Span[] = []
   let count = 0
   let past = 0
   for (const at of state.field(waiting)) {
@@ -316,13 +294,11 @@ const hinges = drawnAsRead(
     ),
   (update) => foldsChanged(update) || shuttingChanged(update),
 )
-function shutAfter({ startState, effects }: Transaction): FoldRange[] {
+function shutAfter({ startState, effects }: Transaction): Span[] {
   const open = effects.flatMap((effect) => (effect.is(unfoldEffect) ? [effect.value] : []))
   const shut = effects.flatMap((effect) => (effect.is(foldEffect) ? [effect.value] : []))
-  foldedRanges(startState).between(0, startState.doc.length, (from, to) => {
-    if (!open.some((one) => one.from === from && one.to === to)) shut.push({ from, to })
-  })
-  return shut
+  const kept = foldsIn(startState).filter(({ from, to }) => !open.some((one) => one.from === from && one.to === to))
+  return [...shut, ...kept]
 }
 const caretInSight = [
   EditorState.transactionFilter.of((made) => {
@@ -360,7 +336,7 @@ const caretInSight = [
     }),
   ),
 ]
-function onwards(toward: Direction, past: (fold: FoldRange, state: EditorState) => number): Command {
+function onwards(toward: Direction, past: (fold: Span, state: EditorState) => number): Command {
   return (view) => {
     const fold = foldAfterCaret(view.state)
     if (!fold || view.textDirectionAt(fold.from) !== toward) return false
@@ -374,7 +350,7 @@ const hiddenKept = EditorState.transactionFilter.of((made) => {
   if (!overwrites && !made.isUserEvent('input')) return made
   const { doc } = made.startState
   const folds = shutAfter(made)
-  const kept: FoldRange[] = []
+  const kept: Span[] = []
   const changes: { from: number; to: number; insert: Text }[] = []
   made.changes.iterChanges((from, to, _fromB, _toB, insert) => {
     const takes = overwrites || !insert.toString().trim()

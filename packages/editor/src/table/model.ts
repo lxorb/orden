@@ -1,6 +1,7 @@
 import { keptWidths, WIDTHS_NOTE } from '@orden/markdown/comments'
 import { leadOf } from '@orden/markdown/lead'
 import { barsEscaped, cellBars, cellsOf } from '@orden/markdown/table-row'
+import type { Span } from '../nodes'
 
 export type Align = 'left' | 'center' | 'right' | null
 export interface TableModel {
@@ -90,18 +91,14 @@ export function parseTable(source: string): TableModel | null {
 }
 const A_ROW = /^\s*\|.*[^\s|].*\|\s*$/
 export const rowTyped = (text: string): TableModel | null => (A_ROW.test(text) ? parseTable(`${text}\n| - |`) : null)
-interface CellSpan {
-  from: number
-  to: number
-}
-export function cellBounds(line: string): CellSpan[] {
+export function cellBounds(line: string): Span[] {
   const words = leadOf(line).indent
   const lead = line.startsWith('|', words) ? words + 1 : words
   const bars = cellBars(line, lead)
   const cells = [...bars, line.length].map((to, at) => ({ from: at ? (bars[at - 1] ?? 0) + 1 : lead, to }))
   return bars.length && !line.slice((bars.at(-1) ?? 0) + 1).trim() ? cells.slice(0, -1) : cells
 }
-export function cellSpans(source: string): (CellSpan & { row: number; column: number; words: number })[] {
+export function cellSpans(source: string): (Span & { row: number; column: number; words: number })[] {
   let start = 0
   return source.split('\n').flatMap((line, at) => {
     const base = start
