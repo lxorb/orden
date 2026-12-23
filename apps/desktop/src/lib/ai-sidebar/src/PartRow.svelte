@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { cubicOut } from 'svelte/easing'
-  import { region, dur, slide, insideSpace } from '../../platform/src/api'
+  import { region, slide, insideSpace } from '../../platform/src/api'
   import { workspace } from '../../workspace/src/api'
   import type { Part } from '../../ai-providers/src/api'
   import Waiting from './review/Waiting.svelte'
   import { latestAsked } from './review/asked-keys'
   import { chat, outsideTool, seconds } from './chat-parts'
+  import { eased } from './motion'
   import Spawned from './Spawned.svelte'
   import StepLine from './StepLine.svelte'
   import { answerIn, bareName, helperOf, objectOf, verbOf } from './verbs'
@@ -65,12 +65,12 @@
     <Spawned threads={[helper]} />
   {/if}
   {#if open && shots.length}
-    <div class="shots" transition:slide={{ duration: dur(150), easing: cubicOut }}>
+    <div class="shots" transition:slide={eased()}>
       <Attached items={shots} onopen={enlarge} />
     </div>
   {/if}
   {#if open && detail}
-    <pre class="detail" class:said={command} transition:slide={{ duration: dur(150), easing: cubicOut }}>{detail}</pre>
+    <pre class="detail" class:said={command} transition:slide={eased()}>{detail}</pre>
   {/if}
 </div>
 

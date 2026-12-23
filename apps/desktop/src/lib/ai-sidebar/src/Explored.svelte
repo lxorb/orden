@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { cubicOut } from 'svelte/easing'
-  import { dur, slide } from '../../platform/src/api'
+  import { slide } from '../../platform/src/api'
   import type { Part } from '../../ai-providers/src/api'
   import { chat } from './chat-parts'
+  import { eased } from './motion'
   import PartRow from './PartRow.svelte'
   import StepLine from './StepLine.svelte'
   import { objectOf } from './verbs'
@@ -17,7 +17,7 @@
 <div class="row">
   <StepLine verb="Explored" object={what.join(', ')} {open} {going} onpress={() => (opened = !opened)} />
   {#if open}
-    <div class="inner" transition:slide={{ duration: dur(150), easing: cubicOut }}>
+    <div class="inner" transition:slide={eased()}>
       {#each rows as one, at (at)}
         <PartRow part={one} {live} />
       {/each}

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { cubicOut } from 'svelte/easing'
-  import { dur, fly } from '../../../platform/src/api'
+  import { fly } from '../../../platform/src/api'
   import type { Thread } from '../../../ai-providers/src/api'
+  import { rise } from '../motion'
   import Rewind from './Rewind.svelte'
   import { review, type ReviewPanel } from '../chat-parts'
 
@@ -13,7 +13,7 @@
 {#if sheet}
   <Rewind {sheet} {focused} />
 {:else if redo}
-  <div class="redo" transition:fly={{ y: 8, duration: dur(150), easing: cubicOut }}>
+  <div class="redo" transition:fly={rise()}>
     <button class="orden-chip is-quiet" onclick={() => void review.putBack(thread, panel)}>Redo</button>
   </div>
 {/if}
