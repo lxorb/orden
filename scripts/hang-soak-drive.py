@@ -41,7 +41,7 @@ import mss
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fresh_app import ended, fresh  # noqa: E402
-from native_app import App, at_prompt, config_of, endpoint, shells_ended, stacks  # noqa: E402
+from native_app import App, Site, at_prompt, config_of, endpoint, forward, shells_ended, stacks  # noqa: E402
 from probe_app import main_window  # noqa: E402
 import tab_press  # noqa: E402
 
@@ -423,9 +423,9 @@ def switched(drive: Any, rng: random.Random, way: str) -> None:
                     continue
                 drive.pointer.move(*drive.on_screen(*spot))
                 time.sleep(0.01)
-                drive.pointer.button(True)
+                drive.pointer.press(True)
                 time.sleep(0.01)
-                drive.pointer.button(False)
+                drive.pointer.press(False)
             time.sleep(rng.choice([0.0, 0.02, 0.06, 0.15]))
     else:
         drive.pressed(rng.choice(names), way)
@@ -474,7 +474,7 @@ def switching(run: Run, rng: random.Random, url: str) -> list[str]:
                 app.until("return orden.workspace ? true : null", 60)
                 app.eval(TOLD)
             drive = front.Drive(app, pid, front.opened(app, url), rng)
-            front.forward(app, pid)
+            forward(app, pid)
             time.sleep(1)
             drive.placed()
             made.append(drive)
@@ -501,7 +501,7 @@ def switching(run: Run, rng: random.Random, url: str) -> list[str]:
             if now is None or time.monotonic() > stop:
                 break
             if turn % 20 == 0:
-                watched("focus", lambda: front.forward(app, pid))
+                watched("focus", lambda: forward(app, pid))
             time.sleep(rng.choice([0.0, 0.05, 0.2]))
         missed += made[0].wrong
         print(f"{turns} turns, {moved} of {asked} by hand left another tab in front; worst so far {json.dumps({k: round(v, 1) for k, v in run.watch.worst.items()})}", flush=True)
@@ -538,9 +538,7 @@ def main() -> int:
             raise SystemExit(f"the shells {left} left by an earlier drive did not end")
         if args.work == "switching":
             drilled = time.time() * 1000
-            site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), front.switch.Handler)
-            threading.Thread(target=site.serve_forever, daemon=True).start()
-            failed += switching(run, rng, f"http://127.0.0.1:{site.server_address[1]}/")
+            failed += switching(run, rng, Site(front.switch.page).url)
         else:
             failed += drill(run)
             drilled = time.time() * 1000

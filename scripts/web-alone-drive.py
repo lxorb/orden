@@ -1,37 +1,15 @@
-"""After a tab switch, is only the front page shown in each pane, and does a click reach it? Windows and Linux.
-
-#2124. Two panes hold notes and flat coloured web pages, some of which keep the engine busy. Tabs
-are switched in a seeded order: told through the app, pressed on the strip, by Ctrl+Tab, through
-the overview, by back and forward, by closing the front tab, with pages frozen now and then.
-Right after each switch a press lands in the pane while the screen is read under it: the page
-that hears the press must be the one whose colour the screen showed. Once the switch settles,
-each pane must show its front tab alone: in the app's own placements, among the engine's
-windows on Windows, on the screen and for a press in its middle.
-
-    python scripts/web-alone-drive.py --exe <probe orden> --identifier <probe id> [--switches N] [--seed N]
-"""
 from __future__ import annotations
 import argparse
 import ctypes
 import http.server
 import importlib
 import json
-import os
-import pathlib
 import random
-import secrets
-import shutil
-import subprocess
 import sys
-import tempfile
-import threading
 import time
 from typing import Any
-
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from fresh_app import ended, fresh  # noqa: E402
-from native_app import INNER, App, config_of, endpoint, forward, waited  # noqa: E402
-import tab_press  # noqa: E402
+from native_app import App, Driven, box, run, to_screen, waited
+import tab_press
 
 switch = importlib.import_module("web-switch-drive")
 front_drive = importlib.import_module("pane-front-drive")
@@ -41,8 +19,10 @@ LEFT = ("red", "green", "blue")
 RIGHT = ("yellow", "cyan")
 ARRIVES = 3.0
 STAYS = 0.3
-HEARD: list[tuple[float, str, dict[str, Any]]] = []
-LOCK = threading.Lock()
+class Heard(list[tuple[float, str, dict[str, Any]]]):
+    def append(self, said: Any) -> None:
+        super().append((time.monotonic(), said["name"], said))
+HEARD = Heard()
 TELL = (
     "<script>const count = {}; let failed = 0; let n = 0;"
     "const say = (kind, more) => { count[kind] = (count[kind] || 0) + 1;"
@@ -64,34 +44,11 @@ BUSY = (
     "const draw = () => { t++; for (let i = 0; i < 3000; i++) { c.fillStyle = `hsl(${(i + t) % 360} 70% 50%)`; c.fillRect(i % 40, (i * 7) % 40, 2, 2) } requestAnimationFrame(draw) };"
     "requestAnimationFrame(draw); setInterval(() => { const end = performance.now() + 25; while (performance.now() < end); }, 150)</script>"
 )
-class Handler(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *_: Any) -> None:
-        pass
-    def do_GET(self) -> None:  # noqa: N802 - the standard library's name
-        name = self.path.strip("/").split("?")[0]
-        r, g, b = COLOURS.get(name, (255, 255, 255))
-        body = (
-            f"<!doctype html><title>{name}</title><body style='margin:0;height:100vh;background:rgb({r},{g},{b})'>"
-            + TELL.replace("NAME", json.dumps(name))
-            + (BUSY if name in HEAVY else "")
-        ).encode()
-        self.send_response(200)
-        self.send_header("content-type", "text/html; charset=utf-8")
-        self.send_header("cache-control", "no-store")
-        self.send_header("content-length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-    def do_POST(self) -> None:  # noqa: N802 - the standard library's name
-        body = self.rfile.read(int(self.headers.get("content-length") or 0))
-        try:
-            said = json.loads(body)
-        except ValueError:
-            said = None
-        if isinstance(said, dict) and isinstance(said.get("name"), str):
-            with LOCK:
-                HEARD.append((time.monotonic(), said["name"], said))
-        self.send_response(204)
-        self.end_headers()
+def page(handler: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
+    name = handler.path.strip("/").split("?")[0]
+    r, g, b = COLOURS.get(name, (255, 255, 255))
+    start = f"<!doctype html><title>{name}</title><body style='margin:0;height:100vh;background:rgb({r},{g},{b})'>"
+    return 200, {"cache-control": "no-store"}, (start + TELL.replace("NAME", json.dumps(name)) + (BUSY if name in HEAVY else "")).encode()
 def named(pixel: tuple[int, int, int]) -> str:
     for name, colour in COLOURS.items():
         if all(abs(one - other) <= 40 for one, other in zip(pixel, colour)):
@@ -219,11 +176,12 @@ class Drive:
         self.pointer = front_drive.Pointer()
         self.native = ""
         self.pressed_at = 0.0
-        self.inner: dict[str, Any] = {}
+        self.on = to_screen(app)
         self.wrong: list[str] = []
         self.dead: dict[str, set[float]] = {}
     def screen(self, x: float, y: float) -> tuple[int, int]:
-        return round(self.inner["x"] + x * self.inner["ratio"]), round(self.inner["y"] + y * self.inner["ratio"])
+        there = self.on(x, y)
+        return round(there[0]), round(there[1])
     def name_of(self, tab: str | None) -> str | None:
         return next((name for name, one in self.tabs.items() if one == tab), tab)
     def panes(self) -> list[dict[str, Any]]:
@@ -233,33 +191,25 @@ class Drive:
         box = pane["box"]
         return self.screen(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * (0.7 if low else 0.5))
     def heard(self, since: float, wait: float, kind: str = "press") -> list[str]:
-        stop = time.monotonic() + wait
-        while time.monotonic() < stop:
-            with LOCK:
-                got = [name for at, name, said in HEARD if at >= since and said.get("kind") == kind]
-            if got:
-                return got
-            time.sleep(0.02)
-        return []
+        return waited(lambda: [name for at, name, said in HEARD if at >= since and said.get("kind") == kind] or None, wait, 0.02) or []
     def press(self, at: tuple[int, int]) -> tuple[str, str, list[str]]:
         self.pointer.move(*at)
         time.sleep(0.01)
         before = named(self.read(*at))
         since = self.pressed_at = time.monotonic()
         self.native = native_said(self.pid, at)
-        self.pointer.button(True)
+        self.pointer.press(True)
         time.sleep(0.02)
-        self.pointer.button(False)
+        self.pointer.press(False)
         after = named(self.read(*at))
         return before, after, self.heard(since, 1.5 if before in COLOURS else 0.6)
     def why(self, since: float, at: tuple[int, int] | None, kind: str) -> str:
         late = self.heard(since, 5.0, kind)
-        with LOCK:
-            around = [
-                f"{round((when - since) * 1000)} ms {name} {said.get('kind')}{' ' + str(said.get('key')) if said.get('key') else ''}{' buttons ' + str(said.get('buttons')) if 'buttons' in said else ''} {said.get('seen')}{' focused' if said.get('focus') else ''} #{said.get('n')}{' sent again' if said.get('why') else ''}"
-                for when, name, said in HEARD
-                if since - 3 <= when
-            ]
+        around = [
+            f"{round((when - since) * 1000)} ms {name} {said.get('kind')}{' ' + str(said.get('key')) if said.get('key') else ''}{' buttons ' + str(said.get('buttons')) if 'buttons' in said else ''} {said.get('seen')}{' focused' if said.get('focus') else ''} #{said.get('n')}{' sent again' if said.get('why') else ''}"
+            for when, name, said in HEARD
+            if since - 3 <= when
+        ]
         state = self.app.eval(STATE, 5)
         if isinstance(state, dict):
             state["heard"] = [one for one in state.get("heard", []) if isinstance(one, list) and one and one[0] > -((time.monotonic() - since) * 1000 + 1500)]
@@ -285,9 +235,9 @@ class Drive:
             return self.told(name)
         self.pointer.move(x, y)
         time.sleep(0.03)
-        self.pointer.button(True)
+        self.pointer.press(True)
         time.sleep(0.02)
-        self.pointer.button(False)
+        self.pointer.press(False)
         return f"pressed {name}"
     def overview(self) -> str:
         self.pointer.alt_alt()
@@ -299,9 +249,9 @@ class Drive:
         one = self.luck.choice(windows)
         self.pointer.move(*self.screen(one["x"], one["y"]))
         time.sleep(0.05)
-        self.pointer.button(True)
+        self.pointer.press(True)
         time.sleep(0.03)
-        self.pointer.button(False)
+        self.pointer.press(False)
         time.sleep(0.3)
         if self.app.eval("return !!document.querySelector('.canvas .window') || null") is True:
             self.pointer.escape()
@@ -312,8 +262,7 @@ class Drive:
         if name not in COLOURS:
             return self.told(self.luck.choice(list(COLOURS)))
         self.app.eval(f"orden.workspace.close({json.dumps(self.tabs[name])}, false); return true")
-        with LOCK:
-            self.dead.setdefault(name, set()).update(one.get("life") or 0 for _, who, one in HEARD if who == name)
+        self.dead.setdefault(name, set()).update(one.get("life") or 0 for _, who, one in HEARD if who == name)
         again = self.app.eval(f"return orden.workspace.openPage({json.dumps(self.url + name)}, 'behind')")
         if isinstance(again, str):
             self.tabs[name] = again
@@ -342,8 +291,7 @@ class Drive:
         return self.closed()
     def unsaid(self, pane: dict[str, Any]) -> str | None:
         front = self.name_of(pane["front"])
-        with LOCK:
-            heard = list(HEARD)
+        heard = list(HEARD)
         for tab in pane.get("tabs", []):
             name = self.name_of(tab)
             if name not in COLOURS:
@@ -442,15 +390,12 @@ def opened(app: App, url: str) -> dict[str, str]:
         if not isinstance(tab, str):
             raise SystemExit(f"the {name} tab was not opened: {tab}")
         tabs[name] = tab
-        if app.until(f"orden.pages.of({json.dumps(tab)}).live && orden.pages.of({json.dumps(tab)}).shown ? true : null", 30) is not True:
-            raise SystemExit(f"the {name} page never came up")
-        time.sleep(0.5)
+        box(app, tab)
     def note(name: str) -> None:
         tab = app.eval(f"orden.workspace.openBlank({json.dumps(name)}, {json.dumps('# ' + name + chr(10) + chr(10) + 'Words.' + chr(10))}); return orden.workspace.activeTabId")
         if not isinstance(tab, str):
             raise SystemExit(f"{name} was not opened: {tab}")
         tabs[name] = tab
-        time.sleep(0.5)
     note("left note")
     for name in LEFT:
         page(name)
@@ -464,91 +409,55 @@ def opened(app: App, url: str) -> dict[str, str]:
     )
     if not isinstance(right, str):
         raise SystemExit(f"the pane was not split: {right}")
-    time.sleep(1.5)
     placed = app.eval(f"const ws = orden.workspace; return Object.fromEntries(Object.entries({json.dumps(tabs)}).map(([name, id]) => [name, ws.tabs.find((one) => one.id === id)?.paneId]))")
     if not isinstance(placed, dict) or placed.get("yellow") != right or placed.get("red") == right:
         raise SystemExit(f"the tabs are not in the panes asked: {placed}")
     return tabs
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
+def asked(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--switches", type=int, default=80)
     parser.add_argument("--seed", type=int, default=2124)
     parser.add_argument("--wrongs", type=int, default=3)
-    args = parser.parse_args()
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
-    if sys.platform == "darwin":
-        print("this drive reads the screen on Windows and Linux only", flush=True)
-        return 0
-    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=site.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{site.server_address[1]}/"
-    config = config_of(args.identifier)
-    fresh(config)
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-web-alone-spaces-"))
-    process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent))
-    wrong: list[str] = []
-    try:
-        app = endpoint(config, process.pid, secret, 8)
-        if app.until("orden.workspace && orden.workspace.activeSpace ? true : null", 90) is not True:
-            raise SystemExit("the app never answered")
-        time.sleep(2)
-        tabs = opened(app, url)
-        app.eval("await window.__TAURI_INTERNALS__.invoke('plugin:window|maximize', { label: 'main' }); return true")
-        time.sleep(2)
-        forward(app, process.pid)
-        time.sleep(1)
-        drive = Drive(app, process.pid, tabs, random.Random(args.seed), url)
-        inner = app.eval(INNER)
-        if not isinstance(inner, dict):
-            raise SystemExit(f"the window has no place: {inner}")
-        drive.inner = inner
-        app.eval(LISTEN)
-        drive.settled("at the start", 0)
-        if drive.wrong:
-            raise SystemExit(f"the drive cannot judge the panes: {drive.wrong[0]}")
-        for number in range(1, args.switches + 1):
-            if number % 20 == 0:
-                forward(app, process.pid)
-            before = len(drive.wrong)
-            how = drive.step(number)
-            drive.at_once(how, number)
-            drive.settled(how, number)
-            for one in drive.wrong[before:]:
-                print(f"::error::{one}", flush=True)
-            if len(drive.wrong) >= args.wrongs:
-                break
-            if number % 20 == 0:
-                print(f"switch {number}: {how}, {len(drive.wrong)} wrong so far", flush=True)
-        wrong = drive.wrong
-    except (SystemExit, Exception) as error:
-        wrong.append(f"{type(error).__name__}: {error}")
-    finally:
-        ended(process)
-        site.shutdown()
-        shutil.rmtree(spaces, ignore_errors=True)
-    for one in wrong:
-        print(f"::error::{one}", flush=True)
-    with LOCK:
-        failed = {name: said.get("failed") for _, name, said in HEARD if said.get("failed")}
-        gaps = {}
-        for _, name, said in HEARD:
-            gaps.setdefault(name, set()).add(said.get("n"))
-        missing = {name: sorted(set(range(1, max(ns) + 1)) - ns)[:10] for name, ns in gaps.items() if ns and max(ns) != len(ns)}
-        again: dict[str, int] = {}
-        for _, name, said in HEARD:
-            if said.get("why"):
-                key = f"{said.get('kind')} {said.get('seen')}: {said.get('why').rsplit(' ', 2)[0]}"
-                again[key] = again.get(key, 0) + 1
-    if wrong:
+def walk(app: Driven, args: argparse.Namespace) -> None:
+    url = app.site(page, HEARD).url
+    app.start()
+    tabs = opened(app, url)
+    app.eval("await window.__TAURI_INTERNALS__.invoke('plugin:window|maximize', { label: 'main' }); return true")
+    app.until("return (await window.__TAURI_INTERNALS__.invoke('plugin:window|is_maximized', { label: 'main' })) || null", 5)
+    app.front()
+    box(app, app.eval("return orden.workspace.activeTabId"))
+    drive = Drive(app, app.pid, tabs, random.Random(args.seed), url)
+    app.eval(LISTEN)
+    drive.settled("at the start", 0)
+    if drive.wrong:
+        raise SystemExit(f"the drive cannot judge the panes: {drive.wrong[0]}")
+    for number in range(1, args.switches + 1):
+        if number % 20 == 0:
+            app.front()
+        before = len(drive.wrong)
+        how = drive.step(number)
+        drive.at_once(how, number)
+        drive.settled(how, number)
+        for one in drive.wrong[before:]:
+            print(f"::error::{one}", flush=True)
+        if len(drive.wrong) >= args.wrongs:
+            break
+        if number % 20 == 0:
+            print(f"switch {number}: {how}, {len(drive.wrong)} wrong so far", flush=True)
+    app.wrong.extend(drive.wrong)
+    failed = {name: said.get("failed") for _, name, said in HEARD if said.get("failed")}
+    gaps = {}
+    for _, name, said in HEARD:
+        gaps.setdefault(name, set()).add(said.get("n"))
+    missing = {name: sorted(set(range(1, max(ns) + 1)) - ns)[:10] for name, ns in gaps.items() if ns and max(ns) != len(ns)}
+    again: dict[str, int] = {}
+    for _, name, said in HEARD:
+        if said.get("why"):
+            key = f"{said.get('kind')} {said.get('seen')}: {said.get('why').rsplit(' ', 2)[0]}"
+            again[key] = again.get(key, 0) + 1
+    if app.wrong:
         print(f"the pages' reports that failed and were sent again: {failed or 'none'}; reports never heard: {missing or 'none'}", flush=True)
         print(f"reports sent again, by kind and why: {again or 'none'}", flush=True)
-    if not wrong:
+    else:
         print(f"each pane showed its front tab alone and took the press after each of {args.switches} switches", flush=True)
-    return 1 if wrong else 0
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk, asked)

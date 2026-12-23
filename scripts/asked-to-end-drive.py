@@ -4,66 +4,37 @@ import json
 import os
 import pathlib
 import secrets
-import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import threading
 import time
-from typing import Any
 from fresh_app import emptied, ended, fresh, reports_of
-from native_app import App, config_of, endpoint, quit_as_a_person, waited
+from native_app import Driven, quit_as_a_person, run, waited
 ASKED = ["nl-NL"]
 WITHIN = 10
 SAID = "lifecycle: asked to end by the system, quitting"
 CUT = "so Orden ended waiting for a window to close"
 AGAIN = 20
-class Stop(Exception):
-    pass
 class Drive:
-    def __init__(self, exe: pathlib.Path, identifier: str) -> None:
-        self.exe, self.config = exe, config_of(identifier)
-        self.reports = reports_of(identifier)
-        self.spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-asked-to-end-spaces-"))
-        self.process: subprocess.Popen[bytes] | None = None
-        self.log: pathlib.Path | None = None
-        self.since = 0
-    def start(self, under: list[str] | None = None) -> App:
-        self.stop()
-        fresh(self.config)
+    def __init__(self, app: Driven, identifier: str) -> None:
+        self.app, self.reports = app, reports_of(identifier)
+    def start(self) -> int:
+        assert self.app.config is not None
+        fresh(self.app.config)
         emptied(self.reports)
-        secret = secrets.token_hex(32)
-        (self.config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-        self.process = subprocess.Popen(
-            [*(under or []), str(self.exe)],
-            env={**os.environ, "ORDEN_SPACES_DIR": str(self.spaces)},
-            start_new_session=sys.platform != "win32",
-        )
-        app = endpoint(self.config, self.process.pid, secret, 8)
-        app.eval("if (!orden.workspace.spaces.length) await orden.workspace.addSpace('Ending'); return true", 60)
-        root = app.until("const ws = orden.workspace, root = ws.activeSpace?.root; return root && ws.tree && ws.tree.path === root ? root : null", 60)
-        if not isinstance(root, str):
-            raise Stop(f"the app showed no space: {root}")
-        log = app.eval("return await window.__TAURI_INTERNALS__.invoke('log_dir')", 20)
-        self.log = pathlib.Path(log) if isinstance(log, str) else None
-        self.since = self.log.stat().st_size if self.log and self.log.is_file() else 0
-        return app
-    def end(self, seconds: float) -> int | None:
-        assert self.process is not None
-        try:
-            return self.process.wait(seconds)
-        except subprocess.TimeoutExpired:
-            return None
-    def stop(self) -> None:
-        if self.process is not None and self.process.poll() is None:
-            ended(self.process)
-        self.process = None
+        self.app.start()
+        self.app.space("Ending")
+        self.log, self.since = self.app.log()
+        return self.app.process.pid
+    def end(self) -> int | None:
+        code = waited(self.over, WITHIN + 25, 0.05)
+        ended(self.app.process)
+        return None if code is None else self.app.process.returncode
+    def over(self) -> str | None:
+        return None if self.app.process.poll() is None else "ended"
     def logged(self) -> str:
-        try:
-            return self.log.read_bytes()[self.since :].decode("utf-8", "replace") if self.log else ""
-        except OSError:
-            return ""
+        return self.log.read_bytes()[self.since :].decode("utf-8", "replace")
 def group(pgid: int) -> list[str]:
     listed = subprocess.run(["ps", "-eo", "pid=,pgid=,stat=,args="], capture_output=True, text=True, check=False).stdout
     return [line.strip()[:200] for line in listed.splitlines() if len(line.split()) > 1 and line.split()[1] == str(pgid) and "Z" not in line.split()[2]]
@@ -77,62 +48,44 @@ def names() -> list[str]:
         capture_output=True, text=True, check=False,
     ).stdout
     return [line.split('"')[1] for line in out.splitlines() if '"' in line and "orden" in line.lower()]
-def dictionaries(config: pathlib.Path) -> list[Any]:
-    found = []
-    for path in sorted(config.rglob("Preferences")):
-        try:
-            kept = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        found.append(kept.get("spellcheck", {}).get("dictionaries"))
-    return found
 def ended_by(it: Drive, how: str, sig: signal.Signals | None, then: signal.Signals | None = None) -> list[str]:
-    app = it.start()
-    changed = app.eval(f"await window.__TAURI_INTERNALS__.invoke('spell_languages', {{ languages: {json.dumps(ASKED)} }}); return true", 30)
-    if changed is not True:
-        return [f"{how}: the engine was not asked for other dictionaries: {changed}"]
-    assert it.process is not None
-    pid = it.process.pid
+    pid = it.start()
+    it.app.spells(ASKED)
     at = time.monotonic()
     if sig is None:
-        why = quit_as_a_person(it.process, 60)
-        code: int | None = it.process.returncode
+        why = quit_as_a_person(it.app.process, 60)
+        ended(it.app.process)
     else:
         if how.startswith("the group"):
             os.killpg(pid, sig)
             if then is not None:
                 os.killpg(pid, then)
         else:
-            it.process.send_signal(sig)
-        code = it.end(WITHIN + 25)
+            it.app.process.send_signal(sig)
+        code = it.end()
         why = None if code == 0 else f"ended with {code}"
     took = time.monotonic() - at
-    it.stop()
     wrong = [f"{how}: {why}"] if why else []
     if sig is not None and took > WITHIN:
         wrong.append(f"{how}: took {took:.2f} s, more than its {WITHIN} s")
-    if ASKED not in dictionaries(it.config):
-        wrong.append(f"{how}: the dictionaries the engine was given just before the end are not in its preferences: {dictionaries(it.config)}")
+    if ASKED not in (kept := it.app.dictionaries()):
+        wrong.append(f"{how}: the dictionaries the engine was given just before the end are not in its preferences: {kept}")
     if sig is not None and SAID not in it.logged():
         wrong.append(f"{how}: the log does not say the app took the quit's road")
     if sig is None and SAID in it.logged():
         wrong.append(f"{how}: the log says a signal asked a person's quit")
-    found = sorted(one.name for one in it.reports.iterdir())
-    if found:
+    if found := sorted(one.name for one in it.reports.iterdir()):
         wrong.append(f"{how}: the crash report folder holds {found} after the end")
     if sys.platform != "win32" and (stayed := left(pid, 15)):
         wrong.append(f"{how}: processes of the app stayed 15 s after its end: {stayed}")
     if not wrong:
-        print(f"{how}: ended with {code} after {took:.2f} s, the engine kept its change, no report, no process left", flush=True)
+        print(f"{how}: ended with 0 after {took:.2f} s, the engine kept its change, no report, no process left", flush=True)
     return wrong
 def killed(it: Drive) -> list[str]:
-    it.start()
-    assert it.process is not None
-    pid = it.process.pid
+    pid = it.start()
     before = group(pid)
     os.kill(pid, signal.SIGKILL)
-    it.end(30)
-    it.stop()
+    it.end()
     if stayed := left(pid, 15):
         return [f"a kill of the app alone: of its {len(before)} processes these stayed 15 s: {stayed}"]
     print(f"a kill of the app alone: its {len(before)} processes all ended", flush=True)
@@ -140,19 +93,17 @@ def killed(it: Drive) -> list[str]:
 def scoped(it: Drive) -> list[str]:
     how = "a session scope stopped with SendSIGHUP"
     unit = f"orden-asked-to-end-{secrets.token_hex(4)}"
-    under = ["sudo", "-E", "systemd-run", "--scope", "--quiet", f"--unit={unit}", "-p", "SendSIGHUP=yes", f"--uid={os.getuid()}", f"--gid={os.getgid()}", "--"]
-    app = it.start(under)
-    changed = app.eval(f"await window.__TAURI_INTERNALS__.invoke('spell_languages', {{ languages: {json.dumps(ASKED)} }}); return true", 30)
-    if changed is not True:
-        return [f"{how}: the engine was not asked for other dictionaries: {changed}"]
+    it.app.under = ["sudo", "-E", "systemd-run", "--scope", "--quiet", f"--unit={unit}", "-p", "SendSIGHUP=yes", f"--uid={os.getuid()}", f"--gid={os.getgid()}", "--"]
+    it.start()
+    it.app.under = []
+    it.app.spells(ASKED)
     at = time.monotonic()
     stopped = subprocess.run(["sudo", "systemctl", "stop", f"{unit}.scope"], capture_output=True, text=True, check=False, timeout=60)
-    code = it.end(WITHIN + 25)
+    code = it.end()
     took = time.monotonic() - at
-    it.stop()
     wrong = [] if code == 0 and stopped.returncode == 0 else [f"{how}: the stop said {stopped.returncode} {stopped.stderr.strip()[:200]} and the app ended with {code}"]
-    if ASKED not in dictionaries(it.config):
-        wrong.append(f"{how}: the dictionaries the engine was given just before the end are not in its preferences: {dictionaries(it.config)}")
+    if ASKED not in (kept := it.app.dictionaries()):
+        wrong.append(f"{how}: the dictionaries the engine was given just before the end are not in its preferences: {kept}")
     if SAID not in it.logged():
         wrong.append(f"{how}: the log does not say the app took the quit's road")
     if not wrong:
@@ -168,27 +119,24 @@ def ticks(pid: int) -> int:
     return int(fields[11]) + int(fields[12])
 def hung(it: Drive) -> list[str]:
     how = "a quit whose page hangs"
-    app = it.start()
-    assert it.process is not None
-    pid = it.process.pid
+    pid = it.start()
     before = {one: ticks(one) for one in helpers(pid)}
-    threading.Thread(target=lambda: app.eval("const until = Date.now() + 120000; while (Date.now() < until); return true", 150), daemon=True).start()
-    if not waited(lambda: True if any(ticks(one) - was >= 100 for one, was in before.items()) else None, 20):
+    threading.Thread(target=lambda: it.app.eval("const until = Date.now() + 120000; while (Date.now() < until); return true", 150), daemon=True).start()
+    if not waited(lambda: any(ticks(one) - was >= 100 for one, was in before.items()), 20):
+        ended(it.app.process)
         return [f"{how}: no engine process of the app spun a second"]
     at = time.monotonic()
     os.killpg(pid, signal.SIGTERM)
     os.killpg(pid, signal.SIGHUP)
-    code = it.end(WITHIN + 25)
+    code = it.end()
     took = time.monotonic() - at
-    it.stop()
     wrong = [] if code == 0 and WITHIN - 0.5 <= took <= WITHIN + 3 else [f"{how}: ended with {code} after {took:.2f} s, not with 0 after {WITHIN} s"]
     if CUT not in it.logged():
         wrong.append(f"{how}: the log does not say what the quit was still waiting for")
-    marker = it.reports / "running.json"
     try:
-        leaving = json.loads(marker.read_text(encoding="utf-8")).get("leaving")
-    except (OSError, ValueError):
-        leaving = None
+        leaving = json.loads((it.reports / "running.json").read_text(encoding="utf-8")).get("leaving")
+    except (OSError, ValueError) as error:
+        leaving = error
     if leaving is not True:
         wrong.append(f"{how}: the marker the cut quit left says leaving {leaving}, not true")
     if stayed := left(pid, 15):
@@ -196,42 +144,32 @@ def hung(it: Drive) -> list[str]:
     if not wrong:
         print(f"{how}: the app was ended after {took:.2f} s, said so in its log and had marked itself leaving", flush=True)
     return wrong
-def once_asked(app: App, does: str) -> None:
+def once_asked(it: Drive, does: str) -> None:
     heard = f"const own = window.__TAURI_INTERNALS__; await own.invoke('plugin:event|listen', {{ event: 'orden://quit', target: {{ kind: 'Any' }}, handler: own.transformCallback(() => {{ {does} }}) }}); return true"
-    if app.eval(heard, 20) is not True:
-        raise Stop("the page could not listen for the quit")
+    if it.app.eval(heard, 20) is not True:
+        raise SystemExit("the page could not listen for the quit")
 def opened_late(it: Drive) -> list[str]:
     how = "a quit in which a window opens"
-    app = it.start()
-    assert it.process is not None
-    once_asked(app, "void own.invoke('new_window')")
+    it.start()
+    once_asked(it, "void own.invoke('new_window')")
     at = time.monotonic()
-    it.process.send_signal(signal.SIGTERM)
-    code = it.end(WITHIN + 25)
+    it.app.process.send_signal(signal.SIGTERM)
+    code = it.end()
     took = time.monotonic() - at
-    it.stop()
     if code != 0 or took > WITHIN - 2 or CUT in it.logged():
         return [f"{how}: ended with {code} after {took:.2f} s, waiting for the window it did not know"]
     print(f"{how}: ended with 0 after {took:.2f} s", flush=True)
     return []
 def restart_cut(it: Drive) -> list[str]:
     how = "a restart whose page hangs"
-    app = it.start()
-    assert it.process is not None
-    pid = it.process.pid
-    once_asked(app, "const until = Date.now() + 120000; while (Date.now() < until);")
+    pid = it.start()
+    once_asked(it, "const until = Date.now() + 120000; while (Date.now() < until);")
     at = time.monotonic()
-    app.eval("void window.__TAURI_INTERNALS__.invoke('restart'); return true", 5)
-    code = it.end(WITHIN + 25)
+    it.app.eval("void window.__TAURI_INTERNALS__.invoke('restart'); return true", 5)
+    waited(it.over, WITHIN + 25, 0.05)
     took = time.monotonic() - at
-    def next_one() -> int | None:
-        try:
-            up = int(json.loads((it.config / "automation.json").read_text(encoding="utf-8")).get("pid") or 0)
-        except (OSError, ValueError):
-            return None
-        return up if up not in (0, pid) else None
-    up = waited(next_one, 60)
-    it.stop()
+    up = waited(lambda: it.app.after(pid), 60)
+    code = it.end()
     if up:
         os.kill(up, signal.SIGTERM)
     stayed = left(pid, WITHIN + 5)
@@ -240,57 +178,33 @@ def restart_cut(it: Drive) -> list[str]:
     print(f"{how}: cut after {took:.2f} s, and Orden started again", flush=True)
     return []
 def again(it: Drive) -> list[str]:
-    for one in range(AGAIN):
+    for one in range(1, AGAIN + 1):
         try:
-            it.start()
-        except (Stop, SystemExit, ConnectionError, OSError) as error:
-            code = it.process.poll() if it.process else None
-            it.stop()
-            return [f"start {one + 1} of {AGAIN} right after a SIGTERM to the group failed ({error}), exit {code}, names {names()}, processes {subprocess.run(['ps', '-eo', 'pid,ppid,pgid,stat,args'], capture_output=True, text=True, check=False).stdout[-3000:]}"]
-        assert it.process is not None
+            pid = it.start()
+        except (SystemExit, OSError) as error:
+            listed = subprocess.run(["ps", "-eo", "pid,ppid,pgid,stat,args"], capture_output=True, text=True, check=False).stdout
+            mine = [line for line in listed.splitlines() if "orden" in line.lower()]
+            return [f"start {one} of {AGAIN} right after a SIGTERM to the group failed ({error}), exit {it.app.process.poll()}, names {names()}, processes {mine}"]
         held = names()
-        os.killpg(it.process.pid, signal.SIGTERM)
-        code = it.end(WITHIN + 25)
-        it.stop()
-        if code != 0:
-            return [f"start {one + 1} of {AGAIN}: the group's SIGTERM ended the app with {code}"]
-        if one == 0:
+        os.killpg(pid, signal.SIGTERM)
+        if (code := it.end()) != 0:
+            return [f"start {one} of {AGAIN}: the group's SIGTERM ended the app with {code}"]
+        if one == 1:
             print(f"again: while running the app held the bus names {held}; after its end {names()}", flush=True)
     print(f"again: {AGAIN} starts each right after a SIGTERM to the group all came up and ended with 0", flush=True)
     return []
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
-    args = parser.parse_args()
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
-    it = Drive(args.exe, args.identifier)
-    wrong: list[str] = []
-    try:
-        if sys.platform == "win32":
-            wrong += ended_by(it, "a person", None)
-        else:
-            for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-                wrong += ended_by(it, f"the group by {sig.name}", sig)
-            wrong += ended_by(it, "the group by SIGTERM and SIGHUP at once", signal.SIGTERM, signal.SIGHUP)
-            wrong += ended_by(it, "the app alone by SIGTERM", signal.SIGTERM)
-            wrong += ended_by(it, "a person", None)
-            wrong += killed(it)
-            if sys.platform.startswith("linux"):
-                wrong += scoped(it)
-                wrong += hung(it)
-                wrong += opened_late(it)
-                wrong += restart_cut(it)
-                wrong += again(it)
-    except Stop as stop:
-        wrong.append(str(stop))
-    finally:
-        it.stop()
-        shutil.rmtree(it.spaces, ignore_errors=True)
-        emptied(it.reports)
-    for one in wrong:
-        print(f"::error::{one}", flush=True)
-    return 1 if wrong else 0
+def walk(app: Driven, args: argparse.Namespace) -> None:
+    it = Drive(app, args.identifier)
+    app.ends.append(lambda: emptied(it.reports))
+    if sys.platform != "win32":
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            app.wrong += ended_by(it, f"the group by {sig.name}", sig)
+        app.wrong += ended_by(it, "the group by SIGTERM and SIGHUP at once", signal.SIGTERM, signal.SIGHUP)
+        app.wrong += ended_by(it, "the app alone by SIGTERM", signal.SIGTERM)
+    app.wrong += ended_by(it, "a person", None)
+    if sys.platform != "win32":
+        app.wrong += killed(it)
+    if sys.platform.startswith("linux"):
+        app.wrong += scoped(it) + hung(it) + opened_late(it) + restart_cut(it) + again(it)
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk)
