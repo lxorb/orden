@@ -8,10 +8,11 @@ interface Paths {
   notes: readonly NoteRef[]
   files: readonly string[]
 }
-const isNote = (path: string): boolean => isMarkdownPath(path) || isWebTarget(path)
 export const pathsAs = (paths: readonly string[]): Paths => ({
-  notes: paths.filter(isNote).map((path) => ({ path, name: '', headings: [], blocks: [], aliases: [] })),
-  files: paths.filter((path) => !isNote(path)),
+  notes: paths
+    .filter((path) => isMarkdownPath(path) || isWebTarget(path))
+    .map((path) => ({ path, name: '', headings: [], blocks: [], aliases: [] })),
+  files: paths.filter((path) => !isMarkdownPath(path)),
 })
 function reachedIn({ notes, files }: Paths, path: string, link: Pick<FoundLink, 'kind' | 'target'>): string | null {
   const index = { notes, files, path, read: nothing }

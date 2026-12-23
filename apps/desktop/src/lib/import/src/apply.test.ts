@@ -167,6 +167,10 @@ describe('a name that is already taken', () => {
     expect(stamped.map((one) => one.path)).toEqual(['Trip.md', 'Kit 2.md'])
     expect(textAt(stamped, 'Trip.md')).toBe('See [[Kit 2]] and [[Kit 2|the kit]].')
   })
+  test('a link to a web shortcut follows it, written with its ending or without', () => {
+    const plan = planOf([note('Trip.md', 'See [[Docs.url]] and [[Docs]].'), file('Docs.url')])
+    expect(textAt(restamped(plan, new Set(['docs.url']), ''), 'Trip.md')).toBe('See [[Docs 2.url]] and [[Docs 2]].')
+  })
   test('a picture that steps aside is still the picture the note shows', () => {
     const taken = new Set(['assets/shot.png'])
     const stamped = restamped(planOf([note('Trip.md', '![](assets/shot.png)'), file('assets/shot.png')]), taken, '')
