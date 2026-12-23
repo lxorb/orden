@@ -1,5 +1,5 @@
 import { createSubscriber } from 'svelte/reactivity'
-import type { Event, Message, Meta, Notify, Post, Who } from '@orden/chats'
+import type { Event, Message, Notify, Post, Who } from '@orden/chats'
 import { type Seen, seenBy } from '@orden/chats/hidden'
 import { ulid } from '@orden/chats/ids'
 import { MOST_FILES, UNSEND_WITHIN } from '@orden/chats/limits'
@@ -20,6 +20,7 @@ import { chatName } from './pointers'
 import { linksTo, searchCopy } from './search'
 import { type Grounds, onAccount, remoteFor } from './server'
 import {
+  type Act,
   type ChatEntry,
   type ChatMember,
   type Draft,
@@ -28,7 +29,6 @@ import {
   type Hit,
   OtherAccount,
   type Scheduled,
-  unlessOtherAccount,
 } from './shapes'
 import { type Host, View } from './view.svelte'
 
@@ -354,13 +354,26 @@ class Store {
   }
   private async send(chat: string, event: Event, as: string | null, from?: string, holds?: string[]): Promise<void> {
     const engine = this.outboxOf(as)
+    if (event.kind === 'delete') return engine.takeBack(chat, event)
     const queued = () => engine.queue(chat, event, from, holds)
     await (from === undefined ? queued() : this.drafts.hand(from, queued))
   }
-  private postOf(draft: Draft): Post {
-    const { body, message = newId(), parent, quote, poll, preview, via } = draft
+  async write(chat: string, act: Act, as: string | null): Promise<boolean> {
+    const from = act.kind === 'edit' ? editKeyOf(chat, act.target) : undefined
+    try {
+      if (act.kind === 'post') await this.post(chat, { ...act, account: as })
+      else await this.send(chat, { ...act, id: newId() }, as, from)
+      return true
+    } catch (error) {
+      if (error instanceof OtherAccount) return false
+      throw error
+    }
+  }
+  async post(chat: string, draft: Draft): Promise<string> {
+    const { body, message = newId(), parent, quote, poll, preview, via, sendAt } = draft
     const files = draft.files?.map((one) => one.ref) ?? draft.sent
-    return {
+    const holds = draft.files?.slice(0, MOST_FILES).map((one) => one.id)
+    const post: Post = {
       kind: 'post',
       id: message,
       message,
@@ -373,50 +386,22 @@ class Store {
       ...(via ? { via } : {}),
       ...(parent && draft.alsoToChat ? { alsoToChat: true } : {}),
     }
+    const event: Event = sendAt === undefined ? post : { kind: 'schedule', id: newId(), sendAt, post }
+    await this.send(chat, event, draft.account, draft.from, holds)
+    return message
   }
-  private async written(chat: string, draft: Draft, eventOf: (post: Post) => Event): Promise<string> {
-    const post = this.postOf(draft)
-    const holds = draft.files?.slice(0, MOST_FILES).map((one) => one.id)
-    await this.send(chat, eventOf(post), draft.account, draft.from, holds)
-    return post.message
-  }
-  post(chat: string, draft: Draft): Promise<string> {
-    return this.written(chat, draft, (post) => post)
-  }
-  schedule(chat: string, draft: Draft, sendAt: number): Promise<string> {
-    return this.written(chat, draft, (post) => ({ kind: 'schedule', id: newId(), sendAt, post }))
-  }
-  answer(chat: string, draft: Draft): Promise<boolean> {
-    return this.post(chat, draft).then(
-      () => true,
-      (error: unknown) => {
-        const { account: as, body, parent } = draft
-        this.held.get(as ?? '')?.offer(chat, body, parent ? { parent } : {})
-        unlessOtherAccount(error)
-        return false
-      },
-    )
+  async answer(chat: string, draft: Draft): Promise<boolean> {
+    const { account: as, body, parent } = draft
+    let went = false
+    try {
+      went = await this.write(chat, { kind: 'post', ...draft }, as)
+    } finally {
+      if (!went) this.held.get(as ?? '')?.offer(chat, body, parent ? { parent } : {})
+    }
+    return went
   }
   scheduled(chat: string): Promise<Scheduled[] | null> {
     return this.on.server.scheduledOf(chat)
-  }
-  edit(chat: string, message: string, body: string, as: string | null): Promise<void> {
-    return this.send(chat, { kind: 'edit', id: newId(), target: message, body }, as, editKeyOf(chat, message))
-  }
-  async remove(chat: string, message: string, as: string | null, back = false): Promise<void> {
-    await this.outboxOf(as).takeBack(chat, { kind: 'delete', id: newId(), target: message }, back)
-  }
-  react(chat: string, message: string, emoji: string, on: boolean, as: string | null): Promise<void> {
-    return this.send(chat, { kind: 'react', id: newId(), target: message, emoji, on }, as)
-  }
-  pin(chat: string, message: string, on: boolean, as: string | null): Promise<void> {
-    return this.send(chat, { kind: 'pin', id: newId(), target: message, on }, as)
-  }
-  vote(chat: string, message: string, answers: number[], close: boolean, as: string | null): Promise<void> {
-    return this.send(chat, { kind: 'vote', id: newId(), target: message, answers, ...(close ? { close } : {}) }, as)
-  }
-  setMeta(chat: string, meta: Partial<Meta>, as: string | null): Promise<void> {
-    return this.send(chat, { kind: 'meta', id: newId(), ...meta }, as)
   }
   async unsend(chat: string): Promise<string | null> {
     const { me, here, account: as } = this
@@ -428,16 +413,14 @@ class Store {
       .at(-1)
     if (waiting?.event.kind === 'post') {
       const { body, message } = waiting.event
-      await this.remove(chat, message, as, true)
+      await here.engine.takeBack(chat, { kind: 'delete', id: newId(), target: message }, true)
       return body
     }
     const last = (await here.cache.window({ chat, limit: 20 }))
       .map((one) => one.message)
       .filter((one) => one.author === me && !one.deleted && now - one.at <= UNSEND_WITHIN)
       .at(-1)
-    if (!last || as !== this.account) return null
-    await this.remove(chat, last.id, as)
-    return last.body
+    return last && (await this.write(chat, { kind: 'delete', target: last.id }, as)) ? last.body : null
   }
   owes(message: string): boolean {
     this.heardSends()

@@ -27,8 +27,8 @@ export function scheduledRows(page: ChatPage, onedit: () => void): MenuEntry[] {
   }))
 }
 function rowsFor(page: ChatPage, held: Scheduled, onedit: () => void): MenuEntry[] {
-  const move = (sendAt: number | null) => {
-    void page.reschedule(held.post, held.post.body, sendAt)
+  const move = (to: { sendAt?: number }) => {
+    void page.resend(held.post, to)
     page.stopRewriting(held)
   }
   return [
@@ -44,9 +44,9 @@ function rowsFor(page: ChatPage, held: Scheduled, onedit: () => void): MenuEntry
       label: 'Change time',
       icon: Clock,
       run: () => undefined,
-      more: () => Promise.resolve(whenRows(page, move, held.sendAt)),
+      more: () => Promise.resolve(whenRows(page, (sendAt) => move({ sendAt }), held.sendAt)),
     },
-    { label: 'Send now', icon: Send, run: () => move(null) },
+    { label: 'Send now', icon: Send, run: () => move({}) },
     DIVIDER,
     {
       label: 'Delete',

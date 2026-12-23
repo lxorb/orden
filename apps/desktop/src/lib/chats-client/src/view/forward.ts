@@ -25,6 +25,5 @@ export async function forward(page: ChatPage, message: Message): Promise<void> {
   if (!chosen) return
   const space = page.entry?.space ?? null
   const body = forwarded(message, nameOf(message.author, page.members, space), page.entry?.name ?? 'chat')
-  await store().post(chosen, { body, account })
-  said.say('Forwarded')
+  if (await store().write(chosen, { kind: 'post', body }, account)) said.say('Forwarded')
 }

@@ -86,12 +86,12 @@ test('a scheduled message takes the files of its draft, and changing it later le
     return last
   }
   const ref = await photo(other)
-  const at = Date.now() + 3_600_000
-  await page.schedule('At nine', at, { files: held(other).files })
+  const sendAt = Date.now() + 3_600_000
+  await page.post('At nine', { sendAt, files: held(other).files })
   expect(held(other).list).toEqual([])
   const scheduled = await placed(1)
   await photo(other)
-  await page.reschedule(scheduled, 'At ten', at)
+  await page.resend(scheduled, { body: 'At ten', sendAt })
   expect(held(other).list).toHaveLength(1)
   expect(await placed(2)).toMatchObject({ body: 'At ten', files: [ref] })
   expect(held(other).list).toHaveLength(1)
@@ -163,7 +163,8 @@ test('a page that dies once its message was sent finds the message waiting with 
   })
   const died = vi.waitFor(() => expect(dying).toHaveBeenCalledWith(file))
   const sending = (one: Event) => one.kind === 'schedule' && one.post.body === 'Look again'
-  await chats.schedule(other, { body: 'Look again', files: held(other).files, account: 'ana' }, Date.now() + 3_600_000)
+  const sendAt = Date.now() + 3_600_000
+  await chats.post(other, { body: 'Look again', files: held(other).files, account: 'ana', sendAt })
   await died
   dying.mockRestore()
   const next = await begun()
