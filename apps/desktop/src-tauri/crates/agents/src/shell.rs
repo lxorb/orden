@@ -249,7 +249,7 @@ fn news(app: &AppHandle, event: Event) {
     let app = app.clone();
     std::thread::spawn(move || {
         let windows = orden_base::labels::document_windows(&app);
-        let in_front = windows.iter().any(|window| window.is_focused().unwrap_or(false));
+        let in_front = windows.iter().any(orden_base::labels::in_front);
         let answerable = windows
             .iter()
             .any(|window| crate::host().is_some_and(|host| (host.page_up)(&app, window.label())));

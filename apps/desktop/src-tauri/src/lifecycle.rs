@@ -6,7 +6,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, ExitRequestApi, Manager, RunEvent, WindowEvent};
 
 use crate::launch;
-use orden_base::labels::document_windows;
+use orden_base::labels::{document_windows, in_front};
 
 const QUIT: &str = "orden://quit";
 const QUIT_ASK: &str = "orden://quit-ask";
@@ -235,7 +235,7 @@ pub fn quit(app: &AppHandle) {
     let windows = listening_windows(app, None);
     let asker = windows
         .iter()
-        .find(|window| window.is_focused().unwrap_or(false))
+        .find(|window| in_front(window))
         .or_else(|| windows.iter().find(|window| window.is_visible().unwrap_or(false)))
         .or_else(|| windows.first());
     let Some(asker) = asker else {
@@ -400,9 +400,8 @@ mod asked_to_quit {
         false
     }
     fn hold_to_quit(app: &AppHandle) {
-        if let Some(window) = orden_base::labels::document_windows(app)
-            .into_iter()
-            .find(|window| window.is_focused().unwrap_or(false))
+        if let Some(window) =
+            orden_base::labels::document_windows(app).into_iter().find(orden_base::labels::in_front)
         {
             let _ = app.emit_to(window.label(), QUIT_HOLD, ());
         }

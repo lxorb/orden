@@ -1,3 +1,4 @@
+use orden_base::labels::in_front;
 use orden_base::Held as _;
 use std::collections::{HashMap, HashSet};
 use std::sync::{LazyLock, Mutex};
@@ -138,7 +139,7 @@ pub fn placed(app: &AppHandle, view: &Webview, visible: bool) {
     if !visible {
         presses(|all| all.closed(page));
     }
-    if homes(|all| all.placed(page, visible)) && native::in_front(&window) {
+    if homes(|all| all.placed(page, visible)) && in_front(&window) {
         give(app, window.label(), page);
     }
 }
@@ -298,7 +299,7 @@ pub fn keyboard_own(webview: Webview) {
     let window = webview.window();
     if webview.label() != window.label()
         || orden_placement::placement::away().is_some()
-        || !native::in_front(&window)
+        || !in_front(&window)
         || (cfg!(windows) && native::holding(window.label()).is_none())
     {
         return;
@@ -322,7 +323,7 @@ pub fn keyboard_back(webview: Webview, tab: Option<String>) -> bool {
     if let Some(page) = tab.and_then(|tab| crate::web_tabs::label_of(&tab)) {
         homes(|all| all.page_took(window.label(), &page));
     }
-    if orden_placement::placement::away().is_some() || !native::in_front(&window) {
+    if orden_placement::placement::away().is_some() || !in_front(&window) {
         return false;
     }
     match homes(|all| all.back(window.label())) {
@@ -340,7 +341,7 @@ mod native {
     use std::sync::Mutex;
 
     use tauri::webview::PlatformWebview;
-    use tauri::{AppHandle, Manager, Webview, Window};
+    use tauri::{AppHandle, Manager, Webview};
 
     static PAGES: Mutex<Vec<(String, String, u32)>> = Mutex::new(Vec::new());
     #[cfg(windows)]
@@ -435,25 +436,6 @@ mod native {
     }
     pub fn take(app: &AppHandle, label: &str) -> bool {
         app.get_webview(label).is_some_and(|page| page.set_focus().is_ok())
-    }
-    #[cfg(windows)]
-    #[allow(unsafe_code, reason = "the system's foreground window is read through Win32")]
-    pub fn in_front(window: &Window) -> bool {
-        use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GetForegroundWindow, GA_ROOT};
-        let Ok(ours) = window.hwnd() else {
-            return false;
-        };
-        let front = unsafe { GetForegroundWindow() };
-        if front.0.is_null() {
-            return false;
-        }
-        let root = unsafe { GetAncestor(front, GA_ROOT) };
-        std::ptr::eq(front.0.cast_const(), ours.0.cast_const())
-            || std::ptr::eq(root.0.cast_const(), ours.0.cast_const())
-    }
-    #[cfg(not(windows))]
-    pub fn in_front(window: &Window) -> bool {
-        window.is_focused().unwrap_or(false)
     }
     pub fn watch(_webview: &Webview) {}
 }
@@ -595,7 +577,7 @@ mod tests {
         for guard in [
             "webview.label() != window.label()",
             "placement::away().is_some()",
-            "!native::in_front(&window)",
+            "!in_front(&window)",
             "cfg!(windows) && native::holding(window.label()).is_none()",
         ] {
             assert!(own.find(guard).expect(guard) < take, "{guard}");

@@ -54,7 +54,7 @@ fn hand_over(app: &AppHandle, urls: Vec<String>) {
         .iter()
         .map(|one| LinkWindow {
             label: one.label().to_owned(),
-            focused: one.is_focused().unwrap_or(false),
+            focused: orden_base::labels::in_front(one),
             visible: one.is_visible().unwrap_or(false),
         })
         .collect();

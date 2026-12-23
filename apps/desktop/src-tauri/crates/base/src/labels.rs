@@ -8,6 +8,17 @@ pub fn document_windows(app: &AppHandle) -> Vec<tauri::Window> {
 pub fn host(app: &AppHandle) -> Option<tauri::Window> {
     app.get_window(MAIN).or_else(|| document_windows(app).into_iter().next())
 }
+#[cfg(windows)]
+#[allow(unsafe_code, reason = "the window in front is read through Win32")]
+pub fn in_front(window: &tauri::Window) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    window.hwnd().is_ok_and(|ours| unsafe { GetForegroundWindow() }.0 == ours.0)
+}
+#[cfg(not(windows))]
+#[expect(clippy::disallowed_methods, reason = "a page's keyboard is its window's here")]
+pub fn in_front(window: &tauri::Window) -> bool {
+    window.is_focused().unwrap_or(false)
+}
 pub fn is_document_window(label: &str) -> bool {
     label == MAIN
         || label
