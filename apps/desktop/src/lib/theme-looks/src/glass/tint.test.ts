@@ -1,7 +1,7 @@
 import type { Scheme } from '@orden/contracts'
 import { glassCss } from '@orden/themes/glass'
 import { describe, expect, test } from 'vitest'
-import { AA, luminance, type Rgb, over, ratio, rgbOf } from '../../../ui-controls/src/legibility'
+import { AA, luminance, over, ratio, type Rgb, rgbOf } from '../../../theme/src/legibility'
 import { paletteOf } from '../wallpaper/floors'
 import { along, PAIRS, type Stops, stopsOf } from './pairs'
 import { barFor, frameFor, GRAIN, MARK_TONE, PAGE_WASH, pairFor, type Sides } from './tint'

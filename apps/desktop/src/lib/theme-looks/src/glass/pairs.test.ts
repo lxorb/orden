@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { accentColour } from '../../../theme/src/accents'
-import { hexOf, luminance, type Rgb } from '../../../ui-controls/src/legibility'
+import { hexOf, luminance, type Rgb } from '../../../theme/src/legibility'
 import { ACCENT_PAIR, DAWN, isOwn, ownOf, PAIRS, shownOf, stopsOf, swatchOf } from './pairs'
 
 const SCRIM: Rgb = [25, 30, 38]

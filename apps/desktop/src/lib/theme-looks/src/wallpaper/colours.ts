@@ -1,6 +1,5 @@
 import { wallpaperCss } from '@orden/themes/wallpaper'
-import { accentColour } from '../../../theme/src/api'
-import { over, type Rgb, rgbOf, type Span } from '../../../ui-controls/src/api'
+import { accentColour, over, type Rgb, rgbOf, type Span } from '../../../theme/src/api'
 import { PAPER, schemeTokens } from '../scheme-tokens'
 import { paletteOf, sheetColour } from './floors'
 import type { Scheme } from '@orden/contracts'

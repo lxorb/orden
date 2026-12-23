@@ -1,5 +1,6 @@
 import type { ITheme } from '@xterm/xterm'
-import { TERMINAL_CONTRAST, AA, hexOf, over, ratio, type Rgb, rgbOf } from '../../ui-controls/src/api'
+import { AA, hexOf, over, ratio, type Rgb, rgbOf } from '../../theme/src/api'
+import { TERMINAL_CONTRAST } from '../../ui-controls/src/api'
 
 const ANSI = {
   red: '--canvas-1',

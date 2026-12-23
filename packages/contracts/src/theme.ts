@@ -19,7 +19,6 @@ interface ThemeSettingCommon {
   shared?: boolean
   own?: boolean
   when?: () => boolean
-  reapplies?: boolean
   paint(value: ThemeValue, scheme: Scheme): Record<string, string>
 }
 export type ThemeSetting = ThemeSettingCommon &
