@@ -1,19 +1,23 @@
 import type { CanvasEdge, CanvasNode, InkStroke } from '@orden/markdown/canvas'
-import type { Hand } from '@orden/markdown/plane'
 import { CanvasStore } from '../../canvas/src/api'
 import { workspace } from '../../workspace/src/api'
 import { pointsAlong } from './ink'
-import { clamp, phone, scheme, smooth, type LoopScene } from './kit'
-import { keysOf, moveAt, type Move, PAUSE, typedAt } from './motion'
+import { phone, scheme, smooth, type LoopScene } from './kit'
+import { clamp, keysOf, moveAt, type Move, PAUSE, typedAt } from './motion'
 import { onPlane, type Point, type Pointer } from './pointer'
 import type { Stage } from './run'
-import { drifted, frameAt, TEAM } from './scenes'
+import { cardsOf, HOME, LINES, TEAM } from './scenes'
 import { BASE } from './space'
 
 interface View {
   x: number
   y: number
   scale: number
+}
+interface Drawn {
+  nodes: readonly CanvasNode[]
+  edges: readonly CanvasEdge[]
+  ink: readonly InkStroke[]
 }
 const SHOP = '## Shop window\nThree bikes, one per colour'
 const OPENING = '## Opening\nFriday 18:00, music at 19:00'
@@ -44,11 +48,6 @@ const at = {
 const point = (x: number, y: number) => () => ({ x, y })
 const mix = (from: number, to: number, by: number) => from + (to - from) * by
 const span = (ms: number, from: number, to: number) => smooth(clamp((ms - from) / (to - from)))
-const HOME: readonly Point[] = [
-  { x: -250, y: 230 },
-  { x: -150, y: 150 },
-  { x: 60, y: 135 },
-]
 const AWAY: readonly Point[] = [
   { x: 1400, y: 170 },
   { x: 700, y: 210 },
@@ -109,14 +108,55 @@ const tick = (k: number): Point =>
 function strokeOf(id: string, path: (k: number) => Point, until: number, colour: string): InkStroke {
   return { id: `demo-${id}`, tool: 'pen', color: colour, size: 3, points: pointsAlong(path, until, 90, 0.55, 8) }
 }
+export const drifted = (hands: readonly Point[], time: number): Point[] =>
+  hands.map((one, index) => ({
+    x: one.x + 7 * Math.sin(time * 0.8 + index * 2.1),
+    y: one.y + 5 * Math.sin(time * 1.1 + index * 1.3),
+  }))
+export function painter(stage: Stage) {
+  let shownKey = ''
+  let shownIn: CanvasStore | null = null
+  let handsAt = -Infinity
+  return (drawn: Drawn, view: View, hands: () => readonly Point[], now: number) => {
+    const store = CanvasStore.drawing(stage.canvas.note, workspace.tabs)
+    if (!store) return
+    const camera = store.camera
+    if (camera.x !== view.x || camera.y !== view.y || camera.scale !== view.scale) store.camera = view
+    const key = JSON.stringify([
+      drawn.nodes.map((one) => [one.x, one.y, one.width, one.height, 'text' in one ? one.text.length : 0]),
+      drawn.edges.length,
+      drawn.ink.map((one) => one.points.at(-1)),
+    ])
+    if (key !== shownKey || store !== shownIn) {
+      shownKey = key
+      shownIn = store
+      store.arrived({
+        ...store.canvas,
+        nodes: [...drawn.nodes],
+        edges: [...drawn.edges],
+        ink: [...store.canvas.ink.filter((one) => !one.id.startsWith('demo-')), ...drawn.ink],
+      })
+    }
+    if (now - handsAt < 90 && now >= handsAt) return
+    handsAt = now
+    store.handsAre(
+      hands().map((spot, index) => ({
+        id: index + 1,
+        name: TEAM[index]?.name ?? '',
+        colour: TEAM[index]?.[scheme()] ?? '',
+        at: spot,
+        stroke: null,
+      })),
+    )
+  }
+}
 export function boardScene(stage: Stage, you: () => Pointer): LoopScene {
   const origin = location.origin
   const shop = keysOf(SHOP.slice(15), 91, 0.95)
   const opening = keysOf(OPENING.slice(11), 92, 0.95)
   const home = (): View => (phone() ? { x: 40, y: -110, scale: 0.62 } : { x: 10, y: -10, scale: 1 })
   const away = (): View => (phone() ? { x: 1050, y: -40, scale: 0.46 } : { x: 1050, y: -40, scale: 1 })
-  let shownKey = ''
-  let handsAt = -Infinity
+  const paint = painter(stage)
   const viewAt = (ms: number): View => {
     const from = home()
     const to = away()
@@ -127,10 +167,9 @@ export function boardScene(stage: Stage, you: () => Pointer): LoopScene {
       scale: from.scale * Math.pow(to.scale / from.scale, by),
     }
   }
-  const sceneAt = (ms: number) => {
-    const base = frameAt('canvas', 1, origin, phone())
+  const sceneAt = (ms: number): Drawn => {
     const nodes: CanvasNode[] = []
-    const edges: CanvasEdge[] = [...base.edges]
+    const edges: CanvasEdge[] = [...LINES]
     const ink: InkStroke[] = []
     const colour = TEAM[2][scheme()]
     if (ms >= at.groupFrom + PAUSE) {
@@ -147,7 +186,7 @@ export function boardScene(stage: Stage, you: () => Pointer): LoopScene {
         color: '6',
       })
     }
-    nodes.push(...base.nodes)
+    nodes.push(...cardsOf(origin))
     if (ms >= at.click + 300) {
       const grow = span(ms, at.click + 300, at.click + 600)
       nodes.push({
@@ -231,37 +270,8 @@ export function boardScene(stage: Stage, you: () => Pointer): LoopScene {
     tick: (phase, now) => {
       const ms = phase * at.end
       if (workspace.activeTabId !== stage.canvas.id) workspace.activate(stage.canvas.id)
-      const store = CanvasStore.drawing(stage.canvas.note, workspace.tabs)
-      if (!store) return
       const view = viewAt(ms)
-      const camera = store.camera
-      if (camera.x !== view.x || camera.y !== view.y || camera.scale !== view.scale) store.camera = view
-      const drawn = sceneAt(ms)
-      const key = JSON.stringify([
-        drawn.nodes.map((one) => [one.x, one.y, one.width, one.height, 'text' in one ? one.text.length : 0]),
-        drawn.edges.length,
-        drawn.ink.map((one) => one.points.at(-1)),
-      ])
-      if (key !== shownKey) {
-        shownKey = key
-        store.arrived({
-          ...store.canvas,
-          nodes: drawn.nodes,
-          edges: drawn.edges,
-          ink: [...store.canvas.ink.filter((one) => !one.id.startsWith('demo-')), ...drawn.ink],
-        })
-      }
-      if (now - handsAt >= 90 || now < handsAt) {
-        handsAt = now
-        const hands: Hand[] = placed(ms).map((spot, index) => ({
-          id: index + 1,
-          name: TEAM[index]?.name ?? '',
-          colour: TEAM[index]?.[scheme()] ?? '',
-          at: spot,
-          stroke: null,
-        }))
-        store.handsAre(hands)
-      }
+      paint(sceneAt(ms), view, () => placed(ms), now)
       const mine = moveAt(ms, YOU)
       you().show(mine.at ? onPlane('.canvas.orden-host', view, mine.at) : null, mine.press)
     },

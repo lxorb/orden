@@ -95,15 +95,7 @@ export function talkScene(you: () => Pointer): LoopScene {
       if (now.typing && now.typing !== talked.typing) chats.typing(ride.path, now.typing)
       for (let at = talked.said; at < now.said; at++) {
         const line = during[at]
-        if (!line) continue
-        ride.ids[at] = line.picture
-          ? chats.picture(ride.path, line.from, line.picture, {
-              width: 320,
-              height: 200,
-              name: 'boys.svg',
-              caption: line.body,
-            })
-          : chats.say(ride.path, line.from, line.body)
+        if (line) ride.ids[at] = chats.say(ride.path, line.from, line.body)
       }
       for (let at = talked.reacted; at < now.reacted; at++) {
         const one = reactions[at]

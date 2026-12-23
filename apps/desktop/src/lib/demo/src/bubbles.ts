@@ -1,8 +1,8 @@
 import { samePath } from '../../platform/src/api'
 import { spaceMoving, tabOverview, toggleTabOverview, type Tab, workspace } from '../../workspace/src/api'
-import { nudged, rest, shown, stepOf, stepper, type LoopScene } from './kit'
+import { frame, ghostOf, nudged, rest, shown, stepOf, stepper, type LoopScene } from './kit'
 import { moveAt, type Move, PAUSE } from './motion'
-import { boxOf, type Point, type Pointer } from './pointer'
+import { boxOf, type Pointer } from './pointer'
 import type { Stage } from './run'
 import { PAGE_TITLE } from './space'
 
@@ -53,7 +53,7 @@ export function bubblesScene(stage: Stage, you: () => Pointer): LoopScene {
     if (!state.open && tabOverview.open) toggleTabOverview()
     if (tab) await show(tab)
     if (state.open && !tabOverview.open) toggleTabOverview()
-    await new Promise((done) => requestAnimationFrame(done))
+    await frame()
   })
   const harbor = nudged(windowOf('Menu'), -30, 70)
   const kestrel = nudged(windowOf('Board'), 70, -20)
@@ -63,25 +63,13 @@ export function bubblesScene(stage: Stage, you: () => Pointer): LoopScene {
       return
     }
     const source = document.querySelector<HTMLElement>(`button.window[aria-label="${PAGE_TITLE}"]`)
-    if (!ghost && source) {
-      ghost = source.cloneNode(true) as HTMLElement
-      const box = source.getBoundingClientRect()
-      Object.assign(ghost.style, {
-        position: 'fixed',
-        left: '0',
-        top: '0',
-        width: `${box.width}px`,
-        height: `${box.height}px`,
-        margin: '0',
-        zIndex: '2147483646',
-        pointerEvents: 'none',
+    if (!ghost && source)
+      ghost = ghostOf(source, {
+        height: `${source.getBoundingClientRect().height}px`,
         opacity: '0.92',
         boxShadow: '0 14px 34px rgb(0 0 0 / 0.35)',
       })
-      ghost.dataset.covers = ''
-      document.body.append(ghost)
-    }
-    const at: Point | null = moveAt(ms, moves).at
+    const { at } = moveAt(ms, moves)
     if (ghost && at) {
       const box = ghost.getBoundingClientRect()
       ghost.style.transform = `translate(${at.x - box.width / 2}px, ${at.y - box.height / 2}px) scale(0.92) rotate(-2deg)`

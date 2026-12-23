@@ -78,6 +78,19 @@ export function typedAt(keys: Keys, ms: number): string {
   }
   return keys.shown[low] ?? ''
 }
+export function replacement(from: string, to: string): { from: number; to: number; insert: string } | null {
+  if (from === to) return null
+  let head = 0
+  while (head < from.length && head < to.length && from[head] === to[head]) head++
+  let tail = 0
+  while (
+    tail < from.length - head &&
+    tail < to.length - head &&
+    from[from.length - 1 - tail] === to[to.length - 1 - tail]
+  )
+    tail++
+  return { from: head, to: from.length - tail, insert: to.slice(head, to.length - tail) }
+}
 export interface Move {
   at: number
   to: () => Point | null
@@ -87,10 +100,10 @@ export interface Move {
 export const PAUSE = 160
 const PRESSED = 240
 const jerk = (value: number) => value * value * value * (10 + value * (6 * value - 15))
-const clampTo = (value: number) => Math.min(1, Math.max(0, value))
+export const clamp = (value: number) => Math.min(1, Math.max(0, value))
 const tookFor = (from: Point, to: Point) => 320 + 150 * Math.log2(1 + Math.hypot(to.x - from.x, to.y - from.y) / 40)
 function curveAt(from: Point, to: Point, by: number, bend: number): Point {
-  const ease = jerk(clampTo(by))
+  const ease = jerk(clamp(by))
   const dx = to.x - from.x
   const dy = to.y - from.y
   const lift = bend * 0.16 * 4 * ease * (1 - ease)

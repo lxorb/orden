@@ -1,24 +1,14 @@
-import type { DemoCue } from '../../showcase/src/api'
-import { loopScenes, type LoopScene } from './loops'
+import { isDemoPlay } from '../../showcase/src/api'
+import { frame, pause } from './kit'
+import { loopScenes } from './loops'
 import type { Stage } from './run'
 
-type Draw = (cue: Pick<DemoCue, 'scene' | 'at' | 'still'> & { you?: boolean }, now: number) => void
-interface Heard {
-  play?: boolean
-  still?: boolean
-}
-function heard(data: unknown): Heard | null {
-  if (typeof data !== 'object' || data === null || (data as { orden?: unknown }).orden !== 'demo') return null
-  const { play, still } = data as { play?: unknown; still?: unknown }
-  if (typeof play === 'boolean') return { play }
-  if (still === true) return { still }
-  return null
-}
-export async function loop(stage: Stage, draw: Draw, asked: string, site: string): Promise<void> {
-  const scenes = loopScenes(stage, draw)
-  const scene: LoopScene = scenes[asked] ?? scenes.canvas
+export async function loop(stage: Stage, site: string): Promise<void> {
+  const asked = new URLSearchParams(location.search)
+  const hold = asked.has('hold')
+  const scenes = loopScenes(stage)
+  const scene = scenes[asked.get('demo') ?? ''] ?? scenes.canvas
   await scene.ready?.()
-  const hold = new URLSearchParams(location.search).has('hold')
   let playing = !hold
   let still = false
   let spent = 0
@@ -50,21 +40,16 @@ export async function loop(stage: Stage, draw: Draw, asked: string, site: string
     }
   }
   addEventListener('message', (event: MessageEvent<unknown>) => {
-    if (event.origin !== site || event.source !== parent) return
-    const said = heard(event.data)
-    if (!said || hold) return
-    if (said.still) {
-      still = true
-      drawn()
-      return
-    }
-    playing = said.play === true
-    if (playing) wake()
+    if (hold || event.origin !== site || event.source !== parent || !isDemoPlay(event.data)) return
+    still ||= event.data.still === true
+    playing = event.data.play === true
+    if (still) drawn()
+    else if (playing) wake()
   })
   drawn()
-  await new Promise((done) => requestAnimationFrame(done))
-  await new Promise((done) => requestAnimationFrame(done))
+  await frame()
+  await frame()
   wake()
-  if (hold) await new Promise((done) => setTimeout(done, 900))
+  if (hold) await pause(900)
   parent.postMessage({ orden: 'demo', ready: true }, site)
 }

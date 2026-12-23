@@ -3,7 +3,6 @@ export interface Line {
   from: string
   body: string
   typing?: number
-  picture?: string
 }
 export interface Reaction {
   at: number

@@ -5,9 +5,7 @@ import { describe, expect, test } from 'vitest'
 import { builtAt, PARTS, planOf } from '../src/doc'
 import { SHAPES, shapeOf } from '../src/bibata'
 import { holdDatabases } from '../src/held'
-import { keysOf, moveAt, PAUSE, typedAt } from '../src/motion'
-import { drifted, frameAt, replacement, SCENES, writtenAt } from '../src/scenes'
-import { PLAN_TEXT, WRITTEN } from '../src/space'
+import { keysOf, moveAt, PAUSE, replacement, typedAt } from '../src/motion'
 
 const PREFIX = 'orden-demo:'
 const SCRIPT = readFileSync(join(import.meta.dirname, '../../../../public/demo.js'), 'utf8')
@@ -202,66 +200,12 @@ describe('a demo framed in a page', () => {
     expect(visitor('?demo=chat&loop&phone').root.dataset.demo).toBe('phone')
   })
 })
-describe('every scene', () => {
-  const origin = 'https://orden.so'
-  test('is the same frame for the same place, every visit', () => {
-    for (const scene of SCENES) {
-      for (const at of [0, 0.25, 0.5, 0.75, 1]) expect(frameAt(scene, at, origin)).toEqual(frameAt(scene, at, origin))
-    }
-  })
-  test('runs back the way it came, since a frame is only where the scroll is', () => {
-    const there = frameAt('organize', 0.2, origin)
-    frameAt('organize', 0.9, origin)
-    frameAt('overview', 1, origin)
-    expect(frameAt('organize', 0.2, origin)).toEqual(there)
-    expect(frameAt('organize', 0.9, origin).moved).toBe(true)
-    expect(there.moved).toBe(false)
-  })
-  test('ends with every card it began with', () => {
-    for (const scene of SCENES)
-      expect(frameAt(scene, 1, origin).nodes.length).toBeGreaterThanOrEqual(frameAt(scene, 0, origin).nodes.length)
-  })
-  test('opens and closes its views at fixed places in the scroll', () => {
-    expect(frameAt('write', 0.29, origin).shown).toBe('canvas')
-    expect(frameAt('write', 0.3, origin).shown).toBe('note')
-    expect(frameAt('browse', 0.3, origin).shown).toBe('page')
-    expect(frameAt('browse', 0.7, origin).shown).toBe('canvas')
-    expect(frameAt('organize', 0.05, origin).tree).toBe(false)
-    expect(frameAt('organize', 0.2, origin).tree).toBe(true)
-    expect(frameAt('overview', 0.1, origin).overview).toBe(false)
-    expect(frameAt('overview', 0.3, origin).overview).toBe(true)
-  })
-  test('builds the canvas up as the team works on it', () => {
-    const ids = (scene: (typeof SCENES)[number], at: number) => frameAt(scene, at, origin).nodes.map((one) => one.id)
-    expect(ids('canvas', 0)).not.toContain('bike')
-    expect(ids('canvas', 0.8)).toContain('bike')
-    expect(frameAt('canvas', 0.5, origin).edges.map((one) => one.id)).not.toContain('plan-ride')
-    expect(frameAt('canvas', 0.6, origin).edges.map((one) => one.id)).toContain('plan-ride')
-    expect(ids('browse', 0.5)).not.toContain('routes')
-    expect(ids('browse', 0.7)).toContain('routes')
-    expect(ids('overview', 0)).toEqual(expect.arrayContaining(['bike', 'routes']))
-  })
-  test('moves the teammates only while time passes', () => {
-    const resting = frameAt('overview', 1, origin).hands
-    expect(drifted(resting, 0)).not.toEqual(drifted(resting, 2))
-    expect(drifted(resting, 3)).toEqual(drifted(resting, 3))
-  })
-})
 describe('two teammates writing', () => {
-  test('type their words in, a letter at a time, each with a caret after the last one', () => {
-    const half = writtenAt(PLAN_TEXT, [5, 3])
-    expect(half.text).toContain(`${WRITTEN[0].after}\n- ${WRITTEN[0].words.slice(0, 5)}\n`)
-    const second = half.carets[1] ?? 0
-    expect(half.text.slice(second - 3, second)).toBe(WRITTEN[1].words.slice(0, 3))
-    const done = writtenAt(PLAN_TEXT, [WRITTEN[0].words.length, WRITTEN[1].words.length]).text
-    for (const one of WRITTEN) expect(done).toContain(one.words)
-  })
-  test('and change only what changed', () => {
-    const from = writtenAt(PLAN_TEXT, [4, 9]).text
-    const to = writtenAt(PLAN_TEXT, [6, 2]).text
+  test('change only what changed', () => {
+    const from = 'one\n- [ ] Ride\ntwo\n- [ ] Lights and '
+    const to = 'one\n- [ ] Ride test\ntwo\n- [ ] Lig'
     const change = replacement(from, to)
-    expect(change).not.toBe(null)
-    if (change) expect(from.slice(0, change.from) + change.insert + from.slice(change.to)).toBe(to)
+    expect(change && from.slice(0, change.from) + change.insert + from.slice(change.to)).toBe(to)
     expect(replacement(to, to)).toBe(null)
   })
 })

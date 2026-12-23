@@ -1,19 +1,20 @@
-import type { DemoCue } from '../../showcase/src/api'
-import { chatStore } from '../../ai-chat/src/api'
-import { ai, type Turn } from '../../ai-providers/src/api'
+import type { Turn } from '../../ai-providers/src/api'
 import { overlays } from '../../ui-kit/src/api'
 import { paletteWords, tabOverview, toggleTabOverview, type Tab, workspace } from '../../workspace/src/api'
+import { streamed, type Talk, talkOf } from './ai'
+import { drifted, painter } from './board'
 import { opened, phone, rest, shown, stepOf, stepper, type LoopScene } from './kit'
 import { keysOf, type Move, PAUSE, typedAt } from './motion'
 import { boxOf, type Pointer, searchButton } from './pointer'
 import type { Stage } from './run'
+import { cardsOf, HOME, LINES } from './scenes'
 import { CHECKLIST, NOTES, RIDE_DATA, ROOT } from './space'
-import { writer } from './writer'
+import { writer, type Written } from './writer'
 
-type Draw = (cue: Pick<DemoCue, 'scene' | 'at' | 'still'>, now: number) => void
+const RIDE = '- [ ] Ride test'
 const ADDED = [
-  { after: '- [ ] Ride test', words: 'Book the river loop for Saturday', lead: '\n- [ ] ' },
-  { after: '- [ ] Shop window', words: 'Lights for the window display', lead: '\n- [ ] ' },
+  { after: RIDE, from: 4000, keys: keysOf('Book the river loop for Saturday', 80, 0.85) },
+  { after: '- [ ] Shop window', from: 4700, keys: keysOf('Lights for the window display', 81, 0.85) },
 ]
 const ASKED = 'What is left before the launch?'
 const ANSWER =
@@ -21,7 +22,6 @@ const ANSWER =
 const T = {
   tree: 1600,
   note: 3200,
-  typing: [4000, 4700],
   tick: 10500,
   search: 12200,
   query: 12800,
@@ -37,24 +37,30 @@ const T = {
   end: 34000,
 }
 const EDGES = [T.tree, T.note, T.search, T.picked, T.overview, T.board, T.ask, T.shut, T.home]
-export function flowScene(stage: Stage, you: () => Pointer, draw: Draw): LoopScene {
-  const keys = ADDED.map((one, index) => keysOf(one.words, 80 + index, 0.85))
+const HANDS = [{ x: 130, y: -155 }, HOME[1], HOME[2]]
+const BEFORE = NOTES[CHECKLIST] ?? ''
+function checklistAt(ms: number): Written {
+  let text = BEFORE
+  const carets: Written['carets'] = []
+  ADDED.forEach(({ after, from, keys }, who) => {
+    const typed = typedAt(keys, ms - from)
+    const at = text.indexOf(after) + after.length
+    const line = typed && `\n- [ ] ${typed}`
+    text = text.slice(0, at) + line + text.slice(at)
+    if (ms < from + keys.took + 600) carets.push({ who, head: at + line.length })
+  })
+  return { text: ms >= T.tick + PAUSE ? text.replace(RIDE, RIDE.replace('[ ]', '[x]')) : text, carets }
+}
+export function flowScene(stage: Stage, you: () => Pointer): LoopScene {
   const query = keysOf('ride', 82, 1.2, false)
+  const board = { nodes: cardsOf(location.origin), edges: LINES, ink: [] }
+  const paint = painter(stage)
   let checklist: Tab | null = null
   let ride: Tab | null = null
-  type Chat = Awaited<ReturnType<typeof chatStore>>['chat']
-  let asking: Chat | null = null
-  let told = ''
+  let talk: Talk | null = null
   let shownQuery: string | null = null
   const path = `${ROOT}/${CHECKLIST}`
-  const write = writer(
-    () => checklist,
-    NOTES[CHECKLIST] ?? '',
-    ADDED,
-    [0, 1],
-    (text) => (ticked ? text.replace('- [ ] Ride test', '- [x] Ride test') : text),
-  )
-  let ticked = false
+  const write = writer(() => checklist)
   let tree = false
   let palette = false
   let right = false
@@ -94,9 +100,8 @@ export function flowScene(stage: Stage, you: () => Pointer, draw: Draw): LoopSce
       },
     ]
     if (ms < T.answer) return turns
-    const words = ANSWER.split(' ')
-    const count = Math.max(1, Math.ceil((words.length * (ms - T.answer)) / (T.answered - T.answer)))
-    turns.push({ id: 'flow-1', role: 'model', at: 0, parts: [{ kind: 'text', text: words.slice(0, count).join(' ') }] })
+    const text = streamed(ANSWER, (ms - T.answer) / (T.answered - T.answer))
+    turns.push({ id: 'flow-1', role: 'model', at: 0, parts: [{ kind: 'text', text }] })
     return turns
   }
   const tickBox = () => {
@@ -114,26 +119,20 @@ export function flowScene(stage: Stage, you: () => Pointer, draw: Draw): LoopSce
       checklist = await opened(path)
       ride = await opened(`${ROOT}/${RIDE_DATA}`)
       workspace.activate(stage.canvas.id)
-      if (!__AI__) return
-      const { chat } = await chatStore()
-      if (!ai.providers.length) {
-        const added = ai.add('compatible')
-        ai.update(added.id, { baseUrl: 'https://ai.orden.so', model: 'assistant' })
-      }
-      chat.newThread()
-      asking = chat
-      if (chat.thread) chat.thread.title = 'Launch'
+      if (__AI__) talk = await talkOf('Launch')
     },
     tick: (phase, now) => {
       const ms = phase * T.end
       const step = stepOf(ms, EDGES) % EDGES.length
       go(step)
-      if ((step <= 1 || step >= 6) && !tabOverview.open) draw({ scene: 'canvas', at: 1, still: false }, now)
-      const typing = step === 2 || step === 3
-      const typed = keys.map((one, index) => (typing ? typedAt(one, ms - (T.typing[index] ?? 0)) : ''))
-      const live = keys.map((one, index) => typing && ms < (T.typing[index] ?? 0) + one.took + 600)
-      ticked = typing && ms >= T.tick + PAUSE
-      write(typed, live)
+      if ((step <= 1 || step >= 6) && !tabOverview.open)
+        paint(
+          board,
+          phone() ? { x: 40, y: -115, scale: 0.62 } : { x: 10, y: -10, scale: 1 },
+          () => drifted(HANDS, now / 1000),
+          now,
+        )
+      write(step === 2 || step === 3 ? checklistAt(ms) : { text: BEFORE, carets: [] })
       if (step === 3) {
         const words = typedAt(query, ms - T.query)
         if (words !== shownQuery) {
@@ -141,20 +140,7 @@ export function flowScene(stage: Stage, you: () => Pointer, draw: Draw): LoopSce
           paletteWords.words = words
         }
       }
-      const thread = asking?.thread
-      if (asking && thread) {
-        const turns = step === 7 ? turnsAt(ms) : []
-        const key = JSON.stringify(
-          turns.map((one) => one.parts.map((part) => (part.kind === 'text' ? part.text.length : 0))),
-        )
-        if (key !== told) {
-          told = key
-          thread.turns = turns
-          asking.touched(thread)
-        }
-        const busy = step === 7 && ms >= T.asked && ms < T.answered
-        if (asking.running.length > 0 !== busy) asking.running = busy ? [thread.id] : []
-      }
+      talk?.tell(step === 7 ? turnsAt(ms) : [], step === 7 && ms >= T.asked && ms < T.answered)
       const tabs = () => boxOf('button.overview[aria-label="Tabs"]')
       const left = () => boxOf('[data-side-toggle="left"]')
       const right = () => boxOf('[data-side-toggle="right"]')

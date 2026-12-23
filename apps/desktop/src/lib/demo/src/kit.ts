@@ -9,7 +9,6 @@ export interface LoopScene {
   ready?: () => Promise<void>
   tick: (phase: number, now: number) => void
 }
-export const clamp = (value: number) => Math.min(1, Math.max(0, value))
 export const smooth = (value: number) => value * value * (3 - 2 * value)
 export const scheme = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark')
 export const phone = () => document.documentElement.dataset.demo === 'phone'
@@ -69,6 +68,23 @@ export const stepOf = (at: number, edges: readonly number[]) => {
 export const shown = (who: Pointer, ms: number, moves: readonly Move[]) => {
   const { at, press } = moveAt(ms, moves)
   who.show(at, press)
+}
+export function ghostOf(source: HTMLElement, style: Record<string, string>): HTMLElement {
+  const ghost = source.cloneNode(true) as HTMLElement
+  const width = `${source.getBoundingClientRect().width}px`
+  const laid = {
+    position: 'fixed',
+    left: '0',
+    top: '0',
+    width,
+    margin: '0',
+    zIndex: '2147483646',
+    pointerEvents: 'none',
+  }
+  Object.assign(ghost.style, laid, style)
+  ghost.dataset.covers = ''
+  document.body.append(ghost)
+  return ghost
 }
 export function fill(field: HTMLInputElement | HTMLTextAreaElement | null | undefined, value: string): void {
   if (!field || field.value === value) return

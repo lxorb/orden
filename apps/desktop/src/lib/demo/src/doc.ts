@@ -1,10 +1,9 @@
-import { setPeers } from '@orden/editor'
 import { type Tab, workspace } from '../../workspace/src/api'
-import { opened, phone, rest, scheme, shown, tabButton, type LoopScene } from './kit'
+import { opened, phone, rest, shown, tabButton, type LoopScene } from './kit'
 import { keysOf, type Keys, type Move, PAUSE, typedAt } from './motion'
 import type { Pointer } from './pointer'
-import { replacement, TEAM } from './scenes'
 import { REPORT, RIDE_DATA, ROOT, ROUTES } from './space'
+import { writer, type Written } from './writer'
 
 interface Part {
   who: number
@@ -37,10 +36,6 @@ export const PARTS: readonly Part[] = [
 ]
 const STARTS = [1800, 3600, 6400]
 const PACE = 0.78
-export interface Built {
-  text: string
-  carets: { who: number; head: number }[]
-}
 export function planOf(origin: string): { keys: Keys[]; starts: number[]; done: number } {
   const free = [...STARTS]
   const keys: Keys[] = []
@@ -54,9 +49,9 @@ export function planOf(origin: string): { keys: Keys[]; starts: number[]; done: 
   })
   return { keys, starts, done: free.reduce((most, one) => Math.max(most, one), 0) }
 }
-export function builtAt(plan: ReturnType<typeof planOf>, ms: number, ticked: boolean): Built {
+export function builtAt(plan: ReturnType<typeof planOf>, ms: number, ticked: boolean): Written {
   let text = ''
-  const carets: Built['carets'] = []
+  const carets: Written['carets'] = []
   plan.keys.forEach((keys, index) => {
     const start = plan.starts[index] ?? 0
     const part = PARTS[index]
@@ -75,27 +70,7 @@ export function docScene(you: () => Pointer): LoopScene {
   let report: Tab | null = null
   let data: Tab | null = null
   const ride = () => data
-  let said = ''
-  const write = (built: Built) => {
-    const note = report?.note
-    if (!note) return
-    const key = `${built.text.length}:${built.text.slice(-24)}:${built.carets.map((one) => one.head).join()}`
-    if (key === said) return
-    said = key
-    const change = replacement(note.live.text.toString(), built.text)
-    if (change) note.live.arrived([change])
-    note.live.announce([
-      setPeers.of(
-        built.carets.map(({ who, head }) => ({
-          id: who + 1,
-          name: TEAM[who]?.name ?? '',
-          colour: TEAM[who]?.[scheme()] ?? '',
-          head,
-          anchor: head,
-        })),
-      ),
-    ])
-  }
+  const write = writer(() => report)
   const box = () => {
     for (const line of document.querySelectorAll('.cm-line')) {
       if (!line.textContent.includes('Book the café')) continue

@@ -9,7 +9,7 @@ export const PAGE = `${BASE}demo/web/kestrel.html`
 export const PAGE_TITLE = 'Kestrel One'
 export const ROUTES = `${BASE}demo/web/routes.html`
 export const PICTURES = ['Design/bike.svg', 'Design/route.svg'] as const
-export const PLAN_TEXT = `# Launch plan
+const PLAN_TEXT = `# Launch plan
 
 ## This week
 - Final photos of the Kestrel One
@@ -17,10 +17,6 @@ export const PLAN_TEXT = `# Launch plan
 ## Press
 - Embargo lifts Thursday 08:00
 `
-export const WRITTEN = [
-  { after: '- Final photos of the Kestrel One', words: 'Book the river loop for the ride test' },
-  { after: '- Embargo lifts Thursday 08:00', words: 'Send the kit to three city blogs' },
-] as const
 export const SPEC = 'Spec sheet.pdf'
 export const RIDE_DATA = 'Ride data.md'
 export const REPORT = 'Ride report.md'

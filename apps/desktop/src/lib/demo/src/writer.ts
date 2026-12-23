@@ -1,37 +1,31 @@
 import { setPeers } from '@orden/editor'
 import type { Tab } from '../../workspace/src/api'
 import { scheme } from './kit'
-import { replacement, TEAM, type Written, writtenAt } from './scenes'
+import { replacement } from './motion'
+import { TEAM } from './scenes'
 
-export function writer(
-  tab: () => Tab | null,
-  text: string,
-  written: readonly Written[],
-  people: readonly (number | null)[] = [0, 1],
-  after: (text: string) => string = (same) => same,
-) {
+export interface Written {
+  text: string
+  carets: { who: number; head: number }[]
+}
+export function writer(tab: () => Tab | null): (written: Written) => void {
   let said = ''
-  return (typed: readonly string[], shown: readonly boolean[] = typed.map(() => true)) => {
+  return ({ text, carets }) => {
     const note = tab()?.note
-    if (!note) return
-    const { text: made, carets } = writtenAt(
-      text,
-      typed.map((one) => one.length),
-      written.map((one, index) => ({ ...one, words: typed[index] ?? '' })),
-    )
-    const wanted = after(made)
-    const key = `${wanted}\u0000${shown.join()}`
-    if (key === said) return
+    const key = JSON.stringify([text, carets])
+    if (!note || key === said) return
     said = key
-    const change = replacement(note.live.text.toString(), wanted)
+    const change = replacement(note.live.text.toString(), text)
     if (change) note.live.arrived([change])
     note.live.announce([
       setPeers.of(
-        carets.flatMap((head, index) => {
-          const who = people[index]
-          if (who === null || who === undefined || !shown[index]) return []
-          return [{ id: who + 1, name: TEAM[who]?.name ?? '', colour: TEAM[who]?.[scheme()] ?? '', head, anchor: head }]
-        }),
+        carets.map(({ who, head }) => ({
+          id: who + 1,
+          name: TEAM[who]?.name ?? '',
+          colour: TEAM[who]?.[scheme()] ?? '',
+          head,
+          anchor: head,
+        })),
       ),
     ])
   }

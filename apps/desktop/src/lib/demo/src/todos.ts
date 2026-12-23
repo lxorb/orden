@@ -1,6 +1,6 @@
 import { addTask, tickTask, todos } from '../../tasks-model/src/api'
 import { baseOpening } from '../../views/src/api'
-import { endOf, fill, frame, nudged, phone, rest, shown, stepper, until, type LoopScene } from './kit'
+import { endOf, fill, frame, ghostOf, nudged, phone, rest, shown, stepper, until, type LoopScene } from './kit'
 import { keysOf, type Move, PAUSE, typedAt } from './motion'
 import { boxOf, type Pointer } from './pointer'
 
@@ -105,23 +105,13 @@ export function todosScene(you: () => Pointer): LoopScene {
       else if (done === 6) {
         const row = lifted()
         if (row && !phone()) {
-          ghost = row.cloneNode(true) as HTMLElement
           const box = row.getBoundingClientRect()
-          Object.assign(ghost.style, {
-            position: 'fixed',
-            left: '0',
-            top: '0',
-            width: `${box.width}px`,
-            margin: '0',
-            zIndex: '2147483646',
-            pointerEvents: 'none',
+          ghost = ghostOf(row, {
             background: 'var(--orden-surface, Canvas)',
             borderRadius: '10px',
             boxShadow: '0 14px 34px rgb(0 0 0 / 0.3)',
             transform: `translate(${box.left}px, ${box.top}px) rotate(-1.5deg)`,
           })
-          ghost.dataset.covers = ''
-          document.body.append(ghost)
           row.style.opacity = '0.25'
         }
       } else if (done === 7) {
@@ -134,7 +124,6 @@ export function todosScene(you: () => Pointer): LoopScene {
       }
     }
   })
-  const grip = () => (ghost ? ghost.getBoundingClientRect() : null)
   return {
     period: at.end,
     still: 0,
@@ -166,12 +155,9 @@ export function todosScene(you: () => Pointer): LoopScene {
         { at: at.ticked + 1500, to: rest },
       ]
       shown(you(), ms, moves)
-      if (ghost) {
-        const point = you().where()
-        const box = grip()
-        if (point && box)
-          ghost.style.transform = `translate(${point.x - 40}px, ${point.y - box.height / 2}px) rotate(-1.5deg)`
-      }
+      const point = you().where()
+      if (ghost && point)
+        ghost.style.transform = `translate(${point.x - 40}px, ${point.y - ghost.getBoundingClientRect().height / 2}px) rotate(-1.5deg)`
     },
   }
 }

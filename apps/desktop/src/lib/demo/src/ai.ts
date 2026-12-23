@@ -1,4 +1,38 @@
-import type { Part, Turn } from '../../ai-providers/src/api'
+import { chatStore } from '../../ai-chat/src/api'
+import { ai, type Part, type Turn } from '../../ai-providers/src/api'
+
+export async function talkOf(title: string) {
+  const { chat } = await chatStore()
+  if (!ai.providers.length) {
+    const added = ai.add('compatible')
+    ai.update(added.id, { baseUrl: 'https://ai.orden.so', model: 'assistant' })
+  }
+  chat.newThread()
+  const { thread } = chat
+  if (thread) thread.title = title
+  let told = ''
+  return {
+    id: thread?.id,
+    tell(turns: Turn[], busy: boolean) {
+      const { thread } = chat
+      if (!thread) return
+      const key = JSON.stringify(
+        turns.map((one) =>
+          one.parts.map((part) =>
+            part.kind === 'tool' ? part.state : part.kind === 'text' ? part.text.length : part.kind,
+          ),
+        ),
+      )
+      if (key !== told) {
+        told = key
+        thread.turns = turns
+        chat.touched(thread)
+      }
+      if (chat.running.length > 0 !== busy) chat.running = busy ? [thread.id] : []
+    },
+  }
+}
+export type Talk = Awaited<ReturnType<typeof talkOf>>
 
 interface Said {
   at: number
@@ -11,7 +45,7 @@ const tool = (id: string, verb: string, args: unknown, from: number, to: number)
   part: (phase) => ({ kind: 'tool', id, verb, args, state: phase < to ? 'running' : 'ok' }),
 })
 const DONE = 'Done: River loop, Old town and Harbour are on your todos for Saturday.'
-const streamed = (text: string, by: number) => {
+export const streamed = (text: string, by: number) => {
   const words = text.split(' ')
   return words.slice(0, Math.max(1, Math.ceil(words.length * Math.min(1, by)))).join(' ')
 }

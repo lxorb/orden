@@ -1,11 +1,7 @@
-import type { DemoCue } from '../../showcase/src/api'
 import { CanvasStore } from '../../canvas/src/api'
 import { overlays } from '../../ui-kit/src/api'
 import { agentMarks, paletteWords, type Tab, workspace } from '../../workspace/src/api'
-import { chatStore } from '../../ai-chat/src/api'
-import { ai } from '../../ai-providers/src/api'
 import {
-  clamp,
   type LoopScene,
   shown,
   nudged,
@@ -27,18 +23,16 @@ import { TEAM } from './scenes'
 import { talkScene } from './talk'
 import { flowScene } from './flow'
 import { bubblesScene } from './bubbles'
-import { browsing, scriptOf, turnsAt, working } from './ai'
+import { browsing, scriptOf, type Talk, talkOf, turnsAt, working } from './ai'
 import { inkAt } from './ink'
 import { boxOf, onPlane, Pointer, searchButton, type Stop } from './pointer'
-import { keysOf, typedAt } from './motion'
+import { clamp, keysOf, typedAt } from './motion'
 import type { Stage } from './run'
 import { PAGE, RIDE_DATA, ROOT, ROUTES, INTERVIEWS, SPEC } from './space'
 
-export type { LoopScene }
-type Draw = (cue: Pick<DemoCue, 'scene' | 'at' | 'still'> & { you?: boolean }, now: number) => void
 const ASK = 30000
 const SEARCH = 23000
-export function loopScenes(stage: Stage, draw: Draw): Record<string, LoopScene | undefined> & { canvas: LoopScene } {
+export function loopScenes(stage: Stage): Record<string, LoopScene | undefined> & { canvas: LoopScene } {
   let mine: Pointer | null = null
   const you = () => (mine ??= new Pointer(phone() ? 'touch' : 'user'))
   let theirs: Pointer | null = null
@@ -67,9 +61,7 @@ export function loopScenes(stage: Stage, draw: Draw): Record<string, LoopScene |
   let shownQuery: string | null = null
   let spec: Tab | null = null
   let inked = ''
-  type Chat = Awaited<ReturnType<typeof chatStore>>['chat']
-  let asking: Chat | null = null
-  let told = ''
+  let talk: Talk | null = null
   let browsed = ''
   const script = scriptOf(location.origin + PAGE, location.origin + ROUTES)
   return {
@@ -79,11 +71,6 @@ export function loopScenes(stage: Stage, draw: Draw): Record<string, LoopScene |
           period: ASK,
           still: 0.8,
           ready: async () => {
-            const { chat } = await chatStore()
-            if (!ai.providers.length) {
-              const added = ai.add('compatible')
-              ai.update(added.id, { baseUrl: 'https://ai.orden.so', model: 'assistant' })
-            }
             if (stage.page) {
               workspace.activate(stage.page.id)
               await pause(200)
@@ -91,33 +78,14 @@ export function loopScenes(stage: Stage, draw: Draw): Record<string, LoopScene |
             }
             workspace.showPanel('ask')
             await pause(300)
-            chat.newThread()
-            asking = chat
-            const thread = chat.thread
-            if (thread) thread.title = 'Weekend routes'
-            if (!phone() || !thread) return
-            thread.turns = turnsAt(0.05, script)
-            chat.touched(thread)
-            workspace.openChat(thread.id, 'Weekend routes')
+            talk = await talkOf('Weekend routes')
+            if (!phone() || !talk.id) return
+            talk.tell(turnsAt(0.05, script), false)
+            workspace.openChat(talk.id, 'Weekend routes')
           },
           tick: (phase) => {
-            const thread = asking?.thread
-            if (!asking || !thread) return
-            const turns = turnsAt(phase, script)
-            const key = JSON.stringify(
-              turns.map((one) =>
-                one.parts.map((part) =>
-                  part.kind === 'tool' ? part.state : part.kind === 'text' ? part.text.length : part.kind,
-                ),
-              ),
-            )
-            if (key !== told) {
-              told = key
-              thread.turns = turns
-              asking.touched(thread)
-            }
             const busy = working(phase)
-            if (asking.running.length > 0 !== busy) asking.running = busy ? [thread.id] : []
+            talk?.tell(turnsAt(phase, script), busy)
             follow(phase, ASK, [
               { at: 0, to: rest },
               { at: 0.02, to: () => boxOf('.chat [contenteditable="true"], [contenteditable="true"]'), press: true },
@@ -209,7 +177,7 @@ export function loopScenes(stage: Stage, draw: Draw): Record<string, LoopScene |
     },
     canvas: boardScene(stage, you),
     chat: talkScene(you),
-    flow: flowScene(stage, you, draw),
+    flow: flowScene(stage, you),
     bubbles: bubblesScene(stage, you),
     markdown: docScene(you),
     search: {
