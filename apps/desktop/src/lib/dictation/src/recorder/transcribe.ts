@@ -1,5 +1,5 @@
 import { api, account } from '../../../accounts/src/api'
-import { roomDelay, waited } from '../../../platform/src/api'
+import { asRecord, parsed, roomDelay, waited } from '../../../platform/src/api'
 import {
   headersWithoutType,
   heardUrl,
@@ -12,7 +12,7 @@ import {
   transcriberNow,
   troubleIn,
 } from '../../../ai-providers/src/api'
-import { mono, pieces, RATE, resampled, wavOf } from './wav'
+import { mono, pieces, RATE, wavOf } from './wav'
 
 const FILE_SECONDS = 60
 const MOST_DECODED = 12 * 1024 * 1024
@@ -22,7 +22,6 @@ export interface Words {
   text: string
   language: string
 }
-export const WHISPER = 'whisper'
 const MODELS: Record<'openai' | 'compatible', readonly string[]> = {
   openai: ['gpt-transcribe', 'gpt-4o-mini-transcribe', 'whisper-1'],
   compatible: ['whisper-1'],
@@ -37,8 +36,7 @@ function modelsFor(provider: Provider): string[] {
 }
 export function transcribedBy(): string {
   const provider = __AI__ ? transcriberNow() : null
-  if (!provider) return WHISPER
-  return modelsFor(provider)[0] ?? WHISPER
+  return (provider && modelsFor(provider)[0]) ?? 'whisper'
 }
 async function heardByProvider(
   provider: Provider,
@@ -77,24 +75,14 @@ async function heardByProvider(
 function wordsIn(body: string): Words {
   const held = parsed(body)
   if (typeof held !== 'object' || held === null) return { text: body.trim(), language: '' }
-  const said = held as { text?: unknown; language?: unknown }
-  return {
-    text: typeof said.text === 'string' ? said.text : '',
-    language: typeof said.language === 'string' ? said.language : '',
-  }
+  const { text, language } = asRecord(held)
+  return { text: typeof text === 'string' ? text : '', language: typeof language === 'string' ? language : '' }
 }
 function refusal(status: number, body: string): string {
   const said = troubleIn(parsed(body))
   if (said) return said
   if (status === 401 || status === 403) return 'That key was refused.'
   return `The provider answered ${status}.`
-}
-function parsed(body: string): unknown {
-  try {
-    return JSON.parse(body) as unknown
-  } catch {
-    return null
-  }
 }
 export interface Hearing {
   prompt?: string
@@ -128,11 +116,10 @@ export async function wordsInFile(bytes: ArrayBuffer): Promise<Words> {
     throw new Error('That recording is too long to turn into words in one go.')
   }
   const samples = await decoded(bytes)
-  const parts = pieces(samples, RATE, FILE_SECONDS)
   const said: string[] = []
   let language = ''
-  for (const part of parts) {
-    const heard = await heardPiece(wavOf(part, RATE))
+  for (const part of pieces(samples, FILE_SECONDS * RATE)) {
+    const heard = await heardPiece(wavOf(part))
     if (heard.text) said.push(heard.text)
     if (!language) language = heard.language
   }
@@ -141,7 +128,5 @@ export async function wordsInFile(bytes: ArrayBuffer): Promise<Words> {
 async function decoded(bytes: ArrayBuffer): Promise<Float32Array> {
   const context = new OfflineAudioContext({ numberOfChannels: 1, length: 1, sampleRate: RATE })
   const buffer = await context.decodeAudioData(bytes.slice(0))
-  const channels: Float32Array[] = []
-  for (let one = 0; one < buffer.numberOfChannels; one++) channels.push(buffer.getChannelData(one))
-  return resampled(mono(channels), buffer.sampleRate, RATE)
+  return mono(Array.from({ length: buffer.numberOfChannels }, (_, one) => buffer.getChannelData(one)))
 }

@@ -85,17 +85,18 @@ export class Spot {
       this.mark.hide()
       this.broken()
     }
-    if (this.mark.shown) this.mark.show(now, this.from, this.to)
+    this.mark.moved(now, this.from, this.to)
   }
 }
 class Mark {
   private layer: HTMLDivElement | null = null
-  shown = false
   constructor(private readonly field: Field) {}
+  moved(value: string, from: number, to: number): void {
+    if (this.layer) this.show(value, from, to)
+  }
   show(value: string, from: number, to: number): void {
     const layer = this.layer ?? this.made()
     if (!layer) return
-    this.shown = true
     this.place(layer)
     const words = document.createElement('mark')
     words.textContent = value.slice(from, to)
@@ -103,11 +104,9 @@ class Mark {
       'color:transparent;background:var(--accent-soft);border-radius:2px;' +
       'text-decoration:underline dotted var(--accent);text-underline-offset:3px'
     layer.replaceChildren(value.slice(0, from), words, value.slice(to) || '​')
-    layer.scrollTop = this.field.scrollTop
-    layer.scrollLeft = this.field.scrollLeft
+    this.scrolled()
   }
   hide(): void {
-    this.shown = false
     this.layer?.remove()
     this.layer = null
     this.field.removeEventListener('scroll', this.scrolled)

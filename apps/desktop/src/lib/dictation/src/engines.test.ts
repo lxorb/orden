@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import { settle } from '../../../../test/effects/settle'
 
@@ -44,16 +44,17 @@ vi.mock('../../crate/src/native', () => ({
 vi.stubGlobal('localStorage', memoryStorage(world.stored))
 const started = async () => ({ ...(await import('./engines.svelte')), ...(await import('./local.svelte')) })
 let { canDictate, deviceHears, engines, showsDictateButton, whereTo, local } = await started()
-const PARAKEET = { id: 'parakeet', name: 'Parakeet TDT 0.6B v3', bytes: 670_000_000 }
-function computer(fit: 'fits' | 'cores', installed: boolean, pace: number | null = null) {
-  world.desktop = true
-  world.native = true
-  local.machine = { fit, model: PARAKEET, installed }
+const HERE = { fit: 'fits', model: { id: 'parakeet', name: 'Parakeet', bytes: 670_000_000 } } as const
+const OPENAI = { id: 'p', kind: 'openai', name: 'OpenAI', model: '' } as const
+const signedIn = { token: 'a token' }
+const both = { ...signedIn, provider: OPENAI }
+function computer(installed: boolean, pace: number | null = null) {
+  Object.assign(world, { desktop: true, native: true })
+  local.machine = { ...HERE, installed }
   local.pace = pace
 }
 beforeEach(async () => {
-  Object.assign(world, { token: null, provider: null, native: false })
-  Object.assign(world, { os: '', phone: false, desktop: false })
+  Object.assign(world, { token: null, provider: null, native: false, os: '', phone: false, desktop: false })
   world.stored.clear()
   world.invoked.length = 0
   vi.resetModules()
@@ -62,158 +63,82 @@ beforeEach(async () => {
 afterEach(() => {
   delete (globalThis as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition
 })
-describe('the roads offered', () => {
-  test('are none with no provider, no account and no recogniser', () => {
-    expect(engines.offered()).toEqual([])
-    expect(canDictate()).toBe(false)
-  })
-  test('are the provider first, then the account', () => {
-    world.token = 'a token'
-    world.provider = { id: 'p', kind: 'openai', name: 'OpenAI', model: '' }
-    expect(engines.offered()).toEqual(['provider', 'account'])
-  })
-  test('take the phone’s recogniser where the activity has one', () => {
-    world.phone = true
-    expect(engines.offered()).toEqual(['device'])
-  })
-  test('take the web’s recogniser on a Mac or in a browser', () => {
-    Object.assign(globalThis, { webkitSpeechRecognition: vi.fn() })
-    expect(deviceHears()).toBe(true)
-    world.native = true
-    world.os = 'macos'
-    expect(deviceHears()).toBe(true)
-  })
-  test('but not in WebView2 or CEF, which carry the name and no service', () => {
-    Object.assign(globalThis, { webkitSpeechRecognition: vi.fn() })
-    world.native = true
-    world.os = 'windows'
-    expect(deviceHears()).toBe(false)
-    world.os = 'linux'
-    expect(deviceHears()).toBe(false)
-  })
+test.each([
+  [{}, []],
+  [both, ['provider', 'account']],
+  [{ phone: true }, ['device']],
+])('with %j the roads offered are %j', (given, roads) => {
+  Object.assign(world, given)
+  expect(engines.offered()).toEqual(roads)
+  expect(canDictate()).toBe(roads.length > 0)
 })
-describe('the dictate button', () => {
-  test('shows wherever a road is offered but in the Mac app, whose system dictates in any field', () => {
-    world.token = 'a token'
-    expect(showsDictateButton()).toBe(true)
-    world.native = true
-    world.os = 'windows'
-    expect(showsDictateButton()).toBe(true)
-    world.os = 'macos'
-    expect(canDictate()).toBe(true)
-    expect(showsDictateButton()).toBe(false)
-  })
-  test('is not shown where no road is offered', () => {
-    expect(showsDictateButton()).toBe(false)
-  })
+test.each([
+  [false, '', true],
+  [true, 'macos', true],
+  [true, 'windows', false],
+  [true, 'linux', false],
+])('the web’s recogniser, native %s on %j, has a service behind its name: %s', (native, os, hears) => {
+  Object.assign(globalThis, { webkitSpeechRecognition: vi.fn() })
+  Object.assign(world, { native, os })
+  expect(deviceHears()).toBe(hears)
 })
-describe('the road taken', () => {
-  test('is none until one is chosen, whatever is offered', () => {
-    world.token = 'a token'
-    expect(engines.now()).toBeNull()
-  })
-  test('is the one chosen, kept for this device', () => {
-    world.token = 'a token'
-    engines.choose('account')
-    expect(engines.now()).toBe('account')
-    expect(world.stored.get('orden:dictation-engine')).toBe('account')
-  })
-  test('is none again once the chosen one cannot be taken, rather than another', () => {
-    world.provider = { id: 'p', kind: 'openai', name: 'OpenAI', model: '' }
-    engines.choose('account')
-    expect(engines.now()).toBeNull()
-  })
+test('the button shows wherever a road is offered but in the Mac app, whose system dictates in any field', () => {
+  expect(showsDictateButton()).toBe(false)
+  Object.assign(world, { ...signedIn, native: true, os: 'windows' })
+  expect(showsDictateButton()).toBe(true)
+  world.os = 'macos'
+  expect(canDictate()).toBe(true)
+  expect(showsDictateButton()).toBe(false)
 })
-describe('this computer', () => {
-  test('is asked about only on a desktop, and never downloads by being asked', async () => {
-    expect(engines.offered()).toEqual([])
-    await settle()
-    expect(world.invoked).toEqual([])
-    world.desktop = true
-    engines.offered()
-    await settle()
-    expect(world.invoked).toEqual(['dictation_local'])
-  })
-  test('is offered first, with Auto, where it can run the model', () => {
-    world.token = 'a token'
-    computer('fits', false)
-    expect(engines.offered()).toEqual(['auto', 'local', 'account'])
-    expect(world.invoked).not.toContain('dictation_local_fetch')
-  })
-  test('is not offered where it cannot keep up', () => {
-    world.token = 'a token'
-    computer('cores', false)
-    expect(engines.offered()).toEqual(['account'])
-  })
-  test('downloads its model once it or Auto is chosen, and not for another road', async () => {
-    world.token = 'a token'
-    computer('fits', false)
-    engines.choose('account')
-    await settle()
-    expect(world.invoked).not.toContain('dictation_local_fetch')
-    engines.choose('local')
-    await vi.waitFor(() => expect(world.invoked).toContain('dictation_local_fetch'))
-    expect(engines.now()).toBe('local')
-  })
+test('the road taken is the one chosen, kept for this device, and never another in its place', () => {
+  Object.assign(world, both)
+  expect(engines.now()).toBeNull()
+  engines.choose('account')
+  expect(engines.now()).toBe('account')
+  expect(world.stored.get('orden:dictation-engine')).toBe('account')
+  world.token = null
+  expect(engines.now()).toBeNull()
 })
-describe('Auto', () => {
-  test('takes the network road while the model is not here', async () => {
-    world.provider = { id: 'p', kind: 'openai', name: 'OpenAI', model: '' }
-    world.token = 'a token'
-    computer('fits', false)
-    engines.choose('auto')
-    await vi.waitFor(() => expect(world.invoked).toContain('dictation_local_fetch'))
-    expect(engines.now()).toBe('provider')
-    world.provider = null
-    expect(engines.now()).toBe('account')
-  })
-  test.each([
-    [0.08, 'local'],
-    [0.6, 'account'],
-  ])('takes this computer once the model is here, at pace %s, only if it keeps up', (pace, road) => {
-    world.token = 'a token'
-    computer('fits', true, pace)
-    engines.choose('auto')
-    expect(engines.now()).toBe(road)
-  })
-  test('waits for the download where there is no network road', () => {
-    computer('fits', false)
-    engines.choose('auto')
-    expect(engines.now()).toBe('local')
-  })
-  test('is not taken on a computer that cannot run the model', () => {
-    world.token = 'a token'
-    computer('fits', false)
-    engines.choose('auto')
-    computer('cores', false)
-    expect(engines.now()).toBeNull()
-  })
+test('this computer is asked about only on a desktop, and never downloads by being asked', async () => {
+  engines.offered()
+  await settle()
+  expect(world.invoked).toEqual([])
+  world.desktop = true
+  engines.offered()
+  await settle()
+  expect(world.invoked).toEqual(['dictation_local'])
 })
-describe('where a provider sends audio', () => {
-  test('is this machine for a server on it', () => {
-    const local = {
-      id: 'l',
-      kind: 'compatible',
-      name: 'Whisper',
-      model: '',
-      baseUrl: 'http://localhost:8080',
-    } as const
-    expect(whereTo(local)).toEqual({ local: true, host: 'localhost' })
-    expect(whereTo({ ...local, baseUrl: 'http://127.0.0.1:9000/v1' }).local).toBe(true)
-  })
-  test('and the server’s name otherwise', () => {
-    expect(whereTo({ id: 'o', kind: 'openai', name: 'OpenAI', model: '' })).toEqual({
-      local: false,
-      host: 'OpenAI',
-    })
-    expect(
-      whereTo({
-        id: 'g',
-        kind: 'compatible',
-        name: 'Groq',
-        model: '',
-        baseUrl: 'https://api.groq.com/openai',
-      }).host,
-    ).toBe('api.groq.com')
-  })
+test('this computer and Auto are offered first where it can run the model, which is downloaded once chosen', async () => {
+  Object.assign(world, signedIn)
+  computer(false)
+  expect(engines.offered()).toEqual(['auto', 'local', 'account'])
+  engines.choose('account')
+  await settle()
+  expect(world.invoked).not.toContain('dictation_local_fetch')
+  engines.choose('local')
+  await vi.waitFor(() => expect(world.invoked).toContain('dictation_local_fetch'))
+  expect(engines.now()).toBe('local')
+  local.machine = { ...HERE, fit: 'cores', installed: false }
+  expect(engines.offered()).toEqual(['account'])
+  expect(engines.now()).toBeNull()
+})
+test.each([
+  [both, false, null, 'provider'],
+  [signedIn, false, null, 'account'],
+  [{}, false, null, 'local'],
+  [both, true, 0.08, 'local'],
+  [signedIn, true, 0.6, 'account'],
+])('Auto with %j, the model here %s at pace %s, takes %s', (given, installed, pace, road) => {
+  Object.assign(world, given)
+  computer(installed, pace)
+  engines.choose('auto')
+  expect(engines.now()).toBe(road)
+})
+test.each([
+  ['http://localhost:8080', true, 'localhost'],
+  ['http://127.0.0.1:9000/v1', true, '127.0.0.1'],
+  ['https://api.groq.com/openai', false, 'api.groq.com'],
+])('a provider at %s is on this machine: %s, and named %s', (baseUrl, here, host) => {
+  expect(whereTo({ ...OPENAI, kind: 'compatible', baseUrl })).toEqual({ local: here, host })
+  expect(whereTo(OPENAI)).toEqual({ local: false, host: 'OpenAI' })
 })

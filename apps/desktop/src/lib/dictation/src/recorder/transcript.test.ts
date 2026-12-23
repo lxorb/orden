@@ -1,32 +1,17 @@
-import { describe, expect, test } from 'vitest'
-import { languageName, transcriptCallout, writtenBy } from './transcript'
+import { expect, test } from 'vitest'
+import { languageName, transcriptCallout } from './transcript'
 
-describe('the line that says a machine wrote something', () => {
-  test('names the model', () => {
-    expect(writtenBy('whisper')).toBe('*Written by whisper*')
-  })
+test('a transcript is one callout that says its language and what wrote it, with the quote mark down every line', () => {
+  expect(transcriptCallout('Guten Morgen.\n\nWir fangen an.', 'German', 'whisper')).toBe(
+    '> [!quote] Transcript (German)\n> *Written by whisper*\n>\n> Guten Morgen.\n>\n> Wir fangen an.',
+  )
+  expect(transcriptCallout('Morning.', '', 'whisper')).toContain('> [!quote] Transcript\n')
 })
-describe('a transcript under an embed', () => {
-  const said = transcriptCallout('Guten Morgen.\n\nWir fangen an.', 'German', 'whisper')
-  test('is one callout, headed with the language', () => {
-    expect(said.split('\n')[0]).toBe('> [!quote] Transcript (German)')
-    expect(said.split('\n')[1]).toBe('> *Written by whisper*')
-  })
-  test('and carries the quote mark down every line', () => {
-    for (const line of said.split('\n')) expect(line.startsWith('>')).toBe(true)
-    expect(said).toContain('>\n> Wir fangen an.')
-  })
-  test('with no language named where the model did not say', () => {
-    expect(transcriptCallout('Morning.', '', 'whisper')).toContain('> [!quote] Transcript\n')
-  })
-})
-describe('a language', () => {
-  test('is named rather than left as a tag', () => {
-    expect(languageName('de', 'en')).toBe('German')
-    expect(languageName('de', 'de')).toBe('Deutsch')
-  })
-  test('and is its own word where it is not a tag at all', () => {
-    expect(languageName('', 'en')).toBe('')
-    expect(languageName('klingon', 'en')).toBe('klingon')
-  })
+test.each([
+  ['de', 'en', 'German'],
+  ['de', 'de', 'Deutsch'],
+  ['', 'en', ''],
+  ['klingon', 'en', 'klingon'],
+])('the language %j is named in %j: %j', (code, locale, name) => {
+  expect(languageName(code, locale)).toBe(name)
 })
