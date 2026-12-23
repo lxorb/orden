@@ -3,15 +3,15 @@ import Globe from 'lucide/dist/esm/icons/globe.mjs'
 import type { IconNode } from 'lucide'
 import type { Read } from '@orden/contracts'
 import { menu, prompt } from '../../ui-kit/src/api'
-import { asked, samePath, invoke, look } from '../../platform/src/api'
+import { asked, samePath, look } from '../../platform/src/api'
 import { notices, workspace } from '../../workspace/src/api'
 import { changeText } from '../../file-writes/src/api'
-import { sitesSince } from './clearing'
+import { drop, sweep } from './dropped'
 import { keepNow } from './keep'
 import { pages } from './pages.svelte'
 import { withOwn } from './own-file'
 import { readWebFile } from '@orden/scan/shortcut'
-import { freshOwn, isCopying, ownStore, webData } from './web-data.svelte'
+import { freshOwn, isCopying } from './web-data.svelte'
 
 type Where = 'global' | 'separate'
 const WHERE: readonly Where[] = ['global', 'separate']
@@ -72,17 +72,15 @@ async function choose(path: string, where: Where): Promise<void> {
   const make = (now: string) => ((readWebFile(path, now)?.own ?? null) === was ? withOwn(path, now, own) : null)
   const wrote = await asked(() => changeText(workspace, path, make))
   if (!wrote || wrote.kind === 'left') return
+  const given = was !== null && own === null && !shared
+  if (given) drop(was)
+  const moves: Promise<void>[] = []
   for (const tab of workspace.tabs) {
     if (tab.kind !== 'web') continue
     const copy = !shared && tab.path === null && was !== null && tab.apart === was
     if (copy) tab.apart = own
-    if (copy || tab.path === path) await pages.rehouse(tab.id, own)
+    if (copy || tab.path === path) moves.push(pages.rehouse(tab.id, own))
   }
-  if (was !== null && own === null && !shared) {
-    await invoke('web_clear', {
-      stores: [ownStore(was)],
-      clearing: { since: 0, site: true, cache: true },
-      sites: sitesSince([webData.history()], 0),
-    }).catch(() => undefined)
-  }
+  await Promise.all(moves)
+  if (given) await sweep()
 }

@@ -2,7 +2,17 @@ import { providePort, unawaited } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { landed } from '../../theme/src/api'
 import { replay } from '../../ui-kit/src/api'
-import { isNumber, isRecord, isString, Kept, recordOf, storedText, invoke, isDesktop } from '../../platform/src/api'
+import {
+  isNumber,
+  isRecord,
+  isString,
+  Kept,
+  recordOf,
+  storedText,
+  invoke,
+  isDesktop,
+  without,
+} from '../../platform/src/api'
 import { isExtensionPage, isWebAddress, keysOf } from '@orden/scan/web-address'
 import type { NotArrived } from './heard'
 import { Latest } from './latest'
@@ -26,9 +36,13 @@ import type { HalfTyped } from '@orden/scan/typed'
 function history(): Promise<typeof import('./visited').visited> {
   return import('./visited').then((module) => module.visited)
 }
-function stores(): Promise<typeof import('./web-data.svelte').webData> {
-  return import('./web-data.svelte').then((module) => module.webData)
+function stores(): Promise<typeof import('./web-data.svelte')> {
+  return import('./web-data.svelte')
 }
+function dropped(): Promise<typeof import('./dropped')> {
+  return import('./dropped')
+}
+export const given = new Kept('orden:web-data-dropped', (said) => recordOf(said, isString))
 function pagePermissions(): Promise<typeof import('./permissions.svelte')> {
   return import('./permissions.svelte')
 }
@@ -181,7 +195,17 @@ export class Page {
   landed: string | null = null
   titled = false
   space: string | null = null
-  own: string | null = null
+  private belongs: string | null = null
+  get own(): string | null {
+    return this.belongs
+  }
+  set own(own: string | null) {
+    this.belongs = own
+    if (own !== null && own in given.now) given.change((held) => without(held, own))
+  }
+  get home(): string | null {
+    return this.inPrivate ? null : this.own
+  }
   pane: Rect | null = null
   notice = $state<string | null>(null)
   unplayable = $state(false)
@@ -193,7 +217,7 @@ export class Page {
   edited: boolean | null = null
   heard = 0
   inPrivate = false
-  store: string | null | undefined
+  livesIn: string | null = null
   rehousing = Promise.resolve()
   marked(icon: string) {
     this.icon = icon || null
@@ -293,9 +317,8 @@ class Pages {
   async build(tabId: string, page: Page): Promise<void> {
     if (!page.room) return
     const tried = page.url
-    const forOwn = page.own
     this.goingTo.delete(page)
-    await this.opens(page, this.open(tabId, page, page.room.pane, tried, forOwn))
+    await this.opens(page, this.open(tabId, page, page.room.pane, tried))
     const goingTo = this.goingTo.get(page)
     this.goingTo.delete(page)
     if (goingTo) page.url = goingTo
@@ -307,7 +330,7 @@ class Pages {
       await this.shut(tabId, false)
       return
     }
-    if (page.own !== forOwn && !page.inPrivate) {
+    if (page.home !== page.livesIn) {
       await this.reopen(tabId, page, () => true)
       return
     }
@@ -321,12 +344,14 @@ class Pages {
     this.closing.set(tab, going)
     await going
     if (this.closing.get(tab) === going) this.closing.delete(tab)
+    void dropped().then((one) => one.sweep())
   }
-  private async open(tabId: string, page: Page, pane: Rect, tried: string | null, forOwn: string | null) {
+  private async open(tabId: string, page: Page, pane: Rect, tried: string | null) {
     page.pane = pane
     try {
       await this.closing.get(tabId)
-      const store = page.inPrivate ? null : await (await stores()).store(forOwn)
+      const { ownStore, webData } = await stores()
+      await webData.merged()
       const pass = (await import('../../gates/src/api')).passOn()
       const ground = (await still()).groundNow()
       const kept = placeOf(page.path)
@@ -337,20 +362,20 @@ class Pages {
       page.shown = false
       page.sent = null
       page.watched = 'none'
+      page.livesIn = page.home
       const said = await invoke<boolean | 'hollows' | undefined>('web_open', {
         tab: tabId,
         url: page.url,
         pane: awayFrom(pane).pane,
         ground,
         revived: { place: here && { x: here.x, y: here.y }, trail, at: here?.at ?? Math.max(0, trail.length - 1) },
-        profile: { store, private: page.inPrivate, pass },
+        profile: { store: ownStore(page.livesIn), private: page.inPrivate, pass },
       })
       layered(said)
       page.live = true
       page.openable = true
       page.frozen = false
       page.rebuilding = false
-      page.store = store
       page.blanking = setTimeout(() => this.painted(tabId, page), BLANK_WAITS)
       void this.bound()
     } catch {
@@ -637,7 +662,7 @@ class Pages {
   }
   private async saw(tabId: string, url: string, title: string): Promise<void> {
     if (this.held.get(tabId)?.inPrivate) return
-    const [visited, webData] = await Promise.all([history(), stores()])
+    const [visited, { webData }] = await Promise.all([history(), stores()])
     visited.saw(webData.history(), tabId, url, title)
   }
   apart(): string[] {
@@ -658,9 +683,7 @@ class Pages {
     return moving
   }
   private async moved(tabId: string, page: Page): Promise<void> {
-    if (this.held.get(tabId) !== page || page.inPrivate) return
-    const store = await (await stores()).store(page.own)
-    if (!page.live || page.opening || store === page.store) return
+    if (this.held.get(tabId) !== page || !page.live || page.opening || page.home === page.livesIn) return
     if (!(await this.reopen(tabId, page, (one) => !mayLose(one)))) return
     page.notice = page.own ? 'This note keeps its own web data now' : 'Back on the shared web data'
   }
@@ -720,6 +743,7 @@ class Pages {
     if (!isDesktop || typeof window === 'undefined') return
     const [windows, stills, asks, pointed, keys, loads, news] = await listeners()
     this.listening ??= (async () => {
+      void dropped().then((one) => one.sweep())
       const { hearHere: listen } = windows
       await listen('orden://web-open', (event) => {
         const said = readOpening(event.payload)

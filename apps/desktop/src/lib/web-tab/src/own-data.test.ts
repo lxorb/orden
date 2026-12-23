@@ -1,6 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
 
+vi.stubGlobal('localStorage', memoryStorage())
 const files = new Map<string, string>()
 const cleared: unknown[] = []
 const asked: string[] = []
@@ -17,7 +19,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     }
     if (command === 'file_there') return Promise.resolve(String(args.path) === '/s/Locked.url')
     if (command === 'write_note') files.set(String(args.path), String(args.content))
-    if (command === 'web_clear') cleared.push(args.stores)
+    if (command === 'web_drop') cleared.push(args.store)
     return Promise.resolve(undefined)
   }),
 }))
@@ -35,7 +37,12 @@ vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
 vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
 vi.mock('./keep', () => ({ keepNow: () => undefined }))
 vi.mock('./clearing', () => ({ sitesSince: () => [] }))
-vi.mock('./pages.svelte', () => ({ pages: { rehouse: () => Promise.resolve() } }))
+let moving = Promise.resolve()
+vi.mock('./pages.svelte', async () => {
+  const { isString, Kept, recordOf } = await import('../../platform/src/api')
+  const given = new Kept('orden:web-data-dropped', (said) => recordOf(said, isString))
+  return { given, pages: { rehouse: () => moving } }
+})
 const copying = new Set<string>()
 vi.mock('./web-data.svelte', () => ({
   isCopying: (own: string) => copying.has(own),
@@ -74,6 +81,8 @@ beforeEach(() => {
   listed.length = 0
   copying.clear()
   meanwhile = () => undefined
+  moving = Promise.resolve()
+  localStorage.clear()
 })
 test('a note set back to Global keeps what was written in it while the question was open', async () => {
   files.set('/s/A.url', SEPARATE)
@@ -94,7 +103,15 @@ test('a note set back to Global clears the store only it named', async () => {
   listed.push({ path: '/s/A.url', name: 'A.url' })
   await setGlobal('/s/A.url')
   expect(asked).toHaveLength(1)
-  expect(cleared).toEqual([['note_0123456789abcdef']])
+  expect(cleared).toEqual(['note_0123456789abcdef'])
+})
+test('the store a note gave up is written down before its pages move, so an app ended meanwhile still clears it', async () => {
+  files.set('/s/A.url', SEPARATE)
+  tabs.push({ kind: 'web', path: '/s/A.url', apart: null, id: 't' })
+  moving = new Promise(() => undefined)
+  await setGlobal('/s/A.url')
+  expect(cleared).toEqual([])
+  expect(localStorage.getItem('orden:web-data-dropped')).toContain('0123456789abcdef')
 })
 test('a note set back to Global leaves a store another listed note still names', async () => {
   files.set('/s/A.url', SEPARATE)

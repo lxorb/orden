@@ -42,6 +42,24 @@ pub async fn web_clear(
     }
     Ok(())
 }
+#[tauri::command]
+pub async fn web_drop(
+    webview: Webview,
+    store: String,
+    sites: Option<Vec<String>>,
+) -> Result<bool, String> {
+    let data = crate::engine::WebData::named(Some(&store))?;
+    if data == crate::engine::WebData::GLOBAL {
+        return Err("the shared data is never dropped".to_string());
+    }
+    let _alone = crate::web_tabs::way_into(&data).lock_owned().await;
+    if crate::web_tabs::any_in(webview.app_handle().webviews().keys(), &data) {
+        return Ok(false);
+    }
+    let whole = Clearing { since: 0.0, site: true, cache: true };
+    web_clear(webview, vec![Some(store)], whole, sites).await?;
+    Ok(true)
+}
 async fn page_in_store(
     app: &AppHandle,
     window: &tauri::Window,

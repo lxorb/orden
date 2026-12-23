@@ -1,7 +1,7 @@
 use orden_base::Held as _;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
@@ -27,6 +27,14 @@ pub fn data_of(label: &str) -> Result<WebData, String> {
         Some((_, store)) => WebData::named(Some(&store.replace(':', "."))),
         None => Err("that is not a tab's page".to_string()),
     }
+}
+pub fn way_into(data: &WebData) -> Arc<tokio::sync::Mutex<()>> {
+    static WAYS: Mutex<BTreeMap<WebData, Arc<tokio::sync::Mutex<()>>>> =
+        Mutex::new(BTreeMap::new());
+    WAYS.held().entry(data.clone()).or_default().clone()
+}
+pub fn any_in<'a>(mut labels: impl Iterator<Item = &'a String>, data: &WebData) -> bool {
+    labels.any(|label| is_page(label) && data_of(label).is_ok_and(|one| one == *data))
 }
 fn stand(tab: &str, label: &str) {
     let before = STANDING.held().insert(tab.to_string(), label.to_string());
@@ -486,6 +494,10 @@ pub async fn web_open(
     let Some(claim) = tabs.claimed(&tab) else {
         return Err("that tab is already opening a page".into());
     };
+    let entering = match data.store() {
+        Some(_) => Some(way_into(&data).lock_owned().await),
+        None => None,
+    };
     stand(&tab, &label);
     tabs.restore(&tab, revived.trail, revived.at);
     let scripts = crate::page_style::with(opening(revived.place, &url, profile.pass));
@@ -528,7 +540,7 @@ pub async fn web_open(
             waiting.recv().await.unwrap_or_else(|| Err("that page was never built".to_string()))
         }
     };
-    drop(claim);
+    drop((claim, entering));
     made?;
     listening(&app, &label, address, scripts);
     Ok(crate::web_cut::LAYERING)
@@ -945,9 +957,9 @@ pub fn on_the_page(
 #[cfg(test)]
 mod tests {
     use super::{
-        address, becomes, handed_over, is_page, label_of, on_screen, opened_for, opening, own_page,
-        page_label_of, reader, steps_of, tab_of, Becomes, Looked, Onward, Place, Profile, Steps,
-        WebData, WebTabs, BLANK, LOOKED,
+        address, any_in, becomes, handed_over, is_page, label_of, on_screen, opened_for, opening,
+        own_page, page_label_of, reader, steps_of, tab_of, way_into, Becomes, Looked, Onward,
+        Place, Profile, Steps, WebData, WebTabs, BLANK, LOOKED,
     };
     use orden_base::Held as _;
     use tauri::Url;
@@ -1034,6 +1046,30 @@ mod tests {
             assert_eq!(tab_of(stands).as_deref(), Some("stood"));
             assert_eq!(tab_of(silent), None);
         }
+    }
+    #[test]
+    fn a_store_is_lived_in_by_the_pages_built_in_it_and_no_other() {
+        let data = WebData::named(Some("note_1")).expect("a name");
+        let own = page_label_of("t", &data, false);
+        let others = [
+            page_label_of("t", &WebData::GLOBAL, false),
+            page_label_of("t", &data, true),
+            page_label_of("t", &WebData::named(Some("note_12")).expect("a name"), false),
+            own_page("clearing"),
+            "main".to_string(),
+        ];
+        assert!(!any_in(others.iter(), &data));
+        assert!(any_in(others.iter().chain([&own]), &data));
+    }
+    #[test]
+    fn a_store_is_entered_or_dropped_by_one_at_a_time_and_others_stay_open() {
+        let [one, other] =
+            ["note_1", "note_2"].map(|name| WebData::named(Some(name)).expect("a name"));
+        let entering = way_into(&one).try_lock_owned().expect("nobody is there");
+        assert!(way_into(&one).try_lock_owned().is_err());
+        assert!(way_into(&other).try_lock_owned().is_ok());
+        drop(entering);
+        assert!(way_into(&one).try_lock_owned().is_ok());
     }
     #[test]
     fn a_private_page_is_in_no_space_s_store() {

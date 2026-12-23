@@ -34,6 +34,7 @@ let paints = true
 const lateBy = new Map<string, number>()
 const onSent = new Map<string, () => void>()
 let opensAtOnce = false
+let emptied = false
 const closing = new Set<string>()
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
@@ -57,6 +58,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       return looked
     }
     if (command === 'web_place') return cuts
+    if (command === 'web_drop') return emptied
     if (command !== 'web_open') return undefined
     if (!opensAtOnce) await new Promise<void>((go) => (building = go))
     if (refuse) throw new Error('no webview to be had here')
@@ -596,6 +598,33 @@ describe('where a page keeps what the site stores', () => {
     await vi.waitFor(() => expect(last('web_open')).toMatchObject({ profile: { store: 'note_3f9a0c17e2b4d685' } }))
     await vi.waitFor(() => expect(pages.of('a').notice).toBe(APART_NOW))
     expect(commands().filter((one) => one === 'web_open' || one === 'web_close')).toEqual(['web_close', 'web_open'])
+  })
+  test('data a note gave up is cleared as its last page closes, and not once a page belongs to it again', async () => {
+    const KEY = 'orden:web-data-dropped'
+    const given = () => JSON.parse(localStorage.getItem(KEY) ?? '{}') as unknown
+    const asks = () => calls.filter((one) => one.command === 'web_drop').map((one) => one.args.store)
+    for (const tab of ['a', 'second', 'third']) await built(tab)
+    localStorage.setItem(KEY, '{"x":"1"}')
+    pages.forget('a')
+    await vi.waitFor(() => expect(asks()).toEqual(['note_x']))
+    await settle()
+    expect(given()).toEqual({ x: '1' })
+    emptied = true
+    onSent.set('web_drop', () => localStorage.setItem(KEY, '{"x":"given up again meanwhile"}'))
+    pages.forget('second')
+    await vi.waitFor(() => expect(asks()).toEqual(['note_x', 'note_x']))
+    await settle()
+    expect(given()).toEqual({ x: 'given up again meanwhile' })
+    pages.forget('third')
+    await vi.waitFor(() => expect(given()).toEqual({}))
+    emptied = false
+    pages.of('back').own = 'x'
+    await built('back')
+    looked = { ...UNTOUCHED, edited: true }
+    await pages.rehouse('back', null)
+    localStorage.setItem(KEY, '{"x":"1","y":"2"}')
+    await pages.rehouse('back', 'x')
+    expect(given()).toEqual({ y: '2' })
   })
   test('a rehouse that leaves a page in the store it was built in loads nothing again', async () => {
     await built()
@@ -1547,7 +1576,6 @@ describe('each command answering late', () => {
           return
         }
         expect(pages.of('a').live).toBe(true)
-        expect(pages.of('a').store).toBe(ends.store)
         expect(last('web_open')).toMatchObject({ profile: { store: ends.store, private: false } })
         if (flow.startsWith('turned apart twice')) expect(views).toHaveLength(3)
         const said = mine.map((one) => one.command)
