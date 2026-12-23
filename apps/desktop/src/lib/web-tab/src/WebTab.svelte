@@ -162,7 +162,7 @@
   function left() {
     const held = pages.peek(tab.id)
     pages.typing(tab.id, false)
-    if (extensions.popped?.tab === tab.id) extensions.close()
+    closePopup()
     if (held?.filling) {
       held.filling = false
       void invoke('web_unfill', { tab: tab.id }).catch(() => undefined)
@@ -245,6 +245,7 @@
     let unheard: (() => void) | null = null
     let gone = false
     if (isDesktop) {
+      void extensions.start()
       void import('../../windows/src/api')
         .then(({ hearHere }) =>
           hearHere('orden://keyboard-left-page', (event) => {
@@ -310,10 +311,7 @@
     }, 4000)
     return () => clearTimeout(gone)
   })
-  $effect(() => follow(worn !== null))
-  $effect(() => follow(page.live))
-  $effect(() => follow(workspace.panes.dragging))
-  $effect(() => follow(swiping.turn))
+  $effect(() => follow([worn !== null, page.live, workspace.panes.dragging, swiping.turn, page.filling, filling.by]))
   $effect(() => {
     if (swiping.tab === tab.id && swiping.stage === 'tracking') untrack(() => pages.freshen(tab.id))
   })
@@ -321,7 +319,6 @@
     const on = page.filling
     untrack(() => void (on ? filling.take(tab.id) : filling.give(tab.id)))
   })
-  $effect(() => follow([page.filling, filling.by]))
   $effect(() => {
     const here = site
     if (!page.live || page.loading || !here) return
@@ -362,19 +359,23 @@
   $effect(() => {
     if (address) marked = true
   })
-  let showingSite = $state(false)
-  let showingDownloads = $state(false)
-  const extending = isDesktop
-  let showingExtensions = $state(false)
+  type Sheet = 'site' | 'downloads' | 'extensions'
+  let sheet = $state<Sheet | null>(null)
+  function closePopup() {
+    if (extensions.popped?.tab === tab.id) extensions.close()
+  }
+  function show(next: Sheet | null) {
+    closePopup()
+    sheet = next
+  }
+  const turn = (one: Sheet) => show(sheet === one ? null : one)
   $effect(() => {
     if (extensions.shownIn !== tab.id) return
     untrack(() => {
       extensions.shownIn = null
       const anchor = root?.querySelector<HTMLElement>('[data-opens="extensions"]')
       hangs = anchor ? under(anchor) : 0
-      showingExtensions = true
-      showingSite = false
-      showingDownloads = false
+      show('extensions')
     })
   })
   let hangs = $state(0)
@@ -387,7 +388,7 @@
   )
   $effect(() => {
     const url = page.url
-    if (!extending || !url) {
+    if (!isDesktop || !url) {
       onStore = null
       return
     }
@@ -403,16 +404,13 @@
       )
   })
   const passBubble = $derived(passOn() ? passBubbles.of(tab.id) : null)
-  onMount(() => {
-    if (extending) void extensions.start()
-  })
   function under(anchor: HTMLElement): number {
     const bar = head?.getBoundingClientRect()
     const button = anchor.getBoundingClientRect()
     return bar ? Math.max(0, bar.right - button.right) : 0
   }
   async function pressExtension(one: Extension, anchor: HTMLElement | null) {
-    showingExtensions = false
+    sheet = null
     if (one.popup) {
       if (anchor) hangs = under(anchor)
       opener = anchor ?? head?.querySelector<HTMLElement>(`[data-extension="${CSS.escape(one.id)}"]`) ?? null
@@ -555,20 +553,12 @@
       onunlock={() => tab.path && void pageLock.unlock(tab.path, { ask: true })}
       onnote={(path: string) => void import('./web-notes').then((one) => one.openWebNote(workspace, tab, path))}
       onmenu={(event: MouseEvent) => menu.show(event, webRows(page, page.zoom, actions), { title: 'Website' })}
-      onsite={() => {
-        showingSite = !showingSite
-        showingDownloads = false
-        showingExtensions = false
-      }}
-      ondownloads={() => {
-        showingDownloads = !showingDownloads
-        showingSite = false
-        showingExtensions = false
-      }}
+      onsite={() => turn('site')}
+      ondownloads={() => turn('downloads')}
       ontyping={(on: boolean) => pages.typing(tab.id, on)}
       onzoom={(step: ZoomStep) => zoomTo(step === 'reset' ? 1 : zoomed(page.zoom, step === 'in'))}
       onbrowser={(which: 'history' | 'clear') => (which === 'history' ? actions.history() : actions.clearData())}
-      extending={extending
+      extending={isDesktop
         ? {
             addable,
             open: extensions.popped?.tab === tab.id ? extensions.popped.id : null,
@@ -578,9 +568,7 @@
             },
             onlist: (anchor: HTMLElement) => {
               hangs = under(anchor)
-              showingExtensions = !showingExtensions
-              showingSite = false
-              showingDownloads = false
+              turn('extensions')
             },
             onadd: () => {
               if (page.url) void extensions.installFrom(tab.id, page.url)
@@ -621,19 +609,19 @@
       )}
     {/if}
 
-    {#if showingSite && page.url !== null}
-      <WebSite url={page.url} {site} tab={tab.id} privately={page.inPrivate} onclose={() => (showingSite = false)} />
-    {:else if showingDownloads}
-      <WebDownloads onclose={() => (showingDownloads = false)} />
+    {#if sheet === 'site' && page.url !== null}
+      <WebSite url={page.url} {site} tab={tab.id} privately={page.inPrivate} onclose={() => (sheet = null)} />
+    {:else if sheet === 'downloads'}
+      <WebDownloads onclose={() => (sheet = null)} />
     {:else if extensions.popped?.tab === tab.id}
       {#key extensions.popped.id}
         <WebExtensionPopup popped={extensions.popped} right={hangs} from={opener} />
       {/key}
-    {:else if showingExtensions}
+    {:else if sheet === 'extensions'}
       <WebExtensions
         right={hangs}
         onpress={(one: Extension) => void pressExtension(one, null)}
-        onclose={() => (showingExtensions = false)}
+        onclose={() => (sheet = null)}
       />
     {:else}
       <Door open={passBubble !== null} load={() => passFill()}>
