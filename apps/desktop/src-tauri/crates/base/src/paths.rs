@@ -208,7 +208,10 @@ pub fn unless_missing(gone: std::io::Result<()>) -> std::io::Result<()> {
     })
 }
 pub fn made(dir: &Path) -> Result<(), String> {
-    fs::create_dir_all(dir).map_err(|error| cannot("create", dir, &error))
+    let new: Vec<_> = dir.ancestors().take_while(|one| !one.exists()).collect();
+    fs::create_dir_all(dir).map_err(|error| cannot("create", dir, &error))?;
+    new.into_iter().rev().for_each(crate::carry::settled);
+    Ok(())
 }
 pub fn made_private(dir: PathBuf) -> Result<PathBuf, String> {
     made(&dir)?;

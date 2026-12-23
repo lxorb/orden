@@ -390,8 +390,9 @@ export async function mirrorsFrom(
   for (const space of core.spaces.values()) {
     if (!done(space.id)) continue
     const listing = listings?.get(space.id)
-    const { cursor, notes } = await core.use(async () =>
-      listing ? await proven(core, space, listing) : { cursor: 0, notes: await confirmed(core, space) },
+    const { cursor, notes } = await core.use(
+      async () => (listing ? await proven(core, space, listing) : { cursor: 0, notes: await confirmed(core, space) }),
+      space,
     )
     out[space.row.root] = {
       spaceId: space.id,

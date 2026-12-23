@@ -2,6 +2,7 @@ import type { Read } from '@orden/contracts'
 import {
   type Absent,
   absentFrom,
+  iCloud,
   joinPath,
   lookedAt,
   type Missed,
@@ -92,6 +93,16 @@ export class RootDisk implements Required<Disk> {
   }
   exists(path: string): Promise<boolean> {
     return this.told(path, () => this.bare.disk.exists(path), true)
+  }
+  async there(path: string): Promise<Read | null> {
+    const sure = (one: Read) => one.kind === 'text' || (one.kind === 'unread' && !!one.token)
+    const seen = await this.look(path)
+    if (sure(seen) || (await this.folder(path))) return seen
+    const { placeholderOf } = await iCloud()
+    const away = await this.look(placeholderOf(path))
+    if (sure(away)) return LEFT
+    if (seen.kind === 'gone' && away.kind === 'gone') return null
+    throw new Error(`whether ${path} is there is not known`)
   }
   holds(folder: string): Promise<readonly string[] | null> {
     return this.told(folder, async () => (await this.bare.disk.holds?.(folder)) ?? null, null)
