@@ -4,6 +4,7 @@
   "dependsOn": [
     "contracts",
     "accounts",
+    "agent-protocol",
     "commands",
     "markdown",
     "parting",

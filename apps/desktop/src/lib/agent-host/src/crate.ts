@@ -1,8 +1,6 @@
 import { portOf, webPages } from '@orden/contracts'
-import type { Said } from '../../automation/src/api'
-import { said } from '../../automation/src/api'
-import { READER } from '../../automation/src/api'
-import type { StoreSaid } from '../../agent-protocol/src/api'
+import { READER, said, type Said } from '../../automation/src/api'
+import { CRATE_ASKS, type CrateAsk, type StoreSaid } from '../../agent-protocol/src/api'
 import { workingPath } from '../../web-backend/src/api'
 import { placeFor } from '../../agent-verbs/src/api'
 import { protection } from '../../protect/src/api'
@@ -34,27 +32,23 @@ async function programFree(args: Said): Promise<boolean> {
   if (!program || !given || !programs || !cwd || !judge.ok) return false
   return judge.value.runsFree(program, given, programs, cwd).catch(() => false)
 }
+const ANSWERS: Record<CrateAsk, (args: Said) => unknown> = {
+  'agent.reader_tabs': readerTabs,
+  'agent.lend': (args) => lendTab(said(args, 'tab') ?? ''),
+  'agent.store_for': storeFor,
+  'agent.markdown': markdown,
+  'agent.may_hand': (args) => {
+    const path = said(args, 'path')
+    return path !== null && protection.agentsMay(path)
+  },
+  'agent.program_free': programFree,
+  'agent.working_folder': (args) => {
+    const path = said(args, 'path')
+    return path === null ? null : workingPath(path)
+  },
+}
 export async function answerTheCrate(name: string, args: Said): Promise<unknown> {
-  switch (name) {
-    case 'agent.reader_tabs':
-      return readerTabs()
-    case 'agent.lend':
-      return lendTab(said(args, 'tab') ?? '')
-    case 'agent.store_for':
-      return storeFor(args)
-    case 'agent.markdown':
-      return markdown(args)
-    case 'agent.may_hand': {
-      const path = said(args, 'path')
-      return path ? protection.agentsMay(path) : false
-    }
-    case 'agent.program_free':
-      return programFree(args)
-    case 'agent.working_folder': {
-      const path = said(args, 'path')
-      return path ? await workingPath(path) : null
-    }
-    default:
-      throw new Error(`there is no verb called ${name}`)
-  }
+  const asked = CRATE_ASKS.find((one) => one === name)
+  if (!asked) throw new Error(`there is no verb called ${name}`)
+  return ANSWERS[asked](args)
 }

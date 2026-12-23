@@ -98,14 +98,16 @@ export const AGENT_WINDOW_VERBS: Readonly<Record<string, Scope | null>> = {
   run_agent: 'agents',
   agent_result: 'agents',
 }
-export const CRATE_ASKS = {
-  readerTabs: 'agent.reader_tabs',
-  lend: 'agent.lend',
-  storeFor: 'agent.store_for',
-  markdown: 'agent.markdown',
-  mayHand: 'agent.may_hand',
-  programFree: 'agent.program_free',
-} as const
+export const CRATE_ASKS = [
+  'agent.reader_tabs',
+  'agent.lend',
+  'agent.store_for',
+  'agent.markdown',
+  'agent.may_hand',
+  'agent.program_free',
+  'agent.working_folder',
+] as const
+export type CrateAsk = (typeof CRATE_ASKS)[number]
 export const actOf = (verb: string, args: Readonly<Record<string, unknown>>): string =>
   verb === 'run_command' ? `${verb}@${String(args.id)}` : verb
 export type { Scope }
