@@ -13,7 +13,7 @@ import { verbatimLines } from './block/verbatim'
 import { inVerbatimBlock } from './code'
 import { inside, openingEnd } from './commands'
 import { headingMark } from './headings'
-import { RUN_MARKS, RUNS, treeTo } from './nodes'
+import { linesIn, RUN_MARKS, RUNS, type Span, treeTo } from './nodes'
 
 function blocksApart(text: string): boolean {
   const lines = text.split('\n').map((line) => {
@@ -26,19 +26,13 @@ function blocksApart(text: string): boolean {
     return above !== undefined && (opens || headed || above.headed || quotes !== above.quotes)
   })
 }
-interface Part {
-  from: number
-  to: number
-}
-function partsOf(state: EditorState, from: number, to: number): Part[] {
+function partsOf(state: EditorState, from: number, to: number): Span[] {
   const verbatim = verbatimLines(state, from, to)
   const written = state.doc.sliceString(state.doc.lineAt(from).from, to)
   if (!verbatim.size && !blocksApart(written)) return [{ from, to }]
-  const parts: Part[] = []
-  const last = state.doc.lineAt(to).number
-  for (let number = state.doc.lineAt(from).number; number <= last; number++) {
-    const line = state.doc.line(number)
-    if (verbatim.has(number) || inVerbatimBlock(state, line) || ownLine(line.text)) continue
+  const parts: Span[] = []
+  for (const line of linesIn(state, [{ from, to }])) {
+    if (verbatim.has(line.number) || inVerbatimBlock(state, line) || ownLine(line.text)) continue
     const id = blockIdOf(line.text)
     const said = id ? line.text.trimEnd().slice(0, -id.length - 1) : line.text
     const start = Math.max(from, line.from + openingEnd(line.text))
@@ -50,7 +44,7 @@ function partsOf(state: EditorState, from: number, to: number): Part[] {
 function oddStars(text: string): boolean {
   return text.length % 2 === 1
 }
-function marksOf(state: EditorState, part: Part, mark: string): Part | null {
+function marksOf(state: EditorState, part: Span, mark: string): Span | null {
   const size = mark.length
   const doc = state.doc
   const line = doc.lineAt(part.from)
@@ -72,14 +66,14 @@ function marksOf(state: EditorState, part: Part, mark: string): Part | null {
 }
 function wrapEach(
   state: EditorState,
-  parts: readonly Part[],
-  range: Part,
+  parts: readonly Span[],
+  range: Span,
   mark: string,
   adding: boolean,
 ): { changes: ChangeSpec[]; range: SelectionRange } {
   const size = mark.length
   const found = adding ? [] : parts.map((part) => marksOf(state, part, mark))
-  const marks = found.length && found.every(Boolean) ? (found as Part[]) : null
+  const marks = found.length && found.every(Boolean) ? (found as Span[]) : null
   const changes = marks
     ? marks.flatMap((one): ChangeSpec[] => [
         { from: one.from, to: one.from + size },
@@ -112,7 +106,7 @@ export function marksAcross(mark: string, adding = false): StateCommand {
 const HIGHLIGHT = '=='
 function litOf(
   state: EditorState,
-  part: Part,
+  part: Span,
 ): { from: number; to: number; close: number; colour: HighlightColour } | null {
   const size = HIGHLIGHT.length
   const doc = state.doc
@@ -184,8 +178,8 @@ function colourAfter(state: EditorState, mark: SyntaxNode): number {
   return readHighlight(state.doc.sliceString(mark.to, highlight.to - mark.to + mark.from)).from
 }
 interface Run {
-  open: Part
-  close: Part
+  open: Span
+  close: Span
 }
 function codeRun(state: EditorState, code: SyntaxNode): Run {
   const said = state.doc.sliceString(code.from, code.to)

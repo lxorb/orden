@@ -1,7 +1,7 @@
-import { foldedRanges, foldEffect, unfoldEffect } from '@codemirror/language'
+import { foldEffect, unfoldEffect } from '@codemirror/language'
 import { EditorSelection, type EditorState, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, EditorView } from '@codemirror/view'
-import { foldAt } from './nodes'
+import { foldAt, foldsIn } from './nodes'
 
 export interface Place {
   line: number
@@ -126,10 +126,7 @@ export function foldLine(view: EditorView, line: number): boolean {
 }
 export function unfoldLine(view: EditorView, line: number): boolean {
   const at = view.state.doc.line(Math.min(Math.max(1, line), view.state.doc.lines))
-  const effects: StateEffect<unknown>[] = []
-  foldedRanges(view.state).between(at.from, at.to + 1, (from, to) => {
-    effects.push(unfoldEffect.of({ from, to }))
-  })
+  const effects = foldsIn(view.state, at.from, at.to + 1).map((fold) => unfoldEffect.of(fold))
   if (!effects.length) return false
   view.dispatch({ effects })
   return true

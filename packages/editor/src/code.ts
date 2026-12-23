@@ -1,7 +1,7 @@
 import type { EditorState, Line, SelectionRange, Text } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { columnOf, leadOf, offsetAt, quoteEnd } from '@orden/markdown/lead'
-import { enclosing, enclosingNamed, nodeAt } from './nodes'
+import { enclosing, enclosingNamed, linesIn, nodeAt, type Span } from './nodes'
 
 const CODE = new Set(['InlineCode', 'CodeText', 'CodeMark', 'CodeInfo', 'FencedCode', 'CodeBlock'])
 export const NOT_PROSE: ReadonlySet<string> = new Set([
@@ -60,13 +60,13 @@ export const VERBATIM_BLOCKS: ReadonlySet<string> = new Set([
   'HTMLBlock',
   'CommentBlock',
 ])
-export function verbatimBlockAt(state: EditorState, line: { from: number; to: number }): SyntaxNode | null {
+export function verbatimBlockAt(state: EditorState, line: Span): SyntaxNode | null {
   return (
     enclosingNamed(nodeAt(state, line.to, -1), VERBATIM_BLOCKS) ??
     enclosingNamed(nodeAt(state, line.from, 1), VERBATIM_BLOCKS)
   )
 }
-export function inVerbatimBlock(state: EditorState, line: { from: number; to: number }): boolean {
+export function inVerbatimBlock(state: EditorState, line: Span): boolean {
   return verbatimBlockAt(state, line) !== null
 }
 export interface Place {
@@ -155,12 +155,7 @@ export function takesWords(state: EditorState, ...at: number[]): boolean {
   })
 }
 export function wholeBlocks(state: EditorState, lines: readonly Line[]): Line[] {
-  const numbers = new Set<number>()
-  for (const line of lines) {
-    const block = verbatimBlockAt(state, line)
-    if (block?.name === 'FrontMatter') continue
-    const last = block ? state.doc.lineAt(block.to).number : line.number
-    for (let at = block ? state.doc.lineAt(block.from).number : last; at <= last; at++) numbers.add(at)
-  }
-  return [...numbers].sort((one, other) => one - other).map((number) => state.doc.line(number))
+  const blocks = lines.map((line) => verbatimBlockAt(state, line) ?? line)
+  const whole = blocks.filter((block) => !('name' in block && block.name === 'FrontMatter'))
+  return linesIn(state, whole).sort((one, other) => one.from - other.from)
 }

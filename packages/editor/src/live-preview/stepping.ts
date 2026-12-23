@@ -1,17 +1,13 @@
-import { foldedRanges } from '@codemirror/language'
 import { EditorSelection, type EditorState } from '@codemirror/state'
 import type { Command, EditorView } from '@codemirror/view'
+import { foldsIn, type Span } from '../nodes'
 import { blockDecorations, openBlocksHere } from './blocks'
 import { noReveal } from './reveal'
 
-interface Drawn {
-  from: number
-  to: number
-}
-function drawnBlocks(state: EditorState, from: number, to: number): Drawn[] {
+function drawnBlocks(state: EditorState, from: number, to: number): Span[] {
   const blocks = state.field(blockDecorations, false)
   if (!blocks) return []
-  const found: Drawn[] = []
+  const found: Span[] = []
   blocks.decorations.between(from, to, (start, end, value) => {
     const spec = value.spec as { widget?: unknown } | null
     if (end > start && spec?.widget) found.push({ from: start, to: end })
@@ -26,13 +22,6 @@ function farEdge(state: EditorState, head: number, down: boolean): number | null
   if (!crossing) return null
   return down ? crossing.to : crossing.from
 }
-function folded(state: EditorState, from: number, to: number): boolean {
-  let hidden = false
-  foldedRanges(state).between(from, to, (start, end) => {
-    if (start < to && end >= from) hidden = true
-  })
-  return hidden
-}
 function withinWrappedLine(view: EditorView, head: number, down: boolean): boolean {
   if (typeof view.moveVertically !== 'function') return false
   const line = view.state.doc.lineAt(head)
@@ -46,7 +35,7 @@ export function edgeBeside(state: EditorState, head: number, down: boolean): num
   const number = down ? line.number + 1 : line.number - 1
   if (number < 1 || number > state.doc.lines) return null
   const aim = state.doc.line(number)
-  if (folded(state, aim.from, aim.to)) return null
+  if (foldsIn(state, aim.from, aim.to).some((fold) => fold.from < aim.to)) return null
   const [first] = drawnBlocks(state, aim.from, aim.to)
   if (!first) return null
   return down ? first.from : first.to

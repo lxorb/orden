@@ -1,5 +1,5 @@
 import { copyLineDown, copyLineUp, indentLess, indentMore, moveLineDown, moveLineUp } from '@codemirror/commands'
-import { foldEffect, foldedRanges, indentUnit } from '@codemirror/language'
+import { foldEffect, indentUnit } from '@codemirror/language'
 import {
   type ChangeSpec,
   EditorSelection,
@@ -25,8 +25,9 @@ import {
   tooDeep,
   verbatimBlockAt,
 } from './code'
-import { ENDS_AT_A_BLANK, type Lines, linesOf, selectedLines, type Span } from './commands'
+import { ENDS_AT_A_BLANK, type Lines, linesOf, selectedLines } from './commands'
 import { rowsOf } from './lines'
+import { foldsIn, type Span } from './nodes'
 
 const itemLines = (state: EditorState): boolean =>
   selectedLines(state).some((line) => itemOf(line.text) !== null && !inCode(state, line.from))
@@ -185,13 +186,8 @@ export const copyLineOver =
   (delta: -1 | 1): StateCommand =>
   (target) =>
     cutsABlock(target.state) || (delta < 0 ? copyLineUp : copyLineDown)(target)
-function foldsBetween(state: EditorState, from: number, to: number): Span[] {
-  const found: Span[] = []
-  foldedRanges(state).between(from, to, (start, end) => {
-    if (start >= from && end <= to) found.push({ from: start, to: end })
-  })
-  return found
-}
+const foldsBetween = (state: EditorState, from: number, to: number): Span[] =>
+  foldsIn(state, from, to).filter((fold) => fold.from >= from && fold.to <= to)
 function withHidden(state: EditorState, line: Line): Line {
   let last = line
   for (const fold of foldsBetween(state, last.from, state.doc.length)) {
@@ -200,11 +196,10 @@ function withHidden(state: EditorState, line: Line): Line {
   return last
 }
 function heldAbove(state: EditorState, line: Line): Line {
-  let first = line
-  foldedRanges(state).between(line.from, line.from, (start, end) => {
-    if (start < line.from && end >= line.from) first = state.doc.lineAt(start)
-  })
-  return first
+  const holder = foldsIn(state, line.from, line.from)
+    .filter((fold) => fold.from < line.from)
+    .at(-1)
+  return holder ? state.doc.lineAt(holder.from) : line
 }
 function movedWithFolds(
   target: { state: EditorState; dispatch: (transaction: Transaction) => void },

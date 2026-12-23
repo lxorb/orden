@@ -1,20 +1,16 @@
 import { Annotation, type ChangeSet, type ChangeSpec, EditorState, type Transaction } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import { enclosingNamed, nodeAt, treeTo } from '../nodes'
+import { enclosingNamed, nodeAt, type Span, treeTo } from '../nodes'
 import { noReveal, overlaps } from '../live-preview/reveal'
 import { tableLead, type TableModel, unled } from './model'
 
-export interface TableSpan {
-  from: number
-  to: number
-}
 export interface CellAddress {
   row: number
   column: number
 }
 export type Side = 'above' | 'below'
 export type Step = CellAddress | Side
-const tableSpan = (state: EditorState, from: number, to: number): TableSpan => ({
+const tableSpan = (state: EditorState, from: number, to: number): Span => ({
   from: state.doc.lineAt(from).from,
   to: state.doc.lineAt(to).to,
 })
@@ -26,12 +22,12 @@ export function placeOf(state: EditorState, from: number): Place | null {
   if (tableLead(lead) !== lead) return null
   return lead.includes('>') ? 'box' : 'lines'
 }
-export function selectedOver(state: EditorState, span: TableSpan): boolean {
+export function selectedOver(state: EditorState, span: Span): boolean {
   if (state.facet(noReveal)) return false
   return !state.selection.ranges.some((range) => range.from >= span.from && range.to <= span.to)
 }
-export function renderedTables(state: EditorState, to = state.doc.length): TableSpan[] {
-  const spans: TableSpan[] = []
+export function renderedTables(state: EditorState, to = state.doc.length): Span[] {
+  const spans: Span[] = []
   treeTo(state, to).iterate({
     to,
     enter: (node) => {
@@ -44,11 +40,11 @@ export function renderedTables(state: EditorState, to = state.doc.length): Table
   })
   return spans
 }
-export function tableAt(state: EditorState, pos: number): TableSpan | null {
+export function tableAt(state: EditorState, pos: number): Span | null {
   const node = enclosingNamed(nodeAt(state, pos, -1), 'Table')
   return node && tableSpan(state, node.from, node.to)
 }
-export function tableCrossed(state: EditorState, from: number, to: number): TableSpan | null {
+export function tableCrossed(state: EditorState, from: number, to: number): Span | null {
   const low = Math.min(from, to)
   const high = Math.max(from, to)
   return (
@@ -63,7 +59,7 @@ export interface LineBeside {
   made: boolean
   changes: ChangeSpec
 }
-export function lineBeside(state: EditorState, span: TableSpan, side: Side): LineBeside {
+export function lineBeside(state: EditorState, span: Span, side: Side): LineBeside {
   const { doc } = state
   if (side === 'below') {
     if (span.to < doc.length) {
@@ -135,10 +131,10 @@ const pipeless = (text: string): boolean => {
   const words = unled(text)
   return words.trim() !== '' && !/(^|[^\\])\|/.test(words)
 }
-function tablesBeside(made: Transaction): TableSpan[] {
+function tablesBeside(made: Transaction): Span[] {
   const { startState } = made
   const { doc } = startState
-  const found = new Map<number, TableSpan>()
+  const found = new Map<number, Span>()
   const edited = new Set<number>()
   made.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
     const line = doc.lineAt(fromA)
@@ -168,7 +164,7 @@ function tablesBeside(made: Transaction): TableSpan[] {
   })
   return [...found.values()].filter((span) => !edited.has(span.from))
 }
-function partings(made: Transaction, span: TableSpan): ChangeSpec[] {
+function partings(made: Transaction, span: Span): ChangeSpec[] {
   const before = made.startState
   const after = made.state
   const { doc } = after

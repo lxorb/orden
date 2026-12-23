@@ -1,6 +1,7 @@
 import { type EditorState, type Extension, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin } from '@codemirror/view'
 import { blockAt } from './block/span'
+import { linesIn, type Span } from './nodes'
 
 export const landed = StateEffect.define<number>()
 export function landOnLine(view: EditorView, line: number) {
@@ -13,12 +14,13 @@ export function landOnLine(view: EditorView, line: number) {
 }
 const SEEN_FOR = 1400
 const gone = StateEffect.define()
-function markedAt(state: EditorState, pos: number): { from: number; to: number } | null {
+const LANDED = Decoration.line({ class: 'orden-landed' })
+function markedAt(state: EditorState, pos: number): Span | null {
   if (pos < 0 || pos > state.doc.length) return null
   const { from, to } = blockAt(state, pos, (_state, heading) => heading.to) ?? state.doc.lineAt(pos)
   return { from, to }
 }
-const marked = StateField.define<{ from: number; to: number } | null>({
+const marked = StateField.define<Span | null>({
   create: () => null,
   update(value, transaction) {
     for (const effect of transaction.effects) {
@@ -32,12 +34,7 @@ const marked = StateField.define<{ from: number; to: number } | null>({
     EditorView.decorations.compute([field], (state) => {
       const held = state.field(field)
       if (!held) return Decoration.none
-      const doc = state.doc
-      const marks = []
-      for (let number = doc.lineAt(held.from).number; number <= doc.lineAt(held.to).number; number++) {
-        marks.push(Decoration.line({ class: 'orden-landed' }).range(doc.line(number).from))
-      }
-      return Decoration.set(marks, true)
+      return Decoration.set(linesIn(state, [held]).map(({ from }) => LANDED.range(from)))
     }),
 })
 const forgetting = ViewPlugin.fromClass(

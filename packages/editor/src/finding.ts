@@ -13,7 +13,7 @@ import {
   selectSelectionMatches as librarySelectMatches,
   setSearchQuery,
 } from '@codemirror/search'
-import { foldedRanges, unfoldEffect } from '@codemirror/language'
+import { unfoldEffect } from '@codemirror/language'
 import {
   type EditorState,
   type Extension,
@@ -26,6 +26,7 @@ import {
 import { type Command, Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { type FindSpec, type FindTally, marksMatches, MOST_COUNTED, NO_TALLY, remark, SLOW_TALLY } from './find'
 import { TRIAL_MS, trialCost } from './find-trial'
+import { foldsIn } from './nodes'
 
 interface Vetting {
   doc: Text
@@ -237,12 +238,11 @@ function unfolding<Target extends Parameters<StateCommand>[0]>(
   return (target) => {
     if (!command(target)) return false
     const { state } = target
-    const shut: StateEffect<{ from: number; to: number }>[] = []
-    for (const range of state.selection.ranges) {
-      foldedRanges(state).between(range.from, range.to, (from, to) => {
-        if (from < range.to && to > range.from) shut.push(unfoldEffect.of({ from, to }))
-      })
-    }
+    const shut = state.selection.ranges.flatMap((range) =>
+      foldsIn(state, range.from, range.to)
+        .filter(({ from, to }) => from < range.to && to > range.from)
+        .map((fold) => unfoldEffect.of(fold)),
+    )
     if (shut.length) target.dispatch(state.update({ effects: shut }))
     return true
   }

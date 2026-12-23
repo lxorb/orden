@@ -15,21 +15,17 @@ import type { SyntaxNode } from '@lezer/common'
 import { Direction, EditorView } from '@codemirror/view'
 import { isExternal } from '../external'
 import { headingMark } from '../headings'
-import { deleteMarkup, loneCaret, nodeAt, nodesAt, RUN_MARKS, RUNS, treeTo } from '../nodes'
+import { deleteMarkup, loneCaret, nodeAt, nodesAt, RUN_MARKS, RUNS, type Span, treeTo } from '../nodes'
 import { besides, type BindingSpec, boundKeymap } from '../shortcuts'
 import { readHighlight } from '@orden/markdown/highlights'
 import { leadOf, quoteEnd, quoteOf } from '@orden/markdown/lead'
 import { quietMarks } from './reveal'
 
 export const landInWords = Annotation.define<boolean>()
-interface Run {
-  from: number
-  to: number
-}
 function markAt(state: EditorState, pos: number, name: string): boolean {
   return nodeAt(state, pos, 1).name === name
 }
-function hiddenRun(state: EditorState, line: Line): Run | null {
+function hiddenRun(state: EditorState, line: Line): Span | null {
   const quiet = state.facet(quietMarks)
   const { quote, indent, marker, item, words } = leadOf(line.text)
   const first = line.from + (line.text.length - line.text.trimStart().length)
@@ -45,7 +41,7 @@ function opensWords(text: string): boolean {
   const { indent, marker, item } = leadOf(text)
   return marker !== '' && item > indent + marker.length
 }
-const caretAtWords = (run: Run): SelectionRange => EditorSelection.cursor(run.to, 1)
+const caretAtWords = (run: Span): SelectionRange => EditorSelection.cursor(run.to, 1)
 function outward(state: EditorState, pos: number, side: -1 | 1): number {
   const run = hiddenRun(state, state.doc.lineAt(pos))
   if (!run || pos <= run.from || pos >= run.to) return pos
@@ -132,7 +128,7 @@ const snapped = EditorState.transactionFilter.of((transaction) => {
     },
   ]
 })
-function hiddenMarkAt(state: EditorState, pos: number, side: -1 | 1): Run | null {
+function hiddenMarkAt(state: EditorState, pos: number, side: -1 | 1): Span | null {
   const node = nodeAt(state, pos, side)
   const inline = RUN_MARKS.has(node.name) || (node.name === 'CodeMark' && node.parent?.name === 'InlineCode')
   if (!inline || (side < 0 ? node.to : node.from) !== pos) return null
@@ -217,10 +213,10 @@ function atHiddenEdge(view: EditorView, pos: number, side: -1 | 1): boolean {
   }
   return found
 }
-interface MarkedRun extends Run {
-  inner: Run | null
+interface MarkedRun extends Span {
+  inner: Span | null
 }
-function innerOf(node: SyntaxNode): Run | null {
+function innerOf(node: SyntaxNode): Span | null {
   const open = node.firstChild
   const close = node.lastChild
   if (!open || !close || open === close || !open.name.endsWith('Mark')) return null
@@ -243,12 +239,12 @@ function runAt(state: EditorState, pos: number, side: -1 | 1): MarkedRun | null 
   return run
 }
 const SPACE = /\s/
-function wordsStart(state: EditorState, run: MarkedRun, inner: Run): number {
+function wordsStart(state: EditorState, run: MarkedRun, inner: Span): number {
   if (state.sliceDoc(run.from, run.from + 2) !== '==') return inner.from
   return inner.from + readHighlight(state.sliceDoc(inner.from, inner.to)).from
 }
-function childrenIn(state: EditorState, run: MarkedRun, inner: Run): Run[] {
-  const found: Run[] = []
+function childrenIn(state: EditorState, run: MarkedRun, inner: Span): Span[] {
+  const found: Span[] = []
   treeTo(state, inner.to).iterate({
     from: inner.from,
     to: inner.to,

@@ -1,4 +1,3 @@
-import { foldedRanges } from '@codemirror/language'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import {
   ChangeSet,
@@ -50,15 +49,22 @@ import { isExternal } from './external'
 import { fenceCode, fenceLead, opensFence } from './fence'
 import { marksAcross } from './line-door'
 import { headingLevel } from './headings'
-import { continueMarkup, enclosingNamed, linkAddress, loneCaret, nodeAt, nodesAt, treeTo } from './nodes'
+import {
+  continueMarkup,
+  enclosingNamed,
+  foldsIn,
+  linesIn,
+  linkAddress,
+  loneCaret,
+  nodeAt,
+  nodesAt,
+  type Span,
+  treeTo,
+} from './nodes'
 import { COMPOSITION_SETTLES } from './shared'
 
 const SPACE = /^\s?$/u
 const PUNCTUATION = /^[\p{P}\p{S}]$/u
-export interface Span {
-  from: number
-  to: number
-}
 function plainIn(state: EditorState, run: Span, at: number): boolean {
   const node = nodeAt(state, at, 1)
   return node.from === run.from && node.to === run.to
@@ -169,7 +175,7 @@ const RUNS: Readonly<Record<string, { node: string; marks: readonly string[] }>>
   '~~': { node: 'Strikethrough', marks: ['~~'] },
   '`': { node: 'InlineCode', marks: ['`'] },
 }
-function runAround(state: EditorState, at: number, before: string, after: string): { from: number; to: number } | null {
+function runAround(state: EditorState, at: number, before: string, after: string): Span | null {
   const kind = before === after ? RUNS[before] : undefined
   if (!kind) return null
   const size = before.length
@@ -203,7 +209,7 @@ function pastOpening(state: EditorState, start: number, end: number): number {
   const words = first.from + openingEnd(first.text)
   return start <= words && end > words ? words : start
 }
-export function inside(state: EditorState, from: number, to: number): { from: number; to: number } {
+export function inside(state: EditorState, from: number, to: number): Span {
   const text = state.doc.sliceString(from, to)
   const kept = text.trim()
   if (!kept) return { from, to }
@@ -226,12 +232,9 @@ export function linesOf(state: EditorState, from: number, to: number): Lines {
   return { first, last }
 }
 export function selectedLines(state: Parameters<StateCommand>[0]['state']) {
-  const numbers = new Set<number>()
-  for (const range of state.selection.ranges) {
-    const { first, last } = linesOf(state, range.from, range.to)
-    for (let line = first; line <= last; line++) numbers.add(line)
-  }
-  return [...numbers].map((number) => state.doc.line(number))
+  const { doc, selection } = state
+  const taken = selection.ranges.map(({ from, to }) => ({ from, to: doc.line(linesOf(state, from, to).last).from }))
+  return linesIn(state, taken)
 }
 const HEADING = /^(#{1,6})\s+/
 function headingOf(text: string): { level: number; length: number } {
@@ -873,16 +876,12 @@ function opensListUnderWords(state: EditorState, line: Line, at: number): boolea
   const item = enclosingNamed(nodeAt(state, at, -1), 'ListItem')
   return item !== null && item.from >= line.from && item.prevSibling === null
 }
-export function foldAfterCaret(state: EditorState): { from: number; to: number } | null {
+export function foldAfterCaret(state: EditorState): Span | null {
   const head = loneCaret(state)?.head
   if (head === undefined || head !== state.doc.lineAt(head).to) return null
-  let found: { from: number; to: number } | null = null
-  foldedRanges(state).between(head, head, (from, to) => {
-    if (from === head && !found) found = { from, to }
-  })
-  return found
+  return foldsIn(state, head, head).find(({ from }) => from === head) ?? null
 }
-function pastFold(made: Transaction, fold: { from: number; to: number }): Transaction {
+function pastFold(made: Transaction, fold: Span): Transaction {
   const changes: { from: number; to: number; insert: string }[] = []
   made.changes.iterChanges((from, to, _fromB, _toB, text) => {
     changes.push({ from, to, insert: text.toString() })
@@ -926,7 +925,7 @@ export const continueLists: StateCommand = (target) => {
   return true
 }
 const FOLD_OPENER = /^([ \t>]*)(?:(#{1,6})(?:[ \t]|$)|`{3,}|~{3,})/
-function belowFold(state: EditorState, fold: { from: number; to: number }): TransactionSpec | null {
+function belowFold(state: EditorState, fold: Span): TransactionSpec | null {
   const opener = FOLD_OPENER.exec(state.doc.lineAt(fold.from).text)
   if (!opener) return null
   const lead = opener[1] ?? ''

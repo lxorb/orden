@@ -3,7 +3,7 @@ import { type BlockInfo, BlockType, Decoration, EditorView } from '@codemirror/v
 import { element } from '../element'
 import { gripDots } from '../icon'
 import { OrdenWidget } from '../live-preview/widget'
-import { drawnAsRead } from '../nodes'
+import { drawnAsRead, linesIn } from '../nodes'
 import { landing, moveBlock } from './move'
 import { blockAt, blocksIn, type BlockSpan, withListIds, writtenLine } from './span'
 
@@ -26,11 +26,8 @@ const carrying = StateField.define<Carrying | null>({
     EditorView.decorations.compute([field], (state) => {
       const held = state.field(field)
       if (!held) return Decoration.none
-      const doc = state.doc
-      const marks = []
-      for (let number = doc.lineAt(held.span.from).number; number <= doc.lineAt(held.span.to).number; number++) {
-        marks.push(Decoration.line({ class: 'orden-block-lifted' }).range(doc.line(number).from))
-      }
+      const lifted = Decoration.line({ class: 'orden-block-lifted' })
+      const marks = linesIn(state, [held.span]).map(({ from }) => lifted.range(from))
       if (held.at !== null) {
         const { line, under } = landingMark(state, held.at)
         marks.push(Decoration.line({ class: under ? 'orden-block-under' : 'orden-block-over' }).range(line.from))

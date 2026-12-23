@@ -6,8 +6,15 @@ import {
   toggleBlockComment,
 } from '@codemirror/commands'
 import { deleteMarkupBackward, insertNewlineContinueMarkupCommand } from '@codemirror/lang-markdown'
-import { ensureSyntaxTree, foldable, syntaxTree } from '@codemirror/language'
-import { type EditorState, type Line, type SelectionRange, type StateCommand, Transaction } from '@codemirror/state'
+import { ensureSyntaxTree, foldable, foldedRanges, syntaxTree } from '@codemirror/language'
+import {
+  type EditorState,
+  type Line,
+  type SelectionRange,
+  type StateCommand,
+  type Text,
+  Transaction,
+} from '@codemirror/state'
 import { type DecorationSet, type EditorView, type KeyBinding, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import type { SyntaxNode, Tree } from '@lezer/common'
 
@@ -18,7 +25,16 @@ export function readWithin(state: EditorState, ms: number): EditorState {
   ensureSyntaxTree(state, state.doc.length, ms)
   return state.update({}).state
 }
-export function linesIn({ doc }: EditorState, ranges: EditorView['visibleRanges']): Line[] {
+export interface Span {
+  from: number
+  to: number
+}
+export function foldsIn(state: EditorState, from = 0, to = state.doc.length): Span[] {
+  const found: Span[] = []
+  foldedRanges(state).between(from, to, (start, end) => void found.push({ from: start, to: end }))
+  return found
+}
+export function linesIn({ doc }: { doc: Text }, ranges: readonly Span[]): Line[] {
   const lines = new Map<number, Line>()
   for (const { from, to } of ranges) {
     for (let line = doc.lineAt(from); line.from <= to; line = doc.line(line.number + 1)) {
@@ -30,7 +46,7 @@ export function linesIn({ doc }: EditorState, ranges: EditorView['visibleRanges'
 }
 interface Sight {
   state: EditorState
-  visible: EditorView['visibleRanges']
+  visible: readonly Span[]
   tree: Tree
   opens: (line: Line) => boolean
 }
@@ -74,7 +90,7 @@ function readTo(state: EditorState, to: number): EditorState {
   caughtUp.set(state, read)
   return read
 }
-export function foldAt(state: EditorState, line: Line): { from: number; to: number } | null {
+export function foldAt(state: EditorState, line: Line): Span | null {
   const heads = [...nodesAt(state, line.to, -1)].some((node) => node.name.includes('Heading'))
   return foldable(readTo(state, heads ? state.doc.length : line.to), line.from, line.to)
 }
