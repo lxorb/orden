@@ -102,6 +102,7 @@ await import('../../src/lib/web-tab/src/api')
 const { writeOwed, written } = await import('../../src/lib/parting/src/api')
 const { menu } = await import('../../src/lib/ui-kit/src/api')
 const { busy } = await import('../../src/lib/ui-kit/src/busy.svelte')
+const { shortcuts } = await import('../../src/lib/shortcuts/src/api')
 type Session = ReturnType<typeof sessionOf>
 type Opened = InstanceType<typeof Tab>
 const LINES = Array.from({ length: 200 }, (_, at) => `line ${at}`).join('\r\n')
@@ -296,7 +297,7 @@ test('what a program left switched on is off at the next prompt, and never in a 
   await parsed(older)
   expect(older.term.modes).toMatchObject({ ...off, bracketedPasteMode: false })
 })
-function press(session: Session, letter: string, held: 'alt' | 'ctrl' = 'ctrl') {
+function press(session: Session, letter: string, held: 'alt' | 'ctrl' | 'meta' = 'ctrl') {
   const code = letter.toUpperCase()
   session.term.textarea?.dispatchEvent(
     new KeyboardEvent('keydown', {
@@ -305,6 +306,7 @@ function press(session: Session, letter: string, held: 'alt' | 'ctrl' = 'ctrl') 
       keyCode: code.charCodeAt(0),
       altKey: held === 'alt',
       ctrlKey: held === 'ctrl',
+      metaKey: held === 'meta',
       bubbles: true,
       cancelable: true,
     }),
@@ -333,6 +335,23 @@ test.each([
   press(session, 'n')
   expect(session.keyAsk === null).toBe(way !== null)
   window.removeEventListener('keydown', hear)
+})
+test('a key asked about on a Mac is answered with Cmd still held, by the app and by the terminal', async () => {
+  const mac = vi.spyOn(shortcuts, 'platform', 'get').mockReturnValue('mac')
+  const heard: string[] = []
+  const hear = (event: KeyboardEvent) => void heard.push(`${event.metaKey ? 'Cmd ' : ''}${event.key}`)
+  window.addEventListener('keydown', hear)
+  const session = await running(opened('mac'))
+  const cleared = vi.spyOn(session.term, 'clear')
+  press(session, 'k', 'meta')
+  session.answer('app')
+  shells.forgetWays()
+  press(session, 'k', 'meta')
+  session.answer('shell')
+  await parsed(session)
+  expect([heard, typed, cleared.mock.calls.length]).toEqual([['Cmd k'], [], 1])
+  window.removeEventListener('keydown', hear)
+  mac.mockRestore()
 })
 function paste(session: Session, text: string) {
   const event = new Event('paste', { bubbles: true, cancelable: true })
