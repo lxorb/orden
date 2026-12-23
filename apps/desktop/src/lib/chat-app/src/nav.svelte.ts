@@ -1,6 +1,7 @@
 import { chatLinkOf } from '@orden/chats/links'
 import { chatPushLinkOf } from '@orden/chats/push'
 import { KeptText, openExternal } from '../../platform/src/api'
+import { closeOnBack } from '../../ui-kit/src/api'
 
 export const WIDE = 600
 const LIST_LEAST = 280
@@ -57,6 +58,9 @@ export class ChatNav {
     this.chat = null
     this.message = null
     return true
+  }
+  closesOnBack(signed: boolean) {
+    return closeOnBack(signed && this.deep, () => void this.back())
   }
   home(): void {
     this.place = null

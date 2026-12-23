@@ -15,7 +15,7 @@
   }: { page: ChatPage; space: string | null; membersOn: boolean; onmembers: () => void } = $props()
   const back = $derived(host().back)
   const name = $derived(page.entry?.name ?? '')
-  const backs = $derived(!!back?.shown())
+  const onback = $derived(back?.shown() ? () => back.go() : undefined)
   function more(from: HTMLElement) {
     const box = from.getBoundingClientRect()
     const at = new MouseEvent('contextmenu', { clientX: box.left, clientY: box.bottom })
@@ -23,7 +23,7 @@
   }
 </script>
 
-<PhoneHeader title={name} detail={page.view.meta.topic} onback={backs ? () => back?.go() : undefined} onmore={more}>
+<PhoneHeader title={name} detail={page.view.meta.topic} {onback} onmore={more}>
   {#snippet lead()}
     <span class="mark"><ChatMark path={page.entry?.path} /></span>
   {/snippet}
