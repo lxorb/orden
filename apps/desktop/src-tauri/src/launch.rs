@@ -1,11 +1,12 @@
 use crate::given::{Given, One};
-use orden_base::handed::{BACKGROUND_FLAG, RELAUNCHED_FLAG};
+use orden_base::handed::BACKGROUND_FLAG;
 use orden_base::labels::{document_windows, host, in_front, MAIN};
+use orden_base::one_app::{Heard, Ticket};
 use orden_base::Held as _;
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 static WINDOWS: AtomicU32 = AtomicU32::new(0);
@@ -29,13 +30,7 @@ struct Waiting {
     pages: Road,
     pdfs: Road,
     launched: bool,
-    starts: Vec<Arc<Start>>,
-    called: bool,
-    over: bool,
-}
-struct Start {
-    argv: Vec<String>,
-    cwd: String,
+    called: Vec<Option<Ticket>>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(untagged)]
@@ -55,49 +50,12 @@ impl Waiting {
             Handed::Pdfs => &mut self.pdfs,
         }
     }
-    fn settled(&mut self) {
-        self.called &= !self.pages.given.is_over() || !self.pdfs.given.is_over();
-    }
 }
 impl Pending {
-    fn hold(&self, handed: Handed, arrived: Vec<String>) {
-        self.keep(handed, arrived.into_iter().map(Arrived::Plain));
-    }
-    fn keep(&self, handed: Handed, arrived: impl IntoIterator<Item = Arrived>) {
-        self.0.held().road(handed).given.add(arrived);
-    }
-    fn heard(&self, start: &Arc<Start>) -> bool {
-        let mut waiting = self.0.held();
-        if !waiting.over {
-            waiting.starts.push(start.clone());
-        }
-        !waiting.over
-    }
-    fn begun(&self, start: &Arc<Start>) -> bool {
-        let starts = &mut self.0.held().starts;
-        let at = starts.iter().position(|one| Arc::ptr_eq(one, start));
-        at.map(|at| starts.remove(at)).is_some()
-    }
-    fn left(&self, links: Vec<String>, cwd: &str) -> Vec<Arc<Start>> {
-        let mut waiting = self.0.held();
-        waiting.over = true;
-        let mut left = std::mem::take(&mut waiting.starts);
-        let called = std::mem::take(&mut waiting.called);
-        let mut given = waiting.pages.given.left();
-        given.extend(waiting.pdfs.given.left());
-        let given: Vec<String> = given
-            .into_iter()
-            .filter_map(|one| match one {
-                Arrived::Plain(one) => Some(one),
-                Arrived::Kept { .. } => None,
-            })
-            .collect();
-        let given = (called && (links.is_empty() || !given.is_empty())).then_some(given);
-        left.extend(links.into_iter().map(|link| vec![link]).chain(given).map(|args| {
-            let argv = std::iter::once(String::new()).chain(args).collect();
-            Arc::new(Start { argv, cwd: cwd.to_owned() })
-        }));
-        left
+    fn hold(&self, handed: Handed, arrived: Vec<String>, ticket: Option<&Ticket>) -> bool {
+        let brings = !arrived.is_empty();
+        self.0.held().road(handed).given.add(arrived.into_iter().map(Arrived::Plain), ticket);
+        brings
     }
     pub fn launched(&self) {
         self.0.held().launched = true;
@@ -118,19 +76,16 @@ impl Pending {
         let road = waiting.road(handed);
         road.listening.insert(label.to_owned());
         let taken = road.given.take(label);
-        waiting.settled();
+        waiting.called.drain(..).flatten().for_each(|ticket| ticket.done());
         taken
     }
     fn shown(&self, handed: Handed, id: Option<u32>) {
-        let mut waiting = self.0.held();
-        waiting.road(handed).given.shown(id);
-        if id.is_some() {
-            waiting.settled();
-        }
+        self.0.held().road(handed).given.shown(id);
     }
     fn next(&self, handed: Handed, windows: &[Seen]) -> Handover {
         let mut waiting = self.0.held();
-        let (launched, called) = (waiting.launched, waiting.called && handed == Handed::Pages);
+        let called = !waiting.called.is_empty() && handed == Handed::Pages;
+        let launched = waiting.launched;
         let road = waiting.road(handed);
         let carries = road.given.waits();
         if !carries && !called {
@@ -147,14 +102,24 @@ impl Pending {
 pub fn handed_by(args: &[String]) -> Vec<String> {
     orden_web::web_handed::pages_in(args)
 }
-pub fn hold_handed(app: &AppHandle, args: &[std::ffi::OsString], cwd: &std::path::Path) {
-    if let Some(pending) = app.try_state::<Pending>() {
-        let words: Vec<String> =
-            args.iter().map(|one| one.to_string_lossy().into_owned()).collect();
-        pending.hold(Handed::Pages, handed_by(&words));
-        let pdfs = orden_documents::handed_pdfs::pdfs_in(args, cwd);
-        pending.hold(Handed::Pdfs, orden_documents::handed_pdfs::admit_handed(app, pdfs));
+pub fn hold_own(app: &AppHandle, own: &Heard) {
+    let start = without_ours(&own.start.argv);
+    let pdfs = orden_documents::handed_pdfs::pdfs_in(&start, Path::new(&own.start.cwd));
+    if !brought(app, &start, pdfs, own.ticket.as_ref()) {
+        own.ticket.iter().for_each(Ticket::done);
     }
+}
+fn brought(
+    app: &AppHandle,
+    argv: &[String],
+    pdfs: Vec<std::path::PathBuf>,
+    ticket: Option<&Ticket>,
+) -> bool {
+    let pending = app.state::<Pending>();
+    let pdfs = orden_documents::handed_pdfs::admit_handed(app, pdfs);
+    let pages = pending.hold(Handed::Pages, handed_by(argv), ticket);
+    let pdfs = pending.hold(Handed::Pdfs, pdfs, ticket);
+    crate::uris::hand_over(app, argv, ticket) || pages || pdfs
 }
 #[tauri::command]
 pub fn take_startup_pages(
@@ -192,76 +157,58 @@ pub fn page_gone(app: &AppHandle, label: &str) {
         links.0.held().page_gone(label);
     }
 }
-pub fn second_launch_heard(app: &AppHandle, argv: Vec<String>, cwd: String) {
-    let start = Arc::new(Start { argv, cwd });
-    if !app.state::<Pending>().heard(&start) {
-        started_again(app, &start);
-        return;
-    }
+pub fn begin(app: &AppHandle, one: Heard) {
     let later = app.clone();
     std::thread::spawn(move || {
-        let argv = without_ours(&start.argv);
-        let pdfs = orden_documents::handed_pdfs::pdfs_in(&argv, Path::new(&start.cwd));
+        let argv = without_ours(&one.start.argv);
+        let pdfs = orden_documents::handed_pdfs::pdfs_in(&argv, Path::new(&one.start.cwd));
         let app = later.clone();
         let _ = later.run_on_main_thread(move || {
-            if !crate::lifecycle::leaving(&app) && app.state::<Pending>().begun(&start) {
-                second_launch(&app, &start.argv, pdfs);
+            if !crate::lifecycle::leaving(&app) {
+                second_launch(&app, &one, &argv, pdfs);
             }
         });
     });
 }
-pub fn pass_on(app: &AppHandle) {
-    let cwd = std::env::current_dir().unwrap_or_default().to_string_lossy().into_owned();
-    let links = app.state::<crate::uris::Pending>().0.held().left();
-    for start in app.state::<Pending>().left(links, &cwd) {
-        started_again(app, &start);
-    }
-}
-fn started_again(app: &AppHandle, start: &Start) {
+#[cfg(target_os = "macos")]
+pub fn started(app: &AppHandle, start: orden_base::one_app::Start) {
     use std::process::Stdio;
-    let started_in = |cwd: &str| {
-        let mut again = orden_base::outside::command(tauri::process::current_binary(&app.env())?);
-        if !cwd.is_empty() {
-            again.current_dir(cwd);
-        }
-        again
+    let child = tauri::process::current_binary(&app.env()).and_then(|orden| {
+        orden_base::outside::command(orden)
             .args(start.argv.iter().skip(1))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
-    };
-    match started_in(&start.cwd).or_else(|_| started_in("")) {
+    });
+    match child {
         Ok(child) => orden_base::printed::left_running(child),
-        Err(error) => orden_base::logs::say_and_wait(
-            app,
-            "error",
-            &format!("lifecycle: a start that came while Orden was quitting is lost: {error}"),
-            std::time::Duration::from_secs(1),
-        ),
+        Err(_) => begin(app, Heard { start, ticket: None }),
     }
 }
-fn second_launch(app: &AppHandle, argv: &[String], pdfs: Vec<std::path::PathBuf>) {
-    if in_background(argv) {
-        return;
+fn second_launch(app: &AppHandle, one: &Heard, argv: &[String], pdfs: Vec<std::path::PathBuf>) {
+    let done = || one.ticket.iter().for_each(Ticket::done);
+    if in_background(&one.start.argv) {
+        return done();
     }
-    let pressed = crate::hotkeys::Which::asked_by(argv);
+    let pressed = crate::hotkeys::Which::asked_by(&one.start.argv);
     if !pressed.is_empty() {
         for which in pressed {
             crate::hotkeys::pressed(app, which, None);
         }
-        return;
+        return done();
     }
-    let argv = &without_ours(argv);
-    let pending = app.state::<Pending>();
     let reminder = argv.iter().any(|one| orden_reminders::reminders::link::is_reminder(one));
     if !reminder {
-        pending.0.held().called = true;
         shown(app);
     }
-    crate::uris::hand_over(app, argv);
-    pending.hold(Handed::Pages, handed_by(argv));
-    pending.hold(Handed::Pdfs, orden_documents::handed_pdfs::admit_handed(app, pdfs));
+    if !brought(app, argv, pdfs, one.ticket.as_ref()) {
+        if reminder {
+            done();
+        } else {
+            app.state::<Pending>().0.held().called.push(one.ticket.clone());
+        }
+    }
     deliver(app);
 }
 pub fn page_up(app: &AppHandle, label: &str) -> bool {
@@ -273,7 +220,6 @@ fn without_ours(argv: &[String]) -> Vec<String> {
         .filter(|one| {
             !one.starts_with(TOKEN_FLAG)
                 && one.as_str() != BACKGROUND_FLAG
-                && one.as_str() != RELAUNCHED_FLAG
                 && !crate::hotkeys::Which::is_flag(one)
         })
         .cloned()
@@ -294,17 +240,14 @@ fn restarted_with(args: &[std::ffi::OsString]) -> Vec<std::ffi::OsString> {
             let said = one.to_string_lossy();
             said.starts_with("--") && without_ours(&[said.into_owned()]).len() == 1
         });
-    let relaunched = args.first().map(|_| std::ffi::OsString::from(RELAUNCHED_FLAG));
-    args.iter().take(1).chain(flags).cloned().chain(relaunched).collect()
-}
-pub fn relaunched<A: AsRef<std::ffi::OsStr>>(argv: &[A]) -> bool {
-    argv.iter().skip(1).any(|one| one.as_ref() == RELAUNCHED_FLAG)
+    args.iter().take(1).chain(flags).cloned().collect()
 }
 pub fn in_background<A: AsRef<std::ffi::OsStr>>(argv: &[A]) -> bool {
     argv.iter().skip(1).any(|one| one.as_ref() == BACKGROUND_FLAG)
 }
 pub fn hand_over_page(app: &AppHandle, url: String, store: Option<String>, private: bool) {
-    app.state::<Pending>().keep(Handed::Pages, [Arrived::Kept { url, store, private }]);
+    let kept = Arrived::Kept { url, store, private };
+    app.state::<Pending>().0.held().pages.given.add([kept], None);
     deliver(app);
 }
 pub fn deliver(app: &AppHandle) {
@@ -467,8 +410,8 @@ fn free_label(app: &AppHandle) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        handed_by, in_background, receiver, relaunched, restarted_with, without_ours, Arc, Arrived,
-        Handed, Handover, Pending, Seen, Start, BACKGROUND_FLAG,
+        handed_by, in_background, receiver, restarted_with, without_ours, Arrived, Handed,
+        Handover, Pending, Seen, BACKGROUND_FLAG,
     };
     use orden_base::Held as _;
 
@@ -478,8 +421,9 @@ mod tests {
     fn chosen(windows: &[Seen], listening: &[&str]) -> Option<String> {
         receiver(windows, &listening.iter().map(|one| (*one).to_owned()).collect())
     }
+    const PDF: &str = r"C:\Downloads\a.pdf";
     fn pdf() -> Arrived {
-        Arrived::Plain(r"C:\Downloads\a.pdf".to_owned())
+        Arrived::Plain(PDF.to_owned())
     }
     fn taken(pending: &Pending, handed: Handed, page: &str) -> Option<Arrived> {
         pending.take(handed, page).map(|one| one.what)
@@ -506,7 +450,7 @@ mod tests {
     #[test]
     fn with_no_window_at_all_one_is_opened_once_the_launch_is_through() {
         let pending = Pending::default();
-        pending.keep(Handed::Pdfs, [pdf()]);
+        pending.hold(Handed::Pdfs, vec![PDF.into()], None);
         assert_eq!(pending.next(Handed::Pdfs, &[]), Handover::Hold);
         pending.launched();
         assert_eq!(pending.next(Handed::Pdfs, &[]), Handover::Open);
@@ -514,61 +458,22 @@ mod tests {
         assert_eq!(pending.next(Handed::Pdfs, &[]), Handover::Hold);
     }
     #[test]
-    fn what_no_page_has_taken_of_a_start_at_the_end_is_started_again() {
-        let page = "https://example.com/".to_owned();
-        let again = |pending: &Pending, links: &[&str]| -> Vec<Vec<String>> {
-            let links = links.iter().map(|one| (*one).to_owned()).collect();
-            pending.left(links, "/").iter().map(|start| start.argv[1..].to_vec()).collect()
-        };
-        let brought = || {
-            let pending = Pending::default();
-            pending.hold(Handed::Pages, vec![page.clone()]);
-            pending.keep(Handed::Pdfs, [pdf()]);
-            pending
-        };
-        let closed = brought();
-        closed.0.held().called = true;
-        closed.take(Handed::Pages, "main");
-        closed.shown(Handed::Pages, Some(1));
-        assert_eq!(again(&closed, &[]), [[r"C:\Downloads\a.pdf"]]);
-        let given = || {
-            let given = brought();
-            given.0.held().called = true;
-            given.hold(Handed::Pdfs, vec!["b.pdf".into()]);
-            for handed in [Handed::Pages, Handed::Pdfs, Handed::Pdfs] {
-                given.take(handed, "main");
-            }
-            given
-        };
-        assert_eq!(again(&given(), &[]), [[page.as_str(), r"C:\Downloads\a.pdf", "b.pdf"]]);
-        let shown = given();
-        shown.shown(Handed::Pages, Some(1));
-        shown.shown(Handed::Pdfs, Some(1));
-        shown.page_gone("main");
-        assert_eq!(taken(&shown, Handed::Pdfs, "orden-2"), Some(Arrived::Plain("b.pdf".into())));
-        assert!(
-            again(&shown, &[]).is_empty(),
-            "what two pages went with is not given a third time"
-        );
-        let shown = given();
-        shown.shown(Handed::Pages, Some(1));
-        shown.shown(Handed::Pdfs, Some(1));
-        shown.shown(Handed::Pdfs, Some(2));
-        assert!(again(&shown, &[]).is_empty());
-        assert!(again(&brought(), &[]).is_empty(), "its own launch is not started again");
-        let quitting = Pending::default();
-        quitting.0.held().called = true;
-        let start = |arg: &str| {
-            Arc::new(Start { argv: vec!["orden".into(), arg.into()], cwd: String::new() })
-        };
-        assert!(quitting.heard(&start("a.pdf")));
-        assert_eq!(again(&quitting, &["orden://search"]), [["a.pdf"], ["orden://search"]]);
-        assert!(!quitting.heard(&start("b.pdf")), "a start after the end is not kept");
+    fn what_a_page_took_and_did_not_show_goes_to_one_more_page() {
+        let pending = Pending::default();
+        pending.hold(Handed::Pdfs, vec!["a.pdf".into(), "b.pdf".into()], None);
+        let take = |page| taken(&pending, Handed::Pdfs, page);
+        let (a, b) = (Arrived::Plain("a.pdf".into()), Arrived::Plain("b.pdf".into()));
+        assert_eq!([take("main"), take("main"), take("main")], [Some(a), Some(b.clone()), None]);
+        pending.shown(Handed::Pdfs, Some(1));
+        pending.page_gone("main");
+        assert_eq!([take("orden-2"), take("orden-2")], [Some(b), None]);
+        pending.page_gone("orden-2");
+        assert_eq!(take("orden-3"), None);
     }
     #[test]
     fn a_window_is_up_once_it_has_asked_for_its_pages() {
         let pending = Pending::default();
-        pending.hold(Handed::Pages, vec!["https://example.com/".into()]);
+        pending.hold(Handed::Pages, vec!["https://example.com/".into()], None);
         assert!(!pending.is_listening("main"));
         let page = Some(Arrived::Plain("https://example.com/".to_owned()));
         assert_eq!(taken(&pending, Handed::Pages, "main"), page);
@@ -579,11 +484,11 @@ mod tests {
     fn pdfs_wait_on_a_road_of_their_own() {
         let pending = Pending::default();
         let main = [window("main", true)];
-        pending.keep(Handed::Pdfs, [pdf()]);
+        pending.hold(Handed::Pdfs, vec![PDF.into()], None);
         assert_eq!(taken(&pending, Handed::Pages, "main"), None);
         assert_eq!(pending.next(Handed::Pdfs, &main), Handover::Hold);
         assert_eq!(taken(&pending, Handed::Pdfs, "main"), Some(pdf()));
-        pending.keep(Handed::Pdfs, [pdf()]);
+        pending.hold(Handed::Pdfs, vec![PDF.into()], None);
         assert_eq!(pending.next(Handed::Pdfs, &main), Handover::To("main".into()));
         pending.page_gone("main");
         assert!(!pending.is_listening("main"));
@@ -597,7 +502,8 @@ mod tests {
             store: store.map(str::to_owned),
             private,
         };
-        pending.keep(Handed::Pages, [page(Some("note_3f9a0c17e2b4d685"), false), page(None, true)]);
+        let kept = [page(Some("note_3f9a0c17e2b4d685"), false), page(None, true)];
+        pending.0.held().pages.given.add(kept, None);
         let both = [(); 2].map(|()| pending.take(Handed::Pages, "main"));
         let taken = serde_json::to_value(both).expect("said");
         assert_eq!(
@@ -671,10 +577,7 @@ mod tests {
             args.iter().map(std::ffi::OsString::from).collect()
         };
         let bing = "https://www.bing.com/search?q=ordnett&FORM=WSBEDG&PC=WSBREC";
-        assert_eq!(
-            restarted_with(&line(&["orden.exe", "--url", bing])),
-            line(&["orden.exe", "--relaunched"])
-        );
+        assert_eq!(restarted_with(&line(&["orden.exe", "--url", bing])), line(&["orden.exe"]));
         assert_eq!(
             restarted_with(&line(&[
                 "orden",
@@ -689,20 +592,22 @@ mod tests {
                 "--url",
                 "--kept-after-the-link",
             ])),
-            line(&["orden", "--remote-debugging-port=9222", "--relaunched"])
+            line(&["orden", "--remote-debugging-port=9222"])
         );
         assert_eq!(restarted_with(&[]), line(&[]));
     }
     #[test]
-    fn a_restart_is_told_it_is_a_relaunch_once() {
-        let line = |args: &[&str]| -> Vec<std::ffi::OsString> {
-            args.iter().map(std::ffi::OsString::from).collect()
+    fn each_file_is_a_start_of_its_own() {
+        let one_by_one = |argv: &[&str]| -> Vec<Vec<String>> {
+            let argv: Vec<String> = argv.iter().map(|one| (*one).to_owned()).collect();
+            crate::handover::one_by_one(&argv, "/").into_iter().map(|one| one.argv).collect()
         };
-        let again =
-            restarted_with(&line(&["orden", "--relaunched", "--remote-debugging-port=9222"]));
-        assert_eq!(again, line(&["orden", "--remote-debugging-port=9222", "--relaunched"]));
-        assert!(relaunched(&again));
-        assert!(!relaunched(&line(&["orden", "notes/a.md"])));
-        assert!(!relaunched(&line(&["--relaunched"])));
+        assert_eq!(
+            one_by_one(&["orden", "a.pdf", "--flag", "b.pdf"]),
+            [["orden", "--flag", "a.pdf"], ["orden", "--flag", "b.pdf"]]
+        );
+        assert_eq!(one_by_one(&["orden"]), [["orden"]]);
+        let link = ["orden", "--url", "https://example.com/", "more"];
+        assert_eq!(one_by_one(&link), [link]);
     }
 }

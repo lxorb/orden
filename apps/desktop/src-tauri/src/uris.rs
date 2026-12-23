@@ -19,29 +19,33 @@ pub fn watch(app: &AppHandle) {
         }
     });
     let launched = said(app.deep_link().get_current().ok().flatten().unwrap_or_default(), &schemes);
-    app.state::<Pending>().0.held().add(launched);
+    app.state::<Pending>().0.held().add(launched, None);
 }
 #[cfg(desktop)]
 pub fn watch(app: &AppHandle) {
-    #[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
-    {
-        use tauri_plugin_deep_link::DeepLinkExt as _;
+    use tauri_plugin_deep_link::DeepLinkExt as _;
+    if cfg!(any(target_os = "linux", all(debug_assertions, windows))) {
         let _ = app.deep_link().register_all();
     }
-    hand_over(app, &launched_with());
 }
 #[cfg(desktop)]
 fn launched_with() -> Vec<String> {
     std::env::args_os().map(|one| one.to_string_lossy().into_owned()).collect()
 }
 #[cfg(desktop)]
-pub fn hand_over(app: &AppHandle, args: &[String]) {
+pub fn hand_over(
+    app: &AppHandle,
+    args: &[String],
+    ticket: Option<&orden_base::one_app::Ticket>,
+) -> bool {
     let links = links_in(args, &schemes_of(app))
         .into_iter()
         .filter(|link| !orden_reminders::reminders::answer_link(app, link));
     let links: Vec<String> = links.collect();
-    app.state::<Pending>().0.held().add(links);
+    let brings = !links.is_empty();
+    app.state::<Pending>().0.held().add(links, ticket);
     deliver(app);
+    brings
 }
 #[cfg(desktop)]
 fn links_in(args: &[String], schemes: &[String]) -> Vec<String> {

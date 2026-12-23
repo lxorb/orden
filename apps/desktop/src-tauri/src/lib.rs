@@ -448,50 +448,22 @@ pub fn run() {
     run_on(tauri::Builder::default());
     #[cfg(desktop)]
     {
+        #[cfg(not(target_os = "linux"))]
+        if let Some(code) = handover::answer() {
+            std::process::exit(code);
+        }
         let identifier = env!("ORDEN_IDENTIFIER");
-        let Some(claim) = claimed(identifier) else {
+        let Some(folder) = handover::claimed(identifier) else {
             return;
         };
-        if matches!(claim, one_app::Claim::Ours(_)) {
-            orden_carry::old_home::carry_home(identifier);
-            orden_carry::old_engine::carry_storage(identifier);
-            if let Some(engine) = engine::cef_root() {
-                orden_extensions::extensions::before_the_engine(&engine);
-            }
-            trace::follow(identifier);
+        orden_carry::old_home::carry_home(identifier);
+        orden_carry::old_engine::carry_storage(identifier);
+        if let Some(engine) = engine::cef_root() {
+            orden_extensions::extensions::before_the_engine(&engine);
         }
-        run_on(tauri::Builder::default().runtime(engine::cef_runtime()), claim);
+        trace::follow(identifier);
+        run_on(tauri::Builder::default().runtime(engine::cef_runtime()), folder);
     }
-}
-#[cfg(desktop)]
-fn claimed(identifier: &str) -> Option<one_app::Claim> {
-    let turn = if launch::relaunched(&std::env::args_os().collect::<Vec<_>>()) {
-        one_app::Turn::Relaunch
-    } else {
-        one_app::Turn::Start
-    };
-    let data = dirs::data_local_dir().map(|dir| dir.join(identifier));
-    match one_app::claim(data.as_deref(), turn, ENDING, || handover::handed_over(identifier)) {
-        one_app::Claim::HandedOver => None,
-        claim => Some(claim),
-    }
-}
-#[cfg(desktop)]
-const ENDING: std::time::Duration = std::time::Duration::from_secs(30);
-#[cfg(desktop)]
-fn as_a_guest(builder: tauri::Builder<Engine>, mut context: tauri::Context) {
-    let _ = engine::take_ui_window(&mut context);
-    builder
-        .setup(|_| {
-            eprintln!("orden: another Orden runs on this data folder");
-            std::process::exit(2);
-        })
-        .build(context)
-        .unwrap_or_else(|error| {
-            eprintln!("orden: another Orden runs on this data folder ({error})");
-            std::process::exit(2);
-        })
-        .run(|_, _| {});
 }
 #[cfg(desktop)]
 #[must_use]
@@ -510,7 +482,7 @@ pub fn cef_helper() -> bool {
     tauri_runtime_cef::run_cef_helper_process();
     true
 }
-pub fn run_on(builder: tauri::Builder<Engine>, #[cfg(desktop)] claim: one_app::Claim) {
+pub fn run_on(builder: tauri::Builder<Engine>, #[cfg(desktop)] folder: one_app::DataFolder) {
     #[cfg(desktop)]
     if orden_placement::foreground::hold() {
         eprintln!(
@@ -523,13 +495,7 @@ pub fn run_on(builder: tauri::Builder<Engine>, #[cfg(desktop)] claim: one_app::C
     )]
     let mut context = tauri::generate_context!();
     #[cfg(desktop)]
-    let builder = match claim {
-        one_app::Claim::Ours(folder) => builder.manage(folder),
-        one_app::Claim::Guest | one_app::Claim::HandedOver => {
-            as_a_guest(builder, context);
-            return;
-        }
-    };
+    let builder = builder.manage(folder);
     #[cfg(desktop)]
     trace::mark("engine chosen");
     #[cfg(desktop)]
@@ -537,13 +503,12 @@ pub fn run_on(builder: tauri::Builder<Engine>, #[cfg(desktop)] claim: one_app::C
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_single_instance::init(launch::second_launch_heard))
         .manage(launch::Pending::default())
         .manage(launch::restart_env());
     #[cfg(desktop)]
     let builder = lifecycle::managed(builder);
     #[cfg(desktop)]
-    trace::mark("plugins: updater, dialog, process, one instance");
+    trace::mark("plugins: updater, dialog, process");
     let builder = links_out_and_in(builder);
     trace::mark("plugins: opener, os, deep link");
     let builder = builder
@@ -591,13 +556,7 @@ pub fn run_on(builder: tauri::Builder<Engine>, #[cfg(desktop)] claim: one_app::C
     #[cfg(desktop)]
     let builder = builder.setup(move |app| {
         let made = ready(app, ui.as_ref());
-        if let Some(Err(error)) = app.try_state::<one_app::DataFolder>().map(|folder| folder.ready()) {
-            logs::say(
-                app.handle(),
-                "warn",
-                &format!("the data folder's ready lock could not be taken, so later starts wait for this Orden to end: {error}"),
-            );
-        }
+        handover::listen(app.handle());
         made
     });
     #[cfg(not(desktop))]
@@ -820,8 +779,9 @@ fn ready(
     #[cfg(desktop)]
     {
         let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
-        let cwd = std::env::current_dir().unwrap_or_default();
-        launch::hold_handed(handle, &args, &cwd);
+        for own in &handle.state::<one_app::DataFolder>().own {
+            launch::hold_own(handle, own);
+        }
         quick_add::asked_at_launch(&args);
         trace::mark(if orden_base::handed::for_a_link(&args) {
             "launch arguments, a link's"
@@ -900,9 +860,7 @@ fn watched(handle: &tauri::AppHandle) {
         "info",
         &format!("started Orden {} (pid {})", handle.package_info().version, std::process::id()),
     );
-    handover::said(handle);
-    if let Some(why) = handle.try_state::<one_app::DataFolder>().and_then(|folder| folder.unheld())
-    {
+    if let Some(why) = handle.state::<one_app::DataFolder>().unheld() {
         logs::say(
             handle,
             "warn",

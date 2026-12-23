@@ -37,7 +37,6 @@ GWL_EXSTYLE = -20
 WS_EX_LAYERED = 0x0008_0000
 LWA_ALPHA = 0x0000_0002
 UNDRAWN = frozenset({"Tao Thread Event Target", "Winit Thread Event Target"})
-UNDRAWN_SUFFIX = "-sic"
 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
 TH32CS_SNAPPROCESS = 0x00000002
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
@@ -238,7 +237,7 @@ def in_view(look: Look, pids: Collection[int]) -> list[str]:
         where = f"{left},{top} {right - left}x{bottom - top}"
         if one.hwnd == look.front:
             found.append(f"{one.kind} 0x{one.hwnd:X} of pid {one.pid} is the window in front, at {where}")
-        elif one.kind in UNDRAWN or one.kind.endswith(UNDRAWN_SUFFIX):
+        elif one.kind in UNDRAWN:
             continue
         elif one.visible and on_a_screen(one.box, look.screens) and not see_through(one.hwnd):
             found.append(f"{one.kind} 0x{one.hwnd:X} of pid {one.pid} is on a screen at {where}")

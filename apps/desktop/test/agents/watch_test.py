@@ -50,10 +50,7 @@ class WhatIsInView(unittest.TestCase):
         look = desk(window(1, ENGINE, (10, 10, 10, 400)), window(2, ENGINE, (10, 10, 400, 10)))
         self.assertEqual(in_view(look, FAMILY), [])
     def test_the_windows_kept_for_messages_are_not(self) -> None:
-        look = desk(
-            window(1, APP, (0, 0, 13, 13), kind="Tao Thread Event Target"),
-            window(2, APP, (0, 0, 13, 13), kind="so.orden.Orden.probe.x-sic"),
-        )
+        look = desk(window(1, APP, (0, 0, 13, 13), kind="Tao Thread Event Target"))
         self.assertEqual(in_view(look, FAMILY), [])
     def test_but_even_one_of_those_in_front_is(self) -> None:
         look = desk(window(1, APP, (0, 0, 13, 13), kind="Tao Thread Event Target"), front=1)

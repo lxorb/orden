@@ -317,7 +317,7 @@ class Run:
         if now != self.keys:
             raise AssertionError(f"the keyboard moved by {when}: {self.keys} then {now}")
     def watch_windows(self, seconds: float) -> None:
-        from probe_app import UNDRAWN, UNDRAWN_SUFFIX, family, in_physical_pixels, look, on_a_screen
+        from probe_app import UNDRAWN, family, in_physical_pixels, look, on_a_screen
         in_physical_pixels()
         pids = family(self.probe.app.pid)
         known = self.before | {one["hwnd"] for one in self.windows}
@@ -325,8 +325,7 @@ class Run:
         while time.perf_counter() < until:
             now = look(pids)
             for one in now.windows:
-                helper = one.kind in UNDRAWN or one.kind.endswith(UNDRAWN_SUFFIX)
-                if one.visible and not helper and one.hwnd not in known:
+                if one.visible and one.kind not in UNDRAWN and one.hwnd not in known:
                     known.add(one.hwnd)
                     self.windows.append({"hwnd": one.hwnd, "pid": one.pid, "kind": one.kind, "box": one.box,
                                          "on a screen": on_a_screen(one.box, now.screens)})

@@ -197,15 +197,16 @@ tauri-runtime-cef = { version = "=3.0.0-alpha.6", features = ["devtools"] }
 tauri-plugin-dialog.workspace = true
 tauri-plugin-process = "=3.0.0-alpha.3"
 tempfile.workspace = true
-tauri-plugin-single-instance = "=3.0.0-alpha.3"
 tauri-plugin-updater.workspace = true
 tauri-plugin-global-shortcut = "=3.0.0-alpha.3"
 dirs.workspace = true
 
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
 tauri = { version = "=3.0.0-alpha.5", features = ["tray-icon"] }
+rfd = { version = "0.16", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+libc.workspace = true
 security-framework = "3"
 objc2.workspace = true
 objc2-foundation.workspace = true

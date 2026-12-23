@@ -1,112 +1,137 @@
-#[cfg(windows)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Found {
-    Nothing,
-    Handed,
-    Silent,
-}
-#[cfg(windows)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Asked {
-    End,
-    Leave,
-    Answered,
-    Gone,
-}
-use orden_base::one_app::Answer;
+use orden_base::one_app::{Come, DataFolder, Start, Starting, UP};
+use std::sync::OnceLock;
+use tauri::{AppHandle, Manager as _};
 
-static ENDED: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-#[cfg(windows)]
-pub fn handed_over(identifier: &str) -> Answer {
-    let names = Names::of(identifier);
-    let launch = arguments();
-    match handed(&names, &launch, ANSWER) {
-        Found::Nothing => Answer::Unheard,
-        Found::Handed => Answer::Taken,
-        Found::Silent => match asked(&names, &launch) {
-            Asked::Answered | Asked::Leave => Answer::Taken,
-            Asked::Gone => Answer::Unheard,
-            Asked::End => match names.owner() {
-                None => Answer::Unheard,
-                Some(pid) if ended(pid) => {
-                    let _ = ENDED.set(pid);
-                    Answer::Unheard
-                }
-                Some(_) => Answer::Unasked,
-            },
-        },
-    }
-}
-#[cfg(target_os = "linux")]
-pub fn handed_over(identifier: &str) -> Answer {
-    let mut launch: Vec<String> =
-        std::env::args_os().map(|arg| arg.to_string_lossy().into_owned()).collect();
-    if let Some(token) = orden_base::linux::launched_with() {
-        launch.push(format!("{}{token}", crate::launch::TOKEN_FLAG));
-    }
-    let bus = zbus::blocking::connection::Builder::session()
-        .and_then(|bus| bus.method_timeout(ANSWER).build());
-    let Ok(bus) = bus else {
-        return Answer::Unasked;
-    };
-    if on_the_bus(&bus, identifier, &launch).unwrap_or(false) {
-        Answer::Taken
-    } else {
-        Answer::Unheard
-    }
-}
-#[cfg(target_os = "linux")]
-fn on_the_bus(
-    bus: &zbus::blocking::Connection,
-    identifier: &str,
-    launch: &[String],
-) -> zbus::Result<bool> {
-    let name = format!("{identifier}.SingleInstance");
-    let path = format!("/{}", name.replace('.', "/").replace('-', "_"));
-    let taken: bool = bus
-        .call_method(
-            Some("org.freedesktop.DBus"),
-            "/org/freedesktop/DBus",
-            Some("org.freedesktop.DBus"),
-            "NameHasOwner",
-            &(name.as_str(),),
-        )?
-        .body()
-        .deserialize()?;
-    if !taken {
-        return Ok(false);
-    }
+mod older;
+
+static ENDED: OnceLock<u32> = OnceLock::new();
+pub fn claimed(identifier: &str) -> Option<DataFolder> {
+    #[cfg(target_os = "linux")]
+    let token = orden_base::linux::launched_with();
+    #[cfg(not(target_os = "linux"))]
+    let token = None::<&str>;
+    let argv: Vec<String> = std::env::args_os()
+        .map(|one| one.to_string_lossy().into_owned())
+        .chain(token.map(|token| format!("{}{token}", crate::launch::TOKEN_FLAG)))
+        .collect();
     let cwd = std::env::current_dir().unwrap_or_default().to_string_lossy().into_owned();
-    bus.call_method(
-        Some(name.as_str()),
-        path.as_str(),
-        Some("org.SingleInstance.DBus"),
-        "ExecuteCallback",
-        &(launch, cwd.as_str()),
-    )?;
-    Ok(true)
-}
-#[cfg(target_os = "macos")]
-pub fn handed_over(identifier: &str) -> Answer {
-    if on_the_socket(identifier).is_ok() {
-        Answer::Taken
-    } else {
-        Answer::Unheard
+    let starts = one_by_one(&argv, &cwd);
+    let data = dirs::data_local_dir().map(|dir| dir.join(identifier));
+    let starting = Starting::new(data, starts.clone());
+    let an_older_one_is_there = || {
+        let told = starts.iter().map(|start| older::told(identifier, start)).max();
+        match told.unwrap_or(older::Told::Nobody) {
+            older::Told::Nobody => return false,
+            older::Told::Heard => starting.done(),
+            older::Told::Unanswered => tell(NOT_RESPONDING),
+        }
+        true
+    };
+    let settled = |come| match come {
+        Come::Ours(folder) => (!an_older_one_is_there()).then_some(folder),
+        Come::Shown => None,
+        Come::Untold(error) => {
+            if !an_older_one_is_there() {
+                eprintln!("orden: another Orden runs on this data folder ({error})");
+                tell(&error);
+            }
+            None
+        }
+    };
+    if let Ok(come) = starting.wait(starting.unanswered()) {
+        return settled(come);
     }
+    if an_older_one_is_there() {
+        return None;
+    }
+    if let Some(pid) = starting.may_end() {
+        let mut question = match asked(END_IT, true) {
+            Ok(question) => question,
+            Err(error) => {
+                let said = format!("stall: the Orden before this one (pid {pid}) is not responding and nobody can be asked, so this start waits until it ends: {error}");
+                eprintln!("orden: {said}");
+                orden_base::logs::note("warn", &said);
+                let Ok(come) = starting.wait(|| None::<std::convert::Infallible>);
+                return settled(come);
+            }
+        };
+        match starting.wait(|| question.try_wait().transpose()) {
+            Ok(come) => {
+                let _ = question.kill();
+                let _ = question.wait();
+                return settled(come);
+            }
+            Err(Ok(said)) if said.success() => {
+                if starting.end(pid) {
+                    let _ = ENDED.set(pid);
+                }
+            }
+            Err(_) => return None,
+        }
+        if let Ok(come) = starting.wait(starting.unanswered()) {
+            return settled(come);
+        }
+    }
+    tell(NOT_RESPONDING);
+    None
 }
-#[cfg(target_os = "macos")]
-fn on_the_socket(identifier: &str) -> std::io::Result<()> {
-    use std::io::{Read as _, Write as _};
-    let name = identifier.replace(['.', '-'], "_");
-    let mut there = std::os::unix::net::UnixStream::connect(format!("/tmp/{name}_si.sock"))?;
-    there.set_read_timeout(Some(ANSWER))?;
-    let args: Vec<_> = std::env::args_os().map(|arg| arg.to_string_lossy().into_owned()).collect();
-    let cwd = std::env::current_dir().unwrap_or_default();
-    write!(there, "{}\0\0{}", cwd.display(), args.join("\0"))?;
-    there.shutdown(std::net::Shutdown::Write)?;
-    there.read_to_end(&mut Vec::new()).map(|_| ())
+const NOT_RESPONDING: &str = "Orden is not responding.";
+const END_IT: &str = "Orden is not responding.\n\nEnd it and open Orden again?";
+fn tell(words: &str) {
+    let _ = asked(words, false).and_then(|mut told| told.wait());
 }
-pub fn said(app: &tauri::AppHandle) {
+fn asked(words: &str, may_end: bool) -> std::io::Result<std::process::Child> {
+    if orden_placement::placement::asked_away() {
+        return Err(std::io::ErrorKind::Unsupported.into());
+    }
+    #[cfg(target_os = "linux")]
+    let mut dialog = {
+        let mut zenity = orden_base::outside::command("zenity");
+        zenity.args(["--no-markup", "--title", "Orden", "--text", words]);
+        zenity.arg(if may_end { "--question" } else { "--warning" });
+        zenity.args(
+            may_end.then_some(["--ok-label", "OK", "--cancel-label", "Cancel"]).iter().flatten(),
+        );
+        zenity
+    };
+    #[cfg(not(target_os = "linux"))]
+    let mut dialog = {
+        let mut orden = orden_base::outside::command(std::env::current_exe()?);
+        orden.args([ASKS, if may_end { END_IT } else { words }]);
+        orden
+    };
+    dialog.spawn()
+}
+#[cfg(not(target_os = "linux"))]
+const ASKS: &str = "ask-the-person";
+#[cfg(not(target_os = "linux"))]
+pub fn answer() -> Option<i32> {
+    use rfd::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
+    let words = match std::env::args().collect::<Vec<_>>().as_slice() {
+        [_, mode, words] if mode == ASKS => words.clone(),
+        _ => return None,
+    };
+    let may_end = words == END_IT;
+    let said = MessageDialog::new()
+        .set_level(MessageLevel::Warning)
+        .set_title("Orden")
+        .set_description(words)
+        .set_buttons(if may_end { MessageButtons::OkCancel } else { MessageButtons::Ok })
+        .show();
+    Some(i32::from(said != MessageDialogResult::Ok))
+}
+pub fn one_by_one(argv: &[String], cwd: &str) -> Vec<Start> {
+    let start = |argv| Start { argv, cwd: cwd.to_owned() };
+    let (said, brought): (Vec<_>, Vec<_>) =
+        argv.iter().enumerate().partition(|(at, one)| *at == 0 || one.starts_with('-'));
+    if brought.len() < 2 || orden_base::handed::for_a_link(argv) {
+        return vec![start(argv.to_vec())];
+    }
+    let said: Vec<String> = said.into_iter().map(|(_, one)| one.clone()).collect();
+    brought.into_iter().map(|(_, one)| start(said.iter().chain([one]).cloned().collect())).collect()
+}
+pub fn listen(app: &AppHandle) {
+    let folder = app.state::<DataFolder>();
     if let Some(pid) = ENDED.get() {
         orden_base::logs::say(
             app,
@@ -116,179 +141,29 @@ pub fn said(app: &tauri::AppHandle) {
             ),
         );
     }
-}
-const ANSWER: std::time::Duration = std::time::Duration::from_secs(2);
-#[cfg(windows)]
-const MARK: usize = 1543;
-#[cfg(windows)]
-struct Names {
-    class: Vec<u16>,
-    window: Vec<u16>,
-}
-#[cfg(windows)]
-impl Names {
-    fn of(identifier: &str) -> Self {
-        let wide = |text: String| text.encode_utf16().chain(std::iter::once(0)).collect();
-        Self { class: wide(format!("{identifier}-sic")), window: wide(format!("{identifier}-siw")) }
+    for one in folder.left() {
+        crate::launch::begin(app, one);
     }
-    #[allow(unsafe_code, reason = "a window is found through FindWindowW")]
-    fn find(&self) -> Option<windows::Win32::Foundation::HWND> {
-        use windows::core::PCWSTR;
-        use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
-        unsafe { FindWindowW(PCWSTR(self.class.as_ptr()), PCWSTR(self.window.as_ptr())) }
-            .ok()
-            .filter(|window| !window.is_invalid())
-    }
-    #[allow(unsafe_code, reason = "a window's process is asked through GetWindowThreadProcessId")]
-    fn owner(&self) -> Option<u32> {
-        use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
-        let window = self.find()?;
-        let mut pid = 0u32;
-        unsafe { GetWindowThreadProcessId(window, Some(&raw mut pid)) };
-        (pid != 0 && pid != std::process::id()).then_some(pid)
-    }
-}
-#[cfg(windows)]
-fn arguments() -> Vec<u8> {
-    let folder = std::env::current_dir().unwrap_or_default().into_os_string();
-    let said = std::iter::once(folder).chain(std::env::args_os());
-    said.map(|one| one.to_string_lossy().into_owned()).collect::<Vec<_>>().join("\0").into_bytes()
-}
-#[cfg(windows)]
-#[allow(unsafe_code, reason = "the hand-over is a WM_COPYDATA message, which only Win32 sends")]
-fn handed(names: &Names, launch: &[u8], within: std::time::Duration) -> Found {
-    use windows::Win32::Foundation::{LPARAM, WPARAM};
-    use windows::Win32::System::DataExchange::COPYDATASTRUCT;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        SendMessageTimeoutW, SMTO_ABORTIFHUNG, WM_COPYDATA,
-    };
-
-    let Some(window) = names.find() else {
-        return Found::Nothing;
-    };
-    let data = COPYDATASTRUCT {
-        dwData: MARK,
-        cbData: u32::try_from(launch.len()).unwrap_or(u32::MAX),
-        lpData: launch.as_ptr().cast_mut().cast(),
-    };
-    let mut result = 0usize;
-    let sent = unsafe {
-        SendMessageTimeoutW(
-            window,
-            WM_COPYDATA,
-            WPARAM(0),
-            LPARAM(std::ptr::from_ref(&data) as isize),
-            SMTO_ABORTIFHUNG,
-            u32::try_from(within.as_millis()).unwrap_or(u32::MAX),
-            Some(&raw mut result),
-        )
-    };
-    if sent.0 != 0 {
-        Found::Handed
-    } else if names.find().is_none() {
-        Found::Nothing
-    } else {
-        Found::Silent
-    }
-}
-#[cfg(windows)]
-#[allow(unsafe_code, reason = "the question is a Win32 message box")]
-fn asked(names: &Names, launch: &[u8]) -> Asked {
-    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-    use std::sync::Arc;
-    use windows::core::w;
-    use windows::Win32::Foundation::{LPARAM, WPARAM};
-    use windows::Win32::System::Threading::GetCurrentThreadId;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        MessageBoxW, PostThreadMessageW, IDCANCEL, IDOK, MB_ICONWARNING, MB_OKCANCEL,
-        MB_SETFOREGROUND, WM_QUIT,
-    };
-
-    let asking = Arc::new(AtomicU32::new(unsafe { GetCurrentThreadId() }));
-    let answered = Arc::new(AtomicBool::new(false));
-    let done = Arc::new(AtomicBool::new(false));
-    let trying = {
-        let (asking, answered, done) = (asking.clone(), answered.clone(), done.clone());
-        let launch = launch.to_vec();
-        let names = Names { class: names.class.clone(), window: names.window.clone() };
-        std::thread::spawn(move || {
-            while !done.load(Ordering::SeqCst) {
-                let found = handed(&names, &launch, std::time::Duration::from_millis(500));
-                if found != Found::Silent {
-                    answered.store(true, Ordering::SeqCst);
-                    let _ = unsafe {
-                        PostThreadMessageW(
-                            asking.load(Ordering::SeqCst),
-                            WM_QUIT,
-                            WPARAM(0),
-                            LPARAM(0),
-                        )
-                    };
-                    return found;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(500));
-            }
-            Found::Silent
-        })
-    };
-    let chosen = if orden_placement::placement::asked_away() {
-        match std::env::var("ORDEN_PROBE_NOT_RESPONDING").as_deref() {
-            Ok("end") => IDOK,
-            Ok("wait") => {
-                let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
-                while !answered.load(Ordering::SeqCst) && std::time::Instant::now() < until {
-                    std::thread::sleep(std::time::Duration::from_millis(50));
-                }
-                IDCANCEL
-            }
-            _ => IDCANCEL,
+    folder.says(UP);
+    let app = app.clone();
+    std::thread::spawn(move || loop {
+        orden_base::one_app::until_the_next_look();
+        if app.state::<DataFolder>().waited_for() {
+            let (done, heard) = std::sync::mpsc::channel::<()>();
+            let there = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                hear(&there);
+                drop(done);
+            });
+            let _ = heard.recv();
         }
-    } else {
-        unsafe {
-            MessageBoxW(
-                None,
-                w!("Orden is not responding.\n\nEnd it and open Orden again?"),
-                w!("Orden"),
-                MB_OKCANCEL | MB_ICONWARNING | MB_SETFOREGROUND,
-            )
-        }
-    };
-    done.store(true, Ordering::SeqCst);
-    match trying.join() {
-        Ok(Found::Handed) => Asked::Answered,
-        Ok(Found::Nothing) => Asked::Gone,
-        _ if chosen == IDOK => Asked::End,
-        _ => Asked::Leave,
-    }
+    });
 }
-#[cfg(windows)]
-#[allow(unsafe_code, reason = "a process is ended through TerminateProcess")]
-fn ended(pid: u32) -> bool {
-    use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
-    use windows::Win32::System::Threading::{
-        OpenProcess, TerminateProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
-    };
-
-    const GOING: u32 = 10_000;
-    unsafe {
-        let Ok(process) = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid) else {
-            return false;
-        };
-        let _ = TerminateProcess(process, 1);
-        let gone = WaitForSingleObject(process, GOING) == WAIT_OBJECT_0;
-        let _ = CloseHandle(process);
-        gone
+fn hear(app: &AppHandle) {
+    if crate::lifecycle::leaving(app) {
+        return;
     }
-}
-#[cfg(all(test, windows))]
-mod tests {
-    use super::{arguments, handed, Found, Names};
-    use std::time::Duration;
-
-    #[test]
-    fn nothing_running_is_nothing_to_hand_to() {
-        let names = Names::of("so.orden.Orden.test.nobody-runs-this");
-        assert_eq!(handed(&names, &arguments(), Duration::from_millis(50)), Found::Nothing);
-        assert_eq!(names.owner(), None);
+    for one in app.state::<DataFolder>().heard() {
+        crate::launch::begin(app, one);
     }
 }

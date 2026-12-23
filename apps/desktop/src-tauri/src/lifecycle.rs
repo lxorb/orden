@@ -97,7 +97,9 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
         #[cfg(target_os = "macos")]
         RunEvent::Opened { urls } => {
             let argv = std::iter::once(String::new()).chain(urls.iter().map(ToString::to_string));
-            launch::second_launch_heard(app, argv.collect(), String::new());
+            for start in crate::handover::one_by_one(&argv.collect::<Vec<_>>(), "") {
+                launch::started(app, start);
+            }
         }
         RunEvent::Ready => {
             #[cfg(target_os = "macos")]
@@ -115,7 +117,6 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
             exit_requested(app, code, &api);
         }
         RunEvent::Exit => {
-            let_go(app);
             orden_crashes::crashes::ended_well();
             orden_pty::terminal::end_all(app);
             orden_ai::ai_cli::end_all(app);
@@ -158,12 +159,6 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
         }
         _ => {}
     }
-}
-fn let_go(app: &AppHandle) {
-    if let Some(folder) = app.try_state::<orden_base::one_app::DataFolder>() {
-        folder.leaving();
-    }
-    launch::pass_on(app);
 }
 fn helpers_stay(mac: bool, now: u8, documents: usize, tray: bool) -> bool {
     mac || tray || documents > 0 || now != RUNNING
@@ -405,12 +400,12 @@ fn turn(app: &AppHandle, to: u8) {
 fn ends_in_time(app: &AppHandle) {
     let last = app.clone();
     state(app).2.call_once(|| {
+        app.state::<orden_base::one_app::DataFolder>().says(orden_base::one_app::ENDING);
         orden_crashes::crashes::end_within(QUIT_WITHIN, move || last_words(&last));
     });
 }
 fn last_words(app: &AppHandle) {
     app.state::<Installer>().take_once_over(INSTALL_WITHIN);
-    let_go(app);
     let left = if state(app).now() == LEAVING {
         "for the engine to end"
     } else {

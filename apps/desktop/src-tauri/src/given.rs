@@ -1,10 +1,15 @@
+use orden_base::one_app::Ticket;
 use std::collections::VecDeque;
 
 pub struct Given<T> {
-    waiting: VecDeque<T>,
-    back: VecDeque<T>,
-    with: Vec<(u32, String, Option<T>)>,
+    waiting: VecDeque<Item<T>>,
+    back: VecDeque<Item<T>>,
+    with: Vec<(u32, String, Item<T>, bool)>,
     last: u32,
+}
+struct Item<T> {
+    what: T,
+    ticket: Option<Ticket>,
 }
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub struct One<T> {
@@ -17,18 +22,21 @@ impl<T> Default for Given<T> {
     }
 }
 impl<T: Clone> Given<T> {
-    pub fn add(&mut self, more: impl IntoIterator<Item = T>) {
-        self.waiting.extend(more);
+    pub fn add(&mut self, more: impl IntoIterator<Item = T>, ticket: Option<&Ticket>) {
+        let item = |what| Item { what, ticket: ticket.cloned() };
+        self.waiting.extend(more.into_iter().map(item));
     }
     pub fn shown(&mut self, id: Option<u32>) {
-        self.with.retain(|(one, ..)| Some(*one) != id);
+        for (_, _, item, _) in self.with.extract_if(.., |(one, ..)| Some(*one) == id) {
+            item.ticket.iter().for_each(Ticket::done);
+        }
     }
     pub fn take(&mut self, page: &str) -> Option<One<T>> {
-        let again = self.back.pop_front();
-        let first = if again.is_none() { self.waiting.pop_front() } else { None };
-        let what = again.or_else(|| first.clone())?;
+        let again = !self.back.is_empty();
+        let item = self.back.pop_front().or_else(|| self.waiting.pop_front())?;
+        let what = item.what.clone();
         self.last += 1;
-        self.with.push((self.last, page.to_owned(), first));
+        self.with.push((self.last, page.to_owned(), item, again));
         Some(One { id: self.last, what })
     }
 }
@@ -37,20 +45,8 @@ impl<T> Given<T> {
     pub fn waits(&self) -> bool {
         !self.back.is_empty() || !self.waiting.is_empty()
     }
-    pub fn is_over(&self) -> bool {
-        !self.waits() && self.with.iter().all(|(_, _, what)| what.is_none())
-    }
     pub fn page_gone(&mut self, page: &str) {
-        self.gone(|at| at == page);
-    }
-    pub fn left(&mut self) -> Vec<T> {
-        self.gone(|_| true);
-        self.back.drain(..).chain(self.waiting.drain(..)).collect()
-    }
-    fn gone(&mut self, gone: impl Fn(&str) -> bool) {
-        let (back, with): (Vec<_>, Vec<_>) =
-            std::mem::take(&mut self.with).into_iter().partition(|(_, at, _)| gone(at));
-        self.with = with;
-        self.back.extend(back.into_iter().filter_map(|(_, _, what)| what));
+        let gone = self.with.extract_if(.., |(_, at, ..)| *at == page);
+        self.back.extend(gone.filter(|(.., again)| !again).map(|(_, _, item, _)| item));
     }
 }

@@ -16,7 +16,7 @@ from native_app import App, _close_on_linux, _close_on_windows, config_of, endpo
 
 ROUNDS = 10
 SPACE = "Kept through ends"
-LOCKS = ("app.lock", "app-ready.lock", "app-starting.lock")
+LOCKS = ("app.lock",)
 ENDS = ("tree", "main", "unwaited", "quit") if sys.platform == "win32" else ("main", "group", "unwaited", "quit")
 GONE = 90
 STAYS = 20
@@ -64,6 +64,9 @@ class Drive:
         return app, ""
     def held(self) -> list[str]:
         return [name for name in LOCKS if (self.data / name).exists() and locked(self.data / name)]
+    def up_now(self) -> bool:
+        holder = self.data / "starts" / "holder"
+        return holder.exists() and holder.read_text(encoding="utf-8").endswith("up")
     def others(self, pid: int) -> list[str]:
         if sys.platform == "win32":
             from probe_app import image_of, parents
@@ -82,7 +85,7 @@ class Drive:
         page.write_text(f"<!doctype html><title>{title}</title><p>{title}", encoding="utf-8")
         if failed := asked_to_quit(first.pid):
             return failed
-        if when == "ending" and not waited(lambda: "app-ready.lock" not in self.held(), GONE, 0.01):
+        if when == "ending" and not waited(lambda: not self.up_now(), GONE, 0.01):
             return f"the Orden asked to quit was not ending after {GONE} s"
         _, secret = self.started(str(page))
         try:

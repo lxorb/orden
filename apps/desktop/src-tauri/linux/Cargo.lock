@@ -3651,6 +3651,7 @@ dependencies = [
  "cef",
  "dirs 6.0.0",
  "global-hotkey",
+ "libc",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
@@ -3679,6 +3680,7 @@ dependencies = [
  "orden-system",
  "orden-web",
  "orden-web-engine",
+ "rfd",
  "security-framework 3.7.0",
  "serde",
  "serde_json",
@@ -3690,7 +3692,6 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-os",
  "tauri-plugin-process",
- "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tauri-runtime",
  "tauri-runtime-cef",
@@ -6254,22 +6255,6 @@ checksum = "fd60a494f144af72d33e43640ca37f876101b513f647cca45fc346810bc76831"
 dependencies = [
  "tauri",
  "tauri-plugin 3.0.0-alpha.4",
-]
-
-[[package]]
-name = "tauri-plugin-single-instance"
-version = "3.0.0-alpha.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3407ebbd1dccc8cffbec98156563497505f24cc6ebd5be2d0b14e4bea4df22e6"
-dependencies = [
- "serde",
- "serde_json",
- "tauri",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "windows-sys 0.61.2",
- "zbus 5.19.0",
 ]
 
 [[package]]

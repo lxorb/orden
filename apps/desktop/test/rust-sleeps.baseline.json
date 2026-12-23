@@ -12,6 +12,7 @@
   "apps/desktop/src-tauri/crates/ai/src/mcp/app.rs": 1,
   "apps/desktop/src-tauri/crates/ai/src/mcp/link.rs": 3,
   "apps/desktop/src-tauri/crates/base/src/family.rs": 1,
+  "apps/desktop/src-tauri/crates/base/src/one_app.rs": 1,
   "apps/desktop/src-tauri/crates/base/src/printed.rs": 2,
   "apps/desktop/src-tauri/crates/base/src/trace.rs": 1,
   "apps/desktop/src-tauri/crates/base/src/usage.rs": 1,
@@ -56,6 +57,5 @@
   "apps/desktop/src-tauri/linux/tauri-runtime-cef/src/cef_impl/request_context.rs": 1,
   "apps/desktop/src-tauri/linux/tauri-runtime-cef/src/runtime.rs": 1,
   "apps/desktop/src-tauri/src/appearance.rs": 1,
-  "apps/desktop/src-tauri/src/engine/windowless.rs": 1,
-  "apps/desktop/src-tauri/src/handover.rs": 2
+  "apps/desktop/src-tauri/src/engine/windowless.rs": 1
 }
