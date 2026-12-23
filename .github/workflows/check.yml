@@ -279,6 +279,14 @@ jobs:
         if: steps.need.outputs.need != 'none'
         run: pnpm --filter @orden/desktop build
 
+      - name: The pinned OpenCode its tests run
+        id: opencode
+        if: steps.need.outputs.need == 'check'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: apps/desktop/src-tauri/crates/opencode/target/opencode
+          key: opencode-${{ runner.os }}-${{ hashFiles('apps/desktop/src-tauri/opencode.json') }}
+
       - name: Format
         if: steps.need.outputs.need == 'check'
         run: |
@@ -323,6 +331,13 @@ jobs:
           else
             cargo test --manifest-path $M -p 'orden*' -p tauri-runtime-cef -p global-hotkey $NORUN
           fi
+
+      - if: github.ref == 'refs/heads/unstable' && (github.event_name == 'push' || github.event_name == 'schedule') && steps.need.outputs.need == 'check' && steps.opencode.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: apps/desktop/src-tauri/crates/opencode/target/opencode
+          key: opencode-${{ runner.os }}-${{ hashFiles('apps/desktop/src-tauri/opencode.json') }}
+
   windows-probe:
     needs: plan
     if: ${{ contains(needs.plan.outputs.jobs, ' windows-probe ') }}

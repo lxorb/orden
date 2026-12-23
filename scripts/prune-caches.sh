@@ -7,7 +7,7 @@ repository=${GITHUB_REPOSITORY:-lxorb/orden}
 
 gh api --paginate "repos/$repository/actions/caches?ref=$ref&per_page=100" --jq '.actions_caches[]' |
   jq -rs '
-    map(select(.key | test("^v0-rust-.+-(build|mac)-") or test("^v0-rust-(check|android)-") or test("^node-cache-")))
+    map(select(.key | test("^v0-rust-.+-(build|mac)-") or test("^v0-rust-(check|android)-") or test("^(node-cache|opencode)-")))
     | map(. + {kind: (.key | sub("-[^-]+$"; ""))})
     | group_by(.kind)
     | map(sort_by(.created_at) | reverse

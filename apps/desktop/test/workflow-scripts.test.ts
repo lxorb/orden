@@ -50,6 +50,9 @@ const SAVERS: Record<string, string[]> = {
     "lookup-only: ${{ env.WARM == 'true' && github.event_name == 'push' }}",
     'save-if: ${{ env.WARM }}',
   ],
+  'check.yml rust actions/cache/save': [
+    `if: ${ON_UNSTABLE} && steps.need.outputs.need == 'check' && steps.opencode.outputs.cache-hit != 'true'`,
+  ],
   'android.yml build Swatinem/rust-cache': [`save-if: \${{ ${ON_UNSTABLE} }}`],
   'android.yml build actions/cache/save': [`if: ${ON_UNSTABLE} && steps.gradle.outputs.hit != 'true'`],
   'node/action.yml actions/cache/save': [
