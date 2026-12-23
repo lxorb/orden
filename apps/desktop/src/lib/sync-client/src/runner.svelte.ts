@@ -1822,21 +1822,13 @@ class Runner {
         this.carried.delete(key)
         this.kick(space.id)
       },
+      held: () => this.carried.delete(key),
       carrying: {
         doc: doc.live,
         device: core.device,
         pending: () => doc.hasPending,
         confirmedSv: () => doc.confirmedSv(),
-        met: async (update) => {
-          const met = await engine.meet(id, Y.convertUpdateFormatV1ToV2(update))
-          if (met === 'hold') {
-            queueMicrotask(() => {
-              uncarry(key)
-              this.carried.delete(key)
-            })
-          }
-          return met
-        },
+        met: (update) => engine.meet(id, Y.convertUpdateFormatV1ToV2(update)),
         acked: (seq, sv) => void engine.acked(id, seq, sv),
         epoch: (epoch) => {
           core.epochs.set(id, epoch)
