@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use tauri::{AppHandle, Emitter as _};
+use tauri::AppHandle;
 
 use crate::engines::{self, bad, failed, Element, Page, View};
 use crate::snapshot::{self, Asked, Wanted};
@@ -11,10 +11,11 @@ use orden_agents::files::hidden_within;
 use orden_agents::grants::{Grant, Scope, SiteRule, Spaces};
 use orden_agents::keys;
 use orden_agents::policy::{self, Act, Facts};
+use orden_agents::shell::tell;
 use orden_agents::verbs::{
     Acted, Answer, ApprovalAnswer, Category, Closed, Code, Dialog, DownloadList, Evaluated, Event,
     FieldValue, Found, Opened, PageText, Picture, Snapped, StorageOp, Store, Stored, TabList, Verb,
-    Waited, World, EVENT,
+    Waited, World,
 };
 use orden_agents::Caller;
 use orden_base::paths::{below, lies, placed, Place as Placed};
@@ -182,14 +183,8 @@ fn gate<'a>(
     since: orden_agents::stop::Since,
 ) -> Result<Page<'a>, Answer> {
     let own = matches!(place, Place::Own(_));
-    let _ = app.emit(
-        EVENT,
-        Event::Acting {
-            agent: caller.id().to_string(),
-            tab: place.id().to_string(),
-            verb: verb.to_string(),
-        },
-    );
+    let (agent, tab) = (caller.id().to_string(), place.id().to_string());
+    tell(app, Event::Acting { agent, tab, verb: verb.to_string() });
     let (limits, cleared) = match caller {
         Caller::Agent(grant) => {
             (Some((Grant::clone(grant), place.store())), !grant.asks(Category::SigningIn))

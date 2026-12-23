@@ -3,12 +3,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Emitter as _, Url};
+use tauri::{AppHandle, Url};
 
 use crate::cdp;
 use crate::engines::{self, bad, failed, View};
 use crate::quiet::{self, Owner};
-use orden_agents::verbs::{AgentTab, Answer, Code, Event, Store, EVENT};
+use orden_agents::shell::tell;
+use orden_agents::verbs::{AgentTab, Answer, Code, Event, Store};
 use orden_agents::Caller;
 
 pub const LABEL: &str = "agent-";
@@ -203,7 +204,7 @@ pub fn close(app: &AppHandle, id: &str) {
     };
     if let Some(tab) = gone {
         let_go(app, &tab.label());
-        let _ = app.emit(EVENT, Event::Closed { agent: tab.agent, id: tab.id });
+        tell(app, Event::Closed { agent: tab.agent, id: tab.id });
     }
 }
 pub fn close_all(app: &AppHandle, agent: Option<&str>) {
@@ -244,8 +245,8 @@ pub fn back(caller: &Caller) {
     }
 }
 pub fn said(app: &AppHandle, tab: &Tab) {
-    let _ = app.emit(
-        EVENT,
+    tell(
+        app,
         Event::Tab {
             agent: tab.agent.clone(),
             id: tab.id.clone(),
