@@ -26,6 +26,10 @@ describe('the reader’s questions', () => {
     expect(asking.knows('here', kept.id)).toBe(true)
     expect(await asking.heard(kept.id, 0)).toEqual({ answer: 'that one' })
   })
+  test('a wait that was stopped before it began is over at once', async () => {
+    const { id } = asking.ask(question('stopped'))
+    expect(await asking.heard(id, 60_000, AbortSignal.abort())).toBeNull()
+  })
   test('a question is known only to the thread that asked it', () => {
     const asked = asking.ask({ ...question('threads'), thread: 'thread-b' })
     expect(asking.knows('threads', asked.id, 'thread-b')).toBe(true)
