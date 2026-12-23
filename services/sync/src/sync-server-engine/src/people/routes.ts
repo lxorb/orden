@@ -86,17 +86,9 @@ people.put('/me/avatar', async (context) => {
   const large = body.text('l', 64)
   if (body.problem) return context.json({ error: body.problem }, 400)
   if (!isHash(small) || !isHash(large)) return context.json({ error: NOT_A_HASH }, 400)
-  const { results } = await context.env.DB.prepare(
-    `select hash from blobs
-      where user_id = ? and hash in (?, ?) and type in ('image/webp', 'image/jpeg') and size <= ?`,
-  )
-    .bind(user.id, small, large, AVATAR_BYTES)
-    .all<{ hash: string }>()
-  const held = new Set(results.map((row) => row.hash))
-  if (!held.has(small) || !held.has(large)) {
+  if (!(await wear(context.env, user, { s: small, l: large }))) {
     return context.json({ error: 'upload both pictures first' }, 400)
   }
-  await wear(context.env, user, { s: small, l: large })
   return context.json({ profile: await own(context.env, user) })
 })
 people.delete('/me/avatar', async (context) => {
@@ -135,19 +127,29 @@ people.put('/spaces/:id/nick', atLeast('read'), async (context) => {
   await profileTold(context.env, user, space.id)
   return context.json({ nick: nick || null })
 })
-async function wear(env: Env, user: User, face: Avatar | null): Promise<void> {
+async function wear(env: Env, user: User, face: Avatar | null): Promise<boolean> {
   const since = now()
-  await env.DB.batch([
+  const pictures = [face?.s ?? '', face?.l ?? '', AVATAR_BYTES, new Set(Object.values(face ?? {})).size]
+  const held = `(select count(*) from blobs
+                  where user_id = ?1 and hash in (?3, ?4) and type in ('image/webp', 'image/jpeg')
+                    and size <= ?5) = ?6`
+  const [, worn] = await env.DB.batch([
     env.DB.prepare(
       `insert into unused_blobs (user_id, hash, since)
          select b.user_id, b.hash, ?2 from users u join blobs b on b.user_id = u.id
           where u.id = ?1 and b.hash in (json_extract(u.avatar, '$.s'), json_extract(u.avatar, '$.l'))
-            and b.hash not in (?3, ?4) ${RESTAMP}`,
-    ).bind(user.id, since, face?.s ?? '', face?.l ?? ''),
-    env.DB.prepare('update users set avatar = ? where id = ?').bind(face && JSON.stringify(face), user.id),
+            and b.hash not in (?3, ?4) and ${held} ${RESTAMP}`,
+    ).bind(user.id, since, ...pictures),
+    env.DB.prepare(`update users set avatar = ?2 where id = ?1 and ${held}`).bind(
+      user.id,
+      face && JSON.stringify(face),
+      ...pictures,
+    ),
   ])
+  if (!worn?.meta.changes) return false
   await profileTold(env, user)
   await sweepUnused(env, RIGHT_AFTER, since, { user: user.id, since })
+  return true
 }
 async function own(env: Env, user: User) {
   const row = await ownProfile(env, user.id)
