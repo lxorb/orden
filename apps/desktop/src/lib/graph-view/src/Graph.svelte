@@ -345,7 +345,7 @@
     const surface = canvas
     if (!surface || !layout) return -1
     const box = surface.getBoundingClientRect()
-    const found = nodeAt(
+    return nodeAt(
       layout.x,
       layout.y,
       radii,
@@ -354,8 +354,9 @@
       height,
       event.clientX - box.left,
       event.clientY - box.top,
+      undefined,
+      hiding,
     )
-    return found >= 0 && hiding[found] ? found : -1
   }
   function onPointerDown(event: PointerEvent) {
     if (event.button === 1) {
