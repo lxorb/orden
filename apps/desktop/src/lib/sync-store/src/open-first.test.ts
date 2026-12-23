@@ -20,6 +20,7 @@ const { sync } = await import('./api')
 const listening = { addEventListener: () => undefined, removeEventListener: () => undefined }
 vi.stubGlobal('document', { ...listening, hidden: false })
 vi.stubGlobal('window', listening)
+const load = vi.spyOn(account, 'loadSpaces').mockResolvedValue(undefined)
 test('a pass fetches the file of a tab that waits for its words first', async () => {
   account.token = 'session'
   account.user = { id: 'u1', email: 'one@example.com', name: 'One', syncVersion: 1 }
@@ -30,12 +31,15 @@ test('a pass fetches the file of a tab that waits for its words first', async ()
 })
 test('a pass still asking for the list of spaces when its engine is laid down pulls nothing', async () => {
   let answer = () => undefined as unknown
-  const load = vi.spyOn(account, 'loadSpaces').mockReturnValue(new Promise((done) => (answer = () => done(undefined))))
+  load
+    .mockClear()
+    .mockReturnValue(new Promise(() => undefined))
+    .mockReturnValueOnce(new Promise((done) => (answer = () => done(undefined))))
   sync.start()
   await vi.waitFor(() => expect(load).toHaveBeenCalled())
   pull.mockClear()
-  sync.stop()
+  sync.start()
   answer()
-  await new Promise((done) => setTimeout(done, 50))
+  await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2))
   expect(pull).not.toHaveBeenCalled()
 })

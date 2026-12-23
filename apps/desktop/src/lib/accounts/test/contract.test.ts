@@ -16,6 +16,7 @@ import {
 } from '../src/api'
 import { readPerson } from '../src/read'
 import { memoryStorage } from './fakes'
+import { elapse } from '../../../../test/effects/settle'
 
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
@@ -490,7 +491,7 @@ describe('the account a sign-in leaves', () => {
     await account.arrive('coded', { user })
     expect(account.user?.syncVersion).toBeUndefined()
     reached = true
-    await vi.advanceTimersByTimeAsync(60_000)
+    await elapse(60_000)
     expect(account.user?.syncVersion).toBe(2)
     vi.useRealTimers()
   })
