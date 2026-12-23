@@ -208,7 +208,6 @@ fn listed(grant: &Grant, window: Option<&BTreeSet<String>>, mode: Mode) -> Vec<V
 pub(crate) const OUTSIDE: &str = "mcp__";
 trait Outside {
     fn offered(&self) -> Vec<Offered>;
-    fn find(&self, exposed: &str) -> Option<Offered>;
     fn call(&self, server: &str, tool: &str, args: Value) -> Result<Value, String>;
     fn ask(&self, asking: Asking<'_>) -> Option<Answer>;
 }
@@ -216,9 +215,6 @@ struct Live<'a>(&'a AppHandle);
 impl Outside for Live<'_> {
     fn offered(&self) -> Vec<Offered> {
         orden_mcp_client::offered(self.0)
-    }
-    fn find(&self, exposed: &str) -> Option<Offered> {
-        orden_mcp_client::find(self.0, exposed)
     }
     fn call(&self, server: &str, tool: &str, args: Value) -> Result<Value, String> {
         orden_mcp_client::call(self.0, server, tool, args)
@@ -354,8 +350,9 @@ fn outside_call(
     args: Value,
 ) -> Result<(Value, Answer), String> {
     let offered = outside
-        .find(exposed)
-        .filter(|one| one.exposed == exposed && outside_in_mode(mode, one))
+        .offered()
+        .into_iter()
+        .find(|one| one.exposed == exposed && outside_in_mode(mode, one))
         .ok_or_else(|| format!("{exposed} is not a tool in this mode"))?;
     let refused = |answer: Answer| {
         let body = serde_json::to_string(&answer).unwrap_or_default();
@@ -406,8 +403,13 @@ pub async fn ai_agent_tools(
     })
     .await
 }
-fn asked_for(tool: &str, args: &Value) -> Value {
-    json!({ "verb": tool, "args": args, "rest": [] })
+fn ran(app: &AppHandle, grant: Grant, tool: &str, args: &Value) -> Value {
+    let asked = json!({ "verb": tool, "args": args });
+    let caller = Caller::Agent(Box::new(grant));
+    let (status, body) = orden_agents::endpoint::dispatch(app, &caller, asked, false);
+    let mut rendered = host::rendered(tool, args, status, &body);
+    host::categorized(&mut rendered, orden_agents::question_category);
+    rendered
 }
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
@@ -446,12 +448,7 @@ pub async fn ai_agent_call(
             return Err(format!("{tool} is not a tool in this mode"));
         }
         let args = defaults(&tool, if args.is_object() { args } else { json!({}) });
-        let asked = asked_for(&tool, &args);
-        let caller = Caller::Agent(Box::new(supervised(grant, &chat)));
-        let (status, body) = orden_agents::endpoint::dispatch(&app, &caller, asked, false);
-        let mut rendered = host::rendered(&tool, &args, status, &body);
-        host::categorized(&mut rendered, orden_agents::question_category);
-        Ok(rendered)
+        Ok(ran(&app, supervised(grant, &chat), &tool, &args))
     })
     .await
 }
@@ -468,21 +465,11 @@ pub async fn ai_agent_context(
         let mut grant = grant_for(&app, &agent)?;
         grant.set_thread(thread);
         let window = window_verbs(&app);
-        let reached: BTreeSet<String> = tools::listed(&grant, window.as_ref())
-            .into_iter()
-            .map(|tool| tool.name.clone())
-            .collect();
-        let caller = Caller::Agent(Box::new(grant));
-        Ok(Some(CONTEXT)
-            .filter(|verb| reached.contains(*verb))
-            .map(|verb| {
-                let args = json!({});
-                let asked = asked_for(verb, &args);
-                let (status, body) = orden_agents::endpoint::dispatch(&app, &caller, asked, false);
-                host::rendered(verb, &args, status, &body)
-            })
-            .into_iter()
-            .collect())
+        let listed = tools::listed(&grant, window.as_ref());
+        if !listed.iter().any(|tool| tool.name == CONTEXT) {
+            return Ok(Vec::new());
+        }
+        Ok(vec![ran(&app, grant, CONTEXT, &json!({}))])
     })
     .await
 }
@@ -864,9 +851,6 @@ mod tests {
                 .iter()
                 .map(|(name, read_only, permission)| offer(name, *read_only, *permission))
                 .collect()
-        }
-        fn find(&self, exposed: &str) -> Option<Offered> {
-            self.offered().into_iter().find(|one| one.exposed == exposed)
         }
         fn call(&self, server: &str, tool: &str, args: Value) -> Result<Value, String> {
             self.calls.borrow_mut().push((server.into(), tool.into(), args));

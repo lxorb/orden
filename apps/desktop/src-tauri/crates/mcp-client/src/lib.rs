@@ -23,9 +23,6 @@ use tauri::AppHandle;
 pub fn offered(app: &AppHandle) -> Vec<Offered> {
     commands::hub(app).offered()
 }
-pub fn find(app: &AppHandle, exposed: &str) -> Option<Offered> {
-    commands::hub(app).find(exposed)
-}
 pub fn call(
     app: &AppHandle,
     server: &str,
