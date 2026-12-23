@@ -26,7 +26,7 @@ vi.mock('../../platform/src/hand-out', () => ({
   },
 }))
 vi.mock('../../link-index/src/api', () => ({ links: { noteSaved: () => undefined, cameBack: () => undefined } }))
-const { deliver, download } = await import('./save')
+const { deliver } = await import('./save')
 const writes = () => calls.filter((one) => one.command.startsWith('write'))
 beforeEach(() => {
   calls.length = 0
@@ -90,9 +90,5 @@ describe('an export on a phone', () => {
     const target = await deliver('Trip', '', 'Folder', { files, folder: true }, undefined)
     expect(writes().map((one) => one.args.path)).toEqual([`${String(target)}/Trip.md`])
     expect(target).toMatch(/ 2$/)
-  })
-  test('a download goes to the save screen too', async () => {
-    download('Trip.svg', { pieces: new Blob(['<svg/>'], { type: 'image/svg+xml' }) })
-    await vi.waitFor(() => expect(handed.map((one) => one.name)).toEqual(['Trip.svg']))
   })
 })

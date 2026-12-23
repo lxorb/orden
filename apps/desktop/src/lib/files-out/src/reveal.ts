@@ -1,5 +1,6 @@
 import { portOf } from '@orden/contracts'
 import { isDesktop, platform } from '../../platform/src/api'
+import { busy } from '../../ui-kit/src/api'
 import { diskPathOf } from '../../web-backend/src/api'
 
 function explorer() {
@@ -34,5 +35,5 @@ export async function reveal(path: string, how: { system?: boolean } = {}): Prom
   const shows = how.system ? null : explorer()
   if (shows?.offered() && (await shows.show(disk).catch(() => false))) return
   const { revealItemInDir } = await import('@tauri-apps/plugin-opener')
-  await revealItemInDir(disk).catch(() => undefined)
+  await revealItemInDir(disk).catch(() => busy.failed('That file could not be read'))
 }

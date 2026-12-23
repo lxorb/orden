@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from 'vitest'
 import {
   chooseTarget,
   claimName,
+  deliver,
   fileNameFor,
   localSources,
   remotePath,
@@ -16,6 +17,7 @@ import {
 } from '../src/api'
 
 const reached: string[] = []
+const given: { name: string; blob: Blob }[] = []
 const disk = vi.hoisted(() => new Map<string, string>())
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -31,7 +33,10 @@ vi.mock('../../web-backend/src/api', async (importOriginal) => ({
 }))
 vi.mock('../../downloads/src/api', () => ({
   downloadStarted: () => undefined,
-  giveOut: (_name: string, blob: Blob) => Promise.resolve(!!URL.createObjectURL(blob)),
+  giveOut: (name: string, blob: Blob) => {
+    given.push({ name, blob })
+    return Promise.resolve(name)
+  },
   chooseSaveTarget: async (file: string) => (await import('@tauri-apps/plugin-dialog')).save({ defaultPath: file }),
   savedTo: () => Promise.resolve(),
 }))
@@ -173,23 +178,24 @@ describe('a path on another host', () => {
 describe('a copy of a note saved right after typing', () => {
   test('holds the words just typed, as the open notes settle before the file is read', async () => {
     disk.set('/space/Plan.md', 'as saved')
-    const handed: Blob[] = []
-    vi.stubGlobal('document', { createElement: () => ({ click: () => undefined }) })
-    vi.stubGlobal('window', { setTimeout: () => 0 })
-    const made = vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
-      handed.push(blob as Blob)
-      return 'blob:copy'
-    })
     const stop = providePort('workspace.notes', {
       ...workspaceNotes(),
       settled: () => Promise.resolve(void disk.set('/space/Plan.md', 'as saved and typed')),
     })
     await saveCopy('/space/Plan.md', 'Plan.md', undefined)
     stop()
-    made.mockRestore()
-    vi.unstubAllGlobals()
-    expect(await handed[0]?.text()).toBe('as saved and typed')
+    expect(await given.pop()?.blob.text()).toBe('as saved and typed')
   })
+})
+test('an export of several files leaves the browser as one zip that holds each of them', async () => {
+  const files = [
+    { path: 'Trip.png', body: new Uint8Array([1]) },
+    { path: 'Trip 2.png', body: new Uint8Array([2]) },
+  ]
+  expect(await deliver('Trip', 'png', 'PNG', { files, folder: false }, undefined)).toBe('Trip.zip')
+  const { default: JSZip } = await import('jszip')
+  const zip = await JSZip.loadAsync(await (given.pop()?.blob ?? new Blob()).arrayBuffer())
+  expect(Object.keys(zip.files)).toEqual(['Trip.png', 'Trip 2.png'])
 })
 describe('a save handed the answer to its dialog', () => {
   test('takes the answer in place of the dialog, and only without one asks the person', async () => {

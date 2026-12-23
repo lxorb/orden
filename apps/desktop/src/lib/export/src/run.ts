@@ -148,20 +148,15 @@ async function exportMarkdownWithPictures(
     bundleFiles(note.source, named, options.link ? { link: options.link } : {})
       .filter((file) => file.path !== 'info.json')
       .map((file) => (file.path === 'text.md' ? { ...file, path: fileNameFor(note.name, 'md') } : file))
-  const beside = besideOf(pictures)
-  if (isDesktop) {
-    const relink = (landed: ReadonlyMap<string, string>) => {
-      const moved = pictures.map((picture) => {
-        const path = landed.get(`assets/${picture.name}`)
-        return path ? { ...picture, name: nameOf(path) } : picture
-      })
-      const text = fileNameFor(note.name, 'md')
-      return besideOf(moved).find((file) => file.path === text)?.body ?? ''
-    }
-    return deliver(note.name, 'md', labelFor('md-assets'), { files: beside, folder: false, relink }, answer)
+  const relink = (landed: ReadonlyMap<string, string>) => {
+    const moved = pictures.map((picture) => {
+      const path = landed.get(`assets/${picture.name}`)
+      return path ? { ...picture, name: nameOf(path) } : picture
+    })
+    return besideOf(moved)[0]?.body ?? ''
   }
-  const bytes = await zipOf(beside)
-  return deliver(note.name, 'zip', labelFor('md-assets'), { bytes, mime: 'application/zip' }, answer)
+  const files = besideOf(pictures)
+  return deliver(note.name, 'md', labelFor('md-assets'), { files, folder: false, relink }, answer)
 }
 type OneFile = Exclude<Exportable, 'pdf' | 'jpg' | 'png' | 'textbundle' | 'md-assets'>
 async function payloadFor(id: OneFile, note: Note, options: Running): Promise<Payload> {
