@@ -1,5 +1,5 @@
 import { retried } from '../../ui-kit/src/api'
-export { default as CodeBoxes } from './CodeBoxes.svelte'
+export { default as CodeEntry } from './CodeEntry.svelte'
 export { default as Ground } from './Ground.svelte'
 export { default as LogoTile } from './LogoTile.svelte'
 export { default as Mark } from './Mark.svelte'

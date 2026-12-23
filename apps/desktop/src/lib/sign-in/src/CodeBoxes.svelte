@@ -1,16 +1,23 @@
 <script lang="ts">
-  let { value = $bindable('') }: { value?: string } = $props()
+  const { checking = false, onfull = () => undefined }: { checking?: boolean; onfull?: (code: string) => void } =
+    $props()
   const LENGTH = 6
+  let value = $state('')
   let field = $state<HTMLInputElement>()
   let within = $state(false)
   const at = $derived(Math.min(value.length, LENGTH - 1))
   export function focus() {
     field?.focus()
   }
+  export function clear() {
+    value = ''
+  }
   function taken(event: Event) {
     const input = event.target as HTMLInputElement
+    const was = value
     value = input.value.replace(/\D/g, '').slice(0, LENGTH)
     input.value = value
+    if (value !== was && value.length === LENGTH) onfull(value)
   }
   function atEnd() {
     field?.setSelectionRange(value.length, value.length)
@@ -31,7 +38,9 @@
     inputmode="numeric"
     autocomplete="one-time-code"
     maxlength={LENGTH}
+    readonly={checking}
     aria-label="Sign-in code"
+    data-lands
   />
   {#each { length: LENGTH }, index (index)}
     <span class="box" class:at={within && index === at} aria-hidden="true">{value.charAt(index)}</span>
