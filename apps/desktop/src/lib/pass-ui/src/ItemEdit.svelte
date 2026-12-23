@@ -1,6 +1,6 @@
 <script lang="ts">
   import { blank } from '@orden/pass/envelope'
-  import type { Alias, Card, Content, Custom, FieldKind, Identity, Item, Login, SshKey, Wifi } from '@orden/pass/types'
+  import type { Alias, Card, Content, Custom, FieldKind, Identity, Login, SshKey, Wifi } from '@orden/pass/types'
   import { normalizeUrl } from '@orden/pass/urls'
   import { untrack } from 'svelte'
   import { Cross, message } from '../../ui-kit/src/api'
@@ -26,9 +26,11 @@
 
   const { ui }: { ui: PassUi } = $props()
   let source: Editing | null = null
+  let id = $state<string | null>(null)
   let draft = $state<Content>(blank('note'))
   let vault = $state('')
   let folder = $state<string | null>(null)
+  let placed: Pick<Editing, 'vault' | 'folder'> = { vault: '', folder: null }
   let baseline = $state('')
   let saving = $state(false)
   let error = $state<string | null>(null)
@@ -41,9 +43,11 @@
     if (!now || now === source) return
     source = now
     untrack(() => {
+      id = now.id
       draft = structuredClone($state.snapshot(now.content))
       vault = now.vault
       folder = now.folder
+      placed = now
       adding = []
       removing = []
       aliasAsk = null
@@ -63,8 +67,8 @@
       label: `${' '.repeat(one.depth)}${one.name}`,
     })),
   ])
-  const isNew = $derived(ui.editing?.id === null)
-  const kept = $derived(pass.items.find((one) => one.id === ui.editing?.id)?.attachments ?? [])
+  const isNew = $derived(id === null)
+  const kept = $derived(pass.items.find((one) => one.id === id)?.attachments ?? [])
   const canSave = $derived(draft.title.trim() !== '' && vault !== '' && !saving)
   function touched() {
     error = null
@@ -78,27 +82,28 @@
     return { ...content, title, websites }
   }
   async function save() {
-    const editing = ui.editing
-    if (!editing || !canSave) return
+    if (!ui.editing || !canSave) return
     saving = true
     error = null
     try {
       let content = cleaned($state.snapshot(draft))
-      if (editing.id === null && content.kind === 'alias' && aliasAsk) {
-        content = await providedAlias(aliasAsk, content)
+      if (id === null && content.kind === 'alias' && aliasAsk) content = await providedAlias(aliasAsk, content)
+      const place = { vault, folder }
+      if (id === null) placed = place
+      let item = id === null ? await pass.create(vault, content, folder) : await pass.update(id, content)
+      id = item.id
+      if (placed.vault !== place.vault || placed.folder !== place.folder) {
+        await pass.move([id], place.vault, place.folder)
+        placed = place
       }
-      let item: Item
-      if (editing.id === null) item = await pass.create(vault, content, folder)
-      else {
-        const id = editing.id
-        item = await pass.update(id, content)
-        if (vault !== editing.vault || folder !== editing.folder) {
-          await pass.move([id], vault, folder)
-          item = pass.items.find((one) => one.id === id) ?? item
-        }
+      for (const file of removing) {
+        item = await pass.detach(id, file)
+        removing = removing.filter((one) => one !== file)
       }
-      for (const file of removing) item = await pass.detach(item.id, file)
-      for (const file of adding) item = await pass.attach(item.id, file)
+      for (const file of adding) {
+        item = await pass.attach(id, file)
+        adding = adding.filter((one) => one !== file)
+      }
       ui.edited(item)
     } catch (failure) {
       error = message(failure, 'The item could not be saved.')
