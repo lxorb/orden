@@ -61,7 +61,10 @@ class FirstEngine {
   private reconciledAt = 0
   private first = true
   private seen = false
-  private readonly owner: string
+  readonly owner: string
+  get spaceIds(): Record<string, string> {
+    return Object.fromEntries(Object.values(this.mirrors).map(({ root, spaceId }) => [root, spaceId]))
+  }
   constructor({ id }: OnFirst) {
     this.owner = id
     const saved = savedRecord(stored(MIRRORS_KEY))

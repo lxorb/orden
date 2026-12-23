@@ -6,6 +6,7 @@ export const QUIET: SyncStorePort = {
   pass: () => Promise.resolve(),
   nudge: () => undefined,
   remoteIdFor: () => null,
+  spaceIdKept: () => null,
   roleKept: () => null,
   pathOf: () => null,
   idOf: () => null,
@@ -15,5 +16,6 @@ export const QUIET: SyncStorePort = {
   entryPathOf: () => null,
 }
 export function serveSyncStore(given: Partial<SyncStorePort> = {}): () => void {
-  return providePort('sync.store', { ...QUIET, ...given })
+  const spaceIdKept = (root: string) => given.remoteIdFor?.(root) ?? null
+  return providePort('sync.store', { ...QUIET, spaceIdKept, ...given })
 }

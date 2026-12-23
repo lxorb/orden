@@ -4,7 +4,7 @@ import { chatsIn } from '../../gates/src/api'
 import { managesSpace } from '../../sharing/src/api'
 import { busy } from '../../ui-kit/src/api'
 
-export const chatsHere = (root?: string): boolean => !!root && !!account.me && chatsIn(root)
+export const chatsHere = (root?: string): boolean => !!root && !!account.accountId && chatsIn(root)
 export const unreadHere = (root?: string): number =>
   root && chatsHere(root) ? (sidebarPart('chats')?.unreadIn?.(root) ?? 0) : 0
 const spaceIdOf = (root: string): string | null => syncStore()?.remoteIdFor(root) ?? null
