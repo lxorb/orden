@@ -3,6 +3,7 @@
   import { Glyph } from '../../../chat-kit/src/api'
   import type { Hit } from '../shapes'
   import { firstLine } from './body'
+  import { NO_ANSWER } from './found'
   import { onlyHere } from './here'
   import HitRow from './HitRow.svelte'
   import { host } from './host'
@@ -14,23 +15,18 @@
   import { tip } from './tips.svelte'
 
   const { which, roomy = false }: { which: 'activity' | 'saved'; roomy?: boolean } = $props()
-  let activity = $state.raw<Hit[]>([])
-  let read = $state(false)
+  let activity = $state.raw<Hit[] | null>()
   const here = $derived(host().here(store().list))
   const savedHere = $derived(savedIn(here))
   const waitingHere = $derived(onlyHere(reminders.waiting, here))
   const wentHere = $derived(onlyHere(reminders.went, here))
-  const mentions = $derived(onlyHere(activity, here))
+  const mentions = $derived(onlyHere(activity ?? [], here))
   onMount(() => {
     void reminders.load()
-    if (which === 'activity') {
+    if (which === 'activity')
       void store()
         .search('mentions:me')
-        .then((found) => {
-          activity = found
-          read = true
-        })
-    }
+        .then((found) => (activity = found))
   })
   function open(chat: string, message?: string) {
     const entry = store().list.find((one) => one.id === chat)
@@ -79,12 +75,11 @@
         onopen={() => open(one.chat, one.message.id)}
       />
     {:else}
-      {#if read}<NothingHere
-          {roomy}
-          mood="bored"
-          words="No mentions yet"
-          hint="Messages that name you show up here."
-        />{/if}
+      {#if activity}
+        <NothingHere {roomy} mood="bored" words="No mentions yet" hint="Messages that name you show up here." />
+      {:else if activity === null}
+        <NothingHere {roomy} mood="offline" words={NO_ANSWER} />
+      {/if}
     {/each}
   {:else}
     {#if waitingHere.length}

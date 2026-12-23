@@ -23,7 +23,7 @@
   } from './categories.svelte'
   import { chatsView } from './chats-view.svelte'
   import { unreadCount } from '../unread'
-  import { messagesFor } from './found'
+  import { messagesFor, NO_ANSWER } from './found'
   import { chatRowMenu } from './row-menu'
   import { CountBadge, longPress, menu, selectAll, viewport } from '../../../ui-kit/src/api'
   import { firstLine } from './body'
@@ -71,8 +71,8 @@
   }
   const mentions = $derived(here.reduce((sum, one) => sum + one.mentions, 0))
   const now = $derived(thisMinute())
-  let hits = $state.raw<Hit[]>([])
-  const hitsHere = $derived(onlyHere(hits, here))
+  let hits = $state.raw<Hit[] | null>([])
+  const hitsHere = $derived(onlyHere(hits ?? [], here))
   const savedHere = $derived(savedIn(here))
   $effect(() => {
     const asked = chatsView.query.trim()
@@ -357,7 +357,7 @@
       {/if}
       {#if !chats.length && naming?.what !== 'new chat' && store().ready}
         {#if chatsView.query.trim()}
-          {#if !hitsHere.length}<NothingHere roomy={!!phone} mood="shrug" words="Nothing found" />{/if}
+          {#if hits && !hitsHere.length}<NothingHere roomy={!!phone} mood="shrug" words="Nothing found" />{/if}
         {:else}
           <NothingHere roomy={!!phone} mood="happy" words="No chats in this space yet" />
         {/if}
@@ -370,7 +370,9 @@
     </button>
     <Kept which={showing} />
   {/if}
-  {#if showing === 'chats' && hitsHere.length}
+  {#if showing === 'chats' && !hits}
+    <NothingHere roomy={!!phone && !chats.length} mood="offline" words={NO_ANSWER} />
+  {:else if showing === 'chats' && hitsHere.length}
     <p class="orden-section">Messages</p>
     {#each hitsHere as one (`${one.chat}:${one.message.id}`)}
       <HitRow

@@ -12,6 +12,7 @@
   import { Mascot } from '../../../mascot/src/api'
   import ChatMark from './ChatMark.svelte'
   import { firstLine } from './body'
+  import { NO_ANSWER } from './found'
   import { headMenu } from './head-menu'
   import { accountOf, faceOf, nameOf } from './people'
   import { standing } from './roster'
@@ -33,7 +34,7 @@
   let writing = $state(false)
   let topic = $state('')
   let showing = $state.raw<{ at: Box } | null>(null)
-  let pinned = $state.raw<Message[]>([])
+  let pinned = $state.raw<Message[] | null>([])
   let wide = $state(0)
   const TIGHT = 520
   const tight = $derived(viewport.touch && wide > 0 && wide < TIGHT)
@@ -162,7 +163,7 @@
 <Float at={showing?.at ?? null} end width="280px" label="Pinned" onclose={() => (showing = null)}>
   <div class="list orden-scrolls">
     {#if showing}
-      {#each pinned as one (one.id)}
+      {#each pinned ?? [] as one (one.id)}
         <button
           type="button"
           class="pin"
@@ -176,8 +177,8 @@
         </button>
       {:else}
         <div class="none">
-          <Mascot mood="sleepy" size={32} />
-          <p>Nothing pinned yet</p>
+          <Mascot mood={pinned ? 'sleepy' : 'offline'} size={32} />
+          <p>{pinned ? 'Nothing pinned yet' : NO_ANSWER}</p>
         </div>
       {/each}
     {/if}

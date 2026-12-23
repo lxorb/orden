@@ -440,10 +440,13 @@ class Store {
       return seen ? [{ chat, message: seen }] : []
     })
   }
-  async search(query: string, chat?: string): Promise<Hit[]> {
+  async search(query: string, chat?: string): Promise<Hit[] | null> {
     const { me, list, here } = this
-    if (!here || !me) return []
-    if (!isNative) return this.hits((await this.on.server.searchOnAccount(query, chat)) ?? [])
+    if (!here || !me) return null
+    if (!isNative) {
+      const found = await this.on.server.searchOnAccount(query, chat)
+      return found && this.hits(found)
+    }
     const members = (id: string) => this.members(id)
     return this.hits(await searchCopy(here.cache, query, { chat, list, me, myName: account.name, members })).slice(
       0,

@@ -101,7 +101,7 @@ describe('the Chats view', () => {
     const said = (id: string, deleted = false) => ({ chat: 'c1', message: { id, deleted } })
     asked.hits = [said('m1'), said('m2', true), said('m3')]
     expect(await messagesFor('   ')).toEqual([])
-    expect((await messagesFor('plan')).map((one) => one.message.id)).toEqual(['m1', 'm3'])
+    expect((await messagesFor('plan'))?.map((one) => one.message.id)).toEqual(['m1', 'm3'])
     const panel = readFileSync(join(import.meta.dirname, '../src/view/ChatsPanel.svelte'), 'utf8')
     expect(panel).toMatch(/messagesFor\(asked\)/)
     expect(panel).toMatch(/\{#each hitsHere as one/)

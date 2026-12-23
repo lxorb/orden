@@ -196,9 +196,9 @@ export class ChatPage {
   copyLink(message: Message): Promise<void> {
     return copyText(chatLink(this.id, message.id))
   }
-  async pinned(): Promise<Message[]> {
+  async pinned(): Promise<Message[] | null> {
     const found = await store().search('has:pin', this.id)
-    return found.map((one) => one.message)
+    return found?.map((one) => one.message) ?? null
   }
   lastOwn(): Message | null {
     const me = this.me

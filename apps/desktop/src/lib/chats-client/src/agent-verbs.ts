@@ -134,7 +134,9 @@ export async function searchChats(call: Call): Promise<AgentAnswer> {
   const store = await chatsStore()
   const query = short('query', need(call, 'query'))
   const seen = new Map(seenBy(call, store).map((one) => [one.entry.id, one.name]))
-  const hits = (await store.search(query))
+  const found = await store.search(query)
+  if (!found) throw new Refused('failed', 'the server could not be reached')
+  const hits = found
     .flatMap((hit) => {
       const name = seen.get(hit.chat)
       return name === undefined ? [] : [{ chat: name, id: hit.chat, message: hit.message }]

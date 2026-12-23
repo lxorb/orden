@@ -7,11 +7,13 @@ import { type MenuEntry, prompt } from '../../../ui-kit/src/api'
 import { notificationsRow } from '../bell'
 import { firstLine } from './body'
 import type { ChatPage } from './chat.svelte'
+import { NO_ANSWER } from './found'
 import { nameOf } from './people'
 
 async function pinnedRows(page: ChatPage, space: string | null): Promise<MenuEntry[]> {
   const list = await page.pinned()
-  if (!list.length) return [{ label: 'Nothing is pinned', icon: PinOff, disabled: true, run: () => undefined }]
+  if (!list?.length)
+    return [{ label: list ? 'Nothing is pinned' : NO_ANSWER, icon: PinOff, disabled: true, run: () => undefined }]
   return list.map((one) => ({
     label: `${nameOf(one.author, page.members, space)}: ${firstLine(one.body) || '…'}`,
     icon: Pin,
