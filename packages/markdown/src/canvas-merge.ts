@@ -418,5 +418,6 @@ export const weighs = (canvas: Canvas): boolean =>
   holdsExtras(canvas.extras) ||
   canvas.nodes.length > 0 ||
   canvas.ink.length > 0 ||
+  Object.keys(canvas.at).length > 0 ||
   Object.keys(canvas.gone).length > 0 ||
   !!canvas.icon

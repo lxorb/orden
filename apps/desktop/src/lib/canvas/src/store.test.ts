@@ -447,6 +447,16 @@ test('what a program that writes no times changed and deleted stands, beside wha
     expect(words()).toEqual({ ...changed, f: 'typed here', g: 'g' })
   }
 })
+test('a canvas another program cleared of every card is cleared, but for what was drawn here since', () => {
+  const { store, note } = opened()
+  draw(store, { ...store.canvas, nodes: [card('a'), card('b', 300)] })
+  store.part()
+  const cleared = JSON.stringify({ ...(JSON.parse(note.text) as object), nodes: [] })
+  draw(store, { ...store.canvas, nodes: [...store.canvas.nodes, card('since', 600)] })
+  note.replace(cleared)
+  store.follow()
+  expect(ids(store.canvas)).toEqual(['since'])
+})
 describe('a version put back from the history (#533)', () => {
   function laterThanTheVersion() {
     const version = writeCanvas({ ...readCanvas(blankCanvas()), nodes: [card('kept')] })
