@@ -110,7 +110,7 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
       backup = await backedUp(from, space.name)
     if (found.half) await crate('delete_folder', { path: found.half })
   } catch (error) {
-    const reason = `it could not be backed up: ${String(error)}`
+    const reason = `it could not be made ready: ${String(error)}`
     log('error', `${space.name} stays a folder: ${reason}`)
     told.failed(reason)
     return false
