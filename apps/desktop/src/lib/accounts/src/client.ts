@@ -1,3 +1,4 @@
+import type { SyncSignIn } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { deviceName, fetchInTime, imageUrl, isRecord, isString, parsed, passing } from '../../platform/src/api'
 import { Left } from '../../ui-kit/src/api'
@@ -22,7 +23,7 @@ export function fromServer(error: unknown): error is ApiError {
 export function turnedDown(error: unknown): boolean {
   return fromServer(error) && error.status !== 401 && !passing(error.status)
 }
-export class SignIn {
+export class SignIn implements SyncSignIn {
   readonly #token: string
   constructor(
     token: string,
@@ -33,19 +34,22 @@ export class SignIn {
   stands(): boolean {
     return this.now() === this.#token
   }
-  async ask<T>(question: (token: string) => Promise<T>): Promise<T> {
+  lend<T>(to: (token: string) => T): T {
     this.still()
-    return await question(this.#token).finally(() => this.still())
+    return to(this.#token)
+  }
+  async ask<T>(question: (token: string) => Promise<T>): Promise<T> {
+    return await this.lend(question).finally(() => this.still())
   }
   private still(): void {
     if (!this.stands()) throw new Left()
   }
 }
-export type By = SignIn | string
+export type By = SyncSignIn | string
 export const through =
   <A extends unknown[], T>(question: (token: string, ...args: A) => Promise<T>) =>
   (by: By, ...args: A): Promise<T> =>
-    by instanceof SignIn ? by.ask((token) => question(token, ...args)) : question(by, ...args)
+    typeof by === 'string' ? question(by, ...args) : by.ask((token) => question(token, ...args))
 interface Options {
   method?: string
   body?: unknown

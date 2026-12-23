@@ -9,8 +9,13 @@ interface SyncRemoteSpace {
 interface SyncUser {
   readonly id: string
 }
+export interface SyncSignIn {
+  stands(): boolean
+  lend<T>(to: (token: string) => T): T
+  ask<T>(question: (token: string) => Promise<T>): Promise<T>
+}
 interface SyncAccountPort {
-  readonly token: string | null
+  readonly signIn: SyncSignIn | null
   readonly user: SyncUser | null
   readonly spaces: readonly SyncRemoteSpace[]
   readonly lockedSpaces?: readonly string[]
@@ -35,15 +40,15 @@ export interface SyncApiPort {
   readonly base: string
   readonly bytesWithin: number
   fetchInTime(input: string | Request, init?: RequestInit, within?: number): Promise<Response>
-  listSpaces(token: string): Promise<{ spaces: readonly SyncRemoteSpace[] }>
+  listSpaces(by: SyncSignIn): Promise<{ spaces: readonly SyncRemoteSpace[] }>
   changes(
-    token: string,
+    by: SyncSignIn,
     spaceId: string,
     since: number,
   ): Promise<{ notes: readonly SyncRemoteNote[]; cursor: number; more: boolean }>
-  noteVersions(token: string, id: string): Promise<{ versions: readonly { at: number }[] }>
-  noteVersion(token: string, id: string, at: number): Promise<{ at: number; content: string }>
-  devices(token: string): Promise<{ devices?: readonly { id: string; name: string }[] }>
+  noteVersions(by: SyncSignIn, id: string): Promise<{ versions: readonly { at: number }[] }>
+  noteVersion(by: SyncSignIn, id: string, at: number): Promise<{ at: number; content: string }>
+  devices(by: SyncSignIn): Promise<{ devices?: readonly { id: string; name: string }[] }>
   statusOf(error: unknown): number | null
   saidByServer(error: unknown): boolean
 }
@@ -189,7 +194,7 @@ export interface SyncPairing {
   unsent?(root: string): Promise<boolean>
 }
 interface SyncPairingPort {
-  pairSpaces(token: string, pairing: SyncPairing): Promise<void>
+  pairSpaces(by: SyncSignIn, pairing: SyncPairing): Promise<void>
 }
 interface HubDevicePort {
   deviceOf(account: string): Promise<string | null>

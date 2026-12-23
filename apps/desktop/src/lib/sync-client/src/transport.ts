@@ -1,3 +1,4 @@
+import type { SyncSignIn } from '@orden/contracts'
 import { frame, unframe } from '@orden/sync-core'
 import { indexAnswerOf, type IndexItem, searchAnswerOf, type SearchAnswer, type SearchRequest } from '@orden/scan/wire'
 import type { Blobs, Replaced } from './files'
@@ -39,35 +40,35 @@ function pathOf(route: Route, space: string, body: unknown): string {
 }
 export interface Reaching {
   base: string
-  token: () => string | null
+  signIn: () => SyncSignIn | null
   device: () => string
   deviceId?: () => string | null
   fetch: (request: Request) => Promise<Response>
 }
-function whoAsks(reaching: Reaching): Record<string, string> {
+function asked(reaching: Reaching, signIn: SyncSignIn, path: string, init: RequestInit): Promise<Response> {
   const id = reaching.deviceId?.() ?? null
-  return { 'x-orden-device': reaching.device(), ...(id ? { 'x-orden-device-id': id } : {}) }
+  const headers = new Headers(init.headers)
+  headers.set('x-orden-device', reaching.device())
+  if (id) headers.set('x-orden-device-id', id)
+  return signIn.ask((token) => {
+    headers.set('authorization', `Bearer ${token}`)
+    return reaching.fetch(new Request(`${reaching.base}${path}`, { ...init, headers }))
+  })
 }
 export function accountOver(reaching: Reaching): Account {
   return {
     async ask(route, body, space) {
-      const token = reaching.token()
-      if (!token) return null
+      const signIn = reaching.signIn()
+      if (!signIn) return null
       const reading = route === 'feed'
       const bytes = reading ? null : new Uint8Array(frame(body))
-      const request = new Request(`${reaching.base}${pathOf(route, space, body)}`, {
-        method: reading ? 'GET' : 'POST',
-        headers: {
-          authorization: `Bearer ${token}`,
-          accept: OCTETS,
-          ...whoAsks(reaching),
-          ...(reading ? {} : { 'content-type': OCTETS }),
-        },
-        ...(bytes ? { body: bytes, keepalive: leaving() && bytes.byteLength < OUTLIVES_PAGE } : {}),
-      })
       let response: Response
       try {
-        response = await reaching.fetch(request)
+        response = await asked(reaching, signIn, pathOf(route, space, body), {
+          method: reading ? 'GET' : 'POST',
+          headers: { accept: OCTETS, ...(reading ? {} : { 'content-type': OCTETS }) },
+          ...(bytes ? { body: bytes, keepalive: leaving() && bytes.byteLength < OUTLIVES_PAGE } : {}),
+        })
       } catch {
         return null
       }
@@ -83,13 +84,10 @@ export function accountOver(reaching: Reaching): Account {
 }
 export function remoteFiles(reaching: Reaching): Pick<Blobs, 'up' | 'down' | 'replace' | 'have'> {
   const send = async (path: string, init: RequestInit, full = false): Promise<Response | null> => {
-    const token = reaching.token()
-    if (!token) return null
-    const headers = new Headers(init.headers)
-    headers.set('authorization', `Bearer ${token}`)
-    for (const [name, value] of Object.entries(whoAsks(reaching))) headers.set(name, value)
+    const signIn = reaching.signIn()
+    if (!signIn) return null
     try {
-      const response = await reaching.fetch(new Request(`${reaching.base}${path}`, { ...init, headers }))
+      const response = await asked(reaching, signIn, path, init)
       if (full && response.status === FULL) return response
       return passing(response.status) ? null : response
     } catch {
@@ -155,21 +153,15 @@ export interface Reading {
 }
 export function readingOver(reaching: Reaching): Reading {
   const ask = async (space: string, route: 'index' | 'search', body: object) => {
-    const token = reaching.token()
-    if (!token) return null
+    const signIn = reaching.signIn()
+    if (!signIn) return null
     let response: Response
     try {
-      response = await reaching.fetch(
-        new Request(`${reaching.base}/v2/spaces/${encodeURIComponent(space)}/${route}`, {
-          method: 'POST',
-          headers: {
-            authorization: `Bearer ${token}`,
-            'content-type': 'application/json',
-            ...whoAsks(reaching),
-          },
-          body: JSON.stringify(body),
-        }),
-      )
+      response = await asked(reaching, signIn, `/v2/spaces/${encodeURIComponent(space)}/${route}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
     } catch {
       return null
     }

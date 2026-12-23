@@ -52,7 +52,7 @@ vi.mock('../../accounts/src/api', () => {
   }
   return {
     account: {
-      token: 'token',
+      signIn: {},
       get spaces() {
         return [{ id: 'remote', role: server.role }]
       },

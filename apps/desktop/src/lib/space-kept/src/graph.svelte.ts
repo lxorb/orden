@@ -1,6 +1,6 @@
 import { turned } from '@orden/contracts'
 import { isBoolean, isNumber, isRecord, isString } from '../../platform/src/api'
-import type { Calls, Said } from './pushing'
+import type { By, Calls, Said } from './pushing'
 import { SharedBySpace } from './shared'
 
 const STORAGE_KEY = 'orden:graph'
@@ -143,7 +143,7 @@ export class SpaceGraphSettings extends SharedBySpace<Settings> {
   protected heard(_root: string, { graph }: Said) {
     return { settings: graphSettingsOf(graph) }
   }
-  protected send(calls: Calls, token: string, spaceId: string, { settings }: Settings, was: Said) {
-    return calls.saveGraphSettings(token, spaceId, settings, was)
+  protected send(calls: Calls, by: By, spaceId: string, { settings }: Settings, was: Said) {
+    return calls.saveGraphSettings(by, spaceId, settings, was)
   }
 }

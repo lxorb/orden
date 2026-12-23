@@ -397,7 +397,7 @@ describe('the device a request names (#2280)', () => {
     const asked: Request[] = []
     await accountOver({
       base: 'https://sync.test',
-      token: () => 'shared-session',
+      signIn: () => ({ stands: () => true, lend: (to) => to('it'), ask: (question) => question('it') }),
       device: () => 'Laptop',
       deviceId: () => hubDeviceOf(kept, 'u1'),
       fetch: (request) => {

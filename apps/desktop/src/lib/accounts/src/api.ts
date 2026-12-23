@@ -26,6 +26,7 @@ export {
   api,
   ApiError,
   BASE,
+  type By,
   faceUrl,
   fromServer,
   MCP_URL,

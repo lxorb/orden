@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
+import { signedIn } from '../../../../test/signed-in'
 import { receive, syncStep1, syncUpdate } from '@orden/rooms'
 import { readPlane, seedPlane } from '@orden/rooms/plane'
 import { Awareness } from 'y-protocols/awareness'
@@ -17,7 +18,7 @@ const sockets = vi.hoisted(() => {
     private up = false
     constructor(
       readonly noteId: string,
-      readonly token: string,
+      readonly signIn: unknown,
       readonly wire: Wire,
     ) {
       opened.push(this)
@@ -115,7 +116,7 @@ function joining(file: Canvas, theirs: Canvas) {
   const room = new CarriedPlaneRoom({
     carrying,
     noteId: 'c1',
-    token: 'session',
+    signIn: signedIn('session'),
     surface,
     who: { name: 'Mac', accent: 'blue' },
     scheme: 'dark',

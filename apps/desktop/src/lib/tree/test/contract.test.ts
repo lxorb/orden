@@ -17,24 +17,24 @@ import {
 } from '../src/api'
 
 const server = vi.hoisted(() => ({
-  token: null as string | null,
+  signIn: null as object | null,
   sent: 0,
   answer: (sent: unknown): Promise<unknown> => Promise.resolve(sent),
 }))
 vi.mock('../../accounts/src/api', () => ({
   account: {
-    get token() {
-      return server.token
+    get signIn() {
+      return server.signIn
     },
     spaces: [],
     loadSpaces: () => Promise.resolve(),
   },
   api: {
-    saveArranged: (_token: string, _id: string, arranged: unknown) => {
+    saveArranged: (_by: unknown, _id: string, arranged: unknown) => {
       server.sent++
       return server.answer({ arranged })
     },
-    saveSort: (_token: string, _id: string, sort: unknown) => {
+    saveSort: (_by: unknown, _id: string, sort: unknown) => {
       server.sent++
       return server.answer({ sort })
     },
@@ -168,12 +168,12 @@ describe('what the account is told of how a space is ordered', () => {
   }
   beforeEach(() => {
     inMemory()
-    server.token = 'token'
+    server.signIn = {}
     gone = providePort('sync.store', { remoteIdFor: () => 'remote' } as unknown as SyncStorePort)
   })
   afterEach(() => {
     gone()
-    server.token = null
+    server.signIn = null
     server.answer = (sent) => Promise.resolve(sent)
     outOfMemory()
   })

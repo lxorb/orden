@@ -6,7 +6,7 @@ import { connect } from './connect.svelte'
 import { deviceActivity } from './here'
 import { hub } from './hub.svelte'
 
-providePort('sync.account', { user: null, signedIn: false, token: null } as never)
+providePort('sync.account', { user: null, signedIn: false, signIn: null } as never)
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 test('what I am here as follows the hub and the keyboard', () => {

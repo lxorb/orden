@@ -1,5 +1,5 @@
 import { turned } from '@orden/contracts'
-import { type Calls, type Said, SharedBySpace } from '../../space-kept/src/api'
+import { type By, type Calls, type Said, SharedBySpace } from '../../space-kept/src/api'
 import {
   insideItsSpace,
   nameOf,
@@ -226,8 +226,8 @@ export class Arranged extends SharedBySpace<Lists> {
   protected heard(_root: string, { arranged }: Said) {
     return { folders: arrangedMap(arranged) }
   }
-  protected send(calls: Calls, token: string, spaceId: string, { folders }: Lists, was: Said) {
-    return calls.saveArranged(token, spaceId, folders, was)
+  protected send(calls: Calls, by: By, spaceId: string, { folders }: Lists, was: Said) {
+    return calls.saveArranged(by, spaceId, folders, was)
   }
 }
 function listing(folders: Folders, was: string, now: string | null): Folders {
@@ -288,7 +288,7 @@ export class SpaceSorting extends SharedBySpace<{ mode: FormerMode }> {
   protected heard(_root: string, { sort }: Said) {
     return { mode: modeOf(sort) }
   }
-  protected send(calls: Calls, token: string, spaceId: string, { mode }: { mode: FormerMode }) {
-    return calls.saveSort(token, spaceId, mode)
+  protected send(calls: Calls, by: By, spaceId: string, { mode }: { mode: FormerMode }) {
+    return calls.saveSort(by, spaceId, mode)
   }
 }

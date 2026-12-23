@@ -5,9 +5,9 @@ import { memoryStorage } from '../../../../test/disk'
 
 const sent = vi.hoisted(() => ({ icons: 0, archive: 0, graph: 0 }))
 vi.mock('../../accounts/src/api', () => ({
-  account: { token: 'token', spaces: [], loadSpaces: () => Promise.resolve() },
+  account: { signIn: {}, spaces: [], loadSpaces: () => Promise.resolve() },
   api: {
-    saveFolderIcons: (_token: string, _id: string, icons: unknown, tints: unknown) => {
+    saveFolderIcons: (_by: unknown, _id: string, icons: unknown, tints: unknown) => {
       sent.icons++
       return Promise.resolve({ icons, tints })
     },
@@ -15,7 +15,7 @@ vi.mock('../../accounts/src/api', () => ({
       sent.archive++
       return Promise.resolve({})
     },
-    saveGraphSettings: (_token: string, _id: string, graph: unknown) => {
+    saveGraphSettings: (_by: unknown, _id: string, graph: unknown) => {
       sent.graph++
       return Promise.resolve({ graph })
     },

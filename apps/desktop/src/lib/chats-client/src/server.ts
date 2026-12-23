@@ -23,11 +23,11 @@ export interface Grounds {
   readonly cache: typeof cacheOf
 }
 async function live(chat: string, since: () => number, heard: Heard): Promise<Live | null> {
-  const { token } = account
-  if (!token) return null
+  const { signIn } = account
+  if (!signIn) return null
   const { hub, deviceId } = await import('../../hub/src/api')
   const device = hub.device ?? (await deviceId().catch(() => null))
-  return new ChatSocket(chat, token, device, since, heard)
+  return signIn.lend((token) => new ChatSocket(chat, token, device, since, heard))
 }
 function me(): Who | null {
   if (account.user) return `user:${account.user.id}`

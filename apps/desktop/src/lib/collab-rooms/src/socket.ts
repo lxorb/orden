@@ -1,3 +1,4 @@
+import type { SyncSignIn } from '@orden/contracts'
 import { subprotocol } from '@orden/rooms'
 import { BEAT, BEAT_ANSWER, CLOSES_PROTOCOL } from '@orden/sync-core'
 import { BEAT_EVERY, retrying } from '../../platform/src/api'
@@ -24,7 +25,7 @@ export class RoomSocket {
   private answers = false
   constructor(
     private readonly noteId: string,
-    private readonly token: string,
+    private readonly signIn: SyncSignIn,
     private readonly wire: Wire,
     private readonly offers: readonly string[] = [],
   ) {}
@@ -86,10 +87,12 @@ export class RoomSocket {
     }, BEAT_EVERY)
   }
   private connect() {
-    if (this.stopped) return
+    if (this.stopped || !this.signIn.stands()) return
     let socket: WebSocket
     try {
-      socket = new WebSocket(roomUrl(this.noteId), [subprotocol(this.token), ...this.offers, CLOSES_PROTOCOL])
+      socket = this.signIn.lend(
+        (token) => new WebSocket(roomUrl(this.noteId), [subprotocol(token), ...this.offers, CLOSES_PROTOCOL]),
+      )
     } catch {
       this.again()
       return

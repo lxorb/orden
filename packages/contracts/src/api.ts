@@ -172,6 +172,7 @@ export type {
   SyncStorePort,
   SyncPairing,
   SyncPositioned,
+  SyncSignIn,
   SyncWorkspacePort,
 } from './sync-client'
 export { BOOKMARK_KINDS, type Bookmark, type BookmarkKind } from './bookmark'

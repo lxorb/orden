@@ -1,7 +1,7 @@
 import { turned } from '@orden/contracts'
 import { insideItsSpace, relativeTo, isRecord, isString, withOrWithout } from '../../platform/src/api'
 import { carriedKeys, keysOutside, moving, rekeyed } from '../../file-ops/src/api'
-import type { Calls, Said } from './pushing'
+import type { By, Calls, Said } from './pushing'
 import { SharedBySpace } from './shared'
 
 const STORAGE_KEY = 'orden:folder-icons'
@@ -108,7 +108,7 @@ export class FolderIcons extends SharedBySpace<Looks> {
     const looks = { icons: folderIconMap(icons) }
     return tints === undefined ? looks : { ...looks, colors: folderIconMap(tints, LONGEST_TINT) }
   }
-  protected send(calls: Calls, token: string, spaceId: string, { icons, colors }: Looks, was: Said) {
-    return calls.saveFolderIcons(token, spaceId, icons, colors, was)
+  protected send(calls: Calls, by: By, spaceId: string, { icons, colors }: Looks, was: Said) {
+    return calls.saveFolderIcons(by, spaceId, icons, colors, was)
   }
 }

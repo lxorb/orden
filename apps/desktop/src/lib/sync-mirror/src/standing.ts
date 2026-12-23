@@ -1,5 +1,5 @@
 import type { Read } from '@orden/contracts'
-import { api, fromServer } from '../../accounts/src/api'
+import { api, type By, fromServer } from '../../accounts/src/api'
 import {
   type Absent,
   absentFrom,
@@ -48,7 +48,7 @@ export class Root {
     await keepBeside(path, theirs)
     await this.stands()
   }
-  async remove(token: string, path: string, id: string, missed: Missed): Promise<boolean> {
+  async remove(token: By, path: string, id: string, missed: Missed): Promise<boolean> {
     const absent = absentFrom(this.mirror.rootId, await rootIdentity(this.mirror.root), missed)
     const { notes } = this.mirror
     const tracked = notes[path]
@@ -59,7 +59,7 @@ export class Root {
 }
 export async function letGoOf(
   { notes }: Mirror,
-  token: string,
+  token: By,
   path: string,
   id: string,
   by: 'person' | Absent,

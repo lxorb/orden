@@ -1,4 +1,4 @@
-import { type SpaceRole, account, arriving, GUEST_WAS } from '../../accounts/src/api'
+import { type SignIn, type SpaceRole, account, arriving, GUEST_WAS } from '../../accounts/src/api'
 import {
   without,
   forget,
@@ -212,7 +212,7 @@ class Sync {
       await startup.turn('rooms')
       const { runner } = await import('../../sync-client/src/api')
       await known()
-      if (mine !== this.generation || account.user || account.token) return
+      if (mine !== this.generation || account.user || account.signIn) return
       this.local = runner
       await runner.startLocal()
     })()
@@ -292,23 +292,23 @@ class Sync {
     mirror.root = to
     this.mirrors = { ...without(this.mirrors, key), [to]: mirror }
     this.save()
-    const token = account.token
+    const { signIn } = account
     const listed = account.spaces.find((one) => one.id === mirror.spaceId)
     const { manages } = await import('../../sync-client/src/api')
     if (listed && !manages(listed)) return
-    const owes = await owing(token)
-    if (owes) await owes.sendName(owes.token, owes.who, mirror.spaceId, name)
+    const owes = await owing(signIn)
+    if (owes) await owes.sendName(owes.signIn, owes.who, mirror.spaceId, name)
   }
   async moved(from: string, to: string) {
-    const token = account.token
-    if (!token) return
+    const { signIn } = account
+    if (!signIn) return
     const moving = this.movingFrom(from, to)
     if (moving.length) this.moving = [...this.moving, ...moving]
     const held = new Set(record.clashes.map((one) => one.id))
     try {
       const { movedHere } = await notePass()
       for (const mirror of Object.values(this.mirrors)) {
-        if (await movedHere(mirror, token, from, to, held, (one) => record.clash(one))) this.save()
+        if (await movedHere(mirror, signIn, from, to, held, (one) => record.clash(one))) this.save()
       }
     } finally {
       if (moving.length) this.moving = this.moving.filter((one) => !moving.includes(one))
@@ -331,7 +331,7 @@ class Sync {
     return out
   }
   async forget(root: string, role: SpaceRole | null) {
-    const token = account.token
+    const { signIn } = account
     if (this.local) await this.local.forget(root)
     const spaceId = this.remoteIdFor(root)
     if (spaceId === null) return
@@ -344,14 +344,14 @@ class Sync {
       this.mirrors = without(this.mirrors, this.keyAt(root) ?? root)
       this.save()
     }
-    const owes = theirs || mine ? await owing(token) : null
-    if (owes) await owes.endSpace(owes.token, owes.who, spaceId, theirs ? 'leave' : 'delete')
+    const owes = theirs || mine ? await owing(signIn) : null
+    if (owes) await owes.endSpace(owes.signIn, owes.who, spaceId, theirs ? 'leave' : 'delete')
   }
   async pushIcon(root: string, icon: string | null, tint: string | null = null) {
     const spaceId = this.remoteIdFor(root)
-    const owes = await owing(account.token)
+    const owes = await owing(account.signIn)
     if (!owes || spaceId === null) return
-    await owes.sendIcon(owes.token, owes.who, spaceId, { icon, tint })
+    await owes.sendIcon(owes.signIn, owes.who, spaceId, { icon, tint })
     await account.loadSpaces().catch(() => undefined)
   }
   wrote(path: string): void {
@@ -439,8 +439,8 @@ class Sync {
     }
   }
   private async reconcile() {
-    const token = account.token
-    if (!token) return
+    const { signIn } = account
+    if (!signIn) return
     this.respell()
     const held = new Set(Object.values(this.mirrors).map((one) => one.spaceId))
     const missing =
@@ -454,18 +454,18 @@ class Sync {
     } catch {
       return
     }
-    if (mine !== this.generation || account.token !== token) return
-    await needPort('sync.pairing').pairSpaces(token, this.pairing)
+    if (mine !== this.generation || !signIn.stands()) return
+    await needPort('sync.pairing').pairSpaces(signIn, this.pairing)
     this.save()
   }
   async pushSpaceOrder() {
-    const owes = await owing(account.token)
+    const owes = await owing(account.signIn)
     if (!owes) return
     const order = workspace()
       .spaces.map((space) => this.remoteIdFor(space.root))
       .filter((id): id is string => !!id)
     if (!order.length) return
-    await owes.sendOrder(owes.token, owes.who, order)
+    await owes.sendOrder(owes.signIn, owes.who, order)
     await account.loadSpaces().catch(() => undefined)
   }
   remoteIdFor(root: string): string | null {
@@ -567,8 +567,8 @@ class Sync {
   async run(): Promise<boolean> {
     if (this.v2) return await this.v2.passNow()
     if (this.running) this.owed = true
-    if (this.running || !account.token) return false
-    const token = account.token
+    const { signIn } = account
+    if (this.running || !signIn) return false
     const mine = this.generation
     const joined: Joined = { has: (id) => rooms.carries(id), words: (id) => rooms.wordsOf(id) }
     this.running = true
@@ -589,7 +589,7 @@ class Sync {
           if (!mirror) return
           if (rootedAt(workspace().spaces, mirror.root) === undefined) return
           const waiting = this.waiting(mirror, joined)
-          if (await pull(mirror, token, joined, waiting)) {
+          if (await pull(mirror, signIn, joined, waiting)) {
             moved = true
             if (samePath(mirror.root, workspace().activeSpace?.root)) shown = true
           }
@@ -607,7 +607,7 @@ class Sync {
               if (samePath(mirror.root, workspace().activeSpace?.root)) shown = true
             },
           }
-          if (await push(mirror, token, joined, sending)) moved = true
+          if (await push(mirror, signIn, joined, sending)) moved = true
           mirror.dropped = false
         },
       )
@@ -665,17 +665,17 @@ function withoutCaches(mirrors: Record<string, Mirror>): Record<string, Mirror> 
   }
   return out
 }
-async function owing(token: string | null) {
+async function owing(signIn: SignIn | null) {
   const owed = await import('../../space-owed/src/api')
   const who = owed.holder()
-  return token && who && account.token === token ? { ...owed, token, who } : null
+  return signIn?.stands() && who ? { ...owed, signIn, who } : null
 }
 function known(): Promise<void> {
-  if (account.signedIn || !account.token) return Promise.resolve()
+  if (account.signedIn || !account.signIn) return Promise.resolve()
   return new Promise((resolve) => {
     const stop = $effect.root(() => {
       $effect(() => {
-        if (!account.signedIn && account.token) return
+        if (!account.signedIn && account.signIn) return
         untrack(() => {
           queueMicrotask(() => stop())
           resolve()

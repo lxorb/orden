@@ -1,17 +1,18 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import type { SyncSignIn } from '@orden/contracts'
 import { memoryStorage } from '../../../../test/disk'
 import { crate, crateStore, deviceOfStore } from './memory-crate'
 import { entryRow, spaceRow } from '../test/sim-device'
 import { locksOf } from '../test/window-pair'
 vi.mock('./store', (original) => crateStore(original as never))
-const asks = { hang: false, tokens: [] as (() => string | null)[] }
+const asks = { hang: false, signIns: [] as (() => SyncSignIn | null)[] }
 vi.mock('./app-world', async () => {
   const { MemoryDisk } = await import('./memory-disk')
   const { testWorld } = await import('../test/test-world')
   return {
-    appWorld: (token: () => string | null) => {
-      asks.tokens.push(token)
+    appWorld: (signIn: () => SyncSignIn | null) => {
+      asks.signIns.push(signIn)
       const ask = () => (asks.hang ? new Promise<null>(() => undefined) : Promise.resolve(null))
       return testWorld(new MemoryDisk(), { account: { ask } })
     },
@@ -65,7 +66,7 @@ const opens = (id: string) => crate.log.filter((line) => line === `open ${id}`).
 beforeEach(() => {
   crate.reset()
   asks.hang = false
-  asks.tokens.length = 0
+  asks.signIns.length = 0
   const query = () => Promise.resolve({ held: [], pending: [] })
   Object.defineProperty(navigator, 'locks', { value: Object.assign(locksOf().manager, { query }), configurable: true })
 })
@@ -325,9 +326,9 @@ describe('an engine kept while another account signs in', () => {
     await a.runner.start()
     await settle(100)
     expect(a.runner.engine).not.toBeNull()
-    const token = asks.tokens.at(-1)
-    expect(token?.()).toBe('first')
+    const signIn = asks.signIns.at(-1)
+    expect(signIn?.()?.lend((token) => token)).toBe('first')
     Object.assign(a.account, { user: { id: 'u2', syncVersion: 2 }, token: 'second' })
-    expect(token?.()).toBeNull()
+    expect(signIn?.()).toBeNull()
   })
 })

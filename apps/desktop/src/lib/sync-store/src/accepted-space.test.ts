@@ -7,7 +7,7 @@ vi.stubGlobal('localStorage', memoryStorage(held))
 const paired: string[][] = []
 providePort('sync.workspace', { spaces: [] } as unknown as SyncWorkspacePort)
 providePort('sync.pairing', {
-  pairSpaces: (_token: string, pairing: SyncPairing) => {
+  pairSpaces: (_by, pairing: SyncPairing) => {
     const known = new Set(pairing.pairs().map((one) => one.spaceId))
     const fresh = account.spaces.map((one) => one.id).filter((id) => !known.has(id))
     for (const id of fresh) pairing.pair(`/spaces/${id}`, id, true)

@@ -3,8 +3,8 @@ import { account, api, ApiError, BASE, fromServer, request } from './accounts/sr
 import { BYTES_WITHIN, fetchInTime } from './platform/src/api'
 
 providePort('sync.account', {
-  get token() {
-    return account.token
+  get signIn() {
+    return account.signIn
   },
   get user() {
     return account.user
@@ -32,15 +32,15 @@ providePort('sync.api', {
     return BYTES_WITHIN
   },
   fetchInTime: (input, init, within) => fetchInTime(input, init, within),
-  listSpaces: (token) => api.listSpaces(token),
-  changes: (token, spaceId, since) => api.changes(token, spaceId, since),
-  noteVersions: (token, id) => api.noteVersions(token, id),
-  noteVersion: (token, id, at) => api.noteVersion(token, id, at),
-  devices: (token) => request('/v2/devices', { token }),
+  listSpaces: (by) => api.listSpaces(by),
+  changes: (by, spaceId, since) => api.changes(by, spaceId, since),
+  noteVersions: (by, id) => api.noteVersions(by, id),
+  noteVersion: (by, id, at) => api.noteVersion(by, id, at),
+  devices: (by) => request('/v2/devices', { token: by }),
   statusOf: (error) => (error instanceof ApiError ? error.status : null),
   saidByServer: (error) => fromServer(error),
 })
 if (__ORDEN_APP__ === 'orden' || __ORDEN_APP__ === 'notes')
   providePort('sync.pairing', {
-    pairSpaces: async (token, pairing) => (await import('./space-pairing/src/api')).pairSpaces(token, pairing),
+    pairSpaces: async (by, pairing) => (await import('./space-pairing/src/api')).pairSpaces(by, pairing),
   })

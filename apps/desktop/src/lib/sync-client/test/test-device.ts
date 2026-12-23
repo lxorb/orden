@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { signedIn } from '../../../../test/signed-in'
 import { Engine } from '../src/engine'
 import { MemoryDisk } from '../src/memory-disk'
 import { MemoryStore } from '../src/memory-store'
@@ -41,7 +42,7 @@ export async function testDevice(making: Making): Promise<TestDevice> {
   const store = new MemoryStore(`device-${making.name ?? 'one'}`)
   const reaching = {
     base,
-    token: () => making.token,
+    signIn: () => signedIn(making.token),
     device: () => making.name ?? 'one',
     fetch,
   }

@@ -20,4 +20,4 @@ export {
 } from './graph.svelte'
 export { ItemMetaStore } from './item-meta.svelte'
 export { SharedBySpace } from './shared'
-export type { Calls, Said } from './pushing'
+export type { By, Calls, Said } from './pushing'
