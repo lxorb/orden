@@ -1,3 +1,4 @@
+import { BREAK, CodeBlocks } from './fences'
 import { frontMatterLines } from './front-matter-lines'
 
 const RESERVED = [
@@ -32,8 +33,6 @@ const LINES = 40
 export const TITLE_CHARS = 2_000
 const HEADING = /^ {0,3}(#{1,6})\s+(.*)$/
 const MARKUP = /^\s*(?:#{1,6}\s+|[-*+]\s+|>\s*)/
-const FENCE = /^ {0,3}(?:(`{3,})[^`]*|(~{3,}).*)$/
-const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
 export function titleFrom(lines: Iterable<string>): string | null {
   const taken: string[] = []
   for (const line of lines) {
@@ -43,26 +42,17 @@ export function titleFrom(lines: Iterable<string>): string | null {
   const matter = frontMatterLines(taken.join('\n'))
   const after = matter ? taken.join('\n').slice(0, matter.close).split('\n').length : 0
   let first: string | null = null
-  let fence: string | null = null
+  const code = new CodeBlocks()
   for (const raw of taken.slice(after)) {
     const line = raw.replace(/\r$/, '')
-    const found = FENCE.exec(line)
-    const mark = found ? (found[1] ?? found[2] ?? null) : null
-    if (fence !== null) {
-      const closes = mark?.startsWith(fence.slice(0, 3)) === true && mark.length >= fence.length
-      if (closes && line.trim() === mark) fence = null
-      continue
-    }
-    if (mark !== null) {
-      fence = mark
-      continue
-    }
+    code.line(line)
+    if (code.fence !== null || code.closedFence) continue
     const heading = HEADING.exec(line)
     if (heading) {
       const words = (heading[2] ?? '').trim()
       if (words) return words
     }
-    if (first === null && !RULE.test(line)) {
+    if (first === null && !BREAK.test(line)) {
       const words = line.replace(MARKUP, '').trim()
       if (words) first = words
     }

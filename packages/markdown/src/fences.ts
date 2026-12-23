@@ -33,8 +33,8 @@ export type CodeLine = typeof WORDS | typeof CODE | typeof OPENS
 type Container = { quote: true } | { quote: false; width: number }
 type Leaf = null | 'paragraph' | 'indented' | { mark: string }
 const MARKER = /^([-*+]|(\d{1,9})[.)])( *)(.?)/
-const BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
-const HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/
+export const BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
+export const HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/
 const NEST_DEEPEST = 100
 function expanded(line: string): string {
   if (!line.includes('\t')) return line

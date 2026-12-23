@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { clipNoteText } from './clip-note'
-import { bodyFor } from './note-name'
+import { bodyFor, titleFrom } from './note-name'
 
 describe('bodyFor, the words of a note whose name is shown above them', () => {
   test.each([
@@ -41,4 +41,14 @@ describe('bodyFor, the words of a note whose name is shown above them', () => {
   test('drops it once, so a second heading of the name stays', () => {
     expect(bodyFor('Plan', '# Plan\n\n# Plan\n')).toBe('# Plan\n')
   })
+})
+
+test.each([
+  ['> ```sh\n> npm i\n> ```\n\nInstalling\n', 'Installing'],
+  ['1.  ```sh\n    # not this\n    ```\n\n# Real\n', 'Real'],
+  ['- a\n\n    ```\n# Real\n', 'Real'],
+  ['- ```sh\n# install\n', 'install'],
+  ['    indented words\n', 'indented words'],
+])('the name of %j is not taken from code, wherever it stands', (text, name) => {
+  expect(titleFrom(text.split('\n'))).toBe(name)
 })
