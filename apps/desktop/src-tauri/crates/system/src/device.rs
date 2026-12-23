@@ -81,7 +81,10 @@ fn slow() -> Slow {
 }
 fn boot() -> Option<u64> {
     static BOOT: OnceLock<Option<u64>> = OnceLock::new();
-    *BOOT.get_or_init(platform::boot)
+    *BOOT.get_or_init(|| {
+        let at = orden_base::clock::booted()?;
+        Some(if cfg!(windows) { (at + 5_000) / 10_000 * 10_000 } else { at })
+    })
 }
 fn busy_share(was: Ticks, now: Ticks) -> Option<f32> {
     let total = now.total.checked_sub(was.total)?;
@@ -130,11 +133,6 @@ mod linux {
         let total: u64 = numbers.iter().take(8).sum();
         let idle = numbers[3] + numbers.get(4).copied().unwrap_or(0);
         Some(Ticks { busy: total.saturating_sub(idle), total })
-    }
-    pub fn boot(stat: &str) -> Option<u64> {
-        let seconds: u64 =
-            stat.lines().find_map(|one| one.strip_prefix("btime "))?.trim().parse().ok()?;
-        seconds.checked_mul(1000)
     }
     pub fn memory(info: &str) -> Option<f32> {
         let read = |key: &str| -> Option<f64> {
@@ -320,14 +318,8 @@ mod platform {
 
     use super::{linux, Link, Supply, Ticks};
 
-    fn stat() -> Option<String> {
-        std::fs::read_to_string("/proc/stat").ok()
-    }
     pub fn ticks() -> Option<Ticks> {
-        linux::ticks(&stat()?)
-    }
-    pub fn boot() -> Option<u64> {
-        linux::boot(&stat()?)
+        linux::ticks(&std::fs::read_to_string("/proc/stat").ok()?)
     }
     pub fn memory() -> Option<f32> {
         linux::memory(&std::fs::read_to_string("/proc/meminfo").ok()?)
@@ -352,9 +344,7 @@ mod platform {
     use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
     use windows::Win32::Networking::WinSock::AF_UNSPEC;
     use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
-    use windows::Win32::System::SystemInformation::{
-        GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX,
-    };
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     use windows::Win32::System::Threading::GetSystemTimes;
 
     use super::{share, win, Link, Supply, Ticks};
@@ -380,16 +370,6 @@ mod platform {
         };
         unsafe { GlobalMemoryStatusEx(&raw mut status) }.ok()?;
         share(f64::from(status.dwMemoryLoad), 100.0)
-    }
-    #[allow(unsafe_code)]
-    pub fn boot() -> Option<u64> {
-        let now = u64::try_from(
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis(),
-        )
-        .ok()?;
-        let up = unsafe { GetTickCount64() };
-        let at = now.checked_sub(up)?;
-        Some((at + 5_000) / 10_000 * 10_000)
     }
     #[allow(unsafe_code)]
     pub fn supply() -> Supply {
@@ -517,11 +497,6 @@ mod platform {
             * page;
         share(used as f64, total as f64)
     }
-    pub fn boot() -> Option<u64> {
-        let at = sysctl("kern.boottime", libc::timeval { tv_sec: 0, tv_usec: 0 })?;
-        let seconds = u64::try_from(at.tv_sec).ok()?;
-        (seconds > 0).then(|| seconds * 1000 + u64::try_from(at.tv_usec).unwrap_or(0) / 1000)
-    }
     pub fn supply() -> Supply {
         said("pmset", &["-g", "batt"]).map(|one| mac::supply(&one)).unwrap_or_default()
     }
@@ -559,12 +534,10 @@ mod tests {
         assert_eq!(busy_share(was, Ticks { busy: 0, total: 10 }), None);
     }
     #[test]
-    fn linux_says_its_processor_memory_and_boot_in_its_own_files() {
+    fn linux_says_its_processor_and_memory_in_its_own_files() {
         let stat = "cpu  100 0 100 700 100 0 0 0 0 0\ncpu0 1 2 3 4\nbtime 1763600000\n";
         assert_eq!(linux::ticks(stat), Some(Ticks { busy: 200, total: 1000 }));
         assert_eq!(linux::ticks("intr 1 2"), None);
-        assert_eq!(linux::boot(stat), Some(1_763_600_000_000));
-        assert_eq!(linux::boot("cpu 1 2 3 4"), None);
         let info = "MemTotal:       16000 kB\nMemFree: 1 kB\nMemAvailable:    4000 kB\n";
         assert_eq!(linux::memory(info), Some(0.75));
         assert_eq!(linux::memory("MemTotal: 0 kB\nMemAvailable: 0 kB\n"), None);

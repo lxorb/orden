@@ -28,9 +28,32 @@ pub fn iso(millis: u64) -> String {
 pub fn of(time: Option<SystemTime>) -> u64 {
     time.map_or(0, at)
 }
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub fn booted() -> Option<u64> {
+    let since = unsafe { windows::Win32::System::SystemInformation::GetTickCount64() };
+    now().checked_sub(since)
+}
+#[cfg(target_os = "linux")]
+pub fn booted() -> Option<u64> {
+    let stat = std::fs::read_to_string("/proc/stat").ok()?;
+    let seconds: u64 =
+        stat.lines().find_map(|line| line.strip_prefix("btime "))?.trim().parse().ok()?;
+    seconds.checked_mul(1000)
+}
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+pub fn booted() -> Option<u64> {
+    let mut when = libc::timeval { tv_sec: 0, tv_usec: 0 };
+    let mut size = std::mem::size_of::<libc::timeval>();
+    let (at, none) = ((&raw mut when).cast(), std::ptr::null_mut());
+    let read = unsafe { libc::sysctlbyname(c"kern.boottime".as_ptr(), at, &raw mut size, none, 0) };
+    let seconds = u64::try_from(when.tv_sec).ok().filter(|one| read == 0 && *one > 0)?;
+    Some(seconds * 1000 + u64::try_from(when.tv_usec).unwrap_or(0) / 1000)
+}
 #[cfg(test)]
 mod tests {
-    use super::{at, iso, now, of};
+    use super::{at, booted, iso, now, of};
     use std::time::{Duration, UNIX_EPOCH};
 
     #[test]
@@ -57,5 +80,6 @@ mod tests {
     #[test]
     fn now_is_after_the_epoch() {
         assert!(now() > 1_600_000_000_000);
+        assert!(booted().is_some_and(|at| at > 1_600_000_000_000 && at < now()));
     }
 }

@@ -149,39 +149,6 @@ pub fn ended_well() {
         let _ = std::fs::remove_file(path);
     }
 }
-#[cfg(windows)]
-#[allow(unsafe_code)]
-#[allow(clippy::unnecessary_wraps)]
-pub fn booted() -> Option<u64> {
-    let since = unsafe { windows::Win32::System::SystemInformation::GetTickCount64() };
-    Some(orden_base::clock::now().saturating_sub(since))
-}
-#[cfg(target_os = "linux")]
-pub fn booted() -> Option<u64> {
-    let stat = std::fs::read_to_string("/proc/stat").ok()?;
-    let seconds: u64 =
-        stat.lines().find_map(|line| line.strip_prefix("btime "))?.trim().parse().ok()?;
-    Some(seconds * 1000)
-}
-#[cfg(target_os = "macos")]
-#[allow(unsafe_code)]
-pub fn booted() -> Option<u64> {
-    let mut when: libc::timeval = unsafe { std::mem::zeroed() };
-    let mut size = std::mem::size_of::<libc::timeval>();
-    let asked = unsafe {
-        libc::sysctlbyname(
-            c"kern.boottime".as_ptr(),
-            (&raw mut when).cast(),
-            &raw mut size,
-            std::ptr::null_mut(),
-            0,
-        )
-    };
-    if asked != 0 {
-        return None;
-    }
-    Some(u64::try_from(when.tv_sec).ok()? * 1000)
-}
 #[cfg(test)]
 mod tests {
     use super::{after_last_run, marker, Before, Running};

@@ -97,8 +97,8 @@ pub fn start(app: &AppHandle) {
     stacks::mark_main();
     panics::install();
     native::install(&dir, &version);
-    let before =
-        exit::Before { last: exit::read(&dir), booted: exit::booted(), version: version.clone() };
+    let booted = orden_base::clock::booted();
+    let before = exit::Before { last: exit::read(&dir), booted, version: version.clone() };
     for report in exit::after_last_run(&dir, &before) {
         let _ = report::keep_in(&dir, &report, false);
     }
