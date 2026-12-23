@@ -43,7 +43,6 @@
   "apps/desktop/src/lib/collab-rooms/src/room.test.ts": 4,
   "apps/desktop/src/lib/collab-rooms/src/socket.test.ts": 11,
   "apps/desktop/src/lib/collab-rooms/src/switching.test.ts": 1,
-  "apps/desktop/src/lib/collab-rooms/test/lent-words.test.ts": 3,
   "apps/desktop/src/lib/collab/src/following.test.ts": 1,
   "apps/desktop/src/lib/commands/src/composer-commands.test.ts": 1,
   "apps/desktop/src/lib/crash-reports/src/watch.effect.test.ts": 1,
