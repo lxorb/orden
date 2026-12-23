@@ -161,12 +161,14 @@ describe('the usage door', () => {
     expect(web).not.toHaveProperty('$os')
     expect(web).not.toHaveProperty('$device_type')
   })
-  test('the same usage day sent twice keeps the same event ids', async () => {
-    await send({ events: [usageDay()] })
-    await send({ events: [usageDay()] })
+  test('the same day of an install sent twice keeps the same event ids', async () => {
+    const day = { events: [daily({ install: 'cd'.repeat(16) }), usageDay()] }
+    await send(day)
+    await send(day)
     const first = forwarded[0]?.body.batch.map((one) => one.uuid)
     const second = forwarded[1]?.body.batch.map((one) => one.uuid)
     expect(first).toEqual(second)
+    expect(new Set(first).size).toBe(first?.length)
   })
   test('days older than thirty are dropped and not passed on', async () => {
     const old = new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 10)

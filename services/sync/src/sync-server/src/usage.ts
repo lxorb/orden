@@ -5,8 +5,6 @@ import {
   releasedVersion,
   USAGE_DAYS_KEPT,
   usageBatchOf,
-  type DailyPing,
-  type UsageDay,
   type UsageEvent,
 } from '@orden/sync-core'
 import { Hono } from 'hono'
@@ -23,7 +21,7 @@ interface Captured {
   event: string
   distinct_id: string
   timestamp: string
-  uuid?: string
+  uuid: string
   properties: Record<string, unknown>
 }
 const OS_NAMED: Partial<Record<UsageEvent['system']['os'], string>> = {
@@ -34,7 +32,7 @@ const OS_NAMED: Partial<Record<UsageEvent['system']['os'], string>> = {
   android: 'Android',
 }
 const DEVICE_NAMED: Partial<Record<UsageEvent['system']['form'], string>> = { desktop: 'Desktop', mobile: 'Mobile' }
-function standard(event: DailyPing | UsageDay): Record<string, unknown> {
+function standard(event: UsageEvent): Record<string, unknown> {
   const os = OS_NAMED[event.system.os]
   const device = DEVICE_NAMED[event.system.form]
   return {
@@ -44,7 +42,7 @@ function standard(event: DailyPing | UsageDay): Record<string, unknown> {
     ...(device === undefined ? {} : { $device_type: device }),
   }
 }
-function shared(event: DailyPing | UsageDay): Record<string, unknown> {
+function shared(event: UsageEvent): Record<string, unknown> {
   return {
     ...standard(event),
     app_version: event.app.version,
@@ -65,17 +63,17 @@ async function uuidOf(...parts: string[]): Promise<string> {
   const hex = (await sha256(parts.join('\n'))).slice(0, 32)
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
-async function usageEvents(event: UsageDay, timestamp: string): Promise<Captured[]> {
-  const base = shared(event)
+type Made = [name: string, key: string, properties: Record<string, unknown>]
+function madeOf(event: UsageEvent): Made[] {
+  if (event.kind === 'daily') return [['daily install', '', {}]]
   const { notes, spaces, tabs } = event.sizes
-  type Made = [name: string, key: string, properties: Record<string, unknown>]
   const each = <T>(from: Record<string, T>, made: (key: string, value: T) => Made) =>
     Object.entries(from).map(([key, value]) => made(key, value))
   const eachOfEach = <T>(
     from: Record<string, Record<string, T>>,
     made: (outer: string, inner: string, value: T) => Made,
   ) => Object.entries(from).flatMap(([outer, inside]) => each(inside, (inner, value) => made(outer, inner, value)))
-  const made: Made[] = [
+  return [
     ['active day', '', { notes, spaces, tabs }],
     ...eachOfEach(event.commands, (command, via, count) => ['command', `${command}/${via}`, { command, via, count }]),
     ...each(event.features, (feature, minutes) => ['feature', feature, { feature, minutes }]),
@@ -88,20 +86,20 @@ async function usageEvents(event: UsageDay, timestamp: string): Promise<Captured
     ...each(event.onboarding, (step, count) => ['onboarding step', step, { step, count }]),
     ...each(event.startup, (bucket, count) => ['startup', bucket, { bucket, count }]),
   ]
-  return Promise.all(
-    made.map(async ([name, key, properties]) => ({
-      event: name,
-      distinct_id: event.install,
-      timestamp,
-      uuid: await uuidOf(event.install, event.day, name, key),
-      properties: { ...base, ...properties },
-    })),
-  )
 }
 async function capturedOf(event: UsageEvent, at: number): Promise<Captured[]> {
   const timestamp = event.day === dayOf(at) ? new Date(at).toISOString() : `${event.day}T12:00:00.000Z`
-  if (event.kind === 'usage') return usageEvents(event, timestamp)
-  return [{ event: 'daily install', distinct_id: event.install ?? newId(), timestamp, properties: shared(event) }]
+  const install = event.install ?? newId()
+  const base = shared(event)
+  return Promise.all(
+    madeOf(event).map(async ([name, key, properties]) => ({
+      event: name,
+      distinct_id: install,
+      timestamp,
+      uuid: await uuidOf(install, event.day, name, key),
+      properties: { ...base, ...properties },
+    })),
+  )
 }
 const RELEASED: Record<UsageEvent['app']['channel'], RegExp> = {
   stable: /^\d+\.\d+\.\d+$/,
