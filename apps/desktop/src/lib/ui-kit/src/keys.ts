@@ -160,6 +160,8 @@ export function chorded(event: Keystroke): boolean {
   const down = held(event)
   return down.ctrl || down.meta || down.alt
 }
+export const isFunctionKey = (key: string): boolean => /^F(?:[1-9]|1\d|2[0-4])$/.test(key)
+export const mayBeCommand = (event: Keystroke): boolean => chorded(event) || isFunctionKey(event.key)
 function isDigit(key: string): boolean {
   return key.length === 1 && key >= '0' && key <= '9'
 }

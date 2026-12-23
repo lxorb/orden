@@ -22,6 +22,7 @@ import {
   busy,
   showCombination,
   DIVIDER,
+  mayBeCommand,
   menu,
   type MenuEntry,
 } from '../../ui-kit/src/api'
@@ -122,8 +123,7 @@ function pressedOf(event: KeyboardEvent): PressedKey {
   }
 }
 function commandOf(event: KeyboardEvent): string | null {
-  const chord = event.ctrlKey || event.metaKey || event.altKey || /^F\d+$/.test(event.key)
-  return chord ? (shortcuts.commandOn(event)?.id ?? null) : null
+  return mayBeCommand(event) ? (shortcuts.commandOn(event)?.id ?? null) : null
 }
 async function typeReady(): Promise<void> {
   await Promise.race([document.fonts.load(`${shells.size}px ${monospace()}`).catch(() => undefined), waited(1000)])
