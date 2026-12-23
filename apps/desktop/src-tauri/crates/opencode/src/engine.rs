@@ -147,7 +147,7 @@ impl Engines {
         for one in fs::read_dir(&self.folder).into_iter().flatten().flatten() {
             let path = one.path();
             if path.is_dir() && !kept(&path) {
-                let _ = fs::remove_dir_all(&path);
+                let _ = orden_base::carry::delete(&path);
             }
         }
     }
@@ -274,14 +274,14 @@ pub async fn download(
         ));
     }
     let fresh = engines.fresh(version);
-    let _ = fs::remove_dir_all(&fresh);
+    let _ = orden_base::carry::delete(&fresh);
     fs::create_dir_all(&fresh).map_err(|why| Failure::of_disk(&why))?;
     let binary = fresh.join(BINARY);
     unpacked(&part, &format!("package/bin/{BINARY}"), &binary)
         .and_then(|()| runnable(&binary))
         .map_err(|why| Failure::of_disk(&why))?;
     let home = engines.folder.join(version);
-    let _ = fs::remove_dir_all(&home);
+    let _ = orden_base::carry::delete(&home);
     orden_base::carry::rename_new(&fresh, &home).map_err(|why| Failure::of_disk(&why))?;
     let _ = fs::remove_file(&part);
     tell(Heard::Done { version: version.to_owned() });

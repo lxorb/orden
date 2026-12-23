@@ -349,7 +349,7 @@ impl Drop for Drive {
             let config = running.launch.dirs.own_config();
             running.stop();
             std::thread::sleep(Duration::from_millis(500));
-            let _ = std::fs::remove_dir_all(config);
+            let _ = orden_base::carry::delete(config);
         }
     }
 }
@@ -519,7 +519,7 @@ fn the_engine_s_schema_still_covers_every_route_orden_uses() {
     .expect("doc");
     running.stop();
     std::thread::sleep(Duration::from_millis(500));
-    let _ = std::fs::remove_dir_all(dirs.own_config());
+    let _ = orden_base::carry::delete(dirs.own_config());
     assert_eq!(doc.status, 200);
     let now = schema::taken(&serde_json::from_str(&doc.body).expect("json"));
     compared("schema.json", &now, schema::written(&now), schema::broken);
@@ -705,7 +705,7 @@ fn the_engine_is_ready_within_a_few_times_what_reading_its_config_takes() {
     read();
     let least = |measure: &dyn Fn() -> Duration| (0..3).map(|_| measure()).min().expect("measured");
     let (read, ready) = (least(&read), least(&ready));
-    let _ = std::fs::remove_dir_all(launch.dirs.own_config());
+    let _ = orden_base::carry::delete(launch.dirs.own_config());
     let ratio = ready.as_secs_f64() / read.as_secs_f64().max(0.05);
     assert!(
         ratio < GROWS_AT_MOST,

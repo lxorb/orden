@@ -8,7 +8,7 @@ use std::sync::Arc;
 use tauri::async_runtime::spawn;
 use tauri::AppHandle;
 
-use orden_base::carry::{move_whole, rename_new};
+use orden_base::carry::{delete, left_over, move_whole, rename_new};
 use orden_base::clock;
 use orden_base::kept::Kept;
 use orden_base::lane::off_the_runtime;
@@ -23,7 +23,7 @@ use crate::notes::{held, put_back, taken_as_read, Identity, Was, Wrote};
 use crate::space_watch::says_gone;
 
 const MANIFEST: &str = "manifest.json";
-const GOING: &str = "going-";
+const GOING: &str = "orden.gone";
 const KINDS: [&str; 3] = ["note", "folder", "space"];
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 static ENTRIES: Kept<Vec<TrashEntry>> = Kept::new(MANIFEST, |_, _| Vec::new());
@@ -155,11 +155,11 @@ pub(crate) fn words_kept(base: &Path, source: &Path, content: &str) -> Result<Tr
     let slot = dir.join(&entry.id);
     made(&slot)?;
     if let Err(error) = write_atomically(&slot.join(&entry.name), content.as_bytes()) {
-        let _ = fs::remove_dir_all(&slot);
+        let _ = delete(&slot);
         return Err(error);
     }
     recorded(&dir, entry, || {
-        let _ = fs::remove_dir_all(&slot);
+        let _ = delete(&slot);
     })
 }
 fn manifest_place(base: &Path, source: &Path) -> Result<(String, String), String> {
@@ -394,7 +394,7 @@ pub(crate) async fn folder_deleted(
     target: impl FnOnce() -> Result<PathBuf, String> + Send + 'static,
 ) -> Result<(), String> {
     if let Some(going) = trees.held_off(move || gone_from(&base, &target()?)).await? {
-        drop(spawn(off_the_runtime(move || fs::remove_dir_all(going))));
+        drop(spawn(off_the_runtime(move || delete(going))));
     }
     Ok(())
 }
@@ -406,7 +406,7 @@ pub(crate) fn gone_from(base: &Path, folder: &Path) -> Result<Option<PathBuf>, S
         }
         _ => {}
     }
-    let name = format!("{GOING}{}", new_id());
+    let name = format!("{}.{GOING}", new_id());
     let going = trash_in(base)?.join(&name);
     match rename_new(folder, &going) {
         Err(error) if error.kind() == ErrorKind::CrossesDevices => {
@@ -419,14 +419,12 @@ pub(crate) fn gone_from(base: &Path, folder: &Path) -> Result<Option<PathBuf>, S
 }
 fn sweep(dir: &Path) {
     for left in fs::read_dir(dir).into_iter().flatten().flatten() {
-        if left.file_name().to_string_lossy().starts_with(GOING) {
-            let _ = fs::remove_dir_all(left.path());
-        }
+        left_over(&left.path());
     }
 }
 fn purge(dir: &Path, id: &str) {
     if is_slot(id) {
-        let _ = fs::remove_dir_all(dir.join(id));
+        let _ = delete(dir.join(id));
     }
 }
 fn home_of(base: &Path, entry: &TrashEntry) -> PathBuf {

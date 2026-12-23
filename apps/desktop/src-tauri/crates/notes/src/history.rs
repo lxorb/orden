@@ -188,7 +188,8 @@ fn joined(note: &Path, there: &Path) -> bool {
             to = there.join(format!("{at}.md"));
         }
     }
-    snapshot_files(note).is_ok_and(|left| left.is_empty()) && fs::remove_dir_all(note).is_ok()
+    snapshot_files(note).is_ok_and(|left| left.is_empty())
+        && orden_base::carry::delete(note).is_ok()
 }
 fn moment(file: &Path) -> Option<u64> {
     file.file_stem().and_then(OsStr::to_str).and_then(|stem| stem.parse::<u64>().ok())

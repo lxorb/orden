@@ -9,6 +9,7 @@ disallowed-methods = [
   { path = "str::split_at", reason = "it ends the app at a place that is no letter's start: split_at_checked or split_once" },
   { path = "std::fs::write", reason = "a power cut leaves half a file: orden_base::paths::write_atomically, or kept::Word for a word of its own" },
   { path = "std::fs::copy", reason = "a power cut leaves an empty copy: orden_base::carry::copy_file, or copy_over for one in the place of another" },
+  { path = "std::fs::remove_dir_all", reason = "a power cut leaves half a folder under its own name: orden_base::carry::delete" },
   { path = "std::fs::File::create", reason = "a power cut leaves half a file: orden_base::paths::draft_file under another name, then carry::replace" },
   { path = "std::thread::spawn", reason = "start it through orden_base::lane, where a panic in it is always heard" },
   { path = "std::thread::Builder::spawn", reason = "start it through orden_base::lane, where a panic in it is always heard" },

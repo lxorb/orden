@@ -92,10 +92,10 @@ fn settled(root: &Path, list: &[Kept]) {
 fn moved(from: &Path, to: &Path, one: &Kept) -> std::io::Result<()> {
     let home = to.join(&one.id);
     if home.join(&one.version).join("manifest.json").is_file() {
-        return fs::remove_dir_all(from);
+        return orden_base::carry::delete(from);
     }
     fs::create_dir_all(to)?;
-    let _ = fs::remove_dir_all(&home);
+    let _ = orden_base::carry::delete(&home);
     rename_new(from, &home)
 }
 pub fn key(path: &Path) -> String {
@@ -136,7 +136,7 @@ fn unpack_with<R>(
     }
     let next = NEXT.fetch_add(1, Ordering::Relaxed);
     let making = home.join(format!(".unpacking-{}-{next}", std::process::id()));
-    let _ = fs::remove_dir_all(&making);
+    let _ = orden_base::carry::delete(&making);
     let made = (|| {
         unzip::unzip(zip, &making)?;
         let finished = finish(&making)?;
@@ -148,7 +148,7 @@ fn unpack_with<R>(
         Ok((version, finished))
     })();
     let (version, finished) = made.inspect_err(|_| {
-        let _ = fs::remove_dir_all(&making);
+        let _ = orden_base::carry::delete(&making);
     })?;
     let target = home.join(&version);
     let old = making.with_extension("old");
@@ -159,7 +159,7 @@ fn unpack_with<R>(
         rename_new(&making, &target).map_err(|error| error.to_string())?;
     }
     for left in [making, old] {
-        let _ = fs::remove_dir_all(left);
+        let _ = orden_base::carry::delete(left);
     }
     Ok((version, finished))
 }
@@ -174,7 +174,7 @@ fn cleared(home: &Path, current: Option<&str>, held: &[String]) {
         let kept =
             current == Some(&*version.file_name().to_string_lossy()) || held.contains(&key(&path));
         if !kept {
-            let _ = fs::remove_dir_all(path);
+            let _ = orden_base::carry::delete(path);
         }
     }
     if current.is_none() {

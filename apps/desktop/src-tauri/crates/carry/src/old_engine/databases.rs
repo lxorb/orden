@@ -28,7 +28,7 @@ pub(super) fn carry_chromium(old: &Path, profile: &Path) -> Result<bool, String>
         let mut carrying = name.clone();
         carrying.push(".carrying");
         let half = to.join(carrying);
-        let _ = fs::remove_dir_all(&half);
+        let _ = orden_base::carry::delete(&half);
         copied(&entry.path(), &half).map_err(|error| error.to_string())?;
         rename_new(&half, &target).map_err(|error| error.to_string())?;
         carried = true;
@@ -374,7 +374,7 @@ mod tests {
     fn scratch(name: &str) -> PathBuf {
         let dir =
             std::env::temp_dir().join(format!("orden-old-databases-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        let _ = orden_base::carry::delete(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -482,6 +482,6 @@ mod tests {
         orden_base::paths::put(carried.join("000003.log"), b"cef").unwrap();
         assert_eq!(carry_chromium(&old, &profile), Ok(false));
         assert_eq!(fs::read(carried.join("000003.log")).unwrap(), b"cef");
-        let _ = fs::remove_dir_all(&dir);
+        let _ = orden_base::carry::delete(&dir);
     }
 }

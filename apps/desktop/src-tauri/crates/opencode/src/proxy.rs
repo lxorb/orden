@@ -385,6 +385,6 @@ mod tests {
             assert!(!one.to_string().contains(&line.password));
         }
         running.stop();
-        let _ = std::fs::remove_dir_all(dirs.own_config());
+        let _ = orden_base::carry::delete(dirs.own_config());
     }
 }

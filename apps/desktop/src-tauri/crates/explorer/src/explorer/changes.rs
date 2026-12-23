@@ -206,9 +206,7 @@ fn gone_each(paths: &[PathBuf]) -> Vec<Failed> {
         .collect()
 }
 fn gone(path: &Path) -> Result<(), String> {
-    let meta = fs::symlink_metadata(path).map_err(|why| format!("{}: {why}", path.display()))?;
-    let done = if meta.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) };
-    done.map_err(|why| format!("{}: {why}", path.display()))
+    orden_base::carry::delete(path).map_err(|why| format!("{}: {why}", path.display()))
 }
 #[cfg(test)]
 mod tests {

@@ -63,7 +63,7 @@ pub(super) mod tests {
     }
     fn scratch(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("orden-unzip-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = orden_base::carry::delete(&dir);
         dir
     }
     #[test]
@@ -80,7 +80,7 @@ pub(super) mod tests {
             "let a = 1"
         );
         assert!(!dir.join("_metadata").exists());
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = orden_base::carry::delete(&dir);
     }
     #[test]
     fn a_name_that_climbs_out_is_refused() {
@@ -100,7 +100,7 @@ pub(super) mod tests {
         let dir = scratch("climbs");
         assert!(unzip(&zip(&[("../orden-climbed.js", b"let a = 1")]), &dir).is_err());
         assert!(!dir.with_file_name("orden-climbed.js").exists());
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = orden_base::carry::delete(&dir);
     }
     #[test]
     fn a_broken_archive_is_refused_before_anything_is_written() {
@@ -109,6 +109,6 @@ pub(super) mod tests {
         let mut bytes = zip(&[("a.js", b"let a = 1")]);
         bytes[40] ^= 0xff;
         assert!(unzip(&bytes, &dir).is_err());
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = orden_base::carry::delete(&dir);
     }
 }

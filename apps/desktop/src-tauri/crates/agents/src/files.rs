@@ -480,9 +480,7 @@ fn room_at(to: &Path) -> Result<(), String> {
     to.parent().map_or(Ok(()), orden_base::paths::made)
 }
 fn deleted(path: &Path) -> Result<(), String> {
-    let meta = fs::symlink_metadata(path).map_err(|why| format!("{}: {why}", path.display()))?;
-    let gone = if meta.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) };
-    gone.map_err(|why| why.to_string())
+    orden_base::carry::delete(path).map_err(|why| format!("{}: {why}", path.display()))
 }
 fn walk(
     root: &Path,
