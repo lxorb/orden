@@ -1,5 +1,5 @@
 use orden_base::kept::Kept;
-use orden_base::letters::within;
+use orden_base::letters::{dashed, within};
 use serde::{Deserialize, Serialize};
 
 use crate::types::{Server, Transport};
@@ -20,19 +20,10 @@ pub fn valid_id(id: &str) -> bool {
 }
 pub fn new_id(name: &str, taken: impl Fn(&str) -> bool) -> String {
     let taken = |id: &str| OWN.contains(&id) || taken(id);
-    let mut slug = String::new();
-    for one in name.chars().flat_map(char::to_lowercase) {
-        if one.is_ascii_alphanumeric() {
-            slug.push(one);
-        } else if !slug.is_empty() && !slug.ends_with('-') {
-            slug.push('-');
-        }
+    let mut slug = dashed(name, LONGEST_ID);
+    if slug.is_empty() {
+        slug.push_str("server");
     }
-    slug.truncate(LONGEST_ID);
-    let slug = match slug.trim_matches('-') {
-        "" => "server".to_owned(),
-        trimmed => trimmed.to_owned(),
-    };
     if !taken(&slug) {
         return slug;
     }
