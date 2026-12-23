@@ -91,6 +91,22 @@ describe('a chat’s window', () => {
     expect(view.messages).toHaveLength(4)
     expect(view.messages.at(-1)?.author).toBe('user:cleo')
   })
+  test.each(['older', 'newer'] as const)('%s ones read before a jump to the end are left out', async (way) => {
+    const account = new Account()
+    said(account, 900)
+    const cache = new SlowCache()
+    const { view } = await opened(account, 300, cache)
+    let open: () => void = () => undefined
+    cache.gate = new Promise((done) => (open = done))
+    const paging = view[way]()
+    await new Promise((done) => setTimeout(done))
+    cache.gate = null
+    await view.latest()
+    open()
+    await paging
+    expect(view.messages.map((one) => one.seq)).toEqual(Array.from({ length: 100 }, (_, at) => 801 + at))
+    expect(view.atEnd).toBe(true)
+  })
   test('draws a post at once and keeps it through its placing', async () => {
     const account = new Account()
     said(account, 3)

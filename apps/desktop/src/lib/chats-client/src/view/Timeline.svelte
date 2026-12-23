@@ -103,6 +103,7 @@
     observer.disconnect()
     clearTimeout(glideEnds)
   })
+  const ended = (box: HTMLElement) => atBottom(box) && !page.after
   function holdEnd(box: HTMLElement) {
     if (gliding) return
     box.scrollTop = box.scrollHeight
@@ -118,7 +119,7 @@
       const y =
         aim.where === 'centre' ? rowTop - room / 2 + heights.heightOf(at) / 2 : rowTop - Math.min(120, room * 0.25)
       box.scrollTop = Math.max(0, y)
-      page.place = atBottom(box) ? 'end' : { key: aim.key, offset: rowTop - box.scrollTop }
+      page.place = ended(box) ? 'end' : { key: aim.key, offset: rowTop - box.scrollTop }
     } else if (page.place === 'end') holdEnd(box)
     else {
       const y = anchored(heights, keys, page.place)
@@ -170,7 +171,7 @@
       endGlide()
     }
     hovered = null
-    if (atBottom(box)) {
+    if (ended(box)) {
       page.place = 'end'
       endAt = bottomOf(box)
     } else if (following && top >= endAt - 1) settle()

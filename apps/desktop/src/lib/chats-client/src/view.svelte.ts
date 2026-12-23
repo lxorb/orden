@@ -33,6 +33,7 @@ class Listing {
   private readonly listeners = new Set<() => void>()
   private drawing = 0
   private loads = 0
+  private reads = 0
   private held: Change[] = []
   constructor(
     readonly chat: string,
@@ -96,11 +97,13 @@ class Listing {
     if (first === undefined) return
     await this.loadingWith(async () => {
       const rows = await this.filled({ before: first, limit: PAGE }, (some) => some.length >= PAGE)
-      this.atStart = rows.length < PAGE && this.complete()
-      this.window = [...rows, ...this.window]
-      if (this.window.length > MOST_HELD) {
-        this.window = this.window.slice(0, MOST_HELD)
-        this.atEnd = false
+      return () => {
+        this.atStart = rows.length < PAGE && this.complete()
+        this.window = [...rows, ...this.window]
+        if (this.window.length > MOST_HELD) {
+          this.window = this.window.slice(0, MOST_HELD)
+          this.atEnd = false
+        }
       }
     })
   }
@@ -109,17 +112,21 @@ class Listing {
     const last = this.window.at(-1)?.message.seq ?? 0
     await this.loadingWith(async () => {
       const rows = await this.rows({ after: last, limit: PAGE })
-      this.atEnd = rows.length < PAGE
-      this.window = [...this.window, ...rows]
-      this.keepNewest()
+      return () => {
+        this.atEnd = rows.length < PAGE
+        this.window = [...this.window, ...rows]
+        this.keepNewest()
+      }
     })
   }
   async latest(limit = OPENING): Promise<void> {
     await this.loadingWith(async () => {
       const rows = await this.filled({ limit }, (some) => some.length >= limit)
-      this.window = rows
-      this.atEnd = true
-      this.atStart = rows.length < limit && this.complete()
+      return () => {
+        this.window = rows
+        this.atEnd = true
+        this.atStart = rows.length < limit && this.complete()
+      }
     })
   }
   protected async around(seq: number): Promise<void> {
@@ -127,11 +134,13 @@ class Listing {
       const half = OPENING / 2
       const older = (some: readonly Kept[]) => some.filter((one) => one.message.seq < seq).length
       const rows = await this.filled({ around: seq, limit: OPENING }, (some) => older(some) >= half)
-      this.window = rows
-      const before = older(rows)
-      const after = rows.length - before
-      this.atStart = before < half && this.complete()
-      this.atEnd = after < OPENING - half
+      return () => {
+        this.window = rows
+        const before = older(rows)
+        const after = rows.length - before
+        this.atStart = before < half && this.complete()
+        this.atEnd = after < OPENING - half
+      }
     })
   }
   private complete(): boolean {
@@ -152,11 +161,13 @@ class Listing {
       ...where,
     })
   }
-  private async loadingWith(work: () => Promise<void>): Promise<void> {
+  private async loadingWith(read: () => Promise<() => void>): Promise<void> {
+    const turn = ++this.reads
     this.loads += 1
     this.loading = true
     try {
-      await work()
+      const place = await read()
+      if (turn === this.reads) place()
     } finally {
       if (--this.loads === 0) {
         this.loading = false
