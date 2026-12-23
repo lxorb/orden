@@ -5,7 +5,7 @@ import { readProperties } from '@orden/markdown/properties'
 import { appliedEdits } from '@orden/markdown/edits'
 import { withItem, writeList, writeProperty } from '@orden/markdown/property-edits'
 import { parse } from 'yaml'
-import { listAsWritten, noteValues, scalarValue, taskHash } from './note-values'
+import { listAsWritten, noteValues, scalarValue } from './note-values'
 
 describe('front matter as values', () => {
   test('reads every kind the Properties panel draws', () => {
@@ -176,13 +176,6 @@ describe('a day no calendar has', () => {
       leap: { kind: 'date', iso: '2028-02-29' },
     })
     expect(scalarValue('2027-02-29')).toBe('2027-02-29')
-  })
-})
-describe('a task hash', () => {
-  test('is stable and short, and differs with the words', () => {
-    expect(taskHash('Call the bank')).toBe(taskHash('Call the bank'))
-    expect(taskHash('Call the bank')).not.toBe(taskHash('Call the bunk'))
-    expect(taskHash('')).toMatch(/^[0-9a-z]+$/)
   })
 })
 describe('a block list rewritten with a chip', () => {

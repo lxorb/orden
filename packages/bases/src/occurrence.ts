@@ -4,15 +4,10 @@ import { NO_PRIORITY, parseTask, readTask, type TaskFields } from '@orden/markdo
 import { addDays, civil, dayNumber, todayOf } from './dates'
 import { fewerTimes, nextDate, parseRule, type Rule, ruleText } from './recurrence'
 
-export interface OccurrenceOptions {
-  skipPast?: boolean
-  created?: boolean
-}
 function referenceOf(task: TaskFields, rule: Rule): string | undefined {
   const dates = [task.due, task.scheduled, task.deadline, task.start].filter((one) => one !== undefined)
   return dates.find((one) => nextDate(rule, one, addDays(one, -1)) === one) ?? dates[0]
 }
-const later = (a: string, b: string) => (a > b ? a : b)
 function pinned(rule: Rule, reference: string): Rule | null {
   if (rule.whenDone || (rule.unit !== 'month' && rule.unit !== 'year')) return null
   if (rule.monthDays.length || rule.weekdays.length) return null
@@ -21,7 +16,7 @@ function pinned(rule: Rule, reference: string): Rule | null {
   if (rule.unit === 'month') return { ...rule, monthDays: [parts.day] }
   return { ...rule, months: rule.months.length ? rule.months : [parts.month], monthDays: [parts.day] }
 }
-export function nextOccurrence(task: TaskFields, today: string, options: OccurrenceOptions = {}): TaskFields | null {
+function nextOccurrence(task: TaskFields, today: string): TaskFields | null {
   if (!task.recurrence) return null
   const rule = parseRule(task.recurrence)
   if (!rule) return null
@@ -36,19 +31,17 @@ export function nextOccurrence(task: TaskFields, today: string, options: Occurre
   }
   delete next.completed
   delete next.cancelledOn
-  if (options.created) next.created = today
   if (rule.whenDone || !reference) {
     const date = nextDate(rule, today, today)
     if (!date) return null
     if (!reference) return next
     return shiftedBy(next, dayNumber(date) - dayNumber(reference))
   }
-  const after = options.skipPast === false ? reference : later(reference, today)
-  const date = nextDate(pin ?? rule, reference, after)
+  const date = nextDate(pin ?? rule, reference, reference > today ? reference : today)
   if (!date) return null
   return shiftedBy(next, dayNumber(date) - dayNumber(reference))
 }
-export interface Repeating {
+interface Repeating {
   readonly repeat: string
   readonly start: string | null
   readonly deadline: string | null
@@ -99,7 +92,6 @@ function changeBetween(before: TaskFields, after: TaskFields): TaskChange {
     'scheduled',
     'start',
     'deadline',
-    'created',
     'completed',
     'cancelledOn',
     'remind',
@@ -146,7 +138,7 @@ function childrenOf(lines: readonly { text: string }[], at: number): number[] {
 }
 const placed = (edits: readonly TextEdit[], from: number): TextEdit[] =>
   edits.map((edit) => ({ from: edit.from + from, to: edit.to + from, insert: edit.insert }))
-export function tick(note: string, line: number, today: string, options: OccurrenceOptions = {}): TextEdit[] {
+export function tick(note: string, line: number, today: string): TextEdit[] {
   const lines = linesOf(note)
   const target = lines[line]
   if (!target) return []
@@ -157,7 +149,7 @@ export function tick(note: string, line: number, today: string, options: Occurre
   }
   const children = childrenOf(lines, line)
   const edits: TextEdit[] = []
-  const next = nextOccurrence(task, today, options)
+  const next = nextOccurrence(task, today)
   if (next) {
     const nextLine = changedTask(target.text, { ...changeBetween(task, next), block: null })
     const block = [nextLine, ...repeatedChildren(lines, children)]
@@ -200,11 +192,4 @@ function repeatedChildren(lines: readonly { text: string }[], children: readonly
   while (out.length && out.at(-1)?.trim() === '') out.pop()
   return out
 }
-export function skip(line: string, today: string, options: OccurrenceOptions = {}): TextEdit[] {
-  const task = readTask(line)
-  if (!task) return []
-  const next = nextOccurrence(task, today, { ...options, created: false })
-  return next ? writeTask(line, changeBetween(task, { ...next, status: task.status })) : []
-}
-export const finish = (line: string): TextEdit[] => writeTask(line, { done: true, recurrence: null })
 export { todayOf }

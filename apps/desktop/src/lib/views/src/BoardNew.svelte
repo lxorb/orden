@@ -13,7 +13,6 @@
     list = false,
     lane,
     asked = 0,
-    onmade,
   }: {
     kit: Kit
     group: Group
@@ -21,7 +20,6 @@
     list?: boolean
     lane?: { property: string; key: Value; list: boolean } | undefined
     asked?: number
-    onmade?: (path: string) => void
   } = $props()
   let typing = $state(false)
   let words = $state('')
@@ -63,7 +61,6 @@
         property ? { property, key: keyWritten(base, property, group.key, kit.live.rows) } : undefined,
         { title, open: false, properties: valued() },
       )
-      if (path) onmade?.(path)
     } catch {
       if (!words) words = title
       typing = true

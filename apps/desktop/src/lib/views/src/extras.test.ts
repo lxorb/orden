@@ -1,4 +1,4 @@
-import { readBase, type Row } from '@orden/bases'
+import { type Group, readBase, type Row } from '@orden/bases'
 import { describe, expect, test } from 'vitest'
 import type { FileAction } from '../../file-undo/src/api'
 import { joinedAction } from '../../file-undo/src/undo-join'
@@ -6,9 +6,8 @@ import { planned } from './automate'
 import { contextFor } from './context'
 import { noteRow } from './fixture'
 import { formatted } from './format'
-import { foldKey, listItems } from './list-items'
+import { laneKeys } from './list-items'
 import { optionsFor, renamedIn, renamedInBase, reprefixed, valuesOf } from './options'
-import { parentOf } from './columns'
 
 const TODAY = '2026-10-05'
 const filling = { today: TODAY, time: '09:30' }
@@ -198,35 +197,12 @@ describe("an automation's write", () => {
     expect(joinedAction(undefined, [])).toBeNull()
   })
 })
-describe('notes as sub-items', () => {
-  const rows = [
-    noteRow('Epic.md', 'status: Doing'),
-    noteRow('Story.md', 'parent: "[[Epic]]"'),
-    noteRow('Task.md', 'parent: "[[Story]]"'),
-    noteRow('A.md', 'parent: "[[B]]"'),
-    noteRow('B.md', 'parent: "[[A]]"'),
+test('the lanes of a board come in the order of the answer, those no shown column holds left out', () => {
+  const lane = (key: Group['key']): Group => ({ key, rows: [], summaries: {} })
+  const columns = [
+    { ...lane('Doing'), sub: [lane(1), lane(3), lane(null)] },
+    { ...lane('Todo'), sub: [lane(2)] },
   ]
-  const context = contextFor({ rows, today: TODAY, now: `${TODAY}T09:30:00` })
-  const items = (shut: ReadonlySet<string> = new Set()) =>
-    listItems([{ key: null, rows, summaries: {} }], {
-      grouped: false,
-      folded: new Set(),
-      shut,
-      adding: false,
-      parentOf: (row) => parentOf(row, context),
-    }).flatMap((item) => (item.kind === 'row' ? [[item.row.path, item.depth, item.twist]] : []))
-  test('sit under the note their parent property links to, to any depth', () => {
-    expect(items()).toEqual([
-      ['Epic.md', 0, 'open'],
-      ['Story.md', 1, 'open'],
-      ['Task.md', 2, null],
-      ['A.md', 0, 'open'],
-      ['B.md', 1, null],
-    ])
-  })
-  test('fold under their parent, and two that name each other are not lost', () => {
-    const epic = rows.find((one) => one.path === 'Epic.md')
-    if (!epic) throw new Error('no epic')
-    expect(items(new Set([foldKey(epic)])).map(([path]) => path)).toEqual(['Epic.md', 'A.md', 'B.md'])
-  })
+  expect(laneKeys(columns, [1, 2, 3, null])).toEqual([1, 2, 3, null])
+  expect(laneKeys(columns.slice(1), [1, 2, 3, null])).toEqual([2])
 })

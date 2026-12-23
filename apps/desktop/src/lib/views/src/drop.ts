@@ -1,7 +1,7 @@
 import { deadlineField, deadlineOf, startOf } from '@orden/markdown/task-dates'
-import { addDays, groupName, isWhen, type Row, type TaskChange, todayOf, type Value } from '@orden/bases'
+import { addDays, groupName, type Row, type TaskChange, todayOf, type Value } from '@orden/bases'
 import type { RowChange } from '../../rows/src/api'
-import { bare, dateField, isNoteProperty, statusChange } from './columns'
+import { bare, dateField, isNoteProperty, isWhen, statusChange } from './columns'
 import { dayIn } from './values'
 
 const isPriority = (value: Value): value is 1 | 2 | 3 | 4 | 5 | 6 =>

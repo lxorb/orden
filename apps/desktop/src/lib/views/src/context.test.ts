@@ -1,4 +1,4 @@
-import { answer, builtinView, cellValue, readBase, type Row } from '@orden/bases'
+import { answer, cellValue, readBase, type Row } from '@orden/bases'
 import { noteRowsOf } from '@orden/scan/rows'
 import { describe, expect, test, vi } from 'vitest'
 import { linearly } from '../../../../../../scripts/growth'
@@ -20,7 +20,7 @@ const rows = noteRowsOf(
 )
 const assigned = () =>
   answer(
-    builtinView('assigned'),
+    readBase('filters: task.mine\nviews:\n  - type: list\n    name: Mine\n    orden:\n      rows: tasks\n'),
     0,
     rows,
     contextFor({ rows, today: '2026-11-06', now: '2026-11-06T10:00' }),

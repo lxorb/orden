@@ -1,5 +1,5 @@
-import { type Base, type CardSize, type Group, groupName, type Row, rowId, type Value, isWhen } from '@orden/bases'
-import { bare, isNoteProperty } from './columns'
+import { type Base, type CardSize, type Group, groupName, type Row, rowId, type Value } from '@orden/bases'
+import { bare, isNoteProperty, isWhen } from './columns'
 import { dayIn, isDateValue } from './values'
 
 const DEFAULT_SIZE: CardSize = 'medium'

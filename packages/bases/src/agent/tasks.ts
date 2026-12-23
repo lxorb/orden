@@ -1,15 +1,4 @@
-import type { TaskChange } from '@orden/markdown/task-edits'
-import {
-  isDate,
-  NO_PRIORITY,
-  type Priority,
-  readDuration,
-  readRemind,
-  readTask,
-  readTime,
-  type TaskFields,
-} from '@orden/markdown/task-line'
-import { parseRule } from '../recurrence'
+import { NO_PRIORITY, type Priority } from '@orden/markdown/task-line'
 import type { Row } from '../types'
 
 export class AgentError extends Error {
@@ -41,19 +30,11 @@ export interface TaskOut {
   done?: string
   parent?: number
 }
-export const atOf = (row: Pick<Row, 'path' | 'anchor'>): string =>
-  `${row.path}#${row.anchor?.line ?? 0}:${row.anchor?.hash ?? ''}`
-export function readAt(at: unknown): { path: string; line: number; hash: string } {
-  const found = typeof at === 'string' ? /^(.+)#(\d+):([0-9a-z]+)$/.exec(at.trim()) : null
-  if (!found?.[1] || found[2] === undefined || !found[3]) {
-    throw new AgentError('bad_arguments', 'at is a task\'s "at" from list_tasks or add_task')
-  }
-  return { path: found[1], line: Number(found[2]), hash: found[3] }
-}
 const priorityOut = (priority: Priority) => (priority < NO_PRIORITY ? priority : undefined)
 export function taskOut(row: Row): TaskOut {
   const task = row.task
-  const out: TaskOut = { at: atOf(row), space: row.space, text: task?.text ?? '' }
+  const at = `${row.path}#${row.anchor?.line ?? 0}:${row.anchor?.hash ?? ''}`
+  const out: TaskOut = { at, space: row.space, text: task?.text ?? '' }
   if (!task) return out
   if (task.status !== ' ') out.status = task.status
   const priority = priorityOut(task.priority)
@@ -80,147 +61,4 @@ export function taskOut(row: Row): TaskOut {
     if (value !== undefined) Object.assign(out, { [key]: value })
   }
   return out
-}
-export function findTask(rows: readonly Row[], anchor: { line: number; hash: string }): Row | null {
-  let best: Row | null = null
-  for (const row of rows) {
-    if (row.kind !== 'task' || row.anchor?.hash !== anchor.hash) continue
-    const distance = Math.abs(row.anchor.line - anchor.line)
-    if (!best?.anchor || distance < Math.abs(best.anchor.line - anchor.line)) best = row
-  }
-  return best
-}
-type Args = Record<string, unknown>
-const has = (args: Args, name: string) => name in args && args[name] !== undefined
-const words = (value: unknown): string =>
-  typeof value === 'string' ? value : typeof value === 'number' ? String(value) : ''
-function dateArg(args: Args, name: string): string | null {
-  const value = args[name]
-  if (value === null || value === '') return null
-  if (typeof value === 'string' && isDate(value.trim())) return value.trim()
-  throw new AgentError('bad_arguments', `${name} is a date, YYYY-MM-DD, or null`)
-}
-function priorityArg(value: unknown): Priority {
-  if (value === null) return NO_PRIORITY
-  const number = typeof value === 'string' ? Number(value.trim().replace(/^p/i, '')) : value
-  if (number === 1 || number === 2 || number === 3 || number === 4) return number
-  throw new AgentError('bad_arguments', 'priority is 1 to 4, as Todoist numbers them (p1 is 1)')
-}
-function textArg(value: unknown, name: string): string {
-  if (typeof value !== 'string' || !value.trim() || /[\r\n]/.test(value.trim())) {
-    throw new AgentError('bad_arguments', `${name} is one line of words`)
-  }
-  return value.trim()
-}
-function tagsArg(value: unknown): string[] {
-  const list = typeof value === 'string' ? value.split(/[\s,]+/) : value
-  if (!Array.isArray(list) || !list.every((one) => typeof one === 'string')) {
-    throw new AgentError('bad_arguments', 'tags is a list of tags')
-  }
-  return [...new Set(list.map((one: string) => one.trim().replace(/^#/, '')).filter(Boolean))]
-}
-export function taskChange(args: Args): TaskChange {
-  const change: TaskChange = {}
-  for (const name of ['due', 'scheduled', 'start', 'deadline'] as const) {
-    if (has(args, name)) change[name] = dateArg(args, name)
-  }
-  if (has(args, 'text')) change.text = textArg(args.text, 'text')
-  if (has(args, 'status')) {
-    const status = args.status
-    if (typeof status !== 'string' || Array.from(status).length !== 1 || status === ']') {
-      throw new AgentError('bad_arguments', 'status is the one character in the box')
-    }
-    change.status = status
-    change.done = status === 'x' || status === 'X'
-    change.cancelled = status === '-'
-  }
-  if (has(args, 'time')) {
-    const time = args.time === null || args.time === '' ? null : readTime(words(args.time))
-    if (time === null && args.time !== null && args.time !== '') {
-      throw new AgentError('bad_arguments', 'time is HH:MM, with a zone after it if you like')
-    }
-    change.time = time?.time ?? null
-    change.zone = time?.zone ?? null
-  }
-  if (has(args, 'priority')) change.priority = priorityArg(args.priority)
-  if (has(args, 'recurrence')) {
-    const rule = args.recurrence
-    if (rule === null || rule === '') change.recurrence = null
-    else if (typeof rule === 'string' && parseRule(rule)) change.recurrence = rule.trim()
-    else throw new AgentError('bad_arguments', 'recurrence is a rule such as "every week on Monday"')
-  }
-  if (has(args, 'remind')) {
-    const said = args.remind
-    const remind =
-      said === null || said === '' ? [] : readRemind(Array.isArray(said) ? said.map(words).join(',') : words(said))
-    if (remind === null) {
-      throw new AgentError('bad_arguments', 'remind is "15m", "09:00" or "2026-10-06 09:00", or several')
-    }
-    change.remind = remind
-  }
-  if (has(args, 'duration')) {
-    const said = args.duration
-    const minutes = said === null || said === '' ? null : readDuration(words(said))
-    if (minutes === null && said !== null && said !== '') {
-      throw new AgentError('bad_arguments', 'duration is minutes, or "1h30m"')
-    }
-    change.duration = minutes
-  }
-  if (has(args, 'assignee')) {
-    change.assignee = args.assignee === null || args.assignee === '' ? null : textArg(args.assignee, 'assignee')
-  }
-  if (has(args, 'tags')) change.tags = tagsArg(args.tags)
-  return change
-}
-const bare = (text: string): TaskFields => ({
-  text,
-  status: ' ',
-  done: false,
-  cancelled: false,
-  remind: [],
-  priority: NO_PRIORITY,
-  tags: [],
-  dependsOn: [],
-  fields: {},
-})
-export type ReadWords = (text: string) => Read
-export interface Read {
-  fields: TaskFields
-}
-const writtenFields: ReadWords = (text) => ({
-  fields: readTask(`- [ ] ${text}`) ?? bare(text),
-})
-export function newTask(args: Args, read: ReadWords = writtenFields): Read {
-  const fields = args.fields !== null && typeof args.fields === 'object' ? (args.fields as Args) : {}
-  const said = { ...fields, ...args }
-  const text = textArg(said.text, 'text')
-  const words = read(text)
-  const task: TaskFields = { ...words.fields }
-  if (!task.text) throw new AgentError('bad_arguments', 'text needs words besides its fields')
-  const change = taskChange(Object.fromEntries(Object.entries(said).filter(([key]) => key !== 'text')))
-  for (const [key, value] of Object.entries(change)) {
-    if (value === null) Reflect.deleteProperty(task, key)
-    else Object.assign(task, { [key]: value })
-  }
-  return { ...words, fields: task }
-}
-export function taskBlock(text: string, line: number): { from: number; to: number; lines: string[] } {
-  const all = text.split('\n')
-  const first = all[line] ?? ''
-  const indent = first.length - first.trimStart().length
-  let last = line
-  for (let at = line + 1; at < all.length; at++) {
-    const one = all[at] ?? ''
-    if (one.trim() === '') {
-      const next = all.slice(at + 1).find((rest) => rest.trim() !== '')
-      if (next === undefined || next.length - next.trimStart().length <= indent) break
-      continue
-    }
-    if (one.length - one.trimStart().length <= indent) break
-    last = at
-  }
-  const from = all.slice(0, line).join('\n').length + (line ? 1 : 0)
-  const to = Math.min(text.length, all.slice(0, last + 1).join('\n').length + 1)
-  const lines = all.slice(line, last + 1).map((one) => one.replace(/\r$/, '').slice(indent))
-  return { from, to, lines }
 }

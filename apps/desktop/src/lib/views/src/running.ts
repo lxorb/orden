@@ -88,11 +88,7 @@ const waiting = new Map<
   }
 >()
 const SETTLE = 80
-const runs = new Set<Promise<void>>()
 const lastRun = new Map<string, Promise<void>>()
-export async function settledRuns(): Promise<void> {
-  while (runs.size) await Promise.allSettled([...runs])
-}
 const keyOf = (space: string, path: string) => `${space}\n${path}`
 function clock() {
   const now = nowHere()
@@ -185,10 +181,8 @@ function settling(key: string, space: string, path: string, before: readonly Row
         .catch(() => undefined)
         .then(() => run(space, path, before))
         .finally(() => {
-          runs.delete(one)
           if (lastRun.get(space) === one) lastRun.delete(space)
         })
-      runs.add(one)
       lastRun.set(space, one)
     }, SETTLE),
   })

@@ -1,6 +1,10 @@
 import type { QuickFields } from '@orden/bases/language'
 
-export { type Entry, linesOf, placeIn } from '@orden/bases/tasks'
+export interface Entry {
+  text: string
+  fields: QuickFields
+  description?: string
+}
 export interface Prefill {
   tags?: string[]
   due?: string

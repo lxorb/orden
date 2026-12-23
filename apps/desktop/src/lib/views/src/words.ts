@@ -1,7 +1,6 @@
-import { addDays, groupName, isWhen, placeOfKey, type Value } from '@orden/bases'
-import { localDate, shownName } from '../../platform/src/api'
-import { dateAt } from './days'
-import { bare } from './columns'
+import { groupName, placeOfKey, type Value } from '@orden/bases'
+import { shownName } from '../../platform/src/api'
+import { bare, isWhen } from './columns'
 import { dayWords } from '@orden/editor/task-days'
 import type { ChartKind, Measure } from './chart'
 import { dayIn } from './values'
@@ -102,13 +101,6 @@ function noteLabel(key: string, names: NoteNames | undefined): string {
   const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : null
   if (space === null) return `${name} (${folder ?? '/'})`
   return `${name} (${folder === null ? space : `${space}/${folder}`})`
-}
-export function dayHead(value: Value, today: string): string {
-  const day = dayIn(value)
-  if (day === null) return value === 'overdue' ? 'Overdue' : groupName(value)
-  const date = localDate(dateAt(day), { weekday: 'short', day: 'numeric', month: 'short' })
-  const near = dayWords(day, today)
-  return day === today || day === addDays(today, 1) ? `${near}, ${date}` : date
 }
 const CHART_NAMES: Record<ChartKind, string> = {
   bar: 'Bars',

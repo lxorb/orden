@@ -1,7 +1,7 @@
 import type { Context } from '../types'
 
-const partsOf = (now: Date, zone?: string): Record<string, string> =>
-  Object.fromEntries(
+export function clockOf(now: Date, zone?: string): Pick<Context, 'today' | 'now' | 'zone'> {
+  const parts = Object.fromEntries(
     new Intl.DateTimeFormat('en-CA', {
       ...(zone ? { timeZone: zone } : {}),
       year: 'numeric',
@@ -15,15 +15,7 @@ const partsOf = (now: Date, zone?: string): Record<string, string> =>
       .formatToParts(now)
       .map((part) => [part.type, part.value]),
   )
-export function clockOf(now: Date, zone?: string): Pick<Context, 'today' | 'now' | 'zone'> {
-  const parts = partsOf(now, zone)
   const today = `${parts.year}-${parts.month}-${parts.day}`
   const clock = { today, now: `${today}T${parts.hour}:${parts.minute}:${parts.second}` }
   return zone ? { ...clock, zone } : clock
-}
-export function wallClock(now: Date, zone?: string): Date {
-  if (!zone) return now
-  const parts = partsOf(now, zone)
-  const at = (key: string) => Number(parts[key])
-  return new Date(at('year'), at('month') - 1, at('day'), at('hour'), at('minute'), at('second'), now.getMilliseconds())
 }
