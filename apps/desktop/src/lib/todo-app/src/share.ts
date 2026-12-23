@@ -6,8 +6,8 @@ import TodoShare from './TodoShare.svelte'
 const GONE = 400
 export async function askTodo(json: string, opened: (id: string) => void): Promise<void> {
   const arrived = arrivedFrom(json)
-  const words = sharedWords(json)
-  if (!arrived || !words) return
+  const words = arrived && sharedWords(arrived)
+  if (!words) return
   const { showOver, sayShared } = await shareShown()
   const made = await new Promise<Todo | null>((settle) => {
     const close = showOver(TodoShare, {

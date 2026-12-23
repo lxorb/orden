@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { clearPushed, takenOf, watchTaken } from './taken'
+import { takenOf } from './taken'
 
 const CHAT = `c_${'a'.repeat(32)}`
 describe('what was marked read on a notification while the app was away', () => {
@@ -15,11 +15,5 @@ describe('what was marked read on a notification while the app was away', () => 
   })
   test('is nothing when the phone hands over nothing that reads', () => {
     for (const said of ['', 'null', '{}', '[1, 2]']) expect(takenOf(said)).toEqual([])
-  })
-  test('is not asked for, nor is anything cleared, where there is no phone', async () => {
-    const marked: string[] = []
-    watchTaken((chat) => marked.push(chat))()
-    await clearPushed(CHAT)
-    expect(marked).toEqual([])
   })
 })

@@ -1,5 +1,6 @@
 import { portOf } from '@orden/contracts'
 import { account, AccountOwed, type AccountSettings, api, heardSettings } from '../../accounts/src/api'
+import { whenBack } from '../../platform/src/api'
 import { REMIND_BEFORE } from './phone'
 
 const OWED_KEY = 'orden:todo-remind-owed'
@@ -54,10 +55,7 @@ export class Reminders {
   }
 }
 export function followReminders(reminders: Reminders): () => void {
-  const seen = () => {
-    if (document.visibilityState === 'visible') void reminders.hear()
-  }
-  document.addEventListener('visibilitychange', seen)
-  seen()
-  return () => document.removeEventListener('visibilitychange', seen)
+  const hear = () => void reminders.hear()
+  hear()
+  return whenBack(hear)
 }

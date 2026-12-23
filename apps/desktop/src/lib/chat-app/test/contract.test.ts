@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
-import { ChatNav, hostFor, linkIn, WIDE } from '../src/api'
+import { ChatNav, hostFor, WIDE } from '../src/api'
 
 const held = new Map<string, string>()
 vi.stubGlobal('localStorage', {
@@ -26,7 +26,6 @@ describe('the Orden Chat shell', () => {
       'ChatNav',
       'WIDE',
       'hostFor',
-      'linkIn',
       'loadChatApp',
       'watchHanded',
       'watchPhone',
@@ -107,8 +106,6 @@ describe('the Orden Chat shell', () => {
   })
   test('a pressed push opens its chat once that is listed, unless another was opened first', () => {
     const link = `orden-chat://chat/${B}?message=m9`
-    expect(linkIn(JSON.stringify({ link, open: 'x' }))).toBe(link)
-    for (const said of ['', 'null', '[]', '{"link":7}']) expect(linkIn(said)).toBe('')
     const nav = new ChatNav()
     nav.ask(link, [])
     nav.ask('', CHATS.slice(0, 1))

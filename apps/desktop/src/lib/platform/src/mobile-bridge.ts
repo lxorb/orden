@@ -1,4 +1,5 @@
 import { takesHanded } from './handed'
+import { isRecord, isString, parsed } from './stored'
 import { isMobile, isNative } from './tauri'
 
 export interface OrdenSystem {
@@ -79,7 +80,10 @@ export function frameWord(): Promise<string> {
   })
   return asking
 }
-export const wordSaid = (): Promise<string> => spoken
+export function wordSaid(): Promise<string> {
+  void frameWord()
+  return spoken
+}
 export class NoWord extends Error {
   override readonly name = 'NoWord'
   override readonly message = 'the phone app is still starting; try again in a moment'
@@ -87,6 +91,40 @@ export class NoWord extends Error {
 export function answer(name: string, fn: ((text: string) => void) | (() => void) | undefined): void {
   if (typeof window === 'undefined') return
   Object.assign(window, { [name]: fn })
+}
+export interface Handed {
+  command: string
+  open: string
+  tick: string
+  tickOccurrence: string | undefined
+  link: string
+}
+function handedOf(json: string): Handed {
+  const said = parsed(json)
+  const held = isRecord(said) ? said : {}
+  const words = (name: keyof Handed) => (isString(held[name]) ? held[name] : undefined)
+  return {
+    command: words('command') ?? '',
+    open: words('open') ?? '',
+    tick: words('tick') ?? '',
+    tickOccurrence: words('tickOccurrence'),
+    link: words('link') ?? '',
+  }
+}
+export function eachHanded(take: (handed: Handed, word: string) => void): () => void {
+  const read = method('handed')
+  if (!read) return () => undefined
+  let gone = false
+  const heard = () =>
+    void wordSaid().then((word) => {
+      if (!gone) take(handedOf(read(word)), word)
+    })
+  answer('__ordenHanded', heard)
+  heard()
+  return () => {
+    gone = true
+    answer('__ordenHanded', undefined)
+  }
 }
 export function heardLinks(take: (link: string) => void): () => void {
   if (!isNative) return () => undefined

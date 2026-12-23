@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest'
 import {
-  askedOf,
   backOf,
   countsOf,
   groupsOf,
@@ -139,31 +138,18 @@ describe('Today, Upcoming and All', () => {
   })
 })
 describe('what the phone hands the page', () => {
-  test('a tile, a widget and a link, read with no trust in their shape', () => {
-    expect(askedOf('{"command":"quick-add","open":"","tick":"t1","link":"orden-todo://board"}')).toEqual({
-      command: 'quick-add',
-      open: '',
-      tick: 't1',
-      link: 'orden-todo://board',
-    })
-    expect(askedOf('{"tick":"t1","tickSpace":"2026-11-15","tickOccurrence":"2026-11-16"}').tickOccurrence).toBe(
-      '2026-11-16',
-    )
-    expect(askedOf('{"tick":"t1","tickOccurrence":""}').tickOccurrence).toBe('')
-    expect(askedOf('not json')).toEqual({ command: '', open: '', tick: '', link: '' })
-    expect(askedOf('{"command":7}').command).toBe('')
+  test('its own links name a screen or a view, and no other app’s', () => {
     expect(
       ['today', 'upcoming/', 'all', 'board', 'add', 'settings'].map((one) => placeOf(`orden-todo://${one}`)),
     ).toEqual(['today', 'upcoming', 'all', 'board', 'add', null])
     expect(placeOf('orden-track://today')).toBe(null)
   })
   test('shared text becomes the words of a new todo, its subject first and nothing twice', () => {
-    expect(sharedWords('{"subject":"Read this","items":[{"text":"https://orden.so  now"}]}')).toBe(
-      'Read this https://orden.so now',
-    )
-    expect(sharedWords('{"subject":"Same","items":[{"text":"Same"}]}')).toBe('Same')
-    expect(sharedWords('{"items":[{"name":"a.png"}]}')).toBe('')
-    expect(sharedWords('[]')).toBe('')
+    const words = (subject: string, text: string | null) =>
+      sharedWords({ action: '', subject, items: [{ name: '', mime: '', size: 0, text }] })
+    expect(words('Read this', 'https://orden.so  now')).toBe('Read this https://orden.so now')
+    expect(words('Same', 'Same')).toBe('Same')
+    expect(words('', null)).toBe('')
   })
   test('presses of a reminder name the todo by its id, and the date it reminded of when the system kept it', () => {
     expect(

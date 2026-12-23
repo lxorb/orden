@@ -1,3 +1,5 @@
+import type { Arrived } from '@orden/contracts'
+import { isRecord, isString, parsed } from '../../platform/src/api'
 import { type LaidOut, occurrenceField, REMIND_AT, sortedTodos, type Todo } from '../../tasks-model/src/api'
 import type { TodoScreen, TodoView } from './nav.svelte'
 import { inView } from './views'
@@ -5,37 +7,11 @@ import { inView } from './views'
 export const REMIND_BEFORE: readonly number[] = [-1, 0, 5, 15, 30, 60]
 const MOST = 5
 const LINK = /^orden-todo:\/\/([a-z]+)\/?$/
-interface Asked {
-  command: string
-  open: string
-  tick: string
-  tickOccurrence?: string
-  link: string
-}
 export interface PhoneHost {
   add(words: string): void
   open(id: string): void
   tick(id: string, seen?: string | null): void
   go(to: TodoScreen | TodoView): void
-}
-const words = (value: unknown): string => (typeof value === 'string' ? value : '')
-function read(json: string): unknown {
-  try {
-    return JSON.parse(json)
-  } catch {
-    return null
-  }
-}
-export function askedOf(json: string): Asked {
-  const held = read(json)
-  const one = typeof held === 'object' && held !== null ? (held as Record<string, unknown>) : {}
-  return {
-    command: words(one.command),
-    open: words(one.open),
-    tick: words(one.tick),
-    ...(typeof one.tickOccurrence === 'string' ? { tickOccurrence: one.tickOccurrence } : {}),
-    link: words(one.link),
-  }
 }
 export function placeOf(link: string): TodoScreen | TodoView | 'add' | null {
   const found = LINK.exec(link.trim())?.[1]
@@ -43,16 +19,8 @@ export function placeOf(link: string): TodoScreen | TodoView | 'add' | null {
     ? found
     : null
 }
-export function sharedWords(json: string): string {
-  const held = read(json)
-  if (typeof held !== 'object' || held === null) return ''
-  const { subject, items } = held as { subject?: unknown; items?: unknown }
-  const texts = Array.isArray(items)
-    ? items.map((one: unknown) =>
-        words(typeof one === 'object' && one !== null ? (one as { text?: unknown }).text : ''),
-      )
-    : []
-  return [words(subject), ...texts]
+export function sharedWords({ subject, items }: Arrived): string {
+  return [subject, ...items.map((one) => one.text ?? '')]
     .map((one) => one.replace(/\s+/g, ' ').trim())
     .filter((one, at, all) => one && all.indexOf(one) === at)
     .join(' ')
@@ -71,13 +39,11 @@ export function planOf({ coming, due, late, asked }: LaidOut): string {
   })
 }
 export function pressesOf(json: string): { act: string; id: string; hash: string }[] {
-  const held = read(json)
-  if (!Array.isArray(held)) return []
-  return held.flatMap((one: unknown) => {
-    if (typeof one !== 'object' || one === null) return []
-    const { act, path, hash } = one as { act?: unknown; path?: unknown; hash?: unknown }
-    return words(path) ? [{ act: words(act), id: words(path), hash: words(hash) }] : []
-  })
+  const held = parsed(json)
+  const words = (value: unknown) => (isString(value) ? value : '')
+  return (Array.isArray(held) ? held.filter(isRecord) : [])
+    .map(({ act, path, hash }) => ({ act: words(act), id: words(path), hash: words(hash) }))
+    .filter((one) => one.id)
 }
 export function widgetOf(todos: readonly Todo[], today: string): string {
   const due = sortedTodos(

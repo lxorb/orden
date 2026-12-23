@@ -142,6 +142,7 @@ export {
   until,
   sentQuiet,
   waited,
+  whenBack,
   whenQuiet,
 } from './timing'
 export type { Later } from './timing'
@@ -186,6 +187,7 @@ export { dayOf, elapsed, localDate, localNumber, midnightOf, nearestLanguage, re
 export { giveTabShown, onceHidden, whileShown } from './shown.svelte'
 export {
   answer,
+  eachHanded,
   frameWord,
   handOutDownloads,
   handsOut,
@@ -196,6 +198,7 @@ export {
   printsOut,
   wordSaid,
 } from './mobile-bridge'
+export type { Handed } from './mobile-bridge'
 export { takesHanded } from './handed'
 export const handOut = (name: string, blob: Blob): Promise<boolean | null> =>
   import('./hand-out').then((one) => one.handOut(name, blob))

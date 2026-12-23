@@ -81,16 +81,31 @@ test('an empty answer is no answer: the question still waits for the word', asyn
   say('the word')
   expect(await first).toBe('the word')
 })
-test('the word said late is heard by whoever waits for it', async () => {
-  const { frameWord, wordSaid } = await import('./mobile-bridge')
-  let heard: string | undefined
-  void wordSaid().then((word) => (heard = word))
-  void frameWord()
+test('what the phone hands over waits for a word that comes late, and is read with no trust in its shape', async () => {
+  let handed = '{"command":7,"open":"/Notes/Plan.md","link":"orden-track://day","tick":"t1","tickOccurrence":""}'
+  const bridge = { askForTheFrame: () => undefined, handed: (word: string) => (word === 'the word' ? handed : '') }
+  vi.stubGlobal('__ORDEN_SYSTEM__', bridge)
+  const { eachHanded } = await import('./mobile-bridge')
+  const taken: unknown[] = []
+  const stop = eachHanded((asked) => taken.push(asked))
   await vi.advanceTimersByTimeAsync(5000)
-  expect(heard).toBeUndefined()
+  expect(taken).toEqual([])
   say('the word')
   await vi.advanceTimersByTimeAsync(0)
-  expect(heard).toBe('the word')
+  const nothing = { command: '', open: '', tick: '', link: '' }
+  expect(taken).toEqual([
+    { command: '', open: '/Notes/Plan.md', tick: 't1', tickOccurrence: '', link: 'orden-track://day' },
+  ])
+  const again = (globalThis as unknown as { __ordenHanded: () => void }).__ordenHanded
+  for (handed of ['', 'null', '[]', 'not json']) {
+    again()
+    await vi.advanceTimersByTimeAsync(0)
+  }
+  expect(taken.slice(1)).toEqual([nothing, nothing, nothing, nothing])
+  again()
+  stop()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(taken).toHaveLength(5)
 })
 test('a method handed out of the bridge is still called on the bridge', async () => {
   const bridge = {

@@ -8,11 +8,11 @@ describe('the share sheet', () => {
     expect(Object.keys(api).sort()).toEqual([
       'arrivedFrom',
       'countOf',
+      'eachShared',
       'isNote',
       'isPicture',
       'keepShared',
       'lastShared',
-      'letGo',
       'pictureUrl',
       'placeFor',
       'placeRows',

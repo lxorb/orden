@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { method } from '../../platform/src/api'
+  import { method, whenBack } from '../../platform/src/api'
   import { PhonePage } from '../../phone-kit/src/api'
   import { REMIND_BEFORE, remindWords } from './phone'
   import type { Reminders } from './remind.svelte'
@@ -8,14 +8,7 @@
   const TICK = 'M2.8 6.8 5.3 9.3l4.9-5.6'
   const exact = method('exactAlarms')
   let late = $state(exact ? !exact() : false)
-  $effect(() => {
-    if (!exact) return
-    const seen = () => {
-      if (document.visibilityState === 'visible') late = !exact()
-    }
-    document.addEventListener('visibilitychange', seen)
-    return () => document.removeEventListener('visibilitychange', seen)
-  })
+  $effect(() => (exact ? whenBack(() => (late = !exact())) : undefined))
 </script>
 
 <div class="reminders" data-todo-reminders-page>

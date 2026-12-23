@@ -59,8 +59,8 @@ clearWhenLeaving()
 watchTaken((chat, seq) => void chats.markRead(chat, seq))
 watchPhone(nav, {
   quiet: () => ({ hours: hush.hours, dndUntil: dndUntil(), previews: hush.previews, sound: hush.sound }),
-  tell: (quiet) => void tellQuiet(quiet),
-  clear: (chat) => void clearPushed(chat),
+  tell: tellQuiet,
+  clear: clearPushed,
 })
 if (__DRIVEABLE__) Object.assign(window, { ordenApp: { account, nav, chats } })
 mount(ChatApp, {

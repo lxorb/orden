@@ -1,5 +1,5 @@
 import { shownWords } from '@orden/markdown/escapes'
-import { shownName, insideSpace, afterQuiet, frameWord, method, wordSaid } from '../../platform/src/api'
+import { shownName, insideSpace, afterQuiet, method, wordSaid } from '../../platform/src/api'
 import { todos } from '../../tasks-model/src/api'
 import { type Entry, workspace } from '../../workspace/src/api'
 import { isTile } from '../../space-kept/src/api'
@@ -80,17 +80,8 @@ export function watchWidgets(): () => void {
       const said = JSON.stringify(widgetState(today))
       if (said === last) return
       last = said
-      void frameWord().then((word) => {
-        if (word) {
-          push(word, said)
-          return
-        }
-        if (last === said) last = ''
-        void wordSaid().then((known) => {
-          if (gone || last) return
-          last = JSON.stringify(widgetState(today))
-          push(known, last)
-        })
+      void wordSaid().then((word) => {
+        if (!gone && said === last) push(word, said)
       })
     })
   })

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { backOf, linkIn, screenOf, specOf, TrackNav, WIDE } from '../src/api'
+import { backOf, screenOf, specOf, TrackNav, WIDE } from '../src/api'
 
 const DAY = new Date(2026, 10, 19).getTime()
 describe('the Orden Track shell', () => {
@@ -8,7 +8,6 @@ describe('the Orden Track shell', () => {
       'TrackNav',
       'WIDE',
       'backOf',
-      'linkIn',
       'loadTrackApp',
       'screenOf',
       'specOf',
@@ -43,9 +42,6 @@ describe('the Orden Track shell', () => {
     expect(screenOf('orden-track://stats/')).toBe('stats')
     expect(screenOf('orden-track://settings')).toBe(null)
     expect(screenOf('orden://day')).toBe(null)
-    expect(linkIn('{"command":"","link":"orden-track://now"}')).toBe('orden-track://now')
-    expect(linkIn('{"link":7}')).toBe('')
-    expect(linkIn('not json')).toBe('')
   })
   test('closes every page over the screens when a screen is asked for, by a tab or a link', () => {
     const nav = new TrackNav()

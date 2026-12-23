@@ -1,5 +1,5 @@
 import type { Arrived } from '@orden/contracts'
-import { fromBase64, method, waited } from '../../platform/src/api'
+import { fromBase64, log, method, waited } from '../../platform/src/api'
 
 const SLICE = 256 * 1024
 export async function sharedBytes(arrived: Arrived, word: string): Promise<Map<number, Uint8Array>> {
@@ -30,8 +30,22 @@ export async function sharedBytes(arrived: Arrived, word: string): Promise<Map<n
   }
   return held
 }
-export async function letGo<T>(word: string, said: string, asked: () => Promise<T>): Promise<T> {
-  const answer = await asked()
-  if (method('shared')?.(word) === said) method('sharedDone')?.(word)
-  return answer
+export function eachShared(ask: (said: string, word: string) => Promise<unknown>): (word: string) => void {
+  let asking = false
+  const take = async (word: string): Promise<void> => {
+    const said = asking ? '' : method('shared')?.(word)
+    if (!said) return
+    asking = true
+    try {
+      await ask(said, word)
+    } catch (error) {
+      log('error', `shared: ${error instanceof Error ? error.message : String(error)}`)
+      return
+    } finally {
+      asking = false
+    }
+    if (method('shared')?.(word) === said) method('sharedDone')?.(word)
+    await take(word)
+  }
+  return (word) => void take(word)
 }

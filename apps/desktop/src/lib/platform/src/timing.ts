@@ -98,6 +98,13 @@ export function everyInFront(run: () => void, ms: number, owed?: () => boolean):
   next()
   return () => stop()
 }
+export function whenBack(run: () => void): () => void {
+  const back = () => {
+    if (document.visibilityState === 'visible') run()
+  }
+  document.addEventListener('visibilitychange', back)
+  return () => document.removeEventListener('visibilitychange', back)
+}
 export function onceAFrame(run: () => void): Later {
   let frame: number | undefined
   const stop = () => {

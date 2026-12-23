@@ -1,45 +1,18 @@
-import { commandRowsLoaded, type ImportBringPort, portOf, unawaited } from '@orden/contracts'
-import { log, insideAnyOf, answer, frameWord, method, onTheActivity, wordSaid } from '../../platform/src/api'
+import { commandRowsLoaded, needPort } from '@orden/contracts'
+import { eachHanded, type Handed, insideAnyOf, log, onTheActivity } from '../../platform/src/api'
 import { appCommands } from '../../commands/src/api'
 import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
-import { letGo, sharedBytes } from '../../share-sheet/src/api'
+import { eachShared, sharedBytes } from '../../share-sheet/src/api'
 import { watchWidgets } from './widgets.svelte'
 
-interface Asked {
-  command: string
-  open: string
-  tick: string
-  tickOccurrence?: string
-}
 export const HANDED: ReadonlySet<string> = new Set(['new', 'search-space', 'record', 'quick-add'])
-export function askedFrom(json: string): Asked {
-  const nothing: Asked = { command: '', open: '', tick: '' }
-  if (!json) return nothing
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(json)
-  } catch {
-    return nothing
-  }
-  if (typeof parsed !== 'object' || parsed === null) return nothing
-  const held = parsed as Record<string, unknown>
-  const words = (value: unknown) => (typeof value === 'string' ? value : '')
-  return {
-    command: HANDED.has(words(held.command)) ? words(held.command) : '',
-    open: words(held.open),
-    tick: words(held.tick),
-    ...(typeof held.tickOccurrence === 'string' ? { tickOccurrence: held.tickOccurrence } : {}),
-  }
-}
-async function run(id: string): Promise<boolean> {
-  if (!id) return false
+async function run(id: string): Promise<void> {
+  if (!HANDED.has(id)) return
   await commandRowsLoaded()
   const view = views.of(workspace.panes.focusedId)
   const found = appCommands(view).find((one) => one.id === id)
-  if (!found || found.disabled) return false
-  found.run()
-  return true
+  if (found && !found.disabled) found.run()
 }
 export function openable(said: string): string | null {
   const found = insideAnyOf(
@@ -49,70 +22,30 @@ export function openable(said: string): string | null {
   if (!found) log('error', `handed: ${said} is not a note in any space`)
   return found
 }
-let retaking = false
-let taking: Promise<void> | null = null
-let again = false
-function takeOnce(): void {
-  if (taking) {
-    again = true
-    return
-  }
-  taking = take().finally(() => {
-    taking = null
-    if (!again) return
-    again = false
-    takeOnce()
-  })
-}
-async function take(): Promise<void> {
-  const word = await frameWord()
-  if (!word) {
-    if (!retaking) {
-      retaking = true
-      unawaited(wordSaid().then(takeOnce))
-    }
-    return
-  }
-  const asked = askedFrom(method('handed')?.(word) ?? '')
+async function take(asked: Handed): Promise<void> {
   const open = asked.open ? openable(asked.open) : null
   if (open) await workspace.open(open).catch(() => undefined)
-  if (asked.command) await run(asked.command)
+  await run(asked.command)
   if (asked.tick) await ticked(asked.tick, asked.tickOccurrence)
-  await taken(word)
 }
 async function ticked(at: string, occurrence: string | undefined): Promise<void> {
   if (__ORDEN_APP__ !== 'orden') return
   const { occurrenceSeen, tickTask } = await import('../../tasks-model/src/api')
-  const kept = await tickTask(at, true, occurrenceSeen(occurrence)).catch((error: unknown) => {
-    log('error', `handed: a task could not be ticked: ${String(error)}`)
-    return null
-  })
-  if (kept === false) log('error', `handed: the todo ${at} was not ticked: it is gone or on another date`)
+  if (!(await tickTask(at, true, occurrenceSeen(occurrence))))
+    log('error', `handed: the todo ${at} was not ticked: it is gone or on another date`)
 }
-function importing(): ImportBringPort | null {
-  const port = portOf('import.bring')
-  return port.ok ? port.value : null
-}
-async function taken(word: string): Promise<void> {
-  const said = method('shared')?.(word) ?? ''
-  const port = said ? importing() : null
-  const shared = port ? await port.shared(said) : null
-  if (!port || !shared) return
-  try {
-    if (!(await writable())) {
-      log('error', 'shared: no space may be written in, so the share is kept')
-      return
-    }
-    const bytes = await sharedBytes(shared, word)
-    const { askNotes, sayNotes } = await import('./share-notes')
-    const landed = await letGo(word, said, () =>
-      askNotes(shared, bytes, ({ root, into, title }) => port.landShared({ ...shared, title }, bytes, root, into)),
-    )
-    const path = landed?.path
-    if (path) await sayNotes(`Saved to ${landed.where}`, () => void workspace.open(path).catch(() => undefined))
-  } catch (error) {
-    log('error', `shared: ${error instanceof Error ? error.message : String(error)}`)
-  }
+async function shared(said: string, word: string): Promise<void> {
+  const port = needPort('import.bring')
+  const arrived = await port.shared(said)
+  if (!arrived) return
+  if (!(await writable())) throw new Error('no space may be written in, so the share is kept')
+  const bytes = await sharedBytes(arrived, word)
+  const { askNotes, sayNotes } = await import('./share-notes')
+  const landed = await askNotes(arrived, bytes, ({ root, into, title }) =>
+    port.landShared({ ...arrived, title }, bytes, root, into),
+  )
+  const path = landed?.path
+  if (path) void sayNotes(`Saved to ${landed.where}`, () => void workspace.open(path).catch(() => undefined))
 }
 async function writable(): Promise<boolean> {
   const { canWriteAt } = await import('../../sharing/src/api')
@@ -120,11 +53,16 @@ async function writable(): Promise<boolean> {
 }
 export function startHanded(): () => void {
   if (!onTheActivity()) return () => undefined
-  const stopWidgets = watchWidgets()
-  answer('__ordenHanded', takeOnce)
-  takeOnce()
+  let turn: Promise<void> = Promise.resolve()
+  const share = eachShared(shared)
+  const ends = [
+    watchWidgets(),
+    eachHanded((asked, word) => {
+      turn = turn.then(() => take(asked)).catch((error: unknown) => log('error', `handed: ${String(error)}`))
+      void turn.then(() => share(word))
+    }),
+  ]
   return () => {
-    answer('__ordenHanded', undefined)
-    stopWidgets()
+    for (const end of ends) end()
   }
 }

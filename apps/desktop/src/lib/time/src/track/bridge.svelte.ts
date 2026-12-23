@@ -1,4 +1,4 @@
-import { answer, frameWord, method, wordSaid } from '../../../platform/src/api'
+import { answer, method, whenBack, wordSaid } from '../../../platform/src/api'
 import { tintOf } from '../look'
 import type { Activity, Span } from '../records'
 import { time } from '../time.svelte'
@@ -75,15 +75,12 @@ export function watchTrack(): () => void {
   let gone = false
   const taken = () => {
     if (!time.ready) return
-    void frameWord().then((word) => {
-      if (word && !gone) runAsks(trackAsks(take(word)), time)
+    void wordSaid().then((word) => {
+      if (!gone) runAsks(trackAsks(take(word)), time)
     })
   }
-  const shown = () => {
-    if (document.visibilityState === 'visible') taken()
-  }
   answer('__ordenTrack', taken)
-  document.addEventListener('visibilitychange', shown)
+  const stopBack = whenBack(taken)
   const stop = $effect.root(() => {
     $effect(() => {
       if (time.ready) taken()
@@ -95,22 +92,15 @@ export function watchTrack(): () => void {
       )
       if (said === last) return
       last = said
-      void frameWord().then((word) => {
-        if (gone) return
-        if (word) push(word, said)
-        else {
-          last = ''
-          void wordSaid().then((known) => {
-            if (!gone && !last) push(known, (last = said))
-          })
-        }
+      void wordSaid().then((word) => {
+        if (!gone && said === last) push(word, said)
       })
     })
   })
   return () => {
     gone = true
     answer('__ordenTrack', undefined)
-    document.removeEventListener('visibilitychange', shown)
+    stopBack()
     stop()
   }
 }
