@@ -26,6 +26,8 @@ export interface OrdenSystem {
   pushClearAll(said: string): void
   pushQuiet(said: string, json: string): void
   pushTaken(said: string): string
+  replies(said: string): string
+  replyTaken(said: string, id: string): void
   trackState(said: string, json: string): void
   trackTaken(said: string): string
   handOut(said: string, name: string, mime: string, base64: string): boolean

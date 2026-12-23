@@ -12,6 +12,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import java.util.Calendar
+import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -21,6 +22,7 @@ object ChatNotes {
   private const val TOKEN = "token"
   private const val TAKEN = "taken"
   private const val LINES = "lines:"
+  private const val REPLIES = "reply:"
 
   const val CHANNEL = "messages"
   const val ACTION_READ = "so.orden.Orden.chat.READ"
@@ -189,8 +191,23 @@ object ChatNotes {
     return PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_UPDATE_CURRENT or changing)
   }
 
-  fun replied(intent: Intent): String =
-    RemoteInput.getResultsFromIntent(intent)?.getCharSequence(REPLY)?.toString() ?: ""
+  fun answered(context: Context, intent: Intent, link: String) {
+    val words = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(REPLY)?.toString() ?: ""
+    if (words.isBlank() || holds(context, link, words)) clear(context, ChatPushes.chatOf(link))
+  }
+
+  private fun holds(context: Context, link: String, words: String): Boolean {
+    val id = "${System.currentTimeMillis()}-${UUID.randomUUID()}"
+    val reply = JSONObject().put("id", id).put("link", link).put("words", words)
+    return prefs(context).edit().putString(REPLIES + id, reply.toString()).commit()
+  }
+
+  fun replies(context: Context): String =
+    prefs(context).all.filterKeys { it.startsWith(REPLIES) }.toSortedMap().values.joinToString(",", "[", "]")
+
+  fun replyTaken(context: Context, id: String) {
+    prefs(context).edit().remove(REPLIES + id).apply()
+  }
 
   private fun lines(context: Context, chat: String): List<PushLine> {
     val held =

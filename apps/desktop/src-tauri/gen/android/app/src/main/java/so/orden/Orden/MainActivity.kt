@@ -87,7 +87,6 @@ class MainActivity : TauriActivity() {
   private val ticking = AtomicReference(Ticking.NONE)
   @Volatile private var link = ""
   private var drawn = false
-  @Volatile private var reply = ""
 
   private var page: WebView? = null
 
@@ -200,8 +199,7 @@ class MainActivity : TauriActivity() {
     val linked = if (ours) intent.getStringExtra(EXTRA_LINK) ?: "" else ""
     if (linked.isNotEmpty()) {
       link = linked
-      reply = ChatNotes.replied(intent)
-      ChatNotes.clear(this, ChatPushes.chatOf(linked))
+      ChatNotes.answered(this, intent, linked)
     }
 
     if (ours) {
@@ -383,9 +381,7 @@ class MainActivity : TauriActivity() {
       json.put("open", opening)
       ticking.getAndSet(Ticking.NONE).into(json)
       json.put("link", link)
-      json.put("reply", reply)
       link = ""
-      reply = ""
       command = ""
       opening = ""
       return json.toString()
@@ -463,6 +459,15 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun pushTaken(said: String): String =
       if (said == frame) ChatNotes.taken(this@MainActivity) else "[]"
+
+    @JavascriptInterface
+    fun replies(said: String): String =
+      if (said == frame) ChatNotes.replies(this@MainActivity) else "[]"
+
+    @JavascriptInterface
+    fun replyTaken(said: String, id: String) {
+      if (said == frame) ChatNotes.replyTaken(this@MainActivity, id)
+    }
 
     @JavascriptInterface
     fun trackState(said: String, json: String) {

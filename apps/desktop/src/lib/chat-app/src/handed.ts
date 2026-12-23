@@ -1,52 +1,32 @@
-import { chatPushLinkOf } from '@orden/chats/push'
-import { answer, frameWord, heardLinks, method, until } from '../../platform/src/api'
+import { answer, frameWord, heardLinks, isRecord, isString, method, parsed, until } from '../../platform/src/api'
 import { letGo } from '../../share-sheet/src/api'
 import type { ChatNav } from './nav.svelte'
+import { type Answering, watchReplies } from './replies.svelte'
 import type { Share, ShareChats } from './share'
 
-export interface Handed {
-  link: string
-  reply: string
-}
-interface Listed {
-  id: string
-  space: string
-}
 interface Store {
   readonly ready: boolean
-  readonly accountId: string | null
-  readonly list: readonly Listed[]
-  answer(chat: string, draft: { body: string; account: string | null; parent?: string }): Promise<boolean>
+  readonly list: readonly { id: string; space: string }[]
 }
-export function handedOf(json: string): Handed {
-  let said: unknown
-  try {
-    said = JSON.parse(json)
-  } catch {
-    said = null
-  }
-  const held = typeof said === 'object' && said !== null ? (said as Record<string, unknown>) : {}
-  const words = (value: unknown) => (typeof value === 'string' ? value : '')
-  return { link: words(held.link), reply: words(held.reply) }
+export function linkIn(json: string): string {
+  const said = parsed(json)
+  return isRecord(said) && isString(said.link) ? said.link : ''
 }
-export async function openHanded(handed: Handed, nav: ChatNav, chats: Store): Promise<boolean> {
-  if (!handed.link) return false
+export async function openHanded(link: string, nav: ChatNav, chats: Store): Promise<boolean> {
+  if (!link) return false
   await until(() => chats.ready)
-  if (!nav.follow(handed.link, chats.list) || nav.chat === null) return false
-  const reply = handed.reply.trim()
-  const { as: account = chats.accountId, parent } = chatPushLinkOf(handed.link) ?? {}
-  if (reply) await chats.answer(nav.chat, { body: reply, account, ...(parent ? { parent } : {}) })
-  return true
+  return nav.follow(link, chats.list)
 }
-export function watchHanded(nav: ChatNav, chats: Store & ShareChats, share: Share): () => void {
-  const hearing = heardLinks((link) => void openHanded({ link, reply: '' }, nav, chats))
+export function watchHanded(nav: ChatNav, chats: Answering & ShareChats, share: Share): () => void {
+  const hearing = heardLinks((link) => void openHanded(link, nav, chats))
   const read = method('handed')
   if (!read) return hearing
+  const replies = watchReplies(chats)
   let asking = false
   const look = async () => {
     const said = await frameWord()
     if (!said) return
-    await openHanded(handedOf(read(said)), nav, chats)
+    await openHanded(linkIn(read(said)), nav, chats)
     const shared = asking ? '' : (method('shared')?.(said) ?? '')
     if (!shared) return
     asking = true
@@ -57,10 +37,14 @@ export function watchHanded(nav: ChatNav, chats: Store & ShareChats, share: Shar
       })
       .catch(() => undefined)
   }
-  answer('__ordenHanded', () => void look())
+  answer('__ordenHanded', () => {
+    replies.take()
+    void look()
+  })
   void look()
   return () => {
     answer('__ordenHanded', undefined)
+    replies.stop()
     hearing()
   }
 }

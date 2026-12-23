@@ -334,7 +334,7 @@ class Store {
     const { body, message = newId(), parent, quote, files, poll, preview, via } = draft
     return {
       kind: 'post',
-      id: newId(),
+      id: message,
       message,
       body,
       ...(parent ? { parent } : {}),

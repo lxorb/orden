@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
-import { ChatNav, handedOf, hostFor, openHanded, WIDE } from '../src/api'
+import { ChatNav, hostFor, linkIn, openHanded, WIDE } from '../src/api'
 
 const held = new Map<string, string>()
 vi.stubGlobal('localStorage', {
@@ -25,8 +25,8 @@ describe('the Orden Chat shell', () => {
     expect(Object.keys(await import('../src/api')).sort()).toEqual([
       'ChatNav',
       'WIDE',
-      'handedOf',
       'hostFor',
+      'linkIn',
       'loadChatApp',
       'openHanded',
       'watchHanded',
@@ -103,49 +103,18 @@ describe('the Orden Chat shell', () => {
     expect(nav.follow(`orden-chat://chat/c_${'c'.repeat(32)}`, CHATS)).toBe(false)
     expect(nav.chat).toBe(A)
   })
-  test('what the phone hands over is read as a link and a reply, and anything else as nothing', () => {
-    expect(
-      handedOf(JSON.stringify({ link: `orden-chat://chat/${A}?message=m1`, reply: 'On my way', open: 'x' })),
-    ).toEqual({
-      link: `orden-chat://chat/${A}?message=m1`,
-      reply: 'On my way',
-    })
-    for (const said of ['', 'null', '[]', '{"link":7}']) expect(handedOf(said)).toEqual({ link: '', reply: '' })
-  })
-  test('a pressed push opens its chat once the chats are there, and a reply typed on it is sent there once', async () => {
+  test('a pressed push opens its chat once the chats are there, and anything else opens nothing', async () => {
+    const link = `orden-chat://chat/${B}?message=m9`
+    expect(linkIn(JSON.stringify({ link, open: 'x' }))).toBe(link)
+    for (const said of ['', 'null', '[]', '{"link":7}']) expect(linkIn(said)).toBe('')
     const nav = new ChatNav()
-    const posted: [string, string][] = []
-    const store = {
-      ready: false,
-      accountId: 'here',
-      list: CHATS,
-      answer: (chat: string, draft: { body: string }) => Promise.resolve(posted.push([chat, draft.body]) > 0),
-    }
-    const opening = openHanded({ link: `orden-chat://chat/${B}?message=m9`, reply: ' On my way ' }, nav, store)
+    const store = { ready: false, list: CHATS }
+    const opening = openHanded(link, nav, store)
     expect(nav.chat).toBeNull()
     store.ready = true
     expect(await opening).toBe(true)
     expect([nav.space, nav.chat, nav.message]).toEqual(['work', B, 'm9'])
-    expect(posted).toEqual([[B, 'On my way']])
-    expect(await openHanded({ link: '', reply: 'lost' }, nav, store)).toBe(false)
-    expect(await openHanded({ link: `orden-chat://chat/c_${'c'.repeat(32)}`, reply: 'lost' }, nav, store)).toBe(false)
-    expect(posted).toHaveLength(1)
-  })
-  test('a reply typed on a push goes as the account the push was sent to, into its thread, and an older push without one as the account here (lxorb/orden-issues#2194)', async () => {
-    const nav = new ChatNav()
-    const answered: unknown[] = []
-    const store = {
-      ready: true,
-      accountId: 'here',
-      list: CHATS,
-      answer: (_chat: string, draft: object) => Promise.resolve(answered.push(draft) < 2),
-    }
-    const push = `orden-chat://chat/${B}?message=m9`
-    await openHanded({ link: `${push}&as=u2&parent=m1`, reply: 'mine' }, nav, store)
-    expect(await openHanded({ link: push, reply: 'older' }, nav, store)).toBe(true)
-    expect(answered).toEqual([
-      { body: 'mine', account: 'u2', parent: 'm1' },
-      { body: 'older', account: 'here' },
-    ])
+    expect(await openHanded('', nav, store)).toBe(false)
+    expect(await openHanded(`orden-chat://chat/c_${'c'.repeat(32)}`, nav, store)).toBe(false)
   })
 })
