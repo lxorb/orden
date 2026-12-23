@@ -29,6 +29,7 @@ class Listing {
   pending = $state.raw<Shown[]>([])
   protected readonly opening: number = OPENING
   protected readonly least: number = 1
+  protected closed = false
   private span = $state.raw(UNREAD)
   private page = $state.raw<{ readonly since: Wrote[] } | null>(null)
   private readonly listeners = new Set<() => void>()
@@ -128,7 +129,7 @@ class Listing {
       const rows = await read()
       if (whole || enough(rows)) return { rows, whole }
       const more = await this.host.engine.fill(this.chat).catch(() => false)
-      if (!more && !this.complete()) return { rows, whole }
+      if (this.closed || (!more && !this.complete())) return { rows, whole }
     }
   }
   private rows(where: { before?: number; after?: number; around?: number; limit: number }) {
@@ -190,6 +191,7 @@ class Replies extends Listing {
     this.parent = messages[0] ?? null
   }
   close(): void {
+    this.closed = true
     this.done(this)
   }
 }
@@ -209,7 +211,6 @@ export class View extends Listing {
   private typedAt = 0
   private relists = 0
   private stopListening: (() => void) | null = null
-  private closed = false
   constructor(chat: string, host: Host) {
     super(chat, host, undefined)
     this.lineAt = host.entry(chat)?.readSeq ?? 0
@@ -313,6 +314,7 @@ export class View extends Listing {
   close(): void {
     if (this.closed || !this.host.release(this.chat)) return
     this.closed = true
+    for (const one of this.replying) one.close()
     this.socket?.close()
     this.socket = null
     this.stopListening?.()
