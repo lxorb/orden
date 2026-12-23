@@ -1,8 +1,9 @@
 import type { Invoke, Read, WroteOver } from '@orden/contracts'
-import { joinPath, mustRead } from '../../../platform/src/api'
-import { besideOf } from '../web/commands'
+import { folderOf, joinPath, log, mustRead } from '../../../platform/src/api'
+import { besideOf, named } from '../web/commands'
 import { TAKEN } from '../web/store'
 import { fromDisk } from './bytes'
+import type { Coming } from './folder'
 import { mountOf } from './roots'
 
 interface Going {
@@ -19,6 +20,7 @@ interface Side {
   holds(rest: string): Promise<boolean>
   all(): Promise<Going[]>
   take(rest: string): Promise<Taken>
+  bring(coming: readonly Coming[]): Promise<void>
 }
 interface Listed {
   path: string
@@ -41,10 +43,15 @@ function keptSide(call: Invoke, { mount: { folder, web }, inside }: NonNullable<
       if (!seen || !bytes) throw new Error(`${inside}${rest} cannot be read`)
       return { bytes, drop: () => folder.remove(`${inside}${rest}`, seen.modified) }
     },
+    async bring(coming) {
+      for (const { rest, bytes } of coming) if (!bytes) named(at(rest))
+      await folder.bring(inside, coming)
+    },
   }
 }
 function diskSide(call: Invoke, path: string): Side {
-  const at = (rest: string) => (rest.startsWith('/') ? joinPath(path, rest.slice(1)) : `${path}${rest}`)
+  const under = (top: string, rest: string) => (rest.startsWith('/') ? joinPath(top, rest.slice(1)) : `${top}${rest}`)
+  const at = (rest: string) => under(path, rest)
   const holds = (rest: string) => call<boolean>('file_there', { path: at(rest) })
   return {
     call,
@@ -71,6 +78,25 @@ function diskSide(call: Invoke, path: string): Side {
       const drop = async () => (await call<WroteOver>('delete_note', { path: at(rest), was })) !== 'changed'
       return { bytes: await fromDisk(at(rest)), drop }
     },
+    async bring(coming) {
+      const folder = coming[0]?.bytes === null
+      const top = folder ? joinPath(folderOf(path), `.${crypto.randomUUID()}.orden.tmp`) : path
+      const wrote: string[] = []
+      try {
+        for (const { rest, bytes } of folder ? coming : [...coming].reverse()) {
+          const one = under(top, rest)
+          if (!bytes) await call('create_folder', { path: one })
+          else if ((await call('write_bytes', { path: one, bytes: await bytes(), was: 'none' })) === 'changed') {
+            throw new Error(TAKEN)
+          } else wrote.push(one)
+        }
+        if (folder) await call('rename_note', { from: top, to: path })
+      } catch (error) {
+        if (folder) await call('delete_folder', { path: top }).catch(() => undefined)
+        else for (const one of wrote) await call('delete_note', { path: one }).catch(() => undefined)
+        throw error
+      }
+    },
   }
 }
 export async function across(command: string, args: Record<string, unknown>, web: Invoke, crate: Invoke) {
@@ -91,21 +117,29 @@ export async function across(command: string, args: Record<string, unknown>, web
   }
   going.sort((a, b) => a.rest.length - b.rest.length)
   const taken = new Map<string, Taken['drop']>()
-  for (const { rest, dir } of going) {
-    const path = target.at(rest)
-    if (dir) {
-      await target.call('create_folder', { path })
-      continue
-    }
-    const { bytes, drop } = await source.take(rest)
-    const wrote = await target.call<WroteOver>('write_bytes', { path, bytes, was: 'none' })
-    if (wrote === 'changed') throw new Error(TAKEN)
-    taken.set(rest, drop)
-  }
+  await target.bring(
+    going.map(({ rest, dir }) => ({
+      rest,
+      bytes: dir
+        ? null
+        : async () => {
+            const { bytes, drop } = await source.take(rest)
+            taken.set(rest, drop)
+            return bytes
+          },
+    })),
+  )
   if (command === 'copy_path') return
   for (const { rest, dir } of going.reverse()) {
     if (dir) await source.call('remove_empty_folder', { path: source.at(rest) }).catch(() => undefined)
     else if (besideOf(`${from}${rest}`).some((end) => taken.has(`${rest}${end}`))) continue
-    else if (await taken.get(rest)?.()) taken.delete(rest)
+    else {
+      const gone = await taken
+        .get(rest)?.()
+        .catch((error: unknown) => {
+          log('warn', `${source.at(rest)} has moved to ${target.at(rest)} and could not be removed - ${String(error)}`)
+        })
+      if (gone) taken.delete(rest)
+    }
   }
 }

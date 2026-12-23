@@ -46,7 +46,7 @@ function tooLarge(content: string): boolean {
   return new TextEncoder().encode(content).byteLength > MOST_NOTE_BYTES
 }
 const isNote = (held: Held): held is { content: string } => 'content' in held && !tooLarge(held.content)
-function named(path: string) {
+export function named(path: string) {
   const name = basename(normalise(path))
   if (!isReserved(name)) return
   throw new Error(`${name} is a name Windows keeps for a device, so a note or folder cannot be called it`)

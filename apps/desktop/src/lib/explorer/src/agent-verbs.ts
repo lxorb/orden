@@ -97,7 +97,7 @@ async function changed(
     } else if (op === 'mkdir') {
       const { makeIn } = await import('./commands')
       const made = await makeIn(folder, need(call, 'name'), false)
-      workspace.undone.record({ kind: 'outside', steps: [{ op: 'made', path: made }] })
+      workspace.undone.record({ kind: 'outside', op: 'made', path: made })
       await view.reload()
     } else if (to) {
       const { listFolder } = await import('./commands')

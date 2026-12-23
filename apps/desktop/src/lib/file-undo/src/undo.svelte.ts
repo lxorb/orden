@@ -2,7 +2,8 @@ import type { Bookmark } from '@orden/contracts'
 import type { Edit } from '@orden/scan/search/replace'
 import type { LeftTab } from '../../session/src/api'
 
-export type FileAction =
+export type FileAction = FileStep | { kind: 'many'; steps: FileStep[] }
+export type FileStep =
   | {
       kind: 'move' | 'rename'
       from: string
@@ -27,7 +28,6 @@ export type FileAction =
       tabs?: LeftTab[]
     }
   | { kind: 'create'; path: string; content?: string; trashId?: string; back?: string; folder?: boolean }
-  | { kind: 'many'; steps: FileAction[] }
   | { kind: 'keep'; root: string; before: Bookmark[]; after: Bookmark[] }
   | {
       kind: 'merge'
@@ -55,7 +55,7 @@ export type FileAction =
       notes: { path: string; content: string; after: string; edits: Edit[]; taken?: string; down?: boolean }[]
     }
   | { kind: 'import'; paths: string[]; wrote: Record<string, string[]> }
-  | { kind: 'copy'; made: Copied[] }
+  | ({ kind: 'copy' } & Copied)
   | {
       kind: 'archive' | 'unarchive'
       root: string
@@ -63,11 +63,12 @@ export type FileAction =
       restored: string[]
       closed: LeftTab[]
     }
-  | { kind: 'outside'; steps: OutsideStep[] }
+  | Outside
+export type Outside = { kind: 'outside' } & OutsideStep
 export type OutsideStep =
-  | { op: 'moved' | 'copied'; pairs: { from: string; to: string }[] }
+  | { op: 'moved' | 'copied'; from: string; to: string }
   | { op: 'made'; path: string; ticket?: OutsideTicket }
-  | { op: 'trashed' | 'replaced'; tickets: OutsideTicket[] }
+  | { op: 'trashed' | 'replaced'; ticket: OutsideTicket }
 export interface OutsideTicket {
   path: string
   back: string
@@ -87,7 +88,19 @@ export interface Copied {
 import { shownName, folderOf, nameOf, samePath } from '../../platform/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 const KEPT = 20
-const asOne = (steps: FileAction[]): FileAction[] => (steps.length > 1 ? [{ kind: 'many', steps }] : steps)
+const asOne = (steps: FileStep[]): FileAction[] => (steps.length > 1 ? [{ kind: 'many', steps }] : steps)
+export function runsBy<T>(steps: readonly T[], by: (step: T) => unknown): T[][] {
+  const runs: T[][] = []
+  let last: unknown
+  for (const step of steps) {
+    const now = by(step)
+    const run = runs.at(-1)
+    if (run && now === last) run.push(step)
+    else runs.push([step])
+    last = now
+  }
+  return runs
+}
 export class FileActions {
   stack = $state.raw<FileAction[]>([])
   get last(): FileAction | undefined {
@@ -97,15 +110,15 @@ export class FileActions {
   get next(): FileAction | undefined {
     return this.ahead.at(-1)
   }
-  record(action: FileAction) {
-    if (this.#held) this.#held.push(action)
-    else this.#land(action, [])
+  record(...steps: FileStep[]) {
+    if (this.#held) this.#held.push(...steps)
+    else for (const action of asOne(steps)) this.#land(action, [])
   }
   #land(action: FileAction, ahead: FileAction[]) {
     this.stack = [...this.stack, action].slice(-KEPT)
     this.ahead = ahead
   }
-  #held: FileAction[] | null = null
+  #held: FileStep[] | null = null
   #queue: Promise<unknown> = Promise.resolve()
   #next = false
   #open = 0
@@ -127,7 +140,7 @@ export class FileActions {
       if (open) this.#open += 1
       try {
         if (joins) return await work()
-        const held: FileAction[] = (this.#held = [])
+        const held: FileStep[] = (this.#held = [])
         try {
           return await work()
         } finally {
@@ -170,7 +183,7 @@ export class FileActions {
     this.stack = this.stack.filter((one) => one !== action)
     this.ahead = this.ahead.filter((one) => one !== action)
   }
-  drop(left: FileAction[] = []) {
+  drop(left: FileStep[] = []) {
     const last = this.last
     if (!last) return
     const steps = last.kind === 'many' ? last.steps : [last]
@@ -204,15 +217,25 @@ export class FileActions {
     return this.next !== undefined
   }
 }
-function labelOf(action: FileAction | undefined): string | null {
-  if (!action) return null
+const isReplaced = (step: FileStep) => step.kind === 'outside' && step.op === 'replaced'
+export function headOf(action: FileAction): FileAction {
+  if (action.kind !== 'many') return action
+  return action.steps.find((one) => !isReplaced(one)) ?? action.steps[0] ?? action
+}
+function labelOf(whole: FileAction | undefined): string | null {
+  if (!whole) return null
+  const action = headOf(whole)
+  const several =
+    whole.kind === 'many' &&
+    whole.steps.every((one) => one.kind === action.kind) &&
+    whole.steps.filter((one) => !isReplaced(one)).length > 1
   switch (action.kind) {
     case 'move':
-      return `Undo moving ${shownName(nameOf(action.to))}`
+      return several ? 'Undo the move' : `Undo moving ${shownName(nameOf(action.to))}`
     case 'rename':
       return `Undo renaming ${shownName(nameOf(action.to))}`
     case 'delete':
-      return `Undo deleting ${shownName(nameOf(action.path))}`
+      return several ? 'Undo the deletion' : `Undo deleting ${shownName(nameOf(action.path))}`
     case 'merge':
       return `Undo merging ${shownName(nameOf(action.from))}`
     case 'split':
@@ -232,16 +255,11 @@ function labelOf(action: FileAction | undefined): string | null {
     case 'create':
       return `Undo making ${shownName(nameOf(action.path))}`
     case 'outside':
-      return outsideLabel(action.steps)
+      return outsideLabel(action, several)
     case 'keep':
       return 'Undo the move'
-    case 'many': {
-      const [first] = action.steps
-      if (!action.steps.every((one) => one.kind === first?.kind)) return labelOf(first)
-      if (first?.kind === 'delete') return 'Undo the deletion'
-      if (first?.kind === 'move') return 'Undo the move'
-      return labelOf(first)
-    }
+    case 'many':
+      return null
   }
 }
 function headingOf(before: FileAction | undefined, step: FileAction): boolean {
@@ -262,7 +280,7 @@ function doesAgain(action: FileAction): boolean {
     case 'many':
       return action.steps.every((step, at) => doesAgain(step) || headingOf(action.steps[at - 1], step))
     case 'copy':
-      return action.made.every((one) => one.from !== undefined)
+      return action.from !== undefined
     case 'outside':
       return true
     case 'merge':
@@ -273,26 +291,18 @@ function doesAgain(action: FileAction): boolean {
       return false
   }
 }
-function outsideLabel(steps: readonly OutsideStep[]): string | null {
-  const step = steps.find((one) => one.op !== 'replaced')
-  if (!step) return null
+function outsideLabel(step: OutsideStep, several: boolean): string {
   switch (step.op) {
-    case 'moved': {
-      const [only, ...more] = step.pairs
-      if (!only || more.length) return 'Undo the move'
-      return samePath(folderOf(only.from), folderOf(only.to))
-        ? `Undo renaming ${nameOf(only.to)}`
-        : `Undo moving ${nameOf(only.to)}`
-    }
+    case 'moved':
+      if (several) return 'Undo the move'
+      return `Undo ${samePath(folderOf(step.from), folderOf(step.to)) ? 'renaming' : 'moving'} ${nameOf(step.to)}`
     case 'copied':
       return 'Undo the copy'
     case 'made':
       return `Undo making ${nameOf(step.path)}`
     case 'trashed':
-    case 'replaced': {
-      const [only, ...more] = step.tickets
-      return only && !more.length ? `Undo deleting ${nameOf(only.path)}` : 'Undo the deletion'
-    }
+    case 'replaced':
+      return several ? 'Undo the deletion' : `Undo deleting ${nameOf(step.ticket.path)}`
   }
 }
 let sidebarLast = false

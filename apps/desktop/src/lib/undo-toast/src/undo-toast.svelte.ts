@@ -1,4 +1,4 @@
-import type { FileAction, OutsideStep } from '../../file-undo/src/api'
+import { type FileAction, headOf, type OutsideStep } from '../../file-undo/src/api'
 
 export type Said = 'done' | 'scheduled' | 'moved' | 'deleted'
 export const UNDO_WORDS = {
@@ -17,12 +17,10 @@ type Told = 'delete' | 'move' | 'archive' | 'unarchive' | Said
 function toldOf(action: Offered): Told {
   const one = headOf(action)
   if (one.kind === 'replace') return told.get(one) ?? 'done'
-  if (one.kind === 'outside') return outsideTold(one.steps) ?? 'move'
+  if (one.kind === 'outside') return OUTSIDE_TOLD[one.op] ?? 'move'
   return one.kind as Exclude<Told, Said>
 }
-function headOf(action: FileAction): FileAction {
-  return action.kind === 'many' ? (action.steps[0] ?? action) : action
-}
+const OUTSIDE_TOLD: Partial<Record<OutsideStep['op'], 'delete' | 'move'>> = { trashed: 'delete', moved: 'move' }
 export const UNDO_LINGER = 6_000
 function offered(action: FileAction): boolean {
   action = headOf(action)
@@ -32,14 +30,8 @@ function offered(action: FileAction): boolean {
     action.kind === 'archive' ||
     action.kind === 'unarchive' ||
     (action.kind === 'replace' && told.has(action)) ||
-    (action.kind === 'outside' && outsideTold(action.steps) !== null)
+    (action.kind === 'outside' && action.op in OUTSIDE_TOLD)
   )
-}
-function outsideTold(steps: readonly OutsideStep[]): 'delete' | 'move' | null {
-  const step = steps.find((one) => one.op !== 'replaced')
-  if (step?.op === 'trashed') return 'delete'
-  if (step?.op === 'moved') return 'move'
-  return null
 }
 export function nextBatch(
   batch: readonly FileAction[],

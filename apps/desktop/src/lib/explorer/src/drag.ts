@@ -12,8 +12,7 @@ import {
 } from '../../ui-kit/src/api'
 import { invoke, joinPath, platform } from '../../platform/src/api'
 import { fileAsking, workspace } from '../../workspace/src/api'
-import type { OutsideStep } from '../../file-undo/src/api'
-import { carry, freeName, landsIn, takenNames } from './changes'
+import { carry, freeName, landsIn, record, takenNames } from './changes'
 import { listFolder } from './commands'
 import { inASpace } from './open'
 import type { ExplorerView } from './view.svelte'
@@ -116,10 +115,6 @@ export async function writeInto(view: ExplorerView, files: readonly PickedFile[]
   } catch (error) {
     view.tell(message(error, 'could not copy this'))
   }
-  const steps: OutsideStep[] = made.map((name) => ({
-    op: 'made',
-    path: joinPath(listing.path, name),
-  }))
-  if (steps.length) workspace.undone.record({ kind: 'outside', steps })
+  record(made.map((name) => ({ op: 'made', path: joinPath(listing.path, name) })))
   await view.reload()
 }

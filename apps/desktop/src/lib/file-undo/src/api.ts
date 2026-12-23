@@ -5,9 +5,13 @@ export {
   type Copied,
   type FileAction,
   FileActions,
+  type FileStep,
+  headOf,
   type Kept,
+  type Outside,
   type OutsideStep,
   type OutsideTicket,
+  runsBy,
   sidebarKey,
   used,
 } from './undo.svelte'

@@ -135,6 +135,7 @@ fn listed_in(root: &Path, rel: &Path) -> std::io::Result<Vec<Walked>> {
         let entry = entry?;
         if let Ok(name) = entry.file_name().into_string() {
             if ignored(&name) && !carried(&rel.join(&name)) {
+                orden_base::carry::left_over(&entry.path());
                 continue;
             }
             names.push((name, entry.file_type().is_ok_and(|kind| kind.is_symlink())));
@@ -249,6 +250,7 @@ mod tests {
         fs::write(root.join("Plan.md"), "words").expect("a note");
         fs::write(root.join("shot.png"), [1, 2, 3]).expect("a picture");
         fs::write(root.join(".Plan.md.123-0.orden.tmp"), "half").expect("a temp file");
+        fs::write(root.join(".Trip.123-1.orden.gone"), "moved").expect("a move's remains");
         fs::write(root.join("Thumbs.db"), "").expect("clutter");
         fs::write(root.join("~$Report.docx"), "").expect("an owner file");
         fs::write(root.join("Reading").join("Deep.md"), "").expect("a nested note");
@@ -261,6 +263,8 @@ mod tests {
                 PathBuf::from("shot.png"),
             ]
         );
+        assert!(root.join(".Plan.md.123-0.orden.tmp").exists(), "nothing proves it is a copy");
+        assert!(!root.join(".Trip.123-1.orden.gone").exists(), "a finished move left its remains");
         let all = everything(root).expect("a walk");
         let picture = all.iter().find(|one| one.rel == Path::new("shot.png")).expect("listed");
         assert_eq!(picture.size, 3);

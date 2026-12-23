@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { type FileAction, FileActions, joinLast } from '../src/api'
+import { FileActions, type FileStep, joinLast } from '../src/api'
 
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
@@ -46,7 +46,7 @@ describe('the record of what can be undone', () => {
   })
   test('two edits of the same words in a row join into one step', async () => {
     const undone = new FileActions()
-    const replace = (content: string, after: string): FileAction => ({
+    const replace = (content: string, after: string): FileStep => ({
       kind: 'replace',
       notes: [{ path: '/s/A.md', content, after, edits: [] }],
     })
@@ -63,21 +63,21 @@ describe('what can be done again', () => {
     notes: [{ path, content: '# What? Now\n', after: '# Later\n', edits: [] }],
   })
   const rename = { kind: 'rename' as const, from: '/s/What Now.md', to: '/s/Later.md' }
-  const undoneOnce = (action: FileAction) => {
+  const undoneOnce = (...steps: FileStep[]) => {
     const undone = new FileActions()
-    undone.record(action)
+    undone.record(...steps)
     undone.drop()
     return undone.next
   }
   test('a rename with the heading it rewrote, right after it in the same note', () => {
-    const both: FileAction = { kind: 'many', steps: [rename, replace('/s/Later.md')] }
-    expect(undoneOnce(both)).toBe(both)
+    const both = [rename, replace('/s/Later.md')]
+    expect(undoneOnce(...both)).toEqual({ kind: 'many', steps: both })
   })
   test('never a search and replace, alone or beside a rename it did not follow', () => {
     expect(undoneOnce(replace('/s/Later.md'))).toBeUndefined()
-    expect(undoneOnce({ kind: 'many', steps: [rename, replace('/s/Other.md')] })).toBeUndefined()
-    expect(undoneOnce({ kind: 'many', steps: [replace('/s/Later.md'), rename] })).toBeUndefined()
+    expect(undoneOnce(rename, replace('/s/Other.md'))).toBeUndefined()
+    expect(undoneOnce(replace('/s/Later.md'), rename)).toBeUndefined()
     const two = { ...replace('/s/Later.md'), notes: [...replace('/s/Later.md').notes, ...replace('/s/Other.md').notes] }
-    expect(undoneOnce({ kind: 'many', steps: [rename, two] })).toBeUndefined()
+    expect(undoneOnce(rename, two)).toBeUndefined()
   })
 })

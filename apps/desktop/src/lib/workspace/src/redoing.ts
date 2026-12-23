@@ -2,7 +2,7 @@ import type { Bookmark } from '@orden/contracts'
 import { folderOf, invoke, log, nameOf, quietly } from '../../platform/src/api'
 import { copyAgain, type Copies } from './copying'
 import type { FileAction } from '../../file-undo/src/api'
-import { putBack, stayed, writesOf } from './undoing'
+import { eachStep, type Inside, putBack, stayed, stepsOf, writesOf } from './undoing'
 import { services } from './services'
 
 export interface DoesAgain extends Copies {
@@ -19,19 +19,23 @@ export interface DoesAgain extends Copies {
 export async function redoLastFileAction(ws: DoesAgain, only?: FileAction): Promise<void> {
   const action = ws.undone.next
   if (!action || (only && only !== action)) return
-  try {
-    if (!(await ws.takesWritesAt(...writesOf(action)))) throw new Error('it may not be written there')
-    await ws.undone.within(() => ws.undone.batch(() => again(ws, action)))
-    ws.undone.giveUp(action)
-  } catch (error) {
-    log('warn', `redo: ${action.kind} not done again - ${String(error)}`)
-    await stayed(ws.undone, 'next', (step) => ws.redoFileAction(step))
-  }
+  const redo = () =>
+    eachStep(stepsOf(action), (step) => again(ws, step).then(() => null, notAgain(step)), services().redoOutside)
+  const left = (await ws.takesWritesAt(...writesOf(action)))
+    ? await ws.undone.within(() => ws.undone.batch(redo))
+    : stepsOf(action)
+  if (action.kind === 'many') action.steps = [...left]
+  if (left.length) await stayed(ws.undone, 'next', (step) => ws.redoFileAction(step))
+  else ws.undone.giveUp(action)
   await ws.loadTree()
   ws.persist()
 }
+const notAgain = (step: Inside) => (error: unknown) => {
+  log('warn', `redo: ${step.kind} not done again - ${String(error)}`)
+  return step
+}
 const emptied = (path: string) => invoke('remove_empty_folder', { path }).catch(quietly)
-async function again(ws: DoesAgain, action: FileAction): Promise<void> {
+async function again(ws: DoesAgain, action: Inside): Promise<void> {
   switch (action.kind) {
     case 'move':
       if (action.follows) break
@@ -66,12 +70,6 @@ async function again(ws: DoesAgain, action: FileAction): Promise<void> {
       ws.undone.record({ kind: 'create', path })
       break
     }
-    case 'many':
-      for (const step of action.steps) {
-        await again(ws, step)
-        action.steps = action.steps.slice(1)
-      }
-      break
     case 'keep': {
       const { moving } = await import('./list-landing.svelte')
       moving(() => ws.bookmarks.turn(action.root, action.before, action.after))
@@ -79,15 +77,11 @@ async function again(ws: DoesAgain, action: FileAction): Promise<void> {
       break
     }
     case 'copy':
-      action.made = await copyAgain(ws, action.made)
-      if (action.made.length) throw new Error('not every copy was made again')
+      await copyAgain(ws, action)
       break
     case 'archive':
     case 'unarchive':
       await services().archiveAgain(action)
-      break
-    case 'outside':
-      await services().redoOutside(action)
       break
     case 'merge':
     case 'split':

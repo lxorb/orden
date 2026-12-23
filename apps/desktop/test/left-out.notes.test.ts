@@ -63,9 +63,7 @@ describe('an app that leaves a part of Orden out (#2286)', () => {
   test('closes tabs with no terminal to ask, and has nothing outside its spaces to undo', async () => {
     await expect(services().mayEnd([])).resolves.toBe(true)
     await expect(services().terminalMoved('', null, '/s')).resolves.toBeUndefined()
-    await expect(
-      services().undoOutside({ kind: 'outside' } as Parameters<ReturnType<typeof services>['undoOutside']>[0]),
-    ).resolves.toBeUndefined()
+    await expect(services().undoOutside([])).resolves.toEqual([])
   })
   test('opens a note that names a website as the note it is, and keeps no site apart', async () => {
     const { sites } = services()

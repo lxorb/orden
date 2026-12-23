@@ -1,6 +1,6 @@
 import { linearly } from '../../../../../../scripts/growth'
 import { describe, expect, test } from 'vitest'
-import { clashing, crossing, isOneName, renamedAll, swapping } from './renaming'
+import { clashing, crossing, isOneName, renamedAll } from './renaming'
 
 describe('renaming many at once', () => {
   test('replaces words in the names and leaves the endings alone', () => {
@@ -58,22 +58,5 @@ describe('renames that take each other’s names', () => {
       name: `Rome ${at}.jpg`,
     }))
     expect(linearly((count) => crossing(many.slice(0, count)), 40_000)).toBe(false)
-  })
-  test('moved back are looked for in time that grows with the files, not their square', () => {
-    const many = Array.from({ length: 40_000 }, (_, at) => ({
-      from: `/home/me/Photos/Rome/IMG_${at}.jpg`,
-      to: `/home/me/Photos/IMG_${at}.jpg`,
-    }))
-    const key = (path: string) => path.toLowerCase()
-    expect(linearly((count) => swapping(many.slice(0, count), key), 40_000)).toBe(false)
-    expect(
-      swapping(
-        [
-          { from: '/a/x', to: '/a/y' },
-          { from: '/a/Y', to: '/a/x' },
-        ],
-        key,
-      ),
-    ).toBe(true)
   })
 })

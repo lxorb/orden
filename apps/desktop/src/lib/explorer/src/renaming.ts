@@ -50,20 +50,11 @@ export function clashing(
   })
   return out
 }
-export function swapping(pairs: readonly { from: string; to: string }[], key: (path: string) => string): boolean {
-  const leaving = new Map<string, number[]>()
-  pairs.forEach(({ from }, at) => {
-    const held = leaving.get(key(from))
-    if (held) held.push(at)
-    else leaving.set(key(from), [at])
-  })
-  return pairs.some(({ to }, at) => (leaving.get(key(to)) ?? []).some((there) => there !== at))
-}
-export const crossing = (moving: readonly { from: string; name: string }[]): boolean =>
-  swapping(
-    moving.map(({ from, name }) => ({
-      from: `${folderOf(from)}\0${nameOf(from)}`,
-      to: `${folderOf(from)}\0${name}`,
-    })),
-    (one) => one.toLowerCase(),
+export function crossing(moving: readonly { from: string; name: string }[]): boolean {
+  const keyed = moving.map(({ from, name }) =>
+    [nameOf(from), name].map((one) => `${folderOf(from)}\0${one}`.toLowerCase()),
   )
+  const leaving = new Map<string | undefined, number>()
+  for (const [from] of keyed) leaving.set(from, (leaving.get(from) ?? 0) + 1)
+  return keyed.some(([from, to]) => (leaving.get(to) ?? 0) > (from === to ? 1 : 0))
+}

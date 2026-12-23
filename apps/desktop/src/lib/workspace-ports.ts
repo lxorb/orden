@@ -62,8 +62,8 @@ if (__ORDEN_APP__ === 'orden') {
       },
     },
     webData: webDataStores,
-    undoOutside: async (action) => (await import('./explorer/src/api')).undoOutside(action),
-    redoOutside: async (action) => (await import('./explorer/src/api')).redoOutside(action),
+    undoOutside: async (steps) => (await import('./explorer/src/api')).undoOutside(steps),
+    redoOutside: async (steps) => (await import('./explorer/src/api')).redoOutside(steps),
     explorerStep: async (tab, by) => {
       const view = (await import('./explorer/src/api')).viewOf(tab)
       await (by < 0 ? view.back() : view.forward())

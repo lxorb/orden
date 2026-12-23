@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { FileActions } from './undo.svelte'
+import { FileActions, type OutsideStep } from './undo.svelte'
 
 function gesture() {
   let end: (() => void) | undefined
@@ -47,33 +47,22 @@ describe('an undo asked for while a gesture is under way (lxorb/orden-issues#195
   })
 })
 describe("a file explorer's change outside the spaces (#1164)", () => {
-  const said = (steps: Parameters<FileActions['record']>[0]) => {
+  const said = (...steps: OutsideStep[]) => {
     const actions = new FileActions()
-    actions.record(steps)
+    actions.record(...steps.map((step) => ({ kind: 'outside' as const, ...step })))
     return actions.label
   }
   test('is told by the change it is, not by what it replaced', () => {
     const ticket = { path: '/a/b.txt', back: '/t', at: 1 }
-    expect(
-      said({
-        kind: 'outside',
-        steps: [
-          { op: 'replaced', tickets: [ticket] },
-          { op: 'moved', pairs: [{ from: '/x/b.txt', to: '/a/b.txt' }] },
-        ],
-      }),
-    ).toBe('Undo moving b.txt')
-    expect(
-      said({
-        kind: 'outside',
-        steps: [{ op: 'moved', pairs: [{ from: '/a/a.txt', to: '/a/b.txt' }] }],
-      }),
-    ).toBe('Undo renaming b.txt')
-    expect(said({ kind: 'outside', steps: [{ op: 'trashed', tickets: [ticket, ticket] }] })).toBe('Undo the deletion')
+    const moved: OutsideStep = { op: 'moved', from: '/x/b.txt', to: '/a/b.txt' }
+    expect(said({ op: 'replaced', ticket }, moved)).toBe('Undo moving b.txt')
+    expect(said({ op: 'replaced', ticket }, moved, moved)).toBe('Undo the move')
+    expect(said({ op: 'moved', from: '/a/a.txt', to: '/a/b.txt' })).toBe('Undo renaming b.txt')
+    expect(said({ op: 'trashed', ticket }, { op: 'trashed', ticket })).toBe('Undo the deletion')
   })
   test('can be done again', () => {
     const actions = new FileActions()
-    actions.record({ kind: 'outside', steps: [{ op: 'made', path: '/a/New folder' }] })
+    actions.record({ kind: 'outside', op: 'made', path: '/a/New folder' })
     actions.drop()
     expect(actions.canRedo).toBe(true)
   })

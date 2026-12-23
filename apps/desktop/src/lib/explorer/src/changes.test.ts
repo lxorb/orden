@@ -20,15 +20,17 @@ const crate = {
         cancelled: false,
       }),
   ),
+  put: vi.fn((_job: string, pairs: { from: string; to: string }[]) => Promise.resolve({ done: pairs, failed: [] })),
   deleteForGood: vi.fn(() => Promise.resolve()),
   listFolder: vi.fn((_path: string): Promise<unknown> => Promise.reject(new Error('not a folder'))),
 }
 vi.mock('./commands', () => crate)
 const recorded: unknown[] = []
 const workspace = {
+  tabs: [],
   spaces: [{ root: '/home/me/Orden/Work' }, { root: '/home/me/Orden/Shared' }],
   undone: {
-    record: (action: unknown) => recorded.push(action),
+    record: (...steps: unknown[]) => recorded.push(...steps),
     batch: async (work: () => Promise<unknown>) => work(),
   },
   removeMany: vi.fn((_paths: string[], _asked?: boolean) => Promise.resolve([] as string[])),
@@ -137,20 +139,8 @@ describe("a file explorer's changes", () => {
   test('put what is outside the spaces in the system trash, one undo for it', async () => {
     await trash(view() as never, ['/home/me/Downloads/a.zip', '/home/me/Downloads/b.zip'])
     expect(crate.trashPaths).toHaveBeenCalledWith(['/home/me/Downloads/a.zip', '/home/me/Downloads/b.zip'])
-    expect(recorded).toEqual([
-      {
-        kind: 'outside',
-        steps: [
-          {
-            op: 'trashed',
-            tickets: [
-              { path: '/home/me/Downloads/a.zip', back: '/home/me/Downloads/a.zip', at: 1 },
-              { path: '/home/me/Downloads/b.zip', back: '/home/me/Downloads/b.zip', at: 1 },
-            ],
-          },
-        ],
-      },
-    ])
+    const binned = (path: string) => ({ kind: 'outside', op: 'trashed', ticket: { path, back: path, at: 1 } })
+    expect(recorded).toEqual([binned('/home/me/Downloads/a.zip'), binned('/home/me/Downloads/b.zip')])
   })
   test('trash every picked file past ones that will not go, one undo for those that went, naming each that stayed', async () => {
     crate.trashPaths.mockRejectedValueOnce({
@@ -165,12 +155,8 @@ describe("a file explorer's changes", () => {
     expect(recorded).toEqual([
       {
         kind: 'outside',
-        steps: [
-          {
-            op: 'trashed',
-            tickets: [{ path: '/home/me/Downloads/b.zip', back: '/home/me/Downloads/b.zip', at: 1 }],
-          },
-        ],
+        op: 'trashed',
+        ticket: { path: '/home/me/Downloads/b.zip', back: '/home/me/Downloads/b.zip', at: 1 },
       },
     ])
     expect(here.tell).toHaveBeenCalledWith('/home/me/Downloads/a.zip: in use; /home/me/Downloads/c.zip: denied')
@@ -193,7 +179,7 @@ describe("a file explorer's changes", () => {
       await trash(here as never, [near, locked, far])
       expect(asked).toEqual(['Delete 1 item for good?'])
       expect(crate.deleteForGood.mock.calls).toEqual([[[far]]])
-      expect(recorded).toEqual([{ kind: 'outside', steps: [{ op: 'trashed', tickets: [ticket] }] }])
+      expect(recorded).toEqual([{ kind: 'outside', op: 'trashed', ticket }])
       expect(here.tell.mock.calls).toEqual([['b.zip: in use']])
     })
     test('stays when the person says no', async () => {
@@ -384,15 +370,7 @@ describe("a file explorer's changes", () => {
   test('record a rename as where it went', async () => {
     await renamePath(view() as never, '/home/me/Downloads/a.txt', 'b.txt')
     expect(recorded).toEqual([
-      {
-        kind: 'outside',
-        steps: [
-          {
-            op: 'moved',
-            pairs: [{ from: '/home/me/Downloads/a.txt', to: '/home/me/Downloads/b.txt' }],
-          },
-        ],
-      },
+      { kind: 'outside', op: 'moved', from: '/home/me/Downloads/a.txt', to: '/home/me/Downloads/b.txt' },
     ])
   })
   test('a cut pasted into a folder below lands there and is not held to paste again', async () => {
@@ -429,15 +407,7 @@ describe("a file explorer's changes", () => {
     )
     expect(workspace.removeMany).toHaveBeenCalledWith(['/home/me/Orden/Work/plan.md'], true)
     expect(recorded).toEqual([
-      {
-        kind: 'outside',
-        steps: [
-          {
-            op: 'copied',
-            pairs: [{ from: '/home/me/Orden/Work/plan.md', to: '/home/me/Downloads/plan.md' }],
-          },
-        ],
-      },
+      { kind: 'outside', op: 'copied', from: '/home/me/Orden/Work/plan.md', to: '/home/me/Downloads/plan.md' },
     ])
   })
   test('carry what is in a space and what is not in one go, so neither replaces the other', async () => {
@@ -461,19 +431,8 @@ describe("a file explorer's changes", () => {
     )
     expect(workspace.removeMany).toHaveBeenCalledWith(['/home/me/Orden/Work/plan.md'], true)
     expect(recorded).toEqual([
-      {
-        kind: 'outside',
-        steps: [
-          {
-            op: 'moved',
-            pairs: [{ from: '/home/me/Music/plan.md', to: '/home/me/Downloads/plan.md' }],
-          },
-          {
-            op: 'copied',
-            pairs: [{ from: '/home/me/Orden/Work/plan.md', to: '/home/me/Downloads/plan.md' }],
-          },
-        ],
-      },
+      { kind: 'outside', op: 'moved', from: '/home/me/Music/plan.md', to: '/home/me/Downloads/plan.md' },
+      { kind: 'outside', op: 'copied', from: '/home/me/Orden/Work/plan.md', to: '/home/me/Downloads/plan.md' },
     ])
   })
   test('bring a file from outside into a space as an import, and a move trashes the original', async () => {
@@ -613,7 +572,7 @@ describe("a file explorer's changes", () => {
     crate.trashPaths.mockRejectedValueOnce({ went: [ticket], failed: [{ path: sources[1], why: 'b.txt: in use' }] })
     const here = view()
     await expect(carry(here as never, sources, '/home/me/Orden/Work', 'move')).resolves.toEqual([sources[1]])
-    expect(recorded).toEqual([{ kind: 'outside', steps: [{ op: 'trashed', tickets: [ticket] }] }])
+    expect(recorded).toEqual([{ kind: 'outside', op: 'trashed', ticket }])
     expect(here.tell).toHaveBeenCalledWith('b.txt: in use')
   })
   test('a move within the spaces that did not all go leaves what the workspace says it did not move, from any space', async () => {
@@ -637,26 +596,13 @@ describe("a file explorer's changes", () => {
       { from: '/home/me/Downloads/a.txt', name: 'b.txt' },
       { from: '/home/me/Downloads/b.txt', name: 'a.txt' },
     ])
-    expect(crate.renameTo.mock.calls.map(([path, name]) => `${path} ${name}`)).toEqual([
-      '/home/me/Downloads/a.txt .orden-renaming-0',
-      '/home/me/Downloads/b.txt .orden-renaming-1',
-      '/home/me/Downloads/.orden-renaming-0 b.txt',
-      '/home/me/Downloads/.orden-renaming-1 a.txt',
-    ])
-    expect(recorded).toEqual([
-      {
-        kind: 'outside',
-        steps: [
-          {
-            op: 'moved',
-            pairs: [
-              { from: '/home/me/Downloads/a.txt', to: '/home/me/Downloads/b.txt' },
-              { from: '/home/me/Downloads/b.txt', to: '/home/me/Downloads/a.txt' },
-            ],
-          },
-        ],
-      },
-    ])
+    const went = [
+      ['a.txt', 'a 2.txt'],
+      ['b.txt', 'b 2.txt'],
+      ['a 2.txt', 'b.txt'],
+      ['b 2.txt', 'a.txt'],
+    ].map((names) => names.map((name) => `/home/me/Downloads/${name}`))
+    expect(recorded).toEqual(went.map(([from, to]) => ({ kind: 'outside', op: 'moved', from, to })))
   })
   test('a swap of names that fails half way puts every name back as it was', async () => {
     const view_ = view()
@@ -669,10 +615,12 @@ describe("a file explorer's changes", () => {
       { from: '/home/me/Downloads/a.txt', name: 'b.txt' },
       { from: '/home/me/Downloads/b.txt', name: 'a.txt' },
     ])
-    expect(crate.renameTo.mock.calls.slice(4).map(([path, name]) => `${path} ${name}`)).toEqual([
-      '/home/me/Downloads/b.txt .orden-renaming-0',
-      '/home/me/Downloads/.orden-renaming-0 a.txt',
-      '/home/me/Downloads/.orden-renaming-1 b.txt',
+    expect(crate.put.mock.calls.map(([, pairs]) => pairs)).toEqual([
+      [
+        { from: '/home/me/Downloads/b.txt', to: '/home/me/Downloads/a 2.txt' },
+        { from: '/home/me/Downloads/b 2.txt', to: '/home/me/Downloads/b.txt' },
+        { from: '/home/me/Downloads/a 2.txt', to: '/home/me/Downloads/a.txt' },
+      ],
     ])
     expect(view_.tell).toHaveBeenCalledWith('a.txt is there already')
     expect(recorded).toEqual([])

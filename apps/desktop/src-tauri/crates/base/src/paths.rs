@@ -953,7 +953,7 @@ fn poured_over(target: &Path, bytes: &[u8]) -> bool {
             .open(target)
             .is_ok_and(|mut file| poured(&mut file, bytes, true).is_ok())
 }
-fn held_open(error: &std::io::Error) -> bool {
+pub(crate) fn held_open(error: &std::io::Error) -> bool {
     cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33))
 }
 pub(crate) fn temp_beside(target: &Path) -> Result<PathBuf, String> {

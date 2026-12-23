@@ -333,12 +333,8 @@ describe('a file explorer', () => {
     expect(changed).toEqual(['trash /home/me/plan.pdf'])
     expect(ws.undone.last).toEqual({
       kind: 'outside',
-      steps: [
-        {
-          op: 'trashed',
-          tickets: [{ path: '/home/me/plan.pdf', back: '/home/me/plan.pdf', at: 1 }],
-        },
-      ],
+      op: 'trashed',
+      ticket: { path: '/home/me/plan.pdf', back: '/home/me/plan.pdf', at: 1 },
     })
     press('N', { ctrlKey: true, shiftKey: true })
     await settle()

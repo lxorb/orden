@@ -74,6 +74,18 @@ test('something new after a redo that stopped part way leaves nothing to redo', 
   await workspace.rename(`${ROOT}/c.md`, 'new.md')
   expect(workspace.undone.canRedo).toBe(false)
 })
+test('a move is done once the file is there, though the note left alone in its folder will not go up', async () => {
+  for (const one of ['Trip', 'd']) d.files.set(`${ROOT}/Trip/${one}.md`, `# ${one}\n`)
+  await workspace.loadTree()
+  stuck.add(`${ROOT}/Trip/Trip.md`)
+  expect(await workspace.moveMany([`${ROOT}/Trip/d.md`], ROOT, false, true)).toBe(true)
+  expect(names()).toEqual(expect.arrayContaining(['Trip/Trip.md', 'd.md']))
+  await workspace.undoFileAction()
+  expect(names()).toContain('Trip/d.md')
+  await workspace.redoFileAction()
+  expect(names()).toContain('d.md')
+  expect(workspace.undone.canRedo).toBe(false)
+})
 test('what an undo that stopped part way took back can be redone, before and after Retry', async () => {
   stuck.add(`${ROOT}/a2.md`)
   await workspace.undoFileAction()

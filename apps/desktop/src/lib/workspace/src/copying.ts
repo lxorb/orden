@@ -72,18 +72,16 @@ export async function copyRows(
     await copyEntry(ws, entry, path)
     return { path, folder: entry.is_dir, from }
   })
-  if (went.length) ws.undone.record({ kind: 'copy', made: went })
+  recorded(ws, went)
   return { landed: went.map((one) => one.path), left }
 }
-export async function copyAgain(ws: Copies, made: readonly Copied[]): Promise<Copied[]> {
+const recorded = (ws: Pick<Copies, 'undone'>, made: readonly Copied[]) =>
+  ws.undone.record(...made.map((one) => ({ kind: 'copy' as const, ...one })))
+export async function copyAgain(ws: Copies, { path, folder, from }: Copied): Promise<void> {
+  if (from === undefined) return
   await ws.savingSettled()
-  const known = made.flatMap(({ from, ...one }) => (from === undefined ? [] : [{ ...one, from }]))
-  const { went, left } = await each(known, async (one) => {
-    await copyEntry(ws, await entryOnDisk(one.from), one.path)
-    return one
-  })
-  if (went.length) ws.undone.record({ kind: 'copy', made: went })
-  return left
+  await copyEntry(ws, await entryOnDisk(from), path)
+  recorded(ws, [{ path, folder, from }])
 }
 async function copyEntry(ws: Copies, entry: Entry, path: string): Promise<void> {
   ws.showEntry(ws.freshEntry(path, entry.is_dir))
@@ -97,7 +95,9 @@ async function copyEntry(ws: Copies, entry: Entry, path: string): Promise<void> 
     ws.heardGone(path)
     throw error
   }
-  await notesCopied(ws, entry, path)
+  await notesCopied(ws, entry, path).catch((error: unknown) => {
+    log('error', `the notes in ${path} still say what ${entry.path} says - ${String(error)}`)
+  })
   ws.itemMeta.copied(entry.path, path)
   ws.protection.copied(entry.path, path, ws.rootHolding(entry.path), ws.rootHolding(path))
   const own = ownNoteRenamed(entry, path)
@@ -183,6 +183,6 @@ export async function bringIn(
   } catch (error) {
     failed = error
   }
-  if (made.length) ws.undone.record({ kind: 'copy', made })
+  recorded(ws, made)
   return { landed: made.map((one) => one.path), wrote, failed }
 }

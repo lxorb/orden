@@ -97,7 +97,7 @@ describe('a file from another app dropped on a file explorer', () => {
     await writeInto(view as never, [picture, new File([], 'b.txt')], '/home/me')
     refused = ''
     expect(written).toEqual([])
-    expect(record).not.toHaveBeenCalled()
+    expect(record.mock.calls.flat()).toEqual([])
     expect(view.tell).toHaveBeenCalled()
   })
   test('several wait for the question, and none is written when it is not confirmed', async () => {

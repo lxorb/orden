@@ -4,7 +4,7 @@ import { message, prompt } from '../../ui-kit/src/api'
 import { fileAsking, fileClipboard, notices, SHARED_TO_READ, workspace } from '../../workspace/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { folderOf, nameOf, invoke, joinPath, samePath, within } from '../../platform/src/api'
-import type { OutsideStep } from '../../file-undo/src/api'
+import type { Outside, OutsideStep, OutsideTicket } from '../../file-undo/src/api'
 import {
   type Clash,
   clashesIn,
@@ -20,15 +20,18 @@ import {
   type Trashing,
 } from './commands'
 import { parentOf } from './crumbs'
-import { jobs } from './jobs.svelte'
+import { jobs, labelled } from './jobs.svelte'
 import { inASpace } from './open'
 import { crossing } from './renaming'
+import { undoOutside } from './undo'
 import type { ExplorerView } from './view.svelte'
 
 const MOST_BROUGHT = 48 * 1024 * 1024
-function record(steps: OutsideStep[]) {
-  if (steps.length) workspace.undone.record({ kind: 'outside', steps })
+export function record(steps: readonly OutsideStep[]) {
+  workspace.undone.record(...steps.map((step) => ({ kind: 'outside' as const, ...step })))
 }
+const inTrash = (tickets: readonly OutsideTicket[]): OutsideStep[] =>
+  tickets.map((ticket) => ({ op: 'trashed', ticket }))
 const split = (paths: readonly string[]): { inside: string[]; outside: string[] } => ({
   inside: paths.filter((one) => inASpace(one)),
   outside: paths.filter((one) => !inASpace(one)),
@@ -85,7 +88,7 @@ export async function renamePath(view: ExplorerView, from: string, name: string)
       to = joinPath(folderOf(from), clean)
     } else {
       to = await renameTo(from, clean)
-      record([{ op: 'moved', pairs: [{ from, to }] }])
+      record([{ op: 'moved', from, to }])
     }
     const picked = view.search ? view.search.moved(from, to) : nameOf(to)
     await view.reload()
@@ -124,11 +127,11 @@ export async function trash(view: ExplorerView, paths: readonly string[], asked 
 async function toTrash(paths: readonly string[], tell: (said: string) => void, asks = true): Promise<string[]> {
   try {
     const tickets = await trashPaths(paths)
-    record([{ op: 'trashed', tickets }])
+    record(inTrash(tickets))
     return tickets.map((one) => one.path)
   } catch (error) {
     const { went = [], failed = [], binless = [] } = error as Partial<Trashing>
-    if (went.length) record([{ op: 'trashed', tickets: went }])
+    record(inTrash(went))
     const asking = asks ? binless : []
     const stayed = failed.filter((one) => !asking.includes(one.path))
     if (stayed.length || !asking.length) tell(stayedSaid(stayed) ?? message(error, 'could not move this to the trash'))
@@ -247,28 +250,23 @@ async function across(
   { how, clash, staying, fenced }: Carrying,
   tell: (said: string) => void,
 ): Promise<{ left: string[]; stayed: string[] }> {
-  const label =
-    how === 'move'
-      ? sources.length === 1
-        ? 'Moving 1 item'
-        : `Moving ${sources.length} items`
-      : sources.length === 1
-        ? 'Copying 1 item'
-        : `Copying ${sources.length} items`
   let done: Transferred
   try {
-    done = await jobs.run(label, (id) => transfer(id, sources, folder, how, clash, staying, fenced))
+    done = await jobs.run(labelled(how, sources.length), (id) =>
+      transfer(id, sources, folder, how, clash, staying, fenced),
+    )
   } catch (error) {
     tell(message(error, 'could not copy this'))
     return { left: [...sources], stayed: [] }
   }
-  const went = done.done.filter((one) => !one.stayed).map(({ from, to }) => ({ from, to }))
-  const kept = done.done.filter((one) => one.stayed).map(({ from, to }) => ({ from, to }))
-  const steps: OutsideStep[] = []
-  if (done.replaced.length) steps.push({ op: 'replaced', tickets: done.replaced })
-  if (went.length) steps.push({ op: how === 'move' ? 'moved' : 'copied', pairs: went })
-  if (kept.length) steps.push({ op: 'copied', pairs: kept })
-  record(steps)
+  record([
+    ...done.replaced.map((ticket) => ({ op: 'replaced' as const, ticket })),
+    ...done.done.map(({ from, to, stayed }) => ({
+      op: how === 'move' && !stayed ? ('moved' as const) : ('copied' as const),
+      from,
+      to,
+    })),
+  ])
   const [failed] = done.failed
   if (failed) tell(`${nameOf(failed.path)}: ${failed.why}`)
   return {
@@ -276,7 +274,7 @@ async function across(
       sources,
       done.done.map((one) => one.from),
     ),
-    stayed: kept.map((one) => one.from),
+    stayed: done.done.filter((one) => one.stayed).map((one) => one.from),
   }
 }
 async function clashFor(names: readonly string[]): Promise<Clash | null> {
@@ -348,16 +346,6 @@ function broughtFile(path: string, under: string): PickedFile {
     },
   }
 }
-async function putBack(staged: readonly { from: string; at: string }[], done: readonly { from: string; to: string }[]) {
-  const left = new Set(staged.map((one) => one.from))
-  for (const [index, { from, to }] of [...done.entries()].reverse()) {
-    const aside = staged[index]?.at ?? from
-    await renameTo(to, nameOf(aside)).catch(() => left.delete(from))
-  }
-  for (const { from, at } of staged) {
-    if (left.has(from) && at !== from) await renameTo(at, nameOf(from)).catch(() => undefined)
-  }
-}
 export async function renameMany(view: ExplorerView, pairs: readonly { from: string; name: string }[]) {
   const moving = pairs.filter(({ from, name }) => nameOf(from) !== name)
   if (!moving.length || !takesChanges(view)) return
@@ -379,19 +367,34 @@ export async function renameMany(view: ExplorerView, pairs: readonly { from: str
     return
   }
   const crosses = crossing(moving)
-  const done: { from: string; to: string }[] = []
+  let done: Outside[] = []
+  const renamed = async (from: string, name: string) => {
+    const to = await renameTo(from, name)
+    done.push({ kind: 'outside', op: 'moved', from, to })
+    return to
+  }
+  const taken = takenNames([
+    ...(view.listing?.entries ?? []).map((one) => one.name),
+    ...moving.flatMap(({ from, name }) => [nameOf(from), name]),
+  ])
+  const aside = (from: string) => {
+    const name = freeName(taken, nameOf(from))
+    taken.add(name.toLowerCase())
+    return renamed(from, name)
+  }
   const staged: { from: string; at: string; name: string }[] = []
+  const went: { from: string; to: string }[] = []
   try {
-    for (const [index, { from, name }] of moving.entries()) {
-      const at = crosses ? await renameTo(from, `.orden-renaming-${index}`) : from
-      staged.push({ from, at, name })
-    }
-    for (const { from, at, name } of staged) done.push({ from, to: await renameTo(at, name) })
+    for (const { from, name } of moving) staged.push({ from, at: crosses ? await aside(from) : from, name })
+    for (const { from, at, name } of staged) went.push({ from, to: await renamed(at, name) })
   } catch (error) {
-    if (crosses) await putBack(staged, done.splice(0))
+    if (crosses) {
+      went.length = 0
+      done = (await undoOutside(done.reverse())).reverse()
+    }
     view.tell(message(error, 'could not rename this'))
   }
-  record(done.length ? [{ op: 'moved', pairs: done }] : [])
-  view.search?.movedAll(done)
+  workspace.undone.record(...done)
+  view.search?.movedAll(went)
   await view.reload()
 }

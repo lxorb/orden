@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter as _, Manager as _};
 
 use super::bin::{self, Ticket};
-use super::changes::gone;
 use super::listing::{asked, listed, touches, Entry};
 use super::reach::{Explored, Use};
 use orden_base::paths::{first_spot, lies, path_key, same_path, taken, Place};
@@ -398,39 +397,37 @@ fn carried(from: &Path, to: &Path, how: How, running: &Job, meter: &mut Meter) -
     }
     if how == How::Move {
         let bytes = weight(from, running);
-        if orden_base::carry::rename_new(from, to).is_ok() {
+        let counted = meter.bytes;
+        orden_base::carry::move_kept_by(from, to, &mut |from, to, meta| {
+            copied(from, to, meta, how, running, meter)
+        })?;
+        if meter.bytes == counted {
             meter.add(bytes, "");
-            return Ok(());
         }
+        return Ok(());
     }
-    orden_base::carry::copy_kept_by(from, to, &mut |from, to, meta, made| {
-        copied(from, to, meta, running, meter, made)
-    })?;
-    if how == How::Move {
-        gone(from)?;
-    }
-    Ok(())
+    orden_base::carry::copy_kept_by(from, to, &mut |from, to, meta| {
+        copied(from, to, meta, how, running, meter)
+    })
 }
 fn copied(
     from: &Path,
     to: &Path,
     meta: &fs::Metadata,
+    how: How,
     running: &Job,
     meter: &mut Meter,
-    made: &mut bool,
 ) -> Result<(), Stop> {
     let fail = |why: std::io::Error| Stop::Failed(format!("{}: {why}", from.display()));
     if running.stopped() {
         return Err(Stop::Cancelled);
     }
     if meta.is_dir() {
-        let _ = fs::set_permissions(to, meta.permissions());
-        return Ok(());
+        return orden_base::carry::finished(to, meta, how == How::Move).map_err(fail);
     }
     let name = from.file_name().map(|one| one.to_string_lossy().into_owned()).unwrap_or_default();
     let mut source = orden_base::paths::opened_file(from).map_err(fail)?;
     let mut target = fs::File::create_new(to).map_err(fail)?;
-    *made = true;
     let mut buffer = vec![0; CHUNK];
     loop {
         if running.stopped() {
@@ -443,11 +440,8 @@ fn copied(
         target.write_all(&buffer[..read]).map_err(fail)?;
         meter.add(read as u64, &name);
     }
-    if let Ok(modified) = meta.modified() {
-        let _ = target.set_modified(modified);
-    }
-    let _ = target.set_permissions(meta.permissions());
-    Ok(())
+    drop(target);
+    orden_base::carry::finished(to, meta, how == How::Move).map_err(fail)
 }
 #[derive(Deserialize, Clone, Debug)]
 pub struct Pair {
@@ -463,12 +457,15 @@ pub async fn explorer_put(
 ) -> Result<Transferred, String> {
     orden_base::lane::off_the_runtime(move || -> Result<Transferred, String> {
         let using = if how == How::Move { Use::Change } else { Use::Look };
-        let judged: Vec<(PathBuf, PathBuf)> = pairs
-            .iter()
-            .map(|one| Ok((asked(&app, &one.from, using)?, asked(&app, &one.to, Use::Change)?)))
-            .collect::<Result<_, String>>()?;
-        let running = Job::begin(&job);
         let mut out = Transferred::default();
+        let mut judged = Vec::new();
+        for one in &pairs {
+            match (asked(&app, &one.from, using), asked(&app, &one.to, Use::Change)) {
+                (Ok(from), Ok(to)) => judged.push((from, to)),
+                (Err(why), _) | (_, Err(why)) => out.failed.push(failed(Path::new(&one.from), why)),
+            }
+        }
+        let running = Job::begin(&job);
         carried_each(&app, &running, judged, &mut out, |from, to, meter| {
             carried(from, to, how, &running, meter).map(|()| false)
         });
@@ -846,23 +843,6 @@ mod tests {
             all += 1;
         });
         assert_eq!(all, 2);
-    }
-    #[test]
-    fn a_copy_that_finds_its_place_taken_says_it_made_nothing() {
-        let dir = tempfile::tempdir().expect("a folder");
-        let running = Job::begin("test-taken");
-        let mut counted = meter();
-        let (file, theirs) = (dir.path().join("a.txt"), dir.path().join("b.txt"));
-        fs::write(&file, "new").expect("a file");
-        fs::write(&theirs, "theirs").expect("their file");
-        let meta = fs::metadata(&file).expect("the file");
-        let mut made = false;
-        assert!(super::copied(&file, &theirs, &meta, &running, &mut counted, &mut made).is_err());
-        assert!(!made, "their file was taken for the copy's own");
-        let fresh = dir.path().join("c.txt");
-        assert!(super::copied(&file, &fresh, &meta, &running, &mut counted, &mut made).is_ok());
-        assert!(made);
-        assert_eq!(fs::read_to_string(&theirs).expect("kept"), "theirs");
     }
     #[test]
     fn two_things_of_one_name_never_land_on_each_other() {

@@ -1,10 +1,9 @@
 import type { Entry } from '@orden/contracts'
 import type { NoteDoc, Tab } from '../../documents/src/api'
-import type { FileAction } from '../../file-undo/src/api'
+import type { FileAction, Outside } from '../../file-undo/src/api'
 import type { workspace } from './workspace.svelte'
 
 type Workspace = typeof workspace
-type Outside = Extract<FileAction, { kind: 'outside' }>
 type Archiving = Extract<FileAction, { kind: 'archive' | 'unarchive' }>
 interface RowsCopied {
   readonly numbersAt: (path: string) => boolean
@@ -63,8 +62,8 @@ export interface WorkspaceServices {
   readonly warmSearch: (root: string) => Promise<void>
   readonly showArchive: (path: string) => void
   readonly archiveAgain: (action: Archiving) => Promise<void>
-  readonly undoOutside: (action: Outside) => Promise<void>
-  readonly redoOutside: (action: Outside) => Promise<void>
+  readonly undoOutside: (steps: readonly Outside[]) => Promise<Outside[]>
+  readonly redoOutside: (steps: readonly Outside[]) => Promise<Outside[]>
   readonly explorerStep: (tab: Tab, by: -1 | 1) => Promise<void>
   readonly mayEnd: (closing: readonly Tab[], every?: readonly Tab[]) => Promise<boolean>
   readonly terminalClosed: (tab: Tab) => Promise<void>
@@ -94,8 +93,8 @@ let served: WorkspaceServices = {
   warmSearch: none,
   showArchive: () => undefined,
   archiveAgain: none,
-  undoOutside: none,
-  redoOutside: none,
+  undoOutside: () => Promise.resolve([]),
+  redoOutside: () => Promise.resolve([]),
   explorerStep: none,
   mayEnd: () => Promise.resolve(true),
   terminalClosed: none,

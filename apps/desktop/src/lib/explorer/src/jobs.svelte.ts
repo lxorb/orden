@@ -11,6 +11,8 @@ interface Running {
   count: number
   shown: boolean
 }
+export const labelled = (how: 'copy' | 'move', count: number): string =>
+  `${how === 'move' ? 'Moving' : 'Copying'} ${count} ${count === 1 ? 'item' : 'items'}`
 const SHOWN_AFTER = 400
 class Jobs {
   list = $state.raw<Running[]>([])

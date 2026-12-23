@@ -60,10 +60,8 @@ export function rewritten(action: FileAction, from: string, to: string) {
       action.wrote = Object.fromEntries(Object.entries(action.wrote).map(([path, hash]) => [at(path), hash]))
       break
     case 'copy':
-      for (const one of action.made) {
-        one.path = at(one.path)
-        if (one.from !== undefined) one.from = at(one.from)
-      }
+      action.path = at(action.path)
+      if (action.from !== undefined) action.from = at(action.from)
       break
     case 'archive':
     case 'unarchive':

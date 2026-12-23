@@ -199,7 +199,7 @@ describe("an agent's file explorer", () => {
   })
   test('makes a folder that one undo takes away again', async () => {
     await call({ op: 'mkdir', tab: 'e1', name: 'Scans' }, 'unsupervised')
-    expect(recorded).toEqual([{ kind: 'outside', steps: [{ op: 'made', path: '/home/me/Downloads/Scans' }] }])
+    expect(recorded).toEqual([{ kind: 'outside', op: 'made', path: '/home/me/Downloads/Scans' }])
   })
 })
 test('a path that steps aside with .. is never carried, so nothing leaves the spaces by way of a folder outside them', async () => {

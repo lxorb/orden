@@ -1,91 +1,104 @@
-import { folderOf, nameOf, pathKey, joinPath } from '../../platform/src/api'
+import { log, nameOf, pathKey, samePath } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
-import type { FileAction, OutsideStep } from '../../file-undo/src/api'
-import { type Pair, put, trashPaths, type Transferred, untrash } from './commands'
-import { jobs } from './jobs.svelte'
-import { swapping } from './renaming'
+import { type Outside, type OutsideTicket, runsBy } from '../../file-undo/src/api'
+import { type Pair, put, renameTo, type Trashing, trashPaths, untrash } from './commands'
+import { jobs, labelled } from './jobs.svelte'
 import { relistAll } from './view.svelte'
 
-type Outside = Extract<FileAction, { kind: 'outside' }>
-export async function undoOutside(action: Outside): Promise<void> {
-  try {
-    for (const step of [...action.steps].reverse()) await undoStep(step)
-  } finally {
-    relistAll()
-  }
+interface Way {
+  carried: (step: Outside) => (Pair & { how: 'copy' | 'move' }) | null
+  alone: (step: Outside) => Promise<void>
+  landed: (steps: readonly Outside[]) => void
 }
-export async function redoOutside(action: Outside): Promise<void> {
-  const steps: OutsideStep[] = []
-  try {
-    for (const step of action.steps) {
-      steps.push(await redoStep(step))
-      action.steps = action.steps.slice(1)
-    }
-  } finally {
-    if (steps.length) workspace.undone.record({ kind: 'outside', steps })
-    relistAll()
-  }
-}
-async function undoStep(step: OutsideStep): Promise<void> {
+export const undoOutside = (steps: readonly Outside[]): Promise<Outside[]> =>
+  through(steps, {
+    carried: (step) => (step.op === 'moved' ? { from: step.to, to: step.from, how: 'move' } : null),
+    alone: async (step) => {
+      switch (step.op) {
+        case 'moved':
+          await renameTo(step.to, nameOf(step.from))
+          break
+        case 'copied':
+          await trashed(step.to)
+          break
+        case 'made':
+          step.ticket = await trashed(step.path)
+          break
+        case 'trashed':
+        case 'replaced':
+          await back(step.ticket)
+      }
+    },
+    landed: () => undefined,
+  })
+export const redoOutside = (steps: readonly Outside[]): Promise<Outside[]> =>
+  through(steps, {
+    carried: (step) =>
+      'from' in step ? { from: step.from, to: step.to, how: step.op === 'moved' ? 'move' : 'copy' } : null,
+    alone: async (step) => workspace.undone.record(await again(step)),
+    landed: (went) => workspace.undone.record(...went),
+  })
+async function again(step: Outside): Promise<Outside> {
   switch (step.op) {
     case 'moved':
-      await movedBack(step.pairs.map(({ from, to }) => ({ from: to, to: from })))
-      return
     case 'copied':
-      await trashPaths(step.pairs.map((one) => one.to))
-      return
-    case 'made': {
-      const [ticket] = await trashPaths([step.path])
-      if (ticket) step.ticket = ticket
-      return
-    }
-    case 'trashed':
-    case 'replaced': {
-      const back = await untrash(step.tickets)
-      if (back.length < step.tickets.length) throw new Error('not all of it came back')
-      return
-    }
-  }
-}
-async function redoStep(step: OutsideStep): Promise<OutsideStep> {
-  switch (step.op) {
-    case 'moved':
-    case 'copied': {
-      const done = whole(await carried(step.pairs, step.op === 'moved' ? 'move' : 'copy'))
-      return { op: step.op, pairs: done.done }
-    }
-    case 'made': {
-      if (!step.ticket) throw new Error('nothing to bring back')
-      await untrash([step.ticket])
-      return { op: 'made', path: step.path }
-    }
+      await renameTo(step.from, nameOf(step.to))
+      return step
+    case 'made':
+      await back(step.ticket)
+      return { kind: 'outside', op: 'made', path: step.path }
     case 'trashed':
     case 'replaced':
-      return { op: step.op, tickets: await trashPaths(step.tickets.map((one) => one.path)) }
+      return { ...step, ticket: await trashed(step.ticket.path) }
   }
 }
-async function movedBack(pairs: Pair[]) {
-  if (!swapping(pairs, (path) => pathKey(path))) {
-    whole(await carried(pairs, 'move'))
-    return
+async function through(steps: readonly Outside[], { carried, alone, landed }: Way): Promise<Outside[]> {
+  const left: Outside[] = []
+  const pairOf = (step: Outside) => {
+    const pair = carried(step)
+    return pair && !samePath(pair.from, pair.to) ? pair : null
   }
-  const staged = pairs.map((one, at) => ({
-    from: one.from,
-    to: joinPath(folderOf(one.to), `.orden-renaming-${at}-${nameOf(one.to)}`),
-  }))
-  whole(await carried(staged, 'move'))
-  whole(
-    await carried(
-      staged.map((one, at) => ({ from: one.to, to: pairs[at]?.to ?? one.from })),
-      'move',
-    ),
-  )
+  const runs = runsBy(steps, (step) => pairOf(step)?.how)
+  for (const [at, some] of runs.entries()) {
+    const pairs = some.flatMap((step) => pairOf(step) ?? [])
+    const how = pairs[0]?.how
+    if (how) {
+      const { there, cancelled } = await putThere(pairs, how)
+      const went = (_: Outside, one: number) => there.has(pathKey(pairs[one]?.to ?? ''))
+      landed(some.filter(went))
+      left.push(...some.filter((step, one) => !went(step, one)))
+      if (cancelled) {
+        left.push(...runs.slice(at + 1).flat())
+        break
+      }
+    } else for (const step of some) await alone(step).catch((error: unknown) => left.push(stayed(step, error)))
+  }
+  relistAll()
+  return left
 }
-function carried(pairs: Pair[], how: 'copy' | 'move'): Promise<Transferred> {
-  const label = pairs.length === 1 ? 'Moving 1 item' : `Moving ${pairs.length} items`
-  return jobs.run(label, (id) => put(id, pairs, how))
+function stayed(step: Outside, why: unknown): Outside {
+  log('warn', `undo or redo outside the spaces: ${step.op} not done - ${String(why)}`)
+  return step
 }
-function whole(done: Transferred): Transferred {
-  if (done.cancelled || done.failed.length) throw new Error(done.failed[0]?.why ?? 'cancelled')
-  return done
+async function putThere(pairs: readonly Pair[], how: 'copy' | 'move') {
+  const plain = pairs.map(({ from, to }) => ({ from, to }))
+  try {
+    const { done, failed, cancelled } = await jobs.run(labelled(how, pairs.length), (id) => put(id, plain, how))
+    for (const { path, why } of failed) log('warn', `undo or redo outside the spaces: ${path} stays - ${why}`)
+    return { there: new Set(done.map((one) => pathKey(one.to))), cancelled }
+  } catch (error) {
+    log('warn', `undo or redo outside the spaces: nothing carried - ${String(error)}`)
+    return { there: new Set<string>(), cancelled: false }
+  }
+}
+async function trashed(path: string): Promise<OutsideTicket> {
+  const [ticket] = await trashPaths([path]).catch((error: unknown) => {
+    const why = (error as Partial<Trashing>).failed?.[0]?.why
+    throw why === undefined ? error : new Error(why)
+  })
+  if (!ticket) throw new Error(`${path} did not go to the trash`)
+  return ticket
+}
+async function back(ticket: OutsideTicket | undefined): Promise<void> {
+  if (!ticket || !(await untrash([ticket])).length) throw new Error('it did not come back from the trash')
 }

@@ -67,7 +67,6 @@ import {
   log,
   invoke,
   asked,
-  quietly,
   SHARED_TO_READ,
   isDesktop,
   isNative,
@@ -2380,9 +2379,13 @@ class Workspace {
     const back = entry && unnesting(entry)
     if (!back) return
     if (this.entryAt(joinPath(back.into, nameOf(back.note)))) return
-    await this.undone.within(() => this.move(back.note, back.into, 'follows'))
-    this.hideEntry(back.folder)
-    await invoke('remove_empty_folder', { path: back.folder }).catch(quietly)
+    try {
+      await this.undone.within(() => this.move(back.note, back.into, 'follows'))
+      this.hideEntry(back.folder)
+      await invoke('remove_empty_folder', { path: back.folder })
+    } catch (error) {
+      log('warn', `${back.note} stays in the folder of its name - ${String(error)}`)
+    }
     await this.loadTree()
   }
   showNote() {

@@ -66,7 +66,7 @@ type PutsBack = import('./undoing').PutsBack
 type FileAction = import('../../file-undo/src/api').FileAction
 function store(action: FileAction): PutsBack & { loaded: number; wrote: number } {
   const undone = new FileActions()
-  undone.record(action)
+  undone.stack = [action]
   const kept = {
     undone,
     documentAt: () => null,
@@ -236,41 +236,39 @@ describe('an import taken back', () => {
 describe('a copy taken back', () => {
   test('sends what it made to the trash, a folder as a folder, and tells the index', async () => {
     const ws = store({
-      kind: 'copy',
-      made: [
-        { path: '/s/a copy.md', folder: false, from: '/s/a.md' },
-        { path: '/s/Trip copy', folder: true, from: '/s/Trip' },
+      kind: 'many',
+      steps: [
+        { kind: 'copy', path: '/s/a copy.md', folder: false, from: '/s/a.md' },
+        { kind: 'copy', path: '/s/Trip copy', folder: true, from: '/s/Trip' },
       ],
     })
     await undoLastFileAction(ws)
     expect(sent.filter((one) => one.command.startsWith('delete'))).toEqual([])
     expect(told).toEqual([
-      'binned /s/a copy.md',
-      'gone /s/a copy.md',
       'binned folder /s/Trip copy',
       'gone /s/Trip copy',
+      'binned /s/a copy.md',
+      'gone /s/a copy.md',
     ])
-    expect(backs).toEqual(['t-/s/a copy.md', 't-/s/Trip copy'])
-    expect(ws.undone.next?.kind).toBe('copy')
+    expect(backs).toEqual(['t-/s/Trip copy', 't-/s/a copy.md'])
+    expect(ws.undone.next?.kind).toBe('many')
   })
   test('in two tries, the second leaves alone a note made where a copy went in the first', async () => {
     refused.add('bin /s/b copy.md')
     disk.set('/s/a copy.md', '# a')
     disk.set('/s/b copy.md', '# b')
-    const [a, b] = [
-      { path: '/s/a copy.md', folder: false, from: '/s/a.md' },
-      { path: '/s/b copy.md', folder: false, from: '/s/b.md' },
-    ]
-    const ws = store({ kind: 'copy', made: [a, b] })
+    const a = { kind: 'copy' as const, path: '/s/a copy.md', folder: false, from: '/s/a.md' }
+    const b = { kind: 'copy' as const, path: '/s/b copy.md', folder: false, from: '/s/b.md' }
+    const ws = store({ kind: 'many', steps: [a, b] })
     await undoLastFileAction(ws)
-    expect([ws.undone.stack, ws.undone.ahead]).toEqual([[{ kind: 'copy', made: [b] }], [{ kind: 'copy', made: [a] }]])
+    expect([ws.undone.stack, ws.undone.ahead]).toMatchObject([[{ steps: [b] }], [{ steps: [a] }]])
     refused.clear()
     disk.set('/s/a copy.md', 'made since')
     await undoLastFileAction(ws)
     expect(told.slice(2)).toEqual(['binned /s/b copy.md', 'gone /s/b copy.md'])
   })
   test('and one dropped from outside cannot be made again', async () => {
-    const ws = store({ kind: 'copy', made: [{ path: '/s/map.png', folder: false }] })
+    const ws = store({ kind: 'copy', path: '/s/map.png', folder: false })
     await undoLastFileAction(ws)
     expect(ws.undone.ahead).toEqual([])
   })
@@ -305,7 +303,7 @@ describe('an undo or a redo where the gate refuses to write', () => {
     ],
     ['a replacement', { kind: 'replace', notes: [{ path: '/ro/a.md', content: 'a', after: 'b', edits: [] }] }],
     ['an import', { kind: 'import', paths: ['/ro/a.md'], wrote: {} }],
-    ['a copy', { kind: 'copy', made: [{ path: '/ro/a.md', folder: false, from: '/s/a.md' }] }],
+    ['a copy', { kind: 'copy', path: '/ro/a.md', folder: false, from: '/s/a.md' }],
     ['an archiving', { kind: 'archive', root: '/ro', archived: ['/ro/a.md'], restored: [], closed: [] }],
     ['a bookmark move', { kind: 'keep', root: '/ro', before: [], after: [] }],
     [
@@ -804,7 +802,7 @@ describe('a gesture of several', () => {
   })
   test('of a move that will not go back stops there, keeping the steps before it', async () => {
     refused.add('rename_note ')
-    const steps: FileAction[] = [
+    const steps: import('../../file-undo/src/api').FileStep[] = [
       { kind: 'delete', path: '/s/a.md', content: '# a' },
       { kind: 'move', from: '/s/c.md', to: '/s/W/c.md' },
       { kind: 'delete', path: '/s/d.md', content: '# d' },

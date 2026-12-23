@@ -1,6 +1,6 @@
 import { links } from '../../link-index/src/api'
-import { entryOnDisk, isMarkdownPath } from '../../platform/src/api'
-import { changeText, copyPath, type HoldsOpen, turned } from '../../file-writes/src/api'
+import { entryOnDisk, isMarkdownPath, log } from '../../platform/src/api'
+import { changeText, copyPath, type HoldsOpen, turned, unwritten } from '../../file-writes/src/api'
 import { services } from './services'
 import { filesOf } from './space-files.svelte'
 
@@ -34,7 +34,9 @@ export async function leavingSpace(ws: Leaves, from: string, folder: string, to:
     const wrote: Wrote[] = []
     for (const one of plans.filter((plan) => plan.after !== plan.before)) {
       const done = await changeText(ws, one.path, turned(one.before, one.after), { at: one.note })
-      if (done.kind !== 'left') wrote.push({ path: one.path, before: done.before, after: done.after })
+        .catch(unwritten)
+        .catch((error: unknown) => log('error', `links in ${one.path} not rewritten after its move - ${String(error)}`))
+      if (done && done.kind !== 'left') wrote.push({ path: one.path, before: done.before, after: done.after })
     }
     return wrote.length ? { wrote } : {}
   }

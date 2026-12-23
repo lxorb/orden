@@ -55,7 +55,7 @@ function diskPut(path: string, bytes: Uint8Array | null) {
   crate.disk.set(path, bytes)
 }
 function diskAnswer(command: string, args: Record<string, unknown> | undefined): Promise<unknown> | null {
-  const asked = args?.path ?? args?.root
+  const asked = args?.path ?? args?.root ?? args?.from
   const path = typeof asked === 'string' ? asked : ''
   if (!under(path, DISK)) return null
   const held = crate.disk.get(path)
@@ -90,6 +90,13 @@ function diskAnswer(command: string, args: Record<string, unknown> | undefined):
     case 'remove_empty_folder':
       if (childrenOf(path).length) return Promise.reject(new Error('not empty'))
       crate.disk.delete(path)
+      return Promise.resolve(undefined)
+    case 'rename_note':
+      for (const [one, bytes] of [...crate.disk]) {
+        if (!under(one, path)) continue
+        crate.disk.delete(one)
+        diskPut(`${String(args?.to)}${one.slice(path.length)}`, bytes)
+      }
       return Promise.resolve(undefined)
     case 'delete_folder':
       for (const one of [...crate.disk.keys()]) if (under(one, path)) crate.disk.delete(one)
@@ -408,6 +415,34 @@ describe.each([
     expect(await held(from, 'Med')).toEqual([])
     expect(await held(to, 'Moved 2')).toEqual(renamed('Moved 2'))
   })
+})
+test('a folder whose way between a kept space and the disk is cut short is not there at all, and goes the next time', async () => {
+  mountWebs.set('/k/Plans', WEB)
+  const { bytes, folder } = await mounted('/k/Plans', WEB)
+  const { internalInvoke } = await routed()
+  const [space, disk] = [
+    { root: '/k/Plans', folder },
+    { root: DISK, folder: null },
+  ]
+  await seeded(disk, 'Med')
+  const write = bytes.write.bind(bytes)
+  let writes = 0
+  bytes.write = (key, what) => {
+    writes += 1
+    return writes === 3 ? Promise.reject(new Error('the disk is full')) : write(key, what)
+  }
+  const into = () => internalInvoke('rename_note', { from: `${DISK}/Med`, to: '/k/Plans/Moved' })
+  await expect(into()).rejects.toThrow('the disk is full')
+  expect([await folder.list(), bytes.blobs.size]).toEqual([[], 0])
+  await into()
+  expect(await held(space, 'Moved')).toEqual(renamed('Moved'))
+  crate.lands = () => Promise.reject(new Error('the disk is full'))
+  const out = () => internalInvoke('rename_note', { from: '/k/Plans/Moved', to: `${DISK}/Back` })
+  await expect(out()).rejects.toThrow('the disk is full')
+  expect([...crate.disk.keys()]).toEqual([DISK])
+  vi.spyOn(folder, 'remove').mockRejectedValue(new Error('in use'))
+  await out()
+  expect(await held(disk, 'Back')).toEqual(renamed('Back'))
 })
 test('a note moved onto the disk never writes over a file that lands at its name, and stays where it was', async () => {
   const { folder } = await mounted('/k/Plans', WEB)
