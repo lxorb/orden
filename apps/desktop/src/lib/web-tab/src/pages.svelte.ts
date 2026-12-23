@@ -192,7 +192,7 @@ export class Page {
   resting: ReturnType<typeof setTimeout> | undefined
   frozen = false
   lulling = Promise.resolve()
-  edited = false
+  edited: boolean | null = null
   heard = 0
   inPrivate = false
   store: string | null | undefined
@@ -247,7 +247,7 @@ class Pages {
     const page = this.held.get(tabId)
     if (!page?.live) return false
     await this.look(tabId)
-    return page.edited || page.loading
+    return page.edited !== false || page.loading
   }
   addressOf(tabId: string): string | null {
     return this.held.get(tabId)?.url ?? null
@@ -448,14 +448,15 @@ class Pages {
     page.looked = Date.now()
     if (!isDesktop) return
     void this.leave(tabId, page)
-    void this.look(tabId).then(() => this.rest(tabId))
+    unawaited(this.rest(tabId))
   }
   private async leave(tabId: string, page: Page): Promise<void> {
     await Promise.resolve()
     if (this.arriving.size && page.room) await (await still()).arrived(this, page.room.pane)
     await this.settle(tabId, page)
   }
-  private async rest(tabId: string): Promise<void> {
+  async rest(tabId: string): Promise<void> {
+    await this.look(tabId)
     ;(await sleeping()).rest(this, tabId)
   }
   freeze(tabId: string) {
@@ -477,11 +478,11 @@ class Pages {
     for (const [id, page] of this.held) if (!page.onScreen) void this.rest(id)
     void this.bound()
   }
-  async park(tabId: string, hidden = false): Promise<void> {
+  async park(tabId: string, may: (page: Page) => boolean = () => true): Promise<void> {
     const page = this.held.get(tabId)
     if (!page?.live) return
     await this.look(tabId)
-    if (this.held.get(tabId)?.live !== true || (hidden && page.onScreen)) return
+    if (this.held.get(tabId)?.live !== true || !may(page)) return
     await this.closed(tabId, page)
   }
   private closed(tabId: string, page: Page): Promise<unknown> {
@@ -512,10 +513,10 @@ class Pages {
   }
   private async look(tabId: string): Promise<void> {
     const page = this.held.get(tabId)
+    if (!page?.live || page.frozen) return
     const said = await this.whereIs(tabId)
-    if (!page || !said) return
-    page.edited = said.edited === true
-    if (!page.path || page.inPrivate) return
+    page.edited = said ? said.edited === true : null
+    if (!said || !page.path || page.inPrivate) return
     placeKept(page.path, {
       url: said.url,
       x: said.x,
@@ -838,7 +839,7 @@ providePort('web.pages', {
   lentOf: (tab) => pages.lentOf(tab),
   losing: (tab) => pages.losing(tab),
   reload: (tab) => pages.step(tab, 'reload'),
-  park: (tab, hidden) => pages.park(tab, hidden),
+  park: (tab, hidden) => pages.park(tab, (page) => !hidden || !page.onScreen),
   copyPage: (from, to, url, inPrivate) => {
     const page = pages.of(to)
     page.url = url

@@ -34,6 +34,7 @@ function held(count: number): Held {
     each: () => [...pages.entries()],
     peek: (tabId) => pages.get(tabId),
     park: () => Promise.resolve(),
+    rest: () => Promise.resolve(),
   }
 }
 beforeEach(() => vi.useFakeTimers())
