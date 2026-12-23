@@ -186,7 +186,7 @@ export class Machine implements DurableObject {
   private readonly inTurn = turns()
   private changing = false
   private heard = 0
-  private recovering: Promise<void> | null = null
+  private recovering: { lost: WebSocket | null; done: Promise<void> } | null = null
   private restoring: Promise<void> | null = null
   private disk: Disk | null = null
   private diskSaid = false
@@ -752,10 +752,12 @@ export class Machine implements DurableObject {
   }
   private recover(silent = false): Promise<void> {
     const lost = this.link
-    this.recovering ??= this.change(() => this.recoverNow(lost, silent)).finally(() => {
-      this.recovering = null
+    if (this.recovering?.lost === lost) return this.recovering.done
+    const done = this.change(() => this.recoverNow(lost, silent)).finally(() => {
+      if (this.recovering?.done === done) this.recovering = null
     })
-    return this.recovering
+    this.recovering = { lost, done }
+    return done
   }
   private async recoverNow(lost: WebSocket | null, silent: boolean): Promise<void> {
     if (this.link !== lost) return

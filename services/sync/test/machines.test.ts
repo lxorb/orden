@@ -1163,6 +1163,18 @@ describe('a machine', () => {
     )
     expect(events().map((one) => one.kind)).toContain('relink')
   })
+  test('a link lost while the one before is still being made again is made again at once too', async () => {
+    const running = await machine(env, ID, user)
+    await ownerIn(running)
+    const links = () => running.host.calls.filter((one) => one === 'link').length
+    env.justBefore(/insert into machine_events/, () => running.host.link_?.close())
+    running.host.link_?.close()
+    await vi.waitFor(() => {
+      expect(links()).toBe(3)
+    })
+    expect(await running.machine.state()).toBe('awake')
+    expect(running.host.link_?.closed).toBe(false)
+  })
   test('a link that cannot be made again restarts the machine from a snapshot taken first', async () => {
     const running = await machine(env, ID, user)
     const owner = await ownerIn(running)
