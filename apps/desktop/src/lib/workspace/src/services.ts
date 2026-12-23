@@ -66,7 +66,6 @@ export interface WorkspaceServices {
   readonly redoOutside: (steps: readonly Outside[]) => Promise<Outside[]>
   readonly explorerStep: (tab: Tab, by: -1 | 1) => Promise<void>
   readonly mayEnd: (closing: readonly Tab[], every?: readonly Tab[]) => Promise<boolean>
-  readonly terminalClosed: (tab: Tab) => Promise<void>
   readonly terminalMoved: (doc: string, from: string | null, to: string) => Promise<void>
   readonly rowsCopied: () => Promise<RowsCopied>
   readonly chatsCarried: (path: string, folder: string) => Promise<() => Promise<void>>
@@ -97,7 +96,6 @@ let served: WorkspaceServices = {
   redoOutside: () => Promise.resolve([]),
   explorerStep: none,
   mayEnd: () => Promise.resolve(true),
-  terminalClosed: none,
   terminalMoved: none,
   rowsCopied: () => Promise.resolve({ numbersAt: () => false, withoutIds: () => null }),
   chatsCarried: () => Promise.resolve(none),

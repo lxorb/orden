@@ -33,11 +33,10 @@ import { identifier, invoke, localDate, platform, samePath, waited, whenQuiet } 
 import { notify } from '../../notify/src/api'
 import { eachAlone, owes } from '../../parting/src/api'
 import { BY_ID, shortcuts } from '../../shortcuts/src/api'
-import { shown } from './closing'
 import { hostReached } from './remote/hosts'
 import { remote } from './remote/hosts.svelte'
 import { madeNow, markMade } from './remote/open'
-import { isPlain, markPlain } from './remote/plain'
+import { markPlain } from './remote/plain'
 import { isMadeName, isOnlineTab, termName } from '../../online-terms/src/api'
 import { Arrival, type Status } from './online/arrival.svelte'
 import { LocalEcho } from './online/echo-view'
@@ -45,19 +44,20 @@ import { marks } from './online/marks.svelte'
 import { resumeCommand } from './online/resume'
 import type { Tab } from '../../documents/src/api'
 import { workspace, tabAsk } from '../../workspace/src/api'
+import { endLeft, held, holds } from './ending'
 import {
   dropHistory,
   fitted,
   type History,
   historyOf,
   keepHistory,
-  keepReopened,
   moveLegacy,
   type Place,
   restoredAbove,
   restoredLine,
   shelveHistory,
 } from './history'
+import { named, placeOf, shellTabs } from './leaving.svelte'
 import type { Picture } from './images'
 import { actingOf, appRoute, imageKey, imageKeyTyped, type Route, routeKey, shellRoute, typedBy } from './keys'
 import { type Both, bothOf, keysOf } from './both'
@@ -70,7 +70,7 @@ import { asksFirst, cdLine, imageIn, imageKindAt, imageKindOf, linesIn, pasted, 
 import { type Run, sessions, type Shell } from './running'
 import { clipboardWrite, type Notice, osc777Notice, osc9Notice } from './signals'
 import { shellName, shells, SIZES, type Way } from './shells.svelte'
-import { endKept, type Machine, PtySource, remoteShell, type Said, type Source } from './source'
+import { type Machine, PtySource, remoteShell, type Said, type Source } from './source'
 import { folderAsked, hostIdOf, hostShell, readSpec, reportedFolder, type Spec, writeSpec } from './spec'
 
 const SCROLLBACK = 5000
@@ -89,16 +89,6 @@ const FIRST_RETRY = 1000
 const LONGEST_RETRY = 15_000
 const MOST_RETRIES = 40
 const STILL_TYPING = 1000
-function held(key: string): Promise<boolean> {
-  if (!key) return Promise.resolve(false)
-  return invoke<unknown>('pty_held', { key }).then(
-    (found) => found === true,
-    () => false,
-  )
-}
-function holds(host: string): boolean {
-  return !isPlain(host) && !remote.byId(host)?.command
-}
 function windowsPty(): { backend: 'conpty'; buildNumber: number } | undefined {
   if (platform() !== 'windows') return undefined
   const os = (window as { __TAURI_OS_PLUGIN_INTERNALS__?: { version?: string } }).__TAURI_OS_PLUGIN_INTERNALS__
@@ -732,7 +722,8 @@ class Session {
       shelveHistory(place)
     }
     if (this.source) this.source.end()
-    else if (!this.online && !this.closed && !this.ended) this.endUnseen()
+    else if (!this.online && !this.closed && !this.ended && !named(place.key))
+      void endLeft(this.spec(), this.started > 0)
     this.shell = { is: 'closed', run: null }
     this.arrival.stop()
     marks.delete(this.tab.id)
@@ -740,14 +731,6 @@ class Session {
     this.echo?.dispose()
     this.term.dispose()
     this.host.remove()
-  }
-  private endUnseen() {
-    const { shell, key, via } = this.spec()
-    const host = hostIdOf(shell)
-    if (!key || this.twin(key)) return
-    if (host === null || via || this.stillHeld) endKept(key)
-    else if (holds(host) && (this.started > 0 || !madeNow(key)))
-      void invoke('remote_end', { host, key }).catch(() => undefined)
   }
   remember() {
     this.resting.cancel()
@@ -1443,11 +1426,6 @@ function searchOptions(incremental: boolean): ISearchOptions {
     },
   }
 }
-function placeOf(tab: Tab): Place {
-  const home = (tab.note as { home?: string | null }).home ?? null
-  return { space: home, key: readSpec(tab.doc)?.key ?? '' }
-}
-const keepsHistory = (tab: Tab) => tab.kind === 'terminal' && !isOnlineTab(tab)
 const REPORTS = /^(?:[IO]|<[\d;]*[Mm]|\d+;\d+R|[?>][\d;]*c)$/
 const notTyped = (data: string) => data.startsWith('\x1b[') && REPORTS.test(data.slice(2))
 export async function usageOfTab(tab: Tab): Promise<Usage | null> {
@@ -1464,7 +1442,6 @@ export function sessionOf(tab: Tab): Session {
   let one = sessions.get(tab.id)
   if (!one) {
     sessions.set(tab.id, (one = new Session(tab)))
-    shown.add(tab.id)
     const owed = unpainted
     unpainted = null
     owed?.()
@@ -1510,17 +1487,6 @@ export type { Session }
 function watch() {
   $effect.root(() => {
     $effect(() => {
-      const open = new Set([...workspace.tabs, ...workspace.tucked].map((tab) => tab.id))
-      untrack(() => {
-        for (const [id, one] of sessions) {
-          if (open.has(id)) continue
-          sessions.delete(id)
-          one.end()
-        }
-        keepReopened(() => [...workspace.tabs, ...workspace.tucked].filter(keepsHistory).map(placeOf))
-      })
-    })
-    $effect(() => {
       const pixels = shells.size
       untrack(() => {
         for (const one of sessions.values()) one.size(pixels)
@@ -1564,7 +1530,7 @@ function watch() {
   })
   page.observe(document.head, { childList: true, subtree: true, characterData: true, characterDataOldValue: true })
   owes('work', () => eachAlone(sessions.values(), (one) => one.remember()))
-  moveLegacy(workspace.tabs.filter(keepsHistory).map(placeOf))
+  moveLegacy(shellTabs().map(placeOf))
 }
 watch()
 function laid(theme: ITheme): ITheme {

@@ -471,8 +471,6 @@ class Workspace {
   private gone(tab: Tab) {
     webPages().forget(tab.id)
     this.saving.closed(tab.note)
-    const left = [...this.tabs, ...this.tucked].some((one) => one.note === tab.note)
-    if (tab.kind === 'terminal' && !left) unawaited(services().terminalClosed(tab))
   }
   private withTwins(tabs: readonly Tab[]): Tab[] {
     return [...tabs, ...tabs.flatMap((one) => this.tuckedBy[one.id] ?? [])]
