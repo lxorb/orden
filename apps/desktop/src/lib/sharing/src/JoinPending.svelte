@@ -1,12 +1,9 @@
 <script lang="ts">
   import { Cross } from '../../ui-kit/src/api'
-  import { joining } from './joining.svelte'
+  import { joining, whatIsShared, whoShares } from './joining.svelte'
 
-  const who = $derived(joining.invitation?.from ?? 'Somebody')
   const said = $derived(
-    joining.step === 'waiting'
-      ? `Waiting for ${who}`
-      : `${who} shared ${joining.invitation?.note ?? joining.invitation?.space ?? ''} with you`,
+    joining.step === 'waiting' ? `Waiting for ${whoShares(joining.invitation)}` : whatIsShared(joining.invitation),
   )
 </script>
 
