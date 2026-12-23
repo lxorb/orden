@@ -78,7 +78,7 @@
   const GAP = 5
   const FRAME_ROUND = 12
   const colour = $derived(shownColour(node.color))
-  let source = $state<EmbeddedNote | null>(null)
+  let source = $state.raw<EmbeddedNote | null>(null)
   $effect(() => {
     if (node.type !== 'file' || fileShown(node.file) !== 'words') return
     const wanted = node.file

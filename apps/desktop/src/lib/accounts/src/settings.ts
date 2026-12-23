@@ -1,5 +1,5 @@
-import { account, SETTINGS_HEARD } from './account.svelte'
-import { heardSettings } from './account-owed'
+import { account } from './account.svelte'
+import { heardSettings, SETTINGS_HEARD } from './account-owed'
 import { type By, request } from './client'
 import type { AccountSettings, KeyState } from './routes'
 import { isRecord, amend } from '../../platform/src/api'
