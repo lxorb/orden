@@ -64,7 +64,7 @@ describe('handing out a token', () => {
     await call(env, '/v1/mcp/token', { token, method: 'DELETE' })
     expect((await rpc(second, 'tools/list')).status).toBe(401)
   })
-  test('dies with the session it was handed out through, one from before it named a session does not', async () => {
+  test('dies with the session it was handed out through, and one that names no session with every other session', async () => {
     const works = async (key: string) => (await call(env, '/v1/spaces', { token: key })).status
     const key = await connector(false, await signIn(env, 'a@b.dev'))
     expect(await works(key)).toBe(200)
@@ -73,8 +73,9 @@ describe('handing out a token', () => {
     expect((await call(env, '/v1/mcp/token', { token })).json.exists).toBe(false)
     const old = await connector(false, await signIn(env, 'a@b.dev'))
     env.db.exec('update mcp_tokens set session_hash = null')
-    await call(env, '/v1/sessions', { method: 'DELETE', token })
     expect(await works(old)).toBe(200)
+    await call(env, '/v1/sessions', { method: 'DELETE', token })
+    expect(await works(old)).toBe(401)
   })
 })
 describe('the connector', () => {

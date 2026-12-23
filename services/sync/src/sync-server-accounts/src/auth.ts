@@ -303,6 +303,7 @@ export async function endEverySession(
     ),
     env.DB.prepare('delete from oauth_grants where user_id = ?').bind(userId),
     env.DB.prepare('delete from oauth_codes where user_id = ?').bind(userId),
+    env.DB.prepare('delete from mcp_tokens where user_id = ? and session_hash is not ?').bind(userId, except),
     ...along,
   ])
   const ending = sessions?.results ?? []

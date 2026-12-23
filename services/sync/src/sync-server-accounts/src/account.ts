@@ -118,7 +118,6 @@ account.delete('/', async (context) => {
     ),
     cacheRow(context.env, LEFT, key, String(deleteAfter), A_DAY),
     context.env.DB.prepare('delete from cached where scope = ? and value = ?').bind(TICKETS, user.id),
-    context.env.DB.prepare('delete from mcp_tokens where user_id = ?').bind(user.id),
   ]
   await endEverySession(context.env, user.id, { along })
   try {
