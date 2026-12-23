@@ -17,6 +17,7 @@ import android.os.CancellationSignal
 import android.util.Base64
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.SystemBarStyle
@@ -179,6 +180,11 @@ class MainActivity : TauriActivity() {
   override fun onDestroy() {
     if (live?.get() === this) live = null
     super.onDestroy()
+    page?.let {
+      (it.parent as? ViewGroup)?.removeView(it)
+      it.destroy()
+    }
+    page = null
   }
 
   private fun read(intent: Intent?): Boolean {
