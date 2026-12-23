@@ -468,8 +468,8 @@ class Review {
       if (short) saidShort()
       if (!cutForEdit(thread, turn)) return
       forgetCutCompaction(thread)
-      await rewound(thread)
       panel.touched(thread)
+      await rewound(thread)
     }).catch((error: unknown) => {
       panel.fill(thread, text)
       throw error

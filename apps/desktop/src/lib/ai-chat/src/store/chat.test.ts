@@ -2545,6 +2545,17 @@ describe('a chat not written yet', () => {
     await chat.openThread(thread.id)
     expect(says(chat.thread)).toContain('Herons fish.')
   })
+  test('gone along with a message, it keeps what was changed in it and not kept yet', async () => {
+    const { id, turns } = (await asked()).thread!
+    await settled()
+    const { draftOf } = await import('./gather')
+    const { oneHere } = await import('../chat/threads')
+    turns.length = 0
+    const chip = { kind: 'thread', id, label: 'Plan', space: 'work' } as const
+    const draft = await draftOf('what was it?', [chip], 'auto', null, '', place.spaces[0]!)
+    expect(draft.attachments[0]?.text).toContain('old question')
+    expect(oneHere(id)?.turns).toEqual([])
+  })
   test('of the old ask panel stays there until the disk takes it', async () => {
     const turns = [{ role: 'you', text: 'What do herons eat?' }]
     const other = [{ role: 'you', text: 'When do egrets sleep?' }]

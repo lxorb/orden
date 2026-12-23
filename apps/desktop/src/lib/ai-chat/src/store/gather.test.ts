@@ -45,7 +45,7 @@ vi.mock('../../../scratchpad/src/api', () => ({
   pad: () => Promise.resolve({ where: () => Promise.resolve('') }),
 }))
 vi.mock('../chat/threads', () => ({
-  latestThread: (space: string, id: string) =>
+  threadCopy: (space: string, id: string) =>
     Promise.resolve(
       space === 'home' && id === 'bob'
         ? {

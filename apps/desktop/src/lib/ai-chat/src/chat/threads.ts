@@ -609,7 +609,7 @@ export async function listEveryThread(spaces: readonly string[]): Promise<Listed
 export async function findParents(space: string): Promise<number> {
   const threads = new Map<string, Thread & { helpers?: unknown }>()
   for (const head of await listThreads(space)) {
-    const thread = await latestThread(space, head.id).catch(() => null)
+    const thread = await threadCopy(space, head.id).catch(() => null)
     if (thread) threads.set(thread.id, thread)
   }
   const holders = new Map<string, string[]>()
@@ -665,8 +665,7 @@ export async function threadText(space: string, id: string): Promise<string | nu
   const store = await web()
   return (await store.meta.get(store.threadKey(space, id))) ?? null
 }
-export async function readThread(space: string, id: string): Promise<Thread | null> {
-  const kept = keeps.get(id)
+async function fileOf(space: string, id: string): Promise<{ thread: Thread; value: unknown; text: string } | null> {
   const text = await threadText(space, id)
   if (!text) return null
   let value: unknown
@@ -678,9 +677,22 @@ export async function readThread(space: string, id: string): Promise<Thread | nu
   let thread = threadIn(value)
   if (thread?.elsewhere && (claims.has(id) || !((await answerHeld(id)) ?? (await saidAnswering(id)))))
     thread = threadIn(value, true)
-  if (thread?.elsewhere) readHere.set(id, ownFields(thread))
-  else readHere.delete(id)
+  return thread && { thread, value, text }
+}
+export async function threadCopy(space: string, id: string): Promise<Thread | null> {
+  const thread = owedThread(id) ?? (await fileOf(space, id))?.thread
   if (!thread) return null
+  const copy = copied(thread)
+  putFields(copy, asked.get(id)?.fields ?? {})
+  return copy
+}
+export async function readThread(space: string, id: string): Promise<Thread | null> {
+  const kept = keeps.get(id)
+  const file = await fileOf(space, id)
+  if (!file) return null
+  const { thread, value, text } = file
+  if (thread.elsewhere) readHere.set(id, ownFields(thread))
+  else readHere.delete(id)
   putFields(thread, asked.get(id)?.fields ?? {})
   const one = renewed(thread, kept !== keeps.get(id))
   carryAlways(value, text, one)

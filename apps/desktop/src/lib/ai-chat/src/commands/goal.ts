@@ -76,6 +76,7 @@ export async function pursue(
     if (!goal) return
     goal.turns++
     goal.tokens += spent(ended.usage)
+    road.changed()
     outside ||= !!ended.outside
     if (ended.stop === 'stopped') {
       finish(goal, 'paused', road, '')

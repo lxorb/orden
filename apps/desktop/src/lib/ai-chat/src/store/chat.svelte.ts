@@ -924,6 +924,7 @@ class Chat implements Panel {
     this.step(id, { type: 'claimed' })
     if (won && !this.writtenThere.has(id)) {
       delete thread.elsewhere
+      this.move(thread, { type: 'start' })
       if (thread.turns.length) unawaited(keepThread(thread).catch(() => undefined))
       return true
     }
