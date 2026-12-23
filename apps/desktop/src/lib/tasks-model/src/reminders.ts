@@ -63,11 +63,17 @@ export interface LaidOut {
   asked: string[]
   set: Moments
 }
-export function laidOut(todos: readonly Todo[], now: number, before: number, set: Moments): LaidOut {
+export function laidOut(
+  todos: readonly Todo[],
+  now: number,
+  before: number,
+  set: Moments,
+  mark: number = now,
+): LaidOut {
   const moments = momentsOf(todos, now - LATE, before)
   const coming = moments.filter((one) => one.at > now)
   const due = moments.filter((one) => one.at <= now).map(reminderOf)
-  const late = due.filter((one) => (set[one.key] ?? 0) > now)
+  const late = due.filter((one) => Math.max(one.at, set[one.key] ?? 0) > mark)
   const ahead = Object.entries(set).filter(([, at]) => at > now)
   const laid = [...late, ...coming].map((one) => [one.key, one.at] as const)
   return {

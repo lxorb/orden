@@ -15,10 +15,10 @@ export interface Host {
 }
 export class Scheduler {
   private handed: readonly Reminder[] | null = null
-  private pending: (() => void) | null = null
   private system = false
-  private readonly waiting = new Map<string, () => void>()
-  private readonly rung = new Set<string>()
+  private mark: number | null = null
+  private pending: (() => void) | null = null
+  private alarm: (() => void) | null = null
   constructor(private readonly host: Host) {}
   changed(): void {
     this.pending ??= this.host.later(() => {
@@ -28,16 +28,18 @@ export class Scheduler {
   }
   stop(): void {
     this.pending?.()
-    this.pending = null
-    for (const stop of this.waiting.values()) stop()
-    this.waiting.clear()
+    this.alarm?.()
+    this.pending = this.alarm = null
   }
   readonly pass = oneAtATime(() => this.run())
   private async run(): Promise<void> {
     const held = this.host.todos()
     if (held === null) return
     const now = this.host.now()
-    const { coming, due, late, set } = laidOut(held, now, this.host.before(), this.host.set())
+    const { coming, due, late, set } = laidOut(held, now, this.host.before(), this.host.set(), this.mark ?? now)
+    for (const one of late) if (!this.rangBySystem(one, now)) this.host.show(one)
+    this.mark = now
+    this.host.keep(set)
     const wanted = [...due, ...coming]
     if (!this.handed || !samePlan(this.handed, wanted)) {
       this.handed = wanted
@@ -46,26 +48,11 @@ export class Scheduler {
         return false
       })
     }
-    this.host.keep(set)
-    const owed = due.filter((one) => late.includes(one) || this.waiting.has(one.key))
-    this.ring([...owed, ...(this.system ? [] : coming)].filter((one) => !this.rung.has(one.id)))
+    this.alarm?.()
+    const next = this.system ? undefined : coming[0]
+    this.alarm = next ? this.host.later(() => void this.pass(), Math.min(next.at - this.host.now(), HORIZON)) : null
   }
-  private ring(plan: readonly Reminder[]): void {
-    const now = this.host.now()
-    for (const stop of this.waiting.values()) stop()
-    this.waiting.clear()
-    for (const one of plan) {
-      const wait = one.at - now
-      if (wait > HORIZON) continue
-      const stop = this.host.later(
-        () => {
-          this.waiting.delete(one.key)
-          this.rung.add(one.id)
-          this.host.show(one)
-        },
-        Math.max(wait, 0),
-      )
-      this.waiting.set(one.key, stop)
-    }
+  private rangBySystem({ key }: Reminder, now: number): boolean {
+    return this.system && this.handed?.some((one) => one.key === key && one.at <= now) === true
   }
 }
