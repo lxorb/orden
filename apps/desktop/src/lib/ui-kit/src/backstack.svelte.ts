@@ -4,8 +4,9 @@ import { type Holds, nextPlace, type Opener, overlays, placed } from './overlays
 import { viewport } from './viewport.svelte'
 
 interface Layer {
-  close: () => void
+  close: () => unknown
   place: number
+  gone: boolean
 }
 interface Entries {
   currentEntry: { index: number } | null
@@ -22,17 +23,31 @@ class BackStack {
   private at = 0
   private moving = false
   private queued = false
-  open(close: () => void, place: number): () => void {
+  open(close: () => unknown, place: number): () => void {
     this.listen()
-    const layer = { close, place }
+    const layer = { close, place, gone: false }
     placed(this.layers, layer)
     this.grow()
     return () => {
+      layer.gone = true
       const index = this.layers.indexOf(layer)
       if (index < 0) return
       this.layers.splice(index, 1)
       this.later()
     }
+  }
+  private back(layer: Layer) {
+    const going = layer.close()
+    const stay = () => {
+      flushSync()
+      if (!layer.gone) placed(this.layers, layer)
+    }
+    if (going instanceof Promise)
+      void going.finally(() => {
+        stay()
+        this.later()
+      })
+    else stay()
   }
   private grow() {
     while (!this.moving && this.at < this.layers.length) history.pushState({ ordenDepth: ++this.at }, '')
@@ -71,13 +86,13 @@ class BackStack {
       dropLeaving()
       const left = this.at - depthOf(history.state)
       this.at -= left
-      if (left > 0) for (const one of this.layers.splice(-left).reverse()) one.close()
+      if (left > 0) for (const one of this.layers.splice(-left).reverse()) this.back(one)
       this.settle()
     })
   }
 }
 const backstack = new BackStack()
-export function closeOnBack(open: boolean, close: () => void, under = false): (() => void) | undefined {
+export function closeOnBack(open: boolean, close: () => unknown, under = false): (() => void) | undefined {
   if (!open || !viewport.touch) return
   const place = under ? -nextPlace() : nextPlace()
   return heldWhileShown(() => backstack.open(close, place))
