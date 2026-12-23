@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { writeShortcut } from '@orden/scan/shortcut'
 import { TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
-import { MINE } from './docs'
+import { Doc, HERE, MINE } from './docs'
 import { fileOf, joinsAs, judge, readable, turn } from './kinds'
 
 describe('a web page changed on two devices', () => {
@@ -90,6 +90,29 @@ describe('an edit worked out against words the document no longer holds (lxorb/o
       ['d', 'new', 0],
     ])
   })
+})
+test('a passage kept against a deletion is known as kept until the words that keep it have landed', () => {
+  const PASSAGE = 'the ferry leaves from the northern pier\n'
+  const theirs = new Y.Doc()
+  theirs.getText(TEXT).insert(0, PASSAGE)
+  const seed = Y.encodeStateAsUpdateV2(theirs)
+  theirs.getText(TEXT).delete(0, PASSAGE.length)
+  const [now, changed] = [() => 1, () => undefined]
+  const doc = Doc.fresh('n', 'words', 1, 7, now, changed, seed, 1)
+  const write = (words: string) => {
+    doc.write((live) => turn('words', live, doc.text(), words, HERE))
+    doc.flush()
+  }
+  write(`${PASSAGE}lima\n`)
+  doc.outgoing(() => 'p1')
+  doc.took(Y.encodeStateAsUpdateV2(theirs), 2)
+  write(`${PASSAGE}lima\n`)
+  doc.joined(PASSAGE)
+  doc.confirmFlight(3)
+  expect(doc.baseAgainst(`${PASSAGE}romeo\n`)).toContain(PASSAGE.trim())
+  doc.outgoing(() => 'p2')
+  doc.confirmFlight(4)
+  expect(doc.numbers().root).toBeUndefined()
 })
 describe('an open tab joining its document', () => {
   test('joins where the tab and the entry agree', () => {

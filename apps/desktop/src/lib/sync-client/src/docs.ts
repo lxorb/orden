@@ -183,13 +183,15 @@ export class Doc {
     return { push: this.flight.push, update: merged(this.pending.slice(0, this.flight.count)) }
   }
   confirmFlight(seq: number) {
-    const count = this.flight?.count ?? 0
-    this.confirmed = merged([this.confirmedNow(), ...this.pending.slice(0, count)])
-    this.pending = this.pending.slice(count)
-    this.root = null
-    this.flight = null
+    this.landed(this.flight?.count ?? 0)
     this.seq = seq
     this.changed(this)
+  }
+  private landed(count: number) {
+    this.confirmed = merged([this.confirmedNow(), ...this.pending.slice(0, count)])
+    this.pending = this.pending.slice(count)
+    this.flight = null
+    if (!this.hasPending) this.root = null
   }
   land() {
     if (!this.flight) return
@@ -204,12 +206,7 @@ export class Doc {
       covered += 1
     }
     if (this.flight && covered < this.flight.count) covered = 0
-    if (covered) {
-      this.confirmed = merged([this.confirmedNow(), ...this.pending.slice(0, covered)])
-      this.pending = this.pending.slice(covered)
-      if (this.flight) this.flight = null
-      if (!this.pending.length) this.root = null
-    }
+    if (covered) this.landed(covered)
     this.seq = Math.max(this.seq, seq)
     this.changed(this)
   }

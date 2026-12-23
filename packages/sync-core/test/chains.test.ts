@@ -2,9 +2,10 @@ import { expect, test } from 'vitest'
 import { diverge } from '../src/diverge'
 import { ancestorOf, mergedOn } from '../src/merge3'
 
-const NOTE = 'alpha bravo\n\ncharlie delta\n'
-const EDITS: ((word: string) => string)[] = [
-  () => NOTE,
+const long = (text: string) => text.replace(/alpha|bravo|charlie|delta/g, (word) => word.repeat(4))
+const NOTE = long('alpha bravo\n\ncharlie delta\n')
+const SHORT: ((word: string) => string)[] = [
+  () => 'alpha bravo\n\ncharlie delta\n',
   () => 'bravo\n\ncharlie delta\n',
   () => 'charlie delta\n',
   () => 'alpha bravo\n',
@@ -17,6 +18,25 @@ const EDITS: ((word: string) => string)[] = [
   (word) => `${word}\n\ncharlie delta\n`,
   (word) => `alpha bravo\n\n${word}\n\ncharlie delta\n`,
 ]
+const EDITS = SHORT.map((edit) => (word: string) => long(edit(word)))
+test('words two people each wrote for themselves are no passage both kept, common words and all', () => {
+  const written: [root: string, account: string, mine: string, theirs: string][] = [
+    ['- [ ] call Anna\n- [ ] call Ben\n', '', '- [ ] call Anna\n- [ ] call Ben today\n', '- [ ] call Tom\n'],
+    [
+      'Meet the team and the board on Monday\n',
+      '',
+      'Meet the team and the board on Monday at ten\n',
+      'Buy the milk and the bread\n',
+    ],
+    [
+      '# Week\n\nThe meeting with the client is on Friday.\n',
+      '# Week\n',
+      '# Week\n\nThe meeting with the client is on Friday at two.\n',
+      '# Week\n\nThe dentist is on Thursday.\n',
+    ],
+  ]
+  for (const [root, account, mine, theirs] of written) expect(ancestorOf(root, account, mine, theirs)).toBe(account)
+})
 test('a word of one line that two sides keep stands once, whatever each cuts and types around it', () => {
   const BASE = ['alpha', 'bravo', 'charlie']
   const sides = (typed: readonly [string, string]) =>

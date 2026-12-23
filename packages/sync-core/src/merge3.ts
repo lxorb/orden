@@ -547,7 +547,9 @@ export function ancestorOf(root: string, account: string, ...sides: readonly str
   }
   for (const { from, to, insert } of wordEdits(root, account)) {
     add(root.slice(at, from) + insert, false)
-    for (const words of letters.slice(from, to).join('').split('\0')) if (words.trim()) add(words, true)
+    for (const words of letters.slice(from, to).join('').split('\0')) {
+      if (words.trim().length > ONE_PASSAGE) add(words, true)
+    }
     at = to
   }
   add(root.slice(at), false)
