@@ -25,8 +25,6 @@ const { memoryStorage } = await import('../../../../test/disk')
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { account } = await import('../../accounts/src/account.svelte')
-const { sync } = await import('../../sync-store/src/api')
-const engine = vi.spyOn(sync, 'engine', 'get')
 const { onUnwatched, unwatchSpaces } = await import('../../crate/src/api')
 const { hearsUnwatched, TheWatch, hearOutside, heardNews } = await import('./outside.svelte')
 const { links } = await import('../../link-index/src/api')
@@ -37,7 +35,8 @@ beforeEach(() => {
   watching.roots.length = 0
   watching.stops = 0
   account.user = null
-  engine.mockReturnValue(null)
+  account.token = null
+  account.settling = false
   workspace.changeSpaces(() => [])
 })
 describe('the watch of the spaces', () => {
@@ -63,7 +62,7 @@ describe('the watch of the spaces', () => {
     const watch = new TheWatch()
     const stop = onUnwatched(() => watch.letGoOfByEngine())
     account.user = { id: 'u', syncVersion: 2 } as NonNullable<typeof account.user>
-    engine.mockReturnValue({} as NonNullable<typeof sync.engine>)
+    account.token = 'session'
     watch.settle()
     await settle()
     expect(watching.roots).toEqual([])
@@ -80,13 +79,25 @@ describe('the watch of the spaces', () => {
     ])
     stop()
   })
-  test('it runs signed in for as long as no engine has started', async () => {
+  test('it runs signed in until the account is settled and named as one on the second engine', async () => {
     workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
     const watch = new TheWatch()
+    account.token = 'session'
     account.user = { id: 'u' } as NonNullable<typeof account.user>
     watch.settle()
     await settle()
     expect(watching.roots).toEqual([['/s']])
+    account.settling = true
+    account.user = { id: 'u', syncVersion: 2 } as NonNullable<typeof account.user>
+    workspace.changeSpaces(() => [{ id: 'T', name: 't', root: '/t' }])
+    watch.settle()
+    await settle()
+    expect(watching.roots).toEqual([['/s'], ['/t']])
+    account.settling = false
+    workspace.changeSpaces(() => [])
+    watch.settle()
+    await settle()
+    expect(watching.roots).toEqual([['/s'], ['/t']])
   })
   test('the engine letting go in another window is heard here', async () => {
     workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
