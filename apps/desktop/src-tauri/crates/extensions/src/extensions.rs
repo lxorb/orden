@@ -716,14 +716,17 @@ mod tests {
         assert_eq!(said["cannotRun"], "It uses an old format this browser no longer runs");
         assert_eq!(said["problem"], Value::Null);
     }
+    fn code() -> String {
+        let source = include_str!("extensions.rs").replace('\r', "");
+        source.split("#[cfg(test)]").next().unwrap_or_default().to_owned()
+    }
+    fn body_of(name: &str) -> String {
+        let code = code();
+        let body = code.split(name).nth(1).unwrap_or_default();
+        body.split("\n}\n").next().unwrap_or_default().to_owned()
+    }
     #[test]
     fn a_broken_library_is_made_again_before_any_folder_is_tidied_or_web_data_aligned() {
-        let source = include_str!("extensions.rs").replace('\r', "");
-        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        let body_of = |name: &str| {
-            let body = code.split(name).nth(1).unwrap_or_default();
-            body.split("\n}\n").next().unwrap_or_default().to_owned()
-        };
         let body = body_of("\nfn tidied(");
         let healed = body.find("library::change(&root").expect("a broken library made again");
         let tidied = body.find("library::tidy_keeping(").expect("folders tidied");
@@ -737,10 +740,7 @@ mod tests {
     }
     #[test]
     fn a_removed_extension_s_folder_goes_even_where_chromium_did_not_remove_it() {
-        let source = include_str!("extensions.rs").replace('\r', "");
-        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        let removing = code.split("pub async fn extensions_remove(").nth(1).unwrap_or_default();
-        let removing = removing.split("\n}\n").next().unwrap_or_default();
+        let removing = body_of("pub async fn extensions_remove(");
         let (_, asked) =
             removing.split_once("let done = everywhere(").expect("every web data asked");
         let (between, _) =
@@ -749,12 +749,7 @@ mod tests {
     }
     #[test]
     fn a_web_data_is_aligned_with_a_change_only_once_orden_has_kept_it() {
-        let source = include_str!("extensions.rs").replace('\r', "");
-        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        let body_of = |name: &str| {
-            let body = code.split(name).nth(1).unwrap_or_default();
-            body.split("\n}\n").next().unwrap_or_default().to_owned()
-        };
+        let code = code();
         for (name, change) in [
             ("\nfn set(", "align_everywhere(app, id)"),
             ("fn listed_as(", "align_everywhere(app, &one.id)"),
