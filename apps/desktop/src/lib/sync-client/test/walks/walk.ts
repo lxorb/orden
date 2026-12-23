@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'vitest'
 import { type Crowd, crowded, failedSeeds, simulate } from '@orden/sync-core/sim'
-import { EngineDevice } from '../sim-device'
+import { skewedDevice } from '../sim-device'
 
 export function walked(from: number, count: number, mix?: Crowd): Promise<string[]> {
   return failedSeeds(from, count, (seed) =>
     simulate({
       ...(mix ? crowded(seed, mix) : { seed }),
-      device: (id, clock, random, seeded) => new EngineDevice(id, clock, random, seeded),
+      device: skewedDevice,
     }),
   )
 }

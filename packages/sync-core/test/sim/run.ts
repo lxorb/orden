@@ -13,7 +13,6 @@ import type {
   View,
 } from './adapters'
 import { judge, type Ledger, ledger, markersIn } from './checks'
-import { ReferenceDevice } from './device'
 import { CALM, Clock, type Faults, Network } from './network'
 import { Random } from './random'
 import { opsRequestOf, opsResponseOf, pushRequestOf, unframe } from '../../src/wire'
@@ -38,12 +37,13 @@ export interface Options {
   plant?: Plant
   seeded?: readonly Seeded[]
   account?: (clock: Clock, seeded: readonly Seeded[]) => AccountAdapter
-  device?: (id: string, clock: Clock, random: Random, seeded: readonly Seeded[]) => DeviceAdapter
+  device: (id: string, clock: Clock, random: Random, seeded: readonly Seeded[]) => DeviceAdapter
   watch?: string
   mix?: 'words' | Crowd
 }
+export type Walk = Omit<Options, 'device'>
 export type Crowd = 'tree' | 'order' | 'web'
-export function crowded(seed: number, mix: Crowd): Options {
+export function crowded(seed: number, mix: Crowd): Walk {
   return { seed, mix, devices: 3 + (seed % 6), steps: 80 }
 }
 export interface Report {
@@ -111,9 +111,7 @@ class Run {
     this.devices = Array.from({ length: options.devices ?? 3 }, (_, index) => {
       const id = `d${String(index)}`
       const stream = new Random(this.random.int(2 ** 31))
-      return options.device
-        ? options.device(id, this.clock, stream, seeded)
-        : new ReferenceDevice(id, this.clock, stream, seeded, this.random.between(-500, 500))
+      return options.device(id, this.clock, stream, seeded)
     })
     this.book = ledger(seeded.map((note) => note.id))
     for (const note of seeded) for (const marker of markersIn(note.text)) this.book.typed.add(marker)

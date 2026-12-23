@@ -29,7 +29,15 @@ import { firstPass, type V1Space } from '../src/migrate'
 import { madeTwice } from '../src/twins'
 import { SpaceState } from '../src/places'
 import { type EntryRow } from '../src/store'
-import { askedThrough, EngineDevice, feedThrough, type FreshDevice, freshDevice, restarted } from './sim-device'
+import {
+  askedThrough,
+  EngineDevice,
+  engineDevice,
+  feedThrough,
+  type FreshDevice,
+  freshDevice,
+  restarted,
+} from './sim-device'
 import { memoryStorage } from './memory-storage'
 import { noteOf } from './note-of'
 import { dropLeft, leftHere, ownRoots, unsentRoots } from '../src/left'
@@ -41,7 +49,7 @@ function road(script: readonly Step[]): Promise<Report> {
     devices: 2,
     faults: CALM,
     script,
-    device: (id, clock, random, seeded) => new EngineDevice(id, clock, random, seeded),
+    device: engineDevice,
   })
 }
 function textOf(report: Report, name: string): string {
@@ -770,7 +778,7 @@ describe('a folder made here, deleted and restored before the account folds it i
   ])('seed %i of the %s keeps what was restored', async (seed, mix) => {
     const report = await simulate({
       ...crowded(seed, mix),
-      device: (id, clock, random, seeded) => new EngineDevice(id, clock, random, seeded),
+      device: engineDevice,
     })
     expect(report.failures).toEqual([])
   })
@@ -784,7 +792,7 @@ describe('what was deleted and restored while other devices wrote (lxorb/orden-i
   ])('seed %i of the %s keeps every item and every word', async (seed, mix) => {
     const report = await simulate({
       ...crowded(seed, mix),
-      device: (id, clock, random, seeded) => new EngineDevice(id, clock, random, seeded),
+      device: engineDevice,
     })
     expect(report.failures).toEqual([])
   })
@@ -793,7 +801,7 @@ describe('an older delete restored after the note came back and was deleted agai
   test('seed 9690043962 of the order keeps every word', async () => {
     const report = await simulate({
       ...crowded(9690043962, 'order'),
-      device: (id, clock, random, seeded) => new EngineDevice(id, clock, random, seeded),
+      device: engineDevice,
     })
     expect(report.failures).toEqual([])
   })
@@ -802,7 +810,7 @@ describe('nothing is left on disk that nobody knows (lxorb/orden-issues#2070)', 
   test.each([8760888, 9209376])('seed %i of the tree', async (seed) => {
     const report = await simulate({
       ...crowded(seed, 'tree'),
-      device: (id, clock, random, seeded) => new EngineDevice(id, clock, random, seeded),
+      device: engineDevice,
     })
     expect(report.failures).toEqual([])
   })
@@ -827,7 +835,7 @@ describe('one note made apart on several devices with the same words (#2433)', (
       devices,
       faults: CALM,
       script,
-      device: (id, clock, random, seeded) => new EngineDevice(id, clock, random, seeded),
+      device: engineDevice,
     })
     expect(report.failures).toEqual([])
     expect(report.account.entries.map((one) => one.name).sort()).toEqual(['Ideas.md', 'Plan.md', 'Same.md', 'Trip'])
@@ -907,20 +915,20 @@ describe('words whose push the account answers as moved while the text stays the
       faults: CALM,
       plant: 'raced-pushes',
       script: [act(0, { t: 'type', note: PLAN, at: 0.5, words: 'mk811z' })],
-      device: (id, clock, random, seeded) => new EngineDevice(id, clock, random, seeded),
+      device: engineDevice,
     })
     expect(report.failures).toEqual([])
     expect(markersIn(textOf(report, 'Plan.md'))).toContain('mk811z')
   })
 })
-describe('its own unsent deletes and coalesced creates, the ways the reference device lost words (#2521)', () => {
+describe('its own unsent deletes and coalesced creates, the ways a device once lost words (#2521)', () => {
   ownUnsent((script, faults) =>
     simulate({
       seed: 7,
       devices: 2,
       faults,
       script,
-      device: (id, clock, random, seeded) => new EngineDevice(id, clock, random, seeded),
+      device: engineDevice,
     }),
   )
   test.each([1039011940, 1039012953, 1039307628, 1039025694])(
@@ -928,7 +936,7 @@ describe('its own unsent deletes and coalesced creates, the ways the reference d
     async (seed) => {
       const report = await simulate({
         seed,
-        device: (id, clock, random, seeded) => new EngineDevice(id, clock, random, seeded),
+        device: engineDevice,
       })
       expect(report.failures).toEqual([])
     },

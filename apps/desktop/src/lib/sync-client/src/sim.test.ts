@@ -6,7 +6,6 @@ import {
   crowded,
   failedSeeds,
   markersIn,
-  type Options,
   pass,
   replays,
   type Report,
@@ -15,22 +14,22 @@ import {
   simulate,
   type Step,
   textOf,
+  type Walk,
 } from '@orden/sync-core/sim'
-import { EngineDevice } from '../test/sim-device'
+import { engineDevice, skewedDevice } from '../test/sim-device'
 import { walked } from '../test/walks/walk'
 
-const engine = (options: Options): Promise<Report> =>
-  simulate({
-    ...options,
-    device: (id, clock, random, seeded) => new EngineDevice(id, clock, random, seeded),
-  })
+const engine = (options: Walk): Promise<Report> => simulate({ ...options, device: engineDevice })
+const skewed = (options: Walk): Promise<Report> => simulate({ ...options, device: skewedDevice })
 const run = (script: readonly Step[]) => engine({ seed: 7, devices: 2, faults: CALM, script })
 test.each([
   ['words', { seed: 7441019194 }],
   ['tree', crowded(1, 'tree')],
+  ['order', crowded(1, 'order')],
+  ['web', crowded(1, 'web')],
 ] as const)(
   'a %s walk of the engine run five times keeps every clientID and ends the same each time (lxorb/orden-issues#2092)',
-  (_, options: Options) => replays(() => engine(options)),
+  (_, options: Walk) => replays(() => engine(options)),
 )
 describe('scripted roads, the engine as every device', () => {
   roads(run)
@@ -53,6 +52,67 @@ describe('scripted roads, the engine as every device', () => {
     expect(text.match(/Buy milk/g)).toHaveLength(1)
   })
 })
+describe('an account that deletes a note without the words the deleting device had not seen', () => {
+  const plant = 'delete-without-seen'
+  test('is caught in a script', async () => {
+    const script = [
+      act(0, { t: 'type', note: 0, at: 0.5, words: 'mk901z' }),
+      pass(0),
+      settle,
+      act(1, { t: 'delete', target: 0 }),
+      pass(1),
+      settle,
+    ]
+    const report = await engine({ seed: 7, devices: 2, faults: CALM, script, plant })
+    expect(report.failures).toContain('mk901z was typed and is in no note and no version')
+  })
+  test('is caught by the random walks, without being told where to look', async () => {
+    let seed = 20
+    while (seed < 220 && !(await skewed({ seed, plant })).failures.length) seed += 1
+    expect(seed).toBeLessThan(220)
+  })
+})
+test('a note made offline with the words of one on the account, deleted, restored and typed in, hands those words to that note once (lxorb/orden-issues#2114)', async () => {
+  const make = (device: number) =>
+    act(device, { t: 'create', folder: null, name: 'untitled.md', words: 'milk eggs bread' })
+  const restore = { t: 'restore' as const, id: '' }
+  const report = await simulate({
+    seed: 7,
+    devices: 2,
+    faults: CALM,
+    script: [
+      make(1),
+      pass(1),
+      settle,
+      { t: 'offline', device: 0 },
+      make(0),
+      act(0, { t: 'delete', target: 0 }),
+      act(0, restore),
+      pass(0),
+      settle,
+      act(0, { t: 'type', note: 0, at: 0.9, words: 'mk1001z' }),
+      { t: 'online', device: 0 },
+      pass(0),
+      settle,
+      pass(1),
+      settle,
+    ],
+    device: (...made) => {
+      const device = engineDevice(...made)
+      const perform = device.act.bind(device)
+      device.act = async (action) => {
+        if (action.t === 'delete')
+          restore.id = (await device.view()).entries.find((one) => one.name === 'untitled.md')?.id ?? ''
+        await perform(action)
+      }
+      return device
+    },
+  })
+  expect(report.failures).toEqual([])
+  expect(report.twins).toBe(1)
+  expect(markersIn(textOf(report, 'untitled.md'))).toEqual(['mk1001z'])
+  expect(report.account.entries.filter((one) => one.name.startsWith('untitled'))).toHaveLength(1)
+})
 describe('random walks, the engine as every device', () => {
   const SEEDS = 300
   test(`${String(SEEDS)} seeds hold every check`, async () => {
@@ -60,7 +120,7 @@ describe('random walks, the engine as every device', () => {
   }, 600_000)
   const ONCE_FAILED = [207340730, 207384677, 644000557, 611000297, 622002257, 1111002428]
   test.each(ONCE_FAILED)('seed %i, which once failed, holds every check', async (seed) => {
-    expect(await walked(seed, 1)).toEqual([])
+    expect((await engine({ seed })).failures).toEqual([])
   })
   test('seed 3012151, which lost words typed where an outside file edit cut text, holds every check (lxorb/orden-issues#2049)', async () => {
     expect((await engine({ seed: 3012151 })).failures).toEqual([])
@@ -135,9 +195,9 @@ describe('random walks, the engine as every device', () => {
 })
 describe('the tree walked at random, the engine as every device', () => {
   const SEEDS = 40
-  const treeWalk = (seed: number) => engine({ seed, devices: 4, steps: 60, mix: 'tree' })
+  const treeWalk = (seed: number) => ({ seed, devices: 4, steps: 60, mix: 'tree' }) as const
   test(`${String(SEEDS)} seeds converge with nothing duplicated, lost or cycled`, async () => {
-    expect(await failedSeeds(1, SEEDS, treeWalk)).toEqual([])
+    expect(await failedSeeds(1, SEEDS, (seed) => skewed(treeWalk(seed)))).toEqual([])
   }, 600_000)
   test('a note moved and deleted on one device is deleted on the one that was away', async () => {
     const NOTE = 0.4
@@ -162,7 +222,7 @@ describe('the tree walked at random, the engine as every device', () => {
     expect(report.account.entries.map((one) => one.name).sort()).toEqual(['Ideas.md', 'Work'])
   })
   test('a note restored from the trash comes back as itself', async () => {
-    expect((await treeWalk(3)).failures).toEqual([])
+    expect((await engine(treeWalk(3))).failures).toEqual([])
   })
   test.each([
     ...[
@@ -180,9 +240,9 @@ describe('the tree walked at random, the engine as every device', () => {
   })
 })
 test('30 seeds of rows arranged at random end with every row in the same place everywhere, the engine as every device', async () => {
-  const order = (seed: number) => engine({ seed, devices: 4, steps: 60, mix: 'order' })
+  const order = (seed: number) => skewed({ seed, devices: 4, steps: 60, mix: 'order' })
   expect(await failedSeeds(1, 30, order)).toEqual([])
 }, 600_000)
 test('60 seeds of two people’s web notes in shared folders lose none to the other, the engine as every device (lxorb/orden-issues#1705)', async () => {
-  expect(await failedSeeds(1, 60, (seed) => engine(crowded(seed, 'web')))).toEqual([])
+  expect(await failedSeeds(1, 60, (seed) => skewed(crowded(seed, 'web')))).toEqual([])
 }, 600_000)

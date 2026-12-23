@@ -35,7 +35,6 @@ jobs:
       fail-fast: false
       matrix:
         mix: [tree, order, web]
-        side: ['@orden/desktop', '@orden/sync-core']
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
@@ -44,8 +43,7 @@ jobs:
       - name: Ten thousand new seeds on three to eight devices
         env:
           SIM_MIX: ${{ matrix.mix }}
-          SIDE: ${{ matrix.side }}
-        run: SIM_FROM=$(( $(date +%s) / 86400 * 10000 )) pnpm --filter "$SIDE" sim:long
+        run: SIM_FROM=$(( $(date +%s) / 86400 * 10000 )) pnpm --filter @orden/desktop sim:long
 
   report:
     needs: [walks, crowds]

@@ -8,6 +8,7 @@ import {
   type DeviceAdapter,
   type Held,
   type Link,
+  type Options,
   type Pick,
   type Random,
   type ReferenceAccount,
@@ -58,6 +59,11 @@ function freeIn(taken: (path: string) => boolean, folder: string, name: string):
   }
 }
 const PLATFORMS: World['platform'][] = ['mac', 'windows', 'other']
+const SKEWS = [0, 310, -450]
+export const engineDevice: Options['device'] = (id, clock, random, seeded) =>
+  new EngineDevice(id, clock, random, seeded)
+export const skewedDevice: Options['device'] = (id, clock, random, seeded) =>
+  new EngineDevice(id, clock, random, seeded, SKEWS[Number(id.slice(1)) % SKEWS.length])
 export class EngineDevice implements DeviceAdapter {
   readonly disk: MemoryDisk
   readonly store: MemoryStore

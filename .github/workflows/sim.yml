@@ -20,11 +20,6 @@ on:
         description: Seeds per job
         required: false
         default: '10000'
-      side:
-        description: The package whose sim:long runs
-        type: choice
-        options: ['@orden/sync-core', '@orden/desktop']
-        default: '@orden/sync-core'
       mix:
         description: The crowd, space separated (words tree order web)
         required: false
@@ -51,10 +46,6 @@ on:
         type: string
         required: false
         default: '10000'
-      side:
-        type: string
-        required: false
-        default: '@orden/sync-core'
       mix:
         type: string
         required: false
@@ -116,11 +107,10 @@ jobs:
 
       - name: Seeds ${{ matrix.walk.from }} and the ${{ matrix.walk.seeds }} after
         env:
-          SIDE: ${{ inputs.side }}
           SIM_FROM: ${{ matrix.walk.from }}
           SIM_SEEDS: ${{ matrix.walk.seeds }}
           SIM_MIX: ${{ matrix.walk.mix == 'words' && '' || matrix.walk.mix }}
-        run: pnpm --filter "$SIDE" sim:long
+        run: pnpm --filter @orden/desktop sim:long
 
   result:
     needs: walk

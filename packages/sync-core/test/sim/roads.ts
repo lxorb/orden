@@ -8,7 +8,7 @@ import type { Report, Step } from './run'
 import { pushRequestOf, unframe } from '../../src/wire'
 
 export const settle: Step = { t: 'wait', ticks: 40 }
-export const PLAN = 0
+const PLAN = 0
 export const act = (device: number, action: Action): Step => ({ t: 'act', device, action })
 export const pass = (device: number): Step => ({ t: 'pass', device })
 export function textOf(report: Report, name: string): string {
@@ -63,7 +63,7 @@ export async function replays(run: () => Promise<Report>): Promise<void> {
   expect(new Set(first.clients).size).toBeGreaterThan(2)
   for (let again = 1; again < 5; again++) expect(await walkedOnce(run)).toEqual(first)
 }
-export function roads(run: (script: readonly Step[]) => Promise<Report>, every = true): void {
+export function roads(run: (script: readonly Step[]) => Promise<Report>): void {
   test('road 2: the laptop that was closed merges character by character, asking nothing', async () => {
     const report = await run(
       apart(
@@ -114,7 +114,6 @@ export function roads(run: (script: readonly Step[]) => Promise<Report>, every =
     expect(textOf(report, 'Renamed.md')).toContain('mk401z')
     expect(textOf(report, 'Plan.md')).toBe('')
   })
-  if (!every) return
   describe('a note copied offline where the account has one of its name (lxorb/orden-issues#2044)', () => {
     const holding = (report: Report, words: string) =>
       report.account.entries.filter((one) => report.account.texts[one.id] === words)
