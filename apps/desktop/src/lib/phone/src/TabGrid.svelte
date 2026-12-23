@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
-  import { closeOnBack, Cross, portal } from '../../ui-kit/src/api'
+  import { BackLayer, Cross, portal } from '../../ui-kit/src/api'
   import { dur, fly } from '../../platform/src/api'
   import { TabMark } from '../../marks/src/api'
   import { TAB_KINDS } from '../../tab-kinds/src/api'
@@ -17,7 +17,6 @@
   let held = $state.raw<{ id: string; x: number; dx: number; wide: number } | null>(null)
   let slid = false
   let flung = 0
-  $effect(() => closeOnBack(true, onclose))
   $effect(() => {
     if (workspace.panel) onclose()
   })
@@ -60,6 +59,7 @@
 </script>
 
 <svelte:window onkeydown={keyed} />
+<BackLayer onback={onclose} />
 
 <div
   class="grid-sheet"

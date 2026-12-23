@@ -3,7 +3,7 @@
   import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.mjs'
   import KeyRound from 'lucide/dist/esm/icons/key-round.mjs'
   import { onMount, type Snippet, untrack } from 'svelte'
-  import { closeOnBack, reloading, tabKeys } from '../../ui-kit/src/api'
+  import { BackButton, BackLayer, reloading, tabKeys } from '../../ui-kit/src/api'
   import { dur, fade } from '../../platform/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import type { Tab } from '../../documents/src/api'
@@ -82,20 +82,17 @@
   }
   const step = $derived(wide && ui.column === 'item' ? 'list' : ui.column)
   const home = $derived(page === 'items' && ui.view.scope.kind === 'all')
-  let kept = $state(0)
-  $effect(() =>
-    closeOnBack(kept >= 0 && columns === 1 && (step !== 'list' || !home), () => {
-      if (ui.column === 'item' && !wide)
-        void ui.leave().then((left) => {
-          if (left) ui.column = 'list'
-          else kept++
-        })
-      else if (flagged && ui.column !== 'side') ui.flag = null
-      else if (page !== 'items') void ui.goTo('items')
-      else if (step !== 'list') ui.column = 'list'
-      else void ui.choose({ kind: 'all' })
-    }),
-  )
+  const goesBack = $derived.by(() => {
+    if (columns === 1 && step === 'item') return toList
+    if (columns > 1 || (step === 'list' && home)) return null
+    if (flagged && step !== 'side') return () => (ui.flag = null)
+    if (page !== 'items') return () => ui.goTo('items')
+    if (step !== 'list') return () => (ui.column = 'list')
+    return () => ui.choose({ kind: 'all' })
+  })
+  async function toList() {
+    if (await ui.leave()) ui.column = 'list'
+  }
   const shows = $derived.by(() => {
     if (columns === 3) return { side: true, list: !wide, item: true }
     if (columns === 2) return { side: true, list: step !== 'item' && !wide, item: step === 'item' || wide }
@@ -133,6 +130,7 @@
   {/if}
 {/snippet}
 
+<BackLayer open={goesBack !== null} onback={() => goesBack?.()} />
 <div
   class="pass"
   bind:clientWidth={width}
@@ -172,15 +170,7 @@
         <main class="column item" class:is-wide={wide}>
           {#if wide && columns === 1}
             <div class="wide-column">
-              <button
-                class="orden-glyph"
-                type="button"
-                aria-label="Back"
-                title="Back"
-                onclick={() => (ui.column = 'side')}
-              >
-                <Glyph icon={ArrowLeft} />
-              </button>
+              <BackButton onback={() => (ui.column = 'side')} held title="Back"><Glyph icon={ArrowLeft} /></BackButton>
               <div class="wide-body">{@render wideColumn()}</div>
             </div>
           {:else if wide}
@@ -269,7 +259,7 @@
     flex-direction: column;
     height: 100%;
   }
-  .wide-column > .orden-glyph {
+  .wide-column > :global(.back) {
     flex: none;
     margin: var(--space-2) var(--space-2) 0;
   }

@@ -3,7 +3,7 @@
   import { PhoneApp, signedIn } from '../../phone-app/src/api'
   import { BACK_MARK, NEXT_MARK, PhoneBar, PhoneHeader, PushStack } from '../../phone-kit/src/api'
   import { localDate, midnightOf } from '../../platform/src/api'
-  import { closeOnBack, pulls, Unloaded } from '../../ui-kit/src/api'
+  import { BackLayer, pulls, Unloaded } from '../../ui-kit/src/api'
   import { followLinks } from './links'
   import { type Drill, type Screen, type Span, TrackNav, type TrackParts, WIDE } from './nav.svelte'
   import Settings from './Settings.svelte'
@@ -33,7 +33,6 @@
         : localDate(nav.day, { weekday: 'short', day: 'numeric', month: 'short' }),
   )
   $effect(() => providePort('time.open', { show: (spec) => nav.open(screens.readSpec(spec)) }))
-  $effect.pre(() => closeOnBack(signed && nav.screen !== 'now', () => (nav.screen = 'now')))
   const tabs = $derived(beside ? SCREENS.filter((one) => one.id !== 'day') : SCREENS)
   $effect(() => (signed ? screens.watchTrack() : undefined))
   $effect(() => (signed ? followLinks((screen) => nav.show(screen)) : undefined))
@@ -45,6 +44,7 @@
 </script>
 
 <svelte:window bind:innerWidth={wide} />
+<BackLayer open={signed && nav.screen !== 'now'} onback={() => (nav.screen = 'now')} />
 
 {#snippet dayHead()}
   <PhoneHeader title={dated} onswitch={() => (picking = true)} onyou={beside ? undefined : () => (nav.settings = true)}>

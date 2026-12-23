@@ -4,7 +4,7 @@
   import { account } from '../../accounts/src/api'
   import { PhoneApp, signedIn } from '../../phone-app/src/api'
   import { EmptyState, PhoneHeader, PhonePage, PushStack } from '../../phone-kit/src/api'
-  import { closeOnBack, DIVIDER, menu, SHARED_MARK } from '../../ui-kit/src/api'
+  import { BackLayer, DIVIDER, menu, SHARED_MARK } from '../../ui-kit/src/api'
   import { type ChatNav, listWidth, type Place, spaceGroups, WIDE } from './nav.svelte'
   import Settings from './Settings.svelte'
 
@@ -55,10 +55,10 @@
   $effect(() => {
     if (signed) nav.settle(spaces.map((one) => one.id))
   })
-  $effect.pre(() => closeOnBack(signed && beside && nav.chat !== null, () => void nav.back()))
 </script>
 
 <svelte:window bind:innerWidth={wide} />
+<BackLayer open={signed && beside && nav.chat !== null} onback={() => nav.back()} />
 
 {#snippet list()}
   <section

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { chrome } from '../../theme/src/api'
-  import { keepFocus, SearchButton, UnsavedDot, viewport, Door, held } from '../../ui-kit/src/api'
+  import { BackButton, keepFocus, SearchButton, UnsavedDot, viewport, Door, held } from '../../ui-kit/src/api'
   import { modes } from '../../modes/src/api'
   import SidebarToggle from './SidebarToggle.svelte'
   import { FileMark } from '../../marks/src/api'
@@ -194,9 +194,9 @@
 >
   {#if viewport.touch}
     {#if phone && !listless}
-      <button class="orden-glyph back" data-phone-back aria-label="Back" onclick={onback}>
+      <BackButton {onback} held data-phone-back>
         <svg viewBox="0 0 13 13"><path d={BACK_MARK} /></svg>
-      </button>
+      </BackButton>
     {:else if !sideHolds}
       {@render leftToggle()}
     {/if}
@@ -448,13 +448,13 @@
     stroke-width: 2;
     stroke-linecap: round;
   }
-  .back svg {
+  header :global(.back svg) {
     stroke-width: 1.4;
   }
   :global([data-touch]) header:has(> :global([data-side-toggle='left'])) {
     padding-inline-start: var(--inset-left);
   }
-  :global([data-touch]) header:has(> [data-phone-back]) {
+  :global([data-touch]) header:has(> :global([data-phone-back])) {
     padding-inline-start: var(--inset-left);
   }
 </style>

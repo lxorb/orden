@@ -1,15 +1,12 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { BackLayer } from '../../ui-kit/src/api'
+  import { BackButton } from '../../ui-kit/src/api'
 
   const { onback, title = '', children }: { onback: () => void; title?: string; children?: Snippet } = $props()
 </script>
 
-<BackLayer {onback} />
 <header>
-  <button class="orden-glyph back" aria-label="Back" title="Back" onclick={onback}>
-    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" /></svg>
-  </button>
+  <BackButton {onback} title="Back" />
   {#if title}<span>{title}</span>{/if}
   {@render children?.()}
 </header>
@@ -20,7 +17,7 @@
     align-items: center;
     gap: var(--space-3);
   }
-  .back {
+  header > :global(.back) {
     margin-inline-start: -6px;
   }
   span {

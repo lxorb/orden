@@ -3,7 +3,7 @@
   import { onMount } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { dur, fly, localNumber } from '../../../platform/src/api'
-  import { closeOnBack, longPress, menu, viewport } from '../../../ui-kit/src/api'
+  import { BackLayer, longPress, menu, viewport } from '../../../ui-kit/src/api'
   import { PhoneHeader } from '../../../phone-kit/src/api'
   import type { Shown } from '../shapes'
   import type { ChatPage } from './chat.svelte'
@@ -68,7 +68,6 @@
     page.repliesAtEnd = atBottom(scroller)
   })
   const canPost = $derived(may(page.view.role, 'post', page.view.meta.posting))
-  $effect(() => closeOnBack(!pushed, onclose))
   let held = $state.raw<Message | null>(null)
   const rowsFor = (message: Message) =>
     messageMenu(
@@ -105,6 +104,7 @@
   }
 </script>
 
+<BackLayer open={!pushed} onback={onclose} />
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <aside
   class="replies"

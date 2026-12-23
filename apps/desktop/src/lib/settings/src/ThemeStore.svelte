@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
-  import { Cross, Facts, layer, scrollbar, viewport } from '../../ui-kit/src/api'
+  import { BackButton, Cross, Facts, layer, scrollbar, viewport } from '../../ui-kit/src/api'
   import { Select, trap } from '../../ui-controls/src/api'
   import { type Scheme, theme } from '../../theme/src/api'
   import {
@@ -93,9 +93,7 @@
   >
     <header role="presentation">
       {#if store.chosen}
-        <button class="orden-glyph back" onclick={leavePreview} aria-label="Back">
-          <svg viewBox="0 0 16 16"><path d="M10 3L5 8l5 5" /></svg>
-        </button>
+        <BackButton onback={leavePreview} held />
         <p class="title">{store.chosen.name}</p>
       {:else}
         <input

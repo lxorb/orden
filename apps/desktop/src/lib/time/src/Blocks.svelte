@@ -8,7 +8,7 @@
   import { untrack } from 'svelte'
   import { midnightOf } from '../../platform/src/api'
   import { localDate } from '../../platform/src/api'
-  import { closeOnBack, DIVIDER, longPress, menu, type MenuEntry } from '../../ui-kit/src/api'
+  import { BackLayer, DIVIDER, longPress, menu, type MenuEntry } from '../../ui-kit/src/api'
   import { BottomSheet, tick } from '../../ui-controls/src/api'
   import ActivityFind from './ActivityFind.svelte'
   import ActivityLayer from './ActivityLayer.svelte'
@@ -89,7 +89,6 @@
   $effect(() => {
     if (selecting && !picking.paths.length) selecting = false
   })
-  $effect(() => closeOnBack(phone && selecting, () => choose(null)))
   const press = (node: HTMLElement, id: string) => (phone ? longPress(node, () => pressed(id)) : undefined)
   function pressed(id: string) {
     tick()
@@ -239,6 +238,7 @@
   const dayName = (day: number) => localDate(day, { weekday: 'long', day: 'numeric', month: 'long' })
 </script>
 
+<BackLayer open={phone && selecting} onback={() => choose(null)} />
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="blocks" class:phone bind:this={list} onkeydown={keyed} data-time-blocks>
   {#if !days.length}

@@ -21,7 +21,7 @@
   import TriangleAlert from 'lucide/dist/esm/icons/triangle-alert.mjs'
   import { localDate, dur, fade } from '../../platform/src/api'
   import { iconChoice } from '../../icon-picker/src/api'
-  import { DIVIDER, menu, type MenuEntry, prompt, said, TRASH_X } from '../../ui-kit/src/api'
+  import { BackButton, DIVIDER, menu, type MenuEntry, prompt, said, TRASH_X } from '../../ui-kit/src/api'
   import { QrCode } from '../../ui-controls/src/api'
   import {
     groupsOf,
@@ -164,9 +164,7 @@
 <article class="item" aria-label={content.title} in:fade={{ duration: dur(120) }}>
   <header class="head">
     {#if stepped}
-      <button class="orden-glyph" type="button" aria-label="Back" title="Back" onclick={() => ui.back()}>
-        <Glyph icon={ArrowLeft} />
-      </button>
+      <BackButton onback={() => ui.back()} held title="Back"><Glyph icon={ArrowLeft} /></BackButton>
     {/if}
     <ItemMark {content} big />
     <div class="named">

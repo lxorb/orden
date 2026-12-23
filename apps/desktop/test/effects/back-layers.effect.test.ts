@@ -2,7 +2,7 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { DetailHead } from '../../src/lib/ui-controls/src/api'
 import { closeOnBack } from '../../src/lib/ui-kit/src/backstack.svelte'
-import { layer as shown, overlays } from '../../src/lib/ui-kit/src/api'
+import { BackLayer, layer as shown, overlays } from '../../src/lib/ui-kit/src/api'
 import { viewport } from '../../src/lib/ui-kit/src/viewport.svelte'
 import Fading from './Fading.svelte'
 import { reactive } from './runes.svelte'
@@ -128,4 +128,16 @@ test('a detail page is closed by Back as by its own arrow', async () => {
   document.querySelector<HTMLElement>('[aria-label=Back]')?.click()
   expect(left).toBe(2)
   await unmount(head)
+})
+test('a Back that was refused after a question asks again at the next Back', async () => {
+  let asked = 0
+  const refuse = () => Promise.resolve((asked += 1))
+  const page = mount(BackLayer, { target: document.body, props: { onback: refuse } })
+  await settle()
+  for (const count of [1, 2]) {
+    history.back()
+    await settle()
+    expect(asked).toBe(count)
+  }
+  await unmount(page)
 })

@@ -199,6 +199,16 @@ const ONLY_IN: Law[] = [
     ],
   },
   {
+    law: 'an arrow that goes back is BackButton, which closes on the Back of a phone; the rest step through a history',
+    pattern: /aria-label=(?:\{?["'`])(?:Go )?[Bb]ack["'`]/,
+    only: [
+      'lib/explorer/src/ExplorerBar.svelte',
+      'lib/tab-strip/src/Tabs.svelte',
+      'lib/ui-kit/src/BackButton.svelte',
+      'lib/web-tab/src/WebBar.svelte',
+    ],
+  },
+  {
     law: 'a shortcut file that is there is rewritten with all it said, and written from its parts only when new',
     pattern: /\bwriteShortcut\(/,
     only: [
