@@ -1594,7 +1594,7 @@ class Runner {
       if (!Array.isArray(found)) return 'unread'
       for (const one of found.slice(told)) onFound(one as Found)
       const last: unknown = found.at(-1)
-      return isRecord(last) && isEnded(last.ended) ? last.ended : 'whole'
+      return isRecord(last) && isEnded(last.ended) ? last.ended : 'unread'
     })
     if (back.length || files.length !== had) this.treeStale()
     for (const path of back) void workspace().arrived(path)

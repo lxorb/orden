@@ -1,6 +1,6 @@
 import { Fuzzy, type FuzzyHit, withoutWords } from './fuzzy'
 import { type Hit, Matcher, type SearchNote } from './match'
-import type { Ended, Query } from './query'
+import { type Ended, endedAs, type Query } from './query'
 
 const BATCH = 24
 export interface Found {
@@ -50,6 +50,6 @@ export async function walkSearch(
     return true
   })
   onFound({ hits, loose: best(loose, limit) })
-  return matcher.ended
+  return endedAs(matcher.ended, narrowed?.ended ?? 'whole')
 }
 const best = (loose: FuzzyHit[], most: number): FuzzyHit[] => loose.sort((a, b) => b.score - a.score).slice(0, most)

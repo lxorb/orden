@@ -75,8 +75,8 @@ describe('an index answer', () => {
       ranges: [{ from: 0, to: 1 }],
     }
     const answer = { hits: [hit], loose: [{ ...hit, score: 2 }], after: null }
-    expect(searchAnswerOf(answer)).toEqual({ ...answer, ended: 'whole' })
-    expect(searchAnswerOf({ ...answer, ended: 'slow' })).toEqual({ ...answer, ended: 'slow' })
+    expect(searchAnswerOf(answer)).toEqual({ ...answer, ended: 'unread' })
+    expect(searchAnswerOf({ ...answer, ended: 'whole' })).toEqual({ ...answer, ended: 'whole' })
     expect(searchAnswerOf({ hits: [hit], loose: [hit], after: null })).toBeNull()
   })
 })

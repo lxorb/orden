@@ -206,6 +206,6 @@ export function searchAnswerOf(value: unknown): SearchAnswer | null {
   if (!isRecord(value) || !(value.after === null || isText(value.after))) return null
   if (!Array.isArray(value.hits) || !value.hits.every(isHit)) return null
   if (!Array.isArray(value.loose) || !value.loose.every(isLoose)) return null
-  const ended = isEnded(value.ended) ? value.ended : 'whole'
+  const ended = isEnded(value.ended) ? value.ended : 'unread'
   return { hits: value.hits, loose: value.loose, after: value.after, ended }
 }

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { fit, Fuzzy, fuzzyTerms, withoutWords } from './fuzzy'
 import { foldedOnce, Matcher, type SearchNote } from './match'
 import { parseQuery } from './query'
+import { walkSearch } from './walk'
 
 const score = (term: string, line: string) => fit(term, line)?.score ?? null
 function marked(term: string, line: string): string {
@@ -228,5 +229,10 @@ describe('ranking notes against each other', () => {
   })
   test('and a note that answers nothing is not in the list', () => {
     expect(ranked('quater', { '/yes.md': 'the quarter', '/no.md': 'nothing of the kind here' })).toEqual(['/yes.md'])
+  })
+  test('and a pattern too slow for the guesses alone ends the search slow', async () => {
+    const one = { path: '/n.md', relative: 'n.md', name: 'n.md', body: `quartrly ${'x'.repeat(200_000)} TODO` }
+    const each = (visit: (note: SearchNote) => boolean) => Promise.resolve(void visit(one))
+    expect(await walkSearch(each, parseQuery('quarterly /.*TODO/'), ['quarterly'], 5, () => undefined)).toBe('slow')
   })
 })

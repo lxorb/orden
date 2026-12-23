@@ -209,7 +209,7 @@ describe('a browser moving a folder of notes it keeps no words of', () => {
     await vi.waitFor(() => expect(finals).toHaveLength(2))
     expect(heard).toEqual([])
     finals[1]?.()
-    expect(await older).toBe('whole')
+    expect(await older).toBe('unread')
     expect(heard).toEqual([`${ROOT}/a.md`, `${ROOT}/b.md`])
   })
   test('the window syncing answers a search at once, not after the writes waiting their turn', async () => {

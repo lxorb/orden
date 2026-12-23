@@ -218,7 +218,8 @@ pub fn search_space(
         }
     }
     send(&window, id, &mut pending, best(loose, limit));
-    Ok(matcher.ended().max(ended))
+    let guessed = narrowed.map_or(Ended::Whole, |one| one.ended());
+    Ok(ended.max(matcher.ended()).max(guessed))
 }
 fn best(mut loose: Vec<FuzzyHit>, most: usize) -> Vec<FuzzyHit> {
     loose.sort_by_key(|hit| Reverse(hit.score()));
