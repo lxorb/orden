@@ -184,7 +184,7 @@ test('a build that is refused leaves no page behind it', async () => {
   const tab = workspace.tabs.at(-1)!
   draw(tab)
   await frames()
-  await soon(() => expect(pages.of(tab.id).openable).toBe(false))
+  await soon(() => expect(pages.of(tab.id).life.at).toBe('refused'))
   expect(pages.of(tab.id).live).toBe(false)
   expect(asked.filter((one) => one.command === 'web_close').at(-1)?.args.keep).toBe(false)
 })

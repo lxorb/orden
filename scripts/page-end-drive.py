@@ -191,7 +191,7 @@ def main() -> int:
         missing = crash(debug, f"{url}/page")
         if missing:
             raise SystemExit(missing)
-        if app.until(f"return orden.pages.of({json.dumps(tab)}).crashed || null", 15) is not True:
+        if app.until(f"return orden.pages.of({json.dumps(tab)}).life.at === 'over' || null", 15) is not True:
             wrong.append("the tab never said its page crashed")
         card = "return [...document.querySelectorAll('.card .name')].some((one) => one.textContent.includes('This page crashed')) || null"
         if app.until(card, 10) is not True:
@@ -210,7 +210,7 @@ def main() -> int:
                 wrong.append(f"the ended page heard {late}")
         again = time.monotonic()
         app.eval(f"[...document.querySelectorAll('.card button')].find((one) => one.textContent.trim() === 'Reload')?.click(); return true")
-        back = f"const p = orden.pages.of({json.dumps(tab)}); return p.live && p.shown && !p.crashed ? true : null"
+        back = f"const p = orden.pages.of({json.dumps(tab)}); return p.live && p.shown ? true : null"
         if app.until(back, 30) is not True or not page_heard("ready", again, 30):
             wrong.append("the page never came back after Reload")
         elif hand:

@@ -1099,7 +1099,7 @@ class Drive:
             rects = self.eval(RECTS)
             area = tuple(rects.get("hole") or rects.get("pane"))
             film = Film(self.desk, inner, lambda frame: lit_cells(frame, area))
-            crashed = self.until("orden.pages.each().some(([, one]) => one.crashed)", 30, 0.25)
+            crashed = self.until("orden.pages.each().some(([, one]) => one.life.at === 'over')", 30, 0.25)
             time.sleep(3.0 if crashed else 0.5)
             card = self.eval("(() => { const one = document.querySelector('[data-pane] .card'); if (!one) return null; const r = one.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] })()")
             own = [tuple(card)] if isinstance(card, list) else []
