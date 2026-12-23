@@ -21,93 +21,77 @@ function said(value) {
     return null
   }
 }
+const why = (error) => String(error?.message ?? error)
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== PORT || port.sender?.id !== chrome.runtime.id) return
   const heard = new Map()
   const opened = new Map()
-  port.onMessage.addListener(async (asked) => {
-    if (asked.kind === 'call') {
-      const { owner, at } = resolve(asked.path)
-      try {
-        if (typeof at !== 'function') throw new Error(`${asked.path.join('.')} is not a function`)
-        const value = await at.apply(owner, asked.args)
-        port.postMessage({ kind: 'answer', id: asked.id, value: said(value) })
-      } catch (error) {
-        port.postMessage({ kind: 'answer', id: asked.id, error: String(error?.message ?? error) })
-      }
-      return
+  const tell = (message) => {
+    try {
+      port.postMessage(message)
+    } catch {
+      // The page has gone; its port says so and every listener with it.
     }
-    if (asked.kind === 'listen') {
-      const { at } = resolve(asked.path)
-      const key = asked.key
-      if (!at?.addListener || heard.has(key)) return
-      const send = (...args) => {
-        try {
-          port.postMessage({ kind: 'event', key, args: said(args) })
-        } catch {
-          // The page has gone; its port says so and every listener with it.
-        }
-      }
+  }
+  const closed = (key, error) => {
+    opened.delete(key)
+    tell({ kind: 'closed', key, ...(error ? { error } : {}) })
+  }
+  const takes = {
+    async call({ id, path, args }) {
+      const { owner, at } = resolve(path)
       try {
-        at.addListener(send, ...(asked.extra ?? []))
+        if (typeof at !== 'function') throw new Error(`${path.join('.')} is not a function`)
+        port.postMessage({ kind: 'answer', id, value: said(await at.apply(owner, args)) })
+      } catch (error) {
+        tell({ kind: 'answer', id, error: why(error) })
+      }
+    },
+    listen({ key, path, extra }) {
+      const { at } = resolve(path)
+      if (!at?.addListener || heard.has(key)) return
+      const send = (...args) => tell({ kind: 'event', key, args: said(args) })
+      try {
+        at.addListener(send, ...(extra ?? []))
         heard.set(key, { at, send })
       } catch (error) {
-        port.postMessage({ kind: 'refused', key, error: String(error?.message ?? error) })
+        tell({ kind: 'refused', key, error: why(error) })
       }
-      const name = asked.path.join('.')
+      const name = path.join('.')
       for (const one of early.filter((event) => event.path === name)) {
         early.splice(early.indexOf(one), 1)
         send(one.details)
       }
-      return
-    }
-    if (asked.kind === 'open') {
-      const key = asked.key
-      const close = (error) => {
-        opened.delete(key)
-        try {
-          port.postMessage({ kind: 'closed', key, ...(error ? { error } : {}) })
-        } catch {
-          // The page has gone, and every port it opened with it.
-        }
-      }
+    },
+    open({ key, path, args }) {
       try {
-        const { owner, at } = resolve(asked.path)
-        const one = at.apply(owner, asked.args)
+        const { owner, at } = resolve(path)
+        const one = at.apply(owner, args)
         opened.set(key, one)
-        one.onMessage.addListener((message) => {
-          try {
-            port.postMessage({ kind: 'port', key, message })
-          } catch {
-            // As above.
-          }
-        })
-        one.onDisconnect.addListener(() => close(chrome.runtime.lastError?.message))
+        one.onMessage.addListener((message) => tell({ kind: 'port', key, message }))
+        one.onDisconnect.addListener(() => closed(key, chrome.runtime.lastError?.message))
       } catch (error) {
-        close(String(error?.message ?? error))
+        closed(key, why(error))
       }
-      return
-    }
-    if (asked.kind === 'post') {
+    },
+    post({ key, message }) {
       try {
-        opened.get(asked.key)?.postMessage(asked.message)
+        opened.get(key)?.postMessage(message)
       } catch (error) {
-        opened.delete(asked.key)
-        port.postMessage({ kind: 'closed', key: asked.key, error: String(error?.message ?? error) })
+        closed(key, why(error))
       }
-      return
-    }
-    if (asked.kind === 'close') {
-      opened.get(asked.key)?.disconnect()
-      opened.delete(asked.key)
-      return
-    }
-    if (asked.kind === 'unlisten') {
-      const one = heard.get(asked.key)
-      if (one) one.at.removeListener(one.send)
-      heard.delete(asked.key)
-    }
-  })
+    },
+    close({ key }) {
+      opened.get(key)?.disconnect()
+      opened.delete(key)
+    },
+    unlisten({ key }) {
+      const one = heard.get(key)
+      one?.at.removeListener(one.send)
+      heard.delete(key)
+    },
+  }
+  port.onMessage.addListener((asked) => void takes[asked.kind]?.(asked))
   port.onDisconnect.addListener(() => {
     for (const one of heard.values()) one.at.removeListener(one.send)
     heard.clear()
