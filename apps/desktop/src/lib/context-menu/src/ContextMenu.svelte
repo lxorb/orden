@@ -7,6 +7,8 @@
     type Spelling,
     spelled,
     layer,
+    keptIn,
+    popupRoom,
     viewport,
     DIVIDER,
     menu,
@@ -118,12 +120,13 @@
     const at = row.getBoundingClientRect()
     const edge = parent.getBoundingClientRect()
     const home = element.getBoundingClientRect()
-    const { offsetWidth: width, offsetHeight: height } = node
+    const size = { width: node.offsetWidth, height: node.offsetHeight }
     const gap = 2
     const right = edge.right + gap
-    const x = right + width > window.innerWidth - 8 ? Math.max(8, edge.left - gap - width) : right
+    const room = popupRoom()
+    const beside = right + size.width > room.right ? edge.left - gap - size.width : right
     const lift = node.querySelector<HTMLElement>('.orden-row')?.offsetTop ?? 0
-    const y = Math.max(8, Math.min(at.top - lift, window.innerHeight - height - 8))
+    const { x, y } = keptIn(room, beside, at.top - lift, size)
     node.style.left = `${x - home.left - element.clientLeft}px`
     node.style.top = `${y - home.top - element.clientTop}px`
   }
@@ -139,16 +142,6 @@
       ),
     )
   }
-  function insets(node: HTMLElement) {
-    const style = getComputedStyle(node)
-    const px = (name: string) => parseFloat(style.getPropertyValue(name)) || 0
-    return {
-      top: px('--inset-top'),
-      right: px('--inset-right'),
-      bottom: px('--inset-bottom'),
-      left: px('--inset-left'),
-    }
-  }
   $effect(() =>
     layer(
       menu.open,
@@ -159,29 +152,17 @@
   )
   $effect(() => {
     if (!menu.open || !element || sheet) return
-    const { width, height } = element.getBoundingClientRect()
-    if (!callout) {
-      above = false
-      const y = menu.up ? menu.y - element.offsetHeight : menu.y
-      position = {
-        x: Math.max(8, Math.min(menu.x, window.innerWidth - width - 8)),
-        y: Math.max(8, Math.min(y, window.innerHeight - height - 8)),
-      }
-      return
-    }
-    const { offsetWidth: full, offsetHeight: tall } = element
-    const seen = window.visualViewport
-    const inset = insets(element)
-    const left = (seen?.offsetLeft ?? 0) + inset.left + 8
-    const right = (seen ? seen.offsetLeft + seen.width : window.innerWidth) - inset.right - 8
-    const top = (seen?.offsetTop ?? 0) + inset.top + 8
-    const bottom = (seen ? seen.offsetTop + seen.height : window.innerHeight) - inset.bottom - 8
-    const clear = 16
-    above = menu.y - clear - tall >= top
-    position = {
-      x: Math.max(left, Math.min(menu.x - full / 2, right - full)),
-      y: above ? menu.y - clear - tall : Math.min(menu.y + clear, bottom - tall),
-    }
+    const size = { width: element.offsetWidth, height: element.offsetHeight }
+    const clear = callout ? 16 : 0
+    const over = menu.y - clear - size.height
+    const room = popupRoom()
+    above = callout && over >= room.top
+    position = keptIn(
+      room,
+      callout ? menu.x - size.width / 2 : menu.x,
+      above || (menu.up && !callout) ? over : menu.y + clear,
+      size,
+    )
   })
   $effect(() => {
     const seen = window.visualViewport
@@ -418,7 +399,7 @@
     min-width: 11rem;
     padding: var(--space-1);
     transform-origin: top left;
-    max-height: calc(100dvh - 16px);
+    max-height: var(--popup-most);
     display: flex;
     flex-direction: column;
     user-select: none;
@@ -468,7 +449,7 @@
   .side {
     position: absolute;
     min-width: 11rem;
-    max-height: calc(100dvh - 16px);
+    max-height: var(--popup-most);
     padding: var(--space-1);
     display: flex;
     flex-direction: column;

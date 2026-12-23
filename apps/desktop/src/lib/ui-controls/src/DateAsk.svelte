@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { fade, LAYER } from '../../platform/src/api'
-  import { layer } from '../../ui-kit/src/api'
+  import { keptIn, layer, popupRoom } from '../../ui-kit/src/api'
   import Calendar from './Calendar.svelte'
   import { todayIso } from './calendar'
   import { spendClick } from './spent-click'
@@ -23,10 +23,9 @@
   let clock = $state(untrack(() => value))
   function inSight(node: HTMLElement) {
     const box = node.getBoundingClientRect()
-    const room = window.innerHeight - 8
-    if (box.bottom > room) node.style.top = `${Math.max(8, room - box.height)}px`
-    const wide = window.innerWidth - 8
-    if (box.right > wide) node.style.left = `${Math.max(8, wide - box.width)}px`
+    const { x, y } = keptIn(popupRoom(), box.left, box.top, box)
+    node.style.left = `${x}px`
+    node.style.top = `${y}px`
   }
   $effect(() => layer(true, () => onpick(null)))
   function onkeydown(event: KeyboardEvent) {
