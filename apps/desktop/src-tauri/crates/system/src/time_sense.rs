@@ -210,20 +210,18 @@ mod platform {
 mod platform {
 
     use objc2_app_kit::NSWorkspace;
+    use orden_base::printed::words;
 
     use super::Power;
     use crate::app_icon::Source;
 
-    fn said(program: &str, args: &[&str]) -> Option<String> {
-        let out = orden_base::outside::command(program).args(args).output().ok()?;
-        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
-    }
     pub fn power() -> Power {
-        let lid = said("ioreg", &["-r", "-k", "AppleClamshellState", "-d", "1"]).and_then(|text| {
-            let line = text.lines().find(|one| one.contains("\"AppleClamshellState\""))?;
-            Some(!line.contains("Yes"))
-        });
-        let locked = said("ioreg", &["-n", "Root", "-d", "1"])
+        let lid =
+            words("ioreg", &["-r", "-k", "AppleClamshellState", "-d", "1"]).and_then(|text| {
+                let line = text.lines().find(|one| one.contains("\"AppleClamshellState\""))?;
+                Some(!line.contains("Yes"))
+            });
+        let locked = words("ioreg", &["-n", "Root", "-d", "1"])
             .map(|text| text.contains("\"CGSSessionScreenIsLocked\"=Yes"));
         Power { lid, locked }
     }

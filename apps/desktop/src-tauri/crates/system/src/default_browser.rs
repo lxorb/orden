@@ -275,17 +275,9 @@ mod platform {
         Ok(())
     }
     fn handler_of(scheme: &str) -> Option<String> {
-        let out = orden_base::printed::output(
-            orden_base::outside::command("xdg-mime").args([
-                "query",
-                "default",
-                &format!("x-scheme-handler/{scheme}"),
-            ]),
-            std::time::Duration::from_secs(5),
-        )
-        .ok()?;
-        let entry = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-        (!entry.is_empty()).then_some(entry)
+        let kind = format!("x-scheme-handler/{scheme}");
+        orden_base::printed::words("xdg-mime", &["query", "default", &kind])
+            .filter(|entry| !entry.is_empty())
     }
 }
 #[cfg(test)]

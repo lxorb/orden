@@ -28,6 +28,10 @@ pub fn output(command: &mut Command, patience: Duration) -> io::Result<Output> {
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
     wait_output(child, patience)
 }
+pub fn words(program: &str, args: &[&str]) -> Option<String> {
+    let out = output(crate::outside::command(program).args(args), Duration::from_secs(5)).ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
 pub fn said(command: &mut Command, patience: Duration) -> io::Result<Option<Vec<u8>>> {
     let mut child =
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;

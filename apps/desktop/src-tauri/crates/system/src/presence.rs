@@ -88,12 +88,7 @@ mod platform {
         Some(Input { idle_ms, front: NSRunningApplication::currentApplication().isActive() })
     }
     pub fn computer_name() -> Option<String> {
-        let out = orden_base::printed::output(
-            orden_base::outside::command("scutil").args(["--get", "ComputerName"]),
-            std::time::Duration::from_secs(3),
-        )
-        .ok()?;
-        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+        orden_base::printed::words("scutil", &["--get", "ComputerName"])
     }
 }
 #[cfg(target_os = "linux")]
