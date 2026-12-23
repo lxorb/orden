@@ -54,6 +54,7 @@ describe('a merge into a note that has front matter', () => {
   test.each([
     ['  two: 2', 'one:\n  - 1', '  two: 2\n  one:\n    - 1'],
     ['two: 2', '    one: |\n      1', 'two: 2\none: |\n  1'],
+    ['  two: 2', '    one: |\n      1\n    \n  \n      2', '  two: 2\n  one: |\n    1\n\n\n    2'],
   ])('sets what it carries over as deep as the properties there: %j and %j', (into, from, both) => {
     expect(merged(`---\n${into}\n---\n`, `---\n${from}\n---\n`)).toBe(`---\n${both}\n---`)
   })

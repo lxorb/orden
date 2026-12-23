@@ -139,7 +139,11 @@ export function frontMatterEntry(source: string, key: string, indent = ''): stri
   return source
     .slice(line.from, cutTo(source, line))
     .split('\n')
-    .map((one) => (one.trim() && one.startsWith(block.indent) ? indent + one.slice(block.indent.length) : one))
+    .map((one) => {
+      if (!one.startsWith(block.indent)) return one.trim() ? one : one.replace(/[ \t]+/, '')
+      const said = one.slice(block.indent.length)
+      return said.trim() ? indent + said : said
+    })
     .join('\n')
 }
 export function frontMatterEdit(
