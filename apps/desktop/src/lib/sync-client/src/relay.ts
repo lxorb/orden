@@ -4,7 +4,8 @@ import {
   encodeAwarenessUpdate,
   removeAwarenessStates,
 } from 'y-protocols/awareness'
-import * as Y from 'yjs'
+import type * as Y from 'yjs'
+import { rule } from '@orden/rooms'
 import { MINE } from './docs'
 
 const RELAYED = 'relayed'
@@ -106,7 +107,7 @@ export class LiveRelay {
     if (typeof id !== 'string' || !this.wants.get(from)?.has(id)) return
     const live = this.lives.get(id)
     if (!live || said.gen !== live.gen) return
-    if (isBytes(said.update)) Y.applyUpdate(live.on, said.update, MINE)
+    if (isBytes(said.update)) rule(live.on, said.update, MINE)
     const heard = this.heard.get(id)
     if (!heard || !isBytes(said.aware) || typeof said.client !== 'number') return
     const clients = this.clients.get(from) ?? new Map<string, number>()

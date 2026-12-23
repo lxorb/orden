@@ -1,5 +1,5 @@
 import { setPeers } from '@orden/editor'
-import { TEXT } from '@orden/rooms'
+import { take, TEXT } from '@orden/rooms'
 import { fold } from '@orden/rooms/fold'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import * as Y from 'yjs'
@@ -217,7 +217,7 @@ export class Mirror {
   }
   private take(down: Down) {
     if (down.gen !== undefined && down.gen !== this.gen) return
-    if (down.update) Y.applyUpdate(this.doc, down.update, LEADER)
+    if (down.update) take(this.doc, down.update, LEADER)
     if (down.aware) applyAwarenessUpdate(this.awareness, down.aware, LEADER)
     if (down.file !== undefined && this.note) this.note.onDisk = down.file
   }
