@@ -60,7 +60,9 @@
         </span>
       {/if}
       {#if closable}
-        <button type="button" class="end orden-chip" onclick={() => page.closePoll(message)}>End poll</button>
+        <button type="button" class="end orden-chip" onclick={() => page.vote(message, mine, { close: true })}
+          >End poll</button
+        >
       {/if}
     </div>
   </div>

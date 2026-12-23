@@ -1,10 +1,11 @@
 import type { FileRef, Member, Message, Post, Who } from '@orden/chats'
 import { chatLink } from '@orden/chats/links'
+import { unawaited } from '@orden/contracts'
 import type { Box } from '../../../chat-kit/src/api'
 import { copyText } from '../../../ui-controls/src/api'
 import { host } from './host'
 import { chatsView } from './chats-view.svelte'
-import { type ChatEntry, type Draft, editKeyOf, type Scheduled, type Shown, unlessOtherAccount } from '../shapes'
+import { type Act, type ChatEntry, type Draft, editKeyOf, type Scheduled, type Shown } from '../shapes'
 import type { View } from '../view.svelte'
 import { trimmed } from './compose'
 import { type Item, rowsOf } from './rows'
@@ -113,13 +114,12 @@ export class ChatPage {
   markUnread(message: Message): void {
     this.view.markUnread(message.seq)
   }
-  private do(asked: Promise<unknown>): void {
-    void asked.catch(unlessOtherAccount)
-  }
-  private send(draft: Draft): Promise<string> {
-    if (draft.parent) this.repliesAtEnd = true
-    if (!draft.parent || draft.alsoToChat) this.do(this.toEnd())
-    return store().post(this.id, draft)
+  private write(act: Act): Promise<boolean> {
+    if (act.kind === 'post' && act.sendAt === undefined) {
+      if (act.parent) this.repliesAtEnd = true
+      if (!act.parent || act.alsoToChat) unawaited(this.toEnd())
+    }
+    return store().write(this.id, act, this.account)
   }
   async post(
     text: string,
@@ -129,28 +129,17 @@ export class ChatPage {
     if (!body && !more.files?.length && !more.poll) return
     const quoting = !more.parent && this.doing?.t === 'quote' ? this.doing : null
     const quote = quoting ? { quote: quoting.message.id } : {}
-    const draft: Draft = { ...more, body, account: this.account, ...quote }
-    const sent = this.send(draft)
+    const sent = this.write({ kind: 'post', ...more, body, ...quote })
     if (quoting) this.doing = null
-    await sent.catch((error: unknown) => {
-      this.doing ??= quoting
-      unlessOtherAccount(error)
-    })
+    let went = false
+    try {
+      went = await sent
+    } finally {
+      if (!went) this.doing ??= quoting
+    }
   }
-  async schedule(text: string, sendAt: number, more: Pick<Draft, 'files' | 'from'> = {}): Promise<void> {
-    const body = trimmed(text)
-    if (!body && !more.files?.length) return
-    const draft: Draft = { ...more, body, account: this.account }
-    await store().schedule(this.id, draft, sendAt).catch(unlessOtherAccount)
-  }
-  async reschedule(held: Post, text: string, sendAt: number | null, from?: string): Promise<void> {
-    const body = trimmed(text)
-    if (!body && !held.files?.length && !held.poll) return
-    const { files: sent, ...rest } = held
-    const more = { ...(sent ? { sent } : {}), ...(from ? { from } : {}) }
-    const draft: Draft = { ...rest, ...more, body, account: this.account }
-    const asked = sendAt === null ? this.send(draft) : store().schedule(this.id, draft, sendAt)
-    await asked.catch(unlessOtherAccount)
+  resend({ files: sent, ...post }: Post, more: Pick<Partial<Draft>, 'body' | 'from' | 'sendAt'>): Promise<boolean> {
+    return this.write({ ...post, ...(sent ? { sent } : {}), ...more })
   }
   async rewrite(held: Scheduled, text: string): Promise<void> {
     const { post } = held
@@ -162,8 +151,8 @@ export class ChatPage {
       return
     }
     const asked = waits
-      ? this.reschedule(post, body, waits.sendAt, editKeyOf(this.id, post.message))
-      : store().edit(this.id, post.message, body, this.account).catch(unlessOtherAccount)
+      ? this.resend(post, { body, sendAt: waits.sendAt, from: editKeyOf(this.id, post.message) })
+      : this.write({ kind: 'edit', target: post.message, body })
     this.doing = null
     await asked
   }
@@ -193,29 +182,25 @@ export class ChatPage {
       return
     }
     this.doing = null
-    this.do(store().edit(this.id, message.id, body, this.account))
+    void this.write({ kind: 'edit', target: message.id, body })
   }
   remove(message: string): void {
-    this.do(store().remove(this.id, message, this.account))
+    void this.write({ kind: 'delete', target: message })
   }
   react(message: Message, emoji: string): void {
     const me = this.me
     const on = !(me && message.reactions[emoji]?.includes(me))
     if (on) quickReactions.reacted(emoji)
-    this.do(store().react(this.id, message.id, emoji, on, this.account))
+    void this.write({ kind: 'react', target: message.id, emoji, on })
   }
   pin(message: Message): void {
-    this.do(store().pin(this.id, message.id, !message.pinned, this.account))
+    void this.write({ kind: 'pin', target: message.id, on: !message.pinned })
   }
-  vote(message: Message, answers: number[]): void {
-    this.do(store().vote(this.id, message.id, answers, false, this.account))
-  }
-  closePoll(message: Message): void {
-    const mine = this.me ? (message.poll?.votes[this.me] ?? []) : []
-    this.do(store().vote(this.id, message.id, mine, true, this.account))
+  vote(message: Message, answers: number[], end: { close?: true } = {}): void {
+    void this.write({ kind: 'vote', target: message.id, answers, ...end })
   }
   topic(topic: string): void {
-    this.do(store().setMeta(this.id, { topic }, this.account))
+    void this.write({ kind: 'meta', topic })
   }
   retry(message: string): void {
     void store().retry(this.id, message)

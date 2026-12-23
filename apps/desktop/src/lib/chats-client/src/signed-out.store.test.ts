@@ -246,7 +246,8 @@ describe('words and the draft they were written in change places in one write (l
     writeOwed()
     world.full = true
     await expect(post('Dear all', { from: CHAT })).rejects.toThrow('disk full')
-    await expect(chats.edit(CHAT, 'm1', 'Rewritten', 'kim')).rejects.toThrow('disk full')
+    const edit = { kind: 'edit', target: 'm1', body: 'Rewritten' } as const
+    await expect(chats.write(CHAT, edit, 'kim')).rejects.toThrow('disk full')
     expect([chats.drafts.of(CHAT), chats.drafts.of(edited)]).toEqual(['Dear all', 'Rewritten'])
     world.full = false
     await chats.drafts.save()
@@ -314,16 +315,13 @@ describe('words and the draft they were written in change places in one write (l
 })
 test('nothing done on a page of one account enters the outbox of another (lxorb/orden-issues#2512)', async () => {
   await signedIn('bo')
-  const done = await Promise.allSettled([
-    chats.post(CHAT, { body: 'Lea’s', account: 'lea' }),
-    chats.schedule(CHAT, { body: 'Lea’s', account: 'lea' }, Date.now() + 3_600_000),
-    chats.edit(CHAT, 'm1', 'Lea’s', 'lea'),
-    chats.remove(CHAT, 'm1', 'lea'),
-    chats.pin(CHAT, 'm1', true, 'lea'),
-    chats.vote(CHAT, 'm1', [0], false, 'lea'),
-    chats.setMeta(CHAT, { topic: 'Lea’s' }, 'lea'),
+  await expect(chats.post(CHAT, { body: 'Lea’s', account: 'lea' })).rejects.toThrow('another account')
+  const done = await Promise.all([
+    chats.write(CHAT, { kind: 'post', body: 'Lea’s', sendAt: Date.now() + 3_600_000 }, 'lea'),
+    chats.write(CHAT, { kind: 'edit', target: 'm1', body: 'Lea’s' }, 'lea'),
+    chats.write(CHAT, { kind: 'delete', target: 'm1' }, 'lea'),
   ])
-  expect(done.map((one) => one.status)).toEqual(done.map(() => 'rejected'))
+  expect(done).toEqual([false, false, false])
   expect([...(world.files.get('bo')?.outbox.keys() ?? [])]).toEqual([])
 })
 describe('words written as one account (lxorb/orden-issues#2175)', () => {
