@@ -3,8 +3,8 @@
   import { cubicOut } from 'svelte/easing'
   import { dayOf, dur, fly } from '../../platform/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { DateField } from '../../ui-controls/src/api'
-  import { hang, layer, segmented, tabKeys } from '../../ui-kit/src/api'
+  import { DateField, Segmented } from '../../ui-controls/src/api'
+  import { hang, layer, tabKeys } from '../../ui-kit/src/api'
   import type { TimeRange, TimeTabHeld } from '@orden/contracts'
   import Activities from './Activities.svelte'
   import Blocks from './Blocks.svelte'
@@ -82,8 +82,9 @@
     if (shownKind !== 'custom') choose(stepped(shownKind, firstDay(shownKind, day), by))
     else if (custom) custom = shifted(custom, by)
   }
-  function pick(next: Kind) {
+  function pick(next: Kind, chip: HTMLElement) {
     if (next === 'custom') {
+      customChip = chip
       draft = [custom?.from ?? from, custom?.to ?? to]
       customOpen = true
       return
@@ -118,28 +119,7 @@
 
     <div class="bar" data-time-range>
       {#if !timeline}
-        <div class="orden-segmented" role="radiogroup" aria-label="Range" use:segmented>
-          {#each RANGES as { id, label } (id)}
-            {#if id === 'custom'}
-              <button
-                type="button"
-                role="radio"
-                aria-checked={kind === id}
-                class:on={kind === id}
-                bind:this={customChip}
-                onclick={() => pick(id)}>{label}</button
-              >
-            {:else}
-              <button
-                type="button"
-                role="radio"
-                aria-checked={kind === id}
-                class:on={kind === id}
-                onclick={() => pick(id)}>{label}</button
-              >
-            {/if}
-          {/each}
-        </div>
+        <Segmented label="Range" options={RANGES} value={kind} onpick={pick} />
       {/if}
       <div class="moving">
         <button type="button" class="orden-glyph step" aria-label="Previous" title="Previous" onclick={() => step(-1)}

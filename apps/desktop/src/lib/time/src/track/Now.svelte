@@ -8,6 +8,7 @@
   import { isOwn } from '../counted'
   import { piecesIn, spanAt, ticking as tickingText } from '../days'
   import { clock, length, nameOf, tintOf } from '../look'
+  import type { Activity } from '../records'
   import { rangeTotals } from '../schedule'
   import { time } from '../time.svelte'
   import { activityMenu } from './activity-menu'
@@ -39,14 +40,9 @@
     adding = false
     tap(activity)
   }
-  function held(node: HTMLElement, id: string) {
-    const made = longPress(node, (event) => {
-      const one = time.activity(id)
-      if (!one) return
-      tick()
-      activityMenu(event, one, () => onedit(one.id))
-    })
-    return { destroy: () => made.destroy() }
+  function held(event: MouseEvent, one: Activity) {
+    tick()
+    activityMenu(event, one, () => onedit(one.id))
   }
 </script>
 
@@ -84,7 +80,7 @@
       style:--tint={tintOf(one.id)}
       aria-pressed={running?.activity === one.id}
       data-track-tile={one.name}
-      use:held={one.id}
+      use:longPress={(event) => held(event, one)}
       oncontextmenu={(event) => event.preventDefault()}
       onclick={() => tap(one.id)}
     >

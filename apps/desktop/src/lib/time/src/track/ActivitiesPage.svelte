@@ -13,14 +13,7 @@
     const said = await prompt.ask({ title: 'New activity', placeholder: 'Name', confirmLabel: 'Add' })
     if (said?.trim()) time.addActivity(said)
   }
-  function more(event: MouseEvent, id: string) {
-    const one = time.activity(id)
-    if (one) activityMenu(event, one, () => onopen(one.id))
-  }
-  function held(node: HTMLElement, id: string) {
-    const made = longPress(node, (event) => more(event, id))
-    return { destroy: () => made.destroy() }
-  }
+  const more = (event: MouseEvent, one: Activity) => activityMenu(event, one, () => onopen(one.id))
 </script>
 
 {#snippet row(activity: Activity)}
@@ -29,9 +22,9 @@
     class="orden-row entry"
     data-activity={activity.id}
     data-activity-open
-    use:held={activity.id}
+    use:longPress={(event) => more(event, activity)}
     use:reorder.row={activity.archived ? null : activity.id}
-    oncontextmenu={(event) => (viewport.touch ? event.preventDefault() : more(event, activity.id))}
+    oncontextmenu={(event) => (viewport.touch ? event.preventDefault() : more(event, activity))}
     onclick={() => onopen(activity.id)}
   >
     <span class="tile" class:gone={activity.archived}><ActivityMark activity={activity.id} size={20} /></span>
