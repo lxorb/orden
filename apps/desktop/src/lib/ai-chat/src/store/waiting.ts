@@ -1,7 +1,7 @@
 import { owed, oweTogether } from '../../../held-database/src/api'
 import { ifFree, livingWindows, locksHere, locksWork, log } from '../../../platform/src/api'
 import { loadSlots } from '../../../session/src/api'
-import type { Once } from '../commands/types'
+import type { Way } from '../commands/types'
 import type { Around } from './gather'
 import type { Mention } from './mentions'
 
@@ -11,7 +11,7 @@ export interface Waiting {
   text: string
   chips: Mention[]
   around?: Around
-  once?: Once
+  once?: Way
 }
 const WHO = 'chats'
 const rows = owed<Waiting & { window: number }>('ai-waiting')

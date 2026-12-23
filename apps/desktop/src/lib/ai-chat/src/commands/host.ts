@@ -1,5 +1,5 @@
 import { ai, complete, type Message, type NoticeCode, type Thread } from '../../../ai-providers/src/api'
-import type { Ended, Once, Panel } from './types'
+import type { Ended, Once, Panel, Way } from './types'
 
 export interface Host {
   panel: Panel
@@ -33,7 +33,7 @@ export function hostOf(panel: Panel): Host {
     },
   }
 }
-export function sendHere({ panel }: Host, thread: Thread | null, text: string, once?: Once): void {
+export function sendHere({ panel }: Host, thread: Thread | null, text: string, once?: Way): void {
   panel.send(text, thread ?? panel.ensure(), once)
 }
 export function waitFor(ms: number, signal: AbortSignal): Promise<void> {

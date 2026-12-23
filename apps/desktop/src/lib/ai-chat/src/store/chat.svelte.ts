@@ -103,7 +103,7 @@ import {
   rememberModel,
   rememberOpen,
 } from './prefs'
-import type { Attached, Ended, Once, Panel } from '../commands/types'
+import type { Attached, Ended, Once, Panel, Way } from '../commands/types'
 import { engineOf } from './setup'
 import { snapshot } from './snapshot'
 import { keepWaiting, takeWaiting, type Waiting } from './waiting'
@@ -122,7 +122,8 @@ export interface Queued {
   text: string
   chips: Mention[]
   around: Around
-  once?: Once
+  once?: Way
+  signal?: AbortSignal
   settle?: (ended: Ended) => void
   back?: boolean
 }
@@ -770,11 +771,11 @@ class Chat implements Panel {
   }
   readonly switchBranch = (thread: Thread, turn: string, step: number): boolean =>
     !this.answers(thread) && switchBranch(thread, turn, step)
-  send(text: string, thread = this.ensure(), once?: Once): void {
+  send(text: string, thread = this.ensure(), once?: Way): void {
     this.say(thread, text, [], this.around?.() ?? { front: null, selection: '' }, once)
   }
   around: (() => Around) | null = null
-  private say(thread: Thread, text: string, chips: Mention[], around: Around, once?: Once): void {
+  private say(thread: Thread, text: string, chips: Mention[], around: Around, once?: Way): void {
     this.choices++
     const back = this.queued[thread.id]
     if (back?.length) this.queued = { ...this.queued, [thread.id]: back.map((one) => ({ ...one, back: false })) }
@@ -806,12 +807,13 @@ class Chat implements Panel {
         })),
         around: { front: null, selection: '' },
         ...(once ? { once } : {}),
+        ...(once?.signal ? { signal: once.signal } : {}),
         settle,
       })
     })
   }
   private async run(thread: Thread, send: Queued): Promise<void> {
-    const { text, chips, around, once } = send
+    const { text, chips, around, once, signal } = send
     if (!ai.provider(thread.provider)) {
       const ended = refused(new Error(NO_PROVIDER))
       this.unsent(thread, ended, send)
@@ -832,8 +834,8 @@ class Chat implements Panel {
       return
     }
     const stop = () => stopper.abort()
-    once?.signal?.addEventListener('abort', stop)
-    if (once?.signal?.aborted) stop()
+    signal?.addEventListener('abort', stop)
+    if (signal?.aborted) stop()
     lend(thread, {
       ...(once?.mode ? { mode: once.mode } : {}),
       ...(once?.model ? { model: once.model } : {}),
@@ -844,7 +846,7 @@ class Chat implements Panel {
       .then((draft) => this.sendDraft(thread, draft, stopper))
       .catch(refused)
     if (readOutside(thread.turns)) ended.outside = true
-    once?.signal?.removeEventListener('abort', stop)
+    signal?.removeEventListener('abort', stop)
     const queued = this.unsent(thread, ended, send)
     await this.ended(thread, stopper, ended, !queued)
     this.left(thread, send)

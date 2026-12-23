@@ -2,10 +2,12 @@ import type { Limit } from '../../../ai-providers/src/api'
 import type { Provider } from '../../../ai-providers/src/api'
 import type { Command, Effort, Mode, Stop, Thread, Turn, Usage } from '../../../ai-providers/src/api'
 
-export interface Once {
+export interface Way {
   mode?: Mode
   model?: string
   effort?: Effort
+}
+export interface Once extends Way {
   signal?: AbortSignal
 }
 export interface Ended {
@@ -21,7 +23,7 @@ export interface Attached {
   text: string
 }
 export interface Panel {
-  send(text: string, thread?: Thread, once?: Once): void
+  send(text: string, thread?: Thread, once?: Way): void
   newThread(): void
   showThreads(query?: string): void
   rename(name?: string, id?: string): Promise<void>
