@@ -38,7 +38,16 @@ import { settleShortcuts } from '@orden/scan/settle'
 import { baseOf, behind, unixLines } from './ancestry'
 import { type Clash, type ConflictRule, DEFAULT_RULE } from './conflicts'
 import { ASIDE, ASIDES, isAside } from './former-aside'
-import { fileStamp, heldBy, type Mirror, type Moving, removedHere, type Tracked, type TrackedFile } from './mirror'
+import {
+  baseVersion,
+  fileStamp,
+  heldBy,
+  type Mirror,
+  type Moving,
+  removedHere,
+  type Tracked,
+  type TrackedFile,
+} from './mirror'
 import { isGone, letGoOf, present, Root } from './standing'
 import { type Folded, foldWebCopies } from './web-copies'
 import { NotWritten, removedAsRead, renaming } from './write-down'
@@ -347,8 +356,8 @@ async function pulled(there: Root, mirror: Mirror, token: string, joined: Joined
         if (remote.deleted || waits.has(remote.id)) continue
         const tracked = mirror.notes[remote.path]
         if (tracked?.version === remote.version) continue
-        const keep = (hash = remote.hash) => {
-          mirror.notes[remote.path] = { id: remote.id, version: remote.version, hash }
+        const keep = () => {
+          mirror.notes[remote.path] = { id: remote.id, version: remote.version, hash: remote.hash }
         }
         const wrote = () => {
           keep()
@@ -412,7 +421,7 @@ async function pulled(there: Root, mirror: Mirror, token: string, joined: Joined
               theirs: content,
               at: Date.now(),
             })
-            keep('')
+            mirror.notes[remote.path] = { id: remote.id, version: remote.version, hash: '', undecided: true }
             continue
           }
           if (rule === 'newest' && (await theirsIsNewer(target, remote.updatedAt))) {
@@ -853,13 +862,13 @@ async function heldMovedUpThere(
   const there = await api.readNote(token, tracked.id)
   const { note } = await api.writeNote(token, tracked.id, path, there.content, there.note.version)
   return {
-    tracked: { id: note.id, version: note.version, hash: tracked.hash },
+    tracked: { id: note.id, version: note.version, hash: tracked.hash, undecided: true },
     words: there.content,
   }
 }
 async function renamedUpThere(token: string, tracked: Tracked, path: string, content: string): Promise<Tracked> {
   try {
-    const { note } = await api.writeNote(token, tracked.id, path, content, tracked.version)
+    const { note } = await api.writeNote(token, tracked.id, path, content, baseVersion(tracked))
     return { id: note.id, version: note.version, hash: note.hash }
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 409) throw error
@@ -1058,7 +1067,7 @@ async function pushed(there: Root, mirror: Mirror, token: string, joined: Joined
     const earlier = mirror.offered[path]
     mirror.offered = { ...mirror.offered, [path]: hash }
     try {
-      const { note } = await api.writeNote(token, tracked.id, path, content, tracked.version)
+      const { note } = await api.writeNote(token, tracked.id, path, content, baseVersion(tracked))
       mirror.notes[path] = { id: note.id, version: note.version, hash: note.hash }
       mirror.offered = without(mirror.offered, path)
       sending.sent?.(path)
@@ -1377,7 +1386,7 @@ async function keepBoth(
       theirs: sent,
       at: Date.now(),
     })
-    mirror.notes[path] = { ...theirsHeld, hash: '' }
+    mirror.notes[path] = { ...theirsHeld, hash: '', undecided: true }
     return
   }
   if (rule === 'newest') {

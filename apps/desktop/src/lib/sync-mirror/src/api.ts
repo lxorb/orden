@@ -2,6 +2,7 @@ import { account } from '../../accounts/src/api'
 export { type Answer, type Clash, type ConflictRule, conflictRule, DEFAULT_RULE } from './conflicts'
 export {
   backHere,
+  decidedHere,
   type Mirror,
   MIRRORS_KEY,
   mirrorsFor,

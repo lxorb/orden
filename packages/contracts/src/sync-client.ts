@@ -201,6 +201,7 @@ export interface SyncStorePort {
   pathOf(id: string): string | null
   idOf(path: string): string | null
   moved(from: string, to: string): unknown
+  decided(id: string, version: number): void
   entryIdAt(root: string, path: string): string | null
   entryPathOf(root: string, id: string): string | null
 }

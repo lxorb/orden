@@ -1017,7 +1017,7 @@ describe('a note both sides changed, when somebody chose to be asked', () => {
     expect(fake.disk.get(`${ROOT}/note.md`)).toBe('base\nwritten here\n')
     expect(conflicts()).toEqual([])
     expect(fake.calls).toEqual([])
-    expect(mirror.notes['note.md']).toEqual({ id, version: 2, hash: '' })
+    expect(mirror.notes['note.md']).toEqual({ id, version: 2, hash: '', undecided: true })
   })
   test('and a push while the question waits sends nothing over the other copy', async () => {
     const { mirror, id } = await disagreeing()

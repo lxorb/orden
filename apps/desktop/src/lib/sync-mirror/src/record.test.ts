@@ -126,9 +126,11 @@ describe('a note waiting to be settled', () => {
   })
   test('is settled where its note is now, found by its id', async () => {
     held([aClash('/Work/Plan.md')])
-    const stop = serveSyncStore({ pathOf: () => '/Work/Goals.md', idOf: () => 'another-id' })
+    const decided = vi.fn()
+    const stop = serveSyncStore({ pathOf: () => '/Work/Goals.md', idOf: () => 'another-id', decided })
     await record.settle(record.clashes[0]!, 'theirs')
     stop()
+    expect(decided.mock.calls).toEqual([['note-id', 2]])
     expect(invoked.map((one) => one.path)).not.toContain('/Work/Plan.md')
     expect(invoked).toContainEqual({ command: 'write_note', path: '/Work/Goals.md' })
   })
