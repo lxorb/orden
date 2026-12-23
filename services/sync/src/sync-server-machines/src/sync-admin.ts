@@ -1,5 +1,5 @@
-import { Hono, type MiddlewareHandler } from 'hono'
-import { tokenIn, readBody, sha256, type Env, type Variables } from '../../sync-server/src/api'
+import { type Context, Hono } from 'hono'
+import { type App, readBody, sessionIn } from '../../sync-server/src/api'
 import {
   accountBy,
   minimum,
@@ -13,42 +13,27 @@ import {
   type Account,
   type Standing,
 } from '../../sync-server-engine/src/api'
-import { NOT_FOUND } from './machines/door'
-import { serviceOf } from './machines/service'
-interface Admin {
-  Bindings: Env
-  Variables: Variables
-}
+import { adminOnly } from './machines/admin'
+
 function view(account: Account, min: string, judged: Standing) {
   return { email: account.email, version: account.version, min, ...judged }
 }
-export const syncAdmin = new Hono<Admin>()
-const admin: MiddlewareHandler<Admin> = async (context, next) => {
-  const service = await serviceOf(context.env)
-  if (!service.admin || context.get('user').id !== service.admin) {
-    return context.json({ error: NOT_FOUND }, 404)
-  }
-  await next()
-}
-syncAdmin.use('*', admin)
-async function askerOf(header: string | undefined): Promise<string | null> {
-  const token = tokenIn(header)
-  return token ? await sha256(token) : null
-}
+export const syncAdmin = new Hono<App>()
+syncAdmin.use('*', adminOnly)
+const judge = async (context: Context<App>, account: Account, min: string, allow: Iterable<string>) =>
+  await standing(context.env, account, {
+    min,
+    allow: new Set(allow),
+    asker: await sessionIn(context.req.header('authorization')),
+    deviceless: 'hold',
+  })
 syncAdmin.get('/sync-version', async (context) => {
   const email = context.req.query('email') ?? ''
-  const allow = new Set(context.req.queries('allow') ?? [])
   const judged = minimum(context.req.query('min'))
   if ('error' in judged) return context.json({ error: judged.error }, 400)
   const account = await accountBy(context.env, 'email', email)
   if (!account) return context.json({ error: 'no such account' }, 404)
-  const asker = await askerOf(context.req.header('authorization'))
-  const found = await standing(context.env, account, {
-    min: judged.min,
-    allow,
-    asker,
-    deviceless: 'hold',
-  })
+  const found = await judge(context, account, judged.min, context.req.queries('allow') ?? [])
   return context.json(view(account, judged.min, found))
 })
 syncAdmin.post('/sync-version', async (context) => {
@@ -65,13 +50,7 @@ syncAdmin.post('/sync-version', async (context) => {
   if ('error' in judged) return context.json({ error: judged.error }, 400)
   const account = await accountBy(context.env, 'email', email)
   if (!account) return context.json({ error: 'no such account' }, 404)
-  const asker = await askerOf(context.req.header('authorization'))
-  const found = await standing(context.env, account, {
-    min: judged.min,
-    allow: new Set(allowed ?? []),
-    asker,
-    deviceless: 'hold',
-  })
+  const found = await judge(context, account, judged.min, allowed ?? [])
   const shown = view(account, judged.min, found)
   if (to === 2 && found.blockers.length > 0) {
     return context.json({ error: 'a device of this account runs an older app', ...shown }, 409)

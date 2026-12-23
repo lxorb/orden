@@ -1,3 +1,5 @@
+import { isObject } from '../../../sync-server/src/api'
+
 const API = 'https://api.cloudflare.com/client/v4'
 const ORDEND = 'http://127.0.0.1:7680'
 class TunnelError extends Error {
@@ -15,9 +17,8 @@ export interface Access {
   aud: string
 }
 type Fetch = typeof fetch
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+type Kept = Record<string, unknown> & { id: string }
+const isKept = (value: unknown): value is Kept => isObject(value) && typeof value.id === 'string'
 export class Tunnels {
   constructor(
     private readonly token: string,
@@ -40,11 +41,11 @@ export class Tunnels {
     } catch {
       // Not JSON: the status says enough.
     }
-    const ok = isRecord(said) && said.success === true
+    const ok = isObject(said) && said.success === true
     if (!answer.ok || !ok) {
-      const errors = isRecord(said) && Array.isArray(said.errors) ? said.errors : []
+      const errors = isObject(said) && Array.isArray(said.errors) ? said.errors : []
       const first: unknown = errors[0]
-      const error = isRecord(first) ? first : {}
+      const error = isObject(first) ? first : {}
       throw new TunnelError(
         answer.status,
         typeof error.code === 'number' ? error.code : 0,
@@ -54,32 +55,39 @@ export class Tunnels {
     return (said as { result?: unknown }).result
   }
   async found(name: string): Promise<string | null> {
-    const found = await this.ask(
-      'GET',
-      `/accounts/${this.account}/cfd_tunnel?name=${encodeURIComponent(name)}&is_deleted=false`,
-    )
-    const first: unknown = Array.isArray(found) ? found[0] : null
-    return isRecord(first) && typeof first.id === 'string' ? first.id : null
+    return (await this.named(name))[0]?.id ?? null
   }
-  async tunnel(name: string): Promise<string> {
-    const found = await this.found(name)
-    if (found) return found
-    const made = await this.ask('POST', `/accounts/${this.account}/cfd_tunnel`, {
-      name,
-      config_src: 'cloudflare',
-    })
-    if (!isRecord(made) || typeof made.id !== 'string') {
-      throw new TunnelError(502, 0, 'the made tunnel did not read')
-    }
+  private get tunnels(): string {
+    return `/accounts/${this.account}/cfd_tunnel`
+  }
+  private get records(): string {
+    return `/zones/${this.zone}/dns_records`
+  }
+  private named(name: string): Promise<Kept[]> {
+    return this.list(`${this.tunnels}?name=${encodeURIComponent(name)}&is_deleted=false`)
+  }
+  private pointing(hostname: string): Promise<Kept[]> {
+    return this.list(`${this.records}?type=CNAME&name=${encodeURIComponent(hostname)}`)
+  }
+  private async list(path: string): Promise<Kept[]> {
+    const found = await this.ask('GET', path)
+    return Array.isArray(found) ? found.filter(isKept) : []
+  }
+  private async make(path: string, what: string, body: unknown): Promise<string> {
+    const made = await this.ask('POST', path, body)
+    if (!isKept(made)) throw new TunnelError(502, 0, `the made ${what} did not read`)
     return made.id
   }
+  async tunnel(name: string): Promise<string> {
+    return (await this.found(name)) ?? (await this.make(this.tunnels, 'tunnel', { name, config_src: 'cloudflare' }))
+  }
   async tokenOf(id: string): Promise<string> {
-    const token = await this.ask('GET', `/accounts/${this.account}/cfd_tunnel/${id}/token`)
+    const token = await this.ask('GET', `${this.tunnels}/${id}/token`)
     if (typeof token !== 'string' || !token) throw new TunnelError(502, 0, 'no tunnel token')
     return token
   }
   async route(id: string, hostname: string, access: Access | null): Promise<void> {
-    await this.ask('PUT', `/accounts/${this.account}/cfd_tunnel/${id}/configurations`, {
+    await this.ask('PUT', `${this.tunnels}/${id}/configurations`, {
       config: {
         ingress: [
           {
@@ -94,47 +102,24 @@ export class Tunnels {
   }
   async hostname(hostname: string, tunnel: string): Promise<string> {
     const content = `${tunnel}.cfargotunnel.com`
-    const found = await this.ask(
-      'GET',
-      `/zones/${this.zone}/dns_records?type=CNAME&name=${encodeURIComponent(hostname)}`,
-    )
-    const first: unknown = Array.isArray(found) ? found[0] : null
-    if (isRecord(first) && typeof first.id === 'string') {
-      if (first.content !== content) {
-        await this.ask('PATCH', `/zones/${this.zone}/dns_records/${first.id}`, { content })
-      }
-      return first.id
+    const [first] = await this.pointing(hostname)
+    if (!first) {
+      return await this.make(this.records, 'record', {
+        type: 'CNAME',
+        name: hostname,
+        content,
+        proxied: true,
+        comment: 'Orden online terminal machine',
+      })
     }
-    const made = await this.ask('POST', `/zones/${this.zone}/dns_records`, {
-      type: 'CNAME',
-      name: hostname,
-      content,
-      proxied: true,
-      comment: 'Orden online terminal machine',
-    })
-    if (!isRecord(made) || typeof made.id !== 'string') {
-      throw new TunnelError(502, 0, 'the made record did not read')
-    }
-    return made.id
+    if (first.content !== content) await this.ask('PATCH', `${this.records}/${first.id}`, { content })
+    return first.id
   }
   async remove(name: string, hostname: string): Promise<void> {
-    const records = await this.ask(
-      'GET',
-      `/zones/${this.zone}/dns_records?type=CNAME&name=${encodeURIComponent(hostname)}`,
-    )
-    for (const record of Array.isArray(records) ? records : []) {
-      if (isRecord(record) && typeof record.id === 'string') {
-        await this.ask('DELETE', `/zones/${this.zone}/dns_records/${record.id}`)
-      }
-    }
-    const tunnels = await this.ask(
-      'GET',
-      `/accounts/${this.account}/cfd_tunnel?name=${encodeURIComponent(name)}&is_deleted=false`,
-    )
-    for (const tunnel of Array.isArray(tunnels) ? tunnels : []) {
-      if (!isRecord(tunnel) || typeof tunnel.id !== 'string') continue
-      await this.ask('DELETE', `/accounts/${this.account}/cfd_tunnel/${tunnel.id}/connections`)
-      await this.ask('DELETE', `/accounts/${this.account}/cfd_tunnel/${tunnel.id}`)
+    for (const { id } of await this.pointing(hostname)) await this.ask('DELETE', `${this.records}/${id}`)
+    for (const { id } of await this.named(name)) {
+      await this.ask('DELETE', `${this.tunnels}/${id}/connections`)
+      await this.ask('DELETE', `${this.tunnels}/${id}`)
     }
   }
 }

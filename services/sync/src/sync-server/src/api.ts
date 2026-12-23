@@ -147,7 +147,7 @@ export { hostnameOf, spaceForHost } from './site/host'
 export { followOnlyNote, type Moved } from './site/paths'
 export { presentSite, readSite, SVG_POLICY } from './site/site'
 export { forgetWords } from './site/words'
-export { steadyEnv } from './steady'
+export { steadyEnv, wait } from './steady'
 export { fits, fitsSql, storageOf } from './storage'
 export { themes } from './themes'
 export {

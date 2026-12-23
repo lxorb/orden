@@ -1,26 +1,22 @@
-import { type Context, Hono, type MiddlewareHandler } from 'hono'
-import { readBody, askHub, newId, now, type Env, type Variables, within } from '../../../sync-server/src/api'
+import { type Context, Hono } from 'hono'
+import { type App, readBody, askHub, newId, now, objectIn, type Env, within } from '../../../sync-server/src/api'
 import { reachedItem, reachedSpace } from '../../../sync-server-engine/src/api'
-import { askMachine } from './ask'
+import { askMachine, stateSaid } from './ask'
 import { audit } from './audit'
 import { spentOn } from './budget'
 import { NOT_FOUND } from './door'
+import { tellEnded } from './end'
 import { whyNotWake } from './gate'
 import { ALLOWANCE, type HostKind, resetAt } from '@orden/online'
 import { usedOf } from './meter'
 import { MOST_SESSIONS, type Refusal, type SessionNow } from '@orden/online/wire'
 import { allowed, serviceOf } from './service'
 
-interface Online {
-  Bindings: Env
-  Variables: Variables
-}
-export const online = new Hono<Online>()
-const on: MiddlewareHandler<Online> = async (context, next) => {
+export const online = new Hono<App>()
+online.use('*', async (context, next) => {
   if (!(await serviceOf(context.env)).on) return context.json({ error: NOT_FOUND }, 404)
-  await next()
-}
-online.use('*', on)
+  return next()
+})
 interface MachineRow {
   id: string
   user_id: string
@@ -71,18 +67,10 @@ async function ensureMachine(env: Env, userId: string): Promise<MachineRow> {
 }
 const asked = (machine: MachineRow) => ({ 'x-orden-user': machine.user_id })
 function specOf(machine: MachineRow) {
-  if (!machine.spec) return null
-  let spec: unknown
-  try {
-    spec = JSON.parse(machine.spec)
-  } catch {
-    return null
-  }
-  const { cores, memory, disk } = (spec ?? {}) as Record<string, unknown>
-  if (typeof cores !== 'number' || typeof memory !== 'number' || typeof disk !== 'number') {
-    return null
-  }
-  return { cores, memory, disk }
+  const { cores, memory, disk } = objectIn(machine.spec) ?? {}
+  return typeof cores === 'number' && typeof memory === 'number' && typeof disk === 'number'
+    ? { cores, memory, disk }
+    : null
 }
 function serverOf(machine: MachineRow, at: number) {
   const spec = specOf(machine)
@@ -133,9 +121,7 @@ online.post('/machine/start', async (context) => {
   const machine = await ensureMachine(context.env, user.id)
   await audit(context.env, machine.id, 'start', { who: user.id })
   const answer = await askMachine(context.env, machine.id, 'start', asked(machine))
-  return context.json({
-    state: answer ? (await answer.json<{ state: string }>()).state : 'asleep',
-  })
+  return context.json({ state: (await stateSaid(answer)) ?? 'asleep' })
 })
 online.post('/machine/stop', async (context) => {
   const user = context.get('user')
@@ -146,9 +132,7 @@ online.post('/machine/stop', async (context) => {
       ...asked(machine),
       'x-orden-who': user.id,
     })
-    return context.json({
-      state: answer ? (await answer.json<{ state: string }>()).state : machine.state,
-    })
+    return context.json({ state: (await stateSaid(answer)) ?? machine.state })
   }
   await audit(context.env, machine.id, 'stop', { who: user.id, detail: 'stopped' })
   await askMachine(context.env, machine.id, 'stop', {
@@ -214,7 +198,7 @@ async function adopt(env: Env, userId: string, term: string, session: string) {
     .first<{ machine: string; session: string }>()
   return row && { v: 1, machine: row.machine, session: row.session }
 }
-async function makeSession(context: Context<Online>, env: Env, userId: string, term: string | null): Promise<Response> {
+async function makeSession(context: Context<App>, env: Env, userId: string, term: string | null): Promise<Response> {
   const machine = await ensureMachine(env, userId)
   const { results: live } = await env.DB.prepare(
     'select term from term_sessions where machine = ? and ended_at is null order by created_at',
@@ -301,11 +285,10 @@ online.get('/terms', async (context) => {
 })
 async function ownSession(env: Env, userId: string, term: string) {
   return await env.DB.prepare(
-    `select t.machine as machine, t.session as session, t.user_id as user_id
-       from term_sessions t where t.term = ? and t.user_id = ? and t.ended_at is null`,
+    'select machine, session from term_sessions where term = ? and user_id = ? and ended_at is null',
   )
     .bind(term, userId)
-    .first<{ machine: string; session: string; user_id: string }>()
+    .first<{ machine: string; session: string }>()
 }
 online.patch('/terms/:term', async (context) => {
   const user = context.get('user')
@@ -331,29 +314,15 @@ online.delete('/terms/:term', async (context) => {
   const user = context.get('user')
   const term = context.req.param('term')
   const own = await ownSession(context.env, user.id, term)
-  if (!own) {
-    const machine = SESSION_ID.test(term) ? await machineOf(context.env, user.id) : null
-    if (!machine) return context.json({ error: NOT_FOUND }, 404)
-    await context.env.DB.prepare(
-      'update term_sessions set ended_at = ? where session = ? and user_id = ? and ended_at is null',
-    )
-      .bind(now(), term, user.id)
-      .run()
-    await audit(context.env, machine.id, 'ended', { who: user.id })
-    await askMachine(context.env, machine.id, 'end', {
-      'x-orden-user': user.id,
-      'x-orden-session': term,
-    })
-    await askHub(context.env, user.id, 'terms')
-    return context.json({ ok: true })
-  }
-  await context.env.DB.prepare('update term_sessions set ended_at = ? where term = ?').bind(now(), term).run()
-  await audit(context.env, own.machine, 'ended', { who: user.id })
-  await askMachine(context.env, own.machine, 'end', {
-    'x-orden-user': user.id,
-    'x-orden-session': own.session,
-  })
-  await askHub(context.env, user.id, 'terms')
+  const machine = own?.machine ?? (SESSION_ID.test(term) ? (await machineOf(context.env, user.id))?.id : undefined)
+  if (!machine) return context.json({ error: NOT_FOUND }, 404)
+  const session = own?.session ?? term
+  await context.env.DB.prepare(
+    'update term_sessions set ended_at = ? where session = ? and user_id = ? and ended_at is null',
+  )
+    .bind(now(), session, user.id)
+    .run()
+  await tellEnded(context.env, [{ machine, session, user_id: user.id }], user.id)
   return context.json({ ok: true })
 })
 online.get('/events', async (context) => {

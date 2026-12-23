@@ -1,3 +1,5 @@
+import { isObject } from '../../../sync-server/src/api'
+
 const API = 'https://api.hetzner.cloud/v1'
 export class HetznerError extends Error {
   constructor(
@@ -40,15 +42,12 @@ export interface NewServer {
   firewall: number
 }
 type Fetch = typeof fetch
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 function serverOf(value: unknown): Server | null {
-  if (!isRecord(value) || typeof value.id !== 'number' || typeof value.status !== 'string') {
+  if (!isObject(value) || typeof value.id !== 'number' || typeof value.status !== 'string') {
     return null
   }
-  const datacenter = isRecord(value.datacenter) ? value.datacenter : null
-  const location = datacenter && isRecord(datacenter.location) ? datacenter.location.name : null
+  const datacenter = isObject(value.datacenter) ? value.datacenter : null
+  const location = datacenter && isObject(datacenter.location) ? datacenter.location.name : null
   return {
     id: value.id,
     status: value.status,
@@ -56,20 +55,20 @@ function serverOf(value: unknown): Server | null {
   }
 }
 const listed = (value: unknown, key: string): unknown[] => {
-  const list = isRecord(value) ? value[key] : null
+  const list = isObject(value) ? value[key] : null
   return Array.isArray(list) ? list : []
 }
 function typeOf(value: unknown): ServerType | null {
-  if (!isRecord(value) || typeof value.name !== 'string') return null
+  if (!isObject(value) || typeof value.name !== 'string') return null
   if (typeof value.cores !== 'number' || typeof value.memory !== 'number') return null
   const prices = listed(value, 'prices').flatMap((one): Price[] => {
-    if (!isRecord(one) || typeof one.location !== 'string') return []
+    if (!isObject(one) || typeof one.location !== 'string') return []
     const monthly = amount(one.price_monthly)
     const hourly = amount(one.price_hourly)
     return monthly === null ? [] : [{ location: one.location, monthly, hourly: hourly ?? 0 }]
   })
   const available = listed(value, 'locations').flatMap((one) =>
-    isRecord(one) && typeof one.name === 'string' && one.available !== false && !isRecord(one.deprecation)
+    isObject(one) && typeof one.name === 'string' && one.available !== false && !isObject(one.deprecation)
       ? [one.name]
       : [],
   )
@@ -83,7 +82,7 @@ function typeOf(value: unknown): ServerType | null {
   }
 }
 function amount(value: unknown): number | null {
-  const gross = isRecord(value) ? Number(value.gross) : Number.NaN
+  const gross = isObject(value) ? Number(value.gross) : Number.NaN
   return Number.isFinite(gross) && gross >= 0 ? gross : null
 }
 export class Hetzner {
@@ -108,7 +107,7 @@ export class Hetzner {
       // Not JSON: the status says enough.
     }
     if (!answer.ok) {
-      const error = isRecord(said) && isRecord(said.error) ? said.error : {}
+      const error = isObject(said) && isObject(said.error) ? said.error : {}
       throw new HetznerError(
         answer.status,
         typeof error.code === 'string' ? error.code : 'http',
@@ -118,10 +117,11 @@ export class Hetzner {
     return said
   }
   async serverLabelled(key: string, value: string): Promise<Server | null> {
-    const selector = encodeURIComponent(`${key}==${value}`)
-    const said = await this.ask('GET', `/servers?label_selector=${selector}`)
-    const servers = isRecord(said) && Array.isArray(said.servers) ? said.servers : []
-    return serverOf(servers[0])
+    return serverOf(await this.labelled('servers', key, value))
+  }
+  private async labelled(kind: string, key: string, value: string): Promise<unknown> {
+    const said = await this.ask('GET', `/${kind}?label_selector=${encodeURIComponent(`${key}==${value}`)}`)
+    return listed(said, kind)[0]
   }
   async createServer(server: NewServer): Promise<Server> {
     const said = await this.ask('POST', '/servers', {
@@ -135,7 +135,7 @@ export class Hetzner {
       public_net: { enable_ipv4: true, enable_ipv6: true },
       start_after_create: true,
     })
-    const made = isRecord(said) ? serverOf(said.server) : null
+    const made = isObject(said) ? serverOf(said.server) : null
     if (!made) throw new HetznerError(502, 'shape', 'the made server did not read')
     return made
   }
@@ -149,15 +149,12 @@ export class Hetzner {
     await this.ask('POST', `/servers/${String(id)}/actions/poweron`)
   }
   async firewallLabelled(key: string, value: string): Promise<number | null> {
-    const selector = encodeURIComponent(`${key}==${value}`)
-    const said = await this.ask('GET', `/firewalls?label_selector=${selector}`)
-    const walls = isRecord(said) && Array.isArray(said.firewalls) ? said.firewalls : []
-    const first: unknown = walls[0]
-    return isRecord(first) && typeof first.id === 'number' ? first.id : null
+    const first = await this.labelled('firewalls', key, value)
+    return isObject(first) && typeof first.id === 'number' ? first.id : null
   }
   async createFirewall(name: string, labels: Record<string, string>, rules: unknown[]) {
     const said = await this.ask('POST', '/firewalls', { name, labels, rules })
-    const wall = isRecord(said) && isRecord(said.firewall) ? said.firewall : null
+    const wall = isObject(said) && isObject(said.firewall) ? said.firewall : null
     if (!wall || typeof wall.id !== 'number') {
       throw new HetznerError(502, 'shape', 'the made firewall did not read')
     }
@@ -177,12 +174,12 @@ export class Hetzner {
   }
   async pricing(): Promise<Pricing> {
     const said = await this.ask('GET', '/pricing')
-    const pricing = isRecord(said) && isRecord(said.pricing) ? said.pricing : {}
+    const pricing = isObject(said) && isObject(said.pricing) ? said.pricing : {}
     const ipv4 = new Map<string, { monthly: number; hourly: number }>()
     for (const ip of listed(pricing, 'primary_ips')) {
-      if (!isRecord(ip) || ip.type !== 'ipv4') continue
+      if (!isObject(ip) || ip.type !== 'ipv4') continue
       for (const one of listed(ip, 'prices')) {
-        if (!isRecord(one) || typeof one.location !== 'string') continue
+        if (!isObject(one) || typeof one.location !== 'string') continue
         ipv4.set(one.location, {
           monthly: amount(one.price_monthly) ?? 0,
           hourly: amount(one.price_hourly) ?? 0,

@@ -1,7 +1,8 @@
-import type { Env } from '../../../sync-server/src/api'
+import { type Env, wait } from '../../../sync-server/src/api'
 import type { HostKind, MachineHost } from '@orden/online'
 import { mayCost } from './budget'
 import { HetznerHost, setupOf } from './hetzner-host'
+import { linked, SECRET } from './link'
 import { serviceOf } from './service'
 
 const ORDEND_PORT = 7680
@@ -10,7 +11,6 @@ const BACKSTOP = 20 * 60 * 1000
 const LINK_TRIES = 40
 const LINK_WAIT = 250
 const SMALL_INSTANCE = 'standard-1' as const
-export const SECRET = 'secret'
 interface Backups {
   intercept(): Promise<void>
   backup(dir: string, name: string): Promise<string>
@@ -95,24 +95,9 @@ class ContainerHost implements MachineHost {
   async link(_id: string): Promise<WebSocket> {
     if (!this.ready && this.container.running) await this.setUp(this.container)
     const secret = await this.ctx.storage.get<string>(SECRET)
-    let last: unknown = null
-    for (let tried = 0; tried < LINK_TRIES; tried++) {
-      try {
-        const answer = await this.container.getTcpPort(ORDEND_PORT).fetch(LINK_URL, {
-          headers: { upgrade: 'websocket', authorization: `Bearer ${secret ?? ''}` },
-        })
-        const socket = answer.webSocket
-        if (socket) {
-          socket.accept()
-          return socket
-        }
-        last = new Error(`ordend answered ${String(answer.status)}`)
-      } catch (error) {
-        last = error
-      }
-      await wait(LINK_WAIT)
-    }
-    throw last instanceof Error ? last : new Error('ordend did not answer')
+    const headers = { upgrade: 'websocket', authorization: `Bearer ${secret ?? ''}` }
+    const ask = () => this.container.getTcpPort(ORDEND_PORT).fetch(LINK_URL, { headers })
+    return await linked(ask, LINK_TRIES, LINK_WAIT)
   }
   async snapshot(id: string): Promise<string> {
     const made = await this.container.snapshotContainer({ name: id.slice(0, 64) })
@@ -151,13 +136,8 @@ export class DevHost implements MachineHost {
     return Promise.resolve(false)
   }
   async link(): Promise<WebSocket> {
-    const answer = await fetch(new URL('/link', this.address), {
-      headers: { upgrade: 'websocket', authorization: `Bearer ${this.secret}` },
-    })
-    const socket = answer.webSocket
-    if (!socket) throw new Error(`ordend answered ${String(answer.status)}`)
-    socket.accept()
-    return socket
+    const headers = { upgrade: 'websocket', authorization: `Bearer ${this.secret}` }
+    return await linked(() => fetch(new URL('/link', this.address), { headers }))
   }
   snapshot(): Promise<string> {
     return Promise.resolve('dev')
@@ -181,7 +161,4 @@ export function hostOf(kind: HostKind, ctx: DurableObjectState, env: Env): Machi
     return new HetznerHost(env, ctx.storage, setupOf(env, budget))
   }
   return new ContainerHost(ctx, env)
-}
-function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
 }

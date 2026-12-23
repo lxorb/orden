@@ -1,34 +1,29 @@
-import type { Env } from '../../../sync-server/src/api'
+import { type Env, wait } from '../../../sync-server/src/api'
 import type { MachineHost } from '@orden/online'
 import type { Refusal } from '@orden/online/wire'
 import { audit, type Named } from './audit'
 import { bundleSha } from './bundle'
 import { cloudInit, sshKeyOf } from './cloudinit'
 import { Hetzner, HetznerError, type Pricing, type ServerType } from './hetzner'
+import { linked, SECRET } from './link'
 import { type Access, Tunnels } from './tunnel'
 
 const SERVER_TYPE = 'cx43'
 const LOCATIONS: readonly string[] = ['nbg1', 'fsn1']
 const LABEL = 'orden-machine'
 const LABELS = [LABEL, 'nib-machine']
-async function serverOfMachine(hetzner: Hetzner, id: string) {
+async function labelled<Found>(look: (key: string) => Promise<Found | null>): Promise<Found | null> {
   for (const key of LABELS) {
-    const found = await hetzner.serverLabelled(key, id)
-    if (found) return found
-  }
-  return null
-}
-export async function firewallOfMachine(hetzner: Hetzner, id: string): Promise<number | null> {
-  for (const key of LABELS) {
-    const found = await hetzner.firewallLabelled(key, id)
+    const found = await look(key)
     if (found !== null) return found
   }
   return null
 }
+const serverOfMachine = (hetzner: Hetzner, id: string) => labelled((key) => hetzner.serverLabelled(key, id))
+export const firewallOfMachine = (hetzner: Hetzner, id: string) => labelled((key) => hetzner.firewallLabelled(key, id))
 const UNAVAILABLE = new Set(['resource_unavailable', 'placement_error', 'unavailable', 'resource_limit_exceeded'])
 const LINK_TRIES = 3
 const LINK_WAIT = 1000
-const SECRET = 'secret'
 export class HostRefused extends Error {
   constructor(readonly refusal: Refusal) {
     super(`refused: ${refusal}`)
@@ -234,23 +229,7 @@ export class HetznerHost implements MachineHost {
       headers['cf-access-client-id'] = setup.service.id
       headers['cf-access-client-secret'] = setup.service.secret
     }
-    let last: unknown = null
-    for (let tried = 0; tried < LINK_TRIES; tried++) {
-      if (tried) await wait(LINK_WAIT)
-      try {
-        const answer = await setup.fetcher(url, { headers })
-        const socket = answer.webSocket
-        if (socket) {
-          socket.accept()
-          return socket
-        }
-        last = new Error(`ordend answered ${String(answer.status)}`)
-        if (answer.status === 401 || answer.status === 403) break
-      } catch (error) {
-        last = error
-      }
-    }
-    throw last instanceof Error ? last : new Error('ordend did not answer')
+    return await linked(() => setup.fetcher(url, { headers }), LINK_TRIES, LINK_WAIT, [401, 403])
   }
   snapshot(): Promise<string> {
     return Promise.reject(new Error('a machine that is always on keeps its own disk'))
@@ -294,7 +273,4 @@ async function deleteWhenFree(hetzner: Hetzner, id: number): Promise<void> {
       await wait(2000)
     }
   }
-}
-function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
 }

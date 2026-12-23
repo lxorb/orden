@@ -1,3 +1,5 @@
+import { isHash } from '../../../sync-server/src/api'
+
 export interface Boot {
   secret: string
   tunnel: string
@@ -8,7 +10,6 @@ export interface Boot {
 }
 const TOKEN = /^[A-Za-z0-9+/=_.-]{16,4096}$/
 const ZONE = /^[A-Za-z0-9_+-]+(\/[A-Za-z0-9_+-]+)*$/
-const SHA = /^[0-9a-f]{64}$/
 const SSH_KEY =
   /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/=]+( [^\r\n]{0,200})?$/
 export function sshKeyOf(value: string): string | null {
@@ -22,7 +23,7 @@ export function cloudInit(boot: Boot): string {
   if (!TOKEN.test(boot.secret) || !TOKEN.test(boot.tunnel)) {
     throw new Error('a machine secret that does not read')
   }
-  if (!SHA.test(boot.bundle)) throw new Error('a bundle that is no SHA-256')
+  if (!isHash(boot.bundle)) throw new Error('a bundle that is no SHA-256')
   const origin = new URL(boot.origin).origin
   const zone = ZONE.test(boot.zone) ? boot.zone : 'UTC'
   const key = boot.sshKey === null ? null : sshKeyOf(boot.sshKey)

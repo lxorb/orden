@@ -26,6 +26,7 @@ export async function askMachine(
   const asked = { ...headers, 'x-orden-machine': ask, 'x-orden-id': id }
   return await askObject(place, id, () => new Request(`https://machine.invalid/${ask}`, { headers: asked }))
 }
+export const stateSaid = async (answer: Response | null) => answer && (await answer.json<{ state: string }>()).state
 export async function eraseMachines(env: Env, ids: readonly string[]): Promise<string[]> {
   return await erasedOf(env.MACHINES, ids, (id) => askMachine(env, id, 'erase'))
 }

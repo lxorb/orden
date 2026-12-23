@@ -16,7 +16,8 @@ import { audit, type Detail, failureOf, type Step } from './audit'
 import { budgetLeft } from './budget'
 import { whyNotWake } from './gate'
 import { HostRefused } from './hetzner-host'
-import { hostOf, SECRET } from './host'
+import { hostOf } from './host'
+import { SECRET } from './link'
 import { meter, usedOf } from './meter'
 import {
   type Activity,
@@ -56,7 +57,7 @@ import {
   type SessionNow,
   text,
 } from '@orden/online/wire'
-import { reachAgain } from './reach'
+import { type Reached, reachAgain } from './reach'
 import { serviceOf } from './service'
 function aside(at: string, work: Promise<unknown>): void {
   work.catch((error: unknown) => {
@@ -126,6 +127,12 @@ export interface Viewer {
   parked?: boolean
   lost?: boolean
 }
+interface Held {
+  socket: WebSocket
+  viewer: Viewer
+}
+const UNREACHED = 'no longer reaches this terminal'
+const placeOf = ({ who, term }: { who: string; term: string }) => `${who}\n${term}`
 const loginTag = (login: string) => `login:${login}`
 interface Me {
   id: string
@@ -348,7 +355,7 @@ export class Machine implements DurableObject {
         break
       case 'start':
         if (!maySocketType(viewer)) this.say(socket, { t: 'refused', error: 'role' })
-        else this.tell(viewer.session, { t: 'open', session: viewer.session, ...this.sizeFor(viewer) })
+        else this.tell({ t: 'open', session: viewer.session, ...this.sizeFor(viewer) })
         break
       case 'resume':
         await this.resume(socket, viewer)
@@ -383,14 +390,14 @@ export class Machine implements DurableObject {
     this.ensureOpen(viewer)
     if (drives(viewer)) this.typedBy(viewer, Date.now())
     else if (maySocketType(viewer) && !this.typed.get(viewer.session)?.length) {
-      this.tell(viewer.session, {
+      this.tell({
         t: 'size',
         session: viewer.session,
         cols: viewer.cols,
         rows: viewer.rows,
       })
     }
-    this.tell(viewer.session, { t: 'want', session: viewer.session, since: since ?? 0 })
+    this.tell({ t: 'want', session: viewer.session, since: since ?? 0 })
     if (!this.link) aside('machine recover', this.recover())
     if (viewer.owns && (await this.state()) === 'asleep' && (await this.mayWake()) === null) {
       await this.wake()
@@ -423,7 +430,7 @@ export class Machine implements DurableObject {
     if (viewer.owns) this.lastDevice.set(viewer.session, viewer.device)
     this.typedBy(viewer, now)
     this.ensureOpen(viewer)
-    this.tell(viewer.session, { t: 'in', session: viewer.session, data })
+    this.tell({ t: 'in', session: viewer.session, data })
     if (!this.link) aside('machine recover', this.recover())
     if (now - viewer.seen > SEEN_EVERY) amend(socket, { seen: now })
     this.toSession(viewer.session, { t: 'typed', who: viewer.who, seq: this.ends.get(viewer.session) ?? 0 }, socket)
@@ -449,7 +456,7 @@ export class Machine implements DurableObject {
     if (news.size?.cols === size.cols && news.size.rows === size.rows) return
     const frame = { t: 'size' as const, ...size, by }
     this.news.set(session, { ...news, size: frame })
-    this.tell(session, { t: 'size', session, ...size })
+    this.tell({ t: 'size', session, ...size })
     this.toSession(session, frame)
   }
   private sizeFor(viewer: Viewer): { cols: number; rows: number } {
@@ -470,7 +477,7 @@ export class Machine implements DurableObject {
   private image(socket: WebSocket, viewer: Viewer, frame: Extract<ClientFrame, { t: 'image' }>): void {
     if (!this.admitted(socket, viewer, frame.part.length)) return
     this.ensureOpen(viewer)
-    this.tell(viewer.session, {
+    this.tell({
       t: 'image',
       session: viewer.session,
       id: frame.id,
@@ -481,17 +488,13 @@ export class Machine implements DurableObject {
     if (!this.link) aside('machine recover', this.recover())
   }
   private imaged(session: string, frame: Extract<ServerFrame, { t: 'image' }>): void {
-    for (const socket of this.ctx.getWebSockets(session)) {
-      const viewer = viewerOf(socket)
-      if (viewer && maySocketType(viewer)) this.say(socket, frame)
-    }
+    for (const { socket, viewer } of this.viewers(session)) if (maySocketType(viewer)) this.say(socket, frame)
   }
   private browse(session: string, url: string): void {
     if (!within(this.opens, OPENS_A_MINUTE)) return
-    const owners = this.ctx.getWebSockets(session).flatMap((socket) => {
-      const viewer = viewerOf(socket)
-      return viewer?.owns && !viewer.parked && socket.readyState === OPEN ? [{ socket, viewer }] : []
-    })
+    const owners = this.viewers(session).filter(
+      ({ socket, viewer }) => viewer.owns && !viewer.parked && socket.readyState === OPEN,
+    )
     const device = this.lastDevice.get(session)
     const chosen =
       owners.find((one) => one.viewer.device === device) ?? owners.sort((a, b) => b.viewer.seen - a.viewer.seen)[0]
@@ -506,7 +509,7 @@ export class Machine implements DurableObject {
       this.say(socket, { t: 'refused', error: 'rate' })
       return
     }
-    this.tell(viewer.session, { t: 'callback', session: viewer.session, url })
+    this.tell({ t: 'callback', session: viewer.session, url })
   }
   private called(session: string, frame: Extract<ServerFrame, { t: 'called' }>): void {
     for (const socket of this.ctx.getWebSockets(session)) {
@@ -519,11 +522,11 @@ export class Machine implements DurableObject {
     const size = this.sizeFor(viewer)
     if (!maySocketType(viewer)) {
       if (this.news.get(viewer.session)?.ended) return
-      this.tell(viewer.session, { t: 'open', session: viewer.session, ...size, watching: true })
+      this.tell({ t: 'open', session: viewer.session, ...size, watching: true })
       return
     }
     this.opened.add(viewer.session)
-    this.tell(viewer.session, { t: 'open', session: viewer.session, ...size })
+    this.tell({ t: 'open', session: viewer.session, ...size })
   }
   private sessions(): Promise<SessionNow[] | null> {
     if (!this.link) return Promise.resolve(null)
@@ -533,15 +536,24 @@ export class Machine implements DurableObject {
         resolve(null)
       }, LIST_WAIT)
     })
-    this.tell('', { t: 'list' })
+    this.tell({ t: 'list' })
     return answered
   }
-  private tell(_session: string, frame: MachineFrame): void {
+  private tell(frame: MachineFrame): void {
     if (!this.link) return
     try {
       this.link.send(linkFrame(frame))
     } catch {
       // A link the runtime gave up on: its close handler deals with that.
+    }
+  }
+  private dropLink(code: number, reason: string): void {
+    const link = this.link
+    this.link = null
+    try {
+      link?.close(code, reason)
+    } catch {
+      // Already closed.
     }
   }
   private async attachLink(): Promise<void> {
@@ -583,7 +595,7 @@ export class Machine implements DurableObject {
       this.pulse(link, beat)
     }, PING_EVERY)
     for (const session of (await this.ctx.storage.get<string[]>(ENDING)) ?? []) {
-      this.tell(session, { t: 'close', session })
+      this.tell({ t: 'close', session })
     }
     await this.ctx.storage.delete(ENDING)
     this.reopen()
@@ -598,19 +610,18 @@ export class Machine implements DurableObject {
       aside('machine recover', this.recover(true))
       return
     }
-    this.tell('', { t: 'ping' })
+    this.tell({ t: 'ping' })
   }
   private reopen(): void {
     if (!this.link || this.restoring) return
     const sessions = new Map<string, Viewer>()
-    for (const socket of this.ctx.getWebSockets()) {
-      const viewer = viewerOf(socket)
-      const held = viewer && sessions.get(viewer.session)
-      if (viewer && (!held || (!maySocketType(held) && maySocketType(viewer)))) sessions.set(viewer.session, viewer)
+    for (const { viewer } of this.viewers()) {
+      const held = sessions.get(viewer.session)
+      if (!held || (!maySocketType(held) && maySocketType(viewer))) sessions.set(viewer.session, viewer)
     }
     for (const viewer of sessions.values()) {
       this.ensureOpen(viewer)
-      this.tell(viewer.session, { t: 'want', session: viewer.session, since: 0 })
+      this.tell({ t: 'want', session: viewer.session, since: 0 })
     }
   }
   async fromOrdend(frame: OrdendFrame): Promise<void> {
@@ -698,7 +709,7 @@ export class Machine implements DurableObject {
       if (end <= next) continue
       if (seq > next) {
         this.next.set(socket, -1)
-        this.tell(session, { t: 'want', session, since: next })
+        this.tell({ t: 'want', session, since: next })
         continue
       }
       this.send(socket, outFrame(next, data.subarray(next - seq)))
@@ -730,13 +741,7 @@ export class Machine implements DurableObject {
   }
   private async recoverNow(silent: boolean): Promise<void> {
     if (this.sleeping || this.waking) return
-    const dead = this.link
-    this.link = null
-    try {
-      dead?.close(4000, 'silent')
-    } catch {
-      // Gone already.
-    }
+    this.dropLink(4000, 'silent')
     if ((await this.state()) !== 'awake') return
     const me = await this.me()
     if (!me) return
@@ -759,13 +764,13 @@ export class Machine implements DurableObject {
     this.relinked = now
     if (!again || !(await this.host()).alwaysOn) return
     this.relinked = 0
-    this.tell('', { t: 'restart' })
+    this.tell({ t: 'restart' })
     await audit(this.env, me.id, 'restart', { detail: 'silent' })
   }
   private async restartOrdend(who: string | null): Promise<void> {
     const me = await this.me()
     if (!me || !this.link) return
-    this.tell('', { t: 'restart' })
+    this.tell({ t: 'restart' })
     await audit(this.env, me.id, 'restart', { who, detail: 'stopped' })
   }
   private async restart(me: Me): Promise<void> {
@@ -844,13 +849,7 @@ export class Machine implements DurableObject {
   private async reboot(): Promise<void> {
     const me = await this.me()
     if (!me || !(await this.host()).alwaysOn) return
-    const link = this.link
-    this.link = null
-    try {
-      link?.close(1000, 'reboot')
-    } catch {
-      // Already closed.
-    }
+    this.dropLink(1000, 'reboot')
     this.everybody({ t: 'machine', state: 'starting' })
     await this.powerCycle(me)
   }
@@ -1064,9 +1063,8 @@ export class Machine implements DurableObject {
     return now >= grace ? 'budget' : null
   }
   private watchers(now: number): Watcher[] {
-    return this.ctx.getWebSockets().flatMap((socket) => {
-      const viewer = viewerOf(socket)
-      if (!viewer || socket.readyState !== OPEN) return []
+    return this.viewers().flatMap(({ socket, viewer }) => {
+      if (socket.readyState !== OPEN) return []
       const seen = Math.max(viewer.seen, this.lastKey.get(viewer.who) ?? 0)
       return [{ who: viewer.who, device: viewer.device, active: now - seen < ACTIVE_FOR, onScreen: true }]
     })
@@ -1082,11 +1080,7 @@ export class Machine implements DurableObject {
       this.sleeping = false
     }
   }
-  private async sleepFrom(
-    state: MachineState,
-    me: NonNullable<Awaited<ReturnType<Machine['me']>>>,
-    reason: DownReason,
-  ): Promise<void> {
+  private async sleepFrom(state: MachineState, me: Me, reason: DownReason): Promise<void> {
     await this.setState('stopping', reason)
     await this.keep(me, state, { screens: true, backup: true, limit: SAVE_LIMIT })
     await this.env.DB.prepare('update machines set slept_at = ?2 where id = ?1').bind(me.id, Date.now()).run()
@@ -1105,7 +1099,7 @@ export class Machine implements DurableObject {
         this.saved = resolve
         setTimeout(resolve, SAVE_WAIT)
       })
-      this.tell('', { t: 'sleep' })
+      this.tell({ t: 'sleep' })
       await saved
       this.saved = null
     }
@@ -1142,13 +1136,7 @@ export class Machine implements DurableObject {
         await this.failed(me, 'backup', error)
       }
     }
-    const link = this.link
-    this.link = null
-    try {
-      link?.close(1000, 'asleep')
-    } catch {
-      // Already closed.
-    }
+    this.dropLink(1000, 'asleep')
     try {
       if (!host.alwaysOn) await capped(host.stop(me.id, STOP_GRACE), STOP_GRACE + 15_000, 'stop')
     } catch (error) {
@@ -1184,34 +1172,34 @@ export class Machine implements DurableObject {
   private async recheck(): Promise<void> {
     const me = await this.me()
     if (!me) return
-    const sockets = this.ctx.getWebSockets().flatMap((socket) => {
-      const viewer = viewerOf(socket)
-      return viewer ? [{ socket, viewer }] : []
-    })
+    const sockets = this.viewers()
     if (!sockets.length) return
     const logins = [...new Set(sockets.flatMap(({ viewer }) => (viewer.login ? [viewer.login] : [])))]
     const live = await stillSignedIn(this.env, logins)
     this.signedOut(logins.filter((one) => !live.has(one)))
-    const pairs = new Map<string, { who: string; term: string; guest: boolean }>()
-    for (const { viewer } of sockets) {
-      pairs.set(`${viewer.who}\n${viewer.term}`, {
-        who: viewer.who,
-        term: viewer.term,
-        guest: viewer.guest,
-      })
-    }
-    const reached = await reachAgain(this.env, me.id, [...pairs.values()])
-    const now = new Map(reached.map((one) => [`${one.who}\n${one.term}`, one]))
-    for (const { socket, viewer } of sockets) {
-      const one = now.get(`${viewer.who}\n${viewer.term}`)
-      if (one?.session !== viewer.session) {
-        socket.close(4403, 'no longer reaches this terminal')
-        continue
-      }
-      this.reattach(socket, { role: one.role, owns: one.owns, typing: one.typing })
-    }
+    this.admitOnly(sockets, await this.reachedBy(me, sockets))
     const held = new Set(sockets.flatMap(({ viewer }) => (viewer.parked ? [viewer.session] : [])))
     for (const session of held) await this.lock.settle(session)
+  }
+  private viewers(tag?: string): Held[] {
+    return this.ctx.getWebSockets(tag).flatMap((socket) => {
+      const viewer = viewerOf(socket)
+      return viewer ? [{ socket, viewer }] : []
+    })
+  }
+  private async reachedBy(me: Me, sockets: readonly Held[]): Promise<Map<string, Reached>> {
+    const pairs = new Map(
+      sockets.map(({ viewer: { who, term, guest } }) => [placeOf({ who, term }), { who, term, guest }]),
+    )
+    const reached = await reachAgain(this.env, me.id, [...pairs.values()])
+    return new Map(reached.map((one) => [placeOf(one), one]))
+  }
+  private admitOnly(sockets: readonly Held[], reached: ReadonlyMap<string, Reached>): void {
+    for (const { socket, viewer } of sockets) {
+      const one = reached.get(placeOf(viewer))
+      if (one?.session !== viewer.session) socket.close(4403, UNREACHED)
+      else this.reattach(socket, { role: one.role, owns: one.owns, typing: one.typing })
+    }
   }
   private reattach(socket: WebSocket, change: Partial<Viewer>): void {
     const before = viewerOf(socket)
@@ -1232,32 +1220,17 @@ export class Machine implements DurableObject {
   }
   private async revoke(who: string, role: string | null, headers: Headers): Promise<void> {
     const terms = new Set((headers.get('x-orden-terms') ?? '').split(',').filter(Boolean))
-    const theirs = this.ctx.getWebSockets(who).flatMap((socket) => {
-      const viewer = viewerOf(socket)
-      return viewer && !viewer.owns && terms.has(viewer.term) ? [{ socket, viewer }] : []
-    })
+    const theirs = this.viewers(who).filter(({ viewer }) => !viewer.owns && terms.has(viewer.term))
     if (!theirs.length) return
     const me = await this.me()
-    const pairs = new Map(
-      theirs.map(({ viewer }) => [
-        `${viewer.term}\n${String(viewer.guest)}`,
-        { who: viewer.who, term: viewer.term, guest: viewer.guest },
-      ]),
-    )
-    const reached = me ? await reachAgain(this.env, me.id, [...pairs.values()]).catch(() => null) : null
-    const now = reached && new Map(reached.map((one) => [`${one.term}\n${String(one.guest)}`, one]))
-    for (const { socket, viewer } of theirs) {
-      if (!now) {
-        if (role === 'read') this.reattach(socket, { role: 'read' })
-        else socket.close(4403, 'no longer reaches this terminal')
-        continue
-      }
-      const one = now.get(`${viewer.term}\n${String(viewer.guest)}`)
-      if (one?.session !== viewer.session) {
-        socket.close(4403, 'no longer reaches this terminal')
-        continue
-      }
-      this.reattach(socket, { role: one.role, owns: one.owns, typing: one.typing })
+    const reached = me ? await this.reachedBy(me, theirs).catch(() => null) : null
+    if (reached) {
+      this.admitOnly(theirs, reached)
+      return
+    }
+    for (const { socket } of theirs) {
+      if (role === 'read') this.reattach(socket, { role: 'read' })
+      else socket.close(4403, UNREACHED)
     }
   }
   private signedOut(logins: readonly string[]): void {
@@ -1268,7 +1241,7 @@ export class Machine implements DurableObject {
     }
   }
   private async end(session: string): Promise<void> {
-    if (this.link) this.tell(session, { t: 'close', session })
+    if (this.link) this.tell({ t: 'close', session })
     else {
       const ending = (await this.ctx.storage.get<string[]>(ENDING)) ?? []
       await this.ctx.storage.put(ENDING, [...new Set([...ending, session])])
@@ -1284,12 +1257,7 @@ export class Machine implements DurableObject {
     const me = await this.me()
     const machine = me?.id ?? id
     for (const socket of this.ctx.getWebSockets()) socket.close(1008, 'no longer a machine')
-    try {
-      this.link?.close(1000, 'erased')
-    } catch {
-      // Already closed.
-    }
-    this.link = null
+    this.dropLink(1000, 'erased')
     if (machine) {
       const host = await this.host()
       if (!host.alwaysOn) await host.stop(machine, 0).catch(() => undefined)
@@ -1335,9 +1303,8 @@ export class Machine implements DurableObject {
   private people(session: string, except?: WebSocket): void {
     const now = Date.now()
     const seen = new Set<string>()
-    const people = this.ctx.getWebSockets(session).flatMap((socket) => {
-      const viewer = viewerOf(socket)
-      if (!viewer || socket === except || socket.readyState !== OPEN || viewer.parked) return []
+    const people = this.viewers(session).flatMap(({ socket, viewer }) => {
+      if (socket === except || socket.readyState !== OPEN || viewer.parked) return []
       const key = `${viewer.who}\n${viewer.device}`
       if (seen.has(key)) return []
       seen.add(key)
