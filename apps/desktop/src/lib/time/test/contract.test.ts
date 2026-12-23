@@ -12,7 +12,6 @@ import {
   splitBlock,
   notSet,
   takesTime,
-  unset,
   type Write,
 } from '../src/api'
 import type { TimeDisk } from '../src/disk'
@@ -109,18 +108,6 @@ describe('the schedule, one track of blocks a person edits after the fact', () =
       ['eat', 15 * H, 17 * H],
     ])
     expect(laid(applied(running, placeBlock(running, 8 * H, now, 'eat', now)))).toEqual([['eat', 8 * H, now]])
-  })
-  test('active stretches no block covers are the ones not set, once they last a quarter of an hour', () => {
-    const minutes = (from: number, to: number) =>
-      Array.from({ length: (to - from) / M }, (_, index) => ({
-        at: from + index * M,
-        active: 40,
-        samples: 12,
-        lid: true,
-        locked: false,
-      }))
-    const all = [...minutes(10 * H, 11 * H), ...minutes(12 * H, 13 * H), ...minutes(16 * H, 16 * H + 10 * M)]
-    expect(unset(day, all, 0, 24 * H, 17 * H)).toEqual([{ from: 12 * H, to: 13 * H, active: 60 * 40_000 }])
   })
 })
 describe('the day in numbers, for the pie', () => {
@@ -373,21 +360,19 @@ describe('a block split or merged, and the time of any range with and without th
       ...used(16 * H, 16 * H + 20 * M),
     ]
     expect(notSet(spans, minutes, 0, 24 * H, 18 * H)).toEqual([
-      { from: 8 * H, to: 9 * H, active: 20 * 30_000 },
-      { from: 10 * H, to: 12 * H, active: 20 * 30_000 },
-      { from: 15 * H, to: 18 * H, active: 20 * 30_000 },
+      { from: 8 * H, to: 9 * H },
+      { from: 10 * H, to: 12 * H },
+      { from: 15 * H, to: 18 * H },
     ])
-    expect(notSet(spans, minutes, 0, 24 * H, 30 * H).at(-1)).toEqual({
-      from: 15 * H,
-      to: 16 * H + 20 * M,
-      active: 20 * 30_000,
-    })
+    expect(notSet(spans, minutes, 0, 24 * H, 30 * H).at(-1)).toEqual({ from: 15 * H, to: 16 * H + 20 * M })
     expect(notSet(spans, used(12.5 * H, 12.75 * H), 0, 24 * H, 18 * H)).toEqual([])
     const night = [...minutes, ...used(23 * H, 23 * H + 10 * M), ...used(31 * H, 31 * H + 10 * M)]
     const twoDays = [...spans, block('d', 32 * H, 33 * H, 'work')]
     expect(rangeTotals(twoDays, night, 0, 48 * H, 40 * H, { untracked: true }).untracked).toBe(
       H + 2 * H + 8 * H + 10 * M + H,
     )
+    const timer = [block('t', 10 * H + 30_000, null, 'work')]
+    expect(notSet(timer, used(9.5 * H, 18 * H), 0, 24 * H, 18 * H)).toEqual([{ from: 9.5 * H, to: 10 * H + 30_000 }])
     const filled = applied(spans, placeBlock(spans, 10 * H, 12 * H, 'read', 18 * H))
     expect(notSet(filled, minutes, 0, 24 * H, 18 * H).map((one) => [one.from, one.to])).toEqual([
       [8 * H, 9 * H],

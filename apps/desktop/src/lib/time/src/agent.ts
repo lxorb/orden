@@ -266,7 +266,7 @@ async function blocks(call: Call): Promise<AgentAnswer> {
       const plan: Plan = (spans, now) => {
         let held = spans
         return notSet(spans, minutes, from, to, now).flatMap((gap) => {
-          const more = placeBlock(held, gap.from, Math.min(gap.to, now), activity, now)
+          const more = placeBlock(held, gap.from, gap.to, activity, now)
           held = [...held, ...more.flatMap((one) => (one.kind === 'add' ? [one.span] : []))]
           return more
         })

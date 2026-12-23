@@ -1,12 +1,12 @@
 import { isOwn } from './counted'
-import { daysAfter, MINUTE, piecesIn } from './days'
+import { daysAfter, during, MINUTE, piecesIn } from './days'
 import type { Minute } from './minutes'
 import type { Span } from './records'
 
 export type SpanFields = Partial<Omit<Span, 'id'>>
 export type Write =
   { kind: 'add'; span: Span } | { kind: 'change'; id: string; change: SpanFields } | { kind: 'remove'; id: string }
-const LEAST_UNSET = 15 * MINUTE
+const LEAST_USED = 5 * MINUTE
 const JOINED = 2 * MINUTE
 const untilOf = (span: Span, now: number): number => span.end ?? Math.max(now, span.start)
 const blockOf = (start: number, end: number, activity: string | null, id: string = crypto.randomUUID()): Span => ({
@@ -102,75 +102,37 @@ export function setActivity(spans: readonly Span[], id: string, activity: string
 export function removeBlock(spans: readonly Span[], id: string): Write[] {
   return ownOf(spans, id) ? [{ kind: 'remove', id }] : []
 }
-export interface Stretch {
+interface Stretch {
   from: number
   to: number
-  active: number
 }
-export function unset(
-  spans: readonly Span[],
-  minutes: readonly Minute[],
-  from: number,
-  to: number,
-  now: number,
-  least = LEAST_UNSET,
-): Stretch[] {
-  const said = piecesIn(spans, from, to, now, isOwn)
-  const covered = (at: number) => said.some((piece) => piece.from <= at && at < piece.to)
-  const out: Stretch[] = []
-  let open: Stretch | null = null
-  for (const minute of [...minutes].sort((one, other) => one.at - other.at)) {
-    if (minute.at < from || minute.at >= to) continue
-    const loose = minute.active > 0 && minute.locked !== true && !covered(minute.at)
-    if (loose && open && minute.at - open.to <= JOINED) {
-      open.to = minute.at + MINUTE
-      open.active += minute.active * 1000
-    } else if (loose) {
-      if (open) out.push(open)
-      open = { from: minute.at, to: minute.at + MINUTE, active: minute.active * 1000 }
-    }
-  }
-  if (open) out.push(open)
-  return out.filter((one) => one.to - one.from >= least)
-}
-const NOT_SET_LEAST = 5 * MINUTE
 export function notSet(
   spans: readonly Span[],
   minutes: readonly Minute[],
   from: number,
   to: number,
   now: number,
-  least = NOT_SET_LEAST,
 ): Stretch[] {
-  const loose = unset(spans, minutes, from, to, now, least)
-  if (!loose.length) return []
-  const said = piecesIn(spans, from, to, now, isOwn).filter((one) => one.to > one.from)
-  const before = (at: number) => said.reduce((most, one) => (one.to <= at && one.to > most ? one.to : most), -Infinity)
-  const after = (at: number) =>
-    said.reduce((least, one) => (one.from >= at && one.from < least ? one.from : least), Infinity)
-  const gaps = new Map<string, Stretch>()
-  for (const one of loose) {
-    const start = before(one.from)
-    const end = after(one.to)
-    const key = `${start}:${end}`
-    const held = gaps.get(key)
-    if (held) {
-      held.from = Math.min(held.from, one.from)
-      held.to = Math.max(held.to, one.to)
-      held.active += one.active
-    } else {
-      gaps.set(key, { ...one })
+  const out: Stretch[] = []
+  const between = (before: number | null, after: number | null) => {
+    const runs: Stretch[] = []
+    for (const { at, active, locked } of during(minutes, before ?? from, after ?? to)) {
+      if (active <= 0 || locked === true) continue
+      const run = runs.at(-1)
+      if (run && at - run.to <= JOINED) run.to = at + MINUTE
+      else runs.push({ from: at, to: at + MINUTE })
     }
+    const used = runs.filter((one) => one.to - one.from >= LEAST_USED)
+    const [first, last] = [used[0], used.at(-1)]
+    if (first && last) out.push({ from: before ?? first.from, to: Math.min(now, after ?? (now < to ? now : last.to)) })
   }
-  const last = Math.min(to, now)
-  return [...gaps].map(([key, gap]) => {
-    const [start, end] = key.split(':').map(Number) as [number, number]
-    return {
-      from: Number.isFinite(start) ? start : gap.from,
-      to: Number.isFinite(end) ? end : now < to ? last : gap.to,
-      active: gap.active,
-    }
-  })
+  let reach: number | null = null
+  for (const piece of piecesIn(spans, from, to, now, isOwn)) {
+    if (reach === null || piece.from > reach) between(reach, piece.from)
+    reach = Math.max(reach ?? piece.to, piece.to)
+  }
+  between(reach, null)
+  return out
 }
 export interface Slice {
   activity: string | null
@@ -182,23 +144,9 @@ export interface RangeTotals {
   untracked: number
 }
 function notSetIn(spans: readonly Span[], minutes: readonly Minute[], from: number, to: number, now: number): number {
-  const sorted = [...minutes].sort((one, other) => one.at - other.at)
-  const own = spans.filter((one) => isOwn(one) && one.start < to && (one.end ?? now) > from)
-  let at = 0
   let ms = 0
   for (let day = from; day < to && day <= now; day = daysAfter(day, 1)) {
-    const end = Math.min(daysAfter(day, 1), to)
-    while (at < sorted.length && (sorted[at]?.at ?? end) < day) at += 1
-    let past = at
-    while (past < sorted.length && (sorted[past]?.at ?? end) < end) past += 1
-    if (past > at) {
-      const held = own.filter((one) => one.start < end && (one.end ?? now) > day)
-      ms += notSet(held, sorted.slice(at, past), day, end, now).reduce(
-        (sum, one) => sum + Math.min(one.to, now) - one.from,
-        0,
-      )
-    }
-    at = past
+    for (const gap of notSet(spans, minutes, day, Math.min(daysAfter(day, 1), to), now)) ms += gap.to - gap.from
   }
   return ms
 }

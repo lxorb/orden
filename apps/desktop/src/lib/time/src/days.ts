@@ -76,6 +76,10 @@ function firstWhere(size: number, past: (index: number) => boolean): number {
   }
   return low
 }
+export const during = <T extends { readonly at: number }>(sorted: readonly T[], from: number, to: number): T[] => {
+  const first = (at: number) => firstWhere(sorted.length, (index) => (sorted[index]?.at ?? at) >= at)
+  return sorted.slice(first(from), first(to))
+}
 export function near(spans: readonly Span[], from: number, to: number): readonly Span[] {
   const ends = reachOf(spans)
   if (!ends) return spans
