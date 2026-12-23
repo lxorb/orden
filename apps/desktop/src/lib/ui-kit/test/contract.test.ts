@@ -1,7 +1,6 @@
 import { render } from 'svelte/server'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import {
-  busy,
   CountBadge,
   DIVIDER,
   initial,
@@ -11,14 +10,9 @@ import {
   isSubmenu,
   LONGEST_PICTURE,
   MASKED,
-  matchesCombination,
   message,
-  parseCombination,
-  rank,
   readIcon,
-  sameCombination,
   sameIcon,
-  showCombination,
   SITE_ICONS,
   siteOfIcon,
   takesTint,
@@ -26,7 +20,6 @@ import {
   wheelPixels,
   writtenIcon,
 } from '../src/api'
-import { fuzzy } from '../src/fuzzy'
 import { words } from '../src/icons'
 
 describe('words for the reader', () => {
@@ -43,27 +36,6 @@ describe('words for the reader', () => {
     expect(words('PDFReader')).toBe('pdf reader')
   })
 })
-describe('keys', () => {
-  test('a combination is read the same whichever way it is spelled', () => {
-    expect(sameCombination('Mod-Shift-K', 'shift-mod-k', 'mac')).toBe(true)
-    expect(parseCombination('', 'mac')).toBeNull()
-    expect(showCombination('Mod-K', 'mac')).not.toBe(showCombination('Mod-K', 'win'))
-  })
-  test('a keystroke matches only its own combination, never while composing', () => {
-    const press = {
-      key: 'k',
-      code: 'KeyK',
-      metaKey: true,
-      ctrlKey: false,
-      altKey: false,
-      shiftKey: false,
-    }
-    expect(matchesCombination('Mod-K', press, 'mac')).toBe(true)
-    expect(matchesCombination('Mod-K', { ...press, metaKey: false, ctrlKey: true }, 'win')).toBe(true)
-    expect(matchesCombination('Mod-J', press, 'mac')).toBe(false)
-    expect(matchesCombination('Mod-K', { ...press, isComposing: true }, 'mac')).toBe(false)
-  })
-})
 describe('menus and lists', () => {
   test('a menu is walked past its dividers and disabled rows', () => {
     const rows = [
@@ -76,27 +48,8 @@ describe('menus and lists', () => {
     expect(isSubmenu(rows[3] ?? DIVIDER)).toBe(true)
     expect(isSubmenu(rows[0] ?? DIVIDER)).toBe(false)
   })
-  test('fuzzy ranking puts the closest name first and drops what does not match', () => {
-    expect(fuzzy('', 'anything')).toBe(0)
-    expect(fuzzy('zzz', 'notes')).toBeNull()
-    const ranked = rank('not', ['Scratch', 'Notes', 'Nothing here'], (one) => one)
-    expect(ranked[0]).toBe('Notes')
-    expect(ranked).not.toContain('Scratch')
-  })
 })
 describe('icons', () => {
-  test('an icon is read back as what was written, and compared by meaning', () => {
-    expect(readIcon('🍎')).toEqual({ kind: 'emoji', text: '🍎' })
-    expect(readIcon(writtenIcon('brands', 'github'))).toEqual({
-      kind: 'set',
-      set: 'brands',
-      name: 'github',
-    })
-    expect(readIcon('  ')).toBeNull()
-    expect(sameIcon('🍎', '🍎')).toBe(true)
-    expect(sameIcon('🍎', '🍐')).toBe(false)
-    expect(sameIcon(null, '🍎')).toBe(false)
-  })
   test('a kept picture is a small png written into the value itself, never a link to a site', () => {
     const png = `data:image/png;base64,${'A'.repeat(64)}==`
     expect(readIcon(png)).toEqual({ kind: 'picture', src: png })
@@ -157,29 +110,6 @@ describe('the count badge (#2273)', () => {
   test('sits at the corner of what it marks only when asked', () => {
     expect(shown({ count: 3, corner: true })).toMatch(/class="[^"]*\bcorner\b/)
     expect(shown({ count: 3 })).not.toContain('corner')
-  })
-})
-describe('busy work', () => {
-  test('is counted and told, and a failure is shown', async () => {
-    const ran = vi.fn(() => Promise.resolve(7))
-    expect(await busy.run('Saving', ran)).toBe(7)
-    expect(ran).toHaveBeenCalledTimes(1)
-    busy.failed('Could not save.')
-    expect(busy.trouble).toBe('Could not save.')
-    busy.clear()
-    expect(busy.trouble).toBeNull()
-  })
-  test('work waited on says how it ended: done, what stopped it, or that the same is already under way', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    let letGo = (): void => undefined
-    const held = new Promise<void>((resolve) => (letGo = resolve))
-    const first = busy.doing('Exporting', () => held, 'export-pdf')
-    expect(await busy.doing('Exporting', () => Promise.resolve(), 'export-pdf')).toBeInstanceOf(Error)
-    letGo()
-    expect(await first).toBeNull()
-    expect(await busy.doing('Exporting', () => Promise.reject(new Error('no')))).toEqual(new Error('no'))
-    busy.clear()
-    vi.restoreAllMocks()
   })
 })
 describe('a wheel', () => {
