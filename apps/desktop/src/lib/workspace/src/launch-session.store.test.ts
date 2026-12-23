@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 import { withLook } from '../../../../test/look'
 
 const held = vi.hoisted(() => ({
@@ -134,6 +135,13 @@ async function allIn(workspace: Workspace) {
   const { sets } = await import('./sets.svelte')
   await sets.wake()
   await workspace.writesSettled()
+  workspace.persist()
+  let last: Promise<boolean>
+  do {
+    last = workspace.persisted
+    await last
+    await settle()
+  } while (last !== workspace.persisted)
   return workspace.tabs.map((tab) => tab.note.latest)
 }
 async function goodLaunch() {
@@ -145,7 +153,7 @@ async function goodLaunch() {
   expect(words).toContain(IN_A_SET)
   expect(words.some((one) => one.includes(TYPED))).toBe(true)
   expect(d.files.get(`${ONE}/b.md`)).toContain(TYPED)
-  expect(workspace.closed.stack.some((one) => one.draft.doc.includes(CLOSED))).toBe(true)
+  expect(d.files.get(`${ONE}/closed.md`)).toContain(CLOSED)
   return workspace
 }
 async function roundTrips() {
@@ -183,7 +191,7 @@ describe('a persist while the session is coming back', () => {
         kept(DRAFT) ? null : 'draft',
         kept(TYPED, `${ONE}/b.md`) ? null : 'typed',
         kept(IN_A_SET) ? null : 'set',
-        kept(CLOSED) ? null : 'closed',
+        kept(CLOSED, `${ONE}/closed.md`) ? null : 'closed',
       ].filter(Boolean)
       expect(lost, `round trip ${at}, ${held.asked[at]}`).toEqual([])
       await goodLaunch()
