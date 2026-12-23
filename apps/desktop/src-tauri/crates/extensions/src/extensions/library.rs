@@ -113,7 +113,7 @@ pub fn plain_version(version: &str) -> bool {
             .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
 }
 pub fn unpack(root: &Path, store: Store, id: &str, bytes: &[u8]) -> Result<String, String> {
-    unpack_checked(root, &crx::checked(bytes, id, Some(store))?)
+    unpack_checked(root, &crx::checked(bytes, id, store)?)
 }
 fn unpack_checked(root: &Path, checked: &crx::Checked<'_>) -> Result<String, String> {
     unpack_with(root, &checked.id, checked.zip, |folder| manifest::keyed(folder, &checked.key))
@@ -304,7 +304,7 @@ mod amo_tests {
         };
         let unpacked = |version: &str| {
             let (bytes, id) = archive(version);
-            unpack_checked(root, &crx::checked(&bytes, &id, None).expect("checked"))
+            unpack_checked(root, &crx::signed(&bytes, &id).expect("checked").0)
         };
         let id = archive("1.0").1;
         let one = |version: &str, enabled: bool| Kept {
@@ -433,7 +433,7 @@ mod amo_tests {
         assert!(unpack(root, Store::Chrome, &id, b"PK\x03\x04")
             .unwrap_err()
             .contains("no CRX header"));
-        let checked = crx::checked(&bytes, &id, None).expect("checked");
+        let checked = crx::signed(&bytes, &id).expect("checked").0;
         let version = unpack_checked(root, &checked).expect("unpacked");
         assert_eq!(version, "1.2.3");
         let folder = folder_of(root, &id, &version);
@@ -456,7 +456,7 @@ mod amo_tests {
             crx::tests::crx(&zip(&[("manifest.json", manifest.as_slice()), ("a.png", b"a")]));
         let picture = folder_of(root, &id, "1.0").join("a.png");
         for _ in 0..2 {
-            let checked = crx::checked(&bytes, &id, None).expect("checked");
+            let checked = crx::signed(&bytes, &id).expect("checked").0;
             assert_eq!(unpack_checked(root, &checked), Ok("1.0".to_owned()));
             std::fs::remove_file(&picture).expect("a picture to lose");
         }
@@ -470,7 +470,7 @@ mod amo_tests {
             br#"{"manifest_version": 2, "name": "uBlock Origin", "version": "1.60.0"}"#,
         )]);
         let (bytes, id) = crx::tests::crx(&archive);
-        let checked = crx::checked(&bytes, &id, None).expect("checked");
+        let checked = crx::signed(&bytes, &id).expect("checked").0;
         assert_eq!(
             unpack_checked(root, &checked),
             Err("It uses an old format this browser no longer runs".to_owned())
@@ -640,7 +640,7 @@ mod amo_tests {
         super::forget(&root, &id);
         write(&root, &[]).expect("written");
         tidy(&root);
-        let checked = crx::checked(&bytes, &id, None).expect("checked");
+        let checked = crx::signed(&bytes, &id).expect("checked").0;
         assert!(unpack_checked(&root, &checked).is_err());
         assert!(super::found(&root).is_empty());
         for version in ["0.9", "1.0"] {

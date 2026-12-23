@@ -1,5 +1,5 @@
 use orden_base::der::expect;
-use rustls::pki_types::{alg_id, SignatureVerificationAlgorithm};
+use rustls::pki_types::alg_id;
 use sha2::{Digest as _, Sha256};
 
 use super::link::Store;
@@ -26,175 +26,127 @@ struct Proof<'a> {
     signature: &'a [u8],
     ecdsa: bool,
 }
-pub fn checked<'a>(bytes: &'a [u8], id: &str, store: Option<Store>) -> Result<Checked<'a>, String> {
-    let refused = |why: &str| Err(format!("that extension's file is not one: {why}"));
-    if bytes.len() < 12 || &bytes[..4] != MAGIC {
-        return refused("no CRX header");
-    }
-    if u32_at(bytes, 4) != 3 {
-        return refused("not CRX3");
-    }
-    let length = u32_at(bytes, 8) as usize;
-    if length > LONGEST_HEADER || bytes.len() < 12 + length {
-        return refused("the header is cut short");
-    }
-    let header = &bytes[12..12 + length];
-    let zip = &bytes[12 + length..];
-    let mut proofs = Vec::new();
-    let mut signed: Option<&[u8]> = None;
-    for (field, value) in fields(header)? {
-        match field {
-            2 | 3 => {
-                let mut key = None;
-                let mut signature = None;
-                for (inner, part) in fields(value)? {
-                    match inner {
-                        1 => key = Some(part),
-                        2 => signature = Some(part),
-                        _ => {}
-                    }
-                }
-                let (Some(key), Some(signature)) = (key, signature) else {
-                    return refused("a proof without its key or signature");
-                };
-                proofs.push(Proof { key, signature, ecdsa: field == 3 });
-            }
-            10_000 => signed = Some(value),
-            _ => {}
-        }
-    }
-    let Some(signed) = signed else {
-        return refused("no signed id");
+pub fn checked<'a>(bytes: &'a [u8], id: &str, store: Store) -> Result<Checked<'a>, String> {
+    let publisher = match store {
+        Store::Chrome => Some(CHROME_PUBLISHER),
+        Store::Edge => Some(EDGE_PUBLISHER),
+        Store::Firefox => None,
     };
-    let crx_id = fields(signed)?
-        .into_iter()
-        .find_map(|(field, value)| (field == 1).then_some(value))
-        .filter(|value| value.len() == 16)
-        .ok_or("that extension's file is not one: no signed id")?;
-    if super::link::id_of(crx_id) != id {
-        return refused("it is another extension");
+    signed(bytes, id)
+        .and_then(|(checked, signers)| {
+            let by_the_store = publisher.is_some_and(|one| signers.contains(&one));
+            by_the_store.then_some(checked).ok_or("the store did not sign it")
+        })
+        .map_err(|why| format!("that extension's file is not one: {why}"))
+}
+type Signers = Vec<[u8; 32]>;
+pub fn signed<'a>(bytes: &'a [u8], id: &str) -> Result<(Checked<'a>, Signers), &'static str> {
+    let (start, rest) = bytes
+        .split_first_chunk::<12>()
+        .filter(|(start, _)| start.starts_with(MAGIC))
+        .ok_or("no CRX header")?;
+    if start[4..8] != 3u32.to_le_bytes() {
+        return Err("not CRX3");
     }
-    let mut message = Vec::with_capacity(SIGNED_PREFIX.len() + 4 + signed.len());
-    message.extend_from_slice(SIGNED_PREFIX);
-    message.extend_from_slice(&u32::try_from(signed.len()).unwrap_or(u32::MAX).to_le_bytes());
-    message.extend_from_slice(signed);
-    let mut developer = None;
-    let mut publisher = false;
-    let mut legacy = false;
-    for proof in &proofs {
-        let hash: [u8; 32] = Sha256::digest(proof.key).into();
-        match verified(proof, &message, zip) {
-            Verdict::Good => {}
-            Verdict::Legacy => legacy = true,
-            Verdict::Bad => return refused("a signature does not match"),
+    let length = u32::from_le_bytes([start[8], start[9], start[10], start[11]]) as usize;
+    let (header, zip) = rest
+        .split_at_checked(length)
+        .filter(|_| length <= LONGEST_HEADER)
+        .ok_or("the header is cut short")?;
+    let mut proofs = Vec::new();
+    let mut signed = None;
+    for (field, value) in fields(header)? {
+        if field == 2 || field == 3 {
+            let parts = fields(value)?;
+            let last = |wanted| parts.iter().rfind(|(field, _)| *field == wanted);
+            let (Some(&(_, key)), Some(&(_, signature))) = (last(1), last(2)) else {
+                return Err("a proof without its key or signature");
+            };
+            proofs.push(Proof { key, signature, ecdsa: field == 3 });
+        } else if field == 10_000 {
+            signed = Some(value);
         }
+    }
+    let signed = signed.ok_or("no signed id")?;
+    let mut inside = fields(signed)?.into_iter();
+    let crx_id = inside.find(|(field, _)| *field == 1).map(|(_, crx_id)| crx_id);
+    let crx_id = crx_id.filter(|crx_id| crx_id.len() == 16).ok_or("no signed id")?;
+    if super::link::id_of(crx_id) != id {
+        return Err("it is another extension");
+    }
+    let length = u32::try_from(signed.len()).unwrap_or(u32::MAX).to_le_bytes();
+    let message = [SIGNED_PREFIX, &length, signed, zip].concat();
+    let mut developer = None;
+    let mut signers = Signers::new();
+    for proof in &proofs {
+        if !verified(proof, &message) {
+            return Err("a signature does not match");
+        }
+        let hash: [u8; 32] = Sha256::digest(proof.key).into();
         if hash[..16] == *crx_id {
             developer = Some(proof.key.to_vec());
         }
-        publisher |= match store {
-            Some(Store::Chrome) => hash == CHROME_PUBLISHER,
-            Some(Store::Edge) => hash == EDGE_PUBLISHER,
-            Some(Store::Firefox) => false,
-            None => true,
-        };
+        signers.push(hash);
     }
-    let Some(key) = developer else {
-        return refused("the developer did not sign it");
-    };
-    if !publisher || (legacy && store.is_none()) {
-        return refused("the store did not sign it");
-    }
-    Ok(Checked { id: id.to_owned(), key, zip })
+    let key = developer.ok_or("the developer did not sign it")?;
+    Ok((Checked { id: id.to_owned(), key, zip }, signers))
 }
 pub fn id_of_key(key: &[u8]) -> String {
     super::link::id_of(&Sha256::digest(key)[..16])
 }
-#[derive(Debug, PartialEq, Eq)]
-enum Verdict {
-    Good,
-    Bad,
-    Legacy,
-}
-fn verified(proof: &Proof<'_>, message: &[u8], zip: &[u8]) -> Verdict {
+fn verified(proof: &Proof<'_>, message: &[u8]) -> bool {
     let Some((algorithm, key)) = spki(proof.key) else {
-        return Verdict::Bad;
+        return false;
     };
     if !proof.ecdsa && modulus_bits(key).is_some_and(|bits| (1024..2048).contains(&bits)) {
-        return Verdict::Legacy;
+        return true;
     }
     let (want_key, want_signature) = if proof.ecdsa {
         (alg_id::ECDSA_P256, alg_id::ECDSA_SHA256)
     } else {
         (alg_id::RSA_ENCRYPTION, alg_id::RSA_PKCS1_SHA256)
     };
-    if algorithm != AsRef::<[u8]>::as_ref(&want_key) {
-        return Verdict::Bad;
-    }
-    let mut whole = Vec::with_capacity(message.len() + zip.len());
-    whole.extend_from_slice(message);
-    whole.extend_from_slice(zip);
-    let good = rustls::crypto::ring::default_provider()
-        .signature_verification_algorithms
-        .all
-        .iter()
-        .filter(|one| {
-            one.public_key_alg_id() == want_key && one.signature_alg_id() == want_signature
+    let known = rustls::crypto::ring::default_provider().signature_verification_algorithms.all;
+    algorithm == AsRef::<[u8]>::as_ref(&want_key)
+        && known.iter().any(|one| {
+            one.public_key_alg_id() == want_key
+                && one.signature_alg_id() == want_signature
+                && one.verify_signature(key, message, proof.signature).is_ok()
         })
-        .any(|one: &&dyn SignatureVerificationAlgorithm| {
-            one.verify_signature(key, &whole, proof.signature).is_ok()
-        });
-    if good {
-        Verdict::Good
-    } else {
-        Verdict::Bad
-    }
 }
 fn modulus_bits(key: &[u8]) -> Option<usize> {
-    let (sequence, _) = expect(key, 0x30)?;
-    let (modulus, _) = expect(sequence, 0x02)?;
+    let (modulus, _) = expect(expect(key, 0x30)?.0, 0x02)?;
     let first = modulus.iter().position(|byte| *byte != 0)?;
-    let top = modulus[first];
-    Some((modulus.len() - first - 1) * 8 + (8 - top.leading_zeros() as usize))
+    Some((modulus.len() - first) * 8 - modulus[first].leading_zeros() as usize)
 }
 fn spki(der: &[u8]) -> Option<(&[u8], &[u8])> {
-    let (outer, rest) = expect(der, 0x30)?;
-    if !rest.is_empty() {
-        return None;
-    }
+    let whole = |(_, rest): &(&[u8], &[u8])| rest.is_empty();
+    let (outer, _) = expect(der, 0x30).filter(whole)?;
     let (algorithm, rest) = expect(outer, 0x30)?;
-    let (bits, rest) = expect(rest, 0x03)?;
-    if !rest.is_empty() {
-        return None;
-    }
-    let (&unused, key) = bits.split_first()?;
-    (unused == 0).then_some((algorithm, key))
+    let (bits, _) = expect(rest, 0x03).filter(whole)?;
+    Some((algorithm, bits.strip_prefix(&[0u8])?))
 }
-fn u32_at(bytes: &[u8], at: usize) -> u32 {
-    u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
-}
-fn fields(mut bytes: &[u8]) -> Result<Vec<(u64, &[u8])>, String> {
-    let broken = || "that extension's file is not one: its header is broken".to_string();
+fn fields(mut bytes: &[u8]) -> Result<Vec<(u64, &[u8])>, &'static str> {
     let mut out = Vec::new();
     while !bytes.is_empty() {
-        let (key, rest) = varint(bytes).ok_or_else(broken)?;
-        bytes = rest;
-        match key & 7 {
-            0 => bytes = varint(bytes).ok_or_else(broken)?.1,
-            2 => {
-                let (length, rest) = varint(bytes).ok_or_else(broken)?;
-                let length = usize::try_from(length).map_err(|_| broken())?;
-                if rest.len() < length {
-                    return Err(broken());
-                }
-                out.push((key >> 3, &rest[..length]));
-                bytes = &rest[length..];
-            }
-            5 if bytes.len() >= 4 => bytes = &bytes[4..],
-            1 if bytes.len() >= 8 => bytes = &bytes[8..],
-            _ => return Err(broken()),
-        }
+        bytes = past_a_field(bytes, &mut out).ok_or("its header is broken")?;
     }
     Ok(out)
+}
+fn past_a_field<'a>(bytes: &'a [u8], out: &mut Vec<(u64, &'a [u8])>) -> Option<&'a [u8]> {
+    let (key, rest) = varint(bytes)?;
+    match key & 7 {
+        0 => varint(rest).map(|(_, rest)| rest),
+        1 => rest.get(8..),
+        2 => {
+            let (length, rest) = varint(rest)?;
+            let (value, rest) = rest.split_at_checked(usize::try_from(length).ok()?)?;
+            out.push((key >> 3, value));
+            Some(rest)
+        }
+        5 => rest.get(4..),
+        _ => None,
+    }
 }
 fn varint(bytes: &[u8]) -> Option<(u64, &[u8])> {
     let mut value = 0u64;
@@ -214,7 +166,7 @@ pub(super) mod tests {
     use rustls::sign::SigningKey;
     use rustls::SignatureScheme;
 
-    use super::{checked, id_of_key, Store};
+    use super::{checked, id_of_key, signed, Store};
 
     const TEST_KEY: &str = "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgIrdk7wzoaVbunNe3G1WiqMyG7WAZ7uWq0bvFl1H+g4ShRANCAAQT3ZpeB5LsoVQo9FvWlzfdRjdZkizPMoz17yyjYQmhmipoU4SMgulQvveYFgxHndV9idYBLgbHDAtIZhed4Yyt";
     fn key() -> Arc<dyn SigningKey> {
@@ -273,19 +225,21 @@ pub(super) mod tests {
     #[test]
     fn a_signed_file_checks_out_with_its_own_id() {
         let (bytes, id) = crx(b"PK not really a zip");
-        let checked = checked(&bytes, &id, None).expect("checked");
+        let (checked, _) = signed(&bytes, &id).expect("checked");
         assert_eq!(checked.zip, b"PK not really a zip");
         assert_eq!(id_of_key(&checked.key), id);
     }
     #[test]
     fn a_changed_byte_another_id_or_no_store_signature_is_refused() {
         let (mut bytes, id) = crx(b"PK the archive");
-        assert!(checked(&bytes, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", None).is_err());
-        assert!(checked(&bytes, &id, Some(Store::Chrome)).is_err());
-        assert!(checked(&bytes, &id, Some(Store::Edge)).is_err());
+        assert!(signed(&bytes, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").is_err());
+        for store in [Store::Chrome, Store::Edge, Store::Firefox] {
+            let why = checked(&bytes, &id, store).expect_err("no store signed it");
+            assert!(why.ends_with("the store did not sign it"), "{why}");
+        }
         let last = bytes.len() - 1;
         bytes[last] ^= 1;
-        assert!(checked(&bytes, &id, None).is_err());
+        assert_eq!(signed(&bytes, &id).err(), Some("a signature does not match"));
     }
     #[test]
     fn a_legacy_key_is_measured_by_its_modulus() {
@@ -301,7 +255,7 @@ pub(super) mod tests {
         for bytes in
             [&b""[..], b"PK\x03\x04", b"Cr24\x02\0\0\0\0\0\0\0", b"Cr24\x03\0\0\0\xff\xff\0\0"]
         {
-            assert!(checked(bytes, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", None).is_err());
+            assert!(signed(bytes, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").is_err());
         }
     }
 }
