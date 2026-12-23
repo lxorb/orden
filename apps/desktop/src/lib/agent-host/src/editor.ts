@@ -15,7 +15,7 @@ import { views } from '../../panes/src/api'
 import { isRecord } from '../../platform/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
-import { type Call, docSource, done, need, Refused, namedTab } from '../../agent-verbs/src/api'
+import { type Call, docSource, done, need, oneOf, Refused, namedTab } from '../../agent-verbs/src/api'
 import { readersView } from './reader-view'
 import { readable } from '../../reader-verbs/src/api'
 
@@ -73,12 +73,13 @@ function listOf(call: Call, name: string, most: number): Record<string, unknown>
   if (value.length > most) throw new Refused('bad_arguments', `at most ${most} ${name}`)
   return value.map((one) => (isRecord(one) ? one : {}))
 }
+const OPS = ['selection', 'select', 'mark', 'clear_marks', 'fold', 'unfold', 'reveal'] as const
 const SEVERITIES: readonly Severity[] = ['error', 'warning', 'info']
 export async function noteEditor(call: Call): Promise<AgentAnswer> {
   const agent = call.caller.agent
   const { tab, relative } = namedTab(call, ['note'], 'a note')
   if (tab.note.path !== null) await readable(call, tab.note.path, relative ?? tab.note.path)
-  const op = need(call, 'op')
+  const op = oneOf('op', need(call, 'op'), OPS)
   const view = workspace.showing(tab.paneId) === tab ? views.of(tab.paneId) : undefined
   if (op === 'mark' || op === 'clear_marks') {
     if (agent === null) throw new Refused('by_hand', 'the command line draws no marks')
@@ -135,8 +136,6 @@ export async function noteEditor(call: Call): Promise<AgentAnswer> {
       showLine(view, view.state.doc.line(Math.min(Math.max(1, line), view.state.doc.lines)).from)
       return done({ tab: tab.id, line })
     }
-    default:
-      throw new Refused('bad_arguments', 'op is one of selection, select, mark, clear_marks, fold, unfold, reveal')
   }
 }
 function selectionsShown(view: EditorView) {

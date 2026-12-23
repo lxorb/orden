@@ -51,6 +51,7 @@ import { entryIn, moveFile } from './tree'
 import { notes, whereIn } from './docs'
 
 const LONGEST_SELECTION = 20_000
+const OPS = ['list', 'open', 'new', 'rename', 'save', 'close', 'split', 'focus', 'move', 'arrange'] as const
 const NEW_KINDS = ['note', 'canvas', 'pages', 'web', 'terminal', 'online'] as const
 function front(tab: Tab): boolean {
   return workspace.showing(tab.paneId)?.id === tab.id
@@ -285,7 +286,7 @@ async function saveTab(call: Call): Promise<AgentAnswer> {
   return done({ ...tabOf(tab), path: relativeTo(place.space.root, saved) })
 }
 export async function workspaceTabs(call: Call): Promise<AgentAnswer> {
-  const op = need(call, 'op')
+  const op = oneOf('op', need(call, 'op'), OPS)
   placeFor(call, null)
   await terminalsKnown()
   switch (op) {
@@ -334,11 +335,6 @@ export async function workspaceTabs(call: Call): Promise<AgentAnswer> {
       view.arrangePanes(call, need(call, 'layout'), named)
       return tabsAnswer(call)
     }
-    default:
-      throw new Refused(
-        'bad_arguments',
-        'op is one of list, open, new, rename, save, close, split, focus, move, arrange',
-      )
   }
 }
 export function readerTabs(): ReaderTab[] {
