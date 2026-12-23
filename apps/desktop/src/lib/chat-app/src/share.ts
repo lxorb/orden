@@ -60,6 +60,7 @@ export async function askChat(
   await until(() => (chats.ready || chats.list.length > 0) && account.user !== null, Infinity)
   const { showOver, sayShared } = await shareShown()
   const posted: string[] = []
+  let left: ReturnType<typeof messagesOf> = []
   const sent = await new Promise<Sent | null>((settle) => {
     const close = showOver(ChatShare, {
       arrived,
@@ -69,8 +70,9 @@ export async function askChat(
       here: nav.space,
       send: async (chat: string, words: string) => {
         const as = chats.accountId
-        for (const { body, files } of messagesOf(words, arrived, bytes))
-          posted.push(await share(chat, { body, account: as }, files))
+        if (!posted.length) left = messagesOf(words, arrived, bytes)
+        for (; left[0]; left = left.slice(1))
+          posted.push(await share(chat, { body: left[0].body, account: as }, left[0].files))
       },
       onsent: (one: Sent | null) => {
         settle(one)

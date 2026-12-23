@@ -17,7 +17,7 @@ vi.mock('../../accounts/src/api', () => ({
 }))
 vi.mock('../../platform/src/api', async (original) => ({
   ...(await original<typeof import('../../platform/src/api')>()),
-  method: () => undefined,
+  method: () => () => 'eA==',
 }))
 vi.mock('../../share-sheet/src/shown', async (original) => ({
   ...(await original<typeof import('../../share-sheet/src/shown')>()),
@@ -83,6 +83,26 @@ test('a share goes to the chat chosen in the space chosen as the account here, a
   pressed('[data-share-save]')
   await again
   expect(world.said.at(-1)).toBe('Waiting to send to Chat')
+})
+test('Save after a part failed sends what is left, and nothing twice (lxorb/orden-issues#2556)', async () => {
+  const items = Array.from({ length: 12 }, (_, at) => item({ name: `${String(at)}.pdf`, size: 1 }))
+  let failing = true
+  const flaky: Parameters<typeof askChat>[4] = (chat, draft, files) => {
+    if (!world.sent.length || !failing) return share(chat, draft, files.length)
+    failing = false
+    return Promise.reject(new Error('offline'))
+  }
+  const done = askChat(JSON.stringify({ subject: '', items }), 'word', new ChatNav(), chats, flaky)
+  await sheet()
+  pressed('[data-share-place="c1"]')
+  pressed('[data-share-save]')
+  await vi.waitFor(() => expect(failing).toBe(false))
+  await vi.waitFor(() => {
+    pressed('[data-share-save]')
+    expect(world.sent).toHaveLength(2)
+  })
+  await done
+  expect(world.sent.map((one) => (one as unknown[])[2])).toEqual([10, 2])
 })
 test('Cancel sends nothing', async () => {
   const done = askChat(SHARE, 'word', new ChatNav(), chats, share)
