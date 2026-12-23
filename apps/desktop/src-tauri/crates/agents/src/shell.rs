@@ -344,19 +344,9 @@ fn taskbar_mark(app: &AppHandle) -> Option<tauri::image::Image<'static>> {
 #[cfg(any(test, target_os = "macos"))]
 fn menu_bar_mark() -> Option<tauri::image::Image<'static>> {
     let bytes: &[u8] = include_bytes!("../../../icons/tray.png");
-    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
-    decoder.set_transformations(png::Transformations::EXPAND);
-    let mut reader = decoder.read_info().ok()?;
+    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().ok()?;
     let mut pixels = vec![0; reader.output_buffer_size()?];
     let info = reader.next_frame(&mut pixels).ok()?;
-    let rows = usize::try_from(info.height).ok()?;
-    if info.color_type != png::ColorType::Rgba
-        || info.bit_depth != png::BitDepth::Eight
-        || info.line_size != usize::try_from(info.width).ok()? * 4
-    {
-        return None;
-    }
-    pixels.truncate(info.line_size * rows);
     Some(tauri::image::Image::new_owned(pixels, info.width, info.height))
 }
 #[cfg(any(windows, target_os = "macos"))]
