@@ -14,17 +14,13 @@ vi.mock('../../../platform/src/api', async (actual) => ({
 const { crateAnswers } = await import('./approvals')
 
 describe('a question the crate asks', () => {
-  test('names the thread that raised it, and no thread where the crate names none', async () => {
+  test('is heard by the chat that raised it alone, and by none where the crate names none', async () => {
     const asked: unknown[] = []
-    await crateAnswers.asked((one) => asked.push(one))
-    const approval = { id: 'q1', agent: 'orden-cc', verb: 'read_note', category: 'writing' }
-    heard?.({ payload: { kind: 'asked', approval: { ...approval, thread: 'thread-b', summary: 'Copy Gym.md' } } })
-    heard?.({ payload: { kind: 'asked', approval: { ...approval, id: 'q2', thread: '' } } })
-    heard?.({ payload: { kind: 'asked', approval: { ...approval, id: 'q3' } } })
-    expect(asked).toEqual([
-      { ...approval, thread: 'thread-b', summary: 'Copy Gym.md' },
-      { ...approval, id: 'q2' },
-      { ...approval, id: 'q3' },
-    ])
+    await crateAnswers.asked({ agent: 'orden-cc', thread: 'thread-b' }, (one) => asked.push(one))
+    const said = { id: 'q1', verb: 'read_note', category: 'writing', summary: 'Copy Gym.md' }
+    const mine = { ...said, agent: 'orden-cc', thread: 'thread-b' }
+    for (const approval of [mine, { ...mine, thread: 'thread-a' }, { ...mine, thread: null }, { ...mine, agent: 'x' }])
+      heard?.({ payload: { kind: 'asked', approval } })
+    expect(asked).toEqual([said])
   })
 })

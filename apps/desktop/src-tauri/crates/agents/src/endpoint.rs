@@ -247,11 +247,13 @@ fn answer(
     if !is_local(request.header("host"), port) {
         return say(&mut stream, 400, &refused("that is not this endpoint's address"));
     }
+    let asked = serde_json::from_str::<serde_json::Value>(&request.body);
+    let thread = asked.as_ref().ok().and_then(|one| one.get("thread")?.as_str());
     let caller = if same_secret(request.header("authorization"), secret) {
         crate::Caller::Reader
     } else {
         match bearer(request.header("authorization"))
-            .and_then(|token| crate::caller_for(app, token))
+            .and_then(|token| crate::caller_for(app, token, thread))
         {
             Some(agent) => agent,
             None => {
@@ -263,7 +265,7 @@ fn answer(
             }
         }
     };
-    let Ok(asked) = serde_json::from_str::<serde_json::Value>(&request.body) else {
+    let Ok(asked) = asked else {
         return say(&mut stream, 400, &refused("that body is not JSON"));
     };
     let (status, body) = dispatch(app, &caller, asked, eval);

@@ -87,6 +87,7 @@ pub fn prepare(dirs: &Dirs, real: &Path, wrapper: Option<&Path>) -> io::Result<(
     for (name, text) in SETTLED {
         fs::write(own.join(name), text)?;
     }
+    fs::write(dirs.plugin(), include_str!("orden.ts"))?;
     locked(&own)?;
     let shell = dirs.shell(real);
     if let Some(folder) = shell.parent() {

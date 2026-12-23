@@ -39,6 +39,9 @@ impl Dirs {
     pub fn own_config(&self) -> PathBuf {
         self.moved_to("XDG_CONFIG_HOME").join("opencode")
     }
+    pub fn plugin(&self) -> PathBuf {
+        self.own_config().join("orden.ts")
+    }
     pub fn home(&self) -> PathBuf {
         self.root.join("home")
     }
@@ -56,11 +59,14 @@ pub struct Launch {
     pub orden: Option<Orden>,
     pub wrapper: Option<PathBuf>,
 }
-pub fn config_of(given: &Value, shell: &Path, orden: Option<&Orden>) -> Value {
+pub fn config_of(given: &Value, dirs: &Dirs, real: &Path, orden: Option<&Orden>) -> Value {
     let mut config = given.as_object().cloned().unwrap_or_default();
     config.insert("autoupdate".into(), json!(false));
     config.insert("share".into(), json!("disabled"));
-    config.insert("shell".into(), json!(shell.to_string_lossy()));
+    config.insert("shell".into(), json!(dirs.shell(real).to_string_lossy()));
+    let mut plugins = config.get("plugin").and_then(Value::as_array).cloned().unwrap_or_default();
+    plugins.push(json!(dirs.plugin().to_string_lossy()));
+    config.insert("plugin".into(), Value::Array(plugins));
     if let Some(orden) = orden {
         preset::joined(&mut config, orden);
     }
@@ -106,7 +112,7 @@ pub fn env_of(
     let mut env = vec![
         (
             CONFIG_VAR.to_owned(),
-            config_of(&launch.config, &dirs.shell(real), launch.orden.as_ref()).to_string(),
+            config_of(&launch.config, dirs, real, launch.orden.as_ref()).to_string(),
         ),
         (PASSWORD_VAR.to_owned(), password.to_owned()),
         (USERNAME_VAR.to_owned(), USERNAME.to_owned()),
@@ -189,7 +195,12 @@ mod tests {
         assert_eq!(named(&env, USER_SHELL_VAR).as_deref(), Some("/bin/zsh"));
         let bare = env_of(&Launch { auth: None, ..launch() }, "x", Path::new("/bin/sh"), |_| None);
         assert!(named(&bare, AUTH_VAR).is_none());
-        assert_eq!(config_of(&json!("nonsense"), Path::new("/s"), None)["shell"], "/s");
+        let dirs = launch().dirs;
+        let real = Path::new("/bin/zsh");
+        let said = config_of(&json!("nonsense"), &dirs, real, None);
+        assert_eq!(said["shell"], dirs.shell(real).to_string_lossy().as_ref());
+        let given = config_of(&json!({ "plugin": ["theirs"] }), &dirs, real, None);
+        assert_eq!(given["plugin"], json!(["theirs", dirs.plugin().to_string_lossy()]));
     }
     #[test]
     fn the_agent_s_shell_is_the_one_opencode_itself_would_pick_and_named_so() {

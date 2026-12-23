@@ -29,7 +29,7 @@ use verbs::{Answer, Category, Code, Paired, Verb};
 
 pub struct Host {
     pub answer: fn(&AppHandle, &Caller, &str, Verb, Value) -> Answer,
-    pub lent: fn(&AppHandle, &str) -> Option<Grant>,
+    pub lent: fn(&AppHandle, &str, Option<&str>) -> Option<Grant>,
     pub close_tabs: fn(&AppHandle),
     pub left: fn(&str),
     pub page_up: fn(&AppHandle, &str) -> bool,
@@ -121,11 +121,11 @@ impl Caller {
         }
     }
 }
-pub fn caller_for(app: &AppHandle, token: &str) -> Option<Caller> {
+pub fn caller_for(app: &AppHandle, token: &str, thread: Option<&str>) -> Option<Caller> {
     if let Some(grant) = state(app).grants.by_token(app, token) {
         return Some(Caller::Agent(Box::new(connected(grant))));
     }
-    (host()?.lent)(app, token).map(|grant| Caller::Agent(Box::new(grant)))
+    (host()?.lent)(app, token, thread).map(|grant| Caller::Agent(Box::new(grant)))
 }
 fn connected(grant: Grant) -> Grant {
     grant.with_full_permissions()
@@ -261,9 +261,14 @@ pub fn in_its_chat(caller: &Caller, verb: &str) -> Result<(), String> {
     let Caller::Agent(grant) = caller else {
         return Ok(());
     };
-    let kept_out = grant.chat.as_ref().is_some_and(|chat| chat.kept_out.contains(verb));
-    if kept_out && !ALWAYS_IN_A_CHAT.contains(&verb) {
+    let Some(chat) = grant.chat.as_ref().filter(|_| !ALWAYS_IN_A_CHAT.contains(&verb)) else {
+        return Ok(());
+    };
+    if chat.kept_out.contains(verb) {
         return Err(format!("{verb} is not a tool in this chat"));
+    }
+    if grant.thread.is_none() {
+        return Err(format!("{verb} was not run: the call does not say which chat it is from"));
     }
     Ok(())
 }

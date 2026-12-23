@@ -8,14 +8,14 @@ import { record, text, type ToolDef } from './wire'
 
 export interface Tools {
   list(provider: Provider, mode: Mode): Promise<Listed>
-  call(provider: Provider, mode: Mode, name: string, args: unknown, thread?: Called): Promise<ToolOutput>
-  context(provider: Provider, thread?: string): Promise<string>
+  call(provider: Provider, mode: Mode, name: string, args: unknown, thread: Called): Promise<ToolOutput>
+  context(provider: Provider, thread: string): Promise<string>
 }
 type Called = Pick<Thread, 'id' | 'space' | 'without' | 'only'>
-const reachOf = (thread: Called | undefined) => ({
-  ...(thread?.without?.length ? { without: thread.without } : {}),
-  ...(thread?.only ? { only: thread.only } : {}),
-  ...(thread?.space ? { space: thread.space } : {}),
+const reachOf = (thread: Called) => ({
+  ...(thread.without?.length ? { without: thread.without } : {}),
+  ...(thread.only ? { only: thread.only } : {}),
+  ...(thread.space ? { space: thread.space } : {}),
 })
 interface Listed {
   instructions: string
@@ -69,10 +69,7 @@ export const crateTools: Tools = {
   },
   async context(provider, thread) {
     if (!isDesktop) return ''
-    const said = await invoke<unknown>('ai_agent_context', {
-      agent: agentOf(provider),
-      ...(thread ? { thread } : {}),
-    })
+    const said = await invoke<unknown>('ai_agent_context', { agent: agentOf(provider), thread })
     return Array.isArray(said)
       ? said
           .map(outputIn)
@@ -87,7 +84,7 @@ export const crateTools: Tools = {
         const checked = agentArguments(name, record(args))
         if ('refused' in checked) return { text: checked.refused, images: [], error: true }
         const { answerText, helperHere } = await import('../helpers/run')
-        const answered = await helperHere(name, checked.args, { thread: thread?.id ?? null, mode, ...reachOf(thread) })
+        const answered = await helperHere(name, checked.args, { thread: thread.id, mode, ...reachOf(thread) })
         return {
           text: answerText(answered),
           images: [],
@@ -100,7 +97,7 @@ export const crateTools: Tools = {
         mode,
         tool: name,
         args: typeof args === 'object' && args !== null ? args : {},
-        ...(thread ? { thread: thread.id } : {}),
+        thread: thread.id,
         ...reachOf(thread),
       })
       return outputIn(answered)

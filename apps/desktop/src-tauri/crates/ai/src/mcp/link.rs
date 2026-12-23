@@ -299,14 +299,14 @@ impl Link {
             held.standing = Some(Standing::Removed);
         });
     }
-    pub fn call(&self, verb: &str, args: &Value) -> Outcome {
+    pub fn call(&self, verb: &str, args: &Value, thread: Option<&str>) -> Outcome {
         let started = Instant::now();
-        let outcome = self.call_once(verb, args);
+        let outcome = self.call_once(verb, args, thread);
         if verb == "ask_reader" && handed().is_some() {
-            return self.replied(outcome, started);
+            return self.replied(outcome, started, thread);
         }
         if verb == "run_agent" || verb == "agent_result" {
-            return self.helped(outcome);
+            return self.helped(outcome, thread);
         }
         let Outcome::Asked { approval, .. } = &outcome else {
             return outcome;
@@ -314,35 +314,36 @@ impl Link {
         if handed().is_none() {
             return outcome;
         }
-        match self.answered(approval) {
-            Some(true) => self.call_once(verb, args),
+        match self.answered(approval, thread) {
+            Some(true) => self.call_once(verb, args, thread),
             Some(false) => Outcome::failed("denied", "the reader said no"),
             None => outcome,
         }
     }
-    fn helped(&self, mut outcome: Outcome) -> Outcome {
+    fn helped(&self, mut outcome: Outcome, thread: Option<&str>) -> Outcome {
         let started = Instant::now();
         while let Some(agent) = super::results::still_working(&outcome) {
             if started.elapsed() >= HELPER_WAIT {
                 break;
             }
-            outcome = self.call_once("agent_result", &json!({ "agent": agent }));
+            outcome = self.call_once("agent_result", &json!({ "agent": agent }), thread);
         }
         outcome
     }
-    fn replied(&self, mut outcome: Outcome, started: Instant) -> Outcome {
+    fn replied(&self, mut outcome: Outcome, started: Instant, thread: Option<&str>) -> Outcome {
         while let Some(id) = super::results::still_asking(&outcome) {
             if started.elapsed() >= APPROVAL_WAIT {
                 break;
             }
-            outcome = self.call_once("ask_reader", &json!({ "id": id, "wait_ms": ASK_WAIT_MS }));
+            let again = json!({ "id": id, "wait_ms": ASK_WAIT_MS });
+            outcome = self.call_once("ask_reader", &again, thread);
         }
         outcome
     }
-    fn answered(&self, approval: &str) -> Option<bool> {
+    fn answered(&self, approval: &str, thread: Option<&str>) -> Option<bool> {
         let started = Instant::now();
         while started.elapsed() < APPROVAL_WAIT {
-            let asked = self.call_once("approval_status", &json!({ "id": approval }));
+            let asked = self.call_once("approval_status", &json!({ "id": approval }), thread);
             let Outcome::Done { result, .. } = asked else {
                 return None;
             };
@@ -355,11 +356,11 @@ impl Link {
         }
         None
     }
-    fn call_once(&self, verb: &str, args: &Value) -> Outcome {
+    fn call_once(&self, verb: &str, args: &Value, thread: Option<&str>) -> Outcome {
         let Some((endpoint, kept)) = self.paired() else {
             return Outcome::failed("not_paired", self.sentence());
         };
-        let asked = asked_of(verb, args, &self.session);
+        let asked = json!({ "verb": verb, "args": args, "rest": [], "session": self.session, "thread": thread });
         let patience = patience_for(verb, args);
         let said = match app::post(&endpoint, Some(&kept.token), &asked, patience) {
             Ok(said) => said,
@@ -424,9 +425,6 @@ fn handed() -> Option<String> {
     std::env::var("ORDEN_MCP_TOKEN")
         .ok()
         .filter(|token| !token.is_empty() && token.bytes().all(|one| one.is_ascii_alphanumeric()))
-}
-fn asked_of(verb: &str, args: &Value, session: &str) -> Value {
-    json!({ "verb": verb, "args": args, "rest": [], "session": session })
 }
 fn grant_of(endpoint: &Endpoint, token: &str, session: &str) -> Result<Grant, Refusal> {
     let asked = json!({ "verb": "agent_status", "args": {}, "session": session });

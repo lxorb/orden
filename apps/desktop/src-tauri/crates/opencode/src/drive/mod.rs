@@ -174,7 +174,10 @@ impl Drive {
     }
     fn session(&self) -> String {
         let made = self.call("POST", "/session", Some(&json!({})));
-        made.body["id"].as_str().expect("a session id").to_owned()
+        let id = made.body["id"].as_str().expect("a session id").to_owned();
+        let chat = json!({ "metadata": { "orden": chat_of(&id) } });
+        self.call("PATCH", &format!("/session/{id}"), Some(&chat));
+        id
     }
     fn prompt(&self, session: &str, agent: Option<&str>, words: &str) {
         let mut body = json!({ "parts": [{ "type": "text", "text": words }] });
@@ -206,7 +209,7 @@ impl Drive {
     }
     fn called(&self, tool: &str, since: usize) -> bool {
         let call = format!("tools/call:{tool}");
-        self.mcp.heard.lock().expect("heard")[since..].iter().any(|(_, method)| *method == call)
+        self.mcp.heard.lock().expect("heard")[since..].iter().any(|(_, method, _)| *method == call)
     }
     fn asked_none(&self, from: usize, session: &str) -> bool {
         !self.heard[from..].iter().any(|one| {
@@ -225,6 +228,8 @@ impl Drive {
             "orden_{tool} did not reach Orden; tools said {}",
             tools_said(&self.heard[from..])
         );
+        let chat = self.mcp.heard.lock().expect("heard").last().expect("a call").2.clone();
+        assert_eq!(chat, chat_of(&session), "orden_{tool} did not say which chat called it");
         let answered = self.heard[from..].iter().any(|one| {
             let part = &one["properties"]["part"];
             part["tool"] == format!("orden_{tool}")
@@ -324,6 +329,9 @@ impl Drop for Drive {
             let _ = std::fs::remove_dir_all(config);
         }
     }
+}
+fn chat_of(session: &str) -> String {
+    format!("chat-of-{session}")
 }
 fn tools_said(heard: &[Value]) -> String {
     let said: Vec<String> = heard
@@ -561,10 +569,10 @@ fn under_approve_the_engine_asks_runs_refuses_and_reports_as_orden_relies_on() {
     drive.never_reaches("run_agent", None);
     {
         let heard = drive.mcp.heard.lock().expect("heard");
-        assert!(heard.iter().any(|(_, method)| method == "tools/list"), "{heard:?}");
+        assert!(heard.iter().any(|(_, method, _)| method == "tools/list"), "{heard:?}");
         let bearer = format!("Bearer {}", mock::TOKEN);
         assert!(
-            heard.iter().all(|(said, _)| said.as_deref() == Some(bearer.as_str())),
+            heard.iter().all(|(said, _, _)| said.as_deref() == Some(bearer.as_str())),
             "{heard:?}"
         );
     }

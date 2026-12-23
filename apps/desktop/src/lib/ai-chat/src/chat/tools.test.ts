@@ -23,10 +23,10 @@ describe('the crate is asked', () => {
       { content: [{ type: 'text', text: SCREEN }], isError: false },
       { content: [{ type: 'text', text: 'not granted' }], isError: true },
     ]
-    expect(await crateTools.context(CLAUDE)).toBe(SCREEN)
+    expect(await crateTools.context(CLAUDE, 'thread-1')).toBe(SCREEN)
     expect(asked.at(-1)).toEqual({
       command: 'ai_agent_context',
-      args: { agent: { id: 'anthropic', name: 'Claude', readerTabs: true } },
+      args: { agent: { id: 'anthropic', name: 'Claude', readerTabs: true }, thread: 'thread-1' },
     })
   })
   test('for a mode’s tools as the provider’s built-in agent, with the four questions’ answers', async () => {
@@ -64,7 +64,7 @@ describe('the crate is asked', () => {
   })
   test('for a call, and a refusal of the call is the model’s to read rather than a failure', async () => {
     answer = new Error('edit_note is not a tool in this mode')
-    const output = await crateTools.call(CLAUDE, 'plan', 'edit_note', { path: 'a.md' })
+    const output = await crateTools.call(CLAUDE, 'plan', 'edit_note', { path: 'a.md' }, { id: 't1', space: 'Notes' })
     expect(asked.at(-1)).toMatchObject({
       command: 'ai_agent_call',
       args: { mode: 'plan', tool: 'edit_note', args: { path: 'a.md' } },
@@ -86,14 +86,6 @@ describe('a helper call', () => {
   })
 })
 describe('a call says its thread', () => {
-  test('so an edit it makes is that thread’s, not whichever of the provider’s started last', async () => {
-    answer = { content: [{ type: 'text', text: '{}' }], isError: false }
-    await crateTools.call(CLAUDE, 'full', 'edit_note', { path: 'a.md' }, { id: 'thread-1', space: 'Notes' })
-    expect(asked.at(-1)).toMatchObject({
-      command: 'ai_agent_call',
-      args: { tool: 'edit_note', thread: 'thread-1', space: 'Notes' },
-    })
-  })
   test('with what its chat keeps out and the only tools it may use, an empty list too', async () => {
     answer = { content: [{ type: 'text', text: '{}' }], isError: false }
     const thread = { id: 'thread-1', space: 'Notes', without: ['browser_open'], only: ['read_note', 'edit_note'] }
@@ -102,14 +94,6 @@ describe('a call says its thread', () => {
     await crateTools.call(CLAUDE, 'full', 'edit_note', { path: 'a.md' }, { id: 'thread-1', space: 'Notes', only: [] })
     expect(asked.at(-1)?.args).toMatchObject({ only: [] })
     expect(asked.at(-1)?.args).not.toHaveProperty('without')
-  })
-  test('and so does the context of its turn, which is told the space the thread works in', async () => {
-    answer = []
-    await crateTools.context(CLAUDE, 'thread-1')
-    expect(asked.at(-1)).toMatchObject({
-      command: 'ai_agent_context',
-      args: { thread: 'thread-1' },
-    })
   })
 })
 describe('an answer, as orden mcp writes it', () => {

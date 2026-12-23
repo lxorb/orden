@@ -54,6 +54,9 @@ export class OpenCode {
   rename(id: string, title: string): Promise<Session> {
     return this.asked('PATCH', `/session/${id}`, { title })
   }
+  ofChat(id: string, chat: string): Promise<Session> {
+    return this.asked('PATCH', `/session/${id}`, { metadata: { orden: chat } })
+  }
   remove(id: string): Promise<boolean> {
     return this.asked('DELETE', `/session/${id}`)
   }

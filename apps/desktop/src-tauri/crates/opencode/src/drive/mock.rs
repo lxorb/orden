@@ -4,6 +4,7 @@ use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use orden_ai::mcp::host::CHAT_ARGUMENT;
 use serde_json::{json, Value};
 
 pub const TOKEN: &str = "drive-mcp-token";
@@ -162,7 +163,7 @@ pub fn model() -> Model {
     });
     Model { port, asked }
 }
-type Heard = Arc<Mutex<Vec<(Option<String>, String)>>>;
+type Heard = Arc<Mutex<Vec<(Option<String>, String, Value)>>>;
 pub struct Mcp {
     pub port: u16,
     pub heard: Heard,
@@ -201,7 +202,8 @@ pub fn mcp() -> Mcp {
         if let Some(tool) = one.body["params"]["name"].as_str().filter(|_| method == "tools/call") {
             method = format!("{method}:{tool}");
         }
-        kept.held().push((one.header("authorization").map(str::to_owned), method));
+        let chat = one.body["params"]["arguments"][CHAT_ARGUMENT].clone();
+        kept.held().push((one.header("authorization").map(str::to_owned), method, chat));
         match answered(&one.body) {
             Some(answer) => reply(stream, "200 OK", &answer.to_string()),
             None => {

@@ -440,12 +440,8 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       turn = begin(modelTurn(thread))
     }
     running.set(thread.id, { thread, on, steered })
-    const agent = agentOf(provider.id)
     const unhear = await answers
-      .asked((asked) => {
-        if (asked.agent !== agent || (asked.thread && asked.thread !== thread.id)) return
-        const calls = askedAt(turn.parts, asked) >= 0
-        if (!calls && !asked.thread) return
+      .asked({ agent: agentOf(provider.id), thread: thread.id }, (asked) => {
         open.set(asked.id, asked)
         place()
         void answers.answered(asked.id, over.signal).then(() => {

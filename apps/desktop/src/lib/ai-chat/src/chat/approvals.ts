@@ -7,18 +7,16 @@ const READER = 'ask_'
 export const ASKS = 'ask_reader'
 export interface Asked {
   id: string
-  agent: string
   verb: string
   category: string
   site?: string
-  thread?: string
   summary?: string
   questions?: Question[]
 }
 export interface Answers {
   answer(id: string, allow: boolean, always?: boolean): Promise<boolean>
   answered(id: string, signal: AbortSignal): Promise<boolean>
-  asked(on: (asked: Asked) => void): Promise<() => void>
+  asked(of: { agent: string; thread: string }, on: (asked: Asked) => void): Promise<() => void>
 }
 const EVERYDAY = new Set(['writing', 'settings', 'showing', 'tools'])
 export function alwaysOffered(category: string | undefined): boolean {
@@ -56,14 +54,14 @@ const reader = () => {
   const port = portOf('agents.reader')
   return port.ok ? port.value : null
 }
-function readerAsked({ id, agent, thread, kind, message, choices, placeholder }: AgentAsked): Asked {
+function readerAsked({ id, kind, message, choices, placeholder }: AgentAsked): Asked {
   const question: Question = {
     question: message,
     header: '',
     options: kind === 'choice' ? choices.map((label) => ({ label, description: '' })) : [],
     ...(placeholder ? { placeholder } : {}),
   }
-  return { id, agent, verb: ASKS, category: '', ...(thread ? { thread } : {}), questions: [question] }
+  return { id, verb: ASKS, category: '', questions: [question] }
 }
 export async function replyTo(id: string, given: string[][] | null): Promise<void> {
   if (id.startsWith(READER)) {
@@ -125,21 +123,20 @@ export const crateAnswers: Answers = {
       if (signal.aborted) end(false)
     })
   },
-  async asked(on) {
+  async asked(of, on) {
+    const theirs = (one: { agent?: unknown; thread?: unknown }) => one.agent === of.agent && one.thread === of.thread
     const unasked = await reader()?.asked((one) => {
-      if (one.thread) on(readerAsked(one))
+      if (theirs(one)) on(readerAsked(one))
     })
     const unheard = await heard((payload) => {
       const { kind, approval } = questionIn(payload)
-      if (kind !== 'asked' || typeof approval.id !== 'string') return
+      if (kind !== 'asked' || typeof approval.id !== 'string' || !theirs(approval)) return
       const words = (value: unknown) => (typeof value === 'string' ? value : '')
       on({
         id: approval.id,
-        agent: words(approval.agent),
         verb: words(approval.verb),
         category: words(approval.category),
         ...(words(approval.site) ? { site: words(approval.site) } : {}),
-        ...(words(approval.thread) ? { thread: words(approval.thread) } : {}),
         ...(words(approval.summary) ? { summary: words(approval.summary) } : {}),
       })
     })

@@ -6,6 +6,7 @@ export async function openCodeWiring(): Promise<Wiring> {
   const { opencode } = client
   return {
     session: (title) => opencode.session(title),
+    ofChat: (id, chat) => opencode.ofChat(id, chat),
     messages: (id) => opencode.messages(id),
     permissions: () => opencode.permissions(),
     questions: () => opencode.questions(),

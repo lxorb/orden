@@ -10,6 +10,7 @@ import { openCodeSessions } from './sessions.svelte'
 
 export interface Wiring {
   session(title?: string): Promise<{ id: string }>
+  ofChat(id: string, chat: string): Promise<unknown>
   messages(id: string): Promise<Message[]>
   permissions(): Promise<Request[]>
   questions(): Promise<Request[]>
@@ -108,7 +109,10 @@ export function createOpenCodeEngine(
     await wiring.ready(preset)
     await follow()
     const id = await sessionFor(thread)
-    if (!loaded.has(id)) await load(id)
+    if (!loaded.has(id)) {
+      await wiring.ofChat(id, thread.id)
+      await load(id)
+    }
     return id
   }
   async function compacted(
@@ -270,8 +274,7 @@ export function createOpenCodeEngine(
       }
     }
     const unhear = await answers
-      .asked((asked) => {
-        if (asked.agent !== grantOf('opencode')) return
+      .asked({ agent: grantOf('opencode'), thread: thread.id }, (asked) => {
         askedByOrden.set(asked.id, asked)
         sync()
         void answers.answered(asked.id, over.signal).then(() => {

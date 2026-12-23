@@ -169,7 +169,7 @@ impl Session {
         if seen.standing != Standing::Paired {
             return rpc::answer(id, results::said(&link.sentence(), name != "agent_status"));
         }
-        let args = defaults(
+        let mut args = defaults(
             name,
             params
                 .get("arguments")
@@ -177,7 +177,8 @@ impl Session {
                 .cloned()
                 .unwrap_or_else(|| json!({})),
         );
-        let outcome = link.call(name, &args);
+        let chat = args.as_object_mut().and_then(|all| all.remove(host::CHAT_ARGUMENT));
+        let outcome = link.call(name, &args, chat.as_ref().and_then(Value::as_str));
         rpc::answer(id, results::rendered(name, &args, &outcome))
     }
 }

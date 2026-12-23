@@ -50,6 +50,7 @@ function wired(
   const calls: unknown[][] = []
   const wiring: Wiring = {
     session: (title) => (calls.push(['session', title]), Promise.resolve({ id: S })),
+    ofChat: (id, chat) => (calls.push(['ofChat', id, chat]), Promise.resolve()),
     messages: () => Promise.resolve([]),
     permissions: () => Promise.resolve([]),
     questions: () => Promise.resolve([]),
@@ -405,7 +406,7 @@ describe('after OpenCode starts again (lxorb/orden-issues#2031)', () => {
     const one = thread({ mode: 'auto' })
     await sent(engine, one)
     const names = calls.map((call) => call[0])
-    expect(names).toEqual(['ready', 'session', 'ready', 'prompt'])
+    expect(names).toEqual(['ready', 'session', 'ofChat', 'ready', 'prompt'])
     expect(calls.filter((call) => call[0] === 'ready').map((call) => call[1])).toEqual(['auto', 'auto'])
     expect(asked(calls)).toEqual([expect.objectContaining({ system: expect.stringContaining(SYSTEM.auto) })])
   })
@@ -479,7 +480,7 @@ describe('/compact (lxorb/orden-issues#2031)', () => {
       revert: (id, message) => ((held = [first]), calls.push(['revert', id, message]), Promise.resolve()),
     })
     await sent(engine, thread())
-    expect(calls.map((call) => call[0])).toEqual(['ready', 'session', 'abort', 'revert', 'ready', 'prompt'])
+    expect(calls.map((call) => call[0])).toEqual(['ready', 'session', 'ofChat', 'abort', 'revert', 'ready', 'prompt'])
   })
 })
 describe('what is asked while OpenCode answers (lxorb/orden-issues#1806)', () => {
@@ -548,22 +549,21 @@ describe('what is asked while OpenCode answers (lxorb/orden-issues#1806)', () =>
     expect(one.turns[1]?.parts).toEqual([{ kind: 'text', text: 'Still here.' }])
   })
   test('what Orden itself asks about a tool OpenCode runs is shown in that tool until it is answered', async () => {
-    let ask: Parameters<Answers['asked']>[0] = () => undefined
+    let ask: Parameters<Answers['asked']>[1] = () => undefined
+    let from: unknown = null
     let allow: (allowed: boolean) => void = () => undefined
     const answers: Answers = {
       answer: () => Promise.resolve(true),
       answered: () => new Promise((resolve) => (allow = resolve)),
-      asked: (on) => ((ask = on), Promise.resolve(() => undefined)),
+      asked: (of, on) => ((from = of), (ask = on), Promise.resolve(() => undefined)),
     }
     const states: unknown[] = []
     const look = () => states.push(one.turns[1]?.parts[0])
     const pay = { id: 'q7', verb: 'browser_click', category: 'paying', summary: 'Pay on shop.example' }
-    const { engine } = wired(
+    const { engine, calls } = wired(
       async (hear) => {
         for (const said of [busy, begun, tool('orden_browser_click')]) hear(said)
-        ask({ ...pay, agent: 'orden-codex' })
-        look()
-        ask({ ...pay, agent: 'orden-opencode' })
+        ask(pay)
         look()
         allow(true)
         await vi.waitFor(() => expect(one.turns[1]?.parts[0]).toMatchObject({ state: 'running' }))
@@ -577,10 +577,11 @@ describe('what is asked while OpenCode answers (lxorb/orden-issues#1806)', () =>
     const one = thread()
     await sent(engine, one)
     expect(states).toMatchObject([
-      { state: 'running' },
       { state: 'asking', result: { approval: 'q7', category: 'paying', asks: 'Pay on shop.example' } },
       { state: 'running' },
     ])
     expect(one.turns[1]?.parts[0]).toMatchObject({ state: 'ok' })
+    expect(from).toEqual({ agent: 'orden-opencode', thread: one.id })
+    expect(calls).toContainEqual(['ofChat', S, one.id])
   })
 })

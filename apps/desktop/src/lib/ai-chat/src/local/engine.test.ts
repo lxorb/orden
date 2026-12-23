@@ -165,7 +165,7 @@ beforeEach(() => {
 })
 describe('a call that asks the reader, in a program’s session', () => {
   function questions() {
-    let hear: ((asked: { id: string; agent: string; verb: string; category: string }) => void) | null = null
+    let hear: ((asked: Asked) => void) | null = null
     let reply: (allow: boolean) => void = () => undefined
     const given: { id: string; allow: boolean }[] = []
     const answers = {
@@ -174,7 +174,7 @@ describe('a call that asks the reader, in a program’s session', () => {
         return Promise.resolve(true)
       },
       answered: () => new Promise<boolean>((resolve) => (reply = resolve)),
-      asked: (on: NonNullable<typeof hear>) => {
+      asked: (_: unknown, on: NonNullable<typeof hear>) => {
         hear = on
         return Promise.resolve(() => (hear = null))
       },
@@ -187,7 +187,7 @@ describe('a call that asks the reader, in a program’s session', () => {
       built,
       given,
       reply: (allow: boolean) => reply(allow),
-      raise: (verb: string, agent = 'orden-cc', category = 'writing') => hear?.({ id: 'q1', agent, verb, category }),
+      raise: (verb: string) => hear?.({ id: 'q1', verb, category: 'writing' }),
     }
   }
   function held(stopped = false) {
@@ -210,7 +210,6 @@ describe('a call that asks the reader, in a program’s session', () => {
     const sent = built.send(on, draft('what waits?'), (event) => events.push(event), new AbortController().signal)
     await vi.waitFor(() => expect(on.turns.at(-1)?.parts[1]).toMatchObject({ state: 'running' }))
     raise('edit_note')
-    raise('read_note', 'orden-somebody-else')
     expect(on.turns.at(-1)?.parts[1]).toMatchObject({ state: 'running' })
     raise('read_note')
     expect(on.turns.at(-1)?.parts[1]).toMatchObject({
@@ -255,7 +254,7 @@ describe('a call that asks the reader, in a program’s session', () => {
       answers: {
         answer: (...args) => (given.push(args), Promise.resolve(true)),
         answered: () => new Promise<boolean>(() => undefined),
-        asked: (on) => ((hear = on), Promise.resolve(() => undefined)),
+        asked: (_, on) => ((hear = on), Promise.resolve(() => undefined)),
       },
     })
     answer = () => []
@@ -265,9 +264,8 @@ describe('a call that asks the reader, in a program’s session', () => {
     const say = (text: string) => opened[0] && line(opened[0].channel, text)
     const rows = () => on.turns.flatMap((turn) => turn.parts.flatMap((part) => (part.kind === 'tool' ? [part] : [])))
     const questions = [{ question: 'Which?', header: '', options: [] }]
-    const asked = { id: 'ask_1', agent: 'orden-cc', verb: 'ask_reader', category: '', questions }
-    hear({ ...asked, id: 'ask_0', thread: 'another' })
-    hear({ ...asked, thread: 'thread-1' })
+    const asked = { id: 'ask_1', verb: 'ask_reader', category: '', questions }
+    hear(asked)
     expect(rows()).toEqual([])
     say(asks('u1', { message: 'Which?' }))
     expect(rows()).toMatchObject([{ state: 'asking', result: { approval: 'ask_1', questions } }])
@@ -869,15 +867,7 @@ describe('the Gemini CLI', () => {
   })
 })
 describe('a question raised in one of two threads on one program', () => {
-  interface Asked {
-    id: string
-    agent: string
-    verb: string
-    category: string
-    thread?: string
-    summary?: string
-  }
-  async function twoAsked(asked: Omit<Asked, 'id' | 'agent' | 'verb' | 'category'>) {
+  async function twoAsked(asked: Pick<Asked, 'summary'> = {}) {
     const rests: (() => void)[] = []
     const lines = claudeTurn('Herons wait.')
     answer = (open, said) => {
@@ -887,7 +877,7 @@ describe('a question raised in one of two threads on one program', () => {
       })
       return lines.slice(0, 4)
     }
-    const hearers: ((asked: Asked) => void)[] = []
+    const hearers = new Map<string, (asked: Asked) => void>()
     const given: { id: string; allow: boolean }[] = []
     const built = createLocalEngine('claude-code', {
       provider: (id) => (id === CLAUDE.id ? CLAUDE : null),
@@ -897,9 +887,9 @@ describe('a question raised in one of two threads on one program', () => {
           return Promise.resolve(true)
         },
         answered: () => new Promise<boolean>(() => undefined),
-        asked: (on: (asked: Asked) => void) => {
-          hearers.push(on)
-          return Promise.resolve(() => hearers.splice(hearers.indexOf(on), 1))
+        asked: ({ thread }, on) => {
+          hearers.set(thread, on)
+          return Promise.resolve(() => undefined)
         },
       },
     })
@@ -911,9 +901,7 @@ describe('a question raised in one of two threads on one program', () => {
       expect(a.turns.at(-1)?.parts[1]).toMatchObject({ state: 'running' })
       expect(b.turns.at(-1)?.parts[1]).toMatchObject({ state: 'running' })
     })
-    for (const hear of [...hearers]) {
-      hear({ id: 'q1', agent: 'orden-cc', verb: 'read_note', category: 'writing', ...asked })
-    }
+    hearers.get('thread-b')?.({ id: 'q1', verb: 'read_note', category: 'writing', ...asked })
     const states = [a, b].map((one) => (one.turns.at(-1)?.parts[1] as { state: string }).state)
     const resultOf = () => (b.turns.at(-1)?.parts[1] as { result?: { asks?: string; text: string } }).result
     const asking = resultOf()
@@ -922,12 +910,12 @@ describe('a question raised in one of two threads on one program', () => {
     return { given, states, asking, after: resultOf() }
   }
   test('says what it asks in the reader’s words, and keeps them once the program has its answer', async () => {
-    const { asking, after } = await twoAsked({ thread: 'thread-b', summary: 'Copy Gym.md to Archive/' })
+    const { asking, after } = await twoAsked({ summary: 'Copy Gym.md to Archive/' })
     expect(asking).toMatchObject({ asks: 'Copy Gym.md to Archive/', approval: 'q1' })
     expect(after).toMatchObject({ asks: 'Copy Gym.md to Archive/', text: 'Herons wade.' })
   })
   test('waits in the row of the thread that raised it, and the other thread is left alone', async () => {
-    const { given, states } = await twoAsked({ thread: 'thread-b' })
+    const { given, states } = await twoAsked()
     expect(given).toEqual([])
     expect(states).toEqual(['running', 'asking'])
   })

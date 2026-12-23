@@ -80,7 +80,7 @@ function start(...questions: Args[]) {
       list: () =>
         Promise.resolve({ instructions: '', tools: [{ name: 'ask_reader', description: '', inputSchema: {} }] }),
       context: () => Promise.resolve(''),
-      call: (_provider, _mode, _name, args, thread) => tool(args as Args, thread?.id ?? ''),
+      call: (_provider, _mode, _name, args, thread) => tool(args as Args, thread.id),
     },
   })
   const thread: Thread = newThread('Notes', 'p1', 'm', 'auto', 'approve')

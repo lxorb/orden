@@ -155,6 +155,7 @@ fn a_chat_is_told_to_the_window_whole_and_never_read_back_from_the_file() {
 #[test]
 fn a_verb_its_chat_keeps_out_is_refused_before_it_runs_and_the_session_verbs_never_are() {
     let mut grant = Grant::own("contract-kept".into(), "Kept");
+    grant.thread = Some("thread-1".into());
     grant.chat = Some(Chat {
         mode: "auto".into(),
         only: Some(vec!["read_note".into()]),
@@ -172,9 +173,10 @@ fn a_verb_its_chat_keeps_out_is_refused_before_it_runs_and_the_session_verbs_nev
     for verb in ["read_note", "agent_status", "agent_pair", "agent_bye"] {
         assert!(orden_agents::in_its_chat(&caller, verb).is_ok(), "{verb}");
     }
-    let threaded =
-        Caller::Agent(Box::new(Grant { thread: Some("thread-1".into()), ..grant.clone() }));
-    assert!(orden_agents::in_its_chat(&threaded, "edit_note").is_err());
+    grant.thread = None;
+    let of_no_chat = Caller::Agent(Box::new(grant.clone()));
+    assert!(orden_agents::in_its_chat(&of_no_chat, "read_note").is_err());
+    assert!(orden_agents::in_its_chat(&of_no_chat, "agent_status").is_ok());
     grant.chat = None;
     assert!(orden_agents::in_its_chat(&Caller::Agent(Box::new(grant)), "edit_note").is_ok());
     assert!(orden_agents::in_its_chat(&Caller::Reader, "edit_note").is_ok());

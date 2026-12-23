@@ -282,7 +282,7 @@ function askingOf(answer: (id: string) => boolean | null, category = 'writing') 
     provider: (id) => Object.values(PROVIDERS).find((one) => one.id === id) ?? null,
     tools: {
       ...tools,
-      call: async (provider, mode, name, args) => {
+      call: async (provider, mode, name, args, thread) => {
         const allowed = given.some((one) => one.id === `q${asked}` && one.allow)
         if (!allowed) {
           asked += 1
@@ -294,7 +294,7 @@ function askingOf(answer: (id: string) => boolean | null, category = 'writing') 
             category,
           }
         }
-        return tools.call(provider, mode, name, args)
+        return tools.call(provider, mode, name, args, thread)
       },
     },
     answers: {

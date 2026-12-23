@@ -367,8 +367,8 @@ export function createApiEngine(setup: Setup): Engine {
     const unhear = !questioned
       ? null
       : await answers
-          .asked((asked) => {
-            if (!asked.questions || asked.agent !== agentOf(provider.id) || asked.thread !== thread.id) return
+          .asked({ agent: agentOf(provider.id), thread: thread.id }, (asked) => {
+            if (!asked.questions) return
             const part = turn.parts[askedAt(turn.parts, asked)]
             const call = part?.kind === 'tool' ? calls.find((one) => one.id === part.id) : undefined
             if (!call) return
