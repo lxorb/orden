@@ -14,9 +14,10 @@ import sys
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from typing import Any
 from fresh_app import ended, fresh
-from native_app import INNER, App, config_of, endpoint, forward
+from native_app import INNER, App, config_of, endpoint, forward, waited
 PANES = importlib.import_module("web-alone-drive").PANES
 
 LIMIT = 300
@@ -50,6 +51,20 @@ PAGES = {
     "<input type=password name=pass autocomplete=current-password placeholder=Password style='height:30%'></form>"
     "<iframe src=/frame></iframe><main>" + FILLER + "</main>" + TELL,
     "/frame": "<!doctype html><style>body{margin:0}textarea{width:100vw;height:100vh;box-sizing:border-box}</style><textarea></textarea>" + TELL,
+    "/words": "<!doctype html><title>words</title><style>#own,iframe{position:fixed;left:0;width:100vw;height:50vh;border:0;background:#fff}#own{top:0}iframe{top:50vh}</style>"
+    "<div id=own contenteditable></div><iframe></iframe><script>document.querySelector('iframe').src = `http://localhost:${location.port}/frame`;"
+    "const own = document.getElementById('own'), how = location.search.slice(1);"
+    "const takes = (kind, words) => own.addEventListener(kind, (e) => { e.preventDefault(); own.append(words(e) ?? '') });"
+    "if (how === 'beforeinput') takes('beforeinput', (e) => e.data);"
+    "if (how === 'keydown') takes('keydown', (e) => e.key);"
+    "if (how === 'paste') { takes('paste', (e) => e.clipboardData.getData('text/plain'));"
+    " addEventListener('copy', (e) => { e.preventDefault(); e.clipboardData.setData('text/plain', 'pasted') });"
+    " addEventListener('click', () => document.execCommand('copy')) }"
+    "if (how === 'editcontext') { own.removeAttribute('contenteditable'); own.tabIndex = 0; const text = own.editContext = new EditContext();"
+    " text.addEventListener('textupdate', () => { own.textContent = text.text }) }"
+    "const told = (kind, more) => fetch('/said', { method: 'POST', body: JSON.stringify({ kind, where: how, holds: own.textContent, ...more }) });"
+    "new MutationObserver(() => told('words written')).observe(own, { childList: true, characterData: true, subtree: true });"
+    "addEventListener('pageshow', (e) => told('words shown', { cached: e.persisted }))</script>",
     "/heavy": "<!doctype html><title>heavy</title><body style=margin:0><canvas width=1200 height=800></canvas>"
     + "".join(f"<div>{'item ' * 20}{n}</div>" for n in range(3000))
     + "<script>const c = document.querySelector('canvas').getContext('2d'); let t = 0;"
@@ -170,17 +185,29 @@ class Hand:
             for down in (True, False):
                 self.t.XTestFakeButtonEvent(self.d, 5, down, 0)
             self.x.XFlush(self.d)
-    def key(self, letter: str, down: bool) -> None:
+    def key(self, letter: str, down: bool, held: int = 0) -> None:
         if sys.platform == "win32":
             vk = ord(letter.upper())
             self._send(1, vk=vk, scan=self.u.MapVirtualKeyW(vk, 0), flags=0 if down else 0x2, time=0, extra=0)
         elif sys.platform == "darwin":
             code = "asdfhgzxcv bqweryt123465=97-80]ou[ip lj'k;\\,/nm.".index(letter)
-            self.Q.CGEventPost(self.Q.kCGHIDEventTap, self.Q.CGEventCreateKeyboardEvent(None, code, down))
+            one = self.Q.CGEventCreateKeyboardEvent(None, code, down)
+            self.Q.CGEventSetFlags(one, held)
+            self.Q.CGEventPost(self.Q.kCGHIDEventTap, one)
         else:
             code = self.x.XKeysymToKeycode(self.d, self.x.XStringToKeysym(letter.encode()))
             self.t.XTestFakeKeyEvent(self.d, code, down, 0)
             self.x.XFlush(self.d)
+    def paste(self) -> None:
+        if sys.platform == "win32":
+            for vk, flags in ((0x11, 0), (0x56, 0), (0x56, 0x2), (0x11, 0x2)):
+                self._send(1, vk=vk, scan=self.u.MapVirtualKeyW(vk, 0), flags=flags, time=0, extra=0)
+        elif sys.platform == "darwin":
+            for down in (True, False):
+                self.key("v", down, self.Q.kCGEventFlagMaskCommand)
+        else:
+            for name, down in (("Control_L", True), ("v", True), ("v", False), ("Control_L", False)):
+                self.key(name, down)
 class Drive:
     def __init__(self, app: App, hand: Hand) -> None:
         self.app, self.hand = app, hand
@@ -330,6 +357,43 @@ class Drive:
             self.place()
             self.click(scene, 0.4 + turn * 0.1, 0.12)
             self.typed(scene, "ab")
+    def words(self, url: str) -> None:
+        look = f"return [(await orden.invoke('web_look', {{ tab: {json.dumps(self.web)} }})).edited]"
+        def edited(what: str, *right: bool | None) -> None:
+            waited(lambda: True if self.app.eval(look) in [[one] for one in right] else None, 5)
+            said = self.app.eval(look)
+            print(f"typed text: {what}: edited {said}", flush=True)
+            if said not in [[one] for one in right]:
+                self.wrong.append(f"typed text: {what}: the app was told edited {said}, not {' or '.join(map(str, right))}")
+        def after(act: Callable[[], Any], kind: str, where: str) -> dict[str, Any]:
+            began = len(HEARD)
+            act()
+            said = waited(lambda: next((one for one in HEARD[began:] if one["kind"] == kind and one["where"] == where), None), 20)
+            if said is None:
+                raise SystemExit(f"typed text: {kind} never came from {where}")
+            return dict(said)
+        def went(how: str) -> None:
+            after(lambda: self.app.eval(f"orden.pages.go({json.dumps(self.web)}, {json.dumps(f'{url}/words?{how}')}); return true"), "words shown", how)
+        for how in ("beforeinput", "keydown", "paste", "editcontext", "contenteditable", "frame"):
+            went(how)
+            self.place()
+            self.hand.move(*self.at(0.5, 0.75 if how == "frame" else 0.25))
+            self.hand.press(True)
+            self.hand.press(False)
+            self.hand.wheel()
+            edited(f"{how}, only clicked and scrolled", False)
+            write = self.hand.paste if how == "paste" else lambda: [self.hand.key("a", down) for down in (True, False)]
+            after(write, *(("frame keydown", "/frame") if how == "frame" else ("words written", how)))
+            edited(f"{how}, written into", True)
+        went("left")
+        edited("the page gone to next", False)
+        for how in ("frame", "contenteditable"):
+            back = after(lambda: self.app.eval(f"orden.pages.step({json.dumps(self.web)}, 'back'); return true"), "words shown", how)
+            print(f"typed text: back to {how}: {json.dumps(back)}", flush=True)
+            if back["cached"]:
+                edited(f"{how}, taken back from the engine's cache", True, None)
+            else:
+                self.wrong.append(f"typed text: back to {how}: the engine loaded the page anew, so no kept page was asked")
 COVER = {
     "win32": """
 import sys, tkinter
@@ -490,6 +554,12 @@ def main() -> int:
         drive.pid = process.pid
         drive.web = web
         drive.scene("alone")
+        drive.web = app.eval(f"const ws = orden.workspace; const one = ws.openPage({json.dumps(url + '/words')}); ws.activate(one); return one")
+        if app.until(shown % json.dumps(drive.web), 20) is not True:
+            raise SystemExit("the page of words was never shown")
+        drive.words(url)
+        app.eval(f"orden.workspace.closeEach([{json.dumps(drive.web)}], false); orden.workspace.activate({json.dumps(web)}); return true")
+        drive.web = web
         others: list[str] = []
         for n in range(args.tabs - 1):
             address = f"{url}/{'heavy' if n % 2 else 'frame'}?{n}"
