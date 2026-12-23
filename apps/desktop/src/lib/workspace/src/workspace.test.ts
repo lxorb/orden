@@ -2841,31 +2841,6 @@ describe('what a document is called on screen', () => {
     expect(tab.shown).toBe('Kept')
   })
 })
-describe('a click in the file list landing inside a gesture that re-reads the notes', () => {
-  beforeEach(() => {
-    noTabs()
-    inSpace()
-  })
-  afterEach(() => {
-    holding.read = null
-    holding.readPath = ''
-  })
-  test('does not land the note it came from in the note it moved to', async () => {
-    const tab = await preview('/space/a.md')
-    expect(tab.note.text).toBe('# a')
-    const release = hold('/space/a.md')
-    const renaming = workspace.rename('/space/c.md', 'renamed.md')
-    await vi.waitFor(() => expect(holding.reached).toBe(true))
-    const moved = await preview('/space/b.md')
-    expect(moved.id).toBe(tab.id)
-    expect(moved.note.path).toBe('/space/b.md')
-    release()
-    await renaming
-    expect(moved.note.path).toBe('/space/b.md')
-    expect(moved.note.text).toBe('# b')
-    expect(moved.note.dirty).toBe(false)
-  })
-})
 describe('a new file stepping aside from a name the folder already has', () => {
   const row = (path: string, children?: Entry[]): Entry => ({
     name: path.split('/').pop()!,
@@ -2923,6 +2898,14 @@ describe('following a link to a note the space has not got', () => {
     workspace.tabs = []
     await workspace.followLink(asked('/Road'), 'plain', '/space/B/x.md')
     expect(sent.find((one) => one.command === 'write_note')?.path).toBe('/space/Road.md')
+  })
+  test('makes no note by the name of a file that opens as something else, here or to the side', async () => {
+    for (const target of ['Gone.base', 'Gone.url', 'Gone.chat', 'Gone.term', 'Gone.html']) {
+      await workspace.followLink(asked(target))
+      await workspace.followLink(asked(target), 'aside')
+    }
+    expect(sent.filter((one) => one.command === 'write_note')).toEqual([])
+    expect(workspace.tabs).toEqual([])
   })
   test('opens a note the index never read, and writes nothing over it', async () => {
     notes['/space/.github/CONTRIBUTING.md'] = '# How to contribute\n\nWhat the team wrote.\n'

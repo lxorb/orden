@@ -26,9 +26,7 @@ import { keptAway } from '../../away/src/api'
 import {
   blockIds,
   isChatTarget,
-  isCanvasTarget,
   isPagesTarget,
-  isPdfTarget,
   isTabFile,
   isWebTarget,
   type LinkKind,
@@ -300,7 +298,9 @@ function fromFolder(folder: string, target: string): string | null {
   }
   return parts.length ? parts.join('/') : null
 }
-function lineOfTarget(doc: string, jump: NoteJump): number | null {
+const isUrlNote = (path: string) => links.urlOf(path) !== null
+type Landmark = Pick<NoteJump, 'heading' | 'block'>
+function lineOfTarget(doc: string, jump: Landmark): number | null {
   if (jump.block !== null) return blockIds(doc).find((one) => one.id === jump.block)?.line ?? null
   if (jump.heading === null) return null
   return lineOfHeading(scanHeadings(doc), jump.heading)
@@ -2090,7 +2090,7 @@ class Workspace {
   async openEntry(path: string, options: OpenHow = {}) {
     const guest = this.documents.some((one) => one.shared !== null && one.path === null)
     if (guest && (await (await import('./shared-twins')).boundAgain(this, path, options))) return
-    const opener = openerFor(path, (one) => links.urlOf(one) !== null)
+    const opener = openerFor(path, isUrlNote)
     switch (opener) {
       case null:
         return
@@ -3018,23 +3018,20 @@ class Workspace {
     this.device.toggleTag(path)
   }
   async openAtBlock(target: string, how: OpenHow = {}) {
+    const [relative = '', ...rest] = target.split('#')
+    const said = rest.join('#')
+    const block = said.startsWith('^') ? said.slice(1) : null
+    await this.openAtMark(relative, { heading: block === null && said ? said : null, block }, how)
+  }
+  async openAtHeading(relative: string, heading: string, how: OpenHow = {}) {
+    await this.openAtMark(relative, { heading, block: null }, how)
+  }
+  private async openAtMark(relative: string, at: Landmark, how: OpenHow) {
     const root = this.activeSpace?.root
     if (!root) return
-    const cut = target.indexOf('#')
-    const relative = cut < 0 ? target : target.slice(0, cut)
-    const said = cut < 0 ? '' : target.slice(cut + 1)
-    const path = this.spelled(insideSpace(root, relative))
+    const path = insideSpace(root, relative)
     await this.open(path, how)
-    if (!said) return
-    const doc = this.tabs.find((tab) => samePath(tab.path, path))?.doc ?? ''
-    const line = lineOfTarget(doc, {
-      path: relative,
-      target: relative,
-      heading: said.startsWith('^') ? null : said,
-      block: said.startsWith('^') ? said.slice(1) : null,
-      page: null,
-    })
-    if (line !== null) this.goto = { path, line }
+    this.landOn(path, at)
   }
   revealFolder(path: string) {
     const root = this.activeSpace?.root
@@ -3083,15 +3080,6 @@ class Workspace {
   }
   get unfolded(): boolean {
     return anyOpen(this.shownTree, (path) => this.isExpanded(path))
-  }
-  async openAtHeading(relative: string, heading: string, how: OpenHow = {}) {
-    const root = this.activeSpace?.root
-    if (!root) return
-    const path = this.spelled(insideSpace(root, relative))
-    await this.open(path, how)
-    const doc = this.tabs.find((tab) => samePath(tab.path, path))?.doc ?? ''
-    const line = lineOfHeading(scanHeadings(doc), heading)
-    if (line !== null) this.goto = { path, line }
   }
   async retagNotes(from: string, to: string | null): Promise<number> {
     return text.retagNotes(this, from, to)
@@ -3417,83 +3405,33 @@ class Workspace {
     const source = from === undefined ? (this.active?.path ?? null) : from
     const root = this.rootHolding(source)
     if (!root) return
-    if (ask === 'aside') {
-      await this.followAside(jump, root, source)
-      return
-    }
-    const how = howFor(ask)
-    if (isPdfTarget(jump.target)) {
-      if (jump.path) await this.openPdf(insideSpace(root, jump.path), jump.page, how)
-      return
-    }
-    if (isPagesTarget(jump.target)) {
-      if (jump.path) await this.openPages(insideSpace(root, jump.path), jump.page, how)
-      return
-    }
-    if (isCanvasTarget(jump.target)) {
-      if (jump.path) await this.openCanvas(insideSpace(root, jump.path), how)
-      return
-    }
-    if (jump.path && this.opensInNoTab(jump.path)) {
-      await this.revealLinked(insideSpace(root, jump.path))
-      return
-    }
-    if (jump.path && this.opensOwnKind(jump.path)) {
-      await this.openEntry(insideSpace(root, jump.path), how)
-      return
-    }
     const path = jump.path ? insideSpace(root, jump.path) : await this.linkedOrMade(jump, root, source)
     if (!path) return
-    if (isWebTarget(path) || links.urlOf(path) !== null) {
-      await this.openWeb(path, how)
-      return
-    }
-    await this.open(path, how)
-    this.landOn(path, jump)
-  }
-  private opensOwnKind(path: string): boolean {
-    const isUrlNote = (one: string) => links.urlOf(one) !== null
     const opener = openerFor(path, isUrlNote)
-    return opener === 'view' || opener === 'chat' || opener === 'term'
-  }
-  private opensInNoTab(path: string): boolean {
-    if (isMarkdownPath(path) || PLAIN_TEXT.test(path)) return false
-    const isUrlNote = (one: string) => links.urlOf(one) !== null
-    return openerFor(path, isUrlNote) === 'note'
-  }
-  private async revealLinked(path: string) {
-    await (await import('../../files-out/src/api')).reveal(path)
-  }
-  private async followAside(jump: NoteJump, root: string, source: string | null) {
-    if (jump.path && this.opensInNoTab(jump.path)) {
-      await this.revealLinked(insideSpace(root, jump.path))
+    if (opener === 'note' && !isMarkdownPath(path) && !PLAIN_TEXT.test(path)) {
+      await (await import('../../files-out/src/api')).reveal(path)
       return
     }
-    if (jump.path && this.opensOwnKind(jump.path)) {
-      await this.openEntry(insideSpace(root, jump.path), { beside: true })
-      return
-    }
-    const path = jump.path
-      ? insideSpace(root, jump.path)
-      : isTabFile(jump.target)
-        ? null
-        : await this.linkedOrMade(jump, root, source)
-    if (!path) return
-    await this.openAside(path)
+    if (ask === 'aside') await this.openAside(path)
+    else if (opener === 'pdf') await this.openPdf(path, jump.page, howFor(ask))
+    else if (opener === 'pages') await this.openPages(path, jump.page, howFor(ask))
+    else if (opener === 'html') await this.open(path, howFor(ask))
+    else await this.openEntry(path, howFor(ask))
     this.landOn(path, jump)
   }
-  private landOn(asked: string, jump: NoteJump) {
-    if (jump.heading === null && jump.block === null) return
+  private landOn(asked: string, at: Landmark) {
+    if (at.heading === null && at.block === null) return
     const path = this.spelled(asked)
-    const doc = this.tabs.find((tab) => samePath(tab.path, path))?.doc ?? ''
-    const line = lineOfTarget(doc, jump)
+    const tab = this.tabs.find((one) => one.kind === 'note' && samePath(one.path, path))
+    const line = tab ? lineOfTarget(tab.doc, at) : null
     if (line !== null) this.goto = { path, line }
   }
   goto = $state.raw<{ path: string; line: number } | null>(null)
   private async linkedOrMade(jump: NoteJump, root: string, source: string | null): Promise<string | null> {
     const kind = jump.kind ?? 'wikilink'
     const known = await links.targetWhenRead(source, { kind, target: jump.target })
-    return known === null ? this.makeLinked(jump.target, root, source, kind) : insideSpace(root, known)
+    if (known !== null) return insideSpace(root, known)
+    return openerFor(jump.target, () => false) === 'note' ? this.makeLinked(jump.target, root, source, kind) : null
   }
   private async makeLinked(
     target: string,
