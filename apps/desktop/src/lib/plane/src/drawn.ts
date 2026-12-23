@@ -5,24 +5,28 @@ import { bent, coarseStep, rounding } from './ink'
 type Line = Pick<InkStroke, 'size' | 'unit' | 'points'>
 export interface Drawn<Stroke extends Line> {
   stroke: Stroke
-  samples: readonly InkPoint[]
+  samples: InkPoint[]
 }
 export function samplesOf(event: PointerEvent): PointerEvent[] {
   const all = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : []
   return all.length ? all : [event]
 }
-export const drawnFrom = <Stroke extends Line>(stroke: Stroke): Drawn<Stroke> => ({ stroke, samples: stroke.points })
-function settle(line: Line, points: InkPoint[], samples: readonly InkPoint[], next?: InkPoint) {
+export const drawnFrom = <Stroke extends Line>(stroke: Stroke): Drawn<Stroke> => ({
+  stroke: { ...stroke, points: [...stroke.points] },
+  samples: [...stroke.points],
+})
+function settle({ size, unit, points }: Line, samples: readonly InkPoint[], next?: InkPoint) {
   const [from, to] = [samples.at(-2), samples.at(-1)]
   if (!from || !to) return
-  const step = coarseStep(line.size, drawnUnit(line.unit))
   points.pop()
-  bent(samples.at(-3), from, to, next, step, (point) => points.push(point), rounding)
+  bent(samples.at(-3), from, to, next, coarseStep(size, drawnUnit(unit)), (point) => points.push(point), rounding)
   points.push(to)
 }
-export function drawnOn<Stroke extends Line>(drawn: Drawn<Stroke>, came: readonly InkPoint[]): Drawn<Stroke> {
-  const points = [...drawn.stroke.points]
-  const samples = [...drawn.samples]
+export function drawnOn<Stroke extends Line>(
+  { stroke, samples }: Drawn<Stroke>,
+  came: readonly InkPoint[],
+): Drawn<Stroke> {
+  const { points } = stroke
   for (const sample of came) {
     const last = samples.at(-1)
     if (last?.x === sample.x && last.y === sample.y) {
@@ -31,16 +35,16 @@ export function drawnOn<Stroke extends Line>(drawn: Drawn<Stroke>, came: readonl
       samples[samples.length - 1] = pressed
       continue
     }
-    settle(drawn.stroke, points, samples, sample)
+    settle(stroke, samples, sample)
     points.push(sample)
     samples.push(sample)
   }
-  return { stroke: { ...drawn.stroke, points }, samples }
+  return { stroke: { ...stroke }, samples }
 }
-export function drawnTo<Stroke extends Line>(drawn: Drawn<Stroke>, at: Point | null): Stroke {
-  const last = drawn.samples.at(-1)
-  const { stroke, samples } = at && last ? drawnOn(drawn, [{ ...last, x: at.x, y: at.y }]) : drawn
-  const points = [...stroke.points]
-  settle(stroke, points, samples)
-  return { ...stroke, points }
+export function drawnTo<Stroke extends Line>({ stroke, samples }: Drawn<Stroke>, at: Point | null): Stroke {
+  const done = { stroke: { ...stroke, points: [...stroke.points] }, samples: samples.slice(-3) }
+  const last = done.samples.at(-1)
+  if (at && last) drawnOn(done, [{ ...last, x: at.x, y: at.y }])
+  settle(done.stroke, done.samples)
+  return done.stroke
 }

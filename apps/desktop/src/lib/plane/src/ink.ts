@@ -294,7 +294,8 @@ function mirrored(from: InkPoint, to: InkPoint): InkPoint {
 }
 const TINY = 1e-6
 function curved(before: InkPoint, from: InkPoint, to: InkPoint, after: InkPoint, share: number): InkPoint {
-  const span = (a: InkPoint, b: InkPoint) => Math.max(TINY, Math.sqrt(Math.hypot(b.x - a.x, b.y - a.y)))
+  const span = (a: InkPoint, b: InkPoint) =>
+    Math.max(TINY, Math.sqrt(Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y))))
   const first = span(before, from)
   const middle = span(from, to)
   const last = span(to, after)
@@ -383,9 +384,9 @@ export function ribbon(points: readonly InkPoint[], size: number, style: InkStyl
   for (const point of points) {
     const width = half * (1 - style.thinning * (1 - point.pressure))
     forward.push({ x: point.x + ax * width, y: point.y + ay * width })
-    back.unshift({ x: point.x - ax * width, y: point.y - ay * width })
+    back.push({ x: point.x - ax * width, y: point.y - ay * width })
   }
-  return [...forward, ...back]
+  return [...forward, ...back.reverse()]
 }
 const boxes = new WeakMap<InkStroke, Box>()
 export function strokeBox(stroke: InkStroke): Box {

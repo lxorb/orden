@@ -232,9 +232,11 @@ export function awayFromSegment(point: Point, from: Point, to: Point): number {
   const dx = to.x - from.x
   const dy = to.y - from.y
   const length = dx * dx + dy * dy
-  if (length === 0) return Math.hypot(point.x - from.x, point.y - from.y)
-  const along = Math.max(0, Math.min(1, ((point.x - from.x) * dx + (point.y - from.y) * dy) / length))
-  return Math.hypot(point.x - (from.x + along * dx), point.y - (from.y + along * dy))
+  const share = length === 0 ? 0 : ((point.x - from.x) * dx + (point.y - from.y) * dy) / length
+  const along = Math.max(0, Math.min(1, share))
+  const x = point.x - (from.x + along * dx)
+  const y = point.y - (from.y + along * dy)
+  return Math.sqrt(x * x + y * y)
 }
 function grown(box: Box, by: number): Box {
   return { x: box.x - by, y: box.y - by, width: box.width + 2 * by, height: box.height + 2 * by }
