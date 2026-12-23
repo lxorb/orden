@@ -1,5 +1,8 @@
+import { civil } from './dates'
+
 const CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 export const isClock = (value: unknown): value is string => typeof value === 'string' && CLOCK.test(value)
+export const isDay = (value: unknown): value is string => typeof value === 'string' && civil(value) !== null
 export interface TodoTimes {
   readonly start: string | null
   readonly startTime: string | null
@@ -11,14 +14,17 @@ const DAYS = [
   ['deadline', 'deadlineTime'],
 ] as const
 type Held = Readonly<Record<string, unknown>>
-const timeOn = (day: string | null, time: unknown): string | null => (day !== null && isClock(time) ? time : null)
-export const todoTimes = (
-  days: Pick<TodoTimes, 'start' | 'deadline'>,
-  held: Held,
-): Pick<TodoTimes, 'startTime' | 'deadlineTime'> => ({
-  startTime: timeOn(days.start, held.startTime),
-  deadlineTime: timeOn(days.deadline, held.deadlineTime),
-})
+const timeOf = (day: string | null, time: unknown): string | null => (day !== null && isClock(time) ? time : null)
+export function todoTimes(held: Held): TodoTimes {
+  const start = isDay(held.start) ? held.start : null
+  const deadline = isDay(held.deadline) ? held.deadline : null
+  return {
+    start,
+    startTime: timeOf(start, held.startTime),
+    deadline,
+    deadlineTime: timeOf(deadline, held.deadlineTime),
+  }
+}
 export function timesWith<T extends Partial<TodoTimes>>(patch: T, was: TodoTimes): T {
   const off: Partial<Record<'startTime' | 'deadlineTime', null>> = {}
   for (const [day, time] of DAYS) {
