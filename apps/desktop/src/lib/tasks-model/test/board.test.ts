@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { type StoreWorld, type Todo, TodoStore } from '../src/api'
-import { MemoryTodoDisk, MemoryTodoServer } from '../src/fake-server'
+import { type StoreWorld, TodoStore } from '../src/api'
+import { MemoryTodoDisk, MemoryTodoServer, todoOf as todo } from './fakes'
 import {
   boardOf,
   GROUPINGS,
@@ -14,24 +14,6 @@ import {
 
 const TODAY = '2026-11-19'
 const NOW = `${TODAY}T12:00`
-const todo = (over: Partial<Todo>): Todo => ({
-  id: 'x',
-  title: 'a todo',
-  description: '',
-  labels: [],
-  start: null,
-  startTime: null,
-  deadline: null,
-  deadlineTime: null,
-  priority: 0,
-  done: false,
-  doneAt: null,
-  subtasks: [],
-  repeat: null,
-  order: 0,
-  created: 0,
-  ...over,
-})
 const keys = (columns: ReturnType<typeof columnsOf>) => columns.map((one) => [one.key, one.todos.map((t) => t.id)])
 describe('the board', () => {
   test('counts days across a month and a year', () => {

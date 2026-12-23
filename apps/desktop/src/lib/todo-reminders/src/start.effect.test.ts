@@ -20,7 +20,7 @@ vi.mock('../../windows/src/api', async (importOriginal) => ({
 }))
 vi.mock('../../tasks-model/src/api', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../tasks-model/src/api')>()
-  const { MemoryTodoDisk } = await import('../../tasks-model/src/fake-server')
+  const { MemoryTodoDisk } = await import('../../tasks-model/test/fakes')
   const disk = new MemoryTodoDisk()
   const todos = new original.TodoStore({
     openDisk: () => Promise.resolve(disk as never),

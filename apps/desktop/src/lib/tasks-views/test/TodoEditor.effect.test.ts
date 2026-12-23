@@ -4,26 +4,11 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { reactive } from '../../../../test/effects/runes.svelte'
 import { dayOf } from '../../platform/src/api'
 import { type Todo, todos } from '../../tasks-model/src/api'
+import { todoOf } from '../../tasks-model/test/fakes'
 
 const TodoEditor = (await import('../src/TodoEditor.svelte')).default
-const todo = (over: Partial<Todo>): Todo => ({
-  id: 't1',
-  title: 'Call Ann',
-  description: 'about the trip',
-  labels: [],
-  start: null,
-  startTime: null,
-  deadline: null,
-  deadlineTime: null,
-  priority: 0,
-  done: false,
-  doneAt: null,
-  subtasks: [],
-  repeat: null,
-  order: 1,
-  created: 1,
-  ...over,
-})
+const todo = (over: Partial<Todo>) =>
+  todoOf({ id: 't1', title: 'Call Ann', description: 'about the trip', order: 1, created: 1, ...over })
 let close: (() => void) | undefined
 afterEach(() => {
   close?.()

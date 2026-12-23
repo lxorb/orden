@@ -11,28 +11,13 @@ import {
   TodoNav,
   widgetOf,
 } from '../src/api'
+import { todoOf } from '../../tasks-model/test/fakes'
 
 const TODAY = '2026-11-28'
 const NOW = `${TODAY}T12:00`
 let made = 0
-const todo = (over: Record<string, unknown> = {}) => ({
-  id: `t${String(++made)}`,
-  title: 'a todo',
-  description: '',
-  labels: [] as string[],
-  start: null as string | null,
-  startTime: null,
-  deadline: null as string | null,
-  deadlineTime: null,
-  priority: 0 as const,
-  done: false,
-  doneAt: null,
-  subtasks: [],
-  repeat: null,
-  order: made,
-  created: made,
-  ...over,
-})
+const todo = (over: Parameters<typeof todoOf>[0] = {}) =>
+  todoOf({ id: `t${String(++made)}`, order: made, created: made, ...over })
 describe('the Orden Todo shell', () => {
   test('goes back one layer at a time: quick add, a settings page, a pushed page, the board, the view, then out', () => {
     const nav = new TodoNav()
