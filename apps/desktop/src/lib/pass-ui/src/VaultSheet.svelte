@@ -35,7 +35,8 @@
     const sheet = asked
     void doing.run(async () => {
       if (editing) {
-        await pass.updateVault(editing.id, { mark: undefined, ...mergedFields(was, look, lookOf(editing)) })
+        const merged = mergedFields(was, look, lookOf(editing))
+        await pass.updateVault(editing.id, { ...merged, mark: merged.mark })
         ui.shut(sheet)
       } else {
         const made = await pass.createVault(look)

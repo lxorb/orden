@@ -1,6 +1,7 @@
 import { blank } from '@orden/pass/envelope'
 import { flushSync } from 'svelte'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 import { closed, showing, target, typed } from '../test/drawn'
 import { opened, pass } from '../test/opened'
 
@@ -62,7 +63,7 @@ describe('editing an item', () => {
     await ui.newItem(blank('note'))
     const second = ui.editing
     await vi.waitFor(() => expect(pass.items.some((one) => one.content.title === 'First')).toBe(true))
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await settle()
     expect(second).not.toBeNull()
     expect(ui.editing).toBe(second)
   })

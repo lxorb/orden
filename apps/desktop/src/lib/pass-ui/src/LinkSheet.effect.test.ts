@@ -3,6 +3,7 @@ import type { Item, Vault } from '@orden/pass/types'
 import type { LinkRow } from '@orden/pass/wire'
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 import { button, closed, draw, landed, target, typed, vaultAs } from '../test/drawn'
 
 const HOUR = 3600e3
@@ -113,8 +114,8 @@ describe('making a secure link', () => {
     await vi.waitFor(() => expect(fake.pass.copy).toHaveBeenCalledWith(URL_MADE))
   })
   test('an address made late is not shown for the item asked about next', async () => {
-    const link = Promise.withResolvers<{ url: string }>()
-    fake.createLink.mockReturnValue(link.promise)
+    let answered: (link: { url: string }) => void = () => undefined
+    fake.createLink.mockReturnValue(new Promise<{ url: string }>((done) => (answered = done)))
     fake.pass.items = [ITEM, { ...ITEM, id: 'i2' }]
     const ui = sheet()
     button('Create').click()
@@ -123,10 +124,8 @@ describe('making a secure link', () => {
     ui.sheet = { kind: 'link', item: 'i2' }
     flushSync()
     expect(button('Create').disabled).toBe(false)
-    link.resolve({ url: URL_MADE })
-    await link.promise
-    await new Promise((done) => setTimeout(done, 0))
-    flushSync()
+    answered({ url: URL_MADE })
+    await settle()
     expect(target.querySelector('[data-link-url]')).toBe(null)
   })
   test('refuses a view limit out of range', () => {

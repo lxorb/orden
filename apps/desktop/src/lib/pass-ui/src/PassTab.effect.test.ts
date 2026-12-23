@@ -3,7 +3,7 @@ import type { Content } from '@orden/pass/types'
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { forgetLocal } from '../../pass-sync/src/local'
-import { closed, showing, target, typed, until } from '../test/drawn'
+import { button, closed, showing, target, typed, until } from '../test/drawn'
 import { opened, PASSWORD, pass } from '../test/opened'
 
 const PassTab = (await import('./PassTab.svelte')).default
@@ -72,6 +72,22 @@ describe('the Pass tab', () => {
     expect(target.querySelector('[data-item]')?.textContent).toContain('Diary')
     chosen('All')
     await until(() => target.querySelectorAll('[data-item]').length === 3, 'all rows again')
+  })
+  test('a vault changed elsewhere while its sheet is open keeps what was typed and what changed', async () => {
+    const vault = await setUp()
+    await pass.updateVault(vault, { mark: 'rocket' })
+    const { menu } = await import('../../ui-kit/src/api')
+    button('Back').click()
+    flushSync()
+    button('Vault options').click()
+    menu.items.find((one) => one !== null && one.label === 'Edit vault')?.run()
+    menu.hide()
+    flushSync()
+    typed(document.querySelector('.vault-form [aria-label="Name"]'), 'Family')
+    await pass.updateVault(vault, { description: 'Ours', mark: undefined })
+    submitted(document.querySelector('.vault-form'))
+    await vi.waitFor(() => expect(pass.vaults[0]).toMatchObject({ name: 'Family', description: 'Ours' }))
+    expect(pass.vaults[0]?.mark).toBeUndefined()
   })
   test('shows an item with its password hidden, and copies through Pass', async () => {
     const vault = await setUp()
