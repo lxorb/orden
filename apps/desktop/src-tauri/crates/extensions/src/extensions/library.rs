@@ -32,12 +32,8 @@ fn a_version<'de, D: Deserializer<'de>>(said: D) -> Result<String, D::Error> {
     fitting(said, plain_version)
 }
 fn fitting<'de, D: Deserializer<'de>>(said: D, fits: fn(&str) -> bool) -> Result<String, D::Error> {
-    let text = String::deserialize(said)?;
-    if fits(&text) {
-        Ok(text)
-    } else {
-        Err(serde::de::Error::custom("that is not an extension's"))
-    }
+    let wrong = || serde::de::Error::custom("that is not an extension's");
+    Some(String::deserialize(said)?).filter(|text| fits(text)).ok_or_else(wrong)
 }
 static LIBRARY: orden_base::kept::Kept<Vec<Kept>> =
     orden_base::kept::Kept::new(LIST, from_the_folders);
@@ -84,11 +80,12 @@ pub fn settle(root: &Path) {
 }
 fn settled(root: &Path, list: &[Kept]) {
     for one in list {
-        if let Some(from) = home_of(&place(root, !one.enabled), &one.id) {
-            if let Err(error) = moved(&from, &place(root, one.enabled), one) {
-                let said = orden_base::paths::cannot("move", &from, &error);
-                orden_base::logs::note("warn", &format!("extensions: {said}"));
-            }
+        let Some(from) = home_of(&place(root, !one.enabled), &one.id) else {
+            continue;
+        };
+        if let Err(error) = moved(&from, &place(root, one.enabled), one) {
+            let said = orden_base::paths::cannot("move", &from, &error);
+            orden_base::logs::note("warn", &format!("extensions: {said}"));
         }
     }
 }
@@ -105,12 +102,8 @@ pub fn key(path: &Path) -> String {
     orden_base::paths::path_key(&real_spelling(path).unwrap_or_else(|| plain(path)))
 }
 pub fn plain_version(version: &str) -> bool {
-    !version.is_empty()
-        && version.len() <= 64
-        && version.split('.').count() <= 4
-        && version
-            .split('.')
-            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+    let number = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    version.len() <= 64 && version.split('.').count() <= 4 && version.split('.').all(number)
 }
 pub fn unpack(root: &Path, store: Store, id: &str, bytes: &[u8]) -> Result<String, String> {
     unpack_checked(root, &crx::checked(bytes, id, store)?)
@@ -219,13 +212,7 @@ fn found(root: &Path) -> Vec<Kept> {
             .filter(|version| {
                 plain_version(version) && home.join(version).join("manifest.json").is_file()
             })
-            .max_by_key(|version| {
-                version
-                    .split('.')
-                    .map(|part| part.trim_start_matches('0'))
-                    .map(|part| (part.len(), part.to_owned()))
-                    .collect::<Vec<_>>()
-            })
+            .max_by_key(|version| super::fetch::numbers(version))
     };
     let mut list: Vec<Kept> = homes(root)
         .into_iter()

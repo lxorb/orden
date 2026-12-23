@@ -4,13 +4,14 @@ const PRODUCT_VERSION: &str = "154.0.0.0";
 const MOST_BYTES: usize = 256 * 1024 * 1024;
 const CONNECTING: std::time::Duration = std::time::Duration::from_secs(20);
 const SILENT: std::time::Duration = std::time::Duration::from_secs(60);
-pub fn client() -> Result<reqwest::Client, String> {
+pub async fn asked(url: &str) -> Result<reqwest::Response, String> {
     let _ = rustls::crypto::ring::default_provider().install_default();
-    reqwest::Client::builder()
-        .connect_timeout(CONNECTING)
-        .read_timeout(SILENT)
-        .build()
-        .map_err(|error| error.to_string())
+    let client =
+        reqwest::Client::builder().connect_timeout(CONNECTING).read_timeout(SILENT).build();
+    client.map_err(|error| error.to_string())?.get(url).send().await.map_err(offline)
+}
+pub async fn text(response: reqwest::Response) -> Result<String, String> {
+    response.error_for_status().map_err(offline)?.text().await.map_err(offline)
 }
 fn service(store: Store, response: &str, x: &str) -> Result<String, String> {
     match store {
@@ -28,7 +29,7 @@ pub async fn crx(store: Store, id: &str) -> Result<Vec<u8>, String> {
     file(&service(store, "redirect", &x)?).await
 }
 pub async fn file(url: &str) -> Result<Vec<u8>, String> {
-    let bytes = download(url).await?;
+    let bytes = capped(url, MOST_BYTES).await?;
     if bytes.is_empty() {
         return Err("the store did not hand out that extension".into());
     }
@@ -36,15 +37,7 @@ pub async fn file(url: &str) -> Result<Vec<u8>, String> {
 }
 pub async fn newer(store: Store, id: &str, version: &str) -> Result<Option<String>, String> {
     let x = format!("id%3D{id}%26v%3D{version}%26uc");
-    let said = client()?
-        .get(service(store, "updatecheck", &x)?)
-        .send()
-        .await
-        .and_then(reqwest::Response::error_for_status)
-        .map_err(offline)?
-        .text()
-        .await
-        .map_err(offline)?;
+    let said = text(asked(&service(store, "updatecheck", &x)?).await?).await?;
     Ok(update_in(&said)?.filter(|(found, _)| later(found, version)).map(|(_, file)| file))
 }
 fn update_in(xml: &str) -> Result<Option<(String, String)>, String> {
@@ -63,28 +56,17 @@ fn update_in(xml: &str) -> Result<Option<(String, String)>, String> {
     Ok(Some((attribute("version").ok_or_else(unread)?, attribute("codebase").ok_or_else(unread)?)))
 }
 fn later(a: &str, b: &str) -> bool {
-    let numbers = |version: &str| -> Vec<u64> {
-        version.split('.').map(|part| part.parse().unwrap_or(0)).collect()
-    };
-    let (a, b) = (numbers(a), numbers(b));
-    for at in 0..a.len().max(b.len()) {
-        let (one, two) = (a.get(at).copied().unwrap_or(0), b.get(at).copied().unwrap_or(0));
-        if one != two {
-            return one > two;
-        }
-    }
-    false
+    numbers(a) > numbers(b)
 }
-pub async fn download(url: &str) -> Result<Vec<u8>, String> {
-    capped(url, MOST_BYTES).await
+pub fn numbers(version: &str) -> Vec<u64> {
+    let mut all: Vec<u64> = version.split('.').map(|part| part.parse().unwrap_or(0)).collect();
+    while all.last() == Some(&0) {
+        all.pop();
+    }
+    all
 }
 async fn capped(url: &str, most: usize) -> Result<Vec<u8>, String> {
-    let mut response = client()?
-        .get(url)
-        .send()
-        .await
-        .and_then(reqwest::Response::error_for_status)
-        .map_err(offline)?;
+    let mut response = asked(url).await?.error_for_status().map_err(offline)?;
     if response.content_length().is_some_and(|length| length > most as u64) {
         return Err("that extension is too large".into());
     }
@@ -97,7 +79,7 @@ async fn capped(url: &str, most: usize) -> Result<Vec<u8>, String> {
     }
     Ok(bytes)
 }
-pub fn offline(error: reqwest::Error) -> String {
+fn offline(error: reqwest::Error) -> String {
     format!("the store could not be reached: {error}")
 }
 #[cfg(test)]
