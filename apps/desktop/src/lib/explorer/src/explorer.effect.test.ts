@@ -1,6 +1,5 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { Listing } from './commands'
 import { listing } from '../test/listing'
 import { idle, settle } from '../../../../test/effects/settle'
 
@@ -16,7 +15,7 @@ const opened: string[] = []
 const peeked: string[] = []
 const listedPaths: string[] = []
 vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../platform/src/tauri')>()),
+  ...(await original<object>()),
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     switch (command) {
       case 'explorer_rename': {
@@ -35,47 +34,45 @@ vi.mock('../../platform/src/tauri', async (original) => ({
       case 'explorer_transfer':
         changed.push(`${String(args.how)} ${(args.sources as string[]).join(',')} ${String(args.folder)}`)
         return Promise.resolve({ done: [], replaced: [], skipped: [], failed: [], cancelled: false })
+      case 'explorer_list': {
+        const path = String(args.path)
+        listedPaths.push(path)
+        const names = DISK[path]
+        return names
+          ? Promise.resolve(listing(path, names))
+          : Promise.reject(new Error(`${path}: No such file or directory`))
+      }
+      case 'explorer_places':
+        return Promise.resolve([
+          { kind: 'home', path: '/home/me', name: null },
+          { kind: 'root', path: '/', name: null },
+        ])
+      case 'explorer_open':
+        opened.push(String(args.path))
+        return Promise.resolve()
+      case 'explorer_facts': {
+        const path = String(args.path)
+        return Promise.resolve({
+          path,
+          name: path.slice(path.lastIndexOf('/') + 1),
+          kind: 'file',
+          folder: false,
+          size: 2048,
+          modified: 0,
+          hidden: false,
+          born: null,
+          accessed: null,
+          readonly: false,
+          mode: 'rw-r--r--',
+          link: null,
+        })
+      }
+      case 'explorer_peek':
+        peeked.push(String(args.path))
+        return Promise.resolve(new TextEncoder().encode('hello\0').buffer)
       default:
         return Promise.resolve([])
     }
-  },
-}))
-vi.mock('./commands', async (original) => ({
-  ...(await original<typeof import('./commands')>()),
-  listFolder: (path: string): Promise<Listing> => {
-    listedPaths.push(path)
-    const names = DISK[path]
-    if (!names) return Promise.reject(new Error(`${path}: No such file or directory`))
-    return Promise.resolve(listing(path, names))
-  },
-  watchFolder: () => () => undefined,
-  listPlaces: () =>
-    Promise.resolve([
-      { kind: 'home', path: '/home/me', name: null },
-      { kind: 'root', path: '/', name: null },
-    ]),
-  openWithSystem: (path: string) => {
-    opened.push(path)
-    return Promise.resolve()
-  },
-  factsOf: (path: string) =>
-    Promise.resolve({
-      path,
-      name: path.slice(path.lastIndexOf('/') + 1),
-      kind: 'file',
-      folder: false,
-      size: 2048,
-      modified: 0,
-      hidden: false,
-      born: null,
-      accessed: null,
-      readonly: false,
-      mode: 'rw-r--r--',
-      link: null,
-    }),
-  peekAt: (path: string) => {
-    peeked.push(path)
-    return Promise.resolve({ bytes: new TextEncoder().encode('hello'), cut: false })
   },
 }))
 const changed: string[] = []
