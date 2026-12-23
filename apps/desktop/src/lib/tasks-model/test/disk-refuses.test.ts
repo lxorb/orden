@@ -24,6 +24,37 @@ test('a page of the account the disk refused is not passed over: it is asked for
   expect(await store.exchange()).toBe(true)
   expect((await disk.items()).map((one) => one.fields.title)).toEqual(['From the phone'])
 })
+test('what the disk took is told as kept, though the account changed hands before it answered', async () => {
+  const disk = new MemoryTodoDisk()
+  const others: string[] = []
+  const store = new TodoStore({
+    openDisk: (owner) => Promise.resolve(owner === null ? disk : new MemoryTodoDisk()),
+    now: () => Date.parse('2026-12-22T12:00:00'),
+    channel: (name) => {
+      let closed = false
+      return {
+        onmessage: null,
+        postMessage: () => {
+          if (closed) throw new DOMException('the channel is closed', 'InvalidStateError')
+          others.push(name)
+        },
+        close: () => (closed = true),
+      }
+    },
+    warn: () => undefined,
+    later: () => () => undefined,
+  })
+  await store.opened({ owner: null, server: null, device: 'laptop' })
+  const put = disk.put.bind(disk)
+  vi.spyOn(disk, 'put').mockImplementationOnce(async (items, cursor) => {
+    const kept = await put(items, cursor)
+    await store.opened({ owner: 'u', server: null, device: 'laptop' })
+    return kept
+  })
+  expect((await store.add({ title: 'Kept' })).ok).toBe(true)
+  expect([store.openedFor, store.todos.map((one) => one.title)]).toEqual(['u', ['Kept']])
+  expect(others).toEqual(['orden-todos:u'])
+})
 test('what the disk refuses is refused to the caller and not shown as kept', async () => {
   const disk = new MemoryTodoDisk()
   const store = on(disk)

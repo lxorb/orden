@@ -97,7 +97,7 @@ export class TodoStore {
     this.open = null
     this.told()
     const disk = await this.world.openDisk(owner)
-    const channel = this.world.channel(`orden-todos:${owner ?? ''}`)
+    let channel = this.world.channel(`orden-todos:${owner ?? ''}`)
     const records = new TodoRecords(
       disk,
       this.device,
@@ -108,6 +108,7 @@ export class TodoStore {
     if (channel) channel.onmessage = () => void records.load()
     const close = () => {
       channel?.close()
+      channel = null
       disk.close()
     }
     try {
@@ -166,11 +167,8 @@ export class TodoStore {
     ...also: Parameters<TodoRecords['change']>[0]
   ): Promise<Result<Todo>> {
     const kept = await this.write(records, [...also, { id, fields }])
-    return kept.ok ? this.named(id) : kept
-  }
-  private named(id: string): Result<Todo> {
-    const found = this.todo(id)
-    return found ? ok(found) : missing(`no todo ${id}`)
+    const now = todoOf(id, records.fieldsOf(id) ?? {})
+    return kept.ok ? (now ? ok(now) : missing(`no todo ${id}`)) : kept
   }
   async ready(): Promise<boolean> {
     return (await this.openRecords()) !== null
