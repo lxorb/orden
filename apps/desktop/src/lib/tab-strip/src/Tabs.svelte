@@ -46,9 +46,11 @@
     OPENING,
     partsFor,
     placed,
+    besideFront,
+    LINK,
     PLUS,
+    STEPS,
     PLUS_GAP,
-    plusFits,
     separated,
     slotAt,
     trailing,
@@ -114,12 +116,15 @@
   const LEAD = 8
   const TOP = 5
   let strip = $state<HTMLElement>()
+  let whole = $state(0)
   let stripWidth = $state(0)
   let live = $state(false)
   let resizing = $state(false)
   const flush = $derived(flushStart(paneId))
   const lead = $derived(flush ? 0 : LEAD)
-  const plus = $derived(!viewport.touch && plusFits(stripWidth, lead))
+  const linkable = $derived(twinned && besideFront(whole, lead, LINK))
+  const steps = $derived(walked && besideFront(whole, lead, STEPS + (linkable ? LINK : 0)))
+  const plus = $derived(!viewport.touch && besideFront(stripWidth, lead, PLUS))
   const room = $derived(stripWidth > 0 ? Math.max(0, stripWidth - lead - (plus ? PLUS : 0)) : null)
   const here = whileHere()
   const drag: TabDrag = new TabDrag(() => ({ order: sized, widths, room: room ?? endOf(base) }))
@@ -664,8 +669,8 @@
   onpointermove={strayedBare}
 />
 
-<div class="strip" in:together|global>
-  {#if walked && walking}
+<div class="strip" bind:clientWidth={whole} in:together|global>
+  {#if steps && walking}
     <div class="steps">
       <button
         class="step"
@@ -917,7 +922,7 @@
     <div class="drag" data-tauri-drag-region></div>
   {/if}
 
-  {#if twinned}
+  {#if linkable}
     <button
       class="link"
       class:on={pane?.linked}
