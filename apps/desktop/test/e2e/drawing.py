@@ -134,6 +134,7 @@ def hand_rests(page) -> None:
         ck.nib(page, "mouseMoved", tip)
         ck.touch(page, "touchStart", ck.middle(page, 0, -150))
         ck.touch(page, "touchEnd")
+        page.wait_for_timeout(500)
         DRIVE.check(panel.count() == 1, f"[{kind}] a hand landing beside the pen closed the panel the pen had opened")
         page.keyboard.press("Escape")
         panel.wait_for(state="detached")
