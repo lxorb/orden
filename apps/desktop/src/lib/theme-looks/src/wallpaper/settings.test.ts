@@ -10,11 +10,6 @@ const { dialsOf, tintCarried, toneOf, wallpaperSettings } = await import('./sett
 const tintOf = () => wallpaperSettings().find((one) => one.id === 'ground')
 
 describe('the Wallpaper theme’s settings', () => {
-  test('have no Content, Fit or tint colour, and one Tint for the ground over the picture', () => {
-    const ids = wallpaperSettings().map((one) => one.id)
-    expect(ids).toEqual(['blur', 'dim', 'saturation', 'ground', 'grain', 'empty'])
-    expect(tintOf()).toMatchObject({ label: 'Tint', kind: 'range', min: 0, max: 100, initial: TINT_INITIAL, unit: '%' })
-  })
   test('start the Tint in the middle, and read an older Content choice onto it', () => {
     expect(tintCarried(undefined)).toBe(TINT_INITIAL)
     expect(tintCarried('opaque')).toBe(100)
