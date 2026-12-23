@@ -76,6 +76,7 @@
         (one !== 'form' || (view?.orden.rows ?? 'notes') === 'notes'),
     ),
   )
+  const UNLOCKING = { unlocking: true }
   type Tool = 'filter' | 'sort' | 'group'
   const TOOLS = [
     { id: 'filter', mark: FILTER_MARK, label: 'Filter' },
@@ -168,7 +169,7 @@
               label: 'Delete view',
               icon: Trash2,
               danger: true,
-              run: () => kit.change(removeView, false, shown()),
+              run: () => kit.change(removeView, { at: shown() }),
             },
           ]
         : []),
@@ -234,14 +235,15 @@
       {
         label: view?.orden.locked ? 'Unlock view' : 'Lock view',
         icon: view?.orden.locked ? LockOpen : Lock,
-        run: () => kit.change((b, at) => setViewOrden(b, at, 'locked', view?.orden.locked ? undefined : true), true),
+        run: () =>
+          kit.change((b, at) => setViewOrden(b, at, 'locked', view?.orden.locked ? undefined : true), UNLOCKING),
       },
       ...(kit.file !== null
         ? [
             {
               label: base.orden.locked ? 'Unlock base' : 'Lock base',
               icon: base.orden.locked ? LockOpen : Lock,
-              run: () => kit.change((b) => setBaseOrden(b, 'locked', base.orden.locked ? undefined : true), true),
+              run: () => kit.change((b) => setBaseOrden(b, 'locked', base.orden.locked ? undefined : true), UNLOCKING),
             },
           ]
         : []),
@@ -263,8 +265,8 @@
         label: layoutName(one),
         icon: LAYOUT_ICONS[one],
         run: () =>
-          void kit
-            .changed((b, at) => {
+          kit.change(
+            (b, at) => {
               const rows = b.views[at]?.orden.rows
               const fresh: Base = {
                 ...b,
@@ -285,8 +287,9 @@
                 ],
               }
               return switched(fresh, b.views.length, one, live.rows)
-            }, base.views.length)
-            .catch(() => undefined),
+            },
+            { show: live.base?.views.length ?? 0 },
+          ),
       })),
       { title: 'New view' },
     )
@@ -306,7 +309,7 @@
               {
                 label: 'Duplicate view',
                 icon: CopyPlus,
-                run: () => void kit.changed(addView, place() + 1, place()).catch(() => undefined),
+                run: () => kit.change(addView, { at: place(), show: place() + 1 }),
               },
             ]
           : csvRows()),
@@ -329,7 +332,7 @@
                 label: 'Delete view',
                 icon: Trash2,
                 danger: true,
-                run: () => kit.change(removeView, false, place()),
+                run: () => kit.change(removeView, { at: place() }),
               },
             ]
           : []),
@@ -391,7 +394,7 @@
       const at = renaming?.() ?? -1
       const name = event.currentTarget.value
       renaming = null
-      kit.change((b) => renameView(b, at, name), false, at)
+      kit.change((b, here) => renameView(b, here, name), { at })
     }}
   />
 {/snippet}
@@ -406,7 +409,7 @@
         title="Unlock view"
         aria-label="Unlock view"
         onclick={() =>
-          kit.change((b, at) => setBaseOrden(setViewOrden(b, at, 'locked', undefined), 'locked', undefined), true)}
+          kit.change((b, at) => setBaseOrden(setViewOrden(b, at, 'locked', undefined), 'locked', undefined), UNLOCKING)}
       >
         <svg viewBox="0 0 24 24" class="lock">
           {#each LOCK_MARK as [tag, attrs], index (index)}<svelte:element this={tag} {...attrs} />{/each}
