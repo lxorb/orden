@@ -1,11 +1,30 @@
 import { unawaited } from '@orden/contracts'
-import { holdIfFree, log, oneAtATime } from '../../../platform/src/api'
+import { ifFree, locksHere, log, oneAtATime } from '../../../platform/src/api'
 import { type NoteDoc, workspace } from '../../../workspace/src/api'
 import { listen } from './microphone'
-import { pieces } from './pieces'
+import { pieces, whoRecords } from './pieces'
 
 export const UNSAVED = 'That recording could not be saved.'
-export const turnOf = (id: string): string => `orden:recording:${id}`
+export interface Owner {
+  readonly by: 'lock' | 'page'
+  readonly letGo: () => void
+}
+const here = new Set<string>()
+export async function own(id: string): Promise<Owner | 'taken'> {
+  if (here.has(id)) return 'taken'
+  here.add(id)
+  let release = (): void => undefined
+  const holding = new Promise<void>((done) => (release = done))
+  const locks = locksHere()
+  const answer = locks ? await ifFree(locks, `orden:recording:${id}`, () => holding) : 'broken'
+  const letGo = () => {
+    here.delete(id)
+    release()
+  }
+  if (answer !== 'taken') return { by: answer === 'held' ? 'lock' : 'page', letGo }
+  letGo()
+  return 'taken'
+}
 export interface Take {
   readonly id: string
   readonly into: string
@@ -19,13 +38,16 @@ export async function take(note: NoteDoc, path: string, full: () => void): Promi
   const owed: { at: number; blob: Blob; type: string }[] = [{ at: 0, blob: new Blob(), type: '' }]
   let next = 1
   let into = path
+  let account = whoRecords()
   const where = () => (into = note.path ?? into)
   const land = oneAtATime(async () => {
     try {
+      account ??= whoRecords()
+      const whose = account ?? null
       const rows = await Promise.all(
         owed.map(async ({ at, blob, type }) => {
           const bytes = await blob.arrayBuffer()
-          return { id, at, into: where(), started, type, bytes }
+          return { id, at, account: whose, into: where(), started, type, bytes }
         }),
       )
       await pieces.put(rows)
@@ -38,11 +60,11 @@ export async function take(note: NoteDoc, path: string, full: () => void): Promi
     await land()
     if (owed.length) throw new Error(UNSAVED)
   }
-  const free = await holdIfFree(turnOf(id))
+  const owner = await own(id)
   let close = (): void => undefined
   unawaited(workspace.whileHeld(note, () => new Promise<void>((done) => (close = done))))
   const letGo = () => {
-    free?.()
+    if (owner !== 'taken') owner.letGo()
     close()
   }
   try {

@@ -1,8 +1,10 @@
+import { account } from '../../../accounts/src/api'
 import { heldDatabase, within } from '../../../held-database/src/api'
 
 export interface Piece {
   id: string
   at: number
+  account: string | null
   into: string
   started: number
   type: string
@@ -13,6 +15,8 @@ const held = heldDatabase('orden-recordings', 1, (request) => {
   request.result.createObjectStore(PIECES, { keyPath: ['id', 'at'] })
 })
 const every = (id: string) => IDBKeyRange.bound([id], [id, []])
+export const whoRecords = (): string | null | undefined =>
+  account.known?.id ?? account.guest?.id ?? (account.unreached ? undefined : null)
 export const pieces = {
   put: (rows: readonly Piece[]): Promise<void> =>
     held.landed(PIECES, 'readwrite', (store) => {
@@ -26,8 +30,12 @@ export const pieces = {
       store.delete(every(id))
       return Promise.resolve()
     }),
-  recordings: async (): Promise<string[]> => {
+  recordings: async (whose: string | null): Promise<string[]> => {
     const keys = await within<IDBValidKey[]>(held, PIECES, 'readonly', (tx) => tx.objectStore(PIECES).getAllKeys())
-    return [...new Set(keys.map((key) => (key as [string, number])[0]))]
+    const theirs: string[] = []
+    for (const id of new Set(keys.map((key) => (key as [string, number])[0]))) {
+      if ((await pieces.of(id)).at(-1)?.account === whose) theirs.push(id)
+    }
+    return theirs
   },
 }
