@@ -94,9 +94,10 @@
     chatsView.jump = null
     untrack(() => void page?.jump(jump.message))
   })
+  const drawn = $derived(page?.ready ? page : null)
   $effect(() => {
-    const to = message
-    if (page?.ready && to) untrack(() => void page?.jump(to.id))
+    const [on, to] = [drawn, message]
+    if (on && to) untrack(() => void on.jump(to.id))
   })
   $effect(() => {
     const id = page?.id

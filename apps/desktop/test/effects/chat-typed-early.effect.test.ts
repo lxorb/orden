@@ -141,3 +141,22 @@ test('two composers of one chat show one draft, which leaves both when either se
   expect(target.querySelector('.message .body')?.textContent).toContain('Half a thought')
   if (other) void unmount(other)
 })
+test('a press on an old message goes there once, and the chat can then be read to its newest', async () => {
+  const { ChatPage } = await import('../../src/lib/chats-client/src/view/chat.svelte')
+  const jumps = vi.spyOn(ChatPage.prototype, 'jump')
+  if (drawn) void unmount(drawn)
+  const server = new MemoryServer('user:me')
+  const long = server.add('/spaces/Team/Long.chat', [{ who: 'user:me', name: 'Me', role: 'owner' }])
+  const old = server.speak(long, 'user:me', 'an old one')
+  for (let at = 0; at < 130; at++) server.speak(long, 'user:me', `later ${String(at)}`)
+  useStore(await server.store())
+  drawn = mount(ChatTab, { target, props: { chat: long, message: { id: old }, framed: true } })
+  flushSync()
+  await vi.waitFor(() => expect(jumps).toHaveBeenCalledOnce())
+  await jumps.mock.results[0]?.value
+  const page = jumps.mock.contexts[0] as InstanceType<typeof ChatPage>
+  await page.bottom()
+  await vi.waitFor(() => expect(page.after).toBe(false))
+  expect(jumps).toHaveBeenCalledOnce()
+  jumps.mockRestore()
+})

@@ -115,10 +115,16 @@ describe('the Orden Chat shell', () => {
     expect(nav.chat).toBeNull()
     nav.ask('', CHATS)
     expect([nav.space, nav.chat, nav.message]).toEqual(['work', B, { id: 'm9' }])
-    nav.back()
-    nav.ask(link, [])
-    nav.open(A, 'home')
-    nav.ask('', CHATS)
-    expect(nav.chat).toBe(A)
+    for (const [goes, chat] of [
+      [() => nav.open(A, 'home'), A],
+      [() => nav.home(), null],
+      [() => nav.show('home'), null],
+    ] as const) {
+      nav.back()
+      nav.ask(link, [])
+      goes()
+      nav.ask('', CHATS)
+      expect(nav.chat).toBe(chat)
+    }
   })
 })

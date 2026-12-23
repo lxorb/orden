@@ -29,6 +29,10 @@ export class ChatNav {
     return this.chat !== null
   }
   show(space: string): void {
+    this.asked = ''
+    this.enter(space)
+  }
+  private enter(space: string): void {
     if (space === this.space) return
     this.space = space
     this.place = null
@@ -39,7 +43,7 @@ export class ChatNav {
   settle(spaces: readonly string[]): void {
     if (this.space !== null && spaces.includes(this.space)) return
     const first = spaces[0]
-    if (first !== undefined) this.show(first)
+    if (first !== undefined) this.enter(first)
   }
   open(chat: string, space: string | null = null, message?: string): void {
     if (space !== null) this.show(space)
@@ -48,6 +52,7 @@ export class ChatNav {
     this.asked = ''
   }
   back(): boolean {
+    this.asked = ''
     if (this.chat === null) return false
     this.chat = null
     this.message = null
