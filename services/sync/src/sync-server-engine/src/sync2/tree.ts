@@ -25,6 +25,7 @@ import {
   type Moved,
   newId,
   now,
+  objectIn,
   picturesOfMeta,
   webNoteIn,
 } from '../../../sync-server/src/api'
@@ -47,75 +48,66 @@ export interface Content {
   epoch: number
   epochBase: string | null
 }
-type Snapshot = Omit<TreeEntry, 'id' | 'kind'>
-function snapshotOf(entry: TreeEntry): Snapshot {
-  const snapshot: Snapshot = {
-    parent: entry.parent,
-    name: entry.name,
-    deleted: entry.deleted,
-    seq: entry.seq,
-    docSeq: entry.docSeq,
-  }
-  if (entry.by !== undefined) snapshot.by = entry.by
-  if (entry.docBy !== undefined) snapshot.docBy = entry.docBy
-  if (entry.deletedIn !== undefined) snapshot.deletedIn = entry.deletedIn
-  if (entry.placedSeq !== undefined) snapshot.placedSeq = entry.placedSeq
-  if (entry.placedBy !== undefined) snapshot.placedBy = entry.placedBy
-  if (entry.pos !== undefined) snapshot.pos = entry.pos
-  if (entry.meta !== undefined) snapshot.meta = entry.meta
-  if (entry.changesBy !== undefined) snapshot.changesBy = entry.changesBy
-  return snapshot
-}
-function sameAs(entry: TreeEntry, before: Snapshot): boolean {
-  return (
-    entry.parent === before.parent &&
-    entry.name === before.name &&
-    entry.deleted === before.deleted &&
-    entry.seq === before.seq &&
-    entry.docSeq === before.docSeq &&
-    entry.by === before.by &&
-    entry.docBy === before.docBy &&
-    entry.deletedIn === before.deletedIn &&
-    entry.placedSeq === before.placedSeq &&
-    entry.placedBy === before.placedBy &&
-    entry.pos === before.pos &&
-    metaText(entry.meta) === metaText(before.meta) &&
-    entry.changesBy === before.changesBy
-  )
-}
-interface FolderRow {
+const OPTIONAL = [
+  ['by', 'updated_by'],
+  ['docBy', 'doc_by'],
+  ['deletedIn', 'deleted_in'],
+  ['placedSeq', 'placed_seq'],
+  ['placedBy', 'placed_by'],
+  ['pos', 'pos'],
+] as const
+const COMPARED = ['parent', 'name', 'deleted', 'seq', 'docSeq', 'changesBy', ...OPTIONAL.map(([key]) => key)] as const
+const sameAs = (entry: TreeEntry, before: TreeEntry): boolean =>
+  COMPARED.every((key) => entry[key] === before[key]) && metaText(entry.meta) === metaText(before.meta)
+interface Row {
   id: string
-  parent_id: string | null
-  name: string
-  deleted: number
-  seq: number
-  updated_by: string | null
-  deleted_in: number | null
-  pos: string | null
-  meta: string | null
-  changes_by: string | null
-}
-interface NoteRow {
-  id: string
-  kind: string
-  folder_id: string | null
+  parent: string | null
   name: string | null
   deleted: number
   seq: number
-  doc_seq: number | null
   updated_by: string | null
-  doc_by: string | null
   deleted_in: number | null
-  placed_seq: number | null
-  placed_by: string | null
   pos: string | null
   meta: string | null
   changes_by: string | null
+}
+interface FolderRow extends Row {
+  name: string
+}
+interface NoteRow extends Row {
+  kind: string
+  doc_seq: number | null
+  doc_by: string | null
+  placed_seq: number | null
+  placed_by: string | null
   path: string
   epoch: number
   hash: string | null
   maker: string | null
 }
+function entryOf(row: Row & Partial<NoteRow>, name: string): TreeEntry {
+  const entry: TreeEntry = {
+    id: row.id,
+    kind: row.kind === undefined ? 'folder' : kindIn(row.kind, name),
+    parent: row.parent,
+    name,
+    deleted: row.deleted === 1,
+    seq: row.seq,
+    docSeq: row.kind === undefined ? 0 : (row.doc_seq ?? row.seq),
+  }
+  for (const [key, column] of OPTIONAL) {
+    const value = row[column] ?? null
+    if (value !== null) Object.assign(entry, { [key]: value })
+  }
+  const meta = metaFromText(row.meta)
+  if (meta) entry.meta = meta
+  const changes = Object.entries(objectIn(row.changes_by) ?? {}).filter(
+    (one): one is [string, number] => typeof one[1] === 'number' && Number.isFinite(one[1]),
+  )
+  if (changes.length) entry.changesBy = Object.fromEntries(changes)
+  return entry
+}
+const placeAt = (parent: string | null, key: string) => `${parent ?? ''}\u0000${key}`
 interface Folders {
   live?: TreeEntry
   deleted?: TreeEntry
@@ -136,12 +128,11 @@ class Placing {
     else slot.live ??= entry
   }
   folder(parent: string | null, name: string): Folders | undefined {
-    const at = `${parent ?? ''}\u0000${nameKey(name)}`
+    const at = placeAt(parent, nameKey(name))
     return this.askedFor.get(at) ?? this.folders.get(at)
   }
   asked(parent: string | null, name: string, folder: TreeEntry) {
-    const at = `${parent ?? ''}\u0000${nameKey(name)}`
-    this.askedFor.set(at, this.slot(folder.parent, nameKey(folder.name)))
+    this.askedFor.set(placeAt(parent, nameKey(name)), this.slot(folder.parent, nameKey(folder.name)))
   }
   free(parent: string | null, wanted: string, kind: EntryKind): string {
     const taken = this.namesIn(parent)
@@ -153,29 +144,22 @@ class Placing {
     }
   }
   private slot(parent: string | null, key: string): Folders {
-    const at = `${parent ?? ''}\u0000${key}`
-    let slot = this.folders.get(at)
-    if (!slot) {
-      slot = {}
-      this.folders.set(at, slot)
-    }
+    const at = placeAt(parent, key)
+    const slot = this.folders.get(at) ?? {}
+    this.folders.set(at, slot)
     return slot
   }
   private namesIn(parent: string | null): Set<string> {
-    let names = this.taken.get(parent)
-    if (!names) {
-      names = new Set()
-      this.taken.set(parent, names)
-    }
+    const names = this.taken.get(parent) ?? new Set()
+    this.taken.set(parent, names)
     return names
   }
 }
 export class Tree {
   readonly state: TreeState
-  private readonly before = new Map<string, Snapshot>()
+  private readonly before = new Map<string, TreeEntry>()
   private readonly paths = new Map<string, string>()
-  private readonly raw: NoteRow[] = []
-  private readonly rawIds = new Set<string>()
+  private readonly raw = new Map<string, NoteRow>()
   readonly content = new Map<string, Content>()
   private readonly hashes = new Map<string, string>()
   private readonly makers = new Map<string, string>()
@@ -193,8 +177,7 @@ export class Tree {
     private readonly device: string | undefined,
     unmarked?: boolean,
   ) {
-    const entries: TreeEntry[] = []
-    for (const row of folders) entries.push(folderEntry(row))
+    const entries = folders.map((row) => entryOf(row, row.name))
     for (const row of notes) {
       if (row.epoch === 0 && DOCUMENT_KINDS.has(kindIn(row.kind, row.name ?? row.path))) {
         this.unmarked = true
@@ -202,38 +185,28 @@ export class Tree {
       this.paths.set(row.id, row.path)
       if (row.hash) this.hashes.set(row.id, row.hash)
       if (row.maker !== null) this.makers.set(row.id, row.maker)
-      if (row.name === null) {
-        this.raw.push(row)
-        this.rawIds.add(row.id)
-        continue
-      }
-      entries.push(noteEntry(row, row.name))
+      if (row.name === null) this.raw.set(row.id, row)
+      else entries.push(entryOf(row, row.name))
     }
     if (unmarked !== undefined) this.unmarked = unmarked
     this.state = treeState(entries, next - 1)
-    for (const entry of this.state.entries.values()) this.before.set(entry.id, snapshotOf(entry))
-    this.heal()
-  }
-  get healed(): boolean {
-    return this.raw.length > 0
+    for (const entry of this.state.entries.values()) this.before.set(entry.id, { ...entry })
+    if (this.raw.size) this.heal()
   }
   private heal() {
-    if (!this.raw.length) return
-    const rows = [...this.raw].sort((a, b) => a.seq - b.seq)
     const placing = new Placing(this.state.entries.values())
-    for (const row of rows) {
+    for (const row of [...this.raw.values()].sort((a, b) => a.seq - b.seq)) {
       const parts = row.path.split('/')
       const name = parts.pop() ?? row.path
       const live = row.deleted === 0
       let parent: string | null = null
       for (const part of parts) parent = this.folderFor(placing, parent, part, live, row.seq)
-      const placed = live ? placing.free(parent, name, 'note') : name
-      const entry = noteEntry(row, placed)
+      const entry = entryOf(row, live ? placing.free(parent, name, 'note') : name)
       entry.parent = parent
       entry.kind = kindIn(row.kind === 'note' ? kindOfName(name) : row.kind, name)
       this.state.entries.set(entry.id, entry)
       placing.add(entry)
-      this.before.set(entry.id, { ...snapshotOf(entry), name: '' })
+      this.before.set(entry.id, { ...entry, name: '' })
     }
   }
   private folderFor(placing: Placing, parent: string | null, name: string, live: boolean, seq: number): string {
@@ -257,8 +230,8 @@ export class Tree {
       deleted: !live,
       seq: this.tick(),
       docSeq: 0,
+      ...(live ? {} : { deletedIn: seq }),
     }
-    if (!live) folder.deletedIn = seq
     this.state.entries.set(folder.id, folder)
     placing.add(folder)
     placing.asked(parent, name, folder)
@@ -268,14 +241,11 @@ export class Tree {
     this.state.cursor += 1
     return this.state.cursor
   }
-  hashOf(id: string): string | undefined {
-    return this.content.get(id)?.hash ?? this.hashes.get(id)
-  }
   apply(op: Op, context: OpContext): OpResult {
-    const repeated = this.state.done.has(op.op)
+    const repeated = this.answers(op.op)
     const result = applyOp(this.state, op, {
       ...context,
-      hashOf: (id) => this.hashOf(id),
+      hashOf: (id) => this.content.get(id)?.hash ?? this.hashes.get(id),
       hidden: (id) => this.hides(id),
     })
     if (!repeated) this.answered.set(op.op, result)
@@ -303,14 +273,6 @@ export class Tree {
     }
     return undefined
   }
-  lookup(): (parent: string | null, name: string) => TreeEntry | undefined {
-    const live = new Map<string, TreeEntry>()
-    for (const entry of this.state.entries.values()) {
-      const at = `${entry.parent ?? ''}\u0000${nameKey(entry.name)}`
-      if (!entry.deleted && !live.has(at)) live.set(at, entry)
-    }
-    return (parent, name) => live.get(`${parent ?? ''}\u0000${nameKey(name)}`)
-  }
   pathOf(id: string): string {
     const names: string[] = []
     const seen = new Set<string>()
@@ -323,19 +285,18 @@ export class Tree {
     }
     return names.reverse().join('/')
   }
+  private changed(entry: TreeEntry): boolean {
+    const before = this.before.get(entry.id)
+    return !before || !sameAs(entry, before)
+  }
   private moved(): Map<string, string> {
     const out = new Map<string, string>()
-    const moving: TreeEntry[] = []
     for (const entry of this.state.entries.values()) {
       if (entry.kind === 'folder') continue
       const path = this.pathOf(entry.id)
       if (path === this.paths.get(entry.id)) continue
       out.set(entry.id, path)
-      moving.push(entry)
-    }
-    for (const entry of moving) {
-      const before = this.before.get(entry.id)
-      if (this.rawIds.has(entry.id) || (before && sameAs(entry, before))) {
+      if (this.raw.has(entry.id) || !this.changed(entry)) {
         entry.seq = this.tick()
         if (this.device === undefined) delete entry.by
         else entry.by = this.device
@@ -343,135 +304,73 @@ export class Tree {
     }
     return out
   }
-  placed(): Set<string> {
-    const out = new Set<string>()
-    for (const entry of this.state.entries.values()) {
-      const before = this.before.get(entry.id)
-      if (before?.parent !== entry.parent || before.name !== entry.name || before.deleted !== entry.deleted) {
-        out.add(entry.id)
-      }
+  private rowOf(entry: TreeEntry, moved: ReadonlyMap<string, string>): Record<string, unknown> {
+    const before = this.before.get(entry.id)
+    const gone = before && before.deleted !== entry.deleted ? Number(entry.deleted) : 2
+    const row: Record<string, unknown> = {
+      id: entry.id,
+      parent_id: entry.parent,
+      folder_id: entry.parent,
+      name: entry.name,
+      name_key: nameKey(entry.name),
+      seq: entry.seq,
+      deleted: Number(entry.deleted),
+      gone,
+      meta: metaText(entry.meta),
+      changes_by: entry.changesBy ? JSON.stringify(entry.changesBy) : null,
+      bump: entry.kind === 'folder' || moved.has(entry.id) || gone !== 2 ? 1 : 0,
     }
-    return out
+    for (const [key, column] of OPTIONAL) row[column] = entry[key] ?? null
+    if (entry.kind === 'folder') return row
+    row.kind = entry.kind
+    row.path = moved.get(entry.id) ?? this.paths.get(entry.id) ?? this.pathOf(entry.id)
+    row.doc_seq = entry.docSeq
+    if (before) return row
+    const { epochBase, ...content } = this.content.get(entry.id) ?? emptyContent(entry.kind)
+    return { ...row, ...content, epoch_base: epochBase, made_by: this.maker, version: 1 }
   }
   statements(env: Env): D1PreparedStatement[] | null {
-    const moved = this.moved()
-    const at = now()
-    this.moves = [...moved].flatMap(([id, to]) => {
-      const from = this.paths.get(id)
-      const entry = this.state.entries.get(id)
-      return from === undefined || !entry || entry.deleted ? [] : [{ id, from, to }]
-    })
-    this.gone = [...this.state.entries.values()].flatMap((entry) => {
-      const from = this.paths.get(entry.id)
-      const wasLive = this.before.get(entry.id)?.deleted === false
-      return entry.kind !== 'folder' && entry.deleted && wasLive && from !== undefined ? [from] : []
-    })
-    const left = [
-      ...this.moves.map((one) => one.id),
-      ...[...this.state.entries.values()].flatMap((entry) =>
-        entry.kind !== 'folder' && entry.deleted && this.before.get(entry.id)?.deleted === false ? [entry.id] : [],
-      ),
-    ]
-    const folders: Record<string, unknown>[] = []
-    const newFolders: Record<string, unknown>[] = []
-    const notes: Record<string, unknown>[] = []
-    const newNotes: Record<string, unknown>[] = []
-    for (const entry of this.state.entries.values()) {
-      const before = this.before.get(entry.id)
-      if (before && sameAs(entry, before) && !moved.has(entry.id)) continue
-      const gone = before && before.deleted !== entry.deleted ? (entry.deleted ? 1 : 0) : 2
-      const row = {
-        id: entry.id,
-        parent: entry.parent,
-        name: entry.name,
-        key: nameKey(entry.name),
-        seq: entry.seq,
-        deleted: entry.deleted ? 1 : 0,
-        gone,
-        deletedIn: entry.deletedIn ?? null,
-        by: entry.by ?? null,
-        pos: entry.pos ?? null,
-        meta: metaText(entry.meta),
-        changesBy: entry.changesBy ? JSON.stringify(entry.changesBy) : null,
-      }
-      if (entry.kind === 'folder') {
-        ;(before ? folders : newFolders).push(row)
-        continue
-      }
-      const path = moved.get(entry.id) ?? this.paths.get(entry.id) ?? this.pathOf(entry.id)
-      const placed = {
-        ...row,
-        kind: entry.kind,
-        path,
-        docSeq: entry.docSeq,
-        docBy: entry.docBy ?? null,
-        placedSeq: entry.placedSeq ?? null,
-        placedBy: entry.placedBy ?? null,
-        bump: moved.has(entry.id) || gone !== 2 ? 1 : 0,
-      }
-      if (before) {
-        notes.push(placed)
-        continue
-      }
-      const content = this.content.get(entry.id) ?? emptyContent(entry.kind)
-      newNotes.push({
-        ...placed,
-        hash: content.hash,
-        size: content.size,
-        front: content.front,
-        epoch: content.epoch,
-        epochBase: content.epochBase,
-        maker: this.maker,
-      })
-    }
-    const described = [...this.state.entries.values()].flatMap((entry) => {
-      if (entry.kind === 'folder') return []
-      const before = this.before.get(entry.id)
-      if (metaText(entry.meta) === metaText(before?.meta)) return []
-      return picturesOfMeta(entry.meta).map((hash) => ({ id: entry.id, hash }))
-    })
-    const ops = [...this.answered].map(([op, result]) => ({
-      id: `${this.spaceId}/${op}`,
-      result: JSON.stringify(result),
-    }))
-    const changed = folders.length + newFolders.length + notes.length + newNotes.length > 0
-    if (!changed && !ops.length && !this.unmarked) return null
     const db = env.DB
     const space = this.spaceId
+    const at = now()
+    const moved = this.moved()
+    const entries = [...this.state.entries.values()]
+    const files = entries.filter((entry) => entry.kind !== 'folder')
+    this.moves = [...moved].flatMap(([id, to]) => {
+      const from = this.paths.get(id)
+      return from === undefined || this.entry(id)?.deleted ? [] : [{ id, from, to }]
+    })
+    const deleted = files.filter((entry) => entry.deleted && this.before.get(entry.id)?.deleted === false)
+    this.gone = deleted.flatMap((entry) => this.paths.get(entry.id) ?? [])
+    const left = [...this.moves, ...deleted].map((one) => one.id)
+    const changed = entries.filter((entry) => moved.has(entry.id) || this.changed(entry))
+    const written = (['folders', 'notes'] as const).map((table) => {
+      const rows = changed.filter((entry) => (entry.kind === 'folder') === (table === 'folders'))
+      const rowsOf = (known: boolean) =>
+        rows.filter((entry) => this.before.has(entry.id) === known).map((entry) => this.rowOf(entry, moved))
+      return { table, old: rowsOf(true), made: rowsOf(false) }
+    })
+    const described = files
+      .filter((entry) => metaText(entry.meta) !== metaText(this.before.get(entry.id)?.meta))
+      .flatMap((entry) => picturesOfMeta(entry.meta).map((hash) => ({ id: entry.id, hash })))
+    const ops = [...this.answered].map(([op, result]) => ({
+      id: `${space}/${op}`,
+      result: JSON.stringify(result),
+    }))
+    if (!changed.length && !ops.length && !this.unmarked) return null
+    const inPieces = (rows: readonly unknown[], size: number, sql: string, ...bound: unknown[]) =>
+      chunks(rows, size).map((piece) => db.prepare(sql).bind(JSON.stringify(piece), ...bound))
     const out: D1PreparedStatement[] = []
-    if (changed) {
+    if (changed.length) {
       out.push(guard(db, space, this.next))
       if (left.length) out.push(marksKept(env, space, left))
-      for (const piece of chunks(
-        folders.map((one) => one.id),
-        500,
-      )) {
-        out.push(
-          db
-            .prepare(
-              `update folders set name_key = char(0) || id
-                where id in (select value from json_each(?2)) and +space_id = ?1`,
-            )
-            .bind(space, JSON.stringify(piece)),
-        )
+      for (const { table, old } of written) {
+        const ids = old.map((one) => one.id)
+        out.push(...inPieces(ids, 500, parking(table), space))
       }
-      for (const piece of chunks(
-        notes.map((one) => one.id),
-        500,
-      )) {
-        out.push(
-          db
-            .prepare(
-              `update notes set name_key = char(0) || id, path = char(0) || id
-                where id in (select value from json_each(?2)) and +space_id = ?1`,
-            )
-            .bind(space, JSON.stringify(piece)),
-        )
+      for (const { table, old, made } of written) {
+        out.push(...inPieces(old, 500, updating(table), space, at), ...inPieces(made, 500, inserting(table), space, at))
       }
-      for (const piece of chunks(folders, 500)) out.push(updateFolders(db, space, at, piece))
-      for (const piece of chunks(newFolders, 500)) out.push(insertFolders(db, space, at, piece))
-      for (const piece of chunks(notes, 500)) out.push(updateNotes(db, space, at, piece))
-      for (const piece of chunks(newNotes, 500)) out.push(insertNotes(db, space, at, piece))
       out.push(
         db
           .prepare(
@@ -483,35 +382,15 @@ export class Tree {
     }
     if (this.unmarked) out.push(markEpochs(db, space))
     for (const piece of chunks(described, 500)) {
-      out.push(
-        db
-          .prepare(
-            `insert or ignore into note_pictures (note_id, hash)
-             select json_extract(value, '$.id'), json_extract(value, '$.hash') from json_each(?1)`,
-          )
-          .bind(JSON.stringify(piece)),
-      )
-      out.push(
-        db
-          .prepare(
-            `insert or ignore into vouched_pictures (note_id, hash)
-             select json_extract(value, '$.id'), json_extract(value, '$.hash') from json_each(?1)`,
-          )
-          .bind(JSON.stringify(piece)),
-      )
+      for (const table of ['note_pictures', 'vouched_pictures']) {
+        const sql = `insert or ignore into ${table} (note_id, hash)
+             select ${field('id')}, ${field('hash')} from json_each(?1)`
+        out.push(db.prepare(sql).bind(JSON.stringify(piece)))
+      }
     }
-    for (const piece of chunks(ops, 200)) {
-      out.push(
-        db
-          .prepare(
-            `insert or ignore into tree_ops (op_id, space_id, result, at)
-             select json_extract(value, '$.id'), ?1, json_extract(value, '$.result'), ?2
-               from json_each(?3)`,
-          )
-          .bind(space, at, JSON.stringify(piece)),
-      )
-    }
-    return [...out, ...this.after]
+    const kept = `insert or ignore into tree_ops (op_id, space_id, result, at)
+             select ${field('id')}, ?2, ${field('result')}, ?3 from json_each(?1)`
+    return [...out, ...inPieces(ops, 200, kept, space, at), ...this.after]
   }
 }
 function markEpochs(db: D1Database, space: string): D1PreparedStatement {
@@ -541,164 +420,57 @@ function guard(db: D1Database, space: string, next: number): D1PreparedStatement
     )
     .bind(space, next)
 }
-function field(name: string): string {
-  return `json_extract(value, '$.${name}')`
+type Table = 'folders' | 'notes'
+const PLACED = ['name', 'name_key', 'seq', 'deleted', 'deleted_in', 'updated_by', 'pos', 'meta', 'changes_by']
+const COLUMNS: Record<Table, string[]> = {
+  folders: ['parent_id', ...PLACED],
+  notes: ['folder_id', ...PLACED, 'kind', 'path', 'doc_seq', 'doc_by', 'placed_seq', 'placed_by'],
 }
-function updateFolders(
-  db: D1Database,
-  space: string,
-  at: number,
-  rows: readonly Record<string, unknown>[],
-): D1PreparedStatement {
-  return db
-    .prepare(
-      `update folders set parent_id = c.parent, name = c.name, name_key = c.key, seq = c.seq,
-              deleted = c.deleted,
-              deleted_at = case c.gone when 1 then ?2 when 0 then null else folders.deleted_at end,
-              deleted_in = c.deleted_in, updated_at = ?2, updated_by = c.by, pos = c.pos,
-              meta = c.meta, changes_by = c.changes_by
-         from (select ${field('id')} as fid, ${field('parent')} as parent, ${field('name')} as name,
-                      ${field('key')} as key, ${field('seq')} as seq, ${field('deleted')} as deleted,
-                      ${field('gone')} as gone, ${field('deletedIn')} as deleted_in,
-                      ${field('by')} as by, ${field('pos')} as pos, ${field('meta')} as meta,
-                      ${field('changesBy')} as changes_by
-                 from json_each(?3)) as c
-        where folders.id = c.fid and +folders.space_id = ?1`,
-    )
-    .bind(space, at, JSON.stringify(rows))
+const MADE: Record<Table, string[]> = {
+  folders: [],
+  notes: ['version', 'size', 'hash', 'front', 'epoch', 'epoch_base', 'made_by'],
 }
-function insertFolders(
-  db: D1Database,
-  space: string,
-  at: number,
-  rows: readonly Record<string, unknown>[],
-): D1PreparedStatement {
-  return db
-    .prepare(
-      `insert into folders (id, space_id, parent_id, name, name_key, seq, deleted, deleted_at,
-                            deleted_in, updated_at, updated_by, pos, meta, changes_by)
-       select ${field('id')}, ?1, ${field('parent')}, ${field('name')}, ${field('key')},
-              ${field('seq')}, ${field('deleted')},
-              case ${field('deleted')} when 1 then ?2 else null end,
-              ${field('deletedIn')}, ?2, ${field('by')}, ${field('pos')}, ${field('meta')},
-              ${field('changesBy')}
-         from json_each(?3)`,
-    )
-    .bind(space, at, JSON.stringify(rows))
+const field = (name: string) => `json_extract(value, '$.${name}')`
+const parking = (table: Table) =>
+  `update ${table} set name_key = char(0) || id${table === 'notes' ? ', path = char(0) || id' : ''}
+    where id in (select value from json_each(?1)) and +space_id = ?2`
+function updating(table: Table): string {
+  const read = ['id', 'gone', 'bump', ...COLUMNS[table]].map((one) => `${field(one)} as ${one}`)
+  return `update ${table} set ${COLUMNS[table].map((one) => `${one} = c.${one}`).join(', ')},
+              deleted_at = case c.gone when 1 then ?3 when 0 then null else ${table}.deleted_at end,
+              updated_at = case c.bump when 1 then ?3 else ${table}.updated_at end
+              ${table === 'notes' ? ', version = notes.version + c.bump' : ''}
+         from (select ${read.join(', ')} from json_each(?1)) as c
+        where ${table}.id = c.id and +${table}.space_id = ?2`
 }
-function updateNotes(
-  db: D1Database,
-  space: string,
-  at: number,
-  rows: readonly Record<string, unknown>[],
-): D1PreparedStatement {
-  return db
-    .prepare(
-      `update notes set folder_id = c.parent, name = c.name, name_key = c.key, kind = c.kind,
-              path = c.path, seq = c.seq, deleted = c.deleted,
-              deleted_at = case c.gone when 1 then ?2 when 0 then null else notes.deleted_at end,
-              deleted_in = c.deleted_in, updated_by = c.by, doc_seq = c.doc_seq,
-              doc_by = c.doc_by, placed_seq = c.placed_seq, placed_by = c.placed_by, pos = c.pos,
-              meta = c.meta, changes_by = c.changes_by, version = notes.version + c.bump,
-              updated_at = case c.bump when 1 then ?2 else notes.updated_at end
-         from (select ${field('id')} as nid, ${field('parent')} as parent, ${field('name')} as name,
-                      ${field('key')} as key, ${field('kind')} as kind, ${field('path')} as path,
-                      ${field('seq')} as seq, ${field('deleted')} as deleted,
-                      ${field('gone')} as gone, ${field('deletedIn')} as deleted_in,
-                      ${field('by')} as by, ${field('docSeq')} as doc_seq,
-                      ${field('docBy')} as doc_by, ${field('placedSeq')} as placed_seq,
-                      ${field('placedBy')} as placed_by, ${field('pos')} as pos,
-                      ${field('meta')} as meta, ${field('changesBy')} as changes_by,
-                      ${field('bump')} as bump
-                 from json_each(?3)) as c
-        where notes.id = c.nid and +notes.space_id = ?1`,
-    )
-    .bind(space, at, JSON.stringify(rows))
+function inserting(table: Table): string {
+  const columns = [...COLUMNS[table], ...MADE[table]]
+  return `insert into ${table} (id, space_id, updated_at, deleted_at, ${columns.join(', ')})
+       select ${field('id')}, ?2, ?3, case ${field('deleted')} when 1 then ?3 else null end,
+              ${columns.map(field).join(', ')}
+         from json_each(?1)`
 }
-function insertNotes(
-  db: D1Database,
-  space: string,
-  at: number,
-  rows: readonly Record<string, unknown>[],
-): D1PreparedStatement {
-  return db
-    .prepare(
-      `insert into notes (id, space_id, path, seq, version, updated_at, deleted, deleted_at, size,
-                          hash, front, folder_id, name, name_key, kind, epoch, epoch_base,
-                          doc_seq, doc_by, updated_by, deleted_in, placed_seq, placed_by, pos,
-                          meta, changes_by, made_by)
-       select ${field('id')}, ?1, ${field('path')}, ${field('seq')}, 1, ?2, ${field('deleted')},
-              case ${field('deleted')} when 1 then ?2 else null end, ${field('size')},
-              ${field('hash')}, ${field('front')}, ${field('parent')}, ${field('name')},
-              ${field('key')}, ${field('kind')}, ${field('epoch')}, ${field('epochBase')},
-              ${field('docSeq')}, ${field('docBy')}, ${field('by')}, ${field('deletedIn')},
-              ${field('placedSeq')}, ${field('placedBy')}, ${field('pos')}, ${field('meta')},
-              ${field('changesBy')}, ${field('maker')}
-         from json_each(?3)`,
-    )
-    .bind(space, at, JSON.stringify(rows))
-}
-function folderEntry(row: FolderRow): TreeEntry {
-  const entry: TreeEntry = {
-    id: row.id,
-    kind: 'folder',
-    parent: row.parent_id,
-    name: row.name,
-    deleted: row.deleted === 1,
-    seq: row.seq,
-    docSeq: 0,
-  }
-  if (row.updated_by !== null) entry.by = row.updated_by
-  if (row.deleted_in !== null) entry.deletedIn = row.deleted_in
-  if (row.pos !== null) entry.pos = row.pos
-  const meta = metaFromText(row.meta)
-  if (meta) entry.meta = meta
-  const changes = changesIn(row.changes_by)
-  if (changes) entry.changesBy = changes
-  return entry
-}
-function changesIn(value: string | null): Record<string, number> | undefined {
-  if (value === null) return undefined
-  let read: unknown
-  try {
-    read = JSON.parse(value)
-  } catch {
-    return undefined
-  }
-  if (typeof read !== 'object' || read === null || Array.isArray(read)) return undefined
-  const out: Record<string, number> = {}
-  for (const [device, at] of Object.entries(read)) {
-    if (typeof at === 'number' && Number.isFinite(at)) out[device] = at
-  }
-  return Object.keys(out).length ? out : undefined
-}
-function noteEntry(row: NoteRow, name: string): TreeEntry {
-  const entry: TreeEntry = {
-    id: row.id,
-    kind: kindIn(row.kind, name),
-    parent: row.folder_id,
-    name,
-    deleted: row.deleted === 1,
-    seq: row.seq,
-    docSeq: row.doc_seq ?? row.seq,
-  }
-  if (row.updated_by !== null) entry.by = row.updated_by
-  if (row.doc_by !== null) entry.docBy = row.doc_by
-  if (row.deleted_in !== null) entry.deletedIn = row.deleted_in
-  if (row.placed_seq !== null) entry.placedSeq = row.placed_seq
-  if (row.placed_by !== null) entry.placedBy = row.placed_by
-  if (row.pos !== null) entry.pos = row.pos
-  const meta = metaFromText(row.meta)
-  if (meta) entry.meta = meta
-  const changes = changesIn(row.changes_by)
-  if (changes) entry.changesBy = changes
-  return entry
-}
-const FOLDER_COLUMNS = 'id, parent_id, name, deleted, seq, updated_by, deleted_in, pos, meta, changes_by'
-const NOTE_COLUMNS = `id, kind, folder_id, name, deleted, seq, doc_seq, updated_by, doc_by, deleted_in,
-            placed_seq, placed_by, pos, meta, changes_by, path, epoch, hash,
-            case when ${webNoteIn('notes')} then ${makerOf('notes')} end as maker`
 export const KEPT = 'not (deleted = 1 and deleted_at is null)'
+async function foldersWhere(env: Env, where: string, ...values: unknown[]): Promise<FolderRow[]> {
+  const { results } = await env.DB.prepare(
+    `select id, parent_id as parent, name, deleted, seq, updated_by, deleted_in, pos, meta, changes_by
+       from folders where ${where}`,
+  )
+    .bind(...values)
+    .all<FolderRow>()
+  return results
+}
+async function notesWhere(env: Env, where: string, ...values: unknown[]): Promise<NoteRow[]> {
+  const { results } = await env.DB.prepare(
+    `select id, kind, folder_id as parent, name, deleted, seq, doc_seq, updated_by, doc_by, deleted_in,
+            placed_seq, placed_by, pos, meta, changes_by, path, epoch, hash,
+            case when ${webNoteIn('notes')} then ${makerOf('notes')} end as maker
+       from notes where ${KEPT} and ${where}`,
+  )
+    .bind(...values)
+    .all<NoteRow>()
+  return results
+}
 async function cursorOf(env: Env, spaceId: string): Promise<number> {
   const cursor = await env.DB.prepare('select next from space_cursor where space_id = ?')
     .bind(spaceId)
@@ -707,13 +479,9 @@ async function cursorOf(env: Env, spaceId: string): Promise<number> {
 }
 export async function readTree(env: Env, spaceId: string, device?: string): Promise<Tree> {
   const next = await cursorOf(env, spaceId)
-  const folders = await env.DB.prepare(`select ${FOLDER_COLUMNS} from folders where space_id = ? order by id`)
-    .bind(spaceId)
-    .all<FolderRow>()
-  const notes = await env.DB.prepare(`select ${NOTE_COLUMNS} from notes where space_id = ? and ${KEPT} order by id`)
-    .bind(spaceId)
-    .all<NoteRow>()
-  return new Tree(spaceId, next, folders.results, notes.results, device)
+  const folders = await foldersWhere(env, 'space_id = ? order by id', spaceId)
+  const notes = await notesWhere(env, 'space_id = ? order by id', spaceId)
+  return new Tree(spaceId, next, folders, notes, device)
 }
 interface Touched {
   id: string
@@ -737,24 +505,12 @@ export function reachOf(ops: readonly Op[]): Reach {
   const touched: Touched[] = []
   const under: string[] = []
   for (const op of ops) {
-    ids.push(op.id)
-    if (op.t === 'create' || op.t === 'mkdir') {
-      if (op.parent !== null) ids.push(op.parent)
-      const joins = op.t === 'mkdir' && op.mergeable ? { joins: true as const } : {}
-      touched.push({ id: op.id, parent: op.parent, name: op.name, ...joins })
-    } else if (op.t === 'move') {
-      if (op.parent !== null) ids.push(op.parent)
-      touched.push(
-        op.name === undefined ? { id: op.id, parent: op.parent } : { id: op.id, parent: op.parent, name: op.name },
-      )
-    } else if (op.t === 'rename') {
-      touched.push({ id: op.id, name: op.name })
-    } else {
-      touched.push({ id: op.id })
-    }
-    if (op.t === 'move' || op.t === 'rename' || op.t === 'delete' || op.t === 'restore') {
-      under.push(op.id)
-    }
+    const parent = 'parent' in op ? { parent: op.parent } : {}
+    const name = 'name' in op ? { name: op.name } : {}
+    const joins = op.t === 'mkdir' && op.mergeable ? { joins: true as const } : {}
+    ids.push(op.id, ...(parent.parent ? [parent.parent] : []))
+    touched.push({ id: op.id, ...parent, ...name, ...joins })
+    if (op.t === 'move' || op.t === 'rename' || op.t === 'delete' || op.t === 'restore') under.push(op.id)
   }
   return { ids, touched, under }
 }
@@ -765,9 +521,11 @@ class Rows {
     private readonly env: Env,
     private readonly spaceId: string,
   ) {}
+  get(id: string): Row | undefined {
+    return this.folders.get(id) ?? this.notes.get(id)
+  }
   async byIds(ids: readonly string[]) {
-    const wanted = [...new Set(ids)].filter((id) => !this.has(id))
-    for (const piece of chunks(wanted, 500)) {
+    for (const piece of chunks([...new Set(ids)], 500)) {
       const list = JSON.stringify(piece)
       await this.folderRows(`+space_id = ?1 and id in (select value from json_each(?2))`, list)
       await this.noteRows(`+space_id = ?1 and id in (select value from json_each(?2))`, list)
@@ -775,10 +533,10 @@ class Rows {
   }
   async above() {
     const starts = new Set<string>()
-    for (const row of this.folders.values()) if (row.parent_id !== null) starts.add(row.parent_id)
-    for (const row of this.notes.values()) if (row.folder_id !== null) starts.add(row.folder_id)
-    const wanted = [...starts].filter((id) => !this.folders.has(id))
-    for (const piece of chunks(wanted, 500)) {
+    for (const { parent } of [...this.folders.values(), ...this.notes.values()]) {
+      if (parent !== null && !this.folders.has(parent)) starts.add(parent)
+    }
+    for (const piece of chunks([...starts], 500)) {
       await this.folderRows(
         `+space_id = ?1 and id in (with recursive up(id) as (
                   select value from json_each(?2)
@@ -810,35 +568,22 @@ class Rows {
     await this.folderRows(where('parent_id'), parent ?? '', prefix)
     await this.noteRows(where('folder_id'), parent ?? '', prefix)
   }
-  foldersNamed(parent: string | null, name: string): string[] {
-    const key = nameKey(name)
-    return [...this.folders.values()]
-      .filter((row) => (row.parent_id ?? '') === (parent ?? '') && row.deleted === 0 && nameKey(row.name) === key)
-      .map((row) => row.id)
-  }
-  parentOf(id: string): string | null | undefined {
-    const folder = this.folders.get(id)
-    if (folder) return folder.parent_id
-    const note = this.notes.get(id)
-    return note ? note.folder_id : undefined
-  }
-  nameOf(id: string): string | null | undefined {
-    return this.folders.get(id)?.name ?? this.notes.get(id)?.name
-  }
-  private has(id: string): boolean {
-    return this.folders.has(id) || this.notes.has(id)
+  async foldersNamed(parents: readonly (string | null)[], name: string): Promise<string[]> {
+    const found: string[] = []
+    for (const parent of parents) {
+      await this.named(parent, name)
+      const place = placeAt(parent, nameKey(name))
+      for (const row of this.folders.values()) {
+        if (row.deleted === 0 && placeAt(row.parent, nameKey(row.name)) === place) found.push(row.id)
+      }
+    }
+    return found
   }
   private async folderRows(where: string, ...values: unknown[]) {
-    const { results } = await this.env.DB.prepare(`select ${FOLDER_COLUMNS} from folders where ${where}`)
-      .bind(this.spaceId, ...values)
-      .all<FolderRow>()
-    for (const row of results) this.folders.set(row.id, row)
+    for (const row of await foldersWhere(this.env, where, this.spaceId, ...values)) this.folders.set(row.id, row)
   }
   private async noteRows(where: string, ...values: unknown[]) {
-    const { results } = await this.env.DB.prepare(`select ${NOTE_COLUMNS} from notes where ${KEPT} and ${where}`)
-      .bind(this.spaceId, ...values)
-      .all<NoteRow>()
-    for (const row of results) this.notes.set(row.id, row)
+    for (const row of await notesWhere(this.env, where, this.spaceId, ...values)) this.notes.set(row.id, row)
   }
 }
 const NUMBERED = 16
@@ -861,6 +606,11 @@ async function unhealed(env: Env, spaceId: string): Promise<{ raw: boolean; unma
 }
 const hiddenFrom = (asker: string | null, maker: string | null): boolean =>
   asker !== null && maker !== null && maker !== asker
+class Places<T> extends Map<string, Set<T>> {
+  add(id: string, value: T) {
+    this.set(id, (this.get(id) ?? new Set<T>()).add(value))
+  }
+}
 export async function readReach(
   env: Env,
   spaceId: string,
@@ -875,70 +625,48 @@ export async function readReach(
   await rows.byIds(reach.ids)
   await rows.above()
   const joined = new Map<string | null, string[]>()
-  const also = (id: string | null) => [id, ...(joined.get(id) ?? [])]
+  const also = <T extends string | null>(id: T) => [id, ...(joined.get(id) ?? [])]
   for (const one of reach.touched) {
     if (!one.joins || one.name === undefined || one.parent === undefined) continue
-    const into: string[] = []
-    for (const parent of also(one.parent)) {
-      await rows.named(parent, one.name)
-      into.push(...rows.foldersNamed(parent, heldName(one.name)))
-    }
-    joined.set(one.id, into)
+    joined.set(one.id, await rows.foldersNamed(also(one.parent), heldName(one.name)))
   }
   const revived = [...rows.folders.values()].filter((row) => row.deleted === 1)
-  await rows.below([...reach.under.flatMap(also).filter((id) => id !== null), ...revived.map((row) => row.id)])
+  await rows.below([...reach.under.flatMap(also<string>), ...revived.map((row) => row.id)])
   await rows.above()
-  const named = new Map<string, { parent: string | null; name: string }>()
-  const name = (parent: string | null, wanted: string) => {
-    if (wanted) named.set(`${parent ?? ''}\u0000${wanted}`, { parent, name: wanted })
-  }
-  const parents = new Map<string, Set<string | null>>()
-  const names = new Map<string, Set<string>>()
-  const add = <T>(into: Map<string, Set<T>>, id: string, value: T) => {
-    const held = into.get(id) ?? new Set<T>()
-    held.add(value)
-    into.set(id, held)
-  }
+  const parents = new Places<string | null>()
+  const names = new Places<string>()
   for (const walk of reach.walks ?? []) {
     let at: (string | null)[] = [null]
-    for (const folder of walk.folders) {
-      const next: string[] = []
-      for (const parent of at) {
-        await rows.named(parent, folder)
-        next.push(...rows.foldersNamed(parent, folder))
-      }
-      at = next
-      if (!at.length) break
-    }
+    for (const folder of walk.folders) at = await rows.foldersNamed(at, folder)
     for (const parent of at) {
       if (walk.id === undefined) await rows.named(parent, walk.name)
-      else add(parents, walk.id, parent)
+      else parents.add(walk.id, parent)
     }
-    if (walk.id !== undefined) add(names, walk.id, walk.name)
+    if (walk.id !== undefined) names.add(walk.id, walk.name)
   }
   for (const one of reach.touched) {
-    for (const id of also(one.id)) {
-      if (id === null) continue
-      const parent = rows.parentOf(id)
-      const own = rows.nameOf(id)
-      if (parent !== undefined) add(parents, one.id, parent)
-      if (own) add(names, one.id, own)
+    for (const row of also(one.id).flatMap((id) => rows.get(id) ?? [])) {
+      parents.add(one.id, row.parent)
+      if (row.name) names.add(one.id, row.name)
     }
-    if (one.parent !== undefined) for (const parent of also(one.parent)) add(parents, one.id, parent)
-    if (one.name !== undefined) add(names, one.id, one.name)
+    if (one.parent !== undefined) for (const parent of also(one.parent)) parents.add(one.id, parent)
+    if (one.name !== undefined) names.add(one.id, one.name)
+  }
+  const named = new Map<string, { parent: string | null; name: string }>()
+  const name = (parent: string | null, wanted: string) => {
+    if (wanted) named.set(placeAt(parent, wanted), { parent, name: wanted })
   }
   for (const [id, places] of parents) {
     for (const parent of places) for (const wanted of names.get(id) ?? []) name(parent, wanted)
   }
-  for (const row of rows.folders.values()) if (row.deleted === 1) name(row.parent_id, row.name)
+  for (const row of rows.folders.values()) if (row.deleted === 1) name(row.parent, row.name)
   for (const one of named.values()) await rows.named(one.parent, one.name)
   if ([...rows.notes.values()].some((row) => row.deleted === 0 && hiddenFrom(maker, row.maker))) {
     for (const parent of new Set(reach.under.flatMap((id) => [...(parents.get(id) ?? [])]))) await rows.named(parent)
   }
-  const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-  const folders = [...rows.folders.values()].sort(byId)
-  const notes = [...rows.notes.values()].sort(byId)
-  return new Tree(spaceId, next, folders, notes, device, unmarked)
+  const sorted = <T extends Row>(all: ReadonlyMap<string, T>) =>
+    [...all.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  return new Tree(spaceId, next, sorted(rows.folders), sorted(rows.notes), device, unmarked)
 }
 export interface Changed<T> {
   value: T
@@ -965,31 +693,21 @@ export async function changeTree<T>(
     if (opIds.length) tree.remember(await answeredBefore(env, spaceId, opIds))
     const value = await work(tree)
     const batch = tree.statements(env)
-    if (!batch) return { value, cursor: tree.state.cursor, changed: false, tree }
+    const { cursor } = tree.state
+    if (!batch) return { value, cursor, changed: false, tree }
     try {
       await env.DB.batch(batch)
       await followOnlyNote(env, spaceId, tree.moves, tree.gone).catch(() => undefined)
       if (tree.moves.length || tree.gone.length) await sharedTreeMoved(env, spaceId).catch(() => undefined)
-      return {
-        value,
-        cursor: tree.state.cursor,
-        changed: tree.state.cursor >= tree.next,
-        tree,
-      }
+      return { value, cursor, changed: cursor >= tree.next, tree }
     } catch (error) {
       if (reaching && String(error).includes('UNIQUE constraint failed')) {
         reaching = undefined
         continue
       }
-      if (attempt + 1 >= ATTEMPTS || !(await cursorMoved(env, spaceId, tree.next))) throw error
+      if (attempt + 1 >= ATTEMPTS || (await cursorOf(env, spaceId)) === tree.next) throw error
     }
   }
-}
-async function cursorMoved(env: Env, spaceId: string, next: number): Promise<boolean> {
-  const row = await env.DB.prepare('select next from space_cursor where space_id = ?')
-    .bind(spaceId)
-    .first<{ next: number }>()
-  return (row?.next ?? 1) !== next
 }
 const OPS_KEPT_FOR = 30 * 24 * 60 * 60 * 1000
 async function answeredBefore(env: Env, spaceId: string, opIds: readonly string[]): Promise<Map<string, OpResult>> {
