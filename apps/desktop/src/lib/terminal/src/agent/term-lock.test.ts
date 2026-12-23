@@ -10,7 +10,7 @@ const tab = {
   path: lockedTerm,
   doc: '',
   paneId: 'p1',
-  note: { path: lockedTerm, home: 'a', shared: null, live: { readerAt: null }, kind: 'terminal' },
+  note: { path: lockedTerm, home: 'a', shared: null, live: { readerAt: null }, kind: 'terminal', shown: 'Prod' },
 }
 vi.mock('../../../workspace/src/api', () => ({
   agentMarks: { opened: {}, on: {} },
@@ -19,6 +19,14 @@ vi.mock('../../../workspace/src/api', () => ({
     activeSpace: spaceA,
     tabs: [tab],
     spaceOf: (note: { home: string }) => note.home,
+  },
+}))
+const keys: unknown[] = []
+vi.mock('../../../platform/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../platform/src/api')>()),
+  invoke: (_command: string, args?: { key?: string }) => {
+    keys.push(args?.key)
+    return Promise.resolve({ status: 'error', code: 'denied', message: 'the reader said no' })
   },
 }))
 vi.mock('../../../online-terms/src/api', () => ({ isOnlineTab: () => true }))
@@ -38,7 +46,7 @@ vi.mock('../sessions.svelte', () => ({
   }),
 }))
 const { protection } = await import('../../../protect/src/api')
-vi.spyOn(protection, 'agentsMay').mockImplementation((path) => path !== lockedTerm)
+const may = vi.spyOn(protection, 'agentsMay').mockImplementation((path) => path !== lockedTerm)
 const { readTerminal, typeTerminal } = await import('./tab')
 describe('a terminal note behind a lock shut to agents', () => {
   test('is not read by an agent of its space', async () => {
@@ -59,4 +67,14 @@ describe('a terminal note behind a lock shut to agents', () => {
       typeTerminal({ verb: 'type_terminal', caller, args: { tab: 'tt', text: 'ls' } }),
     ).rejects.toMatchObject({ code: 'protected' })
   })
+})
+test('a title the program in the terminal sets does not make another question of the same line', async () => {
+  const caller = callerOf({ id: 'x', name: 'X', scopes: ['terminal'], spaces: ['A'], mode: 'unsupervised' })
+  may.mockReturnValue(true)
+  for (const title of ['Prod', 'Prod 2']) {
+    tab.shown = title
+    await typeTerminal({ verb: 'type_terminal', caller, args: { tab: 'tt', text: 'ls' } })
+  }
+  expect(keys[0]).toContain('ls')
+  expect(keys[1]).toBe(keys[0])
 })

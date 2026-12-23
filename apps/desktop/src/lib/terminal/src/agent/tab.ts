@@ -183,7 +183,7 @@ async function typed(call: Call, text: string, patience: number, rest: number): 
   }
   const free = typesFreely(text, enter, keys)
   const shown = [text, enter ? 'Enter' : '', ...keys].filter(Boolean).join(' + ')
-  const question = await asked(call, free ? null : 'terminal', `${tab.shown}: ${shown}`)
+  const question = await asked(call, free ? null : 'terminal', `${tab.note.shown}: ${shown}`)
   if (question) return question
   const halting = await stopSignal(call)
   try {

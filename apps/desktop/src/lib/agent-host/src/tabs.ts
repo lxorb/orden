@@ -286,7 +286,7 @@ async function renameTab(call: Call): Promise<AgentAnswer> {
   if (!isDraft(tab.note) && tab.kind !== 'terminal') {
     throw new Refused('by_hand', `tab ${tab.id} is a ${tab.kind} tab, named by what it shows`)
   }
-  const question = await asked(call, null, `Rename ${tab.shown} to ${name}`)
+  const question = await asked(call, null, `Rename ${tab.note.shown} to ${name}`)
   if (question) return question
   if (tab.kind === 'terminal') {
     await (await tabKindLoaded('terminal')).rename?.(tab.id, name)
@@ -306,7 +306,7 @@ async function saveTab(call: Call): Promise<AgentAnswer> {
   const folder = folderOf(relative)
   const file = fileNamed(nameOf(relative), tab.kind)
   writableAt(place, onDisk(place, relative))
-  const question = await asked(call, null, `Save ${tab.shown} as ${shownPath(relative)}`)
+  const question = await asked(call, null, `Save ${tab.note.shown} as ${shownPath(relative)}`)
   if (question) return question
   const saved = await workspace.save(tab, folder ? onDisk(place, folder) : place.space.root, file)
   if (saved === null) throw new Refused('failed', `tab ${tab.id} could not be saved`)
