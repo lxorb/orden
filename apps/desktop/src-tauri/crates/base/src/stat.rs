@@ -12,7 +12,7 @@ impl Stat {
         matches!(self.state.as_str(), "Z" | "X")
     }
 }
-pub fn of(text: &str) -> Option<Stat> {
+fn of(text: &str) -> Option<Stat> {
     let (_, rest) = text.rsplit_once(')')?;
     let fields: Vec<&str> = rest.split_whitespace().collect();
     let user: u64 = fields.get(11)?.parse().ok()?;

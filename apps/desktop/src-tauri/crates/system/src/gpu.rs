@@ -8,16 +8,10 @@ pub const SCRIPT: &str = include_str!("gpu.js");
 pub struct Seen {
     pub hardware: bool,
     pub renderer: String,
-    pub gpu_process: bool,
 }
 impl Seen {
     fn said(&self) -> String {
-        format!(
-            "{} ({}; {})",
-            if self.hardware { "hardware" } else { "software" },
-            self.renderer,
-            if self.gpu_process { "a GPU process" } else { "no GPU process" }
-        )
+        format!("{} ({})", if self.hardware { "hardware" } else { "software" }, self.renderer)
     }
 }
 static SEEN: OnceLock<Seen> = OnceLock::new();
@@ -51,25 +45,16 @@ fn software(renderer: &str) -> bool {
         .iter()
         .any(|one| renderer.contains(one))
 }
-fn gpu_process() -> bool {
-    orden_base::stat::all().into_iter().any(|(pid, stat)| {
-        stat.parent == std::process::id()
-            && std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|line| {
-                line.split(|byte| *byte == 0).any(|arg| arg == b"--type=gpu-process")
-            })
-    })
-}
 #[tauri::command(async)]
 pub fn gpu_seen(app: tauri::AppHandle<orden_base::Engine>, renderer: Option<String>) {
     if SEEN.get().is_some() {
         return;
     }
-    let gpu_process = gpu_process();
     let seen = match renderer {
         Some(renderer) if !renderer.trim().is_empty() => {
-            Seen { hardware: !software(&renderer), renderer, gpu_process }
+            Seen { hardware: !software(&renderer), renderer }
         }
-        _ => Seen { hardware: false, renderer: "no WebGL".to_owned(), gpu_process },
+        _ => Seen { hardware: false, renderer: "no WebGL".to_owned() },
     };
     let line = format!("gpu: {}", seen.said());
     if SEEN.set(seen).is_ok() {
@@ -82,8 +67,8 @@ mod tests {
 
     #[test]
     fn what_draws_is_said_as_the_log_says_it() {
-        let seen = Seen { hardware: false, renderer: "no WebGL".to_owned(), gpu_process: false };
-        assert_eq!(seen.said(), "software (no WebGL; no GPU process)");
+        let seen = Seen { hardware: false, renderer: "no WebGL".to_owned() };
+        assert_eq!(seen.said(), "software (no WebGL)");
     }
     #[test]
     fn only_off_in_the_file_turns_hardware_acceleration_off() {
