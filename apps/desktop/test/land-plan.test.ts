@@ -115,6 +115,21 @@ describe('the landing plan reads the tree that lands, whatever it lacks (lxorb/o
     expect(linted(parts).sort()).toEqual(odd)
   })
 
+  test('lints the whole tree when a file the lint config imports changes, and only the change for another script', () => {
+    const config = `import js from '@eslint/js'\nimport { rule } from './scripts/rule.mjs'\n`
+    const dir = fork({
+      ...TREE,
+      ...SYNC,
+      'eslint.config.js': config,
+      'scripts/rule.mjs': '\n',
+      'scripts/other.mjs': '\n',
+    })
+    commit(dir, { 'scripts/other.mjs': '1\n' })
+    expect(linted(plan(dir))).toEqual(['scripts/other.mjs'])
+    commit(dir, { 'scripts/rule.mjs': '1\n' })
+    expect(linted(plan(dir))).toEqual(['.'])
+  })
+
   test.each(['list', 'packages'])('fails when neighbour-tests %s fails', (mode) => {
     const dir = fork({ ...TREE, ...SYNC })
     commit(dir, { [`${LIB}/a/src/x.ts`]: 'export const x = 2\n' })

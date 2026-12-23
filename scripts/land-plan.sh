@@ -76,7 +76,9 @@ fi
 parts+=("$(jq -nc '{name: "check", cmd: "pnpm check"}')")
 lint=$({ echo "$changed"; git diff -z --name-only "$base~30" "$base" | tr '\0' '\n'; } | { grep -E '\.(ts|svelte|js|mjs|cjs)$' || true; } | sort -u | present |
   while IFS= read -r one; do printf '%q ' "$one"; done)
-if grep -qE '^(eslint\.config\.js|scripts/modules\.mjs|pnpm-lock\.yaml|(.*/)?module\.json|(.*/)?package\.json|(.*/)?tsconfig[^/]*\.json)$' <<<"$changed"; then lint=.; fi
+rules=$(if [ -f eslint.config.js ]; then sed -nE "s#.* from '\./([^']+)'.*#\1#p" eslint.config.js; fi)
+if grep -qE '^(eslint\.config\.js|pnpm-lock\.yaml|(.*/)?module\.json|(.*/)?package\.json|(.*/)?tsconfig[^/]*\.json)$' <<<"$changed" ||
+  grep -qxFf <(printf '%s' "$rules") <<<"$changed"; then lint=.; fi
 budgets='f=
 bash scripts/static.sh || f="$f static"
 node scripts/ios-app.mjs --plists || f="$f ios-plists"
