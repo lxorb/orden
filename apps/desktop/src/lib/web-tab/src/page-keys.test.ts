@@ -5,7 +5,10 @@ import { describe, expect, test } from 'vitest'
 const source = readFileSync(new URL('../../../../src-tauri/crates/web/src/web_opens.rs', import.meta.url), 'utf8')
 const script = /pub const SCRIPT: &str = r"([\s\S]*?)";/.exec(source)?.[1] ?? ''
 type Listening = 'bare' | 'stops' | 'takes'
-function running(html: string, { mac = false, active, url }: { mac?: boolean; active?: boolean | undefined; url?: string } = {}) {
+function running(
+  html: string,
+  { mac = false, active, url }: { mac?: boolean; active?: boolean | undefined; url?: string } = {},
+) {
   const dom = new JSDOM(html, { runScripts: 'outside-only', url })
   const asked: string[] = []
   const inside = dom.window as unknown as Window & typeof globalThis
