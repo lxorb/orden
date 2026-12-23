@@ -3,7 +3,6 @@ import type { DownReason, ImageKind } from '@orden/online/wire'
 import { Channel } from '../../crate/src/api'
 import { isNumber, isRecord, invoke } from '../../platform/src/api'
 import type { Destination } from './remote/hosts'
-import { hostIdOf } from './spec'
 
 export type Machine = 'awake' | 'starting' | 'asleep' | 'stopping' | 'down' | 'near'
 export type Said =
@@ -26,7 +25,6 @@ export type Said =
   | { held: { by: string; since: number; taken: boolean } | null }
   | { writer: boolean }
 export interface Source {
-  readonly remote: boolean
   start(cols: number, rows: number, said: (what: Said) => void): Promise<void>
   write(data: string, binary: boolean): Promise<void>
   resize(cols: number, rows: number): void
@@ -52,20 +50,16 @@ export function remoteShell(host: string): Promise<string | null> {
 }
 export const endKept = (key: string): void => void invoke('pty_end', { key }).catch(() => undefined)
 export class PtySource implements Source {
-  readonly remote: boolean
-  reached: string | null = null
   private spawned: Promise<unknown> | null = null
   constructor(
     readonly id: string,
     private readonly shell: string,
     private readonly folder: string | null,
-    remote: boolean,
-    private readonly key: string = id,
-    private readonly plain = false,
-    private readonly name: string | null = null,
-  ) {
-    this.remote = remote
-  }
+    private readonly key: string,
+    private readonly plain: boolean,
+    private readonly name: string | null,
+    private readonly at: () => string | null,
+  ) {}
   async usage(): Promise<Usage | null> {
     return usageOf(await invoke<unknown>('pty_usage', { id: this.id }).catch(() => null))
   }
@@ -115,7 +109,7 @@ export class PtySource implements Source {
     void invoke('pty_take', { id: this.id }).catch(() => undefined)
   }
   async image(bytes: Uint8Array, kind: ImageKind): Promise<string> {
-    const host = this.reached ?? hostIdOf(this.shell)
+    const host = this.at()
     if (host === null) return invoke<string>('local_image', { kind, bytes })
     return invoke<string>('remote_image', { host, kind, bytes })
   }

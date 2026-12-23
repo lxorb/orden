@@ -57,7 +57,6 @@ vi.mock('../../src/lib/terminal/src/online/source', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/terminal/src/online/source')>()),
   cacheKey: () => Promise.resolve('online'),
   onlineSource: () => ({
-    remote: true,
     start: (_cols: number, _rows: number, said: (what: Said) => void) => {
       world.hear = said
       return Promise.resolve()
@@ -326,14 +325,14 @@ test.each([
   await vi.waitFor(() => expect(typed).toEqual(['\x03']))
   typed.length = 0
   press(session, 'n')
-  expect(session.keyAsk?.key).toBe('Ctrl+N')
+  expect(session.acting.asking?.key).toBe('Ctrl+N')
   await idle(20)
   expect([typed, heard]).toEqual([[], []])
-  session.answer(way)
+  session.acting.answer(way)
   await idle(20)
   await vi.waitFor(() => expect([typed, heard]).toEqual([shell, app]))
   press(session, 'n')
-  expect(session.keyAsk === null).toBe(way !== null)
+  expect(session.acting.asking === null).toBe(way !== null)
   window.removeEventListener('keydown', hear)
 })
 test('a key asked about on a Mac is answered with Cmd still held, by the app and by the terminal', async () => {
@@ -344,10 +343,10 @@ test('a key asked about on a Mac is answered with Cmd still held, by the app and
   const session = await running(opened('mac'))
   const cleared = vi.spyOn(session.term, 'clear')
   press(session, 'k', 'meta')
-  session.answer('app')
+  session.acting.answer('app')
   shells.forgetWays()
   press(session, 'k', 'meta')
-  session.answer('shell')
+  session.acting.answer('shell')
   await parsed(session)
   expect([heard, typed, cleared.mock.calls.length]).toEqual([['Cmd k'], [], 1])
   window.removeEventListener('keydown', hear)

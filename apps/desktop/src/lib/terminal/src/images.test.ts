@@ -11,7 +11,6 @@ const picture = (size: number): Picture => ({
 function machine(where: (at: number) => string | Error): Source & { sizes: number[] } {
   const sizes: number[] = []
   return {
-    remote: true,
     sizes,
     start: () => Promise.resolve(),
     write: () => Promise.resolve(),

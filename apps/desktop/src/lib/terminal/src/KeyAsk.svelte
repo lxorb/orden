@@ -2,7 +2,7 @@
   import { cubicOut } from 'svelte/easing'
   import { dur, fly } from '../../platform/src/api'
   import { layer } from '../../ui-kit/src/api'
-  import type { Asking } from './sessions.svelte'
+  import type { Asking } from './acting.svelte'
   import type { Way } from './shells.svelte'
 
   const { asking, focused, onanswer }: { asking: Asking; focused: boolean; onanswer: (way: Way | null) => void } =

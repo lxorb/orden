@@ -58,10 +58,10 @@ def keys(page) -> None:
     for key in ("b", "k"):
         page.evaluate("() => window.session.term.focus()")
         page.keyboard.press(f"Control+{key}")
-        DRIVE.wait_for(page, "window.session.keyAsk", f"Ctrl+{key} in a terminal to ask whose it is")
-        DRIVE.check(page.evaluate("() => window.session.keyAsk.initial") == "shell", f"Ctrl+{key} is not the shell's to begin with")
+        DRIVE.wait_for(page, "window.session.acting.asking", f"Ctrl+{key} in a terminal to ask whose it is")
+        DRIVE.check(page.evaluate("() => window.session.acting.asking.initial") == "shell", f"Ctrl+{key} is not the shell's to begin with")
         DRIVE.check(not page.evaluate(SEARCH), f"Ctrl+{key} in a terminal opened search unasked")
-        page.evaluate("() => window.session.answer(null)")
+        page.evaluate("() => window.session.acting.answer(null)")
     DRIVE.open_note(page, "Keys")
     page.locator(".cm-line", has_text="plain").dblclick()
     was = page.evaluate(OPEN.format("'left'"))

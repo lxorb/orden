@@ -1,89 +1,55 @@
-import { type PressedKey, webPages } from '@orden/contracts'
-import TextSearch from 'lucide/dist/esm/icons/text-search.mjs'
-import ClipboardPaste from 'lucide/dist/esm/icons/clipboard-paste.mjs'
-import Copy from 'lucide/dist/esm/icons/copy.mjs'
-import Eraser from 'lucide/dist/esm/icons/eraser.mjs'
-import SquareDashedText from 'lucide/dist/esm/icons/square-dashed-text.mjs'
-import Unplug from 'lucide/dist/esm/icons/unplug.mjs'
 import type { Usage } from '@orden/online/load'
 import { FitAddon } from '@xterm/addon-fit'
-import { type ISearchOptions, SearchAddon } from '@xterm/addon-search'
-import { SerializeAddon } from '@xterm/addon-serialize'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { Terminal } from '@xterm/xterm'
-import {
-  dragged,
-  isExplorerDrag,
-  isFileDrop,
-  isTreeDrag,
-  listenOver,
-  outsideRows,
-  busy,
-  showCombination,
-  DIVIDER,
-  mayBeCommand,
-  menu,
-  type MenuEntry,
-} from '../../ui-kit/src/api'
 import '@xterm/xterm/css/xterm.css'
+import Unplug from 'lucide/dist/esm/icons/unplug.mjs'
 import { untrack } from 'svelte'
 import { copyText } from '../../ui-controls/src/api'
+import { DIVIDER } from '../../ui-kit/src/api'
 import { identifier, localDate, platform, samePath, waited, whenQuiet } from '../../platform/src/api'
 import { notify } from '../../notify/src/api'
 import { eachAlone, owes } from '../../parting/src/api'
-import { BY_ID, shortcuts } from '../../shortcuts/src/api'
-import { hostReached } from './remote/hosts'
+import { shortcuts } from '../../shortcuts/src/api'
+import type { Tab } from '../../documents/src/api'
+import { workspace, tabAsk } from '../../workspace/src/api'
+import { isMadeName, isOnlineTab, termName } from '../../online-terms/src/api'
 import { remote } from './remote/hosts.svelte'
 import { madeNow, markMade } from './remote/open'
 import { markPlain } from './remote/plain'
-import { isMadeName, isOnlineTab, termName } from '../../online-terms/src/api'
 import { Arrival, type Status } from './online/arrival.svelte'
 import { LocalEcho } from './online/echo-view'
 import { marks } from './online/marks.svelte'
 import { resumeCommand } from './online/resume'
-import type { Tab } from '../../documents/src/api'
-import { workspace, tabAsk } from '../../workspace/src/api'
+import { Acting } from './acting.svelte'
 import { endLeft, held, holds } from './ending'
-import {
-  dropHistory,
-  fitted,
-  type History,
-  historyOf,
-  keepHistory,
-  moveLegacy,
-  type Place,
-  restoredAbove,
-  restoredLine,
-  shelveHistory,
-} from './history'
+import { Finding } from './finding.svelte'
+import { Foreground, type Fronted } from './foreground'
+import { Handing, type Taker } from './handing'
+import { type History, historyOf, moveLegacy, type Place, restoredAbove, restoredLine } from './history'
 import { named, placeOf, shellTabs } from './leaving.svelte'
-import type { Picture } from './images'
-import { actingOf, appRoute, imageKey, imageKeyTyped, type Route, routeKey, shellRoute, typedBy } from './keys'
-import { type Both, bothOf, keysOf } from './both'
-import { Whereabouts } from './whereabouts'
-import { findColours, monospace } from './look'
-import { type Look, lookNow } from './painting.svelte'
+import { linkPresses } from './link-press'
+import { AddressLinks } from './links'
+import { monospace } from './look'
 import { type Left, pastesItself, promptEnd, reporting, tidied } from './modes'
-import { Front, terminalName } from './naming'
-import { AddressLinks, chosenText } from './links'
-import { asksFirst, cdLine, imageIn, imageKindAt, imageKindOf, linesIn, pasted, spokenPaths } from './paste'
+import { terminalName } from './naming'
+import { type Look, lookNow } from './painting.svelte'
+import { cdLine } from './paste'
+import { Recording } from './recording'
 import { type Run, sessions, type Shell } from './running'
+import { shellName, shells } from './shells.svelte'
 import { clipboardWrite, type Notice, osc777Notice, osc9Notice } from './signals'
-import { shellName, shells, SIZES, type Way } from './shells.svelte'
-import { type Machine, PtySource, remoteShell, type Said, type Source } from './source'
-import { folderAsked, hostIdOf, hostShell, readSpec, reportedFolder, type Spec, writeSpec } from './spec'
+import { PtySource, type Said, type Source } from './source'
+import { folderAsked, hostIdOf, readSpec, reportedFolder, type Spec, writeSpec } from './spec'
+import { Typing } from './typing'
+import { Whereabouts } from './whereabouts'
 
 const SCROLLBACK = 5000
-const QUIET = 2000
-const FLOOD = 10_000
 const RESTING = 300
 const KERNEL_SAYS = ['linux', 'macos']
 const AFTER_ENTER = 500
-const ASK_AFTER = 300
-const ASK_EVERY = 1000
 const NOTICE_EVERY = 4000
 const OFFERED_FOR = 60_000
-const RELINK_GRACE = 5000
 const CONNECTED_AFTER = 10_000
 const FIRST_RETRY = 1000
 const LONGEST_RETRY = 15_000
@@ -95,51 +61,36 @@ function windowsPty(): { backend: 'conpty'; buildNumber: number } | undefined {
   const build = Number(os?.version?.split('.')[2])
   return { backend: 'conpty', buildNumber: Number.isFinite(build) ? build : 22000 }
 }
-export interface Asking extends Both {
-  key: string
-  label: string
-  event: KeyboardEvent
-}
-const labelOf = (id: string) => BY_ID.get(id)?.label() ?? id
-function pressedOf(event: KeyboardEvent): PressedKey {
-  return {
-    key: event.key,
-    code: event.code,
-    ctrl: event.ctrlKey,
-    shift: event.shiftKey,
-    alt: event.altKey,
-    meta: event.metaKey,
-    repeat: false,
-    down: true,
-  }
-}
-function commandOf(event: KeyboardEvent): string | null {
-  return mayBeCommand(event) ? (shortcuts.commandOn(event)?.id ?? null) : null
-}
 async function typeReady(): Promise<void> {
   await Promise.race([document.fonts.load(`${shells.size}px ${monospace()}`).catch(() => undefined), waited(1000)])
 }
-class Session {
+class Session implements Fronted, Taker {
   readonly host = document.createElement('div')
   readonly term: Terminal
-  private readonly fitting = new FitAddon()
-  private readonly searching = new SearchAddon()
-  private readonly serializing = new SerializeAddon()
-  private shell = $state.raw<Shell>({ is: 'idle', run: null })
   readonly online: boolean
+  readonly arrival = new Arrival()
+  readonly finding: Finding
+  readonly acting: Acting
+  private readonly handing: Handing
+  private readonly record: Recording
+  private readonly fore = new Foreground(this)
+  private readonly typing = new Typing(this)
+  private readonly echo: LocalEcho | null
+  private readonly fitting = new FitAddon()
+  private readonly whereabouts = new Whereabouts()
+  private shell = $state.raw<Shell>({ is: 'idle', run: null })
   private onlineKey = ''
   private screened = false
   private readonly notes: string[] = []
   private mayType = $state(true)
   private applying = false
-  private relinkSlow: ReturnType<typeof setTimeout> | undefined
   private stillHeld = false
   private tries = 0
-  private retrying: ReturnType<typeof setTimeout> | undefined
-  machine = $state<Machine | null>(null)
-  readonly arrival = new Arrival()
+  private readonly retrying = whenQuiet(
+    () => this.tryAgain(),
+    () => Math.min(LONGEST_RETRY, FIRST_RETRY * 2 ** (this.tries - 1)),
+  )
   resumable = $state<string | null>(null)
-  private readonly echo: LocalEcho | null
   offered = $state<string | null>(null)
   private readonly offerGoes = whenQuiet(() => (this.offered = null), OFFERED_FOR)
   private lastNotice = -Infinity
@@ -147,29 +98,16 @@ class Session {
   private opened = false
   private stirred = -Infinity
   private fellBack = false
-  private outgoing: { data: string; binary: boolean }[] = []
-  private sending = false
-  private spawning: Promise<unknown> = Promise.resolve()
-  private readonly resting = whenQuiet(() => this.remember(), QUIET, FLOOD)
-  private changed = false
+  spawning: Promise<unknown> = Promise.resolve()
   private drawn = false
   private measuredNow: () => void = () => undefined
   private readonly measured = new Promise<void>((go) => (this.measuredNow = go))
-  private whole = false
   private coming: Promise<History | null> | null = null
   private replaying = false
   private behind: [Uint8Array, () => void][] | null = null
-  private marks = false
   private readonly waitingIdle = whenQuiet(() => void this.idle(), RESTING)
-  private front = new Front(false)
-  private asking: ReturnType<typeof setTimeout> | undefined
-  private asked = 0
-  private underneath: string | null = null
-  private unmatched: string | null = null
   private readonly unwatch: () => void
   private boxed = ''
-  private retelling = 0
-  private readonly whereabouts = new Whereabouts()
   private hidden = false
   private readonly watching = new ResizeObserver((seen) => {
     const box = seen.at(-1)?.contentRect
@@ -181,11 +119,17 @@ class Session {
     })
   })
   writer = $state(true)
-  private get pty(): string | null {
+  get pty(): string | null {
     return this.shell.run?.id ?? null
   }
-  private get source(): Source | null {
+  get source(): Source | null {
     return this.shell.run?.source ?? null
+  }
+  get local(): PtySource | null {
+    return this.source instanceof PtySource ? this.source : null
+  }
+  get carrier(): Source | null {
+    return this.online && !this.mayType ? null : this.source
   }
   private get closed(): boolean {
     return this.shell.is === 'closed'
@@ -214,14 +158,12 @@ class Session {
     if (this.ended) return this.mayType ? { press: 'Restart' } : null
     return 'joining' in this.shell && this.shell.joining ? { waiting: 'connecting' } : null
   }
-  finding = $state(false)
-  query = $state('')
-  found = $state({ count: 0, at: -1 })
   constructor(readonly tab: Tab) {
     this.online = isOnlineTab(tab)
     this.host.className = 'orden-terminal'
     const conpty = windowsPty()
-    this.term = new Terminal({
+    const pointed = linkPresses(this.host, (uri, event) => workspace.openPage(uri, tabAsk(event), tab.id))
+    const term = new Terminal({
       allowProposedApi: true,
       scrollback: SCROLLBACK,
       ...lookNow(),
@@ -230,48 +172,52 @@ class Session {
       cursorWidth: 2,
       cursorInactiveStyle: 'outline',
       rightClickSelectsWord: false,
-      linkHandler: {
-        activate: () => undefined,
-        hover: (_event, uri) => (this.pointed = uri),
-        leave: () => (this.pointed = null),
-      },
+      linkHandler: { activate: () => undefined, hover: (_event, uri) => pointed(uri), leave: () => pointed(null) },
       ...(conpty ? { windowsPty: conpty } : {}),
     })
+    this.term = term
     this.echo = this.online
       ? new LocalEcho(
-          this.term,
-          () => this.live && this.mayType && this.front.program === null && !this.ended && this.resumable === null,
+          term,
+          () => this.live && this.mayType && this.fore.front.program === null && !this.ended && this.resumable === null,
         )
       : null
-    this.term.loadAddon(this.fitting)
-    this.term.loadAddon(this.searching)
-    this.term.loadAddon(this.serializing)
-    this.term.loadAddon(new Unicode11Addon())
-    this.term.unicode.activeVersion = '11'
-    this.term.registerLinkProvider(new AddressLinks(this.term, (uri) => (this.pointed = uri)))
-    this.term.onData((data) => this.typed(data, false))
-    this.term.onBinary((data) => this.typed(data, true))
-    this.term.onResize(({ cols, rows }) => this.sized(cols, rows))
-    this.term.attachCustomKeyEventHandler((event) => this.pressed(event))
-    this.term.parser.registerOscHandler(7, (data) => this.reported(7, data))
-    this.term.parser.registerOscHandler(9, (data) =>
+    term.loadAddon(this.fitting)
+    term.loadAddon(new Unicode11Addon())
+    term.unicode.activeVersion = '11'
+    this.finding = new Finding(term)
+    this.record = new Recording(term, () => this.place())
+    this.handing = new Handing(this)
+    this.acting = new Acting(
+      term,
+      {
+        paste: () => this.handing.fromClipboard(),
+        find: () => (this.finding.shown = true),
+        clear: () => this.clear(),
+      },
+      (key) => {
+        if (this.remote) void this.handing.pictureOrKey(key)
+        return this.remote
+      },
+    )
+    term.registerLinkProvider(new AddressLinks(term, pointed))
+    term.onData((data) => this.typed(data, false))
+    term.onBinary((data) => this.typed(data, true))
+    term.onResize(({ cols, rows }) => this.sized(cols, rows))
+    term.attachCustomKeyEventHandler((event) => this.pressed(event))
+    term.parser.registerOscHandler(7, (data) => this.reported(7, data))
+    term.parser.registerOscHandler(9, (data) =>
       data.startsWith('9;') ? this.reported(9, data) : this.noticed(osc9Notice(data)),
     )
-    this.term.parser.registerOscHandler(777, (data) => this.noticed(osc777Notice(data)))
-    this.term.parser.registerOscHandler(52, (data) => this.clipboard(data))
-    this.term.onBell(() => this.noticed({ title: null, body: '' }))
-    this.term.onTitleChange((title) => this.titled(title))
-    this.searching.onDidChangeResults(({ resultIndex, resultCount }) => {
-      this.found = { count: resultCount, at: resultIndex }
+    term.parser.registerOscHandler(777, (data) => this.noticed(osc777Notice(data)))
+    term.parser.registerOscHandler(52, (data) => this.clipboard(data))
+    term.onBell(() => this.noticed({ title: null, body: '' }))
+    term.onTitleChange((title) => {
+      if (this.online) return
+      this.fore.titled(title)
+      this.named()
     })
-    this.host.addEventListener('paste', (event) => this.pasting(event), true)
-    this.host.addEventListener('mouseup', () => this.copyChosen())
-    listenOver(this.host, (event) => {
-      if (!takesDrop(event.dataTransfer)) return
-      event.preventDefault()
-      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
-    })
-    this.host.addEventListener('drop', (event) => this.dropped(event))
+    this.host.addEventListener('mouseup', () => this.acting.copy())
     this.host.addEventListener(
       'mousedown',
       (event) => {
@@ -279,16 +225,12 @@ class Session {
       },
       true,
     )
-    this.host.addEventListener('mousedown', (event) => this.pressLink(event), true)
-    this.host.addEventListener('mouseup', (event) => this.releaseLink(event), true)
-    for (const name of ['click', 'auxclick'] as const) {
-      this.host.addEventListener(name, (event) => this.spentLink(event), true)
-    }
     this.host.addEventListener(
       'contextmenu',
       (event) => {
         event.stopPropagation()
-        this.showMenu(event)
+        const detach = { label: 'Detach', icon: Unplug, run: () => this.detachSession() }
+        this.acting.show(event, this.detachable ? [DIVIDER, detach] : [])
       },
       true,
     )
@@ -303,20 +245,17 @@ class Session {
       })
     })
   }
-  private named(spec = this.spec(), shell = this.tab.name) {
+  named(spec = this.spec(), shell = this.tab.name) {
+    const { title, program } = this.fore.front
     if (this.online) {
       const file = termName(shell)
-      const name = isMadeName(file)
-        ? terminalName({
-            given: null,
-            title: this.front.title,
-            program: this.front.program,
-            shell: file,
-            folder: null,
-          })
-        : file
-      this.running(name, this.front.program, null, null)
-      marks.set(this.tab.id, this.machine)
+      const made = isMadeName(file)
+      this.running(
+        made ? terminalName({ given: null, title, program, shell: file, folder: null }) : file,
+        program,
+        null,
+        null,
+      )
       return
     }
     const host = hostIdOf(spec.shell)
@@ -325,16 +264,7 @@ class Session {
       this.running(spec.name ? null : (about?.name ?? shell), null, host, about?.colour ?? null)
       return
     }
-    const program = this.front.program
-    const name = spec.name
-      ? null
-      : terminalName({
-          given: null,
-          title: this.front.title,
-          program,
-          shell,
-          folder: spec.folder,
-        })
+    const name = spec.name ? null : terminalName({ given: null, title, program, shell, folder: spec.folder })
     this.running(name, program, null, null)
   }
   private running(name: string | null, program: string | null, host: string | null, colour: string | null) {
@@ -342,103 +272,25 @@ class Session {
     const same = now?.name === name && now.program === program && now.host === host && now.colour === colour
     if (!same) this.tab.running = { name, program, host, colour }
   }
-  private onLine = false
-  private atPrompt = false
-  private heardTyped(data: string) {
-    if (notTyped(data)) return
-    const last = data.slice(Math.max(data.lastIndexOf('\r'), data.lastIndexOf('\x03'), data.lastIndexOf('\x15')) + 1)
-    if (last !== data || last === '') this.onLine = last !== ''
-    else this.onLine = true
-  }
-  private lineHeld(): boolean {
-    return this.onLine || !this.atPrompt
-  }
   async goTo(folder: string): Promise<boolean> {
-    const source = this.source
-    const shell = this.spec().shell
-    if (this.remote || this.underneath !== null || shell.startsWith('wsl:')) return false
-    if (this.pty === null || !(source instanceof PtySource) || this.lineHeld() || this.left().alternate) return false
+    const { local } = this
+    const { shell, folder: last } = this.spec()
     const line = cdLine(folder, shell)
-    if (line === null) return false
-    const here = (await source.where()) ?? this.spec().folder
+    if (this.remote || this.fore.wsl || local === null || line === null) return false
+    if (!this.typing.free() || this.left().alternate) return false
+    const here = (await local.where()) ?? last
     if (here !== null && samePath(here, folder)) return false
-    if (await source.busy()) return false
-    if (source !== this.source || this.lineHeld()) return false
-    this.outgoing.push({ data: `${line}\r`, binary: false })
-    this.atPrompt = false
-    void this.send()
+    if ((await local.busy()) || local !== this.local || !this.typing.free()) return false
+    this.typing.push(`${line}\r`)
     return true
   }
-  private get remote(): boolean {
+  get remote(): boolean {
     return this.online || hostIdOf(this.spec().shell) !== null
   }
-  private titled(title: string) {
-    if (this.online) return
-    if (this.front.titled(title)) this.askSoon()
-    this.named()
+  speaker(): Promise<string> {
+    return this.online ? Promise.resolve('/bin/sh') : this.fore.speaker()
   }
-  private get reachedHere(): boolean {
-    return this.remote && this.underneath === null
-  }
-  private askSoon(after = ASK_AFTER) {
-    if (this.asking !== undefined || this.spec().shell.startsWith('wsl:') || this.reachedHere) return
-    const wait = Math.max(after, this.asked + ASK_EVERY - Date.now())
-    this.asking = setTimeout(() => {
-      this.asking = undefined
-      void this.askFront()
-    }, wait)
-  }
-  private async askFront() {
-    const pty = this.pty
-    const source = this.source
-    if (pty === null || !(source instanceof PtySource)) return
-    this.asked = Date.now()
-    const found = await source.program()
-    if (pty !== this.pty || found === undefined) return
-    this.front.looked(found)
-    this.named()
-    if (found !== 'ssh') {
-      this.unmatched = null
-      this.giveBack()
-    } else if (this.underneath !== null || hostIdOf(this.spec().shell) === null) void this.adopt(pty, source)
-  }
-  private async adopt(pty: string, source: PtySource) {
-    const reached = await source.ssh()
-    if (pty !== this.pty) return
-    const said = JSON.stringify(reached)
-    if (this.underneath === null && (reached === null || said === this.unmatched)) return
-    const fresh = !remote.read
-    await remote.ready()
-    let host = reached && hostReached(remote.hosts, reached)
-    if (reached && !host && !fresh) {
-      await remote.refresh()
-      host = hostReached(remote.hosts, reached)
-    }
-    if (!host) this.unmatched = said
-    if (this.underneath !== null && host?.id === source.reached) return
-    const still = await source.ssh()
-    if (pty !== this.pty || JSON.stringify(still) !== JSON.stringify(reached)) return
-    if (this.underneath !== null) {
-      if (host?.id === source.reached) return
-      this.giveBack()
-    }
-    const spec = this.spec()
-    if (!host || hostIdOf(spec.shell) !== null) return
-    this.underneath = spec.shell
-    source.reached = host.id
-    remote.reached(host.id)
-    this.respec({ ...spec, shell: hostShell(host.id), via: spec.shell })
-  }
-  private giveBack() {
-    const shell = this.underneath
-    if (shell === null) return
-    this.underneath = null
-    if (this.source instanceof PtySource) this.source.reached = null
-    const spec: Spec = { ...this.spec(), shell }
-    delete spec.via
-    this.respec(spec)
-  }
-  private spec(): Spec {
+  spec(): Spec {
     return (
       readSpec(this.tab.doc) ?? {
         shell: shells.chosen?.id ?? '',
@@ -448,7 +300,7 @@ class Session {
       }
     )
   }
-  private respec(spec: Spec) {
+  respec(spec: Spec) {
     this.tab.note.replace(writeSpec(spec), false)
     workspace.scheduleSession()
   }
@@ -496,33 +348,27 @@ class Session {
     return [...sessions.values()].some((other) => other !== this && other.opened && other.spec().key === key)
   }
   private replay(history: History | null) {
+    this.replaying = history !== null
     const fitted = () => {
+      this.record.whole = history !== null || !this.stillHeld
       this.replaying = false
       this.fit()
     }
     if (!history) {
-      this.whole = !this.stillHeld
       fitted()
       this.begin()
       return
     }
-    this.replaying = true
-    const { cols, rows } = history
+    const { cols, rows, text, at } = history
     if (cols >= 2 && cols <= 1000 && rows >= 1 && rows <= 500) this.term.resize(cols, rows)
-    if (this.online) {
-      this.term.write(history.text, () => {
-        this.whole = true
-        fitted()
-        this.begin()
-      })
-      return
-    }
-    const when = localDate(history.at, { dateStyle: 'medium', timeStyle: 'short' })
-    const words = `Restored ${when}`
-    this.term.write(history.text, () => {
-      this.whole = true
+    this.term.write(text, () => {
       const off = tidied(this.left(), false)
       fitted()
+      if (this.online) {
+        this.begin()
+        return
+      }
+      const words = `Restored ${localDate(at, { dateStyle: 'medium', timeStyle: 'short' })}`
       const under = platform() === 'windows' ? restoredAbove(words, this.term.rows) : restoredLine(words)
       this.term.write(off + under, () => this.begin())
     })
@@ -535,17 +381,13 @@ class Session {
     this.shell = { is: 'away', run: this.shell.run }
   }
   reconnect() {
-    if (this.online) {
-      if (!this.drawn) return
-      this.source?.end()
-      void this.start()
-      this.focus()
-      return
+    if (!this.drawn || (!this.online && this.pty !== null)) return
+    if (this.online) this.source?.end()
+    else {
+      const host = hostIdOf(this.spec().shell)
+      if (host !== null) remote.connected(host)
+      this.term.write(`${tidied(this.left(), false)}\r\n`)
     }
-    if (this.pty !== null || !this.drawn) return
-    const host = hostIdOf(this.spec().shell)
-    if (host !== null) remote.connected(host)
-    this.term.write(`${tidied(this.left(), false)}\r\n`)
     void this.start()
     this.focus()
   }
@@ -564,7 +406,7 @@ class Session {
     return data === '\r' && Date.now() - this.stirred >= STILL_TYPING
   }
   retry() {
-    if (this.ended && (this.live || !this.online)) {
+    if (this.ended && this.live) {
       this.startAgain()
       this.focus()
       return
@@ -631,14 +473,11 @@ class Session {
   agentTyped(data: string): string | null {
     const blocked = this.agentBlocked()
     if (blocked !== null) return blocked.why
-    if (!this.online) {
-      this.typed(data, false)
-      return null
-    }
-    this.resumable = null
-    this.echo?.typed(data)
-    this.outgoing.push({ data, binary: false })
-    void this.send()
+    if (this.online) {
+      this.resumable = null
+      this.echo?.typed(data)
+      this.typing.push(data)
+    } else this.typed(data, false)
     return null
   }
   startAgain(): void {
@@ -697,23 +536,14 @@ class Session {
     workspace.close(this.tab.id)
   }
   end() {
-    clearTimeout(this.retrying)
-    clearTimeout(this.relinkSlow)
-    this.resting.cancel()
+    this.retrying.cancel()
     this.waitingIdle.cancel()
-    clearTimeout(this.asking)
     this.offerGoes.cancel()
     this.unwatch()
-    const place = this.place()
-    if (this.online) {
-      this.remember()
-    } else if (this.settled || !shells.restoring) {
-      dropHistory(place, shells.restoring ? this.snapshot() : null)
-    } else {
-      shelveHistory(place)
-    }
+    if (this.online) this.remember()
+    else this.record.close()
     if (this.source) this.source.end()
-    else if (!this.online && !this.closed && !this.ended && !named(place.key))
+    else if (!this.online && !this.closed && !this.ended && !named(this.place().key))
       void endLeft(this.spec(), this.started > 0)
     this.shell = { is: 'closed', run: null }
     this.arrival.stop()
@@ -724,13 +554,7 @@ class Session {
     this.host.remove()
   }
   remember() {
-    this.resting.cancel()
-    if (!this.changed || !this.settled || !shells.restoring) return
-    const history = this.snapshot()
-    if (!history) return
-    this.changed = false
-    if (history.text) keepHistory(this.place(), history)
-    else dropHistory(this.place(), null)
+    this.record.keep()
   }
   screenNow(): { text: string; cols: number } | null {
     if (!this.drawn) return null
@@ -741,49 +565,30 @@ class Session {
     while (lines.length && !lines[lines.length - 1]?.trim()) lines.pop()
     return lines.length ? { text: lines.join('\n'), cols: this.term.cols } : null
   }
-  private get settled(): boolean {
-    return this.whole && this.retelling === 0
-  }
-  private snapshot(): History | null {
-    const text = fitted((lines) =>
-      this.serializing.serialize({ scrollback: lines, excludeModes: true, excludeAltBuffer: true }),
-    )
-    if (text === null || (!text && this.left().alternate)) return null
-    return { cols: this.term.cols, rows: this.term.rows, at: Date.now(), text }
-  }
   private clear() {
     this.term.write('', () => {
       if (this.closed) return
       this.term.clear()
-      this.changed = true
+      this.printed()
       this.remember()
     })
   }
   private printed() {
-    if (this.closed) return
-    this.changed = true
-    this.resting()
+    if (!this.closed) this.record.printed()
   }
   private async start(): Promise<void> {
     if (this.closed) return
-    this.underneath = null
-    this.unmatched = null
-    const spec = this.spec()
-    if (spec.via) {
-      delete spec.via
-      this.respec(spec)
-    }
+    this.fore.began()
     this.started += 1
     const id = `${this.tab.id}-${this.started}`
-    clearTimeout(this.retrying)
+    this.retrying.cancel()
     this.writer = true
     const run: Run = { id, since: Date.now(), source: null, host: null }
     this.shell = { is: 'starting', joining: this.offline && !this.online, run }
     if (this.online) this.arrival.begin()
-    this.front = new Front(spec.shell.startsWith('wsl:'))
-    this.atPrompt = false
+    this.typing.prompted(false)
     this.named()
-    this.spawning = this.spawn(run).catch(() => (this.pty === id ? this.failed(spec) : undefined))
+    this.spawning = this.spawn(run).catch(() => (this.pty === id ? this.failed() : undefined))
     await this.spawning
   }
   private async spawn(run: Run): Promise<void> {
@@ -809,25 +614,26 @@ class Session {
       {
         tab: () => this.tab.id,
         front: () => this.inFront && workspace.activeTabId === this.tab.id,
-        offer: (url) => this.offer(url),
+        offer: (url) => {
+          this.offered = url
+          this.offerGoes()
+        },
       },
     )
   }
-  private ptySource(id: string, spec: Spec): Pick<Run, 'host'> & { source: Source } {
-    const at = hostIdOf(spec.shell)
+  private ptySource(id: string, { shell, folder, key, name }: Spec): Pick<Run, 'host'> & { source: Source } {
+    const at = hostIdOf(shell)
     const host = at !== null && holds(at) ? at : null
     const plain = at !== null && host === null
-    return {
-      host,
-      source: new PtySource(id, spec.shell, spec.folder, this.remote, spec.key || id, plain, spec.name),
-    }
+    const now = () => hostIdOf(this.spec().shell)
+    return { host, source: new PtySource(id, shell, folder, key || id, plain, name, now) }
   }
   private stirs() {
     const now = this.shell
     if (now.is === 'exited' && now.run) this.shell = { is: 'running', joining: false, run: now.run }
     else if ('joining' in now && now.joining) this.shell = { ...now, joining: false }
   }
-  private async failed(spec: Spec) {
+  private async failed() {
     const failed: Shell = { is: 'idle', run: null }
     this.shell = failed
     this.broke()
@@ -838,6 +644,7 @@ class Session {
     }
     await shells.ask()
     if (this.shell !== failed) return
+    const spec = this.spec()
     const instead = shells.chosen
     if (!this.fellBack && instead && instead.id !== spec.shell) {
       this.fellBack = true
@@ -859,7 +666,7 @@ class Session {
       if (this.online && !this.live) this.landed()
       this.through(bytes, () => {
         this.source?.seen(bytes.length)
-        this.whole = true
+        this.record.whole = true
         this.printed()
       })
       this.waitingIdle()
@@ -867,21 +674,15 @@ class Session {
     else if ('screen' in what) this.screen(what)
     else if ('size' in what) this.applied(what.size.cols, what.size.rows)
     else if ('program' in what) {
-      this.front.told(what.program, what.title)
+      this.fore.front.told(what.program, what.title)
       this.named()
     } else if ('machine' in what) {
-      this.machine = what.machine
-      if (this.online) {
-        if (what.machine === 'starting' && this.live) this.linkDown('starting')
-        else {
-          if (what.machine !== 'starting') this.linkUp()
-          this.arrival.machine(what.machine, what.reason)
-        }
-      }
-      this.named()
+      marks.set(this.tab.id, what.machine)
+      this.arrival.machine(what.machine, what.reason)
+      void this.typing.send()
     } else if ('link' in what) {
-      if (what.link) this.linkUp()
-      else this.linkDown('down')
+      this.arrival.relink(what.link ? 'up' : 'down')
+      void this.typing.send()
     } else if ('connected' in what) {
       this.arrival.linkedNow(what.connected)
       if (what.connected && this.screened) this.landed()
@@ -900,37 +701,17 @@ class Session {
       this.wait()
     }
   }
-  private linkDown(link: 'down' | 'starting') {
-    this.arrival.relink(link)
-    if (!this.live) return
-    clearTimeout(this.relinkSlow)
-    this.relinkSlow = setTimeout(() => {
-      if (!this.arrival.relinking || !this.live) return
-      this.arrival.lost()
-      if (link === 'starting') this.arrival.machine('starting')
-    }, RELINK_GRACE)
-  }
-  private linkUp() {
-    clearTimeout(this.relinkSlow)
-    const { relinking } = this.arrival
-    this.arrival.relink('up')
-    if (relinking) void this.send()
-  }
   private landed() {
-    this.linkUp()
     this.screened = true
     this.arrival.arrived()
     for (const note of this.notes.splice(0)) this.say(note)
-    void this.send()
+    void this.typing.send()
   }
   private screen(screen: Extract<Said, { screen: string }>) {
     this.echo?.reset()
     this.term.reset()
     this.applied(screen.cols, screen.rows)
-    this.retelling += 1
-    this.term.write(screen.screen, () => {
-      this.retelling -= 1
-      this.whole = true
+    this.record.retell(screen.screen, () => {
       this.landed()
       this.printed()
       this.fit()
@@ -950,9 +731,7 @@ class Session {
     const command = this.resumable
     this.resumable = null
     if (command === null) return
-    this.outgoing.push({ data: `${command}\r`, binary: false })
-    this.atPrompt = false
-    void this.send()
+    this.typing.push(`${command}\r`)
     this.focus()
   }
   private through(bytes: Uint8Array, drawn: () => void) {
@@ -965,14 +744,13 @@ class Session {
       this.term.write(bytes, drawn)
       return
     }
-    this.marks = true
-    this.atPrompt = true
-    this.front.prompted()
+    this.typing.prompted(true)
+    this.fore.prompted()
     this.named()
-    if (this.underneath !== null) this.askSoon(0)
     this.behind = []
     this.term.write(bytes.subarray(0, end), () => {
-      const off = tidied(this.left(), pastesItself(this.underneath ?? this.spec().shell))
+      const { via, shell } = this.spec()
+      const off = tidied(this.left(), pastesItself(via ?? shell))
       if (off) this.term.write(off)
       const waiting = this.behind ?? []
       this.behind = null
@@ -983,78 +761,60 @@ class Session {
     })
   }
   private async idle() {
-    if (this.front.worthLooking) this.askSoon(0)
-    const pty = this.pty
-    const source = this.source
-    if (this.marks || pty === null || this.spec().shell.startsWith('wsl:') || this.remote) return
-    if (!(source instanceof PtySource) || !reporting(this.left())) return
-    const busy = await source.busy()
-    if (busy || pty !== this.pty || !reporting(this.left())) return
+    this.fore.idle()
+    const { local } = this
+    if (this.fore.marks || local === null || this.fore.wsl || this.remote || !reporting(this.left())) return
+    if ((await local.busy()) || local !== this.local || !reporting(this.left())) return
     this.term.write(tidied(this.left(), true, false))
   }
   private exitedWith(code: number) {
     const { run } = this.shell
     this.shell = { is: 'exited', run: this.online ? run : null, code }
-    if (this.online) {
-      this.front = new Front(false)
-      this.named()
-      this.broke()
-      this.say(`Exited with code ${code}`)
-      return
-    }
-    this.writer = true
-    this.giveBack()
-    this.front = new Front(false)
+    this.fore.left()
     this.named()
-    if (code === 0 && workspace.tabs.some((one) => one.id === this.tab.id)) {
-      workspace.close(this.tab.id)
-      return
+    if (!this.online) {
+      this.writer = true
+      if (code === 0 && workspace.tabs.some((one) => one.id === this.tab.id)) {
+        workspace.close(this.tab.id)
+        return
+      }
     }
     this.broke()
     if (run && run.host !== null) {
-      const { host, since } = run
-      const lasted = Date.now() - since > CONNECTED_AFTER
+      const lasted = Date.now() - run.since > CONNECTED_AFTER
       if (lasted) this.tries = 0
       if (code === 255 && (lasted || this.tries > 0)) {
-        this.reconnectSoon(host)
+        this.reconnectSoon()
         return
       }
       if (code !== 255 && !lasted) {
-        markPlain(host)
+        markPlain(run.host)
         this.say(`${this.tab.shown} has no tmux, so this session is not persistent`)
         void this.start()
         return
       }
     }
-    if (this.remote) {
-      this.wait()
-      return
-    }
-    this.say(`Exited with code ${code}`)
+    if (this.remote && !this.online) this.wait()
+    else this.say(`Exited with code ${code}`)
   }
-  private reconnectSoon(host: string) {
+  private reconnectSoon() {
     this.tries += 1
-    if (this.tries > MOST_RETRIES) {
-      this.tries = 0
-      this.wait()
-      return
-    }
     if (this.tries === 1) this.say(`Disconnected from ${this.tab.shown}, reconnecting`)
     this.wait()
-    const after = Math.min(LONGEST_RETRY, FIRST_RETRY * 2 ** (this.tries - 1))
-    clearTimeout(this.retrying)
-    this.retrying = setTimeout(() => {
-      this.retrying = undefined
-      if (!this.offline || this.pty !== null || !this.drawn) return
-      remote.connected(host)
-      void this.start()
-    }, after)
+    if (this.tries > MOST_RETRIES) this.tries = 0
+    else this.retrying()
+  }
+  private tryAgain() {
+    if (!this.offline || this.pty !== null || !this.drawn) return
+    const host = hostIdOf(this.spec().shell)
+    if (host !== null) remote.connected(host)
+    void this.start()
   }
   private say(words: string) {
     this.term.write(`\r\n\x1b[2m${words}\x1b[22m\r\n`)
   }
   private typed(data: string, binary: boolean) {
-    if (this.retelling > 0 && data.startsWith('\x1b')) return
+    if (this.record.retold && data.startsWith('\x1b')) return
     if (data !== '\r' && !data.startsWith('\x1b')) this.stirred = Date.now()
     if (this.online) {
       this.typedOnline(data, binary)
@@ -1065,14 +825,10 @@ class Session {
       if (this.status && this.entered(data)) this.retry()
       return
     }
-    this.outgoing.push({ data, binary })
-    if (!binary) this.heardTyped(data)
-    if (!binary && data.includes('\r')) this.atPrompt = false
-    void this.send()
-    if (binary || !data.includes('\r') || this.reachedHere) return
-    this.front.entered()
-    this.askSoon()
-    if (KERNEL_SAYS.includes(platform())) setTimeout(() => void this.lookWhere(), AFTER_ENTER)
+    this.typing.push(data, binary)
+    if (binary || !data.includes('\r') || this.fore.reachedHere) return
+    this.fore.entered()
+    if (KERNEL_SAYS.includes(platform())) void waited(AFTER_ENTER).then(() => this.lookWhere())
   }
   private typedOnline(data: string, binary: boolean) {
     if (this.offline || this.arrival.failure !== null || this.arrival.holder !== null) {
@@ -1089,47 +845,24 @@ class Session {
       return
     }
     if (!this.mayType) return
-    this.echo?.typed(binary ? '' : data)
-    this.outgoing.push({ data, binary })
-    void this.send()
-  }
-  private async send() {
-    if (this.sending) return
-    this.sending = true
-    let seen: unknown
-    while (seen !== this.spawning) await (seen = this.spawning)
-    while (this.outgoing.length && this.source && !this.arrival.relinking) {
-      const binary = this.outgoing[0]?.binary ?? false
-      let end = 1
-      while (this.outgoing[end]?.binary === binary) end++
-      const data = this.outgoing
-        .splice(0, end)
-        .map((one) => one.data)
-        .join('')
-      await this.source.write(data, binary)
-    }
-    if (!this.arrival.relinking) this.outgoing = []
-    this.sending = false
+    this.echo?.typed(binary ? '' : data)
+    this.typing.push(data, binary)
   }
   private sized(cols: number, rows: number) {
     if (!this.applying && this.shell.is !== 'starting') this.source?.resize(cols, rows)
   }
   private async lookWhere() {
-    const source = this.source
-    if (this.pty === null || !(source instanceof PtySource)) return
-    const folder = await source.where()
-    const spec = this.spec()
-    const next = this.whereabouts.heard('kernel', folder, spec.folder)
-    if (next) this.respec({ ...spec, folder: next })
+    const folder = await this.local?.where()
+    if (folder) this.moved('kernel', folder)
   }
   private reported(code: 7 | 9, data: string): boolean {
-    if (code === 9 && !data.startsWith('9;')) return false
-    if (this.remote) return true
-    const spec = this.spec()
-    const folder = reportedFolder(code, data, platform() === 'windows', spec.shell.startsWith('wsl:'))
-    const next = this.whereabouts.heard('shell', folder, spec.folder)
-    if (next) this.respec({ ...spec, folder: next })
+    if (!this.remote) this.moved('shell', reportedFolder(code, data, platform() === 'windows', this.fore.wsl))
     return true
+  }
+  private moved(by: 'shell' | 'kernel', to: string | null) {
+    const spec = this.spec()
+    const folder = this.whereabouts.heard(by, to, spec.folder)
+    if (folder) this.respec({ ...spec, folder })
   }
   private get inFront(): boolean {
     return this.drawn && !this.hidden && this.host.isConnected && document.hasFocus()
@@ -1150,10 +883,6 @@ class Session {
     })
     return true
   }
-  private offer(url: string) {
-    this.offered = url
-    this.offerGoes()
-  }
   openOffered() {
     const url = this.offered
     this.offerGoes.cancel()
@@ -1161,258 +890,17 @@ class Session {
     if (url) window.open(url, '_blank', 'noopener')
     this.focus()
   }
-  private pointed: string | null = null
-  private pressing: string | null = null
-  private spending = false
-  private pressLink(event: MouseEvent) {
-    this.spending = false
-    const uri = this.pointed
-    if (uri === null || tabAsk(event) === 'plain') return
-    event.preventDefault()
-    event.stopPropagation()
-    this.pressing = uri
-  }
-  private releaseLink(event: MouseEvent) {
-    const uri = this.pressing
-    if (uri === null) return
-    this.pressing = null
-    this.spending = true
-    event.preventDefault()
-    event.stopPropagation()
-    if (this.pointed === uri) workspace.openPage(uri, tabAsk(event), this.tab.id)
-  }
-  private spentLink(event: MouseEvent) {
-    if (!this.spending) return
-    this.spending = false
-    event.preventDefault()
-    event.stopPropagation()
-  }
   private pressed(event: KeyboardEvent): boolean {
     if (this.hidden) return false
     if (event.type !== 'keydown') return true
-    if (this.status && 'press' in this.status && shortcuts.pressed('terminal.reconnect', event)) {
-      event.preventDefault()
-      this.retry()
-      return false
-    }
-    const command = commandOf(event)
-    const finds = shortcuts.pressed('edit.find', event)
-    const platform = shortcuts.platform
-    const mine = (id: string) => shortcuts.changed(id)
-    const route = routeKey(event, platform, command, finds, shells.ways, shells.asksFirst, mine)
-    if (route === 'ask') {
-      event.preventDefault()
-      event.stopPropagation()
-      const acting = actingOf(command, finds)
-      const both = acting === null ? null : bothOf(acting, keysOf(event), platform)
-      if (both)
-        this.keyAsk = {
-          ...both,
-          key: shortcuts.hint(both.id) ?? '',
-          label: labelOf(both.id),
-          event,
-        }
-      return false
-    }
-    return this.go(route, event)
-  }
-  private go(route: Route, event: KeyboardEvent): boolean {
-    if (route === 'shell' && this.remote && imageKey(event, shortcuts.platform)) {
-      event.preventDefault()
-      event.stopPropagation()
-      void this.pictureOrKey(imageKeyTyped(event))
-      return false
-    }
-    if (route === 'shell') {
-      event.stopPropagation()
-      return true
-    }
-    if (route === 'app' || route === 'paste' || route === 'ask') return false
+    if (!this.status || !('press' in this.status) || !shortcuts.pressed('terminal.reconnect', event))
+      return this.acting.pressed(event)
     event.preventDefault()
-    this.act(route)
+    this.retry()
     return false
   }
-  keyAsk = $state.raw<Asking | null>(null)
-  answer(way: Way | null) {
-    const asked = this.keyAsk
-    this.keyAsk = null
-    if (!asked || way === null) {
-      this.focus()
-      return
-    }
-    shells.setWay(asked.id, way)
-    const { event } = asked
-    const route = way === 'app' ? appRoute(asked.id) : shellRoute(event, shortcuts.platform)
-    if (route === 'app') {
-      webPages().replayKey(pressedOf(event))
-      return
-    }
-    this.focus()
-    if (route === 'shell') {
-      const typed = typedBy(event)
-      if (typed !== null) this.term.input(typed, true)
-    } else if (route !== 'ask') this.act(route)
-  }
-  private act(route: Exclude<Route, 'shell' | 'app' | 'ask'>) {
-    const acts: Record<typeof route, () => unknown> = {
-      copy: () => this.copyChosen(),
-      paste: () => this.pasteFromMenu(),
-      find: () => (this.finding = true),
-      'select-all': () => this.term.selectAll(),
-      clear: () => this.clear(),
-      'zoom-in': () => shells.setSize(shells.size + 1),
-      'zoom-out': () => shells.setSize(shells.size - 1),
-      'zoom-reset': () => shells.setSize(SIZES.initial),
-    }
-    acts[route]()
-  }
-  private copyChosen() {
-    const chosen = chosenText(this.term)
-    if (chosen) void copyText(chosen)
-  }
-  private pasting(event: ClipboardEvent) {
-    event.preventDefault()
-    event.stopImmediatePropagation()
-    const image = imageIn(event.clipboardData)
-    if (image) void import('./images').then(({ pictureOf }) => this.carry([pictureOf(image)]))
-    else void this.paste(event.clipboardData?.getData('text/plain') ?? '')
-  }
-  private async pasteFromMenu() {
-    const text = await navigator.clipboard.readText().catch(() => '')
-    if (text) await this.paste(text)
-    else await this.pictureOrKey('')
-  }
-  private async pictureOrKey(key: string) {
-    const { clipboardPicture } = await import('./images')
-    const picture = await clipboardPicture()
-    if (picture) await this.carry([picture])
-    else if (key) this.term.input(key, true)
-  }
-  private async carry(pictures: (Picture | null)[]) {
-    const source = this.source
-    const some = pictures.filter((one) => one !== null)
-    if (source === null || !some.length || (this.online && !this.mayType)) return
-    const { carried } = await import('./images')
-    const paths = await carried(source, some, this.online ? '/bin/sh' : await this.speaker())
-    if (paths !== null && this.source === source) this.term.paste(paths)
-    this.focus()
-  }
-  async paste(text: string) {
-    if (!text || this.pty === null) return
-    if (asksFirst(text, this.term.modes.bracketedPasteMode)) {
-      const { prompt } = await import('../../ui-kit/src/api')
-      const lines = linesIn(text)
-      const sure = await prompt.confirm({
-        title: lines === 1 ? 'Paste 1 line?' : `Paste ${lines} lines?`,
-        confirmLabel: 'Paste',
-      })
-      this.focus()
-      if (!sure) return
-    }
-    this.term.paste(pasted(text))
-  }
-  private dropped(event: DragEvent) {
-    const transfer = event.dataTransfer
-    if (this.pty === null || !takesDrop(transfer)) return
-    event.preventDefault()
-    const rows = isTreeDrag(transfer) ? dragged(transfer) : isExplorerDrag(transfer) ? outsideRows(transfer) : null
-    if (rows !== null) {
-      this.droppedRows(rows)
-      return
-    }
-    const files = [...(transfer?.files ?? [])]
-    const pictures = this.remote ? files.filter((file) => imageKindOf(file.type) !== null) : []
-    if (pictures.length) {
-      void import('./images').then(({ pictureOf }) => this.carry(pictures.map(pictureOf)))
-    }
-  }
-  private droppedRows(paths: readonly string[]) {
-    const pictures = this.remote ? paths.filter((path) => imageKindAt(path) !== null) : []
-    if (pictures.length) {
-      void import('./images').then(({ pictureAt }) => this.carry(pictures.map(pictureAt)))
-      return
-    }
-    if (!this.online) void this.speak(paths)
-  }
-  private async speaker(): Promise<string> {
-    const shell = this.spec().shell
-    const host = hostIdOf(shell)
-    const source = this.source
-    if (host !== null && this.underneath === null) return (await remoteShell(host)) ?? shell
-    if (!(source instanceof PtySource) || (await source.program()) !== 'ssh') return this.underneath ?? shell
-    return host === null ? 'ssh:' : ((await remoteShell(host)) ?? shell)
-  }
-  private async speak(paths: readonly string[]) {
-    const pty = this.pty
-    if (!paths.length || pty === null) return
-    const shell = await this.speaker()
-    if (pty !== this.pty) return
-    const { said, left } = spokenPaths(paths, shell)
-    if (said) this.term.paste(said)
-    if (left) busy.failed('A name this shell would misread was left out')
-    this.focus()
-  }
-  private showMenu(event: MouseEvent) {
-    const mac = shortcuts.platform === 'mac'
-    const hint = (win: string, macKey: string) => showCombination(mac ? macKey : win, shortcuts.platform)
-    const rows: MenuEntry[] = [
-      {
-        label: 'Copy',
-        icon: Copy,
-        hint: hint('Ctrl-Shift-c', 'Mod-c'),
-        disabled: !this.term.hasSelection(),
-        run: () => this.copyChosen(),
-      },
-      {
-        label: 'Paste',
-        icon: ClipboardPaste,
-        hint: hint('Ctrl-Shift-v', 'Mod-v'),
-        run: () => void this.pasteFromMenu(),
-      },
-      DIVIDER,
-      { label: 'Select all', icon: SquareDashedText, run: () => this.term.selectAll() },
-      { label: 'Find', icon: TextSearch, hint: shortcuts.hint('edit.find'), run: () => (this.finding = true) },
-      { label: 'Clear', icon: Eraser, run: () => this.clear() },
-      ...(this.detachable ? [DIVIDER, { label: 'Detach', icon: Unplug, run: () => this.detachSession() }] : []),
-    ]
-    menu.show(event, rows)
-  }
-  look(query: string, back = false) {
-    this.query = query
-    if (!query) {
-      this.searching.clearDecorations()
-      this.found = { count: 0, at: -1 }
-      return
-    }
-    if (back) this.searching.findPrevious(query, searchOptions(false))
-    else this.searching.findNext(query, searchOptions(true))
-  }
-  step(by: number) {
-    if (!this.query) return
-    if (by < 0) this.searching.findPrevious(this.query, searchOptions(false))
-    else this.searching.findNext(this.query, searchOptions(false))
-  }
-  closeFind() {
-    this.finding = false
-    this.searching.clearDecorations()
-    this.term.clearSelection()
-    this.focus()
-  }
 }
-function searchOptions(incremental: boolean): ISearchOptions {
-  const colours = findColours()
-  return {
-    incremental,
-    decorations: {
-      matchBackground: colours.match,
-      activeMatchBackground: colours.here,
-      matchOverviewRuler: colours.match,
-      activeMatchColorOverviewRuler: colours.here,
-    },
-  }
-}
-const REPORTS = /^(?:[IO]|<[\d;]*[Mm]|\d+;\d+R|[?>][\d;]*c)$/
-const notTyped = (data: string) => data.startsWith('\x1b[') && REPORTS.test(data.slice(2))
+export type { Session }
 export async function usageOfTab(tab: Tab): Promise<Usage | null> {
   return (await sessions.get(tab.id)?.usage()) ?? null
 }
@@ -1427,9 +915,5 @@ export function sessionOf(tab: Tab): Session {
   if (!one) sessions.set(tab.id, (one = new Session(tab)))
   return one
 }
-export type { Session }
 owes('work', () => eachAlone(sessions.values(), (one) => one.remember()))
 moveLegacy(shellTabs().map(placeOf))
-function takesDrop(transfer: DataTransfer | null): boolean {
-  return isTreeDrag(transfer) || isExplorerDrag(transfer) || isFileDrop(transfer)
-}

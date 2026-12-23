@@ -5,6 +5,7 @@ import { refusalWords } from './words'
 
 export const PATIENCE = 45_000
 export const BOOT_PATIENCE = 3 * 60_000
+const RELINK_GRACE = 5000
 type Waiting = 'connecting' | 'starting' | 'restoring'
 export type Status =
   | { waiting: Waiting }
@@ -83,6 +84,13 @@ export class Arrival {
   relink(link: 'up' | 'down' | 'starting'): void {
     this.link = link
     this.heard()
+    if (!this.here) return
+    this.stop()
+    if (link === 'up') return
+    this.giveUp = this.clock.after(RELINK_GRACE, () => {
+      this.lost()
+      if (link === 'starting') this.machine('starting')
+    })
   }
   linkedNow(open: boolean): void {
     this.linked = open
@@ -90,6 +98,11 @@ export class Arrival {
     else this.heard()
   }
   machine(state: Machine, reason?: DownReason): void {
+    if (state !== 'starting') this.relink('up')
+    else if (this.here) {
+      this.relink('starting')
+      return
+    }
     this.state = state
     if (state === 'starting') this.booted = true
     else if (state === 'asleep' && this.booted && !this.here) {
@@ -99,7 +112,7 @@ export class Arrival {
     }
     this.heard()
   }
-  lost(): void {
+  private lost(): void {
     this.booted = false
     this.wait()
   }
@@ -112,6 +125,7 @@ export class Arrival {
   }
   arrived(): void {
     this.stop()
+    this.link = 'up'
     this.booted = false
     this.at = { is: 'here' }
   }

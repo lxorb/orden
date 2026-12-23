@@ -23,6 +23,5 @@ export async function endLeft({ shell, key, via }: Spec, begun = false): Promise
     return
   }
   await remote.ready()
-  if (holds(host) && (begun || !madeNow(key)))
-    await invoke('remote_end', { host, key }).catch(() => undefined)
+  if (holds(host) && (begun || !madeNow(key))) await invoke('remote_end', { host, key }).catch(() => undefined)
 }

@@ -16,6 +16,7 @@
   const { tab: given, focused, shown = true }: { tab: Tab; focused: boolean; shown?: boolean } = $props()
   const tab = untrack(() => given)
   const session = sessionOf(tab)
+  const { finding, acting } = session
   let place = $state<HTMLElement>()
   onMount(() => {
     if (place)
@@ -33,14 +34,14 @@
 </script>
 
 <div class="terminal" data-region="editor">
-  {#if session.finding}
+  {#if finding.shown}
     <FindBar
-      query={session.query}
-      count={session.found.count}
-      current={session.found.at}
-      onstep={(by: number) => session.step(by)}
-      onclose={() => session.closeFind()}
-      onquery={(typed: string) => session.look(typed)}
+      query={finding.query}
+      count={finding.found.count}
+      current={finding.found.at}
+      onstep={(by: number) => finding.step(by)}
+      onclose={() => finding.close()}
+      onquery={(typed: string) => finding.look(typed)}
     />
   {/if}
 
@@ -50,7 +51,7 @@
     class:turns={turnable(tab)}
     bind:this={place}
   ></div>
-  {#if turnable(tab) && !session.finding}
+  {#if turnable(tab) && !finding.shown}
     <div class="turn">
       <TurnButton
         label={turnLabel(tab)}
@@ -60,8 +61,8 @@
     </div>
   {/if}
 
-  {#if session.keyAsk}
-    <KeyAsk asking={session.keyAsk} {focused} onanswer={(way: Way | null) => session.answer(way)} />
+  {#if acting.asking}
+    <KeyAsk asking={acting.asking} {focused} onanswer={(way: Way | null) => acting.answer(way)} />
   {/if}
 
   {#if session.status}

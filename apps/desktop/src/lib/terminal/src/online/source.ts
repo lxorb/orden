@@ -80,7 +80,6 @@ account.forgetWithSession(() => {
   for (const one of live) one.signedOut()
 })
 export class OnlineSource implements Source {
-  readonly remote = true
   private link: Link | null = null
   private ended = false
   private readonly opener: Opener

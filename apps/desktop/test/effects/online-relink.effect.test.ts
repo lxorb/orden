@@ -22,7 +22,6 @@ const asked: string[] = []
 vi.mock('../../src/lib/terminal/src/online/source', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/terminal/src/online/source')>()),
   onlineSource: () => ({
-    remote: true,
     start: (_cols: number, _rows: number, hear: (what: Said) => void) => {
       said = hear
       return Promise.resolve()
