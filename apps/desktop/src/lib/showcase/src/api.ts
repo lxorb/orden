@@ -1,16 +1,4 @@
-export {
-  DEMO_LOOP_SCENES,
-  DEMO_PHONE_SRC,
-  DEMO_SCENES,
-  DEMO_SRC,
-  demoLoopSrc,
-  isDemoCue,
-  isDemoLoopScene,
-  isDemoPlay,
-  isDemoReady,
-  type DemoCue,
-  type DemoPlay,
-} from './demo-cue'
+export { DEMO_LOOP_SCENES, demoLoopSrc, isDemoLoopScene, isDemoPlay, isDemoReady, type DemoPlay } from './demo-cue'
 export { CAPTURE, counts, DOWNLOAD_EVENT, downloadAnswer, isDownloadPath, seenIn } from './download'
 export {
   ageInWords,

@@ -4,7 +4,6 @@ import { chatSpaces } from '../../gates/src/api'
 import { MemoryServer } from './memory-server'
 import { openChat } from './view/open'
 import { useStore } from './view/source.svelte'
-import { fileNameOf } from '@orden/chats/file-name'
 
 const whoOf = (id: string): Who => `user:${id}`
 export async function demoChats(me: ChatsDemoPerson): Promise<ChatsDemo> {
@@ -21,13 +20,6 @@ export async function demoChats(me: ChatsDemoPerson): Promise<ChatsDemo> {
     say: (path, from, body) => {
       const chat = server.at(path)
       return chat && server.speak(chat, whoOf(from), body)
-    },
-    picture: (path, from, url, { width, height, name, caption }) => {
-      const chat = server.at(path)
-      if (!chat) return null
-      const type = /\.(jpe?g)$/i.test(url) ? 'image/jpeg' : /\.webp$/i.test(url) ? 'image/webp' : 'image/png'
-      const file = { hash: server.filed(url), name: fileNameOf(name ?? url), size: 0, type, width, height }
-      return server.speak(chat, whoOf(from), caption ?? '', { files: [file] })
     },
     react: (path, message, who, emoji) => {
       const chat = server.at(path)

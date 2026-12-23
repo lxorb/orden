@@ -30,18 +30,9 @@ test('a demo plays a chat of its own people in memory, opens it in a tab, and le
   expect(page.view.presence.typing).toEqual([])
   demo.react(path, said ?? '', 'ana', '🎉')
   demo.react(path, said ?? '', 'ben', '🎉')
-  const shot = demo.picture(path, 'ben', 'data:image/png;base64,QQ==', {
-    width: 800,
-    height: 600,
-    name: 'launch.png',
-    caption: 'The new page',
-  })
-  await vi.waitFor(() => expect(page.messages.at(-1)?.id).toBe(shot))
-  expect(page.messages.find((one) => one.id === said)?.reactions).toEqual({ '🎉': ['user:ana', 'user:ben'] })
-  const posted = page.messages.at(-1)
-  expect(posted).toMatchObject({ author: 'user:ben', body: 'The new page' })
-  expect(posted?.files[0]).toMatchObject({ name: 'launch.png', type: 'image/png', width: 800, height: 600 })
-  expect(await store().files.url(chat, posted?.files[0]?.hash ?? '')).toMatch(/^blob:/)
+  await vi.waitFor(() =>
+    expect(page.messages.find((one) => one.id === said)?.reactions).toEqual({ '🎉': ['user:ana', 'user:ben'] }),
+  )
   expect(demo.say('/Launch/nowhere.chat', 'ben', 'lost')).toBe(null)
   page.close()
   expect(chatsOn()).toBe(true)

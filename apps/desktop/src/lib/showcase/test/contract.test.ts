@@ -18,12 +18,8 @@ import {
   releaseTag,
   seenIn,
   DEMO_LOOP_SCENES,
-  DEMO_PHONE_SRC,
-  DEMO_SCENES,
-  DEMO_SRC,
   demoLoopSrc,
   downloadFor,
-  isDemoCue,
   isDemoLoopScene,
   isDemoPlay,
   isDemoReady,
@@ -37,7 +33,6 @@ import {
   siteAnswer,
   siteFiles,
   SITE_ORIGIN,
-  type DemoCue,
   type DemoPlay,
   type Visitor,
 } from '../src/api'
@@ -76,28 +71,7 @@ const ASSETS = releaseAssets({
     browser_download_url: `https://github.com/lxorb/orden/releases/download/v0.21.1/${name}`,
   })),
 })
-describe('the cue the home page sends its demo', () => {
-  test('names each scene the demo plays, in the order the page tells them', () => {
-    expect(DEMO_SCENES).toEqual(['canvas', 'write', 'browse', 'organize', 'overview'])
-    expect(DEMO_SRC).toBe('/?demo')
-    expect(DEMO_PHONE_SRC).toBe('/?demo=phone')
-  })
-  test('is read only when it is one, whole', () => {
-    const cue: DemoCue = { orden: 'demo', scene: 'write', at: 0.4, still: false }
-    expect(isDemoCue(cue)).toBe(true)
-    expect(isDemoCue({ orden: 'demo', scene: 'canvas', at: 0 })).toBe(true)
-    for (const wrong of [
-      null,
-      'canvas',
-      { orden: 'demo', scene: 'chat', at: 0.4 },
-      { orden: 'demo', scene: 'write', at: 1.2 },
-      { orden: 'demo', scene: 'write', at: -0.1 },
-      { orden: 'demo', scene: 'write', at: Number.NaN },
-      { orden: 'demo', scene: 'write', at: 0.4, still: 'yes' },
-      { orden: 'other', scene: 'write', at: 0.4 },
-    ])
-      expect(isDemoCue(wrong)).toBe(false)
-  })
+describe('the word the demo sends the home page', () => {
   test('hears the demo say it is ready, and nothing else', () => {
     expect(isDemoReady({ orden: 'demo', ready: true })).toBe(true)
     expect(isDemoReady({ orden: 'demo', ready: 'yes' })).toBe(false)
