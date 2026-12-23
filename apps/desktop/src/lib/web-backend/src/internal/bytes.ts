@@ -28,28 +28,40 @@ export async function arrivingFrom(path: string): Promise<Arriving> {
 interface Listed {
   path: string
   is_dir: boolean
+  unlisted?: boolean
   children?: Listed[]
 }
 interface Found {
   path: string
   dir: boolean
 }
-export async function below(root: string, showHidden: boolean): Promise<Found[]> {
+export type Below = { all: Found[] } | { some: Found[]; unread: string[] }
+export async function below(root: string, showHidden: boolean): Promise<Below> {
   const options = { every: true, papers: true, showHidden }
+  const unread: string[] = []
   const base = root.replace(/\\/g, '/').replace(/\/+$/, '')
-  const walk = (node: Listed): Found[] =>
-    (node.children ?? []).flatMap((child) => [
+  const walk = (node: Listed): Found[] => {
+    if (node.unlisted) unread.push(node.path)
+    return (node.children ?? []).flatMap((child) => [
       { path: child.path.replace(/\\/g, '/').slice(base.length + 1), dir: child.is_dir },
       ...walk(child),
     ])
-  return walk(await invoke<Listed>('read_tree', { root, options }))
+  }
+  const found = walk(await invoke<Listed>('read_tree', { root, options }))
+  return unread.length ? { some: found, unread } : { all: found }
 }
-export async function contents(root: string, beside: readonly string[]): Promise<Found[]> {
-  const out = await below(root, false)
+export const notRead = (paths: readonly string[]) => new Error(`${paths.join(', ')} could not be read`)
+export function whole(found: Below): Found[] {
+  if ('all' in found) return found.all
+  throw notRead(found.unread)
+}
+export async function contents(root: string, beside: readonly string[]): Promise<Below> {
+  const found = await below(root, false)
+  const out = 'all' in found ? found.all : found.some
   for (const path of ['.Inbox.md', ...beside]) {
     if (await mustRead('file_stamp', { path: joinPath(root, path) }, invoke)) out.push({ path, dir: false })
   }
-  return out
+  return found
 }
 export async function freeIn(folder: string, name: string): Promise<string> {
   for (let counter = 1; ; counter += 1) {

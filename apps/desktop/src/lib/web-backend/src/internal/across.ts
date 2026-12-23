@@ -3,7 +3,7 @@ import { invoke as crate } from '../../../crate/src/api'
 import { folderOf, joinPath, log, mustRead, normalise, samePath, withinSpace } from '../../../platform/src/api'
 import { besideOf, named, webInvoke } from '../web/commands'
 import { TAKEN } from '../web/store'
-import { arrivingFrom, below } from './bytes'
+import { arrivingFrom, below, whole } from './bytes'
 import type { Arriving, Coming } from './folder'
 import { mountOf, mounts } from './roots'
 
@@ -49,7 +49,7 @@ function diskSide(path: string): Side {
     async all() {
       if (await mustRead('file_stamp', { path }, crate)) return [{ rest: '', dir: false }]
       if (!(await holds(''))) return []
-      const inside = await below(path, true)
+      const inside = whole(await below(path, true))
       return [{ rest: '', dir: true }, ...inside.map((one) => ({ rest: `/${one.path}`, dir: one.dir }))]
     },
     async take(rest) {

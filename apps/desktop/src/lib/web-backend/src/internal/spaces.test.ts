@@ -195,19 +195,17 @@ describe('a file carried in from a folder', () => {
     expect(disk.files.get('/spaces/Disk/Old.md')).toEqual(latin)
     expect(disk.inside('/spaces/Disk')).toMatchObject({ 'Paper.pdf.highlights.json': '[]' })
   })
-  test('in a folder deeper than the listing reaches stays where it was', async () => {
+  test('is refused with its folder where a folder in that will not be read, and everything stays where it was', async () => {
     disk.fill('/spaces/Disk', { 'Work/Plan.md': 'ship it', 'Work/Deep/Far.md': 'far down' })
+    disk.shut.add('/spaces/Disk/Work/Deep')
     await made('Plans')
-    const { invoke } = disk
-    const shallow = vi.spyOn(disk, 'invoke').mockImplementation(async (command, args) => {
-      const answer = await invoke(command, args)
-      if (command === 'read_tree') for (const child of (answer as { children: Args[] }).children) child.children = []
-      return answer
-    })
-    await call('rename_note', { from: '/spaces/Disk/Work', to: `${kept('Plans')}/Work` })
-    shallow.mockRestore()
-    expect(await keeps('Plans')).toEqual({ Work: null, 'Work/Deep': null, 'Work/Plan.md': 'ship it' })
-    expect(disk.inside('/spaces/Disk/Work')).toEqual({ Deep: null, 'Deep/Far.md': 'far down' })
+    for (const command of ['rename_note', 'copy_path']) {
+      const going = call(command, { from: '/spaces/Disk/Work', to: `${kept('Plans')}/Work` })
+      await expect(going).rejects.toThrow('/spaces/Disk/Work/Deep could not be read')
+    }
+    expect(await keeps('Plans')).toEqual({})
+    const all = { 'Plan.md': 'ship it', Deep: null, 'Deep/Far.md': 'far down' }
+    expect(disk.inside('/spaces/Disk/Work')).toEqual(all)
   })
   test('is refused where a note of the same name, spelled another way, already lives', async () => {
     const [nfc, nfd] = ['Caf\u00e9.md', 'Cafe\u0301.md']
@@ -247,14 +245,16 @@ describe('a list Orden keeps beside its spaces that will not read (lxorb/orden-i
       await expect(convertAll(workspace('Other').ws)).rejects.toThrow('will not read')
       disk.put(list, words)
     }
-    await disk.during(
-      failing((command, path) => command === 'read_tree' && path === '/spaces/.orden'),
-      async () => {
-        await expect(call('list_spaces')).rejects.toThrow('in use')
-        await expect(made('Notes')).rejects.toThrow('in use')
-        await expect(convertAll(workspace('Notes').ws)).rejects.toThrow('in use')
-      },
-    )
+    const none = async (why: string) => {
+      await expect(call('list_spaces')).rejects.toThrow(why)
+      await expect(made('Notes')).rejects.toThrow(why)
+      await expect(convertAll(workspace('Notes').ws)).rejects.toThrow(why)
+    }
+    const locked = failing((command, path) => command === 'read_tree' && path === '/spaces/.orden')
+    await disk.during(locked, () => none('in use'))
+    disk.shut.add('/spaces/.orden')
+    await none('could not be read')
+    disk.shut.clear()
   })
 })
 describe('a space written out as Markdown and folders', () => {
@@ -293,6 +293,14 @@ describe('a space written out as Markdown and folders', () => {
       'Old.md': new TextDecoder().decode(latin),
     })
     expect(disk.files.get('/picked/Disk/Old.md')).toEqual(latin)
+  })
+  test('says which folder it could not read, once all the rest is written', async () => {
+    const { exportSpaceTo } = await import('./export')
+    disk.fill('/spaces/Disk', { 'Deep/Far.md': 'far down', 'Work/Plan.md': 'ship it' })
+    disk.shut.add('/spaces/Disk/Deep')
+    const going = exportSpaceTo('/spaces/Disk', 'Disk', '/picked')
+    await expect(going).rejects.toThrow('/spaces/Disk/Deep could not be read')
+    expect(disk.inside('/picked/Disk')).toEqual({ Work: null, 'Work/Plan.md': 'ship it' })
   })
   test.each([
     ['the path an agent named, with no dialog', () => Promise.resolve('/agent'), '/agent/Disk', 0],
@@ -457,6 +465,7 @@ describe('a folder moved in as a kept space', () => {
   test.each<[string, Record<string, string>, ((command: string, args: Args) => unknown) | null]>([
     ['the disk fills up halfway', NOTES, spoilt(full)],
     ['a copy does not read back as it was', NOTES, spoilt((args) => ({ ...args, bytes: Uint8Array.of(0) }))],
+    ['a folder in it will not be read', NOTES, () => void disk.shut.add('/spaces/Notes/Work')],
     ['two names are one name here', { 'plan.md': 'one', 'Plan.md': 'two' }, null],
   ])('stays the folder, whole, where %s', async (_, all, before) => {
     disk.fill('/spaces/Notes', all)
