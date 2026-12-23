@@ -5,7 +5,7 @@ import { matrixOf, type Transform } from './highlights'
 import { layLines } from './lines'
 import { type PaperLink, paperOfDest, placed, pointingIn } from './links'
 import { type PdfHeading, readOutline } from './outline'
-import { PDF_TO_CSS } from './pages'
+import { PDF_TO_CSS, sheetOf } from './pages'
 import { runsOfItems, textOfRuns } from './find'
 import type { AwayDraw } from './paper-away'
 import type { Reach } from '@orden/contracts'
@@ -480,16 +480,6 @@ export async function wordsInto(
   const { page, content } = read
   const view = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width })
   return { runs: runsOfItems(content.items), divs: layLines(content, matrixOf(view.transform), view.scale, into) }
-}
-let offscreen: boolean | undefined
-function sheetOf(width: number, height: number): HTMLCanvasElement | OffscreenCanvas | null {
-  offscreen ??= typeof OffscreenCanvas === 'function' && !!new OffscreenCanvas(1, 1).getContext('2d')
-  if (offscreen) return new OffscreenCanvas(width, height)
-  if (typeof document === 'undefined') return null
-  const paper = document.createElement('canvas')
-  paper.width = width
-  paper.height = height
-  return paper
 }
 const holders = new Map<string, number>()
 export function holdPaper(at: PaperAt): () => void {

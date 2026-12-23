@@ -1,4 +1,14 @@
 export const PDF_TO_CSS = 96 / 72
+let offscreen: boolean | undefined
+export function sheetOf(width: number, height: number): HTMLCanvasElement | OffscreenCanvas | null {
+  offscreen ??= typeof OffscreenCanvas === 'function' && !!new OffscreenCanvas(1, 1).getContext('2d')
+  if (offscreen) return new OffscreenCanvas(width, height)
+  if (typeof document === 'undefined') return null
+  const sheet = document.createElement('canvas')
+  sheet.width = width
+  sheet.height = height
+  return sheet
+}
 export function sheetFor(
   at: { width: number; height: number },
   most: number,

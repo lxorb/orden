@@ -17,33 +17,23 @@ const takePdfs = takesHanded('pdfs', (path) => showPdfs([path]))
 export async function showPdfs(said: unknown) {
   if (!Array.isArray(said)) return
   for (const path of said) {
-    if (typeof path === 'string' && /\.pdf$/i.test(path)) await showPdf(path)
-    else if (typeof path === 'string' && isHtmlTarget(path)) await workspace.openEntry(path)
-    else if (typeof path === 'string' && opensFromOutside(path)) await showText(path)
+    if (typeof path === 'string' && isHtmlTarget(path)) await workspace.openEntry(path)
+    else if (typeof path === 'string' && opensFromOutside(path)) await show(path)
     else log('warn', `pdf: a file handed over was not one: ${String(path)}`)
   }
 }
-async function showPdf(handed: string) {
+async function show(handed: string) {
   const arrival = arrivalOf(handed, workspace.spaces, workspace.activeSpaceId, canWriteAt)
-  if (arrival && arrival.spaceId !== workspace.activeSpaceId) {
-    await workspace.selectSpace(arrival.spaceId)
-  }
-  if (arrival?.kind === 'open') {
-    await workspace.openPdf(arrival.path)
+  const held = arrival?.kind === 'open' ? arrival.path : null
+  if (arrival && arrival.spaceId !== workspace.activeSpaceId) await workspace.selectSpace(arrival.spaceId)
+  if (/\.pdf$/i.test(handed)) {
+    const same = held ?? (arrival?.kind === 'bring' ? await workspace.samePdfIn(handed, arrival.root) : null)
+    await (same ? workspace.openPdf(same) : workspace.draftPdf(handed))
     return
   }
-  const same = arrival ? await workspace.samePdfIn(handed, arrival.root) : null
-  if (same) await workspace.openPdf(same)
-  else await workspace.draftPdf(handed)
-}
-async function showText(handed: string) {
-  const arrival = arrivalOf(handed, workspace.spaces, workspace.activeSpaceId, canWriteAt)
-  if (arrival && arrival.spaceId !== workspace.activeSpaceId) {
-    await workspace.selectSpace(arrival.spaceId)
-  }
   const markdown = isMarkdownPath(handed)
-  if (arrival?.kind === 'open' && markdown) {
-    await workspace.open(arrival.path)
+  if (held && markdown) {
+    await workspace.open(held)
     return
   }
   const bytes = await invoke<ArrayBuffer>('read_file', { path: handed }).catch(() => null)

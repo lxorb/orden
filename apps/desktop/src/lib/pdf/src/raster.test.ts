@@ -1,6 +1,13 @@
 import { afterEach, expect, test, vi } from 'vitest'
 
 const paper = vi.hoisted(() => ({ widths: [] as number[], asked: 0 }))
+const drawn = vi.hoisted(() => vi.fn())
+vi.mock('./png-off', () => ({
+  pngOf: async (_width: number, _height: number, draw: (on: unknown) => void) => {
+    draw({ drawImage: drawn })
+    return new Blob([new Uint8Array([0])], { type: 'image/png' })
+  },
+}))
 vi.mock('./paper', () => ({
   paperOf: () => {
     const width = paper.widths[paper.asked++] ?? 0
@@ -8,13 +15,19 @@ vi.mock('./paper', () => ({
   },
 }))
 const { paperPicture } = await import('./raster')
-const drawn = vi.fn()
-vi.stubGlobal('document', {
-  createElement: () => ({
-    getContext: () => ({ drawImage: drawn }),
-    toBlob: (done: (png: Blob) => void) => done(new Blob([new Uint8Array([0])], { type: 'image/png' })),
-  }),
-})
+vi.stubGlobal(
+  'FileReader',
+  class {
+    result: string | null = null
+    onloadend: () => void = () => undefined
+    readAsDataURL(png: Blob) {
+      void png.arrayBuffer().then((bytes) => {
+        this.result = `data:image/png;base64,${Buffer.from(bytes).toString('base64')}`
+        this.onloadend()
+      })
+    }
+  },
+)
 afterEach(() => {
   paper.asked = 0
   drawn.mockClear()
