@@ -5,7 +5,7 @@ import { exportCsv, exportJson, isSealedExport, openExport, sealExport } from '.
 import { cardOf, fieldOf, identityOf, loginOf, noteOf } from './import/build'
 import { csvRecords } from './import/csv'
 import { importFile, guessSource } from './import/index'
-import type { Envelope, VaultMeta } from './types'
+import { ITEM_KINDS, type Envelope, type VaultMeta } from './types'
 
 const FAST = { m: 64, t: 1, p: 1 }
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text)
@@ -68,6 +68,17 @@ describe('exportJson', () => {
       modified: 1_700_000_100_000,
     })
     expect(personal[3]?.trashed).toBe(true)
+  })
+  it('brings back an untitled item with one value, and leaves a blank one out', () => {
+    const kept = [
+      { ...blank('ssh'), privateKey: 'key' },
+      { ...blank('wifi'), password: 'pw' },
+      { ...blank('card'), pin: '1234' },
+      { ...blank('login'), totp: 'JBSWY3DPEHPK3PXP' },
+    ]
+    const items = [...kept, ...ITEM_KINDS.map((kind) => blank(kind))].map((one) => envelope(one))
+    const back = importFile('orden', 'pass.json', utf8(exportJson([{ meta: meta('V'), items }])))
+    expect(back.vaults[0]?.items.map((one) => one.content)).toEqual(kept)
   })
   it('leaves attachments out', () => {
     const withFile = envelope(noteOf('n', 'x'), {
