@@ -624,7 +624,7 @@ describe('a browser that keeps only the words it uses', () => {
       await other.engine.foreign(path)
       await other.engine.pass(SPACE)
       if (told) await browser.engine.pass(SPACE)
-      await browser.disk.typed(path, was)
+      if (!(await browser.disk.exists(path))) await browser.disk.typed(path, was)
       expect(await browser.engine.restored(path, PLAN)).toBe(true)
       await browser.engine.pass(SPACE)
       expect(browser.disk.files.get(path)).toContain('mk77z')

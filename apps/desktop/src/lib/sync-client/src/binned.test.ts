@@ -88,6 +88,16 @@ describe('words the account does not have yet, deleted and restored (lxorb/orden
     expect([...here.disk.files.keys()].filter((path) => path.endsWith('.md'))).toHaveLength(2)
     expect(here.engine.core.binned.size).toBe(0)
   })
+  test('a note put back and deleted again before anything is read stays deleted (lxorb/orden-issues#2573)', async () => {
+    const { account, here, there } = await two()
+    await write(there, 'Plan.md', 'mk88z from there')
+    await passes(there, here)
+    const restore = await bin(here, 'Plan.md')
+    await restore('Plan 2.md')
+    await bin(here, 'Plan.md')
+    await passes(here, there)
+    expect((await account.view()).entries.map((one) => one.name)).toEqual(['Ideas.md'])
+  })
   test('a note that stays deleted is not brought back by them', async () => {
     const { account, network, here, there } = await two()
     network.on = false

@@ -478,7 +478,7 @@ export class Core {
   bin(id: string): void {
     this.docs.get(id)?.flush()
     const numbers = this.numbers.get(id)
-    if (!numbers || (!numbers.pending && this.held.get(id)?.against.t !== 'file')) {
+    if (!numbers) {
       this.forget(id)
       return
     }
