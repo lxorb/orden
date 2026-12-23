@@ -42,6 +42,11 @@ describe('bold', () => {
     ['«a ^abc123»', '**a** ^abc123'],
     ['«[^1]: a note»', '[^1]: **a note**'],
     ['«> [!NOTE] Title»', '> [!NOTE] **Title**'],
+    [
+      '«[![Build](https://x.org/b.svg)](https://x.org) builds»',
+      '**[![Build](https://x.org/b.svg)](https://x.org) builds**',
+    ],
+    ['«> [![Build](b.svg)](x) builds»', '> **[![Build](b.svg)](x) builds**'],
     ['«Intro\n\n`npm i` installs it»', '**Intro**\n\n**`npm i` installs it**'],
   ])
 })

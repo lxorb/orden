@@ -86,6 +86,9 @@ describe('where words copied in Orden land', () => {
     ['1. [ ] task ‸', 'one\n\ntwo', '1. [ ] task one\n\n   two‸'],
     ['- > quote‸', 'one\n\ntwo', '- > quoteone\n  >\n  > two‸'],
     ['> - > deep‸', 'one\n\ntwo', '> - > deepone\n>   >\n>   > two‸'],
+    ['-‸5', 'one\ntwo', '-one\ntwo‸5'],
+    ['- *‸it*', 'one\ntwo', '- *one\n  two‸it*'],
+    ['3.‸', 'one\ntwo', '3.one\ntwo‸'],
   ])('%j takes %j', (marked, text, wanted) => {
     expect(landed(marked, text)).toBe(wanted)
   })
