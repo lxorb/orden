@@ -227,13 +227,25 @@ export function readsAsText(path: string): boolean {
     /\.(base|url|webloc|term|chat)$/i.test(path)
   )
 }
-const strict = new TextDecoder('utf-8', { fatal: true })
+const MARK = '\uFEFF'
+export const unmarked = (words: string): string => (words.startsWith(MARK) ? words.slice(1) : words)
+const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 export function wordsOf(base64: string): string | null {
   try {
     return strict.decode(fromBase64(base64))
   } catch {
     return null
   }
+}
+export function shaped(over: Held | undefined, content: string): string {
+  if (!over || !('content' in over)) return content
+  const crlf = over.content[over.content.indexOf('\n') - 1] === '\r'
+  const body = crlf ? content.replace(/\r?\n/g, '\r\n') : content
+  return over.content.startsWith(MARK) && !body.startsWith(MARK) ? MARK + body : body
+}
+function asKept(path: string, held: Held): Held {
+  const content = 'data' in held && readsAsText(path) ? wordsOf(held.data) : null
+  return content === null ? held : { content }
 }
 function rowOf(path: string, file: FileRow | undefined, asset: AssetRow | undefined): Row | undefined {
   if (!asset || (file && !readsAsText(path))) return file

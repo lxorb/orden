@@ -46,7 +46,7 @@ export async function listInternal(root: string): Promise<Listed[] | null> {
     dir: !entry.key,
     size: entry.size,
     mtime: entry.modified,
-    id: entry.key,
+    id: idOf(entry.key),
   }))
 }
 export async function listedUnder(root: string): Promise<{ path: string; dir: boolean }[] | null> {

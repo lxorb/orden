@@ -20,6 +20,7 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
     const bytes = await folder.bytes.read(key)
     return bytes ? { path, type: assetType(path), data: toBase64(bytes), modified } : undefined
   }
+  const at = (path: string) => folder.through(inSpace(path), (entry) => rowOf(normalise(path), entry))
   const listing = async () =>
     (await folder.list())
       .map(({ path, entry }) => ({ path: entry.key ? address(path) : `${address(path)}/${KEEP}`, entry }))
@@ -47,10 +48,7 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
     return true
   }
   return {
-    async at(path) {
-      const entry = await folder.at(inSpace(path))
-      return entry ? rowOf(normalise(path), entry) : undefined
-    },
+    at,
     async write(path, next) {
       await folder.write(inSpace(path), bytesOf(next))
     },
@@ -88,7 +86,7 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
           if (path < from || path > to) continue
           if (!entry.key) out.push({ path, content: '', modified: entry.modified, created: entry.made })
           else if (readsAsText(path)) {
-            const row = await rowOf(path, entry)
+            const row = await at(path)
             if (row && 'content' in row) out.push(row)
           }
         }
@@ -99,13 +97,7 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
       (await listing()).filter(({ path, entry }) => entry.key && !readsAsText(path)).map(({ path }) => path),
     trash: {
       async take(path, item, beside, seen) {
-        const at = inSpace(path)
-        const taken = await folder.toTrash(
-          at,
-          item,
-          beside.map((rest) => `${at}${rest}`),
-          seen && holding(path, seen),
-        )
+        const taken = await folder.toTrash(inSpace(path), item, beside, seen && holding(path, seen))
         return taken ? { ...item, from: normalise(path) } : null
       },
       async words(path, content, item) {

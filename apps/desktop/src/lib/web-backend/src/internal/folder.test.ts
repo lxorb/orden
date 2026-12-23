@@ -20,11 +20,8 @@ describe('a folder Orden keeps', () => {
     const bytes = new MemoryBytes()
     await bytes.write('a', new TextEncoder().encode('\uFEFF# A\n'))
     await bytes.write('b', new Uint8Array([0x23, 0x20, 0xe9, 0x0a]))
-    await bytes.writeText('c', 'words')
-    await bytes.write('c', new Uint8Array([0x23]))
     expect(await bytes.readText('a')).toBe('# A\n')
     expect(await bytes.readText('b')).toBeNull()
-    expect(await bytes.readText('c')).toBe('#')
     expect(await bytes.read('a')).toEqual(new TextEncoder().encode('\uFEFF# A\n'))
   })
   test('keeps a file under a key, with the folders above it', async () => {
@@ -34,8 +31,58 @@ describe('a folder Orden keeps', () => {
     const plan = await folder.at('Work/Plan.md')
     expect(plan?.key).toBe('k1.md')
     expect((await folder.at('Work'))?.key).toBeNull()
-    expect(bytes.texts.get('k1.md')).toBe('ship it')
     expect(await folder.readText('work/plan.md')).toBe('ship it')
+  })
+  test('writes a file anew under another key, so its old bytes stand until the index names the new ones', async () => {
+    const bytes = new MemoryBytes()
+    const folder = await opened(bytes)
+    await folder.write('Plan.md', 'one\r\n')
+    const heard: unknown[] = []
+    folder.heard((changes) => heard.push(...changes.map(({ kind, id }) => [kind, id])))
+    await folder.write('Plan.md', 'two\n')
+    await folder.write('Plan.md', 'three\n')
+    expect(await (await opened(bytes)).readText('Plan.md')).toBe('three\r\n')
+    expect(bytes.blobs.size).toBe(1)
+    expect(heard).toEqual([
+      ['modified', 'k1.md'],
+      ['modified', 'k1.md'],
+    ])
+    bytes.failSlots = true
+    await expect(folder.write('Plan.md', 'lost')).rejects.toThrow()
+    bytes.failSlots = false
+    expect(await (await opened(bytes)).readText('Plan.md')).toBe('three\r\n')
+  })
+  test('an index that landed though its write said it failed names a file that is there', async () => {
+    const bytes = new MemoryBytes()
+    const folder = await opened(bytes)
+    await folder.write('Plan.md', 'one')
+    const land = bytes.writeSlot.bind(bytes)
+    bytes.writeSlot = async (...args) => {
+      await land(...args)
+      throw new Error('no answer')
+    }
+    await expect(folder.write('Plan.md', 'two')).rejects.toThrow('no answer')
+    expect(await (await opened(bytes)).readText('Plan.md')).toBe('two')
+  })
+  test('a read under way while its file is written anew, here or in another window, reads the new bytes', async () => {
+    let meanwhile: (() => Promise<unknown>) | null = null
+    class Slow extends MemoryBytes {
+      override async read(key: string) {
+        const now = meanwhile
+        meanwhile = null
+        await now?.()
+        return super.read(key)
+      }
+    }
+    const bytes = new Slow()
+    const windows = sharedWindows(true)
+    const one = await InternalFolder.open('one', bytes, world(windows.world()))
+    await one.write('Plan.md', 'old')
+    const two = await InternalFolder.open('one', bytes, world(windows.world()))
+    for (const writer of [one, two]) {
+      meanwhile = () => writer.write('Plan.md', `new ${String(writer === one)}`)
+      expect(new TextDecoder().decode((await one.read('Plan.md')) ?? undefined)).toBe(`new ${String(writer === one)}`)
+    }
   })
   test('takes the times a file is handed, and keeps them when opened again', async () => {
     const bytes = new MemoryBytes()
@@ -52,9 +99,9 @@ describe('a folder Orden keeps', () => {
     let release = (): void => undefined
     const held = new Promise<void>((done) => (release = done))
     class Slow extends MemoryBytes {
-      override async writeText(key: string, text: string) {
-        if (text === 'two') await held
-        return super.writeText(key, text)
+      override async rewrite(from: string, key: string, text: string) {
+        await held
+        return super.rewrite(from, key, text)
       }
     }
     const folder = await opened(new Slow())
@@ -121,7 +168,7 @@ describe('a folder Orden keeps', () => {
     await folder.write('Work/x.png', new Uint8Array([1, 2]))
     await folder.remove('Work')
     expect(await folder.list()).toEqual([])
-    expect([...bytes.texts.keys(), ...bytes.blobs.keys()]).toEqual([])
+    expect(bytes.blobs.size).toBe(0)
   })
   test('takes a thing into its trash with what goes with it, and puts it back under its keys', async () => {
     const bytes = new MemoryBytes()
@@ -129,16 +176,30 @@ describe('a folder Orden keeps', () => {
     await folder.write('Paper.pdf', new Uint8Array([9]))
     await folder.write('Paper.pdf.highlights.json', '[]')
     const item = { id: 'internal-1', kind: 'note', name: 'Paper.pdf', trashedAt: 5 }
-    expect(await folder.toTrash('Paper.pdf', item, ['Paper.pdf.highlights.json'])).toBe(true)
+    const heard: string[] = []
+    folder.heard((changes) => heard.push(...changes.map(({ kind, path }) => `${kind} ${path}`)))
+    expect(await folder.toTrash('Paper.pdf', item, ['.highlights.json'])).toBe(true)
     expect(await folder.list()).toEqual([])
     expect(bytes.blobs.has('k1.pdf')).toBe(true)
+    await folder.write('Taken.pdf.highlights.json', 'theirs')
+    await expect(folder.fromTrash('internal-1', 'Taken.pdf')).rejects.toThrow('already')
+    expect(await folder.readText('Taken.pdf.highlights.json')).toBe('theirs')
+    await folder.remove('Taken.pdf.highlights.json')
+    heard.splice(2)
     await folder.fromTrash('internal-1', 'Back/Paper 2.pdf')
+    expect(heard).toEqual([
+      'removed Paper.pdf',
+      'removed Paper.pdf.highlights.json',
+      'created Back',
+      'created Back/Paper 2.pdf',
+      'created Back/Paper 2.pdf.highlights.json',
+    ])
     expect((await folder.at('Back/Paper 2.pdf'))?.key).toBe('k1.pdf')
     expect((await folder.at('Back/Paper 2.pdf.highlights.json'))?.key).toBe('k2.json')
     expect(await folder.trash()).toEqual([])
     await folder.toTrash('Back', { ...item, id: 'internal-2', kind: 'folder', name: 'Back' })
     await folder.purge('internal-2')
-    expect([...bytes.texts.keys(), ...bytes.blobs.keys()]).toEqual([])
+    expect(bytes.blobs.size).toBe(0)
   })
   test('says every change exactly, as a watcher that is never wrong would', async () => {
     const folder = await opened()

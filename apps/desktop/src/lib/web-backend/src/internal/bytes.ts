@@ -1,11 +1,11 @@
+import type { Read } from '@orden/contracts'
 import { invoke } from '../../../crate/src/api'
-import { asRead, joinPath } from '../../../platform/src/api'
+import { asRead, joinPath, mustRead } from '../../../platform/src/api'
 import { MOST_NOTE_BYTES } from '../web/commands'
 import { readsAsText } from '../web/store'
 import type { InternalBytes, Piece } from './folder'
 
 const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-const unmarked = new TextDecoder()
 function isWords(bytes: Uint8Array): boolean {
   try {
     strict.decode(bytes)
@@ -32,10 +32,17 @@ export function folderBytes(folder: string): InternalBytes {
     invoke<ArrayBuffer>('read_file', { path, ...piece }).then((bytes) => new Uint8Array(bytes), gone(path))
   return {
     readText: async (key) => {
-      const bytes = await bytesAt(at(key))
-      return bytes && isWords(bytes) ? unmarked.decode(bytes) : null
+      const read = await invoke<Read>('look_note', { path: at(key) })
+      if (read.kind === 'unread' && !read.token) throw new Error(`${at(key)} cannot be opened`)
+      return read.kind === 'text' ? read.text : null
     },
-    writeText: (key, text) => invoke<undefined>('write_note', { path: at(key), content: text }),
+    async rewrite(from, key, text) {
+      await invoke('copy_path', { from: at(from), to: at(key) })
+      await invoke('write_note', { path: at(key), content: text })
+      const made = await mustRead('file_stamp', { path: at(key) }, invoke)
+      if (!made) throw new Error(`${at(key)} went as it was written`)
+      return made.len
+    },
     read: (key, piece) => bytesAt(at(key), piece),
     write: (key, bytes) => invoke<undefined>('write_bytes', { path: at(key), bytes }),
     remove: (key) => invoke<undefined>('delete_note', { path: at(key) }),

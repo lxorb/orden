@@ -1,3 +1,4 @@
+import { shaped, unmarked } from '../web/store'
 import type { InternalBytes, InternalWorld, Piece } from './folder'
 
 const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
@@ -9,7 +10,6 @@ function words(bytes: Uint8Array): string | null {
   }
 }
 export class MemoryBytes implements InternalBytes {
-  readonly texts = new Map<string, string>()
   readonly blobs = new Map<string, Uint8Array>()
   readonly slots: (string | null)[] = [null, null]
   readonly locked = new Set<number>()
@@ -17,28 +17,24 @@ export class MemoryBytes implements InternalBytes {
   failSlots = false
   readText(key: string) {
     const blob = this.blobs.get(key)
-    const text = this.texts.get(key) ?? (blob ? words(blob) : null)
-    return Promise.resolve(text?.replace(/^\uFEFF/, '') ?? null)
+    const text = blob ? words(blob) : null
+    return Promise.resolve(text === null ? null : unmarked(text))
   }
-  writeText(key: string, text: string) {
-    this.writes += 1
-    this.blobs.delete(key)
-    this.texts.set(key, text)
-    return Promise.resolve()
+  async rewrite(from: string, key: string, text: string) {
+    const content = words(this.blobs.get(from) ?? new Uint8Array())
+    const bytes = new TextEncoder().encode(shaped(content === null ? undefined : { content }, text))
+    await this.write(key, bytes)
+    return bytes.byteLength
   }
   read(key: string, { start = 0, most = Infinity }: Piece = {}) {
-    const text = this.texts.get(key)
-    const whole = this.blobs.get(key) ?? (text === undefined ? null : new TextEncoder().encode(text))
-    return Promise.resolve(whole?.subarray(start, start + most) ?? null)
+    return Promise.resolve(this.blobs.get(key)?.subarray(start, start + most) ?? null)
   }
   write(key: string, bytes: Uint8Array) {
     this.writes += 1
-    this.texts.delete(key)
     this.blobs.set(key, bytes)
     return Promise.resolve()
   }
   remove(key: string) {
-    this.texts.delete(key)
     this.blobs.delete(key)
     return Promise.resolve()
   }

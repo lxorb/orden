@@ -30,9 +30,9 @@ export type Reading = { kind: 'open' } | { kind: 'unreadable'; why: string }
 type Channel = ReturnType<NonNullable<InternalWorld['channel']>>
 export interface InternalBytes {
   readText(key: string): Promise<string | null>
-  writeText(key: string, text: string): Promise<void>
   read(key: string, piece?: Piece): Promise<Uint8Array | null>
   write(key: string, bytes: Uint8Array): Promise<void>
+  rewrite(from: string, key: string, text: string): Promise<number>
   remove(key: string): Promise<void>
   slot(at: 0 | 1): Promise<Uint8Array | null>
   writeSlot(at: 0 | 1, text: string): Promise<void>
@@ -64,6 +64,15 @@ interface Written {
   paths: Record<string, InternalEntry>
   trash: InternalTrashed[]
 }
+export const idOf = (key: string | null): string | null => key && key.replace(/~[^.]*/, '')
+const rekeyed = (key: string, mark: string) => key.replace(/(~[^.]*)?(\.[^.]*)?$/, `~${mark}$2`)
+const toldOf = ({ key, size, modified }: InternalEntry) => ({ dir: !key, size, mtime: modified, id: idOf(key) })
+const goneOf = ({ path, entry }: Named): InternalChange => ({
+  kind: 'removed',
+  path,
+  dir: !entry.key,
+  id: idOf(entry.key),
+})
 function folderOf(path: string): string {
   const at = path.lastIndexOf('/')
   return at < 0 ? '' : path.slice(0, at)
@@ -78,6 +87,7 @@ function isEntry(value: unknown): value is InternalEntry {
     typeof one.size === 'number'
   )
 }
+const encoder = new TextEncoder()
 const strict = new TextDecoder('utf-8', { fatal: true })
 function readIndex(bytes: Uint8Array | null): Written | 'torn' | 'foreign' | null {
   if (!bytes) return null
@@ -324,13 +334,26 @@ export class InternalFolder {
   private forget(going: readonly (Named & { key: string })[]) {
     for (const one of going) this.paths.delete(one.key)
   }
+  async through<T>(path: string, read: (entry: InternalEntry & { key: string }) => Promise<T>) {
+    for (let entry = await this.at(path); entry?.key;) {
+      const { key } = entry
+      const got = await read({ ...entry, key })
+      if (got ?? false) return got
+      await this.change(async () => {
+        this.stale = true
+        await this.fresh()
+        return null
+      })
+      entry = this.atNow(path)
+      if (entry?.key === key) return undefined
+    }
+    return undefined
+  }
   async readText(path: string): Promise<string | null> {
-    const entry = await this.at(path)
-    return entry?.key ? this.bytes.readText(entry.key) : null
+    return (await this.through(path, ({ key }) => this.bytes.readText(key))) ?? null
   }
   async read(path: string, piece?: Piece): Promise<Uint8Array | null> {
-    const entry = await this.at(path)
-    return entry?.key ? this.bytes.read(entry.key, piece) : null
+    return (await this.through(path, ({ key }) => this.bytes.read(key, piece))) ?? null
   }
   private folders(path: string, at: number, changes: InternalChange[]) {
     const missing: string[] = []
@@ -364,30 +387,38 @@ export class InternalFolder {
   }
   async write(path: string, what: string | Uint8Array, was?: number | null | Check): Promise<number | null> {
     let wrote: number | null = null
-    await this.op(() =>
-      this.change(async () => {
+    let old: string | null | undefined
+    await this.op(async () => {
+      await this.change(async () => {
         const there = this.atNow(path)
         if (was !== undefined && !(await still(there, was))) return null
         if (there && !there.key) throw new Error(`${path} is a folder`)
         const at = Math.max(this.world.now(), (there?.modified ?? 0) + 1)
-        const size = typeof what === 'string' ? what.length : what.byteLength
-        const key = there?.key ?? this.newKey(path)
-        if (typeof what === 'string') await this.bytes.writeText(key, what)
-        else await this.bytes.write(key, what)
-        const now = there ? this.namedFor(path, key) : null
+        const from = there?.key
+        const key = from ? rekeyed(from, this.world.key()) : this.newKey(path)
+        const size = await this.keep(key, what, from).catch(async (error: unknown) => {
+          await this.bytes.remove(key).catch(() => undefined)
+          throw error
+        })
+        const now = from ? this.namedFor(path, from) : null
         wrote = at
-        if (now) {
-          this.paths.set(this.keyOf(now.path), { path: now.path, entry: { ...now.entry, modified: at, size } })
-          return [{ kind: 'modified', path: now.path, dir: false, size, mtime: at, id: key }]
-        }
         const changes: InternalChange[] = []
-        this.folders(path, at, changes)
-        this.paths.set(this.keyOf(path), { path, entry: { key, made: at, modified: at, size } })
-        changes.push({ kind: 'created', path, dir: false, size, mtime: at, id: key })
+        if (!now) this.folders(path, at, changes)
+        const entry = { made: at, ...now?.entry, key, modified: at, size }
+        this.paths.set(this.keyOf(now?.path ?? path), { path: now?.path ?? path, entry })
+        changes.push({ kind: now ? 'modified' : 'created', path: now?.path ?? path, ...toldOf(entry) })
+        old = now && from
         return changes
-      }),
-    )
+      })
+      if (old) await this.bytes.remove(old).catch(() => undefined)
+    })
     return wrote
+  }
+  private async keep(key: string, what: string | Uint8Array, over?: string | null): Promise<number> {
+    if (over && typeof what === 'string') return this.bytes.rewrite(over, key, what)
+    const bytes = typeof what === 'string' ? encoder.encode(what) : what
+    await this.bytes.write(key, bytes)
+    return bytes.byteLength
   }
   async stamp(path: string, modified: number, made?: number): Promise<void> {
     return this.op(() =>
@@ -396,7 +427,7 @@ export class InternalFolder {
         if (!there?.entry.key) throw new Error(`no file at ${path}`)
         const entry = { ...there.entry, modified, made: made ?? there.entry.made }
         this.paths.set(this.keyOf(there.path), { path: there.path, entry })
-        return [{ kind: 'modified', path: there.path, dir: false, size: entry.size, mtime: modified, id: entry.key }]
+        return [{ kind: 'modified', path: there.path, ...toldOf(entry) }]
       }),
     )
   }
@@ -451,9 +482,7 @@ export class InternalFolder {
           for (const { rest, path: was, entry } of moving) {
             const path = `${to}${end}${rest}`
             this.paths.set(this.keyOf(path), { path, entry })
-            if (rest) continue
-            const { key, size, modified } = entry
-            changes.push({ kind: 'renamed', from: was, path, dir: !key, size, mtime: modified, id: key })
+            if (!rest) changes.push({ kind: 'renamed', from: was, path, ...toldOf(entry) })
           }
         }
         return changes
@@ -482,7 +511,7 @@ export class InternalFolder {
         this.folders(to, at, changes)
         for (const { path, entry } of made) {
           this.paths.set(this.keyOf(path), { path, entry })
-          changes.push({ kind: 'created', path, dir: !entry.key, size: entry.size, mtime: at, id: entry.key })
+          changes.push({ kind: 'created', path, ...toldOf(entry) })
         }
         return changes
       })
@@ -497,11 +526,12 @@ export class InternalFolder {
         const inside = going.some((one) => one.rest && one.entry.key)
         if (!going.length || (was !== undefined && (inside || !(await still(this.atNow(path), was))))) return null
         removed = true
-        const { path: at = path, entry } = going.find((one) => one.rest === '') ?? {}
-        going.push(...beside.flatMap((end) => this.under(`${path}${end}`)))
+        const top = going.find((one) => !one.rest)
+        const beyond = beside.flatMap((end) => this.under(`${path}${end}`))
+        going.push(...beyond)
         this.forget(going)
         keys = going.flatMap((one) => (one.entry.key ? [one.entry.key] : []))
-        return [{ kind: 'removed', path: at, dir: !entry?.key, id: entry?.key ?? null }]
+        return top ? [top, ...beyond].map(goneOf) : [{ kind: 'removed', path, dir: true, id: null }]
       })
       for (const key of keys) await this.bytes.remove(key).catch(() => undefined)
       return removed
@@ -523,11 +553,10 @@ export class InternalFolder {
         const going = this.under(path)
         const top = going.find((one) => one.rest === '')
         if (!top || (was && !(await was(top.entry)))) return null
-        for (const one of beside) {
-          if (!one.startsWith(top.path) || one === top.path) continue
-          const at = this.paths.get(this.keyOf(one))
-          if (at) going.push({ rest: at.path.slice(top.path.length), key: this.keyOf(one), ...at })
-        }
+        const beyond = beside.flatMap((end) =>
+          this.under(`${path}${end}`).map((one) => ({ ...one, rest: `${end}${one.rest}` })),
+        )
+        going.push(...beyond)
         this.forget(going)
         this.trashed.push({
           ...item,
@@ -535,7 +564,7 @@ export class InternalFolder {
           held: going.map((one) => [one.rest, one.entry]),
         })
         taken = true
-        return [{ kind: 'removed', path: top.path, dir: !top.entry.key, id: top.entry.key }]
+        return [top, ...beyond].map(goneOf)
       })
       return taken
     })
@@ -544,12 +573,13 @@ export class InternalFolder {
     return this.op(async () => {
       const at = this.world.now()
       const key = this.newKey(from)
-      await this.bytes.writeText(key, text)
+      const bytes = encoder.encode(text)
+      await this.bytes.write(key, bytes)
       await this.change(() => {
         this.trashed.push({
           ...item,
           from,
-          held: [['', { key, made: at, modified: at, size: text.length }]],
+          held: [['', { key, made: at, modified: at, size: bytes.byteLength }]],
         })
         return []
       })
@@ -560,23 +590,16 @@ export class InternalFolder {
       await this.change(() => {
         const item = this.trashed.find((one) => one.id === id)
         if (!item) throw new Error('nothing to restore')
-        if (this.atNow(to)) throw new Error(`something is at ${to} already`)
+        for (const [rest] of item.held) {
+          if (this.atNow(`${to}${rest}`)) throw new Error(`something is at ${to}${rest} already`)
+        }
         const at = this.world.now()
         const changes: InternalChange[] = []
         this.folders(to, at, changes)
         for (const [rest, entry] of [...item.held].sort((a, b) => a[0].length - b[0].length)) {
           const path = `${to}${rest}`
           this.paths.set(this.keyOf(path), { path, entry })
-          if (rest === '') {
-            changes.push({
-              kind: 'created',
-              path,
-              dir: !entry.key,
-              size: entry.size,
-              mtime: entry.modified,
-              id: entry.key,
-            })
-          }
+          if (!rest.startsWith('/')) changes.push({ kind: 'created', path, ...toldOf(entry) })
         }
         this.trashed = this.trashed.filter((one) => one !== item)
         return changes

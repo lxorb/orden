@@ -229,7 +229,7 @@ describe('the engine over a space Orden keeps', () => {
     await webInvoke('write_note', { path: `${root}/.Inbox.md`, content: '- [ ] buy kumquats' })
     await settled()
     const inbox = await folder.at('.Inbox.md')
-    expect(bytes.texts.get(inbox?.key ?? '')).toBe('- [ ] buy kumquats')
+    expect(await bytes.readText(inbox?.key ?? '')).toBe('- [ ] buy kumquats')
     expect(here.entryAt(`${root}/.Inbox.md`)?.kind).toBe('note')
     expect((await listInternal(root))?.map((one) => one.path)).toContain(`${root}/.Inbox.md`)
     const tree = await webInvoke<{ children: { name: string }[] }>('read_tree', { root })
