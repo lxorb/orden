@@ -245,6 +245,7 @@ describe('what is heard while a first pass runs', () => {
       },
       ready: () => ready,
       changed: () => undefined,
+      tell: () => undefined,
     } as unknown as Watching)
     const hear = async (news: object) => {
       watch.heard({ root: ROOT, changes: [], scan: false, gone: false, ...news })
@@ -332,6 +333,7 @@ describe('a rename another program makes', () => {
       },
       ready: () => true,
       changed: () => undefined,
+      tell: () => undefined,
     } as unknown as Watching)
     watch.heard({
       root: ROOT,
@@ -401,6 +403,7 @@ describe('a note another program moves', () => {
       },
       ready: () => true,
       changed: () => undefined,
+      tell: () => undefined,
     } as unknown as Watching)
     watch.heard({ root: ROOT, scan: false, gone: false, changes })
     await vi.waitFor(() => expect(done.length).toBeGreaterThanOrEqual(count))
@@ -507,6 +510,7 @@ describe('a space whose folder is gone', () => {
       },
       ready: () => true,
       changed: () => (on.batches += 1),
+      tell: () => undefined,
     } as unknown as Watching)
     const hear = async (news: object) => {
       const before = on.batches
@@ -584,6 +588,7 @@ describe('a space whose folder came back', () => {
       },
       ready: () => ready.now,
       changed: () => (on.batches += 1),
+      tell: () => undefined,
     } as unknown as Watching)
     listing.answer = () =>
       Promise.resolve([...on.there].map((path) => ({ path, dir: false, size: 0, mtime: 0, id: null })))

@@ -1,26 +1,7 @@
+import type { Listed, SpaceChange, SpaceNews } from '@orden/contracts'
 import { Channel, invoke } from './native'
 
-export interface Listed {
-  path: string
-  dir: boolean
-  size: number
-  mtime: number
-  mark?: string
-  id: string | null
-  unlisted?: true
-  drive?: string
-}
-export type SpaceChange =
-  | ({ kind: 'created' | 'modified' } & Listed)
-  | { kind: 'removed'; path: string; dir: boolean; id: string | null }
-  | ({ kind: 'renamed'; from: string } & Listed)
-export interface SpaceNews {
-  root: string
-  changes: SpaceChange[]
-  scan: boolean
-  gone: boolean
-  unwatched?: 'folders' | 'limit'
-}
+export type { Listed, SpaceChange, SpaceNews }
 export function watchSpaces(roots: readonly string[], heard: (news: SpaceNews) => void): Promise<void> {
   const news = new Channel<unknown>()
   news.onmessage = (message) => {

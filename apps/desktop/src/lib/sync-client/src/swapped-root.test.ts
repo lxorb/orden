@@ -114,7 +114,12 @@ async function world(names: readonly string[] = NAMES, device = 'here', id = 'si
   }
   let once: () => void = () => undefined
   const watch = async (one: typeof engine) => {
-    const watching = await watchFolders({ engine: one, ready: () => true, changed: () => once() })
+    const watching = await watchFolders({
+      engine: one,
+      ready: () => true,
+      tell: () => undefined,
+      changed: () => once(),
+    })
     return { watching, heard: at.heard }
   }
   let watched = await watch(engine)

@@ -1,19 +1,11 @@
 import { untrack } from 'svelte'
-import { links } from '../../link-index/src/api'
+import { links, readsWords } from '../../link-index/src/api'
 import { account } from '../../accounts/src/api'
-import {
-  keptShaped,
-  log,
-  isMarkdownPath,
-  fileThere,
-  withinSpace,
-  whenQuiet,
-  windows,
-  readText,
-} from '../../platform/src/api'
+import { keptShaped, log, samePath, fileThere, withinSpace, whenQuiet, windows, readText } from '../../platform/src/api'
 import { unawaited } from '@orden/contracts'
 import { isBaseTarget } from '@orden/markdown/links'
 import { onUnwatched, landedElsewhere, type SpaceChange, type SpaceNews, watchSpaces } from '../../crate/src/api'
+import { sync } from '../../sync-store/src/api'
 import { type Leadership, leadSync } from '../../sync-client/src/api'
 import { type FileOp, landing } from '../../file-ops/src/api'
 import { workspace } from './workspace.svelte'
@@ -27,9 +19,13 @@ function dotted(path: string): boolean {
   return (inside ?? path).split('/').some((part) => part.startsWith('.'))
 }
 const listAgain = whenQuiet(() => void workspace.loadTree(), 100)
+function heldHere(path: string) {
+  const note = workspace.documentAt(path)
+  return note && !sync.engine?.joinedOf(note) ? note : null
+}
 async function lookAt(path: string): Promise<void> {
   const taken = async () => {
-    const note = workspace.documentAt(path)
+    const note = heldHere(path)
     if (!note) return
     const read = await readText(path)
     if (read === null) return
@@ -49,7 +45,7 @@ async function reread(path: string): Promise<void> {
   const text = await readText(path)
   if (text === null) return
   links.noteSaved(path, text)
-  if (isBaseTarget(path)) windows.say('words', { path, text })
+  windows.say('words', { path, text })
 }
 async function told(seen: FileOp) {
   const op: FileOp = { ...seen, outside: true }
@@ -74,8 +70,7 @@ function lockedAlike(from: string, to: string) {
   workspace.protection.copied(from, to, workspace.rootHolding(from), workspace.rootHolding(to))
 }
 async function moved(from: string, to: string, dir: boolean) {
-  if (landing(to)) return
-  if (await fileThere(from)) {
+  if (!samePath(from, to) && (await fileThere(from))) {
     lockedAlike(from, to)
     return
   }
@@ -105,11 +100,14 @@ export async function heardChange(change: SpaceChange): Promise<void> {
     if (change.kind !== 'removed' && /\.pdf$/i.test(change.path)) paperRewritten(change.path)
   }
   if (change.kind === 'removed') return gone(change.path, change.dir)
-  if (change.kind === 'renamed') await moved(change.from, change.path, change.dir)
+  if (change.kind === 'renamed') {
+    if (landing(change.path)) return
+    await moved(change.from, change.path, change.dir)
+  }
   if (change.kind === 'created') await came(change.path, change.dir)
   if (change.dir) return
-  if (workspace.documentAt(change.path)) await lookAt(change.path)
-  else if (isBaseTarget(change.path) || (isMarkdownPath(change.path) && change.kind !== 'renamed'))
+  if (heldHere(change.path)) await lookAt(change.path)
+  else if (isBaseTarget(change.path) || (readsWords(change.path) && change.kind !== 'renamed'))
     await reread(change.path)
 }
 async function lookAtAll(): Promise<void> {
