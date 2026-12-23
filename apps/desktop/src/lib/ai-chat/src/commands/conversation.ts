@@ -1,11 +1,12 @@
 import { copyText } from '../../../ui-controls/src/api'
-import { workspace } from '../../../workspace/src/api'
 import type { AutoCompact, Thread, Turn } from '../../../ai-providers/src/api'
 import { compactsAt } from '../chat/usage'
+import { threadMarkdown } from '../store/export'
 import { tokens } from './account'
 import { shown } from './evaluate'
 import type { Host } from './host'
 import { tasks, type TaskKind } from './tasks.svelte'
+import type { Panel } from './types'
 
 const RECAP =
   'Say in one line of at most eight words what this conversation is about. Answer with the line alone, in the language of the conversation, without quotation marks.'
@@ -35,30 +36,10 @@ export async function copy(thread: Thread, args: string): Promise<boolean> {
   if (words) await copyText(words)
   return !!words
 }
-export function markdownOf(thread: Pick<Thread, 'title' | 'turns'>, title = thread.title): string {
-  const body = thread.turns.flatMap((turn) => {
-    if (turn.role === 'you') {
-      const text = turn.draft?.text.trim()
-      return text ? [text.replace(/^/gm, '> ')] : []
-    }
-    const words = wordsOf(turn).trim()
-    return words ? [words] : []
-  })
-  return [title ? `# ${title}` : '', ...body].filter(Boolean).join('\n\n') + '\n'
-}
-export async function exportThread(host: Host, thread: Thread, name: string): Promise<void> {
-  const named = name.trim()
-  if (!named) {
-    await copyText(markdownOf(thread))
-    return
-  }
-  const root = workspace.spaces.find((one) => one.id === thread.space)?.root
-  const path = root ? await workspace.noteFrom(markdownOf(thread, named), root) : null
-  if (path) await workspace.open(path)
-  else {
-    const why = root ? 'you can only read this space' : 'no such space'
-    host.line(thread, `Save as a note: ${why}`)
-  }
+export async function exportThread(panel: Panel, thread: Thread, name: string): Promise<void> {
+  const title = name.trim()
+  if (title) await panel.noteFrom(threadMarkdown({ ...thread, title }, title))
+  else await copyText(threadMarkdown(thread, 'Untitled'))
 }
 export function autocompactIn(args: string): AutoCompact | null {
   const word = args.trim().toLowerCase()

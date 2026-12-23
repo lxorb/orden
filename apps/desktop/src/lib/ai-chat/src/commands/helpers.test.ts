@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Turn } from '../../../ai-providers/src/chat/types'
-import { autocompactIn, markdownOf, nthAnswer } from './conversation'
+import { autocompactIn, nthAnswer } from './conversation'
 import { batchTargets, researchPrompt } from './helpers'
 import { languageIn } from './words'
 
@@ -30,11 +30,6 @@ describe('the commands on a thread', () => {
     expect(nthAnswer(thread, 1)).toBe('second')
     expect(nthAnswer(thread, 2)).toBe('first')
     expect(nthAnswer(thread, 3)).toBe('')
-  })
-  test('/export writes the thread as markdown, the reader quoted', () => {
-    expect(markdownOf({ title: 'Herons', turns: [you('where?\nnow'), model('In Reading.')] })).toBe(
-      '# Herons\n\n> where?\n> now\n\nIn Reading.\n',
-    )
   })
   test('/autocompact reads auto, off and a count', () => {
     expect(autocompactIn('auto')).toBe('auto')

@@ -14,6 +14,12 @@ vi.mock('../commands/found', () => ({
   rootOfSpace: (space: string) => (space === 'space' ? '/space' : null),
   wordsOf: (note: NoteCommand | null) => Promise.resolve(note?.body ?? ''),
 }))
+vi.mock('../../../ai-providers/src/complete', async (original) => ({
+  ...(await original<typeof import('../../../ai-providers/src/complete')>()),
+  complete: () => Promise.resolve('Hovering birds'),
+}))
+const { ai } = await import('../../../ai-providers/src/api')
+const { passageAttachments } = await import('../store/citations')
 const { commands, effortIn } = await import('./index')
 const { ROWS } = await import('./table')
 const { tasks } = await import('../commands/tasks.svelte')
@@ -37,6 +43,10 @@ function fakePanel(thread: Thread) {
     },
     branch: log('branch'),
     exportThread: () => Promise.resolve(),
+    noteFrom: (text: string) => {
+      log('noteFrom')(text)
+      return Promise.resolve()
+    },
     archive: log('archive'),
     remove: () => Promise.resolve(),
     stop: log('stop'),
@@ -108,6 +118,30 @@ describe('the menu', () => {
       'send("tidy Inbox")',
       'toggleFolded()',
       'openContext()',
+    ])
+  })
+  test('/recap names the chat it was asked in, and /export keeps the sources of an answer', async () => {
+    const { panel, calls } = fakePanel(thread)
+    const rows = commands(panel)
+    vi.spyOn(ai, 'provider').mockReturnValue({ id: 'p', kind: 'openai', name: 'P', baseUrl: '', model: 'm' })
+    thread.turns.push(
+      {
+        id: 'y',
+        role: 'you',
+        at: 0,
+        parts: [],
+        draft: {
+          text: 'Why?',
+          attachments: passageAttachments([{ path: 'Birds/Hovering.md', name: 'Hovering', line: 3, text: 'wind' }]),
+        },
+      },
+      { id: 'm', role: 'model', at: 0, parts: [{ kind: 'text', text: 'The wind [1].' }] },
+    )
+    await run(rows, 'recap', '', panel)
+    await run(rows, 'export', 'Kestrels', panel)
+    expect(calls).toEqual([
+      `rename("Hovering birds","${thread.id}")`,
+      `noteFrom(${JSON.stringify('# Kestrels\n\n> Why?\n\nThe wind [[Birds/Hovering|Hovering]].\n')})`,
     ])
   })
   test('puts words in the field for /help and /mention', async () => {

@@ -54,10 +54,10 @@ const RUNS: Record<string, Run> = {
   resume: ({ args, panel }) => panel.showThreads(args),
   rename: async ({ args, thread, panel }, host) => {
     if (args || !thread?.turns.length) await panel.rename(args || undefined)
-    else await panel.rename((await recap(host, thread)) || undefined)
+    else await panel.rename((await recap(host, thread)) || undefined, thread.id)
   },
   recap: async ({ thread, panel }, host) => {
-    if (thread?.turns.length) await panel.rename((await recap(host, thread)) || undefined)
+    if (thread?.turns.length) await panel.rename((await recap(host, thread)) || undefined, thread.id)
   },
   branch: ({ args, panel }) => panel.branch(args || undefined),
   fork: ({ args, thread }, host) => {
@@ -84,8 +84,8 @@ const RUNS: Record<string, Run> = {
   copy: async ({ args, thread }) => {
     if (thread) await copy(thread, args)
   },
-  export: async ({ args, thread, panel }, host) => {
-    if (thread) await exportThread(host, thread, args)
+  export: async ({ args, thread, panel }) => {
+    if (thread) await exportThread(panel, thread, args)
     else await panel.exportThread()
   },
   archive: ({ panel }) => panel.archive(),

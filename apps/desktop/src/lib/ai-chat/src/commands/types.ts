@@ -24,9 +24,10 @@ export interface Panel {
   send(text: string): void
   newThread(): void
   showThreads(query?: string): void
-  rename(name?: string): Promise<void>
+  rename(name?: string, id?: string): Promise<void>
   branch(name?: string): void
   exportThread(): Promise<void>
+  noteFrom(text: string): Promise<void>
   archive(): void
   remove(): Promise<void>
   stop(): void
