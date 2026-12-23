@@ -4,13 +4,13 @@ import {
   type Env,
   fits,
   followOnlyNote,
+  forgetWords,
   FRONT_REV,
   hooks,
   hashNamed,
   keepPictures,
   pokeNow,
   keepVersion,
-  keepWords,
   laterOf,
   madeByAnother,
   makerOf,
@@ -27,13 +27,10 @@ import {
   PROTECTED,
   type Reached,
   readBody,
-  readFront,
-  rememberOldPaths,
   ROOM_AWAY,
   saidAs,
   saidOnce,
   sha256,
-  titleFrom,
   type Variables,
   under,
   versionAt,
@@ -159,13 +156,15 @@ export async function addNote(
     )
   ).seq
   await env.NOTES.put(noteKey(spaceId, note.id), content)
-  await keepVersion(env, note, content, by).catch(() => undefined)
-  await keepWords(env, note, content, titleFrom(note.path, content)).catch(() => undefined)
-  await keepAssets(env, note, content, vouch, [], maker ? [maker] : [])
+  await keepBeside(env, note, content, by, { vouches: vouch, writers: maker ? [maker] : [] })
+  return note
+}
+async function keepBeside(env: Env, note: Note, content: string, by: string, saving: Saving): Promise<void> {
+  await keepVersion(env, note, content, by, saving.docBy ?? saving.versionBy ?? null).catch(() => undefined)
+  await keepAssets(env, note, content, saving.vouches, saving.unvouched, saving.writers)
   await hooks()
     .chats.linkPointer(env, note, content)
     .catch(() => undefined)
-  return note
 }
 async function placeNote(
   env: Env,
@@ -199,12 +198,7 @@ async function placeNote(
   const note = await env.DB.prepare('select * from notes where id = ?').bind(placed.made).first<Note>()
   if (!note) throw new Error('a note made in the tree is not there')
   await env.NOTES.put(noteKey(spaceId, note.id), content)
-  await keepVersion(env, note, content, by).catch(() => undefined)
-  await keepWords(env, note, content, titleFrom(note.path, content)).catch(() => undefined)
-  await keepAssets(env, note, content, vouch, [], maker ? [maker] : [])
-  await hooks()
-    .chats.linkPointer(env, note, content)
-    .catch(() => undefined)
+  await keepBeside(env, note, content, by, { vouches: vouch, writers: maker ? [maker] : [] })
   return note
 }
 export class NoteTaken extends Error {
@@ -309,15 +303,12 @@ export async function saveNote(
   updated.seq = written.seq
   if (words) updated.doc_seq = written.seq
   await env.NOTES.put(noteKey(note.space_id, note.id), content)
-  await keepVersion(env, updated, content, by, saving.docBy ?? saving.versionBy ?? null).catch(() => undefined)
-  await rememberOldPaths(env, note, path, readFront(updated.front)).catch(() => undefined)
   await followOnlyNote(env, note.space_id, [{ from: note.path, to: path }], []).catch(() => undefined)
   if (note.path !== path) await sharedTreeMoved(env, note.space_id).catch(() => undefined)
-  await keepWords(env, updated, content, titleFrom(path, content)).catch(() => undefined)
-  await keepAssets(env, updated, content, saving.vouches, saving.unvouched, saving.writers)
-  await hooks()
-    .chats.linkPointer(env, updated, content)
+  await forgetWords(env, note.id)
+    .run()
     .catch(() => undefined)
+  await keepBeside(env, updated, content, by, saving)
   return updated
 }
 export function presentNote(note: Note) {

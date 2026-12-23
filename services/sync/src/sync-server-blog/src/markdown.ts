@@ -8,7 +8,7 @@ import {
 } from '@orden/markdown'
 import { diagramAlt, diagramFigure, diagramKey, isDiagram } from '@orden/markdown/diagrams'
 import '@orden/markdown/eager'
-import { askInChunks, escape, type Note, places, readFront } from '../../sync-server/src/api'
+import { among, escape, type Note, readFront } from '../../sync-server/src/api'
 import { noteKey } from '../../sync-server-engine/src/api'
 import { type Around, type Drawn, isMarkdown, nameOf, pictureAt, resolvers, stemOf } from './around'
 import { blogFence } from './code'
@@ -41,16 +41,13 @@ async function embedded(around: Around, source: string): Promise<(link: Wikilink
   return (link) => bodies.get(nameOf(link.target)) ?? null
 }
 async function heldDiagrams(around: Around, hashes: readonly string[]): Promise<Set<string>> {
-  if (!hashes.length) return new Set<string>()
-  const found = await askInChunks(hashes, async (chunk) => {
-    const { results } = await around.env.DB.prepare(
-      `select hash from blobs where user_id = ? and type = 'image/svg+xml'
-        and hash in (${places(chunk.length)})`,
-    )
-      .bind(around.space.user_id, ...chunk)
-      .all<{ hash: string }>()
-    return results
-  })
+  const found = await among<{ hash: string }>(
+    around.env,
+    hashes,
+    `select hash from blobs where user_id = ?2 and type = 'image/svg+xml'
+        and hash in (select value from json_each(?1))`,
+    around.space.user_id,
+  )
   return new Set(found.map((row) => row.hash))
 }
 async function diagramsIn(around: Around, source: string): Promise<Map<string, string>> {

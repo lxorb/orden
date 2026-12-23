@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { chunks, cleanPersonName, isEmail, normaliseEmail, places, staysInside } from '../src/api'
+import { chunks, cleanPersonName, isEmail, normaliseEmail, places } from '../src/api'
 import { hooks, wire } from '../src/hooks'
 import { type TestEnv, testEnv } from './fakes'
 
@@ -9,13 +9,6 @@ beforeEach(() => {
 })
 afterEach(() => env.close())
 describe('helpers', () => {
-  test('a path stays inside the space unless it climbs out, starts at a root or names a disk', () => {
-    expect(staysInside('Plans/Q3.md')).toBe(true)
-    expect(staysInside('../outside.md')).toBe(false)
-    expect(staysInside('/etc/passwd')).toBe(false)
-    expect(staysInside('C:/notes.md')).toBe(false)
-    expect(staysInside('back\\slash.md')).toBe(false)
-  })
   test('addresses compare without case or spaces around them, names lose control characters', () => {
     expect(normaliseEmail('  One@Example.COM ')).toBe('one@example.com')
     expect(isEmail('one@example.com')).toBe(true)

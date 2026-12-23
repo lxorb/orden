@@ -17,10 +17,6 @@ import type { Env, Variables } from './types'
 
 const MOST_BYTES = 256 * 1024
 const TOO_LARGE = 'a batch is at most 256 KB'
-const AN_HOUR = 60 * 60 * 1000
-const A_DAY = 24 * AN_HOUR
-const FROM_ONE_MACHINE = 60
-const ALL_IN_A_DAY = 500_000
 const POSTHOG_HOST = 'https://eu.i.posthog.com'
 const CAPTURE = `${POSTHOG_HOST}/batch/`
 const NOT_FORWARDED = 'usage could not be passed on - try again later'
@@ -76,39 +72,27 @@ async function uuidOf(...parts: string[]): Promise<string> {
 }
 async function usageEvents(event: UsageDay, timestamp: string): Promise<Captured[]> {
   const base = shared(event)
-  const made: [string, string, Record<string, unknown>][] = [
-    [
-      'active day',
-      '',
-      {
-        notes: event.sizes.notes,
-        spaces: event.sizes.spaces,
-        tabs: event.sizes.tabs,
-      },
-    ],
+  const { notes, spaces, tabs } = event.sizes
+  type Made = [name: string, key: string, properties: Record<string, unknown>]
+  const each = <T>(from: Record<string, T>, made: (key: string, value: T) => Made) =>
+    Object.entries(from).map(([key, value]) => made(key, value))
+  const eachOfEach = <T>(
+    from: Record<string, Record<string, T>>,
+    made: (outer: string, inner: string, value: T) => Made,
+  ) => Object.entries(from).flatMap(([outer, inside]) => each(inside, (inner, value) => made(outer, inner, value)))
+  const made: Made[] = [
+    ['active day', '', { notes, spaces, tabs }],
+    ...eachOfEach(event.commands, (command, via, count) => ['command', `${command}/${via}`, { command, via, count }]),
+    ...each(event.features, (feature, minutes) => ['feature', feature, { feature, minutes }]),
+    ...each(event.tabs, (kind, minutes) => ['tab', kind, { kind, minutes }]),
+    ...eachOfEach(event.settings, (setting, value, count) => [
+      'setting changed',
+      `${setting}/${value}`,
+      { setting, value, count },
+    ]),
+    ...each(event.onboarding, (step, count) => ['onboarding step', step, { step, count }]),
+    ...each(event.startup, (bucket, count) => ['startup', bucket, { bucket, count }]),
   ]
-  for (const [command, ways] of Object.entries(event.commands)) {
-    for (const [via, count] of Object.entries(ways)) {
-      made.push(['command', `${command}/${via}`, { command, via, count }])
-    }
-  }
-  for (const [feature, minutes] of Object.entries(event.features)) {
-    made.push(['feature', feature, { feature, minutes }])
-  }
-  for (const [kind, minutes] of Object.entries(event.tabs)) {
-    made.push(['tab', kind, { kind, minutes }])
-  }
-  for (const [setting, values] of Object.entries(event.settings)) {
-    for (const [value, count] of Object.entries(values)) {
-      made.push(['setting changed', `${setting}/${value}`, { setting, value, count }])
-    }
-  }
-  for (const [step, count] of Object.entries(event.onboarding)) {
-    made.push(['onboarding step', step, { step, count }])
-  }
-  for (const [bucket, count] of Object.entries(event.startup)) {
-    made.push(['startup', bucket, { bucket, count }])
-  }
   return Promise.all(
     made.map(async ([name, key, properties]) => ({
       event: name,
@@ -153,8 +137,7 @@ usage.post('/', async (context) => {
   const env = context.env
   const machine = machineOf(context.req)
   const allowed =
-    (machine === null || (await within(env, 'usage-from', await sha256(machine), FROM_ONE_MACHINE, AN_HOUR))) &&
-    (await within(env, 'usage', 'all', ALL_IN_A_DAY, A_DAY))
+    (await within(env, 'usage-from', machine && (await sha256(machine)))) && (await within(env, 'usage', 'all'))
   if (!allowed) return context.json({ error: TRY_IN_AN_HOUR }, 429)
   const at = now()
   const today = dayOf(at)

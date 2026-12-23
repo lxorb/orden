@@ -4,7 +4,7 @@ import { MOST_BEHIND, MOST_PAGE, TYPING_EVERY } from '@orden/chats/limits'
 import { clientFrameOf, eventOf, isWho, messageOf, type Refusal, type ServerFrame } from '@orden/chats/wire'
 import { BEAT, BEAT_ANSWER } from '@orden/sync-core'
 import {
-  places,
+  among,
   closedBack,
   OPEN_HEADER,
   openAnswer,
@@ -76,7 +76,7 @@ const NAMES_FILE = `select 1 from messages m
                         or json_extract(f.value, '$.preview') = ?1))
   limit 1`
 const REACHERS_FOR = 60_000
-function filesOfHeld(post: Post): string[] {
+function filesOfHeld(post: Pick<Post, 'files' | 'preview'>): string[] {
   return [
     ...(post.files ?? []).flatMap((file) => (file.preview ? [file.hash, file.preview] : [file.hash])),
     ...(post.preview?.picture ? [post.preview.picture] : []),
@@ -432,20 +432,15 @@ export class ChatLog implements DurableObject {
   private async holds(person: Person, event: Event): Promise<boolean> {
     const post = event.kind === 'schedule' ? event.post : event
     if (post.kind !== 'post' && post.kind !== 'edit') return true
-    const hashes = new Set<string>()
-    for (const file of post.files ?? []) {
-      hashes.add(file.hash)
-      if (file.preview) hashes.add(file.preview)
-    }
-    if (post.kind === 'post' && post.preview?.picture) hashes.add(post.preview.picture)
-    if (!hashes.size) return true
-    if (person.guest) return false
-    const { results } = await this.env.DB.prepare(
-      `select distinct hash from blobs where user_id = ? and hash in (${places(hashes.size)})`,
+    const hashes = [...new Set(filesOfHeld(post))]
+    if (hashes.length && person.guest) return false
+    const held = await among(
+      this.env,
+      hashes,
+      'select distinct hash from blobs where user_id = ?2 and hash in (select value from json_each(?1))',
+      person.id,
     )
-      .bind(person.id, ...hashes)
-      .all<{ hash: string }>()
-    return results.length === hashes.size
+    return held.length === hashes.length
   }
   private heldFilesOf(who: string): string[] {
     const rows = this.sql.exec<{ post: string }>('select post from scheduled where author = ?', who)
@@ -836,9 +831,9 @@ export class ChatLog implements DurableObject {
     const poster = effects.freedBy
     await this.env.DB.batch([
       ...(poster && !poster.startsWith('guest:') ? [noteUnusedBy(this.env, hubIdOf(poster), loose, Date.now())] : []),
-      this.env.DB.prepare(`delete from chat_files where chat_id = ? and hash in (${places(loose.length)})`).bind(
+      this.env.DB.prepare('delete from chat_files where chat_id = ? and hash in (select value from json_each(?))').bind(
         chat,
-        ...loose,
+        JSON.stringify(loose),
       ),
     ])
   }

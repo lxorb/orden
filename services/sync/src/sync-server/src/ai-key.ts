@@ -1,3 +1,4 @@
+import { base64Of, fromBase64 } from './crypto'
 import type { Env } from './types'
 
 const encoder = new TextEncoder()
@@ -11,17 +12,6 @@ export interface KeyState {
   tail: string
 }
 const VERSION = '1'
-function base64(bytes: Uint8Array): string {
-  let out = ''
-  for (const byte of bytes) out += String.fromCharCode(byte)
-  return btoa(out)
-}
-function bytes(text: string): Uint8Array {
-  const raw = atob(text)
-  const out = new Uint8Array(raw.length)
-  for (let at = 0; at < raw.length; at++) out[at] = raw.charCodeAt(at)
-  return out
-}
 async function under(secret: string, userId: string, salt: string): Promise<CryptoKey> {
   const material = await crypto.subtle.importKey('raw', encoder.encode(secret), 'HKDF', false, ['deriveKey'])
   return crypto.subtle.deriveKey(
@@ -44,7 +34,7 @@ export async function sealed(secret: string, userId: string, key: string, salt: 
     await under(secret, userId, salt),
     encoder.encode(key),
   )
-  return `${VERSION}.${base64(nonce)}.${base64(new Uint8Array(sealedBytes))}`
+  return `${VERSION}.${base64Of(nonce)}.${base64Of(new Uint8Array(sealedBytes))}`
 }
 export async function opened(
   secret: string,
@@ -56,9 +46,9 @@ export async function opened(
   if (version !== VERSION || !nonce || !body) return null
   try {
     const open = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: bytes(nonce), additionalData: encoder.encode(userId) },
+      { name: 'AES-GCM', iv: fromBase64(nonce), additionalData: encoder.encode(userId) },
       await under(secret, userId, salt),
-      bytes(body),
+      fromBase64(body),
     )
     return decoder.decode(open)
   } catch {

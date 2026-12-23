@@ -1,13 +1,9 @@
 import type { Context } from 'hono'
-import { NO_SUCH_SPACE, now, readBody, type Env, type Variables } from '../../../sync-server/src/api'
+import { NO_SUCH_SPACE, now, readBody, type App } from '../../../sync-server/src/api'
 import { ONLY_THOSE_WHO_MANAGE, reachedSpace } from '../../../sync-server-engine/src/api'
 import { closeChats } from './ask'
 import { toldOfCategories } from './categories'
 
-interface App {
-  Bindings: Env
-  Variables: Variables
-}
 export async function turnChats(context: Context<App>): Promise<Response> {
   const env = context.env
   const body = await readBody(context)

@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import type { Env } from '../../../sync-server/src/api'
+import { sha256, type Env } from '../../../sync-server/src/api'
 
 let bytes: ArrayBuffer | null = null
 let digest: Promise<string> | null = null
@@ -8,12 +8,7 @@ export function carry(bundle: ArrayBuffer): void {
   digest = null
 }
 export async function bundleSha(): Promise<string | null> {
-  if (!bytes) return null
-  const carried = bytes
-  digest ??= crypto.subtle
-    .digest('SHA-256', carried)
-    .then((hash) => [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, '0')).join(''))
-  return await digest
+  return bytes && (await (digest ??= sha256(bytes)))
 }
 export const machineBundle = new Hono<{ Bindings: Env }>()
 machineBundle.get('/current', async (context) => {

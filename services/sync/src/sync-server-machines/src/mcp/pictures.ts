@@ -1,4 +1,4 @@
-import type { Env, User } from '../../../sync-server/src/api'
+import { base64Of, type Env, type User } from '../../../sync-server/src/api'
 import { blobKey, seesPicture, shownInPublic } from '../../../sync-server-engine/src/api'
 import type { TokenRow } from './tokens'
 
@@ -20,11 +20,6 @@ export const PICTURE_TOOLS = [
 ]
 type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
 const said = (text: string): Content[] => [{ type: 'text', text }]
-function base64(bytes: Uint8Array): string {
-  let out = ''
-  for (let at = 0; at < bytes.length; at += 0x8000) out += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
-  return btoa(out)
-}
 export async function readPicture(env: Env, token: TokenRow, args: Record<string, unknown>): Promise<Content[]> {
   const address = typeof args.address === 'string' ? args.address.trim() : ''
   const hash = PICTURE.exec(address)?.[1]?.toLowerCase()
@@ -41,5 +36,5 @@ export async function readPicture(env: Env, token: TokenRow, args: Record<string
   if (!object || !type) return said('No picture there that you can see.')
   if (!SHOWN.has(type)) return said('That picture is in a kind that cannot be shown here.')
   if (object.size > MOST_BYTES) return said('That picture is too large to show here.')
-  return [{ type: 'image', data: base64(new Uint8Array(await object.arrayBuffer())), mimeType: type }]
+  return [{ type: 'image', data: base64Of(new Uint8Array(await object.arrayBuffer())), mimeType: type }]
 }

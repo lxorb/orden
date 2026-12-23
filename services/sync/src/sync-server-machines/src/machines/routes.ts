@@ -1,12 +1,11 @@
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
-import { readBody, askHub, newId, now, type Env, type Variables } from '../../../sync-server/src/api'
+import { readBody, askHub, newId, now, type Env, type Variables, within } from '../../../sync-server/src/api'
 import { reachedItem, reachedSpace } from '../../../sync-server-engine/src/api'
 import { askMachine } from './ask'
 import { audit } from './audit'
 import { spentOn } from './budget'
 import { NOT_FOUND } from './door'
 import { whyNotWake } from './gate'
-import { mayMakeSession, mayStart } from './limits'
 import { ALLOWANCE, type HostKind, resetAt } from '@orden/online'
 import { usedOf } from './meter'
 import { MOST_SESSIONS, type Refusal, type SessionNow } from '@orden/online/wire'
@@ -130,7 +129,7 @@ online.post('/machine/start', async (context) => {
   const user = context.get('user')
   const refusal = await whyNotWake(context.env, user.id, now())
   if (refusal) return context.json(refused(refusal), refusal === 'list' ? 403 : 409)
-  if (!(await mayStart(context.env, user.id))) return context.json(refused('rate'), 429)
+  if (!(await within(context.env, 'machine-start', user.id))) return context.json(refused('rate'), 429)
   const machine = await ensureMachine(context.env, user.id)
   await audit(context.env, machine.id, 'start', { who: user.id })
   const answer = await askMachine(context.env, machine.id, 'start', asked(machine))
@@ -225,7 +224,7 @@ async function makeSession(context: Context<Online>, env: Env, userId: string, t
   if (live.length >= MOST_SESSIONS) {
     return context.json({ ...refused('sessions'), sessions: live.map((one) => one.term) }, 409)
   }
-  if (!(await mayMakeSession(env, userId))) return context.json(refused('rate'), 429)
+  if (!(await within(env, 'machine-session', userId))) return context.json(refused('rate'), 429)
   const session = `s_${newId().replaceAll('-', '')}`
   await env.DB.prepare(
     `insert into term_sessions (term, machine, session, user_id, created_at)

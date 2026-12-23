@@ -1,14 +1,5 @@
 import { Hono } from 'hono'
-import {
-  NOT_AN_OBJECT,
-  objectBody,
-  tokenIn,
-  now,
-  randomToken,
-  sha256,
-  type Env,
-  type Variables,
-} from '../../../sync-server/src/api'
+import { type App, type Env, now, objectBody, randomToken, sha256, tokenIn } from '../../../sync-server/src/api'
 import { programDevice } from '../../../sync-server-engine/src/api'
 import { grantForToken } from '../../../sync-server-chats/src/api'
 export interface TokenRow {
@@ -54,7 +45,7 @@ export async function bearer(env: Env, header: string | undefined): Promise<Toke
   }
   return row ? { ...row, device } : null
 }
-export const mcpAdmin = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const mcpAdmin = new Hono<App>()
 mcpAdmin.get('/token', async (context) => {
   const userId = context.get('user').id
   const row = await context.env.DB.prepare(
@@ -90,9 +81,7 @@ mcpAdmin.get('/token', async (context) => {
   })
 })
 mcpAdmin.post('/token', async (context) => {
-  const body = await objectBody(context)
-  if (body === null) return context.json({ error: NOT_AN_OBJECT }, 400)
-  const asked = body?.readOnly
+  const asked = (await objectBody(context))?.readOnly
   if (asked !== undefined && typeof asked !== 'boolean') {
     return context.json({ error: 'readOnly must be true or false' }, 400)
   }

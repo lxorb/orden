@@ -43,9 +43,6 @@ export interface Env {
   POSTHOG_KEY?: string
   AI?: { run(model: string, input: unknown): Promise<unknown> }
   OPENAI_KEY_SECRET?: string
-  VAPID_PUBLIC_KEY?: string
-  VAPID_PRIVATE_KEY?: string
-  VAPID_SUBJECT?: string
   FCM_SERVICE_ACCOUNT?: string
   FCM_ORIGIN?: string
   APNS_KEY?: string
@@ -157,4 +154,8 @@ export interface Variables {
   guest: Guest
   space: Reached
   scope: Scope
+}
+export interface App {
+  Bindings: Env
+  Variables: Variables
 }

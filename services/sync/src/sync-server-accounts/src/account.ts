@@ -1,5 +1,7 @@
 import { Hono } from 'hono'
 import {
+  cachedValue,
+  cacheRow,
   type Env,
   leavingMessage,
   leavingSetMessage,
@@ -8,7 +10,6 @@ import {
   mailCeilings,
   mailer,
   mailNotSent,
-  mayLeave,
   note,
   now,
   randomToken,
@@ -19,6 +20,7 @@ import {
   TRY_IN_AN_HOUR,
   type User,
   type Variables,
+  within,
 } from '../../sync-server/src/api'
 import { eraseAccount } from '../../sync-server-engine/src/api'
 import { addresses } from './addresses'
@@ -27,7 +29,6 @@ import { checkCode, endEverySession, sendCode, spendCode } from './auth'
 const TICKETS = 'leaving'
 const TICKET_FOR = 5 * 60 * 1000
 const LEFT = 'left'
-const LEFT_FOR = 24 * 60 * 60 * 1000
 const A_DAY = 24 * 60 * 60 * 1000
 export const KEPT_FOR = 30 * A_DAY
 const WARNED_BEFORE = 3 * A_DAY
@@ -78,7 +79,7 @@ export const account = new Hono<{ Bindings: Env; Variables: Variables }>()
 account.route('/addresses', addresses)
 account.post('/delete/code', async (context) => {
   const user = context.get('user')
-  if (!(await mayLeave(context.env, user.id))) {
+  if (!(await within(context.env, 'leaving', user.id))) {
     return context.json({ error: TRY_IN_AN_HOUR }, 429)
   }
   const sent = await sendCode(context.env, user.email, machineOf(context.req), leavingMessage)
@@ -93,7 +94,7 @@ account.post('/delete/verify', async (context) => {
   const body = await readBody(context)
   const code = body.text('code', 16)
   if (body.problem) return context.json({ error: body.problem }, 400)
-  if (!(await mayLeave(context.env, user.id))) {
+  if (!(await within(context.env, 'leaving', user.id))) {
     return context.json({ error: TRY_IN_AN_HOUR }, 429)
   }
   const checked = await checkCode(context.env, user.email, code ?? '')
@@ -102,9 +103,7 @@ account.post('/delete/verify', async (context) => {
     return context.json({ error: TOOK_TOO_LONG }, 400)
   }
   const ticket = randomToken()
-  await context.env.DB.prepare('insert or replace into cached (scope, key, value, until) values (?, ?, ?, ?)')
-    .bind(TICKETS, await sha256(ticket), user.id, now() + TICKET_FOR)
-    .run()
+  await cacheRow(context.env, TICKETS, await sha256(ticket), user.id, TICKET_FOR).run()
   return context.json({ ticket })
 })
 account.delete('/', async (context) => {
@@ -112,26 +111,15 @@ account.delete('/', async (context) => {
   const body = await readBody(context)
   const ticket = body.text('ticket', 128)
   if (body.problem) return context.json({ error: body.problem }, 400)
-  const held = ticket
-    ? await context.env.DB.prepare(
-        'select 1 as one from cached where scope = ? and key = ? and value = ? and until > ?',
-      )
-        .bind(TICKETS, await sha256(ticket), user.id, now())
-        .first<{ one: number }>()
-    : null
-  if (!held) return context.json({ error: TOOK_TOO_LONG }, 400)
+  const key = await sha256(ticket ?? '')
+  if ((await cachedValue(context.env, TICKETS, key)) !== user.id) return context.json({ error: TOOK_TOO_LONG }, 400)
   const deleteAfter = now() + KEPT_FOR
   await context.env.DB.batch([
     context.env.DB.prepare('update users set delete_after = ?, delete_warned_at = null where id = ?').bind(
       deleteAfter,
       user.id,
     ),
-    context.env.DB.prepare('insert or replace into cached (scope, key, value, until) values (?, ?, ?, ?)').bind(
-      LEFT,
-      await sha256(ticket ?? ''),
-      String(deleteAfter),
-      now() + LEFT_FOR,
-    ),
+    cacheRow(context.env, LEFT, key, String(deleteAfter), A_DAY),
     context.env.DB.prepare('delete from cached where scope = ? and value = ?').bind(TICKETS, user.id),
     context.env.DB.prepare('delete from mcp_tokens where user_id = ?').bind(user.id),
     context.env.DB.prepare('delete from oauth_grants where user_id = ?').bind(user.id),
@@ -150,9 +138,7 @@ left.post('/', async (context) => {
   const body = await readBody(context)
   const ticket = body.text('ticket', 128)
   if (body.problem || !ticket) return context.json({ error: body.problem ?? 'no ticket' }, 400)
-  const gone = await context.env.DB.prepare('select value from cached where scope = ? and key = ? and until > ?')
-    .bind(LEFT, await sha256(ticket), now())
-    .first<{ value: string }>()
-  const deleteAfter = Number(gone?.value)
-  return context.json({ gone: !!gone, ...(deleteAfter > 0 ? { deleteAfter } : {}) })
+  const gone = await cachedValue(context.env, LEFT, await sha256(ticket))
+  const deleteAfter = Number(gone)
+  return context.json({ gone: gone !== null, ...(deleteAfter > 0 ? { deleteAfter } : {}) })
 })

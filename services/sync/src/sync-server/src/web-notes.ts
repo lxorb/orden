@@ -11,6 +11,7 @@ export const makerOf = (n: string): string =>
             (select user_id from spaces where id = ${n}.space_id))`
 export const keptFrom = (n: string, who: string): string => `(${webNoteIn(n)} and ${makerOf(n)} is not ${who})`
 export const whoIs = (who: Whoever): string => (who.kind === 'user' ? who.user.id : who.guest.id)
+export const personOf = (who: Whoever) => `${who.kind}:${whoIs(who)}` as const
 export async function madeByAnother(
   env: Env,
   note: { id: string; path: string; kind?: string | null },

@@ -1,23 +1,26 @@
 import type { Message, Who } from '@orden/chats'
 import { isWho, messageOf } from '@orden/chats/wire'
 import { Hono } from 'hono'
-import { mailer, mayMail, newId, now, oneLine, within, type Env, type Variables } from '../../../sync-server/src/api'
-import { askChat } from './ask'
+import {
+  type App,
+  type Env,
+  escape,
+  mailer,
+  mayMail,
+  newId,
+  now,
+  objectBody,
+  oneLine,
+  within,
+} from '../../../sync-server/src/api'
+import { askChat, NO_SUCH_CHAT, NOT_THAT, ONLY_ACCOUNTS } from './ask'
 import { reachChat, reaching } from './reach'
 
-interface App {
-  Bindings: Env
-  Variables: Variables
-}
 export const MOST_BLOCKED = 500
 const LONGEST_REASON = 1000
 const LONGEST_SNAPSHOT = 1000
-const REPORTS_AN_HOUR = 20
 const MAILED_AT_ONCE = 20
 const KEPT_FOR = 365 * 24 * 60 * 60 * 1000
-const NO_SUCH_CHAT = 'no such chat'
-const NOT_THAT = 'that is not what this route reads'
-const ONLY_ACCOUNTS = 'only somebody with an account can do this'
 const isPerson = (value: unknown): value is Who => isWho(value) && !value.startsWith('program:')
 export const safety = new Hono<App>()
 safety.get('/blocks', async (context) => {
@@ -90,13 +93,12 @@ function reportMail(reports: readonly Report[]) {
     '',
   ])
   const text = lines.join('\n')
-  const escaped = text.replace(/[&<>]/g, (one) => (one === '&' ? '&amp;' : one === '<' ? '&lt;' : '&gt;'))
   return {
     subject: oneLine(
       reports.length === 1 ? 'A chat report on Orden' : `${String(reports.length)} chat reports on Orden`,
     ),
     text,
-    html: `<pre style="font-family:ui-monospace,monospace;font-size:13px;white-space:pre-wrap">${escaped}</pre>`,
+    html: `<pre style="font-family:ui-monospace,monospace;font-size:13px;white-space:pre-wrap">${escape(text)}</pre>`,
   }
 }
 export async function mailReports(env: Env): Promise<number> {
@@ -131,7 +133,7 @@ safety.post('/:chat/reports', async (context) => {
   const reached = await reachChat(env, who, context.req.param('chat'))
   if (!reached) return context.json({ error: NO_SUCH_CHAT }, 404)
   if (who.kind !== 'user') return context.json({ error: ONLY_ACCOUNTS }, 403)
-  const sent = (await context.req.json().catch(() => null)) as Record<string, unknown> | null
+  const sent = await objectBody(context)
   const reason = sent?.reason ?? ''
   const named = sent?.message
   if (!sent || typeof reason !== 'string' || reason.length > LONGEST_REASON) {
@@ -153,7 +155,7 @@ safety.post('/:chat/reports', async (context) => {
     reported = sent.who
   }
   if (reported === `user:${who.user.id}`) return context.json({ error: NOT_THAT }, 400)
-  if (!(await within(env, 'chat-reports', who.user.id, REPORTS_AN_HOUR, 3_600_000))) {
+  if (!(await within(env, 'chat-reports', who.user.id))) {
     return context.json({ error: 'that is too many reports for now' }, 429)
   }
   const id = newId()

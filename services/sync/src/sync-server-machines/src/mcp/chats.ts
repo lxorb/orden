@@ -1,8 +1,8 @@
 import { type Message, may, mentionsIn, type Post, ulid, type Who } from '@orden/chats'
 import { chatsText, hitsText, type Listed, messagesText, oneLine, type Reading } from '@orden/chats/agent'
-import { EVENTS_A_MINUTE, LONGEST_SEARCH, MOST_BODY } from '@orden/chats/limits'
+import { LONGEST_SEARCH, MOST_BODY } from '@orden/chats/limits'
 import { messageOf as messageFrom, postEventsOf } from '@orden/chats/wire'
-import { askInChunks, places, shutFor, within, type Env, type Whoever } from '../../../sync-server/src/api'
+import { among, personOf, shutFor, within, type Env, type Whoever } from '../../../sync-server/src/api'
 import { accountById } from '../../../sync-server-accounts/src/api'
 import {
   askChat,
@@ -10,6 +10,7 @@ import {
   asking,
   listed,
   membersOf,
+  searchable,
   searched,
   type Reached,
 } from '../../../sync-server-chats/src/api'
@@ -90,24 +91,17 @@ interface Known extends Listed {
 }
 async function chatsOf(env: Env, who: Whoever, most: number | null = MOST_LISTED): Promise<Known[]> {
   const rows = await listed(env, who, null, most)
-  if (!rows.length) return []
-  const found = await askInChunks(
+  const found = await among<{ id: string; path: string | null; spaceId: string; space: string }>(
+    env,
     rows.map((one) => one.id),
-    async (chunk) => {
-      const { results } = await env.DB.prepare(
-        `select ch.id as id, f.path as path, sp.id as spaceId, sp.name as space from chats ch
-           join spaces sp on sp.id = ch.space_id
-           left join notes f on f.id = ch.file_id and f.deleted = 0
-          where ch.id in (${places(chunk.length)})`,
-      )
-        .bind(...chunk)
-        .all<{ id: string; path: string | null; spaceId: string; space: string }>()
-      return results
-    },
+    `select ch.id as id, f.path as path, sp.id as spaceId, sp.name as space from chats ch
+       join spaces sp on sp.id = ch.space_id
+       left join notes f on f.id = ch.file_id and f.deleted = 0
+      where ch.id in (select value from json_each(?1))`,
   )
   const shut = who.kind === 'user' ? await shutFor(env, who.user.id) : null
   const named = new Map(found.filter((one) => !(one.path && shut?.(one.spaceId, one.path))).map((one) => [one.id, one]))
-  const me = whoOf(who)
+  const me = personOf(who)
   return rows.flatMap((row): Known[] => {
     const chat = named.get(row.id)
     const name = oneLine((chat?.path?.split('/').pop() ?? '').replace(/\.chat$/i, ''))
@@ -127,9 +121,6 @@ async function chatsOf(env: Env, who: Whoever, most: number | null = MOST_LISTED
       },
     ]
   })
-}
-function whoOf(who: Whoever): Who {
-  return who.kind === 'user' ? `user:${who.user.id}` : `guest:${who.guest.id}`
 }
 async function chatNamed(
   env: Env,
@@ -158,7 +149,7 @@ async function readingOf(env: Env, who: Whoever, chats: readonly string[]): Prom
       names.set(member.who, member.name ?? 'Deleted account')
     }
   }
-  return { me: whoOf(who), nameOf: (person) => names.get(person) ?? person }
+  return { me: personOf(who), nameOf: (person) => names.get(person) ?? person }
 }
 async function stateOf(env: Env, reached: Reached, query: Record<string, string>): Promise<Message[]> {
   const url = `https://chats.invalid/${reached.chat}/state?${new URLSearchParams(query).toString()}`
@@ -211,22 +202,26 @@ async function searchChats(env: Env, token: TokenRow, who: Whoever, args: Record
   if (!query) return 'Search for what?'
   if (query.length > LONGEST_SEARCH) return `A search is at most ${LONGEST_SEARCH} characters.`
   const all = await chatsOf(env, who)
-  const picked = (
-    await Promise.all(all.slice(0, 50).map(async (one) => ({ id: one.id, reached: await reachChat(env, who, one.id) })))
-  ).flatMap((one) => (one.reached ? [{ id: one.id, reached: one.reached }] : []))
+  const picked = await searchable(env, who, all)
   const names = new Map(all.map((one) => [one.id, one.name]))
   const asked: Record<string, string> = { q: query, zone: await zoneOf(env, token.user_id) }
   const hits = (await searched(env, who, (key) => asked[key], picked))
     .slice(0, whole(args, 'limit', 20, MOST_FOUND))
     .map((one) => ({ chat: names.get(one.chat) ?? one.chat, message: one.message }))
-  const reading = await readingOf(env, who, [...new Set(picked.map((one) => one.id))])
-  return hitsText(hits, reading)
+  return hitsText(
+    hits,
+    await readingOf(
+      env,
+      who,
+      picked.map((one) => one.chat),
+    ),
+  )
 }
 async function sent(env: Env, reached: Reached, event: Post | Record<string, unknown>) {
   const checked = postEventsOf({ events: [event] })
   if (!checked)
     return 'The chat cannot take that: reply_to, quote or message is not a message id, or the emoji is not one.'
-  if (!(await within(env, 'chat-events', reached.id, EVENTS_A_MINUTE, 60_000))) {
+  if (!(await within(env, 'chat-events', reached.id))) {
     return 'Too many messages in this chat just now. Wait a minute.'
   }
   const answer = await askChat(env, reached.chat, 'send', asking(reached), {

@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { objectBody, objectIn } from './body'
+import { isObject, objectBody, objectIn } from './body'
 import { byteLength } from './crypto'
 import { NOT_AN_OBJECT } from './refused'
 import { LONGEST_PATH, lockable } from './paths'
@@ -27,8 +27,8 @@ const isWay = (value: unknown): value is Way => value === 'password' || value ==
 const whole = (value: unknown, most: number): value is number =>
   Number.isInteger(value) && (value as number) > 0 && (value as number) <= most
 function passwordOf(value: unknown): Password | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  const { n, r, p, salt, hash, at } = value as Record<string, unknown>
+  if (!isObject(value)) return null
+  const { n, r, p, salt, hash, at } = value
   if (!whole(n, 1 << 20) || (n & (n - 1)) !== 0 || !whole(r, 32) || !whole(p, 16)) return null
   if (typeof salt !== 'string' || !BASE64.test(salt)) return null
   if (typeof hash !== 'string' || !BASE64.test(hash)) return null
@@ -37,9 +37,8 @@ function passwordOf(value: unknown): Password | null {
 }
 const fitted = (key: string) => (key.length > LONGEST_PATH ? key.slice(0, LONGEST_PATH).replace(/\/?[^/]*$/, '') : key)
 function waysOf(value: unknown): Record<string, Way> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
   const out: Record<string, Way> = {}
-  for (const [given, way] of Object.entries(value as Record<string, unknown>)) {
+  for (const [given, way] of Object.entries(isObject(value) ? value : {})) {
     const key = fitted(given)
     if (Object.keys(out).length >= MOST_PER_SPACE) break
     const path = key === '' || (key.length <= LONGEST_PATH && lockable(key))
@@ -50,9 +49,7 @@ function waysOf(value: unknown): Record<string, Way> {
 function readProtected(raw: string | null | undefined): Protected {
   const held = objectIn(raw) ?? {}
   const spaces: Record<string, Record<string, Way>> = {}
-  const listed = held.spaces
-  const entries = listed && typeof listed === 'object' && !Array.isArray(listed) ? Object.entries(listed) : []
-  for (const [id, ways] of entries) {
+  for (const [id, ways] of Object.entries(isObject(held.spaces) ? held.spaces : {})) {
     if (Object.keys(spaces).length >= MOST_SPACES) break
     const kept = waysOf(ways)
     if (SPACE_ID.test(id) && Object.keys(kept).length) spaces[id] = kept
@@ -115,8 +112,9 @@ async function rewrite(
 ): Promise<Protected | Refusal> {
   for (let tried = 0; tried < TRIES; tried++) {
     const raw = await rawFor(env, userId)
-    const next = change(readProtected(raw))
-    if ('error' in next) return next
+    const held = readProtected(raw)
+    const next = change(held)
+    if ('error' in next || next === held) return next
     const written = JSON.stringify(next)
     if (byteLength(written) > MOST_BYTES) return { error: TOO_MUCH, status: 413 }
     const done = await env.DB.prepare('update users set protected = ?1 where id = ?2 and protected is ?3')
@@ -137,7 +135,6 @@ export async function protectLikewise(
       const ways = held.spaces[spaceId]
       return ways?.[from] !== undefined && !covers(ways, to)
     })
-  if (!wanted(await protectedFor(env, userId)).length) return 0
   let added = 0
   const next = await rewrite(env, userId, (held) => {
     const adding = wanted(held)
@@ -172,10 +169,7 @@ protectedRoutes.put('/password', async (context) => {
   if (!body) return context.json({ error: NOT_AN_OBJECT }, 400)
   const sent = passwordOf(body.password)
   if (!sent) return context.json({ error: 'password must be a hash the app wrote' }, 400)
-  const user = context.get('user').id
-  const held = await protectedFor(context.env, user)
-  if (held.password && held.password.at >= sent.at) return context.json(held)
-  const next = await rewrite(context.env, user, (now) =>
+  const next = await rewrite(context.env, context.get('user').id, (now) =>
     now.password && now.password.at >= sent.at ? now : { ...now, password: sent },
   )
   if ('error' in next) return context.json({ error: next.error }, next.status)
@@ -186,9 +180,7 @@ protectedRoutes.put('/spaces/:id', async (context) => {
   if (!SPACE_ID.test(id)) return context.json({ error: 'not a space' }, 400)
   const body = await objectBody(context)
   if (!body) return context.json({ error: NOT_AN_OBJECT }, 400)
-  if (!body.protected || typeof body.protected !== 'object' || Array.isArray(body.protected)) {
-    return context.json({ error: 'protected must be an object' }, 400)
-  }
+  if (!isObject(body.protected)) return context.json({ error: 'protected must be an object' }, 400)
   const sent = waysOf(body.protected)
   const base = body.base === undefined ? null : waysOf(body.base)
   const next = await rewrite(context.env, context.get('user').id, (held) => {

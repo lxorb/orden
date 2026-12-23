@@ -8,15 +8,35 @@ export function newId(): string {
 export function byteLength(text: string): number {
   return encoder.encode(text).length
 }
-export async function sha256(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(text))
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+export function hexOf(bytes: Uint8Array): string {
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+export function base64Of(bytes: Uint8Array): string {
+  let text = ''
+  for (let at = 0; at < bytes.length; at += 8192) text += String.fromCharCode(...bytes.subarray(at, at + 8192))
+  return btoa(text)
+}
+export function base64UrlOf(bytes: Uint8Array): string {
+  return base64Of(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+export function fromBase64(text: string): Uint8Array<ArrayBuffer> {
+  return Uint8Array.from(atob(text), (letter) => letter.charCodeAt(0))
+}
+export async function digestOf(data: string | BufferSource): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', typeof data === 'string' ? encoder.encode(data) : data))
+}
+export async function sha256(data: string | BufferSource): Promise<string> {
+  return hexOf(await digestOf(data))
+}
+const HASH = /^[a-f0-9]{64}$/
+export function isHash(value: unknown): value is string {
+  return typeof value === 'string' && HASH.test(value)
 }
 function randomBytes(length: number): Uint8Array {
   return crypto.getRandomValues(new Uint8Array(length))
 }
 export function randomToken(): string {
-  return [...randomBytes(32)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  return hexOf(randomBytes(32))
 }
 export function randomCode(): string {
   const limit = 1_000_000

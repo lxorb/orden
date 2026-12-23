@@ -2,6 +2,8 @@ import { Hono } from 'hono'
 import {
   addressMessage,
   addressMovedMessage,
+  cachedValue,
+  cacheRow,
   type Env,
   escape,
   isEmail,
@@ -28,8 +30,6 @@ const YOURS = 'that address is already yours'
 const LONGEST_ADDRESS = 254
 const UNDO = 'address-undo'
 const UNDO_FOR = 7 * 24 * 60 * 60 * 1000
-const CODES_AN_HOUR = 10
-const AN_HOUR = 60 * 60 * 1000
 function isTaken(error: unknown): boolean {
   return /address taken|UNIQUE constraint failed/.test(String(error))
 }
@@ -54,28 +54,25 @@ async function shown(env: Env, userId: string) {
   const user = await env.DB.prepare('select email from users where id = ?').bind(userId).first<{ email: string }>()
   return { email: user?.email ?? '', second: await secondOf(env, userId) }
 }
+function secondRow(env: Env, userId: string, email: string) {
+  return env.DB.prepare('insert into user_addresses (email, user_id, created_at) values (?, ?, ?)').bind(
+    email,
+    userId,
+    now(),
+  )
+}
 function asPrimary(env: Env, userId: string, from: string, to: string, keep: boolean) {
   return env.DB.batch([
     env.DB.prepare('delete from user_addresses where user_id = ? and email = ?').bind(userId, to),
     env.DB.prepare('update users set email = ?3 where id = ?1 and email = ?2').bind(userId, from, to),
-    ...(keep
-      ? [
-          env.DB.prepare('insert into user_addresses (email, user_id, created_at) values (?, ?, ?)').bind(
-            from,
-            userId,
-            now(),
-          ),
-        ]
-      : []),
+    ...(keep ? [secondRow(env, userId, from)] : []),
     ...movedAddress(env, from, to),
   ])
 }
 async function moved(env: Env, user: User, to: string, keep: boolean): Promise<void> {
   await asPrimary(env, user.id, user.email, to, keep)
   const token = randomToken()
-  await env.DB.prepare('insert or replace into cached (scope, key, value, until) values (?, ?, ?, ?)')
-    .bind(UNDO, await sha256(token), `${user.id}:${user.email}:${to}`, now() + UNDO_FOR)
-    .run()
+  await cacheRow(env, UNDO, await sha256(token), `${user.id}:${user.email}:${to}`, UNDO_FOR).run()
   const said = addressMovedMessage(to, `${env.APP_ORIGIN}/v1/account/undo/${token}`)
   await mailer(env).send(user.email, said.subject, said)
 }
@@ -94,7 +91,7 @@ addresses.post('/code', async (context) => {
     return context.json({ error: YOURS }, 409)
   }
   if (await takenBy(env, email, user.id)) return context.json({ error: TAKEN }, 409)
-  if (!(await within(env, 'address-code', user.id, CODES_AN_HOUR, AN_HOUR))) {
+  if (!(await within(env, 'address-code', user.id))) {
     return context.json({ error: TRY_IN_AN_HOUR }, 429)
   }
   const sent = await sendCode(env, email, machineOf(context.req), addressMessage)
@@ -122,11 +119,7 @@ addresses.post('/', async (context) => {
     else {
       await env.DB.batch([
         env.DB.prepare('delete from user_addresses where user_id = ?').bind(user.id),
-        env.DB.prepare('insert into user_addresses (email, user_id, created_at) values (?, ?, ?)').bind(
-          email,
-          user.id,
-          now(),
-        ),
+        secondRow(env, user.id, email),
         ...movedAddress(env, email, user.email),
       ])
     }
@@ -160,10 +153,7 @@ function page(said: string, form = false): string {
   }</body>`
 }
 async function undoFor(env: Env, token: string) {
-  const held = await env.DB.prepare('select value from cached where scope = ? and key = ? and until > ?')
-    .bind(UNDO, await sha256(token), now())
-    .first<{ value: string }>()
-  const [userId, was, to] = held?.value.split(':') ?? []
+  const [userId, was, to] = (await cachedValue(env, UNDO, await sha256(token)))?.split(':') ?? []
   return userId && was && to ? { userId, was, to } : null
 }
 addressUndo.get('/:token', async (context) => {

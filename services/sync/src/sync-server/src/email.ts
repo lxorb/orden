@@ -3,7 +3,7 @@ import { escape } from './site/head'
 import { now } from './crypto'
 import { note } from './failed'
 import { mailCeilings, mailNotSent, type MailRefusal } from './limits'
-import type { EmailSender, Env } from './types'
+import type { Env } from './types'
 
 const MAIL_GAP = 30 * 1000
 export interface Mailable {
@@ -42,31 +42,8 @@ export function refusedMail(
     refusal.retryAfter ? { 'retry-after': String(refusal.retryAfter) } : {},
   )
 }
-export interface Mailer {
+interface Mailer {
   send(to: string, subject: string, body: { text: string; html: string }): Promise<boolean>
-}
-function logging(): Mailer {
-  return {
-    send(to, subject, body) {
-      // eslint-disable-next-line no-console -- the log stands in for the mail
-      console.log(`[mail] ${to} - ${subject}\n${body.text}`)
-      return Promise.resolve(true)
-    },
-  }
-}
-function cloudflare(binding: EmailSender, from: string): Mailer {
-  const named = sender(from)
-  return {
-    async send(to, subject, body) {
-      try {
-        await binding.send({ from: named, to, subject, text: body.text, html: body.html })
-        return true
-      } catch (error) {
-        note('mail', error, null)
-        return false
-      }
-    },
-  }
 }
 export function sender(from: string): string | { name: string; email: string } {
   const parts = /^(.*)<([^<>\s]+@[^<>\s]+)>$/.exec(from.trim())
@@ -76,19 +53,42 @@ export function sender(from: string): string | { name: string; email: string } {
   return name ? { name, email } : email
 }
 export function mailer(env: Env): Mailer {
-  if (!env.EMAIL || !env.MAIL_FROM) return logging()
-  return cloudflare(env.EMAIL, env.MAIL_FROM)
+  const { EMAIL: binding, MAIL_FROM: from } = env
+  return {
+    async send(to, subject, { text, html }) {
+      if (!binding || !from) {
+        // eslint-disable-next-line no-console -- the log stands in for the mail
+        console.log(`[mail] ${to} - ${subject}\n${text}`)
+        return true
+      }
+      try {
+        await binding.send({ from: sender(from), to, subject, text, html })
+        return true
+      } catch (error) {
+        note('mail', error, null)
+        return false
+      }
+    },
+  }
+}
+function sheet(...lines: string[]): string {
+  return `<div style="font-family:ui-sans-serif,system-ui,sans-serif;font-size:15px;color:#1a1d23">
+${lines.map((line) => `  ${line}`).join('\n')}
+</div>`
+}
+function grey(text: string): string {
+  return `<p style="color:#8a93a2">${text}</p>`
 }
 function codeMail(code: string, subject: string, what: string, unasked: string) {
   const spaced = `${code.slice(0, 3)} ${code.slice(3)}`
   return {
     subject,
     text: `${what} is ${spaced}. It expires in 10 minutes.\n\n${unasked}`,
-    html: `<div style="font-family:ui-sans-serif,system-ui,sans-serif;font-size:15px;color:#1a1d23">
-  <p>${what}:</p>
-  <p style="font-family:ui-monospace,monospace;font-size:30px;letter-spacing:.18em;font-weight:600">${spaced}</p>
-  <p style="color:#8a93a2">It expires in 10 minutes. ${unasked}</p>
-</div>`,
+    html: sheet(
+      `<p>${what}:</p>`,
+      `<p style="font-family:ui-monospace,monospace;font-size:30px;letter-spacing:.18em;font-weight:600">${spaced}</p>`,
+      grey(`It expires in 10 minutes. ${unasked}`),
+    ),
   }
 }
 export function codeMessage(code: string) {
@@ -121,49 +121,31 @@ export function addressMovedMessage(to: string, undo: string) {
   return {
     subject: 'Your Orden address was changed',
     text: `${said}\n\n${unasked}\n${undo}`,
-    html: `<div style="font-family:ui-sans-serif,system-ui,sans-serif;font-size:15px;color:#1a1d23">
-  <p>${escape(said)}</p>
-  <p style="color:#8a93a2">${unasked}</p>
-  <p><a href="${escape(undo)}">Put my address back</a></p>
-</div>`,
+    html: sheet(`<p>${escape(said)}</p>`, grey(unasked), `<p><a href="${escape(undo)}">Put my address back</a></p>`),
   }
+}
+function noticeMail(subject: string, said: string, unasked: string) {
+  return { subject, text: `${said}\n\n${unasked}`, html: sheet(`<p>${escape(said)}</p>`, grey(unasked)) }
 }
 export function goneMessage() {
-  const said = 'Your Orden account and everything it synced have been deleted.'
-  const stays = 'The notes on your devices are still there.'
-  const unasked = 'If you did not do this, somebody had your mailbox: secure it first.'
-  return {
-    subject: 'Your Orden account has been deleted',
-    text: `${said} ${stays}\n\n${unasked}`,
-    html: `<div style="font-family:ui-sans-serif,system-ui,sans-serif;font-size:15px;color:#1a1d23">
-  <p>${said} ${stays}</p>
-  <p style="color:#8a93a2">${unasked}</p>
-</div>`,
-  }
+  return noticeMail(
+    'Your Orden account has been deleted',
+    'Your Orden account and everything it synced have been deleted. The notes on your devices are still there.',
+    'If you did not do this, somebody had your mailbox: secure it first.',
+  )
 }
-function leavingMail(subject: string, said: string) {
-  const kept = 'Sign in before then to keep it: signing in cancels the deletion. Nothing is deleted until that day.'
-  const unasked = 'If you did not ask for this, sign in to cancel it and then secure your mailbox.'
-  return {
-    subject,
-    text: `${said} ${kept}\n\n${unasked}`,
-    html: `<div style="font-family:ui-sans-serif,system-ui,sans-serif;font-size:15px;color:#1a1d23">
-  <p>${escape(said)} ${kept}</p>
-  <p style="color:#8a93a2">${unasked}</p>
-</div>`,
-  }
+function leavingMail(day: string, ending: string) {
+  return noticeMail(
+    `Your Orden account will be deleted on ${day}`,
+    `Your Orden account and everything it synced will be deleted on ${day}${ending} Sign in before then to keep it: signing in cancels the deletion. Nothing is deleted until that day.`,
+    'If you did not ask for this, sign in to cancel it and then secure your mailbox.',
+  )
 }
 export function leavingSetMessage(day: string) {
-  return leavingMail(
-    `Your Orden account will be deleted on ${day}`,
-    `Your Orden account and everything it synced will be deleted on ${day}. Every device has been signed out.`,
-  )
+  return leavingMail(day, '. Every device has been signed out.')
 }
 export function leavingSoonMessage(day: string) {
-  return leavingMail(
-    `Your Orden account will be deleted on ${day}`,
-    `Your Orden account and everything it synced will be deleted on ${day}, as you asked.`,
-  )
+  return leavingMail(day, ', as you asked.')
 }
 export function oneLine(value: string): string {
   return value.replace(/\s+/g, ' ').trim()

@@ -1,14 +1,32 @@
 export { accountAddress, movedAddress } from './addresses'
 export { forgetKey, keyFor, mayStore, opened, sealed, setKey } from './ai-key'
 export { arrived } from './arrived'
-export { type Body, bytesAtMost, listIn, MOST_BODY_BYTES, objectBody, objectIn, readBody, textAtMost } from './body'
-export { askInChunks, AT_A_TIME, chunks, places } from './bound'
+export {
+  type Body,
+  bytesAtMost,
+  cursorIn,
+  isObject,
+  listIn,
+  MOST_BODY_BYTES,
+  objectBody,
+  objectIn,
+  readBody,
+  textAtMost,
+} from './body'
+export { cachedValue, cacheRow } from './cached'
+export { among, chunks, places } from './bound'
 export { serveApp, servePage, servePass, switchChannel } from './channel'
 export {
+  base64Of,
+  base64UrlOf,
   byteLength,
   cleanPersonName,
+  digestOf,
   equals,
+  fromBase64,
+  hexOf,
   isEmail,
+  isHash,
   NAME_LIMIT,
   newId,
   normaliseEmail,
@@ -52,22 +70,7 @@ export { DOMAIN, releaseDomain, releaseLeftDomains } from './hostnames'
 export { blogRootOf, isAppHost, isOwnOrigin, isSiteHost, originAt, origins, passHost, siteOrigin } from './hosts'
 export { laterOf, pokeNow, pokeSpace } from './hub/poke'
 export { askHub, eraseHubs, HUB_AWAY, tellHubs } from './hub/reach'
-export {
-  machineOf,
-  mailCeilings,
-  mailNotSent,
-  mayChangeTree,
-  mayInviteToPass,
-  mayKeepVersions,
-  mayLeave,
-  mayPushDocuments,
-  mayRegister,
-  mayTellTheOwner,
-  mayTranscribe,
-  mayTryCode,
-  mayWritePassItems,
-  within,
-} from './limits'
+export { machineOf, mailCeilings, mailNotSent, within } from './limits'
 export { deviceName } from './locks/device-name'
 export { closedBack } from './locks/closing'
 export { SocketLock } from './locks/sockets'
@@ -124,17 +127,17 @@ export { SAID, said, tokenIn } from './said'
 export { settings, shownWords } from './settings'
 export { shutDoor } from './shut-door'
 export { ASK_SIGNINS_EVERY, SIGNED_OUT, stillSignedIn } from './signins'
-export { asCsv } from './site/form'
-export { FRONT_REV, readFront, titleFrom, writeFront } from './site/front'
+export { FRONT_REV, readFront, writeFront } from './site/front'
 export { escape, headOf } from './site/head'
 export { hostnameOf, spaceForHost } from './site/host'
-export { followOnlyNote, type Moved, rememberMoves, rememberOldPaths } from './site/paths'
+export { followOnlyNote, type Moved } from './site/paths'
 export { presentSite, readSite, SVG_POLICY } from './site/site'
-export { forgetWords, keepWords } from './site/words'
+export { forgetWords } from './site/words'
 export { steadyEnv } from './steady'
 export { fits, fitsSql, storageOf } from './storage'
 export { themes } from './themes'
 export {
+  type App,
   type Env,
   type Guest,
   type Note,
@@ -170,6 +173,7 @@ export {
   keptFrom,
   madeByAnother,
   makerOf,
+  personOf,
   WEB_NOTE_UNSHARED,
   webNoteIn,
   webNotesKeptFrom,

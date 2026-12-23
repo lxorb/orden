@@ -1,3 +1,5 @@
+import { isObject } from './body'
+
 export interface Camera {
   x: number
   y: number
@@ -16,23 +18,15 @@ function within(value: unknown, low: number, high: number): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= low && value <= high
 }
 export function cameraOf(value: unknown): Camera | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  const held = value as Record<string, unknown>
-  if (!within(held.x, -FARTHEST, FARTHEST) || !within(held.y, -FARTHEST, FARTHEST)) return null
-  if (!within(held.scale, SMALLEST, LARGEST)) return null
-  const width = held.width === undefined ? WIDTH : held.width
-  const height = held.height === undefined ? HEIGHT : held.height
+  if (!isObject(value)) return null
+  const { x, y, scale, width = WIDTH, height = HEIGHT } = value
+  if (!within(x, -FARTHEST, FARTHEST) || !within(y, -FARTHEST, FARTHEST)) return null
+  if (!within(scale, SMALLEST, LARGEST)) return null
   if (!within(width, NARROWEST, WIDEST) || !within(height, NARROWEST, WIDEST)) return null
-  return { x: held.x, y: held.y, scale: held.scale, width: Math.round(width), height: Math.round(height) }
+  return { x, y, scale, width: Math.round(width), height: Math.round(height) }
 }
 export function cameraIn(said: string | undefined): Camera | null {
   if (!said) return null
   const [x, y, scale, width, height] = said.split(',').map(Number)
-  return cameraOf({
-    x,
-    y,
-    scale,
-    ...(width === undefined ? {} : { width }),
-    ...(height === undefined ? {} : { height }),
-  })
+  return cameraOf({ x, y, scale, width, height })
 }

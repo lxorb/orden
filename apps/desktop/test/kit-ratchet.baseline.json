@@ -2617,9 +2617,6 @@
     "server": 8
   },
   "services/sync/src/sync-server/src/email.ts": {
-    "server": 29
-  },
-  "services/sync/src/sync-server/src/site/form.ts": {
-    "hand-made": 3
+    "server": 17
   }
 }

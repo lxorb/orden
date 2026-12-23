@@ -8,12 +8,14 @@ import {
   type TimePage,
 } from '@orden/sync-core'
 import {
+  cursorIn,
   type Env,
-  mayChangeTree,
   NOT_AN_OBJECT,
   now,
+  objectBody,
   TOO_MANY_CHANGES,
   type Variables,
+  within,
 } from '../../sync-server/src/api'
 import { deviceOf } from './sync2/device'
 
@@ -83,18 +85,16 @@ async function written(env: Env, userId: string, changes: readonly TimeChange[],
 }
 export const time = new Hono<{ Bindings: Env; Variables: Variables }>()
 time.get('/', async (context) => {
-  const asked = Math.floor(Number(context.req.query('since') ?? 0))
-  const since = Number.isFinite(asked) && asked > 0 ? asked : 0
-  return context.json(await entriesSince(context.env, context.get('user').id, since))
+  return context.json(await entriesSince(context.env, context.get('user').id, cursorIn(context.req.query('since'))))
 })
 time.post('/', async (context) => {
-  const body: unknown = await context.req.json().catch(() => undefined)
-  if (typeof body !== 'object' || body === null) return context.json({ error: NOT_AN_OBJECT }, 400)
+  const body = await objectBody(context)
+  if (!body) return context.json({ error: NOT_AN_OBJECT }, 400)
   const changes = timeChangesOf(body)
   if (!changes) return context.json({ error: NOT_A_TIME_RECORD }, 400)
   const user = context.get('user').id
   if (!changes.length) return context.json({ cursor: 0 })
-  if (!(await mayChangeTree(context.env, user))) {
+  if (!(await within(context.env, 'tree-ops', user))) {
     return context.json({ error: TOO_MANY_CHANGES }, 429)
   }
   const cursor = await written(context.env, user, changes, await deviceOf(context))

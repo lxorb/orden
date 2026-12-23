@@ -4,7 +4,6 @@ import { issueOf, read } from './feedback-issues'
 
 const FIRST_TO_PROMISE = '0.23.5'
 const TOLD = 'feedback-told'
-const TEN_YEARS = 10 * 365 * 24 * 60 * 60 * 1000
 interface Release {
   tag_name: string
   html_url: string
@@ -27,7 +26,7 @@ export async function tellReporters(env: Env): Promise<void> {
     if (issue?.state_reason !== 'completed' || !issue.closed_at) continue
     if (Date.parse(issue.closed_at) >= Date.parse(release.created_at)) continue
     if (await mailCeilings(env, report.email, null)) continue
-    if (!(await within(env, TOLD, report.told, 1, TEN_YEARS))) continue
+    if (!(await within(env, TOLD, report.told))) continue
     const message = fixedMessage(report.text, release.tag_name.replace(/^v/, ''), release.html_url)
     if (!(await mailer(env).send(report.email, message.subject, message))) await mailNotSent(env, report.email)
   }

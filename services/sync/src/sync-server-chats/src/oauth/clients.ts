@@ -1,18 +1,21 @@
 import { Hono } from 'hono'
 import {
-  textAtMost,
+  type Env,
+  fallbackName,
+  listIn,
+  machineOf,
   newId,
   now,
-  randomToken,
-  sha256,
-  machineOf,
-  mayRegister,
-  fallbackName,
+  objectBody,
   privateHost,
+  randomToken,
   redirectAllowed,
-  type Env,
+  sha256,
+  textAtMost,
+  within,
 } from '../../../sync-server/src/api'
 import { failure, GRANTS } from './protocol'
+
 export interface Client {
   id: string
   name: string
@@ -27,13 +30,6 @@ const UNUSED_FOR = 30 * 24 * 60 * 60 * 1000
 const LONGEST_DOCUMENT = 64_000
 function clientName(value: unknown): string {
   return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').slice(0, 80) : ''
-}
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
 }
 function uriList(value: unknown): [string, ...string[]] | null {
   if (!Array.isArray(value) || value.length === 0 || value.length > MOST_REDIRECTS) return null
@@ -78,7 +74,7 @@ export async function clientFor(env: Env, id: string): Promise<Client | null> {
     .bind(id)
     .first<{ id: string; name: string; redirect_uris: string; secret_hash: string | null }>()
   if (!row) return null
-  const registered = uriList(parseJson(row.redirect_uris))
+  const registered = uriList(listIn(row.redirect_uris))
   if (!registered) return null
   return {
     id: row.id,
@@ -89,11 +85,8 @@ export async function clientFor(env: Env, id: string): Promise<Client | null> {
 }
 export const registration = new Hono<{ Bindings: Env }>()
 registration.post('/register', async (context) => {
-  const parsed = await context.req.json<unknown>().catch(() => null)
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return context.json(failure('invalid_client_metadata', 'send a JSON object'), 400)
-  }
-  const body = parsed as Record<string, unknown>
+  const body = await objectBody(context)
+  if (!body) return context.json(failure('invalid_client_metadata', 'send a JSON object'), 400)
   const redirectUris = uriList(body.redirect_uris)
   if (!redirectUris) {
     return context.json(
@@ -124,7 +117,7 @@ registration.post('/register', async (context) => {
       many: number
     }>()
     if ((held?.many ?? 0) >= MOST_CLIENTS) return context.json(FULL, 503)
-    if (!(await mayRegister(context.env, machineOf(context.req)))) {
+    if (!(await within(context.env, 'register', machineOf(context.req)))) {
       return context.json(failure('temporarily_unavailable', 'too many registrations from here, try again later'), 429)
     }
     const added = await context.env.DB.prepare(

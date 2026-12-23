@@ -2,13 +2,12 @@ import { DIAGRAM_SCHEMES, diagramKey } from '@orden/markdown/diagrams'
 import { Hono } from 'hono'
 import {
   type Env,
-  fits,
-  fitsSql,
   hooks,
+  isHash,
   NOT_A_HASH,
-  now,
   OUT_OF_SPACE,
   said,
+  sha256,
   type Space,
   SVG_POLICY,
   type Variables,
@@ -18,9 +17,7 @@ import {
   allows,
   blobKey,
   BYTES,
-  hashOfBytes,
   held,
-  holdsItsName,
   homePicture,
   letGo,
   reachedSpace,
@@ -28,7 +25,7 @@ import {
   seesPicture,
   shownInPublic,
   spellsADiagramName,
-  stillThere,
+  storeBlob,
   WRONG_BYTES,
 } from '../../sync-server-engine/src/api'
 
@@ -43,7 +40,6 @@ const LIMITS: Record<string, number> = {
   'text/javascript': 512 * 1024,
   'image/svg+xml': 512 * 1024,
 }
-const HASH = /^[a-f0-9]{64}$/
 const STILL_READING = 'that file may still be in a note - try again tomorrow'
 function typeOf(header: string): string {
   return (header.split(';')[0] ?? '').trim().toLowerCase()
@@ -52,7 +48,7 @@ export const blobs = new Hono<{ Bindings: Env; Variables: Variables }>()
 blobs.put('/:hash', async (context) => {
   const user = context.get('user')
   const hash = context.req.param('hash').toLowerCase()
-  if (!HASH.test(hash)) return context.json({ error: NOT_A_HASH }, 400)
+  if (!isHash(hash)) return context.json({ error: NOT_A_HASH }, 400)
   const type = typeOf(context.req.header('content-type') ?? '')
   const limit = LIMITS[type]
   if (limit === undefined) {
@@ -61,53 +57,31 @@ blobs.put('/:hash', async (context) => {
   const declared = Number(context.req.header('content-length') ?? 0)
   if (declared > limit) return context.json({ error: 'that file is too big' }, 413)
   const { mine, there } = await held(context.env, user.id, hash)
-  const typed = async () => (await context.env.NOTES.head(blobKey(hash)))?.httpMetadata?.contentType !== BYTES
   const asked = context.req.query('space')
-  if (mine && (type === BYTES || (await typed()))) {
+  if (mine && (await context.env.NOTES.head(blobKey(hash)))?.httpMetadata?.contentType !== BYTES) {
     await homePicture(context.env, user, asked, hash)
     return context.json({ hash, stored: false })
   }
   const body = await context.req.arrayBuffer()
   if (!body.byteLength) return context.json({ error: 'nothing to store' }, 400)
   if (body.byteLength > limit) return context.json({ error: 'that file is too big' }, 413)
-  const verified = (await hashOfBytes(body)) === hash && !spellsADiagramName(body)
+  const verified = (await sha256(body)) === hash && !spellsADiagramName(body)
   if (!verified && type !== 'image/svg+xml') return context.json({ error: WRONG_BYTES }, 400)
   const drawn = said((name) => context.req.header(name), 'diagram')
   if (!verified && drawn !== undefined && !(await drawnFrom(context.env, context.get('who'), hash, drawn))) {
     return context.json({ error: WRONG_BYTES }, 400)
   }
   if (!verified && there) return context.json({ error: WRONG_BYTES }, 400)
-  const put = () => context.env.NOTES.put(blobKey(hash), body, { httpMetadata: { contentType: type } })
   if (mine) {
-    await put()
+    await context.env.NOTES.put(blobKey(hash), body, { httpMetadata: { contentType: type } })
     await context.env.DB.prepare('update blobs set type = ?1 where hash = ?2 and type = ?3')
       .bind(type, hash, BYTES)
       .run()
-    await homePicture(context.env, user, asked, hash)
-    return context.json({ hash, stored: false })
-  }
-  if (!(await fits(context.env, user.id, body.byteLength))) {
+  } else if (!(await storeBlob(context.env, user.id, hash, body, type))) {
     return context.json({ error: OUT_OF_SPACE }, 507)
   }
-  const placed = !there || (verified && (!(await holdsItsName(context.env, hash, body.byteLength)) || !(await typed())))
-  if (placed) await put()
-  const written = await context.env.DB.prepare(
-    `insert into blobs (hash, user_id, size, type, created_at)
-     select ?1, ?2, ?3, ?4, ?5 where ${fitsSql('?2', '?3')}
-     on conflict(hash, user_id) do nothing`,
-  )
-    .bind(hash, user.id, body.byteLength, type, now())
-    .run()
-  if (!written.meta.changes) {
-    const after = await held(context.env, user.id, hash)
-    if (!after.mine) {
-      if (!after.there) await context.env.NOTES.delete(blobKey(hash))
-      return context.json({ error: OUT_OF_SPACE }, 507)
-    }
-  }
-  if (!(await stillThere(context.env, hash))) await put()
   await homePicture(context.env, user, asked, hash)
-  return context.json({ hash, stored: true }, 201)
+  return context.json({ hash, stored: !mine }, mine ? 200 : 201)
 })
 async function drawnFrom(env: Env, who: Whoever, hash: string, said: string): Promise<boolean> {
   const preimage = new URLSearchParams(said)
@@ -123,7 +97,7 @@ async function drawnFrom(env: Env, who: Whoever, hash: string, said: string): Pr
 blobs.delete('/:hash', async (context) => {
   const user = context.get('user')
   const hash = context.req.param('hash').toLowerCase()
-  if (!HASH.test(hash)) return context.json({ error: NOT_A_HASH }, 400)
+  if (!isHash(hash)) return context.json({ error: NOT_A_HASH }, 400)
   if (!(await letGo(context.env, user.id, hash))) {
     return context.json({ error: STILL_READING }, 409)
   }
@@ -160,7 +134,7 @@ async function publishedAnywhere(env: Env, hash: string): Promise<boolean> {
 }
 publicBlobs.get('/:name', async (context) => {
   const hash = context.req.param('name').split('.')[0]?.toLowerCase() ?? ''
-  if (!HASH.test(hash)) return context.notFound()
+  if (!isHash(hash)) return context.notFound()
   const said = await keptType(context.env, hash)
   const who = context.get('who')
   const dressing = DRESSING.has(said)

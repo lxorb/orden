@@ -1,13 +1,18 @@
 import { type ChatPush, pushText } from '@orden/chats/push'
 import { isWho } from '@orden/chats/wire'
 import { Hono } from 'hono'
-import { liveTarget, now, sendPush, type Env, type PushTarget, type Variables } from '../../../sync-server/src/api'
+import {
+  type App,
+  type Env,
+  liveTarget,
+  now,
+  objectBody,
+  type PushTarget,
+  sendPush,
+} from '../../../sync-server/src/api'
+import { NO_SUCH_CHAT, NOT_THAT, ONLY_ACCOUNTS } from './ask'
 import { reachAs, reachChat } from './reach'
 
-interface App {
-  Bindings: Env
-  Variables: Variables
-}
 export const MOST_REMINDERS = 200
 export const KEPT_AFTER = 7 * 24 * 60 * 60 * 1000
 const TRY_AGAIN_AFTER = 300_000
@@ -16,9 +21,6 @@ const FURTHEST = 400 * 24 * 60 * 60 * 1000
 const AT_ONCE = 200
 const ID = /^[0-9A-Za-z_-]{8,64}$/
 const MESSAGE = /^[0-9A-Za-z_-]{1,64}$/
-const NOT_THAT = 'that is not what this route reads'
-const NO_SUCH_CHAT = 'no such chat'
-const ONLY_ACCOUNTS = 'only somebody with an account can do this'
 const TOO_MANY = 'that is too many reminders'
 interface Row {
   id: string
@@ -58,7 +60,7 @@ reminders.put('/reminders/:id', async (context) => {
   const who = context.get('who')
   if (who.kind !== 'user') return context.json({ error: ONLY_ACCOUNTS }, 403)
   const id = context.req.param('id')
-  const sent = (await context.req.json().catch(() => null)) as Record<string, unknown> | null
+  const sent = await objectBody(context)
   const at = sent?.at
   const at0 = now()
   if (
@@ -135,7 +137,7 @@ export async function sendChatReminders(
     const reached = await reachAs(env, { id: one.user_id, guest: false }, one.chat_id)
     if (!reached) continue
     const { results: targets } = await env.DB.prepare(
-      `select t.id, t.user_id, t.kind, t.token, t.keys, t.zone, t.app from push_targets t
+      `select t.id, t.user_id, t.kind, t.token, t.zone, t.app from push_targets t
         where t.user_id = ?1 and t.app = 'chat' and ${liveTarget('?2')}`,
     )
       .bind(one.user_id, at)

@@ -5,7 +5,6 @@ import { prepareSpace } from '../src/sync2/prepare'
 import { deviceOfSession } from '../src/hub/devices'
 import { reachedSpace } from '../src/spaces/space'
 import { MOST_IN_A_SPACE, NO_SEAT_LEFT, roomForASeat, seatsUsed } from '../src/spaces/share'
-import { readIcons } from '../src/spaces/icons'
 import { type TestEnv, testEnv } from '../../sync-server/test/fakes'
 
 type Op = Parameters<typeof applyOps>[4][number]
@@ -118,14 +117,6 @@ describe('tree operations', () => {
   test('refuses a parent that does not exist instead of inventing it', async () => {
     const { value } = await ops([note('lost', 'lost.md', 'no-such-folder')])
     expect(value).toEqual([{ op: expect.any(String), refused: 'gone' }])
-  })
-})
-describe('icons', () => {
-  const PNG = 'data:image/png;base64,'
-  const picture = (length: number) => `${PNG}${'A'.repeat(length - PNG.length)}`
-  test('a stored map keeps its pictures', () => {
-    const stored = JSON.stringify({ Work: picture(2048), Home: 'Folder', Bad: 'data:text/html;base64,PHA+' })
-    expect(readIcons(stored)).toEqual({ Work: picture(2048), Home: 'Folder' })
   })
 })
 describe('the people a shared space holds', () => {

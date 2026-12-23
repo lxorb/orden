@@ -1,4 +1,4 @@
-import { chunks, places } from './bound'
+import { among } from './bound'
 import { byteLength, cleanPersonName, now, sha256 } from './crypto'
 import { assetsNamedIn, picturesOf } from './pictures'
 import type { Env, Note } from './types'
@@ -52,14 +52,19 @@ export function deviceIn(header: string | undefined): string {
   const name = cleanPersonName(header ?? '')
   if (name.length <= DEVICE_LIMIT) return name
   const characters = new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(name)
-  let out = ''
-  let held = 0
-  for (const { segment } of characters) {
-    if (held === DEVICE_LIMIT) break
-    out += segment
-    held += 1
-  }
-  return out
+  return Array.from(characters, (one) => one.segment)
+    .slice(0, DEVICE_LIMIT)
+    .join('')
+}
+async function bodyHeld(env: Env, hash: string): Promise<boolean> {
+  return !!(await env.DB.prepare('select 1 as one from note_versions where hash = ? limit 1').bind(hash).first())
+}
+async function keepBody(env: Env, hash: string, content: string): Promise<void> {
+  if (!(await bodyHeld(env, hash))) await env.NOTES.put(versionKey(hash), content)
+}
+async function bodyOf(env: Env, hash: string): Promise<string | null> {
+  const object = await env.NOTES.get(versionKey(hash))
+  return object ? await object.text() : null
 }
 export async function keepVersion(
   env: Env,
@@ -74,13 +79,8 @@ export async function keepVersion(
       .bind(note.id)
       .first<{ at: number; hash: string }>()
     if (last?.hash === note.hash) break
-    if (!stored) {
-      const held = await env.DB.prepare('select 1 as one from note_versions where hash = ? limit 1')
-        .bind(note.hash)
-        .first<{ one: number }>()
-      if (!held) await env.NOTES.put(versionKey(note.hash), content)
-      stored = true
-    }
+    if (!stored) await keepBody(env, note.hash, content)
+    stored = true
     const mine = await env.DB.prepare(
       `select v.at as at, v.hash as hash, v.held as held,
               (select max(at) from note_versions where note_id = v.note_id and at < v.at) as before
@@ -137,10 +137,7 @@ export async function versionsFit(env: Env, noteId: string, incoming: number): P
 }
 export async function keepVersionNow(env: Env, noteId: string, content: string, person: string): Promise<void> {
   const hash = await sha256(content)
-  const held = await env.DB.prepare('select 1 as one from note_versions where hash = ? limit 1')
-    .bind(hash)
-    .first<{ one: number }>()
-  if (!held) await env.NOTES.put(versionKey(hash), content)
+  await keepBody(env, hash, content)
   const newest = await env.DB.prepare('select max(at) as at from note_versions where note_id = ?')
     .bind(noteId)
     .first<{ at: number | null }>()
@@ -158,45 +155,37 @@ async function keepAtMost(env: Env, noteId: string): Promise<void> {
     .first<{ many: number }>()
   let over = (held?.many ?? 0) - MOST_KEPT
   const freed: string[] = []
-  for (const close of [VERSION_EVERY, HOUR, DAY, WEEK, null]) {
+  const passes = [
+    { close: VERSION_EVERY, held: 0 },
+    { close: HOUR, held: 0 },
+    { close: DAY, held: 0 },
+    { close: WEEK, held: 0 },
+    { close: null, held: 0 },
+    { close: null, held: 1 },
+  ]
+  for (const pass of passes) {
     if (over <= 0) break
     const { results } = await env.DB.prepare(
       `delete from note_versions
         where note_id = ?1
           and at in (select at from (select at, held, lead(at) over (order by at) as next
                                        from note_versions where note_id = ?1)
-                      where next is not null and held = ?4
+                      where next is not null and held <= ?4
                         and (?3 is null or next - at < ?3)
                       order by at limit ?2)
         returning hash`,
     )
-      .bind(noteId, over, close, 0)
+      .bind(noteId, over, pass.close, pass.held)
       .all<{ hash: string }>()
     over -= results.length
-    for (const one of results) freed.push(one.hash)
-  }
-  if (over > 0) {
-    const { results } = await env.DB.prepare(
-      `delete from note_versions
-        where note_id = ?1
-          and at in (select at from note_versions where note_id = ?1
-                      and at < (select max(at) from note_versions where note_id = ?1)
-                      order by at limit ?2)
-        returning hash`,
-    )
-      .bind(noteId, over)
-      .all<{ hash: string }>()
-    for (const one of results) freed.push(one.hash)
+    freed.push(...results.map((one) => one.hash))
   }
   await forgetBodies(env, freed)
 }
 export async function forgetBodies(env: Env, hashes: Iterable<string>): Promise<number> {
   let gone = 0
   for (const hash of new Set(hashes)) {
-    const held = await env.DB.prepare('select 1 as one from note_versions where hash = ? limit 1')
-      .bind(hash)
-      .first<{ one: number }>()
-    if (held) continue
+    if (await bodyHeld(env, hash)) continue
     await env.NOTES.delete(versionKey(hash))
     gone += 1
   }
@@ -219,9 +208,7 @@ export async function versionAt(env: Env, noteId: string, at: number): Promise<s
   const version = await env.DB.prepare('select hash from note_versions where note_id = ? and at = ?')
     .bind(noteId, at)
     .first<{ hash: string }>()
-  if (!version) return null
-  const object = await env.NOTES.get(versionKey(version.hash))
-  return object ? await object.text() : null
+  return version && (await bodyOf(env, version.hash))
 }
 export async function saidOnce(env: Env, note: Pick<Note, 'id' | 'hash'>, hash: string): Promise<boolean> {
   if (note.hash === hash) return true
@@ -231,9 +218,7 @@ export async function saidOnce(env: Env, note: Pick<Note, 'id' | 'hash'>, hash: 
   return row !== null
 }
 export async function saidAs(env: Env, noteId: string, hash: string): Promise<string | null> {
-  if (!(await saidOnce(env, { id: noteId, hash: '' }, hash))) return null
-  const object = await env.NOTES.get(versionKey(hash))
-  return object ? await object.text() : null
+  return (await saidOnce(env, { id: noteId, hash: '' }, hash)) ? await bodyOf(env, hash) : null
 }
 const HORIZON = "coalesce(json_extract(u.settings, '$.keepVersions'), ?2) * 86400000"
 const SHELF = 'case when at < ?3 then ?4 when at < ?5 then ?6 else ?7 end'
@@ -309,11 +294,7 @@ async function capVersions(env: Env): Promise<number> {
         held -= row.size
       }
       if (!going.length) break
-      for (const chunk of chunks(going)) {
-        await env.DB.prepare(`delete from note_versions where rowid in (${places(chunk.length)})`)
-          .bind(...chunk)
-          .run()
-      }
+      await among(env, going, 'delete from note_versions where rowid in (select value from json_each(?1))')
     }
   }
   return await forgetBodies(env, freed)

@@ -17,7 +17,7 @@ interface Row extends PushTarget {
   notify: string | null
   muted_until: number | null
 }
-const OWED = `select t.id, t.user_id, t.kind, t.token, t.keys, t.zone, t.app,
+const OWED = `select t.id, t.user_id, t.kind, t.token, t.zone, t.app,
        r.notify as notify, r.muted_until as muted_until
   from push_targets t
   left join chat_reads r on r.chat_id = ?1 and r.who = t.user_id

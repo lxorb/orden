@@ -59,7 +59,7 @@ export async function sendDue(
     if (!theirs) {
       theirs = (
         await env.DB.prepare(
-          `select t.id, t.user_id, t.kind, t.token, t.keys, t.zone, t.app from push_targets t
+          `select t.id, t.user_id, t.kind, t.token, t.zone, t.app from push_targets t
             where t.user_id = ?1 and t.app = 'orden' and ${liveTarget('?2')}`,
         )
           .bind(one.user_id, Date.now())

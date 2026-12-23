@@ -1,4 +1,5 @@
 import { COPY_CODE } from '@orden/markdown/code'
+import { base64Of, digestOf } from '../../sync-server/src/api'
 
 const glyph = (paths: readonly string[]) =>
   `<svg viewBox="${COPY_CODE.box}">${paths.map((d) => `<path d="${d}"/>`).join('')}</svg>`
@@ -33,11 +34,7 @@ export const COPY_SCRIPT = `(() => {
     code.parentElement.classList.add('orden-fence')
   }
 })()`
-async function digest(text: string): Promise<string> {
-  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
-  return btoa(String.fromCharCode(...bytes))
-}
 let source: Promise<string> | undefined
 export function copySource(): Promise<string> {
-  return (source ??= digest(COPY_SCRIPT).then((hash) => `'sha256-${hash}'`))
+  return (source ??= digestOf(COPY_SCRIPT).then((digest) => `'sha256-${base64Of(digest)}'`))
 }

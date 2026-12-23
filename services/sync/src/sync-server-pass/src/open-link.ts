@@ -3,8 +3,6 @@ import { type Context, Hono } from 'hono'
 import { now, machineOf, within, TRY_IN_AN_HOUR, type Env } from '../../sync-server/src/api'
 import { LINK_GONE, NO_SUCH_LINK } from './refusals'
 
-const AN_HOUR = 60 * 60 * 1000
-const OPENS_FROM_ONE_MACHINE = 300
 const PRIVATE = {
   'cache-control': 'no-store',
   'referrer-policy': 'no-referrer',
@@ -15,8 +13,7 @@ function answer(context: Context<{ Bindings: Env }>, body: object, status: 200 |
   return context.json(body, status, PRIVATE)
 }
 openLink.get('/:id', async (context) => {
-  const machine = machineOf(context.req)
-  if (machine && !(await within(context.env, 'pass-link', machine, OPENS_FROM_ONE_MACHINE, AN_HOUR))) {
+  if (!(await within(context.env, 'pass-link', machineOf(context.req)))) {
     return answer(context, { error: TRY_IN_AN_HOUR }, 429)
   }
   const id = context.req.param('id')

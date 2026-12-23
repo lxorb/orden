@@ -1,10 +1,43 @@
+import { EVENTS_A_MINUTE } from '@orden/chats/limits'
 import { now } from './crypto'
 import { TRY_IN_AN_HOUR } from './refused'
 import type { Env } from './types'
 
-const AN_HOUR = 60 * 60 * 1000
+const A_MINUTE = 60 * 1000
+const AN_HOUR = 60 * A_MINUTE
 const A_DAY = 24 * AN_HOUR
-const MAIL_FROM_ONE_MACHINE = 20
+const ONLY_ONCE = 10 * 365 * A_DAY
+const LIMITS = {
+  register: [20, AN_HOUR],
+  'code-tries': [15, AN_HOUR],
+  'address-code': [10, AN_HOUR],
+  leaving: [10, AN_HOUR],
+  waiting: [1, AN_HOUR],
+  said: [600, AN_HOUR],
+  'tree-ops': [600, A_MINUTE],
+  'doc-push': [600, A_MINUTE],
+  'doc-keep': [200, AN_HOUR],
+  'pass-items': [600, A_MINUTE],
+  'pass-invites': [100, AN_HOUR],
+  'pass-people': [300, AN_HOUR],
+  'pass-link': [300, AN_HOUR],
+  'chat-events': [EVENTS_A_MINUTE, A_MINUTE],
+  'chat-reports': [20, AN_HOUR],
+  'machine-start': [6, AN_HOUR],
+  'machine-session': [30, A_DAY],
+  'usage-from': [60, AN_HOUR],
+  usage: [500_000, A_DAY],
+  'crash-from': [30, AN_HOUR],
+  crashes: [5000, A_DAY],
+  'feedback-from': [10, AN_HOUR],
+  'feedback-by': [10, AN_HOUR],
+  feedback: [500, A_DAY],
+  'feedback-pictured': [200, A_DAY],
+  'feedback-told': [1, ONLY_ONCE],
+  mail: [20, AN_HOUR],
+  'mail-to': [6, AN_HOUR],
+  'mail-to-day': [24, A_DAY],
+} satisfies Record<string, [most: number, window: number]>
 const ADDRESSES_A_DAY = 500
 export function machineOf(headers: { header(name: string): string | undefined }): string | null {
   const said = headers.header('cf-connecting-ip')?.trim()
@@ -41,7 +74,9 @@ async function counted(env: Env, scope: string, key: string, window: number): Pr
     .first<{ count: number }>()
   return row?.count ?? 1
 }
-export async function within(env: Env, scope: string, key: string, most: number, window: number): Promise<boolean> {
+export async function within(env: Env, scope: keyof typeof LIMITS, key: string | null): Promise<boolean> {
+  if (key === null) return true
+  const [most, window] = LIMITS[scope]
   return (await counted(env, scope, key, window)) <= most
 }
 async function uncount(env: Env, scope: string, key: string): Promise<void> {
@@ -65,49 +100,6 @@ async function withinTheDay(env: Env, address: string): Promise<boolean> {
     .first<{ one: number }>()
   return !!held
 }
-const REGISTRATIONS_AN_HOUR = 20
-export function mayRegister(env: Env, machine: string | null): Promise<boolean> {
-  if (!machine) return Promise.resolve(true)
-  return within(env, 'register', machine, REGISTRATIONS_AN_HOUR, AN_HOUR)
-}
-export function mayTellTheOwner(env: Env, spaceId: string): Promise<boolean> {
-  return within(env, 'waiting', spaceId, 1, AN_HOUR)
-}
-const UTTERANCES_AN_HOUR = 600
-export function mayTranscribe(env: Env, userId: string): Promise<boolean> {
-  return within(env, 'said', userId, UTTERANCES_AN_HOUR, AN_HOUR)
-}
-const CODE_TRIES_AN_HOUR = 15
-export function mayTryCode(env: Env, address: string): Promise<boolean> {
-  return within(env, 'code-tries', address, CODE_TRIES_AN_HOUR, AN_HOUR)
-}
-const LEAVING_AN_HOUR = 10
-export function mayLeave(env: Env, userId: string): Promise<boolean> {
-  return within(env, 'leaving', userId, LEAVING_AN_HOUR, AN_HOUR)
-}
-const A_MINUTE = 60 * 1000
-const TREE_CHANGES_A_MINUTE = 600
-const DOCUMENT_PUSHES_A_MINUTE = 600
-export function mayChangeTree(env: Env, whoId: string): Promise<boolean> {
-  return within(env, 'tree-ops', whoId, TREE_CHANGES_A_MINUTE, A_MINUTE)
-}
-export function mayPushDocuments(env: Env, whoId: string): Promise<boolean> {
-  return within(env, 'doc-push', whoId, DOCUMENT_PUSHES_A_MINUTE, A_MINUTE)
-}
-const PASS_ITEM_WRITES_A_MINUTE = 600
-export function mayWritePassItems(env: Env, userId: string): Promise<boolean> {
-  return within(env, 'pass-items', userId, PASS_ITEM_WRITES_A_MINUTE, A_MINUTE)
-}
-const PASS_INVITES_AN_HOUR = 100
-export function mayInviteToPass(env: Env, userId: string): Promise<boolean> {
-  return within(env, 'pass-invites', userId, PASS_INVITES_AN_HOUR, AN_HOUR)
-}
-const KEEPS_AN_HOUR = 200
-export function mayKeepVersions(env: Env, whoId: string): Promise<boolean> {
-  return within(env, 'doc-keep', whoId, KEEPS_AN_HOUR, AN_HOUR)
-}
-const MAIL_TO_ONE_ADDRESS_AN_HOUR = 6
-const MAIL_TO_ONE_ADDRESS_A_DAY = 24
 const MAIL_A_DAY = 900
 const SENT = 'mail-sent'
 function thisHour(): string {
@@ -131,27 +123,18 @@ export interface MailRefusal {
   aboutTheAddress: boolean
 }
 export async function mailCeilings(env: Env, address: string, machine: string | null): Promise<MailRefusal | null> {
+  const refused = (error: string, aboutTheAddress: boolean): MailRefusal => ({
+    error,
+    status: 429,
+    retryAfter: null,
+    aboutTheAddress,
+  })
   const wait = await mailRunsOutFor(env)
-  if (wait !== null) {
-    return { error: TOO_MUCH_TODAY, status: 503, retryAfter: wait, aboutTheAddress: false }
-  }
-  if (machine && !(await within(env, 'mail', machine, MAIL_FROM_ONE_MACHINE, AN_HOUR))) {
-    return {
-      error: 'too many messages from here - try again later',
-      status: 429,
-      retryAfter: null,
-      aboutTheAddress: false,
-    }
-  }
-  if (!(await withinTheDay(env, address))) {
-    return { error: TOO_MUCH_TODAY, status: 429, retryAfter: null, aboutTheAddress: false }
-  }
-  if (!(await within(env, 'mail-to', address, MAIL_TO_ONE_ADDRESS_AN_HOUR, AN_HOUR))) {
-    return { error: TRY_IN_AN_HOUR, status: 429, retryAfter: null, aboutTheAddress: true }
-  }
-  if (!(await within(env, 'mail-to-day', address, MAIL_TO_ONE_ADDRESS_A_DAY, A_DAY))) {
-    return { error: TOO_MUCH_TODAY, status: 429, retryAfter: null, aboutTheAddress: true }
-  }
+  if (wait !== null) return { error: TOO_MUCH_TODAY, status: 503, retryAfter: wait, aboutTheAddress: false }
+  if (!(await within(env, 'mail', machine))) return refused('too many messages from here - try again later', false)
+  if (!(await withinTheDay(env, address))) return refused(TOO_MUCH_TODAY, false)
+  if (!(await within(env, 'mail-to', address))) return refused(TRY_IN_AN_HOUR, true)
+  if (!(await within(env, 'mail-to-day', address))) return refused(TOO_MUCH_TODAY, true)
   await counted(env, SENT, thisHour(), A_DAY)
   return null
 }

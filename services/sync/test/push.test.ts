@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { base64url, fromBase64url } from '../src/sync-server/src/push/keys'
 import { MOST_TRIES, sendDue, TRY_AGAIN_AFTER } from '../src/sync-server/src/push/reminders'
 import { forgetAccess } from '../src/sync-server/src/push/fcm'
-import { encrypted } from '../src/sync-server/src/push/webpush'
 import { call, signIn, testEnv, type TestEnv } from './harness'
 
 let env: TestEnv
@@ -50,37 +48,6 @@ function kept() {
     sent_at: number | null
   }[]
 }
-describe('Web Push encryption', () => {
-  test('is RFC 8291 to the byte, on its own worked example', async () => {
-    const asPublic = fromBase64url(
-      'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8',
-    )
-    const privateKey = await crypto.subtle.importKey(
-      'jwk',
-      {
-        kty: 'EC',
-        crv: 'P-256',
-        x: base64url(asPublic.slice(1, 33)),
-        y: base64url(asPublic.slice(33, 65)),
-        d: 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw',
-      },
-      { name: 'ECDH', namedCurve: 'P-256' },
-      false,
-      ['deriveBits'],
-    )
-    const body = await encrypted(
-      fromBase64url('V2hlbiBJIGdyb3cgdXAsIEkgd2FudCB0byBiZSBhIHdhdGVybWVsb24'),
-      {
-        p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
-        auth: 'BTBZMqHH6r4Tts7J_aSIgg',
-      },
-      { publicRaw: asPublic, privateKey, salt: fromBase64url('DGv6ra1nlYgDCS1FRnbzlw') },
-    )
-    expect(base64url(body)).toBe(
-      'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN',
-    )
-  })
-})
 describe('targets', () => {
   test('a device registers once per token, and takes itself off', async () => {
     const first = await register({ kind: 'fcm', token: 'phone-token', zone: ZONE })
@@ -93,19 +60,8 @@ describe('targets', () => {
   })
   test('refuses what is not a target', async () => {
     expect((await register({ kind: 'pigeon', token: 'x' })).status).toBe(400)
-    expect((await register({ kind: 'webpush', token: 'http://evil.test/x', p256dh: 'a', auth: 'b' })).status).toBe(400)
-    expect((await register({ kind: 'webpush', token: 'https://push.test/x' })).status).toBe(400)
     expect((await register({ kind: 'fcm', token: 't', zone: 'Mars/Olympus' })).status).toBe(400)
-  })
-  test('says which services are on', async () => {
-    expect((await call(env, '/v2/push/key', { token })).json).toEqual({
-      webpush: null,
-      fcm: false,
-      apns: false,
-    })
-    env.VAPID_PUBLIC_KEY = 'BPublic'
-    env.VAPID_PRIVATE_KEY = 'private'
-    expect((await call(env, '/v2/push/key', { token })).json).toMatchObject({ webpush: 'BPublic' })
+    expect((await register({ kind: 'fcm', token: 't', app: 'mail' })).status).toBe(400)
   })
   test('is closed to anybody signed out', async () => {
     expect((await call(env, '/v2/push/targets', { body: { kind: 'fcm', token: 't' } })).status).toBe(401)
@@ -154,34 +110,15 @@ describe('sending', () => {
     expect(await sendDue(env, AT + 60_000, fcm.send)).toBe(0)
     expect(kept().filter((one) => one.sent_at !== null)).toHaveLength(1)
   })
-  test('a subscription its service no longer has is dropped', async () => {
-    const vapid = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
-      'sign',
-    ])) as CryptoKeyPair
-    const jwk = (await crypto.subtle.exportKey('jwk', vapid.privateKey)) as JsonWebKey
-    env.VAPID_PUBLIC_KEY = base64url(
-      new Uint8Array((await crypto.subtle.exportKey('raw', vapid.publicKey)) as ArrayBuffer),
-    )
-    env.VAPID_PRIVATE_KEY = jwk.d ?? ''
-    const browser = (await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, [
-      'deriveBits',
-    ])) as CryptoKeyPair
-    const p256dh = base64url(new Uint8Array((await crypto.subtle.exportKey('raw', browser.publicKey)) as ArrayBuffer))
-    await register({
-      kind: 'webpush',
-      token: 'https://push.example/send/abc',
-      p256dh,
-      auth: base64url(crypto.getRandomValues(new Uint8Array(16))),
-      zone: ZONE,
-    })
+  test('a token its service no longer has is dropped', async () => {
+    env.FCM_SERVICE_ACCOUNT = await serviceAccount()
+    await register({ kind: 'fcm', token: 'phone-token', zone: ZONE })
     remind(AT)
-    const gone = recorded(() => new Response('', { status: 410 }))
+    const gone = recorded(
+      () => Response.json({ access_token: 'access', expires_in: 3600 }),
+      () => new Response('', { status: 404 }),
+    )
     await sendDue(env, AT, gone.send)
-    const asked = gone.asked[0]
-    expect(asked?.url).toBe('https://push.example/send/abc')
-    const headers = asked?.init?.headers as Record<string, string>
-    expect(headers.authorization).toMatch(/^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=/)
-    expect(headers['content-encoding']).toBe('aes128gcm')
     expect(env.db.prepare('select id from push_targets').all()).toEqual([])
   })
   test('a service with no keys is left alone, and its target kept', async () => {

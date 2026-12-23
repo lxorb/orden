@@ -4,6 +4,7 @@ import {
   cameraOf,
   type Env,
   escape,
+  fromBase64,
   headOf,
   isWebNote,
   type Note,
@@ -66,17 +67,11 @@ function asset(body: string | Uint8Array, type: string): Response {
     },
   })
 }
-function face(base64: string): Response {
-  const binary = atob(base64)
-  const bytes = new Uint8Array(binary.length)
-  for (let at = 0; at < binary.length; at++) bytes[at] = binary.charCodeAt(at)
-  return asset(bytes, 'font/woff2')
-}
 function served(path: string): Response | null {
   if (path === PAGE_CSS_PATH) return asset(PAGE_CSS, 'text/css; charset=utf-8')
   if (path === MATH_CSS_PATH) return asset(MATH_SHEET, 'text/css; charset=utf-8')
   const font = MATH_FONTS[path]
-  return font ? face(font) : null
+  return font ? asset(fromBase64(font), 'font/woff2') : null
 }
 async function textOf(env: Env, space: Space, note: Note): Promise<string> {
   const object = await env.NOTES.get(note.kind === 'file' ? blobKey(note.hash) : noteKey(space.id, note.id))
@@ -140,7 +135,6 @@ function pageOf(drawn: Drawn, env: Env, look: Look): string {
       description: drawn.description,
       image: drawn.image?.startsWith('/') ? `${look.origin}${drawn.image}` : drawn.image,
       author: look.author,
-      article: true,
       date: drawn.date,
     },
     sheets,

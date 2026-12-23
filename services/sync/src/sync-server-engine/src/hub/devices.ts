@@ -1,15 +1,5 @@
 import { Hono } from 'hono'
-import {
-  askHub,
-  chunks,
-  deviceIn,
-  type Env,
-  now,
-  places,
-  sha256,
-  tokenIn,
-  type Variables,
-} from '../../../sync-server/src/api'
+import { among, askHub, deviceIn, type Env, now, sha256, tokenIn, type Variables } from '../../../sync-server/src/api'
 
 export interface Hello {
   device: string
@@ -82,15 +72,14 @@ async function endDevice(env: Env, user: string, device: string): Promise<boolea
   return true
 }
 export async function devicesEnded(env: Env, user: string, sessions: readonly string[]): Promise<void> {
-  for (const chunk of chunks(sessions)) {
-    const { results } = await env.DB.prepare(
-      `select id from devices
-        where user_id = ? and revoked_at is null and session_id in (${places(chunk.length)})`,
-    )
-      .bind(user, ...chunk)
-      .all<{ id: string }>()
-    for (const { id } of results) await endDevice(env, user, id)
-  }
+  const signedOut = await among<{ id: string }>(
+    env,
+    sessions,
+    `select id from devices
+      where user_id = ?2 and revoked_at is null and session_id in (select value from json_each(?1))`,
+    user,
+  )
+  for (const { id } of signedOut) await endDevice(env, user, id)
   await askHub(env, user, 'revoke', { 'x-orden-sessions': sessions.join(',') })
 }
 export const devices = new Hono<{ Bindings: Env; Variables: Variables }>()

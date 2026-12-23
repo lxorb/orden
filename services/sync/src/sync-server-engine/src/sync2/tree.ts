@@ -26,7 +26,6 @@ import {
   newId,
   now,
   picturesOfMeta,
-  rememberMoves,
   webNoteIn,
 } from '../../../sync-server/src/api'
 import { sharedTreeMoved } from '../rooms'
@@ -968,7 +967,6 @@ export async function changeTree<T>(
     if (!batch) return { value, cursor: tree.state.cursor, changed: false, tree }
     try {
       await env.DB.batch(batch)
-      await rememberMoves(env, spaceId, tree.moves).catch(() => undefined)
       await followOnlyNote(env, spaceId, tree.moves, tree.gone).catch(() => undefined)
       if (tree.moves.length || tree.gone.length) await sharedTreeMoved(env, spaceId).catch(() => undefined)
       return {

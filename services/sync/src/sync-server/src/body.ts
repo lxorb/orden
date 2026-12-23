@@ -6,12 +6,17 @@ function overlong(source: HasJson): boolean {
   const said = Number(source.req.header?.('content-length') ?? '')
   return Number.isFinite(said) && said > MOST_BODY_BYTES
 }
-export async function objectBody(source: HasJson): Promise<Record<string, unknown> | null | undefined> {
+export function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+export async function objectBody(source: HasJson): Promise<Record<string, unknown> | null> {
   if (overlong(source)) return null
-  const parsed = await source.req.json<unknown>().catch(() => undefined)
-  if (parsed === undefined) return undefined
-  const object = !!parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-  return object ? (parsed as Record<string, unknown>) : null
+  const parsed = await source.req.json<unknown>().catch(() => null)
+  return isObject(parsed) ? parsed : null
+}
+export function cursorIn(asked: string | undefined): number {
+  const cursor = Math.floor(Number(asked ?? 0))
+  return Number.isFinite(cursor) && cursor > 0 ? cursor : 0
 }
 export function listIn(raw: string | null | undefined): unknown[] | null {
   const parsed = parsedOr(raw)
@@ -19,8 +24,7 @@ export function listIn(raw: string | null | undefined): unknown[] | null {
 }
 export function objectIn(raw: string | null | undefined): Record<string, unknown> | null {
   const parsed = parsedOr(raw)
-  const object = !!parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-  return object ? (parsed as Record<string, unknown>) : null
+  return isObject(parsed) ? parsed : null
 }
 function parsedOr(raw: string | null | undefined): unknown {
   if (raw === null || raw === undefined) return null

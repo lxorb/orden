@@ -23,15 +23,14 @@ export const under = (space: string, item: string, note: string): string =>
 export const inFolderOf = (root: string, note: string): string =>
   `${note}.path >= ${folderOfNote(root)}
    and ${note}.path < substr(${folderOfNote(root)}, 1, length(${folderOfNote(root)}) - 1) || '0'`
-export const heldUnder = (alias: string, guest: boolean, holder: string, space: string, note: string): string => {
-  const table = guest ? 'guest_members' : 'space_members'
-  const who = guest ? 'guest_id' : 'email'
-  const joined = guest ? ' and held_share.joined_at is not null' : ''
-  return `${alias}.rowid = (select held_share.rowid from ${table} held_share
-     where held_share.space_id = ${space} and held_share.${who} = ${holder} and held_share.item <> ''${joined}
+const itemsOf = (guest: boolean, holder: string, space: string): string =>
+  `${guest ? 'guest_members' : 'space_members'} held_share
+     where held_share.space_id = ${space} and held_share.item <> ''
+       and ${guest ? `held_share.guest_id = ${holder} and held_share.joined_at is not null` : `held_share.email = ${holder}`}`
+export const heldUnder = (alias: string, guest: boolean, holder: string, space: string, note: string): string =>
+  `${alias}.rowid = (select held_share.rowid from ${itemsOf(guest, holder, space)}
        and ${under('held_share.space_id', 'held_share.item', note)}
      order by held_share.role = 'write' desc limit 1)`
-}
 const fileUnder = (space: string, item: string, file: string): string =>
   `exists (
      select 1 from notes under_root join notes under_file on under_file.space_id = under_root.space_id
@@ -47,11 +46,6 @@ export const shownBy = (note: string, file: string, holder: string): string =>
         and (shown_file.made_by = ${holder}
              or exists (select 1 from vouched_pictures vouched
                          where vouched.note_id = shown.note_id and vouched.hash = shown.hash)))`
-export const holdsFile = (guest: boolean, holder: string, space: string, file: string): string => {
-  const table = guest ? 'guest_members' : 'space_members'
-  const who = guest ? 'guest_id' : 'email'
-  const joined = guest ? ' and held_file.joined_at is not null' : ''
-  return `exists (select 1 from ${table} held_file
-     where held_file.space_id = ${space} and held_file.${who} = ${holder} and held_file.item <> ''${joined}
-       and ${fileUnder('held_file.space_id', 'held_file.item', file)})`
-}
+export const holdsFile = (guest: boolean, holder: string, space: string, file: string): string =>
+  `exists (select 1 from ${itemsOf(guest, holder, space)}
+       and ${fileUnder('held_share.space_id', 'held_share.item', file)})`
