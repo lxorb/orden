@@ -2286,6 +2286,7 @@ describe('a running chat', () => {
     chat.startEdit('u1')
     await settled()
     expect(compact).not.toHaveBeenCalled()
+    expect(chat.running).toEqual([id])
     expect(chat.thread?.id).toBe(id)
     expect(chat.editing).toBeNull()
     release()

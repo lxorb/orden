@@ -233,15 +233,13 @@ describe('a chat that runs', () => {
     chat.adopt(thread, true)
     return { chat, thread }
   }
-  test('refuses a rewind and a compaction while it answers', async () => {
+  test('refuses a rewind while it answers', async () => {
     const { chat, thread } = await opened()
     rewinds.length = 0
     chat.running = [thread.id]
     expect(chat.answers(thread)).toBe(true)
     chat.rewind('u1')
-    chat.compact()
     expect(rewinds).toEqual([])
-    expect(chat.running).toEqual([thread.id])
     chat.running = []
     chat.rewind('u1')
     expect(rewinds).toHaveLength(1)
