@@ -4,8 +4,10 @@ import { MOST_BEHIND, MOST_PAGE, TYPING_EVERY } from '@orden/chats/limits'
 import { clientFrameOf, eventOf, isWho, messageOf, type Refusal, type ServerFrame } from '@orden/chats/wire'
 import { BEAT, BEAT_ANSWER } from '@orden/sync-core'
 import {
+  amended,
   among,
   closedBack,
+  isObject,
   OPEN_HEADER,
   openAnswer,
   openIn,
@@ -83,10 +85,8 @@ function filesOfHeld(post: Pick<Post, 'files' | 'preview'>): string[] {
   ]
 }
 function attachedTo(socket: WebSocket): Attached | null {
-  const held: unknown = socket.deserializeAttachment()
-  if (typeof held !== 'object' || held === null) return null
-  const one = held as Partial<Attached>
-  if (!isWho(one.who) || typeof one.id !== 'string') return null
+  const one: unknown = socket.deserializeAttachment()
+  if (!isObject(one) || !isWho(one.who) || typeof one.id !== 'string') return null
   return {
     who: one.who,
     id: one.id,
@@ -99,9 +99,7 @@ function attachedTo(socket: WebSocket): Attached | null {
     unseen: one.unseen === true,
   }
 }
-function attach(socket: WebSocket, attached: Attached): void {
-  socket.serializeAttachment(attached)
-}
+const amend = (socket: WebSocket, change: Partial<Attached>) => amended(socket, attachedTo, change)
 function say(socket: WebSocket, frame: ServerFrame): void {
   try {
     socket.send(JSON.stringify(frame))
@@ -199,7 +197,8 @@ export class ChatLog implements DurableObject {
     await this.writeSocketRow(person.id)
     const unseen = !person.guest && (await this.unseenNow(person.id))
     this.ctx.acceptWebSocket(server, [person.who])
-    attach(server, { ...person, ...(login ? { login } : {}), hello: false, typedAt: 0, unseen })
+    const attached: Attached = { ...person, ...(login ? { login } : {}), hello: false, typedAt: 0, unseen }
+    server.serializeAttachment(attached)
     try {
       await this.writeSocketRow(person.id)
     } catch (error) {
@@ -252,7 +251,7 @@ export class ChatLog implements DurableObject {
     this.sayHere(socket)
   }
   private async hello(socket: WebSocket, me: Attached, since: number): Promise<void> {
-    attach(socket, { ...me, hello: true })
+    amend(socket, { hello: true })
     await this.reachersNow().catch(() => [])
     const hides = await blockedBy(this.env, me).catch((error: unknown) => {
       note(`chat ${this.chatId()} blocks`, error, null)
@@ -288,7 +287,7 @@ export class ChatLog implements DurableObject {
     for (const socket of this.ctx.getWebSockets(who)) {
       const them = attachedTo(socket)
       if (!them || them.unseen === unseen) continue
-      attach(socket, { ...them, unseen })
+      amend(socket, { unseen })
       changed = true
     }
     if (changed) this.sayHere()
@@ -297,7 +296,7 @@ export class ChatLog implements DurableObject {
     if (me.unseen || me.role === 'read' || (me.role === 'write' && metaOf(this.sql).posting === 'owner')) return
     const now = Date.now()
     if (now - me.typedAt < TYPING_EVERY) return
-    attach(socket, { ...me, typedAt: now })
+    amend(socket, { typedAt: now })
     const frame: ServerFrame = { t: 'typing', who: me.who, ...(parent ? { parent } : {}) }
     for (const other of this.ctx.getWebSockets()) {
       const them = attachedTo(other)
@@ -1021,9 +1020,7 @@ export class ChatLog implements DurableObject {
       const answer = reached.get(them.login)
       if (!answer?.live) continue
       if (answer.reached) {
-        if (answer.reached.role === 'read' && them.role !== 'read') {
-          attach(socket, { ...them, role: 'read' })
-        }
+        if (answer.reached.role === 'read') amend(socket, { role: 'read' })
         continue
       }
       chatLives ??= await this.lives(chat).catch(() => false)
@@ -1072,7 +1069,7 @@ export class ChatLog implements DurableObject {
         socket.close(1008, 'no longer in this space')
         continue
       }
-      if (may === 'read' && them.role !== 'read') attach(socket, { ...them, role: 'read' })
+      if (may === 'read') amend(socket, { role: 'read' })
       kept = true
     }
     if (!kept) {
