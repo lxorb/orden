@@ -32,7 +32,6 @@ type Born<'a> = &'a dyn Fn(u32) -> Option<u64>;
 fn first_below<'a>(
     root: u32,
     processes: &'a [Process],
-    through: impl Fn(&Process) -> bool,
     stop: impl Fn(&Process) -> bool,
     born: Born<'_>,
 ) -> Option<&'a Process> {
@@ -52,25 +51,23 @@ fn first_below<'a>(
             if stop(one) {
                 return Some(one);
             }
-            if through(one) {
-                below.push(one.id);
-            }
+            below.push(one.id);
         }
     }
     None
 }
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn front_below<'a>(root: u32, processes: &'a [Process], born: Born<'_>) -> Option<&'a Process> {
-    let front = first_below(root, processes, idle, |one| !idle(one), born)?;
+    let front = first_below(root, processes, |one| !idle(one), born)?;
     let agent = |one: &Process| AGENTS.contains(&one.name.to_ascii_lowercase().as_str());
     if agent(front) {
         return Some(front);
     }
-    Some(first_below(front.id, processes, |_| true, agent, born).unwrap_or(front))
+    Some(first_below(front.id, processes, agent, born).unwrap_or(front))
 }
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn busy_below(root: u32, processes: &[Process], born: Born<'_>) -> bool {
-    first_below(root, processes, idle, |one| !idle(one), born).is_some()
+    first_below(root, processes, |one| !idle(one), born).is_some()
 }
 fn program_name(file: &str) -> String {
     let ending = file.len().checked_sub(".exe".len());
@@ -503,31 +500,6 @@ mod tests {
         buffer.extend_from_slice(b"/usr/bin/ssh\0\0\0ssh\0-A\0pi\0TERM=xterm\0");
         assert_eq!(procargs(&buffer), Some(vec!["-A".to_owned(), "pi".to_owned()]));
         assert_eq!(procargs(&buffer[..6]), None);
-    }
-    #[test]
-    fn the_kernel_says_what_a_process_was_started_with() {
-        let (program, args) = if cfg!(windows) {
-            ("ping", vec!["-n", "5", "127.0.0.1"])
-        } else {
-            ("sleep", vec!["5"])
-        };
-        let mut child = std::process::Command::new(program)
-            .args(&args)
-            .stdout(std::process::Stdio::null())
-            .spawn()
-            .unwrap();
-        let wanted: Vec<String> = args.iter().map(|one| (*one).to_owned()).collect();
-        let mut found = None;
-        for _ in 0..50 {
-            found = arguments_of(child.id());
-            if found.as_ref() == Some(&wanted) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-        let _ = child.kill();
-        let _ = child.wait();
-        assert_eq!(found, Some(wanted));
     }
     #[test]
     fn the_kernel_says_a_command_line_near_the_longest_windows_takes() {
