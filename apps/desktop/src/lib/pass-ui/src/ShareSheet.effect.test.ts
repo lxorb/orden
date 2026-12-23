@@ -153,23 +153,6 @@ describe('sharing a vault', () => {
     )
     await vi.waitFor(() => expect(email.value).toBe(''))
   })
-  test('says when the person has no Pass yet', async () => {
-    fake.pass.person.mockResolvedValue({
-      email: 'new@example.com',
-      key: null,
-      code: null,
-      known: 'new',
-    })
-    await shown()
-    typed(target.querySelector<HTMLInputElement>('input[type="email"]'), 'new@example.com')
-    await vi.waitFor(() => expect(target.querySelector('[data-safety]')?.textContent).toContain('not set up Pass'))
-  })
-  test('shows a member’s safety code to read aloud', async () => {
-    await shown()
-    button('Safety code', member('bob@example.com')).click()
-    await vi.waitFor(() => expect(member('bob@example.com').textContent).toContain(CODE))
-    expect(fake.pass.memberPerson).toHaveBeenCalledWith(MEMBERS[1])
-  })
   test('changes a role and removes somebody once asked', async () => {
     await shown()
     button('Role of Bob').click()

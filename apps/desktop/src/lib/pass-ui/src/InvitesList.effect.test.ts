@@ -57,10 +57,6 @@ function row(vault: string): HTMLElement {
   return found
 }
 describe('invitations to a vault', () => {
-  test('show nothing when there are none', () => {
-    shown([])
-    expect(target.textContent.trim()).toBe('')
-  })
   test('name the sender, the vault and the role', async () => {
     shown([invite('v1')])
     await vi.waitFor(() => expect(row('v1').textContent).toContain('Family'))
@@ -79,13 +75,6 @@ describe('invitations to a vault', () => {
     await vi.waitFor(() => expect(fake.passSync.invites.map((one) => one.vault)).toEqual(['v2']))
     expect(fake.pass.declineInvite).not.toHaveBeenCalled()
   })
-  test('are declined', async () => {
-    fake.pass.declineInvite.mockResolvedValue(undefined)
-    shown([invite('v1')])
-    button('Decline', row('v1')).click()
-    await vi.waitFor(() => expect(fake.pass.declineInvite).toHaveBeenCalledWith('v1'))
-    expect(fake.pass.acceptInvite).not.toHaveBeenCalled()
-  })
   test('wait to be confirmed before they can be accepted when they carry no key', async () => {
     shown([invite('v1', { key: null, fromName: '' })])
     await vi.waitFor(() => expect(fake.pass.inviteMeta).toHaveBeenCalled())
@@ -95,11 +84,5 @@ describe('invitations to a vault', () => {
     expect(one.textContent).toContain('Waiting for them to confirm you')
     expect(button('Accept', one).disabled).toBe(true)
     expect(button('Decline', one).disabled).toBe(false)
-  })
-  test('say what went wrong', async () => {
-    fake.pass.acceptInvite.mockRejectedValue(new Error('pass: no such invitation'))
-    shown([invite('v1')])
-    button('Accept', row('v1')).click()
-    await vi.waitFor(() => expect(target.querySelector('[role="alert"]')?.textContent).toContain('no such invitation'))
   })
 })

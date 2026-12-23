@@ -13,7 +13,6 @@ import {
   sharedContent,
   unbase64url,
 } from '../../pass-links/src/link-seal'
-import { hidesPasswords, mayEdit, mayHandOn, mayManage } from './share-rules'
 
 const passkey = {
   id: 'pk',
@@ -65,20 +64,5 @@ describe('what a secure link holds', () => {
     expect(opened.passkeys[0]?.privateKey).toBe('')
     expect(await openedLink(key, newLinkId(), body)).toBe(null)
     expect(await openedLink(newKey(), id, body)).toBe(null)
-  })
-})
-describe('what a role may do', () => {
-  test('hides passwords only from a viewer of a vault that asks for it', () => {
-    expect(hidesPasswords({ role: 'viewer', hidePasswordsFromViewers: true })).toBe(true)
-    expect(hidesPasswords({ role: 'viewer', hidePasswordsFromViewers: false })).toBe(false)
-    expect(hidesPasswords({ role: 'editor', hidePasswordsFromViewers: true })).toBe(false)
-  })
-  test('ranks viewer, editor, manager and owner', () => {
-    expect(mayEdit({ role: 'viewer' })).toBe(false)
-    expect(mayEdit({ role: 'editor' })).toBe(true)
-    expect(mayManage({ role: 'editor' })).toBe(false)
-    expect(mayManage({ role: 'manager' })).toBe(true)
-    expect(mayHandOn({ role: 'manager' })).toBe(false)
-    expect(mayHandOn({ role: 'owner' })).toBe(true)
   })
 })

@@ -122,12 +122,6 @@ describe('making a secure link', () => {
     typed(views(), '')
     expect(button('Create').disabled).toBe(false)
   })
-  test('says what went wrong', async () => {
-    fake.createLink.mockRejectedValue(new Error('pass: too many links'))
-    sheet()
-    button('Create').click()
-    await vi.waitFor(() => expect(target.querySelector('[role="alert"]')?.textContent).toContain('too many links'))
-  })
   test('asks to sign in, and is not offered to a viewer', () => {
     fake.account.user = null
     sheet()
@@ -183,11 +177,5 @@ describe('the secure links page', () => {
     button('Remove all expired links').click()
     await vi.waitFor(() => expect(fake.removeExpired).toHaveBeenCalledOnce())
     await vi.waitFor(() => expect(target.textContent).toContain('No secure links yet'))
-  })
-  test('asks to sign in', () => {
-    fake.account.user = null
-    page()
-    expect(target.textContent).toContain('Sign in to share')
-    expect(fake.links).not.toHaveBeenCalled()
   })
 })

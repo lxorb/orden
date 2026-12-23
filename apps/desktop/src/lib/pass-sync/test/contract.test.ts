@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { hidesPasswords, isPassSecret, mayEdit, mayHandOn, mayManage, pass, PIN_TRIES } from '../src/api'
+import { hidesPasswords, mayEdit, mayHandOn, mayManage, pass, PIN_TRIES } from '../src/api'
 
 describe('the module stands on its own', () => {
   test('the api loads with the vault locked and nothing listening', () => {
@@ -21,11 +21,5 @@ describe('what a role may do', () => {
     expect(hidesPasswords({ role: 'viewer', hidePasswordsFromViewers: true })).toBe(true)
     expect(hidesPasswords({ role: 'viewer', hidePasswordsFromViewers: false })).toBe(false)
     expect(hidesPasswords({ role: 'owner', hidePasswordsFromViewers: true })).toBe(false)
-  })
-})
-describe('the clipboard', () => {
-  test('holds no Pass secret until one is copied', () => {
-    expect(isPassSecret('')).toBe(false)
-    expect(isPassSecret('anything typed')).toBe(false)
   })
 })

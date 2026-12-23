@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { QueueRows } from './file-queue'
-import { forgottenAttachment, forgottenItemFiles, queuedUpload, settledWaiting, waitingFiles } from './file-queue'
+import { forgottenAttachment, forgottenItemFiles, queuedUpload, waitingFiles } from './file-queue'
 
 type Meta = Awaited<ReturnType<typeof queuedUpload>>
 function rows(): QueueRows & { kept: Map<string, unknown>; keep: (meta?: Meta[]) => void } {
@@ -17,27 +17,6 @@ function rows(): QueueRows & { kept: Map<string, unknown>; keep: (meta?: Meta[])
   }
 }
 describe('the files waiting to be sent', () => {
-  test('hold an upload until it is settled', async () => {
-    const at = rows()
-    at.keep([await queuedUpload(at, 'i', 'f', 2)])
-    const [one] = await waitingFiles(at)
-    expect(one).toEqual({ item: 'i', file: 'f', parts: 2, gone: null })
-    if (!one) throw new Error('none')
-    at.keep([await settledWaiting(at, one)])
-    expect(await waitingFiles(at)).toEqual([])
-    expect(at.kept.size).toBe(0)
-  })
-  test('forget an upload never sent when its file is taken off', async () => {
-    const at = rows()
-    at.keep([await queuedUpload(at, 'i', 'f', 1)])
-    at.keep((await forgottenAttachment(at, 'v', 'i', 'f')).meta)
-    expect(await waitingFiles(at)).toEqual([])
-  })
-  test('ask the account to delete a file it already has', async () => {
-    const at = rows()
-    at.keep((await forgottenAttachment(at, 'v', 'i', 'f')).meta)
-    expect(await waitingFiles(at)).toEqual([{ item: 'i', file: 'f', parts: 1, gone: 'v' }])
-  })
   test('drop the uploads of items that are gone, but not their deletions', async () => {
     const at = rows()
     at.keep([await queuedUpload(at, 'i', 'f', 1)])

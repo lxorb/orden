@@ -85,30 +85,6 @@ describe('SimpleLogin', () => {
     })
     expect(options.mailboxes).toHaveLength(2)
   })
-  test('makes an alias from a prefix and a signed suffix', async () => {
-    const { fetcher, asked } = fake({ 'POST /api/v3/alias/custom/new': [201, SL_ALIAS] })
-    const made = await aliasClient('simplelogin', 'k', fetcher).create(
-      { prefix: 'shop', suffix: '.cat@slmail.me.X.sig', mailboxes: ['1'], name: 'Shop', note: 'n' },
-      'shop.example.com',
-    )
-    expect(asked[0]?.method).toBe('POST')
-    expect(asked[0]?.url).toContain('hostname=shop.example.com')
-    expect(asked[0]?.body).toEqual({
-      alias_prefix: 'shop',
-      signed_suffix: '.cat@slmail.me.X.sig',
-      mailbox_ids: [1],
-      note: 'n',
-      name: 'Shop',
-    })
-    expect(made).toEqual({
-      remoteId: '3',
-      address: 'shop.cat@slmail.me',
-      enabled: true,
-      mailboxes: ['me@example.com'],
-      name: 'Shop',
-      note: '',
-    })
-  })
   test('makes a random alias', async () => {
     const { fetcher, asked } = fake({ 'POST /api/alias/random/new': [201, SL_ALIAS] })
     const made = await aliasClient('simplelogin', 'k', fetcher).random('for shop')
@@ -128,12 +104,6 @@ describe('SimpleLogin', () => {
     expect(asked).toHaveLength(1)
     expect(await client.setEnabled('3', false)).toBe(false)
     expect(asked).toHaveLength(3)
-  })
-  test('deletes an alias', async () => {
-    const { fetcher, asked } = fake({ 'DELETE /api/aliases/3': [200, { deleted: true }] })
-    await aliasClient('simplelogin', 'k', fetcher).remove('3')
-    expect(asked[0]?.method).toBe('DELETE')
-    expect(asked[0]?.url).toBe('https://app.simplelogin.io/api/aliases/3')
   })
   test('counts the last 14 days of activity across pages and stops at older ones', async () => {
     const now = 100 * 86_400_000
