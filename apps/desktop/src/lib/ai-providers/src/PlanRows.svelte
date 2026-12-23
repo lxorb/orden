@@ -141,7 +141,6 @@
 
 <style>
   .setting .name {
-    flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -159,18 +158,5 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--muted);
-    line-height: 1.5;
-  }
-  :global(.sheet.phone) .setting {
-    position: relative;
-    gap: var(--touch-gap);
-    min-height: var(--touch-row);
-    padding: var(--space-2) var(--touch-pad);
-    font-size: var(--touch-text);
   }
 </style>

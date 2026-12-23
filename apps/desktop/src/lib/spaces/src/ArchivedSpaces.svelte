@@ -54,17 +54,6 @@
 </div>
 
 <style>
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--muted);
-    line-height: 1.5;
-  }
-  .card {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-  }
   .row .name {
     display: flex;
     flex-direction: column;

@@ -359,22 +359,6 @@
 {/await}
 
 <style>
-  h3 {
-    margin: var(--space-3) 0 calc(-1 * var(--space-2));
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    font-weight: 600;
-    color: var(--muted-strong);
-  }
-  h3:first-child,
-  :global(.orden-pane-head) + h3 {
-    margin-top: 0;
-  }
-  .card {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-  }
   .setting .name:not(.hinted) {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -385,15 +369,6 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--muted);
-    line-height: 1.5;
-  }
-  .hint.bad {
-    color: var(--danger);
   }
   .hint.caption {
     padding: 0 2px;
@@ -409,12 +384,6 @@
   }
   .hint.on {
     color: var(--accent);
-  }
-  .boxed {
-    padding: var(--space-1) var(--space-3);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
   }
   .boxed > p.hint {
     padding-block: var(--space-2);
@@ -436,27 +405,11 @@
     font-size: var(--text-sm);
     color: var(--muted);
   }
-  :global(.sheet.phone) .card {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-    overflow: hidden;
-  }
-  :global(.sheet.phone) .boxed {
-    padding: 0;
-  }
   :global(.sheet.phone) .boxed.fallback {
     border-color: var(--accent);
   }
   :global(.sheet.phone) .boxed > p.hint,
   :global(.sheet.phone) .week {
     padding: var(--space-2) var(--touch-pad);
-  }
-  :global(.sheet.phone) .setting {
-    position: relative;
-    gap: var(--touch-gap);
-    min-height: var(--touch-row);
-    padding: var(--space-2) var(--touch-pad);
-    font-size: var(--touch-text);
   }
 </style>

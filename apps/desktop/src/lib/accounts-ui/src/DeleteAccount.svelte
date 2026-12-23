@@ -174,9 +174,6 @@
     flex-direction: column;
     width: 100%;
   }
-  .setting .name {
-    flex: 1;
-  }
   .name strong {
     font-weight: var(--weight-strong);
     color: var(--text-strong);
@@ -196,12 +193,6 @@
   }
   .hint.bad {
     color: var(--danger);
-  }
-  :global(.sheet.phone) .setting {
-    gap: var(--touch-gap);
-    min-height: var(--touch-row);
-    padding: var(--space-2) var(--touch-pad);
-    font-size: var(--touch-text);
   }
   :global(.sheet.phone) .hint {
     padding: 0 var(--touch-pad);

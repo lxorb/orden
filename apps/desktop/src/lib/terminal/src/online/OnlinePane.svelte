@@ -194,13 +194,7 @@
     gap: var(--space-4);
     width: 100%;
   }
-  .card {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-  }
   .setting .name {
-    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 1px;
@@ -255,26 +249,10 @@
     font-variant-numeric: tabular-nums;
   }
   .hint {
-    margin: 0;
     font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    color: var(--muted);
-    line-height: 1.5;
   }
   .hint.caption {
     margin-top: calc(-1 * var(--space-2));
-  }
-  :global(.sheet.phone) .card {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-    overflow: hidden;
-  }
-  :global(.sheet.phone) .setting {
-    gap: var(--touch-gap);
-    min-height: var(--touch-row);
-    padding: var(--space-2) var(--touch-pad);
-    font-size: var(--touch-text);
   }
   :global(.sheet.phone) .setting .name small,
   :global(.sheet.phone) .hint {

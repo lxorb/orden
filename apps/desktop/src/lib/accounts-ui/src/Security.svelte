@@ -57,21 +57,6 @@
 </div>
 
 <style>
-  h3 {
-    margin: var(--space-3) 0 calc(-1 * var(--space-2));
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    color: var(--muted-strong);
-  }
-  .card {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-  }
-  .setting .name {
-    flex: 1;
-  }
   .text {
     overflow: hidden;
     color: var(--muted-strong);
@@ -82,27 +67,5 @@
     margin-inline-start: var(--space-2);
     font-size: var(--text-xs);
     color: var(--muted);
-  }
-  :global(.sheet.phone) .card {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-    overflow: hidden;
-  }
-  :global(.sheet.phone) .setting {
-    position: relative;
-    gap: var(--touch-gap);
-    min-height: var(--touch-row);
-    padding: var(--space-2) var(--touch-pad);
-    font-size: var(--touch-text);
-  }
-  :global(.sheet.phone) .setting + .setting::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    inset-inline-start: var(--touch-pad);
-    inset-inline-end: 0;
-    height: 1px;
-    background: var(--line);
   }
 </style>
