@@ -1,12 +1,22 @@
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
+#[cfg(unix)]
+use system::beside_copied;
+use system::{
+    beside, carried, folder_like, holds_what_is_beside, renamed_unless_taken, unsupported, Beside,
+};
+
 use crate::kept::Kept;
 use crate::paths::{cannot, held_open, lies, temp_beside, unnamed, Place};
 use crate::Held as _;
+
+#[allow(unsafe_code)]
+mod system;
 
 #[derive(Clone, Copy)]
 enum Links {
@@ -17,9 +27,6 @@ enum Links {
 mod raw {
     use std::{fs, io, path::Path};
 
-    pub(super) fn copy(from: &Path, to: &Path) -> io::Result<u64> {
-        fs::copy(from, to)
-    }
     pub(super) fn rename(from: &Path, to: &Path) -> io::Result<()> {
         fs::rename(from, to)
     }
@@ -27,11 +34,15 @@ mod raw {
         fs::remove_dir_all(folder)
     }
 }
+pub type Watch<'a> = &'a mut dyn FnMut(&Path, u64) -> bool;
+fn unwatched(_: &Path, _: u64) -> bool {
+    true
+}
 pub fn copy_whole(source: &Path, target: &Path) -> Result<(), String> {
-    copy_or_nothing(source, target, Links::Followed, &mut plainly)
+    copy_or_nothing(source, target, Links::Followed, &mut unwatched)
 }
 pub fn copy_kept(source: &Path, target: &Path) -> Result<(), String> {
-    copy_kept_by(source, target, &mut plainly)
+    copy_kept_by(source, target, &mut unwatched)
 }
 pub fn copy_over(source: &Path, target: &Path) -> Result<(), String> {
     let temp = temp_beside(target)?;
@@ -41,37 +52,34 @@ pub fn copy_over(source: &Path, target: &Path) -> Result<(), String> {
     })
 }
 pub fn copy_file(source: &Path, target: &Path) -> io::Result<()> {
-    copied(source, target, None)
+    copied(source, target, &mut unwatched)
 }
-fn copied(source: &Path, target: &Path, kind: Option<&fs::Metadata>) -> io::Result<()> {
-    raw::copy(source, target)?;
-    let own = fs::symlink_metadata(target)?;
-    finished(target, kind.unwrap_or(&own))
+fn copied(source: &Path, target: &Path, watch: Watch) -> io::Result<()> {
+    let kind = fs::metadata(source)?;
+    if !kind.is_file() {
+        return Err(io::Error::other("not a file that can be read"));
+    }
+    let mut seen = 0;
+    let mut so_far = |now: u64| {
+        let more = now.min(kind.len()).saturating_sub(seen);
+        seen += more;
+        watch(source, more)
+    };
+    if !so_far(0) {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
+    carried(source, target, &mut so_far)?;
+    so_far(kind.len());
+    finished(target, &kind)
 }
-pub fn copy_kept_by<E: From<String>>(
-    source: &Path,
-    target: &Path,
-    each: &mut impl FnMut(&Path, &Path, &fs::Metadata) -> Result<(), E>,
-) -> Result<(), E> {
-    copy_or_nothing(source, target, Links::Kept, each)
+pub fn copy_kept_by(source: &Path, target: &Path, watch: Watch) -> Result<(), String> {
+    copy_or_nothing(source, target, Links::Kept, watch)
 }
 pub fn move_whole(source: &Path, target: &Path, verb: &str) -> Result<(), String> {
-    let copy = |source: &Path, target: &Path| {
-        copy_kept_by(source, target, &mut |from, to, kind| {
-            let done =
-                if kind.is_dir() { finished(to, kind) } else { copied(from, to, Some(kind)) };
-            done.map_err(|error| cannot("copy", from, &error))
-        })
-    };
-    moved_by(source, target, verb, rename_new, copy)
+    moved_by(source, target, verb, rename_new, copy_kept)
 }
-pub fn move_kept_by<E: From<String>>(
-    source: &Path,
-    target: &Path,
-    each: &mut impl FnMut(&Path, &Path, &fs::Metadata) -> Result<(), E>,
-) -> Result<(), E> {
-    let copy = |source: &Path, target: &Path| copy_kept_by(source, target, each);
-    moved_by(source, target, "move", rename_new, copy)
+pub fn move_whole_by(source: &Path, target: &Path, watch: Watch) -> Result<(), String> {
+    moved_by(source, target, "move", rename_new, |from, to| copy_kept_by(from, to, watch))
 }
 pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     crate::pours::finish_in(from)?;
@@ -98,6 +106,9 @@ fn settled_in(folder: &Path) {
     }
 }
 fn synced(folder: &Path) -> io::Result<()> {
+    opened_folder(folder)?.sync_all()
+}
+fn opened_folder(folder: &Path) -> io::Result<fs::File> {
     let mut options = fs::OpenOptions::new();
     #[cfg(not(windows))]
     options.read(true);
@@ -108,7 +119,7 @@ fn synced(folder: &Path) -> io::Result<()> {
 
         options.write(true).custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0);
     }
-    options.open(folder)?.sync_all()
+    options.open(folder)
 }
 fn renamed_into_claim(from: &Path, to: &Path) -> io::Result<()> {
     if fs::symlink_metadata(from)?.is_dir() {
@@ -144,91 +155,13 @@ fn stepping_name(source: &Path) -> Option<PathBuf> {
     name.push(".orden-renaming");
     Some(source.with_file_name(name))
 }
-fn unsupported(error: &io::Error) -> bool {
-    matches!(error.kind(), io::ErrorKind::Unsupported)
-        || error.raw_os_error().is_some_and(|code| UNSUPPORTED.contains(&code))
-}
-#[cfg(target_os = "linux")]
-const UNSUPPORTED: [i32; 2] = [libc::EINVAL, libc::ENOSYS];
-#[cfg(any(target_os = "macos", target_os = "ios"))]
-const UNSUPPORTED: [i32; 2] = [libc::EINVAL, libc::ENOTSUP];
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "ios")))]
-const UNSUPPORTED: [i32; 0] = [];
-#[cfg(any(target_os = "linux", target_os = "macos", target_os = "ios"))]
-fn c_path(path: &Path) -> io::Result<std::ffi::CString> {
-    use std::os::unix::ffi::OsStrExt as _;
-
-    Ok(std::ffi::CString::new(path.as_os_str().as_bytes())?)
-}
-#[cfg(any(target_os = "linux", target_os = "macos", target_os = "ios"))]
-#[allow(unsafe_code)]
-fn renamed_unless_taken(from: &Path, to: &Path) -> io::Result<()> {
-    let (from, to) = (c_path(from)?, c_path(to)?);
-    #[cfg(target_os = "linux")]
-    let done = unsafe {
-        libc::syscall(
-            libc::SYS_renameat2,
-            libc::AT_FDCWD,
-            from.as_ptr(),
-            libc::AT_FDCWD,
-            to.as_ptr(),
-            libc::RENAME_NOREPLACE,
-        )
-    };
-    #[cfg(not(target_os = "linux"))]
-    let done = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) };
-    if done == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
-    }
-}
-#[cfg(windows)]
-fn of_any_length(path: &Path) -> io::Result<Vec<u16>> {
-    use std::os::windows::ffi::OsStrExt as _;
-    use std::path::{Component, Prefix};
-
-    let whole = std::path::absolute(path)?;
-    let (start, skipped) = match whole.components().next() {
-        Some(Component::Prefix(drive)) => match drive.kind() {
-            Prefix::Disk(_) => (r"\\?\", 0),
-            Prefix::UNC(..) => (r"\\?\UNC", 1),
-            _ => ("", 0),
-        },
-        _ => ("", 0),
-    };
-    let rest = whole.as_os_str().encode_wide().skip(skipped);
-    Ok(start.encode_utf16().chain(rest).chain([0]).collect())
-}
-#[cfg(windows)]
-#[allow(unsafe_code)]
-fn renamed_unless_taken(from: &Path, to: &Path) -> io::Result<()> {
-    use windows::core::PCWSTR;
-    use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVE_FILE_FLAGS};
-
-    let (from, to) = (of_any_length(from)?, of_any_length(to)?);
-    let done =
-        unsafe { MoveFileExW(PCWSTR(from.as_ptr()), PCWSTR(to.as_ptr()), MOVE_FILE_FLAGS(0)) };
-    done.map_err(|error| {
-        let code = error.code().0;
-        if code.cast_unsigned() & 0xFFFF_0000 == 0x8007_0000 {
-            io::Error::from_raw_os_error(code & 0xFFFF)
-        } else {
-            io::Error::other(error)
-        }
-    })
-}
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "ios", windows)))]
-fn renamed_unless_taken(_: &Path, _: &Path) -> io::Result<()> {
-    Err(io::ErrorKind::Unsupported.into())
-}
-fn moved_by<E: From<String>>(
+fn moved_by(
     source: &Path,
     target: &Path,
     verb: &str,
     mut rename: impl FnMut(&Path, &Path) -> io::Result<()>,
-    copy: impl FnOnce(&Path, &Path) -> Result<(), E>,
-) -> Result<(), E> {
+    copy: impl FnOnce(&Path, &Path) -> Result<(), String>,
+) -> Result<(), String> {
     match rename(source, target) {
         Ok(()) => {
             let (from, to) = (source.parent(), target.parent());
@@ -236,22 +169,26 @@ fn moved_by<E: From<String>>(
             return Ok(());
         }
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {}
-        Err(error) => return Err(cannot(verb, source, &error).into()),
+        Err(error) => return Err(cannot(verb, source, &error)),
     }
     let away = temp_beside(source)?;
     let before = stamps(source).map_err(|error| cannot("read", source, &error))?;
     copy(source, target)?;
     settled(target);
+    if let Err(lost) = all_there(&before, target) {
+        let _ = taken_away(target);
+        return Err(cannot(verb, source, &lost));
+    }
     if let Err(error) = rename(source, &away) {
         let _ = taken_away(target);
-        return Err(cannot(verb, source, &error).into());
+        return Err(cannot(verb, source, &error));
     }
     if stamps(&away).ok() != Some(before) {
         match rename_new(&away, source) {
             Ok(()) => drop(taken_away(target)),
             Err(error) => crate::logs::note("warn", &cannot("put back", &away, &error)),
         }
-        return Err(cannot(verb, source, &"it changed meanwhile").into());
+        return Err(cannot(verb, source, &"it changed meanwhile"));
     }
     let gone = away.with_extension(GONE);
     let left = if rename_new(&away, &gone).is_ok() { &gone } else { &away };
@@ -277,20 +214,59 @@ pub fn left_over(path: &Path) {
         });
     }
 }
-type Stamps = std::collections::BTreeMap<PathBuf, (u64, Option<std::time::SystemTime>)>;
+#[derive(PartialEq)]
+struct Stamp {
+    folder: bool,
+    size: u64,
+    modified: Option<std::time::SystemTime>,
+    beside: Beside,
+}
+type Stamps = BTreeMap<PathBuf, Stamp>;
+fn stamp(at: &Path) -> io::Result<Stamp> {
+    let kind = fs::symlink_metadata(at)?;
+    let folder = kind.is_dir();
+    let beside = if cfg!(windows) && kind.is_symlink() { Beside::new() } else { beside(at)? };
+    Ok(if folder {
+        Stamp { folder, size: 0, modified: None, beside }
+    } else {
+        Stamp { folder, size: kind.len(), modified: kind.modified().ok(), beside }
+    })
+}
+fn under(path: &Path, rel: &Path) -> PathBuf {
+    if rel.as_os_str().is_empty() {
+        path.to_path_buf()
+    } else {
+        path.join(rel)
+    }
+}
 fn stamps(path: &Path) -> io::Result<Stamps> {
     let mut all = Stamps::new();
     let mut waiting = vec![PathBuf::new()];
     while let Some(rel) = waiting.pop() {
-        let at = if rel.as_os_str().is_empty() { path.to_path_buf() } else { path.join(&rel) };
-        let kind = fs::symlink_metadata(&at)?;
-        if kind.is_dir() {
-            waiting.extend(entries_of(&at)?.iter().map(|one| rel.join(one.file_name())));
-        } else {
-            all.insert(rel, (kind.len(), kind.modified().ok()));
+        let at = under(path, &rel);
+        let one = stamp(&at)?;
+        if one.folder {
+            waiting.extend(things_in(&at)?.iter().map(|one| rel.join(one.file_name())));
         }
+        all.insert(rel, one);
     }
     Ok(all)
+}
+fn all_there(before: &Stamps, target: &Path) -> Result<(), String> {
+    for (rel, was) in before {
+        let at = under(target, rel);
+        let now = stamp(&at).map_err(|error| cannot("read", &at, &error))?;
+        if (now.folder, now.size) != (was.folder, was.size) {
+            return Err(format!("{} was not copied whole", at.display()));
+        }
+        if let Some((name, _)) =
+            was.beside.iter().find(|(name, size)| now.beside.get(*name) != Some(size))
+        {
+            let name = name.to_string_lossy();
+            return Err(format!("the other disk cannot keep what is stored with it ({name})"));
+        }
+    }
+    Ok(())
 }
 pub fn into_itself(source: &Path, target: &Path) -> Result<(), String> {
     let real_target = crate::paths::real_entry(target);
@@ -312,24 +288,24 @@ pub fn into_itself(source: &Path, target: &Path) -> Result<(), String> {
 pub fn entries_of(folder: &Path) -> io::Result<Vec<fs::DirEntry>> {
     every(fs::read_dir(folder)?)
 }
+fn things_in(folder: &Path) -> io::Result<Vec<fs::DirEntry>> {
+    let mut all = entries_of(folder)?;
+    all.retain(|one| !holds_what_is_beside(&one.path()));
+    Ok(all)
+}
 fn every<T>(listing: impl Iterator<Item = io::Result<T>>) -> io::Result<Vec<T>> {
     listing.collect()
 }
-fn copy_or_nothing<E: From<String>>(
-    source: &Path,
-    target: &Path,
-    links: Links,
-    each: &mut impl FnMut(&Path, &Path, &fs::Metadata) -> Result<(), E>,
-) -> Result<(), E> {
+fn copy_or_nothing(source: &Path, target: &Path, links: Links, watch: Watch) -> Result<(), String> {
     if fs::symlink_metadata(target).is_ok() {
-        return Err("something already lives there".to_owned().into());
+        return Err("something already lives there".to_owned());
     }
     into_itself(source, target)?;
     crate::pours::finish_in(source).map_err(|error| cannot("copy", source, &error))?;
     let temp = temp_beside(target)?;
-    copy_all(source, &temp, links, each)
+    copy_all(source, &temp, links, watch)
         .and_then(|()| {
-            named(&temp, target, &rename_new).map_err(|error| cannot("copy", source, &error).into())
+            named(&temp, target, &rename_new).map_err(|error| cannot("copy", source, &error))
         })
         .inspect_err(|_| {
             let _ = taken_away(&temp);
@@ -364,12 +340,7 @@ fn named(
     let _ = taken_away(temp);
     Ok(())
 }
-fn copy_all<E: From<String>>(
-    source: &Path,
-    target: &Path,
-    links: Links,
-    each: &mut impl FnMut(&Path, &Path, &fs::Metadata) -> Result<(), E>,
-) -> Result<(), E> {
+fn copy_all(source: &Path, target: &Path, links: Links, watch: Watch) -> Result<(), String> {
     let kind = fs::symlink_metadata(source).map_err(|error| cannot("read", source, &error))?;
     if kind.is_symlink() {
         let points = match links {
@@ -381,28 +352,31 @@ fn copy_all<E: From<String>>(
             },
         };
         if let Some(points) = points {
-            return relinked(source, target, points).map_err(E::from);
+            return relinked(source, target, points);
         }
     }
-    if kind.is_dir() {
-        fs::create_dir(target).map_err(|error| cannot("copy", source, &error))?;
-        let entries = entries_of(source).map_err(|error| cannot("read", source, &error))?;
-        for entry in entries {
-            copy_all(&entry.path(), &target.join(entry.file_name()), links, each)?;
-        }
+    let said = |error: io::Error| cannot("copy", source, &error);
+    if !kind.is_dir() {
+        return copied(source, target, watch).map_err(said);
     }
-    each(source, target, &kind)
-}
-fn plainly(source: &Path, target: &Path, kind: &fs::Metadata) -> Result<(), String> {
-    if kind.is_dir() {
-        settled_in(target);
-        return Ok(());
+    folder_like(source, target).map_err(said)?;
+    for entry in things_in(source).map_err(|error| cannot("read", source, &error))? {
+        copy_all(&entry.path(), &target.join(entry.file_name()), links, watch)?;
     }
-    copy_file(source, target).map_err(|error| cannot("copy", source, &error))
+    #[cfg(unix)]
+    beside_copied(source, target);
+    match links {
+        Links::Followed => settled_in(target),
+        Links::Kept => finished(target, &kind).map_err(said)?,
+    }
+    Ok(())
 }
-pub fn finished(file: &Path, kind: &fs::Metadata) -> io::Result<()> {
+fn finished(file: &Path, kind: &fs::Metadata) -> io::Result<()> {
     if kind.is_dir() {
         settled_in(file);
+        if let (Ok(open), Ok(modified)) = (opened_folder(file), kind.modified()) {
+            let _ = open.set_modified(modified);
+        }
         let _ = fs::set_permissions(file, kind.permissions());
         return Ok(());
     }
@@ -436,6 +410,8 @@ fn relinked(source: &Path, target: &Path, points: io::Result<PathBuf>) -> Result
             std::os::windows::fs::symlink_file(&points, target)
         }
     };
+    #[cfg(unix)]
+    beside_copied(source, target);
     linked.map_err(|error| cannot("copy", source, &error))
 }
 pub fn delete(path: impl AsRef<Path>) -> io::Result<()> {
@@ -546,8 +522,9 @@ impl Drop for Unreadable {
 #[cfg(test)]
 mod tests {
     use super::{
-        copy_kept, copy_kept_by, copy_whole, every, finished_delete, into_itself, move_whole,
-        named, plainly, rename_new, renamed_into_claim, renamed_unless_taken, synced, unreadable,
+        beside, copy_kept, copy_kept_by, copy_whole, every, finished_delete, into_itself,
+        move_whole, named, rename_new, renamed_into_claim, renamed_unless_taken, synced,
+        unreadable,
     };
     use crate::paths::link_to;
     use std::fs;
@@ -580,9 +557,31 @@ mod tests {
         fs::create_dir_all(trip.join("assets")).expect("the folders");
         crate::paths::put(trip.join("Trip.md"), "# Trip").expect("a note");
         crate::paths::put(trip.join("assets").join("map.png"), "map").expect("a picture");
+        tag(&trip.join("Trip.md"), "red");
+        tag(&trip.join("assets"), "blue");
         trip
     }
+    const DOWNLOADED: &str = if cfg!(windows) {
+        "Zone.Identifier"
+    } else if cfg!(target_vendor = "apple") {
+        "com.apple.quarantine"
+    } else {
+        "user.xdg.origin.url"
+    };
+    fn tag(at: &Path, colour: &str) {
+        store(at, if cfg!(windows) { "tag" } else { "user.tag" }, colour);
+    }
+    fn store(at: &Path, name: &str, what: &str) {
+        #[cfg(unix)]
+        xattr::set(at, name, what.as_bytes()).expect("stored with it");
+        #[cfg(windows)]
+        crate::paths::put(format!("{}:{name}", at.display()), what).expect("stored with it");
+    }
+    fn tags(at: &Path) -> Vec<u64> {
+        beside(at).expect("what is stored with it").into_values().collect()
+    }
     fn whole_trip(at: &Path) {
+        assert_eq!((tags(&at.join("Trip.md")), tags(&at.join("assets"))), (vec![3], vec![4]));
         assert_eq!(fs::read_to_string(at.join("Trip.md")).expect("the note"), "# Trip");
         assert_eq!(
             fs::read_to_string(at.join("assets").join("map.png")).expect("the picture"),
@@ -603,12 +602,9 @@ mod tests {
         for (from, comes) in [(&source, false), (&file, false), (&source, true), (&file, true)] {
             let into = tempfile::tempdir().expect("a folder");
             let target = into.path().join("Copy");
-            let copied = copy_kept_by(from, &target, &mut |one, to, kind| {
+            let copied = copy_kept_by(from, &target, &mut |_, _| {
                 assert!(comes || !target.exists(), "half a copy had the name");
-                if comes {
-                    crate::paths::put(&target, "theirs").map_err(|error| error.to_string())?;
-                }
-                plainly(one, to, kind)
+                !comes || crate::paths::put(&target, "theirs").is_ok()
             });
             assert_eq!(copied.is_err(), comes, "{copied:?}");
             assert_eq!(comes, fs::read_to_string(&target).is_ok_and(|kept| kept == "theirs"));
@@ -621,14 +617,14 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let (source, target) = (trip(dir.path()), dir.path().join("Copy"));
         let mut read = Vec::new();
-        copy_kept_by(&source, &target, &mut |one, to, kind| {
-            plainly(one, to, kind)?;
-            if kind.is_file() {
-                read.push(fs::File::open(to).map_err(|error| error.to_string())?);
+        copy_kept_by(&source, &target, &mut |_, _| {
+            for beside in fs::read_dir(dir.path()).expect("the folder").flatten() {
+                read.extend(fs::File::open(beside.path().join("Trip.md")).ok());
             }
-            Ok::<(), String>(())
+            true
         })
         .expect("copied");
+        assert!(!read.is_empty());
         whole_trip(&target);
         assert_eq!(fs::read_dir(dir.path()).expect("the folder").count(), 2, "a piece was left");
     }
@@ -726,6 +722,26 @@ mod tests {
         assert!(refused.is_err());
         assert_eq!(fs::read_to_string(source.join("late.md")).expect("the late words"), "late");
         assert_eq!(fs::read_dir(dir.path()).expect("the folder").count(), 1);
+    }
+    #[test]
+    fn a_disk_that_cannot_keep_what_the_user_stored_with_a_file_gets_no_move_and_says_why() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let source = trip(dir.path());
+        let page = source.join("Trip.md");
+        store(&page, DOWNLOADED, "https://orden.so");
+        let bare = |from: &Path, to: &Path| {
+            crate::paths::put(to, fs::read(from).expect("words")).map_err(|error| error.to_string())
+        };
+        let target = dir.path().join("Moved.md");
+        let refused = super::moved_by(&page, &target, "move", across(), bare);
+        assert!(refused.is_err_and(|said| said.contains("tag")));
+        whole_trip(&source);
+        assert!(!target.exists(), "the copy stayed");
+        fs::remove_file(&page).expect("the tagged one");
+        crate::paths::put(&page, "# Trip").expect("one without a tag");
+        store(&page, DOWNLOADED, "https://orden.so");
+        super::moved_by(&page, &target, "move", across(), bare).expect("only its origin is lost");
+        assert!(!page.exists() && target.exists());
     }
     #[test]
     fn a_link_whose_rename_is_refused_moves_nothing_of_the_folder_it_leads_to() {
