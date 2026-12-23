@@ -1,4 +1,3 @@
-export type Random = (n: number) => number
 export interface RandomRule {
   length: number
   upper: boolean
@@ -7,17 +6,14 @@ export interface RandomRule {
 }
 export const SEPARATORS = ['hyphen', 'space', 'period', 'comma', 'underscore', 'digit', 'digitOrSymbol'] as const
 export type Separator = (typeof SEPARATORS)[number]
-export interface MemorableRule {
-  words: number
-  separator: Separator
-  capitalize: boolean
-  numbers: boolean
-}
 export interface WordsRule {
   words: number
   separator: Separator | 'none'
   capitalize: boolean
   numbers: boolean
+}
+export interface MemorableRule extends WordsRule {
+  separator: Separator
 }
 export const DEFAULT_RANDOM: RandomRule = { length: 20, upper: true, digits: true, symbols: true }
 export const DEFAULT_MEMORABLE: MemorableRule = {
@@ -32,7 +28,8 @@ export const LOWER = 'abcdefghjkmnpqrstuvwxyz'
 export const UPPER = 'ABCDEFGHJKMNPQRSTUVWXYZ'
 export const DIGITS = '23456789'
 export const SYMBOLS = '!#$%&*+-=?@^_'
-const FIXED: Record<Exclude<Separator, 'digit' | 'digitOrSymbol'>, string> = {
+const FIXED: Record<Exclude<Separator | 'none', 'digit' | 'digitOrSymbol'>, string> = {
+  none: '',
   hyphen: '-',
   space: ' ',
   period: '.',
@@ -53,20 +50,20 @@ export function secureRandom(n: number): number {
 function clamped(value: number, range: { min: number; max: number }): number {
   return Math.min(range.max, Math.max(range.min, Math.floor(value)))
 }
-function pick(pool: string, random: Random): string {
-  return pool[random(pool.length)] ?? ''
+function pick(pool: string): string {
+  return pool[secureRandom(pool.length)] ?? ''
 }
-function shuffled<T>(items: T[], random: Random): T[] {
+function shuffled<T>(items: T[]): T[] {
   const all = items.slice()
   for (let at = all.length - 1; at > 0; at--) {
-    const other = random(at + 1)
+    const other = secureRandom(at + 1)
     const here = all[at] as T
     all[at] = all[other] as T
     all[other] = here
   }
   return all
 }
-export function randomPassword(rule: RandomRule, random: Random = secureRandom): string {
+export function randomPassword(rule: RandomRule): string {
   const classes = [
     LOWER,
     ...(rule.upper ? [UPPER] : []),
@@ -75,37 +72,25 @@ export function randomPassword(rule: RandomRule, random: Random = secureRandom):
   ]
   const pool = classes.join('')
   const length = clamped(rule.length, RANDOM_LENGTH)
-  const chosen = classes.map((one) => pick(one, random))
-  while (chosen.length < length) chosen.push(pick(pool, random))
-  return shuffled(chosen, random).join('')
+  const chosen = classes.map(pick)
+  while (chosen.length < length) chosen.push(pick(pool))
+  return shuffled(chosen).join('')
 }
 function capitalized(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1)
 }
-export function chosenWords(rule: WordsRule, words: readonly string[], random: Random = secureRandom): string[] {
+function chosenWords(rule: WordsRule, words: readonly string[]): string[] {
   const count = clamped(rule.words, MEMORABLE_WORDS)
-  const chosen = Array.from({ length: count }, () => words[random(words.length)] ?? '')
+  const chosen = Array.from({ length: count }, () => words[secureRandom(words.length)] ?? '')
   const shaped = rule.capitalize ? chosen.map(capitalized) : chosen
   if (!rule.numbers) return shaped
-  const numbered = random(count)
-  return shaped.map((word, at) => (at === numbered ? word + pick(DIGITS, random) : word))
+  const numbered = secureRandom(count)
+  return shaped.map((word, at) => (at === numbered ? word + pick(DIGITS) : word))
 }
-function separatorOf(separator: Separator | 'none', random: Random): string {
-  if (separator === 'none') return ''
-  if (separator === 'digit') return pick(DIGITS, random)
-  return separator === 'digitOrSymbol' ? pick(DIGITS + SYMBOLS, random) : FIXED[separator]
+function separatorOf(separator: Separator | 'none'): string {
+  if (separator === 'digit') return pick(DIGITS)
+  return separator === 'digitOrSymbol' ? pick(DIGITS + SYMBOLS) : FIXED[separator]
 }
-export function joinedWords(
-  chosen: readonly string[],
-  separator: Separator | 'none',
-  random: Random = secureRandom,
-): string {
-  return chosen.reduce((text, word, at) => (at === 0 ? word : text + separatorOf(separator, random) + word), '')
-}
-export function memorablePassword(
-  rule: MemorableRule,
-  words: readonly string[],
-  random: Random = secureRandom,
-): string {
-  return joinedWords(chosenWords(rule, words, random), rule.separator, random)
+export function memorablePassword(rule: WordsRule, words: readonly string[]): string {
+  return chosenWords(rule, words).reduce((text, word) => text + separatorOf(rule.separator) + word)
 }
