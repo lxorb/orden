@@ -90,9 +90,10 @@ describe('across a space', () => {
     expect(made[0]?.after).toBe('about #work/core\n')
     expect(made[1]?.after).toContain('- work/core/canvas')
   })
-  test('and a note that cannot be read is not one of them', async () => {
-    const made = await tagChanges(['/space/gone.md'], 'work/orden', 'work/core', () => Promise.resolve(null))
-    expect(made).toEqual([])
+  test('and none at all when one of them cannot be read', async () => {
+    const paths = [...Object.keys(notes), '/space/away.md']
+    const textOf = (path: string) => Promise.resolve(notes[path] ?? null)
+    await expect(tagChanges(paths, 'work/orden', 'work/core', textOf)).rejects.toThrow()
   })
 })
 describe('in a note written with CRLF endings', () => {
