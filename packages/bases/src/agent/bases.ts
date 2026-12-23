@@ -1,8 +1,9 @@
 import { frontMatterList, isPropertyName } from '@orden/markdown/front-matter'
 import { type ListItem, writeList, writeProperty } from '@orden/markdown/property-edits'
 import { blankView } from '../answer'
+import { type Node, parseExpression } from '../expr/parse'
 import { readFilter } from '../filter'
-import { bare, held, isPlain } from '../plain'
+import { bare, held, isNoteProperty, isPlain } from '../plain'
 import { fillTemplate, withoutTemplateKeys } from '../templates'
 import type { Base, Context, Filter, Sort, View } from '../types'
 import { AgentError } from './tasks'
@@ -10,8 +11,7 @@ import { AgentError } from './tasks'
 type Args = Record<string, unknown>
 function keyOf(name: string): string | null {
   const key = bare(name)
-  if (/^(?:file|formula)\./.test(key) || !isPropertyName(key)) return null
-  return key
+  return isNoteProperty(key) && isPropertyName(key) ? key : null
 }
 export function rowWords(text: string, ...sets: Args[]): string {
   const merged: Args = {}
@@ -55,18 +55,29 @@ function listItem(value: unknown): ListItem {
   if (value === null || typeof value === 'number' || typeof value === 'boolean') return value
   return typeof value === 'string' ? value : JSON.stringify(value)
 }
-function required(filter: Filter | undefined): string[] {
-  if (filter === undefined) return []
-  if (typeof filter === 'string') return [filter]
-  return 'and' in filter ? filter.and.flatMap(required) : []
+function every(node: Node): Node[] {
+  return node.type === 'logical' && node.op === '&&' ? [...every(node.left), ...every(node.right)] : [node]
 }
-const QUOTED = String.raw`"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'`
-const IN_FOLDER = new RegExp(String.raw`^\s*file\.inFolder\(\s*(?:${QUOTED})\s*\)\s*$`)
-const FOLDER_IS = new RegExp(String.raw`^\s*file\.folder\s*==\s*(?:${QUOTED})\s*$`)
-const HAS_TAG = new RegExp(String.raw`^\s*file\.hasTag\(\s*(?:${QUOTED})\s*\)\s*$`)
-const EQUALS = new RegExp(
-  String.raw`^\s*(?:note\.)?([A-Za-z_][\w-]*)\s*==\s*(?:${QUOTED}|(true|false|-?\d+(?:\.\d+)?))\s*$`,
-)
+function required(filter: Filter | undefined): Node[] {
+  if (filter === undefined) return []
+  if (typeof filter !== 'string') return 'and' in filter ? filter.and.flatMap(required) : []
+  try {
+    return every(parseExpression(filter))
+  } catch {
+    return []
+  }
+}
+const named = (node: Node, name: string): boolean => node.type === 'name' && node.name === name
+function noteKey(node: Node): string | null {
+  if (node.type === 'name') return ['file', 'task', 'this', 'note', 'formula'].includes(node.name) ? null : node.name
+  if (node.type === 'member') return named(node.object, 'note') ? node.name : null
+  const key = node.type === 'index' && named(node.object, 'note') ? said(node.index) : null
+  return typeof key === 'string' ? key : null
+}
+function said(node: Node | undefined): null | boolean | number | string {
+  if (node?.type === 'call' && named(node.callee, 'date')) return said(node.args[0])
+  return node?.type === 'literal' ? node.value : null
+}
 function linkName(link: string | undefined): string | undefined {
   const name = link
     ?.replace(/^\[\[|\]\]$/g, '')
@@ -96,28 +107,22 @@ export function rowPlace(base: Base, view = base.views[0]): { folder?: string; p
   const properties: Args = {}
   const tags: string[] = []
   let folder: string | undefined
-  for (const expression of [...required(base.filters), ...required(view?.filters)]) {
-    const inFolder = IN_FOLDER.exec(expression) ?? FOLDER_IS.exec(expression)
-    if (inFolder) {
-      folder = (inFolder[1] ?? inFolder[2] ?? '').replace(/^\/+|\/+$/g, '')
-      continue
-    }
-    const tag = HAS_TAG.exec(expression)
-    if (tag) {
-      tags.push((tag[1] ?? tag[2] ?? '').replace(/^#/, ''))
-      continue
-    }
-    const equal = EQUALS.exec(expression)
-    if (equal?.[1] && !equal[1].startsWith('file') && !equal[1].startsWith('task')) {
-      const literal = equal[4]
-      properties[equal[1]] =
-        literal === undefined
-          ? (equal[2] ?? equal[3] ?? '')
-          : literal === 'true' || literal === 'false'
-            ? literal === 'true'
-            : Number(literal)
+  for (const node of [...required(base.filters), ...required(view?.filters)]) {
+    if (node.type === 'call' && node.callee.type === 'member' && named(node.callee.object, 'file')) {
+      const value = said(node.args[0])
+      if (typeof value !== 'string' || node.args.length > 1) continue
+      if (node.callee.name === 'inFolder') folder = value
+      if (node.callee.name === 'hasTag') tags.push(value.replace(/^#/, ''))
+    } else if (node.type === 'binary' && node.op === '==') {
+      const value = said(node.right)
+      const key = noteKey(node.left)
+      if (value === null) continue
+      if (key !== null) properties[key] = value
+      else if (node.left.type === 'member' && node.left.name === 'folder' && named(node.left.object, 'file'))
+        folder = String(value)
     }
   }
+  folder = folder?.replace(/^\/+|\/+$/g, '')
   if (tags.length) properties.tags = tags
   return {
     ...(folder === undefined ? {} : { folder }),

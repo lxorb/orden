@@ -68,6 +68,16 @@ describe('a new row of a base', () => {
       properties: { status: 'to read', tags: ['book'] },
     })
   })
+  test.each([
+    ['note["due date"] == "a \\"b\\""', { 'due date': 'a "b"' }],
+    ['note.Priorität == "Hoch" && files == 2', { Priorität: 'Hoch', files: 2 }],
+    ['note.due == date("2026-10-04")', { due: '2026-10-04' }],
+    ['note["a"] == "x" || status == "y"', {}],
+    ['note.a == null && file.hasTag("x", "y")', {}],
+    ['file.name == "A" && status ==', {}],
+  ])('where %s holds what it asks for', (filters, properties) => {
+    expect(rowPlace({ ...readBase(TABLE), filters }).properties).toEqual(properties)
+  })
   test('takes the view’s template first, then the base’s, filled and without its own keys', () => {
     const base = readBase(
       `orden:\n  template: "[[Templates/Book]]"\n${TABLE}  - type: cards\n    name: Shelf\n    orden:\n      template: "[[Templates/Shelf|shelf]]"\n`,
