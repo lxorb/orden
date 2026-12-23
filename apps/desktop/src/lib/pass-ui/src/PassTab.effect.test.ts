@@ -3,6 +3,8 @@ import type { Content } from '@orden/pass/types'
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { forgetLocal } from '../../pass-sync/src/local'
+import { asked } from '../../pass-sync/src/api'
+import { prompt, reloading } from '../../ui-kit/src/api'
 import { button, closed, showing, target, typed, until } from '../test/drawn'
 import { opened, PASSWORD, pass } from '../test/opened'
 
@@ -72,6 +74,48 @@ describe('the Pass tab', () => {
     expect(target.querySelector('[data-item]')?.textContent).toContain('Diary')
     chosen('All')
     await until(() => target.querySelectorAll('[data-item]').length === 3, 'all rows again')
+  })
+  test('an item being typed has the keyboard, and is there again after a lock that hid it', async () => {
+    await setUp()
+    const title = () => target.querySelector<HTMLInputElement>('input.is-big')
+    for (const [open, was, now] of [
+      ['New login', '', 'Bank'],
+      ['Edit', 'Bank', SECRET],
+    ] as const) {
+      button(open).focus()
+      button(open).click()
+      await until(() => title() !== null, 'the item to edit')
+      expect(document.activeElement).toBe(title())
+      expect(title()?.value).toBe(was)
+      typed(title(), now)
+      pass.lock()
+      await until(() => target.textContent.includes('Pass is locked'), 'the lock')
+      await pass.unlock({ password: PASSWORD })
+      await until(() => title() !== null, 'the item again')
+      expect(title()?.value).toBe(now)
+      submitted(target.querySelector('form.edit'))
+      await until(() => title() === null, 'the item to be saved')
+    }
+    expect(pass.items.map((one) => one.content.title)).toEqual([SECRET])
+  })
+  test('an item put away by a lock holds a reload, and is asked about before another takes its place', async () => {
+    closed()
+    const holds = vi.spyOn(reloading, 'holds')
+    showing(PassTab, { tab: null, focused: true })
+    await setUp()
+    const title = () => target.querySelector<HTMLInputElement>('input.is-big')?.value
+    button('New login').click()
+    await until(() => title() !== undefined, 'the item to edit')
+    typed(target.querySelector('input.is-big'), 'Bank')
+    pass.lock()
+    await until(() => target.textContent.includes('Pass is locked'), 'the lock')
+    expect(holds.mock.calls.at(-1)?.[0]()).toBe(true)
+    asked.intent = 'new-login'
+    await pass.unlock({ password: PASSWORD })
+    await until(() => prompt.open, 'the question')
+    expect(prompt.title).toBe('Discard your changes?')
+    prompt.dismiss()
+    await until(() => title() === 'Bank', 'the item again')
   })
   test('a vault changed elsewhere while its sheet is open keeps what was typed and what changed', async () => {
     const vault = await setUp()

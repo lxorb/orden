@@ -19,6 +19,7 @@
     big = false,
     invalid = null,
     placeholder = '',
+    autofocus = false,
     inputmode,
     oninput,
     onremove,
@@ -33,6 +34,7 @@
     big?: boolean
     invalid?: string | null
     placeholder?: string
+    autofocus?: boolean
     inputmode?: 'numeric' | 'email' | 'url' | 'text'
     oninput?: () => void
     onremove?: () => void
@@ -41,6 +43,9 @@
   /* eslint-enable prefer-const, @typescript-eslint/no-useless-default-assignment */
   let shown = $state(false)
   const id = `pass-field-${Math.random().toString(36).slice(2, 8)}`
+  function focusOnMount(node: HTMLElement) {
+    if (autofocus) node.focus()
+  }
 </script>
 
 <div class="field orden-edit-row" class:is-invalid={invalid !== null} class:is-tall={kind === 'multiline'}>
@@ -89,6 +94,7 @@
         type={kind === 'hidden' && !shown ? 'password' : 'text'}
         bind:value
         {placeholder}
+        use:focusOnMount
         {inputmode}
         autocomplete={ongenerate ? 'new-password' : 'off'}
         spellcheck="false"
