@@ -71,15 +71,6 @@ pub(crate) fn cef_root() -> Option<PathBuf> {
         .or_else(|| config.get("identifier")?.as_str().map(str::to_owned))?;
     Some(dirs::config_dir()?.join(identifier).join(orden_web_engine::ROOT))
 }
-pub(crate) fn take_ui_window(
-    context: &mut tauri::Context,
-) -> Option<tauri::utils::config::WindowConfig> {
-    let windows = &mut context.config_mut().app.windows;
-    if windows.is_empty() {
-        return None;
-    }
-    Some(windows.remove(0))
-}
 pub(crate) fn ui_window<'a, M: tauri::Manager<orden_base::Engine>>(
     manager: &'a M,
     config: &tauri::utils::config::WindowConfig,

@@ -492,7 +492,7 @@ pub fn run_on(builder: tauri::Builder<Engine>, #[cfg(desktop)] folder: one_app::
         clippy::disallowed_methods,
         reason = "tauri's macro makes the context in a thread of its own and joins it"
     )]
-    let mut context = tauri::generate_context!();
+    let context = tauri::generate_context!();
     #[cfg(desktop)]
     let builder = builder.manage(folder);
     #[cfg(desktop)]
@@ -549,18 +549,8 @@ pub fn run_on(builder: tauri::Builder<Engine>, #[cfg(desktop)] folder: one_app::
     #[cfg(target_os = "ios")]
     let builder = builder.plugin(orden_phone_reminders::init());
     trace::mark("commands registered");
-    #[cfg(desktop)]
-    let ui = engine::take_ui_window(&mut context);
     let builder = pages_that_end(builder);
-    #[cfg(desktop)]
-    let builder = builder.setup(move |app| {
-        let made = ready(app, ui.as_ref());
-        handover::listen(app.handle());
-        made
-    });
-    #[cfg(not(desktop))]
-    let builder = builder.setup(|app| ready(app, None));
-    let app = builder.build(context).unwrap_or_else(|error| {
+    let app = builder.setup(ready).build(context).unwrap_or_else(|error| {
         eprintln!("Orden could not start: {error}");
         std::process::exit(1);
     });
@@ -749,10 +739,7 @@ fn first_of_all(handle: &tauri::AppHandle) {
         let _ = std::fs::remove_file(config.join("dns.json"));
     }
 }
-fn ready(
-    app: &mut tauri::App,
-    ui: Option<&tauri::utils::config::WindowConfig>,
-) -> Result<(), Box<dyn std::error::Error>> {
+fn ready(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     trace::mark("app built, window created");
     let handle = app.handle();
     #[cfg(desktop)]
@@ -796,7 +783,7 @@ fn ready(
     #[cfg(desktop)]
     orden_system::appearance::read_chosen(handle);
     #[cfg(desktop)]
-    if let Some(config) = ui {
+    if let Some(config) = handle.config().app.windows.first() {
         let config = orden_placement::placement::restored(handle, config);
         trace::mark("window placement");
         let building = orden_system::appearance::own_frame(engine::ui_window(app, &config)?);
@@ -826,11 +813,8 @@ fn ready(
         }
     }
     #[cfg(not(desktop))]
-    {
-        let _ = ui;
-        if let Some(window) = app.get_window("main") {
-            window.show()?;
-        }
+    if let Some(config) = handle.config().app.windows.first() {
+        tauri::WebviewWindowBuilder::from_config(handle, config)?.build()?.show()?;
     }
     #[cfg(desktop)]
     if let Some(pending) = handle.try_state::<launch::Pending>() {
@@ -842,6 +826,8 @@ fn ready(
     trace::write(handle);
     #[cfg(desktop)]
     kept_listed(handle);
+    #[cfg(desktop)]
+    handover::listen(handle);
     Ok(())
 }
 #[cfg(desktop)]
