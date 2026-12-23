@@ -5,7 +5,7 @@ import type { DecorationSet } from '@codemirror/view'
 import { describe, expect, test, vi } from 'vitest'
 import { blockDecorations, buildBlockDecorations, numberEquations } from './blocks'
 import { TocWidget } from './toc'
-import { dragFreeze } from './dragging'
+import { dragFreeze, setDragging } from './dragging'
 import { ordenMarkdownExtensions } from '../markdown/extensions'
 import { parsed } from '../../test/parsed'
 import { growth, GROWS_AT_MOST } from '../../../../scripts/growth'
@@ -36,9 +36,10 @@ function state(doc: string, cursor = 0, equations = false) {
     }),
   )
 }
-function described(set: DecorationSet, doc: string): string[] {
+function described(set: DecorationSet, doc: string, read = doc.length): string[] {
   const out: string[] = []
   set.between(0, doc.length, (from, to, value) => {
+    if (read < doc.length && from >= read) return
     const widget = value.spec.widget as Record<string, unknown> | undefined
     const fields = widget
       ? Object.entries(widget)
@@ -57,14 +58,17 @@ function widgetsIn(set: DecorationSet): unknown[] {
   return out
 }
 const TABLE = '| a | b |\n| - | - |\n| 1 | 2 |\n'
-function unhurried<T>(run: () => T): T {
-  const still = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
+function clocked<T>(run: () => T, cost: number): T {
+  let now = Date.now()
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += cost))
   try {
     return run()
   } finally {
-    still.mockRestore()
+    clock.mockRestore()
   }
 }
+const unhurried = <T>(run: () => T): T => clocked(run, 0)
+const hurried = <T>(run: () => T): T => clocked(run, 50)
 describe('the blocks drawn after an edit', () => {
   test('in a note with a contents list, look again at the list and the edit, and no more', () => {
     const doc = `[toc]\n\n${Array.from({ length: 80 }, (_, i) => `## H${i}\n\npara ${i}\n\n${TABLE}\n`).join('')}`
@@ -104,18 +108,19 @@ describe('the blocks drawn after an edit', () => {
       described(buildBlockDecorations(current), current.doc.toString()),
     )
   })
-  test('an edit whose parse runs out of time on a busy machine keeps the blocks before it', () => {
+  test('an edit whose parse runs out of time on a busy machine keeps every block', () => {
     const doc = Array.from({ length: 60 }, (_, i) => `para ${i}\n\n${TABLE}\n`).join('')
     let current = state(doc, 2)
     current = current.update({ selection: EditorSelection.cursor(3) }).state
     const before = widgetsIn(current.field(blockDecorations).decorations)
     const at = doc.indexOf('| 1 |', doc.indexOf('para 30')) + 3
-    let clock = Date.now()
-    const busy = vi.spyOn(Date, 'now').mockImplementation(() => (clock += 50))
-    const edited = current.update({ changes: { from: at, insert: 'z' } }).state
-    busy.mockRestore()
+    const edited = hurried(() => current.update({ changes: { from: at, insert: 'z' } }).state)
     expect(syntaxTree(edited).length).toBeLessThan(edited.doc.length)
+    const pressed = edited.update({ effects: setDragging.of(true) }).state
+    const released = pressed.update({ effects: setDragging.of(false) }).state
+    const drawn = described(released.field(blockDecorations).decorations, edited.doc.toString())
     current = parsed(edited)
+    expect(drawn).toEqual(described(current.field(blockDecorations).decorations, current.doc.toString()))
     const after = widgetsIn(current.field(blockDecorations).decorations)
     expect(after).toHaveLength(60)
     expect(after.slice(0, 30).filter((widget, index) => widget === before[index])).toHaveLength(30)
@@ -137,8 +142,12 @@ describe('the blocks drawn after an edit', () => {
       described(buildBlockDecorations(current), current.doc.toString()),
     )
   })
-  test('are what drawing the whole note again would draw, whatever the edit', () => {
-    const random = seeded(11)
+  test.each([
+    ['', 11, false],
+    [' and however late the note is read', 1, true],
+    [' and however late the note is read', 7, true],
+  ])('are what drawing the whole note again would draw, whatever the edit%s (%i)', (_, seed, busy) => {
+    const random = seeded(seed)
     const pieces = [
       TABLE,
       '\n',
@@ -193,7 +202,15 @@ describe('the blocks drawn after an edit', () => {
                   },
                   selection: EditorSelection.cursor(at),
                 }
-        current = parsed(current.update(spec).state)
+        if (busy) current = hurried(() => current.update(spec).state)
+        else current = parsed(current.update(spec).state)
+        let end = -1
+        current.field(blockDecorations).decorations.between(0, current.doc.length, (from, to) => {
+          expect(from, `round ${round} step ${step}`).toBeGreaterThanOrEqual(end)
+          end = to
+        })
+        if (busy && step % 4 < 3) continue
+        current = parsed(current)
         const text = current.doc.toString()
         const field = current.field(blockDecorations)
         expect(field.chosen).toBe(true)
@@ -203,7 +220,7 @@ describe('the blocks drawn after an edit', () => {
       }
     }
   })
-  test('are what drawing the whole note would draw while its parse catches up', () => {
+  test('are what drawing the whole note would draw as far as its parse has come', () => {
     const doc = Array.from({ length: 400 }, (_, i) => `p ${i}\n\n${TABLE}\n$$\nx${i}\n$$\n\n- a\n`).join('')
     let current = EditorState.create({
       doc,
@@ -218,9 +235,10 @@ describe('the blocks drawn after an edit', () => {
     let short = 0
     const same = (label: string) => {
       const text = current.doc.toString()
-      if (syntaxTree(current).length < text.length) short++
-      expect(described(current.field(blockDecorations).decorations, text), label).toEqual(
-        described(buildBlockDecorations(current), text),
+      const read = syntaxTree(current).length
+      if (read < text.length) short++
+      expect(described(current.field(blockDecorations).decorations, text, read), label).toEqual(
+        described(buildBlockDecorations(current), text, read),
       )
     }
     for (const share of [0.1, 0.3, 0.6, 1]) {

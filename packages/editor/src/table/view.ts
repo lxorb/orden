@@ -212,8 +212,10 @@ export class TableView {
     this.render()
   }
   span(): TableSpan | null {
-    const { editor, dom } = this
+    const { editor, dom, start, source } = this
     if (!editor.contentDOM.contains(dom)) return null
+    const end = (start ?? 0) + source.length
+    if (start !== null && editor.state.doc.sliceString(start, end) === source) return { from: start, to: end }
     const at = Math.min(editor.posAtDOM(dom), editor.state.doc.length)
     return tableAt(editor.state, editor.state.doc.lineAt(at).to)
   }

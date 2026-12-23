@@ -2,7 +2,7 @@
 import { forceParsing } from '@codemirror/language'
 import type { StateEffectType, Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll, expect, test } from 'vitest'
+import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { carryIntoEditors, createEditor } from '../editor'
 import { SharedDoc, undoEdit } from '../shared'
 import { selectIn } from './caret'
@@ -21,6 +21,7 @@ const open: EditorView[] = []
 const seen: Transaction[] = []
 carryIntoEditors(EditorView.updateListener.of((update) => seen.push(...update.transactions)))
 afterEach(() => {
+  vi.restoreAllMocks()
   for (const view of open.splice(0)) view.destroy()
 })
 const DOC = `# Gym\n\n${Array.from({ length: 8 }, (_, n) => `set ${n}`).join('\n\n')}\n\n| day | lift |\n| --- | --- |\n| mon | 2 |\n| tue | 3 |\n\nend`
@@ -53,8 +54,13 @@ function type(cell: HTMLElement) {
   cell.dispatchEvent(new InputEvent('input', { bubbles: true }))
 }
 const besideTable = (view: EditorView) => view.state.doc.lineAt(view.state.selection.main.head).text === ''
-test('typing in a cell moves the note caret beside the table once and never scrolls', () => {
+test.each([
+  ['', 0],
+  [', on a machine too busy to read the note after each letter', 50],
+])('typing in a cell moves the note caret beside the table once and never scrolls%s', (_, cost) => {
   const { view, cell, scrolled } = typing()
+  let clock = Date.now()
+  vi.spyOn(Date, 'now').mockImplementation(() => (clock += cost))
   type(cell)
   expect(besideTable(view)).toBe(true)
   const from = seen.length
