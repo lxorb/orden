@@ -15,6 +15,7 @@ export interface Placed {
   path: string
   reaches: (written: string) => boolean
   shown?: string
+  fromTop?: boolean
 }
 export interface Move {
   from: string
@@ -250,6 +251,7 @@ function targetFor(link: FoundLink, source: string, placed: string | Placed): st
   const to = typeof placed === 'string' ? placed : placed.path
   if (link.kind === 'markdown') {
     if (link.target.startsWith('/')) return encodeTarget(`/${to}`)
+    if (typeof placed !== 'string' && placed.fromTop && placed.reaches(to)) return encodeTarget(to)
     return encodeTarget(relativePath(folderOf(source), to))
   }
   const spelled = (path: string) =>

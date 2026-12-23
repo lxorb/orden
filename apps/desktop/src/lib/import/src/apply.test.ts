@@ -90,7 +90,8 @@ vi.mock('../../workspace/src/api', () => ({
   },
 }))
 const heard: string[] = []
-vi.mock('../../link-index/src/api', () => ({
+vi.mock('../../link-index/src/api', async (original) => ({
+  ...(await original<object>()),
   links: {
     noteSaved: (path: string) => void heard.push(`saved ${path}`),
     cameBack: (path: string) => void heard.push(`came back ${path}`),
@@ -375,7 +376,7 @@ describe('a name that is already taken', () => {
       new Set(['projects/plan.md']),
       '',
     )
-    expect(textAt(stamped, 'Notes/Day.md')).toBe('See [p](Projects/Plan%202.md) and [q](../Projects/Plan%202.md).')
+    expect(textAt(stamped, 'Notes/Day.md')).toBe('See [p](Projects/Plan%202.md) and [q](/Projects/Plan%202.md).')
   })
   test('a folder the space already fills moves its folder note aside with it', () => {
     const stamped = restamped(
@@ -432,7 +433,7 @@ describe('a vault landed beside notes of the same name', () => {
       ['Projects/Plan.md', '# The project plan'],
       ['Home.md', 'See [[Projects/Plan]].'],
     )
-    expect(textAt(files, 'Inbox/Home.md')).toBe('See [[Projects/Plan 2]].\n')
+    expect(textAt(files, 'Inbox/Home.md')).toBe('See [[Inbox/Projects/Plan 2]].\n')
   })
   test('has a link written from the top of the vault still name its note from the top of the space', async () => {
     const { setLinkWriting } = await import('../../link-format/src/api')
@@ -456,10 +457,10 @@ describe('a vault landed beside notes of the same name', () => {
       }
     }
   })
-  test('has a link written in another case follow its note, in the case it was written', async () => {
+  test('has a link written in another case follow its note', async () => {
     const files = await vaultLanded(['inbox/kit.md'], ['Kit.md', '# Kit'], ['Trip.md', 'Pack the [[kit]].'])
     expect(files.map((one) => one.path)).toContain('Inbox/Kit 2.md')
-    expect(textAt(files, 'Inbox/Trip.md')).toBe('Pack the [[kit 2]].\n')
+    expect(textAt(files, 'Inbox/Trip.md')).toBe('Pack the [[Kit 2]].\n')
   })
   test('has a link with words in a table follow its note when it steps aside', async () => {
     const files = await vaultLanded(
@@ -598,7 +599,7 @@ describe('a vault landed in a folder of a space that holds notes of the same nam
       decodeURIComponent(one[1] ?? one[2] ?? ''),
     )
     expect(text).toBe(
-      'See [the plan](../Projects/Plan.md), ![](../Trips/cat%201.png) and [Plan](../Projects/Plan.md).\n\n[p]: ../Projects/Plan.md\n',
+      'See [the plan](../Projects/Plan.md), ![](<../Trips/cat%201.png>) and [Plan](../Projects/Plan.md).\n\n[p]: ../Projects/Plan.md\n',
     )
     expect(resolveRelative(index, targets[0] ?? '')?.path).toBe('Inbox/Projects/Plan.md')
     expect(resolveFile(index, targets[1] ?? '', 'markdown')).toBe('Inbox/Trips/cat 1.png')

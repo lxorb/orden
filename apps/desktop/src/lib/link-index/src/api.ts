@@ -1,3 +1,4 @@
+export { broughtLinks, pathsAs } from './brought'
 export { links, type Outgoing, readsWords, type Reference, type Retargeting, spaceLinks } from './links.svelte'
 export { notePicture, pictureBeside, picturePath, picturesOf, picturesWrittenOut } from './note-images'
 export { elsewhere } from './marks-elsewhere.svelte'

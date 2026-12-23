@@ -190,7 +190,7 @@ const scanLinks = (root: string): Promise<SpaceLinks | null> =>
   )
 export const BREATHE_EVERY = 500
 const filled = (said: string | null | undefined): string | null => (said === '' ? null : (said ?? null))
-function fileNamed(
+export function fileNamed(
   all: readonly string[],
   source: string | null,
   link: { kind: LinkKind; target: string },

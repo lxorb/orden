@@ -15,6 +15,7 @@
     "accounts",
     "handoff",
     "link-format",
+    "link-index",
     "file-undo",
     "file-writes",
     "shortcuts",

@@ -23,7 +23,8 @@ import type { ImportPlan, Planned, Trouble } from './plan'
 import { hashesOf, sameAs } from './verify'
 import { troubleOf } from './trouble'
 import type { Times } from './sources'
-import { baseFollowed, basesFollowed, calledBy, canvasFollowed, isBase, isCanvas, linksFollowed } from './rewrite'
+import { baseFollowed, basesFollowed, canvasFollowed, isBase, isCanvas } from './rewrite'
+import { broughtLinks, pathsAs } from '../../link-index/src/api'
 
 type Files = Pick<ImportPlan, 'files'>
 export interface ImportTarget {
@@ -275,8 +276,10 @@ export function restamped(
       : inside(path)
     return under ? now.slice(under.length + 1) : now
   }
-  const paths = plan.files.map((file) => file.path)
-  const space = calledBy([...taken, ...placed.values()])
+  const inPlan = pathsAs(plan.files.map((file) => file.path))
+  const inSpace = pathsAs([...taken, ...placed.values()])
+  const landed = new Map(plan.files.map((file) => [file.path, placed.get(file) ?? file.path]))
+  const renamed = (path: string) => moved.has(path)
   return plan.files.map((file) => {
     const was = file.path
     const now = placed.get(file) ?? was
@@ -291,7 +294,9 @@ export function restamped(
       return { ...file, path: now, ...(follow ? { bytes: async () => follow(await file.bytes()) } : {}) }
     }
     const linked =
-      moved.size || under || taken.size ? linksFollowed(file.text, was, moved, paths, under, space) : file.text
+      moved.size || under || taken.size
+        ? broughtLinks(file.text, { was, now, there: inPlan, here: inSpace, landed, renamed })
+        : file.text
     const text = moved.size || under ? basesFollowed(linked, under, stepped) : linked
     return { ...file, path: now, text }
   })
