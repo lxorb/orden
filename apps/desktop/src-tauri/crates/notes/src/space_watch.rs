@@ -6,7 +6,7 @@ mod watching;
 #[cfg(test)]
 pub(crate) use walk::folder_there;
 pub(crate) use walk::ignored;
-pub use walk::{mark_of, says_gone, space_files, Found, SpaceFiles};
+pub use walk::{says_gone, space_files, Found, SpaceFiles};
 
 use orden_base::lane::off_the_runtime;
 use orden_base::trees::{trees_of, Trees};

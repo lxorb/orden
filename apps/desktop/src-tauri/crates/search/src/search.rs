@@ -11,9 +11,10 @@ use crate::matcher::{Ended, Hit, Matcher, Note};
 use crate::query::Query;
 use crate::tags::tags_in;
 use crate::turn::{Asked, Turn};
+use orden_base::mark::mark_of;
 use orden_base::paths::{is_markdown, is_shortcut, relative_to, walked_in_spaces};
 use orden_notes::notes::words_of;
-use orden_notes::space_watch::{mark_of, says_gone, space_files};
+use orden_notes::space_watch::{says_gone, space_files};
 
 const CAP: usize = 24_000_000;
 struct Kept {
