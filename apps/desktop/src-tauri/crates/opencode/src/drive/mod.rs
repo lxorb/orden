@@ -468,21 +468,24 @@ fn the_snapshots_cover_every_route_and_event_orden_uses() {
         assert!(events["parts"].get(kind).is_some(), "{kind}");
     }
 }
-#[test]
-fn the_engine_s_schema_still_covers_every_route_orden_uses() {
-    let Some(binary) = binary() else {
-        return;
-    };
+fn bare() -> Option<(tempfile::TempDir, Launch)> {
     let dir = tempfile::tempdir().expect("a folder");
-    let dirs = Dirs { root: dir.path().join("opencode") };
     let launch = Launch {
-        binary,
-        dirs: dirs.clone(),
+        binary: binary()?,
+        dirs: Dirs { root: dir.path().join("opencode") },
         config: json!({ "enabled_providers": [] }),
         auth: None,
         orden: None,
         wrapper: wrapper(),
     };
+    Some((dir, launch))
+}
+#[test]
+fn the_engine_s_schema_still_covers_every_route_orden_uses() {
+    let Some((_dir, launch)) = bare() else {
+        return;
+    };
+    let dirs = launch.dirs.clone();
     let running = Running::start(launch).expect("ready");
     let doc = http::request(
         running.line.port,
@@ -666,18 +669,8 @@ fn no_preset_lets_the_engine_s_own_tools_write_into_a_space() {
 }
 #[test]
 fn the_engine_is_ready_within_a_few_times_what_reading_its_config_takes() {
-    let Some(binary) = binary() else {
+    let Some((_dir, launch)) = bare() else {
         return;
-    };
-    let dir = tempfile::tempdir().expect("a folder");
-    let dirs = Dirs { root: dir.path().join("opencode") };
-    let launch = Launch {
-        binary: binary.clone(),
-        dirs: dirs.clone(),
-        config: json!({ "enabled_providers": [] }),
-        auth: None,
-        orden: None,
-        wrapper: wrapper(),
     };
     let ready = || {
         let started = Instant::now();
@@ -689,9 +682,9 @@ fn the_engine_is_ready_within_a_few_times_what_reading_its_config_takes() {
     };
     let read = || {
         let started = Instant::now();
-        let done = orden_base::outside::command(&binary)
+        let done = orden_base::outside::command(&launch.binary)
             .args(["debug", "config"])
-            .current_dir(&dirs.root)
+            .current_dir(&launch.dirs.root)
             .envs(env_of(&launch, "unused", Path::new("/bin/sh"), |_| None))
             .output()
             .expect("ran");
@@ -702,7 +695,7 @@ fn the_engine_is_ready_within_a_few_times_what_reading_its_config_takes() {
     read();
     let least = |measure: &dyn Fn() -> Duration| (0..3).map(|_| measure()).min().expect("measured");
     let (read, ready) = (least(&read), least(&ready));
-    let _ = std::fs::remove_dir_all(dirs.own_config());
+    let _ = std::fs::remove_dir_all(launch.dirs.own_config());
     let ratio = ready.as_secs_f64() / read.as_secs_f64().max(0.05);
     assert!(
         ratio < GROWS_AT_MOST,
