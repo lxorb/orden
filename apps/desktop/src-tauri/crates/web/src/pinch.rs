@@ -54,33 +54,14 @@ fn page_ratio(view: &tauri::Webview) -> f64 {
     .unwrap_or(1.0)
 }
 #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Asked {
-    pub at: (f64, f64),
-    pub scale: f64,
-}
-#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
-impl Asked {
-    pub fn params(self) -> Value {
-        json!({
-            "x": self.at.0,
-            "y": self.at.1,
-            "scaleFactor": self.scale,
-            "relativeSpeed": SPEED,
-            "gestureSourceType": "mouse",
-        })
-    }
-}
-#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 #[derive(Debug)]
 pub struct Owed {
-    flying: bool,
     scale: f64,
     at: (f64, f64),
 }
 impl Default for Owed {
     fn default() -> Self {
-        Self { flying: false, scale: 1.0, at: (0.0, 0.0) }
+        Self { scale: 1.0, at: (0.0, 0.0) }
     }
 }
 #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
@@ -91,17 +72,23 @@ impl Owed {
             self.at = at;
         }
     }
-    pub fn take(&mut self) -> Option<Asked> {
-        if self.flying || (self.scale - 1.0).abs() < STILL {
-            return None;
-        }
-        self.flying = true;
-        let asked = Asked { at: self.at, scale: self.scale };
-        self.scale = 1.0;
-        Some(asked)
+    fn take(&mut self) -> Option<Value> {
+        ((self.scale - 1.0).abs() >= STILL).then(|| {
+            json!({
+                "x": self.at.0,
+                "y": self.at.1,
+                "scaleFactor": std::mem::replace(&mut self.scale, 1.0),
+                "relativeSpeed": SPEED,
+                "gestureSourceType": "mouse",
+            })
+        })
     }
-    pub fn landed(&mut self) {
-        self.flying = false;
+    #[cfg(any(target_os = "linux", windows))]
+    fn sent(&mut self, view: &tauri::Webview) -> bool {
+        let pinch = "Input.synthesizePinchGesture";
+        self.take()
+            .map(|asked| crate::engine::devtools::call(view, None, pinch, &asked, PATIENCE))
+            .is_some()
     }
 }
 #[cfg(target_os = "linux")]
@@ -116,7 +103,7 @@ mod gestures {
     use x11rb::protocol::Event;
     use x11rb::rust_connection::RustConnection;
 
-    use super::{page_ratio, Owed, PATIENCE};
+    use super::{page_ratio, Owed};
 
     const GESTURES: u32 = (1 << 27) | (1 << 28) | (1 << 29);
     struct Pinches {
@@ -189,16 +176,7 @@ mod gestures {
                     pinch = None;
                     continue;
                 };
-                while let Some(asked) = going.owed.take() {
-                    let _ = crate::engine::devtools::call(
-                        &view,
-                        None,
-                        "Input.synthesizePinchGesture",
-                        &asked.params(),
-                        PATIENCE,
-                    );
-                    going.owed.landed();
-                }
+                going.owed.sent(&view);
             }
         }
         fn pinch_heard(&self, pinch: &mut Option<Pinch>, event: Event) {
@@ -247,7 +225,7 @@ mod wheels {
         WH_GETMESSAGE, WM_MOUSEWHEEL, WM_NULL,
     };
 
-    use super::{page_ratio, Owed, PATIENCE};
+    use super::{page_ratio, Owed};
 
     struct Turn {
         page: isize,
@@ -346,24 +324,16 @@ mod wheels {
                         owed.gather(turn.scale, at(&turn));
                     }
                 }
-                let Some(asked) = owed.take() else {
+                if !owed.sent(&view) {
                     break;
-                };
-                let _ = crate::engine::devtools::call(
-                    &view,
-                    None,
-                    "Input.synthesizePinchGesture",
-                    &asked.params(),
-                    PATIENCE,
-                );
-                owed.landed();
+                }
             }
         }
     }
 }
 #[cfg(test)]
 mod tests {
-    use super::{pinched, Asked, Owed};
+    use super::{pinched, Owed};
 
     fn word(high: u16, low: u16) -> usize {
         usize::from(high) * 0x1_0000 + usize::from(low)
@@ -387,20 +357,15 @@ mod tests {
         assert_eq!(pinched(word(0, CTRL), 0, false), None);
     }
     #[test]
-    fn one_pinch_is_in_flight_and_the_rest_wait_for_it_as_one() {
+    fn the_steps_that_came_while_one_was_sent_go_as_one_touchpad_pinch_at_the_fingers() {
         let mut owed = Owed::default();
-        owed.gather(1.1, (10.0, 20.0));
-        let first = owed.take().expect("the first step goes at once");
-        assert!((first.scale - 1.1).abs() < 1e-12);
-        assert_eq!(first.at, (10.0, 20.0));
         owed.gather(1.2, (11.0, 21.0));
-        owed.gather(1.5, (12.0, 22.0));
-        assert_eq!(owed.take(), None, "nothing more until the first lands");
-        owed.landed();
-        let next = owed.take().expect("what waited goes as one");
-        assert!((next.scale - 1.8).abs() < 1e-12);
-        assert_eq!(next.at, (12.0, 22.0));
-        owed.landed();
+        owed.gather(1.5, (12.5, 22.0));
+        let sent = owed.take().expect("what waited goes as one");
+        assert!(sent["scaleFactor"].as_f64().is_some_and(|scale| (scale - 1.8).abs() < 1e-12));
+        assert_eq!((&sent["x"], &sent["y"]), (&12.5.into(), &22.0.into()));
+        assert_eq!(sent["gestureSourceType"], "mouse");
+        assert!(sent["relativeSpeed"].as_u64().is_some_and(|speed| speed >= 1000));
         assert_eq!(owed.take(), None, "nothing is owed");
     }
     #[test]
@@ -412,14 +377,5 @@ mod tests {
         owed.gather(f64::NAN, (0.0, 0.0));
         owed.gather(0.0, (0.0, 0.0));
         assert_eq!(owed.take(), None);
-    }
-    #[test]
-    fn the_engine_is_asked_for_a_touchpad_s_pinch_at_the_fingers() {
-        let params = Asked { at: (100.5, 40.0), scale: 1.25 }.params();
-        assert_eq!(params["gestureSourceType"], "mouse");
-        assert_eq!(params["x"], 100.5);
-        assert_eq!(params["y"], 40.0);
-        assert_eq!(params["scaleFactor"], 1.25);
-        assert!(params["relativeSpeed"].as_u64().is_some_and(|speed| speed >= 1000));
     }
 }
