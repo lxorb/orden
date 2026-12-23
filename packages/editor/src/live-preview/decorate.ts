@@ -38,6 +38,7 @@ import { imageOfNode, imageRevealed, imageWidget } from './image'
 import { WebEmbedWidget } from './web'
 import { referenceOf } from './definitions'
 import { door } from '@orden/markdown/door'
+import { COMPOSITION_SETTLES } from '../shared'
 import {
   BulletWidget,
   CalloutWidget,
@@ -639,7 +640,6 @@ export function buildDecorations(
   return new Decorator(state).build(ranges)
 }
 const enginesLanded = StateEffect.define()
-const COMPOSITION_SETTLES = 50
 export const livePreviewDecorations = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet

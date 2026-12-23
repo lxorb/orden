@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, test } from 'vitest'
 import { linearly } from '../../../scripts/growth'
-import { after, noteState, refuses, shown, turns } from '../test/notes'
+import { after, noteState, noteView, refuses, shown, turns, typed } from '../test/notes'
 import {
   calloutSign,
   closeFence,
@@ -15,7 +15,6 @@ import {
   insertMathBlock,
   insertTable,
   insertToc,
-  ontoCloser,
   setCalloutSign,
   setHeading,
   shiftHeading,
@@ -376,14 +375,21 @@ describe('closing a fence is for the end of an open one', () => {
     ['~~~\n~~‸\n~~~', '~~~\n~~~‸'],
     ['- item\n  ```js\n  code\n  ``‸\n  ```', '- item\n  ```js\n  code\n  ```‸'],
     ['> ```\n> code\n> ``‸\n> ```\n\nwords', '> ```\n> code\n> ```‸\n\nwords'],
-    ['```\ncode\n``‸\nmore\n```', null],
-    ['````\ncode\n``‸\n````', null],
-    ['words\n``‸\n```\ncode\n```', null],
-    ['```\ncode ``‸\n```', null],
-  ])('a fence closed by hand in %j is %j', (marked, wanted) => {
-    const state = noteState(marked)
-    const { from, to } = state.selection.main
-    const made = ontoCloser(state, from, to, marked.includes('~') ? '~' : '`')
-    expect(made && shown(state.update(made).state)).toBe(wanted)
+    ['```\ncode\n``‸\n``` ^name\n\nwords', '```\ncode\n``` ^name‸\n\nwords'],
+    ['```\ncode\n``‸\nmore\n```', '```\ncode\n```‸\nmore\n```'],
+    ['````\ncode\n``‸\n````', '````\ncode\n```‸\n````'],
+    ['words\n``‸\n```\ncode\n```', 'words\n```‸\n```\ncode\n```'],
+    ['```\ncode ``‸\n```', '```\ncode ```‸\n```'],
+    ['```\ncode\n```‸\n```\nother\n```', '```\ncode\n````‸\n```\nother\n```'],
+  ])('a fence closed by hand in %j is %j, typed plainly or composed', async (marked, wanted) => {
+    const mark = marked.includes('~') ? '~' : '`'
+    const plain = noteView(marked)
+    typed(plain, mark)
+    expect(shown(plain.state)).toBe(wanted)
+    const composed = noteView(marked)
+    composed.dispatch(composed.state.replaceSelection(mark), { userEvent: 'input.type.compose' })
+    expect(composed.state.doc.toString()).toBe(marked.replace('‸', mark))
+    composed.contentDOM.dispatchEvent(new CompositionEvent('compositionend', { data: mark, bubbles: true }))
+    await expect.poll(() => shown(composed.state)).toBe(wanted)
   })
 })

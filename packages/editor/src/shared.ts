@@ -56,6 +56,7 @@ export function stillOn(view: Pick<DocView, 'state'>): () => boolean {
   return () => documentOf(view) === note && note?.turn === turn
 }
 export const letGo = (view: DocView) => documentOf(view)?.leave(view)
+export const COMPOSITION_SETTLES = 50
 const cellComposes = new WeakMap<DocView, () => boolean>()
 export const composedBy = (view: DocView, composes: () => boolean) => void cellComposes.set(view, composes)
 interface Landing {

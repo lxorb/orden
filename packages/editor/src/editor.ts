@@ -48,7 +48,7 @@ import {
 } from './wikilink/notes'
 import { codeHighlighting } from './code-theme'
 import { type FindAsk, findExtensions } from './find'
-import { closeFence, continueInCode, continueLists, leaveQuote, listsNumbered, ontoCloser } from './commands'
+import { closeFence, continueInCode, continueLists, leaveQuote, listsNumbered, oneCloser } from './commands'
 import { refuseControlCharacters } from './control'
 import { ordenBindings, standardBindings, unclaimedKeymap } from './keymap'
 import { richCopy } from './copy'
@@ -179,14 +179,8 @@ export function editorState(options: StateOptions): EditorState {
       ...(carriedNotes ? [noteCarrier.of(carriedNotes)] : []),
       ...(editPreview ? [previewEditor.of(editPreview)] : []),
       ordenEditorTheme,
-      Prec.highest([
-        keymap.of([{ key: 'Enter', run: closeFence }]),
-        EditorView.inputHandler.of((view, from, to, typed) => {
-          const closed = ontoCloser(view.state, from, to, typed)
-          if (closed) view.dispatch(closed)
-          return closed !== null
-        }),
-      ]),
+      Prec.highest(keymap.of([{ key: 'Enter', run: closeFence }])),
+      oneCloser,
       Prec.high(
         keymap.of([
           { key: 'Enter', run: leaveQuote },
