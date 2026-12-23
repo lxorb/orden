@@ -145,6 +145,35 @@ export function moved<T>(order: readonly T[], from: number, to: number): T[] {
   if (one === undefined) return [...order]
   return [...rest.slice(0, to), one, ...rest.slice(to)]
 }
+export interface Named {
+  readonly id: string
+}
+export function gathered(
+  order: readonly Named[],
+  widths: readonly number[],
+  block: readonly string[],
+  lead: string,
+): { order: Named[]; widths: number[]; from: number; before: number } {
+  const kept: Named[] = []
+  const keptWidths: number[] = []
+  let before = 0
+  let wide = 0
+  let passed = false
+  for (const [at, one] of order.entries()) {
+    const width = widths[at] ?? 0
+    if (block.includes(one.id)) {
+      wide += width
+      if (one.id === lead) passed = true
+      else if (!passed) before += width
+      if (one.id !== lead) continue
+    }
+    kept.push(one)
+    keptWidths.push(width)
+  }
+  const from = kept.findIndex((one) => one.id === lead)
+  if (from >= 0) keptWidths[from] = wide
+  return { order: kept, widths: keptWidths, from, before }
+}
 function startIf(widths: readonly number[], from: number, to: number): number {
   return sum(moved(widths, from, to).slice(0, to))
 }
