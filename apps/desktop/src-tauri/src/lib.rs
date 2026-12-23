@@ -566,8 +566,7 @@ pub fn run_on(builder: tauri::Builder<Engine>, #[cfg(desktop)] folder: one_app::
 fn pages_that_end(builder: tauri::Builder<Engine>) -> tauri::Builder<Engine> {
     #[cfg(desktop)]
     let builder = builder.on_web_content_process_terminate(|view, ended| {
-        let Some(why) = why_ended(ended.reason) else { return };
-        orden_crashes::crashes::page_ended(view.label(), why);
+        orden_crashes::crashes::page_ended(view.label(), why_ended(ended.reason));
         if view.label() == view.window().label() {
             if !reloaded_lately(view.label()) {
                 let _ = view.reload();
@@ -587,10 +586,10 @@ fn reloaded_lately(label: &str) -> bool {
     last.is_some_and(|at| at.elapsed() < AGAIN_AFTER)
 }
 #[cfg(desktop)]
-fn why_ended(reason: tauri::webview::WebContentProcessTerminationReason) -> Option<&'static str> {
+fn why_ended(reason: tauri::webview::WebContentProcessTerminationReason) -> &'static str {
     use tauri::webview::WebContentProcessTerminationReason as Reason;
-    Some(match reason {
-        Reason::Normal => return None,
+    match reason {
+        Reason::Normal => "let go by the engine",
         Reason::Abnormal => "ended abnormally",
         Reason::Killed => "killed",
         Reason::Crashed => "crashed",
@@ -598,7 +597,7 @@ fn why_ended(reason: tauri::webview::WebContentProcessTerminationReason) -> Opti
         Reason::LaunchFailed => "could not start",
         Reason::IntegrityFailure => "failed its integrity check",
         _ => "ended for no reason given",
-    })
+    }
 }
 fn links_out_and_in(builder: tauri::Builder<Engine>) -> tauri::Builder<Engine> {
     let builder = orden_base::shown::served(builder);
