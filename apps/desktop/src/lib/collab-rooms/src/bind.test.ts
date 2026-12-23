@@ -36,7 +36,7 @@ class Device {
     if (met.kind === 'apart') throw new Error('this device and the room are apart')
     if (met.kind === 'take') this.note.arrived([met.change])
     else if (met.kind === 'offer') this.doc.transact(() => replace(this.text, met.change), 'here')
-    this.unbind = bind(this.note, this.text, () => true)
+    this.unbind = bind(this.note, this.text)
   }
   get words(): string {
     return this.note.text.toString()

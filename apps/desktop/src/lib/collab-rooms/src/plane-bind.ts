@@ -1,88 +1,61 @@
 import { merged } from '@orden/markdown/canvas-merge'
 import { planeIsEmpty, pushPlane, readPlane, rootsOf } from '@orden/rooms/plane'
 import * as Y from 'yjs'
-import type { Canvas } from '@orden/markdown/canvas'
-import type { PlaneSurface, Pushed } from '@orden/markdown/plane'
-import { moved } from './bind'
+import { type Canvas, emptyCanvas } from '@orden/markdown/canvas'
+import type { PlaneSurface, Pushed, SharedPlane } from '@orden/markdown/plane'
 import { HERE } from './door'
 
 const JOINED = 'joined'
 const STACK = ['stack-item-added', 'stack-item-popped', 'stack-cleared'] as const
-export class PlaneBinding {
+export class PlaneBinding implements SharedPlane {
   private readonly history: Y.UndoManager
   private readonly watched: Y.Map<unknown>[]
-  private readonly heard: (events: Y.YEvent<Y.AbstractType<unknown>>[]) => void
-  private readonly told: () => void
-  private watching = false
   constructor(
     private readonly doc: Y.Doc,
     private readonly surface: PlaneSurface,
-    private readonly holds: () => boolean,
-    private readonly joinedBy: string = JOINED,
+    readonly hand: SharedPlane['hand'],
+    reads = false,
+    private readonly by = JOINED,
   ) {
+    if (!reads) {
+      const theirs = planeIsEmpty(doc) ? null : readPlane(doc)
+      const both = theirs ? unchanged(merged(surface.canvas, theirs), theirs) : surface.canvas
+      doc.transact(() => pushPlane(doc, theirs ?? emptyCanvas(), both), by)
+    }
+    surface.arrived(readPlane(doc))
     this.watched = rootsOf(doc)
     this.history = new Y.UndoManager(this.watched, {
       trackedOrigins: new Set([HERE]),
       captureTimeout: Infinity,
     })
-    this.told = () => {
-      this.surface.historyIs({ undo: this.history.canUndo(), redo: this.history.canRedo() })
-    }
     for (const change of STACK) this.history.on(change, this.told)
-    this.heard = (events) => {
-      if (!this.holds()) {
-        moved('a change from another device')
-        return
-      }
-      if (events[0]?.transaction.origin === HERE) return
-      const ids = changedIn(events)
-      if (ids.size) this.surface.arrived(readPlane(doc, this.surface.canvas, ids))
-    }
-  }
-  together(reads = false) {
-    const mine = this.surface.canvas
-    if (!reads && planeIsEmpty(this.doc)) {
-      this.write(EMPTY, mine)
-    } else if (!reads) {
-      const theirs = readPlane(this.doc)
-      this.write(theirs, unchanged(merged(mine, theirs), theirs))
-    }
     for (const map of this.watched) map.observeDeep(this.heard)
-    this.watching = true
-    this.surface.arrived(readPlane(this.doc))
+    surface.shared = this
   }
   push(before: Canvas, after: Canvas, how: Pushed = 'step') {
-    if (!this.holds()) {
-      moved('an edit made in it')
-      return
-    }
     if (how === 'step') this.history.stopCapturing()
-    this.doc.transact(() => pushPlane(this.doc, before, after), how === 'aside' ? this.joinedBy : HERE)
+    this.doc.transact(() => pushPlane(this.doc, before, after), how === 'aside' ? this.by : HERE)
   }
   undo(): boolean {
-    if (!this.holds()) {
-      moved('an undo')
-      return false
-    }
     return this.history.undo() !== null
   }
   redo(): boolean {
-    if (!this.holds()) {
-      moved('a redo')
-      return false
-    }
     return this.history.redo() !== null
   }
   part() {
-    if (this.watching) {
-      for (const map of this.watched) map.unobserveDeep(this.heard)
-      this.watching = false
-    }
+    for (const map of this.watched) map.unobserveDeep(this.heard)
     for (const change of STACK) this.history.off(change, this.told)
     this.history.destroy()
+    if (this.surface.shared === this) this.surface.shared = null
+    this.surface.handsAre([])
   }
-  private write(before: Canvas, after: Canvas) {
-    this.doc.transact(() => pushPlane(this.doc, before, after), this.joinedBy)
+  private readonly told = () => {
+    this.surface.historyIs({ undo: this.history.canUndo(), redo: this.history.canRedo() })
+  }
+  private readonly heard = (events: Y.YEvent<Y.AbstractType<unknown>>[]) => {
+    if (events[0]?.transaction.origin === HERE) return
+    const ids = changedIn(events)
+    if (ids.size) this.surface.arrived(readPlane(this.doc, this.surface.canvas, ids))
   }
 }
 function unchanged(together: Canvas, theirs: Canvas): Canvas {
@@ -99,7 +72,6 @@ function unchanged(together: Canvas, theirs: Canvas): Canvas {
     ink: together.ink.map(same),
   }
 }
-const EMPTY: Canvas = { nodes: [], edges: [], ink: [], at: {}, gone: {} }
 function changedIn(events: readonly Y.YEvent<Y.AbstractType<unknown>>[]): Set<string> {
   const ids = new Set<string>()
   for (const event of events) {

@@ -61,6 +61,6 @@ export class LentWords extends LentDoc {
     const here = fold(mine, both)
     if (here) this.note.arrived([here])
     textops(text, theirs, both, HERE, 'semantic')
-    this.unbind = bind(this.note, text, () => true)
+    this.unbind = bind(this.note, text)
   }
 }

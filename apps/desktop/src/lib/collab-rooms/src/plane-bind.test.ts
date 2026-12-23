@@ -21,11 +21,10 @@ class Device implements PlaneSurface {
   hands: readonly Hand[] = []
   reachable: Reachable = { undo: false, redo: false }
   arrivals = 0
-  private readonly binding: PlaneBinding
+  private binding: PlaneBinding | null = null
   private clock = 1000
   private constructor(file: Canvas) {
     this.canvas = file
-    this.binding = new PlaneBinding(this.doc, this, () => true)
   }
   static opening(file: Canvas): Device {
     const device = new Device(file)
@@ -53,13 +52,13 @@ class Device implements PlaneSurface {
     const before = this.canvas
     const after = stamped(before, next, (this.clock += 1000))
     this.canvas = after
-    this.binding.push(before, after, how)
+    this.binding?.push(before, after, how)
   }
   undo(): boolean {
-    return this.binding.undo()
+    return this.binding?.undo() === true
   }
   redo(): boolean {
-    return this.binding.redo()
+    return this.binding?.redo() === true
   }
   get canUndo(): boolean {
     return this.reachable.undo
@@ -68,16 +67,10 @@ class Device implements PlaneSurface {
     return readPlane(this.doc)
   }
   part() {
-    this.binding.part()
+    this.binding?.part()
   }
   private join() {
-    this.binding.together()
-    this.shared = {
-      push: (before, after, how) => this.binding.push(before, after, how),
-      undo: () => this.binding.undo(),
-      redo: () => this.binding.redo(),
-      hand: () => undefined,
-    }
+    this.binding = new PlaneBinding(this.doc, this, () => undefined)
   }
 }
 function carry(from: Device, to: Device) {

@@ -8,11 +8,7 @@ export class LentPlane extends LentDoc {
   hand: (at: Point | null, drawing: InkStroke | null) => void = () => undefined
   private surface: PlaneSurface | null = null
   private binding: PlaneBinding | null = null
-  constructor(
-    unsent: Unsent | null,
-    to: LentTo,
-    private readonly holds: () => boolean = () => true,
-  ) {
+  constructor(unsent: Unsent | null, to: LentTo) {
     super(to)
     if (unsent && 'update' in unsent) this.restore(unsent)
     this.follow()
@@ -30,21 +26,12 @@ export class LentPlane extends LentDoc {
   parted() {
     this.binding?.part()
     this.binding = null
-    if (this.surface) this.surface.shared = null
     this.surface = null
   }
   protected join(reads: boolean) {
-    const { surface } = this
-    if (!surface || !this.holds()) return
-    const binding: PlaneBinding = new PlaneBinding(this.doc, surface, () => this.binding === binding && this.holds())
-    this.binding = binding
-    binding.together(reads)
-    surface.shared = {
-      push: (before, after, how) => binding.push(before, after, how),
-      undo: () => binding.undo(),
-      redo: () => binding.redo(),
-      hand: (at, drawing) => this.hand(at, drawing),
-    }
+    if (!this.surface) return
+    this.binding = new PlaneBinding(this.doc, this.surface, (at, drawing) => this.hand(at, drawing), reads)
+    this.settle()
   }
   protected startOver() {
     this.parted()

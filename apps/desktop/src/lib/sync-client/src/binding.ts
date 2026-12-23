@@ -111,7 +111,7 @@ export async function attach(
   let parted = false
   const gone = () => parted || !holds()
   const join = () => {
-    unbind = bind(note.live, text, holds)
+    unbind = bind(note.live, text)
     askedLast.delete(note)
     givenLast.delete(note)
   }
@@ -170,22 +170,8 @@ export async function attachPlane(
   const doc = await engine.hold(id)
   if (!doc?.live || !holds()) return null
   const join: PlaneJoin = { part: () => undefined, hand: null }
-  const joined = (live: Y.Doc) => {
-    const binding = new PlaneBinding(live, surface, holds, MINE)
-    try {
-      binding.together()
-    } catch (error) {
-      binding.part()
-      throw error
-    }
-    surface.shared = {
-      push: (before, after, how) => binding.push(before, after, how),
-      undo: () => binding.undo(),
-      redo: () => binding.redo(),
-      hand: (at, drawing) => join.hand?.(at, drawing),
-    }
-    return binding
-  }
+  const joined = (live: Y.Doc) =>
+    new PlaneBinding(live, surface, (at, drawing) => join.hand?.(at, drawing), false, MINE)
   let binding = joined(doc.live)
   doc.replaced = (fresh) => {
     binding.part()
@@ -195,8 +181,6 @@ export async function attachPlane(
   join.part = () => {
     binding.part()
     doc.replaced = null
-    surface.shared = null
-    surface.handsAre([])
     void engine.letGo(id)
   }
   return join
