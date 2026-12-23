@@ -9,6 +9,10 @@ const world = vi.hoisted(() => ({
   finished: 0,
   cancelled: 0,
   slow: false,
+  fails: false,
+  again: [] as unknown[],
+  left: 0,
+  signOut: (): void => undefined,
   done: [] as (() => void)[],
   stored: new Map<string, string>(),
   local: { fits: false, ready: false, keepsUp: true, fetched: 0 },
@@ -16,13 +20,17 @@ const world = vi.hoisted(() => ({
 vi.mock('./listening', () => ({
   listen: (_field: unknown, engine: string, words: readonly string[]) => {
     world.started.push({ engine, words })
-    return Promise.resolve({
-      finish: () => {
-        world.finished++
-        return world.slow ? new Promise<void>((resolve) => world.done.push(resolve)) : Promise.resolve()
-      },
-      cancel: () => world.cancelled++,
-    })
+    const finish = () => {
+      world.finished++
+      if (world.fails) return Promise.reject(new Error('That key was refused.'))
+      return world.slow ? new Promise<void>((resolve) => world.done.push(resolve)) : Promise.resolve()
+    }
+    const cancel = () => world.cancelled++
+    const again = (field: unknown) => {
+      world.again.push(field)
+      return finish()
+    }
+    return Promise.resolve({ finish, cancel, kept: { again, cancel, leave: () => world.left++ } })
   },
 }))
 vi.mock('./local.svelte', () => ({
@@ -60,6 +68,7 @@ vi.mock('../../accounts/src/account.svelte', () => ({
     get me() {
       return world.token
     },
+    forgetWithSession: (clear: () => void) => (world.signOut = clear),
   },
 }))
 vi.mock('../../ai-providers/src/api', () => ({ transcriberNow: () => world.provider }))
@@ -119,13 +128,14 @@ beforeEach(() => {
   action = dictating(field, owner)
   drawn = mount(DictateButton, { target, props: { owner } })
   Object.assign(world, { token: 'a token', provider: null, started: [], done: [] })
-  Object.assign(world, { finished: 0, cancelled: 0, slow: false })
+  Object.assign(world, { finished: 0, cancelled: 0, slow: false, fails: false, again: [], left: 0 })
   world.local = { fits: false, ready: false, keepsUp: true, fetched: 0 }
   world.stored.clear()
   engines.choose(null)
 })
 afterEach(() => {
   voice.cancel()
+  voice.discard()
   voice.asking = null
   action?.destroy()
   if (drawn) void unmount(drawn)
@@ -273,6 +283,48 @@ describe('with an engine chosen', () => {
     action?.destroy()
     action = undefined
     expect(world.cancelled).toBe(1)
+  })
+})
+describe('a dictation that could not be written down (#2536)', () => {
+  const discard = () => target.querySelector<HTMLButtonElement>('button[aria-label="Discard"]')
+  beforeEach(async () => {
+    engines.choose('account')
+    world.fails = true
+    await click()
+    await click()
+  })
+  test('is offered again, and no new one starts until it is written or discarded', async () => {
+    expect(button().getAttribute('aria-label')).toBe('Try again')
+    await click()
+    expect(world.again).toEqual([field])
+    expect(button().getAttribute('aria-label')).toBe('Try again')
+    world.fails = false
+    await click()
+    expect(world.again).toHaveLength(2)
+    expect(world.started).toHaveLength(1)
+    expect(button().getAttribute('aria-label')).toBe('Dictate')
+    expect(discard()).toBeNull()
+  })
+  test('is let go by Discard', async () => {
+    discard()?.click()
+    await settle()
+    expect(world.left).toBe(1)
+    expect(button().getAttribute('aria-label')).toBe('Dictate')
+  })
+  test('waits for the next field when its own goes away while it is tried again', async () => {
+    Object.assign(world, { fails: false, slow: true })
+    await click()
+    expect(voice.of(owner)).toBe('finishing')
+    action?.destroy()
+    action = undefined
+    await settle()
+    expect(world.cancelled).toBe(0)
+    expect(button().getAttribute('aria-label')).toBe('Try again')
+  })
+  test('goes with the account that spoke it', async () => {
+    world.signOut()
+    await settle()
+    expect(button().getAttribute('aria-label')).toBe('Dictate')
   })
 })
 describe('the device’s own recogniser', () => {

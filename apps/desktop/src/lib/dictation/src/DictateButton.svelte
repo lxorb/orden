@@ -1,5 +1,6 @@
 <script lang="ts">
   import { shortcuts } from '../../shortcuts/src/api'
+  import { Cross } from '../../ui-kit/src/api'
   import EngineChooser from './EngineChooser.svelte'
   import { HOLD } from './keys'
   import { type Dictates, voice } from './voice.svelte'
@@ -9,8 +10,10 @@
   const asking = $derived(voice.asking === owner)
   let button = $state<HTMLButtonElement>()
   let pressed: { at: number; started: boolean } | null = null
+  const failed = $derived(voice.failed !== null && hearing === 'idle')
+  const starts = $derived(failed ? 'Try again' : 'Dictate')
   const title = $derived(
-    hearing === 'finishing' ? 'Writing down what you said' : hearing === 'idle' ? 'Dictate' : 'Stop dictating',
+    hearing === 'finishing' ? 'Writing down what you said' : hearing === 'idle' ? starts : 'Stop dictating',
   )
   function down(event: PointerEvent) {
     if (event.button !== 0) return
@@ -31,6 +34,15 @@
 </script>
 
 <span class="dictate">
+  {#if failed}
+    <button
+      type="button"
+      class="orden-glyph discard"
+      title="Discard"
+      aria-label="Discard"
+      onclick={() => voice.discard()}><Cross /></button
+    >
+  {/if}
   <button
     bind:this={button}
     type="button"
@@ -63,12 +75,15 @@
   .dictate {
     position: relative;
     flex: none;
-    display: inline-grid;
+    display: inline-flex;
   }
-  .mic {
+  .mic,
+  .discard {
     width: var(--row-height-sm);
     height: var(--row-height-sm);
     border-radius: 50%;
+  }
+  .mic {
     transition:
       background var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out),
@@ -100,7 +115,7 @@
       animation: none;
     }
   }
-  :global([data-touch]) .mic {
+  :global([data-touch]) :is(.mic, .discard) {
     width: var(--row-height);
     height: var(--row-height);
   }

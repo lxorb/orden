@@ -28,11 +28,12 @@ class Transcriber:
     def __init__(self, page: Any) -> None:
         self.heard: list[bytes] = []
         self.final = False
+        self.refuses = False
         page.route("**/audio/transcriptions", self.listen)
     def listen(self, route: Any) -> None:
         self.heard.append(route.request.post_data_buffer or b"")
         body = json.dumps({"text": WHOLE if self.final else LIVE})
-        route.fulfill(status=200, content_type="application/json", body=body)
+        route.fulfill(status=401 if self.refuses else 200, content_type="application/json", body=body)
 def live(page: Any, field: str) -> None:
     DRIVE.wait_for(page, f"document.querySelector('{field}').value.includes('{LIVE}')", "live words in the field")
 def settled(page: Any, field: str, words: str) -> None:
@@ -81,8 +82,12 @@ def quick_add(browser: Any) -> None:
     page.keyboard.press("Control+Alt+Space")
     page.locator(".quick button.mic").click()
     live(page, QUICK)
-    transcriber.final = True
+    transcriber.refuses = True
     page.locator(".quick button.mic").click()
+    again = page.locator(".quick button.mic[aria-label='Try again']")
+    again.wait_for()
+    transcriber.refuses, transcriber.final = False, True
+    again.click()
     settled(page, QUICK, WHOLE)
 recorded()
 raise SystemExit(

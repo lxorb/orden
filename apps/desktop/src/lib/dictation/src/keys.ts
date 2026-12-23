@@ -53,7 +53,7 @@ export function dictating(field: Field, owner: Dictates) {
     destroy() {
       element.removeEventListener('keydown', down)
       element.removeEventListener('keyup', up)
-      if (voice.owner === owner) voice.cancel()
+      voice.gone(owner)
     },
   }
 }

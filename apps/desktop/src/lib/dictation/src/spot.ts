@@ -21,7 +21,7 @@ export class Spot {
   private writing = false
   private readonly mark: Mark
   constructor(
-    private readonly field: Field,
+    readonly field: Field,
     private readonly broken: () => void,
   ) {
     const value = field.value
@@ -56,6 +56,9 @@ export class Spot {
     this.write(value.slice(0, this.from) + this.original + value.slice(this.to))
     this.to = this.from + this.original.length
     this.field.setSelectionRange(this.to, this.to)
+  }
+  plain(): void {
+    this.mark.hide()
   }
   release(): void {
     this.mark.hide()

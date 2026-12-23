@@ -1,7 +1,8 @@
+import { account } from '../../accounts/src/api'
 import { message } from '../../ui-kit/src/api'
 import { sayNotice } from '@orden/contracts'
-import { engines } from './engines.svelte'
-import type { Hooks, Listening } from './listening'
+import { engines, showsDictateButton as offersButton } from './engines.svelte'
+import type { Hooks, Kept, Listening } from './listening'
 import type { Field } from './spot'
 
 type Hearing = 'idle' | 'opening' | 'listening' | 'finishing'
@@ -15,6 +16,7 @@ class Voice {
   level = $state(0)
   owner = $state.raw<Dictates | null>(null)
   asking = $state.raw<Dictates | null>(null)
+  failed = $state.raw<Kept | null>(null)
   private running: Listening | null = null
   private session: object | null = null
   private settling: Promise<void> | null = null
@@ -24,7 +26,10 @@ class Voice {
   }
   async start(owner: Dictates): Promise<void> {
     if (this.owner === owner && this.state !== 'idle') return
-    if (this.state !== 'idle') await this.finish()
+    if (this.state !== 'idle') {
+      await this.finish()
+      if (this.failed) return
+    }
     const engine = engines.now()
     if (!engine) {
       this.asking = owner
@@ -36,8 +41,16 @@ class Voice {
     this.asking = null
     this.owner = owner
     this.session = session
-    this.state = 'opening'
     this.finishWhenOpen = false
+    const words = owner.words?.() ?? []
+    const { failed } = this
+    if (failed) {
+      this.failed = null
+      owner.trouble?.('')
+      const finish = () => failed.again(field, engine, words)
+      return this.settle(owner, { finish, cancel: () => failed.cancel(), kept: failed })
+    }
+    this.state = 'opening'
     const hooks: Hooks = {
       level: (level) => {
         if (this.session === session) this.level = level
@@ -54,7 +67,7 @@ class Voice {
       const running =
         engine === 'device'
           ? await (await import('./device')).listenOnDevice(field, hooks)
-          : await (await import('./listening')).listen(field, engine, owner.words?.() ?? [], hooks)
+          : await (await import('./listening')).listen(field, engine, words, hooks)
       if (!this.stillOpening(session)) {
         running.cancel()
         return
@@ -72,18 +85,44 @@ class Voice {
       this.finishWhenOpen = true
       return Promise.resolve()
     }
-    if (this.state !== 'listening' || !this.running) return this.settling ?? Promise.resolve()
+    if (this.state !== 'listening' || !this.running || !this.owner) return this.settling ?? Promise.resolve()
+    return this.settle(this.owner, this.running)
+  }
+  private settle(owner: Dictates, running: Listening): Promise<void> {
+    const { session } = this
+    this.running = running
     this.state = 'finishing'
     this.level = 0
-    const session = this.session
-    this.settling = this.running.finish().finally(() => {
-      if (this.session === session) this.reset()
-    })
+    this.settling = running
+      .finish()
+      .catch((error: unknown) => {
+        if (this.session !== session) return
+        this.failed = running.kept ?? null
+        this.say(owner, message(error, 'That recording could not be turned into words.'))
+      })
+      .finally(() => {
+        if (this.session === session) this.reset()
+      })
     return this.settling
   }
   cancel(): void {
     this.running?.cancel()
     this.reset()
+  }
+  gone(owner: Dictates): void {
+    if (this.owner !== owner) return
+    const kept = this.state === 'finishing' ? this.running?.kept : undefined
+    if (!kept) {
+      this.cancel()
+      return
+    }
+    kept.leave()
+    this.failed = kept
+    this.reset()
+  }
+  discard(): void {
+    this.failed?.leave()
+    this.failed = null
   }
   toggle(owner: Dictates): Promise<void> {
     return this.of(owner) === 'idle' ? this.start(owner) : this.finish()
@@ -108,3 +147,8 @@ class Voice {
   }
 }
 export const voice = new Voice()
+export const showsDictateButton = (): boolean => voice.failed !== null || offersButton()
+account.forgetWithSession(() => {
+  voice.cancel()
+  voice.discard()
+})

@@ -142,13 +142,32 @@ describe('a dictation', () => {
     expect(field.value).toBe('Notiz: Endlich.')
     expect(trouble).toEqual([])
   })
-  test('keeps the live words as plain text when the final pass fails, and says why', async () => {
+  test('keeps the live words and the sound when the final pass fails, and writes all of it when tried again', async () => {
     const one = await hearing(joined(room(0.5), voice(2)))
     answer = () => Promise.reject(new Error('That key was refused.'))
-    await one.finish()
+    await expect(one.finish()).rejects.toThrow('That key was refused.')
+    await expect(one.again(field, 'device', [])).rejects.toThrow('That key was refused.')
     expect(field.value).toBe('Notiz: live words')
     expect(box.querySelector('[data-heard]')).toBeNull()
-    expect(trouble).toEqual(['That key was refused.'])
+    answer = () => 'Endlich.'
+    await one.again(field, 'device', [])
+    expect(asked.at(-1)).toEqual({ ...asked.at(-2), prompt: 'Notiz:' })
+    expect(field.value).toBe('Notiz: Endlich.')
+  })
+  test('tried again after its words were changed, or in another field, writes beside what is there', async () => {
+    const one = await hearing(joined(room(0.5), voice(2)))
+    answer = () => Promise.reject(new Error('the network'))
+    await expect(one.finish()).rejects.toThrow('the network')
+    field.value = 'Notiz: lively words'
+    field.setSelectionRange(19, 19)
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    answer = () => 'Endlich.'
+    await one.again(field, 'device', [])
+    expect(field.value).toBe('Notiz: lively words Endlich.')
+    const other = document.createElement('textarea')
+    box.append(other)
+    await one.again(other, 'device', [])
+    expect(other.value).toBe('Endlich.')
   })
   test('waits between live passes as long as its road asks', async () => {
     vi.spyOn(performance, 'now').mockReturnValue(1_000)
