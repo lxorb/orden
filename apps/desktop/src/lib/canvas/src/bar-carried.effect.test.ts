@@ -17,8 +17,7 @@ describe('carrying the pen bar', () => {
     host.getBoundingClientRect = () => new DOMRect(PANE.left, PANE.top, PANE.width, PANE.height)
     HTMLElement.prototype.setPointerCapture = () => undefined
     HTMLElement.prototype.hasPointerCapture = () => false
-    pens.fold(false)
-    pens.dockTo('bottom')
+    pens.keep({ shut: false, dock: 'bottom' })
     tools.choose('draw')
     const nothing = () => undefined
     shown = mount(CanvasBar, {
@@ -62,7 +61,7 @@ describe('carrying the pen bar', () => {
         expect(landing()?.contains(dock)).toBe(true)
         send(part('.grip'), 'pointerup', NEAR[dock], { pointerType })
         expect(landing()).toBeUndefined()
-        expect(pens.dock).toBe(dock)
+        expect(pens.held.dock).toBe(dock)
         expect(JSON.parse(localStorage.getItem('orden:pens') ?? '{}')).toMatchObject({ dock })
       }
       expect(drawn).not.toHaveBeenCalled()
@@ -74,14 +73,14 @@ describe('carrying the pen bar', () => {
     send(part('button.pen'), 'pointermove', NEAR.top)
     expect(landing()).toBeUndefined()
     send(part('button.pen'), 'pointerup', NEAR.top)
-    expect(pens.dock).toBe('bottom')
+    expect(pens.held.dock).toBe('bottom')
   })
   test('a carry the system takes away leaves it where it was', () => {
     send(part('.grip'), 'pointerdown', [400, 690])
     send(part('.grip'), 'pointermove', NEAR.top)
     send(part('.grip'), 'pointercancel', NEAR.top)
     expect(landing()).toBeUndefined()
-    expect(pens.dock).toBe('bottom')
+    expect(pens.held.dock).toBe('bottom')
   })
   test('another finger does not move it', () => {
     send(part('.grip'), 'pointerdown', [400, 690])
@@ -91,9 +90,9 @@ describe('carrying the pen bar', () => {
   test('a tap folds it by the grip and does nothing on an empty spot', () => {
     send(part('.split'), 'pointerdown', [400, 690])
     send(part('.split'), 'pointerup', [400, 690])
-    expect(pens.shut).toBe(false)
+    expect(pens.held.shut).toBe(false)
     send(part('.grip'), 'pointerdown', [400, 690])
     send(part('.grip'), 'pointerup', [403, 690])
-    expect(pens.shut).toBe(true)
+    expect(pens.held.shut).toBe(true)
   })
 })

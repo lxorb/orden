@@ -13,13 +13,13 @@
     {#each WAYS as one (one.box)}
       <button
         type="button"
-        class:on={pens.box === one.box}
+        class:on={pens.held.box === one.box}
         title={one.word()}
         aria-label={one.word()}
-        aria-pressed={pens.box === one.box}
+        aria-pressed={pens.held.box === one.box}
         onclick={() => {
           tick()
-          pens.catching({ box: one.box })
+          pens.keep({ box: one.box })
         }}
       >
         {one.word()}
@@ -30,13 +30,13 @@
   <button
     type="button"
     class="partly"
-    class:on={pens.partly}
+    class:on={pens.held.partly}
     title="Include what it touches"
     aria-label="Include what it touches"
-    aria-pressed={pens.partly}
+    aria-pressed={pens.held.partly}
     onclick={() => {
       tick()
-      pens.catching({ partly: !pens.partly })
+      pens.keep({ partly: !pens.held.partly })
     }}
   >
     Include what it touches

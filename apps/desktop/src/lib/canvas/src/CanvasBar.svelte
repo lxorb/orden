@@ -64,7 +64,7 @@
     const box = cluster?.getBoundingClientRect()
     if (!(button instanceof HTMLElement) || !box) return
     const own = button.getBoundingClientRect()
-    popAt = upright(pens.dock) ? own.top + own.height / 2 - box.top : own.left + own.width / 2 - box.left
+    popAt = upright(pens.held.dock) ? own.top + own.height / 2 - box.top : own.left + own.width / 2 - box.left
   }
   function toggle(panel: Panel, event: Event) {
     anchor(event)
@@ -87,7 +87,7 @@
   }
   function pressPen(index: number, event: Event) {
     tick()
-    if (drawing && pens.at === index) {
+    if (drawing && pens.held.at === index) {
       toggle('pen', event)
       return
     }
@@ -147,11 +147,11 @@
     if (grab?.id !== event.pointerId) return
     if (carried) {
       tick()
-      pens.dockTo(carried.landing)
+      pens.keep({ dock: carried.landing })
     } else if (grab.byGrip) {
       tick()
       open = null
-      pens.fold(true)
+      pens.keep({ shut: true })
     }
     letGo()
   }
@@ -159,11 +159,11 @@
     grab = null
     carried = null
   }
-  const standing = $derived(upright(pens.dock))
+  const standing = $derived(upright(pens.held.dock))
   let bar = $state<HTMLElement>()
   $effect(() => {
     const shown = bar
-    const { dock } = pens
+    const { dock } = pens.held
     if (typeof ResizeObserver === 'undefined') return
     if (!shown) {
       onroom?.({ dock, thick: 0 })
@@ -193,7 +193,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-  class="cluster {pens.dock}"
+  class="cluster {pens.held.dock}"
   class:standing
   class:carrying={carried !== null}
   style:translate={carried ? `${carried.x}px ${carried.y}px` : undefined}
@@ -205,7 +205,7 @@
   ondblclick={(event) => event.stopPropagation()}
   oncontextmenu={(event) => event.stopPropagation()}
 >
-  {#if pens.shut}
+  {#if pens.held.shut}
     <button
       type="button"
       class="tab"
@@ -213,7 +213,7 @@
       aria-label="The pens"
       onclick={() => {
         tick()
-        pens.fold(false)
+        pens.keep({ shut: false })
       }}
     >
       <Glyph node={PEN_ICONS[nib.tool]} />
@@ -239,7 +239,7 @@
         {:else}
           <CanvasColours
             colour={nib.colour === DEFAULT_INK ? null : nib.colour}
-            recent={pens.recent}
+            recent={pens.held.recent}
             bare={{ css: 'var(--text-strong)', title: 'The ink of the page' }}
             oncolour={(colour: string | null) => pens.set({ colour: colour ?? DEFAULT_INK })}
           />
@@ -306,8 +306,8 @@
 
         <span class="split"></span>
 
-        {#each pens.list as one, index (index)}
-          {@const out = drawing && pens.at === index}
+        {#each pens.held.pens as one, index (index)}
+          {@const out = drawing && pens.held.at === index}
           <button
             type="button"
             class="pen"

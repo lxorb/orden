@@ -21,13 +21,13 @@ const tools = (saved: unknown) => readPens(saved).pens.map((one) => one.tool)
 beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage())
   penWidth.set('page')
-  pens.rubbing({})
+  pens.keep({})
 })
 describe('the pens a device keeps', () => {
   test('are a fine pen, a pencil and a highlighter to begin with, with the stroke eraser (#1738)', () => {
     for (const nothing of [null, 7, 'pens']) expect(tools(nothing)).toEqual(['pen', 'pencil', 'highlighter'])
     expect(readPens(null).pens[0]).toMatchObject({ tool: 'pen', size: 2 })
-    expect(pens.whole).toBe(true)
+    expect(pens.eraser.whole).toBe(true)
   })
   test('come back as they went in', () => {
     const saved = {
@@ -70,30 +70,27 @@ describe('the pens a device keeps', () => {
   })
   test('hold the area eraser only where it was chosen since the stroke eraser came first', () => {
     expect(readPens({ whole: false, rub: 24 }).area).toBe(false)
-    pens.rubbing({ whole: false })
+    pens.keep({ area: true })
     expect(readPens(JSON.parse(localStorage.getItem('orden:pens') ?? '{}')).area).toBe(true)
   })
 })
 describe('the pen in hand', () => {
-  test('is the only one a change is made to, and is not lost for an index the row does not have', () => {
-    pens.pick(1)
+  test('is the only one a change is made to, and always one the row has', () => {
+    pens.keep({ at: 1 })
     pens.set({ size: 9 })
-    pens.pick(9)
-    pens.pick(-1)
-    expect(pens.at).toBe(1)
-    expect(pens.list.map((one) => one.size)).toEqual([INK_STYLES.pen.size, 9, INK_STYLES.highlighter.size])
+    expect(pens.held.pens.map((one) => one.size)).toEqual([INK_STYLES.pen.size, 9, INK_STYLES.highlighter.size])
+    pens.keep({ at: 9 })
+    expect(pens.held.at).toBe(2)
   })
   test('remembers the colours somebody mixed, each once and the newest first, and no preset', () => {
     const mixed = Array.from({ length: MOST_RECENT + 2 }, (_one, at) => `#00000${at}`)
     for (const colour of [...mixed, '3', 'ink', mixed[4]!]) pens.set({ colour })
-    expect(pens.recent).toEqual(['#000004', '#000007', '#000006', '#000005', '#000003', '#000002'])
+    expect(pens.held.recent).toEqual(['#000004', '#000007', '#000006', '#000005', '#000003', '#000002'])
   })
 })
 test('the eraser keeps a width a finger can judge', () => {
-  pens.rubbing({ rub: 9999 })
-  expect(pens.rub).toBe(MOST_RUB)
-  pens.rubbing({ rub: 0 })
-  expect(pens.rub).toBe(LEAST_RUB)
+  pens.keep({ rub: 9999, strokeRub: 0 })
+  expect(pens.eraser).toMatchObject({ size: MOST_RUB, stroke: LEAST_RUB })
 })
 describe('which edge the bar springs to', () => {
   test('is the one it was let go nearest, measured rather than guessed from halves', () => {
