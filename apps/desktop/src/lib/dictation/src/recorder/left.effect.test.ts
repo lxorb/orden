@@ -15,7 +15,7 @@ test('what was left is tried again at a sign-in, after a sync, and when another 
   account.user = { id: 'anna', email: 'anna@example.com', name: 'Anna' }
   await settle()
   expect(finishLeft).toHaveBeenCalledTimes(2)
-  sync.lastSyncedAt = 1
+  sync.light.lastSyncedAt = 1
   await settle()
   expect(finishLeft).toHaveBeenCalledTimes(3)
   workspace.changeSpaces((all) => [...all, { id: 'o', name: 'Other', root: '/other' }])
