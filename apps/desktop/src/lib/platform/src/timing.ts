@@ -1,5 +1,5 @@
 import { eachAlone, owes, writing } from '../../parting/src/api'
-import { SAVE_AT_MOST } from './backoff'
+import { roomDelay, SAVE_AT_MOST } from './backoff'
 import { isMobile } from './tauri'
 
 export const waited = (ms = 0): Promise<void> => new Promise((go) => setTimeout(go, ms))
@@ -104,6 +104,57 @@ export function whenBack(run: () => void): () => void {
   }
   document.addEventListener('visibilitychange', back)
   return () => document.removeEventListener('visibilitychange', back)
+}
+export function whenReached(run: () => void): () => void {
+  if (typeof window === 'undefined') return () => undefined
+  const page = typeof document === 'undefined' ? null : document
+  const online = () => run()
+  const looked = () => {
+    if (page?.visibilityState !== 'hidden') run()
+  }
+  window.addEventListener('online', online)
+  window.addEventListener('focus', looked)
+  page?.addEventListener('visibilitychange', looked)
+  return () => {
+    window.removeEventListener('online', online)
+    window.removeEventListener('focus', looked)
+    page?.removeEventListener('visibilitychange', looked)
+  }
+}
+export interface Retrying {
+  again: (wait?: (tries: number) => number) => void
+  now: () => void
+  rest: () => void
+}
+function after(run: () => void, ms: number): () => void {
+  const due = whenQuiet(run, ms)
+  due()
+  return () => due.cancel()
+}
+export function retrying(run: () => void, on: { after?: typeof after; reached?: typeof whenReached } = {}): Retrying {
+  let tries = 0
+  let waiting: (() => void)[] = []
+  const wake = () => {
+    for (const stop of waiting) stop()
+    waiting = []
+  }
+  const rest = () => {
+    wake()
+    tries = 0
+  }
+  const now = () => {
+    rest()
+    run()
+  }
+  const again = (wait = roomDelay) => {
+    if (waiting.length) return
+    const due = () => {
+      wake()
+      run()
+    }
+    waiting = [(on.reached ?? whenReached)(now), (on.after ?? after)(due, wait(++tries))]
+  }
+  return { again, now, rest }
 }
 export function onceAFrame(run: () => void): Later {
   let frame: number | undefined

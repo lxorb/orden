@@ -138,11 +138,14 @@ export {
   inFront,
   inTime,
   onceAFrame,
+  retrying,
+  type Retrying,
   oneAtATime,
   until,
   sentQuiet,
   waited,
   whenBack,
+  whenReached,
   whenQuiet,
 } from './timing'
 export type { Later } from './timing'
