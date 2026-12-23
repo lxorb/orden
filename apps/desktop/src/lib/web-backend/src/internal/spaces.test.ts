@@ -117,6 +117,13 @@ describe('a new space', () => {
     expect((await listInternal(kept('Plans')))?.map((one) => one.path)).toEqual([`${kept('Plans')}/A.md`])
     expect(await listInternal('/spaces/Disk')).toBeNull()
   })
+  test('takes a free name beside one that is still half moved in', async () => {
+    disk.put('/spaces/.orden/Plans/.converting', '/elsewhere/Plans\n')
+    expect(await made('Plans')).toBe(kept('Plans 2'))
+    expect(await made('Goals')).toBe(kept('Goals'))
+    const renaming = call('rename_space', { from: kept('Goals'), name: 'Plans' })
+    await expect(renaming).rejects.toThrow('there is a space called Plans')
+  })
   test('renamed while a save is on its way, takes the save along and leaves nothing under the old name', async () => {
     await made('Plans')
     await put(`${kept('Plans')}/Plan.md`, 'one')
@@ -457,25 +464,57 @@ describe('a folder moved in as a kept space', () => {
   })
   const spoilt = (spoil: (args: Args) => Args) => {
     let written = 0
-    return (command: string, args: Args) => (landing(command, args) && ++written > 1 ? spoil(args) : args)
+    const before = (command: string, args: Args) => (landing(command, args) && ++written > 1 ? spoil(args) : args)
+    return () => {
+      disk.before = before
+    }
   }
   const full = () => {
     throw new Error('No space left on device')
   }
-  test.each<[string, Record<string, string>, ((command: string, args: Args) => unknown) | null]>([
-    ['the disk fills up halfway', NOTES, spoilt(full)],
-    ['a copy does not read back as it was', NOTES, spoilt((args) => ({ ...args, bytes: Uint8Array.of(0) }))],
-    ['a folder in it will not be read', NOTES, () => void disk.shut.add('/spaces/Notes/Work')],
-    ['two names are one name here', { 'plan.md': 'one', 'Plan.md': 'two' }, null],
-  ])('stays the folder, whole, where %s', async (_, all, before) => {
-    disk.fill('/spaces/Notes', all)
-    const was = disk.inside('/spaces/Notes')
+  test.each<[string, (ws: ReturnType<typeof workspace>['ws']) => void, number]>([
+    ['the disk fills up halfway', spoilt(full), 2],
+    ['a copy does not read back as it was', spoilt((args) => ({ ...args, bytes: Uint8Array.of(0) })), 2],
+    ['a folder in it will not be read', () => disk.shut.add('/spaces/Notes/Work'), 2],
+    [
+      'a folder in it will not be read at the second look',
+      (ws) => (ws.during = () => disk.shut.add('/spaces/Notes/Work')),
+      0,
+    ],
+    ['its notes cannot be let go of', (ws) => (ws.during = full), 0],
+  ])('stays the folder, whole, where %s, and goes on from what had landed once it can', async (_, spoil, left) => {
+    disk.fill('/spaces/Notes', NOTES)
     const { ws, said } = workspace('Notes')
-    expect(await disk.during(before ?? (() => undefined), () => convertSpace(ws, 's0'))).toBe(false)
+    spoil(ws)
+    expect(await convertSpace(ws, 's0')).toBe(false)
     expect(said).toEqual([])
-    expect(disk.inside('/spaces/Notes')).toEqual(was)
-    expect(disk.has('/spaces/.orden/Notes')).toBe(false)
+    expect(disk.inside('/spaces/Notes')).toEqual(HELD)
+    disk.before = null
+    disk.shut.clear()
+    disk.calls.length = 0
+    ws.during = null
     expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: '/spaces/Notes' }])
+    expect(await convertSpace(ws, 's0')).toBe(true)
+    expect(disk.calls.filter(({ command, args }) => landing(command, args))).toHaveLength(left)
+    expect(await keeps('Notes')).toEqual(HELD)
+    expect(entries()).toHaveLength(2)
+    expect(backups()).toHaveLength(1)
+  })
+  test('starts again where what had landed cannot be read, and never takes two names that are one name here for one note', async () => {
+    const all = { 'plan.md': 'one', 'Plan.md': 'two' }
+    disk.fill('/spaces/Notes', all)
+    earlier('Notes', ['{"index":1,"gen":1,"pa', null])
+    disk.put('/spaces/.orden/Notes/.converting', '/spaces/Notes\n')
+    const { ws } = workspace('Notes')
+    expect(await convertSpace(ws, 's0')).toBe(false)
+    brokeAsMeant('a kept space has an index this build can read')
+    expect(disk.has('/spaces/.orden/Notes')).toBe(false)
+    expect(await convertSpace(ws, 's0')).toBe(false)
+    expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: '/spaces/Notes' }])
+    expect(disk.inside('/spaces/Notes')).toEqual(all)
+    disk.files.delete('/spaces/Notes/plan.md')
+    expect(await convertSpace(ws, 's0')).toBe(true)
+    expect(await keeps('Notes')).toEqual({ 'Plan.md': 'two' })
   })
   test('stays a folder when it shows nothing any more at the second look, as a drive that went does, and none is made of one that shows no file', async () => {
     disk.fill('/spaces/Notes', { 'Plan.md': 'ship it' })
