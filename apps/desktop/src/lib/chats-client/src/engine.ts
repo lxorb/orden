@@ -455,7 +455,7 @@ export class ChatEngine {
           } else if (result.seq === 0) {
             dropped.push(row.id)
             taken.push(row.event)
-          } else if (this.chats.get(chat)?.row?.members === 0) {
+          } else if (!this.lists(chat)) {
             dropped.push(row.id)
           } else {
             if (row.refused) {
