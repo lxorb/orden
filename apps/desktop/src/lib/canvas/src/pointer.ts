@@ -283,7 +283,7 @@ function onPenned(machine: Machine, input: Penned, context: Context): Step {
   if (!(input.asks && drawing) && machine.gesture && begun(machine.gesture)) {
     return { machine: now, effects: [] }
   }
-  const tool = context.tool
+  if (!input.asks && !INK.has(context.tool)) return { machine: now, effects: [] }
   const down: Down = {
     kind: 'down',
     id: input.id,
@@ -299,18 +299,7 @@ function onPenned(machine: Machine, input: Penned, context: Context): Step {
     sample: input.sample,
     hit: input.hit,
   }
-  if (input.asks) return landing(now, down, context)
-  if (tool === 'erase') return rubbingOut({ ...now, gesture: null }, down, context)
-  if (tool === 'draw') {
-    return {
-      machine: {
-        ...now,
-        gesture: { kind: 'draw', id: input.id, ...drawnFrom({ ...context.pen, points: [input.sample] }) },
-      },
-      effects: [{ do: 'leave' }],
-    }
-  }
-  return { machine: now, effects: [] }
+  return landing(now, down, context)
 }
 const INK: ReadonlySet<Tool> = new Set<Tool>(['draw', 'erase', 'lasso'])
 function toolFor(input: Down, context: Context): Tool {

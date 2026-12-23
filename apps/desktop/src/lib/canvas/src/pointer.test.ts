@@ -329,7 +329,7 @@ describe('a pen and a finger', () => {
     const late = play([touch(), penned()], where)
     expect(late.machine.driver?.kind).toBe('pen')
     expect(late.gesture).toMatchObject({ kind: 'draw', stroke: { points: [ink(3, 4)] } })
-    expect(play([touch(), penned()], context({ tool: 'erase', penSeen: true })).gesture?.kind).toBe('erase')
+    for (const tool of INK) expect(play([touch(), penned()], { ...where, tool }).gesture?.kind).toBe(tool)
     expect(play([touch(), move(at(80)), penned()], where).gesture?.kind).toBe('pan')
     expect(play([touch(), penned({ id: 7 })], where).gesture?.kind).toBe('pan')
     expect(play([pen(), move(at(4)), penned()], where).gesture).toMatchObject({ stroke: { points: [ink(0), ink(4)] } })
@@ -533,6 +533,10 @@ describe('the lasso', () => {
       for (const how of ['se', 'turn'] as const) {
         expect(play([next(20, on({ ink: how }))], picked, caught()).gesture).toMatchObject({ kind: 'ink', how })
       }
+    })
+    test('is lifted by a pen first reported as a finger', () => {
+      const late = [touch({ at: at(20, 20) }), penned({ at: at(20, 20) })]
+      expect(play(late, { ...picked, penSeen: true }, caught()).gesture?.kind).toBe('drag')
     })
     test('is let go by a press outside: a tap leaves nothing, a stroke is written', () => {
       const tap = play([next(200), move(at(201, 200)), up(at(201, 200))], picked, caught())
