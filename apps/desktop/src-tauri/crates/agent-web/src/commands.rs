@@ -2,8 +2,9 @@ use serde::Serialize;
 use tauri::AppHandle;
 
 use orden_agents::grants::Grant;
+use orden_agents::running::By;
 use orden_agents::verbs::{self, Answer, Approval, Code};
-use orden_agents::{approvals, shell, state, stop, Caller};
+use orden_agents::{approvals, shell, state, stop};
 
 use crate::{browser, capture, tabs};
 
@@ -62,7 +63,7 @@ pub fn agents_peek(
 pub async fn agents_capture(
     webview: tauri::Webview,
     app: AppHandle,
-    agent: Option<String>,
+    by: By,
     tab: String,
     shape: verbs::CaptureAs,
     full_page: Option<bool>,
@@ -72,12 +73,9 @@ pub async fn agents_capture(
         if let Err(why) = orden_base::labels::from_the_app(&webview) {
             return Answer::error(Code::NotGranted, why);
         }
-        let caller = match agent {
-            None => Caller::Reader,
-            Some(id) => match state(&app).grants.by_id(&app, &id) {
-                Some(grant) => Caller::Agent(Box::new(grant)),
-                None => return Answer::error(Code::NotGranted, "there is no such agent"),
-            },
+        let caller = match by.caller(&app) {
+            Ok(caller) => caller,
+            Err(refused) => return refused,
         };
         capture::answer(
             &app,

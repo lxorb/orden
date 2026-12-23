@@ -54,6 +54,8 @@ export function callerOf(told: unknown, thread?: unknown, call?: unknown): Calle
     ...(call === undefined ? {} : { call }),
   }
 }
+export const signedBy = (caller: Caller): 'reader' | { call: unknown } =>
+  caller.agent === null ? 'reader' : { call: caller.call }
 export const fullPermissions = (grant: { mode?: string } | null | undefined): boolean => grant?.mode === 'autonomous'
 export function holds(caller: Caller, scope: Scope): boolean {
   return caller.agent === null || fullPermissions(caller.agent) || caller.agent.scopes.includes(scope)

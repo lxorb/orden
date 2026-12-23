@@ -3,7 +3,7 @@ import { pictureWritten } from '@orden/markdown/pictures-written'
 import { webPages } from '@orden/contracts'
 import { stripFrontMatter, writeFrontMatter } from '@orden/markdown/front-matter'
 import { asWords } from '@orden/markdown/words'
-import type { AgentAnswer } from '../../automation/src/api'
+import { type AgentAnswer, signedBy } from '../../automation/src/api'
 import { choices } from '../../modes/src/api'
 import { paperInches } from '../../files-out/src/api'
 import { notePath, invoke, isPicturePath, decoded } from '../../platform/src/api'
@@ -96,7 +96,7 @@ async function readersPage(call: Call, tab: string, shape: CaptureAs, known: Pag
 async function captured(call: Call, tab: string, shape: CaptureAs): Promise<Page> {
   const said = recordOf(
     await invoke<unknown>('agents_capture', {
-      agent: call.caller.agent?.id ?? null,
+      by: signedBy(call.caller),
       tab,
       shape,
       fullPage: flag(call, 'full_page'),

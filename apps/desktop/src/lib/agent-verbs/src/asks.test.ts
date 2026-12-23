@@ -27,22 +27,11 @@ function call(caller: Call['caller']): Call {
 beforeEach(() => {
   sent.length = 0
 })
-describe('a question names the thread that raised it', () => {
-  test('a call from a thread carries that thread and its verb into agents_ask', async () => {
-    await asked(call({ agent: GRANT, thread: 'thread-a' }), 'writing', 'Write Plan.md')
-    expect(sent).toEqual([
-      {
-        command: 'agents_ask',
-        args: expect.objectContaining({ agent: 'orden-cc', thread: 'thread-a', verb: 'write_note' }),
-      },
-    ])
-  })
-  test('two threads on one program ask apart, and a call from no thread names none', async () => {
-    await asked(call({ agent: GRANT, thread: 'thread-a' }), 'writing', 'Write Plan.md')
-    await asked(call({ agent: GRANT, thread: 'thread-b' }), 'writing', 'Write Plan.md')
-    await asked(call({ agent: GRANT }), 'writing', 'Write Plan.md')
-    expect(sent.map((one) => one.args.thread)).toEqual(['thread-a', 'thread-b', undefined])
-    expect(sent.map((one) => 'thread' in one.args)).toEqual([true, true, false])
+describe('a question names the call that raised it', () => {
+  test('it carries the signed call and its verb, and says no agent or thread of its own', async () => {
+    await asked(call({ agent: GRANT, thread: 'thread-a', call: 'this call' }), 'writing', 'Write Plan.md')
+    expect(sent).toMatchObject([{ command: 'agents_ask', args: { call: 'this call', verb: 'write_note' } }])
+    expect(Object.keys(sent[0]?.args ?? {})).toEqual(['call', 'category', 'summary', 'verb', 'key'])
   })
   test('what one person allowed is asked again of the next one who signs in (lxorb/orden-issues#2512)', async () => {
     for (const id of ['ana', 'ana', 'bo']) {

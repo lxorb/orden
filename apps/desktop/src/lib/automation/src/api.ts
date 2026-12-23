@@ -9,6 +9,7 @@ export {
   holds,
   READER,
   refusal,
+  signedBy,
   threadSpaceOf,
 } from './caller'
 export const automationStart = () => import('./start')

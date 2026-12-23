@@ -214,10 +214,9 @@ async function withPath(call: Call, found: Command, path: string): Promise<Agent
       return path
     }
     const said = await invoke<unknown>('agents_dialog_path', {
-      agent: caller.agent.id,
+      call: caller.call,
       path,
       write,
-      call: caller.call,
     }).catch((error: unknown) => ({ status: 'error', code: 'failed', message: String(error) }))
     refusal = answered(said)
     if (refusal !== null) return null

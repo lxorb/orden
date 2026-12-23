@@ -2,7 +2,7 @@ import { pictureLinks, pictureName, pictureSource, picturesMoved } from '@orden/
 import { shownPath } from '@orden/markdown/shown'
 import { shownHost } from '@orden/scan/web-address'
 import { BASE } from '../../accounts/src/api'
-import type { AgentAnswer } from '../../automation/src/api'
+import { type AgentAnswer, signedBy } from '../../automation/src/api'
 import { decoded, invoke, isRecord, pictureBytes, reachedAt, withinSpace } from '../../platform/src/api'
 import { type FoundPicture, keepPicture, picturesFound, uploadsPictures } from '../../workspace/src/api'
 import { answered, asked, type Call, flag, maybe, needScope, Refused, type Place } from '../../agent-verbs/src/api'
@@ -192,9 +192,7 @@ async function fromCrate(
   return (await asked(call, null, adding)) ?? file
 }
 async function crateBytes(call: Call, from: { file: string } | { url: string }): Promise<AgentAnswer | Uint8Array> {
-  const { caller } = call
-  const agent = caller.agent === null ? {} : { agent: caller.agent.id, thread: caller.thread, call: caller.call }
-  const said = await invoke<unknown>('agents_picture', { ...agent, from }).catch((error: unknown) => {
+  const said = await invoke<unknown>('agents_picture', { by: signedBy(call.caller), from }).catch((error: unknown) => {
     throw new Refused('failed', String(error))
   })
   const refused = answered(said)

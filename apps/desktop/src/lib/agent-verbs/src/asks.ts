@@ -38,18 +38,15 @@ export async function asked(
 ): Promise<AgentAnswer | null> {
   const caller = call.caller
   if (caller.agent === null || fullPermissions(caller.agent)) return null
-  const agent = caller.agent
-  const about = category ?? (agent.mode === 'confirm' ? quietly : null)
+  const about = category ?? (caller.agent.mode === 'confirm' ? quietly : null)
   if (about === null) return null
   const said = await invoke<unknown>('agents_ask', {
-    agent: agent.id,
+    call: caller.call,
     category: about,
     summary,
     verb: actOf(call.verb, call.args),
     key: keyOf(call) + meant(call, summary, site),
     ...(site ? { site } : {}),
-    ...(caller.thread ? { thread: caller.thread } : {}),
-    call: caller.call,
   }).catch((error: unknown) => ({ status: 'error', code: 'failed', message: String(error) }))
   return answered(said)
 }

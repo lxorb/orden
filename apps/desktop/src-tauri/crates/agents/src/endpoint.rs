@@ -275,6 +275,7 @@ pub fn dispatch(
     if caller.withdrawn() {
         return (401, refused("that token is withdrawn"));
     }
+    let _running = crate::running::begun(caller);
     let verb = asked.get("verb").and_then(|one| one.as_str()).map(str::to_owned);
     let Some(verb) = verb else {
         return (400, refused("say which verb"));

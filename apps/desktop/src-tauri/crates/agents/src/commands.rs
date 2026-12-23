@@ -2,8 +2,9 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager as _};
 
 use crate::approvals::{Asking, Call};
+use crate::running::By;
 use crate::verbs::{self, Answer, Approval, Category, Code};
-use crate::{approvals, files, http, log, state, stop, Caller};
+use crate::{approvals, files, http, log, running, state, stop, Caller};
 
 #[tauri::command(async)]
 pub fn agents_stop(
@@ -56,19 +57,18 @@ pub fn agents_paths(
 pub async fn agents_dialog_path(
     webview: tauri::Webview,
     app: AppHandle,
-    agent: String,
+    call: Call,
     path: String,
     write: bool,
-    call: Option<Call>,
 ) -> Answer {
     orden_base::lane::off_the_runtime(move || -> Answer {
         if let Err(why) = orden_base::labels::from_the_app(&webview) {
             return Answer::error(Code::NotGranted, why);
         }
-        let Some(mut grant) = state(&app).grants.by_id(&app, &agent) else {
-            return Answer::error(Code::NotGranted, "there is no such agent");
+        let grant = match running::grant_of(&app, &call) {
+            Ok(grant) => grant,
+            Err(refused) => return refused,
         };
-        grant.call = call;
         let op = if write { verbs::FilesOp::Write } else { verbs::FilesOp::Read };
         match files::reachable(&app, &Caller::Agent(Box::new(grant)), &path, op) {
             Ok(path) => {
@@ -90,23 +90,16 @@ pub enum PictureFrom {
 pub async fn agents_picture(
     webview: tauri::Webview,
     app: AppHandle,
-    agent: Option<String>,
-    thread: Option<String>,
-    call: Option<Call>,
+    by: By,
     from: PictureFrom,
 ) -> Answer {
     orden_base::lane::off_the_runtime(move || -> Answer {
         if let Err(why) = orden_base::labels::from_the_app(&webview) {
             return Answer::error(Code::NotGranted, why);
         }
-        let caller = match agent.map(|id| state(&app).grants.by_id(&app, &id)) {
-            None => Caller::Reader,
-            Some(None) => return Answer::error(Code::NotGranted, "there is no such agent"),
-            Some(Some(mut grant)) => {
-                grant.set_thread(thread);
-                grant.call = call;
-                Caller::Agent(Box::new(grant))
-            }
+        let caller = match by.caller(&app) {
+            Ok(caller) => caller,
+            Err(refused) => return refused,
         };
         match from {
             PictureFrom::File(path) => files::picture(&app, &caller, &path),
@@ -179,23 +172,20 @@ pub fn agents_keep_always(
 pub fn agents_ask(
     webview: tauri::Webview,
     app: AppHandle,
-    agent: String,
+    call: Call,
     category: Category,
     summary: String,
     verb: String,
     key: String,
     site: Option<String>,
-    thread: Option<String>,
-    call: Option<Call>,
 ) -> Answer {
     if let Err(why) = orden_base::labels::from_the_app(&webview) {
         return Answer::error(Code::NotGranted, why);
     }
-    let Some(mut grant) = state(&app).grants.by_id(&app, &agent) else {
-        return Answer::error(Code::NotGranted, "there is no such agent");
+    let grant = match running::grant_of(&app, &call) {
+        Ok(grant) => grant,
+        Err(refused) => return refused,
     };
-    grant.set_thread(thread);
-    grant.call = call;
     let free =
         !grant.asks(category) || site.as_deref().is_some_and(|site| grant.always(site, category));
     let key = approvals::key(&verb, &[&key]);
