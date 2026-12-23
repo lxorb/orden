@@ -1,86 +1,20 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { hash32 } from '@orden/sync-core'
-import { memoryStorage } from '../test/memory-storage'
+import { memoryStorage } from '../../../../test/disk'
 import { locksOf } from '../test/window-pair'
-const crate = vi.hoisted(() => ({
-  held: null as null | { account: string; session: import('./store').SyncStore },
-  mems: new Map<string, unknown>(),
-  log: [] as string[],
-  hang: false,
-  tokens: [] as (() => string | null)[],
-}))
-vi.mock('./store', async (importOriginal) => {
-  const original = await importOriginal<typeof import('./store')>()
-  return {
-    ...original,
-    openSyncStore: async (id: string, _leads?: boolean, made?: string) => {
-      const { MemoryStore } = await import('./memory-store')
-      await new Promise((settle) => setTimeout(settle, 5))
-      crate.log.push(`open ${id}`)
-      if (crate.held?.account !== id) {
-        if (crate.held) await crate.held.session.close()
-        let mem = crate.mems.get(id) as InstanceType<typeof MemoryStore> | undefined
-        if (!mem) {
-          const device = Array.from(new TextEncoder().encode(id), (byte) => byte.toString(16)).join('')
-          mem = new MemoryStore(made ?? device.padEnd(32, '0'))
-          crate.mems.set(id, mem)
-        }
-        crate.held = { account: id, session: mem.open() }
-      }
-      const opened = crate.held.session.opened
-      const now = () => {
-        if (!crate.held) throw new original.StoreError('no sync store is open')
-        if (crate.held.account !== id) crate.log.push(`WRONG ${id}-engine on ${crate.held.account}`)
-        return crate.held
-      }
-      return {
-        opened,
-        read: (q: never) => now().session.read(q),
-        write: (c: never) => now().session.write(c),
-        cleanExit: (clean: boolean) => now().session.cleanExit(clean),
-        close: async () => {
-          if (crate.held && crate.held.account !== id) {
-            crate.log.push(`WRONG close by ${id}-engine of ${crate.held.account}`)
-          }
-          crate.log.push(`close ${id}`)
-          if (crate.held) await crate.held.session.close()
-          crate.held = null
-        },
-      }
-    },
-    deviceOfSyncStore: (id: string) => {
-      crate.log.push(`look ${id}`)
-      const mem = crate.mems.get(id) as { device?: string } | undefined
-      return Promise.resolve(mem?.device ?? null)
-    },
-    forgetSyncStore: (id: string) => {
-      crate.log.push(`forget ${id}`)
-      if (crate.held?.account === id) crate.held = null
-      crate.mems.delete(id)
-      return Promise.resolve()
-    },
-  }
-})
+import { crate, crateStore, deviceOfStore } from './memory-crate'
+vi.mock('./store', (original) => crateStore(original as never))
+const asks = { hang: false, tokens: [] as (() => string | null)[] }
 vi.mock('./app-world', async () => {
-  const { MemoryDisk } = await import('./memory-disk')
+  const { memoryWorld } = await import('./memory-world')
   return {
     appWorld: (token: () => string | null) => {
-      crate.tokens.push(token)
-      return {
-        disk: new MemoryDisk(),
-        account: { ask: () => (crate.hang ? new Promise(() => undefined) : Promise.resolve(null)) },
-        name: 'here',
-        now: () => 1000,
-        random: Math.random,
-        digest: (text: string) => Promise.resolve(String(hash32('a', text))),
-        join: (root: string, path: string) => `${root}/${path}`,
-        foldsCase: true,
-        platform: 'other',
-      }
+      asks.tokens.push(token)
+      return memoryWorld({ account: { ask: () => (asks.hang ? new Promise(() => undefined) : Promise.resolve(null)) } })
     },
   }
 })
+crate.opening = () => new Promise((opened) => setTimeout(opened, 5))
 vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('BroadcastChannel', undefined)
 const settle = (ms = 50) => new Promise((done) => setTimeout(done, ms))
@@ -125,16 +59,10 @@ async function storeHere(id: string) {
   return mem
 }
 const opens = (id: string) => crate.log.filter((line) => line === `open ${id}`).length
-const deviceOfStore = (id: string) =>
-  Array.from(new TextEncoder().encode(id), (byte) => byte.toString(16))
-    .join('')
-    .padEnd(32, '0')
 beforeEach(() => {
-  crate.held = null
-  crate.mems.clear()
-  crate.log.length = 0
-  crate.hang = false
-  crate.tokens.length = 0
+  crate.reset()
+  asks.hang = false
+  asks.tokens.length = 0
   const query = () => Promise.resolve({ held: [], pending: [] })
   Object.defineProperty(navigator, 'locks', { value: Object.assign(locksOf().manager, { query }), configurable: true })
 })
@@ -309,7 +237,7 @@ describe('the device id read beside the store', () => {
   })
   test('answers at once in the window walking back while a try hangs, and in another (S-3)', async () => {
     vi.stubGlobal('fetch', () => new Promise(() => undefined))
-    crate.hang = true
+    asks.hang = true
     const mem = await storeHere('u1')
     const { put } = await import('./store')
     const kept = mem.open()
@@ -410,7 +338,7 @@ describe('an engine kept while another account signs in', () => {
     await a.runner.start()
     await settle(100)
     expect(a.runner.engine).not.toBeNull()
-    const token = crate.tokens.at(-1)
+    const token = asks.tokens.at(-1)
     expect(token?.()).toBe('first')
     Object.assign(a.account, { user: { id: 'u2', syncVersion: 2 }, token: 'second' })
     expect(token?.()).toBeNull()

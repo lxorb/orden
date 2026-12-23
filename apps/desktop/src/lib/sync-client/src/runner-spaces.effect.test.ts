@@ -1,21 +1,11 @@
 import '../../sync-ports'
 import { flushSync } from 'svelte'
 import { expect, test, vi } from 'vitest'
-import { hash32 } from '@orden/sync-core'
 import { root, watch } from '../../../../test/effects/runes.svelte'
 import { Refused } from './transport'
+import { crateStore } from './memory-crate'
 
-vi.mock('./store', async (importOriginal) => {
-  const original = await importOriginal<typeof import('./store')>()
-  return {
-    ...original,
-    openSyncStore: async (id: string) => {
-      const { MemoryStore } = await import('./memory-store')
-      return new MemoryStore(id).open()
-    },
-    forgetSyncStore: () => Promise.resolve(),
-  }
-})
+vi.mock('./store', (original) => crateStore(original as never))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   isDesktop: true,
@@ -25,20 +15,7 @@ vi.mock('./watching', () => ({
   watchFolders: () => ({ stop: () => undefined, follow: () => undefined }),
 }))
 vi.mock('../../space-pairing/src/api', () => ({ pairSpaces: () => Promise.resolve() }))
-const { MemoryDisk } = await import('./memory-disk')
-vi.mock('./app-world', () => ({
-  appWorld: () => ({
-    disk: new MemoryDisk(),
-    account: { ask: () => Promise.resolve(null) },
-    name: 'here',
-    now: () => 1000,
-    random: Math.random,
-    digest: (text: string) => Promise.resolve(String(hash32('a', text))),
-    join: (root: string, path: string) => `${root}/${path}`,
-    foldsCase: true,
-    platform: 'other',
-  }),
-}))
+vi.mock('./app-world', async () => (await import('./memory-world')).inMemory)
 const { runner } = await import('./runner.svelte')
 const { account } = await import('../../accounts/src/account.svelte')
 test('a space paired after the sidebar asked which it is reaches the sidebar (#2071)', async () => {

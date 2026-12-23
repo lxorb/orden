@@ -90,3 +90,4 @@ export async function testDevice(making: Making): Promise<TestDevice> {
   )
   return { root, disk, store, engine, asked, reading: readingOver(reaching) }
 }
+export { memoryStorage } from '../../../../test/disk'

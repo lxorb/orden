@@ -1,37 +1,10 @@
 import '../../sync-ports'
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { hash32 } from '@orden/sync-core'
-import { memoryStorage } from '../test/memory-storage'
-const said = vi.hoisted(() => [] as string[])
-const stores = vi.hoisted(() => new Map<string, unknown>())
+import { memoryStorage } from '../../../../test/disk'
+import { crate, crateStore } from './memory-crate'
 const folder = vi.hoisted((): { listed: [] | null } => ({ listed: [] }))
-vi.mock('./store', async (importOriginal) => {
-  const original = await importOriginal<typeof import('./store')>()
-  return {
-    ...original,
-    openSyncStore: async (id: string) => {
-      said.push(`open ${id}`)
-      const { MemoryStore } = await import('./memory-store')
-      await new Promise((settle) => setTimeout(settle, 5))
-      const kept = (stores.get(id) as InstanceType<typeof MemoryStore> | undefined) ?? new MemoryStore(id)
-      stores.set(id, kept)
-      const store = kept.open()
-      return {
-        ...store,
-        close: () => {
-          said.push(`close ${id}`)
-          return store.close()
-        },
-      }
-    },
-    forgetSyncStore: (id: string) => {
-      said.push(`forget ${id}`)
-      stores.delete(id)
-      return Promise.resolve()
-    },
-  }
-})
+vi.mock('./store', (original) => crateStore(original as never))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   isDesktop: true,
@@ -50,23 +23,11 @@ vi.mock('./cadence', async (importOriginal) => {
   }
   return { ...original, nextPassIn }
 })
-const { MemoryDisk } = await import('./memory-disk')
-vi.mock('./app-world', () => {
-  return {
-    appWorld: () => ({
-      disk: new MemoryDisk(),
-      account: { ask: () => Promise.resolve(null) },
-      name: 'here',
-      now: () => 1000,
-      random: Math.random,
-      digest: (text: string) => Promise.resolve(String(hash32('a', text))),
-      join: (root: string, path: string) => `${root}/${path}`,
-      foldsCase: true,
-      platform: 'other',
-      list: () => Promise.resolve(folder.listed),
-    }),
-  }
+vi.mock('./app-world', async () => {
+  const { memoryWorld } = await import('./memory-world')
+  return { appWorld: () => memoryWorld({ list: () => Promise.resolve(folder.listed) }) }
 })
+crate.opening = () => new Promise((opened) => setTimeout(opened, 5))
 vi.stubGlobal('localStorage', memoryStorage())
 const { get, MemoryStore, put, runner, scan } = await import('./api')
 const { account } = await import('../../accounts/src/account.svelte')
@@ -74,31 +35,31 @@ describe('the engine kept signed out', () => {
   beforeEach(async () => {
     await runner.stop()
     Object.assign(account, { user: null })
-    said.length = 0
-    stores.clear()
+    crate.log.length = 0
+    crate.mems.clear()
   })
   test('is nobody’s to ask about, and lets go of its store before the account’s opens', async () => {
     await runner.startLocal()
-    expect(said).toEqual(['open local'])
+    expect(crate.log).toEqual(['open local'])
     expect(runner.engine).toBeNull()
     Object.assign(account, { user: { id: 'u1', syncVersion: 2 } })
     const starting = runner.start()
     const dropping = runner.dropLocal()
     await Promise.all([starting, dropping])
-    expect(said.slice(0, 2)).toEqual(['open local', 'close local'])
-    expect(said).toContain('open u1')
-    expect(said.lastIndexOf('forget local')).toBeLessThan(said.indexOf('open u1'))
-    expect(said).toContain('forget local')
-    expect(said).not.toContain('close u1')
+    expect(crate.log.slice(0, 2)).toEqual(['open local', 'close local'])
+    expect(crate.log).toContain('open u1')
+    expect(crate.log.lastIndexOf('forget local')).toBeLessThan(crate.log.indexOf('open u1'))
+    expect(crate.log).toContain('forget local')
+    expect(crate.log).not.toContain('close u1')
     expect(runner.engine).not.toBeNull()
     await runner.stop()
     Object.assign(account, { user: null })
   })
   test('does not start while somebody is signed in', async () => {
-    said.length = 0
+    crate.log.length = 0
     Object.assign(account, { user: { id: 'u1', syncVersion: 2 } })
     await runner.startLocal()
-    expect(said).toEqual([])
+    expect(crate.log).toEqual([])
     Object.assign(account, { user: null })
   })
   test('waits five minutes for its next pass only once a space’s folder could be listed', async () => {
@@ -121,9 +82,9 @@ describe('the engine kept signed out', () => {
     }
   })
   test('follows a space whose folder moved before the page ran, keeping its ids (#552)', async () => {
-    said.length = 0
+    crate.log.length = 0
     const local = new MemoryStore('local')
-    stores.set('local', local)
+    crate.mems.set('local', local)
     const id = '7d'.repeat(16)
     await local.open().write([
       put('spaces', {
@@ -161,14 +122,14 @@ describe('the engine kept signed out', () => {
     } finally {
       await runner.stop()
       workspace.changeSpaces(() => [])
-      stores.delete('local')
+      crate.mems.delete('local')
     }
   })
   test('keeps a space whose folder is away, its ids, what it knows of its notes and its mount, has it back as itself, and forgets it only when the person removes it (lxorb/orden-issues#2203)', async () => {
-    said.length = 0
+    crate.log.length = 0
     const mountKey = (space: string) => `root:${space}`
     const local = new MemoryStore('local')
-    stores.set('local', local)
+    crate.mems.set('local', local)
     const id = '4e'.repeat(16)
     await local.open().write([
       put('spaces', { space_id: 'local-4', root: '/Drive/Notes', cursor: 1, role: 'owner', store: null }),
@@ -210,13 +171,13 @@ describe('the engine kept signed out', () => {
     } finally {
       await runner.stop()
       workspace.changeSpaces(() => [])
-      stores.delete('local')
+      crate.mems.delete('local')
     }
   })
   test('renamed onto a folder sync already knows as a space, keeps both and forgets neither (lxorb/orden-issues#2203)', async () => {
-    said.length = 0
+    crate.log.length = 0
     const local = new MemoryStore('local')
-    stores.set('local', local)
+    crate.mems.set('local', local)
     await local
       .open()
       .write([
@@ -237,13 +198,13 @@ describe('the engine kept signed out', () => {
     } finally {
       await runner.stop()
       workspace.changeSpaces(() => [])
-      stores.delete('local')
+      crate.mems.delete('local')
     }
   })
   test('carries the ids of what it kept into the account’s store, for each space’s first pass', async () => {
-    said.length = 0
+    crate.log.length = 0
     const local = new MemoryStore('local')
-    stores.set('local', local)
+    crate.mems.set('local', local)
     const id = '3c'.repeat(16)
     await local.open().write([
       put('spaces', { space_id: 'local-1', root: '/Notes', cursor: 1, role: 'owner', store: null }),
@@ -264,17 +225,17 @@ describe('the engine kept signed out', () => {
     ])
     Object.assign(account, { user: { id: 'u2', syncVersion: 2 } })
     await Promise.all([runner.dropLocal(), runner.start()])
-    expect(said).toContain('forget local')
-    expect(stores.has('local')).toBe(false)
+    expect(crate.log).toContain('forget local')
+    expect(crate.mems.has('local')).toBe(false)
     const [row] = await runner.engine!.core.store.read([get('meta', 'carried:/Notes')])
     expect(JSON.parse(String(row?.value))).toEqual({ 'Plan.md': id })
     await runner.stop()
     Object.assign(account, { user: null })
   })
   test('is handed the ids of what the account kept, signing out, and which account they came from', async () => {
-    said.length = 0
+    crate.log.length = 0
     const kept = new MemoryStore('u3')
-    stores.set('u3', kept)
+    crate.mems.set('u3', kept)
     const id = '5f0c1d7e-2b8a-4c1e-9d3f-0a1b2c3d4e5f'
     await kept.open().write([
       put('spaces', { space_id: 's3', root: '/Notes', cursor: 1, role: 'owner', store: null }),
@@ -298,7 +259,7 @@ describe('the engine kept signed out', () => {
     await runner.signedOut('u3')
     Object.assign(account, { user: null })
     await runner.startLocal()
-    const local = stores.get('local') as InstanceType<typeof MemoryStore>
+    const local = crate.mems.get('local')!
     const [ids, from] = await local.open().read([get('meta', 'carried:/Notes'), get('meta', 'from:/Notes')])
     expect(JSON.parse(String(ids?.value))).toEqual({ 'Plan.md': id })
     expect(JSON.parse(String(from?.value))).toEqual({ account: 'u3', ids: [id] })

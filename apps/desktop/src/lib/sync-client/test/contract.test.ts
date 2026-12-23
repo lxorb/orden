@@ -38,7 +38,7 @@ import {
   freshDevice,
   restarted,
 } from './sim-device'
-import { memoryStorage } from './memory-storage'
+import { memoryStorage } from './test-device'
 import { noteOf } from './note-of'
 import { dropLeft, leftHere, ownRoots, unsentRoots } from '../src/left'
 

@@ -34,7 +34,7 @@ function emptyTables(): Tables {
 export class MemoryStore {
   private tables = emptyTables()
   private clean = true
-  private readonly device: string
+  readonly device: string
   writes = 0
   constructor(device = 'memory-device') {
     this.device = device
