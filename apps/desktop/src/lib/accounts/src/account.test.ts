@@ -124,6 +124,24 @@ describe('signing in with a code', () => {
     expect(account.guest).toBeNull()
     expect(account.user?.id).toBe('u1')
   })
+  test('in one window, a guest is known as that account in another that the server turns away meanwhile', async () => {
+    server.me = () => [200, GUEST]
+    await restored('guest-session')
+    const joining = account
+    await launch()
+    await restored('guest-session')
+    let answer = (_said: Said): void => undefined
+    const said = new Promise<Said>((done) => (answer = done))
+    Object.assign(server, { me: (): Said => [401, { error: 'sign in first' }], verify: () => said })
+    const joined = joining.verify('123456')
+    await vi.waitFor(() => expect(server.asked).toContain('/v1/auth/verify'))
+    const asked = account.recheck()
+    answer([200, { token: 'session', ...US }])
+    await Promise.all([joined, asked])
+    expect(account.signedIn).toBe(false)
+    expect(account.ownerNow('guest:g1')).toBe('u1')
+    expect(saved()).toBe('session')
+  })
 })
 test('a new name keeps the picture and the rest of the profile', async () => {
   await account.verify('123456')

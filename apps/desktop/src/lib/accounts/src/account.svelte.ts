@@ -18,6 +18,8 @@ import {
   parsed,
   storedText,
   waited,
+  locksWork,
+  without,
 } from '../../platform/src/api'
 import { busy, Left, prompt } from '../../ui-kit/src/api'
 import { called, type Person } from './person'
@@ -31,6 +33,8 @@ const LEAVING = 'orden:leaving'
 const CHAT_SPACES = 'orden:chat-spaces'
 export const GUEST_WAS = 'orden:guest-was'
 const BECAME = 'orden:guests-became'
+const JOINING = 'orden:guest-joining'
+const NOBODY = ''
 const idsIn = (saved: unknown): readonly string[] =>
   Array.isArray(saved) ? saved.filter((one): one is string => typeof one === 'string') : []
 const locks = (): LockManager | null =>
@@ -88,7 +92,11 @@ class Holder {
     return this.token && this.held?.token === this.token ? this.held.who : null
   })
   ownerNow(owner: string): string {
-    return this.became.value[owner] ?? owner
+    const now = this.became.value[owner] ?? owner
+    return this.became.value[now] ?? now
+  }
+  isGone(owner: string): boolean {
+    return this.ownerNow(owner) === NOBODY
   }
   comesBack(owner: string): boolean {
     return !this.sessionLookedFor || !this.ownerNow(owner).startsWith(GUEST)
@@ -234,6 +242,7 @@ class Holder {
       }
     } catch (error) {
       if (!rejected(error)) return false
+      if (await locksWork()) await locks()?.request(JOINING, () => undefined)
       if (this.token === token) this.forget()
       return true
     }
@@ -273,6 +282,10 @@ class Holder {
     this.busy = true
     this.error = null
     const held = this.guest ? this.token : null
+    const joining = held && (await locksWork()) ? locks() : null
+    return joining ? await joining.request(JOINING, () => this.verified(code, held)) : await this.verified(code, held)
+  }
+  private async verified(code: string, held: string | null): Promise<boolean> {
     let session
     try {
       session = await api.verifyCode(this.email.trim(), code, held ?? undefined)
@@ -313,9 +326,9 @@ class Holder {
     if (user) user = await this.whole(token, user)
     const { guest: was } = this
     if (heard) this.became.reread()
-    else if (was && user) {
+    else if (user) {
       const { id } = user
-      this.became.change((names) => ({ ...names, [guestId(was)]: id }))
+      this.became.change((names) => ({ ...without(names, id), ...(was ? { [guestId(was)]: id } : {}) }))
     }
     if (was && this.ownerNow(guestId(was)) === user?.id) keep(GUEST_WAS, was.id)
     else this.leaveFor(token, user?.id ?? (guest ? guestId(guest) : null))
@@ -414,10 +427,12 @@ class Holder {
   }
   private forget(kept = false, accountGone = false, pressed = false) {
     const user = this.known?.id ?? null
+    if (accountGone && user) this.became.change((names) => ({ ...names, [user]: NOBODY }))
+    else this.became.reread()
     clearTimeout(this.asking)
     arriving.reset()
     usage.reset()
-    forget(STORAGE_KEY)
+    if (storedText(STORAGE_KEY) === this.token) forget(STORAGE_KEY)
     forget(SETTINGS_HEARD)
     this.chatsKept.change(() => [])
     forget(CHAT_SPACES)

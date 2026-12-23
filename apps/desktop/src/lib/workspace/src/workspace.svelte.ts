@@ -1515,10 +1515,10 @@ class Workspace {
     }
     this.persist()
   })
-  async sharedFor(gone: string | null = null) {
+  async sharedFor() {
     if (!this.restored) return
     this.putOthersAway()
-    this.away = this.away.filter(({ draft: { lent } }) => !lent || account.ownerNow(lent.to) !== gone)
+    this.away = this.away.filter(({ draft: { lent } }) => !lent || !account.isGone(lent.to))
     this.persist()
     await this.bringBack()
   }
@@ -3965,7 +3965,7 @@ function firstOnes(tabs: (Tab | null)[], ones: Set<string>): (Tab | null)[] {
   })
 }
 export const workspace = new Workspace()
-account.forgetWithSession((_kept, gone, who) => unawaited(workspace.sharedFor(gone ? who : null)))
+account.forgetWithSession(() => unawaited(workspace.sharedFor()))
 links.archivedIn = (root) => workspace.archive.keysOf(root)
 links.spaceOf = (path) => workspace.rootHolding(path)
 links.lockedAt = (path) => protection.locked(path)
