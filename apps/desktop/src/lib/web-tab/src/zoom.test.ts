@@ -18,13 +18,14 @@ const { pages } = await import('./pages.svelte')
 const { workspace } = await import('../../workspace/src/api')
 await import('../../workspace-ports')
 const { zoomStep } = await import('./zoom')
+const LIVE = { at: 'live', store: null, frozen: false, loading: false, painted: true, going: null } as const
 beforeEach(() => {
   calls.length = 0
 })
 describe('a rung of the zoom', () => {
   test('goes to the next one and tells the engine', async () => {
     const page = pages.of('a')
-    page.live = true
+    page.life = LIVE
     page.url = 'https://example.com/'
     zoomStep('a', page, 'in')
     expect(page.zoom).toBe(1.1)
@@ -40,7 +41,7 @@ describe('the rows that size a page or a note', () => {
   })
   test('with a page in front they are the page', async () => {
     const page = pages.of('b')
-    page.live = true
+    page.life = LIVE
     page.url = 'https://example.com/'
     vi.spyOn(workspace, 'active', 'get').mockReturnValue({
       id: 'b',
@@ -50,7 +51,6 @@ describe('the rows that size a page or a note', () => {
     await vi.waitFor(() => expect(page.zoom).toBe(0.9))
   })
   test('with a tab that has no page yet they are the words', () => {
-    pages.of('c').live = false
     vi.spyOn(workspace, 'active', 'get').mockReturnValue({
       id: 'c',
       kind: 'web',

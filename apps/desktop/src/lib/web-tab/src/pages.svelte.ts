@@ -10,6 +10,10 @@ import { placeOf, placeKept } from './place'
 import {
   awayFrom,
   type Foot,
+  type Life,
+  type LifeEvent,
+  next,
+  NONE,
   type Layering,
   NOTHING,
   type Over,
@@ -152,13 +156,26 @@ export class Page {
   arriving = Infinity
   back = $state(false)
   forward = $state(false)
-  loading = $state(false)
-  openable = $state(true)
-  crashed = $state(false)
-  failure = $state.raw<NotArrived | null>(null)
-  rebuilding = false
+  life = $state.raw<Life>(NONE)
+  become(event: LifeEvent): void {
+    this.life = next(this.life, event)
+  }
+  get live(): boolean {
+    return this.life.at === 'live'
+  }
+  get loading(): boolean {
+    return 'loading' in this.life && this.life.loading
+  }
+  get frozen(): boolean {
+    return this.life.at === 'live' && this.life.frozen
+  }
+  get standing(): boolean {
+    return 'going' in this.life && this.life.going === null
+  }
+  get blank(): boolean {
+    return 'painted' in this.life && !this.life.painted
+  }
   framing = $state<Framing>('card')
-  live = $state(false)
   opening: Promise<void> | null = null
   room: Room | null = null
   placing: Latest | null = null
@@ -176,7 +193,6 @@ export class Page {
   shooting: Promise<void> | null = null
   watched: Watch = 'none'
   stirred = true
-  blank = false
   blanking: ReturnType<typeof setTimeout> | undefined
   shown = false
   path: string | null = null
@@ -194,12 +210,10 @@ export class Page {
   blocked = $state<string | null>(null)
   looked = Date.now()
   resting: ReturnType<typeof setTimeout> | undefined
-  frozen = false
   lulling = Promise.resolve()
   edited: boolean | null = null
   heard = 0
   inPrivate = false
-  livesIn: string | null = null
   rehousing = Promise.resolve()
   marked(icon: string) {
     this.icon = icon || null
@@ -223,7 +237,6 @@ class Pages {
   private readonly held = new Map<string, Page>()
   private readonly gone = new Set<string>()
   private readonly closing = new Map<string, Promise<unknown>>()
-  private readonly goingTo = new WeakMap<Page, string>()
   private readonly movedWhileTyping = new WeakSet<Page>()
   private listening: Promise<void> | null = null
   readonly arriving = new Set<{ pane: Rect; done: Promise<void> }>()
@@ -279,11 +292,12 @@ class Pages {
     page.onScreen = true
     page.room = room
     if (!isDesktop) {
-      page.live = true
+      page.become({ to: 'open', url })
+      page.become({ to: 'opened', store: null })
       return
     }
     await this.listen()
-    if (page.crashed || page.opening || this.held.get(tabId)?.onScreen !== true) return
+    if (page.life.at === 'over' || page.opening || this.held.get(tabId)?.onScreen !== true) return
     if (!page.live) return this.build(tabId, page)
     await this.thaw(tabId)
     if (this.placementOf(page)?.away && !page.sent?.away) await this.shoot(tabId)
@@ -298,25 +312,17 @@ class Pages {
   }
   async build(tabId: string, page: Page): Promise<void> {
     if (!page.room) return
-    const tried = page.url
-    this.goingTo.delete(page)
-    await this.opens(page, this.open(tabId, page, page.room.pane, tried))
-    const goingTo = this.goingTo.get(page)
-    this.goingTo.delete(page)
-    if (goingTo) page.url = goingTo
-    const held = this.held.get(tabId) === page
-    if (page.live && page.crashed) return this.ended(tabId)
-    if (!page.live) return held && page.openable && page.url !== tried ? this.build(tabId, page) : undefined
-    if (!held) {
-      page.live = false
-      await this.shut(tabId, false)
-      return
-    }
-    if (page.home !== page.livesIn) {
+    await this.opens(page, this.open(tabId, page, page.room.pane))
+    const { life } = page
+    if (this.held.get(tabId) !== page) return page.live ? this.closed(tabId, page, { to: 'close' }, false) : undefined
+    if (life.at === 'none') return this.build(tabId, page)
+    if (life.at !== 'live') return
+    page.url = life.going ?? page.url
+    if (page.home !== life.store) {
       await this.reopen(tabId, page, () => true)
       return
     }
-    if (goingTo && goingTo !== tried) unawaited(this.go(tabId, goingTo, page.upgrade))
+    if (life.going !== null) unawaited(this.go(tabId, life.going, page.upgrade))
     if (page.onScreen || page.lent) await this.settle(tabId, page)
     else this.hide(tabId)
   }
@@ -332,7 +338,7 @@ class Pages {
     if (this.closing.get(tab) === going) this.closing.delete(tab)
     unawaited(dropped().then((one) => one.sweep()))
   }
-  private async open(tabId: string, page: Page, pane: Rect, tried: string | null) {
+  private async open(tabId: string, page: Page, pane: Rect) {
     page.pane = pane
     try {
       await this.closing.get(tabId)
@@ -344,38 +350,36 @@ class Pages {
       const here = kept?.url === page.url ? kept : null
       const trail = here?.trail ?? []
       clearTimeout(page.blanking)
-      page.blank = true
       page.shown = false
       page.sent = null
       page.watched = 'none'
-      page.livesIn = page.home
+      const store = page.home
+      page.become({ to: 'open', url: page.url })
       const said = await invoke<boolean | 'hollows' | undefined>('web_open', {
         tab: tabId,
         url: page.url,
         pane: awayFrom(pane).pane,
         ground,
         revived: { place: here && { x: here.x, y: here.y }, trail, at: here?.at ?? Math.max(0, trail.length - 1) },
-        profile: { store: ownStore(page.livesIn), private: page.inPrivate, pass },
+        profile: { store: ownStore(store), private: page.inPrivate, pass },
       })
       layered(said)
-      page.live = true
-      page.openable = true
-      page.frozen = false
-      page.rebuilding = false
+      page.become({ to: 'opened', store })
+      if (!page.live) {
+        await this.shut(tabId, true)
+        return
+      }
       page.blanking = setTimeout(() => this.painted(tabId, page), BLANK_WAITS)
       unawaited(this.bound())
     } catch {
       await this.shut(tabId, false)
-      if (page.rebuilding) {
-        page.rebuilding = false
-        page.crashed = true
-      } else if (page.url === tried) page.openable = false
+      page.become({ to: 'failed' })
     }
   }
   painted(tabId: string, page: Page): void {
     clearTimeout(page.blanking)
     if (!page.blank) return
-    page.blank = false
+    page.become({ to: 'painted' })
     void this.settle(tabId, page)
   }
   private placementOf(page: Page): Placement | null {
@@ -414,9 +418,9 @@ class Pages {
     try {
       layered(await invoke<boolean | 'hollows' | undefined>('web_place', args))
     } catch (error) {
-      if (page.sent !== one) return
+      if (page.sent !== one || this.held.get(tabId) !== page) return
       page.sent = null
-      if (visible && !away) page.live = false
+      if (visible && !away) await this.closed(tabId, page, { to: 'close' })
       return
     }
     if (visible && (page.pane?.width !== pane.width || page.pane.height !== pane.height)) page.shot = null
@@ -475,14 +479,14 @@ class Pages {
   freeze(tabId: string) {
     const page = this.held.get(tabId)
     if (!isDesktop || !page?.live || page.frozen || page.onScreen || page.lent) return
-    page.frozen = true
+    page.become({ to: 'frozen', on: true })
     void sleeping().then((one) => one.lull(this, tabId, page, true))
   }
   async thaw(tabId: string): Promise<void> {
     const page = this.held.get(tabId)
     if (!page?.frozen) return page?.lulling
     this.wake(page)
-    page.frozen = false
+    page.become({ to: 'frozen', on: false })
     const thawed = (await sleeping()).lull(this, tabId, page, false)
     if (!page.onScreen) unawaited(this.rest(tabId))
     return thawed
@@ -496,34 +500,30 @@ class Pages {
     if (!page?.live) return
     await this.look(tabId)
     if (this.held.get(tabId)?.live !== true || !may(page)) return
-    await this.closed(tabId, page)
+    await this.closed(tabId, page, { to: 'close' })
   }
-  private closed(tabId: string, page: Page): Promise<void> {
-    page.live = false
-    page.frozen = false
-    page.loading = false
+  private closed(tabId: string, page: Page, event: LifeEvent, keep = true): Promise<void> {
+    page.become(event)
     page.playing = false
     page.sent = null
     clearTimeout(page.resting)
     this.doze(tabId, page, false)
-    return this.shut(tabId, true)
+    return this.shut(tabId, keep)
   }
-  async ended(tabId: string): Promise<void> {
+  async ended(tabId: string, failure: NotArrived | null = null): Promise<void> {
     const page = this.held.get(tabId)
-    if (page?.opening) page.crashed = true
-    if (!page?.live) return
-    page.crashed = true
+    if (!page || !('loading' in page.life)) return
     page.back = false
     page.forward = false
     page.shot = null
-    await this.closed(tabId, page)
+    if (page.live) await this.closed(tabId, page, { to: 'over', failure })
+    else page.become({ to: 'over', failure })
   }
   async failed(tabId: string, not: NotArrived): Promise<void> {
     const page = this.held.get(tabId)
     if (!page?.live) return
     if (isWebAddress(not.url)) page.url = not.url
-    page.failure = { ...not, url: page.url ?? not.url }
-    await this.ended(tabId)
+    await this.ended(tabId, { ...not, url: page.url ?? not.url })
   }
   private async look(tabId: string): Promise<void> {
     const page = this.held.get(tabId)
@@ -600,9 +600,7 @@ class Pages {
     this.movedWhileTyping.delete(page)
     page.upgrade = upgrade
     page.url = url
-    page.openable = true
-    page.crashed = false
-    page.failure = null
+    page.become({ to: 'go', url })
     page.title = ''
     page.icon = null
     this.unpicture(tabId, page)
@@ -610,17 +608,13 @@ class Pages {
       unawaited(this.saw(tabId, url, ''))
       return
     }
-    if (page.opening) this.goingTo.set(page, url)
     if (!page.live) return
     await invoke('web_navigate', { tab: tabId, url }).catch(() => undefined)
   }
   async step(tabId: string, step: Step, by = 1): Promise<void> {
     const page = this.held.get(tabId)
-    if (page?.crashed && (step === 'reload' || step === 'fresh')) {
-      await this.shut(tabId, true)
-      page.rebuilding = true
-      page.crashed = false
-      page.failure = null
+    if (page?.life.at === 'over' && (step === 'reload' || step === 'fresh')) {
+      page.become({ to: 'again' })
       return
     }
     if (!isDesktop || !page?.live) return
@@ -669,7 +663,8 @@ class Pages {
     return moving
   }
   private async moved(tabId: string, page: Page): Promise<void> {
-    if (this.held.get(tabId) !== page || !page.live || page.opening || page.home === page.livesIn) return
+    if (this.held.get(tabId) !== page || page.life.at !== 'live' || page.opening) return
+    if (page.home === page.life.store) return
     if (!(await this.reopen(tabId, page, (one) => !mayLose(one)))) return
     page.notice = page.own ? 'This note keeps its own web data now' : 'Back on the shared web data'
   }
@@ -679,7 +674,8 @@ class Pages {
       await this.settle(tabId, page)
       return false
     }
-    if ((page.onScreen || page.lent) && page.url && this.held.get(tabId) === page) await this.build(tabId, page)
+    const wanted = page.life.at === 'none' && (page.onScreen || page.lent) && page.url
+    if (wanted && this.held.get(tabId) === page) await this.build(tabId, page)
     return true
   }
   private anyPrivate(): boolean {
@@ -816,13 +812,15 @@ class Pages {
           page.unplayable = false
           page.blocked = null
         }
-        page.loading = said.loading
+        page.become({ to: 'loading', on: said.loading })
         if (said.loading !== was) page.loaded(said.loading)
         page.back = said.back
         page.forward = said.forward
         if (said.url) page.at = said.url
-        if (said.url && !page.typing) page.url = said.url
-        else if (said.url && said.url !== page.url) this.movedWhileTyping.add(page)
+        if (said.url && page.standing) {
+          if (!page.typing) page.url = said.url
+          else if (said.url !== page.url) this.movedWhileTyping.add(page)
+        }
         if (said.title) {
           page.title = said.title
           page.titled = true

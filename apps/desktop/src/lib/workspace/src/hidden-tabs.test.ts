@@ -26,8 +26,13 @@ const { pages } = await import('../../web-tab/src/pages.svelte')
 const { agentMarks } = await import('./agent-marks.svelte')
 await import('../../web-tab/src/sleeping')
 type Tab = import('./workspace.svelte').Tab
+function up(id: string) {
+  pages.of(id).become({ to: 'open', url: null })
+  pages.of(id).become({ to: 'opened', store: null })
+}
 function webTab(id: string, live = true): Tab {
-  pages.of(id).live = live
+  if (live) up(id)
+  else pages.of(id).become({ to: 'close' })
   return { id, kind: 'web', paneId: 'aside' } as Tab
 }
 const sending = () => new Promise<void>((go) => setTimeout(go, 0))

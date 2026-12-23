@@ -24,6 +24,11 @@ const { writeViewSpec } = await import('../../tab-kinds/src/api')
 const { HISTORY } = await import('@orden/scan/own-pages')
 const TabMark = (await import('./TabMark.svelte')).default
 iconLibrary.set = await loadIcons()
+const turning = (tab: string) => {
+  const page = pages.of(tab)
+  page.become({ to: 'open', url: SITE })
+  page.become({ to: 'loading', on: true })
+}
 const strokes = (icon: readonly (readonly [string, Record<string, unknown>])[]): string[] =>
   icon.flatMap(([, attrs]) => (typeof attrs.d === 'string' ? [attrs.d] : []))
 const rocket = strokes(iconLibrary.shape('rocket') ?? [])
@@ -123,14 +128,14 @@ describe('a tab holding a website', () => {
   })
   test('and turns instead of either while the page is on its way', () => {
     const tab = tabFor('web', 'Svelte docs.url', shortcut(FAVICON))
-    pages.of(tab.id).loading = true
+    turning(tab.id)
     const body = drawn(tab)
     expect(body).toContain('turning')
     expect(body).not.toContain('<img')
   })
   test('while a note is its page whatever any page is doing', () => {
     const tab = tabFor('note', 'Bare.md', '# Plan')
-    pages.of(tab.id).loading = true
+    turning(tab.id)
     const body = drawn(tab)
     expect(body).not.toContain('turning')
     for (const stroke of strokes(MARKS.note)) expect(body).toContain(stroke)
