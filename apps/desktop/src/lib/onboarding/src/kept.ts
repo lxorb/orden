@@ -8,7 +8,7 @@ const HEARD_KEY = 'orden:setup-heard'
 export interface Progress {
   step: Step
   answers: Answers
-  trail: Step[]
+  trail: readonly Step[]
   signedIn: boolean
 }
 export type Kept = Progress | 'done' | null
