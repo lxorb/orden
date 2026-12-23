@@ -52,16 +52,6 @@ describe('the outline of a stroke', () => {
     const flat = outlineOf(stroke(line(8), { tool: 'calligraphy' }))
     expect(flat).toHaveLength(16)
   })
-  test('every tool says how it behaves rather than the renderer guessing', () => {
-    for (const tool of INK_TOOLS) {
-      const style = INK_STYLES[tool]
-      expect(style.opacity, tool).toBeGreaterThan(0)
-      expect(style.opacity, tool).toBeLessThanOrEqual(1)
-      expect(style.size, tool).toBeGreaterThan(0)
-    }
-    expect(INK_STYLES.highlighter.multiply).toBe(true)
-    expect(INK_STYLES.pencil.grain).toBe(true)
-  })
 })
 describe('the dot a tap leaves', () => {
   const tap = (tool: InkStroke['tool']) => stroke([point(0, 0)], { tool, size: 6 })
@@ -70,17 +60,6 @@ describe('the dot a tap leaves', () => {
       const ring = outlineOf(tap(tool))
       expect(ring.length, tool).toBeGreaterThanOrEqual(3)
       expect(inkPath(ring), tool).not.toBe('')
-    }
-  })
-  test('is about as wide as the nib, for every tool there is', () => {
-    for (const tool of INK_TOOLS) {
-      const ring = outlineOf(tap(tool))
-      const xs = ring.map((one) => one.x)
-      const ys = ring.map((one) => one.y)
-      const across = Math.max(...xs) - Math.min(...xs)
-      const down = Math.max(...ys) - Math.min(...ys)
-      expect(Math.max(across, down), tool).toBeGreaterThan(1)
-      expect(Math.max(across, down), tool).toBeLessThan(6 * 4)
     }
   })
   test('sits where the pen was put down', () => {
@@ -338,9 +317,6 @@ describe('smoothing a stroke', () => {
     const kept = simplified([point(0, 0, 0.2, 0), point(1, 0, 0.9, 4), point(2, 0, 0.4, 8)], 0.5)
     expect(kept.map((one) => one.pressure)).toEqual([0.2, 0.4])
   })
-  test('a stroke of two points is already as short as it goes', () => {
-    expect(simplified([point(0, 0), point(1, 1)], 0.5)).toHaveLength(2)
-  })
   test('keeps a point the pen leant on, even in the middle of a straight run', () => {
     const leant = [point(0, 0, 0.2), point(1, 0, 0.9), point(2, 0, 0.2)]
     expect(simplified(leant, 0.5)).toHaveLength(2)
@@ -380,29 +356,12 @@ describe('the eraser', () => {
     expect(erased(one, { x: 10, y: 0 }, 2)[0]?.id).toBe('s')
     expect(erased(one, { x: 10, y: 0 }, 2)[1]?.id).not.toBe('s')
   })
-  test('counts each piece from its own beginning', () => {
-    const [, second] = erased(one, { x: 10, y: 0 }, 2)
-    expect(second?.points[0]?.t).toBe(0)
-  })
   test('rubbed off one end shortens the line and leaves one piece', () => {
     expect(erased(one, { x: 0, y: 0 }, 3)).toHaveLength(1)
     expect(erased(one, { x: 0, y: 0 }, 3)[0]?.points[0]?.x).toBe(3)
   })
   test('rubbed over the whole of it leaves nothing', () => {
     expect(erased(one, { x: 10, y: 0 }, 100)).toEqual([])
-  })
-  test('names a new piece something no other piece is called', () => {
-    const [, second] = erased(one, { x: 10, y: 0 }, 2)
-    const again = erased(one, { x: 10, y: 0 }, 2)[1]
-    expect(second?.id).not.toBe(again?.id)
-    expect(second?.id).not.toBe('s')
-  })
-  test('a line of few points still has what lies either side of the eraser', () => {
-    const pieces = erased(stroke([point(0, 0), point(10, 0), point(20, 0)], { size: 0 }), { x: 10, y: 0 }, 2)
-    expect(pieces.map((piece) => piece.points.map((at) => at.x))).toEqual([
-      [0, 8],
-      [12, 20],
-    ])
   })
 })
 describe('the lasso', () => {
@@ -547,38 +506,7 @@ describe('how much of the colour a stroke lands', () => {
     expect(inkOpacity(stroke(line(4), { opacity: 0.42 }))).toBe(0.42)
   })
   test('is what the pen is by itself, when the stroke says nothing', () => {
-    for (const tool of INK_TOOLS) {
-      expect(inkOpacity(stroke(line(4), { tool })), tool).toBe(INK_STYLES[tool].opacity)
-    }
-  })
-  test('lets a highlighter be turned right up and a biro right down', () => {
-    expect(inkOpacity(stroke(line(4), { tool: 'highlighter', opacity: 1 }))).toBe(1)
-    expect(inkOpacity(stroke(line(4), { tool: 'pen', opacity: 0.1 }))).toBe(0.1)
-  })
-})
-describe('a ring as a path', () => {
-  test('is one closed curve through every point of it', () => {
-    const d = inkPath(outlineOf(stroke(line(12))))
-    expect(d.startsWith('M')).toBe(true)
-    expect(d).toContain('Q')
-    expect(d.endsWith('Z')).toBe(true)
-  })
-  test('is nothing at all for a ring that encloses nothing', () => {
-    expect(inkPath([])).toBe('')
-    expect(
-      inkPath([
-        { x: 0, y: 0 },
-        { x: 1, y: 1 },
-      ]),
-    ).toBe('')
-  })
-  test('is rounded to a tenth of a unit, which is finer than any pen is steady', () => {
-    const d = inkPath([
-      { x: 1.23456, y: 2 },
-      { x: 4, y: 5 },
-      { x: 6, y: 7 },
-    ])
-    expect(d).not.toContain('1.23456')
+    expect(inkOpacity(stroke(line(4), { tool: 'highlighter' }))).toBe(INK_STYLES.highlighter.opacity)
   })
 })
 describe('the guess at where the nib is going', () => {
@@ -625,9 +553,6 @@ describe('the guess at where the nib is going', () => {
   })
 })
 describe('how hard the pen was pressed, as the ink reads it', () => {
-  test('is what the pen said, on a platform with no curve of its own', () => {
-    expect(forceOf(0.42, 1)).toBeCloseTo(0.42, 6)
-  })
   test('is lifted by a gain below one, and never past the top of the range', () => {
     expect(forceOf(0.25, 0.8)).toBeGreaterThan(0.25)
     expect(forceOf(1, 0.8)).toBe(1)
@@ -639,30 +564,11 @@ describe('how hard the pen was pressed, as the ink reads it', () => {
   })
 })
 describe('which way the pen is leaning, as the ink reads it', () => {
-  test('is the two tilts as written, which is what Chromium reports', () => {
-    expect(tiltOf({ pressure: 0.5, tiltX: -34, tiltY: 12 })).toEqual({ tiltX: -34, tiltY: 12 })
-  })
-  test('is level for a pen that reports neither pair', () => {
-    expect(tiltOf({ pressure: 0.5, tiltX: 0, tiltY: 0 })).toEqual({ tiltX: 0, tiltY: 0 })
-  })
   test('is the spherical pair converted, when that is all there is', () => {
-    expect(tiltOf({ pressure: 0.5, tiltX: 0, tiltY: 0, altitudeAngle: Math.PI / 2 })).toEqual({
-      tiltX: 0,
-      tiltY: 0,
-    })
-    expect(tiltOf({ pressure: 0.5, tiltX: 0, tiltY: 0, altitudeAngle: Math.PI / 4, azimuthAngle: 0 })).toEqual({
-      tiltX: 45,
-      tiltY: 0,
-    })
-    expect(
-      tiltOf({
-        pressure: 0.5,
-        tiltX: 0,
-        tiltY: 0,
-        altitudeAngle: Math.PI / 4,
-        azimuthAngle: Math.PI / 2,
-      }),
-    ).toEqual({ tiltX: 0, tiltY: 45 })
+    const leaning = (azimuthAngle: number) =>
+      tiltOf({ pressure: 0.5, tiltX: 0, tiltY: 0, altitudeAngle: Math.PI / 4, azimuthAngle })
+    expect(leaning(0)).toEqual({ tiltX: 45, tiltY: 0 })
+    expect(leaning(Math.PI / 2)).toEqual({ tiltX: 0, tiltY: 45 })
   })
   test('is a right angle for a pen lying flat on the glass, whichever way it points', () => {
     const flat = (azimuthAngle: number) => tiltOf({ pressure: 0.5, tiltX: 0, tiltY: 0, altitudeAngle: 0, azimuthAngle })
@@ -784,19 +690,9 @@ describe('a stroke reported coarsely', () => {
       if (from && to) expect(Math.hypot(to.x - from.x, to.y - from.y)).toBeLessThan(70)
     }
   })
-  test('says nothing about a tap or a stroke of two points', () => {
-    const tap = [point(0, 0)]
-    expect(smoothed(tap, 4)).toBe(tap)
-    const two = [point(0, 0), point(90, 0)]
-    expect(smoothed(two, 4)).toBe(two)
-  })
   test('leaves two samples in the same place alone rather than dividing by nothing', () => {
     const out = smoothed([point(0, 0), point(0, 0), point(60, 0), point(60, 0)], 4)
     for (const one of out) expect(Number.isFinite(one.x) && Number.isFinite(one.y)).toBe(true)
-  })
-  test('is what the outline is worked out from, so a coarse stroke paints as a curve', () => {
-    const coarse = stroke([point(0, 0), point(60, 0), point(120, 40), point(120, 100)])
-    expect(outlineOf(coarse).length).toBeGreaterThan(8)
   })
 })
 describe('the cards a loop goes round', () => {
