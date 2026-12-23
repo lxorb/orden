@@ -104,10 +104,12 @@ const { basesAre, heard, heardChange, repeatTemplates } = await import('./runnin
 const { inFlight: moving } = await import('../../file-ops/src/api')
 const TEMPLATE = '/s/Shared/Templates/Daily.md'
 const names = (folder: string) => written.set(TEMPLATE, `---\nrepeat: daily\nfolder: ${folder}\n---\n`)
-await import('../../file-undo/src/undo-join')
 basesAre(['/s/Shared/Tasks.base'])
 vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-const settle = () => vi.advanceTimersByTimeAsync(150)
+const settle = async () => {
+  await vi.advanceTimersByTimeAsync(150)
+  await vi.dynamicImportSettled()
+}
 beforeEach(() => {
   before.length = 0
   written.clear()
