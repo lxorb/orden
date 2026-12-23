@@ -14,11 +14,9 @@ function filesIn(folder: string, at = ''): string[] {
 const UNREAD =
   /(?:JSON\.parse\((?:[^()]|\([^()]*\))*\)\s+)?\bas\s+(?:unknown\s+as\s+)?(?:readonly\s+)?(?:Array<\s*)?(?:Message|Post|Event|Logged)\b|:\s*(?:Message|Post|Event|Logged)(?:\[\])?\s*=\s*JSON\.parse\(|\.json<[^>]*\b(?:Message|Post|Event|Logged)\b/g
 const INSIDE: Record<string, readonly (readonly [string, string])[]> = {
+  'sync-server-chats/src/chats/held.ts': [['JSON.parse(row.post) as Post', 'only the hashes of its files are counted']],
   'sync-server-chats/src/chats/log.ts': [
     ['.json<{ events: Event', 'the routes read them through postEventsOf before they ask the log'],
-    ['JSON.parse(row.post) as Post', 'only the hashes of its files are counted'],
-    ['JSON.parse(row.post) as Post', 'only the hashes of its files are counted'],
-    ['JSON.parse(row.post) as Post', 'only the hashes of its files are counted'],
   ],
   'sync-server-chats/src/chats/placing.ts': [
     [
