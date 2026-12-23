@@ -83,6 +83,32 @@ async function world(): Promise<{
   }
   return { owner, writer, reader, guests }
 }
+interface Term {
+  v: number
+  machine: string
+  session: string
+}
+const openTerm = (token: string, term?: string, session?: string) =>
+  call<Term>(env, '/v2/online/terms', { token, body: { term, session } })
+const ownerIn = (running: Running) => join(running, { who: idOf(OWNER), owns: true, role: 'owner' }, 'yes')
+const busy = (running: Running) =>
+  ordend(running, { t: 'activity', activity: { at: Date.now(), output: 10, cpu: 0, net: 0, homeBytes: 1000 } })
+function later(running: Running, ms: number): Promise<boolean> {
+  vi.setSystemTime(Date.now() + ms)
+  return fire(running)
+}
+const aMinute = (running: Running) => later(running, 60_000)
+const tell = (running: Running, what: string, headers: Record<string, string> = {}) =>
+  running.machine.fetch(
+    new Request(`https://machine.invalid/${what}`, { headers: { 'x-orden-machine': what, ...headers } }),
+  )
+function withSession(machine: string, columns = '', values = ''): string {
+  const user = idOf(OWNER)
+  env.db.exec(`insert into machines (id, user_id, created_at${columns}) values ('${machine}', '${user}', 1${values});
+    insert into term_sessions (term, machine, session, user_id, created_at)
+    values ('term-1', '${machine}', 'session-1', '${user}', 1)`)
+  return user
+}
 const knock = (term: string, token: string) =>
   call(env, `/v2/online/${term}/socket`, {
     headers: {
@@ -178,10 +204,7 @@ describe('the door', () => {
     const people = await world()
     serviceOn()
     allow(OWNER)
-    const term = await call<{ v: number; machine: string; session: string }>(env, '/v2/online/terms', {
-      token: people.owner,
-      body: { term: 'term-1' },
-    })
+    const term = await openTerm(people.owner, 'term-1')
     expect(term.status).toBe(200)
     return { ...people, term: term.json }
   }
@@ -264,10 +287,7 @@ describe('the door', () => {
   })
   test('with no file id (a device on sync v1), a session of the owner’s alone', async () => {
     const { owner, writer } = await made()
-    const alone = await call<{ v: number; machine: string; session: string }>(env, '/v2/online/terms', {
-      token: owner,
-      body: {},
-    })
+    const alone = await openTerm(owner)
     expect(alone.status).toBe(200)
     expect(alone.json.v).toBe(1)
     door.asked.length = 0
@@ -276,9 +296,7 @@ describe('the door', () => {
     expect(door.asked[0]?.headers.get('x-orden-session')).toBe(alone.json.session)
     expect(refusal(await knock(alone.json.session, writer))).toBe('gone')
     const stranger = await session('stranger@example.com')
-    expect((await call(env, '/v2/online/terms', { token: stranger, body: {} })).json).toEqual({
-      error: 'list',
-    })
+    expect((await openTerm(stranger)).json).toEqual({ error: 'list' })
   })
   test('a copied .term reaches nothing: access is the file’s id, never its text', async () => {
     const { owner } = await made()
@@ -423,11 +441,7 @@ describe('the door', () => {
   })
   test('a file moved to another space keeps its session, and a copy beside it gets its own', async () => {
     const { owner, term } = await made()
-    const ask = (id: string) =>
-      call<{ session: string }>(env, '/v2/online/terms', {
-        token: owner,
-        body: { term: id, session: term.session },
-      })
+    const ask = (id: string) => openTerm(owner, id, term.session)
     expect((await ask('copy-1')).json.session).not.toBe(term.session)
     env.db
       .prepare(
@@ -452,27 +466,15 @@ describe('the door', () => {
         .run(`term-${String(at)}`, `T${String(at)}.term`, at + 10)
     }
     for (let at = 2; at <= 8; at++) {
-      const made_ = await call(env, '/v2/online/terms', {
-        token: owner,
-        body: { term: `term-${String(at)}` },
-      })
-      expect(made_.status).toBe(200)
+      expect((await openTerm(owner, `term-${String(at)}`)).status).toBe(200)
     }
-    const ninth = await call<{ error: string; sessions: string[] }>(env, '/v2/online/terms', {
-      token: owner,
-      body: { term: 'term-9' },
-    })
+    const ninth = await openTerm(owner, 'term-9')
     expect(ninth.status).toBe(409)
-    expect(ninth.json.error).toBe('sessions')
-    expect(ninth.json.sessions).toHaveLength(8)
+    expect(ninth.json).toEqual({ error: 'sessions', sessions: expect.any(Array) })
+    expect((ninth.json as unknown as { sessions: string[] }).sessions).toHaveLength(8)
   })
 })
 describe('a session made on sync v1, asked for by its file under v2', () => {
-  interface Term {
-    v: number
-    machine: string
-    session: string
-  }
   const live = () => env.db.prepare('select term, session from term_sessions where ended_at is null').all()
   const keyOf = (session: string) =>
     (
@@ -484,27 +486,17 @@ describe('a session made on sync v1, asked for by its file under v2', () => {
     const people = await world()
     serviceOn()
     allow(OWNER)
-    const made = await call<Term>(env, '/v2/online/terms', { token: people.owner, body: {} })
+    const made = await openTerm(people.owner)
     expect(made.status).toBe(200)
     return { ...people, v1: made.json }
   }
   test('is the same session, now the file’s, and the count stays', async () => {
     const { owner, writer, v1: old } = await v1()
-    const asked = await call<Term>(env, '/v2/online/terms', {
-      token: owner,
-      body: { term: 'term-1', session: old.session },
-    })
+    const asked = await openTerm(owner, 'term-1', old.session)
     expect(asked.json).toEqual(old)
     expect(live()).toEqual([{ term: 'term-1', session: old.session }])
-    expect((await call(env, '/v2/online/terms', { token: owner, body: { term: 'term-1' } })).json).toEqual(old)
-    expect(
-      (
-        await call(env, '/v2/online/terms', {
-          token: owner,
-          body: { term: 'term-1', session: old.session },
-        })
-      ).json,
-    ).toEqual(old)
+    expect((await openTerm(owner, 'term-1')).json).toEqual(old)
+    expect((await openTerm(owner, 'term-1', old.session)).json).toEqual(old)
     expect(live()).toHaveLength(1)
     door.asked.length = 0
     expect((await knock('term-1', writer)).status).toBe(200)
@@ -514,10 +506,7 @@ describe('a session made on sync v1, asked for by its file under v2', () => {
   })
   test('a socket still named by the session goes on: a device not yet on v2, or back on v1', async () => {
     const { owner, v1: old } = await v1()
-    await call(env, '/v2/online/terms', {
-      token: owner,
-      body: { term: 'term-1', session: old.session },
-    })
+    await openTerm(owner, 'term-1', old.session)
     door.asked.length = 0
     const knocked = await knock(old.session, owner)
     expect(refusal(knocked)).toBeNull()
@@ -528,14 +517,8 @@ describe('a session made on sync v1, asked for by its file under v2', () => {
   })
   test('is adopted once: another file naming it gets a session of its own', async () => {
     const { owner, v1: old } = await v1()
-    await call(env, '/v2/online/terms', {
-      token: owner,
-      body: { term: 'term-1', session: old.session },
-    })
-    const copy = await call<Term>(env, '/v2/online/terms', {
-      token: owner,
-      body: { term: 'copy-1', session: old.session },
-    })
+    await openTerm(owner, 'term-1', old.session)
+    const copy = await openTerm(owner, 'copy-1', old.session)
     expect(copy.status).toBe(200)
     expect(copy.json.session).not.toBe(old.session)
     expect(keyOf(old.session)).toBe('term-1')
@@ -543,18 +526,12 @@ describe('a session made on sync v1, asked for by its file under v2', () => {
   test('is never somebody else’s to adopt, nor taken over by opening the file first', async () => {
     const { owner, writer, v1: old } = await v1()
     allow(WRITER)
-    const theirs = await call<Term>(env, '/v2/online/terms', {
-      token: writer,
-      body: { term: 'term-1', session: old.session },
-    })
+    const theirs = await openTerm(writer, 'term-1', old.session)
     expect(theirs.status).toBe(409)
     expect(theirs.json).toEqual({ error: 'gone' })
     expect(keyOf(old.session)).toBe(old.session)
     expect(live()).toHaveLength(1)
-    const mine = await call<Term>(env, '/v2/online/terms', {
-      token: owner,
-      body: { term: 'term-1', session: old.session },
-    })
+    const mine = await openTerm(owner, 'term-1', old.session)
     expect(mine.json).toEqual(old)
     expect(keyOf(old.session)).toBe('term-1')
   })
@@ -563,10 +540,7 @@ describe('a session made on sync v1, asked for by its file under v2', () => {
     serviceOn()
     allow(OWNER)
     allow(WRITER)
-    const made = await call<Term>(env, '/v2/online/terms', {
-      token: owner,
-      body: { term: 'term-1' },
-    })
+    const made = await openTerm(owner, 'term-1')
     env.db
       .prepare(
         `insert into notes (id, space_id, path, seq, updated_at, size, hash)
@@ -574,15 +548,9 @@ describe('a session made on sync v1, asked for by its file under v2', () => {
       )
       .run()
     env.db.prepare(`update notes set deleted = 1 where id = 'term-1'`).run()
-    const theirs = await call<Term>(env, '/v2/online/terms', {
-      token: writer,
-      body: { term: 'moved-1', session: made.json.session },
-    })
+    const theirs = await openTerm(writer, 'moved-1', made.json.session)
     expect(theirs.status).toBe(409)
-    const mine = await call<Term>(env, '/v2/online/terms', {
-      token: owner,
-      body: { term: 'moved-1', session: made.json.session },
-    })
+    const mine = await openTerm(owner, 'moved-1', made.json.session)
     expect(mine.json).toEqual(made.json)
   })
   test('a copy of somebody’s file, theirs still there, is a session of the copier’s own', async () => {
@@ -590,14 +558,8 @@ describe('a session made on sync v1, asked for by its file under v2', () => {
     serviceOn()
     allow(OWNER)
     allow(WRITER)
-    const made = await call<Term>(env, '/v2/online/terms', {
-      token: owner,
-      body: { term: 'term-1' },
-    })
-    const copy = await call<Term>(env, '/v2/online/terms', {
-      token: writer,
-      body: { term: 'copy-1', session: made.json.session },
-    })
+    const made = await openTerm(owner, 'term-1')
+    const copy = await openTerm(writer, 'copy-1', made.json.session)
     expect(copy.status).toBe(200)
     expect(copy.json.session).not.toBe(made.json.session)
     expect(keyOf(made.json.session)).toBe('term-1')
@@ -605,39 +567,22 @@ describe('a session made on sync v1, asked for by its file under v2', () => {
   test('one ended, or never made, is a new session as before', async () => {
     const { owner, v1: old } = await v1()
     env.db.prepare('update term_sessions set ended_at = 1 where session = ?').run(old.session)
-    const fresh = await call<Term>(env, '/v2/online/terms', {
-      token: owner,
-      body: { term: 'term-1', session: old.session },
-    })
+    const fresh = await openTerm(owner, 'term-1', old.session)
     expect(fresh.status).toBe(200)
     expect(fresh.json.session).not.toBe(old.session)
-    const unknown = await call<Term>(env, '/v2/online/terms', {
-      token: owner,
-      body: { term: 'copy-1', session: 's_nobody' },
-    })
+    const unknown = await openTerm(owner, 'copy-1', 's_nobody')
     expect(unknown.status).toBe(200)
     expect(live()).toHaveLength(2)
   })
   test('never over a session the file already has', async () => {
     const { owner, v1: old } = await v1()
-    const had = await call<Term>(env, '/v2/online/terms', {
-      token: owner,
-      body: { term: 'term-1' },
-    })
-    const asked = await call<Term>(env, '/v2/online/terms', {
-      token: owner,
-      body: { term: 'term-1', session: old.session },
-    })
+    const had = await openTerm(owner, 'term-1')
+    const asked = await openTerm(owner, 'term-1', old.session)
     expect(asked.json).toEqual(had.json)
     expect(keyOf(old.session)).toBe(old.session)
   })
 })
 describe('emptying the trash of a .term file', () => {
-  interface Term {
-    v: number
-    machine: string
-    session: string
-  }
   const endedAt = (term: string) =>
     (
       env.db.prepare('select ended_at from term_sessions where term = ?').get(term) as {
@@ -653,14 +598,8 @@ describe('emptying the trash of a .term file', () => {
     serviceOn()
     allow(OWNER)
     allow(WRITER)
-    const mine = await call<Term>(env, '/v2/online/terms', {
-      token: people.owner,
-      body: { term: 'term-1' },
-    })
-    const theirs = await call<Term>(env, '/v2/online/terms', {
-      token: people.writer,
-      body: { term: 'copy-1' },
-    })
+    const mine = await openTerm(people.owner, 'term-1')
+    const theirs = await openTerm(people.writer, 'copy-1')
     expect([mine.status, theirs.status]).toEqual([200, 200])
     env.db.prepare('update notes set deleted = 1, deleted_at = ? where space_id = ?').run(Date.now(), 'space-1')
     door.asked.length = 0
@@ -716,10 +655,7 @@ describe('a note made under a session’s own id', () => {
     const people = await world()
     serviceOn()
     allow(OWNER)
-    const made = await call<{ session: string }>(env, '/v2/online/terms', {
-      token: people.owner,
-      body: {},
-    })
+    const made = await openTerm(people.owner)
     expect(made.status).toBe(200)
     const stranger = await session('stranger@example.com')
     const theirs = (
@@ -753,10 +689,7 @@ describe('a note made under a session’s own id', () => {
   })
   test('keeps nobody from adopting the session by the file that names it', async () => {
     const { owner, id } = await stranded()
-    const adopted = await call<{ session: string }>(env, '/v2/online/terms', {
-      token: owner,
-      body: { term: 'term-1', session: id },
-    })
+    const adopted = await openTerm(owner, 'term-1', id)
     expect(adopted.json.session).toBe(id)
     expect(env.db.prepare('select count(*) as many from term_sessions where ended_at is null').get()).toEqual({
       many: 1,
@@ -781,19 +714,12 @@ describe('a machine', () => {
     await world()
     serviceOn()
     allow(OWNER)
-    user = idOf(OWNER)
-    env.db.prepare('insert into machines (id, user_id, created_at) values (?, ?, 1)').run(ID, user)
-    env.db
-      .prepare(
-        `insert into term_sessions (term, machine, session, user_id, created_at)
-         values ('term-1', ?, 'session-1', ?, 1)`,
-      )
-      .run(ID, user)
+    user = withSession(ID)
   })
   const machineRow = () => env.db.prepare('select * from machines where id = ?').get(ID) as Record<string, unknown>
   test('wakes for its owner’s socket, links ordend and opens the session', async () => {
     const running = await machine(env, ID, user)
-    const socket = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const socket = await ownerIn(running)
     expect(await running.machine.state()).toBe('awake')
     expect(running.host.calls).toEqual(['start machine', 'link'])
     expect(socket.of('machine').at(-1)).toEqual({ t: 'machine', state: 'awake' })
@@ -809,13 +735,13 @@ describe('a machine', () => {
   test('a start the host refuses tells the socket, which may ask again', async () => {
     const running = await machine(env, ID, user)
     running.host.failStart = true
-    const socket = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const socket = await ownerIn(running)
     expect(await running.machine.state()).toBe('asleep')
     expect(socket.of('machine').slice(-2)).toEqual([
       { t: 'machine', state: 'starting' },
       { t: 'machine', state: 'asleep', reason: 'restart' },
     ])
-    const again = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const again = await ownerIn(running)
     expect(await running.machine.state()).toBe('awake')
     expect(again.of('machine').at(-1)).toEqual({ t: 'machine', state: 'awake' })
   })
@@ -829,7 +755,7 @@ describe('a machine', () => {
   })
   test('fans output out, each socket from where it is, and a late joiner gets a screen', async () => {
     const running = await machine(env, ID, user)
-    const owner = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const owner = await ownerIn(running)
     await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
     const bytes = (text: string) => new TextEncoder().encode(text)
     await ordend(running, { t: 'out', session: 'session-1', seq: 0, data: bytes('hello') })
@@ -853,7 +779,7 @@ describe('a machine', () => {
   })
   test('a watcher arriving on an ended session does not start it again', async () => {
     const running = await machine(env, ID, user)
-    const owner = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const owner = await ownerIn(running)
     await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
     await ordend(running, { t: 'ended', session: 'session-1', code: 0 })
     running.host.link_?.take()
@@ -872,7 +798,7 @@ describe('a machine', () => {
   })
   test('a watcher’s open says it only watches, and its owner’s still goes after it', async () => {
     const running = await machine(env, ID, user)
-    const owner = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const owner = await ownerIn(running)
     await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
     await ordend(running, { t: 'ended', session: 'session-1', code: 0 })
     running.host.link_?.take()
@@ -908,7 +834,7 @@ describe('a machine', () => {
     expect(readers + writers).toBeLessThan(MOST_SOCKETS)
     let owners = 0
     for (; owners <= MOST_SOCKETS; owners += 1) {
-      const owner = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+      const owner = await ownerIn(running)
       if (owner.of('refused').length) break
     }
     expect(owners).toBeGreaterThan(0)
@@ -916,7 +842,7 @@ describe('a machine', () => {
   })
   test('a key and its echo pass through with no storage, no query and no wait', async () => {
     const running = await machine(env, ID, user)
-    const owner = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const owner = await ownerIn(running)
     const watcher = await join(running, { who: 'reader', role: 'read' })
     await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
     await say(running, watcher, { t: 'hello', cols: 80, rows: 24 })
@@ -948,7 +874,7 @@ describe('a machine', () => {
   })
   test('refuses a reader’s keys and sends nothing of them down', async () => {
     const running = await machine(env, ID, user)
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    await ownerIn(running)
     const reader = await join(running, { who: 'reader', role: 'read' })
     running.host.link_?.take()
     await say(running, reader, { t: 'in', data: 'rm -rf ~\r' })
@@ -957,18 +883,10 @@ describe('a machine', () => {
   })
   test('a writer types once typing is writers, and the pty takes the typist’s size', async () => {
     const running = await machine(env, ID, user)
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    await ownerIn(running)
     const writer = await join(running, { who: 'writer', role: 'write', cols: 60, rows: 20 })
     expect(writer.of('role').at(-1)).toEqual({ t: 'role', type: false })
-    await running.machine.fetch(
-      new Request('https://machine.invalid/typing', {
-        headers: {
-          'x-orden-machine': 'typing',
-          'x-orden-term': 'term-1',
-          'x-orden-typing': 'writers',
-        },
-      }),
-    )
+    await tell(running, 'typing', { 'x-orden-term': 'term-1', 'x-orden-typing': 'writers' })
     expect(writer.of('role').at(-1)).toEqual({ t: 'role', type: true })
     running.host.link_?.take()
     await say(running, writer, { t: 'in', data: 'ls\r' })
@@ -986,11 +904,7 @@ describe('a machine', () => {
     const running = await machine(env, ID, user)
     const laptop = await join(running, { who: user, owns: true, role: 'owner', login: 'l-laptop' }, 'yes')
     const phone = await join(running, { who: user, owns: true, role: 'owner', login: 'l-phone' }, 'yes')
-    await running.machine.fetch(
-      new Request('https://machine.invalid/signedout', {
-        headers: { 'x-orden-machine': 'signedout', 'x-orden-logins': 'l-laptop' },
-      }),
-    )
+    await tell(running, 'signedout', { 'x-orden-logins': 'l-laptop' })
     expect(laptop.closedWith?.code).toBe(4401)
     expect(phone.closedWith).toBeNull()
   })
@@ -1005,26 +919,13 @@ describe('a machine', () => {
     )
     const phone = await join(running, { who: user, owns: true, role: 'owner', login: await sha256(phoneToken) }, 'yes')
     env.db.prepare('delete from sessions where token_hash = ?').run(await sha256(laptopToken))
-    await ordend(running, {
-      t: 'activity',
-      activity: { at: Date.now(), output: 10, cpu: 0, net: 0, homeBytes: 1000 },
-    })
-    vi.setSystemTime(Date.now() + 60_000)
-    expect(await fire(running)).toBe(true)
+    await busy(running)
+    expect(await aMinute(running)).toBe(true)
     expect(laptop.closedWith?.code).toBe(4401)
     expect(phone.closedWith).toBeNull()
   })
   const revoke = (running: Running, who: string, role: string) =>
-    running.machine.fetch(
-      new Request('https://machine.invalid/revoke', {
-        headers: {
-          'x-orden-machine': 'revoke',
-          'x-orden-who': who,
-          'x-orden-role': role,
-          'x-orden-terms': 'term-1',
-        },
-      }),
-    )
+    tell(running, 'revoke', { 'x-orden-who': who, 'x-orden-role': role, 'x-orden-terms': 'term-1' })
   test('revocation closes a socket at once, and a guest of the whole space never stays', async () => {
     const running = await machine(env, ID, user)
     const writer = await join(running, { who: idOf(WRITER), role: 'write', typing: 'writers' })
@@ -1062,32 +963,26 @@ describe('a machine', () => {
   })
   test('the minute closes what the rows no longer let in, even when nobody said', async () => {
     const running = await machine(env, ID, user)
-    const owner = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const owner = await ownerIn(running)
     const reader = await join(running, { who: idOf(READER), role: 'read' })
     env.db.prepare('delete from space_members where email = ?').run(READER)
-    await ordend(running, {
-      t: 'activity',
-      activity: { at: Date.now(), output: 10, cpu: 0, net: 0, homeBytes: 1000 },
-    })
-    vi.setSystemTime(Date.now() + 60_000)
-    expect(await fire(running)).toBe(true)
+    await busy(running)
+    expect(await aMinute(running)).toBe(true)
     expect(reader.closedWith?.code).toBe(4403)
     expect(owner.closedWith).toBeNull()
   })
   test('sleeps 15 idle minutes after the last sign of use, saving as it goes', async () => {
     const running = await machine(env, ID, user)
-    const owner = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const owner = await ownerIn(running)
     await ordend(running, {
       t: 'activity',
       activity: { at: Date.now(), output: 10, cpu: 0.5, net: 0, homeBytes: 4096 },
     })
     for (let minute = 1; minute <= 15; minute++) {
-      vi.setSystemTime(Date.now() + 60_000)
-      await fire(running)
+      await aMinute(running)
       expect(await running.machine.state(), `minute ${String(minute)}`).toBe('awake')
     }
-    vi.setSystemTime(Date.now() + 60_000)
-    await fire(running)
+    await aMinute(running)
     expect(await running.machine.state()).toBe('asleep')
     expect(owner.of('machine').at(-1)).toEqual({ t: 'machine', state: 'asleep', reason: 'idle' })
     expect(running.host.calls).toEqual(['start machine', 'link', 'snapshot', 'backup /home/nib', 'stop'])
@@ -1110,7 +1005,7 @@ describe('a machine', () => {
   })
   test('wakes from its snapshot when it is good, and from the backup when it is not', async () => {
     const running = await machine(env, ID, user)
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    await ownerIn(running)
     await running.machine.sleep('stopped')
     running.host.calls.length = 0
     await running.machine.wake()
@@ -1129,7 +1024,7 @@ describe('a machine', () => {
     }[]
   test('a link that goes quiet is made again, its sockets told it dropped and came back', async () => {
     const running = await machine(env, ID, user)
-    const owner = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const owner = await ownerIn(running)
     await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
     await vi.advanceTimersByTimeAsync(QUIET_FOR * 2)
     expect(running.host.calls).toEqual(['start machine', 'link'])
@@ -1155,7 +1050,7 @@ describe('a machine', () => {
   })
   test('a link that cannot be made again restarts the machine from a snapshot taken first', async () => {
     const running = await machine(env, ID, user)
-    const owner = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const owner = await ownerIn(running)
     if (running.host.link_) running.host.link_.silent = true
     running.host.failLinks = 1
     await vi.advanceTimersByTimeAsync(QUIET_FOR + PING_EVERY)
@@ -1183,7 +1078,7 @@ describe('a machine', () => {
   })
   test('a failure whose audit cannot be written is logged, and the restart goes on', async () => {
     const running = await machine(env, ID, user)
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    await ownerIn(running)
     if (running.host.link_) running.host.link_.silent = true
     running.host.failLinks = 1
     env.justBefore(/insert into machine_events/, () => {
@@ -1204,7 +1099,7 @@ describe('a machine', () => {
   })
   test('a terminal opened while the link is gone makes it again at once', async () => {
     const running = await machine(env, ID, user)
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    await ownerIn(running)
     const again = { ...running, machine: new Machine(running.state as never, env, running.host) }
     const owner = await join(again, { who: user, owns: true, role: 'owner' })
     await say(again, owner, { t: 'hello', cols: 80, rows: 24 })
@@ -1217,19 +1112,19 @@ describe('a machine', () => {
   test('a wake finds the instance a cut-short sleep left running and links to it as it is', async () => {
     const running = await machine(env, ID, user)
     running.host.up = true
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    await ownerIn(running)
     expect(await running.machine.state()).toBe('awake')
     expect(running.host.calls).toEqual(['link'])
     expect(events()).toEqual(expect.arrayContaining([{ kind: 'wake', detail: 'running' }]))
   })
   test('a restore that never answers holds neither the wake nor the machine', async () => {
     const running = await machine(env, ID, user)
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    await ownerIn(running)
     await running.machine.sleep('stopped')
     env.db.prepare('update machines set snapshot = null where id = ?').run(ID)
     running.host.calls.length = 0
     running.host.hangRestore = true
-    const owner = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const owner = await ownerIn(running)
     await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
     expect(await running.machine.state()).toBe('awake')
     expect(owner.of('machine').at(-1)).toEqual({ t: 'machine', state: 'awake' })
@@ -1245,7 +1140,7 @@ describe('a machine', () => {
   })
   test('a backup that fails says why, without a word of the home', async () => {
     const running = await machine(env, ID, user)
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    await ownerIn(running)
     running.host.failBackup = Object.assign(
       new Error('sandbox-shim returned truncated control data at /home/nib/secret-plans.md'),
       { name: 'SandboxProtocolError', code: 'SANDBOX_PROTOCOL_ERROR' },
@@ -1260,45 +1155,30 @@ describe('a machine', () => {
     expect(running.host.calls.indexOf('snapshot')).toBeLessThan(running.host.calls.indexOf('backup /home/nib'))
     expect(machineRow().snapshot).toBe('snap-1')
   })
-  test('the service switched off stops every machine at its next minute', async () => {
+  test.each([
+    ['the service switched off', "update online_service set value = 'off' where key = 'online'"],
+    ['the account taken off the list', 'update users set online = 0'],
+    ['a hold', "update machines set held = 'flag'"],
+  ])('%s stops it at its next minute and keeps it stopped', async (_, sql) => {
     const running = await machine(env, ID, user)
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
-    env.db.prepare("update online_service set value = 'off' where key = 'online'").run()
-    vi.setSystemTime(Date.now() + 60_000)
-    await fire(running)
-    expect(await running.machine.state()).toBe('asleep')
-  })
-  test('the account taken off the list stops its machine at its next minute', async () => {
-    const running = await machine(env, ID, user)
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
-    env.db.prepare('update users set online = 0 where id = ?').run(user)
-    vi.setSystemTime(Date.now() + 60_000)
-    await fire(running)
-    expect(await running.machine.state()).toBe('asleep')
-  })
-  test('a hold stops it and keeps it stopped', async () => {
-    const running = await machine(env, ID, user)
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
-    env.db.prepare("update machines set held = 'flag' where id = ?").run(ID)
-    vi.setSystemTime(Date.now() + 60_000)
-    await fire(running)
+    await ownerIn(running)
+    env.db.exec(sql)
+    await aMinute(running)
     expect(await running.machine.state()).toBe('asleep')
     await running.machine.wake()
     expect(await running.machine.state()).toBe('asleep')
   })
   test('the budget breaker gives an awake machine ten minutes and a line, then sleeps it', async () => {
     const running = await machine(env, ID, user)
-    const owner = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const owner = await ownerIn(running)
     env.db
       .prepare("insert into machine_usage (user_id, month, awake_s, mem_gib_s) values ('someone', '2026-10', 1, 1e9)")
       .run()
-    vi.setSystemTime(Date.now() + 60_000)
-    await fire(running)
+    await aMinute(running)
     expect(await running.machine.state()).toBe('awake')
     expect(owner.of('machine').at(-1)).toEqual({ t: 'machine', state: 'awake', reason: 'budget' })
     for (let minute = 0; minute < 10; minute++) {
-      vi.setSystemTime(Date.now() + 60_000)
-      await fire(running)
+      await aMinute(running)
     }
     expect(await running.machine.state()).toBe('asleep')
     expect(owner.of('machine').at(-1)).toEqual({ t: 'machine', state: 'asleep', reason: 'budget' })
@@ -1308,7 +1188,7 @@ describe('a machine', () => {
     expect(resumeOf('codex')).toBe('codex resume --last\r')
     expect(resumeOf('bash')).toBeNull()
     const running = await machine(env, ID, user)
-    const owner = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const owner = await ownerIn(running)
     const writer = await join(running, { who: 'writer', role: 'write', typing: 'writers' })
     await ordend(running, {
       t: 'screen',
@@ -1349,7 +1229,7 @@ describe('a machine', () => {
   })
   test('opens past ten a minute are dropped, and the next minute opens again', async () => {
     const running = await machine(env, ID, user)
-    const owner = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const owner = await ownerIn(running)
     for (let one = 0; one < 15; one++) {
       await ordend(running, {
         t: 'browse',
@@ -1364,7 +1244,7 @@ describe('a machine', () => {
   })
   test('a sign-in callback is made on the machine for the owner alone, and its answer is theirs', async () => {
     const running = await machine(env, ID, user)
-    const owner = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const owner = await ownerIn(running)
     const writer = await join(running, { who: 'writer', role: 'write', typing: 'writers' })
     const url = 'http://localhost:54545/callback?code=c&state=s'
     running.host.link_?.take()
@@ -1381,7 +1261,7 @@ describe('a machine', () => {
   })
   test('a pasted picture goes down as bytes from who may type, and where it landed back to them', async () => {
     const running = await machine(env, ID, user)
-    const owner = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const owner = await ownerIn(running)
     const reader = await join(running, { who: 'reader', role: 'read' })
     const id = '0123456789abcdef0123'
     running.host.link_?.take()
@@ -1407,7 +1287,7 @@ describe('a machine', () => {
   test('the audit never holds what anybody typed or saw', async () => {
     const secret = 'sk-ant-THIS-IS-A-SECRET-0123456789'
     const running = await machine(env, ID, user)
-    const owner = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const owner = await ownerIn(running)
     await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
     await say(running, owner, { t: 'in', data: `export KEY=${secret}\r` })
     await running.machine.webSocketMessage(
@@ -1461,19 +1341,7 @@ describe('a machine on a server of its own', () => {
     ;({ owner } = await world())
     serviceOn()
     allow(OWNER)
-    user = idOf(OWNER)
-    env.db
-      .prepare(
-        `insert into machines (id, user_id, created_at, host, server_id, price_month, price_currency)
-         values (?, ?, 1, 'hetzner', 77, 14.5, 'EUR')`,
-      )
-      .run(ID, user)
-    env.db
-      .prepare(
-        `insert into term_sessions (term, machine, session, user_id, created_at)
-         values ('term-1', ?, 'session-1', ?, 1)`,
-      )
-      .run(ID, user)
+    user = withSession(ID, ', host, server_id, price_month, price_currency', ", 'hetzner', 77, 14.5, 'EUR'")
   })
   async function server() {
     const running = await machine(env, ID, user)
@@ -1489,12 +1357,11 @@ describe('a machine on a server of its own', () => {
     ).map((one) => (one.detail ? `${one.kind} ${one.detail}` : one.kind))
   test('never sleeps, and keeps no snapshot, backup or meter of its own', async () => {
     const running = await server()
-    const socket = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const socket = await ownerIn(running)
     expect(await running.machine.state()).toBe('awake')
     socket.close()
     for (let minute = 1; minute <= 60; minute++) {
-      vi.setSystemTime(Date.now() + 60_000)
-      await fire(running)
+      await aMinute(running)
     }
     expect(await running.machine.state()).toBe('awake')
     expect(running.host.calls).toEqual(['start machine', 'link'])
@@ -1502,10 +1369,9 @@ describe('a machine on a server of its own', () => {
   })
   test('a kill switch unlinks it and leaves the server as it is', async () => {
     const running = await server()
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    await ownerIn(running)
     env.db.prepare("update online_service set value = 'off' where key = 'online'").run()
-    vi.setSystemTime(Date.now() + 60_000)
-    await fire(running)
+    await aMinute(running)
     expect(await running.machine.state()).toBe('asleep')
     expect(running.host.calls).toEqual(['start machine', 'link'])
     expect(running.host.link_?.closed).toBe(true)
@@ -1514,12 +1380,11 @@ describe('a machine on a server of its own', () => {
     env.db.prepare('update machines set server_id = null where id = ?').run(ID)
     const running = await server()
     running.host.failLinks = 3
-    const socket = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const socket = await ownerIn(running)
     expect(await running.machine.state()).toBe('starting')
     expect(socket.of('machine').at(-1)).toEqual({ t: 'machine', state: 'starting' })
     for (let tries = 0; tries < 3; tries++) {
-      vi.setSystemTime(Date.now() + 10_000)
-      await fire(running)
+      await later(running, 10_000)
     }
     expect(await running.machine.state()).toBe('awake')
     expect(socket.of('machine').at(-1)).toEqual({ t: 'machine', state: 'awake' })
@@ -1531,10 +1396,9 @@ describe('a machine on a server of its own', () => {
     env.db.prepare('update machines set server_id = null where id = ?').run(ID)
     const running = await server()
     running.host.failLinks = 1000
-    const socket = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const socket = await ownerIn(running)
     for (let tries = 0; tries <= 120 && (await running.machine.state()) === 'starting'; tries++) {
-      vi.setSystemTime(Date.now() + 10_000)
-      await fire(running)
+      await later(running, 10_000)
     }
     expect(await running.machine.state()).toBe('asleep')
     expect(socket.of('machine').at(-1)).toEqual({
@@ -1547,21 +1411,19 @@ describe('a machine on a server of its own', () => {
   test('one made before that does not answer its wake is power-cycled', async () => {
     const running = await server()
     running.host.failLinks = 1000
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    await ownerIn(running)
     expect(await running.machine.state()).toBe('starting')
     for (let tries = 0; tries < 18; tries++) {
-      vi.setSystemTime(Date.now() + 10_000)
-      await fire(running)
+      await later(running, 10_000)
     }
     expect(running.host.calls).toContain('reboot')
     running.host.failLinks = 0
-    vi.setSystemTime(Date.now() + 10_000)
-    await fire(running)
+    await later(running, 10_000)
     expect(await running.machine.state()).toBe('awake')
   })
   test('the health path: a ordend that keeps going quiet is restarted through its link', async () => {
     const running = await server()
-    const socket = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const socket = await ownerIn(running)
     await say(running, socket, { t: 'hello', cols: 80, rows: 24 })
     const first = running.host.link_
     if (first) first.silent = true
@@ -1578,7 +1440,7 @@ describe('a machine on a server of its own', () => {
   })
   test('a ordend that ended is linked again within seconds of being back', async () => {
     const running = await server()
-    const socket = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const socket = await ownerIn(running)
     await say(running, socket, { t: 'hello', cols: 80, rows: 24 })
     running.host.failLinks = 1
     running.host.link_?.close()
@@ -1595,7 +1457,7 @@ describe('a machine on a server of its own', () => {
   })
   test('looks for one that stays away less often as time goes on, and every ten seconds at most', async () => {
     const running = await server()
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    await ownerIn(running)
     running.host.failLinks = 1000
     running.host.link_?.close()
     await vi.waitFor(async () => {
@@ -1616,7 +1478,7 @@ describe('a machine on a server of its own', () => {
   })
   test('a link that closes twice in a minute is made again both times, and ordend keeps its shells', async () => {
     const running = await server()
-    const socket = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const socket = await ownerIn(running)
     await say(running, socket, { t: 'hello', cols: 80, rows: 24 })
     for (let closes = 1; closes <= 2; closes++) {
       running.host.link_?.close()
@@ -1631,7 +1493,7 @@ describe('a machine on a server of its own', () => {
   })
   test('a ordend that will not link is waited for, then the server power-cycled', async () => {
     const running = await server()
-    const socket = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const socket = await ownerIn(running)
     if (running.host.link_) running.host.link_.silent = true
     running.host.failLinks = 1000
     await vi.advanceTimersByTimeAsync(QUIET_FOR + PING_EVERY)
@@ -1639,48 +1501,37 @@ describe('a machine on a server of its own', () => {
     expect(running.host.calls).not.toContain('snapshot')
     expect(running.host.calls).not.toContain('stop')
     for (let tries = 0; tries < 18; tries++) {
-      vi.setSystemTime(Date.now() + 10_000)
-      await fire(running)
+      await later(running, 10_000)
     }
     expect(running.host.calls).toContain('reboot')
     expect(events()).toContain('reboot')
     running.host.failLinks = 0
-    vi.setSystemTime(Date.now() + 10_000)
-    await fire(running)
+    await later(running, 10_000)
     expect(await running.machine.state()).toBe('awake')
     const states = socket.of('machine').map((one) => one.state)
     expect(states.slice(states.indexOf('awake') + 1)).not.toContain('asleep')
   })
   test('its owner’s Stop is Restart: ordend starts again, the server stays', async () => {
     const running = await server()
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    await ownerIn(running)
     door.asked.length = 0
     const answer = await call(env, '/v2/online/machine/stop', { token: owner, body: {} })
     expect(answer.status).toBe(200)
     expect(door.asked.at(-1)?.headers.get('x-orden-machine')).toBe('restart')
-    await running.machine.fetch(
-      new Request('https://machine.invalid/restart', {
-        headers: { 'x-orden-machine': 'restart', 'x-orden-who': user },
-      }),
-    )
+    await tell(running, 'restart', { 'x-orden-who': user })
     expect(running.host.link_?.sent.at(-1)).toEqual({ t: 'restart' })
     expect(await running.machine.state()).toBe('awake')
   })
   test('an End said while ordend cannot be reached is said once it is, so no program runs on', async () => {
     const running = await server()
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    await ownerIn(running)
     if (running.host.link_) running.host.link_.silent = true
     running.host.failLinks = 1000
     await vi.advanceTimersByTimeAsync(QUIET_FOR + PING_EVERY)
     expect(await running.machine.state()).toBe('starting')
-    await running.machine.fetch(
-      new Request('https://machine.invalid/end', {
-        headers: { 'x-orden-machine': 'end', 'x-orden-session': 'session-1' },
-      }),
-    )
+    await tell(running, 'end', { 'x-orden-session': 'session-1' })
     running.host.failLinks = 0
-    vi.setSystemTime(Date.now() + 10_000)
-    await fire(running)
+    await later(running, 10_000)
     expect(await running.machine.state()).toBe('awake')
     expect(running.host.link_?.sent).toContainEqual({ t: 'close', session: 'session-1' })
     const said = running.host.link_
@@ -1692,39 +1543,30 @@ describe('a machine on a server of its own', () => {
   })
   test('Settings’ list is what ordend says it has, asked down the link; nothing without one', async () => {
     const running = await server()
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
-    const ask = () =>
-      running.machine.fetch(
-        new Request('https://machine.invalid/sessions', {
-          headers: { 'x-orden-machine': 'sessions' },
-        }),
-      )
-    const asked = ask()
+    await ownerIn(running)
+    const asked = tell(running, 'sessions')
     await vi.waitFor(() => {
       expect(running.host.link_?.sent).toContainEqual({ t: 'list' })
     })
     const sessions = [{ session: 'session-1', program: 'vim', title: null, alive: true, at: 3 }]
     await ordend(running, { t: 'sessions', sessions })
     expect(await (await asked).json()).toEqual({ sessions })
-    const unanswered = ask()
+    const unanswered = tell(running, 'sessions')
     await vi.advanceTimersByTimeAsync(3_000)
     expect(await (await unanswered).json()).toEqual({ sessions: null })
   })
   test('the admin’s Reboot power-cycles it and waits for it', async () => {
     const running = await server()
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
-    await running.machine.fetch(
-      new Request('https://machine.invalid/reboot', { headers: { 'x-orden-machine': 'reboot' } }),
-    )
+    await ownerIn(running)
+    await tell(running, 'reboot')
     expect(running.host.calls.at(-1)).toBe('reboot')
     expect(await running.machine.state()).toBe('starting')
-    vi.setSystemTime(Date.now() + 10_000)
-    await fire(running)
+    await later(running, 10_000)
     expect(await running.machine.state()).toBe('awake')
   })
   test('a disk nearly full is said under every screen, and to whoever joins', async () => {
     const running = await server()
-    const socket = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const socket = await ownerIn(running)
     const activity = (used: number) => ({
       at: Date.now(),
       output: 0,
@@ -1740,8 +1582,7 @@ describe('a machine on a server of its own', () => {
     expect(socket.of('note')).toEqual([{ t: 'note', note: 'disk' }])
     const late = await join(running, { who: user, owns: true, role: 'owner' })
     expect(late.of('note')).toEqual([{ t: 'note', note: 'disk' }])
-    vi.setSystemTime(Date.now() + 60_000)
-    await fire(running)
+    await aMinute(running)
     const row = env.db.prepare('select disk_used, disk_total from machines where id = ?').get(ID)
     expect(row).toEqual({ disk_used: 151e9, disk_total: 160e9 })
   })
@@ -1766,7 +1607,7 @@ describe('a machine on a server of its own', () => {
     const { HostRefused } = await import('../src/sync-server-machines/src/machines/hetzner-host')
     const running = await server()
     running.host.start = () => Promise.reject(new HostRefused('budget'))
-    const socket = await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
+    const socket = await ownerIn(running)
     expect(socket.of('refused')).toEqual([{ t: 'refused', error: 'budget' }])
     expect(await running.machine.state()).toBe('asleep')
   })
@@ -1792,12 +1633,8 @@ describe('a machine on a server of its own', () => {
   })
   test('erasing it takes the server and everything made for it', async () => {
     const running = await server()
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
-    const answer = await running.machine.fetch(
-      new Request('https://machine.invalid/erase', {
-        headers: { 'x-orden-machine': 'erase', 'x-orden-id': ID },
-      }),
-    )
+    await ownerIn(running)
+    const answer = await tell(running, 'erase', { 'x-orden-id': ID })
     expect(answer.status).toBe(204)
     expect(running.host.calls.at(-1)).toBe('remove')
     expect(running.host.calls).not.toContain('stop')
@@ -1805,11 +1642,7 @@ describe('a machine on a server of its own', () => {
   test('a server that cannot be deleted yet answers so, and is asked again', async () => {
     const running = await server()
     running.host.remove = () => Promise.reject(new Error('rate_limit_exceeded'))
-    const answer = await running.machine.fetch(
-      new Request('https://machine.invalid/erase', {
-        headers: { 'x-orden-machine': 'erase', 'x-orden-id': ID },
-      }),
-    )
+    const answer = await tell(running, 'erase', { 'x-orden-id': ID })
     expect(answer.status).toBe(503)
   })
   test('the admin’s routes: Reboot, the host, the emergency key, the server removed', async () => {
@@ -1856,12 +1689,8 @@ describe('a machine on a server of its own', () => {
       .prepare("update machines set host = 'cloudflare', server_id = null, backup_at = ? where id = ?")
       .run(Date.now(), ID)
     const running = await machine(env, ID, user)
-    await join(running, { who: user, owns: true, role: 'owner' }, 'yes')
-    await running.machine.fetch(
-      new Request('https://machine.invalid/host', {
-        headers: { 'x-orden-machine': 'host', 'x-orden-host': 'hetzner' },
-      }),
-    )
+    await ownerIn(running)
+    await tell(running, 'host', { 'x-orden-host': 'hetzner' })
     expect(running.host.calls).toEqual(['start machine', 'link', 'snapshot', 'backup /home/nib', 'stop'])
     expect(env.db.prepare('select host from machines where id = ?').get(ID)).toEqual({
       host: 'hetzner',
@@ -1906,19 +1735,11 @@ describe('one device at a time (issue 1055)', () => {
     await world()
     serviceOn()
     allow(OWNER)
-    user = idOf(OWNER)
-    env.db.prepare('insert into machines (id, user_id, created_at) values (?, ?, 1)').run(ID, user)
-    env.db
-      .prepare(
-        `insert into term_sessions (term, machine, session, user_id, created_at)
-         values ('term-1', ?, 'session-1', ?, 1)`,
-      )
-      .run(ID, user)
+    user = withSession(ID)
   })
   const bytes = (text: string) => new TextEncoder().encode(text)
   const hold = (running: Running) =>
     (running.state.kept.get('hold:session-1') ?? null) as { device: string; name: string } | null
-  type Running = Awaited<ReturnType<typeof machine>>
   async function on(running: Running, device: string, since?: number): Promise<MachineSocket> {
     const socket = await join(
       running,
@@ -2097,11 +1918,7 @@ describe('one device at a time (issue 1055)', () => {
     const running = await machine(env, ID, user)
     await on(running, 'laptop')
     expect(hold(running)).not.toBeNull()
-    await running.machine.fetch(
-      new Request('https://machine.invalid/end', {
-        headers: { 'x-orden-machine': 'end', 'x-orden-session': 'session-1' },
-      }),
-    )
+    await tell(running, 'end', { 'x-orden-session': 'session-1' })
     expect(hold(running)).toBeNull()
   })
 })
