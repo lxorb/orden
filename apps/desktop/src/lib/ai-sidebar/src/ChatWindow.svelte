@@ -6,9 +6,10 @@
   interface Props {
     heads: readonly T[]
     role?: 'group'
+    from?: number
     row: Snippet<[T, number, Place]>
   }
-  const { heads, role, row }: Props = $props()
+  const { heads, role, from = 0, row }: Props = $props()
   const OVERSCAN = 8
   const LEAST = 28
   let list = $state<HTMLUListElement>()
@@ -69,7 +70,7 @@
   <ul bind:this={list} {role} onfocusin={onFocus} onfocusout={() => (standing = null)}>
     <li class="gap" style:height="{view.above}px" aria-hidden="true"></li>
     {#each drawn as one (one.head.id)}
-      {@render row(one.head, one.at, { at: one.at, away: one.away })}
+      {@render row(one.head, from + one.at, { at: one.at, away: one.away })}
     {/each}
     <li class="gap" style:height="{view.below}px" aria-hidden="true"></li>
   </ul>

@@ -7,9 +7,8 @@
   import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import { onMount, untrack } from 'svelte'
-  import { cubicOut } from 'svelte/easing'
   import { carriesFiles, dropOver, filesCarried, isTreeDrag, menu, Unloaded } from '../../ui-kit/src/api'
-  import { dur, fly } from '../../platform/src/api'
+  import { fly } from '../../platform/src/api'
   import { hearAgain, shortcuts } from '../../shortcuts/src/api'
   import { ai } from '../../ai-providers/src/api'
   import { agentMarks, type Tab, workspace } from '../../workspace/src/api'
@@ -22,6 +21,9 @@
   import QuickQuestion from './QuickQuestion.svelte'
   import { dropRows } from './drop'
   import { setHost } from './host'
+  import Mark from './Mark.svelte'
+  import { eased } from './motion'
+  import { BACK, CARET, NEW } from './paths'
   import Threads from './Threads.svelte'
   import AiTrouble from './AiTrouble.svelte'
   import EngineOffer from './EngineOffer.svelte'
@@ -69,9 +71,7 @@
   $effect(() => {
     if (agentMarks.open !== null) untrack(() => (chat.listing = false))
   })
-  const BACK = 'M8 3.2L4.7 6.5 8 9.8'
   const RAIL = 'M2.6 2.2h7.8a1 1 0 0 1 1 1v6.6a1 1 0 0 1-1 1H2.6a1 1 0 0 1-1-1V3.2a1 1 0 0 1 1-1zM5 2.2v8.6'
-  const NEW = 'M10.9 6.9v3.1a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.1a1 1 0 0 1 1-1h3.1M9.3 1.8l1.9 1.9-4.6 4.6-2.5.6.6-2.5z'
   function dropped(event: DragEvent) {
     dropRows(event)
     const into = composer
@@ -175,7 +175,7 @@
   ondrop={dropped}
 >
   {#if wide && railed}
-    <aside class="shelf" transition:fly={{ x: -12, duration: dur(150), easing: cubicOut }}>
+    <aside class="shelf" transition:fly={{ x: -12, ...eased() }}>
       <Threads rail />
     </aside>
   {/if}
@@ -192,7 +192,7 @@
           {#if head?.kept && !listing && session === null}
             <button class="title" onclick={titleMenu} aria-haspopup="menu">
               <span>{head.title || 'Untitled'}</span>
-              <svg viewBox="0 0 13 13"><path d="M3.8 5.2l2.7 2.7 2.7-2.7" /></svg>
+              <Mark path={CARET} />
             </button>
           {/if}
           <span class="gap"></span>
@@ -299,9 +299,6 @@
   .ask.wide .top {
     padding: var(--space-2) var(--space-2) var(--space-1);
   }
-  .top svg {
-    stroke-width: 1.3;
-  }
   .gap {
     flex: 1;
   }
@@ -316,10 +313,8 @@
     border-radius: var(--radius-sm);
     background: none;
     color: var(--text-strong);
-    font-family: var(--font-ui);
     font-size: var(--text-row);
     text-align: start;
-    cursor: default;
     transition: background var(--dur-fast) var(--ease-out);
   }
   .title span {
@@ -328,15 +323,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .title svg {
-    flex: none;
-    width: 11px;
-    height: 11px;
-    fill: none;
-    stroke: var(--muted);
-    stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+  .title > :global(svg) {
+    color: var(--muted);
   }
   @media (hover: hover) {
     .title:hover {
