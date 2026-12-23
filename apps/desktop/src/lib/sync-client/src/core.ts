@@ -1,5 +1,5 @@
 import type { Times } from '@orden/sync-core'
-import { SvelteMap } from 'svelte/reactivity'
+import { createSubscriber, SvelteMap } from 'svelte/reactivity'
 import { Doc } from './docs'
 import { endedDoings } from './doing'
 import { holdsDocument, type Judged, shapeOf, type Shape } from './kinds'
@@ -375,8 +375,17 @@ export class Core {
     const key = rootKey(space.id)
     this.owe('meta', key, () => ({ key, value: left ? `${rootId}\n${left}` : rootId }))
   }
+  private rootsChanged = (): void => undefined
+  private readonly followsRoots = createSubscriber((update) => {
+    this.rootsChanged = update
+  })
+  get spaceIds(): Record<string, string> {
+    this.followsRoots()
+    return Object.fromEntries([...this.spaces.values()].map(({ id, row }) => [row.root, id]))
+  }
   rootMoved(spaceId: string, root: string): void {
     this.spaces.get(spaceId)?.says({ root })
+    this.rootsChanged()
   }
   spaceOf(id: string): SpaceState | null {
     for (const space of this.spaces.values()) if (space.entries.has(id)) return space

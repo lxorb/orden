@@ -84,7 +84,7 @@ export function chatsInSpace(id: string | null | undefined): boolean {
 export function chatsIn(path: string | null | undefined): boolean {
   if (chatSpaces.everywhere) return true
   const holder = path ? spaceHolding(workspaceView().spaces, path) : null
-  return !!holder && chatsInSpace(syncStore()?.remoteIdFor(holder.root) ?? null)
+  return !!holder && chatsInSpace(syncStore()?.spaceIdKept(holder.root) ?? null)
 }
 export function chatsMadeHere(app: OrdenApp = __ORDEN_APP__): boolean {
   return app === 'orden' && !!account.me && chatsIn(workspaceView().activeRoot)

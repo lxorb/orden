@@ -1,5 +1,19 @@
 import { account, type Account, arriving, GUEST_WAS, type SignIn, type SpaceRole } from '../../accounts/src/api'
-import { forget, isDesktop, joinPath, keep, log, storedText, within } from '../../platform/src/api'
+import {
+  forget,
+  isDesktop,
+  isRecord,
+  isString,
+  joinPath,
+  keep,
+  Kept,
+  log,
+  parsed,
+  readEach,
+  samePath,
+  storedText,
+  within,
+} from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import { untrack } from 'svelte'
 import { record } from '../../sync-mirror/src/api'
@@ -14,9 +28,34 @@ const VERSION = 'orden:sync-version'
 type Runner = (typeof import('../../sync-client/src/api'))['runner']
 type FirstEngine = ReturnType<typeof firstEngineFor>
 type By = { first: FirstEngine; engine: null } | { first: null; engine: Runner }
+const SPACE_IDS = 'orden:space-ids'
+const spaceIdsIn = (saved: unknown) =>
+  isRecord(saved) && isString(saved.who)
+    ? { who: saved.who, ids: readEach(saved.ids, (one) => (isString(one) ? one : null)) }
+    : null
 class Sync {
   readonly light = $state<Light>({ status: 'off', lastError: null, lastSyncedAt: null })
   private by = $state.raw<By | null>(null)
+  private readonly spaceIds = new Kept(SPACE_IDS, spaceIdsIn)
+  private readonly spaceIdsNow = $derived.by((): string | null => {
+    const { first, engine } = this
+    if (first) return JSON.stringify({ who: first.owner, ids: first.spaceIds })
+    if (!engine?.engine) return null
+    return JSON.stringify({ who: engine.accountNow, ids: engine.engine.core.spaceIds })
+  })
+  constructor() {
+    $effect.root(() => {
+      $effect(() => {
+        const now = this.spaceIdsNow
+        if (now !== null) this.spaceIds.change(() => spaceIdsIn(parsed(now)))
+      })
+    })
+  }
+  spaceIdKept(root: string): string | null {
+    const kept = this.spaceIds.value
+    if (kept?.who !== account.who) return null
+    return Object.entries(kept.ids).find(([at]) => samePath(at, root))?.[1] ?? null
+  }
   private local: Runner | null = null
   private generation = 0
   private get running(): FirstEngine | Runner | null {
@@ -254,6 +293,7 @@ providePort('sync.store', {
   pass: () => sync.pass(),
   nudge: () => sync.nudge(),
   remoteIdFor: (root) => sync.remoteIdFor(root),
+  spaceIdKept: (root) => sync.spaceIdKept(root),
   roleKept: (root) => sync.roleKept(root),
   pathOf: (id) => sync.pathOf(id),
   idOf: (path) => sync.tracked(path)?.id ?? null,

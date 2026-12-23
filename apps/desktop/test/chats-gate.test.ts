@@ -32,7 +32,7 @@ providePort('workspace.view', {
     return view.activeRoot
   },
 } as never)
-providePort('sync.store', { remoteIdFor: (root: string) => ROOTS[root] ?? null } as never)
+providePort('sync.store', { spaceIdKept: (root: string) => ROOTS[root] ?? null } as never)
 const space = (id: string, chats?: boolean) =>
   ({ id, name: id, role: 'owner', shared: false, ...(chats === undefined ? {} : { chats }) }) as never
 beforeEach(() => {
