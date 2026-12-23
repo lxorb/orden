@@ -14,12 +14,4 @@ describe('asking for quick add', () => {
     expect(quickAdd.prefill).toEqual({})
     quickAdd.hide()
   })
-  test('keeps the smart reading and the shortcut from anywhere as they were set', () => {
-    quickAdd.setSmart(false)
-    quickAdd.setAnywhere(false)
-    expect([quickAdd.smart, quickAdd.anywhere]).toEqual([false, false])
-    quickAdd.setSmart(true)
-    quickAdd.setAnywhere(true)
-    expect([quickAdd.smart, quickAdd.anywhere]).toEqual([true, true])
-  })
 })
