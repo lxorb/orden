@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { lineAt, lineStarts } from './lines'
 import { type Hit, Matcher } from './match'
-import { parseQuery } from './query'
+import table from './match-table.json'
+import { parseQuery, type Query } from './query'
 
 const NOTE = `---
 status: done
@@ -200,14 +201,44 @@ describe('a regular expression', () => {
     expect(marked(source, body)).toEqual(expected)
   })
   test('leaves one very long line unread only where it would not end there', () => {
-    const blob = `![shot](data:image/png;base64,${'iVBORw0KGgo'.repeat(16_000)}TODO@b.c)`
+    const blob = `[font](data:font/woff2;base64,${'iVBORw0KGgo'.repeat(16_000)}TODO@b.c)`
     const body = `# Shots\n\nfix the TODO here\n\n${blob}\n\nmail me at me@example.com\n`
     expect(lines('/.*TODO/', body)).toEqual(['fix the TODO here'])
     expect(lines('/\\S+@\\S+\\.\\S+/', body)).toEqual(['mail me at me@example.com'])
     expect(answers('/BORw0K/', body)).toBe(true)
     const paragraph = `${'the quarter plan and the wind above the field, '.repeat(120)}thinking`
     expect([answers('/\\w+ing\\b/', paragraph), answers('/\\w+ingz/', paragraph)]).toEqual([true, false])
+    const ends = ['/.*TODO/', '/BORw0K/', 'plain'].map((source) => {
+      const one = matcher(source)
+      one.spans(note(body))
+      return one.ended
+    })
+    expect(ends).toEqual(['slow', 'whole', 'whole'])
   })
+  test.each([
+    ['-/(a+)+b/', false],
+    ['-(-/(a+)+b/)', false],
+    ['-(line:/(a+)+b/)', false],
+    ['ab -/(a+)+b/', false],
+    ['-(gone /(a+)+b/)', true],
+    ['/(a+)+b/ OR ab', true],
+  ])('that was not carried out decides no note alone: %s is %s', (source, found) => {
+    const one = matcher(source)
+    expect(one.hits(note('aa! ab a;'), 1).length > 0).toBe(found)
+    expect(one.ended).toBe('slow')
+  })
+  const picture = `- [ ] ![a](data:image/png;base64,${'iVBORw0KGgo'.repeat(200_000)}) mail me@example.com\n`
+  const long = `${'foo bar '.repeat(300)}foo bar`
+  test.each(table as [Query, string, boolean][])(
+    'or a word reads a picture and a long line by the table of both matchers: %j in %j is %j',
+    (query, body, found) => {
+      const one = new Matcher(query)
+      const rows = one.hits(note(body.replace('PICTURE', picture).replace('LONG', long)), 50)
+      expect(rows.length > 0).toBe(found)
+      expect(one.ended).toBe('whole')
+      for (const row of rows) expect(row.text).not.toContain('  ')
+    },
+  )
 })
 
 describe('a row', () => {

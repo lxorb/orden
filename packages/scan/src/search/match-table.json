@@ -1,0 +1,12 @@
+[
+  [{ "kind": "regex", "source": "\\w{1,50}@", "fold": false }, "PICTURE", true],
+  [{ "kind": "regex", "source": "base64,[^)]+\\) mail", "fold": false }, "PICTURE", true],
+  [{ "kind": "regex", "source": "[^(]{5}\\) mail", "fold": false }, "PICTURE", false],
+  [{ "kind": "text", "text": "iVBORw0K", "fold": true }, "PICTURE", false],
+  [{ "kind": "text", "text": "  ", "fold": false }, "PICTURE", false],
+  [{ "kind": "regex", "source": "TODO\\nfoo", "fold": false }, "TODO\nLONG", true],
+  [{ "kind": "regex", "source": "bar\\nend", "fold": false }, "LONG\nend", true],
+  [{ "kind": "regex", "source": "^foo", "fold": false }, "LONG", true],
+  [{ "kind": "regex", "source": "^foo", "fold": false }, "x\nLONG", false],
+  [{ "kind": "regex", "source": "bar$", "fold": false }, "LONG\nx", false]
+]

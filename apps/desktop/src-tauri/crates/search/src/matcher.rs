@@ -754,22 +754,21 @@ mod tests {
         }
     }
     #[test]
-    fn the_data_of_a_picture_is_not_searched_and_costs_no_steps() {
+    fn both_matchers_read_a_picture_and_a_long_line_by_the_one_table() {
+        let table: Vec<(serde_json::Value, String, bool)> = serde_json::from_str(include_str!(
+            "../../../../../../packages/scan/src/search/match-table.json"
+        ))
+        .expect("the table parses");
         let data = "iVBORw0KGgo".repeat(200_000);
-        let body = format!("- [ ] ![a](data:image/png;base64,{data}) mail me@example.com\n");
-        for (query, found) in [
-            (pattern(r"\\w{1,50}@", false), true),
-            (pattern(r"base64,[^)]+\\) mail", false), true),
-            (pattern(r"[^(]{5}\\) mail", false), false),
-            (text("iVBORw0K"), false),
-            (exact("  "), false),
-        ] {
-            let matcher = matcher(&query);
+        let picture = format!("- [ ] ![a](data:image/png;base64,{data}) mail me@example.com\n");
+        let long = format!("{}foo bar", "foo bar ".repeat(300));
+        for (query, body, found) in table {
+            let matcher = matcher(&query.to_string());
+            let body = body.replace("PICTURE", &picture).replace("LONG", &long);
             let hits = matcher.hits(&note(&body), 50);
             assert_eq!(!hits.is_empty(), found, "{query}");
             assert_eq!(matcher.ended(), Ended::Whole, "{query}");
-            let written = "iVBORw0KGgo".repeat(9);
-            assert!(hits.iter().all(|hit| hit.text.contains(&written)), "shown as written");
+            assert!(hits.iter().all(|hit| !hit.text.contains("  ")), "shown as written");
         }
     }
     #[test]

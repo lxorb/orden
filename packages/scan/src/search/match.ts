@@ -444,24 +444,20 @@ export class Matcher {
   private matches(source: string, folded: boolean, note: Seen, region: Range): Found {
     const pattern = this.pattern(source, folded)
     if (typeof pattern === 'string') return pattern
-    const read = (words: string, { from, to, long }: Stretch): Span[] | null => {
-      if (long && this.wildOver(source, folded, to - from, widestRun(words, from, to))) {
-        this.slow = true
-        return null
-      }
-      return found(pattern, words.slice(from, to), from)
-    }
-    const out: Span[] = []
     let none: Found = 'no'
-    for (const piece of stretches(note.body, region)) {
-      let spans = read(note.body, piece)
-      if (spans?.some((span) => touches(span, note))) {
-        spans = read(note.raw, piece)?.filter((span) => !cuts(span, note)) ?? null
-      }
-      if (spans) for (const span of spans) out.push(span)
-      else none = 'unsure'
+    const read = (words: string): Span[] => {
+      const pieces = stretches(words, region)
+      const fit = pieces.filter(
+        ({ from, to, long }) => !long || !this.wildOver(source, folded, to - from, widestRun(words, from, to)),
+      )
+      if (fit.length === pieces.length) return found(pattern, words.slice(region.from, region.to), region.from)
+      this.slow = true
+      none = 'unsure'
+      return fit.flatMap(({ from, to }) => found(pattern, words.slice(from, to), from))
     }
-    return foundAt(out, none)
+    let spans = read(note.body)
+    if (spans.some((span) => touches(span, note))) spans = read(note.raw).filter((span) => !cuts(span, note))
+    return foundAt(spans, none)
   }
   private wildOver(source: string, folded: boolean, longest: number, widest: number): boolean {
     const key = `${folded ? 'i' : ''}\0${bucket(longest)}\0${bucket(widest)}\0${source}`
