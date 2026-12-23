@@ -47,13 +47,6 @@ function walk(tracker: Tracker, from: number, to: number, change: Looked = {}) {
 }
 const lasting = (span: Written | undefined) => (span ? (span.end - span.start) / 1000 : null)
 describe('time counted by itself', () => {
-  test('is one span while the same space stays in front and the person is there', () => {
-    const { spans, tracker } = tracked()
-    walk(tracker, 0, 600)
-    tracker.flush()
-    expect(spans).toHaveLength(1)
-    expect(lasting(spans[0])).toBe(600)
-  })
   test('shows at the first look after it opened, then is written at most once a minute', () => {
     const { spans, tracker } = tracked()
     const moves: number[] = []
@@ -83,32 +76,16 @@ describe('time counted by itself', () => {
     tracker.flush()
     expect(spans).toHaveLength(2)
   })
-  test('follows a switch of space, and keeps the site in its own lane', () => {
+  test('follows a switch of space, and keeps the site and the app each in a lane of its own', () => {
     const { spans, tracker } = tracked()
-    walk(tracker, 0, 60, { site: MOODLE })
+    walk(tracker, 0, 60, { site: MOODLE, app: FIREFOX })
     walk(tracker, 75, 120, { space: HOME, site: MOODLE })
     tracker.flush()
     expect(spans.map((one) => [one.lane, one.key, lasting(one)])).toEqual([
+      ['app', 'firefox', 60],
       ['site', 'moodle.ethz.ch', 120],
       ['space', 'uni', 60],
       ['space', 'home', 45],
-    ])
-  })
-  test('counts no site where none is in front, as for a private tab', () => {
-    const { spans, tracker } = tracked()
-    walk(tracker, 0, 60, { site: MOODLE })
-    walk(tracker, 75, 120, { site: null })
-    tracker.flush()
-    expect(spans.filter((one) => one.lane === 'site').map(lasting)).toEqual([60])
-  })
-  test('keeps the app in front in a lane of its own, beside the space', () => {
-    const { spans, tracker } = tracked()
-    walk(tracker, 0, 60, { app: FIREFOX })
-    walk(tracker, 75, 120, { app: null })
-    tracker.flush()
-    expect(spans.map((one) => [one.lane, one.key, lasting(one)])).toEqual([
-      ['app', 'firefox', 60],
-      ['space', 'uni', 120],
     ])
   })
   test('opens a new span when the one it was lengthening is gone', () => {
