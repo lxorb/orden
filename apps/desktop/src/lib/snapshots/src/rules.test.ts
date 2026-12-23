@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { DEFAULT_DAYS, DEFAULT_MINUTES, keepDays, snapshotMinutes } from './rules'
+import { DEFAULT_DAYS, DEFAULT_MINUTES, keepDays, snapshotMinutes } from './api'
 
 describe('the settings', () => {
   test('take one of the choices, and nothing else', () => {

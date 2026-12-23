@@ -687,6 +687,7 @@ export const SHORTCUTS: Shortcut[] = [
   ...FIXED_ENTRIES,
 ]
 export const BY_ID = new Map(SHORTCUTS.map((one) => [one.id, one]))
+export const nameFor = (id: string): string => BY_ID.get(id)?.label() ?? id
 export function ran(id: string, via: UsageVia): void {
   void import('../../usage/src/api').then((one) => one.ran(id, via))
 }

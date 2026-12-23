@@ -6,9 +6,8 @@
   import { tick } from 'svelte'
   import { Glyph } from '../../ui-controls/src/api'
   import { modes } from '../../modes/src/api'
-  import { type AppContext, runEntry } from '../../shortcuts/src/api'
-  import { shortcuts } from '../../shortcuts/src/api'
-  import { barFor, glyphFor, lowMark, markFor, nameFor } from '../../shortcuts/src/api'
+  import { type AppContext, nameFor, runEntry, shortcuts } from '../../shortcuts/src/api'
+  import { barFor, glyphFor, lowMark, markFor } from './toolbar.svelte'
 
   const {
     view,

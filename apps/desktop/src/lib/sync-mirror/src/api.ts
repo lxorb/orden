@@ -14,11 +14,11 @@ export {
   type Tracked,
   type Untold,
 } from './mirror'
-export { isAside } from './former-aside'
 export type { Joined, Waiting } from './pass'
 export { record } from './record.svelte'
 export type { Folded } from './web-copies'
 export const notePass = () => import('./pass')
+export const formerAsides = () => import('./former-aside')
 export const ancestry = () => import('./ancestry')
 export const returning = () => import('./returning')
 export const settling = () => import('./settling')

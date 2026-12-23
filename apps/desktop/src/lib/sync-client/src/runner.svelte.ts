@@ -15,7 +15,7 @@ import {
   saidElsewhere,
   writeArrivedOver,
 } from '../../platform/src/api'
-import { isAside, MIRRORS_KEY, mirrorsFor, notePass } from '../../sync-mirror/src/api'
+import { formerAsides, MIRRORS_KEY, mirrorsFor, notePass } from '../../sync-mirror/src/api'
 import { type HoldCheck, spend } from '@orden/sync-core'
 import { calledAlso, revived } from './revived'
 import {
@@ -94,7 +94,9 @@ function v1Spaces(accountId: string): Map<string, V1Space> {
   return out
 }
 async function wholeV1(root: string, v1: V1Space | null): Promise<V1Space | null> {
-  if (!v1 || (!v1.moving && !Object.keys(v1.notes).some(isAside))) return v1
+  if (!v1) return null
+  const { isAside } = await formerAsides()
+  if (!v1.moving && !Object.keys(v1.notes).some(isAside)) return v1
   const { asidesBack } = await notePass()
   return { ...v1, notes: await asidesBack(root, v1.notes, v1.moving) }
 }

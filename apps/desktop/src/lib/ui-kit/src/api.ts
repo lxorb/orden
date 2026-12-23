@@ -131,7 +131,6 @@ export {
   showFocused,
   viewport,
 } from './viewport.svelte'
-export { holdBottom } from './bottom-room'
 export { caretAtEnd, selectAll, selectStem } from './select-all'
 export { said, told } from './said.svelte'
 export {

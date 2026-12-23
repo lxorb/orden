@@ -8,6 +8,8 @@ import { ownerOf } from './sets'
 import { carried, movingOf, spacesFor } from './space-move'
 import { services } from './services'
 
+export { mayCarry, pointersMoving } from './chat-carry'
+export { movingOf, spacesFor } from './space-move'
 export async function moveToSpace(ids: readonly string[], space: string): Promise<boolean | null> {
   const ws = workspace
   const target = ws.spaces.find((one) => one.id === space)

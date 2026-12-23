@@ -1,6 +1,6 @@
 import type { EditorView } from '@orden/editor'
 import { DEFAULTS, modes } from '../../modes/src/api'
-import { formerNames } from '@orden/contracts'
+import { formerNames } from '../../new-here/src/api'
 import { middleButton, penButton, penWidth } from '../../pen-button/src/api'
 import { isMobile, platform } from '../../platform/src/api'
 import type { Pane } from './fields'
