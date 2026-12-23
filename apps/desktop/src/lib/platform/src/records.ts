@@ -3,10 +3,6 @@ import { isRecord, isString } from './stored'
 
 export const without = <T>(record: Record<string, T>, key: string): Record<string, T> =>
   Object.fromEntries(Object.entries(record).filter(([one]) => one !== key))
-export function filledIn<T>(record: Record<string, T>, from: Record<string, T>): Record<string, T> | null {
-  const missing = Object.entries(from).filter(([key]) => record[key] === undefined)
-  return missing.length ? { ...record, ...Object.fromEntries(missing) } : null
-}
 export function withOrWithout<T>(record: Record<string, T>, key: string, value: T | null): Record<string, T> {
   return value === null ? without(record, key) : { ...record, [key]: value }
 }

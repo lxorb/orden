@@ -1,19 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
-import { filledIn, type Folding, meet, spacesOf } from './records'
+import { type Folding, meet, spacesOf } from './records'
 
-describe('a map filled in from storage that answered late', () => {
-  test('takes the keys it did not have, and keeps its own for the ones it did', () => {
-    const held = { a: 'written this launch' }
-    expect(filledIn(held, { a: 'stale', b: 'late' })).toEqual({
-      a: 'written this launch',
-      b: 'late',
-    })
-  })
-  test('is nothing at all when storage said nothing new, so nothing is reassigned', () => {
-    expect(filledIn({ a: 1 }, { a: 2 })).toBeNull()
-    expect(filledIn({ a: 1 }, {})).toBeNull()
-  })
-})
 describe('reading every space back', () => {
   test('keeps each value as its store reads it, with the account it was folded into', () => {
     const saved = { '/a': { n: 1, account: 'acc' }, '/b': { n: 'two', account: 7 } }
