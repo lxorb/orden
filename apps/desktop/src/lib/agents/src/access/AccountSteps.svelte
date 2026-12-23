@@ -100,7 +100,7 @@
             <pre>{config()}</pre>
             <CopyButton value={config()} wide />
 
-            <p class="hint spaced">A client that cannot sign in can be given a token instead. It is shown only once.</p>
+            <p class="hint">A client that cannot sign in can be given a token instead. It is shown only once.</p>
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div class="switch" onclick={() => connectors.setReadOnly(!connectors.readOnly)}>
               <span class="name">Let it write to my notes, not only read them</span>
@@ -137,9 +137,6 @@
     font-size: var(--text-sm);
     color: var(--muted-strong);
     line-height: 1.6;
-  }
-  .hint.spaced {
-    margin-top: var(--space-3);
   }
   .switch .name {
     flex: 1;
