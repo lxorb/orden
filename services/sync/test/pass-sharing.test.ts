@@ -47,7 +47,9 @@ describe('an invitation with a key', () => {
         pin: null,
       },
     ])
-    expect(changes.vaults).toMatchObject([{ id: vault, deleted: true, meta: '', key: null, members: 0 }])
+    expect(changes.vaults).toEqual([])
+    const { vaults } = await api.changes(bob, 0, '&closed=1')
+    expect(vaults).toMatchObject([{ id: vault, deleted: true, meta: '', key: null, members: 0 }])
     const accepted = await api.accept(bob, vault)
     expect(accepted.status).toBe(200)
     const after = await api.changes(bob)
@@ -329,13 +331,21 @@ describe('a new vault key', () => {
     ['declines', () => passCall(env, bob, 'POST', `/invites/${vault}/decline`)],
     ['sees the vault deleted', () => passCall(env, ada, 'DELETE', `/vaults/${vault}`)],
     ['sees the owner’s account erased', () => eraseAccount(env, { ...ada, name: null, created_at: 1 })],
-  ])('closes the vault on the devices of a member it leaves out, also when the member %s', async (_, then) => {
-    vault = await sharedVault(env, ada, bob)
-    const { seq } = await api.changes(bob)
-    await rotate(ada, { rev: 1, keyVersion: 2, meta: sealed(), members: { [ada.email]: sealed() }, items: {} })
-    await then()
-    expect((await api.changes(bob, seq)).vaults).toMatchObject([{ id: vault, deleted: true, meta: '', key: null }])
-  })
+  ])(
+    'closes the vault for a member it leaves out, also when the member %s, on apps that ask for it',
+    async (_, then) => {
+      vault = await sharedVault(env, ada, bob)
+      const { seq } = await api.changes(bob)
+      const closed = async (since: number) => (await api.changes(bob, since, '&closed=1')).vaults
+      await rotate(ada, { rev: 1, keyVersion: 2, meta: sealed(), members: { [ada.email]: sealed() }, items: {} })
+      await then()
+      expect(await closed(seq)).toMatchObject([{ id: vault, deleted: true, meta: '', key: null }])
+      const after = await api.changes(bob, seq)
+      expect(after.vaults).toEqual([])
+      expect((await api.changes(bob)).vaults).toEqual([])
+      expect(await closed(after.seq)).toMatchObject([{ id: vault, deleted: true }])
+    },
+  )
   test('puts a member it leaves out back to be confirmed, without a key', async () => {
     vault = await sharedVault(env, ada, bob)
     await api.keyring(bob, 0, aKeyring())

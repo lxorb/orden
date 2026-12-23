@@ -64,8 +64,8 @@ export function pass(env: TestEnv) {
         body: sealed(120),
         keyVersion,
       }),
-    changes: async (who: Person, since = 0) =>
-      (await passCall<Changes>(env, who, 'GET', `/changes?since=${String(since)}`)).json,
+    changes: async (who: Person, since = 0, more = '') =>
+      (await passCall<Changes>(env, who, 'GET', `/changes?since=${String(since)}${more}`)).json,
     invite: (
       who: Person,
       vault: string,

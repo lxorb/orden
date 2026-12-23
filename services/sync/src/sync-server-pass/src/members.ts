@@ -255,8 +255,10 @@ export function membershipEnded(
     `delete from pass_links
       where vault_id = ?1 and user_id = (select user_id from pass_members where ${theirs})`,
     `delete from pass_members where ${theirs} and user_id is null`,
-    `update pass_members set state = 'removed', key = null, seq = ${SEQ} where ${theirs}
-      returning user_id as ended`,
+    `update pass_members set state = 'removed', key = null,
+            key_version = case when key is null then 0 else key_version end,
+            seq = case when state = 'active' then ${SEQ} else 0 end
+      where ${theirs} returning user_id as ended`,
   ].map((sql) => db.prepare(sql).bind(vault, email, by))
 }
 members.delete('/vaults/:id/members/:email', async (context) => {
