@@ -56,8 +56,9 @@ export function placementOf(page: Standing): Placement | null {
   const { room, onScreen } = page
   if (!room || page.blank) return null
   const { pane, frame, corner } = room
+  const lies = page.grounded && !room.shaded?.all
   if (!onScreen && !page.lent) return { pane, visible: false, away: false, frame: null, cut: null }
-  const cut = page.still ? ALL : page.grounded ? room.shaded : room.cut
+  const cut = page.still ? ALL : lies ? room.shaded : room.cut
   if (!onScreen || (cut?.all && page.layering === 'hollows')) return awayFrom(pane)
   return { pane, visible: true, away: false, frame, cut, ...(corner && { corner }) }
 }

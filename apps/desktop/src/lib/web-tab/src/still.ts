@@ -64,9 +64,10 @@ export async function pictured(pages: Held, tabId: string, page: Page, taken: Ta
   const lies = page.watched === 'sharp' && fills(image, picture, page.pane)
   page.shot = picture
   page.shotAt = at
-  if (!lies || (!grounded && !(await painted()))) return
-  if (page.shot !== picture || page.watched !== 'sharp' || scene !== sceneOf(page)) return
-  page.under = { picture, scene }
+  const drawn = lies && (grounded || (await painted()))
+  if (drawn && page.shot === picture && page.watched === 'sharp' && scene === sceneOf(page)) {
+    page.under = { picture, scene }
+  }
   void pages.settle(tabId, page)
 }
 async function calm(): Promise<void> {
