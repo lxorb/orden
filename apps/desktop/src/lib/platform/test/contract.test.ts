@@ -749,6 +749,10 @@ describe('a write into a space asks the one gate first', () => {
         why: 'makes, renames and lets go of whole spaces',
         writes: true,
       },
+      'apps/desktop/src/lib/web-backend/src/internal/across.ts': {
+        why: 'moves files between spaces of the internal backend, behind the gated invoke',
+        writes: true,
+      },
       'apps/desktop/src/lib/web-backend/src/internal/convert.ts': {
         why: 'carries a space between engines and keeps its backup in Orden’s own folder',
         writes: true,
