@@ -7,8 +7,9 @@ import { termText } from '@orden/online/term'
 import { termSession } from './calls'
 import { OnlineSource } from './source'
 
+type Heard = ServerFrame | { t: 'dropped' }
 interface Linked {
-  heard: (frame: ServerFrame) => void
+  heard: (frame: Heard) => void
 }
 const seen = vi.hoisted(
   (): {
@@ -65,7 +66,7 @@ vi.mock('./calls', async (real) => ({
 vi.mock('../../../online-link/src/api', async (real) => ({
   ...(await real<typeof import('../../../online-link/src/api')>()),
   Link: class {
-    constructor(_name: string, _world: unknown, heard: (frame: ServerFrame) => void) {
+    constructor(_name: string, _world: unknown, heard: (frame: Heard) => void) {
       seen.links.push({ heard })
     }
     open(): void {
@@ -225,6 +226,16 @@ describe('an online source carrying a picture up', () => {
     seen.up = false
     await expect(online.image(new Uint8Array(1), 'png')).rejects.toThrow('not connected')
   })
+  test.each<Heard>([{ t: 'dropped' }, { t: 'refused', error: 'gone' }])(
+    'is refused at once when the line ends before the machine answered: $t',
+    async (end) => {
+      const { online, link } = await linked()
+      const lost = online.image(new Uint8Array(1), 'png')
+      await vi.waitFor(() => expect(pictures()).toHaveLength(1))
+      link.heard(end)
+      await expect(lost).rejects.toThrow('the machine did not take the picture')
+    },
+  )
 })
 describe('an online source when the account is forgotten (#2167)', () => {
   test('lets go of the terminal it opened for the old account and says it is signed out', async () => {

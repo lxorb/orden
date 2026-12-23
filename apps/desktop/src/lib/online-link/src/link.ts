@@ -33,6 +33,7 @@ export const PROBE_WITHIN = 3_000
 export const OPEN_WITHIN = 10_000
 const SLEPT = BEAT_EVERY
 const FINAL: readonly Refusal[] = ['gone', 'list', 'allowance', 'budget', 'off', 'flag']
+export const endsLine = (error: Refusal) => FINAL.includes(error)
 abstract class Channel<In extends { t: string }, Out extends { t: string }> {
   private socket: LinkSocket | null = null
   private readonly retry: Retrying
@@ -280,7 +281,7 @@ export class Link extends Channel<Exclude<Heard, Opened>, ClientFrame> {
     return frame
   }
   protected final(frame: Exclude<Heard, Opened>): boolean {
-    return frame.t === 'refused' && FINAL.includes(frame.error)
+    return frame.t === 'refused' && endsLine(frame.error)
   }
   protected override typing(frame: ClientFrame): boolean {
     return frame.t === 'in'

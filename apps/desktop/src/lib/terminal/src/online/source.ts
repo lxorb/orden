@@ -8,7 +8,7 @@ import { viewport } from '../../../ui-kit/src/api'
 import { changeText } from '../../../file-writes/src/api'
 import { workspace } from '../../../workspace/src/api'
 import { refusedOf, termSession } from './calls'
-import { Link, pageWorld } from '../../../online-link/src/api'
+import { endsLine, Link, pageWorld } from '../../../online-link/src/api'
 import { machine } from './machine.svelte'
 import { type Build, Opener } from './opening.svelte'
 import { sessionIn, wordsFor } from './own'
@@ -123,8 +123,10 @@ export class OnlineSource implements Source {
         else if (heard.t === 'open') {
           said({ connected: true })
           if (!machine.known) void machine.refresh()
-        } else if (heard.t === 'dropped') said({ connected: false })
-        else this.heard(heard, said)
+        } else if (heard.t === 'dropped') {
+          this.lostPictures()
+          said({ connected: false })
+        } else this.heard(heard, said)
       },
       cols,
       rows,
@@ -165,6 +167,7 @@ export class OnlineSource implements Source {
         return
       case 'refused': {
         if (frame.error === 'role') said({ typing: false })
+        if (endsLine(frame.error)) this.lostPictures()
         const words = refusalWords(frame.error)
         if (words) said(frame.error === 'gone' ? { refused: words, gone: true } : { refused: words })
         return
@@ -228,6 +231,9 @@ export class OnlineSource implements Source {
       this.pictures.delete(id)
     }
   }
+  private lostPictures(): void {
+    for (const settle of this.pictures.values()) settle(null)
+  }
   private async paced(): Promise<void> {
     const now = Date.now()
     const second = Math.floor(now / 1000)
@@ -251,6 +257,7 @@ export class OnlineSource implements Source {
     this.link?.take()
   }
   signedOut(): void {
+    this.lostPictures()
     this.link?.close()
     this.link = null
     this.told?.({ refused: refusalWords('signed-out') ?? '' })
@@ -258,7 +265,7 @@ export class OnlineSource implements Source {
   leave(): void {
     live.delete(this)
     this.ended = true
-    for (const settle of this.pictures.values()) settle(null)
+    this.lostPictures()
     this.opener.end()
     this.link?.close()
     this.link = null
