@@ -7,7 +7,6 @@ import {
   type Notify,
   parseSearch,
   type Post,
-  type Preview,
   type SearchQuery,
   matches,
   ulid,
@@ -35,7 +34,7 @@ import {
   draftKeyOf,
 } from './shapes'
 import { type ChatCache, isMain, leave } from './cache'
-import { KeptCache } from './kept-cache'
+import { cacheOf } from './kept-cache'
 import { type Seen, seenBy } from '@orden/chats/hidden'
 import { ChatEngine, type Remote } from './engine'
 import { heldFiles } from './held-files.svelte'
@@ -54,9 +53,6 @@ const LOOK_FIRST = 2000
 const LOOK_AGAIN = 30_000
 const HEARD_FIRST = 500
 const HEARD_LAST = 16_000
-async function cacheOf(id: string, user: boolean): Promise<ChatCache> {
-  return isNative && user ? (await import('./native-cache')).nativeCache(id) : new KeptCache(id)
-}
 function remoteFor(id: string, heard: (listed: ChatList) => void): Remote {
   const other = () => {
     const now = account.user?.id ?? account.guest?.id ?? null
@@ -603,6 +599,9 @@ class ChatsStore implements Chats {
     await this.remove(chat, last.id)
     return last.body
   }
+  owes(message: string): boolean {
+    return this.engine?.owes(message) ?? true
+  }
   async retry(chat: string, message: string): Promise<void> {
     const engine = this.engine
     await engine?.retry(engine.rowsAbout(chat, message).map((row) => row.id))
@@ -801,11 +800,6 @@ class ChatsStore implements Chats {
       )
       .catch(() => undefined)
   }
-  async upload(bytes: Uint8Array): Promise<string | null> {
-    const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes))
-    const hash = [...new Uint8Array(digest)].map((one) => one.toString(16).padStart(2, '0')).join('')
-    return (await http.putBlob(hash, bytes)) ? hash : null
-  }
   private readonly urls = new Map<string, Promise<string | null>>()
   private readonly blobs = new Map<string, Promise<Blob | null>>()
   fileEpoch = $state(0)
@@ -845,10 +839,6 @@ class ChatsStore implements Chats {
       this.urls.delete(key)
       void url.then((one) => one && URL.revokeObjectURL(one))
     }
-  }
-  async preview(url: string): Promise<Preview | null> {
-    const { previewOf } = await import('./preview')
-    return previewOf(url, (bytes) => this.upload(bytes))
   }
   async make(folder: string, name: string): Promise<string | null> {
     const place = await makePointer(folder, name)

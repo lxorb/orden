@@ -30,7 +30,6 @@ describe('the Orden Chat shell', () => {
       'loadChatApp',
       'openHanded',
       'watchHanded',
-      'watchOutbox',
       'watchPhone',
     ])
     expect(WIDE).toBe(600)
@@ -45,7 +44,6 @@ describe('the Orden Chat shell', () => {
     expect([...new Set(reached)].sort()).toEqual([
       'accounts',
       'glyphs',
-      'held-database',
       'phone-kit',
       'platform',
       'share-sheet',
@@ -123,19 +121,14 @@ describe('the Orden Chat shell', () => {
       list: CHATS,
       answer: (chat: string, draft: { body: string }) => Promise.resolve(posted.push([chat, draft.body]) > 0),
     }
-    let waits = 0
-    const waited = () => {
-      if (++waits === 3) store.ready = true
-      return Promise.resolve()
-    }
-    const handed = { link: `orden-chat://chat/${B}?message=m9`, reply: ' On my way ' }
-    expect(await openHanded(handed, nav, store, waited)).toBe(true)
-    expect([nav.space, nav.chat, nav.message, waits]).toEqual(['work', B, 'm9', 3])
+    const opening = openHanded({ link: `orden-chat://chat/${B}?message=m9`, reply: ' On my way ' }, nav, store)
+    expect(nav.chat).toBeNull()
+    store.ready = true
+    expect(await opening).toBe(true)
+    expect([nav.space, nav.chat, nav.message]).toEqual(['work', B, 'm9'])
     expect(posted).toEqual([[B, 'On my way']])
-    expect(await openHanded({ link: '', reply: 'lost' }, nav, store, waited)).toBe(false)
-    expect(await openHanded({ link: `orden-chat://chat/c_${'c'.repeat(32)}`, reply: 'lost' }, nav, store, waited)).toBe(
-      false,
-    )
+    expect(await openHanded({ link: '', reply: 'lost' }, nav, store)).toBe(false)
+    expect(await openHanded({ link: `orden-chat://chat/c_${'c'.repeat(32)}`, reply: 'lost' }, nav, store)).toBe(false)
     expect(posted).toHaveLength(1)
   })
   test('a reply typed on a push goes as the account the push was sent to, into its thread, and an older push without one as the account here (lxorb/orden-issues#2194)', async () => {

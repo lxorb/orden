@@ -157,11 +157,9 @@ export interface Chats {
   takeOffer(chat: string, parent?: string): Offer | null
   noteReach(chat: string, path: string): Promise<{ missing: ChatMember[]; share: boolean } | null>
   shareNote(chat: string, path: string): Promise<boolean>
-  upload(bytes: Uint8Array): Promise<string | null>
   fileBlob(chat: string, hash: string): Promise<Blob | null>
   fileUrl(chat: string, hash: string): Promise<string | null>
   readonly fileEpoch: number
-  preview(url: string): Promise<Preview | null>
   make(folder: string, name: string): Promise<string | null>
   chatAt(path: string): Promise<string | null>
   readonly categories: readonly ChatCategory[]

@@ -72,9 +72,3 @@ test('letting go of the addresses is told, so a view asks again', async () => {
   await chats.forget()
   expect(chats.fileEpoch).toBeGreaterThan(was)
 })
-test('a file put up keeps no copy of its bytes here: one taken off the composer is not held (review of #990, L1)', async () => {
-  server.answers = [new Blob(['x'])]
-  const hash = await chats.upload(new TextEncoder().encode('a video dropped by mistake'))
-  expect(await chats.fileUrl('c7', hash ?? '')).toMatch(/^blob:/)
-  expect(server.asked).toBe(1)
-})

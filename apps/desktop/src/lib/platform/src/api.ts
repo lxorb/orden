@@ -137,6 +137,7 @@ export {
   inFront,
   onceAFrame,
   oneAtATime,
+  until,
   waited,
   whenQuiet,
 } from './timing'

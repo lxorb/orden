@@ -1,12 +1,11 @@
 import { describe, expect, test } from 'vitest'
 import { growth, GROWS_AT_MOST } from '../../../../../../../scripts/growth'
-import { random } from '../test-account'
 import { anchorAt, anchored, Heights } from './window'
 
 describe('heights', () => {
   test('tops, totals and the row at a height are those of adding the rows up, rows of no height and measured ones too', () => {
-    const next = random(7)
-    const below = (most: number) => Math.floor(next() * most)
+    let last = 7
+    const below = (most: number) => (last = (last * 16_807) % 2_147_483_647) % most
     for (let round = 0; round < 200; round++) {
       const rows = Array.from({ length: 1 + below(40) }, () => below(4) * 10)
       const list = new Heights(rows)

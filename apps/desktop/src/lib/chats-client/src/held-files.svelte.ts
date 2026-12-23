@@ -14,7 +14,7 @@ export interface HeldFile {
   readonly blob: Blob
   readonly preview?: Blob
 }
-const kept = owed<HeldFile>('chat-file')
+export const kept = owed<HeldFile>('chat-file')
 const unkept = (error: unknown) => log('warn', `chats: a file to send could not be kept: ${String(error)}`)
 class HeldFiles {
   private list = $state.raw<readonly HeldFile[]>([])

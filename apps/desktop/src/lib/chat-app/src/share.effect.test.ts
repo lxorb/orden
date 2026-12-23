@@ -1,11 +1,10 @@
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { Parcel } from './outbox'
 
 const world = vi.hoisted(() => ({
-  left: [] as Parcel[],
+  sent: [] as unknown[],
   said: [] as string[],
-  flushed: true,
+  owes: false,
   spaces: [] as { id: string; name: string; icon: null; shared: boolean }[],
 }))
 vi.mock('../../accounts/src/api', () => ({
@@ -15,13 +14,6 @@ vi.mock('../../accounts/src/api', () => ({
     },
     user: { id: 'ada' },
   },
-}))
-vi.mock('./outbox', () => ({
-  leave: (parcels: Parcel[]) => {
-    world.left.push(...parcels)
-    return Promise.resolve()
-  },
-  outbox: () => ({ flush: () => Promise.resolve(world.flushed), watch: () => () => undefined }),
 }))
 vi.mock('../../platform/src/api', async (original) => ({
   ...(await original<typeof import('../../platform/src/api')>()),
@@ -34,20 +26,21 @@ vi.mock('../../share-sheet/src/shown', async (original) => ({
     onopen?.()
   },
 }))
-const { askChat, parcelsOf, wordsOf } = await import('./share')
+const { askChat, messagesOf, wordsOf } = await import('./share')
 const { ChatNav } = await import('./nav.svelte')
 const { shareSheet, shareShown } = await import('../../share-sheet/src/api')
 await Promise.all([shareSheet(), shareShown()])
 const chats = {
   ready: true,
+  accountId: 'ada',
   list: [
     { id: 'c1', space: 'home', name: 'Diary' },
     { id: 'c2', space: 'team', name: 'Team talk' },
     { id: 'c3', space: 'team', name: null },
   ],
-  post: () => Promise.resolve(),
-  refOf: () => Promise.reject(new Error('unused')),
+  owes: () => world.owes,
 }
+const share = (...what: unknown[]) => Promise.resolve(`m${String(world.sent.push(what))}`)
 const item = (more: object) => ({ name: '', mime: '', size: 0, text: null, ...more })
 const pressed = (selector: string) => {
   document.querySelector<HTMLElement>(selector)?.click()
@@ -56,9 +49,9 @@ const pressed = (selector: string) => {
 const cleared = () => vi.waitFor(() => expect(document.body.innerHTML).toBe(''))
 afterEach(cleared)
 beforeEach(() => {
-  world.left = []
+  world.sent = []
   world.said = []
-  world.flushed = true
+  world.owes = false
   world.spaces = [
     { id: 'home', name: 'Home', icon: null, shared: false },
     { id: 'team', name: 'Team', icon: null, shared: true },
@@ -70,21 +63,21 @@ async function sheet() {
   await vi.waitFor(() => expect(document.querySelector('[data-share-place]')).not.toBe(null))
   flushSync()
 }
-test('a share goes to the chat chosen in the space chosen, and the next one starts there', async () => {
+test('a share goes to the chat chosen in the space chosen as the account here, and the next one starts there', async () => {
   const nav = new ChatNav()
   nav.show('home')
-  const done = askChat(SHARE, 'word', nav, chats)
+  const done = askChat(SHARE, 'word', nav, chats, share)
   await sheet()
   pressed('[data-share-space="team"]')
   pressed('[data-share-place="c3"]')
   pressed('[data-share-save]')
   await done
-  expect(world.left).toEqual([{ chat: 'c3', body: 'Huts\n\nhttps://huts.test', files: [] }])
+  expect(world.sent).toEqual([['c3', { body: 'Huts\n\nhttps://huts.test', account: 'ada' }, []]])
   expect(world.said).toEqual(['Sent to Chat'])
   expect([nav.space, nav.chat]).toEqual(['team', 'c3'])
   await cleared()
-  world.flushed = false
-  const again = askChat(SHARE, 'word', nav, chats)
+  world.owes = true
+  const again = askChat(SHARE, 'word', nav, chats, share)
   await sheet()
   expect(document.querySelector<HTMLElement>('[data-share-place].is-on')?.dataset.sharePlace).toBe('c3')
   pressed('[data-share-save]')
@@ -92,11 +85,11 @@ test('a share goes to the chat chosen in the space chosen, and the next one star
   expect(world.said.at(-1)).toBe('Waiting to send to Chat')
 })
 test('Cancel sends nothing', async () => {
-  const done = askChat(SHARE, 'word', new ChatNav(), chats)
+  const done = askChat(SHARE, 'word', new ChatNav(), chats, share)
   await sheet()
   pressed('[data-share-cancel]')
   await done
-  expect([world.left, world.said]).toEqual([[], []])
+  expect([world.sent, world.said]).toEqual([[], []])
 })
 test('more files than a message holds go as several, and words too long for one as a file', () => {
   const arrived = {
@@ -105,13 +98,12 @@ test('more files than a message holds go as several, and words too long for one 
     items: Array.from({ length: 12 }, (_, at) => item({ name: `${at}.png`, mime: 'image/png', size: 1 })),
   }
   const bytes = new Map(arrived.items.map((_, at) => [at, new Uint8Array([at])]))
-  const parcels = parcelsOf('c1', 'Look', arrived, bytes)
-  expect(parcels.map((one) => [one.body, one.files.length])).toEqual([
+  expect(messagesOf('Look', arrived, bytes).map((one) => [one.body, one.files.length])).toEqual([
     ['Look', 10],
     ['', 2],
   ])
-  const long = parcelsOf('c1', 'x'.repeat(20_000), { ...arrived, items: [] }, new Map())
+  const long = messagesOf('x'.repeat(20_000), { ...arrived, items: [] }, new Map())
   expect(long.map((one) => [one.body, one.files.map((file) => file.name)])).toEqual([['', ['Shared.txt']]])
-  expect(parcelsOf('c1', '', { ...arrived, items: [] }, new Map())).toEqual([])
+  expect(messagesOf('', { ...arrived, items: [] }, new Map())).toEqual([])
   expect(wordsOf({ ...arrived, subject: 'Same', items: [item({ text: 'Same' })] })).toBe('Same')
 })

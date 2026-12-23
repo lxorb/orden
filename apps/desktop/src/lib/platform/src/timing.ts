@@ -2,6 +2,13 @@ import { eachAlone, owes } from '../../parting/src/api'
 import { isMobile } from './tauri'
 
 export const waited = (ms = 0): Promise<void> => new Promise((go) => setTimeout(go, ms))
+export async function until(ready: () => boolean, most = 8000): Promise<boolean> {
+  for (let spent = 0; !ready(); spent += 100) {
+    if (spent >= most) return false
+    await waited(100)
+  }
+  return true
+}
 export interface Later {
   (): void
   cancel(): void

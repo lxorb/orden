@@ -7,7 +7,7 @@ import FolderOpen from 'lucide/dist/esm/icons/folder-open.mjs'
 import MessageSquare from 'lucide/dist/esm/icons/message-square.mjs'
 import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
 import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
-import { Kept } from '../../../platform/src/api'
+import { Kept, until } from '../../../platform/src/api'
 import { busy, DIVIDER, type MenuEntry, prompt } from '../../../ui-kit/src/api'
 import type { ChatEntry } from '../shapes'
 import { chatsView } from './chats-view.svelte'
@@ -70,9 +70,7 @@ async function makeChatThere(category: string | null): Promise<void> {
     busy.failed(`${name} could not be made.`)
     return
   }
-  for (let waited = 0; waited < 8000 && !store().entry(chat); waited += 100) {
-    await new Promise((done) => setTimeout(done, 100))
-  }
+  await until(() => store().entry(chat) !== null)
   if (category) await store().fileChat(chat, category, null)
   const entry = store().entry(chat)
   if (entry) host().openEntry(entry)

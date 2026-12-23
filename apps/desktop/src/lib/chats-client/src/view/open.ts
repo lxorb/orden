@@ -1,6 +1,7 @@
 import type { OpenHow } from '@orden/contracts'
 import { chatLinkOf } from '@orden/chats/links'
 import { account } from '../../../accounts/src/api'
+import { until } from '../../../platform/src/api'
 import { busy } from '../../../ui-kit/src/api'
 import { chatsIn, chatsOn } from '../../../gates/src/api'
 import { chatsView } from './chats-view.svelte'
@@ -30,9 +31,7 @@ export async function openChatLink(href: string, how: OpenHow = {}): Promise<voi
   const link = chatLinkOf(href)
   if (!link || !chatsAreOn()) return
   const chats = store()
-  for (let waited = 0; !chats.ready && waited < 8000; waited += 100) {
-    await new Promise((resolve) => setTimeout(resolve, 100))
-  }
+  await until(() => chats.ready)
   const entry = chats.entry(link.chat)
   if (entry && host().opens(entry)) host().openEntry(entry, link.message, how)
   else busy.failed('that link could not be followed')

@@ -12,7 +12,6 @@ import {
   type Notify,
   parseSearch,
   type Post,
-  type Preview,
   type SearchQuery,
   ulid,
   type Who,
@@ -284,7 +283,6 @@ export class FixtureChats implements Chats {
   }
   readonly retry = () => Promise.resolve()
   readonly linking = () => Promise.resolve<Hit[]>([])
-  readonly preview = () => Promise.resolve<Preview | null>(null)
   scheduled(chat: string): Promise<Scheduled[]> {
     return Promise.resolve([...this.must(chat).scheduled])
   }
@@ -414,11 +412,6 @@ export class FixtureChats implements Chats {
     }
     const before = ask.before ?? Number.MAX_SAFE_INTEGER
     return Promise.resolve(all.filter((one) => one.seq < before).slice(-ask.limit))
-  }
-  upload(bytes: Uint8Array): Promise<string | null> {
-    const hash = hexOf(this.random, 64)
-    this.files.set(hash, URL.createObjectURL(new Blob([bytes.slice()])))
-    return Promise.resolve(hash)
   }
   filed(url: string): string {
     const hash = hexOf(this.random, 64)

@@ -4,7 +4,7 @@ import './lib/no-workspace-ports'
 import '@orden/themes'
 import { mount } from 'svelte'
 import { account } from './lib/accounts/src/api'
-import { ChatNav, hostFor, loadChatApp, watchHanded, watchOutbox, watchPhone } from './lib/chat-app/src/api'
+import { ChatNav, hostFor, loadChatApp, watchHanded, watchPhone } from './lib/chat-app/src/api'
 import { clearPushed, clearWhenLeaving, tellQuiet, watchPush, watchTaken } from './lib/chat-push/src/api'
 import {
   chatFiles,
@@ -17,6 +17,7 @@ import {
   loadChatsPanel,
   loadChatTab,
   loadKept,
+  takeOldShares,
   wakeChats,
 } from './lib/chats-client/src/api'
 import { hub } from './lib/hub/src/api'
@@ -46,25 +47,13 @@ const [{ default: ChatApp }, { hostChats }, { chats }, panel, tab, signIn, block
   loadBlocked(),
   chatsOnAccount(),
   loadKept(),
-  wakeChats(),
+  takeOldShares().then(wakeChats),
 ])
 const writes = (space: string) => account.spaces.some((one) => one.id === space && one.role !== 'read')
 hostChats(
   hostFor(nav, () => chats.list, writes, { makeIn: remote.makeIn, rename: remote.rename, remove: remote.remove }),
 )
-const sharing = {
-  get list() {
-    return chats.list
-  },
-  get ready() {
-    return chats.ready
-  },
-  post: (chat: string, draft: Parameters<typeof chats.post>[1]) => chats.post(chat, draft),
-  answer: (chat: string, draft: Parameters<typeof chats.post>[1]) => chats.answer(chat, draft),
-  refOf: (file: File) => chatFiles().then((one) => one.refOf(file)),
-}
-watchHanded(nav, sharing)
-watchOutbox(sharing)
+watchHanded(nav, chats, async (...what) => (await chatFiles()).sendFiles(...what))
 watchPush('chat')
 clearWhenLeaving()
 watchTaken((chat, seq) => void chats.markRead(chat, seq))

@@ -9,7 +9,7 @@ import { type Prepared, prepared } from './prepare'
 import { store } from './source.svelte'
 
 const hashOf = async (file: Blob) => sha256(await file.arrayBuffer())
-async function described(ready: Prepared): Promise<Pick<HeldFile, 'ref' | 'blob' | 'preview'>> {
+export async function described(ready: Prepared): Promise<Pick<HeldFile, 'ref' | 'blob' | 'preview'>> {
   const { blob, preview } = ready
   const ref: FileRef = {
     hash: await hashOf(blob),
@@ -24,17 +24,21 @@ async function described(ready: Prepared): Promise<Pick<HeldFile, 'ref' | 'blob'
   }
   return { ref, blob, ...(preview ? { preview } : {}) }
 }
-export async function refOf(file: File): Promise<FileRef> {
-  const { ref, blob, preview } = await described(await prepared(file))
-  for (const one of preview ? [blob, preview] : [blob]) {
-    if (!(await store().upload(new Uint8Array(await one.arrayBuffer())))) throw new Error('the file did not go up')
-  }
-  return ref
-}
 export async function hold(ready: Prepared, at: Pick<HeldFile, 'who' | 'draft' | 'message'>): Promise<FileRef> {
   const file = await described(ready)
   heldFiles.add({ ...file, ...at })
   return file.ref
+}
+export async function sendFiles(
+  chat: string,
+  draft: Pick<Draft, 'body' | 'account'>,
+  files: readonly File[],
+): Promise<string> {
+  const message = ulid(Date.now(), Math.random)
+  const at = { who: draft.account, draft: chat, message }
+  const refs: FileRef[] = []
+  for (const file of files) refs.push(await hold(await prepared(file), at))
+  return store().post(chat, { ...draft, message, files: refs })
 }
 interface Attachment {
   readonly id: string

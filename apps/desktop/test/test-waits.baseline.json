@@ -38,7 +38,7 @@
   "apps/desktop/src/lib/chats-client/src/prioritise.test.ts": 4,
   "apps/desktop/src/lib/chats-client/src/socket.test.ts": 13,
   "apps/desktop/src/lib/chats-client/src/view.test.ts": 1,
-  "apps/desktop/src/lib/chats-client/src/view/chat.test.ts": 3,
+  "apps/desktop/src/lib/chats-client/src/view/chat.test.ts": 1,
   "apps/desktop/src/lib/chats-client/src/view/reminders.test.ts": 4,
   "apps/desktop/src/lib/chats-client/src/view/urls.effect.test.ts": 1,
   "apps/desktop/src/lib/chats-client/test/contract.test.ts": 3,

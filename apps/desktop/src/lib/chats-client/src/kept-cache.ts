@@ -1,6 +1,6 @@
 import { owed } from '../../held-database/src/api'
-import { log } from '../../platform/src/api'
-import { bySending, type CacheChange, type DraftRow, MemoryCache, type OutboxRow } from './cache'
+import { isNative, log } from '../../platform/src/api'
+import { bySending, type CacheChange, type ChatCache, type DraftRow, MemoryCache, type OutboxRow } from './cache'
 
 const unsent = owed<OutboxRow>('chat')
 const drafts = owed<DraftRow>('chat-draft')
@@ -10,6 +10,9 @@ export async function drop<T>(
   which: (value: T) => boolean,
 ): Promise<void> {
   await from.paid((await from.of(who)).filter((one) => which(one.value)))
+}
+export async function cacheOf(id: string, user: boolean): Promise<ChatCache> {
+  return isNative && user ? (await import('./native-cache')).nativeCache(id) : new KeptCache(id)
 }
 export class KeptCache extends MemoryCache {
   constructor(private readonly who: string) {

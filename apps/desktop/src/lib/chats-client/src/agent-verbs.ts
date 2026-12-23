@@ -5,7 +5,7 @@ import type { AgentAnswer } from '@orden/contracts'
 import { threadSpaceOf } from '../../automation/src/api'
 import type { ChatEntry, Chats } from './shapes'
 import { chatsOn } from '../../gates/src/api'
-import { rootedAt } from '../../platform/src/api'
+import { rootedAt, until } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { workspace } from '../../workspace/src/api'
 import {
@@ -34,9 +34,7 @@ async function chatsStore(): Promise<Chats> {
     )
   }
   const { chats } = await import('./store.svelte')
-  for (let waited = 0; !chats.ready && waited < 8000; waited += 100) {
-    await new Promise((resolve) => setTimeout(resolve, 100))
-  }
+  await until(() => chats.ready)
   if (!chats.me) throw new Refused('not_found', 'chats need Orden’s account, and nobody is signed in')
   return chats
 }

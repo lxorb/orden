@@ -2,7 +2,7 @@ import type { Base, Context } from '@orden/bases'
 import { AgentError, clockOf, queryBase as queried, readBase } from '@orden/bases/agent'
 import { linkContext } from '@orden/bases/links'
 import { said, type Said } from '../../automation/src/api'
-import { insideSpace } from '../../platform/src/api'
+import { insideSpace, until } from '../../platform/src/api'
 import { reachedByOthersIn } from '../../sharing/src/api'
 import { guardedAt } from './guard'
 import { noteWords, seen } from './guarded'
@@ -12,9 +12,7 @@ import { Refused } from './refused'
 
 export async function rowsStore() {
   const { rows } = await import('../../rows/src/api')
-  for (let waited = 0; !rows.ready && waited < 8000; waited += 100) {
-    await new Promise((resolve) => setTimeout(resolve, 100))
-  }
+  await until(() => rows.ready)
   return rows
 }
 export function refused(error: unknown): never {

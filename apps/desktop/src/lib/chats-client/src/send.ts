@@ -2,7 +2,7 @@ import { may } from '@orden/chats'
 import { account } from '../../accounts/src/api'
 import { chatsMadeHere } from '../../gates/src/api'
 import { prompt } from '../../ui-kit/src/api'
-import { nameOf, samePath, shownName, spaceHolding } from '../../platform/src/api'
+import { nameOf, samePath, shownName, spaceHolding, until } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { headingAbove, sentWords } from './sent-words'
 import { openChat } from './view/open'
@@ -16,9 +16,7 @@ export async function sendToChat(note: string, quote?: { text: string; heading?:
   }
   await import('./view/host-here')
   const chats = store()
-  for (let waited = 0; !chats.ready && waited < 8000; waited += 100) {
-    await new Promise((resolve) => setTimeout(resolve, 100))
-  }
+  await until(() => chats.ready)
   const space = spaceHolding(workspace.spaces, note)
   const ours = (root: string | null) => (space && samePath(root, space.root) ? 0 : 1)
   const open = chats.list
