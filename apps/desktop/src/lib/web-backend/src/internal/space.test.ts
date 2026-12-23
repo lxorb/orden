@@ -428,7 +428,7 @@ test('a note moved onto the disk never writes over a file that lands at its name
   expect(textOf(crate.disk.get(`${DISK}/Plan.md`) ?? new Uint8Array())).toBe('theirs')
   expect(await folder.at('Plan.md')).not.toBeNull()
 })
-test('a note written to while it is moved out of a kept space stays with its new words, the copy with the old', async () => {
+test('a note written to while it is moved out of a kept space, or into one, stays with its new words, the copy with the old', async () => {
   const { folder } = await mounted('/k/Plans', WEB)
   const { internalInvoke } = await routed()
   await webInvoke('write_note', { path: `${WEB}/Plan.md`, content: 'old' })
@@ -436,6 +436,11 @@ test('a note written to while it is moved out of a kept space stays with its new
   await internalInvoke('rename_note', { from: '/k/Plans/Plan.md', to: `${DISK}/Plan.md` })
   expect(textOf(crate.disk.get(`${DISK}/Plan.md`) ?? new Uint8Array())).toBe('old')
   expect(await folder.readText('Plan.md')).toBe('new')
+  const deaf = folder.heard(() => diskPut(`${DISK}/Plan.md`, bytesOf('new')))
+  await internalInvoke('rename_note', { from: `${DISK}/Plan.md`, to: '/k/Plans/Back.md' })
+  deaf()
+  expect(textOf(crate.disk.get(`${DISK}/Plan.md`) ?? new Uint8Array())).toBe('new')
+  expect(await folder.readText('Back.md')).toBe('old')
 })
 const KEPT = '/internal-was'
 beforeAll(async () => {
