@@ -7,7 +7,7 @@ fn sidecars_under(local: &Path) -> PathBuf {
     local.join("sidecars")
 }
 fn retire_sidecars(sidecars: &Path) -> bool {
-    sidecars.exists() && std::fs::remove_dir_all(sidecars).is_ok()
+    sidecars.exists() && orden_base::carry::delete(sidecars).is_ok()
 }
 pub fn clear_leftovers(app: &AppHandle) {
     let Ok(local) = orden_base::paths::data_dir(app) else {

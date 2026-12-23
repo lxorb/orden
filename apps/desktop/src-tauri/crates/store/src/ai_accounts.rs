@@ -109,7 +109,7 @@ mod tests {
         write(&root, r#"{"accounts":[]}"#, "").expect("written over nothing");
         let copy = fs::read_to_string(root.join("shelf.unread.json")).expect("the copy");
         assert_eq!(copy, r#"{"accounts":[{"#);
-        let _ = fs::remove_dir_all(&root);
+        let _ = orden_base::carry::delete(&root);
     }
     #[test]
     fn what_an_earlier_version_kept_is_taken_over_once_and_stays_as_it_left_it() {
@@ -123,12 +123,12 @@ mod tests {
         assert_eq!(fs::read_to_string(&earlier).expect("left"), r#"{"a":1}"#);
         orden_base::paths::put(&earlier, r#"{"a":3}"#).expect("the earlier version again");
         assert_eq!(read(&root).expect("read").text.as_deref(), Some(r#"{"a":2}"#));
-        let _ = fs::remove_dir_all(&root);
+        let _ = orden_base::carry::delete(&root);
     }
     fn folder(name: &str) -> PathBuf {
         let dir =
             std::env::temp_dir().join(format!("orden-ai-accounts-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        let _ = orden_base::carry::delete(&dir);
         dir
     }
     #[test]
@@ -144,7 +144,7 @@ mod tests {
         assert_eq!(kept.text.as_deref(), Some(r#"{"accounts":[]}"#));
         assert_eq!(kept.stamp, stamp);
         assert_eq!(stamp.len(), 16);
-        let _ = fs::remove_dir_all(&root);
+        let _ = orden_base::carry::delete(&root);
     }
     #[test]
     fn a_write_over_a_text_that_changed_since_is_refused() {
@@ -154,7 +154,7 @@ mod tests {
         assert_eq!(write(&root, r#"{"a":3}"#, &first), Err("stale".to_owned()));
         assert_eq!(write(&root, r#"{"a":4}"#, ""), Err("stale".to_owned()));
         assert_eq!(read(&root).expect("read").text.as_deref(), Some(r#"{"a":2}"#));
-        let _ = fs::remove_dir_all(&root);
+        let _ = orden_base::carry::delete(&root);
     }
     #[cfg(desktop)]
     #[test]

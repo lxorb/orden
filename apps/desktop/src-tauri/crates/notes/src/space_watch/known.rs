@@ -401,7 +401,7 @@ mod tests {
     fn a_folder_removed_is_one_answer() {
         let (dir, mut space) = space_with(&["Old/One.md", "Old/Two.md", "Keep.md"]);
         let root = dir.path();
-        fs::remove_dir_all(root.join("Old")).expect("removed");
+        orden_base::carry::delete(root.join("Old")).expect("removed");
         assert_eq!(
             said(&settle(&mut space, root, &["Old/One.md", "Old/Two.md", "Old"])),
             ["removed Old"]

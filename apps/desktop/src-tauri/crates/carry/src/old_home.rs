@@ -359,7 +359,7 @@ mod tests {
         fs::remove_dir(old.join("Spaces")).unwrap();
         fs::create_dir_all(old.join("EBWebView")).unwrap();
         assert!(left_behind(&pairs).is_empty());
-        fs::remove_dir_all(&old).unwrap();
+        orden_base::carry::delete(&old).unwrap();
         assert!(left_behind(&pairs).is_empty());
     }
     #[test]

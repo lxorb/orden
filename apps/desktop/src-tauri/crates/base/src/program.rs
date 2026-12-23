@@ -196,7 +196,7 @@ mod tests {
             path_from_shell(std::process::Command::new(&shell), std::time::Duration::from_secs(20));
         assert_eq!(found.as_deref(), Some(OsStr::new("/from/the/shell")));
         assert!(started.elapsed() < std::time::Duration::from_secs(5));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::carry::delete(&dir);
     }
     #[test]
     fn the_path_first_then_where_installers_put_it() {
@@ -274,7 +274,7 @@ mod tests {
                 "{shell} did not say the path its rc set up"
             );
         }
-        let _ = std::fs::remove_dir_all(&home);
+        let _ = crate::carry::delete(&home);
     }
     #[cfg(unix)]
     #[test]
@@ -286,7 +286,7 @@ mod tests {
             assert_eq!(found, None, "{shell}");
             assert!(started.elapsed() < std::time::Duration::from_secs(5), "{shell}");
         }
-        let _ = std::fs::remove_dir_all(&home);
+        let _ = crate::carry::delete(&home);
     }
     #[test]
     fn a_command_is_looked_for_with_every_ending_windows_runs() {

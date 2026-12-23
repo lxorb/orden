@@ -387,7 +387,7 @@ mod tests {
     fn scratch(name: &str) -> PathBuf {
         let dir =
             std::env::temp_dir().join(format!("orden-old-engine-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        let _ = orden_base::carry::delete(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -439,7 +439,7 @@ mod tests {
         assert_eq!(kept.values.get("orden:session").map(String::as_str), Some("the-token"));
         assert!(crate::kept::kept_script_of(kept).contains("the-token"));
         assert!(config.join(CARRIED).is_file());
-        let _ = fs::remove_dir_all(&config);
+        let _ = orden_base::carry::delete(&config);
     }
     #[test]
     fn what_the_new_engine_already_said_wins_and_it_is_carried_once() {
@@ -456,7 +456,7 @@ mod tests {
         crate::kept::forget_now(&folder, "orden:session").unwrap();
         carry(&config, &homes);
         assert!(!crate::kept::read_back(&folder).values.contains_key("orden:session"));
-        let _ = fs::remove_dir_all(&config);
+        let _ = orden_base::carry::delete(&config);
     }
     #[test]
     fn the_newer_home_is_read_and_the_former_one_only_without_it() {
@@ -474,8 +474,8 @@ mod tests {
         carry(&config, &homes);
         let kept = crate::kept::read_back(&config.join(crate::kept::FOLDER));
         assert_eq!(kept.values.get("orden:session").map(String::as_str), Some("older"));
-        let _ = fs::remove_dir_all(&config);
-        let _ = fs::remove_dir_all(&former);
+        let _ = orden_base::carry::delete(&config);
+        let _ = orden_base::carry::delete(&former);
     }
     #[test]
     fn webkit_storage_of_the_app_is_read_and_a_frame_inside_it_is_not() {
@@ -496,6 +496,6 @@ mod tests {
         let values = webkit(&dir);
         assert_eq!(values.get("orden:session").map(String::as_str), Some("mac-token"));
         assert_eq!(values.get("orden:words").map(String::as_str), Some("Grüße ✓"));
-        let _ = fs::remove_dir_all(&dir);
+        let _ = orden_base::carry::delete(&dir);
     }
 }

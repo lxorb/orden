@@ -148,7 +148,7 @@ mod tests {
     fn folder(name: &str) -> PathBuf {
         let dir =
             std::env::temp_dir().join(format!("orden-ai-threads-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        let _ = orden_base::carry::delete(&dir);
         dir
     }
     #[test]
@@ -159,7 +159,7 @@ mod tests {
             assert!(write(&root, "space-1", id, "{}").is_err());
         }
         assert_eq!(list(&root, "space-1").expect("listed").len(), 1);
-        let _ = fs::remove_dir_all(&root);
+        let _ = orden_base::carry::delete(&root);
     }
     #[test]
     fn a_thread_written_reads_back_with_its_line_in_the_list() {
@@ -175,7 +175,7 @@ mod tests {
             .collect();
         assert_eq!(titles, ["Herons", "Egrets"]);
         assert!(list(&root, "space-2").expect("listed").is_empty());
-        let _ = fs::remove_dir_all(&root);
+        let _ = orden_base::carry::delete(&root);
     }
     #[test]
     fn every_thread_in_the_folder_is_listed_whatever_the_kept_list_says() {
@@ -203,7 +203,7 @@ mod tests {
         }
         fs::remove_file(&path).expect("no list");
         assert_eq!(list(&root, "s").expect("listed"), heads);
-        let _ = fs::remove_dir_all(&root);
+        let _ = orden_base::carry::delete(&root);
     }
     #[test]
     fn a_thread_is_read_again_only_once_its_file_changed() {
@@ -216,7 +216,7 @@ mod tests {
         assert_eq!(list(&root, "s").expect("listed")[0]["title"], "two");
         orden_base::paths::put(root.join("s").join("t.json"), r#"{"title":"three"}"#).expect("put");
         assert_eq!(list(&root, "s").expect("listed")[0]["title"], "three");
-        let _ = fs::remove_dir_all(&root);
+        let _ = orden_base::carry::delete(&root);
     }
     #[test]
     fn writing_again_replaces_the_line_rather_than_adding_one() {
@@ -230,7 +230,7 @@ mod tests {
         assert_eq!(body.as_deref(), Some(r#"{"title":"two"}"#));
         write(&root, "s", "t", "cut sho").expect_err("not a thread");
         assert_eq!(read(&root, "s", "t").expect("read"), body);
-        let _ = fs::remove_dir_all(&root);
+        let _ = orden_base::carry::delete(&root);
     }
     #[test]
     fn a_thread_deleted_is_gone_from_the_folder_and_the_list() {
@@ -243,7 +243,7 @@ mod tests {
         assert!(!index.contains("Herons"));
         assert!(list(&root, "s").expect("listed").is_empty());
         delete(&root, "s", "t").expect("deleting nothing is fine");
-        let _ = fs::remove_dir_all(&root);
+        let _ = orden_base::carry::delete(&root);
     }
     #[test]
     fn an_id_that_could_name_another_file_is_refused() {
@@ -260,6 +260,6 @@ mod tests {
         let root = folder("long");
         let body = format!("{{}}{}", " ".repeat(MOST_BYTES));
         assert!(write(&root, "s", "t", &body).is_err());
-        let _ = fs::remove_dir_all(&root);
+        let _ = orden_base::carry::delete(&root);
     }
 }

@@ -508,7 +508,7 @@ fn locales(folder: &Path) -> Result<(), String> {
             continue;
         };
         let Ok(Value::Object(messages)) = serde_json::from_str::<Value>(&uncommented(&text)) else {
-            let _ = fs::remove_dir_all(language.path());
+            let _ = orden_base::carry::delete(language.path());
             continue;
         };
         let mut out = Map::new();
