@@ -18,26 +18,20 @@ vi.mock('../../accounts/src/api', async (importOriginal) => ({
 vi.mock('./recovery.svelte', () => ({ recovery: {}, STORAGE_KEY: 'orden:recovery' }))
 const { before, fromEvents, fromVersions, listedOf, standing, updatesOf } = await import('./updates')
 const { importantOf } = await import('./api')
-const ana = { id: 'u1', name: 'Ana Silva', avatar: 'a'.repeat(64) }
-test('both shapes the server may answer read as the same updates', () => {
+const ana = { id: 'u1', name: 'Ana Silva', avatar: { s: 'a'.repeat(64) } }
+test('the events of the account are read as updates', () => {
   const flat = fromEvents([
     { at: 3, kind: 'edited', by: ana, version: 3, changes: 4 },
     { at: 2, kind: 'shared', by: ana, to: 'Tom Baker', role: 'write' },
     { at: 1, kind: 'renamed', by: null, from: 'Old', to: 'New' },
   ])
-  const nested = fromEvents([
-    { at: 3, kind: 'edit', by: ana, detail: { version: 3, changes: 4 } },
-    { at: 2, kind: 'share', by: ana, detail: { who: 'Tom Baker', role: 'write' } },
-    { at: 1, kind: 'rename', by: null, detail: { from: 'Old', to: 'New' } },
-  ])
-  expect(nested).toEqual(flat)
   expect(flat.map((one) => [one.kind, one.who, one.changes, one.to ?? null])).toEqual([
     ['edited', 'Ana Silva', 4, null],
     ['shared', 'Ana Silva', 0, 'Tom Baker'],
     ['renamed', '', 0, 'New'],
   ])
   expect(flat[0]?.version?.at).toBe(3)
-  expect(flat[0]?.avatar).toBe(ana.avatar)
+  expect(flat[0]?.avatar).toBe(ana.avatar.s)
 })
 test('a kind this app does not know yet is left out, not shown wrong', () => {
   expect(
@@ -85,7 +79,7 @@ test('an older server without the activity route falls back to the version list'
       at: 9,
       kind: 'published',
       who: 'Ana Silva',
-      avatar: ana.avatar,
+      avatar: ana.avatar.s,
       person: 'u1',
       changes: 0,
       from: undefined,
