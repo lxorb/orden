@@ -1,5 +1,4 @@
-import { isClock, todayOf } from '@orden/bases'
-import { isDate } from '@orden/markdown/task-line'
+import { isClock, isDay, todayOf } from '@orden/bases'
 import { complete, type Message, type Provider } from '../../ai-providers/src/api'
 import { isPriority } from '../../tasks-model/src/api'
 import type { Entry } from './entry'
@@ -26,10 +25,8 @@ export function entryFrom(reply: string, said: string, tags: readonly string[]):
   return {
     title: typeof read.text === 'string' && read.text.trim() ? read.text.trim() : said,
     labels: tags.filter((one) => named.includes(one)),
-    ...(typeof start === 'string' && isDate(start) ? { start, startTime: isClock(startTime) ? startTime : null } : {}),
-    ...(typeof deadline === 'string' && isDate(deadline)
-      ? { deadline, deadlineTime: isClock(deadlineTime) ? deadlineTime : null }
-      : {}),
+    ...(isDay(start) ? { start, startTime: isClock(startTime) ? startTime : null } : {}),
+    ...(isDay(deadline) ? { deadline, deadlineTime: isClock(deadlineTime) ? deadlineTime : null } : {}),
     ...(isPriority(priority) ? { priority } : {}),
   }
 }

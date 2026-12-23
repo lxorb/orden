@@ -294,7 +294,7 @@ export const writeRemind = (remind: readonly Remind[]): string =>
       return one.time
     })
     .join(', ')
-export function isDate(value: string): boolean {
+function isDate(value: string): boolean {
   const found = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
   if (!found) return false
   const [year, month, day] = [Number(found[1]), Number(found[2]), Number(found[3])]

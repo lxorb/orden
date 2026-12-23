@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { labelsChanged, occurrenceOf, otherOccurrence, overLimit } from './index'
+import { labelsChanged, occurrenceOf, otherOccurrence, overLimit, todoTimes } from './index'
 
 describe('a change to a todo, the same on a device and on the account', () => {
   test('labels named to add and take off change those only, on the labels it has now, cleaned as labels are', () => {
@@ -53,4 +53,8 @@ describe('a change to a todo, the same on a device and on the account', () => {
     expect(otherOccurrence('2026-12-15')).toBe('the todo is on 2026-12-15 now, not on the date this tick was for')
     expect(otherOccurrence(null)).toBe('the todo has no date now, not the date this tick was for')
   })
+})
+test('a stored date that no calendar has counts as no date, and its time goes with it', () => {
+  const held = { start: '2026-02-30', startTime: '09:00', deadline: '2028-02-29', deadlineTime: '18:00' }
+  expect(todoTimes(held)).toEqual({ ...held, start: null, startTime: null })
 })

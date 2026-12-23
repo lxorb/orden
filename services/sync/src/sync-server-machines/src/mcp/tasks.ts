@@ -7,6 +7,7 @@ import {
   TICK_NOT_AGAIN,
   dueMoment,
   isClock,
+  isDay,
   parseRule,
   type Row,
   ruleText,
@@ -178,23 +179,17 @@ interface Todo {
   subtasks: unknown[]
   order: number
 }
-const DAY = /^\d{4}-\d{2}-\d{2}$/
 const texts = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : []
 function todoOf(id: string, fields: Fields): Todo | null {
   if (fields.kind !== 'todo' || fields.gone === true || typeof fields.title !== 'string') return null
   const priority = fields.priority
-  const days = {
-    start: isDay(fields.start) ? fields.start : null,
-    deadline: isDay(fields.deadline) ? fields.deadline : null,
-  }
   return {
     id,
     title: fields.title,
     description: typeof fields.description === 'string' ? fields.description : '',
     labels: texts(fields.labels),
-    ...days,
-    ...todoTimes(days, fields),
+    ...todoTimes(fields),
     repeat: typeof fields.repeat === 'string' && fields.repeat !== '' ? fields.repeat : null,
     priority: typeof priority === 'number' && [0, 1, 2, 3].includes(priority) ? priority : 0,
     done: fields.done === true,
@@ -213,7 +208,6 @@ async function heldTodos(env: Env, userId: string): Promise<Map<string, Fields>>
   }
   return out
 }
-const isDay = (value: unknown): value is string => typeof value === 'string' && DAY.test(value)
 function clearedOr(args: Args, name: string, is: (value: unknown) => value is string, what: string) {
   const value = args[name]
   if (value === undefined) return undefined

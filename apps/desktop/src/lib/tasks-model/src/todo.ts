@@ -1,6 +1,7 @@
 import {
   cleanLabel,
   isClock,
+  isDay,
   labelsChanged,
   occurrenceOf,
   overLimit,
@@ -78,9 +79,6 @@ export function titledOf(text: string): { title: string; description?: string } 
     description: fittedDescription(text),
   }
 }
-const DAY = /^\d{4}-\d{2}-\d{2}$/
-const isDay = (value: unknown): value is string =>
-  typeof value === 'string' && DAY.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
 export const isPriority = (value: unknown): value is Priority =>
   typeof value === 'number' && (PRIORITIES as readonly number[]).includes(value)
 export { cleanLabel, labelsChanged, occurrenceOf, TICK_NOT_AGAIN }
@@ -94,17 +92,12 @@ function subtaskOf(value: string): Subtask | null {
 export function todoOf(id: string, fields: InboxFields): Todo | null {
   if (fields.kind !== KIND || fields.gone === true || typeof fields.title !== 'string') return null
   const priority = fields.priority
-  const days = {
-    start: isDay(fields.start) ? fields.start : null,
-    deadline: isDay(fields.deadline) ? fields.deadline : null,
-  }
   return {
     id,
     title: fields.title,
     description: text(fields.description),
     labels: texts(fields.labels),
-    ...days,
-    ...todoTimes(days, fields),
+    ...todoTimes(fields),
     priority: isPriority(priority) ? priority : 0,
     done: fields.done === true,
     doneAt: typeof fields.doneAt === 'number' ? fields.doneAt : null,

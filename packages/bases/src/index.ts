@@ -11,6 +11,7 @@ export {
   dueMoment,
   hasBegun,
   isClock,
+  isDay,
   isOverdue,
   timesWith,
   timeWithoutDay,
