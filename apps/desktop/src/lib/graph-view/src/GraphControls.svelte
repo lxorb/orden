@@ -34,14 +34,13 @@
     onplay: () => void
     onscrub: (at: number) => void
   } = $props()
-  type Dial = 'depth' | 'spread' | 'distance' | 'push' | 'lines' | 'fade'
-  type Toggle = 'orphans' | 'attachments' | 'gather' | 'arrows' | 'sized'
   const CARD_MARK = 'M2 3.5h9M2 9.5h9M4.6 1.9v3.2M8.4 7.9v3.2'
   const ADD_MARK = 'M6.5 3v7M3 6.5h7'
   const DROP_MARK = 'M3.8 3.8l5.4 5.4M9.2 3.8l-5.4 5.4'
   const PLAY_MARK = 'M4 2.6 10.4 6.5 4 10.4z'
   const PAUSE_MARK = 'M4.4 3v7M8.6 3v7'
-  const settings = $derived(workspace.graphSettings.here)
+  const kept = workspace.graphSettings
+  const settings = $derived(kept.here)
   let forcing = $state(false)
   let corner = $state<HTMLElement>()
   $effect(() =>
@@ -54,15 +53,15 @@
   function addGroup() {
     const held = settings.groups
     const colour = (held.length % MOST_GROUPS) + 1
-    workspace.graphSettings.set({ groups: [...held, { query: '', colour }] })
+    kept.set({ groups: [...held, { query: '', colour }] })
   }
   function setGroup(index: number, change: { query?: string; colour?: number }) {
-    workspace.graphSettings.set({
+    kept.set({
       groups: settings.groups.map((group, one) => (one === index ? { ...group, ...change } : group)),
     })
   }
   function dropGroup(index: number) {
-    workspace.graphSettings.set({ groups: settings.groups.filter((_one, at) => at !== index) })
+    kept.set({ groups: settings.groups.filter((_one, at) => at !== index) })
   }
   function nextColour(index: number, colour: number) {
     setGroup(index, { colour: (colour % MOST_GROUPS) + 1 })
@@ -75,7 +74,7 @@
   }
 </script>
 
-{#snippet dial(label: string, key: Dial, least: number, most: number, step: number)}
+{#snippet dial(label: string, value: number, least: number, most: number, step: number, set: (now: number) => void)}
   <div class="dial">
     <span>{label}</span>
     <input
@@ -84,23 +83,18 @@
       min={least}
       max={most}
       {step}
-      value={settings[key]}
+      {value}
       aria-label={label}
-      style:--fill="{((settings[key] - least) / (most - least)) * 100}%"
-      oninput={(event) => workspace.graphSettings.set({ ...settings, [key]: Number(event.currentTarget.value) })}
+      style:--fill="{((value - least) / (most - least)) * 100}%"
+      oninput={(event) => set(Number(event.currentTarget.value))}
     />
   </div>
 {/snippet}
 
-{#snippet toggle(label: string, key: Toggle)}
-  <button
-    class="orden-row"
-    role="switch"
-    aria-checked={settings[key]}
-    onclick={() => workspace.graphSettings.set({ ...settings, [key]: !settings[key] })}
-  >
+{#snippet toggle(label: string, on: boolean, set: (now: boolean) => void)}
+  <button class="orden-row" role="switch" aria-checked={on} onclick={() => set(!on)}>
     <span class="orden-row-label">{label}</span>
-    <span class="orden-switch" class:on={settings[key]} aria-hidden="true"></span>
+    <span class="orden-switch" class:on aria-hidden="true"></span>
   </button>
 {/snippet}
 
@@ -116,12 +110,12 @@
         spellcheck="false"
         autocapitalize="off"
         autocorrect="off"
-        oninput={(event) => workspace.graphSettings.set({ filter: event.currentTarget.value })}
+        oninput={(event) => kept.set({ filter: event.currentTarget.value })}
       />
 
-      {@render toggle('Orphans', 'orphans')}
-      {@render toggle('Attachments', 'attachments')}
-      {@render dial('Depth', 'depth', SHALLOWEST, DEEPEST, 1)}
+      {@render toggle('Orphans', settings.orphans, (orphans) => kept.set({ orphans }))}
+      {@render toggle('Attachments', settings.attachments, (attachments) => kept.set({ attachments }))}
+      {@render dial('Depth', settings.depth, SHALLOWEST, DEEPEST, 1, (depth) => kept.set({ depth }))}
 
       <div class="rule"></div>
 
@@ -168,16 +162,18 @@
       </button>
 
       {#if forcing}
-        {@render dial('Spread', 'spread', LEAST_SPREAD, MOST_SPREAD, 0.25)}
-        {@render dial('Link distance', 'distance', LEAST_DISTANCE, MOST_DISTANCE, 4)}
-        {@render dial('Push', 'push', LEAST_PUSH, MOST_PUSH, 10)}
-        {@render toggle('Gather', 'gather')}
+        {@render dial('Spread', settings.spread, LEAST_SPREAD, MOST_SPREAD, 0.25, (spread) => kept.set({ spread }))}
+        {@render dial('Link distance', settings.distance, LEAST_DISTANCE, MOST_DISTANCE, 4, (distance) =>
+          kept.set({ distance }),
+        )}
+        {@render dial('Push', settings.push, LEAST_PUSH, MOST_PUSH, 10, (push) => kept.set({ push }))}
+        {@render toggle('Gather', settings.gather, (gather) => kept.set({ gather }))}
       {/if}
 
-      {@render dial('Lines', 'lines', LEAST_LINES, MOST_LINES, 1)}
-      {@render dial('Text fade', 'fade', LEAST_FADE, MOST_FADE, 0.25)}
-      {@render toggle('Arrows', 'arrows')}
-      {@render toggle('Size by links', 'sized')}
+      {@render dial('Lines', settings.lines, LEAST_LINES, MOST_LINES, 1, (lines) => kept.set({ lines }))}
+      {@render dial('Text fade', settings.fade, LEAST_FADE, MOST_FADE, 0.25, (fade) => kept.set({ fade }))}
+      {@render toggle('Arrows', settings.arrows, (arrows) => kept.set({ arrows }))}
+      {@render toggle('Size by links', settings.sized, (sized) => kept.set({ sized }))}
 
       {#if span}
         <div class="rule"></div>
@@ -214,7 +210,7 @@
         <span class="orden-row-label">Add view to Essentials</span>
       </button>
 
-      <button class="orden-row" onclick={() => workspace.graphSettings.reset()}>
+      <button class="orden-row" onclick={() => kept.reset()}>
         <span class="orden-row-label">Reset</span>
       </button>
     </div>
