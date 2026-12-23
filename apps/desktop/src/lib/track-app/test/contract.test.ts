@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { backOf, screenOf, specOf, TrackNav, WIDE } from '../src/api'
+import { screenOf, specOf, TrackNav, WIDE } from '../src/api'
 
 const DAY = new Date(2026, 10, 19).getTime()
 describe('the Orden Track shell', () => {
@@ -7,14 +7,13 @@ describe('the Orden Track shell', () => {
     expect(Object.keys(await import('../src/api')).sort()).toEqual([
       'TrackNav',
       'WIDE',
-      'backOf',
       'loadTrackApp',
       'screenOf',
       'specOf',
     ])
     expect(WIDE).toBe(600)
   })
-  test('goes back one page at a time: an activity, the activities, Settings, the time of one activity, the screen, then out of the app', () => {
+  test('goes back one page at a time: an activity, the activities, Settings, the time of one activity, where time went, the timeline, the screen, then out of the app', () => {
     const nav = new TrackNav()
     expect(nav.back()).toBe(false)
     nav.showDay(DAY + 3_600_000)
@@ -22,18 +21,14 @@ describe('the Orden Track shell', () => {
     nav.settings = true
     nav.activities = true
     nav.activity = 'uni'
-    const seen: unknown[] = []
-    while (nav.deep) {
-      seen.push(backOf(nav))
-      nav.back()
+    nav.places = { from: DAY, to: DAY + 86_400_000 }
+    nav.timeline = true
+    const left = ['activity', 'activities', 'settings', 'drill', 'places', 'timeline', 'screen'] as const
+    const rest = new TrackNav()
+    for (const at of left.keys()) {
+      expect(left.map((one) => nav[one] === rest[one]).indexOf(false)).toBe(at)
+      expect(nav.back()).toBe(true)
     }
-    expect(seen).toEqual([
-      { activity: null },
-      { activities: false },
-      { settings: false },
-      { drill: null },
-      { screen: 'now' },
-    ])
     expect(nav.day).toBe(DAY)
     expect(nav.back()).toBe(false)
   })
@@ -48,9 +43,11 @@ describe('the Orden Track shell', () => {
     nav.drill = { activity: 'uni', from: DAY, to: DAY + 86_400_000 }
     nav.settings = true
     nav.activity = 'uni'
-    expect(nav.paged).toBe(true)
+    nav.places = { from: DAY, to: DAY + 86_400_000 }
+    nav.timeline = true
     nav.show('stats')
-    expect([nav.screen, nav.drill, nav.settings, nav.activity, nav.paged]).toEqual(['stats', null, false, null, false])
+    nav.back()
+    expect([nav.screen, nav.deep]).toEqual(['now', false])
   })
   test('opens the tracker where a time spec points: a day, a range of the stats, else today', () => {
     expect(specOf({ range: 'day', from: null, to: null, day: DAY + 5 })).toEqual({
@@ -78,22 +75,5 @@ describe('the Orden Track shell', () => {
     const nav = new TrackNav()
     nav.open({ range: 'month', from: null, to: null, day: null })
     expect([nav.screen, nav.range]).toEqual(['stats', { kind: 'month', at: null }])
-  })
-  test('closes where time went and the timeline like any page, and a tab closes them too', () => {
-    const nav = new TrackNav()
-    nav.show('stats')
-    nav.places = { from: DAY, to: DAY + 86_400_000 }
-    nav.settings = true
-    expect(nav.paged).toBe(true)
-    expect(backOf(nav)).toEqual({ settings: false })
-    nav.back()
-    expect(backOf(nav)).toEqual({ places: null })
-    nav.back()
-    expect([nav.screen, nav.paged]).toEqual(['stats', false])
-    nav.showDay(DAY)
-    nav.timeline = true
-    expect(backOf(nav)).toEqual({ timeline: false })
-    nav.show('now')
-    expect([nav.timeline, nav.places, nav.paged]).toEqual([false, null, false])
   })
 })

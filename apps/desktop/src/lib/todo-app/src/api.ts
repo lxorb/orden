@@ -1,4 +1,4 @@
-export { backOf, pageOf, TodoNav } from './nav.svelte'
+export { pageOf, TodoNav } from './nav.svelte'
 export { countsOf, groupsOf } from './views'
 export { placeOf, planOf, pressesOf, REMIND_BEFORE, remindWords, sharedWords, widgetOf } from './phone'
 export { followHanded, watchPhone } from './phone.svelte'

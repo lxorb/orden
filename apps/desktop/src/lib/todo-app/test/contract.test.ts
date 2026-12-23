@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest'
 import {
-  backOf,
   countsOf,
   groupsOf,
   pageOf,
@@ -45,20 +44,12 @@ describe('the Orden Todo shell', () => {
     nav.settings = true
     nav.reminders = true
     nav.adding = ''
-    const seen: unknown[] = []
-    while (nav.deep) {
-      seen.push(backOf(nav))
-      nav.back()
+    const left = ['adding', 'reminders', 'settings', 'sorting', 'open', 'screen', 'view'] as const
+    const rest = new TodoNav()
+    for (const at of left.keys()) {
+      expect(left.map((one) => nav[one] === rest[one]).indexOf(false)).toBe(at)
+      expect(nav.back()).toBe(true)
     }
-    expect(seen).toEqual([
-      { adding: null },
-      { reminders: false },
-      { settings: false },
-      { sorting: false },
-      { open: null },
-      { screen: 'list' },
-      { view: 'today' },
-    ])
     expect(nav.back()).toBe(false)
   })
   test('every page is pushed over the root, and a todo sits beside the list on a wide screen instead', () => {

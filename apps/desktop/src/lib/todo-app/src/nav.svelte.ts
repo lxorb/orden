@@ -1,27 +1,19 @@
+import { stepBack } from '../../platform/src/api'
+
 export type TodoScreen = 'list' | 'board'
 export type TodoView = 'today' | 'upcoming' | 'all'
 export type TodoPage = 'todo' | 'sorting' | 'you'
 export const WIDE = 600
-export interface TodoShown {
-  readonly screen: TodoScreen
-  readonly view: TodoView
-  readonly open: string | null
-  readonly adding: string | null
-  readonly settings: boolean
-  readonly reminders: boolean
-  readonly sorting: boolean
-}
-export function backOf(shown: TodoShown): Partial<TodoShown> | null {
-  if (shown.adding !== null) return { adding: null }
-  if (shown.reminders) return { reminders: false }
-  if (shown.settings) return { settings: false }
-  if (shown.sorting) return { sorting: false }
-  if (shown.open !== null) return { open: null }
-  if (shown.screen !== 'list') return { screen: 'list' }
-  if (shown.view !== 'today') return { view: 'today' }
-  return null
-}
-export function pageOf(shown: TodoShown, beside: boolean): TodoPage | null {
+const REST = {
+  adding: null,
+  reminders: false,
+  settings: false,
+  sorting: false,
+  open: null,
+  screen: 'list',
+  view: 'today',
+} as const
+export function pageOf(shown: TodoNav, beside: boolean): TodoPage | null {
   if (shown.settings) return 'you'
   if (shown.sorting) return 'sorting'
   if (shown.open !== null && !(beside && shown.screen === 'list')) return 'todo'
@@ -36,7 +28,7 @@ export class TodoNav {
   reminders = $state(false)
   sorting = $state(false)
   get deep(): boolean {
-    return backOf(this) !== null
+    return stepBack<TodoNav>(this, REST) !== null
   }
   show(screen: TodoScreen) {
     this.leave()
@@ -56,10 +48,9 @@ export class TodoNav {
     this.adding = words
   }
   back(): boolean {
-    const step = backOf(this)
-    if (!step) return false
-    Object.assign(this, step)
-    return true
+    const step = stepBack<TodoNav>(this, REST)
+    Object.assign(this, step ?? {})
+    return step !== null
   }
   private leave() {
     this.settings = false

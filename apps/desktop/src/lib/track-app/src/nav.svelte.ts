@@ -1,6 +1,6 @@
 import type { TimeRange, TimeSpecSeen } from '@orden/contracts'
 import type { Component } from 'svelte'
-import { midnightOf } from '../../platform/src/api'
+import { midnightOf, stepBack } from '../../platform/src/api'
 
 export type Screen = 'now' | 'day' | 'stats'
 export const WIDE = 600
@@ -50,25 +50,8 @@ export interface TrackParts {
   refreshed(): Promise<void>
   watchTrack(): () => void
 }
-export interface Shown {
-  readonly screen: Screen
-  readonly drill: Drill | null
-  readonly places: Span | null
-  readonly timeline: boolean
-  readonly settings: boolean
-  readonly activities: boolean
-  readonly activity: string | null
-}
-export function backOf(shown: Shown): Partial<Shown> | null {
-  if (shown.activity !== null) return { activity: null }
-  if (shown.activities) return { activities: false }
-  if (shown.settings) return { settings: false }
-  if (shown.drill !== null) return { drill: null }
-  if (shown.places !== null) return { places: null }
-  if (shown.timeline) return { timeline: false }
-  if (shown.screen !== 'now') return { screen: 'now' }
-  return null
-}
+const PAGES = { activity: null, activities: false, settings: false, drill: null, places: null, timeline: false }
+const REST = { ...PAGES, screen: 'now' } as const
 const KINDS = ['week', 'month', 'year'] as const
 export function specOf(spec: TimeSpecSeen): { screen: Screen; day: number | null; range: TimeRange | null } {
   if (spec.range === 'custom' && spec.from !== null && spec.to !== null)
@@ -93,36 +76,19 @@ export class TrackNav {
   activities = $state(false)
   activity = $state<string | null>(null)
   get deep(): boolean {
-    return backOf(this) !== null
-  }
-  get paged(): boolean {
-    return (
-      this.drill !== null ||
-      this.places !== null ||
-      this.timeline ||
-      this.settings ||
-      this.activities ||
-      this.activity !== null
-    )
+    return stepBack<TrackNav>(this, REST) !== null
   }
   show(screen: Screen) {
-    this.screen = screen
-    this.drill = null
-    this.places = null
-    this.timeline = false
-    this.settings = false
-    this.activities = false
-    this.activity = null
+    Object.assign(this, PAGES, { screen })
   }
   showDay(day: number) {
     this.show('day')
     this.day = midnightOf(day)
   }
   back(): boolean {
-    const step = backOf(this)
-    if (!step) return false
-    Object.assign(this, step)
-    return true
+    const step = stepBack<TrackNav>(this, REST)
+    Object.assign(this, step ?? {})
+    return step !== null
   }
   open(spec: TimeSpecSeen) {
     const to = specOf(spec)
