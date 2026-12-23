@@ -1,33 +1,16 @@
-import { describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Arrival, BOOT_PATIENCE, PATIENCE, statusLine } from './arrival.svelte'
 import { heldLine } from '../../../online-link/src/api'
 import { refusalWords } from './words'
 
-function fakeClock() {
-  let now = 0
-  let due: { at: number; run: () => void }[] = []
-  return {
-    after(ms: number, run: () => void) {
-      const one = { at: now + ms, run }
-      due.push(one)
-      return () => {
-        due = due.filter((other) => other !== one)
-      }
-    },
-    pass(ms: number) {
-      now += ms
-      const ready = due.filter((one) => one.at <= now)
-      due = due.filter((one) => one.at > now)
-      for (const one of ready) one.run()
-    },
-  }
-}
+const clock = { pass: (ms: number) => vi.advanceTimersByTime(ms) }
 function arriving() {
-  const clock = fakeClock()
-  const arrival = new Arrival(clock)
+  const arrival = new Arrival()
   arrival.begin()
   return { clock, arrival }
 }
+beforeEach(() => void vi.useFakeTimers())
+afterEach(() => void vi.useRealTimers())
 describe('an online terminal on its way to its screen', () => {
   test('says what it waits on: the socket, the machine starting, the screen put back', () => {
     const { arrival } = arriving()

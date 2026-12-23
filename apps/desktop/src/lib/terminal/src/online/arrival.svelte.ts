@@ -1,6 +1,7 @@
 import type { DownReason } from '@orden/online/wire'
 import type { Machine } from '../source'
 import { heldLine, type Holder } from '../../../online-link/src/api'
+import { whenQuiet } from '../../../platform/src/api'
 import { refusalWords } from './words'
 
 export const PATIENCE = 45_000
@@ -14,15 +15,6 @@ export type Status =
   | { press: 'Reconnect' | 'Restart' }
 type At =
   { is: 'waiting' } | { is: 'here' } | { is: 'held'; holder: Holder } | { is: 'failed'; words: string; gone: boolean }
-interface Clock {
-  after(ms: number, run: () => void): () => void
-}
-const timers: Clock = {
-  after: (ms, run) => {
-    const timer = setTimeout(run, ms)
-    return () => clearTimeout(timer)
-  },
-}
 export function statusLine(status: Status): string {
   if ('failed' in status) return status.failed
   if ('held' in status) return status.held
@@ -43,8 +35,14 @@ export class Arrival {
   private state = $state<Machine | null>(null)
   private booted = $state(false)
   private link = $state<'up' | 'down' | 'starting'>('up')
-  private giveUp: (() => void) | null = null
-  constructor(private readonly clock: Clock = timers) {}
+  private readonly tired = whenQuiet(
+    () => this.fail(''),
+    () => (this.booted ? BOOT_PATIENCE : PATIENCE),
+  )
+  private readonly dropped = whenQuiet(() => {
+    this.lost()
+    if (this.link === 'starting') this.machine('starting')
+  }, RELINK_GRACE)
   get here(): boolean {
     return this.at.is === 'here'
   }
@@ -84,13 +82,8 @@ export class Arrival {
   relink(link: 'up' | 'down' | 'starting'): void {
     this.link = link
     this.heard()
-    if (!this.here) return
-    this.stop()
-    if (link === 'up') return
-    this.giveUp = this.clock.after(RELINK_GRACE, () => {
-      this.lost()
-      if (link === 'starting') this.machine('starting')
-    })
+    if (link === 'up') this.dropped.cancel()
+    else if (this.here) this.dropped()
   }
   linkedNow(open: boolean): void {
     this.linked = open
@@ -130,15 +123,12 @@ export class Arrival {
     this.at = { is: 'here' }
   }
   stop(): void {
-    this.giveUp?.()
-    this.giveUp = null
+    this.tired.cancel()
+    this.dropped.cancel()
   }
   private wait(): void {
     this.stop()
     if (this.at.is !== 'waiting') this.at = { is: 'waiting' }
-    this.giveUp = this.clock.after(this.booted ? BOOT_PATIENCE : PATIENCE, () => {
-      this.giveUp = null
-      this.fail('')
-    })
+    this.tired()
   }
 }

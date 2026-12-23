@@ -95,7 +95,8 @@ test('a build with no pages hands the web on, but no sign-in it could not finish
   expect([world.external, offered, world.opened]).toEqual([[DEVICE], [DEVICE], []])
 })
 test('the wait says where it is, and a boot that failed offers to try again', () => {
-  const arrival = new Arrival({ after: () => () => undefined })
+  const arrival = new Arrival()
+  onTestFinished(() => arrival.stop())
   arrival.begin()
   const props = {
     get status() {
