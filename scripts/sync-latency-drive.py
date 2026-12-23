@@ -12,7 +12,6 @@ import sys
 import tempfile
 import threading
 import time
-import uuid
 import zlib
 from typing import Any
 from fresh_app import ended, fresh
@@ -198,11 +197,6 @@ def watch(native: Native, stop: threading.Event) -> None:
             note("native", "runner", f"version status runner engine passing hidden focus: {now}")
             last = now
         stop.wait(0.25)
-def second_token(worker: harness.Worker) -> str:
-    token = uuid.uuid4().hex + uuid.uuid4().hex
-    user = worker.query(f"select id from users where email = '{EMAIL}'")[0]["id"]
-    worker.sql(harness.session_row(hashlib.sha256(token.encode()).hexdigest(), user, int(time.time() * 1000)))
-    return token
 def web_page(browser: Any, token: str) -> Any:
     context = browser.new_context(viewport={"width": 1100, "height": 700})
     context.add_init_script(f"localStorage.setItem('orden:session', {json.dumps(token)})")
@@ -435,7 +429,7 @@ def main() -> int:
                 " await ws.loadTree(); return true"
             )
             native.until(f"const p = (() => {{ {PATHS} }})(); return p.includes('Seed.md') && p.includes('Second.md')", "[native] the seeds")
-            page = web_page(browser, token if args.shared else second_token(worker))
+            page = web_page(browser, token if args.shared else worker.account(EMAIL))
             web_until(page, "(n) => window.ordenApp.workspace.spaces.some((one) => one.name === n)", "[web] the space", SPACE)
             page.evaluate(
                 "async (name) => { const ws = window.ordenApp.workspace;"

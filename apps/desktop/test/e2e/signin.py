@@ -119,8 +119,7 @@ def deletes(browser) -> None:
 @DRIVE.part(bare=True)
 def ended_elsewhere(browser) -> None:
     [token] = WORKER.people("Dora")
-    [user] = WORKER.query("select id from users where email = 'dora@example.com'")
-    other = WORKER.session(user["id"])
+    other = WORKER.account("dora@example.com")
     lost = DRIVE.page(browser, **kit.DESK)
     knocks: list[str] = []
     lost.on("websocket", lambda made: knocks.append(made.url) if "/v2/hub" in made.url else None)
@@ -145,7 +144,7 @@ def ended_elsewhere(browser) -> None:
 def face_and_status(browser) -> None:
     ann, ben = WORKER.people("Eva", "Finn")
     space, _ = WORKER.space(ann, "Plans", {"plan.md": "# Plan\n\nwhat we do\n"})
-    WORKER.member(space, "Finn")
+    WORKER.member(ann, space, ben)
     page = WORKER.at(browser, ann, "Plans", "plan.md")
     DRIVE.check(not page.locator(".foot .dot").count(), "a status shows with nobody to chat with")
     account_page(page)

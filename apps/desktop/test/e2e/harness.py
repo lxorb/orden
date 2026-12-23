@@ -3,7 +3,6 @@ import contextlib
 import errno
 import faulthandler
 import functools
-import hashlib
 import http.server
 import io
 import json
@@ -12,6 +11,7 @@ import re
 import shutil
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -21,7 +21,6 @@ import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
-import uuid
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import date, timedelta
 from pathlib import Path
@@ -996,12 +995,6 @@ def opened(call: urllib.request.Request, timeout: float = 60) -> bytes:
                     refused.url, refused.code, refused.msg, refused.headers, io.BytesIO(said)
                 ) from None
         time.sleep(0.5)
-def session_row(digest: str, user: str, now: int) -> str:
-    return (
-        "insert into sessions (token_hash, user_id, created_at, expires_at, id, name, last_used_at)"
-        f" values ('{digest}', '{user}', {now}, {now + 86_400_000}, '{uuid.uuid4().hex[:16]}',"
-        f" 'Drive', {now});"
-    )
 def request(
     path: str,
     token: str | None = None,
@@ -1125,32 +1118,20 @@ class Worker:
         return "\n".join(self.log.read_text("utf-8", errors="replace").splitlines()[-lines:])
     def written(self) -> str:
         return self.log.read_text("utf-8", errors="replace") if self.log.exists() else ""
-    def sql(self, statement: str) -> str:
-        return self._execute(statement).stdout
-    def query(self, statement: str) -> list[dict[str, Any]]:
-        done = self._execute(statement, "--json")
-        answer = json.loads(done.stdout)
-        return list(answer[0].get("results", [])) if answer else []
-    def _execute(self, statement: str, *how: str) -> subprocess.CompletedProcess[str]:
+    def database(self) -> Path:
+        assert self.state is not None
+        [held] = [one for one in self.state.glob("v3/d1/*/*.sqlite") if one.name != "metadata.sqlite"]
+        return held
+    def sql(self, statement: str) -> None:
+        if self.process is not None:
+            raise SystemExit(f"the Worker is running, and a second writer locks it out of its database: {statement}")
         self.prepare()
-        for tries in range(10):
-            done = self.wrangler(
-                "d1",
-                "execute",
-                "nib",
-                "--local",
-                "--persist-to",
-                str(self.state),
-                *how,
-                f"--command={statement}",
-            )
-            busy = "SQLITE_BUSY" in done.stdout + done.stderr
-            if done.returncode == 0 or not busy:
-                break
-            time.sleep(0.2 * (tries + 1))
-        if done.returncode != 0:
-            raise SystemExit(f"that query failed:\n{statement}\n{done.stdout}\n{done.stderr}")
-        return done
+        with contextlib.closing(sqlite3.connect(self.database())) as database:
+            database.executescript(statement)
+    def query(self, statement: str) -> list[dict[str, Any]]:
+        with contextlib.closing(sqlite3.connect(f"{self.database().as_uri()}?mode=ro", uri=True)) as database:
+            database.row_factory = sqlite3.Row
+            return [dict(row) for row in database.execute(statement)]
     def request(
         self,
         path: str,
@@ -1169,10 +1150,6 @@ class Worker:
         token = str(self.request("/v1/auth/verify", body={"email": email, "code": code})["token"])
         if name:
             self.request("/v1/me", token, {"name": name}, method="PATCH")
-        return token
-    def session(self, user: str) -> str:
-        token = uuid.uuid4().hex + uuid.uuid4().hex
-        self.sql(session_row(hashlib.sha256(token.encode()).hexdigest(), user, int(time.time() * 1000)))
         return token
     def page(self, browser: Any, token: str = "", **options: Any) -> Any:
         page = self.drive.page(browser, **options)

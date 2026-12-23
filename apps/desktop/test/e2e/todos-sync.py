@@ -21,9 +21,7 @@ def comes(page: Any, holds: str, what: str) -> None:
     held = f"async () => {{ const {{ todos }} = await window.ordenApp.tasks(); await todos.exchange(); return ({holds})(todos.todos) }}"
     DRIVE.waited(page, held, what)
 def two_devices(browser: Any, email: str) -> tuple[Any, Any]:
-    token = WORKER.account(email)
-    user = WORKER.request("/v1/me", token)["user"]["id"]
-    pages = [WORKER.page(browser, one, **kit.DESK) for one in (token, WORKER.session(user))]
+    pages = [WORKER.page(browser, WORKER.account(email), **kit.DESK) for _ in range(2)]
     return listed(pages[0]), listed(pages[1])
 @DRIVE.part(bare=True)
 def todos_made_before_the_account_go_into_it(browser: Any) -> None:
@@ -36,7 +34,7 @@ def todos_made_before_the_account_go_into_it(browser: Any) -> None:
     DRIVE.ready(desk)
     wait_for(desk, "window.ordenApp.account.signedIn", "the account")
     listed(desk).locator(f"{PANEL} [data-todo]", has_text="Read a book").wait_for()
-    other = listed(WORKER.page(browser, WORKER.session(WORKER.request("/v1/me", token)["user"]["id"]), **kit.DESK))
+    other = listed(WORKER.page(browser, WORKER.account("todos@example.com"), **kit.DESK))
     comes(other, "(all) => all.some((one) => one.title === 'Call the bank' && one.labels[0] === 'admin') && all.length === 2",
           "a second device with both todos and the label")
     add(other, "From the other")

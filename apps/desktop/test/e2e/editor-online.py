@@ -35,10 +35,8 @@ def started() -> None:
     WORKER.start()
 
 
-def person(name: str) -> tuple[str, str]:
-    email = f"{name}@example.com"
-    token = WORKER.account(email)
-    return token, WORKER.query(f"select id from users where email = '{email}'")[0]["id"]
+def person(name: str) -> str:
+    return WORKER.account(f"{name}@example.com")
 
 
 def seeded(token: str, name: str, notes: list[str]) -> str:
@@ -84,7 +82,7 @@ def whole(held: dict[str, str], notes: list[str], when: str) -> None:
 
 @DRIVE.part(bare=True)
 def undone_in_a_burst(browser) -> None:
-    token, _ = person("burst")
+    token = person("burst")
     notes = [*(f"Big/n{at}.md" for at in range(12)), *(f"Big/Sub/s{at}.md" for at in range(3)), "keep.md"]
     space = seeded(token, "Burst", notes)
     a, b = (device(browser, token, "Burst", len(notes)) for _ in range(2))
@@ -103,7 +101,7 @@ def undone_in_a_burst(browser) -> None:
 
 @DRIVE.part(bare=True)
 def undone_while_another_writes(browser) -> None:
-    token, _ = person("mixed")
+    token = person("mixed")
     notes = [*(f"n{at}.md" for at in range(8)), "Box/inside.md"]
     space = seeded(token, "Mixed", notes)
     a, b = (device(browser, token, "Mixed", len(notes)) for _ in range(2))
@@ -127,7 +125,7 @@ def undone_while_another_writes(browser) -> None:
 
 @DRIVE.part(bare=True)
 def two_accounts_one_name(browser) -> None:
-    (alice, alice_id), (bob, bob_id) = person("alice"), person("bob")
+    alice, bob = person("alice"), person("bob")
     seeded(alice, "Journal", ["alice day.md"])
     seeded(bob, "Journal", ["bob day.md"])
     page = device(browser, alice, "Journal", 1)
@@ -135,7 +133,7 @@ def two_accounts_one_name(browser) -> None:
     page.locator(".cm-line", has_text="words of").click()
     page.keyboard.press("End")
     page.keyboard.type(", and late ones")
-    token = WORKER.session(bob_id)
+    token = person("bob")
     page.evaluate("() => window.ordenApp.account.signOut()")
     wait_for(page, "!window.ordenApp.account.signedIn", "alice to be signed out")
     seen = page.evaluate(
@@ -155,7 +153,7 @@ def two_accounts_one_name(browser) -> None:
     page.evaluate("() => { const ws = window.ordenApp.workspace; return ws.selectSpace(ws.spaces.find((one) => one.name === 'Journal').id) }")
     wait_for(page, f"async () => 'bob day.md' in await ({HERE})()", "bob's note")
     check(list(page.evaluate(HERE)) == ["bob day.md"], f"bob's Journal holds {list(page.evaluate(HERE))}")
-    for name, whose, wanted in (("alice", WORKER.session(alice_id), ", and late ones"), ("bob", bob, "words of bob day")):
+    for name, whose, wanted in (("alice", person("alice"), ", and late ones"), ("bob", bob, "words of bob day")):
         spaces = {one["name"]: one["id"] for one in WORKER.request("/v1/spaces", whose)["spaces"]}
         check("Journal" in spaces and "Journal 2" not in spaces, f"{name}'s account names its spaces {list(spaces)}")
         held = account(whose, spaces["Journal"])
@@ -164,7 +162,7 @@ def two_accounts_one_name(browser) -> None:
 
 @DRIVE.part(bare=True)
 def a_picture_before_its_upload(browser) -> None:
-    token, _ = person("pictures")
+    token = person("pictures")
     page = WORKER.page(browser, token, service_workers="block", **kit.DESK)
     note = Note(DRIVE, page, "Here:\n\n§")
     held, failing = [], False

@@ -185,8 +185,7 @@ def switched(browser) -> None:
     write(page, {"Three.md": "bob words\n"})
     reaches(bob, lambda now: "Three.md" in now["Bob private"], "what Bob wrote")
     DRIVE.check("alice" not in json.dumps(held(bob)), f"the words of Alice reached the account of Bob: {held(bob)}")
-    owner = WORKER.query("select id from users where email = 'alice@example.com'")[0]["id"]
-    alice = WORKER.session(owner)
+    alice = WORKER.account("alice@example.com")
     become(alice, "Alice private", "Bob private")
     holds(DRIVE, page, ["One.md", "Two.md"], "the space of Alice when Alice is back")
     want = {"One.md": "alice secret one\n", "Two.md": "alice secret two\n"}
