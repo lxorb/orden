@@ -187,7 +187,7 @@ const ALWAYS_WITH: Pair[] = [
   {
     law: 'a page opened inside another with a Back of its own is closed by the Back of a phone',
     using: /\sonback=\{/,
-    needs: /closeOnBack\(/,
+    needs: /(?:closeOnBack|layer)\(/,
   },
   {
     law: 'a view that draws what a note embeds draws again when a lock opens or shuts',

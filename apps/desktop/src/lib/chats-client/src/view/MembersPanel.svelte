@@ -4,7 +4,7 @@
   import Copy from 'lucide/dist/esm/icons/copy.mjs'
   import type { Who } from '@orden/chats'
   import { cubicOut } from 'svelte/easing'
-  import { closeOnBack, menu, type MenuEntry, overlays, viewport } from '../../../ui-kit/src/api'
+  import { layer, menu, type MenuEntry, viewport } from '../../../ui-kit/src/api'
   import { copyText } from '../../../ui-controls/src/api'
   import { dur, fly, localNumber } from '../../../platform/src/api'
   import { Avatar } from '../../../faces/src/api'
@@ -56,8 +56,7 @@
   const heights = $derived(new Heights(lines.map((line) => HEIGHTS[line.kind])))
   const drawn = $derived(heights.span(top, height, HEIGHTS.member * SPARE))
   const RANK_WORDS: Record<Rank, string> = { owner: 'Owners', member: 'Members', bot: 'Bots' }
-  $effect(() => (sheet ? overlays.show(onclose, () => [panel]) : undefined))
-  $effect(() => closeOnBack(sheet, onclose))
+  $effect(() => layer(sheet, onclose, () => [panel]))
   function press(event: MouseEvent, member: Listed) {
     const id = accountOf(member.who)
     const profile = host().showProfile
