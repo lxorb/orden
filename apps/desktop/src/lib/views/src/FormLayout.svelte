@@ -46,18 +46,14 @@
     if (missing.length) return
     sending = true
     const said = { title, values }
-    title = ''
-    values = {}
-    let path: string | null = null
     try {
       const name = said.title.trim() || 'Untitled'
-      path = await addNote(base, live.at, kit.home, { title: name, properties, open: false })
-      if (path !== null) sent = { path, name }
+      const path = await addNote(base, live.at, kit.home, { title: name, properties, open: false })
+      if (path === null) return
+      sent = { path, name }
+      if (title === said.title) title = ''
+      values = Object.fromEntries(Object.entries(values).filter(([field, now]) => now !== said.values[field]))
     } finally {
-      if (path === null) {
-        title ||= said.title
-        values = { ...said.values, ...values }
-      }
       sending = false
     }
   }

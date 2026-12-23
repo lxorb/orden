@@ -195,6 +195,8 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
   const frozen = view?.orden.freeze ?? 0
   const formula = column.startsWith('formula.') ? base.formulas[column.slice(8)] : undefined
   const note = isNoteProperty(column)
+  const key = bare(column)
+  const needed = view?.orden.required?.includes(key) === true
   const format = formatOf(base, column)
   return [
     {
@@ -278,12 +280,11 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
           {
             label: 'Required',
             icon: Asterisk,
-            checked: view.orden.required?.includes(bare(column)) === true,
+            checked: needed,
             run: () =>
               void kit.changed((b, i) => {
-                const was = b.views[i]?.orden.required ?? []
-                const key = bare(column)
-                const next = was.includes(key) ? was.filter((one) => one !== key) : [...was, key]
+                const others = (b.views[i]?.orden.required ?? []).filter((one) => one !== key)
+                const next = needed ? others : [...others, key]
                 return setViewOrden(b, i, { required: next.length ? next : undefined })
               }),
           },

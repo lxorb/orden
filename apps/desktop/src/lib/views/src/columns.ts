@@ -45,7 +45,7 @@ export { bare }
 export const isWhen = (property: string | undefined): boolean =>
   property === 'formula.when' || property === 'formula.ordenWhen'
 export function isNoteProperty(property: string): boolean {
-  return !/^(file|formula|task|this)\./.test(property)
+  return !/^(file|formula|task|this|button)\./.test(property)
 }
 const TASK_EDITORS: Partial<Record<string, Editor>> = Object.fromEntries([
   ['text', 'words'],

@@ -11,7 +11,7 @@
   const automations = $derived(live.base ? readAutomations(live.base) : [])
   const keys = $derived(noteKeys(live.base, live.rows))
   const ADDED = ''
-  const free = ({ set }: Automation) => keys.filter((one) => held(set, one) === undefined)
+  const free = ({ set }: Automation, own?: string) => keys.filter((one) => one === own || held(set, one) === undefined)
   const replaced = (base: Base, shown: readonly Automation[], at: number, next: Automation | null) =>
     withAutomations(base, edited(readAutomations(base), shown, at, next))
   const change = (at: number, next: Automation | null) => kit.changeBase(replaced, automations, at, next)
@@ -81,7 +81,10 @@
         <Select
           label="Property"
           value={key}
-          options={[...new Set([...free(automation), key])].map((one) => ({ value: one, label: one }))}
+          options={(keys.includes(key) ? free(automation, key) : [key, ...free(automation)]).map((one) => ({
+            value: one,
+            label: one,
+          }))}
           onchange={(next: string) =>
             change(at, {
               ...automation,

@@ -44,8 +44,6 @@ describe('the form, once Send is pressed', () => {
   test('keeps what is typed for the next note while the last one is made', async () => {
     made.path = '/space/Fix the sync.md'
     const { title, done } = shown(true)
-    flushSync()
-    expect(title.value).toBe('')
     title.value = 'Next'
     title.dispatchEvent(new Event('input', { bubbles: true }))
     await new Promise((settled) => setTimeout(settled, 0))
