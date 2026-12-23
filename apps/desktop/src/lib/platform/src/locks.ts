@@ -344,7 +344,9 @@ export async function heldUntilTaken(name: string, held: () => void, steal: bool
   }
   const locks = locksHere()
   if (!locks) return forLife()
-  await locks.request(name, { steal }, forLife).catch(() => undefined)
+  await Promise.resolve()
+    .then(() => locks.request(name, { steal }, forLife))
+    .catch(() => undefined)
 }
 export async function holdIfFree(name: string): Promise<(() => void) | null> {
   const locks = locksHere()
