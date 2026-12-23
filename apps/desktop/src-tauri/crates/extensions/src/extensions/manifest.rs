@@ -116,7 +116,7 @@ fn about(manifest: &Value, lookup: impl Fn(&str) -> Option<String>) -> About {
         name: named.and_then(lookup).unwrap_or(name),
     }
 }
-fn picture(icons: &Value) -> Option<String> {
+pub fn picture(icons: &Value) -> Option<String> {
     let sizes = icons.as_object().into_iter().flatten();
     let largest = sizes
         .filter_map(|(size, path)| Some((size.parse::<u32>().ok()?, path.as_str()?)))
