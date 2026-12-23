@@ -45,6 +45,7 @@ export interface Device {
   create(vault: string, content: Content): Promise<string>
   change(id: string, next: (envelope: Item) => Item): Promise<void>
   remove(id: string): Promise<void>
+  removeVault(id: string): Promise<void>
   item(id: string): Item
   pending(): unknown[]
 }

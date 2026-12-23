@@ -6,11 +6,13 @@ import type { Change, ItemRow, KeyringRow, VaultRow } from './local'
 import { attachmentsUnder } from './item-keys'
 import { mergedEnvelope } from './merge'
 import { mergedMeta } from './pull'
+import { itemsBack } from './removed'
 import type { Held, HeldVault } from './rows'
 import { heldWith, historyUnder, keptUnder, openedRow, pendingRow } from './rows'
 import { sameContent, sealPuts, tombstoneOf, versionsOf } from './rows'
 import type { Answer, Landed } from './sync'
-import { currentItem, currentKeyring, currentVault, NO_SUCH_ITEM, NOT_YOUR_ROLE, ROTATED, STALE } from './sync'
+import { currentItem, currentKeyring, currentVault } from './sync'
+import { NO_SUCH_ITEM, NOT_YOUR_ROLE, OWNER_STAYS, ROTATED, STALE } from './sync'
 import type { SyncWorld } from './sync-world'
 import {
   accountKeyringMeta,
@@ -108,7 +110,9 @@ async function vaultGivenBack(world: SyncWorld, id: string): Promise<Sent> {
     const now = (await world.rows.vaults()).find((one) => one.id === id)
     const base = await vaultBaseOf(world.rows, id)
     if (!now?.pending || !base) return { answer: 'stuck' }
-    return { change: { vaults: [{ ...now, ...base, pending: false }], meta: [readAgain(world)] }, answer: 'again' }
+    const vault = { ...now, ...base, deleted: false, pending: false }
+    const items = now.deleted ? await itemsBack(world.rows, id) : []
+    return { change: { vaults: [vault], items, meta: [readAgain(world)] }, answer: 'again' }
   })
 }
 async function intoOwnVault(rows: DeviceRows, held: Held, now: ItemRow, envelope: Envelope): Promise<Change> {
@@ -206,6 +210,9 @@ async function pushedVaultGone(world: SyncWorld, row: VaultRow): Promise<Sent> {
   if (base) {
     const answer =
       row.role === 'owner' ? await world.api.deleteVault(row.id) : await world.api.leaveVault(row.id, world.email)
+    if (!answer.ok && (answer.error === NOT_YOUR_ROLE || answer.error === OWNER_STAYS)) {
+      return await vaultGivenBack(world, row.id)
+    }
     if (!answer.ok && answer.status !== 404) return 'stuck'
   }
   await settledVaultGone(world, row)

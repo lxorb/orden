@@ -289,6 +289,22 @@ describe('handing a vault on and leaving it', () => {
     expect(a.items.map((one) => one.id)).not.toContain(id)
     expect((await apiOf(bob).members(vault)).map((one) => one.email)).toEqual([bob.email])
   })
+  test('deleted on a device that did not know it was handed on, it comes back whole', async () => {
+    const { a, vault, id } = await family()
+    const b = await joined(a, vault, bob, 'editor')
+    const other = new k.TestDevice(FAST)
+    expect(await synced(other, ada)).toBe('synced')
+    expect(await other.unlock(PASSWORD)).toBe(true)
+    expect(await synced(other, ada)).toBe('synced')
+    await k.handedOn(sharing(a, ada), vault, bob.email)
+    await other.removeVault(vault)
+    expect(names(other)).not.toContain('Family')
+    expect(await synced(other, ada)).toBe('synced')
+    expect(other.vaults.find((one) => one.name === 'Family')?.role).toBe('manager')
+    expect(content(other, id).password).toBe('one')
+    expect(await synced(b, bob)).toBe('synced')
+    expect(content(b, id).password).toBe('one')
+  })
 })
 describe('a secure link', () => {
   async function linked(views: number | null, expires = HOUR) {

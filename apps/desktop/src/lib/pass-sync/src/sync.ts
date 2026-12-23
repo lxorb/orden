@@ -10,6 +10,7 @@ export const STALE = 'stale'
 export const ROTATED = 'the vault has a newer key'
 export const NO_SUCH_ITEM = 'no such item'
 export const NOT_YOUR_ROLE = 'your role in this vault does not allow that'
+export const OWNER_STAYS = 'the owner cannot leave or be changed - hand the vault on first'
 const PREFIX = '/v2/pass'
 export class Refused extends Error {
   constructor(

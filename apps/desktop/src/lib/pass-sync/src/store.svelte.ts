@@ -33,7 +33,7 @@ import type { Picked } from './attachments'
 import { copySecret } from './clipboard'
 import type { FileApi } from './file-api'
 import { deviceRows } from './device-rows'
-import { forgottenAttachment, forgottenItemFiles, refusedUploads, unsentFiles } from './file-queue'
+import { forgottenAttachment, refusedUploads, unsentFiles } from './file-queue'
 import type { Change, DeviceRow, Done, KeyringRow, Meta, VaultRow } from './local'
 import {
   clearPinTries,
@@ -48,7 +48,8 @@ import {
   writeDevice,
 } from './local'
 import { ownVaults } from './own-vaults'
-import type { Held, HeldItem, Put } from './rows'
+import { removedItems, removedVault } from './removed'
+import type { Held, Put } from './rows'
 import {
   editableItems,
   envelopeOf,
@@ -64,7 +65,6 @@ import {
   replacedKept,
   rowsOn,
   sealPuts,
-  tombstoneOf,
   unlockedAll,
 } from './rows'
 import { SETTINGS_KEY, settingsIn, type LockWay, type PassSettings } from './settings'
@@ -172,15 +172,6 @@ async function puttingOne(held: Held, put: Put): Promise<{ change: Change; answe
   const [answer] = made
   if (!answer) throw new Error('pass: the item was not written')
   return { change, answer }
-}
-async function removing(gone: readonly HeldItem[]): Promise<Change> {
-  const at = Date.now()
-  const rows = gone.map((one) => one.row)
-  const files = await forgottenItemFiles(
-    deviceRows,
-    rows.map((row) => row.id),
-  )
-  return { items: rows.map((row) => tombstoneOf(row, at)), dropVersions: rows, ...files }
 }
 function inPlace<T>(was: T[], now: T[]): T[] {
   return was.length === now.length && was.every((one, at) => one === now[at]) ? was : now
@@ -439,16 +430,7 @@ export class PassStore {
     })
   }
   async deleteVault(id: string): Promise<void> {
-    await this.serial(async (held) => {
-      const { row } = heldVault(held, id)
-      if (held.vaults.size <= 1) throw new Error('pass: the last vault cannot be deleted')
-      const inside = [...held.items.values()].filter((one) => one.row.vault === id)
-      const change = await removing(inside)
-      return {
-        change: { ...change, vaults: [{ ...row, rev: row.rev + 1, pending: true, deleted: true }] },
-        answer: undefined,
-      }
-    })
+    await this.serial(async (held) => ({ change: await removedVault(deviceRows, held, id), answer: undefined }))
     if (this.settings.defaultVault === id) this.setSetting('defaultVault', null)
   }
   moveAll(from: string, to: string): Promise<void> {
@@ -497,7 +479,7 @@ export class PassStore {
   private removeThose(which: (item: Item) => boolean): Promise<void> {
     return this.serial(async (held) => {
       const gone = editableItems(held).filter((one) => which(one.item))
-      return { change: await removing(gone), answer: undefined }
+      return { change: await removedItems(deviceRows, gone), answer: undefined }
     })
   }
   move(ids: string[], vault: string, folder: string | null = null): Promise<void> {

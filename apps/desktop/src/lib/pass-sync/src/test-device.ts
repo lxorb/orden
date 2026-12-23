@@ -3,6 +3,7 @@ import type { KdfParams } from '@orden/pass/kdf'
 import { newKeyring, openWithPassword, withSigner } from '@orden/pass/keys'
 import type { Content, Envelope, Item, Vault } from '@orden/pass/types'
 import { refOf, type Change, type ItemRow, type KeyringRow, type VaultRow, type VersionRow } from './local'
+import { removedVault } from './removed'
 import type { Held, Put } from './rows'
 import { envelopeOf, heldItem, heldWith, newId, nothingHeld, sealPuts, tombstoneOf, unlockedAll } from './rows'
 import { replacedKept, rowsOn } from './rows'
@@ -146,6 +147,9 @@ export class TestDevice {
     await this.caughtUp()
     const { row } = heldItem(this.mustHold(), id)
     await this.write({ items: [tombstoneOf(row, Date.now())], dropVersions: [row] })
+  }
+  async removeVault(id: string): Promise<void> {
+    await this.write(await removedVault(this.rows, this.mustHold(), id))
   }
   async move(id: string, vault: string): Promise<void> {
     await this.caughtUp()
