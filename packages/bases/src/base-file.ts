@@ -14,29 +14,17 @@ import {
 import { BasesError } from './errors'
 import { readFilter } from './filter'
 import { held, isPlain, type Plain, present, rest, word, wordsAt } from './plain'
-import type {
-  Base,
-  CardSize,
-  OrdenBase,
-  OrdenProperty,
-  OrdenView,
-  PropertyConfig,
-  RowKinds,
-  SelectOption,
-  Sort,
-  View,
-} from './types'
+import type { Base, OrdenBase, OrdenProperty, OrdenView, PropertyConfig, SelectOption, Sort, View } from './types'
 
 const scalar = (value: unknown): string => word(value) ?? ''
-function readSort(raw: unknown): Sort | null {
+function readSort(raw: unknown): Sort | undefined {
   if (typeof raw === 'string') return { property: raw, direction: 'ASC' }
-  if (!isPlain(raw) || typeof raw.property !== 'string') return null
+  if (!isPlain(raw) || typeof raw.property !== 'string') return undefined
   return {
     property: raw.property,
     direction: String(raw.direction).toUpperCase() === 'DESC' ? 'DESC' : 'ASC',
   }
 }
-const ROW_KINDS: readonly RowKinds[] = ['notes', 'tasks', 'both']
 function readOptions(raw: unknown): SelectOption[] | undefined {
   if (!Array.isArray(raw)) return undefined
   return raw.flatMap((one): SelectOption[] => {
@@ -50,56 +38,44 @@ function readOptions(raw: unknown): SelectOption[] | undefined {
     return [option]
   })
 }
-const ORDEN_VIEW_KEYS = [
-  'rows',
-  'subGroupBy',
-  'order',
-  'date',
-  'end',
-  'colour',
-  'showCompleted',
-  'groupOrder',
-  'hidden',
-  'locked',
-  'lines',
-  'freeze',
-  'template',
-  'required',
-  'cardSize',
-  'groups',
-  'noneFirst',
-  'hideEmpty',
-  'colourColumns',
-]
-const CARD_SIZES: readonly CardSize[] = ['small', 'medium', 'large']
+const flag = (raw: unknown) => (typeof raw === 'boolean' ? raw : undefined)
+const words = (raw: unknown) => (typeof raw === 'string' ? raw : undefined)
+const list = (raw: unknown) => (Array.isArray(raw) ? raw.map(String) : undefined)
+const whole = (least: number) => (raw: unknown) =>
+  typeof raw === 'number' && raw >= least ? Math.floor(raw) : undefined
+const oneOf =
+  <T>(...known: readonly T[]) =>
+  (raw: unknown) =>
+    known.find((one) => one === raw)
+const ORDEN_VIEW: { [K in Exclude<keyof OrdenView, 'kept'>]-?: (raw: unknown) => OrdenView[K] | undefined } = {
+  rows: oneOf('notes', 'tasks', 'both'),
+  subGroupBy: readSort,
+  order: (raw) =>
+    isPlain(raw) ? Object.fromEntries(Object.entries(raw).map(([key, ids]) => [key, list(ids) ?? []])) : undefined,
+  date: words,
+  end: words,
+  colour: words,
+  showCompleted: flag,
+  groupOrder: oneOf('rows', 'value'),
+  hidden: list,
+  locked: flag,
+  lines: whole(1),
+  freeze: whole(0),
+  template: words,
+  required: list,
+  cardSize: oneOf('small', 'medium', 'large'),
+  groups: list,
+  noneFirst: flag,
+  hideEmpty: flag,
+  colourColumns: flag,
+}
 function readOrdenView(raw: unknown): OrdenView {
-  const orden: OrdenView = { kept: {} }
-  if (!isPlain(raw)) return orden
-  if (ROW_KINDS.includes(raw.rows as RowKinds)) orden.rows = raw.rows as RowKinds
-  const sub = readSort(raw.subGroupBy)
-  if (sub) orden.subGroupBy = sub
-  if (isPlain(raw.order)) {
-    orden.order = Object.fromEntries(
-      Object.entries(raw.order).map(([key, list]) => [key, Array.isArray(list) ? list.map(String) : []]),
-    )
+  const plain = isPlain(raw) ? raw : {}
+  const orden: OrdenView = { kept: rest(plain, Object.keys(ORDEN_VIEW)) }
+  for (const [key, read] of Object.entries(ORDEN_VIEW)) {
+    const value = read(plain[key])
+    if (value !== undefined) Object.assign(orden, { [key]: value })
   }
-  if (typeof raw.date === 'string') orden.date = raw.date
-  if (typeof raw.end === 'string') orden.end = raw.end
-  if (typeof raw.colour === 'string') orden.colour = raw.colour
-  if (typeof raw.showCompleted === 'boolean') orden.showCompleted = raw.showCompleted
-  if (raw.groupOrder === 'rows' || raw.groupOrder === 'value') orden.groupOrder = raw.groupOrder
-  if (Array.isArray(raw.hidden)) orden.hidden = raw.hidden.map(String)
-  if (typeof raw.locked === 'boolean') orden.locked = raw.locked
-  if (typeof raw.lines === 'number' && raw.lines >= 1) orden.lines = Math.floor(raw.lines)
-  if (typeof raw.freeze === 'number' && raw.freeze >= 0) orden.freeze = Math.floor(raw.freeze)
-  if (typeof raw.template === 'string') orden.template = raw.template
-  if (Array.isArray(raw.required)) orden.required = raw.required.map(String)
-  if (CARD_SIZES.includes(raw.cardSize as CardSize)) orden.cardSize = raw.cardSize as CardSize
-  if (Array.isArray(raw.groups)) orden.groups = raw.groups.map(String)
-  if (typeof raw.noneFirst === 'boolean') orden.noneFirst = raw.noneFirst
-  if (typeof raw.hideEmpty === 'boolean') orden.hideEmpty = raw.hideEmpty
-  if (typeof raw.colourColumns === 'boolean') orden.colourColumns = raw.colourColumns
-  orden.kept = rest(raw, ORDEN_VIEW_KEYS)
   return orden
 }
 const VIEW_KEYS = ['type', 'name', 'filters', 'order', 'sort', 'groupBy', 'limit', 'summaries', 'orden', 'nib']
@@ -109,7 +85,7 @@ function readView(raw: unknown, at: number): View {
     type: typeof plain.type === 'string' ? plain.type : 'table',
     name: scalar(plain.name) || `View ${at + 1}`,
     order: Array.isArray(plain.order) ? plain.order.map(String) : [],
-    sort: Array.isArray(plain.sort) ? plain.sort.map(readSort).filter((one) => one !== null) : [],
+    sort: Array.isArray(plain.sort) ? plain.sort.map(readSort).filter((one) => one !== undefined) : [],
     summaries: wordsAt(plain.summaries),
     orden: readOrdenView(plain.orden ?? plain.nib),
     options: rest(plain, VIEW_KEYS),
@@ -186,29 +162,10 @@ export function readBase(yaml: string): Base {
   else if (plain.filters !== undefined) base.kept.filters = plain.filters
   return base
 }
-const sortPlain = (sort: Sort): Plain => ({ property: sort.property, direction: sort.direction })
-const ordenViewPlain = (orden: OrdenView): Plain =>
+const ordenViewPlain = ({ kept, ...orden }: OrdenView): Plain =>
   present([
-    ['rows', orden.rows],
-    ['subGroupBy', orden.subGroupBy && sortPlain(orden.subGroupBy)],
-    ['order', orden.order],
-    ['date', orden.date],
-    ['end', orden.end],
-    ['colour', orden.colour],
-    ['showCompleted', orden.showCompleted],
-    ['groupOrder', orden.groupOrder],
-    ['hidden', orden.hidden],
-    ['locked', orden.locked],
-    ['lines', orden.lines],
-    ['freeze', orden.freeze],
-    ['template', orden.template],
-    ['required', orden.required],
-    ['cardSize', orden.cardSize],
-    ['groups', orden.groups],
-    ['noneFirst', orden.noneFirst],
-    ['hideEmpty', orden.hideEmpty],
-    ['colourColumns', orden.colourColumns],
-    ...Object.entries(orden.kept),
+    ...Object.keys(ORDEN_VIEW).map((key): [string, unknown] => [key, held(orden, key)]),
+    ...Object.entries(kept),
   ])
 const viewPlain = (view: View): Plain =>
   present([
@@ -216,8 +173,8 @@ const viewPlain = (view: View): Plain =>
     ['name', view.name],
     ['filters', view.filters ?? view.options.filters],
     ['order', view.order],
-    ['sort', view.sort.map(sortPlain)],
-    ['groupBy', view.groupBy && sortPlain(view.groupBy)],
+    ['sort', view.sort],
+    ['groupBy', view.groupBy],
     ['limit', view.limit ?? view.options.limit],
     ['summaries', view.summaries],
     ...Object.entries(rest(view.options, ['filters', 'limit'])),
