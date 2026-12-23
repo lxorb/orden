@@ -247,9 +247,11 @@ class Store {
     if (recopy) void this.here?.engine.recopy().catch(() => undefined)
   }
   private async loadBlocks(): Promise<void> {
-    const before = this.blocked
+    const { here, blocked } = this
     const said = await this.on.server.listBlocks().catch(() => null)
-    if (said && this.blocked === before) this.takeBlocks(said)
+    if (!said || this.here !== here) return
+    if (this.blocked === blocked) this.takeBlocks(said)
+    else await this.loadBlocks()
   }
   private async changeBlock(who: Who, on: boolean, asked: Promise<boolean>): Promise<boolean> {
     const { here } = this
