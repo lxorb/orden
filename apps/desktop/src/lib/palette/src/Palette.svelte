@@ -12,7 +12,6 @@
   } from '../../ui-kit/src/api'
   import { tick, untrack } from 'svelte'
   import { Caps } from '../../keytip/src/api'
-  import { typeAhead } from './type-ahead'
   import { cubicOut } from 'svelte/easing'
   import type { EditorView } from '@orden/editor'
   import ChevronRight from 'lucide/dist/esm/icons/chevron-right.mjs'
@@ -283,9 +282,7 @@
     untrack(() => lit.set(0))
   })
   $effect(() => {
-    if (!open) return
-    input?.focus()
-    typeAhead.letGo(input ?? null)
+    if (open) input?.focus()
   })
   $effect(() => {
     const words = paletteWords.words
@@ -354,9 +351,7 @@
     if (chosen === 'nothing') return
     const key = row.kind === 'note' ? null : rowKey(row)
     if (key) frecency.use(key)
-    if (chosen !== 'close') return
-    if (row.kind === 'command') typeAhead.hold(input ?? null)
-    dismiss()
+    if (chosen === 'close') dismiss()
   }
   function forget(row: Row, key: string) {
     frecency.forget(key)

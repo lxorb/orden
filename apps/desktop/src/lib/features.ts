@@ -26,31 +26,28 @@ import { iconChoice } from './icon-picker/src/api'
 import type { Todo } from './tasks-model/src/api'
 import { serveLinks } from './link-index/src/api'
 import { loadSearchPanel, search, searchFrom, searchSpace, showSearch } from './search/src/api'
-import { overlayScrollbar, partView, reloadWhen } from './ui-kit/src/api'
+import { loadSavePlace } from './save-place/src/api'
+import { keyboardDoors, overlayScrollbar, partView, reloadWhen } from './ui-kit/src/api'
 import { samePath, breathe, isDesktop } from './platform/src/api'
 import { hiddenKinds } from './gates/src/api'
 import { loadSettingsPanel, settings } from './settings/src/api'
-import { paletteDoor } from './palette/src/api'
 import { loadPrivateMark, loadWebTab, siteDropping, webDataSheet } from './web-tab/src/api'
 import { warmCalls } from './accounts/src/api'
 import { focusEditor, noteCovers, notices, paneMoves } from './workspace/src/api'
 import { previewCards, surfacesWarm } from './pane-tree/src/api'
 import { startup } from './launch/src/api'
 import {
-  contextMenu,
+  askPanel,
   fillBar,
   findBar,
   formatBar,
-  joinSheet,
   linksPanel,
-  promptSheet,
   quickAddSheet,
   readingSurface,
   registerTabSurfaces,
+  scratchpadCard,
   searchPanel,
   sheets,
-  signInSheet,
-  spacePickerDialog,
   spacesMenu,
   undoToastNotice,
 } from './surfaces/src/api'
@@ -361,14 +358,12 @@ export async function warmDoors(): Promise<void> {
     () => loadLineCommands(),
     () =>
       Promise.all([import('./commands/src/api'), commandRowsLoaded()]).then(([{ blockRows }]) => setBlocks(blockRows)),
-    () => spacePickerDialog.ask(true),
+    ...keyboardDoors.map((one) => () => one.ask(true)),
+    () => scratchpadCard(),
+    __AI__ ? () => askPanel() : undefined,
+    () => loadSavePlace(),
     () => spacesMenu(),
-    () => paletteDoor.ask(true),
-    () => promptSheet.ask(true),
-    () => contextMenu.ask(true),
     () => formatBar.ask(),
-    () => signInSheet.ask(true),
-    () => joinSheet.ask(true),
     () => undoToastNotice.ask(),
     () => import('./context-menu/src/api').then((one) => one.loadFieldMenu()),
     __AI__ ? () => import('./ai-providers/src/api') : undefined,

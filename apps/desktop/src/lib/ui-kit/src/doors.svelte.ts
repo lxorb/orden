@@ -97,6 +97,7 @@ function typeInto(field: TextField | null, text: string): void {
   else field.setRangeText(text, field.selectionStart, field.selectionEnd ?? field.selectionStart, 'end')
   field.dispatchEvent(new Event('input', { bubbles: true }))
 }
+export const keyboardDoors: Latched<unknown>[] = []
 export function latched<T>(load: () => Promise<{ default: T }>, quiet = false, takesKeyboard = !quiet): Latched<T> {
   let wanted = false
   let here = false
@@ -135,12 +136,14 @@ export function latched<T>(load: () => Promise<{ default: T }>, quiet = false, t
     }
     return answer
   }
-  return {
+  const latch: Latched<T> = {
     ask,
     get asked() {
       return asked
     },
   }
+  if (takesKeyboard) keyboardDoors.push(latch)
+  return latch
 }
 interface Readied<T> {
   ask: () => Promise<T | null>

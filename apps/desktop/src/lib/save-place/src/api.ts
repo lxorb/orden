@@ -1,8 +1,9 @@
 import { workspace } from '../../workspace/src/api'
 import { isUnsaved } from '../../documents/src/api'
 
+export const loadSavePlace = () => import('./ask')
 export function askPlace(tabId?: string | null, saved?: () => void): void {
-  void import('./ask').then((one) => (saved ? one.askPlace(tabId ?? null, saved) : one.askPlace(tabId ?? null)))
+  void loadSavePlace().then((one) => (saved ? one.askPlace(tabId ?? null, saved) : one.askPlace(tabId ?? null)))
 }
 export function saveFront(): void {
   const tab = workspace.active

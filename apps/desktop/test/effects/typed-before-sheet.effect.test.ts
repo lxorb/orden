@@ -1,7 +1,13 @@
 import { type Component, flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { promptSheet } from '../../src/lib/surfaces/src/api'
-import { latched, prompt } from '../../src/lib/ui-kit/src/api'
+import {
+  hostPickerDialog,
+  promptSheet,
+  quickAddSheet,
+  quickSheet,
+  undoToastNotice,
+} from '../../src/lib/surfaces/src/api'
+import { keyboardDoors, latched, prompt } from '../../src/lib/ui-kit/src/api'
 import Latch from './Latch.svelte'
 import { settle } from './settle'
 
@@ -44,6 +50,10 @@ beforeEach(() => {
 afterEach(() => {
   prompt.dismiss()
   return stop()
+})
+test('a sheet that takes the keyboard is among those fetched ahead, and a notice is not', () => {
+  expect(keyboardDoors).toEqual(expect.arrayContaining([promptSheet, quickSheet, quickAddSheet, hostPickerDialog]))
+  expect(keyboardDoors).not.toContain(undoToastNotice)
 })
 describe('what is typed after a sheet is asked for and before it is there', () => {
   test('goes into the sheet, never into the note', async () => {
