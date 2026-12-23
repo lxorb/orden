@@ -1,5 +1,5 @@
 import { api, fromServer, type Invitation, type Joined, account, turnedDown } from '../../accounts/src/api'
-import { forget, inFront, keep, pollDelay, storedText } from '../../platform/src/api'
+import { forget, inFront, keep, pollDelay, shownName, storedText } from '../../platform/src/api'
 import { message } from '../../ui-kit/src/api'
 import { deviceName } from '../../collab/src/api'
 import { settling } from '../../sync-mirror/src/api'
@@ -18,6 +18,9 @@ export type Step = 'asking' | 'waiting' | 'declined' | 'gone' | 'unreached'
 function said(text: string): { name: string } | { email: string } {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(text) ? { email: text } : { name: text }
 }
+export const whoShares = (one: Invitation | null): string => one?.from ?? 'Somebody'
+export const whatIsShared = (one: Invitation | null): string | null =>
+  one && `${whoShares(one)} shared ${one.note ? shownName(one.note) : one.space} with you`
 class Joining {
   invitation = $state.raw<Invitation | null>(null)
   step = $state<Step | null>(null)
