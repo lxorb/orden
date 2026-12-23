@@ -488,10 +488,12 @@ describe('a space that is a folder', () => {
     const before = new Map(disk.files)
     disk.files.set('/spaces/Notes/Old.md', 'old')
     disk.files.set('/spaces/Notes/Trip', 'a file')
+    disk.files.set('/spaces/Notes/case.md', 'case')
     const { ws, said } = workspace('/spaces/Notes')
     ws.during = () => {
       disk.files.set('/spaces/Notes/Plan.md', 'ship it today')
-      for (const gone of ['Old.md', 'Trip']) disk.files.delete(`/spaces/Notes/${gone}`)
+      for (const gone of ['Old.md', 'Trip', 'case.md']) disk.files.delete(`/spaces/Notes/${gone}`)
+      disk.files.set('/spaces/Notes/Case.md', 'case')
       disk.dirs.add('/spaces/Notes/Trip')
       disk.files.set('/spaces/Notes/Trip/Day.md', 'a folder now')
     }
@@ -506,6 +508,7 @@ describe('a space that is a folder', () => {
       new Uint8Array([1, 2]),
     )
     expect(await read(`${root}/Trip/Day.md`)).toBe('a folder now')
+    expect(await read(`${root}/Case.md`)).toBe('case')
     expect(await call('path_exists', { path: `${root}/Old.md` })).toBe(false)
     expect(await call('path_exists', { path: `${root}/Empty` })).toBe(true)
     expect(await call('path_exists', { path: `${root}/.obsidian/app.json` })).toBe(true)
@@ -827,20 +830,36 @@ describe('making a folder a kept space, whatever happens on the way', () => {
     expect(disk.dirs.has('/spaces/.orden/Notes')).toBe(false)
     expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: '/spaces/Notes' }])
   })
-  test('cut short by a crash, is never listed half made, and is made again over the backup it had', async () => {
+  test('cut short by a crash, is never listed half made, and goes on from what had landed', async () => {
+    const { InternalFolder } = await import('./folder')
+    const { arrivingFrom, folderBytes } = await import('./bytes')
     notes()
+    disk.files.set('/spaces/Notes/Gone.md', 'gone')
     const [half, backup] = ['/spaces/.orden/Notes', '/spaces/.orden/.backups/Notes earlier']
     disk.dirs.add(backup)
-    disk.files.set(`${half}/.entries/left.md`, 'ship')
     await call('write_note', { path: `${half}/.converting`, content: `/spaces/Notes\n${backup}\n` })
+    const world = { now: () => 1, key: () => crypto.randomUUID(), foldsCase: false }
+    const before = await InternalFolder.open(half, folderBytes(half), world)
+    const landed = ['Plan.md', 'Work/Old.md', 'Gone.md']
+    const take = (rest: string) => ({ rest, take: () => arrivingFrom(`/spaces/Notes/${rest}`) })
+    await before.bring('', landed.map(take))
+    before.close()
+    disk.files.delete('/spaces/Notes/Gone.md')
+    disk.files.set('/spaces/Notes/Work/Old.md', 'older')
     expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: '/spaces/Notes' }])
+    const written: string[] = []
+    const counted = (command: string, args: Record<string, unknown>) => {
+      if (command === 'write_bytes' && String(args.path).includes('/.entries/')) written.push(String(args.path))
+    }
     const { ws, said } = workspace('/spaces/Notes')
-    await Promise.all([convertAll(ws), convertAll(ws)])
+    await tapped(counted, () => Promise.all([convertAll(ws), convertAll(ws)]))
     const root = `${half}/Notes`
     expect(said).toEqual([`space /spaces/Notes -> ${root}`])
-    for (const left of ['.converting', '.entries/left.md']) expect(disk.files.has(`${half}/${left}`)).toBe(false)
+    expect(written).toHaveLength(1)
+    expect(disk.files.has(`${half}/.converting`)).toBe(false)
     expect(await read(`${root}/Plan.md`)).toBe('ship it')
-    expect(await read(`${root}/Work/Old.md`)).toBe('old')
+    expect(await read(`${root}/Work/Old.md`)).toBe('older')
+    expect(await call('path_exists', { path: `${root}/Gone.md` })).toBe(false)
     expect([...disk.dirs].filter((one) => /^\/spaces\/\.orden\/\.backups\/[^/]+$/.test(one))).toEqual([backup])
   })
   test('takes a free name where Orden already keeps a space of that name', async () => {
@@ -857,10 +876,10 @@ describe('making a folder a kept space, whatever happens on the way', () => {
     expect(await read(`${root}/Plan.md`)).toBe('ship it')
     expect(await convertSpace(ws, 's0')).toBe(false)
   })
-  test('writes its index for each of its two looks, not once a file', async () => {
+  test('writes its index once for some hundred files, not once a file', async () => {
     const { convertSpace } = await import('./convert')
     disk.dirs.add('/spaces/Big')
-    for (let at = 0; at < 450; at += 1) disk.files.set(`/spaces/Big/${String(at)}.md`, String(at))
+    for (let at = 0; at < 510; at += 1) disk.files.set(`/spaces/Big/${String(at)}.md`, String(at))
     let indexed = 0
     const counted = (command: string, args: Record<string, unknown>) => {
       if (command === 'write_bytes' && /\/\.index\.[01]\.json$/.test(String(args.path))) indexed += 1
@@ -873,9 +892,9 @@ describe('making a folder a kept space, whatever happens on the way', () => {
     }
     expect(await tapped(counted, () => convertSpace(ws, 's0', told))).toBe(true)
     expect(indexed).toBe(2)
-    expect(seen).toHaveLength(450)
-    expect(seen.at(-1)).toEqual([450, 450])
-    expect(await read('/spaces/.orden/Big/Big/449.md')).toBe('449')
+    expect(seen).toHaveLength(510)
+    expect(seen.at(-1)).toEqual([510, 510])
+    expect(await read('/spaces/.orden/Big/Big/509.md')).toBe('509')
   })
   test('shows how far it is while it goes, and says so when a space stays a folder', async () => {
     const { convertAll } = await import('./convert')
