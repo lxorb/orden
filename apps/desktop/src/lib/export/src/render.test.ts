@@ -2,7 +2,6 @@ import { type DOMWindow, JSDOM } from 'jsdom'
 import { describe, expect, test } from 'vitest'
 import '@orden/markdown/eager'
 import { buildHtml, renderNote } from './render'
-import { localSources } from '../../files-out/src/api'
 import { prepareEmbeds, prepareFences } from '../../fences/src/api'
 import { PANDOC_FORMATS } from '../../export-formats/src/formats'
 
@@ -315,14 +314,6 @@ describe('pandoc formats', () => {
     for (const expected of ['odt', 'latex', 'mediawiki', 'rst', 'textile', 'opml']) {
       expect(ids).toContain(expected)
     }
-  })
-})
-describe('finding local images', () => {
-  test('picks out the paths that are files', () => {
-    const html =
-      '<img src="a.png"><img src="assets/b.jpg" alt="x"><img src="https://e.com/c.png">' +
-      '<img src="data:image/png;base64,AAA"><img src="//e.com/d.png">'
-    expect(localSources(html)).toEqual(['a.png', 'assets/b.jpg'])
   })
 })
 describe('a note that reaches for a file on the disk', () => {

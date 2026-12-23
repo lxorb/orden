@@ -1,28 +1,23 @@
 export { chooseTarget, deliver, type Payload, writeFile } from './save'
 export { saveCopy } from './copy'
 export { remotePath, reveal, showLabel } from './reveal'
-export { print } from './print'
 export { claimName, fileNameFor } from './naming'
 export { stemOf } from '@orden/markdown/shown'
 export {
-  assetsOf,
   assetWithin,
+  type Carried,
   CONTENT_POLICY,
   INLINED_POLICY,
   inlinedOnly,
+  pdfOut,
   policyFor,
-  inlineImages,
-  linkedSheet,
-  localSources,
-  pageWith,
-  printingInstead,
-  printPlaced,
-  printWithPictures,
+  printSheet,
+  readPicture,
+  type Resolve,
+  type Sheet,
   SHEET_POLICY,
-  swapSources,
+  sheetWith,
   wholeSheet,
-  withKeptPictures,
-  writtenPdf,
 } from './sheet'
 export { type Entry as ZipEntry, zipOf } from './zip'
 export {

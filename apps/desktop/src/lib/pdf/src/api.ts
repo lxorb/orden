@@ -40,4 +40,3 @@ export const readPapers: typeof import('./extract').readPapers = (...args) =>
   import('./extract').then((one) => one.readPapers(...args))
 export const paperText: typeof import('./text-cache').paperText = (...args) =>
   import('./text-cache').then((one) => one.paperText(...args))
-export { pngData } from './png-off'

@@ -1,26 +1,23 @@
 import { type DialogAnswer, EVERYWHERE, type Reach } from '@orden/contracts'
-import { mapSources, sourcesOf } from '@orden/markdown/sources'
 import { busy } from '../../ui-kit/src/api'
 import {
   asked,
   assetPath,
+  fileBytes,
   foldedPath,
   invoke,
-  isNative,
+  isDesktop,
+  isMobile,
   mimeOfPath,
-  pageBytes,
   pictureBytes,
+  printsOut,
   reachedAt,
   toBase64,
 } from '../../platform/src/api'
-import type { PaperInches } from './frame'
-import { type Linking, print } from './print'
+import { type PaperInches, printInFrame, printOnPhone } from './frame'
+import { fileNameFor } from './naming'
+import { chooseTarget } from './save'
 
-interface Placed {
-  src: string
-  mime: string
-  bytes: Uint8Array
-}
 const contentPolicy = (pictures: string) =>
   [
     "default-src 'none'",
@@ -45,56 +42,54 @@ export const policyFor = (reach: Reach): string => (reach === EVERYWHERE ? CONTE
 export const inlinedOnly = (html: string): string =>
   html.replace(/url\(\s*(['"]?)(?!data:|blob:)[^'")]*\1\s*\)/gi, 'url()')
 export const SHEET_POLICY = contentPolicy(' asset: http://asset.localhost')
-export function localSources(html: string): string[] {
-  return sourcesOf(html, (src) => assetPath(src) !== null || !/^(data:|https?:|\/\/)/i.test(src))
-}
-type Resolve = (src: string) => Promise<string | null>
+export type Resolve = (src: string) => Promise<string | null>
 export const assetWithin =
   (reach: Reach): Resolve =>
   (src) =>
     reachedAt(reach, foldedPath(assetPath(src) ?? src))
-export async function inlineImages(given: string, resolve: Resolve): Promise<string> {
-  const html = await withKeptPictures(given)
-  const sources = localSources(html)
-  if (!sources.length) return html
-  return swapSources(html, await assetsOf(sources, resolve))
-}
-export async function assetsOf(sources: readonly string[], resolve: Resolve): Promise<Map<string, string>> {
-  const inlined = new Map<string, string>()
-  await Promise.all(
-    sources.map(async (src) => {
-      const path = await resolve(src)
-      const data = path === null ? '' : await invoke<string>('read_asset', { path }).catch(() => null)
-      if (data !== null) inlined.set(src, data)
-    }),
-  )
-  return inlined
-}
-export function swapSources(html: string, wanted: ReadonlyMap<string, string>): string {
-  if (!wanted.size) return html
-  return mapSources(html, (src) => wanted.get(src) ?? null)
-}
-export async function writtenPdf(html: string | Blob, target: string, page: PaperInches): Promise<boolean | null> {
-  try {
-    const bytes = await pageBytes(html)
-    return await asked(() => invoke('print_pdf', { bytes, output: target, page }).then(() => true))
-  } catch {
-    return false
-  }
-}
-export function printingInstead(target: string | null, answer: DialogAnswer | undefined): void {
-  if (answer) throw new Error('the PDF could not be written to that path')
-  if (target !== null) busy.failed('The file could not be written, so it goes to the print dialog')
-}
 const PLACED = /(<(?:img|audio|video|source)\b[^>]*?\bsrc="|<image\b[^>]*?\bhref=")([^"]*)(")/g
 const AWAY = /^(?:data:|blob:|https?:|\/\/)/i
-function localOf(html: string): string[] {
-  const found = new Set<string>()
-  for (const match of html.matchAll(PLACED)) {
-    const src = match[2] ?? ''
-    if (src && (assetPath(src) !== null || !AWAY.test(src))) found.add(src)
-  }
-  return [...found]
+const KEPT = /(?:^|\/)i\/[\da-f]{64}(?:\.\w+)?$/i
+const kept = (src: string): boolean => src.startsWith('blob:') || KEPT.test(src.replace(/[?#].*$/, ''))
+const away = (src: string): boolean => assetPath(src) === null && AWAY.test(src)
+export async function readPicture(src: string, resolve: Resolve): Promise<Blob | null | undefined> {
+  const picture = kept(src) || away(src) ? await pictureBytes(src).catch(() => null) : null
+  if (picture || away(src)) return picture ?? undefined
+  const path = await resolve(src)
+  if (path === null) return null
+  const bytes = await fileBytes(path).catch(() => null)
+  return bytes?.length ? new Blob([bytes.slice()], { type: mimeOfPath(src) ?? '' }) : undefined
+}
+export interface Sheet {
+  html: string
+  pictures: ReadonlyMap<string, Blob | null>
+  missing: readonly string[]
+  page?: PaperInches
+}
+export type Carried = 'kept' | 'space' | 'all'
+export async function sheetWith(
+  html: string,
+  resolve: Resolve,
+  carried: Carried = 'space',
+  given: ReadonlyMap<string, Blob> = new Map(),
+): Promise<Sheet> {
+  const wanted = [...new Set([...html.matchAll(PLACED)].map((match) => match[2] ?? ''))].filter(
+    (src) =>
+      src &&
+      !given.has(src) &&
+      !/^data:/i.test(src) &&
+      (kept(src) || carried === 'all' || (carried === 'space' && !away(src))),
+  )
+  const pictures = new Map<string, Blob | null>(given)
+  const missing: string[] = []
+  await Promise.all(
+    wanted.map(async (src) => {
+      const picture = await readPicture(src, resolve)
+      if (picture !== undefined) pictures.set(src, picture)
+      if (!picture) missing.push(src)
+    }),
+  )
+  return { html, pictures, missing }
 }
 function placed(html: string, wanted: ReadonlyMap<string, string | Blob>): (string | Blob)[] {
   const pieces: (string | Blob)[] = []
@@ -110,81 +105,46 @@ function placed(html: string, wanted: ReadonlyMap<string, string | Blob>): (stri
   pieces.push(html.slice(from))
   return pieces
 }
-export function pageWith(html: string, pictures: readonly Placed[]): Blob {
-  const wanted = new Map(pictures.map((one) => [one.src, new Blob([`data:${one.mime};base64,`, toBase64(one.bytes)])]))
-  return new Blob(placed(html, wanted), { type: 'text/html' })
+const MEDIA_TYPE = /^[\w!#$&^.+-]+\/[\w!#$&^.+-]+$/
+async function dataOf(picture: Blob): Promise<Blob> {
+  const type = picture.type.split(';')[0] ?? ''
+  const bytes = new Uint8Array(await picture.arrayBuffer())
+  return new Blob([`data:${MEDIA_TYPE.test(type) ? type : 'image/png'};base64,`, toBase64(bytes)])
 }
-const swapped = (html: string, links: ReadonlyMap<string, string>): string =>
-  html.replace(PLACED, (whole: string, before: string, src: string, after: string) => {
-    const link = links.get(src)
-    return link === undefined ? whole : `${before}${link}${after}`
-  })
-const KEPT = /(?:^|\/)i\/[\da-f]{64}(?:\.\w+)?$/i
-const kept = (src: string): boolean => src.startsWith('blob:') || KEPT.test(src.replace(/[?#].*$/, ''))
-async function dataOf(bytes: Blob): Promise<string> {
-  return `data:${bytes.type || 'image/png'};base64,${toBase64(new Uint8Array(await bytes.arrayBuffer()))}`
+export async function wholeSheet({ html, pictures }: Sheet, type = 'text/html'): Promise<Blob> {
+  const data = new Map<string, string | Blob>()
+  for (const [src, picture] of pictures) data.set(src, picture ? await dataOf(picture) : '')
+  return new Blob(placed(html, data), { type })
 }
-export async function withKeptPictures(html: string): Promise<string> {
-  const found = new Set<string>()
-  for (const match of html.matchAll(PLACED)) if (match[2] && kept(match[2])) found.add(match[2])
-  if (!found.size) return html
-  const data = new Map<string, string>()
-  await Promise.all(
-    [...found].map(async (src) => {
-      const bytes = await pictureBytes(src)
-      if (bytes) data.set(src, await dataOf(bytes))
-    }),
-  )
-  return swapped(html, data)
-}
-async function pictureOf(path: string, mime: string): Promise<Blob | null> {
-  if (isNative) {
-    const bytes = await invoke<ArrayBuffer>('read_file', { path }).catch(() => null)
-    return bytes?.byteLength ? new Blob([bytes], { type: mime }) : null
+export async function printSheet(sheet: Sheet): Promise<void> {
+  if (isMobile || printsOut()) {
+    await printOnPhone(await wholeSheet(sheet), sheet.page)
+    return
   }
-  const data = await invoke<string>('read_asset', { path }).catch(() => null)
-  if (!data) return null
-  const picture = await fetch(data)
-    .then((answer) => answer.blob())
-    .catch(() => null)
-  return picture?.size ? picture : null
+  const links = new Map([...sheet.pictures].map(([src, one]) => [src, one ? URL.createObjectURL(one) : '']))
+  try {
+    await printInFrame(await new Blob(placed(sheet.html, links)).text())
+  } finally {
+    for (const link of links.values()) URL.revokeObjectURL(link)
+  }
 }
-async function linked(sources: readonly string[], resolve: Resolve, link: Linking): Promise<Map<string, string>> {
-  const links = new Map<string, string>()
-  await Promise.all(
-    sources.map(async (src) => {
-      const path = await resolve(src)
-      const picture = path === null ? null : await pictureOf(path, mimeOfPath(src) ?? 'image/png')
-      if (path === null || picture) links.set(src, picture ? link(picture) : '')
-    }),
-  )
-  return links
-}
-async function inlined(sources: readonly string[], resolve: Resolve): Promise<Map<string, Blob>> {
-  const found = await assetsOf(sources, resolve)
-  return new Map([...found].map(([src, data]) => [src, new Blob([data])]))
-}
-export async function wholeSheet(given: string, resolve: Resolve | undefined): Promise<string | Blob> {
-  const html = await withKeptPictures(given)
-  const sources = resolve ? localOf(html) : []
-  if (!resolve || !sources.length) return html
-  return new Blob(placed(html, await inlined(sources, resolve)), { type: 'text/html' })
-}
-export async function linkedSheet(given: string, resolve: Resolve | undefined, link: Linking): Promise<string> {
-  const html = await withKeptPictures(given)
-  return resolve ? swapped(html, await linked(localOf(html), resolve, link)) : html
-}
-export function printWithPictures(given: string, resolve: Resolve | undefined, page?: PaperInches): Promise<void> {
-  return print(
-    (link) => linkedSheet(given, resolve, link),
-    async () => ({ html: await wholeSheet(given, resolve), page }),
-  )
-}
-export function printPlaced(html: string, pictures: readonly Placed[], page?: PaperInches): Promise<void> {
-  const linkedBy = (link: Linking) =>
-    new Map(pictures.map(({ src, bytes, mime }) => [src, link(new Blob([bytes.slice()], { type: mime }))]))
-  return print(
-    (link) => Promise.resolve(swapped(html, linkedBy(link))),
-    () => Promise.resolve({ html: pageWith(html, pictures), page }),
-  )
+export async function pdfOut(
+  name: string,
+  answer: DialogAnswer | undefined,
+  made: () => Promise<Required<Sheet>>,
+): Promise<string | null> {
+  const native = isDesktop && (await invoke<boolean>('pdf_supported').catch(() => false))
+  const target = native ? await chooseTarget(name, 'pdf', 'PDF', answer) : null
+  if (native && !target) return null
+  const sheet = await made()
+  if (target) {
+    const bytes = new Uint8Array(await (await wholeSheet(sheet)).arrayBuffer())
+    const write = () => invoke('print_pdf', { bytes, output: target, page: sheet.page }).then(() => target)
+    const written = await asked(write).catch(() => undefined)
+    if (written !== undefined) return written
+  }
+  if (answer) throw new Error('the PDF could not be written to that path')
+  if (target) busy.failed('The file could not be written, so it goes to the print dialog')
+  await printSheet(sheet)
+  return fileNameFor(name, 'pdf')
 }

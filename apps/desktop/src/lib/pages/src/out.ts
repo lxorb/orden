@@ -30,7 +30,6 @@ import {
 } from '../../plane/src/api'
 import { busy } from '../../ui-kit/src/api'
 import {
-  pngData,
   cssColour,
   loading,
   paperBytesOf,
@@ -43,7 +42,7 @@ import {
   sharpness,
   svgToPng,
 } from '../../pdf/src/api'
-import { deliver, print, zipOf } from '../../files-out/src/api'
+import { deliver, printSheet, zipOf } from '../../files-out/src/api'
 import { laidOut, localFaces, type Run, type TextCard } from './laid'
 import { escapeAll } from '@orden/markdown/html'
 import { stemOf } from '@orden/markdown/shown'
@@ -219,17 +218,9 @@ const moved = (stroke: InkStroke, byX: number, byY: number): InkStroke => ({
   ...stroke,
   points: stroke.points.map((point) => ({ ...point, x: point.x + byX, y: point.y + byY })),
 })
-async function handOver(
-  name: string,
-  extension: string,
-  label: string,
-  bytes: Uint8Array,
-  mime: string,
-  answer: DialogAnswer | undefined,
-): Promise<string | undefined> {
-  return (await deliver(`${name}.${extension}`, extension, label, { bytes, mime }, answer)) ?? undefined
-}
-export async function exportPagesSvg(given: PagesOut, answer: DialogAnswer | undefined): Promise<string | undefined> {
+const zipped = async (name: string, entries: Parameters<typeof zipOf>[0], answer: DialogAnswer | undefined) =>
+  deliver(`${name} pages.zip`, 'zip', 'ZIP', { bytes: await zipOf(entries), mime: 'application/zip' }, answer)
+export async function exportPagesSvg(given: PagesOut, answer: DialogAnswer | undefined) {
   const pages = sheetsOf(pagesOf(given.canvas))
   if (!pages.length) return
   const out = await facedOf(given)
@@ -241,8 +232,7 @@ export async function exportPagesSvg(given: PagesOut, answer: DialogAnswer | und
       body: await inlinedSvg(pageSvg(out, page, at + 1, false, await paperBehind(out, page)), out.reach),
     })
   }
-  const zip = await zipOf(entries)
-  return handOver(`${name} pages`, 'zip', 'ZIP', zip, 'application/zip', answer)
+  return zipped(name, entries, answer)
 }
 async function sheetPng(out: PagesOut, page: PageNode, number: number): Promise<Uint8Array | null> {
   const paper = await paperAt(out, page)
@@ -256,7 +246,7 @@ export async function pagePng(given: PagesOut, number: number): Promise<{ bytes:
   const bytes = await sheetPng(await laidOf(given), page, number)
   return bytes ? { bytes, page } : null
 }
-export async function exportPagesPng(given: PagesOut, answer: DialogAnswer | undefined): Promise<string | undefined> {
+export async function exportPagesPng(given: PagesOut, answer: DialogAnswer | undefined) {
   const out = await laidOf(given)
   const pages = sheetsOf(pagesOf(out.canvas))
   if (!pages.length) return
@@ -268,12 +258,12 @@ export async function exportPagesPng(given: PagesOut, answer: DialogAnswer | und
     entries.push({ path: `${name}/${name} ${numbered(at + 1, pages.length)}.png`, body: bytes })
   }
   if (!entries.length) return
-  return handOver(`${name} pages`, 'zip', 'ZIP', await zipOf(entries), 'application/zip', answer)
+  return zipped(name, entries, answer)
 }
-export async function exportPagesPdf(out: PagesOut, answer: DialogAnswer | undefined): Promise<string | undefined> {
+export async function exportPagesPdf(out: PagesOut, answer: DialogAnswer | undefined) {
   const bytes = await pagesPdf(out)
   if (!bytes) return
-  return handOver(stem(out.name), 'pdf', 'PDF', bytes, 'application/pdf', answer)
+  return deliver(`${stem(out.name)}.pdf`, 'pdf', 'PDF', { bytes, mime: 'application/pdf' }, answer)
 }
 export async function pagesPdf(given: PagesOut): Promise<Uint8Array | null> {
   const pages = sheetsOf(pagesOf(given.canvas))
@@ -585,30 +575,11 @@ const PRINT_SCALE = 2
 export async function printPages(out: PagesOut): Promise<void> {
   const bytes = await pagesPdf(out)
   if (!bytes) return
-  await print(
-    async (link) => {
-      const sheet = async (canvas: HTMLCanvasElement, open: string, close: string) =>
-        `${open}${link(await pngOf(canvas))}${close}`
-      const drawn = await drawnSheets(out, bytes, sheet)
-      return drawn?.parts.join('') ?? null
-    },
-    async () => {
-      const sheet = async (canvas: HTMLCanvasElement, open: string, close: string) =>
-        new Blob([open, (await pngData(canvas)) ?? 'data:,', close])
-      const drawn = await drawnSheets(out, bytes, sheet)
-      return drawn && { html: new Blob(drawn.parts, { type: 'text/html' }), page: drawn.page }
-    },
-  )
-}
-async function drawnSheets<T>(
-  out: PagesOut,
-  bytes: Uint8Array,
-  sheet: (canvas: HTMLCanvasElement, open: string, close: string) => Promise<T>,
-) {
   const library = await pdfjs()
   const task = loading(library, bytes)
   const doc = await task.promise
-  const sheets: T[] = []
+  const texts: string[] = []
+  const pictures = new Map<string, Blob>()
   const sizes: Size[] = []
   try {
     for (let number = 1; number <= doc.numPages; number += 1) {
@@ -622,10 +593,13 @@ async function drawnSheets<T>(
       const context = canvas.getContext('2d')
       if (context) {
         await page.render({ canvas, canvasContext: context, viewport }).promise
-        const size = { width: Math.round(natural.width), height: Math.round(natural.height) }
-        const open = `<div class="sheet ${sizeName(sizes, size)}"><img src="`
-        const close = `" alt="Page ${sheets.length + 1}" width="${size.width}" height="${size.height}"></div>`
-        sheets.push(await sheet(canvas, open, close))
+        const width = Math.round(natural.width)
+        const height = Math.round(natural.height)
+        const name = `page:${String(number)}`
+        pictures.set(name, await pngOf(canvas))
+        texts.push(
+          `<div class="sheet ${sizeName(sizes, { width, height })}"><img src="${name}" alt="Page ${pictures.size}" width="${width}" height="${height}"></div>`,
+        )
         canvas.width = 0
         canvas.height = 0
       }
@@ -635,15 +609,17 @@ async function drawnSheets<T>(
     await task.destroy().catch(() => undefined)
   }
   const first = sizes[0]
-  if (!first) return null
-  const head = [
+  if (!first) return
+  const html = [
     '<!doctype html><html><head><meta charset="utf-8">',
     `<title>${escaped(stem(out.name))}</title><style>`,
     sheetStyle(sizes),
     '</style></head><body>',
+    ...texts,
+    '</body></html>',
   ].join('')
   const page = { width: first.width / 96, height: first.height / 96, margin: 0, landscape: false }
-  return { parts: [head, ...sheets, '</body></html>'], page }
+  await printSheet({ html, pictures, missing: [], page })
 }
 interface Size {
   width: number

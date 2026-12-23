@@ -1,85 +1,83 @@
 import { providePort, WriteRefused } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-const world = vi.hoisted(() => ({ asked: [] as unknown[], refuse: null as string | null, shared: false }))
+const world = vi.hoisted(() => ({
+  asked: [] as unknown[],
+  refuse: null as string | null,
+  shared: false,
+  native: true,
+  printed: 0,
+}))
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
+  isDesktop: true,
   invoke: (command: string, args?: Record<string, unknown>) => {
+    if (command === 'pdf_supported') return Promise.resolve(world.native)
     if (world.shared) return Promise.reject(new WriteRefused(String(args?.output), 'read'))
     world.asked.push({ command, output: args?.output, bytes: args?.bytes })
     return world.refuse ? Promise.reject(new Error(world.refuse)) : Promise.resolve(undefined)
   },
 }))
-vi.mock('../../ui-kit/src/message', () => ({
-  message: (_error: unknown, fallback: string) => fallback,
+vi.mock('./save', () => ({
+  chooseTarget: (_name: string, _extension: string, _label: string, answer?: () => Promise<string>) =>
+    answer ? answer() : Promise.resolve('/home/plan.pdf'),
+}))
+vi.mock('./frame', () => ({
+  printInFrame: () => {
+    world.printed += 1
+    return Promise.resolve()
+  },
 }))
 const { busy } = await import('../../ui-kit/src/api')
-const { printingInstead, writtenPdf } = await import('./sheet')
-const PAGE = { width: 8.27, height: 11.69, margin: 0.5, landscape: false }
+const { pdfOut } = await import('./sheet')
+const page = { width: 8.27, height: 11.69, margin: 0.5, landscape: false }
+const made = () => Promise.resolve({ html: '<p>h\u00e9llo</p>', pictures: new Map(), missing: [], page })
 beforeEach(() => {
   world.asked = []
   world.refuse = null
   world.shared = false
+  world.native = true
+  world.printed = 0
   busy.clear()
 })
 afterEach(() => {
   busy.clear()
 })
-describe('writing a PDF straight to a file', () => {
-  test('asks the machine to print to the file that was chosen', async () => {
-    expect(await writtenPdf('<p>hello</p>', '/home/plan.pdf', PAGE)).toBe(true)
+describe('a PDF going out', () => {
+  test('is printed by the machine to the file that was chosen, without a word', async () => {
+    expect(await pdfOut('plan.md', undefined, made)).toBe('/home/plan.pdf')
     expect(world.asked).toEqual([
-      {
-        command: 'print_pdf',
-        output: '/home/plan.pdf',
-        bytes: new TextEncoder().encode('<p>hello</p>'),
-      },
+      { command: 'print_pdf', output: '/home/plan.pdf', bytes: new TextEncoder().encode('<p>h\u00e9llo</p>') },
     ])
+    expect([world.printed, busy.trouble]).toEqual([0, null])
   })
-  test('hands a page built in pieces over as bytes, never as one long string', async () => {
-    const page = new Blob(['<p>', new Blob(['h\u00e9llo']), '</p>'])
-    expect(await writtenPdf(page, '/home/plan.pdf', PAGE)).toBe(true)
-    const sent = (world.asked[0] as { bytes?: unknown }).bytes
-    expect(sent).toBeInstanceOf(Uint8Array)
-    expect(new TextDecoder().decode(sent as Uint8Array)).toBe('<p>h\u00e9llo</p>')
-  })
-  test('says nothing on the line when it works', async () => {
-    await writtenPdf('<p>hello</p>', '/home/plan.pdf', PAGE)
-    expect(busy.trouble).toBeNull()
-  })
-  test('says nothing itself when it cannot, as only its caller knows where the PDF goes instead', async () => {
+  test('that cannot be written goes to the print dialog, which the app says in its own words', async () => {
     world.refuse = 'the print was interrupted: 0x80070005'
-    expect(await writtenPdf('<p>hello</p>', '/home/plan.pdf', PAGE)).toBe(false)
-    expect(busy.trouble).toBeNull()
+    expect(await pdfOut('plan.md', undefined, made)).toBe('plan.pdf')
+    expect([world.printed, busy.trouble]).toEqual([1, 'The file could not be written, so it goes to the print dialog'])
   })
-})
-describe('a PDF that could not be written', () => {
-  test('of the person goes to the print dialog, which the app says in its own words', () => {
-    printingInstead('/home/plan.pdf', undefined)
-    expect(busy.trouble).toBe('The file could not be written, so it goes to the print dialog')
+  test('that no machine here can write goes to the print dialog without a word', async () => {
+    world.native = false
+    expect(await pdfOut('plan.md', undefined, made)).toBe('plan.pdf')
+    expect([world.printed, busy.trouble]).toEqual([1, null])
   })
-  test('that nobody tried to write goes to the print dialog without a word', () => {
-    printingInstead(null, undefined)
-    expect(busy.trouble).toBeNull()
-  })
-  test('for an answer fails instead, and says nothing of printing', () => {
+  test('for an answer fails instead, and is not printed', async () => {
     const answer = () => Promise.resolve('/agent/plan.pdf')
-    expect(() => printingInstead('/agent/plan.pdf', answer)).toThrow('could not be written')
-    expect(() => printingInstead(null, answer)).toThrow('could not be written')
-    expect(busy.trouble).toBeNull()
+    world.refuse = 'no'
+    await expect(pdfOut('plan.md', answer, made)).rejects.toThrow('could not be written')
+    world.native = false
+    await expect(pdfOut('plan.md', answer, made)).rejects.toThrow('could not be written')
+    expect([world.printed, busy.trouble]).toEqual([0, null])
   })
-})
-describe('a PDF written into a folder shared to be read', () => {
-  test('is told as the folder shared to read, writes nothing and asks for no print dialog instead', async () => {
+  test('into a folder shared to be read is told so, writes nothing and asks for no print dialog instead', async () => {
     const { SHARED_TO_READ } = await import('../../platform/src/api')
     const said: string[] = []
     const told = providePort('shell.notice', { say: (words: string) => said.push(words) })
     try {
       world.shared = true
-      expect(await writtenPdf('<p>hello</p>', '/theirs/plan.pdf', PAGE)).toBeNull()
+      expect(await pdfOut('plan.md', undefined, made)).toBeNull()
       expect(said).toEqual([SHARED_TO_READ])
-      expect(world.asked).toEqual([])
-      expect(busy.trouble).toBeNull()
+      expect([world.asked, world.printed, busy.trouble]).toEqual([[], 0, null])
     } finally {
       told()
     }

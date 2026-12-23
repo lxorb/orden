@@ -1,15 +1,7 @@
 import { decodeTarget } from '@orden/markdown/links'
 import { sourcesOf } from '@orden/markdown/sources'
-import {
-  assetPath,
-  fileBytes,
-  mimeOfPath,
-  parseDataUri,
-  pictureBytes,
-  toBase64,
-  isReserved,
-} from '../../platform/src/api'
-import { claimName, swapSources } from '../../files-out/src/api'
+import { mimeOfPath, parseDataUri, isReserved } from '../../platform/src/api'
+import { claimName, readPicture, type Resolve } from '../../files-out/src/api'
 
 export interface Picture {
   src: string
@@ -48,26 +40,19 @@ function baseName(src: string): string {
       .pop() ?? ''
   return /^\.*$/.test(last) ? '' : last
 }
-async function remoteBytes(src: string): Promise<{ mime: string; bytes: Uint8Array } | null> {
-  const picture = await pictureBytes(src).catch(() => null)
-  const buffer = await picture?.arrayBuffer().catch(() => null)
-  if (!picture || !buffer) return null
-  return { mime: declaredMime(picture.type) ?? mimeOf(src), bytes: new Uint8Array(buffer) }
-}
-export type Resolve = (src: string) => Promise<string | null>
-export async function readPictures(sources: readonly string[], resolve?: Resolve): Promise<Picture[]> {
+export const itself: Resolve = (src) => Promise.resolve(src)
+export async function readPictures(sources: readonly string[], resolve: Resolve = itself): Promise<Picture[]> {
   const read = await Promise.all(
     sources.map(async (src): Promise<Omit<Picture, 'name'> | null> => {
       const inline = parseDataUri(src)
       if (inline) return { src, ...inline, mime: declaredMime(inline.mime) ?? mimeOf(src) }
-      if (isRemote(src) && assetPath(src) === null) {
-        const fetched = await remoteBytes(src)
-        return fetched ? { src, ...fetched } : null
+      const picture = await readPicture(src, resolve)
+      if (!picture) return null
+      return {
+        src,
+        mime: declaredMime(picture.type) ?? mimeOf(src),
+        bytes: new Uint8Array(await picture.arrayBuffer()),
       }
-      const path = resolve ? await resolve(src) : null
-      if (path === null) return null
-      const bytes = await fileBytes(path).catch(() => null)
-      return bytes?.length ? { src, mime: mimeOf(src), bytes } : null
     }),
   )
   const taken = new Set<string>()
@@ -80,6 +65,4 @@ export async function readPictures(sources: readonly string[], resolve?: Resolve
       return { ...one, name: claimName(wanted, taken) }
     })
 }
-export const inlinePictures = (html: string, pictures: readonly Picture[]): string =>
-  swapSources(html, new Map(pictures.map((one) => [one.src, `data:${one.mime};base64,${toBase64(one.bytes)}`])))
 export const sourcesIn = (html: string): string[] => sourcesOf(html, (src) => !src.startsWith('data:'))

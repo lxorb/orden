@@ -1,15 +1,8 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { toBase64 } from '../../platform/src/bytes'
-import { inlinePictures, isRemote, mimeOf, type Picture, readPictures, sourcesIn, suffixFor } from './pictures'
-import { swapSources } from '../../files-out/src/api'
+import { isRemote, mimeOf, readPictures, sourcesIn, suffixFor } from './pictures'
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3])
-const picture = (src: string, name: string, mime = 'image/png'): Picture => ({
-  src,
-  name,
-  mime,
-  bytes: PNG,
-})
 describe('telling one kind of source from another', () => {
   test('knows a remote picture from a local one', () => {
     expect(isRemote('https://orden.so/a.png')).toBe(true)
@@ -42,25 +35,6 @@ describe('the pictures a page names', () => {
   })
   test('include the remote ones, because a page that stands alone carries those too', () => {
     expect(sourcesIn('<img src="https://orden.so/a.png">')).toEqual(['https://orden.so/a.png'])
-  })
-})
-describe('pointing a page’s pictures somewhere else', () => {
-  test('swaps only the sources the caller named', () => {
-    const html = '<img src="a.png"><img src="b.png">'
-    const out = swapSources(html, new Map([['a.png', '../images/a.png']]))
-    expect(out).toBe('<img src="../images/a.png"><img src="b.png">')
-  })
-  test('keeps every other attribute exactly as it was', () => {
-    const html = '<img alt="A cat" src="a.png" width="20">'
-    expect(swapSources(html, new Map([['a.png', 'x.png']]))).toBe('<img alt="A cat" src="x.png" width="20">')
-  })
-  test('carries a picture inside the page as a data URI', () => {
-    const out = inlinePictures('<img src="a.png">', [picture('a.png', 'a.png')])
-    expect(out).toBe(`<img src="data:image/png;base64,${toBase64(PNG)}">`)
-  })
-  test('leaves one nobody read pointing where it pointed', () => {
-    const out = inlinePictures('<img src="a.png"><img src="b.png">', [picture('a.png', 'a.png')])
-    expect(out).toContain('<img src="b.png">')
   })
 })
 describe('naming the pictures inside a package', () => {

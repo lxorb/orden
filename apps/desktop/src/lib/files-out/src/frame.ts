@@ -6,7 +6,7 @@ export interface PaperInches {
   margin: number
   landscape: boolean
 }
-export function printOnPhone(html: string | Blob, page?: PaperInches): Promise<void> {
+export function printOnPhone(html: Blob, page?: PaperInches): Promise<void> {
   if (printsOut()) return printOut(html, page).then(() => undefined)
   return pageBytes(html)
     .then((bytes) => invoke('print_page', { bytes, page: page ?? null }))

@@ -4,29 +4,29 @@ import type { FoundLink } from '@orden/markdown/links'
 import { buildBody, buildStyles, type HtmlOptions, renderNote } from './render'
 import { prepareNote } from '../../fences/src/api'
 import {
+  type Carried,
   pageSetupFor,
   paperInches,
-  type PaperTwips,
   paperTwips,
+  pdfOut,
+  printSheet,
   runningDate,
-  chooseTarget,
   deliver,
   fileNameFor,
-  pageWith,
   type Payload,
-  printPlaced,
-  withKeptPictures,
-  writtenPdf,
-  printingInstead,
+  type Resolve,
+  type Sheet,
+  sheetWith,
+  wholeSheet,
 } from '../../files-out/src/api'
 import { DEFAULT_PAGE_SETUP, type DialogAnswer } from '@orden/contracts'
-import { nameOf, invoke, isDesktop, isKeptPicture } from '../../platform/src/api'
+import { nameOf, isKeptPicture } from '../../platform/src/api'
 import { documentOf, picturesIn } from './document'
 import { type Exportable, EXPORT_FORMATS, EXPORT_VARIANTS, extensionFor, TEXTPACK } from '../../export-formats/src/api'
 import { toMarkdown } from './markdown'
-import { isRemote, type Picture, readPictures, sourcesIn } from './pictures'
+import { isRemote, itself, type Picture, readPictures, sourcesIn } from './pictures'
 import { toPlainText } from './text'
-import { bundleFiles } from './textbundle'
+import { bundleFiles, noteFiles } from './textbundle'
 import { attachmentsMissing, busy } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type PdfPreview, previewOf } from './pdf-preview'
@@ -37,6 +37,7 @@ export interface Note {
   path: string | null
 }
 export interface RunOptions extends HtmlOptions {
+  resolveImage?: Resolve
   link?: (link: FoundLink) => string | null
   picturesWritten?: (source: string) => string
   background?: string
@@ -44,152 +45,107 @@ export interface RunOptions extends HtmlOptions {
 }
 type Running = RunOptions & { missing: Set<string> }
 const MOST_PIXELS = 16384
-function labelFor(id: Exportable): string {
-  const format = EXPORT_FORMATS.find((one) => one.id === id)
-  if (format) return format.label
-  const variant = EXPORT_VARIANTS.find((one) => one.id === id)
-  return variant ? variant.label : id
+const setupOf = (note: Note, options: RunOptions) => pageSetupFor(note.source, options.page ?? DEFAULT_PAGE_SETUP)
+const inchesOf = (note: Note, options: RunOptions) => paperInches(setupOf(note, options))
+async function readied(given: Note): Promise<Note> {
+  const { withOwnKeys } = await import('@orden/scan/own-keys')
+  const source = given.path === null ? given.source : withOwnKeys(given.source, workspace.itemMeta.of(given.path))
+  await loadFor(source)
+  return { ...given, source }
 }
-const pageOf = async (note: Note, options: RunOptions, pictures?: readonly Picture[]) =>
-  renderNote(note.source, note.name, options, pictures)
-async function partsOf(note: Note, options: RunOptions) {
-  const prepared = await prepareNote(note.source, options.scheme ?? 'light', options.readNote)
-  const body = buildBody(note.source, { ...options, ...prepared })
-  return { body, css: buildStyles(body, note.source, options) }
+async function sheetOf(note: Note, options: RunOptions, carried?: Carried): Promise<Required<Sheet>> {
+  const html = await renderNote(note.source, note.name, options)
+  const sheet = await sheetWith(html, options.resolveImage ?? itself, carried)
+  return { ...sheet, page: inchesOf(note, options) }
+}
+async function fullSheet(note: Note, options: Running): Promise<Required<Sheet>> {
+  const sheet = await sheetOf(note, options, 'all')
+  for (const src of sheet.missing) options.missing.add(src)
+  return sheet
+}
+const asPaper = <Options extends RunOptions>(options: Options) => ({ ...options, paper: options.scheme ?? 'light' })
+export async function pdfPreview(given: Note, options: RunOptions): Promise<PdfPreview> {
+  const note = await readied(given)
+  const page = await wholeSheet(await sheetOf(note, asPaper(options)))
+  return previewOf(await page.text(), inchesOf(note, options))
+}
+export async function printNoteSheet(given: Note, options: RunOptions): Promise<void> {
+  await printSheet(await sheetOf(await readied(given), { ...options, scheme: 'light' }))
+}
+async function pictured(note: Note, options: Running, mime: string, size: { scale: number; width?: number }) {
+  const page = await wholeSheet(await fullSheet(note, options))
+  const { toImages } = await import('./image')
+  const background = options.background ?? '#ffffff'
+  return toImages(await page.text(), { mime, ...size, background, pageHeight: MOST_PIXELS })
+}
+export async function notePng(given: Note, options: RunOptions, width: number): Promise<Uint8Array | null> {
+  const note = await readied(given)
+  const [first] = await pictured(note, { ...options, missing: new Set() }, 'image/png', { scale: 1, width })
+  return first ?? null
 }
 async function picturesOf(sources: readonly string[], options: Running): Promise<Picture[]> {
-  const read = await readPictures(sources, options.resolveImage ?? ((src) => Promise.resolve(src)))
+  const read = await readPictures(sources, options.resolveImage)
   const found = new Set(read.map((one) => one.src))
   for (const src of sources) if (!found.has(src)) options.missing.add(src)
   return read
 }
-const asPaper = (options: RunOptions) => ({ ...options, paper: options.scheme ?? 'light' })
-function paperFor(note: Note, options: RunOptions, title: string): PaperTwips {
-  const setup = pageSetupFor(note.source, options.page ?? DEFAULT_PAGE_SETUP)
-  return paperTwips(setup, title, runningDate(note.source, options.date))
+async function documentParts(note: Note, options: Running) {
+  const doc = documentOf(note.source, note.name)
+  const pictures = await picturesOf(picturesIn(doc), options)
+  const paper = paperTwips(setupOf(note, options), doc.title, runningDate(note.source, options.date))
+  return [doc, pictures, paper] as const
 }
-export async function pdfPreview(given: Note, options: RunOptions): Promise<PdfPreview> {
-  const note = await withKept(given)
-  await loadFor(note.source)
-  const page = paperInches(pageSetupFor(note.source, options.page ?? DEFAULT_PAGE_SETUP))
-  return previewOf(await pageOf(note, asPaper(options)), page)
-}
-async function exportPdf(note: Note, options: Running, answer: DialogAnswer | undefined): Promise<string | null> {
-  const native = isDesktop && (await invoke<boolean>('pdf_supported').catch(() => false))
-  const target = native ? await chooseTarget(note.name, 'pdf', 'PDF', answer) : null
-  if (native && !target) return null
-  const html = await pageOf(note, asPaper(options), [])
-  const pictures = await picturesFor(note, options, true)
-  const page = paperInches(pageSetupFor(note.source, options.page ?? DEFAULT_PAGE_SETUP))
-  if (target) {
-    const written = await writtenPdf(pageWith(html, pictures), target, page)
-    if (written !== false) return written && target
-  }
-  printingInstead(target, answer)
-  await printPlaced(html, pictures, page)
-  return fileNameFor(note.name, 'pdf')
-}
-async function exportPicture(
-  id: 'jpg' | 'png',
-  note: Note,
-  options: Running,
-  answer: DialogAnswer | undefined,
-): Promise<string | null> {
-  const mime = id === 'png' ? 'image/png' : 'image/jpeg'
-  const html = await pageOf(note, options, await picturesFor(note, options, true))
-  const { toImages } = await import('./image')
-  const pages = await toImages(html, {
-    mime,
-    scale: 2,
-    background: options.background ?? '#ffffff',
-    pageHeight: MOST_PIXELS,
+function relinked(note: Note, pictures: readonly Picture[], options: RunOptions, landed: ReadonlyMap<string, string>) {
+  const moved = pictures.map((picture) => {
+    const path = landed.get(`assets/${picture.name}`)
+    return path ? { ...picture, name: nameOf(path) } : picture
   })
-  const first = pages[0]
-  if (!first) throw new Error('Nothing came out of that export')
-  if (pages.length === 1) return deliver(note.name, id, labelFor(id), { bytes: first, mime }, answer)
-  const file = fileNameFor(note.name, id)
-  const files = pages.map((bytes, at) => ({ path: numbered(file, at + 1), body: bytes }))
-  return deliver(note.name, id, labelFor(id), { files }, answer)
+  return noteFiles('', note.source, moved, options)[0]?.body ?? ''
 }
-export async function notePng(note: Note, options: RunOptions, width: number): Promise<Uint8Array | null> {
-  const html = await pageOf(note, options, await picturesFor(note, { ...options, missing: new Set() }, true))
-  const { toImages } = await import('./image')
-  const [first] = await toImages(html, {
-    mime: 'image/png',
-    scale: 1,
-    width,
-    background: options.background ?? '#ffffff',
-    pageHeight: MOST_PIXELS,
-  })
-  return first ?? null
-}
-async function picturesFor(note: Note, options: Running, whole: boolean): Promise<Picture[]> {
-  if (!whole) return picturesOf(picturesIn(documentOf(note.source, note.name)), options)
-  const html = await pageOf(note, { ...options, bare: true })
-  return picturesOf(sourcesIn(html), options)
-}
-async function exportBundle(note: Note, options: Running, answer: DialogAnswer | undefined): Promise<string | null> {
-  const pictures = await picturesFor(note, options, false)
-  const files = bundleFiles(note.source, pictures, options.link ? { link: options.link } : {})
-  return deliver(note.name, 'textbundle', labelFor('textbundle'), { files, pack: TEXTPACK }, answer)
-}
-async function exportMarkdownWithPictures(
-  note: Note,
-  options: Running,
-  answer: DialogAnswer | undefined,
-): Promise<string | null> {
-  const pictures = await picturesFor(note, options, false)
-  const besideOf = (named: readonly Picture[]) =>
-    bundleFiles(note.source, named, options.link ? { link: options.link } : {})
-      .filter((file) => file.path !== 'info.json')
-      .map((file) => (file.path === 'text.md' ? { ...file, path: fileNameFor(note.name, 'md') } : file))
-  const relink = (landed: ReadonlyMap<string, string>) => {
-    const moved = pictures.map((picture) => {
-      const path = landed.get(`assets/${picture.name}`)
-      return path ? { ...picture, name: nameOf(path) } : picture
-    })
-    return besideOf(moved)[0]?.body ?? ''
-  }
-  const files = besideOf(pictures)
-  return deliver(note.name, 'md', labelFor('md-assets'), { files, relink }, answer)
-}
-type OneFile = Exclude<Exportable, 'pdf' | 'jpg' | 'png' | 'textbundle' | 'md-assets'>
-async function payloadFor(id: OneFile, note: Note, options: Running): Promise<Payload> {
+async function payloadFor(id: Exclude<Exportable, 'pdf'>, note: Note, options: Running): Promise<Payload> {
   switch (id) {
     case 'txt':
       return { text: toPlainText(documentOf(note.source, note.name)), mime: 'text/plain' }
     case 'md':
-      return {
-        text: toMarkdown(note.source, options.link ? { link: options.link } : {}),
-        mime: 'text/markdown',
-      }
+      return { text: toMarkdown(note.source, options), mime: 'text/markdown' }
+    case 'textbundle': {
+      const [, pictures] = await documentParts(note, options)
+      return { files: bundleFiles(note.source, pictures, options), pack: TEXTPACK }
+    }
+    case 'md-assets': {
+      const [, pictures] = await documentParts(note, options)
+      const files = noteFiles(fileNameFor(note.name, 'md'), note.source, pictures, options)
+      return { files, relink: (landed) => relinked(note, pictures, options, landed) }
+    }
     case 'html':
-      return {
-        pieces: pageWith(await pageOf(note, options, []), await picturesFor(note, options, true)),
-      }
+      return { pieces: await wholeSheet(await fullSheet(note, options)) }
     case 'html-bare':
-      return { text: await withKeptPictures(await pageOf(note, { ...options, bare: true })), mime: 'text/html' }
+      return { pieces: await wholeSheet(await sheetOf(note, { ...options, bare: true }, 'kept')) }
+    case 'jpg':
+    case 'png': {
+      const mime = id === 'png' ? 'image/png' : 'image/jpeg'
+      const [first, ...more] = await pictured(note, options, mime, { scale: 2 })
+      if (!first) throw new Error('Nothing came out of that export')
+      if (!more.length) return { bytes: first, mime }
+      const file = fileNameFor(note.name, id)
+      return { files: [first, ...more].map((body, at) => ({ path: numbered(file, at + 1), body })) }
+    }
     case 'rtf': {
       const { toRtf } = await import('./rtf')
-      const doc = documentOf(note.source, note.name)
-      return {
-        text: toRtf(doc, await picturesOf(picturesIn(doc), options), paperFor(note, options, doc.title)),
-        mime: 'application/rtf',
-      }
+      return { text: toRtf(...(await documentParts(note, options))), mime: 'application/rtf' }
     }
     case 'docx': {
       const { toDocx } = await import('./docx')
-      const doc = documentOf(note.source, note.name)
-      const bytes = await toDocx(doc, await picturesOf(picturesIn(doc), options), paperFor(note, options, doc.title))
       return {
-        bytes,
+        bytes: await toDocx(...(await documentParts(note, options))),
         mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       }
     }
     case 'epub': {
       const { toEpub } = await import('./epub')
       const doc = documentOf(note.source, note.name)
-      const { body, css } = await partsOf(note, options)
+      const prepared = await prepareNote(note.source, options.scheme ?? 'light', options.readNote)
+      const body = buildBody(note.source, { ...options, ...prepared })
       const bytes = await toEpub({
         title: doc.title,
         author: doc.author,
@@ -197,43 +153,22 @@ async function payloadFor(id: OneFile, note: Note, options: Running): Promise<Pa
         identifier: `urn:orden:${encodeURIComponent(note.path ?? doc.title)}`,
         modified: (options.now ?? new Date().toISOString()).replace(/\.\d+Z$/, 'Z'),
         body,
-        css,
+        css: buildStyles(body, note.source, options),
         pictures: await picturesOf(sourcesIn(body), options),
       })
       return { bytes, mime: 'application/epub+zip' }
     }
   }
 }
-async function withKept(note: Note): Promise<Note> {
-  if (note.path === null) return note
-  const { withOwnKeys } = await import('@orden/scan/own-keys')
-  const source = withOwnKeys(note.source, workspace.itemMeta.of(note.path))
-  return source === note.source ? note : { ...note, source }
-}
 const WRITES_PICTURES = new Set<Exportable>(['md', 'textbundle', 'md-assets', 'docx', 'rtf'])
-function picturesWrittenIn(note: Note, options: RunOptions): Note {
-  const source = options.picturesWritten?.(note.source) ?? note.source
-  return source === note.source ? note : { ...note, source }
-}
-const keepsPictures = (note: Note): boolean =>
-  picturesIn(documentOf(note.source, note.name)).some((src) => isKeptPicture(src))
-async function exported(
-  id: Exportable,
-  note: Note,
-  options: Running,
-  answer: DialogAnswer | undefined,
-): Promise<string | null> {
-  await loadFor(note.source)
-  if (id === 'pdf') return exportPdf(note, options, answer)
-  if (id === 'jpg' || id === 'png') return exportPicture(id, note, options, answer)
-  const written = WRITES_PICTURES.has(id) ? picturesWrittenIn(note, options) : note
-  if (id === 'textbundle') return exportBundle(written, options, answer)
-  if (id === 'md-assets' || (id === 'md' && keepsPictures(written)))
-    return exportMarkdownWithPictures(written, options, answer)
-  const payload = await payloadFor(id, written, options)
-  return deliver(note.name, extensionFor(id), labelFor(id), payload, answer)
-}
 const KEEPS_ADDRESSES = new Set<Exportable>(['pdf', 'html', 'md', 'textbundle', 'md-assets'])
+const keepsPictures = (note: Note): boolean => picturesIn(documentOf(note.source, note.name)).some(isKeptPicture)
+async function written(id: Exportable, note: Note, options: Running, answer: DialogAnswer | undefined) {
+  if (id === 'pdf') return pdfOut(note.name, answer, () => fullSheet(note, asPaper(options)))
+  const as = id === 'md' && keepsPictures(note) ? 'md-assets' : id
+  const label = [...EXPORT_FORMATS, ...EXPORT_VARIANTS].find((one) => one.id === as)?.label ?? as
+  return deliver(note.name, extensionFor(as), label, await payloadFor(as, note, options), answer)
+}
 export async function runExport(
   id: Exportable,
   given: Note,
@@ -241,7 +176,9 @@ export async function runExport(
   answer: DialogAnswer | undefined,
 ): Promise<string | null> {
   const missing = new Set<string>()
-  const out = await exported(id, await withKept(given), { ...options, missing }, answer)
+  const read = await readied(given)
+  const source = (WRITES_PICTURES.has(id) ? options.picturesWritten?.(read.source) : null) ?? read.source
+  const out = await written(id, { ...read, source }, { ...options, missing }, answer)
   const gone = [...missing].filter((src) => !KEEPS_ADDRESSES.has(id) || !isRemote(src) || isKeptPicture(src))
   if (out !== null && gone.length) busy.failed(attachmentsMissing(gone.length))
   return out
