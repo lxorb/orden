@@ -75,9 +75,9 @@ describe('the pane over the crate', () => {
     const { fake, pane } = await paired('Claude Code')
     fake.pair('Codex', 2)
     const done = pane.change('claude-code', (grant) => withScope(grant, 'settings', true))
-    let over = false
-    void done.then(() => (over = true))
-    while (!over) {
+    const seen = { over: false }
+    void done.then(() => (seen.over = true))
+    while (!seen.over) {
       expect(pane.grants[0]?.scopes).toContain('settings')
       await Promise.resolve()
     }
