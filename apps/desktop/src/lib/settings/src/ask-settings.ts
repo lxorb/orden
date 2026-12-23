@@ -1,5 +1,5 @@
 import type { SettingsSectionId } from '@orden/contracts'
-import { choicesOf, type Field, type Pane, put, type Value, wordOf } from './fields'
+import { choicesOf, type Field, type Pane, put, rowsOf, type Value, wordOf } from './fields'
 import type { Place } from './settings-search'
 
 export interface Offer {
@@ -24,7 +24,6 @@ export interface Answer {
 const SHOWN_AT_MOST = 3
 const ASK = `You help someone find and change settings in Orden, a notes app. The settings are listed below, one per line: id | where it is | kind | value now | choices. Reply with one JSON object and nothing else: {"say": a short answer of one or two sentences in the reader's language, "show": the ids of at most ${SHOWN_AT_MOST} settings that answer the question, "change": a list of {"id": an id, "to": the new value}}. Put a setting in "change" only when the reader asks for it to change, and only one marked as changeable; "to" is one of its choices, true or false for a switch, or a number in its range for a slider. The reader confirms each change before it is made.`
 function changeable(field: Field): boolean {
-  if (field.shown?.() === false) return false
   if (field.kind === 'switch') return !(field.locked?.() ?? false)
   return ['select', 'segmented', 'swatches', 'slider'].includes(field.kind)
 }
@@ -34,18 +33,12 @@ export function offers(
   places: readonly Place[],
   titleOf: (section: SettingsSectionId) => string,
 ): Offer[] {
-  const fields = panes.flatMap((pane) =>
-    pane.groups.flatMap((group) =>
-      group.fields
-        .filter((field) => field.shown?.() !== false)
-        .map((field) => ({
-          section: pane.id,
-          label: field.label,
-          where: [pane.label, group.title, field.label].filter(Boolean).join(' > '),
-          field,
-        })),
-    ),
-  )
+  const fields = rowsOf(panes).map(({ pane, group, field }) => ({
+    section: pane.id,
+    label: field.label,
+    where: [pane.label, group.title, field.label].filter(Boolean).join(' > '),
+    field,
+  }))
   const spots = places.map((place) => ({
     section: place.section,
     label: place.label,

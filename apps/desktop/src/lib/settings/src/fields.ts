@@ -73,3 +73,5 @@ export interface Pane {
   label: string
   groups: Group[]
 }
+export const rowsOf = (panes: readonly Pane[]) =>
+  panes.flatMap((pane) => pane.groups.flatMap((group) => group.fields.map((field) => ({ pane, group, field }))))

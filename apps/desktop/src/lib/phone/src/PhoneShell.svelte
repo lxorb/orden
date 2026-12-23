@@ -17,10 +17,7 @@
   const DESK_ONLY: ReadonlySet<SettingsSectionId> = new Set(['shortcuts'])
   const groups = $derived(
     (sections?.sectionGroups() ?? [])
-      .map((group, index) => ({
-        name: sections?.GROUP_NAMES[index] ?? '',
-        items: group.filter((one) => !DESK_ONLY.has(one.id)),
-      }))
+      .map((group) => ({ ...group, items: group.items.filter((one) => !DESK_ONLY.has(one.id)) }))
       .filter((group) => group.items.length),
   )
   const you = $derived(settings.paged !== null)

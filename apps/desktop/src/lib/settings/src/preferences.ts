@@ -10,35 +10,29 @@ import { browserPane } from './browser-pane'
 import { terminalPane } from './terminal-pane'
 import { opencodePane } from './opencode-pane'
 import { syncPane } from './sync-pane'
-import type { Field, Pane } from './fields'
+import { type Field, type Pane, put, type Value } from './fields'
+import { sections } from './sections'
 import { changed } from '../../usage/src/api'
 
 export type { Caption, Field, Group, PairField, Pane, PictureSide, Segment, SwatchOption } from './fields'
 export function preferences(view?: EditorView): Pane[] {
-  return declaredPanes(view).map((pane) => ({
-    ...pane,
-    groups: pane.groups.map((group) => ({
-      ...group,
-      fields: group.fields.map(tallied),
-    })),
-  }))
+  const offered = new Set<string>(sections().map((one) => one.id))
+  return declaredPanes(view)
+    .filter((pane) => offered.has(pane.id))
+    .map((pane) => ({
+      ...pane,
+      groups: pane.groups
+        .map((group) => ({ ...group, fields: group.fields.filter((one) => one.shown?.() !== false).map(tallied) }))
+        .filter((group) => group.fields.length),
+    }))
 }
 function tallied(field: Field): Field {
-  if (field.kind === 'switch') {
-    const set = (on: boolean) => {
-      changed(field.key, on)
-      field.set(on)
-    }
-    return { ...field, set }
+  if (!['switch', 'select', 'segmented', 'swatches'].includes(field.kind)) return field
+  const set = (value: Value) => {
+    changed(field.key, value)
+    put(field, value)
   }
-  if (field.kind === 'select' || field.kind === 'segmented' || field.kind === 'swatches') {
-    const set = (value: string) => {
-      changed(field.key, value)
-      field.set(value)
-    }
-    return { ...field, set }
-  }
-  return field
+  return { ...field, set } as Field
 }
 export function declaredPanes(view?: EditorView): Pane[] {
   const editor = editorPane(view)

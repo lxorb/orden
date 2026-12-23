@@ -9,7 +9,7 @@ await (await import('@orden/contracts')).commandRowsLoaded()
 const { paletteCommands } = await import('../../commands/src/api')
 const { preferences } = await import('../../settings/src/preferences')
 const { places } = await import('../../settings/src/places')
-const { sectionGroups } = await import('../../settings/src/sections')
+const { sections } = await import('../../settings/src/sections')
 const { rank, recentFirst } = await import('../../ui-kit/src/fuzzy')
 const { shownName } = await import('@orden/markdown/note-name')
 const { candidates } = await import('./kinds')
@@ -62,7 +62,7 @@ const WORLD = world({
     visit('https://docs.rs/tauri/latest/tauri/', 'tauri - Rust', { visits: 3 }),
     visit('https://www.polybox.ethz.ch/', 'polybox', { visits: 2 }),
   ],
-  settings: settingRows(sectionGroups().flat(), preferences(), places(), 'Settings'),
+  settings: settingRows(sections(), preferences(), places(), 'Settings'),
   now: NOW,
 })
 const CASES: [string, string, 1 | 3][] = [

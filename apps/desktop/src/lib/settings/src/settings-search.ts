@@ -1,5 +1,5 @@
 import type { SettingsSectionId } from '@orden/contracts'
-import { choicesOf, type Field, type Group, type Pane } from './fields'
+import { choicesOf, type Field, type Group, type Pane, rowsOf } from './fields'
 
 export interface Place {
   section: SettingsSectionId
@@ -13,22 +13,14 @@ export function search(query: string, panes: Pane[], places: Place[]): Hit[] {
   const needle = query.trim().toLowerCase()
   if (!needle) return []
   const has = (text: string) => text.toLowerCase().includes(needle)
-  const hits: Hit[] = []
-  for (const pane of panes) {
-    for (const group of pane.groups) {
-      for (const field of group.fields) {
-        if (field.shown?.() !== false && words(field, group, pane).some(has)) {
-          hits.push({ kind: 'field', section: pane.id, pane, group, field })
-        }
-      }
-    }
-  }
-  for (const place of places) {
-    if ([place.label, ...place.text].some(has)) {
-      hits.push({ kind: 'place', section: place.section, label: place.label })
-    }
-  }
-  return hits
+  return [
+    ...rowsOf(panes)
+      .filter(({ field, group, pane }) => words(field, group, pane).some(has))
+      .map((row): Hit => ({ kind: 'field', section: row.pane.id, ...row })),
+    ...places
+      .filter((place) => [place.label, ...place.text].some(has))
+      .map(({ section, label }): Hit => ({ kind: 'place', section, label })),
+  ]
 }
 function words(field: Field, group: Group, pane: Pane): string[] {
   const own = field.kind === 'slider' && field.unit ? [field.unit] : choicesOf(field).map((choice) => choice.label)

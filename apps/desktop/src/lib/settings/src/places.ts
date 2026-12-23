@@ -2,18 +2,20 @@ import { settingsPartsIn } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import type { Place } from './settings-search'
 import { isDesktop } from '../../platform/src/api'
-import { sectionGroups } from './sections'
+import { sections } from './sections'
 
+const ownPlaces = (email: string): Place[] => [
+  { section: 'account', label: 'Display name', text: [] },
+  { section: 'account', label: 'Email', text: [email] },
+  { section: 'account', label: 'Storage', text: [] },
+  { section: 'account', label: 'Sign out', text: [] },
+  { section: 'account', label: 'Signed in on', text: ['End every other session'] },
+  { section: 'account', label: 'Delete account', text: [] },
+]
 export function places(): Place[] {
   const all: Place[] = [
-    { section: 'account', label: 'Display name', text: [] },
-    { section: 'account', label: 'Email', text: [account.user?.email ?? ''] },
-    { section: 'account', label: 'Storage', text: [] },
-    ...(account.unreached
-      ? []
-      : [{ section: 'account' as const, label: account.user ? 'Sign out' : 'Sign in', text: [] }]),
-    { section: 'account', label: 'Signed in on', text: ['End every other session'] },
-    ...(account.user ? [{ section: 'account' as const, label: 'Delete account', text: [] }] : []),
+    ...(account.user ? ownPlaces(account.user.email) : []),
+    ...(account.user || account.unreached ? [] : [{ section: 'account' as const, label: 'Sign in', text: [] }]),
     { section: 'appearance', label: 'Themes', text: ['Browse', 'Install'] },
     { section: 'shortcuts', label: 'Vim keys', text: ['vim'] },
   ]
@@ -31,6 +33,6 @@ export function places(): Place[] {
       text: ['MCP', 'Claude', 'ChatGPT', 'token', 'Connect', 'Create a token'],
     })
   }
-  const shown = new Set(sectionGroups().flatMap((group) => group.map((one) => one.id)))
+  const shown = new Set(sections().map((one) => one.id))
   return all.filter((place) => shown.has(place.section))
 }

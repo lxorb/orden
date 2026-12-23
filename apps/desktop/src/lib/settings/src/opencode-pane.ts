@@ -5,8 +5,6 @@ export function opencodePane(): Pane {
   return {
     id: 'opencode',
     label: 'OpenCode',
-    groups: OPENCODE_GROUPS.map((title) => ({ title, fields: settingFieldsIn('opencode', title) })).filter(
-      (group) => group.fields.length > 0,
-    ),
+    groups: OPENCODE_GROUPS.map((title) => ({ title, fields: settingFieldsIn('opencode', title) })),
   }
 }
