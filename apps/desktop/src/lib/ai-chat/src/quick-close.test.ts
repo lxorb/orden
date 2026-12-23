@@ -9,9 +9,6 @@ vi.mock('../../panes/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../panes/src/api')>()),
   views: { of: () => null },
 }))
-vi.mock('../../workspace/src/api', () => ({
-  workspace: { panelTab: null, panes: { focusedId: '' }, activeSpace: null, offers: () => true },
-}))
 vi.mock('../../ai-providers/src/api', async (original) => ({
   ...(await original<typeof import('../../ai-providers/src/api')>()),
   ai: { providerFor: () => ({ id: 'one' }) },

@@ -24,7 +24,6 @@ vi.mock('../../platform/src/hand-out', () => ({
     return Promise.resolve(answer)
   },
 }))
-vi.mock('../../link-index/src/api', () => ({ links: { noteSaved: () => undefined, cameBack: () => undefined } }))
 const { deliver } = await import('./save')
 const writes = () => calls.filter((one) => one.command.startsWith('write'))
 beforeEach(() => {

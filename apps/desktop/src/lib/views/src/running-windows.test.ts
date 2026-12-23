@@ -28,10 +28,6 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
   readText: async () => '',
 }))
 vi.mock('../reminders/platform', () => ({ show: () => undefined }))
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: () => true,
-  trustsHtmlAt: () => true,
-}))
 function sharedLocks(): LockManager {
   const holders = new Set<string>()
   const waiting = new Map<string, (() => void)[]>()

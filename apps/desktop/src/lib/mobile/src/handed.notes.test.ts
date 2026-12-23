@@ -3,7 +3,6 @@ import { expect, test, vi } from 'vitest'
 import { readShared } from '../../import/src/api'
 
 const world = vi.hoisted(() => ({
-  readOnly: ['/theirs'] as string[],
   spaces: [] as { id: string; name: string; root: string }[],
   answer: 'new',
   asked: [] as { options: { id: string }[] }[],
@@ -14,9 +13,6 @@ const world = vi.hoisted(() => ({
   tasks: [] as { root?: string; typed?: boolean }[],
   handed: '',
   ticked: 0,
-}))
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: (path: string) => !world.readOnly.some((root) => path.startsWith(root)),
 }))
 const imported: { target: { root: string } }[] = []
 providePort('import.bring', {
@@ -97,7 +93,6 @@ vi.mock('../../workspace/src/api', () => ({
 const { startHanded } = await import('./handed')
 const MINE = { id: 'mine', name: 'Mine', root: '/mine' }
 test('Orden Notes asks where shared words go once, makes no todo of them, and ticks none', async () => {
-  world.readOnly = []
   world.spaces = [MINE]
   world.handed = JSON.stringify({ command: 'quick-add', tick: '/mine/Inbox.md:3' })
   said.word = 'word'

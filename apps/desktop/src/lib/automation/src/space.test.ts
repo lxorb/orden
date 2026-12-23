@@ -19,7 +19,6 @@ vi.mock('../../workspace/src/api', () => ({
     noteText: (path: string) => Promise.resolve(texts[path] ?? null),
   },
 }))
-vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
 const { noteFor, relativeIn } = await import('./space')
 async function refusal(run: Promise<unknown>): Promise<Error> {
   const caught = await run.then(() => null).catch((error: unknown) => error)

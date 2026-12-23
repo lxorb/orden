@@ -1,13 +1,13 @@
+import { SpaceRoles } from './roles'
 import { providePort } from '@orden/contracts'
 import { mergedOn } from '@orden/sync-core'
 import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { freshAnswer, memoryStorage } from './disk'
 import { tokenOf, withLook } from './look'
+const theirs = new SpaceRoles()
 
 const files = new Map<string, string>()
 const asked: string[] = []
-let theirsShut = false
-const shut = (path: string) => theirsShut && (path === '/theirs' || path.startsWith('/theirs/'))
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 const read = (path: string) => {
   const held = files.get(path)
@@ -50,17 +50,9 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
     return answers[command]?.(args, text(args.path))
   }),
 }))
-vi.mock('../src/lib/sharing/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/sharing/src/sharing.svelte')>()),
-  canWriteAt: (path: string) => !shut(path),
-}))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting } = await import('../src/lib/workspace/src/api')
 await (await acrossStarting()).startAcross()
-providePort('writes.gate', {
-  refuses: (path) => (shut(path) ? 'read' : null),
-  holdsSpaceAt: (path) => path === '/theirs' || path === '/mine',
-})
 await import('../src/lib/sync-client/src/api')
 const { downFor } = await import('../src/lib/documents/src/api')
 const { prompt } = await import('../src/lib/ui-kit/src/api')
@@ -77,7 +69,7 @@ beforeEach(async () => {
   files.clear()
   files.set(PLAN, '# Plan')
   files.set('/mine/Mine.md', '# Mine')
-  theirsShut = false
+  theirs.clear()
   holdSpaces({ id: 'theirs', name: 'Theirs', root: '/theirs' }, { id: 'mine', name: 'Mine', root: '/mine' })
   workspace.activeSpaceId = 'theirs'
   workspace.tabs = []
@@ -86,7 +78,7 @@ beforeEach(async () => {
 })
 describe('in a space shared to be read', () => {
   beforeEach(() => {
-    theirsShut = true
+    theirs.add('/theirs')
   })
   test.each([
     ['carried there', () => workspace.moveMany([PLAN], '/mine')],
@@ -185,14 +177,14 @@ describe('an open note in a space shared to be read', () => {
     const path = `/theirs/${what}.md`
     files.set(path, '# Plan')
     const note = await opened(path)
-    theirsShut = true
+    theirs.add('/theirs')
     await act(note)
     await settle()
     expect([files.get(path), note.latest, note.dirty]).toEqual([onDisk, shown, dirty])
   })
   test('in any order of arrivals, the person’s changes, takings in and late saves, the file only ever holds what arrived, in order', async () => {
     fakeTime()
-    theirsShut = true
+    theirs.add('/theirs')
     let seed = 2264
     const next = (below: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % below
     let reachedRuns = 0

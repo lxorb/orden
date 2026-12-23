@@ -1,7 +1,11 @@
+import { SpaceRoles } from '../../../../test/roles'
+import { memoryStorage } from '../../../../test/disk'
 import { type NoteIndex, resolveFile, resolveNote, resolveRelative } from '@orden/editor'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from '../../../../test/disk'
 import type { ImportPlan, Planned } from './plan'
+vi.stubGlobal('localStorage', memoryStorage())
+const readOnly = new SpaceRoles()
 
 const wrote: { command: string; path: string }[] = []
 let refusing: string | null = null
@@ -92,10 +96,6 @@ vi.mock('../../link-index/src/api', () => ({
   },
 }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
-const readOnly = new Set<string>()
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: (path: string) => ![...readOnly].some((root) => path === root || path.startsWith(`${root}/`)),
-}))
 const { applyImport, restamped } = await import('./apply')
 const { sha256 } = await import('../../platform/src/bytes')
 beforeEach(() => {

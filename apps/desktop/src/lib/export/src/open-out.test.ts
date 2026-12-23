@@ -1,6 +1,9 @@
+import { SpaceRoles } from '../../../../test/roles'
+import { memoryStorage } from '../../../../test/disk'
 import { expect, test, vi } from 'vitest'
+vi.stubGlobal('localStorage', memoryStorage())
+const theirs = new SpaceRoles()
 
-const world = vi.hoisted(() => ({ trusted: true }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     get active() {
@@ -9,7 +12,7 @@ vi.mock('../../workspace/src/api', () => ({
         doc: '{}',
         name: 'Board.canvas',
         path: '/space/Board.canvas',
-        note: { shared: null },
+        note: { path: '/space/Board.canvas', shared: null },
       }
     },
     protection: { locked: () => false },
@@ -17,10 +20,10 @@ vi.mock('../../workspace/src/api', () => ({
     wordsNow: () => undefined,
   },
 }))
-vi.mock('../../sharing/src/api', () => ({ trustsHtmlIn: () => world.trusted }))
 const { openOut } = await import('./context')
 test.each([true, false])('the open document goes out saying whether it is trusted: %s', (trusted) => {
-  world.trusted = trusted
+  theirs.clear()
+  if (!trusted) theirs.share('/space')
   expect(openOut()).toEqual({
     text: '{}',
     name: 'Board.canvas',

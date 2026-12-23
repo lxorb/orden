@@ -102,9 +102,6 @@ vi.mock('../../platform/src/tauri', () => ({
   }),
 }))
 vi.mock('../../accounts/src/client', () => ({ api: {}, BASE: '' }))
-vi.mock('../../link-index/src/api', () => ({
-  links: { noteSaved: (...said: unknown[]) => saved.push(said) },
-}))
 vi.mock('../../crate/src/api', async (original) => ({
   ...(await original<typeof import('../../crate/src/api')>()),
   scanSpace: () => Promise.reject(new Error('could not put back /s/.Plan.md.7-0.orden.aside')),
@@ -113,6 +110,8 @@ const { appWorld } = await import('./api')
 const { RootDisk } = await import('./root-disk')
 const GONE = { kind: 'gone' } as const
 const { invoke, look, oneWriteAt } = await import('../../platform/src/api')
+const { links } = await import('../../link-index/src/api')
+links.hearSaves((...said) => saved.push(said))
 beforeEach(() => {
   rootIs.id = 'disk'
   notes.clear()

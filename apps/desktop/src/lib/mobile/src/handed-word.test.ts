@@ -3,7 +3,6 @@ import { expect, test, vi } from 'vitest'
 import { readShared } from '../../import/src/api'
 
 const world = vi.hoisted(() => ({
-  readOnly: ['/theirs'] as string[],
   spaces: [] as { id: string; name: string; root: string }[],
   answer: 'new',
   asked: [] as { options: { id: string }[] }[],
@@ -12,9 +11,6 @@ const world = vi.hoisted(() => ({
   open: false,
   typed: [] as string[],
   tasks: [] as { root?: string; typed?: boolean }[],
-}))
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: (path: string) => !world.readOnly.some((root) => path.startsWith(root)),
 }))
 const imported: { target: { root: string } }[] = []
 providePort('import.bring', {
@@ -91,7 +87,6 @@ vi.mock('../../workspace/src/api', () => ({
 const { startHanded } = await import('./handed')
 const MINE = { id: 'mine', name: 'Mine', root: '/mine' }
 test('a share asked for with no word is asked for again once the word is said', async () => {
-  world.readOnly = []
   world.spaces = [MINE]
   const stop = startHanded()
   await new Promise((done) => setTimeout(done, 20))

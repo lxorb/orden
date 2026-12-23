@@ -4,13 +4,6 @@ import type { Thread } from '../../../ai-providers/src/chat/types'
 import type { Host } from '../commands/host'
 import type { Ended } from '../commands/types'
 
-vi.mock('../../../workspace/src/api', () => ({
-  workspace: {
-    spaces: [{ id: 'space', root: '/vault' }],
-    activeSpace: null,
-    leftOutOf: () => [],
-  },
-}))
 const { fork, research, subtask } = await import('./helpers')
 function hosted(stop: Ended['stop'] = 'end') {
   const adopted: Thread[] = []

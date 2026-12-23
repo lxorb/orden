@@ -42,10 +42,6 @@ vi.mock('./http', async (importOriginal) => ({
   },
   stateOf: () => Promise.resolve(null),
 }))
-vi.mock('../../sharing/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../sharing/src/sharing.svelte')>()),
-  roleOf: () => 'owner',
-}))
 const find: ChatPlaces['find'] = async (rank, unread) => {
   const found = new Map<string, ChatPlace>()
   for (const space of workspace.spaces) {

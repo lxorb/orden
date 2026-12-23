@@ -1,15 +1,12 @@
+import { SpaceRoles } from '../../../../test/roles'
 // @vitest-environment jsdom
 import '../../sync-ports'
 import { providePort } from '@orden/contracts'
 import { EditorView } from '@orden/editor'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { firstStart } from '../../../../test/window-lives'
+const theirs = new SpaceRoles()
 
-const share = vi.hoisted(() => ({ readOnly: false }))
-vi.mock('../../sharing/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../sharing/src/api')>()),
-  canWriteAt: () => !share.readOnly,
-}))
 const { Disk, memoryStorage } = await import('../../../../test/disk')
 const { fakeLocks } = await import('../../../../test/fake-locks')
 const d = new Disk()
@@ -58,7 +55,7 @@ beforeEach(async () => {
   for (const release of cards) release()
   held.refuse = 0
   held.air = null
-  share.readOnly = false
+  theirs.clear()
   await workspace.writesSettled()
   await across.heardSoFar()
   d.reset()
@@ -121,7 +118,7 @@ describe('the card over a link', () => {
     ['in a space shared to be read', true, false],
     ['over a note that is itself read-only', false, true],
   ])('is read-only %s', async (_name, shared, readOnly) => {
-    share.readOnly = shared
+    if (shared) theirs.add(ROOT)
     const { release, view } = await card({ readOnly })
     expect(view.state.readOnly).toBe(true)
     view.contentDOM.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, cancelable: true }))

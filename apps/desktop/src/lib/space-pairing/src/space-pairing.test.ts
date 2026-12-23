@@ -70,7 +70,6 @@ vi.mock('../../seeded/src/api', () => ({
   forgetSeedSpace: () => undefined,
 }))
 vi.mock('./seed-space', () => ({ untouchedSeedSpace: () => Promise.resolve(null) }))
-vi.mock('../../sharing/src/api', () => ({ rememberRoles: () => undefined }))
 vi.mock('../../protect/src/api', () => ({ pulled: () => Promise.resolve() }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {

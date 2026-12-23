@@ -3,15 +3,6 @@ import { EditorState, EditorView } from '@orden/editor'
 import { flushSync } from 'svelte'
 
 const calls = vi.hoisted(() => [] as string[])
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
-  invoke: () => Promise.resolve(null),
-  currentWindow: () =>
-    Promise.resolve({
-      isFullscreen: () => Promise.resolve(false),
-      onResized: () => Promise.resolve(() => undefined),
-    }),
-}))
 vi.mock('@tauri-apps/api/window', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tauri-apps/api/window')>()),
   getCurrentWindow: () => ({

@@ -1,14 +1,14 @@
+import { SpaceRoles } from '../../../../test/roles'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import { providePort } from '@orden/contracts'
+const theirs = new SpaceRoles()
 
 vi.stubGlobal('localStorage', memoryStorage())
 const shareable = { yes: false }
-const writable = { yes: true }
 vi.mock('../../sharing/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../sharing/src/api')>()),
   canShareItem: () => shareable.yes,
-  canWriteAt: () => writable.yes,
   shareThisFile: () => undefined,
 }))
 providePort('archive', {
@@ -49,7 +49,7 @@ beforeEach(() => {
   workspace.tree = tree
   workspace.clearSelection()
   shareable.yes = false
-  writable.yes = true
+  theirs.clear()
   workspace.archive.forget('/s')
 })
 describe('every row', () => {
@@ -199,7 +199,7 @@ describe('a space shared to be read', () => {
     'Delete',
   ]
   test('a row offers to open it and nothing that writes', () => {
-    writable.yes = false
+    theirs.add('/s')
     viewport.device = 'phone'
     try {
       for (const entry of [nested, plain, loose, paper]) {
@@ -212,7 +212,7 @@ describe('a space shared to be read', () => {
     }
   })
   test('nor does a selection of several', () => {
-    writable.yes = false
+    theirs.add('/s')
     workspace.select('/s/loose.md')
     workspace.toggleSelect('/s/paper.pdf')
     expect(labels(loose)).toEqual(['Open all'])
@@ -221,7 +221,7 @@ describe('a space shared to be read', () => {
 describe('the archive', () => {
   test('is offered on every row, and not in a space shared to be read', () => {
     for (const entry of [nested, plain, loose, paper]) expect(labels(entry)).toContain('Archive')
-    writable.yes = false
+    theirs.add('/s')
     expect(labels(loose)).not.toContain('Archive')
   })
   test('and a folder holding something archived is not deleted from its menu', async () => {
@@ -304,7 +304,7 @@ describe('on a touch screen', () => {
       expect(labels(loose)[0]).toBe('Open in new tab')
       expect(labels(nested)[0]).toBe('Open in new tab')
       expect(labels(plain)).not.toContain('Open in new tab')
-      writable.yes = false
+      theirs.add('/s')
       expect(labels(loose)[0]).toBe('Open in new tab')
     } finally {
       viewport.device = 'desktop'

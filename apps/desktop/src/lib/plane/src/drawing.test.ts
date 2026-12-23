@@ -1,14 +1,6 @@
 // @vitest-environment jsdom
 import { expect, test, vi } from 'vitest'
 
-vi.mock('../../link-index/src/api', () => ({
-  links: {
-    version: 1,
-    index: (path: string | null) => ({ notes: [], path, read: () => Promise.resolve(null) }),
-    targetOf: () => null,
-    fileFor: () => null,
-  },
-}))
 vi.mock('../../modes/src/api', () => ({ choices: { exportAppearance: 'light' } }))
 vi.mock('../../pdf/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../pdf/src/api')>()),

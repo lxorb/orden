@@ -12,11 +12,6 @@ const guess = (path: string, score: number): FuzzyHit => ({
   score,
 })
 const hit = (path: string): Hit => ({ path, name: path, line: 1, text: 'tulip', ranges: [] })
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
-  isNative: false,
-  internal: { routed: false },
-}))
 vi.mock('../../pdf/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../pdf/src/api')>()),
   papers: () => Promise.resolve({ papersFor: () => Promise.resolve(), searchPapers: () => [] }),

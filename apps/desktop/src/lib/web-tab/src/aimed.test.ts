@@ -3,7 +3,6 @@ import { changesIn } from '../../../../test/changes'
 
 const files = new Map<string, string>()
 const lockedPaths = new Set<string>()
-vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
 vi.mock('../../file-writes/src/api', () => changesIn(files))
 vi.mock('../../page-lock/src/api', () => ({
   pageLock: { state: (path: string) => (lockedPaths.has(path) ? 'locked' : null) },

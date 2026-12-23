@@ -1,10 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../test/memory-storage'
 
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
-  invoke: async () => 0,
-}))
 vi.stubGlobal('localStorage', memoryStorage())
 const { buried, protection } = await import('../../protect/src/api')
 const { calledAlso, revived } = await import('./revived')

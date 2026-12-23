@@ -1,4 +1,6 @@
+import { SpaceRoles } from '../../../../test/roles'
 import { expect, test, vi } from 'vitest'
+const readOnly = new SpaceRoles()
 
 const held = vi.hoisted(() => {
   ;(globalThis as { window?: unknown }).window = {
@@ -11,11 +13,6 @@ vi.mock('../../crate/src/api', async (original) => ({
   ...(await original<typeof import('../../crate/src/api')>()),
   invoke: (command: string, args?: Record<string, unknown>) => held.disk!.invoke(command, args),
 }))
-const readOnly = vi.hoisted(() => new Set<string>())
-vi.mock('../../sharing/src/api', async (original) => {
-  const real = await original<typeof import('../../sharing/src/api')>()
-  return { ...real, canWriteAt: (path: string) => !readOnly.has(path) && real.canWriteAt(path) }
-})
 const { Disk, memoryStorage } = await import('../../../../test/disk')
 const disk = new Disk()
 held.disk = disk

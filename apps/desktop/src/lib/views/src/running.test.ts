@@ -1,9 +1,12 @@
+import { SpaceRoles } from '../../../../test/roles'
+import { memoryStorage } from '../../../../test/disk'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { changesIn } from '../../../../test/changes'
+vi.stubGlobal('localStorage', memoryStorage())
+const theirs = new SpaceRoles()
 
-const { written, listed, template, moved, plan, before, writing, trusted, ran, shut } = vi.hoisted(() => ({
+const { written, listed, template, moved, plan, before, writing, ran, shut } = vi.hoisted(() => ({
   shut: new Set<string>(),
-  trusted: { yes: true },
   ran: [] as { base: { guarded?: boolean } }[][],
   writing: { pairs: [] as unknown[], now: 0, most: 0, hold: Promise.resolve() },
   before: [] as unknown[][],
@@ -90,10 +93,6 @@ vi.mock('../../protect/src/api', () => ({
   protection: { locked: (path: string) => [...shut].some((one) => path.startsWith(one)) },
 }))
 vi.mock('../reminders/platform', () => ({ show: () => undefined }))
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: () => true,
-  trustsHtmlAt: () => trusted.yes,
-}))
 const { heard, heardChange, readHeld, repeatTemplates } = await import('./running')
 const { EXPERIMENTAL_WORD, BASES_WORD, hiddenKinds } = await import('../../gates/src/api')
 hiddenKinds.change(() => [EXPERIMENTAL_WORD, BASES_WORD])
@@ -107,14 +106,14 @@ beforeEach(() => {
 })
 test('a base somebody else could have written runs under the guard any other reader of it runs under', async () => {
   plan.folder = ''
-  trusted.yes = false
+  theirs.share('/s/Shared')
   ran.length = 0
   try {
     await readHeld('/s/Shared/Tasks.base')
     heard('/s/Shared', 'Inbox/a.md', [])
     await new Promise((done) => setTimeout(done, 150))
   } finally {
-    trusted.yes = true
+    theirs.clear()
   }
   expect(ran.at(-1)?.map((one) => one.base.guarded)).toEqual([true])
 })

@@ -1,6 +1,10 @@
+import { SpaceRoles } from '../../../../test/roles'
+import { memoryStorage } from '../../../../test/disk'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
+vi.stubGlobal('localStorage', memoryStorage())
+const readOnly = new SpaceRoles()
 
 const sent: string[] = []
 const told: string[] = []
@@ -33,10 +37,6 @@ vi.mock('../../link-index/src/api', () => ({
     noteSaved: (path: string) => void told.push(`saved ${path}`),
     rebased: (text: string) => (text.includes('[[x/Plan]]') ? text.replace('[[x/Plan]]', '[[a/x/Plan]]') : null),
   },
-}))
-const readOnly = new Set<string>()
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: (path: string) => ![...readOnly].some((root) => path.startsWith(`${root}/`)),
 }))
 const { freePath } = await import('@orden/markdown/paths')
 const composing = await import('./composing')

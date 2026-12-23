@@ -1,9 +1,6 @@
 import { providePort, registerSidebarPart } from '@orden/contracts'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 
-vi.mock('../../workspace/src/api', () => ({
-  workspace: { movePanel: () => undefined, treeOptions: { showHidden: false } },
-}))
 providePort('search', {
   panel: {
     running: false,

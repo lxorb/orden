@@ -1,4 +1,9 @@
+import { SpaceRoles } from '../../../../test/roles'
+import { memoryStorage } from '../../../../test/disk'
 import { describe, expect, test, vi } from 'vitest'
+vi.stubGlobal('localStorage', memoryStorage())
+const theirs = new SpaceRoles()
+theirs.add('/home/me/Orden/Shared')
 
 const written: { under: string; size: number; more: boolean; fresh?: boolean }[] = []
 let refused = ''
@@ -26,10 +31,6 @@ vi.mock('./open', () => ({ inASpace: (path: string) => path.startsWith('/home/me
 vi.mock('./changes', async (original) => ({
   ...(await original<object>()),
   carry: () => Promise.resolve(),
-}))
-const readOnly = new Set(['/home/me/Orden/Shared'])
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: (path: string) => ![...readOnly].some((root) => path === root || path.startsWith(`${root}/`)),
 }))
 const record = vi.fn()
 const asking = { sure: true, asked: [] as string[] }

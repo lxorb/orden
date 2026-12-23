@@ -1,10 +1,11 @@
+import { SpaceRoles } from '../../../../test/roles'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer, memoryStorage } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
+const readOnly = new SpaceRoles()
 
 const files = new Map<string, string>()
 const asked: string[] = []
-const readOnly = vi.hoisted(() => new Set<string>())
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 const ROOTS = ['/theirs', '/mine']
 function listing(root: string) {
@@ -61,10 +62,6 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
         return undefined
     }
   }),
-}))
-vi.mock('../../sharing/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../sharing/src/sharing.svelte')>()),
-  canWriteAt: (path: string) => ![...readOnly].some((root) => path === root || path.startsWith(`${root}/`)),
 }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')

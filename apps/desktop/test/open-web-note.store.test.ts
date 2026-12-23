@@ -13,10 +13,6 @@ vi.mock('../src/lib/ui-kit/src/api', async (original) => ({
   ...(await original<typeof import('../src/lib/ui-kit/src/api')>()),
   menu: { replace: (made: typeof rows) => (rows = made) },
 }))
-vi.mock('../src/lib/sharing/src/api', async (original) => ({
-  ...(await original<typeof import('../src/lib/sharing/src/api')>()),
-  canWriteAt: () => true,
-}))
 providePort('backend.web', {
   invoke: withLook(async <T>(command: string, args?: Record<string, unknown>) =>
     command === 'path_exists'

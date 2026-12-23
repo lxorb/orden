@@ -1,7 +1,11 @@
+import { SpaceRoles } from '../../../../test/roles'
+import { memoryStorage } from '../../../../test/disk'
 import type { Was } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { EditorState } from '@orden/editor'
 import { tokenOf, withLook } from '../../../../test/look'
+vi.stubGlobal('localStorage', memoryStorage())
+const readOnly = new SpaceRoles()
 
 const sent: { command: string; path: string; content: string }[] = []
 const told: string[] = []
@@ -35,10 +39,6 @@ vi.mock('../../link-index/src/api', () => ({
   },
 }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => void told.push('nudged'), wrote: () => undefined } }))
-const readOnly = new Set<string>()
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: (path: string) => ![...readOnly].some((root) => path === root || path.startsWith(`${root}/`)),
-}))
 const { noteText, replaceInNotes, retagNotes, toggleTaskAt, writeNoteText } = await import('./note-text')
 const { FileActions } = await import('../../file-undo/src/api')
 const { undoLastFileAction } = await import('./undoing')
@@ -753,6 +753,7 @@ describe('with another window here', () => {
         return answer
       },
     }
+    const alone = navigator
     vi.stubGlobal('navigator', { locks })
     try {
       await replaceInNotes(ws, [
@@ -765,7 +766,7 @@ describe('with another window here', () => {
         },
       ])
     } finally {
-      vi.unstubAllGlobals()
+      vi.stubGlobal('navigator', alone)
     }
     expect(turns).toEqual(['in orden:file:/space/a.md', 'out orden:file:/space/a.md'])
     expect(disk.get('/space/a.md')).toBe('ONE\n')

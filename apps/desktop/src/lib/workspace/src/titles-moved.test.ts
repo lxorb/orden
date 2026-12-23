@@ -18,7 +18,6 @@ vi.mock('../../platform/src/tauri', () => ({
     return Promise.resolve('')
   }),
 }))
-vi.mock('../../link-index/src/api', () => ({ links: { noteSaved: () => undefined } }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
 vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
 vi.mock('../../protect/src/api', () => ({ protection: { locked: () => true } }))

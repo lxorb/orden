@@ -109,11 +109,6 @@ vi.mock('../../platform/src/api', async (original) => ({
     return Promise.resolve({ status: 'ok', result: {} })
   },
 }))
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: () => true,
-  reachedAs: () => null,
-  reachedByOthersIn: () => false,
-}))
 const { explorerTabs, namesAt } = await import('./agent-verbs')
 const call = (args: Record<string, unknown>, mode = 'confirm') =>
   explorerTabs({

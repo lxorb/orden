@@ -1,9 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-vi.mock('../../sharing/src/api', () => ({
-  whoIs: (person: { guest?: string | null; email?: string | null }) => `person:${person.guest ?? person.email ?? ''}`,
-}))
 const { account } = await import('../../accounts/src/api')
 const MemberRows = (await import('./MemberRows.svelte')).default
 const someone = (email: string, more: object = {}) => ({

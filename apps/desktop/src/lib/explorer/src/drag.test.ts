@@ -1,4 +1,9 @@
+import { SpaceRoles } from '../../../../test/roles'
+import { memoryStorage } from '../../../../test/disk'
 import { describe, expect, test, vi } from 'vitest'
+vi.stubGlobal('localStorage', memoryStorage())
+const theirs = new SpaceRoles()
+theirs.add('/home/me/Orden/Shared')
 
 const carried: { sources: string[]; folder: string; how: string }[] = []
 vi.mock('./changes', async (original) => ({
@@ -7,9 +12,6 @@ vi.mock('./changes', async (original) => ({
     carried.push({ sources, folder, how })
     return Promise.resolve()
   },
-}))
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: (path: string) => !path.startsWith('/home/me/Orden/Shared'),
 }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: { spaces: [{ root: '/home/me/Orden/Work' }], undone: { record: vi.fn() } },

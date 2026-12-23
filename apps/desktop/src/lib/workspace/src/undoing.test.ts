@@ -51,17 +51,14 @@ vi.mock('../../platform/src/tauri', () => ({
 }))
 const told: string[] = []
 const backs: (string | undefined)[] = []
-vi.mock('../../link-index/src/api', () => ({
-  links: {
-    noteSaved: (path: string) => void told.push(`saved ${path}`),
-  },
-}))
 const { accountHoldsAll, undoLastFileAction } = await import('./undoing')
 const redoing = await import('./redoing')
 type DoesAgain = import('./redoing').DoesAgain
 const redoLastFileAction = (ws: DoesAgain) => ws.undone.turn(() => redoing.redoLastFileAction(ws))
 const skipped = async () => (await (await import('./api')).notices()).failed.giveUp()
 const { FileActions } = await import('../../file-undo/src/api')
+const { links } = await import('../../link-index/src/api')
+links.hearSaves((path) => told.push(`saved ${path}`))
 type PutsBack = import('./undoing').PutsBack
 type FileAction = import('../../file-undo/src/api').FileAction
 function store(action: FileAction): PutsBack & { loaded: number; wrote: number } {

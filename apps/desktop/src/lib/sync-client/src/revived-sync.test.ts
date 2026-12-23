@@ -3,10 +3,6 @@ import { CALM, simulate, type Step } from '@orden/sync-core/sim'
 import { EngineDevice } from '../test/sim-device'
 import { memoryStorage } from '../test/memory-storage'
 
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
-  invoke: async () => 0,
-}))
 vi.stubGlobal('localStorage', memoryStorage())
 const { protection } = await import('../../protect/src/api')
 const { calledAlso, revived } = await import('./revived')
