@@ -40,6 +40,14 @@ function asD1(row: unknown): unknown {
     Object.entries(row).map(([key, value]) => [key, value instanceof Uint8Array ? [...value] : value]),
   )
 }
+const WITHIN_D1 = {
+  exprDepth: 64,
+  sqlLength: 100_000,
+  variableNumber: 100,
+  functionArg: 32,
+  likePatternLength: 50,
+  column: 100,
+}
 function d1(database: DatabaseSync, loses: Loses, bound: Bound, justBefore: JustBefore) {
   return {
     async batch(statements: { run(): Promise<unknown> }[]): Promise<unknown[]> {
@@ -223,7 +231,7 @@ export interface TestEnv extends Env {
   close(): void
 }
 export function testEnv(overrides: Partial<Env> = {}): TestEnv {
-  const database = new DatabaseSync(':memory:')
+  const database = new DatabaseSync(':memory:', { limits: WITHIN_D1 })
   ;(database as unknown as Defines).function('like', { deterministic: true, varargs: true }, likeAsD1)
   for (const migration of MIGRATIONS) database.exec(migration)
   let losing: RegExp | null = null

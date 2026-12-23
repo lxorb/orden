@@ -46,16 +46,9 @@ reached as (
    where (sp.user_id = me.user_id or ms.role is not null or mi.role is not null or gi.role is not null)
      and not ${keptFrom('n', 'coalesce(me.user_id, me.guest_id)')}
 )
-select (select coalesce(user_id, guest_id) from me) as who,
-       (select guest_id from me) as guest,
-       (select email from me) as email,
-       (select ${boundDevice('me.session_id', 'me.user_id', '?4')} from me) as bound,
-       (select space_id from reached) as space_id,
-       (select path from reached) as path,
-       (select epoch from reached) as epoch,
-       (select kind from reached) as kind,
-       (select role from reached) as role,
-       (select whole from reached) as whole`
+select coalesce(me.user_id, me.guest_id) as who, me.guest_id as guest, me.email as email,
+       ${boundDevice('me.session_id', 'me.user_id', '?4')} as bound, reached.*
+  from me left join reached`
 const TRY_AGAIN_IN = '1'
 async function reach(
   namespace: DurableObjectNamespace,

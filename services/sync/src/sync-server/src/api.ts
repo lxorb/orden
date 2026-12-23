@@ -76,7 +76,17 @@ export { closedBack } from './locks/closing'
 export { SocketLock } from './locks/sockets'
 export { ITEM_HEADER, OPEN_HEADER, openAnswer, openIn, PUSHER_HEADER, sweepOpened, WRITTEN_HEADER } from './opened'
 export { LONGEST_PATH, staysInside } from './paths'
-export { folderOfNote, heldUnder, holdsFile, inFolderOf, sharesAloneAt, shownBy, under } from './under'
+export {
+  folderOf,
+  heldUnder,
+  holdsFile,
+  inFolderOf,
+  namesItsFolder,
+  sharesAloneAt,
+  shownBy,
+  under,
+  writesUnder,
+} from './under'
 export {
   assetsNamedIn,
   forgetPictures,

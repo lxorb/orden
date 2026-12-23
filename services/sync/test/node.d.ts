@@ -48,7 +48,7 @@ declare module 'node:sqlite' {
     run(...values: SQLValue[]): { changes: number | bigint; lastInsertRowid: number | bigint }
   }
   export class DatabaseSync {
-    constructor(path: string)
+    constructor(path: string, options?: { limits?: Readonly<Record<string, number>> })
     exec(sql: string): void
     prepare(sql: string): StatementSync
     close(): void

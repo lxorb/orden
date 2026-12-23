@@ -28,7 +28,7 @@ import {
   type Variables,
   WEB_NOTE_UNSHARED,
   webNoteIn,
-  folderOfNote,
+  folderOf,
   inFolderOf,
   keptFrom,
   programShut,
@@ -311,7 +311,7 @@ async function inheritedOf(env: Env, space: Reached, item: string) {
                      union select item from guest_members where space_id = ?1 and item <> '' and joined_at is not null
                      union select item from space_links where space_id = ?1 and item <> '')
         and ${under('?1', 's.id', '?2')}
-      order by length(${folderOfNote('s')}) desc, s.path limit ?3`,
+      order by length(${folderOf('s')}) desc, s.path limit ?3`,
   )
     .bind(space.id, item, MOST_ITEMS)
     .all<{ id: string; path: string }>()

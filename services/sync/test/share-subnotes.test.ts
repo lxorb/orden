@@ -222,11 +222,15 @@ describe('the bounds', () => {
     expect(await reads(reader, below)).toBe(404)
   })
   test('a note that is not its folder note shares nothing beside it', async () => {
-    const plain = ids['A/B.md'] ?? ''
-    const reader = await joined(env, owner, space, 'plain@example.com', 'read', { item: plain })
-    expect(await reads(reader, plain)).toBe(200)
-    for (const path of ['A/A.md', 'A/C/C.md', 'A/C/D.md', 'AB/AB.md']) {
-      expect(await reads(reader, ids[path] ?? ''), path).toBe(404)
+    const plain = [ids['A/B.md'] ?? '', await make('.md'), await make('A/.md')]
+    const beside = [
+      ...['A/A.md', 'A/C/C.md', 'A/C/D.md', 'AB/AB.md'].map((path) => ids[path] ?? ''),
+      await make('# x.md'),
+    ]
+    for (const [at, item] of plain.entries()) {
+      const reader = await joined(env, owner, space, `plain${at}@example.com`, 'read', { item })
+      expect(await reads(reader, item)).toBe(200)
+      for (const id of beside) expect(await reads(reader, id)).toBe(404)
     }
   })
   test('a terminal and a web page under the share stay shut', async () => {

@@ -6,10 +6,11 @@ import {
   byteLength,
   type Env,
   fits,
-  folderOfNote,
+  folderOf,
   holdsFile,
   laterOf,
   LONGEST_PATH,
+  namesItsFolder,
   NO_SUCH_NOTE,
   NOT_A_PATH,
   type Note,
@@ -33,10 +34,12 @@ const NOT_A_FOLDER = 'this note was shared with you, not its folder'
 const TAKEN = 'a note already lives there'
 const MOST_NAMED = 20
 const MOST_ALIKE = 500
-async function folderOf(env: Env, noteId: string): Promise<string | null> {
-  const row = await env.DB.prepare(`select ${folderOfNote('n')} as folder from notes n where n.id = ?`)
+async function folderNamedBy(env: Env, noteId: string): Promise<string | null> {
+  const row = await env.DB.prepare(
+    `select ${folderOf('n')} as folder from notes n where n.id = ? and ${namesItsFolder('n')}`,
+  )
     .bind(noteId)
-    .first<{ folder: string | null }>()
+    .first<{ folder: string }>()
   return row?.folder ?? null
 }
 function askedPath(notePath: string, name: string): string | null {
@@ -107,7 +110,7 @@ sharedBelow.post('/:noteId/notes', async (context) => {
   const found = await reachedNote(context.env, who, context.req.param('noteId').slice(0, ID_LIMIT))
   if (!found || found.note.deleted) return context.json({ error: NO_SUCH_NOTE }, 404)
   if (!allows(found.space.role, 'write')) return context.json({ error: refusal('write') }, 403)
-  const folder = await folderOf(context.env, found.note.id)
+  const folder = await folderNamedBy(context.env, found.note.id)
   if (!folder) return context.json({ error: NOT_A_FOLDER }, 403)
   const body = await readBody(context)
   const given = body.text('path', LONGEST_PATH)

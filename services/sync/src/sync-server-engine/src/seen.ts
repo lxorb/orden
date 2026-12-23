@@ -1,4 +1,4 @@
-import { type Env, hooks, shutFor, type Space, under, type Variables } from '../../sync-server/src/api'
+import { type Env, hooks, shutFor, type Space, type Variables, writesUnder } from '../../sync-server/src/api'
 import { reachedNote } from './notes'
 import { readSpaceFiles } from './spaces/files'
 
@@ -10,11 +10,6 @@ const heldBy = (user: string, space: string): string =>
   `(${user} = ${space}.user_id or exists (
      select 1 from space_members tied join users tied_user on tied_user.email = tied.email
       where tied.space_id = ${space}.id and tied.item = '' and tied_user.id = ${user}))`
-const heldWithin = (user: string, space: string, note: string): string =>
-  `exists (
-     select 1 from space_members tied join users tied_user on tied_user.email = tied.email
-      where tied.space_id = ${space}.id and tied.item <> '' and tied.role = 'write' and tied_user.id = ${user}
-        and ${under('tied.space_id', 'tied.item', note)})`
 const kept = (hash: string, held: string): string => `exists (select 1 from blobs b where b.hash = ${hash} and ${held})`
 const homed = (space: string, hash: string): string =>
   `exists (select 1 from space_blobs home where home.space_id = ${space}.id and home.hash = ${hash})`
@@ -38,7 +33,7 @@ export async function seesPicture(env: Env, who: Who, hash: string): Promise<boo
        join notes n on n.id = p.note_id
        join spaces sp on sp.id = n.space_id and sp.deleted = 0
       where p.hash = ?1 and ${reaches} and ${homed('sp', 'p.hash')}
-        and ${kept('p.hash', `(${heldBy('b.user_id', 'sp')} or ${heldWithin('b.user_id', 'sp', 'n.id')})`)}
+        and ${kept('p.hash', `(${heldBy('b.user_id', 'sp')} or ${writesUnder('b.user_id', 'sp.id', 'n.id')})`)}
       order by trusted desc
       limit ${MOST_TRIED}`,
   )

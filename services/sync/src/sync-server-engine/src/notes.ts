@@ -32,11 +32,11 @@ import {
   saidOnce,
   sha256,
   type Variables,
-  under,
   versionAt,
   versionsOf,
   webNoteIn,
   whoIs,
+  writesUnder,
   writeFront,
 } from '../../sync-server/src/api'
 import { mergeCanvasFiles } from '@orden/markdown/canvas-merge'
@@ -710,8 +710,8 @@ async function homePictures(env: Env, note: { id: string; space_id: string }, wr
         where p.note_id = ?1
           and (b.user_id = sp.user_id
                or exists (select 1 from space_members w join users wu on wu.email = w.email
-                           where w.space_id = sp.id and wu.id = b.user_id and w.role = 'write'
-                             and (w.item = '' or ${under('w.space_id', 'w.item', '?1')})))`,
+                           where w.space_id = sp.id and wu.id = b.user_id and w.role = 'write' and w.item = '')
+               or ${writesUnder('b.user_id', 'sp.id', '?1')})`,
   )
     .bind(note.id, note.space_id, JSON.stringify(writers), now())
     .run()
