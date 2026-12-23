@@ -120,6 +120,19 @@ class Places {
         nameKey(one.name) === key,
     )
   }
+  same(as: Item, parent: string): Item | undefined {
+    const key = nameKey(as.name)
+    return this.inside(parent).find(
+      (one) => one.folder === as.folder && (as.folder || one.kind === as.kind) && nameKey(one.name) === key,
+    )
+  }
+  pathsUnder(keep: Item, drop: Item): { from: string; to: string }[] {
+    const inside = this.inside(drop.id).flatMap((child) => {
+      const twin = this.same(child, keep.id)
+      return twin ? this.pathsUnder(twin, child) : []
+    })
+    return [{ from: this.pathOf(drop.id), to: this.pathOf(keep.id) }, ...inside]
+  }
   pathOf(id: string): string {
     const names: string[] = []
     for (let at = this.byId.get(id); at; at = at.parent ? this.byId.get(at.parent) : undefined) {
@@ -158,7 +171,6 @@ async function noteRow(env: Env, id: string): Promise<Note | null> {
 class Mender {
   readonly ops: Op[] = []
   readonly done: Mending = { pairs: [], moved: [], versions: 0, protected: 0 }
-  readonly guarded: { from: string; to: string }[] = []
   constructor(
     private readonly env: Env,
     private readonly spaceId: string,
@@ -172,20 +184,12 @@ class Mender {
     const merged = keep.folder ? await this.folders(keep, drop, at) : await this.notes(keep, drop, at)
     if (!merged) return
     this.described(keep, drop)
-    this.guarded.push({ from: this.places.pathOf(drop.id), to: this.places.pathOf(keep.id) })
     this.op({ t: 'delete', id: drop.id })
     this.done.pairs.push({ keep: keep.id, drop: drop.id })
   }
   private async folders(keep: Item, drop: Item, at: number): Promise<boolean> {
     for (const child of this.places.inside(drop.id)) {
-      const twin = this.places
-        .inside(keep.id)
-        .find(
-          (one) =>
-            one.folder === child.folder &&
-            (child.folder || one.kind === child.kind) &&
-            nameKey(one.name) === nameKey(child.name),
-        )
+      const twin = this.places.same(child, keep.id)
       if (twin) {
         await this.pair(twin, child, at)
         if (this.done.pairs.some((one) => one.drop === child.id)) continue
@@ -233,6 +237,13 @@ async function mendSpace(env: Env, space: Reached, later: Later): Promise<Mendin
   const places = new Places(items)
   const copies = copiesIn(places, await madeInBatches(env, space.id))
   if (!copies.length) return null
+  const guarded = await protectLikewise(
+    env,
+    space.user_id,
+    space.id,
+    copies.flatMap(({ keep, drop }) => places.pathsUnder(keep, drop)),
+  )
+  if (guarded === null) return null
   const cursor = await env.DB.prepare('select next from space_cursor where space_id = ?')
     .bind(space.id)
     .first<{ next: number }>()
@@ -251,12 +262,12 @@ async function mendSpace(env: Env, space: Reached, later: Later): Promise<Mendin
         })),
     }),
   )
+  mender.done.protected = guarded
   for (const { keep, drop, at } of copies) await mender.pair(keep, drop, at)
   if (!mender.ops.length) {
     await env.NOTES.put(`${backup}.done.json`, JSON.stringify(mender.done))
     return mender.done
   }
-  mender.done.protected = await protectLikewise(env, space.user_id, space.id, mender.guarded)
   const owner = { ...space, role: 'owner' as const, manages: true }
   const done = await applyOps(env, owner, space.user_id, MENDER, mender.ops)
   if (done.changed) {

@@ -131,7 +131,7 @@ export async function protectLikewise(
   userId: string,
   spaceId: string,
   pairs: readonly { from: string; to: string }[],
-): Promise<number> {
+): Promise<number | null> {
   const wanted = (held: Protected) =>
     pairs.filter(({ from, to }) => {
       const ways = held.spaces[spaceId]
@@ -149,8 +149,9 @@ export async function protectLikewise(
     }
     return { ...held, spaces: { ...held.spaces, [spaceId]: ways } }
   })
-  if ('error' in next) throw new Error(next.error)
-  return added
+  if (!('error' in next)) return added
+  if (next.status === 413) return null
+  throw new Error(next.error)
 }
 function mergedWays(
   held: Record<string, Way>,
