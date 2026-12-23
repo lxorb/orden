@@ -17,9 +17,8 @@
   import { pastedLines, without } from './field'
   import Glyph from './Glyph.svelte'
   import { priorityTone, type TodoPatch } from '../../tasks-model/src/api'
-  import { dayWords } from './labels'
   import Picker from './Picker.svelte'
-  import { type Ask, dayRows, priorityRows, tagRows } from './pickers'
+  import { type Ask, dayRows, dayWords, priorityRows, tagRows } from './pickers'
 
   const {
     langs,

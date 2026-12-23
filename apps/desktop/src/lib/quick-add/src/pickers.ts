@@ -8,8 +8,10 @@ import Hash from 'lucide/dist/esm/icons/hash.mjs'
 import { addDays, weekday } from '@orden/bases'
 import type { Priority } from '../../tasks-model/src/api'
 import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
-import { dayWords } from './labels'
+import { momentWords } from '../../ui-controls/src/api'
 
+export const dayWords = (iso: string, today: string, time?: string | null): string =>
+  momentWords(iso, time, today, 'short')
 const weekendOf = (today: string) => addDays(today, (6 - weekday(today) + 7) % 7)
 export type Ask = (kind: 'date' | 'time', value: string | null) => Promise<string | null>
 export function dayRows(

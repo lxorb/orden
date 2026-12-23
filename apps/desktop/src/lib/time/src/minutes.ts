@@ -1,5 +1,8 @@
+import { isBoolean, isNumber, isRecord } from '../../platform/src/api'
+import { MINUTE } from './days'
+
 export const SAMPLE_EVERY = 5000
-export const KEEP_MINUTES = 90 * 24 * 60 * 60_000
+export const KEEP_MINUTES = 90 * 24 * 60 * MINUTE
 export type Network = 'wifi' | 'wired' | 'cellular'
 export const NETWORKS: readonly Network[] = ['wifi', 'wired', 'cellular']
 export interface Device {
@@ -38,8 +41,8 @@ export const NO_DEVICE: Device = {
   boot: null,
 }
 const share = (value: number | null | undefined): number | null =>
-  typeof value !== 'number' || !Number.isFinite(value) ? null : Math.min(1, Math.max(0, value))
-const minuteOf = (at: number): number => Math.floor(at / 60_000) * 60_000
+  isNumber(value) ? Math.min(1, Math.max(0, value)) : null
+const minuteOf = (at: number): number => Math.floor(at / MINUTE) * MINUTE
 const fresh = (at: number): Minute => ({
   at,
   active: 0,
@@ -48,7 +51,6 @@ const fresh = (at: number): Minute => ({
   locked: null,
   ...NO_DEVICE,
 })
-const MINUTE = 60_000
 const LONGEST_GAP = 75_000
 function folded(minute: Minute, sample: Sample): Minute {
   const before = minute.cpu ?? null
@@ -107,11 +109,10 @@ export class MinuteFold {
     return was
   }
 }
-export function minuteValue(value: unknown): Minute | null {
-  if (typeof value !== 'object' || value === null) return null
-  const one = value as Record<string, unknown>
-  const number = (key: string) => (typeof one[key] === 'number' && Number.isFinite(one[key]) ? one[key] : null)
-  const flag = (key: string) => (typeof one[key] === 'boolean' ? one[key] : null)
+export function minuteValue(one: unknown): Minute | null {
+  if (!isRecord(one)) return null
+  const number = (key: string) => (isNumber(one[key]) ? one[key] : null)
+  const flag = (key: string) => (isBoolean(one[key]) ? one[key] : null)
   const at = number('at')
   if (at === null) return null
   return {

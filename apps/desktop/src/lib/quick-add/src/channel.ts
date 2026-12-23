@@ -1,5 +1,5 @@
 import type { Entry } from './entry'
-import { isRecord } from '../../platform/src/api'
+import { isRecord, isString, stringList } from '../../platform/src/api'
 import { isPriority } from '../../tasks-model/src/api'
 
 export const CHANNEL = 'orden-quick-add'
@@ -9,14 +9,12 @@ export type Said =
   | { kind: 'world'; lang: string; smart: boolean }
   | { kind: 'task'; id: string; entry: Entry; open: boolean }
   | { kind: 'added'; id: string; ok: boolean }
-const isString = (value: unknown): value is string => typeof value === 'string'
-const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(isString)
 const optional = (value: unknown, check: (one: unknown) => boolean) => value === undefined || check(value)
 function isEntry(value: unknown): value is Entry {
   if (!isRecord(value) || !isString(value.title)) return false
   const days = ['start', 'startTime', 'deadline', 'deadlineTime', 'repeat']
   return (
-    strings(value.labels) &&
+    stringList(value.labels) !== null &&
     days.every((key) => optional(value[key], (one) => one === null || isString(one))) &&
     optional(value.priority, isPriority) &&
     optional(value.description, isString)
