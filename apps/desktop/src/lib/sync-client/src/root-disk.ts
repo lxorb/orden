@@ -16,7 +16,7 @@ import type { Disk, FileKind, World } from './world'
 
 export const LEFT: Read = { kind: 'unread' }
 export type Bare = Pick<World, 'disk' | 'blobs' | 'list' | 'drives' | 'rootIdentity'>
-export type Diskless = Omit<World, keyof Bare> & { blobs?: Omit<Blobs, 'read' | 'write' | 'size'> }
+export type Diskless = Omit<World, keyof Bare> & { blobs?: Omit<Blobs, 'read' | 'write' | 'size' | 'hashOf'> }
 interface Rooted {
   readonly row: { readonly root: string }
   readonly rootId: RootId | null
@@ -100,6 +100,9 @@ export class RootDisk implements Required<Disk> {
   }
   readBytes(path: string): Promise<Uint8Array | null> {
     return this.told(path, async () => (await this.bare.blobs?.read(path)) ?? null, null)
+  }
+  hashOf(path: string): Promise<string | null> {
+    return this.told(path, async () => (await this.bare.blobs?.hashOf?.(path)) ?? null, null)
   }
   sizeOf(path: string): Promise<number | null> {
     return this.told(path, async () => (await this.bare.blobs?.size?.(path)) ?? null, null)
