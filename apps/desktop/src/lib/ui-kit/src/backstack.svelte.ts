@@ -82,7 +82,7 @@ export function layer(open: boolean, close: () => void, ...rest: Rest): (() => v
   if (!open) return
   return untrack(() => {
     const uncover = overlays.show(close, ...rest)
-    const stay = closeOnBack(true, close)
+    const stay = viewport.touch ? backstack.open(close) : undefined
     return () => {
       uncover()
       stay?.()
