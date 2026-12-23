@@ -32,10 +32,18 @@ import { landing, onLanded } from '../../file-ops/src/api'
 import { clockHere, nowHere, todayHere } from './days'
 import { templatesFolder, templateWords } from './templates'
 
-type Kept = { is: 'reading' } | { is: 'held'; held: HeldBase; leads: boolean; stop: AbortController }
+interface Lead {
+  held: HeldBase
+  leads: boolean
+  stop: AbortController
+}
+interface Kept {
+  reading: number
+  runs: Lead | null
+}
 const kept = new Map<string, Kept>()
-function lead(path: string, held: HeldBase): Kept {
-  const one = { is: 'held' as const, held, leads: false, stop: new AbortController() }
+function lead(path: string, held: HeldBase): Lead {
+  const one: Lead = { held, leads: false, stop: new AbortController() }
   const { signal } = one.stop
   const whileKept = () =>
     new Promise<void>((done) => {
@@ -44,11 +52,6 @@ function lead(path: string, held: HeldBase): Kept {
     })
   heldForLife(`orden:automations:${pathKey(path)}`, whileKept, signal)
   return one
-}
-function forget(path: string) {
-  const one = kept.get(path)
-  if (one?.is === 'held') one.stop.abort()
-  kept.delete(path)
 }
 function heldFrom(path: string, text: string): HeldBase | null {
   const space = spaceHolding(workspace.spaces, path)
@@ -60,33 +63,32 @@ function heldFrom(path: string, text: string): HeldBase | null {
     return null
   }
 }
-export function baseSays(path: string, text: string) {
-  const held = heldFrom(path, text)
-  const was = kept.get(path)
-  if (held && was?.is === 'held') {
-    was.held = held
-    return
-  }
-  forget(path)
-  if (held) kept.set(path, lead(path, held))
-}
-async function readListed(path: string) {
-  const reading: Kept = { is: 'reading' }
-  kept.set(path, reading)
+export async function readHeld(path: string): Promise<void> {
+  const one = kept.get(path) ?? { reading: 0, runs: null }
+  kept.set(path, one)
+  const reading = ++one.reading
   const text = await readText(path).catch(() => null)
-  if (kept.get(path) !== reading) return
-  if (text === null) forget(path)
-  else baseSays(path, text)
+  if (kept.get(path) !== one || one.reading !== reading) return
+  const held = text === null ? null : heldFrom(path, text)
+  if (held && one.runs) one.runs.held = held
+  else {
+    one.runs?.stop.abort()
+    one.runs = held && lead(path, held)
+  }
 }
 export function basesAre(paths: readonly string[]) {
-  for (const path of [...kept.keys()]) if (!paths.includes(path)) forget(path)
-  for (const path of paths) if (kept.get(path)?.is !== 'held') void readListed(path)
+  for (const [path, one] of [...kept]) {
+    if (paths.includes(path)) continue
+    one.runs?.stop.abort()
+    kept.delete(path)
+  }
+  for (const path of paths) if (!kept.get(path)?.runs) void readHeld(path)
 }
 const heldIn = (root: string, led = false): HeldBase[] =>
-  [...kept].flatMap(([path, one]) => {
-    if (one.is !== 'held' || one.held.root !== root || (led && !one.leads) || protection.locked(path)) return []
-    const base = guardedAt(one.held.base, path)
-    return base ? [{ ...one.held, base }] : []
+  [...kept].flatMap(([path, { runs }]) => {
+    if (runs?.held.root !== root || (led && !runs.leads) || protection.locked(path)) return []
+    const base = guardedAt(runs.held.base, path)
+    return base ? [{ ...runs.held, base }] : []
   })
 const ours = new Set<string>()
 const waiting = new Map<
@@ -152,7 +154,7 @@ async function run(root: string, path: string, removed: readonly Row[]) {
   }
 }
 export function heardChange(change: RowsChange) {
-  if (change.path === null || change.firstRead || ![...kept.values()].some((one) => one.is === 'held')) return
+  if (change.path === null || change.firstRead || ![...kept.values()].some((one) => one.runs)) return
   if (!change.added.some((row) => row.kind === 'note')) return
   if (change.from) heard(change.root, change.path, change.from.rows, change.from)
   else {

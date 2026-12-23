@@ -23,6 +23,10 @@ vi.mock('../../workspace/src/api', () => ({
   },
 }))
 vi.mock('../../rows/src/rows.svelte', () => ({ rows: { ready: true, of: () => [] } }))
+vi.mock('../../platform/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+  readText: async () => '',
+}))
 vi.mock('../reminders/platform', () => ({ show: () => undefined }))
 function sharedLocks(): LockManager {
   const holders = new Set<string>()
@@ -66,16 +70,19 @@ vi.stubGlobal('navigator', { locks: sharedLocks() })
 afterAll(() => vi.unstubAllGlobals())
 async function aWindow() {
   vi.resetModules()
-  return import('./running')
+  const running = await import('./running')
+  const { EXPERIMENTAL_WORD, BASES_WORD, hiddenKinds } = await import('../../gates/src/api')
+  hiddenKinds.change(() => [EXPERIMENTAL_WORD, BASES_WORD])
+  return running
 }
 const settle = () => new Promise((done) => setTimeout(done, 150))
 describe("a base's automations, while two windows hold the base", () => {
   test('run in one window, and in the other once the first lets the base go', async () => {
     const first = await aWindow()
     const second = await aWindow()
-    first.baseSays('/s/Shared/Tasks.base', '')
+    await first.readHeld('/s/Shared/Tasks.base')
     await settle()
-    second.baseSays('/s/Shared/Tasks.base', '')
+    await second.readHeld('/s/Shared/Tasks.base')
     await settle()
     first.heard('/s/Shared', 'Inbox/a.md', [])
     second.heard('/s/Shared', 'Inbox/a.md', [])

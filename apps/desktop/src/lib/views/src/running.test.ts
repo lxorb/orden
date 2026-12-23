@@ -93,7 +93,7 @@ vi.mock('../../protect/src/api', () => ({
   protection: { locked: (path: string) => [...shut].some((one) => path.startsWith(one)) },
 }))
 vi.mock('../reminders/platform', () => ({ show: () => undefined }))
-const { baseSays, basesAre, heard, heardChange, repeatTemplates } = await import('./running')
+const { heard, heardChange, readHeld, repeatTemplates } = await import('./running')
 const { inFlight: moving } = await import('../../file-ops/src/api')
 const TEMPLATE = '/s/Shared/Templates/Daily.md'
 const names = (folder: string) => written.set(TEMPLATE, `---\nrepeat: daily\nfolder: ${folder}\n---\n`)
@@ -108,7 +108,7 @@ test('a base somebody else could have written runs under the guard any other rea
   theirs.share('/s/Shared')
   ran.length = 0
   try {
-    baseSays('/s/Shared/Tasks.base', 'now')
+    await readHeld('/s/Shared/Tasks.base')
     heard('/s/Shared', 'Inbox/a.md', [])
     await new Promise((done) => setTimeout(done, 150))
   } finally {
@@ -116,25 +116,25 @@ test('a base somebody else could have written runs under the guard any other rea
   }
   expect(ran.at(-1)?.map((one) => one.base.guarded)).toEqual([true])
 })
-test('a base saved while it is still being read runs by what was saved', async () => {
+test('a base saved again while it is still being read runs by what was saved last', async () => {
   plan.folder = ''
-  let answer: (text: string) => void = () => undefined
-  disk.read = new Promise((done) => (answer = done))
-  basesAre([])
-  basesAre(['/s/Shared/Tasks.base'])
-  baseSays('/s/Shared/Tasks.base', 'saved')
-  answer('before')
-  await disk.read
+  let first: (text: string) => void = () => undefined
+  disk.read = new Promise((done) => (first = done))
+  const slow = readHeld('/s/Shared/Tasks.base')
+  disk.read = Promise.resolve('last')
+  await readHeld('/s/Shared/Tasks.base')
+  first('before')
+  await slow
   heard('/s/Shared', 'Inbox/a.md', [])
   await new Promise((done) => setTimeout(done, 150))
-  expect(ran.at(-1)?.map((one) => one.base.text)).toEqual(['saved'])
+  expect(ran.at(-1)?.map((one) => one.base.text)).toEqual(['last'])
 })
 test('a protected base while it is shut runs nothing, and runs again once it is unlocked', async () => {
   plan.folder = ''
   ran.length = 0
   shut.add('/s/Shared/Tasks.base')
   try {
-    baseSays('/s/Shared/Tasks.base', 'now')
+    await readHeld('/s/Shared/Tasks.base')
     heard('/s/Shared', 'Inbox/a.md', [])
     await new Promise((done) => setTimeout(done, 150))
     expect(ran.at(-1) ?? []).toEqual([])
@@ -147,7 +147,7 @@ test('a protected base while it is shut runs nothing, and runs again once it is 
 })
 describe("a base's automation that moves a note", () => {
   async function changed() {
-    baseSays('/s/Shared/Tasks.base', 'now')
+    await readHeld('/s/Shared/Tasks.base')
     heard('/s/Shared', 'Inbox/a.md', [])
     await new Promise((done) => setTimeout(done, 150))
   }
@@ -164,7 +164,7 @@ describe("a base's automation that moves a note", () => {
 })
 describe("a base's automation that writes a note", () => {
   async function changed(path: string, change: { note?: object }) {
-    baseSays('/s/Shared/Tasks.base', 'now')
+    await readHeld('/s/Shared/Tasks.base')
     writing.pairs = [
       { row: { root: '/s/Shared', path }, change },
       { row: { root: '/s/Shared', path: 'Inbox/other.md' }, change: { note: {} } },
@@ -231,7 +231,7 @@ describe('a note renamed or moved', () => {
   const from = { root: '/s/Shared', path: 'Inbox/old.md', rows: [was] as never }
   test('is looked at with the rows it had where it was, also when it is written there before the move is told (B498)', async () => {
     plan.folder = '../Private'
-    baseSays('/s/Shared/Tasks.base', 'now')
+    await readHeld('/s/Shared/Tasks.base')
     heardChange({ ...change, removed: [], added: [now] as never })
     heardChange({ ...change, removed: [now] as never, added: [now] as never, from })
     await settle()
@@ -239,7 +239,7 @@ describe('a note renamed or moved', () => {
   })
   test('an edit at the old path still waiting is what it was before', async () => {
     plan.folder = '../Private'
-    baseSays('/s/Shared/Tasks.base', 'now')
+    await readHeld('/s/Shared/Tasks.base')
     const edited = { ...was, note: { status: 'Done' } }
     heardChange({
       ...change,
@@ -258,7 +258,7 @@ describe('a note renamed or moved', () => {
   })
   test('however long the rewrite takes before the move is told, the move is not an add', async () => {
     plan.folder = '../Private'
-    baseSays('/s/Shared/Tasks.base', 'now')
+    await readHeld('/s/Shared/Tasks.base')
     await moving('/s/Shared/Inbox/a.md', async () => {
       heardChange({ ...change, removed: [], added: [now] as never })
       await settle()
@@ -270,7 +270,7 @@ describe('a note renamed or moved', () => {
   })
   test('a save at a path a move never reached is looked at once the move is over', async () => {
     plan.folder = '../Private'
-    baseSays('/s/Shared/Tasks.base', 'now')
+    await readHeld('/s/Shared/Tasks.base')
     await moving('/s/Shared/Inbox/a.md', async () => {
       heardChange({ ...change, removed: [], added: [now] as never })
       await settle()
@@ -280,7 +280,7 @@ describe('a note renamed or moved', () => {
   })
 })
 test('a note saved before its space is first read is not looked at as a note just made, since what it was is not known yet', async () => {
-  baseSays('/s/Shared/Tasks.base', 'now')
+  await readHeld('/s/Shared/Tasks.base')
   const row = { kind: 'note', root: '/s/Shared', path: 'Bugs/Old.md', note: { status: 'Done' } }
   heardChange({
     root: '/s/Shared',
@@ -298,7 +298,7 @@ test('notes that reach a numbered base at about the same time are looked at one 
   let release: () => void = () => undefined
   writing.hold = new Promise<void>((done) => (release = done))
   writing.pairs = [{ row: { root: '/s/Shared', path: 'Bugs/Written.md' }, change: {} }]
-  baseSays('/s/Shared/Tasks.base', 'now')
+  await readHeld('/s/Shared/Tasks.base')
   heard('/s/Shared', 'Bugs/A.md', [])
   heard('/s/Shared', 'Bugs/B.md', [])
   await new Promise((done) => setTimeout(done, 150))
