@@ -997,12 +997,14 @@ class Runner {
   }
   readonly doer: SyncFileDoer = async (op, run) => {
     const engine = this.current
-    if (!engine || op.kind === 'space' || op.op === 'created') {
+    if (!engine || op.kind === 'space') {
       await run()
       return
     }
     try {
-      if (op.op === 'moved') {
+      if (op.op === 'created') {
+        await engine.making(op.path, run)
+      } else if (op.op === 'moved') {
         await engine.moving(op.from, op.to, async () => {
           await run()
         })

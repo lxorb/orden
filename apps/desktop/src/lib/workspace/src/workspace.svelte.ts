@@ -3401,6 +3401,9 @@ class Workspace {
       ...(putBack ? { putBack } : {}),
     })
   }
+  puttingBack(path: string, kind: 'file' | 'folder', run: () => Promise<void>): Promise<void> {
+    return this.fileOps.doing({ op: 'created', path, kind, root: this.rootHolding(path) }, run)
+  }
   rootHolding(path: string | null): string | null {
     if (path === null) return this.activeSpace?.root ?? null
     const holding = spaceHolding(this.spaces, path)

@@ -24,7 +24,7 @@ import { keptAway } from '../../away/src/api'
 import type { Bookmark, Entry, Read } from '@orden/contracts'
 import type { Archive } from '../../space-kept/src/api'
 import { unixLines } from '../../documents/src/api'
-import { changeText, type HoldsOpen, Unwritten, writeNewNote } from '../../file-writes/src/api'
+import { changeText, type HoldsOpen, Unwritten } from '../../file-writes/src/api'
 import { inFlight, type Kind } from '../../file-ops/src/api'
 import {
   type Binning,
@@ -48,6 +48,7 @@ export interface PutsBack extends HoldsOpen {
   fileMoved(from: string, to: string, kind: Kind): Promise<void>
   fileGone(path: string, kind: 'file' | 'folder', back?: string): Promise<void>
   fileCame(path: string, kind: 'file' | 'folder', key?: string, back?: string, putBack?: boolean): Promise<void>
+  puttingBack(path: string, kind: 'file' | 'folder', run: () => Promise<void>): Promise<void>
   undoFileAction(only?: FileAction): Promise<void>
   renameOnDisk(from: string, to: string, kind: Kind): Promise<void>
   holdingUnder(path: string, run: () => Promise<void>): Promise<void>
@@ -134,14 +135,12 @@ async function undoOne(ws: PutsBack, action: Inside): Promise<FileStep | null> {
     switch (action.kind) {
       case 'delete': {
         const was = action.path
-        action.path = await putBack(action)
-        await ws.fileCame(
-          action.path,
-          action.folder ? 'folder' : 'file',
-          undefined,
-          action.back ?? action.trashId,
-          true,
-        )
+        const kind = action.folder ? 'folder' : 'file'
+        await ws.puttingBack(was, kind, async () => {
+          action.path = await putBack(action)
+          await ws.fileCame(action.path, kind, undefined, action.back ?? action.trashId, true)
+          for (const path of action.restored ?? []) await ws.fileCame(path, 'file')
+        })
         await ws.tabsBack((action.tabs ?? []).map((one) => tabMoved(one, was, action.path)))
         break
       }
@@ -242,7 +241,7 @@ export async function putBack(action: Extract<FileAction, { kind: 'delete' }>): 
     const at = (path: string) => movedTo(path, action.path, top) ?? path
     for (const path of action.folders ?? []) await invoke('create_folder', { path: at(path) })
     const restored: string[] = []
-    for (const note of missing) restored.push(await writeNewNote(at(note.path), note.content))
+    for (const note of missing) restored.push(await writeBeside(at(note.path), note.content))
     action.restored = restored
     action.folders = (action.folders ?? []).map(at)
     return top
@@ -458,8 +457,11 @@ async function unmerge(ws: PutsBack, action: Extract<FileAction, { kind: 'merge'
   if (!(await saysAgain(ws, action.into, action.intoAfter, action.intoContent))) {
     throw new Error(`${action.into} has been written in since the merge`)
   }
-  const from = await writeNewNote(action.from, action.fromContent)
-  if (action.back) await ws.fileCame(from, 'file', undefined, action.back)
+  let from = action.from
+  await ws.puttingBack(from, 'file', async () => {
+    from = await writeBeside(from, action.fromContent)
+    await ws.fileCame(from, 'file', undefined, action.back)
+  })
   const others = (path: string) => !samePath(path, action.into) && !samePath(path, action.from)
   const relinks = samePath(from, action.from) ? (action.relinks ?? []).filter((one) => others(one.path)) : []
   const left = await linksBack(ws, relinks)

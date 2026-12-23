@@ -77,6 +77,7 @@ function store(action: FileAction): PutsBack & { loaded: number; wrote: number }
       backs.push(back)
     },
     fileCame: async (path: string) => void told.push(`back ${path}`),
+    puttingBack: (_path: string, _kind: string, run: () => Promise<void>) => run(),
     holdingUnder: (_path: string, run: () => Promise<void>) => run(),
     renameOnDisk: async (from: string, to: string) => {
       const { invoke } = await import('../../platform/src/tauri')
@@ -561,7 +562,7 @@ describe('a merge and a carve put back', () => {
     const ws = store({ ...MERGE })
     await undoLastFileAction(ws)
     expect(sent.filter((one) => one.command === 'write_note').map((one) => one.path)).toEqual(['/s/b.md', '/s/a.md'])
-    expect(told).toEqual(['saved /s/b.md', 'saved /s/a.md', 'retargeted /s/b.md -> /s/a.md'])
+    expect(told).toEqual(['saved /s/b.md', 'back /s/a.md', 'retargeted /s/b.md -> /s/a.md'])
   })
   test('a merge puts back the very words it relinked, so a link that was always to the note it went into stays', async () => {
     const relinks = [{ path: '/s/c.md', before: 'see [[a]] and [[b]]', after: 'see [[b]] and [[b]]' }]
@@ -895,7 +896,7 @@ describe('a folder deleted', () => {
       'create_folder /s/A/B',
       'write_note /s/A/B/b.md',
     ])
-    expect(told.at(-1)).toBe('back /s/A')
+    expect(told).toEqual(['back /s/A', 'back /s/A/B/b.md'])
   })
   test('where a folder of its name has come since, comes back beside it, never into it, and a redo takes away only what came back', async () => {
     disk.set('/s/A/theirs.md', '# theirs')
@@ -909,7 +910,7 @@ describe('a folder deleted', () => {
     })
     await undoLastFileAction(ws)
     expect(disk.get('/s/A 2/B/b.md')).toBe('# b')
-    expect(told.at(-1)).toBe('back /s/A 2')
+    expect(told[0]).toBe('back /s/A 2')
     const asked: string[] = []
     const does = { ...ws, undone: ws.undone, remove: async (path: string) => void asked.push(`remove ${path}`) }
     sent.length = 0
@@ -937,7 +938,7 @@ describe('a folder deleted', () => {
     await undoLastFileAction(ws)
     restore()
     expect(sent.filter((one) => one.command === 'write_note').map((one) => one.path)).toEqual(['/s/A/gone.md'])
-    expect(told.at(-1)).toBe('back /s/A')
+    expect(told[0]).toBe('back /s/A')
   })
   test('puts the old words back beside a note of its name made again outside Orden, which sync does not say it brought back (lxorb/orden-issues#2213)', async () => {
     const restore = await syncSays({ kept: '/s/A/kept.md' }, [])

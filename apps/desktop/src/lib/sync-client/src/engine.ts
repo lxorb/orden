@@ -417,13 +417,10 @@ export class Engine implements AskedEngine {
       return
     }
     if (was && !this.core.firsts.has(was.space.id)) {
-      const release = await this.handle(was, entry?.id, [from, to])
-      try {
+      await this.inHand(was, entry?.id, [from, to], async () => {
         await run()
         await this.moved(from, to)
-      } finally {
-        release()
-      }
+      })
       return
     }
     if (!was || !now || !entry || was.space !== now.space || inForeignCopy(now.path) || (await this.heldPaper(to))) {
@@ -431,9 +428,8 @@ export class Engine implements AskedEngine {
       return
     }
     const { space } = was
-    const release = await this.handle(was, entry.id, [from, to])
-    const name = space.shown().entries.get(entry.id)?.name
-    try {
+    await this.inHand(was, entry.id, [from, to], async () => {
+      const name = space.shown().entries.get(entry.id)?.name
       intended(this.core, space, entry, now.path)
       await this.core.commit()
       try {
@@ -445,31 +441,24 @@ export class Engine implements AskedEngine {
       }
       if (await space.disk.here()) carried(space, was.path, now.path)
       await this.core.commit()
-    } finally {
-      release()
-    }
+    })
     await this.core.use(() => this.settle(space))
   }
   private async leaving(was: Placed, id: string | undefined, run: () => Promise<void>): Promise<void> {
     const { space } = was
     const here = await this.core.use(() => this.bring(space, awayUnder(space, was.path)))
     if (!here) throw new Error(`${was.path} is not all on this device, and the account could not be reached`)
-    const release = await this.handle(was, id, [])
-    try {
-      await run()
-    } finally {
-      release()
-    }
+    await this.inHand(was, id, [], run)
   }
   async removing(path: string, run: () => Promise<unknown>): Promise<void> {
     const placed = this.placed(path)
-    const release = await this.handle(placed, placed?.space.at(placed.path)?.id, [path])
-    try {
+    await this.inHand(placed, placed?.space.at(placed.path)?.id, [path], async () => {
       const back = await (placed ? this.going(placed, run) : run())
       await this.core.use(() => this.remove(path, 'person', typeof back === 'string' ? back : undefined))
-    } finally {
-      release()
-    }
+    })
+  }
+  making(path: string, run: () => Promise<unknown>): Promise<void> {
+    return this.inHand(null, undefined, [path], run)
   }
   private async going<T>({ space, path }: Placed, run: () => Promise<T>): Promise<T> {
     const { core } = this
@@ -490,13 +479,25 @@ export class Engine implements AskedEngine {
       throw error
     }
   }
-  private async handle(placed: Placed | null, id: string | undefined, paths: readonly string[]): Promise<() => void> {
+  private async inHand(
+    placed: Placed | null,
+    id: string | undefined,
+    paths: readonly string[],
+    run: () => Promise<unknown>,
+  ): Promise<void> {
     const { inHand, handPaths } = this.core
     const entries = placed ? atOrUnder(placed.space, placed.path) : []
     for (const entry of entries) inHand.set(entry.id, (inHand.get(entry.id) ?? 0) + 1)
     const held = paths.map((one) => this.normed(one))
     handPaths.push(...held)
-    const release = () => {
+    try {
+      if (placed) {
+        const { space, path } = placed
+        await Promise.all(entries.flatMap((entry) => space.settling.get(entry.id) ?? []))
+        if (space.at(path)?.id !== id) throw new ChangedSince(path)
+      }
+      await run()
+    } finally {
       for (const entry of entries) {
         const left = (inHand.get(entry.id) ?? 1) - 1
         if (left) inHand.set(entry.id, left)
@@ -507,15 +508,6 @@ export class Engine implements AskedEngine {
         if (at >= 0) handPaths.splice(at, 1)
       }
     }
-    if (placed) {
-      const { space, path } = placed
-      await Promise.all(entries.flatMap((entry) => space.settling.get(entry.id) ?? []))
-      if (space.at(path)?.id !== id) {
-        release()
-        throw new ChangedSince(path)
-      }
-    }
-    return release
   }
   private normed(path: string): string {
     return norm(this.placed(path)?.space.row.root ?? path, path)
