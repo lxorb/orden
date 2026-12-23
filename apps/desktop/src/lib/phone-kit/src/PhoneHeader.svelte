@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte'
   import { account, ownFace } from '../../accounts/src/api'
   import { Avatar } from '../../faces/src/api'
+  import { BackButton } from '../../ui-kit/src/api'
   import { BACK_MARK, DOWN_MARK, MORE_MARK } from './marks'
   import { wayBack } from './way-back'
 
@@ -27,9 +28,9 @@
 
 <header class="head" class:root={!back} data-phone-header>
   {#if back}
-    <button type="button" class="orden-glyph back" aria-label="Back" data-phone-back onclick={back}>
+    <BackButton onback={back} held data-phone-back>
       <svg viewBox="0 0 13 13" aria-hidden="true"><path d={BACK_MARK} /></svg>
-    </button>
+    </BackButton>
   {/if}
   {@render lead?.()}
   {#if onswitch}

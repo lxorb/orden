@@ -6,7 +6,7 @@
   import { dayIn, startTodos, tickTask, type Todo, todos, type TodoChange } from '../../tasks-model/src/api'
   import { patchTodo, removeTodo, shellWorld, Shown, TodoEditor, TodosBoard, Travel } from '../../tasks-views/src/api'
   import { BottomSheet } from '../../ui-controls/src/api'
-  import { closeOnBack, TASKS_MARK } from '../../ui-kit/src/api'
+  import { BackLayer, TASKS_MARK } from '../../ui-kit/src/api'
   import { pageOf, type TodoPage as Page, type TodoScreen, TodoNav, WIDE } from './nav.svelte'
   import type { PhoneHost } from './phone'
   import { followHanded, followPresses, watchPhone } from './phone.svelte'
@@ -51,7 +51,6 @@
     if (nav.open !== null && todos.openedFor !== undefined && !open) nav.open = null
   })
   $effect(() => registerCommands('views.', () => Promise.resolve({ 'views.todos': () => nav.show('board') })))
-  $effect.pre(() => closeOnBack(signed && page === null && nav.adding === null && nav.deep, back))
   $effect(() => (signed ? followHanded(host) : undefined))
   $effect(() => (signed ? followPresses(host) : undefined))
   $effect(() => (signed && account.me ? followReminders(reminders) : undefined))
@@ -70,6 +69,7 @@
 </script>
 
 <svelte:window bind:innerWidth={wide} />
+<BackLayer open={signed && page === null && nav.adding === null && nav.deep} onback={back} />
 
 <PhoneApp name="Orden Todo" data-todo-app={nav.screen} style={beside ? '--float-end: 50%' : undefined}>
   <PushStack shown={page} onback={back} name={page ?? ''}>

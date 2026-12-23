@@ -3,7 +3,7 @@
   import CodeBoxes from './CodeBoxes.svelte'
   import LogoTile from './LogoTile.svelte'
   import Screen from './Screen.svelte'
-  import { closeOnBack } from '../../ui-kit/src/api'
+  import { BackLayer } from '../../ui-kit/src/api'
 
   const {
     name = null,
@@ -67,7 +67,6 @@
     account.step = 'email'
     account.error = null
   }
-  $effect(() => closeOnBack(asking && !signed, changeEmail))
   function send() {
     if (typed && !account.busy) void account.requestCode()
   }
@@ -77,6 +76,7 @@
   <LogoTile size={88} app={__ORDEN_APP__} assemble class="rise" />
 {/snippet}
 
+<BackLayer open={asking && !signed} onback={changeEmail} />
 <Screen
   title={name ?? (signed ? IN : WORDS)}
   {head}

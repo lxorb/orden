@@ -4,7 +4,7 @@
   import { headingNames, moveSection, isDraft, scanHeadings } from './lib/documents/src/api'
   import {
     busy,
-    closeOnBack,
+    BackLayer,
     cover,
     currentPlatform,
     type Followed,
@@ -306,12 +306,9 @@
   const coveredRight = $derived(rightOpen)
   $effect(() => cover(viewport.drawer && covered, () => workspace.closePanel()))
   $effect(() => cover(viewport.drawer && coveredRight, () => workspace.closeRight()))
-  $effect(() => closeOnBack(covered && !onPhone, () => workspace.closePanel()))
-  $effect(() => closeOnBack(coveredRight, () => workspace.closeRight()))
   $effect(() => {
     if (paletteWords.words !== null) palette = true
   })
-  $effect(() => closeOnBack(fullscreen.hides, () => void fullscreen.leave()))
   const phoneShell = retried(() => import('./lib/phone/src/api').then((one) => one.loadPhoneShell()))
   const screens = new Screens()
   let wasListed = false
@@ -337,8 +334,6 @@
     else workspace.activate(to.tab)
   }
   const listBehind = $derived(onPhone && !covered && !bare && !alone.on && workspace.spaces.length > 0)
-  $effect(() => closeOnBack(listBehind && screens.depth >= 0, backAScreen, true))
-  $effect(() => closeOnBack(onPhone && covered && workspace.panel !== 'tree', () => workspace.showPanel('tree')))
   $effect(() => fullscreen.follow())
   $effect(() => {
     const host = middle
@@ -646,6 +641,12 @@
   onpointermove={() => fullscreen.stir()}
   onpointerdown={() => fullscreen.stir()}
 />
+
+<BackLayer open={covered && !onPhone} onback={() => workspace.closePanel()} />
+<BackLayer open={coveredRight} onback={() => workspace.closeRight()} />
+<BackLayer open={fullscreen.hides} onback={() => fullscreen.leave()} />
+<BackLayer open={listBehind} onback={backAScreen} under />
+<BackLayer open={onPhone && covered && workspace.panel !== 'tree'} onback={() => workspace.showPanel('tree')} />
 
 <p class="orden-said" role="status" aria-live="polite">{said.words}</p>
 

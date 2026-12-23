@@ -1,6 +1,6 @@
 import { overlays as stack } from './overlays'
 import { held, readied } from './doors.svelte'
-export { closeOnBack, cover, layer } from './backstack.svelte'
+export { cover, layer } from './backstack.svelte'
 export { type Screen, Screens } from './back-screens.svelte'
 export { atBackEdge, BACK_EDGE, pullOf, pulls, swipes, turnOf, type Turned, wheelPixels } from './gestures'
 export { busy } from './busy.svelte'
@@ -182,6 +182,7 @@ export { escapeLeaves, fullscreen, holdsKeys, type KeyHolder } from './fullscree
 export { keyboardStays, staysOn, takesCaret } from './caret'
 export { keyElsewhere, tabKeys } from './layer-keys'
 export { default as Door } from './Door.svelte'
+export { default as BackButton } from './BackButton.svelte'
 export { default as BackLayer } from './BackLayer.svelte'
 export { default as Unloaded } from './Unloaded.svelte'
 export const toastDoor = readied(() => import('./Toast.svelte'))

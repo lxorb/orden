@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { keyElsewhere, menu, prompt } from '../../ui-kit/src/api'
+  import { BackButton, keyElsewhere, menu, prompt } from '../../ui-kit/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { blank } from '@orden/pass/envelope'
   import type { Item } from '@orden/pass/types'
@@ -155,15 +155,9 @@
 <section class="list" aria-label={title}>
   <header class="head">
     {#if heading !== null || stepped}
-      <button
-        class="orden-glyph"
-        type="button"
-        aria-label="Back"
-        title="Back"
-        onclick={heading ? heading.back : () => ui.back()}
-      >
+      <BackButton onback={heading ? heading.back : () => ui.back()} held title="Back">
         <Glyph icon={ArrowLeft} />
-      </button>
+      </BackButton>
     {:else if onside}
       <button class="orden-glyph" type="button" aria-label="Vaults" title="Vaults" onclick={onside}>
         <Glyph icon={Menu} />

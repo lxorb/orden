@@ -1,7 +1,7 @@
 <script lang="ts">
   import {
     SEARCH_MARK,
-    closeOnBack,
+    BackButton,
     arrive,
     whileHere,
     scrollbar,
@@ -307,7 +307,6 @@
     if (settings.section === 'shortcuts') globalKeys.follow()
   })
   const enter = (x: number) => (stacked && !paged ? { x, duration: dur(200), easing: cubicOut } : { duration: dur(0) })
-  $effect.pre(() => closeOnBack(stacked && !settings.listing && !paged, () => (settings.listing = true)))
   const askSettings = /* @__PURE__ */ held(() => import('./AskSettings.svelte'))
   const recentlyDeleted = held(() => import('./RecentlyDeleted.svelte'))
   const accountsUi = retried(() => import('../../accounts-ui/src/api'))
@@ -332,9 +331,9 @@
 >
   {#if stacked && !settings.listing && !paged}
     <header class="bar">
-      <button class="orden-glyph" aria-label="Back" onclick={() => (settings.listing = true)}>
+      <BackButton onback={() => (settings.listing = true)}>
         <svg class="orden-mirror" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5" /></svg>
-      </button>
+      </BackButton>
 
       <h2>{headOf(settings.section)}</h2>
     </header>
