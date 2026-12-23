@@ -7,7 +7,7 @@ import { busy } from '../../ui-kit/src/api'
 import { sha256, whenQuiet, without } from '../../platform/src/api'
 import { demoted as demotedFrom, TOO_LARGE_FOR_A_ROOM } from './demoted'
 import { roomKindOf } from './kind'
-import type { CarriedRoom, LentWords, PlaneRoom, Room, Seen, Worn } from '../../collab-rooms/src/api'
+import type { CarriedPlaneRoom, CarriedRoom, LentPlane, LentWords, Room, Seen, Worn } from '../../collab-rooms/src/api'
 import { deviceName, ownAccent, personFace, personName } from './who'
 import { type Scheme, theme } from '../../theme/src/api'
 import type { NoteDoc } from '../../documents/src/api'
@@ -33,11 +33,12 @@ type Joined = {
   token: string
   note: NoteDoc
   hash: string | null
-} & ({ kind: 'words'; room: Room } | { kind: 'lent'; room: CarriedRoom } | { kind: 'plane'; room: PlaneRoom })
+} & ({ kind: 'words'; room: Room } | { kind: 'lent'; room: CarriedRoom } | { kind: 'plane'; room: CarriedPlaneRoom })
 interface Engine {
   Room: typeof Room
-  PlaneRoom: typeof PlaneRoom
+  CarriedPlaneRoom: typeof CarriedPlaneRoom
   CarriedRoom: typeof CarriedRoom
+  LentPlane: typeof LentPlane
   LentWords: typeof LentWords
 }
 function kindOf(note: NoteDoc) {
@@ -58,6 +59,7 @@ class Rooms {
   private engine: Engine | null = null
   private readonly held = new Map<string, Joined>()
   private readonly lent = new WeakMap<NoteDoc, LentWords>()
+  private readonly lentPlanes = new WeakMap<NoteDoc, LentPlane>()
   private readonly shut = new Map<string, { noteId: string; token: string }>()
   readonly planes = new Map<string, PlaneSurface>()
   drawn: (() => void) | null = null
@@ -129,9 +131,9 @@ class Rooms {
     }
   }
   reach(): Promise<void> {
-    return roomsCode().then(({ Room, PlaneRoom, CarriedRoom, LentWords }) => {
+    return roomsCode().then(({ Room, CarriedPlaneRoom, CarriedRoom, LentPlane, LentWords }) => {
       if (this.engine) return
-      this.engine = { Room, PlaneRoom, CarriedRoom, LentWords }
+      this.engine = { Room, CarriedPlaneRoom, CarriedRoom, LentPlane, LentWords }
       this.follow(this.open)
     })
   }
@@ -205,13 +207,36 @@ class Rooms {
     this.heard(key, 0)
     return true
   }
+  private lentTo(key: string, note: NoteDoc) {
+    return {
+      stored: (all: boolean) => {
+        if (!note.lent) return
+        if (all) note.landedAt(note.revision)
+        else note.unlanded()
+      },
+      again: () => this.rebuild(key),
+    }
+  }
   private lentWords({ key, note }: Open, engine: Engine): LentWords {
     const held = this.lent.get(note)
     if (held) return held
-    const landed = () => note.landedAt(note.revision)
-    const lent = new engine.LentWords(note.live, note.unsent(), { landed, again: () => this.rebuild(key) })
+    const lent = new engine.LentWords(note.live, note.unsent(), this.lentTo(key, note))
     note.unsent = () => lent.unsent()
     this.lent.set(note, lent)
+    return lent
+  }
+  private lentPlane({ key, note }: Open, engine: Engine, holds: () => boolean): LentPlane {
+    if (!note.lent) return new engine.LentPlane(null, this.lentTo(key, note), holds)
+    const held = this.lentPlanes.get(note)
+    if (held) return held
+    const lent = new engine.LentPlane(note.unsent(), this.lentTo(key, note))
+    note.unsent = () => lent.unsent()
+    const { onChange } = note.live
+    note.live.onChange = (doc, arrived) => {
+      onChange?.(doc, arrived)
+      lent.settle()
+    }
+    this.lentPlanes.set(note, lent)
     return lent
   }
   private join(key: string, open: Open, token: string) {
@@ -261,8 +286,12 @@ class Rooms {
     const kind = kindOf(open.note)
     const surface = this.planes.get(key)
     if (kind === 'plane' && surface) {
+      const carrying = this.lentPlane(open, engine, holds)
+      const room = new engine.CarriedPlaneRoom({ ...shape, surface, carrying })
+      carrying.hand = room.hand.bind(room)
+      carrying.on(surface)
       this.held.set(key, {
-        room: new engine.PlaneRoom({ ...shape, surface }),
+        room,
         noteId: open.noteId,
         token,
         note: open.note,

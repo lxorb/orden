@@ -2,7 +2,7 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { emptyPages } from '@orden/markdown/pages'
-import { awarenessUpdate, receive } from '@orden/rooms'
+import { awarenessUpdate, receive, syncStep1 } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import Canvas from '../../src/lib/canvas/src/Canvas.svelte'
@@ -111,6 +111,7 @@ async function onThePlane(kind: keyof typeof surfaces): Promise<{ socket: Socket
   const doc = new Y.Doc()
   const server = new Awareness(doc)
   socket.arrive()
+  socket.wire.heard(syncStep1(doc))
   carry(socket, doc, server)
   await vi.waitFor(() => expect(rooms.carries('plane-1'), 'the room to catch up').toBe(true), {
     timeout: 10_000,

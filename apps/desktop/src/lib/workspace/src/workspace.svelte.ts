@@ -314,10 +314,10 @@ function papers() {
 }
 const unfetched = () => undefined
 const here = ({ lent }: { lent?: Lent | null | undefined }) => !lent || account.ownerNow(lent.to) === account.who
-const lentDraft = ({ kind, dirty, live, unsent }: NoteDoc, lent: Lent) => ({
+const lentDraft = ({ dirty, live, unsent }: NoteDoc, lent: Lent) => ({
   doc: live.roomWords.toString(),
   lent,
-  ...(dirty && kind === 'note' ? { unsent: unsent() } : {}),
+  ...(dirty ? { unsent: unsent() } : {}),
 })
 const readOnly = (tab: Tab) => tab.note.reads && tab.path === null && tab.note.shared === null
 function worthReopening(tab: Tab): boolean {

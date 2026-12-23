@@ -39,11 +39,11 @@ export class PlaneBinding {
       if (ids.size) this.surface.arrived(readPlane(doc, this.surface.canvas, ids))
     }
   }
-  together() {
+  together(reads = false) {
     const mine = this.surface.canvas
-    if (planeIsEmpty(this.doc)) {
+    if (!reads && planeIsEmpty(this.doc)) {
       this.write(EMPTY, mine)
-    } else {
+    } else if (!reads) {
       const theirs = readPlane(this.doc)
       this.write(theirs, unchanged(merged(mine, theirs), theirs))
     }

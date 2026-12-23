@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { receive, syncUpdate } from '@orden/rooms'
+import { receive, syncStep1, syncUpdate } from '@orden/rooms'
 import { readPlane, seedPlane } from '@orden/rooms/plane'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
@@ -50,7 +50,7 @@ const sockets = vi.hoisted(() => {
   return { FakeSocket, opened }
 })
 vi.mock('./socket', () => ({ RoomSocket: sockets.FakeSocket }))
-const { PlaneRoom } = await import('./plane')
+const { CarriedPlaneRoom, LentPlane } = await import('./api')
 class Server {
   readonly doc = new Y.Doc()
   private readonly awareness = new Awareness(this.doc)
@@ -106,11 +106,14 @@ function carry(socket: InstanceType<typeof sockets.FakeSocket>, server: Server) 
     if (back) socket.wire.heard(back)
   }
 }
-function joining(file: Canvas, room: Canvas) {
+function joining(file: Canvas, theirs: Canvas) {
   const surface = new Surface(file)
-  const server = new Server(room)
+  const server = new Server(theirs)
   let arrivals = 0
-  const plane = new PlaneRoom({
+  const holds = () => arrivals === 0
+  const carrying = new LentPlane(null, { stored: () => undefined, again: () => undefined }, holds)
+  const room = new CarriedPlaneRoom({
+    carrying,
     noteId: 'c1',
     token: 'session',
     surface,
@@ -120,12 +123,13 @@ function joining(file: Canvas, room: Canvas) {
     gone: () => undefined,
     refused: () => undefined,
     shut: () => undefined,
-    holds: () => arrivals === 0,
+    holds,
   })
+  carrying.on(surface)
   return {
     surface,
     server,
-    room: plane,
+    room,
     socket: socketOf(),
     moveOn: () => {
       arrivals += 1
@@ -138,6 +142,7 @@ function settled(): Promise<void> {
 async function inTheRoom(file: Canvas, room: Canvas) {
   const held = joining(file, room)
   held.socket.arrive()
+  held.socket.wire.heard(syncStep1(held.server.doc))
   carry(held.socket, held.server)
   await settled()
   carry(held.socket, held.server)
@@ -152,7 +157,7 @@ describe('a canvas tab that has moved on to another file', () => {
     held.moveOn()
     const before = held.surface.canvas
     held.surface.canvas = drawn(card('a'), card('b', 400))
-    held.room.push(before, held.surface.canvas)
+    held.surface.shared?.push(before, held.surface.canvas)
     carry(held.socket, held.server)
     expect(ids(held.server.plane)).toEqual(['a'])
   })
@@ -169,12 +174,12 @@ describe('a canvas tab that has moved on to another file', () => {
     const held = await inTheRoom(drawn(card('a')), drawn(card('a')))
     const before = held.surface.canvas
     held.surface.canvas = drawn(card('a'), card('b', 400))
-    held.room.push(before, held.surface.canvas)
+    held.surface.shared?.push(before, held.surface.canvas)
     carry(held.socket, held.server)
     expect(ids(held.server.plane)).toEqual(['a', 'b'])
     held.moveOn()
-    expect(held.room.undo()).toBe(false)
-    expect(held.room.redo()).toBe(false)
+    expect(held.surface.shared?.undo()).toBe(false)
+    expect(held.surface.shared?.redo()).toBe(false)
     carry(held.socket, held.server)
     expect(ids(held.server.plane)).toEqual(['a', 'b'])
   })
@@ -183,6 +188,7 @@ describe('a room answering after the tab has moved on', () => {
   test('neither merges the two planes nor hands the surface the room', async () => {
     const held = joining(drawn(card('mine')), drawn(card('theirs')))
     held.socket.arrive()
+    held.socket.wire.heard(syncStep1(held.server.doc))
     held.moveOn()
     carry(held.socket, held.server)
     await settled()
@@ -194,6 +200,7 @@ describe('a room answering after the tab has moved on', () => {
   test('a room that has been left carries nothing at all', async () => {
     const held = joining(drawn(card('mine')), drawn(card('theirs')))
     held.socket.arrive()
+    held.socket.wire.heard(syncStep1(held.server.doc))
     held.room.leave()
     carry(held.socket, held.server)
     await settled()

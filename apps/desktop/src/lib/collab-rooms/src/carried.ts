@@ -3,8 +3,9 @@ import { readSync, receive, syncStep1Of, syncStep2Of, take, TEXT } from '@orden/
 import { DEVICE_PROTOCOL, NEW_EPOCH, roomNews, ROOM_V2 } from '@orden/sync-core'
 import type { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
-import type { InkStroke } from '@orden/markdown/canvas'
+import { type InkStroke, writeCanvas } from '@orden/markdown/canvas'
 import { type PlaneSurface, type Point } from '@orden/markdown/plane'
+import { readPlane } from '@orden/rooms/plane'
 import { type Opening, ROOM, RoomDoor } from './door'
 import { Hands } from './hands'
 import { type Entering, JoinedRoom } from './joined'
@@ -19,6 +20,7 @@ export interface Carrying {
   acked(seq: number, sv: Uint8Array): void
   epoch(epoch: number, base: string): void
   live(on: boolean): void
+  parted?(): void
 }
 class CarryingDoor extends RoomDoor {
   private meeting = false
@@ -70,6 +72,7 @@ class CarryingDoor extends RoomDoor {
   }
   protected override dropped() {
     this.carrying.live(false)
+    this.carrying.parted?.()
   }
   private async meet(message: Uint8Array) {
     const sync = readSync(message)
@@ -157,6 +160,9 @@ export class CarriedPlaneRoom extends JoinedRoom {
   }
   get awareness(): Awareness {
     return this.door.awareness
+  }
+  get words(): string {
+    return writeCanvas(readPlane(this.door.doc))
   }
   hand(at: Point | null, drawing: InkStroke | null) {
     this.hands.moved(at, drawing)

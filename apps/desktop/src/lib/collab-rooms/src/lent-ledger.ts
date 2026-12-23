@@ -36,4 +36,3 @@ export function next(ledger: Ledger, event: LedgerEvent): Ledger {
       return { ...ledger, at: 'joined' }
   }
 }
-export const settled = ({ at, owed }: Ledger): boolean => at === 'joined' && !owed

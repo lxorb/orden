@@ -1,5 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
-import { emptyCanvas } from '@orden/markdown/canvas'
+import { type Canvas, emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
+import { stamped } from '@orden/markdown/canvas-stamp'
+import { pushPlane, readPlane } from '@orden/rooms/plane'
 import { isEdit, readingFrame, receive, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
 import { ackFrame, NOW_READS } from '@orden/sync-core'
 import { Awareness } from 'y-protocols/awareness'
@@ -262,6 +264,88 @@ describe('a note shared alone', () => {
     expect(note.dirty).toBe(false)
   })
 })
+describe('a canvas shared alone', () => {
+  const card = (text: string) => ({ id: 'card', type: 'text' as const, text, x: 0, y: 0, width: 90, height: 40 })
+  const board = (text: string) => stamped(emptyCanvas(), { ...emptyCanvas(), nodes: [card(text)] }, Date.now())
+  function shared(canvas: Canvas, unsent?: Unsent) {
+    const lent = { id: 'note-1', to: 'ada' }
+    const start = { kind: 'canvas' as const, path: null, name: 'one', lent, unsent }
+    const note = new NoteDoc({ ...start, text: writeCanvas(canvas), dirty: unsent !== undefined }, () => undefined)
+    const drawing: PlaneSurface & { canvas: Canvas } = {
+      ...surface(),
+      canvas,
+      arrived: (now) => {
+        drawing.canvas = now
+        note.replace(writeCanvas(now))
+      },
+    }
+    rooms.follow(inRooms([{ key: note.key, path: '', note }], null))
+    rooms.drawing(note.key, drawing)
+    const write = (text: string) => {
+      const before = drawing.canvas
+      drawing.canvas = stamped(before, { ...before, nodes: [card(text)] }, Date.now())
+      drawing.shared?.push(before, drawing.canvas)
+      note.replace(writeCanvas(drawing.canvas))
+    }
+    const change = (text: string, how?: 'aside') => {
+      const before = drawing.canvas
+      const after = board(text)
+      note.replace(writeCanvas(after))
+      drawing.canvas = after
+      drawing.shared?.push(before, after, how)
+    }
+    const draws = (shown: boolean) => rooms.drawing(note.key, shown ? drawing : null)
+    return { note, write, change, draws, says: () => drawing.canvas.nodes.map((one) => 'text' in one && one.text) }
+  }
+  const stored = (server: Server, socket: Socket) => socket.wire.heard(ackFrame(1, Y.encodeStateVector(server.doc)))
+  test('is unsent until the server has stored it, and keeps the words of a card another deleted meanwhile', async () => {
+    const { note, write } = shared(board('plan'))
+    const server = new Server('')
+    const socket = await joined(server)
+    stored(server, socket)
+    await until(() => !note.dirty, 'the canvas to be stored')
+    write('plan taken')
+    carry(socket, server)
+    expect(note.dirty).toBe(true)
+    stored(server, socket)
+    expect(note.dirty).toBe(false)
+    note.replace(`${note.text}\n`)
+    await until(() => !note.dirty, 'a later writing of the same canvas to count as stored')
+    write('plan taken lost')
+    socket.take()
+    const unsent = JSON.parse(JSON.stringify(note.unsent())) as Unsent
+    rooms.clear()
+    const there = readPlane(server.doc)
+    pushPlane(server.doc, there, stamped(there, { ...there, nodes: [] }, Date.now()))
+    const back = shared(board('plan taken lost'), unsent)
+    expect(back.note.dirty).toBe(true)
+    stored(server, await joined(server))
+    await until(() => !back.note.dirty, 'the canvas to be stored')
+    expect(back.says()).toEqual([expect.stringContaining('lost')])
+    expect(readPlane(server.doc).nodes).toMatchObject([{ id: 'card', text: back.says()[0] }])
+  })
+  test('is unsent as well when its text changed first, drawn or not, until the server has it', async () => {
+    const { note, change, draws } = shared(board('plan'))
+    const server = new Server('')
+    let socket = await joined(server)
+    stored(server, socket)
+    await until(() => !note.dirty, 'the canvas to be stored')
+    change('restored', 'aside')
+    expect(note.dirty).toBe(true)
+    carry(socket, server)
+    stored(server, socket)
+    expect(note.dirty).toBe(false)
+    draws(false)
+    change('pasted while another tab was in front')
+    expect(note.dirty).toBe(true)
+    draws(true)
+    socket = await joined(server)
+    expect(note.dirty).toBe(true)
+    stored(server, socket)
+    expect(note.dirty).toBe(false)
+    expect(readPlane(server.doc).nodes).toMatchObject([{ text: 'pasted while another tab was in front' }])
+  })
+})
 describe('a writer made a reader while the note is open in its room', () => {
   test('locks the note at once, before the spaces have been asked again', async () => {
     const note = documentOn('/Notes/a.md', '# A\n')
@@ -390,10 +474,7 @@ describe('what a room holds, for the sync that would write the file under it', (
     rooms.follow([{ key: note.key, noteId: 'note-1', note, hash: '{}', version: 1 }])
     rooms.drawing(note.key, drawing)
     const server = new Server('')
-    const socket = latest()
-    socket.arrive()
-    carry(socket, server)
-    await until(() => rooms.carries('note-1'), 'the canvas room to catch up')
+    await joined(server)
     const held = rooms.wordsOf('note-1')
     expect(held).not.toBeNull()
     expect(readCanvas(held ?? '').nodes.map((one) => one.id)).toEqual(['card'])
@@ -412,8 +493,7 @@ describe('one person’s cursor over two canvases (lxorb/orden-issues#2473)', ()
     const open = boards.map((one) => {
       const socket = sockets.opened.find(({ noteId }) => noteId === one.id)
       if (!socket) throw new Error('no socket was opened')
-      socket.arrive()
-      carry(socket, one.server)
+      meets(socket, one.server)
       return { ...one, key: one.note.key, socket }
     })
     await until(() => open.every(({ id }) => rooms.carries(id)), 'both rooms to catch up')
