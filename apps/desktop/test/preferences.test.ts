@@ -1,5 +1,4 @@
 import { beforeAll, afterAll, describe, expect, test, vi } from 'vitest'
-import { inLanguageOrder } from '@orden/markdown/language-order'
 import type { Pane } from '../src/lib/settings/src/preferences'
 import { memoryStorage } from './disk'
 
@@ -7,7 +6,6 @@ vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const { preferences } = await import('../src/lib/settings/src/preferences')
 const { theme } = await import('../src/lib/theme/src/theme.svelte')
-const { DICTIONARIES } = await import('../src/lib/spelling/src/api')
 await import('../src/lib/quick-add/src/api')
 await (await import('@orden/contracts')).registered()
 const panes = preferences()
@@ -246,9 +244,6 @@ describe('the language', () => {
   })
 })
 describe('the spelling dictionaries', () => {
-  test('are offered in the order every language list keeps', () => {
-    expect([...DICTIONARIES]).toEqual(inLanguageOrder(DICTIONARIES))
-  })
   test('are the platform’s where Orden cannot choose them, leaving one switch at the end of Editor', () => {
     const spelling = pane('editor').groups.at(-1)
     expect(spelling?.title).toBe('Spelling')

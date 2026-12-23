@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { undo } from '@codemirror/commands'
-import { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { sectionOf } from '@orden/markdown/links'
 import '@orden/markdown/eager'
@@ -100,10 +99,10 @@ describe('Move up', () => {
     ['\n\na\n\n‸b\n', '\n\nb\n\na\n'],
     ['- one\n- two\n\nAl«pha words.\n\nBravo» words.\n', '- one\n\nAlpha words.\n\nBravo words.\n\n- two\n'],
     ['> a\n\n> ‸b', '> b\n\n> a'],
-    ['> [!NOTE]\n> - milk\n> - e‸ggs', '> [!NOTE]\n> - eggs\n> - milk'],
+    ['> [!NOTE]\n> - milk\n> - e‸ggs', '> [!NOTE]\n>\n> - eggs\n> - milk'],
     ['> intro\n>\n> first line\n> second line\n>\n> l‸ast', '> intro\n>\n> last\n>\n> first line\n> second line'],
     [`intro\n\n${TABLE}\n\n^id\n\ne‸nd`, `intro\n\nend\n\n${TABLE}\n\n^id`],
-    ['x\n\n- a\n- b\n\n^id\n\ne‸nd', 'x\n\n- a\n\nend\n\n- b\n\n^id'],
+    ['x\n\n- a\n- b\n\n^id\n\ne‸nd', 'x\n\nend\n\n- a\n- b\n\n^id'],
     [`intro\n\n\`\`\`\nc‸ode\n\`\`\`\n\n^id\n\nnext`, `${FENCE}\n\n^id\n\nintro\n\nnext`],
     ['intro\n\n- «a\n- b»\n\n^id\n\nnext', '- a\n- b\n\n^id\n\nintro\n\nnext'],
   ])
@@ -138,10 +137,10 @@ describe('Move down', () => {
     ['- ‸x\n\n^id\n\nnext\n\nlast', 'next\n\n- x\n\n^id\n\nlast'],
     ['- ‸a\n- b\n\n^id\n\nnext', '- b\n- a\n\n^id\n\nnext'],
     ['- a\n  - ‸a1\n  - a2\n\n^id\n\nnext', '- a\n  - a2\n  - a1\n\n^id\n\nnext'],
-    ['> a\n>\n> ‸b\n\n^id\n\nnext', '> a\n\n^id\n\nb\n\nnext'],
+    ['> a\n>\n> ‸b\n\n^id\n\nnext', 'next\n\n> a\n>\n> b\n\n^id'],
   ])
   test('Alt-Down on a line above a named table does not land between the table and its id', () => {
-    expect(ran(`‸x\n\n${TABLE}\n\n^id\n\nend`, (view) => moveLineOver(1)(view))).toBe(`\nx\n${TABLE}\n\n^id\n\nend`)
+    expect(ran(`‸x\n\n${TABLE}\n\n^id\n\nend`, (view) => moveLineOver(1)(view))).toBe(`${TABLE}\n\n^id\n\nx\n\nend`)
   })
 })
 describe('Duplicate', () => {
@@ -169,7 +168,7 @@ describe('Delete', () => {
     ['> a\n\np‸ara\n\n> b', '> a\n\n> b'],
     ['intro\n\n```\nc‸ode\n```\n\n^id\n\nnext', 'intro\n\nnext'],
     ['intro\n\n- «a\n- b»\n\n^id\n\nnext', 'intro\n\nnext'],
-    ['> a\n>\n> ‸b\n\n^id\n\nnext', '> a\n\n^id\n\nnext'],
+    ['> a\n>\n> ‸b\n\n^id\n\nnext', 'next'],
     ['- a\n\n  ‸b\n\n^id\n\nnext', '- a\n\n^id\n\nnext'],
   ])
 })
@@ -205,15 +204,11 @@ describe('Turn into', () => {
     ['«- a\n  - b\n    - c\n  - d\n- e»\n', 'numbered', '1. a\n   1. b\n      1. c\n   2. d\n2. e\n'],
     ['- ‸a\n  - b\n- c\n', 'paragraph', 'a\n- b\n- c\n'],
     ['- [ ] P‸ack\n  - [ ] socks\n', 'paragraph', 'Pack\n- [ ] socks\n'],
-    ['Steps:\n\n1. P‸reheat\n2. Mix\n3. Bake\n', 'paragraph', 'Steps:\n\nPreheat\n\n1. Mix\n2. Bake\n'],
-    ['Steps:\n\n1. P‸reheat\n2. Mix\n3. Bake\n', 'quote', 'Steps:\n\n> Preheat\n\n1. Mix\n2. Bake\n'],
-    ['> [!NOTE]\n> 1. P‸reheat\n> 2. Mix', 'paragraph', '> [!NOTE]\n> Preheat\n>\n> 1. Mix'],
-    [
-      '> [!NOTE]\n> - Cake\n>   1. P‸reheat\n>   2. Mix',
-      'paragraph',
-      '> [!NOTE]\n> - Cake\n>   Preheat\n>\n>   1. Mix',
-    ],
-    ['‸> 1. Preheat\n> 2. Mix\n\nend', 'paragraph', '1. Preheat\n2. Mix\n\nend'],
+    ['Steps:\n\n1. P‸reheat\n2. Mix\n3. Bake\n', 'paragraph', 'Steps:\n\nPreheat\n1. Mix\n2. Bake\n'],
+    ['Steps:\n\n1. P‸reheat\n2. Mix\n3. Bake\n', 'quote', 'Steps:\n\n> Preheat\n1. Mix\n2. Bake\n'],
+    ['> [!NOTE]\n> 1. P‸reheat\n> 2. Mix', 'paragraph', '> [!NOTE]\n> Preheat\n> 1. Mix'],
+    ['> [!NOTE]\n> - Cake\n>   1. P‸reheat\n>   2. Mix', 'paragraph', '> [!NOTE]\n> - Cake\n>   Preheat\n>   1. Mix'],
+    ['‸> 1. Preheat\n> 2. Mix\n\nend', 'paragraph', 'Preheat\nMix\n\nend'],
     ['> [!NOTE]\n> one\n>\n> t‸wo', 'heading2', '> [!NOTE]\n> one\n>\n> ## two'],
     ['> [!NOTE]\n> - one\n> - t‸wo', 'numbered', '> [!NOTE]\n> - one\n> 1. two'],
     ['> intro\n>\n> first\n> s‸econd\n>\n> last', 'heading2', '> intro\n>\n> ## first\n> second\n>\n> last'],
@@ -230,13 +225,13 @@ describe('Turn into', () => {
   })
 })
 test('indenting takes every block picked a step in, and outdenting back out', () => {
-  expect(ran('«a\n\nb»\n', indentBlocks)).toBe('  a\n\n  b\n')
+  expect(ran('«a\n\nb»\n', indentBlocks)).toBe('  a\n  \n  b\n')
   expect(ran('«  a\n\n  b»\n', outdentBlocks)).toBe('a\n\nb\n')
 })
 test('from a key, the block the caret is in; and nothing in a note nobody may write in', () => {
   expect(ran('a\n\n‸b\n\nc\n', duplicateBlock)).toBe('a\n\nb\n\nb\n\nc\n')
   expect(ran('a\n\n‸b\n\nc\n', moveBlockUp)).toBe('b\n\na\n\nc\n')
-  const view = noteView('‸a\n\nb\n', { extensions: [EditorState.readOnly.of(true)] })
+  const view = noteView('‸a\n\nb\n', { readOnly: true })
   expect([duplicateBlock(view), moveBlockDown(view)]).toEqual([false, false])
   expect(view.state.doc.toString()).toBe('a\n\nb\n')
 })

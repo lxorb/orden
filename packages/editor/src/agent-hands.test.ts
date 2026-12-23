@@ -4,7 +4,7 @@ import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { afterEach, describe, expect, test } from 'vitest'
 import { folding } from './fold'
-import { agentMarksIn, foldLine, select, selectionsOf, setAgentMarks, unfoldLine } from './agent-hands'
+import { foldLine, select, selectionsOf, setAgentMarks, unfoldLine } from './agent-hands'
 
 const open: EditorView[] = []
 afterEach(() => {
@@ -57,18 +57,10 @@ describe('what an agent does to an editor (#1078)', () => {
     ])
     expect(view.dom.querySelector('.cm-agent-mark-warning')?.getAttribute('title')).toBe('the?')
     view.dispatch({ changes: { from: 0, insert: 'so ' } })
-    expect(agentMarksIn(view, 'claude')).toEqual([
-      {
-        agent: 'claude',
-        from: { line: 1, ch: 3 },
-        to: { line: 1, ch: 6 },
-        message: 'the?',
-        severity: 'warning',
-      },
-    ])
+    const marked = () => [...view.dom.querySelectorAll('.cm-agent-mark')].map((mark) => mark.textContent)
+    expect(marked()).toEqual(['teh', 'cat'])
     setAgentMarks(view, 'claude', [])
-    expect(agentMarksIn(view, 'claude')).toEqual([])
-    expect(agentMarksIn(view)).toHaveLength(1)
+    expect(marked()).toEqual(['cat'])
   })
   test('a heading’s section folds and unfolds by its line', () => {
     const view = viewOf('# One\n\nwords\n\n# Two\n')

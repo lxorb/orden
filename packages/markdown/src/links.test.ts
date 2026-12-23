@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { linearly } from '../../../scripts/growth'
 import { renderMarkdown } from './index'
 import {
+  blocksOf,
   decodeTarget,
   embedKind,
   embedSize,
@@ -289,6 +290,28 @@ describe('the part of a note a link points into', () => {
     ['words\n', null, 'words\n'],
   ])('of %j, the section %j', (note, heading, wanted) => {
     expect(sectionOf(note, { heading, block: null })).toBe(wanted)
+  })
+  test.each([
+    ['## Prices\n| Item |\n| --- |\n| Desk |\n\n^id\n\nmore', '| Item |\n| --- |\n| Desk |'],
+    ['## Setup\n```sh\nnpm i\n```\n\n^id\n', '```sh\nnpm i\n```'],
+    ['## Snippet\n\n```js\nrun()\n```\n^id\n', '```js\nrun()\n```'],
+    ['## Goals\nShip by May. ^id\n\n## Risks\n', 'Ship by May.'],
+    ['## Risks\nHiring is slow. ^id\n## Budget\nTen.\n', 'Hiring is slow.'],
+    ['- milk\n- the bank ^id\n  - the fees\n- the trip\n', '- the bank\n  - the fees'],
+    ['- milk\n- the bank\n  about fees ^id\n- the trip\n', '- the bank\n  about fees'],
+    ['# Shopping\n\n- milk\n- eggs\n\n^id\n', '- milk\n- eggs'],
+    ['1. one\n2. two\n\n^id\n', '1. one\n2. two'],
+    ['- [ ] call\n  - say hi\n- [ ] write\n\n^id\n', '- [ ] call\n  - say hi\n- [ ] write'],
+    ['words\n', null],
+  ])('of %j, the block named id is %j', (note, wanted) => {
+    expect(sectionOf(note, { heading: null, block: 'id' })).toBe(wanted)
+  })
+  test('a code block an older build named on its closing fence is still found', () => {
+    expect(sectionOf('```py\nprint(1)\n\nprint(2)\n``` ^id\n', { heading: null, block: 'id' })).toContain('print(2)')
+  })
+  test('the blocks a note offers to name leave out its front matter', () => {
+    const note = '---\ntitle: Week\ntags: [a]\n---\n\nCall the bank\n\nPay rent\n'
+    expect(blocksOf(note).map((block) => block.text)).toEqual(['Call the bank', 'Pay rent'])
   })
 })
 describe('a link drawn', () => {

@@ -1,674 +1,291 @@
-import { CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { EditorSelection, EditorState, type TransactionSpec } from '@codemirror/state'
-import type { EditorView } from '@codemirror/view'
-import { describe, expect, test } from 'vitest'
-import { namedBlock } from '@orden/markdown/block-names'
-import { ordenMarkdownExtensions } from '../markdown/extensions'
-import { blockNamer } from './block-namer'
-import { about, wikilinkCompletions } from './complete'
+// @vitest-environment jsdom
 import {
-  linkNameAt,
-  type LinkWrite,
-  linkWriter,
-  type NoteIndex,
-  noteIndex,
-  type NoteRef,
-  type SpaceBlock,
-} from './notes'
-import { parsed } from '../../test/parsed'
+  CompletionContext,
+  type CompletionResult,
+  completionStatus,
+  currentCompletions,
+  startCompletion,
+} from '@codemirror/autocomplete'
+import type { EditorView } from '@codemirror/view'
+import { namedBlock } from '@orden/markdown/block-names'
+import '@orden/markdown/eager'
+import { sectionOf } from '@orden/markdown/links'
+import { describe, expect, test, vi } from 'vitest'
+import { calls } from '../../../../scripts/growth'
+import { noteState, noteView, shown, typed } from '../../test/notes'
+import { loadCompletion } from '../modes'
+import { tagCompletions } from '../tags'
+import { about, offeredBlocks, wikilinkCompletions } from './complete'
+import { linkNameAt, type LinkWrite, type NoteIndex, type NoteRef } from './notes'
 
-interface Asked {
-  index: NoteIndex
-  reads: string[]
-  searches: string[]
+const ENDING = /\.(?:md|canvas\.md)$/
+function note(path: string, headings: string[] = [], more: Partial<NoteRef> = {}): NoteRef {
+  const file = path.split('/').pop() ?? path
+  return { path, name: file.replace(ENDING, (end) => end.slice(0, -3)), headings, blocks: [], aliases: [], ...more }
 }
-const note = (path: string, headings: string[] = [], blocks: string[] = []): NoteRef => ({
-  path,
-  name: (path.split('/').pop() ?? path).replace(/\.[^.]+$/, ''),
-  headings,
-  blocks,
-  aliases: [],
+const space = (notes: NoteRef[], more: Partial<NoteIndex> = {}): NoteIndex => ({
+  notes,
+  files: [],
+  path: 'One.md',
+  read: () => Promise.resolve(null),
+  ...more,
 })
-function space(
-  notes: NoteRef[],
-  options: { path?: string | null; bodies?: Record<string, string>; found?: SpaceBlock[] } = {},
-): Asked {
-  const asked: Asked = {
-    reads: [],
-    searches: [],
-    index: { notes, files: [], path: null, read: () => Promise.resolve(null) },
-  }
-  asked.index = {
+const reading = (words: string, path = 'Plan.md', more: Partial<NoteIndex> = {}) =>
+  space([note(path)], { read: () => Promise.resolve(words), ...more })
+const holding = (path: string, line: number, text: string, id: string | null = null) =>
+  vi.fn(() => Promise.resolve([{ path, line, text, id }]))
+const offered = async (marked: string, notes: NoteIndex): Promise<CompletionResult | null> => {
+  const state = noteState(marked, { notes })
+  return await wikilinkCompletions(new CompletionContext(state, state.selection.main.head, false))
+}
+const rows = (found: CompletionResult | null) =>
+  (found?.options ?? []).map((one) => [one.displayLabel ?? one.label, one.detail].filter(Boolean).join(' in '))
+interface Picking {
+  write?: (target: LinkWrite) => string
+  name?: (view: EditorView, path: string, line: number) => string | null
+}
+async function picked(marked: string, notes: NoteIndex, label: string, picking: Picking = {}): Promise<string> {
+  const { write, name = (_view, path, line) => `${path.replace(/\W/g, '')}-${line}` } = picking
+  const view: EditorView = noteView(marked, {
     notes,
-    files: [],
-    path: options.path ?? null,
-    read: (wanted) => {
-      asked.reads.push(wanted)
-      return Promise.resolve(options.bodies?.[wanted] ?? null)
-    },
-    searchBlocks: (text) => {
-      asked.searches.push(text)
-      return Promise.resolve(options.found ?? [])
-    },
-  }
-  return asked
+    nameBlock: (path, line) => Promise.resolve(name(view, path, line)),
+    ...(write ? { writeLink: write } : {}),
+  })
+  const { head } = view.state.selection.main
+  const found = await wikilinkCompletions(new CompletionContext(view.state, head, false))
+  const row = found?.options.find((one) => (one.detail ? `${one.label} in ${one.detail}` : one.label) === label)
+  if (!found || typeof row?.apply !== 'function') throw new Error(`no row for ${label} in ${rows(found).join()}`)
+  row.apply(view, row, found.from, head)
+  await new Promise((settle) => setTimeout(settle))
+  return shown(view.state)
 }
-const spelled = (target: LinkWrite): string =>
-  `[${target.name}](${target.path ?? ''}|${target.from ?? ''}|${target.fragment ?? ''})`
-function state(doc: string, index: NoteIndex, at = doc.length, write?: (target: LinkWrite) => string): EditorState {
-  return parsed(
-    EditorState.create({
-      doc,
-      selection: EditorSelection.cursor(at),
-      extensions: [
-        markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }),
-        noteIndex.of(index),
-        blockNamer.of((path, line) => Promise.resolve(`from-${path.replace(/\W/g, '')}-${line}`)),
-        ...(write ? [linkWriter.of(write)] : []),
-      ],
-    }),
-  )
-}
-async function rowsFor(doc: string, asked: Asked): Promise<CompletionResult | null> {
-  const built = state(doc, asked.index)
-  return await wikilinkCompletions(new CompletionContext(built, doc.length, false))
-}
-const labels = (found: CompletionResult | null): string[] => (found?.options ?? []).map((one) => one.label)
-const details = (found: CompletionResult | null): (string | undefined)[] =>
-  (found?.options ?? []).map((one) => one.detail)
-async function picked(
-  doc: string,
-  asked: Asked,
-  label: string,
-  write?: (target: LinkWrite) => string,
-): Promise<{ doc: string; head: number }> {
-  const found = await rowsFor(doc, asked)
-  const row = found?.options.find((one) => one.label === label)
-  if (!found || !row || typeof row.apply !== 'function') throw new Error(`no row for ${label}`)
-  let built = state(doc, asked.index, doc.length, write)
-  const view = {
-    get state() {
-      return built
-    },
-    dispatch: (spec: TransactionSpec) => {
-      built = built.update(spec).state
-    },
-  } as unknown as EditorView
-  row.apply(view, row, found.from, doc.length)
-  await Promise.resolve()
-  await Promise.resolve()
-  return { doc: built.doc.toString(), head: built.selection.main.head }
-}
-const SPACE = [note('Plan.md', ['Today', 'The plan for Monday'], ['a1b2c3']), note('ideas/Spark.md', ['Sparks'])]
-describe('every heading of the space, behind `[[##`', () => {
-  test('offers them all, with the note each is in beside it', async () => {
-    const asked = space(SPACE)
-    const found = await rowsFor('[[##', asked)
-    expect(labels(found)).toEqual(['Today', 'The plan for Monday', 'Sparks'])
-    expect(details(found)).toEqual(['Plan', 'Plan', 'Spark'])
+const PLAN = note('Plan.md', ['Today', 'The plan for Monday'], { blocks: ['a1b2c3'] })
+const SPARK = note('ideas/Spark.md', ['Sparks'], { blocks: ['b2c3d4'], aliases: ['The spark'] })
+const SPACE = space([PLAN, SPARK])
+const BOARD = note('Board.canvas', ['Top'], { blocks: ['b0a4d1'], aliases: ['Pinboard'] })
+const FILES = space([BOARD, note('links/Site.url', ['Away']), note('ideas/Ideas.canvas.md')])
+const OLD = space([
+  note('Old.md', ['Summary'], { blocks: ['abc'], archived: true }),
+  note('New.md', ['Summary'], { blocks: ['abd'] }),
+])
+describe('the rows offered', () => {
+  test.each<[string, NoteIndex, string[]]>([
+    ['[[‸', SPACE, ['Plan', 'Spark in ideas', 'The spark in Spark']],
+    ['[[Plan#‸', SPACE, ['Today', 'The plan for Monday']],
+    ['[[##‸', SPACE, ['Today in Plan', 'The plan for Monday in Plan', 'Sparks in Spark']],
+    ['[[##pln‸', SPACE, ['The plan for Monday in Plan']],
+    ['[[^^‸', SPACE, ['^a1b2c3 in Plan', '^b2c3d4 in Spark']],
+    ['[[Plan#^‸', reading('first block\n\nsecond block\n'), ['first block', 'second block']],
+    ['```py\ngrid = [[‸\n```\n', SPACE, []],
+    ['[[Über‸', space([note('U\u0308bersicht.md'), PLAN]), ['Übersicht']],
+    ['[[‸', FILES, ['Board', 'Pinboard in Board', 'Site in links', 'Ideas.canvas in ideas']],
+    ['[[Board.can‸', FILES, ['Board']],
+    ['[[##‸', FILES, ['Top in Board', 'Away in Site']],
+    ['[[^^‸', FILES, ['^b0a4d1 in Board']],
+    ['[[Ol‸', OLD, []],
+    ['[[Old‸', OLD, ['Old in Archived']],
+    ['[[##Summ‸', OLD, ['Summary in New']],
+    ['[[^^ab‸', OLD, ['^abd in New']],
+    ['[[Gym#‸', space([note('Gym.md', ['3a. [Raise](https://x.dev) with **care**'])]), ['3a. Raise with care']],
+  ])('for %j', async (marked, notes, wanted) => {
+    expect(rows(await offered(marked, notes)).sort()).toEqual([...wanted].sort())
   })
-  test('finds one by a few of its letters, wherever they are', async () => {
-    expect(labels(await rowsFor('[[##pln', space(SPACE)))).toEqual(['The plan for Monday'])
-    expect(labels(await rowsFor('[[##spk', space(SPACE)))).toEqual(['Sparks'])
+  test('the headings and named blocks of a space come without reading a note, forty at most', async () => {
+    const read = vi.fn(() => Promise.resolve(null))
+    const searchBlocks = vi.fn(() => Promise.resolve([]))
+    const many = Array.from({ length: 200 }, (_, at) => note(`${at}.md`, ['A heading'], { blocks: [`h${at}`] }))
+    for (const marked of ['[[##head‸', '[[^^h‸'])
+      expect((await offered(marked, space(many, { read, searchBlocks })))?.options).toHaveLength(40)
+    expect(read).not.toHaveBeenCalled()
+    expect(searchBlocks).not.toHaveBeenCalled()
   })
-  test('starts the popup past the two hashes, so the rows filter on the words', async () => {
-    const found = await rowsFor('[[##pl', space(SPACE))
-    expect(found?.from).toBe('[[##'.length)
-  })
-  test('writes the whole link and takes the hashes with it', async () => {
-    const written = await picked('[[##pln', space(SPACE), 'The plan for Monday')
-    expect(written.doc).toBe('[[Plan#The plan for Monday]]')
-    expect(written.head).toBe(written.doc.length)
-  })
-  test('steps over a closing pair that is already there', async () => {
-    const asked = space(SPACE)
-    const built = state('[[##pln]]', asked.index, '[[##pln'.length)
-    const found = await wikilinkCompletions(new CompletionContext(built, '[[##pln'.length, false))
-    const row = found?.options[0]
-    if (!found || !row || typeof row.apply !== 'function') throw new Error('no row')
-    let now = built
-    const view = {
-      get state() {
-        return now
-      },
-      dispatch: (spec: TransactionSpec) => {
-        now = now.update(spec).state
-      },
-    } as unknown as EditorView
-    row.apply(view, row, found.from, '[[##pln'.length)
-    expect(now.doc.toString()).toBe('[[Plan#The plan for Monday]]')
-    expect(now.selection.main.head).toBe(now.doc.length)
-  })
-  test('reads no note at all, whatever the space holds', async () => {
-    const many = Array.from({ length: 500 }, (_, at) =>
-      note(`folder/Note ${at}.md`, ['A heading', 'Another heading', 'A third']),
-    )
-    const asked = space(many)
-    const found = await rowsFor('[[##head', asked)
-    expect(asked.reads).toEqual([])
-    expect(asked.searches).toEqual([])
-    expect(found?.options.length).toBe(40)
-  })
-  test('leaves the popup to filter what came back rather than asking again', async () => {
-    const found = await rowsFor('[[##p', space(SPACE))
-    expect(found?.validFor).toBeInstanceOf(RegExp)
-    expect((found?.validFor as RegExp).test('plan for')).toBe(true)
-  })
-})
-describe('every block of the space, behind `[[^^`', () => {
-  test('offers the ones that already have a name, out of the index', async () => {
-    const asked = space(SPACE)
-    const found = await rowsFor('[[^^', asked)
-    expect(labels(found)).toEqual(['^a1b2c3'])
-    expect(details(found)).toEqual(['Plan'])
-    expect(asked.searches).toEqual([])
-    expect(asked.reads).toEqual([])
-  })
-  test('writes a link to a named one without touching any note', async () => {
-    const asked = space(SPACE)
-    const written = await picked('[[^^a1b', asked, '^a1b2c3')
-    expect(written.doc).toBe('[[Plan#^a1b2c3]]')
-    expect(asked.reads).toEqual([])
-  })
-  test('asks the space once two characters are in, and never reads a note', async () => {
-    const asked = space(SPACE, {
-      found: [
-        { path: 'ideas/Spark.md', line: 4, text: 'the second half of the plan', id: null },
-        { path: 'Plan.md', line: 9, text: 'a plan already named', id: 'zz9999' },
-      ],
-    })
-    const found = await rowsFor('[[^^plan', asked)
-    expect(asked.searches).toEqual(['plan'])
-    expect(asked.reads).toEqual([])
-    expect(labels(found)).toEqual(['the second half of the plan', 'a plan already named'])
-    expect(details(found)).toEqual(['Spark', 'Plan'])
-  })
-  test('links a found block by the name it has', async () => {
-    const asked = space(SPACE, {
-      found: [{ path: 'Plan.md', line: 9, text: 'a plan already named', id: 'zz9999' }],
-    })
-    expect((await picked('[[^^plan', asked, 'a plan already named')).doc).toBe('[[Plan#^zz9999]]')
-  })
-  test('links a found heading as a heading, and names nothing', async () => {
-    const asked = space(SPACE, {
-      found: [{ path: 'Plan.md', line: 2, text: '## Tasks', id: null }],
-    })
-    expect((await picked('[[^^tasks', asked, '## Tasks')).doc).toBe('[[Plan#Tasks]]')
-  })
-  test('names a found line that only looks like a heading, inside code, as a block', async () => {
-    const asked = space(SPACE, {
-      found: [{ path: 'Plan.md', line: 2, text: '# install deps', id: null }],
-      bodies: { 'Plan.md': 'Setup\n```bash\n# install deps\nnpm i\n```\n' },
-    })
-    expect((await picked('[[^^install', asked, '# install deps')).doc).toBe('[[Plan#^from-Planmd-2]]')
-  })
-  test('names one that has no name yet, through the app, and links that', async () => {
-    const asked = space(SPACE, {
-      found: [{ path: 'ideas/Spark.md', line: 4, text: 'the second half', id: null }],
-    })
-    const written = await picked('[[^^second', asked, 'the second half')
-    expect(written.doc).toBe('[[Spark#^from-ideasSparkmd-4]]')
-  })
-  test('leaves the blocks of the note being written in to `[[#^`', async () => {
-    const asked = space(SPACE, {
-      path: 'Plan.md',
-      found: [{ path: 'Plan.md', line: 2, text: 'a line of this very note', id: null }],
-    })
-    expect(labels(await rowsFor('[[^^line', asked))).toEqual([])
-  })
-  test('offers nothing where the editor is standing on its own', async () => {
-    const alone: NoteIndex = {
-      notes: SPACE,
-      files: [],
-      path: null,
-      read: () => Promise.resolve(null),
-    }
-    const built = state('[[^^plan', alone)
-    const found = await wikilinkCompletions(new CompletionContext(built, '[[^^plan'.length, false))
-    expect(labels(found)).toEqual([])
-  })
-})
-describe('the lists that were already there', () => {
-  test('a bare `[[` still offers the notes', async () => {
-    expect(labels(await rowsFor('[[', space(SPACE)))).toEqual(['Plan', 'Spark'])
-  })
-  test('`[[Note#` still offers that one note headings', async () => {
-    expect(labels(await rowsFor('[[Plan#', space(SPACE)))).toEqual(['Today', 'The plan for Monday'])
-  })
-  test('`[[Note#^` still reads that one note, and only that one', async () => {
-    const asked = space(SPACE, { bodies: { 'Plan.md': 'first block\n\nsecond block\n' } })
-    const found = await rowsFor('[[Plan#^', asked)
-    expect(asked.reads).toEqual(['Plan.md'])
-    expect(labels(found)).toEqual(['first block', 'second block'])
-  })
-})
-test('a decomposed name is offered for what a keyboard types', async () => {
-  const found = await rowsFor('[[Über', space([note('U\u0308bersicht.md'), note('Plan.md')]))
-  expect(labels(found)).toEqual(['Übersicht'])
-})
-describe('every row writes the link the app spells', () => {
-  const ALIASED: NoteRef[] = [{ ...note('ideas/Spark.md', ['Sparks'], ['b2c3d4']), aliases: ['The spark'] }]
-  test('a note row hands over its name, its path and the note being written in', async () => {
-    const asked = space(ALIASED, { path: 'journal/Monday.md' })
-    expect((await picked('[[Spa', asked, 'Spark', spelled)).doc).toBe('[Spark](ideas/Spark.md|journal/Monday.md|)')
-  })
-  test('a note and a web shortcut that answer to one name are each named so the link reaches it', async () => {
-    const both = [note('Docs.md'), { ...note('x/Docs.url'), name: 'Docs.url' }]
-    expect((await picked('[[Doc', space(both, { path: 'x/One.md' }), 'Docs', spelled)).doc).toBe(
-      '[/Docs](Docs.md|x/One.md|)',
-    )
-    expect((await picked('[[Doc', space(both, { path: 'One.md' }), 'Docs.url', spelled)).doc).toBe(
-      '[x/Docs.url](x/Docs.url|One.md|)',
-    )
-  })
-  test('a note whose name reads as a file a tab opens is named with its .md', async () => {
-    const asked = space([note('Report.pdf.md'), note('x/Ideas.canvas.md')], { path: 'One.md' })
-    expect((await picked('[[Rep', asked, 'Report.pdf', spelled)).doc).toBe('[Report.pdf.md](Report.pdf.md|One.md|)')
-    expect((await picked('[[Ide', asked, 'Ideas.canvas', spelled)).doc).toBe(
-      '[Ideas.canvas.md](x/Ideas.canvas.md|One.md|)',
-    )
-  })
-  test.each(['Board.canvas', 'Docs.url'])(
-    'a %s in a folder beside one at the top is named so a tab opens the one picked',
-    (name) => {
-      const deep = { ...note(`x/${name}`), name }
-      const notes = [{ ...note(name), name }, deep]
-      const index: NoteIndex = {
-        notes,
-        files: [name, `x/${name}`],
-        path: 'x/One.md',
-        read: () => Promise.resolve(null),
-      }
-      expect(about(index, deep).name).toBe(name)
-      expect(about(index, notes[0] ?? deep).name).toBe(`/${name}`)
-      expect(about({ ...index, path: 'One.md' }, notes[0] ?? deep).name).toBe(name)
-    },
-  )
-  test('an alias row writes the alias over the note it belongs to', async () => {
-    const asked = space(ALIASED, { path: 'journal/Monday.md' })
-    expect((await picked('[[spa', asked, 'The spark', spelled)).doc).toBe(
-      '[The spark](ideas/Spark.md|journal/Monday.md|)',
-    )
-  })
-  test('an alias row whose alias reaches another note links the note it belongs to', async () => {
-    const asked = space([{ ...note('Projects/Project.md'), aliases: ['Roadmap'] }, note('Roadmap.md')], {
-      path: 'Journal.md',
-    })
-    expect((await picked('[[Road', asked, 'Roadmap')).doc).toBe('[[Project|Roadmap]]')
-  })
-  test('a heading row of one note carries the heading', async () => {
-    const asked = space(ALIASED, { path: 'journal/Monday.md' })
-    expect((await picked('[[Spark#Spa', asked, 'Sparks', spelled)).doc).toBe(
-      '[Spark](ideas/Spark.md|journal/Monday.md|Sparks)',
-    )
-  })
-  test('a block row of one note carries the block it already answers to', async () => {
-    const asked = space(ALIASED, {
-      path: 'journal/Monday.md',
-      bodies: { 'ideas/Spark.md': 'a line of it ^b2c3d4\n' },
-    })
-    expect((await picked('[[Spark#^', asked, 'a line of it', spelled)).doc).toBe(
-      '[Spark](ideas/Spark.md|journal/Monday.md|^b2c3d4)',
-    )
-  })
-  test('a heading in the blocks of one note is linked as that heading', async () => {
-    const asked = space(ALIASED, {
-      path: 'journal/Monday.md',
-      bodies: { 'ideas/Spark.md': '## Tasks ##\n- Buy milk\n' },
-    })
-    expect((await picked('[[Spark#^', asked, 'Tasks ##', spelled)).doc).toBe(
-      '[Spark](ideas/Spark.md|journal/Monday.md|Tasks)',
-    )
-  })
-  test('a block the app had to name carries the name it gave it', async () => {
-    const asked = space(ALIASED, {
-      path: 'journal/Monday.md',
-      bodies: { 'ideas/Spark.md': 'a line with no name\n' },
-    })
-    expect((await picked('[[Spark#^', asked, 'a line with no name', spelled)).doc).toBe(
-      '[Spark](ideas/Spark.md|journal/Monday.md|^from-ideasSparkmd-0)',
-    )
-  })
-  test('a block named above the link still gets its link where the link was typed', async () => {
-    const doc = 'first para\n\nsee [[#^'
-    const asked = space([note('Here.md')], { path: 'Here.md', bodies: { 'Here.md': doc } })
-    const found = await rowsFor(doc, asked)
-    const row = found?.options.find((one) => one.label === 'first para')
-    if (!found || !row || typeof row.apply !== 'function') throw new Error('no row')
-    const view = {
-      get state() {
-        return built
-      },
-      dispatch: (spec: TransactionSpec) => {
-        built = built.update(spec).state
-      },
-    } as unknown as EditorView
-    let built = parsed(
-      EditorState.create({
-        doc,
-        selection: EditorSelection.cursor(doc.length),
-        extensions: [
-          markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }),
-          noteIndex.of(asked.index),
-          blockNamer.of(() => {
-            view.dispatch({ changes: { from: 'first para'.length, insert: ' ^abc123' } })
-            return Promise.resolve('abc123')
-          }),
-        ],
-      }),
-    )
-    row.apply(view, row, found.from, doc.length)
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(built.doc.toString()).toBe('first para ^abc123\n\nsee [[#^abc123]]')
-  })
-  test('a `[[##` row carries the heading and takes the hashes with it', async () => {
-    const asked = space(ALIASED, { path: 'journal/Monday.md' })
-    expect((await picked('[[##spk', asked, 'Sparks', spelled)).doc).toBe(
-      '[Spark](ideas/Spark.md|journal/Monday.md|Sparks)',
-    )
-  })
-  test('a `[[^^` row out of the index carries the block', async () => {
-    const asked = space(ALIASED, { path: 'journal/Monday.md' })
-    expect((await picked('[[^^b2c', asked, '^b2c3d4', spelled)).doc).toBe(
-      '[Spark](ideas/Spark.md|journal/Monday.md|^b2c3d4)',
-    )
-  })
-  test('a `[[^^` row the search found carries it too, named or not', async () => {
-    const named = space(ALIASED, {
-      path: 'journal/Monday.md',
-      found: [{ path: 'ideas/Spark.md', line: 9, text: 'already named', id: 'zz9999' }],
-    })
-    expect((await picked('[[^^alrea', named, 'already named', spelled)).doc).toBe(
-      '[Spark](ideas/Spark.md|journal/Monday.md|^zz9999)',
-    )
-    const fresh = space(ALIASED, {
-      path: 'journal/Monday.md',
-      found: [{ path: 'ideas/Spark.md', line: 4, text: 'not named yet', id: null }],
-    })
-    expect((await picked('[[^^not n', fresh, 'not named yet', spelled)).doc).toBe(
-      '[Spark](ideas/Spark.md|journal/Monday.md|^from-ideasSparkmd-4)',
-    )
-  })
-  test('a heading of this very note hands over no name at all', async () => {
-    const asked = space([note('Plan.md', ['Today'])], { path: 'Plan.md' })
-    expect((await picked('[[#Tod', asked, 'Today', spelled)).doc).toBe('[](Plan.md|Plan.md|Today)')
-  })
-  test('writes a wikilink where nothing told it otherwise, as it always has', async () => {
-    const asked = space(ALIASED, { path: 'journal/Monday.md' })
-    expect((await picked('[[Spa', asked, 'Spark')).doc).toBe('[[Spark]]')
-    expect((await picked('[[Spark#Spa', asked, 'Sparks')).doc).toBe('[[Spark#Sparks]]')
-  })
-})
-describe('a note the space has archived', () => {
-  const archived = (path: string): NoteRef => ({ ...note(path), archived: true })
-  test('is not offered for part of its name', async () => {
-    const asked = space([note('Plan.md'), archived('Planning 2019.md')])
-    expect(labels(await rowsFor('[[Plan', asked))).toEqual(['Plan'])
-  })
-  test('but is for the whole of it, and says it is archived', async () => {
-    const asked = space([note('Plan.md'), archived('Planning 2019.md')])
-    const found = await rowsFor('[[Planning 2019', asked)
-    expect(labels(found)).toEqual(['Planning 2019'])
-    expect(details(found)).toEqual(['Archived'])
-  })
-  test('and its headings and blocks stay out of the space-wide lists', async () => {
-    const asked = space([
-      { ...note('Old.md', ['Summary'], ['abc']), archived: true },
-      note('New.md', ['Summary'], ['abd']),
+  test('blocks are looked for in the space from two letters on, but for those of this note', async () => {
+    const searchBlocks = holding('ideas/Spark.md', 4, 'the second half of the plan')
+    expect(rows(await offered('[[^^plan‸', { ...SPACE, searchBlocks }))).toEqual([
+      'the second half of the plan in Spark',
     ])
-    expect(details(await rowsFor('[[##Summ', asked))).toEqual(['New'])
-    expect(labels(await rowsFor('[[^^ab', asked))).toEqual(['^abd'])
+    expect(searchBlocks.mock.calls).toEqual([['plan', 40]])
+    expect(rows(await offered('[[^^half‸', { ...SPACE, path: 'ideas/Spark.md', searchBlocks }))).toEqual([])
   })
-})
-async function pickedAt(
-  doc: string,
-  caret: number,
-  asked: Asked,
-  label: string,
-  write?: (target: LinkWrite) => string,
-): Promise<string> {
-  let built = state(doc, asked.index, caret, write)
-  const found = await wikilinkCompletions(new CompletionContext(built, caret, false))
-  const row = found?.options.find((one) => one.label === label)
-  if (!found || !row || typeof row.apply !== 'function') throw new Error(`no row for ${label}`)
-  const view = {
-    get state() {
-      return built
+  test.each([
+    [
+      '[[Meeting‸',
+      'Meeting in Templates',
+      (at: number) => note(`Meetings/${at} Standup.md`),
+      note('Templates/Meeting.md'),
+    ],
+    ['[[Plan‸', 'Plan', (at: number) => note(`Archive/Planning ${at}.md`), note('Plan.md')],
+    ['[[##Plans‸', 'Plans in Plan', (at: number) => note(`${at}.md`, [`Plans for ${at}`]), note('Plan.md', ['Plans'])],
+    [
+      '[[^^step‸',
+      '^step in S',
+      (at: number) => note(`${at}.md`, [], { blocks: [`step${at}`] }),
+      note('S.md', [], { blocks: ['step'] }),
+    ],
+  ])('%s offers %s, however many others match', async (marked, wanted, other, one) => {
+    const many = Array.from({ length: 45 }, (_, at) => other(at + 10))
+    expect(rows(await offered(marked, space([...many, one])))).toContain(wanted)
+  })
+  test('and so do tags', () => {
+    const tags = Array.from({ length: 45 }, (_, at) => ({ tag: `work${at}`, notes: 9 }))
+    const state = noteState('See #work‸', { notes: space([], { tags: [...tags, { tag: 'work', notes: 1 }] }) })
+    expect(rows(tagCompletions(new CompletionContext(state, 9, false)))).toContain('work in 1')
+  })
+  test.each(['<!--\nold\n\nmore\n-->', '%%\nold\n%%', '%%\n```js\nold()\n```\n%%', '<!--\n```js\nold()\n```\n-->'])(
+    'a block commented out as %j is not offered',
+    (comment) => {
+      const blocks = offeredBlocks(`Call the bank\n\n${comment}\n\nPay rent\n`)
+      expect(blocks.map((block) => block.text)).toEqual(['Call the bank', 'Pay rent'])
     },
-    dispatch: (spec: TransactionSpec) => {
-      built = built.update(spec).state
-    },
-  } as unknown as EditorView
-  row.apply(view, row, found.from, caret)
-  return built.doc.toString()
-}
-describe('a link picked into front matter', () => {
-  const asked = () => space([note('Plan.md', ['Goals'])])
-  const markdown = (target: LinkWrite) => `[${target.name}](${target.name}.md)`
-  test('is quoted when it is a markdown link, so the YAML still reads', async () => {
-    const doc = '---\nup: [[Pl\n---\n# Note\n'
-    expect(await pickedAt(doc, doc.indexOf('[[Pl') + 4, asked(), 'Plan', markdown)).toBe(
-      '---\nup: "[Plan](Plan.md)"\n---\n# Note\n',
-    )
-    const listed = '---\nrefs:\n  - [[Pl\n---\n'
-    expect(await pickedAt(listed, listed.indexOf('[[Pl') + 4, asked(), 'Plan', markdown)).toBe(
-      '---\nrefs:\n  - "[Plan](Plan.md)"\n---\n',
-    )
-  })
-  test('is left as it is when it is a wikilink, or in the body', async () => {
-    const doc = '---\nup: [[Pl\n---\n'
-    expect(await pickedAt(doc, doc.indexOf('[[Pl') + 4, asked(), 'Plan')).toBe('---\nup: [[Plan]]\n---\n')
-    const body = '---\na: 1\n---\nup: [[Pl\n'
-    expect(await pickedAt(body, body.length - 1, asked(), 'Plan', markdown)).toBe(
-      '---\na: 1\n---\nup: [Plan](Plan.md)\n',
-    )
-  })
-})
-describe('a name picked inside a link already written', () => {
-  const asked = () => space([note('Plan.md', ['Goals'])])
-  const caretAfter = (doc: string, typed: string) => doc.indexOf(typed) + typed.length
-  test('keeps the words it is shown as', async () => {
-    const doc = 'see [[Pl|the plan]] end'
-    expect(await pickedAt(doc, caretAfter(doc, '[[Pl'), asked(), 'Plan')).toBe('see [[Plan|the plan]] end')
-  })
-  test('keeps the heading it names', async () => {
-    const doc = 'see [[Pl#Goals]] end'
-    expect(await pickedAt(doc, caretAfter(doc, '[[Pl'), asked(), 'Plan')).toBe('see [[Plan#Goals]] end')
-  })
-  test('takes the place of the rest of the old name', async () => {
-    const doc = 'see [[Plxx]] end'
-    expect(await pickedAt(doc, caretAfter(doc, '[[Pl'), asked(), 'Plan')).toBe('see [[Plan]] end')
-  })
-  test('a heading picked keeps the words the link is shown as', async () => {
-    const doc = '[[Plan#Go|alias]]'
-    expect(await pickedAt(doc, caretAfter(doc, '#Go'), asked(), 'Goals')).toBe('[[Plan#Goals|alias]]')
-  })
-})
-describe('a name two notes share, picked', () => {
-  test('is written so that it reaches the note picked from where the link is', async () => {
-    const asked = space([note('Plan.md'), note('ideas/Plan.md'), note('ideas/One.md')], {
-      path: 'ideas/One.md',
-    })
-    const found = await rowsFor('[[Pla', asked)
-    const rows = found?.options.filter((one) => one.label === 'Plan') ?? []
-    const written = rows.map((row) => {
-      let built = state('[[Pla', asked.index)
-      const view = {
-        get state() {
-          return built
-        },
-        dispatch: (spec: TransactionSpec) => {
-          built = built.update(spec).state
-        },
-      } as unknown as EditorView
-      if (typeof row.apply === 'function') row.apply(view, row, found?.from ?? 0, '[[Pla'.length)
-      return built.doc.toString()
-    })
-    expect(written.sort()).toEqual(['[[/Plan]]', '[[Plan]]'])
-  })
-})
-describe('a row after an alias and a hash', () => {
-  test('carries the name that says which file, for the shortest markdown link', async () => {
-    const asked = space(
-      [{ ...note('A/Project.md', ['Goals']) }, { ...note('B/Project.md', ['Goals']), aliases: ['Roadmap'] }],
-      { path: 'A/Journal.md' },
-    )
-    const carried = (target: LinkWrite) => `${target.name}|${target.file ?? ''}`
-    expect((await picked('[[Roadmap#Go', asked, 'Goals', carried)).doc).toBe('Roadmap|B/Project')
-  })
-})
-describe('the name a copied link to a note is written with', () => {
-  test('is enough of the path to say which, when another note shares the name', () => {
-    const asked = space([note('Plan.md'), note('Work/Plan.md'), note('Ideas.md')])
-    const built = state('', asked.index)
-    expect(linkNameAt(built, 'Work/Plan.md')).toBe('Work/Plan')
-    expect(linkNameAt(built, 'Ideas.md')).toBe('Ideas')
-    expect(linkNameAt(built, 'Gone.md')).toBeNull()
-  })
-})
-test('naming a block above, in the note being written, links it where the link was typed', async () => {
-  const doc = 'first block\n\n[[#^'
-  const index: NoteIndex = {
-    notes: [{ path: 'Plan.md', name: 'Plan', headings: [], blocks: [], aliases: [] }],
-    files: [],
-    path: 'Plan.md',
-    read: () => Promise.resolve('first block\n\n'),
-  }
-  let built: EditorState
-  const view = {
-    get state() {
-      return built
-    },
-    dispatch: (spec: TransactionSpec) => {
-      built = built.update(spec).state
-    },
-  } as unknown as EditorView
-  built = parsed(
-    EditorState.create({
-      doc,
-      selection: EditorSelection.cursor(doc.length),
-      extensions: [
-        markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }),
-        noteIndex.of(index),
-        blockNamer.of((_path, line) => {
-          view.dispatch({ changes: { from: built.doc.line(line + 1).to, insert: ' ^abc' } })
-          return Promise.resolve('abc')
-        }),
-      ],
-    }),
   )
-  const found = await wikilinkCompletions(new CompletionContext(built, doc.length, false))
-  const row = found?.options.find((one) => one.label === 'first block')
-  if (!found || !row || typeof row.apply !== 'function') throw new Error('no row for the block')
-  row.apply(view, row, found.from, doc.length)
-  await new Promise((settle) => setTimeout(settle, 0))
-  expect(built.doc.toString()).toBe('first block ^abc\n\n[[#^abc]]')
-})
-describe('naming a block in the note being written, as the note is written', () => {
-  const changed = (was: string, now: string) => {
-    let start = 0
-    while (start < was.length && was[start] === now[start]) start++
-    let end = 0
-    while (end < was.length - start && was[was.length - 1 - end] === now[now.length - 1 - end]) end++
-    return { from: start, to: was.length - end, insert: now.slice(start, now.length - end) }
-  }
-  const picked = async (doc: string, label: string, at = doc.length, typed = '') => {
-    const index: NoteIndex = {
-      notes: [{ path: 'Plan.md', name: 'Plan', headings: [], blocks: [], aliases: [] }],
-      files: [],
-      path: 'Plan.md',
-      read: () => Promise.resolve(doc),
+  test.each([
+    ['[[a‸', 150],
+    ['[[##e‸', 500],
+    ['[[^^s‸', 150],
+  ])(
+    '%s looks at each of 3,000 notes a few times',
+    async (marked, most) => {
+      const words = ['Meeting', 'Project', 'Plan', 'Journal', 'Idea', 'Reading', 'Travel', 'Health']
+      const many = Array.from({ length: 3000 }, (_, at) =>
+        note(`${words[(at * 3) % 8]}/${words[at % 8]} ${at}.md`, ['Agenda', 'Next steps'], { blocks: [`step${at}`] }),
+      )
+      const made = await calls(() => offered(marked, space(many)))
+      expect(made / many.length).toBeLessThan(most)
+    },
+    60_000,
+  )
+  test.each([
+    ['[[Groceries#‸', '^', 'milk'],
+    ['[[Groceries#^‸', 'mil', 'milk'],
+    ['[[‸', 'Projects/Pl', 'Plan in Projects'],
+  ])('%s keeps its list open while %s is typed', async (marked, words, wanted) => {
+    await loadCompletion()
+    const notes = [note('Groceries.md', ['Groceries']), note('Projects/Plan.md'), note('Archive/Plan.md')]
+    const view = noteView(marked, { notes: space(notes, { read: () => Promise.resolve('# Groceries\n\n- milk\n') }) })
+    startCompletion(view)
+    await expect.poll(() => completionStatus(view.state)).toBe('active')
+    for (const letter of words) {
+      typed(view, letter)
+      await expect.poll(() => completionStatus(view.state)).not.toBe('pending')
     }
-    let built: EditorState
-    const view = {
-      get state() {
-        return built
-      },
-      dispatch: (spec: TransactionSpec) => {
-        built = built.update(spec).state
-      },
-    } as unknown as EditorView
-    built = parsed(
-      EditorState.create({
-        doc,
-        selection: EditorSelection.cursor(at),
-        extensions: [
-          markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }),
-          noteIndex.of(index),
-          blockNamer.of((_path, line) => {
-            const was = built.doc.toString()
-            const named = namedBlock(was, line, () => 'abc')
-            if (!named) return Promise.resolve(null)
-            if (named.source !== was) view.dispatch({ changes: changed(was, named.source) })
-            if (typed) view.dispatch({ changes: { from: built.doc.length, insert: typed } })
-            return Promise.resolve(named.id)
-          }),
+    const labels = () =>
+      currentCompletions(view.state).map((one) => [one.label, one.detail].filter(Boolean).join(' in '))
+    await expect.poll(labels).toContain(wanted)
+  })
+})
+describe('a row picked', () => {
+  const FIRST = reading('first para\n\n## Tasks ##\n- Buy milk ^b2c3d4\n', 'Plan.md')
+  test.each<[string, NoteIndex, string, string]>([
+    ['[[Spa‸', SPACE, 'Spark in ideas', '[[Spark]]‸'],
+    ['[[Boa‸', FILES, 'Board.canvas', '[[Board.canvas]]‸'],
+    ['[[Spark#Spa‸', SPACE, 'Sparks', '[[Spark#Sparks]]‸'],
+    ['[[##pln‸', SPACE, 'The plan for Monday in Plan', '[[Plan#The plan for Monday]]‸'],
+    ['[[##pln‸]]', SPACE, 'The plan for Monday in Plan', '[[Plan#The plan for Monday]]‸'],
+    ['[[^^a1b‸', SPACE, '^a1b2c3 in Plan', '[[Plan#^a1b2c3]]‸'],
+    ['[[Plan#^‸', FIRST, 'first para', '[[Plan#^Planmd-0]]‸'],
+    ['[[Plan#^‸', FIRST, 'Tasks ##', '[[Plan#Tasks]]‸'],
+    ['[[Plan#^‸', FIRST, 'Buy milk', '[[Plan#^b2c3d4]]‸'],
+    ['[[#Tod‸', { ...SPACE, path: 'Plan.md' }, 'Today', '[[#Today]]‸'],
+    [
+      '[[Road‸',
+      space([note('P/Project.md', [], { aliases: ['Roadmap'] }), note('Roadmap.md')]),
+      'Roadmap in Project',
+      '[[Project|Roadmap]]‸',
+    ],
+    ['see [[Spa‸rk]] now', SPACE, 'Spark in ideas', 'see [[Spark]]‸ now'],
+    ['[[Pl‸xx#Today]]', SPACE, 'Plan', '[[Plan#Today]]‸'],
+    ['[[Pl‸an|the plan]]', SPACE, 'Plan', '[[Plan|the plan]]‸'],
+    ['[[Pl‸an\\|the plan]]', SPACE, 'Plan', '[[Plan\\|the plan]]‸'],
+    ['[[Plan#To‸|alias]]', SPACE, 'Today', '[[Plan#Today|alias]]‸'],
+    ['see [[Pla‸ and [[Spark]]', SPACE, 'Plan', 'see [[Plan]]‸ and [[Spark]]'],
+  ])('%j', async (marked, notes, label, wanted) => {
+    expect(await picked(marked, notes, label)).toBe(wanted)
+  })
+  test.each<[string, string, string | null, string, string]>([
+    ['the second half', '[[^^second‸', null, 'words\n', '[[Spark#^ideasSparkmd-1]]‸'],
+    ['already named', '[[^^already‸', 'zz9', 'words\n', '[[Spark#^zz9]]‸'],
+    ['## Tasks', '[[^^tasks‸', null, 'words\n## Tasks\n', '[[Spark#Tasks]]‸'],
+    ['# install deps', '[[^^install‸', null, '```bash\n# install deps\n```\n', '[[Spark#^ideasSparkmd-1]]‸'],
+  ])('that a search found as %j', async (text, marked, id, words, wanted) => {
+    const found = { searchBlocks: holding('ideas/Spark.md', 1, text, id), read: () => Promise.resolve(words) }
+    expect(await picked(marked, { ...SPACE, ...found }, `${text} in Spark`)).toBe(wanted)
+  })
+  const spelled = ({ name, path, from, fragment }: LinkWrite) => `[${name}](${path}|${from}|${fragment ?? ''})`
+  const TWO = [note('Docs.md'), note('x/Docs.url')]
+  test.each<[string, NoteIndex, string, string]>([
+    ['[[Spa‸', SPACE, 'Spark in ideas', '[Spark](ideas/Spark.md|One.md|)‸'],
+    ['[[spa‸', SPACE, 'The spark in Spark', '[The spark](ideas/Spark.md|One.md|)‸'],
+    ['[[##spk‸', SPACE, 'Sparks in Spark', '[Spark](ideas/Spark.md|One.md|Sparks)‸'],
+    ['[[^^b2c‸', SPACE, '^b2c3d4 in Spark', '[Spark](ideas/Spark.md|One.md|^b2c3d4)‸'],
+    ['[[#Tod‸', { ...SPACE, path: 'Plan.md' }, 'Today', '[](Plan.md|Plan.md|Today)‸'],
+    ['[[Doc‸', space(TWO, { path: 'x/One.md' }), 'Docs', '[/Docs](Docs.md|x/One.md|)‸'],
+    ['[[Doc‸', space(TWO), 'Docs.url in x', '[x/Docs.url](x/Docs.url|One.md|)‸'],
+    ['[[Rep‸', space([note('Report.pdf.md')]), 'Report.pdf', '[Report.pdf.md](Report.pdf.md|One.md|)‸'],
+    ['---\nup: [[Pl‸\n---\n', SPACE, 'Plan', '---\nup: "[Plan](Plan.md|One.md|)"‸\n---\n'],
+    ['---\nup:\n  - [[Pl‸\n---\n', SPACE, 'Plan', '---\nup:\n  - "[Plan](Plan.md|One.md|)"‸\n---\n'],
+    ['---\na: 1\n---\nup: [[Pl‸\n', SPACE, 'Plan', '---\na: 1\n---\nup: [Plan](Plan.md|One.md|)‸\n'],
+  ])('%j hands the app what it spells the link with', async (marked, notes, label, wanted) => {
+    expect(await picked(marked, notes, label, { write: spelled })).toBe(wanted)
+  })
+  test('a wikilink in front matter needs no quotes', async () => {
+    expect(await picked('---\nup: [[Pl‸\n---\n', SPACE, 'Plan')).toBe('---\nup: [[Plan]]‸\n---\n')
+  })
+  test('one of two notes that share a name is written to reach the one picked', async () => {
+    const notes = [note('Plan.md'), note('ideas/Plan.md'), note('Board.canvas'), note('ideas/Board.canvas')]
+    const here = space(notes, { path: 'ideas/One.md' })
+    expect(notes.map((one) => about(here, one).name)).toEqual(['/Plan', 'Plan', '/Board.canvas', 'Board.canvas'])
+    const state = noteState('', { notes: space([...notes, note('Ideas.md')], { path: null }) })
+    expect(linkNameAt(state, 'ideas/Plan.md')).toBe('ideas/Plan')
+    expect(linkNameAt(state, 'Ideas.md')).toBe('Ideas')
+    expect(linkNameAt(state, 'Gone.md')).toBeNull()
+  })
+  test('after an alias carries the name that says which file', async () => {
+    const twice = [note('A/P.md', ['Goals']), note('B/P.md', ['Goals'], { aliases: ['Roadmap'] })]
+    const write = ({ name, file }: LinkWrite) => `${name}|${file ?? ''}`
+    expect(await picked('[[Roadmap#Go‸', space(twice, { path: 'A/J.md' }), 'Goals', { write })).toBe('Roadmap|B/P‸')
+  })
+})
+describe('a block named as its link is picked', () => {
+  const naming = (typing = '') => ({
+    name(view: EditorView, _path: string, line: number) {
+      const was = view.state.doc.toString()
+      const named = namedBlock(was, line, () => 'abc')
+      if (!named) return null
+      let same = 0
+      while (same < was.length && was[same] === named.source[same]) same++
+      const insert = named.source.slice(same, same + named.source.length - was.length)
+      view.dispatch({
+        changes: [
+          { from: same, insert },
+          { from: was.length, insert: typing },
         ],
-      }),
-    )
-    const found = await wikilinkCompletions(new CompletionContext(built, at, false))
-    const row = found?.options.find((one) => one.label === label)
-    if (!found || !row || typeof row.apply !== 'function') throw new Error(`no row for ${label}`)
-    row.apply(view, row, found.from, at)
-    await new Promise((settle) => setTimeout(settle, 0))
-    return built.doc.toString()
-  }
-  test('links a block that runs onto the line being typed', async () => {
-    expect(await picked('first block\n[[#^', 'first block')).toBe('first block\n[[#^abc]] ^abc')
+      })
+      return named.id
+    },
   })
-  test('links a block the link sits inside', async () => {
-    expect(await picked('one\ntwo [[#^\nthree', 'one', 'one\ntwo [[#^'.length)).toBe('one\ntwo [[#^abc]]\nthree ^abc')
+  test.each([
+    ['first block\n\nsee [[#^‸', 'first block', '', 'first block ^abc\n\nsee [[#^abc]]‸'],
+    ['first block\n[[#^‸', 'first block', '', 'first block\n[[#^abc]]‸ ^abc'],
+    ['one\ntwo [[#^‸\nthree', 'one', '', 'one\ntwo [[#^abc]]‸\nthree ^abc'],
+    ['second block\n\n[[#^a]] [[#^‸', 'second block', '', 'second block ^abc\n\n[[#^a]] [[#^abc]]‸'],
+    ['first block\n\n[[#^‸', 'first block', ' and', 'first block ^abc\n\n[[#^abc]]‸ and'],
+  ])('in %j, %j is linked where the link was typed', async (marked, label, typing, wanted) => {
+    const notes = reading(marked.replace('‸', ''), 'One.md')
+    expect(await picked(marked, notes, label, naming(typing))).toBe(wanted)
   })
-  test('links the block from the second of two links to blocks on one line', async () => {
-    expect(await picked('second block\n\n[[#^a]] [[#^', 'second block')).toBe('second block ^abc\n\n[[#^a]] [[#^abc]]')
-  })
-  test('keeps what the reader typed while the block was named', async () => {
-    expect(await picked('first block\n\n[[#^', 'first block', undefined, ' and')).toBe(
-      'first block ^abc\n\n[[#^abc]] and',
-    )
-  })
-})
-describe('picking a row while mending a link already written', () => {
-  const mended = async (doc: string, at: number, label: string) => {
-    const index: NoteIndex = {
-      notes: [note('Plan.md', ['Head']), note('Planet.md')],
-      files: [],
-      path: 'Notes.md',
-      read: () => Promise.resolve(null),
+  test.each([
+    ['# Groceries\n\n- milk\n- eggs\n- bread\n', 'milk', '- milk'],
+    ['Shopping:\n- milk\n- eggs\n', 'milk', '- milk'],
+    ['- milk from the\n  corner shop\n- eggs\n- bread\n', 'eggs', '- eggs'],
+    ['- milk from the\n  corner shop ^milk\n- eggs\n', 'eggs', '- eggs'],
+  ])('of %j, the item %j is what its link shows', async (words, label, wanted) => {
+    let source = words
+    const name = (_view: EditorView, _path: string, line: number) => {
+      const named = namedBlock(source, line, () => 'abc')
+      source = named?.source ?? source
+      return named?.id ?? null
     }
-    let built = parsed(
-      EditorState.create({
-        doc,
-        selection: EditorSelection.cursor(at),
-        extensions: [markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }), noteIndex.of(index)],
-      }),
-    )
-    const view = {
-      get state() {
-        return built
-      },
-      dispatch: (spec: TransactionSpec) => {
-        built = built.update(spec).state
-      },
-    } as unknown as EditorView
-    const found = await wikilinkCompletions(new CompletionContext(built, at, false))
-    const row = found?.options.find((one) => one.label === label)
-    if (!found || !row || typeof row.apply !== 'function') throw new Error(`no row for ${label}`)
-    row.apply(view, row, found.from, at)
-    return built.doc.toString()
-  }
-  test('keeps the words the link shows', async () => {
-    expect(await mended('see [[Plan|the plan]] now', 10, 'Plan')).toBe('see [[Plan|the plan]] now')
-  })
-  test('keeps the heading it reaches', async () => {
-    expect(await mended('see [[Plan#Head]] now', 10, 'Plan')).toBe('see [[Plan#Head]] now')
-  })
-  test('a heading row keeps the words the link shows', async () => {
-    expect(await mended('see [[Plan#Hea|the plan]] now', 14, 'Head')).toBe('see [[Plan#Head|the plan]] now')
-  })
-  test('leaves the next link on the line alone', async () => {
-    expect(await mended('see [[Pla and [[Planet]]', 9, 'Plan')).toBe('see [[Plan]] and [[Planet]]')
+    const link = await picked('[[Plan#^‸', reading(words), label, { name })
+    expect(sectionOf(source, { heading: null, block: /\^([\w-]+)/u.exec(link)?.[1] ?? '' })).toBe(wanted)
   })
 })

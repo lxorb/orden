@@ -4,7 +4,7 @@ import { EditorState, type TransactionSpec } from '@codemirror/state'
 import { EditorView, type ViewUpdate } from '@codemirror/view'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import { findExtensions, findNext, findReady, findTally, loadFind, NO_FIND, replaceEverywhere, setFind } from './find'
-import { quickEnough, scanPattern, TRIAL_SCRIPT } from './find-trial'
+import { TRIAL_SCRIPT } from './find-trial'
 
 let posted: ((asked: { text: string }) => void) | null = null
 class ThreadWorker {
@@ -60,29 +60,12 @@ function viewOf(doc: string, onSlow?: (view: EditorView) => void) {
   } as unknown as EditorView
   return view
 }
-describe('trying a pattern away from the page', () => {
-  test('counts what the editor would find', () => {
-    expect(scanPattern('w[a-z]+d', 'gmui', 'wind, Wind\nwound', true)).toBe(3)
-    expect(scanPattern('x*', 'gmu', 'ab', true)).toBe(3)
-  })
-  test('answers for a pattern that takes no time', async () => {
-    expect(await quickEnough('a+', 'gmu', RUN, true)).toBe(true)
-  })
-  test('gives up on a pattern that backtracks without end, and the next one still runs', async () => {
-    expect(await quickEnough(WILD, 'gmu', RUN, true)).toBe(false)
-    expect(await quickEnough('a+!', 'gmu', RUN, true)).toBe(true)
-  })
-})
 describe('finding with a pattern that would hang the page', () => {
-  test('looks for nothing and says the pattern is too slow', async () => {
+  test('looks for nothing, says the pattern is too slow, and still finds with the next one', async () => {
     const view = viewOf(`a short line\n${RUN}\n`)
     await setFind(view, { ...NO_FIND, query: WILD, regexp: true })
     expect(getSearchQuery(view.state).valid).toBe(false)
     expect(findTally(view.state)).toMatchObject({ count: 0, slow: true })
-  })
-  test('still looks for a pattern that runs in time', async () => {
-    const view = viewOf(`a short line\n${RUN}\n`)
-    await setFind(view, { ...NO_FIND, query: WILD, regexp: true })
     await setFind(view, { ...NO_FIND, query: 'a+!', regexp: true })
     expect(findTally(view.state)).toEqual({ count: 1, current: -1, capped: false })
   })
@@ -133,44 +116,26 @@ describe('finding in a note that is being written into', () => {
     }
   }
   const LONG = 'a line of the note that is long enough to take a while\n'.repeat(10_000)
-  test('sets a pattern before the writing stops', async () => {
-    const view = viewOf(LONG)
-    const answered = await whileWriting(view, () => setFind(view, { ...NO_FIND, query: 'no+te', regexp: true }))
-    expect(answered).toBe(true)
-    expect(getSearchQuery(view.state).search).toBe('no+te')
-  }, 30_000)
-  test('is ready to step before the writing stops', async () => {
-    const view = viewOf(LONG)
-    await setFind(view, { ...NO_FIND, query: 'no+te', regexp: true })
-    const answered = await whileWriting(view, () => findReady(view))
-    expect(answered).toBe(true)
-  }, 30_000)
-  test('still refuses a pattern that hangs on what is written', async () => {
-    const view = viewOf(LONG)
-    await setFind(view, { ...NO_FIND, query: WILD, regexp: true })
-    expect(findTally(view.state).slow).toBeUndefined()
-    view.dispatch({ changes: { from: 0, insert: `${RUN}\n` } })
-    const answered = await whileWriting(view, () => findReady(view))
-    expect(answered).toBe(true)
-    expect(findTally(view.state)).toMatchObject({ slow: true })
-  }, 30_000)
-  for (const across of ['note\\s+that', 'long[^x]enough', 'while\\na line']) {
-    test(`sets a pattern that may cross lines, ${across}, before the writing stops`, async () => {
+  test.each(['no+te', 'note\\s+that', 'long[^x]enough', 'while\\na line'])(
+    'sets %s and is ready to step before the writing stops',
+    async (query) => {
       const view = viewOf(LONG)
-      const answered = await whileWriting(view, () => setFind(view, { ...NO_FIND, query: across, regexp: true }))
-      expect(answered).toBe(true)
-      expect(getSearchQuery(view.state).search).toBe(across)
-      const ready = await whileWriting(view, () => findReady(view))
-      expect(ready).toBe(true)
-    }, 30_000)
-  }
-  test('still refuses a pattern that may cross lines and hangs on what is written', async () => {
-    const view = viewOf(LONG)
-    await setFind(view, { ...NO_FIND, query: '(a+|\\s)+b', regexp: true })
-    expect(findTally(view.state).slow).toBeUndefined()
-    view.dispatch({ changes: { from: view.state.doc.length >> 1, insert: `\n${RUN}\n` } })
-    const answered = await whileWriting(view, () => findReady(view))
-    expect(answered).toBe(true)
-    expect(findTally(view.state)).toMatchObject({ slow: true })
-  }, 30_000)
+      expect(await whileWriting(view, () => setFind(view, { ...NO_FIND, query, regexp: true }))).toBe(true)
+      expect(getSearchQuery(view.state).search).toBe(query)
+      expect(await whileWriting(view, () => findReady(view))).toBe(true)
+    },
+    30_000,
+  )
+  test.each([WILD, '(a+|\\s)+b'])(
+    'still refuses %s once it hangs on what is written',
+    async (query) => {
+      const view = viewOf(LONG)
+      await setFind(view, { ...NO_FIND, query, regexp: true })
+      expect(findTally(view.state).slow).toBeUndefined()
+      view.dispatch({ changes: { from: view.state.doc.length >> 1, insert: `\n${RUN}\n` } })
+      expect(await whileWriting(view, () => findReady(view))).toBe(true)
+      expect(findTally(view.state)).toMatchObject({ slow: true })
+    },
+    30_000,
+  )
 })

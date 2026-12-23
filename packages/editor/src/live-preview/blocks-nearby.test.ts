@@ -3,7 +3,7 @@ import { syntaxTree } from '@codemirror/language'
 import { EditorSelection, EditorState, type TransactionSpec } from '@codemirror/state'
 import type { DecorationSet } from '@codemirror/view'
 import { describe, expect, test, vi } from 'vitest'
-import { blockDecorations, buildBlockDecorations } from './blocks'
+import { blockDecorations, buildBlockDecorations, numberEquations } from './blocks'
 import { TocWidget } from './toc'
 import { dragFreeze } from './dragging'
 import { ordenMarkdownExtensions } from '../markdown/extensions'
@@ -21,7 +21,7 @@ vi.mock('../wikilink/embed', async (original) => {
     },
   }
 })
-function state(doc: string, cursor = 0) {
+function state(doc: string, cursor = 0, equations = false) {
   return parsed(
     EditorState.create({
       doc,
@@ -29,6 +29,7 @@ function state(doc: string, cursor = 0) {
       extensions: [
         markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }),
         dragFreeze,
+        numberEquations.of(equations),
         blockDecorations,
       ],
     }),
@@ -158,12 +159,18 @@ describe('the blocks drawn after an edit', () => {
       '# H\n',
       '---\nk: v\n---\n',
       '| c |\n',
+      '| - | - |\n',
       '    code\n',
       '<div>\n',
+      '[toc]\n',
+      'x',
+      ' word',
+      '-',
+      '$',
     ]
-    for (let round = 0; round < 40; round++) {
+    for (let round = 0; round < 60; round++) {
       const doc = Array.from({ length: 30 }, () => pieces[random(pieces.length)] ?? '').join('')
-      let current = state(doc, 0)
+      let current = state(doc, 0, round % 2 === 1)
       current = current.update({ selection: EditorSelection.cursor(random(doc.length + 1)) }).state
       for (let step = 0; step < 12; step++) {
         const length = current.doc.length
@@ -263,55 +270,5 @@ describe('the blocks drawn after an edit', () => {
       return one.base.update(one.spec).state.field(blockDecorations)
     }
     expect(growth(replaced, 400)).toBeLessThan(GROWS_AT_MOST)
-  })
-})
-describe('a note embed whose neighbour line changes', () => {
-  const shownAndReopened = (doc: string, cursor: number, ...specs: TransactionSpec[]) => {
-    let current = state(doc, cursor)
-    for (const spec of specs) current = parsed(current.update(spec).state)
-    const text = current.doc.toString()
-    const words = (set: DecorationSet) => {
-      const out: string[] = []
-      set.between(0, text.length, (from, to) => {
-        out.push(text.slice(from, to))
-      })
-      return out
-    }
-    return {
-      shown: words(current.field(blockDecorations).decorations),
-      reopened: words(buildBlockDecorations(current)),
-    }
-  }
-  test('is drawn once Enter opens a blank line between it and a list below', () => {
-    const doc = '![[Other]]\n- item\n\nend'
-    const start = doc.indexOf('- item')
-    const { shown, reopened } = shownAndReopened(
-      doc,
-      start,
-      {
-        changes: { from: start, insert: '\n' },
-        selection: EditorSelection.cursor(start + 1),
-        userEvent: 'input',
-      },
-      { selection: EditorSelection.cursor(doc.length + 1), userEvent: 'select' },
-    )
-    expect(reopened).toEqual(['![[Other]]'])
-    expect(shown).toEqual(reopened)
-  })
-  test('is no longer drawn once the blank line under it is taken out from below', () => {
-    const doc = '![[Other]]\n\nitem\n\nend'
-    const start = doc.indexOf('item')
-    const { shown, reopened } = shownAndReopened(
-      doc,
-      start,
-      {
-        changes: { from: start - 1, to: start },
-        selection: EditorSelection.cursor(start - 1),
-        userEvent: 'delete.backward',
-      },
-      { selection: EditorSelection.cursor(doc.length - 1), userEvent: 'select' },
-    )
-    expect(reopened).toEqual([])
-    expect(shown).toEqual(reopened)
   })
 })

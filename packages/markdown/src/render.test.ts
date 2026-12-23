@@ -7,8 +7,8 @@ import { codeBlocks, documentTitle, renderMarkdown, type RenderOptions } from '.
 const published: RenderOptions = { escapeHtml: true }
 const anchors: RenderOptions = { blockAnchors: true }
 const anchored = (source: string) => renderMarkdown(source, anchors)
-type Row = readonly [source: string, has: readonly string[], lacks?: readonly string[], options?: RenderOptions]
-const draws = (rows: readonly Row[]) =>
+type Row = [source: string, has: string[], lacks?: string[], options?: RenderOptions]
+const draws = (rows: Row[]) =>
   test.each(rows)('%j', (source, has, lacks = [], options) => {
     const html = renderMarkdown(source, options)
     for (const part of has) expect(html).toContain(part)
@@ -30,7 +30,7 @@ describe('a note drawn', () => {
       '# H\n\n**b** *i* `c` ~~gone~~ a \\*escape\\*',
       ['<h1>H</h1>', '<strong>b</strong>', '<em>i</em>', '<code>c</code>', '<del>gone</del>', '*escape*'],
     ],
-    ['1. first\n2. second\n\n    code\n\n---\n', ['<ol>\n<li>first</li>', '<hr>']],
+    ['1. first\n2. second\n\n    code\n\n---\n', ['<ol>\n<li><p>first</p>', '<hr>']],
     ['> > a', ['<blockquote>\n<blockquote>']],
     [TABLE, ['<div class="reading-table"><table>', '<td>1</td>']],
     [`- item\n\n  ${TABLE.replaceAll('\n', '\n  ')}`, ['<div class="reading-table"><table>'], [], { toc: true }],
@@ -283,6 +283,23 @@ describe('callouts', () => {
     ['> ## [!note] x\n', ['<blockquote>', '[!note]'], ['callout']],
   ])
 })
+test.each([
+  '> [!note] Trip\n> Pack the bags\n> %%\n> old plan\n> %%\n> Book the hotel\n\nafter',
+  '> [!note] Trip\n> Pack the bags\n> <!--\n> old plan\n> -->\n> Book the hotel\n\nafter',
+  '> Pack the bags\n> %%\n> old plan\n> %%\n> Book the hotel',
+])('lines commented out in %j leave it one quote or callout', (note) => {
+  const html = renderMarkdown(note)
+  expect(html).not.toContain('old plan')
+  expect(html.match(/<blockquote|callout-body/g)).toHaveLength(1)
+  expect(html.slice(html.search(/<blockquote|callout-body/)).split(/<\/blockquote>|<\/div>/)[0]).toContain(
+    'Book the hotel',
+  )
+})
+test('an equation with a label is drawn without an error for the label', () => {
+  const html = renderMarkdown('$$\nE = mc^2 \\label{eq:mass}\n$$\n')
+  expect(html).toContain('class="math-block"')
+  expect(html).not.toMatch(/color:#cc0000|>\\label</)
+})
 describe('definition lists and abbreviations', () => {
   const HTML = '*[HTML]: HyperText Markup Language\n\n'
   const shown = '<abbr title="HyperText Markup Language">HTML</abbr>'
@@ -293,6 +310,9 @@ describe('definition lists and abbreviations', () => {
     ],
     ['One\n: first\n\nTwo\n: second\n', ['<dt>One</dt>', '<dt>Two</dt>']],
     ['Note: this is prose.\n', [], ['<dl>']],
+    ['- Apple\n  : a red fruit\n- Banana\n  : a yellow fruit\n', ['<ul>'], ['<dt>- Apple</dt>']],
+    ['1. Preheat the oven\n   : to 200 degrees\n2. Bake\n', ['<ol>'], ['1. Preheat']],
+    ['## Glossary\n: words used in this note\n', ['<h2'], ['## Glossary']],
     [
       '*[C++]: a language\n*[日本]: Japan\n*[UN]: United Nations\n\nC++ and 日本 and UN, not UNIX.\n',
       ['<abbr title="a language">C++</abbr>', '<abbr title="Japan">日本</abbr>', 'Nations">UN</abbr>, not UNIX'],
@@ -381,7 +401,7 @@ describe('the markup of a document that is the reader’s own', () => {
       '<div><svg><a><set attributeName="href" to="javascript:parent.ran=1"/></a></svg></div>\n',
       '<p><a href="vbscript:msgbox(1)">x</a></p>\n',
     ]) {
-      const html = renderMarkdown(source).replace(/<a class="embed-web[^>]*>/g, '')
+      const html = renderMarkdown(source).replace(/<a class="embed-[^>]*>/g, '')
       expect(html, source).not.toMatch(/<(?:iframe|meta|frame|frameset|object|embed|base|link|script|a|set)\b/i)
     }
   })
@@ -468,7 +488,7 @@ describe('a named block on a page a link to it is followed on', () => {
     ['> said ^abc\n', ['said <span id="^abc"></span>'], [], anchors],
     ['_said_ ^abc\n', ['<em>said</em>', 'id="^abc"'], [], anchors],
     ['| a | b |\n| --- | --- |\n| 1 | 2 | ^t1\n| 3 | 4 |\n', ['<td>2 <span id="^t1"></span></td>'], [], anchors],
-    ['text <b title="a ^id\nb">x</b>\n', [], ['', '<span id="^id"'], anchors],
+    ['text <b title="a ^id\nb">x</b>\n', [], ['\uE0F0', '<span id="^id"'], anchors],
     ['one ^a\r\n\r\ntwo ^b\r\n\r\nthree ^c', ['id="^a"', 'id="^b"', 'id="^c"'], [], anchors],
     ['one\r\n\r\n<div>\r\nz ^z\r\n</div>\r\n', [], ['id="^z"'], anchors],
   ])
@@ -521,7 +541,7 @@ describe('a named block on a page a link to it is followed on', () => {
   })
   test('takes a tag no further than the next one that opens', async () => {
     const { blockAnchorsDrawn } = await import('./links')
-    expect(blockAnchorsDrawn('<div <a title="x">y</a>\n')).toBe('<div <a title="">y</a>\n')
+    expect(blockAnchorsDrawn('<div <a title="\uE0F0x\uE0F1">y</a>\n')).toBe('<div <a title="">y</a>\n')
   })
   test('a link to one says it', () => {
     const page = (source: string) =>

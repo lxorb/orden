@@ -30,7 +30,7 @@ function viewOf(doc: string, at: number): EditorView {
       extensions: [
         markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }),
         folding(),
-        modalEditing(true),
+        modalEditing,
         keymap.of(unclaimedKeymap),
       ],
     }),

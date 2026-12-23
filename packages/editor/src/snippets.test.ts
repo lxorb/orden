@@ -1,76 +1,48 @@
+// @vitest-environment jsdom
 import { CompletionContext } from '@codemirror/autocomplete'
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { EditorState } from '@codemirror/state'
 import { afterEach, describe, expect, test } from 'vitest'
-import { parsed } from '../test/parsed'
-import { ordenMarkdownExtensions } from './markdown/extensions'
+import { noteState } from '../test/notes'
 import { setSnippets, snippetCompletions } from './snippets'
 
-function completionsFor(written: string, explicit = false): ReturnType<typeof snippetCompletions> {
-  const caret = written.includes('|') ? written.indexOf('|') : written.length
-  const doc = written.replace('|', '')
-  const state = parsed(
-    EditorState.create({
-      doc,
-      extensions: [markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions })],
-    }),
-  )
-  return snippetCompletions(new CompletionContext(state, caret, explicit))
-}
-const asked = (written: string) => completionsFor(written, true)
 afterEach(() => setSnippets({}))
-describe('snippets', () => {
-  test('offers nothing when none are configured', () => {
-    expect(completionsFor('todo')).toBeNull()
-    expect(asked('tod')).toBeNull()
+function offered(marked: string, triggers: string[], explicit = false) {
+  setSnippets(Object.fromEntries(triggers.map((trigger) => [trigger, `> [!NOTE]\n> ${trigger}`])))
+  const state = noteState(marked)
+  return snippetCompletions(new CompletionContext(state, state.selection.main.head, explicit))
+}
+describe('a snippet is offered when its trigger is typed in full', () => {
+  test.each([
+    ['text todo‸', 'todo', 5],
+    ['todo‸', 'Todo', 0],
+    ['Meet at café‸', 'café', 8],
+    ['Meet at cafe\u0301‸', 'cafe\u0301', 8],
+    ['मैंने कहा नमस्ते‸', 'नमस्ते', 10],
+    ['พูดว่า สวัสดี‸', 'สวัสดี', 7],
+    ['พูดว่าสวัสดี‸', 'สวัสดี', 6],
+    ['Thanks ;sig‸', ';sig', 7],
+    ['Due (;sig‸', ';sig', 5],
+    ['She wrote ";sig‸', ';sig', 11],
+    ['**;sig‸', ';sig', 2],
+    ['谢谢你的帮助;sig‸', ';sig', 6],
+    ['---\ntitle: a\n---\ndate‸\n', 'date', 17],
+  ])('%j', (marked, trigger, from) => {
+    const found = offered(marked, [trigger, 'other'])
+    expect(found?.from).toBe(from)
+    expect(found?.options).toMatchObject([{ label: trigger, apply: `> [!NOTE]\n> ${trigger}`, detail: '> [!NOTE]' }])
   })
-  test('offers an abbreviation typed in full', () => {
-    setSnippets({ todo: '- [ ] ' })
-    const result = completionsFor('todo')
-    expect(result?.options).toHaveLength(1)
-    expect(result?.options[0]?.label).toBe('todo')
-    expect(result?.options[0]?.apply).toBe('- [ ] ')
+  test.each([
+    ['I said no‸', ['note']],
+    ['design‸', ['ign', ';sig']],
+    ['x;sig‸', [';sig']],
+    ['todo‸', []],
+    ['```py\nnote‸\n```\n', ['note']],
+    ['run `note‸` here\n', ['note']],
+    ['---\ntitle: date‸\n---\nwords\n', ['date']],
+  ])('not in %j', (marked, triggers) => {
+    expect(offered(marked, triggers)).toBeNull()
   })
-  test('offers the abbreviations a word begins when asked for completions', () => {
-    setSnippets({ todo: '- [ ] ', note: '> [!NOTE]\n> ' })
-    expect(asked('tod')?.options.map((option) => option.label)).toEqual(['todo'])
-  })
-  test('does not offer an abbreviation that an ordinary word only begins while typing', () => {
-    setSnippets({ note: '> [!NOTE]\n> ' })
-    expect(completionsFor('I said no')).toBeNull()
-    expect(completionsFor('tod')).toBeNull()
-  })
-  test('replaces from the start of the abbreviation', () => {
-    setSnippets({ todo: '- [ ] ' })
-    expect(completionsFor('text todo')?.from).toBe('text '.length)
-    expect(asked('text tod')?.from).toBe('text '.length)
-  })
-  test('ignores a word that matches nothing', () => {
-    setSnippets({ todo: '- [ ] ' })
-    expect(asked('zzz')).toBeNull()
-  })
-  test('needs at least two characters', () => {
-    setSnippets({ todo: '- [ ] ' })
-    expect(asked('t')).toBeNull()
-  })
-  test('matches without regard to case', () => {
-    setSnippets({ Todo: '- [ ] ' })
-    expect(completionsFor('todo')?.options).toHaveLength(1)
-    expect(asked('tod')?.options).toHaveLength(1)
-  })
-  test('is never offered in code', () => {
-    setSnippets({ note: '> [!NOTE]\n> ' })
-    expect(completionsFor('```py\nnote|\n```\n')).toBeNull()
-    expect(asked('```py\nno|\n```\n')).toBeNull()
-    expect(completionsFor('run `note|` here\n')).toBeNull()
-  })
-  test('is never offered in front matter', () => {
-    setSnippets({ date: '2026-11-15' })
-    expect(completionsFor('---\ntitle: date|\n---\nwords\n')).toBeNull()
-    expect(completionsFor('---\ntitle: a\n---\ndate|\n')).not.toBeNull()
-  })
-  test('summarises a multi-line body to one line', () => {
-    setSnippets({ note: '> [!NOTE]\n> ' })
-    expect(completionsFor('note')?.options[0]?.detail).toBe('> [!NOTE]')
+  test('and, asked for, from its second letter on', () => {
+    expect(offered('text tod‸', ['Todo', 'note'], true)).toMatchObject({ from: 5, options: [{ label: 'Todo' }] })
+    for (const marked of ['zzz‸', 't‸', '```py\nto‸\n```\n']) expect(offered(marked, ['todo'], true)).toBeNull()
   })
 })

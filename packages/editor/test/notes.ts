@@ -1,6 +1,6 @@
 import { EditorSelection, type EditorState, type SelectionRange, type StateCommand } from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
-import { afterEach, beforeAll } from 'vitest'
+import { afterEach, beforeAll, expect, test } from 'vitest'
 import { editorState, type StateOptions } from '../src/editor'
 import { parsed } from './parsed'
 import { noRects } from './views'
@@ -45,6 +45,24 @@ export function after(marked: string, command: StateCommand, options: StateOptio
   let state = noteState(marked, options)
   command({ state, dispatch: (transaction) => (state = transaction.state) })
   return shown(state)
+}
+const SELECTION = /[‸«»]/gu
+export function turns(command: StateCommand, rows: [marked: string, wanted: string][]) {
+  test.each(rows)('%j becomes %j', (marked, wanted) => {
+    const written = after(marked, command)
+    expect(wanted.search(SELECTION) < 0 ? written.replace(SELECTION, '') : written).toBe(wanted)
+  })
+}
+export function refuses(command: StateCommand, notes: string[]) {
+  test.each(notes)('%j is left alone', (marked) => {
+    let dispatched = false
+    expect(command({ state: noteState(marked), dispatch: () => (dispatched = true) })).toBe(false)
+    expect(dispatched).toBe(false)
+  })
+}
+export function typed(view: EditorView, words: string) {
+  view.dispatch(view.state.replaceSelection(words), { userEvent: 'input.type' })
+  parsed(view.state)
 }
 export function press(view: EditorView, key: string, held: KeyboardEventInit = {}): boolean {
   return runScopeHandlers(

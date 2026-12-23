@@ -3,7 +3,7 @@ import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
 import '@orden/markdown/eager'
-import { loadCompletion } from './completion'
+import { loadCompletion } from './modes'
 import { createEditor } from './editor'
 
 const open: EditorView[] = []

@@ -6,7 +6,7 @@ import { tableCell } from '../test/cells'
 import { parsed } from '../test/parsed'
 import { noRects } from '../test/views'
 import { insertLink } from './commands'
-import { loadCompletion } from './completion'
+import { loadCompletion } from './modes'
 import { editorState } from './editor'
 import { linkedPaste } from './paste-link'
 
