@@ -2,6 +2,7 @@ import { chat } from './store/chat.svelte'
 
 export { alwaysOffered, crateAnswers, replyTo } from './chat/approvals'
 export { ordered } from './chat/effort'
+export { noticeWords } from './chat/notices'
 export { outsideTool } from './chat/outside'
 export { compactsAt, estimate, estimateText, filled } from './chat/usage'
 export { quick, side } from './quick.svelte'

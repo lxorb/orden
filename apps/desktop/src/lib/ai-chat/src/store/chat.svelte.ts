@@ -23,6 +23,7 @@ import { workspace, agentMarks } from '../../../workspace/src/api'
 import { unlisted } from '../chat/catalogue'
 import { nextEffort, within } from '../chat/effort'
 import { answerFreed, claimAnswer, unclaimAnswer } from '../chat/claims'
+import { noticeWords } from '../chat/notices'
 import { headOf as listedHeadOf, wordsOf } from '../chat/thread-file'
 import {
   branchThread,
@@ -1579,11 +1580,9 @@ function refused(error: unknown): Ended {
   return { stop: 'error', error: message(error, 'The model did not answer.'), turn: null, usage: null }
 }
 function cutShort({ stop, turn }: Ended): string | null {
-  if (stop === 'max_tokens') return 'Length limit'
-  if (stop === 'steps') return 'Step limit'
-  if (stop !== 'refusal') return null
-  const why = turn?.parts.flatMap((one) => (one.kind === 'notice' && one.code === 'refusal' ? one.text : [])).join('')
-  return why ? `Declined: ${why}` : 'Declined'
+  if (stop !== 'max_tokens' && stop !== 'steps' && stop !== 'refusal') return null
+  const said = turn?.parts.flatMap((one) => (one.kind === 'notice' && one.code === stop ? one.text : [])).join('')
+  return noticeWords({ code: stop, text: said ?? '' })
 }
 function stillAsking(thread: Thread, turn: string): boolean {
   const parts = thread.turns.find((one) => one.id === turn)?.parts ?? []

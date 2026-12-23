@@ -409,12 +409,13 @@ describe('after OpenCode starts again (lxorb/orden-issues#2031)', () => {
         calls.push(['ready', preset])
         one.mode = 'full'
         await Promise.resolve()
+        calls.push(['up'])
       },
     })
     const one = thread({ mode: 'auto' })
     await sent(engine, one)
     const names = calls.map((call) => call[0])
-    expect(names).toEqual(['ready', 'session', 'ofChat', 'ready', 'prompt'])
+    expect(names).toEqual(['ready', 'up', 'session', 'ofChat', 'ready', 'up', 'prompt'])
     expect(calls.filter((call) => call[0] === 'ready').map((call) => call[1])).toEqual(['auto', 'auto'])
     expect(asked(calls)).toEqual([expect.objectContaining({ system: expect.stringContaining(SYSTEM.auto) })])
   })

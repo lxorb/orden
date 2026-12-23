@@ -7,7 +7,8 @@ const parts = await sidebarParts()
 export const { alwaysOffered, chat, chatPaths, chatToTab, checkpoints, citationLinks, citedIn } = parts
 export const { compactsAt, crateAnswers, DEFAULT_ASK, dictation, estimate, estimateText } = parts
 export const { filled, followPath, following, forkAt, instructionsSent, lasted, linkedAnswer } = parts
-export const { mentionAt, mentionOf, minutes, noteInFront, ordered, outsideTool, quick, side, railOpen } = parts
+export const { mentionAt, mentionOf, minutes, noteInFront, noticeWords, ordered, outsideTool, quick, side, railOpen } =
+  parts
 export const { pathMenu, ranked, rememberRail, rememberTaskAsk, rememberTaskMode, rememberTaskUses } = parts
 export const { replyTo, review, sameMention, seconds, SELECTION_CHIP, selectionHere } = parts
 export const { sourcesFor, spaceNamed, switchBranch, TASK_TOOLS, taskAsk, taskMode } = parts
