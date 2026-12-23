@@ -40,6 +40,7 @@ interface Where {
   from: number
   to: number
   selected: string
+  truncated?: true
   caret: { line: number; column: number }
   visible: { from: number; to: number }
 }
@@ -102,7 +103,7 @@ function blocksIn(text: string): BlockRow[] {
     block.id === null ? [] : [{ anchor: { block: block.id }, line: block.line, text: block.text }],
   )
 }
-function whereIn(view: EditorView): Where {
+export function whereIn(view: EditorView, longest = Infinity): Where {
   const { state } = view
   const { from, to, head } = state.selection.main
   const caret = state.doc.lineAt(head)
@@ -112,7 +113,8 @@ function whereIn(view: EditorView): Where {
   return {
     from,
     to,
-    selected: state.sliceDoc(from, to),
+    selected: state.sliceDoc(from, Math.min(to, from + longest)),
+    ...(to - from > longest ? { truncated: true } : {}),
     caret: { line: caret.number - 1, column: head - caret.from },
     visible: {
       from: state.doc.lineAt(first).number - 1,

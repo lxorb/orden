@@ -1,5 +1,19 @@
 export { askCrate, permitted, readersOwn } from './asks'
-export { type Call, count, done, flag, inTime, maybe, need, needScope, ranOut, short, text, writerOf } from './call'
+export {
+  type Call,
+  count,
+  done,
+  flag,
+  inTime,
+  maybe,
+  need,
+  needScope,
+  oneOf,
+  ranOut,
+  short,
+  text,
+  writerOf,
+} from './call'
 export { openedBy } from './front'
 export { answerOf, Refused } from './problem'
 export {

@@ -34,7 +34,7 @@ import {
 } from '../../agent-verbs/src/api'
 import { heldIndex, indexOf } from './links'
 import { openFile } from './reader-view'
-import { createFile, fileKindOf, taken } from './new-files'
+import { createFile, fileKindOf, nothingAt, taken } from './new-files'
 import { readable, seen } from '../../reader-verbs/src/api'
 import {
   at,
@@ -189,41 +189,29 @@ export async function editNote(call: Call): Promise<AgentAnswer> {
     ...pictureNotes(carried),
   })
 }
-export async function writeNote(call: Call): Promise<AgentAnswer> {
-  const note = await noteWriting(call)
-  const named = judgedNote(note)
-  const { place, relative } = named
-  const said = wordsSent(call)
-  if (said === null) throw new Refused('bad_arguments', 'say the content')
-  await permitted(call, null, `Write ${shownPath(relative)} in ${place.space.name}`)
-  const carried = await picturesFor(named, [said])
-  const words = moved(said, carried)
-  const written = () => noteWritten(call, note, words, ifRev(call))
-  const noted = pictureNotes(carried)
-  if (named.tab) return done({ ...(await written()), ...noted })
-  return done({
-    ...(await madeOrChanged(place, relative, () => made(place, relative, words, null), written, call.deadline)),
-    ...noted,
-  })
+type Change = (note: Writing, words: string) => ReturnType<typeof noteEdited>
+async function putIn(call: Call, note: Writing, words: string, change: Change) {
+  const { place, relative, tab } = judgedNote(note)
+  const changed = () => change(note, words)
+  if (tab) return changed()
+  return madeOrChanged(place, relative, () => made(place, relative, words, null), changed, call.deadline)
 }
-export async function appendNote(call: Call): Promise<AgentAnswer> {
+async function sent(call: Call, doing: string, change: Change): Promise<AgentAnswer> {
   const note = await noteWriting(call)
   const named = judgedNote(note)
-  const { place, relative } = named
   const said = wordsSent(call)
   if (said === null) throw new Refused('bad_arguments', 'say the content')
-  await permitted(call, null, `Add to ${shownPath(relative)} in ${place.space.name}`)
+  await permitted(call, null, `${doing} ${shownPath(named.relative)} in ${named.place.space.name}`)
   const carried = await picturesFor(named, [said])
-  const words = moved(said, carried)
+  return done({ ...(await putIn(call, note, moved(said, carried), change)), ...pictureNotes(carried) })
+}
+export function writeNote(call: Call): Promise<AgentAnswer> {
+  return sent(call, 'Write', (note, words) => noteWritten(call, note, words, ifRev(call)))
+}
+export function appendNote(call: Call): Promise<AgentAnswer> {
   const under = maybe(call, 'under')
-  const edit = { at: under === null ? { end: true } : { heading: under }, insert_after: words }
-  const added = () => noteEdited(call, note, [edit])
-  const noted = pictureNotes(carried)
-  if (named.tab) return done({ ...(await added()), ...noted })
-  return done({
-    ...(await madeOrChanged(place, relative, () => made(place, relative, words, null), added, call.deadline)),
-    ...noted,
-  })
+  const at = under === null ? { end: true } : { heading: under }
+  return sent(call, 'Add to', (note, words) => noteEdited(call, note, [{ at, insert_after: words }]))
 }
 export async function addPicture(call: Call): Promise<AgentAnswer> {
   if (isPlaneCall(call)) return addPictureCard(call)
@@ -236,10 +224,7 @@ export async function addPicture(call: Call): Promise<AgentAnswer> {
   const carried = nothingCarried()
   const address = await kept(given, notePathOf(named), carried)
   const line = pictureWritten(address, text(call, 'alt') ?? '', width, height)
-  const added = () => noteEdited(call, note, [{ at: where, insert_after: line }])
-  const answer = named.tab
-    ? await added()
-    : await madeOrChanged(place, relative, () => made(place, relative, line, null), added, call.deadline)
+  const answer = await putIn(call, note, line, () => noteEdited(call, note, [{ at: where, insert_after: line }]))
   return done({ ...answer, picture: address, ...pictureNotes(carried) })
 }
 function yamlOf(value: unknown): string | null {
@@ -305,16 +290,21 @@ export async function createNote(call: Call): Promise<AgentAnswer> {
   const kind = fileKindOf(call)
   if (kind !== 'note') return createFile(call, placeOf(call), kind, made)
   const { place, relative } = judgedNote(await notePathWriting(call))
-  if (await taken(onDisk(place, relative))) {
-    throw new Refused('exists', `${relative} is already there, and nothing is written over`)
-  }
+  await nothingAt(onDisk(place, relative), relative)
   await permitted(call, null, `Make ${shownPath(relative)} in ${place.space.name}`)
   const said = wordsSent(call) ?? ''
   const carried = await carryPictures(place, onDisk(place, relative), [said], '')
   const answer = await made(place, relative, moved(said, carried), flag(call, 'open') ? call : null)
   return done({ ...answer, space: place.space.id, ...pictureNotes(carried) })
 }
-export function madeOrChanged<Made, Changed>(
+export async function madeOrAdded(call: Call, named: Named, whole: string, added: object): Promise<boolean> {
+  const { place, relative } = named
+  const change = async () => noteEdited(call, await writing(call, named), [added])
+  return (
+    'created' in (await madeOrChanged(place, relative, () => made(place, relative, whole, null), change, call.deadline))
+  )
+}
+function madeOrChanged<Made, Changed>(
   place: Place,
   relative: string,
   make: () => Promise<Made>,

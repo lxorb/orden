@@ -16,7 +16,7 @@ import { publishStatus, syncStatus } from './answers'
 import { ended } from './ended.svelte'
 import { keptFromAgents } from './front'
 import { movedIn, movedPath, withExtension } from './moving'
-import { agentsMayAll, insidePath, noteFor, relativeIn, spaceFor, spaceToWrite } from './space'
+import { insidePath, noteFor, pathIn, relativeIn, spaceFor, spaceToWrite, textAt } from './space'
 
 const SEARCH_PATIENCE = 8000
 export async function openNote(args: Said): Promise<unknown> {
@@ -47,8 +47,7 @@ export async function newNote(args: Said): Promise<unknown> {
   const append = yes(args, 'append')
   const prepend = yes(args, 'prepend')
   const relative = wanted(args)
-  const path = insideSpace(space.root, relative)
-  agentsMayAll(path, relative)
+  const path = pathIn(space, relative)
   const before = await workspace.noteText(path)
   if (before !== null && !append && !prepend) {
     throw new Error(`${relative} is already there: say append or prepend to add to it`)
@@ -145,8 +144,7 @@ export async function runCommand(args: Said, road: Road = 'here'): Promise<unkno
 export async function writeFile(args: Said): Promise<unknown> {
   const space = await spaceToWrite(args)
   const relative = relativeIn(args)
-  const path = insideSpace(space.root, relative)
-  agentsMayAll(path, relative)
+  const path = pathIn(space, relative)
   const content = words(args, 'content')
   if (content === null) throw new Error('say the content')
   const before = await workspace.noteText(path)
@@ -162,30 +160,23 @@ async function madeFile(args: Said, relative: string, content: string): Promise<
     const made = (await newNote({ ...args, path: named, content })) as { path: string }
     return made.path
   }
-  const path = insideSpace((await spaceToWrite(args)).root, named)
-  agentsMayAll(path, named)
-  await laid(path, named, content)
+  await laid(pathIn(await spaceToWrite(args), named), named, content)
   return named
 }
 export async function moveFile(args: Said): Promise<unknown> {
   const space = await spaceToWrite(args)
   const from = relativeIn(args, 'path')
   const to = movedPath(from, relativeIn(args, 'to'))
-  agentsMayAll(insideSpace(space.root, from), from)
-  agentsMayAll(insideSpace(space.root, to), to)
-  if ((await workspace.noteText(insideSpace(space.root, from))) === null) {
-    throw new Error(`there is no note at ${from}`)
-  }
+  const source = pathIn(space, from)
+  pathIn(space, to)
+  await textAt(source, from)
   return { from, to: await movedIn(space.root, from, to) }
 }
 export async function deleteFile(args: Said): Promise<unknown> {
   const space = await spaceToWrite(args)
   const relative = relativeIn(args)
-  const path = insideSpace(space.root, relative)
-  agentsMayAll(path, relative)
-  if ((await workspace.noteText(path)) === null) {
-    throw new Error(`there is no note at ${relative}`)
-  }
+  const path = pathIn(space, relative)
+  await textAt(path, relative)
   if (workspace.keepsArchived(path)) throw new Error(`${relative} is archived, and is kept`)
   await workspace.remove(path, false)
   return { path: relative, deleted: true }
