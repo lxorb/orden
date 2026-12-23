@@ -3,7 +3,7 @@
   import { cubicOut } from 'svelte/easing'
   import { fly, LAYER } from '../../platform/src/api'
   import { BottomSheet } from '../../ui-controls/src/api'
-  import { closeOnBack, overlays, viewport } from '../../ui-kit/src/api'
+  import { layer, viewport } from '../../ui-kit/src/api'
   import { type Box, placeNear } from './place'
 
   const {
@@ -21,7 +21,7 @@
     onclose: () => void
     children: Snippet
   } = $props()
-  let layer = $state<HTMLElement>()
+  let box = $state<HTMLElement>()
   let measuredWidth = $state(0)
   let measuredHeight = $state(0)
   const sheet = $derived(viewport.device === 'phone')
@@ -35,8 +35,7 @@
         )
       : { left: 0, top: 0 },
   )
-  $effect(() => (at && !sheet ? overlays.show(onclose, () => [layer]) : undefined))
-  $effect(() => closeOnBack(!!at && !sheet, onclose))
+  $effect(() => layer(!!at && !sheet, onclose, () => [box]))
 </script>
 
 {#if sheet}
@@ -46,7 +45,7 @@
 {:else if at}
   <div
     class="float orden-layer"
-    bind:this={layer}
+    bind:this={box}
     bind:clientWidth={measuredWidth}
     bind:clientHeight={measuredHeight}
     style:left="{place.left}px"
