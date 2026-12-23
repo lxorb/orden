@@ -220,7 +220,7 @@ describe('what this machine keeps', () => {
       window.dispatchEvent(Object.assign(new Event('storage'), { key }))
     }
     const heard = vi.fn()
-    const spaces = new Kept('spaces', (saved) => recordOf(saved, isString), heard)
+    const spaces = new Kept('spaces', (saved) => recordOf(saved, isString), { heard })
     const list = new Kept('list', (saved) => stringList(saved) ?? [])
     spaces.change(() => ({ a: 'mine', gone: 'soon' }))
     list.change(() => ['mine'])
@@ -239,7 +239,7 @@ describe('what this machine keeps', () => {
     expect(list.value).toEqual(['mine', 'theirs', 'more'])
   })
   test('a change that waits, or that storage refused, is made again on what storage holds by then', async () => {
-    const settled = new Kept('settled', (saved) => stringList(saved) ?? [], undefined, 1)
+    const settled = new Kept('settled', (saved) => stringList(saved) ?? [], { settling: 1 })
     settled.change((held) => [...held, 'mine'])
     expect(settled.value).toEqual(['mine'])
     expect(memory.has('settled')).toBe(false)
@@ -270,7 +270,7 @@ describe('what this machine keeps', () => {
   })
   test('what a write takes up from another window is heard once, and a change inside a change is refused', () => {
     const heard = vi.fn()
-    const list = new Kept('list', (saved) => stringList(saved) ?? [], heard)
+    const list = new Kept('list', (saved) => stringList(saved) ?? [], { heard })
     memory.set('list', '["theirs"]')
     list.change((held) => [...held, 'mine'])
     list.reread()

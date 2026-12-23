@@ -17,11 +17,9 @@ function isMove(value: unknown): value is Move {
     (value.who === undefined || isString(value.who))
   )
 }
-const ledger = new Kept(
-  'orden:ai-moves',
-  (saved) => (Array.isArray(saved) ? saved.filter(isMove) : []),
-  () => told(movesAfter(known)),
-)
+const ledger = new Kept('orden:ai-moves', (saved) => (Array.isArray(saved) ? saved.filter(isMove) : []), {
+  heard: () => told(movesAfter(known)),
+})
 const kept = (): Move[] => ledger.now
 export function lastMove(moves: readonly Move[]): number {
   return moves.reduce((latest, one) => Math.max(latest, one.at), 0)

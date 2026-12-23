@@ -12,18 +12,25 @@ export const UNLESS_EMPTY: Form<readonly unknown[]> = {
   read: parsed,
   text: (list) => (list.length ? JSON.stringify(list) : null),
 }
+interface Ways<T> {
+  heard?: (() => void) | undefined
+  settling?: number | undefined
+  form?: Form<T>
+}
 export class Kept<T> {
   private held = $state.raw<T>(undefined as T)
   private text: string | null
   private unwritten: ((value: T) => T)[] = []
   private readonly changed: () => void
+  private readonly heard: (() => void) | undefined
+  private readonly form: Form<T>
   constructor(
     private readonly key: string,
     private readonly read: (saved: unknown) => T,
-    private readonly heard?: () => void,
-    settling = 0,
-    private readonly form: Form<T> = JSON_FORM,
+    { heard, settling, form = JSON_FORM }: Ways<T> = {},
   ) {
+    this.heard = heard
+    this.form = form
     this.text = storedText(key)
     this.held = read(form.read(this.text))
     this.changed = settling ? afterQuiet(() => this.write(), settling) : () => this.write()
@@ -66,13 +73,8 @@ export class Kept<T> {
   }
 }
 export class KeptText<T> extends Kept<T> {
-  constructor(
-    key: string,
-    read: (text: string | null) => T,
-    text = (value: T) => value as string | null,
-    heard?: () => void,
-  ) {
-    super(key, (saved) => read(saved as string | null), heard, 0, { read: (saved) => saved, text })
+  constructor(key: string, read: (text: string | null) => T, text = (value: T) => value as string | null) {
+    super(key, (saved) => read(saved as string | null), { form: { read: (saved) => saved, text } })
   }
 }
 export class KeptSwitch {
@@ -108,7 +110,7 @@ export abstract class KeptBySpace<T extends Folded> {
     private readonly empty: T,
     { changed = () => undefined, saving, sending = 0 }: Pace = {},
   ) {
-    this.keeping = new Kept(key, read, changed, saving)
+    this.keeping = new Kept(key, read, { heard: changed, settling: saving })
     this.changed = changed
     this.sending = sending
   }

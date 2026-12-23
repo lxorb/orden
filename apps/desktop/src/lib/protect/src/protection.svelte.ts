@@ -142,7 +142,7 @@ function covers(key: string, at: string, root: string): boolean {
 }
 export class Protection {
   private revision = $state(0)
-  private readonly keptSpaces = new Kept(STORAGE_KEY, spacesIn, () => this.revision++)
+  private readonly keptSpaces = new Kept(STORAGE_KEY, spacesIn, { heard: () => this.revision++ })
   private readonly keptPasswords = new Kept(PASSWORDS_KEY, passwordsIn)
   constructor(private readonly who: () => string | null = signedInAs) {}
   private get spaces(): Spaces {

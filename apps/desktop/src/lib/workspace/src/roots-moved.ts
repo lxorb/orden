@@ -7,9 +7,8 @@ export interface RootMoved {
 }
 const isMove = (one: unknown): one is RootMoved => isRecord(one) && isString(one.from) && isString(one.to)
 const movesIn = (saved: unknown): readonly RootMoved[] => (Array.isArray(saved) ? saved.filter(isMove) : [])
-const kept = new Kept(ROOTS_MOVED, movesIn, undefined, 0, UNLESS_EMPTY)
+const kept = new Kept(ROOTS_MOVED, movesIn, { form: UNLESS_EMPTY })
 export function rootsMoved(): readonly RootMoved[] {
-  kept.reread()
   return kept.now
 }
 export function forgetRootsMoved(): void {

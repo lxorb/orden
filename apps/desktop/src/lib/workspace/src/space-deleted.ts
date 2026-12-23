@@ -12,7 +12,7 @@ function deletedIn(saved: unknown): readonly Deleted[] {
       : [],
   )
 }
-const deleted = new Kept('orden:spaces-deleted', deletedIn, undefined, 0, UNLESS_EMPTY)
+const deleted = new Kept('orden:spaces-deleted', deletedIn, { form: UNLESS_EMPTY })
 export function spaceDeleted(root: string, back?: string): void {
   deleted.change((all) =>
     [{ root, ...(back === undefined ? {} : { back }) }, ...all.filter((one) => !samePath(one.root, root))].slice(0, 64),
@@ -22,7 +22,6 @@ export async function undeleted<T extends { path: string }>(
   spaces: readonly { root: string }[],
   found: T[],
 ): Promise<T[]> {
-  deleted.reread()
   const known = deleted.now
   const listed = known.filter(
     (one) =>

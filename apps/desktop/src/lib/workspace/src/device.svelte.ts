@@ -29,7 +29,7 @@ export class DeviceView {
   private readonly kept = {
     recent: new Kept<string[]>(RECENT_KEY, (saved) => stringList(saved) ?? []),
     expanded: new Kept(EXPANDED_KEY, booleans),
-    listScroll: new Kept(LIST_AT_KEY, (saved) => recordOf(saved, isNumber), undefined, SETTLING),
+    listScroll: new Kept(LIST_AT_KEY, (saved) => recordOf(saved, isNumber), { settling: SETTLING }),
     expandedTags: new Kept(TAGS_KEY, booleans),
     icons: new Kept(ICONS_KEY, strings),
     iconTints: new Kept(ICON_TINTS_KEY, strings),

@@ -5,7 +5,7 @@ const MOST = 500
 export class ArchivedSpaces {
   private keeping: Kept<readonly string[]>
   constructor(heard?: () => void) {
-    this.keeping = new Kept<readonly string[]>(KEY, (saved) => stringList(saved)?.slice(0, MOST) ?? [], heard)
+    this.keeping = new Kept<readonly string[]>(KEY, (saved) => stringList(saved)?.slice(0, MOST) ?? [], { heard })
   }
   get roots() {
     return this.keeping.value

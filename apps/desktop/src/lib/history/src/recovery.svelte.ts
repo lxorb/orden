@@ -12,7 +12,7 @@ const recoveryIn = (saved: unknown) =>
     ? { every: snapshotMinutes(saved.every), days: keepDays(saved.days) }
     : { every: DEFAULT_MINUTES as number, days: DEFAULT_DAYS as number }
 class Recovery {
-  private readonly kept = new Kept(STORAGE_KEY, recoveryIn, () => this.heard())
+  private readonly kept = new Kept(STORAGE_KEY, recoveryIn, { heard: () => this.heard() })
   private ticker: ReturnType<typeof setInterval> | undefined
   private sweeper: ReturnType<typeof setInterval> | undefined
   private taken: Record<string, number> = {}

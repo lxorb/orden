@@ -39,13 +39,9 @@ export function shownOf(here: readonly KindName[], hidden: readonly string[]): K
   return shown.length ? shown : here.slice(0, 1)
 }
 class HiddenKinds {
-  private readonly kept = new Kept<readonly string[]>(
-    KINDS_KEY,
-    (saved) => stringList(saved) ?? [],
-    undefined,
-    0,
-    UNLESS_EMPTY,
-  )
+  private readonly kept = new Kept<readonly string[]>(KINDS_KEY, (saved) => stringList(saved) ?? [], {
+    form: UNLESS_EMPTY,
+  })
   get hidden(): readonly string[] {
     return this.kept.value
   }

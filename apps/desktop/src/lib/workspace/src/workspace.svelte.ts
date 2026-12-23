@@ -333,8 +333,10 @@ export function archivedRefused(): void {
 }
 class Workspace {
   private readonly pdfPageNotes = new Map<string, Promise<string | null>>()
-  private readonly sharedSpaces = new KeptValue<Space[]>(SPACES_KEY, spacesFrom, () => {
-    if (this.activeSpaceId !== null) void spaces.showHeld(this)
+  private readonly sharedSpaces = new KeptValue<Space[]>(SPACES_KEY, spacesFrom, {
+    heard: () => {
+      if (this.activeSpaceId !== null) void spaces.showHeld(this)
+    },
   })
   get spaces(): Space[] {
     return this.sharedSpaces.value
@@ -529,7 +531,9 @@ class Workspace {
   private choosing: { id: string; used: readonly string[] } | null = null
   readonly essentialsComing: string[] = []
   private nowNaming = $state.raw<Naming | null>(null)
-  private readonly keptTreeOptions = new KeptValue<TreeOptions>(TREE_KEY, treeOptionsFrom, () => void this.loadTree())
+  private readonly keptTreeOptions = new KeptValue<TreeOptions>(TREE_KEY, treeOptionsFrom, {
+    heard: () => void this.loadTree(),
+  })
   get treeOptions(): TreeOptions {
     return this.keptTreeOptions.value
   }

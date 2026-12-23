@@ -36,7 +36,7 @@ const installIn = (saved: unknown) => (typeof saved === 'string' && /^[0-9a-f]{3
 class UsageChoice {
   private readonly helps = new Kept('orden:usage-help', (saved) => saved !== false)
   private readonly installed = new Kept('orden:usage-install', installIn)
-  readonly days = new Kept('orden:usage-days', talliesIn, undefined, SAVED_AFTER)
+  readonly days = new Kept('orden:usage-days', talliesIn, { settling: SAVED_AFTER })
   readonly queue = new Kept('orden:usage-queue', eventsIn)
   get helping(): boolean {
     return this.helps.value

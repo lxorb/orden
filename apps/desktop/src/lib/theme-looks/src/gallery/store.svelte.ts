@@ -118,7 +118,6 @@ class Store {
       this.error = null
       return
     }
-    given.reread()
     let wrote = false
     for (const one of this.themes) {
       const owed = GIVEN_THEMES.some((id) => id === one.id) && !given.now.includes(one.id)

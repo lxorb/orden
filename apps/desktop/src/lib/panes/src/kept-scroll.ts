@@ -24,12 +24,9 @@ const HANDS = ['wheel', 'pointerdown', 'keydown', 'touchstart'] as const
 type Scroll = [place: string, top: number]
 const isScroll = (one: unknown): one is Scroll =>
   Array.isArray(one) && isString(one[0]) && isNumber(one[1]) && one[1] > 0
-const kept = new Kept(
-  'orden:kept-scroll',
-  (saved): Scroll[] => (Array.isArray(saved) ? saved.filter(isScroll) : []),
-  undefined,
-  300,
-)
+const kept = new Kept('orden:kept-scroll', (saved): Scroll[] => (Array.isArray(saved) ? saved.filter(isScroll) : []), {
+  settling: 300,
+})
 export function keptScroll(place: string): number | undefined {
   return kept.value.find(([one]) => one === place)?.[1]
 }

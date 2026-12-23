@@ -54,7 +54,7 @@ const TYPING_KEYS: ReadonlySet<string> = new Set([
   'PageDown',
 ])
 class Shortcuts {
-  private readonly kept = new Kept(STORAGE_KEY, usable, () => this.follow())
+  private readonly kept = new Kept(STORAGE_KEY, usable, { heard: () => this.follow() })
   private readonly chosen = new KeptText(PRESET_KEY, knownPreset)
   get preset(): PresetId {
     return this.chosen.value ?? (Object.keys(this.overrides).length ? 'custom' : 'default')
