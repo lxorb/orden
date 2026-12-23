@@ -1,4 +1,4 @@
-import type { Filter } from '@orden/bases'
+import { columnIn, type Filter, propertySource } from '@orden/bases'
 
 const OPERATOR_NAMES = {
   '==': '=',
@@ -28,7 +28,15 @@ export interface FilterRows {
 }
 export type Holds = 'truth' | 'number' | 'link' | 'other'
 export type HoldsOf = (property: string) => Holds | undefined
-const askedByNull = (holds: Holds | undefined) => holds === 'truth' || holds === 'link'
+const NAME = String.raw`[\p{L}_$][\p{L}\p{N}_$]*`
+const PROPERTY = String.raw`(${NAME}(?:\.${NAME}|\["(?:[^"\\]|\\.)*"\])*)`
+const CONTAINS = new RegExp(String.raw`^${PROPERTY}\.contains\((.+)\)$`, 'u')
+const NULLED = new RegExp(String.raw`^${PROPERTY}\s*(==|!=)\s*null$`, 'u')
+const COMPARED = new RegExp(String.raw`^${PROPERTY}\s*(==|!=|<=|>=|<|>)\s*(.+)$`, 'u')
+const EMPTY = new RegExp(String.raw`^(!?)${PROPERTY}\.isEmpty\(\)$`, 'u')
+const ALONE = new RegExp(String.raw`^(!?)${PROPERTY}$`, 'u')
+const askedByNull = (property: string, holds: HoldsOf | undefined) =>
+  ['truth', 'link'].includes(holds?.(columnIn(property)) ?? '')
 export const takesValue = (op: Operator): boolean => op !== 'empty' && op !== 'filled'
 const CLOCK = /^(today|now)\(\)(\s*[+-]\s*"[^"]*")?$/
 function literal(value: string, text: boolean): string {
@@ -55,10 +63,10 @@ function valueIn(written: string): string | null {
   if (/^"(?:[^"\\]|\\.)*"$/.test(trimmed)) return String(JSON.parse(trimmed))
   return null
 }
-export const withProperty = (row: ValueRow, property: string): ValueRow => ({
-  property,
-  op: row.op,
-  value: row.value,
+export const rowFor = (column: string, op: Operator = '==', value = ''): ValueRow => ({
+  property: propertySource(column),
+  op,
+  value,
 })
 export function expressionOf(row: ValueRow, holds?: HoldsOf): string {
   const { property, op, value } = row
@@ -72,9 +80,9 @@ export function expressionOf(row: ValueRow, holds?: HoldsOf): string {
     case '>=':
       return `${property} ${op} ${literal(value, text)}`
     case 'empty':
-      return askedByNull(holds?.(property)) ? `${property} == null` : `${property}.isEmpty()`
+      return askedByNull(property, holds) ? `${property} == null` : `${property}.isEmpty()`
     case 'filled':
-      return askedByNull(holds?.(property)) ? `${property} != null` : `!${property}.isEmpty()`
+      return askedByNull(property, holds) ? `${property} != null` : `!${property}.isEmpty()`
     case 'contains':
       return `${property}.contains(${literal(value, text)})`
     case 'tag':
@@ -90,26 +98,26 @@ export function rowOf(expression: string, holds?: HoldsOf): FilterRow {
   if (tag?.[2]) {
     return { property: `${tag[1] ?? 'file'}.tags`, op: 'tag', value: String(JSON.parse(tag[2])) }
   }
-  const contains = /^([A-Za-z_][\w.]*)\.contains\((.+)\)$/.exec(text)
+  const contains = CONTAINS.exec(text)
   if (contains?.[1] && contains[2]) {
     const read = unliteral(contains[2])
     if (read !== null) return { property: contains[1], op: 'contains', ...quotedRow(read) }
   }
-  const nulled = /^([A-Za-z_][\w.]*)\s*(==|!=)\s*null$/.exec(text)
-  if (nulled?.[1] && askedByNull(holds?.(nulled[1]))) {
+  const nulled = NULLED.exec(text)
+  if (nulled?.[1] && askedByNull(nulled[1], holds)) {
     return { property: nulled[1], op: nulled[2] === '==' ? 'empty' : 'filled', value: '' }
   }
-  const compared = /^([A-Za-z_][\w.]*)\s*(==|!=|<=|>=|<|>)\s*(.+)$/.exec(text)
+  const compared = COMPARED.exec(text)
   const op = OPERATORS.find((one) => one === compared?.[2])
   if (compared?.[1] && compared[3] && op) {
     const read = unliteral(compared[3])
     if (read !== null) return { property: compared[1], op, ...quotedRow(read) }
   }
-  const empty = /^(!?)([A-Za-z_][\w.]*)\.isEmpty\(\)$/.exec(text)
+  const empty = EMPTY.exec(text)
   if (empty?.[2]) return { property: empty[2], op: empty[1] ? 'filled' : 'empty', value: '' }
-  const bare = /^(!?)([A-Za-z_][\w.]*)$/.exec(text)
-  if (bare?.[2] && bare[2].includes('.') && holds?.(bare[2]) === 'other') {
-    return { property: bare[2], op: bare[1] ? 'empty' : 'filled', value: '' }
+  const alone = ALONE.exec(text)
+  if (alone?.[2] && /[.[]/.test(alone[2]) && holds?.(columnIn(alone[2])) === 'other') {
+    return { property: alone[2], op: alone[1] ? 'empty' : 'filled', value: '' }
   }
   return { kept: expression }
 }

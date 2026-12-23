@@ -1,4 +1,4 @@
-import { bare } from './plain'
+import { bare, isNoteProperty } from './plain'
 
 export const ROLLUPS = [
   'count',
@@ -22,13 +22,17 @@ export interface RollupSpec {
 const NAME = /^[A-Za-z_][\w]*$/
 export const member = (object: string, key: string): string =>
   NAME.test(key) ? `${object}.${key}` : `${object}[${JSON.stringify(key)}]`
-function columnOf(column: string): string {
+export function propertySource(column: string): string {
   if (column.startsWith('formula.')) return member('formula', column.slice(8))
-  return member('note', bare(column))
+  return isNoteProperty(column) ? member('note', bare(column)) : column
+}
+export function columnIn(source: string): string {
+  const found = /^(note|formula)\[("(?:[^"\\]|\\.)*")\]$/.exec(source)
+  return found?.[1] && found[2] ? `${found[1]}.${String(JSON.parse(found[2]))}` : source
 }
 const OF_NOTES: readonly Rollup[] = ['count']
 export function rollupFormula(spec: RollupSpec): string {
-  const notes = `list(${columnOf(spec.relation)})`
+  const notes = `list(${propertySource(spec.relation)})`
   if (OF_NOTES.includes(spec.calc) || spec.property === undefined) return `${notes}.length`
   const values = `${notes}.map(${member('value.asFile().properties', spec.property)})`
   const numbers = `${values}.filter(value.isType("number"))`

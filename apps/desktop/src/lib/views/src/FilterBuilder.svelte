@@ -2,21 +2,11 @@
   import { fromTodoist } from '@orden/bases'
   import { region } from '../../platform/src/api'
   import { Cross } from '../../ui-kit/src/api'
-  import { Select } from '../../ui-controls/src/api'
+  import ConditionRow from './ConditionRow.svelte'
   import { holdsOf, knownProperties } from './columns'
   import { edited, setFilter, setViewOrden } from './edit'
-  import {
-    type FilterRow,
-    type FilterRows,
-    filterOf,
-    OPERATOR_CHOICES,
-    OPERATORS,
-    rowsOf,
-    withProperty,
-    takesValue,
-  } from './filter-rows'
+  import { type FilterRow, type FilterRows, filterOf, rowFor, rowsOf } from './filter-rows'
   import type { Kit } from './kit'
-  import { propertyChoices } from './words'
 
   const { kit }: { kit: Kit } = $props()
   const live = $derived(kit.live)
@@ -37,7 +27,7 @@
   }
   function add() {
     const property = kinds === 'notes' ? (properties.find((one) => one.startsWith('note.')) ?? 'file.name') : 'task.due'
-    write((now) => ({ ...now, rows: [...now.rows, { property, op: '==', value: '' }] }))
+    write((now) => ({ ...now, rows: [...now.rows, rowFor(property)] }))
   }
   function readTyped() {
     const words = typed.trim()
@@ -105,30 +95,8 @@
   <div class="row">
     {#if 'kept' in row}
       <code class="kept">{describe(row.kept)}</code>
-    {:else if 'property' in row}
-      <Select
-        label="Property"
-        value={row.property}
-        options={propertyChoices(live.base, properties, row.property)}
-        onchange={(property: string) => changeRow(at, withProperty(row, property))}
-      />
-      <Select
-        label="Compare"
-        value={row.op}
-        options={OPERATOR_CHOICES}
-        onchange={(op: string) => {
-          const found = OPERATORS.find((one) => one === op)
-          if (found) changeRow(at, { ...row, op: found })
-        }}
-      />
-      {#if takesValue(row.op)}
-        <input
-          class="orden-field value"
-          value={row.value}
-          aria-label="Value"
-          onchange={(event) => changeRow(at, { ...row, value: event.currentTarget.value })}
-        />
-      {/if}
+    {:else}
+      <ConditionRow base={live.base} {properties} {row} onchange={(next: FilterRow) => changeRow(at, next)} />
     {/if}
     <button type="button" class="orden-glyph" title="Remove" aria-label="Remove" onclick={() => changeRow(at, null)}
       ><Cross small /></button
@@ -168,9 +136,6 @@
     font-size: var(--text-xs);
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .value {
-    min-width: 0;
   }
   .adder .orden-row-label {
     color: var(--muted);

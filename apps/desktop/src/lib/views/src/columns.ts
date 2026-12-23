@@ -12,6 +12,7 @@ import {
   type Base,
   held,
   isButton,
+  isNoteProperty,
   readButtons,
   readReverse,
   readsAsNumber,
@@ -41,12 +42,9 @@ export type Editor =
   | 'select'
   | 'button'
   | 'none'
-export { bare }
+export { bare, isNoteProperty }
 export const isWhen = (property: string | undefined): boolean =>
   property === 'formula.when' || property === 'formula.ordenWhen'
-export function isNoteProperty(property: string): boolean {
-  return !/^(file|formula|task|this|button)\./.test(property)
-}
 const TASK_EDITORS: Partial<Record<string, Editor>> = Object.fromEntries([
   ['text', 'words'],
   ['status', 'status'],

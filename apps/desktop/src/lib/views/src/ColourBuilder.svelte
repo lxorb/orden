@@ -1,13 +1,12 @@
 <script lang="ts">
   import { type ColourRule, colourExpression, colourRules } from '@orden/bases'
   import { Cross } from '../../ui-kit/src/api'
-  import { Select } from '../../ui-controls/src/api'
+  import ConditionRow from './ConditionRow.svelte'
   import { holdsOf, knownProperties } from './columns'
   import { edited, setViewOrden } from './edit'
-  import { expressionOf, OPERATOR_CHOICES, OPERATORS, rowOf, takesValue, withProperty } from './filter-rows'
+  import { expressionOf, rowFor, rowOf, takesValue, type ValueRow } from './filter-rows'
   import type { Kit } from './kit'
   import ToneDot from './ToneDot.svelte'
-  import { propertyChoices } from './words'
 
   const { kit }: { kit: Kit } = $props()
   const live = $derived(kit.live)
@@ -31,7 +30,7 @@
   function add() {
     const property =
       kinds === 'notes' ? (properties.find((one) => one.startsWith('note.')) ?? 'file.name') : 'task.priority'
-    write((now) => [...now, { when: expressionOf({ property, op: '==', value: '' }), tone: '1' }])
+    write((now) => [...now, { when: expressionOf(rowFor(property)), tone: '1' }])
   }
 </script>
 
@@ -52,37 +51,14 @@
       <ToneDot tone={rule.tone} ontone={(tone: string | null) => change(at, { ...rule, tone: tone ?? '1' })} />
       {#if 'kept' in shown}
         <code class="kept">{rule.when}</code>
-      {:else if 'property' in shown}
-        <Select
-          label="Property"
-          value={shown.property}
-          options={propertyChoices(live.base, properties, shown.property)}
-          onchange={(property: string) =>
-            change(at, { ...rule, when: expressionOf(withProperty(shown, property), holds) })}
+      {:else}
+        <ConditionRow
+          base={live.base}
+          {properties}
+          row={shown}
+          onchange={(next: ValueRow) => change(at, { ...rule, when: expressionOf(next, holds) })}
         />
-        <Select
-          label="Compare"
-          value={shown.op}
-          options={OPERATOR_CHOICES}
-          onchange={(op: string) => {
-            const found = OPERATORS.find((one) => one === op)
-            if (found) change(at, { ...rule, when: expressionOf({ ...shown, op: found }, holds) })
-          }}
-        />
-        {#if takesValue(shown.op)}
-          <input
-            class="orden-field"
-            value={shown.value}
-            aria-label="Value"
-            onchange={(event) =>
-              change(at, {
-                ...rule,
-                when: expressionOf({ ...shown, value: event.currentTarget.value }, holds),
-              })}
-          />
-        {:else}
-          <span></span>
-        {/if}
+        {#if !takesValue(shown.op)}<span></span>{/if}
       {/if}
       <button type="button" class="orden-glyph" title="Remove" aria-label="Remove" onclick={() => change(at, null)}
         ><Cross small /></button

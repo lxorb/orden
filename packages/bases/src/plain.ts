@@ -21,3 +21,4 @@ export const present = (entries: readonly [string, unknown][]): Plain =>
     }),
   )
 export const bare = (property: string): string => (property.startsWith('note.') ? property.slice(5) : property)
+export const isNoteProperty = (property: string): boolean => !/^(file|formula|task|this|button)\./.test(property)

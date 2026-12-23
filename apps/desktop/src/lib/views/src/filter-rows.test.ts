@@ -1,5 +1,7 @@
+import { cellValue, readBase } from '@orden/bases'
 import { expect, test } from 'vitest'
-import { filterOf, type HoldsOf, rowsOf, withProperty } from './filter-rows'
+import { filterOf, type HoldsOf, rowFor, rowsOf } from './filter-rows'
+import { noteRow } from './fixture'
 
 const text: HoldsOf = (property) => (property === 'note.count' ? 'number' : 'other')
 test('a quoted value that reads like a number stays quoted when another row changes', () => {
@@ -27,10 +29,24 @@ test('a number in a list stays a number when another row changes', () => {
 test('a quoted value moved to another property is read afresh', () => {
   const [row] = rowsOf('note.zip == "007"').rows
   if (!row || 'kept' in row) throw new Error('no row')
-  expect(filterOf({ join: 'and', rows: [{ ...withProperty(row, 'note.count'), value: '5' }] })).toBe('note.count == 5')
+  expect(filterOf({ join: 'and', rows: [rowFor('note.count', row.op, '5')] })).toBe('note.count == 5')
 })
 test('a date typed for a text property is still read as a date', () => {
   expect(filterOf({ join: 'and', rows: [{ property: 'note.due', op: '<', value: '2026-03-05' }] }, text)).toBe(
     'note.due < date("2026-03-05")',
   )
 })
+test.each(['note.due date', 'note.due-date', 'note.Priorität', 'note.a "b"', 'note.a.b', 'formula.Days left'])(
+  'a filter on %s reads that property, and shows as a row again',
+  (column) => {
+    const name = column.slice(column.indexOf('.') + 1)
+    const written = filterOf({ join: 'and', rows: [rowFor(column, '==', 'x')] })
+    const base = readBase('views: [{ type: table }]')
+    if (column.startsWith('formula.')) base.formulas[name] = '"x"'
+    const [row] = rowsOf(written).rows
+    expect(row).toEqual(rowFor(column, '==', 'x'))
+    expect(cellValue(base, String(written), noteRow('A.md', { [name]: 'x' }), { today: '2026-10-04' } as never)).toBe(
+      true,
+    )
+  },
+)
