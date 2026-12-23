@@ -1,7 +1,7 @@
 import type { AgentAnswer } from '@orden/contracts'
 import { Channel } from '../../../crate/src/api'
 import { shells } from '../shells.svelte'
-import { identifier, invoke, platform } from '../../../platform/src/api'
+import { identifier, invoke, platform, whenQuiet } from '../../../platform/src/api'
 import {
   permitted,
   type Call,
@@ -81,9 +81,9 @@ function session(
     return { printed: printed.text, dropped: printed.dropped, exit }
   }
   return new Promise((settle, fail) => {
-    let over: ReturnType<typeof setTimeout> | undefined
+    const over = whenQuiet(() => halt(), patience)
     const halt = () => {
-      clearTimeout(over)
+      over.cancel()
       void invoke('pty_kill', { id }).catch(() => undefined)
       settle(ended(null))
     }
@@ -98,7 +98,7 @@ function session(
       }
       const exit = (message as { exit?: unknown } | null)?.exit
       if (typeof exit === 'number') {
-        clearTimeout(over)
+        over.cancel()
         signal.removeEventListener('abort', halt)
         settle(ended(exit))
       }
@@ -109,12 +109,12 @@ function session(
           halt()
           return
         }
-        over = setTimeout(halt, patience)
+        over()
         await invoke('pty_write', { id, data: `${command}\r`, binary: false })
         await invoke('pty_write', { id, data: 'exit\r', binary: false }).catch(() => undefined)
       })
       .catch((error: unknown) => {
-        clearTimeout(over)
+        over.cancel()
         signal.removeEventListener('abort', halt)
         fail(new Refused('failed', `the shell would not start: ${String(error)}`))
       })

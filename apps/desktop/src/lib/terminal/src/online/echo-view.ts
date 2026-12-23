@@ -1,4 +1,5 @@
 import type { IDisposable, Terminal } from '@xterm/xterm'
+import { whenQuiet } from '../../../platform/src/api'
 import { type EchoScreen, Predictor } from './echo'
 
 const ECHOING = 'orden-echoing'
@@ -6,7 +7,10 @@ export class LocalEcho {
   private readonly predictor = new Predictor(() => performance.now())
   private readonly layer = document.createElement('div')
   private listening: IDisposable[] | null = null
-  private timer: ReturnType<typeof setTimeout> | undefined
+  private readonly late = whenQuiet(
+    () => this.settle(),
+    () => Math.max(0, (this.predictor.deadline ?? 0) - performance.now()) + 1,
+  )
   constructor(
     private readonly term: Terminal,
     private readonly may: () => boolean,
@@ -40,7 +44,7 @@ export class LocalEcho {
     this.draw()
   }
   dispose(): void {
-    clearTimeout(this.timer)
+    this.late.cancel()
     for (const one of this.listening ?? []) one.dispose()
     this.layer.remove()
   }
@@ -50,15 +54,8 @@ export class LocalEcho {
     this.arm()
   }
   private arm(): void {
-    clearTimeout(this.timer)
-    const deadline = this.predictor.deadline
-    if (deadline === null) return
-    this.timer = setTimeout(
-      () => {
-        this.settle()
-      },
-      Math.max(0, deadline - performance.now()) + 1,
-    )
+    if (this.predictor.deadline === null) this.late.cancel()
+    else this.late()
   }
   private allowed(): boolean {
     const buffer = this.term.buffer.active

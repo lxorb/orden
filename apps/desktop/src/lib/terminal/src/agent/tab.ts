@@ -5,6 +5,7 @@ import { shellRunning } from '../running'
 import { readSpec } from '../spec'
 import { isOnlineTab } from '../../../online-terms/src/api'
 import type { Session } from '../sessions.svelte'
+import { whenQuiet } from '../../../platform/src/api'
 import { protection } from '../../../protect/src/api'
 import type { Tab } from '../../../documents/src/api'
 import {
@@ -217,17 +218,19 @@ function quiet(
   signal?: AbortSignal,
 ): Promise<void> {
   return new Promise((settle) => {
-    let still: ReturnType<typeof setTimeout> | undefined
-    const over = setTimeout(finish, patience)
+    let wait = first
+    const still = whenQuiet(finish, () => wait)
+    const over = whenQuiet(finish, patience)
     signal?.addEventListener('abort', finish, { once: true })
+    over()
+    still()
     const printing = term.onWriteParsed(() => {
-      clearTimeout(still)
-      still = setTimeout(finish, rest)
+      wait = rest
+      still()
     })
-    still = setTimeout(finish, first)
     function finish() {
-      clearTimeout(over)
-      clearTimeout(still)
+      over.cancel()
+      still.cancel()
       printing.dispose()
       signal?.removeEventListener('abort', finish)
       settle()
