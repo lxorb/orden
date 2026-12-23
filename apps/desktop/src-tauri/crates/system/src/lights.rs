@@ -50,7 +50,7 @@ mod native {
     use objc2::runtime::{
         AnyClass, AnyObject, ClassBuilder, MethodImplementation, NSObject, ProtocolObject, Sel,
     };
-    use objc2::{define_class, msg_send, sel, AllocAnyThread, DefinedClass};
+    use objc2::{define_class, msg_send, sel, AllocAnyThread};
     use objc2_app_kit::{
         NSView, NSViewFrameDidChangeNotification, NSWindow, NSWindowButton,
         NSWindowDidEnterFullScreenNotification, NSWindowDidExitFullScreenNotification,
@@ -69,7 +69,6 @@ mod native {
     static KEPT: u8 = 0;
     struct Held {
         observers: Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>,
-        own: [(f64, f64); 3],
     }
     impl Drop for Held {
         #[allow(unsafe_code)]
@@ -87,25 +86,6 @@ mod native {
         struct Watch;
     );
     #[allow(unsafe_code)]
-    fn watch_on(window: &NSWindow) -> Option<Retained<Watch>> {
-        unsafe {
-            let found = objc2::ffi::objc_getAssociatedObject(
-                std::ptr::from_ref(window).cast::<AnyObject>(),
-                (&raw const KEPT).cast::<c_void>(),
-            );
-            Retained::retain(found.cast::<Watch>().cast_mut())
-        }
-    }
-    fn edges(light: &NSView, holder: &NSView) -> (f64, f64) {
-        let frame = light.frame();
-        let top = if holder.isFlipped() {
-            frame.origin.y
-        } else {
-            holder.bounds().size.height - frame.origin.y - frame.size.height
-        };
-        (frame.origin.x, top)
-    }
-    #[allow(unsafe_code)]
     fn parent(view: &NSView) -> Option<Retained<NSView>> {
         unsafe { view.superview() }
     }
@@ -120,10 +100,6 @@ mod native {
             one(NSWindowButton::MiniaturizeButton)?,
             one(NSWindowButton::ZoomButton)?,
         ])
-    }
-    fn ordens_frame(window: &NSWindow) -> bool {
-        window.titlebarAppearsTransparent()
-            && window.styleMask().contains(NSWindowStyleMask::FullSizeContentView)
     }
     fn centred(
         window: &NSWindow,
@@ -163,13 +139,7 @@ mod native {
             return;
         }
         adopt(&holder, PREFIX, sel!(layout), laid_out as extern "C-unwind" fn(_, _));
-        let spots = if ordens_frame(window) {
-            centred(window, &lights, &holder)
-        } else if let Some(watch) = watch_on(window) {
-            watch.ivars().own
-        } else {
-            return;
-        };
+        let spots = centred(window, &lights, &holder);
         let height = holder.bounds().size.height;
         PLACING.set(true);
         for (light, (x, top)) in lights.iter().zip(spots) {
@@ -257,10 +227,6 @@ mod native {
         let Some(lights) = buttons(&window) else {
             return;
         };
-        let Some(holder) = parent(&lights[0]) else {
-            return;
-        };
-        let own = lights.each_ref().map(|light| edges(light, &holder));
         let weak = Weak::from_retained(&window);
         let waiting = Rc::new(Cell::new(false));
         let again = RcBlock::new(move |_: NonNull<NSNotification>| {
@@ -329,7 +295,7 @@ mod native {
                 centre.addObserverForName_object_queue_usingBlock(Some(name), None, None, &turned)
             });
         }
-        let watch = Watch::alloc().set_ivars(Held { observers, own });
+        let watch = Watch::alloc().set_ivars(Held { observers });
         let watch: Retained<Watch> = unsafe { msg_send![super(watch), init] };
         unsafe {
             objc2::ffi::objc_setAssociatedObject(
