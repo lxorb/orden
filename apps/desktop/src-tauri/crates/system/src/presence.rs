@@ -30,35 +30,29 @@ pub(crate) fn shown(name: &str, most: usize) -> Option<String> {
     Some(trimmed.chars().take(most).collect::<String>().trim_end().to_owned())
 }
 #[cfg(windows)]
+pub(crate) use platform::front;
+#[cfg(windows)]
+#[allow(unsafe_code)]
 mod platform {
+    use windows::Win32::Foundation::HWND;
     use windows::Win32::System::SystemInformation::GetTickCount;
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
     use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
     use super::Input;
 
-    pub fn system_input() -> Option<Input> {
-        let mut last = LASTINPUTINFO {
-            cbSize: u32::try_from(std::mem::size_of::<LASTINPUTINFO>()).ok()?,
-            dwTime: 0,
-        };
+    pub fn front() -> (HWND, u32) {
         let mut process = 0u32;
-        #[allow(unsafe_code)]
-        let (read, now) = unsafe {
-            let read = GetLastInputInfo(&raw mut last).as_bool();
-            let front = GetForegroundWindow();
-            if !front.is_invalid() {
-                GetWindowThreadProcessId(front, Some(&raw mut process));
-            }
-            (read, GetTickCount())
-        };
-        if !read {
-            return None;
-        }
-        Some(Input {
-            idle_ms: u64::from(now.wrapping_sub(last.dwTime)),
-            front: process != 0 && process == std::process::id(),
-        })
+        let window = unsafe { GetForegroundWindow() };
+        unsafe { GetWindowThreadProcessId(window, Some(&raw mut process)) };
+        (window, process)
+    }
+    pub fn system_input() -> Option<Input> {
+        let size = u32::try_from(std::mem::size_of::<LASTINPUTINFO>()).ok()?;
+        let mut last = LASTINPUTINFO { cbSize: size, dwTime: 0 };
+        unsafe { GetLastInputInfo(&raw mut last) }.ok().ok()?;
+        let idle = unsafe { GetTickCount() }.wrapping_sub(last.dwTime);
+        Some(Input { idle_ms: u64::from(idle), front: front().1 == std::process::id() })
     }
     pub fn computer_name() -> Option<String> {
         None

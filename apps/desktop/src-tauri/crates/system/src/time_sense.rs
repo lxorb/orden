@@ -170,7 +170,6 @@ mod platform {
     use windows::Win32::System::StationsAndDesktops::{
         CloseDesktop, OpenInputDesktop, DESKTOP_CONTROL_FLAGS, DESKTOP_SWITCHDESKTOP,
     };
-    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
     use super::Power;
     use crate::app_icon::Source;
@@ -189,20 +188,8 @@ mod platform {
         Power { lid: None, locked: Some(locked) }
     }
     pub fn front_app() -> Option<(String, Source)> {
-        let mut process = 0u32;
-        #[allow(unsafe_code)]
-        let front = unsafe {
-            let front = GetForegroundWindow();
-            if front.is_invalid() {
-                return None;
-            }
-            GetWindowThreadProcessId(front, Some(&raw mut process));
-            front
-        };
-        if process == 0 {
-            return None;
-        }
-        crate::win_apps::front(front, process)
+        let (window, process) = crate::presence::front();
+        (process != 0).then(|| crate::win_apps::front(window, process)).flatten()
     }
 }
 #[cfg(target_os = "macos")]

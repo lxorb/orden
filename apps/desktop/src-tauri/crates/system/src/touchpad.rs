@@ -112,16 +112,14 @@ mod raw {
     };
     use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows::Win32::System::Threading::GetCurrentProcessId;
     use windows::Win32::UI::Input::{
         GetRawInputData, GetRawInputDeviceInfoW, RegisterRawInputDevices, HRAWINPUT, RAWINPUT,
         RAWINPUTDEVICE, RAWINPUTHEADER, RIDEV_INPUTSINK, RIDI_PREPARSEDDATA, RID_INPUT,
         RIM_TYPEHID,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow, GetMessageW,
-        GetWindowThreadProcessId, RegisterClassW, HWND_MESSAGE, MSG, WINDOW_EX_STYLE, WINDOW_STYLE,
-        WM_INPUT, WNDCLASSW,
+        CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassW,
+        HWND_MESSAGE, MSG, WINDOW_EX_STYLE, WINDOW_STYLE, WM_INPUT, WNDCLASSW,
     };
 
     use super::{
@@ -256,7 +254,7 @@ mod raw {
                 kept.pads.entry(device.0 as isize).or_insert_with(|| shape_of(device)).as_mut()?;
             let mut fingers = None;
             let mut pans = Vec::new();
-            let front = in_front();
+            let front = crate::presence::front().1 == std::process::id();
             for report in all.chunks_exact(each) {
                 let (count, seen) = report_of(pad, report);
                 if let Some(down) = pad.frames.report(count, &seen) {
@@ -401,14 +399,6 @@ mod raw {
             })
             .collect();
         (count, seen)
-    }
-    fn in_front() -> bool {
-        unsafe {
-            let front = GetForegroundWindow();
-            let mut owner = 0u32;
-            GetWindowThreadProcessId(front, Some(&raw mut owner));
-            owner != 0 && owner == GetCurrentProcessId()
-        }
     }
 }
 #[cfg(test)]
