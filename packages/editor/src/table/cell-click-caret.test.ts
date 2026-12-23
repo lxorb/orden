@@ -40,7 +40,7 @@ test.each([
   expect(cell.textContent).toBe(source)
   const written = document.createRange()
   written.selectNodeContents(cell)
-  const { focusNode, focusOffset } = window.getSelection() as Selection
-  written.setEnd(focusNode as Node, focusOffset)
+  const { focusNode, focusOffset } = window.getSelection()!
+  written.setEnd(focusNode!, focusOffset)
   expect(written.toString()).toBe(before)
 })

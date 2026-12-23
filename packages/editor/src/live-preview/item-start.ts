@@ -16,7 +16,7 @@ import { deleteMarkupBackward } from '@codemirror/lang-markdown'
 import type { SyntaxNode } from '@lezer/common'
 import { Direction, EditorView } from '@codemirror/view'
 import { isExternal } from '../external'
-import { nodesAt, RUN_MARKS, RUNS } from '../nodes'
+import { loneCaret, nodesAt, RUN_MARKS, RUNS } from '../nodes'
 import { type BindingSpec, boundKeymap } from '../shortcuts'
 import { readHighlight } from '@orden/markdown/highlights'
 import { leadOf, quoteEnd, quoteOf } from '@orden/markdown/lead'
@@ -84,12 +84,10 @@ function kept(before: EditorState, after: EditorState, picked: SelectionRange, a
 }
 function backOutOfWords(view: EditorView, toward: Direction): boolean {
   const { state } = view
-  const main = state.selection.main
-  if (state.selection.ranges.length > 1 || !main.empty) return false
-  if (view.textDirectionAt(main.head) !== toward) return false
-  const line = state.doc.lineAt(main.head)
-  const run = hiddenRun(state, line)
-  if (run?.to !== main.head || line.number < 2) return false
+  const head = loneCaret(state)?.head
+  if (head === undefined || view.textDirectionAt(head) !== toward) return false
+  const line = state.doc.lineAt(head)
+  if (hiddenRun(state, line)?.to !== head || line.number < 2) return false
   view.dispatch({
     selection: EditorSelection.cursor(line.from - 1),
     scrollIntoView: true,
@@ -106,16 +104,15 @@ function placed(transaction: Transaction): boolean {
 }
 function pushHeadingDown(view: EditorView): boolean {
   const { state } = view
-  const main = state.selection.main
-  if (state.selection.ranges.length > 1 || !main.empty) return false
-  const line = state.doc.lineAt(main.head)
+  const head = loneCaret(state)?.head
+  if (head === undefined) return false
+  const line = state.doc.lineAt(head)
   if (!HEADING.test(line.text.slice(quoteEnd(line.text)))) return false
-  const run = hiddenRun(state, line)
-  if (run?.to !== main.head || !state.sliceDoc(main.head, line.to).trim()) return false
+  if (hiddenRun(state, line)?.to !== head || !state.sliceDoc(head, line.to).trim()) return false
   const quote = quoteOf(line.text)
   view.dispatch({
     changes: { from: line.from, insert: `${quote}\n` },
-    selection: EditorSelection.cursor(main.head + quote.length + 1),
+    selection: EditorSelection.cursor(head + quote.length + 1),
     scrollIntoView: true,
     userEvent: 'input',
   })
@@ -161,13 +158,19 @@ function besideMarks(view: EditorView, near: number, side: -1 | 1): boolean {
   if (side > 0) return deleteCharForward(view)
   return deleteMarkupBackward(view) || deleteCharBackward(view)
 }
+function remove(view: EditorView, changes: ChangeSpec, side: -1 | 1, unit = ''): true {
+  view.dispatch({
+    changes,
+    scrollIntoView: true,
+    userEvent: `delete.${unit}${side < 0 ? 'backward' : 'forward'}`,
+  })
+  return true
+}
 function deleteBesideMarks(side: -1 | 1) {
   return (view: EditorView): boolean => {
     const { state } = view
-    const main = state.selection.main
-    if (!state.facet(quietMarks) || state.readOnly) return false
-    if (state.selection.ranges.length > 1 || !main.empty) return false
-    const head = main.head
+    const head = loneCaret(state)?.head
+    if (!state.facet(quietMarks) || state.readOnly || head === undefined) return false
     const near = pastMarks(state, head, side)
     const line = state.doc.lineAt(near)
     const { marker, words } = leadOf(line.text)
@@ -179,12 +182,7 @@ function deleteBesideMarks(side: -1 | 1) {
     const alone = beyond !== far && whole !== near && soleLetterOfRun(state, Math.min(far, near), Math.max(far, near))
     if (!alone && near === head) return false
     const [from, to] = alone ? (side < 0 ? [beyond, whole] : [whole, beyond]) : side < 0 ? [far, near] : [near, far]
-    view.dispatch({
-      changes: { from, to },
-      scrollIntoView: true,
-      userEvent: side < 0 ? 'delete.backward' : 'delete.forward',
-    })
-    return true
+    return remove(view, { from, to }, side)
   }
 }
 const INLINE_RUNS = new Set([
@@ -334,12 +332,7 @@ function deleteWordInsideRun(view: EditorView, side: -1 | 1): boolean {
     from = spacesFrom(state, from, -1, inner.from)
     to = inner.to
   }
-  view.dispatch({
-    changes: { from, to },
-    scrollIntoView: true,
-    userEvent: side < 0 ? 'delete.group.backward' : 'delete.group.forward',
-  })
-  return true
+  return remove(view, { from, to }, side, 'group.')
 }
 function hiddenNear(view: EditorView, from: number, to: number, side: -1 | 1): number | null {
   let edge: number | null = null
@@ -364,30 +357,19 @@ function deleteWordOutside(view: EditorView, side: -1 | 1): boolean {
   }
   const run = atHiddenEdge(view, at, side) ? runAt(state, at, side) : null
   if (run) {
-    const changes = wordIn(state, run, side) ?? [side < 0 ? { from: run.from, to: head } : { from: head, to: run.to }]
-    view.dispatch({
-      changes,
-      scrollIntoView: true,
-      userEvent: side < 0 ? 'delete.group.backward' : 'delete.group.forward',
-    })
-    return true
+    const whole = side < 0 ? { from: run.from, to: head } : { from: head, to: run.to }
+    return remove(view, wordIn(state, run, side) ?? whole, side, 'group.')
   }
   const target = view.moveByGroup(EditorSelection.cursor(head), side > 0).head
   const [from, to] = side < 0 ? [target, head] : [head, target]
   const stop = from < to ? hiddenNear(view, from, to, side) : null
   if (stop === null || stop === head || stop <= line.from + leadOf(line.text).words) return false
-  view.dispatch({
-    changes: side < 0 ? { from: stop, to: head } : { from: head, to: stop },
-    scrollIntoView: true,
-    userEvent: side < 0 ? 'delete.group.backward' : 'delete.group.forward',
-  })
-  return true
+  return remove(view, side < 0 ? { from: stop, to: head } : { from: head, to: stop }, side, 'group.')
 }
 function deleteWordOverMarks(side: -1 | 1) {
   return (view: EditorView): boolean => {
     const { state } = view
-    const main = state.selection.main
-    if (state.readOnly || state.selection.ranges.length > 1 || !main.empty) return false
+    if (state.readOnly || !loneCaret(state)) return false
     if (state.facet(quietMarks) && deleteWordInsideRun(view, side)) return true
     return deleteWordOutside(view, side)
   }
@@ -395,8 +377,8 @@ function deleteWordOverMarks(side: -1 | 1) {
 const leadKept = EditorState.transactionFilter.of((transaction) => {
   if (!transaction.isUserEvent('delete.backward') || !transaction.docChanged) return transaction
   const { startState } = transaction
-  if (startState.selection.ranges.length > 1 || !startState.selection.main.empty) return transaction
-  const head = startState.selection.main.head
+  const head = loneCaret(startState)?.head
+  if (head === undefined) return transaction
   const line = startState.doc.lineAt(head)
   const lead = line.from + leadOf(line.text).words
   if (lead === line.from || head <= lead) return transaction

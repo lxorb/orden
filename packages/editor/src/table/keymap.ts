@@ -2,6 +2,7 @@ import type { SelectionRange, Transaction } from '@codemirror/state'
 import { syntaxTree } from '@codemirror/language'
 import type { Command, EditorView } from '@codemirror/view'
 import { insertTable } from '../commands'
+import { loneCaret } from '../nodes'
 import type { BindingSpec } from '../shortcuts'
 import { stillOn } from '../shared'
 import { parseTable, serializeTable } from './model'
@@ -15,21 +16,18 @@ function walkInto(
   where: (view: EditorView) => Landing,
 ): Command {
   return (view) => {
-    if (view.state.selection.ranges.length > 1) return false
-    const range = view.state.selection.main
-    if (!range.empty) return false
-    const span = tableCrossed(view.state, range.head, move(view, range).head)
-    if (!span) return false
-    return tableViewAt(view, span.from)?.enter(side, where(view)) ?? false
+    const caret = loneCaret(view.state)
+    const span = caret && tableCrossed(view.state, caret.head, move(view, caret).head)
+    return span ? (tableViewAt(view, span.from)?.enter(side, where(view)) ?? false) : false
   }
 }
 function reachUp(view: EditorView): boolean {
   const { state } = view
   const { doc } = state
-  const range = state.selection.main
-  if (state.selection.ranges.length > 1 || !range.empty) return false
-  const line = doc.lineAt(range.head)
-  if (!line.text.trim() || range.head !== line.from || line.number < 2) return false
+  const caret = loneCaret(state)
+  if (!caret) return false
+  const line = doc.lineAt(caret.head)
+  if (!line.text.trim() || caret.head !== line.from || line.number < 2) return false
   if (syntaxTree(state).resolveInner(line.from, 1).name !== 'Paragraph') return false
   const blank = doc.line(line.number - 1)
   if (blank.text.trim()) return false
@@ -68,10 +66,10 @@ export const insertTableToEdit: Command = (view) =>
 const A_ROW = /^\s*\|.*[^\s|].*\|\s*$/
 const beginTable: Command = (view) => {
   const { state } = view
-  const range = state.selection.main
-  if (state.readOnly || state.selection.ranges.length > 1 || !range.empty) return false
-  const line = state.doc.lineAt(range.head)
-  if (range.head !== line.to || !A_ROW.test(line.text)) return false
+  const caret = loneCaret(state)
+  if (state.readOnly || !caret) return false
+  const line = state.doc.lineAt(caret.head)
+  if (caret.head !== line.to || !A_ROW.test(line.text)) return false
   const node = syntaxTree(state).resolveInner(line.from, 1)
   if (node.name !== 'Paragraph' || node.from !== line.from || node.to !== line.to) return false
   const model = parseTable(`${line.text}\n| - |`)

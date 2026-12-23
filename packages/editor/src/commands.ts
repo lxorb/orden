@@ -50,7 +50,7 @@ import { isExternal } from './external'
 import { fenceCode, fenceLead, opensFence } from './fence'
 import { marksAcross } from './line-door'
 import { headingLevel } from './headings'
-import { enclosing, enclosingNamed, linkAddress } from './nodes'
+import { enclosing, enclosingNamed, linkAddress, loneCaret } from './nodes'
 
 const SPACE = /^\s?$/u
 const PUNCTUATION = /^[\p{P}\p{S}]$/u
@@ -834,11 +834,11 @@ function numberedTask(text: string): { quote: string; empty: boolean } | null {
   return task && { quote: text.slice(0, lead.quote), empty: lead.quote + task.marker === text.length }
 }
 function endEmptyTask(state: EditorState): TransactionSpec | null {
-  const range = state.selection.main
-  if (state.selection.ranges.length > 1 || !range.empty) return null
-  const line = state.doc.lineAt(range.head)
+  const caret = loneCaret(state)
+  if (!caret) return null
+  const line = state.doc.lineAt(caret.head)
   const task = numberedTask(line.text)
-  if (!task?.empty || range.head !== line.to || inCode(state, line.from)) return null
+  if (!task?.empty || caret.head !== line.to || inCode(state, line.from)) return null
   const { quote } = task
   const left = state.update({ changes: { from: line.from, to: line.to, insert: quote } })
   const apart = apartFromWords(left.newDoc, line.from + quote.length)
@@ -870,12 +870,11 @@ function opensListUnderWords(state: EditorState, line: Line, at: number): boolea
   return item !== null && item.from >= line.from && item.prevSibling === null
 }
 function foldAfterCaret(state: EditorState): { from: number; to: number } | null {
-  const main = state.selection.main
-  if (state.selection.ranges.length > 1 || !main.empty) return null
-  if (main.head !== state.doc.lineAt(main.head).to) return null
+  const head = loneCaret(state)?.head
+  if (head === undefined || head !== state.doc.lineAt(head).to) return null
   let found: { from: number; to: number } | null = null
-  foldedRanges(state).between(main.head, main.head, (from, to) => {
-    if (from === main.head && !found) found = { from, to }
+  foldedRanges(state).between(head, head, (from, to) => {
+    if (from === head && !found) found = { from, to }
   })
   return found
 }
