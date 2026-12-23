@@ -1,54 +1,59 @@
 use orden_base::Held as _;
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_deep_link::DeepLinkExt as _;
 
 const OPENED: &str = "orden://open-url";
 #[derive(Default)]
 pub struct Pending(pub Mutex<Vec<String>>);
+#[cfg(mobile)]
 pub fn watch(app: &AppHandle) {
-    #[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
-    {
-        let _ = app.deep_link().register_all();
-    }
-    #[cfg(desktop)]
-    let handing: fn(&AppHandle, Vec<String>) = hand_over;
+    use tauri_plugin_deep_link::DeepLinkExt as _;
     let opened = app.clone();
     let schemes = schemes_of(app);
     let hearing = schemes.clone();
     app.deep_link().on_open_url(move |event| {
         let urls = said(event.urls(), &hearing);
-        #[cfg(desktop)]
-        let urls: Vec<String> = urls
-            .into_iter()
-            .filter(|url| !orden_reminders::reminders::answer_link(&opened, url))
-            .collect();
-        if urls.is_empty() {
-            return;
+        if !urls.is_empty() {
+            let _ = opened.emit_to("main", OPENED, urls);
         }
-        #[cfg(desktop)]
-        handing(&opened, urls);
-        #[cfg(mobile)]
-        let _ = opened.emit_to("main", OPENED, urls);
     });
     let launched = said(app.deep_link().get_current().ok().flatten().unwrap_or_default(), &schemes);
-    #[cfg(desktop)]
-    let launched: Vec<String> = launched
-        .into_iter()
-        .filter(|url| !orden_reminders::reminders::answer_link(app, url))
-        .collect();
-    if launched.is_empty() {
-        return;
-    }
-    if let Some(pending) = app.try_state::<Pending>() {
-        *pending.0.held() = launched;
-    }
+    app.state::<Pending>().0.held().extend(launched);
 }
 #[cfg(desktop)]
-fn hand_over(app: &AppHandle, urls: Vec<String>) {
-    let Some(pending) = app.try_state::<Pending>() else {
+pub fn watch(app: &AppHandle) {
+    #[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
+    {
+        use tauri_plugin_deep_link::DeepLinkExt as _;
+        let _ = app.deep_link().register_all();
+    }
+    hand_over(app, &launched_with());
+}
+#[cfg(desktop)]
+fn launched_with() -> Vec<String> {
+    std::env::args_os().map(|one| one.to_string_lossy().into_owned()).collect()
+}
+#[cfg(desktop)]
+pub fn hand_over(app: &AppHandle, args: &[String]) {
+    let links = links_in(args, &schemes_of(app))
+        .into_iter()
+        .filter(|link| !orden_reminders::reminders::answer_link(app, link));
+    let links: Vec<String> = links.collect();
+    app.state::<Pending>().0.held().extend(links);
+    deliver(app);
+}
+#[cfg(desktop)]
+fn links_in(args: &[String], schemes: &[String]) -> Vec<String> {
+    if orden_base::handed::for_a_link(args) {
+        return Vec::new();
+    }
+    said(args.iter().skip(1).filter_map(|one| tauri::Url::parse(one).ok()).collect(), schemes)
+}
+#[cfg(desktop)]
+pub fn deliver(app: &AppHandle) {
+    if crate::lifecycle::leaving(app) || app.state::<Pending>().0.held().is_empty() {
         return;
-    };
+    }
     let waiting = app.state::<orden_agents::endpoint::Waiting>();
     let windows: Vec<LinkWindow> = orden_base::labels::document_windows(app)
         .iter()
@@ -58,9 +63,9 @@ fn hand_over(app: &AppHandle, urls: Vec<String>) {
             visible: one.is_visible().unwrap_or(false),
         })
         .collect();
-    match pending.hand(&windows, |label| waiting.hears(label), urls) {
-        Some((label, urls)) => {
-            let _ = app.emit_to(label.as_str(), OPENED, urls);
+    match link_window(&windows, |label| waiting.hears(label)) {
+        Some(label) => {
+            let _ = app.emit_to(label.as_str(), OPENED, ());
             if let Some(window) = app.get_window(&label) {
                 crate::launch::brought_up(&window);
             }
@@ -69,22 +74,8 @@ fn hand_over(app: &AppHandle, urls: Vec<String>) {
     }
 }
 impl Pending {
-    fn take(&self) -> Vec<String> {
+    pub fn take(&self) -> Vec<String> {
         std::mem::take(&mut *self.0.held())
-    }
-    #[cfg(desktop)]
-    fn hand(
-        &self,
-        windows: &[LinkWindow],
-        hears: impl Fn(&str) -> bool,
-        urls: Vec<String>,
-    ) -> Option<(String, Vec<String>)> {
-        let mut held = self.0.held();
-        if let Some(label) = link_window(windows, hears) {
-            return Some((label, urls));
-        }
-        held.extend(urls);
-        None
     }
 }
 #[cfg(desktop)]
@@ -106,16 +97,21 @@ pub fn launched_quietly(app: &AppHandle) -> bool {
     if crate::launch::in_background(&std::env::args_os().collect::<Vec<_>>()) {
         return true;
     }
-    let launched =
-        said(app.deep_link().get_current().ok().flatten().unwrap_or_default(), &schemes_of(app));
-    let quiet = orden_reminders::reminders::quiet_launch(&launched);
+    let quiet =
+        orden_reminders::reminders::quiet_launch(&links_in(&launched_with(), &schemes_of(app)));
     if quiet {
         orden_reminders::reminders::came_up_quietly();
     }
     quiet
 }
 #[tauri::command]
-pub fn take_startup_uris(pending: tauri::State<'_, Pending>) -> Vec<String> {
+pub fn take_startup_uris(app: AppHandle, pending: tauri::State<'_, Pending>) -> Vec<String> {
+    #[cfg(desktop)]
+    if crate::lifecycle::leaving(&app) {
+        return Vec::new();
+    }
+    #[cfg(mobile)]
+    let _ = app;
     pending.take()
 }
 const SCHEME: &str = "orden";
@@ -170,7 +166,7 @@ fn is_ours(url: &str, schemes: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     #[cfg(desktop)]
-    use super::{link_window, LinkWindow, Pending};
+    use super::{link_window, LinkWindow};
     use super::{said, schemes_in, SCHEME};
 
     #[cfg(desktop)]
@@ -201,33 +197,6 @@ mod tests {
         assert_eq!(link_window(&windows, |_| false), None);
         let windows = [window("orden-3", true, true), window("main", false, true)];
         assert_eq!(link_window(&windows, |label| label == "main").as_deref(), Some("main"));
-    }
-    #[cfg(desktop)]
-    #[test]
-    fn a_link_kept_as_the_window_starts_listening_is_in_its_next_take() {
-        use std::sync::atomic::{AtomicBool, Ordering};
-        use std::sync::{mpsc, Arc};
-        let pending = Arc::new(Pending::default());
-        let listening = Arc::new(AtomicBool::new(false));
-        let (looked, has_looked) = mpsc::channel();
-        let (took, has_taken) = mpsc::channel();
-        let (window_side, flag) = (Arc::clone(&pending), Arc::clone(&listening));
-        let starting = std::thread::spawn(move || {
-            has_looked.recv().expect("the launch looked");
-            flag.store(true, Ordering::SeqCst);
-            let waited = window_side.take();
-            let _ = took.send(());
-            waited
-        });
-        let hears = |_: &str| {
-            let now = listening.load(Ordering::SeqCst);
-            looked.send(()).expect("the window waits");
-            let _ = has_taken.recv_timeout(std::time::Duration::from_millis(300));
-            now
-        };
-        let link = vec!["orden://open?path=Idea.md".to_owned()];
-        assert_eq!(pending.hand(&[window("main", true, true)], hears, link.clone()), None);
-        assert_eq!(starting.join().expect("the window started"), link);
     }
     fn orden() -> Vec<String> {
         vec![SCHEME.to_owned()]

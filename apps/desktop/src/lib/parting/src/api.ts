@@ -1,7 +1,9 @@
 export {
   eachAlone,
   GIVE_UP,
+  isLeaving,
   keptInTray,
+  leave,
   onTuckedAway,
   owes,
   settleUp,

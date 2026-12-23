@@ -570,10 +570,11 @@ fn as_a_process() -> bool {
     let turn = if std::env::var_os(RELAUNCHED).is_some() {
         one_app::Turn::Relaunch
     } else {
-        one_app::Turn::Start(std::time::Duration::from_secs(ending))
+        one_app::Turn::Start
     };
+    let within = std::time::Duration::from_secs(ending);
     note("asking");
-    match one_app::claim(Some(Path::new(&data)), turn, ask) {
+    match one_app::claim(Some(Path::new(&data)), turn, within, ask) {
         one_app::Claim::Ours(folder) => {
             note(if folder.unheld().is_none() { "holder" } else { "unheld" });
             for line in lines {
@@ -729,18 +730,20 @@ fn a_relaunch_beside_a_ready_holder_never_asks_it_and_holds_the_folder_once_it_h
     relaunch.kill();
 }
 #[test]
-fn a_start_beside_a_live_holder_that_takes_the_launch_hands_over() {
+fn a_relaunch_beside_a_holder_that_stays_hands_over_once_the_ending_is_over() {
     if as_a_process() {
         return;
     }
-    let room = Room::new("a_start_beside_a_live_holder_that_takes_the_launch_hands_over");
+    let mut room =
+        Room::new("a_relaunch_beside_a_holder_that_stays_hands_over_once_the_ending_is_over");
+    room.ending = 2;
     let first = room.ready("a");
-    let mut second = room.start("b", true);
-    assert_eq!(room.said("b"), "asking");
-    assert_eq!(room.said("b"), "handing");
-    second.tell("taken");
-    assert_eq!(room.said("b"), "handed");
-    second.gone();
+    let mut relaunch = room.relaunch("r");
+    assert_eq!(room.said("r"), "asking");
+    assert_eq!(room.said("r"), "handing");
+    relaunch.tell("taken");
+    assert_eq!(room.said("r"), "handed");
+    relaunch.gone();
     first.kill();
 }
 #[test]
@@ -824,16 +827,16 @@ fn a_data_folder_that_cannot_be_locked_is_not_held_and_says_why() {
     let file = dir.path().join("a file");
     std::fs::write(&file, "").expect("a file where the folder would be");
     let unasked = || one_app::Answer::Unasked;
-    let ending = one_app::Turn::Start(std::time::Duration::ZERO);
-    let one_app::Claim::Ours(folder) =
-        one_app::claim(Some(&file.join("so.orden.Orden")), ending, unasked)
-    else {
+    let data = file.join("so.orden.Orden");
+    let claim =
+        |data| one_app::claim(data, one_app::Turn::Start, std::time::Duration::ZERO, unasked);
+    let one_app::Claim::Ours(folder) = claim(Some(&data)) else {
         panic!("a folder that cannot be made was given to another holder");
     };
     assert!(folder
         .unheld()
         .is_some_and(|why| why.starts_with("the data folder could not be locked")));
-    let one_app::Claim::Ours(nowhere) = one_app::claim(None, ending, unasked) else {
+    let one_app::Claim::Ours(nowhere) = claim(None) else {
         panic!("no folder was given to another holder");
     };
     assert!(nowhere.unheld().is_some_and(|why| why.contains("no folder")));

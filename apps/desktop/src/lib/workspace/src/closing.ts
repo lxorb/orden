@@ -1,4 +1,4 @@
-import { GIVE_UP, settleUp, trayKeeper, tuckedAway, writeOwed, written } from '../../parting/src/api'
+import { GIVE_UP, isLeaving, leave, settleUp, trayKeeper, tuckedAway, writeOwed, written } from '../../parting/src/api'
 import { currentWindow, isDesktop, isMobile, waited } from '../../platform/src/api'
 import { installStaged, settledForInstaller } from '../../updates/src/api'
 import { agentMarks } from './agent-marks.svelte'
@@ -48,16 +48,17 @@ export const settle = settleUp
 function owed() {
   return Promise.all([workspace.writesSettled(), written()])
 }
-let going = false
 async function quit(window: Closable): Promise<void> {
-  if (going) return
-  going = true
+  if (isLeaving()) return
+  leave(true)
   try {
     settle()
     await Promise.race([owed(), waited(GIVE_UP)])
     await installStaged(true)
   } finally {
-    going = false
-    await window.destroy()
+    await window.destroy().catch((error: unknown) => {
+      leave(false)
+      throw error
+    })
   }
 }

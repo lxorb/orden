@@ -469,10 +469,10 @@ fn claimed(identifier: &str) -> Option<one_app::Claim> {
     let turn = if launch::relaunched(&std::env::args_os().collect::<Vec<_>>()) {
         one_app::Turn::Relaunch
     } else {
-        one_app::Turn::Start(ENDING)
+        one_app::Turn::Start
     };
     let data = dirs::data_local_dir().map(|dir| dir.join(identifier));
-    match one_app::claim(data.as_deref(), turn, || handover::handed_over(identifier)) {
+    match one_app::claim(data.as_deref(), turn, ENDING, || handover::handed_over(identifier)) {
         one_app::Claim::HandedOver => None,
         claim => Some(claim),
     }
@@ -1058,7 +1058,8 @@ mod tests {
     ];
     const TARGETS: [calls::Target; 3] =
         [calls::Target::WINDOWS, calls::Target::MACOS, calls::Target::LINUX];
-    const SMALL_ON_THE_WINDOW_S_THREAD: [&str; 6] = [
+    const SMALL_ON_THE_WINDOW_S_THREAD: [&str; 7] = [
+        "crate::launch::started_again",
         "orden_crashes::crashes::exit::ended_well",
         "orden_placement::placement::keep",
         "orden_placement::placement::read",

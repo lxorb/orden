@@ -19,7 +19,7 @@ vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({ listen: async (name: string, run: () => void) => void heard.set(name, run) }),
 }))
 const { closing, workspace } = await import('../src/api')
-const { keptInTray, owes } = await import('../../parting/src/api')
+const { keptInTray, leave, owes } = await import('../../parting/src/api')
 vi.spyOn(workspace, 'writesSettled').mockImplementation(() => settled())
 vi.stubGlobal('document', new EventTarget())
 vi.stubGlobal('addEventListener', () => undefined)
@@ -37,6 +37,7 @@ const WRITTEN = ['words failed', 'words', 'work failed', 'work', 'last failed', 
 const ENDED = [...WRITTEN, 'end failed', 'end']
 beforeEach(() => {
   did.length = 0
+  leave(false)
   keptInTray(null)
   settled = async () => void did.push('settled')
 })

@@ -11,6 +11,7 @@ enum Asked {
     End,
     Leave,
     Answered,
+    Gone,
 }
 use orden_base::one_app::Answer;
 
@@ -24,12 +25,14 @@ pub fn handed_over(identifier: &str) -> Answer {
         Found::Handed => Answer::Taken,
         Found::Silent => match asked(&names, &launch) {
             Asked::Answered | Asked::Leave => Answer::Taken,
+            Asked::Gone => Answer::Unheard,
             Asked::End => match names.owner() {
+                None => Answer::Unheard,
                 Some(pid) if ended(pid) => {
                     let _ = ENDED.set(pid);
                     Answer::Unheard
                 }
-                _ => Answer::Unasked,
+                Some(_) => Answer::Unasked,
             },
         },
     }
@@ -41,7 +44,9 @@ pub fn handed_over(identifier: &str) -> Answer {
     if let Some(token) = orden_base::linux::launched_with() {
         launch.push(format!("{}{token}", crate::launch::TOKEN_FLAG));
     }
-    let Ok(bus) = zbus::blocking::Connection::session() else {
+    let bus = zbus::blocking::connection::Builder::session()
+        .and_then(|bus| bus.method_timeout(ANSWER).build());
+    let Ok(bus) = bus else {
         return Answer::Unasked;
     };
     if on_the_bus(&bus, identifier, &launch).unwrap_or(false) {
@@ -81,9 +86,25 @@ fn on_the_bus(
     )?;
     Ok(true)
 }
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn handed_over(_identifier: &str) -> Answer {
-    Answer::Unasked
+#[cfg(target_os = "macos")]
+pub fn handed_over(identifier: &str) -> Answer {
+    if on_the_socket(identifier).is_ok() {
+        Answer::Taken
+    } else {
+        Answer::Unheard
+    }
+}
+#[cfg(target_os = "macos")]
+fn on_the_socket(identifier: &str) -> std::io::Result<()> {
+    use std::io::{Read as _, Write as _};
+    let name = identifier.replace(['.', '-'], "_");
+    let mut there = std::os::unix::net::UnixStream::connect(format!("/tmp/{name}_si.sock"))?;
+    there.set_read_timeout(Some(ANSWER))?;
+    let args: Vec<_> = std::env::args_os().map(|arg| arg.to_string_lossy().into_owned()).collect();
+    let cwd = std::env::current_dir().unwrap_or_default();
+    write!(there, "{}\0\0{}", cwd.display(), args.join("\0"))?;
+    there.shutdown(std::net::Shutdown::Write)?;
+    there.read_to_end(&mut Vec::new()).map(|_| ())
 }
 pub fn said(app: &tauri::AppHandle) {
     if let Some(pid) = ENDED.get() {
@@ -96,10 +117,9 @@ pub fn said(app: &tauri::AppHandle) {
         );
     }
 }
-#[cfg(windows)]
 const ANSWER: std::time::Duration = std::time::Duration::from_secs(2);
 #[cfg(windows)]
-const MARK: usize = 1542;
+const MARK: usize = 1543;
 #[cfg(windows)]
 struct Names {
     class: Vec<u16>,
@@ -130,12 +150,9 @@ impl Names {
 }
 #[cfg(windows)]
 fn arguments() -> Vec<u8> {
-    let folder = std::env::current_dir().unwrap_or_default();
-    let args = std::env::args_os()
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect::<Vec<String>>()
-        .join("|");
-    format!("{}|{args}\0", folder.to_str().unwrap_or_default()).into_bytes()
+    let folder = std::env::current_dir().unwrap_or_default().into_os_string();
+    let said = std::iter::once(folder).chain(std::env::args_os());
+    said.map(|one| one.to_string_lossy().into_owned()).collect::<Vec<_>>().join("\0").into_bytes()
 }
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "the hand-over is a WM_COPYDATA message, which only Win32 sends")]
@@ -168,6 +185,8 @@ fn handed(names: &Names, launch: &[u8], within: std::time::Duration) -> Found {
     };
     if sent.0 != 0 {
         Found::Handed
+    } else if names.find().is_none() {
+        Found::Nothing
     } else {
         Found::Silent
     }
@@ -194,7 +213,8 @@ fn asked(names: &Names, launch: &[u8]) -> Asked {
         let names = Names { class: names.class.clone(), window: names.window.clone() };
         std::thread::spawn(move || {
             while !done.load(Ordering::SeqCst) {
-                if handed(&names, &launch, std::time::Duration::from_millis(500)) != Found::Silent {
+                let found = handed(&names, &launch, std::time::Duration::from_millis(500));
+                if found != Found::Silent {
                     answered.store(true, Ordering::SeqCst);
                     let _ = unsafe {
                         PostThreadMessageW(
@@ -204,10 +224,11 @@ fn asked(names: &Names, launch: &[u8]) -> Asked {
                             LPARAM(0),
                         )
                     };
-                    return;
+                    return found;
                 }
                 std::thread::sleep(std::time::Duration::from_millis(500));
             }
+            Found::Silent
         })
     };
     let chosen = if orden_placement::placement::asked_away() {
@@ -233,13 +254,11 @@ fn asked(names: &Names, launch: &[u8]) -> Asked {
         }
     };
     done.store(true, Ordering::SeqCst);
-    let _ = trying.join();
-    if answered.load(Ordering::SeqCst) {
-        Asked::Answered
-    } else if chosen == IDOK {
-        Asked::End
-    } else {
-        Asked::Leave
+    match trying.join() {
+        Ok(Found::Handed) => Asked::Answered,
+        Ok(Found::Nothing) => Asked::Gone,
+        _ if chosen == IDOK => Asked::End,
+        _ => Asked::Leave,
     }
 }
 #[cfg(windows)]
@@ -271,14 +290,5 @@ mod tests {
         let names = Names::of("so.orden.Orden.test.nobody-runs-this");
         assert_eq!(handed(&names, &arguments(), Duration::from_millis(50)), Found::Nothing);
         assert_eq!(names.owner(), None);
-    }
-    #[test]
-    fn the_launch_is_the_folder_then_the_arguments() {
-        let launch = String::from_utf8(arguments()).expect("text");
-        assert!(launch.ends_with('\0'));
-        let mut parts = launch.trim_end_matches('\0').split('|');
-        let folder = parts.next().expect("the folder");
-        assert_eq!(folder, std::env::current_dir().expect("a folder").to_str().expect("text"));
-        assert!(parts.next().is_some(), "the program itself is the first argument");
     }
 }

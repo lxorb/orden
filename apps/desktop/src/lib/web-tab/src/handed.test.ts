@@ -8,7 +8,7 @@ interface Opened {
 const world = vi.hoisted(() => ({
   opened: [] as Opened[],
   waiting: [] as unknown,
-  heard: null as ((event: { payload: unknown }) => void) | null,
+  heard: null as (() => void) | null,
   asked: [] as string[],
 }))
 vi.mock('../../workspace/src/api', () => ({
@@ -28,7 +28,7 @@ vi.mock('../../platform/src/tauri', () => ({
 vi.mock('../../platform/src/log', () => ({ log: () => undefined }))
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
-    listen: (event: string, handler: (event: { payload: unknown }) => void) => {
+    listen: (event: string, handler: () => void) => {
       world.asked.push(`listen ${event}`)
       world.heard = handler
       return Promise.resolve(() => undefined)
@@ -36,6 +36,7 @@ vi.mock('@tauri-apps/api/window', () => ({
   }),
 }))
 const { hearPages, showPages } = await import('./handed')
+const { leave } = await import('../../parting/src/api')
 beforeEach(() => {
   world.opened = []
   world.waiting = []
@@ -56,8 +57,17 @@ test('the pages the app was started for open as tabs in front, in order', async 
 })
 test('and so does a page that arrives while it runs', async () => {
   await hearPages()
-  world.heard?.({ payload: ['http://three.example/'] })
-  expect(world.opened).toEqual([{ url: 'http://three.example/', ask: 'front' }])
+  world.waiting = ['http://three.example/']
+  world.heard?.()
+  await vi.waitFor(() => expect(world.opened).toEqual([{ url: 'http://three.example/', ask: 'front' }]))
+})
+test('a page that is leaving takes nothing, so what comes then is still there for the next', async () => {
+  await hearPages()
+  world.asked = []
+  leave(true)
+  world.heard?.()
+  leave(false)
+  expect(world.asked).toEqual([])
 })
 test('nothing but a page on the web opens anything', () => {
   showPages([
@@ -80,11 +90,12 @@ test("an extension's own page it opened by itself is a tab too, and no other of 
   expect(world.opened).toEqual([{ url: page, ask: 'front' }])
 })
 test("a page an extension opened in a note's own web data, or privately, opens in front where it was opened", async () => {
-  world.waiting = [{ url: 'https://account.example/authorize?app=x', store: 'note_3f9a0c17e2b4d685', private: false }]
+  world.waiting = [
+    { url: 'https://account.example/authorize?app=x', store: 'note_3f9a0c17e2b4d685', private: false },
+    { url: 'https://private.example/', store: null, private: true },
+    'https://shared.example/',
+  ]
   await hearPages()
-  world.heard?.({
-    payload: [{ url: 'https://private.example/', store: null, private: true }, 'https://shared.example/'],
-  })
   expect(world.opened).toEqual([
     {
       url: 'https://account.example/authorize?app=x',
