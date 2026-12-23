@@ -2,7 +2,8 @@ import { answer, cellValue, groupName } from '../answer'
 import { BasesError } from '../errors'
 import type { Answer, Base, Context, Row, Value } from '../types'
 import { viewNamed } from './bases'
-import { AgentError, type TaskOut, taskOut } from './tasks'
+import { AgentError } from './error'
+import { type TaskOut, taskOut } from './tasks'
 
 function answered(base: Base, view: string | undefined, rows: readonly Row[], context: Context): Answer {
   try {

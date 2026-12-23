@@ -6,7 +6,7 @@ import { readFilter } from '../filter'
 import { bare, held, isNoteProperty, isPlain } from '../plain'
 import { fillTemplate, withoutTemplateKeys } from '../templates'
 import type { Base, Context, Filter, Sort, View } from '../types'
-import { AgentError } from './tasks'
+import { AgentError } from './error'
 
 type Args = Record<string, unknown>
 function keyOf(name: string): string | null {
