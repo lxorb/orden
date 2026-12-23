@@ -1,6 +1,6 @@
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
-use orden_base::paths::{Taken, TRASH};
+use orden_base::paths::{judged_space, Taken, TRASH};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -11,8 +11,8 @@ use crate::highlights::{read_sidecar, sidecar_of, write_sidecar};
 use crate::history::{self, versions_of};
 use crate::notes::{self, held, Was};
 use crate::space_watch::folder_there;
-use crate::trash;
 use crate::tree::{tree_at, TreeOptions, MAX_ENTRIES};
+use crate::{spaces, themes, trash};
 
 const TABLE: &str = include_str!("../../../../../src/lib/web-backend/test/file-commands.json");
 const FIELDS: [&str; 8] =
@@ -42,6 +42,8 @@ struct Args {
     bytes: String,
     kind: String,
     id: String,
+    name: String,
+    css: String,
     fresh: Option<String>,
     taken: Taken,
     alone: bool,
@@ -100,7 +102,7 @@ fn asked(
     let [path, from, to] = [&args.path, &args.from, &args.to].map(|rel| under(root, rel));
     let was = args.was.as_ref();
     let [note, was_at, now_at] = [&path, &from, &to].map(|at| at.to_string_lossy());
-    let history = own.join("history");
+    let (history, looks) = (own.join("history"), own.join("themes"));
     if let (Some(top), "write_note" | "write_bytes") = (&args.fresh, command) {
         let bytes = if command == "write_note" { &args.content } else { &args.bytes };
         let top = under(root, top);
@@ -143,6 +145,17 @@ fn asked(
         "list_snapshots" => told(history::listed(&versions_of(&history, &note)?)?),
         "read_snapshot" => told(history::version_in(&history, &args.path)?),
         "rehome_snapshots" => told(history::rehome_in(&history, &was_at, &now_at)),
+        "list_themes" => told(themes::listed(&looks)?),
+        "read_theme" => told(themes::words_of(&looks, &under(own, &args.path).to_string_lossy())?),
+        "write_theme" => told(themes::written(&looks, &args.id, &args.css)?),
+        "remove_theme" => told(themes::removed(&looks, &args.id)?),
+        "list_spaces" => told(spaces::listed(base)?),
+        "create_space" => told(spaces::created(base, &args.name)?),
+        "rename_space" => {
+            let wanted = spaces::folder_name(&args.name).ok_or("no name")?;
+            told(spaces::renamed(base, &was_at, &wanted)?)
+        }
+        "delete_space" => trash::gone_from(base, &judged_space(base, &note)?).map(|_| Value::Null),
         "restore_trash" => told(trash::tests::restored_now(base, &args.id)?),
         _ => panic!("{command} is not in the table's words"),
     }
@@ -163,7 +176,9 @@ fn the_commands_on_files_answer_as_the_table_the_browser_is_held_to() {
     for Case { name, spaces, given, steps, after, trash } in cases {
         let dir = tempfile::tempdir().expect("a temp folder");
         let own = tempfile::tempdir().expect("a folder of settings");
-        fs::create_dir(own.path().join("history")).expect("a folder of settings");
+        for kept in ["history", "themes"] {
+            fs::create_dir(own.path().join(kept)).expect("a folder of settings");
+        }
         let base = dir.path();
         let root = if spaces { base.to_path_buf() } else { base.join("Space") };
         fs::create_dir_all(&root).expect("the space");

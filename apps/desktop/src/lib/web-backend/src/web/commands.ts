@@ -173,6 +173,11 @@ export function inASpace(path: string): string {
   if (at === spaceOf(at)) throw new Error(`${path} is not in a space`)
   return at
 }
+function aSpace(path: string): string {
+  const at = normalise(path)
+  if (at === '/' || at !== spaceOf(at) || basename(at).startsWith('.')) throw new Error(`${path} is not a space`)
+  return at
+}
 function deletable(path: string): string {
   const source = normalise(path)
   if (source === '/' || source.startsWith(TRASH)) throw new Error('that cannot be deleted')
@@ -226,6 +231,7 @@ async function purgeTrash(which: (entry: Trashed) => boolean) {
 }
 const KEEP_SNAPSHOTS = 40
 const THEMES = 'themes/'
+const MOST_THEME_BYTES = 64 * 1024
 const THEME_ID = /^[a-z0-9][a-z0-9-]{0,38}$/
 function themeKey(id: string): string {
   if (!THEME_ID.test(id)) throw new Error(`${id} is not a theme id`)
@@ -445,7 +451,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   async rename_space(args) {
     const name = spaceNamed(args.name)
     const path = `/${name}`
-    const from = normalise(args.from)
+    const from = aSpace(args.from)
     if (!(await held(from))) throw new Error(`${args.from} is not a space`)
     if (from === path) return { name, path }
     if (await held(path)) throw new Error(TAKEN)
@@ -453,10 +459,11 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     keptAway.letGoUnder(from, path)
     return { name, path }
   },
-  delete_space: ({ path }) =>
-    rowsAt(path)
-      .remove(normalise(path))
-      .then(() => keptAway.letGoUnder(path)),
+  async delete_space({ path }) {
+    const space = aSpace(path)
+    await rowsAt(space).remove(space)
+    keptAway.letGoUnder(space)
+  },
   async trash_item({ path, kind, alone, arrived, was }) {
     const asked = askedOf(path, was)
     const seen = asked && (await seenAt(path, asked))
@@ -549,6 +556,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   },
   async write_theme({ id, css }) {
     const key = themeKey(id)
+    if (sizeOf(css) > MOST_THEME_BYTES) throw new Error('that stylesheet is larger than a theme')
     await meta.put(key, css)
     return key
   },
