@@ -88,12 +88,8 @@ mod linux {
         }
         let (file, bytes) =
             fetched(&webview, channel, format).await.map_err(|reason| not(reason, false))?;
-        let folder = webview
-            .app_handle()
-            .path()
-            .app_cache_dir()
-            .map_err(|error| not(error.to_string(), false))?
-            .join("update");
+        let folder = orden_base::cache::folder(webview.app_handle(), "update")
+            .map_err(|error| not(error, false))?;
         let path = folder.join(file);
         std::fs::create_dir_all(&folder)
             .and_then(|()| std::fs::write(&path, bytes))

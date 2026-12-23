@@ -1,12 +1,10 @@
 use orden_base::Held as _;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
-const FOLDER: &str = "carried";
-const KEPT: Duration = Duration::from_secs(24 * 60 * 60);
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Carried {
     pub files: Vec<PathBuf>,
@@ -25,10 +23,7 @@ pub fn taken() {
     }
 }
 fn root(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_cache_dir()
-        .map(|cache| cache.join(FOLDER))
-        .map_err(|error| format!("there is no folder to carry files in: {error}"))
+    orden_base::cache::folder(app, "carried")
 }
 pub fn forget_carried(app: &AppHandle) {
     if let Ok(root) = root(app) {
@@ -42,17 +37,8 @@ fn is_note(path: &Path) -> bool {
     path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("md"))
 }
 fn prune(root: &Path, now: SystemTime) {
-    let Ok(folders) = std::fs::read_dir(root) else {
-        return;
-    };
-    for folder in folders.flatten() {
-        let old = folder
-            .metadata()
-            .and_then(|about| about.modified())
-            .is_ok_and(|made| now.duration_since(made).unwrap_or_default() > KEPT);
-        if old {
-            let _ = std::fs::remove_dir_all(folder.path());
-        }
+    for folder in orden_base::cache::outdated(root, now) {
+        let _ = std::fs::remove_dir_all(folder.path());
     }
 }
 fn made_in(
@@ -219,7 +205,8 @@ pub async fn page_carry_over(
 }
 #[cfg(test)]
 mod tests {
-    use super::{drop_untaken, is_address, made_in, prune, KEPT};
+    use super::{drop_untaken, is_address, made_in, prune};
+    use orden_base::cache::KEPT;
     use std::time::{Duration, SystemTime};
 
     fn carry_room(name: &str) -> std::path::PathBuf {

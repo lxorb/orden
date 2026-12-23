@@ -9,7 +9,6 @@ const KINDS: [(&str, &str); 4] =
     [("png", "png"), ("jpeg", "jpg"), ("gif", "gif"), ("webp", "webp")];
 const MOST_BYTES: usize = 16 * 1024 * 1024;
 const CARRYING: Duration = Duration::from_secs(60);
-const KEPT: Duration = Duration::from_secs(24 * 60 * 60);
 const ASKING: Duration = Duration::from_secs(20);
 const PROBE: &str = "echo orden-shell $SHELL %COMSPEC%";
 const POSIX: [&str; 14] = [
@@ -122,15 +121,8 @@ fn is_ours(name: &str) -> bool {
         && KINDS.iter().any(|(_, one)| *one == end)
 }
 fn forget_old(folder: &Path, now: SystemTime) {
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let old = entry
-            .metadata()
-            .and_then(|about| about.modified())
-            .is_ok_and(|at| now.duration_since(at).unwrap_or_default() > KEPT);
-        if old && entry.file_name().to_str().is_some_and(is_ours) {
+    for entry in orden_base::cache::outdated(folder, now) {
+        if entry.file_name().to_str().is_some_and(is_ours) {
             let _ = std::fs::remove_file(entry.path());
         }
     }
@@ -154,11 +146,7 @@ pub fn local_image(webview: Webview, request: tauri::ipc::Request<'_>) -> Result
     let (Pasted { kind, .. }, bytes) =
         orden_base::sent::raw_sent(request.headers(), request.body())?;
     let end = picture_of(&kind, &bytes)?;
-    let folder = webview
-        .path()
-        .app_cache_dir()
-        .map_err(|error| format!("there is no folder for the picture: {error}"))?
-        .join("images");
+    let folder = orden_base::cache::folder(webview.app_handle(), "images")?;
     let path = kept(&folder, &fresh_name(end)?, &bytes)?;
     Ok(path.to_string_lossy().into_owned())
 }
@@ -185,6 +173,7 @@ pub async fn remote_image(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use orden_base::cache::KEPT;
 
     #[test]
     fn a_picture_comes_as_its_bytes_and_no_larger_than_a_paste_carries() {

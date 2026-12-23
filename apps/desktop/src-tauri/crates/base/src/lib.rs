@@ -1,3 +1,4 @@
+pub mod cache;
 pub mod carry;
 pub mod clock;
 pub mod der;
