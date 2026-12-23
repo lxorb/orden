@@ -10,6 +10,7 @@ use crate::fuzzy::{without_words, Fuzzy, FuzzyHit};
 use crate::matcher::{Ended, Hit, Matcher, Note};
 use crate::query::Query;
 use crate::tags::tags_in;
+use crate::turn::{Asked, Turn};
 use orden_base::paths::{is_markdown, is_shortcut, relative_to, walked_in_spaces};
 use orden_notes::notes::words_of;
 use orden_notes::space_watch::{mark_of, says_gone, space_files};
@@ -156,20 +157,25 @@ pub fn search_space(
     query: Query,
     terms: Vec<String>,
     limit: usize,
-    id: u32,
+    asked: Asked,
     excluded: Vec<String>,
 ) -> Result<Ended, String> {
+    let id = asked.id;
+    let turn = Turn::of(asked);
     let app = window.app_handle();
     let dir = walked_in_spaces(app, &root)?;
     let left: HashSet<&str> = excluded.iter().map(String::as_str).collect();
     let fuzzy = Fuzzy::new(&terms);
-    let narrowed = fuzzy.asks().then(|| Matcher::new(without_words(&query)));
-    let matcher = Matcher::new(query);
+    let narrowed = fuzzy.asks().then(|| Matcher::in_turn(without_words(&query), turn.clone()));
+    let matcher = Matcher::in_turn(query, turn.clone());
     let mut pending: Vec<Hit> = Vec::new();
     let mut loose: Vec<FuzzyHit> = Vec::new();
     let mut found = 0;
     let (paths, mut ended) = notes_in(&dir)?;
     for path in paths {
+        if turn.over() {
+            return Ok(Ended::Unread);
+        }
         if found >= limit {
             break;
         }

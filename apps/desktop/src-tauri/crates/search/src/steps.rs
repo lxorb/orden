@@ -1,8 +1,8 @@
-use std::cell::Cell;
 use std::ops::Range;
 use std::sync::Arc;
 
 use crate::pattern::Node;
+use crate::turn::{Budget, Turn};
 
 const MOST_STEPS: usize = 10_000;
 const MOST_HELD: usize = 4 << 20;
@@ -149,10 +149,10 @@ impl Pattern {
         }
         Some(())
     }
-    pub(crate) fn spans(&self, text: &str, budget: &Cell<usize>) -> Vec<Range<usize>> {
+    pub(crate) fn spans(&self, text: &str, budget: &Budget) -> Vec<Range<usize>> {
         let table = Some(self.splits.saturating_mul(text.len() + 1));
         let table = table.filter(|table| *table <= LARGEST_TABLE).unwrap_or(0).div_ceil(64);
-        let left = budget.replace(0).saturating_sub(self.slots + table);
+        let left = budget.left.replace(0).saturating_sub(self.slots + table);
         if left == 0 {
             return Vec::new();
         }
@@ -163,6 +163,7 @@ impl Pattern {
             held: Vec::new(),
             failed: vec![0; table],
             left,
+            turn: &budget.turn,
         };
         let mut found = Vec::new();
         let mut from = 0;
@@ -176,7 +177,7 @@ impl Pattern {
                 _ => run.past(from, false).map_or(text.len() + 1, |(_, next)| next),
             };
         }
-        budget.set(run.left);
+        budget.left.set(run.left);
         found
     }
 }
@@ -196,6 +197,7 @@ struct Run<'a> {
     held: Vec<Held>,
     failed: Vec<u64>,
     left: usize,
+    turn: &'a Turn,
 }
 impl Run<'_> {
     fn end(&mut self, start: usize) -> Result<Option<usize>, Spent> {
@@ -265,7 +267,7 @@ impl Run<'_> {
     }
     fn spend(&mut self, steps: usize) -> Result<(), Spent> {
         self.left = self.left.saturating_sub(steps);
-        if self.left == 0 || self.held.len() >= MOST_HELD {
+        if self.left == 0 || self.held.len() >= MOST_HELD || self.turn.over() {
             return Err(Spent);
         }
         Ok(())

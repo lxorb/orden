@@ -14,6 +14,7 @@ mod steps;
 pub mod tags;
 #[cfg_attr(not(test), deny(clippy::indexing_slicing))]
 pub mod tasks;
+pub mod turn;
 
 type Written = std::sync::LazyLock<regex::Regex>;
 fn written(source: &str) -> regex::Regex {

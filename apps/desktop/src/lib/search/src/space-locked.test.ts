@@ -11,11 +11,11 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
   isNative: true,
   internal: { routed: false },
-  invoke: (command: string, args: { id: number; excluded: string[]; query: object }) => {
+  invoke: (command: string, args: { asked: { id: number }; excluded: string[]; query: object }) => {
     if (command !== 'search_space') return Promise.resolve(null)
     asked.excluded = args.excluded
     asked.query = args.query
-    told?.({ payload: { id: args.id, hits: asked.hits } })
+    told?.({ payload: { id: args.asked.id, hits: asked.hits } })
     return Promise.resolve(null)
   },
 }))

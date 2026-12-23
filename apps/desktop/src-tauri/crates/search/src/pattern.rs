@@ -303,12 +303,15 @@ fn letters_of(said: &str, fold: bool) -> Option<Arc<Letters>> {
 #[cfg(test)]
 mod tests {
     use super::{budget_for, Pattern, LONGEST_SOURCE};
-    use std::cell::Cell;
+    use crate::turn::{Budget, Turn};
 
+    fn budget(left: usize) -> Budget {
+        Budget::new(left, &Turn::default())
+    }
     fn found<'a>(source: &str, fold: bool, text: &'a str) -> Vec<&'a str> {
         let pattern = Pattern::compile(source, fold);
         let pattern = pattern.unwrap_or_else(|| panic!("{source} should compile"));
-        let found = pattern.spans(text, &Cell::new(budget_for(text.len())));
+        let found = pattern.spans(text, &budget(budget_for(text.len())));
         found.into_iter().map(|hit| text.get(hit).expect("a piece of the text")).collect()
     }
     #[test]
@@ -412,9 +415,9 @@ mod tests {
         ] {
             let pattern = Pattern::compile(source, false).expect("a fine pattern");
             let steps = |many: usize| {
-                let budget = Cell::new(usize::MAX);
+                let budget = budget(usize::MAX);
                 pattern.spans(&text.repeat(many), &budget);
-                usize::MAX - budget.get()
+                usize::MAX - budget.left.get()
             };
             assert!(steps(4_000) < 3 * steps(2_000), "{source}");
             assert!(steps(4_000) < budget_for(4_000 * text.len()), "{source}");
@@ -428,9 +431,9 @@ mod tests {
             ("a{0,999}!", "a".repeat(300_000)),
         ] {
             let pattern = Pattern::compile(source, false).expect("a fine pattern");
-            let budget = Cell::new(budget_for(text.len()));
+            let budget = budget(budget_for(text.len()));
             assert!(pattern.spans(&text, &budget).is_empty(), "{source}");
-            assert_eq!(budget.get(), 0, "{source}");
+            assert_eq!(budget.left.get(), 0, "{source}");
             assert!(pattern.spans("abc foo zzz", &budget).is_empty(), "{source}");
         }
         assert_eq!(budget_for(usize::MAX), 100_000_000);

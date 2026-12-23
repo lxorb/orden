@@ -14,6 +14,7 @@ export interface Found {
 }
 const PAPERS = 20
 let asked = 0
+let page: string | null = null
 export async function searchSpace(
   root: string,
   query: Query,
@@ -21,6 +22,7 @@ export async function searchSpace(
   limit: number,
   onFound: (found: Found) => void,
   excluded: readonly string[] = [],
+  endsEarlier = false,
 ): Promise<Ended> {
   const shut = protection.shutIn(root)
   if (shut === null) return 'whole'
@@ -34,7 +36,7 @@ export async function searchSpace(
   const matcher = new Matcher(query)
   const papers = searchPapers(root, matcher, PAPERS, excluded)
   if (papers.length) onFound({ hits: papers, loose: [] })
-  return endedAs(matcher.ended, await searchNotes(root, query, terms, limit, onFound, excluded))
+  return endedAs(matcher.ended, await searchNotes(root, query, terms, limit, onFound, excluded, endsEarlier))
 }
 async function searchNotes(
   root: string,
@@ -43,6 +45,7 @@ async function searchNotes(
   limit: number,
   onFound: (found: Found) => void,
   excluded: readonly string[],
+  endsEarlier: boolean,
 ): Promise<Ended> {
   if (!isNative) {
     let found = 0
@@ -64,6 +67,7 @@ async function searchNotes(
   const { compiled } = await import('@orden/scan/search/match')
   const judged = judging(searchBacktracksWildly, (source) => compiled(source, '') !== null)
   const id = ++asked
+  const lane = endsEarlier ? (page ??= crypto.randomUUID()) : null
   const { hearHere } = await import('../../windows/src/api')
   const stop = await hearHere<{ id: number; hits?: Hit[]; loose?: FuzzyHit[] }>(HITS, (event) => {
     const batch = event.payload
@@ -71,7 +75,14 @@ async function searchNotes(
     onFound({ hits: batch.hits ?? [], loose: batch.loose ?? [] })
   })
   try {
-    return await invoke<Ended>('search_space', { root, query: judged(query), terms, limit, id, excluded })
+    return await invoke<Ended>('search_space', {
+      root,
+      query: judged(query),
+      terms,
+      limit,
+      asked: { id, lane },
+      excluded,
+    })
   } finally {
     stop()
   }

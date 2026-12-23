@@ -169,6 +169,7 @@ class Search {
         if (batch.loose.length) this.loose = [...this.loose, ...batch.loose]
       },
       excluded,
+      true,
     )
     return endedAs(matcher.ended, ended)
   }

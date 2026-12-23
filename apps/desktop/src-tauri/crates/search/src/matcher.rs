@@ -11,6 +11,7 @@ use crate::pattern::{budget_for, Pattern};
 use crate::query::{Compare, Query, Unit};
 use crate::tags::tags_in;
 use crate::tasks::task_at;
+use crate::turn::{Budget, Turn};
 use crate::{written, Written};
 
 const LINE: usize = 200;
@@ -113,7 +114,7 @@ struct Facts<'a> {
     tags: Vec<String>,
     front: HashMap<String, Vec<String>>,
     units: [Vec<Region>; UNITS],
-    budget: Cell<usize>,
+    budget: Budget,
 }
 impl Facts<'_> {
     fn starts(&self) -> &[usize] {
@@ -260,7 +261,7 @@ fn literals(hay: &str, needle: &str, region: Region) -> Vec<Span> {
     }
     out
 }
-fn patterned(pattern: &Pattern, body: &str, region: Region, budget: &Cell<usize>) -> Vec<Span> {
+fn patterned(pattern: &Pattern, body: &str, region: Region, budget: &Budget) -> Vec<Span> {
     let text = body.get(region.from..region.to).unwrap_or_default();
     let found = pattern.spans(text, budget).into_iter().filter(|hit| !hit.is_empty());
     found.map(|hit| Span { from: region.from + hit.start, to: region.from + hit.end }).collect()
@@ -287,14 +288,19 @@ pub struct Matcher {
     root: Term,
     needs: Needs,
     ended: Cell<Ended>,
+    turn: Turn,
 }
 impl Matcher {
     #[must_use]
     pub fn new(query: Query) -> Self {
+        Self::in_turn(query, Turn::default())
+    }
+    #[must_use]
+    pub fn in_turn(query: Query, turn: Turn) -> Self {
         let mut needs = Needs::default();
         let root = compile(query, &mut needs);
         let ended = if needs.refused { Ended::Slow } else { Ended::Whole };
-        Self { root, needs, ended: Cell::new(ended) }
+        Self { root, needs, ended: Cell::new(ended), turn }
     }
     #[must_use]
     pub fn ended(&self) -> Ended {
@@ -308,7 +314,7 @@ impl Matcher {
         let facts = self.facts(&note.seen);
         let whole = Region { from: 0, to: note.body.len() };
         let spans = walk(&self.root, note, &facts, whole);
-        if facts.budget.get() == 0 {
+        if facts.budget.left.get() == 0 {
             self.ended.set(Ended::Slow);
         }
         let Found::Yes(mut spans) = spans else {
@@ -376,7 +382,7 @@ impl Matcher {
             front: if self.needs.front { front_matter(body) } else { HashMap::new() },
             units,
             starts,
-            budget: Cell::new(budget_for(body.len())),
+            budget: Budget::new(budget_for(body.len()), &self.turn),
         }
     }
 }
@@ -462,7 +468,7 @@ fn walk(term: &Term, note: &Note, facts: &Facts, region: Region) -> Found {
                 spans = patterned(pattern, note.body, region, &facts.budget);
                 spans.retain(|span| !note.cuts(span));
             }
-            if spans.is_empty() && facts.budget.get() == 0 {
+            if spans.is_empty() && facts.budget.left.get() == 0 {
                 Found::Unsure
             } else {
                 Found::at(spans)
