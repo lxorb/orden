@@ -468,6 +468,12 @@ test('Timeline turns the tab into the day’s timeline in place and back, and st
   expect(target.querySelector('[data-time-timeline]')).toBeNull()
   expect(target.querySelector('[data-time-summary]')).not.toBeNull()
 })
+test('the timeline of a day shows the part of a block that began the day before', () => {
+  time.schedule([{ kind: 'add', span: block('late', at(-2), at(1), time.addActivity('Work').id) }])
+  shown(TimeTab, { tab: tab() })
+  pressed(target.querySelector('[data-time-timeline-open]'))
+  expect(target.querySelector<HTMLElement>('[data-time-schedule] .block')?.style.left).toBe('0%')
+})
 test.each(['Asia/Kolkata', 'Europe/Zurich'])('the hours above the timeline stand at full hours in %s', (zone) => {
   vi.stubEnv('TZ', zone)
   vi.setSystemTime(new Date(2026, 4, 13, 15, 0))
