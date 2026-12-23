@@ -1,4 +1,4 @@
-import { settledTurn, TURN_DEADBAND, turnedBy } from '../../camera/src/api'
+import { settledTurn, TURN_DEADBAND } from '../../camera/src/api'
 import type { InkPoint, InkTool, Shape, Side } from '@orden/markdown/canvas'
 import {
   assisted,
@@ -131,6 +131,7 @@ export interface PendingStroke {
 }
 interface Pulled {
   ids: string[]
+  from: Point
   screen: Point
   dx: number
   dy: number
@@ -188,7 +189,6 @@ export interface Context {
   picked: string[]
   editing: string | null
   scale: number
-  turn?: number
   inkBox: Box | null
   pen: { tool: InkTool; size: number; color: string; opacity: number; unit?: number }
   eraser: { whole: boolean; size: number; stroke: number }
@@ -375,7 +375,7 @@ function carrying(held: Machine, input: Down, context: Context, box: Box): Step 
   const slack = FORGIVING / context.scale
   const around = { x: box.x - slack, y: box.y - slack, width: box.width + 2 * slack, height: box.height + 2 * slack }
   if (!within(around, input.at)) return null
-  return go(held, { kind: 'drag', ids: [...context.picked], screen: input.screen, dx: 0, dy: 0 })
+  return go(held, { kind: 'drag', ids: [...context.picked], from: input.at, screen: input.screen, dx: 0, dy: 0 })
 }
 function inkHeld(held: Machine, { hit, at }: Down, context: Context): Step {
   const how = hit.ink === 'inside' || !hit.ink ? 'move' : hit.ink
@@ -415,7 +415,7 @@ function select(machine: Machine, input: Down, context: Context): Step {
   const adding = input.adds || input.shift
   const writing = (card: string | null) =>
     card && !adding && grasp(card, context, pointer, 'cards') === 'write' ? { writes: card } : {}
-  const still = { screen, dx: 0, dy: 0 }
+  const still = { from: at, screen, dx: 0, dy: 0 }
   if (hit.handle && picked.length) {
     const aspect = context.aspect ? hit.handle.length === 2 && !input.shift : input.shift
     const { handle, under } = hit
@@ -453,9 +453,8 @@ function onMove(machine: Machine, input: Move, context: Context): Step {
     }
     case 'drag':
     case 'resize': {
-      const to = pulledTo(one.screen, screen)
-      const by = turnedBy(to.x - one.screen.x, to.y - one.screen.y, -(context.turn ?? 0))
-      return go(machine, { ...one, dx: by.x / context.scale, dy: by.y / context.scale })
+      const to = between(one.screen, screen) > SLOP ? at : one.from
+      return go(machine, { ...one, dx: to.x - one.from.x, dy: to.y - one.from.y })
     }
     case 'band': {
       const { from, was, adding } = one

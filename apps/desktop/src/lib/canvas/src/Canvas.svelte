@@ -646,7 +646,6 @@
       picked: store.picked,
       editing: store.editing,
       scale: camera.scale,
-      turn,
       inkBox: box,
       pen: tools.inkAt(camera.scale),
       eraser: pens.eraser,
