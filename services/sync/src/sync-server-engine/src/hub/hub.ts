@@ -4,7 +4,7 @@ import { rollOn } from '../sync2/rollout'
 import { markSeen, register } from './devices'
 import { type FromDevice, type FromHub, readFrame, say } from './frames'
 import { keepPresence, presenceOf } from '../people/presence'
-import { type Attached, attach, attachedTo, everySocket } from './sockets'
+import { amend, type Attached, attach, attachedTo, everySocket } from './sockets'
 
 const BEAT = 'beat'
 const BEAT_ANSWER = 'ok'
@@ -98,11 +98,10 @@ export class AccountHub implements DurableObject {
   }
   async webSocketMessage(socket: WebSocket, message: ArrayBuffer | string): Promise<void> {
     if (typeof message !== 'string') return
-    const held = attachedTo(socket)
+    const me = attachedTo(socket)
     const frame = readFrame(message)
-    if (!held || !frame) return
-    const me = { ...held, at: Date.now() }
-    attach(socket, me)
+    if (!me || !frame) return
+    amend(socket, { at: Date.now() })
     if (frame.t === 'hello') await this.hello(socket, me, frame)
     else await this.activity(socket, me, frame.t)
   }
@@ -147,7 +146,7 @@ export class AccountHub implements DurableObject {
       socket.close(1008, 'this device was signed out')
       return
     }
-    attach(socket, { ...me, hello: true })
+    amend(socket, { hello: true })
     if (me.guest) return
     await this.present(me.who)
     await this.watch(me.who)
@@ -157,7 +156,7 @@ export class AccountHub implements DurableObject {
     const active = said === 'active'
     const closed = said === 'closed'
     if (me.active === active && me.closed === closed) return
-    attach(socket, { ...me, active, closed })
+    amend(socket, { active, closed })
     if (!me.guest) await this.present(me.who)
   }
   private async gone(socket: WebSocket): Promise<void> {

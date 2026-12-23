@@ -28,6 +28,10 @@ export function attachedTo(socket: WebSocket): Attached | null {
 export function attach(socket: WebSocket, attached: Attached): void {
   socket.serializeAttachment(attached)
 }
+export function amend(socket: WebSocket, change: Partial<Attached>): void {
+  const held = attachedTo(socket)
+  if (held) attach(socket, { ...held, ...change })
+}
 export interface Runtime {
   getWebSockets(tag?: string): WebSocket[]
 }

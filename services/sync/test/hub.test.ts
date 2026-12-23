@@ -220,4 +220,21 @@ describe('one session open in two browsers', () => {
         .all(laptop.session),
     ).toEqual([{ id: 'device-laptop' }, { id: 'device-other' }])
   })
+  test('keep what a device said while its hello was still being written down', async () => {
+    const { socket, user, session } = await computer(env, running, 'idle@example.com', 'Laptop')
+    const { hub: made } = running.of(user)
+    let idle: Promise<void> | undefined
+    env.justBefore(/insert into devices/, () => {
+      idle = send(made, socket, { t: 'idle' })
+    })
+    await send(made, socket, {
+      t: 'hello',
+      device: 'device-laptop',
+      name: 'Laptop',
+      platform: 'windows',
+      app: '1.0.0',
+    })
+    await idle
+    expect(socket.deserializeAttachment()).toMatchObject({ active: false, hello: true, session })
+  })
 })
