@@ -490,6 +490,12 @@ describe('a note kept away', () => {
     expect(await write('/Notes/Plan.md', 'x', { ...over, raw: true })).toBeNull()
     expect(line.asked).toEqual([])
   })
+  test('keeps the folder it is in from being written as a file', async () => {
+    away(true, ['/Notes/Trip/Plan.md'])
+    await webInvoke('create_folder', { path: '/Notes' })
+    expect(await write('/Notes/Trip', 'x', { was: 'none', raw: true, arrived: true })).toBe('changed')
+    expect((await treeOf({ raw: true })).children).toEqual([])
+  })
   test('is no name in the way of the engine’s write or move, which another device’s tree made', async () => {
     const line = away(true)
     const { appWorld } = await import('../../../sync-client/src/app-world')

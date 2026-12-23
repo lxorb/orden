@@ -109,7 +109,7 @@ async function writtenOver(path: string, asked: Asked, { next, aside, arrived, r
   const at = normalise(path)
   const rows = rowsAt(at)
   if (asked === 'none') {
-    if (!raw && keptAway.under(at).length) return 'changed'
+    if (keptAway.under(at).some((one) => raw !== true || normalise(one.path) !== at)) return 'changed'
     if (await rows.swap(at, null, next)) return null
     if (parent(at) !== '/' && !(await rows.holds(parent(at)))) throw new Error(`there is no folder for ${path}`)
     return 'changed'
