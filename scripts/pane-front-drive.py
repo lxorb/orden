@@ -10,8 +10,7 @@ Ctrl+Tab, and through the overview, opened by two taps of Alt and left by a wind
 or by two more taps, with a press on a tab right behind it. After each switch the drive waits for three things to agree with the tab the
 workspace says is in front: the tab the strip marks, the surfaces the pane has not hidden, and
 the colour on the screen. It fails when they do not agree within the time a switch may take,
-and says what the pane held. It also fails when the app's own watch wrote to its log that a
-pane showed another tab than the one in front.
+and says what the pane held.
 
 The drive types into the terminal only once its shell sits at its prompt, since a shell that is
 still starting may drop what was typed, and fails when the terminal does not paint. It ends every
@@ -49,7 +48,6 @@ switch = importlib.import_module("web-switch-drive")
 PAGES = ("red", "green")
 TERMINAL = (255, 0, 255)
 ARRIVES = 2.5
-TOLD = "pane shows another tab than the one in front"
 STAYS = 0.4
 LOOK = """
 const ws = orden.workspace
@@ -438,11 +436,9 @@ def main() -> int:
                 print(f"switch {step}: {how} to {went}, fine so far" if not bad else f"switch {step}: {bad} wrong", flush=True)
         wrong = drive.wrong
         wrong.extend(f"{one} (#2535: a press on a tab wins over a page's keyboard)" for one in drive.unpressed)
-        said = app.eval("return (await orden.invoke('read_log')).split('\\n').filter((one) => (/ error /i.test(one) && !one.includes('ResizeObserver loop')) || one.includes(TOLD)).slice(-30)".replace("TOLD", json.dumps(TOLD)), 20)
+        said = app.eval("return (await orden.invoke('read_log')).split('\\n').filter((one) => / error /i.test(one) && !one.includes('ResizeObserver loop')).slice(-30)", 20)
         if isinstance(said, list) and said:
             print(f"the app's log: {json.dumps(said)[:6000]}", flush=True)
-            if any(TOLD in one for one in said):
-                wrong.append("the app itself wrote that a pane showed another tab than the one in front")
         left = shells_ended(app.eval)
         if left:
             wrong.append(f"the shells {left} did not end, so they would run on beside the drives after this one")

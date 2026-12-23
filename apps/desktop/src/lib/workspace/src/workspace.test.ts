@@ -1549,16 +1549,19 @@ describe('a note dragged out of the file list onto a pane', () => {
     expect(workspace.panes.count).toBe(2)
     expect(workspace.tabsIn(first.id).map((tab) => tab.path)).toEqual(['/space/c.md', '/space/a.md'])
   })
-  test('opens in a pane of its own against a side', async () => {
-    await workspace.open('/space/a.md')
-    const [only] = workspace.panes.all
-    if (!only) throw new Error('nothing opened')
-    await workspace.dropNotes(['/space/b.md'], { kind: 'pane', paneId: only.id, zone: 'top' })
-    const [above, below] = workspace.panes.all
-    expect(workspace.panes.count).toBe(2)
-    expect(workspace.tabsIn(above?.id ?? '').map((tab) => tab.path)).toEqual(['/space/b.md'])
-    expect(workspace.tabsIn(below?.id ?? '').map((tab) => tab.path)).toEqual(['/space/a.md'])
-  })
+  test.each(['/space/b.md', '/space/a.md'])(
+    'opens in a pane of its own against a side, %s beside a.md',
+    async (path) => {
+      await workspace.open('/space/a.md')
+      const [only] = workspace.panes.all
+      if (!only) throw new Error('nothing opened')
+      await workspace.dropNotes([path], { kind: 'pane', paneId: only.id, zone: 'top' })
+      const [above, below] = workspace.panes.all
+      expect(workspace.panes.count).toBe(2)
+      expect(workspace.tabsIn(above?.id ?? '').map((tab) => tab.path)).toEqual([path])
+      expect(workspace.tabsIn(below?.id ?? '').map((tab) => tab.path)).toEqual(['/space/a.md'])
+    },
+  )
 })
 describe('an arrangement kept under a name', () => {
   beforeEach(() => {

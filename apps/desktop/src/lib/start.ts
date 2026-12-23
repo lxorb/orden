@@ -17,7 +17,6 @@ import {
   whileWaiting,
 } from './platform/src/api'
 import { eachInTurn, type Step, startup, Stops } from './launch/src/api'
-import { frontWatch } from './pane-tree/src/api'
 import { choices, modes } from './modes/src/api'
 import { warmDoors } from './features'
 import { recovery } from './history/src/api'
@@ -56,7 +55,6 @@ export function start(): () => void {
   collectErrors()
   void startup.turn('doors').then(async () => (await stallWatch()).watchStalls())
   void startup.turn('doors').then(async () => (await import('./repaints/src/api')).repaints.watch())
-  void startup.turn('doors').then(async () => (await frontWatch()).watchFronts())
   void startup
     .turn('doors')
     .then(async () => (await import('./theme-looks/src/api')).store.keepUp())

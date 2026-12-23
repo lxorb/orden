@@ -158,7 +158,7 @@
     addEventListener('online', back)
     return () => removeEventListener('online', back)
   })
-  $effect(() => heldOrLet(pages.still, page.heldAt, page.grounded))
+  $effect(() => heldOrLet(pages.still, page.heldAt, page.grounded, workspace.panes.steady))
   $effect(() => hushArrivals(pages.still))
   $effect(() => {
     const on = shown
@@ -214,7 +214,7 @@
   }
   function look(): Promise<void> | undefined {
     if (!isDesktop || !ready || own || !shown) return
-    if (page.heldAt || (pages.still && !page.shown)) {
+    if (page.heldAt || (pages.still && !page.shown) || (workspace.panes.steady !== null && !page.live)) {
       told = ''
       return
     }

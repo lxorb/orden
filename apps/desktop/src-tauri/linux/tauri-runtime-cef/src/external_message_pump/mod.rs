@@ -32,6 +32,7 @@ use std::sync::{
   Arc, Mutex,
   atomic::{AtomicBool, Ordering},
 };
+use std::time::{Duration, Instant};
 
 #[cfg(any(
   target_os = "linux",
@@ -71,6 +72,8 @@ const K_TIMER_DELAY_PLACEHOLDER: i64 = i32::MAX as i64;
 // The maximum number of milliseconds we're willing to wait between calls to
 // DoWork().
 const K_MAX_TIMER_DELAY: i64 = 1000 / 30; // 30fps
+
+const WORK_SLICE: Duration = Duration::from_millis(10);
 
 /// Handle to the external message pump. Cloning shares the same underlying
 /// state; the backing platform resources are released when the last clone drops.
@@ -163,8 +166,9 @@ impl PumpState {
 
   /// Mirrors cefclient's `DoWork`.
   fn do_work(&self) {
+    let began = Instant::now();
     let was_reentrant = self.perform_message_loop_work();
-    if was_reentrant {
+    if was_reentrant || began.elapsed() >= WORK_SLICE {
       // Execute the remaining work as soon as possible.
       self.on_schedule_message_pump_work(0);
     } else if !self.is_timer_pending() {

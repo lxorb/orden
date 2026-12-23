@@ -81,7 +81,7 @@
   const attachments = $derived(workspace.graphSettings.here.attachments)
   const picture = $derived.by(() => without(links.pictureOf(attachments), workspace.leftOut))
   const headed = $derived(!!tab?.path && !locked && HEADED_KINDS.has(tab.kind))
-  const held = $derived(workspace.heldIn(pane.id).filter((one) => !one.unloaded))
+  const held = $derived(workspace.heldIn(pane.id).filter((one) => one === tab || !one.unloaded))
   $effect(() => {
     if (tab?.unloaded) tab.unloaded = false
   })
@@ -115,26 +115,23 @@
   const keepsAlive = (one: Tab) => !one.coming && !protection.locked(noteBehind(one))
   const handoff = new Handoff()
   const parked = new Parked<Tab>((one) => untrack(() => one.paneId === pane.id && workspace.tabs.includes(one)))
-  let recent: string[] = []
-  let alive = $state<string[]>([])
-  $effect.pre(() => {
-    const keeping = !stacking
-    const front = keeping && tab && keepsAlive(tab) ? tab.id : null
-    const notes = keeping ? held.filter(keepsAlive).map((one) => one.id) : []
-    untrack(() => {
-      recent = (front ? [front, ...recent.filter((id) => id !== front)] : recent).filter((id) => notes.includes(id))
-      const keep = recent.slice(0, KEPT)
-      alive = [...alive.filter((id) => keep.includes(id)), ...keep.filter((id) => !alive.includes(id))]
-    })
+  const shownKept = $derived(tab && !stacking && keepsAlive(tab) ? tab.id : null)
+  let recent: Tab[] = []
+  let drawn: Tab[] = []
+  const kept = $derived.by(() => {
+    const able = stacking ? [] : held.filter(keepsAlive)
+    const last = able.filter((one) => one.id === shownKept)
+    recent = [...last, ...recent.filter((one) => able.includes(one) && !last.includes(one))]
+    const keep = recent.slice(0, KEPT)
+    drawn = [...drawn.filter((one) => keep.includes(one)), ...keep.filter((one) => !drawn.includes(one))]
+    return drawn
   })
   $effect(() => {
     parked.keepOnly(held)
   })
   $effect(() => () => parked.shut())
-  const kept = $derived(alive.flatMap((id) => held.find((one) => one.id === id) ?? []))
   const keptNotes = $derived(kept.filter(inEditor))
   const keptOwn = $derived(kept.filter((one) => !inEditor(one)))
-  const shownKept = $derived(tab && alive.includes(tab.id) ? tab.id : null)
   const keptViews = new SvelteMap<string, EditorView>()
   const keepsMiddle = $derived(ownSurface || (writing && pageLock.editable(tab?.note)))
   const edged = $derived(keepsMiddle ? '' : undefined)

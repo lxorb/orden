@@ -88,7 +88,7 @@ import {
 } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import { besideAt, howFor, type LinkAsk, type TabAsk } from './new-tab'
-import { carriedRows, busy, message, readTint, viewport } from '../../ui-kit/src/api'
+import { carried, carriedRows, busy, message, readTint, viewport } from '../../ui-kit/src/api'
 import type { TreeRow } from '../../ui-kit/src/api'
 import { scanFootnotes } from './footnotes'
 import type { Change } from '@orden/scan/search/replace'
@@ -3697,46 +3697,50 @@ class Workspace {
   }
   async dropNotes(paths: string[], landing: Landing) {
     if (!this.panes.at(landing.paneId)) return
+    if (landing.kind === 'pane' && landing.zone !== 'middle') {
+      await this.showBeside(paths, landing.paneId, landing.zone)
+      return
+    }
     this.panes.focus(landing.paneId)
-    const opened: string[] = []
     let at = landing.kind === 'strip' ? landing.at : null
     for (const path of paths) {
-      const before = this.active
-      await this.openEntry(path)
-      const tab = this.active
-      if (!tab || tab.kind === 'settings' || (tab === before && !samePath(tab.path, path))) continue
+      const tab = await this.tabOpenedOn(path)
+      if (!tab) continue
       this.moveTab(tab.id, landing.paneId, at)
       if (at !== null) at += 1
-      opened.push(tab.id)
     }
-    if (landing.kind === 'strip' || landing.zone === 'middle' || !opened.length) return
-    const made = this.panes.split(alongOf(landing.zone), landing.paneId, madeFirst(landing.zone))
-    if (made) for (const id of opened) this.moveTab(id, made.id)
+  }
+  private async tabOpenedOn(path: string): Promise<Tab | null> {
+    const before = this.active
+    await this.openEntry(path)
+    const tab = this.active
+    return !tab || tab.kind === 'settings' || (tab === before && !samePath(tab.path, path)) ? null : tab
+  }
+  private openAt(path: string): Tab | null {
+    return this.tabHere((one) => samePath(one.path, path))
+  }
+  private async showBeside(paths: readonly string[], paneId: string, side: Side) {
+    const made = this.panes.split(alongOf(side), paneId, madeFirst(side))
+    if (!made) return
+    for (const path of paths) {
+      const open = this.openAt(path)
+      const tab = open && open.kind !== 'web' ? this.secondView(open.note, {}) : await this.tabOpenedOn(path)
+      if (tab) this.moveTab(tab.id, made.id)
+    }
+    if (!this.panes.at(made.id) || this.heldIn(made.id).length) return
+    this.closePaneOf(made.id)
+    this.panes.focus(paneId)
   }
   async openAside(path: string) {
     const from = this.panes.focusedId
-    if (viewport.touch || !this.panes.splittable('row', from)) {
-      await this.openEntry(path)
-      return
-    }
-    const open = this.tabs.find((one) => samePath(one.path, path))
-    if (!open) {
-      await this.dropNotes([path], { kind: 'pane', paneId: from, zone: 'right' })
-      return
-    }
-    if (open.kind === 'web') {
-      this.showTab(open.note)
-      return
-    }
-    const made = this.panes.split('row', from)
-    if (!made) return
-    this.add(new Tab(open.note, made.id))
-    this.persist()
+    if (this.openAt(path)?.kind === 'web' || !this.canLand('right', from, null)) await this.openEntry(path)
+    else await this.showBeside([path], from, 'right')
   }
   canLand(side: Side, paneId: string, tabId: string | null): boolean {
     if (viewport.touch || !this.panes.splittable(alongOf(side), paneId)) return false
-    const tab = tabId === null ? null : this.tabs.find((one) => one.id === tabId)
-    return !(tab?.paneId === paneId && this.tabsIn(paneId).length < 2)
+    const leaves = (one: Tab) =>
+      tabId === null ? one.kind === 'web' && carried().some((path) => samePath(one.path, path)) : one.id === tabId
+    return paneStays(this.tabsIn(paneId).filter((one) => !leaves(one)).length, this.showing(paneId))
   }
   async closePane(paneId: string = this.panes.focusedId) {
     if (this.panes.count < 2) return
