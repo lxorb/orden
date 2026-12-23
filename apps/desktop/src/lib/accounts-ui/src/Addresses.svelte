@@ -27,16 +27,12 @@
     if (!account.me) return
     untrack(() => {
       second = null
-      adding = null
-      address = ''
-      sent = false
-      code = ''
       busy = false
-      wrong = null
+      start(null)
     })
     void asked<Held>('').then(took, () => undefined)
   })
-  function start(as: 'primary' | 'second') {
+  function start(as: typeof adding) {
     adding = as
     address = ''
     sent = false
@@ -60,25 +56,12 @@
       await asked('/code', { body: { email: address } })
       sent = true
     }, 'could not send the code')
-  const confirm = () =>
+  const change = (path: string, options: Parameters<typeof request>[1], fallback = 'that did not work') =>
     run(async () => {
-      took(
-        await asked<Held>('', {
-          body: { email: address, code, as: adding },
-        }),
-      )
+      took(await asked<Held>(path, options))
       adding = null
-    }, 'that code is not right')
-  const promote = () =>
-    run(async () => {
-      took(await asked<Held>('/second/primary', { method: 'POST' }))
-      adding = null
-    }, 'that did not work')
-  const remove = () =>
-    run(async () => {
-      took(await asked<Held>('/second', { method: 'DELETE' }))
-      adding = null
-    }, 'that did not work')
+    }, fallback)
+  const confirm = () => change('', { body: { email: address, code, as: adding } }, 'that code is not right')
 </script>
 
 <EditRow label="Email" value={account.user?.email ?? null} onedit={() => start('primary')} />
@@ -97,8 +80,18 @@
   {#if adding === 'second' && second}
     <div class="current">
       <span class="what">{second}</span>
-      <button type="button" class="orden-chip" disabled={busy} onclick={() => void promote()}>Make primary</button>
-      <button type="button" class="orden-chip is-danger" disabled={busy} onclick={() => void remove()}>Remove</button>
+      <button
+        type="button"
+        class="orden-chip"
+        disabled={busy}
+        onclick={() => void change('/second/primary', { method: 'POST' })}>Make primary</button
+      >
+      <button
+        type="button"
+        class="orden-chip is-danger"
+        disabled={busy}
+        onclick={() => void change('/second', { method: 'DELETE' })}>Remove</button
+      >
     </div>
   {/if}
   <label
