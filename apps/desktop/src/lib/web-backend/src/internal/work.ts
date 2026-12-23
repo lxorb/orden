@@ -28,11 +28,12 @@ import {
   invoke as crate,
   type Listed,
   scanWorking,
+  type SpaceChange,
   type SpaceNews,
   unwatchWorking,
   watchWorking,
 } from '../../../crate/src/api'
-import type { Check, InternalChange, InternalFolder } from './folder'
+import { type Check, type InternalFolder, parentsOf } from './folder'
 import { type Mounted, mountOf, mounts } from './roots'
 
 export const WORK = '.work'
@@ -113,13 +114,6 @@ function baseOf(read: Read): Base {
   }
   const { [ROOT]: root, ...seen } = value as { [ROOT]?: { id: RootId } } & Seen
   return { root: root?.id ?? null, seen }
-}
-function parentsOf(rel: string): string[] {
-  const out: string[] = []
-  for (let at = rel.lastIndexOf('/'); at > 0; at = rel.lastIndexOf('/', at - 1)) {
-    out.push(rel.slice(0, at))
-  }
-  return out
 }
 export class Mirror {
   private seen: Seen = {}
@@ -365,7 +359,7 @@ export class Mirror {
     await (bytes ? this.disk.write(rel, bytes, over) : this.disk.remove(rel, over))
     this.record(rel, hash)
   }
-  private async fromStore(changes: readonly InternalChange[]) {
+  private async fromStore(changes: readonly SpaceChange[]) {
     if (this.stopped) return
     const touched = new Set<string>()
     for (const one of changes) {

@@ -21,11 +21,11 @@ export function hearInternal(
   const at = (path: string) => joinPath(root, path)
   const unhear = found.mount.folder.heard((changes) => {
     heard({
-      changes: changes.map((change): SpaceChange => {
-        if (change.kind === 'removed') return { ...change, path: at(change.path) }
-        if (change.kind === 'renamed') return { ...change, from: at(change.from), path: at(change.path) }
-        return { ...change, path: at(change.path) }
-      }),
+      changes: changes.map((change) => ({
+        ...change,
+        ...(change.kind === 'renamed' ? { from: at(change.from) } : {}),
+        path: at(change.path),
+      })),
       scan: false,
     })
   })
