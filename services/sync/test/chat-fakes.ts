@@ -61,7 +61,7 @@ export class ChatSocket {
     return this.take().filter((one): one is Extract<ServerFrame, { t: T }> => one.t === t)
   }
 }
-class ChatState {
+export class ChatState {
   private database = new DatabaseSync(':memory:')
   private sockets: ChatSocket[] = []
   alarm: number | null = null
