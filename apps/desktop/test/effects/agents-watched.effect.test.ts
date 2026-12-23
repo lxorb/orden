@@ -55,7 +55,7 @@ test('the session names what the agent does and where, and its question goes wit
   expect(document.querySelector('.question')).toBeNull()
   document.querySelector<HTMLButtonElement>('.head .orden-glyph')?.click()
   await settle()
-  expect(fake.asked).toContainEqual({ command: 'stop', args: ['claude'] })
+  expect(fake.asked.filter((one) => one.command === 'stop')).toEqual([{ command: 'stop', args: ['claude'] }])
 })
 test('an agent wanting to connect is asked about, and one that asks nothing shows its tab behind the reader', async () => {
   const asked = fake.pair('Codex')

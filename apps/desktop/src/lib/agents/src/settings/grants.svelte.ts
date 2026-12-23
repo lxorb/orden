@@ -1,4 +1,4 @@
-import type { Grant, Minted } from '../../../agent-protocol/src/api'
+import type { Grant } from '../../../agent-protocol/src/api'
 import type { AgentsCrate } from './crate'
 
 export type Edit = (grant: Grant) => Grant | null
@@ -6,7 +6,7 @@ export class Grants {
   all = $state.raw<readonly Grant[]>([])
   private asked = 0
   private last: Promise<unknown> = Promise.resolve()
-  constructor(private readonly crate: Pick<AgentsCrate, 'read' | 'write' | 'mint'>) {}
+  constructor(private readonly crate: Pick<AgentsCrate, 'read' | 'write'>) {}
   named(id: string): string | undefined {
     return this.all.find((one) => one.id === id)?.name
   }
@@ -42,10 +42,5 @@ export class Grants {
       if (held === refused) throw error
       return this.written(id, edit, held)
     })
-  }
-  async mint(name: string): Promise<Minted> {
-    const minted = await this.crate.mint(name)
-    await this.read()
-    return minted
   }
 }

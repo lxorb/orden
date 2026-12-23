@@ -76,7 +76,8 @@ export class AgentsPane {
   }
   mint(name: string): Promise<void> {
     return this.asked(async () => {
-      this.minted = await this.kept.mint(name)
+      this.minted = await this.crate.mint(name)
+      await this.kept.read()
     })
   }
   clearLog(id: string): Promise<void> {
