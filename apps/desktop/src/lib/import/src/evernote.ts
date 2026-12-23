@@ -72,7 +72,7 @@ export async function readEvernote(sources: readonly Source[]): Promise<ImportPl
           const said = textOf(resource.inner, 'file-name')
           path = names.free(`${ASSETS}/${fileName(said, mime, hash)}`)
           stored.set(hash, path)
-          written.push({ kind: 'file', path, bytes })
+          written.push({ kind: 'file', path, bytes: () => Promise.resolve(bytes) })
         }
         attachments.set(hash, { path, mime })
       }

@@ -18,7 +18,6 @@ pub struct Vault {
 #[derive(Serialize, Debug, PartialEq)]
 pub struct VaultFile {
     pub path: String,
-    pub size: u64,
     pub modified: u64,
     pub created: u64,
 }
@@ -157,7 +156,6 @@ fn read_into(root: &Path, folder: &Path, found: &mut Vec<VaultFile>) -> Vec<Path
             let data = entry.metadata().ok();
             found.push(VaultFile {
                 path: relative,
-                size: data.as_ref().map_or(0, fs::Metadata::len),
                 modified: clock::of(data.as_ref().and_then(|one| one.modified().ok())),
                 created: clock::of(data.as_ref().and_then(|one| one.created().ok())),
             });

@@ -203,7 +203,7 @@ export class ImportRun {
     const counted = sources.map((source) => {
       let read = false
       const mark = () => {
-        if (read) return
+        if (read || this.phase !== 'reading') return
         read = true
         this.done += 1
         this.current = source.path

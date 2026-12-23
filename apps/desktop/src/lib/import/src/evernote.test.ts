@@ -46,7 +46,7 @@ describe('an Evernote export', () => {
     const plan = await readEvernote([file('Travel.enex', enex(NOTE))])
     const picture = plan.files.find((one) => one.kind === 'file')
     expect(picture?.path).toBe('assets/glacier.png')
-    expect(picture?.kind === 'file' && [...picture.bytes]).toEqual([1, 2, 3, 4])
+    expect(picture?.kind === 'file' && [...(await picture.bytes())]).toEqual([1, 2, 3, 4])
     expect(noteAt(plan, 'Trip to Iceland.md')).toContain('![](assets/glacier.png)')
   })
   test('a file that is not a picture becomes a link to the file', async () => {

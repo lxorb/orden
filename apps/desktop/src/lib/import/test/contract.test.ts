@@ -1,15 +1,6 @@
 import type { PickedFile } from '@orden/contracts'
 import { describe, expect, test } from 'vitest'
-import {
-  detect,
-  folderNameFor,
-  insideFolder,
-  pickedFolder,
-  safeName,
-  sourcesFrom,
-  titleFrom,
-  tooMuch,
-} from '../src/api'
+import { detect, folderNameFor, insideFolder, pickedFolder, safeName, sourcesFrom, titleFrom } from '../src/api'
 
 const words = (body: string) => new TextEncoder().encode(body)
 function picked(path: string, body: string): PickedFile {
@@ -31,10 +22,6 @@ describe('what was picked', () => {
     expect(sources.map((one) => one.path)).toEqual(['a.md'])
     expect(await detect(sources)).not.toBeNull()
     expect(await detect([])).toBeNull()
-  })
-  test('a file too large to bring in is refused', () => {
-    expect(tooMuch(0)).toBe(false)
-    expect(tooMuch(Number.MAX_SAFE_INTEGER)).toBe(true)
   })
 })
 describe('names', () => {

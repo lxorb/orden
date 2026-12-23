@@ -15,7 +15,7 @@ async function holds(path: string, wanted: Uint8Array): Promise<boolean> {
   }
 }
 async function formsOf(file: Planned): Promise<Uint8Array[]> {
-  if (file.kind === 'file') return [file.bytes]
+  if (file.kind === 'file') return [await file.bytes()]
   const lifted = (await import('@orden/scan/own-keys')).ownKeysTaken(file.text)
   return [file.text, ...(lifted ? [lifted.text] : [])].map((text) => encoder.encode(text))
 }

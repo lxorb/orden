@@ -10,7 +10,7 @@ import { folderNameFor, nameOfFormat } from './folder-name'
 import { keepPictures } from './pandoc-pictures'
 import { counts, type Counts, type FormatId, type ImportPlan } from './plan'
 import { detect, readAs } from './read'
-import { insideFolder, sourcesFrom, tooMuch, type Source } from './sources'
+import { insideFolder, sourcesFrom, type Source } from './sources'
 import { safeName } from './names'
 import type { Rows } from './table'
 
@@ -39,7 +39,7 @@ class Importing {
   noAccess = $state(false)
   private sources: Source[] = []
   private turn: object | null = null
-  readonly counts = $derived<Counts>(this.plan ? counts(this.plan) : { notes: 0, files: 0, folders: 0, bytes: 0 })
+  readonly counts = $derived<Counts>(this.plan ? counts(this.plan) : { notes: 0, files: 0, folders: 0 })
   readonly spaceName = $derived(rootedAt(workspace.spaces, this.root)?.name ?? '')
   show() {
     void askSheet('import')
@@ -74,7 +74,6 @@ class Importing {
       if (folder !== undefined) this.folder = folder
       if (sources) this.sources = sources
       this.stage = 'ready'
-      if (this.sources.length && tooMuch(counts(plan).bytes)) this.error = 'That export is too big to read in one go.'
     } catch (error) {
       if (this.turn !== turn) return
       const { said, noAccess } = fault(error)

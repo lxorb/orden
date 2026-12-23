@@ -4,10 +4,10 @@ vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown>) => {
     if (command === 'obsidian_vault_files') {
       return Promise.resolve([
-        { path: 'Attachments/locked.png', size: 4 },
-        { path: 'Home.md', size: 6, modified: 1_600_000_000_000, created: 1_500_000_000_000 },
-        { path: 'Café.md', size: 4 },
-        { path: 'Wide.md', size: 6 },
+        { path: 'Attachments/locked.png' },
+        { path: 'Home.md', modified: 1_600_000_000_000, created: 1_500_000_000_000 },
+        { path: 'Café.md' },
+        { path: 'Wide.md' },
       ])
     }
     if (command === 'read_obsidian_file' && args.path === 'Home.md') {

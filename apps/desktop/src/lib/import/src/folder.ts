@@ -48,8 +48,9 @@ async function plannedOf(
   renamed: ReadonlyMap<string, string>,
 ): Promise<Planned> {
   if (!one.read) {
-    const bytes = await one.source.bytes()
-    const kept = renamed.size && isCanvas(one.to) ? canvasFollowed(bytes, renamed) : bytes
+    const { bytes } = one.source
+    const followed = async () => canvasFollowed(await bytes(), renamed)
+    const kept = renamed.size && isCanvas(one.to) ? followed : bytes
     return { kind: 'file', path: one.to, bytes: kept, ...timesOf(one.source) }
   }
   const said = await one.read(await one.source.text(), one.source)

@@ -57,16 +57,14 @@ export async function applyImport(plan: Files, target: ImportTarget, options: Wr
       const there = standing.get(file)
       const wanted = joinPath(target.root, file.path)
       try {
-        const made =
-          there ?? (file.kind === 'note' ? await writeNewNote(wanted, file.text) : await writeFresh(wanted, file.bytes))
-        if (file.times && !there) await stamped(made, file.times)
-        const path = there ?? (await claimed(mine, file, made))
+        const path = there ?? (await made(mine, await inHand(file), wanted))
         const one = { from, file, path, fresh: !there }
         landed.push(one)
         options.onLanded?.(one)
       } catch (error) {
         if (!options.onFailed) throw error
-        options.onFailed({ path: file.path, why: troubleOf(error, wanted, 'Could not be written.') })
+        const why = troubleOf(troubleOf(error, from, 'Could not be written.'), wanted)
+        options.onFailed({ path: file.path, why })
       }
     }
   } finally {
@@ -83,6 +81,17 @@ const stamped = (path: string, { modified, created }: Times) =>
   invoke('set_file_times', { path, modified, created }).catch((error: unknown) => {
     log('warn', `import: ${path} keeps the time it was written, not its own: ${String(error)}`)
   })
+async function inHand(file: Planned): Promise<Planned> {
+  if (file.kind === 'note') return file
+  const bytes = await file.bytes()
+  return { ...file, bytes: () => Promise.resolve(bytes) }
+}
+async function made(mine: Imported, file: Planned, wanted: string): Promise<string> {
+  const path =
+    file.kind === 'note' ? await writeNewNote(wanted, file.text) : await writeFresh(wanted, await file.bytes())
+  if (file.times) await stamped(path, file.times)
+  return claimed(mine, file, path)
+}
 async function claimed(mine: Imported, file: Planned, made: string): Promise<string> {
   const hashes = await hashesOf(file)
   mine.wrote[made] = hashes
@@ -269,13 +278,14 @@ export function restamped(
     const was = file.path
     const now = placed.get(file) ?? was
     if (file.kind === 'file') {
-      const bytes =
-        (moved.size || under) && isCanvas(was)
-          ? canvasFollowed(file.bytes, moved, under)
-          : (moved.size || under) && isBase(was)
-            ? baseFollowed(file.bytes, under, stepped)
-            : file.bytes
-      return { ...file, path: now, bytes }
+      const follow = !(moved.size || under)
+        ? null
+        : isCanvas(was)
+          ? (bytes: Uint8Array) => canvasFollowed(bytes, moved, under)
+          : isBase(was)
+            ? (bytes: Uint8Array) => baseFollowed(bytes, under, stepped)
+            : null
+      return { ...file, path: now, ...(follow ? { bytes: async () => follow(await file.bytes()) } : {}) }
     }
     const linked =
       moved.size || under || taken.size ? linksFollowed(file.text, was, moved, paths, under, space) : file.text

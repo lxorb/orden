@@ -753,7 +753,7 @@ describe('the files in a vault', () => {
     ])
     const canvas = plan.files.find((one) => one.path === 'Questions/Board.canvas')
     expect(plan.files.map((one) => one.path)).toContain('Questions/Why?.md')
-    expect(canvas?.kind === 'file' && new TextDecoder().decode(canvas.bytes)).toBe(board)
+    expect(canvas?.kind === 'file' && new TextDecoder().decode(await canvas.bytes())).toBe(board)
   })
   test('whose names a disk on Windows could not hold are still the picture behind a canvas group', async () => {
     const board =
@@ -765,7 +765,7 @@ describe('the files in a vault', () => {
     ])
     const canvas = plan.files.find((one) => one.path === 'Board.canvas')
     expect(plan.files.map((one) => one.path)).toContain('Attachments/Why?.png')
-    expect(canvas?.kind === 'file' && new TextDecoder().decode(canvas.bytes)).toBe(board)
+    expect(canvas?.kind === 'file' && new TextDecoder().decode(await canvas.bytes())).toBe(board)
   })
   test('keep their names and links when one differs from another only by a question mark', async () => {
     const plan = await readAs('obsidian', [
@@ -823,12 +823,12 @@ describe('the files in a vault', () => {
       file('Why.png', 'plain picture'),
       file('Note.md', '![[Why.png]] and ![[Why*.png]]\n'),
     ])
-    const bytesAt = (path: string) => {
+    const bytesAt = async (path: string) => {
       const found = plan.files.find((one) => one.path === path)
-      return found?.kind === 'file' ? new TextDecoder().decode(found.bytes) : null
+      return found?.kind === 'file' ? new TextDecoder().decode(await found.bytes()) : null
     }
-    expect(bytesAt('Why.png')).toBe('plain picture')
-    expect(bytesAt('Why*.png')).toBe('star picture')
+    expect(await bytesAt('Why.png')).toBe('plain picture')
+    expect(await bytesAt('Why*.png')).toBe('star picture')
     const note = plan.files.find((one) => one.path === 'Note.md')
     expect(note?.kind === 'note' && note.text).toBe('![[Why.png]] and ![[Why*.png]]\n')
   })
@@ -878,7 +878,7 @@ describe('the files in a vault', () => {
     ])
     const kept = plan.files.find((one) => one.path === 'Clips/Article.html')
     expect(kept?.kind).toBe('file')
-    expect(kept?.kind === 'file' && new TextDecoder().decode(kept.bytes)).toBe(page)
+    expect(kept?.kind === 'file' && new TextDecoder().decode(await kept.bytes())).toBe(page)
     expect(plan.files.map((one) => one.path).sort()).toEqual(['Clips/Article.html', 'Clips/Article.md'])
     expect(plan.lost).toEqual([])
   })

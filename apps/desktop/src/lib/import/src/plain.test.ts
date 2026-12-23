@@ -12,7 +12,7 @@ describe('a folder of markdown', () => {
       file('Lists/Kit.md', '# Kit\n\n![](../Pictures/tent.png)\n'),
       file('Pictures/tent.png', 'PNG'),
     ])
-    expect(counts(plan)).toEqual({ notes: 2, files: 1, folders: 3, bytes: expect.any(Number) })
+    expect(counts(plan)).toEqual({ notes: 2, files: 1, folders: 3 })
     expect(plan.files.map((one) => one.path)).toEqual(['Plans/Trip.md', 'Lists/Kit.md', 'Pictures/tent.png'])
   })
   test('a link to another note becomes a wikilink, however it was written', async () => {
