@@ -22,6 +22,7 @@ export interface Carry {
   on: { note: LiveNote } | { surface: PlaneSurface } | { relay: true }
   carrying: Carrying
   gone: () => void
+  held: () => void
   holds?: () => boolean
 }
 const coming = new Map<string, object>()
@@ -74,7 +75,21 @@ export async function carry(
       )
     },
     holds: carried.holds ?? (() => true),
-    carrying: carried.carrying,
+    carrying: {
+      ...carried.carrying,
+      met: async (...asked: Parameters<Carrying['met']>) => {
+        const room = rooms.carried.get(key)?.room
+        const met = await carried.carrying.met(...asked)
+        if (met === 'hold') {
+          queueMicrotask(() => {
+            if (rooms.carried.get(key)?.room !== room) return
+            uncarry(key)
+            carried.held()
+          })
+        }
+        return met
+      },
+    },
   }
   if ('surface' in carried.on) {
     const room = new CarriedPlaneRoom({ ...entering, surface: carried.on.surface })
