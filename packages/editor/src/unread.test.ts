@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import { CompletionContext } from '@codemirror/autocomplete'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { codeFolding, ensureSyntaxTree, foldEffect, StreamLanguage, syntaxTree } from '@codemirror/language'
+import {
+  codeFolding,
+  ensureSyntaxTree,
+  foldEffect,
+  StreamLanguage,
+  syntaxTree,
+  unfoldEffect,
+} from '@codemirror/language'
 import { javascript } from '@codemirror/legacy-modes/mode/javascript'
 import { EditorSelection, EditorState, type StateCommand, Transaction, type TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
@@ -10,7 +17,7 @@ import { moveBlockDown } from './block/commands'
 import { upperCase } from './case'
 import { closeFence, continueInCode, continueLists, insertTable, toggleTask } from './commands'
 import { createEditor } from './editor'
-import { foldAtCaret, foldHeadings, foldLines, withFolds } from './fold'
+import { foldAtCaret, foldHeadings, foldLines } from './fold'
 import { joinLines } from './lines'
 import { ordenMarkdownExtensions } from './markdown/extensions'
 import { deleteMarkup, libraryKeymap } from './nodes'
@@ -36,11 +43,6 @@ const quote = edit((state) => {
 })
 const enter: StateCommand = (target) =>
   libraryKeymap.find((binding) => binding.key === 'Enter')?.run?.(target as unknown as EditorView) ?? false
-const opened = edit((state) => ({
-  effects: foldLines(withFolds(state, [])).map(([head, last]) =>
-    foldEffect.of({ from: state.doc.line(head).to, to: state.doc.line(last).to }),
-  ),
-}))
 const TABLE = '| a | b |\n| - | - |\n| 1 | 2 |'
 function stateOf(written: string, read: boolean): EditorState {
   const [before = '', chosen = '', after] = written.split('|>')
@@ -108,6 +110,29 @@ test('the handles and hinges of a note come with its reading', () => {
   expect(drawn()).toBe(6)
   view.destroy()
 })
+test('a callout written shut folds once it is read, unless the reader has been in it', async () => {
+  let clock = 0
+  vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1000))
+  const shut = ['left', 'entered', 'opened', 'typed'].map((name) => `> [!NOTE]- ${name}\n> body of ${name}\n\n`)
+  const doc = WORDS + shut.join('')
+  const view = createEditor({ parent: document.body, doc })
+  expect(foldLines(view.state)).toEqual([])
+  view.dispatch({ selection: { anchor: doc.indexOf('body of entered') } })
+  view.dispatch({ selection: { anchor: 0 } })
+  view.dispatch({ changes: { from: doc.indexOf('body of typed'), insert: 'x' } })
+  const range = { from: doc.indexOf('\n> body of opened'), to: doc.indexOf('\n\n> [!NOTE]- typed') }
+  view.dispatch({ effects: foldEffect.of(range) })
+  view.dispatch({ effects: unfoldEffect.of(range) })
+  vi.restoreAllMocks()
+  ensureSyntaxTree(view.state, view.state.doc.length, Infinity)
+  view.dispatch({})
+  view.scrollDOM.getBoundingClientRect = () => new DOMRect(0, 1e5)
+  const kept = vi.spyOn(view, 'scrollSnapshot')
+  await Promise.resolve()
+  expect(foldLines(view.state)).toEqual([[81, 82]])
+  expect(kept).toHaveBeenCalledOnce()
+  view.destroy()
+})
 test.each<[string, string, StateCommand]>([
   ['Enter in an item', '1. a\n2. b|>\n\nend', continueLists],
   ['Enter in code of a quote', '> ```\n> a|>\n> ```', continueInCode],
@@ -123,7 +148,6 @@ test.each<[string, string, StateCommand]>([
   ['the words under a table brought to it', `${TABLE}\n|>\na |>b`, edit((state) => state.replaceSelection(''))],
   ['a heading folded', '# A|>\n\none\n\ntwo\n\n# B', foldAtCaret],
   ['every heading folded', '# A|>\n\none\n\ntwo\n\n# B\n\nthree', foldHeadings],
-  ['a callout written shut', '> [!NOTE]- A|>\n> b', opened],
 ])('%s comes out in a note not yet read as it does in one that is', (_name, written, run) => {
   const read = after(written, run, true)
   expect(after(written, run, false)).toEqual(read)
