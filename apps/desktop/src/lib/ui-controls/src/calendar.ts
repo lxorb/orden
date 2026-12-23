@@ -1,4 +1,5 @@
-import { localDate, region } from '../../platform/src/api'
+import { addDays, weekday } from '@orden/bases/dates'
+import { dayOf, localDate, region } from '../../platform/src/api'
 
 interface CalendarDay {
   iso: string
@@ -6,49 +7,24 @@ interface CalendarDay {
   inMonth: boolean
 }
 const two = (count: number) => String(count).padStart(2, '0')
-const isoOf = (date: Date): string =>
-  new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())).toISOString().slice(0, 10)
 export function dateOf(iso: string): Date | null {
   const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
   if (!parts) return null
   const date = new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]), 12)
-  return isoOf(date) === iso ? date : null
-}
-export const todayIso = (now = new Date()): string => isoOf(now)
-export function daysAfter(iso: string, days: number): string {
-  const date = dateOf(iso) ?? new Date()
-  date.setDate(date.getDate() + days)
-  return isoOf(date)
-}
-export function monthsAfter(iso: string, months: number): string {
-  const date = dateOf(iso) ?? new Date()
-  const day = date.getDate()
-  date.setDate(1)
-  date.setMonth(date.getMonth() + months)
-  const last = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
-  date.setDate(Math.min(day, last))
-  return isoOf(date)
+  return dayOf(date) === iso ? date : null
 }
 export function weekBounds(iso: string, first: number): { from: string; to: string } {
-  const back = ((dateOf(iso)?.getDay() ?? first) - first + 7) % 7
-  return { from: daysAfter(iso, -back), to: daysAfter(iso, 6 - back) }
+  const back = (weekday(iso) - first + 7) % 7
+  return { from: addDays(iso, -back), to: addDays(iso, 6 - back) }
 }
 export function monthGrid(iso: string, first: number): CalendarDay[][] {
-  const date = dateOf(iso) ?? new Date()
-  const month = date.getMonth()
-  const opening = isoOf(new Date(date.getFullYear(), month, 1, 12))
-  let at = weekBounds(opening, first).from
-  const weeks: CalendarDay[][] = []
-  for (let week = 0; week < 6; week++) {
-    const days: CalendarDay[] = []
-    for (let day = 0; day < 7; day++) {
-      const shown = dateOf(at) ?? date
-      days.push({ iso: at, day: shown.getDate(), inMonth: shown.getMonth() === month })
-      at = daysAfter(at, 1)
-    }
-    weeks.push(days)
+  const month = iso.slice(0, 7)
+  const { from } = weekBounds(`${month}-01`, first)
+  const dayAt = (at: number): CalendarDay => {
+    const day = addDays(from, at)
+    return { iso: day, day: Number(day.slice(8)), inMonth: day.startsWith(month) }
   }
-  return weeks
+  return Array.from({ length: 6 }, (_, week) => Array.from({ length: 7 }, (_, day) => dayAt(week * 7 + day)))
 }
 export function weekdayNames(first: number): { short: string; long: string }[] {
   const sunday = new Date(2023, 0, 1, 12)
@@ -72,7 +48,7 @@ function fieldOrder(): ('day' | 'month' | 'year')[] {
     part.type === 'day' || part.type === 'month' || part.type === 'year' ? [part.type] : [],
   )
 }
-export function readDate(typed: string, today = todayIso()): string | null {
+export function readDate(typed: string, today = dayOf()): string | null {
   const words = typed.trim()
   if (dateOf(words)) return words
   const numbers = words
@@ -135,14 +111,14 @@ export function clockAfter(clock: string, minutes: number): string {
   const next = (((now + minutes) % 1440) + 1440) % 1440
   return `${two(Math.floor(next / 60))}:${two(next % 60)}`
 }
-export function dayWords(iso: string, today = todayIso(), weekday: 'long' | 'short' = 'long'): string {
+export function dayWords(iso: string, today = dayOf(), long: 'long' | 'short' = 'long'): string {
   const date = dateOf(iso)
   if (!date) return iso
   const away = Math.round((date.getTime() - (dateOf(today)?.getTime() ?? date.getTime())) / 86_400_000)
   if (away === 0) return 'Today'
   if (away === 1) return 'Tomorrow'
   if (away === -1) return 'Yesterday'
-  if (away > 1 && away < 7) return localDate(date, { weekday })
+  if (away > 1 && away < 7) return localDate(date, { weekday: long })
   const sameYear = iso.slice(0, 4) === today.slice(0, 4)
   return localDate(
     date,
@@ -152,9 +128,9 @@ export function dayWords(iso: string, today = todayIso(), weekday: 'long' | 'sho
 export function momentWords(
   iso: string,
   clock: string | null | undefined,
-  today = todayIso(),
-  weekday: 'long' | 'short' = 'long',
+  today = dayOf(),
+  long: 'long' | 'short' = 'long',
 ): string {
-  const day = dayWords(iso, today, weekday)
+  const day = dayWords(iso, today, long)
   return clock ? `${day} ${clockWords(clock)}` : day
 }
