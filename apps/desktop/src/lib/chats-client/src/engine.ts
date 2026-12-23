@@ -36,6 +36,7 @@ export interface Remote {
 export type Change =
   | { t: 'messages'; chat: string; kept: Kept[]; gone: string[]; arrived: Message[] }
   | { t: 'outbox'; chat: string; went?: readonly string[] }
+  | { t: 'taken'; chat: string; events: Event[] }
   | { t: 'list' }
 const BATCH = 50
 const PAGES_A_TURN = 20
@@ -444,6 +445,7 @@ export class ChatEngine {
         const stays = ({ event }: OutboxRow) => mayStay(event) && (event.kind !== 'delete' || seen.has(event.target))
         const changes: CacheChange[] = []
         const dropped: string[] = []
+        const taken: Event[] = []
         const shut = batch.map(({ id }): Result => ({ id, refused: 'role' }))
         const results = new Map((answer === 'gone' ? shut : answer.results).map((one) => [one.id, one]))
         for (const row of batch.filter((one) => this.outbox.includes(one))) {
@@ -460,12 +462,14 @@ export class ChatEngine {
             changes.push(markOf(row))
           } else if (result.seq === 0) {
             dropped.push(row.id)
+            taken.push(row.event)
           } else {
             this.placed.set(row.id, result.seq)
             placedAny = true
           }
         }
         await this.cache.write(changes)
+        if (taken.length) this.say({ t: 'taken', chat, events: taken })
         await this.drop(dropped)
         this.say({ t: 'outbox', chat })
         if (later) break

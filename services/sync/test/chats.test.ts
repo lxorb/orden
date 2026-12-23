@@ -1586,6 +1586,12 @@ describe('chats', () => {
       expect(after.chats).toMatchObject([{ id: chat, category: null, place: null }])
       expect(after.categories.map((one) => one.name)).toEqual(['There'])
     })
+    test('a chat made for a category of its own space stands in it from the start (lxorb/orden-issues#2606)', async () => {
+      const foreign = (await category('owner', 'There', await newSpace('owner'))).json.category.id
+      const id = await projects()
+      for (const asked of [id, foreign]) await ask('writer', '/v2/chats', { space: spaceId, category: asked })
+      expect(new Set((await listing('owner')).chats.map((one) => one.category))).toEqual(new Set([id, null]))
+    })
     test('every change pokes everybody in the space through their hub', async () => {
       const told = () =>
         running.asked

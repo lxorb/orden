@@ -80,13 +80,13 @@ async function makeChatThere(category: string | null): Promise<void> {
   if (!remote || !space) return
   const name = (await prompt.ask({ title: 'New chat', placeholder: 'Name' }))?.trim()
   if (!name) return
-  const chat = await remote.makeIn(space, name)
+  const chat = await remote.makeIn(space, name, category)
   if (!chat) {
     busy.failed(`${name} could not be made.`)
     return
   }
   await until(() => store().entry(chat) !== null)
-  if (category) await store().fileChat(chat, category, null)
+  await store().madeFor(chat, category)
   const entry = store().entry(chat)
   if (entry) host().openEntry(entry)
 }

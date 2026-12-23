@@ -59,7 +59,7 @@ export interface ChatsView {
   remote: ChatsRemote | null
 }
 export interface ChatsRemote {
-  makeIn(space: string, name: string): Promise<string | null>
+  makeIn(space: string, name: string, category: string | null): Promise<string | null>
   rename(entry: ChatEntry, name: string): Promise<boolean>
   remove(entry: ChatEntry): Promise<boolean>
 }

@@ -319,6 +319,7 @@ class Store {
       entry: (chat) => this.entry(chat),
       live: (chat, since, heard) => this.on.server.live(chat, since, heard),
       members: (chat) => this.members(chat),
+      scheduled: (chat) => this.scheduled(chat),
       profile: (chat, who) => {
         if (!who.startsWith('user:')) return
         void import('../../accounts/src/api').then(({ people }) =>
@@ -384,8 +385,8 @@ class Store {
       },
     )
   }
-  async scheduled(chat: string): Promise<Scheduled[]> {
-    return (await this.on.server.scheduledOf(chat)) ?? []
+  scheduled(chat: string): Promise<Scheduled[] | null> {
+    return this.on.server.scheduledOf(chat)
   }
   edit(chat: string, message: string, body: string, as: string | null): Promise<void> {
     return this.send(chat, { kind: 'edit', id: newId(), target: message, body }, as, editKeyOf(chat, message))
@@ -495,12 +496,17 @@ class Store {
     const at = await this.remoteNote(path)
     return at ? await this.on.server.shareNote(chat, at.space, at.note) : false
   }
-  async make(folder: string, name: string): Promise<string | null> {
-    const place = await (await this.on.places())?.make(folder, name)
+  async make(folder: string, name: string, category: string | null = null): Promise<string | null> {
+    const place = await (await this.on.places())?.make(folder, name, category)
     if (!place) return null
     await this.pointed?.made(place)
     await this.here?.engine.refresh()
+    const chat = category ? await this.chatAt(place.path) : null
+    if (chat) await this.madeFor(chat, category)
     return place.path
+  }
+  async madeFor(chat: string, category: string | null): Promise<void> {
+    if (category && this.entry(chat)?.category !== category) await this.fileChat(chat, category, null)
   }
   async chatAt(path: string): Promise<string | null> {
     return (await (await this.on.places())?.read(path)) ?? null

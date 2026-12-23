@@ -88,6 +88,7 @@ export interface ChatList {
 }
 export interface NewChat {
   space: string
+  category?: string
 }
 export interface EventsPage {
   events: Logged[]
@@ -479,8 +480,12 @@ export function chatListOf(value: unknown): ChatList | null {
   }
   return { chats, categories }
 }
-export const newChatOf = (value: unknown): NewChat | null =>
-  isRecord(value) && isLine(value.space, LONGEST_DEVICE) ? { space: value.space } : null
+export function newChatOf(value: unknown): NewChat | null {
+  if (!isRecord(value) || !isLine(value.space, LONGEST_DEVICE)) return null
+  const { space, category } = value
+  if (category === undefined) return { space }
+  return isLine(category, LONGEST_DEVICE) ? { space, category } : null
+}
 export function eventsPageOf(value: unknown): EventsPage | null {
   if (!isRecord(value) || typeof value.more !== 'boolean') return null
   const events = listOf(value.events, MOST_PAGE, loggedOf)

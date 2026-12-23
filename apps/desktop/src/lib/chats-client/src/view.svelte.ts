@@ -1,6 +1,7 @@
 import type { Kept, Message, Who } from '@orden/chats'
 import { TYPING_EVERY, TYPING_SHOWN } from '@orden/chats/limits'
-import type { ChatEntry, ChatMember, Presence, Shown } from './shapes'
+import type { ChatEntry, ChatMember, Presence, Scheduled, Shown } from './shapes'
+import { scheduledAfter, type Step, stepOf } from './scheduled'
 import { type ChatCache, isMain } from './cache'
 import type { Change, ChatEngine } from './engine'
 import { type Filter, overlay } from './overlay'
@@ -18,6 +19,7 @@ export interface Host {
   entry(chat: string): ChatEntry | null
   live(chat: string, since: () => number, heard: Heard): Promise<Live | null>
   members(chat: string): Promise<ChatMember[]>
+  scheduled(chat: string): Promise<Scheduled[] | null>
   profile(chat: string, who: Who): void
   release(chat: string): boolean
   seen: Seen
@@ -195,6 +197,9 @@ export class View extends Listing {
   members = $state.raw<ChatMember[]>([])
   presence = $state.raw<Presence>({ here: [], typing: [] })
   lineAt = $state(0)
+  scheduled = $state.raw<Scheduled[]>([])
+  private told: readonly Scheduled[] = []
+  private sinceAsked: Step[] | null = null
   private socket: Live | null = null
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- who is told; nothing renders from it
   private readonly replying = new Set<Replies>()
@@ -210,7 +215,16 @@ export class View extends Listing {
     this.lineAt = host.entry(chat)?.readSeq ?? 0
     this.stopListening = host.engine.listen((change) => {
       if ('chat' in change && change.chat !== this.chat) return
-      if (change.t === 'messages') this.wrote(change.arrived)
+      if (change.t === 'taken') {
+        this.step(change.events.flatMap(stepOf))
+        void this.askScheduled()
+      }
+      if (change.t === 'messages') {
+        this.wrote(change.arrived)
+        const placed = [...change.kept.map((one) => one.message.id), ...change.gone]
+        this.step(placed.map((message) => ({ message, held: null })))
+      }
+      if (change.t === 'outbox') this.step([])
       this.heard(change)
       for (const one of this.replying) one.heard(change)
     })
@@ -228,12 +242,31 @@ export class View extends Listing {
     const head = this.host.engine.chats.get(this.chat)?.seq ?? 0
     setTimeout(() => {
       if (this.closed) return
+      void this.askScheduled()
       void this.connect()
       this.relist()
     }, 0)
     const shown = this.lineAt > 0 && this.lineAt < head ? this.around(this.lineAt + 1) : this.latest()
     await Promise.all([shown, this.host.engine.sync(this.chat)])
     await this.topUp()
+  }
+  private step(steps: readonly Step[]): void {
+    this.told = scheduledAfter(this.told, steps)
+    this.sinceAsked?.push(...steps)
+    const waiting = this.host.engine.pending(this.chat).filter((row) => !row.refused)
+    this.scheduled = scheduledAfter(
+      this.told,
+      waiting.flatMap((row) => stepOf(row.event)),
+    )
+  }
+  private async askScheduled(): Promise<void> {
+    const since: Step[] = []
+    this.sinceAsked = since
+    const told = await this.host.scheduled(this.chat).catch(() => null)
+    if (this.sinceAsked !== since) return
+    this.sinceAsked = null
+    if (told) this.told = told
+    this.step(told ? since : [])
   }
   relist(): void {
     const asked = ++this.relists
@@ -319,6 +352,7 @@ export class View extends Listing {
           return
         }
         void engine.sync(this.chat)
+        void this.askScheduled()
         for (const one of [this, ...this.replying]) void one.topUp()
         if (this.untold) this.tellRead(this.untold)
       },

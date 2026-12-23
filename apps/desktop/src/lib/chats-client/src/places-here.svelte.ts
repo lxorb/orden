@@ -12,11 +12,11 @@ import { workspace } from '../../workspace/src/api'
 import { makeChat } from './http'
 
 const isPointer = (path: string) => path.toLowerCase().endsWith(CHAT_EXTENSION)
-async function make(folder: string, name: string): Promise<ChatPlace | null> {
+async function make(folder: string, name: string, category: string | null): Promise<ChatPlace | null> {
   const space = spaceHolding(workspace.spaces, folder)
   const remote = space ? sync.remoteIdFor(space.root) : null
   if (!space || !remote || !(await workspace.takesWritesAt(folder))) return null
-  const pointer = await makeChat(remote)
+  const pointer = await makeChat(remote, category)
   if (!pointer) return null
   const text = chatText(pointer)
   const at = joinPath(folder, await workspace.freeNameOnDisk(folder, `${name}${CHAT_EXTENSION}`))

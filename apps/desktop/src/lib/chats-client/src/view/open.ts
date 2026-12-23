@@ -51,7 +51,7 @@ export async function makeChat(folder: string, named: string, category: string |
   if (!takesChats(folder)) return
   const name = chatName(named.trim() || host().freeName(folder, `Chat.chat`))
   const path = await store()
-    .make(folder, name)
+    .make(folder, name, category)
     .catch(() => null)
   if (!path) {
     busy.failed(`${name} could not be written.`)
@@ -59,6 +59,4 @@ export async function makeChat(folder: string, named: string, category: string |
   }
   openChat(path)
   host().loadTree()
-  const chat = category ? await store().chatAt(path) : null
-  if (chat) await store().fileChat(chat, category, null)
 }

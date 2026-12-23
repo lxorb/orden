@@ -57,7 +57,7 @@ export interface ChatPlaces {
     unread: (path: string) => void,
   ): Promise<Map<string, ChatPlace>>
   read(path: string): Promise<string | null>
-  make(folder: string, name: string): Promise<ChatPlace | null>
+  make(folder: string, name: string, category: string | null): Promise<ChatPlace | null>
   under(path: string, unread: (path: string) => void): Promise<string[]>
   left(unread: (path: string) => void): Promise<readonly string[] | null>
   follow(heard: ChatPlacesHeard): void
