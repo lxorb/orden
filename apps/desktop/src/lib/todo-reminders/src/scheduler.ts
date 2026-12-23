@@ -2,7 +2,6 @@ import { oneAtATime } from '../../platform/src/api'
 import { type Reminder, remindersOf, samePlan, type Todo } from '../../tasks-model/src/api'
 
 export const QUIET = 400
-const AT_MOST = 6 * 3_600_000
 const HORIZON = 21 * 86_400_000
 export interface Host {
   todos(): readonly Todo[] | null
@@ -15,7 +14,6 @@ export interface Host {
 export class Scheduler {
   private handed: readonly Reminder[] | null = null
   private pending: (() => void) | null = null
-  private next: (() => void) | null = null
   private readonly waiting = new Map<string, { one: Reminder; stop: () => void }>()
   private readonly rung = new Set<string>()
   constructor(private readonly host: Host) {}
@@ -28,7 +26,6 @@ export class Scheduler {
   }
   stop(): void {
     this.pending?.()
-    this.next?.()
     for (const { stop } of this.waiting.values()) stop()
     this.waiting.clear()
   }
@@ -36,9 +33,7 @@ export class Scheduler {
   private async run(): Promise<void> {
     const held = this.host.todos()
     if (held === null) return
-    const now = this.host.now()
-    const wanted = remindersOf(held, now, this.host.before())
-    this.wake(wanted, now)
+    const wanted = remindersOf(held, this.host.now(), this.host.before())
     if (this.handed && samePlan(this.handed, wanted)) return
     this.handed = wanted
     const system = await this.host.hand(wanted).catch(() => {
@@ -46,15 +41,6 @@ export class Scheduler {
       return false
     })
     this.ring(system ? [] : wanted)
-  }
-  private wake(wanted: readonly Reminder[], now: number): void {
-    this.next?.()
-    const first = wanted[0]
-    const wait = first ? Math.min(Math.max(first.at - now + 1000, 1000), AT_MOST) : AT_MOST
-    this.next = this.host.later(() => {
-      this.next = null
-      void this.pass()
-    }, wait)
   }
   private ring(plan: readonly Reminder[]): void {
     const now = this.host.now()

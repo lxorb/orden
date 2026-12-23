@@ -74,6 +74,18 @@ describe('desktop todo reminders', () => {
     await todos.remove(made.value.id)
     await vi.waitFor(() => expect(lastSet()).toEqual([]))
   })
+  test('are handed again for the time zone the machine moved to, with nothing else changed', async () => {
+    vi.stubEnv('TZ', 'Europe/Zurich')
+    const made = await todos.add({ title: 'Board the train', deadline: '2099-06-01', deadlineTime: '09:00' })
+    if (!made.ok) throw new Error(made.error.message)
+    const at = () => lastSet()?.find((one) => one.title === 'Board the train')?.at
+    await vi.waitFor(() => expect(at()).toBe(Date.UTC(2099, 5, 1, 7)))
+    vi.stubEnv('TZ', 'Asia/Tokyo')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.waitFor(() => expect(at()).toBe(Date.UTC(2099, 5, 1, 0)))
+    vi.unstubAllEnvs()
+    await todos.remove(made.value.id)
+  })
   test('take a Done pressed on the reminder as the todo done', async () => {
     const made = await todos.add({ title: 'Call the bank', deadline: DAY })
     if (!made.ok) throw new Error(made.error.message)

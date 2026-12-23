@@ -1,5 +1,5 @@
 {
   "name": "todo-reminders",
   "layer": "content",
-  "dependsOn": ["contracts", "modes", "notify", "platform", "tasks-model", "windows"]
+  "dependsOn": ["contracts", "modes", "notify", "platform", "tasks-model", "ui-controls", "windows"]
 }

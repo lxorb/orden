@@ -4,6 +4,7 @@ import { modes } from '../../modes/src/api'
 import { askToShow, notify } from '../../notify/src/api'
 import { heldForLife, invoke, isDesktop } from '../../platform/src/api'
 import { type Reminder, startTodos, tickTask, todos } from '../../tasks-model/src/api'
+import { eachMinute } from '../../ui-controls/src/api'
 import { hearHere } from '../../windows/src/api'
 import { type Host, Scheduler } from './scheduler'
 
@@ -47,13 +48,8 @@ function lead(): Promise<never> {
   const scheduler = new Scheduler(host)
   $effect.root(() => {
     $effect(() => {
-      const seen = [
-        modes.remindBefore,
-        todos.openedFor,
-        ...todos.todos.map((one) =>
-          [one.id, one.title, one.start, one.startTime, one.deadline, one.deadlineTime, one.done].join('\n'),
-        ),
-      ]
+      eachMinute()
+      const seen = [modes.remindBefore, todos.openedFor, todos.todos]
       if (seen.length) untrack(() => scheduler.changed())
     })
   })
