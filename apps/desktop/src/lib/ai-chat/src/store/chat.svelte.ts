@@ -813,7 +813,9 @@ class Chat implements Panel {
     })
     if (!(await this.claimed(thread))) {
       this.left(thread, send)
-      this.yielded(thread, send)
+      const given = stopper.signal.aborted ? send.settle : undefined
+      this.yielded(thread, given ? undefined : send)
+      given?.({ stop: 'stopped', turn: null, usage: null })
       return
     }
     const stop = () => stopper.abort()
@@ -954,9 +956,16 @@ class Chat implements Panel {
   }
   private yielded(thread: Thread, send?: Queued): void {
     const { id } = thread
-    this.step(id, { type: 'end', until: null })
+    const was = this.step(id, { type: 'end', until: null })
     takeBack(thread)
-    if (send) this.queued = { ...this.queued, [id]: [send, ...(this.queued[id] ?? [])] }
+    if (isLive(was)) {
+      const back = was.stopper.signal.aborted
+      const words = was.steering.map(queuedWords)
+      this.queueFirst(
+        thread,
+        (send ? [send, ...words] : words).map((one) => ({ ...one, back })),
+      )
+    }
     this.relist()
     if (thread === this.open) this.redraw()
     if (!thread.elsewhere) void this.readAgain(id)
@@ -994,7 +1003,7 @@ class Chat implements Panel {
     this.relist()
     this.move(thread, { type: 'end', stop, busy: tasks.of(thread.id).length > 0 })
     const life = isLive(was) ? was : null
-    this.queueFirst(thread, life?.steering ?? [])
+    this.queueFirst(thread, (life?.steering ?? []).map(queuedWords))
     this.everything = true
     if (thread === this.open) this.redraw()
     if (this.watching.has(thread)) this.drawWatched()
@@ -1089,7 +1098,7 @@ class Chat implements Panel {
       .then((engine) => engine.steer(thread, text))
       .catch(() => false)
       .then((took) => {
-        if (!took && this.tookSteered(thread, text)) this.queueFirst(thread, [text])
+        if (!took && this.tookSteered(thread, text)) this.queueFirst(thread, [queuedWords(text)])
       })
   }
   private tookSteered(thread: Thread, text: string): boolean {
@@ -1097,9 +1106,8 @@ class Chat implements Panel {
     this.step(thread.id, { type: 'steered', text })
     return this.lives[thread.id] !== was
   }
-  private queueFirst(thread: Thread, texts: readonly string[]): void {
-    if (!texts.length || isDeleted(thread.id)) return
-    this.queued = { ...this.queued, [thread.id]: [...texts.map(queuedWords), ...(this.queued[thread.id] ?? [])] }
+  private queueFirst({ id }: Thread, sends: readonly Queued[]): void {
+    if (sends.length && !isDeleted(id)) this.queued = { ...this.queued, [id]: [...sends, ...(this.queued[id] ?? [])] }
   }
   stop(): void {
     const id = this.open?.id
