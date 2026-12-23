@@ -217,9 +217,11 @@ async function blocks(call: Call): Promise<AgentAnswer> {
       return written(call, plan, `Add a block from ${iso(start)} to ${iso(end)}`)
     }
     case 'edit': {
-      const { id, start: was } = blockNamed(call)
+      const { id, start: was, end: until } = blockNamed(call)
       const start = momentOf(call, 'start')
       const end = momentOf(call, 'end')
+      if (end !== null && until === null)
+        throw new Refused('bad_arguments', 'that block runs: time_tracker stop ends it now')
       const activity = activityOrNone(call)
       const note = text(call, 'note')
       const tags = tagsOf(call)
