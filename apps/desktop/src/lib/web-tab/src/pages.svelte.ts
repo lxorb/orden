@@ -58,6 +58,7 @@ const SHOT_WAITS = 300
 const LOOK_WAITS = 500
 const BLANK_WAITS = 3000
 const ARRIVES = 3000
+const COVERED_RESTS = 30_000
 export function sceneOf(page: Page, pane: Rect | null = page.pane): string {
   return JSON.stringify([page.url, page.at, pane?.width, pane?.height, globalThis.devicePixelRatio])
 }
@@ -203,6 +204,8 @@ export class Page {
   }
   onScreen = false
   lent = false
+  dozing = false
+  nodding: ReturnType<typeof setTimeout> | undefined
   playing = $state(false)
   muted = $state(false)
   filling = $state(false)
@@ -384,8 +387,19 @@ class Pages {
     void this.settle(tabId, page)
   }
   private placementOf(page: Page): Placement | null {
-    const { room, blank, onScreen, lent, grounded } = page
-    return placementOf({ room, blank, onScreen, lent, still: this.still, grounded, layering })
+    const { room, blank, onScreen, lent, dozing, grounded } = page
+    return placementOf({ room, blank, onScreen, lent, still: this.still, dozing, grounded, layering })
+  }
+  private doze(tabId: string, page: Page, covered: boolean): void {
+    if (covered === (page.nodding !== undefined)) return
+    clearTimeout(page.nodding)
+    page.nodding = undefined
+    page.dozing = false
+    if (!covered) return
+    page.nodding = setTimeout(() => {
+      page.dozing = true
+      void this.settle(tabId, page)
+    }, COVERED_RESTS)
   }
   settle(tabId: string, page: Page): Promise<void> {
     page.placing ??= new Latest(() => this.send(tabId, page))
@@ -415,7 +429,8 @@ class Pages {
     }
     if (visible && (page.pane?.width !== pane.width || page.pane.height !== pane.height)) page.shot = null
     page.pane = room.pane
-    page.shown = onScreen
+    page.shown = onScreen && visible
+    this.doze(tabId, page, onScreen && cut?.all === true)
     this.watch(tabId, page)
   }
   private watch(tabId: string, page: Page): void {
@@ -498,6 +513,7 @@ class Pages {
     page.playing = false
     page.sent = null
     clearTimeout(page.resting)
+    this.doze(tabId, page, false)
     return this.shut(tabId, true)
   }
   async ended(tabId: string): Promise<void> {

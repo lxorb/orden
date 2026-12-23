@@ -350,6 +350,21 @@ describe('a page under something', () => {
     await settle()
     expect(pages.of('a').shot).toBe('data:image/jpeg;base64,drawn')
   })
+  test('for half a minute stops drawing, and draws again the moment nothing covers it', async () => {
+    await built()
+    await settle()
+    const later = vi.spyOn(globalThis, 'setTimeout')
+    await pages.show('a', SITE, PANE, SCRIM)
+    const rests = later.mock.calls.filter(([, wait]) => wait === 30_000)
+    later.mockRestore()
+    expect(last('web_place')).toMatchObject({ visible: true, cut: ALL })
+    expect(rests).toHaveLength(1)
+    rests[0]?.[0]()
+    await settle()
+    expect(last('web_place')).toMatchObject({ tab: 'a', visible: false })
+    await pages.show('a', SITE, PANE)
+    expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, visible: true, cut: null })
+  })
   test('is not pictured anew while the app moves, and is with the newest once it is still', async () => {
     photo = 'data:image/png;base64,AAAA'
     let ended = (): void => undefined

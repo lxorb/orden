@@ -17,16 +17,19 @@ const states: Standing[] = Object.values(COVERS).flatMap((over) =>
     both.flatMap((onScreen) =>
       both.flatMap((lent) =>
         both.flatMap((still) =>
-          both.flatMap((grounded) =>
-            (['cut', 'hollows'] as const).map((layering) => ({
-              room: { ...over, pane },
-              blank,
-              onScreen,
-              lent,
-              still,
-              grounded,
-              layering,
-            })),
+          both.flatMap((dozing) =>
+            both.flatMap((grounded) =>
+              (['cut', 'hollows'] as const).map((layering) => ({
+                room: { ...over, pane },
+                blank,
+                onScreen,
+                lent,
+                still,
+                dozing,
+                grounded,
+                layering,
+              })),
+            ),
           ),
         ),
       ),
@@ -50,7 +53,8 @@ describe('where a page stands, in every state it can be in', () => {
     for (const one of drawn.filter((each) => each.onScreen)) {
       const said = placementOf(one)
       const covered = one.still || one.room?.cut?.all === true
-      if (covered && one.layering === 'hollows') expect(said).toEqual(awayFrom(pane))
+      if (covered && one.dozing && !one.lent) expect(said?.visible).toBe(false)
+      else if (covered && one.layering === 'hollows') expect(said).toEqual(awayFrom(pane))
       else {
         expect(said).toMatchObject({ pane, visible: true, away: false })
         const lies = one.grounded && !one.room?.shaded?.all
