@@ -62,31 +62,14 @@ devices.get('/', async (context) => {
   const user = context.get('user')
   const mine = await sessionIn(context.req.header('authorization'))
   const { results } = await context.env.DB.prepare(
-    `select d.id, d.name, d.platform, d.app, d.created_at, d.last_seen_at,
-            (select 1 from sessions s where s.id = d.session_id and s.token_hash = ?2) as current
+    `select d.id, d.name, d.platform, coalesce(d.app, '') as app, d.created_at as createdAt,
+            d.last_seen_at as lastSeenAt,
+            exists (select 1 from sessions s where s.id = d.session_id and s.token_hash = ?2) as current
        from devices d
       where d.user_id = ?1 and d.revoked_at is null
       order by d.last_seen_at desc, d.created_at desc`,
   )
     .bind(user.id, mine)
-    .all<{
-      id: string
-      name: string
-      platform: string
-      app: string | null
-      created_at: number
-      last_seen_at: number | null
-      current: number | null
-    }>()
-  return context.json({
-    devices: results.map((one) => ({
-      id: one.id,
-      name: one.name,
-      platform: one.platform,
-      app: one.app ?? '',
-      createdAt: one.created_at,
-      lastSeenAt: one.last_seen_at,
-      current: one.current === 1,
-    })),
-  })
+    .all<{ current: number }>()
+  return context.json({ devices: results.map((one) => ({ ...one, current: one.current === 1 })) })
 })
