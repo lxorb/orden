@@ -18,7 +18,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   stop()
-  rooms.planes.clear()
+  rooms.drawing('note', null)
 })
 const does = (type: string) => node.firstChild?.dispatchEvent(new Event(type, { bubbles: true }))
 test.each(['keydown', 'beforeinput', 'pointerdown', 'pointerup', 'wheel'])('a %s in the note is work in it', (type) => {
@@ -28,7 +28,7 @@ test.each(['keydown', 'beforeinput', 'pointerdown', 'pointerup', 'wheel'])('a %s
 test('a pointer passing over is work on a plane, not in words', () => {
   does('pointermove')
   expect(worked).not.toHaveBeenCalled()
-  rooms.planes.set('note', {} as PlaneSurface)
+  rooms.drawing('note', {} as PlaneSurface)
   does('pointermove')
   expect(worked).toHaveBeenCalledOnce()
 })

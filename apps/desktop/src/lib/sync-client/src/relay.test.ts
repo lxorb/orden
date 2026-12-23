@@ -126,7 +126,7 @@ function board(...ids: string[]): Canvas {
   return { ...emptyCanvas(), nodes: ids.map(card) }
 }
 function drawingOf(key: string, surface: Surface) {
-  rooms.planes.set(key, surface)
+  rooms.drawing(key, surface)
   return {
     key,
     path: 'Boards/plan.canvas',
@@ -134,7 +134,7 @@ function drawingOf(key: string, surface: Surface) {
   }
 }
 beforeEach(() => {
-  rooms.planes.clear()
+  for (const key of rooms.planes.keys()) rooms.drawing(key, null)
   rooms.present = {}
   rooms.seen = {}
   rooms.carried.clear()
@@ -295,7 +295,7 @@ describe('a canvas open in a window that does not sync', () => {
     remote.setLocalStateField('hand', { x: 1, y: 2 })
     applyAwarenessUpdate(device.awareness, encodeAwarenessUpdate(remote, [remote.clientID]), 'room')
     expect(surface.hands.map((one) => one.at)).toEqual([{ x: 1, y: 2 }])
-    rooms.planes.delete('k1')
+    rooms.drawing('k1', null)
     window.follow([], () => ID)
     expect(surface.shared).toBeNull()
     expect(surface.hands).toEqual([])
