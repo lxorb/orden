@@ -1,6 +1,6 @@
 import { subprotocol } from '@orden/rooms'
 import { BEAT, BEAT_ANSWER, CLOSES_PROTOCOL } from '@orden/sync-core'
-import { BEAT_EVERY, roomDelay } from '../../platform/src/api'
+import { BEAT_EVERY, retrying } from '../../platform/src/api'
 import { BASE } from '../../accounts/src/api'
 
 const SILENT_BEATS = 3
@@ -16,8 +16,7 @@ function roomUrl(noteId: string): string {
 }
 export class RoomSocket {
   private socket: WebSocket | null = null
-  private timer: ReturnType<typeof setTimeout> | null = null
-  private tries = 0
+  private readonly retry = retrying(() => this.connect())
   private stopped = false
   private beat: ReturnType<typeof setInterval> | null = null
   private opening: ReturnType<typeof setTimeout> | null = null
@@ -34,7 +33,6 @@ export class RoomSocket {
   }
   start() {
     this.stopped = false
-    if (typeof window !== 'undefined') window.addEventListener('online', this.back)
     this.connect()
   }
   send(message: Uint8Array): boolean {
@@ -44,17 +42,8 @@ export class RoomSocket {
   }
   stop() {
     this.stopped = true
-    if (typeof window !== 'undefined') window.removeEventListener('online', this.back)
-    if (this.timer) clearTimeout(this.timer)
-    this.timer = null
+    this.retry.rest()
     this.drop()
-  }
-  private readonly back = () => {
-    if (!this.timer) return
-    clearTimeout(this.timer)
-    this.timer = null
-    this.tries = 0
-    this.connect()
   }
   private drop() {
     if (this.beat) clearInterval(this.beat)
@@ -88,7 +77,7 @@ export class RoomSocket {
         this.lost(socket)
         return
       }
-      this.tries = 0
+      this.retry.rest()
       try {
         socket.send(BEAT)
       } catch {
@@ -131,11 +120,6 @@ export class RoomSocket {
     socket.onerror = () => undefined
   }
   private again() {
-    if (this.stopped || this.timer) return
-    this.tries++
-    this.timer = setTimeout(() => {
-      this.timer = null
-      this.connect()
-    }, roomDelay(this.tries))
+    if (!this.stopped) this.retry.again()
   }
 }
