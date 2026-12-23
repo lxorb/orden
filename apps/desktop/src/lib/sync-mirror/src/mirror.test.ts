@@ -483,9 +483,9 @@ describe('a note renamed on this machine', () => {
       rule: 'ask',
       clashed: () => undefined,
       held: new Set([`${ROOT}/Two.md`]),
-      asked: new Set([id]),
+      asked: () => 2,
     })
-    await push(mirror, 'token', NOBODY, { held: new Set([`${ROOT}/Two.md`]), asked: new Set([id]) })
+    await push(mirror, 'token', NOBODY, { held: new Set([`${ROOT}/Two.md`]), asked: () => 2 })
     expect(fake.calls.filter((one) => /^(deleteNote|createNote)/.test(one))).toEqual([])
     expect(fake.remote.get(id)).toMatchObject({ deleted: false, content: `${HERE}there\n` })
   })
@@ -512,7 +512,7 @@ describe('a note renamed on this machine', () => {
     await pull(mirror, 'token', NOBODY, { rule: 'ask', clashed: (one) => clashes.push(one) })
     await push(mirror, 'token', NOBODY, {
       held: new Set(clashes.map((one) => one.path)),
-      asked: new Set(clashes.map((one) => one.id)),
+      asked: () => clashes.at(-1)?.version,
     })
     expect(fake.calls.filter((one) => /^(deleteNote|createNote)/.test(one))).toEqual([])
     expect(fake.remote.get(id)).toMatchObject({
@@ -547,9 +547,9 @@ describe('a note renamed on this machine', () => {
       rule: 'ask',
       clashed: (one) => clashes.push(one),
       held: new Set([`${ROOT}/Two.md`]),
-      asked: new Set([id]),
+      asked: (one) => (one === id ? (clashes.at(-1)?.version ?? 2) : undefined),
     })
-    await push(mirror, 'token', NOBODY, { held: new Set([`${ROOT}/Two.md`]), asked: new Set([id]) })
+    await push(mirror, 'token', NOBODY, { held: new Set([`${ROOT}/Two.md`]), asked: () => 2 })
     expect(fake.remote.get(id)).toMatchObject({ path: 'Two.md', content: `${HERE}there\n` })
     expect(fake.calls.filter((one) => /^(deleteNote|createNote|writeNote)/.test(one))).toEqual([
       'writeNote Two.md',
@@ -576,7 +576,7 @@ describe('a note renamed on this machine', () => {
       rule: 'ask',
       clashed: (one) => clashes.push(one),
       held: new Set([`${ROOT}/Three.md`]),
-      asked: new Set([id]),
+      asked: () => clashes.at(-1)?.version ?? 2,
     })
     expect(fake.remote.get(id)).toMatchObject({ path: 'Three.md', content: `${HERE}there\n` })
     expect(back.notes['Three.md']).toMatchObject({ id, hash: '' })
@@ -1017,7 +1017,7 @@ describe('a note both sides changed, when somebody chose to be asked', () => {
     expect(fake.disk.get(`${ROOT}/note.md`)).toBe('base\nwritten here\n')
     expect(conflicts()).toEqual([])
     expect(fake.calls).toEqual([])
-    expect(mirror.notes['note.md']).toEqual({ id, version: 2, hash: '', undecided: true })
+    expect(mirror.notes['note.md']).toEqual({ id, version: 0, hash: '' })
   })
   test('and a push while the question waits sends nothing over the other copy', async () => {
     const { mirror, id } = await disagreeing()

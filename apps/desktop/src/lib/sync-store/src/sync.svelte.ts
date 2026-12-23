@@ -550,7 +550,7 @@ class Sync {
       rule: modes.conflicts,
       clashed: (clash) => record.clash(clash),
       held: record.held,
-      asked: new Set(record.clashes.map((one) => one.id)),
+      asked: (id) => record.clashes.find((one) => one.id === id)?.version,
       kept: (path) => workspace().archivedIn(mirror.root, path),
     }
   }
@@ -602,7 +602,7 @@ class Sync {
           const sending = {
             held: record.held,
             papers: isNative,
-            asked: new Set(record.clashes.map((one) => one.id)),
+            ...(waiting.asked ? { asked: waiting.asked } : {}),
             ...(waiting.rule ? { rule: waiting.rule } : {}),
             ...(waiting.clashed ? { clashed: waiting.clashed } : {}),
             refused: (path: string) => this.notWritten(joinPath(mirror.root, path)),
