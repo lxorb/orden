@@ -28,7 +28,11 @@ afterEach(() => {
   account.token = null
   account.user = null
 })
-const settle = () => vi.waitFor(() => expect(server.saved.length).toBeGreaterThan(0))
+const settle = () =>
+  vi.waitFor(() => {
+    expect(server.saved.length).toBeGreaterThan(0)
+    expect(localStorage.getItem('orden:todo-remind-owed')).toBeNull()
+  })
 describe('the reminders of Orden Todo', () => {
   test('take the time the account keeps, and Off as off', async () => {
     const reminders = new Reminders()

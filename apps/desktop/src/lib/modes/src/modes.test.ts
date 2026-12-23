@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { EditorView } from '@orden/editor'
+import type { By } from '../../accounts/src/api'
 import { familyName } from './modes.svelte'
 import { memoryStorage } from '../../../../test/disk'
 
@@ -696,10 +697,11 @@ describe('another account in the same window (#2344)', () => {
     const { account } = await import('../../accounts/src/account.svelte')
     const line = { offline: false }
     Object.assign(api, {
-      saveSettings: async (token: string, patch: Record<string, unknown>) => {
+      saveSettings: async (by: By, patch: Record<string, unknown>) => {
         if (line.offline) throw new Error('offline')
-        server[token] = { ...server[token], ...patch }
-        return { settings: server[token] }
+        const who = typeof by === 'string' ? by : by.lend((token) => token)
+        server[who] = { ...server[who], ...patch }
+        return { settings: server[who] }
       },
       settings: async (token: string) => {
         if (line.offline) throw new Error('offline')

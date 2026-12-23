@@ -125,11 +125,13 @@ describe('turning a kind off', () => {
   })
 })
 describe('the account', () => {
-  test('is told, and told null for every kind back on', () => {
+  test('is told, and told null for every kind back on', async () => {
+    const told = () => saved.map(([, patch]) => patch)
     token = 'token'
     setKind('web', false)
+    await vi.waitFor(() => expect(told()).toEqual([{ hiddenKinds: ['web'] }]))
     setKind('web', true)
-    expect(saved.map(([, patch]) => patch)).toEqual([{ hiddenKinds: ['web'] }, { hiddenKinds: null }])
+    await vi.waitFor(() => expect(told()).toEqual([{ hiddenKinds: ['web'] }, { hiddenKinds: null }]))
   })
   test('is followed, the last machine to change it winning', () => {
     receive({ hiddenKinds: ['canvas', 'something-new'] })
@@ -139,18 +141,18 @@ describe('the account', () => {
     expect(hiddenKinds.offers('canvas')).toBe(true)
     expect(localStorage.getItem('orden:hidden-kinds')).toBeNull()
   })
-  test('keeps a change it was not told of yet over the older list it still holds', () => {
+  test('keeps a change it was not told of yet over the older list it still holds', async () => {
     setWord(EXPERIMENTAL_WORD, true)
     token = 'token'
     receive({ hiddenKinds: [] })
     expect(hiddenKinds.hidden).toEqual([EXPERIMENTAL_WORD])
-    expect(saved).toEqual([['token', { hiddenKinds: [EXPERIMENTAL_WORD] }]])
+    await vi.waitFor(() => expect(saved).toEqual([['token', { hiddenKinds: [EXPERIMENTAL_WORD] }]]))
   })
-  test('that never heard of it takes this machine’s list', () => {
+  test('that never heard of it takes this machine’s list', async () => {
     setKind('pages', false)
     token = 'token'
     receive({})
-    expect(saved).toEqual([['token', { hiddenKinds: ['pages'] }]])
+    await vi.waitFor(() => expect(saved).toEqual([['token', { hiddenKinds: ['pages'] }]]))
   })
 })
 describe('another account signing in on this window', () => {

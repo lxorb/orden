@@ -236,18 +236,27 @@ describe('the account across windows', () => {
   })
 })
 describe('a list or a map kept on the account', () => {
-  const server = { settings: {} as Record<string, unknown>, offline: false }
+  const server = {
+    settings: {} as Record<string, unknown>,
+    offline: false,
+    asked: 0,
+    held: null as Promise<void> | null,
+    loses: false,
+  }
   const kept = new Map<string, string>()
   beforeEach(() => {
     kept.clear()
-    server.settings = {}
-    server.offline = false
+    Object.assign(server, { settings: {}, offline: false, asked: 0, held: null, loses: false })
     vi.stubGlobal('localStorage', memoryStorage(kept))
-    vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
-      if (server.offline || !url.endsWith('/v1/settings')) return Promise.reject(new Error('offline'))
-      if (init.method === 'PATCH' && typeof init.body === 'string')
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (server.offline || !url.endsWith('/v1/settings')) throw new Error('offline')
+      if (init.method === 'PATCH' && typeof init.body === 'string') {
+        server.asked++
+        await server.held
         Object.assign(server.settings, JSON.parse(init.body))
-      return Promise.resolve(new Response(JSON.stringify({ settings: structuredClone(server.settings) })))
+        if (server.loses) throw new Error('offline')
+      }
+      return new Response(JSON.stringify({ settings: structuredClone(server.settings) }))
     })
     account.token = 'token'
     account.user = { id: 'u1', email: 'ada@example.org', name: 'Ada' }
@@ -298,6 +307,60 @@ describe('a list or a map kept on the account', () => {
     server.settings.shortcuts = { save: 'Mod-s', find: 'Mod-f' }
     await api.saveSettings('token', { shortcuts: { save: 'Mod-s' }, preset: 'vscode' })
     expect(server.settings).toEqual({ shortcuts: { save: 'Mod-s', find: 'Mod-f' }, preset: 'vscode' })
+  })
+  const FIRST = { preset: 'orden', shortcuts: { save: 'Mod-s', find: 'Mod-f' }, archivedSpaces: ['a'] }
+  const CHANGED = { preset: 'vscode', shortcuts: { save: 'Mod-x', find: 'Mod-f' }, archivedSpaces: ['b'] }
+  const BACK = { ...FIRST, shortcuts: { save: 'Mod-s', find: 'Mod-g' } }
+  test('changed back in this window or another while the change is on its way is changed back on the account (lxorb/orden-issues#2633)', async () => {
+    await heard(FIRST)
+    const [here, there] = [new AccountOwed('orden:test-owed-back'), new AccountOwed('orden:test-owed-back')]
+    let free: () => void = () => undefined
+    server.held = new Promise((resolve) => (free = resolve))
+    here.send(CHANGED)
+    await vi.waitFor(() => expect(server.asked).toBe(1))
+    there.send(BACK)
+    await new Promise((done) => setTimeout(done, 20))
+    expect(server.asked).toBe(1)
+    free()
+    await vi.waitFor(() => expect(there.standing).toBe(false))
+    expect(server.settings).toEqual(BACK)
+  })
+  async function answerLost(first: Record<string, unknown>, change: Record<string, unknown>) {
+    await heard(first)
+    server.loses = true
+    const before = new AccountOwed('orden:test-owed-lost')
+    before.send(change)
+    await vi.waitFor(() => expect(server.settings).toEqual(change))
+    await new Promise((done) => setTimeout(done, 20))
+    expect(before.standing).toBe(true)
+    server.loses = false
+    return new AccountOwed('orden:test-owed-lost')
+  }
+  test('changed back after the answer to the change was lost is changed back on the account, beside what another device added (lxorb/orden-issues#2633)', async () => {
+    const owed = await answerLost(FIRST, CHANGED)
+    server.settings.archivedSpaces = ['b', 'c']
+    owed.send(BACK)
+    await owed.settle(account.me!)
+    expect(server.settings).toEqual({ ...BACK, archivedSpaces: ['c', 'a'] })
+    expect(owed.standing).toBe(false)
+  })
+  test('emptied and then filled in part after the answer was lost is whole on the account (lxorb/orden-issues#2633)', async () => {
+    const hours = { days: [1, 2], from: 8, to: 17 }
+    const owed = await answerLost({ hiddenKinds: ['x', 'y'], chatHours: hours }, { hiddenKinds: null, chatHours: null })
+    const filled = { hiddenKinds: ['x'], chatHours: { ...hours, to: 18 } }
+    owed.send(filled)
+    await owed.settle(account.me!)
+    expect(server.settings).toEqual(filled)
+  })
+  test('changed back before the account is known again is changed back on the account (lxorb/orden-issues#2633)', async () => {
+    const owed = await answerLost(FIRST, CHANGED)
+    const { user } = account
+    account.user = null
+    owed.send(BACK)
+    account.user = user
+    await owed.settle(account.me!)
+    expect(server.settings).toEqual(BACK)
+    expect(owed.standing).toBe(false)
   })
 })
 describe('settings owed when the account signs out', () => {
