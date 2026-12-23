@@ -1,7 +1,6 @@
-import { heardElsewhere, withOrWithout, isRecord, Shared } from '../../platform/src/api'
+import { withOrWithout, isRecord, Kept } from '../../platform/src/api'
 import { originKey } from '@orden/scan/web-address'
 
-const STORAGE_KEY = 'orden:web-grants'
 export const ASKS = [
   'camera',
   'microphone',
@@ -60,21 +59,10 @@ function readTable(read: unknown): Table {
   return out
 }
 class Grants {
-  private readonly kept = new Shared(STORAGE_KEY, readTable)
-  private changed = $state(0)
+  private readonly kept = new Kept('orden:web-grants', readTable)
   private privately = $state.raw<Table>({})
-  constructor() {
-    heardElsewhere([STORAGE_KEY], () => this.changed++)
-  }
-  private by(): Table {
-    this.heardChange()
-    return this.kept.get()
-  }
-  private heardChange(): number {
-    return this.changed
-  }
   of(site: string, privately = false): Partial<Record<Ask, Answer>> {
-    const by = this.by()
+    const by = this.kept.value
     if (!privately) return by[site] ?? {}
     const blocked = Object.entries(by[site] ?? {}).filter(([, said]) => said === 'block')
     return { ...Object.fromEntries(blocked), ...this.privately[site] }
@@ -84,32 +72,20 @@ class Grants {
   }
   remember(site: string, ask: Ask, answer: Answer | null, privately = false) {
     if (!site) return
-    const before = (privately ? this.privately : this.by())[site] ?? {}
-    const kept = Object.fromEntries(Object.entries(before).filter(([one]) => one !== ask)) as Partial<
-      Record<Ask, Answer>
-    >
-    if (answer !== null) kept[ask] = answer
-    if (privately) {
-      this.privately = withOrWithout(this.privately, site, Object.keys(kept).length ? kept : null)
-      return
-    }
-    this.write(withOrWithout(this.by(), site, Object.keys(kept).length ? kept : null))
+    this.change(privately, (all) => {
+      const said = withOrWithout<Answer>(all[site] ?? {}, ask, answer)
+      return withOrWithout(all, site, Object.keys(said).length ? said : null)
+    })
   }
-  private write(all: Table) {
-    this.kept.set(all, JSON.stringify(all))
-    this.changed++
+  private change(privately: boolean, make: (all: Table) => Table) {
+    if (privately) this.privately = make(this.privately)
+    else this.kept.change(make)
   }
   leftPrivate() {
     this.privately = {}
   }
   forget(site: string, privately = false) {
-    if (privately) {
-      this.privately = withOrWithout<Partial<Record<Ask, Answer>>>(this.privately, site, null)
-      return
-    }
-    const all = this.by()
-    if (!all[site]) return
-    this.write(withOrWithout<Partial<Record<Ask, Answer>>>(all, site, null))
+    this.change(privately, (all) => withOrWithout<Table[string]>(all, site, null))
   }
 }
 export const grants = new Grants()

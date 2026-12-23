@@ -101,8 +101,7 @@ export async function mergeOld(): Promise<void> {
   }
   if (!whole) return
   for (const space of spaces) {
-    const from = oldHistory(space)
-    visited.fold(from, HISTORY, folded(visited.all(HISTORY), visited.all(from)))
+    visited.fold(oldHistory(space), HISTORY, folded)
   }
   forget(OLD)
   forget(OLD_UP)

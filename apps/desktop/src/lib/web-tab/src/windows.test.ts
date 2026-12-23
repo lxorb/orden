@@ -48,11 +48,16 @@ test('a zoom or a mute in one window is kept through the other window’s next o
   expect(b.isMuted('one.example')).toBe(true)
 })
 test('permissions reset in one window are not answered back by the other', async () => {
+  const page = new EventTarget()
+  vi.stubGlobal('window', page)
+  const heard = () => page.dispatchEvent(Object.assign(new Event('storage'), { key: 'orden:web-grants' }))
   const [a, b] = await twice(async () => (await import('./permissions.svelte')).grants)
   a.remember('one.example', 'camera', 'allow')
+  heard()
   expect(b.said('one.example', 'camera')).toBe('allow')
   a.forget('one.example')
   b.remember('two.example', 'camera', 'block')
+  heard()
   const kept = disk.getItem('orden:web-grants') ?? ''
   expect(kept).not.toContain('one.example')
   expect(kept).toContain('two.example')

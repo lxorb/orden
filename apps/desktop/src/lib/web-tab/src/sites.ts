@@ -1,7 +1,7 @@
-import { withOrWithout, isNumber, recordOf, Shared, stringList } from '../../platform/src/api'
+import { withOrWithout, isNumber, Kept, recordOf, stringList } from '../../platform/src/api'
 
-const muted = new Shared('orden:web-muted', (value) => new Set(stringList(value) ?? []))
-const zooms = new Shared('orden:web-zooms', (value) => recordOf(value, isNumber))
+const muted = new Kept('orden:web-muted', (value) => stringList(value) ?? [])
+const zooms = new Kept('orden:web-zooms', (value) => recordOf(value, isNumber))
 const asides = new Map<string, { muted: Map<string, boolean>; zooms: Map<string, number> }>()
 function asideOf(tab: string) {
   let one = asides.get(tab)
@@ -16,7 +16,7 @@ export function asideFor(tab: string, page: { inPrivate: boolean }): string | un
 }
 export function isMuted(site: string, aside?: string): boolean {
   if (site === '') return false
-  return asides.get(aside ?? '')?.muted.get(site) ?? muted.get().has(site)
+  return asides.get(aside ?? '')?.muted.get(site) ?? muted.now.includes(site)
 }
 export function setMuted(site: string, on: boolean, aside?: string): void {
   if (!site) return
@@ -24,13 +24,10 @@ export function setMuted(site: string, on: boolean, aside?: string): void {
     asideOf(aside).muted.set(site, on)
     return
   }
-  const all = new Set(muted.get())
-  if (on) all.add(site)
-  else all.delete(site)
-  muted.set(all, JSON.stringify([...all]))
+  muted.change((all) => [...all.filter((one) => one !== site), ...(on ? [site] : [])])
 }
 export function zoomOf(site: string, aside?: string): number {
-  return asides.get(aside ?? '')?.zooms.get(site) ?? zooms.get()[site] ?? 1
+  return asides.get(aside ?? '')?.zooms.get(site) ?? zooms.now[site] ?? 1
 }
 export function keepZoom(site: string, factor: number, aside?: string): void {
   if (!site || !Number.isFinite(factor) || factor <= 0) return
@@ -39,14 +36,13 @@ export function keepZoom(site: string, factor: number, aside?: string): void {
     asideOf(aside).zooms.set(site, round)
     return
   }
-  const all = withOrWithout(zooms.get(), site, round === 1 ? null : round)
-  zooms.set(all, JSON.stringify(all))
+  zooms.change((all) => withOrWithout(all, site, round === 1 ? null : round))
 }
 export function forgetAside(tab: string): void {
   asides.delete(tab)
 }
 export function reread(): void {
-  muted.drop()
-  zooms.drop()
+  muted.reread()
+  zooms.reread()
   asides.clear()
 }
