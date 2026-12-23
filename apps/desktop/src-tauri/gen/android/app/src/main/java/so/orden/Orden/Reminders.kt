@@ -65,7 +65,7 @@ object Reminders {
     val now = System.currentTimeMillis()
     val turn = AlarmList.next(change(held(context, now), now), now)
     wake(context, manager, turn.wake)
-    turn.ring.forEachIndexed { place, alarm -> show(context, alarm, silent = place > 0) }
+    turn.ring.forEachIndexed { place, alarm -> show(context, alarm, now, silent = place > 0) }
     prefs(context).edit().putString(HELD, toJson(turn.held).toString()).remove(PLAN).apply()
   }
 
@@ -112,7 +112,7 @@ object Reminders {
     prefs(context).edit().putString(PRESSES, waiting.toString()).apply()
   }
 
-  private fun show(context: Context, alarm: Alarm, silent: Boolean) {
+  private fun show(context: Context, alarm: Alarm, now: Long, silent: Boolean) {
     channel(context)
     val words = words(context)
     val code = AlarmList.requestCode(alarm.id)
@@ -131,7 +131,7 @@ object Reminders {
         .setSmallIcon(R.drawable.ic_reminder)
         .setColor(context.getColor(R.color.notify_accent))
         .setContentTitle(alarm.title)
-        .setContentText(alarm.body)
+        .setContentText(AlarmList.wordsAt(alarm, now))
         .setCategory(NotificationCompat.CATEGORY_REMINDER)
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setWhen(alarm.next ?: alarm.at)
@@ -258,6 +258,8 @@ object Reminders {
           hash = one.optString("hash"),
           line = one.optInt("line"),
           next = one.optLong("next", one.optLong("at")).takeIf { it > 0 },
+          until = one.optLong("until", Long.MAX_VALUE),
+          after = one.optString("after"),
         )
       )
     }
@@ -279,6 +281,8 @@ object Reminders {
           .put("hash", one.hash)
           .put("line", one.line)
           .put("next", one.next ?: 0L)
+          .put("until", one.until)
+          .put("after", one.after)
       )
     }
     return out

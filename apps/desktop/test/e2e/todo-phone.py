@@ -152,8 +152,8 @@ def reminders_ring_open_closed_and_late() -> None:
     told = lambda: adb("shell", "run-as", PHONE.package, "cat", "shared_prefs/orden.reminders.xml", check=False)
     check(until(30, lambda: all(f"Ring {what}" in told() for what, _, _ in cases), 2), "the phone was not told of every reminder")
     try:
-        for (what, _, _), stamp in zip(cases, stamps):
-            title = f"Ring {what}"
+        for (what, ahead, when), stamp in zip(cases, stamps):
+            title, body = f"Ring {what}", "Overdue" if when > ahead else "Due today"
             check(until(30, rings, 2), f"no alarm was set before the reminder with the app {what}")
             check(not notified(PHONE.package, title), f"{title!r} is shown before its time")
             if what in ("in the background", "closed"):
@@ -169,6 +169,7 @@ def reminders_ring_open_closed_and_late() -> None:
             if what == "closed by force":
                 PHONE.again()
             check(until(150, lambda title=title: notified(PHONE.package, title), 3), f"the reminder never rang with the app {what}")
+            check(notified(PHONE.package, title, body=body), f"{title!r} does not say {body!r}")
             PHONE.shot(f"ring-{what.replace(' ', '-')}")
             PHONE.again()
             check(until(30, rings, 2), f"no alarm was set after the reminder with the app {what}")
