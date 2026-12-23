@@ -30,7 +30,7 @@ export type InternalChange =
   | ({ kind: 'created' | 'modified' } & Stamped)
   | { kind: 'removed'; path: string; dir: boolean; id: string | null }
   | ({ kind: 'renamed'; from: string } & Stamped)
-export type Reading = { kind: 'open' } | { kind: 'unreadable'; why: string }
+export type Reading = { kind: 'current' } | { kind: 'behind' } | { kind: 'unreadable'; why: string }
 type Channel = ReturnType<NonNullable<InternalWorld['channel']>>
 export interface InternalBytes {
   readText(key: string): Promise<string | null>
@@ -142,10 +142,9 @@ export class InternalFolder {
   private id: string | undefined
   private gen = 0
   private holding: 0 | 1 = 1
-  private stale = true
   private readonly listeners = new Set<(changes: InternalChange[]) => void>()
   private untold: InternalChange[] = []
-  private reading: Reading = { kind: 'open' }
+  private reading: Reading = { kind: 'behind' }
   private readonly readers = new Set<(now: Reading) => void>()
   private readonly channel: Channel | null
   private constructor(
@@ -174,9 +173,12 @@ export class InternalFolder {
     return () => this.readers.delete(listener)
   }
   private become(now: Reading) {
-    const was = this.reading.kind
+    const was = this.reading.kind === 'unreadable'
     this.reading = now
-    if (now.kind !== was) for (const listener of [...this.readers]) listener(now)
+    if ((now.kind === 'unreadable') !== was) for (const listener of [...this.readers]) listener(now)
+  }
+  private heardOf(gen: number) {
+    if (gen > this.gen && this.reading.kind === 'current') this.become({ kind: 'behind' })
   }
   private async load() {
     const read = await Promise.all([this.bytes.slot(0), this.bytes.slot(1)]).then(
@@ -202,21 +204,20 @@ export class InternalFolder {
       this.paths.set(this.keyOf(path), { path, entry })
     }
     this.trashed = newest?.trash ?? []
-    this.stale = false
-    this.become({ kind: 'open' })
+    this.become({ kind: 'current' })
   }
   private fromAnother(message: unknown) {
     if (typeof message !== 'object' || message === null) return
     const said = message as { gen?: unknown; changes?: unknown }
     if (typeof said.gen !== 'number') return
-    if (said.gen > this.gen) this.stale = true
+    this.heardOf(said.gen)
     const changes = Array.isArray(said.changes) ? (said.changes as InternalChange[]) : []
     if (!changes.length) return
     this.untold.push(...changes)
     void this.fresh().catch(() => undefined)
   }
   async fresh(): Promise<void> {
-    if (this.stale) await this.load()
+    if (this.reading.kind !== 'current') await this.load()
     this.tell(this.untold.splice(0))
   }
   heard(listener: (changes: InternalChange[]) => void): () => void {
@@ -229,7 +230,7 @@ export class InternalFolder {
   }
   private async change(change: () => InternalChange[] | null | Promise<InternalChange[] | null>): Promise<void> {
     const run = async (turn: Writes) => {
-      if ((this.world.newest?.read() ?? 0) > this.gen) this.stale = true
+      this.heardOf(this.world.newest?.read() ?? 0)
       await this.fresh()
       const paths = new Map(this.paths)
       const trashed = [...this.trashed]
@@ -345,8 +346,7 @@ export class InternalFolder {
       const got = await read({ ...entry, key })
       if (got !== null && got !== undefined) return got
       await this.change(async () => {
-        this.stale = true
-        await this.fresh()
+        await this.load()
         return null
       })
       entry = this.atNow(path)

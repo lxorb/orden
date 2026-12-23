@@ -176,7 +176,7 @@ export class Mirror {
     this.seen = base.seen
     this.stops.push(
       this.folder.readable((now) => {
-        if (now.kind === 'open') void this.queue(() => this.settle(null))
+        if (now.kind === 'current') void this.queue(() => this.settle(null))
       }),
     )
     this.stops.push(
