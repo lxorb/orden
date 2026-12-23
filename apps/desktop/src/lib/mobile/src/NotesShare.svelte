@@ -79,7 +79,7 @@
   placesLabel="Folder"
   {placesOf}
   {save}
-  failed={(place) => `It could not be saved in ${whereOf(place)}. Choose another place.`}
+  failed={(place: SharePlace) => `It could not be saved in ${whereOf(place)}. Choose another place.`}
   {onanswer}
 >
   {#snippet placeMark(one: SharePlace)}

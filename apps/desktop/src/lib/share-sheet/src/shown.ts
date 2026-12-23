@@ -4,7 +4,7 @@ import ShareSheet from './ShareSheet.svelte'
 
 const LINGER = 5000
 const GONE = 400
-function showOver<Props extends Record<string, unknown>>(component: Component<Props>, props: Props): () => void {
+export function showOver<Props extends Record<string, unknown>>(component: Component<Props>, props: Props): () => void {
   let shown: ReturnType<typeof mount> | null = mount(component, { target: document.body, props })
   return () => {
     if (!shown) return
@@ -13,20 +13,19 @@ function showOver<Props extends Record<string, unknown>>(component: Component<Pr
     void unmount(going, { outro: true })
   }
 }
-export interface Asking<Answer> {
+export interface Asking<Answer extends object> {
   Sheet: typeof ShareSheet
   onanswer: (answer: Answer | null) => void
 }
-export function askOver<Props extends object, Answer>(
-  component: Component<Props & Asking<Answer>>,
-  props: Props,
-): Promise<Answer | null> {
+export function askOver<Answer extends object>(show: (asking: Asking<Answer>) => () => void): Promise<Answer | null> {
   return new Promise((settle) => {
-    const onanswer = (answer: Answer | null) => {
-      settle(answer)
-      setTimeout(close, GONE)
-    }
-    const close = showOver(component, { ...props, Sheet: ShareSheet, onanswer })
+    const close = show({
+      Sheet: ShareSheet,
+      onanswer: (answer) => {
+        settle(answer)
+        setTimeout(close, GONE)
+      },
+    })
   })
 }
 let gone: (() => void) | null = null

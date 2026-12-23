@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import { account } from '../../accounts/src/api'
+  import { PhoneFrame } from '../../phone-kit/src/api'
   import { loadSignIn } from '../../sign-in/src/api'
   import { SheetMenu, SheetPrompt } from '../../ui-controls/src/api'
   import { Unloaded } from '../../ui-kit/src/api'
@@ -37,25 +38,11 @@
     <Unloaded />
   {/await}
 {:else}
-  <div class="app" {...rest}>
+  <PhoneFrame {...rest}>
     {@render children()}
     <OwnUndo />
-  </div>
+  </PhoneFrame>
   {@render sheets?.()}
   <SheetMenu />
   <SheetPrompt />
 {/if}
-
-<style>
-  .app {
-    position: fixed;
-    inset: 0 0 var(--keyboard);
-    display: flex;
-    flex-direction: column;
-    padding: var(--inset-top, 0px) var(--inset-right, 0px) var(--inset-bottom, 0px) var(--inset-left, 0px);
-    background: var(--bg);
-    color: var(--text);
-    font-family: var(--font-ui);
-    -webkit-font-smoothing: antialiased;
-  }
-</style>

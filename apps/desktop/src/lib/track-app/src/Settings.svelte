@@ -44,7 +44,7 @@
       <NextRow label="Activities and goals" onclick={onactivities} />
     </span>
     <WeekRow />
-    <SwitchRow label="Reminders" on={reminders.on} data-track-reminders onchange={(on) => reminders.set(on)} />
+    <SwitchRow label="Reminders" on={reminders.on} data-track-reminders onchange={(on: boolean) => reminders.set(on)} />
   </div>
   <h2 class="orden-section">Data</h2>
   <div class="card" data-track-data>

@@ -1,5 +1,5 @@
 {
   "name": "share-sheet",
   "layer": "foundation",
-  "dependsOn": ["contracts", "platform", "ui-controls", "ui-kit"]
+  "dependsOn": ["contracts", "phone-kit", "platform", "ui-controls", "ui-kit"]
 }

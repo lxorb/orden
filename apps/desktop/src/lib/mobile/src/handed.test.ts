@@ -38,7 +38,8 @@ vi.mock('../../commands/src/api', () => ({
 }))
 vi.mock('./NotesShare.svelte', () => ({ default: null }))
 vi.mock('../../share-sheet/src/shown', () => ({
-  askOver: async (_component: unknown, { land }: { land: (chosen: object) => Promise<string | null> }) => {
+  askOver: (show: (asking: object) => unknown) => show({}),
+  showOver: async (_component: unknown, { land }: { land: (chosen: object) => Promise<string | null> }) => {
     world.asked++
     if (!world.loads) throw new Error('the share did not load')
     const { chosen } = world

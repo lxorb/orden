@@ -1,7 +1,8 @@
-<script lang="ts" generics="Answer">
+<script lang="ts" generics="Answer extends object">
   import type { Arrived } from '@orden/contracts'
   import { onDestroy, type Snippet, untrack } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
+  import { RowMark } from '../../phone-kit/src/api'
   import { log } from '../../platform/src/api'
   import { BottomSheet } from '../../ui-controls/src/api'
   import { initial, Twist } from '../../ui-kit/src/api'
@@ -183,7 +184,7 @@
             onclick={(event) => chose(event, row.place)}
           >
             {#if markOf}
-              <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d={markOf(row.place)} /></svg>
+              <RowMark d={markOf(row.place)} />
             {:else}{@render placeMark?.(row.place)}{/if}
             <span class="orden-row-label" dir="auto">{row.place.label}</span>
             {#if row.place.children?.length}
@@ -289,16 +290,6 @@
     flex: none;
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);
-  }
-  .mark {
-    width: var(--icon-md);
-    height: var(--icon-md);
-    flex: none;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.7;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .name {
     min-width: 0;

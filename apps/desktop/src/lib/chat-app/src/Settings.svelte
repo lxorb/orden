@@ -30,9 +30,14 @@
           label="Show message text"
           on={quiet.previews}
           data-chat-switch="previews"
-          onchange={(on) => quiet.setPreviews(on)}
+          onchange={(on: boolean) => quiet.setPreviews(on)}
         />
-        <SwitchRow label="Sound" on={quiet.sound} data-chat-switch="sound" onchange={(on) => quiet.setSound(on)} />
+        <SwitchRow
+          label="Sound"
+          on={quiet.sound}
+          data-chat-switch="sound"
+          onchange={(on: boolean) => quiet.setSound(on)}
+        />
         <NextRow label="Blocked people" onclick={() => (blocked = true)} />
       </div>
     </YouPage>

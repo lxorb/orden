@@ -23,7 +23,7 @@
   needsTitle
   placesLabel="Label"
   placesOf={() => places}
-  markOf={(one) => (one.id ? 'M10 4 8 20M16 4l-2 16M4.5 9h15M4 15h15' : 'M4.5 6.5h15M4.5 12h15M4.5 17.5h9')}
+  markOf={(one: SharePlace) => (one.id ? 'M10 4 8 20M16 4l-2 16M4.5 9h15M4 15h15' : 'M4.5 6.5h15M4.5 12h15M4.5 17.5h9')}
   action="Add"
   {save}
   failed={() => 'The todo could not be added. Try again.'}

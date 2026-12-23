@@ -57,7 +57,7 @@ export async function askChat(
   if (!arrived) return
   const bytes = await sharedBytes(arrived, word)
   await until(() => (chats.ready || chats.list.length > 0) && account.user !== null, Infinity)
-  const { askOver, sayShared } = await shareShown()
+  const { askOver, sayShared, showOver } = await shareShown()
   const posted: string[] = []
   const begun = new Map<string, ReturnType<typeof messagesOf>>()
   const send = async (chat: string, words: string) => {
@@ -68,7 +68,8 @@ export async function askChat(
       begun.set(chat, (left = left.slice(1)))
     }
   }
-  const sent = await askOver(ChatShare, { arrived, bytes, words: wordsOf(arrived), chats, here: nav.space, send })
+  const about = { arrived, bytes, words: wordsOf(arrived), chats, here: nav.space, send }
+  const sent = await askOver<Sent>((asking) => showOver(ChatShare, { ...about, ...asking }))
   if (!sent) return
   const went = await until(() => !posted.some((one) => chats.owes(one)), SOON)
   sayShared(`${went ? 'Sent to' : 'Waiting to send to'} ${sent.where}`, () => nav.open(sent.chat, sent.space))

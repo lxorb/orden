@@ -35,7 +35,12 @@
   {/if}
   <h2 class="orden-section">Show</h2>
   <div class="card">
-    <SwitchRow label="Done todos" on={shown.showDone} data-todo-show-done onchange={(on) => shown.setShowDone(on)} />
+    <SwitchRow
+      label="Done todos"
+      on={shown.showDone}
+      data-todo-show-done
+      onchange={(on: boolean) => shown.setShowDone(on)}
+    />
   </div>
   <h2 class="orden-section">Travel in time</h2>
   <DateField

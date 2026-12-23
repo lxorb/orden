@@ -91,7 +91,7 @@
     </div>
   </div>
   {@render children?.()}
-  {#if account.user !== null || after || onrefresh}
+  {#if account.user || !!after || !!onrefresh}
     <div class="card">
       {@render after?.()}
       {#if onrefresh}

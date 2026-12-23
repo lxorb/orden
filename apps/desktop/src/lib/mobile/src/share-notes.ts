@@ -9,8 +9,8 @@ export interface Landed {
   where: string
 }
 export async function askNotes(shared: Shared, bytes: ReadonlyMap<number, Uint8Array>, land: Land): Promise<void> {
-  const { askOver, sayShared } = await shareShown()
-  const landed = await askOver(NotesShare, { shared, bytes, land })
+  const { askOver, sayShared, showOver } = await shareShown()
+  const landed = await askOver<Landed>((asking) => showOver(NotesShare, { shared, bytes, land, ...asking }))
   const path = landed?.path
   if (path) sayShared(`Saved to ${landed.where}`, () => void workspace.open(path).catch(() => undefined))
 }
