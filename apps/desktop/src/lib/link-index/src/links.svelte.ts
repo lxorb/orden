@@ -24,6 +24,7 @@ import {
   isWebTarget,
   type LinkKind,
   paperOf,
+  PDF_SIDECAR,
   withoutBlockIds,
   withoutCode,
 } from '@orden/markdown/links'
@@ -298,7 +299,15 @@ class Links {
     this.told.carry(was, now)
     this.show(this.told)
   }
-  private async arrive(about: string, ask: () => Promise<Found | null>): Promise<void> {
+  private readonly arriving = new Set<Promise<void>>()
+  private arrive(about: string, ask: () => Promise<Found | null>): Promise<void> {
+    const run = this.answered(about, ask)
+    this.arriving.add(run)
+    const landed = () => void this.arriving.delete(run)
+    run.then(landed, landed)
+    return run
+  }
+  private async answered(about: string, ask: () => Promise<Found | null>): Promise<void> {
     const told = this.told
     const answer = told.ask(about)
     let found: Found | null = null
@@ -466,7 +475,7 @@ class Links {
   }
   named(root: string, paths: readonly string[]) {
     if (this.root === null || !samePath(root, this.root)) return
-    this.fileAdded(paths.filter((path) => !isMarkdownPath(path) && !isHiddenPath(path)))
+    this.fileAdded(paths.filter((path) => isBeside(path) && !isHiddenPath(path)))
   }
   hearIndexed(hear: (root: string, scans: readonly ScannedNote[]) => void): () => void {
     indexing.add(hear)
@@ -1007,8 +1016,13 @@ class Links {
     return run.now
   }
   private async caughtUpBy(root: string): Promise<void> {
-    if (this.root !== null && samePath(root, this.root) && !this.scanning)
-      await this.caughtUp(root, beforeMove('', '', {}), { stamps: true })
+    await Promise.allSettled(this.arriving)
+    await this.scanned()
+    if (this.root === null || !samePath(root, this.root) || this.scanning) return
+    const { told } = this
+    const { moved } = told
+    await this.caughtUp(root, beforeMove('', '', {}), { stamps: true })
+    if (this.told === told && told.moved !== moved) await this.caughtUpBy(root)
   }
   private async caughtUp(
     root: string,
@@ -1018,13 +1032,17 @@ class Links {
     let all: SpaceLinks | null = null
     await this.arrive('', async () => {
       const entries = new Map(this.notes.map((one) => [this.keyOf(one.path), one]))
-      const listed: OnDisk[] | null = how.only
+      const every: OnDisk[] | null = how.only
         ? how.only.flatMap((path) => this.relative(path) ?? []).map((path) => ({ path }))
         : how.stamps
           ? await this.listed(root)
           : null
-      all = listed ? null : await scanLinks(root)
-      if (!listed && !all) return null
+      all = every ? null : await scanLinks(root)
+      if (!every && !all) return null
+      const listed = every?.filter((one) => readsWords(one.path))
+      const beside = how.only
+        ? null
+        : (all?.files ?? every?.map((one) => one.path) ?? []).filter(isBeside).map(back.path)
       const heldFor = (path: string) => entries.get(this.keyOf(back.path(path)))
       const stale = (listed ?? []).flatMap((one) => {
         const was = heldFor(one.path)?.stamp
@@ -1041,15 +1059,22 @@ class Links {
       const got = reads.flatMap((one, at) =>
         one !== 'gone' && (one.read || (rows[at]?.stamp && !heldFor(one.note.path))) ? [one.note] : [],
       )
+      if (beside) gone.push(...(await this.gone(this.files, beside, root)))
       const notes = [...(all?.notes ?? []), ...got].map(back.note)
       const news = notes.flatMap((one) => {
         const was = this.told.notes.get(one.path)
         if (sameNote(was, one)) return []
         return [was ? { ...one, path: was.path, name: was.name } : one]
       })
-      return { notes: news, gone }
+      return { notes: news, files: beside ?? [], gone }
     })
     return all
+  }
+  private async gone(held: readonly string[], found: readonly string[], root: string): Promise<string[]> {
+    const there = new Set(found.map((path) => this.keyOf(path)))
+    const missing = held.filter((path) => !there.has(this.keyOf(path)))
+    const left = await Promise.all(missing.map((path) => onDisk(insideSpace(root, path))))
+    return missing.filter((_, at) => left[at] === 'gone')
   }
   private async listed(root: string): Promise<OnDisk[] | null> {
     if (keptShaped(root)) return null
@@ -1058,7 +1083,7 @@ class Links {
     return (
       all?.flatMap(({ path, dir, size, mtime, mark }) => {
         const relative = this.relative(path)
-        if (dir || !relative || isHiddenPath(relative) || !readsWords(relative)) return []
+        if (dir || !relative || isHiddenPath(relative)) return []
         return [{ path: relative, stamp: { size, mtime, ctime: mtime, ...(mark ? { mark } : {}) } }]
       }) ?? null
     )
@@ -1207,6 +1232,7 @@ class Links {
     this.say({ files: relative })
   }
 }
+const isBeside = (path: string): boolean => !isMarkdownPath(path) && !path.endsWith(PDF_SIDECAR)
 export const nothing = () => Promise.resolve(null)
 function heldAs(path: string): 'note' | 'plane' | 'web' | 'elsewhere' | 'file' {
   if (isMarkdownPath(path)) return 'note'
