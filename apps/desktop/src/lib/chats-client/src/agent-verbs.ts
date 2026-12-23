@@ -10,7 +10,7 @@ import { rootedAt, until } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { workspace } from '../../workspace/src/api'
 import {
-  asked,
+  permitted,
   type Call,
   count,
   done,
@@ -161,9 +161,8 @@ async function writing(call: Call, most = Infinity) {
   mayPost(chat)
   return { store, chat, words }
 }
-function askFirst(call: Call, chat: Seen, summary: string): Promise<AgentAnswer | null> {
-  if (chat.entry.members <= 1) return Promise.resolve(null)
-  return asked(call, 'publishing', summary, `chat:${chat.entry.id}`)
+async function permittedIn(call: Call, chat: Seen, summary: string): Promise<void> {
+  if (chat.entry.members > 1) await permitted(call, 'publishing', summary, `chat:${chat.entry.id}`)
 }
 function viaOf(call: Call): { via: { agent: string } } | Record<string, never> {
   const agent = call.caller.agent
@@ -185,8 +184,7 @@ export async function postMessage(call: Call): Promise<AgentAnswer> {
   const { store, chat, words } = await writing(call, MOST_BODY)
   const parent = maybe(call, 'reply_to')
   const quote = maybe(call, 'quote')
-  const question = await askFirst(call, chat, `#${chat.name}: ${words}`)
-  if (question) return question
+  await permittedIn(call, chat, `#${chat.name}: ${words}`)
   const id = await store.post(chat.entry.id, {
     body: words,
     account: chat.account,
@@ -204,8 +202,7 @@ export async function react(call: Call): Promise<AgentAnswer> {
   const on = call.args.on == null ? true : flag(call, 'on')
   mayPost(chat)
   await seqOf(store, chat, message)
-  const question = await askFirst(call, chat, `#${chat.name}: ${emoji} ${on ? '+' : '-'}`)
-  if (question) return question
+  await permittedIn(call, chat, `#${chat.name}: ${emoji} ${on ? '+' : '-'}`)
   await store.react(chat.entry.id, message, emoji, on, chat.account)
   return done(`${on ? 'Reacted' : 'Took back'} ${emoji} on ${message} in #${chat.name}.`)
 }

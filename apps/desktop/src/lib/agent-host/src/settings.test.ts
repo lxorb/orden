@@ -4,7 +4,7 @@ import { READER } from '../../automation/src/api'
 const world = vi.hoisted(() => ({ style: 'default', loaded: true }))
 vi.mock('../../agent-verbs/src/api', async (original) => ({
   ...(await original<typeof import('../../agent-verbs/src/api')>()),
-  asked: () => Promise.resolve(null),
+  permitted: () => Promise.resolve(),
 }))
 vi.mock('../../settings/src/api', async (original) => ({
   ...(await original<typeof import('../../settings/src/api')>()),

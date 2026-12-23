@@ -9,9 +9,10 @@ import { paperInches } from '../../files-out/src/api'
 import { notePath, invoke, isPicturePath, decoded } from '../../platform/src/api'
 import { storeBeside, workspace } from '../../workspace/src/api'
 import { noteEdited, writing } from './written'
-import { CAPTURE_AS, type CaptureAs, type Code, type Overview } from '../../agent-protocol/src/api'
+import { CAPTURE_AS, type CaptureAs, type Overview } from '../../agent-protocol/src/api'
 import {
-  asked,
+  askCrate,
+  permitted,
   type Call,
   done,
   flag,
@@ -94,26 +95,16 @@ async function readersPage(call: Call, tab: string, shape: CaptureAs, known: Pag
   }
 }
 async function captured(call: Call, tab: string, shape: CaptureAs): Promise<Page> {
-  const said = recordOf(
-    await invoke<unknown>('agents_capture', {
-      by: signedBy(call.caller),
-      tab,
-      shape,
-      fullPage: flag(call, 'full_page'),
-      page: paperInches(choices.page),
-    }).catch((error: unknown) => ({ status: 'error', code: 'failed', message: String(error) })),
-  )
-  if (said.status === 'error') {
-    const message = typeof said.message === 'string' ? said.message : 'the page was not read'
-    throw new Refused(String(said.code) as Code, message)
-  }
-  if (said.status !== 'ok') throw new Refused('failed', 'the page was not read')
-  const page = pageOf(recordOf(said.result), shape)
+  const read = await askCrate('agents_capture', {
+    by: signedBy(call.caller),
+    tab,
+    shape,
+    fullPage: flag(call, 'full_page'),
+    page: paperInches(choices.page),
+  })
+  const page = pageOf(read, shape)
   if (shape !== 'clip' && !page.file) throw new Refused('failed', 'the engine answered nothing')
   return page
-}
-function recordOf(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
 }
 function pageOf(record: Record<string, unknown>, shape: CaptureAs): Page {
   const words = (key: string) => (typeof record[key] === 'string' ? record[key] : '')
@@ -162,8 +153,7 @@ export async function captureToNote(call: Call): Promise<AgentAnswer> {
   if (relative === null) throw new Refused('bad_arguments', `${target} is not a markdown note`)
   const path = onDisk(place, relative)
   writableAt(place, path)
-  const question = await asked(call, null, `Capture ${page.url} into ${shownPath(relative)}`)
-  if (question) return question
+  await permitted(call, null, `Capture ${page.url} into ${shownPath(relative)}`)
   inTime(call, 'the page was kept')
   const embed = page.file ? await attachment(place, path, page.file) : null
   const words = await wordsFor(page, shape, embed)

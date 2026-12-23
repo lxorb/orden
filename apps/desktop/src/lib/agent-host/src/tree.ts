@@ -7,7 +7,7 @@ import { entryAt, withoutPictureFolders } from '../../tree/src/api'
 import { type Entry, workspace } from '../../workspace/src/api'
 import { revOf } from '../../agent-docs/src/api'
 import {
-  asked,
+  permitted,
   type Call,
   count,
   done,
@@ -103,8 +103,7 @@ export async function moveFile(call: Call): Promise<AgentAnswer> {
   unlocked(source, from)
   writableAt(place, source)
   unlockedAll(source, from)
-  const question = await asked(call, null, `Move ${shownPath(from)} to ${shownPath(to)} in ${place.space.name}`)
-  if (question) return question
+  await permitted(call, null, `Move ${shownPath(from)} to ${shownPath(to)} in ${place.space.name}`)
   if (place.open) await movedIn(place.space.root, from, to)
   else await movedAway(place, source, onDisk(place, to), entry.is_dir)
   return done({ from, to, space: place.space.id })
@@ -148,8 +147,7 @@ export async function trashFile(call: Call): Promise<AgentAnswer> {
       (tab.path === path || tab.path.startsWith(`${path}/`)),
   )
   if (shown) readersView(call, 'trashing a file open in front of the reader')
-  const question = await asked(call, null, `Move ${shownPath(relative)} to Recently deleted`, undefined, 'trashing')
-  if (question) return question
+  await permitted(call, null, `Move ${shownPath(relative)} to Recently deleted`, undefined, 'trashing')
   await workspace.remove(path, entry.is_dir)
   return done({ path: relative, trashed: true, space: place.space.id })
 }
@@ -159,8 +157,7 @@ export async function createFolder(call: Call): Promise<AgentAnswer> {
   if (await entryIn(place, relative)) return done({ path: relative, made: false })
   const path = onDisk(place, relative)
   writableAt(place, path)
-  const question = await asked(call, null, `Make the folder ${shownPath(relative)} in ${place.space.name}`)
-  if (question) return question
+  await permitted(call, null, `Make the folder ${shownPath(relative)} in ${place.space.name}`)
   await invoke('create_folder', { path })
   await workspace.fileCame(path, 'folder')
   if (place.open) await workspace.loadTree()

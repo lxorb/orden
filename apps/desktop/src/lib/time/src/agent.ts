@@ -1,6 +1,6 @@
 import type { AgentAnswer } from '@orden/contracts'
 import {
-  asked,
+  permitted,
   bytesAt,
   type Call,
   done,
@@ -146,8 +146,7 @@ async function written(call: Call, plan: Plan, said: string, deleting = false): 
     return writes
   }
   planned()
-  const question = await asked(call, deleting ? 'deleting' : null, said)
-  if (question) return question
+  await permitted(call, deleting ? 'deleting' : null, said)
   const writes = planned()
   time.schedule(writes)
   const touched = writes.flatMap((one) => (one.kind === 'remove' ? [] : [one.kind === 'add' ? one.span.id : one.id]))
@@ -174,16 +173,14 @@ async function tracker(call: Call): Promise<AgentAnswer> {
   }
   if (op === 'stop') {
     if (!time.running.length) return done({ stopped: [] })
-    const question = await asked(call, null, 'Stop the timer')
-    if (question) return question
+    await permitted(call, null, 'Stop the timer')
     const stopped = time.running.map((span) => span.id)
     time.stop()
     return done({ stopped })
   }
   const activity = op === 'switch' || call.args.activity != null ? activityNamed(call) : time.lastUsed()
   if (!activity) throw new Refused('bad_arguments', 'say activity: there is none to go on with')
-  const question = await asked(call, null, `Start ${activity.name}`)
-  if (question) return question
+  await permitted(call, null, `Start ${activity.name}`)
   const span = time.start(activity.id)
   return span ? done(blockShown(span)) : done(null)
 }
@@ -275,8 +272,7 @@ async function blocks(call: Call): Promise<AgentAnswer> {
     }
     case 'undo':
     case 'redo': {
-      const question = await asked(call, null, op === 'undo' ? 'Undo a schedule change' : 'Redo a schedule change')
-      if (question) return question
+      await permitted(call, null, op === 'undo' ? 'Undo a schedule change' : 'Redo a schedule change')
       const did = op === 'undo' ? time.undoSchedule() : time.redoSchedule()
       return done({ [op === 'undo' ? 'undone' : 'redone']: did })
     }
@@ -315,8 +311,7 @@ async function activities(call: Call): Promise<AgentAnswer> {
     const same = time.activities.find((one) => one.name.toLocaleLowerCase() === name.toLocaleLowerCase())
     if (same) throw new Refused('exists', `there is an activity ${same.name} already: ${same.id}`)
     const icon = await iconOf(call)
-    const question = await asked(call, null, `Make the activity ${name}`)
-    if (question) return question
+    await permitted(call, null, `Make the activity ${name}`)
     const parent = maybe(call, 'parent') === null ? null : activityNamed(call, 'parent').id
     return done(activityShown(time.addActivity(name, tintOf(call), parent, icon)))
   }
@@ -326,8 +321,7 @@ async function activities(call: Call): Promise<AgentAnswer> {
     if (typeof to !== 'number' || !Number.isInteger(to) || to < 0) {
       throw new Refused('bad_arguments', 'to is the place to move it to, 0 for the first')
     }
-    const question = await asked(call, null, `Move ${activity.name}`)
-    if (question) return question
+    await permitted(call, null, `Move ${activity.name}`)
     time.moveActivity(activity.id, to)
     return done(time.activities.filter((one) => !one.archived).map(activityShown))
   }
@@ -349,8 +343,7 @@ async function activities(call: Call): Promise<AgentAnswer> {
     unarchive: `Bring back ${activity.name}`,
     delete: `Delete the activity ${activity.name}`,
   }[op]
-  const question = await asked(call, op === 'delete' ? 'deleting' : null, said)
-  if (question) return question
+  await permitted(call, op === 'delete' ? 'deleting' : null, said)
   if (change === null) {
     time.removeActivity(activity.id)
     return done({ deleted: activity.id })
@@ -405,8 +398,7 @@ async function files(call: Call): Promise<AgentAnswer> {
     writableAt(place, path)
     const csv = /\.csv$/i.test(relative)
     if (!csv && !/\.json$/i.test(relative)) throw new Refused('bad_arguments', 'export to a .json or a .csv path')
-    const question = await asked(call, null, `Write the tracked time to ${relative}`)
-    if (question) return question
+    await permitted(call, null, `Write the tracked time to ${relative}`)
     const words = csv ? csvOf(time.spans, time.activities, Date.now()) : jsonOf(time.everything())
     if (!(await writeIfAbsent(path, words))) throw new Refused('exists', `there is a file at ${relative} already`)
     return done({ path: relative, written: true })
@@ -417,8 +409,7 @@ async function files(call: Call): Promise<AgentAnswer> {
   if (!bytes) throw new Refused('no_such_file', `there is nothing at ${relative}`)
   const records = recordsIn(new TextDecoder().decode(bytes))
   if (!records) throw new Refused('bad_arguments', `${relative} holds no tracked time`)
-  const question = await asked(call, null, `Bring in ${relative}`)
-  if (question) return question
+  await permitted(call, null, `Bring in ${relative}`)
   return done({ path: relative, records: await time.bring(records) })
 }
 const PERS: readonly Per[] = ['day', 'week']
@@ -471,8 +462,7 @@ async function settings(call: Call): Promise<AgentAnswer> {
   if (!changes.length) {
     throw new Refused('bad_arguments', 'say recording, reminding, goal_minutes or count_place to change')
   }
-  const question = await asked(call, 'settings', `Change the time tracker: ${said.join(', ')}`)
-  if (question) return question
+  await permitted(call, 'settings', `Change the time tracker: ${said.join(', ')}`)
   for (const change of changes) change()
   return read()
 }

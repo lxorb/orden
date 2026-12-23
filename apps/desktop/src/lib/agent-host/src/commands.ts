@@ -1,6 +1,5 @@
 import { commandRowsLoaded, type DialogAnswer } from '@orden/contracts'
 import { appCommands, type Command } from '../../commands/src/api'
-import { invoke } from '../../platform/src/api'
 import { type AgentAnswer, isExport, keptFromAgents, NOTE_TREE, NOTE_WRITES, undoes } from '../../automation/src/api'
 import { readable, seen } from '../../reader-verbs/src/api'
 import { protection } from '../../protect/src/api'
@@ -11,8 +10,8 @@ import { workspace } from '../../workspace/src/api'
 import type { AgentScope as Scope } from '@orden/contracts'
 import type { Category } from '../../agent-protocol/src/api'
 import {
-  asked,
-  answered,
+  askCrate,
+  permitted,
   readersOwn,
   type Call,
   done,
@@ -165,8 +164,7 @@ export async function runCommand(call: Call): Promise<AgentAnswer> {
   const category = ASKS[id] ?? (asksOfSetting(id) ? 'settings' : null)
   const ofApp = category === 'settings' && id !== 'source'
   const on = ofApp ? call : { ...call, args: { ...call.args, tab: workspace.active?.id } }
-  const question = await asked(on, category, found.label)
-  if (question) return question
+  await permitted(on, category, found.label)
   sameFront(front, id)
   await keptOut(call, id, scopes ?? [])
   if (path === null) {
@@ -207,24 +205,18 @@ async function reachesNothingShut(call: Call, id: string, scopes: readonly Scope
 }
 async function withPath(call: Call, found: Command, path: string): Promise<AgentAnswer> {
   const { caller } = call
-  let refusal: AgentAnswer | null | undefined
-  const answer: DialogAnswer = async (write) => {
-    if (caller.agent === null) {
-      refusal = null
-      return path
-    }
-    const said = await invoke<unknown>('agents_dialog_path', {
-      call: caller.call,
-      path,
-      write,
-    }).catch((error: unknown) => ({ status: 'error', code: 'failed', message: String(error) }))
-    refusal = answered(said)
-    if (refusal !== null) return null
-    const result = (said as { result?: { path?: unknown } }).result
-    return typeof result?.path === 'string' ? result.path : null
+  const reach = async (write: boolean) => {
+    if (caller.agent === null) return path
+    const reached = await askCrate('agents_dialog_path', { call: caller.call, path, write })
+    return typeof reached.path === 'string' ? reached.path : null
+  }
+  let reaching = null as Promise<string | null> | null
+  const answer: DialogAnswer = (write) => {
+    reaching = reach(write)
+    return reaching.catch(() => null)
   }
   const ended = await found.run(answer, agentReach(call))
   if (ended instanceof Error) throw new Refused('failed', ended.message)
-  if (refusal === undefined) return done({ id: found.id, label: found.label, path_unused: true })
-  return refusal ?? done({ id: found.id, label: found.label, path })
+  await reaching
+  return done({ id: found.id, label: found.label, ...(reaching ? { path } : { path_unused: true }) })
 }

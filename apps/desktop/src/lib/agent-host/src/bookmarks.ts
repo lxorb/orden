@@ -5,7 +5,7 @@ import { notePath } from '../../platform/src/api'
 import { MOST_BOOKMARKS, sameBookmark } from '../../space-kept/src/api'
 import { workspace } from '../../workspace/src/api'
 import {
-  asked,
+  permitted,
   type Call,
   done,
   maybe,
@@ -53,8 +53,7 @@ export async function bookmarks(call: Call): Promise<AgentAnswer> {
         return false
       }
       if (kept(workspace.bookmarks.of(root))) return done({ ...shown(mark), added: false }, sharedSource(place))
-      const question = await asked(call, null, `Bookmark ${mark.text || shownPath(mark.path)}`)
-      if (question) return question
+      await permitted(call, null, `Bookmark ${mark.text || shownPath(mark.path)}`)
       const now = workspace.bookmarks.of(root)
       if (kept(now)) return done({ ...shown(mark), added: false }, sharedSource(place))
       workspace.bookmarks.put(root, [...now, mark])
@@ -70,8 +69,7 @@ export async function bookmarks(call: Call): Promise<AgentAnswer> {
             (one.kind === 'search' && one.text === maybe(call, 'query')),
         )
       if (!found) return done({ removed: false })
-      const question = await asked(call, null, `Take the bookmark ${found.text || shownPath(found.path)} away`)
-      if (question) return question
+      await permitted(call, null, `Take the bookmark ${found.text || shownPath(found.path)} away`)
       workspace.bookmarks.remove(found, root)
       return done({ ...shown(found), removed: true }, sharedSource(place))
     }
