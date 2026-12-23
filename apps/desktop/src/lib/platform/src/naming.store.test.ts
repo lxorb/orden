@@ -79,7 +79,7 @@ vi.mock('./tauri', async (importOriginal) => ({
       }
       case 'write_note': {
         const fresh = text(args?.fresh)
-        if (fresh && args?.taken === 'refuse' && heldAs(fresh) !== null) throw new Error(`${fresh} is already there`)
+        if (fresh && args?.taken === 'refuse' && heldAs(fresh) !== null) return null
         const at = fresh ? claimed(fresh, true) : path
         files.set(at, text(args?.content))
         return fresh ? at.slice(fresh.lastIndexOf('/') + 1) : undefined
