@@ -10,26 +10,19 @@
   }
   const SETTLE = 500
   let kept = $state.raw<Kept | null>(null)
-  let draft = $state('')
-  let editing = false
-  const keepDraft = afterQuiet(() => kept?.set(draft), SETTLE)
+  let draft = $state<string | null>(null)
+  const text = $derived(draft ?? kept?.text ?? '')
+  const keepDraft = afterQuiet(() => kept?.set(draft ?? kept.text), SETTLE)
   onMount(() => {
-    void keptInstructions().then((door) => {
-      kept = door.instructionsKept
-      draft = door.instructionsKept.text
-    })
+    void keptInstructions().then((door) => (kept = door.instructionsKept))
     return () => keepDraft.flush()
   })
-  $effect(() => {
-    const text = kept?.text ?? ''
-    if (!editing) draft = text
-  })
-  function typed(text: string) {
-    draft = text
+  function typed(words: string) {
+    draft = words
     keepDraft()
   }
   function clear() {
-    draft = ''
+    draft = null
     keepDraft.cancel()
     kept?.set('')
   }
@@ -41,17 +34,16 @@
     label="Sent to the AI with every chat"
     rows={4}
     placeholder="For example: keep explanations short and concise."
-    value={draft}
+    value={text}
     disabled={!kept}
-    onfocus={() => (editing = true)}
     ontext={typed}
     onblur={() => {
-      editing = false
       keepDraft.flush()
+      draft = null
     }}
   >
     {#snippet end()}
-      {#if draft}
+      {#if text}
         <button class="orden-chip" onclick={clear}>Clear</button>
       {/if}
     {/snippet}
