@@ -109,7 +109,7 @@ def signs_in(worker: harness.Worker) -> None:
 def fields_stand_above_the_keyboard() -> None:
     page = PHONE.page
     asks()
-    PHONE.in_every_shape("prompt", PROMPT, [".sheet[role=dialog] form .orden-button:not(.is-quiet)"])
+    PHONE.in_every_shape("prompt", PROMPT, [".sheet[role=dialog] form .orden-button:not(.is-quiet)"], tight=True)
     page.evaluate("window.ordenApp.prompt.dismiss()")
     page.leaves(PROMPT)
     page.evaluate(f"{WS}.showPanel('search')")

@@ -98,15 +98,15 @@
     aria-label={prompt.title}
     transition:scale={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}
   >
+    <p class="title">{prompt.title}</p>
     <form
+      class:orden-ask={prompt.mode === 'text'}
       onsubmit={(event) => {
         event.preventDefault()
         if (prompt.mode === 'find') submitFind()
         else prompt.submit()
       }}
     >
-      <p class="title">{prompt.title}</p>
-
       {#if prompt.mode === 'text'}
         <input
           bind:value={prompt.value}
@@ -208,7 +208,7 @@
     gap: var(--space-4);
   }
   .title {
-    margin: 0;
+    margin: 0 0 var(--space-4);
     font-size: var(--text-base);
     font-weight: var(--weight-strong);
     color: var(--text-strong);

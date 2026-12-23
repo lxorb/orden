@@ -22,45 +22,48 @@
 </script>
 
 <BottomSheet open={prompt.open} label={prompt.title} onclose={() => prompt.dismiss()}>
-  <form class="prompt" onsubmit={sent} data-sheet-prompt={prompt.mode}>
+  <div class="prompt" data-sheet-prompt={prompt.mode}>
     <h2 class="title">{prompt.title}</h2>
     {#if prompt.detail}<p class="detail">{prompt.detail}</p>{/if}
-    {#if typing}
-      <input
-        bind:this={field}
-        class="orden-field"
-        aria-label={prompt.title}
-        placeholder={prompt.placeholder}
-        enterkeyhint={prompt.mode === 'text' ? 'done' : 'search'}
-        bind:value={prompt.value}
-      />
-    {/if}
-    {#each options as one (one.id)}
-      <button
-        type="button"
-        class="orden-row"
-        class:is-danger={one.danger}
-        data-sheet-option={one.id}
-        onclick={() => prompt.pick(one.id)}>{one.label}</button
-      >
-    {/each}
-    <div class="acts">
-      <button type="button" class="orden-button is-quiet" onclick={() => prompt.dismiss()}>Cancel</button>
-      {#if prompt.mode === 'text' || prompt.mode === 'confirm'}
-        <button
-          type="submit"
-          class="orden-button"
-          class:is-danger={prompt.danger}
-          disabled={prompt.mode === 'text' && !prompt.value.trim()}
-          data-sheet-confirm>{prompt.confirmLabel}</button
-        >
+    <form class:orden-ask={prompt.mode === 'text'} onsubmit={sent}>
+      {#if typing}
+        <input
+          bind:this={field}
+          class="orden-field"
+          aria-label={prompt.title}
+          placeholder={prompt.placeholder}
+          enterkeyhint={prompt.mode === 'text' ? 'done' : 'search'}
+          bind:value={prompt.value}
+        />
       {/if}
-    </div>
-  </form>
+      {#each options as one (one.id)}
+        <button
+          type="button"
+          class="orden-row"
+          class:is-danger={one.danger}
+          data-sheet-option={one.id}
+          onclick={() => prompt.pick(one.id)}>{one.label}</button
+        >
+      {/each}
+      <div class="acts">
+        <button type="button" class="orden-button is-quiet" onclick={() => prompt.dismiss()}>Cancel</button>
+        {#if prompt.mode === 'text' || prompt.mode === 'confirm'}
+          <button
+            type="submit"
+            class="orden-button"
+            class:is-danger={prompt.danger}
+            disabled={prompt.mode === 'text' && !prompt.value.trim()}
+            data-sheet-confirm>{prompt.confirmLabel}</button
+          >
+        {/if}
+      </div>
+    </form>
+  </div>
 </BottomSheet>
 
 <style>
-  .prompt {
+  .prompt,
+  form {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
