@@ -630,7 +630,7 @@ describe('a file shared on its own', () => {
     const mine = documentOn('/Notes/a.md', '# A\n')
     const theirs = sharedNote('# One\n')
     const v2 = inRooms(tabs(mine, theirs), null)
-    expect(v2).toEqual([{ key: theirs.key, note: theirs, noteId: ID, hash: null, version: 0 }])
+    expect(v2).toEqual([{ key: theirs.key, note: theirs, noteId: ID, hash: '', version: 0 }])
     const v1 = inRooms(tabs(mine, theirs), tracked)
     expect(v1.map((one) => one.noteId)).toEqual(['tracked:/Notes/a.md', ID])
   })

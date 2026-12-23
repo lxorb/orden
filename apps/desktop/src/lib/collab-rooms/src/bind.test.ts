@@ -261,7 +261,6 @@ describe('a device meeting the room it joined', () => {
       roomAhead,
       { kind: 'take', change: second },
     ],
-    ['takes them for a file never handed over', 'one\n', 'one\ntwo\n', null, { kind: 'take', change: second }],
     ['offers what only the file has', 'one\ntwo\n', 'one\n', deviceAhead, { kind: 'offer', change: second }],
     ['never empties a file', 'words\n', '', roomAhead, { kind: 'offer', change: all('words\n') }],
     ['never empties a room', '', 'words\n', apart, { kind: 'take', change: all('words\n') }],

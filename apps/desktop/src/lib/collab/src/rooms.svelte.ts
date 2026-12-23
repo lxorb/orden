@@ -16,15 +16,15 @@ interface Open {
   key: string
   noteId: string
   note: NoteDoc
-  hash: string | null
+  hash: string
   version: number
 }
 export function inRooms(
   open: readonly { key: string; path: string; note: NoteDoc }[],
-  tracked: ((path: string) => { id: string; version: number; hash: string | null } | null) | null,
+  tracked: ((path: string) => { id: string; version: number; hash: string } | null) | null,
 ): Open[] {
   return open.flatMap(({ key, path, note }) => {
-    const held = note.shared ? { id: note.shared, version: 0, hash: null } : tracked?.(path)
+    const held = note.shared ? { id: note.shared, version: 0, hash: '' } : tracked?.(path)
     return held ? [{ key, note, noteId: held.id, hash: held.hash, version: held.version }] : []
   })
 }
@@ -32,7 +32,7 @@ type Joined = {
   noteId: string
   signIn: SignIn
   note: NoteDoc
-  hash: string | null
+  hash: string
 } & Entered
 type Entered =
   { kind: 'words'; room: Room } | { kind: 'lent'; room: CarriedRoom } | { kind: 'plane'; room: CarriedPlaneRoom }
@@ -256,7 +256,6 @@ class Rooms {
         if (signedOut) void account.recheck()
       },
       demoted: () => void demotedFrom(note, letGo, () => this.follow(this.open)),
-      holds: () => true,
     }
     const surface = this.planes.get(key)
     const kind = kindOf(note)

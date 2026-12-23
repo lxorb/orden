@@ -17,9 +17,6 @@ vi.mock('./socket', () => ({
 const { JoinedRoom } = await import('./joined')
 class Probe extends JoinedRoom {
   readonly drawn: string[] = []
-  asks(): boolean {
-    return this.holds()
-  }
   protected nobody() {
     this.drawn.push('nobody')
   }
@@ -27,7 +24,7 @@ class Probe extends JoinedRoom {
     this.drawn.push(this.scheme)
   }
 }
-function probe(onFile = () => true): Probe {
+function probe(): Probe {
   return new Probe({
     noteId: 'n1',
     signIn: signedIn('session'),
@@ -37,7 +34,6 @@ function probe(onFile = () => true): Probe {
     gone: () => undefined,
     refused: () => undefined,
     shut: () => undefined,
-    holds: onFile,
   })
 }
 describe('a joined room', () => {
@@ -47,17 +43,5 @@ describe('a joined room', () => {
     room.repaint('light')
     room.repaint('light')
     expect(room.drawn).toEqual(['light'])
-  })
-  test('holds its file until it is left', () => {
-    const room = probe()
-    expect(room.asks()).toBe(true)
-    room.leave()
-    expect(room.asks()).toBe(false)
-  })
-  test('and not once what is open above has moved on to another', () => {
-    let arrivals = 0
-    const room = probe(() => arrivals === 0)
-    arrivals += 1
-    expect(room.asks()).toBe(false)
   })
 })

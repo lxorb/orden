@@ -9,11 +9,11 @@ export interface Base {
   mine: boolean
   theirs: boolean
 }
-export function meeting(mine: string, theirs: string, base: Base | null): Meeting {
+export function meeting(mine: string, theirs: string, base: Base): Meeting {
   if (mine === theirs) return { kind: 'agreed' }
   if (!theirs) return { kind: 'offer', change: { from: 0, to: 0, insert: mine } }
   if (!mine) return { kind: 'take', change: { from: 0, to: 0, insert: theirs } }
-  if (base === null || base.mine) return answer('take', fold(mine, theirs))
+  if (base.mine) return answer('take', fold(mine, theirs))
   if (base.theirs) return answer('offer', fold(theirs, mine))
   return { kind: 'apart' }
 }

@@ -55,7 +55,6 @@ function joining(
     scheme: 'dark',
     onPeers: () => undefined,
     digest: (text: string) => Promise.resolve(text),
-    holds: () => true,
     apart: (theirs: string) => {
       asked.push(theirs)
       return Promise.resolve(answer)

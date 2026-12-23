@@ -78,12 +78,16 @@ class CarryingDoor extends RoomDoor {
 export interface Carried extends Entering {
   note: Pick<SharedDoc, 'announce'>
   carrying: Carrying
+  holds: () => boolean
 }
 export class CarriedRoom extends WordsRoom {
   protected readonly note: Carried['note']
-  constructor(carried: Carried) {
+  constructor(private readonly carried: Carried) {
     super(carried, (opening) => new CarryingDoor(opening, carried.carrying))
     this.note = carried.note
+  }
+  protected shows(): boolean {
+    return !this.left && this.carried.holds()
   }
 }
 export interface CarriedPlane extends Entering {
