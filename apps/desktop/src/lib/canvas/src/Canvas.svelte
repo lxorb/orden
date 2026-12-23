@@ -80,6 +80,7 @@
   import { type Canvas as Plane, type Shape } from '@orden/markdown/canvas'
   import { clips, copyPicked, pasteText, typing } from './clip'
   import { cursorFor, type Over } from './cursor'
+  import { atRest } from './each-frame'
   import { hand } from './hand.svelte'
   import { aimed, fading, latticeLayers, latticeLevel, settled, stepped } from './lattice'
   import { middleDrag } from './middle-drag'
@@ -134,10 +135,9 @@
       if (!moving) rastered = scale
       moving = true
     })
-    const stopping = setTimeout(() => {
-      if (untrack(() => camera.scale) !== rastered) moving = false
-    }, STILL_AFTER)
-    return () => clearTimeout(stopping)
+    return atRest(STILL_AFTER, () => {
+      if (scale !== rastered) moving = false
+    })
   })
   const unit = $derived(1 / camera.scale)
   const turn = $derived(turnOf(camera))

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { eachFrame } from './each-frame'
+import { atRest, eachFrame } from './each-frame'
 
 let queued: [number, FrameRequestCallback][] = []
 let next = 0
@@ -16,7 +16,10 @@ beforeEach(() => {
     queued = queued.filter(([one]) => one !== id)
   })
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 async function runFrame() {
   frame += 1
   const due = queued
@@ -49,6 +52,28 @@ test('many changes in one frame paint once now and once more on the next frame',
   await runFrame()
   expect(painted).toBe(2)
 })
+
+test.each([4, 17, 400])(
+  'a view that moves in every frame is not at rest, however long a frame takes: %i ms',
+  async (long) => {
+    let clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    let rested = 0
+    let stop = (): void => undefined
+    const runLong = async () => {
+      clock += long
+      await runFrame()
+    }
+    for (let one = 0; one < 60; one++) {
+      stop()
+      stop = atRest(120, () => (rested += 1))
+      await runLong()
+    }
+    expect(rested).toBe(0)
+    for (let one = 0; one < 60; one++) await runLong()
+    expect(rested).toBe(1)
+  },
+)
 
 test('cancel drops a paint still owed', async () => {
   let painted = 0

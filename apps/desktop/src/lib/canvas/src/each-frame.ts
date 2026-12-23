@@ -1,3 +1,16 @@
+const QUIET_FRAMES = 8
+export function atRest(ms: number, run: () => void): () => void {
+  const since = performance.now()
+  let quiet = 0
+  let frame = 0
+  const drawn = () => {
+    quiet += 1
+    if (quiet >= QUIET_FRAMES && performance.now() - since >= ms) run()
+    else frame = requestAnimationFrame(drawn)
+  }
+  frame = requestAnimationFrame(drawn)
+  return () => cancelAnimationFrame(frame)
+}
 export interface EachFrame {
   now(): void
   cancel(): void

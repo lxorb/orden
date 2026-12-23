@@ -1,5 +1,6 @@
 export { LEAST_TEXT, nudged, pictureSize, putWords, run, toolPressed, writeText } from './actions'
 export { copyPicked, clips, pasteText, typing } from './clip'
+export { atRest } from './each-frame'
 export { type Found, matches } from './find'
 export { freeScroll, holdFreeScroll } from './free-scroll'
 export { hand } from './hand.svelte'
