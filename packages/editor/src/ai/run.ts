@@ -109,9 +109,8 @@ export const asksMoved = (before: EditorState, after: EditorState): boolean =>
 let counter = 0
 const runOf = (state: EditorState, id: number): AiRun | null =>
   (state.field(asks, false) ?? []).find((run) => run.id === id) ?? null
-function holderOf(view: AiView, note: SharedDoc | null, turn: number | undefined, id: number): AiView | null {
-  if (note && note.turn !== turn) return null
-  if (runOf(view.state, id)) return view
+function holderOf(view: AiView, note: SharedDoc | null, id: number): AiView | null {
+  if (documentOf(view) === note && runOf(view.state, id)) return view
   return note?.holding((state) => runOf(state, id) !== null) ?? null
 }
 export function askAiFence(view: AiView, fence: AiFence): boolean {
@@ -122,10 +121,9 @@ export function askAiFence(view: AiView, fence: AiFence): boolean {
   const controller = new AbortController()
   const ask = runner
   const shows = documentOf(view)
-  const turn = shows?.turn
   view.dispatch({ effects: openAsk.of({ id, from: fence.from, stop: () => controller.abort() }) })
   const holding = (then: (holder: AiView) => void) => {
-    const holder = holderOf(view, shows, turn, id)
+    const holder = holderOf(view, shows, id)
     if (holder) then(holder)
     else controller.abort()
   }
@@ -142,7 +140,7 @@ export function askAiFence(view: AiView, fence: AiFence): boolean {
   )
     .catch(() => undefined)
     .finally(() => {
-      const holder = holderOf(view, shows, turn, id)
+      const holder = holderOf(view, shows, id)
       if (!holder) return
       trimAnswer(holder, id)
       holder.dispatch({ effects: closeAsk.of(id) })

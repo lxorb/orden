@@ -214,12 +214,6 @@ export class Track {
   }
   private heard(heard: Heard) {
     if (this.making) return
-    if (heard.by === 'switch') {
-      this.seen = heard.before.toString()
-      this.held?.stop()
-      this.held = null
-      return
-    }
     const had = new Set(this.steps.ids)
     if (this.steps.heard(heard)) {
       this.mapSpans(heard.changes.desc)

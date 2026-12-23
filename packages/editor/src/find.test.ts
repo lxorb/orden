@@ -110,10 +110,11 @@ describe('with the engine here', () => {
     view.dispatch({ changes: { from: 0, insert: 'k' } })
     expect(replaceEverywhere(view)).toBe(true)
     expect(note.text.toString()).toBe('kaab aab')
-    note.takeOn('another aab')
+    const other = new SharedDoc('another aab')
+    other.join(view)
     await findReady(view)
     await new Promise((settle) => setTimeout(settle, 0))
-    expect(note.text.toString()).toBe('another aab')
+    expect(other.text.toString()).toBe('another aab')
   })
   test('nothing asked for is nothing to select', async () => {
     expect(selectEveryMatch(await looking(NOTE, { query: '' }))).toBe(false)

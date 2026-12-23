@@ -11,7 +11,6 @@ import {
 import { describe, expect, test } from 'vitest'
 import type { EditorView } from '@codemirror/view'
 import { type DocView, documentOf, fromInput, redoEdit, SharedDoc, sharing, undoEdit } from './shared'
-import { later } from './writing'
 
 class Pane implements DocView {
   private held: EditorState
@@ -335,13 +334,6 @@ describe('edits carried onto the words as they are now', () => {
     const note = new SharedDoc('the plan for monday!')
     expect(note.carried([{ from: 0, to: 3, insert: 'a' }], 'the plan for monday')).toBeNull()
   })
-  test('and forgotten when the document takes another note on', () => {
-    const note = new SharedDoc('first note')
-    note.edit([{ from: 0, to: 0, insert: '# ' }])
-    note.takeOn('second note')
-    expect(note.since('first note')).toBeNull()
-    expect(note.since('second note')?.empty).toBe(true)
-  })
   test('remembered for hundreds of keystrokes, and no further', () => {
     const note = new SharedDoc('')
     const pane = new Pane(note)
@@ -455,20 +447,6 @@ describe('words from the room while somebody composes (#544)', () => {
     room.elsewhere(5, ',')
     expect(pane.text).toBe('hello, world')
     expect(note.text.toString()).toBe(room.words)
-  })
-  test('are let go of when the note takes on another note while they wait', () => {
-    const note = new SharedDoc('hello world')
-    const pane = new Composing(note, 11)
-    pane.composing = true
-    pane.type(11, 'に')
-    note.arrived([{ from: 0, to: 0, insert: 'a long word from the room ' }])
-    note.takeOn('hi')
-    pane.composing = false
-    expect(() => {
-      note.settle()
-    }).not.toThrow()
-    expect(note.text.toString()).toBe('hi')
-    expect(pane.text).toBe('hi')
   })
   test('wait inside the word too, and land where the room has them', () => {
     const note = new SharedDoc('hello world')
@@ -606,27 +584,5 @@ describe('the steps undo takes back in a document', () => {
     }
     while (note.undo(pane));
     expect(note.text.toString()).toBe('')
-  })
-})
-describe('a write asked for before the note in the tab was replaced', () => {
-  test('is not written into the note that took its place', () => {
-    const note = new SharedDoc('![A cat](cat.png)')
-    const pane = new Pane(note)
-    const land = later(pane)
-    note.takeOn('![A cat](cat.png) in another note')
-    expect(() => land(() => ({ changes: { from: 2, to: 7, insert: 'A dog' } }))).toThrow()
-    expect(note.text.toString()).toBe('![A cat](cat.png) in another note')
-    expect(pane.text).toBe('![A cat](cat.png) in another note')
-  })
-  test('does not take a later write with it, where both waited for a composition', () => {
-    const note = new SharedDoc('one')
-    const pane = new Composing(note, 0)
-    pane.composing = true
-    later(pane)(() => ({ changes: { from: 0, insert: 'stale' } }))
-    note.takeOn('two')
-    later(pane)(() => ({ changes: { from: 0, insert: 'one, ' } }))
-    pane.composing = false
-    expect(() => note.settle()).toThrow()
-    expect(pane.text).toBe('one, two')
   })
 })

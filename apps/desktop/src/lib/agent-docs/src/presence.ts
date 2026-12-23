@@ -53,12 +53,7 @@ export function showAgent(
 function follow(note: NoteDoc): Note {
   const here: Note = {
     carets: new Map(),
-    stop: note.live.listen(({ changes, by }) => {
-      if (by === 'switch') {
-        note.live.announce([setAgents.of([])])
-        forget(note)
-        return
-      }
+    stop: note.live.listen(({ changes }) => {
       for (const one of here.carets.values()) {
         const head = changes.mapPos(one.peer.head)
         one.peer = { ...one.peer, head, anchor: head }
@@ -73,12 +68,7 @@ function gone(note: NoteDoc, agent: string) {
   if (!here) return
   here.carets.delete(agent)
   announce(note, here)
-  if (!here.carets.size) forget(note)
-}
-function forget(note: NoteDoc) {
-  const here = shown.get(note)
-  if (!here) return
-  for (const one of here.carets.values()) clearTimeout(one.timer)
+  if (here.carets.size) return
   here.stop()
   shown.delete(note)
 }
