@@ -1,6 +1,6 @@
 <script lang="ts">
   import { account } from '../../accounts/src/api'
-  import CodeBoxes from './CodeBoxes.svelte'
+  import CodeEntry from './CodeEntry.svelte'
   import LogoTile from './LogoTile.svelte'
   import Screen from './Screen.svelte'
   import { BackLayer } from '../../ui-kit/src/api'
@@ -22,47 +22,22 @@
   } = $props()
   const WORDS = 'Log in or sign up'
   const IN = 'You are logged in'
-  const LENGTH = 6
-  let entered = $state('')
-  let boxes = $state<{ focus: () => void }>()
   let field = $state<HTMLInputElement>()
-  let submitted = $state('')
+  let codeEntry = $state<{ focus: () => void }>()
   let signed = $state(false)
   const asking = $derived(account.step === 'code')
   const typed = $derived(/.+@.+\..+/.test(account.email.trim()))
   $effect(() => {
     if (!asking) setTimeout(() => field?.focus({ preventScroll: true }), 300)
-  })
-  $effect(() => {
-    if (!asking) return
-    entered = ''
-    submitted = ''
-    setTimeout(() => boxes?.focus(), 60)
+    else codeEntry?.focus()
   })
   let moving: ReturnType<typeof setTimeout> | undefined
   $effect(() => () => clearTimeout(moving))
-  function again() {
-    entered = ''
-    submitted = ''
-    setTimeout(() => boxes?.focus(), 0)
+  function accepted() {
+    signed = true
+    onaccepted()
+    moving = setTimeout(ondone, 900)
   }
-  $effect(() => {
-    if (entered.length !== LENGTH || entered === submitted) return
-    submitted = entered
-    void account
-      .verify(entered)
-      .then((accepted) => {
-        account.open = false
-        if (!accepted) {
-          again()
-          return
-        }
-        signed = true
-        onaccepted()
-        moving = setTimeout(ondone, 900)
-      })
-      .catch(again)
-  })
   function changeEmail() {
     account.step = 'email'
     account.error = null
@@ -99,7 +74,7 @@
   {:else if asking}
     <div class="stack">
       <p class="muted">Code sent to <strong>{account.email}</strong></p>
-      <CodeBoxes bind:this={boxes} bind:value={entered} />
+      <CodeEntry bind:this={codeEntry} onaccepted={accepted} />
       <button
         class="link"
         type="button"

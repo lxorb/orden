@@ -6,39 +6,18 @@
   import { settling } from '../../sync-mirror/src/api'
   import { dur, fade, fly, LAYER, scale } from '../../platform/src/api'
   import { trap } from '../../ui-controls/src/api'
-  import { CodeBoxes } from '../../sign-in/src/api'
+  import { CodeEntry } from '../../sign-in/src/api'
   import Leaving from './Leaving.svelte'
 
-  const LENGTH = 6
-  let entered = $state('')
-  let boxes = $state<{ focus: () => void }>()
   let emailField = $state<HTMLInputElement>()
-  let submitted = $state('')
+  let codeEntry = $state<{ focus: () => void }>()
   $effect(() => {
-    if (account.open && account.step === 'email') emailField?.focus()
+    if (account.open) (account.step === 'email' ? emailField : codeEntry)?.focus()
   })
-  $effect(() => {
-    if (account.step === 'code') {
-      entered = ''
-      submitted = ''
-      setTimeout(() => boxes?.focus(), 60)
-    }
-  })
-  $effect(() => {
-    if (entered.length !== LENGTH || entered === submitted) return
-    submitted = entered
-    void account.verify(entered).then((accepted) => {
-      if (accepted) {
-        void settling()
-          .then((one) => one.settleLocalNotes())
-          .then(() => joining.walkThrough())
-        return
-      }
-      entered = ''
-      submitted = ''
-      setTimeout(() => boxes?.focus(), 0)
-    })
-  })
+  const accepted = () =>
+    void settling()
+      .then((one) => one.settleLocalNotes())
+      .then(() => joining.walkThrough())
   const heading = $derived(joining.invitation?.signIn ? `Sign in to join ${joining.invitation.space}` : 'Sign in')
   function close() {
     account.open = false
@@ -110,7 +89,7 @@
       <div class="code" in:fly={{ x: 14, duration: dur(200), easing: cubicOut }}>
         <p class="sent">Code sent to <strong>{account.email}</strong></p>
 
-        <div class="boxes"><CodeBoxes bind:this={boxes} bind:value={entered} /></div>
+        <div class="boxes"><CodeEntry bind:this={codeEntry} onaccepted={accepted} /></div>
 
         <button
           class="link"
