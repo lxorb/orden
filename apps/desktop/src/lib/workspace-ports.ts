@@ -69,6 +69,7 @@ if (__ORDEN_APP__ === 'orden') {
       await (by < 0 ? view.back() : view.forward())
     },
     mayEnd: async (closing, every) => (await import('./terminal/src/api')).mayEnd(closing, every),
+    terminalClosed: async (tab) => (await import('./terminal/src/api')).endUnseen(tab),
     terminalMoved: async (doc, from, to) => {
       const { moveHistory, readSpec } = await import('./terminal/src/api')
       const key = readSpec(doc)?.key ?? ''

@@ -8,7 +8,10 @@ const world = vi.hoisted(() => ({
 }))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: () => Promise.resolve(undefined),
+  invoke: (command: string, args?: { key?: string }) => {
+    if (command === 'pty_end') world.ended.push(args?.key ?? '')
+    return Promise.resolve(undefined)
+  },
 }))
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({
   prompt: {
@@ -28,7 +31,8 @@ vi.mock('./online/calls', () => ({
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 const { serveWorkspace } = await import('../../workspace/src/services')
-serveWorkspace({ mayEnd: (await import('./closing')).mayEnd })
+const { endUnseen, mayEnd, shown } = await import('./closing')
+serveWorkspace({ mayEnd, terminalClosed: endUnseen })
 function online(session: string, name = 'Terminal') {
   return workspace.openUnsaved('terminal', JSON.stringify({ v: 1, machine: 'machine-1', session }), name)
 }
@@ -107,6 +111,13 @@ describe('an online terminal whose session has ended, closed', () => {
     await workspace.closeAsking(again.id)
     expect(world.asked).toEqual([{ title: 'End Again?', options: ['cancel', 'end', 'keep'] }])
   })
+})
+test('a terminal closed before it was ever shown here ends its kept shell, one that was shown sees to its own', async () => {
+  const shell = (key: string) => workspace.openUnsaved('terminal', JSON.stringify({ shell: 'bash', key }), 'bash')
+  const [unseen, seen] = [shell('k-1'), shell('k-2')]
+  shown.add(seen.id)
+  await workspace.closeMany([unseen.id, seen.id])
+  await vi.waitFor(() => expect(world.ended).toEqual(['k-1']))
 })
 describe('an online terminal saved in the sidebar, closed', () => {
   test('closes without a word, its session left as it is', async () => {

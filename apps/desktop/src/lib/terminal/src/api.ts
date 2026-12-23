@@ -32,6 +32,7 @@ const remoteOpening = () => import('./remote/open')
 export const usageOfTab = async (...args: Parameters<typeof Sessions.usageOfTab>) =>
   (await sessions()).usageOfTab(...args)
 export const mayEnd = async (...args: Parameters<typeof Closing.mayEnd>) => (await closing()).mayEnd(...args)
+export const endUnseen = async (...args: Parameters<typeof Closing.endUnseen>) => (await closing()).endUnseen(...args)
 export const renameTerminal = async (...args: Parameters<typeof Rename.renameTerminal>) =>
   (await renaming()).renameTerminal(...args)
 export const scrollbackOf = async (...args: Parameters<typeof Previews.scrollbackOf>) =>

@@ -458,9 +458,14 @@ class Workspace {
     const twin = this.tuckedBy[id]
     if (!twin) return false
     this.tuckedBy = Object.fromEntries(Object.entries(this.tuckedBy).filter(([key]) => key !== id))
-    webPages().forget(twin.id)
-    this.saving.closed(twin.note)
+    this.gone(twin)
     return true
+  }
+  private gone(tab: Tab) {
+    webPages().forget(tab.id)
+    this.saving.closed(tab.note)
+    const left = [...this.tabs, ...this.tucked].some((one) => one.note === tab.note)
+    if (tab.kind === 'terminal' && !left) unawaited(services().terminalClosed(tab))
   }
   private withTwins(tabs: readonly Tab[]): Tab[] {
     return [...tabs, ...tabs.flatMap((one) => this.tuckedBy[one.id] ?? [])]
@@ -2654,11 +2659,10 @@ class Workspace {
       const last = !this.tabs.some((one) => one !== tab && one.note === tab.note)
       if (last && isDraft(tab.note) && !this.opened.glancedAt(tab.note)) void this.trashWords(tab.note)
     }
-    webPages().forget(tab.id)
     this.tabs = this.tabs.filter((one) => one.id !== id)
     this.dropTwin(id)
     if (this.previewTabId === id) this.previewTabId = null
-    this.saving.closed(tab.note)
+    this.gone(tab)
     if (!this.panes.at(paneId)) return closed
     const left = this.tabsIn(paneId)
     const showing = this.panes.at(paneId)?.activeTabId === id ? null : this.showing(paneId)

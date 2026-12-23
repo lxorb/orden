@@ -32,6 +32,7 @@ import { identifier, invoke, localDate, platform, samePath, waited, whenQuiet } 
 import { notify } from '../../notify/src/api'
 import { eachAlone, owes } from '../../parting/src/api'
 import { BY_ID, shortcuts } from '../../shortcuts/src/api'
+import { shown } from './closing'
 import { hostReached } from './remote/hosts'
 import { remote } from './remote/hosts.svelte'
 import { madeNow, markMade } from './remote/open'
@@ -1463,6 +1464,7 @@ export function sessionOf(tab: Tab): Session {
   let one = sessions.get(tab.id)
   if (!one) {
     sessions.set(tab.id, (one = new Session(tab)))
+    shown.add(tab.id)
     const owed = unpainted
     unpainted = null
     owed?.()
