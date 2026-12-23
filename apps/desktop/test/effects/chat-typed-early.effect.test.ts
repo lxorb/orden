@@ -1,3 +1,4 @@
+import { fileNameOf } from '@orden/chats/file-name'
 import { EditorView } from '@orden/editor'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -15,7 +16,9 @@ await import('../../src/lib/chats-client/src/view/host-here')
 const { MemoryServer } = await import('../../src/lib/chats-client/src/memory-server')
 const { useStore } = await import('../../src/lib/chats-client/src/view/source.svelte')
 const { workspace } = await import('../../src/lib/workspace/src/api')
-const ChatTab = (await import('../../src/lib/chats-client/src/view/ChatTab.svelte')).default
+const { chatHosting, loadChatTab } = await import('../../src/lib/chats-client/src/api')
+const ChatTab = (await loadChatTab()).default
+const Lightbox = (await import('../../src/lib/chats-client/src/view/Lightbox.svelte')).default
 const { menu } = await import('../../src/lib/ui-kit/src/api')
 let drawn: ReturnType<typeof mount> | undefined
 let target: HTMLElement
@@ -142,7 +145,7 @@ test('words being sent cannot be scheduled too, so they leave the composer once'
   expect(await chats.scheduled(chat)).toEqual([])
 })
 test('a question for Orden stays in the composer until Orden has taken it', async () => {
-  const { host, hostChats } = await import('../../src/lib/chats-client/src/view/host')
+  const { host, hostChats } = await chatHosting()
   const answers = [false, true]
   const askOrden = vi.fn(() => Promise.resolve(answers.shift() ?? false))
   const undo = hostChats({ ...host(), askOrden })
@@ -157,6 +160,34 @@ test('a question for Orden stays in the composer until Orden has taken it', asyn
   enter()
   await vi.waitFor(() => expect(editorText()).toBe(''))
   undo()
+})
+test('a drag over an enlarged picture moves it, and only one over a whole picture shows the next', async () => {
+  const files = ['a', 'b'].map((one) => ({
+    hash: one.repeat(64),
+    name: fileNameOf(`${one}.png`),
+    size: 1,
+    type: 'image/png',
+  }))
+  if (drawn) void unmount(drawn)
+  drawn = mount(Lightbox, { target, props: { chat, files, start: 0, onclose: () => undefined } })
+  flushSync()
+  const shown = () => target.querySelector('.lightbox')?.getAttribute('aria-label')
+  const enlarge = () => {
+    target.querySelector<HTMLElement>('.lightbox .picture')?.click()
+    flushSync()
+  }
+  const drag = () => {
+    const stage = target.querySelector('.lightbox .stage')
+    stage?.dispatchEvent(new MouseEvent('pointerdown', { clientX: 300, bubbles: true }))
+    stage?.dispatchEvent(new MouseEvent('pointerup', { clientX: 100, bubbles: true }))
+    flushSync()
+  }
+  enlarge()
+  drag()
+  expect(shown()).toBe('a.png')
+  enlarge()
+  drag()
+  expect(shown()).toBe('b.png')
 })
 test('two composers of one chat show one draft, which leaves both when either sends it', async () => {
   const [other, there] = [drawn, target]

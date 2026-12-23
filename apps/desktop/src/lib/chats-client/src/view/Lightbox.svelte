@@ -49,7 +49,7 @@
         role="group"
         class:zoomed
         transition:scale={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}
-        onpointerdown={(event) => (swipeFrom = event.clientX)}
+        onpointerdown={(event) => (swipeFrom = zoomed ? null : event.clientX)}
         onpointerup={swiped}
       >
         {#if isVideo(file)}
@@ -123,6 +123,7 @@
     max-width: 100vw;
     max-height: 100vh;
     overflow: auto;
+    touch-action: pan-x pan-y;
   }
   .picture {
     padding: 0;
