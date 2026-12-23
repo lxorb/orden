@@ -151,6 +151,13 @@ function holds(doc: Text, words: string): boolean {
     if (!words.startsWith(chunk.value, at)) return false
   return true
 }
+function eachRun([write, ...rest]: (() => void)[]) {
+  try {
+    write?.()
+  } finally {
+    if (rest.length) eachRun(rest)
+  }
+}
 export class SharedDoc {
   private state: EditorState
   private readonly views = new Set<DocView>()
@@ -449,7 +456,7 @@ export class SharedDoc {
     const { held } = this
     this.held = null
     if (held && !held.empty) this.arrived(held)
-    for (const write of this.waiting.splice(0)) write()
+    eachRun(this.waiting.splice(0))
   }
   private carry(changes: ChangeSet, from: DocView | null, landing?: Landing) {
     for (const view of this.views) {

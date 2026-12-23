@@ -664,4 +664,15 @@ describe('a write asked for before the note in the tab was replaced', () => {
     expect(note.text.toString()).toBe('![A cat](cat.png) in another note')
     expect(pane.text).toBe('![A cat](cat.png) in another note')
   })
+  test('does not take a later write with it, where both waited for a composition', () => {
+    const note = new SharedDoc('one')
+    const pane = new Composing(note, 0)
+    pane.composing = true
+    later(pane)(() => ({ changes: { from: 0, insert: 'stale' } }))
+    note.takeOn('two')
+    later(pane)(() => ({ changes: { from: 0, insert: 'one, ' } }))
+    pane.composing = false
+    expect(() => note.settle()).toThrow()
+    expect(pane.text).toBe('one, two')
+  })
 })
