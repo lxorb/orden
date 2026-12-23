@@ -157,7 +157,9 @@ async function placedOnDisk(plan: Files, target: ImportTarget): Promise<Placed> 
       if (held || (pair !== null && !coming.has(nameKey(pair)) && (await there(pair)))) strangers.push(file.path)
     }
     for (let from = 0; from < files.length; from += AT_ONCE) {
-      await Promise.all(files.slice(from, from + AT_ONCE).map(looked))
+      const some = files.slice(from, from + AT_ONCE)
+      await Promise.all(some.filter(({ kind }) => kind === 'note').map(looked))
+      for (const file of some) if (file.kind === 'file') await looked(file)
     }
     const settled = !taken.size || standing.size === mine?.size
     if (!strangers.length && settled) return { files, standing }
