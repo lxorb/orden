@@ -1,4 +1,5 @@
 import { type ItemMeta, type MetaPatch, metaOf, metaPatchOf } from './meta'
+import { isName, LONGEST_NAME } from './name'
 import { isPosition } from './order'
 
 export type EntryKind = 'note' | 'canvas' | 'pages' | 'url' | 'term' | 'chat' | 'file' | 'folder'
@@ -179,7 +180,6 @@ export function deviceOffered(header: string | undefined): OfferedDevice | null 
 }
 export { ackFrame, epochFrame, frame, type Framed, roomNews, unframe } from './frame'
 const LONGEST_ID = 200
-export const LONGEST_NAME = 255
 const MOST_KEPT = 8 * 1024 * 1024
 type Checked<T> = (value: unknown) => T | null
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -202,11 +202,6 @@ function isBytes(value: unknown): value is Uint8Array {
 }
 function isParent(value: unknown): value is string | null {
   return value === null || isId(value)
-}
-export function isName(value: unknown): value is string {
-  if (typeof value !== 'string' || !value || value.length > LONGEST_NAME) return false
-  if (value === '.' || value === '..') return false
-  return !value.includes('/') && !value.includes('\u0000')
 }
 function isKind(value: unknown): value is EntryKind {
   return ENTRY_KINDS.some((kind) => kind === value)
