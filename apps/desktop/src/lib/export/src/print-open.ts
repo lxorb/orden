@@ -1,18 +1,16 @@
 import { EVERYWHERE } from '@orden/contracts'
 import { busy } from '../../ui-kit/src/api'
-import { openOut } from './context'
+import { openTarget } from './context'
 import { picker } from './picker.svelte'
 import { printNote } from './print'
-import { workspace } from '../../workspace/src/api'
 
 export async function printOpen(): Promise<void> {
-  const kind = workspace.active?.kind
-  if (kind !== 'canvas' && kind !== 'pages') {
-    await printNote()
+  const open = openTarget()
+  if (open.kind !== 'canvas' && open.kind !== 'pages') {
+    await printNote(open)
     return
   }
-  const open = openOut()
-  if (kind === 'canvas') {
+  if (open.kind === 'canvas') {
     const { drawingOf, printCanvas } = await import('../../plane/src/api')
     await printCanvas(drawingOf(open, EVERYWHERE))
     return

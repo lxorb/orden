@@ -9,95 +9,98 @@ import {
   labelOf,
   offeredBy,
   PANDOC_FORMATS,
+  type PandocFormat,
 } from '../../export-formats/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 import { protection } from '../../protect/src/api'
 import { busy } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
-import { TAB_KINDS } from '../../tab-kinds/src/api'
+import { TAB_KINDS, type TabKind } from '../../tab-kinds/src/api'
 import { picturesWrittenOut } from '../../link-index/src/api'
-import { frontShut, openOut, openTarget, renderOptions } from './context'
+import { frontShut, openTarget, type OpenTarget, renderOptions } from './context'
 import { pdfAsk } from './pdf-ask.svelte'
 import { picker } from './picker.svelte'
 
 type Row = CommandExtension
-export function exportCommands(): Row[] {
-  const note = () => workspace.active
-  const source = () => openTarget().source
-  const name = () => note()?.name ?? 'Untitled.md'
-  const shut = (rows: Row[]) => (frontShut() ? rows.map((one) => ({ ...one, disabled: true })) : rows)
-  const open = note()
-  const kind = exportKindOf(open ? { exports: TAB_KINDS[open.kind].exports, path: open.path } : null)
-  const noteOut = async (id: Exportable, answer: DialogAnswer | undefined, reach: Reach) => {
+type Way = (open: OpenTarget, answer: DialogAnswer | undefined, reach: Reach) => Promise<unknown>
+const kindOf = (open: { kind: TabKind; path: string | null } | null) =>
+  exportKindOf(open ? { exports: TAB_KINDS[open.kind].exports, path: open.path } : null)
+const noteOut =
+  (id: Exportable): Way =>
+  async (open, answer, reach) => {
     const m = await import('./exporters')
-    const target = openTarget()
-    await m.runExport(id, target, await renderOptions(target, reach), answer)
+    await m.runExport(id, open, await renderOptions(open, reach), answer)
   }
-  const drawingOut = async (id: ExportId, answer: DialogAnswer | undefined, reach: Reach) => {
+const drawingOut =
+  (id: ExportId): Way =>
+  async (open, answer, reach) => {
     const picture = await import('../../plane/src/api')
-    const drawing = picture.drawingOf(openOut(), reach)
+    const drawing = picture.drawingOf(open, reach)
     if (id === 'png') await picture.exportCanvasPng(drawing, answer)
     else if (id === 'svg') await picture.exportCanvasSvg(drawing, answer)
     else if (id === 'pdf') await picture.exportCanvasPdf(drawing, answer)
   }
-  const pagesOut = async (id: ExportId, answer: DialogAnswer | undefined, reach: Reach) => {
+const pagesOut =
+  (id: ExportId): Way =>
+  async (open, answer, reach) => {
     const out = await (await import('../../pages/src/api')).pagesOut()
-    const about = out.pagesOutOf(openOut(), reach)
+    const about = out.pagesOutOf(open, reach)
     if (id === 'pdf') await out.exportPagesPdf(about, answer)
     else if (id === 'png') await out.exportPagesPng(about, answer)
     else if (id === 'svg') await out.exportPagesSvg(about, answer)
   }
-  const copyOut = async (answer: DialogAnswer | undefined) => {
-    const path = openTarget().path
-    if (path === null) return
-    const m = await import('../../files-out/src/api')
-    await m.saveCopy(path, name(), answer)
+const copyOut: Way = async ({ path, name }, answer) => {
+  if (path === null) return
+  const m = await import('../../files-out/src/api')
+  await m.saveCopy(path, name, answer)
+}
+const pandocOut =
+  (format: PandocFormat): Way =>
+  async ({ source, name, path, root }, answer, reach) => {
+    const m = await import('./exporters')
+    const beside = reach === EVERYWHERE || protection.agentsMayAllOf(root)
+    await m.exportPandoc(picturesWrittenOut(source, path), name, format, beside ? path : null, answer)
   }
-  const run =
-    (id: ExportId): ExportRun =>
-    async (answer, reach = EVERYWHERE) => {
-      if (id === 'pdf' && kind === 'note' && !answer && !(await pdfAsk.ask())) return null
-      return busy.doing(
-        'Exporting',
-        async () => {
-          if (kind === 'canvas') await drawingOut(id, answer, reach)
-          else if (kind === 'pages') await pagesOut(id, answer, reach)
-          else if (id === 'copy') await copyOut(answer)
-          else if (isNoteFormat(id)) await noteOut(id, answer, reach)
-        },
-        `export-${id}`,
-      )
-    }
+function wayOut(id: ExportId, open: OpenTarget): Way | null {
+  const kind = kindOf(open)
+  if (kind === 'canvas') return drawingOut(id)
+  if (kind === 'pages') return pagesOut(id)
+  if (id === 'copy') return copyOut
+  return isNoteFormat(id) ? noteOut(id) : null
+}
+const exporting =
+  (id: string, way: (open: OpenTarget) => Way | null, asks = false): ExportRun =>
+  async (answer, reach = EVERYWHERE) => {
+    const open = frontShut() ? null : openTarget()
+    if (asks && open && kindOf(open) === 'note' && !answer && !(await pdfAsk.ask(open))) return null
+    return busy.doing(
+      'Exporting',
+      async () => {
+        if (!open) throw new Error('Protected')
+        await way(open)?.(open, answer, reach)
+      },
+      `export-${id}`,
+    )
+  }
+export function exportCommands(): Row[] {
+  const kind = kindOf(workspace.active)
   const offered = offeredBy(kind)
   const nothing = offered.length === 0
-  const asNote = kind === 'note' || nothing
-  const commands: Row[] = (nothing ? offeredBy('note') : offered).map((id) => ({
+  const rows: Row[] = (nothing ? offeredBy('note') : offered).map((id) => ({
     id: `export-${id}`,
     label: labelOf(id),
     hint: shortcuts.hint(`export.${id}`),
-    disabled: nothing,
-    run: run(id),
+    disabled: nothing || frontShut(),
+    run: exporting(id, (open) => wayOut(id, open), id === 'pdf'),
   }))
-  if (!choices.pandoc || !asNote) return shut(commands)
-  for (const format of PANDOC_FORMATS) {
-    commands.push({
-      id: `export-${format.id}`,
-      label: `Export as ${format.label}`,
-      disabled: nothing,
-      run: ((answer, reach = EVERYWHERE) =>
-        busy.doing(
-          'Exporting',
-          async () => {
-            const m = await import('./exporters')
-            const path = note()?.path ?? null
-            const open = reach === EVERYWHERE || protection.agentsMayAllOf(workspace.rootHolding(path))
-            await m.exportPandoc(picturesWrittenOut(source(), path), name(), format.id, open ? path : null, answer)
-          },
-          `export-${format.id}`,
-        )) satisfies ExportRun,
-    })
-  }
-  return shut(commands)
+  if (!choices.pandoc || (kind !== 'note' && !nothing)) return rows
+  const pandoc = PANDOC_FORMATS.map((format) => ({
+    id: `export-${format.id}`,
+    label: `Export as ${format.label}`,
+    disabled: nothing || frontShut(),
+    run: exporting(format.id, (open) => (kindOf(open) === 'note' ? pandocOut(format.id) : null)),
+  }))
+  return [...rows, ...pandoc]
 }
 export function exportPicker(): Row[] {
   const formats = exportCommands()

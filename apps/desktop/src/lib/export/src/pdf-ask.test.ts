@@ -11,17 +11,21 @@ const out = vi.hoisted(() => (id: string, answer: unknown, page?: PageSetup) => 
   if (!held.on) return Promise.resolve(null)
   return new Promise<null>((resolve) => held.waiting.push(() => resolve(null)))
 })
+const words = vi.hoisted(() => [] as unknown[])
 vi.mock('./exporters', () => ({
-  runExport: (id: string, _note: unknown, options: { page?: PageSetup }, answer: unknown) =>
-    out(id, answer, options.page),
+  runExport: (id: string, note: { source: string }, options: { page?: PageSetup }, answer: unknown) => {
+    words.push(note.source)
+    return out(id, answer, options.page)
+  },
   exportPandoc: (...args: unknown[]) => {
+    words.push(args[0])
     beside.push(args[3])
     return out(String(args[2]), args[4])
   },
 }))
 vi.mock('../../plane/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../plane/src/api')>()),
-  drawingOf: () => ({}),
+  drawingOf: (open: { source: string }) => void words.push(open.source),
   exportCanvasSvg: (_drawing: unknown, answer: unknown) => out('canvas svg', answer),
   exportCanvasPdf: (_drawing: unknown, answer: unknown) => out('canvas pdf', answer),
   exportCanvasPng: () => out('canvas png', undefined),
@@ -30,7 +34,7 @@ vi.mock('../../pages/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../pages/src/api')>()),
   pagesOut: () =>
     Promise.resolve({
-      pagesOutOf: () => ({}),
+      pagesOutOf: (open: { source: string }) => void words.push(open.source),
       exportPagesSvg: (_pages: unknown, answer: unknown) => out('pages svg', answer),
       exportPagesPng: (_pages: unknown, answer: unknown) => out('pages png', answer),
       exportPagesPdf: (_pages: unknown, answer: unknown) => out('pages pdf', answer),
@@ -87,6 +91,31 @@ describe('exporting a note as PDF', () => {
     expect(pdfAsk.open).toBe(false)
     expect(ran.map((one) => one.id)).toEqual(['docx'])
   })
+})
+test('every way out takes the words in front when it was pressed, though another note comes to the front at once', async () => {
+  choices.pandoc = true
+  try {
+    for (const open of [
+      () => workspace.openBlank('Plan.md', '# Plan\n'),
+      () => workspace.openUnsaved('canvas', '{"nodes":[],"edges":[]}'),
+      () => workspace.openUnsaved('pages', '{"edges":[],"nodes":[]}'),
+    ]) {
+      open()
+      const mine = workspace.active?.doc
+      const rows = exportCommands().filter((one) => !one.disabled)
+      for (const row of rows) {
+        words.length = 0
+        open()
+        const going = row.run(row.id === 'export-pdf' ? undefined : () => Promise.resolve('/out'))
+        workspace.openBlank('Other.md', '# Other\n')
+        pdfAsk.answer(true)
+        await going
+        expect(words, row.id).toEqual([mine])
+      }
+    }
+  } finally {
+    choices.pandoc = false
+  }
 })
 describe('the preview of the first page', () => {
   const html = '<html><head><style>@media print { a { color: red } }</style></head><body>@media print</body></html>'
