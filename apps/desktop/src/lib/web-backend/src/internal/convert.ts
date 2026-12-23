@@ -12,7 +12,7 @@ import {
   VAULT_MARK,
 } from '../../../platform/src/api'
 import { invoke as crate } from '../../../crate/src/api'
-import { contents, folderBytes, freeIn, fromDisk } from './bytes'
+import { arrivingFrom, contents, folderBytes, freeIn } from './bytes'
 import { type Coming, InternalFolder, parentsOf } from './folder'
 import { mountOf } from './roots'
 import { CONVERTING, foldsCase, freeName, keptFolders, keptFrom, mountKept } from './spaces'
@@ -51,14 +51,14 @@ async function coming(
   const total = all.filter((one) => !one.dir).length
   return all.map(({ path, dir }) => ({
     rest: path,
-    bytes: dir
+    take: dir
       ? null
       : async () => {
           const at = joinPath(root, path)
           stamps.set(path, await mustRead('file_stamp', { path: at }, crate))
-          const bytes = await fromDisk(at)
+          const arriving = await arrivingFrom(at)
           told.progress(stamps.size, total)
-          return bytes
+          return arriving
         },
   }))
 }

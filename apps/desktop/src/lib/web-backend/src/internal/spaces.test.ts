@@ -122,7 +122,7 @@ const disk = vi.hoisted(() => {
         return files.has(path) || dirs.has(path)
       case 'file_stamp': {
         const held = files.get(path)
-        return held === undefined ? null : { modified: 1, len: held.length }
+        return held === undefined ? null : { modified: 1, created: 2, len: held.length }
       }
       case 'delete_note':
         files.delete(path)
@@ -511,6 +511,7 @@ describe('a space that is a folder', () => {
     expect(await call('path_exists', { path: `${root}/.obsidian/app.json` })).toBe(true)
     expect(await call('path_exists', { path: `${root}/.obsidian/workspace.json` })).toBe(true)
     expect(await call('path_exists', { path: `${root}/.obsidian/plugins.json` })).toBe(false)
+    expect(await call('file_stamp', { path: `${root}/.Inbox.md` })).toEqual({ modified: 1, created: 2, len: 10 })
     expect(disk.rehomed).toEqual([`/spaces/Notes -> ${root}`])
     for (const [path, held] of before) {
       if (path !== '/spaces/Notes/Plan.md') expect(disk.files.get(path)).toEqual(held)
