@@ -23,10 +23,9 @@ import { timeOn } from '../../gates/src/api'
 import { dayOf } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { keyNamed, loadIcons, LUCIDE, readIcon, readTint, writtenIcon } from '../../ui-kit/src/api'
-import { placesOf } from './counted'
-import { activeIn } from './lanes'
+import { activeIn, placesIn } from './lanes'
 import { deviceSum } from './machine'
-import { piecesIn, type Range, spanAt } from './days'
+import { MINUTE, type Range, spanAt } from './days'
 import { type Activity, activityName, type Lane, LANES, type Per, type Span } from './records'
 import {
   mergeBlocks,
@@ -55,6 +54,7 @@ export const OPS = {
 type Verbs = keyof typeof OPS
 const MOST_BLOCKS = 500
 const MOST_PLACES = 25
+const inMinutes = (ms: number) => Math.round(ms / MINUTE)
 const iso = (at: number | null) => (at === null ? null : new Date(at).toISOString())
 function opOf<V extends Verbs>(call: Call, verb: V): (typeof OPS)[V][number] {
   const said = verb === 'time_summary' ? (maybe(call, 'range') ?? 'day') : need(call, 'op')
@@ -307,6 +307,21 @@ async function iconOf(call: Call): Promise<string | null> {
   if (key) return writtenIcon(LUCIDE, key)
   throw new Refused('bad_arguments', 'icon is a Lucide icon name such as dumbbell or book-open, or one emoji')
 }
+type Change = readonly [said: string, change: Partial<Omit<Activity, 'id'>> | null]
+const ACTS = {
+  rename: ({ name }: Activity, call: Call): Change => [`Rename ${name}`, { name: need(call, 'name') }],
+  recolor: ({ name }: Activity, call: Call): Change => [
+    `Recolor ${name}`,
+    { tint: tintOf(call) ?? need(call, 'tint') },
+  ],
+  icon: async ({ name }: Activity, call: Call): Promise<Change> => [
+    `Change the icon of ${name}`,
+    { icon: await iconOf(call) },
+  ],
+  archive: ({ name }: Activity): Change => [`Archive ${name}`, { archived: true }],
+  unarchive: ({ name }: Activity): Change => [`Bring back ${name}`, { archived: false }],
+  delete: ({ name }: Activity): Change => [`Delete the activity ${name}`, null],
+}
 async function activities(call: Call): Promise<AgentAnswer> {
   await awake()
   const op = opOf(call, 'time_activities')
@@ -331,24 +346,7 @@ async function activities(call: Call): Promise<AgentAnswer> {
     time.moveActivity(activity.id, to)
     return done(time.live.map(activityShown))
   }
-  const change: Partial<Omit<Activity, 'id'>> | null =
-    op === 'rename'
-      ? { name: need(call, 'name') }
-      : op === 'recolor'
-        ? { tint: tintOf(call) ?? need(call, 'tint') }
-        : op === 'icon'
-          ? { icon: await iconOf(call) }
-          : op === 'archive' || op === 'unarchive'
-            ? { archived: op === 'archive' }
-            : null
-  const said = {
-    rename: `Rename ${activity.name}`,
-    recolor: `Recolor ${activity.name}`,
-    icon: `Change the icon of ${activity.name}`,
-    archive: `Archive ${activity.name}`,
-    unarchive: `Bring back ${activity.name}`,
-    delete: `Delete the activity ${activity.name}`,
-  }[op]
+  const [said, change] = await ACTS[op](activity, call)
   await permitted(call, op === 'delete' ? 'deleting' : null, said)
   if (change === null) {
     time.removeActivity(activity.id)
@@ -358,11 +356,6 @@ async function activities(call: Call): Promise<AgentAnswer> {
   const now = time.activity(activity.id)
   return done(now ? activityShown(now) : null)
 }
-function topPlaces(spans: readonly Span[], from: number, to: number, now: number, lane: Lane) {
-  return placesOf(piecesIn(spans, from, to, now), lane)
-    .slice(0, MOST_PLACES)
-    .map((one) => ({ key: one.key, name: one.name, minutes: Math.round(one.ms / 60_000) }))
-}
 async function summary(call: Call): Promise<AgentAnswer> {
   await awake()
   const range = opOf(call, 'time_summary')
@@ -371,21 +364,27 @@ async function summary(call: Call): Promise<AgentAnswer> {
   const minutes = await time.minutes(from, to)
   const totals = rangeTotals(time.spans, minutes, from, to, now, { untracked: true })
   const { battery } = deviceSum(minutes, from, to)
+  const places = placesIn(time.spans, from, to, now)
+  const top = (lane: Lane) =>
+    places
+      .find((one) => one.lane === lane)
+      ?.list.slice(0, MOST_PLACES)
+      .map((one) => ({ key: one.key, name: one.name, minutes: inMinutes(one.ms) }))
   return done({
     from: iso(from),
     to: iso(to),
-    minutes: Math.round(totals.ms / 60_000),
+    minutes: inMinutes(totals.ms),
     activities: totals.slices.map((one) => ({
       activity: shownActivity(one.activity),
-      minutes: Math.round(one.ms / 60_000),
+      minutes: inMinutes(one.ms),
     })),
-    untracked_minutes: Math.round(totals.untracked / 60_000),
-    apps: topPlaces(time.spans, from, to, now, 'app'),
-    websites: topPlaces(time.spans, from, to, now, 'site'),
-    spaces: topPlaces(time.spans, from, to, now, 'space'),
-    tabs: topPlaces(time.spans, from, to, now, 'tab'),
+    untracked_minutes: inMinutes(totals.untracked),
+    apps: top('app'),
+    websites: top('site'),
+    spaces: top('space'),
+    tabs: top('tab'),
     device: {
-      active_minutes: Math.round(activeIn(minutes, from, to) / 60_000),
+      active_minutes: inMinutes(activeIn(minutes, from, to)),
       minutes_seen: minutes.length,
       battery_low: battery?.low ?? null,
       battery_high: battery?.high ?? null,
@@ -428,7 +427,7 @@ async function settings(call: Call): Promise<AgentAnswer> {
       goals: time.goals.map((one) => ({
         activity: shownActivity(one.activity),
         per: one.per,
-        minutes: Math.round(one.ms / 60_000),
+        minutes: inMinutes(one.ms),
       })),
       count_as: time.rules.map((one) => ({ lane: one.lane, place: one.place, activity: shownActivity(one.activity) })),
     })
@@ -453,7 +452,7 @@ async function settings(call: Call): Promise<AgentAnswer> {
     if (minutes !== null && !(Number.isFinite(minutes) && minutes >= 0)) {
       throw new Refused('bad_arguments', 'goal_minutes is a number of minutes, or null for none')
     }
-    changes.push(() => time.setGoal(activity.id, per, minutes === null ? null : minutes * 60_000))
+    changes.push(() => time.setGoal(activity.id, per, minutes === null ? null : minutes * MINUTE))
     said.push(`a goal for ${activity.name}`)
   }
   if (call.args.count_place != null) {
