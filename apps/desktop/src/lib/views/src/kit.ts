@@ -7,7 +7,7 @@ import { notePath, writeRow } from './act'
 import { addNote } from './add'
 import type { Taken } from './drag.svelte'
 import { dropInto } from './drop'
-import { keyWritten } from './columns'
+import { keyWritten, type Place, valuesAt } from './columns'
 import { pressButton } from './press'
 import type { BaseEdit, LiveView } from './live.svelte'
 import type { ViewSpec } from '../../tab-kinds/src/api'
@@ -27,7 +27,7 @@ export interface Kit {
   write(row: Row, change: RowChange): void
   press(row: Row, column: string): void
   drop(row: Row, key: Value, property?: string, from?: Taken): void
-  add(group?: { property: string; key: Value }, template?: string | null): void
+  add(group?: Place, template?: string | null): void
   change(edit: BaseEdit, how?: Changing): void
   changed(edit: BaseEdit, how?: Changing): Promise<boolean>
 }
@@ -100,11 +100,8 @@ export function kitFor(live: LiveView, spec: ViewSpec, file: string | null, comp
     add(group, template) {
       const base = live.base
       if (!base || !reachable()) return
-      const placed = group && {
-        ...group,
-        key: keyWritten(base, group.property, group.key, live.rows),
-      }
-      void addNote(base, live.at, kit.home, placed, template === undefined ? {} : { template })
+      const properties = valuesAt(base, live.rows, group ? [group] : [])
+      void addNote(base, live.at, kit.home, { properties, ...(template === undefined ? {} : { template }) })
     },
     change(edit, how) {
       void kit.changed(edit, how)

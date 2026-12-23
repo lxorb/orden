@@ -5,8 +5,8 @@ import { noteRow } from './fixture'
 const added: unknown[] = []
 const dropped: unknown[] = []
 vi.mock('./add', () => ({
-  addNote: (_base: unknown, _at: number, _file: unknown, group: unknown) => {
-    added.push(group)
+  addNote: (_base: unknown, _at: number, _file: unknown, note: { properties: unknown }) => {
+    added.push(note.properties)
     return Promise.resolve(null)
   },
 }))
@@ -38,7 +38,7 @@ describe('a board grouped by numeric options', () => {
   })
   test('a note added in a column holds the number too', () => {
     kitOf([noteRow('a.md', 'priority: 1')]).add({ property: 'note.priority', key: '3' })
-    expect(added).toEqual([{ property: 'note.priority', key: 3 }])
+    expect(added).toEqual([{ priority: 3 }])
   })
   test('an option that gets a new name stays a number in the notes that hold one, and is held once in a list', () => {
     const rows = ['priority: 1', "priority: '1'", 'priority: [1, 2, 4]'].map((front, at) => noteRow(`${at}.md`, front))

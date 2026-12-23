@@ -1,22 +1,15 @@
 <script lang="ts">
-  import type { Group, Value } from '@orden/bases'
   import { ADD_MARK } from './marks'
   import { addNote } from './add'
-  import { keyWritten } from './columns'
+  import { type Place, valuesAt } from './columns'
   import type { Kit } from './kit'
 
   const {
     kit,
-    group,
-    property,
-    list = false,
-    lane,
+    places,
   }: {
     kit: Kit
-    group: Group
-    property: string | undefined
-    list?: boolean
-    lane?: { property: string; key: Value; list: boolean } | undefined
+    places: readonly Place[]
   } = $props()
   let typing = $state(false)
   let words = $state('')
@@ -25,14 +18,6 @@
   export function open() {
     typing = true
     queueMicrotask(() => field?.focus())
-  }
-  function valued(): Record<string, Value> {
-    const out: Record<string, Value> = {}
-    const key = group.key
-    if (property?.startsWith('note.') && key !== null) out[property.slice(5)] = list ? [key] : key
-    if (lane?.property.startsWith('note.') && lane.key !== null && lane.key !== '')
-      out[lane.property.slice(5)] = lane.list ? [lane.key] : lane.key
-    return out
   }
   async function commit(again: boolean) {
     const title = words.trim()
@@ -45,13 +30,8 @@
     words = ''
     let path: string | null = null
     try {
-      path = await addNote(
-        base,
-        kit.live.at,
-        kit.home,
-        property ? { property, key: keyWritten(base, property, group.key, kit.live.rows) } : undefined,
-        { title, open: false, properties: valued() },
-      )
+      const properties = valuesAt(base, kit.live.rows, places)
+      path = await addNote(base, kit.live.at, kit.home, { title, open: false, properties })
     } catch {
       if (!words) words = title
       typing = true

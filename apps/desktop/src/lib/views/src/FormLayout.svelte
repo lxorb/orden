@@ -5,7 +5,7 @@
   import { workspace } from '../../workspace/src/api'
   import { addNote } from './add'
   import { columnMenu } from './column-menu'
-  import { bare, displayName, editorOf, isNoteProperty, optionsAt } from './columns'
+  import { bare, displayName, editorOf, isNoteProperty, optionsAt, valueAt } from './columns'
   import type { Kit } from './kit'
   import { propertyName } from './words'
 
@@ -33,7 +33,7 @@
         .split(',')
         .map((one) => one.trim())
         .filter(Boolean)
-    return words
+    return base && kind === 'select' ? valueAt(base, live.rows, field, words) : words
   }
   async function send() {
     if (!base || sending || !kit.adds) return
@@ -47,7 +47,7 @@
     sending = true
     try {
       const name = title.trim() || 'Untitled'
-      const path = await addNote(base, live.at, kit.home, undefined, {
+      const path = await addNote(base, live.at, kit.home, {
         title: name,
         properties,
         open: false,

@@ -7,7 +7,7 @@ const made = vi.hoisted((): { path: string | null; titles: string[] } => ({
   titles: [],
 }))
 vi.mock('./add', () => ({
-  addNote: (_base: unknown, _at: number, _file: unknown, _group: unknown, note: { title: string }) => {
+  addNote: (_base: unknown, _at: number, _file: unknown, note: { title: string }) => {
     made.titles.push(note.title)
     return Promise.resolve(made.path)
   },
@@ -27,9 +27,8 @@ afterEach(() => {
   target.remove()
 })
 function card() {
-  const kit = { live: { base: readBase('views:\n  - type: kanban\n'), at: 0 }, file: null }
-  const group = { key: 'open', rows: [] }
-  const shown = mount(BoardNew, { target, props: { kit, group, property: 'note.status' } as never })
+  const kit = { live: { base: readBase('views:\n  - type: kanban\n'), at: 0, rows: [] }, file: null }
+  const shown = mount(BoardNew, { target, props: { kit, places: [{ property: 'note.status', key: 'open' }] } as never })
   close = () => void unmount(shown)
   target.querySelector<HTMLButtonElement>('[data-new-page]')?.click()
   flushSync()

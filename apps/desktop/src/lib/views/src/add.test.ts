@@ -1,6 +1,7 @@
 import { providePort, WriteRefused } from '@orden/contracts'
-import { readBase } from '@orden/bases'
+import { readBase, type Value } from '@orden/bases'
 import { expect, test, vi } from 'vitest'
+import { noteRow } from './fixture'
 
 const theirs = { id: 'theirs', name: 'Theirs', root: '/theirs' }
 vi.mock('../../workspace/src/api', () => ({
@@ -16,20 +17,17 @@ vi.mock('../../file-writes/src/api', () => ({
 }))
 vi.mock('../../rows/src/api', () => ({ rows: {} }))
 vi.mock('./templates', () => ({}))
-const { addNote, groupProperties } = await import('./add')
-test('a note added in a group carries the group’s value, a truth or a date as much as a word', () => {
-  expect(groupProperties({ property: 'note.status', key: 'Doing' })).toEqual({ status: 'Doing' })
-  expect(groupProperties({ property: 'note.size', key: 3 })).toEqual({ size: 3 })
-  expect(groupProperties({ property: 'note.done', key: true })).toEqual({ done: true })
-  expect(groupProperties({ property: 'note.done', key: false })).toEqual({ done: false })
-  expect(groupProperties({ property: 'note.due', key: { kind: 'date', iso: '2026-03-05' } })).toEqual({
-    due: '2026-03-05',
-  })
-})
-test('a group of no value, or of a field that is not the note’s, gives nothing', () => {
-  expect(groupProperties({ property: 'note.status', key: null })).toEqual({})
-  expect(groupProperties({ property: 'file.folder', key: 'Books' })).toEqual({})
-  expect(groupProperties(undefined)).toEqual({})
+const { addNote } = await import('./add')
+const { valuesAt } = await import('./columns')
+test('a note added in a group carries the value of the group as the notes of the view hold it', () => {
+  const options = 'properties:\n  note.size:\n    orden:\n      options: [1, 2]\nviews:\n  - type: kanban\n'
+  const rows = [noteRow('a.md', 'size: 1\ntags: [work]')]
+  const at = (property: string, key: Value) => valuesAt(readBase(options), rows, [{ property, key }])
+  expect(at('note.size', '2')).toEqual({ size: 2 })
+  expect(at('note.tags', 'home')).toEqual({ tags: ['home'] })
+  expect(at('note.done', false)).toEqual({ done: false })
+  expect(at('note.status', null)).toEqual({})
+  expect(at('file.folder', 'Books')).toEqual({})
 })
 test('a note added in a tags group keeps the tag the base asks for beside the group’s', async () => {
   const { joinedProperties } = await import('./add')
@@ -54,16 +52,10 @@ test('a note added in a tags group keeps the tag the base asks for beside the gr
 test('a note added in a group of a link keeps the link', async () => {
   const { askedProperties } = await import('./add')
   const project = { kind: 'link' as const, target: 'Projects/X', display: 'X' }
-  expect(groupProperties({ property: 'note.project', key: project })).toEqual({
-    project: '[[Projects/X|X]]',
-  })
-  expect(groupProperties({ property: 'note.up', key: { kind: 'link', target: 'Home' } })).toEqual({
-    up: '[[Home]]',
-  })
-  expect(askedProperties({ project, related: [project], size: 3 })).toEqual({
+  expect(askedProperties({ project, related: [project], due: { kind: 'date', iso: '2026-03-05' } })).toEqual({
     project: '[[Projects/X|X]]',
     related: ['[[Projects/X|X]]'],
-    size: 3,
+    due: '2026-03-05',
   })
 })
 test('a note made from a template keeps the template’s own tags beside the group’s', async () => {
@@ -81,9 +73,7 @@ test('a note added to a base in a folder shared to be read is told so and nothin
   const said: string[] = []
   const told = providePort('shell.notice', { say: (words: string) => said.push(words) })
   try {
-    expect(
-      await addNote(readBase('views:\n  - type: table\n    name: All\n'), 0, null, undefined, { title: 'Plan' }),
-    ).toBeNull()
+    expect(await addNote(readBase('views:\n  - type: table\n    name: All\n'), 0, null, { title: 'Plan' })).toBeNull()
   } finally {
     told()
   }

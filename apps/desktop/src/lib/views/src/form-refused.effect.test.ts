@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const made = vi.hoisted(() => ({ titles: [] as string[] }))
 vi.mock('./add', () => ({
-  addNote: (_base: unknown, _at: number, _file: unknown, _group: unknown, note: { title: string }) => {
+  addNote: (_base: unknown, _at: number, _file: unknown, note: { title: string }) => {
     made.titles.push(note.title)
     return Promise.resolve(null)
   },

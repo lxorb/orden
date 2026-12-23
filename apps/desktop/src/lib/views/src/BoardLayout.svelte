@@ -39,7 +39,7 @@
   import { cardEntries, columnEntries, renameOption } from './board-menus'
   import { toneColour, valueText } from './chips'
   import { EDITOR_ICONS } from './column-menu'
-  import { displayName, editorOf, holdsLists, isWhen, keyWritten, optionAt, optionsAt } from './columns'
+  import { displayName, editorOf, isWhen, keyWritten, optionAt, optionsAt } from './columns'
   import { dragging, droppable, placeAmong, type Point, type Taken } from './drag.svelte'
   import { dropInto, inOne } from './drop'
   import {
@@ -78,7 +78,6 @@
   const coloured = $derived(view?.orden.colourColumns !== false)
   const phone = $derived(viewport.device === 'phone')
   const options = $derived(base && property ? optionsAt(base, property) : [])
-  const lists = $derived(property !== undefined && holdsLists(property, live.rows))
   let moves = $state.raw<(Pending & { until?: Answer | null })[]>([])
   const pending = $derived(moves.filter((one) => one.until === undefined || one.until === live.answer))
   const groups = $derived(withPending(live.answer?.groups ?? [], pending))
@@ -93,7 +92,6 @@
   const noteCounts = $derived(noteNames(groups.map((one) => one.key)))
   const laneNames = $derived(noteNames(lanes))
   const walked = $derived<(Value | undefined)[]>(lanes.length ? lanes : [undefined])
-  const laneLists = $derived(sub !== undefined && holdsLists(sub, live.rows))
   const laneOf = (lane: string | null): Value | undefined =>
     lane === null ? undefined : lanes.find((one) => groupName(one) === lane)
   const placeKey = (column: string, lane: string | null) => (lane === null ? column : `${column}\n${lane}`)
@@ -584,12 +582,10 @@
         <BoardNew
           bind:this={fresh[placeKey(name, lane)]}
           {kit}
-          {group}
-          {property}
-          list={lists}
-          lane={laneKey === undefined || sub === undefined
-            ? undefined
-            : { property: sub, key: laneKey, list: laneLists }}
+          places={[
+            ...(property === undefined ? [] : [{ property, key: group.key }]),
+            ...(sub === undefined || laneKey === undefined ? [] : [{ property: sub, key: laneKey }]),
+          ]}
         />
       </div>
     {/if}

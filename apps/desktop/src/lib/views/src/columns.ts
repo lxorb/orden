@@ -172,6 +172,24 @@ export const optionWritten = (
 ): Value => (readsAsNumber(words) && holdsNumbers(base, property, value, rows) ? Number(words) : words)
 export const keyWritten = (base: Base, property: string, key: Value, rows: readonly Row[]): Value =>
   typeof key === 'string' && isNoteProperty(property) ? optionWritten(base, property, null, rows, key) : key
+export function valueAt(base: Base, rows: readonly Row[], property: string, key: Value): Value {
+  if (!isNoteProperty(property) || key === null || key === '') return null
+  if (typeof key === 'object' && !('kind' in key && (key.kind === 'date' || key.kind === 'link'))) return null
+  const written = keyWritten(base, property, key, rows)
+  return holdsLists(property, rows) ? [written] : written
+}
+export interface Place {
+  property: string
+  key: Value
+}
+export function valuesAt(base: Base, rows: readonly Row[], places: readonly Place[]): Record<string, Value> {
+  return Object.fromEntries(
+    places.flatMap(({ property, key }) => {
+      const value = valueAt(base, rows, property, key)
+      return value === null ? [] : [[bare(property), value]]
+    }),
+  )
+}
 export function editorOf(base: Base, property: string, rows: readonly Row[]): Editor {
   if (property.startsWith('task.')) return TASK_EDITORS[property.slice(5)] ?? 'none'
   if (isButton(property)) return 'button'

@@ -1,4 +1,4 @@
-import { type Base, nextId, noteValues, rowsInBase, type Value } from '@orden/bases'
+import { type Base, held, nextId, noteValues, rowsInBase, type Value } from '@orden/bases'
 import { noteName, plainValue, rowPlace, withProperties } from '@orden/bases/agent'
 import { asked, joinPath, insideOnly, folderOf, insideSpace, spaceHolding } from '../../platform/src/api'
 import { contextFor } from './context'
@@ -7,7 +7,6 @@ import { templatePath, templateWords } from './templates'
 import { rows } from '../../rows/src/api'
 import { workspace } from '../../workspace/src/api'
 import { writeNewNote } from '../../file-writes/src/api'
-import { bare, isNoteProperty } from './columns'
 
 export interface NewNote {
   title?: string
@@ -33,16 +32,6 @@ function frontValue(value: Value): unknown {
 }
 export const askedProperties = (asked: Record<string, Value> = {}): Record<string, unknown> =>
   Object.fromEntries(Object.entries(asked).map(([name, value]) => [name, frontValue(value)]))
-export function groupProperties(group?: { property: string; key: Value }): Record<string, unknown> {
-  if (!group || !isNoteProperty(group.property)) return {}
-  const key = group.key
-  const kept =
-    typeof key === 'string' ||
-    typeof key === 'number' ||
-    typeof key === 'boolean' ||
-    (key !== null && typeof key === 'object' && 'kind' in key && (key.kind === 'date' || key.kind === 'link'))
-  return kept ? { [bare(group.property)]: frontValue(key) } : {}
-}
 const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 function listed(value: unknown): unknown[] {
   if (Array.isArray(value)) return value as unknown[]
@@ -52,7 +41,7 @@ export function joinedProperties(...layers: readonly Record<string, unknown>[]):
   const out: Record<string, unknown> = {}
   for (const layer of layers) {
     for (const [name, value] of Object.entries(layer)) {
-      const now = out[name]
+      const now = held(out, name)
       if (!Array.isArray(now) && !Array.isArray(value)) {
         out[name] = value
         continue
@@ -74,13 +63,7 @@ export function withTemplate(words: string, props: Record<string, unknown>): Rec
   )
   return joinedProperties(lists, props)
 }
-export async function addNote(
-  base: Base,
-  at: number,
-  file: string | null,
-  group?: { property: string; key: Value },
-  made: NewNote = {},
-): Promise<string | null> {
+export async function addNote(base: Base, at: number, file: string | null, made: NewNote = {}): Promise<string | null> {
   const space = (file === null ? null : spaceHolding(workspace.spaces, file)) ?? workspace.activeSpace
   if (!space) return null
   const view = base.views[at]
@@ -94,10 +77,7 @@ export async function addNote(
   const template = link ? templatePath(link, space) : null
   const words = template === null ? '' : await templateWords(template, name.replace(/.md$/i, ''))
   if (words === null) return null
-  const props = withTemplate(
-    words,
-    joinedProperties(place.properties, groupProperties(group), askedProperties(made.properties)),
-  )
+  const props = withTemplate(words, joinedProperties(place.properties, askedProperties(made.properties)))
   Object.assign(props, idFor(base, space))
   const path = await asked(() => writeNewNote(joinPath(dir, name), withProperties(words, props)))
   if (path === null) return null
