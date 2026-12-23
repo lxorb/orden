@@ -10,29 +10,19 @@ import {
   MOST_VAULTS,
 } from '@orden/pass/wire'
 import { Hono } from 'hono'
-import { readBody, now, type Env, type Variables } from '../../sync-server/src/api'
-import { activeIn, holdsSql, mayAct, membershipOf } from './access'
+import { type App, now, readBody } from '../../sync-server/src/api'
+import { holdsSql, membershipOf, rotated, vaultFor } from './access'
 import { filesGone } from './files'
-import {
-  NO_SUCH_VAULT,
-  NOT_A_PROOF,
-  NOT_A_VAULT,
-  NOT_YOUR_ROLE,
-  ROTATED,
-  STALE,
-  TAKEN,
-  TOO_MANY_VAULTS,
-} from './refusals'
+import { NOT_A_PROOF, NOT_A_VAULT, STALE, TAKEN, TOO_MANY_VAULTS } from './refusals'
 import { ITEM_COLUMNS, type ItemDb, itemRowOf, vaultRowOf } from './rows'
 import { bump, SEQ } from './seq'
-import { fromOf, membersOf, tell, tellVault } from './tell'
+import { membersOf, tell, tellVault } from './tell'
 import { fieldsSent, jsonOf, optionalIn } from './trust-body'
 
-export const vaults = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const vaults = new Hono<App>()
 vaults.put('/vaults/:id', async (context) => {
   const user = context.get('user')
   const id = context.req.param('id')
-  const from = fromOf(context.req.query('from'))
   const body = await readBody(context)
   const rev = body.count('rev')
   const meta = body.text('meta', MOST_META_BYTES)
@@ -79,12 +69,11 @@ vaults.put('/vaults/:id', async (context) => {
       const taken = await db.prepare('select 1 as one from pass_vaults where id = ?').bind(id).first()
       return context.json({ error: taken ? TAKEN : TOO_MANY_VAULTS }, 409)
     }
-    await tell(context.env, [user.id], from)
+    await tell(context)
     return context.json({ rev: 1 })
   }
-  const held = await activeIn(context.env, id, user.email)
-  if (!held) return context.json({ error: NO_SUCH_VAULT }, 404)
-  if (!mayAct(held, 'manager')) return context.json({ error: NOT_YOUR_ROLE }, 403)
+  const held = await vaultFor(context, id, 'manager')
+  if (held instanceof Response) return held
   const results = await db.batch([
     bump(db),
     db
@@ -95,19 +84,16 @@ vaults.put('/vaults/:id', async (context) => {
       .bind(meta, id, rev, user.email),
   ])
   if (!results[1]?.meta.changes) {
-    const after = await activeIn(context.env, id, user.email)
-    if (!after) return context.json({ error: NO_SUCH_VAULT }, 404)
-    if (!mayAct(after, 'manager')) return context.json({ error: NOT_YOUR_ROLE }, 403)
-    const current = await membershipOf(context.env, id, user.email)
-    return context.json({ error: STALE, current: current && vaultRowOf(current, user.id) }, 409)
+    const after = await vaultFor(context, id, 'manager')
+    if (after instanceof Response) return after
+    return context.json({ error: STALE, current: vaultRowOf(after, user.id) }, 409)
   }
-  await tellVault(context.env, id, [user.id], from)
+  await tellVault(context, id)
   return context.json({ rev: rev + 1 })
 })
 vaults.put('/vaults/:id/trust', async (context) => {
   const user = context.get('user')
   const id = context.req.param('id')
-  const from = fromOf(context.req.query('from'))
   const sent = await fieldsSent(context)
   const proof = optionalIn(sent.proof, keyProofIn)
   const accepted = optionalIn(sent.accepted, acceptedIn)
@@ -115,14 +101,9 @@ vaults.put('/vaults/:id/trust', async (context) => {
   if (proof === undefined || accepted === undefined || (proof !== null && !isCount(keyVersion))) {
     return context.json({ error: NOT_A_PROOF }, 400)
   }
-  const held = await activeIn(context.env, id, user.email)
-  if (!held) return context.json({ error: NO_SUCH_VAULT }, 404)
-  if (proof !== null && !mayAct(held, 'manager')) {
-    return context.json({ error: NOT_YOUR_ROLE }, 403)
-  }
-  if (proof !== null && keyVersion !== held.key_version) {
-    return context.json({ error: ROTATED, keyVersion: held.key_version }, 409)
-  }
+  const held = await vaultFor(context, id, proof === null ? 'viewer' : 'manager')
+  if (held instanceof Response) return held
+  if (proof !== null && keyVersion !== held.key_version) return rotated(context, held)
   const db = context.env.DB
   await db.batch([
     bump(db),
@@ -148,16 +129,13 @@ vaults.put('/vaults/:id/trust', async (context) => {
             .bind(jsonOf(proof), id, keyVersion, user.email),
         ]),
   ])
-  await tellVault(context.env, id, [user.id], from)
+  await tellVault(context, id)
   return context.json({ ok: true })
 })
 vaults.delete('/vaults/:id', async (context) => {
-  const user = context.get('user')
   const id = context.req.param('id')
-  const from = fromOf(context.req.query('from'))
-  const held = await activeIn(context.env, id, user.email)
-  if (!held) return context.json({ error: NO_SUCH_VAULT }, 404)
-  if (held.role !== 'owner') return context.json({ error: NOT_YOUR_ROLE }, 403)
+  const held = await vaultFor(context, id, 'owner')
+  if (held instanceof Response) return held
   const told = await membersOf(context.env, id)
   const db = context.env.DB
   await db.batch([
@@ -175,17 +153,15 @@ vaults.delete('/vaults/:id', async (context) => {
     db.prepare('delete from pass_links where vault_id = ?').bind(id),
     ...filesGone(db, 'vault_id = ?1', [id]),
   ])
-  await tell(context.env, [user.id, ...told], from)
+  await tell(context, told)
   return context.json({ ok: true })
 })
 vaults.get('/vaults/:id/items', async (context) => {
-  const user = context.get('user')
   const id = context.req.param('id')
   const after = context.req.query('after') ?? ''
   if (after !== '' && !isPassId(after)) return context.json({ error: NOT_A_VAULT }, 400)
-  if (!(await activeIn(context.env, id, user.email))) {
-    return context.json({ error: NO_SUCH_VAULT }, 404)
-  }
+  const held = await vaultFor(context, id, 'viewer')
+  if (held instanceof Response) return held
   const { results } = await context.env.DB.prepare(
     `select ${ITEM_COLUMNS} from pass_items
       where vault_id = ? and deleted_at is null and id > ? order by id limit ?`,

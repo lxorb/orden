@@ -52,6 +52,7 @@ export const VAULT_SELECT = `select v.id, v.rev, v.meta, v.key_version, v.delete
          as members
   from pass_members m join pass_vaults v on v.id = m.vault_id`
 export const LINK_COLUMNS = 'id, vault_id, item_id, expires_at, max_views, views, created_at'
+export const FILE_OBJECT = `'pass/files/' || item_id || '/' || file_id || '/' || part`
 export function itemRowOf(row: ItemDb): ItemRow {
   return {
     vault: row.vault_id,

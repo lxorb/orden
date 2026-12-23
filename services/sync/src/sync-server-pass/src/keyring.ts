@@ -11,20 +11,20 @@ import {
   NOT_AN_EMAIL,
   NOT_AN_OBJECT,
   TRY_IN_AN_HOUR,
+  type App,
   type Env,
-  type Variables,
 } from '../../sync-server/src/api'
 import { AT_GOES_ON, KEEPS_ITS_PUB, KEEPS_ITS_SIGN, NOT_A_KEYRING, STALE } from './refusals'
 import { keyringRowOf } from './rows'
 import { bump, SEQ } from './seq'
-import { fromOf, tell } from './tell'
+import { tell } from './tell'
 
 interface KeyringDb {
   rev: number
   keyring: string
   pub: string
 }
-export const keyrings = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const keyrings = new Hono<App>()
 async function keyringOf(env: Env, user: string): Promise<KeyringDb | null> {
   return await env.DB.prepare('select rev, keyring, pub from pass_keyrings where user_id = ?')
     .bind(user)
@@ -43,7 +43,6 @@ async function waitingOn(env: Env, email: string): Promise<string[]> {
 }
 keyrings.put('/keyring', async (context) => {
   const user = context.get('user')
-  const from = fromOf(context.req.query('from'))
   const sent = await objectBody(context)
   if (!sent) return context.json({ error: NOT_AN_OBJECT }, 400)
   const keyring = keyringIn(sent.keyring)
@@ -77,7 +76,7 @@ keyrings.put('/keyring', async (context) => {
         .bind(user.email),
     ])
     if (!results[1]?.meta.changes) return await stale()
-    await tell(context.env, [user.id, ...(await waitingOn(context.env, user.email))], from)
+    await tell(context, await waitingOn(context.env, user.email))
     return context.json({ rev: 1 })
   }
   const before = keyringIn(objectIn(held.keyring))
@@ -97,7 +96,7 @@ keyrings.put('/keyring', async (context) => {
       .bind(text, keyring.sign?.pub ?? null, now(), user.id, rev),
   ])
   if (!results[1]?.meta.changes) return await stale()
-  await tell(context.env, [user.id], from)
+  await tell(context)
   return context.json({ rev: rev + 1 })
 })
 keyrings.get('/people/key', async (context) => {

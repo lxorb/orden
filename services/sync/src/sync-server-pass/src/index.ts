@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import type { Env, Variables } from '../../sync-server/src/api'
+import type { App } from '../../sync-server/src/api'
 import { changes } from './changes'
 import { files } from './files'
 import { invites } from './invites'
@@ -11,7 +11,7 @@ import { moves } from './move'
 import { rotations } from './rotate'
 import { vaults } from './vaults'
 
-export const pass = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const pass = new Hono<App>()
 pass.route('/', changes)
 pass.route('/', keyrings)
 pass.route('/', vaults)

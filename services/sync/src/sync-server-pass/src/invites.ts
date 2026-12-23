@@ -1,18 +1,17 @@
 import { acceptedIn } from '@orden/pass/wire'
 import { Hono } from 'hono'
-import type { Env, Variables } from '../../sync-server/src/api'
+import type { App } from '../../sync-server/src/api'
 import { membershipOf } from './access'
 import { NO_SUCH_INVITE, NOT_A_PROOF, NOT_READY } from './refusals'
 import { vaultRowOf } from './rows'
 import { bump, SEQ } from './seq'
-import { fromOf, tellVault } from './tell'
+import { tellVault } from './tell'
 import { fieldsSent, jsonOf, optionalIn } from './trust-body'
 
-export const invites = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const invites = new Hono<App>()
 invites.post('/invites/:vault/accept', async (context) => {
   const user = context.get('user')
   const vault = context.req.param('vault')
-  const from = fromOf(context.req.query('from'))
   const accepted = optionalIn((await fieldsSent(context)).accepted, acceptedIn)
   if (accepted === undefined) return context.json({ error: NOT_A_PROOF }, 400)
   const held = await membershipOf(context.env, vault, user.email)
@@ -34,14 +33,13 @@ invites.post('/invites/:vault/accept', async (context) => {
       .bind(vault, user.email, user.id, jsonOf(accepted)),
   ])
   if (!results[1]?.meta.changes) return context.json({ error: NOT_READY }, 409)
-  await tellVault(context.env, vault, [user.id], from)
+  await tellVault(context, vault)
   const after = await membershipOf(context.env, vault, user.email)
   return context.json({ vault: after && vaultRowOf(after, user.id) })
 })
 invites.post('/invites/:vault/decline', async (context) => {
   const user = context.get('user')
   const vault = context.req.param('vault')
-  const from = fromOf(context.req.query('from'))
   const held = await membershipOf(context.env, vault, user.email)
   if (!held || (held.state !== 'pending' && held.state !== 'confirm')) {
     return context.json({ error: NO_SUCH_INVITE }, 404)
@@ -58,6 +56,6 @@ invites.post('/invites/:vault/decline', async (context) => {
     db.prepare(`update pass_vaults set seq = ${SEQ} where id = ?`).bind(vault),
   ])
   if (!results[1]?.meta.changes) return context.json({ error: NO_SUCH_INVITE }, 404)
-  await tellVault(context.env, vault, [user.id], from)
+  await tellVault(context, vault)
   return context.json({ ok: true })
 })

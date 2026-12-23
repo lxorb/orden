@@ -8,13 +8,13 @@ import {
   MOST_LINKS,
 } from '@orden/pass/wire'
 import { Hono } from 'hono'
-import { objectBody, now, NOT_AN_OBJECT, type Env, type Variables } from '../../sync-server/src/api'
-import { activeIn, holdsSql, mayAct } from './access'
+import { type App, type Env, NOT_AN_OBJECT, now, objectBody } from '../../sync-server/src/api'
+import { holdsSql, vaultFor } from './access'
 import { itemOf } from './items'
-import { NO_SUCH_ITEM, NO_SUCH_LINK, NO_SUCH_VAULT, NOT_A_LINK, NOT_YOUR_ROLE, TAKEN, TOO_MANY_LINKS } from './refusals'
+import { NO_SUCH_ITEM, NO_SUCH_LINK, NOT_A_LINK, TAKEN, TOO_MANY_LINKS } from './refusals'
 import { LINK_COLUMNS, type LinkDb, linkRowOf } from './rows'
 
-export const links = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const links = new Hono<App>()
 const USED_UP = 'max_views is not null and views >= max_views'
 function viewsIn(value: unknown): number | null | undefined {
   if (value === null) return null
@@ -38,9 +38,8 @@ links.post('/links', async (context) => {
     views === undefined
   )
     return context.json({ error: NOT_A_LINK }, 400)
-  const held = await activeIn(context.env, vault, user.email)
-  if (!held) return context.json({ error: NO_SUCH_VAULT }, 404)
-  if (!mayAct(held, 'editor')) return context.json({ error: NOT_YOUR_ROLE }, 403)
+  const held = await vaultFor(context, vault, 'editor')
+  if (held instanceof Response) return held
   const target = await itemOf(context.env, vault, item)
   if (target?.deleted_at !== null) return context.json({ error: NO_SUCH_ITEM }, 404)
   const written = await context.env.DB.prepare(
@@ -59,9 +58,8 @@ links.post('/links', async (context) => {
   if (!written.meta.changes) {
     const taken = await context.env.DB.prepare('select 1 as one from pass_links where id = ?').bind(id).first()
     if (taken) return context.json({ error: TAKEN }, 409)
-    if (!(await activeIn(context.env, vault, user.email))) {
-      return context.json({ error: NO_SUCH_VAULT }, 404)
-    }
+    const after = await vaultFor(context, vault, 'viewer')
+    if (after instanceof Response) return after
     const still = await itemOf(context.env, vault, item)
     if (still?.deleted_at !== null) return context.json({ error: NO_SUCH_ITEM }, 404)
     return context.json({ error: TOO_MANY_LINKS }, 409)

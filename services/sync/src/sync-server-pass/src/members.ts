@@ -12,7 +12,7 @@ import {
   MOST_VAULTS,
   pinIn,
 } from '@orden/pass/wire'
-import type { Role } from '@orden/pass/types'
+import { atLeast, type Role } from '@orden/pass/types'
 import { Hono } from 'hono'
 import {
   accountAddress,
@@ -23,28 +23,25 @@ import {
   NOT_AN_EMAIL,
   TRY_IN_AN_HOUR,
   within,
+  type App,
   type Env,
-  type Variables,
 } from '../../sync-server/src/api'
-import { activeIn, holdsSql, mayAct } from './access'
+import { holdsSql, rotated, vaultFor } from './access'
 import {
   ALREADY_MEMBER,
   NO_SUCH_MEMBER,
-  NO_SUCH_VAULT,
   NOT_A_KEY,
   NOT_A_PROOF,
   NOT_A_ROLE,
-  NOT_YOUR_ROLE,
   OWNER_STAYS,
-  ROTATED,
   TOO_MANY_MEMBERS,
   TOO_MANY_VAULTS,
 } from './refusals'
 import { bump, SEQ } from './seq'
-import { fromOf, tellVault } from './tell'
+import { tellVault } from './tell'
 import { fieldsSent, jsonOf, optionalIn } from './trust-body'
 
-export const members = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const members = new Hono<App>()
 const LONGEST_ADDRESS = 320
 interface MemberDb {
   email: string
@@ -62,9 +59,6 @@ async function memberOf(env: Env, vault: string, email: string): Promise<MemberD
     .first<MemberDb>()
   return row && row.state !== 'removed' ? row : null
 }
-function emailOf(param: string): string {
-  return normaliseEmail(param)
-}
 function invitedRole(value: string | undefined): Role | null {
   return isRole(value) && value !== 'owner' ? value : null
 }
@@ -73,10 +67,9 @@ function vouchIn(value: unknown): string | null | undefined {
   return isSignature(value) ? value : undefined
 }
 members.get('/vaults/:id/members', async (context) => {
-  const user = context.get('user')
   const id = context.req.param('id')
-  const held = await activeIn(context.env, id, user.email)
-  if (!held) return context.json({ error: NO_SUCH_VAULT }, 404)
+  const held = await vaultFor(context, id, 'viewer')
+  if (held instanceof Response) return held
   const { results } = await context.env.DB.prepare(
     `select m.email,
             case when m.state = 'active' then coalesce(u.name, '') else '' end as name,
@@ -90,7 +83,7 @@ members.get('/vaults/:id/members', async (context) => {
       where m.vault_id = ?1 and m.state <> 'removed'
       order by m.role = 'owner' desc, m.email`,
   )
-    .bind(id, mayAct(held, 'manager') ? 1 : 0)
+    .bind(id, atLeast(held.role, 'manager') ? 1 : 0)
     .all<Member>()
   return context.json({
     members: results.map((one) => ({ ...one, name: one.name.slice(0, LONGEST_NAME) })),
@@ -99,7 +92,6 @@ members.get('/vaults/:id/members', async (context) => {
 members.post('/vaults/:id/invites', async (context) => {
   const user = context.get('user')
   const id = context.req.param('id')
-  const from = fromOf(context.req.query('from'))
   const body = await readBody(context)
   const email = await accountAddress(context.env, normaliseEmail(body.text('email', LONGEST_ADDRESS) ?? ''))
   const role = invitedRole(body.text('role', 16))
@@ -115,16 +107,13 @@ members.post('/vaults/:id/invites', async (context) => {
   const vouch = vouchIn(sent.vouch)
   const pin = optionalIn(sent.pin, pinIn)
   if (vouch === undefined || pin === undefined) return context.json({ error: NOT_A_PROOF }, 400)
-  const held = await activeIn(context.env, id, user.email)
-  if (!held) return context.json({ error: NO_SUCH_VAULT }, 404)
-  if (!mayAct(held, 'manager')) return context.json({ error: NOT_YOUR_ROLE }, 403)
+  const held = await vaultFor(context, id, 'manager')
+  if (held instanceof Response) return held
   if (email === user.email) return context.json({ error: ALREADY_MEMBER }, 409)
   if (!(await within(context.env, 'pass-invites', user.id))) {
     return context.json({ error: TRY_IN_AN_HOUR }, 429)
   }
-  if (key !== null && keyVersion !== held.key_version) {
-    return context.json({ error: ROTATED, keyVersion: held.key_version }, 409)
-  }
+  if (key !== null && keyVersion !== held.key_version) return rotated(context, held)
   const invitee = await context.env.DB.prepare(
     `select u.id, k.pub from users u left join pass_keyrings k on k.user_id = u.id
       where u.email = ?`,
@@ -172,20 +161,18 @@ members.post('/vaults/:id/invites', async (context) => {
       .bind(id, email),
   ])
   if (!results[1]?.meta.changes) {
-    const after = await activeIn(context.env, id, user.email)
-    if (!after) return context.json({ error: NO_SUCH_VAULT }, 404)
-    if (!mayAct(after, 'manager')) return context.json({ error: NOT_YOUR_ROLE }, 403)
+    const after = await vaultFor(context, id, 'manager')
+    if (after instanceof Response) return after
     const there = await memberOf(context.env, id, email)
     return context.json({ error: there ? ALREADY_MEMBER : TOO_MANY_MEMBERS }, 409)
   }
-  await tellVault(context.env, id, [user.id], from)
+  await tellVault(context, id)
   return context.json({ state })
 })
 members.put('/vaults/:id/members/:email/key', async (context) => {
   const user = context.get('user')
   const id = context.req.param('id')
-  const email = emailOf(context.req.param('email'))
-  const from = fromOf(context.req.query('from'))
+  const email = normaliseEmail(context.req.param('email'))
   const body = await readBody(context)
   const key = body.text('key', MOST_KEY_BYTES)
   const keyVersion = body.count('keyVersion')
@@ -193,12 +180,9 @@ members.put('/vaults/:id/members/:email/key', async (context) => {
   if (!isSealed(key, MOST_KEY_BYTES) || !isCount(keyVersion)) {
     return context.json({ error: NOT_A_KEY }, 400)
   }
-  const held = await activeIn(context.env, id, user.email)
-  if (!held) return context.json({ error: NO_SUCH_VAULT }, 404)
-  if (!mayAct(held, 'manager')) return context.json({ error: NOT_YOUR_ROLE }, 403)
-  if (keyVersion !== held.key_version) {
-    return context.json({ error: ROTATED, keyVersion: held.key_version }, 409)
-  }
+  const held = await vaultFor(context, id, 'manager')
+  if (held instanceof Response) return held
+  if (keyVersion !== held.key_version) return rotated(context, held)
   const db = context.env.DB
   const results = await db.batch([
     bump(db),
@@ -211,28 +195,25 @@ members.put('/vaults/:id/members/:email/key', async (context) => {
       .bind(key, keyVersion, id, email, user.email),
   ])
   if (!results[1]?.meta.changes) {
-    const after = await activeIn(context.env, id, user.email)
-    if (!after) return context.json({ error: NO_SUCH_VAULT }, 404)
-    if (!mayAct(after, 'manager')) return context.json({ error: NOT_YOUR_ROLE }, 403)
+    const after = await vaultFor(context, id, 'manager')
+    if (after instanceof Response) return after
     return context.json({ error: NO_SUCH_MEMBER }, 404)
   }
-  await tellVault(context.env, id, [user.id], from)
+  await tellVault(context, id)
   return context.json({ ok: true })
 })
 members.put('/vaults/:id/members/:email', async (context) => {
   const user = context.get('user')
   const id = context.req.param('id')
-  const email = emailOf(context.req.param('email'))
-  const from = fromOf(context.req.query('from'))
+  const email = normaliseEmail(context.req.param('email'))
   const body = await readBody(context)
   const role = invitedRole(body.text('role', 16))
   if (body.problem) return context.json({ error: body.problem }, 400)
   if (!role) return context.json({ error: NOT_A_ROLE }, 400)
   const vouch = vouchIn((await fieldsSent(context)).vouch)
   if (vouch === undefined) return context.json({ error: NOT_A_PROOF }, 400)
-  const held = await activeIn(context.env, id, user.email)
-  if (!held) return context.json({ error: NO_SUCH_VAULT }, 404)
-  if (!mayAct(held, 'manager')) return context.json({ error: NOT_YOUR_ROLE }, 403)
+  const held = await vaultFor(context, id, 'manager')
+  if (held instanceof Response) return held
   const target = await memberOf(context.env, id, email)
   if (!target) return context.json({ error: NO_SUCH_MEMBER }, 404)
   if (target.role === 'owner') return context.json({ error: OWNER_STAYS }, 409)
@@ -254,22 +235,19 @@ members.put('/vaults/:id/members/:email', async (context) => {
       .bind(id, target.user_id ?? '', email),
   ])
   if (!results[1]?.meta.changes) {
-    const after = await activeIn(context.env, id, user.email)
-    if (!after) return context.json({ error: NO_SUCH_VAULT }, 404)
-    if (!mayAct(after, 'manager')) return context.json({ error: NOT_YOUR_ROLE }, 403)
+    const after = await vaultFor(context, id, 'manager')
+    if (after instanceof Response) return after
   }
-  await tellVault(context.env, id, [user.id], from)
+  await tellVault(context, id)
   return context.json({ ok: true })
 })
 members.delete('/vaults/:id/members/:email', async (context) => {
   const user = context.get('user')
   const id = context.req.param('id')
-  const email = emailOf(context.req.param('email'))
-  const from = fromOf(context.req.query('from'))
-  const held = await activeIn(context.env, id, user.email)
-  if (!held) return context.json({ error: NO_SUCH_VAULT }, 404)
-  const leaving = email === user.email
-  if (!leaving && !mayAct(held, 'manager')) return context.json({ error: NOT_YOUR_ROLE }, 403)
+  const email = normaliseEmail(context.req.param('email'))
+  const wanted = email === user.email ? 'viewer' : 'manager'
+  const held = await vaultFor(context, id, wanted)
+  if (held instanceof Response) return held
   const target = await memberOf(context.env, id, email)
   if (!target) return context.json({ error: NO_SUCH_MEMBER }, 404)
   if (target.role === 'owner') return context.json({ error: OWNER_STAYS }, 409)
@@ -299,26 +277,23 @@ members.delete('/vaults/:id/members/:email', async (context) => {
     db.prepare(`update pass_vaults set seq = ${SEQ} where id = ?`).bind(id),
   ])
   if (!results[1]?.meta.changes && !results[2]?.meta.changes) {
-    const after = await activeIn(context.env, id, user.email)
-    if (!after) return context.json({ error: NO_SUCH_VAULT }, 404)
-    if (!leaving && !mayAct(after, 'manager')) return context.json({ error: NOT_YOUR_ROLE }, 403)
+    const after = await vaultFor(context, id, wanted)
+    if (after instanceof Response) return after
   }
-  await tellVault(context.env, id, [user.id, ...(target.user_id ? [target.user_id] : [])], from)
+  await tellVault(context, id, target.user_id ? [target.user_id] : [])
   return context.json({ ok: true })
 })
 members.put('/vaults/:id/owner', async (context) => {
   const user = context.get('user')
   const id = context.req.param('id')
-  const from = fromOf(context.req.query('from'))
   const body = await readBody(context)
   const email = normaliseEmail(body.text('email', LONGEST_ADDRESS) ?? '')
   if (body.problem) return context.json({ error: body.problem }, 400)
   if (!isEmail(email)) return context.json({ error: NOT_AN_EMAIL }, 400)
   const handover = vouchIn((await fieldsSent(context)).handover)
   if (handover === undefined) return context.json({ error: NOT_A_PROOF }, 400)
-  const held = await activeIn(context.env, id, user.email)
-  if (!held) return context.json({ error: NO_SUCH_VAULT }, 404)
-  if (held.role !== 'owner') return context.json({ error: NOT_YOUR_ROLE }, 403)
+  const held = await vaultFor(context, id, 'owner')
+  if (held instanceof Response) return held
   const target = await memberOf(context.env, id, email)
   if (target?.state !== 'active' || !target.user_id || email === user.email) {
     return context.json({ error: NO_SUCH_MEMBER }, 404)
@@ -356,6 +331,6 @@ members.put('/vaults/:id/owner', async (context) => {
       .bind(id, user.email, target.user_id),
   ])
   if (!results[1]?.meta.changes) return context.json({ error: TOO_MANY_VAULTS }, 409)
-  await tellVault(context.env, id, [user.id], from)
+  await tellVault(context, id)
   return context.json({ ok: true })
 })

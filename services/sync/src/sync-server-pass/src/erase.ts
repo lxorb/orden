@@ -1,3 +1,4 @@
+import { FILE_OBJECT } from './rows'
 import { SEQ } from './seq'
 
 const OWNED = 'select id from pass_vaults where owner_id = ?1'
@@ -6,7 +7,7 @@ export const PASS_ERASED: readonly (readonly [table: string, sql: string])[] = [
   [
     'leftovers',
     `insert or ignore into leftovers (what, since)
-     select 'pass/files/' || item_id || '/' || file_id || '/' || part, ?3 from pass_file_parts
+     select ${FILE_OBJECT}, ?3 from pass_file_parts
       where vault_id in (${OWNED})`,
   ],
   ['pass_file_parts', `delete from pass_file_parts where vault_id in (${OWNED})`],

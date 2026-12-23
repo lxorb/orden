@@ -1,14 +1,14 @@
 import { MOST_FILE_PARTS, MOST_SEALED_PART } from '@orden/pass/file-sizes'
 import { isPassId } from '@orden/pass/wire'
-import { Hono } from 'hono'
-import { now, OUT_OF_SPACE, fits, type Env, type Variables } from '../../sync-server/src/api'
-import { activeIn, holdsSql, mayAct } from './access'
-import { NO_SUCH_FILE, NO_SUCH_ITEM, NO_SUCH_VAULT, NOT_A_FILE, NOT_YOUR_ROLE, TAKEN } from './refusals'
+import { type Context, Hono } from 'hono'
+import { type App, type Env, fits, now, OUT_OF_SPACE } from '../../sync-server/src/api'
+import { holdsSql, vaultFor } from './access'
+import { NO_SUCH_FILE, NO_SUCH_ITEM, NOT_A_FILE, TAKEN } from './refusals'
+import { FILE_OBJECT } from './rows'
 
-export const files = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const files = new Hono<App>()
 const TOO_BIG = 'that part of the file is too big'
 const SAY_THE_LENGTH = 'say how long the part is'
-const OBJECT = `'pass/files/' || item_id || '/' || file_id || '/' || part`
 function fileObject(item: string, file: string, part: number): string {
   return `pass/files/${item}/${file}/${String(part)}`
 }
@@ -18,14 +18,12 @@ export function filesGone(db: D1Database, where: string, values: readonly unknow
     db
       .prepare(
         `insert or ignore into leftovers (what, since)
-         select ${OBJECT}, ${at} from pass_file_parts where ${where}`,
+         select ${FILE_OBJECT},${at} from pass_file_parts where ${where}`,
       )
       .bind(...values, now()),
     db.prepare(`delete from pass_file_parts where ${where}`).bind(...values),
   ]
 }
-export const ITEM_FILES_GONE = `vault_id = ?1 and item_id = ?2
-  and exists (select 1 from pass_items where vault_id = ?1 and id = ?2 and deleted_at is not null)`
 function countIn(text: string | undefined, fallback: number | null): number | null {
   if (text === undefined) return fallback
   if (!/^\d{1,3}$/.test(text)) return null
@@ -53,23 +51,13 @@ function idsOf(context: { req: { param(name: string): string | undefined } }) {
   const file = context.req.param('file') ?? ''
   return { vault, item, file, ok: isPassId(vault) && isPassId(item) && isPassId(file) }
 }
-files.put('/files/:vault/:item/:file', async (context) => {
-  const user = context.get('user')
-  const { vault, item, file, ok } = idsOf(context)
-  const part = countIn(context.req.query('part'), 0)
-  const parts = countIn(context.req.query('parts'), 1)
-  if (!ok || part === null || parts === null || parts < 1 || parts > MOST_FILE_PARTS) {
-    return context.json({ error: NOT_A_FILE }, 400)
-  }
-  if (part >= parts) return context.json({ error: NOT_A_FILE }, 400)
-  const declared = context.req.header('content-length')
-  if (declared === undefined || !/^\d+$/.test(declared)) {
-    return context.json({ error: SAY_THE_LENGTH }, 411)
-  }
-  if (Number(declared) > MOST_SEALED_PART) return context.json({ error: TOO_BIG }, 413)
-  const held = await activeIn(context.env, vault, user.email)
-  if (!held) return context.json({ error: NO_SUCH_VAULT }, 404)
-  if (!mayAct(held, 'editor')) return context.json({ error: NOT_YOUR_ROLE }, 403)
+async function writable(
+  context: Context<App>,
+  { vault, item, file }: ReturnType<typeof idsOf>,
+  parts: number,
+): Promise<PartDb[] | Response> {
+  const held = await vaultFor(context, vault, 'editor')
+  if (held instanceof Response) return held
   const alive = await context.env.DB.prepare(
     'select 1 from pass_items where vault_id = ? and id = ? and deleted_at is null',
   )
@@ -79,6 +67,24 @@ files.put('/files/:vault/:item/:file', async (context) => {
   const known = await partsOf(context.env, item, file)
   if (known.some((one) => one.vault_id !== vault)) return context.json({ error: TAKEN }, 409)
   if (known.some((one) => one.parts !== parts)) return context.json({ error: NOT_A_FILE }, 409)
+  return known
+}
+files.put('/files/:vault/:item/:file', async (context) => {
+  const user = context.get('user')
+  const ids = idsOf(context)
+  const { vault, item, file, ok } = ids
+  const part = countIn(context.req.query('part'), 0)
+  const parts = countIn(context.req.query('parts'), 1)
+  if (!ok || part === null || parts === null || part >= parts || parts > MOST_FILE_PARTS) {
+    return context.json({ error: NOT_A_FILE }, 400)
+  }
+  const declared = context.req.header('content-length')
+  if (declared === undefined || !/^\d+$/.test(declared)) {
+    return context.json({ error: SAY_THE_LENGTH }, 411)
+  }
+  if (Number(declared) > MOST_SEALED_PART) return context.json({ error: TOO_BIG }, 413)
+  const known = await writable(context, ids, parts)
+  if (known instanceof Response) return known
   const body = await context.req.arrayBuffer()
   if (!body.byteLength) return context.json({ error: NOT_A_FILE }, 400)
   if (body.byteLength > MOST_SEALED_PART) return context.json({ error: TOO_BIG }, 413)
@@ -100,18 +106,8 @@ files.put('/files/:vault/:item/:file', async (context) => {
     .bind(item, file, part, parts, vault, user.id, body.byteLength, now(), user.email)
     .run()
   if (!claimed.meta.changes) {
-    const after = await activeIn(context.env, vault, user.email)
-    if (!after) return context.json({ error: NO_SUCH_VAULT }, 404)
-    if (!mayAct(after, 'editor')) return context.json({ error: NOT_YOUR_ROLE }, 403)
-    const still = await context.env.DB.prepare(
-      'select 1 from pass_items where vault_id = ? and id = ? and deleted_at is null',
-    )
-      .bind(vault, item)
-      .first()
-    if (!still) return context.json({ error: NO_SUCH_ITEM }, 404)
-    const there = await partsOf(context.env, item, file)
-    const taken = there.some((one) => one.vault_id !== vault)
-    return context.json({ error: taken ? TAKEN : NOT_A_FILE }, 409)
+    const after = await writable(context, ids, parts)
+    return after instanceof Response ? after : context.json({ error: NOT_A_FILE }, 409)
   }
   try {
     await context.env.NOTES.put(fileObject(item, file, part), body, {
@@ -130,13 +126,11 @@ files.put('/files/:vault/:item/:file', async (context) => {
   return context.json({ stored: true, size: body.byteLength }, 201)
 })
 files.get('/files/:vault/:item/:file', async (context) => {
-  const user = context.get('user')
   const { vault, item, file, ok } = idsOf(context)
   const part = countIn(context.req.query('part'), 0)
   if (!ok || part === null) return context.json({ error: NOT_A_FILE }, 400)
-  if (!(await activeIn(context.env, vault, user.email))) {
-    return context.json({ error: NO_SUCH_VAULT }, 404)
-  }
+  const held = await vaultFor(context, vault, 'viewer')
+  if (held instanceof Response) return held
   const row = await context.env.DB.prepare(
     'select 1 from pass_file_parts where item_id = ? and file_id = ? and part = ? and vault_id = ?',
   )
@@ -149,13 +143,11 @@ files.get('/files/:vault/:item/:file', async (context) => {
   })
 })
 files.get('/files/:vault/:item', async (context) => {
-  const user = context.get('user')
   const vault = context.req.param('vault')
   const item = context.req.param('item')
   if (!isPassId(vault) || !isPassId(item)) return context.json({ error: NOT_A_FILE }, 400)
-  if (!(await activeIn(context.env, vault, user.email))) {
-    return context.json({ error: NO_SUCH_VAULT }, 404)
-  }
+  const held = await vaultFor(context, vault, 'viewer')
+  if (held instanceof Response) return held
   const { results } = await context.env.DB.prepare(
     `select file_id as id, max(parts) as parts, sum(size) as size, count(*) as held
        from pass_file_parts where vault_id = ? and item_id = ? group by file_id order by file_id`,
@@ -172,12 +164,10 @@ files.get('/files/:vault/:item', async (context) => {
   })
 })
 files.delete('/files/:vault/:item/:file', async (context) => {
-  const user = context.get('user')
   const { vault, item, file, ok } = idsOf(context)
   if (!ok) return context.json({ error: NOT_A_FILE }, 400)
-  const held = await activeIn(context.env, vault, user.email)
-  if (!held) return context.json({ error: NO_SUCH_VAULT }, 404)
-  if (!mayAct(held, 'editor')) return context.json({ error: NOT_YOUR_ROLE }, 403)
+  const held = await vaultFor(context, vault, 'editor')
+  if (held instanceof Response) return held
   const known = (await partsOf(context.env, item, file)).filter((one) => one.vault_id === vault)
   if (!known.length) return context.json({ error: NO_SUCH_FILE }, 404)
   await context.env.DB.prepare('delete from pass_file_parts where item_id = ? and file_id = ? and vault_id = ?')

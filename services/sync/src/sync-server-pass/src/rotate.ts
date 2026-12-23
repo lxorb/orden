@@ -11,22 +11,22 @@ import {
 } from '@orden/pass/wire'
 import { Hono } from 'hono'
 import {
+  type App,
   chunks,
-  objectBody,
   isEmail,
+  isObject,
   normaliseEmail,
   NOT_AN_OBJECT,
-  type Env,
-  type Variables,
+  objectBody,
 } from '../../sync-server/src/api'
-import { activeIn, holdsSql, mayAct, membershipOf } from './access'
-import { KEEPS_ITS_OWNER, NO_SUCH_VAULT, NOT_A_KEY, NOT_EVERYONE, NOT_YOUR_ROLE, STALE } from './refusals'
+import { holdsSql, vaultFor } from './access'
+import { KEEPS_ITS_OWNER, NOT_A_KEY, NOT_EVERYONE, STALE } from './refusals'
 import { vaultRowOf } from './rows'
 import { bump, SEQ } from './seq'
-import { fromOf, tellVault } from './tell'
+import { tellVault } from './tell'
 import { jsonOf, optionalIn } from './trust-body'
 
-export const rotations = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const rotations = new Hono<App>()
 const AT_ONCE = 1000
 const MINE = `exists (select 1 from pass_vaults where id = ?1 and seq = ${SEQ} and key_version = ?2)`
 interface Resealed {
@@ -40,8 +40,8 @@ function entriesIn<T>(
   name: (key: string) => string | null,
   each: (one: unknown) => T | null,
 ): Map<string, T> | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
-  const entries = Object.entries(value as Record<string, unknown>)
+  if (!isObject(value)) return null
+  const entries = Object.entries(value)
   if (entries.length > most) return null
   const kept = new Map<string, T>()
   for (const [raw, one] of entries) {
@@ -56,8 +56,8 @@ function keyIn(value: unknown): string | null {
   return isSealed(value, MOST_KEY_BYTES) ? value : null
 }
 function resealedIn(value: unknown): Resealed | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
-  const { key, body, rev } = value as Record<string, unknown>
+  if (!isObject(value)) return null
+  const { key, body, rev } = value
   if (!isSealed(key, MOST_KEY_BYTES) || !isSealed(body, MOST_ITEM_BYTES) || !isCount(rev)) {
     return null
   }
@@ -70,7 +70,6 @@ function emailIn(raw: string): string | null {
 rotations.post('/vaults/:id/rotate', async (context) => {
   const user = context.get('user')
   const id = context.req.param('id')
-  const from = fromOf(context.req.query('from'))
   const sent = await objectBody(context)
   if (!sent) return context.json({ error: NOT_AN_OBJECT }, 400)
   const { rev, keyVersion, meta } = sent
@@ -87,9 +86,8 @@ rotations.post('/vaults/:id/rotate', async (context) => {
     proof === undefined
   )
     return context.json({ error: NOT_A_KEY }, 400)
-  const held = await activeIn(context.env, id, user.email)
-  if (!held) return context.json({ error: NO_SUCH_VAULT }, 404)
-  if (!mayAct(held, 'manager')) return context.json({ error: NOT_YOUR_ROLE }, 403)
+  const held = await vaultFor(context, id, 'manager')
+  if (held instanceof Response) return held
   if (held.rev !== rev || held.key_version + 1 !== keyVersion) {
     return context.json({ error: STALE, current: vaultRowOf(held, user.id) }, 409)
   }
@@ -171,15 +169,13 @@ rotations.post('/vaults/:id/rotate', async (context) => {
       .bind(id, keyVersion, live.length),
   ])
   if (!results[1]?.meta.changes) {
-    const after = await activeIn(context.env, id, user.email)
-    if (!after) return context.json({ error: NO_SUCH_VAULT }, 404)
-    if (!mayAct(after, 'manager')) return context.json({ error: NOT_YOUR_ROLE }, 403)
-    const current = await membershipOf(context.env, id, user.email)
-    if (current && (current.rev !== rev || current.key_version + 1 !== keyVersion)) {
-      return context.json({ error: STALE, current: vaultRowOf(current, user.id) }, 409)
+    const after = await vaultFor(context, id, 'manager')
+    if (after instanceof Response) return after
+    if (after.rev !== rev || after.key_version + 1 !== keyVersion) {
+      return context.json({ error: STALE, current: vaultRowOf(after, user.id) }, 409)
     }
     return context.json({ error: NOT_EVERYONE }, 409)
   }
-  await tellVault(context.env, id, [user.id], from)
+  await tellVault(context, id)
   return context.json({ rev: rev + 1, keyVersion })
 })
