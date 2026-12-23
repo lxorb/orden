@@ -1,5 +1,6 @@
 import { heldDatabase, within } from '../../held-database/src/api'
-import { alike, dirtyOf, type Key, keyOf, type Next, type Reached, type Row, written } from './ledger'
+import { isRecord } from '../../platform/src/api'
+import { alike, type Key, keyOf, type Next, type Reached, type Row, type Value, written } from './ledger'
 import { type Minute, minuteValue } from './minutes'
 
 export interface TimeDisk {
@@ -18,15 +19,18 @@ const MINUTES = 'minutes'
 const CURSOR = 'cursor'
 const nameFor = (owner: string | null): string => (owner === null ? 'orden-time' : `orden-time:${owner}`)
 const cursorOf = (value: unknown): number => (typeof value === 'number' ? value : 0)
+const valueOf = (held: unknown): Value => (isRecord(held) ? held : null)
+const beforeOf = (held: unknown): Value | undefined => (held === undefined ? undefined : valueOf(held))
 const rowOf = (value: unknown): Row | null => {
-  if (typeof value !== 'object' || value === null) return null
-  const { kind, id, value: held, dirty, at } = value as Record<string, unknown>
+  if (!isRecord(value)) return null
+  const { kind, id, value: held, seq, own, dirty, at } = value
   if (typeof kind !== 'string' || typeof id !== 'string') return null
   return {
     kind,
     id,
-    value: typeof held === 'object' && held !== null ? (held as Record<string, unknown>) : null,
-    dirty: dirtyOf(dirty),
+    value: valueOf(held),
+    seq: typeof seq === 'number' ? seq : 0,
+    own: dirty ? (Array.isArray(own) ? own.map(beforeOf) : [undefined]) : null,
     at: typeof at === 'number' ? at : 0,
   }
 }
@@ -61,23 +65,16 @@ export async function openTimeDisk(owner: string | null): Promise<TimeDisk> {
       within(held, [ROWS, META], 'readwrite', (tx) => {
         const store = tx.objectStore(ROWS)
         const result: Row[] = []
-        const change = () =>
-          each(store, rows, (was, one) => {
-            const row = next(was, one)
-            if (!row) return
-            store.put({ ...row, key: keyOf(row) })
-            result.push(row)
-          })
-        if (!reached) {
-          change()
-          return { result }
-        }
-        const meta = tx.objectStore(META)
-        const read = meta.get(CURSOR)
-        read.onsuccess = () => {
-          if (cursorOf(read.result) !== reached.since) return
-          meta.put(reached.cursor, CURSOR)
-          change()
+        each(store, rows, (was, one) => {
+          const row = next(was, one)
+          if (!row) return
+          store.put({ ...row, dirty: row.own ? 1 : 0, key: keyOf(row) })
+          result.push(row)
+        })
+        if (reached) {
+          const meta = tx.objectStore(META)
+          const read = meta.get(CURSOR)
+          read.onsuccess = () => cursorOf(read.result) === reached.since && meta.put(reached.cursor, CURSOR)
         }
         return { result }
       }),

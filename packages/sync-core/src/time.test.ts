@@ -14,6 +14,11 @@ describe('a change to a time record', () => {
       value: null,
     })
   })
+  test('may name the record it was made on, by a whole number', () => {
+    const change = { kind: 'span', id: 'a1', value: null }
+    expect(timeChangeOf({ ...change, after: 4 })).toEqual({ ...change, after: 4 })
+    expect([-1, 1.5, '4', null].map((after) => timeChangeOf({ ...change, after }))).toEqual([null, null, null, null])
+  })
   test('refuses a kind or an id that is not a plain word', () => {
     expect(timeChangeOf({ kind: 'Span', id: 'a1', value: {} })).toBeNull()
     expect(timeChangeOf({ kind: 'span', id: '../x', value: {} })).toBeNull()

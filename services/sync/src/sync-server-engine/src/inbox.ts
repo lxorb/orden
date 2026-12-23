@@ -128,7 +128,7 @@ export async function writeInbox(
   userId: string,
   sent: readonly InboxChange[],
   by: string,
-): Promise<number | 'full'> {
+): Promise<{ cursor: number } | 'full'> {
   let changes = together(sent)
   let cursor = 0
   for (let tries = 0; tries < TRIES && changes.length; tries += 1) {
@@ -158,7 +158,7 @@ export async function writeInbox(
     const again = new Set(lost)
     changes = changes.filter((one) => again.has(one.id))
   }
-  return cursor
+  return { cursor }
 }
 export const inbox = keptRoutes({
   since: inboxSince,

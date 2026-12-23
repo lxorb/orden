@@ -26,7 +26,7 @@ describe('a store of the browser that another tab deletes', () => {
     const disk = await openTimeDisk('held-time')
     await disk.put([], (_, row) => row, { since: 0, cursor: 1 })
     expect(await deletedElsewhere('orden-time:held-time')).toBe('gone')
-    const row = { kind: 'span', id: 'a', value: { start: 1 }, dirty: 0, at: 1 } as const
+    const row = { kind: 'span', id: 'a', value: { start: 1 }, seq: 1, own: null, at: 1 } as const
     await disk.put([row], (_, one) => one, { since: 0, cursor: 2 })
     expect(await disk.cursor()).toBe(2)
     expect((await disk.rows()).map((row) => row.id)).toEqual(['a'])

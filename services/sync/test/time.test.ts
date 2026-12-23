@@ -40,6 +40,23 @@ describe('the time an account keeps', () => {
       expect.objectContaining({ kind: 'span', id: 'a', value: null, seq: 2 }),
     ])
   })
+  test('is not written over by a change made before the record that stands, which is answered instead', async () => {
+    await write([span('a'), span('b')])
+    const after = (one: ReturnType<typeof span>, seq: number) => ({ ...one, after: seq })
+    const fresh = await write([after(span('a', 5), 1), after(span('new'), 0)])
+    expect(fresh.json).toEqual({ cursor: 4, entries: [] })
+    const late = await write([after(span('a', 9), 1), after(span('b', 9), 2), span('new', 9)])
+    expect(late.json).toEqual({
+      cursor: 7,
+      entries: [expect.objectContaining({ ...span('a', 5), seq: 3 })],
+    })
+    expect((await read()).json.entries.map((one) => [one.id, one.value?.start, one.seq])).toEqual([
+      ['a', 5, 3],
+      ['b', 9, 6],
+      ['new', 9, 7],
+    ])
+    expect((await write([{ ...span('a'), after: -1 }])).status).toBe(400)
+  })
   test('pages a long history', async () => {
     for (let page = 0; page <= TIME_PAGE / 200; page += 1) {
       await write(Array.from({ length: 200 }, (_, index) => span(`p${page}-${index}`)))

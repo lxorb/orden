@@ -8,8 +8,9 @@ export interface TimeChange {
   kind: string
   id: string
   value: Record<string, unknown> | null
+  after?: number
 }
-export interface TimeEntry extends TimeChange {
+export interface TimeEntry extends Omit<TimeChange, 'after'> {
   seq: number
   at: number
 }
@@ -26,10 +27,11 @@ export function timeChangeOf(value: unknown): TimeChange | null {
   const { kind, id } = value
   if (typeof kind !== 'string' || !TIME_KIND.test(kind)) return null
   if (typeof id !== 'string' || !TIME_ID.test(id)) return null
+  const { after } = value
+  if (after !== undefined && (typeof after !== 'number' || !Number.isInteger(after) || after < 0)) return null
   const held = value.value ?? null
-  if (held === null) return { kind, id, value: null }
-  if (!isRecord(held) || bytesOf(JSON.stringify(held)) > MOST_TIME_BYTES) return null
-  return { kind, id, value: held }
+  if (held !== null && (!isRecord(held) || bytesOf(JSON.stringify(held)) > MOST_TIME_BYTES)) return null
+  return { kind, id, value: held, ...(after === undefined ? {} : { after }) }
 }
 export function timeChangesOf(body: unknown): TimeChange[] | null {
   if (!isRecord(body) || !Array.isArray(body.changes)) return null

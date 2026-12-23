@@ -17,7 +17,7 @@ export function pageOf<Row extends { seq: number }>(results: readonly Row[], sin
 export function keptRoutes<Change>(kept: {
   since(env: Env, userId: string, since: number): Promise<{ cursor: number; more: boolean }>
   changesOf(body: Record<string, unknown>): Change[] | null
-  write(env: Env, userId: string, changes: readonly Change[], by: string): Promise<number | 'full'>
+  write(env: Env, userId: string, changes: readonly Change[], by: string): Promise<{ cursor: number } | 'full'>
   notAChange: string
   tooMany: string
 }): Hono<App> {
@@ -33,8 +33,8 @@ export function keptRoutes<Change>(kept: {
     const user = context.get('user').id
     if (!changes.length) return context.json({ cursor: 0 })
     if (!(await within(context.env, 'tree-ops', user))) return context.json({ error: TOO_MANY_CHANGES }, 429)
-    const cursor = await kept.write(context.env, user, changes, await deviceOf(context))
-    return cursor === 'full' ? context.json({ error: kept.tooMany }, 413) : context.json({ cursor })
+    const answer = await kept.write(context.env, user, changes, await deviceOf(context))
+    return answer === 'full' ? context.json({ error: kept.tooMany }, 413) : context.json(answer)
   })
   return routes
 }

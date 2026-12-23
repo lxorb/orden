@@ -201,6 +201,33 @@ describe('the time a person records', () => {
     await later.exchange()
     expect([...server.entries.values()].map((one) => one.value?.name)).toEqual(['Uni'])
   })
+  test('what a version before this one had not sent is sent, and does not take the place of a later record unseen', async () => {
+    const who = owner()
+    const disk = await openTimeDisk(who)
+    const older = (id: string, name: string) => ({ kind: 'activity', id, value: { name }, dirty: 1, at: 1 })
+    await new Promise<void>((done, failed) => {
+      const opening = indexedDB.open(disk.name)
+      opening.onerror = () => failed(opening.error ?? new Error('not opened'))
+      opening.onsuccess = () => {
+        const tx = opening.result.transaction('rows', 'readwrite')
+        for (const one of [older('fresh', 'Uni'), older('both', 'Sport')])
+          tx.objectStore('rows').put({ ...one, key: `${one.kind}\u0000${one.id}` })
+        tx.oncomplete = () => {
+          opening.result.close()
+          done()
+        }
+      }
+    })
+    disk.close()
+    const server = new FakeTimeServer()
+    await server.push([{ kind: 'activity', id: 'both', value: { name: 'Run', tint: 'teal' } }])
+    const store = await opened(who, server)
+    await store.exchange()
+    expect([...server.entries.values()].map((one) => one.value)).toEqual([
+      { name: 'Sport', tint: 'teal' },
+      { name: 'Uni' },
+    ])
+  })
   test('counts a space as an activity, changes it, and lets it go with the activity', async () => {
     const store = await opened(owner(), null)
     const uni = store.addActivity('Uni')
@@ -290,9 +317,9 @@ describe('the time a person records', () => {
     const [mine] = signed.everything().filter((one) => one.kind === 'goal')
     if (!mine) throw new Error('no goal')
     const activity = (id: string, name: string, at: number) =>
-      ({ kind: 'activity', id, value: { name, order: 1 }, dirty: 1, at }) as const
+      ({ kind: 'activity', id, value: { name, order: 1 }, seq: 0, own: [undefined], at }) as const
     await out.put([
-      { ...mine, value: null, dirty: 1, at: now + M },
+      { ...mine, value: null, seq: 0, own: [mine.value], at: now + M },
       activity(uni.id, 'Later', now + M),
       activity(sport.id, 'Earlier', now - M),
     ])

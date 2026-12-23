@@ -1,15 +1,13 @@
-import { timeChangeOf, type TimeChange } from '@orden/sync-core'
-type Value = Record<string, unknown> | null
-export const SETTLED = 0
-export const UNSENT = 1
-export const SENT = 2
-const SENT_BEFORE = 3
-type Dirty = typeof SETTLED | typeof UNSENT | typeof SENT | typeof SENT_BEFORE
+import { unlike } from '@orden/contracts'
+import { timeChangeOf, type TimeChange, type TimeEntry } from '@orden/sync-core'
+export type Value = Record<string, unknown> | null
+type Own = readonly (Value | undefined)[]
 export interface Row {
   kind: string
   id: string
   value: Value
-  dirty: Dirty
+  seq: number
+  own: Own | null
   at: number
 }
 export type Key = Pick<Row, 'kind' | 'id'>
@@ -18,23 +16,55 @@ export interface Reached {
   cursor: number
 }
 export type Next = (was: Row | null, row: Row) => Row | null
-export const changeOf = (row: Row): TimeChange => ({ kind: row.kind, id: row.id, value: row.value })
-export const dirtyOf = (value: unknown): Dirty =>
-  value === SENT || value === SENT_BEFORE ? value : typeof value === 'number' && value > 0 ? UNSENT : SETTLED
+const RANGE = ['start', 'end']
+export const changeOf = (row: Row): TimeChange => ({ kind: row.kind, id: row.id, value: row.value, after: row.seq })
+export const entered = ({ kind, id, value, seq, at }: TimeEntry): Row => ({ kind, id, value, seq, own: null, at })
 export const keyOf = ({ kind, id }: Key) => `${kind}\u0000${id}`
-const saysTheSame = (one: Row, other: Row): boolean => JSON.stringify(one.value) === JSON.stringify(other.value)
-export const alike = (one: Row, other: Row): boolean => one.at === other.at && saysTheSame(one, other)
+export const alike = (one: Row, other: Row): boolean => one.at === other.at && !unlike(one.value, other.value).length
+export const changedFrom = (base: Value | undefined, row: Omit<Row, 'seq' | 'own'>): Row => ({
+  ...row,
+  seq: 0,
+  own: [base],
+})
+function parts(one: Value | undefined, other: Value | undefined): string[] {
+  const keys = unlike(one ?? null, other ?? null)
+  return keys.some((key) => RANGE.includes(key)) ? [...new Set([...keys, ...RANGE])] : keys
+}
+const changed = (value: Value, known: Own): string[] => [...new Set(known.flatMap((one) => parts(value, one)))]
+function merged(value: Value, known: Own, theirs: Value, turnedAway: boolean): Value {
+  const mine = changed(value, known)
+  if (!mine.length) return theirs
+  if (!value) return null
+  const unsent = turnedAway ? mine : parts(value, known.at(-1))
+  if (!theirs) return unsent.length || known.includes(null) ? value : null
+  const elsewhere = (key: string) => known.every((one) => parts(theirs, one).includes(key))
+  const kept = mine.filter((key) => unsent.includes(key) || !elsewhere(key))
+  const all = { ...theirs, ...Object.fromEntries(kept.map((key) => [key, value[key]])) }
+  return Object.fromEntries(Object.entries(all).filter(([, held]) => held !== undefined))
+}
+const settled = (row: Row): Row => (row.own && !changed(row.value, row.own).length ? { ...row, own: null } : row)
 export const written = (was: Row | null, row: Row): Row =>
-  was?.dirty === SENT || was?.dirty === SENT_BEFORE ? { ...row, dirty: SENT_BEFORE } : row
+  was
+    ? settled({
+        ...row,
+        value: row.own ? merged(row.value, row.own, was.value, true) : row.value,
+        seq: was.seq,
+        own: was.own ?? [was.value],
+      })
+    : changedFrom(undefined, row)
 export const carried: Next = (was, row) =>
-  (was ? row.at > was.at : row.value !== null) ? written(was, { ...row, dirty: UNSENT }) : null
-export const isWaiting = (row: Row): boolean => row.dirty !== SETTLED && timeChangeOf(changeOf(row)) !== null
+  (was ? row.at > was.at : row.value !== null) ? written(was, changedFrom(was?.value, row)) : null
+export const isWaiting = (row: Row): boolean => row.own !== null && timeChangeOf(changeOf(row)) !== null
 export function claimed(was: Row | null, row: Row): Row {
   const now = was ?? row
-  return now.dirty === UNSENT ? { ...now, dirty: SENT } : now
+  return now.own && parts(now.value, now.own.at(-1)).length ? { ...now, own: [...now.own, now.value] } : now
 }
-export const heard: Next = (was, row) =>
-  (was?.dirty === UNSENT || was?.dirty === SENT_BEFORE) && !saysTheSame(was, row) ? null : row
+export function heard(was: Row | null, entry: Row, turnedAway = false): Row | null {
+  if (was && entry.seq <= was.seq) return null
+  if (!was?.own) return { ...entry, own: null }
+  const value = merged(was.value, was.own, entry.value, turnedAway)
+  return settled({ ...entry, value, own: [entry.value], at: was.at })
+}
 export class Ledger {
   private readonly held = new Map<string, Row>()
   private readonly waiting = new Map<string, Row>()
@@ -53,7 +83,7 @@ export class Ledger {
       .filter((one) => one !== null)
   }
   write(kind: string, id: string, value: Value, at: number): Row {
-    const row: Row = { kind, id, value, dirty: UNSENT, at }
+    const row = changedFrom(this.get(kind, id)?.value, { kind, id, value, at })
     this.waiting.set(keyOf(row), row)
     return row
   }

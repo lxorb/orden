@@ -19,11 +19,15 @@ export class FakeTimeServer implements TimeServer {
   push(changes: readonly TimeChange[]) {
     this.pushes += 1
     if (!timeChangesOf({ changes })) return Promise.reject(new Error('400: not a time change'))
-    for (const change of changes) {
-      this.entries.set(`${change.kind}:${change.id}`, { ...change, seq: this.next, at: this.next })
-      this.next += 1
-    }
-    return Promise.resolve(this.next - 1)
+    const entries = changes.flatMap(({ after = Infinity, ...change }) => {
+      const key = `${change.kind}:${change.id}`
+      const seq = this.next++
+      const stands = this.entries.get(key)
+      if (stands && stands.seq > after) return [stands]
+      this.entries.set(key, { ...change, seq, at: seq })
+      return []
+    })
+    return Promise.resolve({ entries, cursor: this.next - 1, more: false })
   }
 }
 export const OLD_SERVER: TimeServer = {
@@ -37,8 +41,7 @@ export function memoryDisk(name: string): TimeDisk {
     name,
     rows: (only) => Promise.resolve(only ? only.flatMap((one) => held.get(keyOf(one)) ?? []) : [...held.values()]),
     put: (rows, next = written, reached = { since: at, cursor: at }) => {
-      if (at !== reached.since) return Promise.resolve([])
-      at = reached.cursor
+      if (at === reached.since) at = reached.cursor
       const kept = rows.flatMap((row) => next(held.get(keyOf(row)) ?? null, row) ?? [])
       for (const row of kept) held.set(keyOf(row), row)
       return Promise.resolve(kept)

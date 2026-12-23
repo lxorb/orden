@@ -27,6 +27,11 @@ describe('an account that keeps no time records yet', () => {
   })
   test('is not one that keeps them', async () => {
     answering(200, '{"cursor":3}', 'application/json')
-    expect(await accountServer('token' as never).push(CHANGE)).toBe(3)
+    expect(await accountServer('token' as never).push(CHANGE)).toEqual({ cursor: 3, entries: [], more: false })
+  })
+  test('is told which record stands in place of a change it turned away', async () => {
+    const entries = [{ kind: 'span', id: 'a', value: { start: 2 }, seq: 2, at: 9 }]
+    answering(200, JSON.stringify({ cursor: 3, entries }), 'application/json')
+    expect((await accountServer('token' as never).push(CHANGE))?.entries).toEqual(entries)
   })
 })
