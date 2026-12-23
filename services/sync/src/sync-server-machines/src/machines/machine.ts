@@ -302,6 +302,8 @@ export class Machine implements DurableObject {
     this.ctx.acceptWebSocket(server, [viewer.session])
     server.serializeAttachment(viewer)
     this.next.set(server, -1)
+    await this.recheck()
+    if (server.readyState !== OPEN) return
     const state = await this.state()
     this.say(server, { t: 'role', type: maySocketType(viewer) })
     const reason = await this.down()
@@ -312,8 +314,6 @@ export class Machine implements DurableObject {
     if (news?.ended) this.say(server, news.ended)
     if (this.diskSaid) this.say(server, { t: 'note', note: 'disk' })
     this.people(viewer.session)
-    await this.recheck()
-    if (server.readyState !== OPEN) return
     const me = await this.me()
     if (me) {
       await audit(this.env, me.id, 'open', {

@@ -787,7 +787,7 @@ describe('a machine', () => {
     await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
     await ordend(running, { t: 'ended', session: 'session-1', code: 0 })
     running.host.link_?.take()
-    const reader = await join(running, { who: 'reader', role: 'read' })
+    const reader = await join(running, { who: idOf(READER), role: 'read' })
     await say(running, reader, { t: 'hello', cols: 80, rows: 24 })
     const guest = await join(running, { who: 'guest', role: 'read', guest: true })
     await say(running, guest, { t: 'hello', cols: 80, rows: 24 })
@@ -888,7 +888,7 @@ describe('a machine', () => {
   test('a writer types once typing is writers, and the pty takes the typist’s size', async () => {
     const running = await machine(env, ID, user)
     await ownerIn(running)
-    const writer = await join(running, { who: 'writer', role: 'write', cols: 60, rows: 20 })
+    const writer = await join(running, { who: idOf(WRITER), role: 'write', cols: 60, rows: 20 })
     expect(writer.of('role').at(-1)).toEqual({ t: 'role', type: false })
     await tell(running, 'typing', { 'x-orden-term': 'term-1', 'x-orden-typing': 'writers' })
     expect(writer.of('role').at(-1)).toEqual({ t: 'role', type: true })
@@ -902,7 +902,7 @@ describe('a machine', () => {
       rows: 20,
     })
     expect(sent.find((one) => one.t === 'in')).toMatchObject({ t: 'in', session: 'session-1' })
-    expect(writer.of('size').at(-1)).toEqual({ t: 'size', cols: 60, rows: 20, by: 'writer' })
+    expect(writer.of('size').at(-1)).toEqual({ t: 'size', cols: 60, rows: 20, by: idOf(WRITER) })
   })
   test('a sign-in that ended closes its sockets at once, the owner’s too', async () => {
     const running = await machine(env, ID, user)
@@ -925,6 +925,7 @@ describe('a machine', () => {
     const late = await join(running, { who: idOf(READER), role: 'read' })
     const again = await join(running, { who: user, owns: true, role: 'owner', login }, 'yes')
     expect([waiting, reader, late, again].map((one) => one.closedWith?.code)).toEqual([4401, 4403, 4403, 4401])
+    expect([late, again].flatMap((one) => [...one.of('role'), ...one.of('machine')])).toEqual([])
     expect(await running.machine.state()).toBe('asleep')
     expect(running.host.calls).toEqual([])
   })
