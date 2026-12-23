@@ -152,10 +152,11 @@ tokens.post('/token', async (context) => {
     )
       .bind(hash)
       .first<Grant & { refresh_hash: string }>()
-    if (grant && grant.refresh_hash !== hash) {
-      await context.env.DB.prepare('delete from oauth_grants where id = ?').bind(grant.id).run()
+    const usedAgain = async (id: string) => {
+      await context.env.DB.prepare('delete from oauth_grants where id = ?').bind(id).run()
       return context.json(failure('invalid_grant', 'that refresh token was already used'), 401)
     }
+    if (grant && grant.refresh_hash !== hash) return usedAgain(grant.id)
     if (grant?.client_id !== client.id) {
       return context.json(failure('invalid_grant', 'the refresh token is not valid'), 400)
     }
@@ -167,10 +168,7 @@ tokens.post('/token', async (context) => {
     )
       .bind(issued.hashes.access, issued.hashes.expiresAt, issued.hashes.refresh, hash, grant.id)
       .run()
-    if (!rotated.meta.changes) {
-      await context.env.DB.prepare('delete from oauth_grants where id = ?').bind(grant.id).run()
-      return context.json(failure('invalid_grant', 'that refresh token was already used'), 401)
-    }
+    if (!rotated.meta.changes) return usedAgain(grant.id)
     return context.json(issued.reply, 200, { 'cache-control': 'no-store' })
   }
   return context.json(failure('unsupported_grant_type', `use one of ${GRANTS.join(', ')}`), 400)

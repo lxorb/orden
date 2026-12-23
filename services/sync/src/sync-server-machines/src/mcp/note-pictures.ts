@@ -1,5 +1,6 @@
 import { pictureLinks, pictureName, pictureSource, picturesMoved } from '@orden/markdown/pictures-written'
 import { fromBase64, type Env, type User } from '../../../sync-server/src/api'
+import { accountById } from '../../../sync-server-accounts/src/api'
 import { blobKey, homePicture, keptPicture, seesPicture } from '../../../sync-server-engine/src/api'
 
 const PICTURES_AT = 'https://orden.so/i/'
@@ -40,7 +41,7 @@ function bytesOf(data: string): Uint8Array | null {
   }
 }
 async function userOf(env: Env, userId: string): Promise<User> {
-  const user = await env.DB.prepare('select * from users where id = ?').bind(userId).first<User>()
+  const user = await accountById(env, userId)
   if (!user) throw new Refusal('Sign in again.')
   return user
 }

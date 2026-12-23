@@ -1,6 +1,7 @@
 import type { Wikilink } from '@orden/markdown'
 import { decodeTarget, foldName, isPdfTarget } from '@orden/markdown/links'
 import { type Env, type Note, type Shut, type Space, type SpaceFile } from '../../sync-server/src/api'
+import { withoutMarkdown } from '../../sync-server-engine/src/api'
 
 export interface Listed {
   note: Note
@@ -23,17 +24,12 @@ export interface Drawn {
   date?: string | undefined
   wide?: boolean
 }
-const MARKDOWN = /\.(md|markdown|mdown|mkd)$/i
-export function isMarkdown(path: string): boolean {
-  return MARKDOWN.test(path)
-}
 export function nameOf(path: string): string {
-  return path.replace(/\\/g, '/').replace(MARKDOWN, '').toLowerCase()
+  return withoutMarkdown(path.replace(/\\/g, '/')).toLowerCase()
 }
 export function stemOf(path: string): string {
   return (
-    path
-      .replace(MARKDOWN, '')
+    withoutMarkdown(path)
       .replace(/\.(canvas|pages|base)$/i, '')
       .split('/')
       .pop() ?? path

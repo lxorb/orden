@@ -6,6 +6,7 @@ import {
   cameraOf,
   type Env,
   hooks,
+  isObject,
   NO_SUCH_NOTE,
   now,
   objectBody,
@@ -87,10 +88,9 @@ async function noteIn(env: Env, spaceId: string, noteId: string) {
 }
 function asked(value: unknown, held: PublishedOptions): PublishedOptions | null {
   if (value === undefined) return held
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  const given = value as Record<string, unknown>
-  const byline = given.byline ?? held.byline
-  const indexed = given.indexed ?? held.indexed
+  if (!isObject(value)) return null
+  const byline = value.byline ?? held.byline
+  const indexed = value.indexed ?? held.indexed
   if (typeof byline !== 'boolean' || typeof indexed !== 'boolean') return null
   return { byline, indexed }
 }

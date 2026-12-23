@@ -15,8 +15,8 @@ import {
   type Space,
   type SpaceFile,
 } from '../../sync-server/src/api'
-import { blobKey, noteText, readSpaceFiles } from '../../sync-server-engine/src/api'
-import { type Around, blobUrl, type Drawn, filesOf, isMarkdown, type Listed, pagesOf } from './around'
+import { blobKey, isMarkdown, noteText, readSpaceFiles } from '../../sync-server-engine/src/api'
+import { type Around, blobUrl, type Drawn, filesOf, type Listed, pagesOf } from './around'
 import { COPY_SCRIPT, copySource } from './copy'
 import { markdownNote } from './markdown'
 import { MATH_CSS, MATH_CSS_PATH, MATH_FONTS } from './math'
@@ -183,7 +183,7 @@ async function liveNote(env: Env, spaceId: string, noteId: string): Promise<{ sp
   if (!note || !kindOf(note) || (await shutFor(env, space.user_id))(space.id, note.path)) return null
   return { space, note }
 }
-export async function servePublished(env: Env, url: URL, _request: Request): Promise<Response> {
+export async function servePublished(env: Env, url: URL): Promise<Response> {
   if (url.pathname.startsWith(`${AT}/`)) {
     return served(url.pathname.slice(AT.length)) ?? new Response('Not found', { status: 404 })
   }

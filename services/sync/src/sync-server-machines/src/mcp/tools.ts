@@ -7,6 +7,7 @@ import {
   byteLength,
   pokeNow,
   fits,
+  isObject,
   PROTECTED,
   shutFor,
   webNotesKeptFrom,
@@ -18,6 +19,10 @@ import {
 import {
   addNote,
   cleanPath,
+  isMarkdown,
+  withoutMarkdown,
+  wordsNoteAt,
+  wordsNotesIn,
   readablePath,
   MAX_NOTE_BYTES,
   MOVED,
@@ -40,7 +45,6 @@ const MOST_NOTES = 1000
 const MOST_MATCHES = 50
 const MOST_SEARCHED = 300
 const LONGEST_QUERY = 1000
-const MARKDOWN = /\.(md|markdown|mdown|mkd)$/i
 function lineAt(body: string, at: number): number {
   return body.slice(0, at).split('\n').length - 1
 }
@@ -229,14 +233,9 @@ async function readNote(env: Env, space: Space, args: Record<string, unknown>, s
   const path = readablePath(text(args, 'path') ?? '')
   if (!path) return 'That is not a note path.'
   if (shut(space.id, path)) return PROTECTED(path)
-  const note = await env.DB.prepare(
-    "select id, hash from notes where space_id = ? and path = ? and deleted = 0 and kind != 'file'",
-  )
-    .bind(space.id, path)
-    .first<{ id: string; hash: string }>()
+  const note = await wordsNoteAt(env, space.id, path)
   if (!note) return `No note at ${path}.`
-  const source = await noteSource(env, space, { id: note.id, path })
-  return marked(source, await noteText(env, space.id, note))
+  return marked(await noteSource(env, space, note), await noteText(env, space.id, note))
 }
 async function searchNotes(env: Env, scope: Space[], args: Record<string, unknown>, shut: Shut): Promise<string> {
   const asked = text(args, 'query')
@@ -250,14 +249,9 @@ async function searchNotes(env: Env, scope: Space[], args: Record<string, unknow
   let unread = false
   for (const one of scope) {
     if (count >= MOST_MATCHES) break
-    const { results } = await env.DB.prepare(
-      `select id, hash, path from notes where space_id = ? and deleted = 0 and kind != 'file'
-        order by path limit ?`,
-    )
-      .bind(one.id, MOST_NOTES + 1)
-      .all<{ id: string; hash: string; path: string }>()
-    if (results.length > MOST_NOTES) unread = true
-    for (const row of results.slice(0, MOST_NOTES)) {
+    const notes = await wordsNotesIn(env, one.id, MOST_NOTES + 1)
+    if (notes.length > MOST_NOTES) unread = true
+    for (const row of notes.slice(0, MOST_NOTES)) {
       if (count >= MOST_MATCHES) break
       if (shut(one.id, row.path)) continue
       if (read >= MOST_SEARCHED) {
@@ -286,7 +280,7 @@ async function searchNotes(env: Env, scope: Space[], args: Record<string, unknow
   return [...own, ...blocks, ...most, ...stopped].join('\n')
 }
 function comparable(path: string): string {
-  return foldName(path.replace(/\\/g, '/').replace(MARKDOWN, ''))
+  return foldName(withoutMarkdown(path.replace(/\\/g, '/')))
 }
 function climbed(start: string[], written: string): string[] {
   const parts = [...start]
@@ -332,18 +326,13 @@ function markdownTarget(from: string, target: string, held: readonly string[]): 
 async function listBacklinks(env: Env, space: Space, args: Record<string, unknown>, shut: Shut): Promise<string> {
   const path = readablePath(text(args, 'path') ?? '')
   if (!path) return 'That is not a note path.'
-  const { results } = await env.DB.prepare(
-    `select id, hash, path from notes where space_id = ? and deleted = 0 and kind != 'file'
-        order by path limit ?`,
-  )
-    .bind(space.id, MOST_NOTES + 1)
-    .all<{ id: string; hash: string; path: string }>()
-  const stopped = results.length > MOST_NOTES ? [stoppedAt(MOST_NOTES)] : []
-  results.splice(MOST_NOTES)
+  const listed = await wordsNotesIn(env, space.id, MOST_NOTES + 1)
+  const stopped = listed.length > MOST_NOTES ? [stoppedAt(MOST_NOTES)] : []
+  const notes = listed.slice(0, MOST_NOTES)
   const wanted = comparable(path)
-  const held = results.map((row) => comparable(row.path))
+  const held = notes.map((row) => comparable(row.path))
   const found: string[] = []
-  for (const row of results) {
+  for (const row of notes) {
     if (found.length >= MOST_MATCHES || row.path === path || shut(space.id, row.path)) continue
     const body = await noteText(env, space.id, row)
     for (const link of findLinks(body)) {
@@ -362,13 +351,9 @@ async function listBacklinks(env: Env, space: Space, args: Record<string, unknow
 export const hiddenPath = (path: string): boolean => path.split('/').some((part) => part.startsWith('.'))
 export const HIDDEN = (path: string): string =>
   `${path} is hidden: Orden does not write notes whose names or folders start with a dot.`
-async function noteNow(env: Env, space: Space, path: string): Promise<string> {
-  const row = await env.DB.prepare(
-    "select id, hash from notes where space_id = ? and path = ? and deleted = 0 and kind != 'file'",
-  )
-    .bind(space.id, path)
-    .first<{ id: string; hash: string }>()
-  return row ? noteText(env, space.id, row) : ''
+export async function wordsAt(env: Env, spaceId: string, path: string): Promise<string | null> {
+  const note = await wordsNoteAt(env, spaceId, path)
+  return note && noteText(env, spaceId, note)
 }
 async function writeNote(
   env: Env,
@@ -380,8 +365,8 @@ async function writeNote(
   const path = cleanPath(text(args, 'path') ?? '')
   if (!path) return 'That is not a note path.'
   if (hiddenPath(path)) return HIDDEN(path)
-  const asked = text(args, 'content')
-  const content = await picturesWritten(env, space.id, maker, path, asked ?? '', await noteNow(env, space, path))
+  const before = (await wordsAt(env, space.id, path)) ?? ''
+  const content = await picturesWritten(env, space.id, maker, path, text(args, 'content') ?? '', before)
   const put = await putNote(env, space, path, content, device, undefined, undefined, maker)
   if (put === MOVED) return changedWhileWriting(path)
   if (typeof put === 'string') return put
@@ -406,7 +391,7 @@ function between(body: string, at: number, line: string): string {
   return [head, line, tail].filter(Boolean).join('\n\n') + '\n'
 }
 function pictureAt(body: string, at: unknown, line: string): string | { text: string } {
-  const place = at && typeof at === 'object' && !Array.isArray(at) ? (at as Record<string, unknown>) : { end: true }
+  const place: Record<string, unknown> = isObject(at) ? at : { end: true }
   if (place.start === true) {
     const matter = frontMatterBlock(body)?.to ?? 0
     return { text: body.slice(0, matter) + between(body.slice(matter), 0, line) }
@@ -440,7 +425,7 @@ async function addPicture(
 ): Promise<string> {
   const path = cleanPath(text(args, 'path') ?? '')
   if (!path) return 'That is not a note path.'
-  if (!MARKDOWN.test(path)) return `${path} is not a markdown note such as ideas/plan.md.`
+  if (!isMarkdown(path)) return `${path} is not a markdown note such as ideas/plan.md.`
   if (hiddenPath(path)) return HIDDEN(path)
   const data = text(args, 'data')
   if (!data) return 'Give the picture as data: its bytes in base64, or a data: address.'
@@ -449,11 +434,7 @@ async function addPicture(
   if (typeof width === 'string') return width
   if (typeof height === 'string') return height
   if (height !== undefined && width === undefined) return 'Give width with height.'
-  const read = await env.DB.prepare(
-    "select * from notes where space_id = ? and path = ? and deleted = 0 and kind != 'file'",
-  )
-    .bind(space.id, path)
-    .first<Note>()
+  const read = await wordsNoteAt(env, space.id, path)
   const body = read ? await noteText(env, space.id, read) : ''
   const checked = pictureAt(body, args.at, '![]()')
   if (typeof checked === 'string') return checked
@@ -480,11 +461,7 @@ export async function putNote(
 ): Promise<{ path: string } | string> {
   const size = byteLength(content)
   if (size > MAX_NOTE_BYTES) return 'That note is too large.'
-  const existing = await env.DB.prepare(
-    "select * from notes where space_id = ? and path = ? and deleted = 0 and kind != 'file'",
-  )
-    .bind(space.id, path)
-    .first<Note>()
+  const existing = await wordsNoteAt(env, space.id, path)
   if (read !== undefined && (existing?.id !== read?.id || existing?.version !== read?.version)) {
     return MOVED
   }
@@ -510,18 +487,13 @@ export async function putNote(
     await pokeNow(env, space.id, made.seq, device)
     return { path: made.path }
   } catch (error) {
-    const arrived = await env.DB.prepare(
-      "select 1 as one from notes where space_id = ? and path = ? and deleted = 0 and kind != 'file'",
-    )
-      .bind(space.id, path)
-      .first()
-    if (arrived) return read === undefined ? changedWhileWriting(path) : MOVED
+    if (await wordsNoteAt(env, space.id, path)) return read === undefined ? changedWhileWriting(path) : MOVED
     if (!(error instanceof NoteTaken)) throw error
     return `${path} is another spelling of a note that is already there. Read it first.`
   }
 }
 const untitled = (path: string, content: string): string =>
-  MARKDOWN.test(path) ? bodyFor(shownName(path.slice(path.lastIndexOf('/') + 1)), content) : content
+  isMarkdown(path) ? bodyFor(shownName(path.slice(path.lastIndexOf('/') + 1)), content) : content
 function notACanvas(path: string): string {
   return `${path} is a canvas. Write JSON Canvas into it, or leave it as it is.`
 }

@@ -5,6 +5,7 @@ export { hubDoor } from './hub/door'
 export { AccountHub } from './hub/hub'
 export { heldInbox, inbox, writeInbox } from './inbox'
 export { ISSUES, sweepLeftovers } from './leftovers'
+export { baseRowsOf, isMarkdown, withoutMarkdown, wordsNoteAt, wordsNotesIn } from './listed-notes'
 export {
   addNote,
   cleanPath,

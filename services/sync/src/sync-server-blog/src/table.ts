@@ -1,38 +1,20 @@
 import type { Base, Row } from '@orden/bases'
 import { clockOf, queryBase, readBase } from '@orden/bases/agent'
 import { linkContext } from '@orden/bases/links'
-import { noteRowsOf } from '@orden/scan/rows'
-import { metaFromText } from '@orden/sync-core'
 import { escape, type Note } from '../../sync-server/src/api'
-import { noteText } from '../../sync-server-engine/src/api'
-import { type Around, type Drawn, isMarkdown, linkTo, stemOf } from './around'
+import { baseRowsOf, isMarkdown, wordsNotesIn } from '../../sync-server-engine/src/api'
+import { type Around, type Drawn, linkTo, stemOf } from './around'
 import { titled } from './markdown'
 
 const MOST_READ = 1000
-const AT_ONCE = 32
 const MOST_SHOWN = 500
-async function rowsOf(around: Around): Promise<Row[]> {
-  const { env, space, shut } = around
-  const { results } = await env.DB.prepare(
-    `select id, hash, path, meta, size, updated_at from notes where space_id = ? and deleted = 0 and kind != 'file'
-      order by path limit ?`,
+async function rowsOf({ env, space, shut }: Around): Promise<Row[]> {
+  const notes = await wordsNotesIn(env, space.id, MOST_READ)
+  return baseRowsOf(
+    env,
+    space,
+    notes.filter((one) => isMarkdown(one.path) && !shut(space.id, one.path)),
   )
-    .bind(space.id, MOST_READ)
-    .all<Pick<Note, 'id' | 'hash' | 'path' | 'meta' | 'size' | 'updated_at'>>()
-  const reading = results.filter((one) => isMarkdown(one.path) && !shut(space.id, one.path))
-  const rows: Row[] = []
-  for (let at = 0; at < reading.length; at += AT_ONCE) {
-    const batch = reading.slice(at, at + AT_ONCE)
-    const bodies = await Promise.all(batch.map((one) => noteText(env, space.id, one)))
-    batch.forEach((one, index) => {
-      const read = noteRowsOf(space.name, one.path, bodies[index] ?? '', {
-        stamp: { size: one.size, mtime: one.updated_at, ctime: 0 },
-        meta: metaFromText(one.meta) ?? null,
-      })
-      rows.push(...read.filter((row) => row.kind !== 'task'))
-    })
-  }
-  return rows
 }
 function heading(base: Base, column: string): string {
   const named = base.properties[column]?.displayName

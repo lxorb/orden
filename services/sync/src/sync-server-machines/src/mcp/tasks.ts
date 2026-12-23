@@ -19,7 +19,16 @@ import {
 } from '@orden/bases'
 import { linkContext } from '@orden/bases/links'
 import { PROTECTED, shutFor, objectIn, type Shut, type Env, type Note } from '../../../sync-server/src/api'
-import { writeInbox, heldInbox, cleanPath, MOVED, blobKey, noteText } from '../../../sync-server-engine/src/api'
+import {
+  baseRowsOf,
+  blobKey,
+  cleanPath,
+  heldInbox,
+  isMarkdown,
+  MOVED,
+  wordsNotesIn,
+  writeInbox,
+} from '../../../sync-server-engine/src/api'
 import {
   AgentError,
   clockOf,
@@ -30,16 +39,13 @@ import {
   rowPlace,
   rowWords,
 } from '@orden/bases/agent'
-import { noteRowsOf } from '@orden/scan/rows'
-import { type InboxChange, inboxFits, inboxStamp, mergedInbox, metaFromText, newer } from '@orden/sync-core'
+import { type InboxChange, inboxFits, inboxStamp, mergedInbox, newer } from '@orden/sync-core'
 import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
-import { askedSpace, HIDDEN, hiddenPath, marked, putNote, type Space, spaceSource } from './tools'
+import { askedSpace, HIDDEN, hiddenPath, marked, putNote, type Space, spaceSource, wordsAt } from './tools'
 import type { TokenRow } from './tokens'
 import { zoneOf } from './zone'
 
 const MOST_READ = 2000
-const AT_ONCE = 32
-const MARKDOWN = /\.(md|markdown|mdown|mkd)$/i
 const string = { type: 'string' }
 const clearable = { type: ['string', 'null'] }
 export const TASK_TOOLS = [
@@ -139,63 +145,22 @@ const words = (args: Args, name: string): string | undefined => {
   const value = args[name]
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
-interface Held {
-  id: string
-  hash: string
-  path: string
-  meta: string | null
-  size: number
-  updated_at: number
-}
-async function notesOf(env: Env, space: Space): Promise<Held[]> {
-  const { results } = await env.DB.prepare(
-    `select id, hash, path, meta, size, updated_at from notes where space_id = ? and deleted = 0 and kind != 'file'
-      order by path limit ?`,
-  )
-    .bind(space.id, MOST_READ + 1)
-    .all<Held>()
-  return results
-}
-async function rowsOf(env: Env, spaces: readonly Space[], shut: Shut): Promise<{ rows: Row[]; partial: boolean }> {
-  const rows: Row[] = []
-  let left = MOST_READ
-  let partial = false
-  for (const space of spaces) {
-    const listed = await notesOf(env, space)
-    const held = listed.slice(0, MOST_READ).filter((one) => MARKDOWN.test(one.path) && !shut(space.id, one.path))
-    if (listed.length > MOST_READ || held.length > left) partial = true
-    const reading = held.slice(0, Math.max(0, left))
-    left -= reading.length
-    for (let at = 0; at < reading.length; at += AT_ONCE) {
-      const batch = reading.slice(at, at + AT_ONCE)
-      const bodies = await Promise.all(batch.map((one) => noteText(env, space.id, one)))
-      batch.forEach((one, index) => {
-        const read = noteRowsOf(space.name, one.path, bodies[index] ?? '', {
-          stamp: { size: one.size, mtime: one.updated_at, ctime: 0 },
-          meta: metaFromText(one.meta) ?? null,
-        })
-        rows.push(...read.filter((row) => row.kind !== 'task'))
-      })
-    }
-  }
-  return { rows, partial }
+async function rowsOf(env: Env, space: Space, shut: Shut): Promise<{ rows: Row[]; partial: boolean }> {
+  const listed = await wordsNotesIn(env, space.id, MOST_READ + 1)
+  const held = listed.slice(0, MOST_READ).filter((one) => isMarkdown(one.path) && !shut(space.id, one.path))
+  return { rows: await baseRowsOf(env, space, held), partial: listed.length > MOST_READ }
 }
 type Writable = Pick<Space, 'id' | 'name' | 'user_id'> & { shut?: Shut; zone?: string; me: string }
 function mayReach(space: Writable, path: string): void {
   if (space.shut?.(space.id, path)) throw new Said(PROTECTED(path))
 }
-async function wordsAt(env: Env, space: Writable, path: string): Promise<string | null> {
+async function reachedWords(env: Env, space: Writable, path: string): Promise<string | null> {
   mayReach(space, path)
-  const note = await env.DB.prepare(
-    "select id, hash from notes where space_id = ? and path = ? and deleted = 0 and kind != 'file'",
-  )
-    .bind(space.id, path)
-    .first<{ id: string; hash: string }>()
-  return note ? noteText(env, space.id, note) : null
+  return wordsAt(env, space.id, path)
 }
 async function templateAt(env: Env, space: Writable, link: string): Promise<string | null> {
   const path = notePath(link)
-  const named = await wordsAt(env, space, path)
+  const named = await reachedWords(env, space, path)
   if (named !== null) return named
   const fold = (one: string) => one.normalize('NFC').toLowerCase()
   const wanted = fold(path)
@@ -207,12 +172,12 @@ async function templateAt(env: Env, space: Writable, link: string): Promise<stri
   const found = results.find(
     (one) => (fold(one.path) === wanted || fold(one.path).endsWith(`/${wanted}`)) && !space.shut?.(space.id, one.path),
   )
-  return found ? wordsAt(env, space, found.path) : null
+  return found ? reachedWords(env, space, found.path) : null
 }
 function notePath(asked: string): string {
   const named = asked.trim()
   if (isCanvasTarget(named) || isPagesTarget(named)) throw new Said(`${asked} is not a note.`)
-  const path = cleanPath(MARKDOWN.test(named) ? named : `${named}.md`)
+  const path = cleanPath(isMarkdown(named) ? named : `${named}.md`)
   if (!path) throw new Said(`${asked} is not a note path.`)
   return path
 }
@@ -523,7 +488,7 @@ async function query(env: Env, token: TokenRow, args: Args, seen: Space[]): Prom
   } else {
     throw new Said('Say the path of a .base file, or the base as yaml.')
   }
-  const { rows, partial } = await rowsOf(env, [space], space.shut)
+  const { rows, partial } = await rowsOf(env, space, space.shut)
   const answer = queryBase(base, words(args, 'view'), rows, {
     ...contextNow(space.zone),
     ...linkContext(rows),
@@ -549,7 +514,7 @@ async function addRow(env: Env, token: TokenRow, args: Args, seen: Space[]): Pro
     const path = cleanPath(asked)
     if (!path) throw new Said(`${asked} is not a note path.`)
     if (hiddenPath(path)) throw new Said(HIDDEN(path))
-    if ((await wordsAt(env, space, path)) !== null) continue
+    if ((await reachedWords(env, space, path)) !== null) continue
     let landed
     try {
       landed = await written(

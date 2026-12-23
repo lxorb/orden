@@ -9,8 +9,8 @@ import {
 import { diagramAlt, diagramFigure, diagramKey, isDiagram } from '@orden/markdown/diagrams'
 import '@orden/markdown/eager'
 import { among, escape, type Note, readFront } from '../../sync-server/src/api'
-import { noteText } from '../../sync-server-engine/src/api'
-import { type Around, type Drawn, isMarkdown, nameOf, pictureAt, resolvers, stemOf } from './around'
+import { isMarkdown, noteText } from '../../sync-server-engine/src/api'
+import { type Around, type Drawn, nameOf, pictureAt, resolvers, stemOf } from './around'
 import { blogFence } from './code'
 import { keptCover } from './kept-cover'
 

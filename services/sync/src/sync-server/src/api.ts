@@ -97,6 +97,7 @@ export {
   hashNamed,
   htmlIsLive,
   keepPictures,
+  pictureHash,
   picturesOf,
   picturesOfMeta,
   RESTAMP,

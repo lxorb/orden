@@ -20,20 +20,14 @@ oauthMetadata.get('/oauth-authorization-server', (context) => {
     authorization_response_iss_parameter_supported: true,
   })
 })
-function protectedResource(env: Env, at: string) {
-  return {
-    resource: resourceUrl(env, at),
-    authorization_servers: [issuer(env, at)],
+oauthMetadata.on('GET', ['/oauth-protected-resource', '/oauth-protected-resource/mcp'], (context) =>
+  context.json({
+    resource: resourceUrl(context.env, context.req.url),
+    authorization_servers: [issuer(context.env, context.req.url)],
     scopes_supported: SCOPES,
     bearer_methods_supported: ['header'],
     resource_name: 'Orden',
-  }
-}
-oauthMetadata.get('/oauth-protected-resource', (context) =>
-  context.json(protectedResource(context.env, context.req.url)),
-)
-oauthMetadata.get('/oauth-protected-resource/mcp', (context) =>
-  context.json(protectedResource(context.env, context.req.url)),
+  }),
 )
 export function challenge(env: Env, at: string, invalid: boolean): string {
   const parts = [

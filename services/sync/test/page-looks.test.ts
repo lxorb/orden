@@ -19,7 +19,7 @@ beforeEach(() => {
 })
 afterEach(() => env.close())
 async function published(path: string): Promise<string> {
-  const answer = await servePublished(env, new URL(`https://orden.so${path}`), new Request(`https://orden.so${path}`))
+  const answer = await servePublished(env, new URL(`https://orden.so${path}`))
   return `${styleOf(await answer.text())}\n${PAGE_CSS}`
 }
 async function publishedNote(): Promise<string> {

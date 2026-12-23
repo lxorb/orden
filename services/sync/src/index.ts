@@ -279,7 +279,7 @@ app.route('/v2/online', online)
 app.get('/health', (context) => context.json({ ok: true }))
 app.get('/p/*', async (context, next) => {
   if (isSiteHost(context.env, context.req.url) || isAppHost(context.env, context.req.url)) {
-    return await servePublished(context.env, new URL(context.req.url), context.req.raw)
+    return await servePublished(context.env, new URL(context.req.url))
   }
   await next()
   return undefined

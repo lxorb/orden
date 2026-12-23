@@ -28,7 +28,7 @@ function publish(note: string, slug: string, options: Record<string, boolean> = 
     .run(note, space, slug, JSON.stringify(options))
 }
 async function open(path: string) {
-  const answer = await servePublished(env, new URL(`https://orden.so${path}`), new Request(`https://orden.so${path}`))
+  const answer = await servePublished(env, new URL(`https://orden.so${path}`))
   return { status: answer.status, headers: answer.headers, text: await answer.text() }
 }
 describe('a published note', () => {

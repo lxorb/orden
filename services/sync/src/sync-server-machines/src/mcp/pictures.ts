@@ -1,8 +1,8 @@
-import { base64Of, type Env, type User } from '../../../sync-server/src/api'
+import { base64Of, type Env, pictureHash } from '../../../sync-server/src/api'
+import { accountById } from '../../../sync-server-accounts/src/api'
 import { blobKey, seesPicture, shownInPublic } from '../../../sync-server-engine/src/api'
 import type { TokenRow } from './tokens'
 
-const PICTURE = /\/i\/([a-f0-9]{64})(?:\.[a-z0-9]+)?(?:[?#].*)?$/i
 const SHOWN = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 const MOST_BYTES = 4 * 1024 * 1024
 export const PICTURE_TOOLS = [
@@ -21,10 +21,9 @@ export const PICTURE_TOOLS = [
 type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
 const said = (text: string): Content[] => [{ type: 'text', text }]
 export async function readPicture(env: Env, token: TokenRow, args: Record<string, unknown>): Promise<Content[]> {
-  const address = typeof args.address === 'string' ? args.address.trim() : ''
-  const hash = PICTURE.exec(address)?.[1]?.toLowerCase()
+  const hash = typeof args.address === 'string' ? pictureHash(args.address) : undefined
   if (!hash) return said('That is not the address of a picture kept in Orden.')
-  const user = await env.DB.prepare('select * from users where id = ?').bind(token.user_id).first<User>()
+  const user = await accountById(env, token.user_id)
   const type = (
     await env.DB.prepare("select type from blobs where hash = ? and type like 'image/%' limit 1")
       .bind(hash)

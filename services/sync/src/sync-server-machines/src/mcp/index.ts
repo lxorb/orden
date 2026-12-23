@@ -1,6 +1,6 @@
 import { aliasedArgs, missingArgument, refusedArguments } from '@orden/contracts'
 import { Hono } from 'hono'
-import { SIGN_IN, shownWords, type Env } from '../../../sync-server/src/api'
+import { isObject, SIGN_IN, shownWords, type Env } from '../../../sync-server/src/api'
 import { challenge } from '../../../sync-server-chats/src/api'
 import { bearer } from './tokens'
 import { CHAT_TOOLS, callChatTool } from './chats'
@@ -35,7 +35,7 @@ function idOf(value: unknown): string | number | null {
   return typeof value === 'string' || typeof value === 'number' ? value : null
 }
 function fields(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
+  return isObject(value) ? value : {}
 }
 export const mcp = new Hono<{ Bindings: Env }>()
 mcp.get('/', (context) => context.body(null, 405, { allow: 'POST' }))
@@ -75,11 +75,9 @@ mcp.post('/', async (context) => {
       const args = aliasedArgs(name, fields(params.arguments))
       const shut = (await closedGates(context.env, token.user_id)).find((gate) => gate.tools.has(name))
       if (shut) return reply({ content: [{ type: 'text', text: shut.off }], isError: true })
-      const given = params.arguments ?? {}
-      const refused =
-        typeof given === 'object' && !Array.isArray(given)
-          ? (refusedArguments(ALL_TOOLS, name, args) ?? missingArgument(ALL_TOOLS, name, args))
-          : `${name} takes its arguments as an object.`
+      const refused = isObject(params.arguments ?? {})
+        ? (refusedArguments(ALL_TOOLS, name, args) ?? missingArgument(ALL_TOOLS, name, args))
+        : `${name} takes its arguments as an object.`
       if (refused) return reply({ content: [{ type: 'text', text: refused }] })
       try {
         if (name === 'read_picture') return reply({ content: await readPicture(context.env, token, args) })

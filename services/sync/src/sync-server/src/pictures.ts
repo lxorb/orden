@@ -3,7 +3,7 @@ import { coverOf } from '@orden/markdown/cover'
 import { frontMatterValue, stripFrontMatter } from '@orden/markdown/front-matter'
 import { withoutBlockIds } from '@orden/markdown/links'
 import { metaFromText } from '@orden/sync-core'
-import { now } from './crypto'
+import { isHash, now } from './crypto'
 import type { Env } from './types'
 
 export const RESTAMP = 'on conflict(user_id, hash) do update set since = max(since, excluded.since)'
@@ -31,19 +31,15 @@ async function assetsShown(env: Env, spaceId: string, source: string): Promise<s
     .all<{ hash: string }>()
   return results.map((one) => one.hash)
 }
+export const pictureHash = (address: string): string | undefined => PICTURE.exec(address.trim())?.[1]?.toLowerCase()
 export function picturesOfMeta(meta: Readonly<Record<string, string>> | null | undefined): string[] {
-  const out: string[] = []
-  for (const said of Object.values(meta ?? {})) {
-    const hash = PICTURE.exec(said.trim())?.[1]
-    if (hash) out.push(hash.toLowerCase())
-  }
-  return out
+  return Object.values(meta ?? {}).flatMap((said) => pictureHash(said) ?? [])
 }
 export function picturesOf(source: string, liveHtml = false): Set<string> {
   const found = new Set<string>()
   const add = (address: string | null | undefined) => {
-    const hash = address ? PICTURE.exec(address.trim())?.[1] : undefined
-    if (hash) found.add(hash.toLowerCase())
+    const hash = address ? pictureHash(address) : undefined
+    if (hash) found.add(hash)
   }
   const html = liveHtml
     ? (markup: string) => {
@@ -132,7 +128,7 @@ export async function keepPictures(
     for (const hash of picturesOfMeta(metaFromText(row?.meta))) pictures.add(hash)
     for (const hash of await assetsShown(env, note.space_id, content)) pictures.add(hash)
     const shown = live ? pictures : new Set([...pictures, ...picturesOf(content, true)])
-    const blocked = new Set(unvouched.filter((one) => /^[0-9a-f]{64}$/.test(one)))
+    const blocked = new Set(unvouched.filter(isHash))
     for (const hash of await assetsShown(env, note.space_id, unvouched.join(' '))) blocked.add(hash)
     const vouched = [...pictures].filter((hash) => !blocked.has(hash) && !before.some((one) => one.hash === hash))
     await env.DB.batch([

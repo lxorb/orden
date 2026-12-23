@@ -1,10 +1,10 @@
 import { metaFromText } from '@orden/sync-core'
 import { saysNothing } from '@orden/scan/note'
 import { type Env, FRONT_REV, readFront, writeFront } from '../../../sync-server/src/api'
+import { isMarkdown, withoutMarkdown } from '../listed-notes'
 import { noteText } from '../text'
 import { readIcons, readTints } from './columns'
 
-const MARKDOWN = /\.(md|markdown|mdown|mkd)$/i
 const MOST_READ = 100
 export interface Looked {
   id: string
@@ -22,13 +22,13 @@ export interface Look {
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 function heldBy(path: string): string {
-  if (!MARKDOWN.test(path)) return path
+  if (!isMarkdown(path)) return path
   const folder = folderOf(path)
-  return folder && nameOf(folder) === nameOf(path).replace(MARKDOWN, '') ? folder : path
+  return folder && nameOf(folder) === withoutMarkdown(nameOf(path)) ? folder : path
 }
 async function fronts(env: Env, space: string, rows: readonly Looked[]): Promise<Map<string, string>> {
   const stale = rows
-    .filter((one) => MARKDOWN.test(one.path) && (one.front === null || (one.front_rev ?? 0) < FRONT_REV))
+    .filter((one) => isMarkdown(one.path) && (one.front === null || (one.front_rev ?? 0) < FRONT_REV))
     .slice(0, MOST_READ)
   const read = await Promise.all(
     stale.map(async (one) => [one.id, writeFront(await noteText(env, space, one).catch(() => ''))] as const),
@@ -52,7 +52,7 @@ export async function looksOf(
     const read = fresh.get(row.id)
     const front = readFront(read ?? row.front)
     const known = read !== undefined || (row.front_rev ?? 0) >= FRONT_REV
-    const meta = MARKDOWN.test(row.path) ? metaFromText(row.meta) : null
+    const meta = isMarkdown(row.path) ? metaFromText(row.meta) : null
     const kept = meta?.icon === undefined ? null : meta
     const folder = heldBy(row.path)
     const icon = kept ? kept.icon : (front.icon ?? icons[folder])
@@ -60,8 +60,8 @@ export async function looksOf(
     const look: Look = {}
     if (icon) look.icon = icon
     if (tint) look.tint = tint
-    if (MARKDOWN.test(row.path) && known) {
-      look.bare = front.only !== undefined && saysNothing(front.only, nameOf(row.path).replace(MARKDOWN, ''))
+    if (isMarkdown(row.path) && known) {
+      look.bare = front.only !== undefined && saysNothing(front.only, withoutMarkdown(nameOf(row.path)))
     }
     notes.set(row.id, look)
   }
