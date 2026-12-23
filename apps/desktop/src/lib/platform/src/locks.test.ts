@@ -1,28 +1,36 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
-import { elapse } from '../../../../test/effects/settle'
 import { fakeLocks } from '../../../../test/fake-locks'
-import { freed, ifFree, inTurn, locksWork, TURN_HUNG_AFTER, Unanswered } from './locks'
+import {
+  ifFree,
+  inTurn,
+  locksWork,
+  next,
+  TURN_HUNG_AFTER,
+  type TurnEvent,
+  type TurnState,
+  Unanswered,
+  WAITING,
+} from './locks'
 
-type Run = (lock: Lock | null) => unknown
 interface Holding {
   window: number
   lost: (error: Error) => void
 }
 function browser(late = 0, tells = true) {
   const held = new Map<string, Holding>()
-  const waiting: { name: string; window: number; grant: () => void }[] = []
-  const next = () => {
+  const waiting: { name: string; grant: () => void }[] = []
+  const serve = () => {
     for (const one of [...waiting]) {
       if (held.has(one.name)) continue
       waiting.splice(waiting.indexOf(one), 1)
       one.grant()
     }
   }
-  const as = (window: number): LockManager => {
-    const manager = {
+  const as = (window: number) =>
+    ({
       request: async (name: string, ...rest: unknown[]): Promise<unknown> => {
-        const run = rest.at(-1) as Run
+        const run = rest.at(-1) as (lock: Lock | null) => unknown
         const options = (rest.length > 1 ? rest[0] : {}) as LockOptions
         if (late) await new Promise((later) => setTimeout(later, late))
         if (options.ifAvailable && held.has(name)) return run(null)
@@ -30,12 +38,12 @@ function browser(late = 0, tells = true) {
           const grant = () => {
             const mine: Holding = { window, lost: reject }
             held.set(name, mine)
-            Promise.resolve(run({ name } as Lock))
+            Promise.resolve(run({ name, mode: 'exclusive' }))
               .then(resolve, reject)
               .finally(() => {
                 if (held.get(name) !== mine) return
                 held.delete(name)
-                next()
+                serve()
               })
           }
           if (options.steal) {
@@ -44,8 +52,8 @@ function browser(late = 0, tells = true) {
             grant()
             return
           }
-          waiting.push({ name, window, grant })
-          next()
+          waiting.push({ name, grant })
+          serve()
         })
       },
       query: () =>
@@ -53,393 +61,218 @@ function browser(late = 0, tells = true) {
           held: [...held].map(([name, one]) => ({ name, clientId: String(one.window) })),
           pending: [],
         }),
-    }
-    return manager
-  }
+    }) as unknown as LockManager
   return { as }
 }
-const lines = new Set<Line>()
+let opening = 0
+const lines: Line[] = []
 class Line {
   onmessage: ((event: { data: unknown }) => void) | null = null
   stuck = false
-  constructor(readonly name: string) {
-    lines.add(this)
+  constructor() {
+    lines[opening] = this
   }
   postMessage(data: unknown) {
     if (this.stuck) return
-    for (const one of lines)
-      if (one !== this && one.name === this.name) setTimeout(() => one.stuck || one.onmessage?.({ data }), 0)
-  }
-  close() {
-    lines.delete(this)
+    for (const one of lines) if (one !== this) setTimeout(() => one.stuck || one.onmessage?.({ data }), 0)
   }
 }
-const others: Line[] = []
-function elsewhere(answerAfter: number | null = 0) {
-  const line = new Line('orden:turns')
-  others.push(line)
-  const window = {
-    answerAfter,
-    asked: 0,
+const realLocks = globalThis.navigator.locks
+const using = (locks: LockManager | undefined) => vi.stubGlobal('navigator', { locks })
+const windows: (typeof inTurn)[] = []
+beforeAll(async () => {
+  vi.stubGlobal('BroadcastChannel', Line)
+  using(fakeLocks())
+  for (opening = 0; opening < 2; opening += 1) {
+    vi.resetModules()
+    const { inTurn: turns } = await import('./locks')
+    await turns(
+      () => 'orden:open',
+      () => Promise.resolve(),
+    )
+    windows.push(turns)
   }
-  line.onmessage = ({ data }) => {
-    const ask = (data as { ask?: string }).ask
-    if (typeof ask !== 'string') return
-    window.asked += 1
-    if (window.answerAfter !== null) setTimeout(() => line.postMessage({ alive: ask }), window.answerAfter)
-  }
-  return window
-}
-const using = (locks: LockManager) => vi.stubGlobal('navigator', { locks })
+})
 beforeEach(() => {
   vi.useFakeTimers()
   vi.stubGlobal('localStorage', memoryStorage())
-  vi.stubGlobal('BroadcastChannel', Line)
 })
-afterEach(() => {
-  for (const one of others.splice(0)) one.close()
-  vi.useRealTimers()
-  vi.unstubAllGlobals()
+afterEach(() => vi.useRealTimers())
+afterAll(() => vi.unstubAllGlobals())
+
+const EVENTS: readonly TurnEvent[] = ['granted', 'refused', 'lost', 'write', 'wrote', 'limit', 'done']
+const holds = (state: TurnState) => state.at === 'running' && state.stand === 'held'
+const starts = (event: TurnEvent) => event === 'granted' || event === 'refused'
+const running = (state: TurnState) => (state.at === 'running' ? state : null)
+
+test('whatever the order of events, a turn is granted once, writes only while it stands, and always ends', () => {
+  let seen = 0
+  const walk = (state: TurnState, past: readonly TurnEvent[]) => {
+    seen += 1
+    const ended = next(next(state, 'limit'), 'limit')
+    expect(ended.at, past.join(' ')).toBe(state.at === 'waiting' ? 'waiting' : 'over')
+    if (past.length === 7) return
+    for (const event of EVENTS) {
+      if (event === 'wrote' && !running(state)?.writes) continue
+      const after = next(state, event)
+      const how = [...past, event].join(' ')
+      if (holds(after) && !holds(state)) expect([state, event], how).toEqual([WAITING, 'granted'])
+      if (event === 'write' && after !== state) expect(['held', 'lockless'], how).toContain(running(state)?.stand)
+      if (running(after)?.stand === 'lockless') expect([...past, event].find(starts), how).toBe('refused')
+      if (state.at === 'over') expect(after, how).toBe(state)
+      if (after !== state) walk(after, [...past, event])
+    }
+  }
+  walk(WAITING, [])
+  expect(seen).toBeGreaterThan(200)
 })
-test('a file another window holds past the patience is waited for, never written at once', async () => {
-  elsewhere()
-  const one = browser()
-  using(one.as(2))
-  let release: () => void = () => undefined
-  const holding = new Promise<void>((done) => (release = done))
-  const theirs = one.as(1).request('orden:file:a', () => holding)
-  const ran: string[] = []
-  const mine = inTurn(
-    () => 'orden:file:a',
-    async () => void ran.push('here'),
-    3_000,
-  )
-  await vi.advanceTimersByTimeAsync(60_000)
-  expect(ran).toEqual([])
-  release()
-  await theirs
-  await mine
-  expect(ran).toEqual(['here'])
-})
-const realLocks = globalThis.navigator.locks
-const anotherWindow = () => {
-  vi.resetModules()
-  return import('./locks')
+
+type Step = 'asks' | 'goes on' | 'falls silent'
+const STEPS: readonly (readonly [Step, number])[] = [
+  ['asks', 0],
+  ['asks', 1],
+  ['goes on', 0],
+  ['goes on', 1],
+  ['falls silent', 0],
+  ['falls silent', 1],
+]
+const TIME = [17_000, 31_000]
+type Order = readonly (readonly [Step, number] | number)[]
+function orders(length: number): Order[] {
+  const out: Order[] = []
+  const grow = (order: Order) => {
+    if (order.length === length) return void out.push(order)
+    for (const step of STEPS) {
+      if (order.includes(step)) continue
+      const asked = order.includes(step[1] ? (STEPS[1] ?? 0) : (STEPS[0] ?? 0))
+      if (step[0] === 'asks' ? step[1] === 1 && !order.includes(STEPS[0] ?? 0) : !asked) continue
+      grow([...order, step])
+    }
+    if (order.length) for (const time of TIME) grow([...order, time])
+  }
+  grow([])
+  return out
 }
-const bothLocks = [
-  ['the real locks', () => realLocks],
-  ['the stand-in locks', fakeLocks],
-] as const
-const heardOf = (turn: Promise<unknown>) => {
-  const heard = { said: 'nothing' as unknown }
-  turn.then(
-    () => (heard.said = 'done'),
-    (error: unknown) => (heard.said = error),
-  )
-  return heard
+async function played(order: Order, locks: ((window: number) => LockManager) | null, hangs: string, dies: boolean) {
+  const how = `${JSON.stringify(order)} ${hangs} ${dies ? 'then the first never answers' : ''}`
+  for (const line of lines) line.stuck = false
+  let disk: readonly string[] = []
+  const said: unknown[] = []
+  const open: (() => void)[] = []
+  const gates = [0, 1].map((at) => new Promise<void>((done) => (open[at] = done)))
+  const asked = [false, false]
+  const act = (window: number) => using(locks?.(window))
+  const ask = (window: number) => {
+    asked[window] = true
+    const word = 'ab'[window] ?? ''
+    void windows[window]?.(
+      () => 'orden:file:one',
+      async (turn) => {
+        const was = disk
+        if (hangs !== 'writing') await gates[window]
+        await turn.write(async () => {
+          disk = [...was, word]
+          if (hangs === 'writing') await gates[window]
+        })
+      },
+      3_000,
+      hangs === 'waiting' ? undefined : TURN_HUNG_AFTER,
+    ).then(
+      () => (said[window] = 'done'),
+      (error: unknown) => (said[window] = (error as Error).name),
+    )
+  }
+  for (const step of order) {
+    if (typeof step === 'number') await vi.advanceTimersByTimeAsync(step)
+    else {
+      const [what, window] = step
+      act(window)
+      const line = lines[window]
+      if (what === 'asks') ask(window)
+      else if (what === 'goes on') open[window]?.()
+      else if (line) line.stuck = true
+      await vi.advanceTimersByTimeAsync(10)
+    }
+  }
+  act(1)
+  open[1]?.()
+  if (dies) {
+    await vi.advanceTimersByTimeAsync(60_000)
+    const silent = lines.some((line) => line.stuck)
+    const waits = hangs === 'waiting' && locks !== null && !silent && !order.some((step) => step === STEPS[2])
+    if (asked[1]) expect(said[1] === undefined, how).toBe(waits)
+    await vi.advanceTimersByTimeAsync(400_000)
+    if (hangs !== 'waiting') expect(said[0], how).toBeDefined()
+    const words = disk
+    const first = said[0]
+    open[0]?.()
+    await vi.advanceTimersByTimeAsync(400_000)
+    if (first === Unanswered.name) expect([disk, said[0]], how).toEqual([words, first])
+  } else {
+    act(0)
+    open[0]?.()
+    await vi.advanceTimersByTimeAsync(400_000)
+    if (hangs !== 'writing' && locks) {
+      const words = asked.flatMap((one, at) => (one && said[at] === 'done' ? ['ab'[at]] : []))
+      expect([...disk].sort(), how).toEqual(words)
+    }
+  }
+  expect(said.length, how).toBe(asked.filter(Boolean).length)
+  expect(vi.getTimerCount(), how).toBe(0)
 }
 test.each(
-  [...bothLocks, ['no locks', () => undefined] as const].flatMap(([name, locks]) =>
-    (['reading', 'writing'] as const).map((hung) => [name, hung, locks] as const),
+  ['reading', 'writing', 'waiting'].flatMap((hangs) =>
+    [false, true].flatMap((dies) =>
+      ['told of', 'not told of', 'without'].map(
+        (locks) => [locks, hangs, dies ? 'dies' : 'goes on in the end', dies] as const,
+      ),
+    ),
   ),
 )(
-  'with %s, a turn hung while %s lets the next writer go on at its limit, is answered with Unanswered, and the late answer runs nothing more',
-  async (_, hung, locks) => {
-    vi.stubGlobal('navigator', { locks: locks() })
-    let disk = 'X'
-    let runs = 0
-    let past = false
-    let resume: () => void = () => undefined
-    const stuck = () => new Promise<void>((done) => (resume = done))
-    const turned = (run: Parameters<typeof inTurn<unknown>>[1]) =>
-      inTurn(() => `orden:file:hung-${hung}`, run, 3_000, TURN_HUNG_AFTER)
-    const holder = heardOf(
-      turned(async (turn) => {
-        runs += 1
-        if (hung === 'reading') await stuck()
-        else {
-          await turn.write(stuck)
-          past = true
-        }
-        await turn.write(() => (disk = 'late'))
-      }),
-    )
-    await elapse(TURN_HUNG_AFTER - 100)
-    expect(holder.said).toBe('nothing')
-    const next = turned((turn) => turn.write(() => (disk += 'Z')))
-    await elapse(200)
-    await next
-    if (hung === 'reading') {
-      expect(holder.said).toBe('nothing')
-      await elapse(300_000)
-    }
-    expect(holder.said).toBeInstanceOf(Unanswered)
-    const timers = vi.getTimerCount()
-    resume()
-    await elapse(TURN_HUNG_AFTER * 4)
-    expect([disk, runs, past]).toEqual(['XZ', 1, false])
-    expect(vi.getTimerCount()).toBe(timers)
+  'two windows, a lost lock %s, whatever the order they ask, stop while %s and go on in, and the first %s',
+  async (locks, hangs, _, dies) => {
+    for (const order of orders(5))
+      await played(order, locks === 'without' ? null : browser(0, locks === 'told of').as, hangs, dies)
   },
 )
 test.each([
-  ['hears it', true],
-  ['never hears it', false],
-])('a hung turn another window takes, and %s, is still answered at its limit', async (_, tells) => {
-  const one = browser(0, tells)
-  using(one.as(1))
-  const holder = heardOf(
-    inTurn(
-      () => 'orden:file:taken-hung',
-      (turn) => turn.write(() => new Promise(() => undefined)),
-      3_000,
-      TURN_HUNG_AFTER,
-    ),
-  )
-  await elapse(100)
-  for (const line of lines) line.stuck = true
-  const other = await anotherWindow()
-  using(one.as(2))
-  const theirs = heardOf(
-    other.inTurn(
-      () => 'orden:file:taken-hung',
-      (turn) => turn.write(() => 'theirs'),
-      3_000,
-    ),
-  )
-  await elapse(TURN_HUNG_AFTER - 1_000)
-  expect([holder.said, theirs.said]).toEqual(['nothing', 'done'])
-  await elapse(1_000)
-  for (const line of lines) line.stuck = false
-  expect(holder.said).toBeInstanceOf(Unanswered)
-})
-test.each(
-  bothLocks.flatMap(([name, locks]) =>
-    (
-      [
-        ['ab', 4_000, 'before', 'this', 'file', 'ab'],
-        ['ab', 10_000, 'before', 'this', 'file', 'ab'],
-        ['ab', 4_000, 'while', 'this', 'file', 'ab'],
-        ['ab', 4_000, 'while', 'another', 'file', 'ab'],
-        ['ab', 35_000, 'before', 'this', 'other', 'ab'],
-        ['a', 35_000, 'before', 'this', 'file', 'aa'],
-        ['ab', 35_000, 'before', 'another', 'file', 'abab'],
-        ['a', 70_000, 'before', 'this', 'file', 'aaa'],
-      ] as const
-    ).map((row) => [name, ...row, locks] as const),
-  ),
-)(
-  'with %s, writers %s each slow for %i ms %s they write, in %s window, on a %s turn, all finish and keep every word, run as %s',
-  async (_, words, slow, when, where, kind, ran, locks) => {
+  ['the real locks', () => realLocks],
+  ['the stand-in locks', fakeLocks],
+] as const)(
+  'with %s, a writer whose reading takes longer than its limit gets a longer one and keeps every word',
+  async (_, locks) => {
     using(locks())
-    let disk = 'X'
-    const runs: string[] = []
-    const late = () => new Promise((later) => setTimeout(later, slow))
-    const writer = (word: string, turns: typeof inTurn) =>
-      turns(
-        () => `orden:${kind}:slow-${words}-${slow}-${when}-${where}`,
+    let disk: readonly string[] = []
+    const writer = (word: string) =>
+      inTurn(
+        () => 'orden:file:slow',
         async (turn) => {
-          runs.push(word)
-          await turn.write(() => undefined)
           const was = disk
-          if (when === 'before') await late()
-          await turn.write(async () => {
-            if (when === 'while') await late()
-            disk = `${was}${word}`
-          })
+          await new Promise((later) => setTimeout(later, 70_000))
+          await turn.write(() => (disk = [...was, word]))
         },
         3_000,
-        kind === 'file' ? TURN_HUNG_AFTER : undefined,
+        TURN_HUNG_AFTER,
       )
-    const all = [writer('a', inTurn)]
-    if (words === 'ab') all.push(writer('b', where === 'another' ? (await anotherWindow()).inTurn : inTurn))
-    await vi.advanceTimersByTimeAsync(5 * slow)
-    await Promise.all(all)
-    expect(disk).toBe(`X${words}`)
-    expect(runs.join('')).toBe(ran)
+    const all = Promise.all(['a', 'b'].map(writer))
+    await vi.advanceTimersByTimeAsync(1_000_000)
+    await all
+    expect([...disk].sort()).toEqual(['a', 'b'])
   },
 )
 test('a window whose locks are slow, where locks answered before, waits for them', async () => {
   await locksWork(browser().as(1))
   const slow = browser(5_000).as(2)
   const works = locksWork(slow)
+  void slow.request('orden:lead', () => new Promise(() => undefined))
   await vi.advanceTimersByTimeAsync(10_000)
   expect(await works).toBe(true)
-  let release: () => void = () => undefined
-  const holding = new Promise<void>((done) => (release = done))
-  void slow.request('orden:lead', () => holding)
-  await vi.advanceTimersByTimeAsync(6_000)
   const asked = ifFree(slow, 'orden:lead', () => Promise.resolve())
   await vi.advanceTimersByTimeAsync(10_000)
   expect(await asked).toBe('taken')
-  release()
 })
-test('locks that never answered anywhere still count as broken in time', async () => {
-  const hung = { request: () => new Promise<never>(() => undefined) } as unknown as LockManager
-  const works = locksWork(hung)
+test('locks that never answered anywhere count as broken in time', async () => {
+  const works = locksWork({ request: () => new Promise(() => undefined) } as unknown as LockManager)
   await vi.advanceTimersByTimeAsync(3_000)
   expect(await works).toBe(false)
-})
-const ours = () => [...lines].find((one) => !others.includes(one))
-test('a file a stuck window holds is taken over about 15 s into the wait, however long the patience, once', async () => {
-  const one = browser()
-  using(one.as(2))
-  const theirs = one.as(1).request('orden:file:c', () => new Promise<never>(() => undefined))
-  const taken = vi.fn()
-  void theirs.catch(taken)
-  const ran: string[] = []
-  const mine = inTurn(
-    () => 'orden:file:c',
-    async () => void ran.push('here'),
-    10_000,
-  )
-  await vi.advanceTimersByTimeAsync(14_000)
-  expect(ran).toEqual([])
-  await vi.advanceTimersByTimeAsync(4_000)
-  await mine
-  expect(ran).toEqual(['here'])
-  expect(taken).toHaveBeenCalledOnce()
-})
-test('a slow window that still answers is never taken over', async () => {
-  const slow = elsewhere(8_000)
-  const one = browser()
-  using(one.as(2))
-  let release: () => void = () => undefined
-  const theirs = one.as(1).request('orden:file:d', () => new Promise<void>((done) => (release = done)))
-  const ran: string[] = []
-  const mine = inTurn(
-    () => 'orden:file:d',
-    async () => void ran.push('here'),
-    3_000,
-  )
-  await vi.advanceTimersByTimeAsync(300_000)
-  expect(ran).toEqual([])
-  expect(slow.asked).toBeGreaterThan(100)
-  release()
-  await theirs
-  await mine
-  expect(ran).toEqual(['here'])
-})
-test('of two windows waiting on a stuck one, one takes the turn at a time', async () => {
-  const one = browser()
-  void one
-    .as(1)
-    .request('orden:file:e', () => new Promise<never>(() => undefined))
-    .catch(() => undefined)
-  const running: string[] = []
-  let most = 0
-  const runs = (who: string) => async () => {
-    running.push(who)
-    most = Math.max(most, running.length)
-    await new Promise((later) => setTimeout(later, 30_000))
-    running.splice(running.indexOf(who), 1)
-  }
-  using(one.as(2))
-  const first = inTurn(() => 'orden:file:e', runs('first'), 3_000)
-  vi.resetModules()
-  const second = await import('./locks')
-  using(one.as(3))
-  const next = second.inTurn(() => 'orden:file:e', runs('second'), 3_000)
-  await vi.advanceTimersByTimeAsync(120_000)
-  await Promise.all([first, next])
-  expect(most).toBe(1)
-})
-test.each([
-  ['hears it', true],
-  ['never hears it', false],
-])(
-  'a window stuck between its read and its write whose turn was taken, and %s, writes nothing stale and runs again in its next turn',
-  async (_, tells) => {
-    const one = browser(0, tells)
-    using(one.as(1))
-    let disk = 'base'
-    let resume: () => void = () => undefined
-    let held: () => void = () => undefined
-    const holding = new Promise<void>((done) => (held = done))
-    let runs = 0
-    const stale = inTurn(
-      () => 'orden:file:f',
-      async (turn) => {
-        runs += 1
-        const read = disk
-        if (runs === 1) {
-          held()
-          await new Promise<void>((done) => (resume = done))
-        }
-        await turn.write(() => (disk = `${read}+A`))
-      },
-      3_000,
-    )
-    await holding
-    const line = ours()
-    if (line) line.stuck = true
-    const other = await anotherWindow()
-    using(one.as(2))
-    let done: () => void = () => undefined
-    const taking = other.inTurn(
-      () => 'orden:file:f',
-      async (turn) => {
-        const read = disk
-        await turn.write(() => (disk = `${read}+B`))
-        await new Promise<void>((finish) => (done = finish))
-      },
-      3_000,
-    )
-    await vi.advanceTimersByTimeAsync(30_000)
-    expect(disk).toBe('base+B')
-    if (line) line.stuck = false
-    using(one.as(1))
-    resume()
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(disk).toBe('base+B')
-    done()
-    await taking
-    await vi.advanceTimersByTimeAsync(10)
-    await stale
-    expect(disk).toBe('base+B+A')
-    expect(runs).toBe(2)
-  },
-)
-test('a window that holds a turn writes in it', async () => {
-  using(browser().as(1))
-  expect(
-    await inTurn(
-      () => 'orden:file:g',
-      (turn) => turn.write(() => 'written'),
-      3_000,
-    ),
-  ).toBe('written')
-})
-test('the end of an answer another window holds is waited for while it answers, and taken from it once it is stuck', async () => {
-  const one = browser()
-  const live = elsewhere()
-  let release: () => void = () => undefined
-  const theirs = one.as(1).request('orden-ai-answer:t', () => new Promise<void>((done) => (release = done)))
-  const taken = vi.fn()
-  void theirs.catch(taken)
-  using(one.as(2))
-  const over = vi.fn()
-  void freed('orden-ai-answer:t').then(over)
-  await vi.advanceTimersByTimeAsync(60_000)
-  expect(over).not.toHaveBeenCalled()
-  live.answerAfter = null
-  await vi.advanceTimersByTimeAsync(14_000)
-  expect(over).not.toHaveBeenCalled()
-  await vi.advanceTimersByTimeAsync(5_000)
-  expect(over).toHaveBeenCalledOnce()
-  expect(taken).toHaveBeenCalledOnce()
-  release()
-})
-test('the end of an answer is heard once its window lets go', async () => {
-  const one = browser()
-  elsewhere()
-  let release: () => void = () => undefined
-  void one.as(1).request('orden-ai-answer:u', () => new Promise<void>((done) => (release = done)))
-  using(one.as(2))
-  const over = vi.fn()
-  void freed('orden-ai-answer:u').then(over)
-  await vi.advanceTimersByTimeAsync(5_000)
-  expect(over).not.toHaveBeenCalled()
-  release()
-  await vi.advanceTimersByTimeAsync(2_000)
-  expect(over).toHaveBeenCalledOnce()
 })

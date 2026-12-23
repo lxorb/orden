@@ -147,10 +147,10 @@ function takeFrom(
   from: string,
   still: () => boolean,
   then: () => unknown,
-  lost?: () => void,
+  lost: () => void,
 ): Promise<unknown> {
   return locks.request(`orden:take:${key}`, async () => {
-    if (!still() || (await heldBy(locks, key)) !== from) return false
+    if ((await heldBy(locks, key)) !== from || !still()) return false
     await new Promise<void>((taken) => {
       locks
         .request(key, { steal: true }, () => {
@@ -159,156 +159,148 @@ function takeFrom(
         })
         .catch(() => {
           taken()
-          lost?.()
+          lost()
         })
     })
     return true
-  })
-}
-export async function freed(name: string): Promise<void> {
-  const locks = locksHere()
-  if (!locks || !(await locksWork(locks))) return
-  await new Promise<void>((done) => {
-    let over = false
-    const free = () => {
-      over = true
-      done()
-    }
-    try {
-      locks.request(name, free).catch(free)
-    } catch {
-      free()
-    }
-    if (turnLine())
-      watch(
-        locks,
-        name,
-        () => !over,
-        (from) => takeFrom(locks, name, from, () => !over, free),
-      )
   })
 }
 let showWaiting: ((until: Promise<unknown>) => void) | null = null
 export function whileWaiting(show: (until: Promise<unknown>) => void): void {
   showWaiting = show
 }
-export async function inTurn<T>(
-  name: () => string,
+export type TurnState =
+  | { readonly at: 'waiting' }
+  | { readonly at: 'running'; readonly stand: 'held' | 'lockless' | 'lost' | 'late'; readonly writes: number }
+  | { readonly at: 'over'; readonly answered: boolean }
+export type TurnEvent = 'granted' | 'refused' | 'lost' | 'write' | 'wrote' | 'limit' | 'done'
+export const WAITING: TurnState = { at: 'waiting' }
+export function next(state: TurnState, event: TurnEvent): TurnState {
+  if (state.at === 'over') return state
+  if (state.at === 'waiting') {
+    if (event === 'granted') return { at: 'running', stand: 'held', writes: 0 }
+    return event === 'refused' ? { at: 'running', stand: 'lockless', writes: 0 } : state
+  }
+  const { stand, writes } = state
+  switch (event) {
+    case 'granted':
+    case 'refused':
+      return state
+    case 'lost':
+      return stand === 'held' ? { ...state, stand: 'lost' } : state
+    case 'write':
+      return stand === 'held' || stand === 'lockless' ? { ...state, writes: writes + 1 } : state
+    case 'wrote':
+      return { ...state, writes: writes - 1 }
+    case 'limit':
+      return writes || stand === 'late' ? { at: 'over', answered: false } : { ...state, stand: 'late' }
+    case 'done':
+      return { at: 'over', answered: true }
+  }
+}
+const phaseOf = (state: TurnState) =>
+  state.at !== 'running' ? state.at : state.writes ? 'writing' : state.stand === 'late' ? 'late' : 'reading'
+type Ended<T> = { readonly value: T } | { readonly late: boolean }
+function oneTurn<T>(
+  locks: LockManager | undefined,
+  key: string,
   run: (turn: Turn) => Promise<T>,
-  patience: number,
-  hungAfter?: number,
-  readsWithin = hungAfter,
-): Promise<T> {
-  const found = locksHere()
-  const locks = found && (await locksWork(found)) ? found : undefined
-  if (locks) turnLine()
-  return new Promise<T>((resolve, reject) => {
-    let key = ''
-    let started = false
-    let lost = false
-    let over = false
-    let late = false
-    let writing = false
-    let hung: ReturnType<typeof setTimeout> | undefined
+  patience: number | undefined,
+  writing: number | undefined,
+  reading: number | undefined,
+): Promise<Ended<T>> {
+  const limits = { waiting: undefined, reading, writing, late: READ_HUNG_AFTER, over: undefined }
+  return new Promise((resolve, reject) => {
+    let state = WAITING
+    let still = () => Promise.resolve(true)
+    let letGo = (): void => undefined
+    let clock: ReturnType<typeof setTimeout> | undefined
     let begun = (): void => undefined
     const beginning = new Promise<void>((done) => (begun = done))
-    let still = () => Promise.resolve(true)
-    const turn: Turn = {
-      write: async (work) => {
-        if (!lost && held && !(await still())) lost = true
-        if (lost) throw new TurnLost(turn)
-        writing = true
-        limit(hungAfter)
-        const done = await (async () => work())().finally(() => {
-          writing = false
-          limit(readsWithin)
-        })
-        if (over) throw new TurnLost(turn)
-        return done
-      },
+    const waiting = () => state.at === 'waiting'
+    const tell = (event: TurnEvent): boolean => {
+      const was = state
+      state = next(was, event)
+      if (state === was) return false
+      if (state.at !== 'running' || state.stand !== 'held') letGo()
+      if (event !== 'lost') {
+        clearTimeout(clock)
+        const most = limits[phaseOf(state)]
+        if (most !== undefined) clock = setTimeout(() => tell('limit'), most)
+      }
+      if (state.at === 'over' && !state.answered) reject(new Unanswered(key))
+      if (was.at === 'waiting') begin()
+      return true
     }
-    const limit = (wait: number | undefined) => {
-      clearTimeout(hung)
-      if (wait !== undefined && !over) hung = setTimeout(giveUp, wait)
-    }
-    const go = () => {
-      if (started) return undefined
-      started = true
+    const begin = () => {
       clearTimeout(patient)
       clearTimeout(watching)
       begun()
-      limit(readsWithin)
-      return (async () => run(turn))()
-        .finally(() => clearTimeout(hung))
-        .catch((error: unknown) => {
-          if (over || !(error instanceof TurnLost && error.turn === turn)) throw error
-          letGo()
-          return inTurn(name, run, patience, hungAfter, late && readsWithin ? readsWithin * 2 : readsWithin)
-        })
+      const turn: Turn = {
+        write: async (work) => {
+          if (state.at === 'running' && state.stand === 'held' && !(await still())) tell('lost')
+          if (!tell('write')) throw new TurnLost(turn)
+          const done = await (async () => work())().finally(() => tell('wrote'))
+          if (state.at === 'over' && !state.answered) throw new TurnLost(turn)
+          return done
+        },
+      }
+      void (async () => run(turn))()
+        .then(
+          (value): Ended<T> => ({ value }),
+          (error: unknown): Ended<T> => {
+            if (!(error instanceof TurnLost && error.turn === turn)) throw error
+            return { late: phaseOf(state) === 'late' }
+          },
+        )
+        .finally(() => tell('done'))
         .then(resolve, reject)
     }
-    let held = false
-    let release = (): void => undefined
     const granted = () => {
-      if (started) return undefined
-      held = true
-      holding(key, 1)
+      if (!waiting()) return undefined
+      const quiet = answerFor(key)
       still = stillHeld(key)
-      return new Promise<void>((freed) => {
-        release = freed
-        void go()?.finally(letGo)
+      return new Promise<void>((free) => {
+        letGo = () => {
+          quiet()
+          free()
+        }
+        tell('granted')
       })
     }
-    const letGo = () => {
-      release()
-      if (!held) return
-      held = false
-      holding(key, -1)
-    }
-    const taken = () => {
-      if (held) lost = true
-      letGo()
-      void go()
-    }
-    const giveUp = () => {
-      over = writing || late
-      late = true
-      lost = true
-      letGo()
-      if (over) reject(new Unanswered(key))
-      else limit(READ_HUNG_AFTER)
-    }
-    const patient = setTimeout(() => {
-      if (!heldHere.has(key) && turnLine()) showWaiting?.(beginning)
-    }, patience)
+    const patient =
+      patience === undefined
+        ? undefined
+        : setTimeout(() => {
+            if (!heldHere.has(key) && turnLine()) showWaiting?.(beginning)
+          }, patience)
     const watching = setTimeout(() => {
-      if (locks && turnLine())
-        watch(
-          locks,
-          key,
-          () => !started,
-          (from) =>
-            takeFrom(
-              locks,
-              key,
-              from,
-              () => !started,
-              granted,
-              () => {
-                if (held) taken()
-              },
-            ),
-        )
+      if (!locks || !turnLine()) return
+      watch(locks, key, waiting, (from) => takeFrom(locks, key, from, waiting, granted, () => tell('lost')))
     }, ASK_EVERY)
-    try {
-      key = name()
-      if (locks) locks.request(key, granted).catch(taken)
-      else void go()
-    } catch {
-      void go()
-    }
+    const refused = () => tell('lost') || tell('refused')
+    if (locks) void (async () => locks.request(key, granted))().catch(refused)
+    else refused()
   })
 }
+export async function inTurn<T>(
+  name: () => string,
+  run: (turn: Turn) => Promise<T>,
+  patience?: number,
+  writing?: number,
+  reading = writing,
+): Promise<T> {
+  const found = locksHere()
+  const locks = found && (await locksWork(found)) ? found : undefined
+  const ended = await oneTurn(locks, name(), run, patience, writing, reading)
+  if ('value' in ended) return ended.value
+  return inTurn(name, run, patience, writing, ended.late && reading ? reading * 2 : reading)
+}
+export const freed = (name: string): Promise<void> =>
+  inTurn(
+    () => name,
+    () => Promise.resolve(),
+  )
 export function ifFree(locks: LockManager, name: string, work: () => Promise<unknown>): Promise<Held> {
   return new Promise((resolve) => {
     let answered = false
@@ -338,7 +330,7 @@ export function ifFree(locks: LockManager, name: string, work: () => Promise<unk
 export function heldForLife(name: string, run: () => Promise<unknown>, signal?: AbortSignal): void {
   let started = false
   const go = () => {
-    if (started) return undefined
+    if (started || signal?.aborted) return undefined
     started = true
     return run()
   }
@@ -353,16 +345,11 @@ export function heldForLife(name: string, run: () => Promise<unknown>, signal?: 
       await waited(ANSWERS_WITHIN)
       works = await locksWork(locks)
     }
-    if (!works) {
-      if (!signal?.aborted) void go()
-      return
-    }
     try {
-      locks.request(name, signal ? { signal } : {}, go).catch(() => {
-        if (!signal?.aborted && !started) void go()
-      })
+      if (works) locks.request(name, signal ? { signal } : {}, go).catch(() => void go())
+      else void go()
     } catch {
-      if (!signal?.aborted) void go()
+      void go()
     }
   })()
 }
