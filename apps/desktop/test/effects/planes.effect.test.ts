@@ -92,7 +92,7 @@ beforeEach(() => {
     window.dispatchEvent(new StorageEvent('storage', { key }))
   }
   tools.choose('select')
-  pens.rubbing({ whole: false })
+  pens.keep({ area: true })
 })
 afterEach(() => {
   close()

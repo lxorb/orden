@@ -42,8 +42,7 @@
     ongroup: () => void
     onmore: (event: MouseEvent) => void
   } = $props()
-  let colouring = $state(false)
-  let styling = $state(false)
+  let panel = $state<'colour' | 'words' | null>(null)
   const SIZES = [
     { name: 'S', size: 13 },
     { name: 'M', size: 16 },
@@ -80,23 +79,17 @@
     watcher.observe(plane)
     return () => watcher.disconnect()
   })
-  function pick(next: string | null) {
-    colouring = false
-    oncolour(next)
+  function shut() {
+    panel = null
+  }
+  function toggle(which: 'colour' | 'words') {
+    tick()
+    panel = panel === which ? null : which
   }
   $effect(() => {
-    if (!words) styling = false
+    if (!words && panel === 'words') shut()
   })
-  $effect(() =>
-    layer(
-      colouring || styling,
-      () => {
-        colouring = false
-        styling = false
-      },
-      () => [over],
-    ),
-  )
+  $effect(() => layer(panel !== null, shut, () => [over]))
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -111,9 +104,16 @@
   onpointerup={(event) => event.stopPropagation()}
   ondblclick={(event) => event.stopPropagation()}
 >
-  {#if colouring}
+  {#if panel === 'colour'}
     <div class="panel">
-      <CanvasColours {colour} {recent} oncolour={pick} />
+      <CanvasColours
+        {colour}
+        {recent}
+        oncolour={(next: string | null) => {
+          shut()
+          oncolour(next)
+        }}
+      />
       {#if size !== undefined}
         <CanvasDial
           value={size}
@@ -126,7 +126,7 @@
         />
       {/if}
     </div>
-  {:else if styling && words}
+  {:else if panel === 'words' && words}
     <div class="panel styles">
       <div class="row" role="group" aria-label="Text size">
         {#each SIZES as one (one.name)}
@@ -167,16 +167,14 @@
     <button
       type="button"
       class="swatch"
-      class:on={colouring}
+      class:on={panel === 'colour'}
       class:bare={colour === null}
       title="Colour"
       aria-label="Colour"
-      aria-pressed={colouring}
+      aria-pressed={panel === 'colour'}
       style:--dot={shownColour(colour ?? undefined) ?? 'transparent'}
       onclick={() => {
-        tick()
-        colouring = !colouring
-        styling = false
+        toggle('colour')
         run = freshId()
       }}
     ></button>
@@ -184,15 +182,11 @@
     {#if words}
       <button
         type="button"
-        class:on={styling}
+        class:on={panel === 'words'}
         title="Text style"
         aria-label="Text style"
-        aria-pressed={styling}
-        onclick={() => {
-          tick()
-          styling = !styling
-          colouring = false
-        }}
+        aria-pressed={panel === 'words'}
+        onclick={() => toggle('words')}
       >
         <Glyph node={ALargeSmall} />
       </button>
@@ -243,8 +237,7 @@
       aria-label="More"
       onclick={(event) => {
         tick()
-        colouring = false
-        styling = false
+        shut()
         event.stopPropagation()
         onmore(event)
       }}
