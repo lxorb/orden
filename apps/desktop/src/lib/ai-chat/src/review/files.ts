@@ -1,4 +1,5 @@
-import type { Part, Turn } from '../../../ai-providers/src/api'
+import { isRecord } from '../../../platform/src/api'
+import { type Part, record, sseJson, text, type Turn } from '../../../ai-providers/src/api'
 
 export type FileChange =
   | { id: string; kind: 'moved'; from: string; path: string; space?: string }
@@ -8,15 +9,8 @@ export function verbOf(name: string): string {
   return name.replace(/^mcp__orden__/, '')
 }
 export function answerOf(part: Tool): Record<string, unknown> | null {
-  try {
-    const read: unknown = JSON.parse(part.result?.text ?? '')
-    return typeof read === 'object' && read !== null ? (read as Record<string, unknown>) : null
-  } catch {
-    return null
-  }
-}
-function argsOf(part: Tool): Record<string, unknown> {
-  return typeof part.args === 'object' && part.args !== null ? (part.args as Record<string, unknown>) : {}
+  const read = sseJson(part.result?.text ?? '')
+  return isRecord(read) ? read : null
 }
 export interface Ran {
   key: string
@@ -29,9 +23,8 @@ export function ranIn(turns: readonly Turn[]): Ran[] {
     ),
   )
 }
-const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 export function spaceOfCall(part: Tool): string {
-  return text(answerOf(part)?.space) || text(argsOf(part).space)
+  return text(answerOf(part)?.space) || text(record(part.args).space)
 }
 export function spaceNamed<T extends { id: string; name: string }>(spaces: readonly T[], named: string): T | undefined {
   const folded = named.trim().toLowerCase()

@@ -60,9 +60,9 @@ export const STATE_COLOURS: Record<SessionState, string> = {
   interrupted: 'yellow',
   archived: 'slate',
 }
-export function statesOf(heads: readonly ThreadHead[]): Map<string, SessionState> {
+export function topIn(heads: readonly ThreadHead[]): (head: ThreadHead) => ThreadHead {
   const byId = new Map(heads.map((one) => [one.id, one]))
-  const topOf = (head: ThreadHead): ThreadHead => {
+  return (head) => {
     let at = head
     for (const passed = new Set<string>(); at.parent && !passed.has(at.id);) {
       passed.add(at.id)
@@ -72,6 +72,9 @@ export function statesOf(heads: readonly ThreadHead[]): Map<string, SessionState
     }
     return at
   }
+}
+export function statesOf(heads: readonly ThreadHead[]): Map<string, SessionState> {
+  const topOf = topIn(heads)
   const states = new Map<string, SessionState>()
   for (const head of heads) states.set(head.id, stateOf(head))
   for (const head of heads) {

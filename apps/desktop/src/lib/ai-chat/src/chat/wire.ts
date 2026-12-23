@@ -1,6 +1,7 @@
 import type { SignedIn, Effort, ModelInfo, Part, ToolOutput, Usage } from '../../../ai-providers/src/api'
 import type { Call, Step } from './transcript'
 
+export { record, text } from '../../../ai-providers/src/api'
 export interface ToolDef {
   name: string
   description: string
@@ -66,12 +67,6 @@ export abstract class PartsReader {
     last.text += words
     return this.parts.length - 1
   }
-}
-export function record(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
-}
-export function text(value: unknown): string {
-  return typeof value === 'string' ? value : ''
 }
 export function argsOf(json: string): unknown {
   if (!json.trim()) return {}

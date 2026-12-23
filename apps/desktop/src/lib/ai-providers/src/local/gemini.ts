@@ -1,4 +1,5 @@
-import { eventIn, type Heard, record, saysLimit, saysSignedOut } from './heard'
+import { record, text } from '../read'
+import { eventIn, type Heard, saysLimit, saysSignedOut } from './heard'
 
 const OWN = /^mcp_orden_/
 const QUOTA = /quota|resource_exhausted|\b429\b/i
@@ -29,8 +30,7 @@ export function geminiReader(): (line: string) => Heard {
       case 'tool_result': {
         if (typeof event.tool_id !== 'string') return {}
         const failed = event.status === 'error'
-        const output = typeof event.output === 'string' ? event.output : ''
-        const words = failed ? messageOf(event.error) || output : output
+        const words = (failed && text(record(event.error).message)) || text(event.output)
         return { tool: { id: event.tool_id, name: '', done: { text: words, error: failed } } }
       }
       case 'error':
@@ -38,16 +38,12 @@ export function geminiReader(): (line: string) => Heard {
       case 'result': {
         const usage = usageOf(record(event.stats))
         if (event.status !== 'error') return { ...usage, ended: 'end' }
-        return { ...usage, ended: 'error', ...trouble(messageOf(event.error) || 'error') }
+        return { ...usage, ended: 'error', ...trouble(text(record(event.error).message) || 'error') }
       }
       default:
         return {}
     }
   }
-}
-function messageOf(error: unknown): string {
-  const message = record(error)?.message
-  return typeof message === 'string' ? message : ''
 }
 function trouble(words: string): Heard {
   const limited = saysLimit(words) || QUOTA.test(words)
@@ -57,8 +53,7 @@ function trouble(words: string): Heard {
     ...(limited ? { limit: { state: 'reached', until: null, untilWords: null } } : {}),
   }
 }
-function usageOf(stats: Record<string, unknown> | null): Heard {
-  if (!stats) return {}
+function usageOf(stats: Record<string, unknown>): Heard {
   const number = (key: string) => (typeof stats[key] === 'number' ? stats[key] : 0)
   const input = number('input_tokens')
   if (!input && !number('output_tokens')) return {}

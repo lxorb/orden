@@ -1,4 +1,5 @@
 import type { Message, Part, Thread, Turn } from '../../../ai-providers/src/api'
+import { record, sseJson, text as textIn } from '../../../ai-providers/src/api'
 
 export interface Verdict {
   verdict: 'met' | 'not_yet' | 'impossible'
@@ -46,18 +47,9 @@ export function evaluatorMessages(condition: string, conversation: string): Mess
   ]
 }
 export function verdictIn(answer: string): Verdict {
-  const json = /\{[\s\S]*\}/.exec(answer)?.[0]
-  let said: Record<string, unknown> = {}
-  if (json) {
-    try {
-      const value: unknown = JSON.parse(json)
-      if (typeof value === 'object' && value !== null) said = value as Record<string, unknown>
-    } catch {
-      // Words around a broken object: read the words below.
-    }
-  }
+  const said = record(sseJson(/\{[\s\S]*\}/.exec(answer)?.[0] ?? ''))
   const word = (typeof said.verdict === 'string' ? said.verdict : answer).toLowerCase()
-  const reason = typeof said.reason === 'string' ? said.reason.trim() : ''
+  const reason = textIn(said.reason).trim()
   if (/\bimpossible\b/.test(word)) return { verdict: 'impossible', reason }
   if (/\bnot[_ ]yet\b|\bunmet\b|(?:\bnot|\bcannot|n't|\bnever)\b[^.:;]{0,24}\b(?:met|achieved)\b/.test(word))
     return { verdict: 'not_yet', reason }

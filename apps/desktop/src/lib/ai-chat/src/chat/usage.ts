@@ -1,13 +1,10 @@
-import type { AutoCompact, Draft, Thread, Usage } from '../../../ai-providers/src/api'
+import { type AutoCompact, type Draft, list, record, type Thread, type Usage } from '../../../ai-providers/src/api'
 
 export function noUsage(window: number | null): Usage {
   return { input: 0, cached: 0, output: 0, reasoning: 0, window }
 }
 function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
-}
-function record(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
 }
 export function anthropicUsage(said: unknown, window: number | null): Usage {
   const usage = record(said)
@@ -16,10 +13,8 @@ export function anthropicUsage(said: unknown, window: number | null): Usage {
   return { input, cached: read, output: count(usage.output_tokens), reasoning: 0, window }
 }
 export function compactionSpent(said: unknown): { input: number; output: number } {
-  const iterations = record(said).iterations
-  if (!Array.isArray(iterations)) return { input: 0, output: 0 }
   const spent = { input: 0, output: 0 }
-  for (const one of iterations.map(record)) {
+  for (const one of list(record(said).iterations).map(record)) {
     if (one.type !== 'compaction') continue
     spent.input += count(one.input_tokens)
     spent.output += count(one.output_tokens)

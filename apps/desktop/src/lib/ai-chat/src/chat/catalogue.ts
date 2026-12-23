@@ -1,4 +1,5 @@
 import { isLocal, modelsUrl, NOT_CHAT, type Provider, talkable, sseJson } from '../../../ai-providers/src/api'
+import { list, record, text } from '../../../ai-providers/src/api'
 import { ordered, SCALE } from './effort'
 import { learnt } from './learned'
 import { request } from './request'
@@ -6,24 +7,15 @@ import type { Effort, ModelInfo, SignedIn } from '../../../ai-providers/src/api'
 
 export const ANTHROPIC_COMPACT_BETA = 'compact-2026-09-04'
 type Json = Record<string, unknown>
-function record(value: unknown): Json | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Json) : null
-}
-function text(value: unknown): string {
-  return typeof value === 'string' ? value : ''
-}
 function count(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
 }
 function supported(tree: unknown, ...path: string[]): boolean {
   let at: unknown = tree
-  for (const key of path) at = record(at)?.[key]
-  return record(at)?.supported === true
+  for (const key of path) at = record(at)[key]
+  return record(at).supported === true
 }
-function rows(body: unknown, key: 'data' | 'models'): Json[] {
-  const list = record(body)?.[key]
-  return Array.isArray(list) ? list.map(record).filter((one): one is Json => one !== null) : []
-}
+const rows = (body: unknown, key: 'data' | 'models'): Json[] => list(record(body)[key]).map(record)
 export function anthropicModels(body: unknown): ModelInfo[] {
   return rows(body, 'data').flatMap((row) => {
     const id = text(row.id)
@@ -58,12 +50,7 @@ export function openaiModels(body: unknown): ModelInfo[] {
 function planEfforts(row: Json): Effort[] {
   const listed = row.supported_reasoning_levels ?? row.supported_reasoning_efforts ?? row.reasoning_efforts
   if (!Array.isArray(listed)) return [...SCALE]
-  const words = listed.map((one) => text(record(one)?.effort) || text(one))
-  return ordered(
-    words
-      .map((word) => (word === 'none' ? 'off' : word))
-      .filter((word): word is Effort => (SCALE as readonly string[]).includes(word)),
-  )
+  return ordered(listed.map((one) => text(record(one).effort) || text(one)))
 }
 export function planModels(body: unknown): ModelInfo[] {
   return rows(body, 'models').flatMap((row) => {
@@ -116,14 +103,14 @@ export function compatibleModels(body: unknown): ModelInfo[] {
     const top = record(row.top_provider)
     const params = Array.isArray(row.supported_parameters) ? row.supported_parameters : []
     const reasons = params.includes('reasoning') || params.includes('reasoning_effort')
-    const modalities = record(row.architecture)?.input_modalities
+    const modalities = record(row.architecture).input_modalities
     return [
       {
         id,
         name: text(row.name) || id,
         window:
           count(row.context_length) ??
-          count(top?.context_length) ??
+          count(top.context_length) ??
           count(row.max_context_length) ??
           count(row.context_window),
         efforts: reasons ? ordered(['minimal', 'low', 'medium', 'high']) : ['auto'],
@@ -153,7 +140,7 @@ async function anthropicList(provider: SignedIn, signal?: AbortSignal): Promise<
     const body = sseJson(await response.text())
     found.push(...anthropicModels(body))
     const more = record(body)
-    if (more?.has_more !== true || !text(more.last_id)) break
+    if (more.has_more !== true || !text(more.last_id)) break
     after = text(more.last_id)
   }
   return found
@@ -166,7 +153,7 @@ async function geminiList(provider: SignedIn, signal?: AbortSignal): Promise<Mod
     const response = await request(provider, url, { method: 'GET' }, signal)
     const body = sseJson(await response.text())
     found.push(...geminiModels(body))
-    token = text(record(body)?.nextPageToken)
+    token = text(record(body).nextPageToken)
     if (!token) break
   }
   return found

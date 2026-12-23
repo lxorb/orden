@@ -3,6 +3,7 @@ import { Channel } from '../../../crate/src/api'
 import { rightsKey } from '../moves'
 import type { Mode } from '../modes'
 import type { LocalKind } from '../providers'
+import { record, text } from '../read'
 import { ai } from '../store.svelte'
 import { nameIn } from '../vault/shelf'
 import type { Ending } from './trouble'
@@ -40,8 +41,7 @@ export type Heard =
   | { kind: 'reply'; to: string; result: unknown; error: string | null }
   | { kind: 'end'; end: Ending }
 export function heardIn(value: unknown): Heard | null {
-  if (typeof value !== 'object' || value === null) return null
-  const said = value as Record<string, unknown>
+  const said = record(value)
   if (said.kind === 'line' && typeof said.line === 'string') return { kind: 'line', line: said.line }
   if (said.kind === 'reply' && typeof said.to === 'string') {
     return {
@@ -58,7 +58,7 @@ export function heardIn(value: unknown): Heard | null {
       code: typeof said.code === 'number' ? said.code : null,
       timedOut: said.timedOut === true,
       stopped: said.stopped === true,
-      err: typeof said.err === 'string' ? said.err : '',
+      err: text(said.err),
     },
   }
 }

@@ -1,5 +1,6 @@
-import { type Counted, eventIn, type Heard, type Limit, saysLimit, saysSignedOut } from './heard'
-import { type ToolHeard } from './heard'
+import { isRecord } from '../../../platform/src/api'
+import { list, record, text } from '../read'
+import { type Counted, eventIn, type Heard, type Limit, saysLimit, saysSignedOut, type ToolHeard } from './heard'
 
 const OWN = /^mcp__orden__/
 export function claudeReader(): (line: string) => Heard {
@@ -15,58 +16,51 @@ export function claudeReader(): (line: string) => Heard {
       case 'stream_event':
         return streamEvent(record(event.event))
       case 'assistant': {
-        const content = record(event.message)?.content
-        const tool = toolUse(content)
+        const blocks = list(record(event.message).content).map(record)
+        const tool = toolUse(blocks)
         if (tool) return { tool }
-        if (streamed) return {}
-        const text = textOf(content)
-        return text ? { text } : {}
+        const words = streamed ? '' : textOf(blocks)
+        return words ? { text: words } : {}
       }
       case 'user': {
-        const tool = toolResult(record(event.message)?.content)
+        const tool = toolResult(list(record(event.message).content).map(record))
         return tool ? { tool } : {}
       }
-      case 'rate_limit_event': {
-        const limit = limitIn(record(event.rate_limit_info))
-        return limit ? { limit } : {}
-      }
+      case 'rate_limit_event':
+        return isRecord(event.rate_limit_info) ? { limit: limitIn(event.rate_limit_info) } : {}
       case 'result':
         return result(event)
       default:
         return {}
     }
   }
-  function streamEvent(inner: Record<string, unknown> | null): Heard {
-    if (inner?.type === 'message_start') {
+  function streamEvent(inner: Record<string, unknown>): Heard {
+    if (inner.type === 'message_start') {
       streamed = false
-      const message = record(inner.message)
-      counted = { ...countsIn(record(message?.usage)) }
-      return { ...named(message?.model), ...(counted.input ? { usage: { ...counted } } : {}) }
+      const { usage, model } = record(inner.message)
+      counted = isRecord(usage) ? countsIn(usage) : {}
+      return { ...named(model), ...(counted.input ? { usage: { ...counted } } : {}) }
     }
-    if (inner?.type === 'message_delta') {
-      const output = record(inner.usage)?.output_tokens
+    if (inner.type === 'message_delta') {
+      const output = record(inner.usage).output_tokens
       if (typeof output !== 'number') return {}
       counted = { ...counted, output }
       return { usage: { ...counted } }
     }
-    const delta = record(inner?.delta)
-    if (inner?.type !== 'content_block_delta' || !delta) return {}
-    if (delta.type === 'thinking_delta' && typeof delta.thinking === 'string' && delta.thinking)
-      return { thinking: delta.thinking }
-    if (delta.type !== 'text_delta' || typeof delta.text !== 'string' || !delta.text) return {}
+    const delta = record(inner.delta)
+    if (inner.type !== 'content_block_delta') return {}
+    const thinking = delta.type === 'thinking_delta' && text(delta.thinking)
+    if (thinking) return { thinking }
+    const words = delta.type === 'text_delta' && text(delta.text)
+    if (!words) return {}
     streamed = true
-    return { text: delta.text }
+    return { text: words }
   }
   function result(event: Record<string, unknown>): Heard {
     const window = windowIn(record(event.modelUsage))
     const usage: Heard = window ? { usage: { ...counted, window } } : {}
     if (event.is_error !== true) return { ...usage, ended: 'end' }
-    const words =
-      typeof event.result === 'string' && event.result
-        ? event.result
-        : typeof event.subtype === 'string'
-          ? event.subtype
-          : 'error'
+    const words = text(event.result) || (typeof event.subtype === 'string' ? event.subtype : 'error')
     return {
       ...usage,
       ended: 'error',
@@ -76,58 +70,40 @@ export function claudeReader(): (line: string) => Heard {
     }
   }
 }
-function record(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null
-}
+type Block = Record<string, unknown>
 function named(model: unknown): Heard {
   if (typeof model !== 'string' || !model) return {}
   return { model: model.replace(/\[[^\]]*\]$/, '') }
 }
-function textOf(content: unknown): string {
-  if (!Array.isArray(content)) return ''
-  return content
-    .map((block) => {
-      const one = record(block)
-      return one?.type === 'text' && typeof one.text === 'string' ? one.text : ''
-    })
-    .join('')
-}
-function toolUse(content: unknown): ToolHeard | null {
-  if (!Array.isArray(content)) return null
-  for (const block of content) {
-    const one = record(block)
-    if (one?.type !== 'tool_use' || typeof one.id !== 'string' || typeof one.name !== 'string') continue
-    return { id: one.id, name: one.name.replace(OWN, ''), args: one.input ?? {} }
-  }
+const textOf = (blocks: readonly Block[]) => blocks.map((one) => (one.type === 'text' ? text(one.text) : '')).join('')
+function toolUse(blocks: readonly Block[]): ToolHeard | null {
+  for (const { type, id, name, input } of blocks)
+    if (type === 'tool_use' && typeof id === 'string' && typeof name === 'string')
+      return { id, name: name.replace(OWN, ''), args: input ?? {} }
   return null
 }
-function toolResult(content: unknown): ToolHeard | null {
-  if (!Array.isArray(content)) return null
-  for (const block of content) {
-    const one = record(block)
-    if (one?.type !== 'tool_result' || typeof one.tool_use_id !== 'string') continue
-    const text = typeof one.content === 'string' ? one.content : Array.isArray(one.content) ? textOf(one.content) : ''
-    return { id: one.tool_use_id, name: '', done: { text, error: one.is_error === true } }
-  }
+function toolResult(blocks: readonly Block[]): ToolHeard | null {
+  for (const { type, tool_use_id: id, content, is_error: error } of blocks)
+    if (type === 'tool_result' && typeof id === 'string') {
+      const words = text(content) || textOf(list(content).map(record))
+      return { id, name: '', done: { text: words, error: error === true } }
+    }
   return null
 }
-function countsIn(usage: Record<string, unknown> | null): Counted {
-  if (!usage) return {}
+function countsIn(usage: Record<string, unknown>): Counted {
   const number = (key: string) => (typeof usage[key] === 'number' ? usage[key] : 0)
   const cached = number('cache_read_input_tokens')
   const input = number('input_tokens') + cached + number('cache_creation_input_tokens')
   return { input, cached, output: number('output_tokens') }
 }
-function windowIn(usage: Record<string, unknown> | null): number | null {
-  if (!usage) return null
+function windowIn(usage: Record<string, unknown>): number | null {
   for (const one of Object.values(usage)) {
-    const window = record(one)?.contextWindow
+    const window = record(one).contextWindow
     if (typeof window === 'number' && window > 0) return window
   }
   return null
 }
-function limitIn(info: Record<string, unknown> | null): Limit | null {
-  if (!info) return null
+function limitIn(info: Record<string, unknown>): Limit {
   const state = info.status === 'rejected' ? 'reached' : info.status === 'allowed_warning' ? 'near' : 'fine'
   const until = typeof info.resetsAt === 'number' ? info.resetsAt * 1000 : null
   return { state, until, untilWords: null }
