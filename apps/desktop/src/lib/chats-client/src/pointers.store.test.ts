@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 import { serveSyncStore } from '../../../../test/sync-store'
 
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+vi.mock('../../platform/src/tauri', () => machine())
 const store = vi.hoisted(() => ({
   remoteIdFor: () => 'remote-away',
   roleKept: () => 'owner',
@@ -12,8 +12,7 @@ const store = vi.hoisted(() => ({
 }))
 vi.mock('../../sync-store/src/api', () => ({ sync: store }))
 serveSyncStore(store)
-vi.mock('./http', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./http')>()),
+vi.mock('./http', () => ({
   makeChat: async () => ({ chat: 'new-chat', space: 'remote-away' }),
 }))
 const { workspace } = await import('../../workspace/src/api')

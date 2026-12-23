@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 import { awaitedGrowth, GROWS_AT_MOST, spent } from '../../../../../../scripts/growth'
 
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+vi.mock('../../platform/src/tauri', () => machine())
 disk.folds = true
 const { workspace } = await import('./api')
 const ROOT = '/space'

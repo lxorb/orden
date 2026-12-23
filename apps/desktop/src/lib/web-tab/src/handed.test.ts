@@ -20,8 +20,7 @@ vi.mock('../../workspace/src/api', () => ({
     },
   },
 }))
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: { shown: unknown }) => {
     world.asked.push(command)
     if (args.shown !== null) world.shown.push(args.shown)

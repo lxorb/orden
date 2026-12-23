@@ -10,40 +10,36 @@ interface World {
   asked: string[]
 }
 const world = vi.hoisted((): World => ({ remote: 'uni', ready: true, answer: null, asked: [] }))
-vi.mock('../../accounts/src/client', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../accounts/src/client')>()
-  return {
-    ...original,
-    api: {
-      sharing: (_token: string, id: string, item = '') => {
-        world.asked.push(`read ${id} about ${item}`)
-        return Promise.resolve(
-          world.answer ?? {
-            owner: { email: 'emil@example.com', name: 'Emil' },
-            item: { id: item, path: 'Analysis II/Analysis II.md' },
-            members: [{ email: 'ada@example.com', guest: null, name: 'Ada', role: 'write', pending: false }],
-            requests: [],
-            link: null,
-            seats: null,
-            subnotes: 3,
-            inherited: [],
-          },
-        )
-      },
-      notePublished: () => Promise.resolve({ published: null }),
-      setShareLink: (_token: string, id: string, role: string, mode: string, item = '') => {
-        world.asked.push(`link ${role} ${mode} in ${id} about ${item}`)
-        return Promise.resolve({
+vi.mock('../../accounts/src/client', () => ({
+  api: {
+    sharing: (_token: string, id: string, item = '') => {
+      world.asked.push(`read ${id} about ${item}`)
+      return Promise.resolve(
+        world.answer ?? {
           owner: { email: 'emil@example.com', name: 'Emil' },
-          members: [],
+          item: { id: item, path: 'Analysis II/Analysis II.md' },
+          members: [{ email: 'ada@example.com', guest: null, name: 'Ada', role: 'write', pending: false }],
           requests: [],
-          link: { url: 'https://orden.test/s/1', role, mode },
+          link: null,
+          seats: null,
+          subnotes: 3,
           inherited: [],
-        })
-      },
+        },
+      )
     },
-  }
-})
+    notePublished: () => Promise.resolve({ published: null }),
+    setShareLink: (_token: string, id: string, role: string, mode: string, item = '') => {
+      world.asked.push(`link ${role} ${mode} in ${id} about ${item}`)
+      return Promise.resolve({
+        owner: { email: 'emil@example.com', name: 'Emil' },
+        members: [],
+        requests: [],
+        link: { url: 'https://orden.test/s/1', role, mode },
+        inherited: [],
+      })
+    },
+  },
+}))
 const { account } = await import('../../accounts/src/api')
 const { workspace } = await import('../../workspace/src/api')
 const { default: NoteHead } = await import('./NoteHead.svelte')

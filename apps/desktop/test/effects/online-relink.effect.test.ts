@@ -4,8 +4,7 @@ import type { Said } from '../../src/lib/terminal/src/source'
 import { withLook } from '../look'
 import { typing } from './terminal'
 
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+vi.mock('../../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
   isNative: true,
   platform: () => 'linux',
@@ -20,8 +19,7 @@ vi.mock('../../src/lib/crate/src/native', () => ({
 let said: ((what: Said) => void) | null = null
 const sent: string[] = []
 const asked: string[] = []
-vi.mock('../../src/lib/terminal/src/online/source', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/terminal/src/online/source')>()),
+vi.mock('../../src/lib/terminal/src/online/source', () => ({
   onlineSource: () => ({
     start: (_cols: number, _rows: number, hear: (what: Said) => void) => {
       said = hear

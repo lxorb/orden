@@ -3,8 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const calls: { command: string; args: Record<string, unknown> }[] = []
 const handed: { name: string; blob: Blob }[] = []
 let answer: boolean | null = true
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   isNative: true,
   isMobile: true,
   invoke: (command: string, args: Record<string, unknown> = {}) => {

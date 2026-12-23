@@ -98,11 +98,10 @@ describe('the rows themselves', () => {
   })
 })
 disk.files.set('/space/board.canvas', '{"nodes":[],"edges":[]}').set('/space/paper.pdf', '%PDF')
-vi.mock('../../pdf/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../pdf/src/api')>()),
+vi.mock('../../pdf/src/api', () => ({
   pageSizes: () => Promise.resolve([{ width: 794, height: 1123 }]),
 }))
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+vi.mock('../../platform/src/tauri', () => machine())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const { workspace } = await import('../../workspace/src/api')
 await import('../../workspace-ports')

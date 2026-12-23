@@ -14,7 +14,7 @@ vi.mock('../../tasks-model/src/api', async (actual) => {
     channel: () => null,
   })
   await store.opened({ owner: null, server: null, device: 'test' })
-  return { ...real, todos: store, letGo: () => letGo() }
+  return { todos: store, letGo: () => letGo() }
 })
 const { readerPort, Refused } = await import('../src/api')
 const reader = await readerPort()

@@ -6,8 +6,8 @@ import { disk, machine } from '../../../../test/machine'
 const notes = disk.files
 let reading: (() => void) | null = null
 let writing: (() => void) | null = null
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: withLook((command: string, args?: Record<string, unknown>) => {
       if (command === 'read_note') reading?.()
       if (command === 'write_note') writing?.()

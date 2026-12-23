@@ -8,9 +8,8 @@ const asked = vi.hoisted(() => ({
   spaces: new Map<string, string>(),
   answer: (): Promise<boolean> => Promise.resolve(true),
 }))
-vi.mock('../../platform/src/tauri', (original) => machine(original))
-vi.mock('../../chats-client/src/http', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../chats-client/src/http')>()),
+vi.mock('../../platform/src/tauri', () => machine())
+vi.mock('../../chats-client/src/http', () => ({
   moveChat: async (chat: string, space: string) => {
     asked.moves.push([chat, space])
     const answer = await asked.answer()

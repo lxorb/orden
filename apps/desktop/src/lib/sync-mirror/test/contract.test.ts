@@ -2,8 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 const hooked = vi.hoisted(() => ({ work: null as (() => Promise<void>) | null, settled: 0 }))
-vi.mock('../../accounts/src/api', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../accounts/src/api', () => ({
   account: { settleWith: (work: () => Promise<void>) => (hooked.work = work) },
 }))
 vi.mock('../src/settling', () => ({

@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 const repository = vi.hoisted(() => ({ at: '/s/Work/site', whole: true }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   onDisk: (path: string) => {
     const git = `${repository.at}/.git`
     const inside = ['HEAD', 'objects', 'refs'].map((one) => `${git}/${one}`)

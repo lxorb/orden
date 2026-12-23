@@ -12,8 +12,7 @@ const held = vi.hoisted(() => ({
   page: Promise.resolve(),
   bytes: null as Promise<Uint8Array> | null,
 }))
-vi.mock('./document', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./document')>()),
+vi.mock('./document', () => ({
   openBytes: () => Promise.reject(new Error('no bytes here')),
   openDocument: () => {
     held.opened++
@@ -74,7 +73,7 @@ vi.mock('./document', async (importOriginal) => ({
 }))
 vi.mock('../../platform/src/api', async (importOriginal) => {
   const platform = await importOriginal<typeof import('../../platform/src/api')>()
-  return { ...platform, fileBytes: (path: string) => held.bytes ?? platform.fileBytes(path) }
+  return { fileBytes: (path: string) => held.bytes ?? platform.fileBytes(path) }
 })
 class Sheet {
   constructor(

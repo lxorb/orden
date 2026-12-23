@@ -2,8 +2,7 @@ import { flushSync } from 'svelte'
 import { expect, test, vi } from 'vitest'
 import { elapse } from './settle'
 
-vi.mock('../../src/lib/platform/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../src/lib/platform/src/api')>()),
+vi.mock('../../src/lib/platform/src/api', () => ({
   isDesktop: true,
   platform: () => 'macos',
 }))

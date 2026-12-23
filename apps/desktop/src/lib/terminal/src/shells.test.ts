@@ -8,7 +8,7 @@ const invoke = vi.fn((command: string) => {
   if (command !== 'terminal_shells') return Promise.reject(new Error(command))
   return answers.length ? Promise.resolve(answers.shift()) : Promise.reject(new Error('no crate'))
 })
-vi.mock('../../platform/src/tauri', async (original) => ({ ...(await original<object>()), isDesktop: true, invoke }))
+vi.mock('../../platform/src/tauri', () => ({ isDesktop: true, invoke }))
 const { shellName, SIZES, waysOf } = await import('./shells.svelte')
 let shells: (typeof import('./shells.svelte'))['shells']
 beforeEach(async () => {

@@ -1,8 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 
 const coded = vi.hoisted(() => (said: string) => Uint8Array.from(said, (one) => one.charCodeAt(0)).buffer)
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown>) => {
     if (command === 'obsidian_vault_files') {
       return Promise.resolve([

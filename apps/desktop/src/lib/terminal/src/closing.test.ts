@@ -5,8 +5,7 @@ const world = vi.hoisted(() => ({
   asked: [] as { title: string; options: string[] }[],
   ended: [] as string[],
 }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: () => Promise.resolve(undefined),
 }))
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({

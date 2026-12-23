@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Call } from './call'
 
 const sent: { command: string; args: Record<string, unknown> }[] = []
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: (command: string, args: Record<string, unknown>) => {
     sent.push({ command, args })
     return Promise.resolve({ status: 'ok' })

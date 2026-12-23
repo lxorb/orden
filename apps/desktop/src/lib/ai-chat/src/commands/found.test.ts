@@ -26,8 +26,7 @@ vi.mock('../../../workspace/src/api', () => ({
     noteText: (path: string) => Promise.resolve(TEXTS[path] ?? ''),
   },
 }))
-vi.mock('../../../search/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../search/src/api')>()),
+vi.mock('../../../search/src/api', () => ({
   searched: (space: string) => {
     asked.push(space)
     const hits = Object.keys(TEXTS)

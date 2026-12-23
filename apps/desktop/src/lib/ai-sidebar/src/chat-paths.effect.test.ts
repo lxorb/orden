@@ -5,13 +5,11 @@ const ROOT = '/Users/me/Work'
 const revealed = vi.hoisted(() => [] as string[])
 vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
 vi.mock('@tauri-apps/api/path', () => ({ homeDir: () => Promise.resolve('/Users/me') }))
-vi.mock('../../platform/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   platform: () => 'macos',
 }))
-vi.mock('../../files-out/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../files-out/src/api')>()),
+vi.mock('../../files-out/src/api', () => ({
   reveal: (path: string) => Promise.resolve(void revealed.push(path)),
   showLabel: () => 'Show in Finder',
 }))

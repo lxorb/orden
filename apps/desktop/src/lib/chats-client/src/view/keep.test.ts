@@ -6,8 +6,7 @@ const readOnly = new SpaceRoles()
 const wrote = vi.hoisted(() => [] as string[])
 const checked = vi.hoisted(() => [] as string[])
 const blob = vi.hoisted(() => vi.fn<() => Promise<Blob | null>>(() => Promise.resolve(new Blob(['picture']))))
-vi.mock('../../../file-writes/src/api', async (original) => ({
-  ...(await original<typeof import('../../../file-writes/src/api')>()),
+vi.mock('../../../file-writes/src/api', () => ({
   writeNewNote: (path: string) => {
     wrote.push(path)
     return Promise.resolve(path)

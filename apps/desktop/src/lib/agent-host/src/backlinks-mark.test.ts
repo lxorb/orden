@@ -10,8 +10,7 @@ vi.mock('../../workspace/src/api', () => ({
   },
 }))
 vi.mock('../../protect/src/api', () => ({ protection: { agentsMay: () => true } }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   reachedAt: (_reach: unknown, path: string) => Promise.resolve(path),
 }))
 vi.mock('../../sharing/src/api', () => ({

@@ -8,12 +8,10 @@ const linked = new Set<string>()
 const agreed = (): unknown => ({ status: 'ok' })
 let answer = agreed
 vi.mock('./start.svelte', () => ({}))
-vi.mock('../../gates/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../gates/src/api')>()),
+vi.mock('../../gates/src/api', () => ({
   timeOn: () => true,
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   fileBytes: (path: string) => {
     const bytes = disk.get(path)
     return bytes ? Promise.resolve(bytes) : Promise.reject(new Error('gone'))
@@ -28,8 +26,7 @@ vi.mock('../../file-writes/src/api', () => ({
     return Promise.resolve(true)
   },
 }))
-vi.mock('../../agent-verbs/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../agent-verbs/src/api')>()),
+vi.mock('../../agent-verbs/src/api', () => ({
   placeOf: () => ({ space: { id: 'notes', name: 'Notes', root: '/notes' }, open: true }),
   writableAt: () => undefined,
 }))

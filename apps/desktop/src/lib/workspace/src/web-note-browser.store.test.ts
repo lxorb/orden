@@ -5,8 +5,8 @@ const SITE = '/space/Site.url'
 const BLANK = '/space/Blank.url'
 const BINARY = '/space/Binary.webloc'
 const handed: string[] = []
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     isDesktop: false,
     isNative: false,
     openExternal: async (url: string) => void handed.push(url),

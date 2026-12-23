@@ -4,7 +4,7 @@ import { flushSync } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Held } from '../../src/lib/sync-client/src/asking.svelte'
 
-vi.mock('../../src/lib/platform/src/tauri', (original) => machine(original, { platform: () => 'windows' }))
+vi.mock('../../src/lib/platform/src/tauri', () => machine({ platform: () => 'windows' }))
 const { overlays } = await import('../../src/lib/ui-kit/src/overlays')
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { asking, QUIET } = await import('../../src/lib/sync-client/src/asking.svelte')

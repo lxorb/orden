@@ -3,8 +3,7 @@ import { sameCombination } from '../../ui-kit/src/keys'
 
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const ran = vi.hoisted(() => [] as string[])
-vi.mock('@orden/contracts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@orden/contracts')>()),
+vi.mock('@orden/contracts', () => ({
   runCommand: (id: string) => {
     ran.push(id)
     return Promise.resolve(true)

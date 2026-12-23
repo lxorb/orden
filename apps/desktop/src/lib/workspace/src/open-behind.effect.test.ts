@@ -2,7 +2,7 @@ import { flushSync } from 'svelte'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 
-vi.mock('../../platform/src/tauri', (original) => machine(original, { isDesktop: false }))
+vi.mock('../../platform/src/tauri', () => machine({ isDesktop: false }))
 const { workspace } = await import('./workspace.svelte')
 await import('../../workspace-ports')
 const { serveWorkspace } = await import('./services')

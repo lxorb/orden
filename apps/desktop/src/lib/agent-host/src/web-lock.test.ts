@@ -33,8 +33,7 @@ vi.mock('../../workspace/src/api', () => ({
     panes: { at: (id: string) => (id === 'p1' ? { id } : null), focusedId: 'p1', frame: {} },
   },
 }))
-vi.mock('@orden/contracts', async (original) => ({
-  ...(await original<typeof import('@orden/contracts')>()),
+vi.mock('@orden/contracts', () => ({
   webPages: () => ({ addressOf: () => null }),
   agentTabKindParts: () => ({}),
   portOf: (name: string) =>
@@ -52,8 +51,7 @@ vi.mock('@orden/contracts', async (original) => ({
         }
       : { ok: false },
 }))
-vi.mock('../../panes/src/api', async (original) => ({
-  ...(await original<typeof import('../../panes/src/api')>()),
+vi.mock('../../panes/src/api', () => ({
   views: { of: () => undefined },
   panesIn: () => [{ id: 'p1' }],
   paneToward: () => null,

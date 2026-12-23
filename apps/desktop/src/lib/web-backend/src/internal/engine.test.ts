@@ -16,8 +16,7 @@ import { noteRows, seededStore } from '../../../sync-client/test/sim-device'
 import { testWorld, through } from '../../../sync-client/test/test-world'
 
 const watch = vi.hoisted(() => ({ scans: [] as string[] }))
-vi.mock('../../../crate/src/api', async (original) => ({
-  ...(await original<typeof import('../../../crate/src/api')>()),
+vi.mock('../../../crate/src/api', () => ({
   scanSpace: (root: string) => {
     watch.scans.push(root)
     return Promise.resolve([])

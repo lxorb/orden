@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+vi.mock('../../platform/src/tauri', () => machine())
 disk.folders.add('/spaces/One')
 disk.files.set('/spaces/One/a.md', 'a\n')
 vi.stubGlobal('navigator', { userAgent: '' })
@@ -43,8 +43,7 @@ test('a launch without the part that keeps unwritten words shows its tabs, and l
   vi.resetModules()
   const kept = JSON.stringify(SESSION)
   localStorage.setItem('orden:workspace', kept)
-  vi.doMock('../../session/src/api', async (original) => ({
-    ...(await original<typeof import('../../session/src/api')>()),
+  vi.doMock('../../session/src/api', () => ({
     loadWritten: () => Promise.reject(new Error('not there')),
   }))
   const workspace = await opened()

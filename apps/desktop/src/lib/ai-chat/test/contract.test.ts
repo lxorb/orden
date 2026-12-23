@@ -26,8 +26,7 @@ vi.mock('../../workspace/src/api', () => ({
 }))
 vi.mock('../../gates/src/api', () => ({ chatsOn: () => true }))
 const programs = vi.hoisted(() => ({ released: [] as string[] }))
-vi.mock('../src/store/setup', async (original) => ({
-  ...(await original<Record<string, unknown>>()),
+vi.mock('../src/store/setup', () => ({
   engineOf: () =>
     Promise.resolve({
       models: () => Promise.resolve([]),
@@ -39,8 +38,7 @@ vi.mock('../src/store/setup', async (original) => ({
 }))
 const providerFetched = vi.hoisted(() => [] as string[])
 const invoked = vi.hoisted(() => [] as { command: string; args: Record<string, unknown> }[])
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<Record<string, unknown>>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: (command: string, args: Record<string, unknown>) => {
     invoked.push({ command, args })
     if (command === 'agents_answer' && args.id === 'q-gone') return Promise.reject(new Error('no such question'))
@@ -66,12 +64,10 @@ vi.mock('../../crate/src/native', () => ({
     onmessage: (value: unknown) => void = () => undefined
   },
 }))
-vi.mock('../../ai-providers/src/keys', async (original) => ({
-  ...(await original<Record<string, unknown>>()),
+vi.mock('../../ai-providers/src/keys', () => ({
   readKey: () => Promise.resolve('sk-test'),
 }))
-vi.mock('../../ai-providers/src/api', async (original) => ({
-  ...(await original<Record<string, unknown>>()),
+vi.mock('../../ai-providers/src/api', () => ({
   providerFetch: (url: string, init?: RequestInit) => {
     providerFetched.push(url)
     return fetch(url, init)
@@ -226,9 +222,9 @@ describe('a helper', () => {
   })
 })
 describe('a chat that runs', () => {
-  const real = () => vi.importActual<typeof import('../src/store/chat.svelte')>('../src/store/chat.svelte')
   async function opened() {
-    const { chat } = await real()
+    const { chat } = await import('../src/store/chat.svelte')
+    Reflect.deleteProperty(chat, 'adopt')
     const { newThread } = await import('../src/chat/threads')
     const thread = newThread('Notes', LOCAL.id, 'llama', 'auto', 'approve')
     thread.turns = [{ id: 'u1', role: 'you', at: 1, parts: [], draft: { text: 'Herons?', attachments: [] } }]

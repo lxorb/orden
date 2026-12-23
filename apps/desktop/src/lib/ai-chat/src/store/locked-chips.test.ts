@@ -3,16 +3,14 @@ import { expect, test, vi } from 'vitest'
 const WORK = { id: 'work', name: 'Work', root: '/notes/Work' }
 const DIARY = '/notes/Work/Private/Diary.md'
 const disk = vi.hoisted(() => new Map<string, string>([['/notes/Work/Private/Diary.md', 'secret words']]))
-vi.mock('../../../protect/src/api', async (original) => ({
-  ...(await original<typeof import('../../../protect/src/api')>()),
+vi.mock('../../../protect/src/api', () => ({
   protection: {
     any: true,
     agentsMay: (path: string) => !path.startsWith('/notes/Work/Private'),
     agentsMayAll: (path: string) => !'/notes/Work/Private'.startsWith(path),
   },
 }))
-vi.mock('@orden/contracts', async (original) => ({
-  ...(await original<typeof import('@orden/contracts')>()),
+vi.mock('@orden/contracts', () => ({
   webPages: () => ({
     clip: (tab: string) =>
       Promise.resolve({ url: 'https://x.example/', title: `page of ${tab}`, html: '<p>words</p>' }),

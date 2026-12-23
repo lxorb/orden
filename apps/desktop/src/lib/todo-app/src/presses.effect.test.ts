@@ -1,6 +1,5 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import '../../sync-base-ports'
 import { addTask, laidOut, tickTask, todos } from '../../tasks-model/src/api'
 import { followHanded, planOf, pressesOf, watchPhone, widgetOf } from './api'
 

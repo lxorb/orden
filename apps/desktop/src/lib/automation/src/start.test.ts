@@ -32,8 +32,7 @@ vi.mock('./verbs', async () => {
     },
   }
 })
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: () => Promise.resolve(null),
   openExternal: (url: string) => {
     world.went.push(url)

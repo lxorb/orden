@@ -5,8 +5,7 @@ import '../../theme-ports'
 const held = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(held))
 Object.defineProperty(navigator, 'language', { configurable: true, value: 'en-US' })
-vi.doMock('../../platform/src/tauri', async (actual) => ({
-  ...(await actual<typeof import('../../platform/src/tauri')>()),
+vi.doMock('../../platform/src/tauri', () => ({
   isDesktop: true,
   isNative: true,
   isMobile: false,

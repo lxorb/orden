@@ -3,8 +3,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
 const theirs = new SpaceRoles()
 
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
 }))
 const shown: string[] = []

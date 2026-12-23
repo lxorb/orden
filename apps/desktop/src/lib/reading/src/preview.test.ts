@@ -49,9 +49,8 @@ const BODIES: Record<string, string> = {
 const FILES = ['shot.png']
 for (const [path, words] of Object.entries(BODIES)) disk.files.set(`${ROOT}/${path}`, words)
 disk.files.set(`${ROOT}/shot.png`, '')
-vi.mock('../../platform/src/tauri', (original) => machine(original))
-vi.mock('../../link-index/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../link-index/src/api')>()),
+vi.mock('../../platform/src/tauri', () => machine())
+vi.mock('../../link-index/src/api', () => ({
   notePicture: (src: string) => `asset://${src}`,
   picturesOf: () => () => null,
 }))

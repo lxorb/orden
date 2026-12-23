@@ -17,8 +17,7 @@ const marks: { kind: string; path: string; text: string }[] = []
 let sidebar: unknown = SIDEBAR
 let firefoxSession: unknown = null
 let places: unknown = null
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   platform: () => 'linux',
   invoke: withLook((command: string, args: Record<string, unknown>) => {
     const packed = (said: unknown) =>

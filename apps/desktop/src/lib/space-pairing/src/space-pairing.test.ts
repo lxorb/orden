@@ -21,7 +21,6 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../accounts/src/client')>()
   const { ApiError } = original
   return {
-    ...original,
     api: {
       createSpace: async (_token: string, name: string) => {
         world.made.push(name)
@@ -56,8 +55,7 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
     },
   }
 })
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: () => Promise.reject(new Error('no disk here')),
   isNative: true,
   isDesktop: true,

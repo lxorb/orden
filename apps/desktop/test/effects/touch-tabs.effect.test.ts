@@ -3,7 +3,7 @@ import { flushSync } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { root, watch } from './runes.svelte'
 
-vi.mock('../../src/lib/platform/src/tauri', (original) => machine(original))
+vi.mock('../../src/lib/platform/src/tauri', () => machine())
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { viewport } = await import('../../src/lib/ui-kit/src/viewport.svelte')
 const open = () => workspace.tabs.map((tab) => tab.shown)

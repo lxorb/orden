@@ -3,8 +3,7 @@ import { comesBack, goesAway } from '../../../../../test/away'
 import { elapse } from '../../../../../test/effects/settle'
 
 const opened: (() => void)[] = []
-vi.mock('../../../sync-client/src/api', async (original) => ({
-  ...(await original<typeof import('../../../sync-client/src/api')>()),
+vi.mock('../../../sync-client/src/api', () => ({
   hub: {
     on: () => () => undefined,
     opened: (run: () => void) => {
@@ -17,8 +16,7 @@ vi.mock('../../../platform/src/api', async (original) =>
   (await import('../../../../../test/away')).awayFrom(await original<typeof import('../../../platform/src/api')>()),
 )
 const ring = vi.hoisted((): Record<string, string> => ({}))
-vi.mock('../../../platform/src/secrets', async (original) => ({
-  ...(await original<typeof import('../../../platform/src/secrets')>()),
+vi.mock('../../../platform/src/secrets', () => ({
   readSecret: (id: string) => Promise.resolve(ring[id] ?? null),
   writeSecret: (id: string, key: string) => Promise.resolve(void Object.assign(ring, { [id]: key })),
   forgetSecret: (id: string) => Promise.resolve(void Reflect.deleteProperty(ring, id)),

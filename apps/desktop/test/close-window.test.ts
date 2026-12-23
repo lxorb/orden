@@ -2,8 +2,7 @@ import { expect, test, vi } from 'vitest'
 
 const closed = vi.fn(() => Promise.resolve())
 let os = 'macos'
-vi.mock('../src/lib/platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/platform/src/api')>()),
+vi.mock('../src/lib/platform/src/api', () => ({
   isDesktop: true,
   isNative: true,
   platform: () => os,

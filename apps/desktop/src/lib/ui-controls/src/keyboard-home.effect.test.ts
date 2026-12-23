@@ -10,8 +10,7 @@ const crate = vi.hoisted(() => ({
   heard: new Map<string, () => void>(),
   said: [] as string[],
 }))
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: async (command: string) => {
     crate.said.push(command)
@@ -21,8 +20,7 @@ vi.mock('../../platform/src/tauri', async (original) => ({
     return crate.inPage
   },
 }))
-vi.mock('../../windows/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../windows/src/api')>()),
+vi.mock('../../windows/src/api', () => ({
   hearHere: (name: string, then: () => void) => {
     crate.heard.set(name, then)
     return Promise.resolve(() => undefined)

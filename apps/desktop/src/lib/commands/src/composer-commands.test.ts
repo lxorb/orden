@@ -22,8 +22,7 @@ vi.mock('../../workspace/src/api', async () => {
   return { workspace, carvable, mergeable }
 })
 const asked = vi.hoisted(() => ({ offered: [] as string[], answer: null as string | null }))
-vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../ui-kit/src/api')>()),
+vi.mock('../../ui-kit/src/api', () => ({
   prompt: {
     find: (question: { options: { id: string }[] }) => {
       asked.offered = question.options.map((option) => option.id)

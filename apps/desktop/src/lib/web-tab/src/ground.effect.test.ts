@@ -1,7 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: () => Promise.resolve(undefined),
 }))
 const { watchGround } = await import('./still')

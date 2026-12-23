@@ -3,12 +3,10 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { Disk } from './api'
 
 const here = vi.hoisted((): { files: Set<string>; disk: unknown } => ({ files: new Set<string>(), disk: null }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   onDisk: (path: string) => Promise.resolve(here.files.has(path) ? 'there' : 'gone'),
 }))
-vi.mock('./store', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./store', () => ({
   openSyncStore: async (id: string) => new (await import('./api')).MemoryStore(id).open(),
   forgetSyncStore: () => Promise.resolve(),
 }))

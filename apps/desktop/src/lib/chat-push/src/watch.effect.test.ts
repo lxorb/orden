@@ -13,8 +13,7 @@ vi.mock('../../accounts/src/api', () => ({
     return world.down ? Promise.reject(new Error('503')) : Promise.resolve({ id: 't1' })
   },
 }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   wordSaid: () => Promise.resolve('word'),
 }))
 const { watchPush, watchTaken } = await import('./api')

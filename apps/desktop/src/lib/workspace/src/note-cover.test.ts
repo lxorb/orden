@@ -8,7 +8,7 @@ const SPACE: Record<string, string> = {
   '/space/only.md': '---\ncover: assets/only.jpg\n---\n\n# Only a cover\n',
 }
 const notes = disk.files
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+vi.mock('../../platform/src/tauri', () => machine())
 const { removeCover, setCover } = await import('./note-cover')
 const { workspace } = await import('./api')
 function written(path: string): string | null {

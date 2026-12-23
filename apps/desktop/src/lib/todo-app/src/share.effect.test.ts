@@ -9,8 +9,7 @@ const world = vi.hoisted(() => ({
 }))
 const held = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(held))
-vi.mock('../../tasks-model/src/api', async (original) => ({
-  ...(await original<typeof import('../../tasks-model/src/api')>()),
+vi.mock('../../tasks-model/src/api', () => ({
   todos: {
     todos: [{ labels: ['home', 'reading'], done: false, id: 'x' }],
     add: (patch: { title: string; labels: readonly string[] }) => {
@@ -19,8 +18,7 @@ vi.mock('../../tasks-model/src/api', async (original) => ({
     },
   },
 }))
-vi.mock('../../share-sheet/src/shown', async (original) => ({
-  ...(await original<typeof import('../../share-sheet/src/shown')>()),
+vi.mock('../../share-sheet/src/shown', () => ({
   sayShared: (words: string, onopen?: () => void) => {
     world.said.push(words)
     onopen?.()

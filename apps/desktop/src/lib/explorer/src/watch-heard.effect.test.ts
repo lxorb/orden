@@ -10,8 +10,7 @@ const ears = vi.hoisted(() => ({
   calls: [] as string[],
   disk: new Map<string, string[]>(),
 }))
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
 }))
 vi.mock('@tauri-apps/api/event', () => ({

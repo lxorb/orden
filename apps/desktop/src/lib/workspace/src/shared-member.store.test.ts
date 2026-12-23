@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 import { providePort } from '@orden/contracts'
 
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+vi.mock('../../platform/src/tauri', () => machine())
 const { workspace } = await import('./workspace.svelte')
 const { account } = await import('../../accounts/src/api')
 account.token = 'guest-session'

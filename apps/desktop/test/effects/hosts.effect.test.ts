@@ -9,8 +9,7 @@ interface World {
   sure: boolean
 }
 const world = vi.hoisted((): World => ({ config: [], kept: {}, sure: true }))
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+vi.mock('../../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
   isNative: true,
   invoke: (command: string, args: unknown) => {

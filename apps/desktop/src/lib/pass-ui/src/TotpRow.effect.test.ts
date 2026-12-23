@@ -2,10 +2,7 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../test/no-device'
 
-vi.mock('@orden/pass/totp', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@orden/pass/totp')>()
-  return { ...real, code: vi.fn(() => Promise.resolve({ code: '123456', remaining: 20 })) }
-})
+vi.mock('@orden/pass/totp', () => ({ code: vi.fn(() => Promise.resolve({ code: '123456', remaining: 20 })) }))
 const { code } = await import('@orden/pass/totp')
 const ShownTotp = (await import('../test/ShownTotp.svelte')).default
 const SECRET = 'otpauth://totp/Site:me?secret=JBSWY3DPEHPK3PXP&issuer=Site'

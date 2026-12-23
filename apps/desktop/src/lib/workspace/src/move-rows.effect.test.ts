@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 
 const held = { refuse: false, reading: Promise.resolve() }
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: async (command: string, args?: Record<string, unknown>) => {
       if (command === 'rename_note' && held.refuse) throw new Error('the disk said no')
       const answer = await disk.invoke(command, args)

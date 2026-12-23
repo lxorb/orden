@@ -4,8 +4,7 @@ const asked = vi.hoisted(() => {
   const answer: unknown = null
   return { calls: [] as unknown[], answer }
 })
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: (command: string, args: unknown) => {
     asked.calls.push({ command, args })

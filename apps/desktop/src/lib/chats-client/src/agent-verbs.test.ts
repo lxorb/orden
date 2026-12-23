@@ -25,8 +25,7 @@ vi.mock('../../workspace/src/api', () => ({
 }))
 const asked: Record<string, unknown>[] = []
 let answer: Record<string, unknown> = { status: 'ok', result: {} }
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     if (command === 'agents_ask') {
       asked.push(args)
@@ -38,8 +37,7 @@ vi.mock('../../platform/src/api', async (original) => ({
 let server: MemoryServer
 let store: Awaited<ReturnType<MemoryServer['store']>>
 const opened: { path: string; how: unknown }[] = []
-vi.mock('./store.svelte', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./store.svelte', () => ({
   get chats() {
     return store
   },

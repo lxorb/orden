@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+vi.mock('../../platform/src/tauri', () => machine())
 const { workspace } = await import('../../workspace/src/api')
 const { prompt } = await import('../../ui-kit/src/api')
 const { archive, unarchive } = await import('./archiving')

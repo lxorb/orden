@@ -45,8 +45,7 @@ const counted = vi.hoisted(() => <T>(answer: Promise<T>, held: boolean): Promise
   answer.then(done, done)
   return answer
 })
-vi.mock('../../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../platform/src/tauri')>()),
+vi.mock('../../../platform/src/tauri', () => ({
   isNative: true,
   invoke: (command: string, args: Record<string, unknown>) => {
     if (command === 'agents_stop') stoppedCalls.push(String(args.thread))
@@ -149,7 +148,6 @@ const gathering = vi.hoisted(() => ({ gate: Promise.resolve() }))
 vi.mock('./gather', async (importOriginal) => {
   const real = await importOriginal<typeof import('./gather')>()
   return {
-    ...real,
     draftOf: async (...args: Parameters<typeof real.draftOf>) => {
       await gathering.gate
       return real.draftOf(...args)

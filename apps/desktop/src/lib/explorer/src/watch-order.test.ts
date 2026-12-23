@@ -2,8 +2,7 @@ import { expect, test, vi } from 'vitest'
 
 const heard: string[] = []
 const held: (() => void)[] = []
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: { folder: string }) => {
     heard.push(`${command} ${args.folder}`)
     if (command === 'explorer_watch' && args.folder === '/slow') {

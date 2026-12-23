@@ -2,8 +2,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { flushSync } from 'svelte'
 
 const notes = new Map<string, string>()
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   isNative: true,
   invoke: (command: string, args?: Record<string, unknown>) =>

@@ -2,12 +2,11 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 const written: { path: string; content: string }[] = []
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => {
+vi.mock('../../src/lib/platform/src/tauri', async () => {
   const { Disk } = await import('../disk')
   const disk = new Disk()
   disk.folders.add('/space')
   return {
-    ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
     isDesktop: false,
     isNative: false,
     invoke: (command: string, args?: Record<string, unknown>) => {

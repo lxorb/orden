@@ -3,8 +3,7 @@ import { freshAnswer } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
 
 const notes: Record<string, string> = {}
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: withLook((command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''

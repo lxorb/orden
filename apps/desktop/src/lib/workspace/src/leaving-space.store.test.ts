@@ -2,8 +2,8 @@ import { expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 
 const landing = { now: (): unknown => undefined }
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: (command: string, args?: Record<string, unknown>) => {
       if (command === 'copy_path') {
         landing.now()

@@ -7,7 +7,7 @@ import { bookmarkAll, iconEntries, rowMenus, shareEntry, webDataEntry } from '..
 vi.mock('../../gates/src/api', async (actual) => {
   const real = await actual<{ hiddenKinds: object }>()
   Object.defineProperty(real.hiddenKinds, 'shown', { get: () => ['note', 'chat'], configurable: true })
-  return { ...real, basesOn: () => true }
+  return { basesOn: () => true }
 })
 const gone: (() => void)[] = []
 afterEach(() => {

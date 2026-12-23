@@ -8,8 +8,7 @@ let holding: Promise<void> | null = null
 let holdingVersion: Promise<void> | null = null
 const refusing = new Map<string, number>()
 let refusal = 'the disk is full'
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   platform: () => 'linux',
   invoke: async (command: string, args?: Record<string, unknown>) => {
     sent.push({

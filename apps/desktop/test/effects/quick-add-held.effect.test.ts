@@ -3,8 +3,7 @@ import { fakeLocks } from '../fake-locks'
 import { settle } from './settle'
 
 let answer: string | null = null
-vi.mock('../../src/lib/platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../src/lib/platform/src/tauri')>()),
+vi.mock('../../src/lib/platform/src/tauri', () => ({
   invoke: vi.fn((command: string) => Promise.resolve(command === 'quick_add_key' ? answer : undefined)),
 }))
 Object.defineProperty(navigator, 'locks', { configurable: true, value: fakeLocks() })
@@ -13,7 +12,7 @@ const { quickAdd } = await import('../../src/lib/quick-add/src/asked.svelte')
 let stop: (() => void) | undefined
 function elsewhere(key: string, newValue: string) {
   localStorage.setItem(key, newValue)
-  window.dispatchEvent(new StorageEvent('storage', { key, newValue, storageArea: localStorage }))
+  window.dispatchEvent(new StorageEvent('storage', { key, newValue }))
 }
 afterEach(() => {
   stop?.()

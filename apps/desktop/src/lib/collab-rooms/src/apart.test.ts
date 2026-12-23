@@ -6,7 +6,7 @@ import { apart } from './apart'
 import { record } from '../../sync-mirror/src/api'
 
 const { files: disk, sent } = drive
-vi.mock('../../platform/src/tauri', (original) => machine(original, { platform: () => 'linux' }))
+vi.mock('../../platform/src/tauri', () => machine({ platform: () => 'linux' }))
 const NOTE = { path: '/Two hands/Plan.md', id: 'n1', version: 7 }
 const THEIRS = '# Plan\n\nwhat the room holds\n'
 describe('a device and the room that each wrote while apart', () => {

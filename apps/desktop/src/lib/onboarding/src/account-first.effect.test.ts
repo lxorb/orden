@@ -2,15 +2,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 
 const machine = vi.hoisted(() => ({ native: false }))
-vi.mock('../../platform/src/api', async (original) => {
-  const real = await original<typeof import('../../platform/src/api')>()
-  return {
-    ...real,
-    get isNative() {
-      return machine.native
-    },
-  }
-})
+vi.mock('../../platform/src/api', () => ({
+  get isNative() {
+    return machine.native
+  },
+}))
 const KEY = 'orden:setup'
 async function fresh() {
   vi.resetModules()

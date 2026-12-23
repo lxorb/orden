@@ -15,14 +15,13 @@ vi.mock('../../platform/src/windows', async (original) => {
   const real = await original<typeof import('../../platform/src/windows')>()
   const end = (await import('../test/window-pair')).lineHub()
   const [windows, other, third] = [end(), end(), end()].map((line) => new real.Windows(() => line))
-  return { ...real, windows, other, third }
+  return { windows, other, third }
 })
 const opening = vi.hoisted(() => ({
   open: (_account: string): Promise<unknown> => Promise.reject(new Error('the store refused')),
   forgotten: [] as string[],
 }))
-vi.mock('./store', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./store')>()),
+vi.mock('./store', () => ({
   openSyncStore: (account: string) => opening.open(account),
   forgetSyncStore: (account: string) => {
     opening.forgotten.push(account)
@@ -31,13 +30,11 @@ vi.mock('./store', async (importOriginal) => ({
 }))
 const worlds = vi.hoisted(() => ({ made: (): unknown => null }))
 vi.mock('./app-world', () => ({ appWorld: () => worlds.made() }))
-vi.mock('./index-store', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./index-store', () => ({
   openIndex: () => Promise.reject(new Error('no index here')),
 }))
 const leaving = vi.hoisted(() => ({ asked: 0 }))
-vi.mock('./left', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('./left', () => ({
   leaveUnsent: () => {
     leaving.asked += 1
     return Promise.resolve(false)
@@ -55,7 +52,6 @@ vi.mock('./binding', async (original) => {
   }
   const real = await original<{ attach: (engine: Holder, id: string, ...rest: unknown[]) => unknown }>()
   return {
-    ...real,
     attach: async (engine: Holder, id: string, ...rest: unknown[]) => {
       if (joining.real) return real.attach(engine, id, ...rest)
       await engine.hold(id)

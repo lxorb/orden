@@ -9,17 +9,14 @@ import { selectedWords } from '../src/seed'
 type Told = (found: { hits: object[]; loose: object[] }) => void
 const row = (path: string) => ({ path, name: path, line: 1, text: 'tulip', ranges: [], score: 1 })
 const space = ['/space/Plans.md', '/space/Team.chat', '/space/Trip/Crew.CHAT']
-vi.mock('../../platform/src/api', async (actual) => ({
-  ...(await actual<object>()),
+vi.mock('../../platform/src/api', () => ({
   isNative: false,
   internal: { routed: false },
 }))
-vi.mock('../../pdf/src/api', async (actual) => ({
-  ...(await actual<object>()),
+vi.mock('../../pdf/src/api', () => ({
   papers: () => Promise.resolve({ papersFor: () => Promise.resolve(), searchPapers: () => [row('/space/Team.chat')] }),
 }))
-vi.mock('../../web-backend/src/api', async (actual) => ({
-  ...(await actual<object>()),
+vi.mock('../../web-backend/src/api', () => ({
   searchInternal: () => Promise.resolve(false),
   searchInWorker: (_root: string, _query: unknown, _terms: string[], _limit: number, told: Told) => {
     told({ hits: space.map(row), loose: space.map(row) })

@@ -14,7 +14,6 @@ const hashing = vi.hoisted(() => ({ next: null as null | (() => Promise<unknown>
 vi.mock('../../../platform/src/api', async (load) => {
   const real = await load<{ sha256: (data: string | Uint8Array | ArrayBuffer) => Promise<string> }>()
   return {
-    ...real,
     sha256: async (data: string | Uint8Array | ArrayBuffer) => {
       const hash = await real.sha256(data)
       const meanwhile = hashing.next

@@ -2,11 +2,10 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 
-vi.mock('../../platform/src/tauri', (original) => machine(original))
-vi.mock('../../surfaces/src/api', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../surfaces/src/api')>()
+vi.mock('../../platform/src/tauri', () => machine())
+vi.mock('../../surfaces/src/api', () => {
   const counted = () => import('../test/Counted.svelte').then((one) => one.default)
-  return { ...real, tabSurfaces: { ...real.tabSurfaces, terminal: counted, web: counted } }
+  return { tabSurfaces: { terminal: counted, web: counted } }
 })
 Element.prototype.scrollIntoView = () => undefined
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList

@@ -236,11 +236,7 @@ vi.doMock('../accounts-file', () => ({
   },
 }))
 vi.doMock('../../../sync-client/src/api', () => ({ hub: { on: vi.fn(), opened: vi.fn() } }))
-vi.doMock('../../../platform/src/api', async (original) => ({
-  ...(await original<object>()),
-  isNative: true,
-  isDesktop: true,
-}))
+vi.doMock('../../../platform/src/api', () => ({ isNative: true, isDesktop: true }))
 const person = (id: string) => ({ id, email: `${id}@example.com`, name: null, syncVersion: 2 })
 vi.doMock('../../../accounts/src/routes', () => ({
   routes: {

@@ -2,12 +2,10 @@ import { flushSync } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 const world = vi.hoisted(() => ({ sent: 0, hung: false, asked: 0 }))
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (name: string) => Promise.resolve(name === 'crash_hang_ended' ? world.hung : undefined),
 }))
-vi.mock('../../surfaces/src/api', async (original) => ({
-  ...(await original<typeof import('../../surfaces/src/api')>()),
+vi.mock('../../surfaces/src/api', () => ({
   crashAsk: {
     ask: () => {
       world.asked++

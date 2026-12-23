@@ -3,9 +3,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 const readOnly = new SpaceRoles()
 
-vi.mock('../../platform/src/tauri', (original) => machine(original))
-vi.mock('../../pdf/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../pdf/src/api')>()),
+vi.mock('../../platform/src/tauri', () => machine())
+vi.mock('../../pdf/src/api', () => ({
   pageSizes: () =>
     Promise.resolve([
       { width: 794, height: 1123 },

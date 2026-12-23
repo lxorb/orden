@@ -22,8 +22,7 @@ vi.mock('../../link-index/src/api', () => ({
   },
 }))
 const timed: unknown[] = []
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: { path: string; modified?: number; created?: number }) => {
     if (command === 'file_stamp')
       return Promise.resolve({ modified: 1_600_000_000_000, created: 1_500_000_000_000, len: 1 })

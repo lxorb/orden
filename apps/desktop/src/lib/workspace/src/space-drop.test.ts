@@ -3,8 +3,7 @@ import { describe, expect, test, vi } from 'vitest'
 const purged: string[] = []
 const deleted: unknown[] = []
 let reads = true
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => {
     if (command === 'delete_space') deleted.push(args?.path)
     if (command === 'list_trash') {

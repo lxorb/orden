@@ -3,8 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 const asked: { command: string; id: unknown }[] = []
 let earlier: unknown[] = []
 let gone = false
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => {
     asked.push({ command, id: args?.id })
     if (command === 'web_downloads') return Promise.resolve(earlier)
@@ -21,8 +20,7 @@ vi.mock('../../pdf/src/api', () => ({
   handed: () => Promise.resolve({ showPdfs: (paths: unknown) => Promise.resolve(shown.push(paths)) }),
 }))
 const revealed: string[] = []
-vi.mock('../../files-out/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../files-out/src/api')>()),
+vi.mock('../../files-out/src/api', () => ({
   reveal: (path: string) => {
     revealed.push(path)
     return Promise.resolve()

@@ -49,8 +49,7 @@ vi.mock('@xterm/addon-fit', () => ({
     }
   },
 }))
-vi.mock('../../ui-kit/src/api', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../ui-kit/src/api', () => ({
   prompt: {
     confirm: ({ title }: { title: string }) => {
       asked.titles.push(title)

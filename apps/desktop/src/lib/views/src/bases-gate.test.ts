@@ -5,8 +5,7 @@ const store = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(store))
 vi.mock('./runner.svelte', () => ({}))
 const written: string[] = []
-vi.mock('../../file-writes/src/api', async (original) => ({
-  ...(await original<typeof import('../../file-writes/src/api')>()),
+vi.mock('../../file-writes/src/api', () => ({
   writeIfAbsent: async (path: string) => written.push(path) > 0,
 }))
 const { hiddenKinds, KINDS_KEY, BASES_WORD, EXPERIMENTAL_WORD, PASS_WORD, basesOn } =

@@ -4,8 +4,7 @@ const asked: boolean[] = []
 let refuses = false
 let mac = false
 let full = false
-vi.mock('../../platform/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isMobile: false,
   isDesktop: true,
   platform: () => (mac ? 'macos' : 'linux'),

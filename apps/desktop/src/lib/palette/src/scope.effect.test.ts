@@ -18,21 +18,16 @@ const TREES: Record<string, unknown> = {
   '/notes/Work': entry('/notes/Work', [entry('/notes/Work/Plan.md')]),
   '/notes/Old': entry('/notes/Old', [entry('/notes/Old/Plan.md'), entry('/notes/Old/Trip.md')]),
 }
-vi.mock('../../platform/src/tauri', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../platform/src/tauri')>()
-  return {
-    ...real,
-    invoke: withLook((command: string, args?: Record<string, unknown>) => {
-      if (command === 'read_tree') return Promise.resolve(TREES[String(args?.root)] ?? null)
-      return disk.invoke(command, args)
-    }),
-  }
-})
+vi.mock('../../platform/src/tauri', () => ({
+  invoke: withLook((command: string, args?: Record<string, unknown>) => {
+    if (command === 'read_tree') return Promise.resolve(TREES[String(args?.root)] ?? null)
+    return disk.invoke(command, args)
+  }),
+}))
 vi.mock('../../commands/src/api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../commands/src/api')>()
   const run = () => undefined
   return {
-    ...real,
     paletteCommands: (...given: Parameters<typeof real.paletteCommands>) => [
       ...real.paletteCommands(...given),
       { id: 'theme-kestrel', label: 'Theme: Kestrel', run, checked: true },

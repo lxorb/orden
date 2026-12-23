@@ -25,26 +25,22 @@ vi.mock('../../workspace/src/api', () => ({
 }))
 vi.mock('./notes', () => ({ at: vi.fn(), made: vi.fn(), noteOf: vi.fn() }))
 vi.mock('./docs', () => ({ notes: {} }))
-vi.mock('../../tasks-model/src/api', async (original) => {
-  const real = await original<typeof import('../../tasks-model/src/api')>()
-  return {
-    ...real,
-    todos: {
-      todos: held,
-      ready: () => Promise.resolve(true),
-      todo: (id: string) => held.find((one) => one.id === id),
-      add: async (fields: Record<string, unknown>) => {
-        added.push(fields)
-        return { ok: true, value: { ...todo('t3', null, String(fields.title)), ...fields } }
-      },
-      update: async (id: string, patch: Record<string, unknown>) => {
-        updates.push({ id, patch })
-        const was = held.find((one) => one.id === id)
-        return { ok: true, value: { ...was, ...patch } }
-      },
+vi.mock('../../tasks-model/src/api', () => ({
+  todos: {
+    todos: held,
+    ready: () => Promise.resolve(true),
+    todo: (id: string) => held.find((one) => one.id === id),
+    add: async (fields: Record<string, unknown>) => {
+      added.push(fields)
+      return { ok: true, value: { ...todo('t3', null, String(fields.title)), ...fields } }
     },
-  }
-})
+    update: async (id: string, patch: Record<string, unknown>) => {
+      updates.push({ id, patch })
+      const was = held.find((one) => one.id === id)
+      return { ok: true, value: { ...was, ...patch } }
+    },
+  },
+}))
 const { addTask, listTasks, updateTask } = await import('./tasks')
 const caller = (spaces: string[] | 'all') =>
   callerOf({

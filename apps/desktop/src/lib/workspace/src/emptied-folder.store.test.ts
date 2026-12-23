@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+vi.mock('../../platform/src/tauri', () => machine())
 disk.spaces = ['/s']
 const { workspace } = await import('./workspace.svelte')
 const binned = () =>

@@ -10,8 +10,7 @@ const fake = vi.hoisted(() => ({
   delivered: [] as { name: string; extension: string; bytes: Uint8Array }[],
   chosen: [] as File[],
 }))
-vi.mock('../../ui-controls/src/choose-files', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../ui-controls/src/choose-files', () => ({
   chooseFiles: () => Promise.resolve(fake.chosen.splice(0)),
 }))
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({

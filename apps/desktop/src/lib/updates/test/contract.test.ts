@@ -6,8 +6,7 @@ import { stageUpdate } from '../src/updater'
 import { newsByHand, newsOf } from '../src/news'
 
 const world = vi.hoisted(() => ({ installs: 0, installFails: false, relaunched: 0 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   isNative: true,
   invoke: (command: string) => {

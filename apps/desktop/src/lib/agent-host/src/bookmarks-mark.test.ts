@@ -12,8 +12,7 @@ vi.mock('../../workspace/src/api', () => ({
     bookmarks: { of: () => held, remove: () => undefined, put: () => undefined },
   },
 }))
-vi.mock('../../agent-verbs/src/api', async (original) => ({
-  ...(await original<typeof import('../../agent-verbs/src/api')>()),
+vi.mock('../../agent-verbs/src/api', () => ({
   placeOf: () => ({ space: work, open: true }),
   permitted: async () => undefined,
 }))

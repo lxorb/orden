@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 
-vi.mock('../../platform/src/tauri', (original) => machine(original, { isDesktop: false }))
+vi.mock('../../platform/src/tauri', () => machine({ isDesktop: false }))
 const shown = (ws: { panes: { all: { id: string }[] }; tabsIn(pane: string): { path: string | null }[] }) =>
   ws.panes.all.flatMap((one) => ws.tabsIn(one.id).map((tab) => tab.path))
 const WORK = { id: 'work', name: 'Work', root: '/spaces/Work' }

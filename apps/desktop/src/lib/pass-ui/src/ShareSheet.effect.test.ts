@@ -36,8 +36,7 @@ const fake = vi.hoisted(() => {
   }
 })
 vi.mock('../../pass-sync/src/store.svelte', () => ({ pass: fake.pass }))
-vi.mock('../../accounts/src/api', async (real) => ({
-  ...(await real<typeof import('../../accounts/src/api')>()),
+vi.mock('../../accounts/src/api', () => ({
   account: fake.account,
 }))
 vi.mock('../../pass-sync/src/api', async () => ({
@@ -95,7 +94,7 @@ function member(email: string): HTMLElement {
 }
 describe('sharing a vault', () => {
   test('asks to sign in first, and asks the account nothing', async () => {
-    fake.account.user = null
+    Object.assign(fake.account, { user: null, token: null })
     await shown()
     expect(target.querySelector('[data-signed-out]')?.textContent).toContain('Sign in to share')
     expect(fake.pass.members).not.toHaveBeenCalled()

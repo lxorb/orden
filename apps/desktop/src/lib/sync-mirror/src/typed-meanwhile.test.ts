@@ -5,18 +5,13 @@ import type { RemoteNote } from '../../accounts/src/api'
 import { withLook } from '../../../../test/look'
 
 const page = vi.hoisted(() => ({ notes: [] as RemoteNote[], theirs: '' }))
-vi.mock('../../accounts/src/api', async (original) => {
-  const real = await original<typeof import('../../accounts/src/api')>()
-  return {
-    ...real,
-    api: {
-      ...real.api,
-      changes: () => Promise.resolve({ notes: page.notes, cursor: 2, more: false }),
-      readNote: () => Promise.resolve({ content: page.theirs }),
-      saidAs: () => Promise.reject(new Error('no such version')),
-    },
-  }
-})
+vi.mock('../../accounts/src/api', () => ({
+  api: {
+    changes: () => Promise.resolve({ notes: page.notes, cursor: 2, more: false }),
+    readNote: () => Promise.resolve({ content: page.theirs }),
+    saidAs: () => Promise.reject(new Error('no such version')),
+  },
+}))
 const { Disk } = await import('../../../../test/disk')
 const d = new Disk()
 const ROOT = '/s'

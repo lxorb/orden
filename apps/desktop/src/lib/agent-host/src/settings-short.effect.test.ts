@@ -1,9 +1,7 @@
-import { expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { expect, test } from 'vitest'
 import '../../theme-ports'
 import { READER } from '../../automation/src/api'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { readSetting } = await import('./settings')
 test.each([
   ['theme', 'default'],

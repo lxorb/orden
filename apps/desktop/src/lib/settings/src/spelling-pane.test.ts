@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-vi.mock('../../spelling/src/api', async (original) => ({
-  ...(await original<typeof import('../../spelling/src/api')>()),
+vi.mock('../../spelling/src/api', () => ({
   choosable: true,
 }))
 const { modes } = await import('../../modes/src/api')

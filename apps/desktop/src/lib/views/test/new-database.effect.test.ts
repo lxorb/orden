@@ -8,8 +8,7 @@ const disk = vi.hoisted(() => {
     lands: null as null | (() => void),
   }
 })
-vi.mock('@tauri-apps/api/core', async (original) => ({
-  ...(await original<object>()),
+vi.mock('@tauri-apps/api/core', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => {
     if (command === 'fresh_folder' || command === 'write_note') {
       disk.lands?.()

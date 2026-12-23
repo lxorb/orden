@@ -32,8 +32,7 @@ vi.mock('../../protect/src/api', () => ({
   protection: { any: true, agentsMay: (path?: string) => !path || !shut.has(path), agentsMayAll: () => true },
 }))
 vi.mock('../../sharing/src/api', () => ({ reachedByOthers: () => false, reachedByOthersIn: () => false }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/api', () => ({
   isNative: true,
   isDesktop: true,
   invoke: async (command: string, { id, body }: { id: string; body: string }) => {
@@ -44,10 +43,9 @@ vi.mock('../../platform/src/api', async (original) => ({
     return command === 'ai_thread_read' ? (shelf.get(id) ?? null) : null
   },
 }))
-vi.mock('../../ai-providers/src/api', async (original) => {
+vi.mock('../../ai-providers/src/api', async () => {
   const provider = { id: 'p', kind: 'compatible', model: 'm', name: 'Fake', baseUrl: 'http://fake' }
   return {
-    ...(await original<object>()),
     ai: { providerFor: () => provider, provider: () => provider },
     providerFetch: async (url: string, { body }: { body?: string }) => {
       if (url.includes('/models')) return Response.json({ data: [{ id: 'm' }] })
@@ -57,8 +55,7 @@ vi.mock('../../ai-providers/src/api', async (original) => {
     },
   }
 })
-vi.mock('../../ui-kit/src/api', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../ui-kit/src/api', () => ({
   prompt: { confirm: () => Promise.resolve(true) },
 }))
 function answered(): Response {

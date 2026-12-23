@@ -40,8 +40,7 @@ vi.mock('../../workspace/src/api', () => ({
 }))
 const failed = vi.hoisted((): string[] => [])
 const offered: string[] = []
-vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../ui-kit/src/api')>()),
+vi.mock('../../ui-kit/src/api', () => ({
   busy: { failed: (said: string) => failed.push(said) },
   prompt: {
     find: (asked: { options: { id: string }[] }) => {

@@ -5,8 +5,7 @@ const theirs = new SpaceRoles()
 
 const written: { path: string; content: string }[] = []
 const GATED = '/Gated'
-vi.mock('../../file-writes/src/api', async (original) => ({
-  ...(await original<typeof import('../../file-writes/src/api')>()),
+vi.mock('../../file-writes/src/api', () => ({
   writeNewNote: (path: string, content: string) => {
     if (path.startsWith(`${GATED}/`)) return Promise.reject(new WriteRefused(path, 'read'))
     written.push({ path, content })

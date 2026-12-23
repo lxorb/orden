@@ -4,8 +4,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { linearly } from '../../../../../../scripts/growth'
 
 const signed: { name: string | null } = vi.hoisted(() => ({ name: 'Emil' }))
-vi.mock('../../accounts/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/api')>()),
+vi.mock('../../accounts/src/api', () => ({
   account: {
     get name() {
       return signed.name

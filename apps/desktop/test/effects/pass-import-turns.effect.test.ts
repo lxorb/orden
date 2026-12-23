@@ -23,8 +23,7 @@ vi.mock('../../src/lib/pass-sync/src/store.svelte', () => ({
   pass: { vaults: [], importItems: async () => ({ added: 0 }) },
 }))
 const chooser: ((files: File[]) => void)[] = []
-vi.mock('../../src/lib/ui-controls/src/choose-files', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../src/lib/ui-controls/src/choose-files', () => ({
   chooseFiles: () => new Promise<File[]>((answer) => chooser.push(answer)),
 }))
 const { default: SettingsImport } = await import('../../src/lib/pass-ui/src/SettingsImport.svelte')

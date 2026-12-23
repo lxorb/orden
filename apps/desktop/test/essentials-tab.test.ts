@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { withLook } from './look'
 
-vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
+vi.mock('../src/lib/platform/src/tauri', () => ({
   invoke: withLook((command: string) => Promise.resolve(command === 'read_note' ? '# a' : undefined)),
 }))
 const { workspace, essentials } = await import('../src/lib/workspace/src/api')

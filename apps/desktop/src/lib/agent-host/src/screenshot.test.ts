@@ -5,8 +5,7 @@ import { providePort } from '@orden/contracts'
 import type { Call } from '../../agent-verbs/src/api'
 
 const seen = vi.hoisted(() => ({ looks: [] as unknown[], reaches: [] as unknown[], reach: () => false }))
-vi.mock('../../agent-verbs/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../agent-verbs/src/api')>()),
+vi.mock('../../agent-verbs/src/api', () => ({
   sharedSource: () => null,
   agentReach: () => seen.reach,
   onDisk: (_place: unknown, relative: string) => `/s/${relative}`,

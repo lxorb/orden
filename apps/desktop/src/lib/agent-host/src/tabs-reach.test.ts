@@ -56,8 +56,7 @@ vi.mock('../../workspace/src/api', () => ({
     split: () => undefined,
   },
 }))
-vi.mock('@orden/contracts', async (original) => ({
-  ...(await original<typeof import('@orden/contracts')>()),
+vi.mock('@orden/contracts', () => ({
   webPages: () => ({ addressOf: () => null }),
   agentTabKindParts: () => ({}),
 }))

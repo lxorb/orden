@@ -3,17 +3,15 @@ import type { SignedIn } from '../../../ai-providers/src/api'
 
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 let apiKey = ''
-vi.mock('../../../ai-providers/src/api', async (original) => {
+vi.mock('../../../ai-providers/src/api', async () => {
   const providers = await import('../../../ai-providers/src/providers')
   return {
-    ...(await original<typeof import('../../../ai-providers/src/api')>()),
     readKey: (signed: SignedIn) => Promise.resolve(apiKey || signed[providers.LOGIN]),
   }
 })
 const askedAccount: number[] = []
 const likedAccount: string[] = []
-vi.mock('../../../accounts/src/client', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../../accounts/src/client', () => ({
   api: {
     askPiece: (_token: string, wav: Uint8Array, like = '') => {
       askedAccount.push(wav.byteLength)

@@ -19,7 +19,7 @@ const FILES: Record<string, string> = {
     '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>URL</key><string>https://example.com/soup</string></dict></plist>\n',
 }
 const PICTURES = ['assets/3f2a9c.png', 'Journal/pics/sea.png', 'pics/sea.png', 'kept/beach.png', 'kept/dune.png']
-vi.mock('../../src/lib/platform/src/tauri', (original) => machine(original, { isDesktop: false, isNative: false }))
+vi.mock('../../src/lib/platform/src/tauri', () => machine({ isDesktop: false, isNative: false }))
 const { links, notePicture } = await import('../../src/lib/link-index/src/api')
 const { startup } = await import('../../src/lib/launch/src/api')
 const CanvasNode = (await import('../../src/lib/canvas/src/CanvasNode.svelte')).default

@@ -18,8 +18,7 @@ vi.mock('../../trash/src/api', () => ({
 vi.mock('../../workspace/src/api', () => ({
   workspace: { spaces: [{ root: '/s/Work', name: 'Work' }] },
 }))
-vi.mock('../../agent-verbs/src/api', async (original) => ({
-  ...(await original<typeof import('../../agent-verbs/src/api')>()),
+vi.mock('../../agent-verbs/src/api', () => ({
   reachable: () => [{ root: '/s/Work', name: 'Work' }],
   permitted: async () => undefined,
 }))

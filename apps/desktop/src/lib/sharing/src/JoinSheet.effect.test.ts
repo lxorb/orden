@@ -15,7 +15,9 @@ const store = vi.hoisted(() => ({
   reopen: vi.fn(),
   tell: vi.fn(),
 }))
-vi.mock('./joining.svelte', async (original) => ({ ...(await original<object>()), joining: store }))
+vi.mock('./joining.svelte', () => ({
+  joining: store,
+}))
 const { overlays } = await import('../../ui-kit/src/overlays')
 const JoinSheet = (await import('./JoinSheet.svelte')).default
 const JoinPending = (await import('./JoinPending.svelte')).default

@@ -18,8 +18,7 @@ const disk = { folds: false }
 const asDisk = (path: string) =>
   disk.folds ? path.normalize('NFC').toLowerCase().replaceAll('\u03c2', '\u03c3') : path
 const held = (path: string) => [...said.keys(), ...onDisk].find((one) => asDisk(one) === asDisk(path)) ?? null
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown>) => {
     if (command === 'file_stamp') {
       return Promise.resolve(onDisk.has(String(args.path)) ? { modified: 1, len: 1 } : null)
@@ -87,8 +86,7 @@ vi.mock('../../workspace/src/api', () => ({
   },
 }))
 const heard: string[] = []
-vi.mock('../../link-index/src/api', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../link-index/src/api', () => ({
   links: {
     noteSaved: (path: string) => void heard.push(`saved ${path}`),
     cameBack: (path: string) => void heard.push(`came back ${path}`),

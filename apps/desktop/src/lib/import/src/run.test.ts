@@ -114,8 +114,7 @@ let unreadable = ''
 let inAccount: string | null = null
 const asked: string[] = []
 let garbled = ''
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   platform: () => 'linux',
   invoke: (command: string, args: Record<string, unknown>) => {
     const path = String(args.path)
@@ -155,14 +154,14 @@ vi.mock('../../workspace/src/api', () => ({
   workspace: ws,
   firstVisiting: () => Promise.resolve({ firstVisit: { fresh: false, answered: () => undefined } }),
 }))
-vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined, remoteIdFor: () => inAccount } }))
-vi.mock('../../spaces/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../spaces/src/api')>()),
+vi.mock('../../sync-store/src/api', () => ({
+  sync: { nudge: () => undefined, remoteIdFor: () => inAccount, roleKept: () => 'owner' },
+}))
+vi.mock('../../spaces/src/api', () => ({
   deleteSpace: async ({ id }: { id: string }) => void asked.push(id),
 }))
 vi.mock('../../web-backend/src/api', () => ({ ownKeys: async () => ({ ownKeysTaken: () => null }) }))
-vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../ui-kit/src/api')>()),
+vi.mock('../../ui-kit/src/api', () => ({
   viewport: { drawer: false },
 }))
 const { ImportRun, runs, startImport } = await import('./run.svelte')

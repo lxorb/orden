@@ -4,8 +4,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { crate, crateStore } from './memory-crate'
 const folder = vi.hoisted((): { listed: [] | null } => ({ listed: [] }))
 vi.mock('./store', (original) => crateStore(original as never))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   isNative: true,
 }))
@@ -20,7 +19,7 @@ vi.mock('./cadence', async (importOriginal) => {
     waits.push(wait)
     return wait
   }
-  return { ...original, nextPassIn }
+  return { nextPassIn }
 })
 vi.mock('./app-world', async () => {
   const { MemoryDisk } = await import('./memory-disk')

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 
 const { files } = disk
-vi.mock('../../platform/src/tauri', (original) => machine(original, { isDesktop: false, isNative: false }))
+vi.mock('../../platform/src/tauri', () => machine({ isDesktop: false, isNative: false }))
 const { putBack } = await import('./undoing')
 const ws = {
   puttingBack: (_path: string, _kind: string, run: () => Promise<void>) => run(),

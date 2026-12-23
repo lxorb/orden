@@ -5,12 +5,10 @@ const carried = vi.hoisted(() => [] as unknown[])
 const sent = vi.hoisted(() => [] as string[])
 const refusal = vi.hoisted(() => ({ now: {} }))
 const back = vi.hoisted(() => [] as unknown[])
-vi.mock('../../panes/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../panes/src/api')>()),
+vi.mock('../../panes/src/api', () => ({
   views: { of: () => null },
 }))
-vi.mock('../../ai-providers/src/api', async (original) => ({
-  ...(await original<typeof import('../../ai-providers/src/api')>()),
+vi.mock('../../ai-providers/src/api', () => ({
   ai: { providerFor: () => ({ id: 'one' }) },
 }))
 vi.mock('./store/around', () => ({

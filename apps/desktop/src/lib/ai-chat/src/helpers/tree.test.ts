@@ -6,8 +6,7 @@ import type { Provider } from '../../../ai-providers/src/providers'
 
 const written = vi.hoisted(() => [] as string[])
 const lists = vi.hoisted(() => new Map<string, string[]>())
-vi.mock('../chat/threads', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../chat/threads')>()),
+vi.mock('../chat/threads', () => ({
   keepThread: (thread: Thread) => {
     written.push(thread.id)
     lists.set(thread.id, [...((thread as { helpers?: string[] }).helpers ?? [])])
@@ -21,8 +20,7 @@ vi.mock('../../../workspace/src/api', () => ({
     leftOutOf: () => [],
   },
 }))
-vi.mock('../../../search/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../search/src/api')>()),
+vi.mock('../../../search/src/api', () => ({
   searched: () => Promise.resolve({ ended: 'whole', hits: [{ path: '/n/Inbox/a.md' }] }),
 }))
 const { helpers } = await import('./helpers.svelte')

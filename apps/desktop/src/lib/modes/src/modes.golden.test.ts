@@ -15,8 +15,7 @@ const api = vi.hoisted(() => {
     saveSettings: async () => ({ settings: {} }),
   }
 })
-vi.mock('../../accounts/src/client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/client')>()),
+vi.mock('../../accounts/src/client', () => ({
   api,
 }))
 const KEY = 'orden:modes'

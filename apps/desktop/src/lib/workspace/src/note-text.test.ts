@@ -9,8 +9,8 @@ const readOnly = new SpaceRoles()
 const told: string[] = []
 const { files: disk, sent } = drive
 let holding: { command: string; until: Promise<void> } | null = null
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     platform: () => 'linux',
     invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
       const answer = await drive.invoke(command, args)

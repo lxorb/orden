@@ -30,8 +30,7 @@ vi.mock('@tauri-apps/api/event', () => ({
     return Promise.resolve(() => undefined)
   },
 }))
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: (command: string, args?: { events?: { onmessage: (said: Said) => void }; on?: boolean }) => {
     world.calls.push([command, args?.on])

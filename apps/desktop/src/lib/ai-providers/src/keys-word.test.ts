@@ -1,11 +1,9 @@
 import { expect, test, vi } from 'vitest'
 
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isMobile: true,
 }))
-vi.mock('../../platform/src/mobile-bridge', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/mobile-bridge')>()),
+vi.mock('../../platform/src/mobile-bridge', () => ({
   frameWord: () => Promise.resolve(''),
 }))
 const store = {

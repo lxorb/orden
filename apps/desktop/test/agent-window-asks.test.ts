@@ -6,8 +6,7 @@ import { tellAgents } from '../src/lib/automation/test/fakes'
 type Args = Record<string, unknown>
 const asked: { command: string; args: Args }[] = []
 let answer: Args = {}
-vi.mock('../src/lib/platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../src/lib/platform/src/tauri')>()),
+vi.mock('../src/lib/platform/src/tauri', () => ({
   invoke: (command: string, args: Args = {}) => {
     asked.push({ command, args })
     return Promise.resolve(answer)
@@ -30,8 +29,7 @@ vi.mock('../src/lib/notify/src/api', () => ({
   unshow: (tag: string) => unshown.push(tag),
 }))
 const opened: string[] = []
-vi.mock('../src/lib/workspace/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/workspace/src/api')>()),
+vi.mock('../src/lib/workspace/src/api', () => ({
   openAgentSession: (agent: string) => opened.push(agent),
 }))
 const { clipboard } = await import('../src/lib/agent-host/src/clipboard')

@@ -1,8 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
 
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: () => Promise.resolve(null),
 }))
 const panel = {

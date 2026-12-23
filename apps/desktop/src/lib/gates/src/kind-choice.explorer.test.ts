@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-vi.mock('../../platform/src/tauri', async (actual) => ({
-  ...(await actual<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
 }))
 const saved = vi.hoisted(() => [] as unknown[])
-vi.mock('../../accounts/src/client', async (actual) => ({
-  ...(await actual<typeof import('../../accounts/src/client')>()),
+vi.mock('../../accounts/src/client', () => ({
   api: {
     saveSettings: (_token: string, patch: unknown) => {
       saved.push(patch)
@@ -29,6 +27,7 @@ const { kindsPane } = await import('../../settings/src/kinds-pane')
 const { experimentalPane } = await import('../../settings/src/experimental-pane')
 const { BY_ID } = await import('../../shortcuts/src/api')
 await import('../../features')
+await import('../../explorer/src/api')
 const { account } = await import('../../accounts/src/account.svelte')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 let token: string | null = null

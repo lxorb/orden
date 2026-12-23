@@ -8,8 +8,7 @@ let reading: (() => void) | null = null
 let filtering: (() => void) | null = null
 let theirs = new Set<string>()
 const who = vi.hoisted(() => ({ user: null as { id: string } | null }))
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => {
     sent.push({ command, args: args ?? {} })
     if (command === 'list_spaces') {
@@ -43,8 +42,7 @@ vi.mock('../../accounts/src/account.svelte', () => ({
 }))
 vi.mock('../../sharing/src/api', () => ({ roleAsked: () => Promise.resolve('owner') }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { ending: () => () => Promise.resolve() } }))
-vi.mock('../../left-spaces/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../left-spaces/src/api')>()),
+vi.mock('../../left-spaces/src/api', () => ({
   leftByAnother: (root: string) => {
     const now = filtering
     filtering = null

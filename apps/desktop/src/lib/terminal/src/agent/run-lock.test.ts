@@ -19,8 +19,7 @@ vi.mock('../../../crate/src/api', () => ({
   },
 }))
 const calls: { name: string; args: Record<string, unknown> }[] = []
-vi.mock('../../../platform/src/api', async (original) => ({
-  ...(await original<Record<string, unknown>>()),
+vi.mock('../../../platform/src/api', () => ({
   identifier: () => 'probe',
   platform: () => 'linux',
   onDisk: (path: string) =>
@@ -32,8 +31,7 @@ vi.mock('../../../platform/src/api', async (original) => ({
     return null
   },
 }))
-vi.mock('../../../agent-verbs/src/api', async (original) => ({
-  ...(await original<Record<string, unknown>>()),
+vi.mock('../../../agent-verbs/src/api', () => ({
   untilStopped: (_: unknown, run: (stopped: AbortSignal) => unknown) => run(new AbortController().signal),
 }))
 const { protection } = await import('../../../protect/src/api')

@@ -3,9 +3,8 @@ import { afterAll, beforeEach, expect, test, vi } from 'vitest'
 
 const SITE = '/space/Site.url'
 const MAIL = '/space/Mail.url'
-vi.mock('../../src/lib/platform/src/tauri', (original) => machine(original))
-vi.mock('../../src/lib/windows/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/windows/src/api')>()),
+vi.mock('../../src/lib/platform/src/tauri', () => machine())
+vi.mock('../../src/lib/windows/src/api', () => ({
   hearHere: () => Promise.resolve(() => undefined),
 }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: () => Promise.resolve(() => undefined) }))

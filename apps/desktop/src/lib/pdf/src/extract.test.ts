@@ -59,8 +59,7 @@ const tree = {
   ],
 }
 const asked: unknown[] = []
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args?: unknown) => {
     asked.push({ command, args })
     return Promise.resolve(command === 'read_tree' ? tree : undefined)

@@ -6,14 +6,13 @@ const cleared: unknown[] = []
 const asked: string[] = []
 let meanwhile = () => undefined as unknown
 let rows: { label: string; run: () => void }[] = []
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: (command: string, args: Record<string, unknown>) =>
       command === 'web_drop' ? Promise.resolve(cleared.push(args.store) > 1) : drive.invoke(command, args),
   }),
 )
-vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../ui-kit/src/api')>()),
+vi.mock('../../ui-kit/src/api', () => ({
   menu: { replace: (next: typeof rows) => (rows = next) },
   prompt: {
     confirm: (said: { title: string }) => {

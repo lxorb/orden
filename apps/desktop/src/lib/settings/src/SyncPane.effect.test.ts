@@ -6,8 +6,7 @@ const world = vi.hoisted(() => ({
   held: [] as { id: string; name: string; theirs: { at: number } }[],
   clashes: [] as { path: string; at: number }[],
 }))
-vi.mock('../../accounts/src/api', async (original) => ({
-  ...(await original<typeof import('../../accounts/src/api')>()),
+vi.mock('../../accounts/src/api', () => ({
   account: {
     me: 'token',
     forgetWithSession: () => undefined,
@@ -31,8 +30,7 @@ vi.mock('../../sync-client/src/api', () => ({
 vi.mock('../../foreign/src/api', () => ({
   syncedCopies: () => ({ count: 0, remove: () => Promise.resolve() }),
 }))
-vi.mock('../../sync-mirror/src/api', async (original) => ({
-  ...(await original<typeof import('../../sync-mirror/src/api')>()),
+vi.mock('../../sync-mirror/src/api', () => ({
   record: {
     get clashes() {
       return world.clashes

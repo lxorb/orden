@@ -11,8 +11,7 @@ const world = vi.hoisted(() => ({
   file: { text: null as string | null, stamp: 0 },
   signedIn: Promise.resolve(),
 }))
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+vi.mock('../../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
   invoke: (command: string, args: unknown) => {
     world.asked.push({ command, args })
@@ -29,8 +28,7 @@ vi.mock('../../src/lib/ai-providers/src/accounts-file', () => ({
   },
   hearChanges: () => Promise.resolve(),
 }))
-vi.mock('../../src/lib/ai-providers/src/keys', async (original) => ({
-  ...(await original<typeof import('../../src/lib/ai-providers/src/keys')>()),
+vi.mock('../../src/lib/ai-providers/src/keys', () => ({
   keysMoved: () => () => undefined,
   hasKey: (id: string) => Promise.resolve(world.keys.has(id)),
   readKey: () => Promise.resolve(''),

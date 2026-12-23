@@ -13,8 +13,7 @@ import { type Change, put, remove, type Rows, type SyncStore, type TableName, TA
 import { ChangedSince } from './world'
 
 const disks = vi.hoisted(() => new Map<string, () => unknown[]>())
-vi.mock('../../crate/src/api', async (original) => ({
-  ...(await original<typeof import('../../crate/src/api')>()),
+vi.mock('../../crate/src/api', () => ({
   scanSpace: (root: string) => Promise.resolve(disks.get(root)?.()),
 }))
 const { scanned } = await import('./watching')

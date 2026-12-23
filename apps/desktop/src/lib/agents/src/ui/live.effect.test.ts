@@ -12,8 +12,7 @@ vi.mock('../../../notify/src/api', () => ({
   },
   unshow: (tag: string) => shown.taken.push(tag),
 }))
-vi.mock('../../../workspace/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../workspace/src/api')>()),
+vi.mock('../../../workspace/src/api', () => ({
   openAgentSession: (agent: string) => shown.opened.push(agent),
 }))
 const { FakeSource } = await import('./fake')

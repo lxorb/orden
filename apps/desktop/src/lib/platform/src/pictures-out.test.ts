@@ -2,8 +2,7 @@ import { providePort } from '@orden/contracts'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 const disk = vi.hoisted(() => new Map<string, unknown>())
-vi.mock('./tauri', async (original) => ({
-  ...(await original<typeof import('./tauri')>()),
+vi.mock('./tauri', () => ({
   isNative: true,
   invoke: (command: string, args: { path: string; bytes?: Uint8Array; content?: string }) => {
     if (command === 'file_there') return Promise.resolve(disk.has(args.path))

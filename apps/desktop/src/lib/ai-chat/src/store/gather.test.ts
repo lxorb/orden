@@ -16,8 +16,7 @@ vi.mock('../../../sharing/src/api', () => ({
   reachedByOthers: (path: string | null) => path !== null && othersWrite.has(path),
   reachedByOthersIn: (root: string) => [...othersWrite].some((path) => path.startsWith(`${root}/`)),
 }))
-vi.mock('../../../search/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../search/src/api')>()),
+vi.mock('../../../search/src/api', () => ({
   searched: (root: string) => {
     searched.push(root)
     const hits = [...disk.keys()]

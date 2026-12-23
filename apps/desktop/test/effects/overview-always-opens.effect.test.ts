@@ -8,12 +8,11 @@ vi.mock('../../src/lib/surfaces/src/api', async (original) => {
   const drawn = () => Promise.resolve(Drawn)
   const real = await original<typeof import('../../src/lib/surfaces/src/api')>()
   return {
-    ...real,
     askPanel: drawn,
     tabSurfaces: Object.fromEntries(Object.keys(real.tabSurfaces).map((as) => [as, drawn])),
   }
 })
-vi.mock('../../src/lib/platform/src/tauri', (original) => machine(original, { isDesktop: false }))
+vi.mock('../../src/lib/platform/src/tauri', () => machine({ isDesktop: false }))
 window.matchMedia = ((query: string) => ({
   matches: query.includes('reduce'),
   media: query,

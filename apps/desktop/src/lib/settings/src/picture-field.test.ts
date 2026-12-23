@@ -1,8 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 
 const held = vi.hoisted(() => ({ light: null as string | null, dark: null as string | null, chose: [] as string[] }))
-vi.mock('../../theme-looks/src/api', async (real) => ({
-  ...(await real<object>()),
+vi.mock('../../theme-looks/src/api', () => ({
   wallpaper: {
     of: (scheme: 'light' | 'dark') => {
       const picture = (scheme === 'dark' ? held.dark : null) ?? held.light

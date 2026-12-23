@@ -24,13 +24,13 @@ vi.mock('../commands/found', () => ({
 vi.mock('../../../workspace/src/api', () => ({
   workspace: { spaces: [{ id: 'Notes', root: '/n' }], activeSpace: { id: 'Notes' } },
 }))
-vi.mock('../../../ai-providers/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../ai-providers/src/api')>()),
+vi.mock('../../../ai-providers/src/api', () => ({
   ai: { providers: [CLAUDE, CODEX] },
   usable: () => true,
 }))
 const { agentResult, runAgent } = await import('./run')
 const { helpers } = await import('./helpers.svelte')
+await runAgent({ prompt: 'Warm up.' }, { thread: null, mode: 'auto' }, AbortSignal.abort())
 const ENDPOINT_PATIENCE = 30_000
 const DELIVERY = 5000
 function deadlineIn(ms: number): AbortSignal {

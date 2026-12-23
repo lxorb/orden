@@ -46,13 +46,11 @@ async function fakeFetch(args: Record<string, unknown>): Promise<unknown> {
   return { status: answer.status, headers: [...answer.headers] }
 }
 vi.mock('../../crate/src/native', () => ({ Channel: FakeChannel, invoke: fakeInvoke }))
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: fakeInvoke,
   isDesktop: true,
 }))
-vi.mock('./keys', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./keys')>()),
+vi.mock('./keys', () => ({
   readKey: () => Promise.resolve('sk-key'),
 }))
 const fetched: { url: string; init: RequestInit }[] = []

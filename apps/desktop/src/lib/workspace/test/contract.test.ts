@@ -7,7 +7,6 @@ const ending = vi.hoisted(() => ({ refuse: false, asked: [] as string[][] }))
 vi.mock('../src/services', async (original) => {
   const real = await original<typeof import('../src/services')>()
   return {
-    ...real,
     services: () => ({
       ...real.services(),
       mayEnd: (closing: readonly { id: string }[]) => {

@@ -4,8 +4,8 @@ import { withLook } from '../../../../test/look'
 
 const versions = vi.hoisted(() => [] as string[])
 const slow = vi.hoisted(() => ({ hold: null as Promise<void> | null }))
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
       if (command === 'snapshot_note') versions.push(String(args?.content))
       if (command === 'read_note' && slow.hold) await slow.hold

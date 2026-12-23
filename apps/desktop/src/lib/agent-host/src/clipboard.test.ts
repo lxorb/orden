@@ -3,8 +3,7 @@ import { READER } from '../../automation/src/api'
 import { copySecret } from '../../pass-sync/src/api'
 import { clipboard } from './clipboard'
 
-vi.mock('../../agent-verbs/src/api', async (original) => ({
-  ...(await original<typeof import('../../agent-verbs/src/api')>()),
+vi.mock('../../agent-verbs/src/api', () => ({
   permitted: () => Promise.resolve(),
 }))
 function holding(held: string) {

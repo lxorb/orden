@@ -11,17 +11,15 @@ import type { World } from './api'
 vi.mock('../../platform/src/windows', async (original) => {
   const real = await original<typeof import('../../platform/src/windows')>()
   const [mine, theirs] = (await import('../test/window-pair')).linePair()
-  return { ...real, windows: new real.Windows(() => mine), other: new real.Windows(() => theirs) }
+  return { windows: new real.Windows(() => mine), other: new real.Windows(() => theirs) }
 })
 const given = vi.hoisted(() => ({ store: (): unknown => null, world: (): unknown => null }))
-vi.mock('./store', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./store', () => ({
   openSyncStore: () => Promise.resolve(given.store()),
   forgetSyncStore: () => Promise.resolve(),
 }))
 vi.mock('./app-world', () => ({ appWorld: () => given.world() }))
-vi.mock('./index-store', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./index-store', () => ({
   openIndex: () => Promise.reject(new Error('no index here')),
 }))
 const channel = await import('../../platform/src/windows')

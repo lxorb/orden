@@ -24,8 +24,7 @@ const world = vi.hoisted(() => ({
   full: false,
   files: new Map<string, File>(),
 }))
-vi.mock('../../accounts/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/api')>()),
+vi.mock('../../accounts/src/api', () => ({
   request: async (path: string, options: { body?: { events?: { id: string; body?: string }[] } }) => {
     if (!world.online) throw new TypeError('Failed to fetch')
     if (path === '/v2/chats') {
@@ -46,8 +45,7 @@ vi.mock('../../accounts/src/api', async (importOriginal) => ({
     return { results: events.map((one, at) => ({ id: one.id, seq: at + 1, at: 1 })) }
   },
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isNative: true,
   invoke: (command: string, asked: { account: string; asks?: Row[]; changes?: Row[] }) => {
     if (command === 'chat_store_forget') world.files.delete(asked.account)

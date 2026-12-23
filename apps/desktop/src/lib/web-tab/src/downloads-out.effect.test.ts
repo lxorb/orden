@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 const opened: unknown[] = []
 const system: unknown[] = []
 const copied: unknown[] = []
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => {
     if (command === 'web_download_open' && args?.withSystem) system.push(args.id)
     return Promise.resolve(undefined)

@@ -88,8 +88,7 @@ const rows = [
 ]
 const ran: string[] = []
 vi.mock('../../commands/src/api', () => ({ appCommands: () => rows }))
-vi.mock('../../panes/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../panes/src/api')>()),
+vi.mock('../../panes/src/api', () => ({
   views: { of: () => undefined },
 }))
 vi.mock('../../sync-store/src/api', () => ({

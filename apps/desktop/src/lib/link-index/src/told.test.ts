@@ -13,8 +13,7 @@ const late = async <T>(look: () => T): Promise<T> => {
 }
 const listed = (root: string) =>
   [...io.disk].flatMap(([path, words]) => (path.startsWith(`${root}/`) ? [[path.slice(root.length + 1), words]] : []))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isNative: true,
   keptShaped: () => false,
   onDisk: (path: string) => late(() => (io.disk.has(path) ? 'there' : 'gone')),

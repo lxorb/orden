@@ -2,8 +2,8 @@ import { describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 
 const refused = vi.hoisted(() => ({ write: false }))
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: (command: string, args?: Record<string, unknown>) => {
       if (command === 'write_note') {
         if (refused.write) return Promise.reject(new Error('no room'))

@@ -19,7 +19,7 @@ const SPACE: Record<string, string> = {
   '/space/Damaged.chat': 'Team\n',
 }
 const notes = disk.files
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+vi.mock('../../platform/src/tauri', () => machine())
 const { setFileIcon } = await import('./file-icon')
 const { workspace } = await import('../../workspace/src/api')
 await (await (await import('../../workspace/src/api')).acrossStarting()).startAcross()

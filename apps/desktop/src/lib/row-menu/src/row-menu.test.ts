@@ -4,8 +4,7 @@ import { providePort } from '@orden/contracts'
 const theirs = new SpaceRoles()
 
 const shareable = { yes: false }
-vi.mock('../../sharing/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../sharing/src/api')>()),
+vi.mock('../../sharing/src/api', () => ({
   canShareItem: () => shareable.yes,
   shareThisFile: () => undefined,
 }))

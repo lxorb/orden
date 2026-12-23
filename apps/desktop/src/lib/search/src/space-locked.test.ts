@@ -8,8 +8,7 @@ const asked = vi.hoisted(() => ({
   early: 0,
 }))
 let told: ((event: { payload: { id: number; hits: Hit[] } }) => void) | null = null
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isNative: true,
   internal: { routed: false },
   invoke: (command: string, args: { asked: { id: number }; excluded: string[]; query: object }) => {
@@ -20,15 +19,13 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     return Promise.resolve({ ended: 'whole', hits: asked.hits, loose: [] })
   },
 }))
-vi.mock('../../windows/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../windows/src/api')>()),
+vi.mock('../../windows/src/api', () => ({
   hearHere: (_event: string, then: typeof told) => {
     told = then
     return Promise.resolve(() => (told = null))
   },
 }))
-vi.mock('../../pdf/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../pdf/src/api')>()),
+vi.mock('../../pdf/src/api', () => ({
   papers: () => Promise.resolve({ papersFor: () => Promise.resolve(), searchPapers: () => [] }),
 }))
 const { workspace } = await import('../../workspace/src/api')

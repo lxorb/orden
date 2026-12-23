@@ -17,15 +17,13 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({
     return Promise.resolve(world.target)
   },
 }))
-vi.mock('../../downloads/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../downloads/src/api')>()),
+vi.mock('../../downloads/src/api', () => ({
   giveOut: (_name: string, blob: Blob) => {
     world.saved.push(blob)
     return Promise.resolve(true)
   },
 }))
-vi.mock('../../file-writes/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../file-writes/src/api')>()),
+vi.mock('../../file-writes/src/api', () => ({
   writeBytes: (path: string, bytes: Uint8Array) => {
     world.written.push({ path, bytes: bytes.length })
     return Promise.resolve()
@@ -54,8 +52,7 @@ vi.mock('../../modes/src/api', () => {
   return { choices }
 })
 const { choices } = await import('../../modes/src/api')
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   get isDesktop() {
     return world.desktop
   },
@@ -72,8 +69,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
   fileBytes: (path: string) => Promise.resolve(new TextEncoder().encode(path)),
   reachedAt: (reach: (path: string) => boolean, path: string) => Promise.resolve(reach(path) ? path : null),
 }))
-vi.mock('../../pdf/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../pdf/src/api')>()),
+vi.mock('../../pdf/src/api', () => ({
   paperPicture: (at: { file: string }, page: number) => {
     world.pages.push(page)
     if (at.file.includes('Home')) return Promise.resolve(`data:image/png;base64,SE9NRQ${page}A`)

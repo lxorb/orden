@@ -2,8 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 
 const loading = vi.hoisted(() => ({ asked: 0, drawn: 0 }))
-vi.mock('svelte', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('svelte')>()),
+vi.mock('svelte', () => ({
   mount: () => {
     loading.asked += 1
     if (loading.asked <= 2) throw new Error('the card did not come')

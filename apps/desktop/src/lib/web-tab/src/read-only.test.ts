@@ -4,7 +4,7 @@ import { disk as drive, machine } from '../../../../test/machine'
 const readOnly = new SpaceRoles()
 
 const { files } = drive
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+vi.mock('../../platform/src/tauri', () => machine())
 const { workspace } = await import('../../workspace/src/api')
 await import('../../workspace-ports')
 const { pages } = await import('./pages.svelte')

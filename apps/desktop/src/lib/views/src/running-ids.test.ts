@@ -3,8 +3,7 @@ import { expect, test, vi } from 'vitest'
 vi.mock('../../workspace/src/api', () => ({
   workspace: { spaces: [{ id: 'notes', name: 'Notes', root: '/s/Notes' }] },
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   readText: async (path: string) =>
     path.endsWith('Bugs.base')
       ? `filters:

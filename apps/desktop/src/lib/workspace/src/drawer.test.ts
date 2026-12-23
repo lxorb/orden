@@ -16,13 +16,6 @@ function box(overflowX: string, scrollWidth: number, touchAction = 'auto'): Elem
 const prose = box('visible', 320)
 const table = box('auto', 900)
 const canvas = box('hidden', 320, 'none')
-vi.stubGlobal('getComputedStyle', (node: { overflowX?: string; touchAction?: string }) => ({
-  overflowX: node.overflowX ?? 'visible',
-  touchAction: node.touchAction ?? 'auto',
-  getPropertyValue: () => `${EDGE}px`,
-}))
-vi.stubGlobal('document', { elementFromPoint: () => touched, documentElement: {} })
-vi.stubGlobal('window', { innerWidth: 1280 })
 function stage() {
   const listeners = new Map<string, (event: never) => void>()
   const element = {
@@ -41,8 +34,10 @@ function moment(x: number, y: number, at: number): TouchEvent {
 }
 async function opened(device: 'phone' | 'tablet' = 'phone', right: string[] = []) {
   vi.resetModules()
+  vi.unstubAllGlobals()
   const workspace = {
     panel: null as string | null,
+    active: null as { kind: string } | null,
     rightPanel: null as string | null,
     right,
     reopens: 'tree',
@@ -62,12 +57,18 @@ async function opened(device: 'phone' | 'tablet' = 'phone', right: string[] = []
     },
   }
   vi.doMock('./workspace.svelte', () => ({ workspace }))
-  vi.doMock('../../ui-kit/src/api', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('../../ui-kit/src/api')>()),
+  vi.doMock('../../ui-kit/src/api', () => ({
     viewport: { device },
   }))
   const { drawer, rightDrawer } = await import('./drawer.svelte')
   const { followDrawers } = await import('./drawer-follow')
+  vi.stubGlobal('getComputedStyle', (node: { overflowX?: string; touchAction?: string }) => ({
+    overflowX: node.overflowX ?? 'visible',
+    touchAction: node.touchAction ?? 'auto',
+    getPropertyValue: () => `${EDGE}px`,
+  }))
+  vi.stubGlobal('document', { elementFromPoint: () => touched, documentElement: {} })
+  vi.stubGlobal('window', { innerWidth: 1280 })
   const host = stage()
   const stop = followDrawers(host.element)
   const swipe = (on: Element, from: number, to: number, pointer = 'touch', y = 400) => {

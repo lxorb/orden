@@ -23,7 +23,7 @@ const fake = vi.hoisted(() => ({
 vi.mock('../store/setup', () => ({
   engineOf: () => Promise.resolve({ rewound: (thread: Thread) => fake.rewound.push(thread.id) }),
 }))
-vi.mock('../../../automation/src/api', async (importOriginal) => {
+vi.mock('../../../automation/src/api', async () => {
   const movedIn = async (root: string, from: string, to: string) => {
     fake.moves.push([root, from, to])
     const [was, now] = [`${root}/${from}`, `${root}/${to}`]
@@ -36,7 +36,6 @@ vi.mock('../../../automation/src/api', async (importOriginal) => {
     tracksMoved(was, now)
   }
   return {
-    ...(await importOriginal<typeof import('../../../automation/src/api')>()),
     automationMoving: () => Promise.resolve({ movedIn }),
   }
 })
@@ -87,7 +86,7 @@ vi.mock('../../../workspace/src/api', () => ({
     goto: null,
   },
 }))
-vi.mock('../../../agent-docs/src/api', async (original) => {
+vi.mock('../../../agent-docs/src/api', async () => {
   const edit = await import('../../../agent-docs/src/edit')
   const tracks = await import('../../../agent-docs/src/tracks')
   const { located } = await import('../../../agent-docs/src/desk')
@@ -103,12 +102,10 @@ vi.mock('../../../agent-docs/src/api', async (original) => {
       edit.putBackAt(fake.desk.desk, agent, at(path), token),
   }
   return {
-    ...(await original<typeof import('../../../agent-docs/src/api')>()),
     agentDocs: () => Promise.resolve(docs),
   }
 })
-vi.mock('../../../platform/src/root-there', async (original) => ({
-  ...(await original<typeof import('../../../platform/src/root-there')>()),
+vi.mock('../../../platform/src/root-there', () => ({
   fileThere: (path: string) =>
     Promise.resolve(fake.unreadable.has(path) || (path.endsWith('.md') ? fake.desk.disk.has(path) : !fake.away)),
 }))
@@ -120,8 +117,7 @@ vi.mock('../chat/sends', () => ({
 }))
 vi.mock('../../../agent-docs/src/presence', () => ({ showAgent: () => undefined }))
 vi.mock('./summary', () => ({ summarized: () => Promise.resolve('summary') }))
-vi.mock('../../../file-writes/src/api', async (original) => ({
-  ...(await original<typeof import('../../../file-writes/src/api')>()),
+vi.mock('../../../file-writes/src/api', () => ({
   writeIfAbsent: (path: string, words: string) => {
     if (fake.unwritable.has(path)) return Promise.reject(new Error('the disk is full'))
     if (fake.shared.has(path)) return Promise.reject(new WriteRefused(path, 'read'))

@@ -3,12 +3,10 @@ import { expect, test, vi } from 'vitest'
 import { elapse } from '../../../../test/effects/settle'
 
 const answers: ((models: { id: string }[]) => void)[] = []
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
 }))
-vi.mock('../../ai-providers/src/api', async (original) => ({
-  ...(await original<typeof import('../../ai-providers/src/api')>()),
+vi.mock('../../ai-providers/src/api', () => ({
   writeKey: () => Promise.resolve(),
   listModels: () => new Promise((answer) => answers.push(answer)),
   chatgptPlan: () => Promise.resolve({ signInToPlan: () => Promise.reject(new Error('offline')) }),

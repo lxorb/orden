@@ -2,8 +2,8 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from './machine'
 
 const assets: unknown[] = []
-vi.mock('../src/lib/platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../src/lib/platform/src/tauri', () =>
+  machine({
     invoke: (command: string, args?: Record<string, unknown>) => {
       if (command !== 'save_asset') return disk.invoke(command, args)
       assets.push(args?.folder, args?.bytes instanceof Uint8Array)
@@ -12,8 +12,7 @@ vi.mock('../src/lib/platform/src/tauri', (original) =>
   }),
 )
 const searched: string[] = []
-vi.mock('../src/lib/search/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/search/src/api')>()),
+vi.mock('../src/lib/search/src/api', () => ({
   searched: (root: string) => {
     searched.push(root)
     const hit = { path: `${root}/Plan.md`, name: 'Plan', line: 0, text: '# Plan here', ranges: [] }

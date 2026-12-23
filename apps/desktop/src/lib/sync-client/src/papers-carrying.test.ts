@@ -5,16 +5,14 @@ const world = vi.hoisted(() => ({
   puts: 0,
   answer: (): Promise<unknown> => Promise.resolve({}),
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   fileBytes: () => Promise.resolve(new Uint8Array(3)),
   sha256: () => Promise.resolve('hash'),
   isNative: true,
   joinPath: (root: string, path: string) => `${root}/${path}`,
   readDisk: () => Promise.resolve({ kind: 'there', value: { modified: 1, len: 3 } }),
 }))
-vi.mock('../../accounts/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/api')>()),
+vi.mock('../../accounts/src/api', () => ({
   account: world.account,
   api: {
     putBlob: () => {

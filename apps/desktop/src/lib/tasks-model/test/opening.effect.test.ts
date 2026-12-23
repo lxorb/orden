@@ -1,6 +1,5 @@
 import 'fake-indexeddb/auto'
 import { expect, test } from 'vitest'
-import '../../sync-base-ports'
 import { addTask, listed, tickTask } from '../src/api'
 
 test('a task added before anything opened the todos still lands, and can be listed and ticked', async () => {

@@ -13,8 +13,7 @@ import { loadViewTab } from '../src/api'
 const theirs = new SpaceRoles()
 
 const write = vi.hoisted(() => vi.fn<typeof import('../src/act').writeRow>())
-vi.mock('../src/act', async (original) => ({
-  ...(await original<typeof import('../src/act')>()),
+vi.mock('../src/act', () => ({
   writeRow: write,
 }))
 const FILE = '/space/All.base'

@@ -1,14 +1,12 @@
 import { expect, test, vi } from 'vitest'
 
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: () => Promise.resolve([]),
   mustRead: () => Promise.resolve([]),
 }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { tracked: () => ({ id: 'n1' }) } }))
 const held = vi.hoisted(() => ({ events: null as unknown[] | null }))
-vi.mock('../../accounts/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/api')>()),
+vi.mock('../../accounts/src/api', () => ({
   account: { me: 't' },
   api: {
     noteActivity: () => (held.events ? Promise.resolve({ events: held.events }) : Promise.reject(new Error('404'))),

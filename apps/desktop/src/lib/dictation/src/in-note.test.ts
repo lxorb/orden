@@ -8,18 +8,15 @@ const world = vi.hoisted(() => ({
 }))
 type View = Parameters<typeof toggleInNote>[0]
 const view = (name: string, readOnly: boolean) => ({ name, state: { readOnly } }) as unknown as View
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   frameWord: () => Promise.resolve(world.word),
   method: (name: string) => (name === 'listen' ? world.listen : undefined),
   answer: (_name: string, said?: (json: string) => void) => (world.said = said),
 }))
-vi.mock('@orden/editor', async (original) => ({
-  ...(await original<typeof import('@orden/editor')>()),
+vi.mock('@orden/editor', () => ({
   later: (into: unknown) => () => world.written.push(into),
 }))
-vi.mock('../../panes/src/api', async (original) => ({
-  ...(await original<typeof import('../../panes/src/api')>()),
+vi.mock('../../panes/src/api', () => ({
   views: { of: () => view('focused', true) },
 }))
 vi.mock('../../workspace/src/api', () => ({ workspace: { panes: { focusedId: 'a' } } }))

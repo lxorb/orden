@@ -15,8 +15,7 @@ const saved: unknown[][] = []
 const rootIs: { id: string | null; leaves?: boolean } = { id: 'disk' }
 const host = { native: false, desktop: false, unsure: false, full: false }
 const made: string[] = []
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   get isNative() {
     return host.native
   },
@@ -102,8 +101,7 @@ vi.mock('../../platform/src/tauri', async (original) => ({
   }),
 }))
 vi.mock('../../accounts/src/client', () => ({ api: {}, BASE: '' }))
-vi.mock('../../crate/src/api', async (original) => ({
-  ...(await original<typeof import('../../crate/src/api')>()),
+vi.mock('../../crate/src/api', () => ({
   scanSpace: () => Promise.reject(new Error('could not put back /s/.Plan.md.7-0.orden.aside')),
 }))
 const { appWorld } = await import('./api')

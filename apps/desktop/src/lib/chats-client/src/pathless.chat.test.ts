@@ -4,15 +4,13 @@ import { beforeEach, expect, test, vi } from 'vitest'
 const CHAT = `c_${'1'.repeat(32)}`
 const OTHER = `c_${'2'.repeat(32)}`
 const disk = vi.hoisted(() => ({ asked: [] as string[] }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string) => {
     disk.asked.push(command)
     return Promise.resolve()
   },
 }))
-vi.mock('./http', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./http')>()),
+vi.mock('./http', () => ({
   listChats: async () => {
     const { chatRow } = await import('./test-account')
     return {

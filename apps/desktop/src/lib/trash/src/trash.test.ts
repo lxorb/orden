@@ -27,12 +27,10 @@ function onlyTrashed(): Entry {
 }
 let counter = 0
 const calls: string[] = []
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: withLook((command: string, args?: Record<string, unknown>) => answered(command, args)),
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   isNative: true,
   invoke: (command: string, args?: Record<string, unknown>) => answered(command, args),
@@ -132,10 +130,8 @@ function listed(after?: string) {
   }
 }
 const apiCalls: string[] = []
-vi.mock('../../accounts/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/api')>()),
+vi.mock('../../accounts/src/api', () => ({
   api: {
-    ...(await importOriginal<typeof import('../../accounts/src/api')>()).api,
     trash: async (_token: string, after?: string) => listed(after),
     restoreFolder: async (_token: string, id: string) => {
       apiCalls.push(`restoreFolder ${id}`)

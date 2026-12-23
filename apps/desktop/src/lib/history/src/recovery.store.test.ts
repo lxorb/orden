@@ -5,8 +5,7 @@ const sent = vi.hoisted(() => ({
   calls: [] as { command: string; args: Record<string, unknown> }[],
   full: false,
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     sent.calls.push({ command, args })
     return Promise.resolve(0)
@@ -32,8 +31,7 @@ const server = vi.hoisted(() => {
   const settings: Record<string, Record<string, unknown>> = {}
   return { settings, offline: false, unreached: 0 }
 })
-vi.mock('../../accounts/src/client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/client')>()),
+vi.mock('../../accounts/src/client', () => ({
   api: {
     saveSettings: (me: Me, patch: Record<string, unknown>) =>
       me.ask(async (token) => {

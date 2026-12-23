@@ -1,8 +1,7 @@
 import { afterAll, describe, expect, test, vi } from 'vitest'
 
 const { ran } = vi.hoisted(() => ({ ran: [] as string[] }))
-vi.mock('@orden/bases', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@orden/bases')>()),
+vi.mock('@orden/bases', () => ({
   readBase: () => ({ orden: { id: 'tasks' } }),
   readAutomations: () => [],
 }))
@@ -12,8 +11,7 @@ vi.mock('./automate', () => ({
     return { writes: [], moves: [], notices: [] }
   },
 }))
-vi.mock('./act', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./act')>()),
+vi.mock('./act', () => ({
   writeEach: async () => false,
 }))
 vi.mock('../../workspace/src/api', () => ({
@@ -23,8 +21,7 @@ vi.mock('../../workspace/src/api', () => ({
   },
 }))
 vi.mock('../../rows/src/rows.svelte', () => ({ rows: { ready: true, of: () => [] } }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   readText: async () => '',
 }))
 vi.mock('../reminders/platform', () => ({ show: () => undefined }))

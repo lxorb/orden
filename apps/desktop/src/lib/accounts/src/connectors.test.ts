@@ -16,8 +16,7 @@ const answer = <T>(value: () => Promise<T>): Promise<T> => {
   return new Promise<T>((done, fail) => held.push(() => void value().then(done, fail)))
 }
 const no = () => Promise.reject(new Error('the service said no'))
-vi.mock('./client', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./client', () => ({
   api: {
     connector: (me: Me) => {
       server.asked.push('connector')

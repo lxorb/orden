@@ -52,8 +52,7 @@ test('the release channel is offered only where Orden can install a version, the
   const shown = (panes: Pane[]) => ['Release channel', 'Web version'].map((label) => named(panes, label)?.initial)
   expect(shown(preferences())).toEqual([undefined, 'stable'])
   vi.resetModules()
-  vi.doMock('../src/lib/platform/src/tauri', async (original) => ({
-    ...(await original<typeof import('../src/lib/platform/src/tauri')>()),
+  vi.doMock('../src/lib/platform/src/tauri', () => ({
     isDesktop: true,
     isNative: true,
   }))

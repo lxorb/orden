@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { SpaceRoles } from './roles'
 import { providePort, runAgentVerb, settingsWindow, webPages } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
@@ -84,8 +85,7 @@ const NEEDS = { status: 'needs_approval', approval: 'a1', summary: 'Ask' }
 let answer: Args = OK
 const asked: { command: string; args: Args }[] = []
 const askedAs = () => asked.filter((one) => one.command === 'agents_ask').map((one) => one.args.category)
-vi.mock('../src/lib/platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../src/lib/platform/src/tauri')>()),
+vi.mock('../src/lib/platform/src/tauri', () => ({
   invoke: (command: string, args: Args = {}) => {
     asked.push({ command, args })
     const root = workspace.spaces.find((one) => String(args.path).startsWith(`${one.root}/`))?.root ?? null
@@ -112,20 +112,17 @@ const docs = {
   readNote: vi.fn((at: { path: string }) => Promise.resolve({ path: at.path, rev: 'r1', text: 'words' })),
   writeNote: vi.fn((_agent: unknown, at: { path: string }) => Promise.resolve({ path: at.path, rev: 'r2' })),
 }
-vi.mock('../src/lib/agent-docs/src/api', async (original) => ({
-  ...(await original<typeof import('../src/lib/agent-docs/src/api')>()),
+vi.mock('../src/lib/agent-docs/src/api', () => ({
   agentDocs: () => Promise.resolve({ notes: docs }),
 }))
 providePort('web.pages', { ...webPages(), addressOf: () => null })
-vi.mock('../src/lib/panes/src/api', async (original) => ({
-  ...(await original<typeof import('../src/lib/panes/src/api')>()),
+vi.mock('../src/lib/panes/src/api', () => ({
   views: { of: () => null },
 }))
 vi.mock('../src/lib/sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
 vi.mock('../src/lib/modes/src/api', () => ({ modes: { pagesPaper: 'a4' }, choices: { page: undefined } }))
 const openDocument = vi.fn((_path: string) => Promise.reject(new Error('no PDF here')))
-vi.mock('../src/lib/pdf/src/api', async (original) => ({
-  ...(await original<typeof import('../src/lib/pdf/src/api')>()),
+vi.mock('../src/lib/pdf/src/api', () => ({
   openDocument,
 }))
 const { canWriteAt } = await import('../src/lib/sharing/src/api')
@@ -150,8 +147,7 @@ const trash = {
 }
 vi.mock('../src/lib/trash/src/api', () => ({ trash }))
 const showPad = vi.fn()
-vi.mock('../src/lib/scratchpad/src/api', async (original) => ({
-  ...(await original<typeof import('../src/lib/scratchpad/src/api')>()),
+vi.mock('../src/lib/scratchpad/src/api', () => ({
   pad: () => Promise.resolve({ where: () => Promise.resolve('/app/Scratchpad.md'), show: showPad }),
 }))
 const card = { id: 'card-1', type: 'text', text: 'Idea', x: 0, y: 0, width: 200, height: 60 }

@@ -4,8 +4,7 @@ import { draw, panel, press } from '../test/stage.svelte'
 
 vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
 const ran = vi.hoisted(() => [] as string[])
-vi.mock('./seams', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./seams')>()),
+vi.mock('./seams', () => ({
   commandsFor: () =>
     Promise.resolve([
       {
@@ -17,8 +16,7 @@ vi.mock('./seams', async (importOriginal) => ({
     ]),
 }))
 const shrunk = vi.hoisted(() => [] as string[])
-vi.mock('./picture', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./picture')>()),
+vi.mock('./picture', () => ({
   chatPicture: (file: File) => {
     shrunk.push(file.name)
     return new Promise((resolve) => setTimeout(() => resolve({ mime: 'image/png', data: 'AAAA' }), 5))

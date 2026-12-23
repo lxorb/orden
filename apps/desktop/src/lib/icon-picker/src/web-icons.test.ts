@@ -13,7 +13,7 @@ const SPACE: Record<string, string> = {
   '/space/Plain.chat': `{"v":1,"chat":"${CHAT}"}\n`,
 }
 const notes = disk.files
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+vi.mock('../../platform/src/tauri', () => machine())
 vi.mock('../../sync-store/src/api', () => ({ sync: { pushIcon: () => Promise.resolve() } }))
 const { keepWebIcons } = await import('./web-icons')
 const { workspace } = await import('../../workspace/src/api')

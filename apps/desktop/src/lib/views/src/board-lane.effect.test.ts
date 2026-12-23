@@ -7,12 +7,10 @@ import { noteRow } from './fixture'
 import { kitFor } from './kit'
 
 const seen = vi.hoisted(() => ({ takes: new Map<unknown, (...args: unknown[]) => void>(), wrote: [] as unknown[] }))
-vi.mock('./drag.svelte', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./drag.svelte', () => ({
   droppable: (node: HTMLElement, take: (...args: unknown[]) => void) => void seen.takes.set(node, take),
 }))
-vi.mock('./act', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./act', () => ({
   writeRow: (_row: unknown, change: unknown) => Promise.resolve(seen.wrote.push(change) > 0),
 }))
 const BoardLayout = (await import('./BoardLayout.svelte')).default

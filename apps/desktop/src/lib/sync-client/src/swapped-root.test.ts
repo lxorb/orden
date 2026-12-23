@@ -46,8 +46,7 @@ providePort('backend.web', {
       : Promise.reject(new Error(`${command} is not here`))
   },
 })
-vi.mock('../../crate/src/api', async (original) => ({
-  ...(await original<typeof import('../../crate/src/api')>()),
+vi.mock('../../crate/src/api', () => ({
   scanSpace: () => {
     step()
     return at.refuses === 'list' ? Promise.reject(new Error('would not list in full')) : Promise.resolve(at.list())

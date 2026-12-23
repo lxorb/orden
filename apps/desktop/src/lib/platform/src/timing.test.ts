@@ -4,8 +4,7 @@ import { afterQuiet, onceAFrame, retrying, waited, whenQuiet } from './api'
 import { elapse } from '../../../../test/effects/settle'
 
 const device = vi.hoisted(() => ({ mobile: false }))
-vi.mock('./tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./tauri', () => ({
   get isMobile() {
     return device.mobile
   },

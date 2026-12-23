@@ -38,8 +38,7 @@ function tree(root: string, hidden: boolean): Node {
   }
   return top
 }
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: (command: string, asked: { root?: string; path?: string; options?: { showHidden?: boolean } }) => {
     if (command === 'read_tree') {
       return disk.treeFails
@@ -67,7 +66,6 @@ vi.mock('../../workspace/src/api', () => ({
 vi.mock('../../accounts/src/api', async (importOriginal) => {
   const accounts = await importOriginal<typeof import('../../accounts/src/api')>()
   return {
-    ...accounts,
     request: (path: string, options: { method?: string }) => {
       if (options.method !== 'DELETE') return Promise.resolve(path === '/v2/chats' ? { chats: [] } : {})
       disk.ended.push(path)

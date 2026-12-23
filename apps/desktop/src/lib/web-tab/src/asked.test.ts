@@ -5,8 +5,7 @@ const calls: { command: string; args: Record<string, unknown> }[] = []
 let took = 0
 let holding = false
 let answer = (): void => undefined
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     if (command === 'take_keyboard') took += 1
     else calls.push({ command, args })

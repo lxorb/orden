@@ -1,8 +1,7 @@
 import { expect, test, vi } from 'vitest'
 
 const scans: ((names: string[]) => void)[] = []
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: (command: string) =>
     command === 'scan_links'
       ? new Promise((done) =>

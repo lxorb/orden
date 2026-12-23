@@ -3,18 +3,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 
 const world = vi.hoisted(() => ({ read: [] as string[] }))
-vi.mock('../../accounts/src/client', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../accounts/src/client')>()
-  return {
-    ...original,
-    api: {
-      readNote: (_token: string, id: string) => {
-        world.read.push(id)
-        return Promise.resolve({ content: `# ${id}\n` })
-      },
+vi.mock('../../accounts/src/client', () => ({
+  api: {
+    readNote: (_token: string, id: string) => {
+      world.read.push(id)
+      return Promise.resolve({ content: `# ${id}\n` })
     },
-  }
-})
+  },
+}))
 const { account } = await import('../../accounts/src/api')
 const { sharedWithYou } = await import('../../sharing/src/api')
 const { workspace } = await import('../../workspace/src/api')

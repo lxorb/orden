@@ -5,7 +5,7 @@ const { files: disk, sent } = drive
 const told: string[] = []
 let signedIn = true
 const open = new Set<string>()
-vi.mock('../../platform/src/tauri', (original) => machine(original, { platform: () => 'linux' }))
+vi.mock('../../platform/src/tauri', () => machine({ platform: () => 'linux' }))
 vi.mock('../../accounts/src/account.svelte', () => ({
   account: {
     get signedIn() {

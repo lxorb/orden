@@ -12,8 +12,8 @@ const held = vi.hoisted(() => ({
   gate: null as Promise<void> | null,
   asked: [] as string[],
 }))
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
       held.asked.push(command)
       const stops = held.count++ === held.stopAt || held.stopOn === command

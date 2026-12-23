@@ -11,8 +11,7 @@ const trees = new Map<string, unknown>()
 const shut = new Set<string>()
 const inShut = (path: string) => [...shut].some((root) => path === root || path.startsWith(`${root}/`))
 const late = new Set<string>()
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   isNative: true,
   platform: () => 'linux',
   invoke: withLook((command: string, args?: Record<string, unknown>) => {

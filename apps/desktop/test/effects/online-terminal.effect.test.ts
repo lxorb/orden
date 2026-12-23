@@ -22,8 +22,7 @@ vi.mock('../../src/lib/workspace/src/api', async () => {
   const { reactive } = await import('./online-opening-world.svelte')
   return { workspace: reactive(world.state, world.opened, world.closed) }
 })
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+vi.mock('../../src/lib/platform/src/tauri', () => ({
   openExternal: (url: string) => {
     world.external.push(url)
     return Promise.resolve()

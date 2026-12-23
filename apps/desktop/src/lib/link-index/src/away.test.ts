@@ -15,8 +15,7 @@ const note = (name: string, to: string) => ({
   address: null,
 })
 const scan = vi.hoisted(() => ({ away: ['x.md'], held: null as Promise<void> | null }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isNative: true,
   staysInItsSpace: (path: string) => Promise.resolve(!['/w/y.md', '/w/q.md'].includes(path)),
   invoke: async (command: string) => {

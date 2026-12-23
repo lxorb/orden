@@ -2,8 +2,8 @@ import { describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 
 const held = new Set<string>()
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: (command: string, args?: Record<string, unknown>) =>
       command === 'rename_note' && held.has(String(args?.from))
         ? Promise.reject(new Error('used by another program'))

@@ -4,8 +4,7 @@ import WebSite from '../../src/lib/web-tab/src/WebSite.svelte'
 import { settle } from './settle'
 
 const world = vi.hoisted((): { certificate: unknown } => ({ certificate: null }))
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+vi.mock('../../src/lib/platform/src/tauri', () => ({
   invoke: (command: string) => Promise.resolve(command === 'web_certificate' ? world.certificate : undefined),
 }))
 const chain = ['example.com', 'R3', 'ISRG Root X1'].map((name, at, all) => ({

@@ -11,7 +11,7 @@ vi.hoisted(() => {
     configurable: true,
   })
 })
-vi.mock('../../src/lib/platform/src/tauri', (original) => machine(original))
+vi.mock('../../src/lib/platform/src/tauri', () => machine())
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { roving } = await import('../../src/lib/ui-kit/src/api')
 const { shortcuts } = await import('../../src/lib/shortcuts/src/api')

@@ -13,8 +13,7 @@ import { SCANNED_AT_ONCE } from './listing'
 import { rowsAt } from './store'
 
 const desk = vi.hoisted(() => ({ yes: false }))
-vi.mock('../../../platform/src/api', async (load) => ({
-  ...(await load<object>()),
+vi.mock('../../../platform/src/api', () => ({
   get isDesktop() {
     return desk.yes
   },

@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 import type { Session } from '../../session/src/api'
 
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+vi.mock('../../platform/src/tauri', () => machine())
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 const { workspace } = await import('./workspace.svelte')
 const ROOT = '/spaces/One'

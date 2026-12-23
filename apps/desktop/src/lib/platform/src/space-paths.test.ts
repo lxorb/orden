@@ -16,8 +16,7 @@ import {
 } from './space-paths'
 
 const os = vi.hoisted(() => ({ name: '' }))
-vi.mock('./tauri', async (original) => ({
-  ...(await original<typeof import('./tauri')>()),
+vi.mock('./tauri', () => ({
   platform: () => os.name,
 }))
 describe('a path as the space speaks of it', () => {

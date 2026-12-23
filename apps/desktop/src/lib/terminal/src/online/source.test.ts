@@ -55,16 +55,13 @@ vi.mock('../../../sync-client/src/runner.svelte', () => ({
     wrote: () => Promise.resolve(),
   },
 }))
-vi.mock('../../../platform/src/tauri', async (real) => ({
-  ...(await real<typeof import('../../../platform/src/tauri')>()),
+vi.mock('../../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown>) => disk.invoke(command, args),
 }))
-vi.mock('./calls', async (real) => ({
-  ...(await real<typeof import('./calls')>()),
+vi.mock('./calls', () => ({
   termSession: vi.fn(),
 }))
-vi.mock('../../../online-link/src/api', async (real) => ({
-  ...(await real<typeof import('../../../online-link/src/api')>()),
+vi.mock('../../../online-link/src/api', () => ({
   Link: class {
     constructor(_name: string, _world: unknown, heard: (frame: Heard) => void) {
       seen.links.push({ heard })

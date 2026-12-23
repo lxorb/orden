@@ -1,8 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: async (command: string, args?: Record<string, unknown>) => {
       if (command === 'trash_item') await new Promise((go) => setTimeout(go, 40))
       return disk.invoke(command, args)

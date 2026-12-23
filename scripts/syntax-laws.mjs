@@ -5,6 +5,7 @@ const TEST = ['', '.object', '.callee.object', '.callee.object.object', '.callee
   .join(', ')
 const IN_A_TEST = `CallExpression:matches(${TEST}) > :function`
 const SKIPS = 'CallExpression[callee.property.name=/^(skipIf|runIf)$/]'
+const MOCKING = ['apps/desktop/**/*.test.ts', 'apps/desktop/**/test/**/*.ts']
 const LAWS = {
   'note-writes': {
     files: [DESKTOP],
@@ -74,12 +75,12 @@ const LAWS = {
     },
   },
   'stand-ins': {
-    files: TESTS,
+    files: MOCKING,
     message:
-      'A mock of our own module stands on the real one: spread what its factory is given and change only what the test asks, or fake the call below it.',
+      'In a test a mock of our own module is the real one with only what the factory says changed (apps/desktop/test/real.ts): say that alone, or fake the call below it.',
     broken: {
-      "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock)$/][arguments.0.value=/^(\\.|@orden)/][arguments.1.params.length=0]":
-        "vi.mock('../../platform/src/tauri', () => ({ isNative: true }))",
+      "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock)$/][arguments.0.value=/^(\\.|@orden)/] SpreadElement > AwaitExpression > CallExpression[callee.name=/original|actual/i]":
+        "vi.mock('../../platform/src/tauri', async (original) => ({ ...(await original()), isNative: true }))",
     },
   },
   'own-storage': {

@@ -8,8 +8,7 @@ import { idle, settle } from '../../../../test/effects/settle'
 
 type Heard = (event: { payload: unknown }) => void
 const ears = vi.hoisted(() => ({ heard: new Map<string, Heard>() }))
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
 }))
 vi.mock('@tauri-apps/api/event', () => ({
@@ -38,8 +37,7 @@ const below = (root: string, folder: string, query: string): Found[] =>
     const here = name.toLowerCase().includes(query) ? [{ ...described(path, name), within: folder }] : []
     return statSync(path).isDirectory() ? [...here, ...below(root, path, query)] : here
   })
-vi.mock('./commands', async (original) => ({
-  ...(await original<typeof import('./commands')>()),
+vi.mock('./commands', () => ({
   listFolder: (path: string): Promise<Listing> =>
     Promise.resolve({
       path,

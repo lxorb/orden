@@ -8,8 +8,7 @@ const sent = vi.hoisted((): { was: unknown[]; answer: unknown; look: unknown } =
   answer: undefined,
   look: { kind: 'unread' },
 }))
-vi.mock('./tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./tauri', () => ({
   invoke: (command: string, args: { path: string; arrived?: boolean; was?: unknown }) => {
     order.push(`${command} ${args.path}${args.arrived ? ' arrived' : ''}`)
     if ('was' in args) sent.was.push(args.was)

@@ -26,8 +26,7 @@ vi.mock('../../../workspace/src/api', () => ({
     leftOutOf: () => [],
   },
 }))
-vi.mock('../../../search/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../search/src/api')>()),
+vi.mock('../../../search/src/api', () => ({
   searched: (_root: string, query: Query, most: number) => {
     const matcher = new Matcher(query)
     const hits = Object.entries(NOTES)

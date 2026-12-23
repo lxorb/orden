@@ -2,28 +2,24 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { EditorView } from '@orden/editor'
 
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: () => Promise.resolve(undefined),
 }))
 const guest = vi.hoisted(() => ({ viewOnly: false }))
 vi.mock('../../sharing/src/api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../sharing/src/api')>()
   return {
-    ...real,
     canWriteIn: (...said: Parameters<typeof real.canWriteIn>) => !guest.viewOnly && real.canWriteIn(...said),
   }
 })
 vi.mock('@orden/editor', async (importOriginal) => {
   const real = await importOriginal<typeof import('@orden/editor')>()
-  return { ...real, createEditor: vi.fn(real.createEditor) }
+  return { createEditor: vi.fn(real.createEditor) }
 })
-vi.mock('../../surfaces/src/api', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../surfaces/src/api')>()
+vi.mock('../../surfaces/src/api', () => {
   const counted = () => import('../test/Counted.svelte').then((one) => one.default)
   return {
-    ...real,
-    tabSurfaces: { ...real.tabSurfaces, terminal: counted, web: counted, time: counted, pass: counted },
+    tabSurfaces: { terminal: counted, web: counted, time: counted, pass: counted },
   }
 })
 Element.prototype.scrollIntoView = () => undefined

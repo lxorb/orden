@@ -59,8 +59,7 @@ vi.mock('../../workspace/src/api', () => ({
       unread: { say: (path: string) => void world.done.push(`could not read ${path}`) },
     }),
 }))
-vi.mock('../../platform/src/tauri', async (actual) => ({
-  ...(await actual<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args?: { path?: string }) => {
     world.asked.push(command)
     if (command === 'read_file') {

@@ -1,8 +1,7 @@
 import { expect, test, vi } from 'vitest'
 
 const left = vi.hoisted(() => ({ times: 0, hides: true }))
-vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../ui-kit/src/api')>()),
+vi.mock('../../ui-kit/src/api', () => ({
   fullscreen: {
     get hides() {
       return left.hides

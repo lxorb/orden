@@ -36,8 +36,7 @@ function signIn(one: Window) {
   void one.runner.start()
 }
 const wrong = () => crate.log.filter((line) => line.startsWith('WRONG'))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
 }))
 vi.mock('./watching', () => ({
@@ -47,8 +46,7 @@ vi.mock('./watching', () => ({
     caughtUp: () => undefined,
   }),
 }))
-vi.mock('../../platform/src/backoff', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/backoff')>()),
+vi.mock('../../platform/src/backoff', () => ({
   pollDelay: () => 400,
 }))
 async function storeHere(id: string) {

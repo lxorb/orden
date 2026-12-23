@@ -73,7 +73,7 @@ const workspace = {
   spaces: SPACES,
   shownSpaces: SPACES,
   rootHolding: (path: string) => SPACES.find((one) => path.startsWith(`${one.root}/`))?.root ?? null,
-  itemMeta: { of: () => null, set: () => undefined },
+  itemMeta: { of: () => null, set: () => undefined, hear: () => undefined },
   activeSpaceId: 'work',
   get activeSpace() {
     return SPACES.find((one) => one.id === this.activeSpaceId) ?? null
@@ -236,12 +236,10 @@ async function crate(command: string, args: Args = {}): Promise<unknown> {
       return null
   }
 }
-vi.mock('../src/lib/platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../src/lib/platform/src/tauri')>()),
+vi.mock('../src/lib/platform/src/tauri', () => ({
   invoke: withLook(crate),
 }))
-vi.mock('../src/lib/crate/src/native', async (original) => ({
-  ...(await original<typeof import('../src/lib/crate/src/native')>()),
+vi.mock('../src/lib/crate/src/native', () => ({
   Channel: class {
     onmessage: (message: unknown) => void = () => undefined
   },
@@ -281,17 +279,17 @@ vi.mock('../src/lib/link-index/src/api', () => {
     notesMoved = (...args: unknown[]) => indexed.push({ root: this.root, asked: 'notesMoved', args })
     follow = (op: FileOp) => (op.op === 'moved' ? this.notesMoved(op.from, op.to) : undefined)
     noteSaved = () => undefined
+    hearSaves = () => undefined
+    hearIndexed = () => undefined
   }
   return { links: new Links(), spaceLinks: () => new Links() }
 })
-vi.mock('@orden/scan/search/query', async (original) => ({
-  ...(await original<typeof import('@orden/scan/search/query')>()),
+vi.mock('@orden/scan/search/query', () => ({
   parseQuery: (text: string) => ({ text }),
 }))
 const searched: string[] = []
 let ended = 'whole'
-vi.mock('../src/lib/search/src/api', async (original) => ({
-  ...(await original<typeof import('../src/lib/search/src/api')>()),
+vi.mock('../src/lib/search/src/api', () => ({
   searched: async (root: string, query: { text: string }, _most: number, excluded: string[]) => {
     searched.push(root)
     const hits = [...files]
@@ -326,8 +324,7 @@ const docs = {
   ),
   writeNote: vi.fn(async (_agent: unknown, at: At, _text?: string, _rev?: string) => ({ path: at.path, rev: 'r2' })),
 }
-vi.mock('../src/lib/agent-docs/src/api', async (original) => ({
-  ...(await original<typeof import('../src/lib/agent-docs/src/api')>()),
+vi.mock('../src/lib/agent-docs/src/api', () => ({
   agentDocs: () => Promise.resolve({ notes: docs }),
 }))
 vi.mock('../src/lib/automation/src/agent-events', () => import('../src/lib/automation/test/fakes'))
@@ -439,8 +436,7 @@ providePort('web.pages', {
   articleOf: async (page) => (await (await webNotes()).articleOf(page)).html,
   clipNote: async (page, on) => (await webNotes()).clipNote(page, on),
 })
-vi.mock('../src/lib/history/src/api', async (original) => ({
-  ...(await original<typeof import('../src/lib/history/src/api')>()),
+vi.mock('../src/lib/history/src/api', () => ({
   versionsOf: () => Promise.resolve([{ at: 1_000, size: 9, path: '/h/1', by: '' }]),
   versionText: () => Promise.resolve('old words'),
 }))
@@ -449,7 +445,6 @@ const papersRead = vi.hoisted(() => [] as string[])
 vi.mock('../src/lib/pdf/src/api', async (original) => {
   const real = await original<typeof import('../src/lib/pdf/src/api')>()
   return {
-    ...real,
     openDocument: (path: string) => Promise.reject(new Error(`no PDF at ${path}`)),
     paperBytesOf: async (...[at, reach]: Parameters<typeof real.paperBytesOf>) => {
       if (await real.paperInReach(at, reach)) papersRead.push(at.file)
@@ -470,7 +465,7 @@ vi.mock('../src/lib/tasks-model/src/api', async (original) => {
     channel: () => null,
   })
   await store.opened({ owner: null, server: null, device: 'test' })
-  return { ...real, todos: store }
+  return { todos: store }
 })
 vi.mock('../src/lib/rows/src/rows.svelte', async () => {
   const { noteRowsOf } = await import('@orden/scan/rows')

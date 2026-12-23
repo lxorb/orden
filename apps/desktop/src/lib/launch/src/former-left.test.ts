@@ -1,8 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
 const homes = vi.hoisted(() => ({ left: ['/old/ch.emilvinu.x'] as string[] | null }))
-vi.mock('../../platform/src/tauri', async (real) => ({
-  ...(await real<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string) =>
     command === 'former_homes' && homes.left
       ? Promise.resolve({ homes: [], left: homes.left })

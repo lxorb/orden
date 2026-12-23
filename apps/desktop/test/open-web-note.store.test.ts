@@ -9,8 +9,7 @@ const disk = new Disk()
 const ROOT = '/space'
 const LINK = `${ROOT}/Site.url`
 let rows: { label: string; run: () => void }[] = []
-vi.mock('../src/lib/ui-kit/src/api', async (original) => ({
-  ...(await original<typeof import('../src/lib/ui-kit/src/api')>()),
+vi.mock('../src/lib/ui-kit/src/api', () => ({
   menu: { replace: (made: typeof rows) => (rows = made) },
 }))
 providePort('backend.web', {

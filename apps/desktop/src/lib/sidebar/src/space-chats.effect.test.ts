@@ -10,7 +10,6 @@ vi.mock('../../accounts/src/client', async (actual) => {
     return Promise.resolve({ chats: on })
   }
   return {
-    ...real,
     api: new Proxy(real.api, {
       get: (held, name, through) =>
         name === 'setSpaceChats' ? setSpaceChats : (Reflect.get(held, name, through) as unknown),

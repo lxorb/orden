@@ -3,8 +3,7 @@ import { memoryStorage } from './storage'
 
 const store = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(store))
-vi.mock('../src/lib/platform/src/tauri', async (actual) => ({
-  ...(await actual<typeof import('../src/lib/platform/src/tauri')>()),
+vi.mock('../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
 }))
 const confirm = vi.hoisted(() => vi.fn((_options: { title: string; detail?: string }) => Promise.resolve(true)))

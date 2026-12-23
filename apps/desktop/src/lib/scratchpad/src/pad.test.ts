@@ -3,8 +3,8 @@ import { disk, machine } from '../../../../test/machine'
 
 const PAD = '/app/Scratchpad.md'
 const WRITING = 'orden:scratchpad-writing'
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: (command: string, args?: Record<string, unknown>) => {
       if (command === 'scratchpad_path') return Promise.resolve(PAD)
       return disk.invoke(command, args)

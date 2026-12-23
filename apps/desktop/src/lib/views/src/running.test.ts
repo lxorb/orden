@@ -14,8 +14,7 @@ const { written, listed, moved, plan, before, writing, ran, shut, disk } = vi.ho
   moved: [] as string[],
   plan: { folder: '' },
 }))
-vi.mock('@orden/bases', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@orden/bases')>()),
+vi.mock('@orden/bases', () => ({
   repeatDue: (note: { made?: unknown }) => (note.made === '2026-10-24' ? null : { day: '2026-10-24', missed: [] }),
   readBase: (text: string) => {
     const base = { text, orden: { id: 'tasks' }, filters: text === 'broken' ? 'status == (' : undefined, extra: {} }
@@ -35,8 +34,7 @@ vi.mock('./automate', () => ({
     }
   },
 }))
-vi.mock('./act', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./act')>()),
+vi.mock('./act', () => ({
   writeEach: async (pairs: { row: unknown; change: { note?: unknown } }[], changing: (row: unknown) => void) => {
     writing.now++
     writing.most = Math.max(writing.most, writing.now)
@@ -82,16 +80,14 @@ vi.mock('./templates', () => ({
   templatesFolder: async () => 'Templates',
   templateWords: async () => '# Daily\n',
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: async () => undefined,
   readText: async (path: string) => (
     disk.reads++,
     { 'Round.base': 'round', 'Broken.base': 'broken' }[path.split('/').at(-1) ?? ''] ?? disk.read
   ),
 }))
-vi.mock('../../file-writes/src/api', async (original) => ({
-  ...(await original<typeof import('../../file-writes/src/api')>()),
+vi.mock('../../file-writes/src/api', () => ({
   ...changesIn(written),
 }))
 vi.mock('../../protect/src/api', () => ({

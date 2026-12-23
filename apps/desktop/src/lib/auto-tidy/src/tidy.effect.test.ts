@@ -2,8 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { flushSync } from 'svelte'
 import { providePort, webPages } from '@orden/contracts'
 
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: (command: string) => Promise.resolve(command === 'read_note' ? '' : undefined),
   readText: () => Promise.resolve(''),
 }))

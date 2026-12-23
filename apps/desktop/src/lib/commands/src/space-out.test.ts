@@ -2,8 +2,7 @@ import { providePort } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const world = vi.hoisted(() => ({ files: [] as string[], written: [] as string[] }))
-vi.mock('../../web-backend/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../web-backend/src/api')>()),
+vi.mock('../../web-backend/src/api', () => ({
   exportSpace: (_root: string, name: string, _metaOf: unknown, leftOut: (path: string) => boolean) => {
     world.written = world.files.filter((path) => !leftOut(path))
     return Promise.resolve(`/picked/${name}`)

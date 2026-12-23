@@ -1,12 +1,10 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
 const server = vi.hoisted(() => ({ answers: [] as (Blob | null)[], asked: 0 }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: () => Promise.resolve(),
 }))
-vi.mock('./http', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./http')>()),
+vi.mock('./http', () => ({
   fileOf: () => {
     server.asked++
     return Promise.resolve(server.answers.shift() ?? null)

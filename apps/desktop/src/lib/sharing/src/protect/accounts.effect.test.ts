@@ -4,7 +4,7 @@ import { settle } from '../../../../../test/effects/settle'
 
 vi.mock('../../../protect/src/password', async (original) => {
   const real = await original<typeof import('../../../protect/src/password')>()
-  return { ...real, hashPassword: (words: string) => real.hashPassword(words, { n: 16, r: 1, p: 1 }) }
+  return { hashPassword: (words: string) => real.hashPassword(words, { n: 16, r: 1, p: 1 }) }
 })
 
 const owner = vi.hoisted(() => ({ can: false }))

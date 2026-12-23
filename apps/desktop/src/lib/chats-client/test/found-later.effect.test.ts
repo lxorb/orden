@@ -6,8 +6,7 @@ const meta = { topic: '', posting: 'writers', slowmode: 0 }
 const row = { id: CHAT, space: 'space', role: 'write', members: 2, lastSeq: 0, lastAt: null, lastBy: null }
 const listed = { ...row, readSeq: 0, mentions: 0, notify: null, mutedUntil: null, meta }
 const server = vi.hoisted(() => ({ reminders: [] as unknown[] }))
-vi.mock('../../accounts/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/api')>()),
+vi.mock('../../accounts/src/api', () => ({
   request: (path: string) => {
     if (path === '/v2/chats/reminders') return Promise.resolve(server.reminders.shift())
     return Promise.resolve(path === '/v2/chats' ? { chats: [listed] } : {})

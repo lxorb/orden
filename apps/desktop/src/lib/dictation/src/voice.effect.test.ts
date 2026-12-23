@@ -77,7 +77,7 @@ vi.mock('../../accounts/src/account.svelte', () => ({
     get me() {
       return world.token
     },
-    forgetWithSession: (clear: () => void) => (world.signOut = clear),
+    forgetWithSession: (clear: () => void) => void world.leaving.push(clear),
   },
 }))
 vi.mock('../../ai-providers/src/api', () => ({ transcriberNow: () => world.provider }))
@@ -338,7 +338,7 @@ describe('a dictation that could not be written down (#2536)', () => {
     expect(button().getAttribute('aria-label')).toBe('Try again')
   })
   test('goes with the account that spoke it', async () => {
-    world.signOut()
+    for (const clear of world.leaving) clear()
     await settle()
     expect(button().getAttribute('aria-label')).toBe('Dictate')
   })

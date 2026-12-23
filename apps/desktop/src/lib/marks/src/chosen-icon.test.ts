@@ -34,9 +34,8 @@ files.set('/Home/Lecture.pages.pdf', '%PDF')
 const reads = () => drive.asked('read_note')
 const asked = () => [...drive.asked('file_stamp'), ...drive.asked('path_exists')]
 const relative = (path: string) => (path.startsWith(`${index.root}/`) ? path.slice(index.root.length + 1) : path)
-vi.mock('../../platform/src/tauri', (original) => machine(original))
-vi.mock('../../link-index/src/api', async (original) => ({
-  ...(await original<typeof import('../../link-index/src/api')>()),
+vi.mock('../../platform/src/tauri', () => machine())
+vi.mock('../../link-index/src/api', () => ({
   links: {
     rootOf: () => index.root,
     iconOf: (path: string) => index.icons[relative(path)] ?? null,

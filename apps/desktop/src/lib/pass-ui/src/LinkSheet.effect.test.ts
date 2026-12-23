@@ -24,8 +24,7 @@ const fake = vi.hoisted(() => {
   }
 })
 vi.mock('../../pass-sync/src/store.svelte', () => ({ pass: fake.pass }))
-vi.mock('../../accounts/src/api', async (real) => ({
-  ...(await real<typeof import('../../accounts/src/api')>()),
+vi.mock('../../accounts/src/api', () => ({
   account: fake.account,
 }))
 vi.mock('../../pass-sync/src/api', async () => ({

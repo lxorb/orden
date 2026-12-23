@@ -7,8 +7,7 @@ vi.hoisted(() => {
     JSON.stringify({ step: 'welcome', trail: ['welcome'], answers: {}, signedIn: false }),
   )
 })
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+vi.mock('../../src/lib/platform/src/tauri', () => ({
   invoke: () => Promise.resolve(undefined),
 }))
 vi.mock('../../src/lib/start', () => ({ start: () => () => undefined }))

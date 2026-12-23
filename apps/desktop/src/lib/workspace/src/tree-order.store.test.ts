@@ -5,8 +5,8 @@ const held = vi.hoisted(() => ({
   slow: null as string | null,
   release: (): void => undefined,
 }))
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: async (command: string, args?: Record<string, unknown>) => {
       if (command === 'read_tree' && args?.root === held.slow) {
         held.slow = null

@@ -9,7 +9,6 @@ const drawnFor = vi.hoisted(() => [] as string[])
 vi.mock('./drawn', async (actual) => {
   const real = await actual<typeof import('./drawn')>()
   return {
-    ...real,
     answerHtml: (markdown: string, options?: { live?: boolean }) => {
       if (!options?.live) drawnFor.push(markdown)
       return real.answerHtml(markdown, options)

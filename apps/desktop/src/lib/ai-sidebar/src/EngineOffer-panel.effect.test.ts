@@ -18,13 +18,11 @@ const world = vi.hoisted(() => {
   return { engine, on: true }
 })
 vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
-vi.mock('../../opencode-client/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../opencode-client/src/api')>()),
+vi.mock('../../opencode-client/src/api', () => ({
   engine: world.engine,
   stoppedLine: (kind: string) => (kind === 'offline' ? 'No connection. Try again.' : kind),
 }))
-vi.mock('../../gates/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../gates/src/api')>()),
+vi.mock('../../gates/src/api', () => ({
   opencodeOn: () => world.on,
 }))
 vi.mock('./Conversation.svelte', () => ({ default: () => undefined }))

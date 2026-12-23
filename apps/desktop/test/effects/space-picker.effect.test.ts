@@ -1,8 +1,7 @@
 import { flushSync, mount, tick, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-vi.mock('../../src/lib/sharing/src/api', async (original) => ({
-  ...(await original<typeof import('../../src/lib/sharing/src/sharing.svelte')>()),
+vi.mock('../../src/lib/sharing/src/api', () => ({
   roleOf: (root: string) => (root === '/spaces/Lab' ? 'read' : 'owner'),
   isShared: (root: string) => root === '/spaces/Lab',
 }))

@@ -3,8 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 const readOnly = new SpaceRoles()
 
 const written = vi.hoisted(() => [] as { path: string; text: string }[])
-vi.mock('../../../file-writes/src/api', async (original) => ({
-  ...(await original<typeof import('../../../file-writes/src/api')>()),
+vi.mock('../../../file-writes/src/api', () => ({
   writeFile: (path: string, text: string) => {
     written.push({ path, text })
     return Promise.resolve()
@@ -22,8 +21,7 @@ vi.mock('../../../accounts/src/account.svelte', async (importOriginal) => {
 vi.mock('./machine.svelte', () => ({
   machine: { refresh: () => Promise.resolve(), known: { allowed: true }, refused: null },
 }))
-vi.mock('./calls', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./calls')>()),
+vi.mock('./calls', () => ({
   termSession: () => Promise.resolve({ v: 1, machine: 'm_1', session: 's_1' }),
 }))
 const { workspace } = await import('../../../workspace/src/api')

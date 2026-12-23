@@ -1,8 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 
 const drawn = vi.hoisted(() => vi.fn(async () => '<svg></svg>'))
-vi.mock('../../fences/src/api', async (original) => ({
-  ...(await original<typeof import('../../fences/src/api')>()),
+vi.mock('../../fences/src/api', () => ({
   drawDiagram: drawn,
 }))
 const { answerHtml } = await import('./drawn')

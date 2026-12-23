@@ -21,7 +21,6 @@ const filling = vi.hoisted(() => ({ strokes: [] as InkStroke[] }))
 vi.mock('../../plane/src/api', async (original) => {
   const paint = await original<typeof import('../../plane/src/api')>()
   return {
-    ...paint,
     fillInk: (...args: Parameters<typeof paint.fillInk>) => {
       const [ctx, strokes, palette, rank] = args
       filling.strokes = [...strokes]

@@ -221,12 +221,10 @@ const fake = vi.hoisted(() => {
     },
   }
 })
-vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
+vi.mock('../src/lib/platform/src/tauri', () => ({
   invoke: withLook(fake.invoke),
 }))
-vi.mock('../src/lib/accounts/src/client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/accounts/src/client')>()),
+vi.mock('../src/lib/accounts/src/client', () => ({
   api: fake.api,
 }))
 vi.mock('../src/lib/collab/src/api', () => ({
@@ -650,8 +648,7 @@ describe('the loop', () => {
 describe('the second engine', () => {
   const quiet = { status: 'idle', lastError: null, lastSyncedAt: null, stop: () => Promise.resolve() }
   const engine = (runner: object) =>
-    vi.doMock('../src/lib/sync-client/src/api', async (importOriginal) => ({
-      ...(await importOriginal<object>()),
+    vi.doMock('../src/lib/sync-client/src/api', () => ({
       runner,
     }))
   async function launched() {
@@ -683,7 +680,7 @@ describe('the second engine', () => {
     inAWindow()
     account.user = { ...account.user!, syncVersion: 2 }
     await launched()
-    await vi.waitFor(() => expect(sync.engine).toBe(runner))
+    await vi.waitFor(() => expect(sync.engine).toHaveProperty('roleKept', runner.roleKept))
     Object.assign(account, { spaces: [], listed })
     remote.calls = []
     expect(roleOf('/Plan')).toBe(role)

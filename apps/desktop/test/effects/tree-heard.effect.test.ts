@@ -2,7 +2,7 @@ import { flushSync, mount, tick, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../machine'
 
-vi.mock('../../src/lib/platform/src/tauri', (original) => machine(original, { isDesktop: false }))
+vi.mock('../../src/lib/platform/src/tauri', () => machine({ isDesktop: false }))
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { pane } = await import('../../src/lib/panes/src/api')
 const Tree = (await import('../../src/lib/sidebar/src/Tree.svelte')).default

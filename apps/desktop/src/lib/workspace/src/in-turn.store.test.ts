@@ -4,8 +4,8 @@ import { disk, machine } from '../../../../test/machine'
 const refused = vi.hoisted(() => ({ times: 0 }))
 type Asked = (command: string, args: Record<string, unknown>) => Promise<unknown> | undefined
 const outside = vi.hoisted(() => ({ asked: null as Asked | null }))
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: (command: string, args?: Record<string, unknown>) => {
       if (command === 'write_note' && refused.times > 0) {
         refused.times -= 1

@@ -13,8 +13,7 @@ const secrets = new Map<string, string>()
 const told: string[] = []
 const machine = { readable: true, standing: { state: 'missing' } as { state: string; program?: string }, starts: true }
 let made = 0
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   openExternal: () => Promise.resolve(),
 }))

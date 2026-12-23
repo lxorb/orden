@@ -61,7 +61,6 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../accounts/src/client')>()
   const said = original.through((token) => Promise.resolve(token))
   return {
-    ...original,
     api: {
       invitation: () =>
         world.blocked

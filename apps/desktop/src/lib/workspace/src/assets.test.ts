@@ -3,15 +3,13 @@ import { describe, expect, test, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({ BASE: '' }))
 const asset = vi.hoisted(() => ({ relative: null as string | null, asked: [] as Record<string, unknown>[] }))
-vi.mock('../../accounts/src/client', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../accounts/src/client', () => ({
   api: { putBlob: () => new Promise(() => undefined) },
   get BASE() {
     return api.BASE
   },
 }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: async (command: string, args?: { name?: string }) => {
     if (command === 'save_asset') {
       if (args?.name === 'full.pages') throw new Error('No space left on device')

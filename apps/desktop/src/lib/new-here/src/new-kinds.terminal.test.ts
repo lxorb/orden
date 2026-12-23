@@ -2,8 +2,7 @@ import { providePort } from '@orden/contracts'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 const opened: (string | undefined)[] = []
-vi.mock('../../platform/src/tauri', async (actual) => ({
-  ...(await actual<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
 }))
 const shownPicker: (string | undefined)[] = []

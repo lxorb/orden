@@ -5,8 +5,7 @@ theirs.add('/home/me/Orden/Shared')
 
 const written: { under: string; size: number; more: boolean; fresh?: boolean }[] = []
 let refused = ''
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: { under: string; bytes: Uint8Array; more?: boolean; fresh?: boolean }) => {
     if (command === 'explorer_write') {
       if (args.under.startsWith(refused) && refused) return Promise.reject(new Error('it is there'))
@@ -25,8 +24,7 @@ vi.mock('./commands', () => ({
   listFolder: (path: string) => Promise.resolve({ path, parent: null, own: false, cut: false, entries: [] }),
 }))
 vi.mock('./open', () => ({ inASpace: (path: string) => path.startsWith('/home/me/Orden/') }))
-vi.mock('./changes', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./changes', () => ({
   carry: () => Promise.resolve(),
 }))
 const record = vi.fn()

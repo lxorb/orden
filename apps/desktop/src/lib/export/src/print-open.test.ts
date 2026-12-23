@@ -5,8 +5,7 @@ const world = vi.hoisted(() => ({
   trusted: true,
   printed: [] as unknown[],
 }))
-vi.mock('./context', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./context')>()),
+vi.mock('./context', () => ({
   openTarget: () => ({
     kind: world.kind,
     text: '{}',
@@ -18,16 +17,14 @@ vi.mock('./context', async (importOriginal) => ({
   }),
 }))
 vi.mock('./print', () => ({ printNote: () => Promise.resolve() }))
-vi.mock('../../plane/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../plane/src/api')>()),
+vi.mock('../../plane/src/api', () => ({
   drawingOf: (open: unknown) => open,
   printCanvas: (drawing: unknown) => {
     world.printed.push(drawing)
     return Promise.resolve()
   },
 }))
-vi.mock('../../pages/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../pages/src/api')>()),
+vi.mock('../../pages/src/api', () => ({
   pagesOut: () =>
     Promise.resolve({
       pagesOutOf: (open: unknown) => open,

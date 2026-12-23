@@ -31,8 +31,7 @@ vi.mock('../../workspace/src/api', () => ({
     return Promise.resolve(wrote)
   },
 }))
-vi.mock('../../ui-controls/src/api', async (actual) => ({
-  ...(await actual<object>()),
+vi.mock('../../ui-controls/src/api', () => ({
   copyText: (text: string) => {
     copied.push(text)
     return Promise.resolve()

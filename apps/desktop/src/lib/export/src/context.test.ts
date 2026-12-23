@@ -42,8 +42,7 @@ vi.mock('../../link-index/src/api', () => ({
 }))
 const lands = vi.hoisted(() => new Map<string, string>())
 const themeFiles = vi.hoisted(() => new Map<string, string>())
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args?: { path?: string }) => {
     if (command === 'list_themes')
       return Promise.resolve(

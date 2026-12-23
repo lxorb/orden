@@ -9,8 +9,7 @@ const host = vi.hoisted(() => ({
   calls: [] as { on: unknown }[],
   kept: [] as boolean[],
 }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   platform: () => 'windows',
   invoke: (command: string, args: { on?: unknown }) => {
@@ -18,8 +17,7 @@ vi.mock('../../platform/src/api', async (original) => ({
     return Promise.resolve(true)
   },
 }))
-vi.mock('../../parting/src/api', async (original) => ({
-  ...(await original<typeof import('../../parting/src/api')>()),
+vi.mock('../../parting/src/api', () => ({
   keptInTray: (hide: unknown) => host.kept.push(hide !== null),
 }))
 async function started(stored: string | null) {

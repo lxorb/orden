@@ -4,8 +4,7 @@ import { unlocks } from './unlocked.svelte'
 import { account } from '../../accounts/src/api'
 
 const os = vi.hoisted(() => ({ name: '' }))
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   platform: () => os.name,
 }))
 const ROOT = '/space'

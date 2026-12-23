@@ -50,16 +50,14 @@ async function crate(command: string, args: Record<string, unknown>): Promise<un
   if (command === 'web_open') heard.get('orden://web-painted')?.({ payload: { tab: args.tab, url: args.url } })
   return undefined
 }
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: async (command: string, args?: Record<string, unknown>) => {
     calls.push({ command, args: args ?? {}, at: Date.now() })
     return crate(command, args ?? {})
   },
 }))
-vi.mock('../../windows/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../windows/src/api')>()),
+vi.mock('../../windows/src/api', () => ({
   hearHere: (name: string, tell: (event: { payload: unknown }) => void) => {
     heard.set(name, tell)
     return Promise.resolve(() => undefined)

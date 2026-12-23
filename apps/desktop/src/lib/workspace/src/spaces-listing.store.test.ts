@@ -7,8 +7,8 @@ const held = vi.hoisted(() => ({
   gate: null as Promise<void> | null,
   making: null as Promise<void> | null,
 }))
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: async (command: string, args?: Record<string, unknown>) => {
       if (command === 'list_spaces') {
         if (held.refuse) throw new Error('the folder would not list')

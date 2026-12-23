@@ -8,20 +8,17 @@ vi.mock('../../workspace/src/api', async (original) => {
   vi.spyOn(real.workspace, 'loadTree').mockResolvedValue(undefined)
   vi.spyOn(real.workspace, 'pageNoteForPdf').mockResolvedValue(null)
   return {
-    ...real,
     storeBeside: (_bytes: ArrayBuffer, note: string, name: string) => {
       world.stored.push(`${note} ${name}`)
       return Promise.resolve(world.full ? null : `https://orden.so/i/${name}`)
     },
   }
 })
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   onDisk: () => Promise.resolve('gone'),
   takenOnDisk: () => Promise.resolve(false),
 }))
-vi.mock('../../file-writes/src/api', async (original) => ({
-  ...(await original<typeof import('../../file-writes/src/api')>()),
+vi.mock('../../file-writes/src/api', () => ({
   writeNewNote: (path: string, text: string) => {
     world.files.set(path, text)
     return Promise.resolve(path)

@@ -3,9 +3,7 @@ import { disk, machine } from './machine'
 
 const SITE = '/space/Site.url'
 const handed = vi.fn((_url: string) => Promise.resolve())
-vi.mock('../src/lib/platform/src/tauri', (original) =>
-  machine(original, { isDesktop: false, isMobile: true, openExternal: handed }),
-)
+vi.mock('../src/lib/platform/src/tauri', () => machine({ isDesktop: false, isMobile: true, openExternal: handed }))
 const { workspace } = await import('../src/lib/workspace/src/api')
 const { Tab } = await import('../src/lib/documents/src/api')
 const holdSpaces = (...spaces: { id: string; name: string; root: string }[]) => workspace.changeSpaces(() => spaces)

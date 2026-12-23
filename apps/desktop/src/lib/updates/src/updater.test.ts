@@ -18,8 +18,7 @@ const world = vi.hoisted(() => ({
   relaunched: 0,
   relaunchFails: false,
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   isNative: true,
   invoke: (command: string, args?: unknown) => {

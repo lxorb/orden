@@ -2,8 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 
 const marks = new Set<string>()
 let answers: (() => void)[] | null = null
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isVault: async (root: string) => {
     const is = marks.has(root)
     if (answers) await new Promise<void>((go) => answers?.push(go))

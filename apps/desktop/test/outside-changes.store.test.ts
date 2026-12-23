@@ -3,8 +3,8 @@ import { disk, machine } from './machine'
 
 const versions: string[] = []
 const writes: string[] = []
-vi.mock('../src/lib/platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../src/lib/platform/src/tauri', () =>
+  machine({
     invoke: (command: string, args?: Record<string, unknown>) => {
       if (command === 'snapshot_note') versions.push(String(args?.content))
       if (command === 'write_note') writes.push(String(args?.content))

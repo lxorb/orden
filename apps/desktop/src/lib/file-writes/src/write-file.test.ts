@@ -6,8 +6,7 @@ const said: { kind: string; path: string; text: string }[] = []
 let alone = false
 let there = false
 let appears = false
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   platform: () => 'linux',
   invoke: (command: string, args?: { taken?: string; fresh?: string }) => {
     order.push(command)

@@ -8,8 +8,7 @@ const held = vi.hoisted(() => {
   }
   return { disk: null as import('../../../../test/disk').Disk | null, checked: true, sent: [] as string[] }
 })
-vi.mock('../../crate/src/api', async (original) => ({
-  ...(await original<typeof import('../../crate/src/api')>()),
+vi.mock('../../crate/src/api', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => {
     held.sent.push(command)
     return held.disk!.invoke(command, args)
@@ -19,13 +18,11 @@ const THEIRS = '/notes/Theirs'
 vi.mock('../../sharing/src/api', async (original) => {
   const real = await original<typeof import('../../sharing/src/api')>()
   return {
-    ...real,
     canWriteAt: (path: string) =>
       (!held.checked || (path !== THEIRS && !path.startsWith(`${THEIRS}/`))) && real.canWriteAt(path),
   }
 })
-vi.mock('../../gates/src/api', async (original) => ({
-  ...(await original<typeof import('../../gates/src/api')>()),
+vi.mock('../../gates/src/api', () => ({
   basesOn: () => true,
 }))
 const { Disk } = await import('../../../../test/disk')

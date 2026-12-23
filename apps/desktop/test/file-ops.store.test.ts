@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from './machine'
 
-vi.mock('../src/lib/platform/src/tauri', (original) => machine(original))
+vi.mock('../src/lib/platform/src/tauri', () => machine())
 const { workspace, acrossStarting } = await import('../src/lib/workspace/src/api')
 await (await acrossStarting()).startAcross()
 const { sync } = await import('../src/lib/sync-store/src/api')

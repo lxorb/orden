@@ -3,8 +3,7 @@ import { expect, test, vi } from 'vitest'
 import { providePort, type PlaneShown } from '@orden/contracts'
 
 const asked: PlaneShown[] = []
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   readText: () => Promise.resolve('{"nodes":[],"edges":[]}'),
 }))
 vi.stubGlobal('IntersectionObserver', function seen(told: (entries: { isIntersecting: boolean }[]) => void) {

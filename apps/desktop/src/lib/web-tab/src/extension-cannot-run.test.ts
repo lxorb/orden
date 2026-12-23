@@ -2,8 +2,7 @@ import { render } from 'svelte/server'
 import { expect, test, vi } from 'vitest'
 
 const asked: { command: string; args: Record<string, unknown> | undefined }[] = []
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => {
     asked.push({ command, args })
     return Promise.resolve(undefined)

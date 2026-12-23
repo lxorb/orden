@@ -21,23 +21,20 @@ const world = vi.hoisted(() => ({
   kept: true,
   logged: [] as string[],
 }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   onTheActivity: () => true,
   log: (_level: string, said: string) => void world.logged.push(said),
 }))
 vi.mock('../../sharing/src/api', () => ({ canWriteAt: (path: string) => path.startsWith('/mine') }))
 vi.mock('../../panes/src/api', () => ({ views: { of: () => null } }))
-vi.mock('@orden/contracts', async (original) => ({
-  ...(await original<typeof import('@orden/contracts')>()),
+vi.mock('@orden/contracts', () => ({
   commandRowsLoaded: () => Promise.resolve(),
 }))
 vi.mock('../../commands/src/api', () => ({
   appCommands: () => ['new', 'signout'].map((id) => ({ id, run: () => void world.ran.push(id) })),
 }))
 vi.mock('./NotesShare.svelte', () => ({ default: null }))
-vi.mock('../../share-sheet/src/api', async (original) => ({
-  ...(await original<typeof import('../../share-sheet/src/api')>()),
+vi.mock('../../share-sheet/src/api', () => ({
   shareShown: () =>
     Promise.resolve({
       askOver: (show: (asking: object) => unknown) => show({}),
@@ -50,8 +47,7 @@ vi.mock('../../share-sheet/src/api', async (original) => ({
       sayShared: (words: string) => void world.said.push(words),
     }),
 }))
-vi.mock('../../tasks-model/src/api', async (original) => ({
-  ...(await original<typeof import('../../tasks-model/src/api')>()),
+vi.mock('../../tasks-model/src/api', () => ({
   tickTask: (...asked: unknown[]) => {
     world.ticked.push(asked)
     return Promise.resolve(world.kept)

@@ -1,8 +1,7 @@
 import 'fake-indexeddb/auto'
 import { expect, test, vi } from 'vitest'
 
-vi.mock('../../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../../platform/src/tauri', () => ({
   invoke: () => Promise.reject(new Error('not here')),
 }))
 const { deleteThread, listThreads, newThread, writeThread } = await import('./threads')

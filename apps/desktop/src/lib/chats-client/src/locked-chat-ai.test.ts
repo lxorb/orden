@@ -8,12 +8,10 @@ const world = vi.hoisted(() => ({
   read: 0,
 }))
 const THERAPY = { id: 'c', name: 'therapy', root: '/s/Work', path: '/s/Work/Private/therapy.chat' }
-vi.mock('../../protect/src/api', async (original) => ({
-  ...(await original<typeof import('../../protect/src/api')>()),
+vi.mock('../../protect/src/api', () => ({
   protection: { agentsMay: (path: string) => !path.includes('/Private') },
 }))
-vi.mock('../../ai-providers/src/api', async (original) => ({
-  ...(await original<typeof import('../../ai-providers/src/api')>()),
+vi.mock('../../ai-providers/src/api', () => ({
   complete: async () => {
     world.asked++
     return 'urgent'

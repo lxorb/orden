@@ -33,8 +33,7 @@ vi.mock('../../ui-kit/src/prompt.svelte', () => ({
     },
   },
 }))
-vi.mock('../../workspace/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../workspace/src/api')>()),
+vi.mock('../../workspace/src/api', () => ({
   accountAddress: () => null,
   storeImage: () => {
     if (world.full && world.stored >= world.full) return Promise.reject(new Error('The account is out of space'))
@@ -45,8 +44,7 @@ vi.mock('../../workspace/src/api', async (importOriginal) => ({
 vi.mock('../../platform/src/bytes', () => ({
   fileBytes: () => Promise.resolve(new Uint8Array([1])),
 }))
-vi.mock('../../pdf/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../pdf/src/api')>()),
+vi.mock('../../pdf/src/api', () => ({
   loading: (library: { getDocument: (source: object) => unknown }, data: Uint8Array) => library.getDocument({ data }),
   pdfjs: () =>
     Promise.resolve({

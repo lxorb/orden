@@ -25,8 +25,7 @@ vi.mock('../../accounts/src/api', () => ({
     },
   },
 }))
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   isNative: true,
   isDesktop: true,
   platform: () => 'linux',

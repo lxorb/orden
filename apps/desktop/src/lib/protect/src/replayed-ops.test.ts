@@ -1,8 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
 const rehomes = vi.hoisted(() => [] as (() => void)[])
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: (command: string) =>
     command === 'rehome_snapshots'
       ? new Promise((done) => rehomes.push(() => done(0)))

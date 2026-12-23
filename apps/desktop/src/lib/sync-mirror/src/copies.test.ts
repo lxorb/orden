@@ -25,9 +25,7 @@ const said = async () => ({
 vi.mock('../../accounts/src/api', async (original) => {
   const real = await original<typeof import('../../accounts/src/api')>()
   return {
-    ...real,
     api: {
-      ...real.api,
       changes: async () => ({ notes: [await said()], cursor: theirs.version, more: false }),
       readNote: async () => ({ note: await said(), content: theirs.words }),
       saidAs: () => Promise.reject(new Error('no such version')),

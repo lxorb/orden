@@ -4,8 +4,8 @@ import '../../sync-ports'
 import { expect, test, vi } from 'vitest'
 
 const refused = vi.hoisted(() => ({ times: 0, unsure: false }))
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: withLook((command: string, args?: Record<string, unknown>) => {
       if (command === 'write_note' && refused.times > 0) {
         refused.times -= 1

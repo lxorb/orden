@@ -45,7 +45,7 @@ vi.stubGlobal('fetch', (_url: string, init: { method?: string; body?: string } =
   }
   return Promise.resolve(new Response(JSON.stringify({ settings: server.settings }), { status: 200 }))
 })
-vi.mock('../../workspace/src/api', async (actual) => ({ ...(await actual<object>()), workspace }))
+vi.mock('../../workspace/src/api', () => ({ workspace }))
 vi.mock('../../accounts/src/account.svelte', async () => ({
   account: (await import('../../accounts/test/fakes')).accountDouble('a'),
 }))

@@ -12,8 +12,8 @@ const microphone = vi.hoisted(() => ({
 }))
 const room = { full: false }
 const said = vi.hoisted(() => [] as string[])
-vi.mock('../../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../../platform/src/tauri', () =>
+  machine({
     isDesktop: false,
     invoke: (command: string, args: Record<string, unknown> = {}) => {
       if (command !== 'save_asset') return disk.invoke(command, args)
@@ -31,16 +31,14 @@ vi.mock('../../../platform/src/tauri', (original) =>
     },
   }),
 )
-vi.mock('./microphone', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./microphone')>()),
+vi.mock('./microphone', () => ({
   listen: async (piece: (blob: Blob, type: string) => void, over?: (why: string) => void) => {
     await microphone.opens
     Object.assign(microphone, { piece, over })
     return { type: 'audio/webm', stop: () => Promise.resolve() }
   },
 }))
-vi.mock('@orden/contracts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@orden/contracts')>()),
+vi.mock('@orden/contracts', () => ({
   sayNotice: (words: string) => void said.push(words),
 }))
 vi.stubGlobal('navigator', { userAgent: '', locks: fakeLocks() })

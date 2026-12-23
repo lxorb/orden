@@ -4,8 +4,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { signedIn } from '../../../../test/signed-in'
 
 const forgotten = vi.hoisted(() => [] as string[])
-vi.mock('./store', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./store')>()),
+vi.mock('./store', () => ({
   forgetSyncStore: (id: string) => {
     forgotten.push(id)
     return Promise.resolve()
@@ -15,8 +14,7 @@ const devices = vi.hoisted(() => ({
   asked: 0,
   answer: (): Promise<unknown> => Promise.resolve({ devices: [] }),
 }))
-vi.mock('../../accounts/src/client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/client')>()),
+vi.mock('../../accounts/src/client', () => ({
   request: () => {
     devices.asked += 1
     return devices.answer()

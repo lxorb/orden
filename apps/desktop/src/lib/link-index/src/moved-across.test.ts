@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+vi.mock('../../platform/src/tauri', () => machine())
 const { spaceLinks } = await import('./api')
 const { startup } = await import('../../launch/src/api')
 void startup.shown()

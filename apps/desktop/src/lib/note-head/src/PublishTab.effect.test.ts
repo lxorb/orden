@@ -4,23 +4,19 @@ import { settle } from '../../../../test/effects/settle'
 import { serveSyncStore } from '../../../../test/sync-store'
 
 const world = vi.hoisted(() => ({ asked: [] as string[] }))
-vi.mock('../../accounts/src/client', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../accounts/src/client')>()
-  return {
-    ...original,
-    api: {
-      notePublished: () => Promise.resolve({ published: null }),
-      publishPreview: () => {
-        world.asked.push('preview')
-        return Promise.resolve('<p>page</p>')
-      },
-      publishNote: () => {
-        world.asked.push('publish')
-        return Promise.reject(new Error('no'))
-      },
+vi.mock('../../accounts/src/client', () => ({
+  api: {
+    notePublished: () => Promise.resolve({ published: null }),
+    publishPreview: () => {
+      world.asked.push('preview')
+      return Promise.resolve('<p>page</p>')
     },
-  }
-})
+    publishNote: () => {
+      world.asked.push('publish')
+      return Promise.reject(new Error('no'))
+    },
+  },
+}))
 vi.mock('../../protect/src/synced', () => ({ pushWays: () => Promise.resolve() }))
 const { account } = await import('../../accounts/src/api')
 const { workspace } = await import('../../workspace/src/api')

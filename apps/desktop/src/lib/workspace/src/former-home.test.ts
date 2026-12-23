@@ -9,8 +9,7 @@ const homes = vi.hoisted(() => ({
   dumped: null as string | null,
 }))
 const relaunched = () => asked.filter((one) => one.command === 'restart').length
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args?: unknown) => {
     asked.push({ command, args })
     if (command === 'keep_after_move') {

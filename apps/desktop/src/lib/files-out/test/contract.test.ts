@@ -19,13 +19,11 @@ import {
 const reached: string[] = []
 const given: { name: string; blob: Blob }[] = []
 const disk = vi.hoisted(() => new Map<string, string>())
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   fileBytes: (path: string) => Promise.resolve(new TextEncoder().encode(disk.get(path) ?? '')),
 }))
-vi.mock('../../web-backend/src/api', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('../../web-backend/src/api', () => ({
   diskPathOf: (path: string) => {
     reached.push(`disk ${path}`)
     return Promise.resolve(path)

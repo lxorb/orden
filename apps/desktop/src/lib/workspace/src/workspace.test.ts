@@ -30,8 +30,7 @@ const holding: { write: Promise<void> | null; read: Promise<void> | null; readPa
 }
 const trash: { id: string; path: string; content: string }[] = []
 const disk: { tree: unknown } = { tree: undefined }
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     sent.push({

@@ -4,8 +4,7 @@ const state = vi.hoisted(() => ({
   native: true,
   answers: new Map<string, unknown>(),
 }))
-vi.mock('./tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./tauri', () => ({
   get isNative() {
     return state.native
   },

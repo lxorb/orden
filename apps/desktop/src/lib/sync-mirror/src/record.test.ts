@@ -20,8 +20,7 @@ providePort('sync.workspace', {
   },
 })
 const invoked: { command: string; path: string }[] = []
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: withLook((command: string, args: Record<string, unknown>) => {
     const was = args.was as { token?: string } | 'none' | undefined
     if (command === 'write_note' && was !== undefined && was !== 'none') {

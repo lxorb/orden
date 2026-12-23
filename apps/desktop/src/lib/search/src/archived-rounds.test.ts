@@ -16,8 +16,7 @@ vi.mock('./space', () => ({
       ends.push(done)
     }),
 }))
-vi.mock('../../scratchpad/src/api', async (original) => ({
-  ...(await original<typeof import('../../scratchpad/src/api')>()),
+vi.mock('../../scratchpad/src/api', () => ({
   scratchpadHits: async () => [],
 }))
 const { workspace } = await import('../../workspace/src/api')

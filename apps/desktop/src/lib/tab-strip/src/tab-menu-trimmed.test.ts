@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const windowed = vi.hoisted(() => ({ calls: [] as boolean[] }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: () => Promise.resolve(undefined),
   currentWindow: () =>
     Promise.resolve({

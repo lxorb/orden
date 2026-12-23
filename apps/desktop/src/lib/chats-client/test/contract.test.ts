@@ -17,8 +17,7 @@ const server = vi.hoisted(() => {
   const settings: Record<string, Record<string, unknown>> = {}
   return { settings, offline: false }
 })
-vi.mock('../../accounts/src/client', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('../../accounts/src/client', () => ({
   api: {
     saveSettings: (me: Me, patch: Record<string, unknown>) =>
       me.ask((token) => {

@@ -15,8 +15,7 @@ function stubs() {
 }
 stubs()
 const folder = vi.hoisted(() => ({ files: new Map<string, string>() }))
-vi.mock('../../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../../platform/src/tauri', () => ({
   isDesktop: true,
   isNative: true,
   platform: () => 'linux',

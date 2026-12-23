@@ -2,8 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const saved = vi.hoisted(() => [] as [string, unknown][])
 const net = vi.hoisted(() => ({ down: false }))
-vi.mock('../../accounts/src/client', async (actual) => ({
-  ...(await actual<typeof import('../../accounts/src/client')>()),
+vi.mock('../../accounts/src/client', () => ({
   api: {
     saveSettings: (token: string, patch: unknown) => {
       if (net.down) return Promise.reject(new Error('offline'))

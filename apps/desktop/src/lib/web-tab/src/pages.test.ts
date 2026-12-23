@@ -33,13 +33,11 @@ const lateBy = new Map<string, number>()
 const onSent = new Map<string, () => void>()
 let opensAtOnce = false
 let passes = false
-vi.mock('../../gates/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../gates/src/api')>()),
+vi.mock('../../gates/src/api', () => ({
   passOn: () => passes,
 }))
 const closing = new Set<string>()
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: async (command: string, args?: Record<string, unknown>) => {
     calls.push({ command, args: args ?? {} })
@@ -69,8 +67,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   },
 }))
 const heard = new Map<string, (event: { payload: unknown }) => void>()
-vi.mock('../../windows/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../windows/src/api')>()),
+vi.mock('../../windows/src/api', () => ({
   hearHere: (name: string, tell: (event: { payload: unknown }) => void) => {
     heard.set(name, tell)
     return Promise.resolve(() => undefined)

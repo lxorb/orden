@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 
 const newest = () => [...disk.folders].at(-1) ?? ''
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+vi.mock('../../platform/src/tauri', () => machine())
 vi.mock('./open', () => ({ inASpace: () => true }))
 const { newFolder } = await import('./changes')
 beforeEach(() => disk.reset())

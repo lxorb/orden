@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, vi } from 'vitest'
+import './real'
 import { memoryStorage } from './storage'
 
 type Timer = ReturnType<typeof setTimeout>
@@ -47,7 +48,7 @@ afterAll(() => {
   pending.clear()
 })
 
-const own = new WeakSet<object>()
+const own = new WeakSet()
 const first = new WeakMap<object, [string, string][]>()
 function give(kept: [string, string][] = []) {
   const one = memoryStorage(new Map(kept))
@@ -67,14 +68,17 @@ let started = false
 beforeEach(() => {
   const one = globalThis.localStorage as Partial<Storage> | undefined
   if (!whole(one)) return
-  const kept = started ? (first.get(one) ?? entries(one)) : entries(one)
-  started = true
-  if (own.has(one)) return give(kept)
-  first.set(one, kept)
   const now = entries(one)
-  if (now.length === kept.length && kept.every(([key, value]) => one.getItem(key) === value)) return
-  one.clear()
-  for (const [key, value] of kept) one.setItem(key, value)
+  const kept = started ? (first.get(one) ?? now) : now
+  started = true
+  const same = now.length === kept.length && kept.every(([key, value]) => one.getItem(key) === value)
+  if (own.has(one)) give(kept)
+  else {
+    first.set(one, kept)
+    if (!same) one.clear()
+    if (!same) for (const [key, value] of kept) one.setItem(key, value)
+  }
+  if (!same && typeof StorageEvent === 'function') window.dispatchEvent(new StorageEvent('storage'))
 })
 afterEach(() => vi.dynamicImportSettled())
 const waitFor = vi.waitFor

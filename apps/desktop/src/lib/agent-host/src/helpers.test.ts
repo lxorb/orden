@@ -1,8 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 
 const asked = vi.hoisted(() => [] as Record<string, unknown>[])
-vi.mock('../../ai-chat/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../ai-chat/src/api')>()),
+vi.mock('../../ai-chat/src/api', () => ({
   helperRun: () =>
     Promise.resolve({
       runAgent: (_args: unknown, asker: Record<string, unknown>) => {

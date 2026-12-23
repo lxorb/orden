@@ -3,9 +3,8 @@ import { expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 
 const chosen = vi.hoisted((): { choose: ((files: File[]) => void) | null } => ({ choose: null }))
-vi.mock('../../platform/src/tauri', (original) => machine(original))
-vi.mock('../../ui-controls/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../ui-controls/src/api')>()),
+vi.mock('../../platform/src/tauri', () => machine())
+vi.mock('../../ui-controls/src/api', () => ({
   chooseFiles: () => new Promise((resolve) => (chosen.choose = resolve)),
 }))
 const { insertPicture } = await import('./insert-picture')

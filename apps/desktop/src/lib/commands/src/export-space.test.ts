@@ -3,12 +3,8 @@ import { describe, expect, test, vi } from 'vitest'
 const order = vi.hoisted(() => [] as string[])
 const answers = vi.hoisted(() => [] as unknown[])
 const waiting = vi.hoisted(() => [] as (() => void)[])
-vi.mock('../../platform/src/api', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../platform/src/api')>()
-  return { ...original, isDesktop: true, internal: { ...original.internal, routed: () => true } }
-})
-vi.mock('../../web-backend/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../web-backend/src/api')>()),
+vi.mock('../../platform/src/api', () => ({ isDesktop: true, internal: { routed: () => true } }))
+vi.mock('../../web-backend/src/api', () => ({
   exportSpace: (...args: unknown[]) => {
     order.push('read the space')
     answers.push(args[4])

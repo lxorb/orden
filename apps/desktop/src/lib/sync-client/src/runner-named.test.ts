@@ -6,7 +6,6 @@ const line = vi.hoisted(() => ({ up: true }))
 vi.mock('../../accounts/src/client', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../accounts/src/client')>()
   return {
-    ...original,
     api: new Proxy(original.api, {
       get: (target, key): unknown =>
         key === 'renameSpace'

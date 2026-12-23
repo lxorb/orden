@@ -4,8 +4,7 @@ const theirs = new SpaceRoles()
 theirs.add('/home/me/Orden/Shared')
 
 const carried: { sources: string[]; folder: string; how: string }[] = []
-vi.mock('./changes', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./changes', () => ({
   carry: (_view: unknown, sources: string[], folder: string, how: string) => {
     carried.push({ sources, folder, how })
     return Promise.resolve()

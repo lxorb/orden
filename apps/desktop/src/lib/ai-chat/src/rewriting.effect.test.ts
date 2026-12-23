@@ -2,8 +2,7 @@ import { EditorState, EditorView, SharedDoc, sharing } from '@orden/editor'
 import { expect, test, vi } from 'vitest'
 
 const completed = vi.hoisted(() => ({ count: 0, stream: (_: string): void => undefined }))
-vi.mock('../../ai-providers/src/api', async (original) => ({
-  ...(await original<typeof import('../../ai-providers/src/api')>()),
+vi.mock('../../ai-providers/src/api', () => ({
   complete: ({ stream }: { stream: (piece: string) => void }) => {
     completed.count++
     completed.stream = stream

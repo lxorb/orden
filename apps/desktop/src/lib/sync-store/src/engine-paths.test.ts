@@ -6,8 +6,7 @@ const held = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(held))
 vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ spaces: [] }), { status: 200 })))
 const FILES = vi.hoisted((): Record<string, string> => ({ parent: '/spaces/Uni/Analysis II/Analysis II.md' }))
-vi.mock('../../launch/src/api', async (original) => ({
-  ...(await original<typeof import('../../launch/src/api')>()),
+vi.mock('../../launch/src/api', () => ({
   startup: { turn: () => Promise.resolve() },
 }))
 vi.mock('../../sync-client/src/api', () => ({

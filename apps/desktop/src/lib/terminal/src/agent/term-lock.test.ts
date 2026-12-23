@@ -22,8 +22,7 @@ vi.mock('../../../workspace/src/api', () => ({
   },
 }))
 const keys: unknown[] = []
-vi.mock('../../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../platform/src/api')>()),
+vi.mock('../../../platform/src/api', () => ({
   invoke: (_command: string, args?: { key?: string }) => {
     keys.push(args?.key)
     return Promise.resolve({ status: 'error', code: 'denied', message: 'the reader said no' })

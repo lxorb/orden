@@ -4,8 +4,7 @@ import { firstFrame, JOIN_SHELL, SETUP_SHELL } from './entry-mount'
 vi.hoisted(() => {
   localStorage.setItem('orden:setup', JSON.stringify('done'))
 })
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+vi.mock('../../src/lib/platform/src/tauri', () => ({
   invoke: () => Promise.resolve(undefined),
 }))
 vi.mock('../../src/lib/start', () => ({ start: () => () => undefined }))
