@@ -69,6 +69,7 @@ interface Names {
   byPlace: Map<string | null, Map<string, Set<TreeEntry>>>
 }
 const NOBODY = ''
+const BY_WORDS = '*'
 const namesOf = new WeakMap<TreeState, Names>()
 function placeName(names: Names, entry: TreeEntry) {
   if (entry.deleted) return
@@ -163,13 +164,14 @@ function changesOf(entry: TreeEntry): Record<string, number> {
   if (!entry.changesBy && entry.by !== undefined && entry.seq !== entry.deletedIn) add(entry.by, entry.seq)
   return out
 }
-function changedSince(entry: TreeEntry, seen: number, device: string | undefined): boolean {
-  return Object.entries(changesOf(entry)).some(([by, at]) => at > seen && by !== device)
+function changedSince(entry: TreeEntry, seen: number, device: string | undefined, settled = 0): boolean {
+  const knew = (by: string) => (by === BY_WORDS ? (entry.deletedIn ?? 0) > seen : by === device)
+  return Object.entries(changesOf(entry)).some(([by, at]) => at > Math.max(seen, settled) && !knew(by))
 }
 function stamp(state: TreeState, entry: TreeEntry, device: string | undefined) {
   entry.changesBy = changesOf(entry)
   entry.seq = tick(state)
-  if (device === undefined) delete entry.by
+  if (device === undefined || device === BY_WORDS) delete entry.by
   else entry.by = device
 }
 function changed(state: TreeState, entry: TreeEntry, device: string | undefined) {
@@ -344,10 +346,10 @@ class Rules {
       if (folder?.deleted && folder.deletedIn === entry.deletedIn) this.gone([entry, ...comesBackWith(state, entry.id)])
       return { op: op.op, ok: true }
     }
-    const since = Math.max(op.seen, entry.deletedIn ?? 0)
     const held = under(state, entry.id).filter((one) => !one.deleted)
     const inside = held.filter((one) => !this.hidden(one.id))
-    if (changedSince(entry, since, device) || inside.some((one) => changedSince(one, op.seen, device))) {
+    const others = inside.some((one) => changedSince(one, op.seen, device))
+    if (others || changedSince(entry, op.seen, device, entry.deletedIn)) {
       return { op: op.op, refused: 'edited' }
     }
     const going = new Set([entry.id, ...inside.map((one) => one.id)])
@@ -421,7 +423,7 @@ export function applyOp(state: TreeState, op: Op, context: OpContext): OpResult 
 export function contentChanged(state: TreeState, id: string, device?: string): number {
   const entry = state.entries.get(id)
   if (!entry) return state.cursor
-  if (entry.deleted) put(state, entry, entry, undefined)
+  if (entry.deleted) put(state, entry, entry, BY_WORDS)
   changed(state, entry, device)
   entry.docSeq = entry.seq
   if (device === undefined) delete entry.docBy
