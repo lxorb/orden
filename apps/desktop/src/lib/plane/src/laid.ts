@@ -11,6 +11,7 @@ export interface Flow {
   from: InkPoint | null
   over: number
   walked: boolean
+  owed: boolean
   last: Laid | null
   run: number
   begun: boolean
@@ -28,6 +29,7 @@ export function flowing(stroke: InkStroke, streamline: number, length = 0): Flow
     from: null,
     over: 0,
     walked: false,
+    owed: false,
     last: null,
     run: 0,
     begun: false,
@@ -52,11 +54,15 @@ export function entered(flow: Flow, point: InkPoint, out: Laid[]) {
   if (span === 0) return
   const lay = (at: InkPoint) => {
     flow.walked = true
+    flow.owed = false
     const laid = laidAt(flow, at, false)
     if (laid) out.push(laid)
   }
   for (let at = step - flow.over; at < span; at += step) lay(between(from, point, at / span))
   flow.over = (flow.over + span) % step
+  if (flow.over > 0) return
+  if (flow.owed) lay(point)
+  else flow.owed = true
 }
 export function ended(flow: Flow, laid: readonly Laid[]): readonly Laid[] {
   const { first, from } = flow

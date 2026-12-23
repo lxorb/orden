@@ -136,6 +136,11 @@ describe('a click or a tap leaves a dot, not a smear', () => {
       expect(shape(ours)).toEqual(shape(theirs))
     }
   })
+  test('a line made of steps of exactly one pixel keeps its corner', () => {
+    const steps = Array.from({ length: 121 }, (_, at) => point(Math.min(at, 60), Math.max(0, at - 60)))
+    const away = drawn(outlineOf(stroke(steps))).map(({ x, y }) => Math.min(Math.abs(y), Math.abs(x - 60)))
+    expect(Math.max(...away)).toBeLessThan(4)
+  })
   test('a mark too short to taper is as broad as the nib and no broader', () => {
     for (const tool of round) {
       const size = INK_STYLES[tool].size
