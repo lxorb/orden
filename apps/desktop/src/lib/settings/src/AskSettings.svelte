@@ -26,14 +26,11 @@
   export async function ask() {
     const port = portOf('settings.ask')
     if (busy || !port.ok) return
+    clear()
     asked = said
     const all = offers()
-    const mine = ++session
+    const mine = session
     busy = true
-    trouble = null
-    unready = false
-    answer = null
-    skipped = []
     try {
       const reply = await port.value.ask(brief(all), said)
       if (mine !== session) return
@@ -62,6 +59,7 @@
     answer = null
     trouble = null
     unready = false
+    skipped = []
   }
 </script>
 
