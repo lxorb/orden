@@ -291,7 +291,11 @@ async function sessionsEnded(env: Env, userId: string, ended: readonly Ended[]):
   }
   await forgetEndedTargets(env, userId)
 }
-export async function endEverySession(env: Env, userId: string, except = ''): Promise<number> {
+export async function endEverySession(
+  env: Env,
+  userId: string,
+  { except = '', along = [] }: { except?: string; along?: readonly D1PreparedStatement[] } = {},
+): Promise<number> {
   const [sessions] = await env.DB.batch<Ended>([
     env.DB.prepare('delete from sessions where user_id = ? and token_hash <> ? returning id, token_hash').bind(
       userId,
@@ -299,6 +303,7 @@ export async function endEverySession(env: Env, userId: string, except = ''): Pr
     ),
     env.DB.prepare('delete from oauth_grants where user_id = ?').bind(userId),
     env.DB.prepare('delete from oauth_codes where user_id = ?').bind(userId),
+    ...along,
   ])
   const ending = sessions?.results ?? []
   await sessionsEnded(env, userId, ending)
@@ -315,8 +320,8 @@ sessions.delete('/:id', async (context) => {
   return context.json({ ok: ending.length > 0 })
 })
 sessions.delete('/', async (context) => {
-  const mine = await sessionIn(context.req.header('authorization'))
-  return context.json({ ended: await endEverySession(context.env, context.get('user').id, mine) })
+  const except = await sessionIn(context.req.header('authorization'))
+  return context.json({ ended: await endEverySession(context.env, context.get('user').id, { except }) })
 })
 auth.post('/signout', async (context) => {
   const token = tokenIn(context.req.header('authorization'))

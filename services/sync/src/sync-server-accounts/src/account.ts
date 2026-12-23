@@ -111,7 +111,7 @@ account.delete('/', async (context) => {
   const key = await sha256(ticket ?? '')
   if ((await cachedValue(context.env, TICKETS, key)) !== user.id) return context.json({ error: TOOK_TOO_LONG }, 400)
   const deleteAfter = now() + KEPT_FOR
-  await context.env.DB.batch([
+  const along = [
     context.env.DB.prepare('update users set delete_after = ?, delete_warned_at = null where id = ?').bind(
       deleteAfter,
       user.id,
@@ -119,8 +119,8 @@ account.delete('/', async (context) => {
     cacheRow(context.env, LEFT, key, String(deleteAfter), A_DAY),
     context.env.DB.prepare('delete from cached where scope = ? and value = ?').bind(TICKETS, user.id),
     context.env.DB.prepare('delete from mcp_tokens where user_id = ?').bind(user.id),
-  ])
-  await endEverySession(context.env, user.id)
+  ]
+  await endEverySession(context.env, user.id, { along })
   try {
     await told(context.env, user.email, leavingSetMessage(dayOf(deleteAfter)))
   } catch (error) {

@@ -233,6 +233,14 @@ describe('thirty days to change its mind', () => {
     }
     expect((await call(env, '/v1/spaces', { token: theirs })).status).toBe(200)
   })
+  test('asking is one step: where any part of it fails nothing has changed, and the same ticket still works', async () => {
+    const ticket = await ticketFor()
+    env.db.exec("create trigger down before delete on sessions begin select raise(abort, 'down'); end")
+    expect((await confirm(ticket)).status).toBe(500)
+    expect(env.db.prepare('select delete_after from users where email = ?').get(ME)).toEqual({ delete_after: null })
+    env.db.exec('drop trigger down')
+    expect((await confirm(ticket)).status).toBe(200)
+  })
   test('asking mails the day to the address, and still answers when that mail may not be sent', async () => {
     const ticket = await ticketFor()
     const said = await mail(() => confirm(ticket))
