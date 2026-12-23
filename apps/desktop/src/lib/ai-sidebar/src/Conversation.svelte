@@ -28,7 +28,7 @@
   import { COPY, DONE, EDIT } from './paths'
   import Tool from './Tool.svelte'
 
-  const { ongoto, ready }: { ongoto?: ((line: number) => void) | undefined; ready: boolean } = $props()
+  const { ready }: { ready: boolean } = $props()
   let talk = $state<HTMLElement>()
   let atEnd = $state(true)
   let seen = 0
@@ -283,7 +283,6 @@
           sources={sourcesFor(turns, index)}
           last={index === lastModel}
           live={(running || !!chat.head?.elsewhere) && pending === undefined && index === turns.length - 1}
-          {ongoto}
         />
       {/if}
     {/each}

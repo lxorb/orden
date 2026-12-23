@@ -28,11 +28,7 @@
   import { engine } from '../../opencode-client/src/api'
   import { opencodeOn } from '../../gates/src/api'
 
-  const {
-    ongoto,
-    wide = false,
-    tab,
-  }: { ongoto?: ((line: number) => void) | undefined; wide?: boolean; tab?: Tab } = $props()
+  const { wide = false, tab }: { wide?: boolean; tab?: Tab } = $props()
   const host = untrack(() => tab?.id ?? (wide ? 'tab' : 'side'))
   setHost(host)
   let turning = $state(false)
@@ -231,7 +227,7 @@
         <EngineOffer />
       {:else}
         <div class="conversation" data-chat-view bind:this={conversation}>
-          <Conversation {ongoto} {ready} />
+          <Conversation {ready} />
           {#if ready && side.of !== null && side.of === head?.id && chat.host === host}
             <QuickQuestion quick={side} docked />
           {/if}
