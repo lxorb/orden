@@ -3,9 +3,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
-use tauri::{AppHandle, Emitter as _};
+use tauri::AppHandle;
 
-use crate::verbs::{Event, EVENT};
+use crate::shell::tell;
+use crate::verbs::Event;
 
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 static STOPPED: AtomicBool = AtomicBool::new(false);
@@ -49,9 +50,9 @@ pub fn cancelled(since: Since) -> bool {
 pub fn end_thread(app: &AppHandle, thread: &str) {
     ended(thread);
     for approval in crate::approvals::ended_in(thread) {
-        let _ = app.emit(EVENT, Event::Answered { approval });
+        tell(app, Event::Answered { approval });
     }
-    let _ = app.emit(EVENT, Event::Ended { thread: thread.to_owned() });
+    tell(app, Event::Ended { thread: thread.to_owned() });
 }
 pub fn ended(thread: &str) {
     turns_of(thread, |turns| turns.ended += 1);
@@ -70,7 +71,7 @@ pub fn halt(app: &AppHandle, agent: &str) {
     let fresh = HALTED.held().get_or_insert_with(HashSet::new).insert(agent.to_string());
     crate::process::end_all(Some(agent));
     if fresh {
-        let _ = app.emit(EVENT, Event::Paused { agent: agent.to_string() });
+        tell(app, Event::Paused { agent: agent.to_string() });
     }
 }
 pub fn quitting() {
@@ -85,7 +86,7 @@ pub fn stop(app: &AppHandle) -> bool {
             (host.close_tabs)(app);
         }
     }
-    let _ = app.emit(EVENT, Event::Stopped { closed: again });
+    tell(app, Event::Stopped { closed: again });
     again
 }
 pub fn resume(app: &AppHandle, agent: Option<&str>) {
@@ -102,7 +103,7 @@ pub fn resume(app: &AppHandle, agent: Option<&str>) {
             (Some(_), None) => {}
         }
     }
-    let _ = app.emit(EVENT, Event::Resumed { agent: agent.unwrap_or_default().to_string() });
+    tell(app, Event::Resumed { agent: agent.unwrap_or_default().to_string() });
 }
 #[cfg(test)]
 mod tests {

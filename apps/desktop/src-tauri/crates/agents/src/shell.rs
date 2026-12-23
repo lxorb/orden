@@ -4,7 +4,7 @@ use std::sync::{Mutex, Once, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
-use tauri::{AppHandle, Emitter as _, Listener as _, Manager as _};
+use tauri::{AppHandle, Emitter as _, Manager as _};
 
 use crate::grants::Lease;
 use crate::verbs::{Category, Event, EVENT};
@@ -61,12 +61,6 @@ pub fn start(app: &AppHandle) {
         let notifying = app.clone();
         let _ = app.run_on_main_thread(move || {
             notifications(&notifying);
-        });
-        let hearing = app.clone();
-        app.listen_any(EVENT, move |event| {
-            if let Ok(event) = serde_json::from_str::<Event>(event.payload()) {
-                news(&hearing, event);
-            }
         });
         let looking = app.clone();
         orden_base::lane::aside(move || loop {
@@ -139,7 +133,7 @@ fn changed(app: &AppHandle) {
         return;
     };
     crate::process::keep_only(&agents);
-    let _ = app.emit(EVENT, Event::Connected { agents });
+    tell(app, Event::Connected { agents });
     settle(app);
 }
 fn settle(app: &AppHandle) {
@@ -233,7 +227,8 @@ fn let_go(app: &AppHandle) {
         }
     });
 }
-fn news(app: &AppHandle, event: Event) {
+pub(crate) fn tell(app: &AppHandle, event: Event) {
+    let _ = app.emit(EVENT, &event);
     let words = with(|shell| shell.words.clone());
     let question = matches!(event, Event::Asked { .. });
     let (title, body) = match event {

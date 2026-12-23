@@ -5,10 +5,10 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::{AppHandle, Emitter as _};
+use tauri::AppHandle;
 
 use crate::grants::Grant;
-use crate::verbs::{Answer, Approval, ApprovalAnswer, Category, Event, EVENT};
+use crate::verbs::{Answer, Approval, ApprovalAnswer, Category, Event};
 use orden_base::letters::spelled_out;
 
 const EXPIRES: Duration = Duration::from_secs(24 * 60 * 60);
@@ -197,15 +197,13 @@ pub fn ask_unoffered(app: &AppHandle, unoffered: Unoffered, asking: Asking<'_>) 
     ask_telling(Asking { category: unoffered.into(), ..asking }, told(app))
 }
 fn told(app: &AppHandle) -> impl FnOnce(Event) + '_ {
-    move |event| {
-        let _ = app.emit(EVENT, event);
-    }
+    move |event| crate::shell::tell(app, event)
 }
 pub fn granted(app: &AppHandle, asking: Asking<'_>, answer: ApprovalAnswer) -> Approval {
     let one = asking.held(answer, Spent::By(None));
     let approval = one.approval.clone();
     held().push(one);
-    let _ = app.emit(EVENT, Event::Answered { approval: approval.clone() });
+    told(app)(Event::Answered { approval: approval.clone() });
     approval
 }
 pub fn ask(app: &AppHandle, asking: Asking<'_>) -> Option<Answer> {
@@ -315,7 +313,7 @@ pub fn expire(app: &AppHandle) {
         })
         .collect();
     for approval in expired {
-        let _ = app.emit(EVENT, Event::Answered { approval });
+        told(app)(Event::Answered { approval });
     }
 }
 pub fn waiting_on(agent: &str, tab: &str, category: Category) -> Option<Approval> {
