@@ -7,11 +7,15 @@ const sent = vi.hoisted(() => ({
   calls: [] as { command: string; args: Record<string, unknown> }[],
   full: false,
 }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../platform/src/api')>()),
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     sent.calls.push({ command, args })
-    return sent.full ? Promise.reject(new Error('the disk is full')) : Promise.resolve(0)
+    return Promise.resolve(0)
+  },
+  keepVersion: (path: string, content: string) => {
+    sent.calls.push({ command: 'snapshot_note', args: { path, content } })
+    return Promise.resolve(!sent.full)
   },
   isDesktop: true,
   isNative: true,
@@ -76,15 +80,12 @@ describe('the versions kept while a note is being written in', () => {
     expect(sent.calls.map((one) => one.args.path)).toEqual(['/notes/a.md', '/notes/b.md'])
     stop()
   })
-  test('and nothing at all when nothing has been typed in', () => {
-    const stop = recovery.start()
-    sent.calls = []
-    vi.advanceTimersByTime(DEFAULT_MINUTES * MINUTE)
-    expect(commands()).toEqual([])
-    stop()
-  })
-  test('leaves a note nobody has typed in alone, however long it stays open', () => {
-    open.notes = [{ key: 'a', path: '/notes/a.md', text: 'one', revision: 0 }]
+  test.each([
+    ['no note is open', []],
+    ['nobody typed in the one that is', [{ key: 'a', path: '/notes/a.md', text: 'one', revision: 0 }]],
+    ['it has nothing in it', [{ key: 'a', path: '/notes/a.md', text: '   \n', revision: 1 }]],
+  ])('and nothing at all where %s', (_, notes) => {
+    open.notes = notes
     const stop = recovery.start()
     sent.calls = []
     vi.advanceTimersByTime(DEFAULT_MINUTES * MINUTE)
@@ -100,14 +101,6 @@ describe('the versions kept while a note is being written in', () => {
     sent.full = false
     await vi.advanceTimersByTimeAsync(2 * DEFAULT_MINUTES * MINUTE)
     expect(commands()).toEqual(['snapshot_note', 'snapshot_note'])
-    stop()
-  })
-  test('and one with nothing in it', () => {
-    open.notes = [{ key: 'a', path: '/notes/a.md', text: '   \n', revision: 1 }]
-    const stop = recovery.start()
-    sent.calls = []
-    vi.advanceTimersByTime(DEFAULT_MINUTES * MINUTE)
-    expect(commands()).toEqual([])
     stop()
   })
   test('keeps a version again once the words have moved, and not before', async () => {
