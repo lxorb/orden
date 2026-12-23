@@ -249,7 +249,7 @@ export interface Opened {
 export interface SyncStore {
   readonly opened: Opened
   read<const Q extends readonly Query[]>(queries: Q): Promise<Answers<Q>>
-  write(changes: readonly Change[]): Promise<number[]>
+  write(changes: readonly Change[], lasts?: boolean): Promise<number[]>
   cleanExit(clean: boolean): Promise<void>
   close(): Promise<void>
 }

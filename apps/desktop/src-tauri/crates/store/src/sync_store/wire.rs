@@ -15,6 +15,12 @@ pub enum Query {
     Scan { table: String, space: Option<String> },
 }
 #[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Batch {
+    pub changes: Vec<Change>,
+    pub lasts: bool,
+}
+#[derive(Deserialize, Debug)]
 #[serde(tag = "t", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Change {
     Put { table: String, row: Map<String, Json> },

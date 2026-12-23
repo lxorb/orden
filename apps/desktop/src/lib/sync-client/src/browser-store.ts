@@ -30,7 +30,7 @@ export async function openWeb(account: string, made?: string): Promise<SyncStore
   return {
     opened,
     read: <const Q extends readonly Query[]>(queries: Q) => answered(db, queries),
-    write: (changes) => written(db, changes),
+    write: (changes, lasts) => written(db, changes, lasts),
     cleanExit: (clean) =>
       settled(db, ['meta'], (tx) => {
         tx.objectStore('meta').put({ key: 'clean_exit', value: clean ? 1 : 0 })
@@ -162,50 +162,56 @@ function spaceIndexRead(store: IDBObjectStore, table: TableName, space: string):
   if (table !== 'outbox') return index.getAll(space)
   return index.getAll(IDBKeyRange.bound([space, -Infinity], [space, Infinity]))
 }
-async function written(db: IDBDatabase, changes: readonly Change[]): Promise<number[]> {
+async function written(db: IDBDatabase, changes: readonly Change[], lasts = false): Promise<number[]> {
   const checked = changes.map((change) => changeOf(change))
   if (checked.length === 0) return []
   const counts = checked.map(() => 0)
   const tables = [...new Set(checked.map((change) => change.table))]
-  await settled(db, tables, (tx) => {
-    checked.forEach((change, at) => {
-      const store = tx.objectStore(change.table)
-      switch (change.t) {
-        case 'put': {
-          store.put(rowOf(change.table, change.row))
-          counts[at] = 1
-          return
-        }
-        case 'patch': {
-          const set = patchOf(change.table, change.set)
-          const found = store.get(change.key)
-          found.onsuccess = () => {
-            const row: unknown = found.result
-            if (typeof row !== 'object' || row === null) return
-            store.put({ ...row, ...set })
+  await settled(
+    db,
+    tables,
+    (tx) => {
+      checked.forEach((change, at) => {
+        const store = tx.objectStore(change.table)
+        switch (change.t) {
+          case 'put': {
+            store.put(rowOf(change.table, change.row))
             counts[at] = 1
+            return
           }
-          return
-        }
-        case 'delete': {
-          const there = store.count(change.key)
-          there.onsuccess = () => {
-            counts[at] = there.result
+          case 'patch': {
+            const set = patchOf(change.table, change.set)
+            const found = store.get(change.key)
+            found.onsuccess = () => {
+              const row: unknown = found.result
+              if (typeof row !== 'object' || row === null) return
+              store.put({ ...row, ...set })
+              counts[at] = 1
+            }
+            return
           }
-          store.delete(change.key)
-          return
-        }
-        case 'clear': {
-          const keys = spaceKeys(store, change.table, change.space)
-          keys.onsuccess = () => {
-            counts[at] = keys.result.length
-            for (const key of keys.result) store.delete(key)
+          case 'delete': {
+            const there = store.count(change.key)
+            there.onsuccess = () => {
+              counts[at] = there.result
+            }
+            store.delete(change.key)
+            return
           }
-          return
+          case 'clear': {
+            const keys = spaceKeys(store, change.table, change.space)
+            keys.onsuccess = () => {
+              counts[at] = keys.result.length
+              for (const key of keys.result) store.delete(key)
+            }
+            return
+          }
         }
-      }
-    })
-  })
+      })
+    },
+    'readwrite',
+    lasts,
+  )
   if (checked.some(unsent)) unawaited(keptForGood.ask())
   return counts
 }
@@ -225,9 +231,10 @@ function settled(
   tables: readonly string[],
   queue: (tx: IDBTransaction) => void,
   mode: IDBTransactionMode = 'readwrite',
+  lasts = true,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction([...tables], mode)
+    const tx = db.transaction([...tables], mode, { durability: lasts ? 'strict' : 'default' })
     tx.oncomplete = () => resolve()
     tx.onabort = () => reject(tx.error ?? new StoreError('the sync store rolled a batch back'))
     tx.onerror = () => reject(tx.error ?? new StoreError('the sync store failed'))

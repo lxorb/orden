@@ -27,10 +27,10 @@ describe('a folder renamed while a note was moved into it', () => {
       const space = new SpaceState(spaceRow('s', '/r', 9), entries, [], 'd', {
         platform: 'linux',
         foldsCase: true,
-      } as never)
-      const how = {
         disk,
         join: (a: string, b: string) => `${a}/${b}`,
+      } as never)
+      const how = {
         keeps: () => false,
         judged: looks(disk),
         forget: () => undefined,
@@ -59,10 +59,10 @@ describe('a folder moved into a new folder that took its old name', () => {
     const space = new SpaceState(spaceRow('s', '/r', 9), [fresh, old, plan], [], 'd', {
       platform: 'linux',
       foldsCase: true,
-    } as never)
-    await settle(space, {
       disk,
       join: (a: string, b: string) => `${a}/${b}`,
+    } as never)
+    await settle(space, {
       keeps: () => false,
       judged: looks(disk),
       forget: () => undefined,
@@ -92,10 +92,10 @@ describe('a move the disk refuses', () => {
     const space = new SpaceState(spaceRow('s', '/r', 9), [pdf, note], [], 'd', {
       platform: 'linux',
       foldsCase: true,
-    } as never)
-    await settle(space, {
       disk,
       join: (a: string, b: string) => `${a}/${b}`,
+    } as never)
+    await settle(space, {
       keeps: () => false,
       judged: looks(disk),
       forget: () => undefined,
@@ -121,10 +121,10 @@ describe('a delete or a new folder the disk refuses', () => {
     const space = new SpaceState(spaceRow('s', '/r', 9), [pdf, note], [], 'd', {
       platform: 'linux',
       foldsCase: true,
-    } as never)
-    await settle(space, {
       disk,
       join: (a: string, b: string) => `${a}/${b}`,
+    } as never)
+    await settle(space, {
       keeps: () => false,
       judged: looks(disk),
       forget: (id) => forgotten.push(id),
@@ -149,10 +149,10 @@ describe('a delete or a new folder the disk refuses', () => {
     const space = new SpaceState(spaceRow('s', '/r', 9), [folder, into, other], [], 'd', {
       platform: 'linux',
       foldsCase: true,
-    } as never)
-    await settle(space, {
       disk,
       join: (a: string, b: string) => `${a}/${b}`,
+    } as never)
+    await settle(space, {
       keeps: () => false,
       judged: looks(disk),
       forget: () => undefined,
@@ -183,10 +183,10 @@ describe('a file waiting aside', () => {
       const space = new SpaceState(spaceRow('s', '/spaces/Shared', 9, 'write'), [mover, holder, folder], [], 'd', {
         platform: 'other',
         foldsCase: false,
-      } as never)
-      await settle(space, {
         disk,
         join: (a: string, b: string) => `${a}/${b}`,
+      } as never)
+      await settle(space, {
         keeps: () => false,
         judged: looks(disk, '/spaces/Shared'),
         forget: () => undefined,
@@ -292,14 +292,16 @@ describe('a tree of many folders gone from the account', () => {
         )
       }
     }
+    const disk = new MemoryDisk()
     const space = new SpaceState(spaceRow('s', '/r', 9), rows.reverse(), [], 'd', {
       platform: 'linux',
       foldsCase: true,
+      disk,
+      join: (a: string, b: string) => `${a}/${b}`,
     } as never)
     const top = space.entries.get('top')
     if (top) space.put(top, { deleted: true })
     space.changed()
-    const disk = new MemoryDisk()
     for (const one of rows) {
       if (one.kind === 'folder') await disk.mkdir(`/r/${one.local_path}`)
       else disk.files.set(`/r/${one.local_path}`, 'x')
@@ -307,8 +309,6 @@ describe('a tree of many folders gone from the account', () => {
     const walks = vi.spyOn(space.entries, 'values')
     const forgotten: string[] = []
     await settle(space, {
-      disk,
-      join: (root, path) => `${root}/${path}`,
       keeps: () => false,
       judged: looks(disk),
       forget: (id) => forgotten.push(id),
@@ -433,11 +433,11 @@ describe('a note wanted at the name of the folder it was left in', () => {
     const space = new SpaceState(spaceRow('s', '/r', 9), [folder, note], [], 'd', {
       platform: 'linux',
       foldsCase: true,
+      disk,
+      join: (a: string, b: string) => `${a}/${b}`,
     } as never)
     space.emptied.add('work')
     const how = {
-      disk,
-      join: (a: string, b: string) => `${a}/${b}`,
       keeps: () => false,
       judged: looks(disk),
       forget: () => undefined,

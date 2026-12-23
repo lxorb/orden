@@ -185,7 +185,7 @@ export class HeldList implements HeldNotes {
     } else if (entry.local_path) {
       const path = await copyPath(core, space, entry.name, folderOf(entry.local_path))
       const to = core.world.join(space.row.root, path)
-      if (await leaving(core, space, entry, (full) => space.disk.move(full, to, 'file'))) {
+      if (await leaving(core, space, entry, (disk, full) => disk.move(full, to, 'file'))) {
         await made(core, space, { path, folder: false, kind: entry.kind as EntryKind })
         copy = to
       }
@@ -217,7 +217,7 @@ export async function writeCopy(
   for (let tries = 1; ; tries += 1) {
     const path = await copyPath(core, space, name, folder)
     try {
-      await space.disk.write(core.world.join(space.row.root, path), text, { kind: 'gone' })
+      await space.unheld.write(core.world.join(space.row.root, path), text, { kind: 'gone' })
       return path
     } catch (error) {
       if (!(error instanceof ChangedSince) || tries === 2) throw error

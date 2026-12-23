@@ -4,7 +4,7 @@ import type { Core } from './core'
 import { ChangedSince } from './world'
 import type { Doc } from './docs'
 import { unixLines } from './kinds'
-import type { SpaceState } from './places'
+import type { Act, SpaceState } from './places'
 import { LEFT } from './root-disk'
 import type { EntryRow } from './store'
 
@@ -60,9 +60,9 @@ export function notWritten(core: Core, space: SpaceState, entry: EntryRow, doc: 
   trouble(core, `${shownName(entry.name)} was not written here: ${why}`)
 }
 export function project(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): Promise<void> {
-  return space.placing([entry.id], () => projecting(core, space, entry, doc))
+  return space.placing([entry.id], (act) => projecting(core, space, entry, doc, act))
 }
-async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): Promise<void> {
+async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, act: Act): Promise<void> {
   if (core.pinned.has(entry.id) || space.foreign(entry.id)) return
   if (core.inHand.has(entry.id)) {
     core.unfolded.add(entry.id)
@@ -104,7 +104,7 @@ async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: D
   }
   try {
     if (was?.trim()) await space.disk.keep(full, was)
-    await space.disk.write(full, text, seen)
+    await act(entry.id, { t: 'write', to: path, hash: digest }, (disk) => disk.write(full, text, seen))
   } catch (error) {
     if (error instanceof ChangedSince) core.unfolded.add(entry.id)
     else if (error instanceof RootLeft) wantAgain(core, space, entry, doc)
@@ -117,11 +117,13 @@ async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: D
 export async function setAside(
   core: Core,
   space: SpaceState,
-  path: string,
+  entry: EntryRow,
   text: string,
   theirs: string,
+  act: Act,
 ): Promise<void> {
-  const disk = space.disk
+  const { disk } = space
+  const { id, local_path: path } = entry
   const full = core.world.join(space.row.root, path)
   try {
     const seen = await disk.look(full)
@@ -130,12 +132,15 @@ export async function setAside(
     if (seen.kind === 'unread') await disk.keep(full, text)
     else if (was === null || unixLines(was) !== unixLines(text)) {
       if (was?.trim()) await disk.keep(full, was)
-      await disk.write(full, text, seen)
+      await act(id, { t: 'write', to: path, hash: await core.world.digest(unixLines(text)) }, (hands) =>
+        hands.write(full, text, seen),
+      )
       mine = await disk.look(full)
       if (mine.kind !== 'text' || unixLines(mine.text) !== unixLines(text)) throw new ChangedSince(full)
     }
-    await disk.remove(full, { ...mine, kind: 'unread' })
-    await disk.write(full, theirs, { kind: 'gone' })
+    const hash = await core.world.digest(unixLines(theirs))
+    await act(id, { t: 'remove', from: path }, (hands) => hands.remove(full, { ...mine, kind: 'unread' }))
+    await act(id, { t: 'write', to: path, hash }, (hands) => hands.write(full, theirs, { kind: 'gone' }))
     readOnlyMoved(core, path)
   } catch {
     await disk.keep(full, text)
