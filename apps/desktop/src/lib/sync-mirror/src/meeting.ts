@@ -1,4 +1,4 @@
-import { isCanvasTarget, isPagesTarget, isPdfTarget, isWebTarget } from '@orden/markdown/links'
+import { isPdfTarget, isPlaneTarget, isWebTarget } from '@orden/markdown/links'
 import { inForeignCopy } from '@orden/sync-core'
 import { isUntouchedAgents } from '../../agents-seed/src/api'
 import { api, type SignIn } from '../../accounts/src/api'
@@ -63,9 +63,7 @@ async function notesOf(token: SignIn, spaceId: string): Promise<Map<string, { id
   }
 }
 function words(path: string): boolean {
-  return (
-    !isPdfTarget(path) && !isCanvasTarget(path) && !isPagesTarget(path) && !isWebTarget(path) && !inForeignCopy(path)
-  )
+  return !isPdfTarget(path) && !isPlaneTarget(path) && !isWebTarget(path) && !inForeignCopy(path)
 }
 function files(entry: Entry): Entry[] {
   return entry.children.flatMap((child) => (child.is_dir ? files(child) : [child]))

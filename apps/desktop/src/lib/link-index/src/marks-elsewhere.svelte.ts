@@ -1,5 +1,5 @@
 import { frontMatterValue } from '@orden/markdown/front-matter'
-import { isCanvasTarget, isChatTarget, isPagesTarget, isTermTarget, isWebTarget, paperOf } from '@orden/markdown/links'
+import { isChatTarget, isPagesTarget, isPlaneTarget, isTermTarget, isWebTarget, paperOf } from '@orden/markdown/links'
 import { SvelteMap } from 'svelte/reactivity'
 import { saysNothing } from '@orden/scan/note'
 import { ICON_COLOUR_KEY, ICON_KEY } from '../../ui-kit/src/api'
@@ -23,12 +23,7 @@ const NOTHING: Worn = {
   bare: false,
 }
 const wears = (path: string): boolean =>
-  isMarkdownPath(path) ||
-  isCanvasTarget(path) ||
-  isPagesTarget(path) ||
-  isWebTarget(path) ||
-  isChatTarget(path) ||
-  isTermTarget(path)
+  isMarkdownPath(path) || isPlaneTarget(path) || isWebTarget(path) || isChatTarget(path) || isTermTarget(path)
 async function wornBy(path: string, content: string): Promise<Worn> {
   if (isWebTarget(path)) {
     const said = readWebFile(path, content)
@@ -48,7 +43,7 @@ async function wornBy(path: string, content: string): Promise<Worn> {
     const term = (await import('@orden/online/term')).termOf(content)
     return { ...NOTHING, icon: term?.icon ?? null, iconColor: term?.iconColor ?? null }
   }
-  if (isCanvasTarget(path) || isPagesTarget(path)) {
+  if (isPlaneTarget(path)) {
     const { planeMarks } = await import('@orden/scan/canvas')
     const { icon, iconColor } = planeMarks(content)
     return { ...NOTHING, icon, iconColor }

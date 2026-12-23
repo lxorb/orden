@@ -1,5 +1,5 @@
 import { isOwnFile as carriedOwn, OWN_FILE as INBOX_PATH, withBlocksOf as withTasksOf } from '@orden/sync-core'
-import { isCanvasTarget, isPagesTarget, isPdfTarget, isWebTarget } from '@orden/markdown/links'
+import { isPdfTarget, isPlaneTarget, isWebTarget } from '@orden/markdown/links'
 import { inForeignCopy, hash32, isEntryId, syncDeletes } from '@orden/sync-core'
 import { api, ApiError, type RemoteNote, type SpaceFile, turnedDown } from '../../accounts/src/api'
 import {
@@ -80,7 +80,7 @@ async function settled(
   shared: () => Promise<string | null> | null | undefined,
 ): Promise<string | null> {
   if (isWebTarget(path)) return settleShortcuts(path, ours, theirs, await theirsNewer())
-  const drawn = isCanvasTarget(path) || isPagesTarget(path)
+  const drawn = isPlaneTarget(path)
   const base = await (shared() ?? (drawn ? '' : null))
   if (base === null) return null
   if (drawn) return (await import('@orden/markdown/canvas-merge')).mergeCanvasFiles(base, ours, theirs)
@@ -121,7 +121,7 @@ async function carriedElsewhere(joined: Joined, id: string, path: string, conten
   if (!joined.has(id)) return false
   const held = joined.words?.(id) ?? null
   if (held === null) return false
-  if (!isCanvasTarget(path) && !isPagesTarget(path)) return unixLines(held) !== unixLines(content)
+  if (!isPlaneTarget(path)) return unixLines(held) !== unixLines(content)
   const { readCanvas, writeCanvas } = await import('@orden/markdown/canvas')
   return writeCanvas(readCanvas(held)) !== writeCanvas(readCanvas(content))
 }
