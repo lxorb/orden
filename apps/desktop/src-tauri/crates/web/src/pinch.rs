@@ -296,12 +296,91 @@ mod wheels {
                         GetCurrentThreadId(),
                     )
                 };
+                let _ = unsafe {
+                    SetWindowsHookExW(
+                        windows::Win32::UI::WindowsAndMessaging::WH_CALLWNDPROCRET,
+                        Some(answered),
+                        HINSTANCE::default(),
+                        GetCurrentThreadId(),
+                    )
+                };
                 hooked.ok().map(|_| sending)
             })
             .as_ref()
     }
+    static TRACE: OnceLock<Option<Mutex<std::fs::File>>> = OnceLock::new();
+    fn trace(said: &str) {
+        use std::io::Write as _;
+        let file = TRACE.get_or_init(|| {
+            let path = std::env::var_os("ORDEN_PRESS_TRACE")?;
+            std::fs::File::create(path).ok().map(Mutex::new)
+        });
+        if let Some(file) = file {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default();
+            let _ = file.held().write_all(format!("{:.4} {said}\n", now.as_secs_f64()).as_bytes());
+        }
+    }
+    #[allow(unsafe_code)]
+    fn named(window: HWND) -> String {
+        let mut name = [0u16; 64];
+        let size =
+            unsafe { windows::Win32::UI::WindowsAndMessaging::GetClassNameW(window, &mut name) };
+        let name = String::from_utf16_lossy(&name[..usize::try_from(size).unwrap_or(0)]);
+        format!("{name}#{:x}", window.0 as usize & 0xFF_FFFF)
+    }
+    #[allow(unsafe_code)]
+    unsafe extern "system" fn answered(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        use windows::Win32::UI::WindowsAndMessaging::CWPRETSTRUCT;
+        if u32::try_from(code) == Ok(HC_ACTION) {
+            if let Some(one) = unsafe { (lparam.0 as *const CWPRETSTRUCT).as_ref() } {
+                if matches!(
+                    one.message,
+                    0x0007
+                        | 0x0008
+                        | 0x000A
+                        | 0x0018
+                        | 0x001F
+                        | 0x0021
+                        | 0x0201
+                        | 0x0202
+                        | 0x0215
+                        | 0x0210
+                ) {
+                    trace(&format!(
+                        "sent {:x} to {} with {:x} {:x} answered {:x}",
+                        one.message,
+                        named(one.hwnd),
+                        one.wParam.0,
+                        one.lParam.0,
+                        one.lResult.0
+                    ));
+                }
+            }
+        }
+        unsafe { CallNextHookEx(HHOOK::default(), code, wparam, lparam) }
+    }
     #[allow(unsafe_code)]
     unsafe extern "system" fn heard(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        if u32::try_from(code) == Ok(HC_ACTION) {
+            if let Some(message) = unsafe { (lparam.0 as *const MSG).as_ref() } {
+                if (0x0201..=0x0209).contains(&message.message)
+                    || message.message == 0x0245
+                    || message.message == 0x0246
+                {
+                    trace(&format!(
+                        "queued {:x} for {} removed {} age {}",
+                        message.message,
+                        named(message.hwnd),
+                        wparam.0,
+                        unsafe { windows::Win32::UI::WindowsAndMessaging::GetMessageTime() } as u32
+                            as i64
+                            - i64::from(message.time)
+                    ));
+                }
+            }
+        }
         if u32::try_from(code) == Ok(HC_ACTION) && usize::try_from(PM_REMOVE.0) == Ok(wparam.0) {
             if let Some(message) = unsafe { (lparam.0 as *mut MSG).as_mut() } {
                 if message.message == WM_MOUSEWHEEL && took(message) {
