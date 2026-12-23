@@ -71,7 +71,7 @@ export class OpenDocuments {
     if (held?.waits) this.show(note, held)
     return note
   }
-  private show(note: NoteDoc, was: NoteDoc) {
+  show(note: NoteDoc, was: NoteDoc) {
     for (const tab of this.showing()) if (tab.note === was) tab.note = note
     this.unhold((one) => one === was)
   }

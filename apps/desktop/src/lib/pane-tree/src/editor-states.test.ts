@@ -38,13 +38,9 @@ class Surface implements StateView {
   }
 }
 class Tab implements NoteTab {
-  note: { live: SharedDoc; arrivals: number }
+  note: { live: SharedDoc }
   constructor(text: string) {
-    this.note = { live: new SharedDoc(text), arrivals: 0 }
-  }
-  adopt(text: string) {
-    this.note.arrivals++
-    this.note.live.takeOn(text)
+    this.note = { live: new SharedDoc(text) }
   }
   state(): HeldState {
     return HeldState.waiting(this.note.live, editorState({ shared: this.note.live }))
@@ -55,7 +51,7 @@ function pane() {
   const view = new Surface()
   return { states, view, show: (tab: Tab) => states.show(view, tab, () => tab.state()) }
 }
-const twin = (live: SharedDoc): Tab => Object.assign(new Tab(''), { note: { live, arrivals: 0 } })
+const twin = (live: SharedDoc): Tab => Object.assign(new Tab(''), { note: { live } })
 function shows(view: Surface, tab: Tab) {
   expect(documentOf(view)).toBe(tab.note.live)
   expect(view.state.doc.toString()).toBe(tab.note.live.text.toString())
@@ -176,39 +172,12 @@ describe('which note a state is a state of', () => {
     expect(show(tab)).toBe(false)
     expect(states.count).toBe(1)
   })
-  test('the preview moving on to another note is another note', () => {
-    const { states, view, show } = pane()
-    const preview = new Tab('First')
-    const kept = new Tab('Kept')
-    show(preview)
-    view.at = 4
-    show(kept)
-    preview.adopt('Second')
-    view.scrollDOM.scrollTop = 1200
-    expect(show(preview)).toBe(true)
-    shows(view, preview)
-    expect(view.state.doc.toString()).toBe('Second')
-    expect(view.scrollDOM.scrollTop).toBe(0)
-    expect(states.count).toBe(2)
-    expect(preview.note.live.panes).toBe(1)
-  })
-  test('the preview moving on while it is the note on show is another note', () => {
-    const { states, view, show } = pane()
-    const preview = new Tab('First')
-    show(preview)
-    preview.adopt('Second')
-    expect(states.shows(preview)).toBe(false)
-    expect(show(preview)).toBe(true)
-    shows(view, preview)
-    expect(states.count).toBe(1)
-    expect(preview.note.live.panes).toBe(1)
-  })
   test('a tab pointed at another document is another note', () => {
     const { states, view, show } = pane()
     const tab = new Tab('First')
     const already = new SharedDoc('Second')
     show(tab)
-    tab.note = { live: already, arrivals: 0 }
+    tab.note = { live: already }
     expect(states.shows(tab)).toBe(false)
     expect(show(tab)).toBe(true)
     shows(view, tab)

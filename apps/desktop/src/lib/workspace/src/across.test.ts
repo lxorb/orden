@@ -618,9 +618,6 @@ describe('a file with CRLF endings', () => {
     doc.replace('a\r\nb\rc\n', false)
     expect(doc.latest).toBe('a\nb\nc\n')
     expect(doc.onDisk).toBe('a\nb\nc\n')
-    doc.adopt({ path: '/Notes/Other.md', name: 'Other.md', text: 'x\r\ny\r\n' })
-    expect(doc.latest).toBe('x\ny\n')
-    expect(doc.onDisk).toBe('x\ny\n')
     doc.replace('p\r\nq', true)
     doc.flush()
     expect(doc.text).toBe('p\nq')
@@ -759,7 +756,6 @@ describe('a merge that throws does not stop the saving', () => {
   test.each([
     ['replace', (note: NoteDoc) => vi.spyOn(note.live, 'replace')],
     ['edit', (note: NoteDoc) => vi.spyOn(note.live, 'edit')],
-    ['takeOn', (note: NoteDoc) => vi.spyOn(note.live, 'takeOn')],
   ] as const)('a throw out of the rope in %s leaves typing owed', (name, spy) => {
     const edited: NoteDoc[] = []
     const note = new NoteDoc({ kind: 'note', path: PATH, name: 'Both.md', text: BASE, dirty: false }, (one) =>
@@ -771,7 +767,6 @@ describe('a merge that throws does not stop the saving', () => {
     const act: Record<typeof name, () => void> = {
       replace: () => note.replace('x', false),
       edit: () => note.edited([{ from: 0, to: 0, insert: 'x' }], `x${BASE}`),
-      takeOn: () => note.adopt({ path: PATH, name: 'Both.md', text: 'x' }),
     }
     expect(act[name]).toThrow()
     stub.mockRestore()

@@ -845,26 +845,6 @@ describe('what saving keeps of a note', () => {
     expect(it.note.dirty).toBe(true)
     expect(it.note.holdsOwn).toBe(true)
   })
-  test('A placed note that takes on a file there while its write waits is not told as new', async () => {
-    const it = open(null, { text: '' })
-    writer = refusedOnce()
-    const path = await placed(it)
-    const B = `${SPACE}/b.md`
-    const hold = it.saving.holding(
-      path,
-      async () => {
-        await settle()
-        it.note.adopt({ path: B, name: 'b.md', text: '# b' })
-      },
-      notStalled,
-    )
-    expect(await it.saving.now(it.note, path)).toMatchObject({ kind: 'gone' })
-    await hold
-    it.type('# b more')
-    await it.saving.settled()
-    expect(written(B)).toHaveLength(1)
-    expect(it.came).toEqual([])
-  })
   test('A write that fails under a delete counts toward the third refusal', async () => {
     const it = open(A)
     refusing.set(A, 10)

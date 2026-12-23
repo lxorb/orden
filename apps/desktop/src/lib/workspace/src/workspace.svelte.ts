@@ -2454,38 +2454,18 @@ class Workspace {
     if (read.kind === 'unread') return import('./notices.svelte').then((one) => one.unread.say(path)).then(() => null)
     const doc = found ?? (options.blank ? '' : null)
     if (doc === null) return null
-    const unwritten = found === null
-    const previewing = options.preview ? this.replaceablePreview() : null
-    const reusable = previewing?.kind === 'note' ? previewing : null
-    if (reusable) {
-      reusable.note.adopt({ path, name: nameOf(path), text: doc })
-      if (unwritten) reusable.note.onDisk = null
-      this.walked(reusable, path)
-      this.placeAt(reusable, path)
-      reusable.reading = false
-      this.remember(path)
-      this.persist()
-      return reusable.note
-    }
     const note = this.document({ kind: 'note', path, name: nameOf(path), text: doc, dirty: false })
-    if (unwritten) note.onDisk = null
-    const here = this.replacedHere(options)
-    if (here?.kind === 'note') {
-      this.flush()
-      const was = here.note
-      here.note = note
-      this.walked(here, path)
-      this.placeAt(here, path)
-      here.reading = false
-      this.saving.closed(was)
-      this.remember(path)
-      this.persist()
-      return note
-    }
-    const tab = new Tab(note, this.panes.focusedId)
+    if (found === null) note.onDisk = null
+    const here = this.replacedHere(options) ?? (options.preview ? this.replaceablePreview() : null)
+    const kept = here?.kind === 'note' ? here : null
+    const was = kept?.note
+    const tab = kept ?? new Tab(note, this.panes.focusedId)
+    tab.note = note
+    tab.reading = false
     this.walked(tab, path)
     this.placeAt(tab, path)
-    this.arrive(tab, options)
+    if (was) this.saving.closed(was)
+    else this.arrive(tab, options)
     this.remember(path)
     this.persist()
     return note
@@ -3508,22 +3488,7 @@ class Workspace {
   }
   async retarget(from: string, to: string, how: Retargeting = {}): Promise<number> {
     const root = this.rootHolding(from)
-    if (!root) return 0
-    const touched = await links.retarget(from, to, root, (path) => this.documentAt(path), how)
-    this.flush()
-    for (const note of this.documents) {
-      if (!note.path || note.dirty) continue
-      const path = note.path
-      const holding = note.arrivals
-      const revision = note.revision
-      const fresh = await readText(path)
-      if (fresh === null) continue
-      if (!samePath(note.path, path) || note.arrivals !== holding || note.revision !== revision) {
-        continue
-      }
-      if (fresh !== note.text) note.readFromDisk(fresh)
-    }
-    return touched
+    return root ? links.retarget(from, to, root, (path) => this.documentAt(path), how) : 0
   }
   async keepFile(name: string, bytes: Uint8Array<ArrayBuffer>, mime: string): Promise<void> {
     const dot = name.lastIndexOf('.')

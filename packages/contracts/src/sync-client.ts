@@ -135,7 +135,6 @@ export interface SyncNote {
   readonly latest: string
   onDisk: string | null
   readonly live: object
-  readonly arrivals: number
   reads: boolean
 }
 export interface SyncOpenNote<Note extends SyncNote = SyncNote> {
