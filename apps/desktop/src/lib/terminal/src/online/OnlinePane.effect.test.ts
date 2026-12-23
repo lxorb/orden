@@ -37,6 +37,7 @@ vi.mock('../../../accounts/src/api', async (original) => {
       user: null,
       spaces: [],
       forgetWithSession: () => undefined,
+      askBeforeLeaving: () => undefined,
       holdsNoAccount: () => undefined,
     },
     request: (path: string) => {
