@@ -70,10 +70,9 @@ test('a space heard to be gone just after the list was read has the list read ag
     await runner.start()
     await runner.passNow()
     const engine = runner.engine!
-    await engine.core.commit([
-      ...engine.core.addSpace('s-gone', '/Spaces/Gone', 'write'),
-      ...engine.core.firstDone('s-gone'),
-    ])
+    engine.core.addSpace('s-gone', '/Spaces/Gone', 'write')
+    engine.core.firstDone('s-gone')
+    await engine.core.commit()
     vi.spyOn(engine, 'pass').mockRejectedValue(new Refused(404, 'no such space'))
     listing.mockClear()
     runner.kick('s-gone')
