@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest'
 import { type Desk, located } from './desk'
-import { editNote, putBackAt, undoAgent, undoSomeAt } from './edit'
+import { editNote, putBackAt, undoSomeAt } from './edit'
 import { tracksMoved, tracksOf } from './tracks'
 import { touchedBy } from './touched'
-import { deskOpen, deskWith } from './test-desk'
+import { deskOpen, deskWith, undoAgent } from './test-desk'
 
 const A = { path: 'a.md' }
 let made = 0

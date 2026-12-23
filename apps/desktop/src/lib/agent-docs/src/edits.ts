@@ -1,4 +1,5 @@
-import { type Anchor, oneEnding, type Place, readAnchor, resolve, type Selected } from './anchors'
+import { LIST_ITEM } from '@orden/markdown/links'
+import { type Anchor, leadOf, oneEnding, type Place, readAnchor, resolve, type Selected } from './anchors'
 import { isRecord } from '../../platform/src/api'
 import { DocError } from './problem'
 
@@ -7,25 +8,22 @@ export interface Replacement {
   to: number
   insert: string
 }
-type Doing =
-  | { kind: 'replace'; words: string }
-  | { kind: 'before'; words: string }
-  | { kind: 'after'; words: string }
-  | { kind: 'delete' }
+type Doing = { kind: 'replace' | 'before' | 'after'; words: string } | { kind: 'delete' }
+const WORDS = [
+  ['replace', 'replace'],
+  ['insert_before', 'before'],
+  ['insert_after', 'after'],
+] as const
 export interface AgentEdit {
   at: Anchor
   doing: Doing
 }
 const MOST_EDITS = 500
 function doingOf(edit: Record<string, unknown>): Doing {
-  const said: Doing[] = []
-  if (typeof edit.replace === 'string') said.push({ kind: 'replace', words: oneEnding(edit.replace) })
-  if (typeof edit.insert_before === 'string') {
-    said.push({ kind: 'before', words: oneEnding(edit.insert_before) })
-  }
-  if (typeof edit.insert_after === 'string') {
-    said.push({ kind: 'after', words: oneEnding(edit.insert_after) })
-  }
+  const said: Doing[] = WORDS.flatMap(([name, kind]) => {
+    const words = edit[name]
+    return typeof words === 'string' ? [{ kind, words: oneEnding(words) }] : []
+  })
   if (edit.delete === true) said.push({ kind: 'delete' })
   const [only] = said
   if (!only || said.length > 1) {
@@ -69,21 +67,19 @@ function apartFromAfter(words: string, gap: number, text: string, at: number): s
   const have = trailingBreaks(words) + leadingBreaks(text.slice(at))
   return words + '\n'.repeat(Math.max(0, gap - have))
 }
-const CHILD_ITEM = /^([ \t]+)(?:[-*+]|\d+[.)])[ \t]/
 function withKept(words: string, keep: string): string {
   const trimmed = words.replace(/\n+$/, '')
   if (keep.startsWith('\n')) return trimmed + keep
   const lines = trimmed.split('\n')
-  const lead = /^[ \t]*/.exec(lines[0] ?? '')?.[0].length ?? 0
-  const child = lines.findIndex((line, at) => at > 0 && (CHILD_ITEM.exec(line)?.[1]?.length ?? 0) > lead)
+  const lead = leadOf(lines[0] ?? '').length
+  const child = lines.findIndex((line, at) => at > 0 && (LIST_ITEM.exec(line)?.[1]?.length ?? 0) > lead)
   if (child < 1) return trimmed + keep
   return [...lines.slice(0, child - 1), `${lines[child - 1] ?? ''}${keep}`, ...lines.slice(child)].join('\n')
 }
-const ITEM_LINE = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]/
 function gapOf(place: Place, words: string): number {
   if (place.shape === 'words') return 0
-  if (place.shape === 'item') return words && !ITEM_LINE.test(words.replace(/^\n+/, '')) ? 2 : 1
-  return place.shape === 'line' ? 1 : 2
+  if (place.shape === 'paragraph' || place.shape === 'edge') return 2
+  return !words || LIST_ITEM.test(words.replace(/^\n+/, '')) ? 1 : 2
 }
 function indented(words: string, indent: string | undefined): string {
   if (!indent || words.replace(/^\n+/, '').startsWith(indent)) return words
@@ -132,24 +128,14 @@ export interface Planned {
   places: Place[]
 }
 export function plan(asked: readonly AgentEdit[], text: string, selected: Selected | null = null): Planned {
-  const places = asked.map((edit) => resolve(edit.at, text, selected))
-  const edits = asked
-    .map((edit, index) => {
-      const place = places[index] ?? { from: 0, to: 0, shape: 'words' as const }
-      return { index, change: placed(text, place, edit.doing) }
-    })
-    .sort(
-      (one, other) => one.change.from - other.change.from || one.change.to - other.change.to || one.index - other.index,
-    )
-  for (let at = 1; at < edits.length; at++) {
-    const before = edits[at - 1]
-    const after = edits[at]
-    if (!before || !after || after.change.from >= before.change.to) continue
-    throw new DocError(
-      'overlapping',
-      [asked[before.index]?.at, asked[after.index]?.at],
-      'two of the edits change the same words',
-    )
-  }
-  return { edits: edits.map((one) => one.change), places }
+  const found = asked.map(({ at, doing }) => ({ at, doing, place: resolve(at, text, selected) }))
+  const edits = found
+    .map(({ at, doing, place }) => ({ at, change: placed(text, place, doing) }))
+    .sort((one, other) => one.change.from - other.change.from || one.change.to - other.change.to)
+  edits.forEach((after, index) => {
+    const before = edits[index - 1]
+    if (!before || after.change.from >= before.change.to) return
+    throw new DocError('overlapping', [before.at, after.at], 'two of the edits change the same words')
+  })
+  return { edits: edits.map((one) => one.change), places: found.map((one) => one.place) }
 }

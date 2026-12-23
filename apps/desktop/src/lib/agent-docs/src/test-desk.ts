@@ -2,8 +2,13 @@ import { agentsOf, documentOf, EditorState, type EditorView, remoteCarets, shari
 import type { Change } from '@orden/scan/search/replace'
 import { NoteDoc } from '../../documents/src/api'
 import type { Keeping } from '../../workspace/src/api'
-import type { Desk, Space } from './desk'
+import { type Desk, located, type NoteAt, type Space } from './desk'
+import { undoSomeAt } from './edit'
+import type { Agent } from './presence'
 
+export async function undoAgent(desk: Desk, agent: Agent, at: NoteAt): Promise<{ undone: number }> {
+  return { undone: (await undoSomeAt(desk, agent, located(desk, at), null)).length }
+}
 const SPACE: Space = { id: 's1', name: 'Space', root: '/space' }
 export class Pane {
   state: EditorState
@@ -91,6 +96,7 @@ export function deskWith(notes: Record<string, string>, open: readonly string[] 
     frontView: (note) => (front?.note === note ? (front as unknown as EditorView) : null),
     linksOf: () => [],
     backlinksOf: () => [],
+    metaOf: () => ({}),
     snapshot: (path, content) => {
       kept.push({ path, content })
       return Promise.resolve()

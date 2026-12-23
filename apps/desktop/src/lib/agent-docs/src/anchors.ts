@@ -1,5 +1,5 @@
 import { frontMatterBlock } from '@orden/markdown/front-matter'
-import { blockIdOf, blockSpan, headingRows, lines, slugify } from '@orden/markdown/links'
+import { blockIdOf, blockSpan, headingRows, lines, LIST_ITEM, slugify } from '@orden/markdown/links'
 import { taskAt } from '@orden/markdown/tasks'
 import { isRecord } from '../../platform/src/api'
 import { DocError } from './problem'
@@ -12,7 +12,7 @@ export type Anchor =
   | { selection: true }
   | { start: true }
   | { end: true }
-type Shape = 'words' | 'line' | 'item' | 'paragraph' | 'edge'
+type Shape = 'words' | 'item' | 'paragraph' | 'edge'
 export interface Place {
   from: number
   to: number
@@ -213,13 +213,12 @@ function blockNamed(anchor: Extract<Anchor, { block: string }>, text: string): P
   return {
     from: start.from,
     to: end.from + end.text.length,
-    shape: ITEM.test(start.text) && !(alone && apart) ? 'item' : 'paragraph',
+    shape: LIST_ITEM.test(start.text) && !(alone && apart) ? 'item' : 'paragraph',
     keep,
     ...(indent ? { indent } : {}),
   }
 }
-const ITEM = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]/
-function leadOf(line: string): string {
+export function leadOf(line: string): string {
   return /^[ \t]*/.exec(line)?.[0] ?? ''
 }
 export function taskWords(line: string): string | null {
