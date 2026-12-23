@@ -130,14 +130,14 @@
   function covering(node: HTMLElement, level: number) {
     const from = sides[level - 1]?.from
     const row = from === undefined ? null : rowAt(level - 1, from)
-    return {
-      destroy: layer(
+    $effect(() =>
+      layer(
         true,
         () => back(level - 1),
         () => [node, row],
         null,
       ),
-    }
+    )
   }
   function insets(node: HTMLElement) {
     const style = getComputedStyle(node)

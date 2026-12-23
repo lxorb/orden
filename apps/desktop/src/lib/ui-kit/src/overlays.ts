@@ -38,6 +38,7 @@ class Overlays {
   private clickedAt = 0
   private fresh = false
   beforePress: (() => void) | null = null
+  dropLeaving: (() => void) | null = null
   private readonly watchers = new Set<() => void>()
   show(
     close: () => void,
@@ -113,6 +114,7 @@ class Overlays {
   }
   pressed(press: Pointed) {
     this.beforePress?.()
+    this.dropLeaving?.()
     this.shutBy = []
     this.clicking = null
     const target = nodeOf(press)
@@ -125,6 +127,7 @@ class Overlays {
     }
   }
   clicked(click: Pointed & Press) {
+    this.dropLeaving?.()
     const shut = this.shutBy
     this.shutBy = []
     const target = nodeOf(click)
@@ -158,6 +161,7 @@ class Overlays {
     one.close()
   }
   escape(press?: Press): boolean {
+    this.dropLeaving?.()
     const top = this.stack.pop()
     if (!top) return false
     const from = top.from
