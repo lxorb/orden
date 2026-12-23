@@ -53,9 +53,9 @@ export async function agents(host: Host, open: Thread, args: string): Promise<vo
     return
   }
   held.agent = profile.name
-  if (profile.model) host.panel.modelNamed(profile.model)
-  if (profile.effort) host.panel.setEffort(profile.effort)
-  if (profile.mode && !(await fromOthers(profile.path))) host.panel.setMode(profile.mode)
+  if (profile.model) host.panel.modelNamed(profile.model, open)
+  if (profile.effort) host.panel.setEffort(profile.effort, open)
+  if (profile.mode && !(await fromOthers(profile.path))) host.panel.setMode(profile.mode, open)
   host.touched(open)
 }
 export async function outputStyle(host: Host, open: Thread, args: string): Promise<void> {

@@ -29,7 +29,8 @@ function fakePanel(thread: Thread) {
   const log =
     (name: string) =>
     (...args: unknown[]) => {
-      calls.push(`${name}(${args.map((one) => JSON.stringify(one)).join(',')})`)
+      const said = args.filter((one) => one !== undefined).map((one) => (one === thread ? 'open' : JSON.stringify(one)))
+      calls.push(`${name}(${said.join(',')})`)
     }
   const panel = {
     text: '',
@@ -210,7 +211,7 @@ describe('the menu', () => {
     const rows = commands(panel)
     await run(rows, 'agents', 'Researcher', panel)
     expect(thread).toMatchObject({ agent: 'researcher' })
-    expect(calls).toContain('setMode("plan")')
+    expect(calls).toContain('setMode("plan",open)')
     await run(rows, 'output-style', 'concise', panel)
     expect(thread).toMatchObject({ style: 'concise' })
     await run(rows, 'output-style', 'default', panel)

@@ -21,7 +21,7 @@ export interface Attached {
   text: string
 }
 export interface Panel {
-  send(text: string): void
+  send(text: string, thread?: Thread, once?: Once): void
   newThread(): void
   showThreads(query?: string): void
   rename(name?: string, id?: string): Promise<void>
@@ -31,10 +31,10 @@ export interface Panel {
   archive(): void
   remove(): Promise<void>
   stop(): void
-  setMode(mode: Mode): void
+  setMode(mode: Mode, thread?: Thread): void
   openModels(): void
-  modelNamed(name: string): boolean
-  setEffort(effort: Effort | 'next'): void
+  modelNamed(name: string, thread?: Thread): boolean
+  setEffort(effort: Effort | 'next', thread?: Thread): void
   setFast(on?: boolean): void
   compact(focus?: string): void
   openContext(): void

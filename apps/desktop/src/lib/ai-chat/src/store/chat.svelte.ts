@@ -59,6 +59,7 @@ import {
 import {
   type Draft,
   type Effort,
+  type Engine,
   type EngineEvent,
   FIRST_MODE,
   type Goal,
@@ -115,6 +116,7 @@ const KEEP_QUIET = 1_000
 const KEEP_AT_MOST = 3_000
 const ANSWER_BEAT = 30_000
 const LOST = 'lost'
+const NO_PROVIDER = 'Add an AI provider in Settings first.'
 export interface Queued {
   id: string
   text: string
@@ -222,14 +224,19 @@ class Chat implements Panel {
     return ai.providerFor('ask')
   }
   get provider(): Provider | null {
-    const id = this.head?.provider
-    return (id ? ai.provider(id) : null) ?? this.providerForNew()
+    return this.providerOf(this.head)
+  }
+  private providerOf(head: Pick<Head, 'provider'> | null): Provider | null {
+    return (head && ai.provider(head.provider)) ?? this.providerForNew()
   }
   get model(): ModelInfo | null {
-    const head = this.head
-    const provider = this.provider
-    if (!head || !provider) return null
-    return this.models[provider.id]?.find((one) => one.id === head.model) ?? unlisted(provider, head.model)
+    return this.head && this.modelOf(this.head)
+  }
+  private modelOf(head: Pick<Head, 'provider' | 'model'>): ModelInfo | null {
+    const provider = this.providerOf(head)
+    return (
+      provider && (this.models[provider.id]?.find((one) => one.id === head.model) ?? unlisted(provider, head.model))
+    )
   }
   know(spaces: readonly string[]): void {
     if (this.started && spaces.length === this.spaces.length && spaces.every((one, at) => one === this.spaces[at]))
@@ -613,7 +620,7 @@ class Chat implements Panel {
     const listed = this.every.some((one) => one.id === thread.id)
     const sent = this.leaving[thread.id]
     const kept = keepThread(thread)
-      .then(() => thread.elsewhere || this.left(thread, sent))
+      .then(() => (thread.elsewhere ? undefined : this.left(thread, sent)))
       .catch(() => undefined)
     if (thread === this.open) rememberOpen(thread.id)
     if (!listed) void kept.then(() => this.refreshHeads())
@@ -803,9 +810,8 @@ class Chat implements Panel {
   }
   private async run(thread: Thread, send: Queued): Promise<void> {
     const { text, chips, around, once } = send
-    const provider = ai.provider(thread.provider)
-    if (!provider) {
-      const ended = refused(new Error('Add an AI provider in Settings first.'))
+    if (!ai.provider(thread.provider)) {
+      const ended = refused(new Error(NO_PROVIDER))
       this.unsent(thread, ended, send)
       send.settle?.(ended)
       return
@@ -833,7 +839,7 @@ class Chat implements Panel {
     })
     const { front, selection, picked = null } = around
     const ended = await draftOf(text, chips, thread.mode, front, selection, spaceOfThread(thread), picked)
-      .then((draft) => this.sendDraft(thread, provider, draft, stopper))
+      .then((draft) => this.sendDraft(thread, draft, stopper))
       .catch(refused)
     if (readOutside(thread.turns)) ended.outside = true
     once?.signal?.removeEventListener('abort', stop)
@@ -1051,15 +1057,13 @@ class Chat implements Panel {
   }
   private async sendDraft(
     thread: Thread,
-    provider: Provider,
     draft: Draft,
     stopper: AbortController,
     firstAsked?: number,
     cut = false,
   ): Promise<Ended> {
     if (isDeleted(thread.id) && (await staysDeleted(thread.id))) return { stop: 'stopped', turn: null, usage: null }
-    await this.fitModel(thread, provider)
-    const engine = await engineOf(provider.kind)
+    const engine = await this.engineFor(thread)
     if (cut) engine.rewound?.(thread)
     const ended: Ended = { stop: 'end', turn: null, usage: null }
     let askedAt = firstAsked
@@ -1198,7 +1202,7 @@ class Chat implements Panel {
   retry(model?: { provider: string; id: string }, thread = this.open): void {
     if (!thread || this.answers(thread)) return
     if (model) {
-      void this.chooseModel(model.provider, model.id).then((switched) => {
+      void this.chooseModel(model.provider, model.id, thread).then((switched) => {
         if (switched) this.retry(undefined, thread)
       })
       return
@@ -1208,9 +1212,8 @@ class Chat implements Panel {
     const asked = thread.turns[at]
     const draft = asked?.draft
     if (!draft) return
-    const provider = ai.provider(thread.provider)
-    if (!provider) {
-      if (thread === this.open) this.trouble = 'Add an AI provider in Settings first.'
+    if (!ai.provider(thread.provider)) {
+      if (thread === this.open) this.trouble = NO_PROVIDER
       return
     }
     lend(thread, { turns: thread.turns.slice(0, at) })
@@ -1222,7 +1225,7 @@ class Chat implements Panel {
         this.yielded(thread)
         return
       }
-      const ended = await this.sendDraft(thread, provider, draft, stopper, asked.at, true).catch(refused)
+      const ended = await this.sendDraft(thread, draft, stopper, asked.at, true).catch(refused)
       this.unsent(thread, ended)
       await this.ended(thread, stopper, ended)
     })
@@ -1231,15 +1234,21 @@ class Chat implements Panel {
     const listed = ai.provider(provider)
     if (listed) this.retry({ provider, id: modelFor(listed) }, thread)
   }
-  private async fitModel(thread: Thread, provider: Provider): Promise<void> {
+  private async engineFor(thread: Thread): Promise<Engine> {
+    const asked = thread.provider
+    const provider = ai.provider(asked)
+    if (!provider) throw new Error(NO_PROVIDER)
     const known = this.models[provider.id] ?? (await this.loadModels(provider).catch(() => []))
-    if (!known.length || known.some((one) => one.id === thread.model)) return
+    const engine = await engineOf(provider.kind)
+    if (thread.provider !== asked) return this.engineFor(thread)
+    if (!known.length || known.some((one) => one.id === thread.model)) return engine
     const chosen = modelFor(provider)
     const model = known.find((one) => one.id === chosen) ?? known[0]
-    if (!model) return
+    if (!model) return engine
     thread.model = model.id
     thread.effort = within(effortFor(provider.id, model.id), model.efforts)
     thread.usage = { ...thread.usage, window: model.window ?? null }
+    return engine
   }
   waitForReset(on: boolean): void {
     const thread = this.open
@@ -1247,8 +1256,7 @@ class Chat implements Panel {
     this.step(thread.id, { type: on ? 'wait' : 'unwait' })
     this.move(thread, on ? { type: 'wait' } : { type: 'end', stop: 'error', busy: false })
   }
-  setMode(mode: Mode): void {
-    const thread = this.open
+  setMode(mode: Mode, thread = this.open): void {
     rememberMode(mode)
     if (!thread) return
     putFields(thread, { mode })
@@ -1273,8 +1281,7 @@ class Chat implements Panel {
     else this.asking.delete(provider.id)
     return list
   }
-  async chooseModel(provider: string, model: string): Promise<boolean> {
-    const thread = this.open
+  async chooseModel(provider: string, model: string, thread = this.open): Promise<boolean> {
     if (!thread) return false
     const info = this.models[provider]?.find((one) => one.id === model)
     const cost = switchCost(thread.usage, thread, { provider, model, window: info?.window ?? null }, thread.autocompact)
@@ -1296,14 +1303,12 @@ class Chat implements Panel {
       if (answer?.id !== 'switch') return false
       if (answer.ticked) keep(SWITCH_KEY, 'never')
     }
-    if (cost?.compacts && this.open === thread && (await this.compacted()) === 'stopped') return false
-    if (this.open !== thread) return false
-    this.switchModel(provider, model)
+    if (cost?.compacts && (await this.compacted(thread)) === 'stopped') return false
+    if (isDeleted(thread.id)) return false
+    this.switchModel(thread, provider, model)
     return true
   }
-  private switchModel(provider: string, model: string): void {
-    const thread = this.open
-    if (!thread) return
+  private switchModel(thread: Thread, provider: string, model: string): void {
     const changed = thread.provider !== provider
     if (changed) this.closeSession(thread)
     rememberModel(provider, model)
@@ -1316,21 +1321,20 @@ class Chat implements Panel {
     const listed = ai.provider(provider)
     if (listed) void this.loadModels(listed)
   }
-  modelNamed(name: string): boolean {
-    const provider = this.provider
+  modelNamed(name: string, thread = this.open): boolean {
+    const provider = this.providerOf(thread)
     const list = provider ? (this.models[provider.id] ?? []) : []
     const want = name.toLowerCase()
     const found =
       list.find((one) => one.id.toLowerCase() === want || one.name.toLowerCase() === want) ??
       list.find((one) => one.id.toLowerCase().includes(want) || one.name.toLowerCase().includes(want))
     if (!found || !provider) return false
-    void this.chooseModel(provider.id, found.id)
+    void this.chooseModel(provider.id, found.id, thread)
     return true
   }
-  setEffort(effort: Effort | 'next'): void {
-    const thread = this.open
-    const model = this.model
-    if (!thread || !model) return
+  setEffort(effort: Effort | 'next', thread = this.open): void {
+    const model = thread && this.modelOf(thread)
+    if (!model) return
     const level = effort === 'next' ? nextEffort(thread.effort, model.efforts) : within(effort, model.efforts)
     putFields(thread, { effort: level })
     rememberEffort(thread.provider, thread.model, level)
@@ -1349,7 +1353,7 @@ class Chat implements Panel {
     if (thread.turns.length) void keepThread(thread).catch(() => undefined)
   }
   compact(focus?: string): void {
-    void this.compacted(focus)
+    if (this.open) void this.compacted(this.open, focus)
   }
   async alone(thread: Thread, work: (signal: AbortSignal) => Promise<Stop>): Promise<Stop | undefined> {
     if (this.answers(thread)) return
@@ -1370,22 +1374,17 @@ class Chat implements Panel {
     }
     return stop
   }
-  private async compacted(focus?: string): Promise<Stop | undefined> {
-    const thread = this.open
-    const provider = this.provider
-    if (!thread?.turns.length || !provider) return
-    return await this.alone(thread, (signal) => this.compacting(thread, provider, focus, signal))
+  private async compacted(thread: Thread, focus?: string): Promise<Stop | undefined> {
+    if (thread.turns.length && this.providerOf(thread))
+      return await this.alone(thread, (signal) => this.compacting(thread, focus, signal))
   }
-  private async compacting(
-    thread: Thread,
-    provider: Provider,
-    focus: string | undefined,
-    signal: AbortSignal,
-  ): Promise<Stop> {
+  private async compacting(thread: Thread, focus: string | undefined, signal: AbortSignal): Promise<Stop> {
     const halted = new Promise<Stop>((resolve) => {
       if (signal.aborted) resolve('stopped')
       signal.addEventListener('abort', () => resolve('stopped'), { once: true })
     })
+    const provider = this.providerOf(thread)
+    if (!provider) return 'error'
     const work = engineOf(provider.kind).then(async (engine): Promise<Stop> => {
       if (!signal.aborted) await engine.compact(thread, focus, signal)
       return signal.aborted ? 'stopped' : 'end'
