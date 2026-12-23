@@ -957,7 +957,9 @@
     if (!touch || store.editing !== null || event.detail !== 2) return
     touchMultiTapAt = performance.now()
     event.preventDefault()
-    if (idleTaps > 1) store.undo()
+    if (idleTaps < 2) return
+    if (bare) void run.open(store, NOTHING, planeAt(event))
+    else store.undo()
   }
   function showMenu(point: Point, about = false, buttons = 0) {
     const found = hitFor(point, viewport.touch)

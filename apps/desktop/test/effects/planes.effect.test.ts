@@ -183,15 +183,23 @@ describe('on a canvas', () => {
     expect(drawn()).toHaveLength(1)
     expect(width(0)).toBeCloseTo(100, 0)
   })
-  test('two quick dots of a finger both stay, and two taps that draw nothing are an undo', () => {
-    const twice = () => {
-      for (const detail of [1, 2]) {
-        pointer('pointerdown', 5, 'touch', 300, 300, 1)
-        pointer('pointerup', 5, 'touch', 300, 300, 0)
-        plane().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }))
-        flushSync()
-      }
+  const twice = () => {
+    for (const detail of [1, 2]) {
+      pointer('pointerdown', 5, 'touch', 300, 300, 1)
+      pointer('pointerup', 5, 'touch', 300, 300, 0)
+      plane().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }))
+      flushSync()
     }
+  }
+  test('two taps of a finger write on an empty canvas, as its hint says', () => {
+    store.edit((canvas) => ({ ...canvas, ink: [] }))
+    flushSync()
+    expect(host.querySelector('.hint')).not.toBeNull()
+    twice()
+    expect(store.canvas.ink).toEqual([])
+    expect(store.canvas.nodes).toMatchObject([{ type: 'text', id: store.editing }])
+  })
+  test('two quick dots of a finger both stay, and two taps that draw nothing are an undo', () => {
     tools.choose('draw')
     twice()
     expect(drawn()).toHaveLength(2)
