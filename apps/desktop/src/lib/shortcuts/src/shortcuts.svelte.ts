@@ -13,7 +13,7 @@ import {
 } from '../../ui-kit/src/api'
 import { knownPreset, type PresetId, presetKeys } from './preset-ids'
 import type { Preset } from './presets'
-import { without, isRecord, heardElsewhere, keep, keepJson, stored, storedText, isNative } from '../../platform/src/api'
+import { without, isRecord, heardElsewhere, keep, Kept, storedText, isNative } from '../../platform/src/api'
 import {
   type AppContext,
   BROWSER_KEYS,
@@ -54,24 +54,23 @@ const TYPING_KEYS: ReadonlySet<string> = new Set([
   'PageDown',
 ])
 class Shortcuts {
-  overrides = $state<KeyOverrides>({})
+  private readonly kept = new Kept(STORAGE_KEY, usable, () => this.follow())
   preset = $state<PresetId>('default')
+  get overrides(): KeyOverrides {
+    return this.kept.value
+  }
   readonly platform = currentPlatform()
   restore() {
-    this.unkept = false
-    this.overrides = usable(stored(STORAGE_KEY))
+    this.kept.reread()
+    this.follow()
+  }
+  private follow() {
     this.preset = knownPreset(storedText(PRESET_KEY)) ?? (Object.keys(this.overrides).length ? 'custom' : 'default')
     for (const view of this.views) setShortcutKeys(view, this.overrides)
   }
-  private unkept = false
-  private get written(): KeyOverrides {
-    const held = stored(STORAGE_KEY)
-    return held === null || this.unkept ? this.overrides : usable(held)
-  }
   choose(preset: Pick<Preset, 'id' | 'keys' | 'mac'>) {
-    this.preset = preset.id
-    this.overrides = presetKeys(preset, this.platform)
-    this.settle()
+    this.change(preset.id, () => presetKeys(preset, this.platform))
+    this.share()
   }
   keyFor(id: string): string | null {
     const chosen = this.overrides[id]
@@ -182,26 +181,18 @@ class Shortcuts {
     return SHORTCUTS.find((one) => one.id === row)?.scope === 'panel'
   }
   set(id: string, key: string | null) {
-    const held = this.written
-    if (Object.keys(held).length >= MOST_OVERRIDES && !(id in held)) return
-    this.overrides = { ...held, [id]: key }
-    this.preset = 'custom'
-    this.settle()
-  }
-  reset(id: string) {
-    this.overrides = without(this.written, id)
-    this.preset = 'custom'
-    this.settle()
-  }
-  private settle() {
-    this.take(this.overrides, this.preset)
+    if (Object.keys(this.overrides).length >= MOST_OVERRIDES && !(id in this.overrides)) return
+    this.change('custom', (held) => ({ ...held, [id]: key }))
     this.share()
   }
-  private take(overrides: KeyOverrides, preset: PresetId) {
-    this.overrides = overrides
+  reset(id: string) {
+    this.change('custom', (held) => without(held, id))
+    this.share()
+  }
+  private change(preset: PresetId, make: (held: KeyOverrides) => KeyOverrides) {
+    this.kept.change(make)
     this.preset = preset
-    this.unkept = !keepJson(STORAGE_KEY, this.overrides)
-    keep(PRESET_KEY, this.preset)
+    keep(PRESET_KEY, preset)
     for (const view of this.views) setShortcutKeys(view, this.overrides)
   }
   private readonly views = new Set<EditorView>()
@@ -216,7 +207,7 @@ class Shortcuts {
     return this.overrides
   }
   private readonly owed = new AccountOwed(OWED_KEY, undefined, (owed) =>
-    this.take(usable(owed.shortcuts), knownPreset(owed.preset) ?? 'default'),
+    this.change(knownPreset(owed.preset) ?? 'default', () => usable(owed.shortcuts)),
   )
   receive(remote: AccountSettings) {
     this.owed.follows()
@@ -234,7 +225,7 @@ class Shortcuts {
     if (JSON.stringify(usableOnes) === JSON.stringify(this.overrides) && named === this.preset) {
       return
     }
-    this.take(usableOnes, named)
+    this.change(named, () => usableOnes)
   }
   private share() {
     this.owed.send({ shortcuts: this.overrides, preset: this.preset })
@@ -309,4 +300,4 @@ if (typeof document !== 'undefined') {
   document.addEventListener('focusin', iconTip, { capture: true, passive: true })
 }
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') watchLayout(window)
-heardElsewhere([STORAGE_KEY, PRESET_KEY], () => shortcuts.restore())
+heardElsewhere([PRESET_KEY], () => shortcuts.restore())

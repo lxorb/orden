@@ -67,4 +67,20 @@ describe('storage that takes no more', () => {
     expect(a.shortcuts.keyFor('format.bold')).toBe('Mod-Alt-F9')
     expect(a.shortcuts.keyFor('format.italic')).toBe('Mod-Alt-F8')
   })
+  test('a change that lands after a refused one keeps what the other window set meanwhile', async () => {
+    const a = await aWindow()
+    const b = await aWindow()
+    const setItem = localStorage.setItem.bind(localStorage)
+    localStorage.setItem = () => {
+      throw new Error('full')
+    }
+    a.shortcuts.set('format.bold', 'Mod-Alt-F9')
+    localStorage.setItem = setItem
+    b.shortcuts.set('format.italic', 'Mod-Alt-F8')
+    a.shortcuts.set('format.code', 'Mod-Alt-F7')
+    expect(JSON.parse(localStorage.getItem('orden:shortcuts') ?? '{}')).toMatchObject({
+      'format.italic': 'Mod-Alt-F8',
+      'format.code': 'Mod-Alt-F7',
+    })
+  })
 })
