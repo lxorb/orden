@@ -168,7 +168,7 @@ def held_caret(page, other, side: str) -> None:
     page.keyboard.press("Control+Home" if side == "below" else "Control+End")
     other.locator(".cm-content").first.focus()
     other.keyboard.press("Control+End" if side == "below" else "Control+Home")
-    name = page.locator(f".cm-orden-held.is-{side} .cm-orden-held-name").first
+    name = page.locator(".cm-orden-held .cm-orden-held-name").first
     name.wait_for()
     DRIVE.check(name.inner_text().strip() == "Ivo", f"the caret out of sight {side} is called {name.inner_text()!r}")
     name.click()

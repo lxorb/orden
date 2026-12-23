@@ -1,4 +1,5 @@
 import { isMobile, startInsets } from '../../platform/src/api'
+import { chorded, type Keystroke } from './keys'
 
 export type Device = 'phone' | 'tablet' | 'desktop'
 const PHONE_SIDE = 500
@@ -157,3 +158,5 @@ export function carryThumb(on: boolean): void {
 export function isThumbCarrying(): boolean {
   return thumbCarrying
 }
+export const enterSends = (event: Keystroke): boolean =>
+  event.key === 'Enter' && !event.shiftKey && (chorded(event) || !viewport.softKeys)

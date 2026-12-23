@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { type Around, closedAround } from './closing-around'
+import { type Around, closedAround } from './panes.svelte'
 
 function closing(shape: string, id: string, which: Around): string {
   const strip: { id: string }[] = []

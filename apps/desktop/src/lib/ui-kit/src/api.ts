@@ -1,7 +1,6 @@
 import { overlays as stack } from './overlays'
 import { held, readied } from './doors.svelte'
 export { closeOnBack, cover, layer } from './backstack.svelte'
-export { enterSends } from './enter'
 export { type Screen, Screens } from './back-screens.svelte'
 export { atBackEdge, BACK_EDGE, pullOf, pulls, swipes, turnOf, type Turned, wheelPixels } from './gestures'
 export { busy } from './busy.svelte'
@@ -122,6 +121,7 @@ export type { OverlayScrollbar } from './scrollbar'
 export { arrive, leave, letGo, LIST_STEP, segmented } from './slide'
 export {
   carryThumb,
+  enterSends,
   isThumbCarrying,
   pageHeight,
   scrollerOf,
