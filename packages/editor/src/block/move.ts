@@ -1,5 +1,5 @@
 import { syntaxTree } from '@codemirror/language'
-import { calloutOf } from '@orden/markdown/callouts'
+import { calloutHead } from '@orden/markdown/callouts'
 import type { ChangeSpec, EditorState, Line } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { frontMatterSpan } from '../live-preview/front-matter'
@@ -56,9 +56,7 @@ function opensCalloutAt(state: EditorState, block: Measured, at: number): boolea
   for (const node of enclosing(syntaxTree(state).resolveInner(inside, 1))) {
     if (node.name !== 'Blockquote' || node.from >= inside) continue
     const first = doc.lineAt(node.from)
-    if (first.from !== at) continue
-    const opened = first.text.indexOf('[!')
-    if (opened >= 0 && calloutOf(first.text.slice(opened))) return true
+    if (first.from === at && calloutHead(first.text)) return true
   }
   return false
 }

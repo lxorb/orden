@@ -25,6 +25,7 @@ import { depthIn, enclosingNamed, linkAddress, linkBrackets } from '../nodes'
 import { tagTitle } from '../tag-press'
 import { calloutOf, writtenRightToLeft } from '@orden/markdown/callouts'
 import { readChart } from '@orden/markdown/chart-read'
+import { quoteEnd } from '@orden/markdown/lead'
 import { onEngines } from '@orden/markdown/engines'
 import { readHighlight } from '@orden/markdown/highlights'
 import { blockIdOf, embedKind, isNoteTarget, linkTarget } from '@orden/markdown/links'
@@ -353,9 +354,11 @@ class Decorator {
   private blockquote(node: SyntaxNode) {
     this.markLines(node, 'orden-quote')
     const first = this.state.doc.lineAt(node.from)
-    const opened = first.text.indexOf('[!')
-    const found = opened < 0 ? null : calloutOf(first.text.slice(opened))
+    const mark = node.from - first.from
+    const words = mark + (quoteEnd(first.text.slice(mark), 1) ?? 0)
+    const found = calloutOf(first.text.slice(words))
     if (!found) return
+    const opened = first.text.indexOf('[!', words)
     const doc = this.state.doc
     const lines = [...linesBetween(doc, node.from, Math.min(node.to, doc.length))]
     const outer = this.lineClasses.get(first.from)

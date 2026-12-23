@@ -1,7 +1,7 @@
 import { codeFolding, ensureSyntaxTree, foldable, foldedRanges, foldEffect, syntaxTree } from '@codemirror/language'
 import type { EditorState, Extension, Line, StateCommand, TransactionSpec } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
-import { calloutOf } from '@orden/markdown/callouts'
+import { calloutHead } from '@orden/markdown/callouts'
 import { CHEVRON } from '@orden/markdown/icons'
 import {
   foldMovement,
@@ -163,9 +163,7 @@ function shutMarkers(state: EditorState): number[] {
   for (const text of state.doc.iterLines()) {
     const from = at
     at += text.length + 1
-    const opened = text.indexOf('[!')
-    if (opened < 0 || !/^[ \t>]*$/.test(text.slice(0, opened))) continue
-    if (calloutOf(text.slice(opened))?.folded) out.push(from)
+    if (calloutHead(text)?.callout.folded) out.push(from)
   }
   return out
 }

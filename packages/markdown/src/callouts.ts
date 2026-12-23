@@ -13,6 +13,7 @@ import TriangleAlert from 'lucide/dist/esm/icons/triangle-alert.mjs'
 import X from 'lucide/dist/esm/icons/x.mjs'
 import Zap from 'lucide/dist/esm/icons/zap.mjs'
 import { CHEVRON, iconMarkup, type IconParts } from './icons'
+import { holdersEnd } from './lead'
 
 const LOOKS: ReadonlyMap<string, IconNode> = new Map(
   Object.entries({
@@ -84,6 +85,12 @@ export function calloutOf(text: string): Callout | null {
     taken: text.length - body.length,
     rest: body,
   }
+}
+export function calloutHead(line: string): { at: number; callout: Callout } | null {
+  const at = line.indexOf('[!')
+  if (at < 0 || holdersEnd(line) !== at || !line.slice(0, at).trimEnd().endsWith('>')) return null
+  const callout = calloutOf(line.slice(at))
+  return callout && { at, callout }
 }
 export function calloutIconParts(look: string | null): IconParts | null {
   const node = look === null ? undefined : LOOKS.get(look)

@@ -14,7 +14,7 @@ import {
   type Transaction,
   type TransactionSpec,
 } from '@codemirror/state'
-import { type Callout, calloutOf } from '@orden/markdown/callouts'
+import { type Callout, calloutHead } from '@orden/markdown/callouts'
 import { blockIdOf } from '@orden/markdown/links'
 import { calloutEnd, columnOf, holdersEnd, type Lead, leadOf, offsetAt, quoteEnd, quoteOf } from '@orden/markdown/lead'
 import { fenceMark } from '@orden/markdown/fences'
@@ -715,11 +715,9 @@ function calloutAt(state: EditorState): { line: Line; at: number; callout: Callo
   const doc = state.doc
   for (let number = doc.lineAt(state.selection.main.head).number; number >= 1; number--) {
     const line = doc.line(number)
-    if (!/^[ \t]*>/.test(line.text)) return null
-    const at = line.text.indexOf('[!')
-    if (at < 0 || !/^[ \t>]*$/.test(line.text.slice(0, at))) continue
-    const callout = calloutOf(line.text.slice(at))
-    if (callout) return { line, at, callout }
+    const head = calloutHead(line.text)
+    if (head) return { line, ...head }
+    if (!quoteEnd(line.text)) return null
   }
   return null
 }

@@ -243,6 +243,7 @@ describe('a callout', () => {
     ],
     ['> [!tip]+', { 1: 'orden-callout orden-callout-tip orden-box-head orden-box-foldable orden-box-foot' }],
     ['> just a quote', {}],
+    ['> a quote on [!note] boxes', {}],
   ])('is one box, a head and a foot: %j', (doc, wanted) => expect(looks(doc, /^orden-(?:callout|box)/)).toEqual(wanted))
   test('names its type as it is written', () => {
     const typed = (doc: string) => Object.values(byLine(doc, ({ attributes }) => attributes?.['data-callout']))
