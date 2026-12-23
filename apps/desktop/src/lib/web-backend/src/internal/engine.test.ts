@@ -60,10 +60,10 @@ function commandsDisk(): Disk {
     keep: () => Promise.resolve(),
     evicted: () => Promise.resolve(false),
     move: (from, to) => webInvoke('rename_note', { from, to, alone: true }),
-    remove: (path, was) =>
-      was === 'folder'
-        ? webInvoke('trash_item', { path, kind: 'folder', alone: true })
-        : webInvoke('delete_note', { path }),
+    remove: (path) => webInvoke('delete_note', { path }),
+    async rmdir(path) {
+      if (await webInvoke('remove_empty_folder', { path })) throw new Error(`${path} is not empty`)
+    },
     mkdir: (path) => webInvoke('create_folder', { path }),
     exists: (path) => webInvoke<boolean>('path_exists', { path }),
   }

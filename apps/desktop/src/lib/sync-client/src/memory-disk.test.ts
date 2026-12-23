@@ -45,12 +45,11 @@ describe('the memory disk removes a file as the app does (app-world.ts remove)',
     await disk.writeBytes('/s/cat.png', picture)
     await disk.mkdir('/s/Old')
     for (const path of ['/s/Plan.md', '/s/Latin.md', '/s/cat.png']) await disk.remove(path, await disk.look(path))
-    await disk.remove('/s/Old', 'folder')
+    await disk.rmdir('/s/Old')
     expect(disk.kept).toEqual([{ path: '/s/Plan.md', text: '# Plan\n' }])
     expect(disk.trashed.map((gone) => [gone.path, gone.bytes])).toEqual([
       ['/s/Latin.md', latin],
       ['/s/cat.png', picture],
-      ['/s/Old', undefined],
     ])
     expect(await disk.exists('/s/Old')).toBe(false)
     expect(await disk.exists('/s/Plan.md')).toBe(false)
