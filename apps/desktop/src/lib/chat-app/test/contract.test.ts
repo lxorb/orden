@@ -70,6 +70,10 @@ describe('the Orden Chat shell', () => {
     expect([nav.chat, message, host.isOpen({ id: A, space: 'home' })]).toEqual([A, { id: 'm1' }, true])
     host.openEntry({ id: A, space: 'home' }, 'm1')
     expect(nav.message).not.toBe(message)
+    const left = { id: B, space: 'gone', members: 0 }
+    expect(host.here([...CHATS, left]).map((one) => one.id)).toEqual([A, B])
+    host.openEntry(left)
+    expect([nav.space, nav.chat]).toEqual(['home', B])
   })
   test('goes back from a chat to the list, then out of the app, and switching space closes the chat', () => {
     const nav = new ChatNav()

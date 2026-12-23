@@ -128,7 +128,7 @@ class Store {
     if (kept) drafts.read(kept)
     for (const { chat } of kept ?? []) if (where?.retired(chat)) drafts.keep(chat, '')
     const refresh = () => engine.refresh().catch(() => false)
-    const row = (chat: string) => engine.rowOf(chat)
+    const row = (chat: string) => (engine.lists(chat) ? engine.rowOf(chat) : null)
     const draw = () => this.drawList()
     const counts = new Counts(cache, { row, draw, me: () => this.me, hidden: () => this.hidden })
     const pointed = where && new Pointed(where, { row, refresh, draw })
@@ -145,8 +145,7 @@ class Store {
         if (arrived.length) for (const hear of this.arrivals) hear(change.chat, arrived)
         const { me } = this
         if (me && change.kept.some((one) => one.message.mentions.includes(me))) for (const hear of this.namings) hear()
-      }
-      if (change.t === 'list') this.drawList()
+      } else this.drawList()
     })
     this.drawList()
     unawaited(engine.flushAll().catch(() => undefined))
@@ -269,15 +268,16 @@ class Store {
     const entries: ChatEntry[] = []
     for (const { id, seq } of engine.chats.values()) {
       const row = engine.rowOf(id)
-      if (!row || pointed?.left(id)) continue
+      if (!row) continue
       const place = pointed?.at(id) ?? null
       const behind = row.lastSeq > row.readSeq && row.lastBy !== this.me && !this.hides(row.lastBy)
       entries.push({
         ...row,
+        role: pointed && !place ? 'read' : row.role,
         root: place?.root ?? pointed?.where.rootOf(row.space) ?? null,
         path: place?.path ?? null,
         file: row.file ?? null,
-        name: place ? chatName(place.path) : pointed ? null : (row.name ?? null),
+        name: place ? chatName(place.path) : (row.name ?? null),
         unread: Math.max(counts.unread(row), behind && seq < row.lastSeq ? 1 : 0),
         category: row.category ?? null,
         place: row.place ?? null,
@@ -285,7 +285,7 @@ class Store {
     }
     entries.sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0))
     const before = new Map(this.list.map((one) => [one.id, one.members]))
-    this.list = pointed ? entries.filter((one) => one.path !== null) : entries
+    this.list = pointed ? entries.filter((one) => one.path !== null || engine.holdsWords(one.id)) : entries
     for (const one of entries) {
       const was = before.get(one.id)
       if (was === undefined || was === one.members) continue
@@ -293,7 +293,7 @@ class Store {
       this.views.get(one.id)?.view.relist()
     }
     for (const listener of this.listeners) listener()
-    pointed?.drawn(entries.some((one) => !one.path))
+    pointed?.drawn(entries.some(({ id, path }) => !path && engine.lists(id) && !pointed.left(id)))
   }
   private async changeRow(chat: string, change: RowChange['change']): Promise<void> {
     await this.here?.engine.changeRow(chat, { kind: 'row', id: newId(), change })
@@ -430,11 +430,11 @@ class Store {
     return this.here?.engine.owes(message) ?? true
   }
   async retry(chat: string, message: string): Promise<void> {
-    const engine = this.here?.engine
-    await engine?.retry(engine.rowsAbout(chat, message).map((row) => row.id))
+    await this.here?.engine.retry(chat, message)
   }
   async discard(chat: string, message: string): Promise<void> {
     await this.here?.engine.discard(chat, message)
+    this.relisted()
   }
   notifyFor(chat: string, notify: Notify | null, mutedUntil: number | null): Promise<void> {
     return this.changeRow(chat, { notify, mutedUntil })

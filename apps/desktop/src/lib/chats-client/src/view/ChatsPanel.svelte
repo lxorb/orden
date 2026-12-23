@@ -95,7 +95,7 @@
   let over = $state<string | null>(null)
   function rowRows(chat: ChatEntry) {
     const rows = chatRowMenu(chat)
-    if (!writes || !categories.length) return rows
+    if (!rows.length || !writes || !categories.length) return rows
     const moving = {
       label: 'Move to category',
       icon: MOVE_ICON,

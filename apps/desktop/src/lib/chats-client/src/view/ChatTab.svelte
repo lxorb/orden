@@ -72,7 +72,7 @@
   }
   $effect(() => {
     const at = path
-    const lent = tab?.note.shared ? (chatOf(tab.note.text)?.chat ?? null) : chat
+    const lent = tab ? (chatOf(tab.note.text)?.chat ?? null) : chat
     if (!store().ready) page = null
     if ((!at && !lent) || !store().ready) return
     let over = false

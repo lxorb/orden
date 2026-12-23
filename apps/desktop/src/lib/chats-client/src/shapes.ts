@@ -65,6 +65,13 @@ export const without = (gone: string, words: string): string =>
 export const postIn = (event: Event): Post | null =>
   event.kind === 'post' ? event : event.kind === 'schedule' ? event.post : null
 export const postedIn = (event: Event): string | null => postIn(event)?.message ?? null
+export function asPost(event: Event): Post | null {
+  const { id } = event
+  if (event.kind === 'edit')
+    return { kind: 'post', id, message: id, body: event.body, ...(event.files ? { files: event.files } : {}) }
+  if (event.kind === 'meta') return event.topic ? { kind: 'post', id, message: id, body: event.topic } : null
+  return postIn(event)
+}
 export class OtherAccount extends Error {
   constructor() {
     super('written as another account')

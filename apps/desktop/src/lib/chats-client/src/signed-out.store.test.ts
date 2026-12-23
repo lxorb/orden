@@ -194,9 +194,17 @@ describe('signing out (lxorb/orden-issues#2158)', () => {
   })
 })
 describe('a chat the account stops listing (lxorb/orden-issues#2158)', () => {
-  test('keeps the words that waited in it, which can be sent again once it is listed again', async () => {
+  test('keeps the words that waited in it where the reader finds them, to be deleted or sent again once it is listed again', async () => {
     await signedIn('ana')
     world.posting = false
+    const other = await post('not wanted any more')
+    world.listed = false
+    await chats.reconnected()
+    expect(chats.list.map((one) => [one.id, one.role])).toEqual([[CHAT, 'read']])
+    await chats.discard(CHAT, other)
+    await vi.waitFor(() => expect(chats.list).toEqual([]))
+    world.listed = true
+    await chats.reconnected()
     const message = await post('written while away')
     world.listed = false
     await chats.reconnected()

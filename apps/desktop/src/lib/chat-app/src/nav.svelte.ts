@@ -11,6 +11,9 @@ interface Listed {
   id: string
   space: string
 }
+interface Counted extends Listed {
+  members?: number
+}
 export type Place = 'activity' | 'saved'
 export function listWidth(width: number): number {
   return Math.round(Math.min(LIST_MOST, Math.max(LIST_LEAST, width * LIST_SHARE)))
@@ -89,10 +92,12 @@ export function hostFor<Remote>(
     makesIn: () => (nav.space !== null && writes(nav.space) ? nav.space : null),
     showChats: () => nav.home(),
     remote,
-    here: <T extends Listed>(listed: readonly T[]): T[] => listed.filter((one) => one.space === nav.space),
+    here: <T extends Counted>(listed: readonly T[]): T[] =>
+      listed.filter((one) => one.space === nav.space || one.members === 0),
     opens: () => true,
     isOpen: (entry: Listed) => entry.id === nav.chat,
-    openEntry: (entry: Listed, message?: string) => nav.open(entry.id, entry.space, message),
+    openEntry: (entry: Counted, message?: string) =>
+      nav.open(entry.id, entry.members === 0 ? null : entry.space, message),
     followHref: (href: string) => {
       if (nav.follow(href, chats())) return
       void openExternal(href).catch(() => undefined)
