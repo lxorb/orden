@@ -1,37 +1,47 @@
 import { account } from '../../accounts/src/api'
-import { isRecord, Kept, without } from '../../platform/src/api'
+import { forget, isRecord, Kept, parsed, stored, without } from '../../platform/src/api'
 
-const UNNAMED = ''
 export class KeptByAccount<T> {
-  private readonly kept: Kept<{ by: Record<string, T> }>
+  private readonly here: Kept<T | null>
+  private readonly away: Kept<Record<string, T>>
   constructor(
     key: string,
-    read: (saved: unknown) => T,
+    read: (saved: unknown) => T | null,
     private readonly first: T,
+    text = (one: T | null) => (one === null ? null : JSON.stringify(one)),
   ) {
-    this.kept = new Kept(key, (saved) => {
-      const by = isRecord(saved) && isRecord(saved.by) ? saved.by : saved === null ? {} : { [UNNAMED]: saved }
-      return { by: Object.fromEntries(Object.entries(by).map(([who, one]) => [who, read(one)])) }
-    })
-    account.forgetWithSession((_kept, _gone, user, pressed) =>
-      this.kept.change(({ by }) => {
-        const named = without(by, UNNAMED)
-        if (user === null) return { by: named }
-        if (pressed) return { by: without(named, user) }
-        const left = by[user] ?? by[UNNAMED]
-        return { by: left === undefined ? named : { ...named, [user]: left } }
-      }),
+    this.away = new Kept(`${key}:away`, (saved) =>
+      Object.fromEntries(
+        Object.entries(isRecord(saved) ? saved : {}).map(([who, one]) => [who, read(one) ?? this.first]),
+      ),
     )
+    const saved = stored(key)
+    if (isRecord(saved) && isRecord(saved.by)) {
+      const { by } = saved
+      this.away.change((all) => ({
+        ...Object.fromEntries(Object.entries(by).map(([who, one]) => [who, read(one) ?? this.first])),
+        ...all,
+      }))
+      forget(key)
+    }
+    this.here = new Kept(key, (one) => (one === null ? null : read(one)), { form: { read: parsed, text } })
+    account.forgetWithSession((_kept, _gone, user, pressed) => {
+      const one = account.holdsSession ? this.here.now : null
+      if (user !== null && pressed) this.away.change((all) => without(all, user))
+      else if (user !== null && one !== null) this.away.change((all) => ({ ...all, [user]: one }))
+      if (account.holdsSession) this.here.change(() => null)
+    })
   }
-  private mine(by: Record<string, T>): T {
-    return by[account.known?.id ?? UNNAMED] ?? by[UNNAMED] ?? this.first
+  private get left(): T {
+    return this.away.value[account.known?.id ?? ''] ?? this.first
   }
   get value(): T {
-    return this.mine(this.kept.value.by)
+    return (account.holdsSession ? this.here.value : null) ?? this.left
   }
   change(make: (value: T) => T): void {
-    this.kept.change(({ by }) => ({
-      by: { ...without(by, UNNAMED), [account.known?.id ?? UNNAMED]: make(this.mine(by)) },
-    }))
+    const { left } = this
+    const who = account.known?.id
+    if (account.holdsSession) this.here.change((one) => make(one ?? left))
+    else if (who !== undefined) this.away.change((all) => ({ ...all, [who]: make(all[who] ?? left) }))
   }
 }

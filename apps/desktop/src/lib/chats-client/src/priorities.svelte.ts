@@ -1,5 +1,5 @@
 import { type Assigned, isLevel, type Lesson, type Level, levelIn, priorityAsk, type Said } from '@orden/chats/priority'
-import { isNumber, isRecord, isString, Kept, stored } from '../../platform/src/api'
+import { forget, isNumber, isRecord, isString, Kept, parsed, stored } from '../../platform/src/api'
 import { KeptByAccount } from './kept-by-account'
 
 const KEY = 'orden:chat-priorities'
@@ -42,11 +42,21 @@ function prioritiesOf(value: unknown): Sorting {
   return kept
 }
 const wasOn = (saved: unknown) => isRecord(saved) && saved.on === true
+const written = (on: boolean, sorting: Sorting) => JSON.stringify({ on, ...sorting })
+function sortedIn(saved: unknown): Sorting | null {
+  const kept = prioritiesOf(saved)
+  return kept.lessons.length || Object.keys(kept.assigned).length ? kept : null
+}
 export class Priorities {
-  private readonly turnedOn = new Kept(`${KEY}-on`, (saved) => (saved === null ? wasOn(stored(KEY)) : saved === true))
-  private readonly kept = new KeptByAccount(KEY, prioritiesOf, prioritiesOf(null))
+  private readonly kept = new KeptByAccount(KEY, sortedIn, prioritiesOf(null), (one) =>
+    written(wasOn(stored(KEY)), one ?? prioritiesOf(null)),
+  )
+  private readonly turnedOn = new Kept(KEY, wasOn, {
+    form: { read: parsed, text: (on) => written(on, prioritiesOf(stored(KEY))) },
+  })
   constructor() {
-    this.turnedOn.change((on) => on)
+    if (stored(`${KEY}-on`) === true) this.turnedOn.change(() => true)
+    forget(`${KEY}-on`)
   }
   get on(): boolean {
     return this.turnedOn.value

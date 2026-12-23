@@ -68,4 +68,24 @@ describe('chat priorities', () => {
     expect(priorities.levelOf('c')).toBe('urgent')
     expect(priorities.on).toBe(true)
   })
+  test('what is kept is the switch, the levels and the lessons in the one record v0.23.4 reads and writes (lxorb/orden-issues#2594)', () => {
+    const kept = () => JSON.parse(localStorage.getItem('orden:chat-priorities') ?? 'null') as object
+    const priorities = new Priorities()
+    priorities.setOn(true)
+    priorities.reassign('c', 'urgent', { title: 'Server down', from: 'Ops', words: 'prod is down' })
+    const lessons = [{ title: 'Server down', from: 'Ops', words: 'prod is down', level: 'urgent' }]
+    const assigned = { c: { level: 'urgent', by: 'reader', at: expect.any(Number) as number } }
+    expect(kept()).toEqual({ on: true, assigned, lessons })
+    localStorage.setItem('orden:chat-priorities', JSON.stringify({ ...kept(), on: false }))
+    const again = new Priorities()
+    expect([again.on, again.levelOf('c'), again.lessons]).toEqual([false, 'urgent', lessons])
+    again.setOn(true)
+    expect(kept()).toMatchObject({ on: true, lessons })
+  })
+  test('the switch that builds of unstable kept apart is taken over once (lxorb/orden-issues#2594)', () => {
+    localStorage.setItem('orden:chat-priorities-on', 'true')
+    expect(new Priorities().on).toBe(true)
+    new Priorities().setOn(false)
+    expect(new Priorities().on).toBe(false)
+  })
 })
