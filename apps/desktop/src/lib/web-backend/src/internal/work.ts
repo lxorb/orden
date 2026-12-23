@@ -110,23 +110,30 @@ function parsed(text: string): unknown {
     return null
   }
 }
-function baseOf(read: Read): Seen {
-  if (read.kind === 'gone' || (read.kind === 'text' && !read.text.trim())) return {}
+const ROOT = '.root'
+interface Base {
+  root: RootId | null
+  seen: Seen
+}
+function baseOf(read: Read): Base {
+  const out: Base = { root: null, seen: {} }
+  if (read.kind === 'gone' || (read.kind === 'text' && !read.text.trim())) return out
   const value = read.kind === 'text' ? parsed(read.text) : null
   if (typeof value !== 'object' || value === null) {
     log(
       'warn',
       `work: the kept record will not ${read.kind === 'unread' ? 'read' : 'parse'}, so this pass merges without it`,
     )
-    return {}
+    return out
   }
-  const out: Seen = {}
-  for (const [rel, was] of Object.entries(value as Record<string, unknown>)) {
+  const { [ROOT]: root, ...rels } = value as Record<string, unknown>
+  if (typeof root === 'object' && root && 'id' in root && typeof root.id === 'string') out.root = root.id
+  for (const [rel, was] of Object.entries(rels)) {
     if (typeof was !== 'object' || was === null) continue
     const one = was as Record<string, unknown>
     if (typeof one.size !== 'number' || typeof one.mtime !== 'number') continue
     if (typeof one.modified !== 'number') continue
-    out[rel] = {
+    out.seen[rel] = {
       size: one.size,
       mtime: one.mtime,
       modified: one.modified,
@@ -163,9 +170,10 @@ export class Mirror {
     return mine
   }
   async start(): Promise<void> {
-    this.root = await this.disk.identity()
-    if (this.root === null) await this.disk.mkdir('')
-    this.seen = baseOf(await this.disk.loadSeen())
+    if ((await this.disk.identity()) === null) await this.disk.mkdir('')
+    const base = baseOf(await this.disk.loadSeen())
+    this.root = base.root
+    this.seen = base.seen
     this.stops.push(
       this.folder.readable((now) => {
         if (now.kind === 'open') void this.queue(() => this.settle(null))
@@ -203,7 +211,8 @@ export class Mirror {
   }
   private async save() {
     this.saving.cancel()
-    await this.disk.saveSeen(JSON.stringify(this.seen)).catch(() => undefined)
+    const kept = this.root === null ? this.seen : { [ROOT]: { id: this.root }, ...this.seen }
+    await this.disk.saveSeen(JSON.stringify(kept)).catch(() => undefined)
   }
   private failed(rel: string) {
     return (error: unknown) => this.warn(`${rel} was left as it is: ${String(error)}`, rel)
@@ -247,7 +256,10 @@ export class Mirror {
       async () => ({ files: only ? await this.stamped(only) : await this.disk.list() }),
     )
     if (!looked) throw new Error(`${this.disk.root} is gone`)
-    if (only && looked.now !== this.root) return this.settle(null)
+    if (looked.now !== this.root) {
+      if (only) return this.settle(null)
+      if (this.root !== null) this.seen = {}
+    }
     for (const one of looked.files) {
       const rel = relOf(this.disk.root, one.path)
       if (!rel || !carried(rel)) continue
@@ -261,7 +273,10 @@ export class Mirror {
     const lost = only ? missing : await this.nowhere(missing, work)
     const missed = only ? ONE : { lost: this.files(lost), of: this.files(held) }
     if (!absentFrom(this.root, looked.now, missed)) for (const rel of lost) this.forget(rel)
-    this.root = looked.now
+    if (this.root !== looked.now) {
+      this.root = looked.now
+      this.keep()
+    }
     const paths = new Set(
       [...store.keys(), ...work.keys(), ...Object.keys(this.seen).filter((rel) => !only || only.has(rel))].filter(
         (rel) => !unknown(rel),

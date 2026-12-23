@@ -286,6 +286,16 @@ async function started(folder: InternalFolder, disk = new Disk()) {
 }
 const words = async (folder: InternalFolder, path: string) =>
   (await folder.readText(path)) ?? text(await folder.read(path))
+const recorded = (disk: Disk) => JSON.parse(disk.seen ?? '{}') as Record<string, Record<string, unknown>>
+const paths = (disk: Disk) =>
+  Object.keys(recorded(disk))
+    .filter((rel) => rel !== '.root')
+    .sort()
+function nameless(disk: Disk) {
+  const old = recorded(disk)
+  Reflect.deleteProperty(old, '.root')
+  disk.seen = JSON.stringify(old)
+}
 describe("a kept space's working folder", () => {
   test('sits beside the kept folder, named as the space', () => {
     expect(workFolderOf('/spaces/.orden/Notes')).toBe('/spaces/.orden/.work/Notes')
@@ -384,7 +394,7 @@ describe("a kept space's working folder", () => {
     expect([stillWriting(), disk.seen]).toEqual([true, null])
     await written()
     expect(stillWriting()).toBe(false)
-    expect(Object.keys(JSON.parse(disk.seen ?? '{}') as object)).toEqual(['Plan.md'])
+    expect(paths(disk)).toEqual(['Plan.md'])
     await mirror.stop()
   })
   test.each([
@@ -409,7 +419,7 @@ describe("a kept space's working folder", () => {
       expect(disk.files.has('Gone.md')).toBe(true)
       const merged = [...disk.files.keys()].sort()
       expect(merged).toHaveLength(3)
-      expect(Object.keys(JSON.parse(disk.seen ?? '{}') as object).sort()).toEqual(merged)
+      expect(paths(disk)).toEqual(merged)
       const third = await started(folder, disk)
       await third.mirror.stop()
       expect([...disk.files.keys()].sort()).toEqual(merged)
@@ -517,7 +527,7 @@ describe("a kept space's working folder", () => {
       await mirror.stop()
     }
   })
-  test('a working folder that is another one now takes in what is there, deletes nothing, and is filled again', async () => {
+  test('a working folder that is another one now deletes nothing, writes over nothing, and is filled again', async () => {
     const folder = await store()
     await folder.write('Plan.md', 'ship it')
     await folder.write('Lists/Milk.md', 'milk')
@@ -532,7 +542,8 @@ describe("a kept space's working folder", () => {
     disk.replaced()
     release()
     await mirror.settled()
-    expect(await folder.readText('Plan.md')).toBe('shipped')
+    expect(await folder.readText('Plan.md')).toBe('ship it')
+    expect(await folder.readText('Plan copy.md')).toBe('shipped')
     expect(await folder.readText('Lists/Milk.md')).toBe('milk')
     expect(await folder.readText('Old.md')).toBe('old, changed here')
     expect(text(disk.files.get('Lists/Milk.md')?.bytes)).toBe('milk')
@@ -540,28 +551,28 @@ describe("a kept space's working folder", () => {
     disk.drop('Old.md')
     await vi.waitFor(async () => expect(await folder.at('Old.md')).toBeNull())
   })
-  test('a working folder replaced while its store would not open deletes nothing once the store opens', async () => {
-    const bytes = new MemoryBytes()
-    const first = await store(bytes)
-    await first.write('Plan.md', 'ship it')
-    await first.write('Old.md', 'old')
-    const disk = new Watched()
-    await (await started(first, disk)).mirror.stop()
-    bytes.locked.add(0)
-    const folder = await store(bytes)
-    expect(folder.now.kind).toBe('unreadable')
-    const mirror = new Mirror(folder, disk)
-    await mirror.start()
-    disk.drop('Old.md', false)
-    disk.replaced()
-    await mirror.settled()
-    bytes.locked.clear()
-    await folder.list()
-    expect(folder.now.kind).toBe('open')
-    await mirror.settled()
-    expect(await folder.readText('Old.md')).toBe('old')
-    await mirror.stop()
-  })
+  test.each([
+    ['the folder is another one', (disk: Disk) => (disk.id = crypto.randomUUID()), 'ship it'],
+    ['the record is from before it named its folder', nameless, 'shipped'],
+  ])(
+    'at a start where %s, a missing file deletes nothing, and the next one missing does',
+    async (_, meanwhile, plan) => {
+      const folder = await store()
+      for (const rel of ['Plan.md', 'Old.md', 'Later.md']) await folder.write(rel, 'ship it')
+      const { mirror, disk } = await started(folder)
+      await mirror.stop()
+      disk.drop('Old.md', false)
+      disk.put('Plan.md', 'shipped', false)
+      meanwhile(disk)
+      await (await started(folder, disk)).mirror.stop()
+      expect(await folder.readText('Plan.md')).toBe(plan)
+      expect(await folder.readText('Old.md')).toBe('ship it')
+      expect(text(disk.files.get('Old.md')?.bytes)).toBe('ship it')
+      disk.drop('Later.md', false)
+      await started(folder, disk)
+      expect(await folder.at('Later.md')).toBeNull()
+    },
+  )
   test('a copy beside a name as long as a disk takes is cut to fit, its ending kept', async () => {
     const folder = await store()
     const long = `${'é'.repeat(126)}.md`
@@ -672,7 +683,7 @@ describe("a kept space's working folder", () => {
     await folder.write('Two.md', 'two')
     const first = await started(folder)
     await first.mirror.stop()
-    const old = JSON.parse(first.disk.seen ?? '{}') as Record<string, Record<string, unknown>>
+    const old = recorded(first.disk)
     for (const one of Object.values(old)) Reflect.deleteProperty(one, 'hash')
     first.disk.seen = JSON.stringify(old)
     first.disk.put('One.md', 'one, edited in a terminal', false)
