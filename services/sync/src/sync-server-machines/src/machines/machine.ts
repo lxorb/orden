@@ -14,6 +14,7 @@ import {
   SocketLock,
   stillSignedIn,
   steadyEnv,
+  turns,
   type Env,
 } from '../../../sync-server/src/api'
 import { audit, type Detail, failureOf, type Step } from './audit'
@@ -181,7 +182,8 @@ export class Machine implements DurableObject {
   private callbacks = { minute: 0, count: 0 }
   private pending = { cpuS: 0, egressBytes: 0, homeBytes: -1 }
   private saved: (() => void) | null = null
-  private sleeping = false
+  private readonly inTurn = turns()
+  private changing = false
   private heard = 0
   private recovering: Promise<void> | null = null
   private restoring: Promise<void> | null = null
@@ -258,15 +260,15 @@ export class Machine implements DurableObject {
         await this.end(headers.get('x-orden-session') ?? '')
         return new Response(null, { status: 204 })
       case 'erase':
-        return await this.erase(headers.get('x-orden-id'))
+        return await this.change(() => this.erase(headers.get('x-orden-id')))
       case 'restart':
         await this.restartOrdend(headers.get('x-orden-who'))
         return Response.json({ state: await this.state() })
       case 'reboot':
-        await this.reboot()
+        await this.change(() => this.reboot())
         return Response.json({ state: await this.state() })
       case 'host':
-        await this.move(headers.get('x-orden-host') === 'hetzner' ? 'hetzner' : 'cloudflare')
+        await this.change(() => this.move(headers.get('x-orden-host') === 'hetzner' ? 'hetzner' : 'cloudflare'))
         return Response.json({ state: await this.state() })
       case 'sessions':
         return Response.json({ sessions: await this.sessions() })
@@ -732,14 +734,26 @@ export class Machine implements DurableObject {
     if (full && !this.diskSaid) this.everybody({ t: 'note', note: 'disk' })
     this.diskSaid = full
   }
+  private change<T>(work: () => Promise<T>): Promise<T> {
+    this.waking = null
+    return this.inTurn(async () => {
+      this.changing = true
+      try {
+        return await work()
+      } finally {
+        this.changing = false
+      }
+    })
+  }
   private recover(silent = false): Promise<void> {
-    this.recovering ??= this.recoverNow(silent).finally(() => {
+    const lost = this.link
+    this.recovering ??= this.change(() => this.recoverNow(lost, silent)).finally(() => {
       this.recovering = null
     })
     return this.recovering
   }
-  private async recoverNow(silent: boolean): Promise<void> {
-    if (this.sleeping || this.waking) return
+  private async recoverNow(lost: WebSocket | null, silent: boolean): Promise<void> {
+    if (this.link !== lost) return
     this.dropLink(4000, 'silent')
     if ((await this.state()) !== 'awake') return
     const me = await this.me()
@@ -747,7 +761,6 @@ export class Machine implements DurableObject {
     this.everybody({ t: 'link', up: false })
     try {
       await this.attachLink()
-      if ((await this.state()) !== 'awake') return
       await audit(this.env, me.id, 'relink')
       this.everybody({ t: 'link', up: true })
       if (silent) await this.quietAgain(me)
@@ -777,18 +790,10 @@ export class Machine implements DurableObject {
       await this.waitFor('recover', false)
       return
     }
-    const restarting = (async () => {
-      await this.setState('starting')
-      await this.keep(me, 'awake', { screens: false, backup: false, limit: RESTART_SAVE_LIMIT })
-      await audit(this.env, me.id, 'sleep', { detail: 'restart' })
-      await this.waken()
-    })()
-    this.waking = restarting
-    try {
-      await restarting
-    } finally {
-      this.waking = null
-    }
+    await this.setState('starting')
+    await this.keep(me, 'awake', { screens: false, backup: false, limit: RESTART_SAVE_LIMIT })
+    await audit(this.env, me.id, 'sleep', { detail: 'restart' })
+    await this.waken()
     if ((await this.ctx.storage.get<MachineState>(STATE)) === 'starting') {
       await this.setState('asleep', 'restart')
     }
@@ -859,7 +864,7 @@ export class Machine implements DurableObject {
     if (!me) return
     this.backupNow = true
     try {
-      await this.sleep('stopped')
+      await this.sleepNow('stopped')
     } finally {
       this.backupNow = false
     }
@@ -873,13 +878,15 @@ export class Machine implements DurableObject {
       note(`machine ${me.id} audit`, failed, null)
     })
   }
-  async wake(): Promise<void> {
-    const state = await this.state()
-    if (state === 'awake' && this.link) return
-    this.waking ??= this.waken().finally(() => {
-      this.waking = null
+  wake(): Promise<void> {
+    if (this.waking) return this.waking
+    const waking = this.change(async () => {
+      if (!this.link || (await this.state()) !== 'awake') await this.waken()
+    }).finally(() => {
+      if (this.waking === waking) this.waking = null
     })
-    return this.waking
+    this.waking = waking
+    return waking
   }
   private async waken(): Promise<void> {
     const me = await this.me()
@@ -1010,11 +1017,11 @@ export class Machine implements DurableObject {
   private async look(): Promise<void> {
     const state = await this.state()
     if (state === 'starting' && (await this.ctx.storage.get<Provision>(PROVISION))) {
-      await this.waitForOrdend()
+      await this.change(() => this.waitForOrdend())
       return
     }
     if (state !== 'awake') {
-      await this.listed(state)
+      await this.change(() => this.listed())
       return
     }
     const me = await this.me()
@@ -1041,7 +1048,7 @@ export class Machine implements DurableObject {
     )
       .bind(me.user)
       .first<{ online: number; held: string | null; keep: number | null; state: MachineState | null }>()
-    if (row?.state && row.state !== 'awake') await this.listed('awake')
+    if (row?.state && row.state !== 'awake') await this.change(() => this.listed())
     if (row?.held) return row.held === 'flag' ? 'flag' : 'stopped'
     const on = service.on && row?.online === 1
     if ((await this.host()).alwaysOn) return on ? null : 'off'
@@ -1075,18 +1082,13 @@ export class Machine implements DurableObject {
       return [{ who: viewer.who, device: viewer.device, active: now - seen < ACTIVE_FOR, onScreen: true }]
     })
   }
-  async sleep(reason: DownReason): Promise<void> {
+  sleep(reason: DownReason): Promise<void> {
+    return this.change(() => this.sleepNow(reason))
+  }
+  private async sleepNow(reason: DownReason): Promise<void> {
     const state = await this.state()
     const me = await this.me()
-    if (!me || state === 'asleep' || state === 'stopping') return
-    this.sleeping = true
-    try {
-      await this.sleepFrom(state, me, reason)
-    } finally {
-      this.sleeping = false
-    }
-  }
-  private async sleepFrom(state: MachineState, me: Me, reason: DownReason): Promise<void> {
+    if (!me || state === 'asleep') return
     await this.setState('stopping', reason)
     await this.keep(me, state, { screens: true, backup: true, limit: SAVE_LIMIT })
     await this.env.DB.prepare('update machines set slept_at = ?2 where id = ?1').bind(me.id, Date.now()).run()
@@ -1286,15 +1288,19 @@ export class Machine implements DurableObject {
     return (await this.ctx.storage.get<Me>(ME)) ?? null
   }
   async state(): Promise<MachineState> {
-    const kept = (await this.ctx.storage.get<MachineState>(STATE)) ?? 'asleep'
-    const orphan =
-      (kept === 'stopping' && !this.sleeping) ||
-      (kept === 'starting' && !this.waking && !(await this.ctx.storage.get(PROVISION)))
-    if (orphan) {
+    const { state, cutShort } = await this.stored()
+    if (!cutShort || this.changing) return state
+    return this.change(async () => {
+      const still = await this.stored()
+      if (!still.cutShort) return still.state
       await this.setState('asleep', (await this.down()) ?? undefined)
       return 'asleep'
-    }
-    return kept
+    })
+  }
+  private async stored(): Promise<{ state: MachineState; cutShort: boolean }> {
+    const { storage } = this.ctx
+    const [state = 'asleep', waiting] = await Promise.all([storage.get<MachineState>(STATE), storage.get(PROVISION)])
+    return { state, cutShort: state === 'stopping' || (state === 'starting' && !waiting) }
   }
   private async down(): Promise<DownReason | null> {
     return (await this.ctx.storage.get<DownReason>(DOWN)) ?? null
@@ -1308,14 +1314,14 @@ export class Machine implements DurableObject {
     ])
     this.everybody({ t: 'machine', state, ...(reason ? { reason } : {}) })
     try {
-      await this.listed(state)
+      await this.listed()
     } catch (error) {
       note('machine state', error, null)
       await storage.setAlarm(Date.now() + MINUTE)
     }
   }
-  private async listed(state: MachineState): Promise<void> {
-    const me = await this.me()
+  private async listed(): Promise<void> {
+    const [me, { state }] = await Promise.all([this.me(), this.stored()])
     if (!me) return
     await this.env.DB.prepare('update machines set state = ?2 where id = ?1').bind(me.id, state).run()
     await askHub(this.env, me.user, 'machine', { 'x-orden-state': state })

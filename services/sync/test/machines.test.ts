@@ -1033,6 +1033,29 @@ describe('a machine', () => {
     expect(running.host.calls[0]).toBe('start machine')
     expect(running.host.calls[1]).toMatch(/^restore backup .*backup-1/)
   })
+  test('a start and a stop asked for at once end as the later one says, on the host too', async () => {
+    const running = await machine(env, ID, user)
+    const { host } = running
+    const during = (at: 'start' | 'stop', other: () => Promise<void>) =>
+      new Promise<void>((done, failed) => {
+        const run = host[at].bind(host) as (...given: unknown[]) => Promise<void>
+        host[at] = async (...given: unknown[]) => {
+          host[at] = run
+          other().then(done, failed)
+          for (let people = 0; people < 5; people++) await join(running, { who: idOf(READER), role: 'read' })
+          await run(...given)
+        }
+      })
+    const sleeping = during('start', () => running.machine.sleep('stopped'))
+    await running.machine.wake()
+    await sleeping
+    expect([await running.machine.state(), host.up, host.link_?.closed]).toEqual(['asleep', false, true])
+    await running.machine.wake()
+    const waking = during('stop', () => running.machine.wake())
+    await running.machine.sleep('stopped')
+    await waking
+    expect([await running.machine.state(), host.up, host.link_?.closed]).toEqual(['awake', true, false])
+  })
   const events = () =>
     env.db.prepare('select kind, detail from machine_events where machine = ? order by id').all(ID) as {
       kind: string
