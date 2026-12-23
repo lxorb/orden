@@ -150,7 +150,9 @@ export async function tree(root: string, options: TreeOptions = {}, raw = false)
 }
 export async function spaceList(): Promise<{ name: string; path: string }[]> {
   const names = new Set<string>()
-  for (const path of [...(await rowsAt('/').words.paths()), ...keptAway.all().map((one) => normalise(one.path))]) {
+  const rows = rowsAt('/')
+  const away = keptAway.all().map((one) => normalise(one.path))
+  for (const path of [...(await rows.words.paths()), ...(await rows.pictures()), ...away]) {
     const space = spaceOf(path)
     if (space !== '/' && !basename(space).startsWith('.')) names.add(space)
   }

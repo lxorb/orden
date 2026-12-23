@@ -1,0 +1,114 @@
+import 'fake-indexeddb/auto'
+import { readFileSync } from 'node:fs'
+import type { Invoke } from '@orden/contracts'
+import { afterEach, describe, expect, test } from 'vitest'
+import { InternalFolder } from '../internal/folder'
+import { MemoryBytes } from '../internal/memory'
+import { mountRoot } from '../internal/roots'
+import { internalInvoke } from '../internal/route'
+import { internalRows } from '../internal/rows'
+import { webInvoke } from './commands'
+import { mountRows } from './store'
+
+type Body = string | { base64: string } | null
+type Files = Record<string, Body>
+type Step = [command: string, args: Record<string, unknown>, answer?: unknown]
+interface Case {
+  name: string
+  given: Files
+  steps: Step[]
+  after: Files
+  trash?: Files
+}
+interface Listed {
+  path: string
+  is_dir: boolean
+  children: Listed[]
+}
+const TABLE = new URL('../../test/file-commands.json', import.meta.url)
+const cases = JSON.parse(readFileSync(TABLE, 'utf8')) as Case[]
+const PATHS = new Set(['path', 'from', 'to', 'fresh'])
+const encoder = new TextEncoder()
+const bytesOf = (body: Body) =>
+  typeof body === 'string'
+    ? encoder.encode(body)
+    : Uint8Array.from(atob(body?.base64 ?? ''), (one) => one.charCodeAt(0))
+function bodyOf(bytes: Uint8Array): Body {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+  } catch {
+    return { base64: btoa(String.fromCharCode(...bytes)) }
+  }
+}
+async function filesUnder(invoke: Invoke, root: string): Promise<Files> {
+  const options = { every: true, papers: true, showHidden: true }
+  const out: Files = {}
+  const walk = async (one: Listed) => {
+    if (one.is_dir) for (const child of one.children) await walk(child)
+    const rel = one.path.slice(root.length + 1)
+    if (one.is_dir && rel && !one.children.length) out[`${rel}/`] = null
+    if (!one.is_dir) out[rel] = bodyOf(new Uint8Array(await invoke<ArrayBuffer>('read_file', { path: one.path })))
+  }
+  await walk(await invoke<Listed>('read_tree', { root, options }))
+  return out
+}
+const FIELDS = new Set(['token', 'id', 'from', 'trashedAt', 'modified', 'created'])
+function told(answer: unknown, root: string): unknown {
+  if (typeof answer === 'string') return answer.startsWith(`${root}/`) ? answer.slice(root.length + 1) : answer
+  if (typeof answer !== 'object' || answer === null) return answer ?? null
+  return Object.fromEntries(Object.entries(answer).filter(([key]) => !FIELDS.has(key)))
+}
+async function follow(invoke: Invoke, { given, steps }: Case, root: string) {
+  for (const [rel, body] of Object.entries(given)) {
+    if (rel.endsWith('/')) await invoke('create_folder', { path: `${root}/${rel}` })
+    else await invoke('write_bytes', { path: `${root}/${rel}`, bytes: bytesOf(body) })
+  }
+  let token: unknown
+  let id: unknown
+  for (const [command, args, answer = null] of steps) {
+    const sent = Object.entries(args).map(([key, value]) => {
+      if (PATHS.has(key)) return [key, `${root}/${String(value)}`]
+      if (key === 'bytes') return [key, encoder.encode(String(value))]
+      if (value === 'read') return [key, { token }]
+      return [key, value === 'binned' ? id : value]
+    })
+    const said = await invoke<unknown>(command, Object.fromEntries(sent) as Record<string, unknown>).catch(() => ({
+      refused: true,
+    }))
+    expect(told(said, root), `${command} ${JSON.stringify(args)}`).toEqual(answer)
+    if (typeof said !== 'object' || said === null) continue
+    if ('token' in said) ({ token } = said)
+    if ('trashedAt' in said && 'id' in said) ({ id } = said)
+  }
+}
+const stops: (() => void)[] = []
+afterEach(async () => {
+  for (const stop of stops.splice(0)) stop()
+  await new Promise((done) => (indexedDB.deleteDatabase('orden').onsuccess = done))
+})
+describe('the commands on files answer as the table the desktop is held to', () => {
+  test.each(cases)('in the browser store: $name', async (one) => {
+    await webInvoke('create_folder', { path: '/Space' })
+    await follow(webInvoke, one, '/Space')
+    expect(await filesUnder(webInvoke, '/Space')).toEqual(one.after)
+    const trash: Files = {}
+    for (const [path, body] of Object.entries(await filesUnder(webInvoke, '/.trash')))
+      trash[path.replace(/^[^/]+\//, '')] = body
+    expect(trash).toEqual(one.trash ?? {})
+  })
+  test.each(cases)('in a space Orden keeps: $name', async (one) => {
+    const bytes = new MemoryBytes()
+    let moment = 0
+    const world = { now: () => (moment += 1), key: () => crypto.randomUUID(), foldsCase: true }
+    const folder = await InternalFolder.open('kept', bytes, world)
+    stops.push(mountRows('/web', internalRows(folder, '/web')), mountRoot({ root: '/kept', web: '/web', folder }))
+    await follow(internalInvoke, one, '/kept')
+    expect(await filesUnder(internalInvoke, '/kept')).toEqual(one.after)
+    const trash: Files = {}
+    for (const { name, held } of await folder.trash()) {
+      for (const [rest, { key }] of held)
+        if (key) trash[`${name}${rest}`] = bodyOf(bytes.blobs.get(key) ?? encoder.encode())
+    }
+    expect(trash).toEqual(one.trash ?? {})
+  })
+})

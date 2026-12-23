@@ -2,7 +2,7 @@ import { lineStarts } from '@orden/scan/search/lines'
 import { fold, type SearchNote } from '@orden/scan/search/match'
 import type { Warmth } from '@orden/scan/search/warmth'
 import { hiddenUnder, isMarkdown, normalise, under, breathe } from '../../../platform/src/api'
-import { type FileRow, rowsAt } from './store'
+import { type FileRow, rowsAt, unmarked } from './store'
 
 function searched(base: string, path: string): boolean {
   return under(base, path) && isMarkdown(path) && !hiddenUnder(base, path)
@@ -37,7 +37,7 @@ class Held implements SearchNote {
 }
 function noteOf(base: string, row: FileRow): Held {
   const relative = row.path.slice(base === '/' ? 1 : base.length + 1)
-  return new Held(row.path, relative, relative.split('/').pop() ?? relative, row.content)
+  return new Held(row.path, relative, relative.split('/').pop() ?? relative, unmarked(row.content))
 }
 class Space {
   private root: string | null = null

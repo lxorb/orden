@@ -27,7 +27,6 @@ import {
   everyRows,
   type Held,
   meta,
-  readsAsText,
   type Row,
   type Rows,
   rowsAt,
@@ -35,7 +34,7 @@ import {
   TAKEN,
   TRASH,
   type Trashed,
-  wordsOf,
+  unmarked,
 } from './store'
 
 const now = () => Date.now()
@@ -47,6 +46,11 @@ function tooLarge(content: string): boolean {
   return new TextEncoder().encode(content).byteLength > MOST_NOTE_BYTES
 }
 const isNote = (held: Held): held is { content: string } => 'content' in held && !tooLarge(held.content)
+function named(path: string) {
+  const name = basename(normalise(path))
+  if (!isReserved(name)) return
+  throw new Error(`${name} is a name Windows keeps for a device, so a note or folder cannot be called it`)
+}
 const sidecarOf = (path: string) => `${normalise(path)}${PDF_SIDECAR}`
 export function besideOf(path: string, alone = false): string[] {
   const paper = paperOf('')
@@ -76,10 +80,6 @@ function pieceOf(base64: string, start: number, most: number): Uint8Array {
   const group = Math.floor(start / 3)
   const bytes = fromBase64(base64.slice(group * 4, Math.ceil((start + most) / 3) * 4))
   return bytes.slice(start - group * 3, start - group * 3 + most)
-}
-function bytesHeld(path: string, data: string): Held {
-  const content = readsAsText(path) ? wordsOf(data) : null
-  return content === null ? { data } : { content }
 }
 const tokenOf = async (row: Held): Promise<string> =>
   tokenFor(await sha256(''), await sha256('content' in row ? row.content : fromBase64(row.data)))
@@ -123,7 +123,7 @@ async function writtenOver(path: string, asked: Asked, { next, aside, arrived, r
 async function renameNote(from: string, to: string, hold: boolean, alone: boolean, raw: boolean) {
   const source = normalise(from)
   const target = normalise(to)
-  if (source === target) return
+  if (source === target) throw new Error(TAKEN)
   await paperFree(source, target, hold)
   if (!raw) {
     if (spaceOf(source) !== spaceOf(target) && (await stillAway(source))) throw new Error(NOT_HERE)
@@ -145,6 +145,7 @@ async function paperFree(source: string, target: string, hold = false) {
 async function copyPath(from: string, to: string) {
   const source = normalise(from)
   const target = normalise(to)
+  named(target)
   if (await held(target)) throw new Error(TAKEN)
   await paperFree(source, target)
   if (!(await keptAway.bringBackUnder(source))) throw new Error(NOT_HERE)
@@ -322,6 +323,7 @@ async function madeFresh(
   taken: unknown,
   make: (at: string) => Promise<boolean>,
 ): Promise<string | null> {
+  named(fresh)
   const asked = normalise(fresh)
   const folder = parent(asked)
   const rest = normalise(path).slice(asked.length)
@@ -340,13 +342,13 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     const row = await rowAt(path, raw)
     if (!row || !('content' in row)) throw new Error('no such note')
     if (!isNote(row)) throw new Error(TOO_LARGE)
-    return row.content
+    return unmarked(row.content)
   },
   async look_note({ path, raw }): Promise<Read> {
     const row = await rowAt(path, raw)
     if (!row) return (await held(path, raw)) ? { kind: 'unread' } : { kind: 'gone' }
     const token = await tokenOf(row)
-    return isNote(row) ? { kind: 'text', text: row.content, token } : { kind: 'unread', token }
+    return isNote(row) ? { kind: 'text', text: unmarked(row.content), token } : { kind: 'unread', token }
   },
   async read_file({ path, start = 0, most = Infinity, raw }) {
     const row = await rowAt(path, raw)
@@ -361,6 +363,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
       return madeFresh(path, fresh, taken, (at) => madeAt(at, { content }))
     }
     if (arrived !== true && raw !== true && keptAway.at(path)) await bringBack(path)
+    if (arrived !== true && !(await held(path))) named(path)
     if (asked) return writtenOver(path, asked, { next: { content }, aside: true, arrived: arrived === true, raw })
     const row = await rowAt(path, true)
     if (row && !isNote(row)) await trashItem(path, 'note', true, arrived === true)
@@ -381,10 +384,10 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     const data = bytes instanceof Uint8Array ? toBase64(bytes) : base64
     if (typeof fresh === 'string') {
       if (asked) throw new Error(`${path} is new, so nothing was there to be read`)
-      return madeFresh(path, fresh, taken, (at) => madeAt(at, bytesHeld(at, data)))
+      return madeFresh(path, fresh, taken, (at) => madeAt(at, { data }))
     }
-    if (asked) return writtenOver(path, asked, { next: bytesHeld(path, data), aside: false, arrived: false, raw })
-    await rowsAt(path).write(normalise(path), bytesHeld(path, data))
+    if (asked) return writtenOver(path, asked, { next: { data }, aside: false, arrived: false, raw })
+    await rowsAt(path).write(normalise(path), { data })
     return null
   },
   async delete_note({ path, was }) {
@@ -394,15 +397,23 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     const gone = await rowsAt(path).drop(normalise(path), besideOf(path), seen)
     return seen && !gone ? 'changed' : null
   },
-  rename_note: ({ from, to, hold, alone, raw }) => renameNote(from, to, hold === true, alone === true, raw === true),
+  async rename_note({ from, to, hold, alone, arrived, raw }) {
+    if (arrived !== true && basename(normalise(from)) !== basename(normalise(to))) named(to)
+    await renameNote(from, to, hold === true, alone === true, raw === true)
+  },
   copy_path: ({ from, to }) => copyPath(from, to),
-  create_folder: ({ path }) => rowsAt(path).mkdir(normalise(path)),
+  async create_folder({ path, arrived }) {
+    for (let at = normalise(path); arrived !== true && at !== '/' && !(await held(at)); at = parent(at)) named(at)
+    await rowsAt(path).mkdir(normalise(path))
+  },
   async fresh_folder({ path }) {
     const name = await madeFresh(path, path, 'next', (at) => rowsAt(at).mkdir(at))
     return normalise(`${parent(normalise(path))}/${name}`)
   },
-  delete_folder: ({ path }) => rowsAt(path).remove(normalise(path)),
-  remove_empty_folder: ({ path }) => rowsAt(path).remove(normalise(path), true),
+  async delete_folder({ path }) {
+    await rowsAt(path).remove(normalise(path))
+  },
+  remove_empty_folder: async ({ path }) => ((await rowsAt(path).remove(normalise(path), true)) ? null : 'filled'),
   read_tree: ({ root, options, raw }) => tree(root, options ?? {}, raw === true),
   path_exists: there,
   file_there: there,
@@ -410,7 +421,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     const root = spaceOf(normalise(path))
     return (await held(path, true)) ? { root, written: root, path } : null
   },
-  root_there: there,
+  root_there: async ({ path, raw }) => (await held(path, raw)) && !(await rowAt(path, true)),
   async root_identity() {
     const known = await meta.get('identity')
     if (known !== undefined) return known
@@ -477,7 +488,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     const target = await firstSpot(
       join(folder, name),
       true,
-      async (one) => (await same(one)) || (!(await taken(one)) && (await madeAt(one, bytesHeld(one, data)))),
+      async (one) => (await same(one)) || (!(await taken(one)) && (await madeAt(one, { data }))),
     )
     const file = basename(target)
     return relative ? `${relative}/${file}` : file
@@ -485,7 +496,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   async read_highlights({ path }) {
     aPdf(path)
     const row = await rowAt(sidecarOf(path))
-    return row && 'content' in row ? row.content : ''
+    return row && 'content' in row ? unmarked(row.content) : ''
   },
   async write_highlights({ path, content }) {
     aPdf(path)
@@ -504,8 +515,10 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
         : [assetType(path), toBase64(new TextEncoder().encode(row.content))]
     return `data:${type};base64,${data}`
   },
-  snapshot_note: ({ path, content }) =>
-    snapshots.add({ notePath: normalise(path), content, taken_at: now(), size: content.length }, KEEP_SNAPSHOTS),
+  async snapshot_note({ path, content }) {
+    const version = { notePath: normalise(path), content, taken_at: now(), size: content.length }
+    if (content.trim()) await snapshots.add(version, KEEP_SNAPSHOTS)
+  },
   list_snapshots: async ({ path }) =>
     (await snapshots.forNote(normalise(path)))
       .sort((a, b) => b.taken_at - a.taken_at)

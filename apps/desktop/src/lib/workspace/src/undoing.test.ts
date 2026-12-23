@@ -31,10 +31,9 @@ vi.mock('../../platform/src/tauri', () => ({
     if (refused.has(named) || refused.has(`${command} ${named}`))
       return Promise.reject(new Error(`${named} will not budge`))
     if (command === 'restore_trash') return Promise.resolve(restores.get(id) ?? '')
-    if (command === 'fresh_folder') {
-      const held = [...disk.keys()].some((one) => one.startsWith(`${path}/`))
-      return Promise.resolve(held ? `${path} 2` : path)
-    }
+    const held = [...disk.keys()].some((one) => one.startsWith(`${path}/`))
+    if (command === 'fresh_folder') return Promise.resolve(held ? `${path} 2` : path)
+    if (command === 'remove_empty_folder') return Promise.resolve(held ? 'filled' : null)
     if (command === 'write_note' && typeof args?.fresh === 'string') {
       const name = disk.has(path) || late.has(path) ? path.replace(/\.md$/, ' 2.md') : path
       disk.set(name, content)
@@ -378,10 +377,11 @@ describe('a new folder taken back', () => {
     expect(ws.undone.last).toEqual({ kind: 'create', path: '/s/New folder', folder: true })
   })
   test('with something put in it since, stays, keeps what is in it and stays to undo', async () => {
-    refused.add('remove_empty_folder /s/New folder')
+    disk.set('/s/New folder/Plan.md', '# Plan')
     const ws = store({ kind: 'create', path: '/s/New folder', folder: true })
     await undoLastFileAction(ws)
     expect(sent.map((one) => one.command).filter((one) => one !== 'write_log')).toEqual(['remove_empty_folder'])
+    expect(told).not.toContain('gone /s/New folder')
     expect(ws.undone.stack).toHaveLength(1)
   })
 })

@@ -202,24 +202,12 @@ describe('a space Orden keeps, through the file commands', () => {
     })
     expect(item.from).toBe(`${WEB}/Work`)
     expect(await webInvoke('path_exists', { path: `${WEB}/Work` })).toBe(false)
-    expect(bytes.texts.has(plan ?? '')).toBe(true)
+    expect(bytes.blobs.has(plan ?? '')).toBe(true)
     expect((await webInvoke<{ id: string }[]>('list_trash')).map((one) => one.id)).toEqual([item.id])
     await webInvoke('create_folder', { path: `${WEB}/Work` })
     expect(await webInvoke('restore_trash', { id: item.id })).toBe(`${WEB}/Work 2`)
     expect(await keyAt(folder, 'Work 2/Plan.md')).toBe(plan)
     expect(await webInvoke('list_trash')).toEqual([])
-  })
-  test('remembers which deleted notes sync put there and which the reader did', async () => {
-    await mounted()
-    await webInvoke('write_note', { path: `${WEB}/Gone elsewhere.md`, content: 'theirs' })
-    await webInvoke('write_note', { path: `${WEB}/Mine.md`, content: 'mine' })
-    await webInvoke('trash_item', { path: `${WEB}/Gone elsewhere.md`, kind: 'note', arrived: true })
-    await webInvoke('trash_item', { path: `${WEB}/Mine.md`, kind: 'note' })
-    const listed = await webInvoke<{ name: string; arrived?: boolean }[]>('list_trash')
-    expect(Object.fromEntries(listed.map((one) => [one.name, one.arrived === true]))).toEqual({
-      'Gone elsewhere.md': true,
-      'Mine.md': false,
-    })
   })
   test('copies under new keys, and deletes a folder with everything in it', async () => {
     const { bytes, folder } = await mounted()
@@ -230,15 +218,7 @@ describe('a space Orden keeps, through the file commands', () => {
     expect((await folder.at('Copy/Empty'))?.key).toBeNull()
     await webInvoke('delete_folder', { path: `${WEB}/Work` })
     expect((await folder.list()).map((one) => one.path)).toEqual(['Copy', 'Copy/Empty', 'Copy/Plan.md'])
-    expect([bytes.texts.size + bytes.blobs.size, await folder.readText('Copy/Plan.md')]).toEqual([1, 'ship it'])
-  })
-  test('takes an empty folder away and leaves one with something in it', async () => {
-    const { folder } = await mounted()
-    await webInvoke('create_folder', { path: `${WEB}/Empty` })
-    await webInvoke('write_note', { path: `${WEB}/Full/Plan.md`, content: 'x' })
-    await webInvoke('remove_empty_folder', { path: `${WEB}/Empty` })
-    await webInvoke('remove_empty_folder', { path: `${WEB}/Full` })
-    expect((await folder.list()).map((one) => one.path)).toEqual(['Full', 'Full/Plan.md'])
+    expect([bytes.blobs.size, await folder.readText('Copy/Plan.md')]).toEqual([1, 'ship it'])
   })
 })
 describe('the call to the crate, on a desktop', () => {
@@ -474,27 +454,9 @@ const ACTS: Record<string, Act> = {
 }
 const act = ([command, args]: Act, path: string, was: unknown) => webInvoke<unknown>(command, { path, ...args, was })
 const landed = (name: string): unknown => (name === 'bin' ? expect.objectContaining({ kind: 'note' }) : null)
-const writes = (name: string) => name === 'note' || name === 'bytes'
 const ROOTS = { 'the browser store': '/Notes', 'a space Orden keeps': KEPT }
-describe.each(Object.entries(ROOTS))('in %s, a was holds the cases of the desktop contract', (_, root) => {
+describe.each(Object.entries(ROOTS))('in %s, what is compared is what is changed', (_, root) => {
   describe.each(Object.entries(ACTS))('%s', (name, asked) => {
-    test('lands over the file that was read', async () => {
-      const path = fresh(root)
-      await write(path, 'words')
-      expect(await act(asked, path, { token: await token(path) })).toEqual(landed(name))
-      expect(await words(path)).toBe(asked[2])
-    })
-    test('over a file changed in place, or with no token, or saying none was there, answers changed and leaves it', async () => {
-      const path = fresh(root)
-      await write(path, 'words')
-      const was = await token(path)
-      await write(path, 'wordz')
-      for (const one of [{ token: was }, {}, { token: null }, 'none']) {
-        expect(await act(asked, path, one)).toBe('changed')
-      }
-      expect(await words(path)).toBe('wordz')
-      expect((await webInvoke<{ from: string }[]>('list_trash')).map((one) => one.from)).not.toContain(path)
-    })
     test('with no file identity, the same bytes put there again are the file that was read', async () => {
       const path = fresh(root)
       await write(path, 'words')
@@ -502,24 +464,6 @@ describe.each(Object.entries(ROOTS))('in %s, a was holds the cases of the deskto
       await webInvoke('delete_note', { path })
       await write(path, 'words')
       expect(await act(asked, path, { token: was })).toEqual(landed(name))
-    })
-    test('over a file gone since the read, or with no token where nothing is, answers changed and makes nothing', async () => {
-      const path = fresh(root)
-      await write(path, 'words')
-      const was = await token(path)
-      await webInvoke('delete_note', { path })
-      expect(await act(asked, path, { token: was })).toBe('changed')
-      expect(await act(asked, path, {})).toBe('changed')
-      expect(await words(path)).toBeNull()
-    })
-    test('saying none was there makes the file where nothing is, and fails as today where a delete finds nothing', async () => {
-      const path = fresh(root)
-      if (writes(name)) {
-        expect(await act(asked, path, 'none')).toBeNull()
-        expect(await words(path)).toBe('mine')
-      } else {
-        await expect(act(asked, path, 'none')).rejects.toThrow()
-      }
     })
     test('compares in the same step that acts: a write landing after the compare is kept', async () => {
       const path = fresh(root)
@@ -547,55 +491,9 @@ describe.each(Object.entries(ROOTS))('in %s, a was holds the cases of the deskto
       expect(await words(path)).toBeNull()
       expect(await words(to)).toBe('words')
     })
-    test('saying none was there over a folder holding a note answers changed and keeps the folder', async () => {
-      const folder = `${root}/Held ${String((count += 1))}`
-      await write(`${folder}/in.md`, 'inside')
-      expect(await act(asked, folder, 'none')).toBe('changed')
-      expect(await words(folder)).not.toBe('mine')
-      expect(await words(`${folder}/in.md`)).toBe('inside')
-    })
-    test('a was of null or none at all acts as it always did', async () => {
-      for (const was of [null, undefined]) {
-        const path = fresh(root)
-        await write(path, 'words')
-        expect(await act(asked, path, was)).toEqual(landed(name))
-        expect(await words(path)).toBe(asked[2])
-      }
-    })
-    test('a was that is not understood is an error and changes nothing', async () => {
-      const path = fresh(root)
-      await write(path, 'words')
-      for (const was of ['nothing', { token: 5 }, 5]) await expect(act(asked, path, was)).rejects.toThrow()
-      expect(await words(path)).toBe('words')
-    })
-  })
-  test('saying none was there never makes a folder', async () => {
-    const folder = `${root}/Trip ${String((count += 1))}`
-    for (const asked of [ACTS.note, ACTS.bytes]) {
-      if (asked) await expect(act(asked, `${folder}/c.md`, 'none')).rejects.toThrow()
-    }
-    expect(await webInvoke('path_exists', { path: folder })).toBe(false)
-  })
-  test('a new file with its own name refuses a was', async () => {
-    const path = fresh(root)
-    for (const command of ['write_note', 'write_bytes']) {
-      const args = { path, fresh: path, content: 'new', bytes: new Uint8Array([1]), was: 'none' }
-      await expect(webInvoke(command, args)).rejects.toThrow()
-    }
-    expect(await words(path)).toBeNull()
   })
 })
 describe('in the browser store, a was', () => {
-  test('over a file read as not words sets it aside in the bin before the write lands', async () => {
-    const path = fresh('/Notes')
-    await webInvoke('write_bytes', { path, bytes: new Uint8Array([0xff, 0xfe, 0x78]) })
-    const read = await webInvoke<{ kind: string; token?: string }>('look_note', { path })
-    expect(read).toEqual({ kind: 'unread', token: expect.any(String) })
-    expect(await webInvoke('write_note', { path, content: 'mine', was: { token: read.token } })).toBeNull()
-    expect(await words(path)).toBe('mine')
-    const binned = await webInvoke<{ from: string }[]>('list_trash')
-    expect(binned.map((one) => one.from)).toContain(path)
-  })
   test('over a file read as not words and deleted after the compare answers changed and makes nothing', async () => {
     const path = fresh('/Notes')
     await webInvoke('write_bytes', { path, bytes: new Uint8Array([0xff, 0xfe, 0x78]) })

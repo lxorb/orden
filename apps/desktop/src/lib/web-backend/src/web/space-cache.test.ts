@@ -13,6 +13,7 @@ const words = {
     ),
 }
 vi.mock('./store', () => ({
+  unmarked: (text: string) => text,
   rowsAt: () => ({ at: (path: string) => Promise.resolve(disk.files.get(path)), words }),
 }))
 const { holdAtMost, space } = await import('./space-cache')

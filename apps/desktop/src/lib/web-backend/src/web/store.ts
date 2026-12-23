@@ -121,7 +121,7 @@ function statOf(row: Row): StatRow {
   if ('data' in row) return { path, modified, created: modified, size: row.data.length }
   const { content, created } = row
   const drawn = isCanvas(path) || isPages(path)
-  return { path, modified, created, size: content.length, ...(drawn ? { plane: planeMarks(content) } : {}) }
+  return { path, modified, created, size: content.length, ...(drawn ? { plane: planeMarks(unmarked(content)) } : {}) }
 }
 function asked<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise<T>((done, failed) => {
@@ -348,10 +348,12 @@ class Change {
     this.store('stats').put(stat)
     this.told[kindOf(row)].set(row.path, true)
   }
-  async place(path: string, next: Held, made?: number) {
+  async place(path: string, next: Held, made = this.at) {
+    const held =
+      'content' in next ? { content: shaped(await rowIn(this.transaction, path), next.content) } : asKept(path, next)
     await this.drop([path])
-    if ('content' in next) this.put({ path, content: next.content, created: made ?? this.at, modified: this.at })
-    else this.put({ path, type: assetType(path), data: next.data, modified: this.at })
+    if ('content' in held) this.put({ path, content: held.content, created: made, modified: this.at })
+    else this.put({ path, type: assetType(path), data: held.data, modified: this.at })
   }
   keep(folder: string) {
     this.put({ path: `${folder}/${KEEP}`, content: '', created: this.at, modified: this.at })
@@ -375,16 +377,21 @@ class Change {
     const below = await asked(listing.getAllKeys(inside(path)))
     return [...(own === undefined ? [] : [own]), ...below] as string[]
   }
-  async carry(paths: readonly string[], to: (path: string) => string, times: Times = {}) {
-    for (const path of paths) {
-      const stat = await this.stat(path)
-      for (const kind of KINDS) {
-        const row = (await asked(this.store(kind).get(path))) as Row | undefined
-        if (!row) continue
-        const into = { ...row, path: to(path), modified: times.modified ?? row.modified }
-        if ('content' in into) into.created = times.created ?? into.created
-        this.put(into, stat && { ...stat, ...times, path: into.path })
-      }
+  async carry(paths: readonly string[], to: (path: string) => string, times: Times = {}, copying = false) {
+    for (const from of paths) {
+      const row = await rowIn(this.transaction, from)
+      const stat = await this.stat(from)
+      if (!copying) await this.drop([from])
+      if (!row) continue
+      const path = to(from)
+      const held = asKept(path, row)
+      const modified = times.modified ?? row.modified
+      const created = times.created ?? ('content' in row ? row.created : (stat?.created ?? modified))
+      const into =
+        'content' in held
+          ? { path, content: held.content, created, modified }
+          : { path, type: assetType(path), data: held.data, modified }
+      this.put(into, { ...statOf(into), created })
     }
   }
   async carryAll(from: string, to: string, beside: readonly string[], copying = false): Promise<boolean> {
@@ -395,8 +402,7 @@ class Change {
       if (rest && (await this.holds(`${to}${rest}`))) continue
       const paths = await this.under(`${from}${rest}`)
       if (!rest && !paths.length) return false
-      await this.carry(paths, (path) => `${to}${path.slice(from.length)}`, times)
-      if (!copying) await this.drop(paths)
+      await this.carry(paths, (path) => `${to}${path.slice(from.length)}`, times, copying)
     }
     return true
   }
@@ -417,7 +423,7 @@ export interface Rows {
   stamp(path: string, modified: number, created?: number): Promise<void>
   move(from: string, to: string, beside: readonly string[]): Promise<boolean>
   copy(from: string, to: string, beside: readonly string[]): Promise<boolean>
-  remove(path: string, empty?: boolean): Promise<void>
+  remove(path: string, empty?: boolean): Promise<boolean>
   holds(path: string): Promise<boolean>
   stats(): Promise<StatRow[]>
   learn(found: readonly { path: string; modified: number; size: number; plane?: PlaneMarks }[]): Promise<void>
@@ -474,7 +480,9 @@ const OWN: Rows = {
   remove: (path, empty = false) =>
     Change.over(async (change) => {
       const going = await change.under(path)
-      if (!empty || going.every((one) => one.endsWith(`/${KEEP}`))) await change.drop(going)
+      if (empty && going.some((one) => one !== `${path}/${KEEP}`)) return false
+      await change.drop(going)
+      return true
     }),
   holds: (path) => within(['stats'], 'readonly', (transaction) => heldIn(transaction, path)),
   stats: () =>
@@ -496,7 +504,11 @@ const OWN: Rows = {
     }),
   words: {
     paths: () => run<string[]>('files', 'readonly', (s) => s.getAllKeys()),
-    between: (from, to) => run<FileRow[]>('files', 'readonly', (s) => s.getAll(IDBKeyRange.bound(from, to))),
+    between: async (from, to) =>
+      (await run<FileRow[]>('files', 'readonly', (s) => s.getAll(IDBKeyRange.bound(from, to)))).map((row) => ({
+        ...row,
+        content: unmarked(row.content),
+      })),
   },
   pictures: () => run<string[]>('assets', 'readonly', (s) => s.getAllKeys()),
   trash: {
@@ -524,7 +536,6 @@ const OWN: Rows = {
         const back = (path: string) => `${to}${path.slice(`${TRASH}/${id}/${item.name}`.length)}`
         for (const path of held) if (await change.holds(back(path))) throw new Error(TAKEN)
         await change.carry(held, back)
-        await change.drop(held)
         await change.binned((all) => all.filter((one) => one.id !== id))
         return held.length > 0
       }),

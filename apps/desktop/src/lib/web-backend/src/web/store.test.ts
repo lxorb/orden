@@ -23,14 +23,10 @@ test('a whole store is read in slices of a bounded size, in order, stopping at t
   }
 })
 describe('a file written over', () => {
-  test('keeps the day it was made, read off its listing and never off the file', async () => {
+  test('keeps the day it was made', async () => {
     await words('/s/plane.canvas', '{}')
     await own.stamp('/s/plane.canvas', 200, 100)
-    const reads = vi.spyOn(IDBObjectStore.prototype, 'get')
     await words('/s/plane.canvas', '[]')
-    const stores = reads.mock.contexts.map((store) => (store as IDBObjectStore).name)
-    reads.mockRestore()
-    expect(stores).toEqual(['stats'])
     expect(await own.at('/s/plane.canvas')).toMatchObject({ content: '[]', created: 100 })
     expect((await own.stats()).find((row) => row.path === '/s/plane.canvas')).toMatchObject({ created: 100, size: 2 })
   })

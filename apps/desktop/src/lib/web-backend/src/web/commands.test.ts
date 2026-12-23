@@ -173,11 +173,11 @@ describe('a note', () => {
     expect(await highlights('/Notes/p.pdf')).toBe('{}')
     expect(await got('/Notes/L.md')).toBe('\u00ff\u00fe')
   })
-  test('may have a name no disk could hold, since a space keeps notes by their names', async () => {
-    await write('/Notes/Plan.md', '# Plan')
-    await rename('/Notes/Plan.md', '/Notes/nul.md')
-    await copy('/Notes/nul.md', '/Notes/What? a<b>c.md')
-    expect(await held()).toEqual({ '/Notes/nul.md': '# Plan', '/Notes/What? a<b>c.md': '# Plan' })
+  test('keeps a name no disk could hold when another device gave it', async () => {
+    await write('/Notes/nul.md', '# Plan', { arrived: true })
+    await rename('/Notes/nul.md', '/Notes/con.md', { arrived: true })
+    await copy('/Notes/con.md', '/Notes/What? a<b>c.md')
+    expect(await held()).toEqual({ '/Notes/con.md': '# Plan', '/Notes/What? a<b>c.md': '# Plan' })
   })
   test('keeps the moment it was made across a rewrite, and takes the times it is handed', async () => {
     const stamp = (path: string) => webInvoke<{ modified: number; created: number }>('file_stamp', { path })
@@ -199,77 +199,28 @@ describe('a note', () => {
     }
     expect(await webInvoke('file_stamp', { path: '/Notes' })).toBeNull()
   })
-  test('keeps forty versions, none twice in a row, read back by the id the listing gave', async () => {
+  test('keeps forty versions, none twice in a row and none blank, read back by the id the listing gave', async () => {
     const path = '/Notes/Idea.md'
     for (let one = 0; one < 45; one++) await webInvoke('snapshot_note', { path, content: `v${String(one)}` })
-    await webInvoke('snapshot_note', { path, content: 'v44' })
+    for (const content of ['v44', ' \n']) await webInvoke('snapshot_note', { path, content })
     const listed = await webInvoke<{ path: string }[]>('list_snapshots', { path })
     const words = await Promise.all(listed.map((one) => webInvoke<string>('read_snapshot', { path: one.path })))
     expect(words.sort()).toEqual(Array.from({ length: 40 }, (_, at) => `v${String(at + 5)}`).sort())
   })
 })
-describe('a file made new', () => {
-  test('never takes the place of one there: it steps to the next name, or is refused when it must have its own', async () => {
-    await write('/Notes/Idea.md', 'theirs')
-    await write('/Notes/Trip/a.md', 'theirs')
-    await put('/Notes/a.png', 'theirs')
-    const note = { path: '/Notes/Idea.md', content: 'mine', fresh: '/Notes/Idea.md' }
-    expect(await webInvoke('write_note', note)).toBe('Idea 2.md')
-    expect(await webInvoke('write_note', { ...note, taken: 'refuse' })).toBeNull()
-    const bytes = new Uint8Array([109])
-    expect(await webInvoke('write_bytes', { path: '/Notes/a.png', bytes, fresh: '/Notes/a.png' })).toBe('a 2.png')
-    expect(await webInvoke('fresh_folder', { path: '/Notes/Trip' })).toBe('/Notes/Trip 2')
-    expect(await held()).toEqual({
-      '/Notes/Idea.md': 'theirs',
-      '/Notes/Idea 2.md': 'mine',
-      '/Notes/Trip/a.md': 'theirs',
-      '/Notes/a.png': 'theirs',
-      '/Notes/a 2.png': 'm',
-    })
-  })
+test('a file is kept as what its name says, so text renamed to a note is found, and renamed back is the same bytes', async () => {
+  await put('/Notes/log.txt', '# Log')
+  await rename('/Notes/log.txt', '/Notes/log.md')
+  expect((await scan()).notes.map((one) => one.path)).toEqual(['log.md'])
+  await rename('/Notes/log.md', '/Notes/log.txt')
+  expect(await held()).toEqual({ '/Notes/log.txt': '# Log' })
 })
-describe('renaming and copying', () => {
-  test.each(['rename_note', 'copy_path'])(
-    '%s never lands on anything, in itself, or on a notebook’s paper',
-    async (command) => {
-      await write('/Notes/a.md', 'a')
-      await write('/Notes/Work/b.md', 'b')
-      for (const pdf of ['img/x.png', 'only/x.png', 'A/s.pdf', 'B/s.pdf', 'Taken.pages.pdf'])
-        await put(`/Notes/${pdf}`, pdf)
-      await write('/Notes/Free.pages', '{}')
-      await write('/Notes/Blank.pages', '{}')
-      const before = await held()
-      for (const [from, to] of [
-        ['a.md', 'Work/b.md'],
-        ['a.md', 'Work'],
-        ['Work', 'only'],
-        ['img', 'only'],
-        ['Work', 'Work/Work'],
-        ['A/s.pdf', 'B/s.pdf'],
-        ['Free.pages', 'Taken.pages'],
-        ['A/s.pdf', 'Blank.pages.pdf'],
-        ['gone.md', 'here.md'],
-      ]) {
-        await expect(
-          webInvoke(command, { from: `/Notes/${from}`, to: `/Notes/${to}` }),
-          `${from} ${to}`,
-        ).rejects.toThrow()
-      }
-      expect(await held()).toEqual(before)
-    },
-  )
-  test('take a folder whole, words and bytes, a copy leaving the original', async () => {
-    await write('/Notes/Trip/Trip.md', '# Trip')
-    await put('/Notes/Trip/map.png', 'map')
-    await copy('/Notes/Trip', '/Notes/Again')
-    await rename('/Notes/Trip', '/Notes/Done')
-    expect(await held()).toEqual({
-      '/Notes/Again/Trip.md': '# Trip',
-      '/Notes/Again/map.png': 'map',
-      '/Notes/Done/Trip.md': '# Trip',
-      '/Notes/Done/map.png': 'map',
-    })
+test('a change that landed answers so, though no other tab could be told', async () => {
+  vi.spyOn(BroadcastChannel.prototype, 'postMessage').mockImplementation(() => {
+    throw new Error('the channel is closed')
   })
+  expect(await write('/Notes/Idea.md', 'kept')).toBeNull()
+  expect(await read('/Notes/Idea.md')).toBe('kept')
 })
 describe('what goes with a file', () => {
   const paper = '/Notes/Talk.pages.pdf'
@@ -278,42 +229,6 @@ describe('what goes with a file', () => {
     await write('/Notes/Talk.pages', '{}')
     await put(paper, 'paper')
     await highlight(paper, '[1]')
-  })
-  test('follows a notebook when it is renamed, copied, deleted and put back', async () => {
-    const all = (stem: string) => ({
-      [`${stem}.pages`]: '{}',
-      [`${stem}.pages.pdf`]: 'paper',
-      [`${stem}.pages.pdf.highlights.json`]: '[1]',
-    })
-    await rename('/Notes/Talk.pages', '/Notes/Told.pages')
-    expect(await held()).toEqual(all('/Notes/Told'))
-    await copy('/Notes/Told.pages', '/Notes/Copy.pages')
-    await webInvoke('delete_note', { path: '/Notes/Told.pages' })
-    expect(await held()).toEqual(all('/Notes/Copy'))
-    const { id } = await trash('/Notes/Copy.pages')
-    expect(await held('/Notes')).toEqual({})
-    await restore(id)
-    expect(await held()).toEqual(all('/Notes/Copy'))
-  })
-  test('follows a PDF, and stays where sync moves or deletes the PDF alone', async () => {
-    await put('/Notes/a.pdf', 'a')
-    await highlight('/Notes/a.pdf', '[a]')
-    await rename('/Notes/a.pdf', '/Notes/b.pdf')
-    expect(await highlights('/Notes/b.pdf')).toBe('[a]')
-    await rename('/Notes/b.pdf', '/Notes/c.pdf', { alone: true })
-    expect([await highlights('/Notes/b.pdf'), await highlights('/Notes/c.pdf')]).toEqual(['[a]', ''])
-    await rename('/Notes/c.pdf', '/Notes/b.pdf', { alone: true })
-    const pdf = await trash('/Notes/b.pdf', 'note', { alone: true })
-    expect(await highlights('/Notes/b.pdf')).toBe('[a]')
-    expect(await restore(pdf.id)).toBe('/Notes/b.pdf')
-    await webInvoke('delete_note', { path: '/Notes/b.pdf' })
-    expect(await highlights('/Notes/b.pdf')).toBe('')
-  })
-  test('is the notebook’s paper even when sync moves or deletes the notebook alone, and its highlights are not', async () => {
-    await rename('/Notes/Talk.pages', '/Notes/Told.pages', { alone: true })
-    expect(await held()).toEqual({ '/Notes/Told.pages': '{}', '/Notes/Told.pages.pdf': 'paper', [marks]: '[1]' })
-    await trash('/Notes/Told.pages', 'note', { alone: true })
-    expect(await held('/Notes')).toEqual({ [marks]: '[1]' })
   })
   test('is listed once its notebook has gone, and a PDF beside a notebook becomes its paper when sync says so', async () => {
     const names = async (options = {}) => (await treeOf({ options })).children.map((one) => one.name)
@@ -339,7 +254,8 @@ describe('spaces', () => {
     await write('/Notes/b.md')
     await trash('/Work/a.md')
     await webInvoke('create_folder', { path: '/Work' })
-    expect(await names()).toEqual(['/Notes', '/Work'])
+    await put('/Shots/a.png', 'a')
+    expect(await names()).toEqual(['/Notes', '/Shots', '/Work'])
     expect(await webInvoke('create_space', { name: 'Notes' })).toEqual({ name: 'Notes 2', path: '/Notes 2' })
   })
   test('renamed, take along where their deleted notes go back to, unless the space was deleted since', async () => {
@@ -356,25 +272,12 @@ describe('spaces', () => {
   })
 })
 describe('the trash', () => {
-  test('puts a thing back where it came from, beside whatever took its place, and says so when it is gone', async () => {
+  test('gives nothing back that was deleted for good', async () => {
     await write('/Notes/Idea.md', 'first')
-    await put('/Notes/a.png', 'old')
-    const [note, shot] = [await trash('/Notes/Idea.md'), await trash('/Notes/a.png')]
-    await put('/Notes/a.png', 'new')
-    expect([await restore(note.id), await restore(shot.id)]).toEqual(['/Notes/Idea.md', '/Notes/a 2.png'])
-    expect(await held()).toEqual({ '/Notes/Idea.md': 'first', '/Notes/a.png': 'new', '/Notes/a 2.png': 'old' })
     const { id } = await trash('/Notes/Idea.md')
     await webInvoke('purge_trash', { ids: [id] })
     await expect(restore(id)).rejects.toThrow()
-    expect(await binned()).toEqual([])
-  })
-  test('remembers which deleted notes sync put there', async () => {
-    await write('/Notes/Theirs.md')
-    await write('/Notes/Mine.md')
-    await trash('/Notes/Theirs.md', 'note', { arrived: true })
-    await trash('/Notes/Mine.md')
-    const listed = await webInvoke<{ name: string; arrived?: boolean }[]>('list_trash')
-    expect(listed.filter((one) => one.arrived).map((one) => one.name)).toEqual(['Theirs.md'])
+    expect([await binned(), await held()]).toEqual([[], {}])
   })
   test('refuses the root and itself, and writes nothing where bytes cannot be set aside', async () => {
     for (const path of ['/', '/.trash']) await expect(trash(path, 'space')).rejects.toThrow()

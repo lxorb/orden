@@ -124,7 +124,8 @@ async function undoOne(ws: PutsBack, action: FileAction): Promise<FileAction | n
       }
       case 'create': {
         if (action.folder) {
-          await invoke('remove_empty_folder', { path: action.path })
+          const said = await invoke('remove_empty_folder', { path: action.path })
+          if (said === 'filled') throw new Error('it is not empty')
           await ws.fileGone(action.path, 'folder')
           break
         }

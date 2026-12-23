@@ -1,0 +1,363 @@
+[
+  {
+    "name": "a note reads as its words, past its byte order mark, and bytes that are not words as unread",
+    "given": { "a.md": "\ufeffone\r\ntwo", "odd.md": { "base64": "AIGd" }, "Trip/": null },
+    "steps": [
+      ["read_note", { "path": "a.md" }, "one\r\ntwo"],
+      ["look_note", { "path": "a.md" }, { "kind": "text", "text": "one\r\ntwo" }],
+      ["look_note", { "path": "odd.md" }, { "kind": "unread" }],
+      ["read_note", { "path": "odd.md" }, { "refused": true }],
+      ["look_note", { "path": "Trip" }, { "kind": "unread" }],
+      ["look_note", { "path": "gone.md" }, { "kind": "gone" }],
+      ["read_note", { "path": "gone.md" }, { "refused": true }],
+      ["file_stamp", { "path": "a.md" }, { "len": 11 }],
+      ["file_stamp", { "path": "Trip" }, null],
+      ["file_stamp", { "path": "gone.md" }, null]
+    ],
+    "after": { "a.md": "\ufeffone\r\ntwo", "odd.md": { "base64": "AIGd" }, "Trip/": null }
+  },
+  {
+    "name": "a file and a folder are there, and only the folder is one a space can be",
+    "given": { "a.md": "one", "Trip/": null },
+    "steps": [
+      ["file_there", { "path": "a.md" }, true],
+      ["file_there", { "path": "Trip" }, true],
+      ["file_there", { "path": "gone.md" }, false],
+      ["root_there", { "path": "a.md" }, false],
+      ["root_there", { "path": "Trip" }, true],
+      ["root_there", { "path": "Gone" }, false]
+    ],
+    "after": { "a.md": "one", "Trip/": null }
+  },
+  {
+    "name": "words written over a note keep its line endings and its byte order mark",
+    "given": { "crlf.md": "one\r\ntwo\r\n", "lf.md": "one\n", "mark.md": "\ufeffone", "seen.md": "\ufeffone\r\n" },
+    "steps": [
+      ["write_note", { "path": "crlf.md", "content": "1\n2\r\n3\n" }],
+      ["write_note", { "path": "lf.md", "content": "1\r\n2\n" }],
+      ["write_note", { "path": "mark.md", "content": "1" }],
+      ["look_note", { "path": "seen.md" }, { "kind": "text", "text": "one\r\n" }],
+      ["write_note", { "path": "seen.md", "content": "1\n2\n", "was": "read" }],
+      ["write_note", { "path": "new.md", "content": "1\r\n2\n" }]
+    ],
+    "after": {
+      "crlf.md": "1\r\n2\r\n3\r\n",
+      "lf.md": "1\r\n2\n",
+      "mark.md": "\ufeff1",
+      "seen.md": "\ufeff1\r\n2\r\n",
+      "new.md": "1\r\n2\n"
+    }
+  },
+  {
+    "name": "bytes written over a note land as they are",
+    "given": { "crlf.md": "one\r\n", "mark.md": "\ufeffone" },
+    "steps": [
+      ["write_bytes", { "path": "crlf.md", "bytes": "1\n" }],
+      ["write_bytes", { "path": "mark.md", "bytes": "1" }],
+      ["write_bytes", { "path": "New/new.md", "bytes": "\ufeff1\r\n" }]
+    ],
+    "after": { "crlf.md": "1\n", "mark.md": "1", "New/new.md": "\ufeff1\r\n" }
+  },
+  {
+    "name": "words written over bytes that are not words set them aside first",
+    "given": { "odd.md": { "base64": "AIGd" }, "seen.md": { "base64": "AIGd" } },
+    "steps": [
+      ["write_note", { "path": "odd.md", "content": "mine" }],
+      ["look_note", { "path": "seen.md" }, { "kind": "unread" }],
+      ["write_note", { "path": "seen.md", "content": "mine", "was": "read" }]
+    ],
+    "after": { "odd.md": "mine", "seen.md": "mine" },
+    "trash": { "odd.md": { "base64": "AIGd" }, "seen.md": { "base64": "AIGd" } }
+  },
+  {
+    "name": "a write makes the folders above it",
+    "given": {},
+    "steps": [["write_note", { "path": "A/B/c.md", "content": "one" }]],
+    "after": { "A/B/c.md": "one" }
+  },
+  {
+    "name": "a change over the file that was read lands",
+    "given": { "note.md": "words", "bytes.md": "words", "delete.md": "words", "bin.md": "words" },
+    "steps": [
+      ["look_note", { "path": "note.md" }, { "kind": "text", "text": "words" }],
+      ["write_note", { "path": "note.md", "content": "mine", "was": "read" }],
+      ["look_note", { "path": "bytes.md" }, { "kind": "text", "text": "words" }],
+      ["write_bytes", { "path": "bytes.md", "bytes": "mine", "was": "read" }],
+      ["look_note", { "path": "delete.md" }, { "kind": "text", "text": "words" }],
+      ["delete_note", { "path": "delete.md", "was": "read" }],
+      ["look_note", { "path": "bin.md" }, { "kind": "text", "text": "words" }],
+      ["trash_item", { "path": "bin.md", "kind": "note", "was": "read" }, { "kind": "note", "name": "bin.md" }]
+    ],
+    "after": { "note.md": "mine", "bytes.md": "mine" },
+    "trash": { "bin.md": "words" }
+  },
+  {
+    "name": "a change over a file changed since it was read, or read as nothing, answers changed and leaves it",
+    "given": { "a.md": "words" },
+    "steps": [
+      ["look_note", { "path": "a.md" }, { "kind": "text", "text": "words" }],
+      ["write_bytes", { "path": "a.md", "bytes": "wordz" }],
+      ["write_note", { "path": "a.md", "content": "mine", "was": "read" }, "changed"],
+      ["write_bytes", { "path": "a.md", "bytes": "mine", "was": "read" }, "changed"],
+      ["delete_note", { "path": "a.md", "was": "read" }, "changed"],
+      ["trash_item", { "path": "a.md", "kind": "note", "was": "read" }, "changed"],
+      ["write_note", { "path": "a.md", "content": "mine", "was": {} }, "changed"],
+      ["write_bytes", { "path": "a.md", "bytes": "mine", "was": { "token": null } }, "changed"],
+      ["delete_note", { "path": "a.md", "was": {} }, "changed"],
+      ["trash_item", { "path": "a.md", "kind": "note", "was": {} }, "changed"],
+      ["write_note", { "path": "a.md", "content": "mine", "was": "none" }, "changed"],
+      ["write_bytes", { "path": "a.md", "bytes": "mine", "was": "none" }, "changed"],
+      ["delete_note", { "path": "a.md", "was": "none" }, "changed"],
+      ["trash_item", { "path": "a.md", "kind": "note", "was": "none" }, "changed"]
+    ],
+    "after": { "a.md": "wordz" }
+  },
+  {
+    "name": "a change over a file gone since it was read answers changed and makes nothing",
+    "given": { "a.md": "words" },
+    "steps": [
+      ["look_note", { "path": "a.md" }, { "kind": "text", "text": "words" }],
+      ["delete_note", { "path": "a.md" }],
+      ["write_note", { "path": "a.md", "content": "mine", "was": "read" }, "changed"],
+      ["write_bytes", { "path": "a.md", "bytes": "mine", "was": "read" }, "changed"],
+      ["delete_note", { "path": "a.md", "was": "read" }, "changed"],
+      ["trash_item", { "path": "a.md", "kind": "note", "was": "read" }, "changed"],
+      ["write_note", { "path": "a.md", "content": "mine", "was": {} }, "changed"]
+    ],
+    "after": {}
+  },
+  {
+    "name": "a write saying none was there makes the file, but never a folder, and a delete saying so is refused",
+    "given": {},
+    "steps": [
+      ["write_note", { "path": "note.md", "content": "mine", "was": "none" }],
+      ["write_bytes", { "path": "bytes.md", "bytes": "mine", "was": "none" }],
+      ["write_note", { "path": "Trip/note.md", "content": "mine", "was": "none" }, { "refused": true }],
+      ["write_bytes", { "path": "Trip/bytes.md", "bytes": "mine", "was": "none" }, { "refused": true }],
+      ["delete_note", { "path": "gone.md", "was": "none" }, { "refused": true }],
+      ["trash_item", { "path": "gone.md", "kind": "note", "was": "none" }, { "refused": true }]
+    ],
+    "after": { "note.md": "mine", "bytes.md": "mine" }
+  },
+  {
+    "name": "a change saying none was there over a folder answers changed and keeps the folder",
+    "given": { "Held/in.md": "inside" },
+    "steps": [
+      ["write_note", { "path": "Held", "content": "mine", "was": "none" }, "changed"],
+      ["write_bytes", { "path": "Held", "bytes": "mine", "was": "none" }, "changed"],
+      ["delete_note", { "path": "Held", "was": "none" }, "changed"],
+      ["trash_item", { "path": "Held", "kind": "note", "was": "none" }, "changed"]
+    ],
+    "after": { "Held/in.md": "inside" }
+  },
+  {
+    "name": "a was of null is none at all, and one that is not understood is refused",
+    "given": { "a.md": "words", "b.md": "words" },
+    "steps": [
+      ["write_note", { "path": "a.md", "content": "mine", "was": null }],
+      ["write_note", { "path": "b.md", "content": "mine", "was": "nothing" }, { "refused": true }],
+      ["write_note", { "path": "b.md", "content": "mine", "was": { "token": 5 } }, { "refused": true }],
+      ["write_bytes", { "path": "b.md", "bytes": "mine", "was": 5 }, { "refused": true }],
+      ["delete_note", { "path": "b.md", "was": "nothing" }, { "refused": true }],
+      ["trash_item", { "path": "b.md", "kind": "note", "was": 5 }, { "refused": true }]
+    ],
+    "after": { "a.md": "mine", "b.md": "words" }
+  },
+  {
+    "name": "a file made new steps past one there, or is refused when it must have its own name",
+    "given": { "Idea.md": "theirs", "a.png": "theirs", "Trip/a.md": "theirs" },
+    "steps": [
+      ["write_note", { "path": "Idea.md", "content": "mine", "fresh": "Idea.md" }, "Idea 2.md"],
+      ["write_note", { "path": "Idea.md", "content": "mine", "fresh": "Idea.md", "taken": "refuse" }, null],
+      ["write_bytes", { "path": "a.png", "bytes": "mine", "fresh": "a.png" }, "a 2.png"],
+      ["write_note", { "path": "New.md", "content": "mine", "fresh": "New.md", "was": "none" }, { "refused": true }],
+      ["write_bytes", { "path": "New.md", "bytes": "mine", "fresh": "New.md", "was": "none" }, { "refused": true }],
+      ["fresh_folder", { "path": "Trip" }, "Trip 2"]
+    ],
+    "after": {
+      "Idea.md": "theirs",
+      "Idea 2.md": "mine",
+      "a.png": "theirs",
+      "a 2.png": "mine",
+      "Trip/a.md": "theirs",
+      "Trip 2/": null
+    }
+  },
+  {
+    "name": "a name Windows keeps for a device is refused, unless another device made it",
+    "given": { "a.md": "one", "Trip/": null },
+    "steps": [
+      ["write_note", { "path": "nul.md", "content": "mine" }, { "refused": true }],
+      ["rename_note", { "from": "a.md", "to": "con.md" }, { "refused": true }],
+      ["copy_path", { "from": "a.md", "to": "aux.md" }, { "refused": true }],
+      ["create_folder", { "path": "prn/In" }, { "refused": true }],
+      ["fresh_folder", { "path": "com1" }, { "refused": true }]
+    ],
+    "after": { "a.md": "one", "Trip/": null }
+  },
+  {
+    "name": "a delete of what is not there is done",
+    "given": { "a.md": "one" },
+    "steps": [
+      ["delete_note", { "path": "gone.md" }],
+      ["delete_folder", { "path": "Gone" }],
+      ["remove_empty_folder", { "path": "Gone" }],
+      ["trash_item", { "path": "gone.md", "kind": "note" }, { "refused": true }]
+    ],
+    "after": { "a.md": "one" }
+  },
+  {
+    "name": "an empty folder goes, and one holding anything, an empty folder too, says it is filled and stays",
+    "given": { "Empty/": null, "Notes/a.md": "one", "Nest/In/": null },
+    "steps": [
+      ["remove_empty_folder", { "path": "Empty" }],
+      ["remove_empty_folder", { "path": "Notes" }, "filled"],
+      ["remove_empty_folder", { "path": "Nest" }, "filled"]
+    ],
+    "after": { "Notes/a.md": "one", "Nest/In/": null }
+  },
+  {
+    "name": "a folder is made with those above it, is no trouble when there, and goes with all it holds",
+    "given": { "a.md": "one", "Work/Deep/b.md": "two", "Work/c.png": "three" },
+    "steps": [
+      ["create_folder", { "path": "New/In" }],
+      ["create_folder", { "path": "New/In" }],
+      ["create_folder", { "path": "a.md" }, { "refused": true }],
+      ["delete_folder", { "path": "Work" }]
+    ],
+    "after": { "a.md": "one", "New/In/": null }
+  },
+  {
+    "name": "a move lands on nothing that is there, in itself, or beside a notebook that would take it as its paper",
+    "given": {
+      "a.md": "a",
+      "Work/b.md": "b",
+      "Other/c.md": "c",
+      "A/s.pdf": "a",
+      "Free.pages": "{}",
+      "Taken.pages.pdf": "p",
+      "Blank.pages": "{}"
+    },
+    "steps": [
+      ["rename_note", { "from": "a.md", "to": "a.md" }, { "refused": true }],
+      ["rename_note", { "from": "a.md", "to": "Work/b.md" }, { "refused": true }],
+      ["rename_note", { "from": "a.md", "to": "Work" }, { "refused": true }],
+      ["rename_note", { "from": "Work", "to": "Other" }, { "refused": true }],
+      ["rename_note", { "from": "Work", "to": "Work/Work" }, { "refused": true }],
+      ["rename_note", { "from": "Free.pages", "to": "Taken.pages" }, { "refused": true }],
+      ["rename_note", { "from": "A/s.pdf", "to": "Blank.pages.pdf" }, { "refused": true }],
+      ["rename_note", { "from": "gone.md", "to": "here.md" }, { "refused": true }],
+      ["copy_path", { "from": "a.md", "to": "Work/b.md" }, { "refused": true }],
+      ["copy_path", { "from": "a.md", "to": "Work" }, { "refused": true }],
+      ["copy_path", { "from": "Work", "to": "Other" }, { "refused": true }],
+      ["copy_path", { "from": "Work", "to": "Work/Work" }, { "refused": true }],
+      ["copy_path", { "from": "Free.pages", "to": "Taken.pages" }, { "refused": true }],
+      ["copy_path", { "from": "A/s.pdf", "to": "Blank.pages.pdf" }, { "refused": true }],
+      ["copy_path", { "from": "gone.md", "to": "here.md" }, { "refused": true }]
+    ],
+    "after": {
+      "a.md": "a",
+      "Work/b.md": "b",
+      "Other/c.md": "c",
+      "A/s.pdf": "a",
+      "Free.pages": "{}",
+      "Taken.pages.pdf": "p",
+      "Blank.pages": "{}"
+    }
+  },
+  {
+    "name": "a folder is moved and copied whole, into folders made for it",
+    "given": { "Trip/Trip.md": "# Trip", "Trip/map.png": { "base64": "//4=" }, "Trip/In/": null },
+    "steps": [
+      ["copy_path", { "from": "Trip", "to": "Far/Again" }],
+      ["rename_note", { "from": "Trip", "to": "Off/Done" }]
+    ],
+    "after": {
+      "Far/Again/Trip.md": "# Trip",
+      "Far/Again/map.png": { "base64": "//4=" },
+      "Far/Again/In/": null,
+      "Off/Done/Trip.md": "# Trip",
+      "Off/Done/map.png": { "base64": "//4=" },
+      "Off/Done/In/": null
+    }
+  },
+  {
+    "name": "a notebook takes its paper and the highlights on it along",
+    "given": { "a.pages": "{}", "a.pages.pdf": "paper", "a.pages.pdf.highlights.json": "[1]" },
+    "steps": [
+      ["rename_note", { "from": "a.pages", "to": "b.pages" }],
+      ["copy_path", { "from": "b.pages", "to": "c.pages" }],
+      ["copy_path", { "from": "b.pages", "to": "d.pages" }],
+      ["delete_note", { "path": "b.pages" }],
+      ["trash_item", { "path": "d.pages", "kind": "note" }, { "kind": "note", "name": "d.pages" }]
+    ],
+    "after": { "c.pages": "{}", "c.pages.pdf": "paper", "c.pages.pdf.highlights.json": "[1]" },
+    "trash": { "d.pages": "{}", "d.pages.pdf": "paper", "d.pages.pdf.highlights.json": "[1]" }
+  },
+  {
+    "name": "moved or binned alone, a PDF leaves its highlights and a notebook still takes its paper",
+    "given": {
+      "a.pdf": "a",
+      "a.pdf.highlights.json": "[a]",
+      "b.pdf": "b",
+      "b.pdf.highlights.json": "[b]",
+      "c.pages": "{}",
+      "c.pages.pdf": "paper",
+      "c.pages.pdf.highlights.json": "[c]"
+    },
+    "steps": [
+      ["rename_note", { "from": "a.pdf", "to": "d.pdf", "alone": true }],
+      ["rename_note", { "from": "c.pages", "to": "e.pages", "alone": true }],
+      [
+        "trash_item",
+        { "path": "b.pdf", "kind": "note", "alone": true },
+        { "kind": "note", "name": "b.pdf", "apart": true }
+      ]
+    ],
+    "after": {
+      "a.pdf.highlights.json": "[a]",
+      "b.pdf.highlights.json": "[b]",
+      "c.pages.pdf.highlights.json": "[c]",
+      "d.pdf": "a",
+      "e.pages": "{}",
+      "e.pages.pdf": "paper"
+    },
+    "trash": { "b.pdf": "b" }
+  },
+  {
+    "name": "a PDF binned alone goes back to the highlights it left",
+    "given": { "b.pdf": "b", "b.pdf.highlights.json": "[b]" },
+    "steps": [
+      [
+        "trash_item",
+        { "path": "b.pdf", "kind": "note", "alone": true, "arrived": true },
+        { "kind": "note", "name": "b.pdf", "apart": true, "arrived": true }
+      ],
+      ["restore_trash", { "id": "binned" }, "b.pdf"]
+    ],
+    "after": { "b.pdf": "b", "b.pdf.highlights.json": "[b]" }
+  },
+  {
+    "name": "what is put back goes where it came from, or beside what took its place",
+    "given": { "Work/a.md": "one", "Work/b.pdf": "two", "Work/b.pdf.highlights.json": "[2]" },
+    "steps": [
+      ["trash_item", { "path": "Work/a.md", "kind": "note" }, { "kind": "note", "name": "a.md" }],
+      ["write_note", { "path": "Work/a.md", "content": "new" }],
+      ["restore_trash", { "id": "binned" }, "Work/a 2.md"],
+      ["trash_item", { "path": "Work", "kind": "folder" }, { "kind": "folder", "name": "Work" }],
+      ["restore_trash", { "id": "binned" }, "Work"],
+      ["restore_trash", { "id": "binned" }, { "refused": true }],
+      ["trash_item", { "path": "Work/b.pdf", "kind": "note" }, { "kind": "note", "name": "b.pdf" }],
+      ["delete_folder", { "path": "Work" }],
+      ["restore_trash", { "id": "binned" }, "Work/b.pdf"]
+    ],
+    "after": { "Work/b.pdf": "two", "Work/b.pdf.highlights.json": "[2]" }
+  },
+  {
+    "name": "words can be kept in the trash without a file of theirs",
+    "given": { "a.md": "one" },
+    "steps": [["trash_words", { "path": "a.md", "content": "lost" }, { "kind": "note", "name": "a.md" }]],
+    "after": { "a.md": "one" },
+    "trash": { "a.md": "lost" }
+  }
+]
