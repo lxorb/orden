@@ -54,7 +54,7 @@ class Setup {
   awaitAccount() {
     this.waiting ??= $effect.root(() => {
       $effect(() => {
-        if (!account.user) return
+        if (!account.user || account.settling) return
         queueMicrotask(() => {
           this.waiting?.()
           this.waiting = null
