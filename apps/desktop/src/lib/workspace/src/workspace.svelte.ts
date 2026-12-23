@@ -72,7 +72,6 @@ import {
   isNative,
   joinPath,
   openExternal,
-  nextTask,
   oneAtATime,
   oneWriteAt,
   answered,
@@ -1857,7 +1856,7 @@ class Workspace {
     if (text === null) return unread(path).then(() => null)
     const { parseAhead } = await import('@orden/markdown/canvas')
     if (!parseAhead(text)) return unread(path).then(() => null)
-    await nextTask()
+    await waited()
     const file = this.document({ kind: 'canvas', path, name: nameOf(path), text, dirty: false })
     const tab = new Tab(file, this.panes.focusedId)
     this.arrive(tab, how)

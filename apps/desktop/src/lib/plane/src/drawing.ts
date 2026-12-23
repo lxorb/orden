@@ -6,7 +6,7 @@ import { pdfFaces } from './faces'
 import { readPalette } from './palette'
 import { strokeBox } from './ink'
 import { inkPathOf } from './svg'
-import { nextTask } from '../../platform/src/api'
+import { waited } from '../../platform/src/api'
 import { canvasSvg, type Drawing, linkHostsRead } from './picture'
 
 export function drawingOf(
@@ -35,7 +35,7 @@ async function unhurried(strokes: readonly InkStroke[], work: (stroke: InkStroke
   for (const stroke of strokes) {
     work(stroke)
     if (performance.now() - began < AT_A_TIME) continue
-    await nextTask()
+    await waited()
     began = performance.now()
   }
 }
