@@ -3882,7 +3882,6 @@ name = "orden-extensions"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
- "flate2",
  "orden-base",
  "orden-crashes",
  "orden-placement",
@@ -3894,6 +3893,7 @@ dependencies = [
  "sha2",
  "tauri",
  "tempfile",
+ "zip",
 ]
 
 [[package]]
