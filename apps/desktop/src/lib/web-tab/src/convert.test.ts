@@ -208,6 +208,11 @@ describe('a note somebody also wrote in', () => {
     expect(disk.get(NOTE)).toContain(`${own}From the other device.\n`)
     expect(disk.get(NOTE)).not.toContain('url: https://svelte.dev')
   })
+  test('is left where it is when somebody opens it meanwhile', async () => {
+    const { ws } = store({ [NOTE]: urlNote('https://svelte.dev', 'Svelte') })
+    await asShortcut({ ...ws, protection: { copied: () => void open.add(NOTE) } }, NOTE)
+    expect(disk.get(NOTE)).toBe(urlNote('https://svelte.dev', 'Svelte'))
+  })
 })
 describe('a shortcut name already taken', () => {
   test('the note keeps its own name, stepped aside', async () => {
