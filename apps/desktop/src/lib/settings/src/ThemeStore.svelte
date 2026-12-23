@@ -28,6 +28,10 @@
     '--danger',
     '--success',
   ]
+  const ORDERS = [
+    { value: 'newest', label: 'Newest' },
+    { value: 'name', label: 'Name' },
+  ]
   const WAITING = [0, 1, 2, 3, 4, 5]
   let hovered = $state<string | null>(null)
   let previewing = $state<Scheme | null>(null)
@@ -73,10 +77,6 @@
       value: palette[token] ?? '',
     }))
   }
-  const ORDERS = $derived([
-    { value: 'newest', label: 'Newest' },
-    { value: 'name', label: 'Name' },
-  ])
 </script>
 
 {#if store.open}
