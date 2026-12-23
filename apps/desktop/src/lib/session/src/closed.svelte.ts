@@ -58,6 +58,14 @@ export class ClosedTabs {
     const says = ({ share, doc }: Draft) => share === key || unixLines(doc) === unixLines(words)
     this.remade((one) => (samePath(one.draft.path, path) && says(one.draft) ? wordless(one) : one))
   }
+  landed<T extends { draft: Draft }>(owed: ClosedTab, land: () => T): T | null {
+    if (!this.stack.includes(owed)) return null
+    const { share } = owed.draft
+    const landed = land()
+    const same = (one: ClosedTab) => one === owed || (share !== undefined && one.draft.share === share)
+    this.remade((one) => (same(one) ? { ...one, draft: landed.draft } : one))
+    return landed
+  }
   private remade(change: (closed: ClosedTab) => ClosedTab) {
     const stack = this.stack.map(change)
     if (stack.some((one, at) => one !== this.stack[at])) this.stack = stack
