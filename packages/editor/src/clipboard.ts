@@ -1,14 +1,11 @@
+import { sayNotice } from '@orden/contracts'
 import { COPY_CODE } from '@orden/markdown/code'
 
-let refused: () => void = () => undefined
-export function onCopyRefused(tell: () => void) {
-  refused = tell
-}
 export async function copyWords(words: string, draw?: (copied: boolean) => void): Promise<void> {
   try {
     await navigator.clipboard.writeText(words)
   } catch {
-    refused()
+    sayNotice('could not copy this')
     return
   }
   if (!draw) return

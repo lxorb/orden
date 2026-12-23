@@ -362,6 +362,9 @@ importers:
       '@lezer/markdown':
         specifier: ^1.7.2
         version: 1.7.2(patch_hash=a62934153df8f24fb786ced8a4fbf92bf6e0206ba4f730b51eb9d0ed1f5ae496)
+      '@orden/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@orden/markdown':
         specifier: workspace:*
         version: link:../markdown

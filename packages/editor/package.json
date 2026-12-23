@@ -39,6 +39,7 @@
     "@lezer/highlight": "^1.2.3",
     "@lezer/javascript": "^1.5.4",
     "@lezer/markdown": "^1.7.2",
+    "@orden/contracts": "workspace:*",
     "@orden/markdown": "workspace:*",
     "@orden/rooms": "workspace:*",
     "@replit/codemirror-lang-nix": "^6.0.1",

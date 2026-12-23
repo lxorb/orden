@@ -87,7 +87,6 @@ export {
 } from './line-door'
 export { pasteHere, pastePlain } from './paste'
 export { editableCellAt, pasteIntoCell } from './table/widget'
-export { onCopyRefused } from './clipboard'
 export { CODE_PALETTE } from './code-theme'
 export type { BlockKind } from './block/span'
 export type { BlockShape } from './block/shape'

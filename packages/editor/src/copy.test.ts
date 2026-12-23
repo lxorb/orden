@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+import { providePort } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
-import { noteState } from '../test/notes'
-import { copiedFlavours, MOST_DRAWN } from './copy'
+import { noteState, noteView } from '../test/notes'
+import { copiedFlavours, copyMarkdown, MOST_DRAWN } from './copy'
 
 const html = async (marked: string): Promise<string> => {
   const state = noteState(marked)
@@ -42,5 +43,14 @@ describe('what a copy leaves on the clipboard', () => {
     const locked = noteState('«one» two', { readOnly: true })
     expect(copiedFlavours(locked, true)).toBeNull()
     expect(copiedFlavours(locked)?.text).toBe('one')
+  })
+  test('is said to have failed where the clipboard refuses it', async () => {
+    const say = vi.fn()
+    const gone = providePort('shell.notice', { say })
+    vi.stubGlobal('navigator', { clipboard: { writeText: () => Promise.reject(new Error('refused')) } })
+    copyMarkdown(noteView('«one» two'))
+    await vi.waitFor(() => expect(say).toHaveBeenCalledWith('could not copy this'))
+    vi.unstubAllGlobals()
+    gone()
   })
 })
