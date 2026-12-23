@@ -10,7 +10,7 @@ import {
   slotOf,
   touchLift,
 } from '../../ui-kit/src/api'
-import { linkNotes, patchTodo, placeTodos } from './acts'
+import { linkNotes, patchTodos, placeTodos } from './acts'
 import { type Shown } from './shown.svelte'
 import { shownName } from '../../platform/src/api'
 import { shifted } from './glide'
@@ -83,10 +83,10 @@ export class Carrying {
     const moving = carried.filter((one) => one.from !== spot.column)
     if (grouping !== null && moving.length) {
       const now = shown.filter.now
-      await Promise.all(
-        moving.map(({ todo: one, from }) =>
-          patchTodo(one.id, (held) => movedPatch(held, grouping, from, spot.column, now) ?? {}),
-        ),
+      const left = Object.fromEntries(moving.map(({ todo: { id }, from }) => [id, from]))
+      await patchTodos(
+        Object.keys(left),
+        (held) => movedPatch(held, grouping, left[held.id] ?? null, spot.column, now) ?? {},
       )
       if (shown.sort !== 'manual') return
     } else if (placed.length === list.length && placed.every((one, index) => one.id === list[index]?.id)) return

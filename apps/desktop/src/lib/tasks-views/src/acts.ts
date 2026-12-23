@@ -1,5 +1,5 @@
 import type { TypedTodo } from '@orden/bases/language'
-import { type Result, todoAi } from '@orden/contracts'
+import { type Result, sayNotice, todoAi } from '@orden/contracts'
 import {
   fittedDescription,
   occurrenceOf,
@@ -38,15 +38,30 @@ export async function patchTodo(id: string, patch: TodoChange, seen?: string | n
   const kept = await todos.update(id, patch, seen)
   return kept.ok ? null : kept.error.message
 }
+async function together<One>(
+  all: readonly One[],
+  change: (one: One) => Promise<Result<unknown>>,
+  acted: (ones: readonly One[]) => void = () => undefined,
+): Promise<boolean> {
+  const made = await Promise.all(all.map(change))
+  const done = all.filter((_, at) => made[at]?.ok)
+  if (done.length) acted(done)
+  const failed = made.find((one) => !one.ok && (one.error.kind === 'failed' || one.error.kind === 'invalid'))
+  if (failed && !failed.ok) sayNotice(failed.error.message)
+  return done.length > 0
+}
 export async function tickTodos(shown: Shown, seen: readonly Todo[], done: boolean): Promise<void> {
   if (done && !shown.showDone) for (const one of seen) shown.linger(one.id)
-  const failed = await Promise.all(seen.map((one) => patchTodo(one.id, { done }, occurrenceOf(one))))
-  const acted = seen.filter((_, at) => failed[at] === null)
-  if (!done || !acted.length) return
-  undoToast.offer('done', () => Promise.all(acted.map((one) => patchTodo(one.id, { done: false }))))
+  await together(
+    seen,
+    (one) => todos.update(one.id, { done }, occurrenceOf(one)),
+    (acted) => {
+      if (done) undoToast.offer('done', () => together(acted, (one) => todos.update(one.id, { done: false })))
+    },
+  )
 }
 export async function patchTodos(ids: readonly string[], patch: TodoChange): Promise<void> {
-  await Promise.all(ids.map((id) => patchTodo(id, patch)))
+  await together(ids, (id) => todos.update(id, patch))
 }
 export async function removeTodo(id: string): Promise<void> {
   await removeTodos([id])
@@ -61,10 +76,11 @@ export async function removeTodos(ids: readonly string[]): Promise<boolean> {
     })
     if (!sure) return false
   }
-  const gone = await Promise.all(ids.map((id) => todos.remove(id)))
-  if (!gone.some((one) => one.ok)) return false
-  undoToast.offer('deleted', () => Promise.all(ids.map((id) => todos.restore(id))))
-  return true
+  return together(
+    ids,
+    (id) => todos.remove(id),
+    (gone) => undoToast.offer('deleted', () => together(gone, (id) => todos.restore(id))),
+  )
 }
 function ascending(list: readonly Todo[]): boolean {
   return list.every((one, at) => at === 0 || (list[at - 1]?.order ?? -Infinity) < one.order)
@@ -72,19 +88,18 @@ function ascending(list: readonly Todo[]): boolean {
 export async function placeTodos(list: readonly Todo[], [id, ...more]: readonly string[]): Promise<void> {
   const at = list.findIndex((one) => one.id === id)
   if (id !== undefined && !more.length && ascending(list.filter((one) => one.id !== id))) {
-    await patchTodo(id, { order: placedBetween(list[at - 1], list[at + 1]) })
+    await patchTodos([id], { order: placedBetween(list[at - 1], list[at + 1]) })
     return
   }
-  await Promise.all(
-    list.flatMap((one, index) => (one.order === index + 1 ? [] : [patchTodo(one.id, { order: index + 1 })])),
-  )
+  const moved = list.flatMap(({ id, order }, index) => (order === index + 1 ? [] : [{ id, order: index + 1 }]))
+  await together(moved, ({ id, order }) => todos.update(id, { order }))
 }
 const LINK = /\[\[([^\]\n]+)\]\]/g
 export const linksIn = (description: string): string[] => [
   ...new Set([...description.matchAll(LINK)].flatMap((one) => (one[1] ? [one[1].trim()] : []))),
 ]
 export async function linkNotes(todo: Todo, names: readonly string[]): Promise<void> {
-  await patchTodo(todo.id, ({ description }) => {
+  await patchTodos([todo.id], ({ description }) => {
     const fresh = names.filter((one) => !linksIn(description).includes(one))
     if (!fresh.length) return {}
     const lines = fresh.map((one) => `[[${one}]]`).join('\n')

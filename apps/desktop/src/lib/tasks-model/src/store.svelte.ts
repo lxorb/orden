@@ -152,7 +152,7 @@ export class TodoStore {
       await records.change(changes)
     } catch (error) {
       this.world.warn(`the todos were not kept: ${String(error)}`)
-      return missing('the todo was not kept')
+      return err(failure('tasks-model', 'failed', 'the todo was not kept'))
     }
     if (this.server) {
       this.cancelSend()

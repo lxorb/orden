@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { providePort } from '@orden/contracts'
+import { err, failure, providePort } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { addTask, todos } from '../../tasks-model/src/api'
@@ -75,6 +75,27 @@ describe.each(VIEWS)('a todo row in the %s', (_, View) => {
     expect(todos.todos.filter((todo) => todo.title === title && todo.done)).toHaveLength(1)
     expect(undoToast.own).toBeNull()
     for (const one of todos.todos.filter((todo) => todo.title === title)) await todos.remove(one.id)
+  })
+  test('says so when what its menu was asked to change was not kept, and offers no undo of it', async () => {
+    const one = await made('Water the plants')
+    const { row } = shown(View)
+    row(one.id)?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    flushSync()
+    const said = vi.fn<(words: string) => void>()
+    const taken = providePort('shell.notice', { say: said })
+    const lost = err(failure('tasks-model', 'failed', 'the todo was not kept'))
+    const update = vi.spyOn(todos, 'update').mockResolvedValue(lost)
+    undoToast.dismiss()
+    const priorities = await menu.items.find((item) => item?.label === 'Priority')?.more?.()
+    for (const label of ['Mark as done', 'High']) {
+      ;[...menu.items, ...(priorities ?? [])].find((item) => item?.label === label)?.run()
+      await vi.waitFor(() => expect(said).toHaveBeenLastCalledWith('the todo was not kept'))
+      said.mockClear()
+    }
+    expect(undoToast.own).toBeNull()
+    update.mockRestore()
+    taken()
+    await todos.remove(one.id)
   })
   test('opens a row menu whose Delete deletes it', async () => {
     const one = await made('Water the plants')
