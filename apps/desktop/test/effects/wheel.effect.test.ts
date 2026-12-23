@@ -32,6 +32,7 @@ beforeEach(() => {
 afterEach(async () => {
   if (shown) await unmount(shown)
   document.body.replaceChildren()
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 function here(chosenOn?: string) {
@@ -88,6 +89,45 @@ test('a letter makes its kind, but never in a field, under a modifier or on a ta
   expect(made).toEqual([])
   press('p')
   await makes('pages')
+})
+test('while a slow one is on its way another press makes nothing, and the wheel answers again once it is over', async () => {
+  vi.useFakeTimers()
+  const later = () => vi.advanceTimersByTimeAsync(5000)
+  let over = () => undefined as void
+  vi.spyOn(workspace, 'newCanvas').mockImplementation(() => {
+    made.push('canvas')
+    return new Promise((done) => (over = done))
+  })
+  here()
+  press('c')
+  await later()
+  press('p')
+  await later()
+  expect(made).toEqual(['canvas'])
+  over()
+  await later()
+  press('p')
+  await later()
+  expect(made).toEqual(['canvas', 'pages'])
+})
+test('a tap after a finger was dragged over the wheel and let go opens the group it lands on', () => {
+  const size = { left: 0, top: 0, width: 680, height: 680 } as DOMRect
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(size)
+  here()
+  const sun = document.querySelector('.sun')
+  const point = (type: string, y: number) => {
+    sun?.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX: 340, clientY: y, bubbles: true }))
+    flushSync()
+  }
+  point('pointerdown', 240)
+  point('pointermove', 210)
+  point('pointerup', 210)
+  expect(told()).toBeNull()
+  point('pointerdown', 240)
+  point('pointerup', 240)
+  sun?.dispatchEvent(new MouseEvent('click', { clientX: 340, clientY: 240, bubbles: true }))
+  flushSync()
+  expect(told()).toBe('Notes')
 })
 test('takes the keyboard from nothing that holds it', async () => {
   const address = document.body.appendChild(document.createElement('input'))
