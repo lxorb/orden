@@ -8,6 +8,7 @@ const told: string[] = []
 let signedIn = true
 const open = new Set<string>()
 vi.mock('../../platform/src/tauri', () => ({
+  platform: () => 'linux',
   invoke: withLook((command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
     const content = typeof args?.content === 'string' ? args.content : ''

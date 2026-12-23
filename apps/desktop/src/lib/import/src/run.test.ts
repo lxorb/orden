@@ -228,7 +228,7 @@ describe('an import into a new space', () => {
     expect(run.phase).toBe('review')
     expect(run.tally).toEqual({ notes: 1, files: 2, skipped: 0, failed: 0 })
     expect(run.fraction).toBe(1)
-    expect([...wrote].filter((path) => path.includes('/.'))).toEqual([`${ROOT}/.vault.json`])
+    expect([...wrote].filter((path) => path.includes('/.'))).toEqual([])
     expect(opened).toEqual([])
     await run.complete()
     expect(closed).toEqual(['tab-import'])
