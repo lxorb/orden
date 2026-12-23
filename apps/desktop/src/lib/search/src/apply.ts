@@ -1,6 +1,6 @@
 import { isMarkdownPath, relativeTo } from '../../platform/src/api'
 import { type Hit, Matcher } from '@orden/scan/search/match'
-import { aKindOfLine, type Query, type Unit } from '@orden/scan/search/query'
+import type { Query } from '@orden/scan/search/query'
 import { type Change, changeOf, replaceIn } from '@orden/scan/search/replace'
 
 function grouped(hits: readonly Hit[], by: 'path' | 'text'): Map<string, Hit[]> {
@@ -27,32 +27,6 @@ function linesNow(now: readonly Hit[], chosen: readonly Hit[], leftOut: readonly
   }
   return out
 }
-type Words = Extract<Query, { kind: 'text' | 'content' }>
-function phrased(query: Query): Query {
-  if (query.kind === 'scope') return { ...query, of: phrased(query.of) }
-  if (query.kind === 'any') return { ...query, of: query.of.map(phrased) }
-  if (query.kind !== 'all') return query
-  const out: Query[] = []
-  for (let at = 0; at < query.of.length; at++) {
-    const one = query.of[at]
-    if (!one) continue
-    const words = one.kind === 'scope' && oneLine(one.unit) ? one.of : one
-    if (words.kind !== 'text' && words.kind !== 'content') {
-      out.push(phrased(one))
-      continue
-    }
-    let text = words.text
-    for (let next = query.of[at + 1]; followsAs(next, words); next = query.of[++at + 1]) {
-      text += ` ${next.text}`
-    }
-    const phrase: Query = { ...words, text }
-    out.push(one.kind === 'scope' ? { ...one, of: phrase } : phrase)
-  }
-  return { ...query, of: out }
-}
-const followsAs = (next: Query | undefined, words: Words): next is Words =>
-  (next?.kind === 'text' || next?.kind === 'content') && next.fold === words.fold
-const oneLine = (unit: Unit): boolean => unit === 'line' || aKindOfLine(unit)
 export async function changesFor(
   query: Query,
   hits: readonly Hit[],
@@ -61,8 +35,7 @@ export async function changesFor(
   root: string,
   textOf: (path: string) => Promise<string | null>,
 ): Promise<Change[]> {
-  const matcher = new Matcher(phrased(query))
-  const reader = new Matcher(query)
+  const matcher = new Matcher(query)
   const out: Change[] = []
   for (const [path, held] of grouped(hits, 'path')) {
     if (!isMarkdownPath(path)) continue
@@ -74,7 +47,7 @@ export async function changesFor(
     const spans = matcher.spans(note)
     if (!spans) continue
     const spared = leftOut.filter((hit) => hit.path === path)
-    const lines = linesNow(reader.hits(note, Infinity), held, spared)
+    const lines = linesNow(matcher.hits(note, Infinity), held, spared)
     const edits = replaceIn(before, spans, lines, replacement)
     if (edits) out.push(changeOf(path, before, edits))
   }

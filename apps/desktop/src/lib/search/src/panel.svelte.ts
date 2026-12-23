@@ -5,7 +5,7 @@ import { taskAt } from '@orden/markdown/tasks'
 import { revealPanel, workspace } from '../../workspace/src/api'
 import { isScratchpad, scratchpadHits } from '../../scratchpad/src/api'
 import type { Hit } from '@orden/scan/search/match'
-import { type Ended, endedAs, isEmpty, parseQuery } from '@orden/scan/search/query'
+import { type Ended, endedAs, isEmpty, parseQuery, phrased } from '@orden/scan/search/query'
 import type { SearchOrdering, SearchSort } from '@orden/contracts'
 import { asWritten, selectedWords } from './seed'
 import { searchSpace } from './space'
@@ -40,7 +40,8 @@ class Search {
   private readonly asking = whenQuiet(() => void this.run(), WAIT)
   private round = 0
   private about: string | null = null
-  readonly query = $derived(parseQuery(this.text))
+  private readonly typed = $derived(parseQuery(this.text))
+  readonly query = $derived(this.replacing ? phrased(this.typed) : this.typed)
   readonly asks = $derived(this.text.trim().length >= SHORTEST && !isEmpty(this.query))
   private readonly open = $derived(protection.any ? (hit: Hit) => !protection.locked(hit.path) : () => true)
   readonly hits = $derived([...this.inOrder(this.found), ...this.inOrder(this.loose)].filter(this.open))
@@ -52,7 +53,7 @@ class Search {
   showArchived(shown: boolean) {
     if (this.archived === shown) return
     this.archived = shown
-    if (this.asks) void this.run()
+    this.again()
   }
   setSort(sort: SearchSort) {
     this.sorted.change((now) => ({ sort, descending: now.sort === sort && !now.descending }))
@@ -105,13 +106,20 @@ class Search {
     this.asking()
   }
   toggleReplace() {
-    this.replacing = !this.replacing
-    if (!this.replacing) this.skipped.clear()
+    if (this.replacing) this.closeReplace()
+    else {
+      this.replacing = true
+      this.again()
+    }
   }
   closeReplace() {
     if (!this.replacing) return
     this.replacing = false
     this.skipped.clear()
+    this.again()
+  }
+  private again() {
+    if (this.asks) void this.run()
   }
   clear() {
     this.asking.cancel()

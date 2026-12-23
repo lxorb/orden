@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { changesFor } from './apply'
 import type { Hit } from '@orden/scan/search/match'
-import { parseQuery } from '@orden/scan/search/query'
+import { parseQuery, phrased } from '@orden/scan/search/query'
 
 const ROOT = '/space'
 const NOTES: Record<string, string> = {
@@ -25,7 +25,7 @@ const hit = (path: string, line: number, text?: string): Hit => ({
   ranges: [],
 })
 const changes = (query: string, hits: Hit[], replacement: string, leftOut: Hit[] = []) =>
-  changesFor(parseQuery(query), hits, leftOut, replacement, ROOT, textOf)
+  changesFor(phrased(parseQuery(query)), hits, leftOut, replacement, ROOT, textOf)
 describe('what a replacement would do', () => {
   test('replaces several words typed together as the words they make, not one by one', async () => {
     const made = await changes('quarterly plan', [hit('/space/Plan.md', 0), hit('/space/Plan.md', 1)], 'annual plan')
