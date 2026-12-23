@@ -106,11 +106,11 @@
           />
         </label>
         {#if !fits}
-          <p class="wrong" role="alert">
+          <p class="pass-wrong" role="alert">
             Choose 1 to {MOST_LINK_VIEWS} views, or leave it empty.
           </p>
         {/if}
-        {#if now.doing.wrong}<p class="wrong" role="alert">{now.doing.wrong}</p>{/if}
+        {#if now.doing.wrong}<p class="pass-wrong" role="alert">{now.doing.wrong}</p>{/if}
         <div class="pass-buttons">
           <button class="orden-button is-quiet" type="button" onclick={close}>Cancel</button>
           <button class="orden-button" type="submit" disabled={now.doing.busy || !fits}>Create</button>

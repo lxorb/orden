@@ -203,7 +203,7 @@
     <p class="pass-quiet" data-safety>They have not set up Pass yet. Confirm them here once they have.</p>
   {:else if found}
     {#if found.known === 'changed'}
-      <p class="wrong" role="alert" data-changed>
+      <p class="pass-wrong" role="alert" data-changed>
         Their key is not the one this device knew. Check their safety code with them again.
       </p>
     {/if}
@@ -336,7 +336,7 @@
         <p class="pass-quiet">Passwords in this vault are hidden from you.</p>
       {/if}
 
-      {#if doing.wrong}<p class="wrong" role="alert">{doing.wrong}</p>{/if}
+      {#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
 
       <div class="pass-buttons">
         {#if owning}

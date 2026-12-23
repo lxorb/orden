@@ -86,7 +86,7 @@
         {/if}
       </div>
       {#if refused.has(file.id)}
-        <p class="wrong pass-wrong" role="alert">Not uploaded: {refused.get(file.id)}</p>
+        <p class="wrong pass-wrong" role="alert">Not uploaded, {refused.get(file.id)}</p>
       {/if}
     {/each}
     {#if wrong}<p class="wrong pass-wrong" role="alert">{wrong}</p>{/if}

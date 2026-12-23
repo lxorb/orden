@@ -36,6 +36,7 @@
     <span class="pass-label">Card type</span>
     <Select
       plain
+      label="Card type"
       value={content.brand}
       options={brands}
       onchange={(value: string) => {

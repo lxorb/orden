@@ -85,6 +85,7 @@
       <span class="pass-label">Security</span>
       <Select
         plain
+        label="Security"
         value={content.security}
         options={securities}
         onchange={(value: string) => {

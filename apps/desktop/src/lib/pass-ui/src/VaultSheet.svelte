@@ -82,7 +82,7 @@
       <VaultMark color={form.color} icon={form.icon} mark={form.mark} />
       <span class="orden-row-label">Choose an icon</span>
     </button>
-    {#if doing.wrong}<p class="wrong" role="alert">{doing.wrong}</p>{/if}
+    {#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
     <div class="pass-buttons">
       <button class="orden-button is-quiet" type="button" onclick={close}>Cancel</button>
       <button class="orden-button" type="submit" disabled={!form.name.trim() || doing.busy}>

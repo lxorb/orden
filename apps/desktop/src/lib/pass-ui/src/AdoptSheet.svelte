@@ -38,7 +38,7 @@
       bind:value={password}
       data-lands
     />
-    {#if doing.wrong}<p class="wrong" role="alert">{doing.wrong}</p>{/if}
+    {#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
     <div class="pass-buttons">
       <button class="orden-button is-quiet" type="button" onclick={close}>Later</button>
       <button class="orden-button" type="submit" disabled={doing.busy || password === ''}>Use that Pass</button>
