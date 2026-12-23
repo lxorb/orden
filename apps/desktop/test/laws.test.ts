@@ -44,6 +44,25 @@ const ONLY_IN: Law[] = [
     ],
   },
   {
+    law: 'a row of a setting that can have a default offers its reset',
+    pattern:
+      /(?:field\.kind === '(?!picture'|value')\w+'|\{:else)\}(?:(?!@attach offer\(field\))[^])*?\{@render named\(field\b/,
+  },
+  {
+    law: 'a list is keyed by a name only where the names are written beside it and differ',
+    pattern: /\{#each [^}]*\(\w+\.(?:label|title)\)\}/,
+    only: [
+      'lib/canvas/src/CanvasPicked.svelte',
+      'lib/chats-client/src/view/MessageSheet.svelte',
+      'lib/chats-client/src/view/PollSheet.svelte',
+      'lib/chats-client/src/view/ReminderSheet.svelte',
+      'lib/terminal/src/online/OnlinePane.svelte',
+      'lib/time/src/BlockEditor.svelte',
+      'lib/ui-kit/src/Toast.svelte',
+      'lib/web-tab/src/WebClear.svelte',
+    ],
+  },
+  {
     law: 'the icon sets that are data are reached only through a dynamic import',
     pattern:
       /(?<!import\()'(?:unicode-emoji-json\/|@iconify-json\/|virtual:noto-outlines|lucide-static\/tags|emojilib\/)[^']*'/,
@@ -226,6 +245,11 @@ const ALWAYS_WITH: Pair[] = [
     law: 'an idle callback, which WebKit on iOS lacks, is asked about first',
     using: /\brequestIdleCallback\s*\(/,
     needs: /typeof\srequestIdleCallback/,
+  },
+  {
+    law: 'a list of choices lays out only the rows in sight, so it loads no font of a language out of sight',
+    using: /\.list li,\s*\.sheet li \{/,
+    needs: /\.list li,\s*\.sheet li \{\s*content-visibility:\s*auto;\s*contain-intrinsic-size:\s*auto \d+px/,
   },
   {
     law: 'a field is sized to its words by grow where WebKit cannot',
