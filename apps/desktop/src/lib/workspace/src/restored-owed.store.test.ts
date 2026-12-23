@@ -85,8 +85,10 @@ test('files renamed and removed while a layout is read back come back under thei
 })
 test('words put back keep to their file though another opening of it found the disk silent', async () => {
   disk.files.set(PATH, 'base\n')
-  let free = () => undefined as void
-  const silent = new Promise<void>((go) => (free = go))
+  let free: () => void = () => undefined
+  const silent = new Promise<void>((resolve) => {
+    free = resolve
+  })
   const other = workspace.opened.opening(PATH, () => silent.then(() => () => null))
   const asked = vi.spyOn(workspace.opened, 'opening')
   const back = workspace.applyLayout(single(tab({})) as never, false)
