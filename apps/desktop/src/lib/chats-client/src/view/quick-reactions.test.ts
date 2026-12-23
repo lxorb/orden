@@ -10,5 +10,5 @@ test('the reactions somebody uses most come first, and the newest use outweighs 
   expect(quickReactions.first(3)).toEqual(['🎉', '👀', '👍'])
   for (let at = 0; at < 12; at++) quickReactions.reacted('🙏')
   expect(quickReactions.first(2)).toEqual(['🙏', '🎉'])
-  expect(held.get('orden:chat-reactions')).toContain('🙏')
+  expect(held.get('orden:chat-reactions:by')).toContain('🙏')
 })

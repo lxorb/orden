@@ -1,7 +1,8 @@
 import { expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../../test/disk'
 
-const held = new Map<string, string>()
+const old = JSON.stringify([{ chat: 'c_1', message: 'm0', author: 'user:ana', line: 'Older', at: 0 }])
+const held = new Map([['orden:chats-saved', old]])
 vi.stubGlobal('localStorage', memoryStorage(held))
 vi.mock('../../../accounts/src/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../accounts/src/client')>()),
@@ -14,11 +15,11 @@ const signIn = (id: string) => {
   account.user = { id, email: `${id}@example.com` } as never
 }
 test('a session that ends keeps one account’s saved messages from the next and gives them back; signing out drops them (lxorb/orden-issues#2526)', async () => {
-  const old = [{ chat: 'c_1', message: 'm0', author: 'user:ana', line: 'Older', at: 0 }]
-  held.set('orden:chats-saved', JSON.stringify(old))
   signIn('ada')
   saved.toggle('c_1', { id: 'm1', author: 'user:ana', body: 'Keep this\nand more', at: 1 } as never)
   const lines = () => saved.list.map((one) => one.line)
+  expect(lines()).toEqual(['Keep this', 'Older'])
+  expect(held.get('orden:chats-saved'), 'as v0.23.4 reads it').toBe(old)
   await account.signOut('expired')
   expect(lines()).toEqual([])
   signIn('ben')
@@ -29,5 +30,5 @@ test('a session that ends keeps one account’s saved messages from the next and
   await account.signOut()
   signIn('ada')
   expect(lines()).toEqual([])
-  expect(held.get('orden:chats-saved')).not.toContain('Keep this')
+  expect([...held].filter(([key]) => key.startsWith('orden:chats-saved')).join()).not.toMatch(/Keep this|Older/)
 })
