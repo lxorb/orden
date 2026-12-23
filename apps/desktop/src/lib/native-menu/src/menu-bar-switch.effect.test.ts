@@ -86,7 +86,7 @@ test.each(SHARED)('%s has no key in the menu bar while a note can be written, wh
   shortcuts.set(app, 'Mod-Alt-j')
   expect([menuKey(app, true), menuKey(note, true)]).toEqual(['Mod-Alt-j', key])
   expect(menuKey(app, false)).toBe('Mod-Alt-j')
-  shortcuts.resetAll()
+  shortcuts.choose({ id: 'default', keys: {} })
 })
 type Entries = Parameters<Parameters<typeof followDescribed>[2]>[0]['entries']
 function on(accelerator: string, entries: Entries): string[] {

@@ -193,9 +193,6 @@ class Shortcuts {
     this.preset = 'custom'
     this.settle()
   }
-  resetAll() {
-    this.choose({ id: 'default', keys: {} })
-  }
   private settle() {
     this.take(this.overrides, this.preset)
     this.share()

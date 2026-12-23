@@ -48,7 +48,7 @@ afterEach(() => {
   flushSync()
   vi.useRealTimers()
   vi.restoreAllMocks()
-  shortcuts.resetAll()
+  shortcuts.choose({ id: 'default', keys: {} })
   for (const one of made.splice(0)) one.remove()
 })
 describe('a tooltip with a shortcut', () => {

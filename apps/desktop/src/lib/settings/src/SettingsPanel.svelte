@@ -1022,7 +1022,7 @@
   </div>
 
   <div class="card">
-    <button class="orden-action" onclick={() => shortcuts.resetAll()}>Reset all shortcuts</button>
+    <button class="orden-action" onclick={() => void choosePreset('default')}>Reset all shortcuts</button>
   </div>
 {/snippet}
 

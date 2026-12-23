@@ -209,13 +209,6 @@ describe('choosing a key', () => {
     expect(shortcuts.keyFor('format.bold')).toBe('Mod-b')
     expect(shortcuts.changed('format.bold')).toBe(false)
   })
-  test('and by resetting all of them', () => {
-    shortcuts.set('format.bold', 'Mod-Alt-b')
-    shortcuts.set('app.new', null)
-    shortcuts.resetAll()
-    expect(shortcuts.overrides).toEqual({})
-    expect(shortcuts.keyFor('app.new')).toBe('Mod-Alt-n')
-  })
   test('is refused where it holds the Windows key, outside a Mac', () => {
     const on = (platform: string, key: string) => onPlatform(platform).refuse(key)
     for (const platform of ['win', 'linux']) {
@@ -358,12 +351,6 @@ describe('choosing a keyboard', () => {
     expect(shortcuts.overrides).toEqual({})
     expect(shortcuts.keyFor('paragraph.heading-1')).toBe('Mod-1')
   })
-  test('is what resetting every key does', () => {
-    shortcuts.choose(keyboard('notion'))
-    shortcuts.resetAll()
-    expect(shortcuts.preset).toBe('default')
-    expect(shortcuts.overrides).toEqual({})
-  })
   test('can be turned on over another keyboard without replacing it', async () => {
     const modes = await currentModes()
     shortcuts.choose(keyboard('notion'))
@@ -374,15 +361,13 @@ describe('choosing a keyboard', () => {
     modes.set('vim', false)
   })
   describe('and modal editing, which only the Vim keys switch holds', () => {
-    test('stays as it is when another keyboard is chosen or every key is put back', async () => {
+    test('stays as it is when another keyboard is chosen', async () => {
       const modes = await currentModes()
       modes.set('vim', true)
       for (const id of ['default', 'notion', 'obsidian', 'vscode']) {
         shortcuts.choose(keyboard(id))
         expect(modes.vim, id).toBe(true)
       }
-      shortcuts.resetAll()
-      expect(modes.vim).toBe(true)
       modes.set('vim', false)
       shortcuts.choose(keyboard('notion'))
       expect(modes.vim).toBe(false)

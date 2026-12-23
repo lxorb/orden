@@ -5,7 +5,7 @@ vi.stubGlobal('localStorage', memoryStorage())
 const { shortcuts } = await import('./shortcuts.svelte')
 const { viewport } = await import('../../ui-kit/src/api')
 afterEach(() => {
-  shortcuts.resetAll()
+  shortcuts.choose({ id: 'default', keys: {} })
   vi.restoreAllMocks()
 })
 describe('the keys a button shows inside it', () => {
