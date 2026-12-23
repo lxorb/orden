@@ -2,7 +2,6 @@ import 'fake-indexeddb/auto'
 import '../../sync-ports'
 import { afterAll, expect, test, vi } from 'vitest'
 import type { SpaceChange, SpaceNews } from '../../crate/src/api'
-import { memoryStorage } from '../../../../test/disk'
 import { testWorld } from '../test/test-world'
 
 vi.mock('../../platform/src/tauri', () => ({
@@ -25,7 +24,6 @@ vi.mock('./store', () => ({
   openSyncStore: () => Promise.resolve(opening.store()),
 }))
 vi.mock('./app-world', () => ({ appWorld: () => opening.world() }))
-vi.stubGlobal('localStorage', memoryStorage())
 const page = { addEventListener: () => undefined, removeEventListener: () => undefined }
 vi.stubGlobal('window', page)
 vi.stubGlobal('document', { ...page, hidden: false, visibilityState: 'visible' })

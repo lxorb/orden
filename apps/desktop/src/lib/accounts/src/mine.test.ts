@@ -25,6 +25,7 @@ vi.mock('./calls', () => ({
   dropAvatar: () => Promise.resolve({ avatar: null }),
 }))
 vi.mock('./encode', () => ({ faceFrom: (one: unknown) => Promise.resolve({ s: one, l: one }) }))
+await import('./encode')
 const { changeProfile, nameIn, removeFace, wearFace } = await import('./mine')
 const account = (await import('./account.svelte')).account as unknown as AccountDouble
 function hold(): () => void {

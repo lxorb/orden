@@ -14,7 +14,7 @@ const world = vi.hoisted(() => ({
   left: 0,
   released: 0,
   owes: true,
-  signOut: (): void => undefined,
+  leaving: [] as (() => void)[],
   done: [] as (() => void)[],
   opens: Promise.resolve(),
   local: { fits: false, ready: false, keepsUp: true, fetched: 0 },
