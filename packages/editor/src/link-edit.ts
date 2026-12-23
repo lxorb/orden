@@ -1,7 +1,6 @@
-import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import { EditorSelection, type EditorState, type StateCommand } from '@codemirror/state'
 import type { SyntaxNode, Tree } from '@lezer/common'
-import { enclosingNamed, labelKey, linkAddress } from './nodes'
+import { enclosingNamed, labelKey, linkAddress, nodeAt, treeTo } from './nodes'
 
 export interface LinkParts {
   from: number
@@ -12,7 +11,7 @@ export interface LinkParts {
 }
 const LINKS = new Set(['Link', 'Autolink', 'URL', 'Wikilink'])
 function linkToward(state: EditorState, pos: number, side: 1 | -1): SyntaxNode | null {
-  const node = enclosingNamed(syntaxTree(state).resolveInner(pos, side), LINKS)
+  const node = enclosingNamed(nodeAt(state, pos, side), LINKS)
   if (node?.name !== 'URL') return node
   const parent = node.parent?.name
   if (parent === 'Link' || parent === 'Autolink') return node.parent
@@ -32,7 +31,6 @@ function wikilinkParts(state: EditorState, node: SyntaxNode): LinkParts | null {
     words: state.doc.sliceString(aliased ? open.to : inner, close.from),
   }
 }
-const WHOLE_NOTE = 1e9
 function definedAddress(state: EditorState, tree: Tree, label: string): { from: number; to: number } | null {
   const key = labelKey(label)
   let first: SyntaxNode | null = null
@@ -111,9 +109,7 @@ export const editLink =
     if (!parts) return false
     let target = parts.target
     if (parts.label) {
-      const tree = ensureSyntaxTree(state, state.doc.length, WHOLE_NOTE)
-      if (!tree) return false
-      const address = definedAddress(state, tree, parts.label.text)
+      const address = definedAddress(state, treeTo(state, state.doc.length), parts.label.text)
       if (!address) {
         dispatch(writeAddress(state, state.doc.sliceString(target.from, target.to), parts.label.written))
         return true

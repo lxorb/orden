@@ -1,8 +1,7 @@
 import type { SelectionRange, Transaction } from '@codemirror/state'
-import { syntaxTree } from '@codemirror/language'
 import type { Command, EditorView } from '@codemirror/view'
 import { insertTable } from '../commands'
-import { loneCaret } from '../nodes'
+import { loneCaret, nodeAt } from '../nodes'
 import { besides, type BindingSpec } from '../shortcuts'
 import { stillOn } from '../shared'
 import { rowTyped, serializeTable } from './model'
@@ -28,10 +27,10 @@ function reachUp(view: EditorView): boolean {
   if (!caret) return false
   const line = doc.lineAt(caret.head)
   if (!line.text.trim() || caret.head !== line.from || line.number < 2) return false
-  if (syntaxTree(state).resolveInner(line.from, 1).name !== 'Paragraph') return false
+  if (nodeAt(state, line.from, 1).name !== 'Paragraph') return false
   const blank = doc.line(line.number - 1)
   if (blank.text.trim()) return false
-  const span = renderedTables(state).find((one) => one.to === blank.from - 1)
+  const span = renderedTables(state, line.from).find((one) => one.to === blank.from - 1)
   return span ? (tableViewAt(view, span.from)?.enter('below', 'end') ?? false) : false
 }
 function caretX(view: EditorView): Landing {
@@ -70,7 +69,7 @@ const beginTable: Command = (view) => {
   const line = state.doc.lineAt(caret.head)
   const model = rowTyped(line.text)
   if (caret.head !== line.to || !model) return false
-  const node = syntaxTree(state).resolveInner(line.from, 1)
+  const node = nodeAt(state, line.from, 1)
   if (node.name !== 'Paragraph' || node.from !== line.from || node.to !== line.to) return false
   const written = serializeTable({ ...model, rows: [model.header.map(() => '')] })
   const under = line.number < state.doc.lines && state.doc.line(line.number + 1).text.trim() ? '\n' : ''

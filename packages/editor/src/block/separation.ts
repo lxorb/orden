@@ -1,9 +1,8 @@
-import { syntaxTree } from '@codemirror/language'
 import type { EditorState, Line } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { sharedStart } from '@orden/markdown/edits'
 import { leadOf, quoteOf } from '@orden/markdown/lead'
-import { enclosing } from '../nodes'
+import { nodesAt } from '../nodes'
 import { isWritten } from './span'
 
 export interface Side {
@@ -19,10 +18,10 @@ function sharedQuote(one: string, other: string): string {
 }
 export const spaceBefore = (text: string): number => text.length - text.trimStart().length
 export const itemsAround = (state: EditorState, pos: number): SyntaxNode[] =>
-  [...enclosing(syntaxTree(state).resolveInner(pos, -1))].filter((node) => node.name === 'ListItem')
+  [...nodesAt(state, pos, -1)].filter((node) => node.name === 'ListItem')
 function itemStarting(state: EditorState, line: Line): SyntaxNode | null {
   let found: SyntaxNode | null = null
-  for (const node of enclosing(syntaxTree(state).resolveInner(line.from + leadOf(line.text).indent, 1))) {
+  for (const node of nodesAt(state, line.from + leadOf(line.text).indent, 1)) {
     if (node.name === 'ListItem' && node.from >= line.from) found = node
   }
   return found

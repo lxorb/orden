@@ -1,6 +1,6 @@
-import { syntaxTree } from '@codemirror/language'
 import { EditorSelection, type EditorState, type StateCommand } from '@codemirror/state'
 import { blockIdOf } from '@orden/markdown/links'
+import { treeTo } from './nodes'
 
 const WORD_START = /(^|[^\p{L}\p{N}'’])(\p{L})/gu
 const titled = (text: string): string =>
@@ -19,7 +19,7 @@ function blockTarget(state: EditorState, from: number, to: number): Span[] {
 }
 function keptSpans(state: EditorState, from: number, to: number): Span[] {
   const kept: Span[] = []
-  syntaxTree(state).iterate({
+  treeTo(state, to).iterate({
     from,
     to,
     enter: (node) => {

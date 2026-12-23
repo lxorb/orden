@@ -1,4 +1,3 @@
-import { syntaxTree } from '@codemirror/language'
 import {
   Annotation,
   type ChangeSpec,
@@ -12,12 +11,11 @@ import {
   Transaction,
 } from '@codemirror/state'
 import { deleteCharBackward, deleteCharForward, deleteGroupBackward, deleteGroupForward } from '@codemirror/commands'
-import { deleteMarkupBackward } from '@codemirror/lang-markdown'
 import type { SyntaxNode } from '@lezer/common'
 import { Direction, EditorView } from '@codemirror/view'
 import { isExternal } from '../external'
 import { headingMark } from '../headings'
-import { loneCaret, nodesAt, RUN_MARKS, RUNS } from '../nodes'
+import { deleteMarkup, loneCaret, nodeAt, nodesAt, RUN_MARKS, RUNS, treeTo } from '../nodes'
 import { besides, type BindingSpec, boundKeymap } from '../shortcuts'
 import { readHighlight } from '@orden/markdown/highlights'
 import { leadOf, quoteEnd, quoteOf } from '@orden/markdown/lead'
@@ -29,7 +27,7 @@ interface Run {
   to: number
 }
 function markAt(state: EditorState, pos: number, name: string): boolean {
-  return syntaxTree(state).resolveInner(pos, 1).name === name
+  return nodeAt(state, pos, 1).name === name
 }
 function hiddenRun(state: EditorState, line: Line): Run | null {
   const quiet = state.facet(quietMarks)
@@ -135,7 +133,7 @@ const snapped = EditorState.transactionFilter.of((transaction) => {
   ]
 })
 function hiddenMarkAt(state: EditorState, pos: number, side: -1 | 1): Run | null {
-  const node = syntaxTree(state).resolveInner(pos, side)
+  const node = nodeAt(state, pos, side)
   const inline = RUN_MARKS.has(node.name) || (node.name === 'CodeMark' && node.parent?.name === 'InlineCode')
   if (!inline || (side < 0 ? node.to : node.from) !== pos) return null
   return { from: node.from, to: node.to }
@@ -156,7 +154,7 @@ function soleLetterOfRun(state: EditorState, from: number, to: number): boolean 
 function besideMarks(view: EditorView, near: number, side: -1 | 1): boolean {
   view.dispatch({ selection: EditorSelection.cursor(near) })
   if (side > 0) return deleteCharForward(view)
-  return deleteMarkupBackward(view) || deleteCharBackward(view)
+  return deleteMarkup(view) || deleteCharBackward(view)
 }
 function remove(view: EditorView, changes: ChangeSpec, side: -1 | 1, unit = ''): true {
   view.dispatch({
@@ -251,7 +249,7 @@ function wordsStart(state: EditorState, run: MarkedRun, inner: Run): number {
 }
 function childrenIn(state: EditorState, run: MarkedRun, inner: Run): Run[] {
   const found: Run[] = []
-  syntaxTree(state).iterate({
+  treeTo(state, inner.to).iterate({
     from: inner.from,
     to: inner.to,
     enter: (node) => {

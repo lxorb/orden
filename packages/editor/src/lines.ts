@@ -1,4 +1,3 @@
-import { syntaxTree } from '@codemirror/language'
 import {
   type ChangeSpec,
   EditorSelection,
@@ -12,7 +11,7 @@ import { isHeading, leadOf } from '@orden/markdown/lead'
 import { isWritten } from './block/span'
 import { placeOf, verbatimBlockAt } from './code'
 import { type Lines, linesOf } from './commands'
-import { enclosingNamed } from './nodes'
+import { enclosingNamed, nodeAt, treeTo } from './nodes'
 
 const blank = (line: Line) => line.text.trim() === ''
 interface Run extends Lines {
@@ -20,7 +19,7 @@ interface Run extends Lines {
 }
 function listAround(state: EditorState, line: Line): Run | null {
   const doc = state.doc
-  const list = enclosingNamed(syntaxTree(state).resolveInner(line.to, -1), 'ListItem')?.parent
+  const list = enclosingNamed(nodeAt(state, line.to, -1), 'ListItem')?.parent
   if (!list) return null
   const items = list.getChildren('ListItem').map((item) => ({
     first: doc.lineAt(item.from).number,
@@ -225,7 +224,7 @@ export const deleteLine: StateCommand = ({ state, dispatch }) => {
 }
 const MARKERS = new Set(['QuoteMark', 'ListMark', 'TaskMarker', 'HeaderMark'])
 function marksEnd(state: EditorState, line: Line): number {
-  const tree = syntaxTree(state)
+  const tree = treeTo(state, line.to)
   let at = line.from
   for (;;) {
     at += /^[ \t]*/.exec(state.sliceDoc(at, line.to))?.[0].length ?? 0

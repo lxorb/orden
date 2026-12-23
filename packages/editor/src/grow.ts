@@ -1,4 +1,3 @@
-import { foldable, syntaxTree } from '@codemirror/language'
 import {
   EditorSelection,
   type EditorState,
@@ -11,7 +10,7 @@ import type { SyntaxNode } from '@lezer/common'
 import { isHeading } from '@orden/markdown/lead'
 import { headingLevel } from './headings'
 import { frontMatterSpan } from './live-preview/front-matter'
-import { enclosing } from './nodes'
+import { foldAt, nodesAt } from './nodes'
 
 interface Span {
   from: number
@@ -58,7 +57,7 @@ function sections(state: EditorState, range: Span, top: number): Span[] {
   for (let number = doc.lineAt(range.from).number; number >= top; number--) {
     const line = doc.line(number)
     if (!isHeading(line.text)) continue
-    const fold = foldable(state, line.from, line.to)
+    const fold = foldAt(state, line)
     const section = { from: line.from, to: fold ? fold.to : line.to }
     if (section.to < range.to) continue
     found.push(section)
@@ -72,10 +71,9 @@ function outwards(state: EditorState, range: SelectionRange, top: number): Span[
     const word = state.wordAt(range.head)
     if (word) found.push(word)
   }
-  const tree = syntaxTree(state)
   const seen = new Set<SyntaxNode>()
   for (const side of [-1, 1] as const) {
-    for (const node of enclosing(tree.resolveInner(range.from, side))) {
+    for (const node of nodesAt(state, range.from, side)) {
       if (seen.has(node) || isMark(node)) continue
       seen.add(node)
       found.push({ from: node.from, to: node.to })

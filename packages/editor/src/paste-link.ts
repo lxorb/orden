@@ -1,9 +1,8 @@
-import { syntaxTree } from '@codemirror/language'
 import { EditorSelection, type EditorState, type SelectionRange, type TransactionSpec } from '@codemirror/state'
 import type { Tree } from '@lezer/common'
 import { inCode, insideCode } from './code'
 import { inside } from './commands'
-import { enclosingNamed } from './nodes'
+import { enclosingNamed, treeTo } from './nodes'
 import { ADDRESS } from './paste'
 
 const NOT_WORDS = new Set([
@@ -26,7 +25,7 @@ function linkable(state: EditorState, range: SelectionRange): boolean {
   const words = state.sliceDoc(range.from, range.to)
   if (/\n[ \t]*\n/.test(words) || ADDRESS.test(words.trim())) return false
   const { from, to } = inside(state, range.from, range.to)
-  const tree = syntaxTree(state)
+  const tree = treeTo(state, to)
   if (halfOfSomething(tree, from, to)) return false
   for (const [pos, side] of [
     [from, 1],
@@ -52,7 +51,7 @@ function halfOfSomething(tree: Tree, from: number, to: number): boolean {
   return half
 }
 function label(state: EditorState, from: number, to: number): string {
-  const tree = syntaxTree(state)
+  const tree = treeTo(state, to)
   return state.sliceDoc(from, to).replace(/[[\]]/g, (bracket, at: number) => {
     const node = tree.resolveInner(from + at, 1)
     const markup = /Mark|Escape/.test(node.name) || enclosingNamed(node, NOT_WORDS) !== null

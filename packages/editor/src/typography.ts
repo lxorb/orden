@@ -1,8 +1,7 @@
-import { syntaxTree } from '@codemirror/language'
 import { type EditorState, type Extension, Prec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { NOT_PROSE } from './code'
-import { enclosingNamed } from './nodes'
+import { enclosingNamed, nodeAt } from './nodes'
 
 const RULES: { pattern: RegExp; insert: string; dash?: boolean }[] = [
   { pattern: /(?:^|[\s([{"'])(?:[*_]{1,3}|~~|==)?(")$/, insert: '“' },
@@ -73,7 +72,7 @@ function inOpenFrontMatter(state: EditorState, pos: number): boolean {
 export function keepsStraightQuotes(state: EditorState, pos: number): boolean {
   if (inOpenFrontMatter(state, pos)) return true
   const line = state.doc.lineAt(pos)
-  const inner = syntaxTree(state).resolveInner(pos, -1)
+  const inner = nodeAt(state, pos, -1)
   const inItem = enclosingNamed(inner, 'ListItem') !== null
   if (inCodeSpan(line.text, pos - line.from, inItem)) return true
   return enclosingNamed(inner, NOT_PROSE) !== null

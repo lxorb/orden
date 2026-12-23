@@ -1,6 +1,65 @@
-import { syntaxTree } from '@codemirror/language'
-import type { EditorState, SelectionRange } from '@codemirror/state'
-import type { SyntaxNode } from '@lezer/common'
+import {
+  defaultKeymap,
+  indentSelection,
+  insertBlankLine,
+  insertNewlineAndIndent,
+  toggleBlockComment,
+} from '@codemirror/commands'
+import { deleteMarkupBackward, insertNewlineContinueMarkupCommand } from '@codemirror/lang-markdown'
+import { ensureSyntaxTree, foldable, syntaxTree } from '@codemirror/language'
+import { type EditorState, type Line, type SelectionRange, type StateCommand, Transaction } from '@codemirror/state'
+import type { KeyBinding } from '@codemirror/view'
+import type { SyntaxNode, Tree } from '@lezer/common'
+
+const trees = new WeakMap<EditorState, Tree>()
+export function treeTo(state: EditorState, to: number): Tree {
+  const { length } = state.doc
+  let tree = trees.get(state) ?? syntaxTree(state)
+  for (let end = to; tree.length < length && (tree.topNode.lastChild?.from ?? 0) <= to; end = 2 * end + 1000) {
+    tree = ensureSyntaxTree(state, Math.min(end, length), Infinity) ?? tree
+    trees.set(state, tree)
+    if (end >= length) break
+  }
+  return tree
+}
+const caughtUp = new WeakMap<EditorState, EditorState>()
+function readTo(state: EditorState, to: number): EditorState {
+  const { length } = treeTo(state, to)
+  const held = caughtUp.get(state) ?? state
+  if (syntaxTree(held).length >= length) return held
+  const read = state.update({ filter: false }).state
+  caughtUp.set(state, read)
+  return read
+}
+export function foldAt(state: EditorState, line: Line): { from: number; to: number } | null {
+  const heads = [...nodesAt(state, line.to, -1)].some((node) => node.name.includes('Heading'))
+  return foldable(readTo(state, heads ? state.doc.length : line.to), line.from, line.to)
+}
+const onRead =
+  (command: StateCommand): StateCommand =>
+  ({ state, dispatch }) => {
+    const read = readTo(state, state.selection.ranges.at(-1)?.to ?? 0)
+    if (read === state) return command({ state, dispatch })
+    return command({
+      state: read,
+      dispatch: (made) => {
+        const { changes, newSelection: selection, scrollIntoView } = made
+        const userEvent = made.annotation(Transaction.userEvent)
+        dispatch(
+          state.update({ changes, selection, scrollIntoView, ...(userEvent ? { userEvent } : {}), filter: false }),
+        )
+      },
+    })
+  }
+export const continueMarkup = onRead(insertNewlineContinueMarkupCommand({ nonTightLists: false }))
+export const deleteMarkup = onRead(deleteMarkupBackward)
+const READING = [insertNewlineAndIndent, insertBlankLine, indentSelection, toggleBlockComment]
+export const libraryKeymap: readonly KeyBinding[] = defaultKeymap.map((binding) => {
+  const command = READING.find((one) => one === binding.run)
+  if (!command) return binding
+  const run = onRead(command)
+  return { ...binding, run, ...(binding.shift && { shift: run }) }
+})
 
 export const LISTS: ReadonlySet<string> = new Set(['BulletList', 'OrderedList'])
 const MARKED = ['Emphasis', 'Strikethrough', 'Subscript', 'Superscript', 'Highlight']
@@ -11,8 +70,10 @@ export const loneCaret = ({ selection: { ranges, main } }: EditorState): Selecti
 export function* enclosing(node: SyntaxNode): Generator<SyntaxNode> {
   for (let found: SyntaxNode | null = node; found; found = found.parent) yield found
 }
+export const nodeAt = (state: EditorState, pos: number, side: -1 | 0 | 1 = 0): SyntaxNode =>
+  treeTo(state, pos).resolveInner(pos, side)
 export const nodesAt = (state: EditorState, pos: number, side: -1 | 0 | 1 = 0): Generator<SyntaxNode> =>
-  enclosing(syntaxTree(state).resolveInner(pos, side))
+  enclosing(nodeAt(state, pos, side))
 export const topBlockAt = (state: EditorState, pos: number, side: -1 | 1): SyntaxNode | null =>
   [...nodesAt(state, pos, side)].at(-2) ?? null
 export const depthIn = (name: string, node: SyntaxNode): number =>

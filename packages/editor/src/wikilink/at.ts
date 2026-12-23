@@ -1,4 +1,3 @@
-import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import {
@@ -9,7 +8,7 @@ import {
   parseWikilink,
   type Wikilink,
 } from '@orden/markdown/links'
-import { enclosingNamed, linkAddress, linkBrackets } from '../nodes'
+import { enclosingNamed, linkAddress, linkBrackets, nodeAt } from '../nodes'
 
 export interface LinkSpan extends Wikilink {
   kind: LinkKind
@@ -49,7 +48,7 @@ export function noteLinkOfNode(state: EditorState, node: SyntaxNode): LinkSpan |
 }
 const LINKS = new Set(['Wikilink', 'Link', 'Image'])
 function linkToward(state: EditorState, pos: number, side: 1 | -1): LinkSpan | null {
-  const node = enclosingNamed(syntaxTree(state).resolveInner(pos, side), LINKS)
+  const node = enclosingNamed(nodeAt(state, pos, side), LINKS)
   if (!node) return null
   return node.name === 'Wikilink' ? wikilinkOfNode(state, node) : noteLinkOfNode(state, node)
 }

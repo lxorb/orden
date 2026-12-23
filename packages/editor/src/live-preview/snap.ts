@@ -1,6 +1,6 @@
-import { syntaxTree } from '@codemirror/language'
 import { ChangeSet, EditorSelection, EditorState, type Text } from '@codemirror/state'
-import type { SyntaxNode, Tree } from '@lezer/common'
+import type { SyntaxNode } from '@lezer/common'
+import { nodeAt } from '../nodes'
 import { concealable } from './conceal'
 import { unlinked } from './definitions'
 import { revealed } from './reveal'
@@ -32,21 +32,20 @@ function runEnd(state: EditorState, mark: SyntaxNode, forward: boolean): number 
   }
   return end
 }
-function step(state: EditorState, tree: Tree, pos: number): number {
-  const before = tree.resolveInner(pos, -1)
+function step(state: EditorState, pos: number): number {
+  const before = nodeAt(state, pos, -1)
   const opening = before.parent
   if (opening && before.to === pos && concealed(state, before))
     if (pos < opening.to && runEnd(state, before, false) === opening.from) return opening.from
-  const after = tree.resolveInner(pos, 1)
+  const after = nodeAt(state, pos, 1)
   const closing = after.parent
   if (closing && after.from === pos && concealed(state, after))
     if (pos > closing.from && runEnd(state, after, true) === closing.to) return closing.to
   return pos
 }
 function snapOutward(state: EditorState, pos: number): number {
-  const tree = syntaxTree(state)
   for (;;) {
-    const next = step(state, tree, pos)
+    const next = step(state, pos)
     if (next === pos) return pos
     pos = next
   }

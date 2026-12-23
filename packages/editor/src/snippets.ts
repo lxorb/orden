@@ -1,7 +1,6 @@
 import type { CompletionContext, CompletionResult } from '@codemirror/autocomplete'
-import { syntaxTree } from '@codemirror/language'
 import { inCode } from './code'
-import { enclosingNamed } from './nodes'
+import { enclosingNamed, nodeAt } from './nodes'
 
 let table: Record<string, string> = {}
 export function setSnippets(next: Record<string, string>) {
@@ -59,7 +58,7 @@ export function snippetCompletions(context: CompletionContext): CompletionResult
   if (!entries.length) return null
   const typed = triggered(context, entries)
   if (!typed || inCode(context.state, typed.from)) return null
-  if (enclosingNamed(syntaxTree(context.state).resolveInner(typed.from, 1), 'FrontMatter')) return null
+  if (enclosingNamed(nodeAt(context.state, typed.from, 1), 'FrontMatter')) return null
   const { matches } = typed
   return {
     from: typed.from,

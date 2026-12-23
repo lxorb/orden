@@ -7,14 +7,13 @@ import {
   type TransactionSpec,
 } from '@codemirror/state'
 import { type Command, EditorView } from '@codemirror/view'
-import { syntaxTree } from '@codemirror/language'
 import { isItem, type Lead, leadOf } from '@orden/markdown/lead'
 import { rangeWrittenAsIs } from './code'
 import { ourOwn } from './copy'
 import { fenceLead, fenceNear } from './fence'
 import { wordsBesidePicture } from './images'
 import { loadLineCommands } from './line-door'
-import { enclosingNamed } from './nodes'
+import { enclosingNamed, nodeAt } from './nodes'
 import { later } from './writing'
 
 const converter = (): Promise<(html: string) => string> =>
@@ -66,8 +65,7 @@ export function everywhere(state: EditorState, land: (range: SelectionRange) => 
 const inserted = (state: EditorState, text: string): TransactionSpec =>
   everywhere(state, (range) => plainAt(range, text))
 function codeLead(state: EditorState, range: SelectionRange): string {
-  const block =
-    fenceNear(state, range.from) ?? enclosingNamed(syntaxTree(state).resolveInner(range.from, 1), 'BlockMath')
+  const block = fenceNear(state, range.from) ?? enclosingNamed(nodeAt(state, range.from, 1), 'BlockMath')
   return block ? fenceLead(state, block) : ''
 }
 function heldInCode(state: EditorState, text: string): TransactionSpec | null {
