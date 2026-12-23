@@ -65,19 +65,22 @@ function stopGoing(): void {
   if (going) cancelAnimationFrame(going.frame)
   going = null
 }
-function focusRegion(name: Region, panel?: Panel): boolean {
+function focusRegion(name: Region, panel?: Panel, still = false): boolean {
   stopGoing()
   const entry = entryOf(name, panel)
   if (!entry) return false
-  entry.focus()
+  entry.focus({ preventScroll: still })
   return document.activeElement === entry
 }
-export function focusEditor(): boolean {
+export function focusEditor(still = false): boolean {
   const tab = workspace.active
-  if (tab?.kind !== 'web' || !isDesktop) return focusRegion('editor')
+  if (tab?.kind !== 'web' || !isDesktop) return focusRegion('editor', undefined, still)
   stopGoing()
   void keyboardBack(tab.id)
   return true
+}
+export function focusShown(): boolean {
+  return going !== null || focusEditor(true)
 }
 export function focusList(): boolean {
   return focusRegion('list')

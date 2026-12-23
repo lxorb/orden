@@ -1,6 +1,5 @@
 <script lang="ts">
   import { tabKindLoaded } from '@orden/contracts'
-  import { focusEditor } from '../../workspace/src/api'
   import { selectAll } from '../../ui-kit/src/api'
   import type { Tab } from '../../documents/src/api'
 
@@ -14,7 +13,6 @@
     settled = true
     tab.naming = false
     if (commit && typed.trim() !== was.trim()) void rename(typed)
-    focusEditor()
   }
   async function rename(name: string) {
     await (await tabKindLoaded(tab.kind)).rename?.(tab.id, name)

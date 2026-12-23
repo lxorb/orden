@@ -1,4 +1,5 @@
-import { overlays } from '../../ui-kit/src/api'
+import { focusShownPane } from '@orden/contracts'
+import { holdsKeys, overlays, viewport } from '../../ui-kit/src/api'
 import { invoke, isDesktop, keyboardAway, keyboardBack, keyboardHere } from '../../platform/src/api'
 import { adrift, pressedThrough } from './adrift'
 import { IN_A_PAGE, POINTING } from './trap'
@@ -7,6 +8,9 @@ export const IN_PAGE = 'orden://keyboard-in-page'
 const LEAVING = 300
 const DRAGGED = new Set(['insertFromDrop', 'deleteByDrag'])
 const LAYERS = '.orden-screen, .orden-layer, .orden-bubble'
+function standing(at: HTMLElement): boolean {
+  return at.isConnected && holdsKeys(at)
+}
 function strayed(event: InputEvent): void {
   const at = event.target
   const keyboard = document.activeElement
@@ -17,18 +21,21 @@ function strayed(event: InputEvent): void {
 }
 class KeyboardHome {
   private here: HTMLElement | null = null
-  private last: Element | null = null
+  private last: HTMLElement | null = null
   private lastInLayer = false
   private astray = false
   private pressing = false
+  private letGo = false
   private regaining = false
   private settling = 0
+  private readonly held = new ResizeObserver(() => this.settle())
   private playing = false
   private moves = 0
   private played = -1
   constructor() {
     const capture = { capture: true }
     addEventListener('focusin', (event) => this.focused(event), capture)
+    addEventListener('focusout', (event) => event.relatedTarget === null && this.settle(), capture)
     addEventListener('keydown', (event) => this.typed(event), capture)
     addEventListener('beforeinput', (event) => strayed(event), capture)
     addEventListener('blur', (event) => this.window(event, false), capture)
@@ -49,13 +56,20 @@ class KeyboardHome {
     this.moves += 1
     this.astray = false
     this.pressing = true
-    setTimeout(() => (this.pressing = false))
+    this.letGo = true
+    setTimeout(() => {
+      this.pressing = false
+      this.letGo = adrift(document.activeElement)
+    })
   }
   private focused(event: FocusEvent) {
     const at = event.target
     if (!(at instanceof HTMLElement)) return
     this.moves += 1
     this.last = at
+    this.held.disconnect()
+    this.held.observe(at)
+    this.letGo = false
     this.lastInLayer = overlays.depth > 0 || at.closest(LAYERS) !== null
     if (this.lastInLayer || this.regaining || !document.hasFocus()) return
     if (this.pressing && pressedThrough(at)) return
@@ -68,7 +82,7 @@ class KeyboardHome {
     if (['Alt', 'Control', 'Shift', 'Meta', 'AltGraph'].includes(event.key)) return
     if (event.key !== 'Escape') document.documentElement.removeAttribute(POINTING)
     if (overlays.depth > 0) return
-    if (this.astray) this.orHome()
+    if (this.astray || this.taken()) this.orHome()
     this.say()
   }
   private say() {
@@ -128,22 +142,30 @@ class KeyboardHome {
           look(false)
           return
         }
-        if (adrift(at) && (this.lastInLayer || !this.last?.isConnected)) void this.back()
+        if (this.lost() && (this.lastInLayer || this.taken())) void this.back()
       })
     }
     look(true)
+  }
+  private lost(): boolean {
+    const at = document.activeElement
+    return adrift(at) || (at === this.last && this.taken())
+  }
+  private taken(): boolean {
+    if (this.last === null || this.letGo || document.documentElement.hasAttribute(IN_A_PAGE)) return false
+    return !standing(this.last)
   }
   private async back() {
     this.astray = true
     if (!(isDesktop && (await keyboardBack()))) this.orHome()
   }
   private orHome() {
-    if (overlays.depth === 0 && adrift(document.activeElement)) this.home()
+    if (overlays.depth === 0 && this.lost()) this.home()
   }
   private home() {
-    if (!this.here?.isConnected) return
-    this.here.focus({ preventScroll: true })
-    this.here.dispatchEvent(new Event('orden-keyboard-home'))
+    if (this.here && standing(this.here)) this.here.focus({ preventScroll: true })
+    else if (viewport.touch || !focusShownPane()) return
+    document.activeElement?.dispatchEvent(new Event('orden-keyboard-home'))
   }
 }
 new KeyboardHome()

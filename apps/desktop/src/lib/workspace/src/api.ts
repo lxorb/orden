@@ -39,7 +39,16 @@ export const fileUndoing = () => import('./undoing')
 export const notices = () => import('./notices.svelte')
 export const firstVisiting = () => import('./first-visit.svelte')
 export const loadUndoToast = () => import('./UndoToast.svelte')
-export { focusEditor, focusList, intoSide, openAgentSession, openSpaces, revealPanel, stepRegionFocus } from './focus'
+export {
+  focusEditor,
+  focusShown,
+  focusList,
+  intoSide,
+  openAgentSession,
+  openSpaces,
+  revealPanel,
+  stepRegionFocus,
+} from './focus'
 export { landingOver } from './landing'
 export { hasStatusBar } from './regions'
 export { followHref, followNote, followNoteFrom, MIDDLE, openHref, openOutside, opensLink, webHref } from './open-link'

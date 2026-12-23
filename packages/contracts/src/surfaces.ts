@@ -73,6 +73,7 @@ interface NoticePort {
 }
 interface ShellFocusPort {
   editor(): boolean
+  shown(): boolean
 }
 interface AppCommandsPort {
   rows(view: object | undefined): Promise<readonly CommandExtension[]>

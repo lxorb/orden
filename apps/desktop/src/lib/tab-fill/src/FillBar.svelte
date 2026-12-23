@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, type Snippet, tick, untrack } from 'svelte'
   import { GRACE, overlays } from '../../ui-kit/src/api'
-  import { focusEditor, workspace } from '../../workspace/src/api'
+  import { workspace } from '../../workspace/src/api'
   import { chromeComes } from './chrome'
   import { unfill } from './fill'
   import { atEdge, escapeLeaves, mayHide, stillFills } from './rules'
@@ -11,7 +11,6 @@
   let shown = $state(false)
   let pointer = false
   let keyboard = false
-  let within = false
   let bar = $state<HTMLElement>()
   let going: ReturnType<typeof setTimeout> | undefined
   const lights = document.documentElement.hasAttribute('data-lights')
@@ -59,11 +58,7 @@
   )
   onDestroy(() => {
     clearTimeout(going)
-    const stranded = within
-    void tick().then(() => {
-      chromeComes()
-      if (stranded) focusEditor()
-    })
+    void tick().then(chromeComes)
   })
 </script>
 
@@ -85,12 +80,10 @@
     letGo()
   }}
   onfocusin={(event: FocusEvent) => {
-    within = true
     keyboard = event.target instanceof Element && event.target.matches(':focus-visible')
     if (keyboard) hold()
   }}
   onfocusout={() => {
-    within = false
     keyboard = false
     letGo()
   }}

@@ -1,5 +1,4 @@
-import { tick } from 'svelte'
-import { focusEditor, workspace } from '../../workspace/src/api'
+import { workspace } from '../../workspace/src/api'
 import { fullscreen, viewport } from '../../ui-kit/src/api'
 import { chromeGoes, chromeStays } from './chrome'
 import { mayFill } from './rules'
@@ -15,8 +14,6 @@ async function fill(tabId?: string): Promise<void> {
   if (tabId !== undefined && tabId !== workspace.activeTabId) workspace.activate(tabId)
   const pane = workspace.panes.focusedId
   if (!mayFill(workspace.panes.focused.activeTabId, viewport.touch)) return
-  const held = document.activeElement
-  const stranded = held instanceof HTMLElement && held.closest('[data-chrome]') !== null
   going = true
   try {
     await chromeGoes()
@@ -28,10 +25,6 @@ async function fill(tabId?: string): Promise<void> {
     return
   }
   workspace.panes.fills = pane
-  if (stranded) {
-    await tick()
-    focusEditor()
-  }
 }
 export function unfill(): void {
   workspace.panes.fills = null

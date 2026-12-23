@@ -1,11 +1,14 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { providePort } from '@orden/contracts'
+import { watchKeyboard } from '../../src/lib/ui-controls/src/api'
 import { said, toastDoor } from '../../src/lib/ui-kit/src/api'
 import { UNDO_LINGER, undoToast } from '../../src/lib/undo-toast/src/api'
-import { workspace } from '../../src/lib/workspace/src/api'
+import { focusEditor, focusShown, workspace } from '../../src/lib/workspace/src/api'
 import UndoToast from '../../src/lib/workspace/src/UndoToast.svelte'
 
-await toastDoor.ask()
+providePort('shell.focus', { editor: focusEditor, shown: focusShown })
+await Promise.all([toastDoor.ask(), watchKeyboard()])
 let shown: ReturnType<typeof mount>
 beforeEach(() => {
   shown = mount(UndoToast, { target: document.body })

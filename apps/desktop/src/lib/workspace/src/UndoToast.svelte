@@ -1,6 +1,5 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { focusEditor } from './focus'
   import { toastDoor } from '../../ui-kit/src/api'
   import { back, syncTrouble, unsynced } from '../../sync-client/src/api'
   import { UNDO_WORDS, undoToast } from '../../undo-toast/src/api'
@@ -31,7 +30,6 @@
     const from = holding?.from
     holding = null
     if (from?.isConnected) from.focus({ preventScroll: true })
-    if (!from || document.activeElement !== from) focusEditor()
   }
   $effect.pre(() => {
     for (const going of Object.values(up)) going()
