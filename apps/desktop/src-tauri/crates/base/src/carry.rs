@@ -546,9 +546,8 @@ impl Drop for Unreadable {
 #[cfg(test)]
 mod tests {
     use super::{
-        copy_kept, copy_kept_by, copy_whole, delete, every, finished_delete, into_itself,
-        move_whole, named, plainly, rename_new, renamed_into_claim, renamed_unless_taken, synced,
-        unreadable,
+        copy_kept, copy_kept_by, copy_whole, every, finished_delete, into_itself, move_whole,
+        named, plainly, rename_new, renamed_into_claim, renamed_unless_taken, synced, unreadable,
     };
     use crate::paths::link_to;
     use std::fs;
@@ -802,11 +801,11 @@ mod tests {
         trip(dir.path());
         let may = |mode| fs::set_permissions(dir.path(), fs::Permissions::from_mode(mode));
         may(0o500).expect("nothing in it may go");
-        let refused = delete(dir.path().join("Trip"));
+        let refused = super::delete(dir.path().join("Trip"));
         may(0o700).expect("all may go again");
         assert!(refused.is_err());
         whole_trip(&dir.path().join("Trip"));
-        delete(dir.path().join("Trip")).expect("deleted");
+        super::delete(dir.path().join("Trip")).expect("deleted");
         assert_eq!(fs::read_dir(dir.path()).expect("the folder").count(), 0);
     }
     #[test]
