@@ -56,18 +56,10 @@ describe('the button a menu or popover opens from (#2622)', () => {
   })
 })
 describe('a second press on the button that opened a popup closes it (lxorb/orden-issues#1907)', () => {
-  const down = (event: Event) => overlays.pressed(event)
-  const up = (event: MouseEvent) => overlays.clicked(event)
-  beforeEach(() => {
-    vi.useFakeTimers()
-    document.addEventListener('pointerdown', down, true)
-    document.addEventListener('click', up, true)
-  })
+  beforeEach(() => void vi.useFakeTimers())
   afterEach(() => {
     vi.useRealTimers()
     while (overlays.escape());
-    document.removeEventListener('pointerdown', down, true)
-    document.removeEventListener('click', up, true)
   })
   function opener(popup: string | null, after: number | null) {
     const button = document.body.appendChild(document.createElement('button'))

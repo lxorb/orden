@@ -411,16 +411,8 @@ describe('the time tracker beside the notes', () => {
     expect(time.span('a')?.activity).toBe(walk.id)
   })
   describe('with the presses the app hands its layers', () => {
-    const down = (event: Event) => overlays.pressed(event)
-    const up = (event: Event) => overlays.clicked(event)
-    beforeEach(() => {
-      document.addEventListener('pointerdown', down, true)
-      document.addEventListener('click', up, true)
-    })
     afterEach(() => {
       while (overlays.escape());
-      document.removeEventListener('pointerdown', down, true)
-      document.removeEventListener('click', up, true)
     })
     function pointed(element: Element | null | undefined) {
       element?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
