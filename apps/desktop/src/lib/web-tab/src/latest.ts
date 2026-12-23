@@ -5,10 +5,11 @@ export class Latest {
   put(): Promise<void> {
     if (this.next) return this.next
     if (!this.flying) return this.fly()
-    return (this.next = this.flying.then(() => {
+    const after = () => {
       this.next = null
       return this.fly()
-    }))
+    }
+    return (this.next = this.flying.then(after, after))
   }
   private fly(): Promise<void> {
     const flying = this.send().finally(() => {

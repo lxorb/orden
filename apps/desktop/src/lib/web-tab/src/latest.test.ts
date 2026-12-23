@@ -32,3 +32,11 @@ test('one is in the air at a time, and whoever asks meanwhile is answered by one
   await settled()
   expect(answered).toEqual([1, 2, 3, 4])
 })
+test('one that fails is not the last: what was asked meanwhile, and after, is sent', async () => {
+  let sent = 0
+  const latest = new Latest(() => (++sent < 3 ? Promise.reject(new Error('not now')) : Promise.resolve()))
+  const said = await Promise.allSettled([latest.put(), latest.put()])
+  expect(said.map((one) => one.status)).toEqual(['rejected', 'rejected'])
+  await latest.put()
+  expect(sent).toBe(3)
+})
