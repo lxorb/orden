@@ -1,6 +1,7 @@
 import { MOST_EMS } from '@orden/markdown/engines'
 import { RENDERED_LANGUAGES } from '../fence-kinds'
 import { loadMaths, mathsEngine } from '@orden/markdown/engines'
+import { element } from '../element'
 import type { BaseAsk, NoteIndex } from '../wikilink/notes'
 import { OrdenWidget } from './widget'
 import 'katex/dist/katex.min.css'
@@ -24,27 +25,18 @@ export class MathWidget extends OrdenWidget {
     private readonly number?: number,
     labels = NO_LABELS,
   ) {
-    super()
+    const shown = prepare(tex, labels)
+    super(shown, block, number)
     this.pressedThrough = block
-    this.shown = prepare(tex, labels)
-  }
-  override eq(other: MathWidget) {
-    return other.shown === this.shown && other.block === this.block && other.number === this.number
+    this.shown = shown
   }
   toDOM() {
-    const host = document.createElement(this.block ? 'div' : 'span')
-    host.className = this.block ? 'orden-math-block' : 'orden-math-inline'
-    const body = this.number ? document.createElement('span') : host
-    if (this.number) host.append(body)
+    const host = this.block ? element('div', 'orden-math-block') : element('span', 'orden-math-inline')
+    const body = this.number ? element('span') : host
+    if (this.number) host.append(body, element('span', 'orden-math-number', {}, `(${this.number})`))
     const engine = mathsEngine()
     if (engine) this.draw(engine, body)
     else void loadMaths().then(() => body.isConnected && this.draw(mathsEngine(), body))
-    if (this.number) {
-      const tag = document.createElement('span')
-      tag.className = 'orden-math-number'
-      tag.textContent = `(${this.number})`
-      host.append(tag)
-    }
     return host
   }
   private draw(engine: ReturnType<typeof mathsEngine>, body: HTMLElement) {
@@ -76,15 +68,10 @@ export class DiagramWidget extends OrdenWidget {
     private readonly code: string,
     private readonly language: string,
   ) {
-    super()
-  }
-  override eq(other: DiagramWidget) {
-    return other.code === this.code && other.language === this.language
+    super(code, language)
   }
   toDOM() {
-    const host = document.createElement('div')
-    host.className = 'orden-diagram'
-    host.dataset.language = this.language
+    const host = element('div', 'orden-diagram', { 'data-language': this.language })
     const key = drawnKey(this.code, this.language)
     const known = drawnDiagrams.get(key)
     if (known === undefined) void this.draw(host, key)
@@ -138,14 +125,10 @@ let charts: typeof import('@orden/markdown/chart') | null = null
 export class ChartWidget extends OrdenWidget {
   override readonly pressedThrough = true
   constructor(private readonly code: string) {
-    super()
-  }
-  override eq(other: ChartWidget) {
-    return other.code === this.code
+    super(code)
   }
   toDOM() {
-    const host = document.createElement('div')
-    host.className = 'orden-chart'
+    const host = element('div', 'orden-chart')
     if (charts) host.innerHTML = charts.chartFigure(this.code) ?? ''
     else
       void import('@orden/markdown/chart').then((one) => {
@@ -161,17 +144,12 @@ export class QueryWidget extends OrdenWidget {
     private readonly index: NoteIndex,
     private readonly language = 'query',
   ) {
-    super()
-  }
-  override eq(other: QueryWidget) {
-    return other.code === this.code && other.index === this.index && other.language === this.language
+    super(code, index, language)
   }
   toDOM() {
-    const host = document.createElement('div')
-    host.className = 'orden-query-block'
+    const host = element('div', 'orden-query-block')
     host.addEventListener('mousedown', (event) => {
-      if (this.index.pressRow?.(event.target) !== true) return
-      event.preventDefault()
+      if (this.index.pressRow?.(event.target) === true) event.preventDefault()
     })
     void this.draw(host)
     return host
@@ -187,14 +165,10 @@ export class BaseWidget extends OrdenWidget {
     private readonly ask: BaseAsk,
     private readonly index: NoteIndex,
   ) {
-    super()
-  }
-  override eq(other: BaseWidget) {
-    return JSON.stringify(other.ask) === JSON.stringify(this.ask) && other.index.path === this.index.path
+    super(JSON.stringify(ask), index.path)
   }
   toDOM() {
-    const host = document.createElement('div')
-    host.className = 'orden-base-block'
+    const host = element('div', 'orden-base-block')
     const mounted = this.index.mountBase?.(host, this.ask)
     if (mounted) this.onDestroy(host, mounted)
     return host

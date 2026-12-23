@@ -32,6 +32,7 @@ import { calloutHead } from '@orden/markdown/callouts'
 import { CHEVRON } from '@orden/markdown/icons'
 import { isHeading } from '@orden/markdown/lead'
 import { foldAfterCaret } from './commands'
+import { element } from './element'
 import { isExternal } from './external'
 import {
   foldMovement,
@@ -241,14 +242,10 @@ export function sameFolds(one: readonly FoldLines[] | undefined, other: readonly
 }
 export const foldsChanged = (update: ViewUpdate): boolean =>
   foldedRanges(update.startState) !== foldedRanges(update.state)
-const chevron = (): SVGElement => iconElement(CHEVRON)
 class FoldWidget extends OrdenWidget {
   override readonly pressedThrough = true
   constructor(private readonly folded: boolean) {
-    super()
-  }
-  override eq(other: FoldWidget) {
-    return other.folded === this.folded
+    super(folded)
   }
   override updateDOM(dom: HTMLElement) {
     const hinge = dom.firstElementChild
@@ -258,16 +255,9 @@ class FoldWidget extends OrdenWidget {
     return true
   }
   toDOM(view: EditorView) {
-    const slot = document.createElement('span')
-    slot.className = 'orden-fold'
-    slot.contentEditable = 'false'
-    const hinge = document.createElement('button')
-    hinge.type = 'button'
-    hinge.className = 'orden-fold-hinge'
-    hinge.dataset.folded = String(this.folded)
-    hinge.setAttribute('aria-label', this.folded ? 'Unfold' : 'Fold')
-    hinge.tabIndex = -1
-    hinge.append(chevron())
+    const hinge = element('button', 'orden-fold-hinge', { type: 'button', tabindex: -1 }, iconElement(CHEVRON))
+    const slot = element('span', 'orden-fold', { contenteditable: 'false' }, hinge)
+    this.updateDOM(slot)
     hinge.addEventListener('mousedown', (event) => {
       event.preventDefault()
       const pos = view.posAtDOM(hinge)
@@ -283,15 +273,11 @@ class FoldWidget extends OrdenWidget {
         if (range) shutFolds(view, [range], caretFor(view.state, [range]))
       }
     })
-    slot.append(hinge)
     return slot
   }
 }
 function placeholder(view: EditorView, onclick: (event: Event) => void): HTMLElement {
-  const more = document.createElement('span')
-  more.className = 'orden-folded'
-  more.setAttribute('aria-label', 'Unfold')
-  more.textContent = '⋯'
+  const more = element('span', 'orden-folded', { 'aria-label': 'Unfold' }, '⋯')
   more.addEventListener('click', (event) => {
     const line = view.state.doc.lineAt(view.posAtDOM(more))
     const open = foldedAtLine(view.state, line)

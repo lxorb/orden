@@ -8,6 +8,7 @@ import {
   ViewPlugin,
   type ViewUpdate,
 } from '@codemirror/view'
+import { element } from '../element'
 import { gripDots } from '../icon'
 import { OrdenWidget } from '../live-preview/widget'
 import { landing, moveBlock } from './move'
@@ -83,19 +84,9 @@ function landingFor(view: EditorView, span: BlockSpan, y: number): number | null
 const A_DRAG = 4
 class BlockHandleWidget extends OrdenWidget {
   override readonly pressedThrough = true
-  override eq() {
-    return true
-  }
   toDOM(view: EditorView) {
-    const slot = document.createElement('span')
-    slot.className = 'orden-block-slot'
-    slot.contentEditable = 'false'
-    const mark = document.createElement('button')
-    mark.type = 'button'
-    mark.className = 'orden-block-handle'
-    mark.setAttribute('aria-label', 'Move this block')
-    mark.tabIndex = -1
-    mark.append(gripDots())
+    const attributes = { type: 'button', 'aria-label': 'Move this block', tabindex: -1 }
+    const mark = element('button', 'orden-block-handle', attributes, gripDots())
     mark.addEventListener('mousedown', (event) => {
       event.preventDefault()
       event.stopPropagation()
@@ -104,8 +95,7 @@ class BlockHandleWidget extends OrdenWidget {
       const [span] = found ? withListIds(view.state, [found]) : []
       if (span) carry(view, mark, span, event)
     })
-    slot.append(mark)
-    return slot
+    return element('span', 'orden-block-slot', { contenteditable: 'false' }, mark)
   }
 }
 function carry(view: EditorView, mark: HTMLElement, span: BlockSpan, start: MouseEvent) {

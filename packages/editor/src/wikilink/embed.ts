@@ -4,6 +4,7 @@ import { EditorView } from '@codemirror/view'
 import { DOCUMENT, PLANE } from '@orden/markdown/icons'
 import { calloutEnd, leadOf } from '@orden/markdown/lead'
 import { embedKind, embedSize, isTabFile, pageFragment, parseWikilink, sectionOf } from '@orden/markdown/links'
+import { element } from '../element'
 import { iconElement } from '../icon'
 import { followAnchors } from '../links'
 import { enclosing } from '../nodes'
@@ -55,8 +56,7 @@ export function embedOfBlock(state: EditorState, from: number, to: number): Link
   const link = parseWikilink(inner, true)
   return link && { ...link, kind: 'wikilink', from, to }
 }
-const linksAlike = (one: LinkSpan, other: LinkSpan): boolean =>
-  one.target === other.target && one.heading === other.heading && one.block === other.block && one.alias === other.alias
+const written = ({ target, heading, block, alias }: LinkSpan) => JSON.stringify([target, heading, block, alias])
 function opensLink(button: HTMLElement, view: EditorView, link: LinkSpan) {
   pressed(button, (press) => {
     const { state } = view
@@ -67,31 +67,22 @@ export class EmbedWidget extends OrdenWidget {
   constructor(
     private readonly link: LinkSpan,
     private readonly path: string | null,
-    private readonly index?: NoteIndex,
+    index?: NoteIndex,
   ) {
-    super()
-  }
-  override eq(other: EmbedWidget) {
-    return other.index === this.index && other.path === this.path && linksAlike(other.link, this.link)
+    super(index, path, written(link))
   }
   toDOM(view: EditorView) {
-    const frame = document.createElement('div')
-    frame.className = 'orden-embed'
-    const body = document.createElement('div')
-    body.className = 'orden-embed-body'
+    const body = element('div', 'orden-embed-body')
     followAnchors(body, () => view)
-    frame.append(body)
-    const caption = document.createElement('button')
-    caption.className = 'orden-embed-name'
-    caption.type = 'button'
-    caption.textContent = this.link.alias ?? shownTarget(this.link, this.path)
+    const name = this.link.alias ?? shownTarget(this.link, this.path)
+    const caption = element('button', 'orden-embed-name', { type: 'button' }, name)
     opensLink(caption, view, this.link)
-    frame.append(caption)
+    const frame = element('div', 'orden-embed', {}, body, caption)
     this.fill(view, frame, body, true)
     return roomFor(frame)
   }
   override updateDOM(dom: HTMLElement, view: EditorView, previous: EmbedWidget) {
-    const same = previous.path === this.path && linksAlike(previous.link, this.link)
+    const same = previous.path === this.path && written(previous.link) === written(this.link)
     const frame = dom.querySelector<HTMLElement>('.orden-embed')
     const body = dom.querySelector<HTMLElement>('.orden-embed-body')
     if (!same || !frame || !body) return false
@@ -163,17 +154,14 @@ export class EmbedMediaWidget extends OrdenWidget {
     private readonly kind: 'audio' | 'video',
     private readonly address: string,
   ) {
-    super()
-  }
-  override eq(other: EmbedMediaWidget) {
-    return other.kind === this.kind && other.address === this.address && linksAlike(other.link, this.link)
+    super(kind, address, written(link))
   }
   toDOM() {
-    const player = document.createElement(this.kind)
-    player.className = `orden-embed-media orden-embed-${this.kind}`
-    player.controls = true
-    player.preload = 'metadata'
-    player.draggable = false
+    const player = element(this.kind, `orden-embed-media orden-embed-${this.kind}`, {
+      controls: '',
+      preload: 'metadata',
+      draggable: 'false',
+    })
     const size = embedSize(this.link.alias)
     if (size && player instanceof HTMLVideoElement) {
       player.width = size.width
@@ -197,10 +185,7 @@ export class EmbedFileWidget extends OrdenWidget {
     private readonly kind: 'pdf' | 'canvas',
     private readonly path: string | null,
   ) {
-    super()
-  }
-  override eq(other: EmbedFileWidget) {
-    return other.kind === this.kind && other.path === this.path && linksAlike(other.link, this.link)
+    super(kind, path, written(link))
   }
   drawing(): FileDrawing | null {
     if (this.path === null) return null
@@ -211,16 +196,14 @@ export class EmbedFileWidget extends OrdenWidget {
     }
   }
   toDOM(view: EditorView) {
-    const card = document.createElement('button')
-    card.className = 'orden-embed orden-embed-file'
-    card.type = 'button'
-    card.dataset.kind = this.kind
+    const card = element(
+      'button',
+      'orden-embed orden-embed-file',
+      { type: 'button', 'data-kind': this.kind },
+      iconElement(this.kind === 'pdf' ? DOCUMENT : PLANE, 'orden-embed-icon'),
+      element('span', 'orden-embed-name', {}, this.link.alias ?? shownTarget(this.link, this.path)),
+    )
     if (this.path === null) card.classList.add('orden-embed-missing')
-    card.append(iconElement(this.kind === 'pdf' ? DOCUMENT : PLANE, 'orden-embed-icon'))
-    const name = document.createElement('span')
-    name.className = 'orden-embed-name'
-    name.textContent = this.link.alias ?? shownTarget(this.link, this.path)
-    card.append(name)
     opensLink(card, view, this.link)
     const room = roomFor(card)
     const drawing = this.drawing()

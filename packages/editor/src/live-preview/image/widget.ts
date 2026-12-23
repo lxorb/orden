@@ -1,6 +1,7 @@
 import { EditorSelection, type EditorState, type TransactionSpec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { copyWords } from '../../clipboard'
+import { element } from '../../element'
 import { glyph } from '../../icon'
 import { pressedByPointer } from '../../press'
 import { imageNotes, imageResolver } from '../../images'
@@ -20,13 +21,7 @@ const percentOf = (spec: ImageSpec, natural: number | undefined): number =>
   spec.width && natural ? Math.round((spec.width / natural) * 100) : spec.zoom
 function showSize(target: HTMLElement, zoom: number, natural: number | undefined): void {
   const parts = natural ? [`${zoom}%`, `${Math.round((natural * zoom) / 100)}px`] : [`${zoom}%`]
-  target.replaceChildren(
-    ...parts.map((text) => {
-      const part = document.createElement('span')
-      part.textContent = text
-      return part
-    }),
-  )
+  target.replaceChildren(...parts.map((text) => element('span', '', {}, text)))
 }
 const ICONS = {
   open: ['M6 2.5H2.5V6', 'M8 2.5h3.5V6', 'M6 11.5H2.5V8', 'M8 11.5h3.5V8'],
@@ -93,40 +88,16 @@ export class ImageWidget extends OrdenWidget {
     readonly address: string,
     private readonly note: string | null = null,
   ) {
-    super()
-  }
-  override eq(other: ImageWidget) {
-    const a = this.spec
-    const b = other.spec
-    return (
-      this.address === other.address &&
-      this.note === other.note &&
-      a.src === b.src &&
-      a.alt === b.alt &&
-      a.title === b.title &&
-      a.zoom === b.zoom &&
-      a.width === b.width
-    )
+    super(address, note, spec.src, spec.alt, spec.title, spec.zoom, spec.width)
   }
   private framed(landed: (found: boolean) => void) {
-    const frame = document.createElement('span')
-    frame.className = 'orden-image-frame is-loading'
-    frame.contentEditable = 'false'
-    const box = document.createElement('span')
-    box.className = 'orden-image-box'
-    frame.append(box)
-    const image = document.createElement('img')
-    image.className = 'orden-image'
-    image.draggable = false
-    box.append(image)
-    const missing = document.createElement('span')
-    missing.className = 'orden-image-missing'
-    missing.title = 'Image not found'
-    const path = document.createElement('span')
-    missing.append(glyph(ICONS.missing), path)
-    box.append(missing)
     const src = this.address
-    frame.dataset.src = src
+    const image = element('img', 'orden-image', { draggable: 'false' })
+    const path = element('span')
+    const missing = element('span', 'orden-image-missing', { title: 'Image not found' }, glyph(ICONS.missing), path)
+    const box = element('span', 'orden-image-box', {}, image, missing)
+    const attributes = { contenteditable: 'false', 'data-src': src }
+    const frame = element('span', 'orden-image-frame is-loading', attributes, box)
     const known = NATURAL.get(src)
     if (known) {
       image.width = known.width
@@ -165,27 +136,14 @@ export class ImageWidget extends OrdenWidget {
       if (found) this.sync(frame, imageOfFrame(view, frame) ?? this.spec)
     })
     for (const corner of ['nw', 'ne', 'sw', 'se']) {
-      const handle = document.createElement('span')
-      handle.className = 'orden-image-handle'
-      handle.dataset.corner = corner
-      handle.title = 'Drag to resize'
+      const handle = element('span', 'orden-image-handle', { 'data-corner': corner, title: 'Drag to resize' })
       handle.addEventListener('pointerdown', (event) => this.startResize(event, view, frame, handle))
       box.append(handle)
     }
-    const badge = document.createElement('span')
-    badge.className = 'orden-image-badge'
-    box.append(badge)
-    const toolbar = this.toolbar(view, frame)
-    box.append(toolbar.tools)
-    PARTS.set(frame, {
-      frame,
-      box,
-      image,
-      missing,
-      size: toolbar.size,
-      badge,
-      tools: toolbar.tools,
-    })
+    const badge = element('span', 'orden-image-badge')
+    const { tools, size } = this.toolbar(view, frame)
+    box.append(badge, tools)
+    PARTS.set(frame, { frame, box, image, missing, size, badge, tools })
     pressedByPointer(
       frame,
       (event) => {
@@ -217,16 +175,10 @@ export class ImageWidget extends OrdenWidget {
     return this.sync(frame, this.spec)
   }
   private mark(box: HTMLElement) {
-    const shown = box.querySelector<HTMLElement>(':scope > .orden-image-owed')
-    box.parentElement?.classList.toggle('is-owed', this.note !== null)
-    if (this.note === null) {
-      shown?.remove()
-      return
-    }
-    const owed = shown ?? box.appendChild(document.createElement('span'))
-    owed.className = 'orden-image-owed'
-    owed.title = this.note
-    owed.setAttribute('aria-label', this.note)
+    const { note } = this
+    box.querySelector(':scope > .orden-image-owed')?.remove()
+    box.parentElement?.classList.toggle('is-owed', note !== null)
+    if (note !== null) box.append(element('span', 'orden-image-owed', { title: note, 'aria-label': note }))
   }
   private dress(picture: HTMLImageElement, missing: HTMLElement, image: ImageSpec): number | undefined {
     const natural = NATURAL.get(this.address)?.width
@@ -251,15 +203,10 @@ export class ImageWidget extends OrdenWidget {
     return target instanceof Element && target.closest('.orden-image-tools') !== null
   }
   private toolbar(view: EditorView, frame: HTMLElement): { tools: HTMLElement; size: HTMLButtonElement } {
-    const tools = document.createElement('span')
-    tools.className = 'orden-image-tools'
+    const tools = element('span', 'orden-image-tools')
     const button = (className: string, title: string, content: Node | string, action: (image: ImageSpan) => void) => {
-      const control = document.createElement('button')
-      control.type = 'button'
-      control.className = `orden-image-tool ${className}`
-      control.title = title
-      control.setAttribute('aria-label', title)
-      control.append(content)
+      const attributes = { type: 'button', title, 'aria-label': title }
+      const control = element('button', `orden-image-tool ${className}`, attributes, content)
       control.addEventListener('pointerdown', (event) => {
         event.preventDefault()
         event.stopPropagation()

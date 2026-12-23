@@ -1,6 +1,7 @@
 import type { EditorView } from '@codemirror/view'
 import { COVER_MIDDLE, COVER_POSITION_KEY, type Cover, coverOf } from '@orden/markdown/cover'
 import { frontMatterEdit } from '@orden/markdown/front-matter'
+import { element } from '../element'
 import { applied, clearOfBlock } from './front-matter'
 import { coverMover, keptCover } from './kept-cover'
 import { OrdenWidget } from './widget'
@@ -29,14 +30,7 @@ export class CoverWidget extends OrdenWidget {
     private readonly cover: Cover,
     private readonly address: string,
   ) {
-    super()
-  }
-  override eq(other: CoverWidget) {
-    return (
-      other.address === this.address &&
-      other.cover.src === this.cover.src &&
-      other.cover.position === this.cover.position
-    )
+    super(address, cover.src, cover.position)
   }
   override get estimatedHeight() {
     return 230
@@ -51,78 +45,57 @@ export class CoverWidget extends OrdenWidget {
     return true
   }
   toDOM(view: EditorView) {
-    const host = document.createElement('div')
-    host.className = 'orden-cover-block'
-    const band = document.createElement('div')
-    band.className = 'orden-cover'
-    host.append(band)
-    const picture = document.createElement('img')
-    picture.src = this.address
-    picture.alt = ''
-    picture.draggable = false
-    picture.style.objectPosition = `50% ${this.cover.position}%`
-    band.append(picture)
-    const handle = document.createElement('div')
-    handle.className = 'orden-cover-drag'
-    handle.tabIndex = 0
-    handle.setAttribute('role', 'slider')
-    handle.title = 'Drag to reposition'
-    handle.setAttribute('aria-label', 'Drag to reposition')
-    handle.setAttribute('aria-valuemin', '0')
-    handle.setAttribute('aria-valuemax', '100')
-    handle.setAttribute('aria-orientation', 'vertical')
-    handle.setAttribute('aria-valuenow', String(this.cover.position))
-    band.append(handle)
+    const picture = element('img', '', { src: this.address, alt: '', draggable: 'false' })
+    const handle = element('div', 'orden-cover-drag', {
+      tabindex: 0,
+      role: 'slider',
+      title: 'Drag to reposition',
+      'aria-label': 'Drag to reposition',
+      'aria-valuemin': 0,
+      'aria-valuemax': 100,
+      'aria-orientation': 'vertical',
+    })
+    const host = element('div', 'orden-cover-block', {}, element('div', 'orden-cover', {}, picture, handle))
     let from = this.cover.position
     let at: number | null = null
     const show = (position: number) => {
       picture.style.objectPosition = `50% ${position}%`
       handle.setAttribute('aria-valuenow', String(position))
     }
-    const moved = (event: PointerEvent) => {
-      if (at === null) return
-      const height = picture.clientHeight || 1
-      show(inside(from + ((at - event.clientY) / height) * 100))
-    }
+    show(from)
+    const draggedTo = (start: number, event: PointerEvent) =>
+      inside(from + ((start - event.clientY) / (picture.clientHeight || 1)) * 100)
     const lifted = (event: PointerEvent) => {
       if (at === null) return
-      const height = picture.clientHeight || 1
-      const landed = inside(from + ((at - event.clientY) / height) * 100)
+      const landed = draggedTo(at, event)
       at = null
       handle.releasePointerCapture(event.pointerId)
       if (landed !== from) writePosition(view, landed)
       from = landed
     }
-    const pressed = (event: PointerEvent) => {
+    handle.addEventListener('pointerdown', (event) => {
       if (view.state.readOnly || event.button !== 0) return
       event.preventDefault()
       at = event.clientY
       from = shownCover(view)?.position ?? COVER_MIDDLE
       handle.setPointerCapture(event.pointerId)
-    }
-    const keyed = (event: KeyboardEvent) => {
+    })
+    handle.addEventListener('pointermove', (event) => {
+      if (at !== null) show(draggedTo(at, event))
+    })
+    handle.addEventListener('pointerup', lifted)
+    handle.addEventListener('pointercancel', lifted)
+    handle.addEventListener('keydown', (event) => {
       const step = event.key === 'ArrowUp' ? STEP : event.key === 'ArrowDown' ? -STEP : 0
       if (step === 0 || view.state.readOnly) return
       event.preventDefault()
       const now = inside((shownCover(view)?.position ?? COVER_MIDDLE) + step)
       show(now)
       writePosition(view, now)
-    }
-    handle.addEventListener('pointerdown', pressed)
-    handle.addEventListener('pointermove', moved)
-    handle.addEventListener('pointerup', lifted)
-    handle.addEventListener('pointercancel', lifted)
-    handle.addEventListener('keydown', keyed)
+    })
     const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(() => view.requestMeasure()) : null
     resized?.observe(host)
-    this.onDestroy(host, () => {
-      resized?.disconnect()
-      handle.removeEventListener('pointerdown', pressed)
-      handle.removeEventListener('pointermove', moved)
-      handle.removeEventListener('pointerup', lifted)
-      handle.removeEventListener('pointercancel', lifted)
-      handle.removeEventListener('keydown', keyed)
-    })
+    this.onDestroy(host, () => resized?.disconnect())
     return host
   }
 }

@@ -2,6 +2,7 @@ import type { StateEffect } from '@codemirror/state'
 import { type EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import type { RunnableFence } from './door'
 import { addRunLines, closeRun, openRun, runPanels } from './panel'
+import { element } from '../element'
 import { FRAME_SCRIPT } from '../frame-text'
 import { parseRunMessage, runnerDocument } from './protocol'
 
@@ -22,11 +23,8 @@ export function runFence(view: EditorView, fence: RunnableFence): boolean {
   const run = ++counter
   const startedAt = Date.now()
   view.dispatch({ effects: openRun.of({ run, from: fence.from, to: fence.to, startedAt }) })
-  const frame = document.createElement('iframe')
-  frame.setAttribute('sandbox', 'allow-scripts')
-  frame.setAttribute('aria-hidden', 'true')
-  frame.setAttribute('tabindex', '-1')
-  frame.title = 'Orden runner'
+  const attributes = { sandbox: 'allow-scripts', 'aria-hidden': 'true', tabindex: -1, title: 'Orden runner' }
+  const frame = element('iframe', '', attributes)
   frame.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;border:0;visibility:hidden'
   const expire = () => {
     const elapsed = Date.now() - startedAt

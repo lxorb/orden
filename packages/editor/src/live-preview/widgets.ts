@@ -4,6 +4,7 @@ import { OrdenWidget, type Place } from './widget'
 import { EditorSelection } from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { copyWords } from '../clipboard'
+import { element } from '../element'
 import { glyph, iconElement } from '../icon'
 import { fenceCodeAt } from '../fence'
 import { pressed } from '../press'
@@ -14,25 +15,16 @@ import { later } from '../writing'
 
 export class BulletWidget extends OrdenWidget {
   constructor(private readonly depth: number) {
-    super()
-  }
-  override eq(other: BulletWidget) {
-    return other.depth === this.depth
+    super(depth)
   }
   toDOM() {
-    const dot = document.createElement('span')
-    dot.className = 'orden-bullet'
-    dot.dataset.depth = String(Math.min(this.depth, 2))
-    return dot
+    return element('span', 'orden-bullet', { 'data-depth': Math.min(this.depth, 2) })
   }
 }
 export class CheckboxWidget extends OrdenWidget {
   override readonly pressedThrough = true
   constructor(private readonly checked: boolean) {
-    super()
-  }
-  override eq(other: CheckboxWidget) {
-    return other.checked === this.checked
+    super(checked)
   }
   override updateDOM(dom: HTMLElement) {
     const box = dom.firstElementChild
@@ -41,13 +33,9 @@ export class CheckboxWidget extends OrdenWidget {
     return true
   }
   toDOM(view: EditorView) {
-    const holder = document.createElement('span')
-    holder.className = 'orden-task-box'
-    const box = document.createElement('input')
-    box.type = 'checkbox'
-    box.className = 'orden-checkbox'
+    const box = element('input', 'orden-checkbox', { type: 'checkbox', 'aria-label': 'Done' })
+    const holder = element('span', 'orden-task-box', {}, box)
     box.checked = this.checked
-    box.setAttribute('aria-label', 'Done')
     const tick = () => {
       if (view.state.readOnly) return
       const from = view.posAtDOM(holder)
@@ -65,24 +53,14 @@ export class CheckboxWidget extends OrdenWidget {
       if (ticks) tick()
       if (ticks || runScopeHandlers(view, event, 'box')) event.preventDefault()
     })
-    holder.append(box)
     return holder
   }
 }
 const TASK_MARK = /^\[[ xX]\]$/
 export class RuleWidget extends OrdenWidget {
-  override eq() {
-    return true
-  }
   toDOM() {
-    const rule = document.createElement('span')
-    rule.className = 'orden-rule'
-    return rule
+    return element('span', 'orden-rule')
   }
-}
-function calloutIcon(look: string | null): SVGElement | null {
-  const parts = calloutIconParts(look)
-  return parts ? iconElement(parts, 'callout-icon') : null
 }
 export class CalloutWidget extends OrdenWidget {
   constructor(
@@ -90,23 +68,13 @@ export class CalloutWidget extends OrdenWidget {
     private readonly look: string | null,
     private readonly name: string,
   ) {
-    super()
-  }
-  override eq(other: CalloutWidget) {
-    return other.type === this.type && other.look === this.look && other.name === this.name
+    super(type, look, name)
   }
   toDOM() {
-    const label = document.createElement('span')
-    label.className = 'orden-callout-label'
-    label.dataset.callout = this.type
-    const icon = calloutIcon(this.look)
-    if (icon) label.append(icon)
-    if (this.name) {
-      const word = document.createElement('span')
-      word.textContent = this.name
-      label.append(word)
-    }
-    return label
+    const parts = calloutIconParts(this.look)
+    const icon = parts ? [iconElement(parts, 'callout-icon')] : []
+    const name = this.name ? [element('span', '', {}, this.name)] : []
+    return element('span', 'orden-callout-label', { 'data-callout': this.type }, ...icon, ...name)
   }
 }
 export class FenceHeaderWidget extends OrdenWidget {
@@ -118,51 +86,28 @@ export class FenceHeaderWidget extends OrdenWidget {
     private readonly blockFrom: number,
     private readonly asking = false,
   ) {
-    super()
-  }
-  override eq(other: FenceHeaderWidget) {
-    return (
-      other.language === this.language &&
-      other.caption === this.caption &&
-      other.infoFrom - other.blockFrom === this.infoFrom - this.blockFrom &&
-      other.infoTo - other.infoFrom === this.infoTo - this.infoFrom &&
-      other.asking === this.asking
-    )
+    super(language, caption, infoFrom - blockFrom, infoTo - infoFrom, asking)
   }
   toDOM(view: EditorView) {
-    const bar = document.createElement('span')
-    bar.className = 'orden-fence-header'
-    bar.contentEditable = 'false'
+    const controls = element('span', 'orden-fence-controls')
+    const said = this.caption ? [element('span', 'orden-fence-caption', {}, this.caption)] : []
+    const row = element('span', 'orden-fence-row', {}, ...said, controls)
+    const bar = element('span', 'orden-fence-header', { contenteditable: 'false' }, row)
     const block = this.place(view, bar, this.blockFrom)
     const info = this.place(view, bar, this.infoFrom)
-    const row = document.createElement('span')
-    row.className = 'orden-fence-row'
-    bar.append(row)
-    if (this.caption) {
-      const said = document.createElement('span')
-      said.className = 'orden-fence-caption'
-      said.textContent = this.caption
-      row.append(said)
-    }
-    const controls = document.createElement('span')
-    controls.className = 'orden-fence-controls'
-    row.append(controls)
-    const label = document.createElement('button')
-    label.className = 'orden-fence-language'
-    label.type = 'button'
-    label.title = 'Set the language'
-    label.textContent = this.language || 'plain'
-    if (!this.language) label.classList.add('orden-fence-unset')
+    const label = element(
+      'button',
+      this.language ? 'orden-fence-language' : 'orden-fence-language orden-fence-unset',
+      { type: 'button', title: 'Set the language' },
+      this.language || 'plain',
+    )
     pressed(label, () => {
       if (!view.state.readOnly) this.editLanguage(view, label, bar, info.at)
     })
     controls.append(label)
     if (isRunnableLanguage(this.language)) controls.append(this.runButton(view, block))
     else if (isAiLanguage(this.language) && aiRuns()) controls.append(this.askButton(view, block))
-    const copy = document.createElement('button')
-    copy.className = 'orden-fence-copy'
-    copy.type = 'button'
-    copy.setAttribute('aria-label', COPY_CODE.label)
+    const copy = element('button', 'orden-fence-copy', { type: 'button', 'aria-label': COPY_CODE.label })
     const draw = (copied: boolean) => {
       copy.classList.toggle('orden-fence-copied', copied)
       copy.title = copied ? COPY_CODE.copied : COPY_CODE.title
@@ -195,12 +140,7 @@ export class FenceHeaderWidget extends OrdenWidget {
     return false
   }
   private glyphButton(title: string, spoken: string, path: string, press: () => void): HTMLElement {
-    const button = document.createElement('button')
-    button.className = 'orden-fence-run'
-    button.type = 'button'
-    button.title = title
-    button.setAttribute('aria-label', spoken)
-    button.append(glyph([path]))
+    const button = element('button', 'orden-fence-run', { type: 'button', title, 'aria-label': spoken }, glyph([path]))
     pressed(button, press)
     return button
   }
@@ -219,11 +159,8 @@ export class FenceHeaderWidget extends OrdenWidget {
   }
   private editLanguage(view: EditorView, label: HTMLElement, dom: HTMLElement, infoFrom: number) {
     const infoTo = infoFrom + this.infoTo - this.infoFrom
-    const field = document.createElement('input')
-    field.className = 'orden-fence-language-input'
+    const field = element('input', 'orden-fence-language-input', { placeholder: 'language', spellcheck: 'false' })
     field.value = this.language
-    field.placeholder = 'language'
-    field.spellcheck = false
     const written = view.state.sliceDoc(infoFrom, infoTo)
     const opening = view.state.doc.lineAt(infoFrom)
     const ticked = view.state.sliceDoc(opening.from, infoFrom).trimEnd().endsWith('`')
@@ -258,27 +195,15 @@ export class FenceHeaderWidget extends OrdenWidget {
   }
 }
 export class PageBreakWidget extends OrdenWidget {
-  override eq() {
-    return true
-  }
   toDOM() {
-    const rule = document.createElement('span')
-    rule.className = 'orden-page-break'
-    rule.dataset.label = 'page break'
-    return rule
+    return element('span', 'orden-page-break', { 'data-label': 'page break' })
   }
 }
 export class EmojiWidget extends OrdenWidget {
   constructor(private readonly character: string) {
-    super()
-  }
-  override eq(other: EmojiWidget) {
-    return other.character === this.character
+    super(character)
   }
   toDOM() {
-    const span = document.createElement('span')
-    span.className = 'orden-emoji'
-    span.textContent = this.character
-    return span
+    return element('span', 'orden-emoji', {}, this.character)
   }
 }

@@ -10,12 +10,11 @@ import {
   type ViewUpdate,
 } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import { followAnchors } from '../links'
 import { labelKey, nodesAt } from '../nodes'
 import { noteIndex } from '../wikilink/notes'
 import { pointedAt, shownBeside } from '../wikilink/pointed'
 import { overlaps } from './reveal'
-import { renderNote } from '../wikilink/preview'
+import { previewCard, renderNote } from '../wikilink/preview'
 
 export interface FootnotePart {
   kind: 'ref' | 'def'
@@ -161,17 +160,7 @@ const footnotePreviews = hoverTooltip(
       end: part.to,
       above: true,
       create: () => {
-        const dom = document.createElement('div')
-        dom.className = 'orden-note-preview orden-footnote-preview'
-        const name = document.createElement('div')
-        name.className = 'orden-note-preview-name'
-        name.textContent = part.label
-        dom.append(name)
-        const body = document.createElement('div')
-        body.className = 'orden-note-preview-body orden-write'
-        body.textContent = words
-        followAnchors(body, () => view, true)
-        dom.append(body)
+        const { dom, body } = previewCard(view, part.label, words, 'orden-note-preview orden-footnote-preview')
         void renderNote(words, view.state.facet(noteIndex).path, view.state)
           .then((html) => {
             body.innerHTML = html

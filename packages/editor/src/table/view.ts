@@ -20,7 +20,8 @@ import { embedClicks } from '../web-frame'
 import { jumpFor, noteIndex, type NoteJump, noteOpener } from '../wikilink/notes'
 import { pointAt } from '../wikilink/pointed'
 import { composedBy, documentOf, redoEdit, undoEdit } from '../shared'
-import { AROUND, attached, collapsedAt, element, GUESSED_ROW, PASTE_TEXT, posOnRow, sameCell, WINDOWED } from './cells'
+import { element } from '../element'
+import { AROUND, attached, collapsedAt, gapRow, GUESSED_ROW, PASTE_TEXT, posOnRow, sameCell, WINDOWED } from './cells'
 import { type Axis, TableChrome } from './chrome'
 import { cellEntries, columnEntries, rowEntries, type TableActs, type TableEntry } from './menu'
 import {
@@ -575,9 +576,8 @@ export class TableView {
     model.header.forEach((text, column) => {
       const at = { row: -1, column }
       const th = this.cell(this.shownText(at, text), at, 'th', !this.range && sameCell(at, focus?.at))
-      const grip = element('span', 'orden-table-resize')
-      grip.contentEditable = 'false'
-      grip.title = 'Drag to resize, double click to fit'
+      const said = 'Drag to resize, double click to fit'
+      const grip = element('span', 'orden-table-resize', { contenteditable: 'false', title: said })
       grip.addEventListener('mousedown', (event) => this.startResize(event, th, column))
       grip.addEventListener('dblclick', () => {
         if (this.pixels(column) !== null) this.commit(setPixels(this.current(), column, null))
@@ -640,26 +640,18 @@ export class TableView {
   private row(index: number, editing?: CellAddress): HTMLTableRowElement {
     const held = this.drawn.get(index)
     if (held) return held
-    const tr = element('tr')
-    tr.dataset.row = String(index)
     const cells = (this.model.rows[index] ?? []).map((text, column) => {
       const at = { row: index, column }
       return this.cell(this.shownText(at, text), at, 'td', !this.range && sameCell(at, editing))
     })
-    tr.append(...cells)
+    const tr = element('tr', '', { 'data-row': index }, ...cells)
     this.drawn.set(index, tr)
     return tr
   }
   private gap(from: number, to: number): HTMLTableRowElement {
-    const tr = element('tr', 'orden-table-gap')
-    tr.setAttribute('aria-hidden', 'true')
-    const td = element('td')
-    td.colSpan = Math.max(1, this.model.header.length)
     let height = 0
     for (let row = from; row < to; row++) height += this.heights.get(row) ?? this.guess
-    td.style.height = `${height}px`
-    tr.append(td)
-    return tr
+    return gapRow(this.model.header.length, height)
   }
   private fill(editing?: CellAddress) {
     const { body } = this
@@ -808,12 +800,13 @@ export class TableView {
     return true
   }
   private cell(text: string, at: CellAddress, tag: 'th' | 'td', editing: boolean) {
-    const cell = element(tag)
-    cell.contentEditable = this.editable ? 'true' : 'false'
-    cell.spellcheck = true
-    cell.dataset.row = String(at.row)
-    cell.dataset.column = String(at.column)
-    cell.dataset.source = text
+    const cell = element(tag, '', {
+      contenteditable: String(this.editable),
+      spellcheck: 'true',
+      'data-row': at.row,
+      'data-column': at.column,
+      'data-source': text,
+    })
     if (editing) showSource(cell)
     else this.drawCell(cell)
     const align = this.model.align[at.column]

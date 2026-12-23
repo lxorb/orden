@@ -1,8 +1,8 @@
 import type { EditorView } from '@codemirror/view'
+import { element } from '../element'
 import { imageNotes } from '../images'
 import type { ImageSpec } from '../live-preview/image/markup'
 import { type ImageWidget, imageWidget } from '../live-preview/image/widget'
-import { element } from './cells'
 
 interface Place {
   picture: ImageSpec
@@ -42,8 +42,7 @@ export class CellPictures {
           )
   }
   draw(picture: ImageSpec): HTMLElement {
-    const host = element('span', 'orden-cell-picture')
-    host.contentEditable = 'false'
+    const host = element('span', 'orden-cell-picture', { contenteditable: 'false' })
     const { widget = null, src } = this.loaded.get(keyOf(picture)) ?? {}
     const place: Place = { picture, widget, settled: widget !== null, near: !this.seen }
     this.places.set(host, place)

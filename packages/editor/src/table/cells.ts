@@ -1,5 +1,6 @@
 import type { EditorView } from '@codemirror/view'
 import { headingWords } from '@orden/markdown/escapes'
+import { element } from '../element'
 import { selectionIn } from './caret'
 import type { TableModel } from './model'
 import type { CellAddress, Side } from './navigation'
@@ -17,55 +18,38 @@ export function collapsedAt(cell: HTMLElement, offset: number): boolean {
 export const attached = (node: Node): boolean => node.isConnected
 export const sameCell = (a: CellAddress, b: CellAddress | undefined): boolean =>
   a.row === b?.row && a.column === b.column
-export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string) {
-  const node = document.createElement(tag)
-  if (className) node.className = className
-  return node
-}
 export const PASTE_TEXT = 'orden:paste-text'
 export const WINDOWED = 150
 export const AROUND = 40
 export const GUESSED_ROW = 32
 export function drawStill(wrap: HTMLElement, model: TableModel) {
   const cell = (tag: 'th' | 'td', text: string, row: number, column: number) => {
-    const one = element(tag)
-    one.dataset.row = String(row)
-    one.dataset.column = String(column)
-    one.dataset.source = text
-    one.textContent = headingWords(text)
+    const attributes = { 'data-row': row, 'data-column': column, 'data-source': text }
+    const one = element(tag, '', attributes, headingWords(text))
     const align = model.align[column]
     if (align) one.style.textAlign = align
     return one
   }
-  const head = element('tr')
-  model.header.forEach((text, column) => {
+  const heads = model.header.map((text, column) => {
     const th = cell('th', text, -1, column)
     const width = model.pixels?.[column]
     if (width != null) th.style.width = `${width}px`
-    head.append(th)
+    return th
   })
-  const body = element('tbody')
   const rows = model.rows.length
   const drawn = rows > WINDOWED ? 2 * AROUND : rows
-  model.rows.slice(0, drawn).forEach((cells, row) => {
-    const tr = element('tr')
-    tr.dataset.row = String(row)
-    tr.append(...cells.map((text, column) => cell('td', text, row, column)))
-    body.append(tr)
-  })
-  if (drawn < rows) {
-    const gap = element('tr', 'orden-table-gap')
-    const td = element('td')
-    td.colSpan = Math.max(1, model.header.length)
-    td.style.height = `${(rows - drawn) * GUESSED_ROW}px`
-    gap.append(td)
-    body.append(gap)
-  }
-  const top = element('thead')
-  top.append(head)
-  const table = element('table', 'orden-table')
-  table.append(top, body)
-  const scroller = element('div', 'orden-table-scroll')
-  scroller.append(table)
-  wrap.replaceChildren(scroller)
+  const body = model.rows
+    .slice(0, drawn)
+    .map((cells, row) =>
+      element('tr', '', { 'data-row': row }, ...cells.map((text, column) => cell('td', text, row, column))),
+    )
+  if (drawn < rows) body.push(gapRow(model.header.length, (rows - drawn) * GUESSED_ROW))
+  const head = element('thead', '', {}, element('tr', '', {}, ...heads))
+  const table = element('table', 'orden-table', {}, head, element('tbody', '', {}, ...body))
+  wrap.replaceChildren(element('div', 'orden-table-scroll', {}, table))
+}
+export function gapRow(columns: number, height: number): HTMLTableRowElement {
+  const td = element('td', '', { colspan: Math.max(1, columns) })
+  td.style.height = `${height}px`
+  return element('tr', 'orden-table-gap', { 'aria-hidden': 'true' }, td)
 }

@@ -1,6 +1,7 @@
 import { EditorSelection, EditorState, type Extension, Facet, type SelectionRange, StateField } from '@codemirror/state'
 import { BlockType, Decoration, type DecorationSet, EditorView } from '@codemirror/view'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
+import { element } from './element'
 import { OrdenWidget } from './live-preview/widget'
 import { measuring } from './measure-again'
 
@@ -8,18 +9,13 @@ export type TitleMount = (host: HTMLElement, view: EditorView) => () => void
 const titleMount = Facet.define<TitleMount, TitleMount | null>({ combine: (values) => values.at(-1) ?? null })
 class TitleWidget extends OrdenWidget {
   constructor(private readonly mount: TitleMount) {
-    super()
-  }
-  override eq(other: TitleWidget) {
-    return other.mount === this.mount
+    super(mount)
   }
   override get estimatedHeight() {
     return 64
   }
   toDOM(view: EditorView) {
-    const host = document.createElement('div')
-    host.className = 'orden-note-head'
-    host.contentEditable = 'false'
+    const host = element('div', 'orden-note-head', { contenteditable: 'false' })
     host.style.whiteSpace = 'normal'
     host.addEventListener('mousedown', (event) => {
       if (event.button !== 0 || !(event.target instanceof Element)) return
