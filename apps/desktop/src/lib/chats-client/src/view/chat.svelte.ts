@@ -89,7 +89,10 @@ export class ChatPage {
   private do(asked: Promise<unknown>): void {
     void asked.catch(unlessOtherAccount)
   }
-  async post(text: string, more: Omit<Partial<Draft>, 'body' | 'quote' | 'via' | 'account'> = {}): Promise<void> {
+  async post(
+    text: string,
+    more: Omit<Partial<Draft>, 'body' | 'quote' | 'via' | 'account' | 'sent'> = {},
+  ): Promise<void> {
     const body = trimmed(text)
     if (!body && !more.files?.length && !more.poll) return
     const aside = more.parent ? null : this.aside
@@ -107,7 +110,9 @@ export class ChatPage {
   async reschedule(held: Post, text: string, sendAt: number | null, from?: string): Promise<void> {
     const body = trimmed(text)
     if (!body && !held.files?.length && !held.poll) return
-    const draft: Draft = { ...held, body, account: this.account, ...(from ? { from } : {}) }
+    const { files: sent, ...rest } = held
+    const more = { ...(sent ? { sent } : {}), ...(from ? { from } : {}) }
+    const draft: Draft = { ...rest, ...more, body, account: this.account }
     const asked = sendAt === null ? store().post(this.id, draft) : store().schedule(this.id, draft, sendAt)
     await asked.catch(unlessOtherAccount)
   }

@@ -10,7 +10,8 @@ vi.mock('../../accounts/src/api', async (importOriginal) => ({
     if (path.endsWith('/members')) return Promise.resolve({ members: [] })
     if (!body?.events) return Promise.reject(new TypeError('Failed to fetch'))
     server.sent.push(...body.events)
-    return Promise.resolve({ results: body.events.map((one, at) => ({ id: one.id, seq: at + 1, at: 1 })) })
+    const seqOf = (one: Event, at: number) => (one.kind === 'schedule' ? 0 : at + 1)
+    return Promise.resolve({ results: body.events.map((one, at) => ({ id: one.id, seq: seqOf(one, at), at: 1 })) })
   },
 }))
 vi.stubGlobal('fetch', (url: string) => {
@@ -41,7 +42,7 @@ test('a message never goes without its files: they wait with it, through a sign-
   if (!ref) throw new Error('the photo was not held')
   server.blobs = 503
   const { files } = held(CHAT)
-  expect(files).toEqual([ref])
+  expect(files.map((one) => one.ref)).toEqual([ref])
   const message = await chats.post(CHAT, { body: 'Look', files, account: 'ana' })
   await photo(CHAT)
   await chats.forget()
@@ -58,9 +59,33 @@ test('a message never goes without its files: they wait with it, through a sign-
   expect(await chats.files.blob(CHAT, ref.hash)).not.toBeNull()
   server.blobs = 200
   await chats.retry(CHAT, message)
-  await vi.waitFor(() => expect(server.sent.at(-1)).toMatchObject({ message, files }))
+  await vi.waitFor(() => expect(server.sent.at(-1)).toMatchObject({ message, files: [ref] }))
   expect(server.up).toEqual([ref.hash, ref.preview])
   expect(held(CHAT).list).toHaveLength(1)
+})
+test('a scheduled message takes the files of its draft, and changing it later leaves the same file in the draft alone', async () => {
+  const { chats, photo, held } = await begun()
+  const { ChatPage } = await import('./view/chat.svelte')
+  const other = `c_${'2'.repeat(32)}`
+  const page = new ChatPage(other)
+  const placed = async (many: number) => {
+    const posts = () => server.sent.flatMap((one) => (one.kind === 'schedule' ? [one.post] : []))
+    await vi.waitFor(() => expect(posts()).toHaveLength(many))
+    const last = posts().at(-1)
+    if (!last) throw new Error('nothing was scheduled')
+    await vi.waitFor(() => expect(chats.owes(last.message)).toBe(false))
+    return last
+  }
+  const ref = await photo(other)
+  const at = Date.now() + 3_600_000
+  await page.schedule('At nine', at, { files: held(other).files })
+  expect(held(other).list).toEqual([])
+  const scheduled = await placed(1)
+  await photo(other)
+  await page.reschedule(scheduled, 'At ten', at)
+  expect(held(other).list).toHaveLength(1)
+  expect(await placed(2)).toMatchObject({ body: 'At ten', files: [ref] })
+  expect(held(other).list).toHaveLength(1)
 })
 test('a file this device has no room for never becomes a file of the draft, and says that it failed', async () => {
   const { held } = await begun()
@@ -112,7 +137,7 @@ test('a voice message the page died with is a file of its draft at the next star
   const found = async (draft: string) => {
     const { chats, held } = await begun()
     const [file] = held(draft).files
-    return [held(draft).list.length, file && (await (await chats.files.blob(CHAT, file.hash))?.text())]
+    return [held(draft).list.length, file && (await (await chats.files.blob(CHAT, file.ref.hash))?.text())]
   }
   await begun()
   const running = await speaking('d3')

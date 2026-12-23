@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { FileRef, Member, Poll } from '@orden/chats'
+  import type { Member, Poll } from '@orden/chats'
   import { ASK_EVERYONE_PAST } from '@orden/chats/limits'
   import type * as Kit from '@orden/editor'
   import CalendarClock from 'lucide/dist/esm/icons/calendar-clock.mjs'
@@ -15,7 +15,7 @@
   import { DIVIDER, Lit, longPress, menu, type MenuEntry, held, Unloaded } from '../../../ui-kit/src/api'
   import { Avatar } from '../../../faces/src/api'
   import { Attachments } from './attachments.svelte'
-  import { draftKeyOf, editKeyOf, type Scheduled, without } from '../shapes'
+  import { draftKeyOf, editKeyOf, type Filed, type Scheduled, without } from '../shapes'
   import { firstLine } from './body'
   import { host as chatsHost } from './host'
   import type { ChatPage } from './chat.svelte'
@@ -527,7 +527,7 @@
       <Recorder
         who={page.account}
         draft={draftKey}
-        onsend={(files: FileRef[]) => void page.post('', { ...(parent ? { parent } : {}), files })}
+        onsend={(files: readonly Filed[]) => void page.post('', { ...(parent ? { parent } : {}), files })}
         ondone={() => ((recording = false), focus())}
       />
     {:else}

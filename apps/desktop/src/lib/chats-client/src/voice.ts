@@ -1,10 +1,10 @@
-import type { FileRef } from '@orden/chats'
 import { ulid } from '@orden/chats/ids'
 import { portOf } from '@orden/contracts'
 import { owed, oweTogether, type Owing } from '../../held-database/src/api'
 import { holdIfFree, log, oneAtATime } from '../../platform/src/api'
 import type { HeldFile } from './held-files.svelte'
 import { drop } from './kept-cache'
+import type { Filed } from './shapes'
 import { hold } from './view/attachments.svelte'
 import { sound } from './view/prepare'
 
@@ -16,7 +16,7 @@ interface Piece extends Pick<HeldFile, 'who' | 'draft'> {
   readonly bytes: ArrayBuffer
 }
 export interface Voice {
-  keep(): Promise<FileRef[]>
+  keep(): Promise<readonly Filed[]>
   drop(): Promise<void>
 }
 const pieces = owed<Piece>('chat-voice')
@@ -28,7 +28,7 @@ const owing = (taken: readonly Piece[], stay: boolean): Owing[] =>
       ? []
       : [pieces.owing(one.who, `${one.recording}:${String(one.at)}`, () => (stay ? one : undefined))],
   )
-async function filed(taken: readonly Piece[]): Promise<FileRef[]> {
+async function filed(taken: readonly Piece[]): Promise<readonly Filed[]> {
   const last = taken.at(-1)
   if (!last) return []
   const { extension, seconds } = last
@@ -39,7 +39,7 @@ async function filed(taken: readonly Piece[]): Promise<FileRef[]> {
   )
   const heard = await sound(await blob.arrayBuffer()).catch(() => ({}))
   const voice = { blob, name: `voice.${extension}`, type, seconds, ...heard }
-  return (await hold([voice], last, owing(taken, false))).map((one) => one.ref)
+  return hold([voice], last, owing(taken, false))
 }
 export async function recordVoice(into: Pick<HeldFile, 'who' | 'draft'>): Promise<Voice> {
   const voice = portOf('voice')

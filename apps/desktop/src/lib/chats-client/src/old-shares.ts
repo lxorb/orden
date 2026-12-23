@@ -21,14 +21,16 @@ const answered = <T>(request: IDBRequest<T>) =>
   })
 async function take({ id, account, chat, body, files }: Share): Promise<void> {
   const refs: FileRef[] = []
+  const holds: string[] = []
   for (const [at, { name, type, bytes }] of files.entries()) {
     const file = await described(await prepared(new File([new Uint8Array(bytes)], name, { type })))
     const row = `${id}-${String(at)}`
     await kept.owe(account, row, { ...file, id: row, who: account, draft: chat })
     refs.push(file.ref)
+    holds.push(row)
   }
   const event: Post = { kind: 'post', id, message: id, body, ...(refs.length ? { files: refs } : {}) }
-  const row = { id, chat, event, madeAt: ulidTime(id) ?? Date.now(), tries: 0, refused: null }
+  const row = { id, chat, event, madeAt: ulidTime(id) ?? Date.now(), tries: 0, refused: null, holds }
   await (await cacheOf(account, true)).write([{ t: 'queue', row }])
 }
 export async function takeOldShares(): Promise<void> {

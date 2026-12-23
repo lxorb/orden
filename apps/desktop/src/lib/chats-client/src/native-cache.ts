@@ -1,5 +1,5 @@
 import { chatRowOf, eventOf, messageOf, REFUSALS } from '@orden/chats/wire'
-import { isRecord, invoke } from '../../platform/src/api'
+import { isRecord, isString, invoke } from '../../platform/src/api'
 import {
   type CacheChange,
   type CachedChat,
@@ -58,6 +58,7 @@ function outboxOf(row: Row): OwedRow | null {
     madeAt: num(row.made_at),
     tries: num(row.tries),
     refused,
+    holds: isRecord(held) && Array.isArray(held.holds) ? held.holds.filter(isString) : [],
   }
 }
 function wired(change: CacheChange): Row {
@@ -85,8 +86,10 @@ function wired(change: CacheChange): Row {
         marks: JSON.stringify(marks),
       }
     }
-    case 'queue':
-      return { t: 'queue', ...change.row, event: JSON.stringify(change.row.event) }
+    case 'queue': {
+      const { holds, event, ...row } = change.row
+      return { t: 'queue', ...row, event: JSON.stringify({ ...event, holds }) }
+    }
     case 'draft':
       return { t: 'draft', ...change.draft }
     case 'unmessage':

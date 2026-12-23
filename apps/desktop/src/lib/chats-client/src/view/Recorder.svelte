@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { FileRef } from '@orden/chats'
+  import type { Filed } from '../shapes'
   import { host } from './host'
   import { elapsed } from '../../../platform/src/api'
   import { MOST_VOICE_SECONDS } from '@orden/chats/limits'
@@ -16,7 +16,7 @@
   }: {
     who: string | null
     draft: string
-    onsend: (files: FileRef[]) => void
+    onsend: (files: readonly Filed[]) => void
     ondone: () => void
   } = $props()
   const at = untrack(() => ({ who, draft }))

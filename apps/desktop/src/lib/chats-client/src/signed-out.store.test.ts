@@ -297,6 +297,14 @@ describe('words written as one account (lxorb/orden-issues#2175)', () => {
     await chats.forget()
     expect(world.files.get('ivy')?.drafts.get(CHAT)?.text).toBe('unfinished essay')
   })
+  test('are read back from the phone with the files they took, which its table has no column for (lxorb/orden-issues#2546)', async () => {
+    const { nativeCache } = await import('./native-cache')
+    const event = { kind: 'post', id: 'e1', message: 'm1', body: 'Look' } as const
+    const row = { id: 'e1', chat: CHAT, event, madeAt: 1, tries: 0, refused: null, holds: ['f1', 'f2'] }
+    await nativeCache('ana').write([{ t: 'queue', row }])
+    expect(await nativeCache('ana').outbox()).toEqual([row])
+    expect(world.files.get('ana')?.outbox.get('e1')).not.toHaveProperty('holds')
+  })
   test('are kept only for an account this run has held, never opening a store for an unknown one (lxorb/orden-issues#2198)', async () => {
     await signedIn('bo')
     expect(await chats.answer(`c_8${'1'.repeat(31)}`, { body: 'forged', account: 'stranger' })).toBe(false)

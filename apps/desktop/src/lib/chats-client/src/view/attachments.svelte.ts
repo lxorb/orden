@@ -5,7 +5,7 @@ import { MOST_FILES } from '@orden/chats/limits'
 import type { Owing } from '../../../held-database/src/api'
 import { sha256 } from '../../../platform/src/api'
 import { type HeldFile, heldFiles } from '../held-files.svelte'
-import type { Draft } from '../shapes'
+import type { Draft, Filed } from '../shapes'
 import { type Prepared, prepared } from './prepare'
 import { store } from './source.svelte'
 
@@ -44,7 +44,7 @@ export async function sendFiles(
   const ready: Prepared[] = []
   for (const file of files) ready.push(await prepared(file))
   const held = await hold(ready, { who: draft.account, draft: chat })
-  return store().post(chat, { ...draft, files: held.map((one) => one.ref) })
+  return store().post(chat, { ...draft, files: held })
 }
 interface Attachment {
   readonly id: string
@@ -88,7 +88,7 @@ export class Attachments {
     this.reading = this.reading.filter((one) => one.id !== id)
     heldFiles.letGo((one) => one.id === id)
   }
-  get files(): FileRef[] {
-    return heldFiles.ofDraft(this.who, this.draft()).map((one) => one.ref)
+  get files(): readonly Filed[] {
+    return heldFiles.ofDraft(this.who, this.draft())
   }
 }

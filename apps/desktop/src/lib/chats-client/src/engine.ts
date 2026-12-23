@@ -311,13 +311,18 @@ export class ChatEngine {
     const held = this.chats.get(chat)?.seq ?? 0
     return this.events(chat).filter((row) => !((this.placed.get(row.id) ?? Infinity) <= held))
   }
-  async queue(chat: string, event: Event, draft?: string): Promise<void> {
+  async queue(chat: string, event: Event, draft?: string, holds: readonly string[] = []): Promise<void> {
     const checked = eventOf(event)
     if (!checked) throw new Error(`a ${event.kind} the account would not read`)
-    await this.owe(chat, checked, draft ? [{ t: 'undraft', chat: draft }] : [])
+    await this.owe(chat, checked, draft ? [{ t: 'undraft', chat: draft }] : [], holds)
   }
-  private async owe(chat: string, event: Event | RowChange, over: readonly CacheChange[]): Promise<void> {
-    const row: OwedRow = { id: event.id, chat, event, madeAt: this.now(), tries: 0, refused: null }
+  private async owe(
+    chat: string,
+    event: Event | RowChange,
+    over: readonly CacheChange[],
+    holds: readonly string[] = [],
+  ): Promise<void> {
+    const row: OwedRow = { id: event.id, chat, event, madeAt: this.now(), tries: 0, refused: null, holds }
     await this.cache.write([{ t: 'queue', row }, ...over])
     this.outbox = [...this.outbox.filter((one) => one.id !== row.id), row]
     this.say({ t: 'outbox', chat })

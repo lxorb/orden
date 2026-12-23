@@ -121,7 +121,7 @@ class Store {
     await heldFiles.read(id)
     const kept = await cache.drafts().catch(() => null)
     if (this.account !== id) return
-    heldFiles.stand(id, engine.rows)
+    heldFiles.stand(engine.rows)
     const drafts = this.held.get(id) ?? new Drafts(cache)
     this.held.set(id, drafts)
     if (kept) drafts.read(kept)
@@ -137,7 +137,7 @@ class Store {
     unawaited(this.loadBlocks())
     engine.listen((change) => {
       if (this.here !== here) return
-      if (change.t === 'outbox') heldFiles.follow(id, engine.rows)
+      if (change.t === 'outbox') heldFiles.follow(engine.rows)
       if (change.t === 'messages') {
         counts.again(change.chat)
         const arrived = change.arrived.filter((one) => !this.hidden.has(one.author))
@@ -329,13 +329,14 @@ class Store {
     if (!this.here || as !== this.account) throw new OtherAccount()
     return this.here.engine
   }
-  private async send(chat: string, event: Event, as: string | null, from?: string): Promise<void> {
+  private async send(chat: string, event: Event, as: string | null, from?: string, holds?: string[]): Promise<void> {
     const engine = this.outboxOf(as)
-    if (from === undefined) await engine.queue(chat, event)
-    else await this.drafts.hand(from, () => engine.queue(chat, event, from))
+    const queued = () => engine.queue(chat, event, from, holds)
+    await (from === undefined ? queued() : this.drafts.hand(from, queued))
   }
   private postOf(draft: Draft): Post {
-    const { body, message = newId(), parent, quote, files, poll, preview, via } = draft
+    const { body, message = newId(), parent, quote, poll, preview, via } = draft
+    const files = draft.files?.map((one) => one.ref) ?? draft.sent
     return {
       kind: 'post',
       id: message,
@@ -352,7 +353,8 @@ class Store {
   }
   private async written(chat: string, draft: Draft, eventOf: (post: Post) => Event): Promise<string> {
     const post = this.postOf(draft)
-    await this.send(chat, eventOf(post), draft.account, draft.from)
+    const holds = draft.files?.slice(0, MOST_FILES).map((one) => one.id)
+    await this.send(chat, eventOf(post), draft.account, draft.from, holds)
     return post.message
   }
   post(chat: string, draft: Draft): Promise<string> {
@@ -403,8 +405,7 @@ class Store {
       .at(-1)
     if (waiting?.event.kind === 'post') {
       const { body, message } = waiting.event
-      const others = here.engine.rows.filter((one) => one !== waiting)
-      if (as) heldFiles.stand(as, others)
+      heldFiles.stand(here.engine.rows.filter((one) => one !== waiting))
       await this.remove(chat, message, as)
       return body
     }

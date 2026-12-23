@@ -1,15 +1,13 @@
-import { type Event, type FileRef, ulid } from '@orden/chats'
+import { type Event, ulid } from '@orden/chats'
 import { owed, oweTogether, type Owing } from '../../held-database/src/api'
 import { log } from '../../platform/src/api'
 import type { OutboxRow } from './cache'
 import { drop } from './kept-cache'
-import { draftKeyOf, postIn } from './shapes'
+import { type Filed, postIn } from './shapes'
 
-export interface HeldFile {
-  readonly id: string
+export interface HeldFile extends Filed {
   readonly who: string | null
   readonly draft: string
-  readonly ref: FileRef
   readonly blob: Blob
   readonly preview?: Blob
 }
@@ -23,23 +21,13 @@ class HeldFiles {
     const here = new Set(this.list.map((one) => one.id))
     this.list = [...found.map((one) => one.value).filter((one) => !here.has(one.id)), ...this.list]
   }
-  stand(who: string, rows: readonly OutboxRow[]): void {
-    const left = this.list.filter((one) => one.who === who)
-    const posted: string[] = []
-    for (const { chat, event } of rows) {
-      const post = postIn(event)
-      const draft = draftKeyOf(chat, post?.parent)
-      for (const { hash } of post?.files ?? []) {
-        const at = left.findIndex((one) => one.draft === draft && one.ref.hash === hash)
-        if (at >= 0) posted.push(...left.splice(at, 1).map((one) => one.id))
-      }
-    }
-    this.posted = new Set(posted)
+  stand(rows: readonly OutboxRow[]): void {
+    this.posted = new Set(rows.flatMap((row) => row.holds ?? []))
   }
-  follow(who: string, rows: readonly OutboxRow[]): void {
+  follow(rows: readonly OutboxRow[]): void {
     const was = this.posted
-    this.stand(who, rows)
-    this.letGo((one) => one.who === who && was.has(one.id) && !this.posted.has(one.id))
+    this.stand(rows)
+    this.letGo((one) => was.has(one.id) && !this.posted.has(one.id))
   }
   ofDraft(who: string | null, draft: string): readonly HeldFile[] {
     return this.list.filter((one) => one.who === who && one.draft === draft && !this.posted.has(one.id))

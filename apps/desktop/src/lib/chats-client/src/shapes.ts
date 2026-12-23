@@ -35,12 +35,17 @@ export interface Presence {
   here: readonly Who[]
   typing: readonly { who: Who; parent?: string }[]
 }
+export interface Filed {
+  readonly id: string
+  readonly ref: FileRef
+}
 export interface Draft {
   body: string
   message?: string
   parent?: string
   quote?: string
-  files?: FileRef[]
+  files?: readonly Filed[]
+  sent?: readonly FileRef[]
   poll?: Poll
   preview?: Preview
   alsoToChat?: boolean

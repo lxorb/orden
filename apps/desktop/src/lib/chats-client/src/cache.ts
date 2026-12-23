@@ -24,6 +24,7 @@ export interface OutboxRow<Owed = Event> {
   madeAt: number
   tries: number
   refused: Refusal | null
+  holds?: readonly string[]
 }
 export type OwedRow = OutboxRow<Event | RowChange>
 export interface DraftRow {
