@@ -38,61 +38,54 @@
   const how = $derived(TAB_KINDS[tab.kind].preview)
   const locked = $derived(protection.locked(noteBehind(tab)))
   $effect(() => sized(tab.id, width, height))
-  const reading = $derived(how === 'reading' && !locked ? readingAsk(tab, height) : null)
   let awake = $state(false)
   later(() => (awake = true))
-  const first = untrack(() => ({
-    reading: keptReading(tab.id),
-    picture: keptPicture(tab.id),
-    screen: keptScreen(tab.id),
-    shot: TAB_KINDS[tab.kind].preview === 'photograph' ? (webPages().of(tab.id).shot ?? face?.shot ?? null) : null,
-    face,
-  }))
-  let made = $state(first.reading)
-  $effect(() => {
-    const asked = reading
-    if (!asked || !awake) return
-    let stale = false
-    void readingOf(tab, asked).then((html) => {
-      if (!stale) made = html
+  function atRest<T>(now: () => T) {
+    let kept = $state.raw(untrack(now))
+    $effect.pre(() => {
+      const one = now()
+      if (!flying && awake) kept = one
     })
-    return () => {
-      stale = true
+    return {
+      get now() {
+        return kept
+      },
     }
-  })
-  let html = $state(first.reading)
-  $effect.pre(() => {
-    const now = made
-    if (!flying && awake) html = now
-  })
-  const latestShot = $derived(how === 'photograph' ? (webPages().of(tab.id).shot ?? face?.shot ?? null) : null)
-  let shot = $state<string | null>(first.shot)
-  $effect.pre(() => {
-    const now = latestShot
-    if (!flying && awake) shot = now
-  })
+  }
+  function made<A, T>(first: T, ask: () => A | null, make: (asked: A) => Promise<T>) {
+    let latest = $state.raw(first)
+    $effect(() => {
+      const asked = awake && !locked ? ask() : null
+      if (asked === null) return
+      let stale = false
+      void make(asked).then((one) => {
+        if (!stale) latest = one
+      })
+      return () => {
+        stale = true
+      }
+    })
+    return atRest(() => latest)
+  }
+  const { id } = untrack(() => tab)
+  const html = made(
+    keptReading(id),
+    () => (how === 'reading' ? readingAsk(tab, height) : null),
+    (asked) => readingOf(tab, asked),
+  )
+  const picture = made(
+    keptPicture(id),
+    () => (how === 'picture' ? pictureAsk(tab, width, height) : null),
+    (asked) => pictureOf(tab, asked),
+  )
+  const screen = made(
+    keptScreen(id),
+    () => (how === 'scrollback' ? tab : null),
+    (asked) => screenOf(asked),
+  )
+  const shot = atRest(() => (how === 'photograph' ? (webPages().of(tab.id).shot ?? face?.shot ?? null) : null))
+  const kept = atRest(() => face)
   let decodedShot = $state<string | null>(null)
-  let kept = $state.raw<Face | null>(first.face)
-  $effect.pre(() => {
-    const now = face
-    if (!flying && awake) kept = now
-  })
-  let readScreen = $state.raw<{ text: string; cols: number } | null>(first.screen)
-  $effect(() => {
-    if (how !== 'scrollback' || locked || !awake) return
-    let stale = false
-    void screenOf(tab).then((one) => {
-      if (!stale) readScreen = one
-    })
-    return () => {
-      stale = true
-    }
-  })
-  let screen = $state.raw<{ text: string; cols: number } | null>(first.screen)
-  $effect.pre(() => {
-    const now = readScreen
-    if (!flying && awake) screen = now
-  })
   function drawn(node: HTMLElement, kept: Face) {
     const draw = (one: Face) => {
       if (one.html) drawInto(node, one.html)
@@ -125,24 +118,6 @@
     const path = tab.path ?? ''
     return path.slice(0, path.lastIndexOf('/')).replace(/^\//, '')
   })
-  const pictured = $derived(how === 'picture' && !locked ? pictureAsk(tab, width, height) : null)
-  let picture = $state(first.picture)
-  $effect(() => {
-    const asked = pictured
-    if (!asked || !awake) return
-    let stale = false
-    void pictureOf(tab, asked).then((svg) => {
-      if (!stale) picture = svg
-    })
-    return () => {
-      stale = true
-    }
-  })
-  let shownPicture = $state(first.picture)
-  $effect.pre(() => {
-    const now = picture
-    if (!flying && awake) shownPicture = now
-  })
 </script>
 
 {#snippet mark()}
@@ -160,23 +135,30 @@
     <div class="read">
       <div class="title" dir="auto"><span class="title-mark"><TabMark {tab} /></span>{tab.shown}</div>
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- the note's own words, rendered by the same renderer the reading view uses, under the same trust -->
-      <article class="page orden-write">{@html html}</article>
+      <article class="page orden-write">{@html html.now}</article>
     </div>
-  {:else if how === 'picture' && shownPicture}
+  {:else if how === 'picture' && picture.now}
     <!-- eslint-disable-next-line svelte/no-at-html-tags -- the drawing as the plane module pictures it for embeds, its words escaped there -->
-    <div class="picture">{@html shownPicture}</div>
-  {:else if how === 'scrollback' && screen}
-    <pre class="screen">{screen.text}</pre>
-  {:else if how === 'photograph' && shot}
+    <div class="picture">{@html picture.now}</div>
+  {:else if how === 'scrollback' && screen.now}
+    <pre class="screen">{screen.now.text}</pre>
+  {:else if how === 'photograph' && shot.now}
     {@render mark()}
-    <img class="shot" class:is-drawn={decodedShot === shot} src={shot} alt="" draggable="false" use:decoded={shot} />
-  {:else if kept?.html}
+    <img
+      class="shot"
+      class:is-drawn={decodedShot === shot.now}
+      src={shot.now}
+      alt=""
+      draggable="false"
+      use:decoded={shot.now}
+    />
+  {:else if kept.now?.html}
     <div
       class="kept"
-      style:width="{kept.w}px"
-      style:height="{Math.max(kept.h, (kept.w * height) / Math.max(width, 1))}px"
-      style:scale={width / Math.max(kept.w, 1)}
-      use:drawn={kept}
+      style:width="{kept.now.w}px"
+      style:height="{Math.max(kept.now.h, (kept.now.w * height) / Math.max(width, 1))}px"
+      style:scale={width / Math.max(kept.now.w, 1)}
+      use:drawn={kept.now}
     ></div>
   {:else if live}
     <div class="clear"></div>
