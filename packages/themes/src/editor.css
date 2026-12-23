@@ -1020,23 +1020,6 @@
   font-size: 1.05em;
   line-height: 1;
 }
-.orden-lig {
-  position: relative;
-  white-space: nowrap;
-  -webkit-text-fill-color: transparent;
-}
-.orden-lig::after {
-  content: attr(data-glyph);
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  text-align: center;
-  text-indent: 0;
-  -webkit-text-fill-color: currentcolor;
-  pointer-events: none;
-}
 .cm-panels {
   border: none;
   background: var(--surface);
