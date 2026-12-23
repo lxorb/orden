@@ -2,7 +2,7 @@ import { type Event, matches, type Notify, parseSearch, type Post, ulid, type Wh
 import { hiddenEvent } from '@orden/chats/hidden'
 import type { ChatCategory, ChatList, ChatRow, Results } from '@orden/chats/wire'
 import type { ChatPlaces, ChatPlacesHeard } from '@orden/contracts'
-import { waited, within } from '../../platform/src/api'
+import { spaceHolding, waited } from '../../platform/src/api'
 import { MemoryCache } from './cache'
 import { MemoryChat } from './memory-chat'
 import { type ChatServer, idOf } from './server'
@@ -114,8 +114,7 @@ export class MemoryServer implements ChatServer {
     this.files.set(hash, file)
     return hash
   }
-  private readonly rootHolding = (path: string) =>
-    [...this.rooms.values()].find((one) => within(one.root, path) !== null)?.root ?? null
+  private readonly rootHolding = (path: string) => spaceHolding([...this.rooms.values()], path)?.root ?? null
   readonly places: ChatPlaces = {
     rootHolding: this.rootHolding,
     rootOf: (space) => space,
