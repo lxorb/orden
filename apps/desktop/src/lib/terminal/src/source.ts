@@ -53,7 +53,7 @@ export class PtySource implements Source {
   private spawned: Promise<unknown> | null = null
   constructor(
     readonly id: string,
-    private readonly shell: string,
+    readonly shell: string,
     private readonly folder: string | null,
     private readonly key: string,
     private readonly plain: boolean,

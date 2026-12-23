@@ -101,7 +101,6 @@ class Session implements Fronted, Taker {
   private started = 0
   private opened = false
   private stirred = -Infinity
-  private fellBack = false
   spawning: Promise<unknown> = Promise.resolve()
   private drawn = false
   private measuredNow: () => void = () => undefined
@@ -343,6 +342,7 @@ class Session implements Fronted, Taker {
       this.onlineKey = await cacheKey(this.tab.doc, this.tab.path)
       return this.onlineKey && shells.restoring ? historyOf(this.place()) : null
     }
+    if (!readSpec(this.tab.doc)) await shells.ask()
     const spec = this.spec()
     if (!spec.key || this.twin(spec.key)) {
       const key = identifier()
@@ -647,6 +647,7 @@ class Session implements Fronted, Taker {
   }
   private async failed() {
     const failed: Shell = { is: 'idle', run: null }
+    const tried = this.local?.shell
     this.shell = failed
     this.broke()
     if (this.remote) {
@@ -658,8 +659,7 @@ class Session implements Fronted, Taker {
     if (this.shell !== failed) return
     const spec = this.spec()
     const instead = shells.chosen
-    if (!this.fellBack && instead && instead.id !== spec.shell) {
-      this.fellBack = true
+    if (instead && instead.id !== tried) {
       this.respec({ ...spec, shell: instead.id })
       if (!spec.name) this.tab.name = shellName(instead)
       void this.start()

@@ -301,7 +301,7 @@ export class FakeHolder {
           exit,
         }))
       case 'terminal_shells':
-        return []
+        return [{ id: 'bash', name: 'bash' }]
       case 'remote_hosts':
         return this.hosts
       default:

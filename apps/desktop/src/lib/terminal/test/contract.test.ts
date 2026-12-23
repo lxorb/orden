@@ -213,6 +213,14 @@ describe('a terminal tab runs one shell, kept by a holder under the tab key', ()
     expect([cols, rows]).toEqual([132, 40])
     expect(holder.size('open-1')).toEqual([132, 40])
   })
+  test('a tab whose file names a folder and no shell starts the chosen shell there, at the first try', async () => {
+    const page = await pageOf('main')
+    const tab = tabIn(page, 'no-shell')
+    tab.note.replace('{"folder":"/srv"}')
+    await page.act(() => session(page, tab).attach(document.body.appendChild(document.createElement('div')), true))
+    await vi.waitFor(() => expect(page.api.shellRunning(tab.id)).toBe(true))
+    expect(holder.asked('pty_spawn')).toMatchObject([{ shell: 'bash', folder: '/srv' }])
+  })
   test('a tab whose place has no size yet starts no shell, and starts it once the place has one, at that size', async () => {
     const page = await pageOf('main')
     place.size = null
