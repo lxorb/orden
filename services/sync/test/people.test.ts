@@ -328,6 +328,18 @@ describe('presence, kept by the hub', () => {
     await hangUp(made, state, phone)
     expect(row()).toEqual({ state: 'offline', at: T0 + 3000 })
   })
+  test('is what the devices said last, however two changes overlap', async () => {
+    const { hub: made } = hub(env)
+    const laptop = await device(made, 'device-laptop')
+    await send(made, laptop, { t: 'idle' })
+    let second: Promise<unknown> | undefined
+    env.justBefore(/insert into presence/, () => {
+      second = send(made, laptop, { t: 'closed' })
+    })
+    await send(made, laptop, { t: 'active' })
+    await second
+    expect(row()?.state).toBe('offline')
+  })
   test('is offline within three minutes of a device that goes quiet without hanging up', async () => {
     const { hub: made, state } = hub(env)
     const laptop = await device(made, 'device-laptop')

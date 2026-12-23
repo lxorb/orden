@@ -1,5 +1,5 @@
 import { isWho } from '@orden/chats/wire'
-import { closedBack, type Env, guestSignedIn, note, steadyEnv } from '../../../sync-server/src/api'
+import { closedBack, type Env, guestSignedIn, note, steadyEnv, turns } from '../../../sync-server/src/api'
 import { rollOn } from '../sync2/rollout'
 import { markSeen, register } from './devices'
 import { type FromDevice, type FromHub, readFrame, say } from './frames'
@@ -18,6 +18,7 @@ export interface Joining {
 }
 export class AccountHub implements DurableObject {
   private readonly env: Env
+  private readonly inTurn = turns()
   constructor(
     private readonly ctx: DurableObjectState,
     env: Env,
@@ -113,12 +114,10 @@ export class AccountHub implements DurableObject {
   }
   async alarm(): Promise<void> {
     const now = Date.now()
-    let swept = false
     for (const { socket, attached } of everySocket(this.ctx)) {
       if (now - this.heardFrom(socket, attached) <= QUIET) continue
       socket.close(4408, 'went quiet')
       await this.gone(socket)
-      swept = true
     }
     const left = everySocket(this.ctx).filter(({ attached }) => !attached.guest)
     if (left.length) {
@@ -127,7 +126,7 @@ export class AccountHub implements DurableObject {
       return
     }
     const who = await this.ctx.storage.get(WHO)
-    if (!swept && typeof who === 'string') await keepPresence(this.env, who, 'offline')
+    if (typeof who === 'string') await this.present(who)
   }
   private heardFrom(socket: WebSocket, attached: Attached): number {
     const beat = this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? 0
@@ -167,8 +166,10 @@ export class AccountHub implements DurableObject {
     await this.present(me.who, socket)
   }
   private async present(user: string, closing?: WebSocket): Promise<void> {
-    const state = presenceOf(everySocket(this.ctx, closing).map(({ attached }) => attached))
-    await keepPresence(this.env, user, state)
+    await this.inTurn(() => {
+      const state = presenceOf(everySocket(this.ctx, closing).map(({ attached }) => attached))
+      return keepPresence(this.env, user, state)
+    })
   }
   private revoke(headers: Headers): void {
     const device = headers.get('x-orden-device')
