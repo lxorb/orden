@@ -154,6 +154,16 @@ describe('words the account does not have yet, deleted and restored (lxorb/orden
     expect(await here.engine.restored(at, 'back')).toBe(true)
     expect(here.engine.core.binned.size).toBe(0)
   })
+  test('leave a new note without words its own when it comes back after a pass (lxorb/orden-issues#2615)', async () => {
+    const { here } = await two()
+    await here.disk.typed(full(here, 'New.md'), '')
+    await here.engine.created(full(here, 'New.md'), false)
+    const restore = await bin(here, 'New.md')
+    await here.engine.pass('sim')
+    await restore('New 2.md')
+    expect(here.engine.core.hasDoc(here.space().at('New.md')?.id ?? '')).toBe(true)
+    expect(here.engine.core.binned.size).toBe(0)
+  })
   test('a note that stays deleted is not brought back by them', async () => {
     const { account, network, here, there } = await two()
     network.on = false

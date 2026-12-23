@@ -398,6 +398,7 @@ export class Core {
     return doc
   }
   made(id: string, shape: Shape, epoch: number, confirmed?: Uint8Array, seq = 0): Doc {
+    if (this.binned.delete(id)) this.owe('meta', binnedKey(id))
     const doc = Doc.fresh(id, shape, epoch, this.freshClient(), () => this.world.now(), this.changed, confirmed, seq)
     this.generations.set(id, this.generation)
     this.adopt(doc)

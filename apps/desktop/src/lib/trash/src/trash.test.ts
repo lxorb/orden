@@ -245,6 +245,20 @@ describe('signed out', () => {
     expect(notes.get('/space/Idea.md')).toBe('restored')
     expect(trash.items).toEqual([])
   })
+  test('a note is written back only inside a hold of the sync (lxorb/orden-issues#2615)', async () => {
+    await workspace.remove('/space/Idea.md', false)
+    await trash.load()
+    const [only] = trash.items
+    if (!only) throw new Error('the deleted note is not in the list')
+    const held = vi.spyOn(workspace, 'puttingBack').mockResolvedValue()
+    try {
+      await trash.restore(only)
+      expect(held).toHaveBeenCalledOnce()
+      expect(calls).not.toContain('restore_trash')
+    } finally {
+      held.mockRestore()
+    }
+  })
   test('restoring into a space that became shared to read since is told so, and nothing comes back', async () => {
     await workspace.remove('/space/Idea.md', false)
     await trash.load()

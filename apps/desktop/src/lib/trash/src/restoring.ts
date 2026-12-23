@@ -11,19 +11,33 @@ async function spaceRoot(path: string): Promise<string> {
   const slashed = at.replace(/\\/g, '/')
   return nameOf(folderOf(slashed)) === KEPT_HOME ? joinPath(at, nameOf(slashed)) : at
 }
+async function outOfTrash({ ref }: TrashItem): Promise<string | null> {
+  const back = await asked(() => invoke<string>('restore_trash', { id: ref }))
+  if (back !== null) workspace.undone.forget(ref)
+  return back
+}
+async function fileBack(item: TrashItem, kind: 'file' | 'folder'): Promise<void> {
+  await workspace.puttingBack(item.from ?? '', kind, async () => {
+    const at = await outOfTrash(item)
+    if (at === null) return
+    await workspace.loadSpaces()
+    await workspace.fileCame(at, kind, undefined, item.ref)
+  })
+  await workspace.loadTree()
+}
 export async function restored(item: TrashItem, me: SignIn | null): Promise<void> {
   if (item.source === 'device') {
-    const back = await asked(() => invoke<string>('restore_trash', { id: item.ref }))
-    if (back === null) return
-    const at = item.kind === 'space' ? await spaceRoot(back) : back
-    workspace.undone.forget(item.ref)
-    if (item.kind === 'space' && item.from !== undefined) await workspace.spaceCameBack(await spaceRoot(item.from), at)
-    else await workspace.loadSpaces()
-    await workspace.loadTree()
-    if (item.kind === 'space') await protection.unbury(item.ref, at, '')
-    else {
-      await workspace.fileCame(at, item.kind === 'folder' ? 'folder' : 'file', undefined, item.ref)
+    if (item.kind !== 'space') {
+      await fileBack(item, item.kind === 'folder' ? 'folder' : 'file')
+      return
     }
+    const back = await outOfTrash(item)
+    if (back === null) return
+    const at = await spaceRoot(back)
+    if (item.from === undefined) await workspace.loadSpaces()
+    else await workspace.spaceCameBack(await spaceRoot(item.from), at)
+    await workspace.loadTree()
+    await protection.unbury(item.ref, at, '')
     return
   }
   if (!me) return
