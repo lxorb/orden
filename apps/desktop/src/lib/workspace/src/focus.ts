@@ -97,7 +97,7 @@ export function revealPanel(panel: Panel): void {
   if (!workspace.offers(panel)) return
   const side = workspace.sideOf(panel)
   const region: Region = side === 'right' ? 'right' : 'list'
-  if (going?.panel === panel || (workspace.openOn(side) === panel && regionHere() === region)) {
+  if (workspace.openOn(side) === panel && (going?.panel === panel || regionHere() === region)) {
     focusEditor()
     return
   }
