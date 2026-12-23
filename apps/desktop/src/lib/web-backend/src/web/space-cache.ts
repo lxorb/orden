@@ -2,7 +2,7 @@ import { lineStarts } from '@orden/scan/search/lines'
 import { fold, type SearchNote } from '@orden/scan/search/match'
 import type { Warmth } from '@orden/scan/search/warmth'
 import { hiddenUnder, isMarkdown, normalise, under, breathe } from '../../../platform/src/api'
-import { type FileRow, files } from './store'
+import { type FileRow, rowsAt } from './store'
 
 function searched(base: string, path: string): boolean {
   return under(base, path) && isMarkdown(path) && !hiddenUnder(base, path)
@@ -13,10 +13,6 @@ export function holdAtMost(characters: number): void {
   cap = characters
 }
 const READ_AT_ONCE = 256
-function inPathOrder(one: string, other: string): number {
-  if (one === other) return 0
-  return one < other ? -1 : 1
-}
 class Held implements SearchNote {
   private lowered: string | null = null
   private lines: readonly number[] | null = null
@@ -38,6 +34,10 @@ class Held implements SearchNote {
     this.lowered = null
     this.lines = null
   }
+}
+function noteOf(base: string, row: FileRow): Held {
+  const relative = row.path.slice(base === '/' ? 1 : base.length + 1)
+  return new Held(row.path, relative, relative.split('/').pop() ?? relative, row.content)
 }
 class Space {
   private root: string | null = null
@@ -62,28 +62,7 @@ class Space {
   async fill(root: string): Promise<void> {
     const base = normalise(root)
     if (this.root === base && this.whole) return
-    if (this.root !== base) this.forget(base)
-    const paths = (await files.paths()).filter((path) => searched(base, path))
-    if (this.root !== base) return
-    this.order = paths
-    const mine = ++this.listing
-    const listed = new Set(paths)
-    for (const path of this.held.keys()) {
-      if (!listed.has(path)) this.place(path)
-    }
-    for (let at = 0; at < paths.length; at += READ_AT_ONCE) {
-      const chunk = paths.slice(at, at + READ_AT_ONCE)
-      const rows = await files.between(chunk[0] ?? '', chunk.at(-1) ?? '')
-      if (this.root !== base) return
-      this.read += rows.length
-      for (const row of rows) {
-        if (searched(base, row.path)) this.keep(base, row)
-      }
-      await breathe()
-      if (this.root !== base) return
-    }
-    if (this.listing !== mine) return
-    this.whole = true
+    await this.walk(base)
     this.settle()
   }
   async each(root: string, visit: (note: Held) => boolean): Promise<void> {
@@ -110,13 +89,13 @@ class Space {
     const base = this.root
     if (base === null || !searched(base, row.path)) return
     if (!this.held.has(row.path)) this.place(row.path)
-    this.keep(base, row)
+    this.keep(noteOf(base, row))
   }
   async rewritten(path: string): Promise<void> {
     const base = this.root
     if (base === null || !searched(base, path)) return
-    const row = await files.get(path)
-    if (row) this.wrote(row)
+    const row = await rowsAt(path).at(path)
+    if (row && 'content' in row) this.wrote(row)
   }
   gone(path: string): void {
     const at = this.at(path)
@@ -136,40 +115,46 @@ class Space {
     this.dropped = 0
     this.read = 0
   }
-  private async walk(base: string, visit: (note: Held) => boolean): Promise<void> {
+  private async walk(base: string, visit?: (note: Held) => boolean): Promise<void> {
     if (this.root !== base) this.forget(base)
-    const walked: string[] = []
-    const walking = { on: true }
-    await files.each((row) => {
-      if (!walking.on) return
-      this.read += 1
-      if (!searched(base, row.path)) return
-      walked.push(row.path)
-      if (!visit(this.keep(base, row))) walking.on = false
-    })
-    if (!walking.on || this.root !== base) return
-    this.order = [...new Set([...walked, ...this.order])].sort(inPathOrder)
-    this.listing += 1
-    this.whole = true
+    const mine = this.listing
+    const { words } = rowsAt(base)
+    const paths = (await words.paths()).filter((path) => searched(base, path))
+    if (this.listing === mine) {
+      this.order = paths
+      const listed = new Set(paths)
+      for (const path of this.held.keys()) if (!listed.has(path)) this.place(path)
+    }
+    for (let at = 0; at < paths.length; at += READ_AT_ONCE) {
+      const chunk = paths.slice(at, at + READ_AT_ONCE)
+      const rows = await words.between(chunk[0] ?? '', chunk.at(-1) ?? '')
+      const ours = this.listing === mine
+      if (!ours && !visit) return
+      this.read += rows.length
+      for (const row of rows) {
+        if (!searched(base, row.path)) continue
+        const note = noteOf(base, row)
+        if (ours) this.keep(note)
+        if (visit && !visit(note)) return
+      }
+      await breathe()
+    }
+    if (this.listing === mine) this.whole = true
   }
-  private keep(base: string, row: FileRow): Held {
-    const was = this.held.get(row.path)
-    if (was) this.characters -= was.chars
-    const relative = row.path.slice(base === '/' ? 1 : base.length + 1)
-    const name = relative.split('/').pop() ?? relative
-    const note = new Held(row.path, relative, name, row.content)
-    this.held.set(row.path, note)
-    this.characters += note.chars
-    return note
+  private keep(note: Held): void {
+    this.characters += note.chars - (this.held.get(note.path)?.chars ?? 0)
+    this.held.set(note.path, note)
   }
   private async fetch(base: string, path: string): Promise<Held | null> {
     this.read += 1
-    const row = await files.get(path)
-    if (!row) {
+    const row = await rowsAt(path).at(path)
+    if (!row || !('content' in row)) {
       this.gone(path)
       return null
     }
-    return this.keep(base, row)
+    const note = noteOf(base, row)
+    this.keep(note)
+    return note
   }
   private at(path: string): number {
     let low = 0

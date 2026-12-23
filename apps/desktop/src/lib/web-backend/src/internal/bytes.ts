@@ -1,9 +1,11 @@
 import { invoke } from '../../../crate/src/api'
 import { asRead, joinPath } from '../../../platform/src/api'
-import { MOST_NOTE_BYTES, readsAsText } from '../web/commands'
+import { MOST_NOTE_BYTES } from '../web/commands'
+import { readsAsText } from '../web/store'
 import type { InternalBytes, Piece } from './folder'
 
 const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+const unmarked = new TextDecoder()
 function isWords(bytes: Uint8Array): boolean {
   try {
     strict.decode(bytes)
@@ -29,12 +31,10 @@ export function folderBytes(folder: string): InternalBytes {
   const bytesAt = (path: string, piece?: Piece) =>
     invoke<ArrayBuffer>('read_file', { path, ...piece }).then((bytes) => new Uint8Array(bytes), gone(path))
   return {
-    readText: (key) =>
-      invoke<string>('read_note', { path: at(key) }).catch(async (error: unknown) => {
-        const bytes = await bytesAt(at(key))
-        if (bytes && isWords(bytes)) throw error
-        return null
-      }),
+    readText: async (key) => {
+      const bytes = await bytesAt(at(key))
+      return bytes && isWords(bytes) ? unmarked.decode(bytes) : null
+    },
     writeText: (key, text) => invoke<undefined>('write_note', { path: at(key), content: text }),
     read: (key, piece) => bytesAt(at(key), piece),
     write: (key, bytes) => invoke<undefined>('write_bytes', { path: at(key), bytes }),

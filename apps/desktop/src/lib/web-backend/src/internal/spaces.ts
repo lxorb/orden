@@ -55,13 +55,21 @@ async function addLine(name: string, line: string): Promise<void> {
     content: `${[...had, line].join('\n')}\n`,
   })
 }
+export async function keptFolders(): Promise<Listed[]> {
+  const path = await home()
+  const tree = await crate<Listed>('read_tree', { root: path, options: { every: true } }).catch(
+    async (error: unknown) => {
+      if (await crate<boolean>('file_there', { path })) throw error
+      return null
+    },
+  )
+  return (tree?.children ?? []).filter((one) => one.is_dir)
+}
 async function find(): Promise<Space[]> {
-  const at = await home()
-  const tree = await crate<Listed>('read_tree', { root: at, options: { every: true } }).catch(() => null)
+  const folders = await keptFolders()
   const out: Space[] = []
   fromUnread.clear()
-  for (const one of tree?.children ?? []) {
-    if (!one.is_dir) continue
+  for (const one of folders) {
     const converting = joinPath(one.path, CONVERTING)
     if ((await readDisk('file_stamp', { path: converting }, crate)).kind !== 'gone') continue
     const root = rootIn(one.path, one.name)
@@ -119,7 +127,7 @@ export function freeName(wanted: string, taken: readonly string[]): string {
   return freeWhole(wanted, (one) => taken.some((name) => same(name, one)))
 }
 async function names(): Promise<string[]> {
-  const folders = await crate<Space[]>('list_spaces').catch(() => [])
+  const folders = await crate<Space[]>('list_spaces')
   return [...folders, ...(await keptSpaces())].map((one) => one.name)
 }
 export async function makeKept(name: string): Promise<Space> {

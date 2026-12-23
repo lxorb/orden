@@ -1,6 +1,5 @@
 import { busy } from '../../../ui-kit/src/api'
 import { basename, inTurn, keep, storedText } from '../../../platform/src/api'
-import { readsAsText } from '../web/commands'
 import { mountRows } from '../web/store'
 import { folderBytes } from './bytes'
 import { type InternalBytes, InternalFolder, type InternalWorld, type Reading } from './folder'
@@ -64,7 +63,7 @@ export async function mountInternal(
   opened.readable(told)
   count += 1
   const web = `/internal-${String(count)}`
-  const unmount = mountRows(web, internalRows(opened, web, readsAsText))
+  const unmount = mountRows(web, internalRows(opened, web))
   const unroot = mountRoot({ root, web, folder: opened })
   return () => {
     unroot()

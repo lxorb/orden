@@ -28,7 +28,11 @@ for (const name of ['get', 'getAll'] as const) {
   } as never
 }
 const { assetPath, assetUrl } = await import('../../../platform/src/api')
-const { assets } = await import('./store')
+const { rowsAt } = await import('./store')
+const assets = {
+  put: ({ path, data }: AssetRow) => rowsAt(path).write(path, { data }),
+  remove: (path: string) => rowsAt(path).drop(path, []),
+}
 const { webInvoke } = await import('./commands')
 const row = (path: string, ...bytes: number[]): AssetRow => ({
   path,

@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
-import { readsAsText, webInvoke } from '../web/commands'
+import { webInvoke } from '../web/commands'
 import { meta, mountRows } from '../web/store'
 import { InternalFolder } from './folder'
 import { MemoryBytes } from './memory'
@@ -10,7 +10,7 @@ import { internalRows } from './rows'
 const crate = vi.hoisted(() => ({
   calls: [] as { command: string; args: unknown }[],
   disk: new Map<string, Uint8Array | null>(),
-  lands: null as null | ((path: string) => void),
+  lands: null as null | ((path: string) => unknown),
 }))
 const hashing = vi.hoisted(() => ({ next: null as null | (() => Promise<unknown>) }))
 vi.mock('../../../platform/src/api', async (load) => {
@@ -67,14 +67,24 @@ function diskAnswer(command: string, args: Record<string, unknown> | undefined):
     case 'read_file':
       return held ? Promise.resolve(held.slice().buffer) : Promise.reject(new Error('no file'))
     case 'write_bytes':
-      crate.lands?.(path)
+      if (crate.lands) {
+        const landing = crate.lands(path)
+        crate.lands = null
+        return Promise.resolve(landing).then(() => diskAnswer(command, args))
+      }
       if (args?.was === 'none' && crate.disk.has(path)) return Promise.resolve('changed')
       diskPut(path, args?.bytes as Uint8Array)
       return Promise.resolve(undefined)
     case 'create_folder':
       diskPut(path, null)
       return Promise.resolve(undefined)
+    case 'file_there':
+      return Promise.resolve(crate.disk.has(path))
+    case 'look_note':
+      return Promise.resolve(held ? { kind: 'unread', token: textOf(held) } : { kind: 'gone' })
     case 'delete_note':
+      if (args?.was && (args.was as { token?: string }).token !== (held && textOf(held)))
+        return Promise.resolve('changed')
       crate.disk.delete(path)
       return Promise.resolve(undefined)
     case 'remove_empty_folder':
@@ -104,7 +114,7 @@ async function mounted(root = 'C:\\Users\\me\\Orden\\Plans', web = WEB) {
     key: () => `k${String((keys += 1))}`,
     foldsCase: true,
   })
-  undo.push(mountRows(web, internalRows(folder, web, readsAsText)))
+  undo.push(mountRows(web, internalRows(folder, web)))
   undo.push(mountRoot({ root, web, folder }))
   return { bytes, folder, root }
 }
@@ -220,7 +230,7 @@ describe('a space Orden keeps, through the file commands', () => {
     expect((await folder.at('Copy/Empty'))?.key).toBeNull()
     await webInvoke('delete_folder', { path: `${WEB}/Work` })
     expect((await folder.list()).map((one) => one.path)).toEqual(['Copy', 'Copy/Empty', 'Copy/Plan.md'])
-    expect([...bytes.texts.values()]).toEqual(['ship it'])
+    expect([bytes.texts.size + bytes.blobs.size, await folder.readText('Copy/Plan.md')]).toEqual([1, 'ship it'])
   })
   test('takes an empty folder away and leaves one with something in it', async () => {
     const { folder } = await mounted()
@@ -418,6 +428,15 @@ test('a note moved onto the disk never writes over a file that lands at its name
   expect(textOf(crate.disk.get(`${DISK}/Plan.md`) ?? new Uint8Array())).toBe('theirs')
   expect(await folder.at('Plan.md')).not.toBeNull()
 })
+test('a note written to while it is moved out of a kept space stays with its new words, the copy with the old', async () => {
+  const { folder } = await mounted('/k/Plans', WEB)
+  const { internalInvoke } = await routed()
+  await webInvoke('write_note', { path: `${WEB}/Plan.md`, content: 'old' })
+  crate.lands = () => webInvoke('write_note', { path: `${WEB}/Plan.md`, content: 'new' })
+  await internalInvoke('rename_note', { from: '/k/Plans/Plan.md', to: `${DISK}/Plan.md` })
+  expect(textOf(crate.disk.get(`${DISK}/Plan.md`) ?? new Uint8Array())).toBe('old')
+  expect(await folder.readText('Plan.md')).toBe('new')
+})
 const KEPT = '/internal-was'
 beforeAll(async () => {
   let keys = 0
@@ -427,7 +446,7 @@ beforeAll(async () => {
     key: () => `w${String((keys += 1))}`,
     foldsCase: true,
   })
-  mountRows(KEPT, internalRows(folder, KEPT, readsAsText))
+  mountRows(KEPT, internalRows(folder, KEPT))
 })
 let count = 0
 const fresh = (root: string) => `${root}/Note ${String((count += 1))}.md`

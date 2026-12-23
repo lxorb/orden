@@ -13,7 +13,7 @@ vi.mock('../../../handoff/src/api', async (real) => {
     },
   }
 })
-import { files } from './store'
+import { rowsAt } from './store'
 function opened(name: string, version: number, made: (db: IDBDatabase) => void) {
   return new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(name, version)
@@ -45,7 +45,7 @@ describe('what an older version kept in this browser under nib', () => {
     const old = await opened('nib', 2, notes)
     await written(old, 'files', [{ path: '/t/kept.md', content: '# kept', modified: 1, created: 1 }])
     old.close()
-    expect(await files.get('/t/kept.md')).toMatchObject({ content: '# kept' })
+    expect(await rowsAt('/').at('/t/kept.md')).toMatchObject({ content: '# kept' })
     expect(await names()).not.toContain('nib')
   })
   test('fills in what the new store lacks and never writes over what it has', async () => {

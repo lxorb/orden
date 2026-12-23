@@ -3,27 +3,17 @@ import type { FileRow } from './store'
 
 const disk = vi.hoisted(() => ({ files: new Map<string, FileRow>() }))
 const inOrder = () => [...disk.files.keys()].sort()
+const words = {
+  paths: () => Promise.resolve(inOrder()),
+  between: (from: string, to: string) =>
+    Promise.resolve(
+      inOrder()
+        .filter((path) => path >= from && path <= to)
+        .flatMap((path) => disk.files.get(path) ?? []),
+    ),
+}
 vi.mock('./store', () => ({
-  files: {
-    get: (path: string) => Promise.resolve(disk.files.get(path)),
-    paths: () => Promise.resolve(inOrder()),
-    each: (visit: (row: FileRow) => void) => {
-      for (const path of inOrder()) {
-        const row = disk.files.get(path)
-        if (row) visit(row)
-      }
-      return Promise.resolve()
-    },
-    between: (from: string, to: string) =>
-      Promise.resolve(
-        inOrder()
-          .filter((path) => path >= from && path <= to)
-          .flatMap((path) => {
-            const row = disk.files.get(path)
-            return row ? [row] : []
-          }),
-      ),
-  },
+  rowsAt: () => ({ at: (path: string) => Promise.resolve(disk.files.get(path)), words }),
 }))
 const { holdAtMost, space } = await import('./space-cache')
 const { searchRows } = await import('./search')
@@ -134,44 +124,26 @@ describe('the space a search holds', () => {
     expect((await searched('wind')).reads).toBe(0)
   })
   test('a walk that stops early while the warm pass reads leaves every note to later searches', async () => {
-    const { files } = await import('./store')
-    const reading = files.between
+    const reading = words.between
     let reached = (): void => undefined
     let resume = (): void => undefined
     const asked = new Promise<void>((done) => (reached = done))
     const held = new Promise<void>((done) => (resume = done))
-    files.between = async (from, to) => {
+    vi.spyOn(words, 'between').mockImplementationOnce(async (from, to) => {
       reached()
       await held
       return reading(from, to)
-    }
-    try {
-      const filling = space.fill(ROOT)
-      await asked
-      await space.each(ROOT, () => false)
-      resume()
-      await filling
-    } finally {
-      files.between = reading
-    }
+    })
+    const filling = space.fill(ROOT)
+    await asked
+    await space.each(ROOT, () => false)
+    resume()
+    await filling
     expect(space.warmth()).toMatchObject({ of: 3, warm: true })
     expect((await searched('wind')).names).toEqual(['Kestrel.md', 'Plan.md'])
   })
   test('two walks at once leave each note listed once', async () => {
-    const { files } = await import('./store')
-    const walking = files.each
-    files.each = async (visit) => {
-      for (const path of [...disk.files.keys()].sort()) {
-        await Promise.resolve()
-        const row = disk.files.get(path)
-        if (row) visit(row)
-      }
-    }
-    try {
-      await Promise.all([space.each(ROOT, () => true), space.each(ROOT, () => true)])
-    } finally {
-      files.each = walking
-    }
+    await Promise.all([space.each(ROOT, () => true), space.each(ROOT, () => true)])
     expect(space.warmth()).toMatchObject({ of: 3, warm: true })
     expect((await searched('wind')).names).toEqual(['Kestrel.md', 'Plan.md'])
   })
@@ -218,7 +190,16 @@ describe('keeping up with the store', () => {
     expect(found.names).toEqual(['Other.md'])
     expect(space.warmth()).toMatchObject({ notes: 1, of: 1 })
     expect((await searched('wind')).names).toEqual(['Kestrel.md', 'Plan.md'])
-    expect(space.warmth()).toMatchObject({ notes: 3, of: 3, read: 4 })
+    expect(space.warmth()).toMatchObject({ notes: 3, of: 3, read: 3 })
+  })
+  test('a search still walking when another space is asked about finds all of its own', async () => {
+    for (let at = 0; at < 600; at++) write(`n${String(at).padStart(3, '0')}.md`, 'wind')
+    write('Other.md', 'wind', '/Elsewhere')
+    const seen: string[] = []
+    const see = ({ path }: { path: string }) => seen.push(path) > 0
+    await Promise.all([space.each(ROOT, see), space.each('/Elsewhere', see)])
+    expect(seen.sort()).toEqual(inOrder())
+    expect((await searched('wind', '/Elsewhere')).names).toEqual(['Other.md'])
   })
 })
 describe('the cap', () => {

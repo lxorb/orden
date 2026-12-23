@@ -25,9 +25,9 @@ export interface HoldsSpaces {
   loadTree(): Promise<void>
   persist(): void
 }
-async function withKept(ahead: { name: string; path: string }[]): Promise<{ name: string; path: string }[]> {
+async function withKept(ahead: { name: string; path: string }[]): Promise<{ name: string; path: string }[] | null> {
   if (!isDesktop) return ahead
-  return await listedWith(ahead).catch(() => ahead)
+  return await listedWith(ahead).catch(() => null)
 }
 export async function loadSpaces(ws: HoldsSpaces) {
   let found: { name: string; path: string }[] | null = null

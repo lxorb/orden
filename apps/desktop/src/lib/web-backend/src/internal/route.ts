@@ -1,5 +1,4 @@
 import type { Invoke } from '@orden/contracts'
-import { PDF_SIDECAR } from '@orden/markdown/links'
 import { joinPath, mustRead, normalise } from '../../../platform/src/api'
 import type { Trashed } from '../web/store'
 import type { Piece } from './folder'
@@ -65,140 +64,6 @@ async function trash<T>(command: string, args: Record<string, unknown>, mounts: 
     if (back !== answer) return back as T
   }
   return answer as T
-}
-async function what(path: string): Promise<{ rest: string; dir: boolean }[]> {
-  const kept = mountOf(path)
-  const beside = [PDF_SIDECAR, '.pdf', `.pdf${PDF_SIDECAR}`]
-  if (kept) {
-    const top = kept.inside
-    const out: { rest: string; dir: boolean }[] = []
-    for (const { path: one, entry } of await kept.mount.folder.list()) {
-      const rest = one === top ? '' : one.startsWith(`${top}/`) ? one.slice(top.length) : null
-      if (rest !== null) out.push({ rest, dir: !entry.key })
-      else if (entry.key && beside.some((end) => one === `${top}${end}`)) {
-        out.push({ rest: one.slice(top.length), dir: false })
-      }
-    }
-    return out
-  }
-  if (await mustRead('file_stamp', { path }, crate)) {
-    const out = [{ rest: '', dir: false }]
-    for (const end of beside) {
-      if (await mustRead('file_stamp', { path: `${path}${end}` }, crate)) {
-        out.push({ rest: end, dir: false })
-      }
-    }
-    return out
-  }
-  const tree = await crate<Listed>('read_tree', {
-    root: path,
-    options: { every: true, papers: true, showHidden: true },
-  }).catch(() => null)
-  if (!tree) return []
-  const out: { rest: string; dir: boolean }[] = [{ rest: '', dir: true }]
-  const base = path.replace(/\\/g, '/').replace(/\/+$/, '')
-  const walk = (node: Listed) => {
-    for (const child of node.children ?? []) {
-      out.push({ rest: child.path.replace(/\\/g, '/').slice(base.length), dir: child.is_dir })
-      if (child.is_dir) walk(child)
-    }
-  }
-  walk(tree)
-  return out
-}
-interface Listed {
-  path: string
-  is_dir: boolean
-  children?: Listed[]
-}
-function addressed(path: string): { kept: boolean; at: string } {
-  const found = mountOf(path)
-  if (!found) return { kept: false, at: path }
-  return { kept: true, at: found.inside ? `${found.mount.web}/${found.inside}` : found.mount.web }
-}
-async function across<T>(command: string, args: Record<string, unknown>): Promise<T> {
-  if (command !== 'rename_note' && command !== 'copy_path') {
-    throw new Error(`${command} cannot reach a space Orden keeps and a folder at once`)
-  }
-  const from = String(args.from)
-  const to = String(args.to)
-  const going = (await what(from)).sort((a, b) => a.rest.length - b.rest.length)
-  if (!going.length) throw new Error(`nothing is at ${from}`)
-  if ((await what(to)).length || (await keptHolds(to))) {
-    throw new Error('something already lives there')
-  }
-  const source = addressed(from)
-  const target = addressed(to)
-  const join = (base: string, rest: string, kept: boolean) =>
-    !rest ? base : kept || !rest.startsWith('/') ? `${base}${rest}` : joinPath(base, rest.slice(1))
-  const read = (one: { rest: string }) =>
-    source.kept
-      ? keptBytes(from, one.rest)
-      : import('./bytes').then(({ fromDisk }) => fromDisk(join(from, one.rest, false)))
-  const words = new Map<string, Uint8Array>()
-  if (target.kept) {
-    const { readsAsText } = await import('../web/commands')
-    for (const one of going) {
-      if (one.dir || !readsAsText(`${to}${one.rest}`)) continue
-      const bytes = await read(one)
-      if (!isUtf8(bytes)) throw new Error(`${from}${one.rest} is not UTF-8 text`)
-      words.set(one.rest, bytes)
-    }
-  }
-  for (const one of going) {
-    const into = join(target.at, one.rest, target.kept)
-    if (one.dir) {
-      await (target.kept ? web : crate)('create_folder', { path: into })
-      continue
-    }
-    const bytes = words.get(one.rest) ?? (await read(one))
-    const wrote = await (target.kept ? web : crate)('write_bytes', { path: into, bytes, was: 'none' })
-    if (wrote === 'changed') throw new Error('something already lives there')
-  }
-  if (command === 'copy_path') return undefined as T
-  const remove = (call: string, path: string) => (source.kept ? web : crate)(call, { path })
-  if (going[0]?.dir && source.kept) {
-    await remove('delete_folder', source.at)
-    return undefined as T
-  }
-  if (going[0]?.dir) {
-    for (const one of going.filter((each) => !each.dir)) {
-      await crate('delete_note', { path: join(from, one.rest, false) })
-    }
-    const folders = going.filter((each) => each.dir).reverse()
-    for (const one of folders) {
-      await crate('remove_empty_folder', { path: join(from, one.rest, false) }).catch(() => undefined)
-    }
-    return undefined as T
-  }
-  await remove('delete_note', source.at)
-  for (const one of going.slice(1)) {
-    await remove('delete_note', join(source.at, one.rest, source.kept)).catch(() => undefined)
-  }
-  return undefined as T
-}
-const strict = new TextDecoder('utf-8', { fatal: true })
-function isUtf8(bytes: Uint8Array): boolean {
-  try {
-    strict.decode(bytes)
-    return true
-  } catch {
-    return false
-  }
-}
-async function keptHolds(path: string): Promise<boolean> {
-  const found = mountOf(path)
-  if (!found) return false
-  for (const end of ['', PDF_SIDECAR, '.pdf', `.pdf${PDF_SIDECAR}`]) {
-    if (await found.mount.folder.holds(`${found.inside}${end}`)) return true
-  }
-  return false
-}
-async function keptBytes(path: string, rest: string): Promise<Uint8Array> {
-  const found = mountOf(path)
-  const bytes = found ? await found.mount.folder.read(`${found.inside}${rest}`) : null
-  if (!bytes) throw new Error(`nothing is at ${path}${rest}`)
-  return bytes
 }
 const SPACE_COMMANDS = new Set(['list_spaces', 'create_space', 'rename_space', 'delete_space'])
 async function spaces(
@@ -268,8 +133,9 @@ export async function internalInvoke<T>(
     if (found) inWeb[key] = found.inside ? `${found.mount.web}/${found.inside}` : found.mount.web
   }
   if (named.size > 1) {
-    if (named.has(null)) return across<T>(command, args)
-    return web<T>(command, inWeb)
+    const { across } = await import('./across')
+    await across(command, args, web, crate)
+    return undefined as T
   }
   const [mount] = [...named]
   if (!mount) return crate<T>(command, args)

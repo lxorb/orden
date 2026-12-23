@@ -9,7 +9,7 @@ import { MemoryStore } from '../../../sync-client/src/memory-store'
 import { firstKey, numbersRow, wantedRow } from '../../../sync-client/src/records'
 import { put, type Change } from '../../../sync-client/src/store'
 import type { Disk, World } from '../../../sync-client/src/world'
-import { readsAsText, webInvoke } from '../web/commands'
+import { webInvoke } from '../web/commands'
 import { mountRows } from '../web/store'
 import { InternalFolder } from './folder'
 import { MemoryBytes } from './memory'
@@ -47,7 +47,7 @@ async function kept(root: string) {
     key: () => `k${String((keys += 1))}`,
     foldsCase: true,
   })
-  undo.push(mountRows(root, internalRows(folder, root, readsAsText)))
+  undo.push(mountRows(root, internalRows(folder, root)))
   undo.push(mountRoot({ root, web: root, folder }))
   return { bytes, folder }
 }

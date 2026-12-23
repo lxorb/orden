@@ -407,16 +407,20 @@ describe('a note carried in from a folder', () => {
     expect(disk.files.has('/spaces/Disk/Work/Plan.md')).toBe(false)
     expect(disk.files.get('/spaces/Disk/Work/Deep/Far.md')).toBe('far down')
   })
-  test('that is not UTF-8 text is refused, and stays where it was, byte for byte', async () => {
+  test('that is not UTF-8 text goes byte for byte, reads as there but unread, and is set aside before words land on it', async () => {
     const latin = new Uint8Array([0x43, 0x61, 0x66, 0xe9])
     disk.dirs.add('/spaces/Disk')
     disk.files.set('/spaces/Disk/Old.md', latin)
     const made = await call<{ path: string }>('create_space', { name: 'Plans' })
-    await expect(call('rename_note', { from: '/spaces/Disk/Old.md', to: `${made.path}/Old.md` })).rejects.toThrow(
-      'not UTF-8',
-    )
-    expect(disk.files.get('/spaces/Disk/Old.md')).toEqual(latin)
-    expect(await call('path_exists', { path: `${made.path}/Old.md` })).toBe(false)
+    const path = `${made.path}/Old.md`
+    await call('rename_note', { from: '/spaces/Disk/Old.md', to: path })
+    expect(new Uint8Array(await call<ArrayBuffer>('read_file', { path }))).toEqual(latin)
+    expect(await call('look_note', { path })).toEqual({ kind: 'unread', token: expect.any(String) })
+    await put(path, 'words')
+    const [binned] = await call<{ id: string; from: string }[]>('list_trash')
+    expect(binned?.from).toBe(path)
+    const back = await call<string>('restore_trash', { id: binned?.id })
+    expect(new Uint8Array(await call<ArrayBuffer>('read_file', { path: back }))).toEqual(latin)
   })
   test('is refused where a note of the same name, spelled another way, already lives', async () => {
     const nfc = 'Caf\u00e9.md'
@@ -625,6 +629,17 @@ describe('a list Orden keeps beside its spaces that will not read (lxorb/orden-i
     await expect(convertAll(workspace('/spaces/Other').ws)).rejects.toThrow('will not read')
     disk.files.delete('/spaces/.orden/.retired')
   })
+  test('nor is a folder of kept spaces that will not be listed taken for none', async () => {
+    await kept()
+    const locked = (command: string, args: Record<string, unknown>) => {
+      if (command === 'read_tree' && args.root === '/spaces/.orden') throw new Error('in use')
+    }
+    await tapped(locked, async () => {
+      await expect(call('list_spaces')).rejects.toThrow('in use')
+      await expect(call('create_space', { name: 'Notes' })).rejects.toThrow('in use')
+      await expect(convertAll(workspace('/spaces/Notes').ws)).rejects.toThrow('in use')
+    })
+  })
 })
 describe('a space written out as Markdown and folders', () => {
   test('is every file of it where it is, its inbox too, into a folder of its own', async () => {
@@ -806,6 +821,7 @@ describe('a kept space whose index cannot be read', () => {
     }
     const passing = ['Newest', 'Older', 'Both']
     const broken = ['Torn', 'Alone', 'Later']
+    const reason = (name: string) => (name === 'Later' ? 'cannot be read' : 'invariant broken')
     const locked = new Set<string>()
     const slots = new Map<string, string | Uint8Array>()
     disk.dirs.add('/spaces/.orden')
@@ -838,10 +854,10 @@ describe('a kept space whose index cannot be read', () => {
     await tapped(inUse, async () => {
       expect((await call<{ name: string }[]>('list_spaces')).map((one) => one.name)).toEqual(Object.keys(kept).sort())
       for (const name of passing) await refused(name, 'the file is in use')
-      for (const name of broken) await refused(name, 'invariant broken')
+      for (const name of broken) await refused(name, reason(name))
     })
     untouched([...passing, ...broken])
-    for (const name of broken) await refused(name, 'invariant broken')
+    for (const name of broken) await refused(name, reason(name))
     brokeAsMeant('a kept space has an index this build can read')
     untouched(broken)
     for (const name of passing) {

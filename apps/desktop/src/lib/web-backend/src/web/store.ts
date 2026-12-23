@@ -1,7 +1,20 @@
-import { breathe, fromBase64 } from '../../../platform/src/api'
+import {
+  assetType,
+  breathe,
+  fromBase64,
+  isCanvas,
+  isMarkdown,
+  isNumber,
+  isPages,
+  isRecord,
+  isString,
+  parent,
+  parsed,
+} from '../../../platform/src/api'
+import { PDF_SIDECAR } from '@orden/markdown/links'
+import { type PlaneMarks, planeMarks } from '@orden/scan/canvas'
 import { assetGone, assetWritten, showAssets } from './asset-blobs'
 import { carriedName } from './carry-database'
-import type { PlaneMarks } from '@orden/scan/canvas'
 
 const NAME = 'orden'
 const VERSION = 2
@@ -17,6 +30,8 @@ export interface AssetRow {
   data: string
   modified: number
 }
+export type Row = FileRow | AssetRow
+export type Held = { content: string } | { data: string }
 export interface SnapshotRow {
   id?: number
   notePath: string
@@ -75,82 +90,66 @@ function opened(opening: Promise<IDBDatabase>, name: string): Promise<IDBDatabas
 function lost(was: Promise<IDBDatabase>) {
   if (open === was) open = null
 }
-async function begun(stores: string | readonly string[], mode: IDBTransactionMode): Promise<IDBTransaction> {
+async function begun(stores: readonly string[], mode: IDBTransactionMode): Promise<IDBTransaction> {
   const opening = database()
   const db = await opening
   try {
-    return db.transaction(typeof stores === 'string' ? stores : [...stores], mode)
+    return db.transaction([...stores], mode)
   } catch (error) {
     if (!(error instanceof DOMException) || error.name !== 'InvalidStateError') throw error
     lost(opening)
-    const again = await database()
-    return again.transaction(typeof stores === 'string' ? stores : [...stores], mode)
+    return (await database()).transaction([...stores], mode)
   }
 }
 function fillStats(change: IDBTransaction | null) {
   if (!change) return
   const stats = change.objectStore('stats')
-  for (const name of ['files', 'assets'] as const) {
+  for (const name of KINDS) {
     const cursor = change.objectStore(name).openCursor()
     cursor.onsuccess = () => {
       const at = cursor.result
       if (!at) return
-      const row = at.value as FileRow | AssetRow
-      stats.put(statOf(row))
+      stats.put(statOf(at.value as Row))
       at.continue()
     }
   }
 }
-function statOf(row: FileRow | AssetRow): StatRow {
-  const created = 'created' in row ? row.created : row.modified
-  const size = 'content' in row ? row.content.length : row.data.length
-  return { path: row.path, modified: row.modified, created, size }
+function statOf(row: Row): StatRow {
+  const { path, modified } = row
+  if ('data' in row) return { path, modified, created: modified, size: row.data.length }
+  const { content, created } = row
+  const drawn = isCanvas(path) || isPages(path)
+  return { path, modified, created, size: content.length, ...(drawn ? { plane: planeMarks(content) } : {}) }
 }
-function run<T>(store: string, mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest): Promise<T> {
-  return begun(store, mode).then(
-    (transaction) =>
-      new Promise<T>((resolve, reject) => {
-        const request = action(transaction.objectStore(store))
-        transaction.oncomplete = () => resolve(request.result as T)
-        transaction.onabort = () => reject(transaction.error ?? request.error ?? new Error(`${store} was rolled back`))
-        request.onerror = () => reject(request.error ?? new Error(`${store} failed`))
-      }),
-  )
+function asked<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise<T>((done, failed) => {
+    request.onsuccess = () => done(request.result)
+    request.onerror = () => failed(request.error ?? new Error('the store did not answer'))
+  })
 }
-function batch(stores: readonly string[], queue: (transaction: IDBTransaction) => void): Promise<void> {
-  const named = stores.join(' and ')
-  return begun(stores, 'readwrite').then(
-    (transaction) =>
-      new Promise<void>((resolve, reject) => {
-        transaction.oncomplete = () => resolve()
-        transaction.onabort = () => reject(transaction.error ?? new Error(`${named} was rolled back`))
-        transaction.onerror = () => reject(transaction.error ?? new Error(`${named} failed`))
-        try {
-          queue(transaction)
-        } catch (error) {
-          transaction.abort()
-          reject(error instanceof Error ? error : new Error(String(error)))
-        }
-      }),
-  )
+async function within<T>(
+  stores: readonly string[],
+  mode: IDBTransactionMode,
+  work: (transaction: IDBTransaction) => Promise<T>,
+): Promise<T> {
+  const transaction = await begun(stores, mode)
+  const over = new Promise<void>((done, failed) => {
+    transaction.oncomplete = () => done()
+    transaction.onabort = () => failed(transaction.error ?? new Error(`${stores.join(' and ')} was rolled back`))
+  })
+  let answer: T
+  try {
+    answer = await work(transaction)
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === 'AbortError')) transaction.abort()
+    await over.catch(() => undefined)
+    throw transaction.error ?? error
+  }
+  await over
+  return answer
 }
-function walk(store: string, visit: (row: FileRow) => void): Promise<void> {
-  return begun(store, 'readonly').then(
-    (transaction) =>
-      new Promise<void>((resolve, reject) => {
-        const request = transaction.objectStore(store).openCursor()
-        request.onsuccess = () => {
-          const cursor = request.result
-          if (!cursor) return
-          visit(cursor.value as FileRow)
-          cursor.continue()
-        }
-        transaction.oncomplete = () => resolve()
-        transaction.onabort = () => reject(transaction.error ?? new Error(`${store} was rolled back`))
-        transaction.onerror = () => reject(transaction.error ?? new Error(`${store} failed`))
-      }),
-  )
-}
+const run = <T>(store: string, mode: IDBTransactionMode, ask: (store: IDBObjectStore) => IDBRequest): Promise<T> =>
+  within([store], mode, (change) => asked(ask(change.objectStore(store)) as IDBRequest<T>))
 export interface RowChange {
   written: string[]
   gone: string[]
@@ -161,24 +160,43 @@ function bus(): BroadcastChannel | null {
   if (typeof BroadcastChannel !== 'function') return null
   return (channel ??= new BroadcastChannel(CHANNEL))
 }
-function announce(written: string[], gone: string[]): void {
-  bus()?.postMessage({ written, gone } satisfies RowChange)
-}
 function isRowChange(value: unknown): value is RowChange {
-  if (typeof value !== 'object' || value === null) return false
-  const shape = value as { written?: unknown; gone?: unknown }
-  return (
-    Array.isArray(shape.written) &&
-    shape.written.every((path) => typeof path === 'string') &&
-    Array.isArray(shape.gone) &&
-    shape.gone.every((path) => typeof path === 'string')
-  )
+  if (!isRecord(value)) return false
+  const { written, gone } = value
+  return Array.isArray(written) && written.every(isString) && Array.isArray(gone) && gone.every(isString)
 }
 export function watchRows(heard: (change: RowChange) => void): void {
   const listening = bus()
   if (!listening) return
   listening.onmessage = (event: MessageEvent<unknown>) => {
     if (isRowChange(event.data)) heard(event.data)
+  }
+}
+const ASSET_CHANNEL = 'orden:assets'
+const onPage =
+  !native() &&
+  typeof document !== 'undefined' &&
+  typeof MutationObserver === 'function' &&
+  typeof URL.createObjectURL === 'function'
+const assetBus = onPage && typeof BroadcastChannel === 'function' ? new BroadcastChannel(ASSET_CHANNEL) : null
+async function bytesAt(path: string): Promise<Uint8Array | null> {
+  const row = await run<AssetRow | undefined>('assets', 'readonly', (s) => s.get(path))
+  try {
+    return row ? fromBase64(row.data) : null
+  } catch {
+    return null
+  }
+}
+async function shown({ written, gone }: RowChange): Promise<void> {
+  for (const path of gone) await assetGone(path)
+  for (const path of written) await assetWritten(path, () => bytesAt(path))
+}
+if (onPage) {
+  showAssets(bytesAt)
+  if (assetBus) {
+    assetBus.onmessage = (event: MessageEvent<unknown>) => {
+      if (isRowChange(event.data)) void shown(event.data)
+    }
   }
 }
 const SLICE = 500
@@ -198,193 +216,29 @@ export async function inSlices<T>(
     await breathe()
   }
 }
-function slice<T>(store: string, after: string | null, most: number): Promise<T[]> {
-  const range = after === null ? undefined : IDBKeyRange.lowerBound(after, true)
-  return run<T[]>(store, 'readonly', (one) => one.getAll(range, most))
+export function readsAsText(path: string): boolean {
+  return (
+    isMarkdown(path) ||
+    isCanvas(path) ||
+    isPages(path) ||
+    path.endsWith(PDF_SIDECAR) ||
+    /\.(base|url|webloc|term|chat)$/i.test(path)
+  )
 }
-const WITH_STATS = ['files', 'stats'] as const
-const ASSETS_WITH_STATS = ['assets', 'stats'] as const
-const ownFiles = {
-  get: (path: string) => run<FileRow | undefined>('files', 'readonly', (s) => s.get(path)),
-  paths: () => run<string[]>('files', 'readonly', (s) => s.getAllKeys()),
-  each: (visit: (row: FileRow) => void) => walk('files', visit),
-  between: (from: string, to: string) =>
-    run<FileRow[]>('files', 'readonly', (s) => s.getAll(IDBKeyRange.bound(from, to))),
-  put: (row: FileRow) =>
-    batch(WITH_STATS, (change) => {
-      change.objectStore('files').put(row)
-      change.objectStore('stats').put(statOf(row))
-    }).then(() => announce([row.path], [])),
-  write: (path: string, content: string, at: number, plane?: PlaneMarks) =>
-    batch(WITH_STATS, (change) => {
-      const listing = change.objectStore('stats')
-      const asked = listing.get(path)
-      asked.onsuccess = () => {
-        const held = asked.result as StatRow | undefined
-        const row = { path, content, created: held?.created ?? at, modified: at }
-        change.objectStore('files').put(row)
-        listing.put({ ...statOf(row), ...(plane ? { plane } : {}) })
-      }
-    }).then(() => announce([path], [])),
-  remove: (path: string) =>
-    batch(WITH_STATS, (change) => {
-      change.objectStore('files').delete(path)
-      change.objectStore('stats').delete(path)
-    }).then(() => announce([], [path])),
-  move: (rows: FileRow[], gone: string[]) => {
-    const written = rows.map((row) => row.path)
-    const kept = new Set(written)
-    const left = gone.filter((path) => !kept.has(path))
-    return batch(WITH_STATS, (change) => {
-      const store = change.objectStore('files')
-      const listing = change.objectStore('stats')
-      for (const row of rows) {
-        store.put(row)
-        listing.put(statOf(row))
-      }
-      for (const path of left) {
-        store.delete(path)
-        listing.delete(path)
-      }
-    }).then(() => announce(written, left))
-  },
-}
-const ownAssets = {
-  get: (path: string) => run<AssetRow | undefined>('assets', 'readonly', (s) => s.get(path)),
-  paths: () => run<string[]>('assets', 'readonly', (s) => s.getAllKeys()),
-  put: (row: AssetRow) =>
-    batch(ASSETS_WITH_STATS, (change) => {
-      change.objectStore('assets').put(row)
-      change.objectStore('stats').put(statOf(row))
-    }).then(() => shown(row)),
-  remove: (path: string) =>
-    batch(ASSETS_WITH_STATS, (change) => {
-      change.objectStore('assets').delete(path)
-      change.objectStore('stats').delete(path)
-    }).then(() => unshown(path)),
-}
-export type Held = { content: string; plane?: PlaneMarks } | { data: string; type: string }
-function holding(seen: Held | null, file: FileRow | undefined, picture: AssetRow | undefined): boolean {
-  if (!seen) return !file && !picture
-  if ('content' in seen) return file?.content === seen.content && !picture
-  return picture?.data === seen.data && !file
-}
-function ownSwap(path: string, seen: Held | null, next: Held | null, aside?: string): Promise<boolean> {
-  let swapped = false
-  const written: string[] = []
-  const gone: string[] = []
-  const shownRows: AssetRow[] = []
-  const unshownPaths: string[] = []
-  return batch(['files', 'assets', 'stats'], (change) => {
-    const words = change.objectStore('files')
-    const pictures = change.objectStore('assets')
-    const listing = change.objectStore('stats')
-    const file = words.get(path)
-    const picture = pictures.get(path)
-    const below = (at: string) => listing.getKey(IDBKeyRange.bound(`${at}/`, `${at}/￿`))
-    const folder = path.slice(0, path.lastIndexOf('/'))
-    const inside = below(path)
-    const beside = below(folder)
-    beside.onsuccess = () => {
-      const row = file.result as FileRow | undefined
-      const asset = picture.result as AssetRow | undefined
-      const made = folder === '' || beside.result !== undefined
-      if (!holding(seen, row, asset) || (!seen && (inside.result !== undefined || !made))) return
-      swapped = true
-      const at = Date.now()
-      const put = (one: Held, to: string, created: number) => {
-        if ('content' in one) {
-          const kept = { path: to, content: one.content, created, modified: at }
-          words.put(kept)
-          listing.put({ ...statOf(kept), ...(one.plane ? { plane: one.plane } : {}) })
-          written.push(to)
-          return
-        }
-        const kept = { path: to, type: one.type, data: one.data, modified: at }
-        pictures.put(kept)
-        listing.put(statOf(kept))
-        shownRows.push(kept)
-      }
-      if (row) words.delete(path)
-      if (asset) pictures.delete(path)
-      listing.delete(path)
-      if (seen && aside !== undefined) put(seen, aside, row?.created ?? at)
-      if (next) put(next, path, row?.created ?? at)
-      if (row && !written.includes(path)) gone.push(path)
-      if (asset && !shownRows.some((one) => one.path === path)) unshownPaths.push(path)
-    }
-  }).then(async () => {
-    if (!swapped) return false
-    announce(written, gone)
-    for (const one of shownRows) await shown(one)
-    for (const one of unshownPaths) await unshown(one)
-    return true
-  })
-}
-const ASSET_CHANNEL = 'orden:assets'
-const onPage =
-  !native() &&
-  typeof document !== 'undefined' &&
-  typeof MutationObserver === 'function' &&
-  typeof URL.createObjectURL === 'function'
-const assetBus = onPage && typeof BroadcastChannel === 'function' ? new BroadcastChannel(ASSET_CHANNEL) : null
-function bytesOf(row: AssetRow | undefined): Uint8Array | null {
+const strict = new TextDecoder('utf-8', { fatal: true })
+export function wordsOf(base64: string): string | null {
   try {
-    return row ? fromBase64(row.data) : null
+    return strict.decode(fromBase64(base64))
   } catch {
     return null
   }
 }
-const bytesAt = async (path: string): Promise<Uint8Array | null> => bytesOf(await ownAssets.get(path))
-async function shown(row: AssetRow): Promise<void> {
-  if (!onPage) return
-  await assetWritten(row.path, () => bytesOf(row))
-  assetBus?.postMessage({ written: [row.path], gone: [] } satisfies RowChange)
-}
-async function unshown(path: string): Promise<void> {
-  if (!onPage) return
-  await assetGone(path)
-  assetBus?.postMessage({ written: [], gone: [path] } satisfies RowChange)
-}
-if (onPage) {
-  showAssets(bytesAt)
-  if (assetBus) {
-    assetBus.onmessage = (event: MessageEvent<unknown>) => {
-      if (!isRowChange(event.data)) return
-      for (const path of event.data.gone) void assetGone(path)
-      for (const path of event.data.written) void assetWritten(path, () => bytesAt(path))
-    }
-  }
-}
-const ownStats = {
-  holds: async (path: string) => {
-    const at = await run<IDBValidKey | undefined>('stats', 'readonly', (s) => s.getKey(path))
-    if (at !== undefined) return true
-    const under = IDBKeyRange.bound(`${path}/`, `${path}/\uffff`)
-    return (await run<IDBValidKey | undefined>('stats', 'readonly', (s) => s.getKey(under))) !== undefined
-  },
-  all: () =>
-    inSlices<StatRow>(
-      (after, most) => slice<StatRow>('stats', after, most),
-      (row) => row.path,
-    ),
-  learn: (found: readonly { path: string; modified: number; size: number; plane?: PlaneMarks }[]) =>
-    batch(['stats'], (change) => {
-      const listing = change.objectStore('stats')
-      for (const one of found) {
-        const asked = listing.get(one.path)
-        asked.onsuccess = () => {
-          const row = asked.result as StatRow | undefined
-          if (row?.modified !== one.modified) return
-          if (row.size !== undefined && (row.plane || !one.plane)) return
-          listing.put({
-            ...row,
-            size: row.size ?? one.size,
-            ...(one.plane ? { plane: one.plane } : {}),
-          })
-        }
-      }
-    }),
+function rowOf(path: string, file: FileRow | undefined, asset: AssetRow | undefined): Row | undefined {
+  if (!asset || (file && !readsAsText(path))) return file
+  const content = readsAsText(path) ? wordsOf(asset.data) : null
+  if (content === null) return asset
+  if (file && file.modified >= asset.modified) return file
+  return { path, content, created: file?.created ?? asset.modified, modified: asset.modified }
 }
 export interface Trashed {
   id: string
@@ -395,26 +249,278 @@ export interface Trashed {
   apart?: boolean
   arrived?: boolean
 }
-export interface TreeRows {
-  move(from: string, to: string): Promise<void>
-  remove(path: string): Promise<void>
+function entryOf(value: unknown): Trashed[] {
+  if (!isRecord(value)) return []
+  const { id, kind, name, from, trashedAt, apart, arrived } = value
+  if (!isString(id) || !isString(kind) || !isString(name) || !isString(from) || !isNumber(trashedAt)) return []
+  const flags = { ...(apart === true ? { apart } : {}), ...(arrived === true ? { arrived } : {}) }
+  return [{ id, kind, name, from, trashedAt, ...flags }]
+}
+function binOf(kept: string | undefined): Trashed[] {
+  const all = parsed(kept ?? null)
+  return Array.isArray(all) ? all.flatMap(entryOf) : []
+}
+export const TAKEN = 'something already lives there'
+export const TRASH = '/.trash'
+const BIN = 'trash'
+const KINDS = ['files', 'assets'] as const
+type Kind = (typeof KINDS)[number]
+const kindOf = (row: Row): Kind => ('content' in row ? 'files' : 'assets')
+interface Times {
+  modified?: number
+  created?: number
+}
+const inside = (path: string) => IDBKeyRange.bound(`${path}/`, `${path}/\uffff`)
+async function rowIn(transaction: IDBTransaction, path: string): Promise<Row | undefined> {
+  const file = (await asked(transaction.objectStore('files').get(path))) as FileRow | undefined
+  return rowOf(path, file, (await asked(transaction.objectStore('assets').get(path))) as AssetRow | undefined)
+}
+async function heldIn(transaction: IDBTransaction, path: string): Promise<boolean> {
+  const listing = transaction.objectStore('stats')
+  return ((await asked(listing.getKey(path))) ?? (await asked(listing.getKey(inside(path))))) !== undefined
+}
+function rehomed(all: readonly Trashed[], from: string, to: string): Trashed[] {
+  const gone = all.reduce(
+    (last, one) => (one.kind === 'space' && one.from === from ? Math.max(last, one.trashedAt) : last),
+    -Infinity,
+  )
+  return all.map((one) =>
+    one.from.startsWith(`${from}/`) && one.trashedAt > gone
+      ? { ...one, from: `${to}${one.from.slice(from.length)}` }
+      : one,
+  )
+}
+class Change {
+  private readonly told = { files: new Map<string, boolean>(), assets: new Map<string, boolean>() }
+  readonly at = Date.now()
+  private constructor(private readonly transaction: IDBTransaction) {}
+  static async over<T>(work: (change: Change) => Promise<T>): Promise<T> {
+    let made: Change | undefined
+    const answer = await within([...KINDS, 'stats', 'meta'], 'readwrite', (transaction) =>
+      work((made = new Change(transaction))),
+    )
+    await made?.tell()
+    return answer
+  }
+  private async tell() {
+    const [files, assets] = KINDS.map((kind): RowChange => {
+      const every = [...this.told[kind]]
+      const paths = (is: boolean) => every.filter(([, written]) => written === is).map(([path]) => path)
+      return { written: paths(true), gone: paths(false) }
+    })
+    if (files && this.told.files.size) bus()?.postMessage(files)
+    if (!onPage || !assets || !this.told.assets.size) return
+    await shown(assets)
+    assetBus?.postMessage(assets)
+  }
+  private store(name: Kind | 'stats' | 'meta'): IDBObjectStore {
+    return this.transaction.objectStore(name)
+  }
+  holds(path: string): Promise<boolean> {
+    return heldIn(this.transaction, path)
+  }
+  async matches(path: string, seen: Held): Promise<boolean> {
+    const row = await rowIn(this.transaction, path)
+    if (!row) return false
+    return 'content' in seen
+      ? 'content' in row && row.content === seen.content
+      : 'data' in row && row.data === seen.data
+  }
+  async stat(path: string): Promise<StatRow | undefined> {
+    return (await asked(this.store('stats').get(path))) as StatRow | undefined
+  }
+  private put(row: Row, stat: StatRow = statOf(row)) {
+    this.store(kindOf(row)).put(row)
+    this.store('stats').put(stat)
+    this.told[kindOf(row)].set(row.path, true)
+  }
+  async place(path: string, next: Held, made?: number) {
+    await this.drop([path])
+    if ('content' in next) this.put({ path, content: next.content, created: made ?? this.at, modified: this.at })
+    else this.put({ path, type: assetType(path), data: next.data, modified: this.at })
+  }
+  keep(folder: string) {
+    this.put({ path: `${folder}/${KEEP}`, content: '', created: this.at, modified: this.at })
+  }
+  async drop(paths: readonly string[]): Promise<boolean> {
+    let any = false
+    for (const kind of KINDS) {
+      for (const path of paths) {
+        if ((await asked(this.store(kind).getKey(path))) === undefined) continue
+        any = true
+        this.store(kind).delete(path)
+        this.store('stats').delete(path)
+        this.told[kind].set(path, false)
+      }
+    }
+    return any
+  }
+  async under(path: string): Promise<string[]> {
+    const listing = this.store('stats')
+    const own = await asked(listing.getKey(path))
+    const below = await asked(listing.getAllKeys(inside(path)))
+    return [...(own === undefined ? [] : [own]), ...below] as string[]
+  }
+  async carry(paths: readonly string[], to: (path: string) => string, times: Times = {}) {
+    for (const path of paths) {
+      const stat = await this.stat(path)
+      for (const kind of KINDS) {
+        const row = (await asked(this.store(kind).get(path))) as Row | undefined
+        if (!row) continue
+        const into = { ...row, path: to(path), modified: times.modified ?? row.modified }
+        if ('content' in into) into.created = times.created ?? into.created
+        this.put(into, stat && { ...stat, ...times, path: into.path })
+      }
+    }
+  }
+  async carryAll(from: string, to: string, beside: readonly string[], copying = false): Promise<boolean> {
+    if (to.startsWith(`${from}/`)) throw new Error(`${from} cannot go into itself`)
+    if (await this.holds(to)) throw new Error(TAKEN)
+    const times = copying ? { modified: this.at, created: this.at } : {}
+    for (const rest of ['', ...beside]) {
+      if (rest && (await this.holds(`${to}${rest}`))) continue
+      const paths = await this.under(`${from}${rest}`)
+      if (!rest && !paths.length) return false
+      await this.carry(paths, (path) => `${to}${path.slice(from.length)}`, times)
+      if (!copying) await this.drop(paths)
+    }
+    return true
+  }
+  async bin(): Promise<Trashed[]> {
+    return binOf((await asked(this.store('meta').get(BIN))) as string | undefined)
+  }
+  async binned(change: (all: Trashed[]) => Trashed[]) {
+    this.store('meta').put(JSON.stringify(change(await this.bin())), BIN)
+  }
+}
+export type Item = Omit<Trashed, 'from'>
+export interface Rows {
+  at(path: string): Promise<Row | undefined>
+  write(path: string, next: Held): Promise<void>
+  swap(path: string, seen: Held | null, next: Held, folders?: boolean): Promise<boolean>
+  drop(path: string, beside: readonly string[], seen?: Held): Promise<boolean>
+  mkdir(path: string): Promise<boolean>
+  stamp(path: string, modified: number, created?: number): Promise<void>
+  move(from: string, to: string, beside: readonly string[]): Promise<boolean>
+  copy(from: string, to: string, beside: readonly string[]): Promise<boolean>
+  remove(path: string, empty?: boolean): Promise<void>
+  holds(path: string): Promise<boolean>
+  stats(): Promise<StatRow[]>
+  learn(found: readonly { path: string; modified: number; size: number; plane?: PlaneMarks }[]): Promise<void>
+  words: {
+    paths(): Promise<string[]>
+    between(from: string, to: string): Promise<FileRow[]>
+  }
+  pictures(): Promise<string[]>
   trash: {
-    take(path: string, item: Omit<Trashed, 'from'>, beside: readonly string[], seen?: Held): Promise<boolean>
-    words(path: string, content: string, item: Omit<Trashed, 'from'>): Promise<void>
+    take(path: string, item: Item, beside: readonly string[], seen?: Held): Promise<Trashed | null>
+    words(path: string, content: string, item: Item): Promise<Trashed>
     list(): Promise<Trashed[]>
-    restore(id: string, to: string): Promise<void>
+    restore(id: string, to: string): Promise<boolean>
     purge(id: string): Promise<void>
   }
 }
-export interface Rows {
-  files: typeof ownFiles
-  assets: typeof ownAssets
-  stats: typeof ownStats
-  swap: typeof ownSwap
-  tree?: TreeRows
+const OWN: Rows = {
+  at: (path) => within(KINDS, 'readonly', (transaction) => rowIn(transaction, path)),
+  write: (path, next) => Change.over(async (change) => change.place(path, next, (await change.stat(path))?.created)),
+  swap: (path, seen, next, folders = false) =>
+    Change.over(async (change) => {
+      if (seen ? !(await change.matches(path, seen)) : await change.holds(path)) return false
+      const folder = parent(path)
+      if (!seen && folder !== '/' && !(await change.holds(folder))) {
+        if (!folders) return false
+        change.keep(folder)
+      }
+      await change.place(path, next, seen ? (await change.stat(path))?.created : undefined)
+      return true
+    }),
+  drop: (path, beside, seen) =>
+    Change.over(async (change) => {
+      if (seen && !(await change.matches(path, seen))) return false
+      return change.drop([path, ...beside.map((rest) => `${path}${rest}`)])
+    }),
+  mkdir: (path) =>
+    Change.over(async (change) => {
+      if (await change.stat(path)) throw new Error(`${path} is a file`)
+      const there = await change.holds(path)
+      if (!(await change.stat(`${path}/${KEEP}`))) change.keep(path)
+      return !there
+    }),
+  stamp: (path, modified, created) =>
+    Change.over(async (change) => {
+      if (!(await change.stat(path))) throw new Error(`no file at ${path}`)
+      await change.carry([path], () => path, { modified, ...(created === undefined ? {} : { created }) })
+    }),
+  move: (from, to, beside) =>
+    Change.over(async (change) => {
+      if (parent(from) === '/') await change.binned((all) => rehomed(all, from, to))
+      return change.carryAll(from, to, beside)
+    }),
+  copy: (from, to, beside) => Change.over((change) => change.carryAll(from, to, beside, true)),
+  remove: (path, empty = false) =>
+    Change.over(async (change) => {
+      const going = await change.under(path)
+      if (!empty || going.every((one) => one.endsWith(`/${KEEP}`))) await change.drop(going)
+    }),
+  holds: (path) => within(['stats'], 'readonly', (transaction) => heldIn(transaction, path)),
+  stats: () =>
+    inSlices<StatRow>(
+      (after, most) =>
+        run('stats', 'readonly', (s) =>
+          s.getAll(after === null ? undefined : IDBKeyRange.lowerBound(after, true), most),
+        ),
+      (row) => row.path,
+    ),
+  learn: (found) =>
+    within(['stats'], 'readwrite', async (change) => {
+      const listing = change.objectStore('stats')
+      for (const one of found) {
+        const row = (await asked(listing.get(one.path))) as StatRow | undefined
+        if (row?.modified !== one.modified) continue
+        listing.put({ ...row, size: row.size ?? one.size, ...(one.plane ? { plane: one.plane } : {}) })
+      }
+    }),
+  words: {
+    paths: () => run<string[]>('files', 'readonly', (s) => s.getAllKeys()),
+    between: (from, to) => run<FileRow[]>('files', 'readonly', (s) => s.getAll(IDBKeyRange.bound(from, to))),
+  },
+  pictures: () => run<string[]>('assets', 'readonly', (s) => s.getAllKeys()),
+  trash: {
+    take: (path, item, beside, seen) =>
+      Change.over(async (change) => {
+        if (seen && !(await change.matches(path, seen))) return null
+        if (!(await change.carryAll(path, `${TRASH}/${item.id}/${item.name}`, beside))) return null
+        const entry = { ...item, from: path }
+        await change.binned((all) => [...all, entry])
+        return entry
+      }),
+    words: (path, content, item) =>
+      Change.over(async (change) => {
+        await change.place(`${TRASH}/${item.id}/${item.name}`, { content })
+        const entry = { ...item, from: path }
+        await change.binned((all) => [...all, entry])
+        return entry
+      }),
+    list: async () => binOf(await meta.get(BIN)),
+    restore: (id, to) =>
+      Change.over(async (change) => {
+        const item = (await change.bin()).find((one) => one.id === id)
+        if (!item) return false
+        const held = await change.under(`${TRASH}/${id}`)
+        const back = (path: string) => `${to}${path.slice(`${TRASH}/${id}/${item.name}`.length)}`
+        for (const path of held) if (await change.holds(back(path))) throw new Error(TAKEN)
+        await change.carry(held, back)
+        await change.drop(held)
+        await change.binned((all) => all.filter((one) => one.id !== id))
+        return held.length > 0
+      }),
+    purge: (id) =>
+      Change.over(async (change) => {
+        await change.drop(await change.under(`${TRASH}/${id}`))
+        await change.binned((all) => all.filter((one) => one.id !== id))
+      }),
+  },
 }
-const OWN: Rows = { files: ownFiles, assets: ownAssets, stats: ownStats, swap: ownSwap }
-const OWN_HERE: Rows | null = native() ? null : OWN
 function native(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 }
@@ -425,130 +531,50 @@ export function mountRows(root: string, rows: Rows): () => void {
     if (mounts.get(root) === rows) mounts.delete(root)
   }
 }
-function under(root: string, path: string): boolean {
-  return path === root || path.startsWith(root.endsWith('/') ? root : `${root}/`)
+export function rowsAt(path: string): Rows {
+  for (const [root, rows] of mounts) if (path === root || path.startsWith(`${root}/`)) return rows
+  if (native()) throw new Error(`${path} is in no space kept here`)
+  return OWN
 }
-function mountAt(path: string): { root: string; rows: Rows } | null {
-  let found: { root: string; rows: Rows } | null = null
-  for (const [root, rows] of mounts) {
-    if ((!found || root.length > found.root.length) && under(root, path)) found = { root, rows }
-  }
-  return found
-}
-function rowsAt(path: string): Rows {
-  const found = mountAt(path)?.rows ?? OWN_HERE
-  if (!found) throw new Error(`${path} is in no space kept here`)
-  return found
-}
-export function treeAt(from: string, to: string = from): TreeRows | null {
-  const one = mountAt(from)
-  if (!one?.rows.tree || mountAt(to)?.root !== one.root) return null
-  return one.rows.tree
-}
-export function trees(): TreeRows[] {
-  return [...mounts.values()].flatMap((rows) => (rows.tree ? [rows.tree] : []))
-}
-export function keepsOwnRows(): boolean {
-  return OWN_HERE !== null
-}
-function everyRows(): Rows[] {
-  return [...(OWN_HERE ? [OWN_HERE] : []), ...mounts.values()]
-}
-async function together<T>(read: (rows: Rows) => Promise<T[]>, keyOf: (row: T) => string): Promise<T[]> {
-  const lists = await Promise.all(everyRows().map(read))
-  if (lists.length === 1) return lists[0] ?? []
-  return lists.flat().sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0))
-}
-function byRows<T>(items: readonly T[], pathOf: (item: T) => string): Map<Rows, T[]> {
-  const out = new Map<Rows, T[]>()
-  for (const item of items) {
-    const rows = rowsAt(pathOf(item))
-    const gathered = out.get(rows)
-    if (gathered) gathered.push(item)
-    else out.set(rows, [item])
-  }
-  return out
-}
-const own = (path: string) => path
-export const files: Rows['files'] = {
-  get: (path) => rowsAt(path).files.get(path),
-  paths: () => together((rows) => rows.files.paths(), own),
-  each: async (visit) => {
-    for (const rows of everyRows()) await rows.files.each(visit)
-  },
-  between: (from, to) =>
-    together(
-      (rows) => rows.files.between(from, to),
-      (row) => row.path,
-    ),
-  put: (row) => rowsAt(row.path).files.put(row),
-  write: (path, content, at, plane) => rowsAt(path).files.write(path, content, at, plane),
-  remove: (path) => rowsAt(path).files.remove(path),
-  move: async (rows, gone) => {
-    const writes = byRows(rows, (row) => row.path)
-    const drops = byRows(gone, own)
-    for (const store of new Set([...writes.keys(), ...drops.keys()])) {
-      await store.files.move(writes.get(store) ?? [], drops.get(store) ?? [])
-    }
-  },
-}
-export const assets: Rows['assets'] = {
-  get: (path) => rowsAt(path).assets.get(path),
-  paths: () => together((rows) => rows.assets.paths(), own),
-  put: (row) => rowsAt(row.path).assets.put(row),
-  remove: (path) => rowsAt(path).assets.remove(path),
-}
-export const swap: Rows['swap'] = (path, seen, next, aside) => {
-  const rows = rowsAt(path)
-  if (aside !== undefined && rowsAt(aside) !== rows) throw new Error(`${path} cannot be set aside in another store`)
-  return rows.swap(path, seen, next, aside)
-}
-export const stats: Rows['stats'] = {
-  holds: async (path) => {
-    if (await rowsAt(path).stats.holds(path)) return true
-    for (const [root, rows] of mounts) {
-      if (root !== path && under(path, root) && (await rows.stats.holds(root))) return true
-    }
-    return false
-  },
-  all: () =>
-    together(
-      (rows) => rows.stats.all(),
-      (row) => row.path,
-    ),
-  learn: async (found) => {
-    for (const [rows, some] of byRows(found, (one) => one.path)) await rows.stats.learn(some)
-  },
-}
+export const everyRows = (): Rows[] => [...(native() ? [] : [OWN]), ...mounts.values()]
 export const meta = {
   get: (key: string) => run<string | undefined>('meta', 'readonly', (s) => s.get(key)),
   put: (key: string, value: string) => run<IDBValidKey>('meta', 'readwrite', (s) => s.put(value, key)),
   remove: (key: string) => run<undefined>('meta', 'readwrite', (s) => s.delete(key)),
   keys: () => run<IDBValidKey[]>('meta', 'readonly', (s) => s.getAllKeys()),
   change: (key: string, change: (was: string | undefined) => string) =>
-    batch(['meta'], (transaction) => {
+    within(['meta'], 'readwrite', async (transaction) => {
       const store = transaction.objectStore('meta')
-      const read = store.get(key)
-      read.onsuccess = () => {
-        try {
-          store.put(change(read.result as string | undefined), key)
-        } catch {
-          transaction.abort()
-        }
-      }
+      store.put(change((await asked(store.get(key))) as string | undefined), key)
     }),
 }
 export const snapshots = {
-  put: (row: SnapshotRow) => run<IDBValidKey>('snapshots', 'readwrite', (s) => s.put(row)),
+  add: ({ notePath, content, taken_at, size }: SnapshotRow, most: number) =>
+    within(['snapshots'], 'readwrite', async (transaction) => {
+      const store = transaction.objectStore('snapshots')
+      const last = await asked(store.index('notePath').openCursor(IDBKeyRange.only(notePath), 'prev'))
+      if ((last?.value as SnapshotRow | undefined)?.content === content) return
+      await asked(store.put({ notePath, content, taken_at, size }))
+      const ids = await asked(store.index('notePath').getAllKeys(notePath))
+      for (const id of ids.slice(0, Math.max(0, ids.length - most))) store.delete(id)
+    }),
   get: (id: number) => run<SnapshotRow | undefined>('snapshots', 'readonly', (s) => s.get(id)),
-  newest: (notePath: string) =>
-    run<IDBCursorWithValue | null>('snapshots', 'readonly', (s) =>
-      s.index('notePath').openCursor(IDBKeyRange.only(notePath), 'prev'),
-    ).then((cursor) => cursor?.value as SnapshotRow | undefined),
-  idsOf: (notePath: string) => run<number[]>('snapshots', 'readonly', (s) => s.index('notePath').getAllKeys(notePath)),
-  remove: (id: number) => run<undefined>('snapshots', 'readwrite', (s) => s.delete(id)),
   forNote: (notePath: string) =>
     run<SnapshotRow[]>('snapshots', 'readonly', (s) => s.index('notePath').getAll(notePath)),
-  all: () => run<SnapshotRow[]>('snapshots', 'readonly', (s) => s.getAll()),
+  prune: (stale: (taken: number[]) => Iterable<number>) =>
+    within(['snapshots'], 'readwrite', async (transaction) => {
+      const store = transaction.objectStore('snapshots')
+      const rows = (await asked(store.getAll())) as SnapshotRow[]
+      const taken = new Map<string, number[]>()
+      for (const { notePath, taken_at } of rows) {
+        const all = taken.get(notePath)
+        if (all) all.push(taken_at)
+        else taken.set(notePath, [taken_at])
+      }
+      const going = new Map([...taken].map(([notePath, all]) => [notePath, new Set(stale(all))]))
+      const old = rows.filter((row) => going.get(row.notePath)?.has(row.taken_at))
+      for (const { id } of old) if (id !== undefined) store.delete(id)
+      return old.length
+    }),
 }
 export const KEEP = '.keep'

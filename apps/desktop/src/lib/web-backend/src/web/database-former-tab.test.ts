@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterAll, expect, test } from 'vitest'
 import { FORMER_NAME } from './carry-database'
-import { files } from './store'
+import { rowsAt } from './store'
 
 const older = new BroadcastChannel(`${FORMER_NAME}:windows`)
 older.onmessage = (event: MessageEvent<{ kind?: string }>) => {
@@ -33,7 +33,7 @@ test('a tab of an older version still open keeps its store, and this tab works i
     writing.objectStore('files').put({ path: '/t/kept.md', content: '# kept', modified: 1, created: 1 })
     writing.oncomplete = () => resolve()
   })
-  expect(await files.get('/t/kept.md')).toMatchObject({ content: '# kept' })
+  expect(await rowsAt('/').at('/t/kept.md')).toMatchObject({ content: '# kept' })
   expect(await names()).toContain(FORMER_NAME)
   expect(await names()).not.toContain('orden')
   old.close()

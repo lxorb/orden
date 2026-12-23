@@ -18,7 +18,7 @@ import { invoke as crate } from '../../../crate/src/api'
 import { folderBytes, fromDisk } from './bytes'
 import { InternalFolder } from './folder'
 import { mountOf } from './roots'
-import { CONVERTING, freeName, keptCameFrom, keptFrom, mountKept } from './spaces'
+import { CONVERTING, freeName, keptCameFrom, keptFolders, keptFrom, mountKept } from './spaces'
 
 interface Space {
   id: string
@@ -151,14 +151,9 @@ function oneAtATime<T>(run: () => Promise<T>): Promise<T> {
 export function convertSpace(ws: HoldsSpaces, id: string, told: Told = quiet): Promise<boolean> {
   return oneAtATime(() => converting(ws, id, told))
 }
-async function begun(
-  home: string,
-  from: string,
-): Promise<{ taken: string[]; folder: string | null; backup: string | null }> {
-  const tree = await crate<Listed>('read_tree', { root: home, options: { every: true } }).catch(() => null)
+async function begun(from: string): Promise<{ taken: string[]; folder: string | null; backup: string | null }> {
   const taken: string[] = []
-  for (const one of tree?.children ?? []) {
-    if (!one.is_dir) continue
+  for (const one of await keptFolders()) {
     taken.push(one.name)
     const said = await lookThrough(crate, joinPath(one.path, CONVERTING))
     if (said.kind !== 'text') continue
@@ -186,7 +181,7 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
     return false
   }
   const home = joinPath(await crate<string>('spaces_root'), KEPT_HOME)
-  const found = await begun(home, from)
+  const found = await begun(from)
   const taken = [...found.taken, ...ws.spaces.filter((one) => one !== space).map((one) => one.name)]
   let folder = found.folder ?? joinPath(home, freeName(space.name, taken))
   while (!found.folder && (await crate<boolean>('path_taken', { path: folder }))) {
@@ -278,7 +273,7 @@ async function sameAsSource(root: string, from: string): Promise<boolean> {
   return true
 }
 export interface Twins extends HoldsSpaces {
-  deleteSpace(id: string, keep?: boolean): Promise<void>
+  deleteSpace(id: string, keep?: boolean): Promise<unknown>
 }
 export async function retireTwins(ws: Twins): Promise<void> {
   const made = await keptCameFrom()
