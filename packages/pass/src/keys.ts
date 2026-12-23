@@ -1,28 +1,35 @@
-import { base64, fromUtf8, joined, randomBytes, same, unbase64 } from './bytes'
-import type { KdfParams, Pair } from './crypto'
+import { base64, joined, randomBytes, same } from './bytes'
+import type { Pair } from './crypto'
 import {
-  kdfParamsIn,
+  bytesIn,
   newKey,
   newPair,
   open,
   openBytes,
   openText,
-  PASSWORD_KDF,
   seal,
   sealBytes,
   stretch,
   subkey,
+  textIn,
   unwrapWith,
   WrongSecret,
   wrapTo,
 } from './crypto'
 import { envelopeIn, vaultMetaIn } from './envelope'
-import { KdfTooCostly, MOST_KDF_MEMORY, MOST_KDF_PASSES } from './kdf'
+import {
+  type KdfParams,
+  kdfParamsIn,
+  KdfTooCostly,
+  MOST_KDF_MEMORY,
+  MOST_KDF_PASSES,
+  PASSWORD_KDF,
+} from './kdf'
 import type { Keyring, PasswordSeal, SignSeal } from './keyring'
+import { jsonIn, recordIn } from './shape'
 import { newSigner, type Signer } from './sign'
 import type { Envelope, VaultMeta } from './types'
 
-export { keyringIn, type Keyring } from './keyring'
 export interface Opened {
   root: Uint8Array<ArrayBuffer>
   pair: Pair
@@ -161,14 +168,8 @@ async function jwkOf(
   label: 'private' | 'sign',
   pub: string,
 ): Promise<JsonWebKey> {
-  const text = await openText(root, sealed, label, pub)
-  let priv: unknown
-  try {
-    priv = JSON.parse(text)
-  } catch {
-    throw new Error('pass: unreadable keyring')
-  }
-  if (typeof priv !== 'object' || priv === null || Array.isArray(priv)) throw new Error('pass: unreadable keyring')
+  const priv = recordIn(jsonIn(await openText(root, sealed, label, pub)))
+  if (priv === null) throw new Error('pass: unreadable keyring')
   return priv
 }
 export async function openedWith(keyring: Keyring, root: Uint8Array<ArrayBuffer>): Promise<Opened> {
@@ -185,19 +186,12 @@ export async function withSigner(keyring: Keyring, opened: Opened): Promise<{ ke
     opened: { ...opened, signer },
   }
 }
-function saltOf(seal: PasswordSeal): Uint8Array<ArrayBuffer> {
-  try {
-    return unbase64(seal.salt)
-  } catch {
-    throw new WrongSecret()
-  }
-}
 export async function openWithPassword(keyring: Keyring, password: string): Promise<Opened> {
   const asked = keyring.password
   if (asked.m > MOST_KDF_MEMORY || asked.t > MOST_KDF_PASSES) throw new KdfTooCostly()
   const params = kdfParamsIn(asked)
   if (params === null) throw new WrongSecret()
-  const key = await passwordKey(password, saltOf(asked), params)
+  const key = await passwordKey(password, bytesIn(asked.salt), params)
   const context = passwordContext(keyring.pub, asked.at)
   return await openedWith(keyring, await open(key, asked.sealed, 'root', ...context))
 }
@@ -223,13 +217,6 @@ export async function newRecovery(keyring: Keyring, opened: Opened): Promise<{ k
   const { sealed, recovery } = await recoverySealOf(opened.root)
   return { keyring: { ...keyring, recovery: sealed, at: laterThan(keyring) }, recovery }
 }
-function parsed(text: string, what: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    throw new Error(`pass: unreadable ${what}`)
-  }
-}
 export async function sealVault(vaultKey: Uint8Array<ArrayBuffer>, vaultId: string, meta: VaultMeta): Promise<string> {
   return await seal(vaultKey, JSON.stringify(meta), 'vault', vaultId)
 }
@@ -238,7 +225,7 @@ export async function openVault(
   vaultId: string,
   sealed: string,
 ): Promise<VaultMeta> {
-  const meta = vaultMetaIn(parsed(await openText(vaultKey, sealed, 'vault', vaultId), 'vault'))
+  const meta = vaultMetaIn(jsonIn(await openText(vaultKey, sealed, 'vault', vaultId)))
   if (meta === null) throw new Error('pass: unreadable vault')
   return meta
 }
@@ -255,29 +242,15 @@ function revOfHead(bytes: Uint8Array<ArrayBuffer>): number | null {
   if (bytes.length < HEAD || !MARK.every((one, at) => bytes[at] === one)) return null
   return new DataView(bytes.buffer, bytes.byteOffset, HEAD).getUint32(4)
 }
-function bodyBytes(body: string): Uint8Array<ArrayBuffer> {
-  try {
-    return unbase64(body)
-  } catch {
-    throw new WrongSecret()
-  }
-}
 export function sealedRevOf(body: string): number | null {
   try {
-    return revOfHead(unbase64(body))
+    return revOfHead(bytesIn(body))
   } catch {
     return null
   }
 }
-function textOf(bytes: Uint8Array<ArrayBuffer>): string {
-  try {
-    return fromUtf8(bytes)
-  } catch {
-    throw new WrongSecret()
-  }
-}
 function envelopeFrom(text: string): Envelope {
-  const envelope = envelopeIn(parsed(text, 'item'))
+  const envelope = envelopeIn(jsonIn(text))
   if (envelope === null) throw new Error('pass: unreadable item')
   return envelope
 }
@@ -324,13 +297,13 @@ export async function openItemBody(
   body: string,
   keyVersion: number,
 ): Promise<{ envelope: Envelope; rev: number | null }> {
-  const bytes = bodyBytes(body)
+  const bytes = bytesIn(body)
   const rev = revOfHead(bytes)
   const opened =
     rev === null
       ? await openBytes(itemKey, bytes, 'item', vaultId, itemId)
       : await openBytes(itemKey, bytes.slice(HEAD), 'item', ...itemContext(vaultId, itemId, { keyVersion, rev }))
-  return { envelope: envelopeFrom(textOf(opened)), rev }
+  return { envelope: envelopeFrom(textIn(opened)), rev }
 }
 export async function sealItem(
   vaultKey: Uint8Array<ArrayBuffer>,
@@ -385,7 +358,7 @@ export async function openVersion(
     return { envelope: envelopeFrom(text), itemKey }
   } catch (error) {
     if (!(error instanceof WrongSecret) || sealedRevOf(body) !== null) throw error
-    const text = textOf(await openBytes(itemKey, bodyBytes(body), 'item', vaultId, itemId))
+    const text = await openText(itemKey, body, 'item', vaultId, itemId)
     return { envelope: envelopeFrom(text), itemKey }
   }
 }

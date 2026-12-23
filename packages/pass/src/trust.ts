@@ -1,4 +1,4 @@
-import { joined, unbase64 } from './bytes'
+import { fingerprintOf } from './crypto'
 import { digestOf, isSignedBy, type Signer, signatureOf, statementOf } from './sign'
 import type { Accepted, Handover, KeyProof, PersonKey, Pin } from './wire'
 
@@ -79,8 +79,5 @@ export async function invitedOwnerOf(vault: string, inviter: PersonKey, pin: Pin
   return vouched ? pin.owner : null
 }
 export async function safetyCodeOf(key: PersonKey): Promise<string> {
-  const both = joined(unbase64(key.pub), unbase64(key.signPub))
-  const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', both))
-  const hex = [...digest.slice(0, 16)].map((one) => one.toString(16).padStart(2, '0')).join('')
-  return hex.match(/.{4}/g)?.join(' ') ?? hex
+  return await fingerprintOf(key.pub, key.signPub)
 }

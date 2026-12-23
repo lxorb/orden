@@ -1,8 +1,11 @@
+import { brandOf, expiryOf } from '../card'
 import { blank } from '../envelope'
+import { jsonIn, recordIn, type Fields } from '../shape'
+import { totpIn, totpUri } from '../totp'
 import type {
   Card,
-  CardBrand,
   Content,
+  Custom,
   Field,
   FieldKind,
   Identity,
@@ -12,38 +15,36 @@ import type {
   Note,
   Passkey,
   Section,
+  SshKey,
   Website,
+  Wifi,
+  WifiSecurity,
 } from '../types'
-import { IDENTITY_FIELDS } from '../types'
-import { totpIn, totpUri } from '../totp'
 import { normalizeUrl } from '../urls'
 import type { Imported, ImportedItem, Skipped } from './types'
 
 export type Files = Record<string, Uint8Array>
+export class ImportError extends Error {
+  override name = 'ImportError'
+}
 export function textOf(bytes: Uint8Array): string {
   return new TextDecoder('utf-8').decode(bytes)
 }
 export function stringOf(value: unknown): string {
   if (typeof value === 'string') return value
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
-  if (typeof value === 'boolean') return String(value)
+  if (typeof value === 'boolean' || Number.isFinite(value)) return String(value)
   return ''
 }
-export function recordOf(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
+export function recordOf(value: unknown): Fields {
+  return recordIn(value) ?? {}
 }
 export function listOf(value: unknown): unknown[] {
   return Array.isArray(value) ? value : []
 }
 export function jsonOf(text: string): unknown {
-  try {
-    return JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text) as unknown
-  } catch {
-    throw new ImportError('The file is not JSON.')
-  }
-}
-export class ImportError extends Error {
-  override name = 'ImportError'
+  const value = jsonIn(text)
+  if (value === null) throw new ImportError('The file is not JSON.')
+  return value
 }
 export function pick(record: Readonly<Record<string, string>>, ...names: string[]): string {
   for (const name of names) {
@@ -69,6 +70,11 @@ export function fieldKindOf(kind: string): FieldKind {
   if (['date', 'timestamp', 'monthyear', 'birthdate'].includes(word)) return 'date'
   return 'text'
 }
+export function totpOf(text: string): string {
+  const trimmed = text.trim()
+  const parsed = totpIn(trimmed)
+  return parsed === null ? trimmed : totpUri(parsed)
+}
 export function fieldOf(name: string, value: string, kind: FieldKind = 'text'): Field {
   return { id: newId(), name, kind, value: kind === 'totp' ? totpOf(value) : value }
 }
@@ -83,178 +89,118 @@ export function fieldsOf(entries: readonly Extra[]): Field[] {
 export function sectionOf(name: string, fields: Field[]): Section {
   return { id: newId(), name, fields }
 }
-export function totpOf(text: string): string {
-  const trimmed = text.trim()
-  if (trimmed === '') return ''
-  const parsed = totpIn(trimmed)
-  return parsed === null ? trimmed : totpUri(parsed)
-}
 export function urlsIn(text: string): string[] {
   return text
     .split(/[\r\n]+|,\s*(?=[a-z][a-z0-9+.-]*:\/\/)/i)
     .map((one) => one.trim())
     .filter((one) => one !== '')
 }
-export function websitesOf(urls: readonly string[]): Website[] {
-  const seen = new Set<string>()
-  const websites: Website[] = []
-  for (const raw of urls) {
-    const url = normalizeUrl(raw.trim())
-    if (url === null || seen.has(url)) continue
-    seen.add(url)
-    websites.push({ url, match: 'domain' })
+type Url = string | { url: string; match: MatchRule | undefined }
+function websitesOf(urls: readonly Url[]): Website[] {
+  const websites = new Map<string, Website>()
+  for (const one of urls) {
+    const { url: raw, match = 'domain' } = typeof one === 'string' ? { url: one } : one
+    const url = normalizeUrl(raw)
+    if (url !== null && !websites.has(url)) websites.set(url, { url, match })
   }
-  return websites
-}
-export function websitesMatched(
-  entries: readonly unknown[],
-  read: (entry: Record<string, unknown>) => [url: unknown, match: MatchRule | undefined],
-): Website[] {
-  const websites: Website[] = []
-  for (const raw of entries) {
-    const [url, match] = read(recordOf(raw))
-    const [website] = websitesOf([stringOf(url)])
-    if (!website || websites.some((one) => one.url === website.url)) continue
-    websites.push({ ...website, match: match ?? 'domain' })
-  }
-  return websites
+  return [...websites.values()]
 }
 export function skippedOnly(name: string, reason: string): Imported {
   return { vaults: [], skipped: [{ reason, title: name }] }
 }
-export interface LoginParts {
-  title?: string
-  note?: string
-  email?: string
-  username?: string
-  password?: string
-  totp?: string
-  urls?: readonly string[]
-  fields?: Field[]
-  passkeys?: Passkey[]
+type Parts<C extends Content, Read extends keyof C = never> = Partial<Omit<C, 'kind' | Read>>
+export interface LoginParts extends Parts<Login, 'websites'> {
+  urls?: readonly Url[]
 }
-export function loginOf(parts: LoginParts): Login {
-  const login = blank('login')
-  const email = (parts.email ?? '').trim()
-  const username = (parts.username ?? '').trim()
+export function loginOf({ urls = [], ...parts }: LoginParts): Login {
+  const websites = websitesOf(urls)
+  const login = { ...blank('login'), ...parts, websites }
+  const email = login.email.trim()
+  const username = login.username.trim()
   const toEmail = email === '' && username.includes('@')
-  const websites = websitesOf(parts.urls ?? [])
   return {
     ...login,
-    title: (parts.title ?? '').trim() || titleFromWebsites(websites),
-    note: parts.note ?? '',
+    title: login.title.trim() || new URL(websites[0]?.url ?? 'about:blank').hostname.replace(/^www\./, ''),
     email: toEmail ? username : email,
     username: toEmail ? '' : username,
-    password: parts.password ?? '',
-    totp: totpOf(parts.totp ?? ''),
-    websites,
-    passkeys: parts.passkeys ?? [],
-    fields: parts.fields ?? [],
-  }
-}
-function titleFromWebsites(websites: readonly Website[]): string {
-  const first = websites[0]
-  if (!first) return ''
-  try {
-    return new URL(first.url).hostname.replace(/^www\./, '')
-  } catch {
-    return first.url
+    totp: totpOf(login.totp),
   }
 }
 export function noteOf(title: string, note: string, fields: Field[] = []): Note {
   return { ...blank('note'), title: title.trim(), note, fields }
 }
-export interface CardParts {
-  title?: string
-  note?: string
-  holder?: string
-  number?: string
-  expiry?: string
-  code?: string
-  pin?: string
-  fields?: Field[]
-}
-export function cardOf(parts: CardParts): Card {
-  const number = (parts.number ?? '').replace(/[\s-]/g, '')
+export function cardOf(parts: Parts<Card, 'brand'>): Card {
+  const card = { ...blank('card'), ...parts }
+  const number = card.number.replace(/[\s-]/g, '')
   return {
-    ...blank('card'),
-    title: (parts.title ?? '').trim(),
-    note: parts.note ?? '',
-    holder: (parts.holder ?? '').trim(),
+    ...card,
+    title: card.title.trim(),
+    holder: card.holder.trim(),
     brand: brandOf(number),
     number,
-    expiry: expiryOf(parts.expiry ?? ''),
-    code: (parts.code ?? '').trim(),
-    pin: (parts.pin ?? '').trim(),
-    fields: parts.fields ?? [],
+    expiry: expiryOf(card.expiry),
+    code: card.code.trim(),
+    pin: card.pin.trim(),
   }
 }
-function brandOf(number: string): CardBrand {
-  const digits = number.replace(/\D/g, '')
-  if (digits.startsWith('4')) return 'visa'
-  if (/^(5[1-5]|2(2[2-9]|[3-6]\d|7[01]|720))/.test(digits)) return 'mastercard'
-  if (/^3[47]/.test(digits)) return 'amex'
-  if (/^(6011|65|64[4-9]|622)/.test(digits)) return 'discover'
-  return 'other'
+function filled(sections: readonly Section[]): Section[] {
+  return sections.filter((section) => section.fields.length > 0)
 }
-function fullYear(year: string): number {
-  const n = Number(year)
-  return year.length <= 2 ? 2000 + n : n
+export type IdentityValues = Partial<Record<IdentityKey, string>>
+export function valuesOf(raw: Readonly<Fields>, keys: Readonly<Record<string, IdentityKey>>): IdentityValues {
+  return Object.fromEntries(Object.entries(keys).map(([from, to]) => [to, stringOf(raw[from])]))
 }
-function yearMonth(year: number, month: number): string {
-  if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) return ''
-  if (year < 1900 || year > 2999) return ''
-  return `${String(year)}-${String(month).padStart(2, '0')}`
-}
-export function expiryOf(text: string, year?: string): string {
-  const raw = text.trim()
-  if (year !== undefined) {
-    const y = year.trim()
-    if (raw === '' || y === '') return ''
-    return yearMonth(fullYear(y), Number(raw))
-  }
-  if (raw === '') return ''
-  let match = /^(\d{4})[-/.](\d{1,2})(?:[-/.]\d{1,2})?(?:[T ].*)?$/.exec(raw)
-  if (match) return yearMonth(Number(match[1]), Number(match[2]))
-  match = /^(\d{1,2})\s*[-/.]\s*(\d{2}|\d{4})$/.exec(raw)
-  if (match) return yearMonth(fullYear(match[2] ?? ''), Number(match[1]))
-  match = /^(\d{2})(\d{2})$/.exec(raw)
-  if (match) return yearMonth(fullYear(match[2] ?? ''), Number(match[1]))
-  match = /^(\d{2})(\d{4})$/.exec(raw)
-  if (match) return yearMonth(Number(match[2]), Number(match[1]))
-  match = /^(\d{4})(\d{2})$/.exec(raw)
-  if (match) return yearMonth(Number(match[1]), Number(match[2]))
-  return ''
-}
-const IDENTITY_KEYS = new Set<string>(Object.values(IDENTITY_FIELDS).flat())
-function isIdentityKey(key: string): key is IdentityKey {
-  return IDENTITY_KEYS.has(key)
-}
-export interface IdentityParts {
-  title?: string
-  note?: string
-  values: Partial<Record<IdentityKey, string>>
+export interface IdentityParts extends Parts<Identity> {
   extra?: readonly Extra[]
-  fields?: Field[]
 }
-export function identityOf(parts: IdentityParts): Identity {
-  const values: Partial<Record<IdentityKey, string>> = {}
-  for (const [key, value] of Object.entries(parts.values)) {
-    const trimmed = value.trim()
-    if (trimmed !== '' && isIdentityKey(key)) values[key] = trimmed
-  }
-  if (values.fullName === undefined) {
-    const full = [values.firstName, values.middleName, values.lastName].filter((one) => one !== undefined).join(' ')
-    if (full !== '') values.fullName = full
-  }
-  const extra = fieldsOf(parts.extra ?? [])
+export function identityOf({ extra = [], ...parts }: IdentityParts): Identity {
+  const identity = { ...blank('identity'), ...parts }
+  const values: IdentityValues = Object.fromEntries(
+    Object.entries(identity.values)
+      .map(([key, value]) => [key, value.trim()])
+      .filter(([, value]) => value !== ''),
+  )
+  const { firstName, middleName, lastName } = values
+  const fullName = values.fullName ?? [firstName, middleName, lastName].filter((one) => one !== undefined).join(' ')
   return {
-    ...blank('identity'),
-    title: (parts.title ?? '').trim() || (values.fullName ?? ''),
-    note: parts.note ?? '',
-    values,
-    sections: extra.length > 0 ? [sectionOf('Imported', extra)] : [],
-    fields: parts.fields ?? [],
+    ...identity,
+    title: identity.title.trim() || fullName,
+    values: fullName === '' ? values : { ...values, fullName },
+    sections: filled([sectionOf('Imported', fieldsOf(extra)), ...identity.sections]),
+  }
+}
+export function customOf(parts: Parts<Custom>): Custom {
+  const custom = { ...blank('custom'), ...parts }
+  return { ...custom, title: custom.title.trim(), sections: filled(custom.sections) }
+}
+export function sshOf(parts: Parts<SshKey>): SshKey {
+  const ssh = { ...blank('ssh'), ...parts }
+  return { ...ssh, title: ssh.title.trim(), publicKey: ssh.publicKey.trim(), sections: filled(ssh.sections) }
+}
+const WIFI_ORDER: readonly WifiSecurity[] = ['wpa3', 'wpa2', 'wpa', 'wep']
+function wifiSecurityOf(text: string): WifiSecurity {
+  const word = text.toLowerCase().replace(/[^a-z0-9]/g, '')
+  if (word === '' || word === 'open' || word === 'nopassword') return 'none'
+  return WIFI_ORDER.find((one) => word.includes(one)) ?? 'wpa2'
+}
+export function wifiOf({ security, ...parts }: Parts<Wifi, 'security'> & { security: string }): Wifi {
+  const wifi = { ...blank('wifi'), ...parts, security: wifiSecurityOf(security) }
+  return { ...wifi, title: wifi.title.trim(), ssid: wifi.ssid.trim(), sections: filled(wifi.sections) }
+}
+export function passkeyOf(key: Fields, privateKey: string, created: unknown): Passkey {
+  return {
+    id: newId(),
+    rpId: stringOf(key.rpId),
+    rpName: stringOf(key.rpName),
+    userName: stringOf(key.userName),
+    userDisplayName: stringOf(key.userDisplayName),
+    userHandle: stringOf(key.userHandle),
+    credentialId: stringOf(key.credentialId),
+    privateKey,
+    algorithm: -7,
+    counter: Number(stringOf(key.counter)) || 0,
+    created: dateOf(created) ?? 0,
+    note: stringOf(key.note),
   }
 }
 export function dateOf(value: unknown): number | null {
@@ -267,23 +213,30 @@ export function dateOf(value: unknown): number | null {
   const parsed = Date.parse(text)
   return Number.isNaN(parsed) ? null : parsed
 }
-export interface ItemParts {
-  created?: number | null
-  modified?: number | null
-  pinned?: boolean
-  trashed?: boolean
-  folder?: string | null
+export function dayOf(value: unknown): string {
+  const date = new Date(dateOf(value) ?? NaN)
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10)
 }
-export function itemOf(content: Content, parts: ItemParts = {}): ImportedItem {
-  const folder = (parts.folder ?? '').trim()
-  return {
-    content,
-    created: parts.created ?? null,
-    modified: parts.modified ?? null,
-    pinned: parts.pinned ?? false,
-    trashed: parts.trashed ?? false,
-    folder: folder === '' ? null : folder,
+export function folderPaths(
+  folders: readonly { id: string; name: string; parent: string | null }[],
+): Map<string, string> {
+  const byId = new Map(folders.map((one) => [one.id, one]))
+  const namesOf = (id: string | null, seen: readonly string[]): string[] => {
+    const folder = id === null || seen.includes(id) ? undefined : byId.get(id)
+    return folder ? [...namesOf(folder.parent, [...seen, folder.id]), folder.name.trim()] : []
   }
+  return new Map(
+    folders.map((one) => [
+      one.id,
+      namesOf(one.id, [])
+        .filter((name) => name !== '')
+        .join('/'),
+    ]),
+  )
+}
+export function itemOf(content: Content, parts: Partial<Omit<ImportedItem, 'content'>> = {}): ImportedItem {
+  const { created = null, modified = null, pinned = false, trashed = false, folder } = parts
+  return { content, created, modified, pinned, trashed, folder: folder?.trim() || null }
 }
 function isEmptyContent(content: Content): boolean {
   if (content.title !== '' || content.note !== '' || content.fields.length > 0) return false
@@ -315,36 +268,22 @@ export class Collector {
   private readonly vaults = new Map<string, ImportedItem[]>()
   private readonly skipped: Skipped[] = []
   constructor(private readonly fallback: string) {}
-  vault(name: string): void {
+  private vault(name: string): ImportedItem[] {
     const key = name.trim() || this.fallback
-    if (!this.vaults.has(key)) this.vaults.set(key, [])
+    const items = this.vaults.get(key) ?? []
+    this.vaults.set(key, items)
+    return items
   }
   add(item: ImportedItem, vault = ''): void {
-    if (isEmptyContent(item.content)) return
-    const key = vault.trim() || this.fallback
-    const list = this.vaults.get(key)
-    if (list) list.push(item)
-    else this.vaults.set(key, [item])
+    if (!isEmptyContent(item.content)) this.vault(vault).push(item)
+  }
+  keptAsNote(kind: string, title: string): void {
+    this.skip(`Kept as a note: Orden has no kind for "${kind}".`, title)
   }
   skip(reason: string, title: string): void {
     this.skipped.push({ reason, title })
   }
   result(): Imported {
-    return {
-      vaults: [...this.vaults].filter(([, items]) => items.length > 0).map(([name, items]) => ({ name, items })),
-      skipped: this.skipped,
-    }
+    return { vaults: Array.from(this.vaults, ([name, items]) => ({ name, items })), skipped: this.skipped }
   }
-}
-export function unknownKind(
-  into: Collector,
-  kind: string,
-  title: string,
-  note: string,
-  extra: readonly Extra[],
-  parts: ItemParts = {},
-  vault = '',
-): void {
-  into.add(itemOf(noteOf(title, note, fieldsOf(extra)), parts), vault)
-  into.skip(`Kept as a note: Orden has no kind for "${kind}".`, title)
 }

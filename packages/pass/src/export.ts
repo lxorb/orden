@@ -1,7 +1,8 @@
 import { base64, randomBytes, unbase64 } from './bytes'
-import type { KdfParams } from './crypto'
-import { PASSWORD_KDF, WrongSecret, kdfParamsIn, openText, seal, stretch, subkey } from './crypto'
+import { openText, seal, stretch, subkey } from './crypto'
 import { csvText } from './import/csv'
+import { type KdfParams, kdfParamsIn, PASSWORD_KDF } from './kdf'
+import { isBase64, jsonIn, recordIn } from './shape'
 import type { Envelope, VaultMeta } from './types'
 
 export const EXPORT_FORMAT = 'orden-pass'
@@ -72,38 +73,20 @@ export async function sealExport(text: string, passphrase: string, params: KdfPa
   }
   return JSON.stringify(sealed)
 }
-class NotSealedExport extends Error {
-  override name = 'NotSealedExport'
-}
 function sealedIn(text: string): {
   salt: Uint8Array<ArrayBuffer>
   params: KdfParams
   sealed: string
 } {
-  let value: unknown
-  try {
-    value = JSON.parse(text)
-  } catch {
-    throw new NotSealedExport('pass: not a sealed export')
-  }
-  if (typeof value !== 'object' || value === null) throw new NotSealedExport('pass: not a sealed export')
-  const { format, version, kdf, sealed } = value as Record<string, unknown>
-  if (format !== SEALED_FORMAT || typeof sealed !== 'string') {
-    throw new NotSealedExport('pass: not a sealed export')
-  }
-  if (version !== 1) throw new NotSealedExport('pass: a sealed export from a newer Orden')
+  const { format, version, kdf, sealed } = recordIn(jsonIn(text)) ?? {}
+  if (format !== SEALED_FORMAT || typeof sealed !== 'string') throw new Error('pass: not a sealed export')
+  if (version !== 1) throw new Error('pass: a sealed export from a newer Orden')
   const params = kdfParamsIn(kdf)
-  const salt = typeof kdf === 'object' && kdf !== null ? (kdf as Record<string, unknown>).salt : null
-  if (params === null || typeof salt !== 'string') {
-    throw new NotSealedExport('pass: the sealed export names no usable key stretching')
+  const { salt } = recordIn(kdf) ?? {}
+  if (params === null || !isBase64(salt, 8)) {
+    throw new Error('pass: the sealed export names no usable key stretching')
   }
-  let saltBytes: Uint8Array<ArrayBuffer>
-  try {
-    saltBytes = unbase64(salt)
-  } catch {
-    throw new NotSealedExport('pass: the sealed export names no usable key stretching')
-  }
-  return { salt: saltBytes, params, sealed }
+  return { salt: unbase64(salt), params, sealed }
 }
 export function isSealedExport(text: string): boolean {
   try {
@@ -115,12 +98,5 @@ export function isSealedExport(text: string): boolean {
 }
 export async function openExport(text: string, passphrase: string): Promise<string> {
   const { salt, params, sealed } = sealedIn(text)
-  let key: Uint8Array<ArrayBuffer>
-  try {
-    key = await exportKey(passphrase, salt, params)
-  } catch (error) {
-    if (error instanceof WrongSecret) throw new NotSealedExport(error.message)
-    throw error
-  }
-  return await openText(key, sealed, 'export')
+  return await openText(await exportKey(passphrase, salt, params), sealed, 'export')
 }

@@ -1,3 +1,4 @@
+import { jsonIn } from '../shape'
 import type { Content } from '../types'
 import {
   Collector,
@@ -13,28 +14,18 @@ import {
   pick,
   recordOf,
   stringOf,
-  unknownKind,
 } from './build'
 import { csvRecords, type CsvRecord } from './csv'
 import type { Imported } from './types'
 
-function jsonList(text: string): unknown[] {
-  if (text.trim() === '') return []
-  try {
-    return listOf(JSON.parse(text))
-  } catch {
-    return []
-  }
-}
 function customFieldsOf(row: CsvRecord): Extra[] {
-  return jsonList(pick(row, 'custom_fields')).map((one) => {
-    const field = recordOf(one)
-    return {
+  return listOf(jsonIn(pick(row, 'custom_fields')))
+    .map(recordOf)
+    .map((field) => ({
       name: stringOf(field.label) || stringOf(field.name),
       value: stringOf(field.value),
       kind: fieldKindOf(stringOf(field.type)),
-    }
-  })
+    }))
 }
 export function parseNordPass(text: string): Imported {
   const into = new Collector('NordPass')
@@ -59,7 +50,7 @@ export function parseNordPass(text: string): Imported {
             username: pick(row, 'username'),
             email: pick(row, 'email'),
             password: pick(row, 'password'),
-            urls: [pick(row, 'url'), ...jsonList(pick(row, 'additional_urls')).map(stringOf)],
+            urls: [pick(row, 'url'), ...listOf(jsonIn(pick(row, 'additional_urls'))).map(stringOf)],
             fields: fieldsOf(extra),
           }),
         )
@@ -102,7 +93,8 @@ export function parseNordPass(text: string): Imported {
         add(noteOf(title, note, fieldsOf(extra)))
         break
       default:
-        unknownKind(into, type || 'item', title, note, extra, parts)
+        add(noteOf(title, note, fieldsOf(extra)))
+        into.keptAsNote(type || 'item', title)
     }
   }
   return into.result()

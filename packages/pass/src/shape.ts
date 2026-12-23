@@ -19,3 +19,17 @@ export function isSignPub(value: unknown): value is string {
 export function isSignature(value: unknown): value is string {
   return isBase64(value, 64, 64)
 }
+export function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+export type Fields = Record<string, unknown>
+export function recordIn(value: unknown): Fields | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : null
+}
+export function jsonIn(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}

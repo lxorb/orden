@@ -1,4 +1,4 @@
-import type { Keyring } from '@orden/pass/keys'
+import type { Keyring } from '@orden/pass/keyring'
 import type { Accepted, Changes, ItemPage, ItemRow, KeyProof, KeyringRow, VaultRow } from '@orden/pass/wire'
 import { changesIn, itemPageIn, itemRowIn, keyringRowIn, vaultRowIn } from '@orden/pass/wire'
 

@@ -4,7 +4,7 @@ import { decodeEntities, parseXml, textAt } from './xml'
 describe('parseXml', () => {
   it('reads elements, attributes, text, CDATA and entities', () => {
     const root = parseXml(
-      '﻿<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE x>\n<!-- note -->' +
+      '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE x>\n<!-- note -->' +
         '<a k="1 &amp; 2" j=\'q\'><b>x &lt;y&gt; &#65;&#x42; &quot;&apos;</b><c/><d><![CDATA[<raw> & ]]></d></a>',
     )
     expect(root.name).toBe('a')

@@ -1,9 +1,9 @@
+import { yearMonthOf } from '../card'
 import type { IdentityKey } from '../types'
-import type { Files } from './build'
 import {
   Collector,
+  type Files,
   cardOf,
-  expiryOf,
   fieldOf,
   fieldsOf,
   identityOf,
@@ -54,7 +54,7 @@ function payment(row: CsvRecord): ImportedItem {
         holder: pick(row, 'account_holder'),
         number: pick(row, 'cc_number'),
         code: pick(row, 'code'),
-        expiry: expiryOf(pick(row, 'expiration_month'), pick(row, 'expiration_year')),
+        expiry: yearMonthOf(pick(row, 'expiration_year'), pick(row, 'expiration_month')),
         note: pick(row, 'note'),
         fields: fieldsOf([
           { name: 'Issuing bank', value: pick(row, 'issuing_bank') },

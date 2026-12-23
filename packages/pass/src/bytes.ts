@@ -22,6 +22,9 @@ export function utf8(text: string): Uint8Array<ArrayBuffer> {
 export function fromUtf8(bytes: Uint8Array): string {
   return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
 }
+export function hexOf(bytes: Uint8Array): string {
+  return Array.from(bytes, (one) => one.toString(16).padStart(2, '0')).join('')
+}
 export function joined(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const all = new Uint8Array(parts.reduce((sum, one) => sum + one.length, 0))
   let at = 0

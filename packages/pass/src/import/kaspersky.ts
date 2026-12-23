@@ -1,82 +1,61 @@
-import { Collector, fieldsOf, itemOf, loginOf, noteOf } from './build'
+import { Collector, fieldsOf, itemOf, loginOf, noteOf, pick } from './build'
 import type { Imported } from './types'
 
-const HEADERS = ['Websites', 'Applications', 'Other Accounts', 'Notes'] as const
-type Header = (typeof HEADERS)[number]
-const LONG_KEYS = new Set(['Comment', 'Text'])
-function entryOf(lines: readonly string[]): Map<string, string> {
+const HEADERS = ['Websites', 'Applications', 'Other Accounts', 'Notes']
+const LONG_KEYS = ['Comment', 'Text']
+function entryOf(lines: readonly string[]): Record<string, string> {
   const entry = new Map<string, string>()
-  let long: string | null = null
+  let long = ''
   for (const line of lines) {
-    if (long !== null) {
-      entry.set(long, `${entry.get(long) ?? ''}\n${line}`)
-      continue
-    }
     const colon = line.indexOf(':')
-    if (colon < 0) continue
-    const key = line.slice(0, colon).trim()
-    const value = line.slice(colon + 1).replace(/^ /, '')
-    entry.set(key, value)
-    if (LONG_KEYS.has(key)) long = key
+    if (long !== '') {
+      entry.set(long, `${entry.get(long) ?? ''}\n${line}`)
+    } else if (colon >= 0) {
+      const key = line.slice(0, colon).trim()
+      entry.set(key, line.slice(colon + 1).replace(/^ /, ''))
+      if (LONG_KEYS.includes(key)) long = key
+    }
   }
-  for (const key of LONG_KEYS) {
-    const value = entry.get(key)
-    if (value !== undefined) entry.set(key, value.replace(/\s+$/, ''))
-  }
-  return entry
+  if (long !== '') entry.set(long, entry.get(long)?.trimEnd() ?? '')
+  return Object.fromEntries(entry)
 }
-function sectionsOf(text: string): { header: Header; entries: Map<string, string>[] }[] {
-  const sections: { header: Header; entries: Map<string, string>[] }[] = []
-  let current: { header: Header; entries: Map<string, string>[] } | null = null
+function entriesOf(text: string): { header: string; entry: Record<string, string> }[] {
+  const entries: { header: string; entry: Record<string, string> }[] = []
+  let header = ''
   let lines: string[] = []
   const flush = (): void => {
-    if (current && lines.some((line) => line.trim() !== '')) current.entries.push(entryOf(lines))
+    if (lines.some((line) => line.trim() !== '')) entries.push({ header, entry: entryOf(lines) })
     lines = []
   }
-  for (const line of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
-    const header = HEADERS.find((one) => one === line.trim())
-    if (header && lines.every((one) => one.trim() === '')) {
-      flush()
-      current = { header, entries: [] }
-      sections.push(current)
+  for (const line of text.split(/\r?\n/)) {
+    if (HEADERS.includes(line.trim()) && lines.every((one) => one.trim() === '')) {
+      header = line.trim()
+      lines = []
     } else if (line.trim() === '---') {
       flush()
-    } else if (current) {
+    } else if (header !== '') {
       lines.push(line)
     }
   }
   flush()
-  return sections
+  return entries
 }
 export function parseKaspersky(text: string): Imported {
   const into = new Collector('Kaspersky')
-  for (const { header, entries } of sectionsOf(text)) {
-    for (const entry of entries) {
-      const get = (...keys: string[]): string => {
-        for (const key of keys) {
-          const value = entry.get(key)
-          if (value !== undefined && value !== '') return value
-        }
-        return ''
-      }
-      if (header === 'Notes') {
-        into.add(itemOf(noteOf(get('Name'), get('Text'))))
-        continue
-      }
-      into.add(
-        itemOf(
-          loginOf({
-            title: get('Website name', 'Application', 'Account name'),
-            urls: [get('Website URL')],
-            username: get('Login'),
-            password: get('Password'),
-            note: get('Comment'),
-            fields: fieldsOf([{ name: 'Login name', value: get('Login name') }]),
-          }),
-          { folder: header === 'Websites' ? null : header },
-        ),
-      )
+  for (const { header, entry } of entriesOf(text)) {
+    if (header === 'Notes') {
+      into.add(itemOf(noteOf(pick(entry, 'Name'), pick(entry, 'Text'))))
+      continue
     }
+    const content = loginOf({
+      title: pick(entry, 'Website name', 'Application', 'Account name'),
+      urls: [pick(entry, 'Website URL')],
+      username: pick(entry, 'Login'),
+      password: pick(entry, 'Password'),
+      note: pick(entry, 'Comment'),
+      fields: fieldsOf([{ name: 'Login name', value: pick(entry, 'Login name') }]),
+    })
+    into.add(itemOf(content, { folder: header === 'Websites' ? null : header }))
   }
   return into.result()
 }

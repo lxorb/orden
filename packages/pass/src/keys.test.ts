@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { newKey, newPair, seal, WrongSecret } from './crypto'
 import { blank, newEnvelope } from './envelope'
 import { KdfTooCostly } from './kdf'
+import { keyringIn } from './keyring'
 import {
   changePassword,
   isOldPasswordSeal,
-  keyringIn,
   newKeyring,
   newRecovery,
   openedWith,

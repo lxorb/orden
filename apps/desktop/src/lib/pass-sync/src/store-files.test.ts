@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { blank } from '@orden/pass/envelope'
-import { FILE_PART } from '@orden/pass/files'
+import { FILE_PART } from '@orden/pass/file-sizes'
 import type { Alias } from '@orden/pass/types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'

@@ -1,27 +1,33 @@
-import type { Content, Field, FieldKind, IdentityKey, MatchRule, Passkey, Section, Website } from '../types'
 import { blank } from '../envelope'
+import { jsonIn, type Fields } from '../shape'
+import type { Content, Field, IdentityKey, MatchRule, Section } from '../types'
 import {
   Collector,
   ImportError,
   cardOf,
+  customOf,
   dateOf,
+  dayOf,
   fieldOf,
+  folderPaths,
   identityOf,
   itemOf,
   jsonOf,
   listOf,
   loginOf,
   noteOf,
+  passkeyOf,
   recordOf,
   sectionOf,
   skippedOnly,
+  sshOf,
   stringOf,
   textOf,
-  websitesMatched,
-  websitesOf,
+  valuesOf,
+  wifiOf,
   type Files,
+  type LoginParts,
 } from './build'
-import { customOf, dayOf, folderPaths, passkeyOf, sshOf, wifiOf } from './content'
 import { csvRecords, type CsvRecord } from './csv'
 import type { Imported } from './types'
 
@@ -73,160 +79,115 @@ const KNOWN = ['login', 'note', 'alias', 'creditCard', 'identity', 'sshKey', 'wi
 const IDENTITY_EXTRA = ['extraPersonalDetails', 'extraAddressDetails', 'extraContactDetails', 'extraWorkDetails']
 export function parseProton(data: string | Files): Imported {
   if (typeof data !== 'string') return parseProtonZip(data)
-  const text = data.charCodeAt(0) === 0xfeff ? data.slice(1) : data
-  const head = text.trimStart()
+  const head = data.trimStart()
   if (head.startsWith('-----BEGIN PGP')) return skippedOnly(NAME, ENCRYPTED)
-  if (head.startsWith('{')) return parseProtonJson(text)
-  return parseProtonCsv(text)
+  return head.startsWith('{') ? parseProtonJson(data) : parseProtonCsv(data)
 }
 function parseProtonZip(files: Files): Imported {
   const names = Object.keys(files)
   if (names.some((name) => name.endsWith('data.pgp'))) return skippedOnly(NAME, ENCRYPTED)
-  const json = names.find((name) => name.endsWith('data.json'))
-  const bytes = json === undefined ? undefined : files[json]
+  const bytes = files[names.find((name) => name.endsWith('data.json')) ?? '']
   if (bytes === undefined) throw new ImportError('The archive has no Proton Pass data.json.')
   return parseProtonJson(textOf(bytes))
 }
 function timestampText(value: unknown): string {
-  const seconds = recordOf(value).seconds
-  if (seconds !== undefined) return dayOf(dateOf(Number(stringOf(seconds))))
+  const { seconds } = recordOf(value)
+  if (seconds !== undefined) return dayOf(Number(stringOf(seconds)))
   const raw = stringOf(value)
-  if (raw === '') return ''
-  return /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : dayOf(dateOf(raw))
+  return /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : dayOf(raw)
 }
-function extraFieldOf(raw: unknown): Field | null {
-  const field = recordOf(raw)
+function extraFieldOf(field: Fields): Field {
   const name = stringOf(field.fieldName)
   const data = recordOf(field.data)
-  const type = stringOf(field.type)
-  let kind: FieldKind = 'text'
-  let value = stringOf(data.content)
-  if (type === 'hidden') kind = 'hidden'
-  else if (type === 'totp') {
-    kind = 'totp'
-    value = stringOf(data.totpUri)
-  } else if (type === 'timestamp') {
-    kind = 'date'
-    value = timestampText(data.timestamp)
+  switch (field.type) {
+    case 'hidden':
+      return fieldOf(name, stringOf(data.content), 'hidden')
+    case 'totp':
+      return fieldOf(name, stringOf(data.totpUri), 'totp')
+    case 'timestamp':
+      return fieldOf(name, timestampText(data.timestamp), 'date')
+    default:
+      return fieldOf(name, stringOf(data.content))
   }
-  return value === '' && name === '' ? null : fieldOf(name, value, kind)
 }
 function extraFieldsOf(raw: unknown): Field[] {
   return listOf(raw)
+    .map(recordOf)
     .map(extraFieldOf)
-    .filter((one): one is Field => one !== null)
+    .filter((field) => field.name !== '' || field.value !== '')
 }
 function sectionsOf(raw: unknown): Section[] {
-  return listOf(raw).map((one) => {
-    const section = recordOf(one)
-    return sectionOf(stringOf(section.sectionName), extraFieldsOf(section.sectionFields))
-  })
+  return listOf(raw)
+    .map(recordOf)
+    .map((section) => sectionOf(stringOf(section.sectionName), extraFieldsOf(section.sectionFields)))
 }
-function websitesWithModes(content: Record<string, unknown>): Website[] {
-  const autofill = listOf(content.autofillUrls)
-  if (autofill.length === 0) return websitesOf(listOf(content.urls).map(stringOf))
-  return websitesMatched(autofill, (entry) => [entry.url, MODES[Number(entry.mode ?? 0)]])
+function urlsOf(autofill: unknown, urls: readonly string[]): NonNullable<LoginParts['urls']> {
+  const modes = listOf(autofill).map(recordOf)
+  if (modes.length === 0) return urls
+  return modes.map((one) => ({ url: stringOf(one.url), match: MODES[Number(one.mode ?? 0)] }))
 }
-function passkeysOf(raw: unknown): Passkey[] {
-  return listOf(raw).map((one) => {
-    const key = recordOf(one)
-    return passkeyOf({
-      rpId: stringOf(key.rpId) || stringOf(key.domain),
-      rpName: stringOf(key.rpName),
-      userName: stringOf(key.userName),
-      userDisplayName: stringOf(key.userDisplayName),
-      userHandle: stringOf(key.userHandle),
-      credentialId: stringOf(key.credentialId),
-      privateKey: stringOf(key.content),
-      created: dateOf(key.createTime),
-      note: stringOf(key.note),
-    })
-  })
-}
-function contentOf(item: Record<string, unknown>, aliasEmail: string): Content {
+function contentOf(item: Fields): Content {
   const data = recordOf(item.data)
   const meta = recordOf(data.metadata)
-  const title = stringOf(meta.name)
-  const note = stringOf(meta.note)
-  const fields = extraFieldsOf(data.extraFields)
   const content = recordOf(data.content)
-  const kind = stringOf(data.type)
-  switch (kind) {
+  const shared = {
+    title: stringOf(meta.name).trim(),
+    note: stringOf(meta.note),
+    fields: extraFieldsOf(data.extraFields),
+  }
+  switch (data.type) {
     case 'login': {
       const legacy = typeof content.username === 'string' && content.itemEmail === undefined
-      const login = loginOf({
-        title,
-        note,
-        email: legacy ? stringOf(content.username) : stringOf(content.itemEmail),
+      const passkeys = listOf(content.passkeys).map(recordOf)
+      return loginOf({
+        ...shared,
+        email: stringOf(legacy ? content.username : content.itemEmail),
         username: legacy ? '' : stringOf(content.itemUsername),
         password: stringOf(content.password),
         totp: stringOf(content.totpUri),
-        fields,
-        passkeys: passkeysOf(content.passkeys),
+        urls: urlsOf(content.autofillUrls, listOf(content.urls).map(stringOf)),
+        passkeys: passkeys.map((key) =>
+          passkeyOf({ ...key, rpId: stringOf(key.rpId) || key.domain }, stringOf(key.content), key.createTime),
+        ),
       })
-      return { ...login, websites: websitesWithModes(content) }
     }
-    case 'note':
-      return noteOf(title, note, fields)
     case 'alias':
-      return {
-        ...blank('alias'),
-        title: title.trim(),
-        note,
-        fields,
-        address: aliasEmail,
-        provider: 'manual',
-        enabled: true,
-      }
+      return { ...blank('alias'), ...shared, address: stringOf(item.aliasEmail) }
     case 'creditCard':
       return cardOf({
-        title,
-        note,
-        fields,
+        ...shared,
         holder: stringOf(content.cardholderName),
         number: stringOf(content.number),
         expiry: stringOf(content.expirationDate),
         code: stringOf(content.verificationNumber),
         pin: stringOf(content.pin),
       })
-    case 'identity': {
-      const values: Partial<Record<IdentityKey, string>> = {}
-      for (const [from, to] of Object.entries(IDENTITY)) values[to] = stringOf(content[from])
-      const identity = identityOf({
-        title,
-        note,
-        fields,
-        values,
+    case 'identity':
+      return identityOf({
+        ...shared,
+        values: valuesOf(content, IDENTITY),
         extra: IDENTITY_EXTRA.flatMap((key) => extraFieldsOf(content[key])),
+        sections: sectionsOf(content.extraSections),
       })
-      return {
-        ...identity,
-        sections: [...identity.sections, ...sectionsOf(content.extraSections).filter((one) => one.fields.length > 0)],
-      }
-    }
     case 'sshKey':
       return sshOf({
-        title,
-        note,
-        fields,
+        ...shared,
         privateKey: stringOf(content.privateKey),
         publicKey: stringOf(content.publicKey),
         sections: sectionsOf(content.sections),
       })
     case 'wifi':
       return wifiOf({
-        title,
-        note,
-        fields,
+        ...shared,
         ssid: stringOf(content.ssid),
         password: stringOf(content.password),
         security: WIFI[Number(content.security ?? 0)] ?? '',
         sections: sectionsOf(content.sections),
       })
     case 'custom':
-      return customOf({ title, note, fields, sections: sectionsOf(content.sections) })
+      return customOf({ ...shared, sections: sectionsOf(content.sections) })
     default:
-      return noteOf(title, note, fields)
+      return noteOf(shared.title, shared.note, shared.fields)
   }
 }
 function parseProtonJson(text: string): Imported {
@@ -234,28 +195,20 @@ function parseProtonJson(text: string): Imported {
   if (root.encrypted === true) return skippedOnly(NAME, ENCRYPTED)
   if (root.vaults === undefined) throw new ImportError('This is not a Proton Pass export.')
   const into = new Collector(NAME)
-  for (const rawVault of Object.values(recordOf(root.vaults))) {
-    const vault = recordOf(rawVault)
-    const name = stringOf(vault.name) || NAME
-    into.vault(name)
+  for (const vault of Object.values(recordOf(root.vaults)).map(recordOf)) {
+    const folders = listOf(vault.folders).map(recordOf)
     const paths = folderPaths(
-      listOf(vault.folders).map((one) => {
-        const folder = recordOf(one)
-        const parent = stringOf(folder.parentFolderId)
-        return {
-          id: stringOf(folder.folderId),
-          name: stringOf(folder.name),
-          parent: parent === '' ? null : parent,
-        }
-      }),
+      folders.map((folder) => ({
+        id: stringOf(folder.folderId),
+        name: stringOf(folder.name),
+        parent: stringOf(folder.parentFolderId),
+      })),
     )
-    for (const rawItem of listOf(vault.items)) {
-      const item = recordOf(rawItem)
-      const content = contentOf(item, stringOf(item.aliasEmail))
-      const title = content.title
+    for (const item of listOf(vault.items).map(recordOf)) {
+      const content = contentOf(item)
       const kind = stringOf(recordOf(item.data).type)
-      if (!KNOWN.includes(kind)) into.skip(`Kept as a note: Orden has no kind for "${kind}".`, title)
-      if (listOf(item.files).length > 0) into.skip('Its attachments were not imported.', title)
+      if (!KNOWN.includes(kind)) into.keptAsNote(kind, content.title)
+      if (listOf(item.files).length > 0) into.skip('Its attachments were not imported.', content.title)
       into.add(
         itemOf(content, {
           created: dateOf(item.createTime),
@@ -264,40 +217,26 @@ function parseProtonJson(text: string): Imported {
           trashed: Number(item.state) === 2,
           folder: paths.get(stringOf(item.folderId)) ?? null,
         }),
-        name,
+        stringOf(vault.name),
       )
     }
   }
   return into.result()
 }
-function jsonIn(text: string): unknown {
-  try {
-    return JSON.parse(text) as unknown
-  } catch {
-    return null
-  }
-}
-function csvWebsites(row: CsvRecord): Website[] {
-  const autofill = listOf(jsonIn(row.autofillUrls ?? ''))
-  if (autofill.length > 0) return websitesWithModes({ autofillUrls: autofill })
-  return websitesOf((row.url ?? '').split(/,\s*|\r?\n/))
-}
 function csvContentOf(row: CsvRecord, hasEmail: boolean): Content | null {
-  const title = row.name ?? ''
-  const note = row.note ?? ''
+  const { name: title = '', note = '', email = '', username = '' } = row
   switch (row.type ?? '') {
     case '':
-    case 'login': {
-      const login = loginOf({
+    case 'login':
+      return loginOf({
         title,
         note,
-        email: hasEmail ? (row.email ?? '') : (row.username ?? ''),
-        username: hasEmail ? (row.username ?? '') : '',
+        email: hasEmail ? email : username,
+        username: hasEmail ? username : '',
         password: row.password ?? '',
         totp: row.totp ?? '',
+        urls: urlsOf(jsonIn(row.autofillUrls ?? ''), (row.url ?? '').split(/,\s*|\r?\n/)),
       })
-      return { ...login, websites: csvWebsites(row) }
-    }
     case 'creditCard': {
       const card = recordOf(jsonIn(note))
       return cardOf({
@@ -312,14 +251,11 @@ function csvContentOf(row: CsvRecord, hasEmail: boolean): Content | null {
     }
     case 'identity': {
       const raw = recordOf(jsonIn(note))
-      const values: Partial<Record<IdentityKey, string>> = {}
-      for (const [from, to] of Object.entries(IDENTITY)) values[to] = stringOf(raw[from])
-      return identityOf({ title, note: stringOf(raw.note), values })
+      return identityOf({ title, note: stringOf(raw.note), values: valuesOf(raw, IDENTITY) })
     }
     case 'alias': {
-      const address = [row.email, row.username].find((one) => one !== undefined && one !== '') ?? ''
-      if (address === '') return null
-      return { ...blank('alias'), title, note, address, provider: 'manual', enabled: true }
+      const address = email || username
+      return address === '' ? null : { ...blank('alias'), title, note, address }
     }
     default:
       return noteOf(title, note)
@@ -340,8 +276,7 @@ function parseProtonCsv(text: string): Imported {
     if (!['', 'login', 'note', 'creditCard', 'identity', 'alias'].includes(type)) {
       into.skip(`Kept as a note: a Proton Pass CSV holds only the note of a "${type}".`, content.title)
     }
-    const parts = { created: dateOf(row.createTime ?? ''), modified: dateOf(row.modifyTime ?? '') }
-    into.add(itemOf(content, parts), row.vault ?? '')
+    into.add(itemOf(content, { created: dateOf(row.createTime), modified: dateOf(row.modifyTime) }), row.vault)
   }
   return into.result()
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { totpOf } from './build'
-import { keeperFolderOf, parseKeeper } from './keeper'
+import { parseKeeper } from './keeper'
 
 const OTP = 'otpauth://totp/x?secret=JBSWY3DPEHPK3PXP&issuer=&algorithm=SHA1&digits=6&period=30'
 const JSON_EXPORT = JSON.stringify({
@@ -77,12 +77,6 @@ const JSON_EXPORT = JSON.stringify({
     { title: 'Photo', $type: 'photo', notes: 'beach' },
   ],
 })
-describe('keeperFolderOf', () => {
-  it('splits on single backslashes and keeps doubled ones', () => {
-    expect(keeperFolderOf('Work\\Projects\\2025')).toBe('Work/Projects/2025')
-    expect(keeperFolderOf('Dev\\Name\\\\with')).toBe('Dev/Name\\with')
-  })
-})
 describe('parseKeeper json', () => {
   it('reads each kind of record', () => {
     const { vaults, skipped } = parseKeeper(JSON_EXPORT)
@@ -144,12 +138,12 @@ describe('parseKeeper json', () => {
 describe('parseKeeper csv', () => {
   it('reads the columns and the custom pairs', () => {
     const csv =
-      'Personal\\Mail,Mail,me@example.com,"p,w",https://mail.example.com,"a\nb",,TFC:Keeper,JBSWY3DPEHPK3PXP,PIN,1234\n' +
+      'Personal\\Mail\\\\Post,Mail,me@example.com,"p,w",https://mail.example.com,"a\nb",,TFC:Keeper,JBSWY3DPEHPK3PXP,PIN,1234\n' +
       ',Shared one,bob,pw,,,Team,\n'
     const { vaults } = parseKeeper(csv)
     const items = vaults.flatMap((v) => v.items)
     expect(items[0]).toMatchObject({
-      folder: 'Personal/Mail',
+      folder: 'Personal/Mail\\Post',
       content: {
         email: 'me@example.com',
         password: 'p,w',
