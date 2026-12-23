@@ -547,6 +547,37 @@ fn a_scan_that_cannot_put_a_note_back_names_the_note_and_not_its_hidden_name() {
     assert!(!said.contains(".orden.aside"), "{said}");
     assert_eq!(names(dir.path()), [".a.md.7-0.orden.aside"]);
 }
+#[cfg(unix)]
+#[test]
+fn a_note_that_cannot_be_put_back_is_there_unread_and_never_written_over_until_it_is_back() {
+    use std::os::unix::fs::PermissionsExt;
+    for name in ["a.md".to_owned(), format!("{}.md", "a".repeat(240))] {
+        let dir = tempfile::tempdir().expect("a space");
+        let note = dir.path().join(name);
+        let aside = aside::aside_of(&note).expect("a hidden name");
+        std::fs::write(&aside, "words").expect("a note left aside");
+        let may = |mode| {
+            let mode = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(dir.path(), mode).expect("the folder's mode");
+        };
+        let asked = || aside::back_at(&note);
+        may(0o555);
+        assert!(asked().is_err(), "nothing moves in a folder that is read only");
+        may(0o755);
+        assert_eq!(notes::looked(&note), notes::Look::Unread { token: None });
+        assert_eq!(notes::looked(&dir.path().join("b.md")), notes::Look::Gone);
+        let nothing = notes::Was::Nothing(notes::Nothing::None);
+        assert_eq!(write(&note, "mine", &nothing), Ok(notes::Wrote::Changed));
+        std::fs::write(&note, "new").expect("a new note at its name");
+        let taken = notes::removed_if(&note, &read(&note), notes::held);
+        assert_eq!(taken, Ok(notes::Wrote::Changed), "one file at a time lies aside for a name");
+        assert_eq!((words(&note), words(&aside)), ("new".into(), "words".into()));
+        std::fs::remove_file(&note).expect("the new note is gone again");
+        assert_eq!((asked(), asked()), (Ok(true), Ok(false)));
+        assert!(!aside.exists());
+        assert_eq!(words(&note), "words");
+    }
+}
 #[test]
 fn a_note_left_aside_comes_back_whatever_process_its_name_names() {
     if as_a_taker() {

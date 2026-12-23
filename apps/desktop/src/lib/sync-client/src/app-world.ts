@@ -49,7 +49,12 @@ const stamped = (path: string) =>
         () => false,
       )
 const thereOrUnsure = (path: string): Promise<boolean> => (isNative() ? fileThere(path) : stamped(path))
-const look = (path: string): Promise<Read> => lookOnDisk(path, !isNative())
+async function look(path: string): Promise<Read> {
+  const seen = await lookOnDisk(path, !isNative())
+  if (!isNative() || seen.kind !== 'unread' || seen.token) return seen
+  const back = await invoke<boolean>('put_back_note', { path }).catch(() => false)
+  return back ? lookOnDisk(path) : seen
+}
 function diskOf(telling: Telling): Disk {
   const acting = <T>(path: string, act: () => Promise<T>, then: (done: T) => unknown) =>
     telling.holdingWrites(

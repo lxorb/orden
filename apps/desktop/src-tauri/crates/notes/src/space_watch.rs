@@ -243,7 +243,7 @@ async fn put_back_and_scanned(
         };
         trees.clone().held_off(finished).await?;
     }
-    restored_in(root.real.clone(), trees).await?;
+    let _ = restored_in(root.real.clone(), trees).await;
     off_the_runtime(move || scanned(&root, &listing)).await
 }
 fn scanned(root: &Root, listing: &Channel<Listing>) -> Result<(), String> {

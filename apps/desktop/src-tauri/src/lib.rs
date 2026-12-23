@@ -37,6 +37,7 @@ macro_rules! commands {
         tauri::generate_handler![
             orden_notes::notes::read_note,
             orden_notes::notes::look_note,
+            orden_notes::notes::put_back_note,
             orden_notes::notes::write_note,
             orden_notes::notes::write_bytes,
             orden_notes::notes::delete_note,
@@ -996,7 +997,7 @@ mod tests {
 }
 #[cfg(test)]
 mod space_locks {
-    const WRITE_A_SPACE: [&str; 23] = [
+    const WRITE_A_SPACE: [&str; 24] = [
         "write_note",
         "write_bytes",
         "delete_note",
@@ -1018,6 +1019,7 @@ mod space_locks {
         "delete_space",
         "print_pdf",
         "run_pandoc",
+        "put_back_note",
         "space_scan",
         "working_scan",
     ];

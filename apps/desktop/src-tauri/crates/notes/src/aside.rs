@@ -1,45 +1,49 @@
-use std::borrow::Cow;
 use std::cell::Cell;
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use orden_base::carry::rename_new;
 use orden_base::lane::off_the_runtime;
 use orden_base::letters::within;
 use orden_base::paths::{cannot, first_spot, MAX_DEPTH};
 use orden_base::trees::Trees;
+use sha2::{Digest as _, Sha256};
 
-use crate::space_watch::ignored;
+use crate::space_watch::{ignored, says_gone};
 use crate::tree::MAX_ENTRIES;
 
-const KIND: &str = ".orden.aside";
+const KIND: &str = ".orden-aside";
+const FORMER: &str = ".orden.aside";
 const MOST_NAME: usize = 255;
-static TAKES: AtomicU64 = AtomicU64::new(0);
 
 pub fn aside_of(target: &Path) -> Result<PathBuf, String> {
     let (Some(parent), Some(name)) = (target.parent(), target.file_name()) else {
         return Err(format!("{} has no folder to write into", target.display()));
     };
-    let mark = format!(".{}-{}{KIND}", std::process::id(), TAKES.fetch_add(1, Ordering::Relaxed));
-    let name = name.to_string_lossy();
-    Ok(parent.join(format!(".{}{mark}", fitted(&name, MOST_NAME - 1 - mark.len()))))
+    let name = fitted(&name.to_string_lossy(), MOST_NAME - 1 - KIND.len());
+    Ok(parent.join(format!(".{name}{KIND}")))
 }
-fn fitted(name: &str, room: usize) -> Cow<'_, str> {
+fn fitted(name: &str, room: usize) -> String {
     if name.len() <= room {
-        return Cow::Borrowed(name);
+        return name.to_owned();
     }
     let ending = name.rfind('.').filter(|&dot| dot > 0 && name.len() - dot <= room / 2);
     let ending = ending.and_then(|dot| name.get(dot..)).unwrap_or_default();
-    Cow::Owned(format!("{}{ending}", within(name, room - ending.len())))
+    let hash = format!("{:x}", Sha256::digest(name));
+    let ending = format!("-{}{ending}", within(&hash, 16));
+    format!("{}{ending}", within(name, room - ending.len()))
 }
-fn taken_from(aside: &str) -> Option<&str> {
-    let (name, mark) = aside.strip_prefix('.')?.strip_suffix(KIND)?.rsplit_once('.')?;
-    let (pid, take) = mark.split_once('-')?;
-    let digits = |part: &str| !part.is_empty() && part.bytes().all(|one| one.is_ascii_digit());
-    (digits(pid) && digits(take) && !matches!(name, "" | "." | "..")).then_some(name)
+pub fn taken_from(aside: &str) -> Option<&str> {
+    let aside = aside.strip_prefix('.')?;
+    let name = aside.strip_suffix(KIND).or_else(|| {
+        let (name, mark) = aside.strip_suffix(FORMER)?.rsplit_once('.')?;
+        let (pid, take) = mark.split_once('-')?;
+        let digits = |part: &str| !part.is_empty() && part.bytes().all(|one| one.is_ascii_digit());
+        (digits(pid) && digits(take)).then_some(name)
+    })?;
+    (!matches!(name, "" | "." | "..")).then_some(name)
 }
 pub fn put_back(aside: &Path, target: &Path) -> Result<(), String> {
     let failed = Cell::new(None);
@@ -60,6 +64,19 @@ pub fn put_back(aside: &Path, target: &Path) -> Result<(), String> {
         eprintln!("orden: {} was put back as {}", target.display(), spot.display());
     }
     Ok(())
+}
+pub fn kept_aside(target: &Path) -> bool {
+    aside_of(target).is_ok_and(|aside| match fs::symlink_metadata(aside) {
+        Ok(meta) => !meta.is_dir(),
+        Err(error) => !says_gone(&error),
+    })
+}
+pub fn back_at(target: &Path) -> Result<bool, String> {
+    let kept = kept_aside(target);
+    if kept {
+        put_back(&aside_of(target)?, target)?;
+    }
+    Ok(kept)
 }
 pub async fn restored_in(root: PathBuf, trees: Trees) -> Result<(), String> {
     restored_from(off_the_runtime(move || left_in(&root)).await, trees).await

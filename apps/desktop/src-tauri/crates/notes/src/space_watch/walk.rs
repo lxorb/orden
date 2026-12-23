@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::identity::{drive_identity, identity};
+use crate::aside::taken_from;
 use crate::tree::MAX_ENTRIES;
 use orden_base::clock;
 use orden_base::paths::MAX_DEPTH;
@@ -134,16 +135,24 @@ fn listed_in(root: &Path, rel: &Path) -> std::io::Result<Vec<Walked>> {
     for entry in fs::read_dir(root.join(rel))? {
         let entry = entry?;
         if let Ok(name) = entry.file_name().into_string() {
+            let kind = entry.file_type().ok();
+            let is_dir = kind.is_some_and(|kind| kind.is_dir());
+            let aside = taken_from(&name).filter(|_| !is_dir).map(str::to_owned);
+            let unread = aside.is_some();
+            let name = aside.unwrap_or(name);
             if ignored(&name) && !carried(&rel.join(&name)) {
                 orden_base::carry::left_over(&entry.path());
                 continue;
             }
-            names.push((name, entry.file_type().is_ok_and(|kind| kind.is_symlink())));
+            names.push((name, unread, kind.is_some_and(|kind| kind.is_symlink())));
         }
     }
     names.sort_unstable();
-    let walked = names.into_iter().filter_map(|(name, link)| {
+    let walked = names.into_iter().filter_map(|(name, unread, link)| {
         let rel = rel.join(name);
+        if unread {
+            return Some(Walked::Unread(rel));
+        }
         if link {
             return Some(Walked::Link(rel));
         }
@@ -230,9 +239,9 @@ pub fn everything(root: &Path) -> Result<Vec<Found>, String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{everything, ignored, walk};
     #[cfg(unix)]
-    use super::{present, Walked};
+    use super::present;
+    use super::{everything, ignored, walk, Walked};
     use orden_base::paths::link_to;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -271,6 +280,23 @@ mod tests {
         assert!(picture.mtime > 0);
         assert!(picture.id.is_some());
         assert!(all[1].dir && all[1].id.is_some());
+    }
+    #[test]
+    fn a_file_left_aside_is_listed_as_unread_under_its_name_beside_all_the_others() {
+        let dir = tempfile::tempdir().expect("a folder");
+        for name in [".a.md.7-0.orden.aside", ".b.md.orden-aside", "c.md"] {
+            fs::write(dir.path().join(name), "words").expect("a file");
+        }
+        fs::create_dir(dir.path().join(".d.md.orden-aside")).expect("a folder");
+        let (mut read, mut unread) = (Vec::new(), Vec::new());
+        walk(dir.path(), Path::new(""), &mut 9, &mut |walked| match walked {
+            Walked::Entry(one) => read.push(one.rel),
+            Walked::Unread(rel) => unread.push(rel),
+            Walked::Link(_) => {}
+        })
+        .expect("a walk");
+        assert_eq!(read, [PathBuf::from("c.md")]);
+        assert_eq!(unread, [PathBuf::from("a.md"), PathBuf::from("b.md")]);
     }
     #[test]
     fn a_link_is_not_followed_or_listed() {

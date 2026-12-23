@@ -21,7 +21,7 @@ use orden_base::paths::{
 use orden_base::trees::trees_of;
 use sha2::{Digest as _, Sha256};
 
-use crate::aside::aside_of;
+use crate::aside::{aside_of, back_at, kept_aside};
 use crate::encoding::{rewritten, words_in};
 use crate::space_watch::KEPT;
 
@@ -75,6 +75,10 @@ pub async fn look_note(app: AppHandle, path: String) -> Result<Look, String> {
         Ok(looked(&target))
     })
     .await
+}
+#[tauri::command]
+pub async fn put_back_note(app: AppHandle, path: String) -> Result<bool, String> {
+    trees_of(&app, &[&path]).held_off(move || back_at(&in_spaces(&app, &path)?)).await
 }
 pub fn looked(target: &Path) -> Look {
     looked_as(target, held)
@@ -150,6 +154,7 @@ pub(crate) fn taken_as_read(
     let aside = aside_of(target)?;
     match rename_new(target, &aside) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) if kept_aside(target) => return Ok(None),
         moved => moved.map_err(|error| cannot("take", target, &error))?,
     }
     let same = seen(&aside, token, opened_file(&aside), identity).map(|seen| seen.is_some());
@@ -252,6 +257,7 @@ fn written_over<'a>(
     today: impl FnOnce() -> Result<Wrote, String>,
 ) -> Result<Wrote, String> {
     let token = match was {
+        Was::Nothing(Nothing::None) if kept_aside(target) => return Ok(Wrote::Changed),
         Was::Nothing(Nothing::None) => {
             return Ok(if made_new(target, new)? { Wrote::Landed(None) } else { Wrote::Changed });
         }
@@ -647,7 +653,11 @@ pub fn file_there(app: AppHandle, path: String) -> Result<bool, String> {
 fn there_or_unsure(target: &Path) -> bool {
     match fs::symlink_metadata(target) {
         Ok(_) => true,
-        Err(error) => !crate::space_watch::says_gone(&error) || under_a_dead_link(target),
+        Err(error) => {
+            !crate::space_watch::says_gone(&error)
+                || under_a_dead_link(target)
+                || kept_aside(target)
+        }
     }
 }
 fn under_a_dead_link(target: &Path) -> bool {
@@ -766,7 +776,7 @@ mod tests {
         }
         let here = HERE.with(|here| here.borrow().clone());
         for one in fs::read_dir(here).expect("the folder").filter_map(Result::ok) {
-            if one.file_name().to_string_lossy().ends_with(".orden.aside") {
+            if one.file_name().to_string_lossy().ends_with(".orden-aside") {
                 fs::write(one.path(), "never read").expect("bytes nobody read");
             }
         }
@@ -815,7 +825,7 @@ mod tests {
     #[test]
     fn a_remove_that_fails_names_the_note_and_not_the_hidden_name_it_was_held_under() {
         let dir = tempfile::tempdir().expect("a temp folder");
-        let (aside, note) = (dir.path().join(".a.md.7-0.orden.aside"), dir.path().join("a.md"));
+        let (aside, note) = (dir.path().join(".a.md.orden-aside"), dir.path().join("a.md"));
         fs::write(&aside, "words").expect("a note held aside");
         fs::write(&note, "theirs").expect("a new file at the name");
         let said = super::put_back(&aside, &note, &super::cannot("delete", &aside, &"busy"));

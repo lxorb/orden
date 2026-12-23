@@ -263,9 +263,11 @@ export async function scanned(how: Watching, root: string): Promise<void> {
   )
   const isUnread = (path: string) => unread.some((folder) => space.key(path).startsWith(folder))
   for (const { one, inside } of listed) {
-    if ((one.unlisted && !one.dir) || isUnread(inside) || !kept(engine, inside, one.dir)) continue
+    if (isUnread(inside) || !kept(engine, inside, one.dir)) continue
     const entry = space.at(inside)
-    if (!entry) {
+    if (one.unlisted && !one.dir) {
+      if (entry) await engine.foreign(one.path)
+    } else if (!entry) {
       if (!engine.ownWork(one.path)) await made(engine, space, one.path, one.dir)
     } else if ((entry.mtime !== one.mtime || entry.size !== one.size) && !one.dir) {
       await engine.foreign(one.path)

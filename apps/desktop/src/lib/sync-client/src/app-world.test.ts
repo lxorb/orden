@@ -7,6 +7,7 @@ const notes = new Map<string, string>()
 const renames: Record<string, unknown>[] = []
 const trashed: Record<string, unknown>[] = []
 const unreadable = new Set<string>()
+const aside = new Set<string>()
 const asked: { command: string; raw: boolean | undefined }[] = []
 const trees = new Map<string, unknown>()
 const deleted: string[] = []
@@ -74,6 +75,12 @@ vi.mock('../../platform/src/tauri', () => ({
       if (path.endsWith('.pdf') && (args as { alone?: boolean }).alone !== true) notes.delete(`${path}.highlights.json`)
       return Promise.resolve({ id: `trash:${path}` })
     }
+    if (command === 'put_back_note') {
+      if (!aside.has(path)) return Promise.resolve(false)
+      unreadable.delete(path)
+      notes.set(path, 'back')
+      return Promise.resolve(true)
+    }
     if (command === 'root_identity') return Promise.resolve(path === '/s' ? rootIs.id : null)
     if (command === 'file_stamp') return Promise.resolve(null)
     if (command === 'read_tree') {
@@ -116,6 +123,7 @@ beforeEach(() => {
   trashed.length = 0
   saved.length = 0
   unreadable.clear()
+  aside.clear()
   deleted.length = 0
   host.native = false
   host.desktop = false
@@ -341,6 +349,14 @@ describe('a file looked at', () => {
       expect(await disk.look('/s/Gone.md')).toEqual({ kind: 'unread' })
     },
   )
+  test('is put back first when it lies aside under its hidden name', async () => {
+    host.native = true
+    for (const path of ['/s/Aside.md', '/s/Latin.md']) unreadable.add(path)
+    aside.add('/s/Aside.md')
+    const { disk } = appWorld(() => null, telling)
+    expect(await disk.look('/s/Aside.md')).toMatchObject({ kind: 'text', text: 'back' })
+    expect(await disk.look('/s/Latin.md')).toEqual({ kind: 'unread' })
+  })
 })
 describe('a folder asked after', () => {
   test('is one when its own listing reads, whatever its children, and not one when that listing fails', async () => {

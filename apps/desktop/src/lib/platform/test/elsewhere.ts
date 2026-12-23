@@ -213,6 +213,7 @@ export const ELSEWHERE: readonly string[] = [
   'purge_snapshots',
   'purge_trash',
   'purge_trash_older_than',
+  'put_back_note',
   'quick_add_hide',
   'quick_add_key',
   'quick_add_tall',

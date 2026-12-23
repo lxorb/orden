@@ -189,7 +189,7 @@ describe('a whole scan of a space that is there', () => {
       },
     },
   })
-  test('hears all but an entry that could not be read, which is neither deleted, made nor read as changed', async () => {
+  test('hears all but an entry that could not be read, which is neither deleted nor made, only looked at again', async () => {
     const space = spaceOf(notes(3))
     const within = { ...space.entries.get(`${ROOT}/n0.md`), id: 'in', local_path: 'Shut/in.md' }
     space.entries.set(`${ROOT}/Shut/in.md`, within as never)
@@ -204,7 +204,7 @@ describe('a whole scan of a space that is there', () => {
       ])
     await scanned({ engine, ready: () => true } as unknown as Watching, ROOT)
     expect(engine.missing.mock.calls.map(([path]) => path)).toEqual([`${ROOT}/n2.md`])
-    expect(engine.foreign.mock.calls).toEqual([[`${ROOT}/n1.md`]])
+    expect(engine.foreign.mock.calls).toEqual([[`${ROOT}/n0.md`], [`${ROOT}/n1.md`]])
     expect(engine.created.mock.calls).toEqual([[`${ROOT}/New.md`, false, 'words']])
   })
 })
