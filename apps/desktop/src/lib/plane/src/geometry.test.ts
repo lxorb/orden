@@ -4,7 +4,6 @@ import {
   bounds,
   boxOf,
   caught,
-  dragged,
   edgeEnds,
   edgeMiddle,
   edgePath,
@@ -23,6 +22,7 @@ import {
   snapped,
   within,
 } from './geometry'
+import { reach } from './edits'
 
 function card(id: string, x: number, y: number, width = 100, height = 100): CanvasNode {
   return { id, type: 'text', x, y, width, height, text: '' }
@@ -131,6 +131,7 @@ describe('a rubber band', () => {
   })
 })
 describe('what a drag carries', () => {
+  const dragged = (on: Canvas, picked: string[]) => [...reach(on, picked)]
   const canvas: Canvas = {
     nodes: [group('g', 0, 0, 400, 400), card('in', 50, 50), card('out', 900, 900)],
     edges: [],

@@ -1,4 +1,4 @@
-import type { Canvas, CanvasEdge, CanvasNode, Shape, Side } from '@orden/markdown/canvas'
+import type { CanvasEdge, CanvasNode, Shape, Side } from '@orden/markdown/canvas'
 import type { Point } from '@orden/markdown/plane'
 
 export type { Point }
@@ -330,21 +330,6 @@ export function gathered(
     }
   }
   return reached
-}
-export function dragged(canvas: Canvas, picked: readonly string[]): string[] {
-  const moving = new Set(picked)
-  const groups = canvas.nodes.filter((node) => node.type === 'group' && moving.has(node.id))
-  let inside: ((group: Box) => CanvasNode[]) | null = null
-  gathered(
-    groups,
-    moving,
-    () =>
-      (inside ??= containing(
-        canvas.nodes.filter((node) => !node.locked),
-        boxOf,
-      )),
-  )
-  return [...moving]
 }
 export const HANDLES = [
   { id: 'nw', x: -1, y: -1 },

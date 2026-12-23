@@ -12,10 +12,12 @@ import {
   removed,
   resizedPick,
   rubbedOut,
+  sized,
   subset,
   wordsChanged,
   wordsLook,
   ungrouped,
+  withEnds,
   withLabel,
   withText,
 } from './edits'
@@ -191,6 +193,18 @@ describe('colouring', () => {
     const bare = coloured(painted, ['a'], null)
     expect(bare.nodes[0]).not.toHaveProperty('color')
   })
+})
+test('giving things what they already have is no change, so undo gets no empty step', () => {
+  const stroke: InkStroke = { id: 's', tool: 'pen', color: '3', size: 2, points: [] }
+  const group: CanvasNode = { id: 'g', type: 'group', x: 0, y: 0, width: 9, height: 9, label: 'Ideas', color: '3' }
+  const edge = { id: 'ab', fromNode: 'a', toNode: 'b', color: '3', label: 'leads to' }
+  const canvas = { ...canvasOf([group, card('a'), card('b')], [edge]), ink: [stroke] }
+  expect(coloured(canvas, ['g', 'ab', 's'], '3')).toBe(canvas)
+  expect(coloured(canvas, ['a', 's'], null)).toBe(canvas)
+  expect(withLabel(withLabel(canvas, 'g', 'Ideas '), 'ab', 'leads to')).toBe(canvas)
+  expect(withEnds(canvas, ['ab'], false, true)).toBe(canvas)
+  expect(sized(canvas, ['s'], 2)).toBe(canvas)
+  expect(locking(canvas, ['a'], false)).toBe(canvas)
 })
 describe('the words on things', () => {
   test('go on a group and come off it again', () => {
