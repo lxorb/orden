@@ -140,8 +140,13 @@ pub fn warm_search(app: AppHandle, root: String) -> Result<Warmth, String> {
 const BATCH: usize = 24;
 const HITS: &str = "orden://search-hits";
 #[derive(Serialize, Clone)]
-struct Batch {
+struct Batch<'a> {
     id: u32,
+    hits: &'a [Hit],
+}
+#[derive(Serialize)]
+pub struct Answer {
+    ended: Ended,
     hits: Vec<Hit>,
     loose: Vec<FuzzyHit>,
 }
@@ -154,7 +159,7 @@ pub fn search_space(
     limit: usize,
     asked: Asked,
     excluded: Vec<String>,
-) -> Result<Ended, String> {
+) -> Result<Answer, String> {
     let id = asked.id;
     let turn = Turn::of(asked);
     let app = window.app_handle();
@@ -163,15 +168,15 @@ pub fn search_space(
     let fuzzy = Fuzzy::new(&terms);
     let narrowed = fuzzy.asks().then(|| Matcher::in_turn(without_words(&query), turn.clone()));
     let matcher = Matcher::in_turn(query, turn.clone());
-    let mut pending: Vec<Hit> = Vec::new();
+    let mut hits: Vec<Hit> = Vec::new();
     let mut loose: Vec<FuzzyHit> = Vec::new();
-    let mut found = 0;
+    let mut told = 0;
     let (paths, mut ended) = notes_in(&dir)?;
     for path in paths {
         if turn.over() {
-            return Ok(Ended::Unread);
+            return Ok(Answer { ended: Ended::Unread, hits, loose: Vec::new() });
         }
-        if found >= limit {
+        if hits.len() >= limit {
             break;
         }
         let relative = relative_to(&dir, &path);
@@ -190,12 +195,12 @@ pub fn search_space(
         let name =
             path.file_name().map_or_else(String::new, |one| one.to_string_lossy().to_string());
         let note = Note::new(&shown, &relative, &name, &body);
-        let mut hits = matcher.hits(&note, limit.saturating_sub(found));
-        if !hits.is_empty() {
-            found += hits.len();
-            pending.append(&mut hits);
-            if pending.len() >= BATCH {
-                send(&window, id, &mut pending, Vec::new());
+        let mut here = matcher.hits(&note, limit.saturating_sub(hits.len()));
+        if !here.is_empty() {
+            hits.append(&mut here);
+            if let Some(new) = hits.get(told..).filter(|new| new.len() >= BATCH) {
+                let _ = app.emit_to(window.label(), HITS, Batch { id, hits: new });
+                told = hits.len();
             }
             continue;
         }
@@ -212,24 +217,14 @@ pub fn search_space(
             loose = best(loose, limit);
         }
     }
-    send(&window, id, &mut pending, best(loose, limit));
     let guessed = narrowed.map_or(Ended::Whole, |one| one.ended());
-    Ok(ended.max(matcher.ended()).max(guessed))
+    let ended = ended.max(matcher.ended()).max(guessed);
+    Ok(Answer { ended, hits, loose: best(loose, limit) })
 }
 fn best(mut loose: Vec<FuzzyHit>, most: usize) -> Vec<FuzzyHit> {
     loose.sort_by_key(|hit| Reverse(hit.score()));
     loose.truncate(most);
     loose
-}
-fn send(window: &tauri::Window, id: u32, pending: &mut Vec<Hit>, loose: Vec<FuzzyHit>) {
-    if pending.is_empty() && loose.is_empty() {
-        return;
-    }
-    let _ = window.app_handle().emit_to(
-        window.label(),
-        HITS,
-        Batch { id, hits: std::mem::take(pending), loose },
-    );
 }
 fn left_out(relative: &str, excluded: &HashSet<&str>) -> bool {
     if excluded.is_empty() {

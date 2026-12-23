@@ -82,13 +82,14 @@ async function searchNotes(
   const id = ++asked
   const lane = endsEarlier ? (page ??= crypto.randomUUID()) : null
   const { hearHere } = await import('../../windows/src/api')
-  const stop = await hearHere<{ id: number; hits?: Hit[]; loose?: FuzzyHit[] }>(HITS, (event) => {
-    const batch = event.payload
-    if (batch.id !== id) return
-    onFound({ hits: batch.hits ?? [], loose: batch.loose ?? [] })
+  let told = 0
+  const stop = await hearHere<{ id: number; hits: Hit[] }>(HITS, ({ payload }) => {
+    if (payload.id !== id) return
+    told += payload.hits.length
+    onFound({ hits: payload.hits, loose: [] })
   })
   try {
-    return await invoke<Ended>('search_space', {
+    const answer = await invoke<Found & { ended: Ended }>('search_space', {
       root,
       query: judged(query),
       terms,
@@ -96,6 +97,8 @@ async function searchNotes(
       asked: { id, lane },
       excluded,
     })
+    onFound({ hits: answer.hits.slice(told), loose: answer.loose })
+    return answer.ended
   } finally {
     stop()
   }
