@@ -1,9 +1,11 @@
+import { CodeBlocks, WORDS } from '@orden/markdown/fences'
+import { withoutCode } from '@orden/markdown/links'
 import type { Member, Mention } from './types'
 
 const WORDY = /[\p{L}\p{N}_]/u
 const SPECIALS = ['here', 'everyone'] as const
 export function mentionsIn(body: string, members: readonly Member[]): Mention[] {
-  const text = withoutCode(body)
+  const text = spoken(body)
   const labels = labelsOf(members)
   const found: Mention[] = []
   const add = (mention: Mention) => {
@@ -37,8 +39,12 @@ function calls(text: string, from: number, label: string): boolean {
   if (written.normalize('NFC').toLowerCase() !== label.normalize('NFC').toLowerCase()) return false
   return !WORDY.test(text.charAt(from + label.length))
 }
-function withoutCode(body: string): string {
-  const blank = (part: string) => part.replace(/[^\n]/g, ' ')
-  const fenced = body.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|(?![\s\S]))/gm, blank)
-  return fenced.replace(/(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, blank)
+function spoken(body: string): string {
+  const code = new CodeBlocks()
+  const words = body.split('\n').map((line) => (code.line(line) === WORDS ? line : ''))
+  return words
+    .join('\n')
+    .split(/\n[ \t\r]*\n/)
+    .map(withoutCode)
+    .join('\n\n')
 }

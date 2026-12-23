@@ -38,6 +38,10 @@ describe('mentions', () => {
     expect(mentionsIn('~~~ts\n@everyone\n~~~', MEMBERS)).toEqual([])
     expect(mentionsIn('```\n@Lucile never closed', MEMBERS)).toEqual([])
   })
+  it('reads a mention between two backticks that make no code', () => {
+    expect(mentionsIn('a ` here\n\n@Lucile, and a ` there', MEMBERS)).toEqual(['user:lucile'])
+    expect(mentionsIn('\\`@Lucile\\`', MEMBERS)).toEqual(['user:lucile'])
+  })
   it('finds nobody where nobody is called', () => {
     expect(mentionsIn('no one here', MEMBERS)).toEqual([])
     expect(mentionsIn('@', MEMBERS)).toEqual([])

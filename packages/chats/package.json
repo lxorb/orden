@@ -27,6 +27,9 @@
     "test": "vitest run",
     "check": "tsc --noEmit"
   },
+  "dependencies": {
+    "@orden/markdown": "workspace:*"
+  },
   "devDependencies": {
     "fast-check": "^4.10.2",
     "typescript": "^5.9.3",
