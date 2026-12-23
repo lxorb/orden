@@ -15,12 +15,11 @@ const M = 60_000
 let target: HTMLElement
 let close: (() => void) | undefined
 let written = ''
+let owners = 0
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 4, 13, 15, 0))
-  await time.opened({ owner: null, server: null, device: 'here' })
-  for (const one of time.spans) time.removeSpan(one.id)
-  for (const one of time.activities) time.removeActivity(one.id)
+  await time.opened({ owner: `tab-${(owners += 1)}`, server: null, device: 'here' })
   target = document.createElement('div')
   document.body.append(target)
   written = ''
