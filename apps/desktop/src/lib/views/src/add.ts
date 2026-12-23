@@ -73,9 +73,8 @@ export async function addNote(base: Base, at: number, file: string | null, made:
   const dir = folder !== undefined ? insideSpace(space.root, folder) : file ? folderOf(file) : space.root
   const title = noteName(made.title ?? 'Untitled')
   const name = await workspace.freeNameOnDisk(dir, `${title}.md`)
-  const link = made.template === undefined ? (view?.orden.template ?? base.orden.template) : made.template
-  const template = link ? templatePath(link, space) : null
-  const words = template === null ? '' : await templateWords(template, name.replace(/.md$/i, ''))
+  const link = made.template === undefined ? place.template : made.template
+  const words = link ? await templateWords(templatePath(link, space), name.replace(/\.md$/i, '')) : ''
   if (words === null) return null
   const props = withTemplate(words, joinedProperties(place.properties, askedProperties(made.properties)))
   Object.assign(props, idFor(base, space))

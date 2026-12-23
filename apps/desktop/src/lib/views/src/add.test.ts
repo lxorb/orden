@@ -7,6 +7,7 @@ const theirs = { id: 'theirs', name: 'Theirs', root: '/theirs' }
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     spaces: [theirs],
+    notes: [],
     activeSpace: theirs,
     freeNameOnDisk: (_dir: string, wanted: string) => Promise.resolve(wanted),
     loadTree: () => Promise.resolve(),
@@ -16,7 +17,6 @@ vi.mock('../../file-writes/src/api', () => ({
   writeNewNote: (path: string) => Promise.reject(new WriteRefused(path, 'read')),
 }))
 vi.mock('../../rows/src/api', () => ({ rows: {} }))
-vi.mock('./templates', () => ({}))
 const { addNote } = await import('./add')
 const { valuesAt } = await import('./columns')
 test('a note added in a group carries the value of the group as the notes of the view hold it', () => {
@@ -79,4 +79,12 @@ test('a note added to a base in a folder shared to be read is told so and nothin
     told()
   }
   expect(said).toEqual([SHARED_TO_READ])
+})
+test('a note whose template is gone is not made, and the reader is told', async () => {
+  const { NO_TEMPLATE } = await import('@orden/bases/agent')
+  const said: string[] = []
+  const told = providePort('shell.notice', { say: (words: string) => said.push(words) })
+  expect(await addNote(readBase('orden: { template: "[[Gone]]" }'), 0, null, { title: 'Plan' })).toBeNull()
+  told()
+  expect(said).toEqual([NO_TEMPLATE])
 })

@@ -2,6 +2,7 @@ export { readBase, writeBase } from '../base-file'
 export {
   editedBase,
   filledTemplate,
+  NO_TEMPLATE,
   noteName,
   rowPlace,
   rowTemplate,

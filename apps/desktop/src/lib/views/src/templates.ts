@@ -1,8 +1,9 @@
 import FileText from 'lucide/dist/esm/icons/file-text.mjs'
 import { bodyFor } from '@orden/markdown/note-name'
-import type { Entry } from '@orden/contracts'
+import { type Entry, sayNotice } from '@orden/contracts'
 import { protection } from '../../protect/src/api'
 import { fillTemplate, withoutTemplateKeys } from '@orden/bases'
+import { NO_TEMPLATE } from '@orden/bases/agent'
 import { menu } from '../../ui-kit/src/api'
 import { rows } from '../../rows/src/api'
 import {
@@ -50,11 +51,12 @@ export function templatePath(link: string, space = workspace.activeSpace): strin
   const found = byPath ?? byName
   return found ? insideSpace(root, found.relative) : null
 }
-export async function templateWords(path: string, title: string): Promise<string | null> {
-  if (protection.locked(path)) return ''
-  const text = await workspace.noteText(path)
-  if (text === null) return (await (await notices()).unread.there(path)) ? null : ''
-  return bodyFor(title, withoutTemplateKeys(fillTemplate(text, { title, ...clockHere() })))
+export async function templateWords(path: string | null, title: string): Promise<string | null> {
+  if (path !== null && protection.locked(path)) return ''
+  const text = path === null ? null : await workspace.noteText(path)
+  if (text !== null) return bodyFor(title, withoutTemplateKeys(fillTemplate(text, { title, ...clockHere() })))
+  if (path === null || !(await (await notices()).unread.there(path))) sayNotice(NO_TEMPLATE)
+  return null
 }
 export async function pickTemplate(): Promise<void> {
   const space = workspace.activeSpace
