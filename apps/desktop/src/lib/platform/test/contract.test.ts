@@ -63,7 +63,7 @@ import {
 } from '../src/api'
 import { assetRoute, assetStorePath } from '../src/asset-route'
 import { answeredCase } from '../src/space-paths'
-import { afterQuiet, LATE } from '../src/timing'
+import { afterQuiet, LATE, sentQuiet } from '../src/timing'
 import { ELSEWHERE } from './elsewhere'
 import { needPort, providePort, type WriteGate, WriteRefused } from '@orden/contracts'
 
@@ -217,10 +217,13 @@ describe('waiting', () => {
     expect([408, 429, 500, 503].every(passing)).toBe(true)
     expect([400, 401, 404].some(passing)).toBe(false)
   })
-  test('afterQuiet runs once the calls stop, and at most after its cap', () => {
+  test.each([
+    ['afterQuiet', afterQuiet],
+    ['sentQuiet', sentQuiet],
+  ])('%s runs once the calls stop, and by five waits however they go on', (_name, put) => {
     const ran = vi.fn()
-    const later = afterQuiet(ran, 100, 250)
-    for (let at = 0; at < 8; at++) {
+    const later = put(ran, 100)
+    for (let at = 0; at < 12; at++) {
       later()
       vi.advanceTimersByTime(50)
     }

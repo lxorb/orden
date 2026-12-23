@@ -2,7 +2,7 @@ import type { Invite } from '@orden/pass/wire'
 import { untrack } from 'svelte'
 import { account, BASE, request, type SignIn } from '../../accounts/src/api'
 import { unawaited } from '@orden/contracts'
-import { everyInFront, whenQuiet, roomDelay, log } from '../../platform/src/api'
+import { everyInFront, sentQuiet, roomDelay, log } from '../../platform/src/api'
 import { passOn } from '../../gates/src/api'
 import { hub } from '../../sync-client/src/api'
 import { deviceRows } from './device-rows'
@@ -114,7 +114,7 @@ export function startPassSync(): void {
   }
   const now = () => void synced()
   pass.synced = synced
-  pass.onLocalChange(whenQuiet(now, SETTLE))
+  pass.onLocalChange(sentQuiet(now, SETTLE))
   hub.on('pass', now)
   hub.opened(now)
   everyInFront(now, EVERY)

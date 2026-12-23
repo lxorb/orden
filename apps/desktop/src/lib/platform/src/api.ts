@@ -138,6 +138,7 @@ export {
   onceAFrame,
   oneAtATime,
   until,
+  sentQuiet,
   waited,
   whenQuiet,
 } from './timing'

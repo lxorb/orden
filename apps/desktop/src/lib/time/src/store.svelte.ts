@@ -1,7 +1,7 @@
 import { ACCENTS } from '../../theme/src/api'
 import { sayNotice, turned, unawaited, unlike } from '@orden/contracts'
 import { putOrBack } from '../../held-database/src/api'
-import { log, oneAtATime, whenQuiet } from '../../platform/src/api'
+import { log, oneAtATime, sentQuiet } from '../../platform/src/api'
 import { lastUsedOf } from './counted'
 import { openTimeDisk, type TimeDisk } from './disk'
 import { exchange, type TimeServer } from './exchange'
@@ -93,7 +93,7 @@ export class TimeStore {
   private opening: Promise<void> = Promise.resolve()
   private channel: BroadcastChannel | null = null
   private unheard: Heard[] | null = null
-  private readonly sendSoon = whenQuiet(() => void this.exchange(), SEND_AFTER)
+  private readonly sendSoon = sentQuiet(() => void this.exchange(), SEND_AFTER)
   constructor(private readonly open: (owner: string | null) => Promise<TimeDisk> = openTimeDisk) {}
   private readonly minutesRead = new KeptMinutes()
   opened(how: Opening): Promise<void> {

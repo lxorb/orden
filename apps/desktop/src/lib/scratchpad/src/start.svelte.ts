@@ -1,7 +1,7 @@
 import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
 import { links } from '../../link-index/src/api'
-import { RECONCILE_INTERVAL, inTurn, log, whenQuiet } from '../../platform/src/api'
+import { RECONCILE_INTERVAL, inTurn, log, sentQuiet } from '../../platform/src/api'
 import { padDisk } from './disk'
 import { isScratchpad, padTab, shown } from './is.svelte'
 import { takeLeftBehind } from './left-behind'
@@ -35,7 +35,7 @@ function exchange(): void {
       exchange()
     })
 }
-const soon = whenQuiet(exchange, AFTER_WRITING)
+const soon = sentQuiet(exchange, AFTER_WRITING)
 links.hearSaves((path, _words, arrived) => {
   if (!arrived && isScratchpad(path)) soon()
 })

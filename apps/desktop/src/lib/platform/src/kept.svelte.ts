@@ -1,7 +1,7 @@
 import { untrack } from 'svelte'
 import { type Folded, type Folding, meet, spacesOf, without } from './records'
 import { heardElsewhere, keep, parsed, storedText } from './stored'
-import { afterQuiet, type Later, whenQuiet } from './timing'
+import { afterQuiet, type Later, sentQuiet } from './timing'
 
 export class Kept<T> {
   private held = $state.raw<T>(undefined as T)
@@ -94,7 +94,7 @@ export abstract class KeptBySpace<T extends Folded> {
   }
   protected soon(root: string): void {
     const push = () => void untrack(() => this.push(root))
-    if (this.sending) (this.waiting[root] ??= whenQuiet(push, this.sending))()
+    if (this.sending) (this.waiting[root] ??= sentQuiet(push, this.sending))()
     else push()
   }
   private remake(make: (spaces: Record<string, T>) => Record<string, T>): void {

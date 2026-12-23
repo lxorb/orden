@@ -29,13 +29,15 @@ function later(ask: (fire: () => void) => void, stop: () => void, waiting: () =>
 const putOff = new Set<Later>()
 owes('work', () => eachAlone([...putOff], (one) => one.flush()))
 type Wait = number | (() => number)
-export function afterQuiet(run: () => void, ms: Wait, atMost = Number.POSITIVE_INFINITY): Later {
-  return quiet(run, ms, atMost, true)
+const fiveWaits = (wait: number) => wait * 5
+export function afterQuiet(run: () => void, ms: Wait, atMost?: number): Later {
+  return quiet(run, ms, atMost === undefined ? fiveWaits : () => atMost, true)
 }
+export const sentQuiet = (run: () => void, ms: Wait): Later => quiet(run, ms, fiveWaits, false)
 export function whenQuiet(run: () => void, ms: Wait, atMost = Number.POSITIVE_INFINITY): Later {
-  return quiet(run, ms, atMost, false)
+  return quiet(run, ms, () => atMost, false)
 }
-function quiet(run: () => void, ms: Wait, atMost: number, owed: boolean): Later {
+function quiet(run: () => void, ms: Wait, atMost: (wait: number) => number, owed: boolean): Later {
   let timer: ReturnType<typeof setTimeout> | undefined
   let since: number | undefined
   const stop = () => {
@@ -48,7 +50,7 @@ function quiet(run: () => void, ms: Wait, atMost: number, owed: boolean): Later 
     const now = Date.now()
     since ??= now
     const wait = typeof ms === 'number' ? ms : ms()
-    timer = setTimeout(fire, Math.max(0, Math.min(wait, since + atMost - now)))
+    timer = setTimeout(fire, Math.max(0, Math.min(wait, since + atMost(wait) - now)))
     if (owed) putOff.add(one)
   }
   const one = later(ask, stop, () => timer !== undefined, run)
