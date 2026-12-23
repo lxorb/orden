@@ -322,7 +322,7 @@ describe('a rewind', () => {
     busy.clear()
     now()
     try {
-      await review.rewind(thread, 'make', 'notes', null)
+      await review.rewind(thread, 'make', 'notes', panelOf())
     } finally {
       fake.unreadable.clear()
       fake.shared.clear()
