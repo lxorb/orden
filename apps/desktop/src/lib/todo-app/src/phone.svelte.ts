@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { afterQuiet, eachHanded, heardLinks, method, whenBack, wordSaid } from '../../platform/src/api'
 import { keepMoments, laidOut, occurrenceSeen, setMoments, type Todo } from '../../tasks-model/src/api'
 import { eachMinute } from '../../ui-controls/src/api'
@@ -46,17 +47,19 @@ export function watchPhone(todos: () => readonly Todo[], today: () => string, re
   let planned = ''
   let drawn = ''
   const tell = afterQuiet(() => {
-    void wordFor(alarms).then((word) => {
-      const held = todos()
-      const laid = laidOut(held, Date.now(), reminders.before, setMoments())
-      const plan = planOf(laid)
-      const shown = widgetOf(held, today())
-      if (alarms && plan !== planned) alarms.plan(word, plan)
-      if (alarms) keepMoments(laid.set)
-      if (widgets && shown !== drawn) widgets(word, shown)
-      planned = plan
-      drawn = shown
-    })
+    unawaited(
+      wordFor(alarms).then((word) => {
+        const held = todos()
+        const laid = laidOut(held, Date.now(), reminders.before, setMoments())
+        const plan = planOf(laid)
+        const shown = widgetOf(held, today())
+        if (alarms && plan !== planned) alarms.plan(word, plan)
+        if (alarms) keepMoments(laid.set)
+        if (widgets && shown !== drawn) widgets(word, shown)
+        planned = plan
+        drawn = shown
+      }),
+    )
   }, 600)
   const seen = () => {
     eachMinute()
