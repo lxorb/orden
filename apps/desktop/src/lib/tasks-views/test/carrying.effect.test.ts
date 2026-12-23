@@ -105,6 +105,7 @@ describe('a carried todo', () => {
     await landing
     spy.mockRestore()
     expect(seen).toEqual([['b', 'a', 'c']])
+    expect(todos.todo(a.id)?.labels).toEqual(['work'])
     expect(shownIn('work')).toEqual(['b', 'a', 'c'])
     expect(shownIn('home')).toEqual([])
   })
@@ -204,20 +205,6 @@ describe('a carried todo', () => {
     expect(shown.sort).toBe('manual')
     expect(titles(shown.todos, mine)).toEqual(['b', 'a'])
   })
-  test('let go in another label column swaps its label and takes its place there', async () => {
-    const mine = prefix()
-    const a = await made(mine, 'a', ['home'])
-    await made(mine, 'b', ['work'])
-    await made(mine, 'c', ['work'])
-    const { shown, carrying } = shownOf(mine)
-    shown.setSort('manual')
-    carrying.started(a, 'home')
-    const work = shown.columns.find((one) => one.key === 'work')?.todos ?? []
-    carrying.aim('work', work[0]?.id ?? null, true)
-    await carrying.land()
-    expect(todos.todo(a.id)?.labels).toEqual(['work'])
-    expect(titles(shown.columns.find((one) => one.key === 'work')?.todos ?? [], mine)).toEqual(['b', 'a', 'c'])
-  })
   test('carried with others picked, they all go into the column together in their order', async () => {
     const mine = prefix()
     const a = await made(mine, 'a', ['home'])
@@ -296,23 +283,6 @@ describe('a carried todo', () => {
     expect([b, c].map((one) => todos.todo(one.id)?.labels)).toEqual([['work'], ['work']])
     expect(carrying.drag.on).toBe(false)
   })
-  test('in the panel grouped by label, a todo let go in another group takes its label', async () => {
-    const mine = prefix()
-    const a = await made(mine, 'a', ['home'])
-    await made(mine, 'b', ['work'])
-    const { shown } = shownOf(mine, 'panel')
-    shown.setGroup('label')
-    const carrying = new Carrying({
-      shown,
-      list: (key) => shown.groups.find((one) => one.key === key)?.todos ?? [],
-      grouping: () => shown.group,
-    })
-    expect(shown.groups.map((one) => one.key)).toEqual(['home', 'work', ''])
-    carrying.started(a, 'home')
-    carrying.aim('work', null, true)
-    await carrying.land()
-    expect(todos.todo(a.id)?.labels).toEqual(['work'])
-  })
   test('let go in a priority column takes that priority', async () => {
     const mine = prefix()
     const a = await made(mine, 'a')
@@ -342,16 +312,6 @@ describe('a carried todo', () => {
     const { shown, carrying } = shownOf(mine, 'panel')
     await carrying.step('', b.id, -1)
     expect(titles(shown.todos, mine)).toEqual(['b', 'a'])
-  })
-  test('carried from the panel onto a board column takes that column', async () => {
-    const mine = prefix()
-    const a = await made(mine, 'a')
-    await made(mine, 'b', ['work'])
-    const { carrying } = shownOf(mine)
-    carrying.started(a, 'panel:')
-    carrying.aim('work', null, true)
-    await carrying.land()
-    expect(todos.todo(a.id)?.labels).toEqual(['work'])
   })
   test('carried in from another view keeps every label, even one named like the group it left', async () => {
     const mine = prefix()

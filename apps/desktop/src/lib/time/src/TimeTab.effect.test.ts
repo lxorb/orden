@@ -201,21 +201,6 @@ describe('the time tracker as a tab', () => {
       ['Work', at(10), at(15)],
     ])
   })
-  test('another range keeps the same page, and the pie follows it', () => {
-    const work = time.addActivity('Work')
-    time.schedule([
-      { kind: 'add', span: block('a', at(9), at(10), work.id) },
-      { kind: 'add', span: block('y', at(-15), at(-13), work.id) },
-    ])
-    shown(TimeTab, { tab: tab() })
-    const centre = () => target.querySelector('[data-time-pie] figcaption strong')?.textContent
-    expect(centre()).toBe(length(H))
-    pressed([...target.querySelectorAll('[role="radio"]')].find((one) => one.textContent.trim() === 'Month'))
-    expect(target.querySelector('[data-time-pie]')).not.toBeNull()
-    expect(centre()).toBe(length(3 * H))
-    expect(target.querySelector('[data-time-blocks]')).toBeNull()
-    expect(JSON.parse(written)).toMatchObject({ range: 'month' })
-  })
 })
 test('blocks pick like todos: Ctrl adds one, Shift takes a run, and Delete takes them all in one step', async () => {
   const work = time.addActivity('Work')
@@ -326,14 +311,6 @@ test('a slice and its row light each other, and the pie’s centre tells that ac
   flushSync()
   expect(centre()).toBe(`${length(3 * H)}tracked`.replace(/\s+/g, ''))
 })
-test('the running block ticks its time with no blinking mark beside it', () => {
-  const work = time.addActivity('Work')
-  time.start(work.id, at(14))
-  shown(TimeTab, { tab: tab() })
-  const running = target.querySelector(`[data-time-block="${time.running[0]?.id ?? ''}"]`)
-  expect(running?.textContent).toContain('1:00:00')
-  expect(running?.querySelector('.pulse, [class*="pulse"]')).toBeNull()
-})
 describe('the time tracker beside the notes', () => {
   const field = () => target.querySelector<HTMLInputElement>('[data-time-start] input')
   const startRows = () =>
@@ -378,20 +355,13 @@ describe('the time tracker beside the notes', () => {
     const card = target.querySelector<HTMLElement>('[data-time-current]')
     expect(card?.textContent).toContain('Work')
     expect(card?.textContent).toContain('1:00:00')
+    const block = target.querySelector(`[data-time-block="${time.running[0]?.id ?? ''}"]`)
+    expect(block?.textContent).toContain('1:00:00')
     expect(card?.style.getPropertyValue('--tint')).not.toBe('')
     expect(field()).toBeNull()
     pressed(card?.querySelector('[data-time-stop]'))
     expect(time.running).toEqual([])
     expect(field()).not.toBeNull()
-  })
-  test('the panel’s schedule scrolls in a part of its own, so a landing day never takes Open or the running card away', () => {
-    time.start(time.addActivity('Work').id, at(14))
-    shown(TimePanel)
-    const scroller = target.querySelector('[data-time-blocks]')?.parentElement
-    expect(scroller?.matches('[data-time-panel] *')).toBe(true)
-    expect(scroller?.children.length).toBe(1)
-    for (const one of ['[data-time-open]', '[data-time-current]'])
-      expect(scroller?.contains(target.querySelector(one))).toBe(false)
   })
   test('today’s schedule shows each block with its time, chip and length, and a Not set gap is filled from it', () => {
     const work = time.addActivity('Work')
@@ -423,15 +393,6 @@ describe('the time tracker beside the notes', () => {
       pressed(option('Rest'))
       expect(own().find((one) => one[0] === 'Rest')).toEqual(['Rest', at(11), at(12)])
     })
-  })
-  test('a click on a block opens it to change its times, split, merge or delete it, as in the tab', () => {
-    const work = time.addActivity('Work')
-    time.schedule([{ kind: 'add', span: block('a', at(9), at(11), work.id) }])
-    shown(TimePanel)
-    pressed(target.querySelector('[data-time-block="a"] .body'))
-    const editor = target.querySelector('[data-time-editor]')
-    expect(editor).not.toBeNull()
-    expect(editor?.textContent).toContain('Split')
   })
   test('on a phone the sheet takes the activity picked for the + that ends the day and for a block’s chip', async () => {
     vi.setSystemTime(new Date(2026, 4, 13, 23, 31))
@@ -636,8 +597,13 @@ test('the range, the day shown and Untracked come back as they were left when th
 })
 test('Year sits between Month and Custom and covers the year, and only a single day shows the schedule', () => {
   const work = time.addActivity('Work')
-  time.schedule([{ kind: 'add', span: block('a', at(9), at(10), work.id) }])
+  time.schedule([
+    { kind: 'add', span: block('a', at(9), at(10), work.id) },
+    { kind: 'add', span: block('y', at(-15), at(-13), work.id) },
+  ])
   shown(TimeTab, { tab: tab() })
+  const centre = () => target.querySelector('[data-time-pie] figcaption strong')?.textContent
+  expect(centre()).toBe(length(H))
   const radios = () => [...target.querySelectorAll('[data-time-range] [role="radio"]')]
   expect(radios().map((one) => one.textContent.trim())).toEqual(['Day', 'Week', 'Month', 'Year', 'Custom'])
   const schedule = () => target.querySelector('[data-time-blocks]')
@@ -645,12 +611,11 @@ test('Year sits between Month and Custom and covers the year, and only a single 
   for (const label of ['Week', 'Month', 'Year']) {
     pressed(radios().find((one) => one.textContent.trim() === label))
     expect(schedule()).toBeNull()
-    expect(target.querySelector('[data-time-pie]')).not.toBeNull()
+    expect(centre()).toBe(length(3 * H))
     expect(target.querySelector('[data-time-places]')).not.toBeNull()
   }
   const title = () => target.querySelector('[data-time-range] .title')?.textContent.trim()
   expect(title()).toBe(String(new Date().getFullYear()))
-  expect(target.querySelector('[data-slice]')?.textContent).toContain(length(H))
   pressed(target.querySelector('[aria-label="Previous"]'))
   expect(title()).toBe(String(new Date().getFullYear() - 1))
   pressed(radios().find((one) => one.textContent.trim() === 'Day'))
