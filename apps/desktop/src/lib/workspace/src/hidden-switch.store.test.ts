@@ -37,6 +37,10 @@ world.disk.folders.add('/spaces/Work').add('/spaces/Food')
 vi.stubGlobal('localStorage', memoryStorage())
 const { hiddenTabs, spaceSets, workspace } = await import('./api')
 const { pages } = await import('../../web-tab/src/api')
+const up = (id: string) => {
+  pages.of(id).become({ to: 'open', url: null })
+  pages.of(id).become({ to: 'opened', store: null })
+}
 const { sets } = await spaceSets()
 let working: string | null = null
 let eating: string | null = null
@@ -55,7 +59,7 @@ beforeAll(async () => {
   eating = workspace.activeTabId
   await sets.toSpace('work')
   await settle()
-  for (const id of [working, eating]) if (id) pages.of(id).live = true
+  for (const id of [working, eating]) if (id) up(id)
 })
 const last = (tab: string | null) => world.pauses.filter(([one]) => one === tab).at(-1)?.[1] ?? false
 

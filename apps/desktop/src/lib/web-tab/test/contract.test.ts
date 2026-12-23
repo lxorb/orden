@@ -2,7 +2,7 @@ import { webPages } from '@orden/contracts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { pages, siteMark } from '../src/api'
+import { type Page, pages, siteMark } from '../src/api'
 
 describe('the pages, to other modules', () => {
   test('are bound to the port once the api has loaded', () => {
@@ -26,4 +26,56 @@ describe('a web tab kept mounted behind another of its pane', () => {
     const bar = readFileSync(join(import.meta.dirname, '../src/WebBar.svelte'), 'utf8')
     expect(bar).toMatch(/untrack\(on \? arrive : leave\)/)
   })
+})
+const SITE = 'https://a.example/'
+type Life = Page['life']
+type LifeEvent = Parameters<Page['become']>[0]
+const EVENTS: LifeEvent[] = [
+  { to: 'open', url: SITE },
+  { to: 'opened', store: null },
+  { to: 'failed' },
+  { to: 'close' },
+  { to: 'again' },
+  { to: 'painted' },
+  { to: 'over', failure: null },
+  { to: 'go', url: SITE },
+  { to: 'go', url: 'https://b.example/' },
+  { to: 'loading', on: true },
+  { to: 'loading', on: false },
+  { to: 'frozen', on: true },
+  { to: 'frozen', on: false },
+]
+test('every state of a page answers every event, and only its own step leads into or out of a built page', () => {
+  const page = pages.of('every-state')
+  const states = new Map<string, Life>([[JSON.stringify(page.life), page.life]])
+  const ways = new Set<string>()
+  for (const life of states.values()) {
+    for (const event of EVENTS) {
+      page.life = life
+      page.become(event)
+      const then = page.life
+      if (then.at !== life.at) ways.add(`${life.at} ${event.to} ${then.at}`)
+      states.set(JSON.stringify(then), then)
+    }
+  }
+  expect(states.size).toBeLessThan(40)
+  expect([...ways].sort()).toEqual([
+    'live close none',
+    'live over over',
+    'none failed over',
+    'none failed refused',
+    'none open opening',
+    'opening close none',
+    'opening failed none',
+    'opening failed over',
+    'opening failed refused',
+    'opening opened live',
+    'opening over none',
+    'opening over over',
+    'over again none',
+    'over go none',
+    'over open opening',
+    'refused go none',
+    'refused open opening',
+  ])
 })

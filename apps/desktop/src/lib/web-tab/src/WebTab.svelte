@@ -140,7 +140,7 @@
   })
   $effect(() => (hole && !pages.still ? watchShifts(hole, chase) : undefined))
   $effect(() => {
-    if (!page.crashed || page.failure?.failure !== 'offline') return
+    if (page.life.at !== 'over' || page.life.failure?.failure !== 'offline') return
     const back = () => void pages.step(tab.id, 'reload')
     addEventListener('online', back)
     return () => removeEventListener('online', back)
@@ -701,8 +701,8 @@
     {:catch}
       <Unloaded />
     {/await}
-  {:else if isDesktop && page.crashed}
-    {@const failed = failedLook(page.failure?.failure ?? null, plainOrigin(address))}
+  {:else if isDesktop && page.life.at === 'over'}
+    {@const failed = failedLook(page.life.failure?.failure ?? null, plainOrigin(address))}
     <div class="card">
       <Mascot mood={failed.mood} />
       <p class="name">{failed.line}</p>
@@ -711,7 +711,7 @@
         <button class="orden-button" onclick={() => void pages.step(tab.id, 'reload')}> Reload </button>
       </div>
     </div>
-  {:else if isDesktop && page.openable}
+  {:else if isDesktop && page.life.at !== 'refused'}
     <div
       class="hole"
       data-web-tab={tab.id}
