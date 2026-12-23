@@ -297,6 +297,13 @@
     flex: none;
     width: 8.5rem;
   }
+  .title,
+  .name,
+  .by {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .title {
     flex: 1;
     min-width: 0;
@@ -305,9 +312,6 @@
     font-size: var(--text-base);
     font-weight: var(--weight-strong);
     color: var(--text-strong);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .body {
     padding: var(--space-4);
@@ -381,16 +385,10 @@
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
     color: var(--text-strong);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .by {
     font-size: var(--text-xs);
     color: var(--muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .state {
     flex: none;
