@@ -832,11 +832,12 @@ describe('chats', () => {
     const first = async (who: Key) => (await list(who))[0]
     test('what is said while the listing is being saved is in the listing a second later', async () => {
       const chat = await newChat()
-      await send('owner', chat, postOf('one'))
+      const named = (body: string) => postOf(body, { mentions: [user('writer')] })
+      await send('owner', chat, named('one'))
       const batch = env.DB.batch.bind(env.DB)
       let second: Promise<unknown> | undefined
       vi.spyOn(env.DB, 'batch').mockImplementationOnce(async (all) => {
-        second = send('owner', chat, postOf('two'))
+        second = send('owner', chat, named('two'))
         await vi.waitFor(() => {
           expect(logs.of(chat).state.db.prepare('select seq from events').all()).toHaveLength(2)
         })
@@ -844,9 +845,9 @@ describe('chats', () => {
       })
       await fireAt(201_000, chat)
       await second
-      expect(await first('writer')).toMatchObject({ lastSeq: 1 })
+      expect(await first('writer')).toMatchObject({ lastSeq: 1, mentions: 1 })
       await fireAt(203_000, chat)
-      expect(await first('writer')).toMatchObject({ lastSeq: 2 })
+      expect(await first('writer')).toMatchObject({ lastSeq: 2, mentions: 2 })
       expect(logs.of(chat).state.alarm).toBeNull()
     })
     test('a listing that could not be saved is saved a second later', async () => {

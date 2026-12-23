@@ -660,8 +660,9 @@ export class ChatLog implements DurableObject {
       .toArray()[0]
     const meta = metaOf(sql)
     const dirty = sql
-      .exec<{ who: string; read_seq: number }>('select who, read_seq from members where dirty = 1 limit 200')
+      .exec<{ who: string; read_seq: number }>('select who, read_seq from members where dirty > 0 limit 200')
       .toArray()
+    for (const { who } of dirty) sql.exec('update members set dirty = 2 where who = ?', who)
     await this.env.DB.batch([
       this.env.DB.prepare(
         `update chats set last_seq = ?, last_at = ?, last_by = ?, topic = ?, posting = ?,
@@ -677,9 +678,7 @@ export class ChatLog implements DurableObject {
           ).bind(chat, hubIdOf(one.who), one.read_seq, this.mentionsOf(one.who as Who)),
         ),
     ])
-    for (const one of dirty) {
-      sql.exec('update members set dirty = 0 where who = ? and read_seq = ?', one.who, one.read_seq)
-    }
+    for (const { who } of dirty) sql.exec('update members set dirty = 0 where who = ? and dirty = 2', who)
     setMeta(sql, 'flush_again', null)
     if (dirty.length === 200) this.flushSoon()
   }
