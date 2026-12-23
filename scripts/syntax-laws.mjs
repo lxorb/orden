@@ -64,6 +64,17 @@ const LAWS = {
       "PropertyDefinition > Identifier.value[name='fetch']": 'class Port { ask = fetch }',
     },
   },
+  'typed-surfaces': {
+    files: [DESKTOP],
+    ignores: TESTS,
+    message: 'A surface has the type its name has in the api of surfaces: correct that type and drop the cast.',
+    broken: {
+      'TSAsExpression CallExpression[callee.name=/^(surfaceLoad|registerSurfaces)$/]': "surfaceLoad('web') as Web",
+      "TSAsExpression CallExpression[callee.object.name='registry'][callee.property.name='load']":
+        "registry.load('web') as Web",
+      "CallExpression[callee.name='registerSurfaces'] TSAsExpression": 'registerSurfaces({ web: web as never })',
+    },
+  },
   'read-by-path': {
     files: TESTS,
     message:
