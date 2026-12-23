@@ -8,6 +8,7 @@ import {
   openOn,
   PANELS,
   panelsOn,
+  phoneRight,
   rightFrom,
   showing,
   sideOf,
@@ -148,7 +149,7 @@ describe('the time tracker panel (#2542)', () => {
     const sides = at(null, 'time', ['time'])
     expect(moving(sides, 'time', 'left')).toBe(sides)
     expect(mayLiveOn('time', 'left')).toBe(false)
-    expect(leftPanelFrom('time')).toBeNull()
+    expect(leftPanelFrom('time', rightFrom([]))).toBeNull()
   })
 })
 describe('the Tasks panel', () => {
@@ -164,9 +165,12 @@ describe('the Tasks panel', () => {
     expect(mayLiveOn('tree', 'left')).toBe(true)
   })
   test('so a window left on it on the left opens with that side shut', () => {
-    expect(leftPanelFrom('tasks')).toBeNull()
-    expect(leftPanelFrom('tree')).toBe('tree')
-    expect(leftPanelFrom(undefined)).toBeNull()
+    expect(leftPanelFrom('tasks', rightFrom([]))).toBeNull()
+    expect(leftPanelFrom('tree', rightFrom([]))).toBe('tree')
+    expect(leftPanelFrom(undefined, rightFrom([]))).toBeNull()
+  })
+  test('while a phone, where it is a tab of its own, starts again on it', () => {
+    expect(leftPanelFrom('tasks', phoneRight(rightFrom([])))).toBe('tasks')
   })
   test('and one saved on the left that lives on the right now is not put back on the left', () => {
     expect(leftPanelFrom('outline', ['outline', 'links'])).toBeNull()
