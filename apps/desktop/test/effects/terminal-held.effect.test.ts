@@ -1,6 +1,8 @@
+import { Terminal } from '@xterm/xterm'
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { idle, settle } from './settle'
+import { tmuxAnswers, typing, written } from './terminal'
 
 const asked: { command: string; args: Record<string, unknown> }[] = []
 let stillHeld = false
@@ -47,85 +49,6 @@ vi.mock('../../src/lib/crate/src/native', () => ({
   },
   invoke: () => Promise.resolve(null),
 }))
-let typing: ((data: string) => void) | null = null
-let tmuxAnswers = () => false
-const written: string[] = []
-let resets = 0
-vi.mock('@xterm/xterm', () => ({
-  Terminal: class {
-    cols = 80
-    rows = 24
-    options: Record<string, unknown> = {}
-    unicode = { activeVersion: '' }
-    modes = {
-      mouseTrackingMode: 'none',
-      sendFocusMode: false,
-      applicationCursorKeysMode: false,
-      applicationKeypadMode: false,
-      bracketedPasteMode: false,
-      synchronizedOutputMode: false,
-    }
-    buffer = { active: { type: 'normal' } }
-    parser = {
-      registerOscHandler: (code: number, heard: (data: string) => boolean) => {
-        if (code === 7770) tmuxAnswers = () => heard('tmux')
-      },
-    }
-    registerLinkProvider() {
-      return { dispose: () => undefined }
-    }
-    loadAddon(addon: { activate?: (term: unknown) => void }) {
-      addon.activate?.(this)
-    }
-    onData(listener: (data: string) => void) {
-      typing = listener
-    }
-    onBinary = () => undefined
-    onBell = () => ({ dispose: () => undefined })
-    onTitleChange = () => undefined
-    onResize = () => undefined
-    attachCustomKeyEventHandler = () => undefined
-    open = () => undefined
-    resize = () => undefined
-    write(data: unknown, then?: () => void) {
-      if (typeof data === 'string') written.push(data)
-      if (then) setTimeout(then, 0)
-    }
-    focus = () => undefined
-    dispose = () => undefined
-    clear = () => undefined
-    hasSelection = () => false
-    reset() {
-      resets += 1
-    }
-  },
-}))
-vi.mock('@xterm/xterm/css/xterm.css', () => ({}))
-vi.mock('@xterm/addon-fit', () => ({
-  FitAddon: class {
-    proposeDimensions = () => ({ cols: 80, rows: 24 })
-    fit = () => undefined
-  },
-}))
-vi.mock('@xterm/addon-search', () => ({
-  SearchAddon: class {
-    onDidChangeResults = () => undefined
-  },
-}))
-vi.mock('@xterm/addon-serialize', () => ({
-  SerializeAddon: class {
-    serialize = () => ''
-  },
-}))
-vi.mock('@xterm/addon-unicode11', () => ({
-  Unicode11Addon: class {
-    activate = () => undefined
-  },
-}))
-Object.defineProperty(document, 'fonts', {
-  configurable: true,
-  value: { load: () => Promise.resolve([]) },
-})
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { writeSpec } = await import('../../src/lib/terminal/src/spec')
 const { sessionOf } = await import('../../src/lib/terminal/src/sessions.svelte')
@@ -147,7 +70,6 @@ let place: HTMLElement
 beforeEach(() => {
   asked.length = 0
   written.length = 0
-  resets = 0
   stillHeld = false
   listed = []
   tmuxListed = []
@@ -189,6 +111,7 @@ async function connected() {
   return tab
 }
 test('a shell still running after a restart is attached to, not replaced by its saved screen', async () => {
+  const resets = vi.spyOn(Terminal.prototype, 'reset')
   stillHeld = true
   const tab = reopened('pwsh', 'k-held')
   await sessionOf(tab).attach(place, false)
@@ -198,7 +121,7 @@ test('a shell still running after a restart is attached to, not replaced by its 
   expect(written.join('')).not.toContain('saved-before')
   said({ screen: 'vim on its own screen', cols: 100, rows: 30 })
   await vi.waitFor(() => expect(written).toContain('vim on its own screen'))
-  expect(resets).toBe(1)
+  expect(resets).toHaveBeenCalledTimes(1)
 })
 test('a shell whose session is gone comes back from its saved screen and starts again', async () => {
   const tab = reopened('pwsh', 'k-gone')
@@ -218,7 +141,7 @@ test('a remote tab whose session still runs attaches at once, with no Reconnect 
 test('a connection that drops after it was up comes back by itself, to the same session', async () => {
   const tab = await connected()
   const key = spawns()[0]?.args.key
-  tmuxAnswers()
+  await tmuxAnswers()
   said({ exit: 255 })
   flushSync()
   expect(sessionOf(tab).offline).toBe(true)
@@ -229,10 +152,10 @@ test('a connection that drops after it was up comes back by itself, to the same 
 })
 test('a connection that keeps failing, also right after it was up, goes on trying, slower each time', async () => {
   await connected()
-  tmuxAnswers()
+  await tmuxAnswers()
   said({ exit: 255 })
   await vi.waitFor(() => expect(spawns()).toHaveLength(2), { timeout: 3000 })
-  tmuxAnswers()
+  await tmuxAnswers()
   said({ exit: 255 })
   await idle(1500)
   expect(spawns()).toHaveLength(2)
@@ -286,7 +209,7 @@ test.each([
   ['whose ssh was stopped by Ctrl+C on Windows', false, 0xc000013a],
 ])('a host %s is not taken for one without tmux', async (_what, answered, exit) => {
   const tab = await connected()
-  if (answered) tmuxAnswers()
+  if (answered) await tmuxAnswers()
   said({ exit })
   await idle(50)
   expect(spawns()).toHaveLength(1)
@@ -303,7 +226,7 @@ test('a tab another window took over only watches, until Take over gives it the 
   expect(session.writer).toBe(false)
   const bar = () => [...place.querySelectorAll<HTMLButtonElement>('.bar button')]
   expect(place.querySelector('.bar')?.textContent).toContain('Typing in another window')
-  typing?.('ls\r')
+  typing('ls\r')
   await idle(50)
   expect(calls('pty_write')).toHaveLength(0)
   bar()
@@ -313,7 +236,7 @@ test('a tab another window took over only watches, until Take over gives it the 
   expect(calls('pty_take')).toEqual([{ command: 'pty_take', args: { id: spawns()[0]?.args.id } }])
   said({ writer: true })
   flushSync()
-  typing?.('ls\r')
+  typing('ls\r')
   await vi.waitFor(() => expect(calls('pty_write')).toHaveLength(1))
   void unmount(surface, { outro: false })
 })

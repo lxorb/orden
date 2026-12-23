@@ -1,6 +1,7 @@
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { idle } from './settle'
+import { typing } from './terminal'
 
 const asked: { command: string; args: Record<string, unknown> }[] = []
 const machine = { busy: false, here: '/home/me' as string | null }
@@ -32,75 +33,6 @@ vi.mock('../../src/lib/crate/src/native', () => ({
   },
   invoke: () => Promise.resolve(null),
 }))
-let typing: ((data: string) => void) | null = null
-vi.mock('@xterm/xterm', () => ({
-  Terminal: class {
-    cols = 80
-    rows = 24
-    options: Record<string, unknown> = {}
-    unicode = { activeVersion: '' }
-    modes = {
-      mouseTrackingMode: 'none',
-      sendFocusMode: false,
-      applicationCursorKeysMode: false,
-      applicationKeypadMode: false,
-      bracketedPasteMode: false,
-      synchronizedOutputMode: false,
-    }
-    buffer = { active: { type: 'normal' } }
-    parser = { registerOscHandler: () => ({ dispose: () => undefined }) }
-    registerLinkProvider() {
-      return { dispose: () => undefined }
-    }
-    loadAddon(addon: { activate?: (term: unknown) => void }) {
-      addon.activate?.(this)
-    }
-    onData(listener: (data: string) => void) {
-      typing = listener
-    }
-    onBinary = () => undefined
-    onBell = () => ({ dispose: () => undefined })
-    onTitleChange = () => undefined
-    onResize = () => undefined
-    attachCustomKeyEventHandler = () => undefined
-    open = () => undefined
-    resize = () => undefined
-    write(_data: unknown, then?: () => void) {
-      if (then) setTimeout(then, 0)
-    }
-    focus = () => undefined
-    dispose = () => undefined
-    clear = () => undefined
-    hasSelection = () => false
-    reset = () => undefined
-  },
-}))
-vi.mock('@xterm/xterm/css/xterm.css', () => ({}))
-vi.mock('@xterm/addon-fit', () => ({
-  FitAddon: class {
-    proposeDimensions = () => ({ cols: 80, rows: 24 })
-    fit = () => undefined
-  },
-}))
-vi.mock('@xterm/addon-search', () => ({
-  SearchAddon: class {
-    onDidChangeResults = () => undefined
-  },
-}))
-vi.mock('@xterm/addon-serialize', () => ({
-  SerializeAddon: class {
-    serialize = () => ''
-  },
-}))
-vi.mock('@xterm/addon-unicode11', () => ({
-  Unicode11Addon: class {
-    activate = () => undefined
-  },
-}))
-Object.defineProperty(document, 'fonts', {
-  configurable: true,
-  value: { load: () => Promise.resolve([]) },
-})
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { writeSpec } = await import('../../src/lib/terminal/src/spec')
 const { sessionOf, goTo } = await import('../../src/lib/terminal/src/sessions.svelte')
@@ -154,7 +86,7 @@ test('a folder outside every space gets the cd too, though the app reads no file
 })
 test('after a program ends and its prompt comes back, the shell is sent again (#2274)', async () => {
   const tab = await shell('bash', 'k-after')
-  typing?.('make\r')
+  typing('make\r')
   expect(await goTo(tab.id, '/work')).toBe(false)
   await prompted()
   expect(await goTo(tab.id, '/work')).toBe(true)
@@ -166,12 +98,12 @@ test('after a program ends and its prompt comes back, the shell is sent again (#
 })
 test('nothing is typed while a builtin or cmdlet runs inside the shell itself, with no program under it (#2274)', async () => {
   const bash = await shell('bash', 'k-read')
-  typing?.('read name\r')
+  typing('read name\r')
   expect(await goTo(bash.id, '/work')).toBe(false)
-  typing?.('while true; do :; done\r')
+  typing('while true; do :; done\r')
   expect(await goTo(bash.id, '/work')).toBe(false)
   const pwsh = await shell('pwsh', 'k-sleep')
-  typing?.('Start-Sleep 15\r')
+  typing('Start-Sleep 15\r')
   expect(await goTo(pwsh.id, '/work')).toBe(false)
   await prompted()
   expect(await goTo(pwsh.id, '/work')).toBe(true)
@@ -190,7 +122,7 @@ test('zsh and fish, marked like the others now, get nothing while a builtin wait
     ['/usr/bin/fish', 'k-fish'],
   ] as const) {
     const tab = await shell(spec, key)
-    typing?.('read name\r')
+    typing('read name\r')
     expect(await goTo(tab.id, '/work')).toBe(false)
     await prompted()
     expect(await goTo(tab.id, '/work')).toBe(true)
@@ -204,9 +136,9 @@ test('nothing is typed into a shell already there, running a program or holding 
   machine.busy = true
   expect(await goTo(tab.id, '/work')).toBe(false)
   machine.busy = false
-  typing?.('git sta')
+  typing('git sta')
   expect(await goTo(tab.id, '/work')).toBe(false)
-  typing?.('\x15')
+  typing('\x15')
   await idle(20)
   expect(typed()).toEqual(['git sta', '\x15'])
   expect(await goTo(tab.id, '/work')).toBe(true)

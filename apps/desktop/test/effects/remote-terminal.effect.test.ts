@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { idle } from './settle'
+import { titling, typing, written } from './terminal'
 
 const asked: { command: string; args: Record<string, unknown> }[] = []
 let refuse = false
@@ -40,78 +41,6 @@ vi.mock('../../src/lib/crate/src/native', () => ({
   },
   invoke: () => Promise.resolve(null),
 }))
-let typing: ((data: string) => void) | null = null
-let titling: ((title: string) => void) | null = null
-const written: string[] = []
-vi.mock('@xterm/xterm', () => ({
-  Terminal: class {
-    cols = 80
-    rows = 24
-    options: Record<string, unknown> = {}
-    unicode = { activeVersion: '' }
-    modes = {
-      mouseTrackingMode: 'none',
-      sendFocusMode: false,
-      applicationCursorKeysMode: false,
-      applicationKeypadMode: false,
-      bracketedPasteMode: false,
-      synchronizedOutputMode: false,
-    }
-    buffer = { active: { type: 'normal' } }
-    parser = { registerOscHandler: () => ({ dispose: () => undefined }) }
-    registerLinkProvider() {
-      return { dispose: () => undefined }
-    }
-    loadAddon(addon: { activate?: (term: unknown) => void }) {
-      addon.activate?.(this)
-    }
-    onData(listener: (data: string) => void) {
-      typing = listener
-    }
-    onBinary = () => undefined
-    onBell = () => ({ dispose: () => undefined })
-    onTitleChange(listener: (title: string) => void) {
-      titling = listener
-    }
-    onResize = () => undefined
-    attachCustomKeyEventHandler = () => undefined
-    open = () => undefined
-    resize = () => undefined
-    write(data: unknown, then?: () => void) {
-      if (typeof data === 'string') written.push(data)
-      if (then) setTimeout(then, 0)
-    }
-    focus = () => undefined
-    dispose = () => undefined
-    clear = () => undefined
-  },
-}))
-vi.mock('@xterm/xterm/css/xterm.css', () => ({}))
-vi.mock('@xterm/addon-fit', () => ({
-  FitAddon: class {
-    proposeDimensions = () => ({ cols: 80, rows: 24 })
-    fit = () => undefined
-  },
-}))
-vi.mock('@xterm/addon-search', () => ({
-  SearchAddon: class {
-    onDidChangeResults = () => undefined
-  },
-}))
-vi.mock('@xterm/addon-serialize', () => ({
-  SerializeAddon: class {
-    serialize = () => ''
-  },
-}))
-vi.mock('@xterm/addon-unicode11', () => ({
-  Unicode11Addon: class {
-    activate = () => undefined
-  },
-}))
-Object.defineProperty(document, 'fonts', {
-  configurable: true,
-  value: { load: () => Promise.resolve([]) },
-})
 const { NoteDoc, Tab } = await import('../../src/lib/documents/src/api')
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { readSpec, writeSpec } = await import('../../src/lib/terminal/src/spec')
@@ -163,8 +92,8 @@ test('it is the system ssh for the host, named and coloured for it, whatever run
   expect(spawns()[0]?.args.shell).toBe('ssh:pi')
   await vi.waitFor(() => expect(tab.shown).toBe('pi'))
   expect(tab.running).toMatchObject({ name: 'pi', host: 'pi', colour: '4', program: null })
-  titling?.('emil@pi: ~')
-  typing?.('vim notes\r')
+  await titling('emil@pi: ~')
+  typing('vim notes\r')
   flushSync()
   expect(tab.shown).toBe('pi')
   await idle(400)
@@ -193,25 +122,25 @@ test('a dropped connection puts up Reconnect, which connects again; never by its
   expect(place.querySelector('.status')).toBeNull()
   exits(255)
   later(1000)
-  typing?.('\r')
+  typing('\r')
   await vi.waitFor(() => expect(spawns()).toHaveLength(3))
   void unmount(surface, { outro: false })
 })
 test('the Enter of a line being typed as the connection drops does not connect again, a later one does', async () => {
   const tab = await connected()
   prints('pi$ ')
-  typing?.('ls')
+  typing('ls')
   exits(255)
-  typing?.('\r')
+  typing('\r')
   expect(sessionOf(tab).offline).toBe(true)
   later(1500)
-  typing?.(' -la')
-  typing?.('\r')
+  typing(' -la')
+  typing('\r')
   expect(sessionOf(tab).offline).toBe(true)
   await idle(20)
   expect(spawns()).toHaveLength(1)
   later(1000)
-  typing?.('\r')
+  typing('\r')
   await vi.waitFor(() => expect(spawns()).toHaveLength(2))
 })
 test('a shell here that ended puts up Restart in the same place, and a watched one gets its keys back', async () => {
@@ -223,7 +152,7 @@ test('a shell here that ended puts up Restart in the same place, and a watched o
   const button = () => place.querySelector<HTMLButtonElement>('.status .orden-button')
   expect(button()?.textContent).toBe('RestartCtrl+Enter')
   expect(place.querySelector('.bar')).toBeNull()
-  typing?.('\r')
+  typing('\r')
   await idle(20)
   expect(spawns()).toHaveLength(1)
   button()?.click()
@@ -232,7 +161,7 @@ test('a shell here that ended puts up Restart in the same place, and a watched o
   expect(place.querySelector('.status')).toBeNull()
   exits(1)
   later(1000)
-  typing?.('\r')
+  typing('\r')
   await vi.waitFor(() => expect(spawns()).toHaveLength(3))
   void unmount(surface, { outro: false })
 })
@@ -250,7 +179,7 @@ test('one a restart put back waits for Reconnect before it connects', async () =
   await sessionOf(tab).attach(place, false)
   await vi.waitFor(() => expect(sessionOf(tab).offline).toBe(true))
   expect(spawns()).toHaveLength(0)
-  typing?.('\r')
+  typing('\r')
   await vi.waitFor(() => expect(spawns()).toHaveLength(1))
   expect(readSpec(tab.doc)?.shell).toBe('ssh:pi')
 })
@@ -277,14 +206,14 @@ test('ssh to a known host in a local tab makes it that host, with the connection
   const tab = await local()
   front = 'ssh'
   reached = { hostname: 'pi', user: null, port: null }
-  typing?.('ssh pi\r')
+  typing('ssh pi\r')
   await vi.waitFor(() => expect(readSpec(tab.doc)?.shell).toBe('ssh:pi'))
   expect(readSpec(tab.doc)?.via).toBe('pwsh')
   await vi.waitFor(() => expect(tab.shown).toBe('pi'))
   expect(tab.running).toMatchObject({ host: 'pi', colour: '4' })
   expect(spawns()).toHaveLength(1)
   front = null
-  typing?.('exit\r')
+  typing('exit\r')
   await vi.waitFor(() => expect(readSpec(tab.doc)?.shell).toBe('pwsh'), { timeout: 2500 })
   expect(readSpec(tab.doc)?.via).toBeUndefined()
   expect(tab.running?.host).toBeNull()
@@ -294,12 +223,12 @@ test('ssh to an address no host has, or with a command, leaves the tab a shell h
   const tab = await local()
   front = 'ssh'
   reached = { hostname: 'box.example.com', user: 'emil', port: 2222 }
-  typing?.('ssh emil@box.example.com -p 2222\r')
+  typing('ssh emil@box.example.com -p 2222\r')
   await vi.waitFor(() => expect(asked.some((one) => one.command === 'pty_ssh')).toBe(true))
   await idle(50)
   expect(readSpec(tab.doc)?.shell).toBe('pwsh')
   reached = null
-  typing?.('ssh pi uptime\r')
+  typing('ssh pi uptime\r')
   await idle(1500)
   expect(readSpec(tab.doc)?.shell).toBe('pwsh')
 })
@@ -307,7 +236,7 @@ test('a local shell that ends under an ssh it was taken for ends as a shell here
   const tab = await local()
   front = 'ssh'
   reached = { hostname: '10.0.0.5', user: null, port: null }
-  typing?.('ssh 10.0.0.5\r')
+  typing('ssh 10.0.0.5\r')
   await vi.waitFor(() => expect(readSpec(tab.doc)?.shell).toBe('ssh:pi'))
   exits(1)
   flushSync()
@@ -323,7 +252,7 @@ test('one taken over and put back by a restart is a remote tab of its own', asyn
   await sessionOf(tab).attach(place, false)
   await vi.waitFor(() => expect(sessionOf(tab).offline).toBe(true))
   expect(spawns()).toHaveLength(0)
-  typing?.('\r')
+  typing('\r')
   await vi.waitFor(() => expect(spawns()).toHaveLength(1))
   expect(spawns()[0]?.args.shell).toBe('ssh:pi')
   expect(readSpec(tab.doc)?.via).toBeUndefined()
@@ -332,14 +261,14 @@ async function adopted() {
   const tab = await local()
   front = 'ssh'
   reached = { hostname: 'pi', user: null, port: null }
-  typing?.('ssh pi\r')
+  typing('ssh pi\r')
   await vi.waitFor(() => expect(readSpec(tab.doc)?.shell).toBe('ssh:pi'))
   return tab
 }
 test('another ssh in front after the first is asked again, and an unknown one gives the tab back', async () => {
   const tab = await adopted()
   reached = { hostname: 'box.example.com', user: null, port: null }
-  typing?.('exit; ssh box.example.com\r')
+  typing('exit; ssh box.example.com\r')
   await vi.waitFor(() => expect(readSpec(tab.doc)?.shell).toBe('pwsh'), { timeout: 2500 })
   expect(tab.running?.host).toBeNull()
 })
@@ -373,13 +302,13 @@ test('an address no host has is looked up once, not every time ssh is asked afte
   front = 'ssh'
   reached = { hostname: 'box.example.com', user: null, port: null }
   const lookups = () => asked.filter((one) => one.command === 'remote_hosts').length
-  typing?.('ssh box.example.com\r')
+  typing('ssh box.example.com\r')
   await vi.waitFor(() => expect(asked.some((one) => one.command === 'pty_ssh')).toBe(true))
   await idle(100)
   const after = lookups()
-  typing?.('ls\r')
+  typing('ls\r')
   await idle(1200)
-  typing?.('ls\r')
+  typing('ls\r')
   await idle(1200)
   expect(lookups()).toBe(after)
   expect(readSpec(tab.doc)?.shell).toBe('pwsh')
@@ -388,7 +317,7 @@ test('the prompt of the other machine landing while it is asked does not stop it
   const tab = await local()
   front = 'ssh'
   reached = { hostname: 'pi', user: null, port: null }
-  typing?.('ssh pi\r')
+  typing('ssh pi\r')
   await vi.waitFor(() => expect(asked.some((one) => one.command === 'pty_ssh')).toBe(true))
   channels.at(-1)?.onmessage?.(new TextEncoder().encode('\x1b]133;A\x07pi$ ').buffer)
   await vi.waitFor(() => expect(readSpec(tab.doc)?.shell).toBe('ssh:pi'))
@@ -397,14 +326,14 @@ test('an address looked up once is looked up again the next time ssh starts', as
   const tab = await local()
   front = 'ssh'
   reached = { hostname: '10.0.0.9', user: null, port: null }
-  typing?.('ssh 10.0.0.9\r')
+  typing('ssh 10.0.0.9\r')
   await vi.waitFor(() => expect(asked.some((one) => one.command === 'pty_ssh')).toBe(true))
   front = null
-  typing?.('exit\r')
+  typing('exit\r')
   await idle(1200)
   front = 'ssh'
   reached = { hostname: 'pi', user: null, port: null }
-  typing?.('ssh pi\r')
+  typing('ssh pi\r')
   await vi.waitFor(() => expect(readSpec(tab.doc)?.shell).toBe('ssh:pi'), { timeout: 2500 })
 })
 test('an icon chosen while it is a host keeps the shell under it', async () => {
