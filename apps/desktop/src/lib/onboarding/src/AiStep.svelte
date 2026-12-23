@@ -1,7 +1,7 @@
 <script lang="ts">
   import { type LocalPlans, localCli } from '../../ai-providers/src/api'
   import { type Compatible, MORE_AI, type Plan, PLANS } from './catalog'
-  import { connectCompatible, connectKey, signInKind, signInWith } from './connect'
+  import { type Connecting, connectCompatible, connectKey, failed, signInKind, signInWith } from './connect'
   import { keyKindOf, type KeyedKind, matching, offersApiKey, requestKey, typedName } from './flow'
   import Logo from './Logo.svelte'
   import RequestRow from './RequestRow.svelte'
@@ -9,17 +9,15 @@
   import SearchField from './SearchField.svelte'
   import { setup } from './setup-state.svelte'
 
-  type State = 'idle' | 'busy' | 'waiting' | 'in'
+  type Row = { state: 'busy' } | Exclude<Connecting, { state: 'failed' }>
   let plans = $state.raw<LocalPlans | null>(null)
-  void localCli().then((one) => (plans = one.plans))
   const FROM_KEY: Record<KeyedKind, Plan> = {
     anthropic: 'claude',
     openai: 'chatgpt',
     gemini: 'gemini',
   }
   const offered = PLANS.filter((one) => signInKind(one.id) !== null || offersApiKey(setup.answers.code))
-  let states = $state<Record<string, State>>({})
-  let waitingOn = $state<Record<string, string>>({})
+  let rows = $state.raw<Record<string, Row | undefined>>({})
   let trouble = $state('')
   let others = $state(false)
   let query = $state('')
@@ -28,35 +26,36 @@
   let target = $state.raw<Compatible | null>(null)
   let field = $state<HTMLInputElement>()
   let keyTimer: ReturnType<typeof setTimeout> | undefined
+  let taking = false
   const keyOffered = offersApiKey(setup.answers.code)
-  const connected = $derived(Object.values(states).includes('in'))
+  const connected = $derived(Object.keys(rows).some((id) => standing(id) === 'in'))
   const more = $derived(matching(MORE_AI, query))
   const nothing = $derived(!!query.trim() && !more.length)
-  $effect(() => {
-    for (const [plan, id] of Object.entries(waitingOn)) {
-      if (plans?.of(id).state === 'in') {
-        states = { ...states, [plan]: 'in' }
-        waitingOn = Object.fromEntries(Object.entries(waitingOn).filter(([one]) => one !== plan))
-      }
-    }
-  })
   $effect(() => () => clearTimeout(keyTimer))
-  async function signIn(plan: Plan) {
-    if (signInKind(plan) === null) {
-      openKey(null)
-      return
-    }
-    if (states[plan] && states[plan] !== 'idle') return
+  function standing(id: string) {
+    const row = rows[id]
+    return row?.state === 'waiting' && plans?.of(row.id).state === 'in' ? 'in' : (row?.state ?? 'idle')
+  }
+  async function connecting(id: string, how: () => Promise<Connecting>): Promise<boolean> {
+    const mine: Row = { state: 'busy' }
     trouble = ''
-    states = { ...states, [plan]: 'busy' }
-    const said = await signInWith(plan)
-    if (said.state === 'failed') {
-      trouble = said.said
-      states = { ...states, [plan]: 'idle' }
-      return
+    rows = { ...rows, [id]: mine }
+    const said = await how().catch((error: unknown) => failed(error, 'Could not sign in.'))
+    if (said.state !== 'failed') {
+      rows = { ...rows, [id]: said }
+      return true
     }
-    if (said.state === 'waiting') waitingOn = { ...waitingOn, [plan]: said.id }
-    states = { ...states, [plan]: said.state }
+    trouble = said.said
+    if (rows[id] === mine) rows = { ...rows, [id]: undefined }
+    return false
+  }
+  function signIn(plan: Plan) {
+    if (signInKind(plan) === null) openKey(null)
+    else
+      void connecting(plan, async () => {
+        plans = (await localCli()).plans
+        return signInWith(plan)
+      })
   }
   function openKey(to: Compatible | null) {
     keying = true
@@ -64,34 +63,24 @@
     typed = ''
     setTimeout(() => field?.focus({ preventScroll: true }), 150)
   }
-  async function connect(provider: Compatible) {
-    if (provider.keyed) {
-      openKey(provider)
-      return
-    }
-    trouble = ''
-    states = { ...states, [provider.id]: 'busy' }
-    const said = await connectCompatible(provider, '')
-    if (said) trouble = said
-    states = { ...states, [provider.id]: said ? 'idle' : 'in' }
+  function connect(provider: Compatible) {
+    if (provider.keyed) openKey(provider)
+    else void connecting(provider.id, () => connectCompatible(provider, ''))
   }
   async function takeKey() {
     const key = typed.trim()
-    if (!key) return
     const to = target
-    const kind = to ? null : keyKindOf(key)
-    if (!to && !kind) return
-    const row = to ? to.id : FROM_KEY[kind ?? 'openai']
-    trouble = ''
-    states = { ...states, [row]: 'busy' }
-    const said = to ? await connectCompatible(to, key) : await connectKey(kind ?? 'openai', key)
-    if (said) trouble = said
-    else {
-      typed = ''
-      keying = false
-      target = null
-    }
-    states = { ...states, [row]: said ? 'idle' : 'in' }
+    const kind = keyKindOf(key)
+    if (taking || !key || !(to ?? kind)) return
+    taking = true
+    const taken = to
+      ? await connecting(to.id, () => connectCompatible(to, key))
+      : kind && (await connecting(FROM_KEY[kind], () => connectKey(kind, key)))
+    taking = false
+    if (!taken || target !== to) return
+    typed = ''
+    keying = false
+    target = null
   }
   function typing() {
     clearTimeout(keyTimer)
@@ -100,7 +89,7 @@
 </script>
 
 {#snippet button(id: string, label: string, press: () => void)}
-  {@const now = states[id] ?? 'idle'}
+  {@const now = standing(id)}
   {#if now === 'in'}
     <span class="o-done" role="status" aria-label="Connected">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
@@ -122,7 +111,7 @@
       <div class="row">
         <span class="ico"><Logo name={one.name} icon={one.icon} colour={one.colour} size={17} /></span>
         <span>{one.name}</span>
-        {@render button(one.id, signInKind(one.id) ? 'Sign in' : 'Connect', () => void signIn(one.id))}
+        {@render button(one.id, signInKind(one.id) ? 'Sign in' : 'Connect', () => signIn(one.id))}
       </div>
     {/each}
     {#if !others}
@@ -147,7 +136,7 @@
             <div class="row">
               <span class="ico"><Logo name={one.name} icon={one.icon} colour={one.colour} size={17} /></span>
               <span>{one.name}</span>
-              {@render button(one.id, 'Connect', () => void connect(one))}
+              {@render button(one.id, 'Connect', () => connect(one))}
             </div>
           {:else}
             <RequestRow name={one.name} icon={one.icon} colour={one.colour} asked={requestKey('ai', one.name)} />
