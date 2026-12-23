@@ -4,26 +4,17 @@ import { QUOTA } from '../src/sync-server/src/storage'
 import { spacesFor } from '../src/sync-server-machines/src/mcp/tools'
 import { MOST_ITEMS } from '../src/sync-server-engine/src/spaces/space'
 import { purgeExpired } from '../src/sync-server-engine/src/trash'
-import { call, joined, mail, signIn, testEnv, type JoinView, type ShareView, type TestEnv } from './harness'
+import { call, joined, mail, type Reply, signIn, testEnv, type JoinView, type ShareView, type TestEnv } from './harness'
 import { doorway } from './room'
 
+type Given = 'write' | 'read'
 const OWNER = 'owner@example.com'
 const FRIEND = 'friend@example.com'
+const READER = 'reader@example.com'
 const STRANGER = 'nobody@example.com'
 const SHARED_NOTE = 'plans/meeting.md'
-const OTHER_NOTE = 'plans/private.md'
-const CANVAS = 'plans/board.canvas'
 interface SharedView {
-  shared: {
-    id: string
-    path: string
-    name: string
-    role: string
-    updatedAt: number
-    owner: { name: string }
-    space: { id: string; name: string }
-  }[]
-  error: string
+  shared: { id: string }[]
 }
 let env: TestEnv
 let owner: string
@@ -31,79 +22,73 @@ let space: string
 let note: string
 let other: string
 let canvas: string
-async function makeNote(path: string, content: string): Promise<string> {
-  const made = await call(env, `/v1/spaces/${space}/notes`, {
-    token: owner,
-    body: { path, content },
+function ask<T = Reply>(token: string | null, method: string, path: string, body?: object) {
+  return call<T>(env, path.startsWith('/v') ? path : `/v1/spaces/${space}${path}`, {
+    method,
+    ...(token && { token }),
+    ...(body && { body }),
   })
-  return made.json.note.id
 }
-function itemView(item = note, as = owner) {
-  return call<ShareView>(env, `/v1/spaces/${space}/share?item=${item}`, { token: as })
-}
-const given = (email: string, role: 'write' | 'read', item = note) => joined(env, owner, space, email, role, { item })
-async function itemLink(role: 'write' | 'read', mode: 'open' | 'approval', item = note): Promise<string> {
-  const { json } = await call<ShareView>(env, `/v1/spaces/${space}/share/link?item=${item}`, {
-    method: 'PUT',
-    token: owner,
-    body: { role, mode },
-  })
-  const found = /\/join\/([a-f0-9]+)/.exec(json.link?.url ?? '')
+const makeNote = async (path: string, content: string): Promise<string> =>
+  (await ask(owner, 'POST', '/notes', { path, content })).json.note.id
+const sheet = async (item = note) => (await ask<ShareView>(owner, 'GET', `/share?item=${item}`)).json
+const wholeSheet = async () => (await ask<ShareView>(owner, 'GET', '/share')).json
+const given = (email: string, role: Given, item = note) => joined(env, owner, space, email, role, { item })
+const invited = (email: string, role: Given, item = '', as = owner) =>
+  ask(as, 'POST', `/share/invite${item && `?item=${item}`}`, { email, role })
+const linked = (item = note, role: Given = 'read', mode = 'open') =>
+  ask<ShareView>(owner, 'PUT', `/share/link?item=${item}`, { role, mode })
+const read = (as: string, id = note) => ask(as, 'GET', `/v1/notes/${id}`)
+const write = async (as: string, body: object, id = note) =>
+  (await ask(as, 'PUT', `/v1/notes/${id}`, { baseVersion: (await read(owner, id)).json.note.version, ...body })).status
+const handed = async (as: string) => (await ask<SharedView>(as, 'GET', '/v1/shared')).json.shared.map((one) => one.id)
+const listed = async () => (await ask(owner, 'GET', '/v1/spaces')).json.spaces.find((one) => one.id === space)
+const follow = (link: string, token: string | null, body?: object) => ask(token, 'POST', `/v1/join/${link}`, body)
+async function itemLink(role: Given, mode: 'open' | 'approval'): Promise<string> {
+  const found = /\/join\/([a-f0-9]+)/.exec((await linked(note, role, mode)).json.link?.url ?? '')
   if (!found?.[1]) throw new Error('no link was made')
   return found[1]
 }
-beforeEach(async () => {
-  env = testEnv()
+async function begin(over: Parameters<typeof testEnv>[0] = {}) {
+  env = testEnv(over)
   owner = await signIn(env, OWNER)
-  await call(env, '/v1/me', { method: 'PATCH', token: owner, body: { name: 'Emil' } })
-  const made = await call(env, '/v1/spaces', { token: owner, body: { name: 'Plans' } })
-  space = made.json.space.id
+  await ask(owner, 'PATCH', '/v1/me', { name: 'Emil' })
+  space = (await ask(owner, 'POST', '/v1/spaces', { name: 'Plans' })).json.space.id
   note = await makeNote(SHARED_NOTE, '# The meeting\n')
-  other = await makeNote(OTHER_NOTE, '# Not yours\n')
-  canvas = await makeNote(CANVAS, '{"nodes":[]}')
-})
+  other = await makeNote('plans/private.md', '# Not yours\n')
+  canvas = await makeNote('plans/board.canvas', '{"nodes":[]}')
+}
+beforeEach(() => begin())
 afterEach(() => env.close())
 describe('a share about one file', () => {
-  test('is a membership like any other, and says which file it is about', async () => {
+  test('is a membership that says which file it is about, and leaves the space shared with nobody', async () => {
     await given(FRIEND, 'write')
-    const { json } = await itemView()
-    expect(json.item).toEqual({ id: note, path: SHARED_NOTE })
-    expect(json.members.map((one) => [one.email, one.role, one.pending])).toEqual([[FRIEND, 'write', false]])
-  })
-  test('and leaves the space itself shared with nobody', async () => {
-    await given(FRIEND, 'write')
-    const sheet = await call<ShareView>(env, `/v1/spaces/${space}/share`, { token: owner })
-    expect(sheet.json.item).toBeNull()
-    expect(sheet.json.members).toEqual([])
-    const listed = await call(env, '/v1/spaces', { token: owner })
-    const mine = listed.json.spaces.find((one) => one.id === space)
-    expect(mine?.shared).toBe(false)
-    expect(mine?.sharedItems).toEqual([note])
+    const about = await sheet()
+    expect(about.item).toEqual({ id: note, path: SHARED_NOTE })
+    expect(about.members.map((one) => [one.email, one.role, one.pending])).toEqual([[FRIEND, 'write', false]])
+    expect(await wholeSheet()).toMatchObject({ item: null, members: [] })
+    expect(await listed()).toMatchObject({ shared: false, sharedItems: [note] })
   })
   test('names the file rather than the space in the mail it sends', async () => {
-    const sent = await mail(() =>
-      call(env, `/v1/spaces/${space}/share/invite?item=${note}`, {
-        token: owner,
-        body: { email: FRIEND, role: 'read' },
-      }),
-    )
+    const sent = await mail(() => invited(FRIEND, 'read', note))
     expect(sent).toContain('Emil shared meeting with you')
     expect(sent).toContain('shared the note meeting')
     expect(sent).not.toContain('shared the space')
   })
-  test('and is refused about a note that is not a live note of this space', async () => {
-    const elsewhere = await call(env, '/v1/spaces', { token: owner, body: { name: 'Other' } })
-    const theirs = await call(env, `/v1/spaces/${elsewhere.json.space.id}/notes`, {
-      token: owner,
-      body: { path: 'far.md', content: 'x' },
-    })
-    for (const item of [theirs.json.note.id, 'nonsense']) {
-      const asked = await call(env, `/v1/spaces/${space}/share?item=${item}`, { token: owner })
-      expect(asked.status, item).toBe(404)
+  test('is refused about a note that is not a live note of this space', async () => {
+    const elsewhere = (await ask(owner, 'POST', '/v1/spaces', { name: 'Other' })).json.space.id
+    const far = { path: 'far.md', content: 'x' }
+    const theirs = (await ask(owner, 'POST', `/v1/spaces/${elsewhere}/notes`, far)).json.note.id
+    await ask(owner, 'DELETE', `/v1/notes/${other}`)
+    for (const item of [theirs, 'nonsense', other]) {
+      expect((await ask(owner, 'GET', `/share?item=${item}`)).status, item).toBe(404)
     }
-    await call(env, `/v1/notes/${other}`, { method: 'DELETE', token: owner })
-    const deleted = await call(env, `/v1/spaces/${space}/share?item=${other}`, { token: owner })
-    expect(deleted.status).toBe(404)
+  })
+  test('is the owner’s alone to make', async () => {
+    await invited(FRIEND, 'write')
+    const writer = await signIn(env, FRIEND)
+    expect((await ask(writer, 'GET', `/share?item=${note}`)).status).toBe(403)
+    expect((await invited(STRANGER, 'read', note, writer)).status).toBe(403)
   })
 })
 describe('somebody who was handed one file', () => {
@@ -111,351 +96,172 @@ describe('somebody who was handed one file', () => {
   beforeEach(async () => {
     friend = await given(FRIEND, 'write')
   })
-  test('reads it and writes in it', async () => {
-    const read = await call(env, `/v1/notes/${note}`, { token: friend })
-    expect(read.status).toBe(200)
-    expect(read.json.content).toBe('# The meeting\n')
-    const written = await call(env, `/v1/notes/${note}`, {
-      method: 'PUT',
-      token: friend,
-      body: { content: '# The meeting\n\nand a line', baseVersion: read.json.note.version },
-    })
-    expect(written.status).toBe(200)
-    const held = await call(env, `/v1/notes/${note}`, { token: owner })
-    expect(held.json.content).toBe('# The meeting\n\nand a line')
+  test('reads it and writes in it, and a reader only reads', async () => {
+    expect((await read(friend)).json.content).toBe('# The meeting\n')
+    expect(await write(friend, { content: '# The meeting\n\nand a line' })).toBe(200)
+    expect((await read(owner)).json.content).toBe('# The meeting\n\nand a line')
+    const reader = await given(READER, 'read', canvas)
+    expect((await read(reader, canvas)).status).toBe(200)
+    expect(await write(reader, { content: '{"nodes":[1]}' }, canvas)).toBe(403)
   })
-  test('and cannot reach one thing about the space it came out of', async () => {
-    const listed = await call(env, '/v1/spaces', { token: friend })
-    expect(listed.json.spaces.some((one) => one.id === space)).toBe(false)
+  test('cannot reach one thing about the space it came out of, nor its other files', async () => {
+    const spaces = (await ask(friend, 'GET', '/v1/spaces')).json.spaces
+    expect(spaces.some((one) => one.id === space)).toBe(false)
     for (const [method, path] of [
-      ['GET', `/v1/spaces/${space}/changes`],
-      ['GET', `/v1/spaces/${space}/share`],
-      ['POST', `/v1/spaces/${space}/notes`],
-      ['PUT', `/v1/spaces/${space}/bookmarks`],
-      ['DELETE', `/v1/spaces/${space}/share/me`],
+      ['GET', '/changes'],
+      ['GET', '/share'],
+      ['POST', '/notes'],
+      ['PUT', '/bookmarks'],
+      ['DELETE', '/share/me'],
+      ['GET', `/v1/notes/${other}`],
+      ['GET', `/v1/notes/${canvas}`],
     ] as const) {
-      const asked = await call(env, path, {
-        method,
-        token: friend,
-        ...(method === 'GET' ? {} : { body: {} }),
-      })
-      expect(asked.status, path).toBe(404)
+      expect((await ask(friend, method, path, method === 'GET' ? undefined : {})).status, path).toBe(404)
     }
+    const who = (await ask(friend, 'GET', '/v1/me')).json.user.id
+    expect((await spacesFor(env, who)).map((one) => one.id)).not.toContain(space)
   })
-  test('and cannot reach the other files of it either', async () => {
-    for (const id of [other, canvas]) {
-      const asked = await call(env, `/v1/notes/${id}`, { token: friend })
-      expect(asked.status, id).toBe(404)
-    }
+  test('cannot move it or take it away', async () => {
+    expect(await write(friend, { path: 'plans/renamed.md', content: 'x' })).toBe(403)
+    expect((await ask(friend, 'DELETE', `/v1/notes/${note}`)).status).toBe(403)
+    expect((await read(owner)).json.note).toMatchObject({ path: SHARED_NOTE, deleted: false })
   })
-  test('and cannot move it or take it away', async () => {
-    const read = await call(env, `/v1/notes/${note}`, { token: friend })
-    const moved = await call(env, `/v1/notes/${note}`, {
-      method: 'PUT',
-      token: friend,
-      body: { path: 'plans/renamed.md', content: 'x', baseVersion: read.json.note.version },
-    })
-    expect(moved.status).toBe(403)
-    const gone = await call(env, `/v1/notes/${note}`, { method: 'DELETE', token: friend })
-    expect(gone.status).toBe(403)
-    const still = await call(env, `/v1/notes/${note}`, { token: owner })
-    expect(still.json.note.path).toBe(SHARED_NOTE)
-    expect(still.json.note.deleted).toBe(false)
+  test('finds it listed as one file with a name and an owner', async () => {
+    const { json } = await ask<SharedView>(friend, 'GET', '/v1/shared')
+    expect(json.shared).toEqual([
+      expect.objectContaining({
+        id: note,
+        path: SHARED_NOTE,
+        name: 'meeting',
+        role: 'write',
+        owner: expect.objectContaining({ name: 'Emil' }),
+        space: expect.objectContaining({ id: space, name: 'Plans' }),
+      }),
+    ])
   })
-  test('and the connector does not list the space either', async () => {
-    const who = (await call(env, '/v1/me', { token: friend })).json.user.id
-    const listed = await spacesFor(env, who)
-    expect(listed.map((one) => one.id)).not.toContain(space)
-  })
-  test('and finds it listed as one file with a name and an owner', async () => {
-    const { json } = await call<SharedView>(env, '/v1/shared', { token: friend })
-    expect(json.shared).toHaveLength(1)
-    expect(json.shared[0]).toMatchObject({
-      id: note,
-      path: SHARED_NOTE,
-      name: 'meeting',
-      role: 'write',
-      owner: { name: 'Emil' },
-      space: { id: space, name: 'Plans' },
-    })
-  })
-  test('and a reader is refused the write', async () => {
-    const reader = await given('reader@example.com', 'read', canvas)
-    const read = await call(env, `/v1/notes/${canvas}`, { token: reader })
-    expect(read.status).toBe(200)
-    const written = await call(env, `/v1/notes/${canvas}`, {
-      method: 'PUT',
-      token: reader,
-      body: { content: '{"nodes":[1]}', baseVersion: read.json.note.version },
-    })
-    expect(written.status).toBe(403)
+  test('writes against the room of whoever owns the space', async () => {
+    env.db.exec(`update notes set size = ${String(QUOTA)} where id = '${other}'`)
+    expect(await write(friend, { content: '# The meeting\n\nand a much longer line than before' })).toBe(507)
   })
 })
-describe('the room door', () => {
-  test('opens the shared file to the person handed it, and no other file', async () => {
-    const door = doorway()
-    env.close()
-    env = testEnv({ ROOMS: door.ROOMS })
-    owner = await signIn(env, OWNER)
-    space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Plans' } })).json.space.id
-    note = await makeNote(SHARED_NOTE, '# The meeting\n')
-    other = await makeNote(OTHER_NOTE, '# Not yours\n')
-    const friend = await given(FRIEND, 'write')
-    const reader = await given('reader@example.com', 'read')
-    for (const [who, token, writes] of [
-      ['writer', friend, 'yes'],
-      ['reader', reader, 'no'],
-    ] as const) {
-      const answer = await call(env, `/rooms/${note}`, {
-        headers: { upgrade: 'websocket', 'sec-websocket-protocol': subprotocol(token) },
-      })
-      expect(answer.status, who).toBe(200)
-      expect(door.asked.at(-1)?.get('x-orden-write'), who).toBe(writes)
-      expect(door.asked.at(-1)?.get('x-orden-space'), who).toBe(space)
-    }
-    const refused = await call(env, `/rooms/${other}`, {
-      headers: { upgrade: 'websocket', 'sec-websocket-protocol': subprotocol(friend) },
-    })
-    expect(refused.status).toBe(404)
-  })
-  test('gives the stronger of a space role and a file role', async () => {
-    const door = doorway()
-    env.close()
-    env = testEnv({ ROOMS: door.ROOMS })
-    owner = await signIn(env, OWNER)
-    space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Plans' } })).json.space.id
-    note = await makeNote(SHARED_NOTE, '# The meeting\n')
-    await call(env, `/v1/spaces/${space}/share/invite`, {
-      token: owner,
-      body: { email: FRIEND, role: 'read' },
-    })
-    const friend = await signIn(env, FRIEND)
-    await call(env, `/v1/spaces/${space}/share/invite?item=${note}`, {
-      token: owner,
-      body: { email: FRIEND, role: 'write' },
-    })
-    const answer = await call(env, `/rooms/${note}`, {
-      headers: { upgrade: 'websocket', 'sec-websocket-protocol': subprotocol(friend) },
-    })
-    expect(answer.status).toBe(200)
-    expect(door.asked.at(-1)?.get('x-orden-write')).toBe('yes')
-  })
+test('the room door opens the shared file to the person handed it, and no other file, at the stronger of two roles', async () => {
+  const door = doorway()
+  env.close()
+  await begin({ ROOMS: door.ROOMS })
+  const enter = (token: string, id: string) =>
+    call(env, `/rooms/${id}`, { headers: { upgrade: 'websocket', 'sec-websocket-protocol': subprotocol(token) } })
+  const friend = await given(FRIEND, 'write')
+  const reader = await given(READER, 'read')
+  const both = await joined(env, owner, space, STRANGER, 'read')
+  await invited(STRANGER, 'write', note)
+  for (const [who, token, writes] of [
+    ['writer', friend, 'yes'],
+    ['reader', reader, 'no'],
+    ['reader of the space, writer of the note', both, 'yes'],
+  ] as const) {
+    expect((await enter(token, note)).status, who).toBe(200)
+    expect(door.asked.at(-1)?.get('x-orden-write'), who).toBe(writes)
+    expect(door.asked.at(-1)?.get('x-orden-space'), who).toBe(space)
+  }
+  expect((await enter(friend, other)).status).toBe(404)
 })
 describe('a link to one file', () => {
   test('says what it is about before there is a session to have', async () => {
-    const token = await itemLink('read', 'open')
-    const { json } = await call<JoinView>(env, `/v1/join/${token}`)
-    expect(json.space).toBe('Plans')
-    expect(json.note).toBe('meeting')
-    expect(json.role).toBe('read')
-    expect(json.from).toBe('Emil')
+    const { json } = await ask<JoinView>(null, 'GET', `/v1/join/${await itemLink('read', 'open')}`)
+    expect(json).toMatchObject({ space: 'Plans', note: 'meeting', role: 'read', from: 'Emil' })
   })
-  test('hands out a guest who holds that file and nothing else', async () => {
-    const token = await itemLink('write', 'open')
-    const walked = await call(env, `/v1/join/${token}`, {
-      method: 'POST',
-      body: { device: 'Windows' },
-    })
+  test('hands out a guest who holds that file and nothing else, and keeps it as the account', async () => {
+    const walked = await follow(await itemLink('write', 'open'), null, { device: 'Windows' })
     expect(walked.status).toBe(200)
     expect(walked.json.space).toBeUndefined()
     const guest = walked.json.token
-    const listed = await call<SharedView>(env, '/v1/shared', { token: guest })
-    expect(listed.json.shared.map((one) => one.id)).toEqual([note])
-    const spaces = await call(env, '/v1/spaces', { token: guest })
-    expect(spaces.json.spaces).toEqual([])
-    const refused = await call(env, `/v1/notes/${other}`, { token: guest })
-    expect(refused.status).toBe(404)
-    const read = await call(env, `/v1/notes/${note}`, { token: guest })
-    expect(read.status).toBe(200)
-    const written = await call(env, `/v1/notes/${note}`, {
-      method: 'PUT',
-      token: guest,
-      body: { content: 'from a guest', baseVersion: read.json.note.version },
-    })
-    expect(written.status).toBe(200)
+    expect(await handed(guest)).toEqual([note])
+    expect((await ask(guest, 'GET', '/v1/spaces')).json.spaces).toEqual([])
+    expect((await read(guest, other)).status).toBe(404)
+    expect((await read(guest)).status).toBe(200)
+    expect(await write(guest, { content: 'from a guest' })).toBe(200)
+    expect(await handed(await signIn(env, FRIEND, guest))).toEqual([note])
   })
-  test('and one that asks first waits on the owner, about that file', async () => {
-    const token = await itemLink('read', 'approval')
-    const asked = await call(env, `/v1/join/${token}`, { method: 'POST', body: { name: 'Ada' } })
-    expect(asked.json.waiting).toBe(true)
-    const guest = asked.json.token
-    const sheet = await call<ShareView>(env, `/v1/spaces/${space}/share`, { token: owner })
-    expect(sheet.json.requests).toEqual([])
-    const onTheFile = await itemView()
-    expect(onTheFile.json.requests.map((one) => one.name)).toEqual(['Ada'])
-    const waiting = onTheFile.json.requests[0]?.guest ?? ''
-    await call(env, `/v1/spaces/${space}/share/guests/${waiting}?item=${note}`, {
-      method: 'POST',
-      token: owner,
-    })
-    const again = await call(env, `/v1/join/${token}`, { method: 'POST', token: guest })
-    expect(again.json.waiting).toBeUndefined()
-    const listed = await call<SharedView>(env, '/v1/shared', { token: guest })
-    expect(listed.json.shared.map((one) => one.id)).toEqual([note])
-  })
-  test('and a guest who signs in keeps the file as the account', async () => {
-    const token = await itemLink('write', 'open')
-    const walked = await call(env, `/v1/join/${token}`, { method: 'POST', body: {} })
-    const account = await signIn(env, FRIEND, walked.json.token)
-    const listed = await call<SharedView>(env, '/v1/shared', { token: account })
-    expect(listed.json.shared.map((one) => one.id)).toEqual([note])
+  test('waits on the owner, about that file, when it asks first', async () => {
+    const link = await itemLink('read', 'approval')
+    const asked = (await follow(link, null, { name: 'Ada' })).json
+    expect(asked.waiting).toBe(true)
+    expect((await wholeSheet()).requests).toEqual([])
+    const { requests } = await sheet()
+    expect(requests.map((one) => one.name)).toEqual(['Ada'])
+    await ask(owner, 'POST', `/share/guests/${requests[0]?.guest ?? ''}?item=${note}`)
+    expect((await follow(link, asked.token)).json.waiting).toBeUndefined()
+    expect(await handed(asked.token)).toEqual([note])
   })
 })
-describe('revoking a share about one file', () => {
-  test('makes the file private again at once', async () => {
+describe('ending a share about one file', () => {
+  test.each([
+    ['the owner takes them out', () => ask(owner, 'DELETE', `/share/members/${FRIEND}?item=${note}`)],
+    ['they let themselves out', (friend: string) => ask(friend, 'DELETE', `/v1/shared/${note}`)],
+  ])('makes the file private again at once when %s', async (_, end) => {
     const friend = await given(FRIEND, 'write')
-    await call(env, `/v1/spaces/${space}/share/members/${FRIEND}?item=${note}`, {
-      method: 'DELETE',
-      token: owner,
-    })
-    const refused = await call(env, `/v1/notes/${note}`, { token: friend })
-    expect(refused.status).toBe(404)
-    const listed = await call<SharedView>(env, '/v1/shared', { token: friend })
-    expect(listed.json.shared).toEqual([])
-    const spaces = await call(env, '/v1/spaces', { token: owner })
-    expect(spaces.json.spaces.find((one) => one.id === space)?.sharedItems).toEqual([])
+    expect((await end(friend)).status).toBe(200)
+    expect((await read(friend)).status).toBe(404)
+    expect(await handed(friend)).toEqual([])
+    expect((await listed())?.sharedItems).toEqual([])
   })
-  test('and revoking the link stops it opening anything', async () => {
-    const token = await itemLink('write', 'open')
-    await call(env, `/v1/spaces/${space}/share/link?item=${note}`, {
-      method: 'DELETE',
-      token: owner,
-    })
-    const walked = await call(env, `/v1/join/${token}`, { method: 'POST', body: {} })
-    expect(walked.status).toBe(404)
+  test('stops the link opening anything once it is revoked', async () => {
+    const link = await itemLink('write', 'open')
+    await ask(owner, 'DELETE', `/share/link?item=${note}`)
+    expect((await follow(link, null, {})).status).toBe(404)
   })
-  test('and the person handed it can let themselves out', async () => {
+  test('answers the same for a file nobody handed them', async () => {
     const friend = await given(FRIEND, 'write')
-    const left = await call(env, `/v1/shared/${note}`, { method: 'DELETE', token: friend })
-    expect(left.status).toBe(200)
-    const listed = await call<SharedView>(env, '/v1/shared', { token: friend })
-    expect(listed.json.shared).toEqual([])
-    const refused = await call(env, `/v1/notes/${note}`, { token: friend })
-    expect(refused.status).toBe(404)
-  })
-  test('and it answers the same for a file nobody handed them', async () => {
     const stranger = await signIn(env, STRANGER)
-    const real = await call(env, `/v1/shared/${note}`, { method: 'DELETE', token: stranger })
-    const madeUp = await call(env, '/v1/shared/not-a-note-at-all', {
-      method: 'DELETE',
-      token: stranger,
-    })
-    expect(real.status).toBe(200)
-    expect(madeUp.status).toBe(real.status)
+    const real = await ask(stranger, 'DELETE', `/v1/shared/${note}`)
+    const madeUp = await ask(stranger, 'DELETE', '/v1/shared/not-a-note-at-all')
+    expect([real.status, madeUp.status]).toEqual([200, 200])
     expect(madeUp.json).toEqual(real.json)
-    const friend = await given(FRIEND, 'write')
-    const listed = await call<SharedView>(env, '/v1/shared', { token: friend })
-    expect(listed.json.shared.map((one) => one.id)).toEqual([note])
+    expect(await handed(friend)).toEqual([note])
   })
-  test('and a file purged from Recently deleted takes its shares with it', async () => {
+  test('comes with a file purged from Recently deleted', async () => {
     await given(FRIEND, 'write')
     await itemLink('read', 'open')
-    await call(env, `/v1/notes/${note}`, { method: 'DELETE', token: owner })
+    await ask(owner, 'DELETE', `/v1/notes/${note}`)
     env.db.exec(`update notes set deleted_at = 1 where id = '${note}'`)
     await purgeExpired(env, Date.now())
-    const held = env.db
-      .prepare(
-        `select (select count(*) from space_members where item = ?1)
-              + (select count(*) from space_links where item = ?1) as rows`,
-      )
-      .get(note) as { rows: number }
-    expect(held.rows).toBe(0)
+    for (const table of ['space_members', 'space_links']) {
+      expect(env.db.prepare(`select * from ${table} where item = ?`).all(note), table).toEqual([])
+    }
   })
 })
-describe('the ceilings', () => {
-  test('count a write against whoever owns the space', async () => {
-    const friend = await given(FRIEND, 'write')
-    const read = await call(env, `/v1/notes/${note}`, { token: friend })
-    env.db.exec(`update notes set size = ${String(QUOTA)} where id = '${other}'`)
-    const written = await call(env, `/v1/notes/${note}`, {
-      method: 'PUT',
-      token: friend,
-      body: {
-        content: '# The meeting\n\nand a much longer line than before',
-        baseVersion: read.json.note.version,
-      },
-    })
-    expect(written.status).toBe(507)
-  })
-  test('and bound how many files one space shares on their own', { timeout: 120_000 }, async () => {
-    for (let made = 0; made < MOST_ITEMS; made++) {
-      const id = made === 0 ? note : await makeNote(`plans/note-${made}.md`, 'x')
-      await call(env, `/v1/spaces/${space}/share/link?item=${id}`, {
-        method: 'PUT',
-        token: owner,
-        body: { role: 'read', mode: 'open' },
-      })
-    }
-    const oneMore = await call(env, `/v1/spaces/${space}/share/link?item=${canvas}`, {
-      method: 'PUT',
-      token: owner,
-      body: { role: 'read', mode: 'open' },
-    })
-    expect(oneMore.status).toBe(409)
-    const again = await call(env, `/v1/spaces/${space}/share/link?item=${note}`, {
-      method: 'PUT',
-      token: owner,
-      body: { role: 'write', mode: 'approval' },
-    })
-    expect(again.status).toBe(200)
-  })
-  test('and hold that bound when another file is shared at the same moment', async () => {
-    const holdItems = (many: number) => {
-      const add = env.db.prepare(
+describe('how many files one space shares on their own', () => {
+  const holdLink = (item: string) =>
+    env.db
+      .prepare(
         `insert into space_links (space_id, item, token, role, mode, created_at)
          values (?, ?, ?, 'read', 'open', 1)`,
       )
-      for (let at = 0; at < many; at++) add.run(space, `held-${at}`, `token-${at}`)
-    }
-    const items = () =>
-      (
-        env.db
-          .prepare(
-            `select count(*) as n from (select item from space_links where space_id = ?1
-              union select item from space_members where space_id = ?1 and item <> '')`,
-          )
-          .get(space) as { n: number }
-      ).n
-    holdItems(MOST_ITEMS - 1)
-    const quicker = (sql: RegExp) =>
-      env.justBefore(sql, () => {
-        env.db
-          .prepare(
-            `insert into space_links (space_id, item, token, role, mode, created_at)
-             values (?, 'quicker', 'quicker-token', 'read', 'open', 1)`,
-          )
-          .run(space)
-      })
-    quicker(/insert into space_links/)
-    const linked = await call(env, `/v1/spaces/${space}/share/link?item=${note}`, {
-      method: 'PUT',
-      token: owner,
-      body: { role: 'read', mode: 'open' },
-    })
-    expect(linked.status).toBe(409)
-    expect(items()).toBe(MOST_ITEMS)
-    env.db.prepare("delete from space_links where item = 'quicker'").run()
-    quicker(/insert into space_members/)
-    const invited = await call(env, `/v1/spaces/${space}/share/invite?item=${note}`, {
-      token: owner,
-      body: { email: FRIEND, role: 'read' },
-    })
-    expect(invited.status).toBe(409)
-    expect(invited.json.error).toBe('that is as many notes as one space shares on their own')
-    expect(items()).toBe(MOST_ITEMS)
+      .run(space, item, `token-${item}`)
+  test('is bounded, and one already shared may still change', async () => {
+    await linked()
+    for (let made = 1; made < MOST_ITEMS; made++) holdLink(`held-${made}`)
+    expect((await linked(canvas)).status).toBe(409)
+    expect((await linked(note, 'write', 'approval')).status).toBe(200)
   })
-  test('and only the owner shares one of a space files', async () => {
-    await call(env, `/v1/spaces/${space}/share/invite`, {
-      token: owner,
-      body: { email: FRIEND, role: 'write' },
-    })
-    const writer = await signIn(env, FRIEND)
-    const asked = await call(env, `/v1/spaces/${space}/share?item=${note}`, { token: writer })
-    expect(asked.status).toBe(403)
-    const tried = await call(env, `/v1/spaces/${space}/share/invite?item=${note}`, {
-      token: writer,
-      body: { email: STRANGER, role: 'read' },
-    })
-    expect(tried.status).toBe(403)
+  test('holds that bound when another file is shared at the same moment', async () => {
+    const items = () =>
+      env.db
+        .prepare(
+          `select item from space_links where space_id = ?1
+           union select item from space_members where space_id = ?1 and item <> ''`,
+        )
+        .all(space).length
+    for (let made = 1; made < MOST_ITEMS; made++) holdLink(`held-${made}`)
+    for (const [sql, share] of [
+      [/insert into space_links/, () => linked()],
+      [/insert into space_members/, () => invited(FRIEND, 'read', note)],
+    ] as const) {
+      env.justBefore(sql, () => holdLink('quicker'))
+      const { status, json } = await share()
+      expect([status, (json as Reply).error]).toEqual([409, 'that is as many notes as one space shares on their own'])
+      expect(items()).toBe(MOST_ITEMS)
+      env.db.prepare("delete from space_links where item = 'quicker'").run()
+    }
   })
 })
