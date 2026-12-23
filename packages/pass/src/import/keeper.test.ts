@@ -58,6 +58,8 @@ const JSON_EXPORT = JSON.stringify({
           zip: '97477',
           country: 'US',
         },
+        '$address:Work': { street1: '1 Main', city: 'Salem', country: 'US' },
+        $phone: [{ number: '555-1', ext: '7' }, { number: '555-2' }],
       },
     },
     { title: 'Secret note', $type: 'encryptedNotes', notes: 'top secret' },
@@ -118,7 +120,15 @@ describe('parseKeeper json', () => {
       },
     })
     expect(by.get('Home')?.item.content).toMatchObject({
-      values: { street: '742 Evergreen, Apt 3B', city: 'Springfield', zip: '97477' },
+      values: { street: '742 Evergreen, Apt 3B', city: 'Springfield', zip: '97477', phone: '555-1 7' },
+      sections: [
+        {
+          fields: [
+            { name: 'Work', value: '1 Main Salem US' },
+            { name: 'Phone', value: '555-2' },
+          ],
+        },
+      ],
     })
     expect(by.get('Secret note')?.item.content).toMatchObject({ kind: 'note', note: 'top secret' })
     expect(by.get('Server')?.item.content).toMatchObject({

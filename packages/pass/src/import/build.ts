@@ -150,23 +150,36 @@ export type IdentityValues = Partial<Record<IdentityKey, string>>
 export function valuesOf(raw: Readonly<Fields>, keys: Readonly<Record<string, IdentityKey>>): IdentityValues {
   return Object.fromEntries(Object.entries(keys).map(([from, to]) => [to, stringOf(raw[from])]))
 }
-export interface IdentityParts extends Parts<Identity> {
-  extra?: readonly Extra[]
-}
-export function identityOf({ extra = [], ...parts }: IdentityParts): Identity {
-  const identity = { ...blank('identity'), ...parts }
-  const values: IdentityValues = Object.fromEntries(
-    Object.entries(identity.values)
+function writtenOf(values: IdentityValues): IdentityValues {
+  return Object.fromEntries(
+    Object.entries(values)
       .map(([key, value]) => [key, value.trim()])
       .filter(([, value]) => value !== ''),
   )
+}
+export interface IdentityEntry extends Extra {
+  places?: IdentityValues
+}
+export interface IdentityParts extends Parts<Identity> {
+  extra?: readonly IdentityEntry[]
+}
+export function identityOf({ extra = [], ...parts }: IdentityParts): Identity {
+  const identity = { ...blank('identity'), ...parts }
+  const values = writtenOf(identity.values)
+  const unplaced = extra.filter(({ places = {} }) => {
+    const written = writtenOf(places)
+    const keys = Object.keys(written)
+    const fits = keys.length > 0 && !keys.some((key) => key in values)
+    if (fits) Object.assign(values, written)
+    return !fits
+  })
   const { firstName, middleName, lastName } = values
   const fullName = values.fullName ?? [firstName, middleName, lastName].filter((one) => one !== undefined).join(' ')
   return {
     ...identity,
     title: identity.title.trim() || fullName,
     values: fullName === '' ? values : { ...values, fullName },
-    sections: filled([sectionOf('Imported', fieldsOf(extra)), ...identity.sections]),
+    sections: filled([sectionOf('Imported', fieldsOf(unplaced)), ...identity.sections]),
   }
 }
 export function customOf(parts: Parts<Custom>): Custom {
