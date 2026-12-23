@@ -62,7 +62,7 @@ interface Drawn extends Record<TabSurfaceId, Component<SurfaceProps>> {
   ) => HeadRow[]
   overview: Component
   'pages-navigator': Component
-  'pass-fill': Component<{ tab: string }>
+  'pass-fill': Component<{ tab: string; focused: boolean }>
   'phone-tabs': Component<{ unread?: boolean }>
   'phone-you': Component
   'private-mark': Component<{ large?: boolean }>

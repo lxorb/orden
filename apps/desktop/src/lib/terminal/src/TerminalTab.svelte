@@ -61,7 +61,7 @@
   {/if}
 
   {#if session.keyAsk}
-    <KeyAsk asking={session.keyAsk} onanswer={(way: Way | null) => session.answer(way)} />
+    <KeyAsk asking={session.keyAsk} {focused} onanswer={(way: Way | null) => session.answer(way)} />
   {/if}
 
   {#if session.status}

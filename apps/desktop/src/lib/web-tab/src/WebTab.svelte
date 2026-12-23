@@ -644,7 +644,7 @@
       />
     {:else}
       <Door open={passBubble !== null} load={() => passFill()}>
-        {#snippet children(PassFill)}<PassFill tab={tab.id} />{/snippet}
+        {#snippet children(PassFill)}<PassFill tab={tab.id} {focused} />{/snippet}
       </Door>
     {/if}
   </div>
@@ -726,7 +726,7 @@
       ondragleave={() => leftPage(tab.id)}
       ondrop={(event) => hole && droppedOnPage(tab.id, hole, event, page.zoom)}
     ></div>
-    <WebAsks tab={tab.id} />
+    <WebAsks tab={tab.id} {focused} />
   {:else if page.framing === 'frame' && address}
     <iframe
       class="framed"

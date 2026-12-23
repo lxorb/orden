@@ -5,7 +5,7 @@
   import { layer } from '../../ui-kit/src/api'
   import { autofill, type FillChoice, openPass, orSaid, pass, passBubbles, roleWord } from '../../pass-sync/src/api'
 
-  const { tab }: { tab: string } = $props()
+  const { tab, focused }: { tab: string; focused: boolean } = $props()
   const bubble = $derived(passBubbles.of(tab))
   let card = $state<HTMLElement>()
   const label = $derived.by(() => {
@@ -22,7 +22,7 @@
     }
   })
   $effect(() =>
-    layer(true, () => {
+    layer(focused, () => {
       if (bubble) autofill.dismiss(bubble.tab)
     }),
   )
