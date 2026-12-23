@@ -19,7 +19,7 @@ import {
   sortedTodos,
   type Todo,
 } from '../../tasks-model/src/api'
-import { amend, stored } from '../../platform/src/api'
+import { amend, asRecord, isString, stored, stringList } from '../../platform/src/api'
 import { momentNow } from './now'
 
 export const SORT_NAMES: Readonly<Record<Sort, string>> = {
@@ -54,15 +54,16 @@ interface Kept {
 }
 const LINGER = 900
 function keptOf(value: unknown): Kept {
-  const read = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
+  const read = asRecord(value)
+  const sort = isSort(read.sort) ? read.sort : 'deadline'
   return {
-    sort: isSort(read.sort) ? read.sort : 'deadline',
-    boardSort: isSort(read.boardSort) ? read.boardSort : isSort(read.sort) ? read.sort : 'deadline',
+    sort,
+    boardSort: isSort(read.boardSort) ? read.boardSort : sort,
     done: read.done === true,
     group: isGrouping(read.group) ? read.group : null,
-    folded: Array.isArray(read.folded) ? read.folded.filter((one): one is string => typeof one === 'string') : [],
-    label: typeof read.label === 'string' ? read.label : null,
-    boardLabel: typeof read.boardLabel === 'string' ? read.boardLabel : null,
+    folded: stringList(read.folded) ?? [],
+    label: isString(read.label) ? read.label : null,
+    boardLabel: isString(read.boardLabel) ? read.boardLabel : null,
   }
 }
 export class Shown {

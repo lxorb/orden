@@ -6,7 +6,6 @@ import {
   GROUPINGS,
   columnPatch,
   columnsOf,
-  dayAfter,
   dueOf,
   movedColumns,
   movedPatch,
@@ -36,8 +35,6 @@ const todo = (over: Partial<Todo>): Todo => ({
 const keys = (columns: ReturnType<typeof columnsOf>) => columns.map((one) => [one.key, one.todos.map((t) => t.id)])
 describe('the board', () => {
   test('counts days across a month and a year', () => {
-    expect(dayAfter('2026-11-30', 1)).toBe('2026-12-01')
-    expect(dayAfter('2026-12-31', 1)).toBe('2027-01-01')
     const due = (deadline: string | null, deadlineTime: string | null = null) => dueOf({ deadline, deadlineTime }, NOW)
     expect(due('2026-11-18')).toBe('overdue')
     expect(due(TODAY)).toBe('today')

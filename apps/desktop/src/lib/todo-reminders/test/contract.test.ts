@@ -27,7 +27,7 @@ const todo = (over: Partial<Todo>): Todo => ({
 describe('the reminders of the account todos', () => {
   test('ring on the todo day, the setting minutes before nine', () => {
     const [one] = remindersOf([todo({})], DAWN, 15)
-    expect(one?.at).toBe(new Date(2026, 11, 4, REMIND_AT, -15).getTime())
+    expect(one?.at).toBe(new Date(2026, 11, 4, 9, -15).getTime())
     expect([one?.title, one?.body, one?.path]).toEqual(['Water the plants', 'Due today', 'tw1'])
     expect(one?.id).toMatch(/^[0-9a-f]{16}$/)
     expect(remindersOf([todo({ deadline: null, start: DAY })], DAWN, 0)[0]?.body).toBe('Starts today')

@@ -1,7 +1,8 @@
-import { amend, localDate, stored } from '../../platform/src/api'
+import { addDays } from '@orden/bases'
+import { amend, instantAt, localDate, stored } from '../../platform/src/api'
 import { occurrenceOf, type Todo } from './todo'
 
-export const REMIND_AT = 9
+export const REMIND_AT = '09:00'
 export const REMINDERS_MOST = 64
 const LATE = 7 * 86_400_000
 export interface Reminder {
@@ -30,7 +31,7 @@ interface Moment {
   todo: Todo
   day: string
   time: string | null
-  written: Date
+  written: number
   at: number
 }
 function momentsOf(todos: readonly Todo[], after: number, before: number): Moment[] {
@@ -39,11 +40,9 @@ function momentsOf(todos: readonly Todo[], after: number, before: number): Momen
     .flatMap((todo) => {
       const day = todo.done ? null : occurrenceOf(todo)
       if (day === null) return []
-      const [year = 0, month = 1, date = 1] = day.split('-').map(Number)
       const time = todo.deadline === null ? todo.startTime : todo.deadlineTime
-      const [hour = REMIND_AT, minute = 0] = time?.split(':').map(Number) ?? []
-      const written = new Date(year, month - 1, date, hour, minute)
-      const at = written.getTime() - before * 60_000
+      const written = instantAt(day, time ?? REMIND_AT)
+      const at = written - before * 60_000
       return at > after ? [{ key: `${todo.id} ${day} ${time ?? ''}`, todo, day, time, written, at }] : []
     })
     .sort((a, b) => a.at - b.at || (a.key < b.key ? -1 : 1))
@@ -51,7 +50,7 @@ function momentsOf(todos: readonly Todo[], after: number, before: number): Momen
 function reminderOf({ key, todo: { id, title, deadline }, day, time, written, at }: Moment): Reminder {
   const when = time === null ? 'today' : `at ${localDate(written, { hour: 'numeric', minute: '2-digit' })}`
   const body = `${deadline === null ? 'Starts' : 'Due'} ${when}`
-  const until = new Date(written.getFullYear(), written.getMonth(), written.getDate() + 1).getTime()
+  const until = instantAt(addDays(day, 1))
   const after = deadline === null ? localDate(written, { day: 'numeric', month: 'short' }) : 'Overdue'
   return { id: idOf(id, at), key, at, title, body, until, after, space: '', path: id, hash: day, line: 0 }
 }

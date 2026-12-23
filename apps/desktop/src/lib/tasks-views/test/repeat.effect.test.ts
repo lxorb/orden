@@ -1,7 +1,9 @@
 import 'fake-indexeddb/auto'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
-import { addTask, dayAfter, dayOf, todos } from '../../tasks-model/src/api'
+import { addDays } from '@orden/bases'
+import { dayOf } from '../../platform/src/api'
+import { addTask, todos } from '../../tasks-model/src/api'
 import { undoToast } from '../../undo-toast/src/api'
 import { TodosPanel } from '../src/api'
 
@@ -49,14 +51,14 @@ test('a repeat set in the sheet shows on the row', async () => {
 test('ticking a repeating row moves its date and keeps it in the list, and Undo puts it back', async () => {
   const made = await addTask('Pay rent', { typed: false })
   const id = made?.id ?? ''
-  const deadline = dayAfter(dayOf(), -3)
+  const deadline = addDays(dayOf(), -3)
   await todos.update(id, { repeat: 'every week', deadline })
   const target = shown()
   const tick = target.querySelector<HTMLInputElement>(`[data-todo="${id}"] .tick`)
   if (!tick) throw new Error('no tick')
   tick.checked = true
   tick.dispatchEvent(new Event('change', { bubbles: true }))
-  await vi.waitFor(() => expect(todos.todo(id)?.deadline).toBe(dayAfter(deadline, 7)))
+  await vi.waitFor(() => expect(todos.todo(id)?.deadline).toBe(addDays(deadline, 7)))
   expect(todos.todo(id)?.done).toBe(false)
   flushSync()
   expect(target.querySelector<HTMLInputElement>(`[data-todo="${id}"] .tick`)?.checked).toBe(false)

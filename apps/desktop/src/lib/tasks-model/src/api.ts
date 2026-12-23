@@ -20,9 +20,9 @@ export {
 export {
   ALL_LABELS,
   dayIn,
-  dayOf,
   type Filter,
   groupedByLabel,
+  isLate,
   isSort,
   keepsSort,
   labelsOf,
@@ -34,7 +34,6 @@ export {
   SORTS,
   sortedTodos,
 } from './query'
-export { isOverdue } from '@orden/bases'
 export { followingMoves } from './relink'
 export { TodoStore, type StoreWorld } from './store.svelte'
 export type { TodoServer } from './records'
@@ -47,7 +46,6 @@ export {
   type Column,
   columnPatch,
   columnsOf,
-  dayAfter,
   dueOn,
   type Grouping,
   GROUPING_NAMES,

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { dayIn, isOverdue, PRIORITY_NAMES, priorityTone, type Todo } from '../../tasks-model/src/api'
+  import { dayIn, isLate, PRIORITY_NAMES, priorityTone, type Todo } from '../../tasks-model/src/api'
   import { momentWords } from '../../ui-controls/src/api'
   import { longPress } from '../../ui-kit/src/api'
   import { linksIn } from './acts'
@@ -37,7 +37,7 @@
     onai?: () => void
     onnote?: (name: string) => unknown
   } = $props()
-  const late = $derived(!todo.done && isOverdue(todo, now))
+  const late = $derived(isLate(todo, now))
   const subtasksDone = $derived(todo.subtasks.filter((one) => one.done).length)
   const notes = $derived(linksIn(todo.description))
   const tone = $derived(priorityTone(todo.priority))
