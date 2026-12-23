@@ -159,7 +159,10 @@ export const holdsLists = (property: string, rows: readonly Row[]): boolean =>
 function holdsNumbers(base: Base, property: string, value: Value, rows: readonly Row[]): boolean {
   if (value !== null) return typeof value === 'number'
   const holds = holdsOf(base, rows)(property)
-  if (holds !== undefined) return holds === 'number'
+  const lists = rows.map((row) => held(row.note, bare(property))).filter((one) => Array.isArray(one))
+  const items = lists.flat()
+  if (items.length) return holds === 'number' || items.some((one) => typeof one === 'number')
+  if (holds !== undefined && !lists.length) return holds === 'number'
   const options = optionsAt(base, property)
   return options.length > 0 && options.every((one) => readsAsNumber(one.value))
 }

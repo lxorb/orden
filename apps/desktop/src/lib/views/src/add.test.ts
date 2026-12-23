@@ -21,10 +21,11 @@ const { addNote } = await import('./add')
 const { valuesAt } = await import('./columns')
 test('a note added in a group carries the value of the group as the notes of the view hold it', () => {
   const options = 'properties:\n  note.size:\n    orden:\n      options: [1, 2]\nviews:\n  - type: kanban\n'
-  const rows = [noteRow('a.md', 'size: 1\ntags: [work]')]
+  const rows = [noteRow('a.md', 'size: 1\nsizes: [1]\ntags: [work]')]
   const at = (property: string, key: Value) => valuesAt(readBase(options), rows, [{ property, key }])
   expect(at('note.size', '2')).toEqual({ size: 2 })
   expect(at('note.tags', 'home')).toEqual({ tags: ['home'] })
+  expect(at('note.sizes', '2')).toEqual({ sizes: [2] })
   expect(at('note.done', false)).toEqual({ done: false })
   expect(at('note.status', null)).toEqual({})
   expect(at('file.folder', 'Books')).toEqual({})
