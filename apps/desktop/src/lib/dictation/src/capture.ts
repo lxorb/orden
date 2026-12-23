@@ -2,15 +2,11 @@ import { closeMicrophone, openMicrophone } from './recorder/microphone'
 import { RATE, resampled } from './recorder/wav'
 
 const BLOCK = 2048
-const MOST_SECONDS = 300
-export interface Capture {
-  samples(): Float32Array
-  stop(): void
-}
-export async function capture(heard: (samples: Float32Array) => void, full: () => void): Promise<Capture> {
-  const stream = await openMicrophone()
+const MOST = RATE * 300
+export async function capture(heard: (sound: Float32Array) => void, over: () => void): Promise<() => void> {
+  const stream = await openMicrophone(over)
   try {
-    return await listening(stream, heard, full)
+    return await listening(stream, heard, over)
   } catch (error) {
     closeMicrophone(stream)
     throw error
@@ -25,9 +21,9 @@ function contextAtRate(): AudioContext {
 }
 async function listening(
   stream: MediaStream,
-  heard: (samples: Float32Array) => void,
-  full: () => void,
-): Promise<Capture> {
+  heard: (sound: Float32Array) => void,
+  over: () => void,
+): Promise<() => void> {
   const context = contextAtRate()
   /* eslint-disable @typescript-eslint/no-deprecated -- the script processor, above */
   const source = context.createMediaStreamSource(stream)
@@ -36,20 +32,16 @@ async function listening(
   mute.gain.value = 0
   let store = new Float32Array(RATE * 10)
   let length = 0
-  let stopped = false
-  const most = RATE * MOST_SECONDS
   processor.onaudioprocess = (event: AudioProcessingEvent) => {
-    if (stopped) return
-    const raw = event.inputBuffer.getChannelData(0)
-    const block = context.sampleRate === RATE ? raw : resampled(raw, context.sampleRate, RATE)
-    if (length + block.length > most) {
-      stopped = true
-      full()
+    const block = resampled(event.inputBuffer.getChannelData(0), context.sampleRate, RATE)
+    if (length + block.length > MOST) {
+      processor.onaudioprocess = null
+      over()
       return
     }
     if (length + block.length > store.length) {
-      const grown = new Float32Array(Math.min(most, store.length * 2))
-      grown.set(store.subarray(0, length))
+      const grown = new Float32Array(Math.min(MOST, store.length * 2))
+      grown.set(store)
       store = grown
     }
     store.set(block, length)
@@ -60,17 +52,11 @@ async function listening(
   processor.connect(mute)
   mute.connect(context.destination)
   if (context.state === 'suspended') await context.resume().catch(() => undefined)
-  return {
-    samples: () => store.subarray(0, length),
-    stop: () => {
-      stopped = true
-      processor.onaudioprocess = null
-      source.disconnect()
-      processor.disconnect()
-      mute.disconnect()
-      closeMicrophone(stream)
-      void context.close().catch(() => undefined)
-    },
+  return () => {
+    processor.onaudioprocess = null
+    for (const node of [source, processor, mute]) node.disconnect()
+    closeMicrophone(stream)
+    void context.close().catch(() => undefined)
   }
   /* eslint-enable @typescript-eslint/no-deprecated */
 }

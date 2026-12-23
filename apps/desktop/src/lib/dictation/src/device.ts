@@ -43,9 +43,9 @@ export async function recognise(to: Hearer): Promise<Recogniser> {
   let over = false
   let live = ''
   const stop = () => {
-    if (over) return
     over = true
     source?.stop()
+    source = null
     if (takeOver === end) takeOver = null
   }
   const settle = () => {
@@ -59,16 +59,14 @@ export async function recognise(to: Hearer): Promise<Recogniser> {
     to.ended(trouble)
   }
   takeOver = end
-  const hearer: Hearer = {
+  const hearer: Source = {
     heard: (words, sure) => {
-      if (over) return
       live = sure ? '' : words
       to.heard(words, sure)
     },
-    level: (level) => {
-      if (!over) to.level(level)
-    },
+    level: to.level,
     ended: end,
+    settle,
   }
   const isOver = () => over
   try {
@@ -82,7 +80,6 @@ export async function recognise(to: Hearer): Promise<Recogniser> {
   }
   return {
     finish: async () => {
-      if (over) return
       await source?.finish()
       if (isOver()) return
       settle()
@@ -91,8 +88,11 @@ export async function recognise(to: Hearer): Promise<Recogniser> {
     stop,
   }
 }
+interface Source extends Hearer {
+  settle: () => void
+}
 type Listens = (word: string, on: boolean) => boolean
-function onPhone(listen: Listens, word: string, to: Hearer): Recogniser {
+function onPhone(listen: Listens, word: string, to: Source): Recogniser {
   let began = false
   answer('__ordenHeard', (json: string) => {
     const said = parsed(json)
@@ -113,14 +113,12 @@ function onPhone(listen: Listens, word: string, to: Hearer): Recogniser {
     },
   }
 }
-function onWeb(to: Hearer): Recogniser {
+function onWeb(to: Source): Recogniser {
   const makes = speechRecogniser() as (new () => WebRecogniser) | undefined
   if (!makes) throw new Error(REFUSED)
   const one = new makes()
   let sure = 0
-  let unsure = ''
   let restarts = 0
-  let lastWords: (() => void) | null = null
   one.continuous = true
   one.interimResults = true
   one.lang = nearestLanguage(systemLocale())
@@ -131,7 +129,7 @@ function onWeb(to: Hearer): Recogniser {
       return { sure: result?.isFinal === true, words: at ? words : ` ${words.trimStart()}` }
     })
     for (; all[sure]?.sure; sure++) to.heard(all[sure]?.words ?? '', true)
-    unsure = all.slice(sure).reduce((words, result) => words + result.words, '')
+    const unsure = all.slice(sure).reduce((words, result) => words + result.words, '')
     if (unsure) to.heard(unsure, false)
   }
   one.onspeechstart = () => to.level(0.6)
@@ -140,13 +138,8 @@ function onWeb(to: Hearer): Recogniser {
     if (event.error === 'not-allowed' || event.error === 'service-not-allowed') to.ended(REFUSED)
   }
   one.onend = () => {
-    if (lastWords) {
-      lastWords()
-      return
-    }
     sure = 0
-    if (unsure) to.heard(unsure, true)
-    unsure = ''
+    to.settle()
     if (++restarts > MOST_RESTARTS) {
       to.ended()
       return
@@ -162,7 +155,7 @@ function onWeb(to: Hearer): Recogniser {
     finish: () =>
       new Promise<void>((done) => {
         const timer = setTimeout(done, LAST_WORDS)
-        lastWords = () => {
+        one.onend = () => {
           clearTimeout(timer)
           done()
         }
@@ -173,9 +166,7 @@ function onWeb(to: Hearer): Recogniser {
         }
       }),
     stop: () => {
-      one.onresult = null
-      one.onend = null
-      one.onerror = null
+      one.onresult = one.onend = one.onerror = one.onspeechstart = one.onspeechend = null
       try {
         one.abort()
       } catch {
@@ -186,42 +177,35 @@ function onWeb(to: Hearer): Recogniser {
 }
 export async function listenOnDevice(field: Field, hooks: Hooks): Promise<Listening> {
   let sure = ''
-  let live = ''
-  let recogniser: Recogniser | null = null
-  const spot = new Spot(field, () => {
-    recogniser?.stop()
-    done()
-    hooks.ended()
-  })
-  const done = () => {
+  const spot = new Spot(field, () => hooks.ended())
+  const letGo = () => {
     hooks.level(0)
     spot.release()
   }
-  try {
-    recogniser = await recognise({
-      heard: (words, isSure) => {
-        if (isSure) sure += words
-        live = isSure ? '' : words
-        spot.show(sure + live, !!live.trim())
-      },
-      level: hooks.level,
-      ended: (trouble) => {
-        done()
-        if (trouble) hooks.trouble(trouble)
-        hooks.ended()
-      },
-    })
-  } catch (error) {
-    spot.release()
-    throw error
-  }
-  const { finish, stop } = recogniser
-  return {
-    finish: () => finish().finally(done),
-    cancel: () => {
-      stop()
-      spot.restore()
-      done()
+  const opened = recognise({
+    heard: (words, isSure) => {
+      spot.show(sure + words, !isSure && !!words.trim())
+      if (isSure) sure += words
     },
+    level: hooks.level,
+    ended: hooks.ended,
+  })
+  opened.catch(letGo)
+  const { finish, stop } = await opened
+  const release = () => {
+    stop()
+    letGo()
+  }
+  return {
+    finish: () => finish().finally(letGo),
+    cancel: () => {
+      spot.restore()
+      release()
+    },
+    leave: () => {
+      release()
+      return false
+    },
+    release,
   }
 }

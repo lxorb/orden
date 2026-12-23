@@ -22,9 +22,11 @@ let trouble: string[]
 let phone: { on: boolean[]; heard: ((json: string) => void) | null } | null
 const hooks = () => ({
   level: (level: number) => levels.push(level),
-  full: () => undefined,
-  ended: () => ended++,
-  trouble: (said: string) => trouble.push(said),
+  over: () => undefined,
+  ended: (said?: string) => {
+    ended++
+    if (said) trouble.push(said)
+  },
 })
 let open: Awaited<ReturnType<typeof listenOnDevice>> | undefined
 const opened = async () => (open = await listenOnDevice(field, hooks()))

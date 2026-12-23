@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { Capture } from './capture'
 import { Session } from './listening'
 import { joined, RATE, room, voice } from './sound.fixture'
 
 interface Asked {
   seconds: number
   prompt: string
-  tries: number
+  final: boolean
 }
 let box: HTMLElement
 let field: HTMLTextAreaElement
@@ -14,20 +13,17 @@ let asked: Asked[]
 let answer: (asked: Asked) => string | Promise<string>
 let stopped: boolean
 let feeding: ((samples: Float32Array) => void) | null
-let trouble: string[]
 let ended: number
-const opens = (heard: (samples: Float32Array) => void): Promise<Capture> => {
-  let store: Float32Array = new Float32Array(0)
+const opens = (heard: (sound: Float32Array) => void): Promise<() => void> => {
   feeding = (samples) => {
     for (let at = 2048; at < samples.length + 2048; at += 2048) {
-      store = samples.subarray(0, Math.min(at, samples.length))
-      heard(store)
+      heard(samples.subarray(0, Math.min(at, samples.length)))
     }
   }
-  return Promise.resolve({ samples: () => store, stop: () => (stopped = true) })
+  return Promise.resolve(() => (stopped = true))
 }
-const hears = async (samples: Float32Array, prompt: string, tries: number) => {
-  const one = { seconds: samples.length / RATE, prompt, tries }
+const hears = async (samples: Float32Array, prompt: string, final: boolean) => {
+  const one = { seconds: samples.length / RATE, prompt, final }
   asked.push(one)
   return answer(one)
 }
@@ -39,9 +35,8 @@ function session(words: readonly string[] = [], every = 0): Session {
     every,
     {
       level: () => undefined,
-      full: () => undefined,
+      over: () => undefined,
       ended: () => ended++,
-      trouble: (said) => trouble.push(said),
     },
     opens,
   )
@@ -67,7 +62,6 @@ beforeEach(() => {
   answer = () => 'live words'
   stopped = false
   feeding = null
-  trouble = []
   ended = 0
 })
 afterEach(() => box.remove())
@@ -75,7 +69,7 @@ describe('a dictation', () => {
   test('shows live words as live while the voice goes on', async () => {
     await hearing(joined(room(0.5), voice(2)))
     expect(asked.length).toBeGreaterThan(0)
-    expect(asked.every((pass) => pass.tries === 1)).toBe(true)
+    expect(asked.every((pass) => !pass.final)).toBe(true)
     expect(field.value).toBe('Notiz: live words')
     expect(box.querySelector('[data-heard] mark')?.textContent).toBe('live words')
   })
@@ -88,7 +82,7 @@ describe('a dictation', () => {
     expect(asked).toHaveLength(1)
     expect(asked[0]!.seconds).toBeGreaterThan(3)
     expect(asked[0]!.seconds).toBeLessThan(4)
-    expect(asked[0]!.tries).toBe(3)
+    expect(asked[0]!.final).toBe(true)
     expect(asked[0]!.prompt).toBe('Weißmüller. Notiz:')
     expect(field.value).toBe('Notiz: Frag Jürgen Weißmüller.')
     expect(box.querySelector('[data-heard]')).toBeNull()
@@ -104,7 +98,6 @@ describe('a dictation', () => {
     answered('Too late.')
     await finished
     expect(field.value).toBe('Notiz: ')
-    expect(trouble).toEqual([])
   })
   test('sends nothing for silence, and leaves the field as it was', async () => {
     const one = await hearing(room(4))
@@ -140,17 +133,16 @@ describe('a dictation', () => {
     answer = () => 'Endlich.'
     await one.finish()
     expect(field.value).toBe('Notiz: Endlich.')
-    expect(trouble).toEqual([])
   })
   test('keeps the live words and the sound when the final pass fails, and writes all of it when tried again', async () => {
     const one = await hearing(joined(room(0.5), voice(2)))
     answer = () => Promise.reject(new Error('That key was refused.'))
     await expect(one.finish()).rejects.toThrow('That key was refused.')
-    await expect(one.again(field, 'device', [])).rejects.toThrow('That key was refused.')
+    await expect(one.finish({ field, engine: 'device', words: [] })).rejects.toThrow('That key was refused.')
     expect(field.value).toBe('Notiz: live words')
     expect(box.querySelector('[data-heard]')).toBeNull()
     answer = () => 'Endlich.'
-    await one.again(field, 'device', [])
+    await one.finish({ field, engine: 'device', words: [] })
     expect(asked.at(-1)).toEqual({ ...asked.at(-2), prompt: 'Notiz:' })
     expect(field.value).toBe('Notiz: Endlich.')
   })
@@ -162,12 +154,53 @@ describe('a dictation', () => {
     field.setSelectionRange(19, 19)
     field.dispatchEvent(new Event('input', { bubbles: true }))
     answer = () => 'Endlich.'
-    await one.again(field, 'device', [])
+    await one.finish({ field, engine: 'device', words: [] })
     expect(field.value).toBe('Notiz: lively words Endlich.')
     const other = document.createElement('textarea')
     box.append(other)
-    await one.again(other, 'device', [])
+    await one.finish({ field: other, engine: 'device', words: [] })
     expect(other.value).toBe('Endlich.')
+  })
+  test.each(['listens', 'writes', 'has failed'])(
+    'its field goes and comes back with its draft while it %s: tried again, the words are there once',
+    async (when) => {
+      let draft = field.value
+      field.addEventListener('input', () => (draft = field.value))
+      const one = await hearing(joined(room(0.5), voice(2)))
+      expect(draft).toBe('Notiz: live words')
+      if (when === 'writes') {
+        answer = () => new Promise<string>(() => undefined)
+        void one.finish()
+        await settled()
+      }
+      if (when === 'has failed') {
+        answer = () => Promise.reject(new Error('the network'))
+        await expect(one.finish()).rejects.toThrow('the network')
+      }
+      expect(one.leave()).toBe(true)
+      const back = document.createElement('textarea')
+      back.value = draft
+      box.append(back)
+      answer = () => 'Endlich.'
+      await one.finish({ field: back, engine: 'device', words: [] })
+      expect(back.value).toBe('Notiz: Endlich.')
+    },
+  )
+  test('failed in one field and tried again in another, moves its words there', async () => {
+    const one = await hearing(joined(room(0.5), voice(2)))
+    answer = () => Promise.reject(new Error('the network'))
+    await expect(one.finish()).rejects.toThrow('the network')
+    const other = document.createElement('textarea')
+    box.append(other)
+    answer = () => 'Endlich.'
+    await one.finish({ field: other, engine: 'device', words: [] })
+    expect([field.value, other.value]).toEqual(['Notiz: ', 'Endlich.'])
+  })
+  test('leaves other words that were put in the field meanwhile alone', async () => {
+    const one = await hearing(joined(room(0.5), voice(2)))
+    field.value = 'The draft of another chat'
+    one.leave()
+    expect(field.value).toBe('The draft of another chat')
   })
   test('waits between live passes as long as its road asks', async () => {
     vi.spyOn(performance, 'now').mockReturnValue(1_000)
@@ -182,5 +215,19 @@ describe('a dictation', () => {
     expect(ended).toBe(1)
     expect(stopped).toBe(true)
     expect(field.value).toBe('Notiz: lively words')
+  })
+  test('typed into after its live words stopped, still owes what was said since', async () => {
+    const one = await hearing(joined(room(0.5), voice(2)))
+    answer = () => Promise.reject(new Error('the network'))
+    feeding?.(joined(room(0.5), voice(6)))
+    await settled()
+    field.value = `${field.value}!`.replace('live', 'lively')
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(one.leave()).toBe(true)
+    asked = []
+    answer = () => 'And the rest.'
+    await one.finish({ field, engine: 'device', words: [] })
+    expect(asked[0]!.seconds).toBeLessThan(5)
+    expect(field.value).toMatch(/lively.*And the rest\./)
   })
 })

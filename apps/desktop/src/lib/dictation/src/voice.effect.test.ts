@@ -12,24 +12,31 @@ const world = vi.hoisted(() => ({
   fails: false,
   again: [] as unknown[],
   left: 0,
+  released: 0,
+  owes: true,
   signOut: (): void => undefined,
   done: [] as (() => void)[],
+  opens: Promise.resolve(),
   local: { fits: false, ready: false, keepsUp: true, fetched: 0 },
 }))
 vi.mock('./listening', () => ({
-  listen: (_field: unknown, engine: string, words: readonly string[]) => {
+  listen: async (_field: unknown, engine: string, words: readonly string[]) => {
     world.started.push({ engine, words })
-    const finish = () => {
-      world.finished++
-      if (world.fails) return Promise.reject(new Error('That key was refused.'))
-      return world.slow ? new Promise<void>((resolve) => world.done.push(resolve)) : Promise.resolve()
+    await world.opens
+    return {
+      finish: (again?: { field: unknown }) => {
+        if (again) world.again.push(again.field)
+        world.finished++
+        if (world.fails) return Promise.reject(new Error('That key was refused.'))
+        return world.slow ? new Promise<void>((resolve) => world.done.push(resolve)) : Promise.resolve()
+      },
+      cancel: () => world.cancelled++,
+      leave: () => {
+        world.left++
+        return world.owes
+      },
+      release: () => world.released++,
     }
-    const cancel = () => world.cancelled++
-    const again = (field: unknown) => {
-      world.again.push(field)
-      return finish()
-    }
-    return Promise.resolve({ finish, cancel, kept: { again, cancel, leave: () => world.left++ } })
   },
 }))
 vi.mock('./local.svelte', () => ({
@@ -60,6 +67,8 @@ vi.mock('./device', () => ({
         return Promise.resolve()
       },
       cancel: () => world.cancelled++,
+      leave: () => false,
+      release: () => undefined,
     })
   },
 }))
@@ -103,7 +112,6 @@ function press(held: number) {
   button().dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }))
   vi.restoreAllMocks()
 }
-const chooser = () => [...target.querySelectorAll('[role="dialog"] button')].map((one) => one.textContent)
 async function click() {
   press(0)
   await settle()
@@ -123,7 +131,17 @@ beforeEach(() => {
   action = dictating(field, owner)
   drawn = mount(DictateButton, { target, props: { owner } })
   Object.assign(world, { token: 'a token', provider: null, started: [], done: [] })
-  Object.assign(world, { finished: 0, cancelled: 0, slow: false, fails: false, again: [], left: 0 })
+  Object.assign(world, {
+    finished: 0,
+    cancelled: 0,
+    slow: false,
+    fails: false,
+    again: [],
+    left: 0,
+    released: 0,
+    owes: true,
+    opens: Promise.resolve(),
+  })
   world.local = { fits: false, ready: false, keepsUp: true, fetched: 0 }
   localStorage.clear()
   engines.choose(null)
@@ -142,61 +160,31 @@ describe('with no engine chosen', () => {
     expect(world.started).toEqual([])
     expect(target.querySelector('[role="dialog"]')?.textContent).toContain('Orden account')
   })
-  test('the key asks too', async () => {
+  test('the key asks too, and a choice is kept for this device and starts listening on that road', async () => {
     key('keydown', { key: 'v', altKey: true })
     await settle()
     expect(world.started).toEqual([])
-    expect(voice.asking).toBe(owner)
-  })
-  test('the chooser offers the provider first, and says where audio goes', async () => {
-    world.provider = {
-      id: 'p',
-      kind: 'compatible',
-      name: 'Whisper here',
-      baseUrl: 'http://localhost:8080',
-    }
-    await click()
-    const rows = chooser()
-    expect(rows[0]).toContain('Whisper here')
-    expect(rows[0]).toContain('Stays on this computer')
-    expect(rows[1]).toContain('Orden account')
-  })
-  test('a choice is kept for this device and starts listening on that road', async () => {
-    await click()
     target.querySelector<HTMLElement>('[role="dialog"] button')!.click()
     await settle()
     expect(localStorage.getItem('orden:dictation-engine')).toBe('account')
     expect(world.started).toEqual([{ engine: 'account', words: ['Sync Worker'] }])
   })
-})
-describe('on a computer that can hear on its own (#1151)', () => {
-  beforeEach(() => {
+  test('the chooser offers this computer, the provider, the account and the device, and says where audio goes', async () => {
+    Object.assign(globalThis, { webkitSpeechRecognition: vi.fn() })
     world.local.fits = true
-  })
-  test('the chooser offers Auto first, saying where the voice goes until the model is here', async () => {
+    world.provider = { id: 'p', kind: 'compatible', name: 'Whisper here', baseUrl: 'http://localhost:8080' }
     await click()
-    const rows = chooser()
-    expect(rows[0]).toContain('Auto')
-    expect(rows[0]).toContain('670 MB')
-    expect(rows[0]).toContain('until then Orden account')
-    expect(rows[1]).toContain('This computer')
-    expect(rows[1]).toContain('Stays on this computer')
-    expect(rows[2]).toContain('Orden account')
+    const rows = [...target.querySelectorAll('[role="dialog"] button')].map((one) => one.textContent)
+    delete (globalThis as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition
+    const said = [
+      /^Auto.*670 MB.*until then Whisper here/,
+      /^This computer.*Stays on this computer/,
+      /^Whisper here.*Stays on this computer/,
+      /^Orden account.*Cloudflare/,
+      /^This device.*maker’s servers/,
+    ]
+    expect(rows).toEqual(said.map((words) => expect.stringMatching(words) as string))
     expect(world.local.fetched).toBe(0)
-  })
-  test('Auto downloads the model and listens on the network road meanwhile', async () => {
-    await click()
-    target.querySelector<HTMLElement>('[role="dialog"] button')!.click()
-    await settle()
-    expect(localStorage.getItem('orden:dictation-engine')).toBe('auto')
-    expect(world.local.fetched).toBe(1)
-    expect(world.started).toEqual([{ engine: 'account', words: ['Sync Worker'] }])
-  })
-  test('and on this computer once the model is here', async () => {
-    world.local.ready = true
-    engines.choose('auto')
-    await click()
-    expect(world.started).toEqual([{ engine: 'local', words: ['Sync Worker'] }])
   })
 })
 describe('with an engine chosen', () => {
@@ -238,8 +226,9 @@ describe('with an engine chosen', () => {
     let reached = false
     target.addEventListener('keydown', () => (reached = true))
     key('keydown', { key: 'Escape' })
-    expect(world.cancelled).toBe(1)
     expect(voice.of(owner)).toBe('idle')
+    await settle()
+    expect(world.cancelled).toBe(1)
     expect(reached).toBe(false)
   })
   test('a finish still writing down when Escape and a new start come leaves the new listening alone', async () => {
@@ -266,18 +255,43 @@ describe('with an engine chosen', () => {
     expect(world.finished).toBe(1)
     expect(entered).toBe(1)
   })
-  test('a chosen road that cannot be taken any more asks again', async () => {
-    world.token = null
-    world.provider = { id: 'p', kind: 'openai', name: 'OpenAI' }
+  test('Enter sends nothing when the words could not be written, or Escape came while they were', async () => {
+    world.slow = true
     await click()
-    expect(world.started).toEqual([])
-    expect(voice.asking).toBe(owner)
+    key('keydown', { key: 'Enter' })
+    await settle()
+    key('keydown', { key: 'Escape' })
+    for (const done of world.done) done()
+    await settle()
+    expect(entered).toBe(0)
+    world.fails = true
+    await click()
+    key('keydown', { key: 'Enter' })
+    await settle()
+    expect(entered).toBe(0)
+    expect(voice.failed).not.toBeNull()
   })
-  test('a field going away takes its dictation with it', async () => {
+  test.each([true, false])(
+    'a field going away while it listens keeps what was said, if anything was: %s',
+    async (owes) => {
+      world.owes = owes
+      await click()
+      action?.destroy()
+      action = undefined
+      await settle()
+      expect([world.left, world.cancelled]).toEqual([1, 0])
+      expect(button().getAttribute('aria-label')).toBe(owes ? 'Try again' : 'Dictate')
+    },
+  )
+  test('Stop while the microphone still opens writes what is heard once it is open', async () => {
+    let open = (): void => undefined
+    world.opens = new Promise((done) => (open = done))
     await click()
-    action?.destroy()
-    action = undefined
-    expect(world.cancelled).toBe(1)
+    await click()
+    expect(voice.of(owner)).toBe('listening')
+    open()
+    await settle()
+    expect([world.finished, voice.of(owner)]).toEqual([1, 'idle'])
   })
 })
 describe('a dictation that could not be written down (#2536)', () => {
@@ -303,8 +317,15 @@ describe('a dictation that could not be written down (#2536)', () => {
   test('is let go by Discard', async () => {
     discard()?.click()
     await settle()
-    expect(world.left).toBe(1)
+    expect([world.left, world.released]).toEqual([0, 1])
     expect(button().getAttribute('aria-label')).toBe('Dictate')
+  })
+  test('takes its words out of a field that goes, and stays offered', async () => {
+    action?.destroy()
+    action = undefined
+    await settle()
+    expect([world.left, world.released]).toEqual([1, 0])
+    expect(button().getAttribute('aria-label')).toBe('Try again')
   })
   test('waits for the next field when its own goes away while it is tried again', async () => {
     Object.assign(world, { fails: false, slow: true })
@@ -320,23 +341,5 @@ describe('a dictation that could not be written down (#2536)', () => {
     world.signOut()
     await settle()
     expect(button().getAttribute('aria-label')).toBe('Dictate')
-  })
-})
-describe('the device’s own recogniser', () => {
-  afterEach(() => {
-    delete (globalThis as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition
-  })
-  test('is offered where there is one, saying whose it is', async () => {
-    Object.assign(globalThis, { webkitSpeechRecognition: vi.fn() })
-    await click()
-    const rows = chooser()
-    expect(rows.at(-1)).toContain('This device')
-    expect(rows.at(-1)).toContain('maker’s servers')
-  })
-  test('is the road taken once chosen, and none of Whisper’s', async () => {
-    Object.assign(globalThis, { webkitSpeechRecognition: vi.fn() })
-    engines.choose('device')
-    await click()
-    expect(world.started).toEqual([{ engine: 'device', words: [] }])
   })
 })

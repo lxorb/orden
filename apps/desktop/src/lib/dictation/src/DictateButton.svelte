@@ -2,31 +2,24 @@
   import { shortcuts } from '../../shortcuts/src/api'
   import { Cross } from '../../ui-kit/src/api'
   import EngineChooser from './EngineChooser.svelte'
-  import { HOLD } from './keys'
+  import { tapOrHold } from './keys'
   import { type Dictates, voice } from './voice.svelte'
 
   const { owner, below = false }: { owner: Dictates; below?: boolean } = $props()
   const hearing = $derived(voice.of(owner))
   const asking = $derived(voice.asking === owner)
-  let button = $state<HTMLButtonElement>()
-  let pressed: { at: number; started: boolean } | null = null
   const failed = $derived(voice.failed !== null && hearing === 'idle')
-  const starts = $derived(failed ? 'Try again' : 'Dictate')
   const title = $derived(
-    hearing === 'finishing' ? 'Writing down what you said' : hearing === 'idle' ? starts : 'Stop dictating',
+    { finishing: 'Writing down what you said', listening: 'Stop dictating', idle: failed ? 'Try again' : 'Dictate' }[
+      hearing
+    ],
   )
+  let button = $state<HTMLButtonElement>()
+  const press = tapOrHold(() => owner)
   function down(event: PointerEvent) {
     if (event.button !== 0) return
     event.preventDefault()
-    pressed = { at: performance.now(), started: hearing === 'idle' }
-    if (hearing === 'idle') void voice.start(owner)
-  }
-  function up() {
-    const was = pressed
-    pressed = null
-    if (!was) return
-    if (!was.started) void voice.finish()
-    else if (performance.now() - was.at >= HOLD && voice.asking !== owner) void voice.finish()
+    press.down()
   }
   function clicked(event: MouseEvent) {
     if (event.detail === 0) void voice.toggle(owner)
@@ -47,17 +40,17 @@
     bind:this={button}
     type="button"
     class="orden-glyph mic"
-    class:listening={hearing === 'listening' || hearing === 'opening'}
+    class:listening={hearing === 'listening'}
     class:finishing={hearing === 'finishing'}
-    style:--level={voice.owner === owner ? voice.level : 0}
+    style:--level={voice.levelOf(owner)}
     {@attach shortcuts.tip(title, hearing === 'idle' ? 'field.dictate' : null)}
     aria-label={title}
     aria-pressed={hearing !== 'idle'}
     aria-haspopup={asking ? 'dialog' : undefined}
     disabled={hearing === 'finishing'}
     onpointerdown={down}
-    onpointerup={up}
-    onpointercancel={up}
+    onpointerup={press.up}
+    onpointercancel={press.up}
     onclick={clicked}
   >
     <svg viewBox="0 0 13 13" aria-hidden="true"

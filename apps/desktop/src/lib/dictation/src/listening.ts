@@ -1,7 +1,7 @@
 import { unawaited } from '@orden/contracts'
 import { heardPiece } from './recorder/transcribe'
 import { RATE, wavOf } from './recorder/wav'
-import { type Capture, capture } from './capture'
+import { capture } from './capture'
 import type { Taken } from './engines.svelte'
 import { cleaned, promptOf } from './heard'
 import { local } from './local.svelte'
@@ -12,33 +12,31 @@ export type Road = Exclude<Taken, 'device'>
 const LIVE_EVERY: Record<Road, number> = { local: 300, provider: 1_200, account: 2_500 }
 const NEW_SPEECH = 8
 const PIECE = 2_000
-const FINAL_TRIES = 3
-const LIVE_TRIES = 1
 export interface Hooks {
   level: (level: number) => void
-  full: () => void
-  ended: () => void
-  trouble: (said: string) => void
+  over: () => void
+  ended: (trouble?: string) => void
+}
+export interface Place {
+  readonly field: Field
+  readonly engine: Taken
+  readonly words: readonly string[]
 }
 export interface Listening {
-  finish: () => Promise<void>
+  finish: (again?: Place) => Promise<void>
   cancel: () => void
-  kept?: Kept
+  leave: () => boolean
+  release: () => void
 }
-export interface Kept {
-  again: (field: Field, engine: Taken, words: readonly string[]) => Promise<void>
-  cancel: () => void
-  leave: () => void
-}
-type Hears = (samples: Float32Array, prompt: string, tries: number) => Promise<string>
-export async function listen(field: Field, engine: Road, words: readonly string[], hooks: Hooks): Promise<Listening> {
-  const session = new Session(field, words, await hearsOn(engine, words), LIVE_EVERY[engine], hooks)
+type Hears = (sound: Float32Array, prompt: string, final: boolean) => Promise<string>
+export async function listen(field: Field, road: Road, words: readonly string[], hooks: Hooks): Promise<Listening> {
+  const session = new Session(field, words, await hearsOn(road, words), LIVE_EVERY[road], hooks)
   await session.open()
-  return { finish: () => session.finish(), cancel: () => session.cancel(), kept: session }
+  return session
 }
 async function hearsOn(road: Road, words: readonly string[]): Promise<Hears> {
   if (road === 'local') return hearsHere(words)
-  return async (samples, prompt, tries) => (await heardPiece(wavOf(samples), { prompt, road, tries })).text
+  return async (sound, prompt, final) => (await heardPiece(wavOf(sound), { prompt, road, tries: final ? 3 : 1 })).text
 }
 export async function hearsHere(words: readonly string[]): Promise<Hears> {
   if (!local.ready) {
@@ -48,169 +46,159 @@ export async function hearsHere(words: readonly string[]): Promise<Hears> {
   await local.open()
   const { invoke } = await import('../../crate/src/api')
   const names = new TextEncoder().encode(words.join('\n'))
-  return (samples, _prompt, tries) => {
-    const said = tries === FINAL_TRIES ? names : new Uint8Array()
-    const body = new Uint8Array(4 + said.length + samples.byteLength)
+  return (sound, _prompt, final) => {
+    const said = final ? names : new Uint8Array()
+    const body = new Uint8Array(4 + said.length + sound.byteLength)
     new DataView(body.buffer).setUint32(0, said.length, true)
     body.set(said, 4)
-    body.set(new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), 4 + said.length)
+    body.set(new Uint8Array(sound.buffer, sound.byteOffset, sound.byteLength), 4 + said.length)
     return invoke<string>('dictation_local_hear', body)
   }
 }
-export class Session implements Kept {
+export class Session implements Listening {
   private readonly ear = new Ear()
-  private spot: Spot
-  private microphone: Capture | null = null
-  private readonly settled: string[] = []
-  private live = ''
-  private from = 0
-  private heardTo = 0
-  private heardAt = -Infinity
-  private passing = false
-  private liveOn = true
+  private sound: Float32Array = new Float32Array()
+  private close: (() => void) | null = null
   private over = false
+  private spot: Spot | null = null
   private writing: object | null = null
-  private shown = 0
+  private live: 'ready' | 'asking' | 'off' = 'ready'
+  private settled = ''
+  private from = 0
+  private shownTo = 0
+  private owedFrom = 0
+  private askedTo = 0
+  private askedAt = -Infinity
+  private level = 0
   constructor(
-    field: Field,
+    private field: Field,
     private words: readonly string[],
     private hears: Hears,
     private readonly every: number,
     private readonly hooks: Hooks,
     private readonly opens: typeof capture = capture,
   ) {
-    this.spot = this.spotIn(field)
+    this.place()
   }
-  private spotIn(field: Field): Spot {
-    return new Spot(field, () => this.brokenOff())
+  private place(): Spot {
+    return (this.spot ??= new Spot(this.field, () => this.typedInto()))
+  }
+  private letGo(): void {
+    this.spot?.release()
+    this.spot = null
   }
   async open(): Promise<void> {
     try {
-      this.microphone = await this.opens(
-        (samples) => this.heard(samples),
-        () => this.hooks.full(),
-      )
+      this.close = await this.opens((sound) => this.heard(sound), this.hooks.over)
     } catch (error) {
-      this.spot.release()
+      this.letGo()
       throw error
     }
   }
-  heard(samples: Float32Array): void {
+  private heard(sound: Float32Array): void {
     if (this.over) return
-    this.ear.hear(samples)
-    const recent = this.ear.levels.slice(-4)
-    const level = meter(recent.length ? recent.reduce((high, one) => Math.max(high, one), -Infinity) : 0)
-    this.shown = level > this.shown ? level : this.shown * 0.6 + level * 0.4
-    this.hooks.level(this.shown)
-    this.tick(samples)
+    this.sound = sound
+    this.ear.hear(sound)
+    const level = meter(this.ear.levels.slice(-4).reduce((high, one) => Math.max(high, one), 0))
+    this.level = level > this.level ? level : this.level * 0.6 + level * 0.4
+    this.hooks.level(this.level)
+    void this.hearLive()
   }
-  private tick(samples: Float32Array): void {
-    if (this.over || this.passing || !this.liveOn) return
+  private stretch(): { to: number; ends: boolean } | null {
+    if (this.over || this.live !== 'ready') return null
     const now = this.ear.levels.length
     const end = this.ear.endOf(this.from, now)
-    if (end !== null) {
-      void this.pass(samples, this.from, end, true)
-      return
-    }
-    if (performance.now() - this.heardAt < this.every) return
-    if (this.ear.spokenIn(this.heardTo, now) < NEW_SPEECH) return
-    void this.pass(samples, this.from, now, false)
+    if (end !== null) return { to: end, ends: true }
+    const due = performance.now() - this.askedAt >= this.every
+    return due && this.ear.spokenIn(this.askedTo, now) >= NEW_SPEECH ? { to: now, ends: false } : null
   }
-  private async pass(samples: Float32Array, from: number, to: number, ends: boolean) {
-    this.passing = true
-    this.heardAt = performance.now()
-    this.heardTo = to
+  private async hearLive(): Promise<void> {
+    const stretch = this.stretch()
+    if (!stretch) return
+    const { to, ends } = stretch
+    this.live = 'asking'
+    this.askedAt = performance.now()
+    this.askedTo = to
     try {
-      const said = await this.hear(samples, from, to, LIVE_TRIES, this.saidSoFar())
+      const said = await this.hear(this.from, to, this.settled, false)
       if (this.over) return
+      const shown = [this.settled, said].filter(Boolean).join(' ')
+      this.place().show(shown, true)
+      this.shownTo = to
       if (ends) {
-        if (said) this.settled.push(said)
+        this.settled = shown
         this.from = to
-        this.live = ''
-      } else {
-        this.live = said
       }
-      this.spot.show(this.saidNow(), true)
+      this.live = 'ready'
     } catch {
-      this.liveOn = false
-    } finally {
-      this.passing = false
+      this.live = 'off'
     }
-    if (this.microphone) this.tick(this.microphone.samples())
+    return this.hearLive()
   }
-  private async hear(samples: Float32Array, from: number, to: number, tries: number, before: string): Promise<string> {
+  private async hear(from: number, to: number, said: string, final: boolean): Promise<string> {
     const span = this.ear.trimmed(from, to)
     if (!span || !this.ear.saysAnything(span.from, span.to)) return ''
-    const prompt = promptOf(before, this.words)
-    const piece = samples.slice(span.from * FRAME, span.to * FRAME)
-    const said = await this.hears(piece, prompt, tries)
-    return cleaned(said, prompt, (this.ear.spokenIn(span.from, span.to) * FRAME) / RATE)
+    const prompt = promptOf(`${this.place().before()} ${said}`, this.words)
+    const heard = await this.hears(this.sound.slice(span.from * FRAME, span.to * FRAME), prompt, final)
+    return cleaned(heard, prompt, (this.ear.spokenIn(span.from, span.to) * FRAME) / RATE)
   }
-  private saidSoFar(): string {
-    return [this.spot.before(), ...this.settled].join(' ')
-  }
-  private saidNow(): string {
-    return [...this.settled, this.live].filter(Boolean).join(' ')
-  }
-  async finish(): Promise<void> {
-    if (this.over) return
-    this.over = true
-    this.microphone?.stop()
-    this.hooks.level(0)
-    await this.write((this.writing = {}))
-  }
-  async again(field: Field, engine: Taken, words: readonly string[]): Promise<void> {
+  async finish(again?: Place): Promise<void> {
     const run = (this.writing = {})
-    if (field !== this.spot.field) {
-      this.spot.release()
-      this.spot = this.spotIn(field)
+    this.stop()
+    if (again && again.field !== this.field) {
+      this.spot?.restore()
+      this.letGo()
+      this.field = again.field
     }
-    if (engine !== 'device') {
-      const hears = await hearsOn(engine, words)
+    if (again && again.engine !== 'device') {
+      const hears = await hearsOn(again.engine, again.words)
       if (this.writing !== run) return
       this.hears = hears
-      this.words = words
+      this.words = again.words
     }
-    await this.write(run)
-  }
-  private async write(run: object): Promise<void> {
-    const samples = this.microphone?.samples() ?? new Float32Array()
     try {
-      const span = this.ear.trimmed(0, this.ear.levels.length)
-      const said: string[] = []
+      const span = this.ear.trimmed(this.owedFrom, this.ear.levels.length)
+      let said = ''
       for (const piece of span ? this.ear.piecesOf(span.from, span.to, PIECE) : []) {
-        const before = [this.spot.before(), ...said].join(' ')
-        const words = await this.hear(samples, piece.from, piece.to, FINAL_TRIES, before)
+        const words = await this.hear(piece.from, piece.to, said, true)
         if (this.writing !== run) return
-        if (words) said.push(words)
+        said = [said, words].filter(Boolean).join(' ')
       }
-      this.spot.show(said.join(' '), false)
-      this.spot.release()
+      this.place().show(said, false)
+      this.letGo()
     } catch (error) {
       if (this.writing !== run) return
-      this.spot.plain()
+      this.spot?.plain()
       throw error
     }
   }
   cancel(): void {
-    if (!this.over) this.microphone?.stop()
-    this.over = true
-    this.spot.restore()
     this.leave()
   }
-  leave(): void {
-    this.writing = null
-    this.spot.release()
+  leave(): boolean {
+    this.spot?.restore()
+    this.release()
+    return this.ear.saysAnything(this.owedFrom, this.ear.levels.length)
   }
-  private brokenOff(): void {
+  release(): void {
+    this.writing = null
+    this.stop()
+    this.letGo()
+  }
+  private stop(): void {
+    this.over = true
+    this.close?.()
+    this.close = null
+    this.hooks.level(0)
+  }
+  private typedInto(): void {
     if (this.over) {
-      this.spot.release()
-      this.spot = this.spotIn(this.spot.field)
+      this.letGo()
       return
     }
-    this.over = true
-    this.microphone?.stop()
-    this.spot.release()
+    this.owedFrom = this.shownTo
+    this.stop()
+    this.letGo()
     this.hooks.ended()
   }
 }
