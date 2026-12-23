@@ -554,6 +554,7 @@ class Chat implements Panel {
     if (event.type === 'turn') {
       this.changed.add(event.turn.id)
       if (event.turn.role === 'you') {
+        delete thread.own?.turns
         if (event.turn.steered) this.tookSteered(thread, event.turn.draft?.text ?? '')
         else if (thread === this.open) this.unpended.add(thread.id)
         else this.pending = without(this.pending, thread.id)
@@ -1135,30 +1136,31 @@ class Chat implements Panel {
       if (thread === this.open) this.trouble = 'Add an AI provider in Settings first.'
       return
     }
-    const taken = thread.turns.splice(at)
+    lend(thread, { turns: thread.turns.slice(0, at) })
     this.everything = true
     this.redraw()
     const stopper = this.begin(thread, draft)
     void this.claimed(thread).then((won) => {
       if (won) {
-        this.retried(thread, provider, draft, stopper, taken)
+        this.retried(thread, provider, draft, stopper, asked.at)
         return
       }
-      thread.turns.push(...taken)
+      takeBack(thread)
       this.yielded(thread)
     })
   }
-  private retried(thread: Thread, provider: Provider, draft: Draft, stopper: AbortController, taken: Turn[]): void {
-    const at = thread.turns.length
+  private retried(thread: Thread, provider: Provider, draft: Draft, stopper: AbortController, askedAt: number): void {
     let stop: Stop = 'end'
-    void this.sendDraft(thread, provider, draft, stopper, taken[0]?.at, true)
+    void this.sendDraft(thread, provider, draft, stopper, askedAt, true)
       .then((ended) => (stop = ended.stop))
       .catch((error: unknown) => {
         stop = 'error'
-        if (thread.turns.length === at) thread.turns.push(...taken)
         if (thread === this.open) this.trouble = message(error, 'The model did not answer.')
       })
-      .finally(() => void this.ended(thread, stopper, true, stop))
+      .finally(() => {
+        takeBack(thread)
+        void this.ended(thread, stopper, true, stop)
+      })
   }
   retryWith(provider: string, thread = this.open): void {
     const listed = ai.provider(provider)

@@ -95,6 +95,7 @@ function copied<T>(value: T): T {
 }
 export function branchThread(thread: Thread, upTo: string, title?: string): Thread {
   const copy = copied(thread)
+  takeBack(copy)
   const at = copy.turns.findIndex((one) => one.id === upTo)
   if (at >= 0) copy.turns = copy.turns.slice(0, at + 1)
   if (copy.compaction && !copy.turns.some((one) => one.id === copy.compaction?.upTo)) {
@@ -103,7 +104,6 @@ export function branchThread(thread: Thread, upTo: string, title?: string): Thre
   delete copy.goal
   delete (copy as Thread & { helpers?: string[] }).helpers
   delete copy.parent
-  takeBack(copy)
   delete copy.answering
   delete copy.elsewhere
   const now = Date.now()
@@ -308,9 +308,10 @@ export function putFields(thread: Thread, fields: Fields): void {
     else Object.assign(thread, { [name]: value })
   }
 }
-export function lend(thread: Thread, fields: NonNullable<Thread['own']>): void {
-  const names = Object.keys(fields) as (keyof typeof fields)[]
-  thread.own = Object.fromEntries(names.map((name) => [name, thread[name]]))
+type Own = NonNullable<Thread['own']>
+export function lend(thread: Thread, fields: Own): void {
+  const names = Object.keys(fields) as (keyof Own)[]
+  thread.own = Object.fromEntries(names.map((name) => [name, thread[name]])) as Own
   Object.assign(thread, fields)
 }
 export function takeBack(thread: Thread): void {

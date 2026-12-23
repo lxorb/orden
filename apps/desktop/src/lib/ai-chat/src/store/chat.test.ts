@@ -1022,16 +1022,37 @@ describe('a chat while it answers', () => {
     await waitFor(() => expect(order).toEqual(['rewound:0', 'send:0']))
     expect(rewound).toHaveBeenCalledWith(thread)
   })
-  test('keeps the message and its answer on Ask again refused before any turn', async () => {
-    const chat = await asked(['work', 'home'])
-    const thread = chat.thread!
-    thread.turns.push({ id: 'm1', role: 'model', at: 2, parts: [] })
-    engine.send.mockImplementationOnce(() => Promise.reject(new Error('down')))
-    await settled()
-    chat.retry()
-    await waitFor(() => expect(chat.trouble).toBe('down'))
-    expect(thread.turns.map((one) => one.id)).toEqual(['u1', 'm1'])
-  })
+  test.each([
+    ['refused', (refuse: () => void) => refuse(), 'down'],
+    ['stopped', (_: () => void, stop: () => void) => stop(), null],
+  ] as const)(
+    'Ask again leaves the message and its answer in the file until the message is asked, and in the chat when it is %s before',
+    async (_, act, trouble) => {
+      const chat = await asked(['work', 'home'], 'p', [{ id: 'm1', role: 'model', at: 2, parts: [] }])
+      const thread = chat.thread!
+      const { keepThread, readThread } = await import('../chat/threads')
+      const inFile = async () => (await readThread('work', thread.id))?.turns.map((one) => one.id)
+      let refuse: () => void = () => undefined
+      engine.send.mockImplementationOnce(
+        (_thread, _draft, _on, signal?: AbortSignal) =>
+          new Promise<void>((resolve, reject) => {
+            refuse = () => reject(new Error('down'))
+            signal?.addEventListener('abort', () => resolve())
+          }),
+      )
+      await settled()
+      chat.retry()
+      await waitFor(() => expect(engine.send).toHaveBeenCalled())
+      expect(thread.turns).toEqual([])
+      await keepThread(thread)
+      expect(await inFile()).toEqual(['u1', 'm1'])
+      act(refuse, () => chat.stop())
+      await waitFor(() => expect(chat.busy).toBe(false))
+      expect(chat.trouble).toBe(trouble)
+      expect(thread.turns.map((one) => one.id)).toEqual(['u1', 'm1'])
+      expect(await inFile()).toEqual(['u1', 'm1'])
+    },
+  )
   function held(): () => void {
     let go: () => void = () => undefined
     gathering.gate = new Promise<void>((resolve) => (go = resolve))
