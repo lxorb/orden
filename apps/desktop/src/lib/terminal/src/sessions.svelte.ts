@@ -206,8 +206,11 @@ class Session implements Fronted, Taker {
       },
     )
     term.registerLinkProvider(new AddressLinks(term, pointed))
-    term.onData((data) => this.typed(data, false))
-    term.onBinary((data) => this.typed(data, true))
+    const pressed = (binary: boolean) => (data: string) => {
+      if (!this.record.retold || !data.startsWith('\x1b')) this.typed(data, binary)
+    }
+    term.onData(pressed(false))
+    term.onBinary(pressed(true))
     term.onResize(({ cols, rows }) => this.sized(cols, rows))
     term.attachCustomKeyEventHandler((event) => this.pressed(event))
     term.parser.registerOscHandler(7, (data) => this.reported(7, data))
@@ -810,7 +813,6 @@ class Session implements Fronted, Taker {
     this.term.write(`\r\n${dim(words)}`)
   }
   private typed(data: string, binary: boolean) {
-    if (this.record.retold && data.startsWith('\x1b')) return
     if (data !== '\r' && !data.startsWith('\x1b')) this.stirred = Date.now()
     if (this.online) {
       this.typedOnline(data, binary)
