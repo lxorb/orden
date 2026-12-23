@@ -118,9 +118,13 @@ class Trash {
   private remoteNotes: { spaceId: string; path: string; deletedAt: number }[] = []
   private async fromDevice(asked: number): Promise<TrashItem[]> {
     const read = await readDisk('list_trash')
-    if (read.kind === 'unread' && asked === this.asked) this.error = 'Recently deleted could not be read'
     const entries = read.kind === 'there' ? read.value : []
-    const home = entries.every((one) => placed(one.from)) ? '' : await invoke<string>('spaces_root')
+    const settled = entries.every((one) => placed(one.from))
+    const home = settled ? '' : await invoke<string>('spaces_root').catch(() => null)
+    if ((read.kind === 'unread' || home === null) && asked === this.asked) {
+      this.error = 'Recently deleted could not be read'
+    }
+    if (home === null) return []
     const whole = (from: string) => (placed(from) ? from : joinPath(home, from)).replace(/\\/g, '/')
     return entries.map((entry) => ({
       id: `device:${entry.id}`,
