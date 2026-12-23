@@ -79,8 +79,9 @@ class FullScreen {
   private async turnWindow() {
     try {
       const window = await currentWindow()
-      this.on = !(await window.isFullscreen())
-      await window.setFullscreen(this.on)
+      const on = !(await window.isFullscreen())
+      await window.setFullscreen(on)
+      this.on = on
     } catch {
       // The window stays as it was, and so does the bar.
     }

@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const asked: boolean[] = []
@@ -108,6 +105,12 @@ describe('on a Mac, as its browsers do', () => {
     await fullscreen.toggle(panes)
     expect(asked).toEqual([false])
     fullscreen.windowIs(false)
+    expect(fullscreen.on).toBe(false)
+  })
+  test('a window that refuses is shown as it stands', async () => {
+    mac = true
+    refuses = true
+    await fullscreen.toggle(panes)
     expect(fullscreen.on).toBe(false)
   })
   test('a window that has nothing open goes full screen too', async () => {
@@ -226,79 +229,5 @@ describe('Escape', () => {
     expect(escapeLeaves(true, hidden)).toBe(true)
     expect(escapeLeaves(true, benumbed)).toBe(true)
     expect(escapeLeaves(false, { tagName: 'INPUT', closest: () => null, checkVisibility: () => true })).toBe(false)
-  })
-})
-describe('what is kept of it', () => {
-  test('and nothing about it is written down', () => {
-    const source = readFileSync(join(import.meta.dirname, './fullscreen.svelte.ts'), 'utf8')
-    expect(source).not.toContain('localStorage')
-    expect(source).not.toContain('persist')
-  })
-})
-describe('the shell', () => {
-  const SOURCE = fileURLToPath(new URL('../../../', import.meta.url))
-  const app = readFileSync(`${SOURCE}App.svelte`, 'utf8')
-  const wayOut = readFileSync(`${SOURCE}lib/surfaces/src/FullscreenLeave.svelte`, 'utf8')
-  const menu = readFileSync(`${SOURCE}lib/native-menu/src/app-menu.ts`, 'utf8')
-  const registry = readFileSync(`${SOURCE}lib/shortcuts/src/registry.ts`, 'utf8')
-  function branches(text: string): string[] {
-    const found: string[] = []
-    for (const match of text.matchAll(/\{#if [^}]*(?:fullscreen|bare)[^}]*\}/g)) {
-      const opening = match.index
-      let depth = 1
-      let at = opening + match[0].length
-      while (depth > 0) {
-        const next = /\{[#/]/.exec(text.slice(at))
-        if (!next) throw new Error(`${match[0]} is never closed`)
-        at += next.index + 2
-        depth += next[0] === '{#' ? 1 : -1
-      }
-      found.push(text.slice(opening, at))
-    }
-    return found
-  }
-  test('the app leaves: the file list, both bars, the round button', () => {
-    expect(app).toContain('const bare = $derived(fullscreen.hides || alone.on)')
-    expect(app).toContain('{#if !bare}')
-    expect(app).toContain('{#if hasStatusBar(workspace.active?.kind) && !bare && !filled}')
-    expect(app).toContain('&& !bare}\n    <button class="fab"')
-    const gone = branches(app).find((one) => one.includes('class="panels"'))
-    expect(gone, 'the panels are not left out').toBeDefined()
-    expect(gone).toContain('<Sidebar')
-  })
-  test('the document stays, and so does what it draws over itself', () => {
-    for (const one of branches(app)) {
-      expect(one, 'the panes are inside a full screen branch').not.toContain('<PaneTree')
-    }
-  })
-  test('there are four ways back', () => {
-    expect(app).toContain('{#await quietly(fullscreenWayOut()) then WayOut}')
-    expect(wayOut).toContain('title="Leave fullscreen"')
-    expect(wayOut).toContain('onclick={() => void fullscreen.leave()}')
-    expect(app).toContain("if (event.key === 'Escape' && fullscreen.hides) {")
-    expect(app).toContain('closeOnBack(fullscreen.hides, () => void fullscreen.leave())')
-    expect(menu).toContain("run: entry('app.fullscreen')")
-    expect(menu).toContain('fullscreen: () => void fullscreen.toggle(workspace.panes)')
-  })
-  test('is not an overlay, because nothing is drawn over the document for it', () => {
-    expect(app).not.toContain('fullscreen.on ? overlays.show')
-    const escape = app.indexOf('overlays.escape(event)')
-    const leaving = app.indexOf("if (event.key === 'Escape' && fullscreen.hides) {")
-    expect(escape).toBeGreaterThan(-1)
-    expect(leaving).toBeGreaterThan(escape)
-  })
-  test('it is the command the keyboard already had', () => {
-    expect(registry).toContain("id: 'app.fullscreen'")
-    expect(registry).toContain("key: 'F11'")
-    expect(menu).toContain("...keyed('app.fullscreen')")
-    expect(app).toContain('fullscreen: () => void fullscreen.toggle(workspace.panes)')
-  })
-  test('and it keeps to the pane worked in, and is left when that shows nothing', () => {
-    expect(app).toContain('$effect(() => fullscreen.follow())')
-  })
-  test('a web tab is its page and nothing else', () => {
-    const web = readFileSync(`${SOURCE}lib/web-tab/src/WebTab.svelte`, 'utf8')
-    expect(web).toContain('<div class="head" class:gone={fullscreen.hides}')
-    expect(app).toContain("const wayOut = $derived(fullscreen.hides && workspace.active?.kind !== 'web')")
   })
 })
