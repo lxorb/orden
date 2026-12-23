@@ -5,12 +5,7 @@ const { appMenuRows } = await import('./api')
 const { flatten } = await import('./native-menu')
 const { followDescribed } = await import('./native-menu-bar.svelte')
 const { workspace } = await import('../../workspace/src/api')
-const context = () => ({
-  view: undefined,
-  onpalette: () => undefined,
-  onhistory: () => undefined,
-  app: { view: undefined, palette: () => undefined, fullscreen: () => undefined },
-})
+const context = () => ({ palette: () => undefined, fullscreen: () => undefined })
 describe('the menu bar', () => {
   test('follows the right sidebar and the full window, which it shows checked', async () => {
     workspace.changeSpaces(() => [{ id: 's', name: 'space', root: '/space' }])

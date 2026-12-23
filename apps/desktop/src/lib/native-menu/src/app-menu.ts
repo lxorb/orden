@@ -1,49 +1,15 @@
-import {
-  clearFormatting,
-  type EditorView,
-  foldHeadings,
-  foldLess,
-  findNext,
-  findPrevious,
-  focusHere,
-  foldMore,
-  highlightSelection,
-  insertComment,
-  insertLink,
-  openFind,
-  openReplace,
-  pasteHere,
-  pastePlain,
-  redoEdit,
-  runHere,
-  type StateCommand,
-  takesHere,
-  toggleFold,
-  toggleHighlight,
-  toggleWrap,
-  undoEdit,
-  unfoldEverything,
-} from '@orden/editor'
+import { pasteHere, runHere, toggleHighlight } from '@orden/editor'
 import { commandRows } from '@orden/contracts'
 import { HIGHLIGHT_COLOURS } from '@orden/markdown/highlights'
-import { account } from '../../accounts/src/api'
-import { DIVIDER, type MenuGroup, type MenuAction, type MenuRow, viewport, fullscreen } from '../../ui-kit/src/api'
+import { DIVIDER, type MenuGroup, type MenuRow, viewport } from '../../ui-kit/src/api'
 import { copySelection, cutSelection } from '../../ui-controls/src/api'
-import { blockCommands } from '../../commands/src/api'
+import { accountCommands, mediaCommands, plainRow, rowOf } from '../../commands/src/api'
 import { isDesktop, isNative, openExternal } from '../../platform/src/api'
-import { protection } from '../../protect/src/api'
-import { canPrint, EXPORT_EXTRAS, EXPORT_FORMATS, EXPORT_VARIANTS, printable } from '../../export-formats/src/api'
+import { canPrint, EXPORT_EXTRAS, EXPORT_FORMATS, EXPORT_VARIANTS } from '../../export-formats/src/api'
 import { modes } from '../../modes/src/api'
-import { type AppContext, runEntry, shortcuts } from '../../shortcuts/src/api'
-import { DOWNLOAD_URL, ISSUES_URL, SOURCE_URL, updates } from '../../updates/src/api'
-import { workspace } from '../../workspace/src/api'
+import type { AppContext } from '../../shortcuts/src/api'
+import { DOWNLOAD_URL } from '../../updates/src/api'
 
-interface Context {
-  view?: EditorView | undefined
-  onpalette(): void
-  onhistory(): void
-  app?: AppContext
-}
 function exportRows(): MenuRow[] {
   const formats = new Set<string>([...EXPORT_FORMATS, ...EXPORT_EXTRAS].map((one) => `export-${one.id}`))
   const variants = new Set<string>(EXPORT_VARIANTS.map((one) => `export-${one.id}`))
@@ -64,188 +30,69 @@ function exportRows(): MenuRow[] {
   }
   return rows
 }
-function shut(): boolean {
-  return protection.locked(workspace.active?.path)
-}
-function keyed(id: string): Pick<MenuAction, 'hint' | 'command'> {
-  return { hint: shortcuts.hint(id), command: id }
-}
-export function appMenu(context: Context): MenuGroup[] {
+export function appMenu(context: AppContext): MenuGroup[] {
   const { view } = context
-  const app: AppContext = context.app ?? {
-    view,
-    palette: () => context.onpalette(),
-    fullscreen: () => void fullscreen.toggle(workspace.panes),
-  }
-  const entry = (id: string) => () => void runEntry(id, app)
-  const hasNote = !!workspace.active
   const selected = !!view && !view.state.selection.main.empty
   const writable = !!view && !view.state.readOnly
-  const edit = (id: string | null, label: string, command: StateCommand): MenuAction => ({
-    label,
-    ...(id ? keyed(id) : {}),
-    disabled: !view || !takesHere(view, command),
-    run: () => view && runHere(view, command),
-  })
-  const go = (id: string, label: string, more: Partial<MenuAction> = {}): MenuAction => ({
-    label,
-    ...keyed(id),
-    run: entry(id),
-    ...more,
-  })
-  const fold = (id: string, label: string, command: StateCommand): MenuAction => ({
-    label,
-    ...keyed(id),
-    run: () => {
-      if (!view) return
-      command(view)
-      focusHere(view)
-    },
-  })
-  const unlessTouch = (rows: MenuRow[]) => (viewport.touch ? [] : rows)
-  const onView = (command: (one: EditorView) => boolean) => () => {
-    if (view) command(view)
-  }
-  const written = blockCommands(view)
-  const blocks = (...ids: string[]): MenuAction[] =>
-    ids.flatMap((id) => {
-      const found = written.find((one) => one.id === id)
-      if (!found) return []
-      return [
-        {
-          label: found.label,
-          ...(found.hint === undefined ? {} : { hint: found.hint }),
-          ...(found.id === 'picture' ? { asks: true } : {}),
-          command: found.id,
-          ...(found.disabled === undefined ? {} : { disabled: found.disabled }),
-          run: found.run,
-        },
-      ]
-    })
+  const row = (id: string, more?: Parameters<typeof rowOf>[2]) => rowOf(id, context, more)
+  const rows = (...ids: string[]) => ids.map((id) => row(id))
+  const unlessTouch = (some: MenuRow[]) => (viewport.touch ? [] : some)
+  const media = mediaCommands(view).map((one) => ({ ...one, command: one.id }))
   return [
     {
       id: 'file',
       label: 'File',
       rows: [
         { label: 'Export', rows: exportRows() },
-        ...(canPrint
-          ? [
-              go('app.print', 'Print', {
-                asks: true,
-                disabled: !printable(workspace.active?.kind) || shut(),
-              }),
-            ]
-          : []),
+        ...(canPrint ? [row('app.print', { asks: true })] : []),
         DIVIDER,
-        {
-          label: 'Version history',
-          asks: true,
-          disabled: !hasNote || shut(),
-          run: () => context.onhistory(),
-        },
+        plainRow('history', { asks: true }),
       ],
     },
     {
       id: 'edit',
       label: 'Edit',
       rows: [
-        {
-          label: 'Undo',
-          ...keyed('edit.undo'),
-          disabled: !writable,
-          run: () => view && undoEdit(view),
-        },
-        {
-          label: 'Redo',
-          ...keyed('edit.redo'),
-          disabled: !writable,
-          run: () => view && redoEdit(view),
-        },
+        ...rows('edit.undo', 'edit.redo'),
         DIVIDER,
-        {
-          label: 'Cut',
-          ...keyed('fixed.cut'),
-          disabled: !selected || !writable,
-          run: cutSelection,
-        },
-        { label: 'Copy', ...keyed('fixed.copy'), disabled: !selected, run: copySelection },
-        { label: 'Paste', ...keyed('fixed.paste'), disabled: !writable, run: onView(pasteHere) },
-        {
-          label: 'Paste as plain text',
-          ...keyed('edit.paste-plain'),
-          disabled: !writable,
-          run: onView(pastePlain),
-        },
+        row('fixed.cut', { disabled: !selected || !writable, run: cutSelection }),
+        row('fixed.copy', { disabled: !selected, run: copySelection }),
+        row('fixed.paste', { disabled: !writable, run: () => view && pasteHere(view) }),
+        row('edit.paste-plain'),
         DIVIDER,
-        {
-          label: 'Select all',
-          ...keyed('edit.select-all'),
-          disabled: !view,
-          run: () => view?.dispatch({ selection: { anchor: 0, head: view.state.doc.length } }),
-        },
+        row('edit.select-all'),
         DIVIDER,
-        {
-          label: 'Find',
-          ...keyed('edit.find'),
-          asks: true,
-          disabled: !view,
-          run: onView(openFind),
-        },
-        {
-          label: 'Replace',
-          ...keyed('edit.replace'),
-          asks: true,
-          disabled: !writable,
-          run: onView(openReplace),
-        },
-        ...unlessTouch([
-          {
-            label: 'Find next',
-            ...keyed('edit.find-next'),
-            disabled: !view,
-            run: onView(findNext),
-          },
-          {
-            label: 'Find previous',
-            ...keyed('edit.find-previous'),
-            disabled: !view,
-            run: onView(findPrevious),
-          },
-        ]),
-        go('app.search', 'Search'),
+        row('edit.find', { asks: true }),
+        row('edit.replace', { asks: true }),
+        ...unlessTouch(rows('edit.find-next', 'edit.find-previous')),
+        row('app.search', { label: 'Search' }),
       ],
     },
     {
       id: 'paragraph',
       label: 'Paragraph',
       rows: [
-        ...blocks('paragraph.heading-1', 'paragraph.heading-2', 'paragraph.heading-3'),
-        ...blocks('paragraph.heading-4', 'paragraph.heading-5', 'paragraph.heading-6'),
-        ...blocks('paragraph.body', 'paragraph.heading-up', 'paragraph.heading-down'),
+        ...rows('paragraph.heading-1', 'paragraph.heading-2', 'paragraph.heading-3'),
+        ...rows('paragraph.heading-4', 'paragraph.heading-5', 'paragraph.heading-6'),
+        ...rows('paragraph.body', 'paragraph.heading-up', 'paragraph.heading-down'),
         DIVIDER,
-        ...blocks(
-          'paragraph.table',
-          'paragraph.code-block',
-          'paragraph.quote',
-          'paragraph.math-block',
-          'paragraph.callout',
-        ),
+        ...rows('paragraph.table', 'paragraph.code-block', 'paragraph.quote', 'paragraph.math-block'),
+        row('paragraph.callout'),
         DIVIDER,
-        ...blocks('paragraph.bullet-list', 'paragraph.ordered-list', 'paragraph.task-list'),
+        ...rows('paragraph.bullet-list', 'paragraph.ordered-list', 'paragraph.task-list'),
         DIVIDER,
-        ...blocks('picture', 'record', 'paragraph.footnote', 'paragraph.toc'),
+        ...media.flatMap((one) => (one.id === 'picture' ? [{ ...one, asks: true }] : [])),
+        ...media.filter((one) => one.id === 'record'),
+        ...rows('paragraph.footnote', 'paragraph.toc'),
         DIVIDER,
-        ...blocks('paragraph.rule', 'page-break'),
+        ...rows('paragraph.rule', 'page-break'),
       ],
     },
     {
       id: 'format',
       label: 'Format',
       rows: [
-        edit('format.bold', 'Bold', toggleWrap('**')),
-        edit('format.italic', 'Italic', toggleWrap('*')),
-        edit('format.strikethrough', 'Strikethrough', toggleWrap('~~')),
-        edit('format.highlight', 'Highlight', highlightSelection),
+        ...rows('format.bold', 'format.italic', 'format.strikethrough', 'format.highlight'),
         {
           label: 'Highlight colour',
           disabled: !writable,
@@ -259,95 +106,45 @@ export function appMenu(context: Context): MenuGroup[] {
           })),
         },
         DIVIDER,
-        edit('format.code', 'Code', toggleWrap('`')),
-        edit(null, 'Inline math', toggleWrap('$')),
-        edit(null, 'Superscript', toggleWrap('^')),
-        edit(null, 'Subscript', toggleWrap('~')),
+        ...rows('format.code', 'format.inline-math', 'format.superscript', 'format.subscript'),
         DIVIDER,
-        edit('format.link', 'Link', insertLink),
-        edit('format.comment', 'Comment', insertComment),
+        ...rows('format.link', 'format.comment'),
         DIVIDER,
-        edit('format.clear', 'Clear formatting', clearFormatting),
+        row('format.clear'),
       ],
     },
     {
       id: 'view',
       label: 'View',
       rows: [
-        go('app.palette', 'Command palette', { asks: true }),
+        row('app.palette', { asks: true }),
         DIVIDER,
-        go('app.reading', 'Reading', {
-          checked: !!workspace.active?.reading,
-          disabled: workspace.active?.kind !== 'note',
-        }),
-        go('app.source', 'Source mode', { checked: modes.sourceIn(view) }),
-        {
-          label: 'Fullscreen',
-          ...keyed('app.fullscreen'),
-          checked: fullscreen.on,
-          run: entry('app.fullscreen'),
-        },
-        ...unlessTouch([
-          go('app.fill-tab', 'Full window', {
-            checked: workspace.panes.fills !== null,
-            disabled: workspace.panes.fills === null && !workspace.activeTabId,
-          }),
-        ]),
-        ...(isDesktop
-          ? [
-              {
-                label: 'Always on top',
-                checked: modes.alwaysOnTop,
-                run: () => modes.toggle('alwaysOnTop'),
-              },
-            ]
-          : []),
+        ...rows('app.reading', 'app.source', 'app.fullscreen'),
+        ...unlessTouch(rows('app.fill-tab')),
+        ...(isDesktop ? [plainRow('always-on-top')] : []),
         DIVIDER,
-        ...unlessTouch([
-          go('pane.split-right', 'Split right', { disabled: !workspace.canSplit('row') }),
-          go('pane.split-down', 'Split down', { disabled: !workspace.canSplit('column') }),
-          go('pane.focus-next', 'Other pane', { disabled: workspace.panes.count < 2 }),
-          DIVIDER,
-        ]),
-        go('app.sidebar', 'Left sidebar', { checked: !!workspace.panel }),
-        go('app.right-sidebar', 'Right sidebar', {
-          checked: !!workspace.openOn('right'),
-          disabled: !workspace.right.length,
-        }),
-        go('app.files', 'Files'),
-        { label: 'Outline', run: () => workspace.showPanel('outline') },
-        ...(__AI__ ? unlessTouch([go('app.ask', 'Ask')]) : []),
+        ...unlessTouch([...rows('pane.split-right', 'pane.split-down', 'pane.focus-next'), DIVIDER]),
+        ...rows('app.sidebar', 'app.right-sidebar', 'app.files', 'app.outline'),
+        ...(__AI__ ? unlessTouch(rows('app.ask')) : []),
         DIVIDER,
-        fold('view.fold', 'Fold', toggleFold),
-        fold('view.fold-all', 'Fold everything', foldHeadings),
-        fold('view.fold-more', 'Fold more', foldMore),
-        fold('view.fold-less', 'Fold less', foldLess),
-        fold('view.unfold-all', 'Unfold everything', unfoldEverything),
+        ...rows('view.fold', 'view.fold-all', 'view.fold-more', 'view.fold-less', 'view.unfold-all'),
         DIVIDER,
-        go('app.zoom-in', 'Zoom in'),
-        go('app.zoom-out', 'Zoom out'),
-        go('app.zoom-reset', 'Actual size'),
+        ...rows('app.zoom-in', 'app.zoom-out', 'app.zoom-reset'),
       ],
     },
     {
       id: 'help',
       label: 'Help',
       rows: [
-        ...(account.unreached
-          ? []
-          : [
-              {
-                label: account.user ? 'Sign out' : 'Sign in',
-                asks: !account.user,
-                run: () => (account.user ? void account.leave() : (account.open = true)),
-              },
-              DIVIDER,
-            ]),
-        ...(isDesktop ? [{ label: 'Check for updates', asks: true, run: () => void updates.check() }] : []),
+        ...accountCommands().flatMap((one) => [
+          one.id === 'signin' ? { ...one, asks: true } : { ...one, label: 'Sign out' },
+          DIVIDER,
+        ]),
+        ...(isDesktop ? [plainRow('update', { asks: true })] : []),
         ...(isNative ? [] : [{ label: 'Download the app', run: () => void openExternal(DOWNLOAD_URL) }]),
-        { label: "What's new", run: () => void updates.showNews() },
-        { label: 'Report an issue', run: () => void openExternal(ISSUES_URL) },
-        { label: 'Source code', run: () => void openExternal(SOURCE_URL) },
+        plainRow('whats-new'),
+        plainRow('report-issue'),
+        plainRow('source-code'),
       ],
     },
   ]
