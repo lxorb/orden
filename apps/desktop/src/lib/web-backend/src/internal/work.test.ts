@@ -6,7 +6,7 @@ import { sha256 } from '../../../platform/src/api'
 import { InternalFolder } from './folder'
 import { MemoryBytes } from './memory'
 import { mountRoot } from './roots'
-import { carried, letGoWorking, Mirror, type WorkDisk, workFolderOf, workingPath } from './work'
+import { carried, letGoWorking, Mirror, type There, type WorkDisk, workFolderOf, workingPath } from './work'
 import { nameKey } from '@orden/sync-core'
 
 const invoke = vi.hoisted(() => vi.fn((_command: string): Promise<unknown> => Promise.resolve(null)))
@@ -82,15 +82,11 @@ class Disk implements WorkDisk {
     this.files.set(rel, { bytes, mtime: (this.clock += 7) })
     this.tell([{ kind: over === null ? 'created' : 'modified', ...this.listed(rel) }])
   }
-  stamp(rel: string) {
-    const file = this.hidden(rel) ? undefined : this.files.get(rel)
-    return Promise.resolve(file ? { size: file.bytes.byteLength, mtime: file.mtime } : null)
-  }
-  maybeThere(rel: string) {
-    return Promise.resolve(this.hidden(rel) || this.files.has(rel) || this.dirs.has(rel))
-  }
-  isDir(rel: string) {
-    return Promise.resolve(this.dirs.has(rel) && !this.hidden(rel))
+  look(rel: string): Promise<There> {
+    const file = this.files.get(rel)
+    if (this.hidden(rel)) return Promise.resolve('unread')
+    if (file) return Promise.resolve({ size: file.bytes.byteLength, mtime: file.mtime })
+    return Promise.resolve(this.dirs.has(rel) ? 'dir' : null)
   }
   identity() {
     return Promise.resolve(this.there ? this.id : null)
@@ -114,7 +110,7 @@ class Disk implements WorkDisk {
       this.files.delete(from)
       this.files.set(to, file)
     }
-    return this.stamp(to)
+    return Promise.resolve()
   }
   watch(heard: (news: SpaceNews) => void) {
     this.heard = heard
@@ -153,8 +149,8 @@ class Watched extends Disk {
       release()
     }
   }
-  override stamp(rel: string) {
-    const answer = this.held ? this.held.then(() => super.stamp(rel)) : super.stamp(rel)
+  override look(rel: string) {
+    const answer = this.held ? this.held.then(() => super.look(rel)) : super.look(rel)
     if (this.goes === 'while its removals are read') this.there = false
     return answer
   }
@@ -205,17 +201,9 @@ class Stepped extends Disk {
     this.step()
     return super.remove(rel, over)
   }
-  override stamp(rel: string) {
+  override look(rel: string) {
     this.step()
-    return super.stamp(rel)
-  }
-  override isDir(rel: string) {
-    this.step()
-    return super.isDir(rel)
-  }
-  override maybeThere(rel: string) {
-    this.step()
-    return super.maybeThere(rel)
+    return super.look(rel)
   }
   override identity() {
     this.step()
@@ -819,9 +807,9 @@ describe('a file left, touched, put back, changed or removed on either side whil
     await (await started(folder, disk)).mirror.stop()
     await folder.write('Plan.md', 'newer, from the app')
     disk.put('Plan.md', 'newer, from a terminal', false)
-    disk.stamp = (rel) => {
+    disk.look = (rel) => {
       if (rel === 'Plan copy.md') void folder.write(rel, theirs, null)
-      return Disk.prototype.stamp.call(disk, rel)
+      return Disk.prototype.look.call(disk, rel)
     }
     await (await started(folder, disk)).mirror.stop()
     expect(await words(folder, 'Plan copy.md')).toBe(theirs)
