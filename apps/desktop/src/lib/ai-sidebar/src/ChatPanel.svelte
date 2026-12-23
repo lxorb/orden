@@ -236,7 +236,7 @@
             <QuickQuestion quick={side} docked />
           {/if}
           {#if ready}
-            <Composer bind:this={composer} />
+            <Composer bind:this={composer} focused={!tab || front} />
           {/if}
         </div>
       {/if}
