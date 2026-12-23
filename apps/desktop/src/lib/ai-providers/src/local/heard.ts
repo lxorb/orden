@@ -1,5 +1,3 @@
-import type { GoalState } from '../chat/types'
-
 export interface Limit {
   state: 'fine' | 'near' | 'reached'
   until: number | null
@@ -30,7 +28,6 @@ export interface Heard {
   limit?: Limit
   trouble?: string
   signedOut?: boolean
-  goal?: GoalState
 }
 export const record = (value: unknown): Record<string, unknown> | null =>
   typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null

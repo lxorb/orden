@@ -36,10 +36,6 @@ export type Say =
   | { kind: 'fast'; on: boolean }
   | { kind: 'compact'; focus: string }
   | { kind: 'context' }
-  | {
-      kind: 'goal'
-      goal: { do: 'set'; objective: string; budget?: number } | { do: 'pause' | 'resume' | 'clear' | 'get' }
-    }
 export type Heard =
   | { kind: 'line'; line: string }
   | { kind: 'reply'; to: string; result: unknown; error: string | null }

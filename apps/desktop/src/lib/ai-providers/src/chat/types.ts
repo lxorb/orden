@@ -108,11 +108,6 @@ export interface Goal {
   budget: { turns: number; tokens?: number; ms?: number }
   reason?: string
 }
-export type GoalTo =
-  | { do: 'set'; condition: string; tokens?: number }
-  | { do: 'resume'; condition: string; text: string }
-  | { do: 'pause' }
-  | { do: 'clear' }
 export interface Compaction {
   upTo: string
   kind: Api | 'summary'
@@ -176,7 +171,6 @@ export type Stop = 'end' | 'stopped' | 'max_tokens' | 'refusal' | 'steps' | 'err
 export interface Engine {
   models(provider: Provider): Promise<ModelInfo[]>
   send(thread: Thread, message: Draft, on: (event: EngineEvent) => void, signal: AbortSignal): Promise<void>
-  goal?(thread: Thread, to: GoalTo, on: (event: EngineEvent) => void, signal: AbortSignal): Promise<GoalState | null>
   steer(thread: Thread, text: string): Promise<boolean>
   compact(thread: Thread, focus: string | undefined, signal: AbortSignal): Promise<void>
   rewound?(thread: Thread): void

@@ -1,4 +1,3 @@
-import type { GoalState } from '../chat/types'
 import { type Counted, eventIn, type Heard, type Limit, record } from './heard'
 import { saysLimit, saysSignedOut } from './heard'
 
@@ -34,12 +33,6 @@ export function codexReader(): (line: string) => Heard {
       }
       case 'thread/compacted':
         return { compacted: true }
-      case 'thread/goal/updated': {
-        const goal = goalIn(record(params.goal)?.status)
-        return goal ? { goal } : {}
-      }
-      case 'thread/goal/cleared':
-        return { goal: 'cleared' }
       case 'thread/tokenUsage/updated': {
         const usage = record(params.tokenUsage)
         return { usage: countsIn(record(usage?.last), usage?.modelContextWindow) }
@@ -61,16 +54,6 @@ export function codexReader(): (line: string) => Heard {
     }
   }
 }
-const GOALS: Record<string, GoalState> = {
-  active: 'pursuing',
-  complete: 'met',
-  budgetLimited: 'budget_limited',
-  paused: 'paused',
-  blocked: 'paused',
-  usageLimited: 'paused',
-}
-const goalIn = (status: unknown): GoalState | null =>
-  typeof status === 'string' && Object.hasOwn(GOALS, status) ? (GOALS[status] ?? null) : null
 function text(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }

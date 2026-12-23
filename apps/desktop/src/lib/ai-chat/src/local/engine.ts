@@ -17,7 +17,6 @@ import {
   type Effort,
   type Engine,
   type EngineEvent,
-  type GoalState,
   type ModelInfo,
   type Part,
   type Stop,
@@ -33,30 +32,13 @@ import {
   localCli,
   type Message,
   type Provider,
-  type Say,
   type Session,
   steers,
 } from '../../../ai-providers/src/api'
 import { type Answers, type Asked, askedAt, askedResult, crateAnswers } from '../chat/approvals'
 import { agentOf } from '../review/changes'
 
-const {
-  GOAL_CLEARED,
-  goalHeld,
-  goalMessage,
-  goalSaid,
-  goesOn,
-  listedModels,
-  modelsIn,
-  openSession,
-  PLANS,
-  plans,
-  promptFor,
-  QUIET,
-  readerOf,
-  startsItsOwnTurn,
-  troubleOf,
-} = await localCli()
+const { listedModels, modelsIn, openSession, PLANS, plans, promptFor, readerOf, troubleOf } = await localCli()
 export interface LocalSetup {
   provider(id: string): Provider | null
   answers?: Answers
@@ -78,11 +60,6 @@ interface Running {
   thread: Thread
   on: (event: EngineEvent) => void
   steered: (text: string) => void
-}
-interface Pursuit {
-  said: Say
-  state: GoalState | null
-  after: Say | null
 }
 function levelOf(kind: LocalKind, effort: Effort): Level | null {
   if (effort === 'auto' || kind === 'gemini-cli') return null
@@ -221,8 +198,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
     message: Draft,
     on: (event: EngineEvent) => void,
     signal: AbortSignal,
-    pursuit: Pursuit | null = null,
-  ): Promise<Stop> {
+  ): Promise<void> {
     const switched = [...thread.turns].reverse().find((one) => one.role === 'model')?.model
     const before: Thread = { ...thread, turns: [...thread.turns] }
     openTurn(thread, message, on)
@@ -263,11 +239,10 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
     if (moved) say(moved)
     else if (switched && thread.model && switched !== thread.model)
       say({ kind: 'notice', code: 'model', text: thread.model })
-    const failed = (error: unknown): Stop => {
+    const failed = (error: unknown) => {
       const words = errorText(error)
       say({ kind: 'notice', code: 'error', text: words })
       on({ type: 'done', stop: 'error', error: words })
-      return 'error'
     }
     let live: Live
     let opened: boolean
@@ -277,7 +252,8 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       ;[live, opened] = await liveFor(thread, provider)
       if (!opened) await retell(live, thread)
     } catch (error) {
-      return failed(error)
+      failed(error)
+      return
     }
     const read: (line: string) => Read = readerOf(kind)
     const heard: Read = {}
@@ -285,12 +261,9 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
     let named = false
     let thinkingAt = 0
     let stopping = false
-    let between = false
-    let quiet: ReturnType<typeof setTimeout> | undefined
     let closing: ((stop: Stop) => void) | null = null
     const finished = new Promise<{ stop: Stop; error?: string }>((resolve) => {
       const close = (stop: Stop, error?: string) => {
-        clearTimeout(quiet)
         for (const part of turn.parts) if (part.kind === 'tool' && part.state === 'running') part.state = 'error'
         resolve(error === undefined ? { stop } : { stop, error })
       }
@@ -298,21 +271,6 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       const ended = (how: NonNullable<Read['ended']>) => {
         if (stopping || how === 'stopped') {
           close('stopped')
-          return
-        }
-        if (how === 'end' && pursuit?.after) {
-          const after = pursuit.after
-          pursuit.after = null
-          between = true
-          live.session.say(after).catch((error: unknown) => {
-            heard.trouble = errorText(error)
-            ended('error')
-          })
-          return
-        }
-        if (how === 'end' && pursuit && goesOn(kind) && pursuit.state === 'pursuing') {
-          between = true
-          quiet = setTimeout(() => close('end'), QUIET)
           return
         }
         if (how === 'end') {
@@ -327,19 +285,6 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       }
       const line = (text: string) => {
         const said = read(text)
-        if (said.goal && pursuit) {
-          pursuit.state = said.goal
-          if (between && said.goal !== 'pursuing') {
-            close('end')
-            return
-          }
-        }
-        if (between && (said.text || said.thinking || said.tool)) {
-          between = false
-          clearTimeout(quiet)
-          if (turn.usage) spend(thread, turn.usage)
-          turn = begin(modelTurn(thread))
-        }
         if (said.model && !named) {
           named = true
           on({ type: 'model', model: said.model })
@@ -455,11 +400,6 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       .catch(() => () => undefined)
     const stop = () => {
       stopping = true
-      if (pursuit) void live.session.say(goalHeld(kind)).catch(() => undefined)
-      if (between) {
-        closing?.('stopped')
-        return
-      }
       void live.session.say({ kind: 'interrupt' }).catch(() => undefined)
       setTimeout(() => {
         if (over.signal.aborted) return
@@ -474,16 +414,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       const seeding = opened && !!(instructions || before.turns.length)
       const seed = seeding ? seeded(before, instructions, step.text, windowFor(before)) : null
       if (seed?.left) say({ kind: 'notice', code: 'compacted', text: '' })
-      const text = seed ? seed.text : step.text
-      const turnSaid: Say = { kind: 'turn', text, images: step.images }
-      if (!pursuit) await live.session.say(turnSaid)
-      else if (!startsItsOwnTurn(kind)) {
-        await live.session.say(pursuit.said)
-        await live.session.say(turnSaid)
-      } else if (seeding) {
-        pursuit.after = pursuit.said
-        await live.session.say(turnSaid)
-      } else await live.session.say(pursuit.said)
+      await live.session.say({ kind: 'turn', text: seed ? seed.text : step.text, images: step.images })
       if (signal.aborted) stop()
       const end = await finished
       if (end.stop === 'stopped') say({ kind: 'notice', code: 'stopped', text: '' })
@@ -492,9 +423,8 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       on(
         end.error === undefined ? { type: 'done', stop: end.stop } : { type: 'done', stop: end.stop, error: end.error },
       )
-      return end.stop
     } catch (error) {
-      return failed(error)
+      failed(error)
     } finally {
       over.abort()
       unhear()
@@ -515,21 +445,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       listed = kind === 'gemini-cli' ? modelsIn(kind, null) : modelsIn(kind, await listedModels(kind, provider.id))
       return listed.map((one) => ({ ...one, window: one.window ?? windows.get(one.id) ?? null }))
     },
-    async send(thread, message, on, signal) {
-      await run(thread, message, on, signal)
-    },
-    async goal(thread, to, on, signal) {
-      if (to.do === 'pause' || to.do === 'clear') {
-        const live = sessions.get(thread.id)
-        if (live && !live.session.ended) await live.session.say(to.do === 'pause' ? goalHeld(kind) : GOAL_CLEARED)
-        return to.do === 'pause' ? 'paused' : 'cleared'
-      }
-      const pursuit: Pursuit = { said: goalSaid(kind, to), state: 'pursuing', after: null }
-      const stop = await run(thread, { text: goalMessage(kind, to), attachments: [] }, on, signal, pursuit)
-      if (stop === 'stopped') return 'paused'
-      if (stop !== 'end') return null
-      return goesOn(kind) ? pursuit.state : null
-    },
+    send: run,
     async steer(thread, text) {
       const flight = running.get(thread.id)
       const live = sessions.get(thread.id)
