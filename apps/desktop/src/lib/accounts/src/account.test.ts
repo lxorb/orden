@@ -300,6 +300,13 @@ describe('a session whose account cannot be reached (lxorb/orden-issues#1722)', 
     await offlineAs({})
     expect(account).toMatchObject({ unreached: true, known: null, who: null })
   })
+  test('is the one its time records were kept for, in an app that keeps no todos', async () => {
+    kept.set('orden:session-owner', 'u1')
+    await offlineAs({})
+    expect(account).toMatchObject({ unreached: true, accountId: 'u1' })
+    await account.signOut()
+    expect(kept.has('orden:session-owner')).toBe(false)
+  })
   test('is the one its todos were kept for, at the first start of a version that keeps the account itself', async () => {
     kept.set('orden:todos-owner', 'u1')
     await offlineAs({})
