@@ -72,6 +72,17 @@ vi.mock('./sheet', () => ({ showPicture: () => undefined }))
 let made = 0
 URL.createObjectURL = () => `blob:sharp-${++made}`
 URL.revokeObjectURL = () => undefined
+const side = { floor: 0, ground: '#000000' }
+const before = {
+  picture: 'data:image/png;base64,OURS',
+  source: 'before',
+  blur: 0,
+  focus: [0, 0],
+  dark: side,
+  light: side,
+}
+localStorage.setItem('orden:wallpaper', JSON.stringify(before))
+faked.sources.set('before', new Blob(['before']))
 const { wallpaper } = await import('./wallpaper.svelte')
 const { settleUp, written } = await import('../../../parting/src/api')
 beforeEach(() => {
@@ -143,7 +154,7 @@ test('what names a picture always names its own original, whichever window or fa
   expect([faked.sources.has(first), faked.sources.has(worn().source)]).toEqual([true, true])
   await wallpaper.wake()
   await settle()
-  expect([faked.sources.has(first), faked.sources.has(worn().source)]).toEqual([false, true])
+  expect(['before', first, worn().source].map((name) => faked.sources.has(name))).toEqual([true, false, true])
   const theirs = JSON.stringify({ ...worn(), source: 'theirs' })
   localStorage.setItem('orden:wallpaper', theirs)
   wallpaper.place('light', 1, 1, true)

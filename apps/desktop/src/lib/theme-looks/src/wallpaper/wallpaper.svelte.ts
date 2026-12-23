@@ -57,6 +57,7 @@ class Wallpaper {
   private sources: Record<Slot, Named<Drawable> | null> = { main: null, dark: null }
   private turn: Promise<unknown> = Promise.resolve()
   private sharpAddress: string | null = null
+  private readonly namedFirst = this.names()
   private readonly keepLater = afterQuiet(() => {
     if (theme.previewing) this.keepLater()
     else writing(this.inTurn(() => this.keepMade()))
@@ -145,7 +146,7 @@ class Wallpaper {
       const held = this.held[slot]
       return held !== null && (held.span === undefined || held.tone !== toneKey(toneDial()))
     })
-    void inTurn(ORIGINALS, () => forgetOthers(SLOTS.map((slot) => this.named(slot))))
+    void inTurn(ORIGINALS, () => forgetOthers([...this.namedFirst, ...this.names()]))
     await this.inTurn(() => (stale ? this.keepMade() : this.wearSharp()))
   }
   async redial(): Promise<void> {
@@ -231,6 +232,9 @@ class Wallpaper {
     this.sharpened[slot] = null
     theme.rewear(WALLPAPER_THEME)
     if (theme.id === WALLPAPER_THEME) this.rescheme()
+  }
+  private names(): (string | null)[] {
+    return SLOTS.map((slot) => this.named(slot))
   }
   private named(slot: Slot): string | null {
     return nameOf(slot, STORED[slot]())
