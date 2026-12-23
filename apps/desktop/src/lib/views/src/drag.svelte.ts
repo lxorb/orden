@@ -35,6 +35,12 @@ export function holdsThumb(node: HTMLElement) {
   }
 }
 type PullState = 'pressed' | 'lifted' | 'moved'
+export interface Pull {
+  id: number
+  state: () => PullState
+  cancel: () => void
+}
+let running: Pull | null = null
 export function pull(
   down: PointerEvent,
   {
@@ -50,7 +56,9 @@ export function pull(
     move: (event: PointerEvent) => void
     end: (event: PointerEvent | null, was: PullState) => void
   },
-) {
+): Pull | null {
+  if (running?.id === down.pointerId) running.cancel()
+  if (running) return null
   const thumb = hold && down.pointerType === 'touch'
   let state: PullState = 'pressed'
   const listening = new AbortController()
@@ -61,14 +69,20 @@ export function pull(
     lift?.()
   }
   const held = thumb ? setTimeout(rise, HOLD) : undefined
-  const finish = (event: PointerEvent | null) => {
+  const finish = (event: PointerEvent | null, holding = false) => {
     if (signal.aborted) return
     listening.abort()
+    running = null
     clearTimeout(held)
     if (state !== 'pressed') {
       if (thumb) carryThumb(false)
-      window.addEventListener('click', swallow, { capture: true, once: true })
-      setTimeout(() => window.removeEventListener('click', swallow, true), 0)
+      const click = new AbortController()
+      const over = () => setTimeout(() => click.abort(), 0)
+      window.addEventListener('click', swallow, { capture: true, once: true, signal: click.signal })
+      if (!holding) over()
+      else
+        for (const next of ['pointerup', 'pointercancel', 'pointerdown'])
+          window.addEventListener(next, over, { capture: true, signal: click.signal })
     }
     end(event, state)
   }
@@ -90,17 +104,22 @@ export function pull(
     if (event.key !== 'Escape') return
     event.preventDefault()
     event.stopPropagation()
-    finish(null)
+    finish(null, true)
   }
   window.addEventListener('pointermove', moved, { passive: false, signal })
-  window.addEventListener('pointerup', own(finish), { signal })
+  window.addEventListener(
+    'pointerup',
+    own((event) => finish(event)),
+    { signal },
+  )
   window.addEventListener(
     'pointercancel',
     own(() => finish(null)),
     { signal },
   )
   window.addEventListener('keydown', escaped, { capture: true, signal })
-  return { state: () => state, cancel: () => finish(null) }
+  running = { id: down.pointerId, state: () => state, cancel: () => finish(null, true) }
+  return running
 }
 function swallow(event: MouseEvent) {
   event.preventDefault()
@@ -177,7 +196,7 @@ export interface Carry {
 }
 export function draggable(node: HTMLElement, start: Carry) {
   let carry = start
-  let pulling: ReturnType<typeof pull> | null = null
+  let pulling: Pull | null = null
   let frame = 0
   const thumb = holdsThumb(node)
   const aim = (at: Point) => {
@@ -199,8 +218,7 @@ export function draggable(node: HTMLElement, start: Carry) {
   const down = (event: PointerEvent) => {
     if (carry.disabled || event.button !== 0) return
     if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
-    pulling?.cancel()
-    pulling = pull(event, {
+    const next = pull(event, {
       hold: true,
       move,
       lift() {
@@ -222,6 +240,7 @@ export function draggable(node: HTMLElement, start: Carry) {
           takers.get(over)?.(row, { x: up.clientX, y: up.clientY }, over, carry.from)
       },
     })
+    if (next) pulling = next
   }
   const menu = (event: Event) => {
     if (pulling?.state() === 'lifted') pulling.cancel()
