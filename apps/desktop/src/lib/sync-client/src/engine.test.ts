@@ -23,8 +23,8 @@ import { Engine, relative } from './engine'
 import { Refused } from './transport'
 import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
-import { put, scan, StoreError } from './store'
-import { doingKey, GONE_KEPT, rootKey, wantedRow } from './records'
+import { put, scan, StoreError, type Change } from './store'
+import { type Doing, doingKey, GONE_KEPT, rootKey, wantedRow } from './records'
 import { ChangedSince } from './world'
 import { noteOf } from '../test/note-of'
 import { pageSaves } from '../test/page-saves'
@@ -2659,16 +2659,15 @@ describe('a note the account refuses as gone is made anew', () => {
 describe('a change to the disk is written down before it is made (lxorb/orden-issues#2571)', () => {
   const FROM = `${ROOT}/Ideas.md`
   const TO = `${ROOT}/Moved.md`
-  async function cutShort() {
+  async function cutShort(doing: Doing = { t: 'move', from: 'Ideas.md', to: 'Moved.md' }) {
     const here = await device()
-    const id = [...(here.engine.core.spaces.get(SPACE)?.entries.values() ?? [])].find(
-      (one) => one.local_path === 'Ideas.md',
-    )?.id
-    if (!id) throw new Error('no such note')
-    await here.store
-      .open()
-      .write([put('meta', { key: doingKey(SPACE, id), value: '{"t":"move","from":"Ideas.md","to":"Moved.md"}' })])
-    await here.disk.move(FROM, TO)
+    const entry = here.engine.core.spaces.get(SPACE)?.at('Ideas.md')
+    if (!entry) throw new Error('no such note')
+    const { id } = entry
+    const cut: Change[] = [put('meta', { key: doingKey(SPACE, id), value: JSON.stringify(doing) })]
+    if (doing.t === 'write') cut.push(put('entries', { ...entry, local_path: '' }))
+    await here.store.open().write(cut)
+    if (doing.t === 'move') await here.disk.move(FROM, TO)
     return { here, start: () => here.launch(), at: () => here.engine.core.entry(id)?.local_path }
   }
   test('also when it is asked for while the mark of a clean end is taken away', async () => {
@@ -2718,12 +2717,24 @@ describe('a change to the disk is written down before it is made (lxorb/orden-is
     await expect(here.engine.making(TO, () => Promise.resolve())).rejects.toThrow(ChangedSince)
     await here.engine.created(TO, false, 'words')
     await here.engine.removed(FROM)
+    here.disk.exists = exists
+    await here.disk.remove(`${ROOT}/Plan.md`)
+    const known = space ? [...space.entries.values()] : []
+    if (space) await here.engine.missed(space, known, known)
+    await here.engine.core.ended(space)
     expect(at()).toBe('Ideas.md')
     here.disk.look = look
     await here.engine.core.ended(space)
     expect(at()).toBe('Moved.md')
     expect(space?.doing.size).toBe(0)
-    here.disk.exists = exists
+  })
+  test('and a write cut short whose file says something else is judged before the first rename after the start', async () => {
+    const { here, at, start } = await cutShort({ t: 'write', to: 'Ideas.md', hash: 'other' })
+    here.disk.files.set(FROM, 'other words')
+    await start()
+    const last = `${ROOT}/Final.md`
+    await here.engine.moving(FROM, last, () => here.disk.move(FROM, last))
+    expect(at()).toBe('Final.md')
   })
   test('and one cut short in a space whose disk never answers keeps no other space waiting', async () => {
     const { here, at, start } = await cutShort()
