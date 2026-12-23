@@ -1,12 +1,13 @@
 <script lang="ts">
   import { fromTodoist } from '@orden/bases'
   import { region } from '../../platform/src/api'
-  import { Cross } from '../../ui-kit/src/api'
   import ConditionRow from './ConditionRow.svelte'
   import { holdsOf, knownProperties } from './columns'
   import { edited, setFilter, setViewOrden } from './edit'
   import { type FilterRow, type FilterRows, filterOf, rowFor, rowsOf } from './filter-rows'
   import type { Kit } from './kit'
+  import Adder from './Adder.svelte'
+  import Remove from './Remove.svelte'
 
   const { kit }: { kit: Kit } = $props()
   const live = $derived(kit.live)
@@ -98,15 +99,11 @@
     {:else}
       <ConditionRow base={live.base} {properties} {row} onchange={(next: FilterRow) => changeRow(at, next)} />
     {/if}
-    <button type="button" class="orden-glyph" title="Remove" aria-label="Remove" onclick={() => changeRow(at, null)}
-      ><Cross small /></button
-    >
+    <Remove onclick={() => changeRow(at, null)} />
   </div>
 {/each}
 
-<button type="button" class="orden-row is-short adder" onclick={add}>
-  <span class="orden-row-label">Add a filter</span>
-</button>
+<Adder label="Add a filter" onclick={add} />
 
 <style>
   .query input {
@@ -136,8 +133,5 @@
     font-size: var(--text-xs);
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .adder .orden-row-label {
-    color: var(--muted);
   }
 </style>

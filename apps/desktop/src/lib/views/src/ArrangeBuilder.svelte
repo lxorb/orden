@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { Sort } from '@orden/bases'
-  import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import { knownProperties } from './columns'
   import { edited, setGroup, setSort, setViewOrden } from './edit'
   import type { Kit } from './kit'
   import { propertyChoices } from './words'
+  import Adder from './Adder.svelte'
+  import Remove from './Remove.svelte'
 
   const { kit, part }: { kit: Kit; part: 'sort' | 'group' } = $props()
   const live = $derived(kit.live)
@@ -47,18 +48,13 @@
         onchange={(property: string) => change(at, { ...sort, property })}
       />
       {@render arrow(sort, (next) => change(at, next))}
-      <button type="button" class="orden-glyph" title="Remove" aria-label="Remove" onclick={() => change(at, null)}
-        ><Cross small /></button
-      >
+      <Remove onclick={() => change(at, null)} />
     </div>
   {/each}
-  <button
-    type="button"
-    class="orden-row is-short adder"
+  <Adder
+    label="Add a sort"
     onclick={() => kit.change(setSort, (now) => [...now, { property: properties[0] ?? 'file.name', direction: 'ASC' }])}
-  >
-    <span class="orden-row-label">Add a sort</span>
-  </button>
+  />
 {:else}
   {@const group = view?.groupBy}
   {@const sub = view?.orden.subGroupBy}
@@ -112,8 +108,5 @@
   }
   svg.down {
     transform: rotate(180deg);
-  }
-  .adder .orden-row-label {
-    color: var(--muted);
   }
 </style>

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { inBase, type SelectOption } from '@orden/bases'
-  import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import { asOneUndo, writeEach } from './act'
   import { reorderDrag } from './reorder-drag'
@@ -10,6 +9,8 @@
   import { reprefixed } from './options'
   import { renameOption } from './board-menus'
   import ToneDot from './ToneDot.svelte'
+  import Adder from './Adder.svelte'
+  import Remove from './Remove.svelte'
 
   const { kit, column }: { kit: Kit; column: string } = $props()
   const live = $derived(kit.live)
@@ -88,20 +89,12 @@
               group: group === 'todo' || group === 'doing' || group === 'done' ? group : undefined,
             })}
         />
-        <button
-          type="button"
-          class="orden-glyph"
-          title="Remove"
-          aria-label="Remove"
-          onclick={() => kit.changeBase(removeOption, column, option.value)}><Cross small /></button
-        >
+        <Remove onclick={() => kit.changeBase(removeOption, column, option.value)} />
       </div>
     {/each}
   </div>
 
-  <button type="button" class="orden-row is-short adder" onclick={add}>
-    <span class="orden-row-label">Add</span>
-  </button>
+  <Adder label="Add" onclick={add} />
 {/if}
 
 <style>
@@ -129,8 +122,5 @@
   }
   .key {
     color: var(--muted-strong);
-  }
-  .adder .orden-row-label {
-    color: var(--muted);
   }
 </style>
