@@ -14,6 +14,7 @@
     relockWord,
   } from '../../pass-sync/src/api'
   import ChangePassword from './ChangePassword.svelte'
+  import { Doing } from './doing.svelte'
   import { downloadRecovery } from './recovery'
 
   let choosingPin = $state(false)
@@ -22,51 +23,42 @@
   let recoveryPassword = $state('')
   let askingRecovery = $state(false)
   let recovery = $state<string | null>(null)
-  let wrong = $state('')
-  let busy = $state(false)
+  const NOT_KEPT = 'This device could not keep the key.'
+  const doing = new Doing()
   const ways = $derived<{ value: LockWay; label: string }[]>([
     ...(pass.canPin ? [{ value: 'pin' as const, label: 'PIN' }] : []),
     ...(pass.canDevice ? [{ value: 'device' as const, label: deviceName() }] : []),
     { value: 'password', label: 'Pass password' },
   ])
-  async function chooseWay(way: LockWay) {
-    wrong = ''
-    if (way === 'pin') {
-      choosingPin = true
-      return
-    }
-    choosingPin = false
-    if (!(await pass.useLock(way))) wrong = 'This device could not keep the key.'
-  }
-  async function keptPin(event: SubmitEvent) {
-    event.preventDefault()
-    const chosen = pinIn(pin)
-    if (chosen === null) {
-      wrong = 'A PIN is 4 to 12 digits'
-      return
-    }
-    busy = true
-    const ok = await pass.useLock('pin', chosen)
-    busy = false
-    if (!ok) wrong = 'This device could not keep the key.'
-    else {
+  function useLock(way: LockWay, chosen?: string) {
+    void doing.run(async () => {
+      if (!(await pass.useLock(way, chosen))) {
+        doing.wrong = NOT_KEPT
+        return
+      }
       choosingPin = false
       pin = ''
-    }
+    }, NOT_KEPT)
   }
-  async function madeRecovery(event: SubmitEvent) {
+  function chooseWay(way: LockWay) {
+    doing.wrong = ''
+    choosingPin = way === 'pin'
+    if (!choosingPin) useLock(way)
+  }
+  function keptPin(event: SubmitEvent) {
     event.preventDefault()
-    busy = true
-    const made = await pass.newRecovery(recoveryPassword)
-    busy = false
-    recoveryPassword = ''
-    if (made === null) {
-      wrong = 'Wrong password'
-      return
-    }
-    wrong = ''
-    askingRecovery = false
-    recovery = made
+    const chosen = pinIn(pin)
+    if (chosen === null) doing.wrong = 'A PIN is 4 to 12 digits'
+    else useLock('pin', chosen)
+  }
+  function madeRecovery(event: SubmitEvent) {
+    event.preventDefault()
+    void doing.run(async () => {
+      recovery = await pass.newRecovery(recoveryPassword)
+      recoveryPassword = ''
+      if (recovery === null) doing.wrong = 'Wrong password'
+      else askingRecovery = false
+    }, NOT_KEPT)
   }
 </script>
 
@@ -77,7 +69,7 @@
       label="Unlock with"
       value={choosingPin ? 'pin' : pass.settings.lock}
       options={ways}
-      onchange={(value: string) => void chooseWay(value as LockWay)}
+      onchange={(value: string) => chooseWay(value as LockWay)}
     />
   </div>
   {#if choosingPin}
@@ -92,7 +84,7 @@
         aria-label="New PIN"
         bind:value={pin}
       />
-      <button class="orden-chip" type="submit" disabled={busy || pin === ''}>Use PIN</button>
+      <button class="orden-chip" type="submit" disabled={doing.busy || pin === ''}>Use PIN</button>
     </form>
     <p class="hint">
       A PIN keeps out someone at this device. It does not stop a program running as you, which could read the seal and
@@ -118,7 +110,7 @@
     />
   </div>
 </div>
-{#if wrong}<p class="pass-wrong" role="alert">{wrong}</p>{/if}
+{#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
 
 <h3 class="orden-section">Pass password</h3>
 <div class="pass-stack padded">
@@ -157,7 +149,7 @@
         aria-label="Pass password"
         bind:value={recoveryPassword}
       />
-      <button class="orden-chip" type="submit" disabled={busy || recoveryPassword === ''}>Make a new key</button>
+      <button class="orden-chip" type="submit" disabled={doing.busy || recoveryPassword === ''}>Make a new key</button>
     </form>
   {:else}
     <div class="orden-setting">

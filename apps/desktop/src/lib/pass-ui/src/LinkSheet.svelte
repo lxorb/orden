@@ -2,9 +2,18 @@
   import { MOST_LINK_VIEWS } from '@orden/pass/wire'
   import Copy from 'lucide/dist/esm/icons/copy.mjs'
   import { account } from '../../accounts/src/api'
-  import { message, said } from '../../ui-kit/src/api'
+  import { said } from '../../ui-kit/src/api'
   import { Select, Sheet } from '../../ui-controls/src/api'
-  import { createLink, lifeName, LINK_LIVES, type LinkLife, mayEditItem, pass, type PassUi } from '../../pass-sync/src/api'
+  import {
+    createLink,
+    lifeName,
+    LINK_LIVES,
+    type LinkLife,
+    mayEditItem,
+    pass,
+    type PassUi,
+  } from '../../pass-sync/src/api'
+  import { Doing } from './doing.svelte'
   import Glyph from './Glyph.svelte'
 
   const { ui }: { ui: PassUi } = $props()
@@ -17,8 +26,7 @@
   let expires = $state<LinkLife>(A_WEEK)
   let views = $state('')
   let url = $state<string | null>(null)
-  let busy = $state(false)
-  let wrong = $state('')
+  const doing = new Doing()
   const limit = $derived(views.trim() === '' ? null : Number(views.trim()))
   const fits = $derived(limit === null || (Number.isInteger(limit) && limit >= 1 && limit <= MOST_LINK_VIEWS))
   $effect(() => {
@@ -26,21 +34,16 @@
     expires = A_WEEK
     views = ''
     url = null
-    wrong = ''
+    doing.wrong = ''
   })
   const close = () => (ui.sheet = null)
-  async function made(event: SubmitEvent) {
+  function made(event: SubmitEvent) {
     event.preventDefault()
-    if (!item || !fits || busy) return
-    busy = true
-    wrong = ''
-    try {
-      url = (await createLink(item, { expires, views: limit })).url
-    } catch (error) {
-      wrong = message(error, 'The link could not be made.')
-    } finally {
-      busy = false
-    }
+    const shared = item
+    if (!shared || !fits) return
+    void doing.run(async () => {
+      url = (await createLink(shared, { expires, views: limit })).url
+    }, 'The link could not be made.')
   }
   async function copied() {
     if (url === null) return
@@ -107,10 +110,10 @@
             Choose 1 to {MOST_LINK_VIEWS} views, or leave it empty.
           </p>
         {/if}
-        {#if wrong}<p class="wrong" role="alert">{wrong}</p>{/if}
+        {#if doing.wrong}<p class="wrong" role="alert">{doing.wrong}</p>{/if}
         <div class="pass-buttons">
           <button class="orden-button is-quiet" type="button" onclick={close}>Cancel</button>
-          <button class="orden-button" type="submit" disabled={busy || !fits}>Create</button>
+          <button class="orden-button" type="submit" disabled={doing.busy || !fits}>Create</button>
         </div>
       </form>
     {/if}

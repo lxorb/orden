@@ -1,32 +1,24 @@
 <script lang="ts">
-  import { message } from '../../ui-kit/src/api'
   import { Sheet } from '../../ui-controls/src/api'
   import { pass, type PassUi } from '../../pass-sync/src/api'
+  import { Doing } from './doing.svelte'
 
   const { ui }: { ui: PassUi } = $props()
   const open = $derived(ui.sheet?.kind === 'adopt' && pass.conflict)
   let password = $state('')
-  let busy = $state(false)
-  let wrong = $state('')
+  const doing = new Doing()
   $effect(() => {
-    if (!open) return
-    password = ''
-    wrong = ''
+    if (!open) password = ''
+    doing.wrong = ''
   })
   const close = () => (ui.sheet = null)
-  async function adopted(event: SubmitEvent) {
+  function adopted(event: SubmitEvent) {
     event.preventDefault()
-    if (password === '' || busy) return
-    busy = true
-    wrong = ''
-    try {
+    if (password === '') return
+    void doing.run(async () => {
       if (await pass.adoptAccountPass(password)) close()
-      else wrong = 'That is not the password of this account’s Pass.'
-    } catch (error) {
-      wrong = message(error, 'That Pass could not be opened.')
-    } finally {
-      busy = false
-    }
+      else doing.wrong = 'That is not the password of this account’s Pass.'
+    }, 'That Pass could not be opened.')
   }
 </script>
 
@@ -45,10 +37,10 @@
       bind:value={password}
       data-lands
     />
-    {#if wrong}<p class="wrong" role="alert">{wrong}</p>{/if}
+    {#if doing.wrong}<p class="wrong" role="alert">{doing.wrong}</p>{/if}
     <div class="pass-buttons">
       <button class="orden-button is-quiet" type="button" onclick={close}>Later</button>
-      <button class="orden-button" type="submit" disabled={busy || password === ''}>Use that Pass</button>
+      <button class="orden-button" type="submit" disabled={doing.busy || password === ''}>Use that Pass</button>
     </div>
   </form>
 </Sheet>

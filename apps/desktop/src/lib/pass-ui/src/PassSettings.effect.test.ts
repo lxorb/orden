@@ -14,7 +14,7 @@ const { PassUi } = await import('../../pass-sync/src/ui.svelte')
 const PassSettings = (await import('./PassSettings.svelte')).default
 beforeAll(opened)
 afterEach(closed)
-function shownOn(tab: 'general' | 'export') {
+function shownOn(tab: 'general' | 'security' | 'export') {
   const ui = new PassUi(null)
   ui.show({ settingsTab: tab })
   showing(PassSettings, { ui })
@@ -59,5 +59,21 @@ describe('Pass settings', () => {
     target.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }))
     await until(() => delivered.length > 0)
     expect(delivered[0]).toMatch(/^orden-pass-/)
+  })
+  test('a new recovery key the device cannot keep says so, and can be asked for again', async () => {
+    const full = vi.spyOn(pass, 'newRecovery').mockRejectedValueOnce(new Error('pass: the disk is full'))
+    shownOn('security')
+    const pressed = (label: string) => {
+      const found = [...target.querySelectorAll('button')].find((one) => one.textContent.trim() === label)
+      found?.click()
+      flushSync()
+    }
+    pressed('New recovery key')
+    typed(target.querySelector('input[type=password]'), PASSWORD)
+    pressed('Make a new key')
+    await until(() => target.querySelector('[role=alert]') !== null)
+    pressed('Make a new key')
+    await until(() => target.querySelector('output') !== null)
+    full.mockRestore()
   })
 })

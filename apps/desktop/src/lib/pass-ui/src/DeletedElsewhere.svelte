@@ -1,12 +1,12 @@
 <script lang="ts">
   import type { Item } from '@orden/pass/types'
-  import { message, said } from '../../ui-kit/src/api'
+  import { said } from '../../ui-kit/src/api'
+  import { Doing } from './doing.svelte'
   import ItemMark from './ItemMark.svelte'
   import { pass } from '../../pass-sync/src/api'
 
   let gone = $state.raw<Item[]>([])
-  let busy = $state(false)
-  let wrong = $state('')
+  const doing = new Doing()
   $effect(() => {
     const seen = pass.items
     let current = true
@@ -20,19 +20,12 @@
       current = false
     }
   })
-  async function restored(item: Item) {
-    if (busy) return
-    busy = true
-    wrong = ''
-    try {
+  function restored(item: Item) {
+    void doing.run(async () => {
       await pass.restoreDeleted(item)
       gone = gone.filter((one) => one.id !== item.id)
       said.say(`Restored ${item.content.title || 'Untitled'}`)
-    } catch (error) {
-      wrong = message(error, 'The item could not be restored.')
-    } finally {
-      busy = false
-    }
+    }, 'The item could not be restored.')
   }
 </script>
 
@@ -43,13 +36,13 @@
       <div class="one" data-gone={item.id}>
         <ItemMark content={item.content} />
         <span class="name">{item.content.title || 'Untitled'}</span>
-        <button class="orden-button is-soft" type="button" disabled={busy} onclick={() => void restored(item)}
+        <button class="orden-button is-soft" type="button" disabled={doing.busy} onclick={() => restored(item)}
           >Restore</button
         >
       </div>
     {/each}
     <p class="quiet">Kept on this device for 30 days, without attachments.</p>
-    {#if wrong}<p class="wrong" role="alert">{wrong}</p>{/if}
+    {#if doing.wrong}<p class="wrong" role="alert">{doing.wrong}</p>{/if}
   </section>
 {/if}
 

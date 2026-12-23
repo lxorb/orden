@@ -5,6 +5,7 @@
   import { account } from '../../accounts/src/api'
   import { message, said } from '../../ui-kit/src/api'
   import { expiresIn, isExpired, links, pass, removeExpired, removeLink, viewsWord } from '../../pass-sync/src/api'
+  import { Doing } from './doing.svelte'
   import Gate from './Gate.svelte'
   import Glyph from './Glyph.svelte'
   import ItemMark from './ItemMark.svelte'
@@ -12,42 +13,35 @@
   const signedIn = $derived(account.user !== null)
   let rows = $state.raw<LinkRow[] | null>(null)
   let now = $state(Date.now())
-  let busy = $state(false)
-  let wrong = $state('')
+  const doing = new Doing()
   const expired = $derived((rows ?? []).filter((one) => isExpired(one, now)).length)
   const itemOf = (link: LinkRow) => pass.items.find((one) => one.id === link.item) ?? null
   async function reread() {
-    wrong = ''
+    doing.wrong = ''
     try {
       const found = await links()
       now = Date.now()
       rows = [...found].sort((a, b) => b.created - a.created)
     } catch (error) {
       rows = rows ?? []
-      wrong = message(error, 'The links could not be read.')
+      doing.wrong = message(error, 'The links could not be read.')
     }
   }
   $effect(() => {
     if (!signedIn) return
     void reread()
   })
-  async function acted(run: () => Promise<void>) {
-    if (busy) return
-    busy = true
-    try {
+  function acted(run: () => Promise<void>) {
+    void doing.run(async () => {
       await run()
       await reread()
-    } catch (error) {
-      wrong = message(error, 'The link could not be removed.')
-    } finally {
-      busy = false
-    }
+    }, 'The link could not be removed.')
   }
   function removed(link: LinkRow) {
-    void acted(() => removeLink(link.id))
+    acted(() => removeLink(link.id))
   }
   function sweep() {
-    void acted(async () => {
+    acted(async () => {
       const gone = await removeExpired()
       said.say(gone === 1 ? '1 link removed' : `${gone} links removed`)
     })
@@ -56,18 +50,18 @@
 
 {#if !signedIn}
   <Gate icon={Link} title="Secure links" line={account.unreached ? 'Offline' : 'Sign in to share'} />
-{:else if rows !== null && rows.length === 0 && !wrong}
+{:else if rows !== null && rows.length === 0 && !doing.wrong}
   <Gate icon={Link} title="Secure links" line="No secure links yet" />
 {:else}
   <section class="links" aria-label="Secure links" data-scrolls>
     <header class="head">
       <h2 class="pass-title">Secure links</h2>
-      <button class="orden-chip" type="button" disabled={busy || expired === 0} onclick={sweep}
+      <button class="orden-chip" type="button" disabled={doing.busy || expired === 0} onclick={sweep}
         >Remove all expired links</button
       >
     </header>
     <p class="pass-quiet">A link’s key is never kept, so a link cannot be copied again. Make a new one instead.</p>
-    {#if wrong}<p class="pass-wrong" role="alert">{wrong}</p>{/if}
+    {#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
     {#if rows === null}
       <p class="pass-quiet">Reading…</p>
     {:else}
@@ -87,7 +81,7 @@
             <button
               class="orden-glyph"
               type="button"
-              disabled={busy}
+              disabled={doing.busy}
               aria-label="Remove link"
               title="Remove link"
               onclick={() => removed(link)}

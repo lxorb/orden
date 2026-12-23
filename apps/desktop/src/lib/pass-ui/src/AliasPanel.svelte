@@ -1,13 +1,12 @@
 <script lang="ts">
   import type { Alias, Item } from '@orden/pass/types'
-  import { message } from '../../ui-kit/src/api'
   import { aliasStats, type AliasStats, mayEditItem, pass, switchedAlias } from '../../pass-sync/src/api'
+  import { Doing } from './doing.svelte'
   import SwitchRow from './SwitchRow.svelte'
 
   const { item, content }: { item: Item; content: Alias } = $props()
   let stats = $state.raw<AliasStats | null>(null)
-  let busy = $state(false)
-  let wrong = $state<string | null>(null)
+  const doing = new Doing()
   const editable = $derived(item.trashed === null && mayEditItem(item, pass.vaults))
   $effect(() => {
     const remote = content.remoteId
@@ -23,16 +22,8 @@
       current = false
     }
   })
-  async function switched(on: boolean) {
-    busy = true
-    wrong = null
-    try {
-      await switchedAlias(item.id, content, on)
-    } catch (error) {
-      wrong = message(error, 'The alias service could not be reached.')
-    } finally {
-      busy = false
-    }
+  function switched(on: boolean) {
+    void doing.run(() => switchedAlias(item.id, content, on), 'The alias service could not be reached.')
   }
 </script>
 
@@ -40,8 +31,8 @@
   <SwitchRow
     label="Forward mail to this alias"
     on={content.enabled}
-    disabled={!editable || busy}
-    onchange={(on: boolean) => void switched(on)}
+    disabled={!editable || doing.busy}
+    onchange={switched}
   />
   {#each content.mailboxes as mailbox (mailbox)}
     <div class="line">
@@ -57,7 +48,7 @@
       <span><strong>{stats.blocked}</strong> blocked</span>
     </div>
   {/if}
-  {#if wrong}<p class="wrong pass-wrong" role="alert">{wrong}</p>{/if}
+  {#if doing.wrong}<p class="wrong pass-wrong" role="alert">{doing.wrong}</p>{/if}
 </section>
 
 <style>

@@ -18,6 +18,7 @@
     roleName,
     stateName,
   } from '../../pass-sync/src/api'
+  import { Doing } from './doing.svelte'
   import Glyph from './Glyph.svelte'
   import SwitchRow from './SwitchRow.svelte'
   import VaultMark from './VaultMark.svelte'
@@ -31,8 +32,7 @@
   let role = $state<InvitedRole>('viewer')
   let person = $state.raw<Person | undefined>(undefined)
   let codes = $state.raw<Record<string, Person>>({})
-  let busy = $state(false)
-  let wrong = $state('')
+  const doing = new Doing()
   const asked = $derived(ui.sheet?.kind === 'share' ? ui.sheet : null)
   const vault = $derived(asked ? (pass.vaults.find((one) => one.id === asked.vault) ?? null) : null)
   const signedIn = $derived(account.user !== null)
@@ -49,7 +49,7 @@
     try {
       members = await pass.members(id)
     } catch (error) {
-      wrong = message(error, 'The members could not be read.')
+      doing.wrong = message(error, 'The members could not be read.')
     } finally {
       reading = false
     }
@@ -61,7 +61,7 @@
     codes = {}
     email = ''
     role = 'viewer'
-    wrong = ''
+    doing.wrong = ''
     if (!id || !signedIn) return
     void reread(id)
   })
@@ -84,17 +84,12 @@
     }
   })
   async function acted(run: () => Promise<void>, fallback: string) {
-    if (!vault || busy) return
-    busy = true
-    wrong = ''
-    try {
+    const id = vault?.id
+    if (id === undefined) return
+    await doing.run(async () => {
       await run()
-      await reread(vault.id)
-    } catch (error) {
-      wrong = message(error, fallback)
-    } finally {
-      busy = false
-    }
+      await reread(id)
+    }, fallback)
   }
   function invited(event: SubmitEvent) {
     event.preventDefault()
@@ -115,7 +110,7 @@
       if (sure.email in codes) codes = { ...codes, [sure.email]: sure }
       return sure
     } catch (error) {
-      wrong = message(error, 'The safety code could not be kept.')
+      doing.wrong = message(error, 'The safety code could not be kept.')
       return null
     }
   }
@@ -158,7 +153,7 @@
     try {
       codes = { ...codes, [member.email]: await pass.memberPerson(member) }
     } catch (error) {
-      wrong = message(error, 'The safety code could not be read.')
+      doing.wrong = message(error, 'The safety code could not be read.')
     }
   }
   async function handedOn() {
@@ -191,16 +186,11 @@
     })
     if (!sure) return
     const id = vault.id
-    busy = true
-    try {
+    await doing.run(async () => {
       await pass.leave(id)
       close()
       await ui.choose({ kind: 'all' })
-    } catch (error) {
-      wrong = message(error, 'You could not leave the vault.')
-    } finally {
-      busy = false
-    }
+    }, 'You could not leave the vault.')
   }
   function hidden(on: boolean) {
     const id = vault?.id ?? ''
@@ -223,7 +213,7 @@
       {#if found.known === 'confirmed'}
         <span class="pass-quiet" data-matched>Checked</span>
       {:else}
-        <button class="orden-button is-soft" type="button" disabled={busy} onclick={() => match(found)}
+        <button class="orden-button is-soft" type="button" disabled={doing.busy} onclick={() => match(found)}
           >Codes match</button
         >
       {/if}
@@ -251,7 +241,7 @@
             data-lands
           />
           <Select label="Role" value={role} options={roles} onchange={(next: string) => (role = next as InvitedRole)} />
-          <button class="orden-button" type="submit" disabled={busy || !EMAIL.test(email.trim())}>Invite</button>
+          <button class="orden-button" type="submit" disabled={doing.busy || !EMAIL.test(email.trim())}>Invite</button>
         </form>
         {@render safety(person, (found) => void matched(found))}
         {#if person?.code}
@@ -279,7 +269,7 @@
                     label="Role of {nameOf(member)}"
                     value={member.role}
                     options={roles}
-                    disabled={busy}
+                    disabled={doing.busy}
                     onchange={(next: string) => roleChanged(member, next)}
                   />
                 </div>
@@ -287,7 +277,7 @@
                 <span class="text role">{roleName(member.role)}</span>
               {/if}
               {#if member.state === 'confirm' && managing}
-                <button class="orden-chip" type="button" disabled={busy} onclick={() => void confirmed(member)}
+                <button class="orden-chip" type="button" disabled={doing.busy} onclick={() => void confirmed(member)}
                   >Confirm</button
                 >
               {/if}
@@ -303,7 +293,7 @@
                 <button
                   class="orden-glyph"
                   type="button"
-                  disabled={busy}
+                  disabled={doing.busy}
                   aria-label="Remove {nameOf(member)}"
                   title="Remove {nameOf(member)}"
                   onclick={() => void removed(member)}
@@ -328,7 +318,7 @@
           <SwitchRow
             label="Hide passwords from viewers"
             on={vault.hidePasswordsFromViewers}
-            disabled={busy}
+            disabled={doing.busy}
             onchange={hidden}
           />
         </div>
@@ -336,18 +326,18 @@
         <p class="pass-quiet">Passwords in this vault are hidden from you.</p>
       {/if}
 
-      {#if wrong}<p class="wrong" role="alert">{wrong}</p>{/if}
+      {#if doing.wrong}<p class="wrong" role="alert">{doing.wrong}</p>{/if}
 
       <div class="buttons">
         {#if owning}
           <button
             class="orden-button is-quiet"
             type="button"
-            disabled={busy || heirs.length === 0}
+            disabled={doing.busy || heirs.length === 0}
             onclick={() => void handedOn()}>Transfer ownership</button
           >
         {:else}
-          <button class="orden-button is-quiet danger" type="button" disabled={busy} onclick={() => void left()}
+          <button class="orden-button is-quiet danger" type="button" disabled={doing.busy} onclick={() => void left()}
             >Leave vault</button
           >
         {/if}

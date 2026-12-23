@@ -1,22 +1,22 @@
 <script lang="ts">
   import { pass } from '../../pass-sync/src/api'
+  import { Doing } from './doing.svelte'
   import NewPassword from './NewPassword.svelte'
 
   const { ondone, oncancel }: { ondone: () => void; oncancel?: () => void } = $props()
   let old = $state('')
   let password = $state<string | null>(null)
-  let busy = $state(false)
-  let wrong = $state(false)
+  const doing = new Doing()
   const asksOld = $derived(!pass.mustChangePassword)
   const ready = $derived((!asksOld || old !== '') && password !== null)
-  async function changed(event: SubmitEvent) {
+  function changed(event: SubmitEvent) {
     event.preventDefault()
-    if (busy || !ready || password === null) return
-    busy = true
-    const ok = await pass.changePassword(old, password)
-    busy = false
-    wrong = !ok
-    if (ok) ondone()
+    const next = password
+    if (!ready || next === null) return
+    void doing.run(async () => {
+      if (await pass.changePassword(old, next)) ondone()
+      else doing.wrong = 'Wrong password'
+    }, 'This device could not keep the key.')
   }
 </script>
 
@@ -28,21 +28,19 @@
       autocomplete="current-password"
       placeholder="Current Pass password"
       aria-label="Current Pass password"
-      aria-invalid={wrong}
+      aria-invalid={doing.wrong !== ''}
       bind:value={old}
-      oninput={() => (wrong = false)}
+      oninput={() => (doing.wrong = '')}
     />
   {/if}
-  <NewPassword
-    label="New Pass password"
-    wrong={wrong ? 'Wrong password' : ''}
-    onchosen={(next: string | null) => (password = next)}
-  />
+  <NewPassword label="New Pass password" wrong={doing.wrong} onchosen={(next: string | null) => (password = next)} />
   <div class="pass-buttons">
     {#if oncancel}
       <button class="orden-button is-quiet" type="button" onclick={oncancel}>Cancel</button>
     {/if}
-    <button class="orden-button" type="submit" disabled={busy || !ready} aria-busy={busy}> Change password </button>
+    <button class="orden-button" type="submit" disabled={doing.busy || !ready} aria-busy={doing.busy}>
+      Change password
+    </button>
   </div>
 </form>
 

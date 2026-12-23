@@ -1,7 +1,8 @@
 <script lang="ts">
   import { deliver } from '../../files-out/src/api'
-  import { message, segmented } from '../../ui-kit/src/api'
+  import { segmented } from '../../ui-kit/src/api'
   import { pass } from '../../pass-sync/src/api'
+  import { Doing } from './doing.svelte'
 
   const FORMATS = { sealed: 'Encrypted', json: 'JSON', csv: 'CSV' }
   type Format = keyof typeof FORMATS
@@ -9,20 +10,17 @@
   let password = $state('')
   let passphrase = $state('')
   let again = $state('')
-  let busy = $state(false)
-  let wrong = $state('')
+  const doing = new Doing()
   let saved = $state('')
   const ready = $derived(password !== '' && (format !== 'sealed' || (passphrase !== '' && passphrase === again)))
-  async function exported(event: SubmitEvent) {
+  function exported(event: SubmitEvent) {
     event.preventDefault()
-    if (!ready || busy) return
-    busy = true
-    wrong = ''
-    saved = ''
-    try {
+    if (!ready) return
+    void doing.run(async () => {
+      saved = ''
       const made = await pass.exportAll(password, format, format === 'sealed' ? passphrase : undefined)
       if (!made) {
-        wrong = 'Wrong password'
+        doing.wrong = 'Wrong password'
         return
       }
       const dot = made.name.lastIndexOf('.')
@@ -32,11 +30,7 @@
       const where = await deliver(stem, extension, FORMATS[format], { text: made.text, mime }, undefined)
       if (where) saved = 'Saved'
       password = ''
-    } catch (error) {
-      wrong = message(error, 'Pass could not be exported.')
-    } finally {
-      busy = false
-    }
+    }, 'Pass could not be exported.')
   }
 </script>
 
@@ -83,12 +77,12 @@
     placeholder="Pass password"
     aria-label="Pass password"
     bind:value={password}
-    oninput={() => (wrong = '')}
+    oninput={() => (doing.wrong = '')}
   />
-  {#if wrong}<p class="pass-wrong" role="alert">{wrong}</p>{/if}
+  {#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
   {#if saved}<p class="meta" role="status">{saved}</p>{/if}
   <div class="buttons">
-    <button class="orden-button" type="submit" disabled={!ready || busy} aria-busy={busy}>Export</button>
+    <button class="orden-button" type="submit" disabled={!ready || doing.busy} aria-busy={doing.busy}>Export</button>
   </div>
 </form>
 

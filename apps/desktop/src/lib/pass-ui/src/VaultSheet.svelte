@@ -1,10 +1,10 @@
 <script lang="ts">
   import { VAULT_COLORS, type VaultColor, type VaultIcon } from '@orden/pass/types'
   import { iconChoice } from '../../icon-picker/src/api'
-  import { message } from '../../ui-kit/src/api'
   import { Sheet } from '../../ui-controls/src/api'
   import { theme } from '../../theme/src/api'
   import { vaultColour, pass, colorName, type PassUi } from '../../pass-sync/src/api'
+  import { Doing } from './doing.svelte'
   import VaultMark from './VaultMark.svelte'
 
   const { ui }: { ui: PassUi } = $props()
@@ -15,8 +15,7 @@
   let color = $state<VaultColor>('purple')
   let icon = $state<VaultIcon>('home')
   let picked = $state<string | undefined>(undefined)
-  let busy = $state(false)
-  let wrong = $state('')
+  const doing = new Doing()
   $effect(() => {
     if (!asked) return
     name = editing?.name ?? ''
@@ -24,15 +23,14 @@
     color = editing?.color ?? 'purple'
     icon = editing?.icon ?? 'home'
     picked = editing?.mark
-    wrong = ''
+    doing.wrong = ''
   })
   const close = () => (ui.sheet = null)
-  async function kept(event: SubmitEvent) {
+  function kept(event: SubmitEvent) {
     event.preventDefault()
     const named = name.trim()
-    if (!named || busy) return
-    busy = true
-    try {
+    if (!named) return
+    void doing.run(async () => {
       if (editing) {
         await pass.updateVault(editing.id, {
           name: named,
@@ -53,11 +51,7 @@
         close()
         await ui.choose({ kind: 'vault', vault: made.id, folder: null })
       }
-    } catch (error) {
-      wrong = message(error, 'The vault could not be kept.')
-    } finally {
-      busy = false
-    }
+    }, 'The vault could not be kept.')
   }
 </script>
 
@@ -91,10 +85,10 @@
       <VaultMark {color} {icon} mark={picked} />
       <span class="orden-row-label">Choose an icon</span>
     </button>
-    {#if wrong}<p class="wrong" role="alert">{wrong}</p>{/if}
+    {#if doing.wrong}<p class="wrong" role="alert">{doing.wrong}</p>{/if}
     <div class="pass-buttons">
       <button class="orden-button is-quiet" type="button" onclick={close}>Cancel</button>
-      <button class="orden-button" type="submit" disabled={!name.trim() || busy}>
+      <button class="orden-button" type="submit" disabled={!name.trim() || doing.busy}>
         {editing ? 'Save' : 'Create vault'}
       </button>
     </div>

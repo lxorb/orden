@@ -1,15 +1,15 @@
 <script lang="ts">
   import type { VaultMeta } from '@orden/pass/types'
   import type { Invite } from '@orden/pass/wire'
-  import { message, said } from '../../ui-kit/src/api'
+  import { said } from '../../ui-kit/src/api'
   import { roleName, pass, passSync } from '../../pass-sync/src/api'
+  import { Doing } from './doing.svelte'
   import VaultMark from './VaultMark.svelte'
 
   const invites = $derived(passSync.invites)
   let metas = $state.raw<Record<string, VaultMeta | null>>({})
   let codes = $state.raw<Record<string, string | null>>({})
-  let busy = $state<string | null>(null)
-  let wrong = $state('')
+  const doing = new Doing()
   $effect(() => {
     const now = invites
     let current = true
@@ -28,21 +28,14 @@
     }
   })
   const fromOf = (invite: Invite) => (invite.fromName ? `${invite.fromName} (${invite.from})` : invite.from)
-  async function answered(invite: Invite, accept: boolean) {
-    if (busy !== null) return
-    busy = invite.vault
-    wrong = ''
+  function answered(invite: Invite, accept: boolean) {
     const name = metas[invite.vault]?.name ?? 'the vault'
-    try {
+    void doing.run(async () => {
       if (accept) await pass.acceptInvite(invite)
       else await pass.declineInvite(invite.vault)
       passSync.invites = passSync.invites.filter((one) => one.vault !== invite.vault)
       said.say(accept ? `You joined ${name}` : 'Invitation declined')
-    } catch (error) {
-      wrong = message(error, 'The invitation could not be answered.')
-    } finally {
-      busy = null
-    }
+    }, 'The invitation could not be answered.')
   }
 </script>
 
@@ -67,19 +60,19 @@
           <button
             class="orden-button is-quiet is-soft"
             type="button"
-            disabled={busy !== null}
-            onclick={() => void answered(invite, false)}>Decline</button
+            disabled={doing.busy}
+            onclick={() => answered(invite, false)}>Decline</button
           >
           <button
             class="orden-button"
             type="button"
-            disabled={busy !== null || invite.key === null}
-            onclick={() => void answered(invite, true)}>Accept</button
+            disabled={doing.busy || invite.key === null}
+            onclick={() => answered(invite, true)}>Accept</button
           >
         </div>
       </div>
     {/each}
-    {#if wrong}<p class="pass-wrong" role="alert">{wrong}</p>{/if}
+    {#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
   </section>
 {/if}
 
