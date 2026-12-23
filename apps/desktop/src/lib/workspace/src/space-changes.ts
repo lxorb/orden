@@ -53,7 +53,7 @@ async function heldByAnother(name: string): Promise<boolean> {
   return listed?.some((one) => sameName(one.name, name) && leftByAnother(one.path, who)) ?? false
 }
 async function keptFolder(name: string, home?: string): Promise<{ name: string; path: string } | null> {
-  const listed = await invoke<{ name: string; path: string }[]>('list_spaces').catch(() => null)
+  const listed = await invoke<{ name: string; path: string }[] | null>('list_spaces')
   const who = account.user?.id ?? null
   return (
     listed?.find(
