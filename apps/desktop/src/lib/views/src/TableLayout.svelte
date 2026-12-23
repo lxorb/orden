@@ -6,7 +6,7 @@
   import Cell from './Cell.svelte'
   import { valueText } from './chips'
   import { columnMenu } from './column-menu'
-  import { displayName, editorOf } from './columns'
+  import { displayName, editorOf, typedIn } from './columns'
   import { draggable } from './drag.svelte'
   import { placed, setColumns, setColumnSize, setSort } from './edit'
   import { plain } from './inline'
@@ -46,11 +46,15 @@
     }
     return out
   })
-  let held = $state.raw<Line[] | null>(null)
+  let at = $state.raw<{ line: Line; column: string; among: Line[]; edits: boolean } | null>(null)
+  const editorAt = (column: string) => (live.base ? editorOf(live.base, column, live.rows) : 'none')
+  const editing = $derived(
+    at?.edits === true && at.line.kind === 'row' && typedIn(editorAt(at.column)) && kit.writes(at.line.row),
+  )
   const lines = $derived.by(() => {
-    if (!held) return fresh
+    if (!at || !editing) return fresh
     const now = new Map(fresh.map((line) => [line.id, line]))
-    return held.map((line) => {
+    return at.among.map((line) => {
       const next = now.get(line.id)
       return next && placeOf(line, [line, next], [next]) === 0 ? next : line
     })
@@ -91,8 +95,6 @@
       overscan: 10,
     }),
   )
-  let editing = $state(false)
-  let at = $state.raw<{ line: Line; column: string; among: Line[] } | null>(null)
   const chosen = $derived.by(() => {
     const line = at ? placeOf(at.line, at.among, lines) : -1
     const column = at ? columns.indexOf(at.column) : -1
@@ -103,15 +105,10 @@
     const line = lines[index]
     const column = columns[place]
     if (line === undefined || column === undefined) return
-    at = { line, column, among: lines }
-    editing = edits
-    held = null
+    at = { line, column, among: lines, edits }
   }
   function stop(line: Line, column: string) {
-    if (at?.line.id === line.id && at.column === column) {
-      editing = false
-      held = null
-    }
+    if (at?.line.id === line.id && at.column === column) at = { ...at, edits: false }
   }
   function sortBy(column: string) {
     kit.change((base, index) =>
@@ -309,10 +306,9 @@
               <Cell
                 row={line.row}
                 property={column}
-                editor={live.base ? editorOf(live.base, column, live.rows) : 'none'}
+                editor={editorAt(column)}
                 {kit}
                 editing={on && editing}
-                onstart={() => (held = lines)}
                 onstop={() => stop(line, column)}
               />
             </div>

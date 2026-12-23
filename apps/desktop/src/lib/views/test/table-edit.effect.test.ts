@@ -131,9 +131,12 @@ test('an edit taken away from under the person gives the rows back, in a browser
   rowsAre([priced('b.md', 2)])
   expect(words()).toEqual(['b.md'])
 })
-test('a cell that may not be written holds nothing still', async () => {
+test('a cell that may not be written holds neither the rows nor the arrow keys', async () => {
   writable = false
   await shown(NOTES, [priced('a.md', 1), priced('b.md', 2)])
+  edit(1)
+  press('ArrowLeft')
+  expect(on()).toBe('a.md')
   edit(1)
   rowsAre([priced('b.md', 2)])
   expect(words()).toEqual(['b.md', '2'])

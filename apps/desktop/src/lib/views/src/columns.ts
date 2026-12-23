@@ -180,6 +180,7 @@ export function editorOf(base: Base, property: string, rows: readonly Row[]): Ed
   if (optionsAt(base, property).length) return 'select'
   return noteKind(bare(property), rows)
 }
+export const typedIn = (editor: Editor): boolean => !['none', 'button', 'checkbox'].includes(editor)
 export function changeOf(row: Row, property: string, value: Value | null): RowChange | null {
   if (property.startsWith('task.')) {
     if (row.kind !== 'task' || !row.task) return null

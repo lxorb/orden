@@ -38,7 +38,7 @@ function shown(
     write: (_row: Row, change: RowChange) => void writes.push(change),
     press: () => undefined,
   }
-  const cell = mount(Cell, { target, props: { row, property, editor, kit, editing } as never })
+  const cell = mount(Cell, { target, props: { row, property, editor, kit, editing, onstop: () => undefined } as never })
   unmounts.push(() => {
     void unmount(cell)
     target.remove()

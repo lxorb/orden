@@ -149,7 +149,7 @@ views:
     const kit = kitOf(TAGGED, rows)
     const editor = editorOf(TAGGED, 'note.tags', rows)
     const html = render(Cell, {
-      props: { row, property: 'note.tags', editor, kit, editing: true },
+      props: { row, property: 'note.tags', editor, kit, editing: true, onstop: () => undefined },
     }).body
     expect(html).not.toContain('<select')
     expect(html.match(/class="chip[ "]/g)).toHaveLength(2)

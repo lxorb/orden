@@ -1,6 +1,6 @@
 <script lang="ts">
   import { type Row, type Value, cellValue, onClock, rewritten } from '@orden/bases'
-  import { tick, untrack } from 'svelte'
+  import { tick } from 'svelte'
   import type { Property } from '@orden/markdown/properties'
   import { typedItem } from '@orden/markdown/property-edits'
   import PropertyValue from './PropertyValue.svelte'
@@ -19,17 +19,15 @@
     property,
     editor,
     kit,
-    editing = false,
-    onstart,
+    editing,
     onstop,
   }: {
     row: Row
     property: string
     editor: Editor
     kit: Kit
-    editing?: boolean
-    onstart?: () => void
-    onstop?: () => void
+    editing: boolean
+    onstop: () => void
   } = $props()
   const value = $derived.by((): Value => {
     const base = kit.live.base
@@ -46,7 +44,6 @@
       return { words, colour: toneColour(optionAt(base, property, words)?.tone) }
     })
   })
-  const writable = $derived(editor !== 'none' && editor !== 'button' && kit.writes(row))
   function write(next: Value | null) {
     const change = changeOf(row, property, next)
     if (change) kit.write(row, change)
@@ -57,15 +54,7 @@
   const here = $derived(isDateValue(value) ? onClock(value) : null)
   const asProperty = $derived.by((): Property => {
     const items = members.map((one) => valueText(one, kit.live.today))
-    const kind = listed
-      ? 'list'
-      : editor === 'number'
-        ? 'number'
-        : editor === 'date'
-          ? 'date'
-          : editor === 'checkbox'
-            ? 'checkbox'
-            : 'text'
+    const kind = listed ? 'list' : editor === 'number' ? 'number' : editor === 'date' ? 'date' : 'text'
     const said =
       value === null
         ? ''
@@ -95,7 +84,6 @@
   function fromWords(words: string | null): Value | null {
     if (words === null || words === '') return null
     if (editor === 'number') return Number.isFinite(Number(words)) ? Number(words) : words
-    if (editor === 'checkbox') return words === 'true'
     if (editor === 'date') {
       const [day, time] = words.split(' ')
       const iso = day ?? words
@@ -112,29 +100,26 @@
       (one) => document.getElementById(one.getAttribute('aria-controls') ?? '')?.contains(node) === true,
     )
   }
-  function stands() {
-    untrack(() => onstart?.())
-    return () => onstop?.()
-  }
+  const stands = () => () => onstop()
   function stopOnKeys(event: KeyboardEvent) {
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
       const cell = (event.currentTarget as HTMLElement).closest<HTMLElement>('[role="gridcell"]')
-      onstop?.()
+      onstop()
       void tick().then(() => cell?.focus())
     }
   }
 </script>
 
-{#if editing && writable && editor !== 'checkbox'}
+{#if editing}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <span
     class="editing"
     {@attach stands}
     onkeydown={stopOnKeys}
     onfocusout={(event) => {
-      if (!(event.relatedTarget instanceof Node && holds(event.currentTarget, event.relatedTarget))) onstop?.()
+      if (!(event.relatedTarget instanceof Node && holds(event.currentTarget, event.relatedTarget))) onstop()
     }}
   >
     {#if editor === 'time'}
@@ -161,7 +146,7 @@
     type="checkbox"
     class="orden-checkbox"
     checked={value === true}
-    disabled={!writable}
+    disabled={!kit.writes(row)}
     aria-label={bare(property)}
     onchange={(event) => {
       write(event.currentTarget.checked)
