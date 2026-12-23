@@ -45,7 +45,7 @@
       },
       "required": ["op"]
     },
-    "annotations": { "destructiveHint": true, "openWorldHint": true }
+    "annotations": { "destructiveHint": true }
   },
   "http": {
     "description": "One HTTP request to any site, outside every tab and without the reader's cookies. Answers status, headers and body (text, or base64). save_to writes the body to a file instead, as files writes.",
@@ -61,8 +61,7 @@
         "timeout_ms": { "type": "integer" }
       },
       "required": ["url"]
-    },
-    "annotations": { "openWorldHint": true }
+    }
   },
   "system": {
     "description": "The system around Orden. open: a url (http, https, mailto, tel) or a path with its default app; reveal: a path in the file manager; both ask as process does. env: environment variables, secrets left out; info: OS, versions, displays, locale.",
@@ -74,8 +73,7 @@
         "path": { "type": "string" }
       },
       "required": ["op"]
-    },
-    "annotations": { "openWorldHint": true }
+    }
   },
   "agent_status": {
     "description": "Your grant (what you may reach), your tabs, the questions waiting for the reader, and whether you are stopped.",
@@ -97,7 +95,7 @@
     "annotations": { "readOnlyHint": true }
   },
   "browser_open": {
-    "description": "Open a tab of your own that nobody sees, and answer its id. It is signed in where the reader is (store \"reader\") unless you ask for \"agent\", a signed-out store of your own; a site the reader keeps to the agent store opens there whatever you ask. Close it when done.",
+    "description": "Open a tab of your own that nobody sees, and answer its id. A site the reader keeps to the agent store opens there whatever `store` says. Close it when done.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -105,11 +103,11 @@
         "store": {
           "type": "string",
           "enum": ["reader", "agent", "space"],
-          "description": "Whose cookies and logins: the reader's (default), your own, or another space's."
+          "description": "Whose cookies and logins: the reader's (default), your own, signed out, or another space's."
         },
-        "space": { "type": "string", "description": "The space whose store is meant; the open one when left out." },
-        "width": { "type": "integer", "description": "CSS pixels, 1280 when left out." },
-        "height": { "type": "integer", "description": "CSS pixels, 800 when left out." }
+        "space": { "type": "string", "description": "For \"space\": whose; else the open one." },
+        "width": { "type": "integer", "description": "CSS pixels, else 1280." },
+        "height": { "type": "integer", "description": "CSS pixels, else 800." }
       },
       "required": ["url"]
     }
@@ -129,7 +127,7 @@
     }
   },
   "browser_wait": {
-    "description": "Wait until the page has loaded, gone quiet, shows some words, shows an element, or has an address containing something. Rarely needed: every act already waits for the page to settle.",
+    "description": "Wait until the page is as `for` says. Rarely needed: every act already waits for the page to settle.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -143,7 +141,7 @@
             { "type": "object", "properties": { "url": { "type": "string" } }, "required": ["url"] }
           ]
         },
-        "timeout_ms": { "type": "integer", "description": "30000 when left out, 120000 at most." }
+        "timeout_ms": { "type": "integer", "description": "Else 30000; at most 120000." }
       },
       "required": ["tab", "for"]
     },
@@ -156,7 +154,7 @@
       "properties": {
         "tab": { "type": "string" },
         "ref": { "type": "string", "description": "Only this element's subtree." },
-        "max_chars": { "type": "integer", "description": "40000 when left out." }
+        "max_chars": { "type": "integer", "description": "Else 40000." }
       },
       "required": ["tab"]
     },
@@ -183,21 +181,21 @@
       "properties": {
         "tab": { "type": "string" },
         "as": { "type": "string", "enum": ["markdown", "article", "text"] },
-        "max_chars": { "type": "integer", "description": "40000 when left out." }
+        "max_chars": { "type": "integer", "description": "Else 40000." }
       },
       "required": ["tab"]
     },
     "annotations": { "readOnlyHint": true }
   },
   "browser_click": {
-    "description": "Press an element by ref, scrolled into view. Where a press by ref is refused as covered and the element is what shows there, press a point instead: x and y in the tab's viewport, in the pixels of browser_screenshot at its own scale. Answers the address afterwards and any tabs the press opened.",
+    "description": "Press an element by ref, scrolled into view. Where a press by ref is refused as covered and the element is what shows there, press a point instead: x and y from the corner of the tab's viewport in CSS pixels, those of browser_screenshot at its own scale. Answers the address afterwards and any tabs the press opened.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "tab": { "type": "string" },
         "ref": { "type": "string" },
-        "x": { "type": "number", "description": "Instead of ref: across the tab's viewport, in CSS pixels." },
-        "y": { "type": "number", "description": "Instead of ref: down the tab's viewport, in CSS pixels." },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
         "button": { "type": "string", "enum": ["left", "right", "middle"] },
         "count": { "type": "integer", "description": "2 for a double click." },
         "modifiers": { "type": "array", "items": { "type": "string", "enum": ["Alt", "Control", "Meta", "Shift"] } }
@@ -428,11 +426,11 @@
   },
   "list_notes": {
     "scope": "notes.read",
-    "description": "The notes and folders in a space, one path a line, a folder ending in /: notes, canvases, notebooks, PDFs, web pages and folders, empty ones too.",
+    "description": "A space's notes, canvases, notebooks, PDFs, web pages and folders, empty ones too: one path a line, a folder ending in /.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "space": { "type": "string", "description": "Space name or id; the open one when left out." },
+        "space": { "type": "string", "description": "Name or id; else the open one." },
         "folder": { "type": "string", "description": "Only inside this folder." },
         "kind": { "type": "string", "enum": ["note", "canvas", "page", "pdf", "web"] },
         "archived": { "type": "boolean" },
@@ -443,7 +441,7 @@
   },
   "search_notes": {
     "scope": "notes.read",
-    "description": "Find notes containing some text, as Orden's search finds them, one space/path: line a line.",
+    "description": "Find notes containing some text, one space/path: line a line.",
     "inputSchema": {
       "type": "object",
       "properties": { "query": { "type": "string" }, "space": { "type": "string" }, "limit": { "type": "integer" } },
@@ -458,7 +456,7 @@
       "type": "object",
       "properties": {
         "space": { "type": "string" },
-        "path": { "type": "string", "description": "Path inside the space, such as ideas/plan.md" }
+        "path": { "type": "string", "description": "In the space, such as ideas/plan.md" }
       },
       "required": ["path"]
     },
@@ -471,10 +469,10 @@
       "type": "object",
       "properties": {
         "space": { "type": "string" },
-        "path": { "type": "string", "description": "Path inside the space, such as ideas/plan.md" },
+        "path": { "type": "string", "description": "In the space, such as ideas/plan.md" },
         "tab": {
           "type": "string",
-          "description": "In place of path: a note tab's id from get_context (unsaved too) or \"scratchpad\"."
+          "description": "In place of path: a note tab's id (unsaved too) or \"scratchpad\"."
         },
         "include": {
           "type": "array",
@@ -569,7 +567,7 @@
         "path": { "type": "string" },
         "tab": {
           "type": "string",
-          "description": "In place of path: a note tab's id from get_context (unsaved too) or \"scratchpad\"."
+          "description": "In place of path: a note tab's id (unsaved too) or \"scratchpad\"."
         },
         "edits": {
           "type": "array",
@@ -616,7 +614,7 @@
         "path": { "type": "string" },
         "tab": {
           "type": "string",
-          "description": "In place of path: a note tab's id from get_context (unsaved too) or \"scratchpad\"."
+          "description": "In place of path: a note tab's id (unsaved too) or \"scratchpad\"."
         },
         "content": { "type": "string" },
         "if_rev": { "type": "string" }
@@ -635,7 +633,7 @@
         "path": { "type": "string" },
         "tab": {
           "type": "string",
-          "description": "In place of path: a note tab's id from get_context (unsaved too) or \"scratchpad\"."
+          "description": "In place of path: a note tab's id (unsaved too) or \"scratchpad\"."
         },
         "content": { "type": "string" },
         "under": { "type": "string" }
@@ -663,7 +661,7 @@
         "at": { "type": "object" }
       }
     },
-    "annotations": { "openWorldHint": true, "destructiveHint": false }
+    "annotations": { "destructiveHint": false }
   },
   "set_property": {
     "scope": "notes.write",
@@ -675,7 +673,7 @@
         "path": { "type": "string" },
         "tab": {
           "type": "string",
-          "description": "In place of path: a note tab's id from get_context (unsaved too) or \"scratchpad\"."
+          "description": "In place of path: a note tab's id (unsaved too) or \"scratchpad\"."
         },
         "key": { "type": "string" },
         "value": { "description": "Words, a number, true or false, a list of words, or null." }
@@ -694,7 +692,7 @@
         "path": { "type": "string" },
         "tab": {
           "type": "string",
-          "description": "In place of path: a note tab's id from get_context (unsaved too) or \"scratchpad\"."
+          "description": "In place of path: a note tab's id (unsaved too) or \"scratchpad\"."
         },
         "at": {
           "type": "object",
@@ -738,7 +736,7 @@
   },
   "update_task": {
     "scope": "notes.write",
-    "description": "Change one todo by its `id`: `done`, `title`, `description`, `labels` (sets the list), `addLabels`/`removeLabels` (keep other labels, also ones added since you read it; applied after `labels`, adds last), `start`, `deadline`, `startTime`, `deadlineTime` as HH:MM (`\"\"` takes one off), `priority` 0 to 3, `repeat` as such a rule (`\"\"` takes it off); done on a repeating todo moves it on and keeps a done copy; pass the `deadline` (or `start`) you read as `occurrence`: rev_changed means it now has another date; do not tick it again with the old one. `null` takes off a day, a time or `repeat`, and leaves any other argument as it was. A repeating todo without a date is named by an empty `occurrence`.",
+    "description": "Change one todo by its `id`: only the arguments you give. `labels` sets the list; `addLabels`/`removeLabels` keep other labels, also ones added since you read it (applied after `labels`, adds last). Days are YYYY-MM-DD, times HH:MM, `priority` 0 to 3, `repeat` a rule as in add_task. `null` takes off a day, a time or `repeat` (`\"\"` a time or `repeat`), and leaves any other argument as it was. Done on a repeating todo moves it on and keeps a done copy: pass the `deadline` (or `start`) you read as `occurrence`, empty without a date; rev_changed means it now has another date: do not tick it again with the old one.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1224,11 +1222,11 @@
         "to": { "type": "string", "format": "date-time" }
       }
     },
-    "annotations": { "readOnlyHint": true, "openWorldHint": false, "destructiveHint": false }
+    "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
   "time_files": {
     "scope": "time",
-    "description": "Bring tracked time from a .json file in a space into the tracker, or export the tracked time to a new .json or .csv file in a space.",
+    "description": "Bring tracked time in from a .json file in a space, or export it to a new .json or .csv file there.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1300,7 +1298,7 @@
       "type": "object",
       "properties": {
         "tab": { "type": "string", "description": "A terminal tab's id from get_context." },
-        "lines": { "type": "integer", "description": "200 when left out." }
+        "lines": { "type": "integer", "description": "Else 200." }
       },
       "required": ["tab"]
     },
@@ -1335,7 +1333,7 @@
             ]
           }
         },
-        "wait_ms": { "type": "integer", "description": "2000 when left out." }
+        "wait_ms": { "type": "integer", "description": "Else 2000." }
       },
       "required": ["tab"]
     },
@@ -1348,7 +1346,7 @@
       "type": "object",
       "properties": {
         "description": { "type": "string", "description": "A few words the reader sees." },
-        "prompt": { "type": "string", "description": "The whole task." },
+        "prompt": { "type": "string" },
         "model": {
           "type": "string",
           "description": "opus, sonnet, haiku, gpt-6-astra, astra or any listed id; empty for yours."
@@ -1357,8 +1355,7 @@
         "subagent_type": { "type": "string", "description": "An agent profile's name." }
       },
       "required": ["prompt"]
-    },
-    "annotations": { "readOnlyHint": false, "openWorldHint": true }
+    }
   },
   "agent_result": {
     "scope": "agents",
