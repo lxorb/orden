@@ -20,6 +20,7 @@ const unreadable = new Set<string>()
 let deviceTrash: Entry[] = []
 let landsAt: string | null = null
 let refusing = false
+let homeless = false
 function onlyTrashed(): Entry {
   const [entry] = deviceTrash
   if (!entry) throw new Error('nothing is in the device trash')
@@ -74,6 +75,7 @@ async function answered(command: string, args?: Record<string, unknown>): Promis
         return entry
       }
       case 'spaces_root':
+        if (homeless) throw new Error('no folder for spaces')
         return '/home/me/Orden'
       case 'list_trash':
         return [...deviceTrash].sort((a, b) => b.trashedAt - a.trashedAt)
@@ -386,6 +388,12 @@ describe('signed out', () => {
     expect(calls).not.toContain('purge_trash')
     expect(trash.items).toHaveLength(1)
     asked.mockRestore()
+  })
+  test('says so when the folder of the spaces cannot be read, and lists nothing it cannot place', async () => {
+    deviceTrash = [{ id: 't9', kind: 'note', name: 'Idea.md', from: 'space/Idea.md', trashedAt: Date.now() }]
+    homeless = true
+    await trash.load().finally(() => (homeless = false))
+    expect([trash.error, trash.items]).toEqual(['Recently deleted could not be read', []])
   })
   test('a restore the disk refuses says so, and the list is read again', async () => {
     await workspace.remove('/space/Idea.md', false)
