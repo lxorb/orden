@@ -50,9 +50,7 @@ pub fn page_stack(label: &str) -> Option<String> {
 fn watch_page(app: &AppHandle, label: &str) {
     let Some(engine) = ENGINE.get() else { return };
     let (app, label, watch) = (app.clone(), label.to_owned(), engine.watch_page);
-    let _ = std::thread::Builder::new()
-        .name("page watch".to_owned())
-        .spawn(move || watch(&app, &label));
+    orden_base::lane::aside(move || watch(&app, &label));
 }
 fn said_refused() {
     let (Some(engine), Some(app)) = (ENGINE.get(), APP.get()) else { return };
@@ -131,7 +129,7 @@ pub fn ended_well() {
 }
 pub fn end_within(within: Duration, last_words: impl FnOnce() + Send + 'static) {
     let (kept, never) = std::sync::mpsc::channel::<()>();
-    let _ = std::thread::Builder::new().name("quit-bound".into()).spawn(move || {
+    orden_base::lane::aside(move || {
         let _ = never.recv_timeout(within);
         last_words();
         drop(kept);

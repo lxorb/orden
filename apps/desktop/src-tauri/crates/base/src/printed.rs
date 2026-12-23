@@ -8,7 +8,7 @@ const LOOK: Duration = Duration::from_millis(10);
 const LAPSE_LOOK: Duration = Duration::from_millis(50);
 pub fn chunks(mut from: impl Read + Send + 'static) -> Receiver<Vec<u8>> {
     let (sent, heard) = mpsc::channel();
-    let _ = std::thread::Builder::new().name("printed".to_owned()).spawn(move || {
+    crate::lane::aside(move || {
         let mut chunk = [0_u8; 8192];
         while let Ok(read) = from.read(&mut chunk) {
             if read == 0 || sent.send(chunk[..read].to_vec()).is_err() {
@@ -19,7 +19,7 @@ pub fn chunks(mut from: impl Read + Send + 'static) -> Receiver<Vec<u8>> {
     heard
 }
 pub fn left_running(mut child: Child) {
-    std::thread::spawn(move || {
+    crate::lane::aside(move || {
         let _ = child.wait();
     });
 }

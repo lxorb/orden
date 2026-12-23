@@ -146,7 +146,7 @@ pub fn listen(app: &AppHandle) {
     }
     folder.says(UP);
     let app = app.clone();
-    std::thread::spawn(move || loop {
+    orden_base::lane::aside(move || loop {
         orden_base::one_app::until_the_next_look();
         if app.state::<DataFolder>().waited_for() {
             let (done, heard) = std::sync::mpsc::channel::<()>();

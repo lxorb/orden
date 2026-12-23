@@ -644,7 +644,7 @@ mod tests {
         let kept: &'static Kept<&str> = Box::leak(Box::new(Kept::new()));
         let (started, looking) = std::sync::mpsc::channel();
         let (finish, finished) = std::sync::mpsc::channel::<()>();
-        let first = std::thread::spawn(move || {
+        let first = orden_base::lane::beside(move || {
             kept.get(|| {
                 started.send(()).expect("the test");
                 finished.recv().expect("the test");
@@ -652,11 +652,11 @@ mod tests {
             })
         });
         looking.recv().expect("the look");
-        let second = std::thread::spawn(|| *kept.get(|| panic!("a second look")));
+        let second = orden_base::lane::beside(|| *kept.get(|| panic!("a second look")));
         std::thread::yield_now();
         finish.send(()).expect("the look");
-        assert_eq!(*first.join().expect("the first"), "cmd");
-        assert_eq!(second.join().expect("the second"), "cmd");
+        assert_eq!(*first.join(), "cmd");
+        assert_eq!(second.join(), "cmd");
     }
     #[test]
     fn a_wsl_that_never_answers_stops_being_asked() {

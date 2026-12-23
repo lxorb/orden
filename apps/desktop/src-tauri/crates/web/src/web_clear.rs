@@ -103,14 +103,13 @@ mod engine {
     ) -> Result<(), String> {
         let page = page.clone();
         let asks = asks(clearing, sites);
-        tauri::async_runtime::spawn_blocking(move || {
+        orden_base::lane::off_the_runtime(move || {
             for (method, params) in asks {
                 crate::engine::devtools::call(&page, None, method, &params, PATIENCE)?;
             }
             Ok(())
         })
         .await
-        .map_err(|error| format!("the data could not be deleted: {error}"))?
     }
 }
 #[cfg(test)]

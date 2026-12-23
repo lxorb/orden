@@ -95,17 +95,13 @@ impl Session {
             return;
         };
         let working = key.clone();
-        let asked = id.clone();
-        let spawned = std::thread::Builder::new().name("mcp-call".to_owned()).spawn(move || {
+        orden_base::lane::aside(move || {
             let answer =
                 if method == "tools/list" { me.list(&id, &params) } else { me.call(&id, &params) };
             if me.calls.end(&working) {
                 me.out.send(&answer);
             }
         });
-        if spawned.is_err() && self.calls.end(&key) {
-            self.out.send(&rpc::failure(&asked, rpc::BUSY, Refused::Busy.message()));
-        }
     }
     fn initialize(&self, id: &Value, params: &Value) {
         let asked = params.get("protocolVersion").and_then(Value::as_str);

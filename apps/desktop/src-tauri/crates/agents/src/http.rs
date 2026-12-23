@@ -81,7 +81,6 @@ fn fetched(
         reachable(app, grant, hop)
     };
     waited(|| sent(url, request, &check))
-        .unwrap_or_else(|| Answer::error(Code::Failed, "the request broke off"))
 }
 fn request(
     app: &AppHandle,
@@ -376,11 +375,10 @@ async fn address(url: &Url) -> Result<SocketAddr, Answer> {
         return Err(Answer::error(Code::BadArguments, format!("{url} has no port")));
     };
     let looked = named.clone();
-    let found: Vec<SocketAddr> = tauri::async_runtime::spawn_blocking(move || {
+    let found: Vec<SocketAddr> = orden_base::lane::off_the_runtime(move || {
         (looked.as_str(), port).to_socket_addrs().map(Iterator::collect).unwrap_or_default()
     })
-    .await
-    .unwrap_or_default();
+    .await;
     if found.iter().any(|one| own_endpoint(*one, crate::endpoint::own_port())) {
         return Err(Answer::error(
             Code::NotGranted,
@@ -582,7 +580,7 @@ mod tests {
         let there_port = there.local_addr().expect("its address").port();
         let first = TcpListener::bind("127.0.0.1:0").expect("a port");
         let first_port = first.local_addr().expect("its address").port();
-        let answering = std::thread::spawn(move || {
+        let answering = orden_base::lane::beside(move || {
             let (mut stream, _) = first.accept().expect("the first hop");
             let mut heard = Vec::new();
             let mut buffer = [0; 1024];
@@ -617,7 +615,7 @@ mod tests {
         };
         let start = url(&format!("http://127.0.0.1:{first_port}/"));
         let answer = tauri::async_runtime::block_on(sent(start, request, &check));
-        answering.join().expect("the first hop answered");
+        answering.join();
         assert!(matches!(answer, Answer::Error { code: Code::SiteDenied, .. }), "{answer:?}");
         assert_eq!(
             *seen.held(),
@@ -633,7 +631,7 @@ mod tests {
         for (most, cut) in [(4, true), (6, false)] {
             let there = TcpListener::bind("127.0.0.1:0").expect("a port");
             let port = there.local_addr().expect("its address").port();
-            let answering = std::thread::spawn(move || {
+            let answering = orden_base::lane::beside(move || {
                 let (mut stream, _) = there.accept().expect("the request");
                 let _ = stream.read(&mut [0; 1024]).expect("the request");
                 stream
@@ -653,7 +651,7 @@ mod tests {
             };
             let start = url(&format!("http://127.0.0.1:{port}/"));
             let answer = tauri::async_runtime::block_on(sent(start, request, &|_| Ok(())));
-            answering.join().expect("answered");
+            answering.join();
             let Answer::Ok { result, .. } = answer else {
                 panic!("{answer:?}");
             };

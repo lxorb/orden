@@ -53,12 +53,9 @@ pub fn trace(ips: &mut [usize]) -> usize {
 pub fn every_thread(within: Duration) -> Vec<Raw> {
     let _one_at_a_time = ASKING.held();
     let (told, heard) = mpsc::channel();
-    let walker = std::thread::Builder::new().name("orden stack walk".to_owned()).spawn(move || {
+    orden_base::lane::aside(move || {
         let _ = told.send(walk_all());
     });
-    if walker.is_err() {
-        return Vec::new();
-    }
     if let Ok(found) = heard.recv_timeout(within) {
         return found;
     }

@@ -159,7 +159,7 @@ pub fn page_gone(app: &AppHandle, label: &str) {
 }
 pub fn begin(app: &AppHandle, one: Heard) {
     let later = app.clone();
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         let argv = without_ours(&one.start.argv);
         let pdfs = orden_documents::handed_pdfs::pdfs_in(&argv, Path::new(&one.start.cwd));
         let app = later.clone();

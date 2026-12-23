@@ -45,7 +45,7 @@ fn now_doing() -> String {
 pub fn start(app: &AppHandle) {
     let app = app.clone();
     let watched = Watched::this_thread(&app);
-    let _ = std::thread::Builder::new().name("stall watch".to_owned()).spawn(move || {
+    orden_base::lane::aside(move || {
         if let Some(dir) = marker_dir(&app) {
             if let Some(said) = last_run(&dir.join(MARKER)) {
                 say(&app, "warn", &said);
@@ -406,7 +406,7 @@ mod tests {
         let (told, heard) = mpsc::channel();
         let (stop, stopping) = mpsc::channel::<()>();
         let (go, going) = mpsc::channel::<()>();
-        let worker = std::thread::spawn(move || {
+        let worker = orden_base::lane::beside(move || {
             let window = unsafe {
                 CreateWindowExW(
                     WINDOW_EX_STYLE(0),
@@ -452,6 +452,6 @@ mod tests {
         assert_eq!(pumps(thread, Duration::from_millis(300)), Answer::Late(Late::Stuck));
         go.send(()).expect("go");
         assert_eq!(pumps(thread, Duration::from_secs(2)), Answer::Answered);
-        worker.join().expect("the worker");
+        worker.join();
     }
 }

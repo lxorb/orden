@@ -39,7 +39,7 @@ pub fn start(app: &AppHandle, open: Open) {
     }
 }
 fn handed(app: AppHandle, (url, kept): Opened) {
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         let unknown =
             |url: &Url| url.scheme() == "chrome-extension" && !orden_web::extension_ids::ours(url);
         for _ in 0..LISTINGS {

@@ -228,7 +228,7 @@ fn handed(app: &AppHandle, ended: &[Download]) {
 }
 fn keep(app: &AppHandle) {
     let app = app.clone();
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         let done = config_dir(&app).and_then(|dir| {
             ENDED.update(&dir, |earlier| {
                 joined(earlier, &held(&app).held.held());

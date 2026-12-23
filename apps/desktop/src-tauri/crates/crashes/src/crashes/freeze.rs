@@ -80,27 +80,24 @@ mod tests {
     fn a_forced_freeze_is_reported_with_where_every_thread_was() {
         let (stop, stopping) = mpsc::channel::<()>();
         let (ready, readied) = mpsc::channel::<()>();
-        let frozen = std::thread::Builder::new()
-            .name("orden frozen".to_owned())
-            .spawn(move || {
-                ready.send(()).expect("ready");
-                let _ = stopping.recv();
-            })
-            .expect("a thread");
+        let frozen = orden_base::lane::beside(move || {
+            ready.send(()).expect("ready");
+            let _ = stopping.recv();
+        });
         readied.recv().expect("readied");
         std::thread::sleep(Duration::from_millis(50));
         let mut freeze = began("web_open", Duration::from_secs(5));
         freeze.still(Duration::from_secs(6));
         let report = freeze.report().clone();
         stop.send(()).expect("stop");
-        frozen.join().expect("joined");
+        frozen.join();
         assert_eq!(report.kind, "freeze");
         assert_eq!(report.doing.as_deref(), Some("web_open"));
         assert_eq!(report.held, Some(5000));
         let thread = report
             .threads
             .iter()
-            .find(|one| one.name.contains("orden frozen"))
+            .find(|one| one.name.contains("freeze.rs"))
             .expect("the frozen thread");
         assert!(thread.frames.len() >= 3);
         assert!(thread.frames.iter().all(|frame| frame.offset.starts_with("0x")));

@@ -3976,6 +3976,7 @@ dependencies = [
 name = "orden-phone-reminders"
 version = "0.1.0"
 dependencies = [
+ "orden-base",
  "serde_json",
  "tauri",
  "tauri-plugin 2.8.0",

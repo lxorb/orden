@@ -43,7 +43,7 @@ mod probe {
         if !std::env::args().any(|one| one == crate::PROBE_ARGUMENT) {
             return;
         }
-        std::thread::spawn(move || {
+        orden_base::lane::aside(move || {
             std::thread::sleep(Duration::from_secs(3));
             let now =
                 SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());

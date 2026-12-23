@@ -57,7 +57,6 @@ pub fn request(
         let said = said.send().await.map_err(told)?;
         Ok(Said { status: said.status().as_u16(), body: said.text().await.map_err(told)? })
     })
-    .unwrap_or_else(|| Err("the request broke off".to_owned()))
 }
 async fn ticking<T>(
     work: impl Future<Output = T>,

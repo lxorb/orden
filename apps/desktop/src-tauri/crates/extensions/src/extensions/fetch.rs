@@ -108,7 +108,7 @@ mod tests {
     fn serving(chunks: usize) -> String {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let address = listener.local_addr().expect("its address");
-        std::thread::spawn(move || {
+        orden_base::lane::aside(move || {
             let (mut socket, _) = listener.accept().expect("the client");
             let mut asked = [0_u8; 4096];
             let _ = socket.read(&mut asked);

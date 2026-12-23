@@ -492,6 +492,10 @@ pub fn run_on(builder: tauri::Builder<Engine>, #[cfg(desktop)] folder: one_app::
         not(desktop),
         allow(unused_mut, reason = "a phone has no window in the config to take out of it")
     )]
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "tauri's macro makes the context in a thread of its own and joins it"
+    )]
     let mut context = tauri::generate_context!();
     #[cfg(desktop)]
     let builder = builder.manage(folder);
@@ -660,7 +664,7 @@ fn hearing(handle: &tauri::AppHandle) {
     #[cfg(windows)]
     orden_system::touchpad::start(handle);
     #[cfg(windows)]
-    std::thread::spawn(orden_system::shell_menu::forget);
+    orden_base::lane::aside(orden_system::shell_menu::forget);
 }
 #[cfg(desktop)]
 fn reminders_started(handle: &tauri::AppHandle) {

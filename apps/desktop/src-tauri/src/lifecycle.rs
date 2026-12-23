@@ -503,7 +503,7 @@ mod tests {
         assert!(installer.take());
         let (told, ended) = std::sync::mpsc::channel();
         let ending = installer.clone();
-        std::thread::spawn(move || {
+        orden_base::lane::aside(move || {
             ending.take_once_over(Duration::from_secs(3600));
             let _ = told.send(());
         });
@@ -543,9 +543,9 @@ mod tests {
         installer.expect(["a".to_owned(), "b".to_owned()]);
         installer.heard("a");
         let answering = installer.clone();
-        let answer = std::thread::spawn(move || answering.heard("b"));
+        let answer = orden_base::lane::beside(move || answering.heard("b"));
         assert!(installer.wait(Duration::from_secs(3600)).is_empty());
-        answer.join().expect("the answer");
+        answer.join();
     }
     #[test]
     fn a_window_that_does_not_answer_is_given_up_on() {

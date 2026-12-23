@@ -317,10 +317,10 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_real_window_is_held_back_and_never_activated() {
-        let plain = std::thread::spawn(|| made_and_asked(false)).join().expect("the plain thread");
+        let plain = orden_base::lane::beside(|| made_and_asked(false)).join();
         assert!(plain.activated, "the system refused by itself; the test proves nothing");
         assert_eq!(plain.made & APP_WINDOW, APP_WINDOW);
-        let held = std::thread::spawn(|| made_and_asked(true)).join().expect("the held thread");
+        let held = orden_base::lane::beside(|| made_and_asked(true)).join();
         for (when, style) in [("made", held.made), ("restyled", held.restyled)] {
             assert_eq!(
                 style & (NO_ACTIVATE | TOOL_WINDOW),
@@ -468,9 +468,9 @@ mod tests {
             }
             std::thread::sleep(Duration::from_millis(1));
         }
-        maker.join().expect("the maker");
+        maker.join();
         done.send(()).expect("done");
-        hooking.join().expect("the hooker");
+        hooking.join();
         let _ = unsafe { CloseDesktop(HDESK(desktop as _)) };
         watched
     }
@@ -504,10 +504,10 @@ mod tests {
     fn on_desktop(
         desktop: isize,
         work: impl FnOnce() + Send + 'static,
-    ) -> std::thread::JoinHandle<()> {
+    ) -> orden_base::lane::Beside<()> {
         use windows::Win32::System::StationsAndDesktops::{SetThreadDesktop, HDESK};
 
-        std::thread::spawn(move || {
+        orden_base::lane::beside(move || {
             unsafe { SetThreadDesktop(HDESK(desktop as _)) }.expect("on the test's desktop");
             work();
         })

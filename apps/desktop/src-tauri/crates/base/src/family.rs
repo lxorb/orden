@@ -63,7 +63,7 @@ impl Family {
             return;
         }
         let pid = self.pid.to_string();
-        std::thread::spawn(move || {
+        crate::lane::aside(move || {
             let _ = crate::outside::command("taskkill")
                 .args(["/T", "/F", "/PID", &pid])
                 .stdin(Stdio::null())

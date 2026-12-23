@@ -232,7 +232,7 @@ impl Host for Fake {
     fn open(&self, url: &str) -> Result<(), String> {
         self.1.opened.lock().expect("opened").push(url.to_owned());
         let url = url.to_owned();
-        std::thread::spawn(move || {
+        orden_base::lane::aside(move || {
             let (status, back) = fetched("GET", &url);
             assert_eq!(status, 302, "the sign-in page refused {url}");
             fetched("GET", &back.expect("a way back"));

@@ -180,7 +180,7 @@ pub fn space_watch(app: AppHandle, roots: Vec<String>, news: Channel<News>) -> R
     let spelled = judged.clone();
     let made = armed(judged)?
         .replacing(&mut running)
-        .start(Box::new(move |heard| news.send(self::news(&spelled, heard)).is_ok()))?;
+        .start(Box::new(move |heard| news.send(self::news(&spelled, heard)).is_ok()));
     *running = Some(made);
     Ok(())
 }
@@ -209,7 +209,8 @@ pub fn working_watch(app: AppHandle, root: String, news: Channel<News>) -> Resul
         &mut running,
         key,
         Box::new(move |heard| news.send(self::news(&spelled, heard)).is_ok()),
-    )
+    );
+    Ok(())
 }
 #[tauri::command(async)]
 pub fn working_unwatch(app: AppHandle, root: String) -> Result<(), String> {

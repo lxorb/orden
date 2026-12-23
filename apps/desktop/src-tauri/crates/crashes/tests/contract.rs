@@ -123,7 +123,7 @@ mod asked_to_end {
             .expect("a process");
         let out = child.stdout.take().expect("its output");
         let (tell, said) = channel();
-        std::thread::spawn(move || {
+        orden_base::lane::aside(move || {
             for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
                 if let Some(word) = line.split("orden-test ").nth(1) {
                     if tell.send(word.to_owned()).is_err() {
@@ -171,7 +171,7 @@ mod asked_to_end {
             let id = self.child.id();
             let mut child = self.child;
             let (tell, ended) = channel();
-            std::thread::spawn(move || {
+            orden_base::lane::aside(move || {
                 let _ = tell.send(child.wait().expect("its end"));
             });
             ended.recv_timeout(within).unwrap_or_else(|_| {

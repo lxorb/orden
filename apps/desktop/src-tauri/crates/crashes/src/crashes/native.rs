@@ -193,14 +193,11 @@ mod here {
             unsafe { libc::close(told) };
             return Vec::new();
         }
-        let waiting = std::thread::Builder::new().name("asked-to-end".into()).spawn(move || {
+        orden_base::lane::aside(move || {
             if reading.read_exact(&mut [0u8]).is_ok() {
                 quit();
             }
         });
-        if waiting.is_err() {
-            return Vec::new();
-        }
         for signal in &heard {
             unsafe {
                 let mut action: libc::sigaction = std::mem::zeroed();

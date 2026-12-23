@@ -501,7 +501,7 @@ impl Hub {
             return;
         };
         let id = id.to_owned();
-        std::thread::spawn(move || {
+        orden_base::lane::aside(move || {
             if !after.is_zero() {
                 std::thread::sleep(after);
             }
@@ -565,7 +565,7 @@ impl Hub {
         Auth::new(grant, move |grant| {
             if let Some(hub) = me.upgrade() {
                 let id = id.clone();
-                std::thread::spawn(move || hub.keep_grant(&id, grant));
+                orden_base::lane::aside(move || hub.keep_grant(&id, grant));
             }
         })
     }
@@ -579,7 +579,7 @@ impl Hub {
                     return;
                 };
                 let id = id.to_owned();
-                std::thread::spawn(move || hub.relist(&id, &live, round));
+                orden_base::lane::aside(move || hub.relist(&id, &live, round));
             }
             Heard::Ended(why) => self.crashed(id, &live, round, &why),
         }

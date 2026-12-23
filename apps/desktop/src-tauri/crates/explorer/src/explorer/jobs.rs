@@ -781,7 +781,7 @@ mod tests {
         let to = dir.path().join("to");
         let (said, heard) = std::sync::mpsc::channel();
         let (source, target) = (from.clone(), to.clone());
-        std::thread::spawn(move || {
+        orden_base::lane::aside(move || {
             let running = Job::begin("test-pipe");
             let copied = carried(&source, &target, How::Copy, &running, &mut meter());
             let _ = said.send(matches!(copied, Err(Stop::Failed(_))));

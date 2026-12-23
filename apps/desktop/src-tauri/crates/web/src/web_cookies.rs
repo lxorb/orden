@@ -8,7 +8,7 @@ pub fn keep(view: &tauri::Webview, done: impl FnOnce() + Send + 'static) {
     use crate::web_state::cookies::{engine::cookies_in, now};
 
     let view = view.clone();
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         if let Ok(said) = call(&view, None, "Network.getAllCookies", &json!({}), PATIENCE) {
             for (method, params) in asks(&cookies_in(&said), now()) {
                 let _ = call(&view, None, method, &params, PATIENCE);
@@ -85,7 +85,7 @@ pub fn kept(window: &tauri::Window, then: impl FnOnce() + Send + 'static) {
         };
         keep(&page, answered);
     }
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         std::thread::sleep(PATIENCE);
         go(&then);
     });

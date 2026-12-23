@@ -57,7 +57,7 @@ impl Feed {
         let (words, heard) = mpsc::channel::<Vec<u8>>();
         let unread = Arc::new(AtomicUsize::new(0));
         let left = Arc::clone(&unread);
-        std::thread::spawn(move || {
+        orden_base::lane::aside(move || {
             for chunk in heard {
                 let done = pipe.write_all(&chunk).and_then(|()| pipe.flush());
                 left.fetch_sub(chunk.len(), Ordering::SeqCst);
@@ -557,7 +557,7 @@ fn spawned(
         }
         (false, Some(mut pipe)) => {
             let words = asked.stdin.clone().unwrap_or_default();
-            std::thread::spawn(move || {
+            orden_base::lane::aside(move || {
                 let _ = pipe.write_all(words.as_bytes());
             });
         }
@@ -570,7 +570,7 @@ fn spawned(
         listen(Arc::clone(&one), err, !kept);
     }
     let waiting = Arc::clone(&one);
-    std::thread::spawn(move || reap(&waiting));
+    orden_base::lane::aside(move || reap(&waiting));
     if let Some(why) = closing {
         one.end();
         return Err(why.to_owned());
@@ -578,7 +578,7 @@ fn spawned(
     Ok(one)
 }
 fn listen(one: Arc<Started>, mut pipe: impl std::io::Read + Send + 'static, apart: bool) {
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         let mut chunk = [0_u8; 8192];
         loop {
             let read = pipe.read(&mut chunk).unwrap_or(0);

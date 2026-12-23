@@ -20,16 +20,12 @@ pub fn keep_registered(app: &AppHandle) {
     #[cfg(windows)]
     if ships(app) {
         let name = app.package_info().name.clone();
-        let _ = std::thread::Builder::new()
-            .name("browser registration".into())
-            .spawn(move || platform::repair(&name));
+        orden_base::lane::aside(move || platform::repair(&name));
     }
     #[cfg(target_os = "linux")]
     if ships(app) {
         let app = app.clone();
-        let _ = std::thread::Builder::new()
-            .name("desktop entry carried".into())
-            .spawn(move || platform::carry_former(&app));
+        orden_base::lane::aside(move || platform::carry_former(&app));
     }
     #[cfg(not(any(windows, target_os = "linux")))]
     let _ = app;
@@ -222,7 +218,7 @@ mod platform {
                 None,
             );
         }
-        let _ = std::thread::Builder::new().name("browser question".into()).spawn(|| {
+        orden_base::lane::aside(|| {
             std::thread::sleep(Duration::from_millis(300));
             let askers = NSRunningApplication::runningApplicationsWithBundleIdentifier(
                 &NSString::from_str(ASKER),

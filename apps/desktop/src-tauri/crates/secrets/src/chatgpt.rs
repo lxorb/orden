@@ -178,12 +178,11 @@ pub async fn chatgpt_sign_in(webview: Webview, name: String) -> Result<Account, 
         .map_err(|error| error.to_string())?;
     let expected = attempt.state.clone();
     let waiting = Arc::clone(&stop);
-    let came = tauri::async_runtime::spawn_blocking(move || {
+    let came = orden_base::lane::off_the_runtime(move || {
         SigningIn { path: oauth::CALLBACK_PATH, state: &expected, to: " to ChatGPT" }
             .waited_for(&listener, || waiting.load(Ordering::SeqCst))
     })
-    .await
-    .map_err(|error| error.to_string())??;
+    .await?;
     let CameBack { code, client } = came.ok_or_else(|| "timed out".to_owned())?;
     let client = client.or(known).ok_or_else(|| "OpenAI issued no client".to_owned())?;
     let redirect = oauth::redirect(port);

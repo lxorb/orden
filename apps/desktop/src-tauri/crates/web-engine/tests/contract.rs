@@ -232,7 +232,7 @@ fn a_page_handed_later_is_used_where_it_is_handed() {
     let elsewhere = said.clone();
     handed_out::<u8, ()>(
         |f: Box<dyn FnOnce(u8) + Send>| {
-            std::thread::spawn(move || f(1));
+            std::thread::scope(|scope| drop(scope.spawn(move || f(1))));
             Ok(())
         },
         move |platform| {

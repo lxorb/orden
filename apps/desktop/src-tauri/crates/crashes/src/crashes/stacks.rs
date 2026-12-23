@@ -157,23 +157,18 @@ mod tests {
     fn a_thread_that_waits_is_found_where_it_waits() {
         let (told, heard) = mpsc::channel::<()>();
         let (ready, readied) = mpsc::channel::<()>();
-        let waiter = std::thread::Builder::new()
-            .name("orden waiter".to_owned())
-            .spawn(move || {
-                ready.send(()).expect("ready");
-                let _ = heard.recv();
-            })
-            .expect("a thread");
+        let waiter = orden_base::lane::beside(move || {
+            ready.send(()).expect("ready");
+            let _ = heard.recv();
+        });
         readied.recv().expect("readied");
         std::thread::sleep(Duration::from_millis(50));
         let threads = every_thread(Duration::from_secs(30));
         told.send(()).expect("told");
-        waiter.join().expect("joined");
+        waiter.join();
         assert!(threads.len() >= 2, "only {} threads", threads.len());
-        let found = threads
-            .iter()
-            .find(|one| one.name.contains("orden waiter"))
-            .expect("the waiting thread");
+        let found =
+            threads.iter().find(|one| one.name.contains("stacks.rs")).expect("the waiting thread");
         assert!(found.ips.len() >= 3, "only {} frames", found.ips.len());
     }
 }

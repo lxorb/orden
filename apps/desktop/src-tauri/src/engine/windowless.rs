@@ -496,7 +496,7 @@ fn hold(
         },
     );
     let late = Arc::clone(page);
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         std::thread::sleep(quiet::DIALOG_PATIENCE);
         settle(&late, Some(number), Said::only(kind == DialogKind::Alert));
     });

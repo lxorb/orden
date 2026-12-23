@@ -42,7 +42,7 @@ pub fn asked_at_launch(argv: &[std::ffi::OsString]) {
 }
 pub(crate) fn asked(app: &AppHandle, token: Option<String>) {
     let app = app.clone();
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         let building = app.clone();
         let _ = app.run_on_main_thread(move || bring_up(&building, token));
     });

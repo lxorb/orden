@@ -114,7 +114,7 @@ pub fn say(
         return;
     };
     let (app, tab) = (app.clone(), tab.to_string());
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         std::thread::sleep(wait);
         if let Some((window, one)) = told(|all| all.due(&tab, Instant::now())) {
             let _ = app.emit_to(window.as_str(), event, one);

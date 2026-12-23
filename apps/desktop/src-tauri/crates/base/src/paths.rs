@@ -2048,13 +2048,13 @@ mod tests {
         let pipe = super::pipe_in(dir.path());
         let (said, heard) = std::sync::mpsc::channel();
         let read = pipe.clone();
-        std::thread::spawn(move || {
+        crate::lane::aside(move || {
             let _ = said.send(super::at_most(&read, 1024).is_err());
         });
         assert_eq!(heard.recv_timeout(std::time::Duration::from_secs(5)), Ok(true));
         let (said, heard) = std::sync::mpsc::channel();
         let written = pipe.clone();
-        std::thread::spawn(move || {
+        crate::lane::aside(move || {
             let _ = said.send(super::write_in_place(&written, b"text").is_ok());
         });
         assert_eq!(heard.recv_timeout(std::time::Duration::from_secs(5)), Ok(true));
@@ -2548,7 +2548,7 @@ mod tests {
         let file = dir.path().join("a.txt");
         crate::paths::put(&file, "a").expect("a file");
         let (said, heard) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
+        crate::lane::aside(move || {
             let _ = said.send((
                 super::opened_file(&pipe).is_err(),
                 super::opened_file(std::path::Path::new("/dev/zero")).is_err(),

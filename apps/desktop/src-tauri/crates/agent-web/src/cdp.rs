@@ -65,7 +65,7 @@ fn asked(
             let (answered, answer) = sync_channel(1);
             let (view, session, method, params) =
                 (view.clone(), session.map(str::to_string), method.to_string(), params.clone());
-            std::thread::spawn(move || {
+            orden_base::lane::aside(move || {
                 let said = orden_web::engine::devtools::call(
                     &view,
                     session.as_deref(),

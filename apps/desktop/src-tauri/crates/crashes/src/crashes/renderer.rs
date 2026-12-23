@@ -111,7 +111,7 @@ fn kept(seen: Seen) {
     match seen {
         Seen::Hung(label, report) => {
             report::keep(&report, true);
-            let _ = std::thread::Builder::new().name("page stack".to_owned()).spawn(move || {
+            orden_base::lane::aside(move || {
                 let Some(stack) = crate::crashes::page_stack(&label) else { return };
                 if let Some(report) = with(|pages| pages.stacked(&label, &report.id, stack)) {
                     report::keep(&report, true);

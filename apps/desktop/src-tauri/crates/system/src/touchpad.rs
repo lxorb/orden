@@ -154,7 +154,7 @@ mod raw {
         if APP.set(app.clone()).is_err() {
             return;
         }
-        let _ = std::thread::Builder::new().name("touchpad".into()).spawn(listen);
+        orden_base::lane::aside(listen);
     }
     fn listen() {
         unsafe {

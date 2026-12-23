@@ -59,10 +59,9 @@ mod tests {
             }
         }));
         let line = line!() + 2;
-        let caught = std::thread::spawn(|| {
+        let caught = std::panic::catch_unwind(|| {
             panic!("forced for the report test in \"C:\\Users\\someone\\Notes\\Diary.md\"");
-        })
-        .join();
+        });
         std::panic::set_hook(before);
         assert!(caught.is_err());
         let report = seen.lock().expect("held").take().expect("a report");

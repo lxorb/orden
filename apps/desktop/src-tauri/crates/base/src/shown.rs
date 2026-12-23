@@ -13,7 +13,7 @@ const MOST_AT_ONCE: u64 = 1000 * 1024;
 pub fn served(builder: tauri::Builder<Engine>) -> tauri::Builder<Engine> {
     builder.register_asynchronous_uri_scheme_protocol("asset", |context, request, responder| {
         let app = context.app_handle().clone();
-        tauri::async_runtime::spawn_blocking(move || {
+        crate::lane::pooled(move || {
             let scope = app.asset_protocol_scope();
             let mut answer = answered(&request, |path| scope.is_allowed(path));
             if let Ok(origin) = HeaderValue::from_str(&own_origin(&app)) {

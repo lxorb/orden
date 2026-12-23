@@ -188,7 +188,7 @@ pub fn opened(data: &WebData) -> Pages {
     let held = (!failed).then_some(held);
     all.insert(data.clone(), Ok(pages.clone()));
     let data = data.clone();
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         if let Some(Err(missed)) = OPENS.get().map(|each| each(&data, held)) {
             OPENED.held().insert(data, Err(missed));
         }

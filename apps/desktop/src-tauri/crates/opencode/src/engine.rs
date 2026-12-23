@@ -316,7 +316,7 @@ mod tests {
         let url = format!("http://127.0.0.1:{}", listener.local_addr().expect("addr").port());
         let ranges = Arc::new(Mutex::new(Vec::new()));
         let kept = ranges.clone();
-        std::thread::spawn(move || {
+        orden_base::lane::aside(move || {
             for stream in listener.incoming().flatten() {
                 served(stream, &body, honours_range, status, &kept);
             }

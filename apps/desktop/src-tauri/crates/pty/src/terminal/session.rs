@@ -285,9 +285,9 @@ impl Started {
     pub fn run(self, sink: Sink, ended: impl FnOnce(&dyn Fn(&Session) -> bool) + Send + 'static) {
         let Self { reader, writer, queue, stream } = self;
         let sending = Arc::clone(&stream);
-        thread::spawn(move || send(&sending, &sink));
-        thread::spawn(move || write(writer, &queue));
-        thread::spawn(move || {
+        orden_base::lane::aside(move || send(&sending, &sink));
+        orden_base::lane::aside(move || write(writer, &queue));
+        orden_base::lane::aside(move || {
             read(reader, &stream);
             ended(&|session: &Session| Arc::ptr_eq(&session.stream, &stream));
         });

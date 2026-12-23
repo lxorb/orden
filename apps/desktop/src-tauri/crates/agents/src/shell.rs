@@ -69,7 +69,7 @@ pub fn start(app: &AppHandle) {
             }
         });
         let looking = app.clone();
-        std::thread::spawn(move || loop {
+        orden_base::lane::aside(move || loop {
             std::thread::sleep(LOOK_EVERY);
             changed(&looking);
         });
@@ -221,7 +221,7 @@ fn let_go(app: &AppHandle) {
         return;
     };
     let handle = app.clone();
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         std::thread::sleep(LET_GO_AFTER);
         if in_tray() {
             return;
@@ -247,7 +247,7 @@ fn news(app: &AppHandle, event: Event) {
         _ => return,
     };
     let app = app.clone();
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         let windows = orden_base::labels::document_windows(&app);
         let in_front = windows.iter().any(orden_base::labels::in_front);
         let answerable = windows

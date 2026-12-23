@@ -235,7 +235,7 @@ pub fn preinstall(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         let listed = {
             let app = app.clone();
-            tauri::async_runtime::spawn_blocking(move || listed(&app).len()).await.unwrap_or(0)
+            orden_base::lane::off_the_runtime(move || listed(&app).len()).await
         };
         if listed == 0 && from_amo(app, PREINSTALLED, true).await.is_err() {
             return;
@@ -257,12 +257,11 @@ fn changed(app: &AppHandle) {
     let _ = app.emit(CHANGED, ());
 }
 #[tauri::command]
-pub async fn extensions_list(app: AppHandle) -> Result<Vec<Shown>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+pub async fn extensions_list(app: AppHandle) -> Vec<Shown> {
+    orden_base::lane::off_the_runtime(move || {
         listed(&app).into_iter().map(|(one, folder)| shown(one, &folder)).collect()
     })
     .await
-    .map_err(|error| error.to_string())
 }
 #[derive(Serialize)]
 #[serde(untagged)]
@@ -292,19 +291,18 @@ async fn unpacked(
     id: String,
     bytes: Vec<u8>,
 ) -> Result<Shown, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    orden_base::lane::off_the_runtime(move || {
         let root = root(&app)?;
         let version = library::unpack(&root, store, &id, &bytes)?;
         listed_as(&app, &root, store, &id, version, None)
     })
     .await
-    .map_err(|error| error.to_string())?
 }
 async fn from_amo(app: AppHandle, slug: &str, anyway: bool) -> Result<Done, String> {
     let listing = amo::listing(slug).await?;
     let bytes = amo::file(&listing).await?;
     let (id, _) = firefox::id_and_key(&listing.guid);
-    tauri::async_runtime::spawn_blocking(move || {
+    orden_base::lane::off_the_runtime(move || {
         let root = root(&app)?;
         let (version, gaps) = library::unpack_firefox(&root, &id, &bytes, &listing.guid)?;
         if !anyway && !gaps.is_empty() && !kept(&app)?.iter().any(|one| one.id == id) {
@@ -317,7 +315,6 @@ async fn from_amo(app: AppHandle, slug: &str, anyway: bool) -> Result<Done, Stri
             .map(|one| Done::Installed(Box::new(one)))
     })
     .await
-    .map_err(|error| error.to_string())?
 }
 fn listed_as(
     app: &AppHandle,
@@ -355,13 +352,12 @@ pub async fn extensions_set(
     enabled: Option<bool>,
     pinned: Option<bool>,
 ) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    orden_base::lane::off_the_runtime(move || {
         let done = set(&app, &id, enabled, pinned);
         changed(&app);
         done
     })
     .await
-    .map_err(|error| error.to_string())?
 }
 fn set(
     app: &AppHandle,
@@ -388,7 +384,7 @@ fn set(
 }
 #[tauri::command]
 pub async fn extensions_remove(app: AppHandle, id: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    orden_base::lane::off_the_runtime(move || {
         let root = root(&app)?;
         if kept(&app)?.iter().any(|one| one.id == id && !one.enabled) {
             let _ = set(&app, &id, Some(true), None);
@@ -408,7 +404,6 @@ pub async fn extensions_remove(app: AppHandle, id: String) -> Result<(), String>
         done
     })
     .await
-    .map_err(|error| error.to_string())?
 }
 #[tauri::command]
 pub async fn extensions_update(app: AppHandle) -> Result<usize, String> {
@@ -450,18 +445,15 @@ async fn amo_update(app: &AppHandle, one: &Kept) -> Result<bool, String> {
     let root = root(app)?;
     let bytes = amo::file(&listing).await?;
     let (app, id) = (app.clone(), one.id.clone());
-    tauri::async_runtime::spawn_blocking(move || {
+    orden_base::lane::off_the_runtime(move || {
         let (version, _) = library::unpack_firefox(&root, &id, &bytes, &listing.guid)?;
         listed_as(&app, &root, Store::Firefox, &id, version, None).map(|_| true)
     })
     .await
-    .map_err(|error| error.to_string())?
 }
 #[tauri::command]
 pub async fn extensions_page(app: AppHandle, id: String, options: bool) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || page_of(&app, &id, options))
-        .await
-        .map_err(|error| error.to_string())?
+    orden_base::lane::off_the_runtime(move || page_of(&app, &id, options)).await
 }
 fn page_of(app: &AppHandle, id: &str, options: bool) -> Result<String, String> {
     let (one, folder) = listed(app)

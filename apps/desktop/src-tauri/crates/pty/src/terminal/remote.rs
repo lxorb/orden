@@ -427,16 +427,14 @@ pub async fn remote_end(webview: Webview, host: String, key: String) -> Result<(
         let mut args = bounded(&program, args, false);
         args.splice(0..0, ["-T", "-o", "BatchMode=yes"].map(str::to_owned));
         args.push(ending_command(&key));
-        let mut ending = orden_base::outside::command(program)
+        let ending = orden_base::outside::command(program)
             .args(args)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .spawn()
             .map_err(|error| error.to_string())?;
-        std::thread::spawn(move || {
-            let _ = ending.wait();
-        });
+        orden_base::printed::left_running(ending);
         Ok(())
     })
     .await

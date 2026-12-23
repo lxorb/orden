@@ -31,7 +31,7 @@ fn heard(app: &AppHandle, folders: Vec<String>) {
         return;
     }
     let app = app.clone();
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         std::thread::sleep(GATHER);
         let folders = GATHERED.take();
         if !folders.is_empty() {
@@ -212,7 +212,7 @@ mod tests {
         let writing = Arc::new(AtomicBool::new(true));
         let writer = {
             let writing = writing.clone();
-            std::thread::spawn(move || {
+            orden_base::lane::beside(move || {
                 let mut at = 0u32;
                 while writing.load(Ordering::Relaxed) {
                     let _ = orden_base::paths::put(
@@ -224,7 +224,7 @@ mod tests {
             })
         };
         let going = folders.clone();
-        let walker = std::thread::spawn(move || {
+        let walker = orden_base::lane::beside(move || {
             let (told, heard) = channel::<Vec<String>>();
             let told = Mutex::new(told);
             let watching = Watching::default();
@@ -258,9 +258,9 @@ mod tests {
             std::thread::sleep(Duration::from_millis(50));
         }
         writing.store(false, Ordering::Relaxed);
-        writer.join().expect("the writer");
+        writer.join();
         assert!(walker.is_finished(), "going between folders stuck");
-        let heard = walker.join().unwrap_or_else(|why| std::panic::resume_unwind(why));
+        let heard = walker.join();
         assert!(heard, "the folder ended on is no longer heard");
     }
     #[test]

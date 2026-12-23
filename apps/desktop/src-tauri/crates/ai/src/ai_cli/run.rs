@@ -5,7 +5,6 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -130,19 +129,21 @@ fn launch(
         last: AtomicU64::new(0),
     });
     if let Some((mut stdin, input)) = once {
-        thread::spawn(move || {
+        orden_base::lane::aside(move || {
             let _ = stdin.write_all(&input);
         });
     }
     let err = stderr.map(|stderr| {
         let ending = Arc::clone(&shared);
-        thread::spawn(move || tail(orden_base::printed::lapsing(stderr, move || ending.gone())))
+        orden_base::lane::beside(move || {
+            tail(orden_base::printed::lapsing(stderr, move || ending.gone()))
+        })
     });
     let (done, waiting) = mpsc::channel::<()>();
     let watched = Arc::clone(&shared);
-    thread::spawn(move || watch(&watched, &waiting, limit));
+    orden_base::lane::aside(move || watch(&watched, &waiting, limit));
     let reading = Arc::clone(&shared);
-    thread::spawn(move || {
+    orden_base::lane::aside(move || {
         if let Some(stdout) = stdout {
             let ending = Arc::clone(&reading);
             let stdout = orden_base::printed::lapsing(stdout, move || ending.gone());
@@ -154,7 +155,7 @@ fn launch(
         reading.input().take();
         let code = family::reaped(&reading.child);
         let _ = done.send(());
-        let err = err.and_then(|one| one.join().ok()).unwrap_or_default();
+        let err = err.map(orden_base::lane::Beside::join).unwrap_or_default();
         heard(Heard::End(Ended {
             code,
             timed_out: reading.timed_out.load(Ordering::SeqCst),
@@ -166,7 +167,7 @@ fn launch(
 }
 fn writer(mut stdin: ChildStdin) -> mpsc::Sender<Vec<u8>> {
     let (sent, lines) = mpsc::channel::<Vec<u8>>();
-    thread::spawn(move || {
+    orden_base::lane::aside(move || {
         for line in lines {
             if stdin.write_all(&line).and_then(|()| stdin.flush()).is_err() {
                 return;

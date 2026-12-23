@@ -9,9 +9,7 @@ use rustls::{ClientConfig, ClientConnection, DigitallySignedStruct, SignatureSch
 
 const PATIENCE: Duration = Duration::from_secs(5);
 pub async fn read(address: tauri::Url) -> Vec<Vec<u8>> {
-    tauri::async_runtime::spawn_blocking(move || chain_of(&address).unwrap_or_default())
-        .await
-        .unwrap_or_default()
+    orden_base::lane::off_the_runtime(move || chain_of(&address).unwrap_or_default()).await
 }
 fn chain_of(address: &tauri::Url) -> Option<Vec<Vec<u8>>> {
     let host = address.host_str()?.trim_start_matches('[').trim_end_matches(']').to_owned();
@@ -106,7 +104,7 @@ mod tests {
                 .expect("a server");
         let listening = TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listening.local_addr().expect("its port").port();
-        let serving = std::thread::spawn(move || {
+        let serving = orden_base::lane::beside(move || {
             let (mut socket, _) = listening.accept().expect("a connection");
             let mut connection = ServerConnection::new(Arc::new(config)).expect("a connection");
             while connection.complete_io(&mut socket).is_ok() && connection.is_handshaking() {}
@@ -114,7 +112,7 @@ mod tests {
         let address = tauri::Url::parse(&format!("https://127.0.0.1:{port}/")).expect("a url");
         let chain = chain_of(&address).expect("an answer");
         assert_eq!(chain, [der(SITE), der(INTERMEDIATE)]);
-        serving.join().expect("the server");
+        serving.join();
     }
     #[test]
     fn a_site_that_is_not_there_has_no_chain() {

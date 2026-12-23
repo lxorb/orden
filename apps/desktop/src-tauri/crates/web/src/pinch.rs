@@ -134,10 +134,7 @@ mod gestures {
                 }
                 let pinches = Arc::new(Pinches { x, pages: Mutex::new(HashMap::new()) });
                 let hearing = Arc::clone(&pinches);
-                std::thread::Builder::new()
-                    .name("pinch".into())
-                    .spawn(move || hearing.hear_pinches())
-                    .ok()?;
+                orden_base::lane::aside(move || hearing.hear_pinches());
                 Some(pinches)
             })
             .clone()
@@ -276,10 +273,7 @@ mod wheels {
         TURNS
             .get_or_init(|| {
                 let (sending, hearing) = channel();
-                std::thread::Builder::new()
-                    .name("pinch".into())
-                    .spawn(move || hear(&hearing))
-                    .ok()?;
+                orden_base::lane::aside(move || hear(&hearing));
                 let hooked = unsafe {
                     SetWindowsHookExW(
                         WH_GETMESSAGE,

@@ -2,15 +2,13 @@ use tauri::{Runtime, Webview, Window};
 
 #[tauri::command]
 pub async fn owner_can() -> bool {
-    tauri::async_runtime::spawn_blocking(platform::can).await.unwrap_or(false)
+    orden_base::lane::off_the_runtime(platform::can).await
 }
 #[tauri::command]
 pub async fn owner_check<R: Runtime>(webview: Webview<R>, reason: String) -> Result<bool, String> {
     let reason: String = reason.chars().filter(|one| !one.is_control()).take(200).collect();
     let window = handle_of(&webview.window());
-    tauri::async_runtime::spawn_blocking(move || platform::check(&reason, window))
-        .await
-        .map_err(|error| error.to_string())?
+    orden_base::lane::off_the_runtime(move || platform::check(&reason, window)).await
 }
 #[cfg(target_os = "windows")]
 fn handle_of<R: Runtime>(window: &Window<R>) -> Option<isize> {

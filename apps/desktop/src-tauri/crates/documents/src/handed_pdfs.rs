@@ -77,7 +77,7 @@ pub fn admit_handed(app: &AppHandle, pdfs: Vec<PathBuf>) -> Vec<String> {
     }
     let said = handed_set(app).admit(pdfs);
     let app = app.clone();
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         if let Err(error) = data_dir(&app).and_then(|dir| keep_handed(&dir, &handed_set(&app))) {
             orden_base::logs::say(&app, "warn", &format!("handed PDFs: {error}"));
         }

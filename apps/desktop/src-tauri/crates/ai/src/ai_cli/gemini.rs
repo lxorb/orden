@@ -179,7 +179,7 @@ impl Gemini {
         }
         drop(running);
         let files = self.files.clone();
-        std::thread::spawn(move || {
+        orden_base::lane::aside(move || {
             let _ = std::fs::remove_dir_all(files);
         });
     }
@@ -342,7 +342,7 @@ mod tests {
                 .expect("started"),
         );
         let turning = Arc::clone(&gemini);
-        let turn = std::thread::spawn(move || {
+        let turn = orden_base::lane::beside(move || {
             turning.say(Say::Turn { text: "hello".into(), images: Vec::new() })
         });
         starting.recv_timeout(Duration::from_secs(5)).expect("the turn starts");
@@ -350,7 +350,7 @@ mod tests {
         gemini.stop();
         assert!(asked.elapsed() < Duration::from_secs(2), "stopping waited for the turn to start");
         go.send(()).expect("the turn goes on");
-        let said = turn.join().expect("the turn");
+        let said = turn.join();
         assert!(said.is_err_and(|why| why.contains("closed")));
         assert!(gemini.held.running.held().is_none());
     }

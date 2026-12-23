@@ -72,7 +72,7 @@ mod linux {
             Failure::Failed(reason) => not(reason, false),
         };
         let wanted = version.to_owned();
-        let from_repository = blocking(move || {
+        let from_repository = orden_base::lane::off_the_runtime(move || {
             PackageKit::system()?.update_from_repository(PACKAGE, &wanted, format)
         })
         .await
@@ -95,16 +95,12 @@ mod linux {
             .and_then(|()| orden_base::paths::write_atomically(&path, &bytes))
             .map_err(|error| not(error, false))?;
         let installing = path.clone();
-        let installed = blocking(move || PackageKit::system()?.install_file(&installing)).await;
+        let installed = orden_base::lane::off_the_runtime(move || {
+            PackageKit::system()?.install_file(&installing)
+        })
+        .await;
         let _ = std::fs::remove_file(&path);
         installed.map_err(failed)
-    }
-    async fn blocking<T: Send + 'static>(
-        work: impl FnOnce() -> Result<T, Failure> + Send + 'static,
-    ) -> Result<T, Failure> {
-        tauri::async_runtime::spawn_blocking(work)
-            .await
-            .map_err(|error| Failure::Failed(error.to_string()))?
     }
     async fn fetched(
         webview: &Webview,

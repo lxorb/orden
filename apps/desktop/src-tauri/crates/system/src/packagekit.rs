@@ -166,7 +166,7 @@ mod tests {
         let (ours, theirs) = UnixStream::pair().expect("a socket pair");
         let asked: Asked = Arc::default();
         let log = Arc::clone(&asked);
-        let server = std::thread::spawn(move || {
+        let server = orden_base::lane::beside(move || {
             Builder::async_io_unix_stream(theirs)
                 .server(Guid::generate())
                 .expect("a guid")
@@ -175,9 +175,9 @@ mod tests {
                 .expect("the mock's end")
         });
         let client = Builder::async_io_unix_stream(ours).p2p().build().expect("the client's end");
-        let server: Connection = server.join().expect("the mock started");
+        let server: Connection = server.join();
         let calls = MessageIterator::from(&server);
-        std::thread::spawn(move || serve(&server, calls, &log, &ends));
+        orden_base::lane::aside(move || serve(&server, calls, &log, &ends));
         (PackageKit::on(client), asked)
     }
     fn serve(bus: &Connection, calls: MessageIterator, log: &Asked, ends: &dyn Fn(&str) -> Ends) {

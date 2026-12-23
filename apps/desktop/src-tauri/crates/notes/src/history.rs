@@ -59,11 +59,7 @@ pub fn finish_pours(app: &AppHandle) {
     for own in [config_dir(app), data_dir(app)].into_iter().flatten() {
         pours::finish(&pours::left_in(&own));
     }
-    let elsewhere = || pours::finish(&pours::left(|_| true));
-    let spawned = std::thread::Builder::new().name("cut saves".into()).spawn(elsewhere);
-    if let Err(error) = spawned {
-        logs::say(app, "warn", &format!("cut saves wait for their space to be scanned: {error}"));
-    }
+    orden_base::lane::aside(|| pours::finish(&pours::left(|_| true)));
 }
 fn keep_in(dir: &Path, path: &str, content: &str) -> Result<(), String> {
     let mut existing = snapshot_files(dir)?;

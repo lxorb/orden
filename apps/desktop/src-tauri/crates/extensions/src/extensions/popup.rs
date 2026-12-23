@@ -100,9 +100,8 @@ pub async fn extension_popup_open(
     let app = webview.app_handle().clone();
     let (finding, which) = (app.clone(), id.clone());
     let address: Url =
-        tauri::async_runtime::spawn_blocking(move || super::page_of(&finding, &which, false))
-            .await
-            .map_err(|error| error.to_string())??
+        orden_base::lane::off_the_runtime(move || super::page_of(&finding, &which, false))
+            .await?
             .parse()
             .map_err(|_| "that extension's popup has no address".to_string())?;
     let builder = WebviewBuilder::new(label.clone(), WebviewUrl::External(blank()?))
@@ -118,9 +117,9 @@ pub async fn extension_popup_open(
         let (app, view) = (measuring.clone(), view.clone());
         if refused(payload.url()) {
             let (id, data) = (id.clone(), data.clone());
-            std::thread::spawn(move || failed(&app, &view, &id, &data));
+            orden_base::lane::aside(move || failed(&app, &view, &id, &data));
         } else if orden_web::extension_ids::ours(payload.url()) {
-            std::thread::spawn(move || measure(&app, &view));
+            orden_base::lane::aside(move || measure(&app, &view));
         }
     });
     let holder = webview.window().label().to_string();
@@ -286,7 +285,7 @@ fn window_of(page: &Webview, patience: Duration) -> Option<i64> {
 }
 fn sent(app: &AppHandle, view: &Webview, address: &Url, over: Option<(Webview, String)>) {
     let (app, view, address) = (app.clone(), view.clone(), address.clone());
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         let patience = Duration::from_secs(2);
         let call = |method: &str, params: serde_json::Value| {
             orden_web::engine::devtools::call(&view, None, method, &params, patience)

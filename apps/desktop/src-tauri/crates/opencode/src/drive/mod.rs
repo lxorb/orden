@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
 use orden_base::lane::waited;
@@ -57,7 +56,7 @@ fn real_engine() -> (PathBuf, Alone) {
     };
     let landed =
         waited(|| async { engine::download(&asked, &AtomicBool::new(false), &mut |_| {}).await });
-    (landed.expect("the download ran").expect("the pinned OpenCode"), alone)
+    (landed.expect("the pinned OpenCode"), alone)
 }
 fn real(path: &Path) -> PathBuf {
     orden_base::real::real_spelling(path).expect("a real folder")
@@ -113,7 +112,7 @@ struct Drive {
     events: Receiver<Value>,
     heard: Vec<Value>,
     stop: Arc<AtomicBool>,
-    follower: Option<JoinHandle<()>>,
+    follower: Option<orden_base::lane::Beside<()>>,
     mcp: mock::Mcp,
     model: mock::Model,
     _alone: Alone,
@@ -143,7 +142,7 @@ impl Drive {
         let (told, events) = mpsc::channel();
         let follower = {
             let (stop, line) = (stop.clone(), running.line.clone());
-            std::thread::spawn(move || {
+            orden_base::lane::beside(move || {
                 feed::follow(&stop, || Some(line.clone()), |event| told.send(event).is_ok());
             })
         };
@@ -344,7 +343,7 @@ impl Drop for Drive {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
         if let Some(follower) = self.follower.take() {
-            let _ = follower.join();
+            follower.join();
         }
         if let Some(running) = self.running.take() {
             let config = running.launch.dirs.own_config();

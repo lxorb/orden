@@ -724,10 +724,7 @@ mod grabbed {
                 grabs.read_map();
                 grabs.followed();
                 let (hearing, app) = (grabs.clone(), app.clone());
-                std::thread::Builder::new()
-                    .name("web keys".into())
-                    .spawn(move || hearing.hear(&app))
-                    .ok()?;
+                orden_base::lane::aside(move || hearing.hear(&app));
                 Some(grabs)
             })
             .clone()

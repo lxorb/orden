@@ -47,10 +47,10 @@ fn serve(answer: impl Fn(&Asked, &mut TcpStream) + Send + Sync + 'static) -> u16
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("addr").port();
     let answer = Arc::new(answer);
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         for mut stream in listener.incoming().flatten() {
             let answer = answer.clone();
-            std::thread::spawn(move || {
+            orden_base::lane::aside(move || {
                 if let Some(asked) = read(&stream) {
                     answer(&asked, &mut stream);
                 }

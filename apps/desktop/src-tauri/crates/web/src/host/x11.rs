@@ -89,20 +89,15 @@ pub fn frame(window: u32, scale: f64) -> Result<(), String> {
     if !framed(|all| all.insert(window)) {
         return Ok(());
     }
-    let started =
-        x11rb::connect(None).map_err(|error| error.to_string()).and_then(|(x, screen)| {
-            std::thread::Builder::new()
-                .name("window edges".into())
-                .spawn(move || {
-                    let _ = Frame::run(&x, screen, window, scale);
-                    framed(|all| all.remove(&window));
-                })
-                .map_err(|error| error.to_string())
-        });
-    if started.is_err() {
+    let (x, screen) = x11rb::connect(None).map_err(|error| {
         framed(|all| all.remove(&window));
-    }
-    started.map(|_| ())
+        error.to_string()
+    })?;
+    orden_base::lane::aside(move || {
+        let _ = Frame::run(&x, screen, window, scale);
+        framed(|all| all.remove(&window));
+    });
+    Ok(())
 }
 const EDGE: f64 = 5.0;
 const CORNER: f64 = 14.0;

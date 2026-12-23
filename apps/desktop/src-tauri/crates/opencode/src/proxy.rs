@@ -221,10 +221,10 @@ mod tests {
         }
         assert!(call("PATCH", "/config", None).is_err_and(|why| why.contains("not open")));
     }
-    fn serve(answer: &'static [u8]) -> (u16, std::thread::JoinHandle<Vec<u8>>) {
+    fn serve(answer: &'static [u8]) -> (u16, orden_base::lane::Beside<Vec<u8>>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let port = listener.local_addr().expect("addr").port();
-        let heard = std::thread::spawn(move || {
+        let heard = orden_base::lane::beside(move || {
             let (stream, _) = listener.accept().expect("accept");
             let mut reader = BufReader::new(stream.try_clone().expect("clone"));
             let mut asked = Vec::new();
@@ -263,7 +263,7 @@ mod tests {
         assert_eq!(answer.status, 200);
         assert_eq!(answer.body["id"], "ses_1");
         assert!(!serde_json::to_string(&answer).expect("json").contains("secret-pw"));
-        let asked = String::from_utf8(heard.join().expect("heard")).expect("utf8");
+        let asked = String::from_utf8(heard.join()).expect("utf8");
         assert!(asked.starts_with("PATCH /session/ses_1 HTTP/1.1\r\n"), "{asked}");
         assert!(asked.contains("content-type: application/json\r\n"), "{asked}");
         assert!(asked.ends_with("\r\n\r\n{\"title\":\"Notes\"}"), "{asked}");
@@ -273,7 +273,7 @@ mod tests {
         let line = Line { port, password: "pw".to_owned(), token: None, keys: Vec::new() };
         let answer = call_on(&line, "POST", "/session/ses_1/abort", None).expect("answered");
         assert_eq!(answer, Answer { status: 204, body: Value::Null });
-        let asked = String::from_utf8(heard.join().expect("heard")).expect("utf8");
+        let asked = String::from_utf8(heard.join()).expect("utf8");
         assert!(asked.contains("content-length: 0\r\n"), "{asked}");
         assert!(call_on(&line, "GET", "/session", Some(&body)).is_err());
         assert!(call_on(&line, "GET", "/session/../config", None).is_err());
@@ -322,7 +322,7 @@ mod tests {
         let (told, events) = mpsc::channel::<Value>();
         let followed = {
             let (stop, line) = (stop.clone(), line.clone());
-            std::thread::spawn(move || {
+            orden_base::lane::beside(move || {
                 crate::feed::follow(&stop, || Some(line.clone()), |event| told.send(event).is_ok());
             })
         };
@@ -376,7 +376,7 @@ mod tests {
         assert!(call_on(&line, "PATCH", "/config", Some(&serde_json::json!({}))).is_err());
         assert!(call_on(&line, "POST", "/global/upgrade", None).is_err());
         stop.store(true, Ordering::Relaxed);
-        followed.join().expect("followed");
+        followed.join();
         for one in &answers {
             assert!(!serde_json::to_string(one).expect("json").contains(&line.password));
         }

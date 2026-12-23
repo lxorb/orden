@@ -55,7 +55,7 @@ pub fn start(app: &AppHandle) {
     };
     *READING.held() = Reading::Busy;
     let app = app.clone();
-    let spawned = std::thread::Builder::new().name("launch ahead".into()).spawn(move || {
+    orden_base::lane::aside(move || {
         let answer = read(&app, plan);
         let mut reading = READING.held();
         if matches!(*reading, Reading::Busy) {
@@ -64,9 +64,6 @@ pub fn start(app: &AppHandle) {
         drop(reading);
         READ.notify_all();
     });
-    if spawned.is_err() {
-        *READING.held() = Reading::Idle;
-    }
 }
 fn read(app: &AppHandle, plan: Plan) -> Answer {
     let spaces = list_spaces(app.clone()).ok();

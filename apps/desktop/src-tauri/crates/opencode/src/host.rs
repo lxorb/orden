@@ -140,9 +140,7 @@ impl Running {
         self.family.end();
         let mut child = self.child;
         let _ = child.kill();
-        std::thread::spawn(move || {
-            let _ = child.wait();
-        });
+        orden_base::printed::left_running(child);
     }
 }
 pub fn busy_in(body: &str) -> bool {
@@ -270,7 +268,7 @@ fn start_within(launch: Launch, within: Duration) -> Result<Status, String> {
 pub fn restart(launch: Launch) -> Status {
     let first = engine().waiting.replace(launch).is_none();
     if first && !moved_on() {
-        std::thread::spawn(|| {
+        orden_base::lane::aside(|| {
             while !moved_on() {
                 std::thread::sleep(IDLE_EVERY);
             }
@@ -298,7 +296,7 @@ fn moved_on() -> bool {
         return false;
     }
     let before = engine.taken();
-    std::thread::spawn(move || begun(launch, before));
+    orden_base::lane::aside(move || drop(begun(launch, before)));
     true
 }
 pub fn stop_all() {
@@ -404,8 +402,8 @@ http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[-1])), Server).serve_
         let long_unused = || ENGINE.held().used = None;
 
         let both = [named("approve"), named("approve")]
-            .map(|launch| std::thread::spawn(move || start(launch).expect("started")));
-        let ports = both.map(|one| one.join().expect("joined").port);
+            .map(|launch| orden_base::lane::beside(move || start(launch).expect("started")));
+        let ports = both.map(|one| one.join().port);
         assert!(ports[0].is_some() && ports[0] == ports[1], "{ports:?}");
         assert_eq!(prompt(), "approve");
 

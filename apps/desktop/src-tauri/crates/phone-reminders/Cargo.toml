@@ -12,9 +12,10 @@ workspace = true
 
 [features]
 phone = ["dep:tauri-plugin"]
-probe = ["phone"]
+probe = ["phone", "dep:orden-base"]
 
 [target.'cfg(target_os = "ios")'.dependencies]
+orden-base = { path = "../base", optional = true }
 tauri.workspace = true
 serde_json.workspace = true
 

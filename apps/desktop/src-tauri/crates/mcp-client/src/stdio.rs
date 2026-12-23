@@ -85,7 +85,7 @@ pub(crate) fn spawn(
     let tail = Arc::new(Mutex::new(VecDeque::new()));
     kept_tail(errors, Arc::clone(&tail));
     let (peer, replies) = (Arc::clone(peer), Arc::clone(&input));
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         for line in BufReader::new(output).split(b'\n').map_while(Result::ok) {
             let Ok(message) = serde_json::from_slice::<Value>(&line) else {
                 continue;
@@ -101,7 +101,7 @@ pub(crate) fn spawn(
     Ok(Box::new(Piped { input, family }))
 }
 fn kept_tail(errors: impl Read + Send + 'static, tail: Arc<Mutex<VecDeque<String>>>) {
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         for line in BufReader::new(errors).lines().map_while(Result::ok) {
             let line = line.trim();
             if line.is_empty() {

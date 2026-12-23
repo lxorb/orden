@@ -129,7 +129,7 @@ pub fn start(app: &AppHandle) {
     let app = app.clone();
     let port = address.port();
     PORT.store(port, Ordering::SeqCst);
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         let Ok(kept) = remember(&app, port) else {
             return;
         };
@@ -143,7 +143,7 @@ pub fn start(app: &AppHandle) {
             let secret = kept.secret.clone();
             let port = kept.port;
             let eval = kept.eval;
-            let _ = std::thread::Builder::new().name("automation".to_owned()).spawn(move || {
+            orden_base::lane::aside(move || {
                 let _admitted = admitted;
                 let _ = answer(&app, stream, &secret, port, eval);
             });
@@ -784,11 +784,11 @@ mod tests {
         let waiting = std::sync::Arc::new(Waiting::default());
         assert!(waiting.listener_within(std::time::Duration::from_millis(10), open).is_none());
         let asking = waiting.clone();
-        let asked = std::thread::spawn(move || {
+        let asked = orden_base::lane::beside(move || {
             asking.listener_within(std::time::Duration::from_secs(30), open)
         });
         waiting.listens("main");
-        assert_eq!(asked.join().expect("asked").as_deref(), Some("main"));
+        assert_eq!(asked.join().as_deref(), Some("main"));
         assert_eq!(
             waiting.listener_within(std::time::Duration::ZERO, open).as_deref(),
             Some("main")

@@ -121,7 +121,7 @@ pub fn call(
 pub fn tell(view: &Webview, session: Option<&str>, said: Vec<(&'static str, Value)>) {
     let view = view.clone();
     let session = session.map(str::to_string);
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         for (method, params) in said {
             let Ok(id) = allocate_devtools_message_id() else {
                 return;
@@ -160,7 +160,7 @@ mod tests {
         let (registering, registered) = channel();
         let (window, waiting_for_window) = channel::<()>();
         let building = Arc::clone(&pages);
-        let builder = std::thread::spawn(move || {
+        let builder = orden_base::lane::beside(move || {
             page_in(&building, "web-a", |_| {
                 registering.send(()).unwrap();
                 waiting_for_window.recv().map_err(|error| error.to_string())
@@ -170,13 +170,13 @@ mod tests {
         registered.recv().unwrap();
         let (closed, closing) = channel();
         let window_thread = Arc::clone(&pages);
-        std::thread::spawn(move || {
+        orden_base::lane::aside(move || {
             forget(&window_thread, "web-b");
             closed.send(()).unwrap();
         });
         let answered = closing.recv_timeout(Duration::from_secs(5));
         window.send(()).unwrap();
-        builder.join().unwrap().unwrap();
+        builder.join().unwrap();
         assert!(answered.is_ok(), "closing a page waited for another being registered");
     }
     #[test]

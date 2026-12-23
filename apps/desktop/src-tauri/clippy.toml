@@ -7,4 +7,8 @@ disallowed-methods = [
   { path = "std::fs::write", reason = "a power cut leaves half a file: orden_base::paths::write_atomically, or kept::Word for a word of its own" },
   { path = "std::fs::copy", reason = "a power cut leaves an empty copy: orden_base::carry::copy_file, or copy_over for one in the place of another" },
   { path = "std::fs::File::create", reason = "a power cut leaves half a file: orden_base::paths::draft_file under another name, then carry::replace" },
+  { path = "std::thread::spawn", reason = "start it through orden_base::lane, where a panic in it is always heard" },
+  { path = "std::thread::Builder::spawn", reason = "start it through orden_base::lane, where a panic in it is always heard" },
+  { path = "tauri::async_runtime::spawn_blocking", reason = "start it through orden_base::lane, where a panic in it is always heard" },
+  { path = "tokio::task::spawn_blocking", reason = "start it through orden_base::lane, where a panic in it is always heard" },
 ]

@@ -320,7 +320,7 @@ fn vocabulary(tokens: &str) -> String {
     out
 }
 fn watch_idle(loaded: Arc<Loaded>) {
-    std::thread::spawn(move || loop {
+    orden_base::lane::aside(move || loop {
         std::thread::sleep(Duration::from_secs(30));
         let mut held = lock(&loaded);
         match held.as_ref() {

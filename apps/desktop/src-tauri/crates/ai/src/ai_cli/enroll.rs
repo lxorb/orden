@@ -125,7 +125,7 @@ fn each(app: &AppHandle, act: fn(&Program, Tool, &Path, &Path, Option<&Path>)) {
     let Ok(orden) = crate::mcp::program::program() else {
         return;
     };
-    let _ = std::thread::Builder::new().name("agents enrolled".into()).spawn(move || {
+    orden_base::lane::aside(move || {
         let home = test_home();
         for tool in [Tool::ClaudeCode, Tool::Codex] {
             if let Some(found) = tool.find() {

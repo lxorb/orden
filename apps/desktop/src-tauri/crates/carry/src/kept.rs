@@ -26,7 +26,7 @@ static READ: Mutex<Option<Kept>> = Mutex::new(None);
 fn kept_writer() -> &'static Mutex<Sender<Write>> {
     WRITER.get_or_init(|| {
         let (sending, writes) = channel::<Write>();
-        std::thread::spawn(move || {
+        orden_base::lane::aside(move || {
             for one in writes {
                 if let Err(error) = write_down(&one) {
                     eprintln!("kept: {} was not written: {error}", one.key);

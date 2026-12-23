@@ -316,14 +316,14 @@ fn hold(spec: Spec, say: impl Fn(String)) -> Result<(), String> {
     }
     say(format!("{SAID}{port}"));
     let reading = Arc::clone(&holder);
-    thread::spawn(move || read(&reading, reader));
+    orden_base::lane::aside(move || read(&reading, reader));
     let waiting = Arc::clone(&holder);
-    thread::spawn(move || wait(&waiting, child));
+    orden_base::lane::aside(move || wait(&waiting, child));
     let serving = Arc::clone(&holder);
-    thread::spawn(move || {
+    orden_base::lane::aside(move || {
         for stream in listener.incoming().flatten() {
             let one = Arc::clone(&serving);
-            thread::spawn(move || attached(&one, stream));
+            orden_base::lane::aside(move || attached(&one, stream));
         }
     });
     let mut state = holder.lock();
@@ -456,7 +456,7 @@ fn end(holder: &Arc<Holder>) {
     }
     holder.changed.notify_all();
     let holder = Arc::clone(holder);
-    thread::spawn(move || {
+    orden_base::lane::aside(move || {
         let until = Instant::now() + PARTING;
         while !holder.farewell.is_empty() && Instant::now() < until {
             holder.write(&holder.farewell);
@@ -529,7 +529,7 @@ fn attached(holder: &Arc<Holder>, mut stream: TcpStream) {
     };
     holder.changed.notify_all();
     let sending = Arc::clone(holder);
-    thread::spawn(move || send(&sending, id, out, &hi, &screen, nudge));
+    orden_base::lane::aside(move || send(&sending, id, out, &hi, &screen, nudge));
     loop {
         match wire::heard(&mut stream) {
             Ok((wire::INPUT, bytes)) => {
@@ -714,11 +714,9 @@ pub fn start(how: &Starter, spec: &Spec) -> Result<u16, String> {
         .stderr(Stdio::null());
     let mut child = spawned(&mut command).map_err(|error| error.to_string())?;
     let out = child.stdout.take().ok_or_else(|| "the session said nothing".to_owned())?;
-    thread::spawn(move || {
-        let _ = child.wait();
-    });
+    orden_base::printed::left_running(child);
     let (tell, heard) = mpsc::channel();
-    thread::spawn(move || {
+    orden_base::lane::aside(move || {
         for line in BufReader::new(out).lines() {
             let Ok(line) = line else { break };
             if let Some(port) = line.strip_prefix(SAID) {

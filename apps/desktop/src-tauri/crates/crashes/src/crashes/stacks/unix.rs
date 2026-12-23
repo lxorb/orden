@@ -345,20 +345,17 @@ mod tests {
         if std::env::var_os(CHILD).is_some() {
             let (told, heard) = mpsc::channel::<()>();
             let (ready, readied) = mpsc::channel::<()>();
-            let waiter = std::thread::Builder::new()
-                .name("orden small alt".to_owned())
-                .spawn(move || {
-                    small_alternate_stack();
-                    ready.send(()).expect("ready");
-                    let _ = heard.recv();
-                })
-                .expect("a thread");
+            let waiter = orden_base::lane::beside(move || {
+                small_alternate_stack();
+                ready.send(()).expect("ready");
+                let _ = heard.recv();
+            });
             readied.recv().expect("readied");
             let threads = super::every_thread(Duration::from_secs(10));
             told.send(()).expect("told");
-            waiter.join().expect("joined");
+            waiter.join();
             let found =
-                threads.iter().find(|one| one.name.contains("orden small")).expect("the thread");
+                threads.iter().find(|one| one.name.contains("unix.rs")).expect("the thread");
             assert!(found.ips.len() >= 3, "only {} frames", found.ips.len());
             return;
         }
@@ -376,35 +373,31 @@ mod tests {
         assert!(status.success(), "the child ended with {status}");
     }
     fn frames_of(
-        name: &str,
         waiting: impl FnOnce(mpsc::Sender<()>, mpsc::Receiver<()>) + Send + 'static,
     ) -> usize {
         let (told, heard) = mpsc::channel::<()>();
         let (ready, readied) = mpsc::channel::<()>();
         let (named, which) = mpsc::channel::<usize>();
-        let waiter = std::thread::Builder::new()
-            .name(name.to_owned())
-            .spawn(move || {
-                named.send(super::this_thread()).expect("named");
-                waiting(ready, heard);
-            })
-            .expect("a thread");
+        let waiter = orden_base::lane::beside(move || {
+            named.send(super::this_thread()).expect("named");
+            waiting(ready, heard);
+        });
         let target = which.recv().expect("the thread");
         readied.recv().expect("readied");
         let ips = super::one_thread(target, Duration::from_secs(10));
         told.send(()).expect("told");
-        let _ = waiter.join();
+        waiter.join();
         ips.len()
     }
     #[test]
     fn a_thread_already_walking_its_stack_is_not_walked_again_inside_itself() {
-        let frames = frames_of("orden walking", |ready, heard| {
+        let frames = frames_of(|ready, heard| {
             let _walking = super::walking();
             ready.send(()).expect("ready");
             let _ = heard.recv();
         });
         assert_eq!(frames, 0);
-        let frames = frames_of("orden walked", |ready, heard| {
+        let frames = frames_of(|ready, heard| {
             drop(super::walking());
             ready.send(()).expect("ready");
             let _ = heard.recv();
@@ -423,9 +416,12 @@ mod tests {
     }
     #[test]
     fn a_thread_unwinding_from_a_panic_is_not_walked_inside_its_unwinder() {
-        let frames = frames_of("orden unwinding", |ready, heard| {
-            let _waits = WaitsWhileUnwinding { ready, heard };
-            std::panic::resume_unwind(Box::new("unwinding"));
+        let frames = frames_of(|ready, heard| {
+            let unwinding = move || {
+                let _waits = WaitsWhileUnwinding { ready, heard };
+                std::panic::resume_unwind(Box::new("unwinding"));
+            };
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(unwinding));
         });
         assert_eq!(frames, 0);
     }

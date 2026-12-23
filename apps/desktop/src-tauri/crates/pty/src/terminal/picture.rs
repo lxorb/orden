@@ -45,7 +45,7 @@ fn carried(program: &Path, args: &[String], bytes: Vec<u8>) -> Result<String, St
     command.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = command.spawn().map_err(|error| format!("could not start ssh: {error}"))?;
     if let Some(mut input) = child.stdin.take() {
-        std::thread::spawn(move || {
+        orden_base::lane::aside(move || {
             let _ = input.write_all(&bytes);
         });
     }

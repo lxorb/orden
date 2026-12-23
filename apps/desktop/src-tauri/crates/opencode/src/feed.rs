@@ -60,7 +60,7 @@ pub fn start(label: String, mut send: impl FnMut(Value) -> bool + Send + 'static
     {
         before.stop.store(true, Ordering::Relaxed);
     }
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         let asked = AtomicU16::new(0);
         let lookup = || {
             let line = host::line();
@@ -122,7 +122,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let port = listener.local_addr().expect("addr").port();
         let (asked, heads) = mpsc::channel();
-        std::thread::spawn(move || {
+        orden_base::lane::aside(move || {
             for (round, stream) in listener.incoming().flatten().enumerate() {
                 let _ = asked.send(heard_head(&stream));
                 let mut stream = stream;
@@ -147,7 +147,7 @@ mod tests {
         let stop = Arc::new(AtomicBool::new(false));
         let (told, events) = mpsc::channel();
         let stopped = stop.clone();
-        let followed = std::thread::spawn(move || {
+        let followed = orden_base::lane::beside(move || {
             follow(&stopped, || Some(line.clone()), |event| told.send(event).is_ok());
         });
         let mut said = Vec::new();
@@ -155,7 +155,7 @@ mod tests {
             said.push(events.recv_timeout(Duration::from_secs(10)).expect("an event"));
         }
         stop.store(true, Ordering::Relaxed);
-        followed.join().expect("followed");
+        followed.join();
         assert_eq!(said[0]["type"], "server.connected");
         assert_eq!(said[1]["type"], "session.updated");
         assert_eq!(said[2]["round"], 2);
@@ -170,7 +170,7 @@ mod tests {
     fn a_closed_webview_ends_its_stream_and_a_new_line_is_followed() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let port = listener.local_addr().expect("addr").port();
-        std::thread::spawn(move || {
+        orden_base::lane::aside(move || {
             for stream in listener.incoming().flatten() {
                 heard_head(&stream);
                 let mut stream = stream;

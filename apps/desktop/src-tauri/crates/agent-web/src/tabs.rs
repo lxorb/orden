@@ -314,7 +314,7 @@ pub fn adopt(app: &AppHandle, id: &str, reader: &str) {
 fn start_ticking(app: &AppHandle) {
     TICKING.call_once(|| {
         let app = app.clone();
-        std::thread::spawn(move || loop {
+        orden_base::lane::aside(move || loop {
             std::thread::sleep(Duration::from_secs(15));
             tick(&app);
         });

@@ -69,10 +69,7 @@ async fn read(view: tauri::Webview) -> Option<Served> {
         });
     })
     .ok()?;
-    tauri::async_runtime::spawn_blocking(move || said.recv_timeout(PATIENCE).ok().flatten())
-        .await
-        .ok()
-        .flatten()
+    orden_base::lane::off_the_runtime(move || said.recv_timeout(PATIENCE).ok().flatten()).await
 }
 impl Certificate {
     fn from_chain(secure: bool, separately: bool, chain: &[Vec<u8>]) -> Option<Self> {

@@ -10,7 +10,7 @@ const SETTINGS: &str = "org.freedesktop.portal.Settings";
 const APPEARANCE: &str = "org.freedesktop.appearance";
 const SCHEME: &str = "color-scheme";
 pub fn follow() {
-    let _ = std::thread::Builder::new().name("orden-portal-scheme".into()).spawn(|| {
+    orden_base::lane::aside(|| {
         if let Ok(bus) = Connection::session() {
             let _ = hear(&bus, tauri_runtime_cef::set_system_theme);
         }
@@ -87,7 +87,7 @@ mod tests {
     }
     fn fake(portal: Portal) -> Faked {
         let (ours, theirs) = UnixStream::pair().expect("a socket pair");
-        let server = std::thread::spawn(move || {
+        let server = orden_base::lane::beside(move || {
             Builder::async_io_unix_stream(theirs)
                 .server(Guid::generate())
                 .expect("a guid")
@@ -96,14 +96,14 @@ mod tests {
                 .expect("the portal's end")
         });
         let client = Builder::async_io_unix_stream(ours).p2p().build().expect("the app's end");
-        let server: Connection = server.join().expect("the portal started");
+        let server: Connection = server.join();
         let calls = MessageIterator::from(&server);
         let asked: Asked = Arc::default();
         let log = Arc::clone(&asked);
         let answering = server.clone();
-        std::thread::spawn(move || answer(&answering, calls, &log, portal));
+        orden_base::lane::aside(move || answer(&answering, calls, &log, portal));
         let (tell, told) = mpsc::channel();
-        std::thread::spawn(move || {
+        orden_base::lane::aside(move || {
             let _ = hear(&client, |theme| {
                 let _ = tell.send(theme);
             });

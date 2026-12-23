@@ -331,11 +331,10 @@ fn piped(mut command: Command, input: String) -> Result<std::process::Output, St
         .spawn()
         .map_err(|error| format!("pandoc could not start: {error}. Is it installed?"))?;
     let mut sink = child.stdin.take().ok_or("could not write to pandoc")?;
-    let writer = std::thread::spawn(move || sink.write_all(input.as_bytes()));
+    let writer = orden_base::lane::beside(move || sink.write_all(input.as_bytes()));
     let result =
         orden_base::printed::wait_output(child, CONVERTING).map_err(|error| not_run(&error))?;
-    let written = writer.join().map_err(|_| "the thread feeding pandoc stopped".to_string())?;
-    match written {
+    match writer.join() {
         Err(error) if result.status.success() => {
             Err(format!("could not send the note to pandoc: {error}"))
         }

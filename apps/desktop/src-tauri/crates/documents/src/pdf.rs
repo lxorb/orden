@@ -122,7 +122,7 @@ where
                 return;
             };
             let done = done.clone();
-            std::thread::spawn(move || {
+            orden_base::lane::aside(move || {
                 std::thread::sleep(SETTLE);
                 let _ = done.send(print(&window));
             });
@@ -135,12 +135,10 @@ where
             return Err(format!("could not open a window to print in: {error}"));
         }
     };
-    let waiting = tauri::async_runtime::spawn_blocking(move || waited.recv_timeout(patience)).await;
+    let waiting = orden_base::lane::off_the_runtime(move || waited.recv_timeout(patience)).await;
     let _ = window.destroy();
     let _ = std::fs::remove_file(&path);
-    waiting
-        .map_err(|error| format!("the print was interrupted: {error}"))?
-        .unwrap_or_else(|_| Err("the PDF took too long to write".into()))
+    waiting.unwrap_or_else(|_| Err("the PDF took too long to write".into()))
 }
 const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; \
      img-src data: http: https:; font-src data:; media-src data:";

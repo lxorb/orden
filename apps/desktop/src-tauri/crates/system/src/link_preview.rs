@@ -119,11 +119,10 @@ async fn fetched(
 }
 async fn public_address(host: &str, port: u16) -> Option<SocketAddr> {
     let named = host.trim_start_matches('[').trim_end_matches(']').to_owned();
-    let found: Vec<SocketAddr> = tauri::async_runtime::spawn_blocking(move || {
+    let found: Vec<SocketAddr> = orden_base::lane::off_the_runtime(move || {
         (named.as_str(), port).to_socket_addrs().map(Iterator::collect).unwrap_or_default()
     })
-    .await
-    .ok()?;
+    .await;
     if found.is_empty() || !found.iter().all(|one| is_public(one.ip())) {
         return None;
     }

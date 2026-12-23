@@ -127,14 +127,14 @@ fn launch() -> Result<(), String> {
 fn detached(program: &Path) -> Result<(), String> {
     use std::os::unix::process::CommandExt as _;
 
-    let mut child = quiet(
+    let child = quiet(
         orden_base::outside::command(program)
             .arg(orden_base::handed::BACKGROUND_FLAG)
             .process_group(0),
     )
     .spawn()
     .map_err(|error| format!("Orden could not be started: {error}"))?;
-    std::thread::spawn(move || child.wait());
+    orden_base::printed::left_running(child);
     Ok(())
 }
 fn quiet(command: &mut Command) -> &mut Command {
@@ -173,7 +173,7 @@ mod tests {
     fn a_stranger_on_the_port_is_not_orden() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
-        let heard = std::thread::spawn(move || {
+        let heard = orden_base::lane::beside(move || {
             let (mut stream, _) = listener.accept().expect("a caller");
             let mut request = vec![0_u8; 4096];
             let read = stream.read(&mut request).expect("a request");
@@ -182,7 +182,7 @@ mod tests {
         });
         let stranger = Endpoint { port, secret: "s3cret".into(), pid: 0 };
         assert!(!answers(&stranger));
-        let request = heard.join().expect("the stranger");
+        let request = heard.join();
         assert!(!request.contains("authorization"), "{request}");
         assert!(!request.contains("s3cret"));
     }

@@ -33,9 +33,7 @@ fn asks(app: &AppHandle) -> &'static Sender<Ask> {
     ASKS.get_or_init(|| {
         let (asks, asked) = mpsc::channel();
         let app = app.clone();
-        let _ = std::thread::Builder::new()
-            .name("orden-portal-keys".into())
-            .spawn(move || run(&app, &asked));
+        orden_base::lane::aside(move || run(&app, &asked));
         asks
     })
 }
@@ -225,7 +223,7 @@ impl Portal {
     fn hear(&self, app: &AppHandle) {
         let bus = self.bus.clone();
         let app = app.clone();
-        let _ = std::thread::Builder::new().name("orden-portal-presses".into()).spawn(move || {
+        orden_base::lane::aside(move || {
             if let Err(error) = presses(&bus, &app) {
                 orden_base::logs::say(&app, "info", &format!("global keys: deaf ({error})"));
             }

@@ -52,7 +52,7 @@ fn looked(term: &str, look: Look) -> String {
 pub fn web_find(app: AppHandle, tab: String, term: String, look: Look) -> Result<(), String> {
     let view = crate::web_tabs::found(&app, &tab)?;
     let script = looked(&term, look);
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         let found = crate::web_worlds::value(&view, &script)
             .and_then(|said| serde_json::from_value::<Found>(said).ok());
         if let Some(mut found) = found {
@@ -65,7 +65,7 @@ pub fn web_find(app: AppHandle, tab: String, term: String, look: Look) -> Result
 #[tauri::command]
 pub fn web_find_stop(app: AppHandle, tab: String) -> Result<(), String> {
     let view = crate::web_tabs::found(&app, &tab)?;
-    std::thread::spawn(move || crate::web_worlds::value(&view, LEFT));
+    orden_base::lane::aside(move || drop(crate::web_worlds::value(&view, LEFT)));
     Ok(())
 }
 #[cfg(test)]

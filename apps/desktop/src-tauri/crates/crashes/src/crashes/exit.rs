@@ -170,7 +170,7 @@ mod tests {
                 let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
                 let writing = {
                     let stop = stop.clone();
-                    std::thread::spawn(move || {
+                    orden_base::lane::beside(move || {
                         while !stop.load(std::sync::atomic::Ordering::SeqCst) {
                             super::alive();
                         }
@@ -179,7 +179,7 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_micros(200 + round % 7 * 50));
                 super::ended_well();
                 stop.store(true, std::sync::atomic::Ordering::SeqCst);
-                writing.join().expect("the writer");
+                writing.join();
                 assert!(!marker(dir).exists(), "left behind in round {round}");
             }
             return;

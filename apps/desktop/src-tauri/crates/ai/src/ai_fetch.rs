@@ -219,7 +219,7 @@ mod tests {
     fn serve(answer: impl Fn(Vec<String>, TcpStream) + Send + 'static) -> u16 {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let port = listener.local_addr().expect("addr").port();
-        std::thread::spawn(move || {
+        orden_base::lane::aside(move || {
             for stream in listener.incoming().flatten() {
                 let lines = head_lines(&stream);
                 answer(lines, stream);
@@ -351,10 +351,10 @@ mod tests {
         let port = listener.local_addr().expect("addr").port();
         let accepted = Arc::new(AtomicU64::new(0));
         let counted = Arc::clone(&accepted);
-        std::thread::spawn(move || {
+        orden_base::lane::aside(move || {
             for stream in listener.incoming().flatten() {
                 counted.fetch_add(1, Ordering::SeqCst);
-                std::thread::spawn(move || {
+                orden_base::lane::aside(move || {
                     let mut writer = stream.try_clone().expect("clone");
                     let mut reader = BufReader::new(stream);
                     loop {

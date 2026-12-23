@@ -150,7 +150,7 @@ pub struct Armed {
 }
 #[cfg(test)]
 pub fn watch(roots: Vec<Root>, sink: Sink) -> Result<Watch, String> {
-    armed(roots)?.start(sink)
+    Ok(armed(roots)?.start(sink))
 }
 pub fn armed(roots: Vec<Root>) -> Result<Armed, String> {
     let roots = Arc::new(roots);
@@ -171,16 +171,15 @@ pub fn armed(roots: Vec<Root>) -> Result<Armed, String> {
     Ok(Armed { shared, roots, watcher, unwatched, rooted })
 }
 impl Armed {
-    pub fn start(self, sink: Sink) -> Result<Watch, String> {
+    pub fn start(self, sink: Sink) -> Watch {
         let Self { shared, roots, watcher, unwatched, rooted } = self;
         let watcher = Arc::new(Mutex::new(watcher));
         let (working, settling, using) =
             (Arc::clone(&shared), Arc::clone(&roots), Arc::clone(&watcher));
-        std::thread::Builder::new()
-            .name("space watch".into())
-            .spawn(move || work(&settling, &working, &using, sink, &unwatched, rooted))
-            .map_err(|error| format!("could not start watching the spaces: {error}"))?;
-        Ok(Watch { shared, watcher })
+        orden_base::lane::aside(move || {
+            work(&settling, &working, &using, sink, &unwatched, rooted);
+        });
+        Watch { shared, watcher }
     }
     pub fn replacing(mut self, old: &mut Option<Watch>) -> Self {
         if !self.unwatched.contains(&Some(Unwatched::Limit)) {
@@ -200,25 +199,9 @@ impl Armed {
         }
         self
     }
-    pub fn start_in(
-        self,
-        running: &mut HashMap<PathBuf, Watch>,
-        key: PathBuf,
-        sink: Sink,
-    ) -> Result<(), String> {
+    pub fn start_in(self, running: &mut HashMap<PathBuf, Watch>, key: PathBuf, sink: Sink) {
         let mut old = running.remove(&key);
-        match self.replacing(&mut old).start(sink) {
-            Ok(made) => {
-                running.insert(key, made);
-                Ok(())
-            }
-            Err(error) => {
-                if let Some(old) = old {
-                    running.insert(key, old);
-                }
-                Err(error)
-            }
-        }
+        running.insert(key, self.replacing(&mut old).start(sink));
     }
 }
 fn arm(watcher: &mut RecommendedWatcher, root: &Root, at: &Path) -> Option<Unwatched> {
@@ -625,16 +608,12 @@ mod tests {
         let root = fs::canonicalize(dir.path()).expect("a real path");
         fs::create_dir(root.join("Deep")).expect("a folder");
         let spelled = || vec![Root { given: root.clone(), real: root.clone() }];
-        let mut old =
-            Some(armed(spelled()).expect("armed").start(Box::new(|_| true)).expect("started"));
+        let mut old = Some(armed(spelled()).expect("armed").start(Box::new(|_| true)));
         let mut made = armed(spelled()).expect("armed");
         assert_eq!(holders(&root.join("Deep")), 2);
         made.unwatched[0] = Some(Unwatched::Limit);
         let (tell, heard) = channel();
-        let _watch = made
-            .replacing(&mut old)
-            .start(Box::new(move |one| tell.send(one).is_ok()))
-            .expect("started");
+        let _watch = made.replacing(&mut old).start(Box::new(move |one| tell.send(one).is_ok()));
         assert!(old.is_none());
         assert_eq!(holders(&root.join("Deep")), 1, "the old one's are free");
         let first = until_quiet(&heard);
@@ -652,15 +631,11 @@ mod tests {
         fs::create_dir(root.join("Deep")).expect("a folder");
         let spelled = || vec![Root { given: root.clone(), real: root.clone() }];
         let mut running = HashMap::new();
-        armed(spelled())
-            .expect("armed")
-            .start_in(&mut running, root.clone(), Box::new(|_| true))
-            .expect("started");
+        armed(spelled()).expect("armed").start_in(&mut running, root.clone(), Box::new(|_| true));
         let mut made = armed(spelled()).expect("armed");
         made.unwatched[0] = Some(Unwatched::Limit);
         let (tell, heard) = channel();
-        made.start_in(&mut running, root.clone(), Box::new(move |one| tell.send(one).is_ok()))
-            .expect("started");
+        made.start_in(&mut running, root.clone(), Box::new(move |one| tell.send(one).is_ok()));
         assert_eq!(running.len(), 1);
         assert_eq!(holders(&root.join("Deep")), 1, "the old one's are free");
         let first = until_quiet(&heard);
@@ -677,8 +652,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let root = fs::canonicalize(dir.path()).expect("a real path");
         let spelled = || vec![Root { given: root.clone(), real: root.clone() }];
-        let mut old =
-            Some(armed(spelled()).expect("armed").start(Box::new(|_| true)).expect("started"));
+        let mut old = Some(armed(spelled()).expect("armed").start(Box::new(|_| true)));
         let made = armed(spelled()).expect("armed").replacing(&mut old);
         assert!(old.is_some());
         assert_eq!(made.unwatched, vec![None]);

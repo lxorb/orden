@@ -56,7 +56,7 @@ pub fn app_reloaded(app: &AppHandle, window: &str) {
         return;
     }
     let app = app.clone();
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         std::thread::sleep(UNCLAIMED_FOR);
         let closing = app.clone();
         let _ = app.run_on_main_thread(move || {

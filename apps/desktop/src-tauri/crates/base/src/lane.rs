@@ -1,16 +1,61 @@
+#![allow(clippy::disallowed_methods, reason = "every thread and all blocking work starts here")]
 use std::any::Any;
 use std::future::Future;
+use std::io::Write as _;
+use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe, Location};
 use std::sync::mpsc::{channel, Sender};
+use std::thread::{Builder, JoinHandle};
 
 type Made = Box<dyn Any + Send>;
 
+#[must_use]
+pub struct Beside<T>(JoinHandle<T>);
+impl<T> Beside<T> {
+    pub fn is_finished(&self) -> bool {
+        self.0.is_finished()
+    }
+    pub fn join(self) -> T {
+        self.0.join().unwrap_or_else(|why| resume_unwind(why))
+    }
+}
+#[track_caller]
+pub fn beside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Beside<T> {
+    Beside(begun(Box::new(work)))
+}
+#[track_caller]
+pub fn aside(work: impl FnOnce() + Send + 'static) {
+    begun(Box::new(ends_the_app(work)));
+}
+pub fn pooled(work: impl FnOnce() + Send + 'static) {
+    drop(tauri::async_runtime::spawn_blocking(ends_the_app(work)));
+}
+fn ends_the_app(work: impl FnOnce()) -> impl FnOnce() {
+    move || {
+        if catch_unwind(AssertUnwindSafe(work)).is_err() {
+            let thread = std::thread::current();
+            let _ = writeln!(std::io::stderr(), "{} panicked", thread.name().unwrap_or_default());
+            std::process::abort();
+        }
+    }
+}
+#[track_caller]
 pub fn lane<T: Send + 'static>(work: impl Fn(T) + Send + 'static) -> Sender<T> {
     let (send, taken) = channel::<T>();
-    std::thread::spawn(move || taken.into_iter().for_each(work));
+    aside(move || taken.into_iter().for_each(work));
     send
 }
-pub fn waited<T: Send, F: Future<Output = T>>(work: impl FnOnce() -> F + Send) -> Option<T> {
-    std::thread::scope(|on| on.spawn(|| tauri::async_runtime::block_on(work())).join().ok())
+pub fn waited<T: Send, F: Future<Output = T>>(work: impl FnOnce() -> F + Send) -> T {
+    std::thread::scope(|on| on.spawn(|| tauri::async_runtime::block_on(work())).join())
+        .unwrap_or_else(|why| resume_unwind(why))
+}
+#[track_caller]
+fn begun<T: Send + 'static>(work: Box<dyn FnOnce() -> T + Send>) -> JoinHandle<T> {
+    let at = Location::caller();
+    let file = at.file().rsplit(['/', '\\']).next().unwrap_or_default();
+    Builder::new()
+        .name(format!("{file}:{}", at.line()))
+        .spawn(work)
+        .expect("the system gives a thread")
 }
 pub async fn off_the_runtime<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
     match blocking(Box::new(move || Box::new(work()) as Made)).await.downcast::<T>() {

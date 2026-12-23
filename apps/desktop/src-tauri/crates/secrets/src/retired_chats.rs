@@ -18,7 +18,7 @@ pub fn clear_leftovers(app: &AppHandle) {
         return;
     }
     let app = app.clone();
-    std::thread::spawn(move || {
+    orden_base::lane::aside(move || {
         retire_sidecars(&sidecars);
         if let Ok(name) = crate::secrets::filed(SIDECAR_SECRET, &app.config().identifier) {
             let _ = crate::secrets::delete(&app, &name);

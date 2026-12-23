@@ -91,7 +91,7 @@ impl Terminals {
         if ending.is_empty() {
             return;
         }
-        std::thread::spawn(move || {
+        orden_base::lane::aside(move || {
             for held in &ending {
                 release(held, kill);
             }
@@ -393,7 +393,7 @@ fn let_go(webview: &Webview, id: &str) -> Result<Option<Held>, String> {
 #[tauri::command]
 pub fn pty_kill(webview: Webview, id: String) -> Result<(), String> {
     if let Some(held) = let_go(&webview, &id)? {
-        std::thread::spawn(move || held.session.end());
+        orden_base::lane::aside(move || held.session.end());
     }
     Ok(())
 }

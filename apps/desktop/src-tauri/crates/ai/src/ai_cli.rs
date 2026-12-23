@@ -418,7 +418,7 @@ fn session_output(
             ended.store(true, Ordering::SeqCst);
             let app = app.clone();
             let id = id.clone();
-            std::thread::spawn(move || {
+            orden_base::lane::aside(move || {
                 if let Some(asks) = app.try_state::<Asks>() {
                     asks.ended(&id, opening);
                 }

@@ -65,7 +65,7 @@ impl Link {
             heard: Box::new(heard),
         });
         let running = Arc::clone(&link);
-        std::thread::spawn(move || running.run());
+        orden_base::lane::aside(move || running.run());
         link
     }
     fn paired(&self) -> Option<(Endpoint, Kept)> {
