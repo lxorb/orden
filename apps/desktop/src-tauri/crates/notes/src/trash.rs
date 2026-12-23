@@ -1,26 +1,29 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf, MAIN_SEPARATOR_STR};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tauri::async_runtime::spawn;
 use tauri::AppHandle;
 
-use orden_base::carry::move_whole;
+use orden_base::carry::{move_whole, rename_new};
 use orden_base::clock;
 use orden_base::kept::Kept;
 use orden_base::lane::off_the_runtime;
 use orden_base::paths::{
-    below, folded, free_spot, in_spaces, is_reserved, made, move_held, move_paper, not_thrown_away,
-    rejoins_highlights, restore_held, spaces_dir, stays_in_space, write_atomically, HIGHLIGHTS,
-    TRASH,
+    below, cannot, folded, free_spot, in_spaces, is_reserved, made, move_held, move_paper,
+    not_thrown_away, rejoins_highlights, restore_held, spaces_dir, stays_in_space,
+    write_atomically, HIGHLIGHTS, TRASH,
 };
 use orden_base::trees::{trees_of, Trees};
 
 use crate::notes::{held, put_back, taken_as_read, Identity, Was, Wrote};
+use crate::space_watch::says_gone;
 
 const MANIFEST: &str = "manifest.json";
+const GOING: &str = "going-";
 const KINDS: [&str; 3] = ["note", "folder", "space"];
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 static ENTRIES: Kept<Vec<TrashEntry>> = Kept::new(MANIFEST, |_, _| Vec::new());
@@ -141,7 +144,7 @@ pub async fn trash_words(
         .held_off(move || words_kept(&spaces_dir(&app)?, &in_spaces(&app, &path)?, &content))
         .await
 }
-fn words_kept(base: &Path, source: &Path, content: &str) -> Result<TrashEntry, String> {
+pub(crate) fn words_kept(base: &Path, source: &Path, content: &str) -> Result<TrashEntry, String> {
     let (from, name) = manifest_place(base, source)?;
     if !is_name(&name) {
         return Err(format!("{name} is not a name Orden can keep"));
@@ -324,6 +327,8 @@ async fn purged(
     which: impl Fn(&TrashEntry) -> bool + Send + Sync + 'static,
 ) -> Result<(), String> {
     let dir = base.join(TRASH);
+    let left = dir.clone();
+    off_the_runtime(move || sweep(&left)).await;
     let homes = Arc::new(move || homes_of(&base, &trees, &which));
     let look = Arc::clone(&homes);
     let found = off_the_runtime(move || look()).await?;
@@ -375,12 +380,48 @@ fn trash_in(base: &Path) -> Result<PathBuf, String> {
 fn new_id() -> String {
     format!("{}-{}", clock::now(), COUNTER.fetch_add(1, Ordering::Relaxed))
 }
-fn is_slot(id: &str) -> bool {
+pub(crate) fn is_slot(id: &str) -> bool {
     id.split_once('-').is_some_and(|(moment, counter)| {
         [moment, counter].iter().all(|part| {
             (1..=20).contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_digit())
         })
     })
+}
+pub(crate) async fn folder_deleted(
+    trees: Trees,
+    base: PathBuf,
+    target: impl FnOnce() -> Result<PathBuf, String> + Send + 'static,
+) -> Result<(), String> {
+    if let Some(going) = trees.held_off(move || gone_from(&base, &target()?)).await? {
+        drop(spawn(off_the_runtime(move || fs::remove_dir_all(going))));
+    }
+    Ok(())
+}
+pub(crate) fn gone_from(base: &Path, folder: &Path) -> Result<Option<PathBuf>, String> {
+    match fs::symlink_metadata(folder) {
+        Err(error) if says_gone(&error) => return Ok(None),
+        Ok(meta) if meta.is_file() => {
+            return Err(format!("{} is not a folder", folder.display()));
+        }
+        _ => {}
+    }
+    let name = format!("{GOING}{}", new_id());
+    let going = trash_in(base)?.join(&name);
+    match rename_new(folder, &going) {
+        Err(error) if error.kind() == ErrorKind::CrossesDevices => {
+            let beside = folder.with_file_name(format!(".{name}"));
+            rename_new(folder, &beside).map(|()| Some(beside))
+        }
+        done => done.map(|()| Some(going)),
+    }
+    .map_err(|error| cannot("delete", folder, &error))
+}
+fn sweep(dir: &Path) {
+    for left in fs::read_dir(dir).into_iter().flatten().flatten() {
+        if left.file_name().to_string_lossy().starts_with(GOING) {
+            let _ = fs::remove_dir_all(left.path());
+        }
+    }
 }
 fn purge(dir: &Path, id: &str) {
     if is_slot(id) {
@@ -420,7 +461,7 @@ fn is_name(name: &str) -> bool {
         && !is_reserved(name)
 }
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::{
         follows, is_name, is_slot, manifest_place, purge, purged, recorded, restore_target,
         restored_held, trashed, TrashEntry, ENTRIES, MANIFEST,
@@ -819,6 +860,27 @@ mod tests {
         assert_eq!(*looks.lock().unwrap(), [alpha, beta.clone(), beta]);
     }
     #[test]
+    fn a_deleted_folder_goes_whole_or_not_at_all_and_what_a_stop_left_of_it_goes_at_the_next_purge()
+    {
+        let dir = a_space();
+        let (base, folder) = (dir.path(), dir.path().join("Trip"));
+        std::fs::create_dir(&folder).expect("a folder");
+        std::fs::write(folder.join("a.md"), "words").expect("a note");
+        let trash = base.join(".trash");
+        std::fs::rename(&trash, base.join("Away")).expect("no trash");
+        std::fs::write(&trash, "").expect("a trash that cannot hold");
+        assert!(super::gone_from(base, &folder).is_err());
+        assert!(folder.join("a.md").exists());
+        std::fs::remove_file(&trash).expect("the trash back");
+        let going = super::gone_from(base, &folder).expect("deleted").expect("in the trash");
+        assert!(!folder.exists() && going.join("a.md").exists());
+        std::fs::create_dir(trash.join("1-0")).expect("a slot a stop left unlisted");
+        let spaces = base.to_path_buf();
+        let trees = move |at: &[&Path]| trees_in(Some(&spaces), at);
+        assert_eq!(block_on(purged(base.to_path_buf(), trees, |_| false)), Ok(()));
+        assert!(!going.exists() && trash.join("1-0").exists());
+    }
+    #[test]
     fn a_purge_waits_for_its_own_space_and_for_no_other() {
         let dir = a_space();
         let base = dir.path().to_path_buf();
@@ -845,7 +907,7 @@ mod tests {
         });
         assert!(!held.exists() && read_manifest(&trash).is_empty());
     }
-    fn restored_now(base: &Path, id: &str) -> Result<String, String> {
+    pub(crate) fn restored_now(base: &Path, id: &str) -> Result<String, String> {
         let spaces = base.to_path_buf();
         let trees = move |at: &[&Path]| trees_in(Some(&spaces), at);
         block_on(restored_held(base.to_path_buf(), id.into(), trees))

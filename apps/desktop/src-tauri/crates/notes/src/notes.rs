@@ -23,7 +23,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::aside::{aside_of, back_at, kept_aside};
 use crate::encoding::{rewritten, words_in};
-use crate::space_watch::KEPT;
+use crate::space_watch::{says_gone, KEPT};
 
 pub use crate::space_watch::identity::{held, Held};
 pub type Identity = fn(&fs::File) -> Option<Held>;
@@ -582,21 +582,25 @@ fn folder_made(target: &Path) -> Result<(), String> {
 }
 #[tauri::command]
 pub async fn delete_folder(app: AppHandle, path: String) -> Result<(), String> {
-    trees_of(&app, &[&path])
-        .held_off(move || -> Result<(), String> {
-            let target = orden_base::paths::below_spaces(&app, &path)?;
-            fs::remove_dir_all(&target).map_err(|error| cannot("delete", &target, &error))
-        })
-        .await
+    let (trees, base) = (trees_of(&app, &[&path]), spaces_dir(&app)?);
+    let target = move || orden_base::paths::below_spaces(&app, &path);
+    crate::trash::folder_deleted(trees, base, target).await
 }
 #[tauri::command]
-pub async fn remove_empty_folder(app: AppHandle, path: String) -> Result<(), String> {
+pub async fn remove_empty_folder(
+    app: AppHandle,
+    path: String,
+) -> Result<Option<&'static str>, String> {
     trees_of(&app, &[&path])
-        .held_off(move || -> Result<(), String> {
-            let target = orden_base::paths::below_spaces(&app, &path)?;
-            fs::remove_dir(&target).map_err(|error| cannot("delete", &target, &error))
-        })
+        .held_off(move || emptied(&orden_base::paths::below_spaces(&app, &path)?))
         .await
+}
+pub(crate) fn emptied(target: &Path) -> Result<Option<&'static str>, String> {
+    match fs::remove_dir(target) {
+        Err(error) if error.kind() == std::io::ErrorKind::DirectoryNotEmpty => Ok(Some("filled")),
+        Err(error) if !says_gone(&error) => Err(cannot("delete", target, &error)),
+        _ => Ok(None),
+    }
 }
 #[derive(Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct Stamp {
