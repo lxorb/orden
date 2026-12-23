@@ -1361,20 +1361,14 @@ exec node '{}' {name} \"$@\"
     #[test]
     #[ignore = "asks the real Claude Code on this machine, which spends a little of a plan"]
     fn real_claude_says_ok() {
-        let Some(program) = Tool::ClaudeCode.find() else {
-            eprintln!("no Claude Code here; skipped");
-            return;
-        };
+        let program = Tool::ClaudeCode.find().expect("Claude Code");
         let dir = tempfile::tempdir().expect("a folder");
         let status = run_to_end(
             command(&program, args::status(Tool::ClaudeCode), dir.path(), None),
             TELLING,
         )
         .expect("status");
-        if !status.out.contains("\"loggedIn\": true") {
-            eprintln!("Claude Code is not signed in; skipped");
-            return;
-        }
+        assert!(status.out.contains("\"loggedIn\": true"), "Claude Code is not signed in");
         let caps = caps_of(&program, dir.path());
         let args = args::ask(None, &caps).expect("args");
         let (lines, ended) =

@@ -58,7 +58,12 @@ export default defineConfig({
           name: 'node',
           css: true,
           include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
-          exclude: [...defaultExclude, '**/*.effect.test.ts', ...APPS.map((app) => `**/*.${app}.test.ts`)],
+          exclude: [
+            ...defaultExclude,
+            '**/*.effect.test.ts',
+            ...APPS.map((app) => `**/*.${app}.test.ts`),
+            ...(process.env.ORDEN_OPENAI_LIVE_KEY ? [] : ['src/lib/ai-chat/src/chat/live.test.ts']),
+          ],
           environment: 'node',
           setupFiles: [
             'test/loads.ts',

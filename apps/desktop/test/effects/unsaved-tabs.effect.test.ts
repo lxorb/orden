@@ -86,7 +86,7 @@ test('a press on the dot asks where, and Save writes it there under the name typ
   const layer = document.body.querySelector<HTMLElement>('[role="dialog"]')
   const name = layer?.querySelector<HTMLInputElement>('input')
   expect(name?.value).toBe('Plan')
-  if (!layer || !name) return
+  if (!layer || !name) throw new Error('no sheet')
   name.value = 'Monday'
   name.dispatchEvent(new Event('input', { bubbles: true }))
   layer.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))

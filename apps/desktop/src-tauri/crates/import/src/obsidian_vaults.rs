@@ -248,18 +248,15 @@ mod tests {
             ]
         );
     }
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_name_that_is_not_utf8_is_not_listed_as_one_nobody_can_read() {
         use std::os::unix::ffi::OsStrExt;
 
         let here = tempfile::tempdir().expect("a folder");
         let vault = here.path();
-        if orden_base::paths::put(vault.join(std::ffi::OsStr::from_bytes(b"Caf\xe9.md")), "# Cafe")
-            .is_err()
-        {
-            return;
-        }
+        orden_base::paths::put(vault.join(std::ffi::OsStr::from_bytes(b"Caf\xe9.md")), "# Cafe")
+            .expect("a note");
         orden_base::paths::put(vault.join("Read me.md"), "x").expect("a note");
         let files = files_of(vault);
         let paths: Vec<&str> = files.iter().map(|one| one.path.as_str()).collect();

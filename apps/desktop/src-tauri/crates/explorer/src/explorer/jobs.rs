@@ -676,18 +676,17 @@ mod tests {
         assert!(plan.is_empty());
         assert_eq!(out.failed.len(), 1);
         let seen = dir.path().join("seen");
-        if orden_base::paths::link_to(&folder, &seen) {
-            let mut out = Transferred::default();
-            let plan = planned(
-                std::slice::from_ref(&folder),
-                &seen.join("deeper"),
-                How::Copy,
-                Clash::Skip,
-                &mut out,
-            );
-            assert!(plan.is_empty(), "a folder went inside itself by a link");
-            assert_eq!(out.failed.len(), 1);
-        }
+        orden_base::paths::link_to(&folder, &seen);
+        let mut out = Transferred::default();
+        let plan = planned(
+            std::slice::from_ref(&folder),
+            &seen.join("deeper"),
+            How::Copy,
+            Clash::Skip,
+            &mut out,
+        );
+        assert!(plan.is_empty(), "a folder went inside itself by a link");
+        assert_eq!(out.failed.len(), 1);
     }
     #[test]
     fn a_replace_never_puts_away_the_folder_that_holds_what_is_carried() {

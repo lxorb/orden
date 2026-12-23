@@ -57,14 +57,6 @@ O75uH9QG4ZRHe7GA==
 -----END OPENSSH PRIVATE KEY-----
 `
 const LOCKED_PUBLIC = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJQ3vB7f95CQtoP3P+h1p26hGm10nkyEB7vj2MGxBhh5'
-function keygen(): boolean {
-  try {
-    execFileSync('ssh-keygen', ['-?'], { stdio: 'ignore' })
-    return true
-  } catch (error) {
-    return (error as { status?: number }).status !== undefined
-  }
-}
 describe('an OpenSSH private key', () => {
   it('gives the public key ssh-keygen gives', () => {
     expect(sshPublicOf(ED_PRIVATE)).toBe(ED_PUBLIC)
@@ -97,7 +89,6 @@ describe('a key’s comment', () => {
     expect(line).not.toContain('\n')
   })
   it('made into a new key is kept clean too', async () => {
-    if (!(await canMakeSshKey())) return
     const made = await newSshKey('me\nssh-rsa AAAA evil')
     expect(made.publicKey.split('\n')).toHaveLength(1)
     expect(made.publicKey.endsWith(' me ssh-rsa AAAA evil')).toBe(true)
@@ -134,7 +125,7 @@ describe('a new key', () => {
     expect(made.publicKey.split(' ')).toHaveLength(2)
     expect(sshPublicOf(made.privateKey)).toBe(made.publicKey)
   })
-  it.skipIf(!keygen())('is read by ssh-keygen as the same key', async () => {
+  it('is read by ssh-keygen as the same key', async () => {
     const made = await newSshKey('check@orden')
     const dir = mkdtempSync(join(tmpdir(), 'pass-ssh-'))
     try {

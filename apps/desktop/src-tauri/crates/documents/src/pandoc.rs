@@ -476,8 +476,8 @@ fn complaint(stderr: &[u8], fallback: &str) -> String {
 mod tests {
     use super::{
         admitted, carries_pictures, complaint, convert, extracts_safely, import_from, is_format,
-        left_out, not_found, pandoc, pandoc_runs, read_refusal, reading, vetted, wrote_outside,
-        Copying, Imported, Place, PICTURES_LEFT_OUT,
+        left_out, not_found, pandoc, read_refusal, reading, vetted, wrote_outside, Copying,
+        Imported, Place, PICTURES_LEFT_OUT,
     };
     #[cfg(unix)]
     use super::{copying, PATIENCE};
@@ -496,14 +496,6 @@ mod tests {
         names.sort();
         names
     }
-    macro_rules! needs_pandoc {
-        () => {
-            if !pandoc_runs() {
-                eprintln!("pandoc is not installed here, so this test checks nothing");
-                return;
-            }
-        };
-    }
     #[test]
     fn an_import_runs_pandoc_in_its_sandbox() {
         let args = reading("paper.tex", true);
@@ -520,7 +512,6 @@ mod tests {
     }
     #[test]
     fn an_include_in_a_document_reads_no_file_of_this_machine() {
-        needs_pandoc!();
         let secrets = tempfile::tempdir().expect("a folder");
         let key = secrets.path().join("id_rsa");
         orden_base::paths::put(&key, "PRIVATE KEY 7f3a\n").expect("written");
@@ -571,7 +562,6 @@ mod tests {
     fn a_picture_inside_a_document_comes_in_with_the_words() {
         use base64::Engine as _;
 
-        needs_pandoc!();
         let folder = tempfile::tempdir().expect("a folder");
         let beside = folder.path();
         docx_with_picture(beside, "with.docx");
@@ -579,23 +569,22 @@ mod tests {
         assert!(read.markdown.contains("Text"), "{read:?}");
         assert_eq!(names_in(beside), ["with.docx"], "{read:?}");
         let copying = extracts_safely();
-        if copying != Copying::Safe {
+        if copying == Copying::Safe {
+            assert_eq!(read.left_out, None);
+            assert_eq!(read.pictures.len(), 1, "{read:?}");
+            let picture = &read.pictures[0];
+            assert!(read.markdown.contains(&picture.link), "{read:?}");
+            assert!(!picture.link.contains('\\'), "{}", picture.link);
+            let bytes =
+                base64::engine::general_purpose::STANDARD.decode(&picture.data).expect("base64");
+            assert!(bytes.starts_with(&DOT[..8]), "not a png");
+        } else {
             assert!(read.pictures.is_empty(), "{read:?}");
             assert!(read.left_out.is_some(), "{read:?}");
-            return;
         }
-        assert_eq!(read.left_out, None);
-        assert_eq!(read.pictures.len(), 1, "{read:?}");
-        let picture = &read.pictures[0];
-        assert!(read.markdown.contains(&picture.link), "{read:?}");
-        assert!(!picture.link.contains('\\'), "{}", picture.link);
-        let bytes =
-            base64::engine::general_purpose::STANDARD.decode(&picture.data).expect("base64");
-        assert!(bytes.starts_with(&DOT[..8]), "not a png");
     }
     #[test]
     fn an_import_writes_no_picture_outside_its_folder() {
-        needs_pandoc!();
         let documents = tempfile::tempdir().expect("a folder");
         let inner = documents.path().join("inner");
         fs::create_dir(&inner).expect("a folder");
@@ -690,7 +679,6 @@ mod tests {
     }
     #[test]
     fn the_try_runs_on_this_machine() {
-        needs_pandoc!();
         let copying = extracts_safely();
         assert!(!matches!(copying, Copying::Unknown(_)), "{copying:?}");
     }
@@ -892,7 +880,6 @@ mod tests {
     }
     #[test]
     fn an_odt_carries_no_file_from_outside_the_space() {
-        needs_pandoc!();
         let shared = shared();
         let [absolute, climbing] = shared.links();
         let elsewhere = tempfile::tempdir().expect("a folder");
@@ -911,7 +898,6 @@ mod tests {
     }
     #[test]
     fn the_formats_without_pictures_are_still_written() {
-        needs_pandoc!();
         let (note, elsewhere) = note_and_elsewhere();
         for format in ["latex", "mediawiki", "rst", "textile", "opml"] {
             let target = elsewhere.path().join(format!("Out.{format}"));
@@ -930,7 +916,6 @@ mod tests {
     }
     #[test]
     fn an_odt_carries_the_pictures_beside_the_note() {
-        needs_pandoc!();
         let (note, elsewhere) = note_and_elsewhere();
         let target = elsewhere.path().join("Out.odt");
         let missing =
@@ -941,7 +926,6 @@ mod tests {
     }
     #[test]
     fn a_picture_that_is_not_there_is_said() {
-        needs_pandoc!();
         let (note, elsewhere) = note_and_elsewhere();
         let target = elsewhere.path().join("Out.odt");
         let missing = convert("![gone](gone.png)\n", &target, "odt", Some(&alone(note.path())))

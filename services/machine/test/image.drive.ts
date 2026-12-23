@@ -13,7 +13,7 @@ async function ran(url: string, session: string, command: string): Promise<strin
   link.close()
   return text
 }
-describe.runIf(URL)('the image', () => {
+describe('the image', () => {
   test('answers on the link with a login shell of the machine user, with its tools', async () => {
     await healthy(URL)
     const text = await ran(
@@ -43,7 +43,7 @@ describe.runIf(URL)('the image', () => {
     expect(text).toMatch(/codex-cli \d+\.\d+/)
   })
 })
-describe.runIf(URL)('a browser on the owner’s computer', () => {
+describe('a browser on the owner’s computer', () => {
   test('xdg-open, sensible-browser and $BROWSER say the address up the link, and only the web', async () => {
     await healthy(URL)
     const session = 's_open'
@@ -104,7 +104,7 @@ describe.runIf(URL)('a browser on the owner’s computer', () => {
     link.close()
   })
 })
-describe.runIf(TRACED)('the traced machine', () => {
+describe('the traced machine', () => {
   test('a session reads the agents files, as a person would', async () => {
     await healthy(TRACED)
     const text = await ran(

@@ -22,8 +22,7 @@ describe('the local server beside the connector', () => {
     '%s is there under the same name, taking what it takes',
     (name, connector) => {
       const mine = local.find((tool) => tool.name === name)
-      expect(mine, `orden mcp has no ${name}`).toBeDefined()
-      if (!mine) return
+      if (!mine) throw new Error(`orden mcp has no ${name}`)
       const theirs = connector.inputSchema.properties ?? {}
       const ours = mine.inputSchema.properties ?? {}
       for (const [argument, schema] of Object.entries(theirs)) {

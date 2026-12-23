@@ -85,6 +85,10 @@ pub fn find(command: &str, outright: &str) -> Option<Program> {
 pub fn which(command: &str) -> Option<PathBuf> {
     on(command, &search_path())
 }
+#[cfg(any(test, feature = "testing"))]
+pub fn needed(command: &str) -> PathBuf {
+    which(command).unwrap_or_else(|| panic!("this test runs {command}: install it"))
+}
 fn on(command: &str, path: &OsStr) -> Option<PathBuf> {
     let home = dirs::home_dir();
     let appdata = std::env::var_os("APPDATA").map(PathBuf::from);

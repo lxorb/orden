@@ -556,7 +556,7 @@ mod tests {
             quietly();
             install(dir, "9.9.9");
             crash_here();
-            return;
+            panic!("the crash did not end the process");
         }
         let dir = tempfile::tempdir().expect("a folder");
         let status = std::process::Command::new(std::env::current_exe().expect("the tests"))

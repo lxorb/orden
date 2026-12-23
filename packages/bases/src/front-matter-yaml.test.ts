@@ -64,10 +64,9 @@ function reads(body: string): boolean {
 }
 const HELD_BACK = new Set([`---\n${'k'.repeat(1100)}: 2\n---\nrest`])
 describe('the corpus of what real tools write', () => {
-  test.each(corpus)('%j', (note) => {
-    const body = note.slice(4, note.lastIndexOf('---\nrest'))
-    if (!reads(body) || HELD_BACK.has(note)) return
-    expect(frontMatterBlock(note)?.close).toBe(4 + body.length)
+  const bodyOf = (note: string) => note.slice(4, note.lastIndexOf('---\nrest'))
+  test.each(corpus.filter((note) => reads(bodyOf(note)) && !HELD_BACK.has(note)))('%j', (note) => {
+    expect(frontMatterBlock(note)?.close).toBe(4 + bodyOf(note).length)
   })
 })
 describe('a note saved in the middle of a key', () => {

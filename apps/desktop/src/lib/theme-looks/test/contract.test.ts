@@ -77,10 +77,9 @@ describe("the wallpaper's scrim", () => {
   const SHEET = `[data-theme=dark] { --muted: #9aa; --text: #fff; --wallpaper-scrim: #000; --wallpaper-layer: rgb(255 255 255 / 0.1); }`
   test('reads its palette from the sheet and finds a floor that keeps words legible', () => {
     const palette = paletteOf(SHEET, 'dark')
-    expect(palette).not.toBeNull()
     expect(palette?.layer.alpha).toBeCloseTo(0.1)
     expect(paletteOf(SHEET, 'light')).toBeNull()
-    if (!palette) return
+    if (!palette) throw new Error('no palette')
     const floor = floorFor(palette, { least: [20, 20, 20], most: [230, 230, 230] })
     expect(floor).toBeGreaterThanOrEqual(0)
     expect(floor).toBeLessThanOrEqual(1)

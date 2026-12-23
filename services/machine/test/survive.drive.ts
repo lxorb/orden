@@ -16,7 +16,7 @@ async function joined(): Promise<Link> {
   link.send({ t: 'want', session: SESSION, since: 0 })
   return link
 }
-describe.runIf(URL)('a program on the machine', () => {
+describe('a program on the machine', () => {
   test('goes on through every restart of ordend', async () => {
     let link = await joined()
     link.send({

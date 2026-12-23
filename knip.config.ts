@@ -73,7 +73,6 @@ export default {
         'src-tauri/crates/web/src/web_tint.js',
       ],
       ignoreDependencies: ['katex', 'axe-core'],
-      ignoreBinaries: ['jq'],
     },
     'apps/cli': {
       ignoreBinaries: ['screencapture'],

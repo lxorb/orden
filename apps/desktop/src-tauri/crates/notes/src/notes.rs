@@ -1072,10 +1072,8 @@ mod tests {
             let shut = dir.path().join("shut");
             fs::create_dir(&shut).expect("a folder");
             fs::set_permissions(&shut, fs::Permissions::from_mode(0o000)).expect("locked");
-            if fs::read_dir(&shut).is_err() {
-                assert!(super::there_or_unsure(&shut.join("note.md")));
-                assert!(super::stamp_of(&shut.join("note.md")).is_err());
-            }
+            assert!(super::there_or_unsure(&shut.join("note.md")));
+            assert!(super::stamp_of(&shut.join("note.md")).is_err());
             fs::set_permissions(&shut, fs::Permissions::from_mode(0o755)).expect("opened");
         }
         let (drive, link) = (dir.path().join("drive"), dir.path().join("link"));
@@ -1120,9 +1118,7 @@ mod tests {
         orden_base::paths::put(source.join("assets/map.png"), PNG).expect("a picture");
         let held = source.join("assets/scan.png");
         orden_base::paths::put(&held, PNG).expect("a picture nobody may read");
-        let Some(_held) = orden_base::carry::unreadable(&held) else {
-            return;
-        };
+        let _held = orden_base::carry::unreadable(&held);
         let target = dir.path().join("Trip copy");
         assert!(copied(&source, &target).is_err());
         assert!(!target.exists(), "half a folder was left behind");
@@ -1299,19 +1295,10 @@ mod tests {
         assert!(!same_entry(&one, &other));
         assert!(same_entry(dir.path(), dir.path()));
         let link = dir.path().join("link");
-        if orden_base::paths::link_to(dir.path(), &link) {
-            assert!(!same_entry(&link, dir.path()));
-        }
+        orden_base::paths::link_to(dir.path(), &link);
+        assert!(!same_entry(&link, dir.path()));
     }
-    #[cfg(unix)]
-    fn ignores_case(dir: &tempfile::TempDir) -> bool {
-        let probe = dir.path().join("case-probe");
-        orden_base::paths::put(&probe, "").expect("the probe");
-        let answer = dir.path().join("CASE-PROBE").exists();
-        fs::remove_file(&probe).expect("the probe, gone");
-        answer
-    }
-    #[cfg(unix)]
+    #[cfg(target_os = "macos")]
     fn names(dir: &Path) -> Vec<String> {
         let mut names: Vec<String> = fs::read_dir(dir)
             .expect("the folder")
@@ -1320,15 +1307,12 @@ mod tests {
         names.sort();
         names
     }
-    #[cfg(unix)]
+    #[cfg(target_os = "macos")]
     #[test]
     fn a_capital_is_changed_on_a_disk_that_ignores_case() {
         use super::same_entry;
 
         let dir = tempfile::tempdir().expect("a temp dir");
-        if !ignores_case(&dir) {
-            return;
-        }
         let (from, to) = (dir.path().join("idea.md"), dir.path().join("Idea.md"));
         orden_base::paths::put(&from, "words").expect("the note");
         assert!(respelled(&from, &to, same_entry));
@@ -1336,15 +1320,12 @@ mod tests {
         assert_eq!(names(dir.path()), ["Idea.md"]);
         assert_eq!(fs::read_to_string(&to).expect("the note"), "words");
     }
-    #[cfg(unix)]
+    #[cfg(target_os = "macos")]
     #[test]
     fn a_folder_changes_its_capital_with_its_notes_in_it() {
         use super::same_entry;
 
         let dir = tempfile::tempdir().expect("a temp dir");
-        if !ignores_case(&dir) {
-            return;
-        }
         let (from, to) = (dir.path().join("work"), dir.path().join("Work"));
         fs::create_dir(&from).expect("the folder");
         orden_base::paths::put(from.join("plan.md"), "plan").expect("a note in it");
@@ -1353,15 +1334,12 @@ mod tests {
         assert_eq!(names(dir.path()), ["Work"]);
         assert_eq!(fs::read_to_string(to.join("plan.md")).expect("the note"), "plan");
     }
-    #[cfg(unix)]
+    #[cfg(target_os = "macos")]
     #[test]
     fn a_name_composed_another_way_is_the_same_note() {
         use super::same_entry;
 
         let dir = tempfile::tempdir().expect("a temp dir");
-        if !ignores_case(&dir) {
-            return;
-        }
         let decomposed = dir.path().join("U\u{308}bersicht.md");
         let composed = dir.path().join("\u{dc}bersicht.md");
         orden_base::paths::put(&decomposed, "overview").expect("the note");

@@ -182,21 +182,21 @@ mod tests {
                 writing.join();
                 assert!(!marker(dir).exists(), "left behind in round {round}");
             }
-            return;
+        } else {
+            let dir = tempfile::tempdir().expect("a folder");
+            let status = std::process::Command::new(std::env::current_exe().expect("the tests"))
+                .args([
+                    "--exact",
+                    "crashes::exit::tests::a_quit_while_the_marker_is_being_written_never_leaves_it_behind",
+                    "--test-threads=1",
+                ])
+                .env(RACING, dir.path())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .expect("the child ran");
+            assert!(status.success(), "the marker was left behind");
         }
-        let dir = tempfile::tempdir().expect("a folder");
-        let status = std::process::Command::new(std::env::current_exe().expect("the tests"))
-            .args([
-                "--exact",
-                "crashes::exit::tests::a_quit_while_the_marker_is_being_written_never_leaves_it_behind",
-                "--test-threads=1",
-            ])
-            .env(RACING, dir.path())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
-            .expect("the child ran");
-        assert!(status.success(), "the marker was left behind");
     }
     #[test]
     fn a_run_that_ended_without_quitting_is_reported_once_it_is_seen() {

@@ -13,7 +13,6 @@ import { Session, type Machine } from '../src/session'
 import { cells, terminal, text, written } from './cells'
 import { bytes, healthy, linked, until } from './link'
 
-const linux = process.platform === 'linux'
 const COLS = 100
 const ROWS = 30
 const here = join(import.meta.dirname, '..')
@@ -24,7 +23,7 @@ const ended: { end: () => void }[] = []
 beforeAll(() => {
   home = mkdtempSync(join(tmpdir(), 'ordend-home-'))
   holds = mkdtempSync(join(tmpdir(), 'ordend-holds-'))
-  if (!linux) return
+  if (process.platform !== 'linux') return
   const built = spawnSync(process.execPath, ['build.ts'], { cwd: here, stdio: 'inherit' })
   expect(built.status).toBe(0)
 })
@@ -138,7 +137,7 @@ function gone(pid: number): boolean {
     return true
   }
 }
-describe.runIf(linux)('a session', () => {
+describe.runIf(process.platform === 'linux')('a session', () => {
   test('echoes what is typed', async () => {
     const on = machine()
     const one = session(on)
@@ -186,7 +185,7 @@ describe.runIf(linux)('a session', () => {
     await one.want(drew)
     const answer = answered(on.frames, asked, drew)
     expect(answer).toMatchObject({ t: 'out', seq: drew })
-    if (answer?.t !== 'out') return
+    if (answer?.t !== 'out') throw new Error('no answer')
     await written(drawn, answer.data)
     const behind = watcher(on.frames, on.frames.indexOf(answer) + 1, drew + answer.data.length, drawn)
     await even(seen, behind)
@@ -281,7 +280,7 @@ async function screenOf(one: Session, frames: OrdendFrame[]) {
   await written(drawn, answer.data)
   return { answer, drawn, at: frames.indexOf(answer) }
 }
-describe.runIf(linux)('through a restart of ordend', () => {
+describe.runIf(process.platform === 'linux')('through a restart of ordend', () => {
   test('a program goes on, and a device is sent exactly what it missed', async () => {
     const before = machine()
     const first = new Session('s_on', COLS, ROWS, before)
@@ -366,7 +365,7 @@ describe.runIf(linux)('through a restart of ordend', () => {
 function outOf(frames: readonly OrdendFrame[]): Uint8Array[] {
   return frames.flatMap((frame) => (frame.t === 'out' ? [frame.data] : []))
 }
-describe.runIf(linux)('the machine', () => {
+describe.runIf(process.platform === 'linux')('the machine', () => {
   test('lists every session, and every holder still running that nobody opened since', async () => {
     const state = mkdtempSync(join(tmpdir(), 'ordend-state-'))
     const options = { ...machine(), state, activityEvery: 60_000, homeEvery: 60 * 60_000 }
@@ -415,7 +414,7 @@ describe.runIf(linux)('the machine', () => {
     rmSync(state, { recursive: true, force: true })
   })
 })
-describe.runIf(linux)('ordend, the program', () => {
+describe.runIf(process.platform === 'linux')('ordend, the program', () => {
   const SECRET = 'boot-secret'
   let state: string
   let child: ChildProcess | null = null

@@ -33,7 +33,6 @@ const upload = (id: string, main = MAIN): Version => ({
 })
 const secret = (id: string): Version => ({ id, annotations: { 'workers/triggered_by': 'secret' } })
 const bare = (id: string): Version => ({ id, annotations: { 'workers/triggered_by': 'upload' } })
-const jq = spawnSync('jq', ['--version']).status === 0
 function live(versions: Version[]): { status: number | null; out: string; main: string } {
   const dir = mkdtempSync(join(tmpdir(), 'web-unstable-'))
   const deployments = versions.map((one, index) => ({
@@ -62,7 +61,7 @@ esac
   const main = /^main=(\S*)/m.exec(readFileSync(output, 'utf8'))?.[1] ?? ''
   return { status: run.status, out: `${run.stdout}${run.stderr}`, main }
 }
-describe.skipIf(!jq)('which main is live, for the edge to deploy beside', () => {
+describe('which main is live, for the edge to deploy beside', () => {
   test('is the one the live version names, found back through versions that only changed a secret', () => {
     expect(live([upload('one', 'a'.repeat(40)), upload('two'), secret('three')])).toMatchObject({
       status: 0,

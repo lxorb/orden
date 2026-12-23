@@ -87,6 +87,9 @@ jobs:
 
       - uses: ./.github/actions/node
 
+      - name: The programs the tests run
+        run: bash scripts/test-tools.sh
+
       - name: ${{ matrix.name }}
         env:
           SHUFFLE: ${{ inputs.seed && format('--sequence.shuffle.tests --sequence.seed={0}', inputs.seed) || '' }}

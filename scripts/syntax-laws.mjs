@@ -1,5 +1,7 @@
 const DESKTOP = 'apps/desktop/src/**/*.{ts,svelte}'
 const TESTS = ['**/*.test.ts', '**/test/**/*.ts']
+const IN_A_TEST =
+  'CallExpression:matches([callee.name=/^(test|it)$/], [callee.object.name=/^(test|it)$/], [callee.callee.object.name=/^(test|it)$/]) > :function'
 const LAWS = {
   'note-writes': {
     files: [DESKTOP],
@@ -82,6 +84,17 @@ const LAWS = {
     broken: {
       "NewExpression[callee.name='URL'][arguments.1.object.type='MetaProperty'][arguments.0.value=/\\.(ts|js|mjs|svelte)$/]:not(MemberExpression > NewExpression.object)":
         "read(new URL('./a.ts', import.meta.url))",
+    },
+  },
+  'empty-passes': {
+    files: ['**/*.{test,long,drive}.ts'],
+    message:
+      'A test passes only by what it checks: throw where something is missing, give each case a test of its own, and leave one out only by process.platform.',
+    broken: {
+      [`${IN_A_TEST} ReturnStatement[argument=null]:not(${IN_A_TEST} :function ReturnStatement)`]:
+        "test.each(all)('a', () => { if (!tool) return })",
+      "CallExpression[callee.property.name=/^(skipIf|runIf)$/]:not(:has(MemberExpression[object.name='process'][property.name='platform']))":
+        "suite.skipIf(!tool)('a', () => {})",
     },
   },
 }

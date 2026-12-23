@@ -1,6 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
 
-const KEY = process.env.ORDEN_OPENAI_LIVE_KEY ?? ''
 vi.mock('../../../ai-providers/src/keys', async (original) => ({
   ...(await original<typeof import('../../../ai-providers/src/keys')>()),
   readKey: () => Promise.resolve(process.env.ORDEN_OPENAI_LIVE_KEY ?? ''),
@@ -53,7 +52,7 @@ async function send(thread: Thread, text: string) {
   await engine.send(thread, { text, attachments: [] }, (event) => heard.push(event), new AbortController().signal)
   return heard.at(-1)
 }
-describe.skipIf(!KEY)('OpenAI, live', () => {
+describe('OpenAI, live', () => {
   test(
     'a call, its answer, a second message over the replayed turn, and an effort stepped',
     { timeout: 120_000 },

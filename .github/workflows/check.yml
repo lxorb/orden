@@ -117,6 +117,9 @@ jobs:
 
       - uses: ./.github/actions/node
 
+      - name: The programs the tests run
+        run: bash scripts/test-tools.sh
+
       - name: Types
         run: pnpm check
 
@@ -272,12 +275,16 @@ jobs:
         if: runner.os == 'Linux' && steps.need.outputs.need != 'none'
         timeout-minutes: 25
         run: |
-          bash scripts/ci-apt.sh --no-install-recommends libgtk-4-dev libdbus-1-dev cmake ninja-build pandoc
+          bash scripts/ci-apt.sh --no-install-recommends libgtk-4-dev libdbus-1-dev cmake ninja-build
           bash scripts/linux-cef.sh cef
 
       - name: Frontend
         if: steps.need.outputs.need != 'none'
         run: pnpm --filter @orden/desktop build
+
+      - name: The programs the tests run
+        if: steps.need.outputs.need == 'check'
+        run: bash scripts/test-tools.sh
 
       - name: The pinned OpenCode its tests run
         id: opencode

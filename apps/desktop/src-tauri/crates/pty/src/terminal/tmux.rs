@@ -103,9 +103,6 @@ mod tests {
         assert_eq!(name_of("tmux:"), None);
         assert_eq!(name_of("tmux:a\nb"), None);
         assert_eq!(name_of("pwsh"), None);
-        if let Ok(launch) = launch("work", None) {
-            assert_eq!(launch.args, ["attach-session", "-t", "=work"]);
-        }
     }
     #[cfg(unix)]
     #[test]
@@ -113,9 +110,7 @@ mod tests {
         use super::super::hold;
         use super::super::session::{Fresh, Out, Place, Session};
 
-        let Some(tmux) = program() else {
-            return;
-        };
+        let tmux = orden_base::program::needed("tmux");
         let dir = tempfile::tempdir().unwrap();
         let sockets = dir.path().join("tmux");
         std::fs::create_dir_all(&sockets).unwrap();
@@ -137,6 +132,7 @@ mod tests {
         let place = Place { folder: dir.path().join("held"), starter: hold::tests::starter() };
         let (session, started) = Session::open(&place, "adopt", 80, 24, || {
             let mut launch = launch("mine", None)?;
+            assert_eq!(launch.args, ["attach-session", "-t", "=mine"]);
             launch.env.push(("TMUX_TMPDIR".to_owned(), sockets.to_string_lossy().into_owned()));
             Ok(Fresh { launch, farewell: Vec::new(), label: hold::Label::default() })
         })

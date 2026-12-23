@@ -699,20 +699,16 @@ test.each(STEPS)('a note renamed in Orden at step %i of a push keeps its note', 
     drive.files.set(full('one.md'), text)
     drive.files.set(full('zz.md'), 'new one\n')
     const renaming = { done: null as Promise<unknown> | null }
-    world.at.due = [
-      {
-        after,
-        run: () => {
-          drive.files.delete(full('one.md'))
-          drive.files.set(full('Renamed.md'), text)
-          renaming.done = movedHere(mirror, token, full('one.md'), full('Renamed.md'))
-        },
-      },
-    ]
+    const rename = () => {
+      drive.files.delete(full('one.md'))
+      drive.files.set(full('Renamed.md'), text)
+      renaming.done = movedHere(mirror, token, full('one.md'), full('Renamed.md'))
+    }
+    world.at.due = [{ after, run: rename }]
     await push(mirror, token, NOBODY)
     world.at.due = []
+    if (!renaming.done) rename()
     await renaming.done
-    if (!renaming.done) return
     await pass()
     await pass()
     const now = await live()

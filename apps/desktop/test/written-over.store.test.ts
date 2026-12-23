@@ -154,9 +154,10 @@ describe('a delete undone, signed in', () => {
     await workspace.remove('/space/Journal', true)
     const [step] = workspace.undone.stack
     expect(step?.kind === 'delete' && step.trashId).toBe(trashId)
-    if (trashId) return
-    await workspace.undoFileAction()
-    expect(files.get(DAY)).toBe('old\n')
+    if (!trashId) {
+      await workspace.undoFileAction()
+      expect(files.get(DAY)).toBe('old\n')
+    }
   })
 })
 test('a block named from a link in a note open in another tab keeps its name through the next save of that tab', async () => {
