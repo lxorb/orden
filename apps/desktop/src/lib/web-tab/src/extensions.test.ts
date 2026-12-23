@@ -302,6 +302,13 @@ test('an older answer to the list never overwrites a newer one', async () => {
   await older
   expect(extensions.list.map((one) => one.id)).toEqual(['new'])
 })
+test('a list that could not be read leaves the one there is', async () => {
+  lists.push(Promise.resolve([row({ id: 'a' })]))
+  await extensions.load()
+  lists.push(Promise.reject(new Error('no state')))
+  await extensions.load()
+  expect(extensions.list.map((one) => one.id)).toEqual(['a'])
+})
 test('a list asked before a switch moved does not move it back, and is asked again after', async () => {
   const before = later<unknown[]>()
   lists.push(before.promise)

@@ -112,7 +112,6 @@ function saidBy(error: unknown): string {
 }
 class Extensions {
   list = $state.raw<Extension[]>([])
-  read = $state(false)
   installing = $state<string | null>(null)
   failed = $state<string | null>(null)
   shownIn = $state<string | null>(null)
@@ -134,19 +133,18 @@ class Extensions {
   })
   async load(): Promise<void> {
     const mine = ++this.asked
-    let said: unknown[]
+    let said: unknown
     for (;;) {
       const moves = this.moves
-      const answer = await invoke<unknown>('extensions_list').catch(() => [])
-      said = Array.isArray(answer) ? answer : []
+      said = await invoke<unknown>('extensions_list').catch(() => null)
       if (mine !== this.asked) return
       if (moves === this.moves) break
       await this.moving
       if (mine !== this.asked) return
     }
+    if (!Array.isArray(said)) return
     this.list = said.map(readExtension).filter((one): one is Extension => one !== null)
     this.problems.clear()
-    this.read = true
   }
   installFrom(tab: string, link: string): Promise<boolean> {
     this.shownIn = tab
