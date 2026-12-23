@@ -11,12 +11,19 @@ interface Open {
   said: string | null
   keepsFocus: boolean
   peek: boolean
+  place: number
 }
-type Opener = Pick<Element, 'contains'> &
+let places = 0
+export const nextPlace = () => ++places
+export function placed<T extends { place: number }>(stack: T[], one: T) {
+  const over = stack.findIndex((other) => other.place > one.place)
+  stack.splice(over < 0 ? stack.length : over, 0, one)
+}
+export type Opener = Pick<Element, 'contains'> &
   Partial<Pick<Element, 'getAttribute' | 'setAttribute' | 'removeAttribute'>> & {
     focus?: () => void
   }
-type Holds = () => readonly (Pick<Element, 'contains'> | null | undefined)[]
+export type Holds = () => readonly (Pick<Element, 'contains'> | null | undefined)[]
 interface Pointed {
   target: EventTarget | null
 }
@@ -32,8 +39,14 @@ class Overlays {
   private fresh = false
   beforePress: (() => void) | null = null
   private readonly watchers = new Set<() => void>()
-  show(close: () => void, holds?: Holds, from: Opener | null = this.opener(), keepsFocus = false): () => void {
-    return this.push({ close, holds: holds ?? null, from, said: null, keepsFocus, peek: false })
+  show(
+    close: () => void,
+    holds?: Holds,
+    from: Opener | null = this.opener(),
+    keepsFocus = false,
+    place = nextPlace(),
+  ): () => void {
+    return this.push({ close, holds: holds ?? null, from, said: null, keepsFocus, peek: false, place })
   }
   peek(close: () => void, holds?: Holds): () => void {
     return this.push({
@@ -43,10 +56,11 @@ class Overlays {
       said: null,
       keepsFocus: false,
       peek: true,
+      place: nextPlace(),
     })
   }
   private push(entry: Open): () => void {
-    this.stack.push(entry)
+    placed(this.stack, entry)
     const from = entry.from
     if (from?.setAttribute) {
       entry.said = from.getAttribute?.('aria-expanded') ?? null

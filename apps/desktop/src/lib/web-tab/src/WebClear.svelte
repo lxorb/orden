@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Select, Sheet } from '../../ui-controls/src/api'
-  import { message, viewport } from '../../ui-kit/src/api'
+  import { message, Portal, viewport } from '../../ui-kit/src/api'
   import { isDesktop } from '../../platform/src/api'
   import { clearData, DEFAULT_RANGE, type Range } from './clearing'
 
@@ -38,10 +38,6 @@
         ]
       : []),
   ])
-  function portal(node: HTMLElement) {
-    document.body.appendChild(node)
-    return { destroy: () => node.remove() }
-  }
   async function go() {
     busy = true
     wrong = null
@@ -56,56 +52,58 @@
   }
 </script>
 
-<div class="holder" use:portal>
-  <Sheet open title="Delete browsing data" {onclose}>
-    {#if wrong}<p class="wrong">{wrong}</p>{/if}
+<Portal>
+  <div class="holder">
+    <Sheet open title="Delete browsing data" {onclose}>
+      {#if wrong}<p class="wrong">{wrong}</p>{/if}
 
-    <div class="card">
-      <div class="row">
-        <span class="name">Time range</span>
-        <div class="pick">
-          <Select
-            value={range}
-            options={RANGES.map((one) => ({ value: one.value, label: one.label() }))}
-            onchange={(value: string) => {
-              const chosen = RANGES.find((one) => one.value === value)
-              if (chosen) range = chosen.value
-            }}
-            label="Time range"
-            plain={viewport.touch}
-          />
+      <div class="card">
+        <div class="row">
+          <span class="name">Time range</span>
+          <div class="pick">
+            <Select
+              value={range}
+              options={RANGES.map((one) => ({ value: one.value, label: one.label() }))}
+              onchange={(value: string) => {
+                const chosen = RANGES.find((one) => one.value === value)
+                if (chosen) range = chosen.value
+              }}
+              label="Time range"
+              plain={viewport.touch}
+            />
+          </div>
         </div>
       </div>
-    </div>
 
-    <div class="card">
-      {#each kinds as kind (kind.label)}
-        <div
-          class="row pressable"
-          role="switch"
-          tabindex="0"
-          aria-checked={kind.on}
-          onclick={() => kind.set(!kind.on)}
-          onkeydown={(event) => {
-            if (event.key !== ' ' && event.key !== 'Enter') return
-            event.preventDefault()
-            kind.set(!kind.on)
-          }}
-        >
-          <span class="name">{kind.label}</span>
-          <span class="orden-switch" class:on={kind.on} aria-hidden="true"></span>
-        </div>
-      {/each}
-    </div>
+      <div class="card">
+        {#each kinds as kind (kind.label)}
+          <div
+            class="row pressable"
+            role="switch"
+            tabindex="0"
+            aria-checked={kind.on}
+            onclick={() => kind.set(!kind.on)}
+            onkeydown={(event) => {
+              if (event.key !== ' ' && event.key !== 'Enter') return
+              event.preventDefault()
+              kind.set(!kind.on)
+            }}
+          >
+            <span class="name">{kind.label}</span>
+            <span class="orden-switch" class:on={kind.on} aria-hidden="true"></span>
+          </div>
+        {/each}
+      </div>
 
-    {#snippet foot()}
-      <button class="orden-button is-quiet" onclick={onclose}>Cancel</button>
-      <button class="orden-button is-danger" disabled={busy || !(history || site || cache)} onclick={() => void go()}>
-        Delete data
-      </button>
-    {/snippet}
-  </Sheet>
-</div>
+      {#snippet foot()}
+        <button class="orden-button is-quiet" onclick={onclose}>Cancel</button>
+        <button class="orden-button is-danger" disabled={busy || !(history || site || cache)} onclick={() => void go()}>
+          Delete data
+        </button>
+      {/snippet}
+    </Sheet>
+  </div>
+</Portal>
 
 <style>
   .holder {
