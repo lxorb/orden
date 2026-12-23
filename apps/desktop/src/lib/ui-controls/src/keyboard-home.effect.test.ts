@@ -290,6 +290,29 @@ describe('a layer that takes the keyboard before it says it is open', () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(field))
   })
 })
+test('a layer shut by a press past it leaves the keyboard s home where it was, for the window coming back', async () => {
+  crate.inPage = false
+  const field = control('<input aria-label="Title">')
+  const opener = control('<button>Colour</button>')
+  const page = control('<p>Words</p>')
+  const opened = control('<div class="orden-layer"><button>Red</button></div>')
+  field.focus()
+  const off = overlays.show(
+    () => {
+      opened.remove()
+      opener.focus()
+    },
+    () => [opened],
+  )
+  opened.querySelector('button')?.focus()
+  page.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+  expect(document.activeElement).toBe(opener)
+  opener.blur()
+  await windowBlurred()
+  await windowFocused()
+  await vi.waitFor(() => expect(document.activeElement).toBe(field))
+  off()
+})
 describe('a page owed the keyboard', () => {
   test('is owed it no more after the first key typed in the app, and no later key says so again', () => {
     const typing = (keys: number) => Array.from({ length: keys }, () => key('a'))

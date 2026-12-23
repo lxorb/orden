@@ -29,6 +29,7 @@ class Overlays {
   private clicking: Opener | null = null
   private clickedAt = 0
   private fresh = false
+  beforePress: (() => void) | null = null
   private readonly watchers = new Set<() => void>()
   show(close: () => void, holds?: Holds, from: Opener | null = this.opener(), keepsFocus = false): () => void {
     return this.push({ close, holds: holds ?? null, from, said: null, keepsFocus, peek: false })
@@ -96,6 +97,7 @@ class Overlays {
     return popup && popup !== 'false' && Date.now() - this.clickedAt < OPENS_WITHIN ? one : null
   }
   pressed(press: Pointed) {
+    this.beforePress?.()
     this.shutBy = []
     this.clicking = null
     const target = nodeOf(press)

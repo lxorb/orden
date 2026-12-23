@@ -28,12 +28,12 @@ class KeyboardHome {
   private played = -1
   constructor() {
     const capture = { capture: true }
-    addEventListener('pointerdown', () => this.pressed(), capture)
     addEventListener('focusin', (event) => this.focused(event), capture)
     addEventListener('keydown', (event) => this.typed(event), capture)
     addEventListener('beforeinput', (event) => strayed(event), capture)
     addEventListener('blur', (event) => this.window(event, false), capture)
     addEventListener('focus', (event) => this.window(event, true), capture)
+    overlays.beforePress = () => this.pressed()
     overlays.watch(() => {
       if (overlays.depth === 0) this.settle()
     })
