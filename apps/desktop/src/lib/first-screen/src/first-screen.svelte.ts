@@ -87,7 +87,7 @@ export function frontOf(state: Session): Draft | null {
 class FirstScreen {
   showing = $state.raw<Kept | null>(null)
   pressed: { x: number; y: number } | null = null
-  typed = ''
+  typed = $state.raw<{ path: string | null; words: string } | null>(null)
   private risen = false
   private patience: ReturnType<typeof setTimeout> | undefined
   rise(): boolean {
@@ -115,11 +115,14 @@ class FirstScreen {
     if (pressed) {
       const at = view.posAtCoords(pressed)
       if (at !== null) view.dispatch({ selection: { anchor: at } })
+      view.focus()
     }
-    if (this.typed) view.dispatch(view.state.replaceSelection(this.typed))
-    if (pressed || this.typed) view.focus()
     mark('first screen handed to the editor')
     this.clear()
+  }
+  type(words: string): void {
+    const to = this.showing ?? this.typed
+    if (to) this.typed = { path: to.path, words: (this.typed?.words ?? '') + words }
   }
   drop(): void {
     if (this.showing) mark('first screen dropped')
@@ -129,7 +132,6 @@ class FirstScreen {
     clearTimeout(this.patience)
     this.showing = null
     this.pressed = null
-    this.typed = ''
   }
 }
 export const firstScreen = new FirstScreen()

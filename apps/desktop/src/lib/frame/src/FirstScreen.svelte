@@ -91,14 +91,33 @@
     frame = requestAnimationFrame(settle)
     return () => cancelAnimationFrame(frame)
   })
+  $effect(() => {
+    const typed = firstScreen.typed
+    if (!typed || firstScreen.showing) return
+    const tab = [workspace.active, ...workspace.tabs].find(
+      (one) => one?.kind === 'note' && sameNote(one.path, typed.path),
+    )
+    if (!tab) return
+    firstScreen.typed = null
+    const view = views.of(workspace.panes.focusedId)
+    if (view && documentOf(view) === tab.note.live) {
+      view.dispatch(view.state.replaceSelection(typed.words))
+      view.focus()
+      return
+    }
+    const at = Math.min(tab.cursor ?? 0, tab.note.live.text.length)
+    tab.note.live.edit([{ from: at, to: at, insert: typed.words }], { userEvent: 'input.type' })
+    tab.cursor = at + typed.words.length
+  })
   function typing(event: KeyboardEvent) {
-    if (!firstScreen.showing || event.target !== document.body) return
+    const waiting = firstScreen.showing ?? (workspace.restored ? null : firstScreen.typed)
+    if (!waiting || event.target !== document.body) return
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
     const typed = event.key === 'Enter' ? '\n' : event.key.length === 1 ? event.key : null
     if (typed === null) return
     event.preventDefault()
     event.stopPropagation()
-    firstScreen.typed += typed
+    firstScreen.type(typed)
   }
 </script>
 
