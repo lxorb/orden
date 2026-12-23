@@ -241,6 +241,15 @@ test.each([
   for (const hit of [{ node: 'a' }, { ink: 'inside' }] as const) {
     const after = (by: number) => play([down({ pointer, ...on(hit) }), move(at(by)), up(at(by))], where).verbs
     expect([after(still).includes('write'), after(far).includes('write')]).toEqual([false, true])
+    const { gesture } = play([down({ pointer, ...on(hit) }), move(at(50)), move(at(1))], where)
+    expect(gesture).toMatchObject('to' in gesture! ? { to: at(1) } : { dx: 1 })
+  }
+  for (const [by, verb] of [
+    [still, 'place'],
+    [far, 'pull'],
+  ] as const) {
+    const put = play([down({ pointer }), move(at(by)), up(at(by))], context({ tool: 'rect' }))
+    expect(put.verbs).toEqual(['leave', verb])
   }
 })
 describe('a pan', () => {
