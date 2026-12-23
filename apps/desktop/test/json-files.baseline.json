@@ -3,6 +3,7 @@
   "apps/desktop/src-tauri/crates/agents/src/log.rs": 2,
   "apps/desktop/src-tauri/crates/ai/src/ai_cli/gemini.rs": 2,
   "apps/desktop/src-tauri/crates/ai/src/mcp/pairing.rs": 1,
+  "apps/desktop/src-tauri/crates/base/src/pours.rs": 1,
   "apps/desktop/src-tauri/crates/carry/src/kept.rs": 1,
   "apps/desktop/src-tauri/crates/crashes/src/crashes/exit.rs": 1,
   "apps/desktop/src-tauri/crates/crashes/src/crashes/report.rs": 2,
