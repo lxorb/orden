@@ -4,7 +4,7 @@
   import { sensesDevice } from './machine'
   import { activeIn, placesIn } from './lanes'
   import { length, nameOf, placeTint, tintOf } from './look'
-  import { countAs } from './menu'
+  import { countAs } from './activity-acts'
   import type { Minute } from './minutes'
   import Pie from './Pie.svelte'
   import { percent } from './percent.svelte'
