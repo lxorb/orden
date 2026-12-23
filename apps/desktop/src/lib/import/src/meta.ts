@@ -1,3 +1,4 @@
+import { endingOf } from '@orden/markdown/edits'
 import { plainWords } from '@orden/markdown/escapes'
 import { frontMatterBlock, frontMatterKeys, type FrontMatterRow, writeFrontMatter } from '@orden/markdown/front-matter'
 import { TAG_NAME } from '@orden/markdown/tags'
@@ -52,7 +53,7 @@ function ownBlock(body: string): ReturnType<typeof frontMatterBlock> {
 }
 function withMeta(note: string, close: number, meta: Meta): string {
   const says = new Set(frontMatterKeys(note).map((key) => key.toLowerCase()))
-  const nl = note.includes('\r\n') ? '\r\n' : '\n'
+  const nl = endingOf(note)
   const added = frontMatterFor(meta)
     .split('\n')
     .slice(1)
@@ -66,7 +67,7 @@ export function titleHeading(title: string): string {
 }
 export function keptText(body: string): string {
   if (!body || body.endsWith('\n')) return body
-  return `${body}${body.includes('\r\n') ? '\r\n' : '\n'}`
+  return `${body}${endingOf(body)}`
 }
 export function propertyName(key: string): string {
   return key

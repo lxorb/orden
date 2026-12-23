@@ -1,3 +1,5 @@
+import { sharedEnd, sharedStart } from '@orden/markdown/edits'
+
 export type ContextKind = 'selection' | 'note' | 'page' | 'thread'
 export function insertion(doc: string, at: number, answer: string): { from: number; insert: string; caret: number } {
   const end = doc.indexOf('\n', Math.min(Math.max(at, 0), doc.length))
@@ -14,15 +16,8 @@ function breaks(at: RegExp, text: string): number {
   return Math.min(2, at.exec(text)?.[0].length ?? 0)
 }
 export function carried(before: string, after: string, at: number): number {
-  const most = Math.min(before.length, after.length)
-  let head = 0
-  while (head < most && before.charCodeAt(head) === after.charCodeAt(head)) head++
+  const head = sharedStart(before, after)
   if (at <= head) return at
-  let tail = 0
-  while (
-    tail < most - head &&
-    before.charCodeAt(before.length - 1 - tail) === after.charCodeAt(after.length - 1 - tail)
-  )
-    tail++
+  const tail = sharedEnd(before, after, head)
   return at >= before.length - tail ? at + after.length - before.length : after.length - tail
 }

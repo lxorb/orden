@@ -1,4 +1,4 @@
-import type { TextEdit } from '@orden/markdown/edits'
+import { endingOf, type TextEdit } from '@orden/markdown/edits'
 import { changedTask, type TaskChange, writeTask } from '@orden/markdown/task-edits'
 import { NO_PRIORITY, parseTask, readTask, type TaskFields } from '@orden/markdown/task-line'
 import { addDays, civil, dayNumber, todayOf } from './dates'
@@ -165,7 +165,7 @@ export function tick(note: string, line: number, today: string): TextEdit[] {
       edits.push({ from: target.from, to: target.from + target.text.length, insert: nextLine })
       return edits
     }
-    const lineBreak = note.includes('\r\n') ? '\r\n' : '\n'
+    const lineBreak = endingOf(note)
     edits.push({
       from: target.from,
       to: target.from,

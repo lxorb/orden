@@ -1,6 +1,7 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState, Line } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
+import { sharedStart } from '@orden/markdown/edits'
 import { leadOf, quoteOf } from '@orden/markdown/lead'
 import { enclosing } from '../nodes'
 import { isWritten } from './span'
@@ -13,9 +14,7 @@ export interface Side {
   quote: string
 }
 function sharedQuote(one: string, other: string): string {
-  let same = 0
-  while (same < one.length && same < other.length && one[same] === other[same]) same++
-  const kept = one.slice(0, same)
+  const kept = one.slice(0, sharedStart(one, other))
   return kept.slice(0, kept.lastIndexOf('>') + 1)
 }
 export const spaceBefore = (text: string): number => text.length - text.trimStart().length

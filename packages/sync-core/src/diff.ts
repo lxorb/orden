@@ -1,3 +1,4 @@
+import { sharedEnd, sharedStart } from '@orden/markdown/edits'
 import { fold } from '@orden/rooms/fold'
 import {
   DIFF_DELETE,
@@ -179,12 +180,8 @@ function alike(one: string, other: string, compare: (a: string, b: string) => nu
   const shortest = Math.min(a.length, b.length)
   const total = a.length + b.length
   if (2 * shortest < total * ONE_LINE) return 0
-  let front = 0
-  while (front < shortest && a.charCodeAt(front) === b.charCodeAt(front)) front++
-  let back = 0
-  while (back < shortest - front && a.charCodeAt(a.length - 1 - back) === b.charCodeAt(b.length - 1 - back)) {
-    back++
-  }
+  const front = sharedStart(a, b)
+  const back = sharedEnd(a, b, front)
   const ends = (2 * (front + back)) / total
   if (ends >= ONE_LINE) return ends
   const common = compare(a.slice(front, a.length - back), b.slice(front, b.length - back))
