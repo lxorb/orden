@@ -13,7 +13,7 @@ import {
   type Space,
   type Whoever,
 } from '../../../sync-server/src/api'
-import { spaceEnded } from '../rooms'
+import { roomsRevoked } from '../rooms'
 import { facesIn } from '../people/seen'
 import { bookmarks, ownBookmarks } from './bookmarks'
 import { isTint } from './columns'
@@ -194,7 +194,7 @@ spaces.delete('/:id', atLeast('owner'), async (context) => {
     .bind(at, at, space.id)
     .run()
   if (space.blog_domain) await releaseDomain(context.env, space.blog_domain)
-  await spaceEnded(context.env, space.id)
+  await roomsRevoked(context.env, space.id, 'everyone', 'none')
   await pokeSpace(context.env, laterOf(context), space.id, 0)
   return context.json({ ok: true })
 })

@@ -1,11 +1,9 @@
-import { chunks } from '../bound'
-import { askObject, erasedOf } from '../objects'
+import { askObject, erasedOf, inRounds } from '../objects'
 import type { Env } from '../types'
 
 export type HubAsk =
   'join' | 'poke' | 'revoke' | 'erase' | 'machine' | 'terms' | 'chat' | 'chats' | 'ai' | 'pass' | 'settings' | 'me'
 export const HUB_AWAY = 'sync is not answering - try again'
-const AT_ONCE = 50
 export async function askHub(
   env: Env,
   id: string,
@@ -24,7 +22,5 @@ export async function tellHubs(
   ask: HubAsk,
   headers: Record<string, string>,
 ): Promise<void> {
-  for (const round of chunks(ids, AT_ONCE)) {
-    await Promise.all(round.map((id) => askHub(env, id, ask, headers)))
-  }
+  await inRounds(ids, (id) => askHub(env, id, ask, headers))
 }

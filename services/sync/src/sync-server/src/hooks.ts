@@ -1,3 +1,4 @@
+import type { People } from './bound'
 import type { Camera } from './camera'
 import type { Env, Note, Space, SpaceFile, Whoever } from './types'
 
@@ -35,7 +36,7 @@ interface ChatHooks {
     ask: 'held-files' | 'profile',
     headers?: Record<string, string>,
   ): Promise<Response | null>
-  chatsRevoked(env: Env, spaceId: string, who: string, role: RevokedRole, item?: string): Promise<void>
+  chatsRevoked(env: Env, spaceId: string, people: People, role: RevokedRole, item?: string): Promise<void>
   closeChats(env: Env, open: readonly { chat_id: string; who: string }[]): Promise<void>
   eraseChats(env: Env, chats: readonly string[]): Promise<string[]>
   linkPointer(env: Env, note: Note, content: string): Promise<void>
@@ -45,7 +46,7 @@ interface MachineHooks {
   endTerms(env: Env, terms: readonly string[], who: string | null): Promise<void>
   endingTerm(env: Env, term: string, at: number): D1PreparedStatement
   tellEnded(env: Env, ended: readonly Ended[], who: string | null): Promise<void>
-  machinesRevoked(env: Env, spaceId: string, who: string | null, role: RevokedRole, item?: string): Promise<void>
+  machinesRevoked(env: Env, spaceId: string, people: People, role: RevokedRole, item?: string): Promise<void>
   machinesSignedOut(env: Env, who: string, logins: readonly string[]): Promise<void>
 }
 interface FeedbackHooks {

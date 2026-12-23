@@ -942,6 +942,16 @@ describe('a machine', () => {
     await revoke(running, 'guest-write', 'read')
     expect(guest.closedWith?.code).toBe(4403)
   })
+  test('a space that ended closes everybody’s socket but the owner’s', async () => {
+    const running = await machine(env, ID, user)
+    const owner = await ownerIn(running)
+    const writer = await join(running, { who: idOf(WRITER), role: 'write', typing: 'writers' })
+    const reader = await join(running, { who: idOf(READER), role: 'read' })
+    env.db.prepare("update spaces set deleted = 1 where id = 'space-1'").run()
+    await revoke(running, '', 'none')
+    expect([writer, reader].map((one) => one.closedWith?.code)).toEqual([4403, 4403])
+    expect(owner.closedWith).toBeNull()
+  })
   test('revocation leaves a socket the person still reaches the terminal by', async () => {
     const running = await machine(env, ID, user)
     env.db.prepare("update term_sessions set typing = 'writers'").run()

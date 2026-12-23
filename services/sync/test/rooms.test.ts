@@ -2103,25 +2103,48 @@ describe('telling the rooms somebody has been taken out of a space', () => {
         .prepare('insert into room_sockets (note_id, space_id, who, opened_at) values (?, ?, ?, ?)')
         .run(noteId, spaceId, who, Date.now())
     }
-    await roomsRevoked(told, 's1', 'u1', 'none')
+    await roomsRevoked(told, 's1', ['u1'], 'none')
     expect(door.asked).toHaveLength(open)
     for (const headers of door.asked) {
       expect(headers.get('x-orden-revoked')).toBe('u1')
       expect(headers.get('x-orden-role')).toBe('none')
     }
   })
+  test('reaches everybody in a space that ended, in as many questions as for one', async () => {
+    const door = doorway()
+    told = testEnv({ ROOMS: door.ROOMS })
+    const prepare = told.DB.prepare.bind(told.DB)
+    let questions = 0
+    told.DB.prepare = (sql: string) => {
+      questions += 1
+      return prepare(sql)
+    }
+    holding(1)
+    await roomsRevoked(told, 's1', ['u1'], 'none')
+    const forOne = questions
+    for (let at = 0; at < 130; at++) {
+      told.db
+        .prepare('insert into room_sockets (note_id, space_id, who, opened_at) values (?, ?, ?, ?)')
+        .run('note-0000', 's1', `other-${at}`, Date.now())
+    }
+    questions = 0
+    door.asked.length = 0
+    await roomsRevoked(told, 's1', 'everyone', 'none')
+    expect(new Set(door.asked.map((headers) => headers.get('x-orden-revoked'))).size).toBe(131)
+    expect(questions).toBe(forOne)
+  })
   test('reaches a room whose object was replaced as it was told', async () => {
     const door = doorway(1)
     told = testEnv({ ROOMS: door.ROOMS })
     holding(1)
-    await roomsRevoked(told, 's1', 'u1', 'none')
+    await roomsRevoked(told, 's1', ['u1'], 'none')
     expect(door.asked.map((headers) => headers.get('x-orden-revoked'))).toEqual(['u1', 'u1'])
   })
   test('and only the one file, where a share was about one file', async () => {
     const door = doorway()
     told = testEnv({ ROOMS: door.ROOMS })
     holding(3)
-    await roomsRevoked(told, 's1', 'u1', 'read', 'note-0001')
+    await roomsRevoked(told, 's1', ['u1'], 'read', 'note-0001')
     expect(door.asked).toHaveLength(1)
     expect(door.asked[0]?.get('x-orden-role')).toBe('read')
   })

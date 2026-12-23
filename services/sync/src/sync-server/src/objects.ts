@@ -1,6 +1,14 @@
 import { chunks } from './bound'
 
-const AT_ONCE = 20
+const AT_ONCE = 50
+export async function inRounds<One, Answer>(
+  all: readonly One[],
+  ask: (one: One) => Promise<Answer>,
+): Promise<Answer[]> {
+  const heard: Answer[] = []
+  for (const round of chunks(all, AT_ONCE)) heard.push(...(await Promise.all(round.map(ask))))
+  return heard
+}
 export async function askObject(
   namespace: DurableObjectNamespace | undefined,
   id: string,
@@ -56,10 +64,6 @@ export async function erasedOf(
   erase: (id: string) => Promise<Response | null>,
 ): Promise<string[]> {
   if (!namespace) return [...ids]
-  const erased: string[] = []
-  for (const some of chunks(ids, AT_ONCE)) {
-    const heard = await Promise.all(some.map(erase))
-    erased.push(...some.filter((_, at) => heard[at]?.ok === true))
-  }
-  return erased
+  const heard = await inRounds(ids, erase)
+  return ids.filter((_, at) => heard[at]?.ok === true)
 }

@@ -1218,7 +1218,10 @@ export class Machine implements DurableObject {
   }
   private async revoke(who: string, role: string | null, headers: Headers): Promise<void> {
     const terms = new Set((headers.get('x-orden-terms') ?? '').split(',').filter(Boolean))
-    const theirs = this.viewers(who).filter(({ viewer }) => !viewer.owns && terms.has(viewer.term))
+    const people = new Set(who.split(',').filter(Boolean))
+    const theirs = this.viewers().filter(
+      ({ viewer }) => !viewer.owns && terms.has(viewer.term) && (!people.size || people.has(viewer.who)),
+    )
     if (!theirs.length) return
     const me = await this.me()
     const reached = me ? await this.reachedBy(me, theirs).catch(() => null) : null

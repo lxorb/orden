@@ -40,9 +40,10 @@ async function accountAt(env: Env, email: string): Promise<string | null> {
 }
 async function closeRooms(env: Env, seats: Held, [space, item, person]: Place, role: 'none' | 'read'): Promise<void> {
   const who = seats === 'guest_members' ? person : await accountAt(env, person)
+  if (!who) return
   await Promise.all([
-    roomsRevoked(env, space, who, role, item),
-    who && askHub(env, who, 'poke', { 'x-orden-space': space, 'x-orden-seq': '0' }),
+    roomsRevoked(env, space, [who], role, item),
+    askHub(env, who, 'poke', { 'x-orden-space': space, 'x-orden-seq': '0' }),
   ])
 }
 export async function takeOut(env: Env, seats: Held, place: Place): Promise<boolean> {

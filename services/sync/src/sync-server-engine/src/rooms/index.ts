@@ -1,20 +1,23 @@
 import { Hono } from 'hono'
 import {
   askObject,
-  chunks,
   type Env,
   erasedOf,
   hooks,
+  inRounds,
   inTime,
+  isOneOf,
   ITEM_HEADER,
   LATE,
   PUSHER_HEADER,
+  named,
   NO_SUCH_NOTE,
   note,
   type Note,
   now,
   offeredOf,
   openDoor,
+  type People,
   ROOM_AWAY,
   sha256,
   shutDoor,
@@ -128,81 +131,54 @@ export async function writtenPastRoom(env: Env, noteId: string): Promise<void> {
     .catch(() => null)
   if (open) await tellRoom(env, noteId, { [WRITTEN_HEADER]: 'yes' })
 }
-const MOST_OPEN = 50
 export async function roomsRevoked(
   env: Env,
   spaceId: string,
-  who: string | null,
+  people: People,
   role: 'none' | 'read',
   item = '',
 ): Promise<void> {
-  await hooks().machines.machinesRevoked(env, spaceId, who, role, item)
-  if (who) await hooks().chats.chatsRevoked(env, spaceId, who, role, item)
-  if (!env.ROOMS || !who) return
-  let after: string | undefined = ''
-  while (after !== undefined) {
-    const { results }: D1Result<{ note_id: string }> = await env.DB.prepare(
-      `select note_id from room_sockets
-        where space_id = ?1 and who = ?2 and (?3 = '' or ${under('?1', '?3', 'note_id')}) and note_id > ?4
-        order by note_id limit ?5`,
-    )
-      .bind(spaceId, who, item, after, MOST_OPEN)
-      .all<{ note_id: string }>()
-    await Promise.all(
-      results.map(({ note_id: noteId }) => tellRoom(env, noteId, { 'x-orden-revoked': who, 'x-orden-role': role })),
-    )
-    after = results.length < MOST_OPEN ? undefined : results.at(-1)?.note_id
-  }
+  if (!people.length) return
+  await hooks().machines.machinesRevoked(env, spaceId, people, role, item)
+  await hooks().chats.chatsRevoked(env, spaceId, people, role, item)
+  const { results } = await env.DB.prepare(
+    `select note_id, who from room_sockets
+      where space_id = ?1 and ${isOneOf('who', '?2')} and (?3 = '' or ${under('?1', '?3', 'note_id')})`,
+  )
+    .bind(spaceId, named(people), item)
+    .all<Open>()
+  await closeRooms(env, results, role)
 }
 export async function sharedTreeMoved(env: Env, spaceId: string): Promise<void> {
-  if (!env.ROOMS && !env.CHATS && !env.MACHINES) return
   const { results } = await env.DB.prepare(
-    `select distinct s.who from (select who from room_sockets where space_id = ?1
-                                 union select who from chat_sockets where space_id = ?1) s
-      where s.who in (select u.id from space_members m join users u on u.email = m.email
-                       where m.space_id = ?1 and m.item <> ''
-                      union select g.guest_id from guest_members g where g.space_id = ?1 and g.item <> '')`,
+    `select u.id as who from space_members m join users u on u.email = m.email
+      where m.space_id = ?1 and m.item <> ''
+     union select guest_id from guest_members where space_id = ?1 and item <> ''`,
   )
     .bind(spaceId)
     .all<{ who: string }>()
-  for (const { who } of results) await roomsRevoked(env, spaceId, who, 'none')
-}
-export async function spaceEnded(env: Env, spaceId: string): Promise<void> {
-  const { results } = await env.DB.prepare(
-    `with terms as (
-       select 1 from term_sessions t join notes n on n.id = t.term and t.term <> t.session
-        where n.space_id = ?1 and t.ended_at is null limit 1
-     )
-     select who from room_sockets where space_id = ?1
-     union select who from chat_sockets where space_id = ?1
-     union select u.id from space_members m join users u on u.email = m.email
-            where m.space_id = ?1 and exists (select 1 from terms)
-     union select g.guest_id from guest_members g
-            where g.space_id = ?1 and g.joined_at is not null and exists (select 1 from terms)`,
+  await roomsRevoked(
+    env,
+    spaceId,
+    results.map((one) => one.who),
+    'none',
   )
-    .bind(spaceId)
-    .all<{ who: string }>()
-  for (const { who } of results) await roomsRevoked(env, spaceId, who, 'none')
 }
-export async function closeRooms(env: Env, open: readonly { note_id: string; who: string }[]): Promise<void> {
-  for (const round of chunks(open, MOST_OPEN)) {
-    await Promise.all(
-      round.map((one) => tellRoom(env, one.note_id, { 'x-orden-revoked': one.who, 'x-orden-role': 'none' })),
-    )
-  }
+interface Open {
+  note_id: string
+  who: string
+}
+export async function closeRooms(env: Env, open: readonly Open[], role: 'none' | 'read' = 'none'): Promise<void> {
+  await inRounds(open, (one) => tellRoom(env, one.note_id, { 'x-orden-revoked': one.who, 'x-orden-role': role }))
 }
 export async function eraseRooms(env: Env, noteIds: readonly string[]): Promise<string[]> {
   return await erasedOf(env.ROOMS, noteIds, (noteId) => tellRoom(env, noteId, { 'x-orden-erase': 'yes' }))
 }
 export async function roomsSignedOut(env: Env, who: string): Promise<void> {
-  if ((!env.ROOMS && !env.CHATS) || !who) return
-  const { results } = await env.DB.prepare(
-    `select space_id from room_sockets where who = ?1
-     union select space_id from chat_sockets where who = ?1`,
-  )
+  const rooms = await env.DB.prepare('select note_id, who from room_sockets where who = ?').bind(who).all<Open>()
+  const chats = await env.DB.prepare('select chat_id, who from chat_sockets where who = ?')
     .bind(who)
-    .all<{ space_id: string }>()
-  for (const { space_id: spaceId } of results) {
-    await roomsRevoked(env, spaceId, who, 'none')
-  }
+    .all<{ chat_id: string; who: string }>()
+  await closeRooms(env, rooms.results)
+  await hooks().chats.closeChats(env, chats.results)
 }

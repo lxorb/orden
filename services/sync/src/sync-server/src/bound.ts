@@ -7,6 +7,10 @@ export function chunks<T>(all: readonly T[], size = AT_A_TIME): T[][] {
   for (let at = 0; at < all.length; at += size) pieces.push(all.slice(at, at + size))
   return pieces
 }
+export type People = readonly string[] | 'everyone'
+export const named = (people: People): string | null => (people === 'everyone' ? null : JSON.stringify(people))
+export const isOneOf = (who: string, people: string): string =>
+  `(${people} is null or ${who} in (select value from json_each(${people})))`
 export async function among<T>(
   env: Env,
   list: readonly (string | number)[],

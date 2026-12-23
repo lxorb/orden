@@ -1,7 +1,5 @@
-import { chunks, type Env, hooks, type User } from '../../../sync-server/src/api'
+import { type Env, hooks, inRounds, type User } from '../../../sync-server/src/api'
 
-const MOST_OPEN = 200
-const AT_ONCE = 50
 export async function profileTold(env: Env, user: User, space?: string): Promise<void> {
   if (!env.CHATS) return
   const held = await env.DB.prepare('select availability from users where id = ?')
@@ -14,19 +12,10 @@ export async function profileTold(env: Env, user: User, space?: string): Promise
         select id from spaces where user_id = ?1 and deleted = 0
         union select space_id from space_members
          where email = ?2 and item = '' and joined_at is not null)
-        and (?3 = '' or space_id = ?3)
-      limit ?4`,
+        and (?3 = '' or space_id = ?3)`,
   )
-    .bind(user.id, user.email, space ?? '', MOST_OPEN)
+    .bind(user.id, user.email, space ?? '')
     .all<{ chat: string }>()
-  for (const round of chunks(results, AT_ONCE)) {
-    await Promise.all(
-      round.map((one) =>
-        hooks().chats.askChat(env, one.chat, 'profile', {
-          'x-orden-profile': `user:${user.id}`,
-          'x-orden-unseen': unseen,
-        }),
-      ),
-    )
-  }
+  const said = { 'x-orden-profile': `user:${user.id}`, 'x-orden-unseen': unseen }
+  await inRounds(results, (one) => hooks().chats.askChat(env, one.chat, 'profile', said))
 }
