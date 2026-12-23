@@ -24,14 +24,8 @@ function shownOf(mine: string, where: 'panel' | 'board' = 'board', group?: (id: 
     arrange: (next) => (board = { ...board, ...next, columns: { ...board.columns, ...next.columns } }),
   }
   const shown = new Shown(world, where)
-  const carrying = new Carrying({
-    shown,
-    list: (key) => (where === 'panel' ? shown.todos : (shown.columns.find((one) => one.key === key)?.todos ?? [])),
-    grouping: () => (where === 'panel' ? null : shown.grouping),
-    ...(group ? { group } : {}),
-    columnOf: (id) =>
-      where === 'panel' ? '' : (shown.columns.find((one) => one.todos.some((todo) => todo.id === id))?.key ?? null),
-  })
+  const lists = () => (where === 'panel' ? [{ key: '', todos: shown.todos }] : shown.columns)
+  const carrying = new Carrying({ shown, lists, grouping: () => (where === 'panel' ? null : shown.grouping) }, group)
   return { shown, carrying }
 }
 async function made(mine: string, title: string, labels: string[] = []) {
@@ -186,10 +180,10 @@ describe('a carried todo', () => {
     const { shown, carrying } = shownOf(mine, 'panel')
     shown.setSort('priority')
     expect(titles(shown.todos, mine)).toEqual(['a', 'b'])
-    await answered(carrying.step('', b.id, -1), false)
+    await answered(carrying.step(b.id, -1), false)
     expect(shown.sort).toBe('priority')
     expect(titles(shown.todos, mine)).toEqual(['a', 'b'])
-    await answered(carrying.step('', b.id, -1), true)
+    await answered(carrying.step(b.id, -1), true)
     expect(shown.sort).toBe('manual')
     expect(titles(shown.todos, mine)).toEqual(['b', 'a'])
   })
@@ -298,7 +292,7 @@ describe('a carried todo', () => {
     await made(mine, 'a')
     const b = await made(mine, 'b')
     const { shown, carrying } = shownOf(mine, 'panel')
-    await carrying.step('', b.id, -1)
+    await carrying.step(b.id, -1)
     expect(titles(shown.todos, mine)).toEqual(['b', 'a'])
   })
   test('carried in from another view keeps every label, even one named like the group it left', async () => {
@@ -309,11 +303,7 @@ describe('a carried todo', () => {
     for (const id of [both.id, one.id]) await patchTodo(id, { deadline: '2026-11-19' })
     const { shown: panel } = shownOf(mine, 'panel')
     panel.setGroup('deadline')
-    const from = new Carrying({
-      shown: panel,
-      list: (key) => panel.groups.find((group) => group.key === key)?.todos ?? [],
-      grouping: () => panel.group,
-    })
+    const from = new Carrying({ shown: panel, lists: () => panel.groups, grouping: () => panel.group })
     const { carrying: board } = shownOf(mine)
     for (const [todo, column, labels] of [
       [both, 'home', ['today', 'work', 'home']],
@@ -335,13 +325,9 @@ describe('a carried todo', () => {
     const { shown: panel } = shownOf(mine, 'panel')
     panel.setGroup('label')
     const picked = [a.id, b.id]
-    const from = new Carrying({
-      shown: panel,
-      list: (key) => panel.groups.find((group) => group.key === key)?.todos ?? [],
-      grouping: () => panel.group,
-      group: (id) => panel.todos.filter((one) => (picked.includes(id) ? picked : [id]).includes(one.id)),
-      columnOf: (id) => panel.groups.find((group) => group.todos.some((one) => one.id === id))?.key ?? null,
-    })
+    const from = new Carrying({ shown: panel, lists: () => panel.groups, grouping: () => panel.group }, (id) =>
+      panel.todos.filter((one) => (picked.includes(id) ? picked : [id]).includes(one.id)),
+    )
     const { shown, carrying: board } = shownOf(mine, 'board', (id) => shown.todos.filter((one) => one.id === id))
     from.started(a, 'work')
     board.aim('home', null, true)
@@ -357,12 +343,10 @@ describe('a carried todo', () => {
       await made(mine, 'c', ['home'])
       const { shown: panel } = shownOf(mine, 'panel')
       const picked = [a.id, b.id]
-      const from = new Carrying({
-        shown: panel,
-        list: () => panel.todos,
-        grouping: () => null,
-        group: (id) => panel.todos.filter((one) => (picked.includes(id) ? picked : [id]).includes(one.id)),
-      })
+      const lists = () => [{ key: 'panel:', todos: panel.todos }]
+      const from = new Carrying({ shown: panel, lists, grouping: () => null }, (id) =>
+        panel.todos.filter((one) => (picked.includes(id) ? picked : [id]).includes(one.id)),
+      )
       const { shown, carrying: board } = shownOf(mine, 'board', (id) => shown.todos.filter((one) => one.id === id))
       shown.setLabel(filter)
       from.started(a, 'panel:')

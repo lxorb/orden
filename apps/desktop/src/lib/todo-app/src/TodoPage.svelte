@@ -1,17 +1,11 @@
 <script lang="ts">
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
-  import { occurrenceOf, tickTask, type Todo, type TodoChange } from '../../tasks-model/src/api'
-  import { patchTodo, removeTodo, TodoEditor } from '../../tasks-views/src/api'
+  import { occurrenceOf, tickTask, type Todo } from '../../tasks-model/src/api'
+  import { removeTodo, type Shown, TodoEditor } from '../../tasks-views/src/api'
   import { PhonePage, TICK_MARK } from '../../phone-kit/src/api'
   import { menu, wayBack } from '../../ui-kit/src/api'
 
-  const {
-    todo,
-    labels,
-  }: {
-    todo: Todo
-    labels: readonly string[]
-  } = $props()
+  const { todo, shown }: { todo: Todo; shown: Shown } = $props()
   const back = wayBack()
   function remove() {
     back?.()
@@ -42,14 +36,7 @@
     </button>
   {/snippet}
   <div class="editing">
-    <TodoEditor
-      {todo}
-      knownLabels={labels}
-      bare
-      onchange={(patch: TodoChange) => patchTodo(todo.id, patch)}
-      onremove={remove}
-      onclose={() => back?.()}
-    />
+    <TodoEditor {todo} {shown} bare onclose={() => back?.()} />
   </div>
 </PhonePage>
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Mascot } from '../../mascot/src/api'
   import { pickedTodos, sortedTodos, todos } from '../../tasks-model/src/api'
-  import { Carrying, openNote, previewed, rowKeys, type Shown, TodoRow, TodoRows } from '../../tasks-views/src/api'
+  import { previewed, rowKeys, type Shown, TodoRow, TodoRows } from '../../tasks-views/src/api'
   import { dayWords } from '../../ui-controls/src/api'
   import { pulls, segmented } from '../../ui-kit/src/api'
   import type { TodoNav, TodoView } from './nav.svelte'
@@ -21,27 +21,17 @@
   const tab = $derived(TABS.find((one) => one.id === nav.view) ?? TABS[0])
   const nameOf = (group: { key: string; day: string | null; late: boolean }) =>
     group.late ? 'Overdue' : group.day === null ? '' : dayWords(group.day, today, 'long')
-  const listOf = (key: string) => groups.find((one) => one.key === key)?.todos ?? []
-  const order = () => groups.flatMap((one) => one.todos)
-  const groupOf = (id: string) => groups.find((one) => one.todos.some((todo) => todo.id === id))?.key ?? null
-  const carrying: Carrying = new Carrying({
+  const rows = new TodoRows({
+    phone: true,
     get shown() {
       return shown
     },
-    list: listOf,
+    lists: () => groups,
     grouping: () => null,
-    group: (id) => rows.group(id),
-    columnOf: groupOf,
-  })
-  const rows: TodoRows = new TodoRows({
-    get shown() {
-      return shown
-    },
-    order,
     opened: () => nav.open,
     open: (id) => (id === null ? (nav.open = null) : nav.openTodo(id)),
-    move: (id, by) => carrying.step(groupOf(id) ?? '', id, by),
   })
+  const { carrying } = rows
   $effect(() => rows.keep())
   const lists = $derived(groups.map((one) => previewed(one.todos, one.key, carrying.drag)))
 </script>
@@ -82,19 +72,7 @@
         <ul class="rows" data-todos-list>
           {#each lists[at] ?? [] as todo (todo.id)}
             <li>
-              <div use:carrying.card={{ todo, column: group.key }}>
-                <TodoRow
-                  {todo}
-                  now={shown.filter.now}
-                  open={nav.open === todo.id}
-                  lifted={carrying.drag.carries(todo.id)}
-                  ontoggle={(done: boolean) => void rows.tick(todo.id, done)}
-                  onopen={() => nav.openTodo(todo.id)}
-                  onmenu={(event: MouseEvent) => rows.menu(event, todo)}
-                  onaway={() => void rows.remove([todo.id])}
-                  onnote={openNote}
-                />
-              </div>
+              <TodoRow {todo} column={group.key} {rows} />
             </li>
           {/each}
         </ul>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { countedRule, writtenRule } from '@orden/bases'
   import { untrack } from 'svelte'
   import {
     cleanLabel,
@@ -10,22 +11,18 @@
   } from '../../tasks-model/src/api'
   import { DateField, Hint, Select, Switch } from '../../ui-controls/src/api'
   import { Cross } from '../../ui-kit/src/api'
+  import { doWithAi, patchTodo, removeTodo } from './acts'
+  import type { Shown } from './shown.svelte'
 
   const {
     todo,
-    knownLabels,
-    onchange,
-    onremove,
+    shown,
     onclose,
-    onai,
     bare = false,
   }: {
     todo: Todo
-    knownLabels: readonly string[]
-    onchange: (patch: TodoChange) => Promise<string | null>
-    onremove: () => void
+    shown: Pick<Shown, 'labels' | 'space'>
     onclose: () => void
-    onai?: () => void
     bare?: boolean
   } = $props()
   let title = $state('')
@@ -43,7 +40,7 @@
     const id = todo.id
     const nextTitle = todo.title
     const nextDescription = todo.description
-    const nextRepeat = (todo.repeat ?? '').replace(/ when done$/, '')
+    const nextRepeat = countedRule(todo.repeat ?? '').rule
     const fresh = seen !== id
     if (fresh) {
       seen = id
@@ -59,15 +56,19 @@
     descriptionFrom = nextDescription
     repeatFrom = nextRepeat
   })
+  function remove() {
+    void removeTodo(todo.id)
+    onclose()
+  }
   let labeling = $state(false)
   const suggestions = $derived(
-    knownLabels
+    shown.labels
       .filter((one) => !todo.labels.includes(one) && one.toLowerCase().includes(newLabel.trim().toLowerCase()))
       .slice(0, 8),
   )
   const subtasksDone = $derived(todo.subtasks.filter((one) => one.done).length)
   async function change(patch: TodoChange) {
-    refused = await onchange(patch)
+    refused = await patchTodo(todo.id, patch)
   }
   function saveTitle() {
     const next = title.replace(/[\r\n]+/g, ' ').trim()
@@ -112,24 +113,21 @@
       ...(given(time) === todo[timeKey] ? {} : { [timeKey]: given(time) }),
     })
   }
-  const WHEN_DONE = ' when done'
   const EVERY = ['every day', 'every week', 'every month', 'every year']
   const CUSTOM = 'custom'
-  const afterDone = $derived((todo.repeat ?? '').endsWith(WHEN_DONE))
-  const rule = $derived((todo.repeat ?? '').slice(0, afterDone ? -WHEN_DONE.length : undefined))
+  const { rule, whenDone } = $derived(countedRule(todo.repeat ?? ''))
   const choice = $derived(EVERY.includes(rule) ? rule : rule !== '' || customizing ? CUSTOM : '')
-  function saveRepeat(next: string) {
-    const text = next.trim()
-    if (text !== (todo.repeat ?? '')) void change({ repeat: text === '' ? null : text })
+  function saveRepeat(next: string, counted: boolean) {
+    const text = writtenRule({ rule: next, whenDone: counted })
+    if (text !== (todo.repeat ?? '')) void change({ repeat: given(text) })
   }
   function saveRule() {
-    const text = repeat.trim()
-    const counted = afterDone && text !== '' && !/ when done$|^every!/i.test(text)
-    saveRepeat(counted ? text + WHEN_DONE : text)
+    const typed = countedRule(repeat)
+    saveRepeat(typed.rule, typed.whenDone || whenDone)
   }
   function choose(next: string) {
     customizing = next === CUSTOM
-    if (!customizing) saveRepeat(next === '' ? '' : next + (afterDone ? WHEN_DONE : ''))
+    if (!customizing) saveRepeat(next, whenDone)
   }
   function fitting(field: HTMLTextAreaElement, _words: string) {
     const fit = () => {
@@ -241,11 +239,7 @@
       {/if}
       {#if todo.repeat !== null}
         <span class="after">
-          <Switch
-            on={afterDone}
-            label="Count from when it's done"
-            onchange={(on: boolean) => saveRepeat(rule + (on ? WHEN_DONE : ''))}
-          />
+          <Switch on={whenDone} label="Count from when it's done" onchange={(on: boolean) => saveRepeat(rule, on)} />
           Count from when it's done
         </span>
       {/if}
@@ -360,10 +354,15 @@
 
   {#if !bare}
     <div class="foot">
-      {#if __AI__ && onai && !todo.done}
-        <button type="button" class="ai orden-chip" data-todo-ai onclick={onai}>Do with AI</button>
+      {#if __AI__ && __ORDEN_APP__ === 'orden' && !todo.done}
+        <button
+          type="button"
+          class="ai orden-chip"
+          data-todo-ai
+          onclick={() => void doWithAi(todo, shown.space?.id ?? null)}>Do with AI</button
+        >
       {/if}
-      <button type="button" class="danger orden-action is-danger" onclick={onremove}>Delete todo</button>
+      <button type="button" class="danger orden-action is-danger" onclick={remove}>Delete todo</button>
     </div>
   {/if}
 </div>

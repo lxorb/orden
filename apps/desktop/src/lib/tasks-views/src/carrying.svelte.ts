@@ -17,26 +17,32 @@ import { shifted } from './glide'
 import { listening } from './listening'
 import { type Spot, TodoDrag } from './todo-drag.svelte'
 
-export interface CarryHost {
-  shown: Shown
-  list(column: string): readonly Todo[]
+export interface ListsHost {
+  readonly shown: Shown
+  lists(): readonly { readonly key: string; readonly todos: readonly Todo[] }[]
   grouping(): Grouping | null
-  columns?(): readonly string[]
-  group?(id: string): readonly Todo[]
-  columnOf?(id: string): string | null
 }
 const nameOf = (path: string): string => shownName(path.split(/[\\/]/).pop() ?? path)
 const shared = new TodoDrag()
 export class Carrying {
   readonly drag = shared
   taking = $state<string | null>(null)
-  constructor(private readonly host: CarryHost) {}
+  constructor(
+    private readonly host: ListsHost,
+    private readonly group: (id: string) => readonly Todo[] = () => [],
+  ) {}
+  private list(column: string): readonly Todo[] {
+    return this.host.lists().find((one) => one.key === column)?.todos ?? []
+  }
+  private columnOf(id: string): string | null {
+    return this.host.lists().find((one) => one.todos.some((todo) => todo.id === id))?.key ?? null
+  }
   started(todo: Todo, column: string): void {
-    const group = this.host.group?.(todo.id) ?? []
-    const list = this.host.list(column)
+    const group = this.group(todo.id)
+    const list = this.list(column)
     const carried = (group.some((one) => one.id === todo.id) ? group : [todo]).map(({ id }) => ({
       id,
-      from: id === todo.id || list.some((one) => one.id === id) ? column : (this.host.columnOf?.(id) ?? column),
+      from: id === todo.id || list.some((one) => one.id === id) ? column : (this.columnOf(id) ?? column),
     }))
     this.drag.start(todo, this.host.grouping(), list, carried)
   }
@@ -52,7 +58,7 @@ export class Carrying {
   }
   aim(column: string, beside: string | null, after: boolean): void {
     if (beside !== null && beside === this.drag.todo?.id) return
-    this.drag.over(column, this.host.list(column), beside, after)
+    this.drag.over(column, this.list(column), beside, after)
   }
   async land(): Promise<void> {
     const { todo, spot, from, group, grouping } = this.drag
@@ -72,7 +78,7 @@ export class Carrying {
     const shown = this.host.shown
     const group = carried.map((one) => one.todo)
     const going = group.map((one) => one.id)
-    const list = this.host.list(spot.column)
+    const list = this.list(spot.column)
     const anchor = list
       .filter((one) => one.id !== todo.id)
       .slice(spot.at)
@@ -104,8 +110,8 @@ export class Carrying {
     if (sure) shown.setSort('manual')
     return sure
   }
-  async step(column: string, id: string, by: number): Promise<void> {
-    const list = [...this.host.list(column)]
+  async step(id: string, by: number): Promise<void> {
+    const list = [...this.list(this.columnOf(id) ?? '')]
     const at = list.findIndex((one) => one.id === id)
     const to = at + by
     const moving = list[at]
