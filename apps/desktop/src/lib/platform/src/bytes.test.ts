@@ -21,6 +21,9 @@ describe('a data URI read back', () => {
     const bytes = new Uint8Array(70_000).map((_unused, at) => (at * 7) % 256)
     expect(await decoded(`data:application/pdf;base64,${toBase64(bytes)}`)).toEqual(bytes)
     expect(await decoded('data:text/plain,a%20b')).toEqual(new TextEncoder().encode('a b'))
+    expect(await decoded("data:image/svg+xml;charset=utf-8,<svg fill='%23f00'>100% ü</svg>")).toEqual(
+      new TextEncoder().encode("<svg fill='#f00'>100% ü</svg>"),
+    )
   })
   test('is nothing when it is not a data URI at all', async () => {
     expect(await decoded('not a uri')).toEqual(new Uint8Array())
