@@ -1,91 +1,31 @@
+import { registerTabKind } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { freshAnswer, memoryStorage } from './disk'
 
-const files = new Map<string, string>()
-const folders = new Set<string>()
-const text = (value: unknown) => (typeof value === 'string' ? value : '')
 const CHAT = `c_${'0'.repeat(32)}`
-interface Entry {
-  name: string
-  path: string
-  is_dir: boolean
-  modified: number
-  created: number
-  children: Entry[]
-}
-function listing(root: string): Entry {
-  const node = (path: string, dir: boolean): Entry => ({
-    name: path.split('/').pop() ?? path,
-    path,
-    is_dir: dir,
-    modified: 0,
-    created: 0,
-    children: [],
-  })
-  const tree = node(root, true)
-  const at = new Map<string, Entry>([[root, tree]])
-  for (const path of [...folders].sort()) {
-    const made = node(path, true)
-    at.set(path, made)
-    at.get(path.slice(0, path.lastIndexOf('/')))?.children.push(made)
-  }
-  for (const path of [...files.keys()].sort()) {
-    at.get(path.slice(0, path.lastIndexOf('/')))?.children.push(node(path, false))
-  }
-  return tree
-}
+const held = vi.hoisted(() => ({ disk: null as unknown as import('./disk').Disk, readOnly: false }))
 vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
   isDesktop: true,
   isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    const path = text(args?.path)
-    switch (command) {
-      case 'read_note': {
-        const held = files.get(path)
-        return held === undefined ? Promise.reject(new Error(`no ${path}`)) : Promise.resolve(held)
-      }
-      case 'write_note':
-        files.set(path, text(args?.content))
-        return Promise.resolve(freshAnswer(args))
-      case 'read_tree': {
-        const root = text(args?.root)
-        return root === '/space' || folders.has(root)
-          ? Promise.resolve(listing(root))
-          : Promise.reject(new Error(`no ${root}`))
-      }
-      case 'file_stamp':
-        return Promise.resolve(files.has(path) ? { modified: 1, len: 1 } : null)
-      default:
-        return Promise.resolve()
-    }
-  },
+  invoke: (command: string, args?: Record<string, unknown>) => held.disk.invoke(command, args),
 }))
-const asked = vi.hoisted(() => ({ spaces: [] as string[], refused: false }))
+const makes = vi.fn((_space: string) => Promise.resolve({ v: 1, chat: CHAT }))
 vi.mock('../src/lib/chats-client/src/http', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/chats-client/src/http')>()),
-  makeChat: (space: string) => {
-    asked.spaces.push(space)
-    if (asked.refused) return Promise.reject(new Error('403'))
-    return Promise.resolve({ v: 1, chat: `c_${'0'.repeat(32)}` })
-  },
+  makeChat: makes,
 }))
-const readOnly = vi.hoisted(() => new Set<string>())
 vi.mock('../src/lib/sharing/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/sharing/src/sharing.svelte')>()),
-  canWriteAt: (path: string) => ![...readOnly].some((root) => path === root || path.startsWith(`${root}/`)),
+  canWriteAt: () => !held.readOnly,
 }))
 vi.mock('../src/lib/chats-client/src/store.svelte', async () => {
   const { makePointer } = await import('../src/lib/chats-client/src/pointers')
-  return {
-    chats: {
-      ready: true,
-      make: async (folder: string, name: string) => (await makePointer(folder, name))?.path ?? null,
-    },
-  }
+  const make = async (folder: string, name: string) => (await makePointer(folder, name))?.path ?? null
+  return { chats: { ready: true, make } }
 })
+const { Disk, memoryStorage } = await import('./disk')
+const { files, folders } = (held.disk = new Disk())
 vi.stubGlobal('localStorage', memoryStorage())
-const { registerTabKind } = await import('@orden/contracts')
 registerTabKind('chat', async () => (await import('../src/lib/chats-client/src/api')).chatTabKind)
 const { workspace } = await import('../src/lib/workspace/src/api')
 const { sync } = await import('../src/lib/sync-store/src/api')
@@ -95,132 +35,90 @@ await import('../src/lib/chats-client/src/view/host-here')
 const { makeChat, nameChat, openChat } = await import('../src/lib/chats-client/src/view/open')
 const { chatsView } = await import('../src/lib/chats-client/src/view/chats-view.svelte')
 const { chatSpaces } = await import('../src/lib/gates/src/api')
-const remote = (chats: boolean) => [{ id: 'remote-space', name: 'Notes', role: 'owner', shared: false, chats } as never]
-let opened: { path: string | null; name: string; pointer: boolean }[] = []
+Object.defineProperty(account, 'me', { get: () => 'token' })
+const remote = (id: string, chats: boolean) => ({ id, name: id, role: 'owner', shared: false, chats }) as never
+const holdSpaces = (...spaces: { id: string; name: string; root: string }[]) => workspace.changeSpaces(() => spaces)
+const failed = vi.spyOn(busy, 'failed')
+const idFor = vi.spyOn(sync, 'remoteIdFor')
+vi.spyOn(sync, 'wrote').mockImplementation(() => undefined)
+vi.spyOn(sync, 'pass').mockResolvedValue(true)
 beforeEach(async () => {
-  vi.restoreAllMocks()
-  files.clear()
-  folders.clear()
+  held.disk.reset()
+  held.readOnly = false
   folders.add('/space/Work')
   files.set('/space/Work/Plan.md', '# Plan')
-  asked.spaces = []
-  asked.refused = false
-  readOnly.clear()
-  opened = []
+  files.set('/space/Taken.chat', '{"v":1,"chat":"c_other"}\n')
+  vi.clearAllMocks()
+  idFor.mockReturnValue('here')
   chatSpaces.everywhere = false
-  account.spaces = remote(true)
-  account.listed = true
-  Object.defineProperty(account, 'me', { get: () => 'token', configurable: true })
-  vi.spyOn(sync, 'remoteIdFor').mockReturnValue('remote-space')
-  vi.spyOn(sync, 'wrote').mockImplementation(() => undefined)
-  vi.spyOn(sync, 'pass').mockResolvedValue(true)
-  const openView = workspace.openView.bind(workspace)
-  vi.spyOn(workspace, 'openView').mockImplementation((...args) => {
-    const path = args[2]
-    opened.push({ path, name: args[1], pointer: path !== null && files.has(path) })
-    return openView(...args)
-  })
-  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
+  Object.assign(account, { spaces: [remote('here', true)], listed: true })
+  holdSpaces({ id: 's', name: 'Notes', root: '/space' })
   workspace.activeSpaceId = 's'
   workspace.tabs = []
   chatsView.naming = null
   workspace.panel = 'tree'
   await workspace.loadTree()
 })
-async function named(name: string) {
+const chats = () => [...files.keys()].filter((path) => path.endsWith('.chat') && path !== '/space/Taken.chat')
+test.each([
+  ['from the Chats panel, which stays (#2269)', 'chats', undefined, 'Team', '/space/Team.chat'],
+  ['in the folder it was asked in', 'tree', '/space/Work', 'Thesis', '/space/Work/Thesis.chat'],
+  ['beside a chat of its name', 'tree', undefined, 'Taken', '/space/Taken 2.chat'],
+  ['with nothing typed', 'tree', undefined, '  ', '/space/Chat.chat'],
+] as const)('a new chat is named in the list first and then opens as a tab on its file, %s', async (...row) => {
+  const [, panel, folder, name, path] = row
+  workspace.panel = panel
+  const openView = vi.spyOn(workspace, 'openView')
+  await makeChat(folder)
+  expect([workspace.panel, chatsView.naming, makes.mock.calls]).toEqual(['chats', folder ?? '/space', []])
   await nameChat(name)
-}
-function pointerAt(path: string) {
-  expect(JSON.parse(files.get(path) ?? '{}')).toEqual({ v: 1, chat: CHAT })
-  expect(opened).toEqual([{ path, name: chatName(path), pointer: true }])
-  expect(workspace.active?.path).toBe(path)
-  expect(workspace.active?.kind).toBe('channel')
-  expect(workspace.active?.name).toBe(chatName(path))
-}
-const chatName = (path: string) => (path.split('/').pop() ?? '').replace(/\.chat$/, '')
-describe('a new chat', () => {
-  test('is nowhere while no space has chats on, and opening one says how to turn it on', async () => {
-    account.spaces = remote(false)
-    const said = vi.spyOn(busy, 'failed')
+  expect(JSON.parse(files.get(path)!)).toEqual({ v: 1, chat: CHAT })
+  expect([chats(), files.get('/space/Taken.chat')]).toEqual([[path], '{"v":1,"chat":"c_other"}\n'])
+  expect(workspace.active).toMatchObject({ path, kind: 'channel', name: path.split('/').pop()!.replace('.chat', '') })
+  expect(openView).toHaveBeenCalledTimes(1)
+})
+describe('no chat is made, and no tab', () => {
+  const off = 'Chats are off. The owner or an admin of a space turns them on in its settings.'
+  const offHere = 'Chats are off in this space. Its owner or an admin turns them on in Settings, Space.'
+  test.each<[string, () => unknown, () => unknown, string | null]>([
+    ['while no space has chats on', () => (account.spaces = [remote('here', false)]), () => makeChat(), off],
+    [
+      'opened while none has',
+      () => (account.spaces = [remote('here', false)]),
+      () => openChat('/space/Taken.chat'),
+      off,
+    ],
+    [
+      'in a space whose chats are off while another has them on',
+      () => (account.spaces = [remote('here', false), remote('other', true)]),
+      () => makeChat('/space', 'Team'),
+      offHere,
+    ],
+    ['in a space shared to be read', () => (held.readOnly = true), () => makeChat(), null],
+    [
+      'left unnamed',
+      () => undefined,
+      async () => {
+        await makeChat()
+        chatsView.naming = null
+        await nameChat('Late')
+      },
+      null,
+    ],
+  ])('%s', async (_what, given, act, says) => {
+    given()
+    await act()
+    expect([chatsView.naming, makes.mock.calls, chats(), workspace.tabs]).toEqual([null, [], [], []])
+    if (says) expect(failed).toHaveBeenCalledWith(says)
+  })
+  test.each([
+    ['in a space the account does not hold', () => idFor.mockReturnValue(null), false],
+    ['refused by the account, which is said', () => makes.mockRejectedValueOnce(new Error('403')), true],
+  ])('%s', async (_what, given, said) => {
+    given()
     await makeChat()
-    openChat('/space/Team.chat')
-    expect(chatsView.naming).toBeNull()
-    expect(asked.spaces).toEqual([])
-    expect(workspace.tabs).toHaveLength(0)
-    expect(said).toHaveBeenCalledWith('Chats are off. The owner or an admin of a space turns them on in its settings.')
-  })
-  test('is not made in a space whose chats are off while another space has them on', async () => {
-    account.spaces = [
-      ...remote(false),
-      { id: 'other', name: 'Other', role: 'owner', shared: false, chats: true } as never,
-    ]
-    const said = vi.spyOn(busy, 'failed')
-    expect(await makeChat('/space', 'Team')).toBeNull()
-    expect(asked.spaces).toEqual([])
-    expect(said).toHaveBeenCalledWith(
-      'Chats are off in this space. Its owner or an admin turns them on in Settings, Space.',
-    )
-  })
-  test("from the Chats panel's plus is named in the Chats list first, the Chats panel staying (#2269)", async () => {
-    workspace.panel = 'chats'
-    await makeChat()
-    expect(workspace.panel).toBe('chats')
-    expect(chatsView.naming).toBe('/space')
-    await named('Team')
-    pointerAt('/space/Team.chat')
-  })
-  test("from the file list's New, in the space it was asked in", async () => {
-    await makeChat()
-    await named('Standup')
-    pointerAt('/space/Standup.chat')
-  })
-  test('in a folder it was asked in', async () => {
-    await makeChat('/space/Work')
-    expect(chatsView.naming).toBe('/space/Work')
-    await named('Thesis')
-    pointerAt('/space/Work/Thesis.chat')
-  })
-  test('and a name already there is stepped, never written over', async () => {
-    files.set('/space/Team.chat', '{"v":1,"chat":"c_other"}\n')
-    await workspace.loadTree()
-    await makeChat()
-    await named('Team')
-    pointerAt('/space/Team 2.chat')
-    expect(files.get('/space/Team.chat')).toBe('{"v":1,"chat":"c_other"}\n')
-  })
-  test('left unnamed makes nothing at all', async () => {
-    await makeChat()
-    chatsView.naming = null
-    await nameChat('Late')
-    expect(asked.spaces).toEqual([])
-    expect([...files.keys()].filter((one) => one.endsWith('.chat'))).toEqual([])
-    expect(workspace.tabs).toHaveLength(0)
-  })
-  test('named with nothing typed, takes a stepped name', async () => {
-    await makeChat()
-    await named('  ')
-    pointerAt('/space/Chat.chat')
-  })
-  test('and a space the account does not hold makes no tab', async () => {
-    vi.spyOn(sync, 'remoteIdFor').mockReturnValue(null)
-    await makeChat()
-    await named('Nowhere')
-    expect(files.has('/space/Nowhere.chat')).toBe(false)
-    expect(opened).toEqual([])
-  })
-  test('in a space shared to be read is not offered, and asks for no name', async () => {
-    readOnly.add('/space')
-    await makeChat()
-    expect(chatsView.naming).toBeNull()
-    expect(asked.spaces).toEqual([])
-    expect(workspace.tabs).toHaveLength(0)
-  })
-  test('refused by the account, says so rather than going quietly', async () => {
-    asked.refused = true
-    const failed = vi.spyOn(busy, 'failed')
-    await makeChat()
-    await named('Refused')
-    expect(failed).toHaveBeenCalled()
-    expect(opened).toEqual([])
+    await nameChat('Team')
+    expect([chats(), workspace.tabs]).toEqual([[], []])
+    if (said) expect(failed).toHaveBeenCalled()
   })
 })

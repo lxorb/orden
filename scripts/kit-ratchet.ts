@@ -426,7 +426,7 @@ export function compare(now: Counts, was: Counts): { grown: Change[]; shrunk: Ch
 export function readBaseline(path = BASELINE): Counts {
   return existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as Counts) : {}
 }
-export function written(counts: Counts): string {
+function written(counts: Counts): string {
   const sorted: Counts = {}
   for (const path of Object.keys(counts).sort()) {
     const own: Partial<Record<Rule, number>> = {}

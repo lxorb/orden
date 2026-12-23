@@ -4,7 +4,7 @@ import type { Plugin } from 'vite'
 const REASSIGNED = /(?<![\w$.])([A-Za-z_$][\w$]*)\.dir = \1\.dir(?=\s*[;)])/g
 const HELPER = '$$orden_dir_auto'
 export const DIR_AUTO = resolve(import.meta.dirname, 'src/dir-auto.ts').replace(/\\/g, '/')
-export function reassignsDir(code: string): boolean {
+function reassignsDir(code: string): boolean {
   return new RegExp(REASSIGNED.source).test(code)
 }
 export function dirOnlyWhenTextChanged(code: string, helper = DIR_AUTO): string | null {

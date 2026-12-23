@@ -64,7 +64,7 @@ function drawn() {
     flushSync()
   }
   const grown = (height: number) => (long = height)
-  return { talk, resized, scrolled, grown, close: () => void unmount(shown).then(() => target.remove()) }
+  return { talk, target, resized, scrolled, grown, close: () => void unmount(shown).then(() => target.remove()) }
 }
 afterEach(() => {
   sizing.length = 0
@@ -100,5 +100,23 @@ test('an answer that grew before its last scroll was heard is still followed, an
   grown(2200)
   scrolled(1500)
   expect(talk.scrollTop).toBe(1500)
+  close()
+})
+test('a small step up leaves the end, by wheel, key or bar, and the way back follows an answer that grew on the way', () => {
+  const { talk, target, scrolled, grown, close } = drawn()
+  scrolled(1700)
+  scrolled(1690)
+  grown(2100)
+  scrolled(1680)
+  expect(talk.scrollTop).toBe(1680)
+  const glides = vi.fn()
+  talk.scrollTo = glides
+  target.querySelector<HTMLElement>('.down')?.click()
+  expect(glides).toHaveBeenCalled()
+  grown(2300)
+  scrolled(1750)
+  expect(talk.scrollTop).toBe(1750)
+  scrolled(1800)
+  expect(talk.scrollTop).toBe(2300)
   close()
 })

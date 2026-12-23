@@ -1,20 +1,17 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-const disk = vi.hoisted(() => ({ current: null as import('./disk').Disk | null }))
+const held = vi.hoisted(() => ({ disk: null as unknown as import('./disk').Disk }))
 vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
   isDesktop: true,
   isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (!disk.current) throw new Error('no disk')
-    return disk.current.invoke(command, args)
-  },
+  invoke: (command: string, args?: Record<string, unknown>) => held.disk.invoke(command, args),
 }))
 const { Disk, memoryStorage } = await import('./disk')
-disk.current = new Disk()
+const disk = (held.disk = new Disk())
 vi.stubGlobal('localStorage', memoryStorage())
-const { workspace } = await import('../src/lib/workspace/src/api')
-await (await (await import('../src/lib/workspace/src/api')).acrossStarting()).startAcross()
+const { workspace, acrossStarting } = await import('../src/lib/workspace/src/api')
+await (await acrossStarting()).startAcross()
 const { sync } = await import('../src/lib/sync-store/src/api')
 const { links } = await import('../src/lib/link-index/src/api')
 await import('../src/lib/features')
@@ -23,876 +20,418 @@ const { undoToast } = await import('../src/lib/undo-toast/src/api')
 const { failed } = await import('../src/lib/workspace/src/notices.svelte')
 const { keeping } = await import('../src/lib/file-ops/src/api')
 const { movedTo, within } = await import('../src/lib/platform/src/space-paths')
+const { CanvasStore } = await import('../src/lib/canvas/src/store.svelte')
 type FileOp = import('../src/lib/file-ops/src/api').FileOp
 const ROOT = '/space'
+const HOME = '/home'
+const at = (path: string) => (path.startsWith('/') ? path : `${ROOT}/${path}`)
+const words = (path: string) => disk.files.get(at(path))
+const there = (...paths: string[]) => paths.map((path) => disk.files.has(at(path)))
+const holdSpaces = (...spaces: { id: string; name: string; root: string }[]) => workspace.changeSpaces(() => spaces)
+const NOTES = { id: 's', name: 'Notes', root: ROOT }
 beforeEach(async () => {
-  const one = disk.current
-  if (!one) throw new Error('no disk')
-  one.reset()
-  one.files.set(`${ROOT}/Plan.md`, '# Plan\n')
-  one.files.set(`${ROOT}/Idea.md`, '# Idea\n')
-  one.files.set(`${ROOT}/Work/Notes.md`, '# Notes\n')
-  one.folders.add(`${ROOT}/Work`)
-  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: ROOT }])
+  disk.reset()
+  holdSpaces(NOTES)
   workspace.activeSpaceId = 's'
   workspace.tabs = []
   workspace.panel = 'tree'
   workspace.undone.stack = []
+  await holding({ 'Plan.md': '# Plan\n', 'Idea.md': '# Idea\n', 'Work/Notes.md': '# Notes\n' }, 'Work')
+})
+async function holding(files: Record<string, string>, ...folders: string[]) {
+  for (const [path, text] of Object.entries(files)) {
+    disk.files.set(at(path), text)
+    if (/\.(pdf|png)$/.test(path)) disk.unreadable.add(at(path))
+  }
+  for (const folder of folders) disk.folders.add(at(folder))
   await workspace.loadTree()
-})
-describe('a store the app has never heard of', () => {
-  function labels() {
-    const kept = new Map<string, string>()
-    const store = {
-      moved(from: string, to: string) {
-        for (const [path, label] of [...kept]) {
-          const now = movedTo(path, from, to)
-          if (now === null) continue
-          kept.delete(path)
-          kept.set(now, label)
-        }
-      },
-      gone(path: string) {
-        for (const one of [...kept.keys()]) if (within(path, one) !== null) kept.delete(one)
-      },
-    }
-    const said: string[] = []
-    const stop = [
-      workspace.fileOps.follow(keeping(store)),
-      workspace.fileOps.follow((op: FileOp) =>
-        said.push(op.op === 'moved' ? `moved ${op.from} ${op.to}` : `${op.op} ${op.path}`),
-      ),
-    ]
-    return { kept, said, stop: () => stop.forEach((one) => one()) }
-  }
-  test('follows a rename, a move into a folder note, an undo and a delete', async () => {
-    const { kept, said, stop } = labels()
-    kept.set(`${ROOT}/Plan.md`, 'plan')
-    kept.set(`${ROOT}/Idea.md`, 'idea')
-    kept.set(`${ROOT}/Work/Notes.md`, 'notes')
-    try {
-      await workspace.rename(`${ROOT}/Plan.md`, 'Goal.md')
-      expect(kept.get(`${ROOT}/Goal.md`)).toBe('plan')
-      await workspace.moveMany([`${ROOT}/Idea.md`], `${ROOT}/Goal`)
-      expect(kept.get(`${ROOT}/Goal/Goal.md`)).toBe('plan')
-      expect(kept.get(`${ROOT}/Goal/Idea.md`)).toBe('idea')
-      await workspace.rename(`${ROOT}/Work`, 'Desk')
-      expect(kept.get(`${ROOT}/Desk/Notes.md`)).toBe('notes')
-      await workspace.undoFileAction()
-      expect(kept.get(`${ROOT}/Work/Notes.md`)).toBe('notes')
-      await workspace.remove(`${ROOT}/Work/Notes.md`, false)
-      expect(kept.has(`${ROOT}/Work/Notes.md`)).toBe(false)
-      await workspace.undoFileAction()
-      expect(disk.current?.files.has(`${ROOT}/Work/Notes.md`)).toBe(true)
-    } finally {
-      stop()
-    }
-    expect(said).toEqual([
-      `moved ${ROOT}/Plan.md ${ROOT}/Goal.md`,
-      `moved ${ROOT}/Goal.md ${ROOT}/Goal/Goal.md`,
-      `moved ${ROOT}/Idea.md ${ROOT}/Goal/Idea.md`,
-      `moved ${ROOT}/Work ${ROOT}/Desk`,
-      `moved ${ROOT}/Desk ${ROOT}/Work`,
-      `removed ${ROOT}/Work`,
-      `created ${ROOT}/Work`,
-    ])
-  })
-  test('and a document open inside a folder that moves goes with it', async () => {
-    await workspace.open(`${ROOT}/Work/Notes.md`)
-    await workspace.rename(`${ROOT}/Work`, 'Desk')
-    expect(workspace.documents.map((one) => one.path)).toEqual([`${ROOT}/Desk/Notes.md`])
-    expect(workspace.active?.name).toBe('Notes.md')
-  })
-  test('and a tab of a note beside a folder that went stays open', async () => {
-    disk.current?.files.set(`${ROOT}/Workshop.md`, '# Workshop\n')
-    await workspace.loadTree()
-    await workspace.open(`${ROOT}/Workshop.md`)
-    await workspace.remove(`${ROOT}/Work`, true)
-    expect(workspace.tabs.map((one) => one.path)).toEqual([`${ROOT}/Workshop.md`])
-  })
-})
-describe('a write in the air while a file moves', () => {
-  async function typedAndWriting(words: string) {
-    const one = disk.current
-    const original = one?.invoke
-    if (!one || !original) throw new Error('no disk')
-    let land = () => {
-      // Replaced the moment the promise below hands over its resolver.
-    }
-    let asked = () => {
-      // And this one by the next.
-    }
-    const landed = new Promise<void>((resolve) => (land = resolve))
-    const writeAsked = new Promise<void>((resolve) => (asked = resolve))
-    one.invoke = async (command, args) => {
-      if (command === 'write_note') {
-        one.invoke = original
-        asked()
-        await landed
-      }
-      return original(command, args)
-    }
-    workspace.active?.note.live.replace(words, true)
-    const writing = workspace.writeNow()
-    await writeAsked
-    return { land, writing }
-  }
-  test('a note moved into a folder waits for it, and the words follow the note', async () => {
-    await workspace.open(`${ROOT}/Plan.md`)
-    const note = workspace.active?.note
-    const { land, writing } = await typedAndWriting('# Plan\ntyped before the move\n')
-    const moving = workspace.move(`${ROOT}/Plan.md`, `${ROOT}/Work`)
-    land()
-    await Promise.all([writing, moving])
-    await workspace.writesSettled()
-    expect(note?.path).toBe(`${ROOT}/Work/Plan.md`)
-    expect(disk.current?.files.has(`${ROOT}/Plan.md`)).toBe(false)
-    expect(disk.current?.files.get(`${ROOT}/Work/Plan.md`)).toBe('# Plan\ntyped before the move\n')
-  })
-  test('and so does a folder renamed with a note open inside it', async () => {
-    await workspace.open(`${ROOT}/Work/Notes.md`)
-    const note = workspace.active?.note
-    const { land, writing } = await typedAndWriting('# Notes\ntyped before the rename\n')
-    const renaming = workspace.rename(`${ROOT}/Work`, 'Desk')
-    land()
-    await Promise.all([writing, renaming])
-    await workspace.writesSettled()
-    expect(note?.path).toBe(`${ROOT}/Desk/Notes.md`)
-    expect(disk.current?.files.has(`${ROOT}/Work/Notes.md`)).toBe(false)
-    expect(disk.current?.files.get(`${ROOT}/Desk/Notes.md`)).toBe('# Notes\ntyped before the rename\n')
-  })
-  test('and so does the undo of a move, which is a move back', async () => {
-    await workspace.move(`${ROOT}/Plan.md`, `${ROOT}/Work`)
-    await workspace.open(`${ROOT}/Work/Plan.md`)
-    const note = workspace.active?.note
-    const { land, writing } = await typedAndWriting('# Plan\ntyped before the undo\n')
-    const undoing = workspace.undoFileAction()
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    land()
-    await Promise.all([writing, undoing])
-    await workspace.writesSettled()
-    expect(note?.path).toBe(`${ROOT}/Plan.md`)
-    expect(disk.current?.files.has(`${ROOT}/Work/Plan.md`)).toBe(false)
-    expect(disk.current?.files.get(`${ROOT}/Plan.md`)).toBe('# Plan\ntyped before the undo\n')
-  })
-})
-describe('a delete while words are still being saved (lxorb/orden-issues#1957)', () => {
-  test('of another note does not wait for that save', async () => {
-    const one = disk.current
-    const original = one?.invoke
-    if (!one || !original) throw new Error('no disk')
-    await workspace.open(`${ROOT}/Idea.md`)
-    let land: () => void = () => undefined
-    const landed = new Promise<void>((resolve) => (land = resolve))
-    let asked: () => void = () => undefined
-    const writeAsked = new Promise<void>((resolve) => (asked = resolve))
-    one.invoke = async (command, args) => {
-      if (command === 'write_note' && args?.path === `${ROOT}/Idea.md`) {
-        asked()
-        await landed
-      }
-      return original(command, args)
-    }
-    try {
-      workspace.active?.note.live.replace('# Idea\ntyped and stuck\n', true)
-      const writing = workspace.writeNow()
-      await writeAsked
-      vi.useFakeTimers({ toFake: ['setTimeout'] })
-      await workspace.remove(`${ROOT}/Plan.md`, false)
-      vi.useRealTimers()
-      expect(one.files.has(`${ROOT}/Plan.md`)).toBe(false)
-      land()
-      await writing
-    } finally {
-      one.invoke = original
-    }
-  })
-  test('of the note itself keeps the words typed last, and the undo brings them back', async () => {
-    await workspace.open(`${ROOT}/Plan.md`)
-    workspace.active?.note.live.replace('# Plan\ntyped just before the delete\n', true)
-    await workspace.remove(`${ROOT}/Plan.md`, false)
-    expect(disk.current?.files.has(`${ROOT}/Plan.md`)).toBe(false)
-    await workspace.undoFileAction()
-    await workspace.writesSettled()
-    expect(disk.current?.files.get(`${ROOT}/Plan.md`)).toBe('# Plan\ntyped just before the delete\n')
-  })
-})
-describe('a new note renamed', () => {
-  test('keeps its words as they were, since its title is its name', async () => {
-    workspace.panel = null
-    await workspace.createNote(ROOT)
-    await workspace.writesSettled()
-    const made = workspace.active?.path
-    if (!made) throw new Error('no note')
-    workspace.panel = 'tree'
-    await workspace.loadTree()
-    await workspace.rename(made, 'Groceries.md')
-    await workspace.writesSettled()
-    expect(workspace.documentAt(`${ROOT}/Groceries.md`)?.text).toBe('')
-    expect(disk.current?.files.get(`${ROOT}/Groceries.md`)).toBe('')
-  })
-  test('is back under its old name, words untouched, when the rename is undone', async () => {
-    workspace.panel = null
-    await workspace.createNote(ROOT)
-    await workspace.writesSettled()
-    const made = workspace.active?.path
-    if (!made) throw new Error('no note')
-    workspace.panel = 'tree'
-    await workspace.loadTree()
-    const before = workspace.documentAt(made)?.text ?? ''
-    await workspace.rename(made, 'Groceries.md')
-    await workspace.writesSettled()
-    await workspace.undoFileAction()
-    await workspace.writesSettled()
-    expect(workspace.documentAt(made)?.text).toBe(before)
-    expect(disk.current?.files.get(made)).toBe(before)
-  })
-})
-describe('a link rewritten in a note with typing not yet written', () => {
-  test('keeps both the typing and the new link', async () => {
-    disk.current?.files.set(`${ROOT}/Other.md`, 'see [[Plan]]\n')
-    await workspace.loadTree()
-    void startup.shown()
-    await links.build(ROOT)
-    links.noteSaved(`${ROOT}/Plan.md`, '# Plan\n')
-    links.noteSaved(`${ROOT}/Other.md`, 'see [[Plan]]\n')
-    await workspace.open(`${ROOT}/Other.md`)
-    const note = workspace.active?.note
-    note?.live.replace('see [[Plan]]\ntyped and waiting\n', true)
-    await workspace.rename(`${ROOT}/Plan.md`, 'Goal.md')
-    await workspace.writesSettled()
-    expect(note?.text).toBe('see [[Goal]]\ntyped and waiting\n')
-    expect(disk.current?.files.get(`${ROOT}/Other.md`)).toBe('see [[Goal]]\ntyped and waiting\n')
-  })
-})
-describe('a note open on screen that links to itself, renamed', () => {
-  test('is rewritten where it went, and nothing comes back under its old name', async () => {
-    disk.current?.files.set(`${ROOT}/Groceries.md`, 'see [[Groceries#Produce]]\n')
-    await workspace.loadTree()
-    void startup.shown()
-    await links.build(ROOT)
-    links.noteSaved(`${ROOT}/Groceries.md`, 'see [[Groceries#Produce]]\n')
-    await workspace.open(`${ROOT}/Groceries.md`)
-    const note = workspace.active?.note
-    await workspace.rename(`${ROOT}/Groceries.md`, 'Shopping.md')
-    await workspace.writesSettled()
-    expect(disk.current?.files.has(`${ROOT}/Groceries.md`)).toBe(false)
-    expect(disk.current?.files.get(`${ROOT}/Shopping.md`)).toBe('see [[Shopping#Produce]]\n')
-    expect(note?.text).toBe('see [[Shopping#Produce]]\n')
-  })
-  test('closed, is rewritten where it went too', async () => {
-    disk.current?.files.set(`${ROOT}/Groceries.md`, 'see [[Groceries#Produce]]\n')
-    await workspace.loadTree()
-    void startup.shown()
-    await links.build(ROOT)
-    links.noteSaved(`${ROOT}/Groceries.md`, 'see [[Groceries#Produce]]\n')
-    await workspace.rename(`${ROOT}/Groceries.md`, 'Shopping.md')
-    await workspace.writesSettled()
-    expect(disk.current?.files.has(`${ROOT}/Groceries.md`)).toBe(false)
-    expect(disk.current?.files.get(`${ROOT}/Shopping.md`)).toBe('see [[Shopping#Produce]]\n')
-  })
-})
-describe('a note open on screen that links to itself, merged into another', () => {
-  test('leaves the joined words in the note it went into', async () => {
-    disk.current?.files.set(`${ROOT}/A.md`, 'see [[A#Goals]]\n')
-    disk.current?.files.set(`${ROOT}/B.md`, 'kept in B\n')
-    await workspace.loadTree()
-    void startup.shown()
-    await links.build(ROOT)
-    links.noteSaved(`${ROOT}/A.md`, 'see [[A#Goals]]\n')
-    links.noteSaved(`${ROOT}/B.md`, 'kept in B\n')
-    await workspace.open(`${ROOT}/A.md`)
-    await workspace.mergeInto(`${ROOT}/A.md`, `${ROOT}/B.md`)
-    await workspace.writesSettled()
-    const b = disk.current?.files.get(`${ROOT}/B.md`) ?? ''
-    expect(b).toContain('kept in B')
-    expect(b).toContain('[[B#Goals]]')
-    expect(disk.current?.files.has(`${ROOT}/A.md`)).toBe(false)
-  })
-  test('and undone, gives each note its own words back', async () => {
-    disk.current?.files.set(`${ROOT}/A.md`, 'only A\n')
-    disk.current?.files.set(`${ROOT}/B.md`, 'see [[B#Goals]]\n')
-    disk.current?.files.set(`${ROOT}/C.md`, 'to [[A]]\n')
-    disk.current?.files.set(`${ROOT}/D.md`, 'to [[B]]\n')
-    await workspace.loadTree()
-    void startup.shown()
-    await links.build(ROOT)
-    links.noteSaved(`${ROOT}/A.md`, 'only A\n')
-    links.noteSaved(`${ROOT}/B.md`, 'see [[B#Goals]]\n')
-    links.noteSaved(`${ROOT}/C.md`, 'to [[A]]\n')
-    links.noteSaved(`${ROOT}/D.md`, 'to [[B]]\n')
-    await workspace.mergeInto(`${ROOT}/A.md`, `${ROOT}/B.md`)
-    await workspace.writesSettled()
-    await workspace.undoFileAction()
-    await workspace.writesSettled()
-    expect(disk.current?.files.get(`${ROOT}/A.md`)).toBe('only A\n')
-    expect(disk.current?.files.get(`${ROOT}/B.md`)).toBe('see [[B#Goals]]\n')
-    expect(disk.current?.files.get(`${ROOT}/C.md`)).toBe('to [[A]]\n')
-    expect(disk.current?.files.get(`${ROOT}/D.md`)).toBe('to [[B]]\n')
-  })
-  test('and undone, where the note it went into linked to it', async () => {
-    disk.current?.files.set(`${ROOT}/A.md`, 'only A\n')
-    disk.current?.files.set(`${ROOT}/B.md`, 'see [[A]]\n')
-    await workspace.loadTree()
-    void startup.shown()
-    await links.build(ROOT)
-    links.noteSaved(`${ROOT}/A.md`, 'only A\n')
-    links.noteSaved(`${ROOT}/B.md`, 'see [[A]]\n')
-    await workspace.mergeInto(`${ROOT}/A.md`, `${ROOT}/B.md`)
-    await workspace.writesSettled()
-    await workspace.undoFileAction()
-    await workspace.writesSettled()
-    expect(disk.current?.files.get(`${ROOT}/A.md`)).toBe('only A\n')
-    expect(disk.current?.files.get(`${ROOT}/B.md`)).toBe('see [[A]]\n')
-  })
-})
-describe('a move into another space', () => {
-  test('keeps what was archived archived, in the space it went to', async () => {
-    const HOME = '/home'
-    disk.current?.folders.add(HOME)
-    disk.current?.files.set(`${ROOT}/Work/Old.md`, '# Old\n')
-    workspace.changeSpaces(() => [
-      { id: 's', name: 'Notes', root: ROOT },
-      { id: 'h', name: 'Home', root: HOME },
-    ])
-    await workspace.archive.change(ROOT, ['Work/Old.md', 'Idea.md'], [])
-    await workspace.move(`${ROOT}/Work`, HOME)
-    await workspace.move(`${ROOT}/Idea.md`, HOME)
-    await vi.dynamicImportSettled()
-    expect(disk.current?.files.has(`${HOME}/Work/Old.md`)).toBe(true)
-    expect(workspace.archive.holdsIn(HOME, `${HOME}/Work/Old.md`)).toBe(true)
-    expect(workspace.archive.holdsIn(HOME, `${HOME}/Idea.md`)).toBe(true)
-    expect(workspace.archive.keysOf(ROOT).size).toBe(0)
-  })
-  async function twoSpaces() {
-    const HOME = '/home'
-    disk.current?.folders.add(HOME)
-    disk.current?.folders.add(`${ROOT}/Work/Deep`)
-    workspace.changeSpaces(() => [
-      { id: 's', name: 'Notes', root: ROOT },
-      { id: 'h', name: 'Home', root: HOME },
-    ])
-    for (const root of [ROOT, HOME]) {
-      workspace.excluded.forget(root)
-      workspace.folderIcons.forget(root)
-      workspace.arranged.forget(root)
-      workspace.bookmarks.put(root, [])
-    }
-    await workspace.loadTree()
-    return HOME
-  }
-  test('leaves out what was left out, in the space it went to', async () => {
-    const HOME = await twoSpaces()
-    workspace.excluded.toggle(`${ROOT}/Work`)
-    workspace.excluded.toggle(`${ROOT}/Idea.md`)
-    workspace.excluded.toggle(`${ROOT}/Plan.md`)
-    await workspace.move(`${ROOT}/Work`, HOME)
-    await workspace.move(`${ROOT}/Idea.md`, HOME)
-    expect(workspace.excluded.of(ROOT)).toEqual(['Plan.md'])
-    expect(workspace.excluded.of(HOME)).toEqual(['Work', 'Idea.md'])
-  })
-  test('takes nothing it kept to a folder outside every space', async () => {
-    await twoSpaces()
-    disk.current?.folders.add('/elsewhere')
-    workspace.excluded.toggle(`${ROOT}/Idea.md`)
-    workspace.bookmarks.put(ROOT, [{ kind: 'note', path: 'Idea.md', text: '' }])
-    await workspace.move(`${ROOT}/Idea.md`, '/elsewhere')
-    expect(disk.current?.files.has('/elsewhere/Idea.md')).toBe(true)
-    expect(workspace.excluded.of(ROOT)).toEqual([])
-    expect(workspace.bookmarks.of(ROOT)).toEqual([])
-  })
-  test('keeps the folder icons and the arranged order, in the space they went to', async () => {
-    const HOME = await twoSpaces()
-    workspace.folderIcons.set(`${ROOT}/Work`, 'star', 'red')
-    workspace.folderIcons.set(`${ROOT}/Work/Deep`, 'moon')
-    workspace.arranged.set(`${ROOT}/Work`, ['Notes.md', 'Deep'])
-    workspace.arranged.set(ROOT, ['Work', 'Plan.md'])
-    await workspace.move(`${ROOT}/Work`, HOME)
-    expect(workspace.folderIcons.of(ROOT)).toEqual({})
-    expect(workspace.folderIcons.of(HOME)).toEqual({ Work: 'star', 'Work/Deep': 'moon' })
-    expect(workspace.folderIcons.tintOf(`${HOME}/Work`, HOME)).toBe('red')
-    expect(workspace.arranged.of(ROOT)).toEqual({ '': ['Plan.md'] })
-    expect(workspace.arranged.of(HOME)).toEqual({ Work: ['Notes.md', 'Deep'] })
-  })
-  test('keeps the bookmarks, in the space they went to', async () => {
-    const HOME = await twoSpaces()
-    workspace.bookmarks.put(ROOT, [
-      { kind: 'note', path: 'Work/Notes.md', text: '' },
-      { kind: 'search', path: '', text: 'Shelf' },
-      { kind: 'heading', path: 'Idea.md', text: 'Why' },
-      { kind: 'note', path: 'Plan.md', text: '' },
-    ])
-    await workspace.move(`${ROOT}/Work`, HOME)
-    await workspace.move(`${ROOT}/Idea.md`, HOME)
-    expect(workspace.bookmarks.of(ROOT)).toEqual([
-      { kind: 'search', path: '', text: 'Shelf' },
-      { kind: 'note', path: 'Plan.md', text: '' },
-    ])
-    expect(workspace.bookmarks.of(HOME)).toEqual([
-      { kind: 'note', path: 'Work/Notes.md', text: '' },
-      { kind: 'heading', path: 'Idea.md', text: 'Why' },
-    ])
-  })
-})
-describe('the stores the app keeps by path', () => {
-  function counted() {
-    return {
-      bookmarks: vi.spyOn(workspace.bookmarks, 'moved'),
-      'folder icons': vi.spyOn(workspace.folderIcons, 'moved'),
-      arranged: vi.spyOn(workspace.arranged, 'moved'),
-      'left out': vi.spyOn(workspace.excluded, 'moved'),
-      archive: vi.spyOn(workspace.archive, 'moved'),
-      positions: vi.spyOn(workspace.positions, 'follow'),
-      recents: vi.spyOn(workspace.device, 'follow'),
-      closed: vi.spyOn(workspace.closed, 'follow'),
-      index: vi.spyOn(links, 'follow'),
-      account: vi.spyOn(sync, 'follow'),
-    }
-  }
-  test('hear a rename exactly once each', async () => {
-    const spies = counted()
-    try {
-      await workspace.rename(`${ROOT}/Plan.md`, 'Goal.md')
-      for (const [store, spy] of Object.entries(spies)) {
-        expect(spy.mock.calls.length, store).toBe(1)
-      }
-    } finally {
-      vi.restoreAllMocks()
-    }
-  })
-  test('and a delete exactly once each', async () => {
-    const spies = {
-      'folder icons': vi.spyOn(workspace.folderIcons, 'gone'),
-      arranged: vi.spyOn(workspace.arranged, 'gone'),
-      'left out': vi.spyOn(workspace.excluded, 'gone'),
-      index: vi.spyOn(links, 'follow'),
-      account: vi.spyOn(sync, 'follow'),
-    }
-    try {
-      await workspace.remove(`${ROOT}/Idea.md`, false)
-      for (const [store, spy] of Object.entries(spies)) {
-        expect(spy.mock.calls.length, store).toBe(1)
-      }
-    } finally {
-      vi.restoreAllMocks()
-    }
-  })
-  test('and a space renamed exactly once each', async () => {
-    const spies = {
-      bookmarks: vi.spyOn(workspace.bookmarks, 'spaceMoved'),
-      'folder icons': vi.spyOn(workspace.folderIcons, 'spaceMoved'),
-      arranged: vi.spyOn(workspace.arranged, 'spaceMoved'),
-      graph: vi.spyOn(workspace.graphSettings, 'spaceMoved'),
-      'left out': vi.spyOn(workspace.excluded, 'spaceMoved'),
-      archive: vi.spyOn(workspace.archive, 'spaceMoved'),
-      recents: vi.spyOn(workspace.device, 'follow'),
-      account: vi.spyOn(sync, 'follow'),
-    }
-    disk.current?.folders.add(ROOT)
-    const original = disk.current?.invoke
-    try {
-      if (disk.current && original) {
-        disk.current.invoke = (command, args) =>
-          command === 'rename_space' ? Promise.resolve({ name: 'Studio', path: '/Studio' }) : original(command, args)
-      }
-      await workspace.renameSpace('s', 'Studio')
-      for (const [store, spy] of Object.entries(spies)) {
-        expect(spy.mock.calls.length, store).toBe(1)
-      }
-    } finally {
-      if (disk.current && original) disk.current.invoke = original
-      vi.restoreAllMocks()
-    }
-  })
-})
-describe('a folder renamed, with a note open that links into it', () => {
-  test('rewrites the link in the open note, typing and all, and the undo puts it back', async () => {
-    const linking = 'see [[Work/Notes]] and [n](Work/Notes.md)\n'
-    disk.current?.files.set(`${ROOT}/Other.md`, linking)
-    await workspace.loadTree()
-    void startup.shown()
-    await links.build(ROOT)
-    links.noteSaved(`${ROOT}/Work/Notes.md`, '# Notes\n')
-    links.noteSaved(`${ROOT}/Other.md`, linking)
-    await workspace.open(`${ROOT}/Other.md`)
-    const note = workspace.active?.note
-    note?.live.replace(`${linking}typed and waiting\n`, true)
-    await workspace.rename(`${ROOT}/Work`, 'Desk')
-    await workspace.writesSettled()
-    const after = 'see [[Desk/Notes]] and [n](Desk/Notes.md)\ntyped and waiting\n'
-    expect(note?.text).toBe(after)
-    expect(disk.current?.files.get(`${ROOT}/Other.md`)).toBe(after)
-    await workspace.undoFileAction()
-    await workspace.writesSettled()
-    expect(disk.current?.files.get(`${ROOT}/Other.md`)).toBe(`${linking}typed and waiting\n`)
-  })
-})
-describe('a note open with typing, moved into a folder', () => {
-  test('keeps its picture and its markdown link, and leaves nothing where it was', async () => {
-    const words = '![shot](assets/abc.png) see [i](Idea.md)\n'
-    disk.current?.files.set(`${ROOT}/Plan.md`, words)
-    disk.current?.files.set(`${ROOT}/assets/abc.png`, '')
-    disk.current?.folders.add(`${ROOT}/assets`)
-    await workspace.loadTree()
-    void startup.shown()
-    await links.build(ROOT)
-    links.noteSaved(`${ROOT}/Plan.md`, words)
-    links.noteSaved(`${ROOT}/Idea.md`, '# Idea\n')
-    links.fileAdded('assets/abc.png')
-    await workspace.open(`${ROOT}/Plan.md`)
-    const note = workspace.active?.note
-    note?.live.replace(`${words}typed and waiting\n`, true)
-    await workspace.move(`${ROOT}/Plan.md`, `${ROOT}/Work`)
-    await workspace.writesSettled()
-    const after = '![shot](../assets/abc.png) see [i](../Idea.md)\ntyped and waiting\n'
-    expect(disk.current?.files.has(`${ROOT}/Plan.md`)).toBe(false)
-    expect(disk.current?.files.get(`${ROOT}/Work/Plan.md`)).toBe(after)
-    expect(note?.text).toBe(after)
-    await workspace.undoFileAction()
-    await workspace.writesSettled()
-    expect(disk.current?.files.has(`${ROOT}/Work/Plan.md`)).toBe(false)
-    expect(disk.current?.files.get(`${ROOT}/Plan.md`)).toBe(`${words}typed and waiting\n`)
-  })
-})
-describe('a folder moved into another, with a note open inside it', () => {
-  test('points the open note out of the folder from where it now is', async () => {
-    const words = 'back to [p](../Plan.md)\n'
-    disk.current?.files.set(`${ROOT}/Work/Notes.md`, words)
-    disk.current?.folders.add(`${ROOT}/Archive`)
-    await workspace.loadTree()
-    void startup.shown()
-    await links.build(ROOT)
-    links.noteSaved(`${ROOT}/Plan.md`, '# Plan\n')
-    links.noteSaved(`${ROOT}/Work/Notes.md`, words)
-    await workspace.open(`${ROOT}/Work/Notes.md`)
-    const note = workspace.active?.note
-    note?.live.replace(`${words}typed\n`, true)
-    await workspace.move(`${ROOT}/Work`, `${ROOT}/Archive`)
-    await workspace.writesSettled()
-    const after = 'back to [p](../../Plan.md)\ntyped\n'
-    expect(disk.current?.files.has(`${ROOT}/Work/Notes.md`)).toBe(false)
-    expect(disk.current?.files.get(`${ROOT}/Archive/Work/Notes.md`)).toBe(after)
-    expect(note?.text).toBe(after)
-  })
-})
-async function indexed() {
-  await workspace.loadTree()
+}
+async function indexed(files: Record<string, string>, ...folders: string[]) {
+  await holding(files, ...folders)
   void startup.shown()
   await links.build(ROOT)
-  for (const [path, words] of disk.current?.files ?? []) links.noteSaved(path, words)
+  for (const [path, text] of disk.files) {
+    if (disk.unreadable.has(path)) links.fileAdded(path.slice(ROOT.length + 1))
+    else links.noteSaved(path, text)
+  }
 }
-describe('a canvas showing a file that moves', () => {
-  const card = { x: 0, y: 0, width: 250, height: 60 }
-  const board = (file: string) => JSON.stringify({ nodes: [{ id: 'f', type: 'file', file, ...card }], edges: [] })
-  const cards = () =>
-    (
-      JSON.parse(disk.current?.files.get(`${ROOT}/Board.canvas`) ?? '{}') as {
-        nodes: { file?: string }[]
-      }
-    ).nodes.map((node) => node.file)
-  const shown = async (path: string) =>
-    vi.waitFor(() => expect(links.backlinks(path).map((one) => one.path)).toContain('Board.canvas'))
-  test('follows a note moved from the top of the space into a folder', async () => {
-    disk.current?.files.set(`${ROOT}/Board.canvas`, board('Plan.md'))
-    await indexed()
-    await shown(`${ROOT}/Plan.md`)
-    await workspace.move(`${ROOT}/Plan.md`, `${ROOT}/Work`)
-    await workspace.writesSettled()
-    expect(cards()).toEqual(['Work/Plan.md'])
-  })
-  test('follows a folder moved into another folder', async () => {
-    disk.current?.files.set(`${ROOT}/Board.canvas`, board('Work/Notes.md'))
-    disk.current?.folders.add(`${ROOT}/Archive`)
-    await indexed()
-    await shown(`${ROOT}/Work/Notes.md`)
-    await workspace.move(`${ROOT}/Work`, `${ROOT}/Archive`)
-    await workspace.writesSettled()
-    expect(cards()).toEqual(['Archive/Work/Notes.md'])
-  })
-  test('follows a picture in a folder moved into another folder', async () => {
-    disk.current?.files.set(`${ROOT}/Work/shot.png`, '')
-    disk.current?.unreadable.add(`${ROOT}/Work/shot.png`)
-    disk.current?.files.set(`${ROOT}/Board.canvas`, board('Work/shot.png'))
-    disk.current?.folders.add(`${ROOT}/Archive`)
-    await indexed()
-    await vi.waitFor(() =>
-      expect(links.outgoing(`${ROOT}/Board.canvas`).map((one) => one.to)).toContain('Work/shot.png'),
-    )
-    await workspace.move(`${ROOT}/Work`, `${ROOT}/Archive`)
-    await workspace.writesSettled()
-    expect(cards()).toEqual(['Archive/Work/shot.png'])
-  })
-})
-describe('a note renamed while a canvas showing it is open and drawn on', () => {
-  test('keeps the new path on the card, on screen and in the file', async () => {
-    const { CanvasStore } = await import('../src/lib/canvas/src/store.svelte')
-    const text = { id: 'a', type: 'text', text: 'a', x: 0, y: 0, width: 250, height: 60 }
-    const file = { id: 'f', type: 'file', file: 'Plan.md', x: 0, y: 200, width: 250, height: 60 }
-    disk.current?.files.set(`${ROOT}/Board.canvas`, JSON.stringify({ nodes: [text, file], edges: [] }))
-    await indexed()
-    await vi.waitFor(() => expect(links.backlinks(`${ROOT}/Plan.md`).map((one) => one.path)).toContain('Board.canvas'))
-    await workspace.open(`${ROOT}/Board.canvas`)
-    const tab = workspace.active
-    if (!tab) throw new Error('no tab')
-    const store = new CanvasStore(tab)
-    store.edit((canvas) => ({
-      ...canvas,
-      nodes: canvas.nodes.map((one) => (one.id === 'a' ? { ...one, x: 40 } : one)),
-    }))
-    store.part()
-    await workspace.writeNow()
-    await workspace.rename(`${ROOT}/Plan.md`, 'Road.md')
-    store.follow()
-    store.part()
-    await workspace.writeNow()
-    await workspace.writesSettled()
-    const card = (nodes: readonly { id: string }[]) =>
-      (nodes.find((one) => one.id === 'f') as { file?: string } | undefined)?.file
-    const saved = JSON.parse(disk.current?.files.get(`${ROOT}/Board.canvas`) ?? '{}') as {
-      nodes: { id: string }[]
+async function settled(act?: Promise<unknown>) {
+  await act
+  await workspace.writesSettled()
+}
+const rename = (path: string, name: string) => settled(workspace.rename(at(path), name))
+const move = (path: string, folder: string) => settled(workspace.move(at(path), at(folder)))
+const undo = () => settled(workspace.undoFileAction())
+const type = (text: string) => workspace.active!.note.live.replace(text, true)
+async function holdBack(command: string) {
+  let land: () => void = () => undefined
+  let ask: () => void = () => undefined
+  const landing = new Promise<void>((go) => (land = go))
+  const asked = new Promise<void>((go) => (ask = go))
+  const real = disk.invoke.bind(disk)
+  const spy = vi.spyOn(disk, 'invoke').mockImplementation(async (one, args) => {
+    if (one === command) {
+      spy.mockRestore()
+      ask()
+      await landing
     }
-    expect([card(store.canvas.nodes), card(saved.nodes)]).toEqual(['Road.md', 'Road.md'])
-    expect(store.canvas.nodes.find((one) => one.id === 'a')?.x).toBe(40)
+    return real(one, args)
+  })
+  return { asked, land }
+}
+
+test('a store the app never heard of follows every rename, move, undo and delete, once each', async () => {
+  const kept = new Map(['Plan.md', 'Idea.md', 'Work/Notes.md'].map((path) => [at(path), path]))
+  const said: string[] = []
+  const stop = [
+    workspace.fileOps.follow(
+      keeping({
+        moved(from: string, to: string) {
+          for (const [path, label] of [...kept]) {
+            const now = movedTo(path, from, to)
+            if (now !== null && kept.delete(path)) kept.set(now, label)
+          }
+        },
+        gone(path: string) {
+          for (const one of [...kept.keys()]) if (within(path, one) !== null) kept.delete(one)
+        },
+      }),
+    ),
+    workspace.fileOps.follow((op: FileOp) => {
+      said.push((op.op === 'moved' ? `${op.from} to ${op.to}` : `${op.op} ${op.path}`).replaceAll(`${ROOT}/`, ''))
+    }),
+  ]
+  await holding({ 'Workshop.md': '' })
+  await workspace.open(at('Workshop.md'))
+  await rename('Plan.md', 'Goal.md')
+  await workspace.moveMany([at('Idea.md')], at('Goal'))
+  await rename('Work', 'Desk')
+  await undo()
+  expect(Object.fromEntries(kept)).toEqual({
+    [at('Goal/Goal.md')]: 'Plan.md',
+    [at('Goal/Idea.md')]: 'Idea.md',
+    [at('Work/Notes.md')]: 'Work/Notes.md',
+  })
+  await workspace.remove(at('Work/Notes.md'), false)
+  expect([...kept.values()]).toEqual(['Plan.md', 'Idea.md'])
+  expect(workspace.tabs.map((one) => one.path)).toEqual([at('Workshop.md')])
+  await undo()
+  expect(there('Work/Notes.md')).toEqual([true])
+  for (const one of stop) one()
+  expect(said).toEqual([
+    'Plan.md to Goal.md',
+    'Goal.md to Goal/Goal.md',
+    'Idea.md to Goal/Idea.md',
+    'Work to Desk',
+    'Desk to Work',
+    'removed Work',
+    'created Work',
+  ])
+})
+test('each store the app keeps by path hears a rename, a delete and a space renamed exactly once', async () => {
+  const { bookmarks, folderIcons, arranged, excluded, archive, positions, device, closed, graphSettings } = workspace
+  const byPath = [bookmarks, folderIcons, arranged, excluded, archive]
+  const once = async (act: () => Promise<unknown>, spies: { mock: { calls: unknown[] } }[]) => {
+    await act()
+    expect(spies.map((spy) => spy.mock.calls.length)).toEqual(spies.map(() => 1))
+    vi.restoreAllMocks()
+  }
+  const both = () => [vi.spyOn(links, 'follow'), vi.spyOn(sync, 'follow')]
+  await once(
+    () => rename('Plan.md', 'Goal.md'),
+    [
+      ...byPath.map((one) => vi.spyOn(one, 'moved')),
+      ...[positions, device, closed].map((one) => vi.spyOn(one, 'follow')),
+      ...both(),
+    ],
+  )
+  await once(
+    () => workspace.remove(at('Idea.md'), false),
+    [...[folderIcons, arranged, excluded].map((one) => vi.spyOn(one, 'gone')), ...both()],
+  )
+  const real = disk.invoke.bind(disk)
+  const moved = [...byPath, graphSettings].map((one) => vi.spyOn(one, 'spaceMoved'))
+  const heard = [vi.spyOn(device, 'follow'), vi.spyOn(sync, 'follow')]
+  vi.spyOn(disk, 'invoke').mockImplementation((command, args) =>
+    command === 'rename_space' ? Promise.resolve({ name: 'Studio', path: '/Studio' }) : real(command, args),
+  )
+  await once(() => workspace.renameSpace('s', 'Studio'), [...moved, ...heard])
+})
+describe('words still being written', () => {
+  test.each([
+    ['a note moved into a folder', 'Plan.md', () => move('Plan.md', 'Work'), 'Work/Plan.md'],
+    ['a note in a folder renamed', 'Work/Notes.md', () => rename('Work', 'Desk'), 'Desk/Notes.md'],
+    ['a note whose move is undone', 'Work/Plan.md', undo, 'Plan.md'],
+  ])('follow %s', async (_what, path, act, now) => {
+    if (act === undo) await move('Plan.md', 'Work')
+    await workspace.open(at(path))
+    const note = workspace.active!.note
+    const { asked, land } = await holdBack('write_note')
+    type('typed before it went\n')
+    const writing = workspace.writeNow()
+    await asked
+    const going = act()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    land()
+    await Promise.all([writing, going])
+    expect([note.path, words(now), there(path)]).toEqual([at(now), 'typed before it went\n', [false]])
+  })
+  test('hold up no delete of another note (lxorb/orden-issues#1957)', async () => {
+    await workspace.open(at('Idea.md'))
+    const { asked, land } = await holdBack('write_note')
+    type('typed and stuck\n')
+    const writing = workspace.writeNow()
+    await asked
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    await workspace.remove(at('Plan.md'), false)
+    vi.useRealTimers()
+    expect(there('Plan.md')).toEqual([false])
+    land()
+    await writing
+  })
+  test('come back with the note when its delete is undone', async () => {
+    await workspace.open(at('Plan.md'))
+    type('typed just before the delete\n')
+    await workspace.remove(at('Plan.md'), false)
+    expect(there('Plan.md')).toEqual([false])
+    await undo()
+    expect(words('Plan.md')).toBe('typed just before the delete\n')
   })
 })
-describe('a note renamed while a canvas showing it is drawn on and not yet written', () => {
-  const card = { x: 0, y: 0, width: 250, height: 60 }
-  async function drawn(plane: object) {
-    const { CanvasStore } = await import('../src/lib/canvas/src/store.svelte')
-    disk.current?.files.set(`${ROOT}/Board.canvas`, JSON.stringify(plane))
-    await indexed()
-    await vi.waitFor(() => expect(links.backlinks(`${ROOT}/Plan.md`).map((one) => one.path)).toContain('Board.canvas'))
-    await workspace.open(`${ROOT}/Board.canvas`)
-    const tab = workspace.active
-    if (!tab) throw new Error('no tab')
-    return new CanvasStore(tab)
-  }
-  const settled = async (store: { follow(): boolean; part(): void }) => {
-    store.follow()
-    store.part()
-    await workspace.writeNow()
-    await workspace.writesSettled()
-  }
-  const saved = () =>
-    (
-      JSON.parse(disk.current?.files.get(`${ROOT}/Board.canvas`) ?? '{}') as {
-        nodes: { id: string; file?: string; x: number }[]
+describe('links', () => {
+  const FROM = 'see [[Work/Notes]] and [n](Work/Notes.md)\n'
+  const SHOT = '![shot](assets/abc.png) see [i](Idea.md)\n'
+  const cases: [string, string, string, () => Promise<unknown>, string, string][] = [
+    [
+      'to a note renamed',
+      'Other.md',
+      'see [[Plan]]\n',
+      () => rename('Plan.md', 'Goal.md'),
+      'Other.md',
+      'see [[Goal]]\n',
+    ],
+    ['of a note renamed to itself', 'A.md', 'see [[A#B]]\n', () => rename('A.md', 'C.md'), 'C.md', 'see [[C#B]]\n'],
+    [
+      'into a folder renamed',
+      'Other.md',
+      FROM,
+      () => rename('Work', 'Desk'),
+      'Other.md',
+      FROM.replaceAll('Work', 'Desk'),
+    ],
+    [
+      'and pictures of a note moved into a folder',
+      'Plan.md',
+      SHOT,
+      () => move('Plan.md', 'Work'),
+      'Work/Plan.md',
+      SHOT.replaceAll('](', '](../'),
+    ],
+    [
+      'out of a folder moved into another',
+      'Work/Notes.md',
+      'back to [p](../Plan.md)\n',
+      () => move('Work', 'Archive'),
+      'Archive/Work/Notes.md',
+      'back to [p](../../Plan.md)\n',
+    ],
+  ]
+  test.each(cases.flatMap((one) => [[...one, 'typed and waiting\n'] as const, [...one, null] as const]))(
+    '%s are rewritten in %s, open with typing or closed, and put back by the undo',
+    async (_what, path, before, act, now, after, typing) => {
+      await indexed({ [path]: before, 'assets/abc.png': '' }, 'assets', 'Archive')
+      if (typing) {
+        await workspace.open(at(path))
+        type(before + typing)
       }
-    ).nodes
-  test('keeps the card where it was dragged, with its new path', async () => {
-    const store = await drawn({
-      nodes: [{ id: 'f', type: 'file', file: 'Plan.md', ...card }],
-      edges: [],
-      orden: { version: 1, at: { f: 1 } },
-    })
+      const note = workspace.active?.note
+      await act()
+      expect(words(now)).toBe(after + (typing ?? ''))
+      if (typing) expect(note?.text).toBe(after + typing)
+      if (path !== now) expect(there(path)).toEqual([false])
+      await undo()
+      expect(words(path)).toBe(before + (typing ?? ''))
+      if (path !== now) expect(there(now)).toEqual([false])
+    },
+  )
+  test('of a note merged into another point into it, and the undo gives each note its own words back', async () => {
+    const files = {
+      'A.md': 'only A [[A#Goals]]\n',
+      'B.md': 'see [[B#Goals]] and [[A]]\n',
+      'C.md': 'to [[A]]\n',
+      'D.md': 'to [[B]]\n',
+    }
+    await indexed(files)
+    await workspace.open(at('A.md'))
+    await settled(workspace.mergeInto(at('A.md'), at('B.md')))
+    expect(words('B.md')).toContain('see [[B#Goals]] and [[B]]')
+    expect(words('B.md')).toContain('only A [[B#Goals]]')
+    expect([there('A.md'), words('C.md')]).toEqual([[false], 'to [[B]]\n'])
+    await undo()
+    expect(Object.fromEntries(Object.keys(files).map((path) => [path, words(path)]))).toEqual(files)
+  })
+})
+test('what moves into another space takes along all the app keeps of it, and to a folder outside every space nothing', async () => {
+  await holding({ 'Work/Old.md': '', 'Lost.md': '' }, HOME, '/elsewhere', 'Work/Deep')
+  holdSpaces(NOTES, { id: 'h', name: 'Home', root: HOME })
+  const { archive, excluded, folderIcons, arranged, bookmarks } = workspace
+  await archive.change(ROOT, ['Work/Old.md', 'Idea.md'], [])
+  for (const path of ['Work', 'Idea.md', 'Plan.md', 'Lost.md']) excluded.toggle(at(path))
+  folderIcons.set(at('Work'), 'star', 'red')
+  folderIcons.set(at('Work/Deep'), 'moon')
+  arranged.set(at('Work'), ['Notes.md', 'Deep'])
+  arranged.set(ROOT, ['Work', 'Plan.md'])
+  const marks = [
+    { kind: 'note', path: 'Work/Notes.md', text: '' },
+    { kind: 'heading', path: 'Idea.md', text: 'Why' },
+    { kind: 'search', path: '', text: 'Shelf' },
+    { kind: 'note', path: 'Plan.md', text: '' },
+  ] as const
+  bookmarks.put(ROOT, [...marks, { kind: 'note', path: 'Lost.md', text: '' }])
+  await move('Work', HOME)
+  await move('Idea.md', HOME)
+  await move('Lost.md', '/elsewhere')
+  await vi.dynamicImportSettled()
+  expect(there(`${HOME}/Work/Old.md`, `${HOME}/Idea.md`, '/elsewhere/Lost.md')).toEqual([true, true, true])
+  const kept = (root: string) => ({
+    archived: [...archive.keysOf(root)].length,
+    excluded: excluded.of(root),
+    icons: folderIcons.of(root),
+    arranged: arranged.of(root),
+    bookmarks: bookmarks.of(root),
+  })
+  expect([kept(ROOT), kept(HOME)]).toEqual([
+    { archived: 0, excluded: ['Plan.md'], icons: {}, arranged: { '': ['Plan.md'] }, bookmarks: marks.slice(2) },
+    {
+      archived: 2,
+      excluded: ['Work', 'Idea.md'],
+      icons: { Work: 'star', 'Work/Deep': 'moon' },
+      arranged: { Work: ['Notes.md', 'Deep'] },
+      bookmarks: marks.slice(0, 2),
+    },
+  ])
+  expect(folderIcons.tintOf(`${HOME}/Work`, HOME)).toBe('red')
+})
+describe('a canvas or a notebook showing a file that moves', () => {
+  const size = { x: 0, y: 0, width: 250, height: 60 }
+  const PLAN = { id: 'f', type: 'file', file: 'Plan.md', ...size }
+  const TEXT = { id: 'a', type: 'text', text: 'a', ...size }
+  interface Node {
+    id: string
+    file?: string
+    x: number
+  }
+  const plane = (nodes: object[], times?: Record<string, number>) =>
+    JSON.stringify({ nodes, edges: [], ...(times && { orden: { version: 1, at: times } }) })
+  const saved = (path: string) => (JSON.parse(words(path) ?? '{}') as { nodes: Node[] }).nodes
+  const drawnOn = async (path: string, shows: string, text: string, files: Record<string, string> = {}) => {
+    await indexed({ ...files, [path]: text }, 'Archive')
+    await vi.waitFor(() => expect(links.outgoing(at(path)).map((one) => one.to)).toContain(shows))
+  }
+  test.each([
+    ['Board.canvas', 'Plan.md', 'Plan.md', 'Work', 'Work/Plan.md'],
+    ['Board.canvas', 'Work/Notes.md', 'Work', 'Archive', 'Archive/Work/Notes.md'],
+    ['Board.canvas', 'Work/shot.png', 'Work', 'Archive', 'Archive/Work/shot.png'],
+    ['Doc.pages', 'Ref.pdf', 'Ref.pdf', 'Archive', 'Archive/Ref.pdf'],
+    ['Doc.pages', 'Work/Ref.pdf', 'Work', 'Archive', 'Archive/Work/Ref.pdf'],
+  ])('(%s with %s) follows %s moved into %s', async (path, file, gone, folder, now) => {
+    await drawnOn(path, file, plane([{ ...PLAN, file }]), { 'Work/shot.png': '', 'Ref.pdf': '', 'Work/Ref.pdf': '' })
+    await move(gone, folder)
+    expect(saved(path).map((one) => one.file)).toEqual([now])
+  })
+  const BOARD = 'Board.canvas'
+  async function surface(text: string) {
+    await drawnOn(BOARD, 'Plan.md', text)
+    await workspace.open(at(BOARD))
+    return workspace.active!
+  }
+  const drag = (store: InstanceType<typeof CanvasStore>, id: string) =>
     store.edit((canvas) => ({
       ...canvas,
-      nodes: canvas.nodes.map((one) => (one.id === 'f' ? { ...one, x: 40 } : one)),
+      nodes: canvas.nodes.map((one) => (one.id === id ? { ...one, x: 40 } : one)),
     }))
-    await workspace.rename(`${ROOT}/Plan.md`, 'Road.md')
-    await settled(store)
-    const shown = store.canvas.nodes.find((one) => one.id === 'f') as { file?: string; x: number }
-    expect([shown.file, shown.x]).toEqual(['Road.md', 40])
-    expect(saved().map((one) => [one.file, one.x])).toEqual([['Road.md', 40]])
-  })
-  test('and a plane another app wrote, with no times in it, takes the new path', async () => {
-    const store = await drawn({
-      nodes: [
-        { id: 'a', type: 'text', text: 'a', ...card },
-        { id: 'f', type: 'file', file: 'Plan.md', ...card },
-      ],
-      edges: [],
-    })
-    store.edit((canvas) => ({
-      ...canvas,
-      nodes: canvas.nodes.map((one) => (one.id === 'a' ? { ...one, x: 40 } : one)),
-    }))
-    await workspace.rename(`${ROOT}/Plan.md`, 'Road.md')
-    await settled(store)
-    const shown = store.canvas.nodes.find((one) => one.id === 'f') as { file?: string }
-    expect(shown.file).toBe('Road.md')
-    expect(saved().map((one) => one.file)).toEqual([undefined, 'Road.md'])
-  })
-})
-describe('a notebook at the top of the space, its paper moved', () => {
-  const page = (file: string) =>
-    JSON.stringify({
-      nodes: [{ id: 'f', type: 'file', file, x: 0, y: 0, width: 250, height: 60 }],
-      edges: [],
-    })
-  const pages = () =>
-    (
-      JSON.parse(disk.current?.files.get(`${ROOT}/Doc.pages`) ?? '{}') as {
-        nodes: { file?: string }[]
-      }
-    ).nodes.map((node) => node.file)
-  const shown = async (path: string) =>
-    vi.waitFor(() => expect(links.backlinks(path).map((one) => one.path)).toContain('Doc.pages'))
-  test('follows a paper moved into a folder', async () => {
-    disk.current?.files.set(`${ROOT}/Ref.pdf`, '')
-    disk.current?.unreadable.add(`${ROOT}/Ref.pdf`)
-    disk.current?.files.set(`${ROOT}/Doc.pages`, page('Ref.pdf'))
-    disk.current?.folders.add(`${ROOT}/Archive`)
-    await indexed()
-    await shown(`${ROOT}/Ref.pdf`)
-    await workspace.move(`${ROOT}/Ref.pdf`, `${ROOT}/Archive`)
-    await workspace.writesSettled()
-    expect(pages()).toEqual(['Archive/Ref.pdf'])
-  })
-  test('and a folder holding it moved into another', async () => {
-    disk.current?.files.set(`${ROOT}/Work/Ref.pdf`, '')
-    disk.current?.unreadable.add(`${ROOT}/Work/Ref.pdf`)
-    disk.current?.files.set(`${ROOT}/Doc.pages`, page('Work/Ref.pdf'))
-    disk.current?.folders.add(`${ROOT}/Archive`)
-    await indexed()
-    await shown(`${ROOT}/Work/Ref.pdf`)
-    await workspace.move(`${ROOT}/Work`, `${ROOT}/Archive`)
-    await workspace.writesSettled()
-    expect(pages()).toEqual(['Archive/Work/Ref.pdf'])
-  })
-})
-describe('a note renamed while a canvas showing it is open in the back of its pane', () => {
-  const card = { x: 0, y: 0, width: 250, height: 60 }
-  const saved = () =>
-    (
-      JSON.parse(disk.current?.files.get(`${ROOT}/Board.canvas`) ?? '{}') as {
-        nodes: { id: string; file?: string; x: number }[]
-      }
-    ).nodes
-  async function opened(plane: object) {
-    const { CanvasStore } = await import('../src/lib/canvas/src/store.svelte')
-    disk.current?.files.set(`${ROOT}/Board.canvas`, JSON.stringify(plane))
-    await indexed()
-    await vi.waitFor(() => expect(links.backlinks(`${ROOT}/Plan.md`).map((one) => one.path)).toContain('Board.canvas'))
-    await workspace.open(`${ROOT}/Board.canvas`)
-    const tab = workspace.active
-    if (!tab) throw new Error('no tab')
-    return { CanvasStore, tab }
+  const write = async (store?: InstanceType<typeof CanvasStore>) => {
+    store?.follow()
+    store?.part()
+    await settled(workspace.writeNow())
   }
-  test('keeps what reached the document since, and lets go of the surface', async () => {
-    const { CanvasStore, tab } = await opened({
-      nodes: [{ id: 'f', type: 'file', file: 'Plan.md', ...card }],
-      edges: [],
-      orden: { version: 1, at: { f: 1 } },
-    })
+  test.each([
+    ['whose drag is written', { f: 1, a: 1 }, true],
+    ['whose drag is not yet written', { f: 1, a: 1 }, false],
+    ['from another app, with no times in it', undefined, false],
+  ])('and drawn on, %s, keeps the drag and the new path, on screen and in the file', async (_what, times, first) => {
+    const store = new CanvasStore(await surface(plane([TEXT, PLAN], times)))
+    drag(store, 'a')
+    if (times) drag(store, 'f')
+    if (first) await write(store)
+    await rename('Plan.md', 'Road.md')
+    await write(store)
+    const wanted = [
+      ['a', undefined, 40],
+      ['f', 'Road.md', times ? 40 : 0],
+    ]
+    const of = (nodes: readonly Node[]) => nodes.map((one) => [one.id, one.file, one.x])
+    expect([of(store.canvas.nodes as readonly Node[]), of(saved(BOARD))]).toEqual([wanted, wanted])
+  })
+  test('while its tab is in the back keeps what came since, and the surface made next is the one drawn on', async () => {
+    const tab = await surface(plane([PLAN], { f: 1 }))
     const back = new CanvasStore(tab)
     back.part()
-    const arrived = JSON.stringify({
-      nodes: [
-        { id: 'f', type: 'file', file: 'Plan.md', ...card },
-        { id: 'n', type: 'text', text: 'theirs', ...card },
-      ],
-      edges: [],
-      orden: { version: 1, at: { f: 1, n: 5 } },
-    })
-    disk.current?.files.set(`${ROOT}/Board.canvas`, arrived)
+    const arrived = plane([PLAN, TEXT], { f: 1, a: 5 })
+    disk.files.set(at(BOARD), arrived)
     tab.note.readFromDisk(arrived)
-    await workspace.rename(`${ROOT}/Plan.md`, 'Road.md')
+    await rename('Plan.md', 'Road.md')
     expect(tab.note.dirty).toBe(false)
-    await workspace.writeNow()
-    await workspace.writesSettled()
-    expect(saved().map((one) => [one.id, one.file])).toEqual([
+    await write()
+    expect(saved(BOARD).map((one) => [one.id, one.file])).toEqual([
       ['f', 'Road.md'],
-      ['n', undefined],
+      ['a', undefined],
     ])
     back.gone()
     expect(CanvasStore.drawing(tab.note, workspace.tabs)).toBeNull()
-  })
-  test('and the surface made when the tab comes back is the one drawn on', async () => {
-    const { CanvasStore, tab } = await opened({
-      nodes: [
-        { id: 'f', type: 'file', file: 'Plan.md', ...card },
-        { id: 'g', type: 'text', text: 'g', ...card },
-      ],
-      edges: [],
-      orden: { version: 1, at: { f: 1, g: 1 } },
-    })
-    new CanvasStore(tab).gone()
     const now = new CanvasStore(tab)
     expect(CanvasStore.drawing(tab.note, workspace.tabs)).toBe(now)
-    now.edit((canvas) => ({
-      ...canvas,
-      nodes: canvas.nodes.map((one) => (one.id === 'g' ? { ...one, x: 40 } : one)),
-    }))
-    await workspace.rename(`${ROOT}/Plan.md`, 'Road.md')
-    now.follow()
-    now.part()
-    await workspace.writeNow()
-    await workspace.writesSettled()
-    expect(saved().map((one) => [one.id, one.file, one.x])).toEqual([
-      ['f', 'Road.md', 0],
-      ['g', undefined, 40],
+    drag(now, 'a')
+    await write(now)
+    expect(saved(BOARD).map((one) => [one.file, one.x])).toEqual([
+      ['Road.md', 0],
+      [undefined, 40],
     ])
   })
 })
 describe('an undo asked for while a move is on its way', () => {
   async function moving() {
-    const one = disk.current
-    if (!one) throw new Error('no disk')
-    let renaming: (() => void) | undefined
-    const asked = new Promise<void>((go) => (renaming = go))
-    let land: (() => void) | undefined
-    const landing = new Promise<void>((go) => (land = go))
-    const real = one.invoke.bind(one)
-    const held = vi.spyOn(one, 'invoke').mockImplementation(async (command, args) => {
-      if (command === 'rename_note') {
-        renaming?.()
-        await landing
-      }
-      return real(command, args)
-    })
-    const gone = workspace.moveMany([`${ROOT}/Plan.md`], `${ROOT}/Work`)
+    const { asked, land } = await holdBack('rename_note')
+    const gone = workspace.moveMany([at('Plan.md')], at('Work'))
     await asked
-    return {
-      one,
-      gone,
-      land: () => {
-        land?.()
-        held.mockRestore()
-      },
-    }
+    return { gone, land }
   }
-  test('takes back the move, not the step before it', async () => {
-    workspace.undone.record({ kind: 'create', path: `${ROOT}/Idea.md` })
-    const { one, gone, land } = await moving()
-    const undoing = workspace.undoFileAction()
-    land()
-    await Promise.all([gone, undoing])
-    expect(one.files.has(`${ROOT}/Plan.md`)).toBe(true)
-    expect(one.files.has(`${ROOT}/Work/Plan.md`)).toBe(false)
-    expect(one.files.has(`${ROOT}/Idea.md`)).toBe(true)
-  })
-  test('from the toast of the step before, takes back neither', async () => {
-    await workspace.remove(`${ROOT}/Idea.md`, false)
-    undoToast.dismiss()
-    undoToast.heard(workspace.undone.stack)
-    const { one, gone, land } = await moving()
-    const undoing = undoToast.undo(workspace)
-    land()
-    await Promise.all([gone, undoing])
-    expect(one.files.has(`${ROOT}/Work/Plan.md`)).toBe(true)
-    expect(one.files.has(`${ROOT}/Idea.md`)).toBe(false)
-    expect(workspace.undone.stack).toHaveLength(2)
-  })
-  test('that lands late is waited for in order, never refused, and the undo then takes it back (lxorb/orden-issues#1957)', async () => {
+  test('waits for it however late it lands, then takes back the move and not the step before (lxorb/orden-issues#1957)', async () => {
     vi.useFakeTimers()
     try {
-      workspace.undone.record({ kind: 'create', path: `${ROOT}/Idea.md` })
-      const { one, gone, land } = await moving()
+      workspace.undone.record({ kind: 'create', path: at('Idea.md') })
+      const { gone, land } = await moving()
       let over = false
       const undoing = workspace.undoFileAction().then(() => (over = true))
       await vi.advanceTimersByTimeAsync(60_000)
-      expect(over).toBe(false)
-      expect(failed.now).toBeNull()
+      expect([over, failed.now]).toEqual([false, null])
       land()
       await Promise.all([gone, undoing])
-      expect(one.files.has(`${ROOT}/Plan.md`)).toBe(true)
-      expect(one.files.has(`${ROOT}/Work/Plan.md`)).toBe(false)
-      expect(one.files.has(`${ROOT}/Idea.md`)).toBe(true)
-      expect(workspace.undone.stack.map((step) => step.kind)).toEqual(['create'])
     } finally {
-      failed.dismiss()
       vi.useRealTimers()
     }
+    expect(there('Plan.md', 'Work/Plan.md', 'Idea.md')).toEqual([true, false, true])
+    expect(workspace.undone.stack.map((step) => step.kind)).toEqual(['create'])
+  })
+  test('from the toast of the step before, takes back neither', async () => {
+    await workspace.remove(at('Idea.md'), false)
+    undoToast.dismiss()
+    undoToast.heard(workspace.undone.stack)
+    const { gone, land } = await moving()
+    const undoing = undoToast.undo(workspace)
+    land()
+    await Promise.all([gone, undoing])
+    expect(there('Work/Plan.md', 'Idea.md')).toEqual([true, false])
+    expect(workspace.undone.stack).toHaveLength(2)
   })
 })

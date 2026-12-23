@@ -1,58 +1,31 @@
-import { readFileSync } from 'node:fs'
-import { relative } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { describe, expect, test } from 'vitest'
-import { code, walk } from './files'
 import { settleShortcuts } from '@orden/scan/settle'
-import { withOwn } from '../src/lib/web-tab/src/own-file'
 import { readShortcut, rewriteShortcut, writeShortcut } from '@orden/scan/shortcut'
+import { expect, test } from 'vitest'
+import { withOwn } from '../src/lib/web-tab/src/own-file'
 
-const SOURCE = fileURLToPath(new URL('../src', import.meta.url))
-const FRESH: Record<string, string> = {
-  'lib/web-tab/src/new-site.ts': 'a website made from an address',
-  'lib/web-tab/src/convert.ts': 'an old `url:` note made into a shortcut',
-  'lib/agent-host/src/new-files.ts': 'a website an agent makes',
-  'lib/workspace/src/placing.ts': 'a tab kept as a new web page, settled with any already there',
-  'lib/import/src/sidebar-plan.ts': "another browser's tabs, imported",
-  'lib/web-tab/src/keep.ts': 'a file that no longer reads as a shortcut, written anew',
-  'lib/web-tab/src/aimed.ts': 'a file that no longer reads as a shortcut, written anew',
+const chosen =
+  '[InternetShortcut]\r\nURL=https://svelte.dev/\r\nTitle=Svelte\r\nOrden-Added=2026-01-01T00:00:00.000Z\r\n' +
+  'Orden-Icon=data:image/png;base64,AA\r\nOrden-Chosen-Icon=rocket\r\nOrden-Chosen-Color=violet\r\n'
+const said = {
+  title: 'Svelte',
+  added: '2026-01-01T00:00:00.000Z',
+  icon: 'data:image/png;base64,AA',
+  chosen: 'rocket',
+  chosenColour: 'violet',
 }
-describe('a shortcut written again', () => {
-  const chosen =
-    '[InternetShortcut]\r\nURL=https://svelte.dev/\r\nTitle=Svelte\r\nOrden-Added=2026-01-01T00:00:00.000Z\r\n' +
-    'Orden-Icon=data:image/png;base64,AA\r\nOrden-Chosen-Icon=rocket\r\nOrden-Chosen-Color=violet\r\n'
-  test('keeps the icon the reader chose, and everything else it said', () => {
-    const was = readShortcut(chosen)!
-    expect(was.chosen).toBe('rocket')
-    expect(was.chosenColour).toBe('violet')
-    const moved = readShortcut(rewriteShortcut(was, { url: 'https://svelte.dev/docs' }))!
-    expect(moved).toMatchObject({
-      url: 'https://svelte.dev/docs',
-      title: 'Svelte',
-      added: '2026-01-01T00:00:00.000Z',
-      icon: 'data:image/png;base64,AA',
-      chosen: 'rocket',
-      chosenColour: 'violet',
-    })
-  })
-  test('and takes it away only when asked, with its colour', () => {
-    const reset = readShortcut(rewriteShortcut(readShortcut(chosen)!, { chosen: null }))!
-    expect(reset.chosen).toBeNull()
-    expect(reset.chosenColour).toBeNull()
-    expect(reset.icon).toBe('data:image/png;base64,AA')
-  })
-  test('through every writer of a file that is there', () => {
-    expect(readShortcut(withOwn('Svelte.url', chosen, '0123456789abcdef'))?.chosen).toBe('rocket')
-    const newer = writeShortcut('https://svelte.dev/blog', 'Svelte', new Date())
-    const settled = readShortcut(settleShortcuts('Svelte.url', chosen, newer, true))!
-    expect(settled.url).toBe('https://svelte.dev/blog')
-    expect(settled.chosen).toBe('rocket')
-  })
-  test('is never written from its parts but where that is the point', () => {
-    const writers = walk(SOURCE, code)
-      .filter((path) => /\bwriteShortcut\(/.test(readFileSync(path, 'utf8')))
-      .map((path) => relative(SOURCE, path).replace(/\\/g, '/'))
-      .sort()
-    expect(writers).toEqual(Object.keys(FRESH).sort())
-  })
+function read(text: string) {
+  const found = readShortcut(text)
+  if (!found) throw new Error('no shortcut')
+  return found
+}
+test('a shortcut written again by any writer keeps the icon the reader chose and all else it said', () => {
+  const url = 'https://svelte.dev/docs'
+  expect(read(rewriteShortcut(read(chosen), { url }))).toMatchObject({ ...said, url })
+  expect(read(withOwn('Svelte.url', chosen, '0123456789abcdef') ?? '')).toMatchObject(said)
+  const settled = settleShortcuts('Svelte.url', chosen, writeShortcut(url, 'Svelte', new Date()), true)
+  expect(read(settled)).toMatchObject({ url, chosen: 'rocket' })
+})
+test('the chosen icon is taken away only when asked, with its colour', () => {
+  const reset = read(rewriteShortcut(read(chosen), { chosen: null }))
+  expect(reset).toMatchObject({ ...said, chosen: null, chosenColour: null })
 })

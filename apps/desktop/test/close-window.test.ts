@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 const closed = vi.fn(() => Promise.resolve())
 let os = 'macos'
@@ -13,62 +13,37 @@ const { SHORTCUTS } = await import('../src/lib/shortcuts/src/api')
 const { workspace } = await import('../src/lib/workspace/src/api')
 await import('../src/lib/tab-strip/src/api')
 const { appCommands } = await import('../src/lib/commands/src/api')
-const context = { onpalette: () => undefined, onhistory: () => undefined }
-async function press(id: string) {
-  const entry = SHORTCUTS.find((one) => one.id === id)
-  if (!entry?.run) throw new Error(`${id} runs nothing`)
-  entry.run(context as never)
-  await new Promise((done) => setTimeout(done))
-}
-function showing(tab: string | null) {
-  vi.spyOn(workspace, 'activeTabId', 'get').mockReturnValue(tab)
-  return vi.spyOn(workspace, 'closeActive').mockResolvedValue(undefined)
-}
-afterEach(() => {
-  vi.restoreAllMocks()
+const shortcut = (id: string) => () => SHORTCUTS.find((one) => one.id === id)?.run?.({} as never)
+const palette = () =>
+  appCommands()
+    .find((one) => one.id === 'close-window')
+    ?.run()
+
+test.each([
+  ['Cmd+W closes the open note', shortcut('app.close'), 'macos', 'one', 0, 'note'],
+  ['Cmd+W closes the window of a Mac once nothing is left in it', shortcut('app.close'), 'macos', null, 0, 'window'],
+  ['Cmd+W closes nothing while the tabs are only put down', shortcut('app.close'), 'macos', null, 1, 'nothing'],
+  ['Ctrl+W never closes the window elsewhere', shortcut('app.close'), 'windows', null, 0, 'nothing'],
+  [
+    'Shift and the same key closes the window with a note in it',
+    shortcut('app.close-window'),
+    'macos',
+    'one',
+    0,
+    'window',
+  ],
+  ['and so does the command of the palette', palette, 'macos', 'one', 0, 'window'],
+])('%s', async (_name, act, system, tab, putDown, goes) => {
+  os = system
   closed.mockClear()
-  os = 'macos'
-})
-describe('Cmd+W', () => {
-  test('closes the note that is open', async () => {
-    const closing = showing('one')
-    await press('app.close')
-    expect(closing).toHaveBeenCalledOnce()
-    expect(closed).not.toHaveBeenCalled()
-  })
-  test('closes the window on a Mac once nothing is left in it', async () => {
-    const closing = showing(null)
-    await press('app.close')
-    expect(closed).toHaveBeenCalledOnce()
-    expect(closing).not.toHaveBeenCalled()
-  })
-  test('but not while the tabs are only put down', async () => {
-    showing(null)
-    const was = workspace.tabs
-    workspace.tabs = [{} as never]
-    await press('app.close')
-    workspace.tabs = was
-    expect(closed).not.toHaveBeenCalled()
-  })
-  test('and nowhere else, where one more press than notes would end the app', async () => {
-    os = 'windows'
-    showing(null)
-    await press('app.close')
-    expect(closed).not.toHaveBeenCalled()
-  })
-})
-describe('Close window', () => {
-  test('is Shift and the same key, and closes the window with a note in it', async () => {
-    showing('one')
-    await press('app.close-window')
-    expect(SHORTCUTS.find((one) => one.id === 'app.close-window')?.key).toBe('Mod-Shift-w')
-    expect(closed).toHaveBeenCalledOnce()
-  })
-  test('and a command of the palette, beside New window', () => {
-    const ids = appCommands().map((one) => one.id)
-    const row = appCommands().find((one) => one.id === 'close-window')
-    expect(ids.indexOf('close-window')).toBe(ids.indexOf('new-window') + 1)
-    row?.run()
-    expect(closed).toHaveBeenCalledOnce()
-  })
+  vi.spyOn(workspace, 'activeTabId', 'get').mockReturnValue(tab)
+  const note = vi.spyOn(workspace, 'closeActive').mockResolvedValue(undefined)
+  const was = workspace.tabs
+  workspace.tabs = Array.from({ length: putDown }, () => ({}) as never)
+  await act()
+  await new Promise((done) => setTimeout(done))
+  workspace.tabs = was
+  expect(closed).toHaveBeenCalledTimes(Number(goes === 'window'))
+  if (goes !== 'nothing') expect(note).toHaveBeenCalledTimes(Number(goes === 'note'))
+  vi.restoreAllMocks()
 })

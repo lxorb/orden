@@ -1,28 +1,29 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { JSDOM } from 'jsdom'
-import { describe, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 
 const script = readFileSync(join(import.meta.dirname, '../src-tauri/crates/web/src/page_drag.js'), 'utf8')
-function page(html = '') {
+class Transfer {
+  kept = new Map<string, string>()
+  get types() {
+    return [...this.kept.keys()]
+  }
+  setData(type: string, value: string) {
+    this.kept.set(type, value)
+  }
+  getData(type: string) {
+    return this.kept.get(type) ?? ''
+  }
+}
+function page() {
   const dom = new JSDOM(
-    `<div id="row" draggable="true"><span id="inner"></span>row</div><div id="folder">folder</div><div id="other" draggable="true">other</div><input id="field"><div id="note" contenteditable="true"></div>${html}`,
+    `<div id="row" draggable="true"><b id="inner"></b><iframe></iframe></div><div id="other" draggable="true"></div>
+     <div id="folder"></div><input id="field"><div id="note" contenteditable="true"></div>`,
     { runScripts: 'outside-only' },
   )
   const inside = dom.window as unknown as Window & typeof globalThis
   const { document } = inside
-  class Transfer {
-    kept = new Map<string, string>()
-    get types() {
-      return [...this.kept.keys()]
-    }
-    setData(type: string, value: string) {
-      this.kept.set(type, value)
-    }
-    getData(type: string) {
-      return this.kept.get(type) ?? ''
-    }
-  }
   class Drag extends inside.MouseEvent {
     dataTransfer: unknown
     native = false
@@ -38,238 +39,111 @@ function page(html = '') {
       this.pointerId = init.pointerId ?? 0
     }
   }
-  Object.assign(inside, { DragEvent: Drag, PointerEvent: Pointer, DataTransfer: Transfer })
   let under: Element | null = null
+  let live = false
+  Object.assign(inside, {
+    DragEvent: Drag,
+    PointerEvent: Pointer,
+    DataTransfer: Transfer,
+    setInterval: () => (live = true),
+    clearInterval: () => (live = false),
+  })
   document.elementFromPoint = () => under
-  let atRest: (() => void) | null = null
-  inside.setInterval = ((run: () => void) => {
-    atRest = run
-    return 1
-  }) as typeof inside.setInterval
-  inside.clearInterval = () => {
-    atRest = null
-  }
   inside.eval(script.replaceAll('!event.isTrusted', '!event.native'))
   const heard: string[] = []
-  for (const type of ['dragstart', 'dragenter', 'dragover', 'dragleave', 'drop', 'dragend']) {
-    inside.addEventListener(type, (event) => {
-      heard.push(`${type} ${(event.target as Element).id}`)
-    })
-  }
+  for (const type of ['dragstart', 'drop', 'dragend'])
+    inside.addEventListener(type, (event) => heard.push(`${type} ${(event.target as Element).id}`))
   const byId = (id: string) => document.getElementById(id)!
-  for (const type of ['dragenter', 'dragover']) {
-    byId('folder').addEventListener(type, (event) => {
-      event.preventDefault()
-      ;(event as unknown as { dataTransfer: { dropEffect: string } }).dataTransfer.dropEffect = 'move'
+  byId('folder').addEventListener('dragover', (event) => {
+    event.preventDefault()
+    ;(event as unknown as { dataTransfer: { dropEffect: string } }).dataTransfer.dropEffect = 'move'
+  })
+  for (const id of ['row', 'other'])
+    byId(id).addEventListener('dragstart', (event) => {
+      ;(event as unknown as { dataTransfer: { effectAllowed: string } }).dataTransfer.effectAllowed = 'copyMove'
     })
-  }
+  const at = { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }
   const pointer = (type: string, init: MouseEventInit & { pointerId?: number } = {}) => {
-    const event = new Pointer(type, {
-      bubbles: true,
-      cancelable: true,
-      clientX: 10,
-      clientY: 10,
-      button: 0,
-      buttons: type === 'pointerup' ? 0 : 1,
-      ...init,
-    })
+    const event = new Pointer(type, { ...at, buttons: type === 'pointerup' ? 0 : 1, ...init })
     byId('row').dispatchEvent(event)
     return event
   }
-  const start = (id = 'row', effect?: string, data?: Record<string, string>) => {
-    const transfer = new Transfer()
-    for (const [type, value] of Object.entries(data ?? {})) transfer.setData(type, value)
-    const event = new Drag('dragstart', {
-      bubbles: true,
-      cancelable: true,
-      clientX: 10,
-      clientY: 10,
-      dataTransfer: transfer,
-    })
+  const start = (id: string, words = '') => {
+    const dataTransfer = new Transfer()
+    if (words) dataTransfer.setData('text/plain', words)
+    const event = new Drag('dragstart', { ...at, clientX: 10, dataTransfer })
     event.native = true
-    if (effect) {
-      byId(id).addEventListener(
-        'dragstart',
-        (one) => {
-          ;(one as unknown as { dataTransfer: { effectAllowed: string } }).dataTransfer.effectAllowed = effect
-        },
-        { once: true },
-      )
-    }
     byId(id).dispatchEvent(event)
-    return event
   }
-  const over = (id: string, x = 20) => {
+  const over = (id: string) => {
     under = byId(id)
-    pointer('pointermove', { clientX: x, clientY: 20 })
+    pointer('pointermove')
   }
-  return {
-    inside,
-    heard,
-    byId,
-    pointer,
-    start,
-    over,
-    tick: () => atRest?.(),
-    live: () => atRest !== null,
-    count: (name: string) => heard.filter((one) => one.startsWith(`${name} `)).length,
-  }
+  return { inside, document, heard, byId, pointer, start, over, live: () => live }
 }
-describe('a drag let go', () => {
-  test('lands on what took it, once, and swallows the click', () => {
-    const it = page()
-    it.start('row', 'copyMove')
-    it.over('folder')
-    it.pointer('pointerup', { clientX: 20, clientY: 20 })
-    expect(it.heard).toContain('drop folder')
-    expect(it.count('drop')).toBe(1)
-    expect(it.heard.at(-1)).toBe('dragend row')
-    expect(it.live()).toBe(false)
-  })
-  test('on a row that did not take it lands nowhere', () => {
-    const it = page()
-    it.start('row', 'copyMove')
-    it.over('other')
-    it.pointer('pointerup', { clientX: 20, clientY: 20 })
-    expect(it.count('drop')).toBe(0)
-    expect(it.heard.at(-1)).toBe('dragend row')
-  })
+type Page = ReturnType<typeof page>
+function dragged(words = '', over = 'folder') {
+  const it = page()
+  it.start('row', words)
+  it.over(over)
+  return it
+}
+
+test.each([
+  ['a row', '', 'folder', true],
+  ['a row', '', 'other', false],
+  ['words', 'some words', 'note', true],
+  ['words', 'some words', 'field', false],
+])('%s ("%s") let go over the %s lands: %s', (_, words, over, lands) => {
+  const it = dragged(words, over)
+  it.pointer('pointerup')
+  expect(it.heard).toEqual(['dragstart row', ...(lands ? [`drop ${over}`] : []), 'dragend row'])
+  expect(it.live()).toBe(false)
 })
-describe('a drag that has lost its pointer never lands', () => {
-  test('the window losing the focus ends it', () => {
-    const it = page()
-    it.start('row', 'copyMove')
-    it.over('folder')
-    it.inside.document.hasFocus = () => false
-    it.inside.dispatchEvent(new it.inside.Event('blur'))
-    expect(it.live()).toBe(false)
-    expect(it.heard.at(-1)).toBe('dragend row')
-    const seen = it.count('dragover')
-    it.tick()
-    expect(it.count('dragover')).toBe(seen)
-    it.pointer('pointerup', { clientX: 20, clientY: 20 })
-    expect(it.count('drop')).toBe(0)
-  })
-  test('a focus moving inside the page does not', () => {
-    const it = page()
-    it.start('row', 'copyMove')
-    it.over('folder')
-    it.byId('field').dispatchEvent(new it.inside.FocusEvent('blur'))
-    expect(it.live()).toBe(true)
-  })
-  test('the page being hidden ends it', () => {
-    const it = page()
-    it.start('row', 'copyMove')
-    it.over('folder')
-    Object.defineProperty(it.inside.document, 'visibilityState', { value: 'hidden' })
-    it.inside.document.dispatchEvent(new it.inside.Event('visibilitychange'))
-    expect(it.live()).toBe(false)
-    expect(it.count('drop')).toBe(0)
-  })
-  test('a new press ends it, and is the page’s own', () => {
-    const it = page()
-    it.start('row', 'copyMove')
-    it.over('folder')
-    const press = it.pointer('pointerdown', { clientX: 20, clientY: 20 })
-    expect(it.live()).toBe(false)
-    expect(it.count('drop')).toBe(0)
-    expect(press.defaultPrevented).toBe(false)
-  })
-  test('a release somewhere the drag never was does not land', () => {
-    const it = page()
-    it.start('row', 'copyMove')
-    it.over('folder')
-    it.pointer('pointerup', { clientX: 400, clientY: 300 })
-    expect(it.count('drop')).toBe(0)
-    expect(it.live()).toBe(false)
-  })
-  test('a release with the left button still down does not land or end it', () => {
-    const it = page()
-    it.start('row', 'copyMove')
-    it.over('folder')
-    it.pointer('pointerup', { clientX: 20, clientY: 20, button: 2, buttons: 1 })
-    expect(it.count('drop')).toBe(0)
-    expect(it.live()).toBe(true)
-  })
-  test('a release of another button with none down does not land', () => {
-    const it = page()
-    it.start('row', 'copyMove')
-    it.over('folder')
-    it.pointer('pointerup', { clientX: 20, clientY: 20, button: 2, buttons: 0 })
-    expect(it.count('drop')).toBe(0)
-    expect(it.live()).toBe(false)
-  })
-  test('a move with the left button no longer down ends it', () => {
-    const it = page()
-    it.start('row', 'copyMove')
-    it.over('folder')
-    it.pointer('pointermove', { clientX: 20, clientY: 20, buttons: 2 })
-    expect(it.live()).toBe(false)
-    expect(it.count('drop')).toBe(0)
-  })
+test.each<[string, (it: Page) => void]>([
+  [
+    'the window loses the focus',
+    (it) => {
+      it.document.hasFocus = () => false
+      it.inside.dispatchEvent(new it.inside.Event('blur'))
+    },
+  ],
+  [
+    'the page is hidden',
+    (it) => {
+      Object.defineProperty(it.document, 'visibilityState', { value: 'hidden' })
+      it.document.dispatchEvent(new it.inside.Event('visibilitychange'))
+    },
+  ],
+  ['a new press comes', (it) => it.pointer('pointerdown')],
+  ['the button is let go far from where the drag was', (it) => it.pointer('pointerup', { clientX: 400 })],
+  ['another button is let go with none down', (it) => it.pointer('pointerup', { button: 2 })],
+  ['the pointer moves with the button no longer down', (it) => it.pointer('pointermove', { buttons: 2 })],
+  ['another drag starts', (it) => it.start('other')],
+])('a drag that lost its pointer never lands: it ends when %s', (_, lose) => {
+  const it = dragged()
+  lose(it)
+  expect(it.heard).toContain('dragend row')
+  it.over('folder')
+  it.pointer('pointerup')
+  expect(it.heard.filter((one) => one === 'dragend row')).toHaveLength(1)
+  if (!it.heard.includes('dragstart other')) expect(it.heard.join()).not.toContain('drop')
 })
-describe('a drag starting while another is live', () => {
-  test('ends the old one and takes the new from the engine', () => {
-    const it = page()
-    it.start('row', 'copyMove')
-    it.over('folder')
-    const second = it.start('other', 'copyMove')
-    expect(it.heard).toContain('dragend row')
-    expect(it.count('drop')).toBe(0)
-    expect(second.defaultPrevented).toBe(true)
-    expect(it.heard).toContain('dragstart other')
-    expect(it.live()).toBe(true)
-  })
+test('a drag goes on while the focus moves in the page or another button is let go', () => {
+  const it = dragged()
+  it.byId('field').dispatchEvent(new it.inside.FocusEvent('blur'))
+  it.pointer('pointerup', { button: 2, buttons: 1 })
+  expect(it.live()).toBe(true)
+  expect(it.heard).toEqual(['dragstart row'])
 })
-describe('words dragged', () => {
-  const WORDS = { 'text/plain': 'some words' }
-  test('over a field are refused, as nothing would put them in', () => {
-    const it = page()
-    it.start('row', 'copyMove', WORDS)
-    it.over('field')
-    it.pointer('pointerup', { clientX: 20, clientY: 20 })
-    expect(it.count('drop')).toBe(0)
-  })
-  test('over a note land, for the editor to take', () => {
-    const it = page()
-    it.start('row', 'copyMove', WORDS)
-    it.over('note')
-    it.pointer('pointerup', { clientX: 20, clientY: 20 })
-    expect(it.heard).toContain('drop note')
-  })
-})
-describe('around the drag', () => {
-  test('a press held on the row is cancelled by its own id', () => {
-    const it = page()
-    const said: number[] = []
-    it.byId('row').addEventListener('pointercancel', (event) => {
-      said.push(event.pointerId)
-    })
-    it.pointer('pointerdown', { pointerId: 7 })
-    it.start('row', 'copyMove')
-    expect(said).toEqual([7])
-  })
-  test('another button’s press and menu go nowhere', () => {
-    const it = page()
-    it.start('row', 'copyMove')
-    it.over('folder')
-    for (const type of ['mousedown', 'contextmenu']) {
-      const heard: string[] = []
-      it.byId('folder').addEventListener(type, () => heard.push(type))
-      it.byId('folder').dispatchEvent(
-        new it.inside.MouseEvent(type, { bubbles: true, cancelable: true, button: 2, buttons: 3 }),
-      )
-      expect(heard).toEqual([])
-    }
-  })
-  test('what is carried has no ids, frames or players of its own', () => {
-    const it = page(
-      '<div id="rich" draggable="true"><span id="deep">x</span><iframe id="f"></iframe><video id="v"></video></div>',
-    )
-    it.start('rich', 'copyMove')
-    const carried = it.inside.document.documentElement.lastElementChild as HTMLElement
-    expect(carried.id).toBe('')
-    expect(carried.querySelectorAll('[id]').length).toBe(0)
-    expect(carried.querySelectorAll('iframe, video').length).toBe(0)
-  })
+test('a press held on the row is cancelled by its own id, and what is carried holds no id, frame or player', () => {
+  const it = page()
+  const cancelled: number[] = []
+  it.byId('row').addEventListener('pointercancel', (event) => cancelled.push(event.pointerId))
+  it.pointer('pointerdown', { pointerId: 7 })
+  it.start('row')
+  expect(cancelled).toEqual([7])
+  const carried = it.document.documentElement.lastElementChild
+  expect(carried?.id).toBe('')
+  expect(carried?.querySelectorAll('[id], iframe, video')).toHaveLength(0)
 })

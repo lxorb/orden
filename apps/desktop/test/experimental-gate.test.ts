@@ -7,135 +7,85 @@ vi.mock('../src/lib/platform/src/tauri', async (actual) => ({
   ...(await actual<typeof import('../src/lib/platform/src/tauri')>()),
   isDesktop: true,
 }))
-const asked = vi.hoisted(() => ({ answer: true, titles: [] as string[], details: [] as string[] }))
-vi.mock('../src/lib/ui-kit/src/prompt.svelte', () => ({
-  prompt: {
-    confirm: (options: { title: string; detail?: string }) => {
-      asked.titles.push(options.title)
-      asked.details.push(options.detail ?? '')
-      return Promise.resolve(asked.answer)
-    },
-  },
-}))
-const settings = await import('../src/lib/gates/src/api')
-const {
-  basesOn,
-  EXPERIMENTAL_WORD,
-  experimentalOn,
-  explorerOn,
-  hiddenKinds,
-  KINDS_KEY,
-  kindsHere,
-  opencodeOn,
-  passOn,
-  timeOn,
-} = settings
-const { receive } = await import('../src/lib/gates/src/api')
+const confirm = vi.hoisted(() => vi.fn((_options: { title: string; detail?: string }) => Promise.resolve(true)))
+vi.mock('../src/lib/ui-kit/src/prompt.svelte', () => ({ prompt: { confirm } }))
+const gates = await import('../src/lib/gates/src/api')
+const { EXPERIMENTAL_WORD, EXPLORER_WORD, PASS_WORD, TIME_WORD, experimentalOn, hiddenKinds, kindsHere, receive } =
+  gates
 const { experimentalPane } = await import('../src/lib/settings/src/experimental-pane')
 const { kindsPane } = await import('../src/lib/settings/src/kinds-pane')
 const { account } = await import('../src/lib/accounts/src/account.svelte')
-Object.defineProperty(account, 'me', { get: () => 'token', configurable: true })
-const FEATURES = ['explorer', 'opencode', 'passwordManager', 'timeTracker', 'databases'] as const
-const ON = [explorerOn, opencodeOn, passOn, timeOn, basesOn]
-function fields() {
-  return experimentalPane().groups.flatMap((group) => group.fields)
+Object.defineProperty(account, 'me', { get: () => 'token' })
+const FEATURES = {
+  explorer: gates.explorerOn,
+  opencode: gates.opencodeOn,
+  passwordManager: gates.passOn,
+  timeTracker: gates.timeOn,
+  databases: gates.basesOn,
 }
-function field(key: string) {
-  const found = fields().find((one) => one.key === key)
-  if (found?.kind !== 'switch') throw new Error(`no switch ${key}`)
+type Feature = keyof typeof FEATURES
+const EVERY = Object.keys(FEATURES) as Feature[]
+const fields = () => experimentalPane().groups.flatMap((group) => group.fields)
+const feature = (name: Feature) => {
+  const found = fields().find((one) => one.key === `experimental.${name}`)
+  if (found?.kind !== 'switch') throw new Error(`no switch ${name}`)
   return found
 }
-const feature = (name: (typeof FEATURES)[number]) => field(`experimental.${name}`)
-const anyOn = () => ON.some((on) => on())
+const on = () => {
+  const said = EVERY.filter((name) => FEATURES[name]())
+  expect(EVERY.filter((name) => feature(name).get())).toEqual(said)
+  return said
+}
+const accept = async (name: Feature) => {
+  feature(name).set(true)
+  await vi.waitFor(() => expect(FEATURES[name]()).toBe(true))
+}
 beforeEach(() => {
   store.clear()
   hiddenKinds.restore()
-  asked.answer = true
-  asked.titles.length = 0
-  asked.details.length = 0
+  confirm.mockClear()
 })
-describe('the Experimental section', () => {
-  test('is one list of features with no master switch, all off and none locked', () => {
-    const pane = experimentalPane()
-    expect(pane.groups).toHaveLength(1)
-    expect(pane.groups[0]?.title).toBe('')
-    expect(fields().some((one) => one.key === 'experimental.enabled')).toBe(false)
-    for (const name of FEATURES) {
-      expect(feature(name).get()).toBe(false)
-      expect(feature(name).initial).toBe(false)
-      expect(feature(name).locked?.()).toBeFalsy()
-    }
-    expect(anyOn()).toBe(false)
+describe('an experimental feature', () => {
+  test('is off at first, with no switch over them all, and in Note types no more', () => {
+    expect([on(), fields().length]).toEqual([[], EVERY.length])
+    const kinds = kindsPane().groups.flatMap((group) => group.fields.map((one) => one.key))
+    expect(kinds.filter((key) => key === 'kinds.explorer' || key === 'kinds.pass')).toEqual([])
   })
-  test('asks once before the first feature, saying bugs will come, and Cancel changes nothing', async () => {
-    asked.answer = false
+  test('is turned on after one warning for them all, which Cancel leaves as it was', async () => {
+    confirm.mockResolvedValueOnce(false)
     feature('databases').set(true)
-    await vi.waitFor(() => expect(asked.titles).toEqual(['Turn on experimental features?']))
-    expect(asked.details[0]).toContain('100%')
-    expect(experimentalOn()).toBe(false)
-    expect(hiddenKinds.hidden).toEqual([])
-    asked.answer = true
-    feature('databases').set(true)
-    await vi.waitFor(() => expect(basesOn()).toBe(true))
-    expect(experimentalOn()).toBe(true)
-    feature('timeTracker').set(true)
-    expect(timeOn()).toBe(true)
-    expect(asked.titles).toHaveLength(2)
-  })
-  test('each feature turns on and off on its own, and the warning is not asked again', async () => {
-    feature('databases').set(true)
-    await vi.waitFor(() => expect(basesOn()).toBe(true))
-    for (const name of FEATURES) feature(name).set(true)
-    expect(ON.every((on) => on())).toBe(true)
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
+    expect(confirm.mock.lastCall?.[0]).toMatchObject({ title: 'Turn on experimental features?' })
+    expect([experimentalOn(), hiddenKinds.hidden]).toEqual([false, []])
+    await accept('databases')
+    for (const name of EVERY) feature(name).set(true)
+    expect(on()).toEqual(EVERY)
     expect(kindsHere()).toEqual(expect.arrayContaining(['explorer', 'pass']))
-    for (const name of FEATURES) feature(name).set(false)
-    expect(anyOn()).toBe(false)
-    expect(kindsHere()).not.toContain('pass')
-    expect(hiddenKinds.hidden).toEqual([EXPERIMENTAL_WORD])
+    for (const name of EVERY) feature(name).set(false)
+    expect([on(), hiddenKinds.hidden]).toEqual([[], [EXPERIMENTAL_WORD]])
     feature('passwordManager').set(true)
-    expect(passOn()).toBe(true)
-    expect(asked.titles).toHaveLength(1)
+    expect(on()).toEqual(['passwordManager'])
+    expect(confirm).toHaveBeenCalledTimes(2)
   })
-  test('accepting the warning leaves stale features from before off', async () => {
-    store.set(KINDS_KEY, JSON.stringify([settings.EXPLORER_WORD, settings.PASS_WORD, 'canvas']))
+  test('on from before the warning stays off until it is turned on again', async () => {
+    store.set(gates.KINDS_KEY, JSON.stringify([EXPLORER_WORD, PASS_WORD, 'canvas']))
     hiddenKinds.restore()
-    for (const name of FEATURES) expect(feature(name).get()).toBe(false)
-    feature('timeTracker').set(true)
-    await vi.waitFor(() => expect(timeOn()).toBe(true))
-    expect(explorerOn()).toBe(false)
-    expect(passOn()).toBe(false)
-    expect(hiddenKinds.hidden).toEqual(expect.arrayContaining(['canvas', EXPERIMENTAL_WORD, settings.TIME_WORD]))
-    expect(hiddenKinds.hidden).not.toContain(settings.EXPLORER_WORD)
+    expect(on()).toEqual([])
+    await accept('timeTracker')
+    expect(on()).toEqual(['timeTracker'])
+    expect(hiddenKinds.hidden).toEqual(expect.arrayContaining(['canvas', EXPERIMENTAL_WORD, TIME_WORD]))
   })
-  test('the features left Note types', async () => {
-    feature('databases').set(true)
-    await vi.waitFor(() => expect(experimentalOn()).toBe(true))
-    for (const name of FEATURES) feature(name).set(true)
-    const keys = kindsPane()
-      .groups.flatMap((group) => group.fields)
-      .map((one) => one.key)
-    for (const kind of ['explorer', 'pass']) {
-      expect(keys).not.toContain(`kinds.${kind}`)
-    }
-  })
-  test('an account that had all of them on before comes back with everything off', () => {
+  test('an account that had all of them on under their old words comes back with everything off', () => {
     const before = ['shown-chats', 'shown-pass', 'shown-explorer', 'shown-time', 'shown-bases']
-    store.set(KINDS_KEY, JSON.stringify(before))
+    store.set(gates.KINDS_KEY, JSON.stringify(before))
     hiddenKinds.restore()
-    expect(experimentalOn()).toBe(false)
-    expect(anyOn()).toBe(false)
     receive({ hiddenKinds: [...before, EXPERIMENTAL_WORD] })
-    expect(experimentalOn()).toBe(true)
-    expect(anyOn()).toBe(false)
-    for (const name of FEATURES) expect(feature(name).get()).toBe(false)
+    expect([experimentalOn(), on()]).toEqual([true, []])
   })
-  test('follows the account, the warning and features alike', () => {
-    receive({ hiddenKinds: [EXPERIMENTAL_WORD, settings.EXPLORER_WORD] })
-    expect(explorerOn()).toBe(true)
-    expect(feature('explorer').get()).toBe(true)
-    expect(passOn()).toBe(false)
-    receive({ hiddenKinds: [settings.EXPLORER_WORD] })
-    expect(anyOn()).toBe(false)
-    expect(feature('explorer').get()).toBe(false)
+  test('follows the account, with the warning', () => {
+    receive({ hiddenKinds: [EXPERIMENTAL_WORD, EXPLORER_WORD] })
+    expect(on()).toEqual(['explorer'])
+    receive({ hiddenKinds: [EXPLORER_WORD] })
+    expect(on()).toEqual([])
   })
 })

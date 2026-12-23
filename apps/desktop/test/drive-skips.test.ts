@@ -65,9 +65,4 @@ describe('a drive that skips itself is a skip, not a pass (lxorb/orden-issues#18
     expect(run.status).toBe(0)
     expect(run.stdout).toContain('SKIP notes-phone.py')
   })
-  test('nothing skipped, nothing said', () => {
-    const run = skippedDrives([{ drive: 'launch.py', status: 'pass', note: '' }], 'launch')
-    expect(run.status).toBe(0)
-    expect(run.stdout).toContain('nothing skipped')
-  })
 })

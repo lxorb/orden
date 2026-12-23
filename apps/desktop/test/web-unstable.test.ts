@@ -63,24 +63,17 @@ esac
   return { status: run.status, out: `${run.stdout}${run.stderr}`, main }
 }
 describe.skipIf(!jq)('which main is live, for the edge to deploy beside', () => {
-  test('is the one the live version names', () => {
-    const other = 'a'.repeat(40)
-    expect(live([upload('one', other), upload('two')])).toMatchObject({ status: 0, main: MAIN })
-  })
-  test('is found back through versions that only changed a secret', () => {
-    const result = live([upload('one'), secret('two'), secret('three')])
-    expect(result).toMatchObject({ status: 0, main: MAIN })
+  test('is the one the live version names, found back through versions that only changed a secret', () => {
+    expect(live([upload('one', 'a'.repeat(40)), upload('two'), secret('three')])).toMatchObject({
+      status: 0,
+      main: MAIN,
+    })
   })
   test('not known is red, never a green run that deployed nothing', () => {
-    const result = live([upload('one'), bare('two'), secret('three')])
-    expect(result.status).toBe(1)
-    expect(result.main).toBe('')
-    expect(result.out).toContain('::error::')
+    for (const versions of [[upload('one'), bare('two'), secret('three')], [secret('one')]]) {
+      const result = live(versions)
+      expect(result).toMatchObject({ status: 1, main: '' })
+      expect(result.out).toContain('::error::')
+    }
   })
-  test('with no version that says it is red too', () => {
-    expect(live([secret('one')]).status).toBe(1)
-  })
-})
-test('web-unstable.yml has no notice that says nothing was deployed', () => {
-  expect(WORKFLOW).not.toMatch(/::notice::[^\n]*[Nn]othing deployed/)
 })

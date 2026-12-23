@@ -23,7 +23,7 @@ export const OVER = {
 const HOLLOW = OVER.hollow.join(', ')
 const WHOLE = OVER.whole.join(', ')
 const ANY = Object.values(OVER).flat().join(', ')
-export const UNCUT = ['orden-scrim', 'orden-swipe-room'] as const
+const UNCUT = ['orden-scrim', 'orden-swipe-room'] as const
 const UNDER = UNCUT.map((one) => `.${one}`).join(', ')
 const EDGE = '[data-covers="edge"]'
 function meets(one: Rect, other: Rect): boolean {

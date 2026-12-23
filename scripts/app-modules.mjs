@@ -56,7 +56,7 @@ const LEFT = JSON.parse(readFileSync(join(DESKTOP, 'left-out.json'), 'utf8'))
 const KEPT_OUT = Object.fromEntries(Object.entries(LEFT).map(([app, names]) => [app, [...AI, ...names]]))
 const ICON_SETS = JSON.parse(readFileSync(join(DESKTOP, 'icon-sets.json'), 'utf8'))
 const BUDGETS = JSON.parse(readFileSync(join(DESKTOP, 'phone-budgets.json'), 'utf8'))
-export const ICON_SET_DATA = {
+const ICON_SET_DATA = {
   lucide: ['/lucide-static/tags.json', '/lucide/dist/esm/lucide.mjs', '/lucide/dist/esm/iconsAndAliases.mjs'],
   emoji: ['/emojilib/'],
   'flat-color-icons': ['/@iconify-json/flat-color-icons/'],

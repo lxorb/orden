@@ -31,7 +31,7 @@ export const ICON_SET_IDS = [
 export function iconSets(app: OrdenApp): readonly string[] {
   return (sets as Partial<Record<OrdenApp, readonly string[]>>)[app] ?? ICON_SET_IDS
 }
-export function iconSetFlag(id: string): string {
+function iconSetFlag(id: string): string {
   return id.replace(/-(.)/g, (_whole, letter: string) => letter.toUpperCase())
 }
 export function iconSetDefines(app: OrdenApp): Record<string, string> {
