@@ -10,7 +10,7 @@ use orden_base::labels::document_windows;
 
 const QUIT: &str = "orden://quit";
 const UPDATE_SETTLE: &str = "orden://update-settle";
-const SETTLE_WAIT: Duration = Duration::from_secs(4);
+const SETTLE_WAIT: Duration = Duration::from_secs(10);
 const QUIT_WITHIN: Duration = Duration::from_secs(10);
 const INSTALL_WITHIN: Duration = Duration::from_secs(600);
 const LOG_WITHIN: Duration = Duration::from_secs(1);
@@ -181,7 +181,8 @@ pub fn update_may_install(webview: tauri::Webview, closing: bool) -> bool {
     let app = webview.app_handle();
     let installer = app.state::<Installer>();
     installs(&state(app), cfg!(windows), || {
-        let others = listening_beside(app, webview.label());
+        let mut others = listening(app);
+        others.retain(|other| other != webview.label());
         let others =
             if closing { installer.closing(webview.label(), others) } else { others.len() };
         installer_may_start(closing, state(app).now(), others)
@@ -195,12 +196,12 @@ pub fn update_install_over(app: AppHandle) {
 pub fn update_settled(webview: tauri::Webview) {
     webview.app_handle().state::<Installer>().heard(webview.label());
 }
-pub fn before_installer(app: &AppHandle, from: &str) {
+pub fn before_installer(app: &AppHandle) {
     orden_placement::placement::note_every_window(app);
     let installer = app.state::<Installer>();
-    let others = listening_beside(app, from);
-    installer.expect(others.iter().cloned());
-    for label in &others {
+    let windows = listening(app);
+    installer.expect(windows.iter().cloned());
+    for label in &windows {
         let _ = app.emit_to(label.as_str(), UPDATE_SETTLE, ());
     }
     let left = installer.wait(SETTLE_WAIT);
@@ -208,12 +209,11 @@ pub fn before_installer(app: &AppHandle, from: &str) {
         orden_base::trace::mark("update: installer starting with a window not settled");
     }
 }
-fn listening_beside(app: &AppHandle, from: &str) -> Vec<String> {
+fn listening(app: &AppHandle) -> Vec<String> {
     let pending = app.try_state::<launch::Pending>();
     document_windows(app)
         .into_iter()
         .map(|window| window.label().to_owned())
-        .filter(|label| label != from)
         .filter(|label| pending.as_ref().is_some_and(|pending| pending.is_listening(label)))
         .collect()
 }

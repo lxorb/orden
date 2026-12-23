@@ -28,7 +28,7 @@ import { shortcuts } from './shortcuts/src/api'
 import { theme } from './theme/src/api'
 import { fetchAcross, writer } from './documents/src/api'
 import { convertAll, keepWorking } from './web-backend/src/api'
-import { updates } from './updates/src/api'
+import { settled, updates } from './updates/src/api'
 import { startRunner } from './views/src/api'
 import { acrossStarting, blankTabs, closing, featureGates, outsideHearing, workspace } from './workspace/src/api'
 import { providePort } from '@orden/contracts'
@@ -117,8 +117,7 @@ export function start(): () => void {
   const stopStrayDrops = guardDrops((paths) => void openPdfs(paths))
   void (async () => (await closing()).guardClose(() => import('./quitting/src/api')))()
   const stopReloading = reloading.watch(async () => {
-    ;(await closing()).settle()
-    await workspace.writesSettled()
+    await settled()
     return !workspace.writing && !busy.active
   })
   const stopLooking = updates.start()

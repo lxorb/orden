@@ -33,6 +33,12 @@ export function writing(work: Promise<unknown>): void {
   underway.add(done)
   void work.finally(() => underway.delete(done))
 }
+let words: Promise<boolean> = Promise.resolve(false)
+export function keepsWords(work: Promise<boolean>): void {
+  words = work.catch(() => false)
+  writing(work)
+}
+export const wordsKept = () => words
 export function stillWriting(): boolean {
   return underway.size > 0
 }

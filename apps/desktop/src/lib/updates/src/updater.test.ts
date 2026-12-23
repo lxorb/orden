@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { GIVE_UP } from '../../parting/src/api'
 
 const world = vi.hoisted(() => ({
   manager: null as string | null,
@@ -205,6 +204,15 @@ describe('the installer on the way out', () => {
     world.answer()
     expect(await installing).toBe(!fails)
   })
+  test.each([true, false])('a closing window writes its words again after the installer, failed %s', async (fails) => {
+    const { owes } = await import('../../parting/src/api')
+    await updater.stageUpdate('stable')
+    owes('last', () => world.asked.push('words'))
+    world.installFails = fails
+    world.asked = []
+    await updater.installStaged(true)
+    expect(world.asked).toEqual(['update_may_install', 'crash_leaving', 'words', 'words', 'update_install_over'])
+  })
   test('a window told yes runs it, once', async () => {
     await updater.stageUpdate('stable')
     expect(await updater.installStaged(true)).toBe(true)
@@ -252,25 +260,13 @@ describe('Restart now', () => {
 describe('settling for another window s installer', () => {
   test('says so once what is owed has landed', async () => {
     let landed: () => void = () => undefined
-    const owed = new Promise<void>((resolve) => (landed = resolve))
-    const settling = updater.settledForInstaller(() => owed)
+    const { writing } = await import('../../parting/src/api')
+    writing(new Promise<void>((resolve) => (landed = resolve)))
+    const settling = updater.settledForInstaller()
     await Promise.resolve()
     expect(world.asked).not.toContain('update_settled')
     landed()
     await settling
     expect(world.asked).toContain('update_settled')
-  })
-  test('says so anyway once it has waited as long as a window going does', async () => {
-    vi.useFakeTimers()
-    try {
-      const settling = updater.settledForInstaller(() => new Promise(() => undefined))
-      await vi.advanceTimersByTimeAsync(GIVE_UP - 1)
-      expect(world.asked).not.toContain('update_settled')
-      await vi.advanceTimersByTimeAsync(1)
-      await settling
-      expect(world.asked).toContain('update_settled')
-    } finally {
-      vi.useRealTimers()
-    }
   })
 })
