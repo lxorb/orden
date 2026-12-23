@@ -40,7 +40,7 @@ Element.prototype.animate = () =>
   }) as unknown as Animation
 Element.prototype.getAnimations = () => []
 Element.prototype.scrollIntoView = () => undefined
-const { workspace } = await import('../../src/lib/workspace/src/api')
+const { agentMarks, workspace } = await import('../../src/lib/workspace/src/api')
 const { shortcuts } = await import('../../src/lib/shortcuts/src/api')
 const { picks } = await import('../../src/lib/tab-strip/src/drag.svelte')
 const { tabMenuTitle } = await import('../../src/lib/tab-strip/src/menu')
@@ -156,6 +156,22 @@ test('a tab closed with its cross goes as no longer in front, and the rest hold 
   expect(going?.classList.contains('active')).toBe(false)
   expect([...target.querySelectorAll('.tab.active')].map((node) => (node as HTMLElement).dataset.box)).toEqual([two])
   for (const id of ids.slice(1)) expect(box(id)?.style.width, id).toBe(before.get(id))
+})
+test('Enter on the tab of a stopped agent resumes nothing, wherever the pointer pressed before', async () => {
+  const { ids } = await strip()
+  const [one, two] = ids as [string, string]
+  const act = vi.fn()
+  agentMarks.on = { [two]: { stopped: true } as (typeof agentMarks.on)[string] }
+  agentMarks.act = act
+  const at = { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerType: 'mouse' }
+  pick(one)?.querySelector('.face')?.dispatchEvent(new PointerEvent('pointerdown', at))
+  pick(one)?.dispatchEvent(new PointerEvent('pointercancel', at))
+  pick(two)?.click()
+  flushSync()
+  expect(workspace.activeTabId).toBe(two)
+  expect(act).not.toHaveBeenCalled()
+  agentMarks.on = {}
+  agentMarks.act = null
 })
 test('Delete on a tab leaves the keyboard on the tab in front after it, the one used before', async () => {
   const { ids } = await strip()
