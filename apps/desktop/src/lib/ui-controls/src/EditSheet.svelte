@@ -1,29 +1,48 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import { message } from '../../ui-kit/src/api'
   import Sheet from './Sheet.svelte'
 
   const {
     open,
     title,
-    busy = false,
     ready = true,
-    wrong = null,
     word = 'Save',
     onsave,
     onclose,
+    onsaved = onclose,
     children,
   }: {
     open: boolean
     title: string
-    busy?: boolean
     ready?: boolean
-    wrong?: string | null
     word?: string
-    onsave?: (() => void) | undefined
+    onsave?: (() => unknown) | undefined
     onclose: () => void
-    children: Snippet
+    onsaved?: () => void
+    children: Snippet<[act: (work: () => unknown) => void, busy: boolean]>
   } = $props()
+  class Turn {
+    busy = $state(false)
+    wrong = $state<string | null>(null)
+  }
+  const turn = $derived(open ? new Turn() : null)
+  const busy = $derived(turn?.busy ?? false)
   let form = $state<HTMLFormElement>()
+  async function act(work: () => unknown, then: () => void) {
+    const now = turn
+    if (!now || now.busy) return
+    now.busy = true
+    now.wrong = null
+    try {
+      await work()
+      if (turn === now) then()
+    } catch (error) {
+      now.wrong = message(error, 'that did not work')
+    } finally {
+      now.busy = false
+    }
+  }
 </script>
 
 <Sheet {open} {title} {onclose} width="420px">
@@ -32,11 +51,11 @@
     bind:this={form}
     onsubmit={(event) => {
       event.preventDefault()
-      if (ready && !busy) onsave?.()
+      if (ready && onsave) void act(onsave, onsaved)
     }}
   >
-    {@render children()}
-    {#if wrong}<p class="wrong">{wrong}</p>{/if}
+    {@render children((work) => void act(work, onclose), busy)}
+    {#if turn?.wrong}<p class="wrong" role="alert">{turn.wrong}</p>{/if}
   </form>
   {#snippet foot()}
     <span class="gap"></span>

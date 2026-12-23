@@ -34,6 +34,7 @@ const { account } = await import('../../accounts/src/api')
 const { menu } = await import('../../ui-kit/src/api')
 const ProfileRows = (await import('./ProfileRows.svelte')).default
 const Security = (await import('./Security.svelte')).default
+const { NameRow } = await import('./api')
 let target: HTMLElement
 let close: (() => void) | undefined
 function signedIn(avatar: { s: string; l: string } | null) {
@@ -107,6 +108,58 @@ describe('the picture in Settings › Account (lxorb/orden-issues#1910)', () => 
     await settle()
     expect(document.body.textContent).toContain('Profile picture')
   })
+})
+test('a name that could not be saved stays in its sheet with the reason, and no answer reaches the next opening', async () => {
+  signedIn(null)
+  let refuse: (why: Error) => void = () => undefined
+  let accept: () => void = () => undefined
+  const rename = vi.spyOn(account, 'rename')
+  rename.mockImplementation(
+    () =>
+      new Promise((yes, no) => {
+        accept = yes
+        refuse = no
+      }),
+  )
+  draw(mount(NameRow, { target, intro: false }))
+  const field = () => document.querySelector<HTMLInputElement>('form.fields input')
+  const press = (words: string) =>
+    [...document.querySelectorAll('button')].find((one) => one.textContent.trim() === words)?.click()
+  const edit = async () => {
+    target.querySelector<HTMLButtonElement>('button[aria-label="Edit display name"]')?.click()
+    await vi.waitFor(() => expect(field()).not.toBeNull())
+  }
+  const type = (words: string) => {
+    field()!.value = words
+    field()!.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+  }
+  await edit()
+  type('Ada L')
+  press('Save')
+  press('Save')
+  refuse(new Error('that name is taken'))
+  await settle()
+  expect(rename).toHaveBeenCalledOnce()
+  expect(field()?.value).toBe('Ada L')
+  expect(document.querySelector('form.fields [role="alert"]')?.textContent).toBe('that name is taken')
+  press('Cancel')
+  await vi.waitFor(() => expect(field()).toBeNull())
+  await edit()
+  expect(document.querySelector('form.fields [role="alert"]')).toBeNull()
+  type('Ada L')
+  press('Save')
+  press('Cancel')
+  await vi.waitFor(() => expect(field()).toBeNull())
+  await edit()
+  type('Ada Lovelace')
+  accept()
+  await settle()
+  expect(field()?.value).toBe('Ada Lovelace')
+  press('Save')
+  accept()
+  await vi.waitFor(() => expect(field()).toBeNull())
+  rename.mockRestore()
 })
 describe('the actions at the foot of Settings › Account (lxorb/orden-issues#1911)', () => {
   let failed: unknown[]
