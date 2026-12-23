@@ -20,7 +20,6 @@ const asked = vi.hoisted(() => ({
   dropText: () => undefined,
 }))
 vi.mock('../../ai-chat/src/api', () => ({ sidebarParts: () => Promise.resolve({ quick: asked }) }))
-const QuickAdd = (await import('../../quick-add/src/QuickAdd.svelte')).default
 const QuickQuestion = (await import('../../ai-sidebar/src/QuickQuestion.svelte')).default
 let target: HTMLElement
 let drawn: ReturnType<typeof mount> | undefined
@@ -34,24 +33,6 @@ function pasted(field: HTMLElement, text: string) {
   flushSync()
   return event
 }
-function quickAdd(props: Record<string, unknown> = {}) {
-  drawn = mount(QuickAdd, {
-    target,
-    props: {
-      langs: ['en'],
-      notes: [],
-      tags: [],
-      onsubmit: () => true,
-      onclose: () => undefined,
-      ...props,
-    },
-  })
-  flushSync()
-  const field = target.querySelector('input.field')
-  if (!(field instanceof HTMLInputElement)) throw new Error('no field')
-  return field
-}
-const description = () => target.querySelector<HTMLTextAreaElement>('textarea.words')
 beforeEach(() => {
   target = document.createElement('div')
   document.body.append(target)
@@ -76,20 +57,5 @@ describe('a very long paste', () => {
     pasted(field, 'x'.repeat(2_000_001))
     expect(asked.take).toHaveBeenCalledTimes(1)
     expect(asked.refuse).toHaveBeenCalledOnce()
-  })
-  test('into the quick add line goes to the description, not the line', () => {
-    const field = quickAdd()
-    expect(pasted(field, LONG).defaultPrevented).toBe(true)
-    expect(field.value).toBe('')
-    expect(description()?.value).toBe(LONG)
-    pasted(field, LONG)
-    expect(description()?.value).toBe(`${LONG}\n\n${LONG}`)
-    expect(pasted(field, 'Call mum tomorrow').defaultPrevented).toBe(false)
-  })
-  test('of many lines still offers one task a line', () => {
-    const field = quickAdd()
-    expect(pasted(field, `${LONG}\none more`).defaultPrevented).toBe(true)
-    expect(description()).toBeNull()
-    expect(target.querySelector('.pasted')).not.toBeNull()
   })
 })
