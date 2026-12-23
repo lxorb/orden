@@ -158,11 +158,9 @@ export const holdsLists = (property: string, rows: readonly Row[]): boolean =>
   isNoteProperty(property) && rows.some((row) => Array.isArray(row.note[bare(property)]))
 function holdsNumbers(base: Base, property: string, value: Value, rows: readonly Row[]): boolean {
   if (value !== null) return typeof value === 'number'
-  const holds = holdsOf(base, rows)(property)
-  const lists = rows.map((row) => held(row.note, bare(property))).filter((one) => Array.isArray(one))
-  const items = lists.flat()
-  if (items.length) return holds === 'number' || items.some((one) => typeof one === 'number')
-  if (holds !== undefined && !lists.length) return holds === 'number'
+  if (holdsOf(base, rows)(property) === 'number') return true
+  const kept = rows.flatMap((row) => held(row.note, bare(property)) ?? [])
+  if (kept.length) return kept.some((one) => typeof one === 'number')
   const options = optionsAt(base, property)
   return options.length > 0 && options.every((one) => readsAsNumber(one.value))
 }
@@ -339,6 +337,8 @@ export function knownProperties(base: Base, kinds: RowKinds, rows: readonly Row[
     ...readButtons(base).map((button) => `button.${button.name}`),
   ]
 }
+export const noteKeys = (base: Base | null, rows: readonly Row[]): string[] =>
+  base ? knownProperties(base, 'notes', rows).filter(isNoteProperty).map(bare) : []
 export function formatOf(base: Base, property: string): string | undefined {
   const key = property.startsWith('formula.') ? property.slice(8) : bare(property)
   return base.orden.properties[key]?.format

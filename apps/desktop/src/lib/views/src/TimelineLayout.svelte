@@ -3,10 +3,10 @@
   import { linkModifier } from '@orden/editor'
   import { localDate } from '../../platform/src/api'
   import { weekStart } from '../../week/src/api'
-  import type { RowChange } from '../../rows/src/api'
   import { priorityTone } from '@orden/bases'
   import { changeOf } from './columns'
   import { dateAt } from './days'
+  import { inOne } from './drop'
   import { plain } from './inline'
   import type { Kit } from './kit'
   import { everyRow, rowKey } from './list-items'
@@ -120,14 +120,10 @@
         if (part === 'move' && !(thumb && held)) kit.choose(bar.row, linkModifier(next))
         return
       }
-      const written = dragged(bar, part, days(next.clientX))
-      const change: RowChange = {}
-      for (const [property, day] of Object.entries(written)) {
-        const one = changeOf(bar.row, property, day)
-        if (one?.note) change.note = { ...change.note, ...one.note }
-        if (one?.task) change.task = { ...change.task, ...one.task }
-      }
-      if (change.note || change.task) kit.write(bar.row, change)
+      const change = Object.entries(dragged(bar, part, days(next.clientX)))
+        .map(([property, day]) => changeOf(bar.row, property, day))
+        .reduce(inOne, null)
+      if (change) kit.write(bar.row, change)
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
