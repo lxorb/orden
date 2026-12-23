@@ -88,9 +88,6 @@ export interface SheetsPort {
 export interface QuickAddPrefill {
   text?: string
   description?: string
-  tags?: string[]
-  due?: string
-  fields?: { priority?: 1 | 2 | 3 | 4 | 5 | 6 }
 }
 export interface QuickAddPort {
   show(prefill?: QuickAddPrefill): void

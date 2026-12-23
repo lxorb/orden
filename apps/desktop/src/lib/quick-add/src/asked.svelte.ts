@@ -1,15 +1,15 @@
+import type { QuickAddPrefill } from '@orden/contracts'
 import { keep, storedText } from '../../platform/src/api'
-import type { Prefill } from './entry'
 
 const SMART = 'orden:quick-add-smart'
 const ANYWHERE = 'orden:quick-add-anywhere'
 class QuickAddAsk {
   open = $state(false)
-  prefill = $state<Prefill>({})
+  prefill = $state<QuickAddPrefill>({})
   smart = $state(storedText(SMART) !== 'off')
   anywhere = $state(storedText(ANYWHERE) !== 'off')
   held = $state(false)
-  show(prefill: Prefill = {}) {
+  show(prefill: QuickAddPrefill = {}) {
     this.prefill = prefill
     this.open = true
   }

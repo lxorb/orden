@@ -3,9 +3,9 @@ import { quickAdd } from '../src/api'
 
 describe('asking for quick add', () => {
   test('is shown with what it was handed and hidden again', () => {
-    quickAdd.show({ text: 'Call the bank', tags: ['errand'] })
+    quickAdd.show({ text: 'Call the bank', description: 'Before noon' })
     expect(quickAdd.open).toBe(true)
-    expect(quickAdd.prefill).toEqual({ text: 'Call the bank', tags: ['errand'] })
+    expect(quickAdd.prefill).toEqual({ text: 'Call the bank', description: 'Before noon' })
     quickAdd.hide()
     expect(quickAdd.open).toBe(false)
   })

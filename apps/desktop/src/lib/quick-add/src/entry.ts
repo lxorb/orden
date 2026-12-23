@@ -5,12 +5,3 @@ export interface Entry {
   fields: QuickFields
   description?: string
 }
-export interface Prefill {
-  tags?: string[]
-  due?: string
-  text?: string
-  description?: string
-  fields?: Partial<QuickFields>
-  escaped?: { from: number; to: number }[]
-  keep?: { from: number; to: number }[]
-}

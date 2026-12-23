@@ -92,10 +92,4 @@ describe('a very long paste', () => {
     expect(description()).toBeNull()
     expect(target.querySelector('.pasted')).not.toBeNull()
   })
-  test('of many lines while editing goes to the description too', () => {
-    const field = quickAdd({ mode: 'edit', prefill: { text: 'Call mum' } })
-    expect(pasted(field, `${LONG}\none more`).defaultPrevented).toBe(true)
-    expect(field.value).toBe('Call mum')
-    expect(description()?.value).toBe(`${LONG}\none more`)
-  })
 })

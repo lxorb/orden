@@ -15,7 +15,8 @@
   import type { Dictates } from '../../dictation/src/api'
   import { ChipInput, DateAsk, longPaste, type Spot, suggestions, type Token } from '../../ui-controls/src/api'
   import type { Provider } from '../../ai-providers/src/api'
-  import type { Entry, Prefill } from './entry'
+  import type { QuickAddPrefill } from '@orden/contracts'
+  import type { Entry } from './entry'
   import { pastedLines, without } from './field'
   import Glyph from './Glyph.svelte'
   import { priorityOf, priorityTone } from '../../tasks-model/src/api'
@@ -28,30 +29,25 @@
     tags = [],
     prefill = {},
     smart = true,
-    mode = 'add',
     onsubmit,
     onclose,
-    oncancel,
     onpicking,
     provider = null,
     dictates = true,
   }: {
     langs: readonly string[]
     tags?: readonly string[]
-    prefill?: Prefill
+    prefill?: QuickAddPrefill
     smart?: boolean
-    mode?: 'add' | 'edit'
     onsubmit: (entry: Entry, open: boolean) => unknown
     onclose: () => void
-    oncancel?: () => void
     onpicking?: (open: boolean) => void
     provider?: Provider | null
     dictates?: boolean
   } = $props()
   let text = $state(untrack(() => prefill.text ?? ''))
   let description = $state<string | null>(untrack(() => prefill.description ?? null))
-  let keep = $state.raw<Spot[]>(untrack(() => [...(prefill.keep ?? [])]))
-  let escaped = $state.raw<Spot[]>(untrack(() => [...(prefill.escaped ?? [])]))
+  let keep = $state.raw<Spot[]>([])
   let picked = $state<{
     due?: string | null
     time?: string | null
@@ -67,26 +63,9 @@
   let asking = $state.raw<{ rows: MenuEntry[]; at: DOMRect } | null>(null)
   let pasted = $state<string[] | null>(null)
   const today = $derived(todayOf())
-  const read = $derived(smart ? parseTodo(text, langs, new Date(), { keep, escaped }) : plainTodo(text))
+  const read = $derived(smart ? parseTodo(text, langs, new Date(), { keep }) : plainTodo(text))
   const fields = $derived.by((): QuickFields => {
-    const given = prefill.fields ?? {}
-    const out: QuickFields = {
-      tags: [...(prefill.tags ?? []), ...(given.tags ?? []), ...read.labels],
-      remind: picked.remind ?? given.remind ?? [],
-    }
-    const time = read.startTime ?? given.time
-    if (time !== undefined) out.time = time
-    const deadlineTime = read.deadlineTime ?? given.deadlineTime
-    if (deadlineTime !== undefined) out.deadlineTime = deadlineTime
-    if (given.duration !== undefined) out.duration = given.duration
-    const due = read.start ?? given.due ?? prefill.due
-    if (due !== undefined) out.due = due
-    const deadline = read.deadline ?? given.deadline
-    if (deadline !== undefined) out.deadline = deadline
-    const priority = read.priority === undefined ? given.priority : quickPriority(read.priority)
-    if (priority !== undefined) out.priority = priority
-    const recurrence = read.repeat ?? given.recurrence
-    if (recurrence !== undefined) out.recurrence = recurrence
+    const out: QuickFields = { ...todoFields(read), tags: read.labels, remind: picked.remind ?? [] }
     if (picked.due === null) delete out.due
     else if (picked.due !== undefined) out.due = picked.due
     if (picked.time === null) delete out.time
@@ -255,7 +234,6 @@
   function clear() {
     text = ''
     keep = []
-    escaped = []
     picked = {}
     description = null
     input?.focus()
@@ -265,7 +243,7 @@
   async function handOver(entry: Entry, open: boolean, typed: string) {
     sending = true
     try {
-      if ((await onsubmit(entry, open)) !== false && mode === 'add' && text === typed) clear()
+      if ((await onsubmit(entry, open)) !== false && text === typed) clear()
     } finally {
       sending = false
     }
@@ -329,13 +307,11 @@
   }
   const LONG_TITLE = 10_000
   function onpaste(event: ClipboardEvent) {
-    if (mode === 'add') {
-      const lines = pastedLines(event.clipboardData?.getData('text/plain') ?? '')
-      if (lines.length >= 2) {
-        event.preventDefault()
-        pasted = lines
-        return
-      }
+    const lines = pastedLines(event.clipboardData?.getData('text/plain') ?? '')
+    if (lines.length >= 2) {
+      event.preventDefault()
+      pasted = lines
+      return
     }
     const long = longPaste(event, LONG_TITLE)
     if (long === null) return
@@ -350,7 +326,6 @@
       event.preventDefault()
       event.stopPropagation()
       if (pasted) pasted = null
-      else if (oncancel) oncancel()
       else onclose()
       return
     }
@@ -385,7 +360,7 @@
   }
 </script>
 
-<div class="quick" class:edit={mode === 'edit'}>
+<div class="quick">
   <div class="line" onfocusin={() => (spoken = input)}>
     <ChipInput
       bind:value={text}
@@ -485,10 +460,7 @@
         <Glyph icon={Timer} />
         {#if fields.duration !== undefined}<span>{durationLabel(fields.duration)}</span>{/if}
       </button>
-      {#if oncancel}
-        <button type="button" class="control cancel" onclick={oncancel}>Cancel</button>
-      {/if}
-      {#if provider && mode === 'add'}
+      {#if provider}
         <button
           type="button"
           class="control"
@@ -502,9 +474,7 @@
       {#if dictates && speech?.canDictate()}
         <speech.DictateButton owner={voiceField} below />
       {/if}
-      <button type="button" class="add" disabled={!read.title} onclick={() => void submit(false)}
-        >{mode === 'edit' ? 'Save' : 'Add'}</button
-      >
+      <button type="button" class="add" disabled={!read.title} onclick={() => void submit(false)}>Add</button>
     </div>
   {/if}
 </div>
@@ -595,10 +565,6 @@
   .control.set {
     color: var(--accent);
   }
-  .cancel {
-    margin-inline-start: var(--space-2);
-    color: var(--text);
-  }
   .add {
     min-height: var(--row-height-sm);
     margin-inline-start: var(--space-2);
@@ -611,8 +577,5 @@
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);
     transition: opacity var(--dur-fast) var(--ease-out);
-  }
-  .cancel + .add {
-    margin-inline-start: 0;
   }
 </style>
