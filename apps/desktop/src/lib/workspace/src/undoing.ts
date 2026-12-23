@@ -135,12 +135,7 @@ async function undoOne(ws: PutsBack, action: Inside): Promise<FileStep | null> {
     switch (action.kind) {
       case 'delete': {
         const was = action.path
-        const kind = action.folder ? 'folder' : 'file'
-        await ws.puttingBack(was, kind, async () => {
-          action.path = await putBack(action)
-          await ws.fileCame(action.path, kind, undefined, action.back ?? action.trashId, true)
-          for (const path of action.restored ?? []) await ws.fileCame(path, 'file')
-        })
+        await putBack(ws, action)
         await ws.tabsBack((action.tabs ?? []).map((one) => tabMoved(one, was, action.path)))
         break
       }
@@ -227,7 +222,19 @@ async function unimport(ws: PutsBack, { paths, wrote }: Extract<FileAction, { ki
   }
   if (left.length) throw new Error(`${left.join(', ')} would not read or go`)
 }
-export async function putBack(action: Extract<FileAction, { kind: 'delete' }>): Promise<string> {
+export async function putBack(
+  ws: Pick<PutsBack, 'puttingBack' | 'fileCame'>,
+  action: Extract<FileAction, { kind: 'delete' }>,
+): Promise<string> {
+  const kind = action.folder ? 'folder' : 'file'
+  await ws.puttingBack(action.path, kind, async () => {
+    action.path = await writtenBack(action)
+    await ws.fileCame(action.path, kind, undefined, action.back ?? action.trashId, true)
+    for (const path of action.restored ?? []) await ws.fileCame(path, 'file')
+  })
+  return action.path
+}
+async function writtenBack(action: Extract<FileAction, { kind: 'delete' }>): Promise<string> {
   if (!action.trashId && action.notes) {
     const missing: { path: string; content: string }[] = []
     let ours = false
@@ -457,10 +464,11 @@ async function unmerge(ws: PutsBack, action: Extract<FileAction, { kind: 'merge'
   if (!(await saysAgain(ws, action.into, action.intoAfter, action.intoContent))) {
     throw new Error(`${action.into} has been written in since the merge`)
   }
-  let from = action.from
-  await ws.puttingBack(from, 'file', async () => {
-    from = await writeBeside(from, action.fromContent)
-    await ws.fileCame(from, 'file', undefined, action.back)
+  const from = await putBack(ws, {
+    kind: 'delete',
+    path: action.from,
+    content: action.fromContent,
+    ...(action.back ? { back: action.back } : {}),
   })
   const others = (path: string) => !samePath(path, action.into) && !samePath(path, action.from)
   const relinks = samePath(from, action.from) ? (action.relinks ?? []).filter((one) => others(one.path)) : []

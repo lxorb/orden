@@ -2,7 +2,7 @@ import type { Bookmark } from '@orden/contracts'
 import { folderOf, invoke, log, nameOf, quietly } from '../../platform/src/api'
 import { copyAgain, type Copies } from './copying'
 import type { FileAction } from '../../file-undo/src/api'
-import { eachStep, type Inside, putBack, stayed, stepsOf, writesOf } from './undoing'
+import { eachStep, type Inside, putBack, type PutsBack, stayed, stepsOf, writesOf } from './undoing'
 import { services } from './services'
 
 export interface DoesAgain extends Copies {
@@ -10,7 +10,8 @@ export interface DoesAgain extends Copies {
   rename(path: string, name: string): Promise<void>
   remove(path: string, isFolder: boolean): Promise<void>
   redoFileAction(only?: FileAction): Promise<void>
-  fileCame(path: string, kind: 'file' | 'folder', key?: string, back?: string): Promise<void>
+  puttingBack: PutsBack['puttingBack']
+  fileCame: PutsBack['fileCame']
   readonly bookmarks: { turn(root: string, from: Bookmark[], to: Bookmark[]): void }
   loadTree(): Promise<void>
   persist(): void
@@ -65,8 +66,7 @@ async function again(ws: DoesAgain, action: Inside): Promise<void> {
         ws.undone.record({ kind: 'create', path, folder: true })
         break
       }
-      const path = await putBack({ ...action, kind: 'delete', content: action.content ?? '' })
-      await ws.fileCame(path, 'file', undefined, action.back ?? action.trashId)
+      const path = await putBack(ws, { ...action, kind: 'delete', content: action.content ?? '' })
       ws.undone.record({ kind: 'create', path })
       break
     }

@@ -842,6 +842,11 @@ describe('something made, taken back', () => {
   test('goes to Recently deleted, and comes back out of it when done again', async () => {
     const ws = store({ kind: 'create', path: '/s/New.md' })
     const does = Object.assign(ws, {
+      puttingBack: async (path: string, _kind: string, run: () => Promise<void>) => {
+        told.push(`held ${path}`)
+        await run()
+        told.push(`let go ${path}`)
+      },
       move: () => Promise.resolve(),
       rename: () => Promise.resolve(),
       remove: () => Promise.resolve(),
@@ -857,7 +862,7 @@ describe('something made, taken back', () => {
     told.length = 0
     await redoLastFileAction(does)
     expect(sent.at(-1)).toMatchObject({ command: 'restore_trash' })
-    expect(told).toEqual(['back /s/New.md'])
+    expect(told).toEqual(['held /s/New.md', 'back /s/New.md', 'let go /s/New.md'])
     expect(does.undone.last).toEqual({ kind: 'create', path: '/s/New.md' })
   })
   test('and a folder a nesting made goes with the note that went into it', async () => {

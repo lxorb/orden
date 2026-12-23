@@ -138,6 +138,22 @@ describe('words the account does not have yet, deleted and restored (lxorb/orden
     await passes(here, there)
     expect((await account.view()).entries.map((one) => one.name)).toContain('Trip.md')
   })
+  test('are let go of when the folder comes back without the note (lxorb/orden-issues#2615)', async () => {
+    const { here } = await two()
+    await here.disk.mkdir(full(here, 'Work'))
+    await here.engine.created(full(here, 'Work'), true)
+    await move(here, 'Plan.md', 'Work/Plan.md')
+    await here.engine.pass('sim')
+    const at = full(here, 'Work')
+    await here.engine.removing(at, async () => {
+      await here.disk.remove(at)
+      return 'back'
+    })
+    expect(here.engine.core.binned.size).toBe(1)
+    await here.disk.mkdir(at)
+    expect(await here.engine.restored(at, 'back')).toBe(true)
+    expect(here.engine.core.binned.size).toBe(0)
+  })
   test('a note that stays deleted is not brought back by them', async () => {
     const { account, network, here, there } = await two()
     network.on = false

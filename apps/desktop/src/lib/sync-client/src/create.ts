@@ -273,13 +273,16 @@ export function removed(core: Core, space: SpaceState, path: string, by: 'person
     if (one.kind !== 'folder') core.bin(one.id)
     core.letGo(one.id)
   }
-  for (const id of pruned) {
-    const binned = core.binned.has(id) && ![...space.gone.values()].some((went) => went.paths.has(id))
-    if (binned) core.forget(id)
-  }
+  untied(core, space, pruned)
   deleted(core, space, entry.id, seen, by)
   dropUnmade(core, space, pruned)
   space.changed()
+}
+function untied(core: Core, space: SpaceState, ids: Iterable<string>): void {
+  for (const id of ids) {
+    if (!core.binned.has(id) || [...space.gone.values()].some((went) => went.paths.has(id))) continue
+    core.forget(id)
+  }
 }
 function here(entry: EntryRow): boolean {
   return entry.local_path !== ''
@@ -444,6 +447,11 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
     queue(core, space, { op: core.nextId('o'), t: 'rename', id, name, seen: space.row.cursor })
   }
   if (space.gone.delete(key)) space.goneChanged()
+  untied(
+    core,
+    space,
+    [...was.keys()].filter((one) => !core.binned.get(one)?.pending),
+  )
   space.changed()
   return true
 }

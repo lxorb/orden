@@ -43,10 +43,14 @@ vi.mock('../../../automation/src/api', async (importOriginal) => {
 vi.mock('../../../workspace/src/api', () => ({
   fileUndoing: () =>
     Promise.resolve({
-      putBack: (step: { path: string; content: string }) => {
+      putBack: async (
+        ws: { fileCame(path: string, kind: 'file', key?: string, back?: string, putBack?: boolean): Promise<void> },
+        step: { path: string; content: string },
+      ) => {
         const path = fake.desk.disk.has(step.path) ? step.path.replace('.md', ' 2.md') : step.path
         fake.desk.disk.set(path, step.content)
-        return Promise.resolve(path)
+        await ws.fileCame(path, 'file', undefined, undefined, true)
+        return path
       },
     }),
   workspace: {
