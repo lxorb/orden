@@ -11,6 +11,7 @@ import {
   message,
 } from '../../ui-kit/src/api'
 import { invoke, joinPath, platform } from '../../platform/src/api'
+import type { OutsideStep } from '../../file-undo/src/api'
 import { fileAsking, workspace } from '../../workspace/src/api'
 import { carry, freeName, landsIn, record, takenNames } from './changes'
 import { listFolder } from './commands'
@@ -80,23 +81,17 @@ export async function writeInto(view: ExplorerView, files: readonly PickedFile[]
     const rows = files.map(({ name }) => ({ name, folder: false, files: 1 }))
     if (!(await mayChange('Copy', rows, { to: folder }))) return
   }
-  const listing = await listFolder(folder).catch(() => null)
-  if (!listing) return
-  const taken = takenNames(listing.entries.map((one) => one.name))
-  const tops = new Map<string, string>()
-  const made: string[] = []
+  const made: OutsideStep[] = []
   try {
+    const listing = await listFolder(folder)
+    const taken = takenNames(listing.entries.map((one) => one.name))
+    const tops = new Map<string, string>()
     for (const file of files) {
-      const [top = file.name, ...rest] = (file.webkitRelativePath?.length ? file.webkitRelativePath : file.name).split(
-        '/',
-      )
-      let name = tops.get(top)
-      let fresh = name === undefined
-      if (name === undefined) {
-        name = freeName(taken, top)
-        taken.add(name.toLowerCase())
-        tops.set(top, name)
-      }
+      const [top = '', ...rest] = (file.webkitRelativePath?.length ? file.webkitRelativePath : file.name).split('/')
+      const name = tops.get(top) ?? freeName(taken, top)
+      let fresh = !tops.has(top)
+      taken.add(name.toLowerCase())
+      tops.set(top, name)
       const under = [name, ...rest].join('/')
       let more = false
       for await (const bytes of pieces(file)) {
@@ -107,7 +102,7 @@ export async function writeInto(view: ExplorerView, files: readonly PickedFile[]
           ...(more ? { more } : {}),
           ...(fresh ? { fresh } : {}),
         })
-        if (fresh) made.push(name)
+        if (fresh) made.push({ op: 'made', path: joinPath(listing.path, name) })
         fresh = false
         more = true
       }
@@ -115,6 +110,6 @@ export async function writeInto(view: ExplorerView, files: readonly PickedFile[]
   } catch (error) {
     view.tell(message(error, 'could not copy this'))
   }
-  record(made.map((name) => ({ op: 'made', path: joinPath(listing.path, name) })))
+  record(made)
   await view.reload()
 }

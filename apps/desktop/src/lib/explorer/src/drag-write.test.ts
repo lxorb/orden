@@ -105,6 +105,13 @@ describe('a file from another app dropped on a file explorer', () => {
     expect(record.mock.calls.flat()).toEqual([])
     expect(view.tell).toHaveBeenCalled()
   })
+  test('that could not be written, because the folder cannot be read, is said', async () => {
+    written.length = 0
+    view.tell.mockClear()
+    await writeInto(view as never, [new File([], 'a.txt')], '/gone')
+    expect(written).toEqual([])
+    expect(view.tell).toHaveBeenCalledWith('this folder is gone')
+  })
   test('several wait for the question, and none is written when it is not confirmed', async () => {
     written.length = 0
     asking.asked = []
