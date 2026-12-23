@@ -1,7 +1,7 @@
 import type { Keyring } from '@orden/pass/keyring'
 import { isFields, jsonIn } from '@orden/pass/shape'
-import type { Accepted, Changes, ItemPage, ItemRow, KeyProof, KeyringRow, VaultRow } from '@orden/pass/wire'
-import { changesIn, itemPageIn, itemRowIn, keyringRowIn, vaultRowIn } from '@orden/pass/wire'
+import type { Accepted, Changes, ItemPage, ItemRow, KeyProof } from '@orden/pass/wire'
+import { changesIn, itemPageIn } from '@orden/pass/wire'
 
 export type Method = 'GET' | 'PUT' | 'POST' | 'DELETE'
 export type PassCall = (path: string, method?: Method, body?: unknown) => Promise<unknown>
@@ -168,13 +168,4 @@ export class PassApi {
       return { ok: false, status, error: errorOf(refusal), current }
     }
   }
-}
-export function currentItem(answer: { current: unknown }): ItemRow | null {
-  return itemRowIn(answer.current)
-}
-export function currentVault(answer: { current: unknown }): VaultRow | null {
-  return vaultRowIn(answer.current)
-}
-export function currentKeyring(answer: { current: unknown }): KeyringRow | null {
-  return keyringRowIn(answer.current)
 }
