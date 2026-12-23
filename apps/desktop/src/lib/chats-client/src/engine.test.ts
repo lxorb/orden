@@ -179,15 +179,17 @@ describe('three devices in one chat', () => {
     await vi.waitFor(async () => expect(await cache.outbox()).toEqual([]))
     expect(again.engine.rowOf(CHAT)?.notify).toBe('nothing')
   })
-  test('a refusal stays until the reader retries or lets it go', async () => {
+  test('of what the account refuses only words stay, and an edit whose message is gone is sent as a new message once tried again (lxorb/orden-issues#2178)', async () => {
     const account = new Account()
     const ana = await device(account, 'user:ana')
     await ana.engine.queue(CHAT, { kind: 'react', id: 'e1', target: 'nobody', emoji: '👍', on: true })
+    await ana.engine.queue(CHAT, { kind: 'edit', id: 'e2', target: 'nobody', body: 'mended' })
     await settle([ana])
-    expect(ana.engine.pending(CHAT).map((row) => row.refused)).toEqual(['gone'])
-    await ana.engine.drop(['e1'])
-    expect(ana.engine.pending(CHAT)).toEqual([])
+    expect((await ana.cache.outbox()).map((row) => [row.id, row.refused])).toEqual([['e2', 'gone']])
+    await ana.engine.retry(CHAT, 'e2')
+    await settle([ana])
     expect(await ana.cache.outbox()).toEqual([])
+    expect([...account.messages().values()].map((one) => one.body)).toEqual(['mended'])
   })
   test('a row let go while its batch is on the way is not kept again by the answer (lxorb/orden-issues#2158)', async () => {
     const account = new Account()
@@ -573,8 +575,8 @@ describe('two windows on one outbox store (lxorb/orden-issues#2179)', () => {
     const cache = new MemoryCache()
     const first = await device(account, 'user:ana', cache)
     first.online = false
-    await first.engine.queue(CHAT, { kind: 'react', id: 'e1', target: 'nowhere', emoji: '👍', on: true })
-    await first.engine.queue(CHAT, { kind: 'react', id: 'e2', target: 'nowhere', emoji: '👋', on: true })
+    await first.engine.queue(CHAT, { kind: 'post', id: 'e1', message: 'm1', body: 'one', parent: 'nowhere' })
+    await first.engine.queue(CHAT, { kind: 'post', id: 'e2', message: 'm2', body: 'two', parent: 'nowhere' })
     const second = await device(account, 'user:ana', cache)
     await first.engine.drop(['e1'])
     await second.engine.flush(CHAT)
@@ -583,7 +585,7 @@ describe('two windows on one outbox store (lxorb/orden-issues#2179)', () => {
       ['e2', 'gone'],
     ])
     await first.engine.drop(['e2'])
-    await second.engine.retry(['e2'])
+    await second.engine.retry(CHAT, 'm2')
     second.online = false
     await second.engine.flush(CHAT)
     expect(await cache.outbox()).toEqual([])

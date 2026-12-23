@@ -21,11 +21,12 @@ const chat = (id: string, root: string | null): ChatEntry => ({
   meta: { topic: '', posting: 'writers', slowmode: 0 },
 })
 const CHATS = [chat('general', '/spaces/Lab'), chat('family', '/spaces/Home/'), chat('far', null)]
-test('a space holds the chats made in it alone, and no space holds none (#2364)', () => {
-  expect(chatsHere(CHATS, '/spaces/Lab').map((one) => one.id)).toEqual(['general'])
-  expect(chatsHere(CHATS, '/spaces/Home').map((one) => one.id)).toEqual(['family'])
+test('a space holds the chats made in it and those whose own space is gone, and no space holds none (#2364)', () => {
+  expect(chatsHere(CHATS, '/spaces/Lab').map((one) => one.id)).toEqual(['general', 'far'])
+  expect(chatsHere(CHATS, '/spaces/Home').map((one) => one.id)).toEqual(['family', 'far'])
   expect(chatsHere(CHATS, null)).toEqual([])
-  expect(['/spaces/Lab', '/spaces/Home', '/spaces/Empty'].map((root) => holdsIn(CHATS, root))).toEqual([
+  const placed = CHATS.slice(0, 2)
+  expect(['/spaces/Lab', '/spaces/Home', '/spaces/Empty'].map((root) => holdsIn(placed, root))).toEqual([
     true,
     true,
     false,

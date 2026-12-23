@@ -57,4 +57,23 @@ describe('the outbox drawn over the window', () => {
     )
     expect(pending[0]).toMatchObject({ body: 'kept', refused: 'rate', sending: false })
   })
+  test('refused words whose message is not there stand as a line of their own (lxorb/orden-issues#2178)', () => {
+    const { messages, pending } = overlay(
+      [placed('m1', 1, { deleted: true })],
+      [
+        row({ kind: 'edit', id: 'e1', target: 'm1', body: 'mended' }, 'gone'),
+        row({ kind: 'post', id: 'e2', message: 'm2', body: 'answer', parent: 'lost' }, 'gone'),
+        row({ kind: 'meta', id: 'e3', topic: 'Plans' }, 'role'),
+        row({ kind: 'react', id: 'e4', target: 'lost', emoji: '👍', on: true }, 'gone'),
+      ],
+      'user:ana',
+      isMain,
+    )
+    expect(messages.map((one) => one.refused)).toEqual([null])
+    expect(pending.map((one) => [one.id, one.body, one.refused])).toEqual([
+      ['e1', 'mended', 'gone'],
+      ['m2', 'answer', 'gone'],
+      ['e3', 'Plans', 'role'],
+    ])
+  })
 })

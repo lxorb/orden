@@ -1,7 +1,8 @@
-import { webPages } from '@orden/contracts'
+import { chatText } from '@orden/chats'
+import { type OpenHow, webPages } from '@orden/contracts'
 import { showProfile } from '../../../accounts-ui/src/api'
 import { chatReplies } from '../../../ai-chat/src/api'
-import { isRetiredChat } from '../../../documents/src/api'
+import { isRetiredChat, type Tab } from '../../../documents/src/api'
 import { chatsMadeHere } from '../../../gates/src/api'
 import { links } from '../../../link-index/src/api'
 import { pickedLink } from '../../../link-format/src/api'
@@ -21,18 +22,22 @@ import NoteMark from './NoteMark.svelte'
 import { openChat } from './open'
 
 const width = new SidebarWidth(() => 'right', 'orden:chat-members-width')
+const pointerTo = (chat: string) => chatText({ v: 1, chat })
+function show(is: (tab: Tab) => boolean, text: string, name: string, path: string | null, how: OpenHow): void {
+  const open = workspace.tabHere((one) => one.kind === 'channel' && is(one))
+  if (!open) workspace.openView(text, name, path, how, 'channel')
+  else if (how.activate !== false) workspace.activeTabId = open.id
+}
 hostChats({
   here: (chats) => chatsHere(chats, workspace.activeSpace?.root),
-  opens: (entry) => entry.path !== null,
-  isOpen: (entry) => entry.path !== null && workspace.active?.path === entry.path,
-  openEntry: (entry, message, how) => {
-    if (entry.path) openChat(entry.path, how ?? {}, message)
+  opens: () => true,
+  isOpen: ({ id, path }) =>
+    path === null ? workspace.active?.note.text === pointerTo(id) : workspace.active?.path === path,
+  openEntry: ({ id, path, name }, message, how = {}) => {
+    if (path) openChat(path, how, message)
+    else show((tab) => tab.note.text === pointerTo(id), pointerTo(id), name ?? 'Chat', null, how)
   },
-  showChat: (path, name, how) => {
-    const open = workspace.tabHere((one) => one.kind === 'channel' && samePath(one.path, path))
-    if (!open) workspace.openView('', name, path, how, 'channel')
-    else if (how.activate !== false) workspace.activeTabId = open.id
-  },
+  showChat: (path, name, how) => show((tab) => samePath(tab.path, path), '', name, path, how),
   showChats: () => workspace.showPanel('chats'),
   activeRoot: () => workspace.activeSpace?.root ?? null,
   spaceId: () => {

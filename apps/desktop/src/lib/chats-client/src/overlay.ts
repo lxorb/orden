@@ -1,6 +1,6 @@
-import { apply, chatState, type Event, type Kept, type Message, type Who } from '@orden/chats'
+import { apply, chatState, type Event, type Kept, type Message, type Post, type Who } from '@orden/chats'
 import type { Refusal } from '@orden/chats/wire'
-import type { Shown } from './shapes'
+import { asPost, type Shown } from './shapes'
 import type { OutboxRow } from './cache'
 import { everything, type Seen } from '@orden/chats/hidden'
 
@@ -9,6 +9,10 @@ function aboutOf(event: Event): string[] {
   if (event.kind === 'post') return [event.message]
   if (event.kind === 'schedule' || event.kind === 'meta') return []
   return [event.target]
+}
+function standing(event: Event, here: (id: string | undefined) => boolean): Post | null {
+  const post = asPost(event)
+  return post && !here(post.parent) ? { ...post, alsoToChat: true } : post
 }
 export function overlay(
   placed: readonly Kept[],
@@ -21,16 +25,19 @@ export function overlay(
   const ids = [...state.rows.keys()]
   const sending = new Set<string>()
   const refusals = new Map<string, Refusal>()
+  const here = (id: string | undefined) => id === undefined || state.rows.get(id)?.message.deleted === false
   let seq = Number.MAX_SAFE_INTEGER - outbox.length - 1
   for (const row of outbox) {
     seq += 1
-    const said = row.refused && row.event.kind === 'schedule' ? row.event.post : row.event
+    const under = row.refused && 'target' in row.event && here(row.event.target)
+    const said = !row.refused || under ? row.event : standing(row.event, here)
+    if (!said) continue
     for (const id of aboutOf(said)) {
       if (row.refused) {
         if (!refusals.has(id)) refusals.set(id, row.refused)
       } else sending.add(id)
     }
-    if (row.refused && said.kind !== 'post') continue
+    if (under) continue
     apply(state, { ...said, seq, at: row.madeAt, author: me })
   }
   const shown = (message: Message): Shown => ({

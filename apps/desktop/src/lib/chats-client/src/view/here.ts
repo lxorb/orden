@@ -2,7 +2,7 @@ import { samePath } from '../../../platform/src/api'
 import type { ChatEntry } from '../shapes'
 
 export function chatsHere(chats: readonly ChatEntry[], root: string | null | undefined): ChatEntry[] {
-  return root ? chats.filter((one) => samePath(one.root, root)) : []
+  return root ? chats.filter((one) => one.root === null || samePath(one.root, root)) : []
 }
 export function holdsIn(chats: readonly ChatEntry[], root: string): boolean {
   return chatsHere(chats, root).length > 0
