@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { message } from '../../ui-kit/src/api'
   import { bringing } from './bring'
   import { BROWSERS } from './catalog'
   import Logo from './Logo.svelte'
@@ -13,9 +14,14 @@
     const importer = browser?.importer
     if (!importer || stage !== 'asking') return
     stage = 'importing'
-    for (const trouble of await bringing().browser(importer)) setup.tell(trouble)
-    stage = 'done'
-    setTimeout(() => setup.next('import'), 700)
+    try {
+      for (const trouble of await bringing().browser(importer)) setup.tell(trouble)
+      stage = 'done'
+      setTimeout(() => setup.next('import'), 700)
+    } catch (error) {
+      setup.tell(message(error, `${browser.name} could not be imported.`))
+      stage = 'asking'
+    }
   }
 </script>
 
