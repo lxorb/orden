@@ -107,6 +107,7 @@ def drive(browser) -> None:
         wrong("the One colour checkbox did not tick")
     shot(page, "picker-one-colour")
     page.fill(f"{PICKER} input.orden-field", "star")
+    page.wait_for_selector(f"{PICKER} .grid .cell")
     quiet(page)
     checked("searched", page.evaluate(LAID, PICKER))
     shot(page, "picker-searched")
