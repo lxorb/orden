@@ -11,7 +11,8 @@ account.token = 'guest-session'
 account.guest = { id: 'g1', name: 'Windows wren' }
 const PATH = '/spaces/Team/Plan.md'
 const ITEM = { id: 'shared-plan', name: 'Plan', path: '/Plan.md' }
-providePort('sync.store', { idOf: (path: string) => (path === PATH ? ITEM.id : null) } as never)
+const ids = new Map([[PATH, ITEM.id]])
+providePort('sync.store', { idOf: (path: string) => ids.get(path) ?? null } as never)
 const plans = () => workspace.tabs.filter((one) => one.note.shared === ITEM.id || one.path === PATH)
 beforeEach(async () => {
   disk.reset()
@@ -36,4 +37,19 @@ test('and the other way round, opened by its path first, its link shows that sam
   workspace.openShared(ITEM, '# Plan\n\nwords\n')
   expect(plans()).toHaveLength(1)
   expect(plans()[0]?.path).toBe(PATH)
+})
+test('words a member has not saved stay when what the guest typed can be merged at last', async () => {
+  const [trip, path] = [{ id: 'shared-trip', name: 'Trip', path: '/Trip.md' }, '/spaces/Team/Trip.md']
+  ids.set(path, trip.id)
+  const line = 'The quick brown fox jumps over the lazy dog today'
+  const base = `# Plan\n\n${line}\n`
+  workspace.openShared(trip, base)
+  workspace.active?.note.live.replace(base.replace(line, 'Seven red hens cross a road at noon'))
+  held.disk!.files.set(path, base.replace(line, 'Nobody has seen any animals here since March'))
+  await workspace.openEntry(path)
+  expect(workspace.tabs.map((one) => one.path)).toEqual([null, path])
+  held.disk!.files.set(path, base)
+  workspace.active?.note.replace(`${base}\nnot saved yet\n`)
+  await workspace.openEntry(path)
+  expect(workspace.active?.note.latest).toBe('# Plan\n\nSeven red hens cross a road at noon\n\nnot saved yet\n')
 })
