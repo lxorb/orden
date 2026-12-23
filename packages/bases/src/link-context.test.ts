@@ -56,3 +56,16 @@ test.each(['file.links.contains(this.file)', 'note.parent == this'])(
     expect(paths(base, after, alpha[0])).toEqual([])
   },
 )
+test.each([
+  ['Plan', 'A/Plan.md'],
+  ['plan', 'A/plan.md'],
+  ['A/plan', 'A/plan.md'],
+  ['./plan', 'A/plan.md'],
+  ['PLAN', 'A/Plan.md'],
+])('of two notes whose names differ only in case, [[%s]] means the one it spells', (link, meant) => {
+  const [day] = note('A/Day.md', null, [link])
+  const rows = [day!, ...note('A/Plan.md', null), ...note('A/plan.md', null)]
+  const context = linkContext(rows)
+  expect(context.resolve(link, day!)).toBe(meant)
+  expect(rows.filter((row) => context.backlinks(row).length).map((row) => row.path)).toEqual([meant])
+})

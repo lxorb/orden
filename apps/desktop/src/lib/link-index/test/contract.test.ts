@@ -245,6 +245,33 @@ describe('the link index', () => {
     unbind()
     if (backend.ok) providePort('backend.web', backend.value)
   })
+  test('of two notes whose names differ only in case, a link and its rename mean the one it spells', async () => {
+    const words = '[[plan]] [[Plan]] [a](plan.md) [b](Plan.md)'
+    const disk = new Map([
+      ['/s/Plan.md', 'big'],
+      ['/s/plan.md', 'small'],
+      ['/s/z.md', words],
+    ])
+    const backend = portOf('backend.web')
+    const index = spaceLinks()
+    providePort('backend.web', {
+      invoke: <T>(command: string, args?: { path?: string }) => {
+        const text = disk.get(args?.path ?? '')
+        const note = text === undefined ? { kind: 'gone' } : { kind: 'text', text }
+        return Promise.resolve((command === 'scan_links' ? { notes: index.held(), files: [] } : note) as T)
+      },
+    })
+    void index.build('/s')
+    for (const [path, text] of disk) index.noteSaved(path, text)
+    await vi.waitFor(() => expect(index.held()).toHaveLength(3))
+    expect(index.outgoing('/s/z.md').map((one) => one.to)).toEqual(['plan.md', 'Plan.md', 'plan.md', 'Plan.md'])
+    const unbind = notesOn(disk)
+    await index.follow({ op: 'moved', kind: 'file', from: '/s/plan.md', to: '/s/Other.md', root: '/s', into: '/s' })
+    await index.retarget('/s/plan.md', '/s/Other.md', '/s', () => null, { moved: true })
+    expect(disk.get('/s/z.md')).toBe('[[Other]] [[Plan]] [a](Other.md) [b](Plan.md)')
+    unbind()
+    if (backend.ok) providePort('backend.web', backend.value)
+  })
   test('holds a path once, whichever of a save and a move onto it comes first', () => {
     const index = spaceLinks()
     void index.build('/s')
