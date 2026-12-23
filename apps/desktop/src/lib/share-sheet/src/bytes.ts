@@ -36,15 +36,19 @@ export function eachShared(ask: (said: string, word: string) => Promise<unknown>
     const said = asking ? '' : method('shared')?.(word)
     if (!said) return
     asking = true
+    let asked = false
     try {
       await ask(said, word)
+      asked = true
     } catch (error) {
       log('error', `shared: ${error instanceof Error ? error.message : String(error)}`)
-      return
     } finally {
       asking = false
     }
-    if (method('shared')?.(word) === said) method('sharedDone')?.(word)
+    if (method('shared')?.(word) === said) {
+      if (!asked) return
+      method('sharedDone')?.(word)
+    }
     await take(word)
   }
   return (word) => void take(word)

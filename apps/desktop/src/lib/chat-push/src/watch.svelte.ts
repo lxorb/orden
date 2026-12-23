@@ -2,6 +2,7 @@ import { account, request, type SignIn } from '../../accounts/src/api'
 import { hub } from '../../hub/src/api'
 import { answer, isRecord, isString, keepJson, method, stored, whenBack, wordSaid } from '../../platform/src/api'
 import { type Kept, registrar } from './registrar'
+import { takenOf } from './taken'
 
 const KEPT = 'orden:chat-push'
 function keptHere(): Kept | null {
@@ -37,6 +38,20 @@ export function watchPush(app: string): void {
     $effect(() => {
       session = account.me
       void settle()
+    })
+  })
+}
+export function watchTaken(ready: () => boolean, mark: (chat: string, seq: number) => void): void {
+  const read = method('pushTaken')
+  if (!read) return
+  const take = () =>
+    void wordSaid().then((word) => {
+      if (ready()) for (const one of takenOf(read(word))) mark(one.chat, one.seq)
+    })
+  whenBack(take)
+  $effect.root(() => {
+    $effect(() => {
+      if (ready()) take()
     })
   })
 }

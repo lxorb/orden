@@ -33,3 +33,15 @@ test('a share heard of twice is asked about once, and one that came meanwhile is
   await vi.waitFor(() => expect(held).toBe(''))
   expect(asked).toEqual(['a link', 'a newer link'])
 })
+test('a share that came while an older one could not be asked about is asked about at once', async () => {
+  const asked: string[] = []
+  const take = eachShared((said) => {
+    asked.push(said)
+    if (said === 'a newer link') return Promise.resolve()
+    held = 'a newer link'
+    return Promise.reject(new Error('it did not load'))
+  })
+  take('word')
+  await vi.waitFor(() => expect(held).toBe(''))
+  expect(asked).toEqual(['a link', 'a newer link'])
+})

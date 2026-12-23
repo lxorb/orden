@@ -4,7 +4,7 @@ import './lib/no-workspace-ports'
 import '@orden/themes'
 import { account } from './lib/accounts/src/api'
 import { ChatNav, hostFor, loadChatApp, watchHanded, watchPhone } from './lib/chat-app/src/api'
-import { clearPushed, clearWhenLeaving, tellQuiet, watchPush, watchTaken } from './lib/chat-push/src/api'
+import { clearPushed, clearWhenLeaving, watchPush, watchTaken } from './lib/chat-push/src/api'
 import {
   chatFiles,
   chatHosting,
@@ -21,6 +21,7 @@ import {
 } from './lib/chats-client/src/api'
 import { hub } from './lib/hub/src/api'
 import { startPhoneApp } from './lib/phone-app/src/api'
+import { telling } from './lib/platform/src/api'
 
 async function load() {
   hub.start()
@@ -43,10 +44,13 @@ async function load() {
   watchHanded(nav, chats, async (...what) => (await chatFiles()).sendFiles(...what))
   watchPush('chat')
   clearWhenLeaving()
-  watchTaken((chat, seq) => void chats.markRead(chat, seq))
+  watchTaken(
+    () => chats.ready,
+    (chat, seq) => void chats.markRead(chat, seq),
+  )
   watchPhone(nav, {
     quiet: () => ({ hours: hush.hours, dndUntil: dndUntil(), previews: hush.previews, sound: hush.sound }),
-    tell: tellQuiet,
+    tell: telling('pushQuiet'),
     clear: clearPushed,
   })
   if (__DRIVEABLE__) Object.assign(window, { ordenApp: { account, nav, chats } })

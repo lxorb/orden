@@ -1,3 +1,2 @@
-export { tellQuiet } from './quiet'
-export { clearPushed, clearWhenLeaving, watchTaken } from './taken'
-export { watchPush } from './watch.svelte'
+export { clearPushed, clearWhenLeaving } from './taken'
+export { watchPush, watchTaken } from './watch.svelte'
