@@ -1651,7 +1651,7 @@ mod tests {
 }
 #[cfg(test)]
 mod space_locks {
-    const WRITE_A_SPACE: [&str; 20] = [
+    const WRITE_A_SPACE: [&str; 23] = [
         "write_note",
         "write_bytes",
         "delete_note",
@@ -1663,7 +1663,10 @@ mod space_locks {
         "remove_empty_folder",
         "set_file_times",
         "trash_item",
+        "trash_words",
         "restore_trash",
+        "purge_trash",
+        "purge_trash_older_than",
         "write_highlights",
         "save_asset",
         "rename_space",

@@ -13,7 +13,7 @@ pub const BUSY: &str =
 const WAIT: Duration = Duration::from_secs(14);
 static TREES: Mutex<BTreeMap<String, Arc<Gate<()>>>> = Mutex::new(BTreeMap::new());
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Trees(Vec<String>);
 #[must_use]
 pub struct Taken {

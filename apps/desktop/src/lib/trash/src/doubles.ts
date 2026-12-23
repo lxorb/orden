@@ -35,8 +35,7 @@ export function doublesOf(
 export async function withoutDoubles(device: TrashItem[], account: readonly AccountNote[]): Promise<TrashItem[]> {
   const doubles = new Set(doublesOf(device, account, folderOfSpace))
   if (!doubles.size) return device
-  for (const item of device) {
-    if (doubles.has(item.id)) await invoke('purge_trash', { id: item.ref }).catch(() => undefined)
-  }
+  const ids = device.filter((item) => doubles.has(item.id)).map((item) => item.ref)
+  await invoke('purge_trash', { ids }).catch(() => undefined)
   return device.filter((item) => !doubles.has(item.id))
 }

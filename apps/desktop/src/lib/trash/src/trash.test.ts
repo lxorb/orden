@@ -84,13 +84,12 @@ async function answered(command: string, args?: Record<string, unknown>): Promis
         return landsAt ?? entry.from
       }
       case 'purge_trash':
-        deviceTrash = deviceTrash.filter((one) => one.id !== args?.id)
+        deviceTrash = deviceTrash.filter((one) => !(args?.ids as string[]).includes(one.id))
         return undefined
       case 'purge_trash_older_than': {
         const cutoff = Date.now() - Number(args?.age)
-        const old = deviceTrash.filter((one) => one.trashedAt < cutoff)
         deviceTrash = deviceTrash.filter((one) => one.trashedAt >= cutoff)
-        return old.length
+        return undefined
       }
       default:
         return undefined

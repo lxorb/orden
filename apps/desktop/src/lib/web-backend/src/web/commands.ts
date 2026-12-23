@@ -627,7 +627,10 @@ async function rejoinsHighlights(pdf: string): Promise<boolean> {
   if (!isPdf(pdf) || (await holds(pdf)) || (await pairedTaken(pdf))) return false
   return !!(await files.get(sidecarOf(pdf)))
 }
-async function purgeTrash(id: string) {
+async function purgeTrash(which: (entry: Trashed) => boolean) {
+  for (const { id } of (await trashEntries()).filter(which)) await purged(id)
+}
+async function purged(id: string) {
   const tree = await trashOf(id)
   if (tree) {
     await tree.trash.purge(id)
@@ -847,6 +850,7 @@ interface Args {
   name: string
   content: string
   id: string
+  ids: string[]
   kind: string
   css: string
   secret: string
@@ -1043,12 +1047,10 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   trash_words: ({ path, content }) => trashWords(path, content),
   list_trash: async () => (await trashEntries()).sort((a, b) => b.trashedAt - a.trashedAt),
   restore_trash: ({ id }) => restoreTrash(id),
-  purge_trash: ({ id }) => purgeTrash(id),
-  async purge_trash_older_than({ age }) {
+  purge_trash: ({ ids }) => purgeTrash((one) => ids.includes(one.id)),
+  purge_trash_older_than: ({ age }) => {
     const cutoff = now() - age
-    const old = (await trashEntries()).filter((one) => one.trashedAt < cutoff)
-    for (const one of old) await purgeTrash(one.id)
-    return old.length
+    return purgeTrash((one) => one.trashedAt < cutoff)
   },
   async save_asset(args) {
     const bytes = args.bytes instanceof Uint8Array ? args.bytes : Uint8Array.from(args.bytes as number[])

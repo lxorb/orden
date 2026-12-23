@@ -146,6 +146,6 @@ export async function untrash(id: string): Promise<boolean> {
   const held = await invoke<unknown>('list_trash').catch(() => null)
   if (!Array.isArray(held)) return true
   if (!held.some((one: { id?: unknown }) => one.id === id)) return false
-  await invoke('purge_trash', { id }).catch(() => undefined)
+  await invoke('purge_trash', { ids: [id] }).catch(() => undefined)
   return true
 }

@@ -124,11 +124,8 @@ export async function dropSpace(ws: HoldsSpaces, id: string) {
   if (!space) return
   await invoke('delete_space', { path: space.root })
   const trash = await invoke<{ id: string; from: string }[]>('list_trash').catch(() => [])
-  for (const one of trash) {
-    if (within(space.root, one.from) !== null) {
-      await invoke('purge_trash', { id: one.id }).catch(() => undefined)
-    }
-  }
+  const ids = trash.filter((one) => within(space.root, one.from) !== null).map((one) => one.id)
+  await invoke('purge_trash', { ids }).catch(() => undefined)
   leftGone(space.root)
   await spaceGone(ws, space)
 }

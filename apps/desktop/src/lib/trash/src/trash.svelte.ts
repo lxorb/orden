@@ -193,7 +193,7 @@ class Trash {
     })
     if (!sure) return
     await this.act(async () => {
-      for (const item of items) await gone(item)
+      await Promise.all([goneHere(items), goneFromAccount(items)])
     })
   }
   async empty() {
@@ -205,15 +205,12 @@ class Trash {
     })
     if (!sure) return
     await this.act(async () => {
-      for (const item of this.items.filter((one) => one.source === 'device')) {
-        await invoke('purge_trash', { id: item.ref }).catch(() => undefined)
-      }
       const token = account.accountToken
-      if (token) await whileMore(() => api.emptyTrash(token))
+      await Promise.all([goneHere(this.items), token && whileMore(() => api.emptyTrash(token))])
     })
   }
   async sweep() {
-    await invoke<number>('purge_trash_older_than', { age: KEEP_FOR }).catch(() => 0)
+    await invoke('purge_trash_older_than', { age: KEEP_FOR }).catch(() => undefined)
     if (this.loaded) await this.load()
   }
   private async act(work: () => Promise<void>) {
@@ -231,16 +228,19 @@ class Trash {
   }
 }
 export const trash = new Trash()
-async function gone(item: TrashItem): Promise<void> {
-  if (item.source === 'device') {
-    await invoke('purge_trash', { id: item.ref })
-    return
-  }
+async function goneHere(items: readonly TrashItem[]): Promise<void> {
+  const ids = items.filter((item) => item.source === 'device').map((item) => item.ref)
+  if (ids.length) await invoke('purge_trash', { ids })
+}
+async function goneFromAccount(items: readonly TrashItem[]): Promise<void> {
   const token = account.accountToken
   if (!token) return
-  if (item.kind === 'space') await whileMore(() => api.purgeSpace(token, item.ref))
-  else if (item.kind === 'folder') await whileMore(() => api.purgeFolder(token, item.ref))
-  else await api.purgeNote(token, item.ref)
+  for (const { source, kind, ref } of items) {
+    if (source === 'device') continue
+    if (kind === 'space') await whileMore(() => api.purgeSpace(token, ref))
+    else if (kind === 'folder') await whileMore(() => api.purgeFolder(token, ref))
+    else await api.purgeNote(token, ref)
+  }
 }
 account.forgetWithSession(() => trash.forgetAccount())
 const placed = (from: string) => from.startsWith('/') || /^[A-Za-z]:[\\/]/.test(from)

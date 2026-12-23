@@ -57,7 +57,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     if (command === 'root_identity') return 'disk'
     if (command === 'list_trash') return trash.map((one) => ({ id: one.id }))
     if (command === 'purge_trash') {
-      const at = trash.findIndex((one) => one.id === args?.id)
+      const at = trash.findIndex((one) => (args?.ids as string[]).includes(one.id))
       if (at >= 0) trash.splice(at, 1)
       return undefined
     }

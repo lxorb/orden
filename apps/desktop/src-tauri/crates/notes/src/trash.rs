@@ -1,9 +1,10 @@
-use orden_base::Held as _;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf, MAIN_SEPARATOR_STR};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use tauri::async_runtime::spawn;
 use tauri::AppHandle;
 
 use orden_base::carry::move_whole;
@@ -22,7 +23,6 @@ use crate::notes::{held, put_back, taken_as_read, Identity, Was, Wrote};
 const MANIFEST: &str = "manifest.json";
 const KINDS: [&str; 3] = ["note", "folder", "space"];
 static COUNTER: AtomicU64 = AtomicU64::new(0);
-static MANIFEST_LOCK: Mutex<()> = Mutex::new(());
 static ENTRIES: Kept<Vec<TrashEntry>> = Kept::new(MANIFEST, |_, _| Vec::new());
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,7 +78,6 @@ pub fn binned(
     if !out.exists() {
         return Err("nothing is there".into());
     }
-    let _guard = MANIFEST_LOCK.held();
     let entry = entry_for(from, name, kind, alone, arrived);
     let into = trash_in(base).and_then(|dir| taken(&dir, out, &entry).map(|held| (dir, held)));
     let (dir, held) = match (into, &aside) {
@@ -130,42 +129,34 @@ fn kept(dir: &Path, source: &Path, held: &Path, entry: TrashEntry) -> Result<Tra
 }
 pub(crate) fn set_aside(base: &Path, source: &Path) -> Result<TrashEntry, String> {
     let (from, name) = manifest_place(base, source)?;
-    let _guard = MANIFEST_LOCK.held();
     trashed(&trash_in(base)?, source, from, name, "note".into(), true, false)
 }
-#[tauri::command(async)]
-pub fn trash_words(app: AppHandle, path: String, content: String) -> Result<TrashEntry, String> {
-    let (_, from, name) = placed(&app, &path)?;
+#[tauri::command]
+pub async fn trash_words(
+    app: AppHandle,
+    path: String,
+    content: String,
+) -> Result<TrashEntry, String> {
+    trees_of(&app, &[&path])
+        .held_off(move || words_kept(&spaces_dir(&app)?, &in_spaces(&app, &path)?, &content))
+        .await
+}
+fn words_kept(base: &Path, source: &Path, content: &str) -> Result<TrashEntry, String> {
+    let (from, name) = manifest_place(base, source)?;
     if !is_name(&name) {
         return Err(format!("{name} is not a name Orden can keep"));
     }
-    let _guard = MANIFEST_LOCK.held();
-    let dir = trash_dir(&app)?;
-    let id = new_id();
-    let slot = dir.join(&id);
+    let dir = trash_in(base)?;
+    let entry = entry_for(from, name, "note".into(), false, false);
+    let slot = dir.join(&entry.id);
     made(&slot)?;
-    if let Err(error) = write_atomically(&slot.join(&name), content.as_bytes()) {
+    if let Err(error) = write_atomically(&slot.join(&entry.name), content.as_bytes()) {
         let _ = fs::remove_dir_all(&slot);
         return Err(error);
     }
-    let entry = TrashEntry {
-        id,
-        kind: "note".into(),
-        name,
-        from,
-        trashed_at: clock::now(),
-        apart: false,
-        arrived: false,
-    };
     recorded(&dir, entry, || {
         let _ = fs::remove_dir_all(&slot);
     })
-}
-fn placed(app: &AppHandle, path: &str) -> Result<(PathBuf, String, String), String> {
-    let base = spaces_dir(app)?;
-    let source = in_spaces(app, path)?;
-    let (from, name) = manifest_place(&base, &source)?;
-    Ok((source, from, name))
 }
 fn manifest_place(base: &Path, source: &Path) -> Result<(String, String), String> {
     let relative = source
@@ -197,7 +188,6 @@ pub fn space_renamed(app: &AppHandle, from: &Path, to: &Path) {
     let (Some(from), Some(to)) = (from.file_name(), to.file_name()) else {
         return;
     };
-    let _guard = MANIFEST_LOCK.held();
     let moved = trash_dir(app)
         .and_then(|dir| follows(&dir, &from.to_string_lossy(), &to.to_string_lossy()));
     if let Err(error) = moved {
@@ -233,82 +223,81 @@ pub fn list_trash(app: AppHandle) -> Result<Vec<TrashEntry>, String> {
 #[tauri::command]
 pub async fn restore_trash(app: AppHandle, id: String) -> Result<String, String> {
     let base = spaces_dir(&app)?;
-    restored_held(base, id, move |back| trees_of(&app, &[back])).await
+    restored_held(base, id, move |at| trees_of(&app, at)).await
 }
 async fn restored_held(
     base: PathBuf,
     id: String,
-    trees: impl Fn(&str) -> Trees + Send + Sync + 'static,
+    trees: impl Fn(&[&Path]) -> Trees + Send + Sync + 'static,
 ) -> Result<String, String> {
-    let step = Arc::new(move |held: Option<&Trees>| -> Result<Result<String, Trees>, String> {
-        let _guard = MANIFEST_LOCK.held();
-        let dir = trash_in(&base)?;
-        let now = trees(&place_of(&base, &dir, &id));
-        if held != Some(&now) {
-            return Ok(Err(now));
-        }
-        restored(&base, &dir, &id).map(Ok)
-    });
+    let step = Arc::new(move |held: Option<&Trees>| restored(&base, &id, held, &trees));
     let look = Arc::clone(&step);
     let mut found = off_the_runtime(move || look(None)).await?;
-    for _ in 0..2 {
+    for _ in 0..3 {
         let Err(now) = found else { break };
         let (step, held) = (Arc::clone(&step), now.clone());
         found = now.held_off(move || step(Some(&held))).await?;
     }
     found.map_err(|_| "the trash changed while it was being restored, so try again".into())
 }
-fn place_of(base: &Path, dir: &Path, id: &str) -> String {
-    let entries = ENTRIES.read(dir).unwrap_or_default();
-    entries
-        .into_iter()
-        .find(|entry| entry.id == id)
-        .and_then(|entry| restore_target(base, &entry).ok())
-        .map(|target| target.to_string_lossy().into_owned())
-        .unwrap_or_default()
-}
-fn restored(base: &Path, dir: &Path, id: &str) -> Result<String, String> {
-    let back = ENTRIES.update(dir, |entries| taken_back(base, dir, entries, id))?;
-    Ok(back.ok_or("it is already gone")?.to_string_lossy().to_string())
-}
-fn taken_back(
+fn restored(
     base: &Path,
-    dir: &Path,
-    entries: &mut Vec<TrashEntry>,
     id: &str,
-) -> Result<Option<PathBuf>, String> {
-    let position = entries.iter().position(|entry| entry.id == id).ok_or("nothing to restore")?;
-    let entry = entries[position].clone();
+    held: Option<&Trees>,
+    trees: &impl Fn(&[&Path]) -> Trees,
+) -> Result<Result<String, Trees>, String> {
+    let dir = base.join(TRASH);
+    let entries = ENTRIES.read(&dir)?;
+    let entry = entries.iter().find(|entry| entry.id == id).ok_or("nothing to restore")?;
+    let home = home_of(base, entry);
+    let Some(held) = held else {
+        return Ok(Err(trees(&[&home])));
+    };
+    let target = restore_target(base, entry)?;
+    let now = trees(&[&home, &target]);
+    if *held != now {
+        return Ok(Err(now));
+    }
+    taken_back(base, &dir, entry, &target)?;
+    Ok(Ok(target.to_string_lossy().into_owned()))
+}
+fn taken_back(base: &Path, dir: &Path, entry: &TrashEntry, target: &Path) -> Result<(), String> {
     if !is_slot(&entry.id) {
         return Err("that is not something in the trash".into());
     }
     let slot = dir.join(&entry.id);
     let held = slot.join(&entry.name);
-    let target = restore_target(base, &entry)?;
-    stays_in_space(base, &target)?;
+    stays_in_space(base, target)?;
     if !held.exists() {
-        entries.remove(position);
-        return Ok(None);
+        forgotten(dir, std::slice::from_ref(&entry.id))?;
+        return Err("it is already gone".into());
     }
     if let Some(parent) = target.parent() {
         made(parent)?;
     }
-    move_whole(&held, &target, "restore")?;
-    restore_held(&held, &target);
-    match left_in(&slot) {
-        None => {
-            let _ = fs::remove_dir(&slot);
-            entries.remove(position);
+    move_whole(&held, target, "restore")?;
+    restore_held(&held, target);
+    let Some(left) = left_in(&slot) else {
+        let _ = fs::remove_dir(&slot);
+        return forgotten(dir, std::slice::from_ref(&entry.id));
+    };
+    ENTRIES.update(dir, |entries| {
+        if let Some(one) = entries.iter_mut().find(|one| one.id == entry.id) {
+            one.from = match entry.from.rsplit_once('/') {
+                Some((folder, _)) => format!("{folder}/{left}"),
+                None => left.clone(),
+            };
+            one.name = left;
+            one.kind = "note".into();
         }
-        Some(left) => {
-            let folder = entry.from.rsplit_once('/').map_or("", |(folder, _)| folder);
-            entries[position].from =
-                if folder.is_empty() { left.clone() } else { format!("{folder}/{left}") };
-            entries[position].name = left;
-            entries[position].kind = "note".into();
-        }
-    }
-    Ok(Some(target))
+        Ok(())
+    })
+}
+fn forgotten(dir: &Path, ids: &[String]) -> Result<(), String> {
+    ENTRIES.update(dir, |entries| {
+        entries.retain(|entry| !ids.contains(&entry.id));
+        Ok(())
+    })
 }
 fn left_in(slot: &Path) -> Option<String> {
     let mut left: Vec<String> = fs::read_dir(slot)
@@ -319,34 +308,62 @@ fn left_in(slot: &Path) -> Option<String> {
     left.sort_by_key(|name| name.ends_with(HIGHLIGHTS));
     left.into_iter().next()
 }
-#[tauri::command(async)]
-pub fn purge_trash(app: AppHandle, id: String) -> Result<(), String> {
-    if !is_slot(&id) {
-        return Err(format!("{id} is not something in the trash"));
-    }
-    let _guard = MANIFEST_LOCK.held();
-    let dir = trash_dir(&app)?;
-    ENTRIES.update(&dir, |entries| {
-        purge(&dir, entries, &id);
-        Ok(())
-    })
+#[tauri::command]
+pub async fn purge_trash(app: AppHandle, ids: Vec<String>) -> Result<(), String> {
+    let base = spaces_dir(&app)?;
+    purged(base, move |at| trees_of(&app, at), move |entry| ids.contains(&entry.id)).await
 }
-#[tauri::command(async)]
-pub fn purge_trash_older_than(app: AppHandle, age: u64) -> Result<u32, String> {
-    let _guard = MANIFEST_LOCK.held();
-    let dir = trash_dir(&app)?;
+#[tauri::command]
+pub async fn purge_trash_older_than(app: AppHandle, age: u64) -> Result<(), String> {
+    let base = spaces_dir(&app)?;
     let cutoff = clock::now().saturating_sub(age);
-    ENTRIES.update(&dir, |entries| {
-        let old: Vec<String> = entries
-            .iter()
-            .filter(|entry| entry.trashed_at < cutoff)
-            .map(|entry| entry.id.clone())
-            .collect();
-        for id in &old {
-            purge(&dir, entries, id);
-        }
-        Ok(u32::try_from(old.len()).unwrap_or(u32::MAX))
-    })
+    purged(base, move |at| trees_of(&app, at), move |entry| entry.trashed_at < cutoff).await
+}
+async fn purged(
+    base: PathBuf,
+    trees: impl Fn(&[&Path]) -> Trees + Send + Sync + 'static,
+    which: impl Fn(&TrashEntry) -> bool + Send + Sync + 'static,
+) -> Result<(), String> {
+    let dir = base.join(TRASH);
+    let homes = Arc::new(move || homes_of(&base, &trees, &which));
+    let look = Arc::clone(&homes);
+    let found = off_the_runtime(move || look()).await?;
+    let gates: BTreeSet<Trees> = found.into_iter().map(|(home, _)| home).collect();
+    let going: Vec<_> = gates
+        .into_iter()
+        .map(|gate| spawn(let_go(dir.clone(), gate, Arc::clone(&homes))))
+        .collect();
+    let mut all = Ok(());
+    for one in going {
+        all = all.and(one.await.unwrap_or_else(|error| Err(error.to_string())));
+    }
+    all
+}
+async fn let_go(
+    dir: PathBuf,
+    gate: Trees,
+    homes: Arc<impl Fn() -> Result<Vec<(Trees, String)>, String> + Send + Sync + 'static>,
+) -> Result<(), String> {
+    let (held, slots) = (gate.clone(), dir.clone());
+    let ids = gate
+        .held_off(move || {
+            let mut ids = homes()?;
+            ids.retain(|(home, _)| *home == held);
+            let ids: Vec<String> = ids.into_iter().map(|(_, id)| id).collect();
+            forgotten(&dir, &ids).map(|()| ids)
+        })
+        .await?;
+    off_the_runtime(move || ids.iter().for_each(|id| purge(&slots, id))).await;
+    Ok(())
+}
+fn homes_of(
+    base: &Path,
+    trees: &impl Fn(&[&Path]) -> Trees,
+    which: &impl Fn(&TrashEntry) -> bool,
+) -> Result<Vec<(Trees, String)>, String> {
+    let entries = ENTRIES.read(&base.join(TRASH))?;
+    let found = entries.into_iter().filter(which);
+    Ok(found.map(|entry| (trees(&[&home_of(base, &entry)]), entry.id)).collect())
 }
 fn trash_dir(app: &AppHandle) -> Result<PathBuf, String> {
     trash_in(&spaces_dir(app)?)
@@ -366,17 +383,19 @@ fn is_slot(id: &str) -> bool {
         })
     })
 }
-fn purge(dir: &Path, entries: &mut Vec<TrashEntry>, id: &str) {
+fn purge(dir: &Path, id: &str) {
     if is_slot(id) {
         let _ = fs::remove_dir_all(dir.join(id));
     }
-    entries.retain(|entry| entry.id != id);
+}
+fn home_of(base: &Path, entry: &TrashEntry) -> PathBuf {
+    base.join(entry.from.replace('/', MAIN_SEPARATOR_STR))
 }
 fn restore_target(base: &Path, entry: &TrashEntry) -> Result<PathBuf, String> {
     if !names_one_entry(&entry.name) {
         return Err("that is not a name Orden stored".into());
     }
-    let wanted = folded(&base.join(entry.from.replace('/', MAIN_SEPARATOR_STR)));
+    let wanted = folded(&home_of(base, entry));
     if !inside(base, &wanted) || inside(&base.join(TRASH), &wanted) || wanted == folded(base) {
         return Err("that did not come from the notes folder".into());
     }
@@ -404,11 +423,13 @@ fn is_name(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        follows, is_name, is_slot, manifest_place, purge, recorded, restore_target, restored_held,
-        trashed, TrashEntry, ENTRIES, MANIFEST,
+        follows, is_name, is_slot, manifest_place, purge, purged, recorded, restore_target,
+        restored_held, trashed, TrashEntry, ENTRIES, MANIFEST,
     };
+    use orden_base::lane::off_the_runtime;
     use orden_base::trees::trees_in;
     use std::path::{Path, PathBuf};
+    use tauri::async_runtime::{block_on, spawn};
 
     fn read_manifest(dir: &Path) -> Vec<TrashEntry> {
         ENTRIES.read(dir).expect("the manifest")
@@ -539,9 +560,8 @@ mod tests {
         std::fs::create_dir_all(&trash).expect("the trash");
         std::fs::create_dir_all(&elsewhere).expect("a space beside it");
         std::fs::write(elsewhere.join("Idea.md"), "mine").expect("a note in it");
-        let mut entries = Vec::new();
         for id in ["../Notes", "..", r"..\Notes"] {
-            purge(&trash, &mut entries, id);
+            purge(&trash, id);
         }
         assert!(elsewhere.join("Idea.md").exists(), "the note is still there");
         assert!(elsewhere.exists(), "and so is the space");
@@ -765,7 +785,7 @@ mod tests {
         .id;
         std::fs::remove_dir(base.join("Work/Drop")).expect("its folder gone");
         std::os::unix::fs::symlink(&elsewhere, base.join("Work/Drop")).expect("a link out");
-        assert!(super::restored(&base, &base.join(".trash"), &id).is_err());
+        assert!(restored_now(&base, &id).is_err());
         assert!(!elsewhere.join("x.md").exists());
     }
     #[test]
@@ -782,8 +802,8 @@ mod tests {
         let (alpha, beta) = (base.join("Alpha"), base.join("Beta"));
         let looks = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let (spaces, renamed, looked) = (base.to_path_buf(), beta.clone(), looks.clone());
-        let trees = move |back: &str| {
-            let trees = trees_in(Some(&spaces), &[back]);
+        let trees = move |at: &[&Path]| {
+            let trees = trees_in(Some(&spaces), at);
             let mut looked = looked.lock().unwrap();
             if looked.is_empty() {
                 std::fs::rename(&alpha, &renamed).expect("renamed");
@@ -792,12 +812,44 @@ mod tests {
             looked.push(trees.clone());
             trees
         };
-        let back = tauri::async_runtime::block_on(restored_held(base.to_path_buf(), id, trees));
+        let back = block_on(restored_held(base.to_path_buf(), id, trees));
         let note = beta.join("note.md");
         assert_eq!(back, Ok(note.to_string_lossy().into_owned()));
         assert_eq!(std::fs::read_to_string(&note).expect("back"), "words");
         let [alpha, beta] = ["Alpha", "Beta"].map(|name| trees_in(Some(base), &[base.join(name)]));
         assert_eq!(*looks.lock().unwrap(), [alpha, beta.clone(), beta]);
+    }
+    #[test]
+    fn a_purge_waits_for_its_own_space_and_for_no_other() {
+        let dir = a_space();
+        let base = dir.path().to_path_buf();
+        let trash = base.join(".trash");
+        let [held, free] = ["Alpha", "Beta"].map(|space| {
+            std::fs::create_dir(base.join(space)).expect("a space");
+            let source = base.join(space).join("note.md");
+            std::fs::write(&source, "words").expect("a note");
+            let (from, name) = manifest_place(&base, &source).expect("a place");
+            let entry = trashed(&trash, &source, from, name, "note".into(), false, false);
+            trash.join(entry.expect("in").id)
+        });
+        block_on(async {
+            let alpha = trees_in(Some(&base), &[base.join("Alpha")]).taken().await.expect("held");
+            let spaces = base.clone();
+            let trees = move |at: &[&Path]| trees_in(Some(&spaces), at);
+            let purging = spawn(purged(base.clone(), trees, |_| true));
+            while free.exists() {
+                off_the_runtime(std::thread::yield_now).await;
+            }
+            assert!(held.exists(), "purged under another's hold of its space");
+            drop(alpha);
+            assert_eq!(purging.await.expect("purged"), Ok(()));
+        });
+        assert!(!held.exists() && read_manifest(&trash).is_empty());
+    }
+    fn restored_now(base: &Path, id: &str) -> Result<String, String> {
+        let spaces = base.to_path_buf();
+        let trees = move |at: &[&Path]| trees_in(Some(&spaces), at);
+        block_on(restored_held(base.to_path_buf(), id.into(), trees))
     }
     fn a_space() -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("a temp folder");
@@ -827,7 +879,7 @@ mod tests {
         .id
     }
     fn restore(dir: &Path, id: &str) -> String {
-        super::restored(dir, &dir.join(".trash"), id).expect("restored")
+        restored_now(dir, id).expect("restored")
     }
     #[test]
     fn deleting_alone_or_by_hand_takes_only_what_it_should() {

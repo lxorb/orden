@@ -52,13 +52,13 @@ async function trash<T>(command: string, args: Record<string, unknown>, mounts: 
     const all = [...(await crate<Trashed[]>('list_trash')), ...kept]
     return all.sort((a, b) => b.trashedAt - a.trashedAt) as T
   }
-  if (command === 'purge_trash_older_than') {
-    const [here, there] = await Promise.all([crate<number>(command, args), web<number>(command, args)])
-    return (here + there) as T
+  if (command !== 'restore_trash') {
+    await Promise.all([crate(command, args), web(command, args)])
+    return undefined as T
   }
   if (!kept.some((one) => one.id === args.id)) return crate<T>(command, args)
   const answer = await web<unknown>(command, args)
-  if (command !== 'restore_trash' || typeof answer !== 'string') return answer as T
+  if (typeof answer !== 'string') return answer as T
   for (const mount of mounts) {
     const back = outOf(mount, answer)
     if (back !== answer) return back as T

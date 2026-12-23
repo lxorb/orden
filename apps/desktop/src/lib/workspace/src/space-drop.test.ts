@@ -12,7 +12,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
         { id: 'elsewhere', from: 'C:\\Spaces\\Home\\c.md' },
       ])
     }
-    if (command === 'purge_trash') purged.push(String(args?.id))
+    if (command === 'purge_trash') purged.push(...(args?.ids as string[]))
     return Promise.resolve(null)
   },
 }))

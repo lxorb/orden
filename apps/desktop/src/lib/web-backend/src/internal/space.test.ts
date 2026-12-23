@@ -37,7 +37,6 @@ vi.mock('../../../crate/src/native', () => ({
     if (onDisk) return onDisk
     if (command === 'list_trash')
       return Promise.resolve([{ id: 'disk-1', kind: 'note', name: 'Old.md', from: '/d/Old.md', trashedAt: 1 }])
-    if (command === 'purge_trash_older_than') return Promise.resolve(2)
     return Promise.resolve(null)
   },
 }))
@@ -301,7 +300,6 @@ describe('the call to the crate, on a desktop', () => {
     expect(await internalInvoke('restore_trash', { id: item.id }, all())).toBe(`${root}\\Plan.md`)
     await internalInvoke('restore_trash', { id: 'disk-1' }, all())
     expect(crate.calls.map((one) => one.command)).toContain('restore_trash')
-    expect(await internalInvoke('purge_trash_older_than', { age: 0 }, all())).toBe(2)
   })
   test('a shell in a kept space starts in its working folder, and nothing else reaches the disk', async () => {
     const { internalInvoke } = await import('./route')

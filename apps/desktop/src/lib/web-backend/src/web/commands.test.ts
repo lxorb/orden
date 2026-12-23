@@ -688,7 +688,7 @@ describe('the trash', () => {
   test('says so when what it held is already gone', async () => {
     await write('/Notes/Idea.md', '# Idea')
     const entry = await trash('/Notes/Idea.md')
-    await webInvoke('purge_trash', { id: entry.id })
+    await webInvoke('purge_trash', { ids: [entry.id] })
     await expect(restore(entry.id)).rejects.toThrow()
   })
   test('refuses to delete the root, or itself', async () => {
