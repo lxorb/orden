@@ -395,11 +395,7 @@ class Session implements Fronted, Taker {
   reconnect() {
     if (!this.drawn || (!this.online && this.pty !== null)) return
     if (this.online) this.source?.leave()
-    else {
-      const host = hostIdOf(this.spec().shell)
-      if (host !== null) remote.connected(host)
-      this.term.write(`${tidied(this.left(), false)}\r\n`)
-    }
+    else this.term.write(`${tidied(this.left(), false)}\r\n`)
     void this.start()
     this.focus()
   }
@@ -604,7 +600,8 @@ class Session implements Fronted, Taker {
   }
   private async spawn(run: Run): Promise<void> {
     const { id } = run
-    if (hostIdOf(this.spec().shell) !== null) await remote.refresh()
+    const away = hostIdOf(this.spec().shell) !== null
+    if (away) await remote.refresh()
     const made = this.online ? { source: await this.onlineSource(), host: null } : this.ptySource(id, this.spec())
     if (this.shell.is !== 'starting' || this.pty !== id) return
     this.shell = { ...this.shell, run: { ...run, ...made } }
@@ -613,6 +610,7 @@ class Session implements Fronted, Taker {
     this.fit()
     const { cols, rows } = this.term
     await made.source.start(cols, rows, (what) => this.heard(id, what))
+    if (away) unawaited(remote.refresh())
     if (this.pty !== id) return
     if (this.shell.is === 'starting') this.shell = { ...this.shell, is: 'running' }
     if (this.term.cols !== cols || this.term.rows !== rows) this.sized(this.term.cols, this.term.rows)
@@ -815,10 +813,7 @@ class Session implements Fronted, Taker {
     else this.retrying()
   }
   private tryAgain() {
-    if (!this.offline || this.pty !== null || !this.drawn) return
-    const host = hostIdOf(this.spec().shell)
-    if (host !== null) remote.connected(host)
-    void this.start()
+    if (this.offline && this.pty === null && this.drawn) void this.start()
   }
   private say(words: string) {
     this.term.write(`\r\n\x1b[2m${words}\x1b[22m\r\n`)

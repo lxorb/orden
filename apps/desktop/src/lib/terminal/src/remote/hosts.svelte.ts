@@ -117,9 +117,5 @@ class Remote {
   reached(id: string): void {
     void this.keep((kept) => withAbout(kept, id, { last: Date.now() }))
   }
-  connected(id: string): void {
-    this.disk = withAbout(this.disk, id, { last: Date.now() })
-    this.show()
-  }
 }
 export const remote = new Remote()
