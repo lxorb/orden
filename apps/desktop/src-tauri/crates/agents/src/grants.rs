@@ -635,13 +635,7 @@ fn free_id(client: &str, taken: &[&str]) -> String {
     let kept = format!("agent-{stem}");
     let built_in = |prefix: &str| stem == prefix.trim_end_matches('-') || stem.starts_with(prefix);
     let stem = if built_in(BUILT_IN) { kept.as_str() } else { stem };
-    if !taken.contains(&stem) {
-        return stem.to_string();
-    }
-    (2..10_000)
-        .map(|n| format!("{stem}-{n}"))
-        .find(|one| !taken.contains(&one.as_str()))
-        .unwrap_or_else(|| stem.to_string())
+    orden_base::letters::free_id(stem, 64, |id| taken.contains(&id))
 }
 pub fn fresh_token() -> Result<String, String> {
     let mut bytes = [0_u8; TOKEN_BYTES];

@@ -1,5 +1,5 @@
 use orden_base::kept::Kept;
-use orden_base::letters::{dashed, within};
+use orden_base::letters::{dashed, free_id};
 use serde::{Deserialize, Serialize};
 
 use crate::types::{Server, Transport};
@@ -19,22 +19,9 @@ pub fn valid_id(id: &str) -> bool {
         && id.bytes().all(|one| one.is_ascii_lowercase() || one.is_ascii_digit() || one == b'-')
 }
 pub fn new_id(name: &str, taken: impl Fn(&str) -> bool) -> String {
-    let taken = |id: &str| OWN.contains(&id) || taken(id);
-    let mut slug = dashed(name, LONGEST_ID);
-    if slug.is_empty() {
-        slug.push_str("server");
-    }
-    if !taken(&slug) {
-        return slug;
-    }
-    (2_u32..=9999)
-        .map(|count| {
-            let tail = format!("-{count}");
-            let room = LONGEST_ID - tail.len();
-            format!("{}{tail}", within(&slug, room).trim_end_matches('-'))
-        })
-        .find(|candidate| !taken(candidate))
-        .unwrap_or_default()
+    let slug = dashed(name, LONGEST_ID);
+    let slug = if slug.is_empty() { "server" } else { &slug };
+    free_id(slug, LONGEST_ID, |id| OWN.contains(&id) || taken(id))
 }
 pub fn checked(server: &Server) -> Result<(), String> {
     if OWN.contains(&server.id.as_str()) {

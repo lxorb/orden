@@ -120,6 +120,13 @@ pub fn dashed(name: &str, most: usize) -> String {
     }
     out.trim_end_matches('-').to_owned()
 }
+pub fn free_id(id: &str, most: usize, taken: impl Fn(&str) -> bool) -> String {
+    let counted = (2_u32..).map(|count| {
+        let tail = format!("-{count}");
+        format!("{}{tail}", within(id, most - tail.len()).trim_end_matches('-'))
+    });
+    std::iter::once(id.to_owned()).chain(counted).find(|one| !taken(one)).unwrap_or_default()
+}
 pub fn plain_name(said: &str) -> String {
     said.chars()
         .filter(|one| !is_format(*one))
