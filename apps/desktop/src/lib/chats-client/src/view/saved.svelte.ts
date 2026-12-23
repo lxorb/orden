@@ -2,6 +2,7 @@ import type { Message } from '@orden/chats'
 import { isNumber, isRecord, isString } from '../../../platform/src/api'
 import { KeptByAccount } from '../kept-by-account'
 import type { ChatEntry } from '../shapes'
+import { firstLine } from './body'
 import { onlyHere } from './here'
 import { host } from './host'
 import { store } from './source.svelte'
@@ -48,7 +49,7 @@ class Saved {
     const without = (list: SavedMessage[]) => list.filter((one) => !(one.chat === chat && one.message === id))
     const taken = this.has(chat, id)
     this.kept.change((list) =>
-      taken ? without(list) : [{ chat, message: id, author, line: body.split('\n')[0] ?? '', at }, ...without(list)],
+      taken ? without(list) : [{ chat, message: id, author, line: firstLine(body), at }, ...without(list)],
     )
   }
 }

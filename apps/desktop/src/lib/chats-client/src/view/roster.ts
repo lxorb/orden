@@ -33,9 +33,7 @@ export function listedOf(
   }))
 }
 const ORDER: Record<Presence, number> = { active: 0, away: 1, offline: 2 }
-function standing(member: Listed): number {
-  return member.presence ? ORDER[member.presence] : 2
-}
+export const standing = (presence: Presence | null | undefined): number => ORDER[presence ?? 'offline']
 export function grouped(list: readonly Listed[], filter = ''): Group[] {
   const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
   const wanted = folded(filter.trim())
@@ -43,7 +41,7 @@ export function grouped(list: readonly Listed[], filter = ''): Group[] {
   return RANKS.flatMap((rank) => {
     const members = kept
       .filter((one) => one.rank === rank)
-      .sort((a, b) => standing(a) - standing(b) || collator.compare(a.name, b.name))
+      .sort((a, b) => standing(a.presence) - standing(b.presence) || collator.compare(a.name, b.name))
     return members.length ? [{ rank, members }] : []
   })
 }

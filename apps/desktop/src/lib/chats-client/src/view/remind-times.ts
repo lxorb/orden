@@ -1,25 +1,20 @@
 import { localDate } from '../../../platform/src/api'
+import { mondayMorning, tomorrowMorning } from './when'
 
 const MINUTE = 60_000
-const MORNING = 9
 const NEAR = 6 * 24 * 60 * MINUTE
 export interface RemindTime {
   label: string
   at: number
 }
-function morningAfter(now: Date, days: number): number {
-  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, MORNING)
-  return day.getTime()
-}
 export function remindTimes(now: Date): RemindTime[] {
   const here = now.getTime()
-  const toMonday = (8 - now.getDay()) % 7 || 7
   return [
     { label: 'In 30 min', at: here + 30 * MINUTE },
     { label: 'In 1 hour', at: here + 60 * MINUTE },
     { label: 'In 3 hours', at: here + 180 * MINUTE },
-    { label: 'Tomorrow at 9:00', at: morningAfter(now, 1) },
-    { label: 'Monday at 9:00', at: morningAfter(now, toMonday) },
+    { label: 'Tomorrow at 9:00', at: tomorrowMorning(here) },
+    { label: 'Monday at 9:00', at: mondayMorning(here) },
   ]
 }
 export function atOf(iso: string, clock: string): number | null {

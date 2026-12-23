@@ -14,6 +14,7 @@
   import { firstLine } from './body'
   import { headMenu } from './head-menu'
   import { accountOf, faceOf, nameOf } from './people'
+  import { standing } from './roster'
   import { boxOf, tip } from './tips.svelte'
 
   const {
@@ -46,11 +47,7 @@
   )
   const members = $derived(
     [...page.members].sort((a, b) => {
-      const rank = (who: typeof a.who) => {
-        const id = accountOf(who)
-        const presence = id ? people.of(id)?.presence : undefined
-        return presence === 'active' ? 0 : presence === 'away' ? 1 : 2
-      }
+      const rank = (who: typeof a.who) => standing(people.of(accountOf(who) ?? '')?.presence)
       return (
         rank(a.who) - rank(b.who) ||
         nameOf(a.who, page.members, space).localeCompare(nameOf(b.who, page.members, space))

@@ -24,13 +24,10 @@
     onmore: () => void
     onclose: () => void
   } = $props()
-  const QUICK = ['👍', '❤️', '😂', '🎉', '🙏']
   const QUICK_SHOWN = 5
   let across = $state(0)
   const fits = $derived(across ? Math.max(3, Math.floor((across + 8) / 56) - 1) : QUICK_SHOWN)
-  const quick = $derived(
-    [...new Set([...quickReactions.first(QUICK_SHOWN), ...QUICK])].slice(0, Math.min(QUICK_SHOWN, fits)),
-  )
+  const quick = $derived(quickReactions.first(Math.min(QUICK_SHOWN, fits)))
   const tiles = $derived(rows.filter((row): row is MenuItem => row !== DIVIDER && TILED.includes(row.label)))
   const shown = $derived(trim(rows.filter((row) => row === DIVIDER || !TILED.includes(row.label))))
   function picked(row: MenuItem) {

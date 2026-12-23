@@ -1,8 +1,8 @@
 import { pictureWritten } from '@orden/markdown/pictures-written'
 import { isPicturePath } from '../../../platform/src/api'
 import { quoteOf } from '../sent-words'
+import { firstLine } from './body'
 
-const firstLine = (body: string) => body.split('\n')[0] ?? ''
 const NAME_WORDS = 8
 const NAME_LENGTH = 60
 export function taskWords(body: string, called: readonly string[]): string {

@@ -3,7 +3,7 @@ import { KeptByAccount } from '../kept-by-account'
 
 const KEPT = 24
 const FADE = 0.9
-export const FIRST_REACTIONS = ['👍', '❤️', '😂']
+const FIRST_REACTIONS = ['👍', '❤️', '😂', '🎉', '🙏']
 class QuickReactions {
   private readonly used = new KeptByAccount('orden:chat-reactions', (saved) => recordOf(saved, isNumber), {})
   first(count: number): string[] {

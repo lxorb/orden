@@ -29,27 +29,22 @@ export interface Later {
   label: string
   at: number
 }
-export function tomorrowMorning(now: number): number {
+function onDay(now: number, days: number, hour: number): number {
   const when = new Date(now)
-  when.setDate(when.getDate() + 1)
-  when.setHours(9, 0, 0, 0)
-  return when.getTime()
+  when.setDate(when.getDate() + days)
+  return when.setHours(hour, 0, 0, 0)
 }
+export const tomorrowMorning = (now: number): number => onDay(now, 1, 9)
+const toMonday = (now: number): number => (8 - new Date(now).getDay()) % 7 || 7
+export const mondayMorning = (now: number): number => onDay(now, toMonday(now), 9)
 export function laterChoices(now: number): Later[] {
-  const at = (days: number, hour: number) => {
-    const when = new Date(now)
-    when.setDate(when.getDate() + days)
-    when.setHours(hour, 0, 0, 0)
-    return when.getTime()
-  }
-  const monday = (8 - new Date(now).getDay()) % 7 || 7
-  const evening = at(0, 18)
+  const evening = onDay(now, 0, 18)
   const choices: Later[] = [{ label: `In ${stretch(1, 'hour')}`, at: now + 60 * 60 * 1000 }]
   if (evening - now >= 2 * 60 * 60 * 1000) choices.push({ label: `Today at ${timeOf(evening)}`, at: evening })
   const tomorrow = tomorrowMorning(now)
   choices.push({ label: `Tomorrow at ${timeOf(tomorrow)}`, at: tomorrow })
-  if (monday > 1) {
-    const week = at(monday, 9)
+  if (toMonday(now) > 1) {
+    const week = mondayMorning(now)
     choices.push({ label: `${localDate(week, { weekday: 'long' })} at ${timeOf(week)}`, at: week })
   }
   return choices
