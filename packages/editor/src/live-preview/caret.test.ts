@@ -4,7 +4,7 @@ import type { EditorView } from '@codemirror/view'
 import '@orden/markdown/eager'
 import { describe, expect, test } from 'vitest'
 import { noteState, noteView, press, shown } from '../../test/notes'
-import { setQuietMarks } from '../modes'
+import { setModes } from '../modes'
 
 const PARK = '\n\nx‸'
 function clicked(marked: string, from = marked.replace('‸', '') + PARK): string {
@@ -32,7 +32,7 @@ describe('Home stops where the words start, after the hidden mark', () => {
     ['intro\n\n> quoted words‸\n\nend', 'intro\n\n> ‸quoted words\n\nend'],
   ])('%j with quiet marks', (marked, wanted) => {
     const view = noteView(marked)
-    setQuietMarks(view, true)
+    setModes(view, { quietMarks: true })
     expect(home(view)).toBe(wanted)
   })
 })

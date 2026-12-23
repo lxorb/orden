@@ -2,12 +2,12 @@
 import { beforeAll, describe, expect, test } from 'vitest'
 import { noteView, press } from '../test/notes'
 import { loadLineCommands } from './line-door'
-import { setQuietMarks } from './modes'
+import { setModes } from './modes'
 
 beforeAll(loadLineCommands)
 function deleted(marked: string, key: 'Backspace' | 'Delete', quiet = false): string {
   const view = noteView(marked)
-  if (quiet) setQuietMarks(view, true)
+  if (quiet) setModes(view, { quietMarks: true })
   press(view, key, { ctrlKey: true })
   return view.state.doc.toString()
 }

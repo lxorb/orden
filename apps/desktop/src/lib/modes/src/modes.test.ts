@@ -43,7 +43,9 @@ vi.mock('@orden/editor', async (importOriginal) => ({
     told.calls.push({ mode: 'source', on })
     told.views.push({ view, mode: 'source', on })
   },
-  setVim: (_view: unknown, on: boolean) => told.calls.push({ mode: 'vim', on }),
+  setModes: (_view: unknown, { vim }: { vim?: boolean }) => {
+    if (vim !== undefined) told.calls.push({ mode: 'vim', on: vim })
+  },
   modeEffects: (settings: { readOnly: boolean; source: boolean; vim: boolean }) => {
     told.calls.push({ mode: 'read-only', on: settings.readOnly })
     told.calls.push({ mode: 'source', on: settings.source })

@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { noteView, press, typed } from '../test/notes'
 import { parsed } from '../test/parsed'
 import { loadLineCommands } from './line-door'
-import { setQuietMarks } from './modes'
+import { setModes } from './modes'
 
 beforeAll(loadLineCommands)
 const KEYS: Record<string, [string, KeyboardEventInit?]> = {
@@ -14,7 +14,7 @@ const KEYS: Record<string, [string, KeyboardEventInit?]> = {
 }
 function deleted(marked: string, ...keys: string[]): string {
   const view = noteView(marked)
-  setQuietMarks(view, true)
+  setModes(view, { quietMarks: true })
   for (const key of keys) {
     press(view, ...KEYS[key]!)
     parsed(view.state)
@@ -55,7 +55,7 @@ describe('with the marks out of sight, a delete takes what is seen and never hal
   })
   test('a word made bold and taken back leaves no stray stars', () => {
     const view = noteView('Buy ‸')
-    setQuietMarks(view, true)
+    setModes(view, { quietMarks: true })
     press(view, 'b', { ctrlKey: true })
     for (const letter of 'milk') typed(view, letter)
     expect(view.state.doc.toString()).toBe('Buy **milk**')

@@ -11,16 +11,7 @@ import { external } from './external'
 import { blockDecorations } from './live-preview'
 import { buildDecorations } from './live-preview/decorate'
 import { clearFormatting } from './marks'
-import {
-  modeEffects,
-  type ModeSettings,
-  setCodeLineNumbers,
-  setEquationNumbers,
-  setHeadingNumbers,
-  setReadOnlyMode,
-  setRightToLeft,
-  setSourceMode,
-} from './modes'
+import { modeEffects, type ModeSettings, setModes, setReadOnlyMode, setSourceMode } from './modes'
 import { reformatDocument } from './reformat'
 
 const between = (state: EditorState, drawn: { between: ReturnType<typeof buildDecorations>['atomic']['between'] }) => {
@@ -94,30 +85,30 @@ describe('read-only mode', () => {
 test('the modes the stylesheet draws hand their class to the editor, each its own, and take it back', () => {
   const view = noteView('# Note')
   const modes = [
-    [setHeadingNumbers, 'orden-numbered'],
-    [setCodeLineNumbers, 'orden-line-numbers'],
-    [setRightToLeft, 'orden-rtl'],
+    ['numbers', 'orden-numbered'],
+    ['lineNumbers', 'orden-line-numbers'],
+    ['rtl', 'orden-rtl'],
   ] as const
   const worn = () => modes.map(([, name]) => view.dom.classList.contains(name))
   expect([worn(), view.contentDOM.dir]).toEqual([[false, false, false], 'ltr'])
-  for (const [set] of modes) set(view, true)
+  for (const [mode] of modes) setModes(view, { [mode]: true })
   expect([worn(), view.contentDOM.dir]).toEqual([[true, true, true], 'rtl'])
-  setHeadingNumbers(view, false)
+  setModes(view, { numbers: false })
   expect(worn()).toEqual([false, true, true])
-  setRightToLeft(view, false)
+  setModes(view, { rtl: false })
   expect([worn(), view.contentDOM.dir]).toEqual([[false, true, false], 'ltr'])
 })
 test('equation numbers take effect at once', () => {
   const view = noteView('$$\nx = 1\n$$\n\ntail‸\n')
   const before = view.state.field(blockDecorations)
-  setEquationNumbers(view, true)
+  setModes(view, { equationNumbers: true })
   expect(view.state.field(blockDecorations)).not.toBe(before)
 })
 describe('numbered headings', () => {
   function numbers(doc: string, from = 0, on = true): string[] {
     const view = noteView(doc)
-    setHeadingNumbers(view, true)
-    if (!on) setHeadingNumbers(view, false)
+    setModes(view, { numbers: true })
+    if (!on) setModes(view, { numbers: false })
     const state = parsed(view.state)
     const out: string[] = []
     const { decorations } = buildDecorations(state, [{ from, to: state.doc.length }])

@@ -1,8 +1,8 @@
-import { Compartment, EditorState, type Extension, StateEffect, StateField } from '@codemirror/state'
+import { Compartment, EditorState, type Extension, type StateEffect } from '@codemirror/state'
 import { Decoration, type DecorationSet, Direction, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { quoteEnd } from '@orden/markdown/lead'
+import { calloutEnd, quoteEnd } from '@orden/markdown/lead'
 import { taskAt } from '@orden/markdown/tasks'
 import { isExternal } from './external'
 import { enclosingNamed } from './nodes'
@@ -58,19 +58,14 @@ const markdownLanguageSupport = (): Extension =>
 const PARSED_AT_MOST = 512 * 1024
 const NO_LANGUAGE: Extension = []
 export const tooLongToParse = (length: number): boolean => length > PARSED_AT_MOST
-const seen = StateField.define<boolean>({ create: () => false, update: () => true })
-const parseGuard = EditorState.transactionExtender.of((transaction) => {
-  const was = transaction.startState
-  const plain = tooLongToParse(transaction.newDoc.length)
-  const crossed = plain !== tooLongToParse(was.doc.length)
-  if (!crossed && was.field(seen, false) === true) return null
-  return {
-    effects: language.reconfigure(plain ? NO_LANGUAGE : markdownLanguageSupport()),
-  }
-})
+const languageFor = (length: number): Extension => (tooLongToParse(length) ? NO_LANGUAGE : markdownLanguageSupport())
+const parseGuard = EditorState.transactionExtender.of(({ startState, newDoc }) =>
+  tooLongToParse(newDoc.length) === tooLongToParse(startState.doc.length)
+    ? null
+    : { effects: language.reconfigure(languageFor(newDoc.length)) },
+)
 export const modeExtensions = (length = 0, unwritable = false): Extension => [
-  language.of(tooLongToParse(length) ? NO_LANGUAGE : markdownLanguageSupport()),
-  seen,
+  language.of(languageFor(length)),
   parseGuard,
   preview.of(previewFor(false)),
   marks.of(quietMarks.of(false)),
@@ -110,12 +105,11 @@ function firstStrong(text: string): Direction | null {
   }
   return null
 }
-const CALLOUT_MARK = /^[ \t]*\[![^\]]*\][+-]?/
 const HIDDEN_WRITING = /\[\[[^\]|]*\||:[\w+-]+:|\]\([^)]*\)|<[^>]*>/g
 function shownText(line: string): string {
   const text = line.slice(quoteEnd(line))
-  const words = text.slice(taskAt(text)?.marker ?? 0)
-  return words.replace(CALLOUT_MARK, '').replace(HIDDEN_WRITING, ' ')
+  const words = text.slice(taskAt(text)?.marker ?? 0).trimStart()
+  return words.slice(calloutEnd(words)).replace(HIDDEN_WRITING, ' ')
 }
 const keepsItsOwn = (state: EditorState, pos: number): boolean =>
   enclosingNamed(syntaxTree(state).resolveInner(pos, 1), OWN_DIRECTION) !== null
@@ -188,54 +182,29 @@ export interface ModeSettings {
   closeBrackets: boolean
   vim: boolean
 }
-export function modeEffects(settings: ModeSettings): StateEffect<unknown>[] {
+type Shown = (on: boolean) => StateEffect<unknown>
+const given = (on: boolean | undefined, ...shown: Shown[]) => (on === undefined ? [] : shown.map((one) => one(on)))
+export function modeEffects(settings: Partial<ModeSettings>): StateEffect<unknown>[] {
   flushTableEdits()
+  const { source, readOnly: locked, dictionary } = settings
   return [
-    preview.reconfigure(previewFor(settings.source)),
-    readOnly.reconfigure(readOnlyFor(settings.readOnly && !settings.source)),
-    marks.reconfigure(quietMarks.of(settings.quietMarks)),
-    punctuation.reconfigure(punctuationFor(settings.punctuation)),
-    equations.reconfigure(numberEquations.of(settings.equationNumbers)),
-    spelling.reconfigure(spellingFor(settings.spellcheck, settings.dictionary)),
-    brackets.reconfigure(bracketsFor(settings.closeBrackets)),
-    completionEffect(settings.closeBrackets),
-    headingNumbers.reconfigure(headingNumbersFor(settings.numbers)),
-    codeLineNumbers.reconfigure(codeLineNumbersFor(settings.lineNumbers)),
-    direction.reconfigure(directionFor(settings.rtl)),
-    vimEffect(settings.vim),
+    ...given(source ?? (locked ? false : undefined), (on) => preview.reconfigure(previewFor(on))),
+    ...given(locked ?? (source ? false : undefined), (on) => readOnly.reconfigure(readOnlyFor(on && !source))),
+    ...given(settings.quietMarks, (on) => marks.reconfigure(quietMarks.of(on))),
+    ...given(settings.punctuation, (on) => punctuation.reconfigure(punctuationFor(on))),
+    ...given(settings.equationNumbers, (on) => equations.reconfigure(numberEquations.of(on))),
+    ...given(settings.spellcheck, (on) => spelling.reconfigure(spellingFor(on, dictionary))),
+    ...given(settings.closeBrackets, (on) => brackets.reconfigure(bracketsFor(on)), completionEffect),
+    ...given(settings.numbers, (on) => headingNumbers.reconfigure(headingNumbersFor(on))),
+    ...given(settings.lineNumbers, (on) => codeLineNumbers.reconfigure(codeLineNumbersFor(on))),
+    ...given(settings.rtl, (on) => direction.reconfigure(directionFor(on))),
+    ...given(settings.vim, vimEffect),
   ]
 }
-export function setEquationNumbers(view: EditorView, on: boolean) {
-  view.dispatch({ effects: equations.reconfigure(numberEquations.of(on)) })
-}
-export function setSourceMode(view: EditorView, on: boolean) {
-  flushTableEdits()
-  view.dispatch({
-    effects: on
-      ? [preview.reconfigure(previewFor(true)), readOnly.reconfigure(readOnlyFor(false))]
-      : preview.reconfigure(previewFor(false)),
-  })
-}
-export function setReadOnlyMode(view: EditorView, on: boolean) {
-  flushTableEdits()
-  view.dispatch({
-    effects: on
-      ? [readOnly.reconfigure(readOnlyFor(true)), preview.reconfigure(previewFor(false))]
-      : readOnly.reconfigure(readOnlyFor(false)),
-  })
-}
-export function setQuietMarks(view: EditorView, on: boolean) {
-  view.dispatch({ effects: marks.reconfigure(quietMarks.of(on)) })
-}
-export function setSmartPunctuation(view: EditorView, on: boolean) {
-  view.dispatch({ effects: punctuation.reconfigure(punctuationFor(on)) })
-}
-export function setHeadingNumbers(view: EditorView, on: boolean) {
-  view.dispatch({ effects: headingNumbers.reconfigure(headingNumbersFor(on)) })
-}
-export function setCodeLineNumbers(view: EditorView, on: boolean) {
-  view.dispatch({ effects: codeLineNumbers.reconfigure(codeLineNumbersFor(on)) })
-}
+export const setModes = (view: EditorView, settings: Partial<ModeSettings>) =>
+  view.dispatch({ effects: modeEffects(settings) })
+export const setSourceMode = (view: EditorView, source: boolean) => setModes(view, { source })
+export const setReadOnlyMode = (view: EditorView, readOnly: boolean) => setModes(view, { readOnly })
 export function setMeasure(view: EditorView, rem: number) {
   view.dom.style.setProperty('--measure', `${rem}rem`)
   remeasure(view)
@@ -246,13 +215,4 @@ export function setLineHeight(view: EditorView, height: number) {
 }
 export function remeasure(view: EditorView) {
   if (view.dom.isConnected) measureAgain(view)
-}
-export function setSpellcheck(view: EditorView, on: boolean, language?: string) {
-  view.dispatch({ effects: spelling.reconfigure(spellingFor(on, language)) })
-}
-export function setCloseBrackets(view: EditorView, on: boolean) {
-  view.dispatch({ effects: [brackets.reconfigure(bracketsFor(on)), completionEffect(on)] })
-}
-export function setRightToLeft(view: EditorView, on: boolean) {
-  view.dispatch({ effects: direction.reconfigure(directionFor(on)) })
 }

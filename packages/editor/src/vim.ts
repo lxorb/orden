@@ -1,7 +1,6 @@
 import type { StateEffect } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { lazyPart } from './lazy-part'
-import { flushTableEdits } from './table/widget'
 
 export type VimMode = 'normal' | 'insert' | 'visual' | 'replace'
 export interface VimCommands {
@@ -36,8 +35,4 @@ export function vimEffect(on: boolean): StateEffect<unknown> {
   wanted = on
   if (on && !modal.loaded()) void loadVim()
   return modal.again()
-}
-export function setVim(view: EditorView, on: boolean) {
-  flushTableEdits()
-  view.dispatch({ effects: vimEffect(on) })
 }

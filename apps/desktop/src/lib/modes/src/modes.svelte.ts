@@ -1,20 +1,12 @@
 import {
   modeEffects,
   type ModeSettings,
-  setCloseBrackets,
-  setCodeLineNumbers,
-  setHeadingNumbers,
   setLineHeight,
   setMeasure,
-  setQuietMarks,
-  setRightToLeft,
-  setEquationNumbers,
-  setSmartPunctuation,
+  setModes,
   remeasure,
   setSourceMode,
-  setSpellcheck,
   setHighlightColour,
-  setVim,
   onVimMode,
   type VimMode,
   type EditorView,
@@ -103,18 +95,24 @@ const toggle = (start: boolean, row: Omit<Setting<boolean>, 'start' | 'read'> = 
   read: (value) => (isBoolean(value) ? value : undefined),
   ...row,
 })
+const mode = (name: keyof ModeSettings) => (view: EditorView, on: boolean) => {
+  setModes(view, { [name]: on })
+}
+const spelling = (view: EditorView) => {
+  setModes(view, { spellcheck: modes.spellcheck, dictionary: modes.dictionary })
+}
 const SETTINGS = {
   source: toggle(false, {
     root: (on) => {
       opening.source = on
     },
   }),
-  quietMarks: toggle(false, { account: true, editor: setQuietMarks }),
-  punctuation: toggle(false, { editor: setSmartPunctuation }),
-  numbers: toggle(false, { editor: setHeadingNumbers }),
-  lineNumbers: toggle(false, { editor: setCodeLineNumbers }),
-  rtl: toggle(false, { editor: setRightToLeft }),
-  equationNumbers: toggle(false, { editor: setEquationNumbers }),
+  quietMarks: toggle(false, { account: true, editor: mode('quietMarks') }),
+  punctuation: toggle(false, { editor: mode('punctuation') }),
+  numbers: toggle(false, { editor: mode('numbers') }),
+  lineNumbers: toggle(false, { editor: mode('lineNumbers') }),
+  rtl: toggle(false, { editor: mode('rtl') }),
+  equationNumbers: toggle(false, { editor: mode('equationNumbers') }),
   zoom: setting<number>({
     start: 1,
     read: sizeIn(100),
@@ -125,20 +123,14 @@ const SETTINGS = {
   }),
   width: setting<number>({ start: 48, read: sizeIn(1), editor: setMeasure }),
   lineHeight: setting<number>({ start: 1.72, read: sizeIn(100), editor: setLineHeight }),
-  spellcheck: toggle(true, {
-    editor: (view, on) => {
-      setSpellcheck(view, on, modes.dictionary)
-    },
-  }),
+  spellcheck: toggle(true, { editor: spelling }),
   spellLanguages: setting<string[]>({
     start: [],
     read: (value) => stringList(value) ?? undefined,
     root: (chosen) => {
       if (isDesktop) void import('../../spelling/src/api').then((one) => one.tellEngine(one.inForceNow(chosen)))
     },
-    editor: (view) => {
-      setSpellcheck(view, modes.spellcheck, modes.dictionary)
-    },
+    editor: spelling,
   }),
   alwaysOnTop: toggle(false, {
     root: (on, was) => {
@@ -148,8 +140,8 @@ const SETTINGS = {
         .catch(() => undefined)
     },
   }),
-  closeBrackets: toggle(true, { editor: setCloseBrackets }),
-  vim: toggle(false, { account: true, editor: setVim }),
+  closeBrackets: toggle(true, { editor: mode('closeBrackets') }),
+  vim: toggle(false, { account: true, editor: mode('vim') }),
   pagesPaper: setting<Paper>({ start: 'a4', read: (value) => (isPaper(value) ? value : undefined) }),
   frame: setting<Frame>({
     start: 'orden',

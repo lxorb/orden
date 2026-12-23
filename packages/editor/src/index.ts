@@ -11,12 +11,11 @@ export {
   type Mark,
   redoEdit,
   SharedDoc,
-  sharedOf,
   sharing,
   undoEdit,
 } from './shared'
 export { focusHere, inCell, type Landing, later, runHere, takesHere, typedOver, type WritingCommand } from './writing'
-export { type AiAsk, type AiRunner, setAiRunner } from './ai/run'
+export { type AiAsk, setAiRunner } from './ai/run'
 export {
   calloutSign,
   insertAiBlock,
@@ -121,24 +120,17 @@ export { setBlocks, setListScrollbar, type SlashBlock } from './slash'
 export { embedClicks, htmlFrameDocument, loadEmbed } from './web-frame'
 export { setSnippets, snippets } from './snippets'
 export {
-  setCloseBrackets,
-  setCodeLineNumbers,
-  setEquationNumbers,
-  setHeadingNumbers,
   modeEffects,
   type ModeSettings,
   tooLongToParse,
   setLineHeight,
-  setQuietMarks,
   setMeasure,
+  setModes,
   remeasure,
   setReadOnlyMode,
-  setRightToLeft,
-  setSmartPunctuation,
   setSourceMode,
-  setSpellcheck,
 } from './modes'
-export { onVimMode, setVim, setVimCommands, type VimMode } from './vim'
+export { onVimMode, setVimCommands, type VimMode } from './vim'
 export { flushTableEdits, tableLinkAt, tableMenuAt } from './table/widget'
 export type { TableIcon } from './table/menu'
 export { insertTableToEdit, tableBindings } from './table/keymap'

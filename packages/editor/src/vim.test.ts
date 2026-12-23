@@ -3,9 +3,9 @@ import { EditorSelection, EditorState, type TransactionSpec, type ChangeSpec } f
 import { EditorView } from '@codemirror/view'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { CodeMirror, Vim } from '@replit/codemirror-vim'
-import { modeExtensions } from './modes'
+import { modeExtensions, setModes } from './modes'
 import { type DocView, SharedDoc, sharing } from './shared'
-import { loadVim, setVim } from './vim'
+import { loadVim } from './vim'
 import { plainNormalEnter, takeBackOrdenKeys } from './vim-mode'
 
 beforeAll(() => loadVim())
@@ -33,14 +33,14 @@ describe('modal editing', () => {
   })
   test('goes on and off in a view that is already open', () => {
     const { view, current } = surface()
-    setVim(view, true)
+    setModes(view, { vim: true })
     expect(modal(current())).toBe(true)
-    setVim(view, false)
+    setModes(view, { vim: false })
     expect(modal(current())).toBe(false)
   })
   test('leaves the text and the caret exactly where they were', () => {
     const { view, current } = surface()
-    setVim(view, true)
+    setModes(view, { vim: true })
     expect(current().doc.toString()).toBe('hello')
     expect(current().selection.main.head).toBe(0)
   })

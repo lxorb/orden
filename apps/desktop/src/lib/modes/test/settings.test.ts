@@ -15,6 +15,7 @@ vi.mock('@orden/editor', async (importOriginal) => {
     ...Object.fromEntries(
       setters.map((name) => [name, (_view: unknown, ...rest: unknown[]) => said.told.push([name, ...rest].join(' '))]),
     ),
+    setModes: (_view: unknown, modes: object) => said.told.push(Object.entries(modes).flat().join(' ')),
     setHighlightColour: (colour: { tone: number | null }) => said.told.push(`highlight ${colour.tone}`),
     modeEffects: () => {
       said.told.push('dressed')
@@ -71,20 +72,20 @@ interface Tried {
 }
 const EVERY: Record<keyof Settings, Tried> = {
   source: { to: true, wears: ['opening true'] },
-  quietMarks: { to: true, views: ['setQuietMarks true'], account: true },
-  punctuation: { to: true, views: ['setSmartPunctuation true'] },
-  numbers: { to: true, views: ['setHeadingNumbers true'] },
-  lineNumbers: { to: true, views: ['setCodeLineNumbers true'] },
-  rtl: { to: true, views: ['setRightToLeft true'] },
-  equationNumbers: { to: true, views: ['setEquationNumbers true'] },
+  quietMarks: { to: true, views: ['quietMarks true'], account: true },
+  punctuation: { to: true, views: ['punctuation true'] },
+  numbers: { to: true, views: ['numbers true'] },
+  lineNumbers: { to: true, views: ['lineNumbers true'] },
+  rtl: { to: true, views: ['rtl true'] },
+  equationNumbers: { to: true, views: ['equationNumbers true'] },
   zoom: { to: 1.25, wears: ['--zoom 1.25'], views: ['remeasure 1.25'] },
   width: { to: 60, views: ['setMeasure 60'] },
   lineHeight: { to: 2, views: ['setLineHeight 2'] },
-  spellcheck: { to: false, views: ['setSpellcheck false '] },
-  spellLanguages: { to: ['de-DE'], wears: ['engine de-DE'], views: ['setSpellcheck true de-DE'] },
+  spellcheck: { to: false, views: ['spellcheck false dictionary '] },
+  spellLanguages: { to: ['de-DE'], wears: ['engine de-DE'], views: ['spellcheck true dictionary de-DE'] },
   alwaysOnTop: { to: true, wears: ['on top true'] },
-  closeBrackets: { to: false, views: ['setCloseBrackets false'] },
-  vim: { to: true, views: ['setVim true'], account: true },
+  closeBrackets: { to: false, views: ['closeBrackets false'] },
+  vim: { to: true, views: ['vim true'], account: true },
   pagesPaper: { to: 'letter' },
   frame: { to: 'system', wears: ['frame system', 'set_frame true'] },
   hand: { to: true, wears: ['pointer hand'] },

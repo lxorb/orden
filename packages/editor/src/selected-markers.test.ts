@@ -6,7 +6,7 @@ import '@orden/markdown/eager'
 import { describe, expect, test } from 'vitest'
 import { noteView, press } from '../test/notes'
 import { copiedFlavours } from './copy'
-import { setQuietMarks } from './modes'
+import { setModes } from './modes'
 
 interface Item {
   view: EditorView
@@ -59,7 +59,7 @@ describe.each([
   const hidden = Array.from({ length: start - from }, (_, at) => from + at)
   const item = (): Item => {
     const view = noteView(`intro\n${line}‸\nend`)
-    if (quiet) setQuietMarks(view, true)
+    if (quiet) setModes(view, { quietMarks: true })
     return { view, from, words: start, to: from + line.length }
   }
   test.each(WAYS)('is taken with the words by %s, and the line stays', (_name, select) => {

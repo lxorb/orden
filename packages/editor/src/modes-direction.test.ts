@@ -2,7 +2,7 @@
 import '@orden/markdown/eager'
 import { expect, test } from 'vitest'
 import { noteView } from '../test/notes'
-import { setRightToLeft } from './modes'
+import { setModes } from './modes'
 
 test.each([
   [
@@ -18,7 +18,7 @@ test.each([
   ['---\nعنوان: x\n---\n\n```\nمرحبا\n```', false, [null, null, null, null, null, null, null]],
 ])('each line of %j reads the way of its first strong letter, in a note right to left: %s', (note, rtl, wanted) => {
   const view = noteView(`${note}\n\n42‸`)
-  setRightToLeft(view, rtl)
+  setModes(view, { rtl })
   const lines = [...view.contentDOM.querySelectorAll('.cm-line')].slice(0, wanted.length)
   expect(lines.map((line) => line.getAttribute('dir'))).toEqual(wanted)
 })

@@ -5,7 +5,7 @@ import '@orden/markdown/eager'
 import { headingsOf, sectionOf } from '@orden/markdown/links'
 import { describe, expect, test } from 'vitest'
 import { noteView, typed } from '../../test/notes'
-import { setHeadingNumbers } from '../modes'
+import { setModes } from '../modes'
 import { headings } from './toc'
 
 const parked = (note: string) => noteView(`${note}\n\nx‸`)
@@ -105,7 +105,7 @@ describe('a heading beside comments is listed the same in the editor, the readin
 })
 test('heading numbers count from the highest heading the note has', () => {
   const view = parked('## Setup\n\nwords\n\n## Usage\n\n### Flags')
-  setHeadingNumbers(view, true)
+  setModes(view, { numbers: true })
   const numbers = [...view.contentDOM.querySelectorAll<HTMLElement>('[data-heading-number]')]
   expect(numbers.map((one) => one.dataset.headingNumber)).toEqual(['1', '2', '2.1'])
 })
