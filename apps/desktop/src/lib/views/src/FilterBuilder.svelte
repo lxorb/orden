@@ -4,12 +4,12 @@
   import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import { displayName, holdsOf, knownProperties } from './columns'
-  import { setFilter, setShowCompleted } from './edit'
+  import { edited, setFilter, setViewOrden } from './edit'
   import {
     type FilterRow,
     type FilterRows,
     filterOf,
-    type Operator,
+    OPERATOR_CHOICES,
     OPERATORS,
     rowsOf,
     withProperty,
@@ -27,27 +27,17 @@
   const properties = $derived(live.base ? knownProperties(live.base, kinds, live.rows) : [])
   let typed = $state('')
   const EXAMPLE = 'today & #work | overdue'
-  const OPERATOR_NAMES: Record<Operator, string> = {
-    '==': '=',
-    '!=': '≠',
-    '<': '<',
-    '>': '>',
-    '<=': '≤',
-    '>=': '≥',
-    contains: 'contains',
-    empty: 'is empty',
-    filled: 'is not empty',
-    tag: '#',
+  function write(change: (now: FilterRows) => FilterRows) {
+    const asked = holds
+    kit.change((base, at) => setFilter(base, at, filterOf(change(rowsOf(base.views[at]?.filters, asked)), asked)))
   }
-  function write(next: FilterRows) {
-    kit.change((base, at) => setFilter(base, at, filterOf(next, holds)))
-  }
-  function changeRow(at: number, row: FilterRow) {
-    write({ ...rows, rows: rows.rows.map((one, index) => (index === at ? row : one)) })
+  function changeRow(at: number, row: FilterRow | null) {
+    const shown = rows.rows
+    write((now) => ({ ...now, rows: edited(now.rows, shown, at, row) }))
   }
   function add() {
     const property = kinds === 'notes' ? (properties.find((one) => one.startsWith('note.')) ?? 'file.name') : 'task.due'
-    write({ ...rows, rows: [...rows.rows, { property, op: '==', value: '' }] })
+    write((now) => ({ ...now, rows: [...now.rows, { property, op: '==', value: '' }] }))
   }
   function readTyped() {
     const words = typed.trim()
@@ -85,8 +75,10 @@
     class="orden-chip completed"
     class:is-on={view?.orden.showCompleted === true}
     aria-pressed={view?.orden.showCompleted === true}
-    onclick={() => kit.change((base, at) => setShowCompleted(base, at, view?.orden.showCompleted !== true))}
-    >Show completed</button
+    onclick={() => {
+      const next = view?.orden.showCompleted === true ? undefined : true
+      kit.change((base, at) => setViewOrden(base, at, 'showCompleted', next))
+    }}>Show completed</button
   >
 {/if}
 
@@ -97,14 +89,14 @@
       role="tab"
       class:on={rows.join === 'and'}
       aria-selected={rows.join === 'and'}
-      onclick={() => write({ ...rows, join: 'and' })}>All</button
+      onclick={() => write((now) => ({ ...now, join: 'and' }))}>All</button
     >
     <button
       type="button"
       role="tab"
       class:on={rows.join === 'or'}
       aria-selected={rows.join === 'or'}
-      onclick={() => write({ ...rows, join: 'or' })}>Any of them</button
+      onclick={() => write((now) => ({ ...now, join: 'or' }))}>Any of them</button
     >
   </div>
 {/if}
@@ -126,7 +118,7 @@
       <Select
         label="Compare"
         value={row.op}
-        options={OPERATORS.map((one) => ({ value: one, label: OPERATOR_NAMES[one] }))}
+        options={OPERATOR_CHOICES}
         onchange={(op: string) => {
           const found = OPERATORS.find((one) => one === op)
           if (found) changeRow(at, { ...row, op: found })
@@ -141,12 +133,8 @@
         />
       {/if}
     {/if}
-    <button
-      type="button"
-      class="orden-glyph"
-      title="Remove"
-      aria-label="Remove"
-      onclick={() => write({ ...rows, rows: rows.rows.filter((_, index) => index !== at) })}><Cross small /></button
+    <button type="button" class="orden-glyph" title="Remove" aria-label="Remove" onclick={() => changeRow(at, null)}
+      ><Cross small /></button
     >
   </div>
 {/each}

@@ -47,9 +47,10 @@ import {
 } from '@orden/bases'
 import { region } from '../../platform/src/api'
 import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
-import { writeEach } from './act'
+import { asOneUndo, writeEach } from './act'
 import {
   bare,
+  columnsOf,
   displayName,
   type Editor,
   editorOf,
@@ -60,13 +61,15 @@ import {
 } from './columns'
 import {
   freeFormulaName,
+  hideColumn,
   setBaseOrden,
-  setColumns,
   setFormula,
+  setOptions,
   setProperty,
   setSort,
   setSummary,
   setViewOrden,
+  showColumn,
 } from './edit'
 import { FORMATS } from './format'
 import type { Kit } from './kit'
@@ -145,25 +148,23 @@ function additions(kit: Kit, columns: readonly string[]): MenuEntry[] {
   const base = live.base
   if (!base) return []
   const kinds = live.view?.orden.rows ?? 'notes'
-  const add = (column: string) => kit.change((b, at) => setColumns(b, at, [...columns, column]))
   const others = knownProperties(base, kinds, live.rows)
     .filter((one) => !columns.includes(one))
     .map((one) => ({
       label: propertyName(one, displayName(base, one)),
       icon: columnIcon(base, one, live.rows),
-      run: () => add(one),
+      run: () => kit.change((b, at) => showColumn(b, at, live.rows, one)),
     }))
   if (kinds !== 'notes') return others
   const shown = live.answer?.groups.flatMap((group) => group.rows) ?? []
   const reverse = reverseOffers(base, shown, live.rows, live.context).map((offer) => ({
     label: `← ${offer.name}`,
     icon: Link,
-    run: () => {
-      const name = freeFormulaName(base, offer.name)
-      kit.change((b, at) =>
-        setColumns(setFormula(b, name, reverseFormula(offer.property)), at, [...columns, `formula.${name}`]),
-      )
-    },
+    run: () =>
+      kit.change((b, at) => {
+        const name = freeFormulaName(b, offer.name)
+        return showColumn(setFormula(b, name, reverseFormula(offer.property)), at, live.rows, `formula.${name}`)
+      }),
   }))
   const ids = base.orden.id
     ? []
@@ -172,21 +173,20 @@ function additions(kit: Kit, columns: readonly string[]): MenuEntry[] {
           label: 'Unique ID',
           icon: IdCard,
           run: () => {
-            if (live.locked) {
-              live.refused++
-              return
-            }
             const property = 'id'
-            kit.change((b, at) =>
-              setColumns(setBaseOrden(b, 'id', { property, prefix: '' }), at, [...columns, `note.${property}`]),
-            )
-            const own = live.rows.filter((row) => inBase(base, row, live.context))
-            void writeEach(
-              idRepairs(own, property, '').map(({ row, id }) => ({
-                row,
-                change: { note: { [property]: id } },
-              })),
-            )
+            const { rows } = live
+            const own = rows.filter((row) => inBase(base, row, live.context))
+            const notes = idRepairs(own, property, '').map(({ row, id }) => ({
+              row,
+              change: { note: { [property]: id } },
+            }))
+            void asOneUndo([
+              () =>
+                kit.changed((b, at) =>
+                  showColumn(setBaseOrden(b, 'id', { property, prefix: '' }), at, rows, `note.${property}`),
+                ),
+              () => writeEach(notes),
+            ])
           },
         },
       ]
@@ -227,12 +227,12 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
     {
       label: 'Ascending',
       icon: ArrowUpNarrowWide,
-      run: () => kit.change((b, i) => setSort(b, i, [{ property: column, direction: 'ASC' }])),
+      run: () => kit.change((b, i) => setSort(b, i, () => [{ property: column, direction: 'ASC' }])),
     },
     {
       label: 'Descending',
       icon: ArrowDownWideNarrow,
-      run: () => kit.change((b, i) => setSort(b, i, [{ property: column, direction: 'DESC' }])),
+      run: () => kit.change((b, i) => setSort(b, i, () => [{ property: column, direction: 'DESC' }])),
     },
     DIVIDER,
     grouped(event, 'Summary', Calculator, () =>
@@ -262,7 +262,7 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
             run: () => {
               if (!optionsAt(base, column).length && base.orden.id?.property !== bare(column)) {
                 const options = optionsFor(valuesOf(live.rows, column))
-                kit.change((b) => setProperty(b, keyOf(column), { options }))
+                kit.change((b) => setOptions(b, column, (now) => (now.length ? now : options)))
               }
               live.builder = { kind: 'options', column }
             },
@@ -332,7 +332,10 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
             : {
                 label: 'Freeze up to here',
                 icon: Snowflake,
-                run: () => kit.change((b, i) => setViewOrden(b, i, 'freeze', place + 1)),
+                run: () =>
+                  kit.change((b, i) =>
+                    setViewOrden(b, i, 'freeze', columnsOf(b, i, live.rows).indexOf(column) + 1 || undefined),
+                  ),
               },
         ]
       : []),
@@ -342,14 +345,7 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
       label: 'Hide',
       icon: EyeOff,
       disabled: columns.length < 2,
-      run: () =>
-        kit.change((b, i) =>
-          setColumns(
-            b,
-            i,
-            columns.filter((one) => one !== column),
-          ),
-        ),
+      run: () => kit.change((b, i) => hideColumn(b, i, live.rows, column)),
     },
   ]
 }

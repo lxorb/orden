@@ -21,8 +21,7 @@ import { workspace } from '../../workspace/src/api'
 import { asOneUndo, deleteTask, duplicateTask, linkToTask, notePath, writeEach } from './act'
 import { toneColour } from './chips'
 import { grouped } from './column-menu'
-import { bare } from './columns'
-import { forgottenGroup, renamedGroup, setHidden, setProperty } from './edit'
+import { addOption, forgottenGroup, removeOption, renamedGroup, setHidden, setOption } from './edit'
 import type { Kit } from './kit'
 import { clearedInBase, optionsAt, renamedInBase } from './options'
 
@@ -34,49 +33,20 @@ const TONES: readonly { tone: string; label: () => string }[] = [
   { tone: '5', label: () => 'Teal' },
   { tone: '6', label: () => 'Violet' },
 ]
-function writeOptions(kit: Kit, property: string, next: SelectOption[]) {
-  kit.change((base) => setProperty(base, bare(property), { options: next.length ? next : undefined }))
-}
 export function renameOption(kit: Kit, property: string, from: string, to: string): boolean {
   const base = kit.live.base
   const value = to.trim()
   if (!base || !value || value === from) return false
-  const options = optionsAt(base, property)
-  if (options.some((one) => one.value === value)) return false
-  const next = options.map((one) => (one.value === from ? { ...one, value } : one))
-  const listed = next.some((one) => one.value === value)
+  if (optionsAt(base, property).some((one) => one.value === value)) return false
   const notes = renamedInBase(base, kit.live.rows, kit.live.context, property, from, value)
   void asOneUndo([
-    () =>
-      kit.changed((one) =>
-        renamedGroup(listed ? setProperty(one, bare(property), { options: next }) : one, property, from, value),
-      ),
+    () => kit.changed((one) => renamedGroup(setOption(one, property, from, { value }), property, from, value)),
     () => writeEach(notes),
   ])
   return true
 }
-function toneOption(kit: Kit, property: string, value: string, tone: string | null) {
-  const base = kit.live.base
-  if (!base) return
-  writeOptions(
-    kit,
-    property,
-    optionsAt(base, property).map((one) => {
-      if (one.value !== value) return one
-      const next: SelectOption = { ...one }
-      if (tone === null) delete next.tone
-      else next.tone = tone
-      return next
-    }),
-  )
-}
-function addAsOption(kit: Kit, property: string, value: string) {
-  const base = kit.live.base
-  if (!base) return
-  const options = optionsAt(base, property)
-  if (options.some((one) => one.value === value)) return
-  writeOptions(kit, property, [...options, { value, tone: String((options.length % 6) + 1) }])
-}
+const toneOption = (kit: Kit, property: string, value: string, tone: string | undefined) =>
+  kit.change((base) => setOption(base, property, value, { tone }))
 function mergeInto(kit: Kit, property: string, from: string, to: string) {
   const base = kit.live.base
   if (!base || from === to) return
@@ -86,15 +56,9 @@ function mergeInto(kit: Kit, property: string, from: string, to: string) {
 function deleteOption(kit: Kit, property: string, value: string) {
   const base = kit.live.base
   if (!base) return
-  const next = optionsAt(base, property).filter((one) => one.value !== value)
   const notes = clearedInBase(base, kit.live.rows, kit.live.context, property, value)
   void asOneUndo([
-    () =>
-      kit.changed((one) =>
-        setProperty(forgottenGroup(one, property, value), bare(property), {
-          options: next.length ? next : undefined,
-        }),
-      ),
+    () => kit.changed((one) => removeOption(forgottenGroup(one, property, value), property, value)),
     () => writeEach(notes),
   ])
 }
@@ -129,7 +93,7 @@ export function columnEntries(ask: ColumnAsk): MenuEntry[] {
                 label: 'None',
                 icon: CircleOff,
                 checked: option.tone === undefined,
-                run: () => toneOption(kit, property, name, null),
+                run: () => toneOption(kit, property, name, undefined),
               },
               ...TONES.map((one) => ({
                 label: one.label(),
@@ -143,7 +107,7 @@ export function columnEntries(ask: ColumnAsk): MenuEntry[] {
       : []),
     ...(unlisted && valued
       ? [
-          { label: 'Add as option', icon: Plus, run: () => addAsOption(kit, property, name) },
+          { label: 'Add as option', icon: Plus, run: () => kit.change((one) => addOption(one, property, name)) },
           ...(options.length
             ? [
                 grouped(event, 'Merge into', Merge, () =>

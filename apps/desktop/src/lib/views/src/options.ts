@@ -32,8 +32,10 @@ export function valuesOf(rows: readonly Row[], property: string, most = 50): str
 const TONES = ['1', '2', '3', '4', '5', '6']
 export const optionsFor = (values: readonly string[]): SelectOption[] =>
   values.map((value, at) => ({ value, tone: TONES[at % TONES.length] ?? '1' }))
-export const optionsAt = (base: Base, property: string): SelectOption[] =>
-  base.orden.properties[bare(property)]?.options ?? []
+export const optionsAt = (base: Base, property: string): SelectOption[] => {
+  const written = base.orden.properties[bare(property)]?.options ?? []
+  return written.filter((one, at) => written.findIndex((other) => other.value === one.value) === at)
+}
 export function renamedIn(row: Row, property: string, from: string, to: string): RowChange | null {
   const key = bare(property)
   const value = row.note[key]

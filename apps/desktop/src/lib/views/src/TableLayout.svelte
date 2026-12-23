@@ -8,7 +8,7 @@
   import { columnMenu } from './column-menu'
   import { displayName, editorOf } from './columns'
   import { draggable } from './drag.svelte'
-  import { setColumns, setSort, setViewOption } from './edit'
+  import { placed, setColumns, setColumnSize, setSort } from './edit'
   import { plain } from './inline'
   import type { Kit } from './kit'
   import { distinctKeys, placeOf } from './list-items'
@@ -113,11 +113,12 @@
     }
   }
   function sortBy(column: string) {
-    kit.change((base, index) => {
-      const first = base.views[index]?.sort[0]
-      const next = first?.property !== column ? 'ASC' : first.direction === 'ASC' ? 'DESC' : null
-      return setSort(base, index, next === null ? [] : [{ property: column, direction: next }])
-    })
+    kit.change((base, index) =>
+      setSort(base, index, ([first]) => {
+        if (first?.property !== column) return [{ property: column, direction: 'ASC' }]
+        return first.direction === 'ASC' ? [{ property: column, direction: 'DESC' }] : []
+      }),
+    )
   }
   function headMenu(event: MouseEvent, column: string) {
     const base = live.base
@@ -145,7 +146,7 @@
         return
       }
       const width = Math.max(60, Math.round(was + one.clientX - start))
-      if (width !== was) kit.change((b, i) => setViewOption(b, i, 'columnSize', { ...widths, [column]: width }))
+      if (width !== was) kit.change((b, i) => setColumnSize(b, i, column, width))
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
@@ -170,11 +171,11 @@
         const box = head.getBoundingClientRect()
         return one.clientX >= box.left && one.clientX < box.right
       })
-      const from = columns.indexOf(column)
-      if (target === -1 || target === from) return
-      const next = columns.filter((one) => one !== column)
-      next.splice(target, 0, column)
-      kit.change((b, i) => setColumns(b, i, next))
+      const beside = columns[target]
+      if (beside === undefined || beside === column) return
+      const after = target > columns.indexOf(column)
+      const rows = live.rows
+      kit.change((b, i) => setColumns(b, i, rows, (now) => placed(now, column, beside, after)))
       window.addEventListener('click', (click) => click.stopPropagation(), {
         capture: true,
         once: true,

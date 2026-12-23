@@ -2,7 +2,7 @@
   import { readReverse, readRollup, type Rollup, ROLLUPS, rollupFormula } from '@orden/bases'
   import { Select } from '../../ui-controls/src/api'
   import { relationsOf } from './columns'
-  import { freeFormulaName, setColumns, setFormula } from './edit'
+  import { freeFormulaName, renameFormula, setFormula, showColumn } from './edit'
   import type { Kit } from './kit'
   import { propertyName, summaryName } from './words'
 
@@ -66,12 +66,11 @@
     const without = old === null ? base : setFormula(base, old, null)
     const name = freeFormulaName(without, autoName(spec))
     made = `formula.${name}`
-    const columns =
-      old === null
-        ? [...live.columns, `formula.${name}`]
-        : live.columns.map((one) => (one === `formula.${old}` ? `formula.${name}` : one))
+    const rows = live.rows
     kit.change((one, at) =>
-      setColumns(setFormula(old === null ? one : setFormula(one, old, null), name, source), at, columns),
+      old === null
+        ? showColumn(setFormula(one, name, source), at, rows, `formula.${name}`)
+        : setFormula(renameFormula(one, old, name), name, source),
     )
   }
 </script>

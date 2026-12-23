@@ -2,9 +2,9 @@
   import { inBase, type SelectOption } from '@orden/bases'
   import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
-  import { writeEach } from './act'
+  import { asOneUndo, writeEach } from './act'
   import { bare } from './columns'
-  import { setBaseOrden, setProperty } from './edit'
+  import { addOption, type Changes, placed, removeOption, setBaseOrden, setOption, setOptions } from './edit'
   import type { Kit } from './kit'
   import { optionsAt, reprefixed } from './options'
   import { renameOption } from './board-menus'
@@ -21,22 +21,17 @@
     { value: 'doing', label: 'Doing' },
     { value: 'done', label: 'Done' },
   ]
-  function write(next: SelectOption[]) {
-    kit.change((base) => setProperty(base, key, { options: next.length ? next : undefined }))
-  }
-  function change(at: number, option: SelectOption) {
-    write(options.map((one, index) => (index === at ? option : one)))
-  }
-  function rename(at: number, words: string) {
-    const was = options[at]
-    if (was) renameOption(kit, column, was.value, words)
-  }
+  const change = (value: string, next: Changes<SelectOption>) =>
+    kit.change((base) => setOption(base, column, value, next))
   function add() {
-    let value = 'New option'
-    for (let count = 2; options.some((one) => one.value === value); count++) value = `New option ${count}`
-    write([...options, { value, tone: String((options.length % 6) + 1) }])
+    kit.change((base) => {
+      const taken = optionsAt(base, column)
+      let value = 'New option'
+      for (let count = 2; taken.some((one) => one.value === value); count++) value = `New option ${count}`
+      return addOption(base, column, value)
+    })
   }
-  function carry(event: PointerEvent, from: number) {
+  function carry(event: PointerEvent, moving: string) {
     event.preventDefault()
     const list = (event.currentTarget as HTMLElement).closest('.options')
     const up = (one: PointerEvent) => {
@@ -48,11 +43,16 @@
         const box = row.getBoundingClientRect()
         return one.clientY >= box.top && one.clientY < box.bottom
       })
-      if (to === -1 || to === from) return
-      const next = [...options]
-      const [moved] = next.splice(from, 1)
-      if (moved) next.splice(to, 0, moved)
-      write(next)
+      const target = options[to]?.value
+      if (target === undefined) return
+      const after = to > options.findIndex((option) => option.value === moving)
+      kit.change((base) =>
+        setOptions(base, column, (now) => {
+          const carried = now.find((option) => option.value === moving)
+          const beside = now.find((option) => option.value === target)
+          return carried && beside ? placed(now, carried, beside, after) : now
+        }),
+      )
     }
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', up)
@@ -62,9 +62,12 @@
     if (!base || !id) return
     const next = words.trim().replace(/\s+/g, '-')
     if (next === id.prefix) return
-    kit.change((one) => setBaseOrden(one, 'id', { ...id, prefix: next }))
     const own = live.rows.filter((row) => inBase(base, row, live.context))
-    void writeEach(reprefixed(own, id.property, id.prefix, next))
+    const notes = reprefixed(own, id.property, id.prefix, next)
+    void asOneUndo([
+      () => kit.changed((one) => setBaseOrden(one, 'id', { ...id, prefix: next })),
+      () => writeEach(notes),
+    ])
   }
 </script>
 
@@ -80,41 +83,34 @@
   </label>
 {:else}
   <div class="options">
-    {#each options as option, at (option.value)}
+    {#each options as option (option.value)}
       <div class="row">
-        <span class="grip" aria-hidden="true" onpointerdown={(event) => carry(event, at)}>⠿</span>
+        <span class="grip" aria-hidden="true" onpointerdown={(event) => carry(event, option.value)}>⠿</span>
         <ToneDot
           tone={option.tone}
-          ontone={(tone: string | null) => {
-            const next: SelectOption = { ...option }
-            if (tone === null) delete next.tone
-            else next.tone = tone
-            change(at, next)
-          }}
+          ontone={(tone: string | null) => change(option.value, { tone: tone ?? undefined })}
         />
         <input
           class="orden-field"
           value={option.value}
           aria-label="Value"
-          onchange={(event) => rename(at, event.currentTarget.value)}
+          onchange={(event) => renameOption(kit, column, option.value, event.currentTarget.value)}
         />
         <Select
           label="Status"
           value={option.group ?? ''}
           options={GROUPS}
-          onchange={(group: string) => {
-            const next: SelectOption = { ...option }
-            if (group === 'todo' || group === 'doing' || group === 'done') next.group = group
-            else delete next.group
-            change(at, next)
-          }}
+          onchange={(group: string) =>
+            change(option.value, {
+              group: group === 'todo' || group === 'doing' || group === 'done' ? group : undefined,
+            })}
         />
         <button
           type="button"
           class="orden-glyph"
           title="Remove"
           aria-label="Remove"
-          onclick={() => write(options.filter((_, index) => index !== at))}><Cross small /></button
+          onclick={() => kit.change((base) => removeOption(base, column, option.value))}><Cross small /></button
         >
       </div>
     {/each}
