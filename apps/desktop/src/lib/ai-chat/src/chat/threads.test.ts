@@ -60,14 +60,13 @@ vi.mock('../../../platform/src/windows', async (original) => {
 const { other } = (await import('../../../platform/src/windows')) as unknown as {
   other: import('../../../platform/src/windows').Windows
 }
+const { answerFreed, claimAnswer, unclaimAnswer } = await import('./claims')
+const { headOf, threadIn } = await import('./thread-file')
 const {
-  answerFreed,
   branchThread,
   chatsOf,
-  claimAnswer,
   deleteThread,
   findParents,
-  headOf,
   keepOwed,
   keepThread,
   listThreads,
@@ -75,8 +74,6 @@ const {
   otherWindowDeleted,
   readThread,
   storedThread,
-  threadIn,
-  unclaimAnswer,
   unreadOf,
   writeThread,
 } = await import('./threads')

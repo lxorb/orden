@@ -1,46 +1,11 @@
-import {
-  without,
-  answerFor,
-  freed,
-  isNumber,
-  isRecord,
-  isString,
-  locksHere,
-  locksWork,
-  isNative,
-  invoke,
-  parsed,
-  stands,
-  stillHeld,
-  waited,
-  windows,
-} from '../../../platform/src/api'
+import { isRecord, isString, isNative, invoke, parsed, stands, waited, windows } from '../../../platform/src/api'
 import { unawaited } from '@orden/contracts'
-import {
-  FIRST_MODE,
-  modeIn,
-  isSessionState,
-  movedSince,
-  topIn,
-  type Compaction,
-  type Effort,
-  type Mode,
-  type NoticeCode,
-  type Part,
-  type Thread,
-  type ThreadHead,
-  type ToolOutput,
-  type Question,
-  type ToolState,
-  type Turn,
-  type Usage,
-} from '../../../ai-providers/src/api'
-import { isEffort } from './effort'
-import { textOf } from './transcript'
+import { FIRST_MODE, topIn, type Effort, type Mode, type Thread, type ThreadHead } from '../../../ai-providers/src/api'
+import { answerFreed, claimAnswer, isLost, stillAnswering, unclaimAnswer, whoAnswers } from './claims'
+import { aliveIn, answeredLately, asWritten, headIn, headOf, threadIn } from './thread-file'
 import { noUsage } from './usage'
 import { webMeta } from '../../../web-backend/src/api'
 
-const WORDS = 2_000
 const ones = new Map<string, WeakRef<Thread>>()
 export const oneHere = (id: string): Thread | null => ones.get(id)?.deref() ?? null
 function theOne(thread: Thread): Thread {
@@ -87,29 +52,6 @@ export function newThread(
     updated: now,
   }
 }
-export function wordsOf(thread: Thread): string {
-  return thread.turns
-    .flatMap((turn) => [turn.draft?.text ?? '', textOf(turn.parts, ' ')])
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .slice(0, WORDS)
-}
-const PLACE = {
-  parent: (value: unknown) => isString(value) && value !== '',
-  answered: isNumber,
-  seen: isNumber,
-  state: isSessionState,
-  pinned: isNumber,
-}
-type Place = Pick<ThreadHead, keyof typeof PLACE>
-function placeIn(value: { readonly [Name in keyof Place]?: unknown }): Place {
-  const names = Object.keys(PLACE) as (keyof Place)[]
-  return Object.fromEntries(names.filter((name) => PLACE[name](value[name])).map((name) => [name, value[name]]))
-}
-export function headOf(thread: Thread, words = wordsOf(thread)): ThreadHead {
-  const { id, title, provider, model, updated, archived } = thread
-  return { id, title, provider, model, updated, words, ...placeIn(thread), ...(archived ? { archived } : {}) }
-}
 export function chatsOf<T extends ThreadHead>(heads: readonly T[]): T[] {
   const ids = new Set(heads.map((one) => one.id))
   return heads.filter((one) => !one.parent || !ids.has(one.parent))
@@ -140,124 +82,6 @@ export function branchThread(thread: Thread, upTo: string, title?: string): Thre
     updated: now,
   }
 }
-function usageIn(value: unknown): Usage {
-  if (!isRecord(value)) return noUsage(null)
-  const number = (one: unknown) => (isNumber(one) ? one : 0)
-  return {
-    input: number(value.input),
-    cached: number(value.cached),
-    output: number(value.output),
-    reasoning: number(value.reasoning),
-    window: isNumber(value.window) ? value.window : null,
-    ...(isNumber(value.cost) ? { cost: value.cost } : {}),
-  }
-}
-const NOTICES: readonly NoticeCode[] = [
-  'compacted',
-  'model',
-  'steps',
-  'max_tokens',
-  'refusal',
-  'error',
-  'stopped',
-  'no_tools',
-  'command',
-  'tasks',
-]
-const STATES: readonly ToolState[] = ['running', 'ok', 'error', 'asking']
-function questionIn(value: unknown): Question[] {
-  if (!isRecord(value) || !isString(value.question) || !Array.isArray(value.options)) return []
-  return [
-    {
-      question: value.question,
-      header: isString(value.header) ? value.header : '',
-      options: value.options.flatMap((one) =>
-        isRecord(one) && isString(one.label)
-          ? [{ label: one.label, description: isString(one.description) ? one.description : '' }]
-          : [],
-      ),
-      ...(value.multiple === true ? { multiple: true } : {}),
-      ...(value.custom === false ? { custom: false } : {}),
-      ...(isString(value.placeholder) ? { placeholder: value.placeholder } : {}),
-    },
-  ]
-}
-function outputIn(value: unknown): ToolOutput | undefined {
-  if (!isRecord(value)) return undefined
-  const images = Array.isArray(value.images)
-    ? value.images.flatMap((one) =>
-        isRecord(one) && isString(one.mime) && isString(one.data) ? [{ mime: one.mime, data: one.data }] : [],
-      )
-    : []
-  return {
-    text: isString(value.text) ? value.text : '',
-    images,
-    error: value.error === true,
-    ...(isString(value.approval) ? { approval: value.approval } : {}),
-    ...(isString(value.asks) ? { asks: value.asks } : {}),
-    ...(Array.isArray(value.questions) ? { questions: value.questions.flatMap(questionIn) } : {}),
-    ...(isString(value.category) ? { category: value.category } : {}),
-    ...(isString(value.site) ? { site: value.site } : {}),
-    ...(isString(value.agent) ? { agent: value.agent } : {}),
-  }
-}
-function partIn(value: unknown): Part | null {
-  if (!isRecord(value)) return null
-  const { kind, text } = value
-  if (kind === 'text') return isString(text) ? { kind, text } : null
-  if (kind === 'thinking') return isString(text) ? { kind, text, ms: isNumber(value.ms) ? value.ms : 0 } : null
-  if (kind === 'notice') {
-    const code = NOTICES.find((one) => one === value.code)
-    const threads = Array.isArray(value.threads) ? value.threads.filter(isString) : []
-    return code ? { kind, code, text: isString(text) ? text : '', ...(threads.length ? { threads } : {}) } : null
-  }
-  if (kind !== 'tool' || !isString(value.id) || !isString(value.verb)) return null
-  const state = STATES.find((one) => one === value.state && one !== 'running') ?? 'error'
-  const result = outputIn(value.result)
-  const change = isRecord(value.change) && isString(value.change.path) ? value.change : null
-  return {
-    kind,
-    id: value.id,
-    verb: value.verb,
-    args: value.args ?? {},
-    state,
-    ...(typeof value.at === 'number' ? { at: value.at } : {}),
-    ...(result ? { result } : {}),
-    ...(change
-      ? {
-          change: {
-            path: isString(change.path) ? change.path : '',
-            added: isNumber(change.added) ? change.added : 0,
-            removed: isNumber(change.removed) ? change.removed : 0,
-          },
-        }
-      : {}),
-  }
-}
-function turnIn(value: unknown): Turn | null {
-  if (!isRecord(value) || !isString(value.id) || (value.role !== 'you' && value.role !== 'model')) {
-    return null
-  }
-  const parts = Array.isArray(value.parts) ? value.parts.map(partIn).filter((one) => one !== null) : []
-  const turn = { ...(value as unknown as Turn), parts, at: isNumber(value.at) ? value.at : 0 }
-  if (!isString(turn.context)) delete turn.context
-  return turn
-}
-const GONE_AFTER = 3 * 60_000
-const answeredLately = ({ answeringAt }: Record<string, unknown>): boolean =>
-  isNumber(answeringAt) && Date.now() - answeringAt < GONE_AFTER
-function cutOff(turns: Turn[], answering: string): void {
-  for (const one of turns)
-    one.parts = one.parts.map((part) => {
-      if (part.kind !== 'tool' || part.state !== 'asking') return part
-      const { kind, id, verb, args } = part
-      return { kind, id, verb, args, state: 'error' }
-    })
-  const turn = turns.find((one) => one.id === answering)
-  if (!turn || turn.parts.some((one) => one.kind === 'notice' && ENDED.has(one.code))) return
-  turn.parts.push({ kind: 'notice', code: 'stopped', text: '' })
-}
-const ENDED: ReadonlySet<NoticeCode> = new Set<NoticeCode>(['stopped', 'error', 'steps', 'max_tokens', 'refusal'])
 const SAYS_WITHIN = 1_500
 function answeringHere(id: string): Thread | null {
   const thread = oneHere(id)
@@ -291,7 +115,7 @@ function answerOthers(): void {
     putFields(thread, fields)
     void keepThread(thread)
       .then(() => {
-        if (!claims.get(thread.id)?.lost) windows.say('thread-fields-kept', { id, change })
+        if (!isLost(thread.id)) windows.say('thread-fields-kept', { id, change })
       })
       .catch(() => undefined)
   })
@@ -361,88 +185,6 @@ function fieldsKept(id: string): void {
   asked.get(id)?.kept()
   asked.delete(id)
 }
-interface Claim {
-  release: () => void
-  lost: boolean
-  heard: () => void
-  still: () => Promise<boolean>
-}
-const claims = new Map<string, Claim>()
-const answerKey = (id: string) => `orden-ai-answer:${id}`
-const LOCK_PATIENCE = 2_000
-function inTime<T>(asked: () => Promise<T>, otherwise: T): Promise<T> {
-  return new Promise<T>((resolve) => {
-    const timer = setTimeout(() => resolve(otherwise), LOCK_PATIENCE)
-    const settle = (value: T) => {
-      clearTimeout(timer)
-      resolve(value)
-    }
-    try {
-      asked().then(settle, () => settle(otherwise))
-    } catch {
-      settle(otherwise)
-    }
-  })
-}
-export async function claimAnswer(id: string, lost: () => void = () => undefined): Promise<boolean> {
-  if (claims.has(id)) return false
-  const locks = locksHere()
-  if (!locks || !(await locksWork(locks))) return !claims.has(id)
-  try {
-    return await new Promise<boolean>((resolve, reject) => {
-      let mine: Claim | null = null
-      locks
-        .request(answerKey(id), { ifAvailable: true }, (lock) => {
-          if (!lock || claims.has(id)) {
-            resolve(false)
-            return undefined
-          }
-          resolve(true)
-          const alive = answerFor(answerKey(id))
-          return new Promise<void>((release) => {
-            const done = () => {
-              alive()
-              release()
-            }
-            mine = { release: done, lost: false, heard: lost, still: stillHeld(answerKey(id)) }
-            claims.set(id, mine)
-          })
-        })
-        .catch((error: unknown) => {
-          if (!mine) throw error
-          answerLost(mine)
-        })
-        .catch(reject)
-    })
-  } catch {
-    return !claims.has(id)
-  }
-}
-function answerLost(claim: Claim): void {
-  if (claim.lost) return
-  claim.lost = true
-  claim.release()
-  claim.heard()
-}
-async function stillAnswering(thread: Thread): Promise<boolean> {
-  const claim = claims.get(thread.id)
-  if (!claim) return true
-  if (!claim.lost && (await claim.still())) return true
-  answerLost(claim)
-  return false
-}
-type Answering = 'there' | 'nowhere' | 'unknown'
-async function whoAnswers(): Promise<(id: string) => Answering> {
-  const locks = locksHere()
-  const asked = locks && (await locksWork(locks)) ? inTime(() => locks.query(), null) : null
-  const held = (await asked)?.held?.map((one) => one.name)
-  return (id) => (claims.has(id) ? 'nowhere' : !held ? 'unknown' : held.includes(answerKey(id)) ? 'there' : 'nowhere')
-}
-export const answerFreed = (id: string): Promise<void> => freed(answerKey(id))
-export function unclaimAnswer(id: string): void {
-  claims.get(id)?.release()
-  claims.delete(id)
-}
 const heardOf = (kind: string) => (listener: (id: string) => void) =>
   windows.hear(kind, ({ id }) => {
     if (isString(id)) listener(id)
@@ -488,66 +230,6 @@ function changedHere(thread: Thread): Fields {
     ...Object.entries(fields).filter(([name, value]) => JSON.stringify(value) !== JSON.stringify(read[name])),
     ...gone.map((name) => [name, null] as const),
   ])
-}
-export function threadIn(value: unknown, elsewhere = false): Thread | null {
-  if (!isRecord(value)) return null
-  const { id, space, title, provider, model, effort, mode } = value
-  if (!isString(id) || !isString(space) || !isString(provider) || !isString(model)) return null
-  const turns = Array.isArray(value.turns) ? value.turns.map(turnIn).filter((one): one is Turn => one !== null) : []
-  if (isString(value.answering) && !elsewhere) cutOff(turns, value.answering)
-  const compaction =
-    isRecord(value.compaction) && isString(value.compaction.upTo)
-      ? (value.compaction as unknown as Compaction)
-      : undefined
-  const updated = isNumber(value.updated) ? value.updated : 0
-  const kept = Array.isArray(value.without) ? value.without.filter(isString) : []
-  const only = Array.isArray(value.only) ? value.only.filter(isString) : null
-  const rest = [
-    'always',
-    'without',
-    'only',
-    'answering',
-    'answeringAt',
-    'answeringIn',
-    'elsewhere',
-    ...Object.keys(PLACE),
-  ].reduce(without, value)
-  return {
-    ...(rest as unknown as Thread),
-    id,
-    space,
-    title: isString(title) ? title : '',
-    ...placeIn(value),
-    provider: movedSince(provider, updated),
-    model,
-    effort: isEffort(effort) ? effort : 'auto',
-    mode: modeIn(mode) ?? FIRST_MODE,
-    ...(kept.length ? { without: kept } : {}),
-    ...(only ? { only } : {}),
-    turns,
-    usage: usageIn(value.usage),
-    created: isNumber(value.created) ? value.created : 0,
-    updated,
-    ...(compaction ? { compaction } : {}),
-    ...(elsewhere ? { elsewhere } : {}),
-  }
-}
-function headIn(value: unknown, answering: (id: string) => Answering): ThreadHead | null {
-  if (!isRecord(value) || !isString(value.id)) return null
-  const at = isNumber(value.answeringAt) ? answering(value.id) : 'nowhere'
-  const elsewhere = at === 'there' || (at === 'unknown' && answeredLately(value))
-  const updated = isNumber(value.updated) ? value.updated : 0
-  return {
-    id: value.id,
-    title: isString(value.title) ? value.title : '',
-    ...placeIn(value),
-    provider: isString(value.provider) ? movedSince(value.provider, updated) : '',
-    model: isString(value.model) ? value.model : '',
-    updated,
-    ...(value.archived === true ? { archived: true } : {}),
-    ...(elsewhere ? { elsewhere } : {}),
-    words: isString(value.words) ? value.words : '',
-  }
 }
 async function web(space: string) {
   const meta = await webMeta()
@@ -722,10 +404,6 @@ export function keepOwed(): Promise<void>[] {
     ...[...asked.values()].map((one) => one.done),
   ]
 }
-const aliveIn = (thread: Thread): { answeringAt?: number } => (thread.answering ? { answeringAt: Date.now() } : {})
-function asWritten({ own, ...thread }: Thread): Thread {
-  return { ...thread, ...own, ...aliveIn(thread) }
-}
 export async function writeThread(given: Thread): Promise<void> {
   const thread = asWritten(given)
   const body = JSON.stringify(thread)
@@ -797,7 +475,7 @@ export function keepThread(thread: Thread): Promise<void> {
       do {
         entry.next = false
         const latest = entry.thread
-        if (!(await stillAnswering(latest))) continue
+        if (!(await stillAnswering(latest.id))) continue
         await writeThread(latest)
         windows.say('thread-written', { id: latest.id })
       } while (again(entry) && !removed.has(thread.id))
