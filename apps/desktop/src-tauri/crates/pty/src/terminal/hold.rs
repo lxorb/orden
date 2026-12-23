@@ -233,8 +233,18 @@ impl State {
         let taken = client.taken;
         self.taken = self.taken.max(taken);
     }
-    fn gone(&mut self, id: u64) {
-        self.clients.retain(|one| one.id != id);
+    fn hi(&self, shell: Option<u32>, writer: bool) -> wire::Hi {
+        wire::Hi {
+            v: wire::VERSION,
+            holder: std::process::id(),
+            shell,
+            cols: self.size.0,
+            rows: self.size.1,
+            writer,
+            last: self.last,
+            clients: u32::try_from(self.clients.len()).unwrap_or(u32::MAX),
+            exit: self.exit,
+        }
     }
 }
 struct Holder {
@@ -255,6 +265,16 @@ impl Holder {
     }
     fn wait<'a>(&self, state: MutexGuard<'a, State>) -> MutexGuard<'a, State> {
         self.changed.wait(state).unwrap_or_else(PoisonError::into_inner)
+    }
+    fn wait_for<'a>(&self, state: MutexGuard<'a, State>, most: Duration) -> MutexGuard<'a, State> {
+        self.changed.wait_timeout(state, most).unwrap_or_else(PoisonError::into_inner).0
+    }
+    fn change(&self, change: impl FnOnce(&mut State)) {
+        change(&mut self.lock());
+        self.changed.notify_all();
+    }
+    fn part(&self, id: u64) {
+        self.change(|state| state.clients.retain(|one| one.id != id));
     }
     fn resize(&self, cols: u16, rows: u16) {
         if let Some(master) = self.master.held().as_deref() {
@@ -319,17 +339,7 @@ fn hold(spec: Spec, say: impl Fn(String)) -> Result<(), String> {
             return Err(error);
         }
     };
-    let port = listener.local_addr().map_err(|error| error.to_string())?.port();
-    let record = Record {
-        v: wire::VERSION,
-        port,
-        token: spec.token.clone(),
-        holder: std::process::id(),
-        shell: holder.shell,
-        started: orden_base::clock::now(),
-        label: spec.label.clone(),
-    };
-    *holder.record.held() = record.clone();
+    let record = holder.record.held().clone();
     let _living = match claimed(&spec.file, &record) {
         Ok(lock) => lock,
         Err(error) => {
@@ -339,7 +349,7 @@ fn hold(spec: Spec, say: impl Fn(String)) -> Result<(), String> {
         }
     };
     let _ = spec.file.parent().map(std::env::set_current_dir);
-    say(format!("{SAID}{port}"));
+    say(format!("{SAID}{}", record.port));
     let reading = Arc::clone(&holder);
     orden_base::lane::aside(move || read(&reading, reader));
     let waiting = Arc::clone(&holder);
@@ -364,10 +374,7 @@ fn hold(spec: Spec, say: impl Fn(String)) -> Result<(), String> {
         if done {
             break;
         }
-        state = holder
-            .changed
-            .wait_timeout(state, Duration::from_secs(1))
-            .map_or_else(|poisoned| poisoned.into_inner().0, |(state, _)| state);
+        state = holder.wait_for(state, Duration::from_secs(1));
     }
     drop(state);
     let one = alone(&spec.file);
@@ -407,11 +414,13 @@ fn open(spec: &Spec) -> Result<Opened, String> {
     let input = pair.master.take_writer().map_err(|error| error.to_string())?;
     let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
         .map_err(|error| error.to_string())?;
+    let port = listener.local_addr().map_err(|error| error.to_string())?.port();
+    let shell = child.process_id();
     let holder = Arc::new(Holder {
         state: Mutex::new(State { size: (spec.cols, spec.rows), ..State::default() }),
         changed: Condvar::new(),
         killer: Mutex::new(child.clone_killer()),
-        shell: child.process_id(),
+        shell,
         master: Mutex::new(Some(pair.master)),
         input: Mutex::new(input),
         token: spec.token.clone(),
@@ -419,11 +428,11 @@ fn open(spec: &Spec) -> Result<Opened, String> {
         file: spec.file.clone(),
         record: Mutex::new(Record {
             v: wire::VERSION,
-            port: 0,
+            port,
             token: spec.token.clone(),
             holder: std::process::id(),
-            shell: None,
-            started: 0,
+            shell,
+            started: orden_base::clock::now(),
             label: spec.label.clone(),
         }),
     });
@@ -440,19 +449,15 @@ fn read(holder: &Holder, mut reader: Box<dyn Read + Send>) {
         }
         match reader.read(&mut buffer) {
             Ok(0) => break,
-            Ok(count) => {
-                let mut state = holder.lock();
+            Ok(count) => holder.change(|state| {
                 state.ring.push(&buffer[..count]);
                 state.last = orden_base::clock::now();
-                drop(state);
-                holder.changed.notify_all();
-            }
+            }),
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
             Err(_) => break,
         }
     }
-    holder.lock().drained = true;
-    holder.changed.notify_all();
+    holder.change(|state| state.drained = true);
 }
 fn wait(holder: &Holder, mut child: Box<dyn Child + Send + Sync>) {
     let code = child
@@ -470,10 +475,7 @@ fn wait(holder: &Holder, mut child: Box<dyn Child + Send + Sync>) {
         if left.is_zero() {
             break;
         }
-        state = holder
-            .changed
-            .wait_timeout(state, left)
-            .map_or_else(|poisoned| poisoned.into_inner().0, |(state, _)| state);
+        state = holder.wait_for(state, left);
     }
     state.drained = true;
     drop(state);
@@ -497,10 +499,7 @@ fn end(holder: &Arc<Holder>) {
             let mut state = holder.lock();
             while state.exit.is_none() && Instant::now() < again {
                 let left = again.saturating_duration_since(Instant::now());
-                state = holder
-                    .changed
-                    .wait_timeout(state, left)
-                    .map_or_else(|poisoned| poisoned.into_inner().0, |(state, _)| state);
+                state = holder.wait_for(state, left);
             }
             if state.exit.is_some() {
                 break;
@@ -510,8 +509,7 @@ fn end(holder: &Arc<Holder>) {
         let _ = holder.killer.held().kill();
         let master = holder.master.held().take();
         drop(master);
-        holder.lock().swept = true;
-        holder.changed.notify_all();
+        holder.change(|state| state.swept = true);
     });
 }
 fn attached(holder: &Arc<Holder>, mut stream: TcpStream) {
@@ -539,24 +537,12 @@ fn attached(holder: &Arc<Holder>, mut stream: TcpStream) {
         let id = state.next;
         state.next += 1;
         let writer = flags & wire::TAKING != 0 || !state.clients.iter().any(|one| one.writer);
-        if writer {
-            for one in &mut state.clients {
-                one.writer = false;
-            }
-        }
         let at = state.taken.clamp(state.ring.start, state.ring.end());
         state.clients.push(Client { id, at, taken: at, writer, told: writer });
-        let hi = wire::Hi {
-            v: wire::VERSION,
-            holder: std::process::id(),
-            shell: holder.shell,
-            cols: state.size.0,
-            rows: state.size.1,
-            writer,
-            last: state.last,
-            clients: u32::try_from(state.clients.len()).unwrap_or(u32::MAX),
-            exit: state.exit,
-        };
+        if writer {
+            state.take(id);
+        }
+        let hi = state.hi(holder.shell, writer);
         let nudge = writer && state.ring.start > 0 && state.exit.is_none();
         (id, hi, state.ring.until(at), nudge.then_some(state.size))
     };
@@ -590,10 +576,7 @@ fn attached(holder: &Arc<Holder>, mut stream: TcpStream) {
                     holder.resize(cols, rows);
                 }
             }
-            Ok((wire::TAKE, _)) => {
-                holder.lock().take(id);
-                holder.changed.notify_all();
-            }
+            Ok((wire::TAKE, _)) => holder.change(|state| state.take(id)),
             Ok((wire::END, _)) => end(holder),
             Ok((wire::NAME, body)) => renamed(holder, &body),
             Ok((wire::SEEN, body)) => {
@@ -605,24 +588,10 @@ fn attached(holder: &Arc<Holder>, mut stream: TcpStream) {
             Err(_) => break,
         }
     }
-    holder.lock().gone(id);
-    holder.changed.notify_all();
+    holder.part(id);
 }
 fn asked(holder: &Arc<Holder>, mut stream: TcpStream) {
-    let hi = {
-        let state = holder.lock();
-        wire::Hi {
-            v: wire::VERSION,
-            holder: std::process::id(),
-            shell: holder.shell,
-            cols: state.size.0,
-            rows: state.size.1,
-            writer: false,
-            last: state.last,
-            clients: u32::try_from(state.clients.len()).unwrap_or(u32::MAX),
-            exit: state.exit,
-        }
-    };
+    let hi = holder.lock().hi(holder.shell, false);
     let told = serde_json::to_vec(&hi)
         .map_err(std::io::Error::other)
         .and_then(|hi| wire::send(&mut stream, wire::HI, &hi));
@@ -664,8 +633,7 @@ fn send(
         .and_then(|hi| wire::send(&mut out, wire::HI, &hi))
         .and_then(|()| wire::send(&mut out, wire::SCREEN, screen));
     if greeted.is_err() {
-        holder.lock().gone(id);
-        holder.changed.notify_all();
+        holder.part(id);
         return;
     }
     if let Some((cols, rows)) = nudge {
@@ -684,8 +652,8 @@ fn send(
                     return;
                 };
                 if client.at < start {
-                    state.gone(id);
-                    holder.changed.notify_all();
+                    drop(state);
+                    holder.part(id);
                     return;
                 }
                 if client.writer != client.told {
@@ -713,13 +681,11 @@ fn send(
             Next::Exit(code) => wire::send(&mut out, wire::EXIT, &code.to_le_bytes()),
         };
         if sent.is_err() {
-            holder.lock().gone(id);
-            holder.changed.notify_all();
+            holder.part(id);
             return;
         }
         if matches!(next, Next::Exit(_)) {
-            holder.lock().told = true;
-            holder.changed.notify_all();
+            holder.change(|state| state.told = true);
             return;
         }
     }

@@ -186,21 +186,17 @@ fn one_line(text: &str) -> bool {
 fn plain(word: &str) -> bool {
     one_line(word) && word.chars().count() <= MOST_WORDS
 }
+fn is_word(word: &str, most: usize, marks: &[u8]) -> bool {
+    !word.is_empty()
+        && word.len() <= most
+        && !word.starts_with('-')
+        && word.bytes().all(|one| one.is_ascii_alphanumeric() || marks.contains(&one))
+}
 pub fn is_address(address: &str) -> bool {
-    !address.is_empty()
-        && address.len() <= 253
-        && !address.starts_with('-')
-        && address.bytes().all(|one| {
-            one.is_ascii_alphanumeric() || matches!(one, b'.' | b'-' | b'_' | b':' | b'%')
-        })
+    is_word(address, 253, b".-_:%")
 }
 pub fn is_user(user: &str) -> bool {
-    !user.is_empty()
-        && user.len() <= 64
-        && !user.starts_with('-')
-        && user.bytes().all(|one| {
-            one.is_ascii_alphanumeric() || matches!(one, b'.' | b'-' | b'_' | b'@' | b'\\' | b'$')
-        })
+    is_word(user, 64, b".-_@\\$")
 }
 fn is_own_id(id: &str) -> bool {
     let word = |one: u8| one.is_ascii_alphanumeric() || one == b'-' || one == b'_';
@@ -326,12 +322,6 @@ fn sets(resolved: &str, option: &str, unset: &str) -> bool {
         .filter_map(|line| line.split_once(' '))
         .any(|(name, value)| name == option && value.trim() != unset)
 }
-fn sets_timeout(resolved: &str) -> bool {
-    sets(resolved, "connecttimeout", "none")
-}
-fn keeps_alive(resolved: &str) -> bool {
-    sets(resolved, "serveraliveinterval", "0")
-}
 fn bounded(program: &Path, args: Vec<String>, alive: bool) -> Vec<String> {
     let resolved = orden_base::outside::command(program)
         .arg("-G")
@@ -344,10 +334,10 @@ fn bounded(program: &Path, args: Vec<String>, alive: bool) -> Vec<String> {
         .map(|done| String::from_utf8_lossy(&done.stdout).into_owned())
         .unwrap_or_default();
     let mut options: Vec<String> = Vec::new();
-    if !sets_timeout(&resolved) {
+    if !sets(&resolved, "connecttimeout", "none") {
         options.extend(["-o".to_owned(), CONNECT_TIMEOUT.to_owned()]);
     }
-    if alive && !keeps_alive(&resolved) {
+    if alive && !sets(&resolved, "serveraliveinterval", "0") {
         options.extend(ALIVE.map(str::to_owned));
     }
     options.into_iter().chain(args).collect()
@@ -464,19 +454,15 @@ pub async fn remote_config_open(webview: Webview) -> Result<(), String> {
         if !path.is_file() {
             return Err("there is no ssh config".to_owned());
         }
-        let mut command = if cfg!(windows) {
-            let mut notepad = orden_base::outside::command("notepad.exe");
-            notepad.arg(&path);
-            notepad
+        let program = if cfg!(windows) {
+            "notepad.exe"
         } else if cfg!(target_os = "macos") {
-            let mut open = orden_base::outside::command("open");
-            open.arg("-t").arg(&path);
-            open
+            "open"
         } else {
-            let mut open = orden_base::outside::command("xdg-open");
-            open.arg(&path);
-            open
+            "xdg-open"
         };
+        let mut command = orden_base::outside::command(program);
+        command.args(cfg!(target_os = "macos").then_some("-t")).arg(&path);
         command.spawn().map(orden_base::printed::left_running).map_err(|error| error.to_string())
     })
     .await
@@ -612,10 +598,11 @@ mod tests {
         assert_eq!(elsewhere[..2], ["-F".to_owned(), "/tmp/config".to_owned()]);
     }
     #[test]
-    fn a_timeout_from_the_ssh_config_is_left_as_it_is() {
-        assert!(!sets_timeout("user emil\nconnecttimeout none\nport 22\n"));
-        assert!(sets_timeout("user emil\nconnecttimeout 60\n"));
-        assert!(!sets_timeout(""));
+    fn an_option_the_ssh_config_sets_is_told_from_one_it_leaves() {
+        let resolved = "user emil\nconnecttimeout none\nserveraliveinterval 30\n";
+        assert!(!sets(resolved, "connecttimeout", "none"));
+        assert!(sets(resolved, "serveraliveinterval", "0"));
+        assert!(!sets("", "connecttimeout", "none"));
     }
     #[cfg(unix)]
     #[test]
@@ -638,12 +625,6 @@ mod tests {
             bounded(&dir.path().join("gone"), args.clone(), false)[..2],
             ["-o", CONNECT_TIMEOUT]
         );
-    }
-    #[test]
-    fn a_held_link_is_kept_alive_unless_the_config_already_does() {
-        assert!(!keeps_alive("serveraliveinterval 0\n"));
-        assert!(keeps_alive("user emil\nserveraliveinterval 30\n"));
-        assert!(!keeps_alive(""));
     }
     #[test]
     fn a_held_session_is_the_hosts_own_tmux_on_a_server_of_its_own() {

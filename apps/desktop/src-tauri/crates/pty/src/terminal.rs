@@ -59,15 +59,6 @@ impl Terminals {
             _ => Err(format!("no terminal {id}")),
         }
     }
-    fn with<T>(
-        &self,
-        owner: &str,
-        id: &str,
-        with: impl FnOnce(&Session) -> T,
-    ) -> Result<T, String> {
-        let (session, _) = self.held(owner, id)?;
-        Ok(with(&session))
-    }
     fn stamp(&self) -> u64 {
         self.tick.load(Ordering::SeqCst)
     }
@@ -138,6 +129,10 @@ fn place(webview: &Webview) -> Result<Place, String> {
 }
 fn owner(webview: &Webview) -> Result<String, String> {
     orden_base::labels::own_window(webview)
+}
+fn on<T>(webview: &Webview, id: &str, run: impl FnOnce(&Session) -> T) -> Result<T, String> {
+    let (session, _) = webview.state::<Terminals>().held(&owner(webview)?, id)?;
+    Ok(run(&session))
 }
 fn usable(id: &str) -> Result<(), String> {
     is_id(id, 80).then_some(()).ok_or_else(|| "not a terminal name".to_owned())
@@ -338,23 +333,20 @@ fn kept_alone(
 }
 #[tauri::command]
 pub fn pty_write(webview: Webview, id: String, data: String, binary: bool) -> Result<(), String> {
-    let owner = owner(&webview)?;
     let bytes: Vec<u8> = if binary {
         data.chars().map(|one| u8::try_from(u32::from(one)).unwrap_or(b'?')).collect()
     } else {
         data.into_bytes()
     };
-    webview.state::<Terminals>().with(&owner, &id, |session| session.write(&bytes))?
+    on(&webview, &id, |session| session.write(&bytes))?
 }
 #[tauri::command(async)]
 pub fn pty_resize(webview: Webview, id: String, cols: u16, rows: u16) -> Result<(), String> {
-    let owner = owner(&webview)?;
-    webview.state::<Terminals>().with(&owner, &id, |session| session.resize(cols, rows))
+    on(&webview, &id, |session| session.resize(cols, rows))
 }
 #[tauri::command]
 pub fn pty_seen(webview: Webview, id: String, bytes: usize) -> Result<(), String> {
-    let owner = owner(&webview)?;
-    webview.state::<Terminals>().with(&owner, &id, |session| session.seen(bytes))
+    on(&webview, &id, |session| session.seen(bytes))
 }
 #[tauri::command(async)]
 pub fn pty_busy(webview: Webview, id: String) -> Result<bool, String> {
@@ -364,23 +356,19 @@ pub fn pty_busy(webview: Webview, id: String) -> Result<bool, String> {
 }
 #[tauri::command(async)]
 pub fn pty_program(webview: Webview, id: String) -> Result<Option<String>, String> {
-    let owner = owner(&webview)?;
-    webview.state::<Terminals>().with(&owner, &id, Session::program)
+    on(&webview, &id, Session::program)
 }
 #[tauri::command(async)]
 pub fn pty_ssh(webview: Webview, id: String) -> Result<Option<remote::Destination>, String> {
-    let owner = owner(&webview)?;
-    webview.state::<Terminals>().with(&owner, &id, Session::ssh)
+    on(&webview, &id, Session::ssh)
 }
 #[tauri::command(async)]
 pub fn pty_folder(webview: Webview, id: String) -> Result<Option<String>, String> {
-    let owner = owner(&webview)?;
-    webview.state::<Terminals>().with(&owner, &id, Session::folder)
+    on(&webview, &id, Session::folder)
 }
 #[tauri::command(async)]
 pub fn pty_usage(webview: Webview, id: String) -> Result<Option<orden_base::usage::Usage>, String> {
-    let owner = owner(&webview)?;
-    let pid = webview.state::<Terminals>().with(&owner, &id, Session::shell)?;
+    let pid = on(&webview, &id, Session::shell)?;
     Ok(pid.and_then(|pid| {
         orden_base::usage::sample(&format!("pty:{id}"), orden_base::usage::Whose::Tree(pid))
     }))
@@ -410,8 +398,7 @@ pub fn pty_detach(webview: Webview, id: String) -> Result<(), String> {
 }
 #[tauri::command]
 pub fn pty_take(webview: Webview, id: String) -> Result<(), String> {
-    let owner = owner(&webview)?;
-    webview.state::<Terminals>().with(&owner, &id, Session::take)
+    on(&webview, &id, Session::take)
 }
 #[cfg(test)]
 mod tests {
@@ -489,7 +476,7 @@ mod tests {
         fresh.end();
     }
     #[test]
-    fn a_session_is_used_with_the_list_of_terminals_let_go() {
+    fn a_session_is_its_own_windows_alone() {
         let terminals = Terminals::default();
         terminals.lock().insert(
             "t1".to_owned(),
@@ -500,8 +487,6 @@ mod tests {
                 kept: true,
             },
         );
-        let free = terminals.with("main", "t1", |_| terminals.sessions.try_lock().is_ok());
-        assert_eq!(free, Ok(true));
         let (session, remote) = terminals.held("main", "t1").expect("held");
         assert!(remote);
         assert!(!session.busy());
