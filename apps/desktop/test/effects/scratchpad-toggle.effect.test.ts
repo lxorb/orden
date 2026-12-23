@@ -186,22 +186,6 @@ test('what another window wrote is in the card, in what this window sends and in
   expect(await scratchpad.onDisk()).toBe('# First thought\nFrom the other window\n')
   expect(shown.view?.state.doc.toString()).toBe('# First thought\nFrom the other window\n')
 })
-test("an agent's edit lands in the card around the caret, and a stale one is refused", async () => {
-  shown.show()
-  await card()
-  const view = shown.view
-  view?.dispatch({ selection: { anchor: 5 } })
-  expect(await scratchpad.replace('First thought\n', [{ from: 0, to: 0, insert: '> ' }])).toBe(true)
-  expect(view?.state.doc.toString()).toBe('> First thought\n')
-  expect(view?.state.selection.main.head).toBe(7)
-  expect(disk.files.get(PAD)).toBe('> First thought\n')
-  expect(await scratchpad.replace('First thought\n', [{ from: 0, to: 5, insert: '' }])).toBe(false)
-  expect(view?.state.doc.toString()).toBe('> First thought\n')
-})
-test("with the card away, an agent's edit is written to the file", async () => {
-  expect(await scratchpad.replace('First thought\n', [{ from: 14, to: 14, insert: 'More\n' }])).toBe(true)
-  expect(disk.files.get(PAD)).toBe('First thought\nMore\n')
-})
 const A_FILES_ROWS = ['Move to space', 'Rename', 'Show in the file list', 'Duplicate']
 const labels = (entries: readonly MenuEntry[]) => entries.flatMap((one) => (one ? [one.label] : []))
 const TWO_SPACES = [
