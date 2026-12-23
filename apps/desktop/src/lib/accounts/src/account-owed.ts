@@ -1,5 +1,5 @@
 import { account } from './account.svelte'
-import { api, type SignIn } from './client'
+import { api, type SignIn, turnedDown } from './client'
 import type { AccountSettings } from './routes'
 import { amend, forget, inTurn, isRecord, keep, stored, storedText } from '../../platform/src/api'
 
@@ -120,7 +120,7 @@ export class AccountOwed {
   private saved(me: SignIn, kept: Kept): Promise<AccountSettings | boolean> {
     return api.saveSettings(me, kept.patch, kept.base).then(
       (one) => one.settings,
-      async (error: unknown) => (await import('./owed-settle')).retried(me, kept, error),
+      async (error: unknown) => turnedDown(error) && (await import('./owed-settle')).retried(me, kept, error),
     )
   }
   private answered(who: string, kept: Kept, answer: AccountSettings | true): void {
