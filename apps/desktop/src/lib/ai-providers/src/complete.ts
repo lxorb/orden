@@ -2,8 +2,9 @@ import { providerFetch } from './fetching'
 import { readKey } from './keys'
 import { askUrl, bodyFor, deltaIn, headersFor, isLocal, LOGIN, type Message, modelsIn } from './providers'
 import { modelsUrl, type Provider, reachable, type SignedIn, talkable, troubleIn, usable } from './providers'
+import { list, record, text } from './read'
 import { ai } from './store.svelte'
-import { sseJson, sseLines } from './stream'
+import { sseEvents, sseJson } from './stream'
 
 export interface Ask {
   provider: Provider
@@ -51,8 +52,7 @@ export function wasStopped(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError'
 }
 async function refusal(response: Response, provider: SignedIn): Promise<string> {
-  const text = await response.text().catch(() => '')
-  const body = sseJson(text)
+  const body = sseJson(await response.text().catch(() => ''))
   const plan = await planSaid(provider, response.status, body)
   if (plan) return plan
   const said = troubleIn(body)
@@ -65,58 +65,30 @@ async function planSaid(provider: SignedIn, status: number, body: unknown): Prom
   const { planRefusal } = await import('./chatgpt')
   return planRefusal(provider, status, body)
 }
-function whole(text: string, provider: Provider): string {
-  const body = sseJson(text)
+function whole(answered: string, provider: Provider): string {
+  const body = sseJson(answered)
   const said = troubleIn(body)
   if (said) throw new Error(said)
-  if (typeof body !== 'object' || body === null) return ''
-  if (provider.kind === 'anthropic') {
-    const content = (body as { content?: unknown }).content
-    if (!Array.isArray(content)) return ''
-    return content
-      .map((one) =>
-        typeof one === 'object' && one !== null && typeof (one as { text?: unknown }).text === 'string'
-          ? (one as { text: string }).text
-          : '',
-      )
+  const { content, choices } = record(body)
+  if (provider.kind === 'anthropic')
+    return list(content)
+      .map((one) => text(record(one).text))
       .join('')
-  }
-  const choices = (body as { choices?: unknown }).choices
-  if (!Array.isArray(choices)) return ''
-  const message = (choices[0] as { message?: { content?: unknown } } | undefined)?.message?.content
-  return typeof message === 'string' ? message : ''
+  return text(record(record(list(choices)[0]).message).content)
 }
 async function streamed(
   body: ReadableStream<Uint8Array>,
   provider: SignedIn,
   wrote: ((text: string) => void) | undefined,
 ): Promise<string> {
-  const reader = body.getReader()
-  const decoder = new TextDecoder()
-  let held = ''
   let answer = ''
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      const chunk = done ? decoder.decode() + '\n' : decoder.decode(value, { stream: true })
-      const { payloads, rest } = sseLines(held, chunk)
-      held = rest
-      for (const payload of payloads) {
-        const event = sseJson(payload)
-        const said = troubleIn(event)
-        if (said) {
-          const failed = (event as { response?: unknown } | null)?.response ?? event
-          throw new Error((await planSaid(provider, 0, failed)) ?? said)
-        }
-        const piece = deltaIn(provider.kind, event)
-        if (!piece) continue
-        answer += piece
-        wrote?.(piece)
-      }
-      if (done) break
-    }
-  } finally {
-    reader.cancel().catch(() => undefined)
+  for await (const event of sseEvents(body)) {
+    const said = troubleIn(event)
+    if (said) throw new Error((await planSaid(provider, 0, record(event).response ?? event)) ?? said)
+    const piece = deltaIn(provider.kind, event)
+    if (!piece) continue
+    answer += piece
+    wrote?.(piece)
   }
   return answer
 }

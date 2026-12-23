@@ -1,3 +1,6 @@
+import { isRecord } from '../../../platform/src/api'
+import { sseJson } from '../stream'
+
 export interface Limit {
   state: 'fine' | 'near' | 'reached'
   until: number | null
@@ -29,17 +32,9 @@ export interface Heard {
   trouble?: string
   signedOut?: boolean
 }
-export const record = (value: unknown): Record<string, unknown> | null =>
-  typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null
 export function eventIn(line: string): Record<string, unknown> | null {
-  try {
-    const value: unknown = JSON.parse(line)
-    return typeof value === 'object' && value !== null && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null
-  } catch {
-    return null
-  }
+  const value = sseJson(line)
+  return isRecord(value) ? value : null
 }
 export function saysSignedOut(words: string): boolean {
   return /not logged in|please run \/login|not signed in|invalid api key|401|unauthori[sz]ed|oauth token (?:has )?expired/i.test(

@@ -1,6 +1,7 @@
 import {
   onMoves,
   signedIn,
+  wasStopped,
   type Provider,
   type ProviderKind,
   type Api,
@@ -24,7 +25,7 @@ import { completions } from './completions'
 import { gemini } from './gemini'
 import { within } from './effort'
 import { learn, learnt } from './learned'
-import { Refused, wasStopped } from './request'
+import { Refused } from './request'
 import { responses } from './responses'
 import { type Adjusted, round } from './round'
 import { crateTools, type Tools } from './tools'

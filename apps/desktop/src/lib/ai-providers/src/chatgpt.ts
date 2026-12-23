@@ -3,6 +3,7 @@ import { keepLogin } from './keys'
 import { limitSentence } from './local/trouble'
 import { plans } from './local/status.svelte'
 import { LOGIN, type SignedIn } from './providers'
+import { record } from './read'
 import { ai } from './store.svelte'
 import { freshLogin, nameIn } from './vault/shelf'
 
@@ -33,15 +34,8 @@ export async function planToken({ [LOGIN]: login }: SignedIn): Promise<string> {
     throw new Error(said, { cause: error })
   }
 }
-function codeIn(body: unknown): string {
-  if (typeof body !== 'object' || body === null) return ''
-  const error = (body as { error?: unknown }).error
-  if (typeof error !== 'object' || error === null) return ''
-  const code = (error as { code?: unknown }).code
-  return typeof code === 'string' ? code : ''
-}
 export function planRefusal({ [LOGIN]: login }: SignedIn, status: number, body: unknown): string | null {
-  const code = codeIn(body)
+  const { code } = record(record(body).error)
   if (code === 'subscription_sharing_usage_limit_exceeded' || status === 429) {
     const limit = { state: 'reached', until: null, untilWords: null } as const
     plans.heard(login, limit)

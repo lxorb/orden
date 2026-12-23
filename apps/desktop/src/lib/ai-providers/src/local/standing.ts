@@ -1,4 +1,7 @@
+import { isRecord } from '../../../platform/src/api'
 import type { LocalKind } from '../providers'
+import { text } from '../read'
+import { sseJson } from '../stream'
 
 export interface Said {
   program: string
@@ -13,15 +16,13 @@ export interface Standing {
   plan: string | null
   account: string | null
 }
-export function saidIn(value: unknown): Said | null {
-  if (typeof value !== 'object' || value === null) return null
-  const one = value as Record<string, unknown>
-  if (typeof one.program !== 'string') return null
+export function saidIn(one: unknown): Said | null {
+  if (!isRecord(one) || typeof one.program !== 'string') return null
   return {
     program: one.program,
-    out: typeof one.out === 'string' ? one.out : '',
+    out: text(one.out),
     code: typeof one.code === 'number' ? one.code : null,
-    err: typeof one.err === 'string' ? one.err : '',
+    err: text(one.err),
     timedOut: one.timedOut === true,
   }
 }
@@ -37,39 +38,27 @@ export function standingOf(kind: LocalKind, said: Said | null): Standing {
 }
 const GEMINI_PLANS: Record<string, string> = { 'api-key': 'API key', vertex: 'Vertex AI' }
 function geminiStanding(said: Said, base: Omit<Standing, 'state'>): Standing {
-  let status: Record<string, unknown> = {}
-  try {
-    const value: unknown = JSON.parse(said.out)
-    if (typeof value === 'object' && value !== null) status = value as Record<string, unknown>
-  } catch {
-    return { ...base, state: 'unknown' }
-  }
+  const status = sseJson(said.out)
+  if (!isRecord(status)) return { ...base, state: 'unknown' }
   if (status.signedIn !== true) return { ...base, state: 'out' }
-  const method = typeof status.method === 'string' ? status.method : ''
   return {
     ...base,
     state: 'in',
-    plan: GEMINI_PLANS[method] ?? null,
-    account: typeof status.email === 'string' && status.email ? status.email : null,
+    plan: GEMINI_PLANS[text(status.method)] ?? null,
+    account: text(status.email) || null,
   }
 }
 function claudeStanding(said: Said, base: Omit<Standing, 'state'>): Standing {
-  let status: Record<string, unknown> | null = null
-  try {
-    const value: unknown = JSON.parse(said.out)
-    if (typeof value === 'object' && value !== null) status = value as Record<string, unknown>
-  } catch {
-    // An older Claude Code with no `auth status`: its exit code is all it said.
-  }
-  if (!status) return { ...base, state: said.code === 0 ? 'unknown' : 'out' }
+  const status = sseJson(said.out)
+  if (!isRecord(status)) return { ...base, state: said.code === 0 ? 'unknown' : 'out' }
   if (status.loggedIn !== true) return { ...base, state: 'out' }
-  const subscription = typeof status.subscriptionType === 'string' ? status.subscriptionType : ''
-  const method = typeof status.authMethod === 'string' ? status.authMethod : ''
+  const subscription = text(status.subscriptionType)
+  const method = text(status.authMethod)
   return {
     ...base,
     state: 'in',
     plan: subscription ? titled(subscription) : method && method !== 'claude.ai' ? 'API key' : null,
-    account: typeof status.email === 'string' && status.email ? status.email : null,
+    account: text(status.email) || null,
   }
 }
 function codexStanding(said: Said, base: Omit<Standing, 'state'>): Standing {

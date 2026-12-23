@@ -1,7 +1,7 @@
 import { fullPermissions } from '../../../automation/src/api'
 import { workspace } from '../../../workspace/src/api'
 import { invoke, isDesktop } from '../../../platform/src/api'
-import { type Effort, type Mode, type Thread, usable, ai } from '../../../ai-providers/src/api'
+import { isEffort, type Mode, text as textIn, type Thread, usable, ai } from '../../../ai-providers/src/api'
 import { answerFor, type Helper, helpers } from './helpers.svelte'
 import type { Offered } from './route'
 import { agentOf } from '../review/changes'
@@ -124,11 +124,7 @@ function said(helper: Helper): Answered {
   }
 }
 const first = (...words: (string | undefined)[]): string => words.find(Boolean) ?? ''
-function word(args: Record<string, unknown>, name: string): string {
-  const value = args[name]
-  return typeof value === 'string' ? value.trim() : ''
-}
-const EFFORTS: readonly Effort[] = ['auto', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+const word = (args: Record<string, unknown>, name: string): string => textIn(args[name]).trim()
 class RanOut extends Error {}
 function inTime(deadline: AbortSignal | undefined): void {
   if (deadline?.aborted) throw new RanOut(RAN_OUT)
@@ -187,7 +183,7 @@ export async function runAgent(args: Record<string, unknown>, asker: Asker, dead
         prompt,
         description: word(args, 'description'),
         model: first(word(args, 'model'), profile?.model),
-        ...(EFFORTS.includes(effort as Effort) ? { effort: effort as Effort } : {}),
+        ...(isEffort(effort) ? { effort } : {}),
         mode: parent?.mode ?? asker.mode,
         ...(asker.without ? { without: asker.without } : {}),
         ...(asker.only ? { only: asker.only } : {}),

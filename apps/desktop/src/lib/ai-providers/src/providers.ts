@@ -1,3 +1,5 @@
+import { list, record, text } from './read'
+
 export type LocalKind = 'claude-code' | 'codex' | 'gemini-cli'
 export type ProviderKind = 'anthropic' | 'openai' | 'gemini' | 'compatible' | 'chatgpt' | LocalKind
 export function isLocal(kind: ProviderKind): kind is LocalKind {
@@ -106,27 +108,15 @@ export function headersWithoutType(provider: Provider, apiKey: string): Record<s
   return headers
 }
 export function modelsIn(body: unknown): string[] {
-  if (typeof body !== 'object' || body === null) return []
-  const { data, models } = body as { data?: unknown; models?: unknown }
-  const listed: unknown[] = Array.isArray(data) ? data : Array.isArray(models) ? models : []
-  const names = listed
-    .map((one) => {
-      if (typeof one !== 'object' || one === null) return null
-      const { id, slug, visibility, name, supportedGenerationMethods } = one as {
-        id?: unknown
-        slug?: unknown
-        visibility?: unknown
-        name?: unknown
-        supportedGenerationMethods?: unknown
-      }
-      if (visibility !== undefined && visibility !== 'list') return null
-      if (Array.isArray(supportedGenerationMethods)) {
-        if (!supportedGenerationMethods.includes('generateContent')) return null
-        return typeof name === 'string' ? name.replace(/^models\//, '') : null
-      }
-      return slug ?? id
+  const { data, models } = record(body)
+  const names = list(data ?? models)
+    .map(record)
+    .map(({ id, slug, visibility, name, supportedGenerationMethods: methods }) => {
+      if (visibility !== undefined && visibility !== 'list') return ''
+      if (!Array.isArray(methods)) return text(slug ?? id)
+      return methods.includes('generateContent') ? text(name).replace(/^models\//, '') : ''
     })
-    .filter((id): id is string => typeof id === 'string' && id.length > 0)
+    .filter(Boolean)
   return [...new Set(names)].sort((a, b) => a.localeCompare(b))
 }
 export const NOT_CHAT =
@@ -213,15 +203,10 @@ function geminiBody(messages: readonly Message[]): string {
   })
 }
 function geminiText(event: unknown): string {
-  const candidates = (event as { candidates?: unknown }).candidates
-  if (!Array.isArray(candidates)) return ''
-  const parts = (candidates[0] as { content?: { parts?: unknown } } | undefined)?.content?.parts
-  if (!Array.isArray(parts)) return ''
-  return parts
-    .map((one) => {
-      const part = one as { text?: unknown; thought?: unknown } | null
-      return part && part.thought !== true && typeof part.text === 'string' ? part.text : ''
-    })
+  const { content } = record(list(record(event).candidates)[0])
+  return list(record(content).parts)
+    .map(record)
+    .map((part) => (part.thought === true ? '' : text(part.text)))
     .join('')
 }
 function responsesBody(model: string, messages: readonly Message[]): string {
@@ -235,33 +220,16 @@ function responsesBody(model: string, messages: readonly Message[]): string {
   })
 }
 export function deltaIn(kind: ProviderKind, event: unknown): string {
-  if (typeof event !== 'object' || event === null) return ''
-  if (kind === 'chatgpt') {
-    const { type, delta } = event as { type?: unknown; delta?: unknown }
-    return type === 'response.output_text.delta' && typeof delta === 'string' ? delta : ''
-  }
+  const { type, delta, choices } = record(event)
+  if (kind === 'chatgpt') return type === 'response.output_text.delta' ? text(delta) : ''
   if (kind === 'gemini') return geminiText(event)
-  if (kind === 'anthropic') {
-    const { type, delta } = event as { type?: unknown; delta?: { text?: unknown } }
-    if (type !== 'content_block_delta') return ''
-    return typeof delta?.text === 'string' ? delta.text : ''
-  }
-  const choices = (event as { choices?: unknown }).choices
-  if (!Array.isArray(choices)) return ''
-  const content = (choices[0] as { delta?: { content?: unknown } } | undefined)?.delta?.content
-  return typeof content === 'string' ? content : ''
+  if (kind === 'anthropic') return type === 'content_block_delta' ? text(record(delta).text) : ''
+  return text(record(record(list(choices)[0]).delta).content)
 }
 export function troubleIn(body: unknown): string | null {
   if (Array.isArray(body)) return troubleIn(body[0])
-  if (typeof body !== 'object' || body === null) return null
-  const event = body as { type?: unknown; response?: unknown; message?: unknown }
-  if (event.type === 'response.failed') return troubleIn(event.response) ?? 'response.failed'
-  if (event.type === 'error' && typeof event.message === 'string' && event.message) {
-    return event.message
-  }
-  const error = (body as { error?: unknown }).error
-  if (typeof error === 'string') return error
-  if (typeof error !== 'object' || error === null) return null
-  const message = (error as { message?: unknown }).message
-  return typeof message === 'string' && message ? message : null
+  const { type, response, message, error } = record(body)
+  if (type === 'response.failed') return troubleIn(response) ?? 'response.failed'
+  if (type === 'error' && text(message)) return text(message)
+  return typeof error === 'string' ? error : text(record(error).message) || null
 }

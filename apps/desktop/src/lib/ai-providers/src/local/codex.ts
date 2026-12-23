@@ -1,5 +1,6 @@
-import { type Counted, eventIn, type Heard, type Limit, record } from './heard'
-import { saysLimit, saysSignedOut } from './heard'
+import { isRecord } from '../../../platform/src/api'
+import { list, record, text } from '../read'
+import { type Counted, eventIn, type Heard, type Limit, saysLimit, saysSignedOut } from './heard'
 
 const NEAR = 80
 export function codexReader(): (line: string) => Heard {
@@ -13,8 +14,8 @@ export function codexReader(): (line: string) => Heard {
   }
   return (line) => {
     const event = eventIn(line)
-    const params = record(event?.params)
-    if (!event || !params) return {}
+    const params = event?.params
+    if (!event || !isRecord(params)) return {}
     switch (event.method) {
       case 'item/agentMessage/delta':
         return typeof params.delta === 'string' ? more(text(params.itemId), params.delta, false) : {}
@@ -25,17 +26,17 @@ export function codexReader(): (line: string) => Heard {
       case 'item/completed': {
         const item = record(params.item)
         const done = event.method === 'item/completed'
-        if (item?.type === 'agentMessage' && done && typeof item.text === 'string')
+        if (item.type === 'agentMessage' && done && typeof item.text === 'string')
           return more(text(item.id), item.text, true)
-        if (item?.type === 'mcpToolCall') return toolIn(item, done)
-        if (item?.type === 'contextCompaction' && done) return { compacted: true }
+        if (item.type === 'mcpToolCall') return toolIn(item, done)
+        if (item.type === 'contextCompaction' && done) return { compacted: true }
         return {}
       }
       case 'thread/compacted':
         return { compacted: true }
       case 'thread/tokenUsage/updated': {
         const usage = record(params.tokenUsage)
-        return { usage: countsIn(record(usage?.last), usage?.modelContextWindow) }
+        return { usage: countsIn(record(usage.last), usage.modelContextWindow) }
       }
       case 'account/rateLimits/updated': {
         const limit = limitIn(record(params.rateLimits))
@@ -45,37 +46,29 @@ export function codexReader(): (line: string) => Heard {
         return params.willRetry === true ? {} : trouble(record(params.error))
       case 'turn/completed': {
         const turn = record(params.turn)
-        if (turn?.status === 'completed') return { ended: 'end' }
-        if (turn?.status === 'interrupted') return { ended: 'stopped' }
-        return { ended: 'error', ...trouble(record(turn?.error)) }
+        if (turn.status === 'completed') return { ended: 'end' }
+        if (turn.status === 'interrupted') return { ended: 'stopped' }
+        return { ended: 'error', ...trouble(record(turn.error)) }
       }
       default:
         return {}
     }
   }
 }
-function text(value: unknown): string {
-  return typeof value === 'string' ? value : ''
-}
 const OWN = 'orden'
 function toolIn(item: Record<string, unknown>, done: boolean): Heard {
   if (item.server !== OWN || typeof item.id !== 'string' || typeof item.tool !== 'string') return {}
   const tool = { id: item.id, name: item.tool, args: item.arguments ?? {} }
   if (!done) return { tool }
-  const result = record(item.result)
-  const failed = record(item.error)
-  const words = Array.isArray(result?.content)
-    ? result.content
-        .map((one) => record(one))
-        .map((one) => (one?.type === 'text' ? text(one.text) : ''))
-        .join('\n')
-    : text(failed?.message)
-  return {
-    tool: { ...tool, done: { text: words, error: item.status === 'failed' || !!failed } },
-  }
+  const { content } = record(item.result)
+  const said = list(content).map(record)
+  const words = Array.isArray(content)
+    ? said.map((one) => (one.type === 'text' ? text(one.text) : '')).join('\n')
+    : text(record(item.error).message)
+  return { tool: { ...tool, done: { text: words, error: item.status === 'failed' || isRecord(item.error) } } }
 }
-function countsIn(last: Record<string, unknown> | null, window: unknown): Counted {
-  const number = (key: string) => (typeof last?.[key] === 'number' ? last[key] : 0)
+function countsIn(last: Record<string, unknown>, window: unknown): Counted {
+  const number = (key: string) => (typeof last[key] === 'number' ? last[key] : 0)
   return {
     input: number('inputTokens'),
     cached: number('cachedInputTokens'),
@@ -84,11 +77,8 @@ function countsIn(last: Record<string, unknown> | null, window: unknown): Counte
     ...(typeof window === 'number' && window > 0 ? { window } : {}),
   }
 }
-function limitIn(limits: Record<string, unknown> | null): Limit | null {
-  if (!limits) return null
-  const windows = [record(limits.primary), record(limits.secondary)].filter(
-    (one): one is Record<string, unknown> => typeof one?.usedPercent === 'number',
-  )
+function limitIn(limits: Record<string, unknown>): Limit | null {
+  const windows = [limits.primary, limits.secondary].map(record).filter((one) => typeof one.usedPercent === 'number')
   const fullest = windows.sort((a, b) => Number(b.usedPercent) - Number(a.usedPercent))[0]
   if (!fullest && !limits.rateLimitReachedType) return null
   const used = Number(fullest?.usedPercent ?? 100)
@@ -96,13 +86,13 @@ function limitIn(limits: Record<string, unknown> | null): Limit | null {
   const until = typeof fullest?.resetsAt === 'number' ? fullest.resetsAt * 1000 : null
   return { state, until, untilWords: null }
 }
-function trouble(error: Record<string, unknown> | null): Heard {
-  const words = text(error?.message)
+function trouble(error: Record<string, unknown>): Heard {
+  const words = text(error.message)
   if (!words) return {}
-  const limited = error?.codexErrorInfo === 'usageLimitExceeded' || saysLimit(words)
+  const limited = error.codexErrorInfo === 'usageLimitExceeded' || saysLimit(words)
   return {
     trouble: words,
-    ...(saysSignedOut(words) || error?.codexErrorInfo === 'unauthorized' ? { signedOut: true } : {}),
+    ...(saysSignedOut(words) || error.codexErrorInfo === 'unauthorized' ? { signedOut: true } : {}),
     ...(limited ? { limit: { state: 'reached', until: null, untilWords: againAt(words) } } : {}),
   }
 }

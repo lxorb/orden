@@ -2,7 +2,7 @@ import { type AgentAsked, portOf, unawaited } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { actOf } from '../../../agent-protocol/src/api'
 import { invoke, isDesktop } from '../../../platform/src/api'
-import type { Part, Question, ToolOutput } from '../../../ai-providers/src/api'
+import { type Part, type Question, record, type ToolOutput } from '../../../ai-providers/src/api'
 
 const OPENCODE = 'per_'
 const READER = 'ask_'
@@ -23,9 +23,6 @@ export interface Answers {
 const EVERYDAY = new Set(['writing', 'settings', 'showing', 'tools'])
 export function alwaysOffered(category: string | undefined): boolean {
   return category !== undefined && EVERYDAY.has(category)
-}
-function record(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
 }
 function questionIn(payload: unknown): { kind: string; approval: Record<string, unknown> } {
   const event = record(payload)

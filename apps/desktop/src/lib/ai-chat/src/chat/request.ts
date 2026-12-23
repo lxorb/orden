@@ -8,6 +8,9 @@ import {
   troubleIn,
   usable,
   sseJson,
+  record,
+  text,
+  wasStopped,
 } from '../../../ai-providers/src/api'
 
 export class Refused extends Error {
@@ -20,9 +23,6 @@ export class Refused extends Error {
     super(message)
     this.name = 'Refused'
   }
-}
-export function wasStopped(error: unknown): boolean {
-  return error instanceof DOMException && error.name === 'AbortError'
 }
 async function headers(provider: SignedIn, extra: Record<string, string> = {}): Promise<Record<string, string>> {
   if (!usable({ ...provider, model: provider.model || '-' })) {
@@ -100,11 +100,12 @@ export async function request(
   }
 }
 async function refusalOf(response: Response, provider: SignedIn): Promise<Refused> {
-  const text = await response.text().catch(() => '')
-  return refusalIn(sseJson(text), response.status, provider)
+  return refusalIn(sseJson(await response.text().catch(() => '')), response.status, provider)
 }
 export async function refusalIn(body: unknown, status: number, provider: SignedIn): Promise<Refused> {
-  const { param, code } = detailsIn(body)
+  const error = record(record(body).error)
+  const param = text(error.param)
+  const code = typeof error.code === 'string' ? error.code : text(error.type)
   if (provider.kind === 'chatgpt') {
     const { planRefusal } = await chatgptPlan()
     const plan = planRefusal(provider, status, body)
@@ -116,13 +117,4 @@ export async function refusalIn(body: unknown, status: number, provider: SignedI
     return new Refused('That key was refused.', status, param, code)
   }
   return new Refused(`The provider answered ${status}.`, status, param, code)
-}
-function detailsIn(body: unknown): { param: string; code: string } {
-  const error = typeof body === 'object' && body !== null ? (body as { error?: unknown }).error : null
-  if (typeof error !== 'object' || error === null) return { param: '', code: '' }
-  const { param, code, type } = error as { param?: unknown; code?: unknown; type?: unknown }
-  return {
-    param: typeof param === 'string' ? param : '',
-    code: typeof code === 'string' ? code : typeof type === 'string' ? type : '',
-  }
 }

@@ -1,14 +1,6 @@
-import type { Api, Effort } from '../../../ai-providers/src/api'
+import { type Api, type Effort, effortsOf as ordered, isEffort, SCALE } from '../../../ai-providers/src/api'
 
-export const SCALE: readonly Effort[] = ['auto', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
-export function isEffort(value: unknown): value is Effort {
-  return typeof value === 'string' && (SCALE as readonly string[]).includes(value)
-}
-export function ordered(levels: Iterable<Effort>): Effort[] {
-  const held = new Set(levels)
-  held.add('auto')
-  return SCALE.filter((one) => held.has(one))
-}
+export { isEffort, ordered, SCALE }
 export function wireEffort(api: Api, effort: Effort): string | null {
   if (effort === 'auto') return null
   if (api === 'anthropic') return effort === 'off' || effort === 'minimal' ? null : effort
@@ -51,11 +43,9 @@ export function refusesReasoning(said: string, param?: string): boolean {
   )
 }
 export function supportedIn(said: string): Effort[] | null {
-  const list = /supported values are:?([^.]*)/i.exec(said)?.[1]
-  if (!list) return null
-  const words = [...list.matchAll(/'([a-z]+)'/gi)].map((one) => (one[1] === 'none' ? 'off' : one[1]))
-  const levels = words.filter(isEffort)
-  return levels.length ? ordered(levels) : null
+  const list = /supported values are:?([^.]*)/i.exec(said)?.[1] ?? ''
+  const words = [...list.matchAll(/'([a-z]+)'/gi)].map((one) => one[1])
+  return words.some((one) => one === 'none' || isEffort(one)) ? ordered(words) : null
 }
 export function takesNoEffort(said: string, code?: string): boolean {
   return code === 'unsupported_parameter' || /unsupported parameter/i.test(said)
