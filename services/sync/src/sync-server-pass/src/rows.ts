@@ -28,6 +28,7 @@ export interface VaultDb {
   key_proof: string | null
   handovers: string
   accepted: string | null
+  renew: number
 }
 export interface VersionDb {
   rev: number
@@ -49,7 +50,9 @@ export const ITEM_COLUMNS = 'vault_id, id, rev, key, body, key_version, at, dele
 export const VAULT_SELECT = `select v.id, v.rev, v.meta, v.key_version, v.deleted_at, v.owner_id,
        m.role, m.state, m.key, v.key_proof, v.handovers, m.accepted,
        (select count(*) from pass_members o where o.vault_id = v.id and o.state <> 'removed')
-         as members
+         as members,
+       exists (select 1 from pass_members o
+                where o.vault_id = v.id and o.state = 'removed' and o.key_version >= v.key_version) as renew
   from pass_members m join pass_vaults v on v.id = m.vault_id`
 export const LINK_COLUMNS = 'id, vault_id, item_id, expires_at, max_views, views, created_at'
 export const FILE_OBJECT = `'pass/files/' || item_id || '/' || file_id || '/' || part`
@@ -80,6 +83,7 @@ export function vaultRowOf(row: VaultDb, user: string): VaultRow {
     proof: gone ? null : keyProofIn(objectIn(row.key_proof)),
     handovers: gone ? [] : (handoversIn(listIn(row.handovers)) ?? []),
     accepted: gone ? null : acceptedIn(objectIn(row.accepted)),
+    ...(!gone && row.renew ? { renew: true } : {}),
   }
 }
 export function versionOf(row: VersionDb): Version {

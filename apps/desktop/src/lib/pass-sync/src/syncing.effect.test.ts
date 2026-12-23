@@ -13,6 +13,7 @@ const fake = vi.hoisted(() => ({
     lock: vi.fn(),
     onLocalChange: vi.fn(),
     backfillTrust: vi.fn(() => Promise.resolve({ changed: false, whole: true })),
+    renewKeys: vi.fn(() => Promise.resolve(false)),
   },
   hub: { device: 'device', on: vi.fn(), opened: vi.fn() },
 }))

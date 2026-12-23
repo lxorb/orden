@@ -15,11 +15,13 @@ import {
 import type { Role, VaultMeta } from '@orden/pass/types'
 import type { Invite, ItemRow as WireItem, Member, MemberState, VaultRow as WireVault } from '@orden/pass/wire'
 import { vaultRowIn } from '@orden/pass/wire'
+import { passing } from '../../platform/src/api'
 import { attachmentsUnder } from './item-keys'
 import type { Person, PersonKey } from './people'
 import { isConfirmed, PersonChanged, personOf, seenPerson } from './people'
 import { heldVault, openedRow, type Held, type HeldVault } from './rows'
 import { refusalOf, type Resealed, type Rotation, type ShareApi } from './share-api'
+import { mayManage } from './share-rules'
 import { STALE } from './sync'
 import { vaultBaseOf, type DeviceRows } from './synced'
 import { ownersOf } from './vault-trust'
@@ -251,12 +253,11 @@ async function rotationOf(sharing: Sharing, vault: string, from: KeyAt, gone: st
     proof: await keyProofOf(signerOf(sharing.held), vault, keyVersion, next, vouch),
   }
 }
-export async function removedMember(sharing: Sharing, vault: string, email: string): Promise<void> {
-  const gone = emailOf(email)
+async function renewedKey(sharing: Sharing, vault: string, gone: string): Promise<void> {
   let from = await startOf(sharing, vault)
   for (let tries = 0; tries < TRIES; tries++) {
     try {
-      await sharing.api.rotate(vault, gone, await rotationOf(sharing, vault, from, gone))
+      await sharing.api.rotate(vault, await rotationOf(sharing, vault, from, gone))
       return
     } catch (error) {
       const said = refusalOf(error)
@@ -264,10 +265,22 @@ export async function removedMember(sharing: Sharing, vault: string, email: stri
       if (said?.error !== STALE) throw error
       const current = vaultRowIn(recordIn(said.body)?.current)
       if (current === null) throw error
+      if (current.keyVersion > from.keyVersion && !current.renew) return
       from = await startFrom(sharing, current)
     }
   }
   throw new Error('pass: the vault kept changing while its key was renewed')
+}
+export async function removedMember(sharing: Sharing, vault: string, email: string): Promise<void> {
+  const gone = emailOf(email)
+  const owners = await ownersHeld(sharing, vault)
+  await vouchOf(sharing, vault, owners, await sharing.api.members(vault))
+  try {
+    await sharing.api.removeMember(vault, gone)
+  } catch (error) {
+    if (refusalOf(error)?.error !== 'no such member') throw error
+  }
+  await renewedKey(sharing, vault, gone)
 }
 async function ownerOfMembers(sharing: Sharing, vault: string): Promise<string | null> {
   const owner = (await sharing.api.members(vault)).find((one) => one.role === 'owner')
@@ -310,4 +323,25 @@ export async function trustBackfilled(sharing: Sharing): Promise<Backfilled> {
     }
   }
   return done
+}
+const stuck = new WeakMap<HeldVault, string>()
+function willPass(error: unknown): boolean {
+  const said = refusalOf(error)
+  return said ? passing(said.status) : error instanceof TypeError
+}
+export async function keysRenewed(sharing: Sharing): Promise<boolean> {
+  let renewed = false
+  for (const [vault, box] of sharing.held.vaults) {
+    if (!box.row.renew || !mayManage(box.vault)) continue
+    const items = (await sharing.rows.items()).filter((one) => one.vault === vault)
+    const inside = items.map((one) => `${one.id} ${String(one.rev)}`).join()
+    if (stuck.get(box) === inside) continue
+    try {
+      await renewedKey(sharing, vault, '')
+      renewed = true
+    } catch (error) {
+      if (!willPass(error)) stuck.set(box, inside)
+    }
+  }
+  return renewed
 }

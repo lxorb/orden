@@ -253,8 +253,8 @@ describe('handing a vault on', () => {
   })
 })
 describe('a new vault key', () => {
-  const rotate = (who: Person, body: Record<string, unknown>, gone = '') =>
-    passCall(env, who, 'POST', `/vaults/${vault}/rotate${gone && `/${gone}`}`, body)
+  const rotate = (who: Person, body: Record<string, unknown>) =>
+    passCall(env, who, 'POST', `/vaults/${vault}/rotate`, body)
   const resealed = (rev: number) => ({ key: sealed(), body: sealed(120), rev })
   test('covers every item at its revision, renewing its key and body, all at once', async () => {
     vault = await sharedVault(env, ada, bob)
@@ -340,24 +340,19 @@ describe('a new vault key', () => {
     expect(bobs.invites[0]).toMatchObject({ vault, key: null })
     expect(bobs.vaults).toEqual([])
   })
-  test('takes a member out in the same step, or neither happens', async () => {
+  test.each([
+    ['was taken out', () => passCall(env, ada, 'DELETE', `/vaults/${vault}/members/${bob.email}`)],
+    ['left', () => passCall(env, bob, 'DELETE', `/vaults/${vault}/members/${bob.email}`)],
+  ])('is asked for from the moment a member %s until it is made', async (_, ends) => {
     vault = await sharedVault(env, ada, bob)
-    const item = anId()
-    await api.item(ada, vault, item)
-    const emails = async () => (await membersOf(ada)).map((one) => one.email)
-    const members = { [ada.email]: sealed() }
-    const body = { rev: 1, keyVersion: 2, meta: sealed(), items: { [item]: resealed(1) }, members }
-    const both = { ...members, [bob.email]: sealed() }
-    expect((await rotate(ada, { ...body, rev: 2 }, bob.email)).status).toBe(409)
-    expect((await rotate(ada, { ...body, items: {} }, bob.email)).status).toBe(409)
-    expect((await rotate(ada, { ...body, members: both }, bob.email)).status).toBe(400)
-    expect((await rotate(ada, body, 'x')).status).toBe(400)
-    expect(await emails()).toEqual([ada.email, bob.email])
-    expect((await rotate(ada, body, bob.email)).json).toEqual({ rev: 2, keyVersion: 2 })
-    expect(await emails()).toEqual([ada.email])
-    const bobs = await api.changes(bob)
-    expect(bobs.vaults).toMatchObject([{ id: vault, key: null }])
-    expect(bobs.invites).toEqual([])
+    const asked = async (who = ada) => (await api.changes(who)).vaults.find((one) => one.id === vault)?.renew
+    expect(await asked()).toBeUndefined()
+    expect((await ends()).status).toBe(200)
+    expect(await asked()).toBe(true)
+    expect(await asked(bob)).toBeUndefined()
+    const body = { rev: 1, keyVersion: 2, meta: sealed(), items: {}, members: { [ada.email]: sealed() } }
+    expect((await rotate(ada, body)).json).toEqual({ rev: 2, keyVersion: 2 })
+    expect(await asked()).toBeUndefined()
   })
   test('is refused over an older revision or a skipped version, and from an editor', async () => {
     vault = await sharedVault(env, ada, bob)

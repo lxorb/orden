@@ -54,6 +54,7 @@ import {
   invitedMeta,
   invitedState,
   type InvitedRole,
+  keysRenewed,
   memberPerson,
   personFor,
   removedMember,
@@ -227,6 +228,10 @@ export class PassStore {
     } catch {
       return { changed: false, whole: false }
     }
+  }
+  async renewKeys(): Promise<boolean> {
+    const sharing = await this.sharing().catch(() => null)
+    return sharing !== null && (await keysRenewed(sharing))
   }
   get opened(): AbortSignal {
     return this.session.signal

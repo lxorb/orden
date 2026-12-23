@@ -240,15 +240,15 @@ members.put('/vaults/:id/members/:email', async (context) => {
   await tellVault(context, id)
   return context.json({ ok: true })
 })
-export interface Ended {
+interface Ended {
   ended?: string | null
 }
-export function membershipEnded(
+function membershipEnded(
   db: D1Database,
   vault: string,
   email: string,
   allowed: string,
-  by: string | number,
+  by: string,
 ): D1PreparedStatement[] {
   const theirs = `vault_id = ?1 and email = ?2 and role <> 'owner' and state <> 'removed' and ${allowed}`
   return [
@@ -258,9 +258,6 @@ export function membershipEnded(
     `update pass_members set state = 'removed', key = null, seq = ${SEQ} where ${theirs}
       returning user_id as ended`,
   ].map((sql) => db.prepare(sql).bind(vault, email, by))
-}
-export function endedIn(results: readonly D1Result<Ended>[]): string[] {
-  return results.flatMap((one) => one.results.flatMap(({ ended }) => ended ?? []))
 }
 members.delete('/vaults/:id/members/:email', async (context) => {
   const user = context.get('user')
@@ -278,7 +275,7 @@ members.delete('/vaults/:id/members/:email', async (context) => {
     ...membershipEnded(db, id, email, `(?2 = ?3 or ${holdsSql('?1', '?3', 'manager')})`, user.email),
     db.prepare(`update pass_vaults set seq = ${SEQ} where id = ?`).bind(id),
   ])
-  const ended = endedIn(results)
+  const ended = results.flatMap((one) => one.results.flatMap(({ ended }) => ended ?? []))
   if (!ended.length) {
     const after = await vaultFor(context, id, wanted)
     if (after instanceof Response) return after

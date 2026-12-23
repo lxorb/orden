@@ -82,11 +82,14 @@ class PassSync {
       this.state = outcome
       pass.conflict = outcome === 'conflict'
       if (outcome === 'synced') this.at = Date.now()
-      if (outcome === 'synced' && pass.state === 'open' && !this.backfilled) {
+      if (outcome !== 'synced' || pass.state !== 'open') return
+      if (!this.backfilled) {
         const { changed, whole } = await pass.backfillTrust()
+        if (!me.stands()) return
         this.backfilled = whole
         if (changed) unawaited(this.refresh())
       }
+      if (await pass.renewKeys()) unawaited(this.refresh())
     } catch (error) {
       if (!me.stands()) return
       log('warn', `pass: sync stopped: ${error instanceof Error ? error.message : String(error)}`)

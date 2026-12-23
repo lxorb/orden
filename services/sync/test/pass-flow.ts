@@ -78,6 +78,8 @@ export interface Kit {
   invitedState(sharing: Sharing, vault: string, person: PersonShown, role: Role): Promise<string>
   confirmedMember(sharing: Sharing, vault: string, person: PersonShown): Promise<void>
   removedMember(sharing: Sharing, vault: string, email: string): Promise<void>
+  keysRenewed(sharing: Sharing): Promise<boolean>
+  Refused: new (status: number, message: string, body: unknown) => Error
   personFor(sharing: Sharing, email: string): Promise<PersonShown>
   confirmedPerson(rows: unknown, person: PersonShown): Promise<PersonShown>
   acceptedInvite(sharing: Sharing, invite: Invite): Promise<void>

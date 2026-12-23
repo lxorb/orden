@@ -69,6 +69,7 @@ function deviceVaultOf(row: WireVault, key: string, pub: string, accepted: Accep
     proof: row.proof,
     accepted,
     handovers: row.handovers,
+    ...(row.renew ? { renew: true } : {}),
   }
 }
 async function openedMeta(key: Uint8Array<ArrayBuffer>, id: string, sealed: string): Promise<VaultMeta | null> {

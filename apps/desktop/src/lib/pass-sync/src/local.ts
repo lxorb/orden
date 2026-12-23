@@ -35,6 +35,7 @@ export interface VaultRow {
   proof?: KeyProof | null
   accepted?: Accepted | null
   handovers?: Handover[]
+  renew?: true
 }
 export interface ItemRow {
   vault: string

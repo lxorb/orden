@@ -2,7 +2,7 @@ import type { Item, Login, Role } from '@orden/pass/types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { call, type TestEnv, testEnv } from './harness'
 import { content, type Device, FAST, Flow, kit, type Kit, login, names, ORIGIN, PASSWORD } from './pass-flow'
-import { type Person, person } from './pass-fakes'
+import { anId, pass, passCall, type Person, person } from './pass-fakes'
 
 const HOUR = 3600e3
 let env: TestEnv
@@ -124,6 +124,68 @@ describe('sharing a vault', () => {
   })
 })
 describe('removing a member', () => {
+  type Rotate = (vault: string, sent: { members: Record<string, string> }) => Promise<unknown>
+  const rotating = ({ api }: ReturnType<typeof sharing>) => api as typeof api & { rotate: Rotate }
+  test.each([
+    [409, 'a new key covers every member and every item'],
+    [413, 'too large'],
+    [503, 'busy'],
+  ])(
+    'is done at once, also where the new key is answered %i, and the next manager makes one',
+    async (status, error) => {
+      const { a, vault, id } = await family()
+      const b = await joined(a, vault, bob, 'editor')
+      const c = await joined(a, vault, cy, 'manager')
+      const real = sharing(a, ada)
+      const rotate = () => Promise.reject(new k.Refused(status, error, { error }))
+      const api = Object.assign(Object.create(real.api) as typeof real.api, { rotate })
+      await expect(k.removedMember({ ...real, api }, vault, bob.email)).rejects.toThrow()
+      await expect(apiOf(bob).allVaultItems(vault)).rejects.toThrow()
+      const old = b.held!.vaults.get(vault)!.key
+      expect(await synced(c, cy)).toBe('synced')
+      expect(await k.keysRenewed(sharing(c, cy))).toBe(true)
+      expect(await synced(c, cy)).toBe('synced')
+      expect(await k.keysRenewed(sharing(c, cy))).toBe(false)
+      const [row] = await apiOf(ada).allVaultItems(vault)
+      expect(row?.keyVersion).toBe(2)
+      await expect(k.openItem(old, vault, id, row!.key, row!.body, 2)).rejects.toThrow()
+      expect(await synced(a, ada)).toBe('synced')
+      expect(content(a, id).title).toBe('Bank')
+    },
+  )
+  test('is done at once, also where an item does not open, and the key is new once that item is gone', async () => {
+    const { a, vault } = await family()
+    await joined(a, vault, bob, 'editor')
+    const shut = anId()
+    expect((await pass(env).item(bob, vault, shut)).status).toBe(200)
+    await expect(k.removedMember(sharing(a, ada), vault, bob.email)).rejects.toThrow('could not be opened')
+    await expect(apiOf(bob).allVaultItems(vault)).rejects.toThrow()
+    expect(await synced(a, ada)).toBe('synced')
+    expect(await k.keysRenewed(sharing(a, ada))).toBe(false)
+    expect(await synced(a, ada)).toBe('synced')
+    flow.seen.length = 0
+    expect(await k.keysRenewed(sharing(a, ada))).toBe(false)
+    expect(flow.seen).toEqual([])
+    expect((await passCall(env, ada, 'DELETE', `/items/${vault}/${shut}?rev=1`)).status).toBe(200)
+    expect(await synced(a, ada)).toBe('synced')
+    expect(await k.keysRenewed(sharing(a, ada))).toBe(true)
+  })
+  test.each([
+    [503, 2],
+    [413, 1],
+  ])('asks for the new key after two syncs, both answered %i, %i times', async (status, times) => {
+    const { a, vault } = await family()
+    await joined(a, vault, bob, 'editor')
+    await apiOf(bob).removeMember(vault, bob.email)
+    const rotate = vi.fn(() => Promise.reject(new k.Refused(status, 'no', { error: 'no' })))
+    for (let round = 0; round < 2; round++) {
+      expect(await synced(a, ada)).toBe('synced')
+      const real = sharing(a, ada)
+      const api = Object.assign(Object.create(real.api) as typeof real.api, { rotate })
+      expect(await k.keysRenewed({ ...real, api })).toBe(false)
+    }
+    expect(rotate).toHaveBeenCalledTimes(times)
+  })
   test('renews the vault key, so what is written after cannot be opened with the old one', async () => {
     const { a, vault, id } = await family()
     const b = await joined(a, vault, bob, 'editor')
@@ -247,8 +309,7 @@ describe('removing a member', () => {
     const real = sharing(a, ada)
     const before = await real.api.members(vault)
     const sentTo: string[][] = []
-    type Rotating = (vault: string, gone: string, sent: { members: Record<string, string> }) => Promise<unknown>
-    const held = real.api as typeof real.api & { rotate: Rotating }
+    const held = rotating(real)
     const rotate = held.rotate.bind(held)
     const members = held.members.bind(held)
     const api = Object.assign(Object.create(held) as typeof held, {
@@ -257,9 +318,9 @@ describe('removing a member', () => {
         const kept = before.filter((one) => !now.some((there) => there.email === one.email))
         return [...now, ...kept]
       },
-      rotate: async (asked: string, gone: string, sent: { members: Record<string, string> }) => {
+      rotate: async (asked: string, sent: { members: Record<string, string> }) => {
         sentTo.push(Object.keys(sent.members))
-        return await rotate(asked, gone, sent)
+        return await rotate(asked, sent)
       },
     })
     await k.removedMember({ ...real, api }, vault, bob.email)

@@ -12,6 +12,7 @@ const server = vi.hoisted(() => ({
   begun: 0,
   lock: vi.fn(),
   backfill: vi.fn(() => Promise.resolve({ changed: false, whole: true })),
+  renew: vi.fn(() => Promise.resolve(false)),
 }))
 vi.mock('../../platform/src/log', () => ({ log: () => undefined }))
 vi.mock('../../gates/src/api', () => ({ passOn: () => true }))
@@ -27,6 +28,7 @@ vi.mock('./store.svelte', () => ({
     accountHeard: () => undefined,
     lock: server.lock,
     backfillTrust: server.backfill,
+    renewKeys: server.renew,
   },
 }))
 vi.mock('./exchange', () => ({
@@ -75,6 +77,15 @@ describe('the passwords synced for an account', () => {
     server.backfill.mockResolvedValueOnce({ changed: false, whole: false })
     for (let round = 0; round < 3; round++) await passSync.refresh()
     expect(server.backfill).toHaveBeenCalledTimes(2)
+  })
+  test('look for a vault that needs a new key after every sync, and sync once more when one was made', async () => {
+    for (let round = 0; round < 3; round++) await passSync.refresh()
+    server.renew.mockClear()
+    server.renew.mockResolvedValueOnce(true)
+    server.begun = 0
+    await passSync.refresh()
+    await vi.waitFor(() => expect(server.renew).toHaveBeenCalledTimes(2))
+    expect(server.begun).toBe(2)
   })
   test('keep nothing of when or who once the account signs out', async () => {
     await passSync.refresh()

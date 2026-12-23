@@ -58,6 +58,7 @@ export interface VaultRow {
   proof: KeyProof | null
   handovers: Handover[]
   accepted: Accepted | null
+  renew?: true
 }
 export interface ItemRow {
   vault: string
@@ -205,7 +206,8 @@ export function vaultRowIn(value: unknown): VaultRow | null {
     !isCount(members)
   )
     return null
-  return { id, rev, meta, key, keyVersion, role, owner, members, deleted, proof, handovers, accepted }
+  const renew = raw.renew === true ? { renew: true as const } : {}
+  return { id, rev, meta, key, keyVersion, role, owner, members, deleted, proof, handovers, accepted, ...renew }
 }
 export function itemRowIn(value: unknown): ItemRow | null {
   const { vault, id, rev, key, body, keyVersion, at, deleted } = fieldsOf(value)
