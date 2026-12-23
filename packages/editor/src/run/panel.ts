@@ -1,7 +1,8 @@
 import { type Transaction, type EditorState, type Range, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView } from '@codemirror/view'
 import { opensFence } from '../fence'
-import { pressedByKey } from '../press'
+import { glyph } from '../icon'
+import { pressed } from '../press'
 import { OrdenWidget, roomFor } from '../live-preview/widget'
 import type { RunLine } from './protocol'
 
@@ -140,20 +141,15 @@ class RunPanelWidget extends OrdenWidget {
       stop.className = 'orden-run-stop'
       stop.type = 'button'
       stop.textContent = 'Stop'
-      const halt = () =>
+      pressed(stop, () =>
         view.dispatch({
           effects: closeRun.of({
             run: panel.run,
             status: 'stopped',
             elapsed: Date.now() - panel.startedAt,
           }),
-        })
-      stop.addEventListener('mousedown', (event) => {
-        event.preventDefault()
-        event.stopPropagation()
-        halt()
-      })
-      pressedByKey(stop, halt)
+        }),
+      )
       bar.append(stop)
     }
     const dismiss = document.createElement('button')
@@ -161,14 +157,8 @@ class RunPanelWidget extends OrdenWidget {
     dismiss.type = 'button'
     dismiss.title = 'Dismiss'
     dismiss.setAttribute('aria-label', 'Dismiss')
-    dismiss.append(cross())
-    const drop = () => view.dispatch({ effects: dropRun.of(panel.run) })
-    dismiss.addEventListener('mousedown', (event) => {
-      event.preventDefault()
-      event.stopPropagation()
-      drop()
-    })
-    pressedByKey(dismiss, drop)
+    dismiss.append(glyph(['M4 4l6 6', 'M10 4l-6 6']))
+    pressed(dismiss, () => view.dispatch({ effects: dropRun.of(panel.run) }))
     bar.append(dismiss)
     const output = document.createElement('div')
     output.className = 'orden-run-output'
@@ -204,14 +194,4 @@ class RunPanelWidget extends OrdenWidget {
     if (panel.status === 'timeout') return `Timed out after ${Math.round(panel.elapsed / 1000)} s`
     return ''
   }
-}
-function cross(): SVGElement {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('viewBox', '0 0 14 14')
-  for (const d of ['M4 4l6 6', 'M10 4l-6 6']) {
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-    path.setAttribute('d', d)
-    svg.append(path)
-  }
-  return svg
 }

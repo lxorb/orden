@@ -8,6 +8,7 @@ import {
   ViewPlugin,
   type ViewUpdate,
 } from '@codemirror/view'
+import { gripDots } from '../icon'
 import { OrdenWidget } from '../live-preview/widget'
 import { landing, moveBlock } from './move'
 import { blockAt, blocksIn, type BlockSpan, withListIds, writtenLine } from './span'
@@ -43,14 +44,6 @@ const carrying = StateField.define<Carrying | null>({
       return Decoration.set(marks, true)
     }),
 })
-function grip(): SVGElement {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('viewBox', '0 0 10 14')
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-  path.setAttribute('d', 'M3 3h.01M3 7h.01M3 11h.01M7 3h.01M7 7h.01M7 11h.01')
-  svg.append(path)
-  return svg
-}
 export function landingMark(state: EditorState, at: number): { line: Line; under: boolean } {
   const doc = state.doc
   if (at < doc.length) return { line: doc.lineAt(at), under: false }
@@ -101,7 +94,7 @@ class BlockHandleWidget extends OrdenWidget {
     mark.className = 'orden-block-handle'
     mark.setAttribute('aria-label', 'Move this block')
     mark.tabIndex = -1
-    mark.append(grip())
+    mark.append(gripDots())
     mark.addEventListener('mousedown', (event) => {
       event.preventDefault()
       event.stopPropagation()

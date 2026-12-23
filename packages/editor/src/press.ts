@@ -1,10 +1,18 @@
-export function pressedByKey(node: HTMLElement, onPress: () => void): void {
+function pressedByKey(node: HTMLElement, onPress: () => void): void {
   node.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
     event.stopPropagation()
     onPress()
   })
+}
+export function pressed(node: HTMLElement, onPress: (event?: MouseEvent) => void): void {
+  node.addEventListener('mousedown', (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    onPress(event)
+  })
+  pressedByKey(node, () => onPress())
 }
 const STILL = 8
 const touching = (event: PointerEvent) => event.pointerType === 'touch' || event.pointerType === 'pen'

@@ -10,6 +10,7 @@ import {
 import { EditorState, type Extension, Prec } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { emojiCompletions } from './emoji'
+import { svgOf } from './icon'
 import { once } from './once'
 import { isSlash, listScrollbar, SLASH_TYPED, slashCompletions, slashShape } from './slash'
 import { snippetCompletions } from './snippets'
@@ -20,22 +21,10 @@ const PROSE_PAIRS = Prec.lowest(
   EditorState.languageData.of(() => [{ closeBrackets: { brackets: ['(', '[', '{', '"'] } }]),
 )
 const popupKeys = completionKeymap.filter((binding) => binding.key !== 'Ctrl-Space')
-const SVG = 'http://www.w3.org/2000/svg'
 function iconOf(completion: Completion): Node | null {
   const shape = slashShape(completion)
   if (shape === undefined) return null
-  const svg = document.createElementNS(SVG, 'svg')
-  svg.setAttribute('class', 'orden-slash-icon')
-  svg.setAttribute('viewBox', '0 0 24 24')
-  svg.setAttribute('aria-hidden', 'true')
-  for (const [tag, attrs] of shape ?? []) {
-    const part = document.createElementNS(SVG, tag)
-    for (const [name, value] of Object.entries(attrs)) {
-      if (value !== undefined) part.setAttribute(name, String(value))
-    }
-    svg.append(part)
-  }
-  return svg
+  return svgOf({ class: 'orden-slash-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, shape ?? [])
 }
 const HINT = Decoration.mark({ class: 'orden-slash-hint' })
 function hintAt(state: EditorState): DecorationSet {

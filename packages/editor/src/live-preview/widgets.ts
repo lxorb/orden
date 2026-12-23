@@ -3,9 +3,9 @@ import { COPY_CODE } from '@orden/markdown/code'
 import { OrdenWidget, type Place } from './widget'
 import { EditorSelection } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { iconElement } from '../icon'
+import { glyph, iconElement } from '../icon'
 import { fenceCodeAt } from '../fence'
-import { pressedByKey } from '../press'
+import { pressed } from '../press'
 import { isRunnableLanguage, runFence, runnableFenceAt } from '../run/door'
 import { isAiLanguage } from '../ai/block'
 import { aiFenceAt, aiRuns, askAiFence, stopAskAt } from '../ai/run'
@@ -154,13 +154,9 @@ export class FenceHeaderWidget extends OrdenWidget {
     label.title = 'Set the language'
     label.textContent = this.language || 'plain'
     if (!this.language) label.classList.add('orden-fence-unset')
-    const edit = () => view.state.readOnly || this.editLanguage(view, label, bar, info.at)
-    label.addEventListener('mousedown', (event) => {
-      event.preventDefault()
-      event.stopPropagation()
-      edit()
+    pressed(label, () => {
+      if (!view.state.readOnly) this.editLanguage(view, label, bar, info.at)
     })
-    pressedByKey(label, edit)
     controls.append(label)
     if (isRunnableLanguage(this.language)) controls.append(this.runButton(view, block))
     else if (isAiLanguage(this.language) && aiRuns()) controls.append(this.askButton(view, block))
@@ -169,19 +165,9 @@ export class FenceHeaderWidget extends OrdenWidget {
     copy.type = 'button'
     copy.title = COPY_CODE.title
     copy.setAttribute('aria-label', COPY_CODE.label)
-    const draw = (paths: string[]) => {
-      copy.replaceChildren()
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-      svg.setAttribute('viewBox', COPY_CODE.box)
-      for (const d of paths) {
-        const shape = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-        shape.setAttribute('d', d)
-        svg.append(shape)
-      }
-      copy.append(svg)
-    }
+    const draw = (paths: string[]) => copy.replaceChildren(glyph(paths, COPY_CODE.box))
     draw(COPY_CODE.sheets)
-    const take = () => {
+    pressed(copy, () => {
       navigator.clipboard
         .writeText(fenceCodeAt(view.state, block.at))
         .then(() => {
@@ -195,13 +181,7 @@ export class FenceHeaderWidget extends OrdenWidget {
           }, COPY_CODE.shownFor)
         })
         .catch(() => undefined)
-    }
-    copy.addEventListener('mousedown', (event) => {
-      event.preventDefault()
-      event.stopPropagation()
-      take()
     })
-    pressedByKey(copy, take)
     controls.append(copy)
     const over = (event: Event) => {
       const target = event.target
@@ -232,18 +212,8 @@ export class FenceHeaderWidget extends OrdenWidget {
     button.type = 'button'
     button.title = title
     button.setAttribute('aria-label', spoken)
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-    svg.setAttribute('viewBox', '0 0 14 14')
-    const shape = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-    shape.setAttribute('d', path)
-    svg.append(shape)
-    button.append(svg)
-    button.addEventListener('mousedown', (event) => {
-      event.preventDefault()
-      event.stopPropagation()
-      press()
-    })
-    pressedByKey(button, press)
+    button.append(glyph([path]))
+    pressed(button, press)
     return button
   }
   private runButton(view: EditorView, block: Place): HTMLElement {

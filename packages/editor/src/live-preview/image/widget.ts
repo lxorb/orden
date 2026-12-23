@@ -1,5 +1,6 @@
 import { EditorSelection, type EditorState, type TransactionSpec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import { glyph } from '../../icon'
 import { pressedByPointer } from '../../press'
 import { imageNotes, imageResolver } from '../../images'
 import { OrdenWidget } from '../widget'
@@ -25,16 +26,6 @@ function showSize(target: HTMLElement, zoom: number, natural: number | undefined
       return part
     }),
   )
-}
-function icon(paths: string[]): SVGSVGElement {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('viewBox', '0 0 14 14')
-  for (const d of paths) {
-    const shape = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-    shape.setAttribute('d', d)
-    svg.append(shape)
-  }
-  return svg
 }
 const ICONS = {
   open: ['M6 2.5H2.5V6', 'M8 2.5h3.5V6', 'M6 11.5H2.5V8', 'M8 11.5h3.5V8'],
@@ -131,7 +122,7 @@ export class ImageWidget extends OrdenWidget {
     missing.className = 'orden-image-missing'
     missing.title = 'Image not found'
     const path = document.createElement('span')
-    missing.append(icon(ICONS.missing), path)
+    missing.append(glyph(ICONS.missing), path)
     box.append(missing)
     const src = this.address
     frame.dataset.src = src
@@ -285,27 +276,27 @@ export class ImageWidget extends OrdenWidget {
       if (image.zoom !== 100 || image.width) rewrite(view, image, withZoom(image, 100, 0), 'input.image.resize')
       view.focus()
     })
-    button('orden-image-open', 'Open image', icon(ICONS.open), (image) => {
+    button('orden-image-open', 'Open image', glyph(ICONS.open), (image) => {
       const picture = partsOf(frame)?.image
       if (picture && !frame.classList.contains('is-broken'))
         void import('./lightbox').then((one) => one.openLightbox(picture.src, image.alt, view))
     })
-    const copy = button('orden-image-copy', 'Copy link', icon(ICONS.link), (image) => {
+    const copy = button('orden-image-copy', 'Copy link', glyph(ICONS.link), (image) => {
       navigator.clipboard
         .writeText(image.src)
         .then(() => {
           copy.classList.add('is-copied')
           copy.title = 'Copied'
-          copy.replaceChildren(icon(ICONS.copied))
+          copy.replaceChildren(glyph(ICONS.copied))
           window.setTimeout(() => {
             copy.classList.remove('is-copied')
             copy.title = 'Copy link'
-            copy.replaceChildren(icon(ICONS.link))
+            copy.replaceChildren(glyph(ICONS.link))
           }, 1400)
         })
         .catch(() => undefined)
     })
-    button('orden-image-source', 'Edit markdown', icon(ICONS.source), (image) => {
+    button('orden-image-source', 'Edit markdown', glyph(ICONS.source), (image) => {
       view.focus()
       view.dispatch({
         selection: EditorSelection.cursor(sourceCaret(view.state, image)),
@@ -313,7 +304,7 @@ export class ImageWidget extends OrdenWidget {
         userEvent: 'select',
       })
     })
-    button('orden-image-delete', 'Delete image', icon(ICONS.trash), (image) => remove(view, image))
+    button('orden-image-delete', 'Delete image', glyph(ICONS.trash), (image) => remove(view, image))
     return { tools, size }
   }
   private startResize(event: PointerEvent, view: EditorView, frame: HTMLElement, handle: HTMLElement) {
