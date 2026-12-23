@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { Facts, retried, quietly } from '../../ui-kit/src/api'
+  import { Facts } from '../../ui-kit/src/api'
+  import { Avatar } from '../../faces/src/api'
   import { type share as shareStore, whoIs } from '../../sharing/src/api'
   import { account, called } from '../../accounts/src/api'
-  import type { Face, Member, MemberRole, Sharing } from '../../accounts/src/api'
+  import type { Member, MemberRole, Sharing } from '../../accounts/src/api'
   import { agoShort, Select } from '../../ui-controls/src/api'
   import { dur, fade, localDate } from '../../platform/src/api'
+  import { showProfile } from './card.svelte'
   import { ADMIN, ROLES } from './roles'
 
   const { store, manages, titled = true }: { store: typeof shareStore; manages: boolean; titled?: boolean } = $props()
@@ -15,13 +17,9 @@
       !!account.user &&
       (who.owner.id ? who.owner.id === account.user.id : who.owner.email === account.user.email),
   )
-  type Waiting = Sharing['requests'][number]
-  function name(person: Member | Waiting): string {
+  type Person = Member | Sharing['requests'][number] | Sharing['owner']
+  function name(person: Person): string {
     return person.email ? called({ name: person.name, email: person.email }) : (person.name ?? '')
-  }
-  function subtitle(person: Member): (string | null | false)[] {
-    if (person.guest) return [person.email, 'Guest']
-    return [person.email, person.pending && 'Invited']
   }
   let opened = $state<string | null>(null)
   function seen(person: Member): (string | null)[] {
@@ -31,24 +29,8 @@
       person.place ?? null,
     ]
   }
-  const faceOf = (person: Member | Waiting | Sharing['owner'], named: string): Face => ({
-    name: named,
-    avatar: person.avatar ?? null,
-    key: person.id ?? person.email ?? ('guest' in person ? person.guest : null) ?? '',
-  })
-  const pressFor = (person: { id?: string | null }) => {
-    const id = person.id
-    return id
-      ? (event: MouseEvent) => {
-          const from = event.currentTarget as Element
-          void import('./card.svelte').then((card) => {
-            card.showProfile(id, from, store.spaceId)
-          })
-        }
-      : undefined
-  }
-  const avatars = retried(() => import('../../faces/src/api').then((one) => ({ default: one.Avatar })))
-  const roleOf = (person: Member) => (person.admin ? 'admin' : person.role)
+  const pressFor = ({ id }: Person) =>
+    id ? (event: MouseEvent) => showProfile(id, event.currentTarget as Element, store.spaceId) : undefined
   function menuFor(person: Member) {
     return [
       ...ROLES,
@@ -64,10 +46,19 @@
   }
 </script>
 
-{#snippet face(worn: Face, press: ((event: MouseEvent) => void) | undefined)}
-  {#await quietly(avatars()) then got}
-    <got.default face={worn} onpress={press} />
-  {/await}
+{#snippet face(person: Person)}
+  <Avatar
+    face={{
+      name: name(person),
+      avatar: person.avatar ?? null,
+      key: person.id ?? person.email ?? ('guest' in person ? person.guest : null) ?? '',
+    }}
+    onpress={pressFor(person)}
+  />
+{/snippet}
+{#snippet named(person: Member)}
+  {name(person)}
+  <small><Facts parts={[person.email, person.guest ? 'Guest' : person.pending && 'Invited']} /></small>
 {/snippet}
 
 {#if !who}
@@ -93,7 +84,7 @@
         class:waiting={store.waiting(whoIs(person))}
         transition:fade={{ duration: dur(130) }}
       >
-        {@render face(faceOf(person, name(person)), pressFor(person))}
+        {@render face(person)}
         <span class="name">
           {name(person)}
           <small>{person.email ?? 'Guest'}</small>
@@ -115,7 +106,7 @@
   {#if titled}<h3>Who has access</h3>{/if}
 
   <div class="row person orden-setting" class:setting={!titled}>
-    {@render face(faceOf(who.owner, called(who.owner)), pressFor(who.owner))}
+    {@render face(who.owner)}
     <span class="name">
       <span class="named"
         ><bdi class="who">{called(who.owner)}</bdi>
@@ -134,7 +125,7 @@
       transition:fade={{ duration: dur(130) }}
     >
       <span class="worn" class:pending={person.pending}>
-        {@render face(faceOf(person, name(person)), pressFor(person))}
+        {@render face(person)}
       </span>
       {#if seen(person).some(Boolean)}
         {@const open = opened === whoIs(person)}
@@ -144,21 +135,17 @@
           aria-expanded={open}
           onclick={() => (opened = open ? null : whoIs(person))}
         >
-          {name(person)}
-          <small><Facts parts={subtitle(person)} /></small>
+          {@render named(person)}
           {#if open}
             <small class="seen"><Facts parts={seen(person)} /></small>
           {/if}
         </button>
       {:else}
-        <span class="name">
-          {name(person)}
-          <small><Facts parts={subtitle(person)} /></small>
-        </span>
+        <span class="name">{@render named(person)}</span>
       {/if}
       <div>
         <Select
-          value={roleOf(person)}
+          value={person.admin ? 'admin' : person.role}
           options={menuFor(person)}
           onchange={(choice: string) => chose(person, choice)}
           label="Role"

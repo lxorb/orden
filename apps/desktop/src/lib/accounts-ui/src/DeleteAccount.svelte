@@ -1,11 +1,9 @@
 <script lang="ts">
   import { unawaited } from '@orden/contracts'
   import { onMount } from 'svelte'
-  import { account } from '../../accounts/src/api'
-  import { fromServer, request } from '../../accounts/src/api'
-  import { region } from '../../platform/src/api'
+  import { account, fromServer, request, type SignIn } from '../../accounts/src/api'
+  import { dur, fade, region } from '../../platform/src/api'
   import { message } from '../../ui-kit/src/api'
-  import { dur, fade } from '../../platform/src/api'
   import { markLeaving } from './leaving'
 
   const { onend }: { onend: () => void } = $props()
@@ -22,41 +20,34 @@
   let resendIn = $state(0)
   let field = $state<HTMLInputElement | null>(null)
   let ticket: string | null = null
-  async function mail() {
+  async function step(otherwise: string, run: (me: SignIn) => Promise<void>) {
     if (!account.me || busy) return
     busy = true
     wrong = null
     try {
+      await run(account.me)
+    } catch (error) {
+      wrong = message(error, otherwise)
+    } finally {
+      busy = false
+    }
+  }
+  const mail = () =>
+    step('could not reach the server', async (token) => {
       const sent = await request<{ resendIn: number; keptDays?: unknown }>('/v1/account/delete/code', {
-        token: account.me,
+        token,
         body: {},
       })
       keptDays = typeof sent.keptDays === 'number' && sent.keptDays > 0 ? sent.keptDays : 0
       countDown(sent.resendIn)
       field?.focus()
-    } catch (error) {
-      wrong = message(error, 'could not reach the server')
-    } finally {
-      busy = false
-    }
-  }
-  async function prove() {
-    if (!account.me || busy) return
-    busy = true
-    wrong = null
-    try {
-      const proved = await request<{ ticket: string }>('/v1/account/delete/verify', {
-        token: account.me,
-        body: { code },
-      })
+    })
+  const prove = () =>
+    step('that code is not right', async (token) => {
+      const proved = await request<{ ticket: string }>('/v1/account/delete/verify', { token, body: { code } })
       ticket = proved.ticket
       stage = 'sure'
-    } catch (error) {
-      wrong = message(error, 'that code is not right')
-    } finally {
-      busy = false
-    }
-  }
+    })
   async function leave() {
     const { me } = account
     const email = account.user?.email
