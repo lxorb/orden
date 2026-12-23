@@ -81,7 +81,7 @@ function typed(text: string) {
 const button = (label: string) =>
   [...target.querySelectorAll('button')].find((one) => one.textContent.trim() === label) ?? null
 describe('the time tracker as a tab', () => {
-  test('the picker makes an activity that does not exist yet and starts it at once', () => {
+  test('the picker makes an activity that does not exist yet and starts it at once', async () => {
     time.addActivity('Work')
     shown(TimeTab, { tab: tab() })
     pressed(target.querySelector('[data-time-now] [data-time-pick]'))
@@ -95,6 +95,7 @@ describe('the time tracker as a tab', () => {
     flushSync()
     expect(time.activities.map((one) => one.name).sort()).toEqual(['Lunch', 'Work'])
     expect(time.running.map((one) => time.activity(one.activity)?.name)).toEqual(['Lunch'])
+    await vi.waitFor(() => expect(document.querySelector('[data-time-activities]')).toBeNull())
     pressed(target.querySelector('[data-time-now] [data-time-pick]'))
     typed('work')
     expect(document.querySelector('[data-time-create]')).toBeNull()
