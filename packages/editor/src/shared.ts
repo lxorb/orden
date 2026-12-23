@@ -439,8 +439,8 @@ export class SharedDoc {
   private made(changes: ChangeSet) {
     if (this.held) {
       const theirs = this.held
-      this.held = theirs.map(changes, true)
-      this.onLocal?.(changes.map(theirs))
+      this.held = theirs.map(changes)
+      this.onLocal?.(changes.map(theirs, true))
     } else {
       this.onLocal?.(changes)
     }
