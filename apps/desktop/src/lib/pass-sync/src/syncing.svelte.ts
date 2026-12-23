@@ -2,7 +2,7 @@ import type { Invite } from '@orden/pass/wire'
 import { untrack } from 'svelte'
 import { account, BASE, request, type SignIn } from '../../accounts/src/api'
 import { unawaited } from '@orden/contracts'
-import { everyInFront, sentQuiet, roomDelay, log } from '../../platform/src/api'
+import { everyInFront, sentQuiet, retrying, log } from '../../platform/src/api'
 import { passOn } from '../../gates/src/api'
 import { hub } from '../../sync-client/src/api'
 import { deviceRows } from './device-rows'
@@ -103,21 +103,13 @@ let started = false
 export function startPassSync(): void {
   if (started) return
   started = true
-  let retry: ReturnType<typeof setTimeout> | undefined
-  let tries = 0
   const synced = async () => {
-    clearTimeout(retry)
-    if (!passOn()) return
-    await passSync.refresh()
-    clearTimeout(retry)
-    if (passSync.state !== 'offline') {
-      tries = 0
-      return
-    }
-    tries++
-    retry = setTimeout(now, roomDelay(tries))
+    if (passOn()) await passSync.refresh()
+    if (passOn() && passSync.state === 'offline') retry.again()
+    else retry.rest()
   }
-  const now = () => void synced()
+  const retry = retrying(() => void synced())
+  const { now } = retry
   pass.synced = synced
   pass.onLocalChange(sentQuiet(now, SETTLE))
   hub.on('pass', now)
