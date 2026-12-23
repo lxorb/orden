@@ -1,9 +1,18 @@
+import { addDays } from '@orden/bases'
 import { runCommand } from '@orden/contracts'
 import { untrack } from 'svelte'
 import { modes } from '../../modes/src/api'
 import { askToShow, notify } from '../../notify/src/api'
-import { heldForLife, invoke, isDesktop } from '../../platform/src/api'
-import { keepMoments, type Reminder, setMoments, startTodos, tickTask, todos } from '../../tasks-model/src/api'
+import { dayOf, heldForLife, instantAt, invoke, isDesktop } from '../../platform/src/api'
+import {
+  keepMoments,
+  REMIND_AT,
+  type Reminder,
+  setMoments,
+  startTodos,
+  tickTask,
+  todos,
+} from '../../tasks-model/src/api'
 import { eachMinute } from '../../ui-controls/src/api'
 import { hearHere } from '../../windows/src/api'
 import { type Host, Scheduler } from './scheduler'
@@ -14,9 +23,8 @@ const later = (run: () => void, ms: number) => {
   return () => clearTimeout(timer)
 }
 function untilTomorrow(at: number): number {
-  const day = new Date(at)
-  const nine = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1, 9, 0)
-  return Math.max(1, Math.round((nine.getTime() - at) / 60_000))
+  const next = instantAt(addDays(dayOf(at), 1), REMIND_AT)
+  return Math.max(1, Math.round((next - at) / 60_000))
 }
 const showTodos = () => void runCommand('views.todos')
 const host: Host = {

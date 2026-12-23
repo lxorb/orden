@@ -1,9 +1,9 @@
 import { otherOccurrence, timesWith, timeWithoutDay } from '@orden/bases'
 import { err, failure, ok, type Result, turned, unlike, unawaited } from '@orden/contracts'
 import type { InboxFields } from '@orden/sync-core'
-import { log, oneAtATime, sentQuiet } from '../../platform/src/api'
+import { dayOf, log, oneAtATime, sentQuiet } from '../../platform/src/api'
 import { TodoRecords, type TodoDisk, type TodoServer } from './records'
-import { dayOf, nextOrder } from './query'
+import { nextOrder } from './query'
 import { type Board, type BoardChange, BOARD_ID, boardFields, boardOf } from './board'
 import {
   checkedPatch,

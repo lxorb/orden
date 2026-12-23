@@ -1,5 +1,5 @@
 import type { Arrived } from '@orden/contracts'
-import { isRecord, isString, parsed } from '../../platform/src/api'
+import { clockOf, instantAt, isRecord, isString, parsed } from '../../platform/src/api'
 import { type LaidOut, occurrenceField, REMIND_AT, sortedTodos, type Todo } from '../../tasks-model/src/api'
 import type { TodoScreen, TodoView } from './nav.svelte'
 import { inView } from './views'
@@ -27,8 +27,8 @@ export function sharedWords({ subject, items }: Arrived): string {
 }
 export function remindWords(before: number): string {
   if (before < 0) return 'Off'
-  const at = new Date(2000, 0, 1, REMIND_AT, -before)
-  return `At ${String(at.getHours())}:${String(at.getMinutes()).padStart(2, '0')}`
+  const at = instantAt('2000-01-01', REMIND_AT) - before * 60_000
+  return `At ${clockOf(at).replace(/^0/, '')}`
 }
 export function planOf({ coming, due, late, asked }: LaidOut): string {
   return JSON.stringify({

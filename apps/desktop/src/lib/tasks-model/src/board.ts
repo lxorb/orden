@@ -1,6 +1,6 @@
-import { isOverdue } from '@orden/bases'
+import { addDays, isOverdue } from '@orden/bases'
 import type { InboxFields } from '@orden/sync-core'
-import { dayIn, dayOf, groupedByLabel } from './query'
+import { dayIn, groupedByLabel } from './query'
 import { isPriority, PRIORITY_NAMES, type Priority, type Todo, type TodoPatch } from './todo'
 
 export const GROUPINGS = ['label', 'deadline', 'priority'] as const
@@ -52,10 +52,6 @@ export function boardFields(change: BoardChange, held: InboxFields | null): Inbo
   const keys = GROUPINGS.flatMap((one): [string, string[]][] => (columns[one] ? [[one, [...columns[one]]]] : []))
   return { ...(held?.kind === BOARD_KIND ? {} : { kind: BOARD_KIND }), ...rest, ...Object.fromEntries(keys) }
 }
-export function dayAfter(day: string, days: number): string {
-  const [year = 0, month = 1, date = 1] = day.split('-').map(Number)
-  return dayOf(new Date(year, month - 1, date + days))
-}
 const WEEK = 7
 type Due = 'overdue' | 'today' | 'tomorrow' | 'week' | 'later' | 'none'
 const DUES: readonly { key: Due; name: string }[] = [
@@ -72,8 +68,8 @@ export function dueOf(todo: Pick<Todo, 'deadline' | 'deadlineTime'>, now: string
   if (deadline === null) return 'none'
   if (isOverdue(todo, now)) return 'overdue'
   if (deadline === today) return 'today'
-  if (deadline === dayAfter(today, 1)) return 'tomorrow'
-  return deadline <= dayAfter(today, WEEK) ? 'week' : 'later'
+  if (deadline === addDays(today, 1)) return 'tomorrow'
+  return deadline <= addDays(today, WEEK) ? 'week' : 'later'
 }
 const DUE_DAYS: Readonly<Record<Exclude<Due, 'overdue' | 'none'>, number>> = {
   today: 0,
@@ -156,7 +152,7 @@ export function columnPatch(grouping: Grouping, key: string, today: string): Tod
     return isPriority(priority) ? { priority } : null
   }
   if (key === 'none') return { deadline: null }
-  if (key in DUE_DAYS) return { deadline: dayAfter(today, DUE_DAYS[key as keyof typeof DUE_DAYS]) }
+  if (key in DUE_DAYS) return { deadline: addDays(today, DUE_DAYS[key as keyof typeof DUE_DAYS]) }
   return null
 }
 export function dueOn(todo: Todo, deadline: string | null, now: string): TodoPatch {
