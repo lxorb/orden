@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { indexWithout, nextCard, orderAfter, type Pending, withPending } from './board'
 import { mergedOrder } from './edit'
 import { noteRow } from './fixture'
-import { rowKey } from './list-items'
 
 const row = (name: string): Row => noteRow(`${name}.md`)
 const names = (rows: readonly Row[]) => rows.map((one) => one.file.basename)
@@ -40,16 +39,17 @@ describe('mergedOrder', () => {
 describe('withPending', () => {
   const [a, b, c, d] = [row('A'), row('B'), row('C'), row('D')]
   const moving = (extra: Partial<Pending>): Pending => ({
-    card: rowKey(a),
     row: a,
-    from: 'todo',
-    to: 'done',
-    key: 'done',
+    from: { key: 'todo', lane: 'one' },
+    to: { key: 'done', lane: 'two' },
     index: 0,
     ...extra,
   })
   it('moves a card between columns', () => {
-    const out = withPending([group('todo', [a, b]), group('done', [c])], [moving({ index: 1 })])
+    const out = withPending(
+      [group('todo', [a, b]), group('done', [c])],
+      [moving({ from: { key: 'todo' }, to: { key: 'done' }, index: 1 })],
+    )
     expect(names(out[0]?.rows ?? [])).toEqual(['B'])
     expect(names(out[1]?.rows ?? [])).toEqual(['C', 'A'])
   })
@@ -58,7 +58,7 @@ describe('withPending', () => {
       group('todo', [a, b], [group('one', [a]), group('two', [b])]),
       group('done', [c, d], [group('one', [c]), group('two', [d])]),
     ]
-    const out = withPending(groups, [moving({ fromLane: 'one', lane: 'two', index: 0 })])
+    const out = withPending(groups, [moving({})])
     expect(names(out[0]?.rows ?? [])).toEqual(['B'])
     expect(out[0]?.sub?.map((lane) => names(lane.rows))).toEqual([[], ['B']])
     expect(names(out[1]?.rows ?? [])).toEqual(['C', 'A', 'D'])
@@ -66,13 +66,13 @@ describe('withPending', () => {
   })
   it('moves a card to another lane of its own column', () => {
     const groups = [group('todo', [a, b], [group('one', [a]), group('two', [b])])]
-    const out = withPending(groups, [moving({ to: 'todo', key: 'todo', fromLane: 'one', lane: 'two', index: 1 })])
+    const out = withPending(groups, [moving({ to: { key: 'todo', lane: 'two' }, index: 1 })])
     expect(names(out[0]?.rows ?? [])).toEqual(['B', 'A'])
     expect(out[0]?.sub?.map((lane) => names(lane.rows))).toEqual([[], ['B', 'A']])
   })
   it('opens a lane a column had no card in', () => {
     const groups = [group('todo', [a], [group('one', [a])]), group('done', [c], [group('one', [c])])]
-    const out = withPending(groups, [moving({ fromLane: 'one', lane: 'two', index: 0 })])
+    const out = withPending(groups, [moving({})])
     expect(out[1]?.sub?.map((lane) => [lane.key, names(lane.rows)])).toEqual([
       ['one', ['C']],
       ['two', ['A']],
