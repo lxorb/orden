@@ -29,6 +29,7 @@ export abstract class JoinedRoom {
       token: entering.token,
       who: entering.who,
       caughtUp: () => this.together(),
+      inTouch: (now) => this.inTouch(now),
       present: () => this.showPresent(),
       gone: () => {
         this.rebuilt()
@@ -59,6 +60,9 @@ export abstract class JoinedRoom {
   }
   protected holds(): boolean {
     return !this.left && this.entering.holds()
+  }
+  protected inTouch(_now: boolean): void {
+    return undefined
   }
   protected rebuilt(): void {
     // Nothing for a room that keeps nothing across a rebuild.

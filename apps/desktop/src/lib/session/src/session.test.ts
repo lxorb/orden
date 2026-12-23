@@ -112,11 +112,15 @@ describe('reading one tab', () => {
     expect(web({ [field]: value })).toMatchObject({ [field]: value })
     expect(web({ path: '/s/a.url', [field]: value })).not.toHaveProperty(field)
   })
-  test('keeps which shared note a tab with no file showed, so opening its link again finds it (#2479)', () => {
-    expect(plain({ shared: 'note-7' })).toMatchObject({ shared: 'note-7' })
-    expect(plain()).not.toHaveProperty('shared')
-    expect(plain({ shared: 7 })).not.toHaveProperty('shared')
-    expect(readDraft({ path: '/Notes/plan.md', name: 'plan', doc: '', shared: 'note-7' })).not.toHaveProperty('shared')
+  test('keeps which shared note a tab with no file showed and to whom, and none that does not say whose (#2479)', () => {
+    const lent = { id: 'note-7', to: 'ada' }
+    expect(plain({ lent })).toMatchObject({ lent })
+    expect(plain()).not.toHaveProperty('lent')
+    expect(readDraft({ path: '/Notes/plan.md', name: 'plan', doc: '', lent })).not.toHaveProperty('lent')
+    expect(plain({ doc: 'read', shared: 'note-7' })).toBeNull()
+    const typed = plain({ doc: 'typed', dirty: true, shared: 'note-7' })
+    expect(typed).toMatchObject({ path: null, doc: 'typed', dirty: true })
+    expect(typed).not.toHaveProperty('lent')
   })
   const kindOf = (path: string, kind: unknown) => readDraft({ kind, path, name: path.slice(7), doc: '' })?.kind
   test.each([

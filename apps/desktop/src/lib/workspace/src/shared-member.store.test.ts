@@ -15,6 +15,9 @@ const { Disk, memoryStorage } = await import('../../../../test/disk')
 held.disk = new Disk()
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
+const { account } = await import('../../accounts/src/api')
+account.token = 'guest-session'
+account.guest = { id: 'g1', name: 'Windows wren' }
 const PATH = '/spaces/Team/Plan.md'
 const ITEM = { id: 'shared-plan', name: 'Plan', path: '/Plan.md' }
 providePort('sync.store', { idOf: (path: string) => (path === PATH ? ITEM.id : null) } as never)

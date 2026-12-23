@@ -538,7 +538,7 @@ test('where a page’s paper is read from names the note it is shared as, when i
       name: 'Lecture.pages',
       text: blankPages(),
       dirty: false,
-      shared: 'note-1',
+      lent: { id: 'note-1', to: 'ada' },
     },
     () => undefined,
   )

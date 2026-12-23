@@ -16,7 +16,7 @@ describe('a draft', () => {
   })
   test('is not a file somebody shared on its own, whose room keeps it', () => {
     const shared = new NoteDoc(
-      { kind: 'note', path: null, name: 'Plan', text: 'x', dirty: false, shared: 'id' },
+      { kind: 'note', path: null, name: 'Plan', text: 'x', dirty: false, lent: { id: 'id', to: 'ada' } },
       () => undefined,
     )
     expect(isDraft(shared)).toBe(false)

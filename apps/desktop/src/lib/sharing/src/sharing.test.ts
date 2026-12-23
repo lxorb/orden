@@ -37,7 +37,7 @@ interface World {
   refuse: string | null
   refuseStatus: number
   asked: string[]
-  tabs: { path: string | null; note: { key: string } }[]
+  tabs: { path: string | null; note: { key: string; shared?: string } }[]
   notes: Record<string, string>
   shared: SharedItem[]
   words: Record<string, string>
@@ -51,6 +51,7 @@ interface World {
   listing: RemoteSpace[] | null
   offline?: boolean
 }
+vi.hoisted(() => vi.stubGlobal('window', new EventTarget()))
 const world = vi.hoisted((): World => ({
   mirrors: {},
   locals: [],
@@ -136,8 +137,8 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
       },
       sharedFile: (_token: string, id: string, src: string, plain: boolean) => {
         world.asked.push(`${plain ? 'plain ' : ''}file ${src} from ${id}`)
-        const held = world.files[`${id} ${src}`]
         if (world.offline) return Promise.reject(new TypeError('offline'))
+        const held = world.files[`${id} ${src}`]
         return held === undefined
           ? Promise.reject(new original.ApiError(404, 'no such file'))
           : Promise.resolve(new TextEncoder().encode(held))
@@ -248,6 +249,10 @@ import type { FileOp } from '../../file-ops/src/api'
 import { memoryStorage } from '../../../../test/disk'
 const storage = memoryStorage()
 vi.stubGlobal('localStorage', storage)
+function rolesOnDevice(roles: Record<string, unknown>) {
+  storage.setItem('orden:space-roles', JSON.stringify(roles))
+  window.dispatchEvent(Object.assign(new Event('storage'), { key: 'orden:space-roles' }))
+}
 function remote(id: string, role: 'owner' | 'write' | 'read', shared = false, sharedItems: string[] = []): RemoteSpace {
   return { id, name: id, role, shared, sharedItems } as RemoteSpace
 }
@@ -262,6 +267,12 @@ function sharedFile(id: string, path: string, owner: string, role = 'write'): Sh
     space: { id: 'theirs', name: 'Theirs' },
   }
 }
+const reading = (...ids: string[]) =>
+  (world.tabs = ids.map((id) => ({ path: null, note: { key: `tab-${id}`, shared: id } })))
+const treeWith = (root: string, ...below: string[]): SharedTree => ({
+  root: { id: root, path: `${root}.md` },
+  notes: [root, ...below].map((id) => ({ id, path: `${id}.md`, title: id, kind: 'note', updatedAt: 1 })),
+})
 const local = (name: string) => ({ id: name, name, root: name })
 async function land(...order: number[]) {
   const held = world.held
@@ -309,6 +320,7 @@ beforeEach(() => {
   account.spaces = []
   account.listed = false
   storage.clear()
+  rolesOnDevice({})
   share.close()
   share.who = null
   share.error = null
@@ -577,7 +589,7 @@ describe('what may be done before the account has listed its spaces', () => {
   test('takes a role an older build kept, which says nothing of who else is in, as shared', () => {
     world.locals = ['Team', 'Local']
     account.user = null
-    storage.setItem('orden:space-roles', JSON.stringify({ Team: 'owner' }))
+    rolesOnDevice({ Team: 'owner' })
     expect(roleOf('Team')).toBe('owner')
     expect(reachedByOthers('Team/weekly.md')).toBe(true)
     expect(reachedByOthers('Local/plan.md')).toBe(false)
@@ -776,7 +788,7 @@ describe('a space somebody has left', () => {
   })
   test('takes what an older build kept as shared as once shared', async () => {
     world.mirrors = { Home: 'space-1' }
-    storage.setItem('orden:space-roles', JSON.stringify({ Home: { role: 'owner', shared: true, items: [] } }))
+    rolesOnDevice({ Home: { role: 'owner', shared: true, items: [] } })
     account.spaces = [remote('space-1', 'owner')]
     await account.loadSpaces()
     expect(reachedByOthers('Home/evil.md')).toBe(true)
@@ -1370,20 +1382,33 @@ describe('the files other people shared with you', () => {
     expect(world.opened).toHaveLength(1)
   })
   test('stop being listed once they are taken back, and their tabs close', async () => {
-    world.shared = [sharedFile('n1', 'Plans/meeting.md', 'Ada')]
+    reading('n1', 'sub', 'n2')
+    world.shared = [sharedFile('n1', 'Plans/meeting.md', 'Ada'), sharedFile('n2', 'next.md', 'Ada')]
+    world.trees = { n1: treeWith('n1', 'sub'), n2: treeWith('n2') }
     await sharedWithYou.load()
-    expect(sharedWithYou.items).toHaveLength(1)
-    world.shared = []
+    await settle()
+    expect(world.closed).toEqual([])
+    world.shared = world.shared.slice(1)
     await sharedWithYou.load()
-    expect(sharedWithYou.items).toEqual([])
-    expect(world.closed).toEqual(['n1'])
+    await settle()
+    expect(sharedWithYou.items.map((one) => one.id)).toEqual(['n2'])
+    expect(world.closed).toEqual(['n1', 'sub'])
   })
-  test('and can be handed back from the row, which closes the tab at once', async () => {
+  test('and none closes while the notes below a shared one could not be read', async () => {
+    reading('n1', 'sub')
     world.shared = [sharedFile('n1', 'Plans/meeting.md', 'Ada')]
     await sharedWithYou.load()
+    await settle()
+    expect(world.closed).toEqual([])
+  })
+  test('and can be handed back from the row, which closes its tabs at once', async () => {
+    world.shared = [sharedFile('n1', 'Plans/meeting.md', 'Ada')]
+    world.trees = { n1: treeWith('n1', 'sub') }
+    await sharedWithYou.load()
+    await settle()
     await sharedWithYou.leave(world.shared[0]!)
     expect(sharedWithYou.items).toEqual([])
-    expect(world.closed).toEqual(['n1'])
+    expect(world.closed).toEqual(['n1', 'sub'])
     expect(world.asked).toContain('leave n1')
   })
   test('and a listing that could not be read leaves the last one standing', async () => {

@@ -23,7 +23,9 @@ export class ClosedTabs {
   record(closed: ClosedTab) {
     const stack = [...this.stack, closed]
     const old = stack.length - MOST_CLOSED
-    this.stack = stack.filter((one, at) => at >= old || (one.draft.shared === undefined && unwritten(one)))
+    this.stack = stack.filter(
+      (one, at) => at >= old || (one.draft.lent ? one.draft.base !== undefined : unwritten(one)),
+    )
   }
   take(): ClosedTab[] {
     const last = this.stack.at(-1)

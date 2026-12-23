@@ -30,14 +30,34 @@ const SETTLING = 'orden:settling'
 const LEAVING = 'orden:leaving'
 const CHAT_SPACES = 'orden:chat-spaces'
 export const GUEST_WAS = 'orden:guest-was'
+const BECAME = 'orden:guests-became'
 const idsIn = (saved: unknown): readonly string[] =>
   Array.isArray(saved) ? saved.filter((one): one is string => typeof one === 'string') : []
 const locks = (): LockManager | null =>
   typeof navigator !== 'undefined' && 'locks' in navigator ? navigator.locks : null
 type Known = Person & { id: string }
+interface Held {
+  token: string
+  who: string
+  known: Known | null
+}
+interface SignedIn {
+  user?: Account | null | undefined
+  guest?: Guest | null | undefined
+}
+const GUEST = 'guest:'
+const guestId = (guest: Guest): string => GUEST + guest.id
+const namesIn = (saved: unknown): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(isRecord(saved) ? saved : {}).filter((one): one is [string, string] => isString(one[1])),
+  )
 function knownIn(saved: unknown): Known | null {
   if (!isRecord(saved) || !isString(saved.id) || !isString(saved.email)) return null
   return { id: saved.id, email: saved.email, name: isString(saved.name) ? saved.name : null }
+}
+function heldIn(saved: unknown, token: string): Held | null {
+  if (!isRecord(saved) || saved.token !== token || !isString(saved.who)) return null
+  return { token, who: saved.who, known: knownIn(saved.known) }
 }
 export type Step = 'email' | 'code'
 export type Leaving = 'asked' | 'told' | 'deleted' | 'expired'
@@ -52,19 +72,41 @@ function statusOf(error: unknown): number | null {
 class Holder {
   token = $state<string | null>(null)
   private holder = $state.raw<Account | null>(null)
-  private lastKnown = $state.raw<Known | null>(null)
+  private held = $state.raw<Held | null>(null)
   get user(): Account | null {
     return this.holder
   }
   set user(next: Account | null) {
     this.holder = next
-    if (next) keepJson(LAST_KNOWN, { id: next.id, email: next.email, name: next.name })
-    else {
-      this.lastKnown = null
-      forget(LAST_KNOWN)
-    }
+    this.hold()
   }
   guest = $state.raw<Guest | null>(null)
+  private readonly became = new Kept(BECAME, namesIn)
+  readonly who = $derived.by((): string | null => {
+    if (this.user) return this.user.id
+    if (this.guest) return guestId(this.guest)
+    return this.token && this.held?.token === this.token ? this.held.who : null
+  })
+  ownerNow(owner: string): string {
+    return this.became.value[owner] ?? owner
+  }
+  comesBack(owner: string): boolean {
+    return !this.sessionLookedFor || !this.ownerNow(owner).startsWith(GUEST)
+  }
+  private hold() {
+    const { token, user } = this
+    const who = user?.id ?? (this.guest && guestId(this.guest))
+    const known = user && { id: user.id, email: user.email, name: user.name }
+    this.held = token && who ? { token, who, known } : null
+    if (this.held) keepJson(LAST_KNOWN, this.held)
+    else forget(LAST_KNOWN)
+  }
+  private signedInAs(token: string, { user = null, guest = null }: SignedIn) {
+    this.token = token
+    this.holder = user
+    this.guest = guest
+    this.hold()
+  }
   here = $state<Presence>('active')
   spaces = $state.raw<RemoteSpace[]>([])
   listed = $state(false)
@@ -113,7 +155,7 @@ class Holder {
   readonly signIn = $derived(this.token ? new SignIn(this.token, () => this.token) : null)
   readonly me = $derived(this.user ? this.signIn : null)
   readonly unreached = $derived(!!this.token && !this.user && !this.guest)
-  readonly known = $derived<Known | null>(this.user ?? (this.unreached ? this.lastKnown : null))
+  readonly known = $derived<Known | null>(this.user ?? (this.unreached ? (this.held?.known ?? null) : null))
   readonly name = $derived(this.known ? called(this.known) : (this.guest?.name ?? null))
   readonly syncable = $derived(this.signedIn && !this.settling)
   private readonly alsoForget = new Set<Ended>()
@@ -171,7 +213,7 @@ class Holder {
       this.heardNoAccount()
       return
     }
-    this.lastKnown = knownIn(parsed(storedText(LAST_KNOWN)))
+    this.held = heldIn(parsed(storedText(LAST_KNOWN)), saved)
     this.token = saved
     this.lookedFor()
     for (const pause of [0, ...TRIES]) {
@@ -184,8 +226,7 @@ class Holder {
     try {
       const who = await api.me(token)
       if (this.token !== token) return true
-      this.user = who.user ?? null
-      this.guest = who.guest ?? null
+      this.signedInAs(token, who)
       if (!this.user) this.heardNoAccount()
       else if (!this.settling && storedText(UNSETTLED) === this.user.id) {
         this.settling = true
@@ -264,26 +305,25 @@ class Holder {
     const who = (await api.me(token).catch(() => null))?.user
     return who?.id === user.id ? who : user
   }
-  private leaveFor(token: string, next: string | undefined) {
+  private leaveFor(token: string, next: string | null) {
     if (!this.token || this.token === token) return
-    const was = this.guest?.id ?? this.known?.id
-    if (!was || was !== next) this.forget()
+    if (this.who === null || this.who !== next) this.forget()
   }
-  async arrive(
-    token: string,
-    { user, guest }: { user?: Account; guest?: Guest },
-    { heard = false, staying = false } = {},
-  ) {
+  async arrive(token: string, { user, guest }: SignedIn, { heard = false, staying = false } = {}) {
     if (user) user = await this.whole(token, user)
-    if (user && this.guest) keep(GUEST_WAS, this.guest.id)
-    else this.leaveFor(token, (user ?? guest)?.id)
+    const { guest: was } = this
+    if (heard) this.became.reread()
+    else if (was && user) {
+      const { id } = user
+      this.became.change((names) => ({ ...names, [guestId(was)]: id }))
+    }
+    if (was && this.ownerNow(guestId(was)) === user?.id) keep(GUEST_WAS, was.id)
+    else this.leaveFor(token, user?.id ?? (guest ? guestId(guest) : null))
     this.stopResendTimer()
     if (user && !heard) this.holdSettling(user.id)
-    keep(STORAGE_KEY, token)
     if (user) this.settling = true
-    this.token = token
-    this.user = user ?? null
-    this.guest = guest ?? null
+    this.signedInAs(token, { user, guest })
+    keep(STORAGE_KEY, token)
     this.staying = staying
     this.open = false
     this.step = 'email'
@@ -327,7 +367,7 @@ class Holder {
     else await turn()
   }
   async signOut(how: Leaving = 'told') {
-    if (how === 'asked' && this.user && !(await this.mayLeave())) return
+    if (how === 'asked' && this.signedIn && !(await this.mayLeave())) return
     const token = this.token
     this.forget(how === 'deleted', how === 'deleted', how !== 'expired')
     if (token) await api.signOut(token).catch(() => undefined)

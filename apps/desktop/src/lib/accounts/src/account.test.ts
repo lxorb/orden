@@ -63,7 +63,8 @@ const restored = (session: string) =>
     await restoring
   })
 async function offlineAs(who: { user?: typeof US.user } = US) {
-  if (who.user) kept.set('orden:account-known', JSON.stringify(who.user))
+  const { user } = who
+  if (user) kept.set('orden:account-known', JSON.stringify({ token: 'unanswered', who: user.id, known: user }))
   server.me = () => OFFLINE
   await restored('unanswered')
 }
@@ -212,7 +213,8 @@ describe('a session whose account cannot be reached (lxorb/orden-issues#1722)', 
   test('is known by its name, says Offline where it would ask to sign in, and is asked once the network is back', async () => {
     await account.verify('123456')
     await launch()
-    await offlineAs({})
+    server.me = () => OFFLINE
+    await restored('session')
     expect(account).toMatchObject({ user: null, unreached: true, known: US.user, name: 'me' })
     const { busy } = await import('../../ui-kit/src/api')
     account.ask()
@@ -231,8 +233,13 @@ describe('a session whose account cannot be reached (lxorb/orden-issues#1722)', 
     await account.verify('123456')
     server.me = () => [200, GUEST]
     await account.recheck()
-    expect(account.name).toBe('Windows wren')
-    expect(kept.has('orden:account-known')).toBe(false)
+    expect(account).toMatchObject({ name: 'Windows wren', known: null, who: 'guest:g1' })
+    expect(kept.get('orden:account-known')).not.toContain('me@example.com')
+  })
+  test('is nobody while the record on the device is of another session', async () => {
+    kept.set('orden:account-known', JSON.stringify({ token: 'earlier', who: 'u2', known: OTHER.user }))
+    await offlineAs({})
+    expect(account).toMatchObject({ unreached: true, known: null, who: null })
   })
 })
 test('a guest is signed in with no account behind it, so nothing it changes is owed to the next one', async () => {

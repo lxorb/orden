@@ -2,6 +2,7 @@ export {
   type DocumentStart,
   holdsWords,
   inEditorCount,
+  type Lent,
   NoteDoc,
   opening,
   Tab,

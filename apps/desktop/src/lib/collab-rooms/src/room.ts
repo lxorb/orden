@@ -13,7 +13,7 @@ export interface Joining extends Entering {
   note: SharedDoc
   hash: string | null
   opened?: string | null
-  joined?: () => void
+  agreed?: (words: string | null) => void
   digest: (text: string) => Promise<string>
   apart: (theirs: string) => Promise<Settling>
   holds: () => boolean
@@ -59,6 +59,7 @@ export class Room extends JoinedRoom {
   }
   leave() {
     this.left = true
+    this.inTouch(false)
     this.unbind?.()
     this.unbind = null
     this.door.leave()
@@ -70,7 +71,7 @@ export class Room extends JoinedRoom {
     if (base === undefined) return
     if (await this.settleAgainst(base)) {
       this.unbind = bind(this.joining.note, this.text, () => this.holds())
-      this.joining.joined?.()
+      this.inTouch(true)
       this.showPresent()
     }
   }
@@ -88,6 +89,9 @@ export class Room extends JoinedRoom {
       mine: (mine || asked === before) && note.text.toString() === asked,
       theirs: (theirs || asksRoom === before) && this.text.toJSON() === asksRoom,
     }
+  }
+  protected override inTouch(now: boolean) {
+    if (this.unbind) this.joining.agreed?.(now ? null : this.words)
   }
   protected override rebuilt() {
     if (this.unbind) shared.set(this.joining.noteId, { words: this.text.toJSON(), at: Date.now() })

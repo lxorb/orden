@@ -74,6 +74,7 @@ import {
   joinPath,
   openExternal,
   nextTask,
+  oneAtATime,
   oneWriteAt,
   answered,
   mark,
@@ -99,6 +100,7 @@ import {
   holdsRetiredTab,
   type DocumentStart,
   holdsWords,
+  type Lent,
   NoteDoc,
   unixLines,
   Tab,
@@ -124,6 +126,7 @@ import {
   panesOf,
   readSession,
   type Session,
+  unlent,
   type ClosedTab,
   ClosedTabs,
   Layouts,
@@ -313,6 +316,7 @@ function papers() {
   return paperIndex
 }
 const unfetched = () => undefined
+const here = ({ lent }: { lent?: Lent | null | undefined }) => !lent || account.ownerNow(lent.to) === account.who
 const readOnly = (tab: Tab) => tab.note.reads && tab.path === null && tab.note.shared === null
 function worthReopening(tab: Tab): boolean {
   return !tab.inPrivate && !tab.nowhere && !readOnly(tab) && (!isDraft(tab.note) || hasWords(tab.note))
@@ -527,6 +531,7 @@ class Workspace {
   treeOptions = $state<TreeOptions>(readTreeOptions())
   readonly undone = new FileActions()
   readonly closed = new ClosedTabs()
+  private away: ClosedTab[] = []
   tags = $state.raw<SpaceTag[]>([])
   readonly device = new DeviceView()
   readonly bookmarks = new Bookmarks(
@@ -575,6 +580,9 @@ class Workspace {
         const first = was === undefined
         was = who
         if (!first && untrack(() => this.restored)) void untrack(() => this.loadSpaces())
+      })
+      $effect(() => {
+        if (account.who !== null || account.noAccountForSure) untrack(() => unawaited(this.sharedFor()))
       })
     })
     this.fileOps.follow((op) => op.op === 'removed' && op.heard && this.keepUnsavedUnder(op.path))
@@ -699,7 +707,7 @@ class Workspace {
   }
   get openNotes(): { key: string; path: string; note: NoteDoc }[] {
     return this.opened.shown
-      .filter((note) => holdsWords(note.kind) && (note.path !== null || note.shared !== null))
+      .filter((note) => holdsWords(note.kind) && (note.path !== null || (note.lent !== null && here(note))))
       .map((note) => ({ key: note.key, path: note.path ?? '', note }))
   }
   readonly relativeNote = $derived.by((): string | null => {
@@ -805,6 +813,7 @@ class Workspace {
     } finally {
       this.spacesHeard()
       this.restored = true
+      unawaited(this.sharedFor())
       ahead.forgetAhead()
       if (this.settingsAsked) {
         this.settingsAsked = false
@@ -857,6 +866,7 @@ class Workspace {
     this.changeSpaces((all) => (all.length ? all : state.spaces))
     this.positions = new Positions(state.positions ?? {})
     this.closed.restore(state.closed ?? [])
+    this.away = state.away ?? []
     this.setsRead = state.sets
     this.right = panels.rightFrom(state.right, state.known)
     if (!this.panelChosen) {
@@ -936,6 +946,10 @@ class Workspace {
     return this.opened.arranging(async () => {
       const made: (Tab | null)[] = []
       const tabOf = async (written: Draft): Promise<Tab | null> => {
+        if (!here(written)) {
+          this.putAway({ draft: written, paneId, at: made.length })
+          return null
+        }
         let draft = written.path ? { ...written, path: this.spelled(written.path) } : written
         if (draft.kind === 'pdf' && draft.path) {
           if (!(await this.opens(draft.path))) return null
@@ -951,8 +965,6 @@ class Workspace {
           log('info', `restore: ${draft.path} is outside every space, so its tab is not put back`)
           return null
         }
-        const kin = draft.shared ? this.documents.find((one) => one.shared === draft.shared) : null
-        if (kin) return made.find((one) => one?.note === kin) ?? this.viewOf(kin, paneId, draft)
         const shared = draft.share ? this.opened.withKey(draft.share) : null
         const same =
           shared && samePath(shared.path, draft.path)
@@ -966,7 +978,7 @@ class Workspace {
           return made.find((one) => one?.note === note && one.essential === view.essential) ?? view
         }
         const at = draft.path
-        const already = at ? this.opened.at(at) : null
+        const already = at ? this.opened.at(at) : draft.lent && this.openAs(draft.lent.id)
         if (already) return viewOnce(await this.wordsMeet(already, draft))
         const open = { read: false }
         const note =
@@ -984,7 +996,8 @@ class Workspace {
                 text: draft.doc,
                 dirty: draft.dirty,
                 home: draft.space ?? null,
-                shared: draft.shared ?? null,
+                lent: draft.lent,
+                base: draft.base,
               })
         if (draft.dirty && draft.path && !open.read && holdsWords(draft.kind)) {
           const back = note
@@ -1009,7 +1022,7 @@ class Workspace {
   private async wordsMeet(open: NoteDoc, draft: Draft): Promise<NoteDoc> {
     const words = unixLines(draft.doc)
     const path = draft.path
-    if (path === null || !draft.dirty || !holdsWords(open.wants)) return open
+    if ((path === null && !draft.lent) || !draft.dirty || !holdsWords(open.wants)) return open
     if (unixLines(open.latest) === words) return open
     const { wordsOnto } = await loadUnwritten()
     const holds = unixLines(open.latest)
@@ -1022,10 +1035,10 @@ class Workspace {
         name: draft.name,
         text: words,
         dirty: true,
-        home: this.spaceIdAt(path),
+        home: path === null ? null : this.spaceIdAt(path),
       })
     } else if (merged !== holds) {
-      unawaited(invoke('snapshot_note', { path, content: holds }).catch(() => undefined))
+      if (path !== null) unawaited(invoke('snapshot_note', { path, content: holds }).catch(() => undefined))
       open.replace(merged)
     }
     if (draft.share !== undefined) this.opened.cameBack(draft.share, met)
@@ -1259,7 +1272,9 @@ class Workspace {
       ...(tab.path === null && tab.apart !== null ? { apart: tab.apart } : {}),
       ...(tab.path === null && tab.behind !== null ? { behind: tab.behind } : {}),
       ...(tab.path === null && tab.note.home !== null ? { space: tab.note.home } : {}),
-      ...(tab.path === null && tab.note.shared !== null ? { shared: tab.note.shared } : {}),
+      ...(tab.path === null && tab.note.lent !== null
+        ? { lent: tab.note.lent, ...(tab.dirty && tab.note.unjoined !== null ? { base: tab.note.unjoined } : {}) }
+        : {}),
       ...(tab.essential !== null ? { essential: tab.essential } : {}),
       ...(tab.note.seenIn !== null ? { seenIn: tab.note.seenIn } : {}),
     }
@@ -1274,13 +1289,14 @@ class Workspace {
   }
   private closedNow(): ClosedTabs['stack'] {
     return this.documents
-      .filter((note) => note.dirty && (!isDraft(note) || hasWords(note)))
+      .filter((note) => note.dirty && here(note) && (!isDraft(note) || hasWords(note)))
       .filter((note) => !this.tabs.some((tab) => tab.note === note))
       .reduce((stack, note) => this.closedWith(stack, note), this.closed.stack)
   }
   persisted: Promise<boolean> = Promise.resolve(false)
   persist() {
     this.session.cancel()
+    this.putOthersAway()
     if (this.keepSession === null) return
     const state: Session = {
       spaces: this.spaces,
@@ -1293,6 +1309,7 @@ class Workspace {
       ...(this.lastRight ? { lastRight: this.lastRight } : {}),
       positions: this.positions.all,
       closed: this.closedNow(),
+      ...(this.away.length ? { away: this.away } : {}),
       sets: this.setsWritten(),
     }
     this.persisted = this.keepSession(state)
@@ -1396,10 +1413,11 @@ class Workspace {
     return tab
   }
   openShared(item: { id: string; name: string; path: string }, text: string) {
+    const { who } = account
+    if (who === null) return
     const kept = syncStore()
-    const existing = this.documents.find(
-      (one) => one.shared === item.id || (one.path !== null && kept?.idOf(one.path) === item.id),
-    )
+    const existing =
+      this.openAs(item.id) ?? this.documents.find((one) => one.path !== null && kept?.idOf(one.path) === item.id)
     if (existing) {
       this.showTab(existing)
       return
@@ -1410,7 +1428,7 @@ class Workspace {
       name: item.name,
       text,
       dirty: false,
-      shared: item.id,
+      lent: { id: item.id, to: who },
     })
     const tab = new Tab(note, this.panes.focusedId)
     this.add(tab)
@@ -1418,10 +1436,59 @@ class Workspace {
     this.showNote()
   }
   showingShared(id: string): boolean {
-    return this.documents.some((one) => one.shared === id)
+    return this.openAs(id) !== undefined
   }
   closeShared(id: string) {
     this.closeEach(this.tabs.filter((one) => one.note.shared === id).map((tab) => tab.id))
+  }
+  private openAs(id: string): NoteDoc | undefined {
+    return this.documents.find((one) => one.shared === id && here(one))
+  }
+  private putAway(one: ClosedTab) {
+    const { doc, dirty, lent } = one.draft
+    if (!lent) return
+    const to = account.ownerNow(lent.to)
+    const same = ({ shut, draft }: ClosedTab) =>
+      !shut === !one.shut && draft.lent?.id === lent.id && account.ownerNow(draft.lent.to) === to
+    if (!dirty && this.away.some(same)) return
+    const rest = this.away.filter((kept) => !same(kept) || (kept.draft.dirty && kept.draft.doc !== doc))
+    this.away = [...rest, one]
+  }
+  private putOthersAway() {
+    const tabs = this.tabs.filter((tab) => tab.path === null && !here(tab.note))
+    const { stack } = this.closed
+    const mine = stack.filter(({ draft }) => here(draft))
+    if (!tabs.length && mine.length === stack.length) return
+    this.saving.wordsNow()
+    for (const one of stack) if (!mine.includes(one)) this.putAway({ ...one, shut: true })
+    for (const tab of tabs) {
+      const at = Math.max(this.tabsIn(tab.paneId).indexOf(tab), 0)
+      this.putAway({ draft: this.draftOf(tab), paneId: tab.paneId, at })
+    }
+    this.closed.restore(mine)
+    this.closeEach(
+      tabs.map((tab) => tab.id),
+      false,
+    )
+  }
+  private readonly bringBack = oneAtATime(async () => {
+    for (const one of this.away) {
+      const { shut, ...closed } = one
+      const { lent } = one.draft
+      if (!here(one.draft) && lent && account.comesBack(lent.to)) continue
+      const draft = here(one.draft) ? one.draft : unlent(one.draft)
+      if (draft && shut) this.closed.record({ ...closed, draft })
+      else if (draft && !(await this.tabBack({ ...closed, draft }, {}))) continue
+      this.away = this.away.filter((kept) => kept !== one)
+    }
+    this.persist()
+  })
+  async sharedFor(gone: string | null = null) {
+    if (!this.restored) return
+    this.putOthersAway()
+    this.away = this.away.filter(({ draft: { lent } }) => !lent || account.ownerNow(lent.to) !== gone)
+    this.persist()
+    await this.bringBack()
   }
   private document(start: DocumentStart): NoteDoc {
     return this.opened.make(start)
@@ -3839,6 +3906,7 @@ function firstOnes(tabs: (Tab | null)[], ones: Set<string>): (Tab | null)[] {
   })
 }
 export const workspace = new Workspace()
+account.forgetWithSession((_kept, gone, who) => unawaited(workspace.sharedFor(gone ? who : null)))
 links.archivedIn = (root) => workspace.archive.keysOf(root)
 links.spaceOf = (path) => workspace.rootHolding(path)
 links.lockedAt = (path) => protection.locked(path)

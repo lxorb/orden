@@ -14,6 +14,7 @@ export {
   readLayout,
   readSession,
   type Session,
+  unlent,
 } from './session'
 export { ClosedTabs, type LeftTab, tabMoved } from './closed.svelte'
 export { Layouts } from './layouts.svelte'

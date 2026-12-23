@@ -177,7 +177,8 @@ describe('a note shared alone, typed in before its room has answered', () => {
     ['nobody else wrote', '# One\n', 'typed # One\n'],
     ['somebody else wrote since it was read', '# One\ntheirs\n', 'typed # One\ntheirs\n'],
   ])('keeps what was typed when %s', async (_when, held, kept) => {
-    const start = { kind: 'note', path: null, name: 'one', text: '# One\n', dirty: false, shared: 'note-1' } as const
+    const lent = { id: 'note-1', to: 'ada' }
+    const start = { kind: 'note', path: null, name: 'one', text: '# One\n', dirty: false, lent } as const
     const note = new NoteDoc(start, () => undefined)
     const server = new Server(held)
     rooms.follow(inRooms([{ key: note.key, path: '', note }], null))
@@ -651,7 +652,7 @@ describe('a file shared on its own', () => {
   const tracked = (path: string) => ({ id: `tracked:${path}`, version: 3, hash: 'h' })
   function sharedNote(words: string): Doc {
     return new NoteDoc(
-      { kind: 'note', path: null, name: 'one', text: words, dirty: false, shared: ID },
+      { kind: 'note', path: null, name: 'one', text: words, dirty: false, lent: { id: ID, to: 'ada' } },
       () => undefined,
     )
   }

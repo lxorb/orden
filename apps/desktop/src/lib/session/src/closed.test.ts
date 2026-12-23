@@ -49,7 +49,7 @@ describe('the stack of closed tabs', () => {
     const blank = { ...closed('draft'), draft: { ...draft('draft'), path: null, doc: 'typed' } }
     const stack = new ClosedTabs()
     const trashed = { ...blank, trashed: 't1' }
-    const shared = { ...blank, draft: { ...blank.draft, shared: 'theirs' } }
+    const shared = { ...blank, draft: { ...blank.draft, lent: { id: 'theirs', to: 'ada' } } }
     for (const one of [owed, blank, trashed, shared]) stack.record(one)
     for (let index = 0; index < MOST_CLOSED + 5; index++) stack.record(closed(`${index}.md`))
     expect(stack.stack.slice(0, 3).map((one) => one.draft.name)).toEqual(['owed.md', 'draft', '5.md'])

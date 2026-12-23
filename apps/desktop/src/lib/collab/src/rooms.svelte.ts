@@ -224,7 +224,10 @@ class Rooms {
     const demoted = () => {
       void demotedFrom(
         open.note,
-        () => this.letGo(key),
+        () => {
+          this.letGo(key)
+          open.note.unjoined = null
+        },
         () => this.follow(this.open),
       )
     }
@@ -260,7 +263,9 @@ class Rooms {
       note: open.note.live,
       hash: open.hash,
       opened: open.note.unjoined,
-      joined: () => (open.note.unjoined = null),
+      agreed: (words) => {
+        if (open.note.lent) open.note.unjoined = words === null ? null : (open.note.unjoined ?? words)
+      },
       digest: sha256,
       apart: async (theirs) => {
         const [{ apart }, { modes }] = await Promise.all([

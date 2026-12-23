@@ -21,7 +21,7 @@ function parted(value: unknown, found: Draft[]): unknown {
   const out: Record<string, unknown> = {}
   for (const [name, field] of Object.entries(value)) {
     if (name === 'tabs' && Array.isArray(field)) Object.assign(out, strip(value, field, found))
-    else if (name === 'closed' && Array.isArray(field)) out[name] = stack(field, found)
+    else if ((name === 'closed' || name === 'away') && Array.isArray(field)) out[name] = stack(field, found)
     else if (name !== 'active' && name !== 'recent') out[name] = parted(field, found)
     else if (!Array.isArray(value.tabs)) out[name] = field
   }

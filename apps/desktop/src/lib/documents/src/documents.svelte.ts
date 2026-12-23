@@ -19,13 +19,18 @@ export function inEditorCount(before: string, edits: readonly Edit[]): { words: 
   const one = oneEdit(before, unixLines(applied(before, edits)))
   return { words: before, edits: one ? [one] : [] }
 }
+export interface Lent {
+  id: string
+  to: string
+}
 export interface DocumentStart {
   kind: TabKind
   path: string | null
   name: string
   text: string
   dirty: boolean
-  shared?: string | null
+  lent?: Lent | null | undefined
+  base?: string | undefined
   home?: string | null
   waits?: Waits | null
   seenIn?: RootId | null | undefined
@@ -46,7 +51,10 @@ export class NoteDoc {
   }
   name = $state('')
   reads = $state(false)
-  readonly shared: string | null
+  lent = $state.raw<Lent | null>(null)
+  get shared(): string | null {
+    return this.lent?.id ?? null
+  }
   unjoined: string | null
   readonly live: SharedDoc
   private words = $state('')
@@ -76,7 +84,7 @@ export class NoteDoc {
     this.waits = start.waits ?? null
     this.wants = start.kind
     this.kind = this.waits === null ? start.kind : 'waiting'
-    this.shared = start.shared ?? null
+    this.lent = start.lent ?? null
     this.home = start.home ?? null
     this.path = start.path
     this.seenIn = start.seenIn ?? null
@@ -84,7 +92,7 @@ export class NoteDoc {
     this.landed = start.dirty ? null : 0
     this.own = start.dirty
     this.words = unixLines(start.text)
-    this.unjoined = this.shared === null || start.dirty ? null : this.words
+    this.unjoined = this.shared === null ? null : start.dirty ? (start.base ?? null) : this.words
     this.before = start.path !== null && !start.dirty && this.waits === null ? start.text : null
     this.onDisk = this.before === null ? null : this.words
     this.live = new SharedDoc(start.text)
@@ -217,9 +225,14 @@ export class NoteDoc {
       this.takingIn = false
     }
   }
+  unlent() {
+    this.lent = null
+    this.unjoined = null
+  }
   adopt(note: { path: string; name: string; text: string }) {
     const text = unixLines(note.text)
     this.path = note.path
+    this.unlent()
     this.name = note.name
     this.before = note.text
     this.onDisk = text

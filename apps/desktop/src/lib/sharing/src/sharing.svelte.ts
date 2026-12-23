@@ -20,16 +20,17 @@ import { message, prompt } from '../../ui-kit/src/api'
 import { rooms } from '../../collab/src/api'
 import {
   everyInFront,
-  samePath,
-  forget,
+  isRecord,
   joinPath,
-  keepJson,
+  Kept,
   nameOf,
   picturesMoved,
-  Shared,
+  samePath,
   shownName,
   spaceHolding,
+  stringList,
   within,
+  without,
 } from '../../platform/src/api'
 import { type Origin, originOf, trustsHtml } from './trust'
 import type { NoteDoc } from '../../documents/src/api'
@@ -37,6 +38,7 @@ import { keeping } from '../../file-ops/src/api'
 import {
   providePort,
   sayNotice,
+  type SharedNote,
   syncStore,
   whenPortProvided,
   workspaceView,
@@ -65,82 +67,71 @@ export function roleOf(root: string): SpaceRole | null {
   const id = remoteIdFor(root)
   const listed = id ? account.spaces.find((one) => one.id === id) : undefined
   if (listed) return listed.role
-  const kept = (id ? roleIn(syncStore()?.roleKept(root) ?? null) : null) ?? remembered(root)
+  const kept = (id ? roleIn(syncStore()?.roleKept(root) ?? null) : null) ?? keptAt(root)?.role
   if (id && account.listed) return kept === 'owner' ? 'owner' : null
   if (kept) return kept
   return id ? null : 'owner'
 }
-const ROLES_KEY = 'orden:space-roles'
-function kept(root: string): unknown {
-  return keptRoles()[root]
+const roleIn = (value: unknown): SpaceRole | null =>
+  value === 'owner' || value === 'write' || value === 'read' ? value : null
+interface KeptRole {
+  role: SpaceRole
+  shared: boolean
+  items: string[]
+  once: boolean
+  onceItems: string[]
 }
-function keptRoles(): Record<string, unknown> {
-  return roles.get()
+function keptRole(saved: unknown): KeptRole | null {
+  const one = isRecord(saved) ? saved : { role: saved, shared: true, once: false }
+  const role = roleIn(one.role)
+  if (!role) return null
+  const shared = one.shared !== false
+  const items = stringList(one.items) ?? []
+  const once = typeof one.once === 'boolean' ? one.once : shared
+  return { role, shared, items, once, onceItems: stringList(one.onceItems) ?? items }
 }
+const roles = new Kept<Record<string, KeptRole>>('orden:space-roles', (saved) =>
+  Object.fromEntries(
+    Object.entries(isRecord(saved) ? saved : {}).flatMap(([root, said]) => {
+      const one = keptRole(said)
+      return one ? [[root, one]] : []
+    }),
+  ),
+)
+const keptAt = (root: string): KeptRole | null => roles.value[root] ?? null
 function rekeep(from: string, to: string | null): void {
-  const roles = keptRoles()
-  const at = Object.keys(roles).find((root) => samePath(root, from))
-  if (at === undefined) return
-  const { [at]: one, ...rest } = roles
-  keepJson(ROLES_KEY, to === null ? rest : { ...rest, [to]: one })
+  roles.change((held) => {
+    const at = Object.keys(held).find((root) => samePath(root, from))
+    const one = at === undefined ? undefined : held[at]
+    if (at === undefined || !one) return held
+    return to === null ? without(held, at) : { ...without(held, at), [to]: one }
+  })
 }
 whenPortProvided('workspace.view', (view) =>
   view.follow(keeping({ spaceMoved: (from, to) => rekeep(from, to), forget: (root) => rekeep(root, null) })),
 )
-function remembered(root: string): SpaceRole | null {
-  const one = kept(root)
-  return roleIn(one && typeof one === 'object' ? (one as Kept).role : one)
-}
-interface Kept {
-  role: SpaceRole
-  shared: boolean
-  items?: string[]
-  once?: boolean
-  onceItems?: string[]
-}
-function keptAt(root: string): Kept | null {
-  const one = kept(root)
-  return one && typeof one === 'object' ? (one as Kept) : null
-}
 const MOST_ONCE_ITEMS = 400
-function onceFrom(one: RemoteSpace, before: Kept | null): Pick<Kept, 'once' | 'onceItems'> {
-  const was = before ? (before.once ?? before.shared) : false
-  const items = new Set([
-    ...(before ? (before.onceItems ?? before.items ?? []) : []),
-    ...(one.sharedItems ?? []),
-    ...(one.onceSharedItems ?? []),
-  ])
+function roleListed(one: RemoteSpace, before: KeptRole | undefined): KeptRole {
+  const items = one.sharedItems ?? []
+  const onceItems = new Set([...(before?.onceItems ?? []), ...items, ...(one.onceSharedItems ?? [])])
   return {
-    once: was || one.shared || !!one.onceShared,
-    onceItems: [...items].slice(0, MOST_ONCE_ITEMS),
+    role: one.role,
+    shared: one.shared,
+    items,
+    once: !!before?.once || one.shared || !!one.onceShared,
+    onceItems: [...onceItems].slice(0, MOST_ONCE_ITEMS),
   }
-}
-const roles = new Shared<Record<string, unknown>>(ROLES_KEY, (value) =>
-  value && typeof value === 'object' ? (value as Record<string, unknown>) : {},
-)
-function roleIn(value: unknown): SpaceRole | null {
-  return value === 'owner' || value === 'write' || value === 'read' ? value : null
 }
 export function rememberRoles(): void {
-  const roles: Record<string, Kept> = {}
-  let paired = false
-  for (const space of workspaceView().spaces) {
-    const id = remoteIdFor(space.root)
-    if (!id) continue
-    paired = true
-    const one = account.spaces.find((listed) => listed.id === id)
-    if (one) {
-      roles[space.root] = {
-        role: one.role,
-        shared: one.shared,
-        items: one.sharedItems ?? [],
-        ...onceFrom(one, keptAt(space.root)),
-      }
-    }
-  }
-  if (paired) keepJson(ROLES_KEY, roles)
+  const paired = workspaceView().spaces.filter(({ root }) => remoteIdFor(root))
+  if (!paired.length) return
+  const listed = paired.flatMap(({ root }) => {
+    const one = remoteOf(root)
+    return one ? [[root, one] as const] : []
+  })
+  roles.change((held) => Object.fromEntries(listed.map(([root, one]) => [root, roleListed(one, held[root])])))
 }
-account.forgetWithSession(() => forget(ROLES_KEY))
+account.forgetWithSession(() => roles.change(() => ({})))
 export function isShared(root: string): boolean {
   return remoteOf(root)?.shared ?? false
 }
@@ -218,12 +209,11 @@ function reached(root: string, path: string | null): Reach {
   return item ? 'note' : null
 }
 function keptShared(root: string, path: string | null): Reach {
-  const one = kept(root)
-  if (one === undefined) return remoteIdFor(root) !== null ? 'space' : null
-  if (!one || typeof one !== 'object') return 'space'
-  const { shared, items } = one as Kept
+  const one = keptAt(root)
+  if (!one) return remoteIdFor(root) !== null ? 'space' : null
+  const { shared, items } = one
   if (shared) return 'space'
-  if (!items?.length) return null
+  if (!items.length) return null
   if (path === null) return 'note'
   const id = idOf(path)
   return !id || items.includes(id) ? 'note' : null
@@ -242,9 +232,7 @@ export function canTrustAgain(space: WorkspaceSpace): boolean {
   if (!ownsRemotely(space)) return false
   const listed = remoteOf(space.root)
   if (!listed || listed.shared || listed.sharedItems?.length) return false
-  const held = keptAt(space.root)
-  if (listed.onceShared === true || held?.once === true) return true
-  return (listed.onceSharedItems ?? []).length > 0 || (held?.onceItems ?? []).length > 0
+  return onceReached(space.root, null) !== null
 }
 export async function trustAgain(space: WorkspaceSpace): Promise<void> {
   const { me } = account
@@ -253,12 +241,14 @@ export async function trustAgain(space: WorkspaceSpace): Promise<void> {
   await api.trustSpace(me, id)
   const listed = account.spaces.find((one) => one.id === id)
   if (listed) Object.assign(listed, { onceShared: false, onceSharedItems: [] })
-  const roles = keptRoles()
-  const at = Object.keys(roles).find((root) => samePath(root, space.root))
-  const one = at === undefined ? null : keptAt(at)
-  if (at !== undefined && one) {
-    keepJson(ROLES_KEY, { ...roles, [at]: { ...one, once: false, onceItems: [] } })
-  }
+  roles.change((held) =>
+    Object.fromEntries(
+      Object.entries(held).map(([root, one]) => [
+        root,
+        samePath(root, space.root) ? { ...one, once: false, onceItems: [] } : one,
+      ]),
+    ),
+  )
   await account.loadSpaces().catch(() => undefined)
 }
 export function originOfDocument(note: NoteDoc): Origin {
@@ -583,6 +573,8 @@ const headsAt = (path: string, folder: string) => {
   return /^_?index\.md$/i.test(name) || (/\.md$/i.test(name) && name.slice(0, -3) === last)
 }
 export type Keep = (name: string, bytes: Uint8Array<ArrayBuffer>, mime: string) => Promise<unknown>
+const openShared = () =>
+  new Set(workspaceView().tabs.flatMap(({ path, note }) => (path === null && note.shared ? [note.shared] : [])))
 interface SharedCrumb {
   name: string
   id: string | null
@@ -664,13 +656,15 @@ class SharedWithYou {
     })
     return asked
   }
-  private async lookTrees(items: readonly SharedItem[], signIn: SignIn) {
+  private async lookTrees(items: readonly SharedItem[], signIn: SignIn, open: ReadonlySet<string>) {
     const listed = this.listed
     const found = await Promise.all(items.map(async (item) => [item.id, await this.ask(item.id, signIn)] as const))
     if (listed !== this.listed) return
     const trees: Record<string, SharedTree> = {}
     for (const [id, tree] of found) if (tree) trees[id] = tree
     this.trees = trees
+    if (found.some(([, tree]) => !tree)) return
+    for (const id of open) if (!this.rootOf(id)) workspaceView().closeShared(id)
   }
   async treeOf(item: SharedItem): Promise<SharedTree | null> {
     const held = this.trees[item.id]
@@ -681,25 +675,10 @@ class SharedWithYou {
     return this.trees[item.id] ?? null
   }
   async openBelow(item: SharedItem, note: SharedTreeNote, keep?: Keep) {
-    const { signIn } = account
-    if (!signIn || this.opening) return
-    if (note.kind === 'file') {
-      if (keep && !(await this.handOut(item.id, note.path, keep)) && signIn.stands()) sayNotice('No access')
-      return
-    }
-    const shown = { ...item, id: note.id, path: note.path, name: note.title }
-    if (workspaceView().showingShared(note.id)) {
-      workspaceView().openShared(shown, '')
-      return
-    }
-    this.opening = note.id
-    try {
-      const { content } = await api.readNote(signIn, note.id)
-      workspaceView().openShared(shown, content)
-    } catch {
-      await this.load()
-    } finally {
-      this.opening = null
+    if (note.kind !== 'file') await this.open({ id: note.id, path: note.path, name: note.title })
+    else if (keep && !this.opening) {
+      const { signIn } = account
+      if (!(await this.handOut(item.id, note.path, keep)) && signIn?.stands()) sayNotice('No access')
     }
   }
   follow(fromId: string, target: string, keep?: Keep): Promise<void> {
@@ -726,14 +705,12 @@ class SharedWithYou {
       return
     }
     const listed = this.listed
+    const open = openShared()
     try {
       const { shared } = await api.shared(signIn)
       if (listed !== this.listed) return
-      const before = new Set(this.items.map((one) => one.id))
       this.items = shared
-      void this.lookTrees(shared, signIn)
-      const now = new Set(shared.map((one) => one.id))
-      for (const id of before) if (!now.has(id)) workspaceView().closeShared(id)
+      void this.lookTrees(shared, signIn, open)
       if (shared.length) this.keepAsking()
       else this.stop()
     } catch {
@@ -756,7 +733,7 @@ class SharedWithYou {
   private keepAsking() {
     this.asking ??= everyInFront(() => void this.load(), ASK_EVERY)
   }
-  async open(item: SharedItem) {
+  async open(item: SharedNote) {
     const { signIn } = account
     if (!signIn || this.opening) return
     if (workspaceView().showingShared(item.id)) {
@@ -778,7 +755,7 @@ class SharedWithYou {
     if (!signIn) return
     this.listed += 1
     this.items = this.items.filter((one) => one.id !== item.id)
-    workspaceView().closeShared(item.id)
+    for (const { id } of [item, ...this.below(item)]) workspaceView().closeShared(id)
     try {
       await api.leaveShared(signIn, item.id)
     } catch {

@@ -12,7 +12,7 @@ import {
 } from '../../platform/src/api'
 import { roomKind } from '../../collab/src/api'
 import type { WorkspaceSpace } from '@orden/contracts'
-import { isRetiredTab, type TabKind } from '../../documents/src/api'
+import { isRetiredTab, type Lent, type TabKind } from '../../documents/src/api'
 import { type Along, type Frame, pane } from '../../panes/src/api'
 import { type Panel, PANELS } from './panels'
 import { builtinName, isTabKind, readViewSpec, TAB_KINDS } from '../../tab-kinds/src/api'
@@ -29,7 +29,7 @@ export interface Draft {
   folds?: readonly FoldLines[] | undefined
   base?: string | undefined
   share?: string | undefined
-  shared?: string | undefined
+  lent?: Lent | undefined
   reading?: boolean | undefined
   source?: boolean | undefined
   page?: number | undefined
@@ -70,6 +70,7 @@ export interface ClosedTab {
   paneId: string
   at: number
   batch?: number
+  shut?: boolean
   trashed?: string | undefined
 }
 export interface Session {
@@ -82,6 +83,7 @@ export interface Session {
   openPaths?: string[]
   activePath?: string | null
   closed?: ClosedTab[]
+  away?: ClosedTab[]
   panel: Panel | null
   right?: Panel[]
   rightPanel?: Panel | null
@@ -113,15 +115,21 @@ function readFolds(value: unknown): readonly FoldLines[] | null {
   )
   return out.length ? out : null
 }
+const lentIn = (value: unknown): Lent | null =>
+  isRecord(value) && isString(value.id) && isString(value.to) ? { id: value.id, to: value.to } : null
+export function unlent({ lent: _lent, base: _base, ...draft }: Draft): Draft | null {
+  return draft.dirty && draft.doc.trim() ? draft : null
+}
 export function readDraft(value: unknown): Draft | null {
   if (!isRecord(value) || isRetiredTab(value)) return null
   const { kind, path, name, doc, dirty, cursor, scroll, anchor, share, reading } = value
   const { folds, page, zoom, address, space, source, apart, behind, base, shared } = value
   if (typeof name !== 'string' || typeof doc !== 'string') return null
   if (path !== null && typeof path !== 'string') return null
+  const lent = lentIn(value.lent)
   const shut = readFolds(folds)
   const builtin = path === null && tabKind(kind, path) === 'view' ? readViewSpec(doc)?.builtin : undefined
-  return {
+  const read: Draft = {
     kind: tabKind(kind, path),
     path,
     name: builtin === undefined ? name : builtinName(builtin),
@@ -131,7 +139,7 @@ export function readDraft(value: unknown): Draft | null {
     scroll: isNumber(scroll) ? scroll : 0,
     ...(isNumber(anchor) ? { anchor } : {}),
     ...(shut ? { folds: shut } : {}),
-    ...(path !== null && dirty === true && typeof base === 'string' ? { base } : {}),
+    ...((path !== null || lent) && dirty === true && typeof base === 'string' ? { base } : {}),
     ...(isString(share) ? { share } : {}),
     ...(reading === true ? { reading: true } : {}),
     ...(typeof source === 'boolean' ? { source } : {}),
@@ -139,13 +147,14 @@ export function readDraft(value: unknown): Draft | null {
     ...(isNumber(zoom) && zoom > 0 ? { zoom } : {}),
     ...(isString(address) ? { address } : {}),
     ...(path === null && isString(space) ? { space } : {}),
-    ...(path === null && isString(shared) ? { shared } : {}),
+    ...(path === null && lent ? { lent } : {}),
     ...(path === null && isString(apart) ? { apart } : {}),
     ...(path === null && isString(behind) ? { behind } : {}),
     ...(isString(value.essential) ? { essential: value.essential } : {}),
     ...(path !== null && isString(value.seenIn) ? { seenIn: value.seenIn } : {}),
     ...twinOf(value.twin),
   }
+  return path === null && isString(shared) && !lent ? unlent(read) : read
 }
 function twinOf(value: unknown): { twin?: Draft } {
   const twin = isRecord(value) ? readDraft({ ...value, twin: undefined }) : null
@@ -225,6 +234,7 @@ export function readClosed(value: unknown): ClosedTab | null {
     paneId: isString(value.paneId) ? value.paneId : '',
     at: isNumber(value.at) && value.at >= 0 ? value.at : 0,
     ...(isNumber(value.batch) ? { batch: value.batch } : {}),
+    ...(value.shut === true ? { shut: true } : {}),
     ...(isString(value.trashed) ? { trashed: value.trashed } : {}),
   }
 }
@@ -280,11 +290,12 @@ export function readSession(value: unknown): Session | null {
     ...(isNumber(value.active) ? { active: value.active } : {}),
     ...(openPaths ? { openPaths } : {}),
     ...(isString(value.activePath) ? { activePath: value.activePath } : {}),
-    closed: Array.isArray(value.closed)
-      ? value.closed.map(readClosed).filter((one): one is ClosedTab => one !== null)
-      : [],
+    closed: allClosed(value.closed),
+    away: allClosed(value.away),
   }
 }
+const allClosed = (value: unknown): ClosedTab[] =>
+  Array.isArray(value) ? value.map(readClosed).filter((one): one is ClosedTab => one !== null) : []
 export function panesOf(frame: FrameDraft): PaneDraft[] {
   if (frame.kind === 'pane') return [frame.pane]
   return [...panesOf(frame.sides[0]), ...panesOf(frame.sides[1])]
@@ -345,4 +356,6 @@ const eachTab = (layout: Layout, change: (draft: Draft) => Draft): Layout => ({
 })
 const unbased = ({ base: _base, ...draft }: Draft): Draft => draft
 export const withoutText = (layout: Layout): Layout =>
-  eachTab(layout, (draft) => (draft.path && draft.doc ? { ...unbased(draft), doc: '', dirty: false } : draft))
+  eachTab(layout, (draft) => {
+    return (draft.path || draft.lent) && draft.doc ? { ...unbased(draft), doc: '', dirty: false } : draft
+  })

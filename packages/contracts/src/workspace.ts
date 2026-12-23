@@ -42,7 +42,7 @@ export interface WorkspaceSpace {
 }
 export interface WorkspaceTab {
   readonly path: string | null
-  readonly note: { readonly key: string }
+  readonly note: { readonly key: string; readonly shared?: string | null }
 }
 export interface SharedNote {
   readonly id: string
