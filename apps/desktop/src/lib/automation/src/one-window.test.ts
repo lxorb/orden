@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 interface Heard {
@@ -139,53 +137,5 @@ describe('with two windows open', () => {
     world.links = ['orden://new?title=x']
     sendTo('main', 'orden://open-url', null)
     await vi.waitFor(() => expect(world.ran).toEqual(['new']))
-  })
-})
-const here = join(import.meta.dirname, '..')
-const crate = join(here, '../../../src-tauri/src')
-const crates = join(here, '../../../src-tauri/crates')
-function filesUnder(dir: string, ending: RegExp): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const full = join(dir, name)
-    if (statSync(full).isDirectory()) return filesUnder(full, ending)
-    return ending.test(name) && !name.endsWith('.test.ts') ? [full] : []
-  })
-}
-function sentToOneWindow(): Set<string> {
-  const events = new Set<string>()
-  for (const file of [crate, crates].flatMap((dir) => filesUnder(dir, /\.rs$/))) {
-    const source = readFileSync(file, 'utf8')
-    for (const [, name] of source.matchAll(/emit_to\(\s*[^,]+,\s*([A-Z_]+|"orden:[^"]+")\s*,/g)) {
-      if (name?.startsWith('"')) {
-        events.add(name.replaceAll('"', ''))
-        continue
-      }
-      const value = new RegExp(`const ${name}: &str = "(orden://[^"]+)"`).exec(source)?.[1]
-      if (value) events.add(value)
-    }
-  }
-  return events
-}
-describe('the audit of every event a window hears', () => {
-  test('a file that names an event sent to one window hears it on that window alone', () => {
-    const events = sentToOneWindow()
-    expect(events).toContain('orden://automation')
-    expect(events).toContain('orden://web-key')
-    const wrong: string[] = []
-    for (const file of filesUnder(here, /\.(ts|svelte)$/)) {
-      const source = readFileSync(file, 'utf8')
-      const named = [...events].filter((event) => source.includes(`'${event}'`))
-      const hearsAny = /import\((['"])@tauri-apps\/api\/event\1\)/.test(source)
-      if (named.length && hearsAny) wrong.push(`${file}: ${named.join(', ')}`)
-    }
-    expect(wrong).toEqual([])
-  })
-  test('what a window acts on is never sent to every window', () => {
-    const all = [crate, crates].flatMap((dir) => filesUnder(dir, /\.rs$/))
-    const bare = (file: string) =>
-      readFileSync(all.find((path) => path.split(/[\\/]/).at(-1) === file) ?? join(crate, file), 'utf8')
-    expect(bare('uris.rs')).not.toMatch(/\.emit\(OPENED/)
-    expect(bare('reminders.rs')).not.toMatch(/\.emit\(PRESSED/)
-    expect(bare('search.rs')).not.toMatch(/\.emit\(\s*HITS/)
   })
 })

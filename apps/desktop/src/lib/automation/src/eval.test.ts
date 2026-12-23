@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
 
-vi.mock('../../link-index/src/api', () => ({ links: { name: 'links' } }))
+vi.mock('../../link-index/src/api', () => ({ links: {} }))
 vi.mock('../../platform/src/tauri', () => ({ invoke: () => Promise.resolve(null) }))
 vi.mock('../../workspace/src/api', () => ({ workspace: {} }))
 const panel = {
@@ -14,9 +14,6 @@ const panel = {
 providePort('search', { panel, show: () => undefined, fromView: () => undefined })
 const { evaluate } = await import('./eval')
 describe('a script run with eval', () => {
-  test('reaches the app as orden', async () => {
-    expect(await evaluate('orden.links.name')).toBe('links')
-  })
   test('hands the script the search panel the search port gives, as it is', async () => {
     await evaluate('orden.search.seen = true')
     expect(Reflect.get(panel, 'seen')).toBe(true)

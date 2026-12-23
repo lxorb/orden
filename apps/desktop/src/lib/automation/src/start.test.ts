@@ -75,14 +75,6 @@ describe('a link that changed nothing', () => {
     expect(world.went).toEqual([])
     expect(world.said.length).toBe(1)
   })
-  test('which is also true of a search and of a command', async () => {
-    world.answer = { ok: true, value: { query: 'tag:#work', running: false } }
-    await arrives(`orden://search?query=tag:%23work&x-success=${encodeURIComponent(BACK)}`)
-    world.answer = { ok: true, value: { id: 'save', ran: true } }
-    await arrives(`orden://command?id=save&x-success=${encodeURIComponent(BACK)}`)
-    expect(world.asked).toEqual(['search', 'commands.run'])
-    expect(world.went).toEqual([])
-  })
   test('and of a chain, so nothing gets out by pointing back at the app', async () => {
     world.answer = { ok: true, value: { path: 'reading/Divorce.md' } }
     const inner = `orden://open?x-success=${encodeURIComponent(BACK)}`

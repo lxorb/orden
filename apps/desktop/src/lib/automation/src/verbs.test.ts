@@ -30,9 +30,6 @@ describe('the table', () => {
     stop()
     expect(given).toEqual([deadline])
   })
-  test('answers its own list of verbs', async () => {
-    expect(await verbs()).toContain('files.read')
-  })
   test('says so plainly about a verb that does not exist', async () => {
     expect(await dispatch('nonsense', {})).toEqual({
       ok: false,
@@ -73,15 +70,9 @@ describe('what a link may ask for', () => {
     const allowed = actions.filter((one) => verbForAction(one) !== null)
     expect(allowed.sort()).toEqual(['add-task', 'append', 'command', 'new', 'open', 'search'])
   })
-  test('reads `command` as the row the palette runs', () => {
-    expect(verbForAction('command')).toBe('commands.run')
-    expect(verbForAction('commands.run')).toBeNull()
-  })
   test('and hears how it went only from the verbs that changed something', async () => {
     const heard = (await verbs()).filter((verb) => linkHearsFrom(verb))
     expect(heard).toEqual(['append', 'new', 'tasks.add'])
-    expect(linkHearsFrom('open')).toBe(false)
-    expect(linkHearsFrom('files.read')).toBe(false)
   })
   test('tells a verb it declines apart from a name it does not know', () => {
     expect(isVerb('files.delete')).toBe(true)

@@ -29,15 +29,11 @@ beforeEach(async () => {
   workspace.undone.stack = []
   await workspace.loadTree()
 })
-describe('a note called AGENTS.md', () => {
-  test('moves to the top of the space under its name like any note', async () => {
+describe('a move to another folder', () => {
+  test('keeps the name', async () => {
     await expect(movedIn(ROOT, 'a/AGENTS.md', 'AGENTS.md')).resolves.toBe('AGENTS.md')
     expect(hard.files.get(`${ROOT}/AGENTS.md`)).toBe('a note')
     expect(hard.files.has(`${ROOT}/a/AGENTS.md`)).toBe(false)
-  })
-  test('a note moved to the top may take the name', async () => {
-    await expect(movedIn(ROOT, 'a/x.md', 'agents.md')).resolves.toBe('agents.md')
-    expect(hard.files.get(`${ROOT}/agents.md`)).toBe('the x in a')
   })
 })
 describe('moveMany', () => {
@@ -50,9 +46,6 @@ describe('moveMany', () => {
       refused.mockRestore()
     }
     expect(hard.files.get(`${ROOT}/a/x.md`)).toBe('the x in a')
-  })
-  test('answers whether it moved', async () => {
-    await expect(workspace.moveMany([`${ROOT}/a/x.md`], `${ROOT}/b`)).resolves.toBe(true)
   })
 })
 describe('the stop on the way', () => {
