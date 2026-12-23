@@ -236,21 +236,13 @@ online.get('/terms', async (context) => {
   const user = context.get('user')
   const running = machineSessions(context.env, user.id)
   const { results } = await context.env.DB.prepare(
-    `select t.term as term, t.session as session, t.typing as typing,
-            t.created_at as created_at, n.space_id as space, n.path as path, n.deleted as deleted
+    `select t.term, t.session, t.typing, t.created_at as createdAt, n.space_id as space, n.path,
+            n.deleted is 1 as trashed
        from term_sessions t left join notes n on n.id = t.term and t.term <> t.session
       where t.user_id = ? and t.ended_at is null order by t.created_at`,
   )
     .bind(user.id)
-    .all<{
-      term: string
-      session: string
-      typing: string
-      created_at: number
-      space: string | null
-      path: string | null
-      deleted: number | null
-    }>()
+    .all<{ session: string; trashed: number }>()
   const there = await running
   const named = new Set(results.map((one) => one.session))
   const nowOf = (session: string) => {
@@ -265,16 +257,7 @@ online.get('/terms', async (context) => {
   const unnamed = [...(there?.values() ?? [])].filter((one) => !named.has(one.session))
   return context.json({
     terms: [
-      ...results.map((one) => ({
-        term: one.term,
-        session: one.session,
-        typing: one.typing,
-        createdAt: one.created_at,
-        space: one.space,
-        path: one.path,
-        trashed: one.deleted === 1,
-        ...nowOf(one.session),
-      })),
+      ...results.map((one) => ({ ...one, trashed: one.trashed === 1, ...nowOf(one.session) })),
       ...unnamed.map((one) => ({
         term: null,
         session: one.session,

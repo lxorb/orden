@@ -253,26 +253,13 @@ sessions.get('/', async (context) => {
   const user = context.get('user')
   const mine = await sessionIn(context.req.header('authorization'))
   const { results } = await context.env.DB.prepare(
-    `select id, name, created_at, last_used_at, token_hash from sessions
-      where user_id = ? and expires_at > ? order by last_used_at desc, created_at desc`,
+    `select coalesce(id, '') as id, name, created_at as createdAt, last_used_at as lastUsedAt, token_hash = ?3 as current
+       from sessions
+      where user_id = ?1 and expires_at > ?2 order by last_used_at desc, created_at desc`,
   )
-    .bind(user.id, now())
-    .all<{
-      id: string | null
-      name: string
-      created_at: number
-      last_used_at: number | null
-      token_hash: string
-    }>()
-  return context.json({
-    sessions: results.map((one) => ({
-      id: one.id ?? '',
-      name: one.name,
-      createdAt: one.created_at,
-      lastUsedAt: one.last_used_at,
-      current: equals(one.token_hash, mine),
-    })),
-  })
+    .bind(user.id, now(), mine)
+    .all<{ current: number }>()
+  return context.json({ sessions: results.map((one) => ({ ...one, current: one.current === 1 })) })
 })
 async function tellSignedOut(env: Env, who: string): Promise<void> {
   await Promise.all([
