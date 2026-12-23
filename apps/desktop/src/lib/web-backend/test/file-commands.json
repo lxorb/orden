@@ -518,5 +518,76 @@
       ["list_snapshots", { "path": "Work/Trip/a.md" }, []]
     ],
     "after": {}
+  },
+  {
+    "name": "a theme is written, listed by its name, read and taken away, and its id never names another file",
+    "spaces": true,
+    "given": {},
+    "steps": [
+      ["list_themes", {}, []],
+      ["write_theme", { "id": "warm-paper", "css": "one" }, "themes/warm-paper.css"],
+      ["write_theme", { "id": "warm-paper", "css": "two" }, "themes/warm-paper.css"],
+      ["write_theme", { "id": "2026-owl", "css": ["é", 32768] }, "themes/2026-owl.css"],
+      ["write_theme", { "id": "2026-owl", "css": ["é", 32769] }, { "refused": true }],
+      ["list_themes", {}, [{ "name": "2026 owl" }, { "name": "Warm paper" }]],
+      ["read_theme", { "path": "themes/warm-paper.css" }, "two"],
+      ["write_theme", { "id": "", "css": "x" }, { "refused": true }],
+      ["write_theme", { "id": "../custom", "css": "x" }, { "refused": true }],
+      ["write_theme", { "id": "a\\b", "css": "x" }, { "refused": true }],
+      ["write_theme", { "id": "-a", "css": "x" }, { "refused": true }],
+      ["write_theme", { "id": "Warm", "css": "x" }, { "refused": true }],
+      ["write_theme", { "id": "a.css", "css": "x" }, { "refused": true }],
+      ["write_theme", { "id": "a b", "css": "x" }, { "refused": true }],
+      ["remove_theme", { "id": ["a", 40] }, { "refused": true }],
+      ["remove_theme", { "id": ["a", 39] }],
+      ["remove_theme", { "id": "warm-paper" }],
+      ["remove_theme", { "id": "warm-paper" }],
+      ["read_theme", { "path": "themes/warm-paper.css" }, { "refused": true }],
+      ["read_theme", { "path": "custom.css" }, { "refused": true }],
+      ["read_theme", { "path": "identity" }, { "refused": true }],
+      ["list_themes", {}, [{ "name": "2026 owl" }]]
+    ],
+    "after": {}
+  },
+  {
+    "name": "a space is made, listed, renamed and deleted by its name, and nothing in or above a space is one",
+    "spaces": true,
+    "given": { "home/a.md": "one", "home/Trip/b.md": "two", "Work/c.md": "three" },
+    "steps": [
+      ["list_spaces", {}, [{ "name": "home" }, { "name": "Work" }]],
+      ["create_space", { "name": "home" }, { "name": "home 2" }],
+      ["create_space", { "name": "CON" }, { "name": "CON space" }],
+      ["create_space", { "name": " : " }, { "refused": true }],
+      ["rename_space", { "from": "Work", "name": "work" }, { "name": "work" }],
+      ["rename_space", { "from": "work", "name": " work " }, { "name": "work" }],
+      ["rename_space", { "from": "work", "name": "home" }, { "refused": true }],
+      ["rename_space", { "from": "work", "name": " : " }, { "refused": true }],
+      ["rename_space", { "from": "gone", "name": "gone" }, { "refused": true }],
+      ["rename_space", { "from": "gone", "name": "Ideas" }, { "refused": true }],
+      ["rename_space", { "from": "home/Trip", "name": "Trip" }, { "refused": true }],
+      ["rename_space", { "from": "", "name": "Every" }, { "refused": true }],
+      ["delete_space", { "path": "home/Trip" }, { "refused": true }],
+      ["delete_space", { "path": "" }, { "refused": true }],
+      ["delete_space", { "path": "CON space" }],
+      ["delete_space", { "path": "CON space" }],
+      ["list_spaces", {}, [{ "name": "home" }, { "name": "home 2" }, { "name": "work" }]]
+    ],
+    "after": { "home/a.md": "one", "home/Trip/b.md": "two", "home 2/": null, "work/c.md": "three" }
+  },
+  {
+    "name": "what was deleted out of a space goes back under the space's new name, and out of no other's",
+    "spaces": true,
+    "given": { "Work/In/a.md": "one", "Workshop/b.md": "two" },
+    "steps": [
+      ["trash_item", { "path": "Workshop/b.md", "kind": "note" }, { "kind": "note", "name": "b.md" }],
+      ["rename_space", { "from": "Work", "name": "Job" }, { "name": "Job" }],
+      ["restore_trash", { "id": "binned" }, "Workshop/b.md"],
+      ["trash_item", { "path": "Job/In/a.md", "kind": "note" }, { "kind": "note", "name": "a.md" }],
+      ["rename_space", { "from": ".trash", "name": "Bin" }, { "refused": true }],
+      ["delete_space", { "path": ".trash" }, { "refused": true }],
+      ["rename_space", { "from": "Job", "name": "Ideas" }, { "name": "Ideas" }],
+      ["restore_trash", { "id": "binned" }, "Ideas/In/a.md"]
+    ],
+    "after": { "Ideas/In/a.md": "one", "Workshop/b.md": "two" }
   }
 ]

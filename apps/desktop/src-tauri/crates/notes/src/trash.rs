@@ -187,11 +187,11 @@ fn recorded(dir: &Path, entry: TrashEntry, undo: impl FnOnce()) -> Result<TrashE
         })
         .inspect_err(|_| undo())
 }
-pub fn space_renamed(app: &AppHandle, from: &Path, to: &Path) {
+pub(crate) fn space_renamed(base: &Path, from: &Path, to: &Path) {
     let (Some(from), Some(to)) = (from.file_name(), to.file_name()) else {
         return;
     };
-    let moved = trash_dir(app)
+    let moved = trash_in(base)
         .and_then(|dir| follows(&dir, &from.to_string_lossy(), &to.to_string_lossy()));
     if let Err(error) = moved {
         eprintln!("orden: the trash did not follow a space's new name: {error}");
@@ -542,22 +542,6 @@ pub(crate) mod tests {
         let entries = read_manifest(dir.path());
         assert_eq!(entries.len(), 1);
         assert!(!entries[0].arrived);
-    }
-    #[test]
-    fn what_was_deleted_out_of_a_space_follows_its_new_name() {
-        let dir = tempfile::tempdir().expect("a folder");
-        write_manifest(
-            dir.path(),
-            &[
-                entry("a", "a.md", "Work/a.md"),
-                entry("b", "b.md", "Work/deep/b.md"),
-                entry("c", "c.md", "Workshop/c.md"),
-            ],
-        )
-        .expect("written");
-        follows(dir.path(), "Work", "Job").expect("followed");
-        let from: Vec<String> = read_manifest(dir.path()).into_iter().map(|one| one.from).collect();
-        assert_eq!(from, ["Job/a.md", "Job/deep/b.md", "Workshop/c.md"]);
     }
     #[test]
     fn what_was_deleted_before_its_space_stays_with_that_space() {

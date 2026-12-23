@@ -366,17 +366,6 @@ describe('a pasted picture', () => {
     expect(await save('scan.pdf', { fresh: true })).toBe('scan 3.pdf')
   })
 })
-test('an installed theme is listed, read back, replaced and taken away, and its id is never another key', async () => {
-  expect(await webInvoke('list_themes')).toEqual([])
-  await webInvoke('write_theme', { id: 'warm-paper', css: 'one' })
-  const path = await webInvoke<string>('write_theme', { id: 'warm-paper', css: 'two' })
-  expect(await webInvoke('list_themes')).toEqual([{ id: 'file:warm-paper', name: 'Warm paper', path }])
-  expect(await webInvoke('read_theme', { path })).toBe('two')
-  for (const id of ['../custom', 'Mono', 'a b', ''])
-    await expect(webInvoke('write_theme', { id, css: 'x' })).rejects.toThrow()
-  await webInvoke('remove_theme', { id: 'warm-paper' })
-  for (const gone of [path, 'identity']) await expect(webInvoke('read_theme', { path: gone })).rejects.toThrow()
-})
 test('a command the browser lacks hides its feature, and one nobody stood in for says so', async () => {
   expect(await webInvoke('has_pandoc')).toBe(false)
   await expect(webInvoke('open_the_pod_bay_doors')).rejects.toThrow()

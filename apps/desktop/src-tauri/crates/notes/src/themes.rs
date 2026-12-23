@@ -14,11 +14,12 @@ const CUSTOM_CSS: &str = "/* Loaded after the active theme. Anything here wins. 
 const SCRATCHPAD: &str = "";
 const SNIPPETS: &str = "{\n  \"todo\": \"- [ ] \",\n  \"note\": \"> [!NOTE]\\n> \"\n}\n";
 const MOST_BYTES: usize = 64 * 1024;
-fn is_id(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() <= 39
-        && id.starts_with(|first: char| first.is_ascii_lowercase() || first.is_ascii_digit())
-        && id.chars().all(|one| one.is_ascii_lowercase() || one.is_ascii_digit() || one == '-')
+fn file_of(dir: &Path, id: &str) -> Result<PathBuf, String> {
+    let plain = |one: char| one.is_ascii_lowercase() || one.is_ascii_digit();
+    if id.len() > 39 || !id.starts_with(plain) || !id.chars().all(|one| plain(one) || one == '-') {
+        return Err(format!("{id} is not a theme id"));
+    }
+    Ok(dir.join(format!("{id}.css")))
 }
 #[derive(Serialize)]
 pub struct ThemeFile {
@@ -32,9 +33,11 @@ pub fn theme_dir(app: AppHandle) -> Result<String, String> {
 }
 #[tauri::command(async)]
 pub fn list_themes(app: AppHandle) -> Result<Vec<ThemeFile>, String> {
-    let dir = themes_root(&app)?;
+    listed(&themes_root(&app)?)
+}
+pub(crate) fn listed(dir: &Path) -> Result<Vec<ThemeFile>, String> {
     let mut themes = Vec::new();
-    let entries = fs::read_dir(&dir).map_err(|error| cannot("read", &dir, &error))?;
+    let entries = fs::read_dir(dir).map_err(|error| cannot("read", dir, &error))?;
     for entry in entries.flatten() {
         let path = entry.path();
         if !is_css(&path) {
@@ -52,8 +55,11 @@ pub fn list_themes(app: AppHandle) -> Result<Vec<ThemeFile>, String> {
 }
 #[tauri::command(async)]
 pub fn read_theme(app: AppHandle, path: String) -> Result<String, String> {
-    let target = folded(Path::new(&path));
-    if !is_a_theme(&themes_root(&app)?, &target) {
+    words_of(&themes_root(&app)?, &path)
+}
+pub(crate) fn words_of(dir: &Path, path: &str) -> Result<String, String> {
+    let target = folded(Path::new(path));
+    if !is_a_theme(dir, &target) {
         return Err(format!("{path} is not one of Orden's own stylesheets"));
     }
     fs::read_to_string(&target).map_err(|error| cannot("read", &target, &error))
@@ -63,22 +69,22 @@ fn is_a_theme(dir: &Path, target: &Path) -> bool {
 }
 #[tauri::command(async)]
 pub fn write_theme(app: AppHandle, id: String, css: String) -> Result<String, String> {
-    if !is_id(&id) {
-        return Err(format!("{id} is not a theme id"));
-    }
+    written(&themes_root(&app)?, &id, &css)
+}
+pub(crate) fn written(dir: &Path, id: &str, css: &str) -> Result<String, String> {
+    let target = file_of(dir, id)?;
     if css.len() > MOST_BYTES {
         return Err("that stylesheet is larger than a theme".into());
     }
-    let target = themes_root(&app)?.join(format!("{id}.css"));
     write_atomically(&target, css.as_bytes())?;
     Ok(target.to_string_lossy().to_string())
 }
 #[tauri::command(async)]
 pub fn remove_theme(app: AppHandle, id: String) -> Result<(), String> {
-    if !is_id(&id) {
-        return Err(format!("{id} is not a theme id"));
-    }
-    let path = themes_root(&app)?.join(format!("{id}.css"));
+    removed(&themes_root(&app)?, &id)
+}
+pub(crate) fn removed(dir: &Path, id: &str) -> Result<(), String> {
+    let path = file_of(dir, id)?;
     unless_missing(fs::remove_file(&path)).map_err(|error| cannot("remove", &path, &error))
 }
 #[tauri::command(async)]
@@ -163,7 +169,7 @@ fn humanise(stem: &str) -> String {
 }
 #[cfg(test)]
 mod tests {
-    use super::{humanise, is_a_theme, is_css, is_id, seed, seeded, SCRATCHPAD, SNIPPETS};
+    use super::{humanise, is_a_theme, is_css, seed, seeded, SCRATCHPAD, SNIPPETS};
     use std::io::{self, Write as _};
     use std::path::{Path, PathBuf};
 
@@ -218,27 +224,9 @@ mod tests {
         assert!(!is_a_theme(&themes, &themes));
     }
     #[test]
-    fn an_id_names_a_file_and_never_a_path() {
-        assert!(is_id("warm-paper"));
-        assert!(is_id("2026"));
-        assert!(!is_id(""));
-        assert!(!is_id("-leading"));
-        assert!(!is_id(".."));
-        assert!(!is_id("a/b"));
-        assert!(!is_id("a\\b"));
-        assert!(!is_id("../etc/passwd"));
-        assert!(!is_id("Warm-Paper"));
-        assert!(!is_id("warm paper"));
-        assert!(!is_id("thema.css"));
-        assert!(!is_id(&"a".repeat(40)));
-    }
-    #[test]
     fn labels_a_theme_the_way_typora_does() {
-        assert_eq!(humanise("night-owl"), "Night owl");
         assert_eq!(humanise("solarized_light"), "Solarized light");
-        assert_eq!(humanise("github"), "Github");
         assert_eq!(humanise(""), "");
-        assert_eq!(humanise("2026-theme"), "2026 theme");
         assert_eq!(humanise("über-thema"), "Über thema");
         assert!(is_css(Path::new("a/b.css")));
         assert!(is_css(Path::new("a/b.CSS")));

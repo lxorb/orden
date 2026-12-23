@@ -682,7 +682,7 @@ fn judged_as(naming: Naming, root: &Path, path: &str) -> Result<PathBuf, String>
 pub fn a_space(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
     judged_space(&spaces_dir(app)?, path)
 }
-fn judged_space(root: &Path, path: &str) -> Result<PathBuf, String> {
+pub fn judged_space(root: &Path, path: &str) -> Result<PathBuf, String> {
     let target = folded(Path::new(path));
     let directly_inside = target.parent().is_some_and(|parent| same_path(root, parent));
     let hidden =
