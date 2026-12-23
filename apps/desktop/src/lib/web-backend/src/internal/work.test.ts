@@ -5,10 +5,12 @@ import { settleUp, stillWriting, written } from '../../../parting/src/api'
 import { sha256 } from '../../../platform/src/api'
 import { InternalFolder } from './folder'
 import { MemoryBytes } from './memory'
-import { carried, Mirror, type WorkDisk, workFolderOf } from './work'
+import { mountRoot } from './roots'
+import { carried, letGoWorking, Mirror, type WorkDisk, workFolderOf, workingPath } from './work'
 import { nameKey } from '@orden/sync-core'
 
-vi.mock('../../../crate/src/native', () => ({ invoke: () => Promise.resolve(null) }))
+const invoke = vi.hoisted(() => vi.fn((_command: string): Promise<unknown> => Promise.resolve(null)))
+vi.mock('../../../crate/src/native', () => ({ invoke }))
 const ROOT = '/spaces/.orden/.work/Notes'
 const text = (bytes: Uint8Array | null | undefined) => (bytes ? new TextDecoder().decode(bytes) : null)
 class Disk implements WorkDisk {
@@ -282,7 +284,30 @@ function nameless(disk: Disk) {
 describe("a kept space's working folder", () => {
   test('sits beside the kept folder, named as the space', () => {
     expect(workFolderOf('/spaces/.orden/Notes')).toBe('/spaces/.orden/.work/Notes')
-    expect(workFolderOf('C:\\Orden\\.orden\\Notes\\')).toBe('C:\\Orden\\.orden\\.work\\Notes')
+    expect(workFolderOf('C:\\Orden\\.orden\\Notes')).toBe('C:\\Orden\\.orden\\.work\\Notes')
+  })
+  test('is let go of only once its last write has ended, though another window kept it first (lxorb/orden-issues#2176)', async () => {
+    const folder = await store()
+    const unmount = mountRoot({ root: '/spaces/.orden/Notes/Notes', web: '/web', folder })
+    let leave = (): void => undefined
+    const other = new Promise<void>((done) => (leave = done))
+    const kept = navigator.locks.request(`orden:working:${folder.name}`, () => other)
+    await workingPath('/spaces/.orden/Notes/Notes')
+    expect(invoke).not.toHaveBeenCalledWith('create_folder', expect.anything())
+    let ended = false
+    let end = (): void => undefined
+    invoke.mockImplementation((command) =>
+      command === 'write_bytes' ? new Promise<null>((done) => (end = () => done(null))) : Promise.resolve(null),
+    )
+    leave()
+    await kept
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('create_folder', expect.anything()))
+    const going = letGoWorking(folder.name).then(() => (ended = true))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('write_bytes', expect.anything()))
+    expect(ended).toBe(false)
+    end()
+    await going
+    unmount()
   })
   test("holds the space's files and its inbox, and nothing else of Orden's", async () => {
     const folder = await store()

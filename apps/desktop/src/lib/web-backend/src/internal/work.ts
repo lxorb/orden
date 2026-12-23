@@ -6,9 +6,7 @@ import {
   afterQuiet,
   deletedOver,
   heldForLife,
-  ifFree,
-  locksHere,
-  locksWork,
+  holdIfFree,
   log,
   joinPath,
   lookedAt,
@@ -537,52 +535,43 @@ function crateDisk(folder: string): WorkDisk {
 }
 interface Held {
   ready: Promise<void>
-  done: Promise<void>
-  stop: AbortController
+  letGo(): Promise<void>
 }
 const held = new Map<string, Held>()
 const lockOf = (folder: string) => `orden:working:${folder}`
-function keep(mount: Mounted, disk: (folder: string) => WorkDisk = crateDisk): Held {
-  const key = mount.folder.name
+function keep({ folder }: Mounted): Held {
+  const key = folder.name
   const had = held.get(key)
   if (had) return had
   const stop = new AbortController()
-  let ready: () => void = () => undefined
-  let finished: () => void = () => undefined
-  const one: Held = {
-    ready: new Promise<void>((done) => (ready = done)),
-    done: new Promise<void>((done) => (finished = done)),
-    stop,
-  }
-  held.set(key, one)
-  const run = async () => {
+  let begun: () => void = () => undefined
+  const ready = new Promise<void>((done) => (begun = done))
+  let life = Promise.resolve()
+  const live = async () => {
     if (stop.signal.aborted) return
-    const working = disk(key)
-    const mirror = new Mirror(mount.folder, working)
-    try {
-      await mirror.start()
-    } catch (error) {
-      log('warn', `working folder ${working.root}: ${String(error)}`)
-    }
-    ready()
-    await new Promise<void>((done) => {
-      if (stop.signal.aborted) done()
-      else stop.signal.addEventListener('abort', () => done(), { once: true })
-    })
+    const working = crateDisk(key)
+    const mirror = new Mirror(folder, working)
+    await mirror.start().catch((error: unknown) => log('warn', `working folder ${working.root}: ${String(error)}`))
+    begun()
+    if (!stop.signal.aborted) await new Promise((done) => stop.signal.addEventListener('abort', done, { once: true }))
     await mirror.stop()
   }
-  const running = () => run().finally(finished)
-  void (async () => {
-    const locks = locksHere()
-    if (!locks || !(await locksWork(locks))) return running()
-    const got = await ifFree(locks, lockOf(key), running)
-    if (got === 'broken') return running()
-    if (got === 'taken') {
-      ready()
-      stop.signal.addEventListener('abort', finished, { once: true })
-      heldForLife(lockOf(key), running, stop.signal)
-    }
-  })()
+  const run = () => (life = live())
+  const one = {
+    ready,
+    letGo() {
+      stop.abort()
+      begun()
+      return life
+    },
+  }
+  held.set(key, one)
+  void holdIfFree(lockOf(key)).then((free) => {
+    if (free) return run().finally(free)
+    begun()
+    heldForLife(lockOf(key), run, stop.signal)
+    return undefined
+  })
   return one
 }
 export async function workingPath(path: string): Promise<string | null> {
@@ -609,10 +598,7 @@ export async function keepWorking(root?: string): Promise<void> {
 export async function letGoWorking(folder: string, then?: 'gone') {
   const one = held.get(folder)
   held.delete(folder)
-  if (one) {
-    one.stop.abort()
-    await one.done
-  }
+  await one?.letGo()
   if (then === 'gone') {
     await crate('delete_folder', { path: workFolderOf(folder) }).catch(() => undefined)
   }
