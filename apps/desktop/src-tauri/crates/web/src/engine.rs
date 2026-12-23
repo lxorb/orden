@@ -29,7 +29,6 @@ pub struct Engine {
     pub hear: fn(&Webview, Heard) -> Result<(), String>,
     pub let_go_of: fn(&str),
     pub mute: fn(&Webview, bool) -> Result<(), String>,
-    pub wear: fn(&PlatformWebview, crate::page_scheme::Scheme),
     pub served: fn(&PlatformWebview) -> Option<crate::web_certificate::Served>,
     pub zooms: fn(Page, Zooms) -> Page,
     pub asks: fn(Page, Asks) -> Page,

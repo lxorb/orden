@@ -13,7 +13,7 @@ import threading
 import time
 from typing import Any
 from fresh_app import ended, fresh
-from native_app import config_of, endpoint
+from native_app import config_of, endpoint, waited
 
 PAGE = b"""<!doctype html><title>scheme</title><p>a page
 <script>
@@ -52,6 +52,9 @@ STATE = """(async () => {
     background: getComputedStyle(document.body).backgroundColor,
   }
 })()"""
+def chose(scheme: str) -> str:
+    return f"""localStorage.setItem('orden:theme-scheme', '{scheme}');
+  dispatchEvent(new StorageEvent('storage', {{ key: 'orden:theme-scheme', newValue: '{scheme}' }})); return true"""
 class Mac:
     def wear(self, scheme: str) -> None:
         dark = "true" if scheme == "dark" else "false"
@@ -196,30 +199,44 @@ def main() -> int:
     seen: list[dict[str, Any]] = []
     try:
         app = endpoint(config, process.pid, secret, 20)
-        until = time.monotonic() + 90
-        while time.monotonic() < until and app.eval("!!orden.workspace") is not True:
-            time.sleep(1)
+        app.up()
         print(f"listening for the window's theme: {app.eval(LISTEN)}", flush=True)
         app.eval(f"orden.workspace.openPage({json.dumps(url)}); return true")
         time.sleep(4)
-        for want in ["light", "dark", "light", "dark"]:
-            if desk.worn() != want or seen:
-                desk.wear(want)
-            state: Any = None
-            stop = time.monotonic() + 20
-            while time.monotonic() < stop:
+        for worn, chosen in [
+            ("light", "system"),
+            ("dark", "system"),
+            ("dark", "light"),
+            ("dark", "light, reloaded"),
+            ("light", "dark"),
+            ("light", "dark, reloaded"),
+            ("light", "system"),
+            ("dark", "system"),
+        ]:
+            scheme, _, reloaded = chosen.partition(", ")
+            want = worn if scheme == "system" else scheme
+            if desk.worn() != worn:
+                desk.wear(worn)
+            if reloaded:
+                app.eval("window.__stale = true; setTimeout(() => location.reload(), 100); return true")
+                app.until("!window.__stale && globalThis.orden?.workspace ? true : null", 60)
+            else:
+                app.eval(chose(scheme))
+            if scheme != "system":
+                PAGE_SAID.clear()
+                app.eval(f"orden.workspace.openPage({json.dumps(url + scheme)}); return true")
+            def agreed() -> Any:
                 state = app.eval(STATE)
-                if isinstance(state, dict) and state.get("app") == want and PAGE_SAID.get("scheme") == want:
-                    break
-                time.sleep(0.5)
+                said = [state.get("app"), state.get("media"), PAGE_SAID.get("scheme")] if isinstance(state, dict) else []
+                return state if said == [want] * 3 else None
+            state = waited(agreed, 20) or app.eval(STATE)
             state = state if isinstance(state, dict) else {"error": state}
-            state.update(system=want, page=PAGE_SAID.get("scheme"))
+            state.update(system=worn, chosen=chosen, page=PAGE_SAID.get("scheme"))
             seen.append(state)
-            print(f"the system wears {want}: {json.dumps(state)}", flush=True)
-            if state.get("app") != want:
-                wrong.append(f"the system turned {want} and the app stayed {state.get('app')} (its media query says {state.get('media')}, its window {state.get('native')})")
-            if state.get("page") != want:
-                wrong.append(f"the system turned {want} and a web page's media query says {state.get('page')}")
+            print(f"the system wears {worn} and Orden {chosen}: {json.dumps(state)}", flush=True)
+            for part in ["app", "media", "native", "page"]:
+                if state.get(part) != want:
+                    wrong.append(f"the system wears {worn}, Orden {chosen}, and {part} is {state.get(part)}")
     finally:
         ended(process)
         site.shutdown()

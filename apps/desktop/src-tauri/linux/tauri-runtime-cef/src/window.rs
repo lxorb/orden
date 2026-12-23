@@ -698,18 +698,13 @@ impl AppWindow {
 
   fn apply_cef_theme(&self, theme: Option<Theme>) {
     for child in &self.children {
-      let request_context = child.host.request_context();
-      request_context::apply_theme_scheme(request_context.as_ref(), theme);
+      crate::webview::wear_theme(&child.browser, theme);
     }
   }
 
   pub(crate) fn follow_system_theme(&self) {
-    if self.preferred_theme().is_some() {
-      return;
-    }
-    for child in self.children.iter().filter(|child| child.label == self.label) {
-      let request_context = child.host.request_context();
-      request_context::apply_theme_scheme(request_context.as_ref(), None);
+    if self.preferred_theme().is_none() {
+      self.apply_cef_theme(None);
     }
   }
 }

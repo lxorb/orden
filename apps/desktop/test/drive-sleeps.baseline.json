@@ -167,7 +167,7 @@
   "scripts/sync-latency-drive.py": 11,
   "scripts/system-language-drive.py": 2,
   "scripts/system-open-drive.py": 3,
-  "scripts/system-scheme-drive.py": 4,
+  "scripts/system-scheme-drive.py": 3,
   "scripts/tab-switch-drive.py": 14,
   "scripts/tab_press.py": 1,
   "scripts/terminal-probe.py": 17,

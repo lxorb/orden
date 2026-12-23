@@ -189,7 +189,6 @@ export const ELSEWHERE: readonly string[] = [
   'page_carry_end',
   'page_carry_over',
   'page_scale_seen',
-  'page_scheme_seen',
   'pass_stretch',
   'path_exists',
   'path_taken',

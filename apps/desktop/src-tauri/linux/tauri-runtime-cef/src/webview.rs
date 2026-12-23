@@ -968,8 +968,6 @@ impl<T: UserEvent> WinitCefApp<T> {
       let custom_scheme_domain_names = custom_scheme_domain_names.clone();
       let label = pending.label.clone();
       move |mut request_context| {
-        request_context::apply_theme_scheme(request_context.as_ref(), theme);
-
         // Create without the real URL so the BrowserHost exists before the real
         // navigation; the real URL is loaded once the document-start script is set.
         let initial_url = CefString::from(created_with(
@@ -1039,6 +1037,7 @@ impl<T: UserEvent> WinitCefApp<T> {
         if let Some(user_agent) = &user_agent {
           apply_user_agent_override(&host, user_agent);
         }
+        wear_theme(&browser, theme);
         load_initial_url_after_registering_initialization_scripts(
           &browser,
           &initialization_scripts,
@@ -2450,20 +2449,61 @@ wrap_task! {
 /// Scoped to this one native browser, so a CEF-owned popup keeps the process-wide user
 /// agent from `Cef::user_agent`; use that one to cover popups too.
 fn apply_user_agent_override(host: &BrowserHost, user_agent: &str) {
-  let Ok(message_id) = crate::devtools::allocate_runtime_devtools_message_id() else {
-    log::warn!("could not set the webview user agent: no DevTools message id was available");
+  override_in_page(
+    host,
+    "Emulation.setUserAgentOverride",
+    serde_json::json!({ "userAgent": user_agent }),
+  );
+}
+
+fn override_in_page(host: &BrowserHost, method: &str, params: serde_json::Value) {
+  let Ok(id) = crate::devtools::allocate_runtime_devtools_message_id() else {
+    log::warn!("no DevTools message id was available for {method}");
     return;
   };
-
-  let message = serde_json::json!({
-    "id": message_id,
-    "method": "Emulation.setUserAgentOverride",
-    "params": { "userAgent": user_agent },
-  })
-  .to_string();
-
+  let message = serde_json::json!({ "id": id, "method": method, "params": params }).to_string();
   if host.send_dev_tools_message(Some(message.as_bytes())) != 1 {
-    log::warn!("failed to set the webview user agent through the DevTools protocol");
+    log::warn!("{method} was not taken by the DevTools protocol");
+  }
+}
+
+pub(crate) fn wear_theme(browser: &Browser, theme: Option<Theme>) {
+  let Some(host) = browser.host() else {
+    return;
+  };
+  let theme = theme.or_else(crate::system_theme::system_theme);
+  if cfg!(not(target_os = "macos")) && host.runtime_style() == cef::RuntimeStyle::ALLOY {
+    let scheme = theme.map(|theme| theme.to_string()).unwrap_or_default();
+    override_in_page(
+      &host,
+      "Emulation.setEmulatedMedia",
+      serde_json::json!({ "features": [{ "name": "prefers-color-scheme", "value": scheme }] }),
+    );
+    return;
+  }
+  request_context::apply_theme_scheme(host.request_context().as_ref(), theme);
+  stand_on_white(browser);
+  post_task(
+    sys::cef_thread_id_t::TID_UI.into(),
+    Some(&mut StandOnWhite::new(browser.clone())),
+  );
+}
+
+fn stand_on_white(browser: &Browser) {
+  if let Some(view) = browser_view_get_for_browser(Some(&mut browser.clone())) {
+    view.set_background_color(0xFFFF_FFFF);
+  }
+}
+
+wrap_task! {
+  struct StandOnWhite {
+    browser: Browser,
+  }
+
+  impl Task {
+    fn execute(&self) {
+      stand_on_white(&self.browser);
+    }
   }
 }
 

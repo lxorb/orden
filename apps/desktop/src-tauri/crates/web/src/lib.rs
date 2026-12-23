@@ -11,7 +11,6 @@ pub mod page_carry;
 pub mod page_drag;
 pub mod page_hide;
 pub mod page_scale;
-pub mod page_scheme;
 pub mod page_style;
 pub mod pinch;
 pub mod web_asks;

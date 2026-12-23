@@ -93,7 +93,7 @@ jobs:
             sudo chmod 4755 "$sandbox"
           fi
 
-      - name: The app follows the system's light and dark while it runs
+      - name: The app and its pages wear the system's light and dark, or the one chosen in Orden
         run: |
           drive=(scripts/system-scheme-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out system-scheme)
           case "$RUNNER_OS" in

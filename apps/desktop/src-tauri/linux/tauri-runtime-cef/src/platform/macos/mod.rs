@@ -17,6 +17,7 @@ mod window;
 pub use application::setup_application;
 pub(crate) use application::{
   AppDelegate, AppDelegateEvent, activate_application, set_application_event_handler,
+  set_application_theme,
 };
 pub(crate) use fullscreen::FullscreenTransition;
 pub(crate) use unhosted::{keep_chrome_windows_away, put_out_of_sight};

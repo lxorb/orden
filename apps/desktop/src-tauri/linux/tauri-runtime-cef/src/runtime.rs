@@ -2077,7 +2077,11 @@ impl<T: UserEvent> WinitCefApp<T> {
   ) {
     match message {
       EventLoopMessage::SetTheme(theme) => {
-        *self.context.app_wide_theme.lock().unwrap() = theme;
+        if std::mem::replace(&mut *self.context.app_wide_theme.lock().unwrap(), theme) == theme {
+          return;
+        }
+        #[cfg(target_os = "macos")]
+        crate::platform::macos::set_application_theme(theme);
         for appwindow in self.state.windows.values_mut() {
           appwindow.set_theme(theme);
         }
