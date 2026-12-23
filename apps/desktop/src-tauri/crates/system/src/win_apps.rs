@@ -212,9 +212,8 @@ mod native {
             .filter_map(|one| one.file_name().to_str().map(str::to_owned))
             .collect();
         let chosen = dir.join(best_logo(&stem, &files)?);
-        let mut header = [0u8; 24];
-        std::io::Read::read_exact(&mut std::fs::File::open(&chosen).ok()?, &mut header).ok()?;
-        let (width, height) = crate::icons::png_size(&header)?;
+        let file = std::fs::File::open(&chosen).ok()?;
+        let (width, height) = crate::icons::png_size(std::io::BufReader::new(file))?;
         (width.min(height) >= 16).then_some(chosen)
     }
     fn packaged(full: &str, app: Option<&str>) -> Packaged {

@@ -6,7 +6,7 @@ pub fn data_url(kind: &str, bytes: &[u8]) -> String {
 }
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 pub fn png_url(bytes: &[u8]) -> Option<String> {
-    let (width, height) = png_size(bytes)?;
+    let (width, height) = png_size(std::io::Cursor::new(bytes))?;
     if width <= SIDE && height <= SIDE {
         return Some(data_url("image/png", bytes));
     }
@@ -14,48 +14,24 @@ pub fn png_url(bytes: &[u8]) -> Option<String> {
     rgba_url(&rgba, width, height)
 }
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
-pub fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
-    if bytes.get(..8)? != b"\x89PNG\r\n\x1a\n" || bytes.get(12..16)? != b"IHDR" {
-        return None;
-    }
-    let width = u32::from_be_bytes(bytes.get(16..20)?.try_into().ok()?);
-    let height = u32::from_be_bytes(bytes.get(20..24)?.try_into().ok()?);
-    Some((width, height))
+pub fn png_size(from: impl std::io::BufRead + std::io::Seek) -> Option<(u32, u32)> {
+    let mut decoder = png::Decoder::new(from);
+    let info = decoder.read_header_info().ok()?;
+    Some((info.width, info.height))
 }
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 fn read_png(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
-    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    decoder.set_transformations(png::Transformations::ALPHA | png::Transformations::STRIP_16);
     let mut reader = decoder.read_info().ok()?;
     let mut pixels = vec![0; reader.output_buffer_size()?];
     let info = reader.next_frame(&mut pixels).ok()?;
-    let (width, height) = (info.width, info.height);
-    let count = usize::try_from(width).ok()? * usize::try_from(height).ok()?;
-    let mut rgba = Vec::with_capacity(count * 4);
-    for row in pixels.chunks(info.line_size).take(usize::try_from(height).ok()?) {
-        match info.color_type {
-            png::ColorType::Rgba => {
-                rgba.extend_from_slice(&row[..usize::try_from(width).ok()? * 4]);
-            }
-            png::ColorType::Rgb => {
-                for one in row.as_chunks::<3>().0.iter().take(usize::try_from(width).ok()?) {
-                    rgba.extend_from_slice(&[one[0], one[1], one[2], u8::MAX]);
-                }
-            }
-            png::ColorType::GrayscaleAlpha => {
-                for one in row.as_chunks::<2>().0.iter().take(usize::try_from(width).ok()?) {
-                    rgba.extend_from_slice(&[one[0], one[0], one[0], one[1]]);
-                }
-            }
-            png::ColorType::Grayscale => {
-                for &one in row.iter().take(usize::try_from(width).ok()?) {
-                    rgba.extend_from_slice(&[one, one, one, u8::MAX]);
-                }
-            }
-            png::ColorType::Indexed => return None,
-        }
+    pixels.truncate(info.buffer_size());
+    if info.color_type == png::ColorType::GrayscaleAlpha {
+        let pairs = pixels.as_chunks::<2>().0.iter();
+        pixels = pairs.flat_map(|&[grey, alpha]| [grey, grey, grey, alpha]).collect();
     }
-    (rgba.len() == count * 4).then_some((rgba, width, height))
+    Some((pixels, info.width, info.height))
 }
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 fn rgba_url(rgba: &[u8], width: u32, height: u32) -> Option<String> {
@@ -289,7 +265,7 @@ pub mod tests {
     fn every_kind_of_png_is_read_as_colours_with_alpha() {
         for (kind, bytes, rgba) in [
             (png::ColorType::Grayscale, vec![7, 200], [7, 7, 7, 255, 200, 200, 200, 255]),
-            (png::ColorType::GrayscaleAlpha, vec![7, 5, 200, 255], [7, 7, 7, 5, 200, 200, 200, 255]),
+            (png::ColorType::GrayscaleAlpha, vec![7, 5, 9, 8], [7, 7, 7, 5, 9, 9, 9, 8]),
             (png::ColorType::Rgb, vec![1, 2, 3, 4, 5, 6], [1, 2, 3, 255, 4, 5, 6, 255]),
             (png::ColorType::Rgba, vec![1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]),
             (png::ColorType::Indexed, vec![1, 0], [4, 5, 6, 10, 1, 2, 3, 255]),
@@ -311,7 +287,7 @@ pub mod tests {
     #[test]
     fn is_nothing_for_what_is_not_a_png() {
         assert_eq!(png_url(b"GIF89a"), None);
-        assert_eq!(png_size(b""), None);
+        assert_eq!(png_size(std::io::Cursor::new(b"")), None);
         assert_eq!(rgba_url(&[], 0, 0), None);
     }
     #[test]
