@@ -4,7 +4,9 @@ import {
   PHYSICAL,
   parseCombination,
   DIVIDER,
+  isFunctionKey,
   isSubmenu,
+  mayBeCommand,
   type MenuGroup,
   type MenuAction,
   type MenuRow,
@@ -112,10 +114,9 @@ const NAMED_KEYS: Record<string, string> = {
   ArrowRight: 'Right',
 }
 const PUNCTUATION = new Set(['-', '=', '[', ']', '\\', ';', "'", ',', '.', '/', '`'])
-const FUNCTION_KEY = /^F(?:[1-9]|1\d|2[0-4])$/
 function acceleratorKey(key: string): string | null {
   if (/^[a-z]$/.test(key)) return key.toUpperCase()
-  if (/^\d$/.test(key) || PUNCTUATION.has(key) || FUNCTION_KEY.test(key)) return key
+  if (/^\d$/.test(key) || PUNCTUATION.has(key) || isFunctionKey(key)) return key
   return NAMED_KEYS[key] ?? null
 }
 export function toAccelerator(key: string): string | null {
@@ -123,8 +124,8 @@ export function toAccelerator(key: string): string | null {
   if (!combination) return null
   const named = acceleratorKey(combination.key)
   if (!named) return null
-  const chord = combination.meta || combination.ctrl || combination.alt
-  if (!chord && !FUNCTION_KEY.test(named)) return null
+  if (!mayBeCommand({ key: named, ctrlKey: combination.ctrl, altKey: combination.alt, metaKey: combination.meta }))
+    return null
   const parts: string[] = []
   if (combination.meta) parts.push('Cmd')
   if (combination.ctrl) parts.push('Ctrl')
