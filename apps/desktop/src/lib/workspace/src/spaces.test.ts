@@ -62,6 +62,9 @@ function store(spaces: Space[]) {
   const told: string[] = []
   const ws = {
     spaces: spaces.map((one) => ({ ...one })),
+    get heldSpaces(): Space[] {
+      return ws.spaces
+    },
     changeSpaces(make: (all: Space[]) => Space[]) {
       ws.spaces = make(ws.spaces)
     },

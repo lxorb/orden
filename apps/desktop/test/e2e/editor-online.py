@@ -138,14 +138,18 @@ def two_accounts_one_name(browser) -> None:
     token = WORKER.session(bob_id)
     page.evaluate("() => window.ordenApp.account.signOut()")
     wait_for(page, "!window.ordenApp.account.signedIn", "alice to be signed out")
-    page.evaluate(
+    seen = page.evaluate(
         """async (token) => {
           const who = await (await fetch('/v1/me', { headers: { authorization: `Bearer ${token}` } })).json()
           await window.ordenApp.account.arrive(token, who)
           window.ordenApp.account.settled()
+          await new Promise(requestAnimationFrame)
+          const { files, tabs } = window.ordenApp.workspace
+          return [...files, ...tabs].map((one) => one.path).filter(Boolean)
         }""",
         token,
     )
+    check(not any("alice" in path for path in seen), f"bob sees what alice left: {seen!r}")
     named = "window.ordenApp.workspace.spaces.map((one) => one.name)"
     wait_for(page, f"{named}.includes('Journal')", "bob's Journal")
     page.evaluate("() => { const ws = window.ordenApp.workspace; return ws.selectSpace(ws.spaces.find((one) => one.name === 'Journal').id) }")

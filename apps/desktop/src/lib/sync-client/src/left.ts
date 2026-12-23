@@ -1,4 +1,4 @@
-import { forgetAccount, leaveSpaces, leftByAnother, leftGone } from '../../left-spaces/src/api'
+import { forgetAccount, leaveSpaces, leftByAnother } from '../../left-spaces/src/api'
 import { log, samePath, windows } from '../../platform/src/api'
 import { prompt } from '../../ui-kit/src/api'
 import { workspace } from './ports'
@@ -56,11 +56,8 @@ export async function leaveUnsent(): Promise<boolean> {
 }
 export async function dropLeft(roots: readonly string[]): Promise<void> {
   for (const root of roots) {
-    const space = workspace().spaces.find((one) => samePath(one.root, root))
-    if (!space) continue
     try {
-      await workspace().dropSpace(space.id)
-      leftGone(root)
+      await workspace().dropSpace(root)
     } catch (error) {
       log('warn', `sync: a space signed out of stays in this browser - ${String(error)}`)
     }

@@ -2,7 +2,8 @@ import { flushSync } from 'svelte'
 import { expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
-import { leaveSpaces } from '../../left-spaces/src/api'
+import { leaveSpaces, leftGone } from '../../left-spaces/src/api'
+import { Disk } from '../../../../test/disk'
 import { workspace } from './api'
 
 const NOTES = { name: 'Notes', path: '/w/Notes' }
@@ -21,9 +22,44 @@ test('the spaces follow the account that signs in, in place, without a reload', 
   expect(workspace.spaces.map((one) => one.root)).toEqual([NOTES.path, ALICE.path])
   leaveSpaces('alice', [ALICE.path])
   account.user = as('bob')
+  expect(workspace.spaces.map((one) => one.root)).toEqual([NOTES.path])
   flushSync()
-  await vi.waitFor(() => expect(workspace.spaces.map((one) => one.root)).toEqual([NOTES.path]))
+  await workspace.loadSpaces()
+  expect(workspace.spaces.map((one) => one.root)).toEqual([NOTES.path])
   account.user = as('alice')
   flushSync()
   await vi.waitFor(() => expect(workspace.spaces.map((one) => one.root)).toEqual([NOTES.path, ALICE.path]))
+})
+test('the next account sees nothing of the spaces, the files and the open and closed notes of the last one, from the moment it is in', async () => {
+  const disk = new Disk()
+  disk.folders.add(NOTES.path)
+  disk.folders.add(ALICE.path)
+  disk.files.set(`${ALICE.path}/day.md`, 'words of alice')
+  disk.files.set(`${ALICE.path}/night.md`, 'more words of alice')
+  providePort('backend.web', {
+    invoke: async <T>(command: string, args?: Record<string, unknown>) =>
+      (command === 'list_spaces' ? [ALICE] : await disk.invoke(command, args)) as T,
+  })
+  account.user = as('alice')
+  flushSync()
+  await workspace.loadSpaces()
+  await workspace.selectSpace(workspace.spaces[0]?.id ?? '')
+  for (const name of ['night', 'day']) await workspace.open(`${ALICE.path}/${name}.md`)
+  workspace.close(workspace.tabs.find((one) => one.path?.endsWith('night.md'))?.id ?? '')
+  expect(workspace.tabs.map((one) => one.path)).toEqual([`${ALICE.path}/day.md`])
+  leaveSpaces('alice', [ALICE.path])
+  account.user = as('bob')
+  flushSync()
+  const seen = () => ({
+    spaces: workspace.spaces,
+    files: workspace.files,
+    tabs: workspace.tabs.filter((one) => one.path !== null),
+    closed: workspace.closed.stack.filter((one) => one.draft.path !== null),
+  })
+  expect(seen()).toEqual({ spaces: [], files: [], tabs: [], closed: [] })
+  await workspace.loadSpaces()
+  expect(seen()).toEqual({ spaces: [], files: [], tabs: [], closed: [] })
+  expect(workspace.tree).toBeNull()
+  leftGone(ALICE.path)
+  expect(workspace.tree).toBeNull()
 })

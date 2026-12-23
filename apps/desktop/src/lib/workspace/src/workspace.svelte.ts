@@ -20,6 +20,7 @@ import {
 } from '@orden/contracts'
 import { type FoldLines, type NoteJump, sameFolds, type SpaceTag } from '@orden/editor'
 import { account, arriving } from '../../accounts/src/api'
+import { leftByAnother } from '../../left-spaces/src/api'
 import { diskPathOf, seed } from '../../web-backend/src/api'
 import { basesOn, hiddenKinds, panelHere } from '../../gates/src/api'
 import { keptAway } from '../../away/src/api'
@@ -355,19 +356,30 @@ class Workspace {
       if (this.activeSpaceId !== null) void spaces.showHeld(this)
     },
   })
-  get spaces(): Space[] {
+  private theirs(root: string): boolean {
+    const who = account.user?.id ?? null
+    return !isNative && who !== null && leftByAnother(root, who)
+  }
+  private readonly mine = $derived.by((): Space[] => {
+    const all = this.heldSpaces
+    return all.some((one) => this.theirs(one.root)) ? all.filter((one) => !this.theirs(one.root)) : all
+  })
+  get heldSpaces(): Space[] {
     return this.sharedSpaces.value
+  }
+  get spaces(): Space[] {
+    return this.mine
   }
   changeSpaces(make: (all: Space[]) => Space[]): void {
     this.sharedSpaces.reread()
-    const before = this.spaces
+    const before = this.heldSpaces
     this.sharedSpaces.change(make)
-    const left = before.filter((one) => !this.spaces.some((kept) => kept.id === one.id))
+    const left = before.filter((one) => !this.heldSpaces.some((kept) => kept.id === one.id))
     if (left.length) amend(GONE_KEY, (was) => [...left, ...spacesFrom(was())].slice(0, 64))
   }
   formerId(root: string): string | null {
     const was = spacesFrom(stored(GONE_KEY)).find((one) => samePath(one.root, root))
-    return was && !this.spaces.some((one) => one.id === was.id) ? was.id : null
+    return was && !this.heldSpaces.some((one) => one.id === was.id) ? was.id : null
   }
   async spaceCameBack(from: string, at: string): Promise<void> {
     if (!samePath(from, at)) {
@@ -383,6 +395,7 @@ class Workspace {
   }
   set activeSpaceId(id: string | null) {
     if (id !== this.peeking) this.peeking = null
+    if (id === null) this.tree = null
     this.spaceOn = id
   }
   get openedArchived(): string | null {
@@ -486,7 +499,8 @@ class Workspace {
   get shownTabs(): Tab[] {
     return this.tabs.filter((tab) => !this.archivedTab(tab))
   }
-  private diskTree = $state.raw<Entry | null>(null)
+  private readTree = $state.raw<Entry | null>(null)
+  private readonly diskTree = $derived(this.readTree && !this.theirs(this.readTree.path) ? this.readTree : null)
   private readonly listed = $derived(pathsIn(this.diskTree && withComing(this.diskTree, [...arriving.coming])))
   private readonly listedTree = $derived.by((): Entry | null =>
     this.diskTree && !this.treeOptions.showHidden ? withoutPictureFolders(this.diskTree) : this.diskTree,
@@ -495,7 +509,7 @@ class Workspace {
     return this.listedTree
   }
   set tree(tree: Entry | null) {
-    this.diskTree = tree
+    this.readTree = tree
   }
   get wholeTree(): Entry | null {
     return this.diskTree
@@ -1471,9 +1485,15 @@ class Workspace {
     this.away = [...rest, one]
   }
   private putOthersAway() {
+    const left = this.heldSpaces.filter((one) => this.theirs(one.root))
+    const inLeft = ({ path }: { path: string | null }) => path !== null && spaceHolding(left, path) !== null
     const tabs = this.tabs.filter((tab) => tab.path === null && !here(tab.note))
     const { stack } = this.closed
-    const mine = stack.filter(({ draft }) => here(draft))
+    const mine = stack.filter(({ draft }) => here(draft) && !inLeft(draft))
+    this.closeEach(
+      this.tabs.filter(inLeft).map((tab) => tab.id),
+      false,
+    )
     if (!tabs.length && mine.length === stack.length) return
     this.saving.wordsNow()
     for (const one of stack) if (!mine.includes(one)) this.putAway({ ...one, shut: true })
@@ -2167,8 +2187,8 @@ class Workspace {
   async deleteSpace(id: string, keep = false, ended?: () => void) {
     return (await changes()).deleteSpace(this, id, keep, ended)
   }
-  async dropSpace(id: string) {
-    await (await changes()).dropSpace(this, id)
+  async dropSpace(root: string) {
+    await (await changes()).dropSpace(this, root)
   }
   async loadTree() {
     const root = this.activeSpace?.root
@@ -2969,10 +2989,10 @@ class Workspace {
     return found && !samePath(found.path, this.diskTree?.path) ? found : null
   }
   showEntry(entry: Entry) {
-    if (this.diskTree) this.diskTree = withEntry(this.diskTree, entry)
+    if (this.diskTree) this.readTree = withEntry(this.diskTree, entry)
   }
   private hideEntry(path: string) {
-    if (this.diskTree) this.diskTree = withoutEntry(this.diskTree, path)
+    if (this.diskTree) this.readTree = withoutEntry(this.diskTree, path)
   }
   private readonly shown = new Map<string, Crossing>()
   private readonly listings = new Set<Crossing[]>()
@@ -2988,7 +3008,7 @@ class Workspace {
     for (const crossing of this.listings) crossing.push({ from, to })
     if (told) this.shown.set(`${from}\n${to}`, { from, to })
     else this.shown.delete(`${to}\n${from}`)
-    if (this.diskTree) this.diskTree = withMove(this.diskTree, from, to)
+    if (this.diskTree) this.readTree = withMove(this.diskTree, from, to)
   }
   showsMove(from: string, to: string, done = false): () => void {
     const tree = this.diskTree

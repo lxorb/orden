@@ -8,6 +8,7 @@ import type { Tab } from '../../documents/src/api'
 
 export interface HoldsSpaces {
   readonly spaces: readonly Space[]
+  readonly heldSpaces: readonly Space[]
   changeSpaces(make: (all: Space[]) => Space[]): void
   activeSpaceId: string | null
   tree: Entry | null
