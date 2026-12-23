@@ -56,6 +56,20 @@ export function embedOfBlock(state: EditorState, from: number, to: number): Link
   const link = parseWikilink(inner, true)
   return link && { ...link, kind: 'wikilink', from, to }
 }
+const linksAlike = (one: LinkSpan, other: LinkSpan): boolean =>
+  one.target === other.target && one.heading === other.heading && one.block === other.block && one.alias === other.alias
+function opensLink(button: HTMLElement, view: EditorView, link: LinkSpan) {
+  const open = (press?: MouseEvent) => {
+    const { state } = view
+    state.facet(noteOpener)(jumpFor(state.facet(noteIndex), link, link.kind), press)
+  }
+  button.addEventListener('mousedown', (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    open(event)
+  })
+  pressedByKey(button, () => open())
+}
 export class EmbedWidget extends OrdenWidget {
   constructor(
     private readonly link: LinkSpan,
@@ -65,14 +79,7 @@ export class EmbedWidget extends OrdenWidget {
     super()
   }
   override eq(other: EmbedWidget) {
-    return (
-      other.path === this.path &&
-      other.index === this.index &&
-      other.link.target === this.link.target &&
-      other.link.heading === this.link.heading &&
-      other.link.block === this.link.block &&
-      other.link.alias === this.link.alias
-    )
+    return other.index === this.index && other.path === this.path && linksAlike(other.link, this.link)
   }
   toDOM(view: EditorView) {
     const frame = document.createElement('div')
@@ -85,27 +92,13 @@ export class EmbedWidget extends OrdenWidget {
     caption.className = 'orden-embed-name'
     caption.type = 'button'
     caption.textContent = this.link.alias ?? shownTarget(this.link, this.path)
-    const open = (press?: MouseEvent) => {
-      const state = view.state
-      state.facet(noteOpener)(jumpFor(state.facet(noteIndex), this.link, this.link.kind), press)
-    }
-    caption.addEventListener('mousedown', (event) => {
-      event.preventDefault()
-      event.stopPropagation()
-      open(event)
-    })
-    pressedByKey(caption, () => open())
+    opensLink(caption, view, this.link)
     frame.append(caption)
     this.fill(view, frame, body, true)
     return roomFor(frame)
   }
   override updateDOM(dom: HTMLElement, view: EditorView, previous: EmbedWidget) {
-    const same =
-      previous.path === this.path &&
-      previous.link.target === this.link.target &&
-      previous.link.heading === this.link.heading &&
-      previous.link.block === this.link.block &&
-      previous.link.alias === this.link.alias
+    const same = previous.path === this.path && linksAlike(previous.link, this.link)
     const frame = dom.querySelector<HTMLElement>('.orden-embed')
     const body = dom.querySelector<HTMLElement>('.orden-embed-body')
     if (!same || !frame || !body) return false
@@ -183,12 +176,7 @@ export class EmbedMediaWidget extends OrdenWidget {
     super()
   }
   override eq(other: EmbedMediaWidget) {
-    return (
-      other.kind === this.kind &&
-      other.address === this.address &&
-      other.link.target === this.link.target &&
-      other.link.alias === this.link.alias
-    )
+    return other.kind === this.kind && other.address === this.address && linksAlike(other.link, this.link)
   }
   toDOM() {
     const player = document.createElement(this.kind)
@@ -225,13 +213,7 @@ export class EmbedFileWidget extends OrdenWidget {
     super()
   }
   override eq(other: EmbedFileWidget) {
-    return (
-      other.kind === this.kind &&
-      other.path === this.path &&
-      other.link.target === this.link.target &&
-      other.link.heading === this.link.heading &&
-      other.link.alias === this.link.alias
-    )
+    return other.kind === this.kind && other.path === this.path && linksAlike(other.link, this.link)
   }
   drawing(): FileDrawing | null {
     if (this.path === null) return null
@@ -252,16 +234,7 @@ export class EmbedFileWidget extends OrdenWidget {
     name.className = 'orden-embed-name'
     name.textContent = this.link.alias ?? shownTarget(this.link, this.path)
     card.append(name)
-    const open = (press?: MouseEvent) => {
-      const state = view.state
-      state.facet(noteOpener)(jumpFor(state.facet(noteIndex), this.link, this.link.kind), press)
-    }
-    card.addEventListener('mousedown', (event) => {
-      event.preventDefault()
-      event.stopPropagation()
-      open(event)
-    })
-    pressedByKey(card, () => open())
+    opensLink(card, view, this.link)
     const room = roomFor(card)
     const drawing = this.drawing()
     const draw = view.state.facet(noteIndex).drawFile
