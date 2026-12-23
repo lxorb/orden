@@ -73,6 +73,10 @@ export function roleOf(root: string): SpaceRole | null {
   if (kept) return kept
   return id ? null : 'owner'
 }
+export async function roleAsked(root: string): Promise<SpaceRole | null> {
+  if (roleOf(root) === null) await account.loadSpaces().catch(() => undefined)
+  return roleOf(root)
+}
 const roleIn = (value: unknown): SpaceRole | null =>
   value === 'owner' || value === 'write' || value === 'read' ? value : null
 interface KeptRole {

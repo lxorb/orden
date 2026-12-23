@@ -6,9 +6,8 @@ import Settings from 'lucide/dist/esm/icons/settings.mjs'
 import ShieldCheck from 'lucide/dist/esm/icons/shield-check.mjs'
 import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
 import UserPen from 'lucide/dist/esm/icons/user-pen.mjs'
-import { account } from '../../accounts/src/api'
 import { DIVIDER, held, latched, type MenuEntry, partView, trim, prompt, retried } from '../../ui-kit/src/api'
-import { canTrustAgain, isShared, roleOf, trustAgain } from '../../sharing/src/api'
+import { canTrustAgain, isShared, roleAsked, roleOf, trustAgain } from '../../sharing/src/api'
 import { hearSidebarParts, registerSettingsPart, type SettingPlace, settingsWindow, unawaited } from '@orden/contracts'
 import { createSubscriber } from 'svelte/reactivity'
 import { type Space, spaceChanges, workspace } from '../../workspace/src/api'
@@ -129,12 +128,7 @@ export function shareSpace(space: Space) {
   settingsWindow().show('members', space.root)
 }
 export async function deleteSpace(space: Space) {
-  let role = roleOf(space.root)
-  if (role === null) {
-    await account.loadSpaces().catch(() => undefined)
-    role = roleOf(space.root)
-  }
-  const theirs = role !== 'owner'
+  const theirs = (await roleAsked(space.root)) !== 'owner'
   const sure = await prompt.confirm({
     title: theirs ? `Leave ${space.name}?` : `Delete ${space.name}?`,
     detail: theirs
@@ -147,12 +141,9 @@ export async function deleteSpace(space: Space) {
   const { mayEndSpace } = await spaceChanges()
   const ended = await mayEndSpace(workspace, space.id)
   if (!ended) return
-  const deleted = await workspace.deleteSpace(space.id, false, ended)
-  if (!deleted) return
+  if (!(await workspace.deleteSpace(space.id, false, ended))) return
   const open = workspace.activeSpace
   if (open && workspace.archivedSpaces.has(open.root)) await (await spaceArchiving()).unarchiveSpace(open)
-  const { sync } = await import('../../sync-store/src/api')
-  await sync.forget(deleted.gone, role)
 }
 export { default as SpaceBadge } from './SpaceBadge.svelte'
 export const spaceSound = latched(() => import('./SpaceSound.svelte'), true)

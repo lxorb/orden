@@ -1,10 +1,10 @@
-import { account, type Account, arriving, GUEST_WAS, type SpaceRole } from '../../accounts/src/api'
+import { account, type Account, arriving, GUEST_WAS, type SignIn, type SpaceRole } from '../../accounts/src/api'
 import { forget, isDesktop, joinPath, keep, log, storedText, within } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import { untrack } from 'svelte'
 import { record } from '../../sync-mirror/src/api'
 import type { HoldCheck } from '@orden/sync-core'
-import { needPort, providePort, whenPortProvided } from '@orden/contracts'
+import { needPort, providePort, unawaited, whenPortProvided } from '@orden/contracts'
 import type { FileOp } from '../../file-ops/src/api'
 import { firstEngineFor, onFirst } from './first-engine.svelte'
 import { owing } from './owing'
@@ -157,17 +157,19 @@ class Sync {
   marked(op: FileOp) {
     if (!this.local) this.first?.marked(op)
   }
-  async forget(root: string, role: SpaceRole | null) {
+  ending(root: string, role: SpaceRole | null): () => Promise<void> {
     const { signIn } = account
-    if (this.local) await this.local.forget(root)
-    const spaceId = this.remoteIdFor(root)
-    if (spaceId === null) return
     const shared = this.first?.shares(root) ?? false
-    const theirs = shared || (role !== null && role !== 'owner')
-    const mine = !shared && role === 'owner'
+    const how = shared || (role !== null && role !== 'owner') ? 'leave' : role && 'delete'
+    const spaceId = this.remoteIdFor(root)
+    return () => this.ended(root, signIn, spaceId, how)
+  }
+  private async ended(root: string, signIn: SignIn | null, spaceId: string | null, how: 'leave' | 'delete' | null) {
+    if (this.local) await this.local.forget(root)
+    if (spaceId === null) return
     await this.running?.forget(root)
-    const owes = theirs || mine ? await owing(signIn) : null
-    if (owes) await owes.endSpace(owes.signIn, owes.who, spaceId, theirs ? 'leave' : 'delete')
+    const owes = how ? await owing(signIn) : null
+    if (owes && how) unawaited(owes.endSpace(owes.signIn, owes.who, spaceId, how))
   }
   async pushIcon(root: string, icon: string | null, tint: string | null = null) {
     const spaceId = this.remoteIdFor(root)

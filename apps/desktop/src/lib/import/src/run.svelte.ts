@@ -15,6 +15,7 @@ import { writeWhole } from '../../file-writes/src/api'
 import type { Tab } from '../../documents/src/api'
 import { busy, message } from '../../ui-kit/src/api'
 import { type Space, workspace } from '../../workspace/src/api'
+import { deleteSpace } from '../../spaces/src/api'
 import { applyImport, type Imported, type Landed, UNWRITABLE } from './apply'
 import { arrive } from './arrive'
 import { type Kept, keptText } from './kept'
@@ -37,7 +38,7 @@ import {
 import { detect, readAs } from './read'
 import type { Source } from './sources'
 import { spelledAs } from './spelled'
-import { handedOn, takenBack } from './taken-back'
+import { handedOn, isEmpty, takenBack } from './taken-back'
 import { verified } from './verify'
 
 interface Told {
@@ -293,15 +294,18 @@ export class ImportRun {
   private async undone() {
     if (!runs.delete(this.id)) return
     const others = [...runs.values()]
-    const made = this.made.filter((space) => !others.some((run) => run.space?.id === space.id))
     for (const mine of this.mine) {
-      mine.paths = mine.paths.filter((path) => !spaceHolding(made, path))
       for (const run of others) run.inherit(mine)
       await takenBack(mine, this.under)
     }
-    if (this.tab && !made.some((space) => space.id === this.space?.id)) workspace.close(this.tab.id, false)
-    for (const space of made) await workspace.deleteSpace(space.id)
-    await back(this.from, made)
+    if (this.tab) workspace.close(this.tab.id, false)
+    const { sync } = await import('../../sync-store/src/api')
+    for (const space of this.made) {
+      if (others.some((run) => run.space?.id === space.id) || !(await isEmpty(space.root))) continue
+      if (sync.remoteIdFor(space.root) === null) await workspace.deleteSpace(space.id)
+      else await deleteSpace(space)
+    }
+    await back(this.from)
   }
   private inherit(mine: Imported) {
     const paths = handedOn(mine, this.landed)
@@ -316,13 +320,14 @@ function shown(path: string): string {
   const space = spaceHolding(workspace.spaces, path)
   return space ? (within(space.root, path) ?? path) : path
 }
-async function back(from: string | null, made: readonly Space[]) {
-  if (!from || made.some((space) => space.id === from)) return
-  if (workspace.spaces.some((one) => one.id === from)) await workspace.showSpace(from)
+async function back(from: string | null) {
+  if (from && workspace.spaces.some((one) => one.id === from)) await workspace.showSpace(from)
 }
-export async function removed(space: string | null, from: string | null) {
-  if (space) await workspace.deleteSpace(space)
-  if (from && from !== space && workspace.spaces.some((one) => one.id === from)) await workspace.showSpace(from)
+export async function removed(id: string, from: string | null) {
+  const space = workspace.spaces.find((one) => one.id === id)
+  if (!space) return
+  await deleteSpace(space)
+  if (!workspace.spaces.some((one) => one.id === id)) await back(from)
 }
 export async function kept(tab: Tab) {
   workspace.close(tab.id, false)

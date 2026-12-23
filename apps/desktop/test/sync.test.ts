@@ -486,7 +486,7 @@ describe('a space', () => {
     const { unsynced } = await import('../src/lib/sync-client/src/unsynced.svelte')
     await vi.waitFor(() => expect(unsynced.said).toBe('A too big.md'))
     remote.calls = []
-    await sync.forget('/Theirs', 'write')
+    await sync.ending('/Theirs', 'write')()
     expect(remote.calls).toEqual(['leaveSpace s-Theirs'])
   })
   test('joins its bookmarks with the account’s once, then follows the account and offers what is added', async () => {
@@ -668,10 +668,11 @@ describe('the second engine', () => {
     const { roleOf } = await import('../src/lib/sharing/src/sharing.svelte')
     await signIn()
     const forgotten: string[] = []
+    let held: string | null = 's-Plan'
     const runner = {
       ...quiet,
       start: () => Promise.resolve(),
-      remoteIdFor: (root: string) => (root === '/Plan' ? 's-Plan' : null),
+      remoteIdFor: () => held,
       roleKept: () => kept,
       forget: (root: string) => {
         forgotten.push(root)
@@ -687,7 +688,9 @@ describe('the second engine', () => {
     Object.assign(account, { spaces: [], listed })
     remote.calls = []
     expect(roleOf('/Plan')).toBe(role)
-    await sync.forget('/Plan', roleOf('/Plan'))
+    const tellAccount = sync.ending('/Plan', roleOf('/Plan'))
+    held = null
+    await tellAccount()
     expect([forgotten, remote.calls]).toEqual([['/Plan'], told])
   })
   test.each([
