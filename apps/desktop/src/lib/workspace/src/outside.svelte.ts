@@ -185,7 +185,10 @@ export class TheWatch {
       this.arm()
     }
     void heldUntilTaken(LOCK, held, steal).then(async () => {
-      if (this.held !== mine) return
+      if (this.held !== mine) {
+        this.asked = false
+        return
+      }
       this.held = null
       this.armed = null
       await this.arming
