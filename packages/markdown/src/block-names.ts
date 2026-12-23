@@ -1,16 +1,13 @@
 import { offsetAt } from './lead'
 import {
   blockIdOf,
-  heldBlocks,
   isHeading,
   itemLines,
-  listWidthAt,
   layoutOf,
   LIST_ITEM,
   openFenceIn,
   ownLine,
   quoteAround,
-  quotedRows,
   type Row,
   rowsOf,
 } from './links'
@@ -27,8 +24,7 @@ function nameStandsApart(run: readonly Row[]): boolean {
 }
 const listed = (row: Row | undefined): boolean => !!row && !row.code && LIST_ITEM.test(row.text)
 function endOf(rows: readonly Row[], line: number): number {
-  const { held: blocks, goesOn, runOf } = layoutOf(rows)
-  const quoted = quotedRows(rows)
+  const { held: blocks, goesOn, runOf, quoted } = layoutOf(rows)
   const held = blocks.get(line)
   if (held?.first === line) return held.last
   const quote = quoteAround(rows, line)
@@ -56,7 +52,7 @@ export function namedBlock(source: string, line: number, id: () => string): { id
   const rows = rowsOf(source)
   const row = rows[line]
   if (!row || row.matter) return null
-  const blocks = heldBlocks(rows)
+  const { held: blocks, listWidth } = layoutOf(rows)
   const plain = !row.code && !blocks.has(line)
   if (plain && isHeading(row.text)) return null
   if (plain && listed(row)) return namedItem(rows, source, line, id)
@@ -77,7 +73,7 @@ export function namedBlock(source: string, line: number, id: () => string): { id
   if (nameStandsApart(rows.slice(from, end + 1))) {
     const below = rows[end + 1]
     const first = rows[from]?.text ?? ''
-    const indent = first.slice(0, offsetAt(first, listWidthAt(rows, from)))
+    const indent = first.slice(0, offsetAt(first, listWidth[from] ?? 0))
     const joins = (below?.text.trim() ?? '') === '' || (indent !== '' && listed(below))
     lines.splice(end + 1, 0, ending, `${indent}^${name}${ending}`, ...(joins ? [] : [ending]))
   } else {
@@ -93,7 +89,7 @@ function namedItem(
 ): { id: string; source: string } {
   const lines = source.split('\n')
   const item = itemLines(rows, line)
-  const blocks = heldBlocks(rows)
+  const blocks = layoutOf(rows).held
   let end = line
   while (
     item &&

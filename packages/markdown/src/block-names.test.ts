@@ -337,7 +337,8 @@ describe('the blocks a note offers', () => {
   ])('%j, by line and name', (note, wanted) => {
     expect(blocksOf(note).map((one) => [one.line, one.id])).toEqual(wanted)
   })
-  test('are read in linear time, however many openers nothing closes', () => {
+  test('are read in linear time, however many names or openers nothing closes', () => {
+    expect(linearly((count) => blocksOf('Words\n\n^n\n\n'.repeat(count)), 2000)).toHaveLength(2000)
     expect(linearly((count) => blocksOf(`${'$$\nx\n\n'.repeat(count)}end\n`), 3000)).toHaveLength(3001)
   })
 })

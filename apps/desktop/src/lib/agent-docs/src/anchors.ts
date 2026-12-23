@@ -1,5 +1,5 @@
 import { frontMatterBlock } from '@orden/markdown/front-matter'
-import { blockIdOf, blockSpan, blockSpanAt, headingRows, lines, slugify } from '@orden/markdown/links'
+import { blockIdOf, blockSpan, headingRows, lines, slugify } from '@orden/markdown/links'
 import { taskAt } from '@orden/markdown/tasks'
 import { isRecord } from '../../platform/src/api'
 import { DocError } from './problem'
@@ -236,7 +236,7 @@ function taskNamed(anchor: Extract<Anchor, { task: string }>, text: string): Pla
   const row = one(found, anchor, anchor.nth)
   const id = blockIdOf(row.text)
   const indent = leadOf(row.text)
-  const end = rows[blockSpanAt(text, row.line).end] ?? row
+  const end = rows[blockSpan(rows, row.line).last] ?? row
   return {
     from: row.from,
     to: row.from + row.text.length,

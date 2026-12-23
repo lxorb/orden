@@ -274,7 +274,7 @@ export function withoutCode(line: string): string {
 export function findLinks(text: string, loose = false): FoundLink[] {
   const found: FoundLink[] = []
   const rows = rowsOf(text)
-  const held = heldBlocks(rows)
+  const { held } = layoutOf(rows)
   let group: Row[] = []
   const flush = () => {
     if (group.length) collectIn(group, found, loose)
@@ -354,34 +354,26 @@ function markdownFound(
     targetTo: targetFrom + target.length,
   }
 }
-const blanked = (text: string, from: number, to: number): string =>
-  text.slice(0, from) + text.slice(from, to).replace(/[^\n]/g, ' ') + text.slice(to)
-function commentsBlanked(text: string): string {
-  let out = text
-  for (let at = out.indexOf('<!--'); at !== -1; at = out.indexOf('<!--', at + 4)) {
-    const close = out.indexOf('-->', at + 4)
-    if (close === -1) break
-    out = blanked(out, at, close + 3)
-  }
-  return out
-}
-function mathsBlanked(text: string): string {
-  if (!text.includes('$')) return text
-  let out = text
-  let at = 0
-  while ((at = out.indexOf('$', at)) !== -1) {
-    const end = mathsEnd(out, at)
-    if (end === -1) {
-      at++
-      continue
+function blanked(text: string, mark: string, endOf: (at: number, after: number) => number): string {
+  let out = ''
+  let after = 0
+  for (let at = text.indexOf(mark); at !== -1;) {
+    const end = endOf(at, after)
+    if (end !== -1) {
+      out += text.slice(after, at) + text.slice(at, end).replace(/[^\n]/g, ' ')
+      after = end
     }
-    out = blanked(out, at, end)
-    at = end
+    at = text.indexOf(mark, end === -1 ? at + 1 : end)
   }
-  return out
+  return out + text.slice(after)
 }
-function mathsEnd(text: string, at: number): number {
-  if (escaped(text, 0, at)) return -1
+function commentsBlanked(text: string): string {
+  const last = text.lastIndexOf('-->')
+  return blanked(text, '<!--', (at) => (at + 4 > last ? -1 : text.indexOf('-->', at + 4) + 3))
+}
+const mathsBlanked = (text: string): string => blanked(text, '$', (at, after) => mathsEnd(text, at, after))
+function mathsEnd(text: string, at: number, after: number): number {
+  if (escaped(text, after, at)) return -1
   if (text[at + 1] === '$') {
     for (let one = at + 2; one < text.length; one++) {
       if (text[one] === '\\') one++
@@ -389,7 +381,7 @@ function mathsEnd(text: string, at: number): number {
     }
     return -1
   }
-  if (text[at - 1] === '$' || /[\s$]/.test(text[at + 1] ?? ' ')) return -1
+  if ((at > after && text[at - 1] === '$') || /[\s$]/.test(text[at + 1] ?? ' ')) return -1
   for (let one = at + 1; one < text.length; one++) {
     if (text[one] === '\\') {
       one++
@@ -428,27 +420,16 @@ export function* lines(text: string): Generator<Row> {
   const code = new CodeBlocks()
   const matter = frontMatterBlock(text)
   const wordsAt = matter ? matter.close + 1 : 0
-  let line = 0
-  let at = 0
-  for (;;) {
-    const end = text.indexOf('\n', at)
-    const row = text.slice(at, end === -1 ? text.length : end)
-    const matters = at < wordsAt
+  let from = 0
+  for (const [line, row] of text.split('\n').entries()) {
+    const matters = from < wordsAt
     const isCode = !matters && code.line(row) !== WORDS
-    yield {
-      text: row,
-      from: at,
-      line,
-      code: isCode,
-      matter: matters,
-      fenceName: isCode ? code.closedName : null,
-    }
-    if (end === -1) break
-    at = end + 1
-    line++
+    yield { text: row, from, line, code: isCode, matter: matters, fenceName: isCode ? code.closedName : null }
+    from += row.length + 1
   }
 }
 export const rowsOf = (text: string): Row[] => [...lines(text)]
+const idOf = (row: Row): string | null => (row.matter ? null : row.code ? row.fenceName : blockIdOf(row.text))
 function collect(line: string, offset: number, lineOf: (at: number) => number, found: FoundLink[], loose = false) {
   if (!line.includes('[')) return
   const ends = line.includes('](') ? labelEnds(line) : new Map<number, number>()
@@ -608,70 +589,28 @@ function headingSection(source: string, wanted: string): string | null {
   const end = all.slice(at + 1).find((one) => one.level <= start.level)
   return source.split('\n').slice(start.line, end?.line).join('\n').trimEnd()
 }
-const OWN_BLOCK =
-  /^ {0,3}(?:#{1,6}(?:[ \t\r]|$)|`{3,}|~{3,}|\||(?:-[ \t\r]*){3,}$|(?:\*[ \t\r]*){3,}$|(?:_[ \t\r]*){3,}$)/
-const TABLE_ROW = /^ {0,3}\|/
-const QUOTED = /^ {0,3}>/
-function blockAround(rows: readonly Row[], at: number): { start: number; end: number } {
-  const row = rows[at]
-  const text = row?.text ?? ''
-  let start = at
-  let end = at
-  const spread = (joins: (one: Row) => boolean) => {
-    const joinsAt = (index: number) => {
-      const one = rows[index]
-      return one !== undefined && joins(one)
-    }
-    while (start > 0 && joinsAt(start - 1)) start--
-    while (joinsAt(end + 1)) end++
-  }
-  if (row?.code) {
-    spread((one) => one.code)
-  } else if (TABLE_ROW.test(text)) {
-    spread((one) => !one.code && TABLE_ROW.test(one.text))
-  } else if (!OWN_BLOCK.test(text)) {
-    const quoted = QUOTED.test(text)
-    const item = !quoted && LIST_ITEM.test(text)
-    spread(
-      (one) =>
-        !one.code &&
-        !!one.text.trim() &&
-        !OWN_BLOCK.test(one.text) &&
-        QUOTED.test(one.text) === quoted &&
-        (quoted || !LIST_ITEM.test(one.text)),
-    )
-    if (item) start = at
-  }
-  return { start, end }
-}
 export function sectionLine(source: string, link: Pick<Wikilink, 'heading' | 'block'>): number | null {
   return link.block === null ? null : (blockSection(source, link.block)?.from ?? null)
 }
-interface Section {
-  from: number
-  to: number
-  text: string
+function blockSection(source: string, wanted: string): { from: number; text: string } | null {
+  const rows = rowsOf(source)
+  const named = rows.find((row) => idOf(row) === wanted)
+  if (!named) return null
+  const { first, last, indent } = blockSpan(rows, named.line)
+  const block = rows.slice(first, last + 1).map((row) => (row === named ? row.text.replace(BLOCK_ID, '') : row.text))
+  return { from: first, text: unindented(block, rows, first, indent) }
 }
-function blockSection(source: string, wanted: string): Section | null {
-  const found = blockIds(source).find((one) => one.id === wanted)
-  if (!found) return null
-  const { first, last, indent } = blockSpan(rowsOf(source), found.line)
-  const lines = source.split('\n')
-  const block = lines
-    .slice(first, last + 1)
-    .map((line, at) => (first + at === found.line ? line.replace(BLOCK_ID, '') : line))
-  return { from: first, to: last, text: unindented(block, lines, first, indent) }
-}
-function unindented(block: string[], lines: readonly string[], first: number, indent: number) {
-  if (indent > 0) {
-    const column = indentOf(block[0] ?? '')
-    return block
-      .map((line) => withoutColumns(line, column))
-      .join('\n')
-      .trimEnd()
-  }
+function unindented(block: string[], rows: readonly Lined[], first: number, indent: number): string {
   const least = block.filter((line) => line.trim()).reduce((most, line) => Math.min(most, indentOf(line)), Infinity)
-  return least >= 4 ? outOfItem(block, itemColumn(lines, first)) : block.join('\n').trimEnd()
+  let cut = indent > 0 ? indentOf(block[0] ?? '') : 0
+  if (indent === 0 && least >= 4) {
+    const column = itemColumn(rows, first)
+    cut = least >= column && least < column + 4 ? least : column
+  }
+  return block
+    .map((line) => withoutColumns(line, cut))
+    .join('\n')
+    .trimEnd()
 }
 type Lined = Pick<Row, 'text' | 'code' | 'matter' | 'fenceName'>
 const MATHS_CLOSE = /^\s*\$\$\s*(?:\^[\w-]+\s*)?$/u
@@ -690,7 +629,7 @@ export interface Held {
   first: number
   last: number
 }
-export function heldBlocks(rows: readonly Lined[]): Map<number, Held> {
+function heldBlocks(rows: readonly Lined[]): Map<number, Held> {
   const held = new Map<number, Held>()
   const missing = new Set<string>()
   for (let at = 0; at < rows.length; at++) {
@@ -721,9 +660,20 @@ export interface Layout {
   goesOn: boolean[]
   runOf: number[]
   unclosed: Set<number>
+  quoted: boolean[]
+  listWidth: number[]
 }
+const layouts = new WeakMap<readonly Lined[], Layout>()
 export function layoutOf(rows: readonly Lined[]): Layout {
+  const known = layouts.get(rows)
+  if (known) return known
+  const layout = readLayout(rows)
+  layouts.set(rows, layout)
+  return layout
+}
+function readLayout(rows: readonly Lined[]): Layout {
   const runOf: number[] = []
+  const listWidth: number[] = []
   const unclosed = new Set<number>()
   const code = new CodeBlocks()
   let start = -1
@@ -736,6 +686,7 @@ export function layoutOf(rows: readonly Lined[]): Layout {
     const row = rows[at]
     const open = code.fence
     const kind = !row || row.matter ? WORDS : code.line(row.text)
+    listWidth.push(code.listWidth)
     if (kind === WORDS) {
       ends()
       start = -1
@@ -764,30 +715,34 @@ export function layoutOf(rows: readonly Lined[]): Layout {
       row?.code === true && (!blank || (next !== -1 && rows[next]?.code === true && runOf[next] === runOf[at]))
     if (!blank) next = at
   }
-  return { held: heldBlocks(rows), goesOn, runOf, unclosed }
+  const held = heldBlocks(rows)
+  return { held, goesOn, runOf, unclosed, quoted: quotedRows(rows, held), listWidth }
 }
-export interface BlockSpan {
-  first: number
-  last: number
+function quotedRows(rows: readonly Lined[], held: ReadonlyMap<number, Held>): boolean[] {
+  const code = new CodeBlocks()
+  return rows.map((row, at) => {
+    if (row.matter && !held.has(at)) return false
+    code.line(held.has(at) ? '' : row.text)
+    return code.quoted
+  })
+}
+export interface BlockSpan extends Held {
   indent: number
-  apart: boolean
 }
 export function blockSpan(rows: readonly Lined[], at: number): BlockSpan {
   const text = (line: number) => rows[line]?.text ?? ''
   const filled = (line: number) => text(line).trim() !== '' && rows[line]?.matter !== true
-  const { held: blocks, goesOn, runOf } = layoutOf(rows)
+  const { held: blocks, goesOn, runOf, quoted } = layoutOf(rows)
   const held = (line: number) => filled(line) || goesOn[line] === true || blocks.has(line)
   const row = rows[at]
-  if (row?.code && row.fenceName) {
-    return { first: runOf[at] ?? at, last: at, indent: 0, apart: false }
-  }
+  if (row?.code && row.fenceName) return { first: runOf[at] ?? at, last: at, indent: 0 }
   const plain = (line: number) => rows[line]?.code !== true && !blocks.has(line)
+  const loose = (line: number) => !itemLines(rows, line)
   const reach = (from: number, apart = false) => {
     let first = from
     for (; first > 0 && held(first - 1) && blocks.get(first - 1) === blocks.get(first); first--) {
       const above = first - 1
-      if (plain(above) && HEADING.test(text(above)) && !itemLines(rows, above, blocks)) break
-      const loose = (line: number) => !itemLines(rows, line, blocks)
+      if (plain(above) && HEADING.test(text(above)) && loose(above)) break
       if (apart && rows[first]?.code && plain(above) && loose(first)) break
       if (apart && plain(first) && rows[above]?.code && loose(first)) break
       const opens = plain(first) && LIST_ITEM.test(text(first))
@@ -800,24 +755,16 @@ export function blockSpan(rows: readonly Lined[], at: number): BlockSpan {
       let last = at - 1
       while (last > 0 && !held(last)) last--
       const quote = quoteAround(rows, last)
-      const first = quote && !itemLines(rows, quote.first, blocks) ? quote.first : reach(last, true)
-      return { first: looseListStart(rows, first, blocks), last, indent: 0, apart: true }
+      const first = quote && loose(quote.first) ? quote.first : reach(last, true)
+      return { first: looseListStart(rows, first), last, indent: 0 }
     }
-    return {
-      first: at > 0 && blocks.has(at - 1) ? reach(at - 1) : reach(at),
-      last: at,
-      indent: 0,
-      apart: false,
-    }
+    return { first: reach(blocks.has(at - 1) ? at - 1 : at), last: at, indent: 0 }
   }
-  if (row && !row.code && HEADING.test(row.text)) {
-    return { first: at, last: at, indent: 0, apart: false }
-  }
+  if (row && !row.code && HEADING.test(row.text)) return { first: at, last: at, indent: 0 }
   const item = itemLines(rows, at)
-  if (item) return { ...item, apart: false }
+  if (item) return item
   const inside = blocks.get(at) ?? quoteAround(rows, at)
-  if (inside) return { first: inside.first, last: inside.last, indent: 0, apart: false }
-  const quoted = quotedRows(rows)
+  if (inside) return { ...inside, indent: 0 }
   const stops = (line: number) => {
     const one = rows[line]
     return (
@@ -834,17 +781,18 @@ export function blockSpan(rows: readonly Lined[], at: number): BlockSpan {
   let last = at
   while (first > 0 && !stops(first - 1)) first--
   while (last + 1 < rows.length && !stops(last + 1)) last++
-  return { first, last, indent: 0, apart: false }
+  return { first, last, indent: 0 }
 }
-function looseListStart(rows: readonly Lined[], first: number, blocks: Map<number, Held>): number {
-  const item = itemLines(rows, first, blocks)
+function looseListStart(rows: readonly Lined[], first: number): number {
+  const blocks = layoutOf(rows).held
+  const item = itemLines(rows, first)
   if (item?.first !== first) return first
   let start = first
   for (let up = start - 1; up >= 0; up--) {
     const row = rows[up]
     if (row?.matter !== false) break
     if (row.code || !LIST_ITEM.test(row.text) || blocks.has(up)) continue
-    const above = itemLines(rows, up, blocks)
+    const above = itemLines(rows, up)
     if (!above || above.indent < item.indent) break
     if (above.indent > item.indent) continue
     if (above.last < start - 1 && rows.slice(above.last + 1, start).some((one) => one.text.trim())) break
@@ -853,14 +801,6 @@ function looseListStart(rows: readonly Lined[], first: number, blocks: Map<numbe
   return start
 }
 export const LIST_ITEM = /^([ \t]*)(?:[-*+]|\d+[.)])[ \t]/
-export function listWidthAt(rows: readonly Lined[], at: number): number {
-  const code = new CodeBlocks()
-  for (let line = 0; line <= at && line < rows.length; line++) {
-    const row = rows[line]
-    if (row && !row.matter) code.line(row.text)
-  }
-  return code.listWidth
-}
 export function openFenceIn(rows: readonly Lined[], first: number, last: number): boolean {
   const { runOf, unclosed } = layoutOf(rows)
   for (let line = first; line <= last; line++) {
@@ -868,34 +808,17 @@ export function openFenceIn(rows: readonly Lined[], first: number, last: number)
   }
   return false
 }
-export function quotedRows(rows: readonly Lined[]): boolean[] {
-  const code = new CodeBlocks()
-  const held = heldBlocks(rows)
-  return rows.map((row, at) => {
-    if (held.has(at)) {
-      code.line('')
-      return false
-    }
-    if (row.matter) return false
-    code.line(row.text)
-    return code.quoted
-  })
-}
 export function quoteAround(rows: readonly Lined[], at: number): Held | null {
-  const inQuote = quotedRows(rows)
-  const quoted = (line: number) => inQuote[line] === true
-  if (!quoted(at)) return null
+  const { quoted } = layoutOf(rows)
+  if (!quoted[at]) return null
   let first = at
   let last = at
-  while (first > 0 && quoted(first - 1)) first--
-  while (last + 1 < rows.length && quoted(last + 1)) last++
+  while (quoted[first - 1]) first--
+  while (quoted[last + 1]) last++
   return { first, last }
 }
-export function itemLines(
-  rows: readonly Lined[],
-  at: number,
-  blocks: Map<number, Held> = heldBlocks(rows),
-): { first: number; last: number; indent: number } | null {
+export function itemLines(rows: readonly Lined[], at: number): BlockSpan | null {
+  const blocks = layoutOf(rows).held
   const first = itemStart(rows, at, blocks)
   if (first === null) return null
   const marker = LIST_ITEM.exec(rows[first]?.text ?? '')
@@ -948,11 +871,11 @@ function itemStart(rows: readonly Lined[], at: number, blocks: Map<number, Held>
   }
   return null
 }
-function itemColumn(lines: readonly string[], at: number): number {
-  const indent = indentOf(lines[at] ?? '')
+function itemColumn(rows: readonly Lined[], at: number): number {
+  const indent = indentOf(rows[at]?.text ?? '')
   if (!indent) return 0
   for (let above = at - 1; above >= 0; above--) {
-    const line = lines[above] ?? ''
+    const line = rows[above]?.text ?? ''
     if (!line.trim()) continue
     const item = LIST_ITEM.exec(line)
     if (item && indentOf(item[1] ?? '') < indent) {
@@ -962,89 +885,13 @@ function itemColumn(lines: readonly string[], at: number): number {
   }
   return 0
 }
-function outOfItem(block: readonly string[], column: number): string {
-  const least = block.filter((line) => line.trim()).reduce((most, line) => Math.min(most, indentOf(line)), Infinity)
-  const cut = least >= column && least < column + 4 ? least : column
-  return block
-    .map((line) => withoutColumns(line, cut))
-    .join('\n')
-    .trimEnd()
-}
-export function blockSpanAt(source: string, at: number): { start: number; end: number } {
-  const lines = source.split('\n')
-  if (ownLine(lines[at] ?? '')) return { start: blockAbove(source, lines, at).from, end: at }
-  const item = itemSection(lines, at)
-  if (item) return { start: item.from, end: item.to }
-  return blockAround(rowsOf(source), at)
-}
 function withoutColumns(line: string, wanted: number): string {
   const at = offsetAt(line, wanted)
   return ' '.repeat(Math.max(0, columnOf(line.slice(0, at)) - wanted)) + line.slice(at)
 }
-function itemHolding(lines: readonly string[], at: number): number | null {
-  if (LIST_ITEM.test(lines[at] ?? '')) return at
-  const indent = indentOf(lines[at] ?? '')
-  for (let above = at - 1; above >= 0; above--) {
-    const line = lines[above] ?? ''
-    if (!line.trim()) return null
-    const item = LIST_ITEM.exec(line)
-    if (item) return indentOf(item[1] ?? '') < indent ? above : null
-  }
-  return null
-}
-function itemSection(lines: readonly string[], at: number): Section | null {
-  const owner = itemHolding(lines, at)
-  if (owner === null) return null
-  const depth = indentOf(lines[owner] ?? '')
-  let end = at
-  for (let next = at + 1; next < lines.length; next++) {
-    const line = lines[next] ?? ''
-    if (!line.trim()) continue
-    if (indentOf(line) <= depth) break
-    end = next
-  }
-  const text = lines
-    .slice(owner, end + 1)
-    .map((line, index) => (owner + index === at ? line.replace(BLOCK_ID, '') : line))
-    .map((line) => withoutColumns(line, depth))
-    .join('\n')
-    .trimEnd()
-  return { from: owner, to: end, text }
-}
 export function ownLine(line: string): boolean {
   const trimmed = line.trim()
   return trimmed.startsWith('^') && blockIdOf(trimmed) === trimmed.slice(1)
-}
-function inList(line: string, depth: number): boolean {
-  const indent = indentOf(line)
-  if (QUOTED.test(line) || indent < depth) return false
-  return LIST_ITEM.test(line) || (!!line.trim() && indent > depth)
-}
-function listStart(lines: readonly string[], last: number, depth: number): number | null {
-  let start: number | null = null
-  for (let above = last; above >= 0; above--) {
-    const line = lines[above] ?? ''
-    if (!line.trim()) continue
-    if (!inList(line, depth)) break
-    if (LIST_ITEM.test(line)) start = above
-  }
-  return start
-}
-function blockAbove(source: string, lines: readonly string[], under: number): Section {
-  const rows = rowsOf(source)
-  let last = under - 1
-  while (last > 0 && !(lines[last] ?? '').trim() && !rows[last]?.code) last--
-  if (last < 0) return { from: 0, to: 0, text: '' }
-  const touching = last === under - 1
-  const item = touching ? itemSection(lines, last) : null
-  if (item) return item
-  const depth = indentOf(lines[under] ?? '')
-  const start = (touching ? null : listStart(lines, last, depth)) ?? blockAround(rows, last).start
-  return {
-    from: start,
-    to: last,
-    text: outOfItem(lines.slice(start, last + 1), itemColumn(lines, start)),
-  }
 }
 export function freeBlockId(taken: ReadonlySet<string>): string {
   for (;;) {
@@ -1052,15 +899,11 @@ export function freeBlockId(taken: ReadonlySet<string>): string {
     if (id.length === 6 && !taken.has(id)) return id
   }
 }
-export function blockIds(text: string): { id: string; line: number }[] {
-  const found: { id: string; line: number }[] = []
-  for (const row of lines(text)) {
-    if (row.matter) continue
-    const id = row.code ? row.fenceName : blockIdOf(row.text)
-    if (id) found.push({ id, line: row.line })
-  }
-  return found
-}
+export const blockIds = (text: string): { id: string; line: number }[] =>
+  rowsOf(text).flatMap((row) => {
+    const id = idOf(row)
+    return id ? [{ id, line: row.line }] : []
+  })
 export interface NoteBlock {
   line: number
   text: string
@@ -1069,13 +912,13 @@ export interface NoteBlock {
 const BLOCK_LABEL = 80
 export function blocksOf(text: string): NoteBlock[] {
   const found: NoteBlock[] = []
+  const startedAt = new Map<number, NoteBlock>()
   let current: NoteBlock | null = null
   let run: NoteBlock | null = null
   let after = false
   let listing = false
   const rows = rowsOf(text)
-  const { held: blocks, goesOn } = layoutOf(rows)
-  const quoted = quotedRows(rows)
+  const { held: blocks, goesOn, quoted } = layoutOf(rows)
   for (const row of rows) {
     const holding = blocks.get(row.line)
     const inside = holding !== undefined && holding.first !== row.line
@@ -1096,7 +939,7 @@ export function blocksOf(text: string): NoteBlock[] {
     const above = run ?? found.at(-1)
     if (above && !row.code && ownLine(row.text)) {
       const { first } = blockSpan(rows, row.line)
-      const block = found.find((one) => one.line === first) ?? above
+      const block = startedAt.get(first) ?? above
       block.id = blockIdOf(row.text)
       continue
     }
@@ -1105,11 +948,12 @@ export function blocksOf(text: string): NoteBlock[] {
     if (!current || (starts && !inside) || edge) {
       current = { line: row.line, text: firstWords(row.text), id: null }
       found.push(current)
+      startedAt.set(row.line, current)
       run ??= current
       listing = !row.code && !inside && LIST_ITEM.test(row.text)
     }
     after = heading
-    const id = row.code ? row.fenceName : blockIdOf(row.text)
+    const id = idOf(row)
     if (id) current.id = id
   }
   return found
@@ -1152,8 +996,7 @@ function replacingBlockIds(text: string, by: (kept: string, length: number, row:
   let out = ''
   let at = 0
   for (const row of lines(text)) {
-    if (row.matter) continue
-    const id = row.code ? row.fenceName : blockIdOf(row.text)
+    const id = idOf(row)
     if (!id) continue
     const end = row.from + row.text.trimEnd().length
     const caret = end - id.length - 1

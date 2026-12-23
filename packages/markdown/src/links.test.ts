@@ -213,7 +213,8 @@ describe('finding the links in a note', () => {
     expect(MOST_LINKS).toBe(5000)
     expect(findLinks('[[A]] '.repeat(8000))).toHaveLength(MOST_LINKS)
   })
-  test('takes linear time, whatever never closes', () => {
+  test('takes linear time, whatever never closes and whatever hides words in a long paragraph', () => {
+    linearly((n) => findLinks('$x$ <!-- c --> [[A]]\n'.repeat(n)), 20_000)
     expect(linearly((n) => findLinks(`[a](b${' '.repeat(n)}x`), 100_000)).toEqual([])
     expect(linearly((n) => findLinks(`[a](<b>${' '.repeat(n)}"t" x`), 100_000)).toEqual([])
     expect(linearly((n) => findLinks('[a]('.repeat(n)), 5000)).toEqual([])
