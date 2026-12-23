@@ -133,7 +133,6 @@
   })
   let hovered = $state<string | null>(null)
   let settling = $state<string | null>(null)
-  let grabY = 0
   const activeId = $derived(pane?.activeTabId ?? null)
   const icons = $derived(iconTabs.on && !viewport.touch)
   let measurer = $state<HTMLSpanElement | undefined>()
@@ -227,7 +226,6 @@
   const base = $derived(placed(widths))
   const picking = $derived(picks.loaded)
   const picked = $derived(new Set(picking?.chosen.of(paneId).map((one) => one.id)))
-  let plainOnPick = false
   const lifted = $derived(drag.ids)
   const landing = $derived(workspace.panes.landing)
   const incoming = $derived.by(() => {
@@ -384,7 +382,7 @@
     const width = widths[sized.findIndex((one) => one.id === drag.tabId)] ?? 0
     const left = drag.pointer.x - press.grab
     const target = landing?.kind === 'strip' ? stripOf(landing.paneId) : undefined
-    return { left, top: target ? target.top() : drag.pointer.y - grabY, width }
+    return { left, top: target ? target.top() : drag.pointer.y - press.grabY, width }
   })
   const carriedTab = $derived(tabs.find((one) => one.id === drag.tabId) ?? null)
   let Chip = $state<Awaited<ReturnType<typeof loadTabChip>>['default'] | null>(null)
@@ -411,6 +409,7 @@
     }
     if (!picks.loaded) void loadPicking()
     const finger = event.pointerType === 'touch'
+    let plain = false
     if (!finger && picksWith(event)) {
       event.preventDefault()
       const loaded = picks.loaded
@@ -419,30 +418,36 @@
         return
       }
       if (pickWith(loaded, event, tab) !== tab.id) return
-      plainOnPick = false
     } else {
-      plainOnPick = picked.has(tab.id)
-      if (!finger && !plainOnPick) picking?.chosen.clear()
+      plain = picked.has(tab.id)
+      if (!finger && !plain) picking?.chosen.clear()
       if (!finger) workspace.activate(tab.id)
     }
     const node = event.currentTarget as HTMLElement
     const top = node.closest('.tab')?.getBoundingClientRect().top ?? event.clientY
     const along = alongOf(event.clientX)
-    grabY = event.clientY - (top + TOP)
     drag.down({
+      pointer: event.pointerId,
       tabId: tab.id,
       ids: !finger && picked.has(tab.id) ? [...picked] : [tab.id],
+      plain,
       along,
       x: event.clientX,
       y: event.clientY,
       grab: along - (base[at]?.x ?? 0),
+      grabY: event.clientY - (top + TOP),
       finger,
     })
     if (!finger) capture(node, event.pointerId)
   }
+  const pressOf = (event: PointerEvent) => (drag.pressing?.pointer === event.pointerId ? drag.pressing : null)
   function movedTo(event: PointerEvent) {
-    const press = drag.pressing
+    const press = pressOf(event)
     if (!press || !strip) return
+    if (!(event.buttons & 1)) {
+      released(event)
+      return
+    }
     const lifting = !drag.on
     const up = drag.move(
       alongOf(event.clientX),
@@ -456,10 +461,9 @@
       ),
     )
     if (!up) return
-    event.preventDefault()
     if (lifting) {
       closing?.letGo()
-      ;(event.currentTarget as HTMLElement).dispatchEvent(new CustomEvent('orden-took-over'))
+      strip.querySelector(`.pick[data-tab="${press.tabId}"]`)?.dispatchEvent(new CustomEvent('orden-took-over'))
     }
     carry?.follow(drag, paneId)
   }
@@ -470,16 +474,16 @@
     }, dur(210))
   }
   function released(event: PointerEvent) {
-    if (!drag.pressing) return
+    const press = pressOf(event)
+    if (!press) return
     const from = chip
     const where = workspace.panes.landing
     const ending = drag.release()
     unfollow()
     if (ending.kind === 'click') {
-      if (plainOnPick) picking?.chosen.clear()
+      if (press.plain) picking?.chosen.clear()
       return
     }
-    event.preventDefault()
     settle(ending.tabId)
     const many = ending.ids.length > 1 ? picking : null
     if (ending.kind === 'moved') {
@@ -513,12 +517,8 @@
     settle(tabId)
     if (from) flyHome(tabId, from)
   }
-  function strayed(event: PointerEvent) {
-    if (drag.pressing) released(event)
-  }
-  function strayedBare(event: PointerEvent) {
-    if (!drag.pressing || event.buttons !== 0 || event.pointerType === 'touch') return
-    if (!(event.target instanceof Node && strip?.contains(event.target))) released(event)
+  function lost(event: PointerEvent) {
+    if (pressOf(event)) giveUp()
   }
   function keyed(event: KeyboardEvent) {
     if (!drag.on || event.key !== 'Escape') return
@@ -660,11 +660,10 @@
 
 <svelte:window
   onkeydowncapture={keyed}
-  onpointerup={strayed}
-  onpointercancel={() => {
-    if (drag.pressing) giveUp()
-  }}
-  onpointermove={strayedBare}
+  onpointermovecapture={movedTo}
+  onpointerupcapture={released}
+  onpointercancelcapture={lost}
+  onlostpointercapturecapture={lost}
 />
 
 <div class="strip" bind:clientWidth={whole} in:together|global>
@@ -817,12 +816,6 @@
             }}
             onmousedown={(event) => {
               if (event.button === 0) event.preventDefault()
-            }}
-            onpointermove={movedTo}
-            onpointerup={released}
-            onpointercancel={giveUp}
-            onlostpointercapture={() => {
-              if (drag.on) giveUp()
             }}
             use:longPress={(event) => showMenu(event, tab)}
           >

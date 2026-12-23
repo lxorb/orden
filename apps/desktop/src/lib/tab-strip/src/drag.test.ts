@@ -14,7 +14,7 @@ function pressed(id: string, ids = [id]) {
     room: 800,
   }))
   const along = tabs.indexOf(id) * width + 30
-  drag.down({ tabId: id, ids, along, x: along, y: 20, grab: 30, finger: false })
+  drag.down({ pointer: 1, tabId: id, ids, plain: false, along, x: along, y: 20, grab: 30, grabY: 0, finger: false })
   return drag
 }
 const to = (drag: TabDrag, along: number, inside = true, y = 20) => drag.move(along, along, y, inside)

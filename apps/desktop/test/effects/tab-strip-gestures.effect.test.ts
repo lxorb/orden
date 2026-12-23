@@ -157,6 +157,34 @@ test('a tab closed with its cross goes as no longer in front, and the rest hold 
   expect([...target.querySelectorAll('.tab.active')].map((node) => (node as HTMLElement).dataset.box)).toEqual([two])
   for (const id of ids.slice(1)) expect(box(id)?.style.width, id).toBe(before.get(id))
 })
+test('a second finger, wherever it lifts, does not end the drag of the first', async () => {
+  const { paneId, ids } = await strip()
+  const [one, two] = ids as [string, string]
+  const at = (pointerId: number, clientX: number, buttons = 1) => ({
+    bubbles: true,
+    cancelable: true,
+    pointerId,
+    pointerType: 'touch',
+    clientX,
+    clientY: 0,
+    button: 0,
+    buttons,
+  })
+  const order = () => workspace.tabsIn(paneId).map((tab) => tab.id)
+  pick(one)?.dispatchEvent(new PointerEvent('pointerdown', at(1, 10)))
+  pick(one)?.dispatchEvent(new PointerEvent('pointermove', at(1, 60)))
+  flushSync()
+  expect(box(one)?.classList.contains('gone')).toBe(true)
+  document.body.dispatchEvent(new PointerEvent('pointerdown', at(2, 300)))
+  document.body.dispatchEvent(new PointerEvent('pointerup', at(2, 300, 0)))
+  document.body.dispatchEvent(new PointerEvent('pointercancel', at(2, 300, 0)))
+  flushSync()
+  expect(box(one)?.classList.contains('gone')).toBe(true)
+  pick(one)?.dispatchEvent(new PointerEvent('pointerup', at(1, 60, 0)))
+  flushSync()
+  expect(box(one)?.classList.contains('gone')).toBe(false)
+  expect(order().slice(0, 2)).toEqual([one, two])
+})
 test('Enter on the tab of a stopped agent resumes nothing, wherever the pointer pressed before', async () => {
   const { ids } = await strip()
   const [one, two] = ids as [string, string]

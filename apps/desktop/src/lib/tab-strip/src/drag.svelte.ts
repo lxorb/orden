@@ -4,12 +4,15 @@ import { clampedStart, gathered, moved, type Named, nearestSlot, reorderSlack } 
 
 export const THRESHOLD = 10
 export interface Press {
+  pointer: number
   tabId: string
   ids: readonly string[]
+  plain: boolean
   along: number
   x: number
   y: number
   grab: number
+  grabY: number
   finger: boolean
 }
 export interface Frame {
