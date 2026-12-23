@@ -224,6 +224,7 @@ const ONLY_IN: Law[] = [
   {
     law: 'what is kept as JSON goes through amend, which hands over what storage holds then',
     pattern: /(?<!\.)\bkeep\([^\n]*JSON\.stringify\(/,
+    wrong: ["keep('key', JSON.stringify(said))"],
   },
   {
     law: 'bytes cross to the crate raw, never as base64 or an array of numbers',

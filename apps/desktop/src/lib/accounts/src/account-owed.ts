@@ -1,7 +1,7 @@
-import { account, SETTINGS_HEARD } from './account.svelte'
+import { account } from './account.svelte'
 import { api, type SignIn } from './client'
 import type { AccountSettings } from './routes'
-import { amend, isRecord, keep, stored, storedText } from '../../platform/src/api'
+import { amend, forget, isRecord, keep, stored, storedText } from '../../platform/src/api'
 
 interface Kept {
   who: string | null
@@ -9,6 +9,7 @@ interface Kept {
   base: AccountSettings
 }
 type Name = keyof AccountSettings
+export const SETTINGS_HEARD = 'orden:settings-heard'
 const said = (value: unknown) => JSON.stringify(value)
 export const only = (settings: AccountSettings, names: string[]): AccountSettings =>
   Object.fromEntries(Object.entries(settings).filter(([name]) => names.includes(name)))
@@ -24,7 +25,10 @@ export class AccountOwed {
     readonly landed?: (settings: AccountSettings) => void,
     private readonly reset?: (owed: AccountSettings) => void,
   ) {
-    account.forgetWithSession(() => this.keep(null, null))
+    account.forgetWithSession(() => {
+      this.keep(null, null)
+      forget(SETTINGS_HEARD)
+    })
     account.holdsNoAccount(() => this.keep(null, null))
   }
   private owing(kept = stored(this.key)): Record<string, Kept> {

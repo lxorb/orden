@@ -27,7 +27,6 @@ import { called, type Person } from './person'
 
 const STORAGE_KEY = 'orden:session'
 const LAST_KNOWN = 'orden:account-known'
-export const SETTINGS_HEARD = 'orden:settings-heard'
 const UNSETTLED = 'orden:unsettled'
 const SETTLING = 'orden:settling'
 const LEAVING = 'orden:leaving'
@@ -459,7 +458,6 @@ class Holder {
     arriving.reset()
     usage.reset()
     if (storedText(STORAGE_KEY) === this.token) forget(STORAGE_KEY)
-    forget(SETTINGS_HEARD)
     this.chatsKept.change(() => [])
     forget(CHAT_SPACES)
     if (this.askingHere) forget(UNSETTLED)

@@ -24,7 +24,7 @@ export function wordless(closed: ClosedTab): ClosedTab {
   return { ...closed, draft }
 }
 export class ClosedTabs {
-  stack = $state<ClosedTab[]>([])
+  stack = $state.raw<ClosedTab[]>([])
   readonly any = $derived(this.stack.length > 0)
   record(closed: ClosedTab) {
     const stack = [...this.stack, closed]
