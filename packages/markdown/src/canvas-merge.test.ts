@@ -43,6 +43,16 @@ describe('stamping an edit', () => {
     const back = stamped(less, { ...less, nodes: [a!, card('b')] }, 300)
     expect([back.gone, back.at.b]).toEqual([{}, 300])
   })
+  test.each([100, 40])('of two edits on one device the later one stands, whatever the clock says: %i', (now) => {
+    const [first, second] = [typed(before, 'a', 'first'), typed(before, 'a', 'second')]
+    const once = stamped(before, first, now)
+    const twice = stamped(once, { ...once, nodes: second.nodes }, now)
+    expect(words(either(once, twice), 'a')).toMatchObject({ text: 'second' })
+    const less = stamped(twice, { ...twice, nodes: twice.nodes.slice(1) }, now)
+    expect(ids(either(twice, less))).toEqual(['b'])
+    const back = stamped(less, { ...less, nodes: twice.nodes }, now)
+    expect(ids(either(less, back))).toEqual(['a', 'b'])
+  })
   test('forgets a tombstone older than the window, and times nothing it did not touch', () => {
     const old = plane({ nodes: [card('a')], gone: { ancient: 1 } })
     const after = stamped(old, { ...old, nodes: [...old.nodes, card('b')] }, TOMBSTONE_KEPT + 2)

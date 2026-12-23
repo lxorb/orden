@@ -335,7 +335,7 @@ export class CanvasStore implements PlaneSurface {
   private with(arrived: Canvas): Canvas {
     const was = this.opened ? this.parse(written(this.runs(this.opened.canvas)).text) : arrived
     const together: Canvas = {
-      ...merged(this.canvas, stampedArrival(was, arrived)),
+      ...merged(this.canvas, stampedArrival(was, arrived).canvas),
       icon: arrived.icon ?? null,
       iconColor: arrived.iconColor ?? null,
       ...(arrived.extras ? { extras: arrived.extras } : {}),

@@ -5,6 +5,7 @@ export const TOMBSTONE_KEPT = 90 * 24 * 60 * 60 * 1000
 const byId = <T extends Thing>(things: readonly T[]): Map<string, T> =>
   new Map(things.map((thing) => [thing.id, thing]))
 const exact = new WeakSet<Record<string, number>>()
+const onward = (now: number, was = 0, gone = 0): number => Math.max(now, was + 1, gone + 1)
 export function stamped(before: Canvas, after: Canvas, now: number): Canvas {
   const changed: string[] = []
   const removed: string[] = []
@@ -14,13 +15,14 @@ export function stamped(before: Canvas, after: Canvas, now: number): Canvas {
   diff(before.edges, after.edges, touched)
   diff(before.ink, after.ink, touched)
   const touchedIds = new Set(changed)
+  const next = (id: string) => onward(now, timeIn(before.at, id), timeIn(before.gone, id))
   const at = noTimes()
   if (!removed.length && exact.has(before.at)) {
     Object.assign(at, before.at)
-    for (const id of changed) at[id] = now
+    for (const id of changed) at[id] = next(id)
   } else {
     const stamp = (id: string) => {
-      const when = touchedIds.has(id) ? now : timeIn(before.at, id)
+      const when = touchedIds.has(id) ? next(id) : timeIn(before.at, id)
       if (when !== undefined) at[id] = when
     }
     for (const things of [after.nodes, after.edges, after.ink]) for (const thing of things) stamp(thing.id)
@@ -32,7 +34,7 @@ export function stamped(before: Canvas, after: Canvas, now: number): Canvas {
     gone[id] = since
   }
   for (const id of removed) {
-    if (at[id] === undefined) gone[id] = now
+    if (at[id] === undefined) gone[id] = next(id)
   }
   const out: Canvas = { ...after, at, gone }
   const moved = movesAfter(before.moved, shifted, removed, now)
@@ -43,7 +45,12 @@ export function stamped(before: Canvas, after: Canvas, now: number): Canvas {
 const sameTimes = (one: Record<string, number> = {}, other: Record<string, number> = {}): boolean =>
   [...Object.keys(one), ...Object.keys(other)].every((id) => timeIn(one, id) === timeIn(other, id))
 const thingsOf = ({ nodes, edges, ink }: Canvas) => byId<Thing>([...nodes, ...edges, ...ink])
-export function stampedArrival(was: Canvas, arrived: Canvas, now = Date.now()): Canvas {
+const touchedIn = (canvas: Canvas, id: string) => timeIn(canvas.at, id) ?? timeIn(canvas.gone, id)
+export function stampedArrival(
+  was: Canvas,
+  arrived: Canvas,
+  now = Date.now(),
+): { canvas: Canvas; untimed: readonly string[] } {
   const held = thingsOf(was)
   const same = <T extends Thing>(thing: T): T => {
     const one = held.get(thing.id)
@@ -62,7 +69,12 @@ export function stampedArrival(was: Canvas, arrived: Canvas, now = Date.now()): 
     return out
   }
   const moved = sameTimes(was.moved, arrived.moved) ? seen.moved : arrived.moved
-  return { ...arrived, at: times('at'), gone: times('gone'), ...(moved ? { moved } : {}) }
+  return {
+    canvas: { ...arrived, at: times('at'), gone: times('gone'), ...(moved ? { moved } : {}) },
+    untimed: [...Object.keys(seen.at), ...Object.keys(seen.gone)].filter(
+      (id) => !told(id) && touchedIn(seen, id) !== touchedIn(was, id),
+    ),
+  }
 }
 function movesAfter(
   was: Record<string, number> | undefined,
@@ -77,7 +89,7 @@ function movesAfter(
   for (const [id, since] of Object.entries(was ?? {})) {
     if (!gone.has(id)) moved[id] = since
   }
-  for (const id of shifted) moved[id] = now
+  for (const id of shifted) moved[id] = onward(now, timeIn(was ?? {}, id))
   return Object.keys(moved).length ? moved : undefined
 }
 interface Touched {
@@ -393,16 +405,14 @@ export function mergeCanvasFiles(base: string, ours: string, theirs: string, now
   if (!weighs(mine)) return theirs
   if (!weighs(yours)) return ours
   const [one, other] = [stampedArrival(was, mine, now), stampedArrival(was, yours, now)]
-  return contested(was, one, other, now) ? null : writeCanvas(merged(one, other, now))
-}
-function contested(was: Canvas, one: Canvas, other: Canvas, now: number): boolean {
-  const when = (canvas: Canvas, id: string) => timeIn(canvas.at, id) ?? timeIn(canvas.gone, id)
-  const [mine, yours] = [thingsOf(one), thingsOf(other)]
-  return [...mine.keys(), ...yours.keys()].some((id) => {
-    const times = [when(one, id), when(other, id)]
-    if (!times.includes(now) || times.includes(when(was, id))) return false
-    return JSON.stringify(mine.get(id)) !== JSON.stringify(yours.get(id))
-  })
+  const [ourThings, theirThings] = [thingsOf(mine), thingsOf(yours)]
+  const undecided = [...one.untimed, ...other.untimed].some(
+    (id) =>
+      touchedIn(one.canvas, id) !== touchedIn(was, id) &&
+      touchedIn(other.canvas, id) !== touchedIn(was, id) &&
+      JSON.stringify(ourThings.get(id)) !== JSON.stringify(theirThings.get(id)),
+  )
+  return undecided ? null : writeCanvas(merged(one.canvas, other.canvas, now))
 }
 export const weighs = (canvas: Canvas): boolean =>
   holdsExtras(canvas.extras) ||
