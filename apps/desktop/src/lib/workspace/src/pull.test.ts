@@ -52,17 +52,6 @@ describe('how far the surface follows', () => {
     expect(armed(REACH)).toBe(true)
   })
 })
-describe('what it runs', () => {
-  test('always a reload, with no choice of another left from an older build (#2022)', async () => {
-    localStorage.setItem('orden:pull', 'app.palette')
-    pull.restore()
-    expect(localStorage.getItem('orden:pull')).toBeNull()
-    refreshing.calls = 0
-    refreshing.answer = () => Promise.resolve()
-    await pull.press()
-    expect(refreshing.calls).toBe(1)
-  })
-})
 describe('a pull let go of (#1065)', () => {
   test('reloads where the reader is, the mark turning until it is done', async () => {
     let finish: () => void = () => undefined

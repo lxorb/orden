@@ -1,8 +1,7 @@
 import { isThumbCarrying, viewport } from '../../ui-kit/src/api'
-import { forget } from '../../platform/src/api'
+import { inTime } from '../../platform/src/api'
 import { CLAIM } from './drawer.svelte'
 
-const STORAGE_KEY = 'orden:pull'
 const WAITS = 15_000
 export const REACH = 84
 const MOST = REACH * 1.4
@@ -25,18 +24,8 @@ class Pull {
     if (this.refreshing) return
     this.refreshing = true
     this.failed = false
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const late = new Promise<boolean>((done) => (timer = setTimeout(() => done(false), WAITS)))
-    const ok = await Promise.race([
-      import('./refresh')
-        .then(({ refreshHere }) => refreshHere())
-        .then(
-          () => true,
-          () => false,
-        ),
-      late,
-    ])
-    clearTimeout(timer)
+    const refreshed = import('./refresh').then(({ refreshHere }) => refreshHere())
+    const ok = await inTime(refreshed, WAITS).catch(() => false)
     this.refreshing = false
     if (!ok) {
       this.failed = true
@@ -45,9 +34,6 @@ class Pull {
   }
   get ready(): boolean {
     return armed(this.at)
-  }
-  restore() {
-    forget(STORAGE_KEY)
   }
   follow(scroller: HTMLElement): () => void {
     let startX = 0

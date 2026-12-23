@@ -1,5 +1,4 @@
 import {
-  forget,
   isBoolean,
   isNumber,
   isString,
@@ -23,8 +22,6 @@ const ICON_TINTS_KEY = 'orden:icon-tints'
 const EXPANDED_KEY = 'orden:expanded'
 const LIST_AT_KEY = 'orden:list-at'
 const TAGS_KEY = 'orden:expanded-tags'
-const GROUPS_KEY = 'orden:expanded-groups'
-const ESSENTIALS_KEY = 'orden:essentials-look'
 const FOLLOWS_KEY = 'orden:pane-follows-pointer'
 const RECENT_LIMIT = 15
 const SETTLING = 400
@@ -63,8 +60,6 @@ export class DeviceView {
   }
   reread(): void {
     for (const one of Object.values(this.kept)) one.reread()
-    forget(ESSENTIALS_KEY)
-    forget(GROUPS_KEY)
     this.paneFollowsPointer = storedText(FOLLOWS_KEY) !== 'off'
   }
   remember(path: string) {

@@ -30,7 +30,7 @@ import { fetchAcross, writer } from './documents/src/api'
 import { convertAll, keepWorking } from './web-backend/src/api'
 import { updates } from './updates/src/api'
 import { startRunner } from './views/src/api'
-import { acrossStarting, blankTabs, closing, featureGates, outsideHearing, pull, workspace } from './workspace/src/api'
+import { acrossStarting, blankTabs, closing, featureGates, outsideHearing, workspace } from './workspace/src/api'
 import { providePort } from '@orden/contracts'
 
 providePort('keys', {
@@ -65,7 +65,6 @@ export function start(): () => void {
   void import('./theme-looks/src/api').then((one) => one.syncLook())
   modes.restore()
   shortcuts.restore()
-  pull.restore()
   hiddenKinds.restore()
   forgetDeveloper()
   connectors.restore()
