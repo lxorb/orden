@@ -136,40 +136,31 @@ function additions(kit: Kit, columns: readonly string[]): MenuEntry[] {
         (b, at) => putFormula(b, at, live.rows, undefined, offer.name, reverseFormula(offer.property)).base,
       ),
   }))
-  const ids = base.orden.id
-    ? []
-    : [
-        {
-          label: 'Unique ID',
-          icon: IdCard,
-          run: () => {
-            const property = 'id'
-            const { rows } = live
-            const own = rows.filter((row) => inBase(base, row, live.context))
-            const notes = idRepairs(own, property, '').map(({ row, id }) => ({
-              row,
-              change: { note: { [property]: id } },
-            }))
-            void asOneUndo([
-              () =>
-                kit.changed((b, at) =>
-                  showColumn(setBaseOrden(b, { id: { property, prefix: '' } }), at, rows, `note.${property}`),
-                ),
-              () => writeEach(notes),
-            ])
-          },
-        },
-      ]
-  return [
+  const giveIds = () => {
+    const property = 'id'
+    const { rows } = live
+    const own = rows.filter((row) => inBase(base, row, live.context))
+    const notes = idRepairs(own, property, '').map(({ row, id }) => ({ row, change: { note: { [property]: id } } }))
+    void asOneUndo([
+      () =>
+        kit.changed((b, at) =>
+          showColumn(setBaseOrden(b, { id: { property, prefix: '' } }), at, rows, `note.${property}`),
+        ),
+      () => writeEach(notes),
+    ])
+  }
+  return menuOf(
     ...others,
     DIVIDER,
     ...reverse,
     { label: 'Formula', icon: SquareFunction, run: () => (live.panel = { kind: 'formula' }) },
     { label: 'Rollup', icon: Sigma, run: () => (live.panel = { kind: 'rollup' }) },
     { label: 'Button', icon: MousePointerClick, run: () => (live.panel = { kind: 'button' }) },
-    ...ids,
-  ]
+    !base.orden.id && { label: 'Unique ID', icon: IdCard, run: giveIds },
+  )
 }
+export const menuOf = (...rows: (MenuEntry | false | undefined)[]): MenuEntry[] =>
+  rows.filter((row) => row !== false && row !== undefined)
 export const grouped = (
   event: MouseEvent | undefined,
   label: string,
@@ -198,7 +189,7 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
   const key = bare(column)
   const needed = view?.orden.required?.includes(key) === true
   const format = formatOf(base, column)
-  return [
+  return menuOf(
     {
       label: 'Ascending',
       icon: ArrowUpNarrowWide,
@@ -226,88 +217,69 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
     ]),
     grouped(event, 'Add a column', Plus, () => additions(kit, columns)),
     DIVIDER,
-    ...(note
-      ? [
-          {
-            label: 'Options',
-            icon: ListChecks,
-            checked: optionsAt(base, column).length > 0,
-            run: () => {
-              if (!optionsAt(base, column).length && base.orden.id?.property !== bare(column)) {
-                const options = optionsFor(valuesOf(live.rows, column))
-                kit.changeBase(setOptions, column, (now) => (now.length ? now : options))
-              }
-              live.panel = { kind: 'options', column }
-            },
-          },
-        ]
-      : []),
-    ...(note || formula !== undefined
-      ? [
-          grouped(event, 'Format', SlidersHorizontal, () => [
-            {
-              label: 'None',
-              icon: CircleOff,
-              checked: format === undefined,
-              run: () => kit.changeBase(setProperty, keyOf(column), { format: undefined }),
-            },
-            ...FORMATS.map((one) => ({
-              ...(FORMAT_LOOKS[one] ?? { label: currencyName(one.replace('currency:', '')), icon: Coins }),
-              checked: format === one,
-              run: () => kit.changeBase(setProperty, keyOf(column), { format: one }),
-            })),
-          ]),
-        ]
-      : []),
-    ...(formula !== undefined
-      ? [
-          {
-            label: 'Edit',
-            icon: Pencil,
+    note && {
+      label: 'Options',
+      icon: ListChecks,
+      checked: optionsAt(base, column).length > 0,
+      run: () => {
+        if (!optionsAt(base, column).length && base.orden.id?.property !== bare(column)) {
+          const options = optionsFor(valuesOf(live.rows, column))
+          kit.changeBase(setOptions, column, (now) => (now.length ? now : options))
+        }
+        live.panel = { kind: 'options', column }
+      },
+    },
+    (note || formula !== undefined) &&
+      grouped(event, 'Format', SlidersHorizontal, () => [
+        {
+          label: 'None',
+          icon: CircleOff,
+          checked: format === undefined,
+          run: () => kit.changeBase(setProperty, keyOf(column), { format: undefined }),
+        },
+        ...FORMATS.map((one) => ({
+          ...(FORMAT_LOOKS[one] ?? { label: currencyName(one.replace('currency:', '')), icon: Coins }),
+          checked: format === one,
+          run: () => kit.changeBase(setProperty, keyOf(column), { format: one }),
+        })),
+      ]),
+    formula !== undefined && {
+      label: 'Edit',
+      icon: Pencil,
+      run: () =>
+        (live.panel = {
+          kind: readRollup(formula) !== null ? 'rollup' : 'formula',
+          column,
+        }),
+    },
+    isButton(column) && { label: 'Edit', icon: Pencil, run: () => (live.panel = { kind: 'button', column }) },
+    view?.type === 'form' &&
+      note && {
+        label: 'Required',
+        icon: Asterisk,
+        checked: needed,
+        run: () =>
+          void kit.changed((b, i) => {
+            const others = (b.views[i]?.orden.required ?? []).filter((one) => one !== key)
+            const next = needed ? others : [...others, key]
+            return setViewOrden(b, i, { required: next.length ? next : undefined })
+          }),
+      },
+    (view?.type === 'table' || view?.type === undefined) &&
+      (place < frozen
+        ? {
+            label: 'Unfreeze',
+            icon: CirclePlay,
+            run: () => kit.change(setViewOrden, { freeze: undefined }),
+          }
+        : {
+            label: 'Freeze up to here',
+            icon: Snowflake,
             run: () =>
-              (live.panel = {
-                kind: readRollup(formula) !== null ? 'rollup' : 'formula',
-                column,
-              }),
-          },
-        ]
-      : []),
-    ...(isButton(column)
-      ? [{ label: 'Edit', icon: Pencil, run: () => (live.panel = { kind: 'button', column }) }]
-      : []),
-    ...(view?.type === 'form' && note
-      ? [
-          {
-            label: 'Required',
-            icon: Asterisk,
-            checked: needed,
-            run: () =>
-              void kit.changed((b, i) => {
-                const others = (b.views[i]?.orden.required ?? []).filter((one) => one !== key)
-                const next = needed ? others : [...others, key]
-                return setViewOrden(b, i, { required: next.length ? next : undefined })
-              }),
-          },
-        ]
-      : []),
-    ...(view?.type === 'table' || view?.type === undefined
-      ? [
-          place < frozen
-            ? {
-                label: 'Unfreeze',
-                icon: CirclePlay,
-                run: () => kit.change(setViewOrden, { freeze: undefined }),
-              }
-            : {
-                label: 'Freeze up to here',
-                icon: Snowflake,
-                run: () =>
-                  void kit.changed((b, i) =>
-                    setViewOrden(b, i, { freeze: columnsOf(b, i, live.rows).indexOf(column) + 1 || undefined }),
-                  ),
-              },
-        ]
-      : []),
+              void kit.changed((b, i) =>
+                setViewOrden(b, i, { freeze: columnsOf(b, i, live.rows).indexOf(column) + 1 || undefined }),
+              ),
+          }),
     DIVIDER,
     { label: 'Rename', icon: Pencil, run: () => (live.panel = { kind: 'name', column }) },
     {
@@ -316,5 +288,5 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
       disabled: columns.length < 2,
       run: () => kit.change(hideColumn, live.rows, column),
     },
-  ]
+  )
 }

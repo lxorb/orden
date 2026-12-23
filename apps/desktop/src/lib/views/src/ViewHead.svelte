@@ -32,7 +32,7 @@
   import AutomationsBuilder from './AutomationsBuilder.svelte'
   import ButtonBuilder from './ButtonBuilder.svelte'
   import ColourBuilder from './ColourBuilder.svelte'
-  import { grouped } from './column-menu'
+  import { grouped, menuOf } from './column-menu'
   import { copyCsv, saveCsv } from './csv'
   import { addView, freeViewName, removeView, renameView, setBaseOrden, setViewOrden } from './edit'
   import FilterBuilder from './FilterBuilder.svelte'
@@ -139,79 +139,65 @@
   function viewRows(base: Base): MenuEntry[] {
     const views = base.views
     const acts = viewActs(live.followed(live.at))
-    return [
-      ...(views.length > 1
-        ? [
-            ...views.map((one, at) => {
-              const place = live.followed(at)
-              return {
-                label: one.name ? one.name : title,
-                icon: LAYOUT_ICONS[layoutOf(one.type)],
-                checked: at === live.at,
-                run: () => (live.at = place()),
-              }
-            }),
-            DIVIDER,
-          ]
-        : []),
-      ...(kit.writable && (kit.spec.builtin === undefined || views.length > 1) ? [acts.rename] : []),
-      ...(kit.writable ? [{ label: 'New view', icon: Plus, run: () => kit.change(addView, 'table') }, acts.copy] : []),
-      ...(kit.writable && views.length > 1 ? [acts.remove] : []),
-      ...(kit.file === null && copiesToBase(kit.home)
-        ? [
-            DIVIDER,
-            {
-              label: 'Copy to a base',
-              icon: Database,
-              run: () => void copyToBase(writeBase(base), named, kit.home),
-            },
-          ]
-        : []),
-    ]
+    const several = views.length > 1
+    const places = views.map((one, at) => {
+      const place = live.followed(at)
+      return {
+        label: one.name ? one.name : title,
+        icon: LAYOUT_ICONS[layoutOf(one.type)],
+        checked: at === live.at,
+        run: () => (live.at = place()),
+      }
+    })
+    return menuOf(
+      ...(several ? places : []),
+      DIVIDER,
+      kit.writable && (tabbed || several) && acts.rename,
+      kit.writable && { label: 'New view', icon: Plus, run: () => kit.change(addView, 'table') },
+      kit.writable && acts.copy,
+      kit.writable && several && acts.remove,
+      DIVIDER,
+      kit.file === null &&
+        copiesToBase(kit.home) && {
+          label: 'Copy to a base',
+          icon: Database,
+          run: () => void copyToBase(writeBase(base), named, kit.home),
+        },
+    )
   }
   function moreRows(event?: MouseEvent): MenuEntry[] {
     if (!base) return []
     if (!kit.writable) return csvRows()
     const viewLocked = view?.orden.locked
     const baseLocked = base.orden.locked
-    return [
+    return menuOf(
       {
         label: 'Colour',
         icon: Palette,
         checked: view?.orden.colour !== undefined,
         run: () => (live.panel = { kind: 'colour' }),
       },
-      ...(layout === 'table'
-        ? [
-            grouped(event, 'Row height', UnfoldVertical, () =>
-              HEIGHTS.map((one) => ({
-                label: one.label,
-                icon: one.icon,
-                checked: (view?.orden.lines ?? 1) === one.lines,
-                run: () => kit.change(setViewOrden, { lines: one.lines === 1 ? undefined : one.lines }),
-              })),
-            ),
-          ]
-        : []),
-      ...(kit.file !== null
-        ? [
-            {
-              label: 'Automations',
-              icon: Zap,
-              checked: Array.isArray(base.orden.kept.automations),
-              run: () => (live.panel = { kind: 'automations' }),
-            },
-          ]
-        : []),
-      ...(notes
-        ? [
-            grouped(event, 'Default template', LayoutTemplate, () =>
-              templateRows(view?.orden.template ?? base.orden.template, (link) =>
-                kit.change(setViewOrden, { template: link ?? undefined }),
-              ),
-            ),
-          ]
-        : []),
+      layout === 'table' &&
+        grouped(event, 'Row height', UnfoldVertical, () =>
+          HEIGHTS.map((one) => ({
+            label: one.label,
+            icon: one.icon,
+            checked: (view?.orden.lines ?? 1) === one.lines,
+            run: () => kit.change(setViewOrden, { lines: one.lines === 1 ? undefined : one.lines }),
+          })),
+        ),
+      kit.file !== null && {
+        label: 'Automations',
+        icon: Zap,
+        checked: Array.isArray(base.orden.kept.automations),
+        run: () => (live.panel = { kind: 'automations' }),
+      },
+      notes &&
+        grouped(event, 'Default template', LayoutTemplate, () =>
+          templateRows(view?.orden.template ?? base.orden.template, (link) =>
+            kit.change(setViewOrden, { template: link ?? undefined }),
+          ),
+        ),
       DIVIDER,
       ...csvRows(),
       DIVIDER,
@@ -221,16 +207,12 @@
         run: () =>
           void kit.changed((b, at) => setViewOrden(b, at, { locked: viewLocked ? undefined : true }), UNLOCKING),
       },
-      ...(kit.file !== null
-        ? [
-            {
-              label: baseLocked ? 'Unlock base' : 'Lock base',
-              icon: baseLocked ? LockOpen : Lock,
-              run: () => void kit.changed((b) => setBaseOrden(b, { locked: baseLocked ? undefined : true }), UNLOCKING),
-            },
-          ]
-        : []),
-    ]
+      kit.file !== null && {
+        label: baseLocked ? 'Unlock base' : 'Lock base',
+        icon: baseLocked ? LockOpen : Lock,
+        run: () => void kit.changed((b) => setBaseOrden(b, { locked: baseLocked ? undefined : true }), UNLOCKING),
+      },
+    )
   }
   const csvRows = (): MenuEntry[] => [
     { label: 'Copy as CSV', icon: Copy, run: () => void copyCsv(live) },
@@ -269,22 +251,20 @@
     const file = kit.file
     menu.show(
       event,
-      [
+      menuOf(
         ...(kit.writable ? [acts.rename, acts.copy] : csvRows()),
-        ...(file !== null && one?.name
-          ? [
-              {
-                label: 'Copy link',
-                icon: Link,
-                run: () => {
-                  const root = homeOf(file)?.root ?? ''
-                  void copyText(`![[${relativeTo(root, file)}#${one.name}]]`)
-                },
-              },
-            ]
-          : []),
-        ...(kit.writable && base.views.length > 1 ? [DIVIDER, acts.remove] : []),
-      ],
+        file !== null &&
+          !!one?.name && {
+            label: 'Copy link',
+            icon: Link,
+            run: () => {
+              const root = homeOf(file)?.root ?? ''
+              void copyText(`![[${relativeTo(root, file)}#${one.name}]]`)
+            },
+          },
+        DIVIDER,
+        kit.writable && base.views.length > 1 && acts.remove,
+      ),
       { title: one?.name.trim() ? one.name : title },
     )
   }
