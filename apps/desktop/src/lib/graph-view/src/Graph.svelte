@@ -52,7 +52,7 @@
   let frame = 0
   let touched = false
   let panning = $state(false)
-  let holding = -1
+  let holding: string | null = null
   let clicked: string | null = null
   let lastX = 0
   let lastY = 0
@@ -99,7 +99,8 @@
     return from <= to && from !== to ? { from, to } : null
   })
   const shape = $derived(signature(graph))
-  const currentAt = $derived(current === null ? -1 : graph.nodes.findIndex((node) => node.id === current))
+  const indexOf = (id: string | null) => graph.nodes.findIndex((node) => node.id === id)
+  const currentAt = $derived(indexOf(current))
   const pushedBy = $derived([settings.spread, settings.gather, settings.distance, settings.push].join('\n'))
   const arrangedBy = $derived(`${pushedBy}\n${shape}`)
   const follows = (_value: unknown) => undefined
@@ -368,8 +369,9 @@
     coast.stop()
     canvas?.setPointerCapture(event.pointerId)
     fingers.press(event.pointerId, { x: event.clientX, y: event.clientY })
+    clicked = null
     if (fingers.pinching) {
-      holding = -1
+      holding = null
       panning = false
       travelled = Infinity
       return
@@ -378,9 +380,8 @@
     lastX = event.clientX
     lastY = event.clientY
     travelled = 0
-    const node = nodeUnder(event)
-    if (node >= 0) holding = node
-    else panning = true
+    holding = graph.nodes[nodeUnder(event)]?.id ?? null
+    panning = holding === null
   }
   function onPointerMove(event: PointerEvent) {
     const surface = canvas
@@ -400,13 +401,13 @@
       return
     }
     if (fingers.lead !== null && fingers.lead !== event.pointerId) return
-    if ((holding >= 0 || panning) && event.buttons === 0) {
-      holding = -1
+    if ((holding !== null || panning) && event.buttons === 0) {
+      holding = null
       panning = false
       fingers.lift(event.pointerId)
       if (surface.hasPointerCapture(event.pointerId)) surface.releasePointerCapture(event.pointerId)
     }
-    if (holding >= 0 && layout) {
+    if (holding !== null && layout) {
       travelled += Math.abs(event.clientX - lastX) + Math.abs(event.clientY - lastY)
       lastX = event.clientX
       lastY = event.clientY
@@ -414,7 +415,8 @@
         touched = true
         const box = surface.getBoundingClientRect()
         const point = graphPoint(camera, width, height, event.clientX - box.left, event.clientY - box.top)
-        layout.hold(holding, point.x, point.y)
+        const held = indexOf(holding)
+        if (held >= 0) layout.hold(held, point.x, point.y)
         schedule()
       }
       return
@@ -440,7 +442,7 @@
     const leading = fingers.lead === event.pointerId
     const left = fingers.lift(event.pointerId)
     if (left) {
-      holding = -1
+      holding = null
       panning = true
       lastX = left.x
       lastY = left.y
@@ -449,11 +451,11 @@
     if (!leading && fingers.lead !== null) return
     const wasHolding = holding
     const wasClick = travelled <= A_CLICK
-    holding = -1
+    holding = null
     panning = false
     if (event.type === 'pointerup') coast.release(event.pointerId, event.timeStamp)
     else coast.forget()
-    if (event.type === 'pointerup' && wasHolding >= 0 && wasClick) open(wasHolding, tabAsk(event))
+    if (event.type === 'pointerup' && wasHolding !== null && wasClick) open(indexOf(wasHolding), tabAsk(event))
   }
   function onDoubleClick(event: MouseEvent) {
     if (clicked && tabAsk(event) === 'plain') onopen?.(clicked, {})
