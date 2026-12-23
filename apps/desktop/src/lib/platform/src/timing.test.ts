@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settleUp, stillWriting, written } from '../../parting/src/api'
-import { afterQuiet, onceAFrame, waited, whenQuiet } from './api'
+import { afterQuiet, onceAFrame, retrying, waited, whenQuiet } from './api'
 import { elapse } from '../../../../test/effects/settle'
 
 const device = vi.hoisted(() => ({ mobile: false }))
@@ -274,5 +274,36 @@ describe('a call put off while the phone has the app in the background', () => {
     shown(false)
     await elapse(1000)
     expect(ran).toBe(1)
+  })
+})
+describe('what is tried again', () => {
+  test('waits longer after each failure, one wait at a time, and goes at once from the start when the network or the person is back', async () => {
+    const hearing = new Set<() => void>()
+    const waits: number[] = []
+    let up = false
+    let runs = 0
+    const retry = retrying(
+      () => {
+        runs++
+        if (up) retry.rest()
+        else fail()
+      },
+      { reached: (back) => (hearing.add(back), () => hearing.delete(back)) },
+    )
+    const fail = () =>
+      retry.again((tries) => {
+        waits.push(tries)
+        return tries * 100
+      })
+    fail()
+    fail()
+    await vi.advanceTimersByTimeAsync(100)
+    await vi.advanceTimersByTimeAsync(199)
+    expect([runs, waits, hearing.size]).toEqual([1, [1, 2], 1])
+    for (const back of [...hearing]) back()
+    expect([runs, waits, hearing.size]).toEqual([2, [1, 2, 1], 1])
+    up = true
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect([runs, hearing.size]).toEqual([3, 0])
   })
 })
