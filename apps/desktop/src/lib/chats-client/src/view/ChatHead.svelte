@@ -8,7 +8,6 @@
   import Bell from '../Bell.svelte'
   import { people } from '../../../accounts/src/api'
   import type { ChatPage } from './chat.svelte'
-  import { wayBack } from '../../../phone-kit/src/api'
   import { Float, Glyph, type Box } from '../../../chat-kit/src/api'
   import { Mascot } from '../../../mascot/src/api'
   import ChatMark from './ChatMark.svelte'
@@ -32,7 +31,6 @@
     membersOn?: boolean
     onmembers: () => void
   } = $props()
-  const back = wayBack()
   let writing = $state(false)
   let topic = $state('')
   let showing = $state.raw<{ at: Box } | null>(null)
@@ -80,11 +78,6 @@
 </script>
 
 <header class="head" class:tight bind:clientWidth={wide}>
-  {#if back}
-    <button type="button" class="orden-glyph back" aria-label="Back" data-chat-back onclick={back}
-      ><Glyph name="left" /></button
-    >
-  {/if}
   <span class="mark"><ChatMark path={page.entry?.path} /></span>
   <h2 class="name">{page.entry?.name ?? named ?? ''}</h2>
   {#if tight}
@@ -203,9 +196,6 @@
     --glyph-size: 20px;
     gap: var(--space-1);
     padding-inline-start: var(--space-2);
-  }
-  .back {
-    color: var(--text);
   }
   .tight .name {
     min-width: auto;
