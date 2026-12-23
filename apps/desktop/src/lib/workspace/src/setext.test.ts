@@ -24,8 +24,11 @@ vi.mock('../../protect/src/api', () => ({ protection: { locked: () => true } }))
 vi.mock('../../platform/src/stored', async (original) => ({
   ...(await original<object>()),
   stored: (key: string) => kept.get(key) ?? null,
-  keepJson: (key: string, value: unknown) => {
-    kept.set(key, value)
+  amend: (key: string, make: (was: () => unknown) => unknown) => {
+    kept.set(
+      key,
+      make(() => kept.get(key) ?? null),
+    )
     return true
   },
 }))

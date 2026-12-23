@@ -1,4 +1,4 @@
-import { isDesktop, platform, keepJson, stored } from '../../platform/src/api'
+import { isDesktop, platform, amend, stored } from '../../platform/src/api'
 import { hasKey } from './keys'
 import { ai } from './store.svelte'
 
@@ -18,7 +18,7 @@ class KeysMoved {
         missing ||= !(await hasKey(one.id).catch(() => true))
       }
     }
-    keepJson(KEY, true)
+    amend(KEY, () => true)
     this.showing = missing
     return missing
   }

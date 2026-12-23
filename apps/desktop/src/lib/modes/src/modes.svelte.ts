@@ -23,7 +23,7 @@ import {
   isRecord,
   isString,
   heardElsewhere,
-  keepJson,
+  amend,
   stored,
   stringList,
   currentWindow,
@@ -271,8 +271,10 @@ class Modes extends (Object as unknown as new () => Settings) {
   private change(name: Name, said: unknown, view?: EditorView): boolean {
     const value = ROWS[name].read(said)
     if (value === undefined || !this.hold(name, value, view)) return false
-    const now = stored(STORAGE_KEY)
-    keepJson(STORAGE_KEY, { ...Object.fromEntries(values), ...(isRecord(now) ? now : {}), [name]: value })
+    amend(STORAGE_KEY, (was) => {
+      const now = was()
+      return { ...Object.fromEntries(values), ...(isRecord(now) ? now : {}), [name]: value }
+    })
     return true
   }
   private hold(name: Name, value: unknown, view?: EditorView): boolean {

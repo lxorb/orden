@@ -1,5 +1,5 @@
 import { account, api, turnedDown } from '../../accounts/src/api'
-import { isRecord, keepJson, recordOf, stored } from '../../platform/src/api'
+import { isRecord, amend, recordOf, stored, without, withOrWithout } from '../../platform/src/api'
 
 const MOST = 200
 export function holder(): string | null {
@@ -16,36 +16,22 @@ export class Shelf<T> {
     private readonly key: string,
     private readonly valid: (value: unknown) => value is T,
   ) {}
-  private held(): Record<string, Record<string, T>> {
-    const saved = stored(this.key)
-    if (!isRecord(saved)) return {}
-    const out: Record<string, Record<string, T>> = {}
-    for (const [accountId, owed] of Object.entries(saved)) out[accountId] = recordOf(owed, this.valid)
-    return out
+  of(accountId: string, saved = stored(this.key)): Record<string, T> {
+    return recordOf(isRecord(saved) ? saved[accountId] : null, this.valid)
   }
-  private kept(all: Record<string, Record<string, T>>) {
-    const out: Record<string, Record<string, T>> = {}
-    for (const [accountId, owed] of Object.entries(all)) {
-      const list = Object.entries(owed).slice(-MOST)
-      if (list.length) out[accountId] = Object.fromEntries(list)
-    }
-    keepJson(this.key, out)
-  }
-  of(accountId: string): Record<string, T> {
-    return this.held()[accountId] ?? {}
+  private change(accountId: string, make: (owed: Record<string, T>) => Record<string, T>) {
+    amend(this.key, (was) => {
+      const saved = was()
+      const owed = Object.entries(make(this.of(accountId, saved))).slice(-MOST)
+      return withOrWithout(isRecord(saved) ? saved : {}, accountId, owed.length ? Object.fromEntries(owed) : null)
+    })
   }
   put(accountId: string, spaceId: string, value: T) {
-    const all = this.held()
-    const owed = Object.entries(all[accountId] ?? {}).filter(([one]) => one !== spaceId)
-    all[accountId] = Object.fromEntries([...owed, [spaceId, value]])
-    this.kept(all)
+    this.change(accountId, (owed) => ({ ...without(owed, spaceId), [spaceId]: value }))
   }
   paid(accountId: string, spaceId: string, value: T) {
-    const all = this.held()
-    const owed = all[accountId]
-    if (!owed || JSON.stringify(owed[spaceId]) !== JSON.stringify(value)) return
-    all[accountId] = Object.fromEntries(Object.entries(owed).filter(([one]) => one !== spaceId))
-    this.kept(all)
+    if (JSON.stringify(this.of(accountId)[spaceId]) !== JSON.stringify(value)) return
+    this.change(accountId, (owed) => without(owed, spaceId))
   }
 }
 const ends = new Shelf<Ending>('orden:space-ends', (value): value is Ending => value === 'delete' || value === 'leave')

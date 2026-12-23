@@ -1,6 +1,6 @@
 import { documentOf, type EditorView } from '@orden/editor'
 import { KEY, type Kept, type Level, type Look, NAMED, RENAMED } from './first-screen.svelte'
-import { afterQuiet, keep, wordsHash } from '../../platform/src/api'
+import { afterQuiet, amend, wordsHash } from '../../platform/src/api'
 import { views } from '../../panes/src/api'
 import type { Tab } from '../../documents/src/api'
 import type { Frame } from '../../panes/src/api'
@@ -148,7 +148,7 @@ function keepScreen(view: EditorView): void {
   const screen = screenOf(view)
   if (!screen) return
   const said = JSON.stringify(screen)
-  if (said !== written && keep(KEY, said)) written = said
+  if (said !== written && amend(KEY, () => screen)) written = said
 }
 function follow(view: EditorView): () => void {
   const later = afterQuiet(() => keepScreen(view), QUIET, Number.POSITIVE_INFINITY)

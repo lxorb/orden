@@ -4,7 +4,7 @@ import {
   inFront,
   isRecord,
   isString,
-  keepJson,
+  amend,
   method,
   retrying,
   stored,
@@ -30,7 +30,7 @@ export function watchPush(app: string): void {
     token: () => wordSaid().then(read),
     me: () => (account.user && session ? { user: account.user.id, session } : null),
     kept: keptHere,
-    keep: (kept) => keepJson(KEPT, kept),
+    keep: (kept) => amend(KEPT, () => kept),
     register: async (session, body) => {
       const said = await request<{ id?: unknown }>('/v2/push/targets', { token: session, body })
       return isString(said.id) ? said.id : null

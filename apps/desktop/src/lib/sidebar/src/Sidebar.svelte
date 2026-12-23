@@ -59,7 +59,7 @@
   import { rowMenus } from '../../row-menu/src/api'
   import { DEEPEST, SHALLOWEST } from '../../space-kept/src/api'
   import { holdPanes, letPanes, SidebarWidth } from './sidebar-width.svelte'
-  import { dur, fly, keepJson, stored } from '../../platform/src/api'
+  import { dur, fly, KeptSwitch } from '../../platform/src/api'
   import { chatsOn, hiddenKinds, timeOn } from '../../gates/src/api'
   import { canWriteAt } from '../../sharing/src/api'
   import Bookmarks from './Bookmarks.svelte'
@@ -289,9 +289,7 @@
       { title: 'More' },
     )
   }
-  const GRAPHING = 'orden:links-graph'
-  let graphing = $state(stored(GRAPHING) === true)
-  const graph = (on: boolean) => keepJson(GRAPHING, (graphing = on))
+  const graphing = new KeptSwitch('orden:links-graph', 'true', 'false')
   const depth = $derived(workspace.graphSettings.here.depth)
   const listing = $derived(workspace.shownTree)
   let marksListed = $state(false)
@@ -446,7 +444,7 @@
             </button>
           {/if}
           {#if showing === 'links'}
-            {#if graphing}
+            {#if graphing.on}
               <button
                 class="orden-glyph depth"
                 title="Depth"
@@ -462,11 +460,11 @@
             {/if}
             <button
               class="orden-glyph tool"
-              class:active={graphing}
+              class:active={graphing.on}
               title="Graph"
               aria-label="Graph"
-              aria-pressed={graphing}
-              onclick={() => graph(!graphing)}
+              aria-pressed={graphing.on}
+              onclick={() => graphing.set(!graphing.on)}
             >
               <svg viewBox="0 0 13 13"><path d={GRAPH_MARK} /></svg>
             </button>
@@ -707,7 +705,7 @@
             {@render part(askPanel)}
           {:else if id === 'links'}
             {#await linksPanel() then Links}
-              <Links {ongoto} graph={graphing} {depth} onlist={() => graph(false)} />
+              <Links {ongoto} graph={graphing.on} {depth} onlist={() => graphing.set(false)} />
             {:catch}
               <Unloaded />
             {/await}

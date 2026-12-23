@@ -1,5 +1,5 @@
 import { door } from '@orden/markdown/door'
-import { keepJson, stored, invoke, isDesktop, isRecord } from '../../platform/src/api'
+import { amend, stored, invoke, isDesktop, isRecord } from '../../platform/src/api'
 
 export interface Gaps {
   said: string[]
@@ -256,7 +256,7 @@ class Extensions {
     const last = stored(LOOKED)
     if (!updateDue(typeof last === 'number' ? last : null, Date.now())) return
     setTimeout(() => {
-      keepJson(LOOKED, Date.now())
+      amend(LOOKED, () => Date.now())
       void invoke<number>('extensions_update')
         .then((moved) => (moved > 0 ? this.load() : undefined))
         .catch(() => undefined)

@@ -208,9 +208,8 @@ const ONLY_IN: Law[] = [
     ],
   },
   {
-    law: 'what is kept as JSON goes through keepJson, so it is read back as JSON',
+    law: 'what is kept as JSON goes through amend, which hands over what storage holds then',
     pattern: /(?<!\.)\bkeep\([^\n]*JSON\.stringify\(/,
-    only: ['lib/platform/src/stored.ts'],
   },
   {
     law: 'bytes cross to the crate raw, never as base64 or an array of numbers',
@@ -294,7 +293,7 @@ test('a key kept as words is never read as JSON by the file that keeps it', () =
     [...text.matchAll(new RegExp(`(?<![\\w.])${call}\\(\\s*([A-Z][A-Z_]+|'orden:[^']+')`, 'g'))].map((one) => one[1])
   const mixed = files.flatMap(({ name, text }) => {
     const words = new Set(keys(text, 'keep'))
-    return [...keys(text, 'stored(?:<[^(]*>)?'), ...keys(text, 'keepJson')]
+    return [...keys(text, 'stored(?:<[^(]*>)?'), ...keys(text, 'amend')]
       .filter((key) => words.has(key))
       .map((key) => `${name}: ${String(key)}`)
   })

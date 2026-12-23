@@ -1,13 +1,11 @@
 import type { QuickAddPrefill } from '@orden/contracts'
-import { keep, storedText } from '../../platform/src/api'
+import { KeptSwitch } from '../../platform/src/api'
 
-const SMART = 'orden:quick-add-smart'
-const ANYWHERE = 'orden:quick-add-anywhere'
+const smart = new KeptSwitch('orden:quick-add-smart', 'on', 'off', true)
+const anywhere = new KeptSwitch('orden:quick-add-anywhere', 'on', 'off', true)
 class QuickAddAsk {
   open = $state(false)
   prefill = $state<QuickAddPrefill>({})
-  smart = $state(storedText(SMART) !== 'off')
-  anywhere = $state(storedText(ANYWHERE) !== 'off')
   held = $state(false)
   show(prefill: QuickAddPrefill = {}) {
     this.prefill = prefill
@@ -16,13 +14,17 @@ class QuickAddAsk {
   hide() {
     this.open = false
   }
+  get smart(): boolean {
+    return smart.on
+  }
+  get anywhere(): boolean {
+    return anywhere.on
+  }
   setSmart(on: boolean) {
-    this.smart = on
-    keep(SMART, on ? 'on' : 'off')
+    smart.set(on)
   }
   setAnywhere(on: boolean) {
-    this.anywhere = on
-    keep(ANYWHERE, on ? 'on' : 'off')
+    anywhere.set(on)
   }
 }
 export const quickAdd = new QuickAddAsk()

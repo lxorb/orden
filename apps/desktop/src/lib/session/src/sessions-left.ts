@@ -3,7 +3,7 @@ import { type Draft, readClosed, readDraft, unwritten, wordsOnly } from './sessi
 import {
   forget,
   ifFree,
-  keepJson,
+  amend,
   locksHere,
   livingWindows,
   locksWork,
@@ -86,7 +86,7 @@ export async function takeSessionsLeft(
       const rest = parted(session, drafts)
       if (drafts.length) await take(drafts)
       if (slot !== 0) forget(key)
-      else if (!drafts.length || (isRecord(rest) && !keepJson(key, rest))) return
+      else if (!drafts.length || (isRecord(rest) && !amend(key, () => rest))) return
       await taken()
     }
     if (telling) await ifFree(telling, slotLock(slot), () => (working = work()))
