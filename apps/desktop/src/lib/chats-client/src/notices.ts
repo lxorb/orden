@@ -83,8 +83,7 @@ chats.watch(() => {
     remindersAsked = true
     void ringing()
       .then(async (one) => {
-        await one.load()
-        if (!one.read) remindersAsked = false
+        if (!(await one.load())) remindersAsked = false
       })
       .catch(() => (remindersAsked = false))
   }

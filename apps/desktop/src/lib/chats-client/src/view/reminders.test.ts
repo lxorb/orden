@@ -45,6 +45,15 @@ describe('a reminder set on a message', () => {
     expect(reminders.waiting.map((one) => [one.id, one.at])).toEqual([[id, T0 + 120_000]])
     expect(server.put).toHaveBeenLastCalledWith(id, expect.objectContaining({ at: T0 + 120_000, seq: 4 }))
   })
+  test('while the list is being read stays, and none of it reaches the next account', async () => {
+    void reminders.load()
+    await reminders.add('c_1', MESSAGE, T0 + 60_000)
+    expect(reminders.waiting).toHaveLength(1)
+    const late = reminders.add('c_1', MESSAGE, T0 + 120_000)
+    reminders.forget()
+    expect(await late).toBe(false)
+    expect([reminders.list, server.put.mock.calls.length]).toEqual([[], 1])
+  })
   test('the server refuses is taken back', async () => {
     server.put.mockResolvedValue(null)
     expect(await reminders.add('c_1', MESSAGE, T0 + 60_000)).toBe(false)
@@ -72,6 +81,9 @@ describe('a reminder on this device', () => {
     expect(ring).toHaveBeenCalledTimes(1)
     expect(reminders.waiting).toEqual([])
     expect(reminders.went.map((one) => one.sentAt)).toEqual([T0 + 30 * 60_000])
+    const [id, body] = server.put.mock.calls[0] ?? []
+    server.listed = [{ id, ...body, sentAt: null }]
+    await reminders.load()
     vi.advanceTimersByTime(60 * 60_000)
     expect(ring).toHaveBeenCalledTimes(1)
   })

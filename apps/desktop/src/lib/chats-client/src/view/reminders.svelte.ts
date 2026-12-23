@@ -30,11 +30,28 @@ function reminderOf(value: unknown): Reminder | null {
   if (sentAt !== null && !isNumber(sentAt)) return null
   return { id, chat, message, author, seq, line, at, sentAt }
 }
+type Change = (now: readonly Reminder[]) => readonly Reminder[]
+const without =
+  (id: string): Change =>
+  (now) =>
+    now.filter((one) => one.id !== id)
+const having =
+  (made: Reminder): Change =>
+  (now) => [...without(made.id)(now), made]
+const ringOf = ({ id, at }: Reminder) => `${id} ${String(at)}`
 export class Reminders {
-  list = $state.raw<Reminder[]>([])
-  read = $state(false)
+  private told = $state.raw<readonly Reminder[]>([])
+  private asking = $state.raw<readonly Change[]>([])
+  private rung = $state.raw<Readonly<Record<string, number>>>({})
+  private last: Promise<Change | null> = Promise.resolve(null)
+  private session = new AbortController()
   private timer: ReturnType<typeof setTimeout> | undefined
   private ringing: Ringing | null = null
+  readonly list: Reminder[] = $derived(
+    this.asking
+      .reduce((now, make) => make(now), this.told)
+      .map((one) => ({ ...one, sentAt: one.sentAt ?? this.rung[ringOf(one)] ?? null })),
+  )
   readonly waiting: Reminder[] = $derived(this.list.filter((one) => one.sentAt === null).sort((a, b) => a.at - b.at))
   readonly went: Reminder[] = $derived(
     this.list.filter((one) => one.sentAt !== null).sort((a, b) => (b.sentAt ?? 0) - (a.sentAt ?? 0)),
@@ -43,65 +60,64 @@ export class Reminders {
     this.ringing = ringing
     this.arm()
   }
-  async load(): Promise<void> {
-    const answer = await listReminders()
-    if (!isRecord(answer) || !Array.isArray(answer.reminders)) return
-    this.list = answer.reminders.flatMap((one) => reminderOf(one) ?? [])
-    this.read = true
+  private async ask(make: Change, send: () => Promise<Change | null>, refused = ''): Promise<boolean> {
+    const { signal } = this.session
+    const next = () => (signal.aborted ? null : send())
+    this.asking = [...this.asking, make]
     this.arm()
+    this.last = this.last.then(next, next)
+    const answer = await this.last
+    if (signal.aborted) return false
+    if (answer) this.told = answer(this.told)
+    this.asking = this.asking.filter((one) => one !== make)
+    this.arm()
+    if (!answer && refused) said.say(refused)
+    return answer !== null
+  }
+  load(): Promise<boolean> {
+    return this.ask(
+      (now) => now,
+      async () => {
+        const answer = await listReminders()
+        if (!isRecord(answer) || !Array.isArray(answer.reminders)) return null
+        const listed = answer.reminders.flatMap((one) => reminderOf(one) ?? [])
+        return () => listed
+      },
+    )
   }
   find(chat: string, message: string): Reminder | undefined {
     return this.waiting.find((one) => one.chat === chat && one.message === message)
   }
-  async add(chat: string, message: Message, at: number): Promise<boolean> {
-    const old = this.find(chat, message.id)
-    const made: Reminder = {
-      id: old?.id ?? ulid(Date.now(), Math.random),
+  add(chat: string, message: Message, at: number): Promise<boolean> {
+    const id = this.find(chat, message.id)?.id ?? ulid(Date.now(), Math.random)
+    const asked = {
       chat,
       message: message.id,
       author: message.author,
       seq: message.seq,
       line: firstLine(message.body) || (message.files[0]?.name ?? ''),
       at,
-      sentAt: null,
     }
-    const before = this.list
-    this.list = [...before.filter((one) => one.id !== made.id), made]
-    this.arm()
-    const kept = reminderOf(
-      await putReminder(made.id, {
-        chat,
-        message: made.message,
-        author: made.author,
-        seq: made.seq,
-        line: made.line,
-        at,
-      }),
+    return this.ask(
+      having({ id, ...asked, sentAt: null }),
+      async () => {
+        const kept = reminderOf(await putReminder(id, asked))
+        return kept && having(kept)
+      },
+      'The reminder could not be set',
     )
-    if (!kept) {
-      this.list = this.list.filter((one) => one.id !== made.id).concat(before.filter((one) => one.id === made.id))
-      this.arm()
-      said.say('The reminder could not be set')
-      return false
-    }
-    this.list = this.list.map((one) => (one.id === made.id ? kept : one))
-    return true
   }
-  async cancel(id: string): Promise<void> {
-    const gone = this.list.find((one) => one.id === id)
-    if (!gone) return
-    this.list = this.list.filter((one) => one.id !== id)
-    this.arm()
-    if (!(await dropReminder(id))) {
-      this.list = [...this.list, gone]
-      this.arm()
-      said.say('The reminder could not be cancelled')
-    }
+  cancel(id: string): Promise<boolean> {
+    const gone = without(id)
+    return this.ask(gone, async () => ((await dropReminder(id)) ? gone : null), 'The reminder could not be cancelled')
   }
   forget(): void {
     clearTimeout(this.timer)
-    this.list = []
-    this.read = false
+    this.session.abort()
+    this.session = new AbortController()
+    this.told = []
+    this.asking = []
+    this.rung = {}
   }
   private arm(): void {
     clearTimeout(this.timer)
@@ -113,7 +129,7 @@ export class Reminders {
     const at = Date.now()
     const due = this.waiting.filter((one) => one.at <= at)
     if (due.length) {
-      this.list = this.list.map((one) => (one.sentAt === null && one.at <= at ? { ...one, sentAt: at } : one))
+      this.rung = { ...this.rung, ...Object.fromEntries(due.map((one) => [ringOf(one), at])) }
       if (this.ringing?.leads()) for (const one of due) this.ringing.ring(one)
     }
     this.arm()
