@@ -145,9 +145,15 @@ describe('which messages would write', () => {
     one.awareness.setLocalStateField('who', { name: 'Ada', accent: 'violet' })
     expect(isEdit(awarenessUpdate(one.awareness, [one.doc.clientID]))).toBe(false)
   })
-  test('and anything that cannot be read at all counts as one', () => {
-    expect(isEdit(new Uint8Array([0]))).toBe(true)
-    expect(isEdit(new Uint8Array())).toBe(true)
+  test('and so would every frame the room applies, however its first number is written', () => {
+    const one = new End()
+    one.text.insert(0, 'words')
+    const long = new Uint8Array([0x80, 0, ...syncUpdate(Y.encodeStateAsUpdate(one.doc)).slice(1)])
+    const room = new End()
+    room.hear(long)
+    expect(room.words).toBe('words')
+    expect(isEdit(long)).toBe(true)
+    expect(isEdit(new Uint8Array([0]))).toBe(false)
   })
 })
 describe('what a reader may say to a room (lxorb/orden-issues#1893)', () => {

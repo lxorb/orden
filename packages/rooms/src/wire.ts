@@ -2,8 +2,7 @@ import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'
 import type { Awareness } from 'y-protocols/awareness'
 import { applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
-import { writeSyncStep1, writeSyncStep2, writeUpdate } from 'y-protocols/sync'
-import type * as Y from 'yjs'
+import * as Y from 'yjs'
 import { rule, take } from './take'
 
 export const TEXT = 'note'
@@ -29,17 +28,15 @@ function framed(kind: number, write: (encoder: encoding.Encoder) => void): Uint8
   write(encoder)
   return encoding.toUint8Array(encoder)
 }
-export const syncStep1 = (doc: Y.Doc): Uint8Array => framed(SYNC, (encoder) => writeSyncStep1(encoder, doc))
-export const syncStep1Of = (sv: Uint8Array): Uint8Array =>
+const synced = (kind: number, bytes: Uint8Array): Uint8Array =>
   framed(SYNC, (encoder) => {
-    encoding.writeVarUint(encoder, STEP1)
-    encoding.writeVarUint8Array(encoder, sv)
+    encoding.writeVarUint(encoder, kind)
+    encoding.writeVarUint8Array(encoder, bytes)
   })
-export const syncStep2Of = (update: Uint8Array): Uint8Array =>
-  framed(SYNC, (encoder) => {
-    encoding.writeVarUint(encoder, STEP2)
-    encoding.writeVarUint8Array(encoder, update)
-  })
+export const syncStep1Of = (sv: Uint8Array): Uint8Array => synced(STEP1, sv)
+export const syncStep1 = (doc: Y.Doc): Uint8Array => syncStep1Of(Y.encodeStateVector(doc))
+export const syncStep2Of = (update: Uint8Array): Uint8Array => synced(STEP2, update)
+export const syncUpdate = (update: Uint8Array): Uint8Array => synced(UPDATE, update)
 export type SyncMessage =
   { kind: 'step1'; sv: Uint8Array } | { kind: 'step2'; update: Uint8Array } | { kind: 'update'; update: Uint8Array }
 export function readSync(message: Uint8Array): SyncMessage | null {
@@ -56,7 +53,6 @@ export function readSync(message: Uint8Array): SyncMessage | null {
     return null
   }
 }
-export const syncUpdate = (update: Uint8Array): Uint8Array => framed(SYNC, (encoder) => writeUpdate(encoder, update))
 export const awarenessUpdate = (awareness: Awareness, clients: readonly number[]): Uint8Array =>
   framed(AWARENESS, (encoder) => encoding.writeVarUint8Array(encoder, encodeAwarenessUpdate(awareness, [...clients])))
 export function awarenessState(awareness: Awareness): Uint8Array | null {
@@ -94,7 +90,7 @@ function applied(
     return null
   }
   const sync = readSync(message)
-  if (sync?.kind === 'step1') return framed(SYNC, (encoder) => writeSyncStep2(encoder, doc, sync.sv))
+  if (sync?.kind === 'step1') return syncStep2Of(Y.encodeStateAsUpdate(doc, sync.sv))
   if (!sync) return null
   if (!room) return take(doc, sync.update, origin)
   const decided = rule(doc, sync.update, origin)
@@ -120,34 +116,12 @@ function only(update: Uint8Array, kept: (client: number) => boolean): Uint8Array
   }
   return encoding.toUint8Array(encoder)
 }
-export function isCatchUp(message: Uint8Array): boolean {
-  try {
-    const decoder = decoding.createDecoder(message)
-    return decoding.readVarUint(decoder) === SYNC && decoding.readVarUint(decoder) === STEP2
-  } catch {
-    return false
-  }
-}
+const kindOf = (message: Uint8Array) => readSync(message)?.kind
+export const isCatchUp = (message: Uint8Array): boolean => kindOf(message) === 'step2'
+export const onlyAsks = (message: Uint8Array): boolean => kindOf(message) === 'step1'
+export const isEdit = (message: Uint8Array): boolean => isCatchUp(message) || kindOf(message) === 'update'
 export const readingFrame = (): Uint8Array => framed(READING, () => undefined)
 export const saysReading = (message: Uint8Array): boolean => message.length === 1 && message[0] === READING
-export function onlyAsks(message: Uint8Array): boolean {
-  try {
-    const decoder = decoding.createDecoder(message)
-    return decoding.readVarUint(decoder) === SYNC && decoding.readVarUint(decoder) === STEP1
-  } catch {
-    return false
-  }
-}
-export function isEdit(message: Uint8Array): boolean {
-  try {
-    const decoder = decoding.createDecoder(message)
-    if (decoding.readVarUint(decoder) !== SYNC) return false
-    const kind = decoding.readVarUint(decoder)
-    return kind === STEP2 || kind === UPDATE
-  } catch {
-    return true
-  }
-}
 export function forget(awareness: Awareness, clients: readonly number[], origin: unknown) {
   if (clients.length) removeAwarenessStates(awareness, [...clients], origin)
   for (const client of clients) awareness.meta.delete(client)
