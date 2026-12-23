@@ -216,6 +216,7 @@ macro_rules! desktop_commands {
             orden_system::address::open_address,
             orden_system::appearance::set_frame,
             orden_system::ground::remember_ground,
+            orden_import::apple_notes::read_apple_media,
             orden_import::apple_notes::read_apple_notes,
             orden_import::apple_notes::open_full_disk_access,
             orden_import::obsidian_vaults::obsidian_vaults,

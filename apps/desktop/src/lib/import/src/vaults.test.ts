@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 
+const coded = vi.hoisted(() => (said: string) => Uint8Array.from(said, (one) => one.charCodeAt(0)).buffer)
 vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown>) => {
     if (command === 'obsidian_vault_files') {
@@ -11,13 +12,13 @@ vi.mock('../../platform/src/tauri', () => ({
       ])
     }
     if (command === 'read_obsidian_file' && args.path === 'Home.md') {
-      return Promise.resolve(btoa('# Home'))
+      return Promise.resolve(coded('# Home'))
     }
     if (command === 'read_obsidian_file' && args.path === 'Café.md') {
-      return Promise.resolve(btoa('Caf\xe9'))
+      return Promise.resolve(coded('Caf\xe9'))
     }
     if (command === 'read_obsidian_file' && args.path === 'Wide.md') {
-      return Promise.resolve(btoa('\xff\xfeW\x00\xe9\x00'))
+      return Promise.resolve(coded('\xff\xfeW\x00\xe9\x00'))
     }
     // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
     return Promise.reject(`/home/me/Brain/${String(args.path)} could not be read: Permission denied`)

@@ -1,5 +1,3 @@
-use base64::engine::general_purpose::STANDARD as BASE64;
-use base64::Engine as _;
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::ffi::OsStr;
@@ -43,11 +41,12 @@ pub fn obsidian_vault_files(vault: String) -> Result<Vec<VaultFile>, String> {
     Ok(files_of(&root))
 }
 #[tauri::command(async)]
-pub fn read_obsidian_file(vault: String, path: String) -> Result<String, String> {
+pub fn read_obsidian_file(vault: String, path: String) -> Result<tauri::ipc::Response, String> {
     let root = known(&vault, &listed())?;
-    let file = file_in(&root, &path)?;
-    let bytes = fs::read(&file).map_err(|error| format!("{path} could not be read: {error}"))?;
-    Ok(BASE64.encode(bytes))
+    bytes_in(&root, &path).map(tauri::ipc::Response::new)
+}
+pub(crate) fn bytes_in(root: &Path, path: &str) -> Result<Vec<u8>, String> {
+    fs::read(file_in(root, path)?).map_err(|error| format!("{path} could not be read: {error}"))
 }
 fn listed() -> Vec<PathBuf> {
     listed_in(&config_files())
@@ -117,7 +116,7 @@ fn file_in(root: &Path, path: &str) -> Result<PathBuf, String> {
         .then(|| real_inside(root, &root.join(asked)))
         .flatten()
         .filter(|real| real.is_file())
-        .ok_or_else(|| format!("{path} is not a file inside the vault"))
+        .ok_or_else(|| format!("{path} is not a file in there"))
 }
 fn files_of(root: &Path) -> Vec<VaultFile> {
     let mut found = Vec::new();
