@@ -155,7 +155,9 @@ const handles = ViewPlugin.fromClass(
       this.decorations = build(view)
     }
     update(update: ViewUpdate) {
-      if (update.docChanged || update.viewportChanged) this.decorations = build(update.view)
+      if (update.docChanged || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) {
+        this.decorations = build(update.view)
+      }
     }
   },
   { decorations: (plugin) => plugin.decorations },

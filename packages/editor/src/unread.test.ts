@@ -96,6 +96,18 @@ test('a letter typed at the end of a note not yet read does not wait for the not
   expect(length).toBeLessThan(WORDS.length)
   view.destroy()
 })
+test('the handles and hinges of a note come with its reading', () => {
+  let clock = 0
+  vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1000))
+  const view = createEditor({ parent: document.body, doc: '# A\n\none\n\n# B\n\ntwo' })
+  const drawn = () => view.dom.querySelectorAll('.orden-block-handle, .orden-fold-hinge').length
+  expect(drawn()).toBeLessThan(6)
+  vi.restoreAllMocks()
+  ensureSyntaxTree(view.state, view.state.doc.length, Infinity)
+  view.dispatch({})
+  expect(drawn()).toBe(6)
+  view.destroy()
+})
 test.each<[string, string, StateCommand]>([
   ['Enter in an item', '1. a\n2. b|>\n\nend', continueLists],
   ['Enter in code of a quote', '> ```\n> a|>\n> ```', continueInCode],
