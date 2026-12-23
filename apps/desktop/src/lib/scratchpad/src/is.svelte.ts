@@ -1,6 +1,6 @@
 import type { EditorView } from '@orden/editor'
 import { focusEditor, workspace } from '../../workspace/src/api'
-import { nameOf, isRecord, keepJson, stored } from '../../platform/src/api'
+import { isRecord, Kept, nameOf } from '../../platform/src/api'
 
 export const SCRATCHPAD = 'Scratchpad.md'
 export const WIDTH = 320
@@ -11,18 +11,16 @@ export function padTab(): { id: string } | null {
 }
 const inCard = () =>
   typeof document !== 'undefined' && !!document.activeElement?.closest('[data-scratchpad], [data-scratchpad-card]')
+const kept = new Kept('orden:scratchpad', (saved) => {
+  const { on, width } = isRecord(saved) ? saved : {}
+  return { on: on === true, width: typeof width === 'number' ? width : WIDTH }
+})
 class Shown {
-  on = $state(false)
-  width = $state(WIDTH)
+  on = $state(kept.value.on)
+  width = $state(kept.value.width)
   calling = $state(false)
   view = $state.raw<EditorView | null>(null)
   from: HTMLElement | null = null
-  constructor() {
-    const kept = stored('orden:scratchpad')
-    if (!isRecord(kept)) return
-    this.on = kept.on === true
-    if (typeof kept.width === 'number') this.resize(kept.width)
-  }
   show(take = true) {
     const tab = padTab()
     if (tab) {
@@ -40,17 +38,13 @@ class Shown {
     this.from = null
     this.set(false)
   }
-  toggle() {
-    if (this.on) this.hide()
-    else this.show()
-  }
   resize(width: number) {
     this.width = width
-    this.set(this.on)
+    kept.change((now) => ({ ...now, width }))
   }
   private set(on: boolean) {
     this.on = on
-    keepJson('orden:scratchpad', { on, width: this.width })
+    kept.change((now) => ({ ...now, on }))
   }
 }
 export const shown = new Shown()
