@@ -277,6 +277,7 @@ function sameIds<T>(state: T, shared: readonly Space[], mine: readonly Space[]):
 const TREE_KEY = 'orden:tree'
 const SESSION_DELAY = 400
 const SESSION_AT_MOST = 1_000
+const FILES_ANSWER = 2_000
 const PLAIN_TEXT = /\.(txt|text)$/i
 const TRAIL = 30
 async function unread(path: string, stands: boolean | Promise<boolean> = true): Promise<() => null> {
@@ -592,7 +593,14 @@ class Workspace {
   }
   private readonly picked = new PickedRows((path) => !this.diskTree || this.listed.has(path))
   private readonly saving = new Saving(this)
-  private readonly session = afterQuiet(() => this.persist(), SESSION_DELAY, SESSION_AT_MOST)
+  private readonly session = afterQuiet(
+    async () => {
+      await this.saving.sentAndBack(FILES_ANSWER)
+      this.persist()
+    },
+    SESSION_DELAY,
+    SESSION_AT_MOST,
+  )
   readonly opened = new OpenDocuments(
     () => this.tabs,
     (start) => {

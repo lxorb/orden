@@ -121,6 +121,10 @@ export class Saving {
     this.soon.cancel()
     void this.saveWaiting()
   }
+  sentAndBack(atMost: number): Promise<boolean> {
+    this.soon.flush()
+    return inTime(Promise.all(this.writes.map((one) => one.done)), atMost)
+  }
   closed(note: NoteDoc) {
     if (!this.ws.isShown(note)) this.hurry()
   }
