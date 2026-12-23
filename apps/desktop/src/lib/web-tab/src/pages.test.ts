@@ -92,6 +92,7 @@ const FLOATS = { all: false, hollows: [{ x: 500, y: 520, width: 280, height: 60,
 const SHADED = { all: false, hollows: [{ x: 480, y: 500, width: 320, height: 100, radius: 28 }] }
 const LAYER = { cut: FLOATS, shaded: SHADED, frame: null }
 const SCRIM = { cut: ALL, shaded: ALL, frame: null }
+const APART_NOW = 'This note keeps its own web data now'
 const PATIENCE = { timeout: 10_000, interval: 1 }
 function asked(): Promise<() => void> {
   return vi.waitFor(() => {
@@ -563,6 +564,9 @@ describe('a tab that has closed', () => {
   })
 })
 describe('where a page keeps what the site stores', () => {
+  beforeEach(() => {
+    looked = UNTOUCHED
+  })
   test('a private page is built private, in the store every space shares', async () => {
     const page = pages.of('private')
     page.inPrivate = true
@@ -596,7 +600,7 @@ describe('where a page keeps what the site stores', () => {
       await shown
     }
     calls.length = 0
-    const rebuilt = pages.rehouse('a', '3f9a0c17e2b4d685', 'kept apart')
+    const rebuilt = pages.rehouse('a', '3f9a0c17e2b4d685')
     ;(await asked())()
     await rebuilt
     await settle()
@@ -607,7 +611,7 @@ describe('where a page keeps what the site stores', () => {
       pane: { x: -OUT_OF_THE_WAY, y: -OUT_OF_THE_WAY },
     })
     expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, visible: true })
-    expect(pages.of('a').notice).toBe('kept apart')
+    expect(pages.of('a').notice).toBe(APART_NOW)
     pages.of('a').own = null
   })
   test('a note turned apart twice at once is moved once, and its new page stays', async () => {
@@ -617,8 +621,8 @@ describe('where a page keeps what the site stores', () => {
     await shown
     calls.length = 0
     holdingLooks = true
-    const fromMenu = pages.rehouse('a', '3f9a0c17e2b4d685', 'kept apart')
-    const fromPane = pages.rehouse('a', '3f9a0c17e2b4d685', 'kept apart')
+    const fromMenu = pages.rehouse('a', '3f9a0c17e2b4d685')
+    const fromPane = pages.rehouse('a', '3f9a0c17e2b4d685')
     ;(await looks())()
     const rebuilt = await asked()
     holdingLooks = false
@@ -633,7 +637,7 @@ describe('where a page keeps what the site stores', () => {
     expect(said.lastIndexOf('web_close')).toBeLessThan(said.lastIndexOf('web_open'))
     expect(last('web_open')).toMatchObject({ profile: { store: 'note_3f9a0c17e2b4d685' } })
     expect(pages.of('a').live).toBe(true)
-    expect(pages.of('a').notice).toBe('kept apart')
+    expect(pages.of('a').notice).toBe(APART_NOW)
   })
   test('a pane that looks again while its page moves gets the one page', async () => {
     const shown = pages.show('a', SITE, PANE)
@@ -659,7 +663,7 @@ describe('where a page keeps what the site stores', () => {
     const shown = pages.show('a', SITE, PANE)
     const first = await asked()
     building = null
-    pages.keepsOwn('a', '3f9a0c17e2b4d685', null)
+    pages.keepsOwn('a', '3f9a0c17e2b4d685')
     first()
     const looking = () => vi.waitFor(() => expect(heldLooks).not.toEqual([]), PATIENCE)
     await looking()
@@ -687,10 +691,25 @@ describe('where a page keeps what the site stores', () => {
     expect(pages.of('a').live).toBe(false)
     expect(pages.of('a').openable).toBe(false)
   })
+  test('a page holding typed text stays as it is when its note is turned apart, and moves once it goes on', async () => {
+    await built()
+    opensAtOnce = true
+    calls.length = 0
+    looked = { ...UNTOUCHED, edited: true }
+    await pages.rehouse('a', '3f9a0c17e2b4d685')
+    expect(commands()).not.toContain('web_close')
+    expect(pages.of('a')).toMatchObject({ live: true, notice: null })
+    looked = UNTOUCHED
+    const moved = await hearing('orden://web-tab')
+    moved({ payload: { tab: 'a', url: `${SITE}next`, title: '', loading: false, back: true, forward: false } })
+    await vi.waitFor(() => expect(last('web_open')).toMatchObject({ profile: { store: 'note_3f9a0c17e2b4d685' } }))
+    await vi.waitFor(() => expect(pages.of('a').notice).toBe(APART_NOW))
+    expect(commands().filter((one) => one === 'web_open' || one === 'web_close')).toEqual(['web_close', 'web_open'])
+  })
   test('a rehouse that leaves a page in the store it was built in loads nothing again', async () => {
     await built()
     calls.length = 0
-    await pages.rehouse('a', null, 'nothing moved')
+    await pages.rehouse('a', null)
     await settle()
     expect(commands()).not.toContain('web_close')
     expect(pages.of('a').live).toBe(true)
@@ -1565,8 +1584,11 @@ describe('a tab lent to an agent', () => {
   })
 })
 describe('each command answering late', () => {
+  beforeEach(() => {
+    looked = UNTOUCHED
+  })
   const APART = 'note_3f9a0c17e2b4d685'
-  const turnApart = () => pages.keepsOwn('a', '3f9a0c17e2b4d685', null)
+  const turnApart = () => pages.keepsOwn('a', '3f9a0c17e2b4d685')
   async function quiet(): Promise<void> {
     let seen
     do {

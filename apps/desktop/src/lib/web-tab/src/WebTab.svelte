@@ -235,9 +235,7 @@
   const apart = $derived(apartOf(tab))
   $effect(() => {
     const now = apart
-    untrack(() =>
-      pages.keepsOwn(tab.id, now, now ? 'This note keeps its own web data now' : 'Back on the shared web data'),
-    )
+    untrack(() => pages.keepsOwn(tab.id, now))
   })
   onMount(() => {
     handAppKeys()

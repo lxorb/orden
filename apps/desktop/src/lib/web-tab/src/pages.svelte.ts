@@ -212,6 +212,7 @@ export class Page {
   zoom = $state(1)
   find = $state({ open: false, query: '', count: 0, at: -1 })
 }
+const mayLose = (page: Page): boolean => page.edited !== false || page.loading
 class Pages {
   private readonly held = new Map<string, Page>()
   private readonly gone = new Set<string>()
@@ -248,7 +249,7 @@ class Pages {
     const page = this.held.get(tabId)
     if (!page?.live) return false
     await this.look(tabId)
-    return page.edited !== false || page.loading
+    return mayLose(page)
   }
   addressOf(tabId: string): string | null {
     return this.held.get(tabId)?.url ?? null
@@ -329,7 +330,10 @@ class Pages {
       await this.shut(tabId, false)
       return
     }
-    if (page.own !== forOwn && !page.inPrivate) return this.reopen(tabId, page)
+    if (page.own !== forOwn && !page.inPrivate) {
+      await this.reopen(tabId, page, () => true)
+      return
+    }
     if (goingTo && goingTo !== tried) unawaited(this.go(tabId, goingTo, page.upgrade))
     if (page.onScreen || page.lent) await this.settle(tabId, page)
     else this.hide(tabId)
@@ -662,30 +666,35 @@ class Pages {
   apart(): string[] {
     return [...this.held.values()].map((page) => page.own).filter((one) => one !== null)
   }
-  keepsOwn(tabId: string, own: string | null, said: string | null): void {
+  keepsOwn(tabId: string, own: string | null): void {
     const page = this.held.get(tabId)
     if (!page || page.own === own) return
-    if (page.live) void this.rehouse(tabId, own, said)
+    if (page.live) void this.rehouse(tabId, own)
     else page.own = own
   }
-  rehouse(tabId: string, own: string | null, said: string | null = null): Promise<void> {
+  rehouse(tabId: string, own: string | null): Promise<void> {
     const page = this.held.get(tabId)
     if (!page) return Promise.resolve()
     page.own = own
-    const moving = page.rehousing.then(() => this.moved(tabId, page, said))
+    const moving = page.rehousing.then(() => this.moved(tabId, page))
     page.rehousing = moving.catch(() => undefined)
     return moving
   }
-  private async moved(tabId: string, page: Page, said: string | null): Promise<void> {
+  private async moved(tabId: string, page: Page): Promise<void> {
     if (this.held.get(tabId) !== page || page.inPrivate) return
     const store = await (await stores()).store(page.own)
     if (!page.live || page.opening || store === page.store) return
-    await this.reopen(tabId, page)
-    page.notice = said
+    if (!(await this.reopen(tabId, page, (one) => !mayLose(one)))) return
+    page.notice = page.own ? 'This note keeps its own web data now' : 'Back on the shared web data'
   }
-  private async reopen(tabId: string, page: Page): Promise<void> {
-    await this.opens(page, this.park(tabId))
+  private async reopen(tabId: string, page: Page, may: (page: Page) => boolean): Promise<boolean> {
+    await this.opens(page, this.park(tabId, may))
+    if (page.live) {
+      await this.settle(tabId, page)
+      return false
+    }
     if ((page.onScreen || page.lent) && page.url && this.held.get(tabId) === page) await this.build(tabId, page)
+    return true
   }
   private anyPrivate(): boolean {
     return [...this.held.values()].some((page) => page.inPrivate)
@@ -839,7 +848,9 @@ class Pages {
           void this.shoot(said.tab)
         }
         void this.settle(said.tab, page)
-        if ((was || moved) && !said.loading) landed(said.tab)
+        if (said.loading || !(was || moved)) return
+        landed(said.tab)
+        void this.rehouse(said.tab, page.own)
       })
     })()
     return this.listening

@@ -72,12 +72,11 @@ async function choose(path: string, where: Where): Promise<void> {
   const make = (now: string) => ((readWebFile(path, now)?.own ?? null) === was ? withOwn(path, now, own) : null)
   const wrote = await asked(() => changeText(workspace, path, make))
   if (!wrote || wrote.kind === 'left') return
-  const said = own ? 'This note keeps its own web data now' : 'Back on the shared web data'
   for (const tab of workspace.tabs) {
     if (tab.kind !== 'web') continue
     const copy = !shared && tab.path === null && was !== null && tab.apart === was
     if (copy) tab.apart = own
-    if (copy || tab.path === path) await pages.rehouse(tab.id, own, said)
+    if (copy || tab.path === path) await pages.rehouse(tab.id, own)
   }
   if (was !== null && own === null && !shared) {
     await invoke('web_clear', {
