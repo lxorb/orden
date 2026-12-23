@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { Group, Value } from '@orden/bases'
-  import { untrack } from 'svelte'
   import { ADD_MARK } from './marks'
   import { addNote } from './add'
   import { keyWritten } from './columns'
@@ -12,26 +11,18 @@
     property,
     list = false,
     lane,
-    asked = 0,
   }: {
     kit: Kit
     group: Group
     property: string | undefined
     list?: boolean
     lane?: { property: string; key: Value; list: boolean } | undefined
-    asked?: number
   } = $props()
   let typing = $state(false)
   let words = $state('')
   let field = $state<HTMLInputElement>()
   let making = false
-  let seen = untrack(() => asked)
-  $effect(() => {
-    if (asked <= seen) return
-    seen = asked
-    untrack(open)
-  })
-  function open() {
+  export function open() {
     typing = true
     queueMicrotask(() => field?.focus())
   }

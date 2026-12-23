@@ -15,9 +15,8 @@
     rowId,
     type Value,
   } from '@orden/bases'
-  import { tick, untrack } from 'svelte'
+  import { tick } from 'svelte'
   import { asOneUndo, writeRow } from './act'
-  import AddRow from './AddRow.svelte'
   import {
     cardHeight,
     cardLines,
@@ -63,7 +62,7 @@
   import { focusSoon } from './focus-soon'
   import { cardPlace, keepFocus } from './keep-focus'
 
-  const { kit, adding = 0 }: { kit: Kit; adding?: number } = $props()
+  const { kit }: { kit: Kit } = $props()
   const live = $derived(kit.live)
   const view = $derived(live.view)
   const base = $derived(live.base)
@@ -374,10 +373,12 @@
   }
   let focus = $state.raw<{ column: string; lane: string | null; card: string } | null>(null)
   const columns: Record<string, { reveal: (index: number) => void } | undefined> = {}
-  let asked = $state<Record<string, number>>({})
-  function askNew(column: string, lane: string | null) {
-    const key = placeKey(column, lane)
-    asked = { ...asked, [key]: (asked[key] ?? 0) + 1 }
+  const fresh: Record<string, { open: () => void } | undefined> = {}
+  const openNew = (group: Group) =>
+    fresh[placeKey(groupName(group.key), lanes[0] === undefined ? null : groupName(lanes[0]))]?.open()
+  export function add() {
+    const first = phone ? phoneColumn : shownGroups[0]
+    if (first) openNew(first)
   }
   const rover = $derived.by(() => {
     if (focus) {
@@ -490,15 +491,6 @@
     const next = shownGroups[at + (forward ? 1 : -1)]
     if (next) showing = groupName(next.key)
   }
-  let addingSeen = untrack(() => adding)
-  $effect(() => {
-    if (adding <= addingSeen) return
-    addingSeen = adding
-    const first = untrack(() => (phone ? phoneColumn : shownGroups[0]))
-    if (!first) return
-    const lane = untrack(() => lanes[0])
-    untrack(() => askNew(groupName(first.key), lane === undefined ? null : groupName(lane)))
-  })
   let naming = $state(false)
   function addGroup(words: string) {
     const value = words.trim()
@@ -571,10 +563,7 @@
         canAdd={pages}
         onmenu={(event: MouseEvent) => columnMenu(event, group)}
         oncount={countMenu}
-        onadd={() =>
-          notes
-            ? askNew(name, lanes[0] === undefined ? null : groupName(lanes[0]))
-            : kit.add(property ? { property, key: group.key } : undefined)}
+        onadd={() => (notes ? openNew(group) : kit.add(property ? { property, key: group.key } : undefined))}
       />
     </div>
   {/if}
@@ -601,22 +590,18 @@
       {#snippet one(row: Row)}{@render card(row, group, laneKey)}{/snippet}
       <BoardColumn bind:this={columns[placeKey(name, lane)]} {rows} {height} card={one} />
     </div>
-    {#if pages}
+    {#if pages && notes}
       <div class="add">
-        {#if notes}
-          <BoardNew
-            {kit}
-            {group}
-            {property}
-            list={lists}
-            lane={laneKey === undefined || sub === undefined
-              ? undefined
-              : { property: sub, key: laneKey, list: laneLists }}
-            asked={asked[placeKey(name, lane)] ?? 0}
-          />
-        {:else}
-          <AddRow {kit} {group} />
-        {/if}
+        <BoardNew
+          bind:this={fresh[placeKey(name, lane)]}
+          {kit}
+          {group}
+          {property}
+          list={lists}
+          lane={laneKey === undefined || sub === undefined
+            ? undefined
+            : { property: sub, key: laneKey, list: laneLists }}
+        />
       </div>
     {/if}
   </div>

@@ -3,7 +3,6 @@
   import { arrive, tabKeys } from '../../ui-kit/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { workspace } from '../../workspace/src/api'
-  import AddRow from './AddRow.svelte'
   import BoardLayout from './BoardLayout.svelte'
   import CardsLayout from './CardsLayout.svelte'
   import ChartLayout from './ChartLayout.svelte'
@@ -20,8 +19,6 @@
   const { kit, title, focused = false }: { kit: Kit; title: string; focused?: boolean } = $props()
   const live = $derived(kit.live)
   const layout = $derived(layoutOf(live.view?.type ?? 'table'))
-  let adding = $state(false)
-  let asked = $state(0)
   const ghost = ghostOwner()
   onDestroy(ghost.release)
   dayWhileShown()
@@ -44,23 +41,16 @@
       add()
     }
   }
-  let boardAdding = $state(0)
+  let board = $state<BoardLayout>()
   function add() {
     if (!kit.adds) return
-    if (layout === 'kanban' && (live.view?.orden.rows ?? 'notes') === 'notes') {
-      boardAdding++
-      return
-    }
-    adding = true
-    asked++
+    if (board && (live.view?.orden.rows ?? 'notes') === 'notes') board.add()
+    else kit.add()
   }
 </script>
 
 <div class="frame" class:compact={kit.compact} {@attach tabKeys(() => focused, keydown)}>
   <ViewHead {kit} {title} onadd={add} />
-  {#if adding}
-    <div class="adding"><AddRow {kit} {asked} onclose={() => (adding = false)} /></div>
-  {/if}
 
   {#if live.failed}
     <p class="empty">This base cannot be read</p>
@@ -75,7 +65,7 @@
         {:else if layout === 'cards'}
           <CardsLayout {kit} />
         {:else if layout === 'kanban'}
-          <BoardLayout {kit} adding={boardAdding} />
+          <BoardLayout bind:this={board} {kit} />
         {:else if layout === 'timeline'}
           <TimelineLayout {kit} />
         {:else if layout === 'form'}
@@ -106,9 +96,6 @@
     max-height: 560px;
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
-  }
-  .adding {
-    padding: var(--space-1) var(--space-2) 0;
   }
   .body {
     flex: 1;
