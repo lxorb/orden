@@ -56,7 +56,7 @@ def tab_of(app: Any, name: str) -> dict[str, Any]:
         if (!tab) return {{ missing: `no web tab of {name}.url among ${{JSON.stringify(ws.tabs.map((one) => one.path))}}` }}
         if (!(await wait(() => orden.pages.of(tab.id).live))) return {{ missing: `its page never went live: ${{orden.pages.of(tab.id).url}}` }}
         const page = orden.pages.of(tab.id)
-        return {{ id: tab.id, store: page.livesIn, essential: tab.essential, live: page.live,
+        return {{ id: tab.id, store: page.life.store, essential: tab.essential, live: page.live,
                  inStrip: ws.tabsIn(tab.paneId).includes(tab) }}
         """,
     )
