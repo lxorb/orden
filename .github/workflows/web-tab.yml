@@ -475,7 +475,10 @@ jobs:
         timeout-minutes: 40
         run: |
           export PY=python3
-          if [ "$RUNNER_OS" = Linux ]; then bash scripts/ci-apt.sh openbox xdotool; fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            bash scripts/ci-apt.sh openbox xdotool
+            python3 -m pip install --quiet --break-system-packages python-xlib==0.33
+          fi
           listed=$({ grep '^/' /etc/shells; echo "$SHELL"; } | sort -u)
           echo "$listed"
           failed=0

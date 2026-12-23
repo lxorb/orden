@@ -378,7 +378,11 @@ def _close_on_linux(pid: int) -> int:
     protocols = shown.intern_atom("WM_PROTOCOLS")
     owner = shown.intern_atom("_NET_WM_PID")
     closed = 0
-    for window in shown.screen().root.query_tree().children:
+    root = shown.screen().root
+    managed = root.get_full_property(shown.intern_atom("_NET_CLIENT_LIST"), X.AnyPropertyType)
+    for window in (
+        [shown.create_resource_object("window", one) for one in managed.value] if managed else root.query_tree().children
+    ):
         said = window.get_full_property(owner, X.AnyPropertyType)
         if not said or pid not in said.value or window.get_attributes().map_state != X.IsViewable:
             continue
