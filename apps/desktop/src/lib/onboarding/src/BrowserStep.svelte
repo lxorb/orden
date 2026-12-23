@@ -23,14 +23,11 @@
   let view = $state<'main' | 'other'>('main')
   let picked = $state<string | null>(null)
   let query = $state('')
-  let custom = $state<Record<PresetSetting, boolean>>({
-    fitTabs: true,
-    iconTabs: true,
-    byUse: false,
-    swipe: true,
-  })
+  let now = $state.raw<Preset>({ fitTabs: true, iconTabs: true, byUse: false, swipe: true })
+  let changed = $state.raw<Preset>({})
+  const custom = $derived({ ...now, ...changed })
   onMount(() => {
-    void currentSettings().then((now) => (custom = now))
+    void currentSettings().then((read) => (now = read))
   })
   const main = MAIN_BROWSERS.map((id) => BROWSERS.find((one) => one.id === id)).filter((one) => one !== undefined)
   const known = $derived(matching(BROWSERS, query))
@@ -53,7 +50,7 @@
   }
   $effect(() => closeOnBack(view === 'other', leave))
   async function done() {
-    if (picked === CUSTOM) await applyPreset(custom)
+    if (picked === CUSTOM) await applyPreset(changed)
     else if (preset) await applyPreset(preset)
     setup.answer({ browser: BROWSERS.some((one) => one.id === picked) ? picked : null })
     setup.next('browser')
@@ -142,7 +139,7 @@
           type="button"
           role="switch"
           aria-checked={custom[setting]}
-          onclick={() => (custom = { ...custom, [setting]: !custom[setting] })}
+          onclick={() => (changed = { ...changed, [setting]: !custom[setting] })}
         >
           <span>{SETTING_NAMES[setting]}</span>
           <span class="o-toggle" aria-hidden="true"></span>

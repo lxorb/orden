@@ -178,34 +178,26 @@ export const setup = new Setup()
 export function presetOf(browser: string | null): Preset | null {
   return BROWSERS.find((one) => one.id === browser)?.preset ?? null
 }
-export async function applyPreset(preset: Preset): Promise<void> {
-  const [{ fitTabs, iconTabs }, { tabCycle }, { swipeChoice }] = await Promise.all([
-    import('../../tab-strip/src/api'),
-    import('../../tab-cycle/src/api'),
-    import('../../back-swipe/src/api'),
-  ])
-  const setters: Record<PresetSetting, (on: boolean) => void> = {
-    fitTabs: (on) => fitTabs.set(on),
-    iconTabs: (on) => iconTabs.set(on),
-    byUse: (on) => tabCycle.setByUse(on),
-    swipe: (on) => swipeChoice.set(on),
-  }
-  for (const [setting, on] of Object.entries(preset) as [PresetSetting, boolean][]) {
-    setters[setting](on)
-  }
-}
-export async function currentSettings(): Promise<Record<PresetSetting, boolean>> {
+async function switches() {
   const [{ fitTabs, iconTabs }, { tabCycle }, { swipeChoice }] = await Promise.all([
     import('../../tab-strip/src/api'),
     import('../../tab-cycle/src/api'),
     import('../../back-swipe/src/api'),
   ])
   return {
-    fitTabs: fitTabs.on,
-    iconTabs: iconTabs.on,
-    byUse: tabCycle.byUse,
-    swipe: swipeChoice.on,
-  }
+    fitTabs: { on: fitTabs.on, set: (on: boolean) => fitTabs.set(on) },
+    iconTabs: { on: iconTabs.on, set: (on: boolean) => iconTabs.set(on) },
+    byUse: { on: tabCycle.byUse, set: (on: boolean) => tabCycle.setByUse(on) },
+    swipe: { on: swipeChoice.on, set: (on: boolean) => swipeChoice.set(on) },
+  } satisfies Record<PresetSetting, unknown>
+}
+export async function applyPreset(preset: Preset): Promise<void> {
+  const all = await switches()
+  for (const [setting, on] of Object.entries(preset) as [PresetSetting, boolean][]) all[setting].set(on)
+}
+export async function currentSettings(): Promise<Preset> {
+  const { fitTabs, iconTabs, byUse, swipe } = await switches()
+  return { fitTabs: fitTabs.on, iconTabs: iconTabs.on, byUse: byUse.on, swipe: swipe.on }
 }
 export function settleMarkdown(app: string | null) {
   const style = markdownStyleFor(app)
