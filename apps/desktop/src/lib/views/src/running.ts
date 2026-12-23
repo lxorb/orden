@@ -27,111 +27,99 @@ import { changeText, writeIfAbsent } from '../../file-writes/src/api'
 import { writeEach } from './act'
 import { type HeldBase, planned } from './automate'
 import { contextFor } from './context'
-import { leaveIdsBy } from './copied'
 import { landing, onLanded } from '../../file-ops/src/api'
 import { clockHere, nowHere, todayHere } from './days'
 import { templatesFolder, templateWords } from './templates'
 
-interface Lead {
-  held: HeldBase
+interface Listed {
   leads: boolean
   stop: AbortController
 }
-interface Kept {
-  reading: number
-  runs: Lead | null
-}
-const kept = new Map<string, Kept>()
-function lead(path: string, held: HeldBase): Lead {
-  const one: Lead = { held, leads: false, stop: new AbortController() }
+const listed = new Map<string, Listed>()
+function listedAt(path: string): Listed {
+  const one: Listed = { leads: false, stop: new AbortController() }
   const { signal } = one.stop
-  const whileKept = () =>
+  const whileListed = () =>
     new Promise<void>((done) => {
       one.leads = true
       signal.addEventListener('abort', () => done(), { once: true })
     })
-  heldForLife(`orden:automations:${pathKey(path)}`, whileKept, signal)
+  heldForLife(`orden:automations:${pathKey(path)}`, whileListed, signal)
   return one
 }
-function heldFrom(path: string, text: string): HeldBase | null {
-  const space = spaceHolding(workspace.spaces, path)
-  try {
-    const base = readBase(text)
-    if (!space || !(base.orden.id || readAutomations(base).length)) return null
-    return { name: shownName(nameOf(path)), root: space.root, base }
-  } catch {
-    return null
-  }
-}
-export async function readHeld(path: string): Promise<void> {
-  const one = kept.get(path) ?? { reading: 0, runs: null }
-  kept.set(path, one)
-  const reading = ++one.reading
-  const text = await readText(path).catch(() => null)
-  if (kept.get(path) !== one || one.reading !== reading) return
-  const held = text === null ? null : heldFrom(path, text)
-  if (held && one.runs) one.runs.held = held
-  else {
-    one.runs?.stop.abort()
-    one.runs = held && lead(path, held)
-  }
-}
 export function basesAre(paths: readonly string[]) {
-  for (const [path, one] of [...kept]) {
+  for (const [path, one] of [...listed]) {
     if (paths.includes(path)) continue
-    one.runs?.stop.abort()
-    kept.delete(path)
+    one.stop.abort()
+    listed.delete(path)
   }
-  for (const path of paths) if (!kept.get(path)?.runs) void readHeld(path)
+  for (const path of paths) if (!listed.has(path)) listed.set(path, listedAt(path))
 }
-const heldIn = (root: string, led = false): HeldBase[] =>
-  [...kept].flatMap(([path, { runs }]) => {
-    if (runs?.held.root !== root || (led && !runs.leads) || protection.locked(path)) return []
-    const base = guardedAt(runs.held.base, path)
-    return base ? [{ ...runs.held, base }] : []
-  })
-const ours = new Set<string>()
-const waiting = new Map<
-  string,
-  {
-    root: string
-    path: string
-    removed: readonly Row[]
-    timer?: ReturnType<typeof setTimeout>
-    at?: string
+async function heldAt(path: string, root: string): Promise<HeldBase[]> {
+  try {
+    const text = await readText(path)
+    const base = text === null ? null : guardedAt(readBase(text), path)
+    return base && (base.orden.id || readAutomations(base).length)
+      ? [{ name: shownName(nameOf(path)), root, base }]
+      : []
+  } catch {
+    return []
   }
->()
-const SETTLE = 80
-const lastRun = new Map<string, Promise<void>>()
-const keyOf = (root: string, path: string) => `${root}\n${path}`
-function numbering(path: string) {
-  const space = spaceHolding(workspace.spaces, path)
-  const bases = space ? heldIn(space.root).filter((one) => one.base.orden.id) : []
-  return { space, bases }
 }
-function withoutIds(path: string, text: string): string | null {
-  const { space, bases } = numbering(path)
-  const relative = space && within(space.root, path, space.root)
-  if (!space || !relative || !bases.length) return null
-  const row = noteRowsOf(space, relative, text).find((one) => one.kind === 'note')
-  if (!row) return null
-  const context = contextFor({ rows: rows.of(space.root), today: todayHere(), now: nowHere() })
-  const gone: Record<string, null> = {}
-  for (const one of bases) {
-    const id = one.base.orden.id
-    if (id && idNumber(row.note[id.property], id.prefix) !== null && inBase(one.base, row, context))
-      gone[id.property] = null
+async function basesIn(root: string, led = false): Promise<HeldBase[]> {
+  const paths = [...listed].flatMap(([path, one]) =>
+    spaceHolding(workspace.spaces, path)?.root === root && (one.leads || !led) && !protection.locked(path)
+      ? [path]
+      : [],
+  )
+  return (await Promise.all(paths.map((path) => heldAt(path, root)))).flat()
+}
+export async function idsLeftOut(into: string): Promise<((path: string, text: string) => string | null) | null> {
+  const space = spaceHolding(workspace.spaces, into)
+  const bases = space ? (await basesIn(space.root)).filter((one) => one.base.orden.id) : []
+  if (!space || !bases.length) return null
+  return (path, text) => {
+    const relative = within(space.root, path, space.root)
+    const row = relative ? noteRowsOf(space, relative, text).find((one) => one.kind === 'note') : undefined
+    if (!row) return null
+    const context = contextFor({ rows: rows.of(space.root), today: todayHere(), now: nowHere() })
+    const gone: Record<string, null> = {}
+    for (const one of bases) {
+      const id = one.base.orden.id
+      if (id && idNumber(row.note[id.property], id.prefix) !== null && inBase(one.base, row, context))
+        gone[id.property] = null
+    }
+    return Object.keys(gone).length ? withProperties(text, gone) : null
   }
-  return Object.keys(gone).length ? withProperties(text, gone) : null
 }
 function folderAt(root: string, said: string): string | null {
   const named = said.replace(/^\/+|\/+$/g, '')
   const inside = named ? insideOnly(named) : ''
   return inside ? insideSpace(root, inside) : inside === null ? null : root
 }
-leaveIdsBy({ numbers: (path) => numbering(path).bases.length > 0, without: withoutIds })
-async function run(root: string, path: string, removed: readonly Row[]) {
-  const bases = heldIn(root, true)
+interface Waiting {
+  root: string
+  path: string
+  removed: readonly Row[]
+  timer: ReturnType<typeof setTimeout> | null
+}
+const SETTLE = 80
+const ours = new Set<string>()
+const waiting = new Map<string, Waiting>()
+const lastRun = new Map<string, Promise<void>>()
+const keyOf = (root: string, path: string) => `${root}\n${path}`
+function taken(key: string): Waiting | undefined {
+  const one = waiting.get(key)
+  if (one?.timer) clearTimeout(one.timer)
+  waiting.delete(key)
+  return one
+}
+async function run(one: Waiting) {
+  const { root, path, removed } = one
+  const key = keyOf(root, path)
+  const bases = await basesIn(root, true)
+  if (waiting.get(key) !== one) return
+  waiting.delete(key)
   if (!bases.length || !canWriteAt(root)) return
   const all = rows.of(root)
   const today = todayHere()
@@ -153,58 +141,33 @@ async function run(root: string, path: string, removed: readonly Row[]) {
     })
   }
 }
-export function heardChange(change: RowsChange) {
-  if (change.path === null || change.firstRead || ![...kept.values()].some((one) => one.runs)) return
-  if (!change.added.some((row) => row.kind === 'note')) return
-  if (change.from) heard(change.root, change.path, change.from.rows, change.from)
-  else {
-    const at = insideSpace(change.root, change.path)
-    heard(change.root, change.path, change.removed, undefined, landing(at) ? at : undefined)
-  }
-}
-function settling(key: string, root: string, path: string, before: readonly Row[]) {
-  waiting.set(key, {
-    root,
-    path,
-    removed: before,
-    timer: setTimeout(() => {
-      waiting.delete(key)
-      const prior = lastRun.get(root)
-      const one: Promise<void> = (prior ?? Promise.resolve())
-        .catch(() => undefined)
-        .then(() => run(root, path, before))
-        .finally(() => {
-          if (lastRun.get(root) === one) lastRun.delete(root)
-        })
-      lastRun.set(root, one)
-    }, SETTLE),
-  })
+function settle(root: string, path: string, removed: readonly Row[]) {
+  const one: Waiting = { root, path, removed, timer: null }
+  waiting.set(keyOf(root, path), one)
+  if (landing(insideSpace(root, path))) return
+  one.timer = setTimeout(() => {
+    const ran = (lastRun.get(root) ?? Promise.resolve()).then(() => run(one))
+    lastRun.set(
+      root,
+      ran.catch((error: unknown) => log('warn', `automations: ${path} - ${String(error)}`)),
+    )
+  }, SETTLE)
 }
 onLanded(() => {
-  for (const [key, one] of waiting) {
-    if (one.at !== undefined && !landing(one.at)) settling(key, one.root, one.path, one.removed)
-  }
+  for (const { root, path, removed, timer } of [...waiting.values()])
+    if (timer === null && !landing(insideSpace(root, path))) settle(root, path, removed)
 })
-export function heard(
-  root: string,
-  path: string,
-  removed: readonly Row[],
-  from?: { root: string; path: string },
-  at?: string,
-) {
+export function heardChange(change: RowsChange) {
+  if (change.path === null || change.firstRead || !listed.size) return
+  if (!change.added.some((row) => row.kind === 'note')) return
+  heard(change.root, change.path, change.from?.rows ?? change.removed, change.from)
+}
+export function heard(root: string, path: string, removed: readonly Row[], from?: { root: string; path: string }) {
+  const there = from && taken(keyOf(from.root, from.path))
   const key = keyOf(root, path)
-  const left = from && keyOf(from.root, from.path)
-  const there = left === undefined ? undefined : waiting.get(left)
-  if (left !== undefined && there) {
-    clearTimeout(there.timer)
-    waiting.delete(left)
-  }
   if (ours.delete(key)) return
-  const was = waiting.get(key)
-  if (was) clearTimeout(was.timer)
-  const before = there?.removed ?? (from ? removed : (was?.removed ?? removed))
-  if (at === undefined) settling(key, root, path, before)
-  else waiting.set(key, { root, path, removed: before, at })
+  const was = taken(key)
+  settle(root, path, there?.removed ?? (from ? removed : (was?.removed ?? removed)))
 }
 const MAKING = 'orden:repeat-templates'
 const MAKING_PATIENCE = 60_000
